@@ -817,7 +817,7 @@ lowering and the code generator.
   - [x] `content_of` is skipped for a file whose pieces did not move
 - [ ] `crates/nvs-cli/src/cache/per_file.rs:252` (`Kept::of`) and its call at `:1576`: updated in
   place for the changed files.
-- [ ] `crates/nvs-codegen/src/lib.rs:3782` (`declare_all`), moved from stage 5: declares only the
+- [x] `crates/nvs-codegen/src/lib.rs:3782` (`declare_all`), moved from stage 5: declares only the
   functions this round emits and their callees; the finished unit finds a reused function
   through the placed piece's map. The check `back`'s `declared` test turns green here.
 - [ ] `crates/nvs-codegen/src/lib.rs:2735` (`Classes::define`), moved from stage 5: a body edit
@@ -907,42 +907,41 @@ moved are `tools:server/nvs-reload` and `tools:server/what-reaches-a-running-ser
 
 ### State
 
-Stage 6 is under way, build and clippy green. Pieces share their code, a kept file is shared
-after checking its `moving` symbols and its base lines, and the call table is written per
-changed file. `place_files` builds no `addresses` map (`5bc6feeaa9`). `01f911c842`: each
-`FileCode` keeps the `Arc<Piece>`s it was placed from and its `content`, and `Placement::by_first`
-finds a file by its first piece's address. A file whose pieces are the same objects is checked by
-`Arc::ptr_eq` and skips `literals_reached` and `content_of`; the literal map is built only for a
-file placed anew. `warm_list` under `keep` moves its pieces into `Arc`s shared with `Kept`.
-`db8f53102e`: `Descriptors::bind` spells each method label in one buffer, and `into_unit` moves
-each label and shape into the unit.
+Stage 6 is under way, build and clippy green. Pieces and kept files are shared, the call table
+is written per changed file, and a file whose pieces did not move skips its literal and content
+work. `f2037c5bae`: under the call table, `declare_all` builds a name index
+(`UnitBuilder::names`) and declares nothing; `emit_body` declares what it emits
+(`UnitBuilder::declare`), and a recorded `Read::Function` still means "the program has it".
+The `declared` test is green (`declared=1` at 20 files, was 48).
 
-Timed (release, Windows, `work-matrix --copies 16 --only serve --steps`), body edit: `pieces`
-16.6, `place` 5.8 (was 17.8), `kept` 5.4, `bind` 31.1 (was 33.5), `front` 94, `check` 56,
-`codegen` 71 ms. At 1 copy, `place` 1.4 and `bind` 1.6 ms.
+Timed with a temporary split (removed), release, Windows, body edit at 16 copies (1 copy):
+`bind` 25 ms = method rows 9.8 (0.5) + entry and shape maps 1.9 (0.1) + `build_descriptions`
+9.7 (0.9) + about 4 ms of drops. `Classes::build` 14 to 17 ms (1.2); the declaration loop was
+18.5 ms (0.9). 2,222 classes at 16 copies, 227 at 1.
 
-`a_body_edit_`, `a_comment_edit` and `every_reused` ran once after `01f911c842`: 17 green, two
-red by design: `declared` (48 at 20 files) and the `rows` test. What `rows` still counts per
-round is `placement.symbols`: one row per descriptor, wire contract and base number, resolved
-again in every version, so it is O(classes) until descriptors are shared.
+`a_body_edit_` ran once after `f2037c5bae`: 14 green, `rows` red by design (`rows=45` at 20
+files: `placement.symbols`, O(classes) until descriptors are shared).
 
-The nightly reds of run `49812671706` are covered: both `start_cost` reds (`code refs`, 4.00
-allocations per token and 61.68 peak bytes per source byte) predate `4e44743ab8`, whose bounds
-are 4.1 and 68.3. The third is the conformance timeout below, in the same run. The uncommitted
-`parse_cache.rs`, `emit.rs`, `source.rs` edits are rustfmt alone, which `ci --check` will want.
+The nightly reds of run `49812671706` are covered: its commit `b0e86ef59c` does not contain
+`4e44743ab8`, whose bounds (4.1 allocations per token, 68.3 peak bytes per source byte) cover
+both `start_cost` reds. The third is the conformance timeout below, in the same run.
 
 ### Next
 
 Stage 6, in its item order. Re-find each anchor with `bun nv peek --locate <symbol>` first.
 
-- [ ] `crates/nvs-codegen/src/lib.rs:1964` (`into_unit`, the `bind` step, 31 ms at 16 copies, 1.6
-  at 1): the label work is gone and the time barely moved, so the cost is elsewhere. Measure
-  before changing: likely `nvs_stdlib::build_descriptions` (`crates/nvs-stdlib/src/reflect.rs:2146`),
-  which builds an immortal row per class, method and parameter on every version, and the
-  `MethodRow`s `bind` builds (a name `String`, two `Vec` copies per row). Neither may move to
-  first use (the request path makes nothing on first use). The fix that makes it flat is a class
-  table whose descriptors and descriptions are kept per class and shared across versions, which
-  is the `Classes::define` item below. Time both parts with a temporary `steps` split first.
+- [ ] `crates/nvs-codegen/src/lib.rs:1970` (`into_unit`, 25 ms at 16 copies): measured above.
+  Both halves are linear in classes: the method rows (a name `String`, two `Vec<String>` copies
+  and two shape `Vec` clones per row, every inherited row included) and `build_descriptions`
+  (`crates/nvs-stdlib/src/reflect.rs:2146`, an immortal row per class, method and parameter).
+  Neither may move to first use. A cheap step: make `MethodRow`'s `name`, `param_names`,
+  `param_types`, `param_classes` and `param_checks` shared (`Arc<str>`, `Arc<[..]>`) and keep
+  them in `ClassEntry::methods`, so a row copies no string. That touches 62 `MethodRow {`
+  constructions in 30 files, most of them native rows with empty lists. The flat fix is the
+  class table kept per class and shared across versions (the `Classes::define` item below):
+  `ClassTable::classes` holds `Box<ClassDesc>`, a descriptor points at its parents' and nested
+  classes' descriptors and at code addresses, and a description holds its class index and the
+  table's stamp, so a shared descriptor needs its parents shared and its index unchanged.
 - [ ] `crates/nvs-cli/src/cache/per_file.rs:1316` (`place_files`): what is left per round is `by_file`
   (one hash per function), the `ptr_eq` per function, and the `symbols` rows. The `rows` test
   turns green only when `symbols` is per changed file, which needs the descriptors shared.
@@ -951,24 +950,15 @@ Stage 6, in its item order. Re-find each anchor with `bun nv peek --locate <symb
 
 What earlier sessions read for the moved items:
 
-- [ ] `crates/nvs-codegen/src/lib.rs:3782` (`declare_all`, `Kind::Declared` counted in its loop):
-  declare only the functions the round emits and their callees. 48 are declared at 20 files.
-  Every reader of the tables it fills must take a lazy declaration: `emit.rs:488`
-  (`self.functions.get(name)` in a call's emit), `emit.rs:419` (`Read::Function { declared }`,
-  a recorded read: whether a name is declared is part of a body's key, so "declared" must keep
-  meaning "the program has it", not "this round declared it"), `lib.rs:1219` (`shapes` arity),
-  and the finished unit's `functions`/`shapes`/`debug_slots` (`lib.rs:4387`, `:4419`, `:4457`,
-  read by name at run time, so a reused function the unit never declared must still be found
-  there: through the placed piece's own map). The design to try: declare a function on its first
-  lookup from an emitted body or from the finished unit's lookup, from an index of
-  `program.functions` by name. `emit.rs` has another session's uncommitted edits, so take
-  this item once that session has committed.
-- [ ] `crates/nvs-codegen/src/lib.rs:2735` (`Classes::define`): each round makes a new
+- [ ] `crates/nvs-codegen/src/lib.rs:2748` (`Classes::define`, `Classes::build` 14 to 17 ms at
+  16 copies): each round makes a new
   `ClassTable` and one descriptor per class (`define_layout` on a kept layout), and one
   `layout_digest` per class, which writes 15 parts through `Debug`. The method rows take this
   unit's code addresses at `finish`, so a descriptor is shared only once the reused pieces keep
   their addresses (the first item). Take a cheap step first: skip `layout_digest` where the IR
-  class is the same `Arc` the last round had, or key it by the class's file hash.
+  class is the same `Arc` the last round had, or key it by the class's file hash. `program.classes`
+  is a `Vec<Class>` today, so first time `layout_digest` apart from the clones `define` makes
+  (`methods`, `hooks`, `conforms`, the `slots` map) with a temporary split, as this session did.
 
 Tests that may be red from `5bc6feeaa9`: a unit test that asks a placed unit for a function by
 its `function_symbol` (`address_of` takes the index and label now; clippy built every target),
