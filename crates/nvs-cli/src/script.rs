@@ -479,6 +479,10 @@ impl Default for Sweep {
 struct Seen<'a> {
     sweep: &'a mut Sweep,
     confirmed: Option<&'a mut nvs_lsp::graph::Confirmed>,
+    /// Set to whether every probe, missed path and listed directory of the
+    /// trace was found as it was, for the program's current trace. A compile
+    /// may then take its kept walk ([`Observed::outside_held`]).
+    held: Option<&'a mut bool>,
 }
 
 impl Seen<'_> {
@@ -487,6 +491,7 @@ impl Seen<'_> {
         Seen {
             sweep,
             confirmed: None,
+            held: None,
         }
     }
 
@@ -1234,6 +1239,11 @@ struct Observed {
     /// The hash each file was confirmed to hold by that check, and the entry
     /// file's, so the compile reads none of them again ([`describes_the_disk`]).
     confirmed: nvs_lsp::graph::Confirmed,
+    /// Whether that check found every probe, missed path and listed directory
+    /// of the program's current trace as it was. Only then may the compile
+    /// take the program's kept walk (`nvs_lsp::graph::KeptResolution`): a
+    /// moved file of the walk is spliced, and anything else walks again.
+    outside_held: bool,
 }
 
 /// The one implementor: the front end and the backend `nvs run` already
@@ -2747,6 +2757,7 @@ impl Compiler {
             observed.content_hash,
             only,
             &mut observed.confirmed,
+            &mut observed.outside_held,
         );
         // The entry file holds the content the look hashed, at the path the compile reads it by.
         observed
@@ -3148,12 +3159,16 @@ impl Compiler {
     /// event, not a stamp, says what is left out, so the two policies narrow
     /// alike. Every other trace kept for this content has stamps no check
     /// confirmed since, so it is checked whole.
+    ///
+    /// `held` is set to whether the current trace's probes, missed paths and
+    /// listed directories were found as they were ([`Observed::outside_held`]).
     fn revalidate_trace(
         &self,
         path: &Path,
         content: Digest,
         only: Option<&HashSet<PathBuf>>,
         confirmed: &mut nvs_lsp::graph::Confirmed,
+        held: &mut bool,
     ) -> Option<Sweep> {
         let _stat = crate::steps::round(crate::steps::Round::Stat);
         let entry = (path.to_path_buf(), content);
@@ -3173,12 +3188,13 @@ impl Compiler {
                 .iter()
                 .rev()
                 .filter(|trace| Some(id(trace)) != traced.current);
-            let current = current.map(|trace| (trace, only));
-            let others = others.map(|trace| (trace, None));
-            let found = current.chain(others).find_map(|(trace, only)| {
+            let current = current.map(|trace| (trace, only, true));
+            let others = others.map(|trace| (trace, None, false));
+            let found = current.chain(others).find_map(|(trace, only, current)| {
                 let mut seen = Seen {
                     sweep: &mut sweep,
                     confirmed: Some(&mut *confirmed),
+                    held: current.then_some(&mut *held),
                 };
                 describes_the_disk(path, trace, validate, checked, only, &mut seen)
                     .map(|stamps| (id(trace), stamps))
@@ -3767,6 +3783,7 @@ impl Compiler {
         let mut looked = crate::Looked::with_session(session, others);
         if keeps {
             looked.confirmed = Some(Arc::new(observed.confirmed.clone()));
+            looked.walk_may_hold = observed.outside_held;
         }
         // A session's first check starts from each file's record in the store, and the
         // records of the files it checks are written after the swap.
@@ -4904,6 +4921,9 @@ fn describes_the_disk(
         .answers
         .iter()
         .any(|(probed, existed)| nvs_diagnostics::work::stat(probed).is_ok() != *existed);
+    // Whether a probe, a missed path or a listed directory moved: what a
+    // splice of the kept walk cannot see.
+    let mut outside = moved;
     let mut files = Stamps::with_capacity(if moved { 0 } else { trace.files.len() });
     for read in &trace.files {
         // A path the compile found nothing at has no stamp to keep: no event
@@ -4920,10 +4940,12 @@ fn describes_the_disk(
             if stamp.is_some() && stamp == read.stamp {
                 seen.confirm(read);
             }
+            outside |= read.digest.is_none() && stamp.is_some();
         } else if let Some(stamp) = unmoved(read, validate, checked, seen) {
             seen.confirm(read);
             files.push(stamp);
         } else {
+            outside |= read.digest.is_none();
             moved = true;
         }
     }
@@ -4935,12 +4957,18 @@ fn describes_the_disk(
                 dirs.push(listed.stamp);
             }
         } else if moved {
-            seen.sweep.saw(stamp_of(&listed.dir), checked);
+            let stamp = stamp_of(&listed.dir);
+            seen.sweep.saw(stamp, checked);
+            outside |= stamp.is_none() || stamp != listed.stamp;
         } else if let Some(stamp) = unlisted(listed, validate, checked, seen) {
             dirs.push(stamp);
         } else {
+            outside = true;
             moved = true;
         }
+    }
+    if let Some(held) = seen.held.as_deref_mut() {
+        *held = !outside;
     }
     if moved {
         return None;
@@ -5025,6 +5053,7 @@ fn observe(path: &Path, validate: Validate, known: Option<PathEntry>) -> std::io
             files: nvs_diagnostics::work::FileWork::default(),
             swept: None,
             confirmed: nvs_lsp::graph::Confirmed::new(),
+            outside_held: false,
         });
     }
     nvs_footprint::file(path);
@@ -5035,6 +5064,7 @@ fn observe(path: &Path, validate: Validate, known: Option<PathEntry>) -> std::io
         files: nvs_diagnostics::work::FileWork::default(),
         swept: None,
         confirmed: nvs_lsp::graph::Confirmed::new(),
+        outside_held: false,
     })
 }
 
@@ -7606,6 +7636,7 @@ mod tests {
             files: nvs_diagnostics::work::FileWork::default(),
             swept: None,
             confirmed: nvs_lsp::graph::Confirmed::new(),
+            outside_held: false,
         };
         assert!(
             !compiler.advance(&path, &observed, stale_unit, Some(stale)),

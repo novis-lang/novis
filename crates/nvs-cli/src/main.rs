@@ -258,6 +258,7 @@ mod host_key;
 mod in_place;
 mod info;
 mod init;
+mod kept_walk;
 mod lsp;
 mod lsp_test;
 mod meta;
@@ -1365,6 +1366,10 @@ pub(crate) struct Looked {
     /// last look (a server's round), so the run takes each kept text with that
     /// hash and reads and keeps every other file (`nvs_lsp::Session::map_confirmed`).
     pub(crate) confirmed: Option<std::sync::Arc<nvs_lsp::graph::Confirmed>>,
+    /// Where set, the round that confirmed [`Self::confirmed`] found every probe, missed path
+    /// and listed directory of the program as it was, so the run may take the program's kept
+    /// walk ([`kept_walk`]).
+    pub(crate) walk_may_hold: bool,
     /// The records a run with [`Self::defer_records`] set owes the store.
     pub(crate) records: Option<cache::record::Records>,
     /// Where set, the caller lowers only the files whose lowered part the store does not
@@ -1475,6 +1480,8 @@ fn front_end_in(
 ) -> Result<Checked, ExitCode> {
     let _front = steps::start(steps::Step::Front);
     let mut looked = looked;
+    // What a server's round confirmed, which decides whether the kept walk holds.
+    let mut walk_confirmed = None;
     // A kept session's map loads each file at the id its kept parse and
     // checked output name. A caller that started from the session's map
     // already, as a directory of programs does, keeps what it put in it.
@@ -1483,6 +1490,7 @@ fn front_end_in(
         && let Some(session) = looked.session.as_mut()
     {
         map = if let Some(confirmed) = looked.confirmed.take() {
+            walk_confirmed = Some(std::sync::Arc::clone(&confirmed));
             session.map_confirmed(confirmed)
         } else if looked.marked {
             session.map_marked()
@@ -1532,30 +1540,6 @@ fn front_end_in(
     let extensions = extensions::with_built_in(extensions);
     let classes = nvs_types::ext_lib::hir_classes(&extensions);
     mark.end(phases::Phase::BuiltIn);
-    // `rule:security/grants-are-keyed-on-a-namespace`'s table, from the nearest
-    // `package.toml` at or above the entry. The walk starts at the entry and not
-    // the working directory: a run started from another directory would
-    // otherwise read no table, and every package would hold the application's
-    // authority. Absolute, so a relative entry still walks above the working
-    // directory.
-    let mark = phases::start();
-    let start = std::path::absolute(configured).unwrap_or_else(|_| configured.to_path_buf());
-    let read = steps::timed(steps::Step::Grants, || {
-        nvs_config::grants::Grants::read(&start, &mut map)
-    });
-    let mut namespace_grants = match read {
-        Ok(read) => read,
-        Err(refused) => {
-            let mut diags = Diagnostics::new();
-            diags.report(refused);
-            emit_diagnostics(&mut diags, &map, sink);
-            if let Some(looked) = looked {
-                looked.take(&mut map, None);
-            }
-            return Err(ExitCode::FAILURE);
-        }
-    };
-    mark.end(phases::Phase::Grants);
 
     let mark = phases::start();
     // A debug build builds the `Core` signature base here, so the phase count
@@ -1573,6 +1557,82 @@ fn front_end_in(
         imports: &imports,
     };
     mark.end(phases::Phase::Core);
+
+    // A server's compile takes the program's kept walk, grant table and packages where
+    // they hold ([`kept_walk`]), and keeps its own clean walk for the next compile.
+    let walk_inputs = kept_walk::inputs(asked, &extensions);
+    let entry_key = map
+        .file(id)
+        .canonical()
+        .map(std::borrow::Cow::into_owned);
+    let keeps_walk = walk_confirmed.is_some()
+        && entry_key.is_some()
+        && looked.as_deref().is_some_and(|l| l.session.is_some());
+    let mut held = None;
+    if let (Some(confirmed), Some(entry_key), Some(l)) = (
+        walk_confirmed.as_ref(),
+        entry_key.as_deref(),
+        looked.as_deref_mut(),
+    ) && l.walk_may_hold
+        && let Some(session) = l.session.as_mut()
+    {
+        match kept_walk::take(
+            session,
+            (entry_key, id),
+            &mut map,
+            confirmed,
+            walk_inputs,
+            roster,
+            asked.strict_docs,
+        ) {
+            kept_walk::Took::Held(kept) => held = Some(kept),
+            kept_walk::Took::Missed => {}
+            kept_walk::Took::Spoiled => {
+                map = session.map_confirmed(std::sync::Arc::clone(confirmed));
+                id = match map.load(path) {
+                    Ok(id) => id,
+                    Err(err) => {
+                        report_unreadable(path, &err, sink);
+                        l.take(&mut map, None);
+                        return Err(ExitCode::FAILURE);
+                    }
+                };
+            }
+        }
+    }
+    // `rule:security/grants-are-keyed-on-a-namespace`'s table, from the nearest
+    // `package.toml` at or above the entry. The walk starts at the entry and not
+    // the working directory: a run started from another directory would
+    // otherwise read no table, and every package would hold the application's
+    // authority. Absolute, so a relative entry still walks above the working
+    // directory.
+    let mark = phases::start();
+    let start = std::path::absolute(configured).unwrap_or_else(|_| configured.to_path_buf());
+    let read = match &held {
+        Some(kept) => Ok(kept.grants.clone()),
+        None => steps::timed(steps::Step::Grants, || {
+            nvs_config::grants::Grants::read(&start, &mut map)
+        }),
+    };
+    let mut namespace_grants = match read {
+        Ok(read) => read,
+        Err(refused) => {
+            let mut diags = Diagnostics::new();
+            diags.report(refused);
+            emit_diagnostics(&mut diags, &map, sink);
+            if let Some(looked) = looked {
+                looked.take(&mut map, None);
+            }
+            return Err(ExitCode::FAILURE);
+        }
+    };
+    mark.end(phases::Phase::Grants);
+    // The grant table before the packages fill it, which a kept walk keeps.
+    let grants_read = (keeps_walk && held.is_none()).then(|| namespace_grants.clone());
+    // The kept walk this run took, while its result is lent to the check, and the parts
+    // of a fresh clean walk a kept one is made of.
+    let mut reused: Option<Box<nvs_lsp::graph::KeptResolution>>;
+    let mut fresh: Option<kept_walk::Fresh> = None;
     let plain = nvs_hir::lenders::is_plain(map.file(id).text());
     let mut lent: Option<nvs_hir::lenders::Lender> = None;
     // The other files of a plain file's test folder, by the names they declare.
@@ -1607,19 +1667,44 @@ fn front_end_in(
             .as_ref()
             .map_or(&[][..], nvs_hir::lenders::Lender::sites);
         let mark = phases::start();
-        let session = looked.as_deref_mut().and_then(|l| l.session.as_mut());
-        let (mut diags, module, loaded, autoload) = steps::timed(steps::Step::Resolve, || {
-            resolve_entry(
-                &mut map, id, roster, asked, borrowed, &siblings, &classes, session,
-            )
-        });
-        // `rule:packaging/a-package-file-stays-under-its-declared-prefix` and
-        // `rule:packaging/a-package-cannot-reach-its-host`, over every file the walk loaded.
-        // Each package's `optional` list goes into the grant table's digest, because an
-        // ungranted optional capability compiles to a guard.
-        let packages = steps::timed(steps::Step::Package, || {
-            nvs_types::package::check(id, &loaded, &autoload, &mut map, &mut diags)
-        });
+        let (mut diags, module, loaded, autoload, packages) = if let Some(mut kept) = held.take()
+        {
+            let module = std::mem::take(&mut kept.walk.module);
+            let loaded = std::mem::take(&mut kept.walk.loaded);
+            let autoload = std::mem::take(&mut kept.walk.autoload);
+            let packages = kept.packages.clone();
+            reused = Some(kept);
+            (Diagnostics::new(), module, loaded, autoload, packages)
+        } else {
+            reused = None;
+            let keeps = keeps_walk && borrowed.is_empty() && siblings.is_empty();
+            let session = looked.as_deref_mut().and_then(|l| l.session.as_mut());
+            let (mut diags, module, loaded, autoload, shapes) =
+                steps::timed(steps::Step::Resolve, || {
+                    resolve_entry(
+                        &mut map,
+                        id,
+                        roster,
+                        (asked, keeps),
+                        borrowed,
+                        &siblings,
+                        &classes,
+                        session,
+                    )
+                });
+            // `rule:packaging/a-package-file-stays-under-its-declared-prefix` and
+            // `rule:packaging/a-package-cannot-reach-its-host`, over every file the walk loaded.
+            // Each package's `optional` list goes into the grant table's digest, because an
+            // ungranted optional capability compiles to a guard.
+            let packages = steps::timed(steps::Step::Package, || {
+                nvs_types::package::check(id, &loaded, &autoload, &mut map, &mut diags)
+            });
+            // Only a walk whose diagnostics grew by nothing is kept.
+            fresh = shapes
+                .filter(|_| diags.is_empty())
+                .map(|shapes| kept_walk::Fresh::new(shapes, &map, packages.clone()));
+            (diags, module, loaded, autoload, packages)
+        };
         namespace_grants.set_optional(
             packages
                 .all()
@@ -2062,6 +2147,29 @@ fn front_end_in(
     };
     let warnings = diags.iter().cloned().collect();
     emit_diagnostics(&mut diags, &map, sink);
+    let names = module.symbols.len() + module.imports.len();
+    // The walk goes back to the session for the next compile of this entry.
+    let kept = match (reused, fresh) {
+        (Some(mut kept), _) => {
+            kept.walk.module = module;
+            kept.walk.loaded.clone_from(&loaded);
+            kept.walk.autoload = autoload.clone();
+            Some(kept)
+        }
+        (None, Some(mut fresh)) => grants_read.map(|grants| {
+            let walk =
+                nvs_hir::KeptWalk::new(module, loaded.clone(), autoload.clone(), fresh.shapes());
+            Box::new(fresh.kept(walk, walk_inputs, grants))
+        }),
+        (None, None) => None,
+    };
+    if let (Some(kept), Some(entry_key), Some(session)) = (
+        kept,
+        entry_key,
+        looked.and_then(|l| l.session.as_mut()),
+    ) {
+        session.keep_resolution(entry_key, *kept);
+    }
 
     Ok(Checked {
         map,
@@ -2072,7 +2180,7 @@ fn front_end_in(
         enums,
         layouts,
         autoload,
-        names: module.symbols.len() + module.imports.len(),
+        names,
         checked,
         records,
         facts,
@@ -2093,6 +2201,9 @@ fn front_end_in(
 /// Every other file's parse and `check_declarations` happen inside the walk,
 /// as each `require` target is discovered; only the entry point is this
 /// function's to parse.
+///
+/// With `shapes` set, it also gives each file's [`nvs_hir::WalkShape`], which a
+/// kept walk keeps ([`kept_walk`]).
 #[expect(
     clippy::too_many_arguments,
     reason = "one parameter per input of the walk `resolve_program_linted` takes, which it passes on"
@@ -2101,7 +2212,7 @@ fn resolve_entry(
     map: &mut SourceMap,
     id: nvs_diagnostics::SourceId,
     core: nvs_hir::CoreRoster<'_>,
-    asked: nvs_hir::Asked,
+    (asked, shapes): (nvs_hir::Asked, bool),
     borrowed: &[nvs_hir::autoload::Site],
     lent: &nvs_hir::lenders::Lent,
     extensions: &[nvs_hir::ExtensionClass],
@@ -2111,6 +2222,7 @@ fn resolve_entry(
     nvs_hir::Module,
     Vec<nvs_hir::Loaded>,
     nvs_hir::AutoloadMap,
+    Option<nvs_hir::Shapes>,
 ) {
     nvs_diagnostics::work::count(nvs_diagnostics::work::Kind::Entries);
     let mut diags = Diagnostics::new();
@@ -2127,10 +2239,16 @@ fn resolve_entry(
             (std::sync::Arc::new(stmts), None)
         }
     };
+    if shapes {
+        let (module, loaded, autoload, shapes) = nvs_hir::resolve_program_kept(
+            id, stmts, map, core, &mut diags, asked, borrowed, lent, extensions, parses,
+        );
+        return (diags, module, loaded, autoload, Some(shapes));
+    }
     let (module, loaded, autoload) = nvs_hir::resolve_program_linted(
         id, stmts, map, core, &mut diags, asked, borrowed, lent, extensions, parses,
     );
-    (diags, module, loaded, autoload)
+    (diags, module, loaded, autoload, None)
 }
 
 /// The note on the first unresolved name when the search for a program that
