@@ -18,8 +18,8 @@ stages:
     context: [crates/nvs-cli/src/debug/secure.rs, crates/nvs-cli/src/debug.rs, crates/nvs-cli/src/elevate.rs, crates/nvs-config/src/data.rs, crates/nvs-cli/tests/debug_viewer.rs, docs/rules/testing/the-viewer-shows-the-stream-and-hands-off-every-artifact.md]
   - id: 4
     title: "the extension opens a listed viewer from a button, the status bar or a pasted link, and the language server request is gone"
-    status: open
-    context: [editors/vscode/src/binary.ts, editors/vscode/src/tasks.ts, editors/vscode/src/extension.ts, editors/vscode/package.json, editors/vscode/test/host/debugviewer.test.ts, crates/nvs-lsp/src/debug_viewer.rs, crates/nvs-lsp/src/capabilities.rs, docs/rules/ide/the-request-set-is-closed.md]
+    status: done
+    context: [editors/vscode/src/binary.ts, editors/vscode/src/tasks.ts, editors/vscode/src/extension.ts, editors/vscode/package.json, editors/vscode/test/host/debugviewer.test.ts, editors/vscode/src/debugpick.ts, crates/nvs-lsp/src/capabilities.rs, docs/rules/ide/the-request-set-is-closed.md]
   - id: 5
     title: "the website and the feature proofs are paid"
     status: open
@@ -227,6 +227,16 @@ editor does no work for it. The `editor/title` button stays for Novis files. The
 editor's own place for a workspace's service, so
 `rule:ide/the-extension-builds-no-ui-the-editor-already-has` holds.
 
+**The extension does not warn that recording is off (stage 4's call).** `nvs debug list --json` has
+no `recording` field, and `nvs debug` already prints the note that `[debug] store` is off in its own
+terminal. Adding the field would add a value to `GET /api/service` and to the list for one warning the
+developer already sees, so the warning and its *Open nvs.toml* action are gone from the extension.
+
+**The choice is `editors/vscode/src/debugpick.ts` (stage 4's call),** a module with no `vscode`
+import, so the headless suite runs every case. A pasted link is offered in the quick pick even when one
+service serves the workspace, so a kept link is never hidden. Its embed link is the same origin with
+the token in the path. A row with no embed link opens in the browser.
+
 **`nvs/debugViewer` is deleted.** The extension stops asking it, so the language server's request set
 is seven (`docs/rules/ide/the-request-set-is-closed.md:97` and `:220`,
 `crates/nvs-lsp/src/capabilities.rs:388`). One reader, `nvs debug list`, decides what runs.
@@ -346,22 +356,22 @@ the chain.
 **Does:** § *What the button does, in this order*, § *The status bar item* and § *`nvs/debugViewer`
 is deleted*.
 
-- [ ] `editors/vscode/src/debugviewer.ts:130`: `ask` runs `nvs debug list --json` through `runnable()`
+- [x] `editors/vscode/src/debugviewer.ts:130`: `ask` runs `nvs debug list --json` through `runnable()`
   and `withData` (`editors/vscode/src/format.ts:168` shows the shape), and the choice of § *What the
   button does* replaces it. `offerStart` (`debugviewer.ts:147`) waits on the list naming a service in
   the workspace. The module doc is rewritten.
-- [ ] `editors/vscode/src/debugviewer.ts:70`: *Paste the viewer's link* and `SecretStorage`, and the
+- [x] `editors/vscode/src/debugviewer.ts:70`: *Paste the viewer's link* and `SecretStorage`, and the
   status bar item. `editors/vscode/package.json:348`: the `editor/title` entry stays.
   `editors/vscode/package.json:231`: the setting's description says the status bar item runs it too.
-- [ ] `editors/vscode/test/debugviewer/page.test.ts:1`: a picker suite beside it for the choice, over
+- [x] `editors/vscode/test/debugviewer/page.test.ts:1`: a picker suite beside it for the choice, over
   listed services: one of the workspace, one elsewhere, several, none, and a `config` source.
-- [ ] `editors/vscode/test/host/debugviewer.test.ts:1`: the service is found through
+- [x] `editors/vscode/test/host/debugviewer.test.ts:1`: the service is found through
   `nvs debug list`, with a service started from another data folder than the extension's copy.
-- [ ] `crates/nvs-lsp/src/debug_viewer.rs:1` is deleted, with its dispatch and
+- [x] `crates/nvs-lsp/src/debug_viewer.rs:1` is deleted, with its dispatch and
   `crates/nvs-lsp/src/capabilities.rs:388`. `crates/nvs-lsp/tests/handshake.rs:627` becomes
   `the_request_set_has_no_debug_viewer_request`. Then `cargo build`,
   `cargo clippy --all-targets -- -D warnings` and `cargo test --test handshake debug_viewer` once.
-- [ ] `docs/rules/ide/the-debug-viewer-opens-from-one-button.md:1`: rewritten to this stage. The
+- [x] `docs/rules/ide/the-debug-viewer-opens-from-one-button.md:1`: rewritten to this stage. The
   language server paragraph at line 19 goes. The data folder paragraph at line 26 says that the list
   finds a service of any data folder. `docs/rules/ide/the-request-set-is-closed.md:97` and `:220`:
   seven requests.
@@ -391,33 +401,31 @@ is deleted*.
 
 ### State
 
-Stages 1, 2 and 3 are done. The token is chosen in `nvs_config::viewer::token`, which now returns
-the token and its file, through `own_token_file` (the developer folder's `debug-viewer.token`,
-`nvs_config::data::DEVELOPER_TOKEN`, else the data folder's). `read_token` reads a file that must
-exist (`list.rs` uses it, so a list never creates a token), and `new_token` writes one, creating the
-folder privately. `loopback_cookie(token)` names the loopback cookie. `Secure::set_cookie` adds
-`Max-Age=34560000` on loopback, and `Site::renew` (`listen.rs`) sets it again on a `200` HTML answer
-admitted by the cookie. The loopback ready line prints the bare address and a second line naming
-`nvs debug open`, and the `401` sentence names it. `nvs debug open` is
-`crates/nvs-cli/src/debug/open.rs`, over `list::listed`, which `nvs debug list` now calls too.
+Stages 1 to 4 are done. The extension finds the service through `nvs debug list --json`
+(`editors/vscode/src/debugviewer.ts`, `list`), and `editors/vscode/src/debugpick.ts` chooses the row
+(`choose`, `serves`, `fromLink`, `keyOf`). The `$(pulse) Debug` status bar item, the quick pick, the
+pasted link in `SecretStorage` and its `401` probe are in `debugviewer.ts`. `install` no longer takes
+the language client. `test/debugviewer/pick.test.ts` covers the choice, and the headless tier is
+green (438 passing). The host test starts its service with `<workspace>/.debug-data` and no longer
+turns the server on. It was not run this session. `nvs/debugViewer` and `crates/nvs-lsp/src/debug_viewer.rs`
+are gone, and `the_request_set_has_no_debug_viewer_request` is green. The rule chapters were
+rendered again, and that also took earlier stages' fragment changes into `docs/rules/testing.md` and
+`config.md`.
 
-The six `one-sign-in` tests are green on Windows and in WSL (`bun nv linux-test --test
-debug_viewer`), with every other `debug_viewer` case. `debug_viewer.rs`'s `home_env` names the
-developer folder too, and `Service::linked` reads the token from the file the service's entry names.
-`debug_api`, `debug_service` and `remote_debug_client` read it with a `viewer_token` helper and are
-green. The nightly `start_cost` failure tested `b0e86ef59c`, before `4e44743ab8` set the bound to
+The nightly `start_cost` failure (`a_cold_code_call_on_a_large_program_stays_within_its_counted_work`,
+4.0010 allocations per token over 4) tested `b0e86ef59c`. `4e44743ab8` on HEAD sets the bound to
 4.1, so it is fixed on disk.
 
 ### Next
 
-Stage 4, from `editors/vscode/src/debugviewer.ts:130` (`ask`), which runs `nvs debug list --json`
-through `runnable()` and `withData` (`editors/vscode/src/format.ts:168`). The host test
-(`editors/vscode/test/host/debugviewer.test.ts:47`) starts `nvs debug` with the real environment, so
-its token is now the developer folder's of the account that runs it. It waits only on the ready
-line's prefix, which is unchanged. `crates/nvs-lsp/src/debug_viewer.rs` still answers through the
-new `token`, and stage 4 deletes it. Stage 5 adds `// covers: tools:cli/nvs-debug-list` to the
-`services` and `public-url` tests and a `covers` line for `nvs debug open` to the `one-sign-in`
-tests once both are on the roster. `website/src/data/reference.json` and the CLI help pages may list
-the `nvs debug` subcommands, and stage 5 adds `open` there. No test is expected to go red.
+Stage 5, from `website/src/content/docs/tools/debug-viewer/index.mdx:19` and
+`website/src/content/docs/tools/editor/index.mdx:512`. The editor page names the status bar item, the
+quick pick, *Paste the viewer's link* and that no Novis file needs to be open. It no longer names the
+warning about `[debug] store`. Stage 5 adds `// covers: tools:cli/nvs-debug-list` to the `services`
+and `public-url` tests, and a `covers` line for `nvs debug open` to the `one-sign-in` tests, once
+both are on the roster. `website/src/data/reference.json` and the CLI help pages may list the
+`nvs debug` subcommands, and stage 5 adds `open` there. Stage 6 runs the host tier
+(`npm --prefix editors/vscode run test:host`), the first run of the new host test. No test is expected
+to go red.
 
 ### Backlog
