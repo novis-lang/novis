@@ -560,8 +560,8 @@ pub(crate) fn decode_entry(payload: &[u8]) -> Option<FileEntry> {
         let name = input.string()?;
         let key = input.digest()?;
         let align = input.u64()?;
-        let bytes = input.bytes()?.to_vec();
-        let relocs = input.relocs()?;
+        let bytes = input.bytes()?.into();
+        let relocs = input.relocs()?.into();
         pieces.push(Piece {
             name,
             key,
@@ -575,8 +575,8 @@ pub(crate) fn decode_entry(payload: &[u8]) -> Option<FileEntry> {
     for _ in 0..count {
         let digest = input.digest()?;
         let align = input.u64()?;
-        let bytes = input.bytes()?.to_vec();
-        let relocs = input.relocs()?;
+        let bytes = input.bytes()?.into();
+        let relocs = input.relocs()?.into();
         literals.push(LiteralPiece {
             digest,
             align,
@@ -954,12 +954,12 @@ fn map_code(
     };
     let relocated = functions
         .iter()
-        .map(|(_, piece)| &piece.relocs)
+        .map(|(_, piece)| &*piece.relocs)
         .zip(&starts)
         .chain(
             literals
                 .iter()
-                .map(|literal| &literal.relocs)
+                .map(|literal| &*literal.relocs)
                 .zip(&literal_starts),
         );
     for (relocs, start) in relocated {
@@ -1135,8 +1135,8 @@ fn externals(
     let mut hasher = blake3::Hasher::new_derive_key("nvs file externals");
     let relocs = functions
         .iter()
-        .flat_map(|(_, _, piece)| &piece.relocs)
-        .chain(literals.iter().flat_map(|literal| &literal.relocs));
+        .flat_map(|(_, _, piece)| piece.relocs.iter())
+        .chain(literals.iter().flat_map(|literal| literal.relocs.iter()));
     for reloc in relocs {
         match &reloc.target {
             Target::Function(_) => return None,
@@ -1163,7 +1163,7 @@ fn literals_reached<'a>(
     let mut out = Vec::new();
     let mut queue: Vec<&[u8; 32]> = functions
         .iter()
-        .flat_map(|(_, _, piece)| &piece.relocs)
+        .flat_map(|(_, _, piece)| piece.relocs.iter())
         .filter_map(|reloc| match &reloc.target {
             Target::Literal(digest) => Some(digest),
             _ => None,

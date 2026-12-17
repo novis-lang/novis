@@ -32,6 +32,7 @@
 use cranelift::codegen;
 use cranelift_module::{DataDescription, DataId, FuncId, Module, ModuleRelocTarget};
 use rustc_hash::FxHashMap;
+use std::sync::Arc;
 
 /// What a relocation in a [`Piece`] or a [`LiteralPiece`] points at.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
@@ -130,10 +131,11 @@ pub struct Piece {
     pub key: [u8; 32],
     /// The alignment its first byte needs, in bytes.
     pub align: u64,
-    /// The machine code, with every relocated field still zero.
-    pub bytes: Vec<u8>,
+    /// The machine code, with every relocated field still zero. Shared, so a clone of a piece
+    /// under another name copies no code.
+    pub bytes: Arc<[u8]>,
     /// Every field the loader writes, in the order Cranelift wrote them.
-    pub relocs: Vec<PieceReloc>,
+    pub relocs: Arc<[PieceReloc]>,
 }
 
 /// One read-only literal, under the digest of its contents.
@@ -143,10 +145,10 @@ pub struct LiteralPiece {
     pub digest: [u8; 32],
     /// The alignment its first byte needs, in bytes.
     pub align: u64,
-    /// The contents, with every relocated field still zero.
-    pub bytes: Vec<u8>,
+    /// The contents, with every relocated field still zero. Shared, so a clone copies none.
+    pub bytes: Arc<[u8]>,
     /// Every pointer in it, each eight bytes ([`RelocKind::Abs8`]).
-    pub relocs: Vec<PieceReloc>,
+    pub relocs: Arc<[PieceReloc]>,
 }
 
 /// One question a function's emit asked of the unit's declarations, with the answer it got.
@@ -266,7 +268,7 @@ impl Pieces {
         let mut out = Vec::new();
         let mut queue: Vec<&[u8; 32]> = pieces
             .iter()
-            .flat_map(|piece| &piece.relocs)
+            .flat_map(|piece| piece.relocs.iter())
             .filter_map(|reloc| match &reloc.target {
                 Target::Literal(digest) => Some(digest),
                 _ => None,
@@ -374,7 +376,7 @@ pub(crate) fn piece_of(
         name: name.to_owned(),
         key,
         align: u64::from(code.buffer.min_alignment),
-        bytes: code.buffer.data().to_vec(),
+        bytes: code.buffer.data().into(),
         relocs,
     })
 }
@@ -387,9 +389,9 @@ pub(crate) fn literal_piece(
     literals: Option<&FxHashMap<DataId, [u8; 32]>>,
 ) -> LiteralPiece {
     let bytes = match &desc.init {
-        cranelift_module::Init::Bytes { contents } => contents.to_vec(),
-        cranelift_module::Init::Zeros { size } => vec![0; *size],
-        cranelift_module::Init::Uninitialized => Vec::new(),
+        cranelift_module::Init::Bytes { contents } => Arc::from(&contents[..]),
+        cranelift_module::Init::Zeros { size } => vec![0; *size].into(),
+        cranelift_module::Init::Uninitialized => Arc::from(&[][..]),
     };
     let none = FxHashMap::default();
     let functions = desc
