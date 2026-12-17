@@ -725,12 +725,16 @@ impl Graph {
                     if over != *graph {
                         return None;
                     }
-                    let taken = Arc::get_mut(&mut last)?.refit(&self.parses, files, front, graph)?;
+                    let taken =
+                        Arc::get_mut(&mut last)?.refit(&self.parses, files, front, graph)?;
                     Some((last, over, taken))
                 });
                 match refit {
                     Some((last, over, taken)) => {
-                        nvs_diagnostics::work::count_n(nvs_diagnostics::work::Kind::Surfaces, taken);
+                        nvs_diagnostics::work::count_n(
+                            nvs_diagnostics::work::Kind::Surfaces,
+                            taken,
+                        );
                         built_over = Some(over);
                         last
                     }

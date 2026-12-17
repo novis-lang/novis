@@ -1564,10 +1564,7 @@ fn front_end_in(
     // A server's compile takes the program's kept walk, grant table and packages where
     // they hold ([`kept_walk`]), and keeps its own clean walk for the next compile.
     let walk_inputs = kept_walk::inputs(asked, &extensions);
-    let entry_key = map
-        .file(id)
-        .canonical()
-        .map(std::borrow::Cow::into_owned);
+    let entry_key = map.file(id).canonical().map(std::borrow::Cow::into_owned);
     let keeps_walk = walk_confirmed.is_some()
         && entry_key.is_some()
         && looked.as_deref().is_some_and(|l| l.session.is_some());
@@ -1670,8 +1667,7 @@ fn front_end_in(
             .as_ref()
             .map_or(&[][..], nvs_hir::lenders::Lender::sites);
         let mark = phases::start();
-        let (mut diags, module, loaded, autoload, packages) = if let Some(mut kept) = held.take()
-        {
+        let (mut diags, module, loaded, autoload, packages) = if let Some(mut kept) = held.take() {
             let module = std::mem::take(&mut kept.walk.module);
             let loaded = std::mem::take(&mut kept.walk.loaded);
             let autoload = std::mem::take(&mut kept.walk.autoload);
@@ -2173,11 +2169,9 @@ fn front_end_in(
         }),
         (None, None) => None,
     };
-    if let (Some(kept), Some(entry_key), Some(session)) = (
-        kept,
-        entry_key,
-        looked.and_then(|l| l.session.as_mut()),
-    ) {
+    if let (Some(kept), Some(entry_key), Some(session)) =
+        (kept, entry_key, looked.and_then(|l| l.session.as_mut()))
+    {
         session.keep_resolution(entry_key, *kept);
     }
 

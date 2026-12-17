@@ -103,8 +103,14 @@ impl Program {
     pub fn stub(&self, at: usize, ir: [u8; 32]) -> Option<Function> {
         let mut stub = self.functions.get(at)?.to_stub(ir);
         let record = stub.stub.as_ref()?;
-        let effects = self.effects.get(at).filter(|parts| **parts != record.effects);
-        let linked = self.linked.get(at).filter(|linked| **linked != record.linked);
+        let effects = self
+            .effects
+            .get(at)
+            .filter(|parts| **parts != record.effects);
+        let linked = self
+            .linked
+            .get(at)
+            .filter(|linked| **linked != record.linked);
         if effects.is_some() || linked.is_some() {
             let record = stub.stub_mut()?;
             if let Some(parts) = effects {

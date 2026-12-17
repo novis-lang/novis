@@ -1510,10 +1510,7 @@ fn a_body_edit_builds_only_its_own_files_class_descriptors() {
         files.push(("app.nvs".to_owned(), app));
         let served = Served::start_over(&format!("described-{size}"), &keeping(), &files);
         let record = served.edit_and_reload("c7.nvs", &generated_class(7, 9));
-        assert_eq!(
-            served.get(),
-            ((0..size).sum::<usize>() - 7 + 9).to_string()
-        );
+        assert_eq!(served.get(), ((0..size).sum::<usize>() - 7 + 9).to_string());
         assert_eq!(count(&record, "retried"), 0, "the record: {record}");
         (count(&record, "described"), record)
     });

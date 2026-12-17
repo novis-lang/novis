@@ -57,9 +57,7 @@ use std::ptr::NonNull;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 
-use crate::object::{
-    ClassDesc, OBJ_ALIGN, OBJ_CLASS_OFFSET, OBJ_REFCOUNT_OFFSET, field_offset,
-};
+use crate::object::{ClassDesc, OBJ_ALIGN, OBJ_CLASS_OFFSET, OBJ_REFCOUNT_OFFSET, field_offset};
 use crate::string::{HEADER_ALIGN, PAYLOAD_OFFSET, immortal_header_bytes};
 use crate::value::{Tag, Value};
 
@@ -141,10 +139,9 @@ impl ImmortalArena {
         debug_assert!(align <= CHUNK_ALIGN, "a value's alignment fits a chunk's");
         let size = size.max(1);
         let at = self.used.next_multiple_of(align);
-        let fits = self
-            .chunks
-            .last()
-            .is_some_and(|(_, layout)| at.checked_add(size).is_some_and(|end| end <= layout.size()));
+        let fits = self.chunks.last().is_some_and(|(_, layout)| {
+            at.checked_add(size).is_some_and(|end| end <= layout.size())
+        });
         let ptr = if fits {
             let (base, _) = self.chunks[self.chunks.len() - 1];
             self.used = at + size;
@@ -557,7 +554,8 @@ mod tests {
             reason = "the class word is only compared here, never read as a class"
         )]
         let object = unsafe { arena.object(std::ptr::null(), &slots) };
-        let mut expected = crate::immortal_object_bytes(&[Tag::Str, Tag::Int, Tag::Bool, Tag::Null]);
+        let mut expected =
+            crate::immortal_object_bytes(&[Tag::Str, Tag::Int, Tag::Bool, Tag::Null]);
         for (index, slot) in slots.iter().enumerate() {
             #[expect(
                 unsafe_code,
@@ -580,10 +578,7 @@ mod tests {
         let mut last = Vec::new();
         for index in 0..4_000_u64 {
             let text = arena.string("a method name");
-            #[expect(
-                unsafe_code,
-                reason = "the class word is never read as a class here"
-            )]
+            #[expect(unsafe_code, reason = "the class word is never read as a class here")]
             let row = unsafe { arena.object(std::ptr::null(), &[text, Value::uint(index)]) };
             last = object_bytes(row, 2);
         }

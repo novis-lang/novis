@@ -835,7 +835,8 @@ impl Lowering<'_> {
                     } else {
                         Vec::new()
                     };
-                    crate::whole::prepare(cache, kind, backtracking, start(tests)).map(Prepared::Now)
+                    crate::whole::prepare(cache, kind, backtracking, start(tests))
+                        .map(Prepared::Now)
                 }
                 Writes::AfterSwap => crate::whole::later(
                     cache,

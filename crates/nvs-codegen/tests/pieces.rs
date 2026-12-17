@@ -147,9 +147,13 @@ echo (new B())->get();
         ))
     };
     let (first, moved) = (slots(""), slots("public int $x = 1;\n    "));
-    let all =
-        nvs_codegen::compile_pieces(&first, &|_, _| false, &Records::default(), &Default::default())
-            .expect("the fixture compiles");
+    let all = nvs_codegen::compile_pieces(
+        &first,
+        &|_, _| false,
+        &Records::default(),
+        &Default::default(),
+    )
+    .expect("the fixture compiles");
     let held: Vec<[u8; 32]> = all.keys.iter().map(|(_, key)| *key).collect();
     let edited = nvs_codegen::compile_pieces(
         &moved,
@@ -233,12 +237,20 @@ fn a_stub_whose_record_holds_keeps_its_key_and_one_that_does_not_needs_lowering(
 fn a_piece_is_the_same_wherever_its_function_sits() {
     let near = lower(&program("", "$n + 1"));
     let far = lower(&program(PADDING, "$n + 1"));
-    let near =
-        nvs_codegen::compile_pieces(&near, &|_, _| false, &Records::default(), &Default::default())
-            .expect("the near fixture compiles");
-    let far =
-        nvs_codegen::compile_pieces(&far, &|_, _| false, &Records::default(), &Default::default())
-            .expect("the far fixture compiles");
+    let near = nvs_codegen::compile_pieces(
+        &near,
+        &|_, _| false,
+        &Records::default(),
+        &Default::default(),
+    )
+    .expect("the near fixture compiles");
+    let far = nvs_codegen::compile_pieces(
+        &far,
+        &|_, _| false,
+        &Records::default(),
+        &Default::default(),
+    )
+    .expect("the far fixture compiles");
     let second = |pieces: &nvs_codegen::pieces::Pieces| {
         pieces
             .compiled
