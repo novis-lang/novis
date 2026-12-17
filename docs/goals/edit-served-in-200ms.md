@@ -513,14 +513,24 @@ for their slots, which turns the `rows` test green.
   (`conforms`, codec and db-codec classes, a default, constant or attribute that names a
   class), and no function its rows, hooks, `render`, `compare`, `format` or `unwind` name is in
   a file this round emits code for. Every other class is built anew, in the same order.
-- **The emitted files are known before placement; a moving symbol is not.** A kept file is
-  placed anew where a symbol it names directly moved. After placement, each shared class's
-  function files are checked against the files placed anew (a list of file indices kept per
-  class). Where one was placed anew, the round builds the whole table again with no class
-  shared and counts it. Declined: a fixpoint that marks that class and places again, which is
-  a second path through placement for a case no measured edit has.
-- Cost: one list of file indices per class, per loaded program, and the last table's
-  descriptors alive while a shared one is in use, which the unit already keeps.
+- **The emitted files are not known before the class table is built; a moving symbol is
+  not either** (revised in the slice that built it, `0115ce5534`). Codegen builds the table
+  before it emits a body, so the guess before it is the files this round lowered again: a
+  function with no `stub`. A class whose rows reach one of those files' last placed code is
+  built anew. After placement, each shared class's files are checked against the new
+  placement: each is the address of a `FileCode` (`Placement::by_source`), and the last
+  placement keeps every such file alive, so a file placed anew never has one of those
+  addresses. Where one is missing, `compile_and_store` compiles again with nothing shared.
+  The file list is by `FileCode` address, not by file index, because a `SourceId` may move
+  between two compiles and an address may not. Declined: a fixpoint that marks that class
+  and places again, which is a second path through placement for a case no measured edit has.
+- **A class is linked to every class its descriptor points at**, which must be shared too:
+  its supertypes, its wire contracts' classes, and each class a default, a constant or an
+  attribute names. A wire contract that names an inline shape is never shared, since the
+  shape's table is the unit's own.
+- Cost: 32 bytes and one list of file addresses per class, per loaded program, and the last
+  table alive in `Kept`, which is the unit in force's. Per round, one `class_digest` per
+  class, which writes the methods and links beside the layout's facts.
 
 ## Stages
 
@@ -931,49 +941,50 @@ moved are `tools:server/nvs-reload` and `tools:server/what-reaches-a-running-ser
 
 ### State
 
-Stage 6 is under way, build and clippy green. Pieces, kept files, literals and declarations are
-per changed file. `flat-watch` holds (`reused` 19 / 19). `a_body_edit_` ran after `f2037c5bae`:
-14 green, `rows` red by design (`placement.symbols`, O(classes) until descriptors are shared).
+Stage 6 is under way, build and clippy green. `0115ce5534`: a reload under `incremental` shares
+each class descriptor whose class digest is the same, whose rows reach no file lowered again,
+and whose linked classes are shared (standing decision *A class descriptor is shared with the
+last version*, revised). A shared class builds no layout, rows, codec, default or flag, and
+`bind` skips it. The check after placement and the retry with nothing shared are in
+`compile_and_store`. The new unit test
+`a_class_whose_files_were_not_placed_again_shares_its_descriptor` is green, and so are
+`every_reused_function_equals_a_fresh_compile_after_every_kind_of_edit` and 14 of 15
+`a_body_edit_` tests. `rows` stays red (45 at 20 files, 165 at 80): `placement.symbols` is still
+written for every slot. `a_body_edit_costs_the_same_work_at_every_program_size` was red on its
+`reused` assertion since `f7ac5b2bf3`. It now checks `placed_files` and `mappings`, and is green.
+Nothing was measured after `0115ce5534`.
 
-Measured (release, Windows, work-matrix tree, 16 copies, body edit): every edit shares all
-2222 class descriptions (`1a6e86248c`), and `build_descriptions_sharing` is 4 to 5 ms, nearly
-all the key pass. `1ea9115521`: the copy and query site tables read `SourceFile::text_hash`
-and hash no file again; `unit` fell from 13 to 8 ms, and no count moved. What is left there
-is one `line_col` per site and `runtime_routes`, under 5 ms each.
-
-Step times now: front 95, check 60, lower 29, codegen 54, pieces 5, place 4, bind 15 (method
-tables 5 to 7, entry and shape maps 2 to 3.5, descriptions 4 to 5), parts 15, manifest 13,
-unit 8. No item names `parts` or `manifest`; split them before stage 8. `work-matrix --max-flat
-serve,watch`: `watch` holds, `serve` is red on `stat` alone (stage 8's).
+Measured before it (release, Windows, work-matrix tree, 16 copies, body edit): front 95, check
+60, lower 29, codegen 54, pieces 5, place 4, bind 15 (method tables 5 to 7, entry and shape
+maps 2 to 3.5, descriptions 4 to 5), parts 15, manifest 13, unit 8. No item names `parts` or
+`manifest`; split them before stage 8. `work-matrix --max-flat serve,watch`: `watch` holds,
+`serve` is red on `stat` alone (stage 8's).
 
 The nightly reds of run `49812671706` are covered: `start_cost`'s bound was fixed by
 `4e44743ab8` (both `tests` jobs), and Windows `conformance 1/2` is the timeout named below. No
 nightly has run since; the sweep still names that run.
 
-`98239cc48a`: `ClassTable::classes` is `Vec<Arc<ClassDesc>>`, with `share_class`,
-`class_handle` and `written` (build, clippy and rustfmt green; nothing shares yet). The design
-of the sharing is the standing decision *A class descriptor is shared with the last version*.
-
 ### Next
 
 Stage 6, in its item order. Re-find each anchor with `bun nv peek --locate <symbol>` first.
 
-- [ ] `crates/nvs-codegen/src/lib.rs:1990` (`into_unit_sharing`, 14 to 15 ms at 16 copies):
-  descriptions share on every edit (measured, § *State*). What is left is linear in classes:
-  `Descriptors::bind`'s one row per method per class, every inherited row included (5 to 7
-  ms), the entry and shape maps, one insert per function (2 to 3.5 ms), and the description
-  key, one digest pass per class (4 ms). None may move to first use. The flat fix is the class
-  table shared per class across versions, as the standing decision *A class descriptor is
-  shared with the last version* says. Its base landed (`98239cc48a`). The next slice: keep the
-  last unit's `ClassTable` handles and each class's function file indices in `Kept` beside
-  `described`, pass them to `Classes::build` (`crates/nvs-codegen/src/lib.rs`, `fn build`),
-  decide clean classes there and call `share_class` for them, skip their `tell_layout`, codec,
-  default and reflected links and their `bind` rows, then check the shared classes' files after
-  placement (`per_file.rs`, `place_files`) and fall back to a table with nothing shared. Count
-  shared descriptors as a work kind. Once a class whose file did not move is known from codegen, the key pass can be
-  skipped for it too. What is left of placement per round is `by_file` (one hash per
-  function), the `ptr_eq` per function, and the `symbols` rows. The `rows` test turns green
-  only when `symbols` is per changed file, which needs the descriptors shared.
+- [ ] `crates/nvs-codegen/src/lib.rs:2426` (`Classes::build_sharing`, and `into_unit_sharing`): the
+  descriptors are shared (`0115ce5534`). First measure with `NOVIS_STEP_TIMES` on the
+  work-matrix tree at 16 copies, and check with a temporary count that a body edit shares all
+  but one or two classes. Then, in order:
+  - a work kind for the classes built anew and one for a retry with nothing shared, after the
+    existing kinds (both flat on a body edit; update `check_command` and the `reload.rs` unit
+    test that read the line whole);
+  - `build_descriptions_sharing`: skip the key pass for a descriptor that is the prior
+    table's (`Arc::ptr_eq` with `Kept::classes`' handle at the same index), and take the
+    prior description as it is;
+  - `place_files`' `symbols` rows: a descriptor symbol of a shared class keeps its row, so
+    only the slots of classes built anew are looked up again. That turns `rows` green;
+  - what is still linear per round: `class_digest` (one `Debug` pass per class, methods
+    included), the `slots` map and `conforms` clone per class in `define`, the entry and
+    shape maps (one insert per function), and the `stub` pass per function in
+    `compile_and_store`. A class whose file was not lowered again could keep its digest and
+    entry from the last table, which removes the `Debug` pass.
 - [ ] `crates/nvs-cli/src/cache/per_file.rs:260` (`Kept::of`, 4 to 5 ms at 16 copies, and
   `pieces`, 18 ms before `9b18a7bfe4`): updated in place for the changed files. `Kept` is held
   as `Arc<Kept>` in `script.rs`'s `Compiler::kept` and lent as `&Kept` to the lowering and to
@@ -1003,8 +1014,11 @@ What earlier sessions read for the moved items:
   classes per file (`lower/mod.rs:2053`) with the reused parts, so a reused class is the same
   `Arc` and its digest is kept beside it.
 
-Tests that may be red from `98239cc48a`: none expected. Clippy built every target, and no
-descriptor is shared yet, so `written` and the new assert never fire.
+Tests that may be red from `0115ce5534`: a server or `--watch` test that panics with "a
+descriptor is written only while one table holds it" or "a shared descriptor shares its
+description" (a writer this slice did not skip, or a description key that moved under a shared
+descriptor); a test that reads `ClassTable::class_handle` by `ClassId` (it takes an index now);
+and a test that counts compiles per edit, if an edit makes the retry with nothing shared run.
 
 Tests that may be red from `1ea9115521`: a test that counts `hashed=` on a compile where a file
 with a copy or query site had no text hash yet. That file's hash is counted now, as one
