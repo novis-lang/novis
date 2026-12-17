@@ -2931,15 +2931,14 @@ pub struct ClassId(usize);
 /// the natural owner.
 #[derive(Debug, Default)]
 pub struct ClassTable {
-    /// Boxed individually, and deliberately so: `ClassTable::desc` hands out a
-    /// raw pointer that `nvs-codegen` bakes into machine code, and a
+    /// Each allocated on its own, and deliberately so: `ClassTable::desc` hands
+    /// out a raw pointer that `nvs-codegen` bakes into machine code, and a
     /// `Vec<ClassDesc>` would move every descriptor the next `define` reallocs.
-    /// `clippy::vec_box` cannot see that the indirection *is* the point.
-    #[expect(
-        clippy::vec_box,
-        reason = "each descriptor's address must survive later `define` calls;                   see the field's own comment"
-    )]
-    classes: Vec<Box<ClassDesc>>,
+    /// An `Arc`, so a later table of the same program can hold an unchanged
+    /// descriptor at the same address ([`Self::share_class`]).
+    ///
+    /// **Memory:** one reference count per class, beside the descriptor.
+    classes: Vec<std::sync::Arc<ClassDesc>>,
     /// Every inline shape's wire contract this unit's call sites wrote —
     /// boxed for the field above's reason, since `nvs-codegen` bakes one of
     /// these addresses too. Owned here rather than beside the descriptors
@@ -3138,8 +3137,7 @@ impl ClassTable {
     /// copied first, so no other descriptor sees the write.
     fn layout_mut(&mut self, id: ClassId) -> &mut ClassLayout {
         let desc = self
-            .classes
-            .get_mut(id.0)
+            .written(id.0)
             .expect("a class id always belongs to the table that handed it out");
         std::sync::Arc::make_mut(&mut desc.layout)
     }
@@ -3197,6 +3195,42 @@ impl ClassTable {
         self.push_class(std::sync::Arc::new(layout), conforms)
     }
 
+    /// The descriptor at `index`, to write. A descriptor is written only while this table alone
+    /// holds it, before the table is shared and before a later table shares the descriptor
+    /// ([`Self::share_class`]).
+    ///
+    /// # Panics
+    ///
+    /// If another table holds the descriptor too. That is a compiler bug: a shared descriptor
+    /// is never written again.
+    fn written(&mut self, index: usize) -> Option<&mut ClassDesc> {
+        self.classes.get_mut(index).map(|desc| {
+            std::sync::Arc::get_mut(desc)
+                .expect("a descriptor is written only while one table holds it")
+        })
+    }
+
+    /// Adds `desc`, a descriptor of an earlier table, to this one as the next class, unchanged
+    /// and at the same address. Both tables hold it, so it lives until the last of them ends.
+    ///
+    /// The caller keeps three things true, and each is the reason a shared descriptor is safe
+    /// to read through this table: every descriptor and wire contract `desc` points at is in
+    /// this table too, at the same address; every code address it has is in code this table
+    /// keeps ([`Self::keep_code`]); and its index here is its index in the earlier table, since
+    /// a method row names its declaring class by index.
+    pub fn share_class(&mut self, desc: &std::sync::Arc<ClassDesc>) -> ClassId {
+        let id = ClassId(self.classes.len());
+        self.classes.push(std::sync::Arc::clone(desc));
+        id
+    }
+
+    /// The descriptor of `id` as this table holds it, so the next table can share it
+    /// ([`Self::share_class`]).
+    #[must_use]
+    pub fn class_handle(&self, id: ClassId) -> Option<&std::sync::Arc<ClassDesc>> {
+        self.classes.get(id.0)
+    }
+
     /// The descriptor itself, once its flattened class set is in hand — the
     /// one place a [`ClassDesc`] is built, so the entry points above cannot
     /// come to disagree about what an empty one holds.
@@ -3211,7 +3245,12 @@ impl ClassTable {
             .fields
             .iter()
             .position(|field| field == ADDED_SLOT_NAME);
-        self.classes.push(Box::new(ClassDesc {
+        #[expect(
+            clippy::arc_with_non_send_sync,
+            reason = "a descriptor crosses threads only inside a `ClassTable`, whose `Send` and \
+                      `Sync` say why that holds"
+        )]
+        let desc = std::sync::Arc::new(ClassDesc {
             layout,
             conforms,
             methods: Vec::new(),
@@ -3245,7 +3284,8 @@ impl ClassTable {
             value_slots: &[],
             #[cfg(debug_assertions)]
             mark: DESCRIPTOR_MARK,
-        }));
+        });
+        self.classes.push(desc);
         id
     }
 
@@ -3264,8 +3304,7 @@ impl ClassTable {
     /// If `id` does not belong to this table.
     pub fn set_callable(&mut self, id: ClassId) {
         let desc = self
-            .classes
-            .get_mut(id.0)
+            .written(id.0)
             .expect("a class id always belongs to the table that handed it out");
         desc.is_callable = true;
     }
@@ -3279,8 +3318,7 @@ impl ClassTable {
     /// If `id` does not belong to this table.
     pub fn set_responder(&mut self, id: ClassId) {
         let desc = self
-            .classes
-            .get_mut(id.0)
+            .written(id.0)
             .expect("a class id always belongs to the table that handed it out");
         desc.is_responder = true;
     }
@@ -3299,8 +3337,7 @@ impl ClassTable {
     /// If `id` does not belong to this table.
     pub fn set_host_handle(&mut self, id: ClassId) {
         let desc = self
-            .classes
-            .get_mut(id.0)
+            .written(id.0)
             .expect("a class id always belongs to the table that handed it out");
         desc.holds_host_handle = true;
     }
@@ -3314,8 +3351,7 @@ impl ClassTable {
     /// If `id` does not belong to this table.
     pub fn set_core(&mut self, id: ClassId) {
         let desc = self
-            .classes
-            .get_mut(id.0)
+            .written(id.0)
             .expect("a class id always belongs to the table that handed it out");
         desc.is_core = true;
     }
@@ -3328,8 +3364,7 @@ impl ClassTable {
     /// If `id` does not belong to this table.
     pub fn set_value_slots(&mut self, id: ClassId, slots: &'static [usize]) {
         let desc = self
-            .classes
-            .get_mut(id.0)
+            .written(id.0)
             .expect("a class id always belongs to the table that handed it out");
         desc.value_slots = slots;
     }
@@ -3348,8 +3383,7 @@ impl ClassTable {
     /// it, and it takes [`SlotCheck::Any`].
     pub fn set_slot_types(&mut self, id: ClassId, mut types: Vec<SlotType>) {
         let desc = self
-            .classes
-            .get_mut(id.0)
+            .written(id.0)
             .expect("a class id always belongs to the table that handed it out");
         let declared = desc.fields.len() - usize::from(desc.added_slot.is_some());
         assert!(
@@ -3397,8 +3431,7 @@ impl ClassTable {
     /// If `id` does not belong to this table.
     pub fn set_bytes_refusal(&mut self, id: ClassId, reason: &'static str) {
         let desc = self
-            .classes
-            .get_mut(id.0)
+            .written(id.0)
             .expect("a class id always belongs to the table that handed it out");
         desc.bytes_refusal = Some(reason);
     }
@@ -3413,8 +3446,7 @@ impl ClassTable {
     /// If `id` does not belong to this table.
     pub fn set_no_instances(&mut self, id: ClassId) {
         let desc = self
-            .classes
-            .get_mut(id.0)
+            .written(id.0)
             .expect("a class id always belongs to the table that handed it out");
         desc.no_instances = true;
     }
@@ -3429,8 +3461,7 @@ impl ClassTable {
     /// [`crate::revoke`] to keep its hidden word in.
     pub fn set_revocable(&mut self, id: ClassId) {
         let desc = self
-            .classes
-            .get_mut(id.0)
+            .written(id.0)
             .expect("a class id always belongs to the table that handed it out");
         assert!(
             !desc.fields.is_empty(),
@@ -3449,8 +3480,7 @@ impl ClassTable {
     /// If `id` does not belong to this table.
     pub fn set_free(&mut self, id: ClassId, free: FreeState) {
         let desc = self
-            .classes
-            .get_mut(id.0)
+            .written(id.0)
             .expect("a class id always belongs to the table that handed it out");
         desc.free = Some(free);
     }
@@ -3466,8 +3496,7 @@ impl ClassTable {
     /// If `id` does not belong to this table.
     pub fn set_keyed_stores(&mut self, id: ClassId, rekey: Rekey, keys_private: KeysPrivate) {
         let desc = self
-            .classes
-            .get_mut(id.0)
+            .written(id.0)
             .expect("a class id always belongs to the table that handed it out");
         desc.keyed_stores = Some(rekey);
         desc.keys_private = Some(keys_private);
@@ -3482,8 +3511,7 @@ impl ClassTable {
     /// If `id` does not belong to this table.
     pub fn set_collection_hooks(&mut self, id: ClassId, hooks: crate::revoke::CollectionHooks) {
         let desc = self
-            .classes
-            .get_mut(id.0)
+            .written(id.0)
             .expect("a class id always belongs to the table that handed it out");
         desc.collection = Some(hooks);
     }
@@ -3762,8 +3790,7 @@ impl ClassTable {
     /// failure to discover at run time.
     pub fn set_defaults(&mut self, id: ClassId, defaults: Vec<(usize, FieldDefault)>) {
         let desc = self
-            .classes
-            .get_mut(id.0)
+            .written(id.0)
             .expect("a class id always belongs to the table that handed it out");
         assert!(
             defaults.iter().all(|(slot, _)| *slot < desc.fields.len()),
@@ -3803,8 +3830,7 @@ impl ClassTable {
         shapes: Vec<*const ShapeCodec>,
     ) {
         let desc = self
-            .classes
-            .get_mut(id.0)
+            .written(id.0)
             .expect("a class id always belongs to the table that handed it out");
         assert!(
             classes.len() == codec.len(),
@@ -3848,8 +3874,7 @@ impl ClassTable {
         classes: Vec<*const ClassDesc>,
     ) {
         let desc = self
-            .classes
-            .get_mut(id.0)
+            .written(id.0)
             .expect("a class id always belongs to the table that handed it out");
         assert!(
             classes.len() == codec.len(),
@@ -3920,8 +3945,7 @@ impl ClassTable {
     /// If `id` does not belong to this table.
     pub fn set_methods(&mut self, id: ClassId, methods: Vec<MethodRow>) {
         let desc = self
-            .classes
-            .get_mut(id.0)
+            .written(id.0)
             .expect("a class id always belongs to the table that handed it out");
         desc.methods = methods;
         desc.methods.sort_by(|a, b| a.name.cmp(&b.name));
@@ -3947,8 +3971,7 @@ impl ClassTable {
     /// If `id` does not belong to this table.
     pub fn set_hooks(&mut self, id: ClassId, hooks: Vec<HookRow>) {
         let desc = self
-            .classes
-            .get_mut(id.0)
+            .written(id.0)
             .expect("a class id always belongs to the table that handed it out");
         desc.hooks = hooks;
         desc.hooks
@@ -3970,8 +3993,7 @@ impl ClassTable {
     /// If `id` does not belong to this table.
     pub fn set_render(&mut self, id: ClassId, address: *const u8) {
         let desc = self
-            .classes
-            .get_mut(id.0)
+            .written(id.0)
             .expect("a class id always belongs to the table that handed it out");
         desc.render = address;
     }
@@ -3988,8 +4010,7 @@ impl ClassTable {
     /// If `id` does not belong to this table.
     pub fn set_compare(&mut self, id: ClassId, address: *const u8) {
         let desc = self
-            .classes
-            .get_mut(id.0)
+            .written(id.0)
             .expect("a class id always belongs to the table that handed it out");
         desc.compare = address;
     }
@@ -4005,8 +4026,7 @@ impl ClassTable {
     /// If `id` does not belong to this table.
     pub fn set_format(&mut self, id: ClassId, address: *const u8) {
         let desc = self
-            .classes
-            .get_mut(id.0)
+            .written(id.0)
             .expect("a class id always belongs to the table that handed it out");
         desc.format = address;
     }
@@ -4025,14 +4045,14 @@ impl ClassTable {
     #[must_use]
     pub fn desc_of(&self, name: &str) -> Option<&ClassDesc> {
         let id = self.id_of(name)?;
-        self.classes.get(id.0).map(Box::as_ref)
+        self.classes.get(id.0).map(std::sync::Arc::as_ref)
     }
 
     /// The descriptor for `id`, as a borrow — [`Self::desc_of`] without the
     /// name lookup. `None` when `id` belongs to another table.
     #[must_use]
     pub fn desc_by_id(&self, id: ClassId) -> Option<&ClassDesc> {
-        self.classes.get(id.0).map(Box::as_ref)
+        self.classes.get(id.0).map(std::sync::Arc::as_ref)
     }
 
     /// The descriptor pointer for `id` — the token compiled code holds.
@@ -4080,14 +4100,26 @@ impl ClassTable {
     ///
     /// # Panics
     ///
-    /// If `descriptions` has not one class per class in this table.
+    /// If `descriptions` has not one class per class in this table, or if a
+    /// descriptor shared with an earlier table ([`Self::share_class`]) is given
+    /// a description other than the one it already points at. The shared
+    /// descriptor cannot be written, and the earlier description may be freed
+    /// with the earlier table.
     pub fn set_descriptions(&mut self, descriptions: crate::descriptions::Descriptions) {
         for (index, desc) in self.classes.iter_mut().enumerate() {
-            desc.description = descriptions
+            let info = descriptions
                 .class(index)
                 .expect("one description per class")
                 .rows()
                 .info;
+            match std::sync::Arc::get_mut(desc) {
+                Some(desc) => desc.description = info,
+                None => assert_eq!(
+                    desc.description.bits(),
+                    info.bits(),
+                    "a shared descriptor shares its description"
+                ),
+            }
         }
         self.descriptions = Some(descriptions);
     }
