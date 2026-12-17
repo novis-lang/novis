@@ -230,6 +230,28 @@ impl FileOutput {
         self.exprs.fold_facts(facts);
     }
 
+    /// A copy of this output for the program's check to fold, without its reads. The check
+    /// folds every other field and never reads `uses`, so a kept file's lookups are not copied
+    /// each round.
+    fn for_program(&self) -> Self {
+        Self {
+            exprs: self.exprs.clone(),
+            diags: self.diags.clone(),
+            routes: self.routes.clone(),
+            commands: self.commands.clone(),
+            links: self.links.clone(),
+            codec_sites: self.codec_sites.clone(),
+            row_sites: self.row_sites.clone(),
+            json_sites: self.json_sites.clone(),
+            decode_sites: self.decode_sites.clone(),
+            encode_sites: self.encode_sites.clone(),
+            cap_sites: self.cap_sites.clone(),
+            operator_sites: self.operator_sites.clone(),
+            uses: nvs_hir::Uses::off(),
+            stamps: self.stamps,
+        }
+    }
+
     /// An empty output for a walked file, writing into `exprs`.
     pub(crate) fn empty(exprs: ExprTypeTable) -> Self {
         Self {
@@ -429,7 +451,7 @@ impl CheckCache {
                 self.keep_stub(id, &mut output, Vec::new());
                 return (output, None);
             }
-            let program = output.clone();
+            let program = output.for_program();
             self.outputs.insert(id, Box::new(output));
             return (program, None);
         };
@@ -440,7 +462,7 @@ impl CheckCache {
             return (output, Some(facts));
         }
         let parts = Some(parts);
-        let program = output.clone();
+        let program = output.for_program();
         self.outputs.insert(id, Box::new(output));
         self.records.insert(id, KeptRecord { parts, named });
         (program, Some(facts))
@@ -469,8 +491,9 @@ impl CheckCache {
         self.records.insert(id, KeptRecord { parts: None, named });
     }
 
-    /// A copy of the kept output of the file `id`. An output kept without its facts takes them
-    /// from its record first, so the copy is whole. `None` where there is no such output, or its
+    /// A copy of the kept output of the file `id` for the program's check, without its reads
+    /// ([`FileOutput::for_program`]). An output kept without its facts takes them from its
+    /// record first, so the copy has every fact. `None` where there is no such output, or its
     /// facts do not decode or were taken with its record, and then the output is deleted and the
     /// file is walked again.
     pub(crate) fn current(
@@ -494,7 +517,7 @@ impl CheckCache {
         }
         self.outputs
             .get(&id)
-            .map(|output| FileOutput::clone(output))
+            .map(|output| output.for_program())
     }
     /// An empty cache.
     #[must_use]
