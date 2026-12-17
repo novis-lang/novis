@@ -471,7 +471,7 @@ fn every_command_on_a_large_program_stays_within_its_counted_work() {
 
 /// The bounds of one cold command on the large program, each a ratio of the program's own size
 /// (`docs/goals/lean-front-end.md` § *Standing decisions*): its highest live heap per source
-/// byte, its allocations per token, and its parses and loads per file. A command makes at most 4
+/// byte, its allocations per token, and its parses and loads per file. A command makes about 4
 /// allocations per token, parses each file once, and loads each file once, or at most 1.1 times
 /// in the language server's index, where a lent file may be resolved once per lender. Each peak
 /// is its measured figure plus 10%, because a peak moves a little with thread timing. A bound is
@@ -488,15 +488,19 @@ struct Ratios {
 /// Each `Owner::member` name the check, the surfaces' fold and the index spell is one allocation
 /// per thread, which brought the call to 159,196, 3.98 per token.
 /// The capability sites a file's check records for the grant pass add about 40 allocations, and a
-/// call that needs no capability allocates nothing. On macOS the same call peaked at 61.68 bytes
-/// per source byte, so its peak bound is that figure plus 10%. The allocations are the same there.
+/// call that needs no capability allocates nothing.
+///
+/// Each read a file's check records goes into its record, and a later command or the editor
+/// trusts that record only if it names every read. `de8ac0986f` records each table read and
+/// `bf7e8f0a04` each alias an expansion passes through and each attribute row. Together they
+/// took the call to 164,560 allocations, 4.11 per token, and the peak to 62.05 bytes per source
+/// byte on Windows and 61.68 on macOS. A deprecation read that copies no name and a class name
+/// shared once per thread brought the call back to 161,454, 4.03 per token, at a peak of 62.00.
+/// The reads left are needed, so the bounds are those figures: the allocations plus 2%, which
+/// keeps the call near 4 per token, and the higher peak plus 10%.
 const CODE_ONE_WORKER: Ratios = Ratios {
-    peak_per_byte: if cfg!(target_os = "macos") {
-        67.9
-    } else {
-        59.5
-    },
-    allocations_per_token: 4.0,
+    peak_per_byte: 68.3,
+    allocations_per_token: 4.1,
     parses_per_file: 1.0,
     loads_per_file: 1.1,
 };

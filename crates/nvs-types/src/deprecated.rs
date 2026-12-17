@@ -104,6 +104,52 @@ pub enum Member {
     Param(String, String),
 }
 
+impl Member {
+    /// This member as a [`MemberRef`], which borrows its names.
+    pub(crate) fn as_ref(&self) -> MemberRef<'_> {
+        match self {
+            Self::Type => MemberRef::Type,
+            Self::Method(name) => MemberRef::Method(name),
+            Self::Property(name) => MemberRef::Property(name),
+            Self::Const(name) => MemberRef::Const(name),
+            Self::Case(name) => MemberRef::Case(name),
+            Self::Param(method, name) => MemberRef::Param(method, name),
+        }
+    }
+}
+
+/// A [`Member`] that borrows its names. A read of the table records one, so
+/// a read copies no name, and a [`Member`] is built only where one is kept.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum MemberRef<'a> {
+    /// [`Member::Type`].
+    Type,
+    /// [`Member::Method`].
+    Method(&'a str),
+    /// [`Member::Property`].
+    Property(&'a str),
+    /// [`Member::Const`].
+    Const(&'a str),
+    /// [`Member::Case`].
+    Case(&'a str),
+    /// [`Member::Param`].
+    Param(&'a str, &'a str),
+}
+
+impl MemberRef<'_> {
+    /// The [`Member`] this names, with its names copied.
+    pub(crate) fn to_member(self) -> Member {
+        match self {
+            Self::Type => Member::Type,
+            Self::Method(name) => Member::Method(name.to_owned()),
+            Self::Property(name) => Member::Property(name.to_owned()),
+            Self::Const(name) => Member::Const(name.to_owned()),
+            Self::Case(name) => Member::Case(name.to_owned()),
+            Self::Param(method, name) => Member::Param(method.to_owned(), name.to_owned()),
+        }
+    }
+}
+
 /// Every declaration in the program that carries `#[Core\Deprecated]`, with
 /// what its payload wrote.
 #[derive(Default)]
@@ -202,12 +248,11 @@ pub fn notices(files: &[ProgramFile<'_>], module: &nvs_hir::Module) -> Notices {
 /// ([`nvs_hir::uses::record_read`]): a member's row, whose attributes hold its
 /// `#[Core\Deprecated]` and its parameters', with its owner's header, or the owner's header for
 /// the type itself. [`Self::names_owner`] is asked before the member is built, so it takes the
-/// member to record as a closure, which runs only while a walk records. A `Core` name is not
-/// recorded, because the binary fixes it. **Cost:** one thread-local read and one compare per
-/// read.
+/// member to record as a [`MemberRef`], which copies no name. A `Core` name is not recorded,
+/// because the binary fixes it. **Cost:** one thread-local read and one compare per read.
 impl Deprecations {
     /// Records a read of `member` of `owner`.
-    fn record(&self, owner: &QName, member: &Member) {
+    fn record(&self, owner: &QName, member: MemberRef<'_>) {
         nvs_hir::uses::record_read(nvs_hir::uses::Table::Deprecations, self, |uses| {
             note_read(uses, owner, member);
         });
@@ -216,7 +261,7 @@ impl Deprecations {
     /// Whether `member` of `owner` — the declaring class, never a subclass a
     /// use reached it through — is deprecated.
     pub(crate) fn contains(&self, owner: &QName, member: &Member) -> bool {
-        self.record(owner, member);
+        self.record(owner, member.as_ref());
         self.owners.contains(owner) && self.sites.contains_key(&(owner.clone(), member.clone()))
     }
 
@@ -228,15 +273,13 @@ impl Deprecations {
     /// Whether `owner` declares any deprecated member, or is deprecated itself:
     /// the test made before `member`, the one a use names, is built. It records
     /// that member, which a deprecation added to it later moves.
-    fn names_owner(&self, owner: &QName, member: &dyn Fn() -> Member) -> bool {
-        nvs_hir::uses::record_read(nvs_hir::uses::Table::Deprecations, self, |uses| {
-            note_read(uses, owner, &member());
-        });
+    pub(crate) fn names_owner(&self, owner: &QName, member: MemberRef<'_>) -> bool {
+        self.record(owner, member);
         self.owners.contains(owner)
     }
 
     fn get(&self, owner: &QName, member: &Member) -> Option<&Deprecation> {
-        self.record(owner, member);
+        self.record(owner, member.as_ref());
         if !self.owners.contains(owner) {
             return None;
         }
@@ -252,17 +295,17 @@ impl Deprecations {
 /// Adds to `uses` the row whose attributes say whether `member` of `owner` is deprecated: the
 /// member's own, which holds its parameters' too, or the header for the type itself. A `Core`
 /// name adds nothing.
-fn note_read(uses: &mut nvs_hir::Uses, owner: &QName, member: &Member) {
+fn note_read(uses: &mut nvs_hir::Uses, owner: &QName, member: MemberRef<'_>) {
     if owner.is_core() {
         return;
     }
     match member {
-        Member::Type => uses.class(owner),
-        Member::Method(name) | Member::Param(name, _) => uses.member(owner, name),
-        Member::Property(name) => {
+        MemberRef::Type => uses.class(owner),
+        MemberRef::Method(name) | MemberRef::Param(name, _) => uses.member(owner, name),
+        MemberRef::Property(name) => {
             nvs_hir::qname::with_joined(["$", name].into_iter(), |name| uses.member(owner, name));
         }
-        Member::Const(name) | Member::Case(name) => uses.member(owner, name),
+        MemberRef::Const(name) | MemberRef::Case(name) => uses.member(owner, name),
     }
 }
 
@@ -289,11 +332,11 @@ impl<'a> BodyOf<'a> {
     }
 
     /// The table key of this member.
-    fn member(self) -> Member {
+    fn member(self) -> MemberRef<'a> {
         match self {
-            Self::Method(name) => Member::Method(name.to_owned()),
-            Self::Property(name) => Member::Property(name.to_owned()),
-            Self::Const(name) => Member::Const(name.to_owned()),
+            Self::Method(name) => MemberRef::Method(name),
+            Self::Property(name) => MemberRef::Property(name),
+            Self::Const(name) => MemberRef::Const(name),
         }
     }
 }
@@ -320,10 +363,10 @@ pub(crate) fn window<'e, R>(
 ) -> R {
     let table = env.deprecations;
     let quiet = owner.is_some_and(|owner| {
-        let deprecated = |member: &dyn Fn() -> Member| {
-            table.names_owner(owner, member) && table.contains(owner, &member())
+        let deprecated = |member: MemberRef<'_>| {
+            table.names_owner(owner, member) && table.contains(owner, &member.to_member())
         };
-        deprecated(&|| Member::Type) || member.is_some_and(|member| deprecated(&|| member.member()))
+        deprecated(MemberRef::Type) || member.is_some_and(|member| deprecated(member.member()))
     });
     let method = member.and_then(BodyOf::method);
     let outer = std::mem::replace(&mut env.deprecated_uses, (!quiet).then(Uses::default));
@@ -524,10 +567,7 @@ pub(crate) fn restriction_fix(
 /// written, because no one use fills it in.
 pub(crate) fn record_entry(class: &QName, name: &str, span: Span, env: &mut Env<'_>) {
     // A class with nothing deprecated builds no key.
-    if !env
-        .deprecations
-        .names_owner(class, &|| Member::Method(name.to_owned()))
-    {
+    if !env.deprecations.names_owner(class, MemberRef::Method(name)) {
         return;
     }
     let member = Member::Method(name.to_owned());
@@ -596,9 +636,9 @@ fn warn_uses(mark: usize, env: &mut Env<'_>) {
             let Some(name) = call.param_names.get(index) else {
                 continue;
             };
-            let member = || Member::Param(call.method.to_string(), name.clone());
-            if table.names_owner(&call.class, &member) {
-                found.push((span, call.class.clone(), member(), false));
+            let member = MemberRef::Param(&call.method, name);
+            if table.names_owner(&call.class, member) {
+                found.push((span, call.class.clone(), member.to_member(), false));
             }
         }
     }

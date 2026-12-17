@@ -192,11 +192,12 @@ impl Uses {
         }
     }
 
-    /// [`Self::class`] for the text of a name. It shares nothing, so a use of
-    /// a name the set does not have yet copies the text once.
+    /// [`Self::class`] for the text of a name. A name another file on this
+    /// thread recorded is shared from [`SHARED`], as a member's is, so the text
+    /// is copied once per thread, not once per file that reads it.
     pub fn class_text(&mut self, name: &str) {
         if self.on && !self.used.contains(name) {
-            self.used.insert(Arc::from(name));
+            self.used.insert(shared_name(name));
         }
     }
 

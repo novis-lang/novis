@@ -28,7 +28,7 @@ use nvs_syntax::ast::{
     Param, PropertyMember, Visibility,
 };
 
-use super::{CONSTRUCT, Decl, Member, REPLACE};
+use super::{CONSTRUCT, Decl, Member, MemberRef, REPLACE};
 use crate::expr::{class_of_ctx, infer, is_assignable};
 use crate::expr_table::{ExprInfo, ResolvedCall};
 use crate::locals::{Live, LocalScope};
@@ -655,32 +655,27 @@ pub(crate) fn resolved(info: &ExprInfo, env: &Env<'_>) -> Vec<(QName, Member, Vi
 }
 
 /// [`resolved`]'s declarations whose class `keep` accepts. `keep` is given the
-/// member too, built only where it calls it, so it can record the one read its
-/// answer stands for. A member's name is copied only for a kept one, and
-/// nothing is allocated when none is kept.
+/// member too, as a [`MemberRef`], so it can record the one read its answer
+/// stands for. A member's name is copied only for a kept one, and nothing is
+/// allocated when none is kept.
 pub(crate) fn resolved_where(
     info: &ExprInfo,
     env: &Env<'_>,
-    keep: &dyn Fn(&QName, &dyn Fn() -> Member) -> bool,
+    keep: &dyn Fn(&QName, MemberRef<'_>) -> bool,
 ) -> Vec<(QName, Member, Visibility)> {
     let mut out = Vec::new();
-    let add = |out: &mut Vec<_>, owner: &QName, member: &dyn Fn() -> Member, level| {
+    let add = |out: &mut Vec<_>, owner: &QName, member: MemberRef<'_>, level| {
         if keep(owner, member) {
-            out.push((owner.clone(), member(), level));
+            out.push((owner.clone(), member.to_member(), level));
         }
     };
     let method = |class: &QName, name: &str, out: &mut Vec<_>| {
         if let Some((owner, sig)) = resolve_method(class, name, env.signatures, env.graph) {
-            add(
-                out,
-                &owner,
-                &|| Member::Method(name.to_owned()),
-                sig.visibility,
-            );
+            add(out, &owner, MemberRef::Method(name), sig.visibility);
         }
     };
     let construct = |class: &QName, ctor: Option<&ResolvedCall>, out: &mut Vec<_>| {
-        add(out, class, &|| Member::Type, Visibility::Public);
+        add(out, class, MemberRef::Type, Visibility::Public);
         if let Some(ctor) = ctor {
             method(&ctor.class, "constructor", out);
         }
@@ -692,7 +687,7 @@ pub(crate) fn resolved_where(
         match info {
             ExprInfo::Call(call) | ExprInfo::CallableRef(call) | ExprInfo::ClassRefCall(call) => {
                 if call.is_static {
-                    add(&mut out, &call.class, &|| Member::Type, Visibility::Public);
+                    add(&mut out, &call.class, MemberRef::Type, Visibility::Public);
                 }
                 method(&call.class, &call.method, &mut out);
             }
@@ -700,7 +695,7 @@ pub(crate) fn resolved_where(
             // span, so the call is still a use of the method it names.
             ExprInfo::RouteLink { call, .. } | ExprInfo::RouteIs { call, .. } => {
                 if call.is_static {
-                    add(&mut out, &call.class, &|| Member::Type, Visibility::Public);
+                    add(&mut out, &call.class, MemberRef::Type, Visibility::Public);
                 }
                 method(&call.class, &call.method, &mut out);
             }
@@ -716,7 +711,7 @@ pub(crate) fn resolved_where(
             // query is the one place that names every constructor a row may run.
             ExprInfo::ProgramClasses { classes, .. } => {
                 for class in classes {
-                    add(&mut out, class, &|| Member::Type, Visibility::Public);
+                    add(&mut out, class, MemberRef::Type, Visibility::Public);
                     method(class, "constructor", &mut out);
                 }
             }
@@ -726,11 +721,11 @@ pub(crate) fn resolved_where(
             // `static::NAME` reads the constant the declaring class has; a
             // redeclaration below it is reached only at run time.
             ExprInfo::ClassConstLate { class, name, .. } => {
-                add(&mut out, class, &|| Member::Type, Visibility::Public);
+                add(&mut out, class, MemberRef::Type, Visibility::Public);
                 add(
                     &mut out,
                     class,
-                    &|| Member::Const(name.clone()),
+                    MemberRef::Const(name),
                     Visibility::Public,
                 );
             }
@@ -777,14 +772,14 @@ pub(crate) fn resolved_where(
                 bound: class, ctor, ..
             } => construct(class, ctor.as_deref(), &mut out),
             ExprInfo::StaticProperty { class, name, .. } => {
-                add(&mut out, class, &|| Member::Type, Visibility::Public);
+                add(&mut out, class, MemberRef::Type, Visibility::Public);
                 let owner = resolve_property_owned(class, name, env.signatures, env.graph)
                     .map_or_else(|| class.clone(), |(owner, _)| owner);
                 let level = property_visibility(&owner, name, env.signatures);
                 add(
                     &mut out,
                     &owner,
-                    &|| Member::Property(name.to_string()),
+                    MemberRef::Property(name),
                     level,
                 );
             }
@@ -796,27 +791,27 @@ pub(crate) fn resolved_where(
                 add(
                     &mut out,
                     &owner,
-                    &|| Member::Property(name.to_string()),
+                    MemberRef::Property(name),
                     level,
                 );
             }
             ExprInfo::ClassConst { class, name, .. } => {
-                add(&mut out, class, &|| Member::Type, Visibility::Public);
+                add(&mut out, class, MemberRef::Type, Visibility::Public);
                 let owner = resolve_const_owned(class, name, env.signatures, env.graph)
                     .map_or_else(|| class.clone(), |(owner, _)| owner);
                 add(
                     &mut out,
                     &owner,
-                    &|| Member::Const(name.clone()),
+                    MemberRef::Const(name),
                     Visibility::Public,
                 );
             }
             ExprInfo::EnumCase { enum_, case, .. } => {
-                add(&mut out, enum_, &|| Member::Type, Visibility::Public);
+                add(&mut out, enum_, MemberRef::Type, Visibility::Public);
                 add(
                     &mut out,
                     enum_,
-                    &|| Member::Case(case.clone()),
+                    MemberRef::Case(case),
                     Visibility::Public,
                 );
             }
