@@ -200,12 +200,14 @@ impl Pending {
     }
 }
 
-/// Each function's relocatable code for one program's unit in force, by its key: what a serving
+/// Each function's relocatable code for one program's unit in force, by its name: what a serving
 /// process keeps between two compiles of the program under `[opcache] incremental`.
 ///
 /// The next compile of the program reuses every piece whose key it emits again, before it reads
 /// the disk at all, and replaces this with the pieces of the unit it built. A reused piece is
-/// correct for the same reason a stored one is: its key covers everything its code reads.
+/// correct for the same reason a stored one is: its key covers everything its code reads. A
+/// piece is shared (`Arc`) with the next compile's list when its name and key are the same, so a
+/// body edit copies no reused piece. A key kept under another name is copied with this name.
 ///
 /// **Memory:** one copy of the program's machine code, its relocations and one name per function,
 /// per loaded program, and never per request or per edit. Freed when the program's next compile
@@ -243,7 +245,7 @@ impl Pending {
 /// per source file, per loaded program.
 #[derive(Debug, Default)]
 pub(crate) struct Kept {
-    pieces: FxHashMap<[u8; 32], Piece>,
+    pieces: FxHashMap<String, Arc<Piece>>,
     entries: FxHashSet<Digest>,
     records: nvs_codegen::pieces::Records,
     literals: FxHashMap<[u8; 32], LiteralPiece>,
@@ -253,10 +255,10 @@ pub(crate) struct Kept {
 }
 
 impl Kept {
-    /// The pieces `pieces` gives, by key, in the store's entries `entries`, with each function's
+    /// The pieces `pieces` gives, by name, in the store's entries `entries`, with each function's
     /// record, the literals the pieces reach, each class's layout and the unit's placement.
     fn of(
-        pieces: impl IntoIterator<Item = Piece>,
+        pieces: impl IntoIterator<Item = Arc<Piece>>,
         entries: FxHashSet<Digest>,
         records: nvs_codegen::pieces::Records,
         literals: FxHashMap<[u8; 32], LiteralPiece>,
@@ -265,7 +267,10 @@ impl Kept {
     ) -> Self {
         let _kept = crate::steps::start(crate::steps::Step::Kept);
         Self {
-            pieces: pieces.into_iter().map(|piece| (piece.key, piece)).collect(),
+            pieces: pieces
+                .into_iter()
+                .map(|piece| (piece.name.clone(), piece))
+                .collect(),
             entries,
             records,
             literals,
@@ -1308,6 +1313,7 @@ pub(crate) fn place_files(
             Some((nvs_codegen::line_symbol(&function.name), line))
         })
         .collect();
+    nvs_diagnostics::work::count_n(nvs_diagnostics::work::Kind::Rows, lines.len());
     let with_lines = |name: &str| {
         if name.starts_with(nvs_codegen::LINE_SYMBOL_PREFIX) {
             let line = usize::try_from(*lines.get(name)?).ok()?;
@@ -1388,6 +1394,7 @@ pub(crate) fn place_files(
         placement.files.insert(content, Arc::clone(&code));
         files.push(code);
     }
+    nvs_diagnostics::work::count_n(nvs_diagnostics::work::Kind::Rows, addresses.len());
     if !entry {
         return Err(Unloadable::NoEntry);
     }
@@ -1449,6 +1456,7 @@ fn calls_table(
             emptied.push(*slot);
         }
     }
+    let mut written = emptied.len() + placement.symbols.len();
     for code in fresh.iter().map(|at| &files[*at]) {
         for slot in code.slots.iter().chain(&code.own) {
             placement.take(*slot);
@@ -1457,7 +1465,9 @@ fn calls_table(
             let address = code.pages.as_ptr().wrapping_add(*start);
             placement.rows[*slot] = Some(address.expose_provenance());
         }
+        written += code.own.len();
     }
+    nvs_diagnostics::work::count_n(nvs_diagnostics::work::Kind::Rows, written);
     for at in 0..placement.symbols.len() {
         let slot = placement.symbols[at];
         let value = placement.names[slot]
@@ -1561,7 +1571,10 @@ pub(crate) fn warm_list(
             .and_then(|found| decode_records(found.payload()))
             .unwrap_or_default();
         Some(Kept::of(
-            entries.into_iter().flat_map(|entry| entry.pieces),
+            entries
+                .into_iter()
+                .flat_map(|entry| entry.pieces)
+                .map(Arc::new),
             keys.into_iter().collect(),
             records,
             literals,
@@ -1591,7 +1604,7 @@ pub(crate) fn compile_and_store(
     // Without it, the hint's code records decide which functions are not emitted again. Records
     // that are missing or do not decode cost the emit of each function, never correctness.
     type Hinted = (Vec<Digest>, Vec<FileEntry>, nvs_codegen::pieces::Records);
-    let (hinted, held, stored): Hinted = match (kept, store_in) {
+    let (hinted, mut held, stored): Hinted = match (kept, store_in) {
         (None, Some(Store { cache, hint, .. })) => cache
             .load(hint)
             .and_then(|hint| decode_hint(hint.payload()))
@@ -1615,18 +1628,18 @@ pub(crate) fn compile_and_store(
         Some(kept) => kept.entries.clone(),
         None => hinted.into_iter().collect(),
     };
-    let index: FxHashMap<[u8; 32], &Piece> = match kept {
-        Some(kept) => kept
-            .pieces
-            .iter()
-            .map(|(key, piece)| (*key, piece))
-            .collect(),
-        None => held
-            .iter()
-            .flat_map(|entry| &entry.pieces)
-            .map(|piece| (piece.key, piece))
-            .collect(),
-    };
+    // The hint's pieces are moved out of their entries, which only their literals are read from
+    // after this. With code kept, the hint was not read and this is empty.
+    let stored_pieces: Vec<Arc<Piece>> = held
+        .iter_mut()
+        .flat_map(|entry| std::mem::take(&mut entry.pieces))
+        .map(Arc::new)
+        .collect();
+    let index: FxHashMap<[u8; 32], &Arc<Piece>> = stored_pieces
+        .iter()
+        .chain(kept.into_iter().flat_map(|kept| kept.pieces.values()))
+        .map(|piece| (piece.key, piece))
+        .collect();
     let prior = kept.map_or(&stored, |kept| &kept.records);
     let no_layouts = nvs_codegen::pieces::Layouts::default();
     let layouts = kept.map_or(&no_layouts, |kept| &kept.layouts);
@@ -1687,15 +1700,29 @@ pub(crate) fn compile_and_store(
             .collect()
     };
     // Each function of this program by its name here, from this compile or from the store. A
-    // reused piece is renamed: its key is the same, and the name is the one this program uses.
-    let mut owned: Vec<Piece> = Vec::with_capacity(compiled.keys.len());
+    // reused piece kept under this name is shared. One kept or stored under another name is
+    // copied under this program's name: its key is the same, and only the name moves.
+    let mut owned: Vec<Arc<Piece>> = Vec::with_capacity(compiled.keys.len());
     for ((name, key), slot) in compiled.keys.iter().zip(slots) {
         let piece = match slot.and_then(|at| fresh.get_mut(at).and_then(Option::take)) {
-            Some(piece) => piece,
+            Some(piece) => Arc::new(piece),
             None => {
-                let mut piece = (*index.get(key).ok_or(done)?).clone();
-                piece.name.clone_from(name);
-                piece
+                let named = kept
+                    .and_then(|kept| kept.pieces.get(name))
+                    .filter(|piece| piece.key == *key);
+                let found = named.or_else(|| index.get(key).copied()).ok_or(done)?;
+                if found.name == *name {
+                    Arc::clone(found)
+                } else {
+                    nvs_diagnostics::work::count(nvs_diagnostics::work::Kind::Copied);
+                    Arc::new(Piece {
+                        name: name.clone(),
+                        key: found.key,
+                        align: found.align,
+                        bytes: Arc::clone(&found.bytes),
+                        relocs: Arc::clone(&found.relocs),
+                    })
+                }
             }
         };
         owned.push(piece);
@@ -1705,9 +1732,9 @@ pub(crate) fn compile_and_store(
         .iter()
         .zip(&owned)
         .enumerate()
-        .map(|(index, (function, piece))| (index, &*function.name, piece))
+        .map(|(index, (function, piece))| (index, &*function.name, &**piece))
         .collect();
-    let all: Vec<&Piece> = owned.iter().collect();
+    let all: Vec<&Piece> = owned.iter().map(|piece| &**piece).collect();
     let literals = compiled.literals_for(&all);
     let process = this_process(&descriptors);
     let resolve = |name: &str| process.resolve(name);

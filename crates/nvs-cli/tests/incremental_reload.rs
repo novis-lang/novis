@@ -1447,6 +1447,49 @@ fn a_body_edit_places_only_its_own_file() {
     assert_eq!(served.get(), sum_with(9));
 }
 
+/// A reload after a body edit copies no piece of code it reuses: each reused function keeps its
+/// name and its key, so the new version shares the piece the last one held. The count is the
+/// same at 20 and 80 files.
+// covers: tools:server/nvs-reload
+#[test]
+fn a_body_edit_copies_no_reused_piece() {
+    for size in [20, 80] {
+        let served = Served::start_over(
+            &format!("copied-{size}"),
+            &keeping(),
+            &generated_program(size),
+        );
+        let record = served.edit_and_reload("c7.nvs", &generated_class(7, 9));
+        assert_eq!(
+            count(&record, "copied"),
+            0,
+            "the reused pieces copied at {size} files: {record}"
+        );
+    }
+}
+
+/// A reload after a body edit writes the rows of placement's name maps and of the call table
+/// for its own file alone: the lines and addresses of its functions, and their call-table rows.
+/// The count is the same at 20 and 80 files.
+// covers: tools:server/nvs-reload
+#[test]
+fn a_body_edit_rebuilds_only_its_own_files_maps_and_call_table_rows() {
+    let rows = [20, 80].map(|size| {
+        let served = Served::start_over(
+            &format!("rows-{size}"),
+            &keeping(),
+            &generated_program(size),
+        );
+        let record = served.edit_and_reload("c7.nvs", &generated_class(7, 9));
+        (count(&record, "rows"), record)
+    });
+    assert_eq!(
+        rows[0].0, rows[1].0,
+        "the rows written at 20 files: {}\nand at 80 files: {}",
+        rows[0].1, rows[1].1
+    );
+}
+
 /// Two versions of a program share every unchanged file's code. The record's `shared` counts the
 /// bytes of code the new version shares with the one before, so `shared` and `placed` add up to
 /// `code`.

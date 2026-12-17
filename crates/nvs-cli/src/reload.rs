@@ -1286,8 +1286,10 @@ fn stopped_record(
 /// parsed, the `stat` calls, the store entries read and written, the source texts hashed, and
 /// the whole-program steps of the front end: entries resolved, grant tables looked up, packages
 /// checked and surfaces built, and the back end's: class layouts built, functions declared and
-/// reused lowered parts copied ([`nvs_diagnostics::work`]). Each is a count, never a clock.
-fn file_work(files: &nvs_diagnostics::work::FileWork) -> [(String, Node); 12] {
+/// stub records copied, and placement's: reused pieces copied under another name and rows of
+/// the name maps and call table written ([`nvs_diagnostics::work`]). Each is a count, never a
+/// clock.
+fn file_work(files: &nvs_diagnostics::work::FileWork) -> [(String, Node); 14] {
     let count = |n: u64| Node::Scalar(Scalar::Uint(n));
     [
         ("parsed".to_string(), count(files.parsed)),
@@ -1302,6 +1304,8 @@ fn file_work(files: &nvs_diagnostics::work::FileWork) -> [(String, Node); 12] {
         ("layouts".to_string(), count(files.layouts)),
         ("declared".to_string(), count(files.declared)),
         ("cloned".to_string(), count(files.cloned)),
+        ("copied".to_string(), count(files.copied)),
+        ("rows".to_string(), count(files.rows)),
     ]
 }
 
@@ -1499,7 +1503,9 @@ mod tests {
                 "surfaces",
                 "layouts",
                 "declared",
-                "cloned"
+                "cloned",
+                "copied",
+                "rows"
             ]
         );
     }
