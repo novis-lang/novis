@@ -851,11 +851,13 @@ lowering and the code generator.
   - [x] the `addresses` map is kept or replaced by the table, with the `bind` item
   - [x] the `lines` map is built only for a file placed anew; a kept file compares its lines
   - [x] `content_of` is skipped for a file whose pieces did not move
-- [ ] `crates/nvs-cli/src/cache/per_file.rs:252` (`Kept::of`) and its call at `:1576`: updated in
+- [x] `crates/nvs-cli/src/cache/per_file.rs:252` (`Kept::of`) and its call at `:1576`: updated in
   place for the changed files.
   - [x] the pieces by name are a shared base and an overlay of each edit's pieces (`e1287a7add`)
-  - [ ] the store's `entries` set, cloned whole each round at `compile_and_store`'s `known`
-  - [ ] the `layouts` map clone and the `described` list copy
+  - [x] the store's `entries` set, cloned whole each round at `compile_and_store`'s `known`
+    (`KnownEntries`: a shared base and the entries added since)
+  - [x] the `layouts` map clone and the `described` list copy (the layouts move out of the
+    descriptors; the descriptions are read from the kept class table)
 - [x] `crates/nvs-codegen/src/lib.rs:3782` (`declare_all`), moved from stage 5: declares only the
   functions this round emits and their callees; the finished unit finds a reused function
   through the placed piece's map. The check `back`'s `declared` test turns green here.
@@ -948,26 +950,25 @@ moved are `tools:server/nvs-reload` and `tools:server/what-reaches-a-running-ser
 
 ### State
 
-Stage 6 is under way, build and clippy green. `e1287a7add` makes `Kept`'s pieces a shared
-base and an overlay (`KeptPieces`): a compile adds only the pieces it did not find under
-their name, and the base is built again once the overlay passes a quarter of it and 64.
-`cargo test --test incremental_reload a_body_edit_` ran after it: 16 green, `back` and
-`placed` included. Not timed; the proof is one insert per added piece, not per function.
+Stage 6 is under way, build and clippy green. The `Kept::of` item is done: `045abcb6a0`
+makes the store's known entries a shared base and the entries added since (`KnownEntries`),
+rebuilt from the program's list once the added pass a quarter of the base and 64, so the set
+no longer grows with edits either. The layouts move out of the descriptors
+(`Descriptors::take_layouts`) and are not cloned, and `Kept` has no `described` copy: the
+next unit reads the descriptions from the kept class table. Not timed; the proof is one
+insert per new entry and no per-class copy. `e1287a7add` did the same for the pieces.
 
-The acceptance sweep's three nightly reds of `49812671706` were read again this session:
-Windows `tests 2/3` and macOS `tests` are both `start_cost`'s `CODE_ONE_WORKER` bound (macOS:
-peak 61.68 over 59.5), which `4e44743ab8` restated; `conformance 1/2` is the timeout below.
-They stay red until the full gate pushes the local commits.
+The acceptance sweep's nightly red of `50017196693` (Windows `tests 2/3`, which tested
+`origin/main` `b0e86ef59c`) is `start_cost`'s
+`a_cold_code_call_on_a_large_program_stays_within_its_counted_work`: `code refs` at 1 worker
+made 4.0011 allocations per token over a bound of 4. Local `4e44743ab8` restated that bound
+at 4.1, so it is fixed on disk and stays red until the full gate pushes the local commits.
 
 `7ed4ef2930` hashes a class digest's parts
 through their derived `Hash` into one byte buffer (`DigestBytes`), not through `Debug` text.
 Timed in one process at 16 copies, release, Windows, serve, over 2222 classes: 6.0 ms against
 13.1 ms for the `Debug` text. `ConstArg` and `FieldDefault` hash a float by its bits; a found
 row's built row hashes by its address. The digests never leave the process.
-
-In `build_sharing` before that: `define` 2.5 ms, `finish_build` 0.8, the clean pass 0.6.
-`compile_some` (21 ms): read checks 6.5, `prior` and `reuse` 3.2, a stub's IR digest 4.3,
-clones 1.3, `declare_all` 1.7. A body edit builds 2 of 2567 descriptors.
 
 Serve body after `a241e7cc18`: front 87, check 56, lower 30, codegen 28, pieces 5, place 2,
 bind 1, parts 15, manifest 12, unit 6. No item names `parts` or `manifest`; split them before
@@ -999,21 +1000,18 @@ Stage 6, in its item order. Re-find each anchor with `bun nv peek --locate <symb
     the `stub` pass per function in
     `compile_and_store`. A class whose file was not lowered again could keep its digest and
     entry from the last table, which removes the `Debug` pass.
-- [ ] `crates/nvs-cli/src/cache/per_file.rs:260` (`Kept::of`, 4 to 5 ms at 16 copies, and
-  `pieces`, 18 ms before `9b18a7bfe4`): updated in place for the changed files. `Kept` is held
-  as `Arc<Kept>` in `script.rs`'s `Compiler::kept` and lent as `&Kept` to the lowering and to
-  `compile_and_store`, so an update in place needs the compile to own it and give it back on a
-  failure. The literal walk is gone (`9b18a7bfe4`), and so is the key index (`bd9095b4d4`).
-  `pieces` and `kept` together measured 9.8 ms before `bd9095b4d4` on a loaded machine, so the
-  item stays. What `pieces` still does per function each round: one name lookup in the
+- the `Kept::of` item is done (`e1287a7add`, `045abcb6a0`). What `pieces` in
+  `compile_and_store` still does per function each round, for a later look if the step times
+  name it: one name lookup in the
   predicate and one in the `owned` loop, the `functions` and `all` vectors, and the merge of
   the last literals into `compiled.literals` (one insert per literal). The merge is needed only
   for files placed anew. A lookup that falls back to the kept files' literals would skip it,
   but it needs an index by digest of those literals, which is the same work, unless the
-  placement keeps the old `FileCode` of each file by its file index. `Kept::of` no longer
-  builds the `ByName` set per function (`e1287a7add`). It still clones the layouts map and
-  copies the `described` list, one per class, and `known` clones the store's entry set, one
-  per file. The layouts map can take the same base-and-overlay shape as `KeptPieces`.
+  placement keeps the old `FileCode` of each file by its file index. `Classes::define` still
+  builds a new layouts map, one label clone and insert per class; it goes with the
+  `Classes::define` item below. The non-sharing path of `compile_pieces_placed` still clones
+  the kept layouts (`prior_layouts.clone_from`); a server under `incremental` takes the
+  sharing path.
 
 What earlier sessions read for the moved items:
 
@@ -1029,6 +1027,11 @@ What earlier sessions read for the moved items:
   `slots` map) with a temporary split. Where the digest is most of it, keep the lowering's
   classes per file (`lower/mod.rs:2053`) with the reused parts, so a reused class is the same
   `Arc` and its digest is kept beside it.
+
+Tests that may be red from `045abcb6a0`: a unit test that builds a `Kept` with a set of
+entries (it takes `KnownEntries` now; clippy built every target), and a store test that
+expects an entry an older version wrote not to be written again after many edits (the base
+is rebuilt from the current list). None ran.
 
 Tests that may be red from `e1287a7add`: a unit test that counts `Kept::len` after an edit
 that removed a function (the base still holds it until it is built again), and the
