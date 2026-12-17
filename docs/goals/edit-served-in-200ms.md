@@ -945,24 +945,25 @@ moved are `tools:server/nvs-reload` and `tools:server/what-reaches-a-running-ser
 
 ### State
 
-Stage 6 is under way, build and clippy green. `a241e7cc18` makes a placed unit find a function
-through its placed code (`Functions::Placed` in `nvs-codegen`'s `Unit`): the descriptors take
-the code generator's `names` map, and a `MethodShape` is built only for a row of a class built
-anew. Release, Windows, 16 copies, serve: `bind` fell from 4.6 to 1.0 ms on a body edit, and
-`Descriptors::with`'s 3.4 ms map left `codegen`. Then, timed apart in `build_sharing`
-(timers removed): `class_digest` 12.9 to 13.8 ms, `define` 2.5, `finish_build` 0.8, the
-clean pass 0.6. The digest is the largest step left in `codegen` (28 ms on a body edit).
+Stage 6 is under way, build and clippy green. `7ed4ef2930` hashes a class digest's parts
+through their derived `Hash` into one byte buffer (`DigestBytes`), not through `Debug` text.
+Timed in one process at 16 copies, release, Windows, serve, over 2222 classes: 6.0 ms against
+13.1 ms for the `Debug` text. `ConstArg` and `FieldDefault` hash a float by its bits; a found
+row's built row hashes by its address. The digests never leave the process.
 
-`d14cf8b3c0` cut `compile_some` from 54 to 21 ms. What is left in that loop at 16 copies: read
-checks 6.5 ms (79,359 reads), the `prior` lookup and `reuse` 3.2 ms, the IR digest of a stub
-4.3 ms, clones 1.3 ms, `declare_all` 1.7 ms. A body edit builds 2 of 2567 descriptors.
+In `build_sharing` before that: `define` 2.5 ms, `finish_build` 0.8, the clean pass 0.6.
+`compile_some` (21 ms): read checks 6.5, `prior` and `reuse` 3.2, a stub's IR digest 4.3,
+clones 1.3, `declare_all` 1.7. A body edit builds 2 of 2567 descriptors.
 
 Serve body after `a241e7cc18`: front 87, check 56, lower 30, codegen 28, pieces 5, place 2,
 bind 1, parts 15, manifest 12, unit 6. No item names `parts` or `manifest`; split them before
 stage 8. `work-matrix --max-flat serve,watch`: `watch` holds, `serve` is red on `stat`.
 
 The nightly reds of run `49812671706` are covered (`4e44743ab8` fixed `start_cost`; Windows
-`conformance 1/2` is the timeout named below). No nightly ran since; the sweep named it again.
+`conformance 1/2` is the timeout named below). Nightly `50017196693` tested `origin/main`
+(`b0e86ef59c`), which is older than `4e44743ab8`. Its Windows `tests 2/3` red is the same
+`start_cost` bound (`allocations per token is 4.00, over 4`), and `conformance 1/2` passed.
+The local commits are not pushed until the full gate, so a nightly stays red on it until then.
 
 ### Next
 
@@ -974,20 +975,16 @@ Stage 6, in its item order. Re-find each anchor with `bun nv peek --locate <symb
   - [x] the work kinds `described` and `retried` (`2bad7fcd20`)
   - [x] `compile_some`'s clones, and the base names in it and in `Descriptors::with` (`d14cf8b3c0`)
   - [x] `Descriptors::with`'s `functions` map and the unit's entry and shape maps (`a241e7cc18`)
-  - [ ] `crates/nvs-codegen/src/lib.rs:2606` (`build_sharing`) and `:3543` (`class_digest`),
-    13 ms of a 16-copy edit: one `Debug` pass over 24 parts per class, 2567 classes. Two ways;
-    try (2) first, since it touches no lowering. (1) A class whose IR is unchanged keeps its digests
-    from the last round. That needs the lowering to give a reused file's IR classes as the
-    same `Arc` (`lower/mod.rs`, the class list per file), because a class's IR holds its
-    parent's flattened fields, so a file that was not lowered again can still hold a moved
-    class. (2) Feed the parts to `blake3` through `std::hash::Hash` (a `Hasher` that writes
-    each `write_*` into the `blake3::Hasher`), not through `Debug` text. It is still one pass
-    per class, but with no formatting. Each part's type must derive `Hash`; a float in a
-    `ConstArg` needs `to_bits`. Time it with the same split first. A `steps: ` line from
-    stderr shows under `bun nv work-matrix --copies 16 --only serve --steps`; the `watch` row
-    printed none in this session.
+  - [x] `class_digest` hashes through `Hash`, not `Debug` text: 13.1 to 6.0 ms (`7ed4ef2930`)
+  - [ ] `crates/nvs-codegen/src/lib.rs:3581` (`class_digest`): its 6 ms left is one pass per class. It goes only with way (1): a class
+    whose IR is unchanged keeps its digests from the last round. That needs the lowering to
+    give a reused file's IR classes as the same `Arc` (`lower/mod.rs`, the class list per
+    file), because a class's IR holds its parent's flattened fields, so a file that was not
+    lowered again can still hold a moved class. This is also what the `Classes::define` item
+    below needs for "no `layout_digest`". To time a step, print it on stderr as a line that
+    starts `steps: `; `bun nv work-matrix --copies 16 --only serve --steps` shows it.
   - what is still linear per round: `Base::all` and `KeptSymbols` (one compare and one name
-    handle per function, `moved_symbols`), `class_digest` (one `Debug` pass per class, methods
+    handle per function, `moved_symbols`), `class_digest` (one `Hash` pass per class, methods
     included), the `slots` map and `conforms` clone per class in `define`, the code
     generator's `names` map and the arity list (one insert and one `u32` per function), and
     the `stub` pass per function in
@@ -1021,6 +1018,11 @@ What earlier sessions read for the moved items:
   `slots` map) with a temporary split. Where the digest is most of it, keep the lowering's
   classes per file (`lower/mod.rs:2053`) with the reused parts, so a reused class is the same
   `Arc` and its digest is kept beside it.
+
+Tests that may be red from `7ed4ef2930`: none expected. The digests are kept in memory only,
+so no stored key moved. A server test may share one class fewer or more after an edit, only
+where a part's `Debug` text and its `Hash` disagree on equality (a found row's built row,
+which the IR never sets). None ran.
 
 Tests that may be red from `a241e7cc18`: a test that calls a placed unit's `raw_function`,
 `has_function` or `call_static` for a function the placement left without an address (it
