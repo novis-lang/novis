@@ -812,7 +812,8 @@ lowering and the code generator.
 - [ ] `crates/nvs-cli/src/cache/per_file.rs:1209` (`place_files`): the string maps and the call table
   kept per program and updated for the changed files. `:819` (`place`, production) unchanged.
   - [x] the call table's rows are kept and written per changed file, and the numbering is shared
-  - [ ] the `addresses` map is kept or replaced by the table, with the `bind` item
+  - [x] the `addresses` map is kept or replaced by the table, with the `bind` item
+  - [x] the `lines` map is built only for a file placed anew; a kept file compares its lines
   - [ ] `content_of` is skipped for a file whose pieces did not move
 - [ ] `crates/nvs-cli/src/cache/per_file.rs:252` (`Kept::of`) and its call at `:1576`: updated in
   place for the changed files.
@@ -907,21 +908,29 @@ moved are `tools:server/nvs-reload` and `tools:server/what-reaches-a-running-ser
 ### State
 
 Stage 6 is under way, build and clippy green. Pieces share their code, a kept file is shared
-after checking its `moving` symbols, and the call table is written per changed file; only
-`symbols` rows are resolved every version. `Kept` holds each piece as an `Arc` by name
-(`7d7425c872`), so a body edit copies none. The work line has `copied` and `rows` after
-`cloned`; `rows` counts the `lines` and `addresses` entries and the call-table rows written.
-Nothing since `e485c1f1f2` is timed; before it, 16 copies, Windows: served median 561 ms,
-`place` 50 ms (`content_of` 18, `addresses` 10, `lines` 5, `calls_table` 5).
+after checking its `moving` symbols and its base lines, and the call table is written per
+changed file. `5bc6feeaa9`: `place_files` builds no `addresses` map. `Placed::address_of` takes
+`(index, label)`. Per-file code answers it from the call table through the placement's shared
+slot map (`Addresses::Table`, a thread-local name buffer), and production from one offset per
+index. `Descriptors::functions` holds the index, so it formats no `function_symbol`. Each
+`FileCode` keeps its functions' `lines`; only a file placed anew builds its line symbols, and a
+line symbol of another file's function resolves through a map built on first use.
 
-`a_body_edit_` ran once after `7d7425c872`: 13 green, two red by design: `declared` (48 at 20
-files) and the `rows` test (133 at 20 files).
+Timed before `5bc6feeaa9` (debug, Windows, `work-matrix --only serve --steps`), 16 copies, body
+edit: `front` 203, `check` 157, `codegen` 330, `pieces` 62, `place` 50, `bind` 56, `parts` 42,
+`unit` 26 ms; comment edit: `place` 58, `bind` 76 ms. At 1 copy, `place` 3 and `bind` 4 ms.
 
-The sweep's nightly reds (run `49812671706` on `b0e86ef59c`, still the newest CI run): both
-`tests` jobs fail `start_cost.rs:630`, the bound `4e44743ab8` restated; the third is the
+`a_body_edit_` ran once after `5bc6feeaa9`, with the comment line test: 15 green, two red by
+design: `declared` (48 at 20 files) and the `rows` test (45 at 20 files, was 133). What `rows`
+still counts per round is `placement.symbols`: one row per descriptor, wire contract and base
+number, resolved again in every version, so it is O(classes) until descriptors are shared.
+
+The sweep's nightly reds (run `49812671706` on `b0e86ef59c`) are already fixed on disk: that
+commit is before `4e44743ab8`, which restated `CODE_ONE_WORKER` (CI measured 4.00 allocations
+per token and 61.68 bytes per byte, under the 4.1 and 68.3 bounds now). The third is the
 conformance timeout below, in that run alone. Run `49705229705` on the same commit also failed
-`release_soak` on macOS cost guards, unnamed by the sweep; the gate looks if it recurs.
-Stage only yours: other sessions' `parse_cache.rs`, `emit.rs`, `source.rs` are uncommitted.
+`release_soak` on macOS cost guards; the gate looks if it recurs.
+Other sessions' `parse_cache.rs`, `emit.rs`, `source.rs` edits are rustfmt alone, uncommitted.
 `cargo fmt --check` names seven files this session did not edit; the gate's `ci --check` will.
 
 ### Next
@@ -929,17 +938,18 @@ Stage only yours: other sessions' `parse_cache.rs`, `emit.rs`, `source.rs` are u
 Stage 6, in its item order; the two items moved from stage 5 come after the maps item, since
 they read its per-program maps. Re-find each anchor with `bun nv peek --locate <symbol>` first.
 
-- [ ] `crates/nvs-cli/src/cache/per_file.rs:1294` (`place_files`): time the `place` step again at 16
-  copies first. What is left per round is O(functions): the `lines` map, `by_file`,
-  `content_of`, and the `addresses` map (`function_symbol(index, name)` per function, read by
-  `Descriptors::into_unit` through `Loaded::functions`). `addresses` goes with the `bind` item
-  below: the unit could find a function through its file's `own` slot and the table, in place of
-  a string map. `content_of` could be skipped for a file whose pieces are the same `Arc`s as
-  last round. `symbols` rows stay O(classes) until descriptors are shared (`Classes::define`).
-  The `lines` map could be kept in `Placement` and rebuilt only for the files whose functions
-  moved. The `rows` test turns green when all three are per changed file.
-- [ ] `crates/nvs-codegen/src/lib.rs:1892` (`Descriptors::bind`, the `bind` step, 46 ms): `format!("{declaring}::{method}")`
-  per method row per round is the first thing to read.
+- [ ] `crates/nvs-cli/src/cache/per_file.rs` (`place_files`): what is left per round is
+  `by_file`, `literals_reached` and `content_of` (blake3 over every function's name and key) for
+  every file, and the `symbols` rows. `content_of` could be skipped for a file whose pieces are
+  the same `Arc`s as last round: `place_files` takes `&Piece` today, so it would take the
+  `Arc<Piece>`s `compile_and_store` already holds (`owned`), and `FileCode` would keep them to
+  compare with `Arc::ptr_eq`; the prior file needs a key other than its content, such as its
+  first function's name. The `rows` test turns green only when `symbols` is per changed file,
+  which needs the descriptors shared (the `Classes::define` item below).
+- [ ] `crates/nvs-codegen/src/lib.rs` (`Descriptors::bind`, the `bind` step, 56 ms at 16 copies):
+  `format!("{declaring}::{method}")` per method row per round, and `with` builds `functions`
+  (one label `String` and one `MethodShape` per function) and `by_symbol` per round. `into_unit`
+  then clones every label twice (`entries`, `shapes`).
 
 What earlier sessions read for the moved items:
 
@@ -961,6 +971,10 @@ What earlier sessions read for the moved items:
   unit's code addresses at `finish`, so a descriptor is shared only once the reused pieces keep
   their addresses (the first item). Take a cheap step first: skip `layout_digest` where the IR
   class is the same `Arc` the last round had, or key it by the class's file hash.
+
+Tests that may be red from `5bc6feeaa9`: a unit test that asks a placed unit for a function by
+its `function_symbol` (`address_of` takes the index and label now; clippy built every target),
+and a test that pins a `rows=` count, which no longer counts every function's line and address.
 
 Tests that may be red from `7d7425c872`: a test that compares a `--count` line, a `work:` line
 or a record's field list whole, since `copied= rows=` now follow `cloned=` (`check_command`,
