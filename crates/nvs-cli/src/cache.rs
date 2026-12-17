@@ -471,6 +471,11 @@ pub(crate) struct Loaded {
     /// The source files whose code this placement mapped: every file with a function for one
     /// mapping, and the files placed anew for code placed per source file.
     placed_files: usize,
+    /// The functions this placement mapped whose code this compile did not build: every function
+    /// for one mapping, and for code placed per source file the functions of the files placed
+    /// anew that `place_files`' `built` does not name. A kept file is not placed again, so its
+    /// functions are not counted.
+    reused: usize,
 }
 
 /// The code of one [`Loaded`]: the whole program in one mapping, or one mapping per source file,
@@ -502,6 +507,11 @@ impl Loaded {
     /// The source files whose code this placement mapped.
     pub(crate) const fn placed_files(&self) -> usize {
         self.placed_files
+    }
+
+    /// The functions this placement mapped from code this compile did not build.
+    pub(crate) const fn reused(&self) -> usize {
+        self.reused
     }
 
     /// The bytes of code this version runs, placed now or shared.

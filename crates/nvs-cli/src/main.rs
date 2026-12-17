@@ -967,8 +967,9 @@ struct Checked {
 
 /// `line`, [`Checked::count_line`]'s, with what code generation did:
 /// `functions=` is the number of functions compiled, `reused=` the number
-/// taken from the compile cache, each counted once per function
-/// (`cache::unit_for_kept`), and `emitted=` the functions whose Cranelift IR
+/// placed without a compile, each counted once per function
+/// (`cache::per_file::Work::reused`: under code placed per source file, only the
+/// files placed anew), and `emitted=` the functions whose Cranelift IR
 /// the compile built. `placed_files=` is the source files whose code was placed. The fields go on
 /// the `compile:` line itself, before a debug build's `phases:` line.
 ///

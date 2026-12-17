@@ -118,7 +118,9 @@ pub(crate) struct Work {
     pub(crate) emitted: usize,
     /// Functions Cranelift compiled in this call.
     pub(crate) compiled: usize,
-    /// Functions placed from the store without a compile.
+    /// Functions placed without a compile, from the store or from the last version. Code placed
+    /// per source file counts only the files placed anew: a kept file's mapping is shared whole,
+    /// and none of its functions is placed.
     pub(crate) reused: usize,
     /// Class descriptors this call built: one per class the program declares, once per compile.
     pub(crate) descriptors: usize,
@@ -867,6 +869,7 @@ pub(crate) fn place(
     Ok(Loaded {
         placed: pages.len(),
         placed_files: files.len(),
+        reused: functions.len(),
         code: Code::One(pages),
         functions: super::Addresses::ByIndex(placed.into_boxed_slice()),
         calls: None,
@@ -1310,6 +1313,9 @@ fn file_of(program: &nvs_ir::Program, index: usize) -> Option<nvs_diagnostics::S
 /// address space, of which only the pages written are committed. Per placement, one name and
 /// one line per function with a site, freed when the placement ends.
 ///
+/// `built` names the pieces this compile built. Every other piece of a file placed anew is
+/// counted as reused ([`Loaded::reused`]), and a kept file's pieces are not counted.
+///
 /// # Errors
 ///
 /// [`place`]'s, and a slot this version cannot fill, which a whole-program compile answers.
@@ -1319,6 +1325,7 @@ pub(crate) fn place_files(
     literals: &[&LiteralPiece],
     resolve: &dyn Fn(&str) -> Option<*const u8>,
     fixed: &dyn Fn(&str) -> bool,
+    built: &dyn Fn(&Piece) -> bool,
     prior: Option<&Placement>,
 ) -> Result<(Loaded, Placement), Unloadable> {
     let _place = crate::steps::start(crate::steps::Step::Place);
@@ -1372,6 +1379,7 @@ pub(crate) fn place_files(
     let mut files = Vec::new();
     let mut placed = 0;
     let mut placed_files = 0;
+    let mut reused = 0;
     let mut entry = false;
     // The files this version places anew, by their place in `files`.
     let mut fresh = Vec::new();
@@ -1475,6 +1483,7 @@ pub(crate) fn place_files(
             MAPPINGS.fetch_add(1, Ordering::Relaxed);
             placed += pages.len();
             placed_files += 1;
+            reused += file.iter().filter(|(_, _, piece)| !built(piece)).count();
             fresh.push(files.len());
             Arc::new(FileCode {
                 pages,
@@ -1524,6 +1533,7 @@ pub(crate) fn place_files(
         calls: Some(table),
         placed,
         placed_files,
+        reused,
     };
     Ok((loaded, placement))
 }
@@ -1633,7 +1643,6 @@ pub(crate) fn warm_list(
     // Built from the IR the front end has just lowered, for the reason `warm_hit` always gave:
     // no payload carries a descriptor (`rule:packaging/a-warm-hit-skips-codegen-not-the-front-end`).
     let descriptors = nvs_codegen::Descriptors::of(program);
-    let reused = program.functions.len();
     let (loaded, placement) = if keep {
         let pieces: FxHashMap<&str, &Arc<Piece>> = arcs
             .iter()
@@ -1647,6 +1656,7 @@ pub(crate) fn warm_list(
             &literals,
             &|name| process.resolve(name),
             &|name| process.fixed(name),
+            &|_| false,
             None,
         )
         .ok()?;
@@ -1666,7 +1676,7 @@ pub(crate) fn warm_list(
         (loaded, None)
     };
     let work = Work {
-        reused,
+        reused: loaded.reused(),
         descriptors: descriptors.built(),
         placed: loaded.placed(),
         placed_files: loaded.placed_files(),
@@ -1821,9 +1831,15 @@ pub(crate) fn compile_and_store(
     // reused piece kept under this name is shared. One kept or stored under another name is
     // copied under this program's name: its key is the same, and only the name moves.
     let mut owned: Vec<Arc<Piece>> = Vec::with_capacity(compiled.keys.len());
+    // The address of each piece this compile built, so placement counts the others as reused.
+    let mut built: FxHashSet<usize> = FxHashSet::default();
     for ((name, key), slot) in compiled.keys.iter().zip(slots) {
         let piece = match slot.and_then(|at| fresh.get_mut(at).and_then(Option::take)) {
-            Some(piece) => Arc::new(piece),
+            Some(piece) => {
+                let piece = Arc::new(piece);
+                built.insert(Arc::as_ptr(&piece).addr());
+                piece
+            }
             None => {
                 let named = kept
                     .and_then(|kept| kept.pieces.get(name))
@@ -1860,8 +1876,9 @@ pub(crate) fn compile_and_store(
     let (loaded, placement) = if keep {
         let prior = kept.map(|kept| &kept.placement);
         let fixed = |name: &str| process.fixed(name);
+        let is_built = |piece: &Piece| built.contains(&std::ptr::from_ref(piece).addr());
         let (loaded, placement) =
-            place_files(program, functions, &literals, &resolve, &fixed, prior)
+            place_files(program, functions, &literals, &resolve, &fixed, &is_built, prior)
                 .map_err(|_| done)?;
         (loaded, Some(placement))
     } else {
@@ -1876,6 +1893,13 @@ pub(crate) fn compile_and_store(
     let placed = loaded.placed();
     let placed_files = loaded.placed_files();
     let code = loaded.code();
+    // One mapping places every function, and code placed per source file places only the files
+    // whose code moved, so a kept file's functions are not reused one by one.
+    let reused = if keep {
+        loaded.reused()
+    } else {
+        owned.len() - done
+    };
 
     // Only placed code is stored, so the store never holds an entry this loader refuses.
     let ask = kept.is_none();
@@ -1886,7 +1910,7 @@ pub(crate) fn compile_and_store(
     let work = Work {
         emitted: compiled.emitted,
         compiled: done,
-        reused: owned.len() - done,
+        reused,
         descriptors: descriptors.built(),
         placed,
         placed_files,
