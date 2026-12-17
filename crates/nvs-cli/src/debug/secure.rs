@@ -50,6 +50,9 @@ use x509_parser::prelude::{FromDer, GeneralName, X509Certificate};
 
 use super::listen::Listen;
 
+/// How long a loopback cookie lasts, in seconds: 400 days, the longest a browser keeps one.
+pub(crate) const LOOPBACK_MAX_AGE: u32 = 34_560_000;
+
 /// The token one service serves with, the cookie that carries it, and off loopback the TLS
 /// configuration.
 pub(crate) struct Secure {
@@ -91,11 +94,12 @@ impl Secure {
         };
         let (token, token_file) = token_and_file(listen, &own_token)?;
         // `__Host-` makes the browser keep the cookie only when it is `Secure`, so it needs TLS.
-        // A browser sends a loopback cookie to every port of the address, so the port is in its
-        // name, and two services on one address do not replace each other's cookie.
+        // A browser sends a loopback cookie to every port of the address, so its name is the
+        // token's hash: every local service of one person shares it, and a service with another
+        // token, such as a server's behind a tunnel, sets one of its own name.
         let cookie = match tls {
             Some(_) => "__Host-nvs-debug".to_owned(),
-            None => format!("nvs-debug-{}", addr.port()),
+            None => nvs_config::viewer::loopback_cookie(&token),
         };
         Ok(Self {
             tls,
@@ -121,12 +125,25 @@ impl Secure {
     }
 
     /// The `Set-Cookie` value that stores `token` in the browser. `Secure` goes with TLS alone.
+    /// On loopback the cookie lasts [`LOOPBACK_MAX_AGE`] and is renewed on each admitted page
+    /// request, so one browser stays signed in. Off loopback it is a session cookie, because a
+    /// host other people reach is not one browser's.
     pub(crate) fn set_cookie(&self, token: &str) -> String {
-        let secure = if self.tls.is_some() { " Secure;" } else { "" };
-        format!(
-            "{}={token}; Path=/;{secure} HttpOnly; SameSite=Strict",
-            self.cookie
-        )
+        match self.tls {
+            Some(_) => format!(
+                "{}={token}; Path=/; Secure; HttpOnly; SameSite=Strict",
+                self.cookie
+            ),
+            None => format!(
+                "{}={token}; Path=/; Max-Age={LOOPBACK_MAX_AGE}; HttpOnly; SameSite=Strict",
+                self.cookie
+            ),
+        }
+    }
+
+    /// Whether the cookie lasts and is renewed: on loopback alone.
+    pub(crate) fn renews(&self) -> bool {
+        self.tls.is_none()
     }
 
     pub(crate) fn token(&self) -> &str {
@@ -140,19 +157,19 @@ impl Secure {
     }
 }
 
-/// The token `[debug] token_file` names, or the generated file `own`, created the first time
-/// ([`nvs_config::viewer::token`]). A named file that does not exist is a warning here.
-/// `nvs debug link` and the language server read it the same way, so every link is the one the
-/// service admits.
+/// The token `[debug] token_file` names, or the person's own one, created the first time
+/// ([`nvs_config::viewer::token`], which falls back to `own`, the data folder's file, only where
+/// no developer folder exists). A named file that does not exist is a warning here.
+/// `nvs debug link`, `nvs debug open` and the language server read it the same way, so every link
+/// is the one the service admits.
 pub(crate) fn token(listen: &Listen, own: &Path) -> Result<String, String> {
     token_and_file(listen, own).map(|(token, _)| token)
 }
 
 /// [`token`], and the file it was read from.
-fn token_and_file(listen: &Listen, own: &Path) -> Result<(String, PathBuf), String> {
+pub(crate) fn token_and_file(listen: &Listen, own: &Path) -> Result<(String, PathBuf), String> {
     let named = given(listen.token.as_deref(), "token_file");
-    let token = nvs_config::viewer::token(named.as_deref(), own)?;
-    Ok((token, named.unwrap_or_else(|| own.to_owned())))
+    nvs_config::viewer::token(named.as_deref(), own)
 }
 
 /// `path` when it is set and its file exists. A set path whose file does not exist is

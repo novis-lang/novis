@@ -58,18 +58,18 @@ pub(crate) struct Args {
 }
 
 /// One row of the list.
-struct Service {
+pub(crate) struct Service {
     /// The link, with the token when the row is checked.
-    url: String,
+    pub(crate) url: String,
     /// The link an editor frames, when the row is checked.
     embed: Option<String>,
     /// The project and the data folder the service answered or its entry names.
-    project: Option<PathBuf>,
+    pub(crate) project: Option<PathBuf>,
     data: Option<PathBuf>,
     /// `entry` or `config`.
-    source: &'static str,
+    pub(crate) source: &'static str,
     /// Whether the service answered the token.
-    checked: bool,
+    pub(crate) checked: bool,
     /// `[debug] url`'s origin, when the service has one.
     public: Option<String>,
 }
@@ -85,30 +85,7 @@ impl Args {
     /// Prints every running service the check admits, then the service the configuration in
     /// `config` names when no entry names it.
     pub(crate) fn run(self, config: &[PathBuf]) -> ExitCode {
-        let entries = nvs_config::viewer::services()
-            .map(|dir| nvs_config::viewer::live(&dir))
-            .unwrap_or_default();
-        let named = named(config);
-        let mut services: Vec<Service> = std::thread::scope(|scope| {
-            let checks: Vec<_> = entries
-                .into_iter()
-                .map(|entry| scope.spawn(move || checked(entry)))
-                .collect();
-            checks
-                .into_iter()
-                .filter_map(|check| check.join().ok().flatten())
-                .collect()
-        });
-        if let Some(named) = named {
-            let origin = named.url.origin();
-            if !services
-                .iter()
-                .any(|service| service.public.as_deref() == Some(origin.as_str()))
-                && let Some(service) = configured(&named)
-            {
-                services.push(service);
-            }
-        }
+        let services = listed(config);
         if self.json {
             let list: Vec<serde_json::Value> = services
                 .iter()
@@ -145,6 +122,36 @@ impl Args {
     }
 }
 
+/// Every running service the check admits, then the service the configuration in `config` names
+/// when no entry names it. `nvs debug open` reads the same rows.
+pub(crate) fn listed(config: &[PathBuf]) -> Vec<Service> {
+    let entries = nvs_config::viewer::services()
+        .map(|dir| nvs_config::viewer::live(&dir))
+        .unwrap_or_default();
+    let named = named(config);
+    let mut services: Vec<Service> = std::thread::scope(|scope| {
+        let checks: Vec<_> = entries
+            .into_iter()
+            .map(|entry| scope.spawn(move || checked(entry)))
+            .collect();
+        checks
+            .into_iter()
+            .filter_map(|check| check.join().ok().flatten())
+            .collect()
+    });
+    if let Some(named) = named {
+        let origin = named.url.origin();
+        if !services
+            .iter()
+            .any(|service| service.public.as_deref() == Some(origin.as_str()))
+            && let Some(service) = configured(&named)
+        {
+            services.push(service);
+        }
+    }
+    services
+}
+
 /// `[debug] url`, `token_file` and `tls_cert_file` of the configuration in `config`, when `url` is
 /// set. A configuration that cannot be read has printed its diagnostic, and names nothing.
 fn named(config: &[PathBuf]) -> Option<Named> {
@@ -166,7 +173,7 @@ fn checked(entry: Entry) -> Option<Service> {
     if !entry.token_file.is_file() {
         return None;
     }
-    let token = nvs_config::viewer::token(Some(&entry.token_file), &entry.token_file).ok()?;
+    let token = nvs_config::viewer::read_token(&entry.token_file).ok()?;
     let body = ask(entry.listen, &token, &folder)?;
     let answer: serde_json::Value = serde_json::from_slice(&body).ok()?;
     if answer["data"].as_str()? != entry.data.to_string_lossy() {
@@ -205,7 +212,7 @@ fn configured(named: &Named) -> Option<Service> {
         .token_file
         .as_deref()
         .filter(|path| path.is_file())
-        .and_then(|path| nvs_config::viewer::token(Some(path), path).ok())
+        .and_then(|path| nvs_config::viewer::read_token(path).ok())
     else {
         return Some(unchecked());
     };

@@ -11,10 +11,14 @@
 //! viewer somewhere other than the bound address. [`PublicUrl`] reads it, [`validate`] refuses a
 //! value it cannot read where it is written, and [`links_at`] prints the links at its origin.
 //!
-//! **The token** is the file `[debug] token_file` names when it exists, or the folder's own
-//! `debug/viewer.token`, created here the first time as 32 bytes from the thread's CSPRNG, written
-//! as hex. A caller that warns about a named file that does not exist checks it before it calls
-//! [`token`], because this crate prints nothing.
+//! **The token** is the file `[debug] token_file` names when it exists, or else one per person:
+//! `debug-viewer.token` in the developer's folder ([`crate::data::developer`]), so one sign-in of a
+//! browser covers every local service of that person. Only where the environment names no
+//! developer folder, such as for a service account, it is the data folder's `debug/viewer.token`.
+//! [`token`] is the one place that chooses ([`own_token_file`]), and it creates the file the first
+//! time as 32 bytes from the thread's CSPRNG, written as hex. A caller that warns about a named
+//! file that does not exist checks it before it calls [`token`], because this crate prints
+//! nothing. On loopback the cookie that carries it is named by its hash ([`loopback_cookie`]).
 //!
 //! **Whether a service runs** is whether `debug/service.lock` is held. [`probe`] takes the lock and
 //! lets go of it at once, so a service that starts in that instant tries its lock again.
@@ -227,25 +231,63 @@ pub fn linkable(listen: &str) -> Option<SocketAddr> {
         .filter(|addr| addr.port() != 0)
 }
 
-/// The token in `named` when that file exists, or in the generated file `own`, created here the
-/// first time. The error is the message to print.
+/// The file the token is read from when `[debug] token_file` names none: `debug-viewer.token` in
+/// the developer's folder ([`crate::data::developer`]), so every local service of one person admits
+/// one token, or `own`, the data folder's `debug/viewer.token`, where the environment names no
+/// developer folder, such as for a service account.
+#[must_use]
+pub fn own_token_file(own: &Path) -> PathBuf {
+    crate::data::developer().map_or_else(
+        || own.to_owned(),
+        |folder| folder.join(crate::data::DEVELOPER_TOKEN),
+    )
+}
+
+/// The token in `named` when that file exists, or in [`own_token_file`] of `own`, created here
+/// the first time, and the file it was read from. The error is the message to print.
 ///
 /// # Errors
 ///
 /// When the file cannot be read or written, or its token is shorter than 16 characters or has a
 /// character a link, a cookie or a path segment cannot carry as it is.
-pub fn token(named: Option<&Path>, own: &Path) -> Result<String, String> {
+pub fn token(named: Option<&Path>, own: &Path) -> Result<(String, PathBuf), String> {
     let path = match named.filter(|path| path.exists()) {
-        Some(path) => path,
+        Some(path) => path.to_owned(),
         None => {
-            if !own.exists() {
-                let bytes: [u8; 32] = rand::rng().random();
-                let hex: String = bytes.iter().map(|b| format!("{b:02x}")).collect();
-                write_private(own, hex.as_bytes())?;
+            let path = own_token_file(own);
+            if !path.exists() {
+                new_token(&path)?;
             }
-            own
+            path
         }
     };
+    read_token(&path).map(|token| (token, path))
+}
+
+/// Writes a new token of 32 random bytes, as hex, to `path`, and creates its folder privately
+/// when it does not exist. Every browser signed in with the old token is signed out once each
+/// service restarts.
+///
+/// # Errors
+///
+/// The message to print when the folder or the file cannot be written.
+pub fn new_token(path: &Path) -> Result<(), String> {
+    if let Some(folder) = path.parent().filter(|folder| !folder.is_dir()) {
+        crate::data::create_private_root(folder)
+            .map_err(|err| format!("cannot create `{}`: {err}", folder.display()))?;
+    }
+    let bytes: [u8; 32] = rand::rng().random();
+    let hex: String = bytes.iter().map(|b| format!("{b:02x}")).collect();
+    write_private(path, hex.as_bytes())
+}
+
+/// The token in `path`, which exists. Nothing is created.
+///
+/// # Errors
+///
+/// When the file cannot be read, or its token is shorter than 16 characters or has a character a
+/// link, a cookie or a path segment cannot carry as it is.
+pub fn read_token(path: &Path) -> Result<String, String> {
     let token = std::fs::read_to_string(path)
         .map_err(|err| format!("cannot read `{}`: {err}", path.display()))?
         .trim()
@@ -262,6 +304,16 @@ pub fn token(named: Option<&Path>, own: &Path) -> Result<String, String> {
         );
     }
     Ok(token)
+}
+
+/// The name of the cookie that carries `token` on loopback: `nvs-debug-` and the first 16 hex
+/// digits of its BLAKE3 hash. A browser sends a loopback cookie to every port, so one sign-in
+/// covers every local service of one person, and a service with another token, such as a server
+/// reached through a tunnel, sets a cookie of its own name and replaces none.
+#[must_use]
+pub fn loopback_cookie(token: &str) -> String {
+    let hash = blake3::hash(token.as_bytes()).to_hex();
+    format!("nvs-debug-{}", &hash[..16])
 }
 
 /// Writes `bytes` to `path`, readable by this account alone on Unix. On Windows the file inherits

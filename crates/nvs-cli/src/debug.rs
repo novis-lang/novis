@@ -7,7 +7,8 @@
 //! the index's watermark to it after every pass that read something. `nvs debug to-test` is
 //! [`to_test`], which reads the index and runs no service, and `nvs debug link` is [`link`], which
 //! prints the viewer's link and starts nothing. `nvs debug list` is [`list`], which lists every
-//! running service of the user from the entry each writes once its viewer listens ([`Listed`]).
+//! running service of the user from the entry each writes once its viewer listens ([`Listed`]). `nvs debug open` is [`open`], which opens the
+//! viewer of the working directory's service in the browser and signs the browser in.
 //!
 //! **It lives in `nvs-cli`, and grows as files under `debug/`, never as a crate.** The
 //! application server's crate never links a line of the service or the viewer, so the request
@@ -71,6 +72,7 @@ pub(crate) mod ingest;
 pub(crate) mod link;
 pub(crate) mod list;
 pub(crate) mod listen;
+pub(crate) mod open;
 pub(crate) mod mails;
 pub(crate) mod remote;
 pub(crate) mod replay;
@@ -164,6 +166,7 @@ enum Command {
     ToTest(to_test::Args),
     Link(link::Args),
     List(list::Args),
+    Open(open::Args),
     Key(secure::KeyArgs),
     Fingerprint(secure::FingerprintArgs),
 }
@@ -175,6 +178,7 @@ impl Args {
             Some(Command::ToTest(args)) => return args.run(),
             Some(Command::Link(args)) => return args.run(config),
             Some(Command::List(args)) => return args.run(config),
+            Some(Command::Open(args)) => return args.run(config),
             Some(Command::Key(args)) => return args.run(),
             Some(Command::Fingerprint(args)) => return args.run(config),
             None => {}
@@ -265,9 +269,19 @@ impl Args {
                 Ok(started) => {
                     // The entry is written before the link is printed, so a reader that waits
                     // for the link finds the service listed.
-                    let link = started.link.clone();
+                    // On loopback the log has no token: `nvs debug open` signs the browser in.
+                    // Off loopback it keeps the token, because `open` in a container cannot
+                    // reach the host's browser.
+                    let loopback = started.addr.ip().is_loopback();
+                    let link = match started.link.split_once("?token=") {
+                        Some((bare, _)) if loopback => bare.to_owned(),
+                        _ => started.link.clone(),
+                    };
                     _entry = Listed::write(started, data, project);
                     eprintln!("the debug viewer is at {link}");
+                    if loopback {
+                        eprintln!("  run `nvs debug open` to open it in your browser and sign in");
+                    }
                 }
                 Err(message) if self.parent => eprintln!("warning: {message}"),
                 Err(message) => {

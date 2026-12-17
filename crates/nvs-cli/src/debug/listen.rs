@@ -16,9 +16,12 @@
 //! that rewrites `Host` leaves the browser sending it. Off loopback the
 //! name a browser uses is not known here, because a published port and a container's name change
 //! it, so the token alone decides. On every bind the token is needed: [`super::secure`] loads it,
-//! and off loopback the TLS configuration too. The printed link carries the token once, and from
-//! then on an `HttpOnly`, `SameSite=Strict` cookie does, `Secure` and `__Host-` off loopback and
-//! named with the port on it. Another local account or a page that reaches the port has no token,
+//! and off loopback the TLS configuration too. The link carries the token once, and from then on
+//! an `HttpOnly`, `SameSite=Strict` cookie does. Off loopback it is the session cookie
+//! `__Host-nvs-debug`, `Secure`. On loopback it is named by the token's hash
+//! ([`nvs_config::viewer::loopback_cookie`]) and lasts 400 days, renewed on each page it admits,
+//! so one sign-in covers every local service of one person on every port, and a service with
+//! another token keeps a cookie of its own. Another local account or a page that reaches the port has no token,
 //! so it reads no request data. Everywhere, an `Origin` that is sent must be the page's own, a
 //! request that changes something needs that `Origin` and a JSON body, and every response carries
 //! [`CSP`], `nosniff`, `no-referrer` and `no-store`.
@@ -853,10 +856,12 @@ impl Site {
         let (parts, incoming) = request.into_parts();
         let request = Request::from_parts(parts, ());
         let mut embedded = false;
+        let mut renew = false;
         let mut response = match self.admit(&request, peer) {
             Admission::Refused(refused) => refused,
             Admission::Route(admitted) => {
                 embedded = admitted.embedded;
+                renew = admitted.renew;
                 if matches!(*request.method(), Method::PUT | Method::POST) {
                     match read_body(incoming, settings::BODY_MAX).await {
                         Some(body) => self.route(&request, admitted, &body, key),
@@ -870,6 +875,9 @@ impl Site {
                 }
             }
         };
+        if renew {
+            self.renew(&mut response);
+        }
         let headers = response.headers_mut();
         let csp = if embedded { CSP_EMBED } else { CSP };
         for (name, value) in [
@@ -885,6 +893,24 @@ impl Site {
             headers.insert(name, HeaderValue::from_static(value));
         }
         response
+    }
+
+    /// Sets the loopback cookie again on a page `response`, so it lasts another 400 days from the
+    /// last page the browser opened. A script, a style or an error answer renews nothing.
+    fn renew(&self, response: &mut Response<Body>) {
+        let Access::Viewer(secure) = &self.access else {
+            return;
+        };
+        let page = response.status() == StatusCode::OK
+            && response
+                .headers()
+                .get(header::CONTENT_TYPE)
+                .and_then(|value| value.to_str().ok())
+                .is_some_and(|value| value.starts_with("text/html"));
+        if let (true, Ok(cookie)) = (page, HeaderValue::from_str(&secure.set_cookie(secure.token())))
+        {
+            response.headers_mut().insert(header::SET_COOKIE, cookie);
+        }
     }
 
     /// The checks in the module doc's order: the path to route `request` on, or the response that
@@ -938,6 +964,7 @@ impl Site {
                 Admission::Route(Admitted {
                     path: rest,
                     embedded: true,
+                    renew: false,
                 })
             } else {
                 Admission::Refused(text(StatusCode::UNAUTHORIZED, "This token is not valid."))
@@ -954,12 +981,13 @@ impl Site {
         if !cookie_token(headers, secure.cookie()).is_some_and(|token| secure.admits(token)) {
             return Admission::Refused(text(
                 StatusCode::UNAUTHORIZED,
-                "Open the link that `nvs debug` printed. It contains the token.",
+                "Run `nvs debug open` to open the viewer and sign in.",
             ));
         }
         Admission::Route(Admitted {
             path,
             embedded: false,
+            renew: secure.renews() && *request.method() == Method::GET && !path.starts_with("/api/"),
         })
     }
 
@@ -1157,6 +1185,7 @@ fn remote_admit(request: &Request<()>) -> Admission<'_> {
     Admission::Route(Admitted {
         path,
         embedded: false,
+        renew: false,
     })
 }
 
@@ -1171,6 +1200,8 @@ enum Admission<'r> {
 struct Admitted<'r> {
     path: &'r str,
     embedded: bool,
+    /// Admitted by a loopback cookie on a `GET` that is not an API call: an HTML answer renews it.
+    renew: bool,
 }
 
 /// The response that passes `answer` on, with its type and its attachment name where it has them.

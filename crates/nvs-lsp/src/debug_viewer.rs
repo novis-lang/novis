@@ -137,7 +137,7 @@ pub fn answer(read: &Read, folder: &nvs_config::data::Folder) -> Result<Answer, 
         )
     })?;
     let [_, _, own_token] = folder.viewer_secrets();
-    let token = nvs_config::viewer::token(read.token_file.as_deref(), &own_token)?;
+    let (token, _) = nvs_config::viewer::token(read.token_file.as_deref(), &own_token)?;
     let lock = folder.service_lock();
     let running = nvs_config::viewer::probe(&lock)
         .map_err(|err| format!("cannot read `{}`: {err}", lock.display()))?;
