@@ -787,11 +787,12 @@ impl Drop for JitPages {
 /// mapping is thread-affine cannot implement this trait, which is the refusal
 /// the right way round.
 pub trait Placed: Send + Sync {
-    /// Where this owner placed the function `symbol` names, or [`None`] if the
-    /// payload defines no such function — which the loader treats as a skipped
-    /// method row rather than an error, exactly as the JIT path skips an
-    /// undefined one.
-    fn address_of(&self, symbol: &str) -> Option<*const u8>;
+    /// Where this owner placed the function at `index` in the
+    /// `nvs_ir::Program` the descriptors were built from, whose name there is
+    /// `label`, or [`None`] if the payload defines no such function — which
+    /// the loader treats as a skipped method row rather than an error, exactly
+    /// as the JIT path skips an undefined one.
+    fn address_of(&self, index: usize, label: &str) -> Option<*const u8>;
 
     /// The program version's call table, for code placed per source file under
     /// `[opcache] incremental` ([`table_slot_symbol`]). [`None`] for code placed
@@ -1736,14 +1737,14 @@ pub struct Descriptors {
     /// that code can enter. [`Self::bind`] is what writes into it, and the
     /// wiring that turns placed pages into a [`Unit`] is what reads it next.
     classes: Classes,
-    /// Every function the program declares, by its Novis label, to the symbol
-    /// [`function_symbol`] named it and the shape a
+    /// Every function the program declares, by its Novis label, to its index in
+    /// `nvs_ir::Program::functions` and the shape a
     /// [`nvs_runtime::MethodRow`] carries. Both halves are read once, by
     /// [`Self::bind`], and both are recorded in the one walk that saw the
     /// function — so a row's address and its arity cannot come to describe two
     /// different callees, exactly as `UnitBuilder::shapes` guarantees on the
     /// JIT path.
-    functions: FxHashMap<String, (String, MethodShape)>,
+    functions: FxHashMap<String, (usize, MethodShape)>,
     /// The program's static-property initializers, in the slot order
     /// `nvs_ir::ir::Program::statics` carries and the payload's code baked in —
     /// [`Unit::statics`]'s own contents, read off the IR here for the reason
@@ -1827,10 +1828,7 @@ impl Descriptors {
             .map(|(index, function)| {
                 (
                     function.name.to_string(),
-                    (
-                        function_symbol(index, &function.name),
-                        MethodShape::of_function(function),
-                    ),
+                    (index, MethodShape::of_function(function)),
                 )
             })
             .collect();
@@ -1899,10 +1897,10 @@ impl Descriptors {
                 .filter_map(
                     |(method, declaring, public, protected, params, param_types)| {
                         let label = format!("{declaring}::{method}");
-                        let (symbol, shape) = functions.get(&label)?;
+                        let (index, shape) = functions.get(&label)?;
                         Some(nvs_runtime::MethodRow {
                             name: method.to_string(),
-                            code: code.address_of(symbol)?,
+                            code: code.address_of(*index, &label)?,
                             arity: shape.arity,
                             param_tags: shape.param_tags,
                             // The spellings beside the shape, from the one layer
@@ -1933,11 +1931,11 @@ impl Descriptors {
                 .hooks
                 .iter()
                 .filter_map(|(property, label, set)| {
-                    let (symbol, _) = functions.get(label)?;
+                    let (index, _) = functions.get(label)?;
                     Some(nvs_runtime::HookRow {
                         property: property.clone(),
                         set: *set,
-                        code: code.address_of(symbol)?,
+                        code: code.address_of(*index, label)?,
                     })
                 })
                 .collect();
@@ -1968,7 +1966,9 @@ impl Descriptors {
         let entries = self
             .functions
             .iter()
-            .filter_map(|(label, (symbol, _))| Some((label.clone(), code.address_of(symbol)?)))
+            .filter_map(|(label, (index, _))| {
+                Some((label.clone(), code.address_of(*index, label)?))
+            })
             .collect();
         let shapes = self
             .functions
@@ -4886,6 +4886,23 @@ pub fn table_function_symbol(name: &str) -> String {
     mangled(TABLE_FUNCTION_PREFIX, name)
 }
 
+/// `f` given [`table_function_symbol`]`(name)`, spelled into a buffer this thread reuses, so a
+/// lookup by that name allocates nothing after the first.
+pub fn with_table_function_symbol<T>(name: &str, f: impl FnOnce(&str) -> T) -> T {
+    thread_local! {
+        static BUFFER: std::cell::RefCell<String> = const { std::cell::RefCell::new(String::new()) };
+    }
+    BUFFER.with(|buffer| {
+        // A reentrant call gets a buffer of its own, never a panic.
+        let Ok(mut buffer) = buffer.try_borrow_mut() else {
+            return f(&table_function_symbol(name));
+        };
+        buffer.clear();
+        mangle_into(&mut buffer, TABLE_FUNCTION_PREFIX, name);
+        f(&buffer)
+    })
+}
+
 /// What every [`table_function_symbol`] starts with, and no [`table_slot_symbol`] does.
 pub const TABLE_FUNCTION_PREFIX: &str = "nvs_slot_fn_";
 
@@ -4906,15 +4923,24 @@ pub const LINE_SYMBOL_PREFIX: &str = "nvs_line_";
 /// a name both ends of a relocation can derive. [`class_desc_symbol`]'s docs
 /// own why an escape rather than [`sanitize`].
 fn mangled(prefix: &str, label: &str) -> String {
-    let mut out = String::from(prefix);
+    let mut out = String::new();
+    mangle_into(&mut out, prefix, label);
+    out
+}
+
+/// [`mangled`], appended to `out`.
+fn mangle_into(out: &mut String, prefix: &str, label: &str) {
+    const HEX: &[u8; 16] = b"0123456789abcdef";
+    out.push_str(prefix);
     for byte in label.bytes() {
         if byte.is_ascii_alphanumeric() {
             out.push(char::from(byte));
         } else {
-            out.push_str(&format!("_{byte:02x}"));
+            out.push('_');
+            out.push(char::from(HEX[usize::from(byte >> 4)]));
+            out.push(char::from(HEX[usize::from(byte & 0xf)]));
         }
     }
-    out
 }
 
 /// Reduces an Novis function name to something a linker symbol may contain.

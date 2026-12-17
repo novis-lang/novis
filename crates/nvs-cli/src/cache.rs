@@ -179,7 +179,6 @@
 //! (`rule:packaging/a-bundle-carries-source-not-artifacts`), and feeds into this cache rather than
 //! out of it, so there is no already-produced payload for the cache to ship over.
 //!
-use std::collections::BTreeMap;
 use std::fs;
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};
@@ -460,13 +459,9 @@ pub(crate) struct Loaded {
     /// The mappings, each `PROT_READ | PROT_EXEC` since the placer returned and never writable
     /// again — the `MmapMut` that was the only writable view is consumed by `make_exec`.
     code: Code,
-    /// Every function symbol the payload defines, to its mapping in [`Self::code`] and its offset
-    /// inside it — what this type's [`nvs_codegen::Placed`] impl answers from.
-    ///
-    /// **Costs** one `String` and two `usize` per function in the unit, for the life of the loaded
-    /// artifact: the same scale as the JIT's own `functions` table, and the price of the loader's
-    /// binding step being answerable at all after `mprotect`.
-    functions: BTreeMap<String, (usize, usize)>,
+    /// Where each function of the program is, which this type's [`nvs_codegen::Placed`] impl
+    /// answers from.
+    functions: Addresses,
     /// The version's call table, for code placed per source file
     /// ([`nvs_codegen::compile_pieces_placed`]). `None` for one mapping.
     calls: Option<std::sync::Arc<[usize]>>,
@@ -484,6 +479,18 @@ pub(crate) struct Loaded {
 pub(crate) enum Code {
     One(Mmap),
     Files(Box<[std::sync::Arc<per_file::FileCode>]>),
+}
+
+/// Where a [`Loaded`]'s functions are.
+#[derive(Debug)]
+pub(crate) enum Addresses {
+    /// For [`Code::One`]: each function's offset in the mapping, by its index in the program.
+    /// **Costs** one word per function, for the life of the loaded artifact.
+    ByIndex(Box<[Option<usize>]>),
+    /// For [`Code::Files`]: the slot of each name in the call table, shared with the program's
+    /// placement. A function's row in the table is its address, so a version builds no map of
+    /// its own.
+    Table(std::sync::Arc<rustc_hash::FxHashMap<String, usize>>),
 }
 
 impl Loaded {
@@ -514,13 +521,21 @@ impl Loaded {
 /// absent name is skipped there rather than being an error, which is why this answers [`None`] and
 /// not an [`Unloadable`].
 impl nvs_codegen::Placed for Loaded {
-    fn address_of(&self, symbol: &str) -> Option<*const u8> {
-        let (mapping, offset) = *self.functions.get(symbol)?;
-        let pages = match &self.code {
-            Code::One(pages) => pages,
-            Code::Files(files) => files.get(mapping)?.pages(),
-        };
-        Some(pages.as_ptr().wrapping_add(offset))
+    fn address_of(&self, index: usize, label: &str) -> Option<*const u8> {
+        match (&self.functions, &self.code, &self.calls) {
+            (Addresses::ByIndex(offsets), Code::One(pages), _) => {
+                let offset = (*offsets.get(index)?)?;
+                Some(pages.as_ptr().wrapping_add(offset))
+            }
+            (Addresses::Table(slots), Code::Files(_), Some(table)) => {
+                let slot = nvs_codegen::with_table_function_symbol(label, |symbol| {
+                    slots.get(symbol).copied()
+                })?;
+                let address = *table.get(slot)?;
+                (address != 0).then(|| std::ptr::with_exposed_provenance(address))
+            }
+            _ => None,
+        }
     }
 
     fn calls(&self) -> Option<std::sync::Arc<[usize]>> {

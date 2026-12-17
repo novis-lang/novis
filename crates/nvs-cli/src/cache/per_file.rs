@@ -849,13 +849,15 @@ pub(crate) fn place(
         resolve(name).map(<*const u8>::expose_provenance)
     };
     let (pages, starts) = map_code(&pieces, literals, &mut symbol)?;
-    let mut placed = BTreeMap::new();
+    let mut placed = vec![None; program.functions.len()];
     let mut entry = None;
     for ((index, name, _), start) in functions.iter().zip(&starts) {
         if *name == nvs_ir::lower::ENTRY_SCRIPT_LABEL {
             entry = Some(*start);
         }
-        placed.insert(nvs_codegen::function_symbol(*index, name), (0, *start));
+        if let Some(at) = placed.get_mut(*index) {
+            *at = Some(*start);
+        }
     }
     entry.ok_or(Unloadable::NoEntry)?;
     let files: FxHashSet<_> = functions
@@ -866,7 +868,7 @@ pub(crate) fn place(
         placed: pages.len(),
         placed_files: files.len(),
         code: Code::One(pages),
-        functions: placed,
+        functions: super::Addresses::ByIndex(placed.into_boxed_slice()),
         calls: None,
     })
 }
@@ -1045,14 +1047,14 @@ pub(crate) struct FileCode {
     /// shared. **Memory:** one name and one word per such symbol, about one per function (its
     /// base line), freed with the mapping.
     moving: Option<Box<[(String, usize)]>>,
+    /// Each of its functions' base line when the file was placed, in the file's order
+    /// (`nvs_ir::ir::Function::first_line`). A later version shares the code only where every
+    /// line is the same, so a kept file builds no [`nvs_codegen::line_symbol`].
+    /// **Memory:** one `u32` per function, freed with the mapping.
+    lines: Box<[Option<u32>]>,
 }
 
 impl FileCode {
-    /// The mapping.
-    pub(crate) const fn pages(&self) -> &Mmap {
-        &self.pages
-    }
-
     /// The bytes of the mapping.
     pub(crate) fn len(&self) -> usize {
         self.pages.len()
@@ -1173,17 +1175,19 @@ fn content_of(functions: &[(usize, &str, &Piece)], literals: &[&LiteralPiece]) -
     *hasher.finalize().as_bytes()
 }
 
-/// Every address a source file's code holds that is not its own, not a table slot and not a
-/// `fixed` helper's, each once, with the address it has now: a function's base line and a
-/// descriptor the code names directly. `None` when the code names a function directly, whose
-/// address is the version's, or a name nothing resolves. Code whose content is the same, and
-/// whose every such symbol resolves to the same address, may be shared. A kept file checks
-/// only these, so a version that shares it walks none of its relocations.
+/// Every address a source file's code holds that is not its own, not a table slot, not a
+/// `fixed` helper's and not one of `own_lines`, each once, with the address it has now: a
+/// descriptor the code names directly, and the base line of a function of another file. `None`
+/// when the code names a function directly, whose address is the version's, or a name nothing
+/// resolves. Code whose content is the same, whose every such symbol resolves to the same
+/// address, and whose own functions' lines are the same ([`FileCode::lines`]), may be shared. A
+/// kept file checks only these, so a version that shares it walks none of its relocations.
 fn moving(
     functions: &[(usize, &str, &Piece)],
     literals: &[&LiteralPiece],
     resolve: &dyn Fn(&str) -> Option<*const u8>,
     fixed: &dyn Fn(&str) -> bool,
+    own_lines: &FxHashMap<String, u32>,
 ) -> Option<Box<[(String, usize)]>> {
     let relocs = functions
         .iter()
@@ -1197,6 +1201,7 @@ fn moving(
             Target::Literal(_) => {}
             Target::Symbol(name) if name.starts_with(nvs_codegen::TABLE_SLOT_PREFIX) => {}
             Target::Symbol(name) if fixed(name) => {}
+            Target::Symbol(name) if own_lines.contains_key(name.as_str()) => {}
             Target::Symbol(name) => {
                 let address = resolve(name)?.expose_provenance();
                 if seen.insert(name) {
@@ -1305,19 +1310,35 @@ pub(crate) fn place_files(
     prior: Option<&Placement>,
 ) -> Result<(Loaded, Placement), Unloadable> {
     let _place = crate::steps::start(crate::steps::Step::Place);
-    let lines: FxHashMap<String, u32> = program
-        .functions
-        .iter()
-        .filter_map(|function| {
-            let line = function.first_line()?;
-            Some((nvs_codegen::line_symbol(&function.name), line))
+    let line_of = |index: usize| {
+        program
+            .functions
+            .get(index)
+            .and_then(nvs_ir::ir::Function::first_line)
+    };
+    // Every function's base line by its symbol, built only when code names the line of a
+    // function outside its own file, which no emitted code does today.
+    let all_lines: std::cell::OnceCell<FxHashMap<String, u32>> = std::cell::OnceCell::new();
+    let every_line = || {
+        all_lines.get_or_init(|| {
+            let lines: FxHashMap<String, u32> = program
+                .functions
+                .iter()
+                .filter_map(|function| {
+                    Some((
+                        nvs_codegen::line_symbol(&function.name),
+                        function.first_line()?,
+                    ))
+                })
+                .collect();
+            nvs_diagnostics::work::count_n(nvs_diagnostics::work::Kind::Rows, lines.len());
+            lines
         })
-        .collect();
-    nvs_diagnostics::work::count_n(nvs_diagnostics::work::Kind::Rows, lines.len());
+    };
+    let line_value = |line: u32| Some(std::ptr::without_provenance(usize::try_from(line).ok()?));
     let with_lines = |name: &str| {
         if name.starts_with(nvs_codegen::LINE_SYMBOL_PREFIX) {
-            let line = usize::try_from(*lines.get(name)?).ok()?;
-            return Some(std::ptr::without_provenance(line));
+            return line_value(*every_line().get(name)?);
         }
         resolve(name)
     };
@@ -1331,7 +1352,6 @@ pub(crate) fn place_files(
     let mut files = Vec::new();
     let mut placed = 0;
     let mut placed_files = 0;
-    let mut addresses: BTreeMap<String, (usize, usize)> = BTreeMap::new();
     let mut entry = false;
     // The files this version places anew, by their place in `files`.
     let mut fresh = Vec::new();
@@ -1342,6 +1362,12 @@ pub(crate) fn place_files(
             .and_then(|prior| prior.files.get(&content))
             .filter(|code| code.generation == placement.generation)
             .filter(|code| {
+                code.lines
+                    .iter()
+                    .copied()
+                    .eq(file.iter().map(|(index, _, _)| line_of(*index)))
+            })
+            .filter(|code| {
                 code.moving
                     .as_deref()
                     .is_some_and(|moving| still_placed(moving, resolve))
@@ -1350,7 +1376,19 @@ pub(crate) fn place_files(
         let code = if let Some(code) = kept {
             code
         } else {
-            let moving = moving(&file, &literals, resolve, fixed);
+            let lines: Box<[Option<u32>]> =
+                file.iter().map(|(index, _, _)| line_of(*index)).collect();
+            let own_lines: FxHashMap<String, u32> = file
+                .iter()
+                .zip(&lines)
+                .filter_map(|((_, name, _), line)| Some((nvs_codegen::line_symbol(name), (*line)?)))
+                .collect();
+            nvs_diagnostics::work::count_n(nvs_diagnostics::work::Kind::Rows, own_lines.len());
+            let file_resolve = |name: &str| match own_lines.get(name) {
+                Some(line) => line_value(*line),
+                None => resolve(name),
+            };
+            let moving = moving(&file, &literals, &file_resolve, fixed, &own_lines);
             let mut slots = Vec::new();
             let mut symbol = |name: &str| {
                 if name.starts_with(nvs_codegen::TABLE_SLOT_PREFIX) {
@@ -1358,7 +1396,7 @@ pub(crate) fn place_files(
                     slots.push(slot);
                     return slot.checked_mul(size_of::<usize>());
                 }
-                resolve(name).map(<*const u8>::expose_provenance)
+                file_resolve(name).map(<*const u8>::expose_provenance)
             };
             let pieces: Vec<(&str, &Piece)> = file
                 .iter()
@@ -1382,19 +1420,15 @@ pub(crate) fn place_files(
                 own,
                 generation: placement.generation,
                 moving,
+                lines,
             })
         };
-        for ((index, name, _), start) in file.iter().zip(&code.starts) {
-            entry |= *name == nvs_ir::lower::ENTRY_SCRIPT_LABEL;
-            addresses.insert(
-                nvs_codegen::function_symbol(*index, name),
-                (files.len(), *start),
-            );
-        }
+        entry |= file
+            .iter()
+            .any(|(_, name, _)| *name == nvs_ir::lower::ENTRY_SCRIPT_LABEL);
         placement.files.insert(content, Arc::clone(&code));
         files.push(code);
     }
-    nvs_diagnostics::work::count_n(nvs_diagnostics::work::Kind::Rows, addresses.len());
     if !entry {
         return Err(Unloadable::NoEntry);
     }
@@ -1416,7 +1450,7 @@ pub(crate) fn place_files(
 
     let loaded = Loaded {
         code: Code::Files(files.into_boxed_slice()),
-        functions: addresses,
+        functions: super::Addresses::Table(Arc::clone(&placement.slots)),
         calls: Some(table),
         placed,
         placed_files,
