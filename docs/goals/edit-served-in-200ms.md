@@ -942,24 +942,29 @@ moved are `tools:server/nvs-reload` and `tools:server/what-reaches-a-running-ser
 
 ### State
 
-Stage 6 is under way, build and clippy green. `2bad7fcd20` adds the work kinds `described`
-(a class descriptor built, not shared) and `retried` (a compile again with nothing shared).
-`b12163ac7f`: the guess of files placed anew left out the functions of no source file, which
-are lowered every round and which every exception class reaches. A watched body edit at 16
-copies built 917 of 2567 descriptors and now builds 2, with no retry; `rows` per pass fell
-from about 960 to 62. Its test `a_body_edit_builds_only_its_own_files_class_descriptors` is
-green, and red without the fix. Descriptors and their rows are shared (`0115ce5534`,
-`04bd231fd3`, `adf9dd98a5`); all 15 `a_body_edit_` tests were green before this session.
+Stage 6 is under way, build and clippy green. `d14cf8b3c0` cut `compile_some` from 54 ms to
+21 ms on a watched body edit at 16 copies (13,006 functions; release, Windows, temporary
+timers): an object unit makes no base symbol names (`desc_symbols` is `None` for it), and
+`Descriptors::resolve` decodes a base symbol's function name (`unmangled`) where
+`Descriptors::with` made 65,000 names; a kept record shares its reads (`Arc<[Read]>`) and its
+name (`pieces::Keys`, `Records` keyed by `Arc<str>`); a static read is checked through a map
+by class and then by name (`emit::Statics`). What is left in that loop at 16 copies: read
+checks 6.5 ms (79,359 reads), the `prior` lookup and `reuse` 3.2 ms, the IR digest of a stub
+4.3 ms, clones 1.3 ms, `declare_all` 1.7 ms. `7a6e4794f1` is rustfmt alone.
+
+Earlier: `2bad7fcd20` adds the work kinds `described` and `retried`; `b12163ac7f` makes a
+watched body edit at 16 copies build 2 of 2567 descriptors, with no retry. Descriptors and
+their rows are shared (`0115ce5534`, `04bd231fd3`, `adf9dd98a5`).
 
 Release, Windows, 16 copies, serve body, before `b12163ac7f`: front 90, check 61, lower 33,
 codegen 59 (8.4 at 1 copy), pieces 5, place 2, bind 8.8, parts 16, manifest 14, unit 7.6. In
-codegen, timed with temporary prints under `--watch` on a loaded machine: `build_sharing` 15
-to 20, `base_symbols` 15 to 23, `compile_some`'s per-function loop 42 to 64, and
-`Descriptors::with` 21 to 27. No item names `parts` or `manifest`; split them before stage
-8. `work-matrix --max-flat serve,watch`: `watch` holds, `serve` is red on `stat` (stage 8).
+codegen then: `build_sharing` 15 to 20 and `Descriptors::with` 21 to 27 (its base names, now
+gone, were most of it). No item names `parts` or `manifest`; split them before stage 8.
+`work-matrix --max-flat serve,watch`: `watch` holds, `serve` is red on `stat` (stage 8).
 
-The nightly reds of run `49812671706` are covered: `4e44743ab8` fixed `start_cost` (both
-`tests` jobs), and Windows `conformance 1/2` is the timeout named below. No nightly ran since.
+The nightly reds of run `49812671706` are covered, and the acceptance sweep named that same
+run again: `4e44743ab8` (after the run's `b0e86ef59c`) fixed `start_cost` (both `tests`
+jobs), and Windows `conformance 1/2` is the timeout named below. No nightly ran since.
 
 ### Next
 
@@ -969,11 +974,15 @@ Stage 6, in its item order. Re-find each anchor with `bun nv peek --locate <symb
   descriptors, their descriptions and their call-table rows are shared.
   - [x] a body edit shares all but its own file's classes (`b12163ac7f`)
   - [x] the work kinds `described` and `retried` (`2bad7fcd20`)
-  - [ ] `crates/nvs-codegen/src/lib.rs:4140`: the codegen steps still linear per round,
-    largest first, from § *State*'s timings: the per-function loop of `compile_some` (a reused function could skip
-    `kept_record`'s clones where the kept record is the same `Arc`), `Descriptors::with`
-    (`:1769`), `base_symbols` (`:4022`; with the call table only the moved bases are read, so
-    the names could be made for `moved_symbols` alone), and `class_digest`.
+  - [x] `compile_some`'s clones, and the base names in it and in `Descriptors::with` (`d14cf8b3c0`)
+  - [ ] `crates/nvs-codegen/src/lib.rs:1968` (`Descriptors::with`) and `:2179`
+    (`into_unit_sharing`): the `functions` map (one name copy and one `MethodShape` per
+    function), then the unit's entry and shape maps built from it (two inserts and one copy
+    per function). Time them with temporary timers first (`bun nv work-matrix --copies 16
+    --only watch --steps` prints a `steps: ` line from stderr). Keeping the shapes per program
+    by function and the entries per placed file is the likely shape; the unit's readers of
+    `entries` and `shapes` decide it.
+  - [ ] `crates/nvs-codegen/src/lib.rs:2534` (`build_sharing`) and `:3471` (`class_digest`).
   - what is still linear per round: `Base::all` and `KeptSymbols` (one compare and one name
     handle per function, `moved_symbols`), `class_digest` (one `Debug` pass per class, methods
     included), the `slots` map and `conforms` clone per class in `define`, the entry and
@@ -1008,6 +1017,12 @@ What earlier sessions read for the moved items:
   `slots` map) with a temporary split. Where the digest is most of it, keep the lowering's
   classes per file (`lower/mod.rs:2053`) with the reused parts, so a reused class is the same
   `Arc` and its digest is kept beside it.
+
+Tests that may be red from `d14cf8b3c0`: a warm-hit or placement test whose payload relocates
+against a base symbol, if `Descriptors::resolve`'s decode misses a spelling (the work-matrix
+watch rows held, and `unmangled_reverses_mangled` is green); a test that reads an object
+unit's published symbols (it publishes none now); and `nvs-codegen`'s `pieces` and
+`function_keys` tests, which compile against `pieces::Keys` but did not run.
 
 Tests that may be red from `2bad7fcd20`: a test that compares a `--count` line, a `work:` line
 or a record's field list whole, since `described= retried=` now follow `rows=`
