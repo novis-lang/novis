@@ -25,8 +25,10 @@
 //!
 //! **[`Restrictions::digest`] is `None` for a program with no table**, so `crate::cache` adds
 //! nothing to the key and that program keeps the key it had. Otherwise it covers every entry of
-//! every table, in the order the tables were read, with each field length-prefixed. The file and
-//! the line are not in it: two checkouts with the same entries compile the same units.
+//! every table, in the order the tables were read, with each field length-prefixed. The entry's
+//! file and line are in it, because a refused reflective act names them, and so are the byte
+//! offsets of its `use` and `replace` values, because a stored diagnostic points at them. So an
+//! edit that moves an entry within its line, or changes the bytes before it, moves the key.
 //!
 //! Cost: one more TOML pass over each `package.toml` the compiler reads, once per compiler run.
 //! Memory: a few short strings per entry, held once per compiled program and never per request.
@@ -225,12 +227,27 @@ impl Restriction {
         self.replace_span
     }
 
-    /// Feeds the entry to the digest. The file and the line are left out.
+    /// Feeds the entry to the digest, with its file, its line and the bytes its spans cover.
     fn feed(&self, hasher: &mut blake3::Hasher) {
         // A refused reflective act throws a text that names the entry's file and line, so both
         // are in the key: an entry moved down a line recompiles the units that name it.
         text(hasher, &self.file);
         hasher.update(&len(self.line));
+        // A check's stored output keeps the span of the `use` value, as the label of an
+        // `E0664`, and the span of the `replace` value, where an error in its code points. Only
+        // the offsets are fed: a file's id is numbered anew by every process.
+        for span in [self.span, self.replace_span] {
+            match span {
+                Some(span) => {
+                    hasher.update(&[1]);
+                    hasher.update(&span.start.to_le_bytes());
+                    hasher.update(&span.end.to_le_bytes());
+                }
+                None => {
+                    hasher.update(&[0]);
+                }
+            }
+        }
         self.target.feed(hasher);
         hasher.update(&len(self.allow.len()));
         for place in &self.allow {

@@ -107,7 +107,7 @@ by a pass over the records on every start, or a read the record compares:
 |---|---|
 | The file's canonical path and text | the key |
 | The extension set and each extension's pin (`rule:config/the-extension-set-is-in-every-unit-key`) | the key, one digest of the loaded manifests in load order |
-| Every `[[restrict]]` entry of the application and of each loaded package | the key, as `Restrictions::digest` gives it |
+| Every `[[restrict]]` entry of the application and of each loaded package, with its file, its line and the byte offsets of its `use` and `replace` values, which a kept diagnostic points at | the key, as `Restrictions::digest` gives it |
 | The package a file is in by layout, and the features its `autoload` line gives it | the key's per-file part (`nvs_lsp::records::Front`) |
 | The namespace grants: `[grants]`, each package's `optional` list and its file list | the grant pass, on every start (`nvs_types::capability::judge`) |
 | The operator's `[capabilities]` | the operator pass, run with a configuration by `nvs check` alone; `nvs run` leaves it to the door |

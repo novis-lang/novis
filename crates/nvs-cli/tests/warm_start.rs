@@ -1179,6 +1179,60 @@ fn a_grant_or_restriction_edit_reaches_a_warm_start() {
     }
 }
 
+/// A `package.toml` whose `[[restrict]]` entry allows `Core\Str::upper` only in a namespace the
+/// program does not have, with `gap` spaces after the `use` key, so the entry stays on line 2.
+fn moved_restriction(gap: usize) -> String {
+    format!(
+        "[[restrict]]\nuse{} = 'Core\\Str::upper'\nallow = ['Nowhere\\*']\n",
+        " ".repeat(gap)
+    )
+}
+
+/// The check of `shop.nvs` reports `E0664` with the label "the restriction" at the entry's `use`
+/// in `package.toml`. After an edit that moves the entry within its line, a check that starts from
+/// the last one's records puts that label where a check with an empty data folder does. The
+/// restrictions' digest covers the entry's offsets, and the editor's kept check is held to the
+/// same in `nvs-lsp`'s `a_restriction_moved_within_its_line_is_published_where_it_is`.
+#[test]
+fn a_warm_check_points_into_a_moved_restriction_where_a_cold_one_does() {
+    let dir = Path::new(env!("CARGO_TARGET_TMPDIR"))
+        .join("warm-start")
+        .join("restriction-position");
+    drop(fs::remove_dir_all(&dir));
+    fs::create_dir_all(&dir).expect("the target's scratch directory is writable");
+    write(
+        &dir,
+        "shop.nvs",
+        "<?nvs\nnamespace Shop;\n\nclass Cart {\n    public static function name(): string {\n        return Core\\Str::upper('cart');\n    }\n}\n",
+    );
+    write(
+        &dir,
+        "app.nvs",
+        "<?nvs\nrequire './shop.nvs';\n\necho Shop\\Cart::name(), \"\\n\";\n",
+    );
+    write(&dir, "package.toml", &moved_restriction(0));
+    write(&dir, "nvs.toml", CONFIG);
+    let warm = nvs_repo::scratch_private("warm-restriction");
+    let json = |data: &Path| {
+        let out = nvs(&dir, data, &["check", "--json", "app.nvs"]);
+        (
+            out.status.code(),
+            String::from_utf8_lossy(&out.stdout).into_owned(),
+        )
+    };
+    let first = json(&warm);
+    assert!(
+        first.1.contains("E0664"),
+        "the use is restricted: {}",
+        first.1
+    );
+    write(&dir, "package.toml", &moved_restriction(4));
+    let cold = json(&nvs_repo::scratch_private("cold-restriction"));
+    assert_ne!(first.1, cold.1, "the label moved with the edit");
+    assert_eq!(json(&warm), cold, "the warm label is where the cold one is");
+    drop(fs::remove_dir_all(&dir));
+}
+
 /// Each `package.toml` the grant-pass cases write in turn, on one data folder: the grant taken
 /// away, given back, `Shop\Reader` alone held to an empty line, and a line for a namespace the
 /// program does not have. The grants are in no record's key, so each warm start reads the

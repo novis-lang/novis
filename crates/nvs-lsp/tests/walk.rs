@@ -1180,6 +1180,43 @@ fn a_deleted_package_file_publishes_the_file_its_restriction_reached() {
     assert!(errors.is_empty(), "the restriction is gone: {errors:?}");
 }
 
+/// The start of the `relatedInformation` entry "the restriction" of the
+/// error that `messages` published last for `uri`.
+fn restriction_at(messages: &[Message], uri: &str) -> Option<Value> {
+    messages.iter().rev().find_map(|message| {
+        diagnostics_of(message, uri)?.iter().find_map(|diagnostic| {
+            diagnostic["relatedInformation"]
+                .as_array()?
+                .iter()
+                .find(|related| related["message"] == "the restriction")
+                .map(|related| related["location"]["range"]["start"].clone())
+        })
+    })
+}
+
+/// An edit of `package.toml` that moves a `[[restrict]]` entry within its
+/// line publishes the open document's error with the entry's new position.
+/// The file's check keeps where the entry was, so the edit has to move that
+/// check's key.
+#[test]
+fn a_restriction_moved_within_its_line_is_published_where_it_is() {
+    let dir = requiring("lsp-walk-moved-restriction");
+    let mut client = Client::start_watching(dir.root());
+    let app = dir.root().join("app.nvs");
+    let app_uri = uri(&app).as_str().to_owned();
+    client.open(&app, REQUIRING);
+    let before = restriction_at(&client.seen, &app_uri).expect("the open links the restriction");
+    assert_eq!(before, json!({ "line": 1, "character": 6 }));
+    dir.write("package.toml", &restricting(4));
+    let (_, sent) = watched_change(&mut client, &dir.root().join("package.toml"), 2);
+    let after = restriction_at(&sent, &app_uri).expect("the edit publishes app.nvs");
+    assert_eq!(
+        after,
+        json!({ "line": 1, "character": 10 }),
+        "the link is where the entry is now"
+    );
+}
+
 /// A small generator of edits, so the test is the same on every run.
 fn next(seed: &mut u64) -> usize {
     *seed = seed.wrapping_mul(6_364_136_223_846_793_005).wrapping_add(1);
