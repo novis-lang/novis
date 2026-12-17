@@ -1052,6 +1052,13 @@ pub(crate) struct FileCode {
     /// line is the same, so a kept file builds no [`nvs_codegen::line_symbol`].
     /// **Memory:** one `u32` per function, freed with the mapping.
     lines: Box<[Option<u32>]>,
+    /// The pieces the file was placed from, in the file's order. A later version whose pieces
+    /// for the file are these same objects has the same content, so it hashes nothing and walks
+    /// none of their literals. **Memory:** one pointer per function. The pieces are the kept
+    /// code's, so they are shared with it while the program is loaded.
+    pieces: Box<[Arc<Piece>]>,
+    /// [`content_of`] the file, its key in [`Placement::files`].
+    content: [u8; 32],
 }
 
 impl FileCode {
@@ -1090,6 +1097,10 @@ pub(crate) struct Placement {
     slots: Arc<FxHashMap<String, usize>>,
     names: Arc<Vec<String>>,
     files: FxHashMap<[u8; 32], Arc<FileCode>>,
+    /// Each file's content by the address of its first piece ([`FileCode::pieces`]). The file
+    /// holds that piece, so no other piece has the address while this placement lives.
+    /// **Memory:** two words and a key per source file.
+    by_first: FxHashMap<usize, [u8; 32]>,
     /// The slots some file of this version reads or fills.
     used: usize,
     /// The call table of this version, by slot. `None` for a name this version does not have.
@@ -1118,6 +1129,7 @@ impl Placement {
                 slots: Arc::clone(&prior.slots),
                 names: Arc::clone(&prior.names),
                 files: FxHashMap::default(),
+                by_first: FxHashMap::default(),
                 used: prior.used,
                 rows: prior.rows.clone(),
                 refs: prior.refs.clone(),
@@ -1256,11 +1268,11 @@ fn literals_reached<'a>(
 
 /// `functions` (each with its program index and its name in this program) by the source file
 /// whose first statement they hold, in program order.
-fn by_file<'a>(
+fn by_file<'a, P>(
     program: &nvs_ir::Program,
-    functions: Vec<(usize, &'a str, &'a Piece)>,
-) -> Vec<Vec<(usize, &'a str, &'a Piece)>> {
-    let mut files: Vec<Vec<(usize, &str, &Piece)>> = Vec::new();
+    functions: Vec<(usize, &'a str, P)>,
+) -> Vec<Vec<(usize, &'a str, P)>> {
+    let mut files: Vec<Vec<(usize, &str, P)>> = Vec::new();
     let mut at_file = FxHashMap::default();
     for function in functions {
         let file = file_of(program, function.0);
@@ -1303,7 +1315,7 @@ fn file_of(program: &nvs_ir::Program, index: usize) -> Option<nvs_diagnostics::S
 /// [`place`]'s, and a slot this version cannot fill, which a whole-program compile answers.
 pub(crate) fn place_files(
     program: &nvs_ir::Program,
-    functions: Vec<(usize, &str, &Piece)>,
+    functions: Vec<(usize, &str, &Arc<Piece>)>,
     literals: &[&LiteralPiece],
     resolve: &dyn Fn(&str) -> Option<*const u8>,
     fixed: &dyn Fn(&str) -> bool,
@@ -1345,37 +1357,88 @@ pub(crate) fn place_files(
     let resolve: &dyn Fn(&str) -> Option<*const u8> = &with_lines;
     let mut placement = Placement::after(prior);
     let shareable = prior.filter(|prior| prior.generation == placement.generation);
-    let all: FxHashMap<[u8; 32], &LiteralPiece> = literals
-        .iter()
-        .map(|literal| (literal.digest, *literal))
-        .collect();
+    // Built for the first file placed anew: a kept file reads no literal.
+    let all_literals: std::cell::OnceCell<FxHashMap<[u8; 32], &LiteralPiece>> =
+        std::cell::OnceCell::new();
+    let every_literal = || {
+        all_literals.get_or_init(|| {
+            literals
+                .iter()
+                .map(|literal| (literal.digest, *literal))
+                .collect()
+        })
+    };
+    let generation = placement.generation;
     let mut files = Vec::new();
     let mut placed = 0;
     let mut placed_files = 0;
     let mut entry = false;
     // The files this version places anew, by their place in `files`.
     let mut fresh = Vec::new();
-    for file in by_file(program, functions) {
-        let literals = literals_reached(&file, &all);
-        let content = content_of(&file, &literals);
-        let kept = shareable
-            .and_then(|prior| prior.files.get(&content))
-            .filter(|code| code.generation == placement.generation)
-            .filter(|code| {
-                code.lines
-                    .iter()
-                    .copied()
-                    .eq(file.iter().map(|(index, _, _)| line_of(*index)))
+    // Whether `code` may serve this version for `arcs`: placed under this numbering, with the
+    // same base lines, and every address it holds still the one it was placed with.
+    let shares = |code: &FileCode, arcs: &[(usize, &str, &Arc<Piece>)]| {
+        code.generation == generation
+            && code
+                .lines
+                .iter()
+                .copied()
+                .eq(arcs.iter().map(|(index, _, _)| line_of(*index)))
+            && code
+                .moving
+                .as_deref()
+                .is_some_and(|moving| still_placed(moving, resolve))
+    };
+    for arcs in by_file(program, functions) {
+        // A file whose pieces are the very ones the last version placed has the same content,
+        // so it is found by its first piece and hashes nothing.
+        let same = shareable
+            .zip(arcs.first())
+            .and_then(|(prior, (_, _, first))| {
+                let content = prior.by_first.get(&Arc::as_ptr(first).addr())?;
+                prior.files.get(content)
             })
             .filter(|code| {
-                code.moving
-                    .as_deref()
-                    .is_some_and(|moving| still_placed(moving, resolve))
-            })
-            .cloned();
+                code.pieces.len() == arcs.len()
+                    && code
+                        .pieces
+                        .iter()
+                        .zip(&arcs)
+                        .all(|(was, (_, _, now))| Arc::ptr_eq(was, now))
+            });
+        let file: Vec<(usize, &str, &Piece)>;
+        let literals: Vec<&LiteralPiece>;
+        let (content, kept) = if let Some(code) = same {
+            file = Vec::new();
+            literals = Vec::new();
+            (code.content, shares(code, &arcs).then(|| Arc::clone(code)))
+        } else {
+            file = arcs
+                .iter()
+                .map(|(index, name, piece)| (*index, *name, &***piece))
+                .collect();
+            literals = literals_reached(&file, every_literal());
+            let content = content_of(&file, &literals);
+            let kept = shareable
+                .and_then(|prior| prior.files.get(&content))
+                .filter(|code| shares(code, &arcs))
+                .cloned();
+            (content, kept)
+        };
         let code = if let Some(code) = kept {
             code
         } else {
+            // Kept the same pieces and still not shareable: the walk the fast path skipped.
+            let (file, literals) = if file.is_empty() {
+                let file: Vec<(usize, &str, &Piece)> = arcs
+                    .iter()
+                    .map(|(index, name, piece)| (*index, *name, &***piece))
+                    .collect();
+                let reached = literals_reached(&file, every_literal());
+                (file, reached)
+            } else {
+                (file, literals)
+            };
             let lines: Box<[Option<u32>]> =
                 file.iter().map(|(index, _, _)| line_of(*index)).collect();
             let own_lines: FxHashMap<String, u32> = file
@@ -1421,11 +1484,18 @@ pub(crate) fn place_files(
                 generation: placement.generation,
                 moving,
                 lines,
+                pieces: arcs.iter().map(|(_, _, piece)| Arc::clone(piece)).collect(),
+                content,
             })
         };
-        entry |= file
+        entry |= arcs
             .iter()
             .any(|(_, name, _)| *name == nvs_ir::lower::ENTRY_SCRIPT_LABEL);
+        if let Some(first) = code.pieces.first() {
+            placement
+                .by_first
+                .insert(Arc::as_ptr(first).addr(), content);
+        }
         placement.files.insert(content, Arc::clone(&code));
         files.push(code);
     }
@@ -1518,10 +1588,10 @@ fn calls_table(
 
 /// The program's functions out of `pieces` by name, in program order, each with its index; `None`
 /// when one is missing.
-fn in_program_order<'a>(
+fn in_program_order<'a, P: Copy>(
     program: &'a nvs_ir::Program,
-    pieces: &'a FxHashMap<&str, &'a Piece>,
-) -> Option<Vec<(usize, &'a str, &'a Piece)>> {
+    pieces: &FxHashMap<&str, P>,
+) -> Option<Vec<(usize, &'a str, P)>> {
     program
         .functions
         .iter()
@@ -1542,13 +1612,18 @@ pub(crate) fn warm_list(
     key: Digest,
     keep: bool,
 ) -> Option<(nvs_codegen::Unit, Work, Option<Kept>)> {
-    let (keys, entries) = entries_of(cache, key)?;
-    let pieces: FxHashMap<&str, &Piece> = entries
-        .iter()
-        .flat_map(|entry| &entry.pieces)
-        .map(|piece| (piece.name.as_str(), piece))
-        .collect();
-    let functions = in_program_order(program, &pieces)?;
+    let (keys, mut entries) = entries_of(cache, key)?;
+    // With `keep`, the pieces are moved out of their entries and shared with the kept code, so
+    // the next placement finds each file by its pieces. Only their literals are read after this.
+    let arcs: Vec<Arc<Piece>> = if keep {
+        entries
+            .iter_mut()
+            .flat_map(|entry| std::mem::take(&mut entry.pieces))
+            .map(Arc::new)
+            .collect()
+    } else {
+        Vec::new()
+    };
     let mut seen = FxHashSet::default();
     let literals: Vec<&LiteralPiece> = entries
         .iter()
@@ -1558,8 +1633,13 @@ pub(crate) fn warm_list(
     // Built from the IR the front end has just lowered, for the reason `warm_hit` always gave:
     // no payload carries a descriptor (`rule:packaging/a-warm-hit-skips-codegen-not-the-front-end`).
     let descriptors = nvs_codegen::Descriptors::of(program);
-    let reused = functions.len();
+    let reused = program.functions.len();
     let (loaded, placement) = if keep {
+        let pieces: FxHashMap<&str, &Arc<Piece>> = arcs
+            .iter()
+            .map(|piece| (piece.name.as_str(), piece))
+            .collect();
+        let functions = in_program_order(program, &pieces)?;
         let process = this_process(&descriptors);
         let (loaded, placement) = place_files(
             program,
@@ -1572,6 +1652,12 @@ pub(crate) fn warm_list(
         .ok()?;
         (loaded, Some(placement))
     } else {
+        let pieces: FxHashMap<&str, &Piece> = entries
+            .iter()
+            .flat_map(|entry| &entry.pieces)
+            .map(|piece| (piece.name.as_str(), piece))
+            .collect();
+        let functions = in_program_order(program, &pieces)?;
         let process = this_process(&descriptors);
         let loaded = place(program, &functions, &literals, &|name| {
             process.resolve(name)
@@ -1604,11 +1690,9 @@ pub(crate) fn warm_list(
             .load(records_key(key, cache.env()))
             .and_then(|found| decode_records(found.payload()))
             .unwrap_or_default();
+        drop(entries);
         Some(Kept::of(
-            entries
-                .into_iter()
-                .flat_map(|entry| entry.pieces)
-                .map(Arc::new),
+            arcs,
             keys.into_iter().collect(),
             records,
             literals,
@@ -1761,12 +1845,12 @@ pub(crate) fn compile_and_store(
         };
         owned.push(piece);
     }
-    let functions: Vec<(usize, &str, &Piece)> = program
+    let functions: Vec<(usize, &str, &Arc<Piece>)> = program
         .functions
         .iter()
         .zip(&owned)
         .enumerate()
-        .map(|(index, (function, piece))| (index, &*function.name, &**piece))
+        .map(|(index, (function, piece))| (index, &*function.name, piece))
         .collect();
     let all: Vec<&Piece> = owned.iter().map(|piece| &**piece).collect();
     let literals = compiled.literals_for(&all);
@@ -1781,6 +1865,10 @@ pub(crate) fn compile_and_store(
                 .map_err(|_| done)?;
         (loaded, Some(placement))
     } else {
+        let functions: Vec<(usize, &str, &Piece)> = functions
+            .into_iter()
+            .map(|(index, name, piece)| (index, name, &**piece))
+            .collect();
         let loaded = place(program, &functions, &literals, &resolve).map_err(|_| done)?;
         (loaded, None)
     };

@@ -814,7 +814,7 @@ lowering and the code generator.
   - [x] the call table's rows are kept and written per changed file, and the numbering is shared
   - [x] the `addresses` map is kept or replaced by the table, with the `bind` item
   - [x] the `lines` map is built only for a file placed anew; a kept file compares its lines
-  - [ ] `content_of` is skipped for a file whose pieces did not move
+  - [x] `content_of` is skipped for a file whose pieces did not move
 - [ ] `crates/nvs-cli/src/cache/per_file.rs:252` (`Kept::of`) and its call at `:1576`: updated in
   place for the changed files.
 - [ ] `crates/nvs-codegen/src/lib.rs:3782` (`declare_all`), moved from stage 5: declares only the
