@@ -2611,10 +2611,12 @@ deliberate commit.
 
 `rule:tooling/nvs-code-answers-about-the-project`
 
-`nvs code` has seventeen verbs over one project. Nine read: `show`, `refs` and `impls` take a name,
+`nvs code` has eighteen verbs over one project. Nine read: `show`, `refs` and `impls` take a name,
 `calls` and `reach` take one or more method names, `outline` and `types` take a file (`types` also `file:line` or `file:first-last`),
 `find` takes part of a name, and `unused` takes files or directories, or none for the whole project.
-Eight write: `rename`, `move`, `delete`, `extract`, `implement`, `inline`, `signature` and `order`.
+Nine write: `rename`, `move`, `delete`, `extract`, `implement`, `fill-paths`, `inline`, `signature`
+and `order`. `fill-paths` is the bulk form of `E0747`'s fix, and its rule is
+[`routing/a-quick-fix-writes-a-derived-path`](routing.md#routing-a-quick-fix-writes-a-derived-path).
 
 **`unused`** prints each declaration nothing uses, from `SymbolIndex::unused`
 (`crates/nvs-lsp/src/index.rs`), one line each: position, kind, name. It exits 0. A declaration is
