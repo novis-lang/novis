@@ -473,18 +473,6 @@ too few system resources, on the reload pipe's connect while the whole sweep ran
 nothing in the tree has met that error before. If it returns, a bounded retry of `1450` in
 `nvs_host::endpoint`'s Windows `connect`, beside `ERROR_PIPE_BUSY`, is the fix.
 
-The fix pass, by cause:
-
-- `Core\EnumInfo::cases` threw on every call since `1a6e86248c`: `enum_roster_key` in
-  `crates/nvs-stdlib/src/reflect.rs`.
-- The lowering snapshots print the entry propagate's real line since `c13a8454bb`, and the reused
-  count of a body edit is the rest of its own file since `f7ac5b2bf3`: expectations brought up to
-  the intended output, each exact.
-- `tools/nv/keys/escape.ts` honours a test-only module's `#[path]`. Three tests read through
-  `nvs_repo::path`, and `nvs-types`' scratch `..` is listed as data.
-- The formatter's layout, the completion case, the worked session, the moved-route conformance
-  case's line numbers, the rendered routing chapter and 18 perf figures.
-
 Every decision this file held is in `docs/rules/routing/a-moved-route-redirects.md`,
 `a-quick-fix-writes-a-derived-path.md`, `docs/rules/programs/autoload.md`, or a module doc.
 
