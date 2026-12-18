@@ -1769,6 +1769,11 @@ session the bullets it ranks highest for the live goal, and names how many more 
 ## Splitting a file
 
 ## Writing Novis
+- **A test case reads a caught error's text as `$e->message`, and loops over a declared
+  `array<uint>`, never a literal.** `getMessage()` is `E0405`, and `foreach ([0, 9] as uint $l)`
+  gives `mixed` items (`E0401`). A variable declared in one `foreach` body is declared again in the
+  next one (`E0406`). In `zip-writer` stage 2, one case took three runs for these. Run the case
+  with `target/debug/nvs.exe test <file>` to see the diagnostics; `bun nv suite` prints only RED.
 - **A slot added to a `Core` class's `slots` list also goes into its `SLOT_TYPES` row in
   `crates/nvs-stdlib/src/instance.rs`, or every program panics at startup.** The build and clippy
   stay green. In `request-query-and-mount-name`'s stage 2, `Core\Request\Mount` gained `name`, and

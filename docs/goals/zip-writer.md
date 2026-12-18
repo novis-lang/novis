@@ -10,7 +10,7 @@ stages:
     context: [docs/rules/core-classes/spreadsheet-writes-as-a-stream.md, docs/rules/core-api/a-member-takes-the-source-the-program-holds.md, docs/agent/doc-style.md, crates/nvs-stdlib/src/compress.rs]
   - id: 2
     title: "Core\\Compress::compress and ::compressor take a level"
-    status: open
+    status: done
     context: [crates/nvs-stdlib/src/compress.rs, Cargo.toml]
   - id: 3
     title: one crate frames a zip, and the spreadsheet writer uses it
@@ -261,15 +261,15 @@ sessions writes what holds it in the handoff and the next session splits it.
 
 **Split:** none, one session.
 
-- [ ] `crates/nvs-stdlib/src/compress.rs:254` and `:282`: `?uint $level = null` last on `compress`
+- [x] `crates/nvs-stdlib/src/compress.rs:254` and `:282`: `?uint $level = null` last on `compress`
   and `compressor`, with its `ParamDoc` on both cards. The compressor keeps it in a new slot.
-- [ ] `crates/nvs-stdlib/src/compress.rs:900` `encode`: takes the level, checks it against the
+- [x] `crates/nvs-stdlib/src/compress.rs:900` `encode`: takes the level, checks it against the
   codec's range, and throws `RuntimeError` naming the codec and the range. `null` gives today's
   encoder settings exactly.
-- [ ] Rust tests: each codec at its lowest, default and highest level round-trips through
+- [x] Rust tests: each codec at its lowest, default and highest level round-trips through
   `decompress`, `null` writes the same bytes as before this stage, and each out-of-range level throws.
   The encoder peaks at brotli 5 and 11 and at deflate 1 and 9 are measured and written into the rule.
-- [ ] `tests/conformance/core/compress-a-level-is-the-codec-s-own-number.nvst:1`: the check
+- [x] `tests/conformance/core/compress-a-level-is-the-codec-s-own-number.nvst:1`: the check
   `compress-level` runs it.
 
 ### 3. one crate frames a zip, and the spreadsheet writer uses it
@@ -381,13 +381,18 @@ member's proofs as the model (`bun nv proofs --id 'Core\Zip::read'`). The sessio
 
 ### State
 
-Stage 1 is done. `rule:core-classes/zip-is-written-as-a-stream` and
-`rule:core-classes/a-compression-level-is-the-codec-s-own-number` are written, both `designed` and
-owned by this goal (`data/rules/core-classes/`), and `bun nv rules --check` is green. The module docs
-of `zip.rs` and `compress.rs` point to them. The level rule says the encoder's peaks at brotli 5 and
-11 and at deflate 1 and 9 are recorded in the module doc of `compress.rs`, so stage 2 writes them
-there. Stage 4 sets the zip rule's status to `shipped` once the writer exists, and stage 2 does the
-same for the level rule, each removing the `goal` key.
+Stages 1 and 2 are done. `Core\Compress::compress` and `::compressor` take `?uint $level = null`
+last (`8f4bb8563b`). `Codec::levels`, `Codec::default_level` and `Codec::level` in `compress.rs`
+are the range, the default and the check, and stage 4's writer calls `Codec::Deflate.level` for its
+own `$level`. `encode` takes a resolved `u32`. The compressor resolves its level when it is opened
+and keeps it in a fourth slot, `level` (`instance.rs`'s typed slot row names it `Uint`). The check
+`compress-level` is green, and four Rust tests pass by name. The level rule is `shipped`, with no
+`goal` key. `rule:core-classes/zip-is-written-as-a-stream` stays `designed` until stage 4.
+
+The encoder peaks are in `compress.rs`'s module doc, measured over 4 MiB of text: deflate 1 about
+1.5 MB, deflate 9 about 0.9 MB, brotli 5 about 30 MB, and brotli 11 about 72 to 77 MB at every
+input size, because its tables are sized by the window. A test holds each under a bound a third above
+it.
 
 Both nightly failures of run `50262283050` are accounted for. The Windows `start_cost` failure (`code
 refs` at 1 worker, 4.00 allocations per token, over 4) ran on `b0e86ef59c`, which predates
@@ -396,11 +401,13 @@ below, from the same run, so it has not recurred.
 
 ### Next
 
-Stage 2 from its first item: `crates/nvs-stdlib/src/compress.rs:254` and `:282` take `?uint $level =
-null` last, and `encode` (`compress.rs`, the three `flate2::Compression::default()` calls, the brotli
-quality 5 arm and the `ruzstd` `Fastest` arm) checks it. The checks `compress-level`,
-`writer-round-trip`, `writer-names`, `download`, `proofs` and `close` stay red until stages 2, 4, 5
-and 6 write what they run.
+Stage 3 from its first item: `crates/nvs-zip-frame` takes the framing out of
+`extensions/spreadsheet/src/zip.rs`, then the spreadsheet depends on it by path. Expected red until
+later stages: `website/src/data/core.json` and `website/public/llms-full.txt` still show the old
+signatures of `compress` and `compressor`, so `bun nv site --check stale` is red until stage 7
+regenerates them. The proofs of `Core\Compress::compress` and `::compressor` are owed for the new
+parameter (stage 6). The checks `writer-round-trip`, `writer-names`, `download`, `proofs` and
+`close` stay red until stages 4, 5 and 6 write what they run.
 
 ### Backlog
 
