@@ -18,7 +18,7 @@ stages:
     context: [crates/nvs-zip-frame/src/lib.rs, extensions/spreadsheet/Cargo.toml, extensions/spreadsheet/src/lib.rs, Cargo.toml]
   - id: 4
     title: "Core\\Zip::createForFile, Writer::add and Writer::finish write an archive to a file"
-    status: open
+    status: done
     context: [crates/nvs-zip-frame/src/lib.rs, crates/nvs-stdlib/src/registry.rs, crates/nvs-stdlib/src/byte_source.rs, crates/nvs-stdlib/src/io.rs, extensions/spreadsheet/nvs/Workbook.nvs]
   - id: 5
     title: "Core\\Zip::createForDownload streams an archive to the browser"
@@ -238,13 +238,29 @@ Rust function gets a test that compares its output with the Novis one for the sa
 new `Core\Response` member for it. That is a change to the `Core` API this goal does not need.
 
 **What the writer costs** (`rule:programs/memory-priority`), per open writer, attributable to its
-request: one deflate compressor, reused across entries; one output block; and per entry its name plus
-about 40 bytes for the central directory row, until `finish()`. Stage 4 measures the compressor's size
-and writes the figure into the writer's doc comment. Nothing grows with the archive's total size.
+request: one deflate compressor, reused across entries; one output block; and per entry its name twice
+(the set of names and the central directory row of about 60 bytes), until `finish()`. Stage 4
+measured an empty writer at 319,995 bytes on Windows, almost all of it the compressor, and wrote the
+figure into `WRITER`'s doc comment. Nothing grows with the archive's total size.
 
 **Capabilities.** `createForFile` needs `fs.write` for the path, as `Core\IO::open` in `Write` mode
 does. `createForDownload` needs nothing beyond a request. The registry's door table
 (`registry.rs:2757`) names both.
+
+**A failed write stops the writer, and a refused argument does not (stage 4).** A name or a level
+that throws is judged before the writer's state is touched, so the writer stays open and the program
+may add other files. A failure part way through an entry (the disk, the source, the deadline, a
+`Core\Bytes::Chunks` past 4 GiB) leaves a cut entry in the part file, so the part file is deleted
+and every later call throws `LogicError`, as `Workbook`'s failed write does. An `add` whose
+generator calls the same writer gets `LogicError` ("the writer is busy"), because its state is out
+of the request's table for the call. A writer the program drops before `finish` deletes its part
+file through the class's `free` hook. `finish` replaces a file at the path, as
+`Workbook::createForFile` does through `Core\IO::move`.
+
+**Only `bytes` and a file that can seek pass their size to the framing (stage 4).** They are the
+sources `ByteSource::can_restart` names, and their size costs nothing. A `Core\Request\Part` or a
+body stream would be held whole to learn its size, and both are under `[limits] request_body`, far
+below the zip64 threshold, so they are written as entries of unknown size.
 
 **Lanes.** The stages run in order. Stage 2 touches only `compress.rs` and could run beside stage 3,
 but both are small, so one session runs them in turn. Stages 3 and 4 share the framing crate, and
@@ -309,18 +325,18 @@ sessions writes what holds it in the handoff and the next session splits it.
 
 **Split:** none, one session.
 
-- [ ] `crates/nvs-stdlib/src/zip.rs`: `refuse_hostile` is callable from the writer, and the writer's
+- [x] `crates/nvs-stdlib/src/zip.rs`: `refuse_hostile` is callable from the writer, and the writer's
   three checks (a repeated name, `\`, a trailing `/`) sit beside it.
-- [ ] `crates/nvs-stdlib/src/zip.rs`: the `Core\Zip\Writer` class, its registry rows and reference
+- [x] `crates/nvs-stdlib/src/zip.rs`: the `Core\Zip\Writer` class, its registry rows and reference
   cards (`rule:core-api/reference-card`), `createForFile` with the `.part` file and rename, `add` over
   every `Core\Bytes::Source` and `Core\Bytes::Chunks`, the level checked against deflate's range from
   stage 2, and `finish`. If the writer makes `zip.rs` pass about 2500 lines, it goes into
   `crates/nvs-stdlib/src/zip/write.rs`.
-- [ ] `crates/nvs-stdlib/src/registry.rs:2757`: the door row of `createForFile` names `FsWrite`.
-- [ ] Rust tests in the writer: every source kind round-trips through `directory` and `read_from`, a
+- [x] `crates/nvs-stdlib/src/registry.rs:2757`: the door row of `createForFile` names `FsWrite`.
+- [x] Rust tests in the writer: every source kind round-trips through `directory` and `read_from`, a
   failed write leaves no `.part` file, and the compressor's size is measured and written into the
   doc comment.
-- [ ] `tests/conformance/core/zip-writer-an-archive-written-to-a-file-reads-back.nvst:1` and
+- [x] `tests/conformance/core/zip-writer-an-archive-written-to-a-file-reads-back.nvst:1` and
   `tests/conformance/core/zip-writer-a-name-the-reader-refuses-throws-when-it-is-added.nvst:1`: the
   checks `writer-round-trip` and `writer-names` run them.
 
@@ -397,36 +413,44 @@ member's proofs as the model (`bun nv proofs --id 'Core\Zip::read'`). The sessio
 
 ### State
 
-Stages 1, 2 and 3 are done. `crates/nvs-zip-frame` frames every zip the tree writes. `Archive::new`
-takes `Options` (a `Time`, `zip64`, `unix_mode`, `Limits`); `begin(name, level, size)` starts a
-deflated entry at its level, `size` being the input size when it is known; `stored` writes method 0
-whole; `close` writes the directory and, past a limit, the zip64 end record and locator.
-`Options::reproducible()` is the spreadsheet's: 1980-01-01, zip64 off, no mode. `Time::from_unix`
-gives the DOS fields in UTC and the 0x5455 extra. Errors are `nvs_zip_frame::Error`, and
-`EntryTooLarge` is the one stage 4 turns into "pass a file instead". Eleven unit tests pass
-(`bun nv verify -p nvs-zip-frame`, green).
+Stages 1 to 4 are done. `crates/nvs-zip-frame` frames every zip the tree writes, and its new
+`Archive::flush_to` hands the pending bytes to a sink and keeps the buffer's capacity.
 
-The spreadsheet depends on the crate by path, `extensions/spreadsheet/src/zip.rs` is deleted, and
-its `From<nvs_zip_frame::Error>` keeps the old messages. All 10 of its test binaries pass. A written
-xlsx, a template, a filled template and five ods files were byte-compared before and after: all are
-identical. `crates/nvs-ext/build.rs` reruns when the crate changes. The extension's lock joined
-`SEPARATE_LOCKS`, and the release, build and CI workflows fetch it (Standing decisions).
+Stage 4's writer is `crates/nvs-stdlib/src/zip/write.rs` (`pub(crate) mod write` in `zip.rs`, which
+re-exports `WRITER`, `WRITER_NAME` and `free_writer`). `Core\Zip::createForFile` is the row
+`write::CREATE_FOR_FILE_ROW` in `zip::CLASS`, and `Core\Zip\Writer` is `WRITER` (rank 1132) with the
+instance members `add` and `finish` and the slots `writer` (the key of its `Writing`, filed with
+`hold_open_reader`) and `finished`. The target is `enum Target { File { .. } }`, so stage 5 adds a
+`Download` arm. `zip.rs`'s `judge_name` and `BadName` are the reader's name predicate, which
+`refuse_hostile` and the writer's `entry_name` both call; `shown_name` is the shared 60-character
+cut. Rosters: `HOST_HANDLE_CLASSES` and `FREES_STATE` in `instance.rs`, three rows in
+`registry.rs`'s capability table (`createForFile` `FsWrite`, `add` and `finish` none),
+`classes.rs` rendered. Six Rust tests in `write.rs` pass (round trip of every source at 0, 1 and 9,
+names, levels and a finished writer, a failed write and the `free` hook leave no part file, zip64
+through small `Limits`, and the memory figure). Both stage-4 conformance cases pass by name, and the
+suite's run of all 4,494 cases failed only on those two before their fix.
 
-The stale render of stage 2's level rule (`designed` in `core-classes.md` and `ground-rules.md`) is
-committed. The sweep's two nightly failures are run `50262283050`, both accounted for below.
+A path computed at run time must be absolute, as at every door: only a string literal given to a
+`#[Core\Path]` parameter resolves against the file. The round-trip case builds its paths with
+`Core\IO::canonicalize` and `Core\Path::join`.
 
 ### Next
 
-Stage 4 from its first item. Add `nvs-zip-frame = { path = "crates/nvs-zip-frame", version = "0.0.8" }`
-to the root `[workspace.dependencies]` (`Cargo.toml:83`) and depend on it from `nvs-stdlib`. The writer
-builds `Options { time: Time::from_unix(now), zip64: true, unix_mode: true, limits: Limits::ZIP }`,
-calls `stored` for level 0 over `bytes`, and `begin(name, level, Some(len))` for every source whose
-size it knows. Its tests reach zip64 by passing small `Limits` through a test-only constructor.
-Measure `CompressorOxide`'s size there for the doc comment. Expected red until later stages:
-`website/src/data/core.json` and `website/public/llms-full.txt` show the old signatures of `compress`
-and `compressor` (`bun nv site --check stale`, stage 7); the proofs of `Core\Compress::compress` and
-`::compressor` (stage 6); the checks `writer-round-trip`, `writer-names`, `download`, `proofs` and
-`close` (stages 4, 5 and 6).
+Stage 5 from its first item: the RFC 6266 `Content-Disposition` builder in
+`crates/nvs-stdlib/src/response.rs` and its test against `Workbook.nvs`'s `disposition`
+(`extensions/spreadsheet/nvs/Workbook.nvs:345`). Then `createForDownload` as a second row beside
+`CREATE_FOR_FILE_ROW`, a `Target::Download` arm in `write.rs` (`Writing::flush`, `finish` and
+`discard` each match on the target), and its capability row (`None`) beside `createForFile`'s at
+`registry.rs` (search `"createForFile"`). Model the response stream on `Workbook::createForDownload`
+(`Workbook.nvs:70`).
+
+Expected red until later stages: `website/src/data/core.json` and `website/public/llms-full.txt`
+show the old signatures of `compress` and `compressor` and lack `Core\Zip::createForFile` and
+`Core\Zip\Writer` (`bun nv site --check stale`, stage 7); the proofs of `Core\Compress::compress`,
+`::compressor`, `Core\Zip::createForFile`, `Core\Zip\Writer::add` and `::finish` (stage 6); the
+checks `download`, `proofs` and `close`. Registry-wide tests not run in this stage that read the new
+rows: `every_core_class_has_capability_rows_or_a_reason_for_none`, the reference-card checks and
+`crates/nvs-stdlib/tests/tier_boundary.rs`; a red one there is fixed in the gate.
 
 Both nightly failures of run `50262283050` are accounted for: the Windows `start_cost` failure ran on
 `b0e86ef59c`, before `4e44743ab8` set the bound at 4.1, and the macOS `zero_growth` step is the
