@@ -175,6 +175,15 @@ name ending in `/` (there are no folder entries). Each throws `RuntimeError`, th
 therefore one Novis reads. A `tainted string` name is accepted, because it is judged. Cost: a set of the
 names added so far, per writer, until `finish()`.
 
+**A second name for one file, and a control character, throw too (stage 6).** Stage 6's attack found
+that `./a.txt` beside `a.txt`, and `a//b.txt` beside `a/b.txt`, passed the repeated-name check and
+then made `Core\Zip::extract` throw an `IOError` on the rename. So the writer also refuses an empty or
+`.` folder and any control character (`char::is_control`, which Windows refuses in a file name). Every
+archive the writer writes now extracts, except two names that differ only in case on a file system
+that ignores case, which no name check can know. The reader still accepts these names, and its
+extraction fails safely with an `IOError` and overwrites nothing; making the reader refuse them is a
+reader change outside this goal (backlog).
+
 **Zip64 is written only where a field does not fit.** An archive whose offsets, sizes and entry count
 fit 32 and 16 bits has no zip64 record at all, so every old reader opens it. Past 65535 entries or a
 4 GiB offset, the zip64 end record, its locator and a central-directory zip64 extra are written. An
@@ -369,23 +378,23 @@ signature and card from stages 2 to 5, § *Text an end user reads* in AGENTS.md,
 member's proofs as the model (`bun nv proofs --id 'Core\Zip::read'`). The session builds and runs
 `bun nv proofs --comments` over every new or changed `.nvs` once they all end.
 
-- [ ] `Core\Zip::createForFile`: `docs/examples/core/Zip/createForFile/` (about.md, three examples:
+- [x] `Core\Zip::createForFile`: `docs/examples/core/Zip/createForFile/` (about.md, three examples:
   zip a folder of files, one entry at level 0, a name that throws),
   `benches/members/core/Zip/createForFile.nvs` and its `.scale.nvs`, and
   `tests/hostile/core/Zip/createForFile/01-names-from-a-request.nvs`.
-- [ ] `Core\Zip::createForDownload`: `docs/examples/core/Zip/createForDownload/` (about.md, three
+- [x] `Core\Zip::createForDownload`: `docs/examples/core/Zip/createForDownload/` (about.md, three
   examples: a download of a user's files, a download built from a query, what the browser gets when
   the program stops early), its bench, and
   `tests/hostile/core/Zip/createForDownload/01-file-names-that-break-headers.nvs`, modelled on the
   workbook's attack of the same name.
-- [ ] `Core\Zip\Writer::add`: `docs/examples/core/Zip-Writer/add/` (about.md, three examples: bytes,
+- [x] `Core\Zip\Writer::add`: `docs/examples/core/Zip-Writer/add/` (about.md, three examples: bytes,
   an open file, a generator of chunks), its bench with growth by entry size, and
   `tests/hostile/core/Zip-Writer/add/01-a-chunk-stream-past-four-gibibytes.nvs` on the test threshold
   if the binary has one, or on the entry count otherwise.
-- [ ] `Core\Zip\Writer::finish`: `docs/examples/core/Zip-Writer/finish/` (about.md, three examples:
+- [x] `Core\Zip\Writer::finish`: `docs/examples/core/Zip-Writer/finish/` (about.md, three examples:
   the size it returns, `add` after `finish`, a second `finish`), its bench, and
   `tests/hostile/core/Zip-Writer/finish/01-a-writer-never-finished.nvs`.
-- [ ] `Core\Compress::compress` and `Core\Compress::compressor`: each `about.md` under
+- [x] `Core\Compress::compress` and `Core\Compress::compressor`: each `about.md` under
   `docs/examples/core/Compress/` says what `$level` does and gives the table's ranges. One existing
   example of each is rewritten to pass a level, so each member keeps three examples. Each bench gains
   a level-9 row beside its default row.
@@ -422,7 +431,14 @@ member's proofs as the model (`bun nv proofs --id 'Core\Zip::read'`). The sessio
 
 ### State
 
-Stages 1 to 5 are done. `crates/nvs-zip-frame` frames every zip the tree writes. The writer is
+Stages 1 to 5 are done, and stage 6's proof files have landed (`357ceefd0e`). Each writer member has
+its about.md, three blessed examples, a bench and an attack, and `Core\Compress`'s two members say
+what a level does. The four reader scale benches build their archives with `createForFile`
+(`81d0340cd6`). Stage 6's attack found a second name for one file (`./a.txt` beside `a.txt`), so
+`entry_name` in `write.rs` now also refuses an empty or `.` folder and a control character
+(`98a6ed1d1a`, standing decision *A second name for one file*). The Rust tests that cover each writer
+member carry `covers:` markers, and `content_disposition_matches_the_workbook_s` covers
+`createForDownload`. `crates/nvs-zip-frame` frames every zip the tree writes. The writer is
 `crates/nvs-stdlib/src/zip/write.rs`: `Core\Zip::createForFile` and `::createForDownload` are the
 rows `CREATE_FOR_FILE_ROW` and `CREATE_FOR_DOWNLOAD_ROW` in `zip::CLASS`, and `Core\Zip\Writer` is
 `WRITER` (rank 1132) with `add` and `finish`. `enum Target` has `File` and `Download`.
@@ -437,20 +453,33 @@ cases pass by name through `target/debug/nvs.exe test <case>`.
 
 ### Next
 
-Stage 6 from its first item, the feature proofs, one writing subagent per member as its `**Split:**`
-line says. The members: `Core\Zip::createForFile`, `Core\Zip::createForDownload`,
-`Core\Zip\Writer::add`, `Core\Zip\Writer::finish`, `Core\Compress::compress` and
-`Core\Compress::compressor`. The cards to give each subagent are in `write.rs` (`CREATE_FOR_FILE_DOC`,
-`CREATE_FOR_DOWNLOAD_DOC`, `ADD_DOC`, `FINISH_DOC`) and `crates/nvs-stdlib/src/compress.rs`. The
-workbook's attack for header-breaking names is the model for `createForDownload`'s attack (search
-`tests/hostile/` for `file-names-that-break-headers`).
+Stage 6's two open items, the perf records.
 
-Expected red until later stages: `website/src/data/core.json` and `website/public/llms-full.txt`
-show the old signatures of `compress` and `compressor` and lack the three new `Core\Zip` members
-and `Core\Zip\Writer` (`bun nv site --check stale`, stage 7); the proofs of all six members (stage
-6); the checks `proofs` and `close`. Registry-wide tests not run in a stage session that read the
-new rows: `every_core_class_has_capability_rows_or_a_reason_for_none`, the reference-card checks
-and `crates/nvs-stdlib/tests/tier_boundary.rs`; a red one there is fixed in the gate.
+1. **The writer benches measure 0 ns.** `bun nv proofs --record-perf --id 'Core\Zip\Writer::finish'`
+   (about 20 minutes with the release build) recorded `ns_per_op 0.0`, `ratio 0.0` and `growth:
+   flat`, and the record was reverted, not committed. Counts were sound (8 statements, 6 calls, 128
+   allocations). Find how `--record-perf` takes ns/op (`tools/nv/proofs/` perf code): a bench whose
+   every round creates, writes and renames a file is likely read as its own baseline. Fix the
+   reading or the bench (`benches/members/core/Zip-Writer/finish.nvs`), then record each of
+   `Core\Zip::createForFile`, `::createForDownload`, `Writer::add`, `Writer::finish`,
+   `Core\Compress::compress`, `::compressor`, and the reader's `entries`, `extract`, `read` and
+   `stream` again, and commit `data/perf/members.ndjson`. `bun nv proofs --run` and `--goal` scopes
+   are refused by the `heavy-run` guard; `--record-perf --id <one>` is allowed.
+2. Then `bun nv proofs --owed --goal zip-writer` names only `reviewed`, for the ten `Core\Zip` and
+   `Core\Compress` features. That is stage 8's newcomer review, which stamps them, so stage 6 closes
+   when only `reviewed` is left. Set stage 6 `done` then.
+
+For stage 7 from stage 6's subagents: the cut-off download's log line says to call `end()` on the
+stream and names `$mustEnd`; a zip user calls `finish()`, so that message names the writer. A second
+`createForDownload` in one request throws `LogicError` only on a served connection; under
+`Core\Test::request` it replaces `Content-Disposition`, as `startStream` does there.
+
+Not run in this session: the new attacks and examples under the proof runner (each ran under
+`target/debug/nvs.exe run`, and `01-names-from-a-request` again after the name fix). Expected red
+until later stages: `bun nv site --check stale` (stage 7), the `reviewed` proofs, the checks `proofs`
+and `close`. Registry-wide tests not run that read the new rows:
+`every_core_class_has_capability_rows_or_a_reason_for_none`, the reference-card checks and
+`crates/nvs-stdlib/tests/tier_boundary.rs`; a red one is fixed in the gate.
 
 Both nightly failures of run `50262283050` are accounted for: the Windows `start_cost` failure ran on
 `b0e86ef59c`, before `4e44743ab8` set the bound at 4.1, and the macOS `zero_growth` step is the
@@ -458,6 +487,10 @@ backlog item below.
 
 ### Backlog
 
+- `Core\Zip`'s reader accepts `./a.txt` beside `a.txt`, `a//b.txt` and a control character in a name.
+  `extract` then fails safely with an `IOError` on the rename and overwrites nothing. A `ParseError`
+  from `directory` would say what is wrong with the archive. The writer refuses these names since
+  stage 6; the reader is outside this goal.
 - `benches/members/core/Zip/stream.scale.nvs` ramps from 64 KiB to 1 MiB (one chunk to sixteen),
   and `--record-perf` still reports `growth: flat`, as it did at 1 to 16 KiB. Linear in chunks is
   what `stream` should show. Check whether the ramp's counts see the `foreach` steps inside

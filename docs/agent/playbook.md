@@ -26,6 +26,10 @@ works goes in that crate's own module doc comment. The *shape* of something you 
 session the bullets it ranks highest for the live goal, and names how many more there are.
 
 ## Tooling
+- **A new example or attack is tried with `target/debug/nvs.exe run`, not with `bun nv proofs
+  --run`.** In `zip-writer` stage 6, the `heavy-run` guard refused `proofs --run` on paths and on
+  `--goal`. `nvs run --request <case>.nvsr <case>.nvs` ran an attack in seconds, and `proofs --bless`
+  writes each `.out` with the proof binary. See `tools/nv/cmd/proofs.ts`.
 - **A new conformance case is run alone with the covws `nvs test <case>`, not with `bun nv suite
   --case`.** In `zip-writer` stage 4, `suite --case` ran all 4,494 cases of the tree for seven
   minutes, and its RED line named the two new cases without their output.
