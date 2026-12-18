@@ -1988,6 +1988,22 @@ pub(crate) fn is_mixed_core_pair(left: Value, right: Value) -> bool {
     })
 }
 
+/// Whether `left` and `right` are both objects and their run-time classes are
+/// the same one, which is what `rule:classes/comparable-is-same-class-only`
+/// asks before a `compareTo(self $other)` may read its argument.
+pub(crate) fn is_one_class_pair(left: Value, right: Value) -> bool {
+    let (Some(left), Some(right)) = (left.obj_ptr(), right.obj_ptr()) else {
+        return false;
+    };
+    #[expect(
+        unsafe_code,
+        reason = "both value arguments own a reference to a live allocation, so \
+                  each is live for the length of this call"
+    )]
+    let (left, right) = unsafe { (NvsObj::class_of(left), NvsObj::class_of(right)) };
+    std::ptr::eq(left, right)
+}
+
 /// The receiver of an instance member, as a raw object pointer live for the
 /// length of the call.
 ///

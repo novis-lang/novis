@@ -969,6 +969,9 @@ pub(crate) fn infer_static_call(
         // `C::class` of the `Throwable` tree. See
         // [`crate::testing::reject_unwritten_thrown_class`].
         crate::testing::reject_unwritten_thrown_class(owner, name, args, ctx, env);
+        // The same rule's four ordering members take a pair their operator can
+        // order. See [`crate::testing::reject_unordered_arguments`].
+        crate::testing::reject_unordered_arguments(owner, name, args, &arg_types, &slots, env);
         // `rule:security/optional-capability-degrades`'s roster, over the one member whose argument names a
         // capability — static-only, like the member. See
         // [`crate::capability`], which replaces nothing.

@@ -147,11 +147,12 @@
 use nvs_diagnostics::{Diagnostic, Span, code};
 use nvs_hir::QName;
 use nvs_syntax::ast::{
-    AnonObjectField, Attribute, AttributeGroup, ClassDecl, ClassMemberKind, MethodMember,
+    AnonObjectField, Attribute, AttributeGroup, BinaryOp, ClassDecl, ClassMemberKind, MethodMember,
     Visibility,
 };
 
 use crate::defaults::ConstArg;
+use crate::expr_table::ArgSlot;
 use crate::ty::{Ty, TypeId};
 use crate::{Ctx, Env, span_text};
 
@@ -1618,6 +1619,51 @@ pub(crate) fn reject_unwritten_thrown_class(
     );
 }
 
+/// The two operands of `Core\Test`'s four ordering members are a pair the
+/// member's own operator can order (`rule:testing/assertions-are-typed`).
+///
+/// Both parameters are one type variable, which says nothing about order, so
+/// the check is here, at the written arguments, with the operator's own
+/// verdict and diagnostics
+/// ([`crate::expr::operators::reject_unordered_pair`]). A type known only at
+/// run time passes, as it does beside the operator, and the member throws
+/// there. A `$limit` that is not a `$actual` was already reported as a type
+/// mismatch, so it is not reported twice.
+pub(crate) fn reject_unordered_arguments(
+    owner: &QName,
+    member: &str,
+    args: &nvs_syntax::ast::CallArgs,
+    arg_types: &[TypeId],
+    slots: &[ArgSlot],
+    env: &mut Env<'_>,
+) {
+    let op = match member {
+        "assertGreaterThan" => BinaryOp::Gt,
+        "assertGreaterThanOrEqual" => BinaryOp::GtEq,
+        "assertLessThan" => BinaryOp::Lt,
+        "assertLessThanOrEqual" => BinaryOp::LtEq,
+        _ => return,
+    };
+    if !owner.is_core() || owner.segment_count() != 2 || owner.short_name() != "Test" {
+        return;
+    }
+    let list = crate::expr::args::call_list(args);
+    let filling = |param| {
+        let index = slots
+            .iter()
+            .position(|slot| *slot == ArgSlot::Param(param))?;
+        Some((list.get(index)?.value.span, *arg_types.get(index)?))
+    };
+    let (Some((actual_span, actual)), Some((limit_span, limit))) = (filling(0), filling(1)) else {
+        return;
+    };
+    if !crate::expr::is_assignable(limit, actual, env.interner, env.graph, env.signatures) {
+        return;
+    }
+    let span = actual_span.to(limit_span);
+    crate::expr::operators::reject_unordered_pair(op, actual, limit, span, env);
+}
+
 /// Records `rule:testing/inline-snapshots`'s row for a `Core\Test::assertMatchesInline` whose `$expected`
 /// is a written literal, and does nothing for every other call.
 ///
@@ -1667,4 +1713,106 @@ pub(crate) fn note_inline_snapshot(
         expected,
         owner: None,
     });
+}
+
+#[cfg(test)]
+mod tests {
+    use nvs_diagnostics::{Code, Diagnostics, SourceMap, code};
+    use nvs_hir::resolve_file;
+    use nvs_syntax::parse_file;
+
+    use crate::ty::TypeInterner;
+
+    /// The error codes of `body`, written in a method beside the classes the
+    /// ordering test names.
+    fn errors(body: &str) -> Vec<Code> {
+        let src = format!(
+            "<?nvs\n\
+             class Price implements Comparable {{\n\
+             \x20 function compareTo(self $other): int {{ return 0; }}\n\
+             }}\n\
+             class SalePrice extends Price {{}}\n\
+             class Plain {{}}\n\
+             class T {{\n\
+             \x20 function m(mixed $any, string $text, ?int $maybe, float $ratio): void {{\n\
+             \x20\x20 {body}\n\
+             \x20 }}\n\
+             }}\n"
+        );
+        let mut map = SourceMap::new();
+        let file = map.add("t.nvs", &src);
+        let mut diags = Diagnostics::new();
+        let stmts = parse_file(map.file(file), &mut diags);
+        assert!(!diags.has_errors(), "fixture failed to parse: {diags:?}");
+        let module = resolve_file(&stmts, map.file(file), &mut diags);
+        assert!(!diags.has_errors(), "fixture failed to resolve: {diags:?}");
+        let mut interner = TypeInterner::new();
+        let mut exprs = crate::expr_table::ExprTypeTable::new();
+        crate::check::check_program(
+            &[crate::ProgramFile {
+                src: map.file(file),
+                stmts: &stmts,
+            }],
+            &module,
+            &mut interner,
+            &mut exprs,
+            &mut diags,
+        );
+        diags
+            .iter()
+            .filter(|diag| diag.is_error())
+            .filter_map(|diag| diag.code)
+            .collect()
+    }
+
+    /// Each ordering member takes the pairs its operator takes and refuses the
+    /// rest at the arguments, with the operator's own code and once per call.
+    // covers: Core\Test::assertGreaterThan, Core\Test::assertGreaterThanOrEqual
+    // covers: Core\Test::assertLessThan, Core\Test::assertLessThanOrEqual
+    #[test]
+    fn ordering_members_refuse_a_pair_the_operator_cannot_order() {
+        let pairs: [(&str, Option<Code>); 12] = [
+            ("1, 2", None),
+            ("$ratio, 0.5", None),
+            ("true, false", None),
+            ("$any, $any", None),
+            ("$maybe, 3", None),
+            ("new Price(), new Price()", None),
+            ("limit: 2, actual: 1", None),
+            ("$text, \"b\"", Some(code::E_ORDERING_HAS_NO_ROW)),
+            (
+                "limit: \"b\", actual: $text",
+                Some(code::E_ORDERING_HAS_NO_ROW),
+            ),
+            ("[1], [2]", Some(code::E_ORDERING_HAS_NO_ROW)),
+            (
+                "new Plain(), new Plain()",
+                Some(code::E_COMPARISON_REQUIRES_COMPARABLE),
+            ),
+            (
+                "new Price(), new SalePrice()",
+                Some(code::E_COMPARISON_REQUIRES_COMPARABLE),
+            ),
+        ];
+        for member in [
+            "assertGreaterThan",
+            "assertGreaterThanOrEqual",
+            "assertLessThan",
+            "assertLessThanOrEqual",
+        ] {
+            for (args, wanted) in pairs {
+                assert_eq!(
+                    errors(&format!("Core\\Test::{member}({args});")),
+                    Vec::from_iter(wanted),
+                    "{member}({args})"
+                );
+            }
+            // A `$limit` of another type is one type mismatch, not two errors.
+            assert_eq!(
+                errors(&format!("Core\\Test::{member}(1, $text);")).len(),
+                1,
+                "{member}"
+            );
+        }
+    }
 }

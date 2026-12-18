@@ -981,10 +981,50 @@ pub(crate) fn object_comparison_result(
     span: Span,
     env: &mut Env<'_>,
 ) -> Option<TypeId> {
+    let class = match object_order(lhs, rhs, span, env) {
+        ObjectOrder::NotTwoObjects => return None,
+        ObjectOrder::Refused => return Some(env.interner.mixed()),
+        ObjectOrder::Ordered(class) => class,
+    };
+    // `rule:classes/ordering-lowers-to-compare-to`: the comparison *is* a `compareTo` call, so `nvs-ir` needs
+    // its resolved target the same way an ordinary `$a->compareTo($b)` does —
+    // recorded under the *binary expression's* own span, since there is no
+    // call node in the AST to key it by. `Comparable::compareTo` is bodiless,
+    // so `has_body` is `false` and the call dispatches on the receiver's
+    // runtime class, exactly like any other call to an interface method.
+    if let Some((owner, sig)) =
+        crate::signatures::resolve_method_ref(&class, "compareTo", env.signatures, env.graph)
+    {
+        // One argument, at the one parameter: the operator writes the call
+        // itself, so its mapping is fixed rather than resolved.
+        let slots = vec![ArgSlot::Param(0)];
+        let call = resolved_call(owner.clone(), "compareTo", sig, slots, env.signatures);
+        env.exprs.record(span, ExprInfo::Call(Box::new(call)));
+    }
+    Some(match op {
+        BinaryOp::Cmp => env.interner.int(),
+        _ => env.interner.bool_ty(),
+    })
+}
+
+/// What [`object_order`] found about one pair of operands.
+enum ObjectOrder {
+    /// At least one operand names no class, so the pair is not this rule's.
+    NotTwoObjects,
+    /// The pair has no order, and a diagnostic already said why.
+    Refused,
+    /// Both operands are this one `Comparable` class.
+    Ordered(QName),
+}
+
+/// [`object_comparison_result`]'s verdict without its record of a `compareTo`
+/// call, so a check of two arguments asks the same question as an operator and
+/// `nvs-ir` finds no call under the arguments' span.
+fn object_order(lhs: TypeId, rhs: TypeId, span: Span, env: &mut Env<'_>) -> ObjectOrder {
     let (Ty::Class(lhs_q, _), Ty::Class(rhs_q, _)) =
         (env.interner.get(lhs).clone(), env.interner.get(rhs).clone())
     else {
-        return None;
+        return ObjectOrder::NotTwoObjects;
     };
     if lhs_q != rhs_q {
         report_comparable_diagnostic(
@@ -996,7 +1036,7 @@ pub(crate) fn object_comparison_result(
             ),
             env,
         );
-        return Some(env.interner.mixed());
+        return ObjectOrder::Refused;
     }
     let comparable = QName::parse(nvs_hir::interfaces::COMPARABLE);
     if !reaches_comparable(&lhs_q, &comparable, env) {
@@ -1009,27 +1049,28 @@ pub(crate) fn object_comparison_result(
             ),
             env,
         );
-        return Some(env.interner.mixed());
+        return ObjectOrder::Refused;
     }
-    // `rule:classes/ordering-lowers-to-compare-to`: the comparison *is* a `compareTo` call, so `nvs-ir` needs
-    // its resolved target the same way an ordinary `$a->compareTo($b)` does —
-    // recorded under the *binary expression's* own span, since there is no
-    // call node in the AST to key it by. `Comparable::compareTo` is bodiless,
-    // so `has_body` is `false` and the call dispatches on the receiver's
-    // runtime class, exactly like any other call to an interface method.
-    if let Some((owner, sig)) =
-        crate::signatures::resolve_method_ref(&lhs_q, "compareTo", env.signatures, env.graph)
-    {
-        // One argument, at the one parameter: the operator writes the call
-        // itself, so its mapping is fixed rather than resolved.
-        let slots = vec![ArgSlot::Param(0)];
-        let call = resolved_call(owner.clone(), "compareTo", sig, slots, env.signatures);
-        env.exprs.record(span, ExprInfo::Call(Box::new(call)));
+    ObjectOrder::Ordered(lhs_q)
+}
+
+/// Reports at `span` where `op` cannot order an `lhs` against an `rhs`, with
+/// the operator's own diagnostics. It is for a `Core` member that orders its
+/// arguments as `op` does (`crate::testing::reject_unordered_arguments`), so
+/// the member keeps no second list of ordered types.
+pub(crate) fn reject_unordered_pair(
+    op: BinaryOp,
+    lhs: TypeId,
+    rhs: TypeId,
+    span: Span,
+    env: &mut Env<'_>,
+) {
+    if matches!(
+        object_order(lhs, rhs, span, env),
+        ObjectOrder::NotTwoObjects
+    ) {
+        let _ = reject_unordered_operand(op, lhs, rhs, span, env);
     }
-    Some(match op {
-        BinaryOp::Cmp => env.interner.int(),
-        _ => env.interner.bool_ty(),
-    })
 }
 
 /// Whether `qname` reaches `Comparable` — **two tables, because a `Core` class

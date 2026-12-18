@@ -981,7 +981,15 @@ crate::nvs_helper! {
 /// no representation on one, so behind a `mixed` it is the `int` or `uint` its
 /// cases are, and it orders as one. The static spelling still refuses it
 /// (`E0715`), which is where an author is told to say `as int` out loud.
-fn value_ordering(left: Value, right: Value) -> Result<Option<std::cmp::Ordering>, Fault> {
+///
+/// Public for `Core\Test`'s four ordering members, which judge a pair as the
+/// operators do.
+///
+/// # Errors
+///
+/// A catchable [`Fault::thrown`] naming both types for a pair the table has no
+/// row for, two objects included.
+pub fn value_ordering(left: Value, right: Value) -> Result<Option<std::cmp::Ordering>, Fault> {
     match (left.tag(), right.tag()) {
         // `rule:types/arithmetic`'s `bool` row: the ordering of the one bit it already
         // is, `false < true`.

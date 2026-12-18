@@ -71,6 +71,15 @@
 //! `assertFalse` and `assertNotNull` take the subject of the member each one
 //! negates.
 //!
+//! # The ordering rows
+//!
+//! `assertGreaterThan`, `assertGreaterThanOrEqual`, `assertLessThan` and
+//! `assertLessThanOrEqual` order a pair as their operator does
+//! ([`operator_order`]). Both operands are one [`CoreTy::Var`], which says
+//! nothing about order, so `nvs_types::testing` refuses a pair the operator
+//! cannot order at the written arguments. What it cannot see behind a `mixed`
+//! throws here.
+//!
 //! # The text rows
 //!
 //! `assertContainsText` and `assertNotContainsText` search as
@@ -740,6 +749,46 @@ pub(crate) const CLASS: CoreClass = CoreClass {
             text: TextOrigin::Unmarked,
             symbol: "nvs_core_test_assert_not_equals",
             doc: Some(&ASSERT_NOT_EQUALS_DOC),
+        },
+        CoreMethod {
+            name: "assertGreaterThan",
+            names: &["actual", "limit"],
+            params: &[T, T, CoreTy::Options(MESSAGE)],
+            defaults: &[],
+            return_ty: CoreTy::Void,
+            text: TextOrigin::Unmarked,
+            symbol: "nvs_core_test_assert_greater_than",
+            doc: Some(&ASSERT_GREATER_THAN_DOC),
+        },
+        CoreMethod {
+            name: "assertGreaterThanOrEqual",
+            names: &["actual", "limit"],
+            params: &[T, T, CoreTy::Options(MESSAGE)],
+            defaults: &[],
+            return_ty: CoreTy::Void,
+            text: TextOrigin::Unmarked,
+            symbol: "nvs_core_test_assert_greater_than_or_equal",
+            doc: Some(&ASSERT_GREATER_THAN_OR_EQUAL_DOC),
+        },
+        CoreMethod {
+            name: "assertLessThan",
+            names: &["actual", "limit"],
+            params: &[T, T, CoreTy::Options(MESSAGE)],
+            defaults: &[],
+            return_ty: CoreTy::Void,
+            text: TextOrigin::Unmarked,
+            symbol: "nvs_core_test_assert_less_than",
+            doc: Some(&ASSERT_LESS_THAN_DOC),
+        },
+        CoreMethod {
+            name: "assertLessThanOrEqual",
+            names: &["actual", "limit"],
+            params: &[T, T, CoreTy::Options(MESSAGE)],
+            defaults: &[],
+            return_ty: CoreTy::Void,
+            text: TextOrigin::Unmarked,
+            symbol: "nvs_core_test_assert_less_than_or_equal",
+            doc: Some(&ASSERT_LESS_THAN_OR_EQUAL_DOC),
         },
         CoreMethod {
             name: "assertTrue",
@@ -2460,6 +2509,77 @@ const ASSERT_NOT_EQUALS_DOC: MethodDoc = MethodDoc {
     ],
 };
 
+/// The parameters of the four ordering members' cards.
+const ORDERING_PARAMS: &[ParamDoc] = &[
+    ParamDoc {
+        name: "actual",
+        desc: "The value to check. It is a number, a `bool` or an object of a class that \
+               implements `Comparable`.",
+        shape: &[],
+    },
+    ParamDoc {
+        name: "limit",
+        desc: "The value to compare `$actual` with. `T` is the type of `$actual`, so `$limit` \
+               must have the same type. Otherwise the call does not compile.",
+        shape: &[],
+    },
+    MESSAGE_PARAM,
+];
+
+/// The errors of the four ordering members' cards.
+const ORDERING_ERRORS: &[ErrorDoc] = &[
+    ErrorDoc {
+        error: "Core\\Test\\Failure",
+        desc: "The check failed. The message gives both values. The failure is recorded before \
+               it is thrown, so a `catch` does not remove it from the test's result.",
+    },
+    ErrorDoc {
+        error: "LogicError",
+        desc: "The two values are objects of different classes.",
+    },
+    ErrorDoc {
+        error: "RuntimeError",
+        desc: "The types are known only when the test runs, and the two values have no order. \
+               Two strings are an example.",
+    },
+];
+
+/// `Core\Test::assertGreaterThan`'s reference card — `rule:core-api/reference-card`.
+const ASSERT_GREATER_THAN_DOC: MethodDoc = MethodDoc {
+    short: "Checks that `$actual` is greater than `$limit`, as `$actual > $limit` does. Two equal \
+            values fail. The check also fails if one value is `NaN`.",
+    params: ORDERING_PARAMS,
+    ret: "Nothing. The check is recorded as passed.",
+    errors: ORDERING_ERRORS,
+};
+
+/// `Core\Test::assertGreaterThanOrEqual`'s reference card — `rule:core-api/reference-card`.
+const ASSERT_GREATER_THAN_OR_EQUAL_DOC: MethodDoc = MethodDoc {
+    short: "Checks that `$actual` is greater than `$limit` or equal to it, as `$actual >= $limit` \
+            does. The check fails if one value is `NaN`.",
+    params: ORDERING_PARAMS,
+    ret: "Nothing. The check is recorded as passed.",
+    errors: ORDERING_ERRORS,
+};
+
+/// `Core\Test::assertLessThan`'s reference card — `rule:core-api/reference-card`.
+const ASSERT_LESS_THAN_DOC: MethodDoc = MethodDoc {
+    short: "Checks that `$actual` is less than `$limit`, as `$actual < $limit` does. Two equal \
+            values fail. The check also fails if one value is `NaN`.",
+    params: ORDERING_PARAMS,
+    ret: "Nothing. The check is recorded as passed.",
+    errors: ORDERING_ERRORS,
+};
+
+/// `Core\Test::assertLessThanOrEqual`'s reference card — `rule:core-api/reference-card`.
+const ASSERT_LESS_THAN_OR_EQUAL_DOC: MethodDoc = MethodDoc {
+    short: "Checks that `$actual` is less than `$limit` or equal to it, as `$actual <= $limit` \
+            does. The check fails if one value is `NaN`.",
+    params: ORDERING_PARAMS,
+    ret: "Nothing. The check is recorded as passed.",
+    errors: ORDERING_ERRORS,
+};
+
 /// `Core\Test::assertFalse`'s reference card — `rule:core-api/reference-card`.
 const ASSERT_FALSE_DOC: MethodDoc = MethodDoc {
     short: "Checks that `$actual` is `false`. The value must be a `bool`, so a call with a \
@@ -3552,6 +3672,16 @@ pub(crate) fn address(symbol: &str) -> Option<nvs_runtime::Entry> {
         }
         "nvs_core_test_assert_not_same" => (nvs_core_test_assert_not_same as *const ()).cast(),
         "nvs_core_test_assert_not_equals" => (nvs_core_test_assert_not_equals as *const ()).cast(),
+        "nvs_core_test_assert_greater_than" => {
+            (nvs_core_test_assert_greater_than as *const ()).cast()
+        }
+        "nvs_core_test_assert_greater_than_or_equal" => {
+            (nvs_core_test_assert_greater_than_or_equal as *const ()).cast()
+        }
+        "nvs_core_test_assert_less_than" => (nvs_core_test_assert_less_than as *const ()).cast(),
+        "nvs_core_test_assert_less_than_or_equal" => {
+            (nvs_core_test_assert_less_than_or_equal as *const ()).cast()
+        }
         "nvs_core_test_assert_false" => (nvs_core_test_assert_false as *const ()).cast(),
         "nvs_core_test_assert_not_null" => (nvs_core_test_assert_not_null as *const ()).cast(),
         "nvs_core_test_assert_contains_text" => {
@@ -4520,6 +4650,106 @@ nvs_runtime::nvs_helper! {
             &format!("`$actual` and `$expected` are both {}", shown(args[0])),
             args[2],
         ))
+    }
+}
+
+nvs_runtime::nvs_helper! {
+    /// `Core\Test::assertGreaterThan(T $actual, T $limit, { message?: string }): void`:
+    /// holds where `$actual > $limit` is `true` ([`judge_order`]).
+    fn nvs_core_test_assert_greater_than(ctx, args: [3]) {
+        judge_order(ctx, "assertGreaterThan", args, std::cmp::Ordering::is_gt)
+    }
+}
+
+nvs_runtime::nvs_helper! {
+    /// `Core\Test::assertGreaterThanOrEqual(T $actual, T $limit, { message?: string }): void`:
+    /// holds where `$actual >= $limit` is `true` ([`judge_order`]).
+    fn nvs_core_test_assert_greater_than_or_equal(ctx, args: [3]) {
+        judge_order(ctx, "assertGreaterThanOrEqual", args, std::cmp::Ordering::is_ge)
+    }
+}
+
+nvs_runtime::nvs_helper! {
+    /// `Core\Test::assertLessThan(T $actual, T $limit, { message?: string }): void`:
+    /// holds where `$actual < $limit` is `true` ([`judge_order`]).
+    fn nvs_core_test_assert_less_than(ctx, args: [3]) {
+        judge_order(ctx, "assertLessThan", args, std::cmp::Ordering::is_lt)
+    }
+}
+
+nvs_runtime::nvs_helper! {
+    /// `Core\Test::assertLessThanOrEqual(T $actual, T $limit, { message?: string }): void`:
+    /// holds where `$actual <= $limit` is `true` ([`judge_order`]).
+    fn nvs_core_test_assert_less_than_or_equal(ctx, args: [3]) {
+        judge_order(ctx, "assertLessThanOrEqual", args, std::cmp::Ordering::is_le)
+    }
+}
+
+/// The four ordering members' one body: orders `$actual` against `$limit` as
+/// the operators do, and holds where `passes` accepts the order. A `NaN` has
+/// no order, so every member fails on one. The record carries no comparison,
+/// because `$limit` is a bound and not the value a test expected.
+///
+/// # Errors
+///
+/// The failed assertion, or what [`operator_order`] throws.
+fn judge_order(
+    ctx: &mut Ctx,
+    member: &'static str,
+    args: &[Value],
+    passes: fn(std::cmp::Ordering) -> bool,
+) -> Result<Value, Fault> {
+    if operator_order(ctx, args[0], args[1], member)?.is_some_and(passes) {
+        return Ok(held(ctx, member));
+    }
+    Err(failed(
+        ctx,
+        member,
+        &format!(
+            "`$actual` is {}, `$limit` is {}",
+            shown(args[0]),
+            shown(args[1])
+        ),
+        args[2],
+    ))
+}
+
+/// The order `<` and its siblings give a pair: `compareTo` for two objects,
+/// and [`nvs_runtime::value_ordering`] for every other pair. `None` where a
+/// side is `NaN`.
+///
+/// # Errors
+///
+/// A `LogicError` for two objects of different classes, as beside the
+/// operator (`rule:classes/comparable-is-same-class-only`): a
+/// `compareTo(self $other)` reads its argument as its own class, so it must
+/// not run. A catchable throw for a pair with no order, and what `compareTo`
+/// itself throws.
+fn operator_order(
+    ctx: &mut Ctx,
+    actual: Value,
+    limit: Value,
+    member: &str,
+) -> Result<Option<std::cmp::Ordering>, Fault> {
+    if actual.tag() != Some(Tag::Object) || limit.tag() != Some(Tag::Object) {
+        return nvs_runtime::value_ordering(actual, limit);
+    }
+    let name = format!("Core\\Test::{member}");
+    if !crate::instance::is_one_class_pair(actual, limit) {
+        return Err(Fault::thrown_as(
+            ThrownClass::Logic,
+            format!(
+                "`{name}` compares two objects of different classes. Both objects must have the \
+                 same class."
+            ),
+        ));
+    }
+    match nvs_runtime::call_compare_to(ctx, actual, limit, &name)? {
+        Some(verdict) => crate::ordering::sign_of(verdict, &name).map(Some),
+        None => Err(Fault::thrown(format!(
+            "`{name}` cannot order {}. Its class must implement `Comparable`.",
+            shown(actual)
+        ))),
     }
 }
 
@@ -7142,7 +7372,7 @@ mod tests {
         // `rule:testing/assertions-are-typed`'s shape sweep unless it is listed
         // there, and listing it moves this number.
         assert_eq!(asserting_members().count(), CLASS.methods.len() - 19);
-        assert_eq!(equality_members().count(), 3);
+        assert_eq!(equality_members().count(), 5);
     }
 
     /// `Core\Test::request`'s argument slots for `verb` and `target`, with
@@ -9442,6 +9672,130 @@ mod tests {
                 });
                 assert_eq!(answered, wanted);
             }
+        }
+    }
+
+    /// The four ordering members, and what each one says of a pair whose
+    /// `$actual` is less than, equal to and greater than its `$limit`.
+    const ORDERING: [(&str, nvs_runtime::Helper, [bool; 3]); 4] = [
+        (
+            "assertGreaterThan",
+            nvs_core_test_assert_greater_than::HELPER,
+            [false, false, true],
+        ),
+        (
+            "assertGreaterThanOrEqual",
+            nvs_core_test_assert_greater_than_or_equal::HELPER,
+            [false, true, true],
+        ),
+        (
+            "assertLessThan",
+            nvs_core_test_assert_less_than::HELPER,
+            [true, false, false],
+        ),
+        (
+            "assertLessThanOrEqual",
+            nvs_core_test_assert_less_than_or_equal::HELPER,
+            [true, true, false],
+        ),
+    ];
+
+    /// Each ordering member agrees with its operator below, at and above the
+    /// limit, for every number type, a `bool` and a `Comparable` object. A
+    /// `NaN` on either side fails all four. A pair with no order throws, and
+    /// the throw is not a failed assertion.
+    // covers: Core\Test::assertGreaterThan, Core\Test::assertGreaterThanOrEqual
+    // covers: Core\Test::assertLessThan, Core\Test::assertLessThanOrEqual
+    #[test]
+    fn ordering_members_pass_and_fail_at_the_boundary() {
+        type Side = fn() -> Value;
+        let mut ctx = Ctx::buffered();
+        // Each row is a value below the limit, the limit, and one above it.
+        let rows: [[Side; 3]; 5] = [
+            [|| Value::int(-1), || Value::int(0), || Value::int(1)],
+            [
+                || Value::uint(u64::MAX - 2),
+                || Value::uint(u64::MAX - 1),
+                || Value::uint(u64::MAX),
+            ],
+            [|| Value::float(0.5), || Value::int(1), || Value::float(1.5)],
+            // `bool` has two values, so the limit is `true` and nothing is above it.
+            [
+                || Value::bool(false),
+                || Value::bool(true),
+                || Value::bool(true),
+            ],
+            [
+                || crate::time::duration_of(1),
+                || crate::time::duration_of(2),
+                || crate::time::duration_of(3),
+            ],
+        ];
+        for (name, member, holds) in ORDERING {
+            for (row, sides) in rows.iter().enumerate() {
+                for (at, side) in sides.iter().enumerate() {
+                    let at = if row == 3 { at.min(1) } else { at };
+                    let answered = judged(&mut ctx, member, &[side(), sides[1]()]);
+                    assert_eq!(
+                        answered.is_ok(),
+                        holds[at],
+                        "{name}, row {row}: {answered:?}"
+                    );
+                }
+            }
+            for (actual, limit) in [(f64::NAN, 1.0), (1.0, f64::NAN), (f64::NAN, f64::NAN)] {
+                judged(
+                    &mut ctx,
+                    member,
+                    &[Value::float(actual), Value::float(limit)],
+                )
+                .expect_err("`NaN` has no order");
+            }
+            let why = judged(&mut ctx, member, &[Value::text("a"), Value::text("b")])
+                .expect_err("two strings have no order");
+            assert!(
+                why.starts_with("no ordering for a `string` against a `string`"),
+                "{why}"
+            );
+        }
+    }
+
+    /// A failed ordering member names both values by parameter, so a reader
+    /// sees by how much the check missed.
+    // covers: Core\Test::assertGreaterThan, Core\Test::assertGreaterThanOrEqual
+    // covers: Core\Test::assertLessThan, Core\Test::assertLessThanOrEqual
+    #[test]
+    fn ordering_members_show_both_values() {
+        let mut ctx = Ctx::buffered();
+        for (name, member, [below, ..]) in ORDERING {
+            let (actual, limit) = if below { (9, 7) } else { (7, 9) };
+            let why = judged(&mut ctx, member, &[Value::int(actual), Value::int(limit)])
+                .expect_err("the pair is on the wrong side of the limit");
+            assert_eq!(
+                why,
+                format!("Core\\Test::{name} failed: `$actual` is {actual}, `$limit` is {limit}")
+            );
+        }
+    }
+
+    /// The four ordering rows take one type variable twice and then the
+    /// options bag, with the second operand named `$limit`.
+    #[test]
+    fn every_ordering_member_takes_one_type_and_a_limit() {
+        for (name, ..) in ORDERING {
+            let method = CLASS
+                .methods
+                .iter()
+                .find(|method| method.name == name)
+                .unwrap_or_else(|| panic!("`{name}` is registered"));
+            assert_eq!(method.names, &["actual", "limit"], "`{name}`");
+            assert!(
+                matches!(
+                    method.params,
+                    [CoreTy::Var("T"), CoreTy::Var("T"), CoreTy::Options(_)]
+                ),
+                "`{name}` should bind both operands to one type variable"
+            );
         }
     }
 
