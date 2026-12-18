@@ -26,7 +26,7 @@ stages:
     context: [website/src/content/docs/tools/debug-viewer/index.mdx, website/src/content/docs/tools/editor/index.mdx]
   - id: 6
     title: "the goal is verified once, and every failure is fixed"
-    status: open
+    status: done
     gate: true
 checks:
   - id: services
@@ -410,44 +410,44 @@ is deleted*.
 
 ### 6. the goal is verified once, and every failure is fixed
 
-- [ ] Run the check the pack names for this stage. At a full gate it is `looper verify`, and at a close a build and this goal's tests, by name.
-- [ ] Only if it is red: fix every failure it names in one pass, never deleting or loosening a test. Then run it once more, and it is green.
+- [x] Run the check the pack names for this stage. At a full gate it is `looper verify`, and at a close a build and this goal's tests, by name.
+- [x] Only if it is red: fix every failure it names in one pass, never deleting or loosening a test. Then run it once more, and it is green.
 
 ## Handoff
 
 ### State
 
-Stages 1 to 5 are done. Stage 5 kept the WIP commit `25ac5796fa`: its attack tests
-`nvs_debug_list_sends_no_token_to_an_address_a_project_names` and
-`nvs_debug_open_opens_no_address_a_project_names` pass, and clippy is clean. `bun nv proofs --gate
---goal viewer-finds-services` names nothing, and `bun nv site --check stale changes review prose`
-is green. The newcomer review of the two pages, `changes.json` and the three `about.md` files it
-touched is done and stamped. The older sections of both pages had findings outside this goal
-(spool, ALPN, code lens defined late). They were left as they are.
+Every stage is done, and `bun nv close --goal viewer-finds-services` is green. The build, clippy,
+`cargo test --test debug_viewer` (28), `the_request_set_has_no_debug_viewer_request`, the headless
+tier (438) and the host tier (18) are green.
 
-The extension finds the service through `nvs debug list --json`
-(`editors/vscode/src/debugviewer.ts`, `list`), and `editors/vscode/src/debugpick.ts` chooses the row
-(`choose`, `serves`, `fromLink`, `keyOf`). The `$(pulse) Debug` status bar item, the quick pick, the
-pasted link in `SecretStorage` and its `401` probe are in `debugviewer.ts`. `install` no longer takes
-the language client. `test/debugviewer/pick.test.ts` covers the choice, and the headless tier is
-green (438 passing). The host test starts its service with `<workspace>/.debug-data` and no longer
-turns the server on. It was not run this session. `nvs/debugViewer` and `crates/nvs-lsp/src/debug_viewer.rs`
-are gone, and `the_request_set_has_no_debug_viewer_request` is green. The rule chapters were
-rendered again, and that also took earlier stages' fragment changes into `docs/rules/testing.md` and
-`config.md`.
+Stage 6's first host run found two failures. Both are fixed:
 
-The nightly `start_cost` failure (`a_cold_code_call_on_a_large_program_stays_within_its_counted_work`,
-4.0010 allocations per token over 4) tested `b0e86ef59c`. `4e44743ab8` on HEAD sets the bound to
-4.1, so it is fixed on disk.
+- The host test's `after` deleted `.debug-data` while `nvs debug` was still exiting, which is
+  `EPERM` on Windows. It now waits for the child's `exit` event.
+- The panel's frame was blocked (`ERR_BLOCKED_BY_RESPONSE` in the editor's log). `frame-ancestors
+  vscode-webview:` fails against the desktop editor's own window, `vscode-file://vscode-app`.
+  `CSP_EMBED` (`crates/nvs-cli/src/debug/listen.rs`) now names both. No web page has either
+  origin. `an_editor_frames_the_page_under_the_token_path_and_nothing_else` pins it, and
+  `rule:testing/the-viewer-is-framed-only-by-the-editor-under-a-token-path` says why. A `fixed`
+  entry in `changes.json` names it.
+
+The close also owed search questions for eight pages, written and stamped in
+`website/src/data/questions.json`. The newcomer reader of `changes.json` found nothing in this
+goal's entries. Its findings in older entries are in the backlog.
+
+The nightly `start_cost` failure tested `b0e86ef59c`. `4e44743ab8` on HEAD fixes it.
 
 ### Next
 
-Stage 6, the close (this goal is not the chain's full gate unless the pack says so): `cargo build`,
-`cargo clippy --all-targets -- -D warnings`, `cargo test --test debug_viewer`, `cargo test --test
-handshake the_request_set_has_no_debug_viewer_request`, `npm --prefix editors/vscode run
-test:headless`, then the host tier `npm --prefix editors/vscode run test:host`, the first run of the
-new host test (`editors/vscode/test/host/debugviewer.test.ts`). Then `bun nv close --goal
-viewer-finds-services`, which also checks the `nvs debug list` and `open` help `.out` files against
-the binary. No test is expected to go red.
+Nothing: the goal is reached. Nothing is expected to go red.
 
 ### Backlog
+
+- The newcomer reader found older `changes.json` entries hard to read. They are outside this goal:
+  the `require` fix after a restart, `Core\Router::url` with the method in a variable, the
+  `lock()`/`close()` entry, the idle connection order under the memory limit, and the `secret`
+  through `mixed` entry.
+- The panel's frame admits only the desktop editor's window. A web editor such as code-server has
+  an `https` top window, which the policy does not admit. This is untested; *Open Debug Viewer in
+  Browser* does not use the frame.

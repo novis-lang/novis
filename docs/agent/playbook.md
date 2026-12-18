@@ -1473,6 +1473,13 @@ session the bullets it ranks highest for the live goal, and names how many more 
 
 ## Writing a test case
 
+- **A host test that opens a webview with a frame greps the editor's log for
+  `ERR_BLOCKED_BY_RESPONSE`, because the extension host cannot see inside the frame.** In
+  `viewer-finds-services` stage 6, the debug viewer panel had opened empty in the desktop editor
+  since it was added, while its host test passed. `frame-ancestors vscode-webview:` failed against
+  the workbench's own `vscode-file://vscode-app` window, and only the log line named it. On Windows,
+  an `after` that kills a child also waits for its `exit` before it deletes the child's files. See
+  `editors/vscode/test/host/debugviewer.test.ts`.
 - **A commit that starts counting work some code already did runs every test that bounds that
   count.** In `edit-served-in-200ms`, a stage 7 commit made a reload's look count its reads, and
   `a_body_edit_hashes_only_the_file_it_changed` stayed red for three stages until the close ran

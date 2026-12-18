@@ -1383,25 +1383,47 @@
   },
   "/reference/cli/nvs-debug/": {
     "feature": "tools:cli/nvs-debug",
-    "hash": "d5b266140fb191da",
+    "hash": "6203072c90db5811",
     "questions": [
       "Read the saved request records into a database I can search",
       "Read the waiting request records once and exit, for a cron job",
       "Why does a second nvs debug exit with status 1?",
       "Is a password from a login form saved in the request record?",
       "Do I need --tail to see the server's own log lines?",
-      "Does a production record keep the value of a dump?"
+      "Why does the debug viewer address that nvs debug prints have no token?"
     ]
   },
   "/reference/cli/nvs-debug-link/": {
     "feature": "tools:cli/nvs-debug-link",
-    "hash": "fe51af5627e9664d",
+    "hash": "ea25f197b82df141",
     "questions": [
       "I lost the debug viewer link. How do I print it again?",
       "Get the debug viewer link as JSON for a script or an editor",
       "Check from a script whether nvs debug is running",
       "Why does printing the link fail when the debug port is 0?",
       "Print the viewer link for an nvs debug started with another address"
+    ]
+  },
+  "/reference/cli/nvs-debug-list/": {
+    "feature": "tools:cli/nvs-debug-list",
+    "hash": "a5ab04e847bba085",
+    "questions": [
+      "List every nvs debug running on my computer with its viewer link",
+      "How does the VS Code extension find the running debug viewer?",
+      "Why is the nvs debug inside my Docker container not on the list?",
+      "Why does a listed debug viewer address say it was not tested?",
+      "Get every running debug viewer as a JSON array for a script"
+    ]
+  },
+  "/reference/cli/nvs-debug-open/": {
+    "feature": "tools:cli/nvs-debug-open",
+    "hash": "d38f5641d3590426",
+    "questions": [
+      "Open the debug viewer in my browser without copying the token",
+      "Sign my browser in once for every debug viewer on my computer",
+      "Somebody saw my debug viewer link. How do I sign every browser out?",
+      "Why does nvs debug open exit with status 1 when several services run?",
+      "What does nvs debug open do over SSH, where no browser starts?"
     ]
   },
   "/reference/cli/nvs-debug-to-test/": {
@@ -1638,10 +1660,10 @@
   },
   "/reference/cli/the-debug-viewer/": {
     "feature": "tools:cli/the-debug-viewer",
-    "hash": "d1c4d059cb917603",
+    "hash": "d5d8499205f7d263",
     "questions": [
       "Which keys and pages does the debug viewer have?",
-      "Why does the debug viewer only open from the link nvs debug prints?",
+      "How does the debug viewer keep other accounts on my computer out?",
       "List the requests the server rejected, and see the reason for each",
       "See the scheduled jobs and the failed jobs of each queue",
       "Which outbound calls failed, and which server did they reach?",
@@ -1710,14 +1732,14 @@
   },
   "/reference/config/debug/": {
     "feature": "directive:debug.keep_temporary",
-    "hash": "c422e0be1d11373b",
+    "hash": "16cca78a8a6183f7",
     "questions": [
       "Keep temporary files after a script fails so I can inspect them",
       "Show my debug dumps at the bottom of the HTML page",
       "How long are saved records of requests and jobs kept before they are deleted?",
       "Let a developer read the debug records of a production server",
       "Use my own certificate and token for the debug viewer",
-      "Does a production server save the values of my debug dumps?"
+      "Set the address a browser uses for the debug viewer behind a proxy"
     ]
   },
   "/reference/config/deferred/": {
@@ -21466,12 +21488,12 @@
   },
   "/tools/debug-viewer/": {
     "feature": "tools/debug-viewer/index.mdx",
-    "hash": "1cd5b222167274d9",
+    "hash": "81ef79bb57dbad60",
     "questions": [
       "How do I see the requests my development server handled?",
       "Which queries did one request run, and how long did each take?",
       "See the emails my program sent during development without sending them",
-      "See the calls to databases, Redis, LDAP and other servers",
+      "Open the debug viewer of a Novis server running in a Docker container",
       "How do I debug requests on my production server from my own computer?",
       "Record the headers and bodies of production requests for a few minutes"
     ]
@@ -21490,12 +21512,12 @@
   },
   "/tools/editor/": {
     "feature": "tools/editor/index.mdx",
-    "hash": "da1036f58085d4bc",
+    "hash": "616f6f51aaf54996",
     "questions": [
       "Install the Novis extension from the Marketplace, Open VSX or a .vsix file",
       "Which quick fixes and code actions does the editor offer?",
       "Move a class to another namespace by renaming it or dragging its file",
-      "Grey out and delete the code that nothing uses",
+      "Open the debug viewer from the VS Code status bar without a Novis file",
       "Why does the editor show E0658 when my namespace has no grant?",
       "Why does completion not suggest a class from another namespace?"
     ]
