@@ -295,8 +295,26 @@ misspelt name would otherwise fail only when the test runs, and a class nothing 
 assertion that can never pass. The parameter stays a `string`, since `C::class` is one
 ([`types/class-reference`](types.md#types-class-reference)), so the check is made at the argument.
 
-The roster is wide on purpose. Ranking the right member by the subject's type at the call site is
-the language server's job, and not a reason to reshape the API into a chain.
+**A question with a common name has a member, so a failure prints the values it judged.** An
+`assertTrue($a > $b)` can only say that a `bool` was `false`.
+
+- `assertFalse`, `assertNotNull`, `assertNotSame` and `assertNotEquals` each negate one member and
+  take its operands. The last two record no comparison for an editor, because their two values are
+  the same. `assertNotNull` does not narrow its argument ([`types/narrowing`](types.md#types-narrowing)).
+- `assertGreaterThan`, `assertGreaterThanOrEqual`, `assertLessThan` and `assertLessThanOrEqual` use
+  the operator's own order. A pair `<` cannot order is an error at the arguments, by the operator's
+  own check and not by a second list of ordered types. Two objects of different run-time classes
+  throw a `LogicError` ([`classes/comparable-is-same-class-only`](classes.md#classes-comparable-is-same-class-only)).
+- `assertContainsText` and `assertNotContainsText` match as `Core\Str::contains` does. An empty
+  `$needle` fails both, because every string contains it and the check would check nothing.
+- `assertHasText` and `assertNoText` take a `?string`. `null`, an empty string and a string of only
+  Unicode white space are no text, because a heading of non-breaking spaces looks empty on a screen.
+
+The text members accept `tainted`, which is what page text is. They refuse `secret`, because a failure
+prints its subject and a test report is a sink ([`security/secret-sinks-refuse`](security.md#security-secret-sinks-refuse)).
+
+The roster is wide on purpose, and completion lists every member of it. Its size is not a reason to
+reshape the API into a chain.
 
 **Declined:**
 - **A fluent matcher chain** (`Core\Test::that($actual)->equals($expected)`). A chain's one
@@ -310,6 +328,13 @@ the language server's job, and not a reason to reshape the API into a chain.
   its matchers correctly, and it buys not repeating the subject across consecutive lines at the cost
   of two ways to assert about an array and a boundary between them to defend forever. Each repeated
   line also carries its own failure location.
+- **`assertAtLeast` and `assertAtMost` as the only ordering members.** A strict `>` on a `float` has
+  no form in them. The four names are the ones PHPUnit uses, so a programmer already knows them.
+- **An `assertEmpty` for arrays.** `assertCount($a, 0)` reads plainly and prints the count.
+- **`assertStartsWith`, `assertEndsWith`, `assertMatchesRegex` and `assertArrayHasKey`.**
+  `assertContainsText` and `assertTrue` cover them until a need is counted.
+- **`assertNotNull` narrowing its argument.** That is a checker mechanism for every call that throws,
+  and not a property of one assertion.
 
 <sub>See also [`testing/failure-ledger`](testing.md#testing-failure-ledger), [`testing/runner-is-strict`](testing.md#testing-runner-is-strict), [`testing/inline-snapshots`](testing.md#testing-inline-snapshots).</sub>
 

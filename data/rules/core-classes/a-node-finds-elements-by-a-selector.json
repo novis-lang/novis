@@ -1,0 +1,15 @@
+{
+  "title": "`Core\\Xml\\Node` finds elements by a closed subset of CSS selectors, and a malformed literal selector does not compile",
+  "status": "shipped",
+  "seeAlso": [
+    "core-classes/html-parsing",
+    "core-classes/xml-tree-and-stream",
+    "core-classes/regex-compile-time-tiering",
+    "expressions/intrinsic-list-is-closed"
+  ],
+  "guardedBy": [
+    "crates/nvs-stdlib/src/xml/selector.rs",
+    "crates/nvs-stdlib/src/xml.rs",
+    "crates/nvs-types/tests/intrinsics.rs"
+  ]
+}

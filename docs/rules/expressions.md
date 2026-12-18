@@ -804,6 +804,9 @@ Adding an entry is a compiler change with a fixture. Each row names its owner, t
 literal argument is read against, and what preparation produces — so the roster and the validation
 that runs over it stay one artefact rather than two lists to keep in step.
 
+`Core\Xml\Node::find` and `::findAll` are two of the rows. Their grammar is the selector subset of
+[`core-classes/a-node-finds-elements-by-a-selector`](core-classes.md#core-classes-a-node-finds-elements-by-a-selector), read by the parser the call itself runs.
+
 A closed set is what makes [`expressions/preparation-preserves-behaviour`](expressions.md#expressions-preparation-preserves-behaviour) enforceable: every row
 can be tested against its runtime twin, because the rows are enumerable.
 

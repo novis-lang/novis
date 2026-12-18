@@ -28,6 +28,7 @@
     "core-classes/html-sanitize",
     "core-classes/html-attributes",
     "core-classes/html-parsing",
+    "core-classes/a-node-finds-elements-by-a-selector",
     "core-classes/markdown-to-html",
     "core-classes/markdown-cost",
     "core-classes/markdown-chunks",

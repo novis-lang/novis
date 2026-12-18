@@ -1,5 +1,6 @@
 //! The CSS selector subset `Core\Xml\Node::find` and `::findAll` read, and the
-//! one walk those two and `::textContent` make over a subtree.
+//! one walk those two and `::textContent` make over a subtree:
+//! `rule:core-classes/a-node-finds-elements-by-a-selector`.
 //!
 //! # The grammar
 //!
