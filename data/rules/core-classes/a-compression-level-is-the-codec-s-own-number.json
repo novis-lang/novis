@@ -1,13 +1,13 @@
 {
   "title": "A compression level is the codec's own number, checked against the codec's own range",
-  "status": "designed",
+  "status": "shipped",
   "seeAlso": [
     "core-classes/decompression-bound",
     "core-classes/zip-is-written-as-a-stream",
     "programs/memory-priority"
   ],
   "guardedBy": [
-    "crates/nvs-stdlib/src/compress.rs"
-  ],
-  "goal": "zip-writer"
+    "crates/nvs-stdlib/src/compress.rs",
+    "tests/conformance/core/compress-a-level-is-the-codec-s-own-number.nvst"
+  ]
 }

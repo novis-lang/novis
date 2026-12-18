@@ -1,0 +1,80 @@
+--TEST--
+A compression level is the codec's own number, checked against the codec's own range — `rule:core-classes/a-compression-level-is-the-codec-s-own-number`
+--FILE--
+<?nvs
+// covers: Core\Compress::compress, Core\Compress::compressor
+// Each codec at the lowest and highest level of its range round-trips, a
+// call with no level writes the bytes its default level writes, and a level
+// outside the range throws a `RuntimeError` that names the range.
+string $text = Core\Str::repeat("the quick brown fox jumps over the lazy dog\n", 256);
+bytes $payload = $text as bytes;
+Core\Compress::Codec $gzip = Core\Compress::Codec::Gzip;
+Core\Compress::Codec $brotli = Core\Compress::Codec::Brotli;
+Core\Compress::Codec $zstd = Core\Compress::Codec::Zstd;
+
+int $same = 0;
+array<uint> $gzipLevels = [0, 9];
+foreach ($gzipLevels as uint $level) {
+    bytes $frame = Core\Compress::compress($payload, $gzip, $level);
+    if (Core\Hash::equals(Core\Compress::decompress($frame, $gzip), $payload)) {
+        $same = $same + 1;
+    }
+}
+array<uint> $brotliLevels = [0, 11];
+foreach ($brotliLevels as uint $quality) {
+    bytes $packed = Core\Compress::compress($payload, $brotli, $quality);
+    if (Core\Hash::equals(Core\Compress::decompress($packed, $brotli), $payload)) {
+        $same = $same + 1;
+    }
+}
+bytes $fast = Core\Compress::compress($payload, $zstd, 1);
+if (Core\Hash::equals(Core\Compress::decompress($fast, $zstd), $payload)) {
+    $same = $same + 1;
+}
+echo "round trips: ", $same, "\n";
+
+// Level 0 stores the data, so its frame is larger than level 9's.
+bytes $stored = Core\Compress::compress($payload, $gzip, 0);
+bytes $smallest = Core\Compress::compress($payload, $gzip, 9);
+echo Core\Bytes::length($stored) > Core\Bytes::length($smallest) ? "0 is larger than 9" : "0 is not larger", "\n";
+
+// No level is the default level: 6 for gzip and 5 for brotli.
+echo Core\Hash::equals(Core\Compress::compress($payload, $gzip), Core\Compress::compress($payload, $gzip, 6))
+    ? "gzip default is 6"
+    : "gzip default differs", "\n";
+echo Core\Hash::equals(Core\Compress::compress($payload, $brotli), Core\Compress::compress($payload, $brotli, 5))
+    ? "brotli default is 5"
+    : "brotli default differs", "\n";
+
+// A compressor keeps its level, and `finish` writes what `compress` writes.
+Core\Compress\Compressor $stream = Core\Compress::compressor($gzip, 1);
+$stream->add($text);
+echo Core\Hash::equals($stream->finish(), Core\Compress::compress($payload, $gzip, 1))
+    ? "stream agrees at 1"
+    : "stream differs", "\n";
+
+// A level outside the range throws, from both methods.
+try {
+    Core\Compress::compress($payload, $gzip, 10);
+} catch (RuntimeError $e) {
+    echo "gzip 10: ", Core\Str::contains($e->message, "from 0 to 9") ? "names the range" : $e->message, "\n";
+}
+try {
+    Core\Compress::compress($payload, $brotli, 12);
+} catch (RuntimeError $e) {
+    echo "brotli 12: ", Core\Str::contains($e->message, "from 0 to 11") ? "names the range" : $e->message, "\n";
+}
+try {
+    Core\Compress::compressor($zstd, 3);
+} catch (RuntimeError $e) {
+    echo "zstd 3: ", Core\Str::contains($e->message, "only level 1") ? "names the range" : $e->message, "\n";
+}
+--EXPECT--
+round trips: 5
+0 is larger than 9
+gzip default is 6
+brotli default is 5
+stream agrees at 1
+gzip 10: names the range
+brotli 12: names the range
+zstd 3: names the range

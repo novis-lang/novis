@@ -1,11 +1,22 @@
 //! `Core\Compress` — the codec class, and the decompression bound that
-//! cannot be switched off (`rule:core-classes/decompression-bound`). Every
-//! compressor here runs at its codec's default level: deflate's 6, brotli's
-//! quality 5 with a 22-bit window, and `ruzstd`'s `Fastest`. A level a program
-//! names is the codec's own number in the codec's own range
-//! (`rule:core-classes/a-compression-level-is-the-codec-s-own-number`), a
-//! designed rule whose parameter goal `zip-writer` adds, and those defaults
-//! are what a call that names no level keeps.
+//! cannot be switched off (`rule:core-classes/decompression-bound`). A level
+//! a program names is the codec's own number in the codec's own range
+//! (`rule:core-classes/a-compression-level-is-the-codec-s-own-number`), and a
+//! call that names none runs at the level each encoder ran at before the
+//! parameter existed: deflate's 6, brotli's quality 5 and `ruzstd`'s
+//! `Fastest`. Brotli's window is 22 bits at every level.
+//!
+//! **What a level spends** (`rule:programs/memory-priority`), per call and
+//! charged to the request, measured as the request's peak while 4 MiB of text
+//! is compressed, less the output: deflate 1 about 1.5 MB and deflate 9 about
+//! 0.9 MB, most of it the output buffer's growth. Brotli 5 about 30 MB, which
+//! grows with the input until the 4 MiB window is full (12 MB at 256 KiB).
+//! Brotli 11 about 72 to 77 MB at every input size, because its matcher's
+//! tables are sized by the window and not by the input. That is the
+//! program's choice per call, and a request whose `[limits] memory` is below
+//! it fails at the limit like any other allocation.
+//! `the_encoder_peaks_at_brotli_5_and_11_and_deflate_1_and_9_stay_under_the_recorded_figures`
+//! holds each figure.
 //!
 //! **Why this is Tier 0 rather than a sandboxed component.** What a compressed
 //! input can do to a server is *policy*, and policy must be non-optional
@@ -258,9 +269,13 @@ pub(crate) const CLASS: CoreClass = CoreClass {
     methods: &[
         CoreMethod {
             name: "compress",
-            names: &["data", "codec"],
-            params: &[CoreTy::Union(COMPRESS_DATA), CoreTy::Enum(CODEC_NAME)],
-            defaults: &[],
+            names: &["data", "codec", "level"],
+            params: &[
+                CoreTy::Union(COMPRESS_DATA),
+                CoreTy::Enum(CODEC_NAME),
+                CoreTy::Nullable(&CoreTy::Uint),
+            ],
+            defaults: &[Const::Null],
             return_ty: CoreTy::Bytes,
             text: TextOrigin::Derived,
             symbol: "nvs_core_compress_compress",
@@ -286,9 +301,9 @@ pub(crate) const CLASS: CoreClass = CoreClass {
         },
         CoreMethod {
             name: "compressor",
-            names: &["codec"],
-            params: &[CoreTy::Enum(CODEC_NAME)],
-            defaults: &[],
+            names: &["codec", "level"],
+            params: &[CoreTy::Enum(CODEC_NAME), CoreTy::Nullable(&CoreTy::Uint)],
+            defaults: &[Const::Null],
             return_ty: CoreTy::Instance(COMPRESSOR_NAME),
             text: TextOrigin::Unmarked,
             symbol: "nvs_core_compress_compressor",
@@ -331,10 +346,28 @@ const COMPRESS_DOC: MethodDoc = MethodDoc {
                    over a network.",
             shape: &[],
         },
+        LEVEL_PARAM,
     ],
     ret: "The compressed data, as `bytes`. Compressing has no size limit, because the output is \
           never much larger than the input.",
-    errors: &[],
+    errors: &[LEVEL_ERROR],
+};
+
+/// The `$level` parameter of `compress` and `compressor`, written once for both
+/// cards — `rule:core-classes/a-compression-level-is-the-codec-s-own-number`.
+const LEVEL_PARAM: ParamDoc = ParamDoc {
+    name: "level",
+    desc: "The compression level, as the codec's own tools number it. `Gzip`, `Zlib` and \
+           `Deflate` take `0` to `9`, as in `gzip -9`. `Brotli` takes `0` to `11`. `Zstd` takes \
+           `1`. A higher level makes smaller output and takes longer. `null` uses the default: \
+           `6` for the deflate formats, `5` for `Brotli` and `1` for `Zstd`.",
+    shape: &[],
+};
+
+/// The error a level outside its codec's range throws, for both cards.
+const LEVEL_ERROR: ErrorDoc = ErrorDoc {
+    error: "RuntimeError",
+    desc: "`$level` is outside the range of `$codec`. The message names the range.",
 };
 
 /// `Core\Compress::decompress`'s reference card — `rule:core-api/reference-card`.
@@ -386,14 +419,18 @@ const DECOMPRESS_DOC: MethodDoc = MethodDoc {
 const COMPRESSOR_DOC: MethodDoc = MethodDoc {
     short: "Starts a compression in the format `$codec` that you feed in parts. It returns a \
             `Core\\Compress\\Compressor`. Call `add` to add data and `finish` to get the result.",
-    params: &[ParamDoc {
-        name: "codec",
-        desc: "The format to write, any `Core\\Compress::Codec` case. It cannot change while the \
-               stream is open, because one compressed result has one format.",
-        shape: &[],
-    }],
-    ret: "A new, open stream with no data in it yet.",
-    errors: &[],
+    params: &[
+        ParamDoc {
+            name: "codec",
+            desc: "The format to write, any `Core\\Compress::Codec` case. It cannot change while \
+                   the stream is open, because one compressed result has one format.",
+            shape: &[],
+        },
+        LEVEL_PARAM,
+    ],
+    ret: "A new, open stream with no data in it yet. `finish` compresses at the level you give \
+          here.",
+    errors: &[LEVEL_ERROR],
 };
 
 /// `Core\Compress::decompressor`'s reference card — `rule:core-api/reference-card`.
@@ -432,10 +469,11 @@ pub(crate) const COMPRESSOR_NAME: &str = r"Core\Compress\Compressor";
 
 /// The incremental compressing half — `deflate_init` and `deflate_add`.
 ///
-/// Three slots and two members. `codec` is the [`CODEC`] case the stream was
+/// Four slots and two members. `codec` is the [`CODEC`] case the stream was
 /// opened with, as the integer the enum already is; `chunks` is every buffer
 /// `add` has been handed, in order; `open` is `false` once `finish` has
-/// answered. This module's own docs say why the state is the chunks rather than
+/// answered; `level` is the level `finish` compresses at, resolved when the
+/// stream was opened. This module's own docs say why the state is the chunks rather than
 /// a coder, why this is a class of its own beside [`DECOMPRESSOR`], and what
 /// either one spends.
 ///
@@ -472,7 +510,7 @@ pub(crate) const COMPRESSOR: CoreClass = CoreClass {
             doc: Some(&COMPRESSOR_FINISH_DOC),
         },
     ],
-    slots: &["codec", "chunks", "open"],
+    slots: &["codec", "chunks", "open", "level"],
     constants: &[],
 };
 
@@ -512,7 +550,7 @@ pub(crate) const DECOMPRESSOR_NAME: &str = r"Core\Compress\Decompressor";
 
 /// The incremental decompressing half — `inflate_init` and `inflate_add`.
 ///
-/// [`COMPRESSOR`]'s three slots and two more: `maxBytes` and `maxRatio` are the
+/// [`COMPRESSOR`]'s first three slots and two more: `maxBytes` and `maxRatio` are the
 /// [`Bound`] this stream was opened under, already resolved against the
 /// operator's ceiling, so `finish` measures the whole stream against the numbers
 /// the opening fixed and no later configuration read can raise them.
@@ -802,6 +840,77 @@ impl Codec {
             Self::Zstd => "Zstd",
         }
     }
+
+    /// The lowest and highest level the case takes, as its own tools number
+    /// them — `rule:core-classes/a-compression-level-is-the-codec-s-own-number`.
+    ///
+    /// Zstd's range is `1` alone because `ruzstd` implements only `Fastest`;
+    /// when it implements more, this row grows and no call changes.
+    pub(crate) const fn levels(self) -> (u32, u32) {
+        match self {
+            Self::Gzip | Self::Zlib | Self::Deflate => (0, 9),
+            Self::Brotli => (0, 11),
+            Self::Zstd => (1, 1),
+        }
+    }
+
+    /// The level a call that names none runs at: the level each encoder ran
+    /// at before the parameter existed, so such a call writes the same bytes.
+    pub(crate) const fn default_level(self) -> u32 {
+        match self {
+            Self::Gzip | Self::Zlib | Self::Deflate => 6,
+            Self::Brotli => 5,
+            Self::Zstd => 1,
+        }
+    }
+
+    /// `asked` checked against [`Codec::levels`], with `None` as
+    /// [`Codec::default_level`].
+    ///
+    /// # Errors
+    ///
+    /// A `RuntimeError` naming the codec and its range for a level outside it.
+    /// A clamp would give the program a level it did not ask for.
+    pub(crate) fn level(self, asked: Option<u64>, member: &str) -> Result<u32, Fault> {
+        let Some(asked) = asked else {
+            return Ok(self.default_level());
+        };
+        let (low, high) = self.levels();
+        match u32::try_from(asked) {
+            Ok(level) if (low..=high).contains(&level) => Ok(level),
+            _ => {
+                let range = if low == high {
+                    format!("takes only level {low}")
+                } else {
+                    format!("takes a level from {low} to {high}")
+                };
+                Err(Fault::thrown(format!(
+                    "{member}: `Core\\Compress::Codec::{}` {range}, and {asked} is outside it",
+                    self.spelled()
+                )))
+            }
+        }
+    }
+}
+
+/// The `?uint $level` in slot `index` as [`Codec::level`] resolves it.
+///
+/// # Errors
+///
+/// [`Codec::level`]'s, and a [`Fault::fatal`] for a slot that is neither
+/// `null` nor a `uint`, unreachable from source where the parameter's type is
+/// `?uint`.
+fn level_of(args: &[Value], index: usize, codec: Codec, member: &str) -> Result<u32, Fault> {
+    if args[index].tag() == Some(nvs_runtime::Tag::Null) {
+        return codec.level(None, member);
+    }
+    let asked = args[index].as_uint().ok_or_else(|| {
+        Fault::fatal(format!(
+            "{member} expected a `?uint` for `$level`, got tag {}",
+            args[index].tag_byte()
+        ))
+    })?;
+    codec.level(Some(asked), member)
 }
 
 /// [`CODEC`]'s ordinal `raw` as a [`Codec`], or `None` for an integer no case
@@ -881,12 +990,13 @@ fn uint_of(args: &[Value], index: usize, member: &str, position: &str) -> Result
 /// of [`compress_polled`].
 #[cfg(test)]
 pub(crate) fn compress_to(codec: Codec, data: &[u8]) -> Result<Vec<u8>, Fault> {
-    encode(codec, Polled::new(data, None))
+    encode(codec, codec.default_level(), Polled::new(data, None))
 }
 
-/// `data` compressed under `codec`, polling the request's deadline every
-/// [`POLL_EVERY`] octets of input. A passed deadline is the CPU or wall-time
-/// `FATAL`, naming `member`.
+/// `data` compressed under `codec` at `level`, polling the request's deadline
+/// every [`POLL_EVERY`] octets of input. A passed deadline is the CPU or
+/// wall-time `FATAL`, naming `member`. `level` is one [`Codec::level`]
+/// resolved.
 ///
 /// Every backend here is driven whole rather than incrementally, for a
 /// `bytes` or `string` argument: the input is already a value the request
@@ -895,10 +1005,11 @@ pub(crate) fn compress_to(codec: Codec, data: &[u8]) -> Result<Vec<u8>, Fault> {
 pub(crate) fn compress_polled(
     ctx: &Ctx,
     codec: Codec,
+    level: u32,
     data: &[u8],
     member: &str,
 ) -> Result<Vec<u8>, Fault> {
-    let out = encode(codec, Polled::new(data, Some(ctx)))?;
+    let out = encode(codec, level, Polled::new(data, Some(ctx)))?;
     nvs_runtime::poll_deadline(ctx, member)?;
     Ok(out)
 }
@@ -941,25 +1052,26 @@ impl<R: Read> Read for Polled<'_, R> {
     }
 }
 
-/// The encoders behind [`compress_polled`], over `data`.
-fn encode<R: Read>(codec: Codec, data: R) -> Result<Vec<u8>, Fault> {
+/// The brotli encoder's window, as a power of two: 4 MiB at every level.
+const BROTLI_WINDOW: u32 = 22;
+
+/// The encoders behind [`compress_polled`], over `data`, at `level`.
+///
+/// `level` is one [`Codec::level`] resolved, so it is inside the case's range.
+/// Brotli's window is 22 bits at every level, so a level moves the encoder's
+/// work and never the window a decoder must hold.
+fn encode<R: Read>(codec: Codec, level: u32, data: R) -> Result<Vec<u8>, Fault> {
     let mut out = Vec::new();
+    let deflate = flate2::Compression::new(level);
     let wrote = match codec {
-        Codec::Gzip => {
-            flate2::read::GzEncoder::new(data, flate2::Compression::default()).read_to_end(&mut out)
-        }
-        Codec::Zlib => flate2::read::ZlibEncoder::new(data, flate2::Compression::default())
-            .read_to_end(&mut out),
-        Codec::Deflate => flate2::read::DeflateEncoder::new(data, flate2::Compression::default())
-            .read_to_end(&mut out),
+        Codec::Gzip => flate2::read::GzEncoder::new(data, deflate).read_to_end(&mut out),
+        Codec::Zlib => flate2::read::ZlibEncoder::new(data, deflate).read_to_end(&mut out),
+        Codec::Deflate => flate2::read::DeflateEncoder::new(data, deflate).read_to_end(&mut out),
         Codec::Brotli => {
-            // Quality 5 and a 22-bit window: the default quality 11 is roughly
-            // an order of magnitude slower to encode for a few percent of size,
-            // which is latency against memory footprint and not a close call
-            // on a request path.
-            brotli::CompressorReader::new(data, 4096, 5, 22).read_to_end(&mut out)
+            brotli::CompressorReader::new(data, 4096, level, BROTLI_WINDOW).read_to_end(&mut out)
         }
         Codec::Zstd => {
+            // `1` is the only level the range lets through, and it is `Fastest`.
             out = ruzstd::encoding::compress_to_vec(
                 data,
                 ruzstd::encoding::CompressionLevel::Fastest,
@@ -1208,10 +1320,11 @@ fn encode_source(
     ctx: &mut Ctx,
     source: Value,
     codec: Codec,
+    level: u32,
     member: &'static str,
 ) -> Result<Vec<u8>, Fault> {
     let mut reader = crate::byte_source::Reader::open(ctx, source, member)?;
-    let out = encode(codec, &mut reader);
+    let out = encode(codec, level, &mut reader);
     reader.close()?;
     nvs_runtime::poll_deadline(ctx, member)?;
     out
@@ -1389,20 +1502,23 @@ fn built(codec: Codec, source: Box<dyn Read>, member: &str) -> Result<Box<dyn Re
 // ============================================================================
 
 nvs_runtime::nvs_helper! {
-    /// `Core\Compress::compress(Core\Bytes::Source|string|Core\Bytes::Chunks $data, Codec $codec): bytes`
-    /// — a file, a part, a body stream or chunks read forward one chunk at a
-    /// time — replacing `gzencode`, `gzcompress`, `gzdeflate` and `zlib_encode`.
+    /// `Core\Compress::compress(Core\Bytes::Source|string|Core\Bytes::Chunks $data, Codec $codec,
+    /// ?uint $level = null): bytes` — a file, a part, a body stream or chunks
+    /// read forward one chunk at a time — replacing `gzencode`, `gzcompress`,
+    /// `gzdeflate` and `zlib_encode`.
     ///
-    /// Total for every input and every case, which is why the card carries no
-    /// errors: a compressor's output is bounded by its input, so there is
-    /// nothing here for a bound to be about.
-    fn nvs_core_compress_compress(ctx, args: [2]) {
+    /// Total for every input and every case: a compressor's output is bounded
+    /// by its input, so there is nothing here for a bound to be about. The one
+    /// throw is a level outside the codec's range, judged before the source is
+    /// opened.
+    fn nvs_core_compress_compress(ctx, args: [3]) {
         let codec = codec_of(args, 1, "compress")?;
         let member = "Core\\Compress::compress()";
+        let level = level_of(args, 2, codec, member)?;
         // `bytes` and a `string` are compressed where they are.
         let out = match args[0].as_bytes().or_else(|| args[0].as_str_bytes()) {
-            Some(data) => compress_polled(ctx, codec, data, member)?,
-            None => encode_source(ctx, args[0], codec, member)?,
+            Some(data) => compress_polled(ctx, codec, level, data, member)?,
+            None => encode_source(ctx, args[0], codec, level, member)?,
         };
         Ok(Value::bytes(NvsStr::new(&out)))
     }
@@ -1449,6 +1565,29 @@ const CHUNKS_SLOT: usize = 1;
 
 /// Either stream class's `open` slot, by index.
 const OPEN_SLOT: usize = 2;
+
+/// [`COMPRESSOR`]'s `level` slot, by index.
+const LEVEL_SLOT: usize = 3;
+
+/// The level in a compressor's `level` slot, checked again against `codec`.
+///
+/// # Errors
+///
+/// A [`Fault::fatal`] for a slot holding anything but a level of `codec`:
+/// `compressor` is this slot's only writer, and it writes a level it resolved.
+fn level_slot(receiver: *mut ObjHeader, codec: Codec) -> Result<u32, Fault> {
+    let held = crate::instance::slot(receiver, LEVEL_SLOT).as_uint();
+    let (low, high) = codec.levels();
+    held.and_then(|level| u32::try_from(level).ok())
+        .filter(|level| (low..=high).contains(level))
+        .ok_or_else(|| {
+            Fault::fatal(format!(
+                "{COMPRESSOR_NAME}::finish found no level of `Core\\Compress::Codec::{}` in its \
+                 `level` slot",
+                codec.spelled()
+            ))
+        })
+}
 
 /// [`DECOMPRESSOR`]'s `maxBytes` slot, by index.
 const MAX_BYTES_SLOT: usize = 3;
@@ -1598,20 +1737,28 @@ fn bound_slot(receiver: *mut ObjHeader, slot: usize, member: &str) -> Result<u64
 }
 
 nvs_runtime::nvs_helper! {
-    /// `Core\Compress::compressor(Codec $codec): Compress\Compressor` —
+    /// `Core\Compress::compressor(Codec $codec, ?uint $level = null): Compress\Compressor` —
     /// replacing `deflate_init`, and the whole of PHP's deflate context.
     ///
-    /// Takes the same `Core\Compress::Codec` [`nvs_core_compress_compress`] does, and
-    /// fixes it for the stream's life: a frame is one format, so there is
-    /// nothing a later `add` could choose.
-    fn nvs_core_compress_compressor(_ctx, args: [1]) {
+    /// Takes the same `Core\Compress::Codec` and level [`nvs_core_compress_compress`]
+    /// does, and fixes both for the stream's life: a frame is one format, so
+    /// there is nothing a later `add` could choose.
+    fn nvs_core_compress_compressor(_ctx, args: [2]) {
         // The ordinal rather than the decoded case, since a slot holds values
         // Novis holds — but decoded first, so a bad one is refused here rather
-        // than at whichever `add` happens to read it back.
-        let _ = codec_of(args, 0, "compressor")?;
+        // than at whichever `add` happens to read it back. The level is
+        // resolved here too, so an out-of-range one throws at the opening and
+        // the slot holds the number `finish` runs at.
+        let codec = codec_of(args, 0, "compressor")?;
+        let level = level_of(args, 1, codec, "Core\\Compress::compressor()")?;
         Ok(crate::instance::build(
             &COMPRESSOR,
-            [args[0], Value::array(NvsArray::new()), Value::bool(true)],
+            [
+                args[0],
+                Value::array(NvsArray::new()),
+                Value::bool(true),
+                Value::uint(u64::from(level)),
+            ],
         ))
     }
 }
@@ -1661,6 +1808,7 @@ nvs_runtime::nvs_helper! {
     /// [`nvs_core_compress_compress`] would over the concatenation.
     fn nvs_core_compress_compressor_finish(ctx, args: [1]) {
         let (receiver, codec) = open_stream(args[0], &COMPRESSOR, "finish")?;
+        let level = level_slot(receiver, codec)?;
         let data = concatenated(receiver, &COMPRESSOR, "finish")?;
         close(receiver);
         let Some(data) = data else {
@@ -1669,6 +1817,7 @@ nvs_runtime::nvs_helper! {
         Ok(Value::bytes(NvsStr::new(&compress_polled(
             ctx,
             codec,
+            level,
             &data,
             "Core\\Compress\\Compressor::finish()",
         )?)))
@@ -2745,4 +2894,161 @@ mod tests {
         }
         release(vec![file]);
     }
+
+    /// Text that compresses but not to nothing, for the level cases: words
+    /// drawn from a short list by a fixed sequence, so each level writes a
+    /// different frame.
+    fn wordy(len: usize) -> Vec<u8> {
+        const WORDS: [&str; 8] = [
+            "alpha ", "beta ", "gamma ", "delta ", "kilo ", "lima ", "x ", "\n",
+        ];
+        let mut out = Vec::with_capacity(len + 8);
+        let mut n: u32 = 7;
+        while out.len() < len {
+            n = n.wrapping_mul(1_103_515_245).wrapping_add(12_345);
+            out.extend_from_slice(WORDS[(n >> 16) as usize % WORDS.len()].as_bytes());
+        }
+        out.truncate(len);
+        out
+    }
+
+    /// `rule:core-classes/a-compression-level-is-the-codec-s-own-number`:
+    /// each codec at the lowest, default and highest level of its range
+    /// round-trips through the decoder.
+    #[test]
+    fn every_codec_round_trips_at_the_ends_and_the_default_of_its_range() {
+        let payload = wordy(64 << 10);
+        let mut checked = 0;
+        for codec in EVERY {
+            let (low, high) = codec.levels();
+            for level in [low, codec.default_level(), high] {
+                let frame = encode(codec, level, &payload[..]).expect("compresses");
+                let back = decompress_within(codec, &frame, ROOMY, MEMBER).expect("decompresses");
+                assert_eq!(
+                    back,
+                    payload,
+                    "{} at {level} did not round trip",
+                    codec.spelled()
+                );
+                checked += 1;
+            }
+        }
+        assert_eq!(checked, EVERY.len() * 3);
+    }
+
+    /// A call that names no level writes the bytes each encoder wrote before
+    /// the parameter existed: deflate's default, brotli 5 with a 22-bit window,
+    /// and `ruzstd`'s `Fastest`, each built here without [`encode`].
+    #[test]
+    fn no_level_writes_the_same_bytes_as_the_encoders_settings_before_it() {
+        let payload = wordy(32 << 10);
+        let old = |codec: Codec| -> Vec<u8> {
+            let mut out = Vec::new();
+            let data = &payload[..];
+            match codec {
+                Codec::Gzip => {
+                    flate2::read::GzEncoder::new(data, flate2::Compression::default())
+                        .read_to_end(&mut out)
+                        .expect("encodes");
+                }
+                Codec::Zlib => {
+                    flate2::read::ZlibEncoder::new(data, flate2::Compression::default())
+                        .read_to_end(&mut out)
+                        .expect("encodes");
+                }
+                Codec::Deflate => {
+                    flate2::read::DeflateEncoder::new(data, flate2::Compression::default())
+                        .read_to_end(&mut out)
+                        .expect("encodes");
+                }
+                Codec::Brotli => {
+                    brotli::CompressorReader::new(data, 4096, 5, 22)
+                        .read_to_end(&mut out)
+                        .expect("encodes");
+                }
+                Codec::Zstd => {
+                    out = ruzstd::encoding::compress_to_vec(
+                        data,
+                        ruzstd::encoding::CompressionLevel::Fastest,
+                    );
+                }
+            }
+            out
+        };
+        for codec in EVERY {
+            let level = codec.level(None, MEMBER).expect("no level is the default");
+            assert_eq!(
+                encode(codec, level, &payload[..]).expect("compresses"),
+                old(codec),
+                "{} with no level changed its bytes",
+                codec.spelled()
+            );
+        }
+    }
+
+    /// A level past either end of its codec's range throws a `RuntimeError`
+    /// that names the codec and the range. Nothing is clamped.
+    #[test]
+    fn a_level_outside_its_codecs_range_throws_naming_the_range() {
+        let cases: [(Codec, u64, &str); 6] = [
+            (Codec::Gzip, 10, "from 0 to 9"),
+            (Codec::Zlib, 10, "from 0 to 9"),
+            (Codec::Deflate, u64::MAX, "from 0 to 9"),
+            (Codec::Brotli, 12, "from 0 to 11"),
+            (Codec::Zstd, 0, "only level 1"),
+            (Codec::Zstd, 2, "only level 1"),
+        ];
+        for (codec, level, range) in cases {
+            match codec.level(Some(level), MEMBER) {
+                Err(Fault::Thrown(ThrownClass::Runtime, message)) => {
+                    assert!(message.contains(range), "{message}");
+                    assert!(message.contains(codec.spelled()), "{message}");
+                }
+                other => panic!(
+                    "{} at {level}: expected a RuntimeError, got {other:?}",
+                    codec.spelled()
+                ),
+            }
+        }
+        for codec in EVERY {
+            let (low, high) = codec.levels();
+            assert_eq!(codec.level(Some(low.into()), MEMBER).ok(), Some(low));
+            assert_eq!(codec.level(Some(high.into()), MEMBER).ok(), Some(high));
+        }
+    }
+
+    /// The request's peak memory while `codec` compresses 4 MiB of text at
+    /// `level`, less the input and the output.
+    fn encoder_peak(codec: Codec, level: u32, payload: &[u8]) -> usize {
+        let ctx = Ctx::buffered();
+        let out = compress_polled(&ctx, codec, level, payload, MEMBER).expect("compresses");
+        let peak = ctx.memory_peak();
+        peak.saturating_sub(out.capacity())
+    }
+
+    /// The encoder peaks the rule records in this module's doc: brotli at 5
+    /// and 11 and deflate at 1 and 9, over 4 MiB of text. Each stays under
+    /// the figure the doc gives, so a backend whose window grows is caught.
+    #[test]
+    fn the_encoder_peaks_at_brotli_5_and_11_and_deflate_1_and_9_stay_under_the_recorded_figures() {
+        let payload = wordy(4 << 20);
+        for (codec, level, under) in [
+            (Codec::Deflate, 1, BOUNDS[0]),
+            (Codec::Deflate, 9, BOUNDS[1]),
+            (Codec::Brotli, 5, BOUNDS[2]),
+            (Codec::Brotli, 11, BOUNDS[3]),
+        ] {
+            let peak = encoder_peak(codec, level, &payload);
+            assert!(
+                peak <= under,
+                "{} {level} peaked at {peak} bytes, over {under}",
+                codec.spelled()
+            );
+        }
+    }
+
+    /// The figures [`the_encoder_peaks_at_brotli_5_and_11_and_deflate_1_and_9_stay_under_the_recorded_figures`]
+    /// holds each peak under: the module doc's figures with about a third
+    /// of headroom, in the order deflate 1, deflate 9, brotli 5, brotli 11.
+    const BOUNDS: [usize; 4] = [3 << 20, 3 << 20, 40 << 20, 96 << 20];
 }

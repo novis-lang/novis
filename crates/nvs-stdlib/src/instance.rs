@@ -656,6 +656,7 @@ const SLOT_TYPES: &[(&CoreClass, Slots)] = &[
             CoreTy::Enum(crate::compress::CODEC_NAME),
             CoreTy::Array(&CoreTy::Union(&[CoreTy::Bytes, CoreTy::Str])),
             CoreTy::Bool,
+            CoreTy::Uint,
         ]),
     ),
     // Its two limits were bounded by the server's ceiling when it was made.
