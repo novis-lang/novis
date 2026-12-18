@@ -3,8 +3,13 @@
 
 // The editor and `nvs code fill-paths` use `routePath` when a `#[Core\Route]` in `./admin` has no `path`.
 // The program serves only the paths written in the code.
-autoload('./admin', { prefix: 'Admin', code: true, routes: true, links: true,
-    routePath: '/admin/{namespace}/{class}/{method}/{params}' });
+autoload('./admin', {
+    prefix: 'Admin',
+    code: true,
+    routes: true,
+    links: true,
+    routePath: '/admin/{namespace}/{class}/{method}/{params}',
+});
 
 use Admin\Shop\OrderController;
 

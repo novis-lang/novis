@@ -2460,13 +2460,13 @@ if (Core\Env::context() == Core\Env::Context::Request) {
     Core\Router::dispatch(new Gate());
 } else {
     // The old path gets a `308` to `/notes`. The handler does not run, so nothing is saved.
-    var $old = Core\Test::request(Method::Post, '/notes/new', {body: 'title=Milk'});
+    var $old = Core\Test::request(Method::Post, '/notes/new', { body: 'title=Milk' });
     string $location = $old->header('Location') ?? '';
     echo $old->status(), ' ', $location, "\n";
 
     // After a `308`, the browser sends the same method and the same body to the new URL.
     // The next request does that. It prints `200 saved note: Milk`.
-    var $saved = Core\Test::request(Method::Post, $location, {body: 'title=Milk'});
+    var $saved = Core\Test::request(Method::Post, $location, { body: 'title=Milk' });
     echo $saved->status(), ' ', $saved->body(), "\n";
 }
 ```

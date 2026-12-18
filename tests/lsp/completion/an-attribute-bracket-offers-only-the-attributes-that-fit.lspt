@@ -35,6 +35,8 @@ Core\Deprecated struct    on class, interface, enum, method, property, constant,
   doc: ```nvs\nattribute Core\Deprecated on class, interface, enum, method, property, constant, case, parameter {\n    since?: string,\n    note?: string,\n    replace?: string,\n    construct?: string,\n}\n```\n\nSays that this code is deprecated. It still works, but every use of it gives a warning. `replace` is the code to write instead, and the editor can write it for you.
 Core\Route struct    repeatable, on method
   doc: ```nvs\nrepeatable attribute Core\Route on method {\n    path: string,\n    method: Core\Http\Method,\n    slotted?: bool,\n}\n```\n\nDeclares the HTTP path and method this method handles. Write it twice to handle two methods.
+Core\Route\Moved struct    repeatable, on method
+  doc: ```nvs\nrepeatable attribute Core\Route\Moved on method {\n    from: string,\n}\n```\n\nSays that this route had another path before. A request to the old path gets the status `308` and goes to the current path. Write it once for each old path.
 Core\Test struct    on method
   doc: ```nvs\nattribute Core\Test on method {\n    skip?: string,\n    at?: string,\n    seed?: int,\n    db?: string,\n    server?: bool,\n    retries?: int,\n    because?: string,\n    timeout?: string,\n    tags?: array<string>,\n    env?: array<string>,\n}\n```\n\nSays that this method is a test. `nvs test` runs it and reports the result.
 Core\TestOnly struct    on class, interface, enum, method

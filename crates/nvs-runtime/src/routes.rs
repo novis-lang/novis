@@ -1037,7 +1037,8 @@ fn write_raw(to: &[Seg], filled: &Captured<'_>) -> Option<String> {
 /// would name another site. Such a request is not redirected: the table missed
 /// it, so it gets the answer any unclaimed path gets.
 fn location_safe(raw: &str) -> bool {
-    !raw.bytes().any(|byte| byte == b'\\' || byte < 0x20 || byte == 0x7f)
+    !raw.bytes()
+        .any(|byte| byte == b'\\' || byte < 0x20 || byte == 0x7f)
 }
 
 /// Every index `prefixes` hangs at the nodes `request`'s leading pieces reach,
@@ -2058,7 +2059,9 @@ mod tests {
             .match_moved("GET", "/old/%5Cevil.example")
             .expect("an old path");
         assert_eq!(encoded.location("", ""), "/%5Cevil.example");
-        let plain = routes.match_moved("GET", "/files/a/b").expect("an old path");
+        let plain = routes
+            .match_moved("GET", "/files/a/b")
+            .expect("an old path");
         assert_eq!(plain.location("", ""), "/a/b");
         // A mount at the root written `/` adds no second `/`.
         assert_eq!(plain.location("/", ""), "/a/b");
@@ -2069,7 +2072,10 @@ mod tests {
     fn a_moved_location_keeps_the_mount_prefix() {
         let routes = moved_table();
         let redirect = routes.match_moved("GET", "/users/7").expect("an old path");
-        assert_eq!(redirect.location("/blog", "page=2"), "/blog/people/7?page=2");
+        assert_eq!(
+            redirect.location("/blog", "page=2"),
+            "/blog/people/7?page=2"
+        );
     }
 
     /// An optional capture the request did not send is not written either.

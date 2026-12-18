@@ -505,7 +505,10 @@ fn a_class_move_takes_the_new_folders_template() {
     let rewrites = nvs_lsp::rename::relocated(workspace.documents(), workspace.index(), &moves)
         .expect("the move is allowed");
     let after = project.users_after(&rewrites);
-    assert!(after.contains("namespace Shop\\Admin;"), "{after}\n{rewrites:?}");
+    assert!(
+        after.contains("namespace Shop\\Admin;"),
+        "{after}\n{rewrites:?}"
+    );
     assert!(
         after.contains(
             "  #[Core\\Route\\Moved(from: \"/user/show/{id}\")]\n  \
@@ -538,7 +541,10 @@ fn a_capture_rename_adds_no_moved() {
     )
     .expect("the rename is allowed");
     let after = project.users_after(&renamed.rewrites);
-    assert!(after.contains("#[Route(path: \"/user/show/{userId}\""), "{after}");
+    assert!(
+        after.contains("#[Route(path: \"/user/show/{userId}\""),
+        "{after}"
+    );
     assert!(after.contains("uint $userId"), "{after}");
     assert!(!after.contains("Moved"), "{after}");
 }

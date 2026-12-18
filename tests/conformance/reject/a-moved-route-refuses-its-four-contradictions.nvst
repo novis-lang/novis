@@ -45,13 +45,13 @@ echo "unreachable\n";
 error[E0748]: `Get /user/{id}` is already a path of `Live::legacy`
 %A
 error[E1032]: the old path `/member/{key}` has `{key}`, and the path `/members/{id}` of `Users::member` has `{id}`
-   --> case.nvs:21:24
+   --> case.nvs:22:24
 %A
 error[E1033]: `/teams/{name}` is the current path of `Users::team`
-   --> case.nvs:27:24
+   --> case.nvs:28:24
 %A
 error[E1030]: this `#[Core\Route\Moved]` moves no route
-   --> case.nvs:33:7
+   --> case.nvs:34:7
 %A
 error: aborting due to 4 errors
 To read what a code means and how to fix it, run `nvs agent show <code>`.

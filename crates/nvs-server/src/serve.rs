@@ -927,7 +927,9 @@ impl Reply {
         let mut response = Response::new(Answer::empty());
         *response.status_mut() = StatusCode::PERMANENT_REDIRECT;
         response.headers_mut().insert(header::LOCATION, value);
-        response.extensions_mut().insert(MovedLabel(Box::from(pattern)));
+        response
+            .extensions_mut()
+            .insert(MovedLabel(Box::from(pattern)));
         Self::Done(response)
     }
 

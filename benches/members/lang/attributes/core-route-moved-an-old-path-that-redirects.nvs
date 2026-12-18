@@ -9,22 +9,34 @@ class Pages
     #[Core\Route\Moved(from: '/users/{id}/profile')]
     #[Core\Route(path: '/people/{id}', method: Core\Http\Method::Get)]
     #[Core\Access(allow: Core\Audience::Public)]
-    public function person(string $id): string { return $id; }
+    public function person(string $id): string
+    {
+        return $id;
+    }
 
     #[Core\Route\Moved(from: '/orders/{id}')]
     #[Core\Route(path: '/shop/orders/{id}', method: Core\Http\Method::Get)]
     #[Core\Access(allow: Core\Audience::Public)]
-    public function order(uint $id): string { return $id as string; }
+    public function order(uint $id): string
+    {
+        return $id as string;
+    }
 
     #[Core\Route\Moved(from: '/archive/{year}/{page?}')]
     #[Core\Route(path: '/posts/{year}/{page?}', method: Core\Http\Method::Get)]
     #[Core\Access(allow: Core\Audience::Public)]
-    public function posts(uint $year, uint $page = 1): string { return $year as string; }
+    public function posts(uint $year, uint $page = 1): string
+    {
+        return $year as string;
+    }
 
     #[Core\Route\Moved(from: '/old-files/{rest...}')]
     #[Core\Route(path: '/files/{rest...}', method: Core\Http\Method::Get)]
     #[Core\Access(allow: Core\Audience::Public)]
-    public function file(string $rest): string { return $rest; }
+    public function file(string $rest): string
+    {
+        return $rest;
+    }
 }
 
 class Bench

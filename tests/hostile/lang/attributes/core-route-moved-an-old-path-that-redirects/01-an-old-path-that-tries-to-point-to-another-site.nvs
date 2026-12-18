@@ -7,28 +7,43 @@ class Pages
     #[Core\Route\Moved(from: '/users/{id}')]
     #[Core\Route(path: '/people/{id}', method: Core\Http\Method::Get)]
     #[Core\Access(allow: Core\Audience::Public)]
-    public function person(string $id): string { return $id; }
+    public function person(string $id): string
+    {
+        return $id;
+    }
 
     // The current path starts with a capture, so the capture comes right after the first `/`.
     #[Core\Route\Moved(from: '/old/{name}')]
     #[Core\Route(path: '/{name}', method: Core\Http\Method::Get)]
     #[Core\Access(allow: Core\Audience::Public)]
-    public function top(string $name): string { return $name; }
+    public function top(string $name): string
+    {
+        return $name;
+    }
 
     #[Core\Route\Moved(from: '/archive/{page?}')]
     #[Core\Route(path: '/{page?}', method: Core\Http\Method::Post)]
     #[Core\Access(allow: Core\Audience::Public)]
-    public function archive(string $page = 'none'): string { return $page; }
+    public function archive(string $page = 'none'): string
+    {
+        return $page;
+    }
 
     #[Core\Route\Moved(from: '/files/{path...}')]
     #[Core\Route(path: '/{path...}', method: Core\Http\Method::Put)]
     #[Core\Access(allow: Core\Audience::Public)]
-    public function anyFile(string $path): string { return $path; }
+    public function anyFile(string $path): string
+    {
+        return $path;
+    }
 
     #[Core\Route\Moved(from: '/files/{path...}')]
     #[Core\Route(path: '/docs/{path...}', method: Core\Http\Method::Delete)]
     #[Core\Access(allow: Core\Audience::Public)]
-    public function doc(string $path): string { return $path; }
+    public function doc(string $path): string
+    {
+        return $path;
+    }
 }
 
 class Attack
@@ -40,7 +55,7 @@ class Attack
         try {
             var $answer = $mount == ''
                 ? Core\Test::request($method, $path)
-                : Core\Test::request($method, $path, {mount: $mount});
+                : Core\Test::request($method, $path, { mount: $mount });
             if ($answer->status() != 308) {
                 echo $answer->status(), ' ', $path, "\n";
                 return 1;

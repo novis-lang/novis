@@ -2908,7 +2908,7 @@
   "help:directive:server.socket_mode": "9d2b1308469e5061",
   "help:directive:server.watchdog_margin": "22e5a9867f3d6fca",
   "help:directive:server.workers": "057723d0e83d63a5",
-  "help:tools:agents/a-worked-session": "0637f4b5bfab0593",
+  "help:tools:agents/a-worked-session": "4c52d533137d12ad",
   "help:tools:agents/nvs-agent": "5d1cc359e1fd725c",
   "help:tools:agents/nvs-agent-primer": "0e3c035f3ab1f3c9",
   "help:tools:cli/nvs-cache": "54274a97aff19162",

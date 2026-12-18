@@ -1207,7 +1207,7 @@
   },
   "/reference/cli/a-worked-session/": {
     "feature": "tools:agents/a-worked-session",
-    "hash": "a4b16e4cad6ca0f5",
+    "hash": "9f4b2f83a8a5275e",
     "questions": [
       "How does an AI coding assistant find the right Novis method?",
       "Example of an AI agent looking up a function step by step",
@@ -1347,13 +1347,13 @@
   },
   "/reference/cli/nvs-code/": {
     "feature": "tools:cli/nvs-code",
-    "hash": "308579e7ab72e0f9",
+    "hash": "cdce4e60cdecf2f1",
     "questions": [
       "Find every place a method is used in my project",
       "Move a class to another namespace and update every use line",
       "Find the methods and classes nothing uses, and delete them safely",
       "Add a parameter to a method and write a value at every call",
-      "Where is the nvs code index saved when the data folder is read-only?",
+      "Write the missing path of every route in my project at once",
       "Which tests can run a method, also through an interface or a callable?"
     ]
   },
@@ -1493,7 +1493,7 @@
   },
   "/reference/cli/nvs-lsp/": {
     "feature": "tools:editor/nvs-lsp",
-    "hash": "c08da0321f3f5aa1",
+    "hash": "e6e931ec1807464d",
     "questions": [
       "How do I get error highlighting and autocomplete in my editor?",
       "Why does the editor command hang with no output in my terminal?",
@@ -20746,13 +20746,13 @@
   },
   "/syntax/attributes/routes/": {
     "feature": "syntax/attributes/routes.mdx",
-    "hash": "a3c3195259f9295a",
+    "hash": "41c16e02624df1d8",
     "questions": [
       "How do I map a URL path to a method in my web app?",
       "Declare a route with a placeholder like /users/{id}",
       "Why does my route not compile without an access rule?",
       "How do I turn off the CSRF check for one route?",
-      "Read an optional value, a checkbox or a date from the query string",
+      "Redirect an old URL to the new path of a route",
       "Why is a route in an autoload folder not served?"
     ]
   },
@@ -21280,13 +21280,13 @@
   },
   "/syntax/programs/namespaces/": {
     "feature": "syntax/programs/namespaces.mdx",
-    "hash": "aae51678c29de930",
+    "hash": "21643d6b068ca7b3",
     "questions": [
       "How do I put a class in a namespace?",
       "How do I import a class from another file?",
       "Load classes from a folder without listing every file",
       "Load the classes of a folder without its routes or tests",
-      "Can I rename an imported class with use as?",
+      "Choose the URL that new routes in a folder get",
       "Why does a folder named Core give error E0327?"
     ]
   },
@@ -21476,7 +21476,7 @@
   },
   "/tools/cli/": {
     "feature": "tools/cli/index.mdx",
-    "hash": "c1cc14733d6f0573",
+    "hash": "fcbbdb6152fb6191",
     "questions": [
       "How do I check my code for errors from the command line?",
       "Get compiler errors as JSON for a script or CI",
@@ -21512,12 +21512,12 @@
   },
   "/tools/editor/": {
     "feature": "tools/editor/index.mdx",
-    "hash": "616f6f51aaf54996",
+    "hash": "4b85d22204faf7b3",
     "questions": [
       "Install the Novis extension from the Marketplace, Open VSX or a .vsix file",
       "Which quick fixes and code actions does the editor offer?",
       "Move a class to another namespace by renaming it or dragging its file",
-      "Open the debug viewer from the VS Code status bar without a Novis file",
+      "Does renaming a controller change its route paths and redirect the old URLs?",
       "Why does the editor show E0658 when my namespace has no grant?",
       "Why does completion not suggest a class from another namespace?"
     ]

@@ -409,11 +409,13 @@ flag: nvs check --autoload-map
 programs#require-run-another-file-in-this-frame  section: `require`: run another file in this frame
 statements#statement-forms-that-do-not-parse  section: Statement forms that do not parse
 attributes#core-route-and-core-access-the-route-table  section: `#[Core\Route]` and `#[Core\Access]`: the route table
+attributes#core-route-moved-an-old-path-that-redirects  section: `#[Core\Route\Moved]`: an old path that redirects
 attributes#core-program-classes-t-every-class-that-matches-a-query  section: `Core\Program::classes<T>()`: every class that matches a query
 testing#running-tests-nvs-test  section: Running tests: `nvs test`
 cli#nvs-check  section: nvs check
 cli#nvs-test  section: nvs test
 cli#nvs-build-compile  section: nvs build --compile
+cli#the-verbs  section: The verbs
 server#links-between-modules  section: Links between modules
 packages#the-rules-for-a-package-s-files  section: The rules for a package's files
 packages#nvs-pkg-fetch-and-nvs-pkg-vendor  section: nvs pkg fetch and nvs pkg vendor

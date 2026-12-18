@@ -32,8 +32,8 @@ use std::path::{Path, PathBuf};
 
 use nvs_diagnostics::{BytePos, canonical_key};
 use nvs_hir::QName;
-use nvs_hir::route_path::{Names, Template};
 use nvs_hir::autoload::FolderTemplate;
+use nvs_hir::route_path::{Names, Template};
 use nvs_types::ParamIn;
 
 use crate::document::{Analysed, Documents, analyse_file};
@@ -67,8 +67,8 @@ pub(crate) fn followed(
         .filter(|declared| declared.kind == DeclKind::Method && !declared.routes.is_empty())
         .filter_map(|declared| {
             let (class, method) = declared.symbol.rsplit_once("::")?;
-            let wanted = class == follow.class
-                && follow.method.is_none_or(|(old, _)| old == method);
+            let wanted =
+                class == follow.class && follow.method.is_none_or(|(old, _)| old == method);
             wanted.then(|| declared.symbol.to_string())
         })
         .collect();
@@ -119,7 +119,11 @@ pub(crate) fn followed(
             .iter()
             .filter(|row| row.handler == *handler)
             .collect();
-        let Some(first) = rows.iter().map(|row| row.span).min_by_key(|span| span.start) else {
+        let Some(first) = rows
+            .iter()
+            .map(|row| row.span)
+            .min_by_key(|span| span.start)
+        else {
             continue;
         };
         let file = analysed.map.file(first.file);
@@ -131,7 +135,8 @@ pub(crate) fn followed(
         let mut rewritten = false;
         let mut seen: BTreeSet<BytePos> = BTreeSet::new();
         for row in rows.iter().filter(|row| row.path == old_path) {
-            let Some((start, end, written)) = literal(text, row.span.start, row.span.end, &row.path)
+            let Some((start, end, written)) =
+                literal(text, row.span.start, row.span.end, &row.path)
             else {
                 continue;
             };
@@ -256,20 +261,27 @@ fn captured(index: &SymbolIndex, handler: &str, analysed: &Analysed) -> Vec<Stri
         .filter(|param| param.source == ParamIn::Path)
         .map(|param| param.name.as_str())
         .collect();
-    index.declaration(handler).map_or_else(Vec::new, |declared| {
-        declared
-            .parameters
-            .iter()
-            .map(|param| param.name.trim_start_matches('$'))
-            .filter(|name| captures.contains(name))
-            .map(str::to_owned)
-            .collect()
-    })
+    index
+        .declaration(handler)
+        .map_or_else(Vec::new, |declared| {
+            declared
+                .parameters
+                .iter()
+                .map(|param| param.name.trim_start_matches('$'))
+                .filter(|name| captures.contains(name))
+                .map(str::to_owned)
+                .collect()
+        })
 }
 
 /// The bytes between the quotes of the string literal that writes `value`
 /// inside `start..end` of `text`, and its quote.
-fn literal(text: &str, start: BytePos, end: BytePos, value: &str) -> Option<(BytePos, BytePos, char)> {
+fn literal(
+    text: &str,
+    start: BytePos,
+    end: BytePos,
+    value: &str,
+) -> Option<(BytePos, BytePos, char)> {
     let inside = text.get(start as usize..end as usize)?;
     ['"', '\''].into_iter().find_map(|quote| {
         let at = inside.find(&format!("{quote}{value}{quote}"))?;
@@ -282,11 +294,16 @@ fn literal(text: &str, start: BytePos, end: BytePos, value: &str) -> Option<(Byt
 /// differ only in capture names compare equal.
 fn shape(path: &str) -> String {
     path.split('/')
-        .map(|segment| match segment.strip_prefix('{').and_then(|it| it.strip_suffix('}')) {
-            Some(inner) if inner.ends_with("...") => "{...}".to_owned(),
-            Some(inner) if inner.ends_with('?') => "{?}".to_owned(),
-            Some(_) => "{}".to_owned(),
-            None => segment.to_owned(),
+        .map(|segment| {
+            match segment
+                .strip_prefix('{')
+                .and_then(|it| it.strip_suffix('}'))
+            {
+                Some(inner) if inner.ends_with("...") => "{...}".to_owned(),
+                Some(inner) if inner.ends_with('?') => "{?}".to_owned(),
+                Some(_) => "{}".to_owned(),
+                None => segment.to_owned(),
+            }
         })
         .collect::<Vec<_>>()
         .join("/")
@@ -296,7 +313,10 @@ fn shape(path: &str) -> String {
 fn renamed_capture(path: &str, old: &str, new: &str) -> String {
     path.split('/')
         .map(|segment| {
-            let Some(inner) = segment.strip_prefix('{').and_then(|it| it.strip_suffix('}')) else {
+            let Some(inner) = segment
+                .strip_prefix('{')
+                .and_then(|it| it.strip_suffix('}'))
+            else {
                 return segment.to_owned();
             };
             let (name, form) = inner

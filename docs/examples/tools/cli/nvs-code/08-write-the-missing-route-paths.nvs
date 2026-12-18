@@ -3,8 +3,13 @@
 
 // `{class:snake}` writes `GiftCardController` as `gift_card`.
 // `{method}` is empty for `index`, and `{params}` adds one `{name}` for each parameter.
-autoload('./manage', { prefix: 'Manage', code: true, routes: true, links: true,
-    routePath: '/manage/{class:snake}/{method}/{params}' });
+autoload('./manage', {
+    prefix: 'Manage',
+    code: true,
+    routes: true,
+    links: true,
+    routePath: '/manage/{class:snake}/{method}/{params}',
+});
 
 use Manage\GiftCardController;
 
