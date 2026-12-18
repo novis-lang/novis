@@ -41,7 +41,9 @@ nothing the program did not write:
 - `Location` is the request's mount prefix, the current path pattern filled with the raw matched
   segments, and `?` with the raw query when there is one. Segments are copied as they arrived and
   never decoded, so `Location` is path-absolute, starts with one `/` and names no host. It cannot be
-  an open redirect;
+  an open redirect. A browser reads `\` as `/` and drops a tab or a line ending, so a captured raw
+  segment with a `\` or a control byte, or a filled path that starts `//` or `/\`, is no match: the
+  request gets the answer of a path nothing claims. A mount at the root written `/` adds nothing;
 - an absent optional capture stays absent;
 - the body is not read;
 - the answer comes before the CSRF check, because a redirect changes nothing. The request to the new

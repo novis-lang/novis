@@ -60,7 +60,7 @@ checks:
     stage: 4
     name: "a moved row matches only after the table missed, and its Location is the mount prefix, the current pattern filled with the raw segments, and the raw query"
     run: [cargo, test, --lib, moved]
-    tests: [a_moved_row_matches_only_after_a_miss, a_moved_location_copies_the_raw_segments_and_the_query, a_moved_location_keeps_the_mount_prefix, an_absent_optional_capture_stays_absent]
+    tests: [a_moved_row_matches_only_after_a_miss, a_moved_location_copies_the_raw_segments_and_the_query, a_moved_location_keeps_the_mount_prefix, an_absent_optional_capture_stays_absent, a_moved_location_never_names_another_site]
     timeout: 1800
   - id: follow
     stage: 5
@@ -434,18 +434,20 @@ blocked it, and the session goes on.
 
 ### 6. the feature proofs and the website
 
-- [ ] The feature proofs for `Core\Route\Moved`, `nvs code fill-paths` and the `routePath` key:
+- [x] The feature proofs for `Core\Route\Moved`, `nvs code fill-paths` and the `routePath` key:
   `about.md`, tests, three examples, a bench (a request to an unclaimed path with and without moved
   rows, counted), and an attack under `tests/hostile/`: a request tries to make a moved path redirect
   to another host with encoded slashes and an empty segment, and every `Location` stays on the same
   origin. Help text for `nvs code fill-paths`. `bun nv proofs --id '<feature>'` prints what each owes.
-- [ ] **Split:** an `Explore` subagent lists the website pages and `about.md` files that show writing a
+- [x] **Split:** an `Explore` subagent lists the website pages and `about.md` files that show writing a
   route path or the autoload bag. Writing subagents take the examples and the attack, disjoint files,
   side by side. The session builds once they end.
-- [ ] Each listed page reread and stamped (`bun nv site --stamp`). `website/src/data/changes.json:1`:
+- [x] Each listed page reread and stamped (`bun nv site --stamp`). `website/src/data/changes.json:1`:
   `new` for `Core\Route\Moved`, `new` for `nvs code fill-paths`, `changed` for the autoload line's
   `routePath`, `changed` for rename. All of it follows AGENTS.md § *Text an end user reads*.
 - [ ] `bun nv proofs --owed --goal route-path-rules` names nothing.
+  - [x] `reviewed` paid: every changed text reviewed by `reader`s and stamped.
+  - [ ] `perf` paid: 18 figures of the two re-rendered chapters re-recorded.
 
 ### 7. the goal is verified once, and every failure is fixed
 
@@ -456,12 +458,13 @@ blocked it, and the session goes on.
 
 ### State
 
-Stages 1 to 5 are done; the checks `template`, `offered`, `fill`, `moved-compile`, `moved-door`
-and `follow` are green (`moved-door` also in WSL). `nvs_lsp::route_follow` keeps derived paths in
-step for a class rename, a method rename, a class move and a capture rename, and adds the
-`#[Core\Route\Moved]` line. The rule is `docs/rules/routing/a-quick-fix-writes-a-derived-path.md`.
-The two new `.lspt` cases under `tests/lsp/rename/` pass with the debug binary. The nightly failure
-of run 50017196693 is `start_cost`'s cold code call on `b0e86ef59c`, already fixed by `4e44743ab8`.
+Stages 1 to 5 are done; stage 6 is done but for perf. Run 50017196693's nightly failure is fixed
+by `4e44743ab8`, an ancestor of HEAD. Stage 6 fixed an open redirect (`ab6d8aab92`): a raw `\` or
+control byte in a capture, or a path starting `//` or `/\`, is no moved match. Pinned by
+`a_moved_location_never_names_another_site` (in `moved-door`) and the new attack, which exits `1`
+on an unsafe `Location`. `Core\Route\Moved` is the feature
+`lang:attributes/core-route-moved-an-old-path-that-redirects`. `site --check stale review changes`
+are green.
 
 May go red at the gate: a snapshot of `E0341`'s card, whose text now names `routePath`, an
 `--autoload-map` or disk-index test that froze the format number 17, any hover or signature
@@ -474,21 +477,21 @@ snapshot of an `E0748` with one label. From stage 4: an exhaustive `match` on
 `nvs_runtime::inproc::Answered` outside the tree's crates, and a metrics test that expected an empty
 `route` label on every door-written answer. From stage 5: a rename `.lspt` or `nvs code rename`
 test whose class or method has a `#[Route]` with a derived path now also expects the path edit and
-the `Moved` line. The website's editor page (`docs/reference/tools/40-editor.md`) does not name the
-new action yet: stage 6.
+the `Moved` line. From stage 6: a test that froze the `E0747` message "gives no a `path`" (now
+"needs a `path`"; none found in the tree).
 
 ### Next
 
-Stage 6, from its first item, following its `**Split:**` line:
+Stage 6's last item: perf. Re-rendering `docs/reference/lang/10-programs.md` and
+`90-attributes.md` staled the perf figure of every feature in those two chapters (18), because a
+lang feature's figure is keyed on its whole chapter page. Do not run `bun nv render` again first.
 
-- `bun nv proofs --owed --goal route-path-rules` and `bun nv proofs --id '<feature>'` for
-  `Core\Route\Moved`, `nvs code fill-paths` and the `routePath` key: what each owes.
-- An `Explore` subagent lists the website pages and `about.md` files that show a route path or
-  the autoload bag. Writing subagents take the examples and the attack (`tests/hostile/`),
-  disjoint files. The bench counts a request to an unclaimed path with and without moved rows.
-- `docs/reference/tools/40-editor.md`: the source action *Fill every missing route path in this
-  file*, and the rename that follows a derived path.
-- `website/src/data/changes.json:1`: four entries, as stage 6's third item says.
+- `bun nv proofs --owed --goal route-path-rules`: it should name only `perf` rows.
+- Re-record them in the background, one call:
+  `bun nv proofs --record-perf --only <the 18 ids from --owed>`. It builds the release binary
+  first. Commit the ledger alone. The new bench's "without moved rows" figure is
+  `benches/members/core/Test/request.nvs`'s.
+- Then `--owed` names nothing: tick the item, set stage 6 `done`, and go on to stage 7.
 
 ### Backlog
 
@@ -498,3 +501,6 @@ Stage 6, from its first item, following its `**Split:**` line:
   another class keeps no derived path in step. `route_follow::followed` takes a `Follow` with the
   old and new class, and the move would call it with the method's file and the new class's file.
   Not built: it is a member move, not the class move stage 5 names.
+- `E0401`'s help for `foreach ([...] as string $path)` says a literal array's items are `mixed`,
+  then suggests `as var $path`, which compiles to `string`. The help contradicts itself. Not this
+  goal's.
