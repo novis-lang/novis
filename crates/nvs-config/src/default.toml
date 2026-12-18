@@ -121,9 +121,10 @@
 # (`rule:core-classes/decompression-bound`).
 # `false` does not remove this limit or the next one. Novis uses the default value instead.
 #max_decompressed = "64M"             # default
-# Only `nvs.toml` sets this. A request may not change it.
+# Only `nvs.toml`, the server's configuration file, sets this. A request may not change it.
 # The largest output that one streamed call may write: `Core\Zip::stream`, `Core\Zip::extract`
-# and a spreadsheet that is read as a stream. A streamed call does not keep its output in memory.
+# and the spreadsheet reader when it reads a large sheet in chunks.
+# A streamed call does not keep its output in memory.
 # This limit stops one call from filling the disk.
 # When `max_decompressed` is larger, Novis uses `max_decompressed` instead.
 # `false` does not remove this limit. Novis uses the default value instead.

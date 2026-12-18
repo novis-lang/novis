@@ -28,7 +28,7 @@ class Archive
         return Core\Bytes::join([$local, $record, $end]);
     }
 
-    // The CRC-32 checksum of `$data`, low byte first, as a zip archive stores it.
+    // The CRC-32 checksum of `$data`, with its four bytes in the order a zip archive uses.
     public static function crc(bytes $data): bytes
     {
         bytes $high = Core\Hash::of($data, Core\Hash::Digest::Crc32);
@@ -51,7 +51,7 @@ foreach (Core\Zip::stream($medium, 'medium.bin') as tainted bytes $chunk) {
 }
 echo 'medium.bin: ', $total, " bytes\n";
 
-// This entry is 3 MiB. The loop throws a `ParseError` once it passes 2 MiB.
+// This entry is 3 MiB. The `foreach` loop throws a `ParseError` once it passes 2 MiB.
 bytes $large = Archive::one('large.bin', Core\Random::bytes(3145728));
 $total = 0;
 try {

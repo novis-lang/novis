@@ -126,7 +126,7 @@
     "directive:limits.max_decompressed": "bf08851ac066b591"
   },
   "docs/examples/config/limits-max_decompressed_streamed/about.md": {
-    "directive:limits.max_decompressed_streamed": "dcb4735b5790a57d"
+    "directive:limits.max_decompressed_streamed": "7eeedba5c362a9c8"
   },
   "docs/examples/config/limits-max_decompression_ratio/about.md": {
     "directive:limits.max_decompression_ratio": "39bbfe6b6f207714"
@@ -4008,10 +4008,10 @@
     "Core\\Zip::entries": "d7d56d38234c6d92"
   },
   "docs/examples/core/Zip/extract/about.md": {
-    "Core\\Zip::extract": "18d20ef3acd80a7d"
+    "Core\\Zip::extract": "f22df8c6fc3d4337"
   },
   "docs/examples/core/Zip/read/about.md": {
-    "Core\\Zip::read": "f56a5b54b2db7042"
+    "Core\\Zip::read": "8a0c20f2ad45bb6d"
   },
   "docs/examples/core/Zip/stream/about.md": {
     "Core\\Zip::stream": "32fe2cf78738881a"
@@ -5022,7 +5022,7 @@
     "tools:config/include-a-tree-of-files": "ef87002150c0a9b6"
   },
   "docs/examples/tools/config/limits-and-limits-hard/about.md": {
-    "tools:config/limits-and-limits-hard": "b5ae676fa6b76ff9"
+    "tools:config/limits-and-limits-hard": "e75a30fcf399471d"
   },
   "docs/examples/tools/config/mode/about.md": {
     "tools:config/mode": "b5d58e37bbef6ed9"
@@ -9548,10 +9548,10 @@
     "Core\\Zip::entries": "d76a4d2a7ced890e"
   },
   "help:Core\\Zip::extract": {
-    "Core\\Zip::extract": "72a91d98ce5b479b"
+    "Core\\Zip::extract": "e06f0b30e21a4c59"
   },
   "help:Core\\Zip::read": {
-    "Core\\Zip::read": "305b4543ef8496a5"
+    "Core\\Zip::read": "043b2f023674ea36"
   },
   "help:Core\\Zip::stream": {
     "Core\\Zip::stream": "9ace9ce886409525"
@@ -9683,7 +9683,7 @@
     "directive:limits.max_decompressed": "0c9853fd8cc5cbce"
   },
   "help:directive:limits.max_decompressed_streamed": {
-    "directive:limits.max_decompressed_streamed": "280a3c9373a064c0"
+    "directive:limits.max_decompressed_streamed": "fe4717a273bb39ee"
   },
   "help:directive:limits.max_decompression_ratio": {
     "directive:limits.max_decompression_ratio": "0e1bcb1590506364"

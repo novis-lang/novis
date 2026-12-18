@@ -44,7 +44,7 @@ class Archive
         ]);
     }
 
-    // The CRC-32 checksum of `$data`, low byte first, as a zip archive stores it.
+    // The CRC-32 checksum of `$data`, with its four bytes in the order a zip archive uses.
     public static function crc(bytes $data): bytes
     {
         bytes $high = Core\Hash::of($data, Core\Hash::Digest::Crc32);
@@ -94,8 +94,8 @@ class Archive
 uint $largest = 0xFFFFFFFFFFFFFFFF;
 uint $size = 100000;
 
-// 1. 200 files of 100000 zero bytes. Each one compresses well, but all of them
-// together are 19 MiB. The limit of 4 MiB is reached in the middle of file 42.
+// 1. 200 files of 100000 zero bytes, 19 MiB in total. This folder's `nvs.toml`
+// sets the server's limit to 4 MiB. The limit is reached in the middle of file 42.
 array<string> $names = [];
 uint $i = 0;
 while ($i < 200) {
@@ -107,8 +107,8 @@ string $first = Core\IO::createTemporaryDirectory();
 Archive::tryExtract('step 1', $zeros, $first, 4194304);
 Archive::report('step 1', $first, $size);
 
-// 2. The same archive with the largest possible limit. The server allows 4 MiB,
-// so this throws in the same file.
+// 2. The same archive. The call passes the largest possible limit. The server's
+// limit of 4 MiB applies, so this throws in the same file.
 string $second = Core\IO::createTemporaryDirectory();
 Archive::tryExtract('step 2', $zeros, $second, $largest);
 Archive::report('step 2', $second, $size);
@@ -121,7 +121,7 @@ string $third = Core\IO::createTemporaryDirectory();
 Archive::tryExtract('step 3', $big, $third, $largest);
 Archive::report('step 3', $third, $bigSize);
 
-// 4. The large file five more times into the same folder. The folder stays empty.
+// 4. The archive of step 3 is extracted five more times into the same folder. The folder stays empty.
 $i = 0;
 while ($i < 5) {
     Archive::tryExtract('step 4.' . $i, $big, $third, $largest);

@@ -14,7 +14,7 @@
       "features": [
         "Core\\Zip::extract"
       ],
-      "text": "`Core\\Zip::extract` writes each file a block at a time, so a file may be larger than the memory limit. The total output is limited by `[limits] max_decompressed_streamed`. A file that stops part way leaves nothing under its name."
+      "text": "`Core\\Zip::extract` writes each file a block at a time, so a file may be larger than the memory limit. The total output is limited by `[limits] max_decompressed_streamed`. When a file fails, for example because it passes a limit or its checksum is wrong, nothing stays under its name."
     },
     {
       "kind": "new",

@@ -170,11 +170,12 @@ now 90
 
 # `[limits]` and `[limits.hard]`
 
-`[limits]` states what a request **starts with**; `[limits.hard]` states the **ceiling** it may
-raise itself to with `Core\Config::set`. When `[limits.hard]` does not set a key, the ceiling is the
-value the request started with. So a program can lower that limit, and it cannot raise it. One
-exception: a command-line run (`nvs run`, a command, `nvs test`) with no `[limits.hard] memory`
-may raise its own `memory` to any value. Server work never goes past `[limits.hard]`.
+`[limits]` sets the limits a request **starts with**. `[limits.hard]` sets the **highest value** a
+request may raise a limit to with `Core\Config::set`. When `[limits.hard]` does not set a key, the
+highest value is the value the request started with. So a program can lower that limit, but it
+cannot raise it. There is one exception. A command-line run (`nvs run`, a command, `nvs test`) with
+no `[limits.hard] memory` may raise its own `memory` to any value. Server work never goes past
+`[limits.hard]`.
 
 When `[limits] memory` is not set, every program may hold 128M. When `[limits] cpu_time` is not
 set, a request, a connection, a scheduled script and a queued job may use 30s of processor time.
@@ -183,25 +184,27 @@ set, a request, a connection, a scheduled script and a queued job may use 30s of
 | Key | Unit | Meaning |
 |---|---|---|
 | `memory` | size | the heap a request may hold |
-| `cpu_time` | duration | processor time spent computing, shared by every isolate and task the request spawns; waiting on a database, a socket or a sleep costs none of it |
-| `wall_time` | duration | elapsed time from start to finish, waiting included |
-| `max_tasks` | count | concurrent tasks |
-| `max_output` | size | bytes written to the response |
-| `max_regex_steps` | count | how many steps the backtracking regex tier may spend on one subject before it throws; the linear tier runs under no budget |
+| `cpu_time` | duration | the processor time the request spends computing. Every script and task the request starts uses the same limit. Time spent waiting on a database, a socket or a sleep does not count |
+| `wall_time` | duration | the time from start to finish, waiting included |
+| `max_tasks` | count | how many tasks may run at the same time |
+| `max_output` | size | the bytes written to the response |
+| `max_regex_steps` | count | how many steps a backtracking regular expression may take on one string before it throws an error. A regular expression that Novis runs in linear time has no step limit |
 | `max_multipart_parts` | count | how many parts a multipart form body may have, text fields included (default 1000, ceiling 10000). A body with more parts makes the call that reads the form throw an error |
-| `fatal_reserve_memory` | size | the slice of `memory` kept back for the limit handler (`Core\Fatal::onLimit`); not raisable, no ceiling |
-| `fatal_reserve_time` | duration | the slice of `cpu_time` kept back for the same handler |
-| `max_script_depth` | count | how deep `spawn script` may nest (default 64); not raisable |
-| `max_decompressed` | size | the most one `Core\Compress` or `Core\Zip` decompression may produce (default 64M); not raisable, and `false` does not remove it |
-| `max_decompressed_streamed` | size | the most one streamed decompression may produce, output written a block at a time and never held: `Core\Zip::stream`, `Core\Zip::extract` and a spreadsheet's streamed parts (default 1G). Never below `max_decompressed`; not raisable, and `false` does not remove it |
-| `max_decompression_ratio` | count | the other half of the same bound — output per octet of input (default 1000). A call asks for less through its own arguments and never for more |
-| `memory_high_water` | ratio | a share of `memory`, between `0` and `1`. A request whose memory peak reaches that share writes one `Warn` to the log when it ends, naming the peak, the ceiling and the route. Unset, nothing is written; not raisable |
+| `fatal_reserve_memory` | size | the part of `memory` kept for the limit handler (`Core\Fatal::onLimit`). A request cannot raise it, and `[limits.hard]` does not take it |
+| `fatal_reserve_time` | duration | the part of `cpu_time` kept for the same handler |
+| `max_script_depth` | count | how deep `spawn script` may nest (default 64). A request cannot raise it |
+| `max_decompressed` | size | the most bytes one `Core\Compress` or `Core\Zip` decompression may produce when it keeps its output in memory (default 64M). A request cannot raise it, and `false` does not remove it |
+| `max_decompressed_streamed` | size | the most bytes one streamed decompression may produce (default 1G). A streamed decompression writes its output in blocks and does not keep it in memory. `Core\Zip::stream`, `Core\Zip::extract` and the spreadsheet reader for a large sheet use it. It is never below `max_decompressed`. A request cannot raise it, and `false` does not remove it |
+| `max_decompression_ratio` | count | the most bytes of output for each byte of compressed input (default 1000). A call can pass a lower value in its own arguments, but not a higher one |
+| `memory_high_water` | ratio | a part of `memory`, between `0` and `1`. When the memory peak of a request reaches it, one `Warn` record is written to the log when the request ends. The record gives the peak, the limit and the route. When it is not set, nothing is written. A request cannot raise it |
 
 `[limits.hard]` takes only the keys a request may raise: `memory`, `cpu_time`, `wall_time`,
-`max_tasks`, `max_output`, `max_regex_steps` and `max_multipart_parts`. Breaching a limit is **not an exception**: nothing
-in the program can `catch` it. The request is stopped, the handler registered with
-`Core\Fatal::onLimit` runs out of the reserve if there is one, `FATAL: …` is written to standard
-error, and `nvs run` exits `1`. What was already written to standard output stays written.
+`max_tasks`, `max_output`, `max_regex_steps` and `max_multipart_parts`.
+
+A request that passes a limit does **not throw an exception**, so the program cannot `catch` it.
+The request stops. The handler registered with `Core\Fatal::onLimit` runs, using the reserve if
+there is one. `FATAL: …` is written to standard error, and `nvs run` exits with `1`. Output
+already written to standard output stays.
 
 ```toml file=nvs.toml
 [limits]
@@ -222,22 +225,24 @@ echo 'never printed', "\n";
 before the cap
 ```
 
-**`cpu_time` and `wall_time` answer different questions.** `wall_time` bounds how long a client
-waits; `cpu_time` bounds how much of the machine one request burns, so a runaway loop is stopped
-while a request parked on a slow query is not. A request cannot compute for longer than it runs, so
-`cpu_time` only ever fires when it is set below `wall_time` — set equal, it never does. A request that needs more — a large
-report — raises its own limit with `Core\Config::set("cpu_time", "40s")`, up to `[limits.hard]`,
-rather than the starting value being raised for every request. The CPU clock is sampled about twice
-a second, so a request may overrun `cpu_time` by up to that much. Linux, macOS and Windows have a
-per-thread CPU clock; on a platform without one `cpu_time` is not enforced at all, and the server
-says so when it starts.
+**`cpu_time` and `wall_time` limit different things.** `wall_time` limits how long a client waits.
+`cpu_time` limits how much processor time one request uses. So a loop that never ends is stopped,
+and a request that waits on a slow query is not. A request cannot compute for longer than it runs.
+So `cpu_time` stops a request only when it is set below `wall_time`. When the two are equal, it
+never does.
+
+A request that needs more time, such as a large report, raises its own limit with
+`Core\Config::set("cpu_time", "40s")`, up to `[limits.hard]`. The starting value stays the same for
+every other request. Novis reads the processor clock about twice a second. So a request may run up
+to half a second past `cpu_time`. Linux, macOS and Windows have a processor clock for each thread.
+On a platform without one, `cpu_time` is not checked at all, and the server says so when it starts.
 
 `memory = false` is no limit. A program with no limit can grow until the machine runs out of
 memory. A program can also lower its own limit with `Core\Config::set("memory", "64M")`.
 
-In this build **`nvs run` enforces `memory` and `cpu_time`**. `wall_time`, `max_tasks` and
-`max_output` are accepted, readable and settable, and a program that exceeds them under `nvs run`
-is not stopped.
+**`nvs run` checks `memory` and `cpu_time`.** It accepts `wall_time`, `max_tasks` and
+`max_output`, and a program can read and set them. A program that passes them under `nvs run` is
+not stopped.
 
 # `[mode]`
 

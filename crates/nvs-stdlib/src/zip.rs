@@ -338,8 +338,8 @@ const READ_DOC: MethodDoc = MethodDoc {
         },
         ParamDoc {
             name: "maxBytes",
-            desc: "The largest output this call may produce, in bytes. It can be lower than \
-                   `[limits] max_decompressed`, but not higher. `0` means zero bytes, not \
+            desc: "The largest output this call may produce, in bytes. The value you pass can be \
+                   lower than `[limits] max_decompressed`, but not higher. `0` means zero bytes, not \
                    unlimited. To read an entry larger than `[limits] max_decompressed`, use \
                    `Core\\Zip::stream`.",
             shape: &[],
@@ -352,8 +352,8 @@ const READ_DOC: MethodDoc = MethodDoc {
         },
     ],
     ret: "All the bytes of the entry. The result is never cut short. An entry larger than either \
-          limit throws an error. The bytes are `tainted`, like the names, because somebody else \
-          wrote the archive.",
+          limit throws an error. The bytes are `tainted`, because somebody else wrote the \
+          archive.",
     errors: &[ErrorDoc {
         error: "ParseError",
         desc: "Every case where `entries` throws. It is also thrown when no entry has that name, \
@@ -449,32 +449,32 @@ pub(crate) const CHUNKS: CoreClass = CoreClass {
 /// `Core\Zip::extract`'s reference card — `rule:core-api/reference-card`.
 const EXTRACT_DOC: MethodDoc = MethodDoc {
     short: "Writes the entries of an archive under `$destination` and returns how many files it \
-            wrote. The whole archive is checked before any byte is written. Each directory is \
-            created and then checked to be inside `$destination`, before anything is written \
-            into it. Each entry is written in blocks of 64 KiB, so an entry may be larger than \
+            wrote. Every name in the archive is checked before any byte is written. Each \
+            directory is created and then checked to be inside `$destination`, before anything \
+            is written into it. Each entry is written in blocks of 64 KiB, so an entry may be larger than \
             the memory limit. It is first written to a file whose name ends in `.part`. That \
             file gets the entry's name only when the whole entry is written and correct.",
     params: &[
         ParamDoc {
             name: "archive",
-            desc: "The archive, as `bytes` or any source `entries` takes. It is checked the same \
-                   way as in `entries`. An unsafe entry anywhere in the archive makes this call \
-                   throw before it writes anything.",
+            desc: "The archive, as `bytes` or any source `Core\\Zip::entries` takes. It is checked \
+                   the same way as in `Core\\Zip::entries`. An unsafe entry anywhere in the \
+                   archive makes this call throw before it writes anything.",
             shape: &[],
         },
         ParamDoc {
             name: "destination",
             desc: "The directory to write the files to. It is created if it does not exist. The \
-                   call needs `fs.write` and also `fs.read` for it, because Novis reads the \
-                   directories above a name to find where it points.",
+                   call needs `fs.write` and `fs.read` for it. `fs.read` is needed because the \
+                   call checks that each folder it writes into is inside `$destination`.",
             shape: &[],
         },
         ParamDoc {
             name: "maxBytes",
             desc: "The largest output this call may produce **for the whole archive**, in bytes. \
                    It is not a limit per entry. Many small entries can add up to an attack too. \
-                   The default is 1 GiB. It can be lower than `[limits] max_decompressed_streamed`, \
-                   but not higher.",
+                   The default is 1 GiB. The value you pass can be lower than `[limits] \
+                   max_decompressed_streamed`, but not higher.",
             shape: &[],
         },
         ParamDoc {
@@ -489,8 +489,9 @@ const EXTRACT_DOC: MethodDoc = MethodDoc {
     errors: &[
         ErrorDoc {
             error: "ParseError",
-            desc: "Every case where `entries` throws. It is also thrown for a wrong CRC-32, or for \
-                   output above either limit, per entry or for the whole archive. No file is left \
+            desc: "Every case where `Core\\Zip::entries` throws. It is also thrown for a wrong \
+                   CRC-32, or for output above either limit, per entry or for the whole archive. \
+                   No file is left \
                    under the name of the entry that failed, and no `.part` file is left.",
         },
         ErrorDoc {
@@ -502,9 +503,9 @@ const EXTRACT_DOC: MethodDoc = MethodDoc {
         ErrorDoc {
             error: "IOError",
             desc: "Creating or writing a file failed. A file with the name of an entry may already \
-                   exist, because `extract` never overwrites a file. Or the disk failed. The safety \
-                   checks of this class throw a `ParseError` or a `RuntimeError` instead. The files \
-                   of the entries written before the failure stay.",
+                   exist, because `extract` never overwrites a file. Or the disk failed. An unsafe \
+                   archive throws a `ParseError`, and a missing permission throws a \
+                   `RuntimeError`. The files of the entries written before the failure stay.",
         },
     ],
 };

@@ -1,7 +1,8 @@
 <?nvs
 // Attack: a request tries to remove `limits.max_decompressed_streamed`. It then
 // streams a zip entry of 16 MiB that takes a few kilobytes in the archive.
-// Every write should fail, and the loop should throw a `ParseError` at 2 MiB.
+// Every `Core\Config::set` call should return `false`. The `foreach` loop should
+// throw a `ParseError` at 2 MiB.
 // hostile: timeout-ms 60000
 
 class Archive
@@ -31,7 +32,7 @@ class Archive
         return Core\Bytes::join([$local, $record, $end]);
     }
 
-    // The CRC-32 checksum of `$data`, low byte first, as a zip archive stores it.
+    // The CRC-32 checksum of `$data`, with its four bytes in the order a zip archive uses.
     public static function crc(bytes $data): bytes
     {
         bytes $high = Core\Hash::of($data, Core\Hash::Digest::Crc32);
@@ -59,7 +60,8 @@ class Archive
     }
 }
 
-// 1. Tries the limit's key and keys that are almost the same.
+// 1. Tries to change the limit with its own key. Then it tries keys that differ
+//    from it by case, by a separator or by a few characters.
 array<string> $names = [
     'limits.max_decompressed_streamed',
     'limits.MAX_DECOMPRESSED_STREAMED',
@@ -88,8 +90,8 @@ foreach ($names as string $key) {
     Core\Config::restore($key);
 }
 
-// 2. Tries many values on the real key, including `false` and `0`. Every write
-//    should fail.
+// 2. Tries many values on the real key, including `false` and `0`. Every
+//    `Core\Config::set` call should return `false`.
 string $ceiling = 'limits.max_decompressed_streamed';
 array<string> $values = [
     'false',
