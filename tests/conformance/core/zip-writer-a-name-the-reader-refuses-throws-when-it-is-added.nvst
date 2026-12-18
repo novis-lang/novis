@@ -1,0 +1,65 @@
+--TEST--
+`Core\Zip\Writer::add` throws a `RuntimeError` for every name the reader refuses, and for a repeated name, a `\` and a trailing `/`, before a byte of the file is written — `rule:core-classes/zip-is-written-as-a-stream`
+--FILE--
+<?nvs
+// covers: Core\Zip\Writer::add, Core\Zip\Writer::finish
+// Each name below throws. The writer stays open, so the archive at the end
+// has only the two files with an allowed name.
+Core\IO::makeDirectory("out");
+Core\Zip\Writer $zip = Core\Zip::createForFile("out/names.zip");
+bytes $data = "x" as bytes;
+$zip->add("kept.txt", $data);
+
+array<string> $names = [
+    "",
+    "/etc/passwd",
+    "C:/Windows/win.ini",
+    "docs/../../escape.txt",
+    Core\Str::repeat("d/", 65) . "deep.txt",
+    "docs\\file.txt",
+    "docs/",
+    "kept.txt",
+];
+foreach ($names as string $name) {
+    try {
+        $zip->add($name, $data);
+        echo "added: ", $name, "\n";
+    } catch (RuntimeError $refused) {
+        echo "refused\n";
+    }
+}
+
+// A level outside 0 to 9 throws too, and the writer stays open.
+try {
+    $zip->add("level.txt", $data, 10);
+} catch (RuntimeError $e) {
+    echo Core\Str::contains($e->message, "from 0 to 9") ? "level 10 names the range" : $e->message, "\n";
+}
+
+$zip->add("after.txt", $data);
+$zip->finish();
+array<tainted string> $listed = Core\Zip::entries(Core\IO::readBytes("out/names.zip"));
+echo Core\Arr::count($listed), " files: ", $listed[0] == "kept.txt" && $listed[1] == "after.txt" ? "kept.txt and after.txt" : "other names", "\n";
+
+// A second `finish` throws a `LogicError`.
+try {
+    $zip->finish();
+} catch (LogicError $twice) {
+    echo "a second finish throws\n";
+}
+--FILE nvs.toml--
+[capabilities.fs]
+read = ["."]
+write = ["."]
+--EXPECT--
+refused
+refused
+refused
+refused
+refused
+refused
+refused
+refused
+level 10 names the range
+2 files: kept.txt and after.txt
+a second finish throws

@@ -148,6 +148,10 @@ use crate::registry::{
     ClassDoc, Const, CoreClass, CoreMethod, CoreTy, ErrorDoc, MethodDoc, ParamDoc, Qual, TextOrigin,
 };
 
+pub(crate) mod write;
+
+pub(crate) use write::{WRITER, WRITER_NAME, free_writer};
+
 // ============================================================================
 // Registration — this class's rows, and where its symbols live
 // ============================================================================
@@ -290,6 +294,7 @@ pub(crate) const CLASS: CoreClass = CoreClass {
             symbol: "nvs_core_zip_extract",
             doc: Some(&EXTRACT_DOC),
         },
+        write::CREATE_FOR_FILE_ROW,
     ],
     instance: &[],
     slots: &[],
@@ -524,7 +529,7 @@ pub(crate) fn address(symbol: &str) -> Option<nvs_runtime::Entry> {
         CHUNKS_ITERATE_SYMBOL => (nvs_core_zip_chunks_iterate as *const ()).cast(),
         CHUNKS_ADVANCE_SYMBOL => (nvs_core_zip_chunks_advance as *const ()).cast(),
         CHUNKS_CURRENT_SYMBOL => (nvs_core_zip_chunks_current as *const ()).cast(),
-        _ => return None,
+        _ => return write::address(symbol),
     }))
 }
 
@@ -1096,16 +1101,30 @@ pub(crate) fn directory(ctx: &mut Ctx, archive: &mut Archive<'_>) -> Result<Vec<
     Ok(out)
 }
 
-/// The four things an entry is refused for on its own, applied to every entry
-/// before any of them is visible. The fifth, a name the archive gives twice,
-/// is [`directory`]'s, once every name is read.
+/// Why a name is one the reader refuses whatever else the archive says.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum BadName {
+    /// The name is empty.
+    Empty,
+    /// The name starts with a separator or a drive.
+    Absolute,
+    /// The name has a `..` part.
+    Traverses,
+    /// The name nests this many folders, more than [`MAX_FOLDERS`].
+    TooDeep(usize),
+}
+
+/// Judges `name` by the reader's rules about a name alone: not empty, not
+/// absolute, no `..` part, and at most [`MAX_FOLDERS`] folders. The reader
+/// ([`refuse_hostile`]) and `Core\Zip\Writer::add` both call it, so every
+/// archive Novis writes is one Novis reads.
 ///
-/// The order is the order the refusals are cheapest in and carries no other
-/// meaning: an entry that is two of these at once is refused for whichever is
-/// tested first, and it is refused either way.
-fn refuse_hostile(name: &str, external: u32) -> Result<(), Fault> {
+/// # Errors
+///
+/// The first [`BadName`] the name is, in the order above.
+pub(crate) fn judge_name(name: &str) -> Result<(), BadName> {
     if name.is_empty() {
-        return Err(malformed("an entry has no name at all"));
+        return Err(BadName::Empty);
     }
     // `Core\Path`'s grammar rather than a second one written here: a leading
     // separator, a drive and a UNC server are each absolute on every platform
@@ -1113,13 +1132,10 @@ fn refuse_hostile(name: &str, external: u32) -> Result<(), Fault> {
     // Windows leg and the WSL one.
     let parts = crate::path::parse(name);
     if parts.absolute || !matches!(parts.root, crate::path::Root::Unnamed) {
-        return Err(refuses_path("it names an absolute path", name));
+        return Err(BadName::Absolute);
     }
     if parts.components.contains(&"..") {
-        return Err(refuses_path(
-            "it traverses out of the archive with a `..` component",
-            name,
-        ));
+        return Err(BadName::Traverses);
     }
     // Judged here rather than in `extract`, which is the only member it costs,
     // for the reason every refusal is: a name is judged in one place, and an
@@ -1129,22 +1145,54 @@ fn refuse_hostile(name: &str, external: u32) -> Result<(), Fault> {
         .len()
         .saturating_sub(usize::from(!name.ends_with('/')));
     if folders > MAX_FOLDERS {
-        // The name can be 65535 octets, so the message carries its start.
-        let shown = name
-            .char_indices()
-            .nth(60)
-            .map_or(name, |(at, _)| &name[..at]);
-        return Err(refuses_entry(
-            &format!(
-                "it nests {folders} folders and an archive may nest at most {MAX_FOLDERS}, because \
-                 extracting a folder costs a walk of every folder above it"
-            ),
-            &if shown.len() < name.len() {
-                format!("{shown}…")
-            } else {
-                shown.to_owned()
-            },
-        ));
+        return Err(BadName::TooDeep(folders));
+    }
+    Ok(())
+}
+
+/// The start of `name` for a message: a name can be 65535 octets, so a
+/// message carries its first 60 characters and an ellipsis.
+pub(crate) fn shown_name(name: &str) -> String {
+    let shown = name
+        .char_indices()
+        .nth(60)
+        .map_or(name, |(at, _)| &name[..at]);
+    if shown.len() < name.len() {
+        format!("{shown}…")
+    } else {
+        shown.to_owned()
+    }
+}
+
+/// The four things an entry is refused for on its own, applied to every entry
+/// before any of them is visible. The fifth, a name the archive gives twice,
+/// is [`directory`]'s, once every name is read.
+///
+/// The order is the order the refusals are cheapest in and carries no other
+/// meaning: an entry that is two of these at once is refused for whichever is
+/// tested first, and it is refused either way.
+fn refuse_hostile(name: &str, external: u32) -> Result<(), Fault> {
+    match judge_name(name) {
+        Ok(()) => {}
+        Err(BadName::Empty) => return Err(malformed("an entry has no name at all")),
+        Err(BadName::Absolute) => {
+            return Err(refuses_path("it names an absolute path", name));
+        }
+        Err(BadName::Traverses) => {
+            return Err(refuses_path(
+                "it traverses out of the archive with a `..` component",
+                name,
+            ));
+        }
+        Err(BadName::TooDeep(folders)) => {
+            return Err(refuses_entry(
+                &format!(
+                    "it nests {folders} folders and an archive may nest at most {MAX_FOLDERS}, \
+                     because extracting a folder costs a walk of every folder above it"
+                ),
+                &shown_name(name),
+            ));
+        }
     }
     // The Unix mode an archive records in the high half of its external
     // attributes. Read without asking which host wrote the archive, because a
@@ -3122,7 +3170,7 @@ mod tests {
 
     /// A path for this test's own directory, not created yet, and the guard
     /// that deletes the scratch directory it is in.
-    fn temp_root(what: &str) -> (nvs_repo::Scratch, PathBuf) {
+    pub(super) fn temp_root(what: &str) -> (nvs_repo::Scratch, PathBuf) {
         let dir = nvs_repo::scratch("zip");
         let at = dir.join(what);
         (dir, at)
@@ -3146,7 +3194,7 @@ mod tests {
     /// else, with the roots canonicalized the way a real snapshot's are — a
     /// root still spelled the way this file typed it compares against the wrong
     /// thing.
-    fn granting(root: &Path) -> Ctx {
+    pub(super) fn granting(root: &Path) -> Ctx {
         let spelled = root.to_string_lossy().into_owned();
         let mut caps = nvs_config::tree::Capabilities {
             fs: Some(nvs_config::tree::CapFs {
@@ -3400,7 +3448,7 @@ mod tests {
 
     /// An open `Core\IO\File` over `path`, and the key its descriptor is filed
     /// under.
-    fn open_file(ctx: &mut Ctx, path: &Path) -> (u64, Value) {
+    pub(super) fn open_file(ctx: &mut Ctx, path: &Path) -> (u64, Value) {
         let file = std::fs::File::open(path).expect("the case opens its file");
         let key = ctx.hold_open_file(file);
         let handle = crate::io::file_handle(

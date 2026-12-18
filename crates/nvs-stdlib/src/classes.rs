@@ -160,6 +160,7 @@ pub const CLASSES: &[CoreClass] = &[
     crate::mime::CLASS,
     crate::zip::CLASS,
     crate::zip::CHUNKS,
+    crate::zip::write::WRITER,
     crate::http::CLASS,
     crate::http::TARGET,
     crate::http::IDENTITY,

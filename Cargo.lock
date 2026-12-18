@@ -5363,6 +5363,7 @@ dependencies = [
  "nvs-ssh",
  "nvs-syntax",
  "nvs-test",
+ "nvs-zip-frame",
  "p256",
  "parking_lot 0.12.5",
  "pbkdf2",

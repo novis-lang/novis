@@ -314,6 +314,20 @@ impl Archive {
         std::mem::take(&mut self.out)
     }
 
+    /// Hands the bytes produced since the last call to `sink`, and then forgets them. The buffer
+    /// keeps its capacity, so a writer that flushes after every chunk allocates it once, where
+    /// [`Archive::take`] gives the buffer away and the next chunk allocates a new one.
+    ///
+    /// # Errors
+    ///
+    /// `sink`'s error, and then the bytes stay in the buffer.
+    pub fn flush_to<E>(&mut self, sink: impl FnOnce(&[u8]) -> Result<(), E>) -> Result<(), E> {
+        sink(&self.out)?;
+        self.written += self.out.len() as u64;
+        self.out.clear();
+        Ok(())
+    }
+
     /// The number of entries written or open.
     pub fn entries(&self) -> usize {
         self.rows.len() + usize::from(self.open.is_some())

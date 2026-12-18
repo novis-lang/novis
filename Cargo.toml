@@ -81,6 +81,7 @@ nvs-db = { path = "crates/nvs-db", version = "0.0.8" }
 nvs-ldap = { path = "crates/nvs-ldap", version = "0.0.8" }
 nvs-ssh = { path = "crates/nvs-ssh", version = "0.0.8" }
 nvs-stdlib = { path = "crates/nvs-stdlib", version = "0.0.8" }
+nvs-zip-frame = { path = "crates/nvs-zip-frame", version = "0.0.8" }
 nvs-test = { path = "crates/nvs-test", version = "0.0.8" }
 # Dev-only: how a test reaches a file outside its own package, recorded for `bun nv verify`.
 nvs-repo = { path = "crates/nvs-repo", version = "0.0.8" }

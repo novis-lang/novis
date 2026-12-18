@@ -173,6 +173,9 @@ const HOST_HANDLE_CLASSES: &[&CoreClass] = &[
     // `Core\Zip::stream`'s walk, whose first slot is the key its decode is
     // filed under.
     &crate::zip::CHUNKS,
+    // `Core\Zip::createForFile`'s writer, whose first slot is the key its
+    // archive and part file are filed under.
+    &crate::zip::WRITER,
     // The two JSON walks, whose first slot is the key their suspended reader
     // or writer is filed under.
     &crate::json::ELEMENTS,
@@ -230,6 +233,7 @@ const FREES_STATE: &[(&CoreClass, nvs_runtime::FreeState)] = &[
     (&crate::io::WALK, crate::io::free_walk),
     (&crate::io::LINES, crate::io::free_lines),
     (&crate::zip::CHUNKS, crate::zip::free_chunks),
+    (&crate::zip::WRITER, crate::zip::free_writer),
     (
         &crate::file_transfer::LISTING,
         crate::file_transfer::free_state,

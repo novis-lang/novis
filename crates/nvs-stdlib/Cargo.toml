@@ -128,6 +128,8 @@ sha3.workspace = true
 md-5.workspace = true
 hmac.workspace = true
 crc32fast.workspace = true
+# `Core\Zip\Writer` frames its archives through the crate the spreadsheet component uses too.
+nvs-zip-frame.workspace = true
 crc32c.workspace = true
 blake3.workspace = true
 subtle.workspace = true

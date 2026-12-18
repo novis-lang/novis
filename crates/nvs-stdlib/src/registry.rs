@@ -2766,6 +2766,17 @@ pub const CAPABILITIES: &[(&str, &str, Option<nvs_config::Cap>)] = &[
     (crate::zip::NAME, "stream", None),
     (crate::zip::NAME, "extract", Some(nvs_config::Cap::FsRead)),
     (crate::zip::NAME, "extract", Some(nvs_config::Cap::FsWrite)),
+    // `createForFile` creates its part file and, at `finish`, renames it to
+    // the path, both writes. The writer's own members write to the file the
+    // door already opened, as `Core\IO\File::write` does, and `finish`'s
+    // rename asks the door again.
+    (
+        crate::zip::NAME,
+        "createForFile",
+        Some(nvs_config::Cap::FsWrite),
+    ),
+    (crate::zip::WRITER_NAME, "add", None),
+    (crate::zip::WRITER_NAME, "finish", None),
     // `rule:concurrency/an-upgrade-is-spawn-shaped`: each `upgrade` names a
     // script, or a static method, that the connection runs as a root isolate,
     // so it needs `script.spawn` as `spawn script` does. Its door is

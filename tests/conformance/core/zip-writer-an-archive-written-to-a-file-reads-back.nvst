@@ -1,0 +1,62 @@
+--TEST--
+`Core\Zip::createForFile` writes an archive that `Core\Zip` lists and reads back, at level 0, 1 and 9, from `bytes`, an open file and an array of chunks — `rule:core-classes/zip-is-written-as-a-stream`
+--FILE--
+<?nvs
+// covers: Core\Zip::createForFile, Core\Zip\Writer::add, Core\Zip\Writer::finish
+// Each level writes the same three files. The reader lists them in the order
+// they were added, and each one reads back unchanged.
+string $text = Core\Str::repeat("the quick brown fox jumps over the lazy dog\n", 2000);
+bytes $payload = $text as bytes;
+Core\IO::write("source.txt", $text);
+Core\IO::makeDirectory("out");
+string $out = Core\IO::canonicalize("out");
+
+array<uint> $levels = [0, 1, 9];
+foreach ($levels as uint $level) {
+    string $path = Core\Path::join($out, "level-" . $level . ".zip");
+    Core\Zip\Writer $zip = Core\Zip::createForFile($path, $level);
+    $zip->add("docs/text.txt", $payload);
+    Core\IO\File $file = Core\IO::open("source.txt", Core\IO::FileMode::Read);
+    $zip->add("docs/file.txt", $file);
+    $file->close();
+    array<bytes> $chunks = ["one " as bytes, "two" as bytes];
+    $zip->add("chunks.txt", $chunks);
+    uint $size = $zip->finish();
+
+    bytes $archive = Core\IO::readBytes($path);
+    array<tainted string> $names = Core\Zip::entries($archive);
+    bool $listed = Core\Arr::count($names) == 3
+        && $names[0] == "docs/text.txt"
+        && $names[1] == "docs/file.txt"
+        && $names[2] == "chunks.txt";
+    echo "level ", $level, ": ", $listed ? "lists the three files in order" : "the list differs", "\n";
+    bool $same = Core\Hash::equals(Core\Zip::read($archive, "docs/text.txt"), $payload)
+        && Core\Hash::equals(Core\Zip::read($archive, "docs/file.txt"), $payload)
+        && Core\Hash::equals(Core\Zip::read($archive, "chunks.txt"), "one two" as bytes);
+    echo "level ", $level, ": ", $same ? "every file reads back" : "a file differs", "\n";
+    echo "level ", $level, ": ", $size == Core\Bytes::length($archive) ? "finish returns the size" : "the size differs", "\n";
+}
+
+// Level 9 makes a smaller archive than level 0, which does not compress.
+echo Core\Bytes::length(Core\IO::readBytes("out/level-9.zip")) < Core\Bytes::length(Core\IO::readBytes("out/level-0.zip"))
+    ? "9 is smaller than 0"
+    : "9 is not smaller", "\n";
+
+// The folder has the three archives and no temporary `.part` file.
+echo Core\Arr::count(Core\IO::list("out")), " files in the folder\n";
+--FILE nvs.toml--
+[capabilities.fs]
+read = ["."]
+write = ["."]
+--EXPECT--
+level 0: lists the three files in order
+level 0: every file reads back
+level 0: finish returns the size
+level 1: lists the three files in order
+level 1: every file reads back
+level 1: finish returns the size
+level 9: lists the three files in order
+level 9: every file reads back
+level 9: finish returns the size
+9 is smaller than 0
+3 files in the folder
