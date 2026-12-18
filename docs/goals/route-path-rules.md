@@ -22,7 +22,7 @@ stages:
     context: [crates/nvs-runtime/src/routes.rs, crates/nvs-server/src/route.rs, crates/nvs-cli/src/serve.rs, crates/nvs-cli/src/runner.rs, crates/nvs-stdlib/src/router.rs, crates/nvs-cli/src/openapi.rs, docs/rules/routing/matching-is-not-dispatching.md, docs/rules/core-classes/router-signed-url.md]
   - id: 5
     title: "a rename or a move rewrites every derived path and adds #[Core\\Route\\Moved] for the old one"
-    status: open
+    status: done
     context: [crates/nvs-lsp/src/rename.rs, crates/nvs-lsp/src/move_member.rs, crates/nvs-cli/src/code.rs, docs/rules/ide/no-refactoring-introduces-an-alias.md]
   - id: 6
     title: "the feature proofs and the website"
@@ -319,6 +319,30 @@ blocked it, and the session goes on.
   moved rows, and `nvs run --request` (`main.rs:3329`) runs one request file with no door
   answers. Neither calls `moved`.
 
+**Made while building stage 5 (2026-12-18).**
+
+- The follow lives in its own module, `nvs_lsp::route_follow`, called from `rename.rs`'s `planned`
+  after `types`, `namespaced` and `members`. `planned_all` and `relocated` reach it through
+  `planned`, so a class move (`nvs code move`, the editor's file move) takes the new folder's
+  template with no code of its own: the new file is `Freed::placed`'s, or the plan's own move.
+- It reads the routes off the table of the first program in `index.readers(file)` whose table
+  has a row for one of the methods, and skips the analysis where the index's `Declared::routes`
+  is empty for every affected method.
+- The captures a path expands with are the method's parameters its path captures, in
+  declaration order. A derived path captures exactly the parameters the fix places, so this is
+  exact without the checker's type question, and a path whose captures are in another order is
+  an override.
+- The shape compares literal segments and each capture's form (`{}`, `{?}`, `{...}`), as
+  `E1033` does.
+- The moved line takes the path literal's own quote, the file's line ending and the first
+  `#[Route]` line's indent. It is written `Moved` only where the file has `use Core\Route\Moved;`.
+- A parameter rename rewrites the capture in route paths and in `#[Core\Route\Moved]` `from`s,
+  since `E1032` holds the two to the same names.
+- `move_member` (a static route method moved to another class) does not follow yet: Backlog.
+  `relocated` renames only a class some program's map claims, so a controller that no program
+  names by its class is filed under itself and moves with no namespace edit. That is how
+  `relocated` already worked, and it is not this goal's.
+
 ## Stages
 
 ### 1. an autoload line's routePath template shapes the path the E0747 fix offers
@@ -397,15 +421,15 @@ blocked it, and the session goes on.
 
 ### 5. a rename or a move rewrites every derived path and adds #[Core\Route\Moved] for the old one
 
-- [ ] `crates/nvs-lsp/src/rename.rs:631` (`planned`) and `:324` (`planned_all`): the rule of § *The
+- [x] `crates/nvs-lsp/src/rename.rs:631` (`planned`) and `:324` (`planned_all`): the rule of § *The
   rename's rule* for a class rename and a method rename, with the redirect of § *The redirect the
   rename adds*.
-- [ ] `crates/nvs-lsp/src/move_member.rs:119` and `crates/nvs-cli/src/code.rs:2209` (`move_path`): a
+- [x] `crates/nvs-lsp/src/move_member.rs:119` and `crates/nvs-cli/src/code.rs:2209` (`move_path`): a
   class move takes the new folder's template.
-- [ ] `crates/nvs-lsp/tests/refactor.rs:1`: the six tests of the check `follow`. Two `.lspt` cases under
+- [x] `crates/nvs-lsp/tests/refactor.rs:1`: the six tests of the check `follow`. Two `.lspt` cases under
   `tests/lsp/rename/`: a class rename rewrites the derived path and adds the redirect, and a
   hand-written path is left alone. Then `cargo test --test refactor` once.
-- [ ] `docs/rules/ide/a-refactoring-checks-its-edit-before-it-writes.md` or the rename rule that
+- [x] `docs/rules/ide/a-refactoring-checks-its-edit-before-it-writes.md` or the rename rule that
   `docs/rules/ide.md:1644` names: the rename follows a derived path.
 
 ### 6. the feature proofs and the website
@@ -432,11 +456,12 @@ blocked it, and the session goes on.
 
 ### State
 
-Stages 1, 2, 3 and 4 are done; the checks `template`, `offered`, `fill`, `moved-compile` and
-`moved-door` are green (`moved-door` also in WSL). `nvs_server::route::moved` answers the `308`
-after `take` in `nvs serve`'s and `nvs test`'s doors, and `Core\Test::request` through
-`Answered::Moved`. Both stage 4 `.nvst` cases pass with the debug binary. The nightly failure of
-run 50017196693 is `start_cost` on `b0e86ef59c`, fixed by `4e44743ab8`.
+Stages 1 to 5 are done; the checks `template`, `offered`, `fill`, `moved-compile`, `moved-door`
+and `follow` are green (`moved-door` also in WSL). `nvs_lsp::route_follow` keeps derived paths in
+step for a class rename, a method rename, a class move and a capture rename, and adds the
+`#[Core\Route\Moved]` line. The rule is `docs/rules/routing/a-quick-fix-writes-a-derived-path.md`.
+The two new `.lspt` cases under `tests/lsp/rename/` pass with the debug binary. The nightly failure
+of run 50017196693 is `start_cost`'s cold code call on `b0e86ef59c`, already fixed by `4e44743ab8`.
 
 May go red at the gate: a snapshot of `E0341`'s card, whose text now names `routePath`, an
 `--autoload-map` or disk-index test that froze the format number 17, any hover or signature
@@ -447,24 +472,29 @@ the record `FORMAT` 21 (now 22), a frozen list or count of the `Core` attributes
 completion, `every_core_attribute_is_one_declaration` in `crates/nvs-types/tests/derive.rs`), and a
 snapshot of an `E0748` with one label. From stage 4: an exhaustive `match` on
 `nvs_runtime::inproc::Answered` outside the tree's crates, and a metrics test that expected an empty
-`route` label on every door-written answer. The website's editor page
-(`docs/reference/tools/40-editor.md`) does not name the new action yet: stage 6.
+`route` label on every door-written answer. From stage 5: a rename `.lspt` or `nvs code rename`
+test whose class or method has a `#[Route]` with a derived path now also expects the path edit and
+the `Moved` line. The website's editor page (`docs/reference/tools/40-editor.md`) does not name the
+new action yet: stage 6.
 
 ### Next
 
-Stage 5, from its first item:
+Stage 6, from its first item, following its `**Split:**` line:
 
-- `crates/nvs-lsp/src/rename.rs:631` (`planned`) and `:324` (`planned_all`): a class or method
-  rename compares each `#[Route]` path of the affected methods with `nvs_hir::route_path`'s
-  expansion under the old names and the old folder's template, rewrites an exact match, and adds
-  `#[Core\Route\Moved(from: '<old path>')]` above the first `#[Route]` when the shape changed.
-  `crates/nvs-types/src/routes.rs:3258` (`derived_path`) is today's derivation for the old names.
-- `crates/nvs-lsp/src/move_member.rs:119` and `crates/nvs-cli/src/code.rs:2264` (`move_path`): a
-  class move takes the new folder's template.
-- `crates/nvs-lsp/tests/refactor.rs`: the six tests of the check `follow`, then
-  `cargo test --test refactor` once.
+- `bun nv proofs --owed --goal route-path-rules` and `bun nv proofs --id '<feature>'` for
+  `Core\Route\Moved`, `nvs code fill-paths` and the `routePath` key: what each owes.
+- An `Explore` subagent lists the website pages and `about.md` files that show a route path or
+  the autoload bag. Writing subagents take the examples and the attack (`tests/hostile/`),
+  disjoint files. The bench counts a request to an unclaimed path with and without moved rows.
+- `docs/reference/tools/40-editor.md`: the source action *Fill every missing route path in this
+  file*, and the rename that follows a derived path.
+- `website/src/data/changes.json:1`: four entries, as stage 6's third item says.
 
 ### Backlog
 
 - A command that rewrites every path derived from an old template to a new one, with a
   `#[Core\Route\Moved]` each, for a developer who changes a folder's `routePath`.
+- `crates/nvs-lsp/src/move_member.rs:119` (`moved_member`): a static `#[Route]` method moved to
+  another class keeps no derived path in step. `route_follow::followed` takes a `Follow` with the
+  old and new class, and the move would call it with the method's file and the new class's file.
+  Not built: it is a member move, not the class move stage 5 names.
