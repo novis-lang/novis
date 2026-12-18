@@ -32,8 +32,9 @@
 //! with the files its walk read and the declarations it wrote. A site is its
 //! base directory's path index, a kind byte (`0` a prefix with its string,
 //! literal and roots, `1` a glob with an optional prefix, `2` a path with no
-//! prefix), its span, its keys (a name, two spans and a value byte) and its
-//! listed byte. A span is a source id and two offsets. The source id names a
+//! prefix), its span, its keys (a name, two spans and a value byte), its
+//! listed byte, and its `routePath` (a presence byte, then its text and three
+//! spans). A span is a source id and two offsets. The source id names a
 //! file only in the survey that wrote it, and no reader of a lent site reads
 //! it. `0` means the writer had no survey, and a load then surveys.
 //!
@@ -91,7 +92,7 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use nvs_config::cache::{Digest, content_hash};
 use nvs_diagnostics::{BytePos, SourceId, Span};
-use nvs_hir::autoload::{Features, Key, Site as Declared, SiteKind};
+use nvs_hir::autoload::{Features, Key, RoutePathKey, Site as Declared, SiteKind};
 use nvs_hir::lenders::Lender;
 use rustc_hash::FxHashMap;
 
@@ -106,7 +107,7 @@ const MAGIC: &[u8; 6] = b"NVSIDX";
 
 /// The layout's version. A change to what is written raises it, and a file of
 /// another version is discarded.
-pub(crate) const FORMAT: u32 = 17;
+pub(crate) const FORMAT: u32 = 18;
 
 /// The length of a digest on disk.
 const DIGEST: usize = 32;
@@ -712,6 +713,13 @@ impl Writer {
             self.bool(key.value);
         }
         self.bool(site.listed);
+        self.bool(site.route_path.is_some());
+        if let Some(key) = &site.route_path {
+            self.str(&key.text)?;
+            self.whole_span(key.value);
+            self.whole_span(key.span);
+            self.whole_span(key.removal);
+        }
         Some(())
     }
 
@@ -978,8 +986,9 @@ mod least {
     /// A lender: its entry, three empty lists, its dir and no site.
     pub(super) const LENDER: usize = PATH + 4 + 4 + 4 + PATH + 4;
     /// An autoload site: its base dir, the kind with the fewest bytes (a
-    /// path with no prefix), its span, no key and the listed byte.
-    pub(super) const DECLARED: usize = PATH + 1 + WHOLE_SPAN + WHOLE_SPAN + 4 + 1;
+    /// path with no prefix), its span, no key, the listed byte and no
+    /// `routePath`.
+    pub(super) const DECLARED: usize = PATH + 1 + WHOLE_SPAN + WHOLE_SPAN + 4 + 1 + 1;
     /// A prefix's root: its string and span.
     pub(super) const ROOT: usize = STR + WHOLE_SPAN;
     /// A site's key: its name, two spans and its value byte.
@@ -1212,12 +1221,24 @@ impl<'a> Reader<'a> {
                 value: self.bool()?,
             });
         }
+        let listed = self.bool()?;
+        let route_path = if self.present()? {
+            Some(RoutePathKey {
+                text: self.string()?,
+                value: self.whole_span()?,
+                span: self.whole_span()?,
+                removal: self.whole_span()?,
+            })
+        } else {
+            None
+        };
         Some(Declared {
             base_dir,
             kind,
             span,
             keys,
-            listed: self.bool()?,
+            listed,
+            route_path,
         })
     }
 

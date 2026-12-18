@@ -1821,3 +1821,186 @@ fn a_body_read_through_a_callable_or_the_handler_itself_does_not_warn() {
                    var $title = Core\\Request::formFieldsAs<Draft>({name: \"draft\"});\n  }\n";
     assert!(helper_reads(&body_src(members, "")).is_empty());
 }
+
+/// A controller in `namespace`, named `class`, with one `#[Route]` that has no
+/// `path`, on `method(uint $id)`. Its `E0747` fix writes the derived path.
+fn pathless_controller(namespace: &str, class: &str, method: &str) -> String {
+    format!(
+        "<?nvs\nnamespace {namespace};\nuse Core\\Route;\nclass {class} {{\n  \
+         #[Route(method: Core\\Http\\Method::Get)]\n  \
+         #[Core\\Access(allow: Core\\Audience::Public)]\n  \
+         public function {method}(uint $id): string {{ return \"\"; }}\n}}\n"
+    )
+}
+
+/// The path text each `E0747` fix in `diags` writes.
+fn offered_paths(diags: &Diagnostics) -> Vec<String> {
+    diags
+        .iter()
+        .filter(|d| d.code == Some(code::E_ROUTE_INCOMPLETE))
+        .flat_map(|d| &d.suggestions)
+        .filter_map(|fix| {
+            let rest = fix.replacement.split_once("path: \"")?.1;
+            Some(rest.split_once('"')?.0.to_owned())
+        })
+        .collect()
+}
+
+/// `rule:routing/a-quick-fix-writes-a-derived-path`: the fix writes the path
+/// of the folder's `routePath` template. `{namespace}` is the namespace below
+/// the line's prefix.
+#[test]
+fn the_derived_path_follows_the_folders_route_path() {
+    let diags = common::check_tree(&[
+        (
+            "route-path-follows.nvs",
+            "<?nvs\nautoload('./src', {prefix: 'App', code: true, routes: true, \
+             routePath: '/admin/{namespace}/{class:snake}/{params}/{method}'});\n\
+             new App\\Billing\\OpenInvoiceController();\n",
+        ),
+        (
+            "src/Billing/OpenInvoiceController.nvs",
+            &pathless_controller("App\\Billing", "OpenInvoiceController", "listPending"),
+        ),
+    ]);
+    assert_eq!(
+        offered_paths(&diags),
+        ["/admin/billing/open_invoice/{id}/list-pending"],
+        "{diags:?}"
+    );
+}
+
+/// `rule:programs/autoload`: a file takes the template of the deepest folder a
+/// line with `routePath` reaches, and a file above that folder keeps the
+/// shallower line's template.
+#[test]
+fn the_deepest_folder_route_path_wins() {
+    let diags = common::check_tree(&[
+        (
+            "route-path-deepest.nvs",
+            "<?nvs\nautoload('./src', {prefix: 'App', code: true, routes: true, \
+             routePath: '/outer/{class}/{method}'});\n\
+             autoload('./src/Billing', {prefix: 'App\\Billing', code: true, routes: true, \
+             routePath: '/inner/{method}/{class}'});\n\
+             new App\\Billing\\InvoiceController();\nnew App\\ReportController();\n",
+        ),
+        (
+            "src/Billing/InvoiceController.nvs",
+            &pathless_controller("App\\Billing", "InvoiceController", "show"),
+        ),
+        (
+            "src/ReportController.nvs",
+            &pathless_controller("App", "ReportController", "show"),
+        ),
+    ]);
+    let mut offered = offered_paths(&diags);
+    offered.sort();
+    assert_eq!(
+        offered,
+        ["/inner/show/invoice/{id}", "/outer/report/show/{id}"],
+        "{diags:?}"
+    );
+}
+
+/// `rule:programs/autoload`: two lines that give one folder two different
+/// templates do not compile, and the error names both. The same template on
+/// both lines compiles.
+#[test]
+fn two_route_paths_on_one_folder_do_not_compile() {
+    let lines = |second: &str| {
+        format!(
+            "<?nvs\nautoload('./src', {{prefix: 'App', code: true, routes: true, \
+             routePath: '/a/{{class}}'}});\n\
+             autoload('./src', {{prefix: 'App', routes: true, routePath: '{second}'}});\n"
+        )
+    };
+    let two = lines("/b/{class}");
+    let diags = common::check_tree(&[
+        ("route-path-two.nvs", &two),
+        ("src/Keep.nvs", "<?nvs\nnamespace App;\nclass Keep {}\n"),
+    ]);
+    let conflict: Vec<_> = diags
+        .iter()
+        .filter(|d| d.code == Some(code::E_AUTOLOAD_ROUTE_PATH_CONFLICT))
+        .collect();
+    assert_eq!(conflict.len(), 1, "{diags:?}");
+    assert_eq!(conflict[0].labels.len(), 2, "{diags:?}");
+
+    let same = lines("/a/{class}");
+    let diags = common::check_tree(&[
+        ("route-path-same.nvs", &same),
+        ("src/Keep.nvs", "<?nvs\nnamespace App;\nclass Keep {}\n"),
+    ]);
+    assert!(
+        !reported(&diags, code::E_AUTOLOAD_ROUTE_PATH_CONFLICT),
+        "{diags:?}"
+    );
+}
+
+/// `rule:programs/autoload`: `routePath` needs `routes` on its folder, and the
+/// fix adds it. A template that is not whole segments does not compile
+/// either, and its fix writes the closest template.
+#[test]
+fn a_route_path_on_a_folder_without_routes_does_not_compile() {
+    let diags = common::check_tree(&[
+        (
+            "route-path-no-routes.nvs",
+            "<?nvs\nautoload('./src', {prefix: 'App', code: true, routePath: '/{class}'});\n",
+        ),
+        ("src/Keep.nvs", "<?nvs\nnamespace App;\nclass Keep {}\n"),
+    ]);
+    let needs: Vec<_> = diags
+        .iter()
+        .filter(|d| d.code == Some(code::E_AUTOLOAD_ROUTE_PATH_NEEDS_ROUTES))
+        .collect();
+    assert_eq!(needs.len(), 1, "{diags:?}");
+    assert_eq!(needs[0].suggestions[0].replacement, ", routes: true");
+
+    let diags = common::check_tree(&[
+        (
+            "route-path-shape.nvs",
+            "<?nvs\nautoload('./src', {prefix: 'App', code: true, routes: true, \
+             routePath: 'admin/u{class}'});\n",
+        ),
+        ("src/Keep.nvs", "<?nvs\nnamespace App;\nclass Keep {}\n"),
+    ]);
+    let shape: Vec<_> = diags
+        .iter()
+        .filter(|d| d.code == Some(code::E_AUTOLOAD_ROUTE_PATH_SHAPE))
+        .collect();
+    assert_eq!(shape.len(), 1, "{diags:?}");
+    assert_eq!(shape[0].suggestions[0].replacement, "'/admin/{class}'");
+}
+
+/// `rule:programs/autoload`: a package's `autoload` line may not write
+/// `routePath`. The program writes the paths of the routes it serves.
+#[test]
+fn a_package_line_may_not_write_a_route_path() {
+    let diags = common::check_tree(&[
+        (
+            "route-path-package.nvs",
+            "<?nvs\nrequire './vendor/acme/Boot.nvs';\n\
+             autoload('./vendor/acme/src', {prefix: 'Acme\\Http', code: true, routes: true});\n",
+        ),
+        (
+            "vendor/acme/package.toml",
+            "[package]\nname = 'Acme\\Http'\n",
+        ),
+        (
+            "vendor/acme/Boot.nvs",
+            "<?nvs\nnamespace Acme\\Http;\nautoload('./src', {prefix: 'Acme\\Http', code: true, \
+             routePath: '/acme/{class}'});\n",
+        ),
+        (
+            "vendor/acme/src/Keep.nvs",
+            "<?nvs\nnamespace Acme\\Http;\nclass Keep {}\n",
+        ),
+    ]);
+    let refused: Vec<_> = diags
+        .iter()
+        .filter(|d| d.code == Some(code::E_PACKAGE_AUTOLOAD_FEATURE))
+        .collect();
+    assert_eq!(refused.len(), 1, "{diags:?}");
+    assert!(refused[0].message.contains("`routePath`"), "{diags:?}");
+    assert_eq!(refused[0].suggestions[0].replacement, "");
+}

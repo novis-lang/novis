@@ -167,6 +167,21 @@ pub fn check(
 /// decides what it serves, runs and lists. A key set to `false` or unknown is reported by
 /// `nvs_hir::autoload` already, and is skipped here.
 fn program_features(site: &Site, package: &str) -> Vec<Diagnostic> {
+    let route_path = site.route_path.as_ref().map(|key| {
+        Diagnostic::error(
+            code::E_PACKAGE_AUTOLOAD_FEATURE,
+            format!("an `autoload` line in the package `{package}` cannot write `routePath`"),
+        )
+        .with_primary(
+            key.span,
+            "only the program's own `autoload` line may write this",
+        )
+        .with_help(
+            "delete `routePath`. The program writes the paths of the routes it serves, on its \
+             own `autoload` line for the package's folder",
+        )
+        .with_fix(key.removal, "", "delete `routePath`")
+    });
     site.keys
         .iter()
         .filter(|key| key.value)
@@ -191,6 +206,7 @@ fn program_features(site: &Site, package: &str) -> Vec<Diagnostic> {
             ))
             .with_fix(key.removal, "", format!("delete `{}: true`", feature.key()))
         })
+        .chain(route_path)
         .collect()
 }
 
@@ -373,6 +389,7 @@ mod tests {
             span: Span::new(file, 0, 100),
             keys,
             listed: false,
+            route_path: None,
         }
     }
 

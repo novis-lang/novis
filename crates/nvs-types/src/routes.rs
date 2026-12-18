@@ -3039,30 +3039,21 @@ fn check_captures(
 }
 
 /// `rule:routing/a-quick-fix-writes-a-derived-path`'s path for `m` on `class`:
-/// the class's short name less a trailing `Controller`, then the method's name
-/// unless it is `index`, then one `{name}` per parameter with no `#[Query]`
-/// whose declared type a segment converts to. Each name is kebab-case, and
-/// nothing is pluralized.
+/// the `routePath` template of the file's folder, or
+/// [`nvs_hir::route_path::Template::DEFAULT`] where it has none, expanded
+/// through [`nvs_hir::route_path`]. Its captures are one `{name}` per
+/// parameter with no `#[Query]` whose declared type a segment converts to,
+/// in declaration order.
 ///
 /// Only the quick fix on `E0747` reads it. No route ever gets this path
 /// without the author writing it.
 fn derived_path(m: &MethodMember, class: &QName, ctx: &Ctx<'_>, env: &mut Env<'_>) -> String {
-    let short = class.short_name();
-    let short = short.strip_suffix("Controller").unwrap_or(short);
-    let mut path = String::new();
-    if !short.is_empty() {
-        path.push('/');
-        path.push_str(&kebab(short));
-    }
     let (src, signatures) = (env.src, env.signatures);
     let method = span_text(src, m.name).to_owned();
-    if method != "index" {
-        path.push('/');
-        path.push_str(&kebab(&method));
-    }
     let sig = signatures
         .get(class)
         .and_then(|class_sig| class_sig.methods.get(method.as_str()));
+    let mut params: Vec<&str> = Vec::new();
     for (index, param) in m.params.iter().enumerate() {
         let Some(ty) = sig.and_then(|sig| sig.params.get(index).copied()) else {
             continue;
@@ -3073,31 +3064,22 @@ fn derived_path(m: &MethodMember, class: &QName, ctx: &Ctx<'_>, env: &mut Env<'_
         {
             continue;
         }
-        path.push_str("/{");
-        path.push_str(crate::strip_sigil(span_text(src, param.name)));
-        path.push('}');
+        params.push(crate::strip_sigil(span_text(src, param.name)));
     }
-    if path.is_empty() {
-        path.push('/');
+    let folder = env
+        .features
+        .and_then(|features| features.route_path(src.id()));
+    let namespace = folder.map_or_else(Vec::new, |folder| folder.namespace_of(class));
+    let names = nvs_hir::route_path::Names {
+        class: class.short_name(),
+        namespace: &namespace,
+        method: &method,
+        params: &params,
+    };
+    match folder {
+        Some(folder) => folder.template.expand(&names),
+        None => nvs_hir::route_path::Template::default_template().expand(&names),
     }
-    path
-}
-
-/// `PascalCase` or `camelCase` as kebab-case: `AdminUser` is `admin-user`, and
-/// `listPending` is `list-pending`.
-fn kebab(name: &str) -> String {
-    let mut out = String::with_capacity(name.len() + 4);
-    for (i, c) in name.chars().enumerate() {
-        if c.is_ascii_uppercase() {
-            if i > 0 {
-                out.push('-');
-            }
-            out.push(c.to_ascii_lowercase());
-        } else {
-            out.push(c);
-        }
-    }
-    out
 }
 
 /// Where `path: "<path>"` goes in `attr`, and the text written there: before

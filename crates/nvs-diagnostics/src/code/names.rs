@@ -361,8 +361,8 @@ codes! {
     /// A key of an `autoload` bag that names no feature and is not `prefix`,
     /// or a key written twice in one bag (`rule:programs/autoload`).
     pub const E_AUTOLOAD_UNKNOWN_KEY: Code = Code::new("E0341").card(
-        "An `autoload` line takes `prefix` and the features `code`, `routes`, `commands`, \
-         `tests`, `discoverable` and `links`. Each key is written once.",
+        "An `autoload` line takes `prefix`, `routePath` and the features `code`, `routes`, \
+         `commands`, `tests`, `discoverable` and `links`. Each key is written once.",
     );
     /// `routes`, `commands`, `tests` or `discoverable` on a folder that no
     /// line gives `code` (`rule:programs/autoload`). The check reads every
@@ -384,5 +384,27 @@ codes! {
     pub const E_LINK_NEEDS_LINKS: Code = Code::new("E0344").card(
         "A link can name a route only if the folder of the route's class has the `links` \
          feature. Add `links: true` to the `autoload` line of that folder.",
+    );
+    /// An `autoload` line's `routePath` that is not a route path template
+    /// (`rule:programs/autoload`): it does not start with `/`, a segment is
+    /// not fixed text or one placeholder, a placeholder or transform is
+    /// unknown, or `{params}` is placed twice.
+    pub const E_AUTOLOAD_ROUTE_PATH_SHAPE: Code = Code::new("E0345").card(
+        "A `routePath` starts with `/`. Each segment is fixed text or one placeholder: \
+         `{class}`, `{namespace}`, `{method}` or `{params}`. A name placeholder may add \
+         `:kebab`, `:snake` or `:lower`, such as `{class:snake}`.",
+    );
+    /// Two `autoload` lines that give one folder two different `routePath`
+    /// templates (`rule:programs/autoload`). The same template twice is
+    /// allowed.
+    pub const E_AUTOLOAD_ROUTE_PATH_CONFLICT: Code = Code::new("E0346").card(
+        "A folder has one `routePath`. Two `autoload` lines for this folder write two different \
+         templates. Delete one of them, or write the same template on both.",
+    );
+    /// A `routePath` on a folder that no line gives `routes`
+    /// (`rule:programs/autoload`): the template writes the paths of routes.
+    pub const E_AUTOLOAD_ROUTE_PATH_NEEDS_ROUTES: Code = Code::new("E0347").card(
+        "A `routePath` writes the paths of the folder's routes, so the folder needs the `routes` \
+         feature. Add `routes: true` to this line, or to another line for the same folder.",
     );
 }

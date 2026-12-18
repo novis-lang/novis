@@ -1930,12 +1930,21 @@ fn record_autoload(decl: &AutoloadDecl, src: &SourceFile, out: &mut Harvest<'_>)
             value: key.value,
         })
         .collect();
+    let route_path = decl.route_path.and_then(|key| {
+        Some(autoload::RoutePathKey {
+            text: cook(key.value)?,
+            value: key.value,
+            span: key.span,
+            removal: key_removal(src.text(), key.span),
+        })
+    });
     out.autoloads.push(Site {
         base_dir: PathBuf::new(),
         kind,
         span: decl.span,
         keys,
         listed: decl.listed,
+        route_path,
     });
 }
 
@@ -3368,6 +3377,7 @@ class Unreached {}
                 })
                 .collect(),
             listed: false,
+            route_path: None,
         }
     }
 
@@ -4047,6 +4057,7 @@ class Unreached {}
             span: at(0, 38),
             keys: Vec::new(),
             listed: false,
+            route_path: None,
         };
         assert_eq!(
             roots.directories(),
@@ -4081,6 +4092,7 @@ class Unreached {}
             span: at(0, 29),
             keys: Vec::new(),
             listed: false,
+            route_path: None,
         };
         assert_eq!(
             braced.namespace(),

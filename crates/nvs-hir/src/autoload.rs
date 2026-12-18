@@ -110,6 +110,7 @@ use rustc_hash::{FxHashMap, FxHashSet};
 
 use crate::hierarchy::{ClassLinks, CoreRoster, HierarchyResolver};
 use crate::qname::QName;
+use crate::route_path::Template;
 use crate::symbol::{SymbolKind, SymbolTable};
 
 /// The file extension every autoloaded declaration lives in.
@@ -282,12 +283,18 @@ impl FromIterator<Feature> for Features {
 /// key of a line that reaches it, because a link to one of its routes does not
 /// compile and the fix adds `links: true` beside that key.
 ///
-/// - **Memory:** one byte per autoloaded file, and one span per file with
-///   `routes` and no `links`, held for one compile.
+/// A file whose folder has a `routePath` template also keeps it, with the
+/// prefix of the line that wrote it, for the quick fix that writes a route's
+/// path ([`AutoloadMap::route_path_at`]).
+///
+/// - **Memory:** one byte per autoloaded file, one span per file with
+///   `routes` and no `links`, and one template per file whose folder has one,
+///   held for one compile.
 #[derive(Clone, Debug, Default)]
 pub struct FileFeatures {
     features: FxHashMap<SourceId, Features>,
     routes_keys: FxHashMap<SourceId, Span>,
+    route_paths: FxHashMap<SourceId, FolderTemplate>,
 }
 
 impl FileFeatures {
@@ -307,10 +314,20 @@ impl FileFeatures {
         self.routes_keys.get(&file).copied()
     }
 
+    /// The `routePath` template of the folder `file` lies in, where a line
+    /// writes one. A file with none uses [`crate::route_path::Template::DEFAULT`].
+    #[must_use]
+    pub fn route_path(&self, file: SourceId) -> Option<&FolderTemplate> {
+        self.route_paths.get(&file)
+    }
+
     /// `file` was loaded from `path`, and has the features `map` gives it.
     pub(crate) fn set(&mut self, file: SourceId, map: &AutoloadMap, path: &Path) {
         let features = map.features_at(path);
         self.features.insert(file, features);
+        if let Some(template) = map.route_path_at(path) {
+            self.route_paths.insert(file, template);
+        }
         if features.has(Feature::Routes)
             && !features.has(Feature::Links)
             && let Some(key) = map.routes_key_at(path)
@@ -323,7 +340,48 @@ impl FileFeatures {
     pub(crate) fn named_directly(&mut self, file: SourceId) {
         self.features.remove(&file);
         self.routes_keys.remove(&file);
+        self.route_paths.remove(&file);
     }
+}
+
+/// The `routePath` template a folder has, and the prefix of the line that
+/// wrote it, which `{namespace}` expands below.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct FolderTemplate {
+    /// The template.
+    pub template: Template,
+    /// The line's prefix, as its segments.
+    pub prefix: Vec<String>,
+}
+
+impl FolderTemplate {
+    /// The namespace segments of `class` below [`Self::prefix`]: `App\Admin\Billing\Invoice`
+    /// under `App\Admin` gives `["Billing"]`. A class outside the prefix gives none.
+    #[must_use]
+    pub fn namespace_of<'q>(&self, class: &'q QName) -> Vec<&'q str> {
+        let segments: Vec<&str> = class.segments().collect();
+        let namespace = &segments[..segments.len().saturating_sub(1)];
+        let below = namespace.len() >= self.prefix.len()
+            && namespace.iter().zip(&self.prefix).all(|(a, b)| a == b);
+        if below {
+            namespace[self.prefix.len()..].to_vec()
+        } else {
+            Vec::new()
+        }
+    }
+}
+
+/// A line's `routePath` key, as written.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct RoutePathKey {
+    /// The template's text, decoded.
+    pub text: String,
+    /// The value's literal, quotes included.
+    pub value: Span,
+    /// The key and its value.
+    pub span: Span,
+    /// [`Self::span`] with the comma that separates it, as [`Key::removal`].
+    pub removal: Span,
 }
 
 /// The keys in alphabetical order and joined by `, `, as `--autoload-map` and
@@ -367,6 +425,8 @@ pub struct Site {
     pub keys: Vec<Key>,
     /// Whether its paths were written as a list, where a glob may not be.
     pub listed: bool,
+    /// The bag's first `routePath`, when one was written.
+    pub route_path: Option<RoutePathKey>,
 }
 
 /// The shapes a [`Site`]'s paths take, with every literal already decoded.
@@ -574,6 +634,8 @@ struct Entry {
     lines: Vec<Span>,
     /// Each key of those lines that names a feature needing [`Feature::Code`].
     needs: Vec<(Feature, Span)>,
+    /// The `routePath` template of those lines, with the key that wrote it.
+    template: Option<(Template, Span)>,
     /// Whether another program's declaration introduced it
     /// ([`AutoloadMap::build_borrowing`]). Resolution reads a borrowed entry
     /// like any other; [`AutoloadMap::claims`] answers for this program's own.
@@ -807,6 +869,11 @@ impl AutoloadMap {
                 .filter(|(feature, _)| feature.needs_code())
                 .collect()
         };
+        // A template that does not parse is reported by `check_line`.
+        let template = site
+            .route_path
+            .as_ref()
+            .and_then(|key| Some((Template::parse(&key.text).ok()?, key.span)));
         for (segments, roots) in reached {
             if let Some(entry) = at.get(&segments).map(|&i| &mut self.entries[i]) {
                 // Two entry files of one application, such as a request entry
@@ -817,6 +884,15 @@ impl AutoloadMap {
                     if !borrowed {
                         entry.lines.push(site.span);
                         entry.needs.extend(needs.iter().copied());
+                    }
+                    match (&entry.template, &template) {
+                        (Some((held, first)), Some((new, second))) if held != new => {
+                            if !borrowed {
+                                report_route_path_conflict(*first, *second, diags);
+                            }
+                        }
+                        (None, Some(_)) => entry.template.clone_from(&template),
+                        _ => {}
                     }
                 } else if !borrowed {
                     report_duplicate(&segments.join("\\"), entry.span, site.span, diags);
@@ -836,6 +912,7 @@ impl AutoloadMap {
                     vec![site.span]
                 },
                 needs: needs.clone(),
+                template: template.clone(),
                 borrowed,
             });
         }
@@ -915,6 +992,56 @@ impl AutoloadMap {
                 diagnostic = diagnostic.with_secondary(*line, "this line also reaches the folder");
             }
             diags.report(diagnostic);
+        }
+        self.check_templates(diags);
+    }
+
+    /// Reports a folder two lines give two different `routePath` templates,
+    /// and a `routePath` on a folder without `routes`. A borrowed line reports
+    /// nothing, as in [`Self::build_borrowing`].
+    fn check_templates(&self, diags: &mut Diagnostics) {
+        let mut by_folder: FxHashMap<&Path, &(Template, Span)> = FxHashMap::default();
+        for entry in self.entries.iter().filter(|entry| !entry.borrowed) {
+            let Some(written) = &entry.template else {
+                continue;
+            };
+            for (root, features) in entry.roots.iter().zip(&entry.folder) {
+                match by_folder.get(root.as_path()) {
+                    Some((held, first)) if *held != written.0 => {
+                        report_route_path_conflict(*first, written.1, diags);
+                    }
+                    Some(_) => {}
+                    None => {
+                        by_folder.insert(root.as_path(), written);
+                    }
+                }
+                if !features.has(Feature::Routes) {
+                    diags.report(
+                        Diagnostic::error(
+                            code::E_AUTOLOAD_ROUTE_PATH_NEEDS_ROUTES,
+                            format!(
+                                "`routePath` needs `routes`, and no `autoload` line adds `routes` \
+                                 to the folder of `{}`",
+                                entry.segments.join("\\")
+                            ),
+                        )
+                        .with_primary(written.1, "this template writes the paths of routes")
+                        .with_help(
+                            "add `routes: true` to this line, or to another line for the same \
+                             folder",
+                        )
+                        .with_fix(
+                            Span {
+                                start: written.1.end,
+                                ..written.1
+                            },
+                            ", routes: true",
+                            "add `routes: true` to the line",
+                        ),
+                    );
+                    break;
+                }
+            }
         }
     }
 
@@ -1096,6 +1223,33 @@ impl AutoloadMap {
                     .map(move |(root, features)| (prefix.clone(), root.as_path(), *features))
             })
             .collect()
+    }
+
+    /// The `routePath` template of the file at `path`: that of the deepest
+    /// folder a line with a `routePath` reaches. `None` where no such line
+    /// reaches a folder the file lies in. `path` is compared as
+    /// [`Self::features_at`] compares it.
+    ///
+    /// This is the one place a deeper line wins over a shallower one. It is
+    /// safe because a template changes only the text a tool offers, never
+    /// what the program serves.
+    #[must_use]
+    pub fn route_path_at(&self, path: &Path) -> Option<FolderTemplate> {
+        self.entries
+            .iter()
+            .filter_map(|entry| Some((entry, &entry.template.as_ref()?.0)))
+            .flat_map(|(entry, template)| {
+                entry
+                    .roots
+                    .iter()
+                    .filter(|root| path.starts_with(root))
+                    .map(move |root| (root.components().count(), entry, template))
+            })
+            .max_by_key(|(depth, _, _)| *depth)
+            .map(|(_, entry, template)| FolderTemplate {
+                template: template.clone(),
+                prefix: entry.segments.clone(),
+            })
     }
 
     /// The `routes: true` key of a line of this program that reaches the file
@@ -1366,7 +1520,11 @@ impl AutoloadMap {
                         } else {
                             String::new()
                         };
-                        (shown, show(root, base), features.to_string())
+                        let mut features = features.to_string();
+                        if let Some(folder) = self.route_path_at(root) {
+                            let _ = write!(features, "  routePath {}", folder.template);
+                        }
+                        (shown, show(root, base), features)
                     },
                 )
             })
@@ -1645,6 +1803,20 @@ fn report_duplicate(prefix: &str, first: Span, second: Span, diags: &mut Diagnos
     );
 }
 
+/// [`code::E_AUTOLOAD_ROUTE_PATH_CONFLICT`]: the `routePath` keys `first` and
+/// `second` give one folder two different templates.
+fn report_route_path_conflict(first: Span, second: Span, diags: &mut Diagnostics) {
+    diags.report(
+        Diagnostic::error(
+            code::E_AUTOLOAD_ROUTE_PATH_CONFLICT,
+            "two `autoload` lines give this folder two different `routePath` templates",
+        )
+        .with_primary(second, "this template")
+        .with_secondary(first, "and this template, for the same folder")
+        .with_help("delete one of them, or write the same template on both lines"),
+    );
+}
+
 /// Checks one line on its own, as `rule:programs/autoload` lists: each key
 /// names a feature and is written once, no feature is `false`, the line adds
 /// at least one feature, a glob is not in a list, and a path without a `*`
@@ -1654,7 +1826,7 @@ fn check_line(site: &Site, diags: &mut Diagnostics) -> bool {
     let mut seen: Vec<&str> = Vec::new();
     for key in &site.keys {
         let name = key.name.as_str();
-        if name == "prefix" || seen.contains(&name) {
+        if name == "prefix" || name == "routePath" || seen.contains(&name) {
             diags.report(
                 Diagnostic::error(
                     code::E_AUTOLOAD_UNKNOWN_KEY,
@@ -1671,7 +1843,7 @@ fn check_line(site: &Site, diags: &mut Diagnostics) -> bool {
                 let closest = Feature::ALL
                     .into_iter()
                     .map(Feature::key)
-                    .chain(["prefix"])
+                    .chain(["prefix", "routePath"])
                     .min_by_key(|known| crate::members::edit_distance(name, known))
                     .unwrap_or("code");
                 diags.report(
@@ -1702,6 +1874,27 @@ fn check_line(site: &Site, diags: &mut Diagnostics) -> bool {
             ),
             Some(_) => {}
         }
+    }
+    if let Some(key) = &site.route_path
+        && let Err(refusal) = Template::parse(&key.text)
+    {
+        diags.report(
+            Diagnostic::error(
+                code::E_AUTOLOAD_ROUTE_PATH_SHAPE,
+                format!("this `routePath` {}", refusal.what),
+            )
+            .with_primary(key.value, "not a route path template")
+            .with_help(format!(
+                "the closest template is `{}`. Each segment is fixed text or one of `{{class}}`, \
+                 `{{namespace}}`, `{{method}}` and `{{params}}`",
+                refusal.closest
+            ))
+            .with_fix(
+                key.value,
+                format!("'{}'", refusal.closest),
+                format!("write `{}`", refusal.closest),
+            ),
+        );
     }
     if site.features().is_empty() {
         diags.report(

@@ -365,6 +365,51 @@ pub(crate) fn check_program_table(files: &[(&str, &str)]) -> (Diagnostics, ExprT
     (diags, exprs)
 }
 
+/// A program written to a temporary directory and checked whole, with every
+/// diagnostic kept: parsing, the `autoload` map, the packages' checks and the
+/// type check. `files` is `(name, source)` with the entry first, and the
+/// entry's name names the directory, so each test gives its own.
+pub(crate) fn check_tree(files: &[(&str, &str)]) -> Diagnostics {
+    let dir = temp(files[0].0);
+    for (name, src) in files {
+        dir.write(name, src);
+    }
+    let mut map = SourceMap::new();
+    let entry = map
+        .load(dir.at(files[0].0))
+        .expect("load the entry fixture");
+    let mut diags = Diagnostics::new();
+    let stmts = nvs_syntax::parse_file(map.file(entry), &mut diags);
+    let core = nvs_stdlib::registry::link_targets();
+    let closed = nvs_stdlib::registry::closed_interfaces();
+    let sealed = nvs_stdlib::registry::sealed_classes();
+    let imports = nvs_types::core_lib::importable();
+    let (module, loaded, autoload) = nvs_hir::resolve_program(
+        entry,
+        stmts,
+        &mut map,
+        nvs_hir::CoreRoster::Names {
+            links: &core,
+            closed: &closed,
+            sealed: &sealed,
+            imports: &imports,
+        },
+        &mut diags,
+    );
+    nvs_types::package::check(entry, &loaded, &autoload, &mut map, &mut diags);
+    let program: Vec<nvs_types::ProgramFile<'_>> = loaded
+        .iter()
+        .map(|file| nvs_types::ProgramFile {
+            src: map.file(file.id),
+            stmts: &file.stmts,
+        })
+        .collect();
+    let mut interner = TypeInterner::new();
+    let mut exprs = ExprTypeTable::new();
+    check_program(&program, &module, &mut interner, &mut exprs, &mut diags);
+    diags
+}
+
 /// [`check_program_table`], with the resolved module as well, so a test can ask
 /// which classes the `require`/`autoload` graph loaded.
 pub(crate) fn check_program_module(
