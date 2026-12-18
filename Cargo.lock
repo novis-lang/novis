@@ -5431,6 +5431,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "nvs-zip-frame"
+version = "0.0.8"
+dependencies = [
+ "crc32fast",
+ "miniz_oxide 0.9.1",
+]
+
+[[package]]
 name = "objc2-core-foundation"
 version = "0.3.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"

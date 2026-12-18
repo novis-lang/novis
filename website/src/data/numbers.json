@@ -6,7 +6,7 @@
   "examples": 5300,
   "benchmarks": 1900,
   "editorTests": 820,
-  "crates": 23,
-  "cratesWithoutUnsafe": 16,
+  "crates": 24,
+  "cratesWithoutUnsafe": 17,
   "fuzzTargets": 27
 }

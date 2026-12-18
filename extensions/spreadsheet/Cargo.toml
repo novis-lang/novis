@@ -11,10 +11,14 @@ description = "The spreadsheet component built into every `nvs` binary: `nvs:spr
 [lib]
 crate-type = ["cdylib", "rlib"]
 
-# The writer is ours: it frames the zip by hand, so the archive needs only a raw
+# The writer is ours: it frames the zip through `nvs-zip-frame`, the crate
+# `Core\Zip\Writer` frames with, so the archive needs only that crate, a raw
 # deflate, a CRC-32 and the two number formatters.
 [dependencies]
-# Raw deflate through its core compressor, which takes input as it comes.
+# A member of the root workspace, built here by path for `wasm32-wasip2`. Its two
+# dependencies are this crate's `miniz_oxide` and `crc32fast`.
+nvs-zip-frame = { path = "../../crates/nvs-zip-frame" }
+# Raw deflate through its core compressor, which the reader inflates with.
 miniz_oxide = { version = "0.9", default-features = false, features = ["with-alloc"] }
 crc32fast = "1.5"
 itoa = "1"

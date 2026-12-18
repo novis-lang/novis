@@ -59,7 +59,7 @@
 // or the manifest is put back. `cargo update --workspace --offline` rewrites `Cargo.lock` for workspace
 // members only, so a release cannot carry a dependency bump — that pass is a person's, per
 // `docs/agent/dependency-update.md`. A separate cargo workspace that depends on workspace crates by
-// path, such as `fuzz/`, locks their version too, so the same offline update runs on each lockfile in
+// path, such as `fuzz/` and `extensions/spreadsheet/`, locks their version too, so the same offline update runs on each lockfile in
 // `SEPARATE_LOCKS`, and each is read back: a workspace crate still locked at another version puts every
 // file back. Offline cargo resolves only from fetched crates, so a job that runs `--apply` first runs
 // `cargo fetch --locked` for the root and for each of those manifests. The editor extension ships the
@@ -305,11 +305,12 @@ export function bumpPackageJson(text: string, version: string, file: string): st
 /**
  * The lockfiles of the separate cargo workspaces that depend on workspace crates by path, so each
  * pins the workspace version too. `fuzz/` is one because `libfuzzer-sys` needs nightly, which the root
- * workspace must never resolve. `--apply` updates each the way it updates the root `Cargo.lock`, and
+ * workspace must never resolve. `extensions/spreadsheet/` is one because it builds `nvs-zip-frame` by
+ * path for `wasm32-wasip2`, outside the root workspace. `--apply` updates each the way it updates the root `Cargo.lock`, and
  * `release.yml`'s `publish` commits each. The release tests fail when a committed lockfile lists a
  * workspace crate and is missing here, and when a job that runs `--apply` does not fetch each one first.
  */
-export const SEPARATE_LOCKS = ["fuzz/Cargo.lock"];
+export const SEPARATE_LOCKS = ["fuzz/Cargo.lock", "extensions/spreadsheet/Cargo.lock"];
 
 /** Each `[[package]]` with no `source` in a `Cargo.lock`: a path package, with its version. */
 export function pathPackages(lock: string): Map<string, string> {

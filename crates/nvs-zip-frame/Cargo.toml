@@ -1,0 +1,28 @@
+[package]
+name = "nvs-zip-frame"
+description = "How a zip archive is framed as a stream: local headers, data descriptors, the central directory and zip64, for Core\\Zip\\Writer and the spreadsheet component"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+authors.workspace = true
+repository.workspace = true
+homepage.workspace = true
+
+[lib]
+# No doc comment in this crate has a runnable example, so `cargo test` does
+# not run rustdoc over it. A crate that gains one deletes this table.
+doctest = false
+
+# The spreadsheet component depends on this crate by path and builds it for
+# `wasm32-wasip2` in its own workspace, so it names its two dependencies here
+# rather than through `[workspace.dependencies]`, and has no build script. Both
+# are pure Rust, and both are already in each workspace's lock file.
+[dependencies]
+# Raw deflate through its core compressor, which takes input as it comes.
+miniz_oxide = { version = "0.9", default-features = false, features = ["with-alloc"] }
+crc32fast = "1.5"
+
+[lints]
+workspace = true

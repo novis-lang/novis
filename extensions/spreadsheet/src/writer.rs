@@ -76,7 +76,7 @@ use crate::reference::{self, Reference};
 use crate::styles::{Implicit, Styles, argb};
 use crate::table::{Placed, Table, expand};
 use crate::tail::{Groups, Part, Tail, area};
-use crate::zip::Archive;
+use nvs_zip_frame::{Archive, DEFAULT_LEVEL, Options};
 use crate::{
     Cell, Clock, Error, Finished, Row, SheetOptions, SheetRows, Style, Value, Visibility,
     WorkbookOptions, width, xml,
@@ -515,7 +515,7 @@ impl Writer {
         }
         Ok(Self {
             options,
-            archive: Archive::new(),
+            archive: Archive::new(Options::reproducible()),
             styles: Styles::default(),
             sheets: Vec::new(),
             open: None,
@@ -669,7 +669,7 @@ impl Writer {
                     open.waiting.push((name, image.image));
                 } else {
                     return self.archived(|writer| {
-                        writer.archive.begin(&name)?;
+                        writer.archive.begin(&name, DEFAULT_LEVEL, None)?;
                         writer.archive.write(&image.image)?;
                         writer.archive.end()?;
                         Ok(writer.archive.take())
@@ -924,10 +924,10 @@ impl Writer {
         let started = open.started;
         self.archived(|this| {
             if !started {
-                this.archive.begin(&part)?;
+                this.archive.begin(&part, DEFAULT_LEVEL, None)?;
                 this.archive.write(head.as_bytes())?;
             }
-            this.archive.write(body.as_bytes())
+            Ok(this.archive.write(body.as_bytes())?)
         })?;
         if let Some((columns, _)) = columns {
             open.columns = columns;
@@ -1214,8 +1214,11 @@ impl Writer {
         if !open.started {
             let mut head = String::new();
             open.grid = self.sheet_head(&open, false, &[], &mut head)?.1;
-            self.archive
-                .begin(&format!("xl/worksheets/sheet{}.xml", open.index + 1))?;
+            self.archive.begin(
+                &format!("xl/worksheets/sheet{}.xml", open.index + 1),
+                DEFAULT_LEVEL,
+                None,
+            )?;
             self.archive.write(head.as_bytes())?;
         }
         open.tail.drawing_fits(&open.grid)?;
@@ -1238,7 +1241,7 @@ impl Writer {
         self.archive.write(tail.as_bytes())?;
         self.archive.end()?;
         for (name, bytes) in &open.waiting {
-            self.archive.begin(name)?;
+            self.archive.begin(name, DEFAULT_LEVEL, None)?;
             self.archive.write(bytes)?;
             self.archive.end()?;
         }
@@ -1254,7 +1257,7 @@ impl Writer {
         );
         entries.extend(open.tail.tables());
         for (name, text) in &entries {
-            self.archive.begin(name)?;
+            self.archive.begin(name, DEFAULT_LEVEL, None)?;
             self.archive.write(text.as_bytes())?;
             self.archive.end()?;
         }
@@ -1305,10 +1308,10 @@ impl Writer {
         let parts = self.parts(&order, active)?;
         self.archived(|this| {
             for (name, text) in &parts {
-                this.archive.begin(name)?;
+                this.archive.begin(name, DEFAULT_LEVEL, None)?;
                 this.archive.write(text.as_bytes())?;
             }
-            this.archive.close()
+            Ok(this.archive.close()?)
         })?;
         self.state = State::Finished;
         let data = self.archive.take();

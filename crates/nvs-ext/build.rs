@@ -144,7 +144,8 @@ const COMPONENTS: &[Component] = &[
         wasm: "nvs_spreadsheet.wasm",
         name: "spreadsheet",
         wit: "wit/spreadsheet.wit",
-        extra_inputs: &[],
+        // The zip framing it shares with `Core\Zip\Writer`, a path dependency outside its folder.
+        extra_inputs: &["../../crates/nvs-zip-frame"],
     },
 ];
 

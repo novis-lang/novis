@@ -7,7 +7,7 @@ use nvs_spreadsheet::read::Source;
 use nvs_spreadsheet::read::zip::{Bound, Directory};
 use nvs_spreadsheet::template::shift::{self, Shift};
 use nvs_spreadsheet::template::{Placeholder, Template};
-use nvs_spreadsheet::zip::Archive;
+use nvs_zip_frame::{Archive, DEFAULT_LEVEL, Options};
 use nvs_spreadsheet::{Date, Error, Value};
 
 struct Bytes(Vec<u8>);
@@ -119,9 +119,9 @@ fn template_with(rows: &str, summary: &str, names: &str, macros: bool) -> Vec<u8
     if macros {
         parts.push(("xl/vbaProject.bin", "not really a VBA project".to_owned()));
     }
-    let mut archive = Archive::new();
+    let mut archive = Archive::new(Options::reproducible());
     for (name, text) in &parts {
-        archive.begin(name).unwrap();
+        archive.begin(name, DEFAULT_LEVEL, None).unwrap();
         archive.write(text.as_bytes()).unwrap();
         archive.end().unwrap();
     }
@@ -587,9 +587,9 @@ fn invalid_message<T: std::fmt::Debug>(result: Result<T, Error>) -> String {
 
 /// The zip `bytes` with the part `name` replaced by `text`.
 fn replaced(bytes: &[u8], name: &str, text: &str) -> Vec<u8> {
-    let mut archive = Archive::new();
+    let mut archive = Archive::new(Options::reproducible());
     for (part, old) in parts(bytes) {
-        archive.begin(&part).unwrap();
+        archive.begin(&part, DEFAULT_LEVEL, None).unwrap();
         let new = if part == name { text } else { old.as_str() };
         archive.write(new.as_bytes()).unwrap();
         archive.end().unwrap();
@@ -875,9 +875,9 @@ fn with_parts(bytes: &[u8], changes: &[(&str, String)]) -> Vec<u8> {
     for (name, text) in changes {
         all.insert((*name).to_owned(), text.clone());
     }
-    let mut archive = Archive::new();
+    let mut archive = Archive::new(Options::reproducible());
     for (part, text) in all {
-        archive.begin(&part).unwrap();
+        archive.begin(&part, DEFAULT_LEVEL, None).unwrap();
         archive.write(text.as_bytes()).unwrap();
         archive.end().unwrap();
     }
@@ -1301,9 +1301,9 @@ fn media_header_images_and_note_drawings_are_copied_unchanged() {
     for (name, bytes) in &added {
         all.insert((*name).to_owned(), bytes.clone());
     }
-    let mut archive = Archive::new();
+    let mut archive = Archive::new(Options::reproducible());
     for (name, bytes) in &all {
-        archive.begin(name).unwrap();
+        archive.begin(name, DEFAULT_LEVEL, None).unwrap();
         archive.write(bytes).unwrap();
         archive.end().unwrap();
     }

@@ -11,7 +11,7 @@
 //! resource is a [`Writer`]: `writer-sheet` and `writer-rows` take a batch of rows, write its
 //! sheet XML as text, deflate it, and return the compressed bytes ready to leave, and
 //! `writer-finish` writes the rest of the workbook and the zip directory. The writer is ours and
-//! frames the zip by hand (`zip`'s module doc), so the guest never knows an entry's size in
+//! frames the zip through `nvs-zip-frame`, the crate `Core\Zip\Writer` frames with, so the guest never knows an entry's size in
 //! advance, never seeks, and keeps no row of an earlier batch. Strings are inline, so no
 //! shared-string table grows. Each cell is written by the write table (`cells`' module doc), and
 //! its format is its layers and its value's format combined (`styles`' module doc). The sheet
@@ -65,7 +65,6 @@ pub mod template;
 pub mod width;
 pub mod writer;
 pub mod xml;
-pub mod zip;
 
 pub use book::Book;
 pub use writer::Writer;
@@ -77,6 +76,26 @@ pub enum Error {
     Invalid(String),
     Parse(String),
     Runtime(String),
+}
+
+/// What stops a zip archive, as the error a workbook's writer throws. A name too long is a
+/// `LogicError`, as a part name the caller chose. Every other stop is a `RuntimeError`.
+impl From<nvs_zip_frame::Error> for Error {
+    fn from(error: nvs_zip_frame::Error) -> Self {
+        use nvs_zip_frame::Error as Zip;
+        match error {
+            Zip::NameTooLong => Self::Invalid("A part name is longer than 65,535 bytes.".to_owned()),
+            Zip::TooManyEntries => Self::Runtime(
+                "The workbook has more than 65,535 parts. This writer cannot write that many."
+                    .to_owned(),
+            ),
+            Zip::ArchiveTooLarge | Zip::EntryTooLarge => Self::Runtime(
+                "The workbook is larger than 4 GB. This writer cannot write a file of that size."
+                    .to_owned(),
+            ),
+            other => Self::Runtime(other.to_string()),
+        }
+    }
 }
 
 /// A calendar date, `month` and `day` from 1.

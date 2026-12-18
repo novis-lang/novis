@@ -91,7 +91,7 @@ use crate::writer::{
     MAX_COLUMNS, MAX_ROWS, check_name, check_name_sheets, check_options, check_sheet_name,
     clock_text, continued, fold_column_formats, header_layer,
 };
-use crate::zip::Archive;
+use nvs_zip_frame::{Archive, DEFAULT_LEVEL, Options};
 use crate::{
     Error, Finished, Row, SheetOptions, SheetRows, Style, Value, Visibility, WorkbookOptions,
     openformula, width, xml,
@@ -1073,24 +1073,24 @@ impl Writer {
             })
             .collect();
         let manifest = manifest(&images, &objects);
-        let mut archive = Archive::new();
+        let mut archive = Archive::new(Options::reproducible());
         let written = (|| {
             archive.stored("mimetype", MIME.as_bytes())?;
             for (name, text) in &parts {
-                archive.begin(name)?;
+                archive.begin(name, DEFAULT_LEVEL, None)?;
                 archive.write(text.as_bytes())?;
             }
             for image in &images {
-                archive.begin(&image.entry())?;
+                archive.begin(&image.entry(), DEFAULT_LEVEL, None)?;
                 archive.write(&image.bytes)?;
             }
             for (folder, content) in &objects {
-                archive.begin(&format!("{folder}/content.xml"))?;
+                archive.begin(&format!("{folder}/content.xml"), DEFAULT_LEVEL, None)?;
                 archive.write(content.as_bytes())?;
             }
-            archive.begin("META-INF/manifest.xml")?;
+            archive.begin("META-INF/manifest.xml", DEFAULT_LEVEL, None)?;
             archive.write(manifest.as_bytes())?;
-            archive.close()
+            Ok(archive.close()?)
         })();
         if let Err(error) = written {
             self.state = State::Stopped;

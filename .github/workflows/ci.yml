@@ -2016,6 +2016,8 @@ jobs:
         run: cargo fetch --locked
       - name: Fetch the fuzz workspace's dependencies against its committed lock
         run: cargo fetch --locked --manifest-path fuzz/Cargo.toml
+      - name: Fetch the spreadsheet component's dependencies against its committed lock
+        run: cargo fetch --locked --manifest-path extensions/spreadsheet/Cargo.toml
       - name: Compute the next patch version
         id: plan
         run: bun nv release --plan patch --github-output
@@ -2027,11 +2029,12 @@ jobs:
         env:
           VERSION: ${{ steps.plan.outputs.version }}
         run: bun nv release --apply "$VERSION" --notes-file "$RUNNER_TEMP/release-notes.md"
-      - name: Both workspaces read with their updated locks
+      - name: Every workspace reads with its updated lock
         run: |
           set -euo pipefail
           cargo metadata --locked --offline --format-version 1 > /dev/null
           cargo metadata --locked --offline --format-version 1 --manifest-path fuzz/Cargo.toml > /dev/null
+          cargo metadata --locked --offline --format-version 1 --manifest-path extensions/spreadsheet/Cargo.toml > /dev/null
 
   # ---------------------------------------------------------------------------
   # The `dev` image, from this run's Linux archives, once every other job is green. A push to `main`

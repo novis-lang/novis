@@ -372,9 +372,18 @@ dependencies = [
  "crc32fast",
  "itoa",
  "miniz_oxide",
+ "nvs-zip-frame",
  "ryu",
  "sha2",
  "wit-bindgen",
+]
+
+[[package]]
+name = "nvs-zip-frame"
+version = "0.0.8"
+dependencies = [
+ "crc32fast",
+ "miniz_oxide",
 ]
 
 [[package]]

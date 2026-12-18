@@ -327,14 +327,16 @@ jobs:
       # `--apply` runs `cargo metadata` and `cargo update --workspace --offline` once the version
       # moves, and offline cargo resolves only from what is already fetched. So the tip's committed
       # lock is fetched here, after the reset, as `build.yml` does before its own `--apply`. The same
-      # update runs on `fuzz/Cargo.lock`, which locks workspace crates by path (`SEPARATE_LOCKS` in
-      # tools/nv/cmd/release.ts), so its committed lock is fetched too.
+      # update runs on `fuzz/Cargo.lock` and `extensions/spreadsheet/Cargo.lock`, which lock workspace crates by path (`SEPARATE_LOCKS` in
+      # tools/nv/cmd/release.ts), so each committed lock is fetched too.
       - name: Install toolchain
         run: rustup toolchain install --no-self-update
       - name: Fetch dependencies against the committed lock
         run: cargo fetch --locked
       - name: Fetch the fuzz workspace's dependencies against its committed lock
         run: cargo fetch --locked --manifest-path fuzz/Cargo.toml
+      - name: Fetch the spreadsheet component's dependencies against its committed lock
+        run: cargo fetch --locked --manifest-path extensions/spreadsheet/Cargo.toml
 
       - name: Render the notes for what is actually being released
         env:
@@ -380,7 +382,7 @@ jobs:
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
           # Named files, never `git add -A`: a runner's working tree also holds dist/ and
           # whatever a build script dropped.
-          git add Cargo.toml Cargo.lock fuzz/Cargo.lock CHANGELOG.md editors/vscode/package.json editors/vscode/package-lock.json \
+          git add Cargo.toml Cargo.lock fuzz/Cargo.lock extensions/spreadsheet/Cargo.lock CHANGELOG.md editors/vscode/package.json editors/vscode/package-lock.json \
             website/src/data/changes.json website/src/data/core-changelog.json data/proofs/released.json
           # Written to a file and passed with -F. The subject follows
           # docs/agent/conventions.md, and the commit-msg hook rejects trailers — there are none.

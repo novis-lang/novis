@@ -55,7 +55,7 @@ use std::fmt::Write as _;
 use crate::read::Source;
 use crate::read::xml::{self, Token};
 use crate::read::zip::{Bound, Directory, Part};
-use crate::zip::Archive;
+use nvs_zip_frame::{Archive, DEFAULT_LEVEL, Options};
 use crate::{Error, Finished, SheetRows, Value};
 use formats::Formats;
 use sheet::{Cell, Row, Sheet, placeholders};
@@ -1157,7 +1157,7 @@ impl Template {
             rows_out: 0,
             rows: Vec::new(),
             formats: RefCell::new(std::mem::take(&mut self.formats)),
-            archive: Archive::new(),
+            archive: Archive::new(Options::reproducible()),
         });
         if !filling.pages.is_empty() {
             enter(&self.sheets, &mut filling, 0)?;
@@ -1254,7 +1254,7 @@ impl Template {
             {
                 continue;
             }
-            filling.archive.begin(name)?;
+            filling.archive.begin(name, DEFAULT_LEVEL, None)?;
             if let Some(index) = self
                 .sheets
                 .iter()
@@ -1285,7 +1285,7 @@ impl Template {
             filling.archive.end()?;
         }
         if let Some(entry) = styles {
-            filling.archive.begin(&entry.name)?;
+            filling.archive.begin(&entry.name, DEFAULT_LEVEL, None)?;
             if let Some(text) = filling.formats.borrow().rewritten() {
                 filling.archive.write(text.as_bytes())?;
             } else {
@@ -1463,7 +1463,7 @@ fn enter(sheets: &[Sheet], filling: &mut Filling, at: usize) -> Result<(), Error
     }
     filling.pages[at].base = filling.shifts.len();
     let sheet = &sheets[page.sheet];
-    filling.archive.begin(&sheet.path)?;
+    filling.archive.begin(&sheet.path, DEFAULT_LEVEL, None)?;
     filling.next_row = 0;
     filling.rows_out = 0;
     filling.next_group = sheet.next_group;
@@ -1518,7 +1518,7 @@ fn leave(sheets: &[Sheet], filling: &mut Filling) -> Result<(), Error> {
 /// Writes a page that waited, with every block's move known.
 fn write_held(sheets: &[Sheet], filling: &mut Filling, page: Page) -> Result<(), Error> {
     let sheet = &sheets[page.sheet];
-    filling.archive.begin(&sheet.path)?;
+    filling.archive.begin(&sheet.path, DEFAULT_LEVEL, None)?;
     filling.next_row = 0;
     filling.rows_out = 0;
     filling.next_group = sheet.next_group;
