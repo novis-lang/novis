@@ -175,6 +175,30 @@ class T{implements} {{
     ));
 }
 
+/// A property of a `mixed`, an `object` or an anonymous object is found by
+/// name at run time, so there is no declaring class to write back into. A
+/// property of a class is the control.
+#[test]
+fn a_property_of_a_value_with_no_class_passed_by_reference_is_diagnosed() {
+    let refused = |receiver: &str, pointee: &str| {
+        check_src(&format!(
+            "<?nvs
+class T {{
+  public int $n = 1;
+  static function bump(inout {pointee} $s): void {{ $s = 2; }}
+  static function m({receiver} $o): void {{ T::bump(inout $o->n); }}
+}}
+"
+        ))
+        .iter()
+        .any(|d| d.code == Some(code::E_INOUT_ARG_NOT_A_PLACE))
+    };
+    assert!(!refused("T", "int"));
+    assert!(refused("mixed", "mixed"));
+    assert!(refused("object", "mixed"));
+    assert!(refused("{ n: int }", "int"));
+}
+
 /// A plain `string` satisfies a `tainted string` parameter by value --
 /// `rule:security/tainted-qualifier` section 2's "a plain value is always a safe
 /// over-approximation of may-be-tainted" -- but never by reference: the

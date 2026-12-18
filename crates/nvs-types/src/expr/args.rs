@@ -2156,6 +2156,28 @@ pub(crate) fn check_inout_arg(
         );
         return;
     }
+    // A `mixed`, an `object` and an anonymous object have no declaring class
+    // either. Their property is found by name at run time
+    // (`rule:types/erased-member-access`).
+    let classless = matches!(
+        env.exprs.lookup(arg.value.span),
+        Some(ExprInfo::ShapeProperty { .. })
+    );
+    if classless {
+        env.diags.report(
+            Diagnostic::error(
+                code::E_INOUT_ARG_NOT_A_PLACE,
+                "a property of a value with no declared class cannot be passed to an `inout` \
+                 parameter",
+            )
+            .with_primary(arg.value.span, "passed by reference here")
+            .with_help(
+                "Read the property into a variable and pass the variable. Then assign the \
+                 variable to the property.",
+            ),
+        );
+        return;
+    }
     match &arg.value.kind {
         ExprKind::Variable(_) => {}
         ExprKind::PropertyAccess { nullsafe, .. } if !nullsafe => {}
