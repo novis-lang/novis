@@ -1130,7 +1130,11 @@ autoload('../src', {prefix: 'App', routePath: '/{class}', code: true, routePath:
     let route_path = decl.route_path.expect("a routePath");
     assert_eq!(text(&map, id, route_path.value), "'/{class}'");
     assert_eq!(text(&map, id, route_path.name), "routePath");
-    let names: Vec<&str> = decl.keys.iter().map(|key| text(&map, id, key.name)).collect();
+    let names: Vec<&str> = decl
+        .keys
+        .iter()
+        .map(|key| text(&map, id, key.name))
+        .collect();
     assert_eq!(names, ["code", "routePath"]);
 }
 

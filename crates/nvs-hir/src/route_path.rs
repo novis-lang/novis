@@ -337,7 +337,9 @@ fn read_segment(segment: &str) -> Result<Part, (String, Option<Part>)> {
     };
     if !known {
         return Err((
-            format!("has the placeholder `{{{name}}}`, which is not one of `{{class}}`, `{{namespace}}`, `{{method}}` and `{{params}}`"),
+            format!(
+                "has the placeholder `{{{name}}}`, which is not one of `{{class}}`, `{{namespace}}`, `{{method}}` and `{{params}}`"
+            ),
             Some(part(case.unwrap_or(Case::Kebab))),
         ));
     }
@@ -423,7 +425,12 @@ mod tests {
     /// Every placeholder expands, under each transform.
     #[test]
     fn every_placeholder_and_transform_expands() {
-        let n = names("AdminUserController", &["Billing", "OpenItems"], "listPending", &["id", "page"]);
+        let n = names(
+            "AdminUserController",
+            &["Billing", "OpenItems"],
+            "listPending",
+            &["id", "page"],
+        );
         assert_eq!(
             expand("/admin/{namespace}/{class:snake}/{params}/{method}", &n),
             "/admin/billing/open-items/admin_user/{id}/{page}/list-pending"
@@ -449,7 +456,10 @@ mod tests {
             "/admin/user"
         );
         assert_eq!(
-            expand("/{namespace}/{method}", &names("Controller", &[], "index", &[])),
+            expand(
+                "/{namespace}/{method}",
+                &names("Controller", &[], "index", &[])
+            ),
             "/"
         );
     }
@@ -458,7 +468,10 @@ mod tests {
     #[test]
     fn params_are_appended_when_the_template_does_not_place_them() {
         let n = names("PostController", &[], "edit", &["slug"]);
-        assert_eq!(expand("/blog/{class}/{method}", &n), "/blog/post/edit/{slug}");
+        assert_eq!(
+            expand("/blog/{class}/{method}", &n),
+            "/blog/post/edit/{slug}"
+        );
         assert_eq!(expand("/", &n), "/{slug}");
         assert_eq!(
             expand("/{params}/{class}/{method}", &n),
@@ -475,7 +488,6 @@ mod tests {
             ("/admin/u{class}", "/admin/{class}"),
             ("/{class}.json", "/{class}"),
             ("/{klass}/{method}", "/{class}/{method}"),
-
             ("/{class:snak}", "/{class:snake}"),
             ("/{params:kebab}", "/{params}"),
             ("/{params}/{class}/{params}", "/{params}/{class}"),
