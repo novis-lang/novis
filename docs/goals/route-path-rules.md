@@ -29,7 +29,7 @@ stages:
     status: done
   - id: 7
     title: "the goal is verified once, and every failure is fixed"
-    status: open
+    status: done
     gate: true
 checks:
   - id: template
@@ -451,53 +451,42 @@ blocked it, and the session goes on.
 
 ### 7. the goal is verified once, and every failure is fixed
 
-- [ ] Run the check the pack names for this stage. At a full gate it is `looper verify`, and at a close a build and this goal's tests, by name.
-- [ ] Only if it is red: fix every failure it names in one pass, never deleting or loosening a test. Then run it once more, and it is green.
+- [x] Run the check the pack names for this stage. At a full gate it is `looper verify`, and at a close a build and this goal's tests, by name.
+- [x] Only if it is red: fix every failure it names in one pass, never deleting or loosening a test. Then run it once more, and it is green.
 
 ## Handoff
 
 ### State
 
-Stages 1 to 6 are done, and `bun nv proofs --owed --goal route-path-rules` names nothing. Run
-50017196693's nightly failure ran before its fix `4e44743ab8`, an ancestor of HEAD. A moved
-match refuses a raw `\`, a control byte, and a path starting `//` or `/\`: pinned by
-`a_moved_location_never_names_another_site` and the attack. `site --check stale` is green.
+Every stage is done, and the goal is reached. The full gate's `looper verify` ran green, 23 of 23,
+after one fix pass that took four runs, because each red stopped the run at its own step. `bun nv
+verify --doc`, `bun nv ci --check`, `bun nv close --goal route-path-rules` and `site --check stale
+changes review questions` are green. Run 50017196693's nightly red, `start_cost.rs`'s
+`a_cold_code_call_on_a_large_program_stays_within_its_counted_work`, ran on `b0e86ef59c`, before
+its fix `4e44743ab8`.
 
-May go red at the gate: a snapshot of `E0341`'s card, whose text now names `routePath`, an
-`--autoload-map` or disk-index test that froze the format number 17, any hover or signature
-snapshot of the autoload bag outside `tests/lsp/` that listed its keys, a frozen `nvs code --help`
-or help-text snapshot that lists the verbs (now with `fill-paths`), and any frozen `initialize`
-answer outside `handshake.rs` that lists the code action kinds. From stage 3: a test that froze
-the record `FORMAT` 21 (now 22), a frozen list or count of the `Core` attributes (stub tree,
-completion, `every_core_attribute_is_one_declaration` in `crates/nvs-types/tests/derive.rs`), and a
-snapshot of an `E0748` with one label. From stage 4: an exhaustive `match` on
-`nvs_runtime::inproc::Answered` outside the tree's crates, and a metrics test that expected an empty
-`route` label on every door-written answer. From stage 5: a rename `.lspt` or `nvs code rename`
-test whose class or method has a `#[Route]` with a derived path now also expects the path edit and
-the `Moved` line. From stage 6: a test that froze the `E0747` message "gives no a `path`" (now
-"needs a `path`"; none found in the tree).
+The fix pass, by cause:
+
+- `Core\EnumInfo::cases` threw on every call since `1a6e86248c`: `enum_roster_key` in
+  `crates/nvs-stdlib/src/reflect.rs`.
+- The lowering snapshots print the entry propagate's real line since `c13a8454bb`, and the reused
+  count of a body edit is the rest of its own file since `f7ac5b2bf3`: expectations brought up to
+  the intended output, each exact.
+- `tools/nv/keys/escape.ts` honours a test-only module's `#[path]`. Three tests read through
+  `nvs_repo::path`, and `nvs-types`' scratch `..` is listed as data.
+- The formatter's layout, the completion case, the worked session, the moved-route conformance
+  case's line numbers, the rendered routing chapter and 18 perf figures.
+
+Every decision this file held is in `docs/rules/routing/a-moved-route-redirects.md`,
+`a-quick-fix-writes-a-derived-path.md`, `docs/rules/programs/autoload.md`, or a module doc.
 
 ### Next
 
-Stage 7, the gate stage. The pack says whether this goal takes the full gate or only closes.
-
-- Full gate: start `looper verify` in the background, and end the turn to wait. Fix every red in
-  one pass (the list under *May go red* above is where to look first), then run it once more.
-  Then `bun nv verify --doc` and `bun nv ci --check`.
-- Close: `cargo build`, `cargo clippy --all-targets -- -D warnings`, the six acceptance checks
-  above by name (`looper check --name <id>`), then `bun nv close --goal route-path-rules`.
-- Before `DONE`: move each decision only this file holds to its rule or module doc, and delete
-  the goal's file. Each Backlog item gets a home first.
-- `--only` takes its ids separated by spaces. A comma-joined list is one unknown id.
+Nothing. The driver retires this goal.
 
 ### Backlog
 
-- A command that rewrites every path derived from an old template to a new one, with a
-  `#[Core\Route\Moved]` each, for a developer who changes a folder's `routePath`.
-- `crates/nvs-lsp/src/move_member.rs:119` (`moved_member`): a static `#[Route]` method moved to
-  another class keeps no derived path in step. `route_follow::followed` takes a `Follow` with the
-  old and new class, and the move would call it with the method's file and the new class's file.
-  Not built: it is a member move, not the class move stage 5 names.
-- `E0401`'s help for `foreach ([...] as string $path)` says a literal array's items are `mixed`,
-  then suggests `as var $path`, which compiles to `string`. The help contradicts itself. Not this
-  goal's.
+- A command that rewrites the paths of an old template: recorded as not built in
+  `docs/rules/routing/a-quick-fix-writes-a-derived-path.md`.
+- `move_member` keeping a derived path: recorded there too.
+- `E0401`'s self-contradicting help: moved to `docs/goals/release-backlog.md`'s Backlog.
