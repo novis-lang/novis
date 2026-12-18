@@ -362,14 +362,18 @@ batches with disjoint files: the eight stage-1 members, the four ordering member
 reads*, `Core\Test::assertCount`'s proofs as the model, and § *Feature proofs*' attacks. The session
 builds once all four end.
 
-- [ ] `docs/rules/testing/assertions-are-typed.md`: the new members in one paragraph, the ranking
+- [x] `docs/rules/testing/assertions-are-typed.md`: the new members in one paragraph, the ranking
   sentence rewritten per § *The ranking sentence in the rule*, and the Declined items about the
   roster. Then `bun nv rules`.
-- [ ] A new fragment under `docs/rules/core-classes/` for the selector subset, its compile-time check
+- [x] A new fragment under `docs/rules/core-classes/` for the selector subset, its compile-time check
   and its cost, with the Declined items about `selectors`, XPath and `first`.
   `docs/rules/expressions/intrinsic-list-is-closed.md` names `find` and `findAll`. Then `bun nv rules`.
-- [ ] `docs/reference/core/Test.md`, `docs/reference/core/Test-Response.md`: per § *Website*.
+- [x] `docs/reference/core/Test.md`, `docs/reference/core/Test-Response.md`: per § *Website*.
 - [ ] The feature proofs `bun nv proofs --owed --goal assertion-helpers` names, per § *Feature proofs*.
+  - [x] The examples, `about.md`, benches and attacks of all sixteen features, and six conformance cases.
+  - [ ] The `.out` files, with `bun nv proofs --bless`, and every attack run once.
+  - [ ] The bench sizes, the budget shares and the perf records, with nothing else running.
+  - [ ] The newcomer review of every text, and its stamps.
 - [ ] `docs/examples/lang/testing/chapter.md` and
   `website/src/content/docs/syntax/testing/fixtures-and-assertions.mdx:35`: per § *Website*, then
   `bun nv render && bun nv render --website`.
@@ -409,23 +413,35 @@ is in `release-backlog`.
 
 ### Next
 
-Stage 4, from its first item. The session writes the two rule items, and the proofs then go to the
-four subagents the stage's `**Split:**` names.
+Finish stage 4. Every proof file is written, and no writing subagent is needed. In this order:
 
-- **The rule fragments.** `docs/rules/testing/assertions-are-typed.md` ends its body with the ranking
-  sentence to rewrite. The new fragment goes under `docs/rules/core-classes/`, beside
-  `html-parsing.md`. What it states is § *`find`, `findAll` and `textContent`* and the module doc of
-  `xml/selector.rs`. The modules then cite it by its id.
-- **What a proof of the lookup must know.** A selector in a proof is a string literal or an
-  untainted string. A malformed literal is `E0769`, so an attack that throws builds its selector at
-  run time. A selector over 64 parts throws a `RuntimeError`.
-- **The conformance cases.** One passes a `tainted` subject to the text members, beside one that a
-  `secret` subject is `E0401`. One shows that `assertLessThan` on a `Price` and a `Label`, both typed
-  `Comparable`, throws a `LogicError` and runs no `compareTo`. `target/debug/nvs.exe run` showed that
-  by hand, and no Rust test covers it. One shows that `html()` on an empty body throws a `ParseError`
-  with its sentence, which the Rust test cannot read.
+1. **Read the proofs of the eight stage-1 members.** Their writer was stopped before it reported, so
+   no session has checked them: `docs/examples/core/Test/`, `benches/members/core/Test/` and
+   `tests/hostile/core/Test/`, for `assertFalse`, `assertNotNull`, `assertNotSame`, `assertNotEquals`
+   and the four text members. The `Core\Xml\Node` proofs were run by their writer and not read since.
+2. **Run the examples and attacks** with `bun nv proofs --run --id <feature> --show`, one feature a
+   call, then write the `.out` files with `bun nv proofs --bless`. The guard refuses a loop of
+   `nvs run` over `tests/hostile/`.
+3. **`bun nv render && bun nv render --website`.** Neither has run since the cards, `Test.md`,
+   `Test-Response.md`, `chapter.md` and `details.md` changed.
+4. **The newcomer review** (`docs/agent/prose.md`). No text is stamped. The nineteen help cards, the
+   `html` texts, `details.md`, `fixtures-and-assertions.mdx` and `changes.json` had one review, and
+   its findings are fixed, so `--stamp` those after a look at the diff. The other members' texts have
+   had none.
+5. **`bun nv site --check stale`, `changes` and `review`.** `changes` was red on `Core\Xml::parse`
+   alone: its `unseen` hash is old, because its tests moved. Record it with `--changes --unseen`
+   once no more tests change.
+6. **The benches, with nothing else running.** Every `iterations` is an estimate:
+   `bun nv scaling --iterations --sized`, then `--budget --write`, then `proofs --record-perf`. The
+   `Core\Time\Duration` bench of `assertLessThanOrEqual` allocates about twice per check, and the
+   cause is not known.
+7. `bun nv proofs --gate --goal assertion-helpers`, the check of this stage.
 
-No test is expected red.
+The attack times on the debug binary: `find` about 2 s, `findAll` 5.9 s and `textContent` 5.6 s of
+their 20 s, and the two of `html` 5.5 s and 3.2 s of 30 s.
+
+The six new conformance cases pass. No test is expected red. The cards of `test.rs` and `xml.rs`
+changed, so a test that pins their text would be the one to look at.
 
 ### Backlog
 
@@ -433,5 +449,13 @@ No test is expected red.
   does the same, because `T` is bound to any type. `rule:security/secret-sinks-refuse` names a test
   report as a sink. Decide for every member over `T` or `mixed` at once: refuse it, or redact it in
   `shown`.
+- A failed ordering check on two objects prints only their class names, as `shown` does for every
+  member. The cards and the rule say so.
+- `Reader::part` in `xml/selector.rs` prints a refused backslash as `'\\'`, because it formats with
+  `{ch:?}`. `xml-a-node-finds-elements-by-a-selector.nvst` pins that text.
+- `benches/members/core/Html/parse.nvs` seems never to parse its third input: `$total % 3` is only
+  0 or 1. This was read from the code and not run.
+- `docs/examples/core/Test-Response/json/02-a-body-that-is-not-json.nvs` calls its body an HTML page,
+  and the plain string it echoes is sent escaped. Its output is right.
 - `bun nv names --check` is red on `Core\Compress::compressor` and `Core\Zip::stream`, which this goal
   does not touch.
