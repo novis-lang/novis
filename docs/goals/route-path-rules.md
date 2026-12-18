@@ -249,25 +249,46 @@ this goal runs in chain order and does not run as a side goal.
 **What stops it.** An item that cannot land in one attempt is written to `### Backlog` with what
 blocked it, and the session goes on.
 
+**Made while building stage 1 (2026-12-18).**
+
+- `AutoloadDecl::route_path` is an `Option<AutoloadText>` (key, name and value spans), not a bare
+  `Option<Span>`. A package's refusal and its fix need the key's span and its removal span.
+- A literal segment is checked in `nvs_hir::route_path` as `parse_path` checks fixed text: not empty
+  and no brace. `nvs_hir` cannot call `nvs_types`' parser, and that check is all `capture_of` asks of
+  a fixed segment. An empty segment (`//` or a trailing `/`) is refused too.
+- The codes are `E0345` (`E_AUTOLOAD_ROUTE_PATH_SHAPE`, with a fix that writes the closest
+  template), `E0346` (`E_AUTOLOAD_ROUTE_PATH_CONFLICT`) and `E0347`
+  (`E_AUTOLOAD_ROUTE_PATH_NEEDS_ROUTES`, with a fix that adds `routes: true`). A package line's
+  `routePath` reuses `E0668` (`E_PACKAGE_AUTOLOAD_FEATURE`), because the rule and the fix are the
+  same: delete the key.
+- `{namespace}` expands below the prefix of the entry whose folder gave the template
+  (`FolderTemplate::namespace_of`). A class outside that prefix gets no namespace segments.
+- An entry analysed with another program's lines (the editor's lent file) takes its folder's
+  template from those lines (`FileFeatures::lent_entry`), so the editor offers what the compiler
+  would. Its features stay every feature, as before.
+- `Template`'s `Display` writes the canonical form, so `{class:kebab}` prints as `{class}`, and two
+  lines that differ only in that are one template, not a conflict.
+- The editor's disk index stores each line's `routePath`. Its format is 18.
+
 ## Stages
 
 ### 1. an autoload line's routePath template shapes the path the E0747 fix offers
 
-- [ ] `crates/nvs-syntax/src/ast.rs:2634` and `crates/nvs-syntax/src/parser/decl.rs:802`: `routePath`
+- [x] `crates/nvs-syntax/src/ast.rs:2634` and `crates/nvs-syntax/src/parser/decl.rs:802`: `routePath`
   takes a quoted string, kept as `AutoloadDecl::route_path`. A second `routePath` is a key written
   twice, as a second `prefix` is. `rule:programs/autoload`.
-- [ ] `crates/nvs-hir/src/route_path.rs:1`: the module of § *Where the expansion lives*: parse,
+- [x] `crates/nvs-hir/src/route_path.rs:1`: the module of § *Where the expansion lives*: parse,
   validate, expand, with the five unit tests the check `template` names. `kebab` moves here from
   `crates/nvs-types/src/routes.rs:3088`.
-- [ ] `crates/nvs-hir/src/autoload.rs:745` (`add_line`), `:288` (`FileFeatures`) and `:1062`: the
+- [x] `crates/nvs-hir/src/autoload.rs:745` (`add_line`), `:288` (`FileFeatures`) and `:1062`: the
   template per folder, the deepest-folder choice, the conflict error, the `routes` requirement and
   `route_path_at`. New error codes in `crates/nvs-diagnostics/src/code/names.rs`.
   `crates/nvs-types/src/package.rs:168`: a package line may not write it. `--autoload-map` prints it.
-- [ ] `crates/nvs-types/src/routes.rs:3049`: `derived_path` expands the file's template through
+- [x] `crates/nvs-types/src/routes.rs:3049`: `derived_path` expands the file's template through
   `nvs_hir::route_path`. The five tests of the check `offered` in `crates/nvs-types/tests/routes.rs`,
   or in the suite that already tests autoload errors, with the check's names reconciled in the same
   slice. Then `cargo test --test routes` once.
-- [ ] `tests/lsp/actions/a-route-with-no-path-is-offered-its-folders-path.lspt:1`: a folder with
+- [x] `tests/lsp/actions/a-route-with-no-path-is-offered-its-folders-path.lspt:1`: a folder with
   `routePath: '/admin/{namespace}/{class:snake}/{params}/{method}'` gets that path offered. The existing
   `a-route-with-no-path-is-offered-the-derived-one.lspt` stays unchanged.
 - [ ] `crates/nvs-lsp/src/autoload_bag.rs:1`: completion offers `routePath` in the bag, and the
@@ -362,13 +383,37 @@ blocked it, and the session goes on.
 
 ### State
 
-Written by an interactive session on 2026-12-16 from the user's request. Nothing of it is built. The
-anchors were read or located that day. `derived_path` and the `E0747` fix exist and stay the default.
+Stage 1's first five items are built and committed. `routePath` parses (`AutoloadDecl::route_path`).
+`nvs_hir::route_path` parses, checks and expands a template, and `kebab` lives there. The autoload map
+keeps a template per folder (`Entry::template`, `AutoloadMap::route_path_at`, `check_templates`), and
+`FileFeatures::route_path` gives a file its folder's template. `derived_path`
+(`crates/nvs-types/src/routes.rs`) expands it. The checks `template` (5 unit tests) and `offered`
+(5 tests at the end of `crates/nvs-types/tests/routes.rs`, through the new `common::check_tree`) are
+green, the whole `--test routes` ran once green, and both route `.lspt` cases pass under
+`nvs lsp-test`.
+
+The nightly `test / windows-x86_64 (tests 2/3)` failure (`start_cost`'s cold code call at 4.0011
+allocations per token over a bound of 4) was run on `b0e86ef59c`, the last pushed commit. The tree
+already holds `4e44743ab8`, which reset that bound to 4.1 with its reasons, so nothing changed for it.
+The next push carries the fix.
+
+May go red at the gate: a snapshot of `E0341`'s card, whose text now names `routePath`, and an
+`--autoload-map` or disk-index test that froze the format number 17.
 
 ### Next
 
-Stage 1 from its first item, starting at `crates/nvs-syntax/src/parser/decl.rs:802`. The checks
-`template` and `offered` are red until their tests exist.
+Stage 1's last two items:
+
+- `crates/nvs-lsp/src/autoload_bag.rs`: completion offers `routePath` in the bag, and the four
+  placeholders and three transforms inside its string. Its hover and docs come from
+  `nvs_types::autoload_features` (`FEATURE_DOCS`, `PREFIX_DOC`), so add a `ROUTE_PATH_DOC` there.
+  `crates/nvs-lsp/src/completion.rs:1104` is where the bag's keys are offered.
+- `docs/rules/programs/autoload.md` and `docs/rules/routing/a-quick-fix-writes-a-derived-path.md`:
+  write the template, its grammar, the folder choice and the decisions above into the rules. Update
+  the quick-fix rule's **Built:** paragraph.
+
+Then set stage 1 done in the front matter, and start stage 2 at `crates/nvs-cli/src/code.rs`
+(`nvs code fill-paths`).
 
 ### Backlog
 
