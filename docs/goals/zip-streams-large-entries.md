@@ -10,7 +10,7 @@ stages:
     context: [docs/agent/doc-style.md, crates/nvs-config/src/defaults.rs, crates/nvs-config/src/value.rs, crates/nvs-config/src/tree.rs, crates/nvs-config/src/default.toml, docs/rules/core-classes/spreadsheet-reads-as-a-stream.md]
   - id: 2
     title: "extract writes each entry a block at a time, into a part file it renames only when the entry is whole"
-    status: open
+    status: done
     context: [crates/nvs-runtime/src/beneath.rs, crates/nvs-runtime/src/capability.rs, docs/agent/coding.md]
   - id: 3
     title: "Core\\Zip::stream gives one entry as chunks"
@@ -189,24 +189,24 @@ key lives. Nothing reads it yet.
 **Split:** none, one session. The rename runs its tests in WSL too (`bun nv linux-test`), since it
 touches paths.
 
-- [ ] `crates/nvs-runtime/src/beneath.rs:226`: `rename_new(from, to)` beside `rename`, the three
+- [x] `crates/nvs-runtime/src/beneath.rs:226`: `rename_new(from, to)` beside `rename`, the three
   platform calls of the standing decisions, and a test per platform: an existing target throws and is
   unchanged, a missing one is renamed.
-- [ ] `crates/nvs-runtime/src/capability.rs:1082`: the door `rename_new`, with `rename`'s two
+- [x] `crates/nvs-runtime/src/capability.rs:1082`: the door `rename_new`, with `rename`'s two
   `resolve_name` checks.
-- [ ] `crates/nvs-stdlib/src/zip.rs:1505`: `extract` builds its budget from `Bound::streamed_ceiling`,
+- [x] `crates/nvs-stdlib/src/zip.rs:1505`: `extract` builds its budget from `Bound::streamed_ceiling`,
   and its `$maxBytes` default and card (`zip.rs:327`) name the streamed ceiling. Each entry goes
   through `Budget::stream_from` into the part file, then `rename_new`. `stream_from` charges `left`
   across the archive, and the `read_from` call and the `expect(dead_code)` at `zip.rs:1022` are gone.
   The module doc's *An extraction that refuses part way* and *What this spends* paragraphs are
   rewritten as a whole.
-- [ ] Rust tests: a bomb entry stops at the ratio with no file and no part file left, an archive whose
+- [x] Rust tests: a bomb entry stops at the ratio with no file and no part file left, an archive whose
   total passes the ceiling stops at the entry that passes it, and a wrong CRC-32 leaves no file.
-- [ ] `tests/conformance/core/zip-extract-writes-an-entry-larger-than-the-held-ceiling.nvst:1`: under
+- [x] `tests/conformance/core/zip-extract-writes-an-entry-larger-than-the-held-ceiling.nvst:1`: under
   `[limits] max_decompressed = "1M"` and `memory = "16M"`, an entry of 32 MiB is written and its
   hash matches, and with `max_decompressed_streamed` lowered below it the call throws `ParseError`
   naming the key. The check `extract-past-held-ceiling` runs it.
-- [ ] `tests/conformance/core/zip-extract-leaves-no-cut-off-file.nvst:1`: an archive whose second
+- [x] `tests/conformance/core/zip-extract-leaves-no-cut-off-file.nvst:1`: an archive whose second
   entry has a wrong CRC-32 leaves the first file, nothing under the second name, and no `.part` file.
   The check `extract-no-cut-off-file` runs it.
 
@@ -289,13 +289,16 @@ or changed `.nvs` once they end.
 
 ### State
 
-Stage 1 is done (`60fb8f6539`). `[limits] max_decompressed_streamed` exists in every place a
-`[limits]` key lives, `Bound::streamed_ceiling` (`crates/nvs-stdlib/src/compress.rs`) returns
-`max(streamed, held)` with the held ratio, and `nvs_stdlib::streamed_decompression_ceiling` is
-re-exported for stage 4's host clamp. Nothing decodes under it yet. The rule
-`rule:core-classes/zip-reads-an-entry-as-a-stream` exists, guarded by `zip.rs` and `compress.rs`
-alone until stages 2 and 3 write its cases. `decompression-bound.md` and
-`spreadsheet-reads-as-a-stream.md` already describe the streamed ceiling stages 2 to 4 build.
+Stages 1 and 2 are done. `beneath::rename_new` and its door `capability::rename_new` rename without
+replacing on all three platforms; the test `rename_new_never_replaces_and_moves_to_a_free_name`
+passed on Windows and in WSL. `extract` (`crates/nvs-stdlib/src/zip.rs`, `write_entry`) runs on
+`Budget::streamed(Bound::streamed_ceiling(ctx))`, writes each entry through
+`Budget::stream_from` into `<name>.<16 hex>.part`, and renames it with `rename_new`. `read_from`
+is now `stream_from` into a `Vec`, so there is one decode loop. `over_bound` names
+`max_decompressed_streamed` for a streamed budget. The two stage-2 cases and the updated
+`zip-extract-charges-one-bound-across-the-whole-archive.nvst` pass under `target/debug/nvs test`.
+The 32 MiB entry is the fixture `tests/data/zip/two-entries-of-32-mib.zip` (its README says how it
+was made). The extract attack's `nvs.toml` sets both ceilings to 4 MiB and prints what it did before.
 
 The nightly reds of run `50262283050` (commit `b0e86ef59c`) need no change here. The Windows
 `start_cost` bound was raised to 4.1 by `4e44743ab8` after that run. The macOS step is on the
@@ -303,13 +306,14 @@ backlog below.
 
 ### Next
 
-Stage 2 from its first item: `rename_new` in `crates/nvs-runtime/src/beneath.rs:226` beside
-`rename`, its door in `crates/nvs-runtime/src/capability.rs:1082`, then `extract` in
-`crates/nvs-stdlib/src/zip.rs:1505` on `Bound::streamed_ceiling` with a part file per entry. A
-change to paths runs its tests in WSL with `bun nv linux-test`. The checks `extract-past-held-ceiling`,
-`extract-no-cut-off-file`, `stream-chunks` and `proofs` stay red until stages 2, 3 and 5 write
-their cases. `bun nv close` may name `[limits] max_decompressed_streamed`'s proofs as owed until
-stage 5.
+Stage 3 from its first item: the `stream` row at `crates/nvs-stdlib/src/zip.rs:186`, then its live
+object built from `Budget::stream_from`'s pieces (`frame`, `Window`, `pump` in `zip.rs`), modelled
+on `Core\Http\Chunks` in `crates/nvs-stdlib/src/http.rs`. `pump` today drives the decoder to the
+end in one call; `stream` needs it resumable one block at a time, keeping the decoder, the CRC
+hasher and `left` in the object. Check a new case with `target/debug/nvs test <case>`:
+`bun nv suite --case` runs the whole tree. Red until written: `stream-chunks` (stage 3), `proofs`
+(stage 5). `bun nv close` may name `Core\Zip::extract`'s and `[limits] max_decompressed_streamed`'s
+proofs as owed until stage 5; the website pages and `extract/about.md` are stage 5 and 6.
 
 ### Backlog
 
