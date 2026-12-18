@@ -6,7 +6,7 @@ context: [docs/rules/testing/assertions-are-typed.md, docs/reference/core/Test.m
 stages:
   - id: 1
     title: "assertFalse, assertNotNull, assertNotSame, assertNotEquals and the four text members exist, and each failure prints what it judged"
-    status: open
+    status: done
     context: [crates/nvs-stdlib/src/str.rs, crates/nvs-stdlib/src/registry.rs]
   - id: 2
     title: "the four ordering members exist, and a pair the < operator cannot order does not compile"
@@ -31,7 +31,7 @@ checks:
   - id: members
     stage: 1
     name: "assertFalse, assertNotNull, assertNotSame, assertNotEquals, assertContainsText, assertNotContainsText, assertHasText and assertNoText each pass and fail on the cases § Standing decisions lists, and each failure text shows the values it judged"
-    run: [cargo, test, --lib, assert_]
+    run: [cargo, test, --lib, --, assert_, an_empty_needle_fails]
     tests: [assert_false_and_assert_not_null_judge_their_one_subject, assert_not_same_and_assert_not_equals_show_both_sides, assert_contains_text_matches_like_str_contains_and_shows_both_sides, an_empty_needle_fails_both_contains_text_members, assert_has_text_counts_unicode_whitespace_as_no_text]
     timeout: 1800
   - id: ordering
@@ -130,12 +130,16 @@ heading of non-breaking spaces looks empty on screen, so a test that checks for 
 fail on it. The reference card says this in one sentence. `null` is no text, so the parameter is
 `?string`.
 
-**Text qualifiers.** Every text parameter of the new members accepts `tainted` and `secret`
-strings. `Core\Xml\Node::text()` returns `tainted string` (`xml.rs:373`), and a test reads page
-text that way. An assertion writes the value only into its own failure. The session uses the
-qualifier `assertMatchesInline`'s text parameter uses (`Text(Qual::Neutral)`), and a conformance
-case asserts on a `tainted` subject. If `Neutral` does not accept `tainted` at a `Core` parameter,
-the session picks the registry's qualifier that does and records which.
+**Text qualifiers.** Every text parameter of the new members is `Text(Qual::Neutral)`, as
+`assertMatchesInline`'s is. It accepts `tainted`: `Core\Xml\Node::text()` returns `tainted string`
+(`xml.rs:373`), and a test reads page text that way. A conformance case asserts on a `tainted`
+subject. It refuses `secret` with `E0401`, because a failure prints its subject and
+`rule:security/secret-sinks-refuse` names a test report as a sink. Security ranks above the
+convenience of one call, and a test that must check a secret's text writes `Core\Secret::reveal()`
+with its reason.
+
+**The `Not` members record no comparison.** `assertNotSame` and `assertNotEquals` use `failed`, not
+`failed_comparison`. The two values are the same, so an editor has no difference to show.
 
 **Substring matching.** `assertContainsText` and `assertNotContainsText` call `find_from` the way
 `nvs_core_str_contains` does (`str.rs:2306`), with the default case setting. So the match is
@@ -298,21 +302,21 @@ and needs stages 1 to 3 built.
 
 ### 1. assertFalse, assertNotNull, assertNotSame, assertNotEquals and the four text members exist, and each failure prints what it judged
 
-- [ ] `crates/nvs-stdlib/src/test.rs:682`: the eight registry rows of § *The members*, beside
+- [x] `crates/nvs-stdlib/src/test.rs:682`: the eight registry rows of § *The members*, beside
   `assertTrue` and `assertNull` (`:712`, `:722`), each with its `symbol` and its `MethodDoc` card
   (models `ASSERT_NULL_DOC` `:2317`, `ASSERT_COUNT_DOC` `:2342`), written to AGENTS.md § *Text an end
   user reads*. `rule:core-api/reference-card`.
-- [ ] `crates/nvs-stdlib/src/test.rs:4217`: the eight `nvs_helper!` bodies per § *The members*,
+- [x] `crates/nvs-stdlib/src/test.rs:4217`: the eight `nvs_helper!` bodies per § *The members*,
   § *What "text" means* and § *Substring matching*, with `args: [N]` counting the options bag.
-- [ ] `crates/nvs-stdlib/src/test.rs:3230`: an `address()` arm per symbol.
-- [ ] `crates/nvs-stdlib/src/test.rs:6079` and `:6158`: the registry tests per § *Registry tests*.
-- [ ] `crates/nvs-stdlib/src/test.rs` (the `mod tests`, beside `:8688`): the five tests of the check
-  `members`, each with a `// covers:` line naming its members. Then `cargo test --lib assert_` once.
+- [x] `crates/nvs-stdlib/src/test.rs:3230`: an `address()` arm per symbol.
+- [x] `crates/nvs-stdlib/src/test.rs:6079` and `:6158`: the registry tests per § *Registry tests*.
+- [x] `crates/nvs-stdlib/src/test.rs` (the `mod tests`, beside `:8688`): the five tests of the check
+  `members`, each with a `// covers:` line naming its members. Then the check `members` once.
 
 ### 2. the four ordering members exist, and a pair the < operator cannot order does not compile
 
-- [ ] An `Explore` subagent finds the runtime ordering `<` uses on two `mixed` operands, as
-  `file.rs:NN`.
+- [x] An `Explore` subagent finds the runtime ordering `<` uses on two `mixed` operands, as
+  `file.rs:NN`. The answer is in the handoff.
 - [ ] `crates/nvs-stdlib/src/test.rs`: the four rows, cards, bodies and `address()` arms per
   § *The members*.
 - [ ] `crates/nvs-types/src/testing.rs:1537` and `crates/nvs-types/src/expr/calls.rs:968`: the
@@ -381,13 +385,44 @@ session builds once all end.
 
 ### State
 
-Written by an interactive session on 2026-12-18 from a user's screenshot of hand-written test helpers
-in an application. The user asked which helpers `Core\Test` should offer and whether that is a good
-idea. They agreed to the proposal and asked for this goal. Nothing of it is built. The member list,
-the names and the selector subset are the session's calls, recorded above.
+Stage 1 is done: the eight members, their cards and their five tests are in
+`crates/nvs-stdlib/src/test.rs`. The substring match is `crate::str::first_match`. The two nightly
+failures the last sweep named need nothing here. The Windows bound was raised after that nightly's
+commit, and the macOS step is in `release-backlog`.
 
 ### Next
 
-Stage 1 from its first item. The check `members` is red until its five tests exist.
+Stage 2, from its second item. What its first item found:
+
+- `<` on two `mixed` operands is `nvs_value_lt` (`crates/nvs-runtime/src/helpers.rs:1055`), over the
+  private `value_ordering` (`:984`). It orders numbers and `bool`s, gives `None` for `NaN`, and throws
+  for every other pair, two objects included.
+- A typed pair of `Comparable` objects never reaches it: the compiler lowers `<` to `compareTo`. So
+  the member's helper calls `nvs_runtime::call_compare_to` for two objects, as
+  `crates/nvs-stdlib/src/ordering.rs:99` does, and the runtime's ordering for every other pair. That
+  needs `value_ordering` public and exported.
+- `compare_values` (`ordering.rs:60`) is not the operator's ordering: it orders strings and nulls, and
+  puts `NaN` below every number. With `NaN`, all four members must fail.
+- `reject_unordered_operand` (`crates/nvs-types/src/expr/operators.rs:1228`) does not judge two
+  objects of one class. `object_comparison_result` (`:977`) does, and it also records a `compareTo`
+  call under the span it is given. The argument check needs its verdict without that record, so
+  split the verdict out first.
+- `assertThrows`'s argument check has no Rust unit test. Its test is
+  `tests/conformance/reject/assert-throws-takes-a-written-class-of-the-throwable-tree.nvst`. The check
+  `ordering` runs `cargo test --lib`, so its third test is a unit test under `crates/nvs-types/src`. The
+  `E0715` tests in `crates/nvs-types/tests/comparable_and_stringable.rs` show the harness, and `--lib`
+  does not run that file.
+- In `test.rs`'s `mod tests`, `judged` calls a member and returns its failure text. Reuse it, and
+  `MESSAGE_PARAM` for the cards.
+
+Stage 4 writes the conformance case with a `tainted` subject, beside one that a `secret` subject is
+`E0401`. No test is expected red.
 
 ### Backlog
+
+- `Core\Test::assertSame` takes a `secret` string and prints it when it fails, and `assertNotSame`
+  does the same, because `T` is bound to any type. `rule:security/secret-sinks-refuse` names a test
+  report as a sink. Decide for every member over `T` or `mixed` at once: refuse it, or redact it in
+  `shown`.
+- `bun nv names --check` is red on `Core\Compress::compressor` and `Core\Zip::stream`, which this goal
+  does not touch.
