@@ -147,10 +147,8 @@ Stage 1 is done and committed. The declaration pass is `declared_routes` and `de
 (`crates/nvs-types/src/check.rs:753`, `:773`), run over the left-out files at `check.rs:572`. Its rows
 are a table of their own, which only the links read through `links::Rows`
 (`crates/nvs-types/src/links.rs:657`); § *The declared rows are a table of their own* says why. The
-skip is gone. `after_walk` keeps `left_out` for the codec key. The five tests of the check `rows` pass
-in `crates/nvs-lsp/tests/autoload.rs` (fixture `analyse_linking` at `:280`), from one run of
-`cargo test --test autoload`. Build and `cargo clippy --all-targets -- -D warnings` are green, and so
-is `bun nv rules --check`.
+skip is gone. `after_walk` keeps `left_out` for the codec key. The tests of the check `rows` are in
+`crates/nvs-lsp/tests/autoload.rs` (fixture `analyse_linking` at `:280`).
 
 Stage 2 is done. The build and the five `autoload` tests by name are green.
 `bun nv close --goal left-out-routes` was red on two checks, and both are fixed: `docs/rules/routing.md`
