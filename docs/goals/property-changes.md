@@ -177,15 +177,15 @@ list. So the new method gets that rule's W1039 check like the other five.
 
 ### 1. the interface exists, and a whole write that changed the value calls onPropertyChanged
 
-- [ ] `crates/nvs-hir/src/interfaces.rs:51`: `PropertyChangeObserver` in the list and as a constant
+- [x] `crates/nvs-hir/src/interfaces.rs:51`: `PropertyChangeObserver` in the list and as a constant
   beside `PROPERTY_OBSERVER` (`:95`), with its `type_params` test (`:173`).
   `rule:classes/property-observer-pipeline`; stage 3 writes the new interface's own fragment.
-- [ ] `crates/nvs-types/src/iter_lib.rs:207`: the interface and its one method are registered; the
+- [x] `crates/nvs-types/src/iter_lib.rs:207`: the interface and its one method are registered; the
   conformance check requires a body. The module docs that list the global interfaces
   (`crates/nvs-hir/src/interfaces.rs:7`, `iter_lib.rs:104`) name it.
-- [ ] `crates/nvs-hir/src/compared_names.rs:36`: `(PROPERTY_CHANGE_OBSERVER, "onPropertyChanged")`
+- [x] `crates/nvs-hir/src/compared_names.rs:36`: `(PROPERTY_CHANGE_OBSERVER, "onPropertyChanged")`
   joins `CALLBACKS`, which becomes `[_; 6]`, and the comment that promised it goes.
-- [ ] `crates/nvs-types/src/expr/members.rs:2350` and `crates/nvs-types/src/expr_table.rs:378`: the
+- [x] `crates/nvs-types/src/expr/members.rs:2350` and `crates/nvs-types/src/expr_table.rs:378`: the
   resolved `onPropertyChanged` label is recorded beside `ObserverCalls`, `None` for a class that does
   not implement the interface, for the compiled access and the promoted store
   (`expr_table.rs:2624`).
@@ -239,31 +239,55 @@ proofs*.
 
 ### State
 
-Written by an interactive session on 2026-11-25, from a user report. The design was settled with the
-user: a separate interface, run only on a real change. Nothing of this goal is built. It moved from a
-side goal onto the chain on 2026-12-17.
+The checker half of stage 1 is committed. `PropertyChangeObserver` exists, and `change_call`
+(`crates/nvs-types/src/expr/members.rs`) records a `ChangeCall` as the new field `change` of
+`ExprInfo::Property`, `ExprInfo::HookedProperty` and `PromotedPipeline`. `ChangeCall` has the fallback
+label `changed` and `equality`, which is `Plain`, `ValueSlots` or `ConstantTime`. The record `FORMAT`
+is 23, and `record_pipeline_slots` (`check.rs`) arms the slots of a class that implements it.
+Build, clippy and rustfmt are green. No test ran, and a class that gives the method no body was not
+tried. **Nothing calls `onPropertyChanged` yet**: the lowering and the runtime do not read `change`.
 
-**The line anchors above are from 2026-11-25 and have drifted.** Find each code anchor by its symbol.
-These were re-read on 2026-12-17:
+Nightly run `50262283050` (at `b0e86ef59c`) needs no work here. Windows `start_cost`: `4e44743ab8`
+landed later, cut the allocations and set the bound to 4.1, and no test was run to confirm it. macOS
+`zero_growth`: one step, cause unknown, recorded in `release-backlog`'s `### Backlog`.
 
-| Goal says | Now |
-|---|---|
-| `members.rs:2350` `observer_calls` | `crates/nvs-types/src/expr/members.rs:2356`, called at `:2410` and `:2852` |
-| `lower/mod.rs:2262`, `lower/expr.rs:6089` (observer calls) | `crates/nvs-ir/src/lower/mod.rs:3101` and `:5728`, `crates/nvs-ir/src/lower/expr.rs:6354` |
-| `lower/mod.rs:4394` `write_back_array` | `crates/nvs-ir/src/lower/mod.rs:5590` |
-| `lower/mod.rs:4385` (E0478) | `crates/nvs-ir/src/lower/mod.rs:5585` |
-| `lower/mod.rs:4585` `silenced_gets` | `crates/nvs-ir/src/lower/mod.rs:3603` |
-| `lower/stmt.rs:1962`, `:2096` | `crates/nvs-ir/src/lower/stmt.rs:1972`, `:2106` |
-| `object.rs:7153`, `:7219`, `:7245` | `crates/nvs-runtime/src/object.rs:7786`, `:7852`, `tell_erased_write` at `:7878` |
-| `interfaces.rs:51` (the list) | `RESERVED`, `crates/nvs-hir/src/interfaces.rs:48-55`, entries `(name, type_params)` |
-| `50-classes.md:3040` | the `PropertyObserver` section starts at `docs/reference/lang/50-classes.md:3052` |
-
-Not re-read: `ir.rs:3475`, `expr_table.rs:375`, `:378` and `:2624`, `lower/mod.rs:2220` and `:4234`,
-and `lower/stmt.rs:2878`.
+The line anchors in the sections above have drifted. `### Next` has the current ones.
 
 ### Next
 
-Stage 1 from its first item. The check `whole` is red until `crates/nvs-codegen/tests/property_changes.rs`
-exists with its nine tests.
+Stage 1's last three items: the lowering, the erased write and the nine tests. The check `whole` is red
+until `crates/nvs-codegen/tests/property_changes.rs` exists. Nothing below is written yet.
+
+**Lowering, in `crates/nvs-ir/src/lower/`:**
+- `operator.rs:837` `emit_equality` reads value equality from a span. A write has no such span, so
+  split off a form that takes the answer as a `bool`. `ConstantTime` uses `Helper::SecretEq` only where
+  the slot is `Ty::Str` or `Ty::Bytes`. `SecretEq` gives `false` for two `null`s, so a tagged slot takes
+  `Helper::Identical`, as a written `==` of two tagged values does. A `Ty::Null` slot never changes.
+- A slot may be unset where `ExprTypeTable::read_may_find_unset(class, name)` is true. Its payload is
+  then zero, so test `InstKind::FieldIsInit` first and compare only where it is `true`. Join the two
+  edges with a `Phi`, as `convert.rs:1399` `lower_nullable_shape_conversion` does.
+- Plain write, `stmt.rs:2088`: compare after the guard and before the store's retains. Stage a fresh
+  value with `own_temporary` while the compare runs. The `was_init` condition (`stmt.rs:2036`) must
+  include `change`, and the call goes inside the same `open_unless_plain`.
+- Hooked write, `stmt.rs:1883-1975`: after `forget_temporaries_since(receiver_mark)`, read and retain
+  the old value and stage it. Compare with the slot after the hook and before `onPropertySet`. A slot
+  still unset after the hook is no change.
+- Promoted store, `mod.rs:3092`: always a change, with no comparison.
+- `onPropertySet` is program code that can write the property again and free the value. Where a class
+  has both calls, retain the receiver and the value across it and release them after the change call.
+- By reading, not by a test: the hook takes over the receiver's reference (`stmt.rs:1864`), and the
+  observer step then uses the receiver again. `Box::make()->name = v` on a hooked, observed property
+  may read a freed object. Try it, and retain the receiver across the hook if it does.
+- `lower_slot_append` (`stmt.rs:640`) and `lower_element_append` (`stmt.rs:796`) match `observer: None,
+  guard: None`. Both need `change: None` too, or `.=` skips the call.
+
+**Erased write, `crates/nvs-runtime/src/object.rs:7786` and `:7852`:** `value_identical` compares, and
+`Tag::Unset` on the old slot is a change. Both paths return early when the class has no
+`PropertyObserver`, so that test must ask for either interface. Retain the old value across the hook.
+A slot with `field_is_secret` that has two buffers compares as `nvs_secret_eq` does.
+
+**Anchors for later stages:** `write_back_array` is `lower/mod.rs:5590`, its observer call `:5720`,
+`silenced_gets` `:3603`, and the `PropertyObserver` section `docs/reference/lang/50-classes.md:3052`.
+Not re-read: `ir.rs:3475`, `lower/mod.rs:4234` and `lower/stmt.rs:2878`.
 
 ### Backlog
