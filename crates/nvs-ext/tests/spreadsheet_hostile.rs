@@ -134,6 +134,7 @@ fn the_configured_decompression_bound_reaches_the_guest() {
     let file = zip(&[("xl/workbook.xml", book.as_bytes())]);
     let roomy = Decompression {
         bytes: 1 << 20,
+        streamed: 1 << 20,
         ratio: 1 << 20,
     };
 
@@ -486,9 +487,11 @@ fn first_rows(file: &[u8], limit: u64) -> Result<Vec<(u64, usize)>, String> {
     first_rows_under(file, limit, SHIPPED)
 }
 
-/// The shipped `[limits] max_decompressed` and `max_decompression_ratio`.
+/// The shipped `[limits] max_decompressed`, `max_decompressed_streamed` and
+/// `max_decompression_ratio`.
 const SHIPPED: Decompression = Decompression {
     bytes: 64 << 20,
+    streamed: 1 << 30,
     ratio: 1000,
 };
 
@@ -1287,6 +1290,32 @@ fn the_shared_string_table_counts_against_the_archive_ceiling() {
     assert!(failure.contains("xl/sharedStrings.xml"), "{failure}");
     assert!(failure.contains("max_decompressed"), "{failure}");
     assert_eq!(under(4 << 20), Ok(vec![(1, 1)]));
+}
+
+/// A sheet of 2 MB, streamed under a server's streamed ceiling of 1 MiB, throws naming the part
+/// and `[limits] max_decompressed_streamed`. Under 4 MiB, every row reads. The sheet is never
+/// held, so the held ceiling, here below the sheet, does not stop it.
+#[test]
+fn a_streamed_sheet_stops_at_the_streamed_ceiling() {
+    let rows: String = (1..=2000)
+        .map(|at| {
+            let text = noise(1000, at);
+            format!(r#"<row r="{at}"><c r="A{at}" t="inlineStr"><is><t>{text}</t></is></c></row>"#)
+        })
+        .collect();
+    let file = xlsx(&sheet(&rows), &shared(&[]));
+    let under = |streamed: u64| {
+        let in_force = Decompression {
+            bytes: 1 << 20,
+            streamed,
+            ..SHIPPED
+        };
+        first_rows_under(&file, 2000, in_force).map(|rows| rows.len())
+    };
+    let failure = under(1 << 20).expect_err("a 2 MB sheet is past a 1 MiB streamed ceiling");
+    assert!(failure.contains("xl/worksheets/sheet1.xml"), "{failure}");
+    assert!(failure.contains("max_decompressed_streamed"), "{failure}");
+    assert_eq!(under(4 << 20), Ok(2000));
 }
 
 /// A row of 2,048 and one of 16,384 shared-formula masters, each its own group, with a row of

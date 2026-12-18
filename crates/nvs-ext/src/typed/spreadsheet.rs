@@ -148,7 +148,7 @@ records! {
     TableInfo { table, name, sheet }
     MissedInfo { cell, kind, text }
     ImageInfo { at, image, format, link }
-    DecompressionBound { max_bytes, max_ratio }
+    DecompressionBound { max_bytes, max_ratio, max_streamed }
     Placeholder { path, value }
     ItemBatch { name, items }
     Filled { data, lists }

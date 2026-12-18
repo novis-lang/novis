@@ -560,6 +560,7 @@ mod guest {
         crate::read::zip::Bound {
             bytes: bound.max_bytes.unwrap_or(shipped.bytes),
             ratio: bound.max_ratio.unwrap_or(shipped.ratio),
+            streamed: bound.max_streamed.unwrap_or(shipped.streamed),
         }
     }
 

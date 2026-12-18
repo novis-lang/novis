@@ -63,7 +63,7 @@ final class Reader
             Core\Charset $charset = $asked ?? Core\Charset::Utf8;
             return self::csvReader($source, $charset, self::startText($start, $marked ?? $charset), $dialect, $chosen);
         }
-        return new Reader(Engine::readerOpen($source, { maxBytes: null, maxRatio: null }), $source, Core\Charset::Utf8, false, $dialect);
+        return new Reader(Engine::readerOpen($source, { maxBytes: null, maxRatio: null, maxStreamed: null }), $source, Core\Charset::Utf8, false, $dialect);
     }
 
     /// `sheets` returns each sheet in tab order, with its name, its position from 0, whether it is hidden, its size and its kind.

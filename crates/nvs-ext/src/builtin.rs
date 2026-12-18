@@ -176,12 +176,16 @@ fn field<'a>(fields: &'a mut [(Key, Value)], name: &str) -> Option<&'a mut Value
         .map(|(_, value)| value)
 }
 
-/// The configured decompression bound, `[limits] max_decompressed` and
-/// `[limits] max_decompression_ratio`, as [`cap_decompression`] clamps a call to it.
+/// The configured decompression bound, `[limits] max_decompressed`,
+/// `[limits] max_decompressed_streamed` and `[limits] max_decompression_ratio`, as
+/// [`cap_decompression`] clamps a call to it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Decompression {
     /// The most octets a part held whole decompresses to.
     pub bytes: u64,
+    /// The most octets one part streamed and never held decompresses to. The host gives at least
+    /// `bytes` here (`nvs_stdlib::streamed_decompression_ceiling`).
+    pub streamed: u64,
     /// The most octets of output per octet of input.
     pub ratio: u64,
 }
@@ -193,9 +197,11 @@ pub struct Decompression {
 /// `[limits]`. A bound with neither gets `in_force`'s, so a call can lower the bound and never
 /// raise it. A `Novis\Pdf\Engine::render` or `::renderFirst` call gets the same in its options'
 /// `bound`, which every placed PDF asset decodes under, and a missing or `null` one becomes
-/// `in_force`'s. Any other call is left as it is, and a bound that is not a shape is left for the
-/// manifest's conversion to refuse.
+/// `in_force`'s. A spreadsheet call's bound also gets `maxStreamed`, the ceiling of one sheet it
+/// streams. A PDF holds every part it decodes, so its bound has no such half. Any other call is
+/// left as it is, and a bound that is not a shape is left for the manifest's conversion to refuse.
 pub fn cap_decompression(class: &str, method: &str, args: &mut [Value], in_force: Decompression) {
+    let streams = class == SPREADSHEET_CLASS;
     let bound = match (class, method) {
         (SPREADSHEET_CLASS, "readerOpen" | "templateOpen")
         | (PDF_CLASS, "merge" | "read" | "readText") => args.get_mut(1),
@@ -209,6 +215,9 @@ pub fn cap_decompression(class: &str, method: &str, args: &mut [Value], in_force
     if let Some(Value::Array(fields)) = bound {
         clamp(fields, "maxBytes", in_force.bytes);
         clamp(fields, "maxRatio", in_force.ratio);
+        if streams {
+            clamp(fields, "maxStreamed", in_force.streamed);
+        }
     }
 }
 

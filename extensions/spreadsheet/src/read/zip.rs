@@ -9,8 +9,9 @@
 //!
 //! **Bounds.** `rule:core-classes/decompression-bound`, with the [`Bound`] the host clamped to
 //! the request's `[limits]`. A [`Part`] streamed and never held stops past its compressed size
-//! times the ratio. A part read [`Directory::whole`] stops past the smaller of that and what the
-//! archive has left of the byte ceiling, and is then charged against it, so the archive's total
+//! times the ratio, and past the bound's streamed ceiling, `[limits] max_decompressed_streamed`.
+//! A part read [`Directory::whole`] stops past the smaller of its ratio and what the archive has
+//! left of the byte ceiling, and is then charged against it, so the archive's total
 //! counts held parts only. The shared strings' arena is held too, and counts the same way
 //! ([`Directory::left`], [`Directory::charge`]). Each is a [`Error::Parse`] naming the part and the half that stopped it.
 //! An entry that inflates past the size its directory line declares is refused too, though that
@@ -43,15 +44,18 @@ pub struct Bound {
     pub bytes: u64,
     /// The most bytes of output per byte of input, for every part.
     pub ratio: u64,
+    /// The most bytes one part streamed and never held decompresses to.
+    pub streamed: u64,
 }
 
 impl Default for Bound {
-    /// The shipped `[limits] max_decompressed` and `max_decompression_ratio`, for a call no host
-    /// clamped.
+    /// The shipped `[limits] max_decompressed`, `max_decompression_ratio` and
+    /// `max_decompressed_streamed`, for a call no host clamped.
     fn default() -> Self {
         Self {
             bytes: 64 * 1024 * 1024,
             ratio: 1000,
+            streamed: 1024 * 1024 * 1024,
         }
     }
 }
@@ -66,6 +70,8 @@ pub struct Entry {
     header: u64,
     /// The bound's ratio: the entry inflates to at most its compressed size times this.
     ratio: u64,
+    /// The bound's streamed ceiling: the entry inflates to at most this many bytes.
+    streamed: u64,
 }
 
 /// The archive's directory.
@@ -82,6 +88,13 @@ fn over_ratio(name: &str, ratio: u64) -> Error {
         "The workbook part `{name}` decompresses to more than {ratio} times its compressed size. \
          To allow a larger ratio, raise `[limits] max_decompression_ratio` in the server's \
          configuration."
+    ))
+}
+
+fn over_streamed(name: &str, bytes: u64) -> Error {
+    Error::Parse(format!(
+        "The workbook part `{name}` decompresses to more than {bytes} bytes. \
+         To allow more, raise `[limits] max_decompressed_streamed` in the server's configuration."
     ))
 }
 
@@ -153,6 +166,7 @@ impl Directory {
                 raw: u64::from(u32_at(&central, at + 24)),
                 header: u64::from(u32_at(&central, at + 42)),
                 ratio: bound.ratio,
+                streamed: bound.streamed,
             });
             at = end + extra + comment;
         }
@@ -168,6 +182,8 @@ impl Directory {
     pub fn whole(&self, source: &dyn Source, entry: &Entry) -> Result<Vec<u8>, Error> {
         let left = self.bound.bytes.saturating_sub(self.held.get());
         let mut part = Part::open(source, entry)?;
+        // A part held whole stops at `left` below, which the streamed ceiling never is under.
+        part.ceiling = u64::MAX;
         let mut out = Vec::with_capacity(usize::try_from(entry.raw.min(BLOCK * 16)).unwrap_or(0));
         while part.fill(source, &mut out)? {
             if out.len() as u64 > left {
@@ -221,6 +237,9 @@ pub struct Part {
     raw: u64,
     most: u64,
     ratio: u64,
+    /// The most bytes the part inflates to: the streamed ceiling, or no limit for a part
+    /// [`Directory::whole`] holds and bounds itself.
+    ceiling: u64,
     out: u64,
     input: Vec<u8>,
     used: usize,
@@ -266,6 +285,7 @@ impl Part {
             raw: entry.raw,
             most: entry.packed.saturating_mul(entry.ratio),
             ratio: entry.ratio,
+            ceiling: entry.streamed,
             out: 0,
             input: Vec::new(),
             used: 0,
@@ -336,6 +356,9 @@ impl Part {
         self.out += (out.len() - before) as u64;
         if self.out > self.most {
             return Err(over_ratio(&self.name, self.ratio));
+        }
+        if self.out > self.ceiling {
+            return Err(over_streamed(&self.name, self.ceiling));
         }
         if self.out > self.raw {
             return Err(broken("a part is larger than the zip directory says"));

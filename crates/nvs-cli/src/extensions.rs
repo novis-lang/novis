@@ -1052,7 +1052,12 @@ impl nvs_runtime::extension::Extensions for Calls {
             .map_or(nvs_config::image::DEFAULT, nvs_config::image::in_force);
         nvs_ext::builtin::cap_pixels(class, method, &mut args, in_force);
         let (bytes, ratio) = nvs_stdlib::decompression_ceiling(ctx);
-        let bound = nvs_ext::builtin::Decompression { bytes, ratio };
+        let (streamed, _) = nvs_stdlib::streamed_decompression_ceiling(ctx);
+        let bound = nvs_ext::builtin::Decompression {
+            bytes,
+            streamed,
+            ratio,
+        };
         nvs_ext::builtin::cap_decompression(class, method, &mut args, bound);
         let held = self.request(ctx)?;
         let (request, spent) = &*held;

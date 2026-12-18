@@ -621,13 +621,15 @@ interface engine {
     resource reading;
 
     /// `rule:core-classes/decompression-bound` for one workbook: a part held
-    /// whole decompresses to at most `max-bytes` across the archive, and every
-    /// part to at most `max-ratio` times its compressed size. The host sets
-    /// both to the request's `[limits]` before the call, so `none` reads as
-    /// the shipped default only where no host clamped it.
+    /// whole decompresses to at most `max-bytes` across the archive, a sheet
+    /// streamed and never held to at most `max-streamed`, and every part to at
+    /// most `max-ratio` times its compressed size. The host sets all three to
+    /// the request's `[limits]` before the call, so `none` reads as the
+    /// shipped default only where no host clamped it.
     record decompression-bound {
         max-bytes: option<u64>,
         max-ratio: option<u64>,
+        max-streamed: option<u64>,
     }
 
     /// Opens the workbook `source` holds: reads its directory and its

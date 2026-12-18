@@ -774,6 +774,7 @@ fn base64(text: &str) -> Vec<u8> {
 fn the_host_clamps_the_bound_a_render_decodes_a_placed_pdf_under() {
     let in_force = Decompression {
         bytes: 5000,
+        streamed: 5000,
         ratio: 50,
     };
     let pair = |bytes: Value, ratio: Value| shape(vec![("maxBytes", bytes), ("maxRatio", ratio)]);
