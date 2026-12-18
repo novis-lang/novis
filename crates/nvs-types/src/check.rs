@@ -1458,12 +1458,12 @@ pub(crate) fn starts_unset(
 ///
 /// Two-phase construction keeps `$this` in the constructor until every slot
 /// is written, but an access itself runs code when the class implements
-/// `PropertyObserver`, `PropertyGuard` or `LateInit`, or the property has a
-/// hook. That code sees `$this` with later slots still zero, and refusing it
+/// `PropertyObserver`, `PropertyChangeObserver`, `PropertyGuard` or
+/// `LateInit`, or the property has a hook. That code sees `$this` with later slots still zero, and refusing it
 /// would refuse every observer that assigns two properties. A read of such a
 /// slot throws the `LogicError` of `rule:classes/an-unwritten-property-read-throws`.
 ///
-/// A class that implements one of the three interfaces arms every slot of
+/// A class that implements one of the four interfaces arms every slot of
 /// [`starts_unset`] in its chain. A class whose chain only declares hooks
 /// arms just the slots some constructor in the chain may not have written
 /// yet when it reads or writes a hooked property: its own ones from
@@ -1498,6 +1498,7 @@ fn record_pipeline_slots(
         }
         let every_access_runs_code = [
             nvs_hir::interfaces::PROPERTY_OBSERVER,
+            nvs_hir::interfaces::PROPERTY_CHANGE_OBSERVER,
             nvs_hir::interfaces::PROPERTY_GUARD,
             nvs_hir::interfaces::LATE_INIT,
         ]

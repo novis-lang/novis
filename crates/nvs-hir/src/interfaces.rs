@@ -38,7 +38,8 @@
 /// `Iterator` (`rule:iteration/two-interfaces`) each
 /// take one, and `KeyedIterable` and `KeyedIterator`
 /// (`rule:iteration/keyed-interfaces`) each take two. `PropertyObserver`
-/// (`rule:classes/property-observer`), `PropertyGuard` and `LateInit`
+/// (`rule:classes/property-observer`), `PropertyChangeObserver`,
+/// `PropertyGuard` and `LateInit`
 /// (`rule:classes/late-init-initializes-on-the-first-read`) take none
 /// either: each is a contract an ordinary class implements, not a `Core` domain
 /// class, so it belongs on this roster beside `Comparable` rather than under a
@@ -49,6 +50,7 @@ pub const RESERVED: &[(&str, &[&str])] = &[
     ("Stringable", &[]),
     ("Parses", &[]),
     ("PropertyObserver", &[]),
+    ("PropertyChangeObserver", &[]),
     ("PropertyGuard", &[]),
     ("LateInit", &[]),
     ("Revocable", &[]),
@@ -93,6 +95,13 @@ pub const PARSES: &str = "Parses";
 /// every read and write of every property it declares, through
 /// `onPropertyGet(string, mixed): void` and its `onPropertySet` twin.
 pub const PROPERTY_OBSERVER: &str = "PropertyObserver";
+
+/// `PropertyChangeObserver` — what a class implements to be told of each write
+/// that changed a property's value, through
+/// `onPropertyChanged(string, mixed): void`. A write that stores a value equal
+/// by `==` to the old one calls nothing. It is independent of
+/// [`PROPERTY_OBSERVER`]: a class implements either, both or neither.
+pub const PROPERTY_CHANGE_OBSERVER: &str = "PropertyChangeObserver";
 
 /// `PropertyGuard` — what a class implements to check every write of every
 /// property it declares before the write happens, through
@@ -170,6 +179,7 @@ mod tests {
         assert_eq!(type_params("Comparable"), Some(&[][..]));
         assert_eq!(type_params("Stringable"), Some(&[][..]));
         assert_eq!(type_params(PROPERTY_OBSERVER), Some(&[][..]));
+        assert_eq!(type_params(PROPERTY_CHANGE_OBSERVER), Some(&[][..]));
         assert_eq!(type_params(PROPERTY_GUARD), Some(&[][..]));
         assert_eq!(type_params(LATE_INIT), Some(&[][..]));
         assert_eq!(type_params(REVOCABLE), Some(&[][..]));

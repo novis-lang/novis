@@ -212,10 +212,10 @@ crate::record::codec_enum!(ExprInfo {
     6 => ClassRefCall(call),
     7 => ErasedCall { name },
     8 => CallableRebind { call },
-    9 => Property { class, name, ty, observer, guard, narrowed },
+    9 => Property { class, name, ty, observer, change, guard, narrowed },
     10 => UnionMember { arms },
     11 => StaticProperty { class, name, ty },
-    12 => HookedProperty { class, name, ty, get, set, observer, guard },
+    12 => HookedProperty { class, name, ty, get, set, observer, change, guard },
     13 => ShapeProperty { name, slot, ty, guarded, erased },
     14 => Index { elem_ty, guarded },
     15 => NarrowedRead { to },
@@ -356,8 +356,18 @@ crate::record::codec_struct!(Delegation {
 crate::record::codec_struct!(LocalBinding { name, ty, declared });
 crate::record::codec_struct!(DeprecationCheck { message, at });
 crate::record::codec_struct!(CapabilityGuard { message });
-crate::record::codec_struct!(PromotedPipeline { observer, guard });
+crate::record::codec_struct!(PromotedPipeline {
+    observer,
+    change,
+    guard
+});
 crate::record::codec_struct!(ObserverCalls { get, set });
+crate::record::codec_struct!(ChangeCall { changed, equality });
+crate::record::codec_enum!(ChangeEquality {
+    0 => Plain,
+    1 => ValueSlots,
+    2 => ConstantTime,
+});
 crate::record::codec_struct!(GuardCalls { set, unset });
 crate::record::codec_struct!(PathNode { class, steps });
 crate::record::codec_enum!(UrlPiece {
@@ -823,6 +833,36 @@ pub struct ObserverCalls {
     pub set: Option<String>,
 }
 
+/// The `onPropertyChanged` call of a write, recorded on a property access whose
+/// receiver's class implements `PropertyChangeObserver`.
+///
+/// It is recorded apart from [`ObserverCalls`] because a class may implement
+/// either interface without the other, and only this one makes the write
+/// compare the old value with the new one.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ChangeCall {
+    /// `onPropertyChanged`'s fallback label, under [`ObserverCalls`]' own
+    /// convention.
+    pub changed: Option<String>,
+    /// How the two values of this property's declared type are compared.
+    pub equality: ChangeEquality,
+}
+
+/// The row of `rule:expressions/equality-semantics` a property's declared type
+/// takes where its representation alone does not name it. A written `==` reads
+/// these two facts from its own span, and a property write has no such span.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ChangeEquality {
+    /// The representation names the row.
+    Plain,
+    /// The type may hold an instance of a value class, so two objects compare
+    /// by their value slots ([`ExprTypeTable::compares_by_value`]).
+    ValueSlots,
+    /// The type carries `secret`, so two buffers compare in constant time
+    /// ([`ExprInfo::SecretEquality`]).
+    ConstantTime,
+}
+
 /// The read of one property that a direct call of a method whose whole body
 /// is `return $this->p;` is lowered as — [`ResolvedCall::reads_property`].
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -1171,6 +1211,10 @@ pub enum ExprInfo {
         /// `rule:classes/property-observer-pipeline`'s second step, or `None` when the receiver's class
         /// implements no `PropertyObserver` — see [`ObserverCalls`].
         observer: Option<Box<ObserverCalls>>,
+        /// The call after a write that changed the value, or `None` when the
+        /// receiver's class implements no `PropertyChangeObserver` — see
+        /// [`ChangeCall`].
+        change: Option<Box<ChangeCall>>,
         /// The check that runs before a write, or `None` when the receiver's
         /// class implements no `PropertyGuard` — see [`GuardCalls`].
         guard: Option<Box<GuardCalls>>,
@@ -1260,6 +1304,10 @@ pub enum ExprInfo {
         /// implements no `PropertyObserver`. A hooked property is **not**
         /// exempt from it — see [`ObserverCalls`].
         observer: Option<Box<ObserverCalls>>,
+        /// The call after a write that changed the backing slot, or `None`
+        /// when the receiver's class implements no `PropertyChangeObserver` —
+        /// see [`ChangeCall`].
+        change: Option<Box<ChangeCall>>,
         /// The check that runs before the `set` hook, or `None` when the
         /// receiver's class implements no `PropertyGuard` — see [`GuardCalls`].
         guard: Option<Box<GuardCalls>>,
@@ -2779,9 +2827,9 @@ impl crate::record::Codec for RareFacts {
     }
 }
 
-/// The guard and observer a promoted constructor parameter's store runs,
+/// The guard and the observers a promoted constructor parameter's store runs,
 /// recorded at the parameter's name for a class that implements
-/// `PropertyGuard` or `PropertyObserver`.
+/// `PropertyGuard`, `PropertyObserver` or `PropertyChangeObserver`.
 ///
 /// The store has no written `$this->x = $x;` to record an
 /// [`ExprInfo::Property`] at, so the parameter's name carries what that
@@ -2790,6 +2838,9 @@ impl crate::record::Codec for RareFacts {
 pub struct PromotedPipeline {
     /// `rule:classes/property-observer-pipeline`'s second step — see [`ObserverCalls`].
     pub observer: Option<Box<ObserverCalls>>,
+    /// The call after the store, which is the slot's first and so always a
+    /// change — see [`ChangeCall`].
+    pub change: Option<Box<ChangeCall>>,
     /// The check before the store — see [`GuardCalls`].
     pub guard: Option<Box<GuardCalls>>,
 }

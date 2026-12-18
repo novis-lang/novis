@@ -3,9 +3,10 @@
 //!
 //! [`nvs_hir::interfaces`] is the one home for *which* global interfaces the
 //! compiler declares and what type parameters each takes; this is the one
-//! place all eleven — `Comparable`, `Stringable`, `Parses`, `PropertyObserver`,
-//! `PropertyGuard`, `LateInit`, `Revocable`, `Iterable<T>`, `Iterator<T>`,
-//! `KeyedIterable<K, V>` and `KeyedIterator<K, V>` — become member
+//! place all twelve — `Comparable`, `Stringable`, `Parses`, `PropertyObserver`,
+//! `PropertyChangeObserver`, `PropertyGuard`, `LateInit`, `Revocable`,
+//! `Iterable<T>`, `Iterator<T>`, `KeyedIterable<K, V>` and
+//! `KeyedIterator<K, V>` — become member
 //! signatures, in exactly the
 //! [`ClassSignature`](crate::signatures::ClassSignature) shape
 //! [`crate::error_lib`] gives the exception tree and [`crate::core_lib`]
@@ -69,7 +70,7 @@
 use nvs_hir::QName;
 use nvs_hir::interfaces::{
     COMPARABLE, ITERABLE, ITERATOR, KEYED_ITERABLE, KEYED_ITERATOR, LATE_INIT, PARSES,
-    PROPERTY_GUARD, PROPERTY_OBSERVER, REVOCABLE, STRINGABLE,
+    PROPERTY_CHANGE_OBSERVER, PROPERTY_GUARD, PROPERTY_OBSERVER, REVOCABLE, STRINGABLE,
 };
 use rustc_hash::FxHashMap;
 
@@ -101,8 +102,8 @@ pub fn revocable_card(member: Option<&str>) -> Option<&'static str> {
 }
 
 /// Adds `Comparable`, `Stringable`, `Parses`, `PropertyObserver`,
-/// `PropertyGuard`, `LateInit`, `Revocable`, `Iterable<T>` and `Iterator<T>` to
-/// `table`.
+/// `PropertyChangeObserver`, `PropertyGuard`, `LateInit`, `Revocable`,
+/// `Iterable<T>`, `Iterator<T>` and their two keyed twins to `table`.
 ///
 /// Called once, alongside [`crate::core_lib::seed`] and
 /// [`crate::error_lib::seed`], at the head of
@@ -200,6 +201,20 @@ pub(crate) fn seed(table: &mut SignatureTable, interner: &mut TypeInterner) {
                 bodiless(&["name", "value"], vec![string_ty, mixed_ty], void_ty),
             ),
         ]
+        .into_iter()
+        .collect(),
+    );
+
+    // `PropertyChangeObserver`'s one member, with the shape of
+    // `onPropertySet`: it is told the same committed value, and only when that
+    // value differs from the old one.
+    table.seed_class(
+        QName::parse(PROPERTY_CHANGE_OBSERVER),
+        FxHashMap::default(),
+        [(
+            "onPropertyChanged".to_owned(),
+            bodiless(&["name", "value"], vec![string_ty, mixed_ty], void_ty),
+        )]
         .into_iter()
         .collect(),
     );

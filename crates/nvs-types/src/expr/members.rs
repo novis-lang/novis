@@ -52,7 +52,7 @@
 //! modules, which is the reach it had when `expr` was a single file.
 
 use super::*;
-use crate::expr_table::{GuardCalls, ObserverCalls};
+use crate::expr_table::{ChangeCall, ChangeEquality, GuardCalls, ObserverCalls};
 
 /// `Class::CONST` — [`super::infer`]'s `ExprKind::ClassConstAccess` arm.
 ///
@@ -2373,6 +2373,35 @@ fn observer_calls(qname: &QName, env: &Env<'_>) -> Option<Box<ObserverCalls>> {
     }))
 }
 
+/// The `onPropertyChanged` call for a write of a property of type `ty` on
+/// `qname`, or `None` when that class implements no `PropertyChangeObserver`.
+/// Resolved exactly as [`observer_calls`] resolves its pair, and for the same
+/// reasons.
+fn change_call(qname: &QName, ty: TypeId, env: &Env<'_>) -> Option<Box<ChangeCall>> {
+    if !crate::above::implements_interface_named(
+        qname,
+        nvs_hir::interfaces::PROPERTY_CHANGE_OBSERVER,
+        env.signatures,
+        env.graph,
+    ) {
+        return None;
+    }
+    let member = "onPropertyChanged";
+    let equality = if super::quals::carries_secret(ty, env.interner) {
+        ChangeEquality::ConstantTime
+    } else if super::operators::may_hold_a_value_object(ty, env) {
+        ChangeEquality::ValueSlots
+    } else {
+        ChangeEquality::Plain
+    };
+    Some(Box::new(ChangeCall {
+        changed: crate::signatures::resolve_method_ref(qname, member, env.signatures, env.graph)
+            .filter(|(_, sig)| sig.has_body)
+            .map(|(owner, _)| format!("{owner}::{member}")),
+        equality,
+    }))
+}
+
 /// The `PropertyGuard` check for a property access on `qname`, or `None` when
 /// that class implements no `PropertyGuard`. Resolved exactly as
 /// [`observer_calls`] resolves its pair, and for the same reasons.
@@ -2396,12 +2425,12 @@ fn guard_calls(qname: &QName, env: &Env<'_>) -> Option<Box<GuardCalls>> {
     }))
 }
 
-/// Records the guard and observer each promoted parameter of the constructor
+/// Records the guard and observers each promoted parameter of the constructor
 /// `m` stores through, as `$this->x = $x;` written in its body would.
 ///
 /// The receiver is `$this`, so the class asked is the constructor's own, as
-/// it is for that written store. A class that implements neither interface
-/// records nothing, and its stores stay one slot write each.
+/// it is for that written store. A class that implements none of the three
+/// interfaces records nothing, and its stores stay one slot write each.
 pub(crate) fn record_promoted_pipelines(
     m: &nvs_syntax::ast::MethodMember,
     class: &QName,
@@ -2409,7 +2438,11 @@ pub(crate) fn record_promoted_pipelines(
 ) {
     let observer = observer_calls(class, env);
     let guard = guard_calls(class, env);
-    if observer.is_none() && guard.is_none() {
+    // The promoted store is the slot's first write, so it is a change whatever
+    // the parameter's type is, and no comparison reads the equality.
+    let mixed = env.interner.mixed();
+    let change = change_call(class, mixed, env);
+    if observer.is_none() && change.is_none() && guard.is_none() {
         return;
     }
     for p in m.params.iter().filter(|p| p.is_promoted()) {
@@ -2417,6 +2450,7 @@ pub(crate) fn record_promoted_pipelines(
             p.name,
             crate::expr_table::PromotedPipeline {
                 observer: observer.clone(),
+                change: change.clone(),
                 guard: guard.clone(),
             },
         );
@@ -2773,7 +2807,8 @@ pub(crate) fn check_property_member(
 /// where it writes none. Inside the property's own hooks (`inside_own_hook`),
 /// `$this->p` calls the entry's accessors, as a class's hook reads its backing
 /// slot there. A
-/// class's `PropertyGuard` and `PropertyObserver` never see an added property.
+/// class's `PropertyGuard`, `PropertyObserver` and `PropertyChangeObserver`
+/// never see an added property.
 fn added_property_access(
     span: Span,
     qname: &QName,
@@ -2817,6 +2852,7 @@ fn added_property_access(
             get,
             set,
             observer: None,
+            change: None,
             guard: None,
         },
     );
@@ -2846,10 +2882,13 @@ pub(crate) fn property_record(
     // step, the one the access that called this hook is already running the
     // second step for. Observing it here would report one write twice, so this
     // is the one property access on an observing class that carries no
-    // observer. The guard is skipped there for the same reason: it already ran
-    // before the hook was called.
+    // observer and reports no change. The guard is skipped there for the same
+    // reason: it already ran before the hook was called.
     let observer = (!inside_own_hook)
         .then(|| observer_calls(qname, env))
+        .flatten();
+    let change = (!inside_own_hook)
+        .then(|| change_call(qname, ty, env))
         .flatten();
     let guard = (!inside_own_hook)
         .then(|| guard_calls(qname, env))
@@ -2878,6 +2917,7 @@ pub(crate) fn property_record(
                 .set
                 .then(|| label(nvs_syntax::ast::PropertyHookKind::Set)),
             observer,
+            change,
             guard,
         };
     }
@@ -2886,6 +2926,7 @@ pub(crate) fn property_record(
         name: shared,
         ty,
         observer,
+        change,
         guard,
         narrowed: None,
     }

@@ -1,7 +1,7 @@
 //! The property names a property callback compares with its name parameter
 //! (`rule:classes/a-compared-property-name-is-a-use`).
 //!
-//! The runtime calls five methods with a property's name as their first
+//! The runtime calls six methods with a property's name as their first
 //! parameter, the [`CALLBACKS`]. Inside one, a string literal compared with
 //! that parameter names a property of the method's class. [`of_method`] reads
 //! one method's body and answers which literals those are, which other plain
@@ -28,17 +28,15 @@ use nvs_syntax::ast::{
 };
 use nvs_syntax::visit::{StmtChild, each_child_expr, each_child_of_stmt};
 
-use crate::interfaces::{LATE_INIT, PROPERTY_GUARD, PROPERTY_OBSERVER};
+use crate::interfaces::{LATE_INIT, PROPERTY_CHANGE_OBSERVER, PROPERTY_GUARD, PROPERTY_OBSERVER};
 
 /// Each method the runtime calls with a property's name as its first
 /// parameter, after the interface that declares it.
-///
-/// `PropertyChangeObserver::onPropertyChanged` joins this list when that
-/// interface is declared.
-pub const CALLBACKS: [(&str, &str); 5] = [
+pub const CALLBACKS: [(&str, &str); 6] = [
     (LATE_INIT, "initProperty"),
     (PROPERTY_OBSERVER, "onPropertyGet"),
     (PROPERTY_OBSERVER, "onPropertySet"),
+    (PROPERTY_CHANGE_OBSERVER, "onPropertyChanged"),
     (PROPERTY_GUARD, "beforePropertySet"),
     (PROPERTY_GUARD, "beforePropertyUnset"),
 ];
