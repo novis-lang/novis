@@ -1,22 +1,23 @@
 <?nvs
 // Shows how to list the names in a zip archive file.
 
-// A small archive, written as base64 text so it fits in this file. It contains
-// `readme.txt`, the folder `images/`, `images/logo.png` and `index.html`.
-bytes $archive = Core\Encoding::fromBase64('UEsDBBQAAAAAAAAAIVyCidH3BQAAAAUAAAAKAAAAcmVhZG1lLnR4dEhlbGxvUEsDBBQAAAAAAAAAIVwAAAAAAAAAAAAAAAAHAAAAaW1hZ2VzL1BLAwQUAAAAAAAAACFcGkG/FQMAAAADAAAADwAAAGltYWdlcy9sb2dvLnBuZ1BOR1BLAwQUAAAAAAAAACFcj7atpwsAAAALAAAACgAAAGluZGV4Lmh0bWw8aDE+SGk8L2gxPlBLAQIUABQAAAAAAAAAIVyCidH3BQAAAAUAAAAKAAAAAAAAAAAAAACkgQAAAAByZWFkbWUudHh0UEsBAhQAFAAAAAAAAAAhXAAAAAAAAAAAAAAAAAcAAAAAAAAAAAAAAO1BLQAAAGltYWdlcy9QSwECFAAUAAAAAAAAACFcGkG/FQMAAAADAAAADwAAAAAAAAAAAAAApIFSAAAAaW1hZ2VzL2xvZ28ucG5nUEsBAhQAFAAAAAAAAAAhXI+2racLAAAACwAAAAoAAAAAAAAAAAAAAKSBggAAAGluZGV4Lmh0bWxQSwUGAAAAAAQABADiAAAAtQAAAAAA');
-
-// The program writes the archive to a file first, so that it has one to open.
+// `Core\Zip::createForFile` writes a small archive first, so that the program has one to open.
+// It contains `readme.txt`, `images/logo.png` and `index.html`.
 string $path = Core\Path::join(Core\IO::createTemporaryDirectory(), 'site.zip');
-Core\IO::write($path, $archive);
+Core\Zip\Writer $zip = Core\Zip::createForFile($path);
+$zip->add('readme.txt', 'Hello' as bytes);
+$zip->add('images/logo.png', 'PNG' as bytes);
+$zip->add('index.html', '<h1>Hi</h1>' as bytes);
+$zip->finish();
 Core\IO\File $file = Core\IO::open($path, Core\IO::FileMode::Read);
 
 // `Core\Zip::entries` takes the open file and returns the names in the order the
-// archive stores them. A folder name ends with `/`. This prints four lines.
+// archive stores them. This prints three lines.
 foreach (Core\Zip::entries($file) as tainted string $name) {
     echo $name, "\n";
 }
 
-// The result is an ordinary array, so you can count it. This prints 4.
+// The result is an ordinary array, so you can count it. This prints 3.
 echo Core\Arr::count(Core\Zip::entries($file)), "\n";
 
 $file->close();

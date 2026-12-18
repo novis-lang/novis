@@ -14,5 +14,7 @@ have for each compressed byte, 1000 by default. A file over a limit throws a `Pa
 already written stay on disk. You can make both limits smaller, but not larger than the server's
 settings.
 
+To write an archive from files, use `Core\Zip::createForFile`.
+
 **The examples below** unpack an archive file, show the limit for the whole archive, and install
 themes that users upload.

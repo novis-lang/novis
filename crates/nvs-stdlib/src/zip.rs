@@ -212,12 +212,13 @@ const SOURCE: CoreTy = CoreTy::Alias(
 
 /// `Core\Zip`'s class card — `rule:core-api/reference-card`.
 const CARD: ClassDoc = ClassDoc {
-    short: "Reads zip archives. `entries` lists the names in an archive. `read` returns one \
-            small file, such as a `config.json`, and has it all in memory. `stream` returns one \
-            file in chunks of 64 KiB, so use it for a large file. `extract` writes the files \
-            into a folder, one block at a time. Every archive is checked before any name or file \
-            is returned. An archive with an unsafe name, such as `../config.php`, throws a \
-            `ParseError`.",
+    short: "Reads and writes zip archives. `entries` lists the names in an archive. `read` \
+            returns one small file, such as a `config.json`, and has it all in memory. `stream` \
+            returns one file in chunks of 64 KiB, so use it for a large file. `extract` writes the \
+            files into a folder, one block at a time. Every archive is checked before any name or \
+            file is returned. An archive with an unsafe name, such as `../config.php`, throws a \
+            `ParseError`. `createForFile` and `createForDownload` return a `Core\\Zip\\Writer`. \
+            It writes each file into the archive as it reads it.",
 };
 
 /// `Core\Zip`'s registry rows — the listing and the read, both of them through

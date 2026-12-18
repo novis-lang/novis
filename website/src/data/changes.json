@@ -4,6 +4,40 @@
       "kind": "new",
       "breaking": false,
       "features": [
+        "Core\\Zip::createForFile"
+      ],
+      "text": "`Core\\Zip::createForFile` starts a zip archive at a path and returns a `Core\\Zip\\Writer`. The archive gets its name when `finish` is called. Until then it has a temporary name, and a failed write deletes it."
+    },
+    {
+      "kind": "new",
+      "breaking": false,
+      "features": [
+        "Core\\Zip::createForDownload"
+      ],
+      "text": "`Core\\Zip::createForDownload` sends a zip archive to the browser as a download and returns a `Core\\Zip\\Writer`. Each file is sent as soon as it is compressed, so the archive is never in memory."
+    },
+    {
+      "kind": "new",
+      "breaking": false,
+      "features": [
+        "Core\\Zip\\Writer::add",
+        "Core\\Zip\\Writer::finish"
+      ],
+      "text": "`Core\\Zip\\Writer::add` writes one file into the archive from bytes, an open file, an upload or a generator. A name that `Core\\Zip` would not read, such as `../a.txt`, throws a `RuntimeError`. `Core\\Zip\\Writer::finish` writes the end of the archive and returns its size in bytes."
+    },
+    {
+      "kind": "changed",
+      "breaking": false,
+      "features": [
+        "Core\\Compress::compress",
+        "Core\\Compress::compressor"
+      ],
+      "text": "`Core\\Compress::compress` and `Core\\Compress::compressor` take a compression level as their last argument. The level is 0 to 9 for gzip, zlib and deflate, 0 to 11 for brotli, and 1 for zstd. A level outside the range throws a `RuntimeError`."
+    },
+    {
+      "kind": "new",
+      "breaking": false,
+      "features": [
         "Core\\Zip::stream"
       ],
       "text": "`Core\\Zip::stream` returns one file of a zip archive in chunks of 64 KiB. Only one chunk is in memory at a time, so the file may be larger than the memory limit. Use it in a `foreach` loop, or pass it to `Core\\IO::writeStream`."

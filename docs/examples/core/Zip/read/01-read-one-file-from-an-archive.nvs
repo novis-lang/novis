@@ -1,17 +1,17 @@
 <?nvs
 // Shows how to read one file out of a zip archive file.
 
-// A small archive, written as base64 text so it fits in this file. It contains
-// `readme.txt` and `data/sales.csv`, both compressed.
-bytes $archive = Core\Encoding::fromBase64('UEsDBBQAAAAIAAAAIVykiLt8KQAAACcAAAAKAAAAcmVhZG1lLnR4dAvJSMzLVqjML1VIyy9SSMkvz8vJT0zJzEtXKMnILFYoSi3ILyrR4wIAUEsDBBQAAAAIAAAAIVx17X2pLgAAADIAAAAOAAAAZGF0YS9zYWxlcy5jc3bLzc8rydApyS9JzOHySswrTSyq1DE0MjDgcktNKoLwjE0NuHwTi5IzdAwNgRIAUEsBAhQAFAAAAAgAAAAhXKSIu3wpAAAAJwAAAAoAAAAAAAAAAAAAAKSBAAAAAHJlYWRtZS50eHRQSwECFAAUAAAACAAAACFcde19qS4AAAAyAAAADgAAAAAAAAAAAAAApIFRAAAAZGF0YS9zYWxlcy5jc3ZQSwUGAAAAAAIAAgB0AAAAqwAAAAAA');
-
-// The program writes the archive to a file first, so that it has one to open.
+// `Core\Zip::createForFile` writes a small archive first, so that the program has one to open.
+// It contains `readme.txt` and `data/sales.csv`, both compressed.
 string $path = Core\Path::join(Core\IO::createTemporaryDirectory(), 'report.zip');
-Core\IO::write($path, $archive);
+Core\Zip\Writer $zip = Core\Zip::createForFile($path);
+$zip->add('readme.txt', "This archive has the sales of March.\n" as bytes);
+$zip->add('data/sales.csv', "month,total\nJanuary,1200\nFebruary,1350\nMarch,1100\n" as bytes);
+$zip->finish();
 Core\IO\File $file = Core\IO::open($path, Core\IO::FileMode::Read);
 
 // `Core\Zip::read` takes the open file and returns one file's content, decompressed.
-// This prints 39, the size of `readme.txt` in bytes.
+// This prints 37, the size of `readme.txt` in bytes.
 tainted bytes $readme = Core\Zip::read($file, 'readme.txt');
 echo Core\Bytes::length($readme), "\n";
 

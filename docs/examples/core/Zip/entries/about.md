@@ -14,4 +14,6 @@ read.
 **Good to know:** listing reads only the table of contents at the end of the archive. So the time
 depends on the number of files in the archive, not on their size.
 
+To write an archive, use `Core\Zip::createForFile`.
+
 **The examples below** list an archive file, catch an unsafe archive, and check an upload.

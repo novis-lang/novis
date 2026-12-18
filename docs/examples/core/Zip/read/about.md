@@ -12,7 +12,7 @@ of output for each compressed byte, 1000 by default. A file over either limit th
 limits smaller, but not larger than the server's settings.
 
 `read` has the whole file in memory. For a large file, use `Core\Zip::stream` or
-`Core\Zip::extract`.
+`Core\Zip::extract`. To write an archive, use `Core\Zip::createForFile`.
 
 The content is `tainted bytes`. Tainted means that the value came from outside the program, so you
 check it before you use it.

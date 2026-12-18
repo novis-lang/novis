@@ -648,10 +648,10 @@
     "Core\\Command::run": "9bf083ce4ba70270"
   },
   "docs/examples/core/Compress/compress/about.md": {
-    "Core\\Compress::compress": "8ff3245bb85e2910"
+    "Core\\Compress::compress": "b8b4c8a77870bb01"
   },
   "docs/examples/core/Compress/compressor/about.md": {
-    "Core\\Compress::compressor": "078f71dd8ae5f705"
+    "Core\\Compress::compressor": "db2a45a834d11af0"
   },
   "docs/examples/core/Compress/decompress/about.md": {
     "Core\\Compress::decompress": "ec3ad27eb6011442"
@@ -4004,17 +4004,29 @@
   "docs/examples/core/Xml-Writer/writeText/about.md": {
     "Core\\Xml\\Writer::writeText": "20ddba6f897dadb7"
   },
+  "docs/examples/core/Zip/createForDownload/about.md": {
+    "Core\\Zip::createForDownload": "c782f6a4a4c2a22f"
+  },
+  "docs/examples/core/Zip/createForFile/about.md": {
+    "Core\\Zip::createForFile": "c509e0f6d605a0f7"
+  },
   "docs/examples/core/Zip/entries/about.md": {
-    "Core\\Zip::entries": "d7d56d38234c6d92"
+    "Core\\Zip::entries": "17b04a376ff13ffb"
   },
   "docs/examples/core/Zip/extract/about.md": {
-    "Core\\Zip::extract": "f22df8c6fc3d4337"
+    "Core\\Zip::extract": "c258ad8058fd9db4"
   },
   "docs/examples/core/Zip/read/about.md": {
-    "Core\\Zip::read": "8a0c20f2ad45bb6d"
+    "Core\\Zip::read": "4b08bbdcec1f1f6b"
   },
   "docs/examples/core/Zip/stream/about.md": {
     "Core\\Zip::stream": "97d7486cd47bb2b4"
+  },
+  "docs/examples/core/Zip-Writer/add/about.md": {
+    "Core\\Zip\\Writer::add": "be9939a16f981bc5"
+  },
+  "docs/examples/core/Zip-Writer/finish/about.md": {
+    "Core\\Zip\\Writer::finish": "a7ec6c7fcbbd9daa"
   },
   "docs/examples/lang/attributes/an-attribute-is-an-anonymous-object-attached-to-a-declaration/about.md": {
     "lang:attributes/an-attribute-is-an-anonymous-object-attached-to-a-declaration": "6c3d2ddd665398ad"
@@ -6047,10 +6059,10 @@
     "Core\\Compress::Codec": "27608f9e67143c75"
   },
   "help:Core\\Compress::compress": {
-    "Core\\Compress::compress": "ea4342937ca7863a"
+    "Core\\Compress::compress": "78289b18256d9433"
   },
   "help:Core\\Compress::compressor": {
-    "Core\\Compress::compressor": "ed286a3059fddcc4"
+    "Core\\Compress::compressor": "487f442d5d7919ef"
   },
   "help:Core\\Compress::decompress": {
     "Core\\Compress::decompress": "e8389725f5ccdf40"
@@ -9544,17 +9556,29 @@
   "help:Core\\Xml\\Writer::writeText": {
     "Core\\Xml\\Writer::writeText": "d4eb2370066067fe"
   },
+  "help:Core\\Zip::createForDownload": {
+    "Core\\Zip::createForDownload": "9fbb373b805e5c2c"
+  },
+  "help:Core\\Zip::createForFile": {
+    "Core\\Zip::createForFile": "64c4154471823def"
+  },
   "help:Core\\Zip::entries": {
-    "Core\\Zip::entries": "d76a4d2a7ced890e"
+    "Core\\Zip::entries": "597ba428d323e7fb"
   },
   "help:Core\\Zip::extract": {
-    "Core\\Zip::extract": "b168229355848c4e"
+    "Core\\Zip::extract": "af566e9c0f3647e1"
   },
   "help:Core\\Zip::read": {
-    "Core\\Zip::read": "95ca71af1f10a148"
+    "Core\\Zip::read": "1ba8bb023fc97600"
   },
   "help:Core\\Zip::stream": {
     "Core\\Zip::stream": "954179ce5e26c829"
+  },
+  "help:Core\\Zip\\Writer::add": {
+    "Core\\Zip\\Writer::add": "004984eda7f82207"
+  },
+  "help:Core\\Zip\\Writer::finish": {
+    "Core\\Zip\\Writer::finish": "60be5d174d7dd5e1"
   },
   "help:directive:app": {
     "directive:app": "c9d1756a038d8094"
