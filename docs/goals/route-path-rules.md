@@ -18,7 +18,7 @@ stages:
     context: [crates/nvs-types/src/derive.rs, docs/rules/routing/route-attribute.md, docs/rules/routing/routes-are-compiled-not-registered.md, docs/rules/core-classes/derive-attribute.md]
   - id: 4
     title: "a request to a moved path gets a 308 to the current URL before any code runs"
-    status: open
+    status: done
     context: [crates/nvs-runtime/src/routes.rs, crates/nvs-server/src/route.rs, crates/nvs-cli/src/serve.rs, crates/nvs-cli/src/runner.rs, crates/nvs-stdlib/src/router.rs, crates/nvs-cli/src/openapi.rs, docs/rules/routing/matching-is-not-dispatching.md, docs/rules/core-classes/router-signed-url.md]
   - id: 5
     title: "a rename or a move rewrites every derived path and adds #[Core\\Route\\Moved] for the old one"
@@ -302,6 +302,23 @@ blocked it, and the session goes on.
   record format is 22. `keep_rows_of_features` drops moved rows with route rows
   (`RouteTable::counts`).
 
+**Made while building stage 4 (2026-12-18).**
+
+- `match_moved` matches by shape and converts no capture. The request to the new URL converts it,
+  and a segment its type refuses is that request's answer. Precedence among old paths is the rows'
+  rank, then load order. `HEAD` matches the old path of a `Get` route.
+- The `Location` is written from the parsed `to` segments by `write_raw`, not through
+  `link_pieces`, because `Moved` is not a `Route` and a link's pieces carry no raw text.
+- `Reply::moved` carries the old pattern on the response as `MovedLabel`, and the loop's arm for
+  a door-written answer reads it into the `route` label. A `Location` that is not a header value
+  answers `404`; no compiled table reaches it.
+- `Core\Test::request` goes through `UnderTest::answer`, not `route::take`, so the in-process
+  seam gets its own answer, `nvs_runtime::inproc::Answered::Moved(location)`, which `Core\Test`
+  turns into a `308` whose one header is `location`.
+- `nvs_server::serve`'s `echo_under_a_named_route` (`serve.rs:11283`) is a test fixture with no
+  moved rows, and `nvs run --request` (`main.rs:3329`) runs one request file with no door
+  answers. Neither calls `moved`.
+
 ## Stages
 
 ### 1. an autoload line's routePath template shapes the path the E0747 fix offers
@@ -362,19 +379,19 @@ blocked it, and the session goes on.
 
 ### 4. a request to a moved path gets a 308 to the current URL before any code runs
 
-- [ ] `crates/nvs-runtime/src/routes.rs:1040`: the moved list and `match_moved`, matched only after a
+- [x] `crates/nvs-runtime/src/routes.rs:1040`: the moved list and `match_moved`, matched only after a
   miss, and the Location builder over `link_pieces` (`routes.rs:669`). The four unit tests of the check
   `moved-door`.
-- [ ] `crates/nvs-server/src/route.rs:110`: `moved`, the door's answer of § *The door answers a moved
+- [x] `crates/nvs-server/src/route.rs:110`: `moved`, the door's answer of § *The door answers a moved
   path itself*. `crates/nvs-cli/src/serve.rs:1517`, `crates/nvs-cli/src/runner.rs:5119` and
   `crates/nvs-server/src/serve.rs:11267` call it right after `take`.
-- [ ] `crates/nvs-stdlib/src/router.rs:2434` (`match_value`) and `methodsFor`: never return a moved row.
+- [x] `crates/nvs-stdlib/src/router.rs:2434` (`match_value`) and `methodsFor`: never return a moved row.
   `crates/nvs-cli/src/openapi.rs:522`: moved paths are not listed.
-- [ ] `tests/conformance/core/a-moved-path-redirects-to-the-current-url.nvst:1`, through
+- [x] `tests/conformance/core/a-moved-path-redirects-to-the-current-url.nvst:1`, through
   `Core\Test::request`: a `GET` and a `POST` each get a `308` whose `Location` keeps the mount prefix,
   the captures and the query. A second case: a signed link to an old path does not verify after the
   redirect.
-- [ ] `docs/rules/routing/matching-is-not-dispatching.md:54` and
+- [x] `docs/rules/routing/matching-is-not-dispatching.md:54` and
   `docs/rules/core-classes/router-signed-url.md`: the moved answer and the signed-link limit.
   A change to sockets or paths, so `bun nv linux-test` runs the new conformance case once.
 
@@ -415,18 +432,11 @@ blocked it, and the session goes on.
 
 ### State
 
-Stages 1, 2 and 3 are done; the checks `template`, `offered`, `fill` and `moved-compile` are green.
-`#[Core\Route\Moved]` is on the closed list (`derive::ROUTE_MOVED`). `routes::collect_moved` builds
-one `MovedRoute` per attribute and verb after the method's route rows, `check_stray_moved` refuses
-one with no route, and `check_moved_rows` joins them to `check_table`'s duplicate check.
-`crossing::routes_from` hands them to `nvs_runtime::routes::Routes::with_moved`; nothing reads
-`Routes::moved` yet. `cargo test --test routes` ran whole (66 passed), and
-`tests/conformance/reject/a-moved-route-refuses-its-four-contradictions.nvst` passes.
-`rule:routing/a-moved-route-redirects` is written whole, the door's half included, which stage 4
-makes true.
-
-The nightly `test / windows-x86_64 (tests 2/3)` failure is `start_cost`'s cold code call on
-`b0e86ef59c`. `4e44743ab8`, in the tree, fixed its cause.
+Stages 1, 2, 3 and 4 are done; the checks `template`, `offered`, `fill`, `moved-compile` and
+`moved-door` are green (`moved-door` also in WSL). `nvs_server::route::moved` answers the `308`
+after `take` in `nvs serve`'s and `nvs test`'s doors, and `Core\Test::request` through
+`Answered::Moved`. Both stage 4 `.nvst` cases pass with the debug binary. The nightly failure of
+run 50017196693 is `start_cost` on `b0e86ef59c`, fixed by `4e44743ab8`.
 
 May go red at the gate: a snapshot of `E0341`'s card, whose text now names `routePath`, an
 `--autoload-map` or disk-index test that froze the format number 17, any hover or signature
@@ -435,19 +445,24 @@ or help-text snapshot that lists the verbs (now with `fill-paths`), and any froz
 answer outside `handshake.rs` that lists the code action kinds. From stage 3: a test that froze
 the record `FORMAT` 21 (now 22), a frozen list or count of the `Core` attributes (stub tree,
 completion, `every_core_attribute_is_one_declaration` in `crates/nvs-types/tests/derive.rs`), and a
-snapshot of an `E0748` with one label. The website's editor page
+snapshot of an `E0748` with one label. From stage 4: an exhaustive `match` on
+`nvs_runtime::inproc::Answered` outside the tree's crates, and a metrics test that expected an empty
+`route` label on every door-written answer. The website's editor page
 (`docs/reference/tools/40-editor.md`) does not name the new action yet: stage 6.
 
 ### Next
 
-Stage 4, from its first item:
+Stage 5, from its first item:
 
-- `crates/nvs-runtime/src/routes.rs:898` (`Moved`) and `:965` (`with_moved`): index the moved list
-  by its leading fixed segments, as `Routes::new` indexes `rows` (`Prefix`), and add `match_moved`
-  beside `match_request` (`routes.rs:1073`), asked only after it returns `None`. Its `Location`
-  fills `Moved::to` with the raw matched segments, through the same pieces as `link_pieces`
-  (`routes.rs:669`). The four unit tests of the check `moved-door`.
-- `crates/nvs-server/src/route.rs:110`: `moved`, called from each door right after `take`.
+- `crates/nvs-lsp/src/rename.rs:631` (`planned`) and `:324` (`planned_all`): a class or method
+  rename compares each `#[Route]` path of the affected methods with `nvs_hir::route_path`'s
+  expansion under the old names and the old folder's template, rewrites an exact match, and adds
+  `#[Core\Route\Moved(from: '<old path>')]` above the first `#[Route]` when the shape changed.
+  `crates/nvs-types/src/routes.rs:3258` (`derived_path`) is today's derivation for the old names.
+- `crates/nvs-lsp/src/move_member.rs:119` and `crates/nvs-cli/src/code.rs:2264` (`move_path`): a
+  class move takes the new folder's template.
+- `crates/nvs-lsp/tests/refactor.rs`: the six tests of the check `follow`, then
+  `cargo test --test refactor` once.
 
 ### Backlog
 
