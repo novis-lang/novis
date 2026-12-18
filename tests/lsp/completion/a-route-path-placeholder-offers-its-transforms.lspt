@@ -1,0 +1,18 @@
+--TEST--
+inside the `routePath` string of an `autoload` line, the `:` after a placeholder offers each transform with what it writes — `rule:programs/autoload`
+--FILE--
+<?nvs
+autoload('src', { prefix: 'App', code: true, routes: true, routePath: '/admin/{class:<|>}' });
+--FILE src/User.nvs--
+<?nvs
+namespace App;
+class User { }
+--REQUEST--
+completion
+--EXPECT--
+kebab   value
+  doc: Joins the words with `-`. `AdminUser` gives `admin-user`. This is the default.
+lower   value
+  doc: Writes the name in lowercase with no separator. `AdminUser` gives `adminuser`.
+snake   value
+  doc: Joins the words with `_`. `AdminUser` gives `admin_user`.

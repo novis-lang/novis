@@ -1,5 +1,5 @@
 --TEST--
-inside the options of an `autoload` line, completion offers each key the line has not written yet, `prefix` first and then the features in the rule's order — `rule:programs/autoload`
+inside the options of an `autoload` line, completion offers each key the line has not written yet, `prefix` and `routePath` first and then the features in the rule's order — `rule:programs/autoload`
 --FILE--
 <?nvs
 autoload('src', { prefix: 'App', code: true, <|> });
@@ -16,6 +16,8 @@ discoverable field     true
   doc: `Core\Program::classes<T>()` lists the classes in the folder.\n\nIt needs `code: true` for the same folder. This line or another `autoload` line can add it.
 links   field     true
   doc: `Core\Router` can link to the routes of the folder. If the folder has no `routes`, the link goes to the program that serves them.
+routePath field     string
+  doc: The path the editor writes for a `#[Route]` that has no `path`, such as `'/admin/{class}/{method}/{params}'`. It does not change the paths your program serves.\n\nIt needs `routes: true` for the same folder. A file takes the `routePath` of the deepest folder that has one. Without one, the path is `/{class}/{method}/{params}`.
 routes  field     true
   doc: This program serves the `#[Route]` methods of the classes in the folder.\n\nIt needs `code: true` for the same folder. This line or another `autoload` line can add it.
 tests   field     true

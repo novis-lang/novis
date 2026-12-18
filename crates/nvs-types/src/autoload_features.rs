@@ -3,7 +3,8 @@
 //!
 //! [`FEATURE_DOCS`] has one row per [`Feature`], in the order of the rule's
 //! table, and [`PATH_DOC`] and [`PREFIX_DOC`] say what the path and `prefix`
-//! are. Hover, completion inside the bag and signature help on the call read
+//! are. [`ROUTE_PATH_DOC`] says what `routePath` is, and [`PLACEHOLDER_DOCS`]
+//! and [`TRANSFORM_DOCS`] what each part of its template writes. Hover, completion inside the bag and signature help on the call read
 //! these rows and write no text of their own, like `#[Test]`'s roster in
 //! [`crate::testing`] and [`crate::derive::ATTRIBUTE_DOCS`].
 //!
@@ -82,6 +83,65 @@ pub const PATH_DOC: &str = "The folder to load classes from, relative to this fi
 pub const PREFIX_DOC: &str = "The namespace of the classes in the folder, such as `'App'`. A \
     path with a `*` puts it in front of the name of each folder. A path without a `*` needs it.";
 
+/// What the `routePath` key is.
+pub const ROUTE_PATH_DOC: &str = "The path the editor writes for a `#[Route]` that has no `path`, \
+    such as `'/admin/{class}/{method}/{params}'`. It does not change the paths your program \
+    serves.\n\nIt needs `routes: true` for the same folder. A file takes the `routePath` of the \
+    deepest folder that has one. Without one, the path is `/{class}/{method}/{params}`.";
+
+/// One placeholder of a `routePath` template, or one transform after its
+/// `:`, and what it writes.
+#[derive(Clone, Copy, Debug)]
+pub struct TemplateDoc {
+    /// The placeholder's name, such as `class`, or the transform's word,
+    /// such as `snake`.
+    pub word: &'static str,
+    /// What it writes.
+    pub writes: &'static str,
+}
+
+/// One row per placeholder, in [`nvs_hir::route_path::PLACEHOLDERS`]'
+/// order.
+pub const PLACEHOLDER_DOCS: &[TemplateDoc] = &[
+    TemplateDoc {
+        word: "class",
+        writes: "The class name, without a `Controller` at its end. `AdminUserController` gives \
+                 `admin-user`.",
+    },
+    TemplateDoc {
+        word: "namespace",
+        writes: "The namespace of the class after the line's `prefix`. Each part of the \
+                 namespace is one segment of the path.",
+    },
+    TemplateDoc {
+        word: "method",
+        writes: "The method name. A method named `index` gives nothing, and the `/` before it \
+                 is removed.",
+    },
+    TemplateDoc {
+        word: "params",
+        writes: "One `{name}` for each route parameter, in the order they are declared. A \
+                 template without `{params}` gets them at its end.",
+    },
+];
+
+/// One row per transform, in [`nvs_hir::route_path::Case::ALL`]'s order.
+/// `params` takes none.
+pub const TRANSFORM_DOCS: &[TemplateDoc] = &[
+    TemplateDoc {
+        word: "kebab",
+        writes: "Joins the words with `-`. `AdminUser` gives `admin-user`. This is the default.",
+    },
+    TemplateDoc {
+        word: "snake",
+        writes: "Joins the words with `_`. `AdminUser` gives `admin_user`.",
+    },
+    TemplateDoc {
+        word: "lower",
+        writes: "Writes the name in lowercase with no separator. `AdminUser` gives `adminuser`.",
+    },
+];
+
 /// One row per [`Feature`], in [`Feature::ALL`]'s order.
 pub const FEATURE_DOCS: &[FeatureDoc] = &[
     FeatureDoc {
@@ -137,5 +197,19 @@ mod tests {
         let keys: Vec<&str> = FEATURE_DOCS.iter().map(FeatureDoc::key).collect();
         let all: Vec<&str> = Feature::ALL.into_iter().map(Feature::key).collect();
         assert_eq!(keys, all);
+    }
+
+    /// Every placeholder and transform the template parser takes has one
+    /// row, in its order, so completion offers exactly what compiles.
+    #[test]
+    fn every_placeholder_and_transform_has_one_row_in_order() {
+        let placeholders: Vec<&str> = PLACEHOLDER_DOCS.iter().map(|doc| doc.word).collect();
+        assert_eq!(placeholders, nvs_hir::route_path::PLACEHOLDERS);
+        let transforms: Vec<&str> = TRANSFORM_DOCS.iter().map(|doc| doc.word).collect();
+        let words: Vec<&str> = nvs_hir::route_path::Case::ALL
+            .into_iter()
+            .map(|(word, _)| word)
+            .collect();
+        assert_eq!(transforms, words);
     }
 }

@@ -4,8 +4,10 @@
 //!
 //! **Every sentence comes from one table**,
 //! [`nvs_types::autoload_features::FEATURE_DOCS`], with
-//! [`nvs_types::autoload_features::PATH_DOC`] and `PREFIX_DOC` beside it.
-//! Nothing here writes a word about what a feature does.
+//! [`nvs_types::autoload_features::PATH_DOC`], `PREFIX_DOC` and
+//! `ROUTE_PATH_DOC` beside it, and the placeholders of a `routePath`
+//! template from `PLACEHOLDER_DOCS` and `TRANSFORM_DOCS`. Nothing here writes
+//! a word about what a key does.
 //!
 //! **The call is read off its text, not its tree.** The bag is a declaration,
 //! not an expression, so its keys are spans on
@@ -20,8 +22,15 @@
 //! a `*` lists the folders it matches, from
 //! [`nvs_hir::autoload::Site::matched`], the function the map is built with.
 //!
+//! **Inside a `routePath` string**, [`placeholder_at`] offers each
+//! placeholder after a `{`, and each transform after a placeholder's `:`.
+//! The words come from `nvs_hir::route_path`'s lists, the ones the template
+//! parser reads, so completion offers exactly what compiles.
+//!
 //! What it spends: one pass over the text of one statement per request, in
 //! the editor only, and for a glob's hover one directory listing.
+
+use std::sync::Arc;
 
 use lsp_types::{
     Documentation, MarkupContent, MarkupKind, ParameterInformation, ParameterLabel, SignatureHelp,
@@ -30,9 +39,11 @@ use lsp_types::{
 use nvs_diagnostics::{BytePos, Span};
 use nvs_hir::autoload::{Feature, SiteKind};
 use nvs_types::autoload_features::{
-    FEATURE_DOCS, FEATURE_VALUE, FeatureDoc, PATH_DOC, PREFIX_DOC, doc_of_key,
+    FEATURE_DOCS, FEATURE_VALUE, FeatureDoc, PATH_DOC, PLACEHOLDER_DOCS, PREFIX_DOC,
+    ROUTE_PATH_DOC, TRANSFORM_DOCS, doc_of_key,
 };
 
+use crate::completion_files::Value;
 use crate::document::Analysed;
 
 /// The `autoload(...)` statement the cursor is in: where its text starts in
@@ -177,6 +188,7 @@ pub(crate) fn hover(analysed: &Analysed, offset: BytePos) -> Option<(String, Spa
     {
         let value = match name {
             "prefix" => format!("```nvs\nprefix: string\n```\n\n{PREFIX_DOC}"),
+            "routePath" => format!("```nvs\nroutePath: string\n```\n\n{ROUTE_PATH_DOC}"),
             _ => feature_card(doc_of_key(name)?),
         };
         let span = Span {
@@ -228,7 +240,7 @@ pub(crate) struct Offered {
 
 /// The keys not yet written in the bag, for a cursor where a key's name is
 /// written, with how many bytes of the name are already written. `prefix`
-/// comes first, then each feature in the rule's order.
+/// and `routePath` come first, then each feature in the rule's order.
 pub(crate) fn keys_at(analysed: &Analysed, offset: BytePos) -> Option<(usize, Vec<Offered>)> {
     let call = call_at(analysed, offset)?;
     let cursor = usize::try_from(offset - call.start).ok()?;
@@ -262,6 +274,14 @@ pub(crate) fn keys_at(analysed: &Analysed, offset: BytePos) -> Option<(usize, Ve
             doc: markdown(PREFIX_DOC.to_owned()),
         });
     }
+    if !taken.contains(&"routePath") {
+        offered.push(Offered {
+            key: "routePath",
+            insert: "routePath: ".to_owned(),
+            detail: "string",
+            doc: markdown(ROUTE_PATH_DOC.to_owned()),
+        });
+    }
     for doc in FEATURE_DOCS {
         if taken.contains(&doc.key()) {
             continue;
@@ -277,7 +297,7 @@ pub(crate) fn keys_at(analysed: &Analysed, offset: BytePos) -> Option<(usize, Ve
 }
 
 /// Signature help inside the parentheses of an `autoload` call: the path,
-/// `prefix` and every feature, each with its text. The active one is the
+/// `prefix`, `routePath` and every feature, each with its text. The active one is the
 /// path in the first argument, and in the bag the key the cursor is on, or
 /// none.
 pub(crate) fn signature_help(analysed: &Analysed, offset: BytePos) -> Option<SignatureHelp> {
@@ -304,6 +324,12 @@ pub(crate) fn signature_help(analysed: &Analysed, offset: BytePos) -> Option<Sig
         "prefix?: string",
         PREFIX_DOC.to_owned(),
     ));
+    label.push_str(", ");
+    parameters.push(parameter(
+        &mut label,
+        "routePath?: string",
+        ROUTE_PATH_DOC.to_owned(),
+    ));
     for doc in FEATURE_DOCS {
         label.push_str(", ");
         let written = format!("{}?: {FEATURE_VALUE}", doc.key());
@@ -316,7 +342,8 @@ pub(crate) fn signature_help(analysed: &Analysed, offset: BytePos) -> Option<Sig
         key_under(&call, &scanned, cursor)
             .and_then(|(name, ..)| match name {
                 "prefix" => Some(1),
-                _ => Feature::from_key(name).map(|feature| feature as usize + 2),
+                "routePath" => Some(2),
+                _ => Feature::from_key(name).map(|feature| feature as usize + 3),
             })
             .unwrap_or(parameters.len())
     };
@@ -331,6 +358,55 @@ pub(crate) fn signature_help(analysed: &Analysed, offset: BytePos) -> Option<Sig
         active_signature: Some(0),
         active_parameter: Some(active),
     })
+}
+
+/// The placeholder the cursor at `offset` is writing inside the `routePath`
+/// literal `literal`, and what may be written there.
+///
+/// The hole runs from the `{` before the cursor to the end of the name after
+/// it. Each value is a placeholder alone or a placeholder, `:` and a
+/// transform, split on `:`, so a `:` asks for the transforms. `params` takes
+/// no transform. `None` where no `{` is open before the cursor, or where the
+/// text after it is not a name.
+pub(crate) fn placeholder_at(
+    analysed: &Analysed,
+    literal: Span,
+    offset: BytePos,
+) -> Option<(Span, Vec<Arc<Value>>)> {
+    let text = analysed.map.file(analysed.entry).text();
+    let start = literal.start as usize + 1;
+    let cursor = offset as usize;
+    let before = text.get(start..cursor)?;
+    let open = start + before.rfind('{')?;
+    let in_hole = |c: char| c.is_ascii_alphanumeric() || c == ':';
+    if !text.get(open + 1..cursor)?.chars().all(in_hole) {
+        return None;
+    }
+    let after = text.get(cursor..literal.end as usize).unwrap_or_default();
+    let end = cursor + after.find(|c: char| !in_hole(c)).unwrap_or(after.len());
+    let hole = Span {
+        file: literal.file,
+        start: BytePos::try_from(open).ok()?,
+        end: BytePos::try_from(end).ok()?,
+    };
+    let value = |written: String, doc: &str| {
+        let mut value = Value::member(written);
+        value.documentation = Some(doc.to_owned());
+        value.separator = Some(':');
+        Arc::new(value)
+    };
+    let mut values = Vec::new();
+    for placeholder in PLACEHOLDER_DOCS {
+        values.push(value(placeholder.word.to_owned(), placeholder.writes));
+        if placeholder.word == "params" {
+            continue;
+        }
+        for transform in TRANSFORM_DOCS {
+            let written = format!("{}:{}", placeholder.word, transform.word);
+            values.push(value(written, transform.writes));
+        }
+    }
+    Some((hole, values))
 }
 
 /// Writes `written` at the end of `label`, as the parameter it labels.

@@ -1107,15 +1107,21 @@ fn literal_at(
         .iter()
         .find(|loaded| loaded.id == analysed.entry)?
         .stmts;
-    let (prefix, literals): (Option<Span>, Vec<Span>) =
+    let (prefix, route_path, literals): (Option<Span>, Option<Span>, Vec<Span>) =
         stmts.iter().find_map(|stmt| match &stmt.kind {
-            StmtKind::AutoloadDecl(found) if found.span == decl.span => {
-                Some((found.prefix, found.paths.clone()))
-            }
+            StmtKind::AutoloadDecl(found) if found.span == decl.span => Some((
+                found.prefix,
+                found.route_path.as_ref().map(|text| text.value),
+                found.paths.clone(),
+            )),
             _ => None,
         })?;
     if let Some(text_start) = prefix.and_then(inside) {
         return Some(Literal::Prefix(text_start));
+    }
+    if let Some(literal) = route_path.filter(|span| inside(*span).is_some()) {
+        return crate::autoload_bag::placeholder_at(analysed, literal, offset)
+            .map(|(hole, values)| Literal::Hole(hole, values));
     }
     literals.into_iter().find_map(inside).map(|text_start| {
         Literal::Path(WrittenPath {

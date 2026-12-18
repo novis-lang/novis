@@ -52,7 +52,9 @@ pub enum Case {
 }
 
 impl Case {
-    const ALL: [(&'static str, Self); 3] = [
+    /// Each transform's word and its case, in the order completion offers
+    /// them.
+    pub const ALL: [(&'static str, Self); 3] = [
         ("kebab", Self::Kebab),
         ("snake", Self::Snake),
         ("lower", Self::Lower),
@@ -139,8 +141,9 @@ pub struct Refusal {
     pub closest: String,
 }
 
-/// The placeholder names, in the order a near miss is matched against.
-const NAMES: [&str; 4] = ["class", "namespace", "method", "params"];
+/// The placeholder names, in the order a near miss is matched against and
+/// completion offers them.
+pub const PLACEHOLDERS: [&str; 4] = ["class", "namespace", "method", "params"];
 
 impl Template {
     /// The template of a folder whose lines write no `routePath`:
@@ -315,11 +318,11 @@ fn read_segment(segment: &str) -> Result<Part, (String, Option<Part>)> {
         Some((name, transform)) => (name, Some(transform)),
         None => (inner, None),
     };
-    let known = NAMES.contains(&name);
+    let known = PLACEHOLDERS.contains(&name);
     let closest_name = if known {
         name
     } else {
-        closest(name, NAMES.iter().copied())
+        closest(name, PLACEHOLDERS.iter().copied())
     };
     let case = match transform {
         None => Ok(Case::Kebab),

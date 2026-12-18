@@ -1,5 +1,5 @@
 --TEST--
-signature help inside an `autoload` call lists the path, `prefix` and every feature with its text, and the key under the cursor is the active one — `rule:programs/autoload`
+signature help inside an `autoload` call lists the path, `prefix`, `routePath` and every feature with its text, and the key under the cursor is the active one — `rule:programs/autoload`
 --FILE--
 <?nvs
 autoload('src', { prefix: 'App', code: true, li<|>nks: true });
@@ -10,10 +10,11 @@ class User { }
 --REQUEST--
 signatureHelp
 --EXPECT--
-autoload(path: string|array<string>, {prefix?: string, code?: true, routes?: true, commands?: true, tests?: true, discoverable?: true, links?: true})
+autoload(path: string|array<string>, {prefix?: string, routePath?: string, code?: true, routes?: true, commands?: true, tests?: true, discoverable?: true, links?: true})
 active links?: true
 param path: string|array<string> | The folder to load classes from, relative to this file. A list of folders is searched in the order written. A path with one `*` matches every folder at that place, and the name of each folder is its namespace.
 param prefix?: string | The namespace of the classes in the folder, such as `'App'`. A path with a `*` puts it in front of the name of each folder. A path without a `*` needs it.
+param routePath?: string | The path the editor writes for a `#[Route]` that has no `path`, such as `'/admin/{class}/{method}/{params}'`. It does not change the paths your program serves. It needs `routes: true` for the same folder. A file takes the `routePath` of the deepest folder that has one. Without one, the path is `/{class}/{method}/{params}`.
 param code?: true | Classes in the folder load by their name. Each class is compiled where your code uses it.
 param routes?: true | This program serves the `#[Route]` methods of the classes in the folder. It needs `code: true` for the same folder. This line or another `autoload` line can add it.
 param commands?: true | The `#[Command]` methods of the classes in the folder are commands of this program. It needs `code: true` for the same folder. This line or another `autoload` line can add it.

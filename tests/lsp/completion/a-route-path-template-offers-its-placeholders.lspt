@@ -1,0 +1,20 @@
+--TEST--
+inside the `routePath` string of an `autoload` line, a `{` offers each placeholder of the template, and a placeholder's `:` offers its transforms — `rule:programs/autoload`
+--FILE--
+<?nvs
+autoload('src', { prefix: 'App', code: true, routes: true, routePath: '/admin/{<|>' });
+--FILE src/User.nvs--
+<?nvs
+namespace App;
+class User { }
+--REQUEST--
+completion
+--EXPECT--
+class   value
+  doc: The class name, without a `Controller` at its end. `AdminUserController` gives `admin-user`.
+method  value
+  doc: The method name. A method named `index` gives nothing, and the `/` before it is removed.
+namespace value
+  doc: The namespace of the class after the line's `prefix`. Each part of the namespace is one segment of the path.
+params  value
+  doc: One `{name}` for each route parameter, in the order they are declared. A template without `{params}` gets them at its end.
