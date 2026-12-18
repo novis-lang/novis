@@ -159,6 +159,7 @@ pub const CLASSES: &[CoreClass] = &[
     crate::compress::DECOMPRESSOR,
     crate::mime::CLASS,
     crate::zip::CLASS,
+    crate::zip::CHUNKS,
     crate::http::CLASS,
     crate::http::TARGET,
     crate::http::IDENTITY,

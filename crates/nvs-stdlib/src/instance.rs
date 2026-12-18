@@ -170,6 +170,9 @@ const HOST_HANDLE_CLASSES: &[&CoreClass] = &[
     // filed under.
     &crate::io::LINES,
     &crate::csv::ROWS,
+    // `Core\Zip::stream`'s walk, whose first slot is the key its decode is
+    // filed under.
+    &crate::zip::CHUNKS,
     // The two JSON walks, whose first slot is the key their suspended reader
     // or writer is filed under.
     &crate::json::ELEMENTS,
@@ -226,6 +229,7 @@ const FREES_STATE: &[(&CoreClass, nvs_runtime::FreeState)] = &[
     (&crate::markdown::LIVE, crate::markdown::free_live),
     (&crate::io::WALK, crate::io::free_walk),
     (&crate::io::LINES, crate::io::free_lines),
+    (&crate::zip::CHUNKS, crate::zip::free_chunks),
     (
         &crate::file_transfer::LISTING,
         crate::file_transfer::free_state,
@@ -1158,6 +1162,16 @@ const DISPATCH_ROSTER: &[(&str, &[(&str, &str)])] = &[
             (sequence::ITERATE, crate::csv::ROWS_ITERATE_SYMBOL),
             (sequence::ADVANCE, crate::csv::ROWS_ADVANCE_SYMBOL),
             (sequence::CURRENT, crate::csv::ROWS_CURRENT_SYMBOL),
+        ],
+    ),
+    // And `Core\Zip::stream`'s walk, for the same reason: a chunk is
+    // decompressed by the `advance` that answers it.
+    (
+        crate::zip::CHUNKS_NAME,
+        &[
+            (sequence::ITERATE, crate::zip::CHUNKS_ITERATE_SYMBOL),
+            (sequence::ADVANCE, crate::zip::CHUNKS_ADVANCE_SYMBOL),
+            (sequence::CURRENT, crate::zip::CHUNKS_CURRENT_SYMBOL),
         ],
     ),
     // And `Core\Json`'s two walks, for `Core\Csv\Rows`' reason: an element is

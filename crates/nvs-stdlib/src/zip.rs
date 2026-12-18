@@ -107,7 +107,7 @@
 //! borrows a `bytes` value directly, and reads a file, an upload part or a
 //! body stream through [`ByteSource::range`]: the end record from the last
 //! bytes, the directory one window at a time, and each entry's compressed
-//! octets one piece at a time through [`Window`]. A range that comes back
+//! octets one piece at a time through [`Archive::piece`]. A range that comes back
 //! short is a `ParseError` naming the entry, so a file cut or changed while it
 //! is read is refused and never a slice panic.
 //!
@@ -117,7 +117,9 @@
 //! [`BLOCK`] of 64 KiB and writes it to the entry's part file, so what it holds
 //! is that block and the inflater's state whatever an entry's size. Its output
 //! lands on the disk, and `[limits] max_decompressed_streamed` bounds the
-//! whole call's total, a number the operator chose. A source that is not
+//! whole call's total, a number the operator chose. `stream` holds the same
+//! for as long as its walk lives, plus the chunk it last gave, and the same
+//! key bounds its one entry ([`CHUNKS`] has the measured figure). A source that is not
 //! `bytes` adds one directory window and one compressed piece, each about
 //! [`READ_CHUNK`] bytes. The central directory
 //! is walked into a `Vec` of entries whose size is the archive's own entry
@@ -132,7 +134,7 @@
 
 use std::borrow::Cow;
 use std::collections::HashSet;
-use std::io::{Read as _, Write as _};
+use std::io::Write as _;
 use std::path::{Path, PathBuf};
 
 use nvs_runtime::{Ctx, Fault, NvsArray, NvsStr, OwnedValue, ThrownClass, Value};
@@ -161,6 +163,32 @@ const ENTRIES: &str = r"Core\Zip::entries";
 /// `Core\Zip::read`'s member name, as a read of its source names it.
 const READ: &str = r"Core\Zip::read";
 
+/// `Core\Zip::stream`'s member name, as a read of its source and the walk's
+/// deadline name it.
+const STREAM: &str = r"Core\Zip::stream";
+
+/// `Core\Zip\Chunks`' fully-qualified name: the walk `stream` returns.
+pub(crate) const CHUNKS_NAME: &str = r"Core\Zip\Chunks";
+
+/// The symbols behind the walk's `iterate()`, `advance()` and `current()`,
+/// reached by name through [`crate::instance`]'s dispatch roster rather than
+/// registered as members.
+pub(crate) const CHUNKS_ITERATE_SYMBOL: &str = "nvs_core_zip_chunks_iterate";
+/// See [`CHUNKS_ITERATE_SYMBOL`].
+pub(crate) const CHUNKS_ADVANCE_SYMBOL: &str = "nvs_core_zip_chunks_advance";
+/// See [`CHUNKS_ITERATE_SYMBOL`].
+pub(crate) const CHUNKS_CURRENT_SYMBOL: &str = "nvs_core_zip_chunks_current";
+
+/// [`CHUNKS`]' first slot: the key [`nvs_runtime::Ctx::hold_open_reader`]
+/// filed the walk's [`Streaming`] under, and `0` once the walk has ended.
+const CHUNKS_READER_AT: usize = 0;
+/// [`CHUNKS`]' second slot: the archive, with a reference of its own. Every
+/// step reads it, and the end of the walk clears it.
+const CHUNKS_ARCHIVE_AT: usize = 1;
+/// [`CHUNKS`]' third slot: the chunk the last `advance()` gave, `null` before
+/// the first one and after the last.
+const CHUNKS_CHUNK_AT: usize = 2;
+
 /// An archive, as every member takes it
 /// (`rule:core-api/a-member-takes-the-source-the-program-holds`). Its bytes are
 /// [`Qual::Neutral`], because every name and every entry a member returns is
@@ -177,9 +205,9 @@ const SOURCE: CoreTy = CoreTy::Alias(
 
 /// `Core\Zip`'s class card — `rule:core-api/reference-card`.
 const CARD: ClassDoc = ClassDoc {
-    short: "Reads zip archives. `entries` lists the names in an archive, `read` returns one file \
-            from it, and `extract` writes its files into a folder. Every archive is checked \
-            before any name or file is returned. An archive with an unsafe name, such as \
+    short: "Reads zip archives. `entries` lists the names in an archive, and `read` returns one \
+            file from it. `stream` returns one file in chunks, and `extract` writes the files \
+            into a folder. Every archive is checked before any name or file is returned. An archive with an unsafe name, such as \
             `../config.php`, throws a `ParseError`.",
 };
 
@@ -225,6 +253,24 @@ pub(crate) const CLASS: CoreClass = CoreClass {
             text: TextOrigin::Unmarked,
             symbol: "nvs_core_zip_read",
             doc: Some(&READ_DOC),
+        },
+        CoreMethod {
+            name: "stream",
+            names: &["archive", "name", "maxBytes", "maxRatio"],
+            params: &[
+                SOURCE,
+                CoreTy::Text(Qual::Neutral),
+                CoreTy::Uint,
+                CoreTy::Uint,
+            ],
+            defaults: &[
+                Const::Uint(DEFAULT_MAX_STREAMED_BYTES),
+                Const::Uint(DEFAULT_MAX_RATIO),
+            ],
+            return_ty: CoreTy::Instance(CHUNKS_NAME),
+            text: TextOrigin::Unmarked,
+            symbol: "nvs_core_zip_stream",
+            doc: Some(&STREAM_DOC),
         },
         CoreMethod {
             name: "extract",
@@ -313,6 +359,89 @@ const READ_DOC: MethodDoc = MethodDoc {
     }],
 };
 
+/// `Core\Zip::stream`'s reference card — `rule:core-api/reference-card`.
+const STREAM_DOC: MethodDoc = MethodDoc {
+    short: "Returns one entry of an archive as chunks of at most 64 KiB. Use it in a `foreach` \
+            loop, or pass it to a method that takes chunks, such as `Core\\IO::writeStream`. \
+            Only one chunk is in memory at a time. So the entry may be larger than the memory \
+            limit.",
+    params: &[
+        ParamDoc {
+            name: "archive",
+            desc: "The archive, as `bytes` or any source `entries` takes. It is checked the same \
+                   way as in `entries`, before this call returns. An unsafe entry anywhere in the \
+                   archive makes this call throw, whichever entry you read.",
+            shape: &[],
+        },
+        ParamDoc {
+            name: "name",
+            desc: "The entry to read. It is compared with the names in the archive exactly, and it \
+                   is never treated as a path. A name that `entries` returned works as it is.",
+            shape: &[],
+        },
+        ParamDoc {
+            name: "maxBytes",
+            desc: "The largest output of the entry, in bytes. The default is 1 GiB. It can be \
+                   lower than `[limits] max_decompressed_streamed`, but not higher. `0` means \
+                   zero bytes, not unlimited.",
+            shape: &[],
+        },
+        ParamDoc {
+            name: "maxRatio",
+            desc: "The largest output per byte of the compressed entry. This is the second part of \
+                   the size limit, because a zip bomb is small before it is decompressed.",
+            shape: &[],
+        },
+    ],
+    ret: "The chunks of the entry. Each chunk is decompressed when your loop asks for it. The \
+          chunks are `tainted bytes`, like the result of `read`, because somebody else wrote the \
+          archive.",
+    errors: &[ErrorDoc {
+        error: "ParseError",
+        desc: "This call throws it in every case where `entries` throws, and when no entry has \
+               that name. A step of the loop throws it for a broken compressed stream or output \
+               above either limit. It is also thrown when the CRC-32 of the entry is wrong. This \
+               check runs before the last chunk is given, but after all the chunks before it. \
+               Use `extract` when a file must be complete before anybody reads it.",
+    }],
+};
+
+/// `Core\Zip\Chunks`' own card — `rule:core-api/reference-card`.
+const CHUNKS_CARD: ClassDoc = ClassDoc {
+    short: "One entry of a zip archive in chunks of at most 64 KiB, which `Core\\Zip::stream` \
+            returns. Use it in a `foreach` loop. Each step decompresses one chunk.",
+};
+
+/// What [`nvs_core_zip_stream`] returns: one entry's decode, as a walk a
+/// `foreach` takes and a member that reads `Core\Bytes::Chunks` takes.
+///
+/// It is its own iterator, as `Core\Csv\Rows` is and for its reason: the next
+/// chunk does not exist until the walk decodes it. Its state is native, the
+/// [`Inflater`], the [`Budget`] and the source's window, so it is filed on the
+/// request as a [`Streaming`] and the first slot holds its key. It is freed at
+/// the end of the walk, by the `free` hook when the program drops the walk
+/// early, and with the request otherwise.
+///
+/// **What it spends,** per walk and whatever the entry's size: the 64 KiB block
+/// it decodes into, the decoder's state of about 43 KiB for a deflate entry,
+/// and for a source that is not `bytes` one window of [`READ_CHUNK`] bytes. The
+/// chunk it gives is one more 64 KiB `bytes` value, freed at the next step
+/// unless the loop keeps it. Measured over a deflate entry held as `bytes`,
+/// after the first step: 179,351 bytes for an entry of 1 MiB and the same for
+/// one of 4 MiB. The test
+/// `a_live_walk_holds_one_block_and_the_decoder_whatever_the_entry_size` holds
+/// it under 192 KiB.
+// rank: 1131
+pub(crate) const CHUNKS: CoreClass = CoreClass {
+    properties: &[],
+    name: CHUNKS_NAME,
+    doc: Some(&CHUNKS_CARD),
+    methods: &[],
+    instance: &[],
+    slots: &["reader", "archive", "chunk"],
+    constants: &[],
+};
+
 /// `Core\Zip::extract`'s reference card — `rule:core-api/reference-card`.
 const EXTRACT_DOC: MethodDoc = MethodDoc {
     short: "Writes the entries of an archive under `$destination` and returns how many files it \
@@ -383,6 +512,10 @@ pub(crate) fn address(symbol: &str) -> Option<nvs_runtime::Entry> {
         "nvs_core_zip_entries" => (nvs_core_zip_entries as *const ()).cast(),
         "nvs_core_zip_read" => (nvs_core_zip_read as *const ()).cast(),
         "nvs_core_zip_extract" => (nvs_core_zip_extract as *const ()).cast(),
+        "nvs_core_zip_stream" => (nvs_core_zip_stream as *const ()).cast(),
+        CHUNKS_ITERATE_SYMBOL => (nvs_core_zip_chunks_iterate as *const ()).cast(),
+        CHUNKS_ADVANCE_SYMBOL => (nvs_core_zip_chunks_advance as *const ()).cast(),
+        CHUNKS_CURRENT_SYMBOL => (nvs_core_zip_chunks_current as *const ()).cast(),
         _ => return None,
     }))
 }
@@ -507,18 +640,26 @@ pub(crate) struct Archive<'a> {
 enum Backing<'a> {
     /// A `bytes` value.
     Slice(&'a [u8]),
-    /// Any other source, and the window the directory walk reads through.
+    /// Any other source, and the window it is read through.
     Ranges {
         /// The value [`ByteSource::from_arg`] gave, with its own reference.
         /// It is the first field, so it is released before the source drops.
         holder: OwnedValue,
-        /// The source.
-        source: ByteSource,
-        /// The bytes of the last window read.
-        window: Vec<u8>,
-        /// Where [`Backing::Ranges::window`] begins in the archive.
-        window_at: u64,
+        /// The source and its window.
+        ranged: Ranged,
     },
+}
+
+/// A source that is not `bytes`, and the last window read from it. It holds
+/// no Novis value, so a `Core\Zip\Chunks` walk files it on the request
+/// between two steps and lends it to an [`Archive`] for each step.
+struct Ranged {
+    /// The source.
+    source: ByteSource,
+    /// The bytes of the last window read.
+    window: Vec<u8>,
+    /// Where [`Ranged::window`] begins in the archive.
+    window_at: u64,
 }
 
 impl<'a> Archive<'a> {
@@ -548,19 +689,79 @@ impl<'a> Archive<'a> {
         Ok(Self {
             backing: Backing::Ranges {
                 holder,
-                source,
-                window: Vec::new(),
-                window_at: 0,
+                ranged: Ranged {
+                    source,
+                    window: Vec::new(),
+                    window_at: 0,
+                },
             },
             member,
         })
+    }
+
+    /// The archive `holder` is, for one step of a walk: its own bytes when
+    /// `ranged` is `None`, and otherwise read through `ranged`, which
+    /// [`Archive::give_back`] returns.
+    ///
+    /// # Errors
+    ///
+    /// A [`Fault::fatal`] for a walk with no source whose archive is not
+    /// `bytes`, which this module never builds.
+    fn lend(holder: &'a Value, ranged: Option<Ranged>, member: &'static str) -> Result<Self, Fault> {
+        let Some(ranged) = ranged else {
+            let raw = holder.as_bytes().ok_or_else(|| {
+                Fault::fatal(format!("{member}: a walk lost the source of its archive"))
+            })?;
+            return Ok(Self::slice(raw, member));
+        };
+        #[expect(
+            unsafe_code,
+            reason = "the walk's slot keeps its reference for this whole step, and the archive \
+                      takes one of its own"
+        )]
+        let holder = unsafe { OwnedValue::retained(*holder) };
+        Ok(Self {
+            backing: Backing::Ranges { holder, ranged },
+            member,
+        })
+    }
+
+    /// What a walk keeps of this archive: the value it reads, with a reference
+    /// of its own for the walk's slot, and the source and window, or `None`
+    /// for an archive held as `bytes`. `arg` is the argument the archive was
+    /// made from.
+    fn into_walk(self, arg: Value) -> (Value, Option<Ranged>) {
+        match self.backing {
+            Backing::Slice(_) => {
+                #[expect(
+                    unsafe_code,
+                    reason = "the argument is borrowed for this call, and the walk's slot keeps \
+                              a reference of its own"
+                )]
+                let holder = unsafe { OwnedValue::retained(arg) };
+                (holder.into_raw(), None)
+            }
+            Backing::Ranges { holder, ranged } => (holder.into_raw(), Some(ranged)),
+        }
+    }
+
+    /// The source and window [`Archive::lend`] was given, or `None` for an
+    /// archive held as `bytes`.
+    fn give_back(self) -> Option<Ranged> {
+        match self.backing {
+            Backing::Slice(_) => None,
+            Backing::Ranges { holder, ranged } => {
+                drop(holder);
+                Some(ranged)
+            }
+        }
     }
 
     /// The archive's length in bytes.
     fn size(&mut self, ctx: &mut Ctx) -> Result<u64, Fault> {
         match &mut self.backing {
             Backing::Slice(raw) => Ok(raw.len() as u64),
-            Backing::Ranges { source, holder, .. } => source.size(ctx, holder.get()),
+            Backing::Ranges { ranged, holder } => ranged.source.size(ctx, holder.get()),
         }
     }
 
@@ -568,9 +769,12 @@ impl<'a> Archive<'a> {
     fn range(&mut self, ctx: &mut Ctx, offset: u64, len: u64) -> Result<Cow<'a, [u8]>, Fault> {
         match &mut self.backing {
             Backing::Slice(raw) => Ok(Cow::Borrowed(clip(raw, offset, len))),
-            Backing::Ranges { source, holder, .. } => {
-                Ok(Cow::Owned(source.range(ctx, holder.get(), offset, len)?))
-            }
+            Backing::Ranges { ranged, holder } => Ok(Cow::Owned(ranged.source.range(
+                ctx,
+                holder.get(),
+                offset,
+                len,
+            )?)),
         }
     }
 
@@ -580,22 +784,33 @@ impl<'a> Archive<'a> {
     fn view(&mut self, ctx: &mut Ctx, offset: u64, len: usize) -> Result<&[u8], Fault> {
         match &mut self.backing {
             Backing::Slice(raw) => Ok(clip(raw, offset, len as u64)),
-            Backing::Ranges {
-                source,
-                holder,
-                window,
-                window_at,
-            } => {
-                let held = offset >= *window_at
-                    && offset.saturating_add(len as u64) <= *window_at + window.len() as u64;
+            Backing::Ranges { ranged, holder } => {
+                let held = offset >= ranged.window_at
+                    && offset.saturating_add(len as u64)
+                        <= ranged.window_at + ranged.window.len() as u64;
                 if !held {
-                    // The old window is freed first, so two are never held.
-                    *window = Vec::new();
-                    *window =
-                        source.range(ctx, holder.get(), offset, len.max(READ_CHUNK) as u64)?;
-                    *window_at = offset;
+                    ranged.read_window(ctx, holder.get(), offset, len.max(READ_CHUNK))?;
                 }
-                Ok(clip(window, offset - *window_at, len as u64))
+                Ok(clip(&ranged.window, offset - ranged.window_at, len as u64))
+            }
+        }
+    }
+
+    /// At most `max` bytes from `offset`: what the window already holds from
+    /// there, or the start of a new window of [`READ_CHUNK`] bytes read from
+    /// `offset` when it holds none. An entry's compressed octets are read
+    /// through this, so each byte of a file is read once. The result is empty
+    /// only where the archive ends.
+    fn piece(&mut self, ctx: &mut Ctx, offset: u64, max: u64) -> Result<&[u8], Fault> {
+        match &mut self.backing {
+            Backing::Slice(raw) => Ok(clip(raw, offset, max)),
+            Backing::Ranges { ranged, holder } => {
+                let held = offset >= ranged.window_at
+                    && offset < ranged.window_at + ranged.window.len() as u64;
+                if !held {
+                    ranged.read_window(ctx, holder.get(), offset, READ_CHUNK)?;
+                }
+                Ok(clip(&ranged.window, offset - ranged.window_at, max))
             }
         }
     }
@@ -608,8 +823,25 @@ impl<'a> Archive<'a> {
     fn finish(&mut self) -> Result<(), Fault> {
         match &mut self.backing {
             Backing::Slice(_) => Ok(()),
-            Backing::Ranges { source, .. } => source.finish(),
+            Backing::Ranges { ranged, .. } => ranged.source.finish(),
         }
+    }
+}
+
+impl Ranged {
+    /// Replaces the window with `len` bytes read from `offset`.
+    fn read_window(
+        &mut self,
+        ctx: &mut Ctx,
+        holder: Value,
+        offset: u64,
+        len: usize,
+    ) -> Result<(), Fault> {
+        // The old window is freed first, so two are never held.
+        self.window = Vec::new();
+        self.window = self.source.range(ctx, holder, offset, len as u64)?;
+        self.window_at = offset;
+        Ok(())
     }
 }
 
@@ -984,7 +1216,7 @@ pub(crate) struct Budget {
     /// Whether `bound.bytes` is `[limits] max_decompressed_streamed`'s, for
     /// the key a refusal names.
     streamed: bool,
-    /// The block [`pump`] decompresses into, empty until the first entry.
+    /// The block [`Inflater::next`] decompresses into, empty until the first entry.
     block: Vec<u8>,
 }
 
@@ -1024,12 +1256,13 @@ impl Budget {
     }
 
     /// One entry's octets, handed to `sink` a block at a time: decompressed by
-    /// [`inflate`] under both halves of the bound, its ceiling what the archive
-    /// has left, and charged against it. Returns the octets the entry
+    /// an [`Inflater`] under both halves of the bound, its ceiling what the
+    /// archive has left, and charged against it. Returns the octets the entry
     /// decompressed to.
     ///
-    /// The CRC-32 is compared after the last block, so `sink` has seen every
-    /// octet by the time a corrupt entry is refused. A caller that writes the
+    /// The CRC-32 is compared once the decoder reaches the entry's end, before
+    /// the last block is given. So `sink` has seen every octet but the last
+    /// block's by the time a corrupt entry is refused. A caller that writes the
     /// octets somewhere a reader could see them writes them under a name it
     /// renames only once this returns, as `extract` does.
     pub(crate) fn stream_from(
@@ -1039,208 +1272,253 @@ impl Budget {
         entry: &Entry,
         sink: &mut dyn FnMut(&[u8]) -> Result<(), Fault>,
     ) -> Result<u64, Fault> {
-        let from = frame(ctx, archive, entry)?;
+        let mut inflater = self.open(ctx, archive, entry)?;
+        while let Some(block) = self.step(ctx, archive, &mut inflater)? {
+            sink(block)?;
+        }
+        Ok(inflater.size)
+    }
+
+    /// The [`Inflater`] for `entry`, its ceiling what the archive has left.
+    ///
+    /// # Errors
+    ///
+    /// [`Inflater::new`]'s.
+    fn open(
+        &self,
+        ctx: &mut Ctx,
+        archive: &mut Archive<'_>,
+        entry: &Entry,
+    ) -> Result<Inflater, Fault> {
         let ceiling = Bound {
             bytes: self.left,
             ..self.bound
         }
         .output_ceiling(entry.compressed);
-        let mut input = Window::new(ctx, archive, entry, from);
-        let Some(size) = inflate(&mut input, entry, ceiling, &mut self.block, sink)? else {
-            return Err(over_bound(&entry.name, entry.compressed, self, ceiling));
-        };
-        self.left = self.left.saturating_sub(size);
-        Ok(size)
+        Inflater::new(ctx, archive, entry, ceiling)
     }
-}
 
-/// One entry's compressed octets as an [`std::io::Read`], taken from the
-/// archive in ranges of at most [`READ_CHUNK`] bytes.
-///
-/// A range that comes back empty before the entry's end is an archive shorter
-/// than its directory says, such as a file cut while it is read. The window
-/// keeps that fault, and [`inflate`] gives it in place of the decoder's error,
-/// so the program gets a `ParseError` naming the entry.
-struct Window<'w, 'a> {
-    /// The context every range is read under.
-    ctx: &'w mut Ctx,
-    /// The archive the entry is in.
-    archive: &'w mut Archive<'a>,
-    /// The entry's name, for the fault.
-    name: &'w str,
-    /// Where the next range begins.
-    at: u64,
-    /// How many compressed octets are still to come.
-    left: u64,
-    /// The fault a range ended with, which wins over the decoder's error.
-    fault: Option<Fault>,
-}
-
-impl<'w, 'a> Window<'w, 'a> {
-    /// The window over `entry`'s octets, which begin at `from`.
-    fn new(ctx: &'w mut Ctx, archive: &'w mut Archive<'a>, entry: &'w Entry, from: u64) -> Self {
-        Self {
-            ctx,
-            archive,
-            name: &entry.name,
-            at: from,
-            left: entry.compressed as u64,
-            fault: None,
+    /// The next block of `inflater`'s entry, or `None` at its end, where the
+    /// entry's octets are charged against what the archive has left. The block
+    /// is this budget's own, so it is valid until the next step.
+    ///
+    /// # Errors
+    ///
+    /// [`Inflater::next`]'s, and [`over_bound`] once the output passes the
+    /// entry's ceiling.
+    fn step(
+        &mut self,
+        ctx: &mut Ctx,
+        archive: &mut Archive<'_>,
+        inflater: &mut Inflater,
+    ) -> Result<Option<&[u8]>, Fault> {
+        if self.block.len() < BLOCK {
+            self.block.resize(BLOCK, 0);
         }
-    }
-}
-
-impl std::io::Read for Window<'_, '_> {
-    fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
-        if self.left == 0 || buf.is_empty() {
-            return Ok(0);
-        }
-        // One poll per range of compressed input, which is at most
-        // [`READ_CHUNK`] bytes. Cost: one relaxed load per range. A deflate
-        // stream can be read for a long time with no output, so [`pump`]'s
-        // count of output does not cover this.
-        if let Err(fault) = nvs_runtime::poll_deadline(self.ctx, self.archive.member) {
-            self.fault = Some(fault);
-            return Err(std::io::Error::other("the request's deadline passed"));
-        }
-        let want = (buf.len() as u64).min(self.left).min(READ_CHUNK as u64);
-        let piece = match self.archive.range(self.ctx, self.at, want) {
-            Ok(piece) if !piece.is_empty() => piece,
-            Ok(_) => {
-                self.fault = Some(short(self.name));
-                return Err(std::io::Error::other("the archive ended before the entry"));
+        match inflater.next(ctx, archive, &mut self.block)? {
+            Step::Block(read) => Ok(Some(&self.block[..read])),
+            Step::End => {
+                self.left = self.left.saturating_sub(inflater.size);
+                Ok(None)
             }
-            Err(fault) => {
-                self.fault = Some(fault);
-                return Err(std::io::Error::other("the archive's source failed"));
-            }
-        };
-        buf[..piece.len()].copy_from_slice(&piece);
-        self.at += piece.len() as u64;
-        self.left -= piece.len() as u64;
-        Ok(piece.len())
+            Step::Over => Err(over_bound(
+                &inflater.entry.name,
+                inflater.entry.compressed,
+                self,
+                inflater.ceiling,
+            )),
+        }
     }
 }
 
-/// Decompresses `entry`'s `frame` a block at a time into `sink`, and returns
-/// the octets it came to, or `None` once they pass `ceiling`.
+/// How many octets of an entry's output one [`Inflater::next`] gives at most.
+const BLOCK: usize = 64 * 1024;
+
+/// What one [`Inflater::next`] made.
+enum Step {
+    /// This many octets at the start of the block.
+    Block(usize),
+    /// Nothing: the entry ended, and its CRC-32 matched.
+    End,
+    /// The output passed the entry's ceiling.
+    Over,
+}
+
+/// One entry's decode, one block per call, with everything it needs between
+/// two calls kept here: where the next compressed octets are, the decoder's
+/// state, and the running size and CRC-32. It holds no archive, so `extract`
+/// runs it in a loop and a `Core\Zip\Chunks` walk keeps it on the request.
 ///
 /// The bound is applied **while** the output grows rather than to the size
 /// the entry's own header claims, which is the difference between refusing a
 /// bomb and surviving one: a hostile entry costs one block past the ceiling
 /// and never the gigabyte it declared.
 ///
-/// What came out is then checked against the CRC-32 the archive recorded for
-/// it, and a mismatch refuses rather than answers. That check is here because
-/// this is the one route: `read` answers what it returns and `extract` writes
-/// it, so a corrupt entry has no spelling that reaches either.
-fn inflate(
-    input: &mut Window<'_, '_>,
-    entry: &Entry,
+/// What came out is checked against the CRC-32 the archive recorded for it,
+/// and a mismatch refuses rather than answers. That check is here because
+/// this is the one route: `read` answers what it returns, `stream` gives it
+/// and `extract` writes it, so a corrupt entry has no spelling that reaches
+/// any of them whole.
+///
+/// **What it spends:** the decoder's state, about 43 KiB for a deflate entry
+/// and nothing for a stored one, and the entry's name. The block it decodes
+/// into and the window it reads through belong to the caller.
+struct Inflater {
+    /// The entry, for its CRC-32 and for every refusal's name.
+    entry: Entry,
+    /// Where the next compressed octets begin.
+    at: u64,
+    /// How many compressed octets are still to come.
+    left: u64,
+    /// The deflate decoder, or `None` for a stored entry.
+    decoder: Option<flate2::Decompress>,
+    /// The most octets the entry may come to.
     ceiling: u64,
-    block: &mut Vec<u8>,
-    sink: &mut dyn FnMut(&[u8]) -> Result<(), Fault>,
-) -> Result<Option<u64>, Fault> {
-    let pumped = pump(input, entry, ceiling, block, sink);
-    // A range that failed or came back short wins over what the decoder made
-    // of it: the archive's source is the cause, not the deflate stream.
-    if let Some(fault) = input.fault.take() {
-        return Err(fault);
-    }
-    let Some((size, sum)) = pumped? else {
-        return Ok(None);
-    };
-    if sum != entry.crc {
-        return Err(refuses_entry(
-            &format!(
-                "its octets do not match the CRC-32 the archive recorded for them ({sum:#010x} \
-                 against {:#010x}), so what is in the archive is not what was put there",
-                entry.crc
-            ),
-            &entry.name,
-        ));
-    }
-    Ok(Some(size))
+    /// The octets given so far.
+    size: u64,
+    /// The CRC-32 of the octets given so far.
+    sum: crc32fast::Hasher,
+    /// Whether the entry has ended and its CRC-32 matched.
+    ended: bool,
 }
 
-/// How many octets of an entry's output count as one step of [`pump`]'s
-/// deadline poll.
-///
-/// `rule:http-server/time-is-bounded-inside-a-helper`: the decoder is
-/// `flate2`'s, and it holds the [`Window`] and its context while it runs. So
-/// [`pump`] counts its output on a [`nvs_runtime::DeadlineBatch`], one step per
-/// 4 KiB, and the batch reads the deadline once every
-/// [`nvs_runtime::DEADLINE_POLL_BATCH`] steps: once per MiB of output. Inflating
-/// and summing a MiB takes about a millisecond. Cost: one decrement per 4 KiB.
-const PIECE: usize = 4096;
-
-/// How many octets of an entry's output [`pump`] reads in one call.
-const BLOCK: usize = 64 * 1024;
-
-/// Counts `octets` of output on `deadline`, one step per [`PIECE`], and
-/// returns whether the deadline has passed.
-fn spent(deadline: &mut nvs_runtime::DeadlineBatch, octets: usize) -> bool {
-    let mut stopped = false;
-    for _ in 0..octets.div_ceil(PIECE) {
-        stopped = deadline.stopped();
+impl Inflater {
+    /// The decode of `entry`, standing before its first octet.
+    ///
+    /// # Errors
+    ///
+    /// [`frame`]'s, and a `ParseError` for a compression method other than
+    /// stored and deflate.
+    fn new(
+        ctx: &mut Ctx,
+        archive: &mut Archive<'_>,
+        entry: &Entry,
+        ceiling: u64,
+    ) -> Result<Self, Fault> {
+        let decoder = match entry.method {
+            STORED => None,
+            DEFLATE => Some(flate2::Decompress::new(false)),
+            other => {
+                return Err(refuses_entry(
+                    &format!(
+                        "it is compressed by method {other}, and this class reads stored and \
+                         deflate"
+                    ),
+                    &entry.name,
+                ));
+            }
+        };
+        Ok(Self {
+            at: frame(ctx, archive, entry)?,
+            left: entry.compressed as u64,
+            entry: entry.clone(),
+            decoder,
+            ceiling,
+            size: 0,
+            sum: crc32fast::Hasher::new(),
+            ended: false,
+        })
     }
-    stopped
-}
 
-/// [`inflate`]'s loop: the octets the entry came to and their CRC-32, or
-/// `None` once they pass `ceiling`. It decompresses into `block`, which it
-/// grows to [`BLOCK`] the first time.
-///
-/// # Errors
-///
-/// The deadline's `FATAL`, naming the archive's member, once [`spent`] finds
-/// the deadline passed. The octets already given to `sink` are part of an
-/// entry that is never finished.
-fn pump(
-    input: &mut Window<'_, '_>,
-    entry: &Entry,
-    ceiling: u64,
-    block: &mut Vec<u8>,
-    sink: &mut dyn FnMut(&[u8]) -> Result<(), Fault>,
-) -> Result<Option<(u64, u32)>, Fault> {
-    let mut deadline = nvs_runtime::DeadlineBatch::new(input.ctx);
-    let mut decoder: Box<dyn std::io::Read + '_> = match entry.method {
-        STORED => Box::new(&mut *input),
-        DEFLATE => Box::new(flate2::read::DeflateDecoder::new(&mut *input)),
-        other => {
-            return Err(refuses_entry(
-                &format!(
-                    "it is compressed by method {other}, and this class reads stored and deflate"
-                ),
-                &entry.name,
-            ));
+    /// Fills `block` with the entry's next octets, as many as fit.
+    ///
+    /// The deadline is read once per piece of input, which is at most
+    /// [`READ_CHUNK`] octets, and once per call. A deflate stream can be read
+    /// for a long time with no output, so a count of output alone would not
+    /// cover it. Cost: one relaxed load each.
+    ///
+    /// # Errors
+    ///
+    /// The deadline's `FATAL`, naming the archive's member. A `ParseError` for
+    /// a deflate stream that is not well formed or ends early, for an archive
+    /// that ends before the entry, and for a CRC-32 that does not match. The
+    /// last one is found before the last block is given.
+    fn next(
+        &mut self,
+        ctx: &mut Ctx,
+        archive: &mut Archive<'_>,
+        block: &mut [u8],
+    ) -> Result<Step, Fault> {
+        if self.ended {
+            return Ok(Step::End);
         }
-    };
-    if block.len() < BLOCK {
-        block.resize(BLOCK, 0);
+        let mut filled = 0;
+        let mut done = false;
+        while filled < block.len() && !done {
+            nvs_runtime::poll_deadline(ctx, archive.member)?;
+            let room = &mut block[filled..];
+            let piece = if self.left == 0 {
+                &[][..]
+            } else {
+                let want = match self.decoder {
+                    None => self.left.min(room.len() as u64),
+                    Some(_) => self.left,
+                };
+                let piece = archive.piece(ctx, self.at, want)?;
+                if piece.is_empty() {
+                    return Err(short(&self.entry.name));
+                }
+                piece
+            };
+            let (used, made) = match &mut self.decoder {
+                None => {
+                    if piece.is_empty() {
+                        done = true;
+                    }
+                    room[..piece.len()].copy_from_slice(piece);
+                    (piece.len(), piece.len())
+                }
+                Some(decoder) => {
+                    let (before_in, before_out) = (decoder.total_in(), decoder.total_out());
+                    let status = decoder
+                        .decompress(piece, room, flate2::FlushDecompress::None)
+                        .map_err(|_| malformed_entry(&self.entry.name))?;
+                    // Both counts are at most the length of the slice the
+                    // decoder was given, so each fits a `usize`.
+                    let used = usize::try_from(decoder.total_in() - before_in)
+                        .map_or(piece.len(), |used| used.min(piece.len()));
+                    let made = usize::try_from(decoder.total_out() - before_out)
+                        .map_or(room.len(), |made| made.min(room.len()));
+                    if status == flate2::Status::StreamEnd {
+                        done = true;
+                    } else if used == 0 && made == 0 {
+                        // The input ran out, or the decoder can take no more
+                        // of it, before the stream's last block.
+                        return Err(malformed_entry(&self.entry.name));
+                    }
+                    (used, made)
+                }
+            };
+            self.at += used as u64;
+            self.left -= used as u64;
+            filled += made;
+        }
+        self.size += filled as u64;
+        if self.size > self.ceiling {
+            return Ok(Step::Over);
+        }
+        self.sum.update(&block[..filled]);
+        if done {
+            let sum = self.sum.clone().finalize();
+            if sum != self.entry.crc {
+                return Err(refuses_entry(
+                    &format!(
+                        "its octets do not match the CRC-32 the archive recorded for them \
+                         ({sum:#010x} against {:#010x}), so what is in the archive is not what \
+                         was put there",
+                        self.entry.crc
+                    ),
+                    &self.entry.name,
+                ));
+            }
+            self.ended = true;
+        }
+        Ok(if filled == 0 {
+            Step::End
+        } else {
+            Step::Block(filled)
+        })
     }
-    let mut size = 0_u64;
-    let mut sum = crc32fast::Hasher::new();
-    loop {
-        let read = decoder
-            .read(block)
-            .map_err(|_| malformed_entry(&entry.name))?;
-        if read == 0 {
-            break;
-        }
-        size += read as u64;
-        if size > ceiling {
-            return Ok(None);
-        }
-        if spent(&mut deadline, read) {
-            break;
-        }
-        sum.update(&block[..read]);
-        sink(&block[..read])?;
-    }
-    drop(decoder);
-    deadline.finish(input.ctx, input.archive.member)?;
-    Ok(Some((size, sum.finalize())))
 }
 
 /// The path one entry is written to, with every directory above it created and
@@ -1361,6 +1639,28 @@ fn short(name: &str) -> Fault {
     )
 }
 
+/// The entry of `entries` whose name is `name`, compared whole.
+///
+/// # Errors
+///
+/// A `ParseError` naming `member` when no entry has that name.
+fn named<'e>(entries: &'e [Entry], name: &[u8], member: &str) -> Result<&'e Entry, Fault> {
+    let wanted = String::from_utf8_lossy(name);
+    entries
+        .iter()
+        .find(|entry| entry.name == wanted)
+        .ok_or_else(|| {
+            Fault::thrown_as(
+                ThrownClass::Parse,
+                format!(
+                    "{member}(): the archive has no entry named \"{wanted}\". \
+                     `Core\\Zip::entries()` is the list, and a name is compared whole rather than \
+                     resolved as a path."
+                ),
+            )
+        })
+}
+
 /// The refusal for an entry this class will not read for a reason that is not
 /// about its name.
 fn refuses_entry(what: &str, name: &str) -> Fault {
@@ -1473,17 +1773,7 @@ nvs_runtime::nvs_helper! {
 
         let mut archive = Archive::of(ctx, args, READ)?;
         let entries = directory(ctx, &mut archive)?;
-        let wanted = String::from_utf8_lossy(name).into_owned();
-        let Some(entry) = entries.iter().find(|entry| entry.name == wanted) else {
-            return Err(Fault::thrown_as(
-                ThrownClass::Parse,
-                format!(
-                    "Core\\Zip::read(): the archive has no entry named \"{wanted}\". \
-                     `Core\\Zip::entries()` is the list, and a name is compared whole rather than \
-                     resolved as a path."
-                ),
-            ));
-        };
+        let entry = named(&entries, name, READ)?;
         let octets = Budget::new(bound).read_from(ctx, &mut archive, entry)?;
         archive.finish()?;
         Ok(Value::bytes(NvsStr::new(&octets)))
@@ -1541,6 +1831,206 @@ nvs_runtime::nvs_helper! {
         })?;
         archive.finish()?;
         Ok(Value::uint(written))
+    }
+}
+
+nvs_runtime::nvs_helper! {
+    /// `Core\Zip::stream(Core\Bytes::Source $archive, string $name,
+    /// uint $maxBytes = 1073741824, uint $maxRatio = 1000): Core\Zip\Chunks` —
+    /// one entry as a walk of chunks.
+    ///
+    /// The whole archive is judged by [`directory`] and the entry's local
+    /// header read here, so a hostile archive throws at this call and not at
+    /// the first step. Nothing is decompressed here: the first chunk is the
+    /// first `advance()`. The bound is one [`Budget::streamed`] for the one
+    /// entry.
+    fn nvs_core_zip_stream(ctx, args: [4]) {
+        // unreachable from source: the parameter is `CoreTy::Text`, so anything
+        // that is not a `string` is `E0401` at the call site.
+        let Some(name) = args[1].as_str_bytes() else {
+            return Err(Fault::fatal(format!(
+                "Core\\Zip expected a `string` entry name, got tag {}",
+                args[1].tag_byte()
+            )));
+        };
+        let asked = Bound {
+            bytes: uint_of(args, 2, "`$maxBytes`")?,
+            ratio: uint_of(args, 3, "`$maxRatio`")?,
+        };
+        let budget = Budget::streamed(Bound::streamed_ceiling(ctx).within(asked));
+
+        let mut archive = Archive::of(ctx, args, STREAM)?;
+        let entries = directory(ctx, &mut archive)?;
+        let inflater = budget.open(ctx, &mut archive, named(&entries, name, STREAM)?)?;
+        let (holder, ranged) = archive.into_walk(args[0]);
+        let key = ctx.hold_open_reader(Box::new(Streaming {
+            ranged,
+            budget,
+            inflater,
+        }));
+        Ok(crate::instance::build(
+            &CHUNKS,
+            [Value::uint(key), holder, Value::null()],
+        ))
+    }
+}
+
+/// One `Core\Zip\Chunks` walk's state, filed on the request under the key in
+/// [`CHUNKS`]' first slot.
+struct Streaming {
+    /// The archive's source and window, `None` for an archive held as `bytes`
+    /// and while a step has lent it to an [`Archive`].
+    ranged: Option<Ranged>,
+    /// The entry's bound, and the block it is decoded into.
+    budget: Budget,
+    /// The entry's decode.
+    inflater: Inflater,
+}
+
+impl std::fmt::Debug for Streaming {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Streaming")
+            .field("entry", &self.inflater.entry.name)
+            .field("size", &self.inflater.size)
+            .finish_non_exhaustive()
+    }
+}
+
+impl nvs_runtime::HeldReader for Streaming {
+    fn as_any_mut(&mut self) -> &mut dyn std::any::Any {
+        self
+    }
+}
+
+impl Streaming {
+    /// The next chunk, as a fresh `bytes` value, or `None` at the entry's end,
+    /// where a file's position is put back. `holder` is the archive the walk's
+    /// slot keeps.
+    ///
+    /// # Errors
+    ///
+    /// [`Budget::step`]'s, and [`Archive::finish`]'s at the end.
+    fn next(&mut self, ctx: &mut Ctx, holder: Value) -> Result<Option<Value>, Fault> {
+        let mut archive = Archive::lend(&holder, self.ranged.take(), STREAM)?;
+        let stepped = self
+            .budget
+            .step(ctx, &mut archive, &mut self.inflater)
+            .map(|block| block.map(|block| Value::bytes(NvsStr::new(block))));
+        let finished = match stepped {
+            Ok(None) => archive.finish(),
+            _ => Ok(()),
+        };
+        self.ranged = archive.give_back();
+        let chunk = stepped?;
+        finished?;
+        Ok(chunk)
+    }
+}
+
+/// One step of the walk `value`: the next chunk into [`CHUNKS_CHUNK_AT`] and
+/// `true`, or `false` at its end. The end and a failure both drop the walk's
+/// state and clear its slots, so the walk reads nothing more.
+///
+/// # Errors
+///
+/// [`Streaming::next`]'s, and a [`Fault::fatal`] for a receiver whose slots
+/// hold the wrong shape, which compiled code cannot produce.
+fn chunks_step(ctx: &mut Ctx, value: Value) -> Result<Value, Fault> {
+    let member = nvs_runtime::sequence::ADVANCE;
+    let receiver = crate::instance::receiver(value, &CHUNKS, member)?;
+    let key = crate::instance::slot(receiver, CHUNKS_READER_AT)
+        .as_uint()
+        .ok_or_else(|| {
+            Fault::fatal(format!(
+                "{CHUNKS_NAME}::{member} expected a `uint` in its `{}` slot",
+                CHUNKS.slots[CHUNKS_READER_AT]
+            ))
+        })?;
+    if key == 0 {
+        return Ok(Value::bool(false));
+    }
+    let holder = crate::instance::slot(receiver, CHUNKS_ARCHIVE_AT);
+    let mut filed = ctx
+        .take_open_reader(key)
+        .ok_or_else(|| Fault::fatal(format!("{CHUNKS_NAME} has no walk under key {key}")))?;
+    // The state is taken out of the request's table for the step, because the
+    // step reads the archive under `ctx`, and filed again after.
+    let stepped = match filed.as_any_mut().downcast_mut::<Streaming>() {
+        Some(streaming) => streaming.next(ctx, holder),
+        None => Err(Fault::fatal(format!(
+            "{CHUNKS_NAME} found another reader under key {key}"
+        ))),
+    };
+    match stepped {
+        Ok(Some(chunk)) => {
+            let again = ctx.hold_open_reader(filed);
+            if again != key {
+                crate::instance::set_slot(receiver, CHUNKS_READER_AT, Value::uint(again));
+            }
+            // `set_slot` releases the chunk the previous step gave, unless the
+            // loop body still holds it.
+            crate::instance::set_slot(receiver, CHUNKS_CHUNK_AT, chunk);
+            Ok(Value::bool(true))
+        }
+        ended => {
+            drop(filed);
+            crate::instance::set_slot(receiver, CHUNKS_READER_AT, Value::uint(0));
+            crate::instance::set_slot(receiver, CHUNKS_CHUNK_AT, Value::null());
+            crate::instance::set_slot(receiver, CHUNKS_ARCHIVE_AT, Value::null());
+            ended.map(|_| Value::bool(false))
+        }
+    }
+}
+
+/// The `free` hook of [`CHUNKS`] (`crate::instance`'s `FREES_STATE`): drops
+/// the state of a walk the program let go of before its end.
+pub(crate) fn free_chunks(ctx: &mut Ctx, object: Value) {
+    let Some(receiver) = object.obj_ptr() else {
+        return;
+    };
+    if let Some(key) = crate::instance::slot(receiver, CHUNKS_READER_AT).as_uint()
+        && key != 0
+    {
+        drop(ctx.take_open_reader(key));
+    }
+}
+
+nvs_runtime::nvs_helper! {
+    /// `Iterable<tainted bytes>::iterate(): Iterator<tainted bytes>` — the walk
+    /// itself, because the next chunk does not exist when the walk is named.
+    fn nvs_core_zip_chunks_iterate(_ctx, args: [1]) {
+        crate::instance::receiver(args[0], &CHUNKS, nvs_runtime::sequence::ITERATE)?;
+        Ok(args[0])
+    }
+}
+
+nvs_runtime::nvs_helper! {
+    /// `Iterator<tainted bytes>::advance(): bool` — decompresses the next
+    /// chunk, and answers `false` at the end of the entry.
+    fn nvs_core_zip_chunks_advance(ctx, args: [1]) {
+        let stepped = chunks_step(ctx, args[0]);
+        crate::cursor::consume(args[0]);
+        stepped
+    }
+}
+
+nvs_runtime::nvs_helper! {
+    /// `Iterator<tainted bytes>::current(): tainted bytes` — the chunk the last
+    /// `advance()` gave, with a reference of its own.
+    fn nvs_core_zip_chunks_current(_ctx, args: [1]) {
+        let read = crate::instance::receiver(args[0], &CHUNKS, nvs_runtime::sequence::CURRENT)
+            .map(|receiver| {
+                let held = crate::instance::slot(receiver, CHUNKS_CHUNK_AT);
+                #[expect(
+                    unsafe_code,
+                    reason = "the slot keeps its reference until the next `advance`, so the \
+                              value handed back needs one of its own"
+                )]
+                let held = unsafe { OwnedValue::retained(held) }.into_raw();
+                held
+            });
+        crate::cursor::consume(args[0]);
+        read
     }
 }
 
@@ -2925,7 +3415,11 @@ mod tests {
                 .collect::<Vec<_>>(),
             ["first.txt", "big.txt", "last.txt"]
         );
-        let Backing::Ranges { window, .. } = &source.backing else {
+        let Backing::Ranges {
+            ranged: Ranged { window, .. },
+            ..
+        } = &source.backing
+        else {
             panic!("a file is read by ranges");
         };
         assert!(
@@ -3141,7 +3635,7 @@ mod tests {
         );
 
         // The deadline passes after the first block of output. The input is a
-        // few KiB, so the stop is the count of output in `pump`.
+        // few KiB, so the stop is the poll each block of output starts with.
         let entry = directory(&large).expect("the archive reads").remove(0);
         let mut ctx = Ctx::buffered();
         let word = ctx.deadline_word();
@@ -3161,13 +3655,213 @@ mod tests {
             "a stream stops at the deadline: {stopped:?}"
         );
         assert!(
-            seen <= (PIECE * nvs_runtime::DEADLINE_POLL_BATCH) + (64 << 10),
-            "the stream stopped within one poll of output, after {seen} octets"
+            seen <= BLOCK,
+            "the stream stopped after one block of output, after {seen} octets"
         );
         assert!(seen < 4 << 20, "the stream did not run to its end");
 
         release(&[listed]);
         release(&read);
         release(&extracted);
+    }
+
+    /// The walk `stream` returns for the entry `name` of `source` under the
+    /// bound `(bytes, ratio)`, called the way a program calls it, or the
+    /// message of what the call threw. `source` stays the caller's.
+    fn streaming(
+        ctx: &mut Ctx,
+        source: Value,
+        name: &str,
+        bytes: u64,
+        ratio: u64,
+    ) -> Result<OwnedValue, String> {
+        let rest = [
+            OwnedValue::text(name),
+            OwnedValue::uint(bytes),
+            OwnedValue::uint(ratio),
+        ];
+        let args = [source, rest[0].get(), rest[1].get(), rest[2].get()];
+        match nvs_runtime::call(nvs_core_zip_stream::HELPER, ctx, &args) {
+            Ok(walk) => Ok(owned(walk)),
+            Err(_) => Err(ctx
+                .take_pending()
+                .expect("the refusal is a throw a program can catch")
+                .into_owned()),
+        }
+    }
+
+    /// The key a walk's state is filed under, `0` once it has ended.
+    fn walk_key(walk: &OwnedValue) -> u64 {
+        let receiver = walk.get().obj_ptr().expect("`stream` returns an object");
+        crate::instance::slot(receiver, CHUNKS_READER_AT)
+            .as_uint()
+            .expect("the first slot is a key")
+    }
+
+    /// Every chunk a walk gives, in order, and the message of the step that
+    /// threw, or `None` where the walk reached its end.
+    fn drained(ctx: &mut Ctx, walk: &OwnedValue) -> (Vec<Vec<u8>>, Option<String>) {
+        let receiver = walk.get().obj_ptr().expect("`stream` returns an object");
+        let mut chunks = Vec::new();
+        loop {
+            match chunks_step(ctx, walk.get()) {
+                Ok(more) if more.as_bool() == Some(true) => chunks.push(
+                    crate::instance::slot(receiver, CHUNKS_CHUNK_AT)
+                        .as_bytes()
+                        .expect("a step gives `bytes`")
+                        .to_vec(),
+                ),
+                Ok(_) => return (chunks, None),
+                Err(fault) => return (chunks, Some(refusal(fault))),
+            }
+        }
+    }
+
+    /// `stream` gives an entry as chunks of at most one block, from `bytes`
+    /// and from a file, and decompresses nothing before the first step. The
+    /// end of the walk drops its state and clears its slots.
+    // covers: Core\Zip::stream
+    #[test]
+    fn stream_gives_an_entry_in_blocks_and_frees_its_state_at_the_end() {
+        let (raw, big) = long_archive();
+        let mut ctx = Ctx::buffered();
+        let source = OwnedValue::bytes(NvsStr::new(&raw));
+        for name in ["big.txt", "last.txt"] {
+            let walk = streaming(&mut ctx, source.get(), name, u64::MAX, u64::MAX)
+                .expect("a sound entry streams");
+            let key = walk_key(&walk);
+            assert_ne!(key, 0, "the walk files its decode");
+            let (chunks, threw) = drained(&mut ctx, &walk);
+            assert_eq!(threw, None, "{name}");
+            assert!(chunks.len() >= 4, "{name} comes in blocks: {}", chunks.len());
+            assert!(chunks.iter().all(|chunk| chunk.len() <= BLOCK), "{name}");
+            assert_eq!(chunks.concat(), big.as_bytes(), "{name}");
+            assert_eq!(walk_key(&walk), 0, "the end clears the key");
+            let receiver = walk.get().obj_ptr().expect("an object");
+            assert!(
+                crate::instance::slot(receiver, CHUNKS_ARCHIVE_AT).tag()
+                    == Some(nvs_runtime::Tag::Null),
+                "the end frees the archive"
+            );
+            assert!(ctx.take_open_reader(key).is_none(), "the end drops the state");
+        }
+
+        let (dir, _) = temp_root("stream-file");
+        let path = dir.join("archive.zip");
+        std::fs::write(&path, &raw).expect("the case writes");
+        let (_, handle) = open_file(&mut ctx, &path);
+        let walk = streaming(&mut ctx, handle, "last.txt", u64::MAX, u64::MAX)
+            .expect("an entry streams from a file");
+        let (chunks, threw) = drained(&mut ctx, &walk);
+        assert_eq!(threw, None);
+        assert_eq!(chunks.concat(), big.as_bytes(), "a file streams the same octets");
+        drop(walk);
+        release(&[handle]);
+
+        let missing = streaming(&mut ctx, source.get(), "big", u64::MAX, u64::MAX)
+            .expect_err("a name is compared whole");
+        assert!(missing.contains("Core\\Zip::stream(): the archive has no entry named"), "{missing}");
+    }
+
+    /// A bomb stops at the ratio inside the walk, and an entry past the
+    /// streamed ceiling stops at the ceiling. Both throw from a step, after no
+    /// more than the bound's octets, and name `max_decompressed_streamed`.
+    #[test]
+    fn a_streamed_walk_stops_at_the_ratio_and_at_the_streamed_ceiling() {
+        let (raw, _, input) = sheet();
+        let mut ctx = Ctx::buffered();
+        let source = OwnedValue::bytes(NvsStr::new(&raw));
+        let size = SHEET as u64;
+
+        let ratio = size.div_ceil(input) - 1;
+        let walk = streaming(&mut ctx, source.get(), "sheet.xml", u64::MAX, ratio)
+            .expect("the call decompresses nothing");
+        let (chunks, threw) = drained(&mut ctx, &walk);
+        let threw = threw.expect("the ratio stops the walk");
+        assert!(threw.contains(&format!("{ratio} times its {input} bytes")), "{threw}");
+        assert!(threw.contains("max_decompressed_streamed"), "{threw}");
+        assert!(chunks.concat().len() as u64 <= input * ratio);
+        assert_eq!(walk_key(&walk), 0, "a failed step ends the walk");
+
+        let walk = streaming(&mut ctx, source.get(), "sheet.xml", size - 1, u64::MAX)
+            .expect("the call decompresses nothing");
+        let (chunks, threw) = drained(&mut ctx, &walk);
+        let threw = threw.expect("the ceiling stops the walk");
+        assert!(threw.contains(&format!("the limit of {} bytes", size - 1)), "{threw}");
+        assert!(threw.contains("max_decompressed_streamed"), "{threw}");
+        assert!(chunks.concat().len() < SHEET);
+
+        let walk = streaming(&mut ctx, source.get(), "sheet.xml", size, u64::MAX)
+            .expect("the call decompresses nothing");
+        let (chunks, threw) = drained(&mut ctx, &walk);
+        assert_eq!(threw, None, "the ceiling's own value streams");
+        assert_eq!(chunks.concat().len(), SHEET);
+    }
+
+    /// A wrong CRC-32 throws from the step that reaches the entry's end,
+    /// before that step gives its block, and after every block before it.
+    #[test]
+    fn a_wrong_crc_throws_from_the_last_read_of_a_walk() {
+        let data = "B".repeat(3 * BLOCK + 100);
+        let sound = archive(&[Written::plain("data.bin", &data)]);
+        let at = sound
+            .windows(5)
+            .position(|window| window == b"BBBBB")
+            .expect("the stored entry's octets are in the archive");
+        let mut corrupt = sound.clone();
+        corrupt[at] = b'b';
+
+        let mut ctx = Ctx::buffered();
+        let source = OwnedValue::bytes(NvsStr::new(&corrupt));
+        let walk = streaming(&mut ctx, source.get(), "data.bin", u64::MAX, u64::MAX)
+            .expect("the directory is intact");
+        let (chunks, threw) = drained(&mut ctx, &walk);
+        let threw = threw.expect("the CRC-32 does not match");
+        assert!(threw.contains("CRC-32"), "{threw}");
+        assert!(threw.contains("data.bin"), "{threw}");
+        assert_eq!(chunks.len(), 3, "every block before the last is given");
+        assert_eq!(walk_key(&walk), 0, "the throw ends the walk");
+
+        let source = OwnedValue::bytes(NvsStr::new(&sound));
+        let walk = streaming(&mut ctx, source.get(), "data.bin", u64::MAX, u64::MAX)
+            .expect("the archive reads");
+        let (chunks, threw) = drained(&mut ctx, &walk);
+        assert_eq!(threw, None, "the same entry sound streams whole");
+        assert_eq!(chunks.concat(), data.as_bytes());
+    }
+
+    /// A walk dropped before its last chunk frees its state through the
+    /// class's `free` hook, and what a live walk holds is one block, one chunk
+    /// and the decoder, the same for an entry four times the size.
+    #[test]
+    #[cfg_attr(miri, ignore = "inflates several MiB, which Miri runs for minutes")]
+    fn a_live_walk_holds_one_block_and_the_decoder_whatever_the_entry_size() {
+        let mut held = Vec::new();
+        for size in [1 << 20, 4 << 20] {
+            let raw = archive(&[Written::deflated("big.txt", &"A".repeat(size))]);
+            let source = OwnedValue::bytes(NvsStr::new(&raw));
+            let mut ctx = Ctx::buffered();
+            let before = nvs_runtime::budget::thread_live_bytes();
+            let walk = streaming(&mut ctx, source.get(), "big.txt", u64::MAX, u64::MAX)
+                .expect("a sound entry streams");
+            assert_eq!(
+                chunks_step(&mut ctx, walk.get())
+                    .ok()
+                    .and_then(|more| more.as_bool()),
+                Some(true),
+                "the first step gives a chunk"
+            );
+            held.push(nvs_runtime::budget::thread_live_bytes() - before);
+
+            let key = walk_key(&walk);
+            free_chunks(&mut ctx, walk.get());
+            assert!(ctx.take_open_reader(key).is_none(), "the hook drops the state");
+        }
+        assert!(
+            held[0].abs_diff(held[1]) < 1024,
+            "the walk holds the same whatever the entry's size: {held:?}"
+        );
+        // The figure in `CHUNKS`' doc comment is 179,351 bytes on a 64-bit host.
+        assert!(held[1] < 192 << 10, "the walk holds {held:?} bytes");
     }
 }

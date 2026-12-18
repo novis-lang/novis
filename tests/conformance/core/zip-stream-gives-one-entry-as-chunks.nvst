@@ -1,0 +1,46 @@
+--TEST--
+`Core\Zip::stream` gives an entry larger than `[limits] max_decompressed` and than the request's memory limit as chunks, and a wrong CRC-32 throws from the last read — `rule:core-classes/zip-reads-an-entry-as-a-stream`
+--COPY--
+../../data/zip/two-entries-of-32-mib.zip
+--FILE--
+<?nvs
+// Each entry in this archive is 32 MiB. The memory limit is 16 MiB, and `read`
+// may return at most 1 MiB. `stream` gives an entry in chunks of 64 KiB.
+Core\IO\File $archive = Core\IO::open("two-entries-of-32-mib.zip", Core\IO::FileMode::Read);
+try {
+    Core\Zip::read($archive, "first.bin");
+} catch (ParseError $held) {
+    echo "read: ", Core\Str::contains($held->message, "max_decompressed`") ? "over the limit" : $held->message, "\n";
+}
+
+// The chunks go straight into a file.
+Core\IO::writeStream("first.bin", Core\Zip::stream($archive, "first.bin"));
+echo "first.bin: ", Core\IO::size("first.bin"), " bytes\n";
+
+// The chunks of the second entry go into a hash.
+bytes $digest = Core\Hash::of(Core\Zip::stream($archive, "second.bin"), Core\Hash::Digest::Sha256);
+echo "sha-256: ", Core\Encoding::toHex($digest), "\n";
+
+// `second.txt` contains `Payload`, but the archive has the CRC-32 of `payload`.
+bytes $corrupt = Core\Encoding::fromBase64("UEsDBBQAAAAAAAAAIVxX7nGSBQAAAAUAAAAJAAAAZmlyc3QudHh0Zmlyc3RQSwMEFAAAAAAAAAAhXBVqLEIHAAAABwAAAAoAAABzZWNvbmQudHh0UGF5bG9hZFBLAQIUABQAAAAAAAAAIVxX7nGSBQAAAAUAAAAJAAAAAAAAAAAAAACkAQAAAABmaXJzdC50eHRQSwECFAAUAAAAAAAAACFcFWosQgcAAAAHAAAACgAAAAAAAAAAAAAApAEsAAAAc2Vjb25kLnR4dFBLBQYAAAAAAgACAG8AAABbAAAAAAA=");
+try {
+    foreach (Core\Zip::stream($corrupt, "second.txt") as tainted bytes $chunk) {
+        echo "chunk: ", $chunk as string, "\n";
+    }
+    echo "the entry is whole\n";
+} catch (ParseError $wrong) {
+    echo "ParseError: ", Core\Str::contains($wrong->message, "CRC-32") ? "a wrong CRC-32" : $wrong->message, "\n";
+}
+--FILE nvs.toml--
+[capabilities.fs]
+read = ["."]
+write = ["."]
+
+[limits]
+memory = "16M"
+max_decompressed = "1M"
+--EXPECT--
+read: over the limit
+first.bin: 33554432 bytes
+sha-256: fb1b8efdd482776485a649073eb266120fba0d6c4fe4b8e379db451a2e3ae84f
+ParseError: a wrong CRC-32

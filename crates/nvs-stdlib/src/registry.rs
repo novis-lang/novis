@@ -2754,15 +2754,16 @@ pub const CAPABILITIES: &[(&str, &str, Option<nvs_config::Cap>)] = &[
     // a path, and `nvs_runtime::capability::exists`' own doc is where that
     // reading is argued.
     (crate::storage::NAME, "list", Some(nvs_config::Cap::FsRead)),
-    // `Core\Zip` is a door because one of its three members writes files, and
-    // the other two then declare what they reach, which is nothing: an archive
+    // `Core\Zip` is a door because one of its four members writes files, and
+    // the other three then declare what they reach, which is nothing: an archive
     // is octets, an upload or a file the program already holds open, so listing
-    // it and reading one entry out of it touch no path at all. `extract` declares `fs.write` for the
+    // it and reading or streaming one entry out of it touch no path at all. `extract` declares `fs.write` for the
     // effect it has, and `fs.read` for the destination as well, because
     // resolving a name is reading the directories above it — the reading this
     // table's own `within` row already takes.
     (crate::zip::NAME, "entries", None),
     (crate::zip::NAME, "read", None),
+    (crate::zip::NAME, "stream", None),
     (crate::zip::NAME, "extract", Some(nvs_config::Cap::FsRead)),
     (crate::zip::NAME, "extract", Some(nvs_config::Cap::FsWrite)),
     // `rule:concurrency/an-upgrade-is-spawn-shaped`: each `upgrade` names a
@@ -2978,6 +2979,10 @@ pub const NEEDS_NONE: &[(&str, &str)] = &[
     (r"Core\Csv", "computes over its arguments"),
     (
         r"Core\Csv\Rows",
+        "reads a source the program already opened or received",
+    ),
+    (
+        r"Core\Zip\Chunks",
         "reads a source the program already opened or received",
     ),
     (r"Core\Serialize", "computes over its arguments"),
@@ -4700,6 +4705,8 @@ pub const ITERABLES: &[(&str, &CoreTy)] = &[
     ),
     (crate::http::stream::LINES_NAME, &CoreTy::TaintedStr),
     (crate::http::stream::CHUNKS_NAME, &CoreTy::TaintedBytes),
+    // One zip entry's chunks, `tainted` as every octet of an archive is.
+    (crate::zip::CHUNKS_NAME, &CoreTy::TaintedBytes),
     // `rule:core-classes/db-statement-members`' `Db\Rows` under `foreach ($rows as Row
     // $row)`: a result set walks what it is already holding, which is its own `T` — a `Core\Db\Row` for `query`
     // and the hydrated class for `queryAs<T>`. Back to one of the receiver's
@@ -8125,6 +8132,7 @@ mod tests {
             crate::file_transfer::LISTING_NAME,
             crate::file_transfer::WALK_NAME,
             crate::file_transfer::CHUNKS_NAME,
+            crate::zip::CHUNKS_NAME,
         ];
         for class in CLASSES {
             if HANDLES.contains(&class.name) {

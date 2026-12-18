@@ -104,6 +104,7 @@ const REFUSED: &[(&str, &str)] = &[
     ("Core\\Hash\\Stream", STATE),
     ("Core\\Router\\Match", REQUEST),
     ("Core\\Csv\\Rows", READER),
+    ("Core\\Zip\\Chunks", READER),
     ("Core\\Json\\Elements", READER),
     ("Core\\Json\\Pieces", READER),
     ("Core\\Markdown\\Groups", READER),
