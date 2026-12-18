@@ -8,6 +8,10 @@ signed *URL* stops verifying the moment a mount moves. `urlSigned` signs the rou
 — the mount-relative `#[Route]` `path`, such as `/unsubscribe/{reader}` — and its parameter values,
 and verification reads the existing match rather than re-parsing anything. A remount and a rename of
 the handler method leave old links valid. A changed path breaks them, which a changed URL does anyway.
+A path kept as a `#[Core\Route\Moved]` redirects a signed link with its query, and `signedRoute`
+refuses it at the new path, because the signature covers the old pattern
+(`rule:routing/a-moved-route-redirects`). That fails closed: the server never re-signs a link the
+program did not mint.
 
 **Verification is the application's, called by hand, wherever it keeps it.** Nothing verifies a
 signature for you, because the program that renders the refusal is the program that should decide

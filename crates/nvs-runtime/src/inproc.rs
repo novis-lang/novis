@@ -49,6 +49,10 @@ pub enum Answered {
     /// The door refused the request before the program ran: this status, with
     /// no body and no header, as `nvs-server`'s `Reply::status` answers.
     Door(u16),
+    /// The request named an old path, and the door answered `308` with this
+    /// `Location` and no body, as `nvs-server`'s `Reply::moved` answers
+    /// (`rule:routing/a-moved-route-redirects`).
+    Moved(String),
     /// The program ran.
     Ran {
         /// What crossed back from its isolate.

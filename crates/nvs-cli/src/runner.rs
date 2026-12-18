@@ -2063,6 +2063,12 @@ impl nvs_runtime::inproc::Answering for UnderTest {
         // which is `rule:routing/table-is-opt-in`'s opt-in rule and leaves the route `null`.
         if let Some(matched) = self.routes.match_request(inbound.method(), inbound.path()) {
             inbound.set_route(matched);
+        } else if let Some(redirect) = self.routes.match_moved(inbound.method(), inbound.path()) {
+            // An old path's `308`, before the CSRF check and the body, as
+            // `nvs_server::route::moved` answers it.
+            return Ok(nvs_runtime::inproc::Answered::Moved(
+                redirect.location(inbound.mount_prefix(), inbound.query()),
+            ));
         }
         // The trace a served door takes off the same lines, so a `traceparent`
         // the test wrote is continued (`rule:testing/in-process-request`). No

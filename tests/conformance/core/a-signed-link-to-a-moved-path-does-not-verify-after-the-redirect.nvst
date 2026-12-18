@@ -1,0 +1,42 @@
+--TEST--
+a signed link minted while the route had its old path is redirected with its query, and `Core\Router::signedRoute` refuses it at the new path, because the signature covers the old path pattern — `rule:routing/a-moved-route-redirects`, `rule:core-classes/router-signed-url`
+--FILE--
+<?nvs
+// A signed link covers the path pattern of its route. After the route moves,
+// the redirect keeps the link's signature, and the signature no longer matches.
+class People {
+    #[Core\Route\Moved(from: "/users/{id}")]
+    #[Core\Route(path: "/people/{id}", method: Core\Http\Method::Get)]
+    #[Core\Access(allow: Core\Audience::Public)]
+    public function show(uint $id): string { return $id as string; }
+}
+
+secret bytes $key = Core\Bytes::fill(32, 65);
+array<secret bytes> $ring = [$key];
+
+// This link was made with the same key while the route's path was `/users/{id}`.
+string $old = "/users/7?_sig=7rgG3IsQG9TuEOPFMFH3Lxrea54EnQ0-Lmk_KPqMeEsBAwAJAgcGcGFyYW1zCQEHAmlkBwE3BwVyb3V0ZQcLL3VzZXJzL3tpZH0";
+
+if (Core\Env::context() == Core\Env::Context::Request) {
+    try {
+        var $matched = Core\Router::signedRoute($ring);
+        echo "verified ", $matched->parameter("id") ?? "none";
+    } catch (RuntimeError $refused) {
+        echo "refused";
+    }
+} else {
+    var $redirected = Core\Test::request(Core\Http\Method::Get, $old);
+    string $location = $redirected->header("Location") ?? "/";
+    echo "old ", $redirected->status(), " ", Core\Str::before($location, "?") as string, "\n";
+
+    // Following the redirect sends the old signature to the new path.
+    echo "followed ", Core\Test::request(Core\Http\Method::Get, $location)->body(), "\n";
+
+    // A link made for the current path verifies.
+    string $current = Core\Router::urlSigned(People::show, ["id" => 7], {keys: $ring, until: null});
+    echo "current ", Core\Test::request(Core\Http\Method::Get, $current)->body(), "\n";
+}
+--EXPECT--
+old 308 /people/7
+followed refused
+current verified 7

@@ -41,6 +41,13 @@ Typed `callable` would not move this line: routes share no signature and handler
 routing is not a case that forces `rule:types/grammar`'s deferral. Signing a route's identity is
 `rule:core-classes/router-signed-url`.
 
+**The server answers an old path itself**, as it answers a preflight above the table. A request that
+no route matched and that names a path a route had before gets a `308` to the route's current URL
+at the door, before the CSRF check, with no body read and no code run
+(`rule:routing/a-moved-route-redirects`). This decides nothing the program did not write: the old
+path is a `#[Core\Route\Moved]` beside the route. `match`, `methodsFor` and `Core\Request::route()`
+never answer with an old path, so a program that dispatches by hand cannot serve one as a page.
+
 **Declined**, each because it is a framework opinion:
 - **An invocable match.** Dispatch is a call the program makes, and the match it reads stays data
   (`rule:routing/a-match-is-not-invocable`).

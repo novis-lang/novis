@@ -1,0 +1,52 @@
+--TEST--
+a request to a path a route had before gets a `308` whose `Location` is the route's current path, with the mount prefix, the captures as sent and the query, for a `GET` and a `POST` alike, and no program runs for it — `rule:routing/a-moved-route-redirects`
+--FILE--
+<?nvs
+// `#[Core\Route\Moved]` keeps an old URL working. A request to it gets a `308`
+// that points to the route's current URL, and the program does not run.
+class People {
+    #[Core\Route\Moved(from: "/users/{id}")]
+    #[Core\Route(path: "/people/{id}", method: Core\Http\Method::Get)]
+    #[Core\Access(allow: Core\Audience::Public)]
+    public function show(uint $id): string { return $id as string; }
+
+    #[Core\Route\Moved(from: "/notes/new")]
+    #[Core\Route(path: "/notes", method: Core\Http\Method::Post)]
+    #[Core\Access(allow: Core\Audience::Public)]
+    public function create(): string { return "created"; }
+}
+
+if (Core\Env::context() == Core\Env::Context::Request) {
+    // A request to an old path with one of its route's verbs never reaches
+    // this branch.
+    var $matched = Core\Request::route();
+    if ($matched == null) {
+        echo "no route";
+    } else {
+        echo $matched->is(People::show) ? "show " . ($matched->parameter("id") ?? "none") : "create";
+    }
+} else {
+    var $get = Core\Test::request(Core\Http\Method::Get, "/users/a%2F7?tab=posts&x=%20");
+    echo "get ", $get->status(), " ", $get->header("Location") ?? "none", " [", $get->body(), "]\n";
+
+    var $post = Core\Test::request(Core\Http\Method::Post, "/notes/new", {body: "title=Milk"});
+    echo "post ", $post->status(), " ", $post->header("Location") ?? "none", " [", $post->body(), "]\n";
+
+    var $mounted = Core\Test::request(Core\Http\Method::Get, "/users/7", {mount: "/blog"});
+    echo "mounted ", $mounted->status(), " ", $mounted->header("Location") ?? "none", "\n";
+
+    // The old path has only the verbs of its route. A `POST` to it is not
+    // redirected, so the program runs and no route matches.
+    var $other = Core\Test::request(Core\Http\Method::Post, "/users/7");
+    echo "other verb ", $other->status(), " ", $other->body(), "\n";
+
+    // The new URL runs the program.
+    var $followed = Core\Test::request(Core\Http\Method::Get, "/people/7");
+    echo "followed ", $followed->status(), " ", $followed->body(), "\n";
+}
+--EXPECT--
+get 308 /people/a%2F7?tab=posts&x=%20 []
+post 308 /notes []
+mounted 308 /blog/people/7
+other verb 200 no route
+followed 200 show 7

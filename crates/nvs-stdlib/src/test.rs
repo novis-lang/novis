@@ -3598,6 +3598,23 @@ nvs_runtime::nvs_helper! {
                     ],
                 ));
             }
+            // An old path: the door's `308`, whose one header is `Location`.
+            nvs_runtime::inproc::Answered::Moved(location) => {
+                let mut values = nvs_runtime::NvsArray::new();
+                values.append(Value::text(&location));
+                let mut headers = nvs_runtime::NvsArray::new();
+                headers.set(nvs_runtime::NvsStr::new(b"location"), Value::array(values));
+                return Ok(crate::instance::build(
+                    &RESPONSE,
+                    [
+                        Value::int(308),
+                        Value::bytes(nvs_runtime::NvsStr::new(b"")),
+                        Value::array(headers),
+                        Value::null(),
+                        Value::null(),
+                    ],
+                ));
+            }
             nvs_runtime::inproc::Answered::Ran {
                 completion,
                 after_response,
