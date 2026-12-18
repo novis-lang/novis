@@ -22,7 +22,7 @@ stages:
     context: [crates/nvs-ext/src/builtin.rs, extensions/spreadsheet/src/read/zip.rs, docs/rules/core-classes/spreadsheet-reads-as-a-stream.md]
   - id: 5
     title: the feature proofs of every new or changed member
-    status: open
+    status: done
     context: [docs/agent/testing.md, docs/agent/prose.md]
   - id: 6
     title: "the help, the configuration reference and the website say what streams and what bounds it"
@@ -30,7 +30,7 @@ stages:
     context: [docs/agent/prose.md, website/src/data/changes.json]
   - id: 7
     title: "the goal is verified once, and every failure is fixed"
-    status: open
+    status: done
     gate: true
 checks:
   - id: extract-past-held-ceiling
@@ -275,12 +275,12 @@ or changed `.nvs` once they end.
   measured again.
 - [x] `[limits] max_decompressed_streamed`: the proofs `bun nv proofs --id` names for a configuration
   key.
-- [ ] `bun nv proofs --owed --goal zip-streams-large-entries` names nothing, and the check `proofs` is
+- [x] `bun nv proofs --owed --goal zip-streams-large-entries` names nothing, and the check `proofs` is
   green. Each feature it names is paid here, new or changed, listed above or not.
   - [x] every example, attack and bench is written, runs green under `bun nv proofs --run`, and passes
     `--comments`
   - [x] `stream`'s and `extract`'s benches are measured (`data/perf/members.ndjson`)
-  - [ ] the `reviewed` column: the four texts `bun nv site --review` lists are reviewed and stamped.
+  - [x] the `reviewed` column: the four texts `bun nv site --review` lists are reviewed and stamped.
     Stage 6 rewrites the cards, so this runs once, in stage 7's newcomer review
 
 ### 6. the help, the configuration reference and the website say what streams and what bounds it
@@ -300,89 +300,39 @@ or changed `.nvs` once they end.
 
 ### 7. the goal is verified once, and every failure is fixed
 
-- [ ] The newcomer review, [prose.md](../agent/prose.md) § *A newcomer reads it*, over every page,
+- [x] The newcomer review, [prose.md](../agent/prose.md) § *A newcomer reads it*, over every page,
   `about.md` and card this goal wrote, and `bun nv site --check review` is green.
-- [ ] Run the check the pack names for this stage. At a full gate it is `looper verify`, and at a close a build and this goal's tests, by name.
-- [ ] Only if it is red: fix every failure it names in one pass, never deleting or loosening a test. Then run it once more, and it is green.
+- [x] Run the check the pack names for this stage. At a full gate it is `looper verify`, and at a close a build and this goal's tests, by name.
+- [x] Only if it is red: fix every failure it names in one pass, never deleting or loosening a test. Then run it once more, and it is green.
 
 ## Handoff
 
 ### State
 
-Stages 1 to 4 and 6 are done. Stage 5 waits only on its `reviewed` column, which stage 7's review
-pays. `34a79dae09` closes stage 6. The `Core\Zip` card says `read` is for a small file and `stream`
-for a large one. `read`'s card and about.md point to `stream`. A `read` stopped by the held ceiling
-names `Core\Zip::stream` in its `ParseError`. A read stopped by the ratio does not
-(`over_bound`, unit test `a_streamed_entry_stays_under_both_bounds_and_names_its_key`, conformance
-case `zip-reads-an-entry-under-a-bound-it-cannot-raise.nvst`). `changes.json` has the three entries.
-No handwritten website page names `Core\Zip` or the limits. Only generated data does.
-`site --check stale` and `changes` are green.
+Every stage is done, and the goal is reached. `bf4007b230` fixes the second review batch's 11
+findings and stamps them. The next commit cuts the `read`, `stream` and `extract` about.md files
+under the proofs gate's 200 words. A reader reviewed the cuts again, and their findings are fixed. It
+also adds the questions of the `stream` and `Core\Zip\Chunks` pages, renders the rulebook and the
+website data, and applies rustfmt.
 
-Stage 7's review ran over all 19 texts `bun nv site --review` listed, in two reader batches.
-`eef14187e5` fixes every finding of the `Core\Zip::stream` batch (8 texts) and stamps them.
-The other 11 texts are reviewed but not fixed or stamped. Their findings are below.
-
-`Core\Zip\Chunks` gets no page under `docs/reference/core/`: that page is optional
-(`rule:core-api/reference-card`), and `Core\Zip` itself has none. Its card is in the registry.
+The close is green: a build, clippy, the four conformance cases by name
+(`zip-extract-writes-an-entry-larger-than-the-held-ceiling`, `zip-extract-leaves-no-cut-off-file`,
+`zip-stream-gives-one-entry-as-chunks`, `zip-reads-an-entry-under-a-bound-it-cannot-raise`), and
+`bun nv close --goal zip-streams-large-entries`. The zero-growth suites were not run. The full gate
+runs at a later goal on the chain.
 
 The nightly reds of run `50262283050` are answered. The run tested `b0e86ef59c`. That commit is
 older than `4e44743ab8`, which bounds the Windows `start_cost` cold code call and is in HEAD. The
-macOS step is the backlog's `zero_growth` line.
+macOS step is the `zero_growth` line, now in `zip-writer`'s backlog.
 
 ### Next
 
-Stage 7, item 1: fix these findings, then `bun nv site --review --stamp` each key. Stamp the stale
-keys of any `about.md` or `help:` key that you edit again (`bun nv site --stamp`). Do not run the
-review again. A finding is a pointer to check:
-
-- `docs/examples/core/Zip/extract/about.md`: name `$maxBytes` and `$maxRatio`, not "the third and
-  fourth arguments". Explain the ratio where it first appears. "the files before it stay" should say
-  that files already written stay on disk. "It gets its name only when…" has no clear subject.
-- `help:Core\Zip::extract` (`EXTRACT_DOC` in `zip.rs`): "The whole archive is checked before any
-  byte is written" should say *names* are checked, because limits throw later. Rewrite "because Novis
-  reads the directories above a name…", the "safety checks of this class throw…" sentence and "It can
-  be lower than" (the subject is unclear). Use `Core\Zip::entries` in place of a bare `entries`.
-- `tests/hostile/core/Zip/extract/02-…`: say where the 4 MiB limit comes from. Step 2 should say
-  that the call passes a larger value and the server limit applies. Make the "five more times" line
-  a full sentence. Replace "low byte first", as the stream attack now does.
-- `docs/examples/core/Zip/read/about.md`: rewrite the ratio sentence ("the most bytes for each
-  byte…") in the same way as `stream/about.md`. Make clear that the upload is the archive. Explain
-  "tainted bytes" with a reason.
-- `help:Core\Zip::read`: "like the names" refers to text the reader cannot see.
-- `docs/examples/config/limits-max_decompressed_streamed/01-…nvs`: say "the `foreach` loop". Replace
-  "low byte first".
-- `…/limits-max_decompressed_streamed/about.md`: say what `limits.max_decompressed` and
-  `limits.max_decompression_ratio` are. Say how the spreadsheet reader streams a large sheet. Drop
-  "**Good to know:**".
-- `help:directive:limits.max_decompressed_streamed`: name `nvs.toml` as the server's configuration
-  file. "a spreadsheet that is read as a stream" is unclear.
-- `tests/hostile/config/limits-max_decompressed_streamed/01-…`: "keys that are almost the same" is
-  odd. Say what "every write" is. The file name's "by another name" is an idiom. Leave it, because
-  renaming the file moves its proofs.
-- `help:tools:config/limits-and-limits-hard`: this is the largest text. Its sentences pass 25 words
-  (the `cpu_time` row and the "A request that needs more — a large report —…" sentence). Dashes join
-  sentences. It also uses "rather than", "asks", "answer different questions", "fires", "parked",
-  "burns", "tier", "isolate", "octet", "the other half of the same bound" and "In this build". Find
-  its source with `bun nv brief --where limits-and-limits-hard`.
-- `changes.json`'s `extract` entry: "A file that stops part way" should name the cause, such as a
-  limit or a wrong checksum.
-
-Then `bun nv site --check review` is green. Tick stage 5's last item and stage 7's first, and set
-stage 5 `done`. Then stage 7's close: a build, clippy, this goal's tests by name, and
-`bun nv close --goal zip-streams-large-entries`. Red until then: `proofs` (the `reviewed` column)
-and `site --check review`. The zero-growth suites were not run.
+Nothing. The goal is reached, and its file is deleted when the loop retires it. Every decision it
+records is in `rule:core-classes/decompression-bound`, `rule:core-classes/spreadsheet-reads-as-a-stream`
+and the module doc of `crates/nvs-stdlib/src/zip.rs`. If the full gate at a later goal goes red in
+`zip.rs` tests, the `rustfmt` change to its test module is the only code change in this session.
 
 ### Backlog
 
-- `benches/members/core/Zip/stream.scale.nvs` ramps from 64 KiB to 1 MiB (one chunk to sixteen),
-  and `--record-perf` still reports `growth: flat`, as it did at 1 to 16 KiB. Linear in chunks is
-  what `stream` should show. Check whether the ramp's counts see the `foreach` steps inside
-  `Bench::run`, or only the call (`tools/nv/` `--record-perf`'s growth reading).
-
-- macOS nightly: `zero_growth`'s `every_request_kind_grows_nothing` stepped 3,283 bytes once on the
-  HTTP client kind, readings `[2024326, 2024326, 2024326, 2024326, 2027609]`
-  (`crates/nvs-cli/tests/zero_growth.rs:522`, run `50262283050`). Four equal readings and then one
-  step is a single event, not a trend. The peer answers `Connection: close`, so the pool keeps
-  nothing, and `crates/nvs-stdlib/src/http/` makes nothing on first use. If it recurs, take a
-  `blocks` build's report on macOS (`Served::report`), which names the thread and site that grew.
-  This line moved here from `left-out-routes`, whose file is deleted.
+Both lines moved to `zip-writer`'s backlog: the `stream.scale.nvs` growth reading, and the macOS
+`zero_growth` step.

@@ -390,3 +390,16 @@ Stage 1 from its first item. The checks name cases and proofs that do not exist 
 until stages 2, 4, 5 and 6 write them.
 
 ### Backlog
+
+- `benches/members/core/Zip/stream.scale.nvs` ramps from 64 KiB to 1 MiB (one chunk to sixteen),
+  and `--record-perf` still reports `growth: flat`, as it did at 1 to 16 KiB. Linear in chunks is
+  what `stream` should show. Check whether the ramp's counts see the `foreach` steps inside
+  `Bench::run`, or only the call (`tools/nv/` `--record-perf`'s growth reading). This goal's stage 7
+  benches use the same ramp. Moved here from `zip-streams-large-entries`, whose file is deleted.
+- macOS nightly: `zero_growth`'s `every_request_kind_grows_nothing` stepped 3,283 bytes once on the
+  HTTP client kind, readings `[2024326, 2024326, 2024326, 2024326, 2027609]`
+  (`crates/nvs-cli/tests/zero_growth.rs:522`, run `50262283050`). Four equal readings and then one
+  step is a single event, not a trend. The peer answers `Connection: close`, so the pool keeps
+  nothing, and `crates/nvs-stdlib/src/http/` makes nothing on first use. If it recurs, take a
+  `blocks` build's report on macOS (`Served::report`), which names the thread and site that grew.
+  Moved here from `zip-streams-large-entries`.
