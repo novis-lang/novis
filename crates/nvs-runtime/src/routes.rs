@@ -923,10 +923,14 @@ impl Redirect<'_> {
     /// The `Location` of the `308`: `mount`, the current path filled with the
     /// segments as they arrived, and `?query` when `query` is not empty.
     ///
-    /// Nothing is decoded, so the value starts with `/`, names no host and is
-    /// made only of bytes the request line already carried.
+    /// Nothing is decoded, so the value is made only of bytes the request line
+    /// already carried. [`fill_raw`] and [`write_raw`] match no request whose
+    /// path would start `//` or `/\`, or carry a `\` or a control byte, so the
+    /// value starts with one `/` and names no host.
     #[must_use]
     pub fn location(&self, mount: &str, query: &str) -> String {
+        // A mount at the root may arrive as `/`, which would write `//`.
+        let mount = mount.trim_end_matches('/');
         let mut out = String::with_capacity(mount.len() + self.path.len() + query.len() + 1);
         out.push_str(mount);
         out.push_str(&self.path);
@@ -957,7 +961,7 @@ fn fill_raw<'s>(segments: &'s [Seg], request: &[&str]) -> Option<Captured<'s>> {
             }
             Seg::One(name) => {
                 let text = *request.get(index)?;
-                if text.is_empty() {
+                if text.is_empty() || !location_safe(text) {
                     return None;
                 }
                 filled.push((name, text.to_owned()));
@@ -967,13 +971,16 @@ fn fill_raw<'s>(segments: &'s [Seg], request: &[&str]) -> Option<Captured<'s>> {
                 None => {}
                 Some(&"") => index += 1,
                 Some(&text) => {
+                    if !location_safe(text) {
+                        return None;
+                    }
                     filled.push((name, text.to_owned()));
                     index += 1;
                 }
             },
             Seg::Rest(name) => {
                 let joined = request.get(index..)?.join("/");
-                if joined.is_empty() {
+                if joined.is_empty() || !location_safe(&joined) {
                     return None;
                 }
                 filled.push((name, joined));
@@ -1017,7 +1024,20 @@ fn write_raw(to: &[Seg], filled: &Captured<'_>) -> Option<String> {
     if out.is_empty() {
         out.push('/');
     }
+    // A browser reads `//host` and `/\host` as another site. A capture first
+    // in `to` with an empty piece of a rest capture could still write that.
+    if out.starts_with("//") || out.starts_with("/\\") {
+        return None;
+    }
     Some(out)
+}
+
+/// Whether a raw capture may be copied into a `Location`. A browser reads a
+/// `\` as a `/` and drops a tab or a line ending, so `/\host` and `/<tab>\host`
+/// would name another site. Such a request is not redirected: the table missed
+/// it, so it gets the answer any unclaimed path gets.
+fn location_safe(raw: &str) -> bool {
+    !raw.bytes().any(|byte| byte == b'\\' || byte < 0x20 || byte == 0x7f)
 }
 
 /// Every index `prefixes` hangs at the nodes `request`'s leading pieces reach,
@@ -1977,6 +1997,7 @@ mod tests {
     /// `rule:routing/a-moved-route-redirects`: the route table never answers
     /// with an old path, and an old path is found only where no route claims
     /// the request.
+    // covers: lang:attributes/core-route-moved-an-old-path-that-redirects
     #[test]
     fn a_moved_row_matches_only_after_a_miss() {
         let routes = moved_table();
@@ -2007,6 +2028,40 @@ mod tests {
             .match_moved("GET", "/old-files/a/b%20c.png")
             .expect("an old path");
         assert_eq!(rest.location("", ""), "/files/a/b%20c.png");
+    }
+
+    /// A browser reads `\` as `/` and drops a tab, so a capture with either, or
+    /// a rest capture with an empty piece first in `to`, would name another
+    /// site. Such a request is not redirected.
+    #[test]
+    fn a_moved_location_never_names_another_site() {
+        let moved = |verb: &str, from: &str, to: &str| super::Moved {
+            verb: verb.to_owned(),
+            from: from.to_owned(),
+            to: to.to_owned(),
+            handler: "App\\Pages::show".to_owned(),
+        };
+        let routes = Routes::new(vec![]).with_moved(vec![
+            moved("Get", "/old/{name}", "/{name}"),
+            moved("Get", "/files/{path...}", "/{path...}"),
+        ]);
+        for path in [
+            "/old/\\evil.example",
+            "/old/\\\\evil.example",
+            "/old/\t\\evil.example",
+            "/files/\\evil.example",
+            "/files//evil.example",
+        ] {
+            assert!(routes.match_moved("GET", path).is_none(), "{path:?}");
+        }
+        let encoded = routes
+            .match_moved("GET", "/old/%5Cevil.example")
+            .expect("an old path");
+        assert_eq!(encoded.location("", ""), "/%5Cevil.example");
+        let plain = routes.match_moved("GET", "/files/a/b").expect("an old path");
+        assert_eq!(plain.location("", ""), "/a/b");
+        // A mount at the root written `/` adds no second `/`.
+        assert_eq!(plain.location("/", ""), "/a/b");
     }
 
     /// `Location` starts with the prefix the mount stripped.

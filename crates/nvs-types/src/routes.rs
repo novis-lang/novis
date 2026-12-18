@@ -2522,7 +2522,7 @@ fn collect_route(
         };
         let mut diag = Diagnostic::error(
             code::E_ROUTE_INCOMPLETE,
-            format!("this `#[Route]` on `{handler}` gives no {missing}"),
+            format!("this `#[Route]` on `{handler}` needs {missing}"),
         )
         .with_primary(attr.span, "not enough to build a route")
         .with_help(
