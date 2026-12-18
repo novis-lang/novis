@@ -886,6 +886,121 @@ fn read(dir: &Path, path: &str) -> String {
     fs::read_to_string(dir.join(path)).unwrap_or_else(|err| panic!("{path}: {err}"))
 }
 
+/// A second entry point whose `autoload` line gives `src` a `routePath`
+/// template, so a filled path follows it.
+const ADMIN: &str = "<?nvs\nautoload('../src', {prefix: 'Shop', code: true, routes: true, \
+                     routePath: '/shop/{class:snake}/{params}/{method}'});\n";
+
+/// A controller with two routes that have no `path` and one that has its own.
+const ORDER_ITEMS: &str = "<?nvs\nnamespace Shop;\n\nclass OrderItemController {\n    \
+                           #[Core\\Route(method: Core\\Http\\Method::Get)]\n    \
+                           #[Core\\Access(allow: Core\\Audience::Public)]\n    \
+                           public function show(uint $id): string {\n        return \"\";\n    }\n\n    \
+                           #[Core\\Route(method: Core\\Http\\Method::Get)]\n    \
+                           #[Core\\Access(allow: Core\\Audience::Public)]\n    \
+                           public function index(): string {\n        return \"\";\n    }\n\n    \
+                           #[Core\\Route(path: '/custom/{id}', method: Core\\Http\\Method::Post)]\n    \
+                           #[Core\\Access(allow: Core\\Audience::Public)]\n    \
+                           public function update(uint $id): string {\n        return \"\";\n    }\n}\n";
+
+/// The `Shop` project with [`ADMIN`] and [`ORDER_ITEMS`].
+fn routed(name: &str) -> nvs_repo::Scratch {
+    project(
+        name,
+        &[
+            ("public/admin.nvs", ADMIN),
+            ("src/OrderItemController.nvs", ORDER_ITEMS),
+        ],
+    )
+}
+
+// covers: tools:cli/nvs-code
+#[test]
+fn fill_paths_writes_every_missing_path() {
+    let dir = routed("fill-paths");
+    let (out, err, ok) = code(&dir, &["fill-paths"]);
+    assert!(ok, "{out}{err}");
+    let filled = read(&dir, "src/OrderItemController.nvs");
+    assert!(
+        filled.contains(r#"#[Core\Route(path: "/shop/order_item/{id}/show", method:"#),
+        "{filled}"
+    );
+    assert!(
+        filled.contains(r#"#[Core\Route(path: "/shop/order_item", method:"#),
+        "{filled}"
+    );
+    assert!(
+        out.contains("src/OrderItemController.nvs  2 edits\n"),
+        "{out}"
+    );
+    let (_, err, ok) = run(&dir, "check", &["public/admin.nvs"]);
+    assert!(ok, "the filled project checks: {err}");
+}
+
+// covers: tools:cli/nvs-code
+#[test]
+fn fill_paths_leaves_a_written_path_alone() {
+    let dir = routed("fill-paths-written");
+    let (out, err, ok) = code(&dir, &["fill-paths", "src"]);
+    assert!(ok, "{out}{err}");
+    let filled = read(&dir, "src/OrderItemController.nvs");
+    assert!(
+        filled.contains(r"#[Core\Route(path: '/custom/{id}', method: Core\Http\Method::Post)]"),
+        "{filled}"
+    );
+    assert_eq!(filled.matches("path:").count(), 3, "{filled}");
+    // A second run finds no route without a path and changes nothing.
+    let (again, err, ok) = code(&dir, &["fill-paths", "src"]);
+    assert!(ok, "{err}");
+    assert_eq!(again, "", "{again}");
+    assert_eq!(read(&dir, "src/OrderItemController.nvs"), filled);
+}
+
+// covers: tools:cli/nvs-code
+#[test]
+fn fill_paths_dry_run_writes_nothing() {
+    let dir = routed("fill-paths-dry");
+    let before = files(&dir);
+    let (out, err, ok) = code(
+        &dir,
+        &["fill-paths", "src/OrderItemController.nvs", "--dry-run"],
+    );
+    assert!(ok, "{out}{err}");
+    assert!(
+        out.contains(r#"-> path: "/shop/order_item/{id}/show", "#),
+        "{out}"
+    );
+    assert_eq!(out.lines().count(), 2, "{out}");
+    assert_eq!(files(&dir), before);
+    assert_eq!(read(&dir, "src/OrderItemController.nvs"), ORDER_ITEMS);
+}
+
+// covers: tools:cli/nvs-code
+#[test]
+fn fill_paths_json_lists_each_edit() {
+    let dir = routed("fill-paths-json");
+    let (out, err, ok) = code(&dir, &["fill-paths", "--json"]);
+    assert!(ok, "{out}{err}");
+    let answer = parsed(&out);
+    assert_eq!(answer["written"], Value::Bool(true), "{out}");
+    let edits = answer["edits"].as_array().expect("an edits list");
+    let new: Vec<&str> = edits
+        .iter()
+        .map(|edit| edit["new"].as_str().expect("a new text"))
+        .collect();
+    assert_eq!(
+        new,
+        [
+            r#"path: "/shop/order_item/{id}/show", "#,
+            r#"path: "/shop/order_item", "#
+        ],
+        "{out}"
+    );
+    for edit in edits {
+        assert_eq!(edit["old"], "", "{out}");
+    }
+}
+
 // covers: tools:cli/nvs-code
 #[test]
 fn code_rename_renames_a_method_at_every_site_and_in_its_overrides() {

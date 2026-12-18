@@ -8,8 +8,8 @@
 //! nothing about the language: it finds the project, turns a [`Site`] into a
 //! position a reader can type, escapes what the project wrote, and renders.
 //!
-//! **Only `rename`, `move`, `delete`, `extract`, `implement`, `inline`,
-//! `signature` and `order` write**, through [`planned`] and [`committed`], the one write path: it
+//! **Only `rename`, `move`, `delete`, `extract`, `implement`, `fill-paths`,
+//! `inline`, `signature` and `order` write**, through [`planned`] and [`committed`], the one write path: it
 //! writes and deletes only inside the project root, never a file of a fetched
 //! package, and only files whose bytes have not changed since this call's
 //! analysis read them. Each file is written whole or not at all. [`write_out`]
@@ -366,6 +366,29 @@ enum Command {
         #[arg(long)]
         json: bool,
     },
+    /// Write a path into every `#[Route]` that has none, and save the changed
+    /// files.
+    ///
+    /// The path comes from the `routePath` option of the `autoload` line for
+    /// the folder of the file. Without that option, the path is
+    /// `/{class}/{method}/{params}`. A route that already has a path is not
+    /// changed. This is the same change as the editor's "Fill every missing
+    /// route path in this file" action.
+    ///
+    /// The command prints one line for each changed file. If the new paths
+    /// would not compile, it prints why, changes nothing and fails.
+    FillPaths {
+        /// The files or directories to fill, as `src/UserController.nvs` or
+        /// `src`. With no path, every `.nvs` file in the project is filled.
+        paths: Vec<String>,
+        /// Print each change, and save nothing.
+        #[arg(long)]
+        dry_run: bool,
+        /// Print the changes as one JSON document. The `written` field is
+        /// `true` when the files were saved.
+        #[arg(long)]
+        json: bool,
+    },
     /// Replace a variable or a method call with its value, and save the
     /// changed files.
     ///
@@ -619,6 +642,11 @@ impl Args {
                 dry_run,
                 json,
             } => implement(&class, dry_run, json),
+            Command::FillPaths {
+                paths,
+                dry_run,
+                json,
+            } => fill_paths(&paths, dry_run, json),
             Command::Inline {
                 target,
                 dry_run,
@@ -1623,6 +1651,33 @@ pub(crate) fn implement(class: &str, dry_run: bool, json: bool) -> ExitCode {
         );
     }
     match query::implement(&project.workspace, class) {
+        Ok(rewrites) => write_out(
+            &mut project,
+            &rewrites,
+            &[],
+            &Whole::NONE,
+            None,
+            dry_run,
+            json,
+        ),
+        Err(message) => unknown(&escaped(&message), &[], json),
+    }
+}
+
+/// `nvs code fill-paths`: the editor's *Fill every missing route path in this
+/// file* over each file of `paths`, or every file of the project
+/// ([`query::fill_paths`]), written to disk through [`write_out`], or printed
+/// with `--dry-run`. A route with a written path is never changed.
+pub(crate) fn fill_paths(paths: &[String], dry_run: bool, json: bool) -> ExitCode {
+    let mut project = match Project::open() {
+        Ok(project) => project,
+        Err(code) => return code,
+    };
+    let files = match ordered_files(&project, paths) {
+        Ok(files) => files,
+        Err((message, nearest)) => return unknown(&message, &nearest, json),
+    };
+    match query::fill_paths(&project.workspace, &files) {
         Ok(rewrites) => write_out(
             &mut project,
             &rewrites,
