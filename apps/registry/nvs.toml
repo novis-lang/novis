@@ -9,6 +9,18 @@ listen = ["127.0.0.1:8140"]
 driver = "sqlite"
 path = "registry.sqlite"
 
+# A request may run for at most 10 minutes. A request that writes to the database waits for this
+# time while another request writes. Without a `wall_time`, it waits 5 seconds and then fails.
+# A publish keeps the database locked while it signs the files and sends them to the stores.
+[limits]
+wall_time = "10m"
+
+# The scripts in `jobs` have no time limit, because the daily work signs the files of every package.
+[[app]]
+root = "jobs"
+[app.limits]
+wall_time = false
+
 # A request may read `hosting.json`, which has the address of the site and the other settings
 # of this installation. It may read and write the archives in `builds`, which `nvs registry build` writes.
 # It may read and write `work`, where the registry makes and signs the public files, and `files`,
