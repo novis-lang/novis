@@ -18,7 +18,7 @@ stages:
     context: [crates/nvs-stdlib/src/byte_source.rs, crates/nvs-stdlib/src/http.rs, docs/rules/core-api/a-member-takes-the-source-the-program-holds.md]
   - id: 4
     title: "the spreadsheet reader's streamed parts count against the same key"
-    status: open
+    status: done
     context: [crates/nvs-ext/src/builtin.rs, extensions/spreadsheet/src/read/zip.rs, docs/rules/core-classes/spreadsheet-reads-as-a-stream.md]
   - id: 5
     title: the feature proofs of every new or changed member
@@ -249,11 +249,11 @@ touches paths.
 
 **Split:** none, one session.
 
-- [ ] `crates/nvs-ext/src/builtin.rs:181`: `Decompression` gains the streamed ceiling, clamped by the
+- [x] `crates/nvs-ext/src/builtin.rs:181`: `Decompression` gains the streamed ceiling, clamped by the
   host the way `bytes` is, and `cap_decompression` passes it.
-- [ ] `extensions/spreadsheet/src/read/zip.rs`: a streamed sheet stops at the streamed ceiling, and its
+- [x] `extensions/spreadsheet/src/read/zip.rs`: a streamed sheet stops at the streamed ceiling, and its
   message names the part and `[limits] max_decompressed_streamed`, in the shape its ratio message has.
-- [ ] `crates/nvs-ext/tests/spreadsheet_hostile.rs:489`: the shipped bound gains the key, and one
+- [x] `crates/nvs-ext/tests/spreadsheet_hostile.rs:489`: the shipped bound gains the key, and one
   test lowers it below a sheet's size and checks the message names it. The spreadsheet's own tests
   run by name: `cargo test --manifest-path extensions/spreadsheet/Cargo.toml`.
 
@@ -303,30 +303,35 @@ or changed `.nvs` once they end.
 
 ### State
 
-Stages 1, 2 and 3 are done. `Core\Zip::stream` returns `Core\Zip\Chunks` (`CHUNKS` in
-`crates/nvs-stdlib/src/zip.rs`), registered in `classes.rs`, `instance.rs` (handle list,
-`FREES_STATE`, dispatch roster), `registry.rs` (door row, `NEEDS_NONE`, `ITERABLES`, the `HANDLES`
-test), `added_slot.rs` and `tests/ext_world.rs`. The decode is one resumable `Inflater` over
-`flate2::Decompress`: `Budget::open`/`Budget::step` drive it, `stream_from` loops it for `read` and
-`extract`, and the walk's `Streaming` keeps it on the request. `Window`, `inflate`, `pump`, `spent`
-and `PIECE` are gone. Four new unit tests in `zip.rs` pass, with every other `zip::tests` test. The
-case `zip-stream-gives-one-entry-as-chunks.nvst` and the three extract cases pass under
-`target/debug/nvs test`. A live walk holds 179,351 bytes (`CHUNKS`' doc comment). The rule
-`zip-reads-an-entry-as-a-stream.md` now names `Core\Zip\Chunks` and says the CRC-32 is checked
-before the last chunk.
+Stages 1 to 4 are done. Stage 4: the bound a spreadsheet call crosses with
+(`wit/spreadsheet.wit`'s `decompression-bound`, the manifest's `bound` shape, `Reader.nvs` and
+`Template.nvs`) gains `maxStreamed`. `nvs_ext::builtin::Decompression` has `streamed`, which
+`crates/nvs-cli/src/extensions.rs` fills from `nvs_stdlib::streamed_decompression_ceiling`, and
+`cap_decompression` clamps `maxStreamed` for spreadsheet calls only. In the guest,
+`extensions/spreadsheet/src/read/zip.rs`'s `Part` stops past `Bound::streamed` with
+`over_streamed`, naming the part and `[limits] max_decompressed_streamed`. `Directory::whole` lifts
+that ceiling, because it stops at what the archive has left of `max_decompressed`. The new test
+`a_streamed_sheet_stops_at_the_streamed_ceiling` and the spreadsheet's own tests pass. Clippy is
+clean on the workspace and on the spreadsheet crate.
 
-The nightly reds of run `50262283050` were already answered: the Windows `start_cost` bound was
-raised by `4e44743ab8`, and the macOS step is on the backlog.
+`operators_follow_excels_precedence_and_coercion` (`extensions/spreadsheet/tests/evaluate.rs`) was
+red before this goal: it still expected `#VALUE!` for locale date text, which `2defce6c4a` made a
+coercion miss. Fixed in `96cb257659`.
+
+The nightly reds of run `50262283050` are answered: the run's head predates `4e44743ab8`, which
+raised the Windows `start_cost` bound, and the macOS step is on the backlog.
 
 ### Next
 
-Stage 4 from its first item: `Decompression` at `crates/nvs-ext/src/builtin.rs:181` gains the
-streamed ceiling, then `extensions/spreadsheet/src/read/zip.rs` and
-`crates/nvs-ext/tests/spreadsheet_hostile.rs:489`. Then stage 5: `Core\Zip\Chunks` is a new class
-and needs a reference page beside `docs/reference/core/FileTransfer-Chunks.md` (model) and whatever
-`bun nv proofs --id 'Core\Zip\Chunks'` names. Red until written: `proofs` (stage 5), and possibly a
-registry or site check that wants a page for `Core\Zip\Chunks` (stage 5 or 6). The zero-growth
-suites were not run; the gate stage runs them, and `stream`'s walk is freed by its `free` hook.
+Stage 5 from its first item, on its `**Split:**` line. `Core\Zip\Chunks` is a new class and needs a
+reference page beside `docs/reference/core/FileTransfer-Chunks.md` (model) and whatever
+`bun nv proofs --id 'Core\Zip\Chunks'` names. The spreadsheet's `readerOpen` help in
+`extensions/spreadsheet/manifest.json` changed, so `bun nv proofs --owed --goal
+zip-streams-large-entries` may name the spreadsheet reader too; pay what it names. Red until
+written: `proofs` (stage 5), and possibly a registry or site check that wants a page for
+`Core\Zip\Chunks` (stage 5 or 6). The zero-growth suites were not run; the gate stage runs them, and
+`stream`'s walk is freed by its `free` hook.
+
 ### Backlog
 
 - macOS nightly: `zero_growth`'s `every_request_kind_grows_nothing` stepped 3,283 bytes once on the
