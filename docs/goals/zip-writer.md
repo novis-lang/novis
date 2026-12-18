@@ -6,7 +6,7 @@ context: [crates/nvs-stdlib/src/zip.rs, docs/rules/core-classes/decompression-bo
 stages:
   - id: 1
     title: the rules say how a zip is written as a stream, and what a compression level is
-    status: open
+    status: done
     context: [docs/rules/core-classes/spreadsheet-writes-as-a-stream.md, docs/rules/core-api/a-member-takes-the-source-the-program-holds.md, docs/agent/doc-style.md, crates/nvs-stdlib/src/compress.rs]
   - id: 2
     title: "Core\\Compress::compress and ::compressor take a level"
@@ -242,20 +242,20 @@ sessions writes what holds it in the handoff and the next session splits it.
 
 ### 1. the rules say how a zip is written as a stream, and what a compression level is
 
-- [ ] `docs/rules/core-classes/zip-is-written-as-a-stream.md:1`: the rule, added the way
+- [x] `docs/rules/core-classes/zip-is-written-as-a-stream.md:1`: the rule, added the way
   `docs/agent/doc-style.md` says, from this file's standing decisions: the two targets, the three
   writer members, level `0` and the methods, the name checks, zip64, time and mode, the shared
   framing crate, and what it costs. Its Declined list: an
   in-memory target, `createForStream`, methods 12, 14 and 93, folder entries, a
   per-entry time, a mode, symlinks, encryption (ZipCrypto is broken, and WinZip AES is a vendor
   extension), and a `Core\Response` member for `Content-Disposition`.
-- [ ] `docs/rules/core-classes/a-compression-level-is-the-codec-s-own-number.md:1`: the level table,
+- [x] `docs/rules/core-classes/a-compression-level-is-the-codec-s-own-number.md:1`: the level table,
   the `null` default per codec, the `RuntimeError` outside a range, zstd's single level and why, and
   what a higher level costs. Its Declined list: a Novis scale such as `Fastest`/`Smallest` mapped onto
   each codec, clamping an out-of-range level, zstd `0` as uncompressed, and the C `zstd` library.
-- [ ] `crates/nvs-stdlib/src/zip.rs:1` and `crates/nvs-stdlib/src/compress.rs:1`: each module doc
+- [x] `crates/nvs-stdlib/src/zip.rs:1` and `crates/nvs-stdlib/src/compress.rs:1`: each module doc
   points to its new rule. Each is rewritten as a whole (conventions.md § *A comment*).
-- [ ] `bun nv rules --render`, then `bun nv rules --check` is green.
+- [x] `bun nv rules --render`, then `bun nv rules --check` is green.
 
 ### 2. Core\Compress::compress and ::compressor take a level
 
@@ -381,13 +381,26 @@ member's proofs as the model (`bun nv proofs --id 'Core\Zip::read'`). The sessio
 
 ### State
 
-Written by the session that found the gap. Nothing is built yet. Every design choice is above, under
-*Standing decisions*. The ones marked as the user's call are not reopened.
+Stage 1 is done. `rule:core-classes/zip-is-written-as-a-stream` and
+`rule:core-classes/a-compression-level-is-the-codec-s-own-number` are written, both `designed` and
+owned by this goal (`data/rules/core-classes/`), and `bun nv rules --check` is green. The module docs
+of `zip.rs` and `compress.rs` point to them. The level rule says the encoder's peaks at brotli 5 and
+11 and at deflate 1 and 9 are recorded in the module doc of `compress.rs`, so stage 2 writes them
+there. Stage 4 sets the zip rule's status to `shipped` once the writer exists, and stage 2 does the
+same for the level rule, each removing the `goal` key.
+
+Both nightly failures of run `50262283050` are accounted for. The Windows `start_cost` failure (`code
+refs` at 1 worker, 4.00 allocations per token, over 4) ran on `b0e86ef59c`, which predates
+`4e44743ab8`, the commit that set the bound at 4.1. The macOS `zero_growth` step is the backlog item
+below, from the same run, so it has not recurred.
 
 ### Next
 
-Stage 1 from its first item. The checks name cases and proofs that do not exist yet, and they fail
-until stages 2, 4, 5 and 6 write them.
+Stage 2 from its first item: `crates/nvs-stdlib/src/compress.rs:254` and `:282` take `?uint $level =
+null` last, and `encode` (`compress.rs`, the three `flate2::Compression::default()` calls, the brotli
+quality 5 arm and the `ruzstd` `Fastest` arm) checks it. The checks `compress-level`,
+`writer-round-trip`, `writer-names`, `download`, `proofs` and `close` stay red until stages 2, 4, 5
+and 6 write what they run.
 
 ### Backlog
 
@@ -398,7 +411,7 @@ until stages 2, 4, 5 and 6 write them.
   benches use the same ramp. Moved here from `zip-streams-large-entries`, whose file is deleted.
 - macOS nightly: `zero_growth`'s `every_request_kind_grows_nothing` stepped 3,283 bytes once on the
   HTTP client kind, readings `[2024326, 2024326, 2024326, 2024326, 2027609]`
-  (`crates/nvs-cli/tests/zero_growth.rs:522`, run `50262283050`). Four equal readings and then one
+  (`crates/nvs-test/tests/zero_growth.rs:522`, run `50262283050`). Four equal readings and then one
   step is a single event, not a trend. The peer answers `Connection: close`, so the pool keeps
   nothing, and `crates/nvs-stdlib/src/http/` makes nothing on first use. If it recurs, take a
   `blocks` build's report on macOS (`Served::report`), which names the thread and site that grew.

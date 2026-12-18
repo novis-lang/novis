@@ -1,5 +1,11 @@
 //! `Core\Compress` — the codec class, and the decompression bound that
-//! cannot be switched off (`rule:core-classes/decompression-bound`).
+//! cannot be switched off (`rule:core-classes/decompression-bound`). Every
+//! compressor here runs at its codec's default level: deflate's 6, brotli's
+//! quality 5 with a 22-bit window, and `ruzstd`'s `Fastest`. A level a program
+//! names is the codec's own number in the codec's own range
+//! (`rule:core-classes/a-compression-level-is-the-codec-s-own-number`), a
+//! designed rule whose parameter goal `zip-writer` adds, and those defaults
+//! are what a call that names no level keeps.
 //!
 //! **Why this is Tier 0 rather than a sandboxed component.** What a compressed
 //! input can do to a server is *policy*, and policy must be non-optional

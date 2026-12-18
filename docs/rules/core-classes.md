@@ -3,6 +3,8 @@
 
 # The Core classes
 
+*2 of 144 rules below are **designed** rather than shipped, and are marked where they appear.*
+
 <a id="core-classes-cli-arguments"></a>
 
 ## `Core\Cli::arguments` is how a program reads the words it was started with, at every depth
@@ -6040,6 +6042,164 @@ directory names.
   `read` with a streaming mode would be one member with two return shapes.
 
 <sub>See also [`core-classes/decompression-bound`](core-classes.md#core-classes-decompression-bound), [`security/writes-open-beneath-a-handle`](security.md#security-writes-open-beneath-a-handle), [`security/path-scope-canonicalise-then-prefix`](security.md#security-path-scope-canonicalise-then-prefix), [`programs/memory-priority`](programs.md#programs-memory-priority).</sub>
+
+<a id="core-classes-zip-is-written-as-a-stream"></a>
+
+## Core\Zip writes an archive as a stream to a file or to the browser, and every name it writes is one its reader accepts  *(designed — owned by goal zip-writer)*
+
+`rule:core-classes/zip-is-written-as-a-stream`
+
+A `Core\Zip\Writer` writes each entry as it reads it, and never holds an entry or the archive.
+**Streaming is the only way to write a zip.** Each entry is framed with a data descriptor
+(general-purpose bit 3), so the writer never knows an entry's size in advance and never seeks back,
+exactly as [`core-classes/spreadsheet-writes-as-a-stream`](core-classes.md#core-classes-spreadsheet-writes-as-a-stream) frames xlsx.
+
+**The two targets**, each a `Core\Zip` static method:
+
+| Method | Where the bytes go |
+|---|---|
+| `createForFile(#[Core\Path] string $path, uint $level = 6)` | `<path>.<16 hex>.part`, renamed to `$path` by `finish()`. A failed write or a failed `finish()` deletes the part file |
+| `createForDownload(string $name, uint $level = 6)` | The response. It sets `Content-Disposition` with `$name` and opens `Core\Response::startStream('application/zip', null, null, $name)` at once, so the headers leave before the first entry and each entry leaves as it is compressed |
+
+`createForFile` needs `fs.write` for the path's folder, as `Core\IO::open` in `Write` mode does.
+`createForDownload` needs nothing beyond a request. A download the program never finishes is cut off
+and logged through `startStream`'s `$mustEnd`, exactly as a workbook's is. A reader of the path sees
+the old file or the whole new one, never half of one. A program that needs the archive's bytes, for a
+mail attachment or `Core\Storage::put`, writes it to a file under
+`Core\IO::createTemporaryDirectory()` and passes the file.
+
+**The writer has three members.**
+
+- `add(string $name, Core\Bytes::Source|Core\Bytes::Chunks $content, ?uint $level = null): void`
+  writes one entry from any source [`core-api/a-member-takes-the-source-the-program-holds`](core-api.md#core-api-a-member-takes-the-source-the-program-holds) names.
+  A `Core\Bytes::Chunks` is read once, forward, as `Core\IO::writeStream` reads it. `$level`
+  replaces the writer's level for this entry, such as `0` for a JPEG that does not compress.
+- `finish(): uint` writes the central directory and the end record, ends the target, and returns
+  the archive's size in bytes. A second `finish()`, or an `add` after it, throws `LogicError`.
+- There is no folder entry. A folder exists in the archive because a file's name contains it.
+
+**The level is deflate's own number**, `0` to `9`
+([`core-classes/a-compression-level-is-the-codec-s-own-number`](core-classes.md#core-classes-a-compression-level-is-the-codec-s-own-number)), and one outside it throws
+`RuntimeError`. Levels `1` to `9` write deflate (method 8) through `miniz_oxide`'s compressor at that
+level. Level `0` writes:
+
+- **method 0 (stored), with the size and CRC-32 in the local header**, when `$content` is `bytes`.
+  Both are known before the entry is written, and an EPUB's or an ODF's `mimetype` entry needs
+  exactly this shape.
+- **method 8 with stored deflate blocks and a data descriptor** for every other source. A stored
+  entry with a data descriptor is legal, but a forward-only reader such as Java's `ZipInputStream`
+  cannot find its end. Stored deflate blocks cost 5 bytes per 64 KiB, and every reader takes them.
+
+**A name is judged by the reader's own predicate, before a byte of the entry is written.** The writer
+calls the one function `Core\Zip`'s reader judges a name with: no empty name, no absolute path or
+drive, no `..`, and at most `MAX_FOLDERS` folders. It adds three checks the reader cannot make on its
+own: a name already added, a name containing `\` (the separator is `/`), and a name ending in `/`.
+Each throws `RuntimeError`, the class `Core\Storage::put` throws for a bad key, with a message naming
+the entry. So every archive Novis writes is one Novis reads. A `tainted string` name is accepted,
+because it is judged. A writer that throws on a name stays usable: nothing of that entry was written.
+
+**Zip64 is written only where a field does not fit.** An archive whose offsets, sizes and entry count
+fit 32 and 16 bits has no zip64 record, so every old reader opens it. Past 65535 entries or a 4 GiB
+offset, the zip64 end record, its locator and a central-directory zip64 extra are written. An entry
+whose size is known before it is written (`bytes`, `Core\IO\File`, `Core\Request\Part`) and is at
+least `0xFFFF_0000` bytes gets a local zip64 extra and an 8-byte data descriptor, as APPNOTE 4.3.9.2
+says. A `Core\Bytes::Chunks` entry has no size in advance: when it passes `0xFFFF_0000` bytes, `add`
+throws `RuntimeError` saying to pass a file instead. Tests reach these limits through a test-only
+threshold in the framing crate, never by writing 4 GiB.
+
+**Every entry has one time, the time the writer was created.** The DOS date field carries it in UTC,
+and an extended-timestamp extra field (0x5455) carries the Unix time, so Info-ZIP, 7-Zip and macOS
+show the right time in every zone. Every entry is recorded as made on Unix with mode `0644`.
+
+**One crate frames a zip.** `crates/nvs-zip-frame` holds the local headers, the data descriptors, the
+central directory, zip64 and the stored and deflate paths. It depends on `miniz_oxide` and `crc32fast`
+alone and builds for the host and for `wasm32-wasip2`. `Core\Zip`'s writer and the spreadsheet
+component both frame through it. The spreadsheet passes its fixed 1980-01-01 time and keeps zip64 off,
+so its output bytes and [`core-classes/spreadsheet-output-is-inert`](core-classes.md#core-classes-spreadsheet-output-is-inert) do not change.
+
+**`Content-Disposition` is built in Rust in `response.rs`**, following RFC 6266 the way the
+spreadsheet's Novis `disposition` does: an ASCII `filename` with `_` for anything else, and a
+`filename*` in UTF-8. A test compares the two for the same names.
+
+The tradeoffs. **Performance:** an entry is compressed once and written once, and a download starts
+before the first entry is read. **Usability:** an export is a loop of `add` and one `finish`, from
+whatever source the program holds. **Simplicity:** one way to write, three members, and the reader's
+own name rules.
+
+- **Memory** ([`programs/memory-priority`](programs.md#programs-memory-priority)): per open writer, attributable to its request, one
+  deflate compressor reused across entries, one output block, and per entry its name plus about 40
+  bytes for its central directory row, until `finish()`. Nothing grows with the archive's total size.
+
+**Declined:**
+- **An in-memory target.** It holds the whole archive, which is the memory an export must not cost.
+  A temporary file gives a program the same bytes at a constant footprint.
+- **`createForStream`, a writer over a file the program already opened.** The two targets cover
+  every case asked for, and a third is a third set of rules for a part file and a cut-off download.
+- **Methods 12 (bzip2), 14 (LZMA) and 93 (zstd).** Windows Explorer and macOS Archive Utility do not
+  all open them, and `Core\Zip` itself does not read them.
+- **Folder entries.** A folder exists because a name contains it, and an empty folder is not a thing
+  an archive of files needs.
+- **A per-entry time.** Nobody has asked for one, and it is one more parameter on every `add`.
+- **A mode or an executable bit, and symlinks.** The reader refuses symlinks, so the writer writes
+  none, and a mode is a promise about a filesystem the archive may never reach.
+- **Encryption.** ZipCrypto is broken, and WinZip AES is a vendor extension. A program that needs a
+  sealed archive encrypts the file with `Core\Crypto`.
+- **A `Core\Response` member for `Content-Disposition`.** That is a change to the `Core` API this
+  writer does not need.
+
+<sub>See also [`core-classes/zip-reads-an-entry-as-a-stream`](core-classes.md#core-classes-zip-reads-an-entry-as-a-stream), [`core-classes/a-compression-level-is-the-codec-s-own-number`](core-classes.md#core-classes-a-compression-level-is-the-codec-s-own-number), [`core-classes/spreadsheet-writes-as-a-stream`](core-classes.md#core-classes-spreadsheet-writes-as-a-stream), [`core-classes/spreadsheet-output-is-inert`](core-classes.md#core-classes-spreadsheet-output-is-inert), [`core-api/a-member-takes-the-source-the-program-holds`](core-api.md#core-api-a-member-takes-the-source-the-program-holds), [`programs/memory-priority`](programs.md#programs-memory-priority).</sub>
+
+<a id="core-classes-a-compression-level-is-the-codec-s-own-number"></a>
+
+## A compression level is the codec's own number, checked against the codec's own range  *(designed — owned by goal zip-writer)*
+
+`rule:core-classes/a-compression-level-is-the-codec-s-own-number`
+
+A compression level is the number the codec's own tools use, checked against that codec's range. A
+programmer already knows these numbers from `gzip -9`, `brotli -q 11` and `zstd -1`, so a level is
+that number and never a Novis scale mapped onto each codec. `Core\Compress` and `Core\Zip` share this
+one rule.
+
+| Codec | Range | Default (`null`) |
+|---|---|---|
+| `Gzip`, `Zlib`, `Deflate` | `0` to `9` | `6` |
+| `Brotli` | `0` to `11` | `5`, with a 22-bit window |
+| `Zstd` | `1` | `1` |
+
+- `Core\Compress::compress(..., Codec $codec, ?uint $level = null)` and
+  `Core\Compress::compressor(Codec $codec, ?uint $level = null)` take the level last, so every
+  existing call compiles and writes the same bytes: each default is the level the codec ran at
+  before the parameter existed. A compressor keeps its level in one more slot.
+- `Core\Zip`'s level is deflate's range ([`core-classes/zip-is-written-as-a-stream`](core-classes.md#core-classes-zip-is-written-as-a-stream)).
+- **A level outside its codec's range throws `RuntimeError`** naming the codec and the range.
+  Clamping would give a program a level it did not ask for.
+- **Brotli's window stays 22 bits at every level**, so the level moves only the encoder's work and
+  never the size of the window a decoder must hold.
+
+**Zstd takes only `1`.** `ruzstd` is the Rust encoder this class uses, and its newest release
+implements `Uncompressed` and `Fastest` only; `Default`, `Better` and `Best` are marked
+unimplemented. `1` is `Fastest`. When `ruzstd` implements more levels, the range grows and no call
+changes. `0` is not `Uncompressed`: in the reference tool `0` means the default level, and the same
+number must not mean the opposite here.
+
+**What a higher level costs.** A higher level is slower to encode: brotli 11 is about ten times
+slower than brotli 5, for a few percent of size. That is the program's choice per call. Compression
+already polls the request's deadline, so a slow level ends at the deadline like any other work. The
+encoder's peak memory at brotli 5 and 11 and at deflate 1 and 9 is measured where the level is built
+and recorded in `crates/nvs-stdlib/src/compress.rs`'s module doc, its owner
+([`programs/memory-priority`](programs.md#programs-memory-priority)).
+
+**Declined:**
+- **A Novis scale such as `Fastest` and `Smallest`, mapped onto each codec.** It is a second
+  vocabulary a programmer has to translate, and the mapping hides which codec level they get.
+- **Clamping an out-of-range level.** A program asking for brotli 12 or gzip 11 has a bug, and a
+  clamp hides it.
+- **Zstd `0` as uncompressed.** The reference tool reads `0` as the default level.
+- **The C `zstd` library for its full range of levels.** It stays declined for the security reason
+  the workspace `Cargo.toml` gives beside `ruzstd`: a zstd frame reaching Novis is untrusted input,
+  and the C library has a history of out-of-bounds reads.
+
+<sub>See also [`core-classes/decompression-bound`](core-classes.md#core-classes-decompression-bound), [`core-classes/zip-is-written-as-a-stream`](core-classes.md#core-classes-zip-is-written-as-a-stream), [`programs/memory-priority`](programs.md#programs-memory-priority).</sub>
 
 <a id="core-classes-image-pipeline"></a>
 
