@@ -9,7 +9,9 @@
 // lowering its N moves no count. A bench too small to ramp has its totals from one `nvs run --count`
 // divided by N. The counts are the same on every machine. The clock is the fastest of `--reps` timed runs, with the empty program's fastest run
 // subtracted, and `ratio` divides it by the calibration program's cost per iteration, measured in the same
-// sweep. A bench's `// bench:` lines say what it expects, and a record whose figures miss them is not
+// sweep. A program and the empty program it is compared with are timed in turns, one run of each, so
+// a load that comes and goes on the machine reaches both fastest runs alike (`timeInTurns`).
+// A bench's `// bench:` lines say what it expects, and a record whose figures miss them is not
 // written unless the bench carries a `proof: gap` marker: the record then carries the findings.
 //
 // The growth is judged by `scaling.ts`'s `growthOf`, the ramp's one home: a bench whose cost per
@@ -72,19 +74,28 @@ export const firstLine = (text: string) => text.trim().split(/\r?\n/).find((l) =
 /** What `recordPerf` is measuring now, which the progress text starts with: `calibrating`, `feature 3/12`. */
 let measuring = "";
 
-/** (the fastest, the median) of `reps` runs, in nanoseconds. The fastest is the figure, and the median
- * rides beside it so a later delta can be read against the spread it was taken in. */
-async function timeProgram(nvs: string, path: string, reps: number, config?: string): Promise<[number, number]> {
-  const spent: number[] = [];
+/** A program run `timeInTurns` takes: its path, and the `nvs.toml` it runs under if not the root's. */
+type Timed = { path: string; config?: string };
+
+/** (the fastest, the median) of `reps` runs of each program, in nanoseconds, taken in turns: one run of
+ * each, `reps` times over. The fastest is the figure, and the median rides beside it so a later delta
+ * can be read against the spread it was taken in. Timed one after the other, a figure and its floor see different loads, and on
+ * a machine whose other builds come and go the empty program's fastest run landed above the unit's. */
+async function timeInTurns(nvs: string, programs: Timed[], reps: number): Promise<[number, number][]> {
+  const spent: number[][] = programs.map(() => []);
   for (let i = 0; i < reps; i++) {
-    progress(`proofs perf: ${measuring}, ${path}, run ${i + 1}/${reps}`);
-    const out = await spawnProof(config ? [nvs, "run", "--config", config, path] : [nvs, "run", path], path, TIMEOUT_MS);
-    spent.push(out.ms * 1e6);
-    if (out.timedOut) throw new PerfError(`${path} timed out after ${TIMEOUT_MS / 1000}s`);
-    if (out.code !== 0) throw new PerfError(`${path} exited ${out.code}: ${firstLine(out.stderr)}`);
+    for (const [j, p] of programs.entries()) {
+      progress(`proofs perf: ${measuring}, ${p.path}, run ${i + 1}/${reps}`);
+      const out = await spawnProof(p.config ? [nvs, "run", "--config", p.config, p.path] : [nvs, "run", p.path], p.path, TIMEOUT_MS);
+      if (out.timedOut) throw new PerfError(`${p.path} timed out after ${TIMEOUT_MS / 1000}s`);
+      if (out.code !== 0) throw new PerfError(`${p.path} exited ${out.code}: ${firstLine(out.stderr)}`);
+      spent[j]!.push(out.ms * 1e6);
+    }
   }
-  spent.sort((a, b) => a - b);
-  return [spent[0]!, spent[Math.floor(spent.length / 2)]!];
+  return spent.map((s) => {
+    s.sort((a, b) => a - b);
+    return [s[0]!, s[Math.floor(s.length / 2)]!];
+  });
 }
 
 /** `rule:testing/bench-counters`'s four totals for one run of `path`. One run, because the answer is the
@@ -120,8 +131,7 @@ async function calibrate(nvs: string, reps: number): Promise<[number, number]> {
   const baseline = `${CALIBRATION}/baseline.nvs`;
   const unit = `${CALIBRATION}/unit.nvs`;
   for (const p of [baseline, unit]) if (!existsSync(abs(p))) throw new PerfError(`the calibration program ${p} is missing`);
-  const [floor] = await timeProgram(nvs, baseline, reps);
-  const [unitTotal] = await timeProgram(nvs, unit, reps);
+  const [[floor], [unitTotal]] = (await timeInTurns(nvs, [{ path: baseline }, { path: unit }], reps)) as [[number, number], [number, number]];
   const unitNs = (unitTotal - floor) / iterationsOf(unit);
   if (unitNs < MIN_UNIT_NS) {
     throw new PerfError(
@@ -133,24 +143,17 @@ async function calibrate(nvs: string, reps: number): Promise<[number, number]> {
   return [floor, unitNs];
 }
 
-/** The floor a bench's own figure is taken against. `spawnProof` runs a bench beside an `nvs.toml`
- * under that file, which skips the repository's root `nvs.toml` the empty program reads at start-up,
- * so such a bench starts faster than `floor` and a small one reads 0. The empty program is timed
- * once per such file, under it, and `floors` keeps each for the sweep. */
-async function floorFor(nvs: string, bench: string, reps: number, floor: number, floors: Map<string, number>): Promise<number> {
+/** The empty program as a bench's floor runs. `spawnProof` runs a bench beside an `nvs.toml` under that
+ * file, which skips the repository's root `nvs.toml` the empty program reads at start-up, so such a
+ * bench starts faster than the root's floor and a small one reads 0. Its floor runs under that file. */
+function floorOf(bench: string): Timed {
   const config = `${dirname(bench)}/nvs.toml`;
-  if (!existsSync(abs(config))) return floor;
-  let own = floors.get(config);
-  if (own === undefined) {
-    [own] = await timeProgram(nvs, `${CALIBRATION}/baseline.nvs`, reps, config);
-    floors.set(config, own);
-  }
-  return own;
+  return existsSync(abs(config)) ? { path: `${CALIBRATION}/baseline.nvs`, config } : { path: `${CALIBRATION}/baseline.nvs` };
 }
 
 /** One feature's figures, and every way they fall short of what its bench declared. `ramp` is how its
- * growth is ramped. */
-async function measureOne(nvs: string, bench: string, reps: number, floor: number, base: Record<string, number>, ramp: RampOptions): Promise<[Rec, string[]]> {
+ * growth is ramped. The bench's floor is timed in turns with it, so both see the same load. */
+async function measureOne(nvs: string, bench: string, reps: number, base: Record<string, number>, ramp: RampOptions): Promise<[Rec, string[]]> {
   // The growth, by `scaling.ts`'s ramp, which is that tool's to define. It runs first because callgrind
   // may lower the bench's `iterations`, and the figures are then taken at the new N. It is imported
   // when it runs because it imports this module's counting run in turn.
@@ -159,10 +162,9 @@ async function measureOne(nvs: string, bench: string, reps: number, floor: numbe
   // A bench with no `// bench: complexity` line fails its proof.
   const growth = await growthOf(bench, ramp, true);
   const iters = iterationsOf(bench);
-  const [total, median] = await timeProgram(nvs, bench, reps);
+  const [[total, median], [floor]] = (await timeInTurns(nvs, [{ path: bench }, floorOf(bench)], reps)) as [[number, number], [number, number]];
   // A bench whose fastest run is not above the empty program's measured the machine's load, not its
-  // work: a floor taken while something else had the CPU sits above every run of a bench that does a
-  // few milliseconds of work. Its figure would read 0 ns, so it is refused, as the calibration is.
+  // work. Its figure would read 0 ns, so it is refused, as the calibration is.
   if (total <= floor) {
     throw new PerfError(
       `${bench}'s fastest run (${fixed(total / 1e6, 1)} ms) is not above the empty program's (${fixed(floor / 1e6, 1)} ms), so it measured nothing. ` +
@@ -204,7 +206,7 @@ async function measureOne(nvs: string, bench: string, reps: number, floor: numbe
   // timing's resolution, not a figure, and the ratio is then null: JSON has no infinity to write.
   const twin = bench.replace(/\.nvs$/, ".twin.nvs");
   if (existsSync(abs(twin))) {
-    const [twinTotal] = await timeProgram(nvs, twin, reps);
+    const [[twinTotal]] = (await timeInTurns(nvs, [{ path: twin }], reps)) as [[number, number]];
     const twinNs = Math.max(0, (twinTotal - floor) / iterationsOf(twin));
     Object.assign(fig, { twin_ns_per_op: round(twinNs, 3), twin_ratio: twinNs > 0 ? round(nsPerOp / twinNs, 3) : null });
   }
@@ -298,12 +300,11 @@ export async function recordPerf(out: string[], nvs: string, entries: Entry[], p
   const isDirty = (await dirty()).length > 0;
   const binary = createHash("sha1").update(readFileSync(nvs)).digest("hex").slice(0, 12);
   const print = (line: string) => console.log(line);
-  let floor: number;
   let unitNs: number;
   let base: Record<string, number>;
   try {
     measuring = "calibrating";
-    [floor, unitNs] = await calibrate(nvs, opts.reps);
+    [, unitNs] = await calibrate(nvs, opts.reps);
     base = await countProgram(nvs, `${CALIBRATION}/baseline.nvs`);
   } catch (e) {
     if (!(e instanceof PerfError)) throw e;
@@ -317,7 +318,6 @@ export async function recordPerf(out: string[], nvs: string, entries: Entry[], p
   let failed = 0;
   let skipped = 0;
   let dropped = 0;
-  const floors = new Map<string, number>();
   const { DEFAULT_WSL_NVS } = await import("../cmd/scaling.ts");
   const ramp: RampOptions = { nvs, reps: RAMP_REPS, wslNvs: DEFAULT_WSL_NVS, callgrind: opts.callgrind, scratch: abs(`.agent-tmp/proofs-growth-${process.pid}`) };
   try {
@@ -333,7 +333,7 @@ export async function recordPerf(out: string[], nvs: string, entries: Entry[], p
       let fig: Rec;
       let findings: string[];
       try {
-        [fig, findings] = await measureOne(nvs, bench, opts.reps, await floorFor(nvs, bench, opts.reps, floor, floors), base, ramp);
+        [fig, findings] = await measureOne(nvs, bench, opts.reps, base, ramp);
       } catch (err) {
         if (!(err instanceof PerfError)) throw err;
         failed++;
