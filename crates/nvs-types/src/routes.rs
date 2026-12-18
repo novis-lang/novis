@@ -124,6 +124,7 @@ use crate::{ConstArg, Ctx, Env, span_text};
 // variant moves `crate::record::FORMAT`.
 crate::record::codec_struct!(RouteTable {
     rows,
+    moved,
     dispatches,
     schemes,
     scheme_names,
@@ -150,6 +151,13 @@ crate::record::codec_struct!(Route {
     errors,
     example,
     operation_id,
+    span,
+});
+crate::record::codec_struct!(MovedRoute {
+    verb,
+    from,
+    path,
+    handler,
     span,
 });
 crate::record::codec_struct!(DispatchSite { span, responds });
@@ -222,6 +230,7 @@ const PATH: &str = "path";
 const METHOD: &str = "method";
 const NAME: &str = "name";
 const SLOTTED: &str = "slotted";
+const FROM: &str = "from";
 
 const ALLOW: &str = "allow";
 const CSRF: &str = "csrf";
@@ -276,6 +285,11 @@ pub(crate) const OPTIONS: &[(&str, OptionTy)] = &[
     (METHOD, OptionTy::Enum(METHOD_ENUM)),
     (SLOTTED, OptionTy::Bool),
 ];
+
+/// `#[Core\Route\Moved(from: string)]` — `rule:routing/a-moved-route-redirects`'
+/// roster. `from` is required, which the roster cannot say, so
+/// [`collect_moved`] reports its absence.
+pub(crate) const MOVED_OPTIONS: &[(&str, OptionTy)] = &[(FROM, OptionTy::Str)];
 
 /// `#[Access(allow: mixed, csrf?: bool)]` — `rule:attributes/access-payload`'s own spelling, and
 /// the one roster here whose required field the roster itself cannot mark.
@@ -550,6 +564,27 @@ pub struct Route {
     pub span: Span,
 }
 
+/// One old path of a route, for one verb: a `#[Core\Route\Moved]` the
+/// method's `#[Route]`s accepted (`rule:routing/a-moved-route-redirects`).
+///
+/// One row per verb of the method, so the duplicate check of [`check_table`]
+/// keys a moved row exactly as it keys a route row. A program that compiles
+/// has no moved row with the verb and shape of a route row or of another
+/// moved row, so a request matches one row at most.
+#[derive(Clone, Debug)]
+pub struct MovedRoute {
+    /// The verb, as [`Route::verb`] spells it.
+    pub verb: String,
+    /// The old path, as written in `from`, admitted by [`parse_path`].
+    pub from: String,
+    /// The method's current path, as [`Route::path`] has it.
+    pub path: String,
+    /// The method, as [`Route::handler`] renders it.
+    pub handler: String,
+    /// The whole `#[Core\Route\Moved]`.
+    pub span: Span,
+}
+
 /// One entry of `rule:attributes/api-adds-and-cannot-contradict`'s `errors`: a response the declared return type cannot state, as the two
 /// halves `#[Api]` writes it with.
 #[derive(Clone, Debug)]
@@ -793,6 +828,8 @@ pub struct EnumCapture {
 #[derive(Clone, Debug, Default)]
 pub struct RouteTable {
     rows: Vec<Route>,
+    /// Every accepted `#[Core\Route\Moved]`, one row per verb, in load order.
+    moved: Vec<MovedRoute>,
     dispatches: Vec<DispatchSite>,
     /// Every `#[Api\Scheme]` [`collect_scheme`] accepted, in load order.
     schemes: Vec<ApiScheme>,
@@ -940,6 +977,7 @@ impl RouteTable {
     pub(crate) fn absorb(&mut self, part: Self) {
         let Self {
             rows,
+            moved,
             dispatches,
             schemes,
             scheme_names,
@@ -948,6 +986,7 @@ impl RouteTable {
             calls,
         } = part;
         self.rows.extend(rows);
+        self.moved.extend(moved);
         self.dispatches.extend(dispatches);
         self.schemes.extend(schemes);
         self.scheme_names.extend(scheme_names);
@@ -976,9 +1015,21 @@ impl RouteTable {
         &self.rows
     }
 
-    /// Keeps the first `len` rows and drops the rest.
-    pub(crate) fn truncate(&mut self, len: usize) {
-        self.rows.truncate(len);
+    /// Every moved row, in load order.
+    #[must_use]
+    pub fn moved(&self) -> &[MovedRoute] {
+        &self.moved
+    }
+
+    /// How many route rows and moved rows the table has, for [`Self::truncate`].
+    pub(crate) fn counts(&self) -> (usize, usize) {
+        (self.rows.len(), self.moved.len())
+    }
+
+    /// Keeps the rows and moved rows [`Self::counts`] counted, and drops the rest.
+    pub(crate) fn truncate(&mut self, len: (usize, usize)) {
+        self.rows.truncate(len.0);
+        self.moved.truncate(len.1);
     }
 
     /// Every declared security scheme, in load order. The emitter sorts them
@@ -1097,9 +1148,166 @@ pub(crate) fn check_class_routes(
             returns_value: returns_value(m, class, env),
             api: api.as_ref(),
         };
+        let first_row = env.routes.rows.len();
         for attr in routes {
             collect_route(attr, &handler, access, ctx, env);
         }
+        collect_moved(m, first_row, ctx, env);
+    }
+}
+
+/// `rule:routing/a-moved-route-redirects`' old paths of one method: each
+/// `#[Core\Route\Moved]` it carries, held to the route rows the method just
+/// added from `first_row` on, and pushed as one [`MovedRoute`] per verb.
+///
+/// Asked only where the method's routes built a row. A route refused for its
+/// path has no current path to compare with, and its own error comes first.
+/// Each check reports at the moved attribute and names the route's path.
+fn collect_moved(m: &MethodMember, first_row: usize, ctx: &Ctx<'_>, env: &mut Env<'_>) {
+    let moved: Vec<&Attribute> = m
+        .attributes
+        .iter()
+        .flat_map(|group| &group.attributes)
+        .filter(|attr| crate::derive::attribute_is(attr, crate::derive::ROUTE_MOVED, ctx, env))
+        .collect();
+    let Some(current) = env.routes.rows.get(first_row) else {
+        return;
+    };
+    if moved.is_empty() {
+        return;
+    }
+    let (path, handler, route_span) = (current.path.clone(), current.handler.clone(), current.span);
+    let verbs: Vec<String> = env.routes.rows[first_row..]
+        .iter()
+        .map(|row| row.verb.clone())
+        .collect();
+    let mut own = match parse_path(&path) {
+        Ok(captures) => capture_forms(&captures),
+        Err(_) => return,
+    };
+    own.sort();
+    for attr in moved {
+        if written(attr, FROM, env).is_none() {
+            env.diags.report(
+                Diagnostic::error(
+                    code::E_MOVED_ROUTE_INCOMPLETE,
+                    format!("this `#[Core\\Route\\Moved]` on `{handler}` gives no old path"),
+                )
+                .with_primary(attr.span, "no `from`")
+                .with_help(format!(
+                    "write the path this route had before, such as \
+                     `#[Core\\Route\\Moved(from: \"/old{path}\")]`"
+                )),
+            );
+            continue;
+        }
+        // A `from` of another type has been reported by the roster walk.
+        let Some((from, from_span)) = folded_str(attr, FROM, env) else {
+            continue;
+        };
+        let captures = match parse_path(&from) {
+            Ok(captures) => captures,
+            Err(Refusal { what, help }) => {
+                env.diags.report(
+                    Diagnostic::error(
+                        code::E_ROUTE_PATH_GRAMMAR,
+                        format!("`{handler}`'s old path {what}"),
+                    )
+                    .with_primary(from_span, "the router cannot match this path")
+                    .with_help(help),
+                );
+                continue;
+            }
+        };
+        if shape(&from) == shape(&path) {
+            env.diags.report(
+                Diagnostic::error(
+                    code::E_MOVED_ROUTE_IS_CURRENT,
+                    format!("`{from}` is the current path of `{handler}`"),
+                )
+                .with_primary(from_span, "a request here would be sent to the same path")
+                .with_secondary(route_span, "the route's current path")
+                .with_help(
+                    "write the path the route had before, or delete the `#[Core\\Route\\Moved]`",
+                ),
+            );
+            continue;
+        }
+        let mut forms = capture_forms(&captures);
+        forms.sort();
+        if forms != own {
+            let list = |forms: &[String]| {
+                if forms.is_empty() {
+                    "no capture".to_owned()
+                } else {
+                    forms
+                        .iter()
+                        .map(|form| format!("`{form}`"))
+                        .collect::<Vec<_>>()
+                        .join(", ")
+                }
+            };
+            env.diags.report(
+                Diagnostic::error(
+                    code::E_MOVED_ROUTE_CAPTURES,
+                    format!(
+                        "the old path `{from}` has {}, and the path `{path}` of `{handler}` has {}",
+                        list(&forms),
+                        list(&own)
+                    ),
+                )
+                .with_primary(from_span, "these captures differ from the route's")
+                .with_secondary(route_span, "the route's current path")
+                .with_help(
+                    "each capture of the old path fills the capture with the same name in the \
+                     current path, so write the same captures, each `?` or `...` the same way",
+                ),
+            );
+            continue;
+        }
+        for verb in &verbs {
+            env.routes.moved.push(MovedRoute {
+                verb: verb.clone(),
+                from: from.clone(),
+                path: path.clone(),
+                handler: handler.clone(),
+                span: attr.span,
+            });
+        }
+    }
+}
+
+/// Each capture of a path as it is written, such as `{id}` or `{page?}`, for
+/// [`collect_moved`]'s comparison of an old path with the current one.
+fn capture_forms(captures: &[Capture<'_>]) -> Vec<String> {
+    captures.iter().map(|capture| capture.written()).collect()
+}
+
+/// `rule:routing/a-moved-route-redirects`' marker held to the declaration that
+/// reads it: a `#[Core\Route\Moved]` on a method with no `#[Route]`. Asked from
+/// [`crate::attributes`]' per-method walk, for [`check_stray_access`]'s reason.
+pub(crate) fn check_stray_moved(m: &MethodMember, ctx: &Ctx<'_>, env: &mut Env<'_>) {
+    let mut stray = Vec::new();
+    for attr in m.attributes.iter().flat_map(|group| &group.attributes) {
+        if crate::derive::attribute_is(attr, crate::derive::ROUTE, ctx, env) {
+            return;
+        }
+        if crate::derive::attribute_is(attr, crate::derive::ROUTE_MOVED, ctx, env) {
+            stray.push(attr.span);
+        }
+    }
+    for span in stray {
+        env.diags.report(
+            Diagnostic::error(
+                code::E_MOVED_WITHOUT_ROUTE,
+                "this `#[Core\\Route\\Moved]` moves no route",
+            )
+            .with_primary(span, "the method carries no `#[Route]`")
+            .with_help(
+                "an old path is sent to the route's current path, so it works only on a \
+                 `#[Route]` method. Add the `#[Route]`, or delete the `#[Core\\Route\\Moved]`",
+            ),
+        );
     }
 }
 
@@ -3649,8 +3857,60 @@ pub(crate) fn check_table(table: &RouteTable, diags: &mut Diagnostics) {
             );
         }
     }
+    check_moved_rows(table, &routes, diags);
     check_operation_ids(table, diags);
     check_security(table, diags);
+}
+
+/// `rule:routing/a-moved-route-redirects`' half of the duplicate-route check: a
+/// moved row with the verb and shape of a route row, or of another moved row,
+/// is `E0748`, naming both sites. A program that compiles therefore has a
+/// moved list disjoint from the table, and a request matches one row at most.
+///
+/// One `#[Core\Route\Moved]` is one row per verb, so a clash is reported once
+/// per attribute, at its first clashing verb.
+fn check_moved_rows(
+    table: &RouteTable,
+    routes: &FxHashMap<(&str, String), &Route>,
+    diags: &mut Diagnostics,
+) {
+    let mut moved: FxHashMap<(&str, String), &MovedRoute> = FxHashMap::default();
+    let mut reported: Vec<Span> = Vec::new();
+    for row in &table.moved {
+        let key = (row.verb.as_str(), shape(&row.from));
+        let prior = if let Some(route) = routes.get(&key) {
+            Some((
+                route.handler.as_str(),
+                route.span,
+                "the route that serves this path",
+            ))
+        } else if let Some(prior) = moved.get(&key) {
+            Some((prior.handler.as_str(), prior.span, "the first old path"))
+        } else {
+            moved.insert(key, row);
+            None
+        };
+        let Some((handler, span, label)) = prior else {
+            continue;
+        };
+        if reported.contains(&row.span) {
+            continue;
+        }
+        reported.push(row.span);
+        let (verb, from) = (&row.verb, &row.from);
+        diags.report(
+            Diagnostic::error(
+                code::E_DUPLICATE_ROUTE,
+                format!("`{verb} {from}` is already a path of `{handler}`"),
+            )
+            .with_primary(row.span, "this old path is declared twice")
+            .with_secondary(span, label)
+            .with_help(
+                "a request to one path can go to one route only. Delete this \
+                 `#[Core\\Route\\Moved]`, or give it a path no route serves",
+            ),
+        );
+    }
 }
 
 /// `rule:attributes/api-adds-and-cannot-contradict`'s unique `operationId`:

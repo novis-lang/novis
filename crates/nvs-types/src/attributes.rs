@@ -143,6 +143,7 @@ pub(crate) fn check_declaration(
                 crate::routes::check_stray_query(m, ctx, env);
                 crate::routes::check_stray_api(m, ctx, env);
                 crate::routes::check_stray_access(m, ctx, env);
+                crate::routes::check_stray_moved(m, ctx, env);
                 crate::commands::check_stray_options(m, ctx, env);
                 check_params(&m.params, ctx, env);
             }
@@ -1207,6 +1208,14 @@ fn check_recognized(
             );
         } else if recognized(crate::derive::ROUTE) {
             check_roster("Route", crate::routes::OPTIONS, &attr.fields, ctx, env);
+        } else if recognized(crate::derive::ROUTE_MOVED) {
+            check_roster(
+                r"Core\Route\Moved",
+                crate::routes::MOVED_OPTIONS,
+                &attr.fields,
+                ctx,
+                env,
+            );
         } else if recognized(crate::derive::ACCESS) {
             // Two calls, because `rule:attributes/access-payload` states two kinds of rule:
             // the roster answers what is asked of every payload, and the

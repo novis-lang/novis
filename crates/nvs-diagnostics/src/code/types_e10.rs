@@ -363,4 +363,40 @@ codes! {
          these places, so the list is always empty. Name an attribute whose `on` list has \
          `class`, `method` or `property`.",
     );
+
+    /// `#[Core\Route\Moved]` on a method with no `#[Route]`
+    /// (`rule:routing/a-moved-route-redirects`). An old path redirects to the
+    /// method's current path, and a method with no route has none.
+    pub const E_MOVED_WITHOUT_ROUTE: Code = Code::new("E1030").card(
+        "`#[Core\\Route\\Moved]` sends a request for an old path to the current path of the \
+         route. This method has no `#[Route]`, so it has no current path. Add the `#[Route]`, \
+         or delete the `#[Core\\Route\\Moved]`.",
+    );
+
+    /// `#[Core\Route\Moved]` with no `from` (`rule:routing/a-moved-route-redirects`).
+    pub const E_MOVED_ROUTE_INCOMPLETE: Code = Code::new("E1031").card(
+        "`#[Core\\Route\\Moved]` needs the old path in `from`, such as \
+         `#[Core\\Route\\Moved(from: \"/user/{id}\")]`.",
+    );
+
+    /// A `#[Core\Route\Moved]` path whose captures are not the route's own
+    /// (`rule:routing/a-moved-route-redirects`): a name differs, or a capture
+    /// is optional in one path and not in the other. Each capture of the old
+    /// path fills the capture of the same name in the current path.
+    pub const E_MOVED_ROUTE_CAPTURES: Code = Code::new("E1032").card(
+        "The old path in `from` must have the same captures as the current path of the route. \
+         A request to the old path goes to the current path, and each value goes into the \
+         capture with the same name. For `#[Route(path: \"/users/{id}\", ...)]`, write \
+         `#[Core\\Route\\Moved(from: \"/user/{id}\")]`. A capture written `{name?}` or \
+         `{name...}` must be written the same way in both paths.",
+    );
+
+    /// A `#[Core\Route\Moved]` path with the same shape as the route's current
+    /// path (`rule:routing/a-moved-route-redirects`). The redirect would send a
+    /// request to the same path again.
+    pub const E_MOVED_ROUTE_IS_CURRENT: Code = Code::new("E1033").card(
+        "The old path in `from` is the current path of the route. A request to it would go to \
+         the same path again. Write the path the route had before, or delete the \
+         `#[Core\\Route\\Moved]`.",
+    );
 }

@@ -104,6 +104,20 @@ pub fn routes_from(
                 }
             })
             .collect(),
+    )
+    // `rule:routing/a-moved-route-redirects`' old paths cross whole: a door
+    // reads each one only for a request the rows above did not match.
+    .with_moved(
+        table
+            .moved()
+            .iter()
+            .map(|row| nvs_runtime::routes::Moved {
+                verb: row.verb.clone(),
+                from: row.from.clone(),
+                to: row.path.clone(),
+                handler: row.handler.clone(),
+            })
+            .collect(),
     );
     // The link half of the same crossing, off the call sites the checker
     // resolved rather than off the rows above: a mount's boot check asks

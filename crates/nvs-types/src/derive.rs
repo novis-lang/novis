@@ -126,7 +126,7 @@ crate::record::codec_struct!(DerivedField {
 /// [`crate::property`]'s, `#[BeforeClass]`,
 /// `#[AfterClass]` and `#[AfterEachTest]` are [`crate::test_hooks`]',
 /// `#[Command]`/`#[Option]` are
-/// [`crate::commands`]', `#[Route]`/`#[Query]`/`#[Access]` are
+/// [`crate::commands`]', `#[Route]`/`#[Core\Route\Moved]`/`#[Query]`/`#[Access]` are
 /// [`crate::routes`]', `#[Core\Router\Target]`/`#[Core\Router\Params]` are
 /// [`crate::route_params`]', `#[Core\Path]` is [`crate::paths`]' and
 /// `#[Core\Deprecated]` is [`crate::deprecated`]'s and `#[Core\TestOnly]` is
@@ -149,6 +149,7 @@ pub const ATTRIBUTES: &[&str] = [
     COMMAND,
     OPTION,
     ROUTE,
+    ROUTE_MOVED,
     QUERY,
     ROUTE_TARGET,
     ROUTE_PARAMS,
@@ -650,6 +651,21 @@ pub const ATTRIBUTE_DOCS: &[AttributeDoc] = &[
         site: "a method",
     },
     AttributeDoc {
+        name: ROUTE_MOVED,
+        sites: ON_METHOD,
+        repeatable: true,
+        fields: &[AttributeField {
+            name: "from",
+            ty: "string",
+            required: true,
+            doc: "The old path of this route, such as `/user/{id}`. It must have the same \
+                  captures as the current path. It is required.",
+        }],
+        short: "Says that this route had another path before. A request to the old path gets \
+                the status `308` and goes to the current path. Write it once for each old path.",
+        site: "a method with `#[Route]`",
+    },
+    AttributeDoc {
         name: QUERY,
         sites: ON_PARAMETER,
         repeatable: false,
@@ -983,6 +999,13 @@ pub const OPTION: &str = r"Core\Option";
 /// bare places it with `use Core\Route;`, and importing the router instead
 /// imports a different name. [`crate::routes`] owns the payload.
 pub const ROUTE: &str = r"Core\Route";
+
+/// `#[Core\Route\Moved(from: string)]` — `rule:routing/a-moved-route-redirects`'
+/// old path of a route, on a `#[Route]` method, and repeatable so a route moved
+/// twice keeps both old paths. The name sits below the alias [`ROUTE`], as
+/// [`ROUTE_TARGET`] sits below the class `Core\Router`. [`crate::routes`] owns
+/// the payload and the table's moved rows.
+pub const ROUTE_MOVED: &str = r"Core\Route\Moved";
 
 /// `#[Query]` — `rule:routing/a-query-parameter-is-declared-like-a-capture`'s per-parameter marker, on a parameter of a
 /// `#[Route]` method, and it carries nothing at all: the key it binds by is the

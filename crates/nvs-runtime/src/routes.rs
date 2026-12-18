@@ -885,6 +885,25 @@ pub struct Routes {
     /// [`Self::module_links`], a fact about the calls for the reason
     /// `absolute_links` is one. Empty for most units.
     module_links: Vec<String>,
+    /// `rule:routing/a-moved-route-redirects`' old paths, one per verb, in
+    /// load order. The compiler keeps them disjoint from [`Self::rows`].
+    moved: Vec<Moved>,
+}
+
+/// One old path of a route, for one verb (`rule:routing/a-moved-route-redirects`).
+///
+/// One per `#[Core\Route\Moved]` and verb, per compiled unit, shared by every
+/// request. Nothing here is per request.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Moved {
+    /// The verb, as [`Route`] spells it: `Get`, `Post`.
+    pub verb: String,
+    /// The old path, as `from` wrote it.
+    pub from: String,
+    /// The route's current path pattern, which a redirect fills.
+    pub to: String,
+    /// `Class::method`, as [`Route`]'s handler.
+    pub handler: String,
 }
 
 /// A request the door refused, which a dispatching program still runs for in
@@ -937,7 +956,21 @@ impl Routes {
             absolute_links: false,
             dispatches: false,
             module_links: Vec::new(),
+            moved: Vec::new(),
         }
+    }
+
+    /// The same table, with the old paths `moved`.
+    #[must_use]
+    pub fn with_moved(mut self, moved: Vec<Moved>) -> Self {
+        self.moved = moved;
+        self
+    }
+
+    /// Every old path, in load order.
+    #[must_use]
+    pub fn moved(&self) -> &[Moved] {
+        &self.moved
     }
 
     /// Every row whose leading fixed segments are `request`'s own, as indexes

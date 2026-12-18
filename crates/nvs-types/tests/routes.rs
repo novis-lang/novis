@@ -2004,3 +2004,130 @@ fn a_package_line_may_not_write_a_route_path() {
     assert!(refused[0].message.contains("`routePath`"), "{diags:?}");
     assert_eq!(refused[0].suggestions[0].replacement, "");
 }
+
+/// `rule:routing/a-moved-route-redirects`' method: `show(uint $id)` served at
+/// `/users/{id}` for `Get`, with `moved` written above its `#[Route]`.
+fn moved_src(moved: &str) -> String {
+    route_src(&format!(
+        "  {moved}\n  #[Route(path: \"/users/{{id}}\", method: Core\\Http\\Method::Get)]\n  \
+         public function show(uint $id): string {{ return \"\"; }}\n"
+    ))
+}
+
+#[test]
+fn a_moved_path_joins_the_duplicate_check() {
+    // An old path is a row of its own, so it may not be another route's live path.
+    let src = route_src(
+        "  #[Core\\Route\\Moved(from: \"/user/{id}\")]\n  \
+         #[Route(path: \"/users/{id}\", method: Core\\Http\\Method::Get)]\n  \
+         public function show(uint $id): string { return \"\"; }\n  \
+         #[Route(path: \"/user/{key}\", method: Core\\Http\\Method::Get)]\n  \
+         public function legacy(uint $key): string { return \"\"; }\n",
+    );
+    let diags = check_src(&src);
+    assert_eq!(count(&diags, code::E_DUPLICATE_ROUTE), 1, "{diags:?}");
+    let error = diags
+        .iter()
+        .find(|d| d.code == Some(code::E_DUPLICATE_ROUTE))
+        .unwrap();
+    assert_eq!(error.labels.len(), 2, "{error:?}");
+    assert!(error.message.contains("`Users::legacy`"), "{error:?}");
+
+    // Two old paths of one shape and verb are one row too.
+    let diags = check_src(&route_src(
+        "  #[Core\\Route\\Moved(from: \"/old/{id}\")]\n  \
+         #[Route(path: \"/users/{id}\", method: Core\\Http\\Method::Get)]\n  \
+         public function show(uint $id): string { return \"\"; }\n  \
+         #[Core\\Route\\Moved(from: \"/old/{id}\")]\n  \
+         #[Route(path: \"/people/{id}\", method: Core\\Http\\Method::Get)]\n  \
+         public function person(uint $id): string { return \"\"; }\n",
+    ));
+    assert_eq!(count(&diags, code::E_DUPLICATE_ROUTE), 1, "{diags:?}");
+
+    // An old path no route serves compiles, and crosses into the table.
+    let (diags, exprs) = check_src_table(&moved_src("#[Core\\Route\\Moved(from: \"/user/{id}\")]"));
+    assert!(!diags.has_errors(), "{diags:?}");
+    let moved = exprs.routes().moved();
+    assert_eq!(moved.len(), 1);
+    assert_eq!(moved[0].from, "/user/{id}");
+    assert_eq!(moved[0].path, "/users/{id}");
+    assert_eq!(moved[0].handler, "Users::show");
+    let crossed = nvs_types::crossing::runtime_routes(&exprs);
+    assert_eq!(crossed.moved().len(), 1);
+    assert_eq!(crossed.moved()[0].to, "/users/{id}");
+}
+
+#[test]
+fn a_moved_path_with_other_captures_does_not_compile() {
+    for from in ["/user/{key}", "/user", "/user/{id}/{page}", "/user/{id?}"] {
+        let diags = check_src(&moved_src(&format!(
+            "#[Core\\Route\\Moved(from: \"{from}\")]"
+        )));
+        assert_eq!(
+            count(&diags, code::E_MOVED_ROUTE_CAPTURES),
+            1,
+            "{from}: {diags:?}"
+        );
+    }
+    // A `from` that is not a path is the path grammar's error.
+    let diags = check_src(&moved_src("#[Core\\Route\\Moved(from: \"user/{id}\")]"));
+    assert!(reported(&diags, code::E_ROUTE_PATH_GRAMMAR), "{diags:?}");
+    // A `from` is required.
+    let diags = check_src(&moved_src("#[Core\\Route\\Moved()]"));
+    assert!(
+        reported(&diags, code::E_MOVED_ROUTE_INCOMPLETE),
+        "{diags:?}"
+    );
+}
+
+#[test]
+fn a_moved_path_equal_to_the_routes_own_does_not_compile() {
+    // The same shape is the same path, whatever its captures are called.
+    for from in ["/users/{id}", "/users/{key}"] {
+        let diags = check_src(&moved_src(&format!(
+            "#[Core\\Route\\Moved(from: \"{from}\")]"
+        )));
+        assert_eq!(
+            count(&diags, code::E_MOVED_ROUTE_IS_CURRENT),
+            1,
+            "{from}: {diags:?}"
+        );
+        assert!(!reported(&diags, code::E_DUPLICATE_ROUTE), "{diags:?}");
+    }
+}
+
+#[test]
+fn moved_without_a_route_does_not_compile() {
+    let diags = check_src(&route_src(
+        "  #[Core\\Route\\Moved(from: \"/old\")]\n  \
+         public function helper(): string { return \"\"; }\n",
+    ));
+    assert_eq!(count(&diags, code::E_MOVED_WITHOUT_ROUTE), 1, "{diags:?}");
+}
+
+#[test]
+fn a_moved_row_has_every_verb_of_its_method() {
+    let (diags, exprs) = check_src_table(&route_src(
+        "  #[Core\\Route\\Moved(from: \"/hook\")]\n  \
+         #[Core\\Route\\Moved(from: \"/old-hook\")]\n  \
+         #[Route(path: \"/webhook\", method: Core\\Http\\Method::Post)]\n  \
+         #[Route(path: \"/webhook\", method: Core\\Http\\Method::Put)]\n  \
+         public function receive(): string { return \"\"; }\n",
+    ));
+    assert!(!diags.has_errors(), "{diags:?}");
+    let rows: Vec<(&str, &str)> = exprs
+        .routes()
+        .moved()
+        .iter()
+        .map(|row| (row.verb.as_str(), row.from.as_str()))
+        .collect();
+    assert_eq!(
+        rows,
+        [
+            ("Post", "/hook"),
+            ("Put", "/hook"),
+            ("Post", "/old-hook"),
+            ("Put", "/old-hook")
+        ]
+    );
+}

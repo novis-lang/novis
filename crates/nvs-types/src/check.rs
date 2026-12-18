@@ -602,14 +602,14 @@ fn check_files(
     enums
 }
 
-/// Drops the command and route rows a class added after `before`, the lengths
-/// of the two tables before it, when its file's folder does not have
+/// Drops the command, route and moved rows a class added after `before`, the
+/// lengths of the tables before it, when its file's folder does not have
 /// `commands` or `routes` (`rule:programs/autoload`). The checks of each
 /// declaration have already run, so a mistake in a class is reported however
 /// its folder is used. A class that added no row pays no lookup.
-fn keep_rows_of_features(before: (usize, usize), env: &mut Env<'_>) {
+fn keep_rows_of_features(before: (usize, (usize, usize)), env: &mut Env<'_>) {
     let (commands, routes) = before;
-    if env.commands.rows().len() == commands && env.routes.rows().len() == routes {
+    if env.commands.rows().len() == commands && env.routes.counts() == routes {
         return;
     }
     let features = file_features(env);
@@ -1139,7 +1139,7 @@ pub(crate) fn check_stmts(
                 crate::derive::check_class_derive(decl, &qname, &ctx, env);
                 crate::testing::check_class_tests(decl, &qname, &ctx, env);
                 crate::test_hooks::check_class_hooks(decl, &qname, &ctx, env);
-                let rows = (env.commands.rows().len(), env.routes.rows().len());
+                let rows = (env.commands.rows().len(), env.routes.counts());
                 crate::commands::check_class_commands(decl, &qname, &ctx, env);
                 crate::routes::check_class_routes(decl, &qname, &ctx, env);
                 keep_rows_of_features(rows, env);

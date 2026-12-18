@@ -1,0 +1,56 @@
+--TEST--
+The four contradictions of `#[Core\Route\Moved]`, refused in one compilation — `rule:routing/a-moved-route-redirects`
+--FILE--
+<?nvs
+// Four wrong old paths in one program, because the table reports all of them
+// from one compilation. The unit tests in `crates/nvs-types/tests/routes.rs`
+// ask each one alone.
+
+// The live route the first old path collides with.
+class Live {
+    #[Core\Route(path: "/user/{key}", method: Core\Http\Method::Get)]
+    #[Core\Access(allow: Core\Audience::Public)]
+    public function legacy(uint $key): string { return ""; }
+}
+
+class Users {
+    // 1. An old path is a row of the table, so it may not be a live route's path.
+    #[Core\Route\Moved(from: "/user/{id}")]
+    #[Core\Route(path: "/users/{id}", method: Core\Http\Method::Get)]
+    #[Core\Access(allow: Core\Audience::Public)]
+    public function show(uint $id): string { return ""; }
+
+    // 2. Each capture of the old path fills the capture of the same name.
+    #[Core\Route\Moved(from: "/member/{key}")]
+    #[Core\Route(path: "/members/{id}", method: Core\Http\Method::Get)]
+    #[Core\Access(allow: Core\Audience::Public)]
+    public function member(uint $id): string { return ""; }
+
+    // 3. An old path with the current path's shape would redirect to itself.
+    #[Core\Route\Moved(from: "/teams/{name}")]
+    #[Core\Route(path: "/teams/{id}", method: Core\Http\Method::Get)]
+    #[Core\Access(allow: Core\Audience::Public)]
+    public function team(uint $id): string { return ""; }
+
+    // 4. A method with no route has no current path to send a request to.
+    #[Core\Route\Moved(from: "/old")]
+    public function helper(): string { return ""; }
+}
+
+echo "unreachable\n";
+--EXPECT--
+
+--EXPECTF-ERROR--
+error[E0748]: `Get /user/{id}` is already a path of `Live::legacy`
+%A
+error[E1032]: the old path `/member/{key}` has `{key}`, and the path `/members/{id}` of `Users::member` has `{id}`
+   --> case.nvs:21:24
+%A
+error[E1033]: `/teams/{name}` is the current path of `Users::team`
+   --> case.nvs:27:24
+%A
+error[E1030]: this `#[Core\Route\Moved]` moves no route
+   --> case.nvs:33:7
+%A
+error: aborting due to 4 errors
+To read what a code means and how to fix it, run `nvs agent show <code>`.
