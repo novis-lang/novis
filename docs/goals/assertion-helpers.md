@@ -22,7 +22,7 @@ stages:
     context: [docs/rules/testing/assertions-are-typed.md, website/src/content/docs/syntax/testing/fixtures-and-assertions.mdx, docs/examples/lang/testing/chapter.md, website/src/data/changes.json]
   - id: 5
     title: "the repository's own tests use the new members where one fits"
-    status: open
+    status: done
   - id: 6
     title: "the goal is verified once, and every failure is fixed"
     status: open
@@ -389,8 +389,8 @@ top-level directory. Writing subagents then take one directory each (`tests/`, `
 session builds once all end.
 
 - [x] The listing, with a count per pattern.
-- [ ] The rewrites per directory, only where the new member checks exactly the same thing.
-- [ ] `bun nv nvs-fmt` over the changed files, then `bun nv site --check stale` and a restamp of each
+- [x] The rewrites per directory, only where the new member checks exactly the same thing.
+- [x] `bun nv nvs-fmt` over the changed files, then `bun nv site --check stale` and a restamp of each
   page it names.
 
 ### 6. the goal is verified once, and every failure is fixed
@@ -402,7 +402,7 @@ session builds once all end.
 
 ### State
 
-Stages 1 to 4 are done. The twelve `Core\Test` members and `Core\Test\Response::html` are in
+Stages 1 to 5 are done. The twelve `Core\Test` members and `Core\Test\Response::html` are in
 `crates/nvs-stdlib/src/test.rs`. `find`, `findAll` and `textContent` are in
 `crates/nvs-stdlib/src/xml.rs`, over the parser and the walk in `crates/nvs-stdlib/src/xml/selector.rs`.
 The check of a literal selector is `Grammar::Selector` in `crates/nvs-types/src/intrinsics.rs`, and its
@@ -414,37 +414,21 @@ is in `release-backlog`.
 
 ### Next
 
-Stage 5, the corpus. The listing was made over the tracked `.nvs` and `.nvst` files and the fenced
-code of `.md` and `.mdx` files. These are the calls per pattern. A compound condition is left out, and
-a call may be in two rows:
+Stage 6, the gate stage. Run the check the pack names. `bun nv proofs --gate --goal assertion-helpers`
+is green, and so are the parts `stale`, `changes`, `review`, `questions`, `snippets`, `structure`,
+`code` and `prose` of `bun nv site --check`. The snippets that need Docker were skipped.
 
-| Pattern | docs | tests | packages | apps | crates | benches | website |
-|---|---|---|---|---|---|---|---|
-| `assertTrue(!x)`, `assertSame(x, false)` | 18 | 10 | 6 | 74 | 1 | 0 | 0 |
-| `x != null` | 0 | 1 | 1 | 14 | 1 | 0 | 0 |
-| `x == null`, `assertSame(x, null)` | 0 | 3 | 3 | 25 | 0 | 0 | 0 |
-| `<`, `<=`, `>`, `>=` | 13 | 33 | 0 | 14 | 5 | 2 | 1 |
-| `Str::contains` and its negation | 12 | 13 | 11 | 87 | 2 | 0 | 0 |
-| `x != ''` and length checks | 6 | 10 | 0 | 2 | 1 | 0 | 0 |
-| other `==` and `!=` | 7 | 18 | 7 | 35 | 5 | 1 | 0 |
+No test is expected red. If one is, look here first:
 
-The row of the ordering operators is a `git grep` count of lines, and it may include compound
-conditions. No multi-line call matches a pattern.
+1. The tests of `apps/` and `packages/rest` were rewritten and type-checked, and not run. A text member
+   fails on an empty `$needle`, where `Core\Str::contains` returned `true`.
+2. The CLI's tests that run `crates/nvs-cli/tests/fixtures/reach/` and `fixtures/runner/`
+   (`test_reach.rs` and the runner's) were not run after their fixtures changed.
+3. The cards of `test.rs` and `xml.rs` changed, so a test that pins their text can be red.
 
-1. Give each writing subagent one directory and § *The corpus*. Each one greps its own directory for
-   `Test::assert(True|Same|Equals)\(`. A search for `>` also finds `->`, so it needs `[^-]>=? `. Split
-   `apps/` in two: `apps/registry` has most of its calls.
-2. These files test the old form itself and stay as they are: the proofs of `assertTrue`, `assertNull`
-   and `assertSame` under `docs/examples/`, `benches/members/` and `tests/hostile/`, and the cases
-   `tests/conformance/core/test-assert-null-*`. Cases with a pinned failure text stay too, such as
-   `a-property-runs-over-generated-inputs-and-shrinks-a-failure.nvst`.
-3. `bun nv nvs-fmt` over the changed files, then `bun nv site --check stale changes review`. `changes`
-   may ask for a new `--changes --unseen` record.
-4. A changed bench needs its share and its perf record again. `bun nv scaling --budget --write <path>...`
-   stores the shares of the named benches alone.
-
-The six new conformance cases pass. No test is expected red. The cards of `test.rs` and `xml.rs`
-changed, so a test that pins their text would be the one to look at.
+The 13 conformance cases the rewrite edited pass. These calls keep the old form: a compound
+condition, a plain `==`, a `mixed` subject under `assertSame(x, false)`, the rejection cases, the
+benches, and the files that test the old form or pin its failure text.
 
 ### Backlog
 
