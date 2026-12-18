@@ -18,7 +18,7 @@ stages:
     context: [docs/examples/lang/classes/propertyobserver/about.md, docs/reference/lang/50-classes.md, website/src/data/changes.json]
   - id: 4
     title: "the goal is verified once, and every failure is fixed"
-    status: open
+    status: done
     gate: true
 checks:
   - id: whole
@@ -247,52 +247,26 @@ proofs*.
 
 ### 4. the goal is verified once, and every failure is fixed
 
-- [ ] Run the check the pack names for this stage: `looper verify` at a full gate, or a build and the tests this goal wrote, by name, at a close.
-- [ ] Only if it is red: fix every failure it names in one pass, never deleting or loosening a test, then run it once more, and it is green.
+- [x] Run the check the pack names for this stage: `looper verify` at a full gate, or a build and the tests this goal wrote, by name, at a close.
+- [x] Only if it is red: fix every failure it names in one pass, never deleting or loosening a test, then run it once more, and it is green.
 
 ## Handoff
 
 ### State
 
-Stages 1 and 2 are done, and stage 3 owes only the perf ledger. Every text, example, attack, bench and
-case it names is written, and the newcomer review is fixed and stamped. `bun nv site --check` is green
-for `stale`, `changes`, `review`, `questions`, `structure`, `prose` and `syntax`. The two bugs the last
-handoff named are fixed, in `c29405262e` (the guard through a union) and `b017f03af3` (the `inout`
-panic).
+All four stages are done. `bun nv close --goal property-changes` is green, and so are the build, clippy,
+`property_changes.rs`, `by_reference.rs`, the union guard test in `in_place_writes.rs`, the two `.nvst`
+cases and the `.lspt` case. The perf ledger has a row for every feature the goal reached, and the
+`PropertyChangeObserver` bench allocates nothing.
 
-The build and rustfmt are green. Clippy was green before the last Rust edit, which added one
-`// covers:` comment. The tests of the two fixes, the two new `.nvst` cases and the new `.lspt` case
-pass. The attack printed no `BAD` line. No other test ran.
-
-
-`bun nv site --check` has three reds this goal did not make. `reference` wants an introduction for
-`Core\Zip\Chunks` at `docs/reference/core/Zip-Chunks.md`, and names pages that are not in the built
-site, which no `bun nv site --build` has refreshed. `shots` fails 14 times with "the debug viewer set no
-cookie for its link: 401". Nobody has looked for the cause of the 401.
-
-Nightly run `50262283050` needs no work here: Windows `start_cost` was bounded again in `4e44743ab8`,
-with no test run to confirm it, and macOS `zero_growth` is in `release-backlog`'s `### Backlog`.
+The nightly's red `start_cost` was still red here, at 4.11 allocations per token against a bound of 4.1.
+`010ae5d5fa` fixes the cause: route rows are built only for a left-out file that a link names. The test
+passes at 161,870 allocations, 4.04 per token, and the bound did not move.
 
 ### Next
 
-1. **The perf ledger.** Run `bun nv proofs --record-perf --goal property-changes` in the background and
-   run nothing else beside it. It measures about 43 features, because the two reference chapters
-   `20-types.md` and `50-classes.md` changed and every feature in them is stale. A first run was stopped
-   at the hand-off before it recorded a row. Change no file those chapters are rendered from before it
-   ends, or the rows are stale again. It also shows for the first time whether
-   `benches/members/lang/classes/propertychangeobserver.nvs` keeps its `allocations 0`.
-2. `bun nv proofs --gate --goal property-changes`, commit `data/perf/members.ndjson`, tick the item and
-   set stage 3 to `done`.
-3. **Stage 4**, as its items say: `cargo build`, clippy, the tests this goal wrote by name, and
-   `bun nv close --goal property-changes`. The tests are `property_changes.rs`, `by_reference.rs`, the
-   test `an_element_write_through_a_union_runs_the_guard_of_the_class_that_has_one` in
-   `in_place_writes.rs`, and the new `.nvst` and `.lspt` cases.
-
-No test is expected to be red.
+Nothing. The goal is reached.
 
 ### Backlog
 
-- A nested `unset` copies the row it removes from, in every class: `lower_unset` retains each row
-  before `ArrayUnset`, so the row has two owners. 2,000 removals from one row allocated 153 MB and
-  4,000 allocated 610 MB. `an_append_in_a_change_observed_class_copies_no_array` checks only that an
-  observed class allocates no more than a plain one there. A runtime call like `Helper::ArrayWriteThrough` would remove in place.
+Every open finding is in `release-backlog`'s `### Backlog`.

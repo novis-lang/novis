@@ -172,3 +172,12 @@ Stage 1 from its first item.
     rising over the readings, and `nvs-lsp`'s
     `a_settle_republishes_only_the_open_documents_whose_diagnostics_changed` gets one publish too many.
   - The job `proofs / linux-x86_64`, whose log is unread.
+- A nested `unset` copies the row it removes from, in every class: `lower_unset`
+  (`crates/nvs-ir/src/lower/stmt.rs`) retains each row before `ArrayUnset`, so the row has two owners.
+  2,000 removals from one row allocated 153 MB and 4,000 allocated 610 MB.
+  `an_append_in_a_change_observed_class_copies_no_array` checks only that an observed class allocates
+  no more than a plain one there. A runtime call like `Helper::ArrayWriteThrough` would remove in place.
+- `bun nv site --check` was red on two checks when last run. `reference` wants an introduction for
+  `Core\Zip\Chunks` at `docs/reference/core/Zip-Chunks.md`, and names pages that are not in the built
+  site, which needs a `bun nv site --build`. `shots` fails 14 times with "the debug viewer set no cookie
+  for its link: 401", and nobody has looked for its cause.
