@@ -2993,6 +2993,19 @@
     },
     {
       "area": "types",
+      "slug": "propertychangeobserver",
+      "url": "/reference/types/propertychangeobserver/",
+      "title": "PropertyChangeObserver",
+      "group": "Interfaces",
+      "intro": {
+        "id": "PropertyChangeObserver",
+        "title": "PropertyChangeObserver",
+        "examples": "types/PropertyChangeObserver"
+      },
+      "keys": []
+    },
+    {
+      "area": "types",
       "slug": "propertyguard",
       "url": "/reference/types/propertyguard/",
       "title": "PropertyGuard",

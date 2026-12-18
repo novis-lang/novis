@@ -1,0 +1,10 @@
+equal element:
+different element:
+  amounts = {"apple":3}
+new key:
+  amounts = {"apple":3,"pear":1}
+append:
+  amounts = {"apple":3,"pear":1,"0":1}
+unset of a key that exists:
+  amounts = {"apple":3,"0":1}
+unset of a missing key:

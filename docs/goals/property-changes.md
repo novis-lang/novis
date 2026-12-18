@@ -113,8 +113,9 @@ as the observer's does (`rule:classes/property-observer-pipeline`).
   property while `initProperty` runs. These are the observer's own boundaries.
 
 **A change observer that writes its own class's properties** recurses as the observer does, with no
-re-entry guard. A write that stores an equal value ends that recursion, so the example that sets a
-`$unsaved` flag needs no name test.
+re-entry guard. A write that stores an equal value ends that recursion. The example that sets an
+`$unsaved` flag still tests the name, because clearing the flag is a change too, and the body would set
+it again.
 
 **Cost.** A class that does not implement `PropertyChangeObserver` emits nothing: no comparison, no
 branch, no call (`rule:classes/property-observer-costs-nothing-when-unused` grows to say so, and the
@@ -227,19 +228,21 @@ first, and a guard would judge a value after the callee had already used it.
 is written. Its brief names AGENTS.md § *Text an end user reads* and the three examples of § *Feature
 proofs*.
 
-- [ ] `docs/rules/classes/property-change-observer.md` (new) and
+- [x] `docs/rules/classes/property-change-observer.md` (new) and
   `docs/rules/classes/property-observer-pipeline.md`: per § *Rules*, then `bun nv rules`.
-- [ ] `docs/rules/classes/property-observer-costs-nothing-when-unused.md`: one sentence that a class
+- [x] `docs/rules/classes/property-observer-costs-nothing-when-unused.md`: one sentence that a class
   without `PropertyChangeObserver` emits no comparison.
-- [ ] `docs/rules/classes/a-compared-property-name-is-a-use.md`: six methods, `onPropertyChanged`
+- [x] `docs/rules/classes/a-compared-property-name-is-a-use.md`: six methods, `onPropertyChanged`
   among them, and its `ground-rules.md` line through `bun nv rules`. One W1039 case for the new
   method beside `tests/lsp/diagnostics/a-compared-name-no-property-has-is-a-warning.lspt`.
-- [ ] `docs/reference/lang/50-classes.md:3040`: the new section.
+- [x] `docs/reference/lang/50-classes.md:3040`: the new section.
 - [ ] The feature proofs `bun nv proofs --owed --goal property-changes` names: about.md, three
   examples, the bench, the attack, a conformance case and the help text.
-- [ ] `docs/examples/lang/classes/propertyobserver/about.md`: one sentence pointing to
+  - [x] every file is written, run and blessed
+  - [ ] the perf ledger is measured again, and the check `proofs` is green
+- [x] `docs/examples/lang/classes/propertyobserver/about.md`: one sentence pointing to
   `PropertyChangeObserver`.
-- [ ] `website/src/data/changes.json:1`: the `added` entry, then `bun nv site --check stale`,
+- [x] `website/src/data/changes.json:1`: the `added` entry, then `bun nv site --check stale`,
   `changes` and `review` green.
 
 ### 4. the goal is verified once, and every failure is fixed
@@ -251,46 +254,39 @@ proofs*.
 
 ### State
 
-Stages 1 and 2 are done. `fba34a0cb7` has stage 2: an element write compares the old element with the
-new one, an `unset` reports a change only where the key existed, and a property of a class with a guard
-or an observer is refused as an `inout` argument. The build, clippy and rustfmt are green. All 16 tests
-of `crates/nvs-codegen/tests/property_changes.rs` and the 11 of
-`crates/nvs-types/tests/by_reference.rs` pass. No other test ran.
+Stages 1 and 2 are done, and stage 3 owes only the perf ledger. Every text, example, attack, bench and
+case it names is written, and the newcomer review is fixed and stamped. `bun nv site --check` is green
+for `stale`, `changes`, `review`, `questions`, `structure`, `prose` and `syntax`. The two bugs the last
+handoff named are fixed, in `c29405262e` (the guard through a union) and `b017f03af3` (the `inout`
+panic).
 
-How it works, in `crates/nvs-ir/src/lower/stmt.rs`:
-- `emit_element_changed` (`:2652`) reads the old element with borrowed reads and gives a `Ty::Bool`.
-  The compare ends in a new block, so `lower_store` reads the root again after it. Without that second
-  read the ownership pass does not lend the array, and every write copies it.
-- `may_contain_a_value_object` (`crates/nvs-types/src/expr/members.rs`) makes the recorded equality
-  cover an array's elements, so an `array<Duration>` element compares by value.
+The build and rustfmt are green. Clippy was green before the last Rust edit, which added one
+`// covers:` comment. The tests of the two fixes, the two new `.nvst` cases and the new `.lspt` case
+pass. The attack printed no `BAD` line. No other test ran.
 
-Found with a probe on this build, and not fixed. Neither comes from this goal's work:
-- **A `PropertyGuard` is skipped for an element write and an element `unset` through a union
-  receiver.** With `Plain|Safe $o`, `$o->hits[0] = 2` and `unset($o->hits[0])` on a guarded `Safe`
-  call no guard. The same two lines on a `Safe $o` call both.
-- **The compiler panics on `inout $o->n` where `$o` is `mixed`** (`crates/nvs-ir/src/lower/call.rs:1560`).
-  The checker should refuse it.
+
+`bun nv site --check` has three reds this goal did not make. `reference` wants an introduction for
+`Core\Zip\Chunks` at `docs/reference/core/Zip-Chunks.md`, and names pages that are not in the built
+site, which no `bun nv site --build` has refreshed. `shots` fails 14 times with "the debug viewer set no
+cookie for its link: 401". Nobody has looked for the cause of the 401.
 
 Nightly run `50262283050` needs no work here: Windows `start_cost` was bounded again in `4e44743ab8`,
 with no test run to confirm it, and macOS `zero_growth` is in `release-backlog`'s `### Backlog`.
 
 ### Next
 
-First the two bugs, one commit each:
-
-- **The guard through a union.** `element_guard_of` (`stmt.rs:2878`) reads `self.exprs.lookup`, which
-  gives `UnionMember` there, so it returns `None`. Read `member_record` in its place, let
-  `emit_element_guard` (`:2786`) run one arm per class through `lower_union_member` as
-  `write_back_array` does, and make the two `guarded` tests (`:2404`, `:3096`) true when any arm has a
-  guard. Put the test beside `an_append_to_a_guarded_or_hooked_property_keeps_its_calls` in
-  `crates/nvs-codegen/tests/in_place_writes.rs`.
-- **The `inout` panic.** `check_inout_arg` (`crates/nvs-types/src/expr/args.rs:2093`) refuses
-  `KeyedProperty` (`:2141`) and lets `ShapeProperty` pass. Refuse that too, with a test in
-  `by_reference.rs`.
-
-Then stage 3, from its first item: the rule fragment, the pipeline fragment and `bun nv rules`. The
-pipeline fragment also says that a guarded or observed property cannot be an `inout` argument. The
-`PropertyObserver` section of the reference is `docs/reference/lang/50-classes.md:3052`.
+1. **The perf ledger.** Run `bun nv proofs --record-perf --goal property-changes` in the background and
+   run nothing else beside it. It measures about 43 features, because the two reference chapters
+   `20-types.md` and `50-classes.md` changed and every feature in them is stale. A first run was stopped
+   at the hand-off before it recorded a row. Change no file those chapters are rendered from before it
+   ends, or the rows are stale again. It also shows for the first time whether
+   `benches/members/lang/classes/propertychangeobserver.nvs` keeps its `allocations 0`.
+2. `bun nv proofs --gate --goal property-changes`, commit `data/perf/members.ndjson`, tick the item and
+   set stage 3 to `done`.
+3. **Stage 4**, as its items say: `cargo build`, clippy, the tests this goal wrote by name, and
+   `bun nv close --goal property-changes`. The tests are `property_changes.rs`, `by_reference.rs`, the
+   test `an_element_write_through_a_union_runs_the_guard_of_the_class_that_has_one` in
+   `in_place_writes.rs`, and the new `.nvst` and `.lspt` cases.
 
 No test is expected to be red.
 

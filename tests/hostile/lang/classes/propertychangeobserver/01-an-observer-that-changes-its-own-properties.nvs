@@ -1,0 +1,116 @@
+<?nvs
+// Attack: `onPropertyChanged` writes properties of its own class, so each change
+// can cause another one. A write of an equal value should end the calls.
+// Calls that never end should throw an error.
+// hostile: timeout-ms 20000
+// covers: lang:classes/propertychangeobserver
+
+final class Flagged implements PropertyChangeObserver
+{
+    public int $n = 0;
+    public bool $unsaved = false;
+    public static int $calls = 0;
+
+    public function onPropertyChanged(string $name, mixed $value): void
+    {
+        self::$calls = self::$calls + 1;
+        $this->unsaved = true;
+    }
+}
+
+final class Pair implements PropertyChangeObserver
+{
+    public int $left = 0;
+    public int $right = 0;
+    public static int $calls = 0;
+
+    // Each property copies its new value to the other one.
+    public function onPropertyChanged(string $name, mixed $value): void
+    {
+        self::$calls = self::$calls + 1;
+        if ($name == 'left') {
+            $this->right = $this->left;
+        } else {
+            $this->left = $this->right;
+        }
+    }
+}
+
+final class Endless implements PropertyChangeObserver
+{
+    public int $n = 0;
+
+    // Every call stores a different number.
+    public function onPropertyChanged(string $name, mixed $value): void
+    {
+        $this->n = $this->n + 1;
+    }
+}
+
+final class NotANumber implements PropertyChangeObserver
+{
+    public float $n = 0.0;
+
+    // `Core\Math::NAN` is not equal to itself, so every write of it is a change.
+    public function onPropertyChanged(string $name, mixed $value): void
+    {
+        $this->n = Core\Math::NAN;
+    }
+}
+
+final class Rows implements PropertyChangeObserver
+{
+    public array<int> $rows = [];
+    public static int $calls = 0;
+
+    public function onPropertyChanged(string $name, mixed $value): void
+    {
+        self::$calls = self::$calls + 1;
+    }
+}
+
+// 1. A change sets a flag, and setting the flag is a change too.
+var $flagged = new Flagged();
+$flagged->n = 1;
+echo Flagged::$calls == 2 && $flagged->unsaved ? '1: ended after ' : '1: BAD, ', Flagged::$calls, " calls\n";
+
+// 2. Two properties write each other until both have the same value.
+var $pair = new Pair();
+$pair->left = 7;
+echo Pair::$calls == 2 && $pair->right == 7 ? '2: ended after ' : '2: BAD, ', Pair::$calls, " calls\n";
+
+// 3. Every call stores a different value, so the calls never end.
+var $endless = new Endless();
+try {
+    $endless->n = 1;
+    echo "3: BAD, the write finished\n";
+} catch (Throwable $e) {
+    echo '3: caught ', $e->message, "\n";
+}
+
+// 4. Every call stores `Core\Math::NAN`, so the calls never end.
+var $nan = new NotANumber();
+try {
+    $nan->n = 1.0;
+    echo "4: BAD, the write finished\n";
+} catch (Throwable $e) {
+    echo '4: caught ', $e->message, "\n";
+}
+
+// 5. A million appends make the observed array long.
+var $rows = new Rows();
+int $i = 0;
+while ($i < 1000000) {
+    $rows->rows[] = $i;
+    $i = $i + 1;
+}
+echo Rows::$calls == 1000000 ? '5: ' : '5: BAD, ', Rows::$calls, " changes\n";
+
+// 6. A million writes to the long array store the values it already has.
+Rows::$calls = 0;
+$i = 0;
+while ($i < 1000000) {
+    $rows->rows[$i] = $i;
+    $i = $i + 1;
+}
+echo Rows::$calls == 0 ? '6: ' : '6: BAD, ', Rows::$calls, " changes\n";

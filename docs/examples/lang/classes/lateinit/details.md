@@ -16,6 +16,6 @@ Example 04 shows the message of the `LogicError` when `initProperty` returns and
 has no value. A read of a property `$v` inside its own `initProperty` call throws a `LogicError`
 too. Its message is `` `$v` is read while `initProperty` initializes it. ``
 
-Inside `initProperty`, only the first write of a property is plain. A second write of the same
-property in the method runs `PropertyGuard`, a `set` hook and `PropertyObserver`, as every other
-write does.
+Inside `initProperty`, the first write of the property only stores the value. A second write of the
+same property in the method runs `PropertyGuard`, a `set` hook, `PropertyObserver` and
+`PropertyChangeObserver`, as every other write does.

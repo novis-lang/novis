@@ -85,8 +85,9 @@ The source action *Fill every missing route path in this file* writes a `path` i
 ### Property names in strings
 
 Some methods get the name of a property as a string: `initProperty`, `onPropertyGet`,
-`onPropertySet` and `beforePropertySet`. When one of them compares that name with a string, such as
-`'total'`, the string is a use of the property. A rename of `$total` also changes the string.
+`onPropertySet`, `onPropertyChanged` and `beforePropertySet`. When one of them compares that name with
+a string, such as `'total'`, the editor treats the string as the property's name. If you rename
+`$total`, the editor also changes the string.
 
 <Snippet src="tools/editor/property-name-in-a-string.nvs" />
 

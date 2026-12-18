@@ -1,0 +1,45 @@
+<?nvs
+// Shows an audit log with one line for each change of a contact. A write that
+// stores an equal value adds no line.
+
+final class Contact implements PropertyChangeObserver
+{
+    // A default value is not a write, so it adds no line.
+    public string $status = 'new';
+    public string $name;
+
+    // The hook stores the email in lower case.
+    public string $email {
+        set(string $value) {
+            $this->email = Core\Str::lower($value);
+        }
+    }
+
+    public function constructor(string $name, string $email)
+    {
+        // The first write of a property with no value is always a change.
+        $this->name = $name;
+        $this->email = $email;
+    }
+
+    public function onPropertyChanged(string $name, mixed $value): void
+    {
+        echo '  audit: ', $name, ' is now ', $value, "\n";
+    }
+}
+
+echo "new contact:\n";
+var $contact = new Contact('Ada', 'Ada@example.com');
+
+echo "equal name:\n";
+$contact->name = 'Ada';
+
+echo "new status:\n";
+$contact->status = 'active';
+
+// The hook stores `ada@example.com`, which is the email the contact already has.
+echo "same email in upper case:\n";
+$contact->email = 'ADA@EXAMPLE.COM';
+
+echo "new email:\n";
+$contact->email = 'Ada.L@example.com';

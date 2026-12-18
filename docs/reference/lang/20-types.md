@@ -4649,11 +4649,18 @@ A named argument must come after every argument without a name. A positional arg
 parameter given two arguments is `E0487`.
 
 An `inout` argument must be a variable or a property of an object, such as `$box->count`. An array
-element and a static property do not compile (`E0439`). A property with hooks, a property named by
-a key and `$obj?->count` do not compile either. Neither does the result of a call or a value written
-in the code. The argument's type
-must be exactly the parameter's type. An `int` variable at an `inout float` parameter does not
-compile (`E0440`). A call that leaves out `inout` before the argument does not compile (`E0713`).
+element, a static property, the result of a call and a value written in the code do not compile. Each
+one is the error `E0439`.
+
+These properties are the error `E0439` too:
+
+- a property with hooks, a property named by a key, and `$obj?->count`
+- a property of a class that implements `PropertyGuard`, `PropertyObserver` or `PropertyChangeObserver`
+- a property of a `mixed`, an `object` or an anonymous object
+
+The argument's type must be exactly the parameter's type. An `int` variable at an `inout float`
+parameter does not compile (`E0440`). A call that leaves out `inout` before the argument does not
+compile (`E0713`).
 
 `&` before a parameter does not compile (`E0237`). An anonymous function written with `fn` cannot
 have an `inout` parameter (`E0493`).

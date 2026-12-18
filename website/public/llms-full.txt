@@ -39,7 +39,7 @@ Conventions the whole file uses:
 - A.2 [Types, declarations and conversions](#lang-types) — every type, how a binding declares one, every value written in the code, the `as` conversion and its table, implicit widening, narrowing, truthiness, and the `tainted`/`secret` qualifiers *(bool, int, uint, float, decimal, string, bytes, array<T>, callable, class<T>, class reference, property<T>, property key, property name, propertyPath<T>, property path, field path, dynamic property, mixed, object, nullable, ?T, union, single-value type, enum, shape, anonymous object, type alias, void, never, self, static, iterable, intersection, var, declaration, inout, variadic, default parameter, constant, string literal, numeric literal, heredoc, nowdoc, interpolation, duration, html, markup, template, html template, page, escape, xss, as, conversion, cast, convert to int, convert to string, type check, type of a value, widening, narrowing, is, truthy, falsy, tainted, secret)*
 - A.3 [Expressions and operators](#lang-expressions) — every operator with its precedence and what it accepts, calls, anonymous functions and method references, `match`, arrays and anonymous objects in expression position, and the operators and forms that do not parse *(operators, precedence, associativity, arithmetic, +, -, *, /, %, **, power, concatenation, ., .=, ==, !=, ===, !==, <>, <=>, spaceship, comparison, <, <=, >, >=, &&, ||, !, and, or, xor, ??, ??=, ??+=, ??-=, ??.=, defaulting assignment, ?:, elvis, ternary, ?->, nullsafe, match, is, new, clone, throw expression, print, isset, empty, unset, anonymous function, fn, function, use, callable, method reference, named arguments, spread, ..., variadic, inout, array literal, subscript, append, [], destructuring, anonymous object, shape, ++, --, increment, bitwise, &, |, ^, ~, <<, >>, shift, overflow, ArithmeticError, division by zero, @, backticks, eval, reference, |>, pipeline, pipe, $_, hole, substitution)*
 - A.4 [Statements and control flow](#lang-statements) — expression statements, blocks and local declarations, `if`, the four loops, `switch`, `break`/`continue` with levels, `return`, `catch` as an expression, `echo`, `unset`, and the statement forms that do not parse *(statement, block, scope, definite assignment, if, elseif, else if, else, endif, alternative syntax, while, endwhile, do while, for, foreach, endforeach, as, key, value, inout, by reference, Iterator, Iterable, switch, case, default, fallthrough, break, continue, break 2, continue 2, levels, return, catch, echo, print, unset, exit, yield, goto, label, declare, global, static variable)*
-- A.5 [Classes, interfaces and objects](#lang-classes) — declaring a class, its properties, methods and constants; inheritance; interfaces, default methods and `by` delegation; hooks, `LateInit`, guards, observers, `Stringable`, `Comparable`, `Revocable`; `extend` blocks that add members to a type of another package; what an object is and what `clone` copies *(class, constructor, __construct, new, public, protected, private, static, self, parent, $this, abstract, final, extends, implements, interface, trait, delegation, by, readonly, lateinit, isinit, LateInit, initProperty, property hooks, get, set, PropertyGuard, beforePropertySet, beforePropertyUnset, PropertyObserver, Stringable, __toString, Comparable, compareTo, Revocable, revoke, isRevoked, RevokedObjectError, use after delete, clone, __clone, is, object, ?->, nullsafe, __get, __set, __call, __callStatic, __invoke, __destruct, anonymous class, const, ::class, class<T>, class reference, new $cls, late static binding, extend, extend block, added method, added property, extension method, monkey patching)*
+- A.5 [Classes, interfaces and objects](#lang-classes) — declaring a class, its properties, methods and constants; inheritance; interfaces, default methods and `by` delegation; hooks, `LateInit`, guards, observers, `Stringable`, `Comparable`, `Revocable`; `extend` blocks that add members to a type of another package; what an object is and what `clone` copies *(class, constructor, __construct, new, public, protected, private, static, self, parent, $this, abstract, final, extends, implements, interface, trait, delegation, by, readonly, lateinit, isinit, LateInit, initProperty, property hooks, get, set, PropertyGuard, beforePropertySet, beforePropertyUnset, PropertyObserver, onPropertyGet, onPropertySet, PropertyChangeObserver, onPropertyChanged, Stringable, __toString, Comparable, compareTo, Revocable, revoke, isRevoked, RevokedObjectError, use after delete, clone, __clone, is, object, ?->, nullsafe, __get, __set, __call, __callStatic, __invoke, __destruct, anonymous class, const, ::class, class<T>, class reference, new $cls, late static binding, extend, extend block, added method, added property, extension method, monkey patching)*
 - A.6 [Enums](#lang-enums) — `enum` declares a closed set of named integers — how cases get their values, how a case converts to and from its integer, the methods and constants an enum body declares, and what an enum does not have *(enum, case, backed enum, int enum, uint enum, string enum, ->name, ->value, cases(), from(), tryFrom(), as int, as E, enum match, enum switch, enum case type, closed set, enum method, enum constant, Core\Arr::Order)*
 - A.7 [Iteration and generators](#lang-iteration) — what `foreach` accepts — arrays, `Iterable<T>`, `Iterator<T>`, `KeyedIterable<K, V>` — how a class becomes iterable, and how a method with `yield` is a lazy `Iterator<T>` *(foreach, Iterable, Iterator, iterate, advance, current, yield, generator, Generator, yield from, Core\Arr::from, lazy, finally, ObjectMap, ObjectSet, Heap, Channel, KeyedIterable, KeyedIterator, iterateKeyed, key, key and value)*
 - A.8 [Errors, exceptions and limits](#lang-errors) — the throwable tree, `throw`/`try`/`catch`/`finally`, what an uncaught throw does, and the fatal limits no `catch` sees *(Throwable, Exception, Error, LogicError, RuntimeError, IOError, ParseError, TimeoutError, RecursionError, ArithmeticError, throw, try, catch, finally, multi-catch, rethrow, previous, backtrace, location, message, getMessage, getPrevious, getTrace, getCode, uncaught exception, error handler, fatal, FATAL, memory limit, onLimit, capability, fs.read, script.spawn, Core\Fatal, Core\Debug, dump a value, assertion, Core\Test\Failure)*
@@ -7408,11 +7408,18 @@ A named argument must come after every argument without a name. A positional arg
 parameter given two arguments is `E0487`.
 
 An `inout` argument must be a variable or a property of an object, such as `$box->count`. An array
-element and a static property do not compile (`E0439`). A property with hooks, a property named by
-a key and `$obj?->count` do not compile either. Neither does the result of a call or a value written
-in the code. The argument's type
-must be exactly the parameter's type. An `int` variable at an `inout float` parameter does not
-compile (`E0440`). A call that leaves out `inout` before the argument does not compile (`E0713`).
+element, a static property, the result of a call and a value written in the code do not compile. Each
+one is the error `E0439`.
+
+These properties are the error `E0439` too:
+
+- a property with hooks, a property named by a key, and `$obj?->count`
+- a property of a class that implements `PropertyGuard`, `PropertyObserver` or `PropertyChangeObserver`
+- a property of a `mixed`, an `object` or an anonymous object
+
+The argument's type must be exactly the parameter's type. An `int` variable at an `inout float`
+parameter does not compile (`E0440`). A call that leaves out `inout` before the argument does not
+compile (`E0713`).
 
 `&` before a parameter does not compile (`E0237`). An anonymous function written with `fn` cannot
 have an `inout` parameter (`E0493`).
@@ -14501,7 +14508,7 @@ To read what a code means and how to fix it, run `nvs agent show <code>`.
 <a id="lang-classes"></a>
 ## A.5 Classes, interfaces and objects
 
-Keywords: class, constructor, __construct, new, public, protected, private, static, self, parent, $this, abstract, final, extends, implements, interface, trait, delegation, by, readonly, lateinit, isinit, LateInit, initProperty, property hooks, get, set, PropertyGuard, beforePropertySet, beforePropertyUnset, PropertyObserver, Stringable, __toString, Comparable, compareTo, Revocable, revoke, isRevoked, RevokedObjectError, use after delete, clone, __clone, is, object, ?->, nullsafe, __get, __set, __call, __callStatic, __invoke, __destruct, anonymous class, const, ::class, class<T>, class reference, new $cls, late static binding, extend, extend block, added method, added property, extension method, monkey patching
+Keywords: class, constructor, __construct, new, public, protected, private, static, self, parent, $this, abstract, final, extends, implements, interface, trait, delegation, by, readonly, lateinit, isinit, LateInit, initProperty, property hooks, get, set, PropertyGuard, beforePropertySet, beforePropertyUnset, PropertyObserver, onPropertyGet, onPropertySet, PropertyChangeObserver, onPropertyChanged, Stringable, __toString, Comparable, compareTo, Revocable, revoke, isRevoked, RevokedObjectError, use after delete, clone, __clone, is, object, ?->, nullsafe, __get, __set, __call, __callStatic, __invoke, __destruct, anonymous class, const, ::class, class<T>, class reference, new $cls, late static binding, extend, extend block, added method, added property, extension method, monkey patching
 
 ### Declaring a class
 
@@ -16876,6 +16883,7 @@ To read what a code means and how to fix it, run `nvs agent show <code>`.
 | `Stringable` | — |
 | `Parses` | — |
 | `PropertyObserver` | — |
+| `PropertyChangeObserver` | — |
 | `PropertyGuard` | — |
 | `LateInit` | — |
 | `Revocable` | — |
@@ -17127,9 +17135,9 @@ If `initProperty` returns and the property still has no value, the read throws a
 method throws an error, the property still has no value, and the next read calls the method again.
 
 **Good to know:** the write that gives the property its first value inside `initProperty` does not run
-a `set` hook, `PropertyGuard` or `PropertyObserver`. A second task that reads the property while the
-method runs waits until it returns. A rename of the property also renames the string that
-`initProperty` compares.
+a `set` hook, `PropertyGuard`, `PropertyObserver` or `PropertyChangeObserver`. A second task that reads
+the property while the method runs waits until it returns. A rename of the property also renames the
+string that `initProperty` compares.
 
 **The examples below** show a property set on the first read, one method for several properties, a
 second try after an error, and the error when a property stays empty.
@@ -17152,9 +17160,9 @@ Example 04 shows the message of the `LogicError` when `initProperty` returns and
 has no value. A read of a property `$v` inside its own `initProperty` call throws a `LogicError`
 too. Its message is `` `$v` is read while `initProperty` initializes it. ``
 
-Inside `initProperty`, only the first write of a property is plain. A second write of the same
-property in the method runs `PropertyGuard`, a `set` hook and `PropertyObserver`, as every other
-write does.
+Inside `initProperty`, the first write of the property only stores the value. A second write of the
+same property in the method runs `PropertyGuard`, a `set` hook, `PropertyObserver` and
+`PropertyChangeObserver`, as every other write does.
 
 #### Example 01: loading on the first read
 
@@ -17562,15 +17570,17 @@ A class can watch every read and every write of its own properties by implementi
 
 You write two methods, `onPropertyGet` and `onPropertySet`. Novis calls them for every property the
 class declares: public or private, with hooks or without, written in the constructor or later, and
-declared by a subclass too. Each call gives you the property name and the value after it has settled,
-so `onPropertySet` sees what was really stored. A write to one element, such as
+declared by a subclass too. Each call gives you the property name and a value. `onPropertySet` gets the
+value that was stored. A write to one element, such as
 `$account->history[] = 5`, calls `onPropertySet` once with the whole array after the change.
 
-An observer reports, and it does not decide. Both methods return nothing, so they cannot change the
-value a read gives back. If a method throws an error, the read or the write throws it. The value
-of a write is already stored then.
+Both methods return nothing, so they cannot change a value. If a method throws an error, the read or
+the write throws it. The value of a write is already stored then.
 
-**Good to know:** writing a property inside one of these two methods calls the method again. Test the
+`onPropertySet` runs also when the new value equals the old one. To see only real changes, implement
+`PropertyChangeObserver`.
+
+**Good to know:** writing a property inside one of these methods calls the method again. Test the
 name first, or the program runs until the call stack is too deep.
 
 **The examples below** show the two methods on a small class, how far one observer reaches, and a
@@ -17766,6 +17776,220 @@ $contact->save();
 nothing to save
 saving Ada
 nothing to save
+```
+
+### `PropertyChangeObserver`
+
+A class can run code each time the value of one of its properties changes. It implements the interface
+`PropertyChangeObserver`.
+
+You write one method, `onPropertyChanged`. Novis compares the old value and the new value with `==`
+after each write. If they are not equal, it calls the method. The method gets the name of the property
+and the value that is stored now.
+
+A write to one element, such as `$article->tags["a"] = "new"`, compares only that element. A new key is
+a change. Removing a key with `unset` is a change too. In each case the method gets the whole array.
+
+If the method throws an error, the write throws that error. The new value is already stored then.
+
+**Good to know:** a write inside the method calls it again if that write changes a value. To set a flag
+such as `$unsaved` there, test the name first. Without the test, changing the flag back to `false`
+calls the method, and the method sets it to `true` again.
+
+**The examples below** show settings that know when they need saving, a line for each change, and
+writes to single elements of an array.
+
+A default value is not a write, so it does not call `onPropertyChanged`. The first write of a property
+that has no value yet is always a change. This includes a write in the constructor and a constructor
+parameter that declares a property. A `static` property never calls the method.
+
+An array is compared by its content. Another object is a change, even when its properties are equal to
+those of the old object. A `Core\Time` value, such as a `Duration`, is compared by its value. `NAN` (the float that is not a number) is not equal to itself, so writing it is
+always a change.
+
+For a property with a `set` hook, Novis compares the stored value before and after the hook. A hook that
+stores an equal value, or stores nothing, does not call the method.
+
+`$p->tags[] = 'x'` adds a key, so it is always a change. An `unset` of a key that does not exist is not
+a change. When `$p->name` already has a value, `$p->name ??= 'x'` writes nothing and does not call the
+method.
+
+A class can implement `PropertyObserver` too. `onPropertySet` then runs first, on every write. If it
+throws an error, `onPropertyChanged` does not run.
+
+A property of a class that implements `PropertyChangeObserver` cannot be passed to an `inout`
+parameter. This is the error `E0439`. Read the property into a variable and pass the variable. Then
+assign the variable to the property.
+
+`$value` has the type `mixed`. To use it as an `int`, test it first with `$value is int`.
+
+#### Example 01: a flag only a real change sets
+
+```nvs
+<?nvs
+// Shows settings that are marked as unsaved only after a real change.
+// Writing the value a property already has does not set the flag.
+
+final class Settings implements PropertyChangeObserver
+{
+    public string $theme = 'light';
+    public int $pageSize = 20;
+    public bool $unsaved = false;
+
+    public function onPropertyChanged(string $name, mixed $value): void
+    {
+        // `save` changes `$unsaved` to `false`, which calls this method too.
+        // Without this test, the method sets the flag to `true` again.
+        if ($name != 'unsaved') {
+            $this->unsaved = true;
+        }
+    }
+
+    public function save(): void
+    {
+        if (!$this->unsaved) {
+            echo "nothing to save\n";
+            return;
+        }
+        echo 'saving ', $this->theme, ', ', $this->pageSize, "\n";
+        $this->unsaved = false;
+    }
+}
+
+var $settings = new Settings();
+
+// `$pageSize` is already 20, so this prints `nothing to save`.
+$settings->pageSize = 20;
+$settings->save();
+
+// This is a new value, so `save` prints `saving light, 50`.
+$settings->pageSize = 50;
+$settings->save();
+
+// Nothing changed after the last save. This prints `nothing to save`.
+$settings->save();
+```
+
+```output
+nothing to save
+saving light, 50
+nothing to save
+```
+
+#### Example 02: an audit line for each change
+
+```nvs
+<?nvs
+// Shows an audit log with one line for each change of a contact. A write that
+// stores an equal value adds no line.
+
+final class Contact implements PropertyChangeObserver
+{
+    // A default value is not a write, so it adds no line.
+    public string $status = 'new';
+    public string $name;
+
+    // The hook stores the email in lower case.
+    public string $email {
+        set(string $value) {
+            $this->email = Core\Str::lower($value);
+        }
+    }
+
+    public function constructor(string $name, string $email)
+    {
+        // The first write of a property with no value is always a change.
+        $this->name = $name;
+        $this->email = $email;
+    }
+
+    public function onPropertyChanged(string $name, mixed $value): void
+    {
+        echo '  audit: ', $name, ' is now ', $value, "\n";
+    }
+}
+
+echo "new contact:\n";
+var $contact = new Contact('Ada', 'Ada@example.com');
+
+echo "equal name:\n";
+$contact->name = 'Ada';
+
+echo "new status:\n";
+$contact->status = 'active';
+
+// The hook stores `ada@example.com`, which is the email the contact already has.
+echo "same email in upper case:\n";
+$contact->email = 'ADA@EXAMPLE.COM';
+
+echo "new email:\n";
+$contact->email = 'Ada.L@example.com';
+```
+
+```output
+new contact:
+  audit: name is now Ada
+  audit: email is now ada@example.com
+equal name:
+new status:
+  audit: status is now active
+same email in upper case:
+new email:
+  audit: email is now ada.l@example.com
+```
+
+#### Example 03: changes inside an array
+
+```nvs
+<?nvs
+// Shows which writes to one array element are a change. The method gets the
+// whole array in `$value`, also when only one element changed.
+
+final class Cart implements PropertyChangeObserver
+{
+    public array<int> $amounts = ['apple' => 2];
+
+    public function onPropertyChanged(string $name, mixed $value): void
+    {
+        echo '  ', $name, ' = ', Core\Json::encode($value), "\n";
+    }
+}
+
+var $cart = new Cart();
+
+echo "equal element:\n";
+$cart->amounts['apple'] = 2;
+
+echo "different element:\n";
+$cart->amounts['apple'] = 3;
+
+// A key the array does not have yet is always a change.
+echo "new key:\n";
+$cart->amounts['pear'] = 1;
+
+// `[]` adds an element at the end, so it is always a change.
+echo "append:\n";
+$cart->amounts[] = 1;
+
+echo "unset of a key that exists:\n";
+unset($cart->amounts['pear']);
+
+// The array has no key `plum`, so nothing is removed and the method does not run.
+echo "unset of a missing key:\n";
+unset($cart->amounts['plum']);
+```
+
+```output
+equal element:
+different element:
+  amounts = {"apple":3}
+new key:
+  amounts = {"apple":3,"pear":1}
+append:
+  amounts = {"apple":3,"pear":1,"0":1}
+unset of a key that exists:
+  amounts = {"apple":3,"0":1}
+unset of a missing key:
 ```
 
 ### `Stringable`

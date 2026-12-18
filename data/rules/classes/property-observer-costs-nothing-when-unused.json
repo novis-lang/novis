@@ -6,6 +6,7 @@
     "programs/memory-priority"
   ],
   "guardedBy": [
-    "benches/abi-probe/tests/perf_guards.rs"
+    "benches/abi-probe/tests/perf_guards.rs",
+    "crates/nvs-codegen/tests/property_changes.rs"
   ]
 }

@@ -4,6 +4,40 @@
       "kind": "new",
       "breaking": false,
       "features": [
+        "lang:classes/propertychangeobserver",
+        "PropertyChangeObserver"
+      ],
+      "text": "A class that implements `PropertyChangeObserver` has a method `onPropertyChanged`. Novis calls it after a write only when the new value is different from the old one. A write to one array element compares the old element with the new one."
+    },
+    {
+      "kind": "changed",
+      "breaking": true,
+      "features": [
+        "lang:types/parameters"
+      ],
+      "text": "A property of a class that implements `PropertyGuard` or `PropertyObserver` cannot be passed to an `inout` parameter. This is the error `E0439`. Before, the call changed the property and did not run the methods of these interfaces.",
+      "instead": "Read the property into a variable and pass the variable with `inout`. Then assign the variable to the property."
+    },
+    {
+      "kind": "fixed",
+      "breaking": false,
+      "features": [
+        "lang:types/parameters"
+      ],
+      "text": "Passing a property of a `mixed`, an `object` or an anonymous object to an `inout` parameter is the error `E0439`. Before, the compiler crashed."
+    },
+    {
+      "kind": "fixed",
+      "breaking": false,
+      "features": [
+        "lang:classes/propertyguard"
+      ],
+      "text": "Writing or removing one array element now runs the methods of `PropertyGuard` on a variable with a union type too, such as `Page|Post`. Before, they did not run there."
+    },
+    {
+      "kind": "new",
+      "breaking": false,
+      "features": [
         "Core\\Zip::createForFile"
       ],
       "text": "`Core\\Zip::createForFile` starts a zip archive at a path and returns a `Core\\Zip\\Writer`. The optional level is `0` to `9`, and the default is `6`. The archive is written to a temporary file, and `finish` renames it to your path."

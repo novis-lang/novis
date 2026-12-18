@@ -1,0 +1,36 @@
+<?nvs
+// Shows which writes to one array element are a change. The method gets the
+// whole array in `$value`, also when only one element changed.
+
+final class Cart implements PropertyChangeObserver
+{
+    public array<int> $amounts = ['apple' => 2];
+
+    public function onPropertyChanged(string $name, mixed $value): void
+    {
+        echo '  ', $name, ' = ', Core\Json::encode($value), "\n";
+    }
+}
+
+var $cart = new Cart();
+
+echo "equal element:\n";
+$cart->amounts['apple'] = 2;
+
+echo "different element:\n";
+$cart->amounts['apple'] = 3;
+
+// A key the array does not have yet is always a change.
+echo "new key:\n";
+$cart->amounts['pear'] = 1;
+
+// `[]` adds an element at the end, so it is always a change.
+echo "append:\n";
+$cart->amounts[] = 1;
+
+echo "unset of a key that exists:\n";
+unset($cart->amounts['pear']);
+
+// The array has no key `plum`, so nothing is removed and the method does not run.
+echo "unset of a missing key:\n";
+unset($cart->amounts['plum']);

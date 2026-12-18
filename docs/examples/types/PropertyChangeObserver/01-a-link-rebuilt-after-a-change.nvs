@@ -1,0 +1,31 @@
+<?nvs
+// Shows settings that build a link and keep it. The link is built again only
+// when the host or the path really changed.
+
+final class LinkSettings implements PropertyChangeObserver
+{
+    public string $host = 'example.com';
+    public string $path = 'shop';
+    public string $link = 'https://example.com/shop';
+
+    public function onPropertyChanged(string $name, mixed $value): void
+    {
+        // Writing `$link` below calls this method again. That call has nothing to do.
+        if ($name == 'link') {
+            return;
+        }
+        echo 'building the link after a change of ', $name, "\n";
+        $this->link = 'https://' . $this->host . '/' . $this->path;
+    }
+}
+
+var $settings = new LinkSettings();
+
+// Both values are equal to the old ones, so the link is not built again.
+$settings->host = 'example.com';
+$settings->path = 'shop';
+echo $settings->link, "\n";
+
+// The path is different, so this builds the link once.
+$settings->path = 'shop/sale';
+echo $settings->link, "\n";

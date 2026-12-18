@@ -1,13 +1,13 @@
 ---
 title: Property hooks
-covers: ['lang:classes/property-hooks', 'lang:classes/propertyobserver', 'PropertyObserver', 'lang:classes/propertyguard', 'PropertyGuard']
-description: How get and set hooks run code on every read and write of a property, how PropertyGuard checks a write, and how PropertyObserver reports every change.
+covers: ['lang:classes/property-hooks', 'lang:classes/propertyobserver', 'PropertyObserver', 'lang:classes/propertyguard', 'PropertyGuard', 'lang:classes/propertychangeobserver', 'PropertyChangeObserver']
+description: How get and set hooks run code when a property is read or written. How three interfaces check writes, see reads and writes, and report changes.
 ---
 import FeatureSection from '@components/FeatureSection.astro'
 
 A property can have a `get` hook and a `set` hook. `PropertyGuard` checks every write of a class's
-properties, and `PropertyObserver` sees every read and write. A class that implements neither
-interface runs no extra code.
+properties, and `PropertyObserver` sees every read and write. `PropertyChangeObserver` sees only the
+writes that change a value. A class that implements none of these interfaces runs no extra code.
 
 <FeatureSection examples="lang/classes/property-hooks" heading="get and set hooks" id="get-and-set-hooks" />
 
@@ -15,12 +15,16 @@ interface runs no extra code.
 
 <FeatureSection examples="lang/classes/propertyobserver" heading="PropertyObserver" id="propertyobserver" />
 
-The reference pages of [`PropertyGuard`](/reference/types/propertyguard/) and
-[`PropertyObserver`](/reference/types/propertyobserver/) have one more example each.
+<FeatureSection examples="lang/classes/propertychangeobserver" heading="PropertyChangeObserver" id="propertychangeobserver" />
+
+The reference pages of [`PropertyGuard`](/reference/types/propertyguard/),
+[`PropertyObserver`](/reference/types/propertyobserver/) and
+[`PropertyChangeObserver`](/reference/types/propertychangeobserver/) have one more example each.
 
 ## Do and don't
 
 - Do use a `set` hook to check a value before it is stored.
 - Do use a `get`-only property for a value calculated from other properties.
+- Do use `PropertyChangeObserver` to mark a record as unsaved. A write of an equal value does not call it.
 - Don't do slow work in a hook. It runs on every read or write.
 - Don't look for `__get` or `__set`. They do not exist. Use hooks or `PropertyObserver`.

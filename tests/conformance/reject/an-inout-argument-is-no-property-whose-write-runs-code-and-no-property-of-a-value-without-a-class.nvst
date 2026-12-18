@@ -1,0 +1,44 @@
+--TEST--
+A property of a class with a guard or an observer, and a property of a `mixed`, an `object` or an anonymous object, are each refused as an `inout` argument — `rule:statements/an-inout-argument-is-a-local`
+--FILE--
+<?nvs
+// covers: lang:types/parameters
+// covers: lang:classes/propertychangeobserver
+final class Checked implements PropertyGuard {
+    public int $n = 0;
+    public function beforePropertySet(string $name, mixed $value, array<string> $keys): void { }
+    public function beforePropertyUnset(string $name, array<string> $keys): void { }
+}
+final class Watched implements PropertyChangeObserver {
+    public int $n = 0;
+    public function onPropertyChanged(string $name, mixed $value): void { }
+}
+final class Run {
+    public static function up(inout int $x): void { $x = $x + 1; }
+    public static function any(inout mixed $x): void { $x = 1; }
+    public static function all(mixed $m, object $o, { n: int } $shape): void {
+        Run::any(inout $m->n);
+        Run::any(inout $o->n);
+        Run::up(inout $shape->n);
+    }
+}
+
+var $checked = new Checked();
+var $watched = new Watched();
+Run::up(inout $checked->n);
+Run::up(inout $watched->n);
+--EXPECT--
+
+--EXPECTF-ERROR--
+error[E0439]: a property of a value with no declared class cannot be passed to an `inout` parameter
+%A
+error[E0439]: a property of a value with no declared class cannot be passed to an `inout` parameter
+%A
+error[E0439]: a property of a value with no declared class cannot be passed to an `inout` parameter
+%A
+error[E0439]: a property of a class with a guard or an observer cannot be passed to an `inout` parameter
+%A
+error[E0439]: a property of a class with a guard or an observer cannot be passed to an `inout` parameter
+%A
+error: aborting due to 5 errors
+To read what a code means and how to fix it, run `nvs agent show <code>`.

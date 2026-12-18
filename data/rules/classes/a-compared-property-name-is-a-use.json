@@ -12,6 +12,7 @@
     "crates/nvs-cli/tests/code.rs",
     "tests/lsp/rename/a-lateinit-property-renames-the-name-init-property-compares.lspt",
     "tests/lsp/references/a-lateinit-property-lists-the-name-init-property-compares.lspt",
-    "tests/lsp/diagnostics/a-compared-name-no-property-has-is-a-warning.lspt"
+    "tests/lsp/diagnostics/a-compared-name-no-property-has-is-a-warning.lspt",
+    "tests/lsp/diagnostics/a-name-on-property-changed-compares-that-no-property-has-is-a-warning.lspt"
   ]
 }

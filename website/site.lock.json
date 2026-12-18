@@ -4089,7 +4089,7 @@
     "lang:classes/interfaces": "b18c9b167c1dce85"
   },
   "docs/examples/lang/classes/lateinit/about.md": {
-    "lang:classes/lateinit": "e58154815fe2e9bb"
+    "lang:classes/lateinit": "6b531d8886a1c9b7"
   },
   "docs/examples/lang/classes/methods-self-static-and-parent/about.md": {
     "lang:classes/methods-self-static-and-parent": "c2551918f0848c7c"
@@ -4112,8 +4112,11 @@
   "docs/examples/lang/classes/property-hooks/about.md": {
     "lang:classes/property-hooks": "01ba13a2c2d66bca"
   },
+  "docs/examples/lang/classes/propertychangeobserver/about.md": {
+    "lang:classes/propertychangeobserver": "09631795197a5bc5"
+  },
   "docs/examples/lang/classes/propertyguard/about.md": {
-    "lang:classes/propertyguard": "fef5c326ce136f6f"
+    "lang:classes/propertyguard": "a9ef82ceeca56d64"
   },
   "docs/examples/lang/classes/propertyobserver/about.md": {
     "lang:classes/propertyobserver": "f0d934f68a6b7ca4"
@@ -4419,7 +4422,7 @@
     "lang:types/numbers-bool-int-uint-float-decimal": "f9899e548f4da0bf"
   },
   "docs/examples/lang/types/parameters/about.md": {
-    "lang:types/parameters": "72be88dd0e14c672"
+    "lang:types/parameters": "a26c201ff2fc50d3"
   },
   "docs/examples/lang/types/properties-and-constants/about.md": {
     "lang:types/properties-and-constants": "978c779bc4b5b015"
@@ -5440,6 +5443,9 @@
   },
   "docs/examples/types/Passkey-Credential-Algorithm/about.md": {
     "Core\\Passkey\\Credential::Algorithm": "3b7ccd5d585c61f4"
+  },
+  "docs/examples/types/PropertyChangeObserver/about.md": {
+    "PropertyChangeObserver": "7568461c808996c9"
   },
   "docs/examples/types/PropertyGuard/about.md": {
     "PropertyGuard": "8e4f5d735e75f672"
@@ -10378,6 +10384,9 @@
   "help:Parses": {
     "Parses": "7ec5242ed011ab96"
   },
+  "help:PropertyChangeObserver": {
+    "PropertyChangeObserver": "5079c18cd0257e10"
+  },
   "help:PropertyGuard": {
     "PropertyGuard": "03a066850e39f20a"
   },
@@ -10737,15 +10746,17 @@
     "lang:types/callable-classes-object-shapes": "64aaa7fdab01cc0e"
   },
   "syntax/classes/properties.mdx": {
-    "lang:classes/lateinit": "a648bfe93bbc028f",
+    "lang:classes/lateinit": "9a63d925e2486366",
     "lang:classes/properties": "524a2d4f1f052fd8",
     "lang:types/properties-and-constants": "88323bbd8db6181a",
     "LateInit": "abd3d12df45afda8"
   },
   "syntax/classes/property-hooks.mdx": {
     "lang:classes/property-hooks": "52d68dd1bee28f39",
-    "lang:classes/propertyguard": "d352051cc8e7a97e",
-    "lang:classes/propertyobserver": "9d347db06b5dad47",
+    "lang:classes/propertychangeobserver": "d01db381482f8f69",
+    "lang:classes/propertyguard": "93326afd6f234130",
+    "lang:classes/propertyobserver": "207092479d9b74e5",
+    "PropertyChangeObserver": "921576b7d006d1b0",
     "PropertyGuard": "4be736db34dc5bef",
     "PropertyObserver": "8a1a5f9738d8f0d9"
   },
@@ -10878,7 +10889,7 @@
     "lang:types/void-never-self-static": "5f5ba6cea296491a"
   },
   "syntax/functions/parameters.mdx": {
-    "lang:types/parameters": "f31a899baabf5e73"
+    "lang:types/parameters": "c40c58e0ffc2424f"
   },
   "syntax/operators/arithmetic.mdx": {
     "lang:expressions/arithmetic": "3c9d3b430ce3d78b",

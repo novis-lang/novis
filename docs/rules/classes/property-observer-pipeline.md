@@ -3,12 +3,14 @@ its own step to it:
 
 ```
 Read:   not initialized? → initProperty → get hook or storage → onPropertyGet
-Write:  beforePropertySet → set hook or storage                → onPropertySet
+Write:  beforePropertySet → set hook or storage → onPropertySet → onPropertyChanged (only if changed)
 ```
 
 `initProperty` is `LateInit`'s step (`rule:classes/late-init-initializes-on-the-first-read`),
-`beforePropertySet` is `PropertyGuard`'s (`rule:classes/property-guard-runs-before-the-write`), and the
-two `on` calls are `PropertyObserver`'s. A class that implements none of them runs only the middle step.
+`beforePropertySet` is `PropertyGuard`'s (`rule:classes/property-guard-runs-before-the-write`),
+`onPropertyGet` and `onPropertySet` are `PropertyObserver`'s, and `onPropertyChanged` is
+`PropertyChangeObserver`'s, which also says what a change is (`rule:classes/property-change-observer`). A
+class that implements none of them runs only the middle step.
 
 The middle step produces or commits the value exactly as it would with no interface in the picture —
 by the property's own hook if it declares one, by plain field storage otherwise. The guard sees the
@@ -20,13 +22,18 @@ access spelling runs the same pipeline: a write through a `mixed` receiver or th
 
 This is a pipeline and not a fallback: a hooked property is not exempt, and a hookless one still
 reaches the guard and the observer. A guard or an observer that throws fails the access, propagated
-like any other call (`rule:errors/propagation`); an observer's throw arrives after the store.
+like any other call (`rule:errors/propagation`); an observer's throw arrives after the store. A throw from
+any step stops the steps after it, so `onPropertyChanged` does not run once `onPropertySet` has thrown.
+
+A property of a class with a guard or an observer of either kind cannot be an `inout` argument
+(`rule:statements/an-inout-argument-is-a-local`), because the write-back runs no step of the pipeline.
 
 An element write is a write of the property that holds the array. `$p->tags["a"] = $v`, a compound
 assignment, an increment, `??=` and `unset($p->tags["a"])` each run the guard once before the store,
 with the key path, and report one `onPropertySet` with the whole array after it, at any depth of the
 path, and no `onPropertyGet`: the read of the root that the write makes to separate the array is part
-of the write, not an access of its own. Passing the array copies nothing. A `??=` whose target already
+of the write, not an access of its own. `onPropertyChanged` gets the same whole array, where the element
+changed. Passing the array copies nothing. A `??=` whose target already
 has a value writes nothing, so it runs no guard and reports no `onPropertySet`.
 
 Four boundaries follow from writing it about a receiver. An access inside the property's own hooks is
@@ -45,6 +52,8 @@ A string one of these steps compares its `$name` with is a use of that property,
 follows (`rule:classes/a-compared-property-name-is-a-use`).
 
 **Declined:**
+- **The pipeline runs when an `inout` argument is written back.** It would be a second write path to keep
+  in step with the first, and a guard would check a value after the callee had already used it.
 - **An element write reports an `onPropertyGet` for its root as well.** One write would then reach
   the observer twice, once as a read nobody wrote.
 - **The observer runs only for a property with no hook of its own.** Logging or dirty-tracking every

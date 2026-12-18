@@ -1,0 +1,99 @@
+--TEST--
+A `PropertyChangeObserver` is called after a write only when the value before and after it differ by `==`, after `onPropertySet`, for a whole write, a hooked write, an element write, an element `unset` and a write through `mixed` — `rule:classes/property-change-observer`
+--FILE--
+<?nvs
+// covers: PropertyChangeObserver
+// covers: lang:classes/propertychangeobserver
+final class Post implements PropertyObserver, PropertyChangeObserver {
+    public int $views = 0;
+    public float $score = 1.0;
+    public array<string> $tags = [];
+    public ?Post $next = null;
+    public string $slug {
+        set(string $text) {
+            $this->slug = Core\Str::lower($text);
+        }
+    }
+
+    public function constructor(string $slug) {
+        $this->slug = $slug;
+    }
+
+    public function onPropertyGet(string $name, mixed $value): void {
+    }
+
+    public function onPropertySet(string $name, mixed $value): void {
+        echo "  set ", $name, "\n";
+    }
+
+    public function onPropertyChanged(string $name, mixed $value): void {
+        if ($name == 'next') {
+            echo "  changed next\n";
+            return;
+        }
+        echo "  changed ", $name, " = ", Core\Json::encode($value), "\n";
+    }
+}
+
+echo "the first write:\n";
+Post $p = new Post("First");
+
+echo "an equal value, then a different one:\n";
+$p->views = 0;
+$p->views = 5;
+
+echo "a hook that stores an equal value:\n";
+$p->slug = "FIRST";
+
+echo "an equal element, a new key and a different element:\n";
+$p->tags["a"] = "x";
+$p->tags["a"] = "x";
+$p->tags["a"] = "y";
+
+echo "an unset of a missing key, then of a present one:\n";
+unset($p->tags["none"]);
+unset($p->tags["a"]);
+
+echo "an object is compared by identity:\n";
+Post $other = new Post("other");
+$p->next = $other;
+$p->next = $other;
+
+echo "through mixed:\n";
+mixed $m = $p;
+$m->views = 5;
+$m->views = 6;
+
+echo "a write that keeps the value of a ??= writes nothing:\n";
+$p->next ??= $p;
+--EXPECT--
+the first write:
+  set slug
+  changed slug = "first"
+an equal value, then a different one:
+  set views
+  set views
+  changed views = 5
+a hook that stores an equal value:
+  set slug
+an equal element, a new key and a different element:
+  set tags
+  changed tags = {"a":"x"}
+  set tags
+  set tags
+  changed tags = {"a":"y"}
+an unset of a missing key, then of a present one:
+  set tags
+  set tags
+  changed tags = []
+an object is compared by identity:
+  set slug
+  changed slug = "other"
+  set next
+  changed next
+  set next
+through mixed:
+  set views
+  set views
+  changed views = 6
+a write that keeps the value of a ??= writes nothing:

@@ -564,6 +564,7 @@ echo $page->out, $page->parts[\"k\"], $page->label;
     );
 }
 
+// covers: lang:classes/propertyguard
 #[test]
 fn an_element_write_through_a_union_runs_the_guard_of_the_class_that_has_one() {
     // The values and one key are built at run time, so a reference an arm

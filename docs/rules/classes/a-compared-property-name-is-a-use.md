@@ -1,6 +1,7 @@
-The runtime calls five methods with a property's name as their first parameter: `initProperty`
-(`LateInit`), `onPropertyGet` and `onPropertySet` (`PropertyObserver`), and `beforePropertySet` and
-`beforePropertyUnset` (`PropertyGuard`). Inside one of them, in a class that implements its interface,
+The runtime calls six methods with a property's name as their first parameter: `initProperty`
+(`LateInit`), `onPropertyGet` and `onPropertySet` (`PropertyObserver`), `onPropertyChanged`
+(`PropertyChangeObserver`), and `beforePropertySet` and `beforePropertyUnset` (`PropertyGuard`). Inside
+one of them, in a class that implements its interface,
 a string literal compared with the name parameter is a use of the property with that name, on the
 method's class or a class above it. A comparison is `==` or `!=` with the parameter on either side,
 a `match` on the parameter, whose arm conditions are the literals, and a `switch` on it, whose `case`

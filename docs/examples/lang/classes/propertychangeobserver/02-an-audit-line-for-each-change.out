@@ -1,0 +1,9 @@
+new contact:
+  audit: name is now Ada
+  audit: email is now ada@example.com
+equal name:
+new status:
+  audit: status is now active
+same email in upper case:
+new email:
+  audit: email is now ada.l@example.com

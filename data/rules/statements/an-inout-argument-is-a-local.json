@@ -7,6 +7,7 @@
   ],
   "guardedBy": [
     "tests/conformance/lang/a-by-reference-array-element-is-a-diagnostic.nvst",
-    "tests/conformance/lang/every-write-spelling-agrees-on-a-refused-element-target.nvst"
+    "tests/conformance/lang/every-write-spelling-agrees-on-a-refused-element-target.nvst",
+    "crates/nvs-types/tests/by_reference.rs"
   ]
 }

@@ -1,0 +1,42 @@
+<?nvs
+// Shows settings that are marked as unsaved only after a real change.
+// Writing the value a property already has does not set the flag.
+
+final class Settings implements PropertyChangeObserver
+{
+    public string $theme = 'light';
+    public int $pageSize = 20;
+    public bool $unsaved = false;
+
+    public function onPropertyChanged(string $name, mixed $value): void
+    {
+        // `save` changes `$unsaved` to `false`, which calls this method too.
+        // Without this test, the method sets the flag to `true` again.
+        if ($name != 'unsaved') {
+            $this->unsaved = true;
+        }
+    }
+
+    public function save(): void
+    {
+        if (!$this->unsaved) {
+            echo "nothing to save\n";
+            return;
+        }
+        echo 'saving ', $this->theme, ', ', $this->pageSize, "\n";
+        $this->unsaved = false;
+    }
+}
+
+var $settings = new Settings();
+
+// `$pageSize` is already 20, so this prints `nothing to save`.
+$settings->pageSize = 20;
+$settings->save();
+
+// This is a new value, so `save` prints `saving light, 50`.
+$settings->pageSize = 50;
+$settings->save();
+
+// Nothing changed after the last save. This prints `nothing to save`.
+$settings->save();

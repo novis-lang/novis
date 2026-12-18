@@ -860,7 +860,7 @@ a class that asked for it.
 
 <a id="classes-property-observer-pipeline"></a>
 
-## A property write runs the guard, then its hook or its storage, then the observer, and neither the guard nor the observer can change the value
+## A property write runs the guard, then its hook or its storage, then the observers, and neither the guard nor an observer can change the value
 
 `rule:classes/property-observer-pipeline`
 
@@ -869,12 +869,14 @@ its own step to it:
 
 ```
 Read:   not initialized? → initProperty → get hook or storage → onPropertyGet
-Write:  beforePropertySet → set hook or storage                → onPropertySet
+Write:  beforePropertySet → set hook or storage → onPropertySet → onPropertyChanged (only if changed)
 ```
 
 `initProperty` is `LateInit`'s step ([`classes/late-init-initializes-on-the-first-read`](classes.md#classes-late-init-initializes-on-the-first-read)),
-`beforePropertySet` is `PropertyGuard`'s ([`classes/property-guard-runs-before-the-write`](classes.md#classes-property-guard-runs-before-the-write)), and the
-two `on` calls are `PropertyObserver`'s. A class that implements none of them runs only the middle step.
+`beforePropertySet` is `PropertyGuard`'s ([`classes/property-guard-runs-before-the-write`](classes.md#classes-property-guard-runs-before-the-write)),
+`onPropertyGet` and `onPropertySet` are `PropertyObserver`'s, and `onPropertyChanged` is
+`PropertyChangeObserver`'s, which also says what a change is ([`classes/property-change-observer`](classes.md#classes-property-change-observer)). A
+class that implements none of them runs only the middle step.
 
 The middle step produces or commits the value exactly as it would with no interface in the picture —
 by the property's own hook if it declares one, by plain field storage otherwise. The guard sees the
@@ -886,13 +888,18 @@ access spelling runs the same pipeline: a write through a `mixed` receiver or th
 
 This is a pipeline and not a fallback: a hooked property is not exempt, and a hookless one still
 reaches the guard and the observer. A guard or an observer that throws fails the access, propagated
-like any other call ([`errors/propagation`](errors.md#errors-propagation)); an observer's throw arrives after the store.
+like any other call ([`errors/propagation`](errors.md#errors-propagation)); an observer's throw arrives after the store. A throw from
+any step stops the steps after it, so `onPropertyChanged` does not run once `onPropertySet` has thrown.
+
+A property of a class with a guard or an observer of either kind cannot be an `inout` argument
+([`statements/an-inout-argument-is-a-local`](statements.md#statements-an-inout-argument-is-a-local)), because the write-back runs no step of the pipeline.
 
 An element write is a write of the property that holds the array. `$p->tags["a"] = $v`, a compound
 assignment, an increment, `??=` and `unset($p->tags["a"])` each run the guard once before the store,
 with the key path, and report one `onPropertySet` with the whole array after it, at any depth of the
 path, and no `onPropertyGet`: the read of the root that the write makes to separate the array is part
-of the write, not an access of its own. Passing the array copies nothing. A `??=` whose target already
+of the write, not an access of its own. `onPropertyChanged` gets the same whole array, where the element
+changed. Passing the array copies nothing. A `??=` whose target already
 has a value writes nothing, so it runs no guard and reports no `onPropertySet`.
 
 Four boundaries follow from writing it about a receiver. An access inside the property's own hooks is
@@ -911,6 +918,8 @@ A string one of these steps compares its `$name` with is a use of that property,
 follows ([`classes/a-compared-property-name-is-a-use`](classes.md#classes-a-compared-property-name-is-a-use)).
 
 **Declined:**
+- **The pipeline runs when an `inout` argument is written back.** It would be a second write path to keep
+  in step with the first, and a guard would check a value after the callee had already used it.
 - **An element write reports an `onPropertyGet` for its root as well.** One write would then reach
   the observer twice, once as a read nobody wrote.
 - **The observer runs only for a property with no hook of its own.** Logging or dirty-tracking every
@@ -921,7 +930,7 @@ follows ([`classes/a-compared-property-name-is-a-use`](classes.md#classes-a-comp
 - **The guard runs after the `set` hook, on the committed value.** The hook would then have run, and
   any effect it had beyond the slot happened, for a write the guard stops.
 
-<sub>See also [`classes/property-observer`](classes.md#classes-property-observer), [`classes/property-guard-runs-before-the-write`](classes.md#classes-property-guard-runs-before-the-write), [`classes/late-init-initializes-on-the-first-read`](classes.md#classes-late-init-initializes-on-the-first-read), [`classes/property-hooks`](classes.md#classes-property-hooks), [`classes/clone-is-shallow`](classes.md#classes-clone-is-shallow), [`errors/propagation`](errors.md#errors-propagation).</sub>
+<sub>See also [`classes/property-observer`](classes.md#classes-property-observer), [`classes/property-change-observer`](classes.md#classes-property-change-observer), [`classes/property-guard-runs-before-the-write`](classes.md#classes-property-guard-runs-before-the-write), [`classes/late-init-initializes-on-the-first-read`](classes.md#classes-late-init-initializes-on-the-first-read), [`classes/property-hooks`](classes.md#classes-property-hooks), [`classes/clone-is-shallow`](classes.md#classes-clone-is-shallow), [`errors/propagation`](errors.md#errors-propagation).</sub>
 
 <a id="classes-property-observer-costs-nothing-when-unused"></a>
 
@@ -931,7 +940,9 @@ follows ([`classes/a-compared-property-name-is-a-use`](classes.md#classes-a-comp
 
 Whether a class implements `PropertyObserver` is known at compile time from its declaration, so a
 property with no hook on a class that does not implement it compiles to a direct field load or store:
-no branch, no virtual call, nothing paid by a class that never asked for either mechanism.
+no branch, no virtual call, nothing paid by a class that never asked for either mechanism. In the same
+way, a class that does not implement `PropertyChangeObserver` emits no comparison of the old value with
+the new one.
 
 "Direct" is a claim about the path a run that throws nothing takes. A landing block is not a dispatch
 the access asked for — every status-returning instruction owns one, so `$obj->n = $obj->n + 1` carries
@@ -943,6 +954,67 @@ The measurement rather than the assertion is what guards it: three more unhooked
 machine-code call at all, and cost a fraction of the same accesses behind a per-property hook.
 
 <sub>See also [`classes/property-observer-pipeline`](classes.md#classes-property-observer-pipeline), [`programs/memory-priority`](programs.md#programs-memory-priority).</sub>
+
+<a id="classes-property-change-observer"></a>
+
+## A class implementing `PropertyChangeObserver` is called after a write only when the property's value changed by `==`
+
+`rule:classes/property-change-observer`
+
+A class implementing the global interface `PropertyChangeObserver` has
+`onPropertyChanged(string $name, mixed $value): void` called after every write that changed the value of
+one of its properties, and after no other write. It is independent of `PropertyObserver`
+([`classes/property-observer`](classes.md#classes-property-observer)): a class implements either, both or neither. It runs last in
+[`classes/property-observer-pipeline`](classes.md#classes-property-observer-pipeline), and `$value` is what `onPropertySet` gets: the committed value,
+and the whole array for an element write.
+
+A write is a change when the value before it and the value after it differ by the language's own `==`
+([`expressions/equality-semantics`](expressions.md#expressions-equality-semantics)), at the property's declared type. So an object is compared by
+identity, an array by value, and a write of `NAN` is always a change. Each kind of write finds its old
+value in its own way:
+
+| write | it is a change when |
+|---|---|
+| a whole write | the slot's old value and the stored value differ |
+| the first write of a slot with no value yet: a constructor's, a promoted parameter's, a `lateinit` property's | always |
+| a write through a `set` hook | the backing slot's values before and after the hook differ, so a hook that stores nothing reports nothing |
+| an element write, with a compound assignment, an increment and a `??=` that writes | the old element and the new one differ, or the key is new; an append is always a change |
+| an element `unset` | the key existed |
+| a write through `mixed` or `Core\Reflect` | as the same write compiled, decided on the object's own class |
+
+Nothing runs for a `??=` whose target already has a value, a `static` property, an access inside the
+property's own hooks, or a write that initializes a `lateinit` property while `initProperty` runs. These
+are the boundaries every step of the pipeline has. An `inout` argument is refused
+([`statements/an-inout-argument-is-a-local`](statements.md#statements-an-inout-argument-is-a-local)), because its write-back runs no step.
+
+A body that writes its own class's properties calls itself again, with no re-entry guard. A write that
+stores an equal value ends that recursion, so a body that sets an `$unsaved` flag ends with no test of
+`$name`. A flag the class also clears needs the test: `$this->unsaved = false` is itself a change, and
+the body would set the flag to `true` again.
+
+- **Latency:** one comparison per write, in a class that implements the interface. An int, a float, a
+  bool, an enum case and an object take one instruction. A string or an array compares the pointer and the
+  length first, and scans only two different values of equal length. An element write pays one element
+  read. A class that does not implement it pays nothing
+  ([`classes/property-observer-costs-nothing-when-unused`](classes.md#classes-property-observer-costs-nothing-when-unused)).
+- **Memory:** nothing per request, and nothing kept after the write. An element write compares elements,
+  so it copies no array and keeps no old array alive.
+
+**Declined:**
+- **`onPropertySet` gets the old value as a third parameter.** An element write would have to keep the
+  old whole array alive, so every element write in an observed class would copy the array, and a loop of
+  appends would become quadratic.
+- **The observer reports the change itself, as the guard does: the new element, the old element and the
+  key path, with an `onPropertyUnset`.** It copies nothing, but every observer loses the whole array it
+  gets and writes a third method.
+- **`onPropertySet` gets a `bool $changed` parameter.** Every observer pays the comparison and adds the
+  parameter, and most bodies start by returning when it is `false`.
+- **`onPropertySet` runs only on a change.** An observer could then no longer see a write that stores an
+  equal value. `onPropertySet` is every write, and `onPropertyChanged` is every change.
+- **`onPropertyChanged` as a third method of `PropertyObserver`.** Every observer would write an empty
+  method and pay the comparison. A class pays only for the contract it implements.
+
+<sub>See also [`classes/property-observer`](classes.md#classes-property-observer), [`classes/property-observer-pipeline`](classes.md#classes-property-observer-pipeline), [`classes/property-observer-costs-nothing-when-unused`](classes.md#classes-property-observer-costs-nothing-when-unused), [`classes/property-hooks`](classes.md#classes-property-hooks), [`expressions/equality-semantics`](expressions.md#expressions-equality-semantics), [`statements/an-inout-argument-is-a-local`](statements.md#statements-an-inout-argument-is-a-local).</sub>
 
 <a id="classes-property-guard-runs-before-the-write"></a>
 
@@ -993,9 +1065,10 @@ reaches no guard, and an access inside the property's own hooks, or a write that
 
 `rule:classes/a-compared-property-name-is-a-use`
 
-The runtime calls five methods with a property's name as their first parameter: `initProperty`
-(`LateInit`), `onPropertyGet` and `onPropertySet` (`PropertyObserver`), and `beforePropertySet` and
-`beforePropertyUnset` (`PropertyGuard`). Inside one of them, in a class that implements its interface,
+The runtime calls six methods with a property's name as their first parameter: `initProperty`
+(`LateInit`), `onPropertyGet` and `onPropertySet` (`PropertyObserver`), `onPropertyChanged`
+(`PropertyChangeObserver`), and `beforePropertySet` and `beforePropertyUnset` (`PropertyGuard`). Inside
+one of them, in a class that implements its interface,
 a string literal compared with the name parameter is a use of the property with that name, on the
 method's class or a class above it. A comparison is `==` or `!=` with the parameter on either side,
 a `match` on the parameter, whose arm conditions are the literals, and a `switch` on it, whose `case`

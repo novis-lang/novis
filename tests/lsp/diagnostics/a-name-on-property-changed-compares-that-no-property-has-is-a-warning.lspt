@@ -1,0 +1,25 @@
+--TEST--
+a string `onPropertyChanged` compares its name parameter with, which no property of the class or of a class above or below it has, is warning `W1039`, `rule:classes/a-compared-property-name-is-a-use`
+--FILE--
+<?nvs
+class Page implements PropertyChangeObserver
+{
+    public int $views = 0;
+
+    public function onPropertyChanged(string $name, mixed $value): void
+    {
+        if ($name == 'veiws') {
+            echo 'never';
+        }
+        if ($name == 'views') {
+            echo 'changed';
+        }
+    }
+}
+
+var $page = new Page();
+$page->views = 3;
+--REQUEST--
+diagnostics
+--EXPECT--
+8:23-8:28 warning W1039 `'veiws'` is not a property of `Page`

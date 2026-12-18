@@ -1,0 +1,17 @@
+{
+  "title": "A class implementing `PropertyChangeObserver` is called after a write only when the property's value changed by `==`",
+  "status": "shipped",
+  "seeAlso": [
+    "classes/property-observer",
+    "classes/property-observer-pipeline",
+    "classes/property-observer-costs-nothing-when-unused",
+    "classes/property-hooks",
+    "expressions/equality-semantics",
+    "statements/an-inout-argument-is-a-local"
+  ],
+  "guardedBy": [
+    "crates/nvs-codegen/tests/property_changes.rs",
+    "tests/conformance/class/a-change-observer-is-told-only-of-a-write-that-changed-the-value.nvst",
+    "tests/lsp/diagnostics/a-name-on-property-changed-compares-that-no-property-has-is-a-warning.lspt"
+  ]
+}

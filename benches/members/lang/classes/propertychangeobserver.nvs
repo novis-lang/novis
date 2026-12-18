@@ -1,0 +1,34 @@
+<?nvs
+// Writes an equal value and then a different value to a property of a class that
+// implements `PropertyChangeObserver`. A record that tracks its changes has this cost.
+// bench: iterations 2048
+// bench: allocations 0
+// bench: complexity constant
+
+final class Watched implements PropertyChangeObserver
+{
+    public int $level = 1;
+
+    public function onPropertyChanged(string $name, mixed $value): void
+    {
+    }
+}
+
+class Bench
+{
+    public static function run(int $rounds): int
+    {
+        var $watched = new Watched();
+        int $i = 0;
+        while ($i < $rounds) {
+            // The first write stores the value the property already has.
+            $watched->level = $watched->level;
+            // This write stores a new value, so it calls `onPropertyChanged`.
+            $watched->level = $watched->level + 1;
+            $i = $i + 1;
+        }
+        return $watched->level;
+    }
+}
+
+echo Bench::run(2048), "\n";

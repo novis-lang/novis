@@ -20480,6 +20480,16 @@
       "Can I use RSA keys for passkeys in Novis?"
     ]
   },
+  "/reference/types/propertychangeobserver/": {
+    "feature": "PropertyChangeObserver",
+    "hash": "e1d0f7fd6861e098",
+    "questions": [
+      "How do I run code only when a property's value changed?",
+      "Skip a write that stores the same value in a property",
+      "Rebuild a calculated value after a setting changes",
+      "What is the difference between a property write and a property change?"
+    ]
+  },
   "/reference/types/propertyguard/": {
     "feature": "PropertyGuard",
     "hash": "c4273e2477f885a9",
@@ -20986,13 +20996,14 @@
   },
   "/syntax/classes/property-hooks/": {
     "feature": "syntax/classes/property-hooks.mdx",
-    "hash": "3ca3672548573c04",
+    "hash": "adebdc4d56b0ad12",
     "questions": [
       "How do I run code when a property is read or written?",
       "Check a value before it is stored in a property",
       "Calculated property based on other properties",
       "Does Novis support __get and __set?",
-      "How do I log every change to an object's properties?"
+      "How do I log every change to an object's properties?",
+      "Mark a record as unsaved only when a property really changed"
     ]
   },
   "/syntax/classes/property-names/": {
@@ -21591,7 +21602,7 @@
   },
   "/tools/editor/": {
     "feature": "tools/editor/index.mdx",
-    "hash": "4b85d22204faf7b3",
+    "hash": "ff662ccc334fed81",
     "questions": [
       "Install the Novis extension from the Marketplace, Open VSX or a .vsix file",
       "Which quick fixes and code actions does the editor offer?",

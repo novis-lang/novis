@@ -28,6 +28,7 @@
     "classes/property-observer",
     "classes/property-observer-pipeline",
     "classes/property-observer-costs-nothing-when-unused",
+    "classes/property-change-observer",
     "classes/property-guard-runs-before-the-write",
     "classes/a-compared-property-name-is-a-use",
     "classes/an-override-keeps-its-parents-signature",
