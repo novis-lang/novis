@@ -1086,6 +1086,23 @@ pub fn rename(ctx: &Ctx, from: &Path, to: &Path, member: &str) -> Result<(), Fau
         .map_err(|err| io_failure(member, &pair(from, to), &err))
 }
 
+/// [`rename`]'s door for a rename that never replaces: the name `from` becomes `to` only when
+/// nothing is at `to`, once [`Cap::FsWrite`] has been shown to cover both.
+///
+/// The check that `to` is free and the rename are one call, [`crate::beneath::rename_new`], so a
+/// name made at `to` after a check is never replaced. `Core\Zip::extract` renames each finished
+/// entry's part file with it.
+///
+/// # Errors
+///
+/// [`rename`]'s, and an `IOError` when `to` already names anything, the source unchanged.
+pub fn rename_new(ctx: &Ctx, from: &Path, to: &Path, member: &str) -> Result<(), Fault> {
+    let source = resolve_name(ctx, from, member)?;
+    let destination = resolve_name(ctx, to, member)?;
+    crate::beneath::rename_new(&source, &destination)
+        .map_err(|err| io_failure(member, &pair(from, to), &err))
+}
+
 /// The mkdir door: a directory exists at `path` when this returns, once [`Cap::FsWrite`] has been
 /// shown to cover it.
 ///

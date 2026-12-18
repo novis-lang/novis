@@ -8,7 +8,8 @@
 //!
 //! **Unix** opens each folder with `openat` and `O_NOFOLLOW | O_DIRECTORY`, creates one with
 //! `mkdirat`, opens the file with `openat` and `O_NOFOLLOW`, and renames with `renameat` between
-//! two walked folders. A removal is `unlinkat`, a listing is `fdopendir` on the walked folder, and
+//! two walked folders. A rename that must not replace is [`rename_new`]'s, whose doc names its call
+//! on each platform. A removal is `unlinkat`, a listing is `fdopendir` on the walked folder, and
 //! metadata is read from the entry opened without following it: `O_PATH` on Linux, `O_EVTONLY |
 //! O_SYMLINK` on macOS. On Linux a folder is opened `O_PATH`, so a folder the process may search
 //! but not list is still walked.
@@ -231,7 +232,30 @@ pub fn rename(from: &Path, to: &Path) -> io::Result<()> {
     };
     let from_dir = walk(from_parent, false)?;
     let to_dir = walk(to_parent, false)?;
-    sys::rename_at(&from_dir, from_name, &to_dir, to_name)
+    sys::rename_at(&from_dir, from_name, &to_dir, to_name, true)
+}
+
+/// The name `from` moved to the name `to`, only when nothing is at `to`.
+///
+/// [`rename`]'s walk, with a rename that never replaces: `renameat2` and `RENAME_NOREPLACE` on
+/// Linux, `renameatx_np` and `RENAME_EXCL` on macOS, and on Windows the extended rename class
+/// without `FILE_RENAME_REPLACE_IF_EXISTS`. Where a Unix filesystem has no such rename, a hard link
+/// and a removal of the old name do the same, and the link fails on a name that is there. So the
+/// check and the rename are one step, and no name created between them is ever replaced.
+///
+/// # Errors
+///
+/// `AlreadyExists` when `to` names anything, a link included, and the source is unchanged.
+/// Otherwise [`rename`]'s.
+pub(crate) fn rename_new(from: &Path, to: &Path) -> io::Result<()> {
+    let (Some(from_parent), Some(from_name), Some(to_parent), Some(to_name)) =
+        (from.parent(), from.file_name(), to.parent(), to.file_name())
+    else {
+        return Err(io::Error::from(io::ErrorKind::InvalidInput));
+    };
+    let from_dir = walk(from_parent, false)?;
+    let to_dir = walk(to_parent, false)?;
+    sys::rename_at(&from_dir, from_name, &to_dir, to_name, false)
 }
 
 /// The file `path` names removed. Its folder is walked as [`open_file`] walks one, and the name is
@@ -453,8 +477,12 @@ mod sys {
         from: &OsStr,
         to_dir: &Dir,
         to: &OsStr,
+        replace: bool,
     ) -> io::Result<()> {
         let (from, to) = (c_name(from)?, c_name(to)?);
+        if !replace {
+            return rename_new_at(from_dir, &from, to_dir, &to);
+        }
         #[expect(
             unsafe_code,
             reason = "`renameat` is the only way to rename between two folder handles. Both \
@@ -470,6 +498,114 @@ mod sys {
             )
         };
         if status == 0 {
+            Ok(())
+        } else {
+            Err(io::Error::last_os_error())
+        }
+    }
+
+    /// The rename that fails on a name already at `to`. A filesystem with no such call answers
+    /// `EINVAL` or `ENOTSUP`, and then [`link_then_unlink`] does it.
+    #[cfg(target_os = "linux")]
+    fn rename_new_at(from_dir: &Dir, from: &CString, to_dir: &Dir, to: &CString) -> io::Result<()> {
+        #[expect(
+            unsafe_code,
+            reason = "`renameat2` with `RENAME_NOREPLACE` is the only atomic rename on Linux that \
+                      fails on an existing name. It is called as a system call, so no C library \
+                      version is needed. Both descriptors are ones this module owns, and both names \
+                      are NUL-terminated `CString`s that outlive the call."
+        )]
+        let status = unsafe {
+            libc::syscall(
+                libc::SYS_renameat2,
+                from_dir.as_raw_fd(),
+                from.as_ptr(),
+                to_dir.as_raw_fd(),
+                to.as_ptr(),
+                libc::RENAME_NOREPLACE,
+            )
+        };
+        if status == 0 {
+            return Ok(());
+        }
+        let err = io::Error::last_os_error();
+        match err.raw_os_error() {
+            Some(libc::EINVAL | libc::ENOSYS | libc::ENOTSUP) => {
+                link_then_unlink(from_dir, from, to_dir, to)
+            }
+            _ => Err(err),
+        }
+    }
+
+    /// The rename that fails on a name already at `to`. A filesystem with no such call answers
+    /// `ENOTSUP` or `EINVAL`, and then [`link_then_unlink`] does it.
+    #[cfg(target_vendor = "apple")]
+    fn rename_new_at(from_dir: &Dir, from: &CString, to_dir: &Dir, to: &CString) -> io::Result<()> {
+        #[expect(
+            unsafe_code,
+            reason = "`renameatx_np` with `RENAME_EXCL` is the only atomic rename on macOS that \
+                      fails on an existing name. Both descriptors are ones this module owns, and \
+                      both names are NUL-terminated `CString`s that outlive the call."
+        )]
+        let status = unsafe {
+            libc::renameatx_np(
+                from_dir.as_raw_fd(),
+                from.as_ptr(),
+                to_dir.as_raw_fd(),
+                to.as_ptr(),
+                libc::RENAME_EXCL,
+            )
+        };
+        if status == 0 {
+            return Ok(());
+        }
+        let err = io::Error::last_os_error();
+        match err.raw_os_error() {
+            Some(libc::EINVAL | libc::ENOTSUP) => link_then_unlink(from_dir, from, to_dir, to),
+            _ => Err(err),
+        }
+    }
+
+    /// Every other Unix: [`link_then_unlink`].
+    #[cfg(not(any(target_os = "linux", target_vendor = "apple")))]
+    fn rename_new_at(from_dir: &Dir, from: &CString, to_dir: &Dir, to: &CString) -> io::Result<()> {
+        link_then_unlink(from_dir, from, to_dir, to)
+    }
+
+    /// A hard link at `to`, then the name `from` removed. `linkat` fails with `EEXIST` on any name
+    /// already there, a link included, so nothing is replaced. It follows no link at `from`.
+    fn link_then_unlink(
+        from_dir: &Dir,
+        from: &CString,
+        to_dir: &Dir,
+        to: &CString,
+    ) -> io::Result<()> {
+        #[expect(
+            unsafe_code,
+            reason = "`linkat` is the only way to make a second name between two folder handles. \
+                      Both descriptors are ones this module owns, and both names are \
+                      NUL-terminated `CString`s that outlive the call."
+        )]
+        let linked = unsafe {
+            libc::linkat(
+                from_dir.as_raw_fd(),
+                from.as_ptr(),
+                to_dir.as_raw_fd(),
+                to.as_ptr(),
+                0,
+            )
+        };
+        if linked != 0 {
+            return Err(io::Error::last_os_error());
+        }
+        #[expect(
+            unsafe_code,
+            reason = "`unlinkat` removes the old name from the folder handle it was linked from. \
+                      The descriptor is one this module owns, and the name is a NUL-terminated \
+                      `CString` that outlives the call."
+        )]
+        let unlinked = unsafe { libc::unlinkat(from_dir.as_raw_fd(), from.as_ptr(), 0) };
+        if unlinked == 0 {
             Ok(())
         } else {
             Err(io::Error::last_os_error())
@@ -817,6 +953,7 @@ mod sys {
         from: &OsStr,
         to_dir: &Dir,
         to: &OsStr,
+        replace: bool,
     ) -> io::Result<()> {
         let source = open_at(
             from_dir,
@@ -827,6 +964,15 @@ mod sys {
         )?;
         let wide: Vec<u16> = to.encode_wide().collect();
         let name_at = std::mem::offset_of!(FILE_RENAME_INFORMATION, FileName);
+        // Without `FILE_RENAME_REPLACE_IF_EXISTS` a name already there fails the rename.
+        let (posix, plain) = if replace {
+            (
+                FILE_RENAME_REPLACE_IF_EXISTS | FILE_RENAME_POSIX_SEMANTICS,
+                FILE_RENAME_REPLACE_IF_EXISTS,
+            )
+        } else {
+            (FILE_RENAME_POSIX_SEMANTICS, 0)
+        };
         // Never less than the struct itself, which a one-letter name would be.
         let size = (name_at + wide.len() * 2).max(size_of::<FILE_RENAME_INFORMATION>());
         let invalid = || io::Error::from(io::ErrorKind::InvalidFilename);
@@ -844,9 +990,7 @@ mod sys {
                       which outlives both calls. Both handles are ones this module owns."
         )]
         unsafe {
-            (&raw mut (*info).Anonymous).write(FILE_RENAME_INFORMATION_0 {
-                Flags: FILE_RENAME_REPLACE_IF_EXISTS | FILE_RENAME_POSIX_SEMANTICS,
-            });
+            (&raw mut (*info).Anonymous).write(FILE_RENAME_INFORMATION_0 { Flags: posix });
             (&raw mut (*info).RootDirectory).write(to_dir.as_raw_handle() as HANDLE);
             (&raw mut (*info).FileNameLength).write(name_bytes);
             std::ptr::copy_nonoverlapping(
@@ -864,16 +1008,14 @@ mod sys {
                 FileRenameInformationEx,
             );
             // A file system with no POSIX rename, such as FAT, refuses the extended class, and
-            // the plain one replaces the destination when nothing holds it open.
+            // the plain one renames by the same rule, its one flag read as `ReplaceIfExists`.
             if status < 0
                 && matches!(
                     RtlNtStatusToDosError(status),
                     ERROR_INVALID_PARAMETER | ERROR_NOT_SUPPORTED | ERROR_INVALID_FUNCTION
                 )
             {
-                (&raw mut (*info).Anonymous).write(FILE_RENAME_INFORMATION_0 {
-                    Flags: FILE_RENAME_REPLACE_IF_EXISTS,
-                });
+                (&raw mut (*info).Anonymous).write(FILE_RENAME_INFORMATION_0 { Flags: plain });
                 status = NtSetInformationFile(
                     handle,
                     &raw mut status_block,
@@ -1240,6 +1382,34 @@ mod tests {
         rename(&root.join("a"), &root.join("b")).expect("a folder");
         assert!(root.join("b").join("y.txt").exists());
         let err = rename(&root.join("gone.txt"), &root.join("z.txt")).expect_err("no source");
+        assert_eq!(err.kind(), io::ErrorKind::NotFound);
+    }
+
+    #[cfg_attr(
+        miri,
+        ignore = "opens a file with `openat`, which Miri does not emulate"
+    )]
+    #[test]
+    fn rename_new_never_replaces_and_moves_to_a_free_name() {
+        let (_dir, root) = scratch("rename-new");
+        std::fs::create_dir_all(root.join("a")).expect("folder");
+        std::fs::write(root.join("x.part"), b"new").expect("source");
+        std::fs::write(root.join("a").join("y.txt"), b"old").expect("destination");
+        let err = rename_new(&root.join("x.part"), &root.join("a").join("y.txt"))
+            .expect_err("a name already there");
+        assert_eq!(err.kind(), io::ErrorKind::AlreadyExists, "{err}");
+        assert_eq!(std::fs::read(root.join("x.part")).expect("source"), b"new");
+        assert_eq!(
+            std::fs::read(root.join("a").join("y.txt")).expect("destination"),
+            b"old"
+        );
+        rename_new(&root.join("x.part"), &root.join("a").join("z.txt")).expect("a free name");
+        assert!(!root.join("x.part").exists());
+        assert_eq!(
+            std::fs::read(root.join("a").join("z.txt")).expect("renamed"),
+            b"new"
+        );
+        let err = rename_new(&root.join("gone"), &root.join("w.txt")).expect_err("no source");
         assert_eq!(err.kind(), io::ErrorKind::NotFound);
     }
 
