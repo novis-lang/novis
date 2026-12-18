@@ -74,6 +74,7 @@ pub mod qname;
 mod read_guard;
 pub mod requires;
 pub mod resolve;
+pub mod route_path;
 pub mod symbol;
 pub mod use_maps;
 pub mod uses;
