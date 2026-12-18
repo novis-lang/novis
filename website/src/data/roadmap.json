@@ -5,13 +5,6 @@
   ],
   "themes": [
     {
-      "title": "Route paths from the folder",
-      "text": "An `autoload` line can give a `routePath` template. The editor and `nvs code fill-paths` use it to write the path of every route in that folder. When you rename or move a route, its old path redirects to the new one with a 308.",
-      "goals": [
-        "route-path-rules"
-      ]
-    },
-    {
       "title": "Route links in every file",
       "text": "The editor checks a link to a route also when the route is in a file it does not load.",
       "goals": [
