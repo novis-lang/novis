@@ -752,6 +752,7 @@ impl<'src, 'd> Parser<'src, 'd> {
             paths: Vec::new(),
             listed: false,
             prefix: None,
+            route_path: None,
             keys: Vec::new(),
         };
         if self.eat(TokenKind::LBracket).is_some() {
@@ -795,10 +796,10 @@ impl<'src, 'd> Parser<'src, 'd> {
         }
     }
 
-    /// One `key: value` of an `autoload` bag, added to `decl`. `prefix` takes
-    /// a quoted string, and every other key `true` or `false`. A value written
-    /// any other way is reported, and `false` comes back only when the rest of
-    /// the declaration cannot be read.
+    /// One `key: value` of an `autoload` bag, added to `decl`. `prefix` and
+    /// `routePath` take a quoted string, and every other key `true` or
+    /// `false`. A value written any other way is reported, and `false` comes
+    /// back only when the rest of the declaration cannot be read.
     fn parse_autoload_key(&mut self, decl: &mut AutoloadDecl) -> bool {
         let name = self.peek();
         if !matches!(name.kind, TokenKind::Ident | TokenKind::Keyword(_)) {
@@ -807,6 +808,27 @@ impl<'src, 'd> Parser<'src, 'd> {
         }
         self.bump();
         self.expect(TokenKind::Colon, "`:`");
+        if self.ident_text(name.span) == "routePath" {
+            let Some(value) = self.parse_written_autoload_path("a quoted route path template")
+            else {
+                return false;
+            };
+            let span = name.span.to(value);
+            if decl.route_path.is_some() {
+                decl.keys.push(AutoloadKey {
+                    span,
+                    name: name.span,
+                    value: true,
+                });
+            } else {
+                decl.route_path = Some(AutoloadText {
+                    span,
+                    name: name.span,
+                    value,
+                });
+            }
+            return true;
+        }
         if self.ident_text(name.span) == "prefix" {
             let Some(prefix) = self.parse_written_autoload_path("a quoted namespace prefix") else {
                 return false;

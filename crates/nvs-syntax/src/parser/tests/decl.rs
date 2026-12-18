@@ -1109,6 +1109,31 @@ $page->links();
     assert!(matches!(stmts[5].kind, StmtKind::Expr(_)));
 }
 
+/// `rule:programs/autoload`: `routePath` takes a quoted string, kept as the
+/// declaration's `route_path`. A second one is kept as a key, so the map
+/// reports it as a key written twice.
+#[test]
+fn a_route_path_is_a_quoted_string_and_a_second_is_a_key() {
+    let mut map = SourceMap::new();
+    let id = map.add(
+        "t.nvs",
+        r"<?nvs
+autoload('../src', {prefix: 'App', routePath: '/{class}', code: true, routePath: '/x'});
+",
+    );
+    let mut diags = Diagnostics::new();
+    let stmts = parse_file(map.file(id), &mut diags);
+    assert!(!diags.has_errors(), "{diags:?}");
+    let StmtKind::AutoloadDecl(decl) = &stmts[0].kind else {
+        panic!("expected an autoload decl: {:?}", stmts[0]);
+    };
+    let route_path = decl.route_path.expect("a routePath");
+    assert_eq!(text(&map, id, route_path.value), "'/{class}'");
+    assert_eq!(text(&map, id, route_path.name), "routePath");
+    let names: Vec<&str> = decl.keys.iter().map(|key| text(&map, id, key.name)).collect();
+    assert_eq!(names, ["code", "routePath"]);
+}
+
 /// A feature written as anything but `true` or `false` is
 /// `E_AUTOLOAD_PATH_NOT_WRITTEN_DIRECTLY` at the value, and the rest of the
 /// line still parses.

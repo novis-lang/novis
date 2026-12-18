@@ -2644,8 +2644,25 @@ pub struct AutoloadDecl {
     pub listed: bool,
     /// The `prefix` value's literal, quotes included, when one was written.
     pub prefix: Option<Span>,
+    /// The first `routePath` of the bag, when one was written: the template a
+    /// tool writes a route's path from (`rule:programs/autoload`). A second
+    /// one is kept in [`Self::keys`], so `nvs_hir` reports it as a key
+    /// written twice, as it reports a second `prefix`.
+    pub route_path: Option<AutoloadText>,
     /// Every other key of the bag, in the order written.
     pub keys: Vec<AutoloadKey>,
+}
+
+/// A key of an [`AutoloadDecl`]'s bag whose value is a quoted string other
+/// than `prefix`, such as `routePath: '/admin/{class}/{method}'`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct AutoloadText {
+    /// The key and its value.
+    pub span: Span,
+    /// The key's name.
+    pub name: Span,
+    /// The value's literal, quotes included.
+    pub value: Span,
 }
 
 /// One key of an [`AutoloadDecl`]'s bag other than `prefix`, such as

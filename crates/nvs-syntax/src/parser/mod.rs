@@ -56,7 +56,7 @@ use nvs_diagnostics::{BytePos, Diagnostic, Diagnostics, SourceFile, Span, code};
 
 use crate::ast::{
     AnonClassDecl, AnonObjectField, Arg, ArrayItem, AssignOp, Attribute, AttributeDecl,
-    AttributeGroup, AttributeSite, AttributeSiteWord, AutoloadDecl, AutoloadKey, BinaryOp, Block,
+    AttributeGroup, AttributeSite, AttributeSiteWord, AutoloadDecl, AutoloadKey, AutoloadText, BinaryOp, Block,
     CallArgs, CatchArm, CatchClause, ClassDecl, ClassMember, ClassMemberKind, ClassTarget,
     ConstMember, DestructureElement, DestructureTarget, DocComment, DocTag, DocTagKind, EnumCase,
     EnumDecl, Expr, ExprKind, ExtendDecl, FnBody, FnExpr, ForInit, ForeachBinding,
