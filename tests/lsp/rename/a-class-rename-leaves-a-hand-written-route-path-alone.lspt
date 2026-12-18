@@ -1,0 +1,29 @@
+--TEST--
+renaming a class leaves a route path its old name did not derive as it is, and adds no `#[Core\Route\Moved]`, because a written path is the route's own, `rule:routing/a-quick-fix-writes-a-derived-path`
+--FILE--
+<?nvs
+autoload('src', {prefix: 'Shop', code: true, routes: true});
+
+use Shop\UserController;
+
+echo (new UserCon<|>troller())->show(1);
+--FILE src/UserController.nvs--
+<?nvs
+namespace Shop;
+
+class UserController
+{
+    #[Core\Route(path: '/people/{id}', method: Core\Http\Method::Get)]
+    #[Core\Access(allow: Core\Audience::Public)]
+    public function show(uint $id): string
+    {
+        return "user";
+    }
+}
+--REQUEST--
+rename to=MemberController
+--EXPECT--
+case.nvs:4:5 Shop\MemberController
+case.nvs:6:11 MemberController
+src/UserController.nvs:4:7 MemberController
+moves src/UserController.nvs to src/MemberController.nvs

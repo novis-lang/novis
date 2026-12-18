@@ -139,6 +139,7 @@ use crate::definition::{covers, text_of};
 use crate::document::{Analysed, Documents, analyse_file};
 use crate::index::{DeclKind, Site, SymbolIndex, symbol_at};
 use crate::locals;
+use crate::route_follow;
 
 /// One edit: the bytes of `site` replaced by `text`.
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
@@ -643,7 +644,11 @@ fn planned(
                     .to_owned(),
             );
         };
-        return namespaced(documents, index, &symbol, &old, new_name, &sites, freed);
+        let renamed = namespaced(documents, index, &symbol, &old, new_name, &sites, freed)?;
+        let full = new_name.trim_start_matches('\\');
+        return Ok(class_routes_followed(
+            documents, index, renamed, &symbol, full, freed,
+        ));
     }
     let new = new_name.strip_prefix('$').unwrap_or(new_name);
     if !is_identifier(new) {
@@ -654,7 +659,16 @@ fn planned(
             if new == old {
                 return Err("The new name is the same as the old one.".to_owned());
             }
-            types(documents, index, &symbol, &old, new, &sites, freed)
+            let renamed = types(documents, index, &symbol, &old, new, &sites, freed)?;
+            let space = namespace_of(&symbol);
+            let full = if space.is_empty() {
+                new.to_owned()
+            } else {
+                format!("{space}\\{new}")
+            };
+            Ok(class_routes_followed(
+                documents, index, renamed, &symbol, &full, freed,
+            ))
         }
         What::Owned {
             symbol, old, sites, ..
@@ -682,11 +696,33 @@ fn planned(
             if kind == DeclKind::Property {
                 callback_uses(documents, index, &family, &old)?;
             }
-            members(documents, index, &family, kind, &old, new, &sites, freed).map(|rewrites| {
-                Renamed {
-                    rewrites,
-                    file: None,
+            let mut rewrites = members(documents, index, &family, kind, &old, new, &sites, freed)?;
+            if kind == DeclKind::Method {
+                for member in &family {
+                    let (Some((class, _)), Some(declared)) =
+                        (member.rsplit_once("::"), index.declaration(member))
+                    else {
+                        continue;
+                    };
+                    let file = declared.site.path.to_path_buf();
+                    rewrites.extend(route_follow::followed(
+                        documents,
+                        index,
+                        &route_follow::Follow {
+                            class,
+                            new_class: class,
+                            method: Some((&old, new)),
+                            file: &file,
+                            new_file: &file,
+                        },
+                    ));
                 }
+                rewrites.sort();
+                rewrites.dedup();
+            }
+            Ok(Renamed {
+                rewrites,
+                file: None,
             })
         }
         What::Local {
@@ -725,6 +761,9 @@ fn planned(
                 .collect();
             if let Some(method) = calls {
                 rewrites.extend(named_arguments(documents, index, &method, &name, new)?);
+                rewrites.extend(route_follow::captures_renamed(
+                    documents, index, &method, &name, new,
+                ));
                 rewrites.sort();
                 rewrites.dedup();
             }
@@ -734,6 +773,44 @@ fn planned(
             })
         }
     }
+}
+
+/// `renamed`, the plan of a rename of the type `symbol` to the full name
+/// `full`, with the edits that keep its derived route paths in step
+/// ([`route_follow::followed`]). The new folder is the one the file moves to:
+/// the caller's move in `freed`, the plan's own move, or the file it is in.
+fn class_routes_followed(
+    documents: &Documents,
+    index: &SymbolIndex,
+    mut renamed: Renamed,
+    symbol: &str,
+    full: &str,
+    freed: &Freed,
+) -> Renamed {
+    let Some(declared) = index.declaration(symbol) else {
+        return renamed;
+    };
+    let file = declared.site.path.to_path_buf();
+    let new_file = freed
+        .placed
+        .get(&file)
+        .or_else(|| renamed.file.as_ref().map(|(_, to)| to))
+        .cloned()
+        .unwrap_or_else(|| file.clone());
+    let follow = route_follow::Follow {
+        class: symbol,
+        new_class: full,
+        method: None,
+        file: &file,
+        new_file: &new_file,
+    };
+    let added = route_follow::followed(documents, index, &follow);
+    if !added.is_empty() {
+        renamed.rewrites.extend(added);
+        renamed.rewrites.sort();
+        renamed.rewrites.dedup();
+    }
+    renamed
 }
 
 /// Every edit to a `require` literal, a `@see` file target and an `@example`

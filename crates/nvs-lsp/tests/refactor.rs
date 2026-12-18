@@ -355,3 +355,190 @@ fn a_query_on_an_unchanged_tree_with_an_index_file_checks_nothing() {
         "a query on an unchanged tree did work: {work:?}"
     );
 }
+
+/// The entry of the route project: `Shop` under the default template, and
+/// `Shop\Admin` under a template of its own. It names the controller, so the
+/// index files the controller under this program.
+const ROUTES_INDEX: &str = "<?nvs\nautoload('../src', {prefix: 'Shop', code: true, routes: true});\n\
+                            autoload('../src/Admin', {prefix: 'Shop\\Admin', code: true, routes: true, \
+                            routePath: '/admin/{class}/{method}/{params}'});\n\n\
+                            use Shop\\UserController;\n\necho (new UserController())->show(1);\n";
+
+/// A controller with two derived paths and one hand-written path.
+const USERS: &str = "<?nvs\nnamespace Shop;\n\nuse Core\\Route;\n\nclass UserController {\n  \
+                     #[Route(path: \"/user/show/{id}\", method: Core\\Http\\Method::Get)]\n  \
+                     #[Core\\Access(allow: Core\\Audience::Public)]\n  \
+                     public function show(uint $id): string { return \"\"; }\n\n  \
+                     #[Route(path: \"/user/overview\", method: Core\\Http\\Method::Get)]\n  \
+                     #[Core\\Access(allow: Core\\Audience::Public)]\n  \
+                     public function overview(): string { return \"\"; }\n\n  \
+                     #[Route(path: \"/people/list\", method: Core\\Http\\Method::Get)]\n  \
+                     #[Core\\Access(allow: Core\\Audience::Public)]\n  \
+                     public function roster(): string { return \"\"; }\n}\n";
+
+/// The route project in a scratch directory and its workspace.
+struct RouteProject {
+    dir: nvs_repo::Scratch,
+    workspace: Workspace,
+}
+
+impl RouteProject {
+    fn new(name: &str) -> Self {
+        let dir = nvs_repo::scratch(&format!("lsp-route-follow-{name}"));
+        for (path, text) in [
+            ("public/index.nvs", ROUTES_INDEX),
+            ("src/UserController.nvs", USERS),
+            ("src/Admin/.keep", ""),
+        ] {
+            let at = dir.join(path);
+            fs::create_dir_all(at.parent().expect("a file has a directory"))
+                .expect("a writable scratch directory");
+            fs::write(at, text).expect("a writable scratch file");
+        }
+        let workspace = workspace(&dir);
+        Self { dir, workspace }
+    }
+
+    fn key(&self, path: &str) -> PathBuf {
+        canonical_key(&self.dir.join(path))
+    }
+
+    /// The controller's text after `rewrites`.
+    fn users_after(&self, rewrites: &[Rewrite]) -> String {
+        let key = self.key("src/UserController.nvs");
+        let mut mine: Vec<&Rewrite> = rewrites
+            .iter()
+            .filter(|rewrite| *rewrite.site.path == *key)
+            .collect();
+        mine.sort_by_key(|rewrite| std::cmp::Reverse(rewrite.site.start));
+        let mut text = USERS.to_owned();
+        for rewrite in mine {
+            let (start, end) = (rewrite.site.start as usize, rewrite.site.end as usize);
+            text.replace_range(start..end, &rewrite.text);
+        }
+        text
+    }
+
+    fn renamed(&self, target: &str, new_name: &str) -> String {
+        let renamed = nvs_lsp::query::rename(
+            &self.workspace,
+            nvs_lsp::query::Target::Name(target),
+            new_name,
+        )
+        .expect("the rename is allowed");
+        self.users_after(&renamed.rewrites)
+    }
+}
+
+/// `rule:routing/a-quick-fix-writes-a-derived-path`: a class rename rewrites a
+/// path its old name derived, and the old path redirects.
+#[test]
+fn a_class_rename_rewrites_a_derived_path_and_adds_moved() {
+    let project = RouteProject::new("class");
+    let after = project.renamed("Shop\\UserController", "MemberController");
+    assert!(
+        after.contains(
+            "  #[Core\\Route\\Moved(from: \"/user/show/{id}\")]\n  \
+             #[Route(path: \"/member/show/{id}\""
+        ),
+        "{after}"
+    );
+    assert!(
+        after.contains(
+            "  #[Core\\Route\\Moved(from: \"/user/overview\")]\n  \
+             #[Route(path: \"/member/overview\""
+        ),
+        "{after}"
+    );
+}
+
+/// A method rename rewrites the path its old name derived, and the old path
+/// redirects.
+#[test]
+fn a_method_rename_rewrites_a_derived_path_and_adds_moved() {
+    let project = RouteProject::new("method");
+    let after = project.renamed("Shop\\UserController::show", "display");
+    assert!(
+        after.contains(
+            "  #[Core\\Route\\Moved(from: \"/user/show/{id}\")]\n  \
+             #[Route(path: \"/user/display/{id}\""
+        ),
+        "{after}"
+    );
+    assert_eq!(after.matches("Moved").count(), 1, "{after}");
+}
+
+/// A path the template did not derive is an override, and no rename touches
+/// it.
+#[test]
+fn a_hand_written_path_is_not_rewritten() {
+    let project = RouteProject::new("hand-written");
+    let after = project.renamed("Shop\\UserController::roster", "members");
+    assert!(after.contains("#[Route(path: \"/people/list\""), "{after}");
+    assert!(after.contains("function members()"), "{after}");
+    assert!(!after.contains("Moved"), "{after}");
+}
+
+/// `{method}` expands to nothing for `index`, and takes its `/` with it.
+#[test]
+fn a_method_renamed_to_index_drops_its_segment() {
+    let project = RouteProject::new("index");
+    let after = project.renamed("Shop\\UserController::overview", "index");
+    assert!(
+        after.contains(
+            "  #[Core\\Route\\Moved(from: \"/user/overview\")]\n  \
+             #[Route(path: \"/user\""
+        ),
+        "{after}"
+    );
+}
+
+/// A class moved into a folder with its own template takes that template.
+#[test]
+fn a_class_move_takes_the_new_folders_template() {
+    let project = RouteProject::new("move");
+    let moves = vec![(
+        project.dir.join("src/UserController.nvs"),
+        project.dir.join("src/Admin/UserController.nvs"),
+    )];
+    let workspace = &project.workspace;
+    let rewrites = nvs_lsp::rename::relocated(workspace.documents(), workspace.index(), &moves)
+        .expect("the move is allowed");
+    let after = project.users_after(&rewrites);
+    assert!(after.contains("namespace Shop\\Admin;"), "{after}\n{rewrites:?}");
+    assert!(
+        after.contains(
+            "  #[Core\\Route\\Moved(from: \"/user/show/{id}\")]\n  \
+             #[Route(path: \"/admin/user/show/{id}\""
+        ),
+        "{after}"
+    );
+    assert!(after.contains("#[Route(path: \"/people/list\""), "{after}");
+    let checked = refactor::checked(workspace.documents(), workspace.index(), rewrites, &moves);
+    assert!(checked.is_ok(), "{:?}", checked.err());
+}
+
+/// A parameter rename writes the capture again in every path. The shape is
+/// the same, so no old path redirects.
+#[test]
+fn a_capture_rename_adds_no_moved() {
+    let project = RouteProject::new("capture");
+    let key = project.key("src/UserController.nvs");
+    let at = USERS.find("uint $id").expect("the parameter") + "uint ".len();
+    let line = USERS[..at].matches('\n').count() + 1;
+    let column = at - USERS[..at].rfind('\n').map_or(0, |it| it + 1) + 1;
+    let renamed = nvs_lsp::query::rename(
+        &project.workspace,
+        nvs_lsp::query::Target::Position {
+            path: &key,
+            line: u32::try_from(line).expect("small"),
+            column: u32::try_from(column).expect("small"),
+        },
+        "userId",
+    )
+    .expect("the rename is allowed");
+    let after = project.users_after(&renamed.rewrites);
+    assert!(after.contains("#[Route(path: \"/user/show/{userId}\""), "{after}");
+    assert!(after.contains("uint $userId"), "{after}");
+    assert!(!after.contains("Moved"), "{after}");
+}

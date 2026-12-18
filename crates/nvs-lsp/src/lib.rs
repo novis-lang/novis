@@ -149,6 +149,7 @@ pub mod redactions;
 pub mod refactor;
 pub mod regions;
 pub mod rename;
+mod route_follow;
 mod render;
 pub mod reports;
 pub mod selection;

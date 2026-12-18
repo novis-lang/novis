@@ -48,6 +48,24 @@ takes them. It is offered only to a client that asks for a source action, and a 
 an error, such as `E0748` for two routes that derive one path, shows in the open file at once. No save
 runs it.
 
+**A rename keeps a derived path in step, and the old URL redirects.** A class rename, a method rename
+and a class move to another folder each change what the template derives. For each `#[Route]` of the
+affected methods, the rename compares the written path with the expansion under the **old** names and
+the **old** folder's template. Only an exact match is rewritten, to the expansion under the new names
+and the new folder's template. A path that does not match is an override and is never touched. When
+the rewritten path's shape differs from the old one (its literal segments or the position and form of
+its captures, not their names), the same edit adds `#[Core\Route\Moved(from: '<old path>')]` above the
+method's first `#[Route]` (`rule:routing/a-moved-route-redirects`), written `Moved` where the file
+already imports the name (`rule:ide/no-refactoring-introduces-an-alias`). The editor's rename and `nvs
+code rename` have no option to skip it: a developer whose old URL was never public deletes the line
+from the diff. A parameter rename that renames a capture writes the capture again in every path and
+every moved path of its method, derived or not, since the route does not compile otherwise, and the
+shape stays the same, so it adds no redirect. The captures a path is expanded with are the method's
+parameters the path captures, in declaration order, which are exactly the ones the fix places in a
+derived path. The rename reads the routes off the table of the first program that reads the class's
+file and has them; a method with no route reads the index alone. A class move reaches only a class
+some program's map claims, as `rule:ide/a-type-moves-with-its-namespace` moves it.
+
 **Built:** no path is derived, and `E0747` reports a `#[Route]` with no `path`
 (`crates/nvs-types/src/routes.rs`, `crates/nvs-types/tests/routes.rs`). Its suggestion writes `path:
 "…"` before the payload's first field, or as the whole payload where there is none (`derived_path` in
@@ -60,12 +78,20 @@ errors. The fix is not safe, since the URL it writes is a starting point. The bu
 `nvs_lsp::fill_paths`: `filled` for the command (`nvs code fill-paths` in
 `crates/nvs-cli/src/code.rs`) and `at` for the source action. The four `fill_paths_*` tests in
 `crates/nvs-cli/tests/code.rs` pin the command, and
-`tests/lsp/actions/the-source-action-fills-every-missing-route-path.lspt` the action.
+`tests/lsp/actions/the-source-action-fills-every-missing-route-path.lspt` the action. The rename's
+half is `nvs_lsp::route_follow` (`followed` for a class or method rename and a class move,
+`captures_renamed` for a parameter), called from `planned` in `crates/nvs-lsp/src/rename.rs`. The six
+tests at the end of `crates/nvs-lsp/tests/refactor.rs` pin it, with
+`tests/lsp/rename/a-class-rename-rewrites-a-derived-route-path-and-redirects-the-old-one.lspt` and
+`a-class-rename-leaves-a-hand-written-route-path-alone.lspt`. A static method moved to another class
+(`nvs_lsp::move_member`) does not follow its derived path yet.
 
 **Declined:**
 - **Convention routing**, a `path` the compiler derives from the class and method. It makes a
   route free to declare, and is pleasant where the URLs are nobody's API, but it welds a public interface
   to an implementation detail. A quick fix writes the derived path once instead, and that path is real
-  text: searchable, and stable under every later rename.
+  text: searchable, and a rename that changes it leaves a redirect from the old URL.
+- **A rename option that skips the redirect.** It is one more choice in every rename, and deleting the
+  added line from the diff does the same.
 - **A warning for a path that differs from its folder's template.** It cannot tell an override from a
   stale path, and an override is allowed.
