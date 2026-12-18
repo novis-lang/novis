@@ -8,7 +8,6 @@
       "title": "Zip archives as streams",
       "text": "`Core\\Zip` reads an entry of any size as a stream, to your program or to disk, under a size limit of its own. A program can also write a zip archive as a stream.",
       "goals": [
-        "zip-streams-large-entries",
         "zip-writer"
       ]
     },
