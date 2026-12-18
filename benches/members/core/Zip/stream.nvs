@@ -13,7 +13,7 @@ class Bench
         uint $total = 0;
         uint $i = 0;
         while ($i < $rounds) {
-            // Chained: which file is streamed depends on the last round's total.
+            // The total so far picks the next file, so each round needs the result of the one before.
             foreach (Core\Zip::stream($archive, $names[($total % 2) as int]) as tainted bytes $chunk) {
                 $total = $total + Core\Bytes::length($chunk);
             }

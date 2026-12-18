@@ -1,11 +1,12 @@
 <?nvs
-// Measures `Core\Zip::stream` on one stored file, from one chunk of 64 KiB to sixteen chunks.
+// Measures `Core\Zip::stream` on one file that grows from 64 KiB (one chunk) to 1 MiB (sixteen chunks).
 // bench: start 65536
 // bench: max 1048576
 
 class Bench
 {
-    // Builds a ZIP archive with one stored file for each name. All files have the same bytes.
+    // Builds a zip archive with one file for each name in `$names`. Every file has the
+    // bytes of `$data`, stored without compression.
     public static function archive(array<string> $names, bytes $data): bytes
     {
         array<mixed> $sum = Core\Bytes::unpack(Core\Hash::of($data, Core\Hash::Digest::Crc32), 'N');

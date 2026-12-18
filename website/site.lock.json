@@ -4011,10 +4011,10 @@
     "Core\\Zip::extract": "18d20ef3acd80a7d"
   },
   "docs/examples/core/Zip/read/about.md": {
-    "Core\\Zip::read": "cae4cf0ce8e50c24"
+    "Core\\Zip::read": "f56a5b54b2db7042"
   },
   "docs/examples/core/Zip/stream/about.md": {
-    "Core\\Zip::stream": "e62881b523d8d996"
+    "Core\\Zip::stream": "32fe2cf78738881a"
   },
   "docs/examples/lang/attributes/an-attribute-is-an-anonymous-object-attached-to-a-declaration/about.md": {
     "lang:attributes/an-attribute-is-an-anonymous-object-attached-to-a-declaration": "6c3d2ddd665398ad"
@@ -9554,7 +9554,7 @@
     "Core\\Zip::read": "305b4543ef8496a5"
   },
   "help:Core\\Zip::stream": {
-    "Core\\Zip::stream": "1a34ccdd784e193e"
+    "Core\\Zip::stream": "9ace9ce886409525"
   },
   "help:directive:app": {
     "directive:app": "c9d1756a038d8094"

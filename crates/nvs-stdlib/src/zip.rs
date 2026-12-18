@@ -340,8 +340,8 @@ const READ_DOC: MethodDoc = MethodDoc {
             name: "maxBytes",
             desc: "The largest output this call may produce, in bytes. It can be lower than \
                    `[limits] max_decompressed`, but not higher. `0` means zero bytes, not \
-                   unlimited. An entry larger than `[limits] max_decompressed` is read with \
-                   `stream`.",
+                   unlimited. To read an entry larger than `[limits] max_decompressed`, use \
+                   `Core\\Zip::stream`.",
             shape: &[],
         },
         ParamDoc {
@@ -367,14 +367,14 @@ const READ_DOC: MethodDoc = MethodDoc {
 const STREAM_DOC: MethodDoc = MethodDoc {
     short: "Returns one entry of an archive as chunks of at most 64 KiB. Use it in a `foreach` \
             loop, or pass it to a method that takes chunks, such as `Core\\IO::writeStream`. \
-            Only one chunk is in memory at a time. So the entry may be larger than the memory \
+            Only one chunk is in memory at a time, so the entry may be larger than the memory \
             limit.",
     params: &[
         ParamDoc {
             name: "archive",
             desc: "The archive, as `bytes` or any source `entries` takes. It is checked the same \
-                   way as in `entries`, before this call returns. An unsafe entry anywhere in the \
-                   archive makes this call throw, whichever entry you read.",
+                   way as in `entries`, before this call returns. If any entry has an unsafe \
+                   name, such as `../config.php`, this call throws, whichever entry you read.",
             shape: &[],
         },
         ParamDoc {
@@ -397,16 +397,16 @@ const STREAM_DOC: MethodDoc = MethodDoc {
             shape: &[],
         },
     ],
-    ret: "The chunks of the entry. Each chunk is decompressed when your loop asks for it. The \
+    ret: "The chunks of the entry. Each chunk is decompressed when your loop reads it. The \
           chunks are `tainted bytes`, like the result of `read`, because somebody else wrote the \
           archive.",
     errors: &[ErrorDoc {
         error: "ParseError",
-        desc: "This call throws it in every case where `entries` throws, and when no entry has \
-               that name. A step of the loop throws it for a broken compressed stream or output \
-               above either limit. It is also thrown when the CRC-32 of the entry is wrong. This \
-               check runs before the last chunk is given, but after all the chunks before it. \
-               Use `extract` when a file must be complete before anybody reads it.",
+        desc: "`stream` throws it in every case where `entries` throws, and when no entry has \
+               that name. Your loop throws it when the compressed data is broken. It also throws \
+               it when the output passes either limit. The last step of the loop throws it when \
+               the CRC-32 checksum of the entry is wrong. Your loop has then received every \
+               earlier chunk. Use `extract` when a file must be complete before anybody reads it.",
     }],
 };
 

@@ -5,8 +5,8 @@
 // 262144 bytes after decompression. It is written as base64 text so it fits in this file.
 bytes $archive = Core\Encoding::fromBase64('UEsDBBQAAAAIAAAAIVzzi8HZYAIAAAAABAAKAAAAZXhwb3J0LmNzdu3IMRKCMBAAwD5vOTMJEALPccTCQmUc/L8Fn7DYcvexxf55b9/bEdfn+/s6Uo3HcX9e1rrG2HMtaThjGZfoUx5KGs/orUeteSxpOmPuc0xLnkpqZ7S1xdJyK2mO/brfPzEAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAADA/+MHUEsBAhQAFAAAAAgAAAAhXPOLwdlgAgAAAAAEAAoAAAAAAAAAAAAAAKSBAAAAAGV4cG9ydC5jc3ZQSwUGAAAAAAEAAQA4AAAAiAIAAAAA');
 
-// `Core\Zip::stream` gives the file in chunks. `Core\IO::writeStream` writes each
-// chunk to the file and then frees it. The whole file is never in memory.
+// `Core\Zip::stream` gives the file in chunks. `Core\IO::writeStream` writes the
+// chunks to `$path` one by one. The whole file is never in memory.
 string $path = Core\Path::join(Core\IO::createTemporaryDirectory(), 'export.csv');
 Core\IO::writeStream($path, Core\Zip::stream($archive, 'export.csv'));
 
@@ -14,7 +14,7 @@ Core\IO::writeStream($path, Core\Zip::stream($archive, 'export.csv'));
 echo Core\IO::size($path), "\n";
 
 // A `foreach` loop gets the same chunks one by one. Each chunk has at most 65536 bytes.
-// This file gives four chunks, so this prints 65536 four times.
+// `export.csv` has 262144 bytes, which is four chunks. So this prints 65536 four times.
 foreach (Core\Zip::stream($archive, 'export.csv') as tainted bytes $chunk) {
     echo Core\Bytes::length($chunk), "\n";
 }
