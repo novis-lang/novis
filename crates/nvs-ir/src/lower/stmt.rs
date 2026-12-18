@@ -2401,7 +2401,7 @@ impl<'a> Lowering<'a> {
                 // the reason the `inout` arm above states: `$mixed[] = $n`
                 // with `int $n` is otherwise a refcount on a plain integer.
                 let v = self.coerce(*cur, v, vty, elem_ty, env);
-                let guarded = self.element_guard_of(root).is_some();
+                let guarded = self.element_is_guarded(root);
                 let aliasing = self.hold_guarded_value(guarded, v, elem_ty, aliasing, *cur);
                 // The guard runs program code, which can replace the property
                 // the root array and a borrowed key were read from. Each one
@@ -2782,7 +2782,8 @@ impl<'a> Lowering<'a> {
     /// `array<string>` the guard gets, an append becoming the index it will
     /// write. The receiver is lowered again here, as
     /// [`Self::write_back_array`] lowers it, so a staged one is not evaluated
-    /// twice.
+    /// twice. Through a union of classes the check is one branch per class,
+    /// and the arm of a class with no guard is empty.
     fn emit_element_guard(
         &mut self,
         root: &Expr,
@@ -2792,6 +2793,27 @@ impl<'a> Lowering<'a> {
         env: &mut Env,
         cur: &mut BlockId,
     ) {
+        if !self.element_is_guarded(root) {
+            return;
+        }
+        if let ExprKind::PropertyAccess { object, .. } = &root.kind
+            && let Some(ExprInfo::UnionMember { arms }) = self.member_record(root.span)
+        {
+            self.lower_union_member(
+                &object.expr(),
+                false,
+                arms,
+                false,
+                root,
+                env,
+                cur,
+                |this, env, cur| {
+                    this.emit_element_guard(root, root_v, keys, value, env, cur);
+                    (root_v, Ty::Void)
+                },
+            );
+            return;
+        }
         let Some((object, name, calls)) = self.element_guard_of(root) else {
             return;
         };
@@ -2872,9 +2894,21 @@ impl<'a> Lowering<'a> {
             _ => false,
         }
     }
+    /// Whether an element write or an element `unset` whose root is `root`
+    /// runs a `PropertyGuard`. Through a union of classes this is `true` when
+    /// any one of them has a guard.
+    fn element_is_guarded(&self, root: &Expr) -> bool {
+        let of = |record: &ExprInfo| matches!(record, ExprInfo::Property { guard: Some(_), .. });
+        match self.member_record(root.span) {
+            Some(ExprInfo::UnionMember { arms }) => arms.iter().any(|(_, arm)| of(arm)),
+            Some(record) => of(record),
+            None => false,
+        }
+    }
     /// The receiver, the property name and the `PropertyGuard` calls of an
-    /// element write whose root `root` is a guarded property, or `None` when
-    /// no guard runs.
+    /// element write whose root `root` is a guarded property of one class, or
+    /// `None` when no guard runs. Inside one arm of a union
+    /// [`Self::member_record`] gives that class's record.
     fn element_guard_of<'e>(
         &self,
         root: &'e Expr,
@@ -2890,7 +2924,7 @@ impl<'a> Lowering<'a> {
             name,
             guard: Some(calls),
             ..
-        }) = self.exprs.lookup(root.span)
+        }) = self.member_record(root.span)
         else {
             return None;
         };
@@ -3093,7 +3127,7 @@ impl<'a> Lowering<'a> {
         // were read from, so each is held while it runs and the root is read
         // again after it. A key held here is released or stored as a fresh
         // one would be.
-        let guarded = self.element_guard_of(root).is_some();
+        let guarded = self.element_is_guarded(root);
         let root_v = if guarded {
             self.emit_retain(*cur, root_v);
             let held = self.temporaries_mark();

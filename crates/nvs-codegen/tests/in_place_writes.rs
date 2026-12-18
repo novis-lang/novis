@@ -564,6 +564,48 @@ echo $page->out, $page->parts[\"k\"], $page->label;
     );
 }
 
+#[test]
+fn an_element_write_through_a_union_runs_the_guard_of_the_class_that_has_one() {
+    // The values and one key are built at run time, so a reference an arm
+    // loses or doubles shows in the arrays.
+    assert_eq!(
+        output_of(
+            "<?nvs
+final class Plain {
+    public array<string> $parts = [\"k\" => \"a\", \"gone\" => \"g\"];
+}
+final class Safe implements PropertyGuard {
+    public array<string> $parts = [\"k\" => \"a\", \"gone\" => \"g\"];
+    public function beforePropertySet(string $name, mixed $value, array<string> $keys): void {
+        echo \"set \", $name, Core\\Json::encode($keys), Core\\Json::encode($value), \"/\";
+        if ($value == \"bad1\") { throw new LogicError(\"refused\"); }
+    }
+    public function beforePropertyUnset(string $name, array<string> $keys): void {
+        echo \"unset \", $name, Core\\Json::encode($keys), \"/\";
+    }
+}
+final class Run {
+    public static function on(Plain|Safe $o, int $i): void {
+        $o->parts[\"k\"] = \"b{$i}\";
+        $o->parts[\"n{$i}\"] = \"c{$i}\";
+        $o->parts[\"k\"] .= \"d{$i}\";
+        unset($o->parts[\"gone\"]);
+        try { $o->parts[\"k\"] = \"bad{$i}\"; } catch (LogicError $e) { echo \"caught/\"; }
+        echo Core\\Json::encode($o->parts), \"|\";
+    }
+}
+Run::on(new Plain(), 1);
+Run::on(new Safe(), 1);
+"
+        ),
+        concat!(
+            r#"{"k":"bad1","n1":"c1"}|"#,
+            r#"set parts["k"]"b1"/set parts["n1"]"c1"/set parts["k"]"b1d1"/"#,
+            r#"unset parts["gone"]/set parts["k"]"bad1"/caught/{"k":"b1d1","n1":"c1"}|"#,
+        )
+    );
+}
+
 /// A class whose `add` appends to the array it is given and returns it.
 const ACC: &str = "class Acc {
     public static function add(array<int> $xs, int $i): array<int> {
