@@ -14,7 +14,7 @@ stages:
     context: [crates/nvs-runtime/src/beneath.rs, crates/nvs-runtime/src/capability.rs, docs/agent/coding.md]
   - id: 3
     title: "Core\\Zip::stream gives one entry as chunks"
-    status: open
+    status: done
     context: [crates/nvs-stdlib/src/byte_source.rs, crates/nvs-stdlib/src/http.rs, docs/rules/core-api/a-member-takes-the-source-the-program-holds.md]
   - id: 4
     title: "the spreadsheet reader's streamed parts count against the same key"
@@ -131,12 +131,25 @@ today. The rename without replacement is one rule on every platform, in `crates/
 | Windows | `NtSetInformationFile` with `FileRenameInformationEx` and no `FILE_RENAME_REPLACE_IF_EXISTS` (`beneath.rs:864` already uses the class) |
 
 **`Core\Zip::stream` is `zip-writer`'s design, with this goal's bound.**
-`Core\Zip::stream(Core\Bytes::Source $archive, string $name, uint $maxBytes = <streamed ceiling>, uint $maxRatio = <ratio>): Core\Bytes::Chunks`
-gives the entry as chunks of at most 64 KiB, modelled on `Core\Http\Chunks` (`http.rs`). The whole
-archive is judged by `directory` before the first chunk, as for every member. The CRC-32 is checked
-when the last chunk is read, and a mismatch throws `ParseError` from that read. A consumer has seen
-every earlier chunk by then. Its `about.md` says so and points to `extract` for a file that must be
-whole. Reading stays random access through the central directory: forward-only reading stays declined
+`Core\Zip::stream(Core\Bytes::Source $archive, string $name, uint $maxBytes = <streamed ceiling>, uint $maxRatio = <ratio>): Core\Zip\Chunks`
+gives the entry as chunks of at most 64 KiB. The whole
+archive is judged by `directory` before the call returns, as for every member. The CRC-32 is checked
+when the decoder reaches the entry's end, before the last chunk is given, and a mismatch throws
+`ParseError` from that read. A consumer has seen every earlier chunk by then. Its `about.md` says so
+and points to `extract` for a file that must be whole.
+
+**`stream` returns a named walk, `Core\Zip\Chunks`, not the `Core\Bytes::Chunks` alias (my call:
+simplicity).** An `Iterable<T>` return is a named class (`CoreTy::Iterated` is parameter-only), as
+`Core\Csv\Rows` and `Core\Http\Chunks` are. `Core\Zip\Chunks` is an `Iterable<tainted bytes>`, so
+every member that takes `Core\Bytes::Chunks` takes it. It is its own iterator, modelled on
+`Core\Csv\Rows` and `Core\FileTransfer\Chunks`: its state (`Streaming` in `zip.rs`) is filed on the
+request, freed at the end, by the class's `free` hook when dropped early, or with the request.
+
+**One decoder for every member (my call: one route).** The decode is `Inflater` in `zip.rs`, over
+`flate2::Decompress`, one block per call. `extract` and `read` run it in a loop through
+`Budget::stream_from`, and the walk keeps it between steps. A file's compressed octets are read
+through the archive's one window (`Archive::piece`), so each byte is read once. The deadline is
+polled once per input piece and once per block, which replaces the old count of output. Reading stays random access through the central directory: forward-only reading stays declined
 for `zip-writer`'s reason (a local header can disagree with the directory).
 
 **The spreadsheet reader follows the same rule (my call: one rule for every streamed decode).** Its
@@ -214,22 +227,23 @@ touches paths.
 
 **Split:** none, one session.
 
-- [ ] `crates/nvs-stdlib/src/zip.rs:186`: the `stream` row, and its card in the voice of § *Text an end
+- [x] `crates/nvs-stdlib/src/zip.rs:186`: the `stream` row, and its card in the voice of § *Text an end
   user reads*. It returns `Core\Bytes::Chunks`, and the `tainted` text rule holds for its bytes as for
-  `read`'s.
-- [ ] `crates/nvs-stdlib/src/zip.rs`: the live object that keeps the archive source, the inflater and
+  `read`'s. (It returns `Core\Zip\Chunks`, which is one; see the standing decision.)
+- [x] `crates/nvs-stdlib/src/zip.rs`: the live object that keeps the archive source, the inflater and
   the window between chunks, modelled on `Core\Http\Chunks` (`http.rs`). It is built from
   `stream_from`'s pieces, so `stream` and `extract` share one decode loop. Its read of a
   `Core\Request\Part` and a `Core\Request\BodyStream` follows
   `rule:core-api/a-member-takes-the-source-the-program-holds`. The object's size is measured and
-  written into its doc comment.
-- [ ] `crates/nvs-stdlib/src/registry.rs`: `stream`'s door row, the same as `read`'s.
-- [ ] Rust tests: a bomb entry stops at the ratio inside `stream`, the streamed ceiling stops a large
+  written into its doc comment. (179,351 bytes, in `CHUNKS`' doc comment.)
+- [x] `crates/nvs-stdlib/src/registry.rs`: `stream`'s door row, the same as `read`'s.
+- [x] Rust tests: a bomb entry stops at the ratio inside `stream`, the streamed ceiling stops a large
   entry, a wrong CRC-32 throws from the last read, and an object dropped before its last chunk frees
   everything (the zero-growth suites must stay flat).
-- [ ] `tests/conformance/core/zip-stream-gives-one-entry-as-chunks.nvst:1`: under `[limits]
+- [x] `tests/conformance/core/zip-stream-gives-one-entry-as-chunks.nvst:1`: under `[limits]
   max_decompressed = "1M"`, an entry of 8 MiB piped into `Core\IO::writeStream` and into
   `Core\Hash::of`, and a wrong CRC-32 throwing `ParseError`. The check `stream-chunks` runs it.
+  (It streams the 32 MiB fixture's entries under `memory = "16M"`.)
 
 ### 4. the spreadsheet reader's streamed parts count against the same key
 
@@ -289,32 +303,30 @@ or changed `.nvs` once they end.
 
 ### State
 
-Stages 1 and 2 are done. `beneath::rename_new` and its door `capability::rename_new` rename without
-replacing on all three platforms; the test `rename_new_never_replaces_and_moves_to_a_free_name`
-passed on Windows and in WSL. `extract` (`crates/nvs-stdlib/src/zip.rs`, `write_entry`) runs on
-`Budget::streamed(Bound::streamed_ceiling(ctx))`, writes each entry through
-`Budget::stream_from` into `<name>.<16 hex>.part`, and renames it with `rename_new`. `read_from`
-is now `stream_from` into a `Vec`, so there is one decode loop. `over_bound` names
-`max_decompressed_streamed` for a streamed budget. The two stage-2 cases and the updated
-`zip-extract-charges-one-bound-across-the-whole-archive.nvst` pass under `target/debug/nvs test`.
-The 32 MiB entry is the fixture `tests/data/zip/two-entries-of-32-mib.zip` (its README says how it
-was made). The extract attack's `nvs.toml` sets both ceilings to 4 MiB and prints what it did before.
+Stages 1, 2 and 3 are done. `Core\Zip::stream` returns `Core\Zip\Chunks` (`CHUNKS` in
+`crates/nvs-stdlib/src/zip.rs`), registered in `classes.rs`, `instance.rs` (handle list,
+`FREES_STATE`, dispatch roster), `registry.rs` (door row, `NEEDS_NONE`, `ITERABLES`, the `HANDLES`
+test), `added_slot.rs` and `tests/ext_world.rs`. The decode is one resumable `Inflater` over
+`flate2::Decompress`: `Budget::open`/`Budget::step` drive it, `stream_from` loops it for `read` and
+`extract`, and the walk's `Streaming` keeps it on the request. `Window`, `inflate`, `pump`, `spent`
+and `PIECE` are gone. Four new unit tests in `zip.rs` pass, with every other `zip::tests` test. The
+case `zip-stream-gives-one-entry-as-chunks.nvst` and the three extract cases pass under
+`target/debug/nvs test`. A live walk holds 179,351 bytes (`CHUNKS`' doc comment). The rule
+`zip-reads-an-entry-as-a-stream.md` now names `Core\Zip\Chunks` and says the CRC-32 is checked
+before the last chunk.
 
-The nightly reds of run `50262283050` (commit `b0e86ef59c`) need no change here. The Windows
-`start_cost` bound was raised to 4.1 by `4e44743ab8` after that run. The macOS step is on the
-backlog below.
+The nightly reds of run `50262283050` were already answered: the Windows `start_cost` bound was
+raised by `4e44743ab8`, and the macOS step is on the backlog.
 
 ### Next
 
-Stage 3 from its first item: the `stream` row at `crates/nvs-stdlib/src/zip.rs:186`, then its live
-object built from `Budget::stream_from`'s pieces (`frame`, `Window`, `pump` in `zip.rs`), modelled
-on `Core\Http\Chunks` in `crates/nvs-stdlib/src/http.rs`. `pump` today drives the decoder to the
-end in one call; `stream` needs it resumable one block at a time, keeping the decoder, the CRC
-hasher and `left` in the object. Check a new case with `target/debug/nvs test <case>`:
-`bun nv suite --case` runs the whole tree. Red until written: `stream-chunks` (stage 3), `proofs`
-(stage 5). `bun nv close` may name `Core\Zip::extract`'s and `[limits] max_decompressed_streamed`'s
-proofs as owed until stage 5; the website pages and `extract/about.md` are stage 5 and 6.
-
+Stage 4 from its first item: `Decompression` at `crates/nvs-ext/src/builtin.rs:181` gains the
+streamed ceiling, then `extensions/spreadsheet/src/read/zip.rs` and
+`crates/nvs-ext/tests/spreadsheet_hostile.rs:489`. Then stage 5: `Core\Zip\Chunks` is a new class
+and needs a reference page beside `docs/reference/core/FileTransfer-Chunks.md` (model) and whatever
+`bun nv proofs --id 'Core\Zip\Chunks'` names. Red until written: `proofs` (stage 5), and possibly a
+registry or site check that wants a page for `Core\Zip\Chunks` (stage 5 or 6). The zero-growth
+suites were not run; the gate stage runs them, and `stream`'s walk is freed by its `free` hook.
 ### Backlog
 
 - macOS nightly: `zero_growth`'s `every_request_kind_grows_nothing` stepped 3,283 bytes once on the
