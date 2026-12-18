@@ -6,7 +6,7 @@ context: [docs/rules/routing/a-quick-fix-writes-a-derived-path.md, docs/rules/pr
 stages:
   - id: 1
     title: "an autoload line's routePath template shapes the path the E0747 fix offers"
-    status: open
+    status: done
     context: [crates/nvs-syntax/src/parser/decl.rs, crates/nvs-syntax/src/ast.rs, crates/nvs-hir/src/requires.rs, crates/nvs-lsp/src/autoload_bag.rs, docs/rules/core-api/identifier-casing.md]
   - id: 2
     title: "nvs code fill-paths and the editor's source action write every missing path at once"
@@ -291,9 +291,9 @@ blocked it, and the session goes on.
 - [x] `tests/lsp/actions/a-route-with-no-path-is-offered-its-folders-path.lspt:1`: a folder with
   `routePath: '/admin/{namespace}/{class:snake}/{params}/{method}'` gets that path offered. The existing
   `a-route-with-no-path-is-offered-the-derived-one.lspt` stays unchanged.
-- [ ] `crates/nvs-lsp/src/autoload_bag.rs:1`: completion offers `routePath` in the bag, and the
+- [x] `crates/nvs-lsp/src/autoload_bag.rs:1`: completion offers `routePath` in the bag, and the
   placeholders inside its string.
-- [ ] `docs/rules/programs/autoload.md:15` and `docs/rules/routing/a-quick-fix-writes-a-derived-path.md:7`:
+- [x] `docs/rules/programs/autoload.md:15` and `docs/rules/routing/a-quick-fix-writes-a-derived-path.md:7`:
   the template, its grammar and its folder choice are written into the rules. The quick-fix rule keeps
   its Declined list and adds the warning of § *No warning for a path that differs from its template*.
 
@@ -383,37 +383,39 @@ blocked it, and the session goes on.
 
 ### State
 
-Stage 1's first five items are built and committed. `routePath` parses (`AutoloadDecl::route_path`).
-`nvs_hir::route_path` parses, checks and expands a template, and `kebab` lives there. The autoload map
-keeps a template per folder (`Entry::template`, `AutoloadMap::route_path_at`, `check_templates`), and
-`FileFeatures::route_path` gives a file its folder's template. `derived_path`
-(`crates/nvs-types/src/routes.rs`) expands it. The checks `template` (5 unit tests) and `offered`
-(5 tests at the end of `crates/nvs-types/tests/routes.rs`, through the new `common::check_tree`) are
-green, the whole `--test routes` ran once green, and both route `.lspt` cases pass under
-`nvs lsp-test`.
+Stage 1 is done. `routePath` parses, `nvs_hir::route_path` parses, checks and expands a template, the
+autoload map keeps a template per folder (`AutoloadMap::route_path_at`, `FileFeatures::route_path`),
+and `derived_path` (`crates/nvs-types/src/routes.rs`) expands it. The checks `template` and `offered`
+are green.
 
-The nightly `test / windows-x86_64 (tests 2/3)` failure (`start_cost`'s cold code call at 4.0011
-allocations per token over a bound of 4) was run on `b0e86ef59c`, the last pushed commit. The tree
-already holds `4e44743ab8`, which reset that bound to 4.1 with its reasons, so nothing changed for it.
-The next push carries the fix.
+The editor's bag offers `routePath` in completion, hover and signature help
+(`crates/nvs-lsp/src/autoload_bag.rs`), and inside its string a `{` offers the placeholders and a
+`:` the transforms (`placeholder_at`, reached from `literal_at` in `crates/nvs-lsp/src/completion.rs`
+as a `Literal::Hole`). The words are `ROUTE_PATH_DOC`, `PLACEHOLDER_DOCS` and `TRANSFORM_DOCS` in
+`crates/nvs-types/src/autoload_features.rs`, pinned to `nvs_hir::route_path::PLACEHOLDERS` and
+`Case::ALL` by a unit test. Two new `.lspt` cases under `tests/lsp/completion/a-route-path-*` and the
+updated bag and signature cases pass under `nvs lsp-test`. `rule:programs/autoload` and
+`rule:routing/a-quick-fix-writes-a-derived-path` describe the template, and the quick-fix rule
+records the declined warning.
 
-May go red at the gate: a snapshot of `E0341`'s card, whose text now names `routePath`, and an
-`--autoload-map` or disk-index test that froze the format number 17.
+The nightly `test / windows-x86_64 (tests 2/3)` failure ran on `b0e86ef59c`. Its cause, the
+`start_cost` bound, is fixed by `4e44743ab8`, already in the tree, so nothing changed for it.
+
+May go red at the gate: a snapshot of `E0341`'s card, whose text now names `routePath`, an
+`--autoload-map` or disk-index test that froze the format number 17, and any hover or signature
+snapshot of the autoload bag outside `tests/lsp/` that listed its keys.
 
 ### Next
 
-Stage 1's last two items:
+Stage 2, from its first item:
 
-- `crates/nvs-lsp/src/autoload_bag.rs`: completion offers `routePath` in the bag, and the four
-  placeholders and three transforms inside its string. Its hover and docs come from
-  `nvs_types::autoload_features` (`FEATURE_DOCS`, `PREFIX_DOC`), so add a `ROUTE_PATH_DOC` there.
-  `crates/nvs-lsp/src/completion.rs:1104` is where the bag's keys are offered.
-- `docs/rules/programs/autoload.md` and `docs/rules/routing/a-quick-fix-writes-a-derived-path.md`:
-  write the template, its grammar, the folder choice and the decisions above into the rules. Update
-  the quick-fix rule's **Built:** paragraph.
-
-Then set stage 1 done in the front matter, and start stage 2 at `crates/nvs-cli/src/code.rs`
-(`nvs code fill-paths`).
+- `crates/nvs-lsp/src/query.rs:422`: a `fill_paths` entry beside `rename`, through
+  `refactor::checked` (`crates/nvs-lsp/src/refactor.rs:166`). It walks every `#[Route]` with no
+  `path` in the given files and writes `path_insertion`'s text (`crates/nvs-types/src/routes.rs`,
+  `derived_path`), so read how the `E0747` suggestion builds its edit first.
+- `crates/nvs-cli/src/code.rs:109` and `:554`: the `FillPaths` subcommand, with `--dry-run` and
+  `--json` as `rename` has them.
+- `crates/nvs-lsp/src/actions.rs:143`: the `source` action.
 
 ### Backlog
 
