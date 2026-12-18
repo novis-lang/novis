@@ -3,9 +3,7 @@ code.
 
 Your editor starts it. In a terminal it prints nothing and looks like it has stopped.
 
-The server reports the errors that `nvs check` reports. For example, the `[grants]`
-table in `package.toml` says what each namespace may use, such as `fs.read`. A call to something its
-namespace may not use has error `E0658`.
+The server reports the errors that `nvs check` reports.
 
 The server shows the documentation of the name under the cursor and finds where that name is
 declared. It completes names and keywords.
