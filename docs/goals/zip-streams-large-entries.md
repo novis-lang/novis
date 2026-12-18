@@ -289,13 +289,34 @@ or changed `.nvs` once they end.
 
 ### State
 
-Written by the session that took the user's report. Nothing is built yet. Every design choice is
-under *Standing decisions*. The user's call is not reopened, and the ones marked as mine stand unless
-the user objects.
+Stage 1 is done (`60fb8f6539`). `[limits] max_decompressed_streamed` exists in every place a
+`[limits]` key lives, `Bound::streamed_ceiling` (`crates/nvs-stdlib/src/compress.rs`) returns
+`max(streamed, held)` with the held ratio, and `nvs_stdlib::streamed_decompression_ceiling` is
+re-exported for stage 4's host clamp. Nothing decodes under it yet. The rule
+`rule:core-classes/zip-reads-an-entry-as-a-stream` exists, guarded by `zip.rs` and `compress.rs`
+alone until stages 2 and 3 write its cases. `decompression-bound.md` and
+`spreadsheet-reads-as-a-stream.md` already describe the streamed ceiling stages 2 to 4 build.
+
+The nightly reds of run `50262283050` (commit `b0e86ef59c`) need no change here. The Windows
+`start_cost` bound was raised to 4.1 by `4e44743ab8` after that run. The macOS step is on the
+backlog below.
 
 ### Next
 
-Stage 1 from its first item. The checks name cases and proofs that do not exist yet, and they fail
-until stages 2, 3 and 5 write them.
+Stage 2 from its first item: `rename_new` in `crates/nvs-runtime/src/beneath.rs:226` beside
+`rename`, its door in `crates/nvs-runtime/src/capability.rs:1082`, then `extract` in
+`crates/nvs-stdlib/src/zip.rs:1505` on `Bound::streamed_ceiling` with a part file per entry. A
+change to paths runs its tests in WSL with `bun nv linux-test`. The checks `extract-past-held-ceiling`,
+`extract-no-cut-off-file`, `stream-chunks` and `proofs` stay red until stages 2, 3 and 5 write
+their cases. `bun nv close` may name `[limits] max_decompressed_streamed`'s proofs as owed until
+stage 5.
 
 ### Backlog
+
+- macOS nightly: `zero_growth`'s `every_request_kind_grows_nothing` stepped 3,283 bytes once on the
+  HTTP client kind, readings `[2024326, 2024326, 2024326, 2024326, 2027609]`
+  (`crates/nvs-cli/tests/zero_growth.rs:522`, run `50262283050`). Four equal readings and then one
+  step is a single event, not a trend. The peer answers `Connection: close`, so the pool keeps
+  nothing, and `crates/nvs-stdlib/src/http/` makes nothing on first use. If it recurs, take a
+  `blocks` build's report on macOS (`Served::report`), which names the thread and site that grew.
+  This line moved here from `left-out-routes`, whose file is deleted.
