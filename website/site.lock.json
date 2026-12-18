@@ -4038,7 +4038,7 @@
     "lang:attributes/core-route-and-core-access-the-route-table": "92edb152fe5cea7e"
   },
   "docs/examples/lang/attributes/core-route-moved-an-old-path-that-redirects/about.md": {
-    "lang:attributes/core-route-moved-an-old-path-that-redirects": "6194d6b4a16f1fe0"
+    "lang:attributes/core-route-moved-an-old-path-that-redirects": "f4f49fbbc95df12d"
   },
   "docs/examples/lang/attributes/core-router-target-and-core-router-params-a-method-that-takes-a-route/about.md": {
     "lang:attributes/core-router-target-and-core-router-params-a-method-that-takes-a-route": "deccab82c52da3e8"
@@ -10650,7 +10650,7 @@
     "Core\\Router\\Responder": "655a5264b89d1db2",
     "lang:attributes/core-api-and-the-openapi-document": "dbc34a0f7cc95e98",
     "lang:attributes/core-route-and-core-access-the-route-table": "fcd298de7d6100fc",
-    "lang:attributes/core-route-moved-an-old-path-that-redirects": "2119c5c0699dfb50",
+    "lang:attributes/core-route-moved-an-old-path-that-redirects": "04c5efebc908ce5e",
     "lang:attributes/core-router-target-and-core-router-params-a-method-that-takes-a-route": "85297b73c9bd13a0"
   },
   "syntax/attributes/writing-and-reading.mdx": {

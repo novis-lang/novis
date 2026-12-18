@@ -473,6 +473,11 @@ too few system resources, on the reload pipe's connect while the whole sweep ran
 nothing in the tree has met that error before. If it returns, a bounded retry of `1450` in
 `nvs_host::endpoint`'s Windows `connect`, beside `ERROR_PIPE_BUSY`, is the fix.
 
+The second refused DONE named `close` red: moving those tests changed the feature's source, so
+`site --check stale` found `syntax/attributes/routes.mdx` and the feature's `about.md` past their
+stamps. Both were reread, still describe what the server does, and are stamped again. `bun nv close
+--goal route-path-rules` is green. No test is expected to go red.
+
 Every decision this file held is in `docs/rules/routing/a-moved-route-redirects.md`,
 `a-quick-fix-writes-a-derived-path.md`, `docs/rules/programs/autoload.md`, or a module doc.
 
