@@ -1967,132 +1967,139 @@ mod tests {
         assert!(routes.match_request("GET", "/en/about").is_some());
     }
 
-    /// A table with one route and two old paths, as a renamed module has them.
-    fn moved_table() -> Routes {
-        let moved = |verb: &str, from: &str, to: &str| super::Moved {
-            verb: verb.to_owned(),
-            from: from.to_owned(),
-            to: to.to_owned(),
-            handler: "App\\People::show".to_owned(),
-        };
-        Routes::new(vec![
-            super::Route::new("Get", "/users/new", "App\\Users::new", None, vec![]),
-            super::Route::new(
-                "Get",
-                "/people/{id}",
-                "App\\People::show",
-                None,
-                vec![Capture {
-                    name: "id".to_owned(),
-                    conv: CaptureConv::Uint,
-                }],
-            ),
-        ])
-        .with_moved(vec![
-            moved("Get", "/users/{id}", "/people/{id}"),
-            moved("Post", "/archive/{year}/{page?}", "/posts/{year}/{page?}"),
-            moved("Get", "/old-files/{rest...}", "/files/{rest...}"),
-        ])
-    }
+    /// `rule:routing/a-moved-route-redirects`'s old paths, grouped so `cargo
+    /// test --lib moved` selects every one of them by its path.
+    mod moved {
+        use super::super::{Moved, Route};
+        use super::{Capture, CaptureConv, Routes, table};
 
-    /// `rule:routing/a-moved-route-redirects`: the route table never answers
-    /// with an old path, and an old path is found only where no route claims
-    /// the request.
-    // covers: lang:attributes/core-route-moved-an-old-path-that-redirects
-    #[test]
-    fn a_moved_row_matches_only_after_a_miss() {
-        let routes = moved_table();
-        assert!(routes.match_request("GET", "/users/7").is_none());
-        assert!(routes.methods_for("/users/7").is_empty());
-        let redirect = routes.match_moved("GET", "/users/7").expect("an old path");
-        assert_eq!(redirect.pattern(), "/users/{id}");
-        assert_eq!(redirect.location("", ""), "/people/7");
-        // `HEAD` matches the old path of a `Get` route, and another verb does not.
-        assert!(routes.match_moved("HEAD", "/users/7").is_some());
-        assert!(routes.match_moved("POST", "/users/7").is_none());
-        // A route wins: the door asks for an old path only after this missed.
-        assert!(routes.match_request("GET", "/users/new").is_some());
-        // A table with no old paths answers `None` at once.
-        assert!(table().match_moved("GET", "/users/7").is_none());
-    }
-
-    /// The segments are copied as they arrived, never decoded or converted, and
-    /// the query follows them unchanged.
-    #[test]
-    fn a_moved_location_copies_the_raw_segments_and_the_query() {
-        let routes = moved_table();
-        let redirect = routes
-            .match_moved("GET", "/users/a%2Fb")
-            .expect("an old path");
-        assert_eq!(redirect.location("", "x=%20&y"), "/people/a%2Fb?x=%20&y");
-        let rest = routes
-            .match_moved("GET", "/old-files/a/b%20c.png")
-            .expect("an old path");
-        assert_eq!(rest.location("", ""), "/files/a/b%20c.png");
-    }
-
-    /// A browser reads `\` as `/` and drops a tab, so a capture with either, or
-    /// a rest capture with an empty piece first in `to`, would name another
-    /// site. Such a request is not redirected.
-    #[test]
-    fn a_moved_location_never_names_another_site() {
-        let moved = |verb: &str, from: &str, to: &str| super::Moved {
-            verb: verb.to_owned(),
-            from: from.to_owned(),
-            to: to.to_owned(),
-            handler: "App\\Pages::show".to_owned(),
-        };
-        let routes = Routes::new(vec![]).with_moved(vec![
-            moved("Get", "/old/{name}", "/{name}"),
-            moved("Get", "/files/{path...}", "/{path...}"),
-        ]);
-        for path in [
-            "/old/\\evil.example",
-            "/old/\\\\evil.example",
-            "/old/\t\\evil.example",
-            "/files/\\evil.example",
-            "/files//evil.example",
-        ] {
-            assert!(routes.match_moved("GET", path).is_none(), "{path:?}");
+        /// A table with one route and two old paths, as a renamed module has them.
+        fn moved_table() -> Routes {
+            let moved = |verb: &str, from: &str, to: &str| Moved {
+                verb: verb.to_owned(),
+                from: from.to_owned(),
+                to: to.to_owned(),
+                handler: "App\\People::show".to_owned(),
+            };
+            Routes::new(vec![
+                Route::new("Get", "/users/new", "App\\Users::new", None, vec![]),
+                Route::new(
+                    "Get",
+                    "/people/{id}",
+                    "App\\People::show",
+                    None,
+                    vec![Capture {
+                        name: "id".to_owned(),
+                        conv: CaptureConv::Uint,
+                    }],
+                ),
+            ])
+            .with_moved(vec![
+                moved("Get", "/users/{id}", "/people/{id}"),
+                moved("Post", "/archive/{year}/{page?}", "/posts/{year}/{page?}"),
+                moved("Get", "/old-files/{rest...}", "/files/{rest...}"),
+            ])
         }
-        let encoded = routes
-            .match_moved("GET", "/old/%5Cevil.example")
-            .expect("an old path");
-        assert_eq!(encoded.location("", ""), "/%5Cevil.example");
-        let plain = routes
-            .match_moved("GET", "/files/a/b")
-            .expect("an old path");
-        assert_eq!(plain.location("", ""), "/a/b");
-        // A mount at the root written `/` adds no second `/`.
-        assert_eq!(plain.location("/", ""), "/a/b");
-    }
 
-    /// `Location` starts with the prefix the mount stripped.
-    #[test]
-    fn a_moved_location_keeps_the_mount_prefix() {
-        let routes = moved_table();
-        let redirect = routes.match_moved("GET", "/users/7").expect("an old path");
-        assert_eq!(
-            redirect.location("/blog", "page=2"),
-            "/blog/people/7?page=2"
-        );
-    }
+        /// `rule:routing/a-moved-route-redirects`: the route table never answers
+        /// with an old path, and an old path is found only where no route claims
+        /// the request.
+        // covers: lang:attributes/core-route-moved-an-old-path-that-redirects
+        #[test]
+        fn a_moved_row_matches_only_after_a_miss() {
+            let routes = moved_table();
+            assert!(routes.match_request("GET", "/users/7").is_none());
+            assert!(routes.methods_for("/users/7").is_empty());
+            let redirect = routes.match_moved("GET", "/users/7").expect("an old path");
+            assert_eq!(redirect.pattern(), "/users/{id}");
+            assert_eq!(redirect.location("", ""), "/people/7");
+            // `HEAD` matches the old path of a `Get` route, and another verb does not.
+            assert!(routes.match_moved("HEAD", "/users/7").is_some());
+            assert!(routes.match_moved("POST", "/users/7").is_none());
+            // A route wins: the door asks for an old path only after this missed.
+            assert!(routes.match_request("GET", "/users/new").is_some());
+            // A table with no old paths answers `None` at once.
+            assert!(table().match_moved("GET", "/users/7").is_none());
+        }
 
-    /// An optional capture the request did not send is not written either.
-    #[test]
-    fn an_absent_optional_capture_stays_absent() {
-        let routes = moved_table();
-        let absent = routes
-            .match_moved("POST", "/archive/2026")
-            .expect("an old path");
-        assert_eq!(absent.location("", ""), "/posts/2026");
-        let trailing = routes
-            .match_moved("POST", "/archive/2026/")
-            .expect("an old path");
-        assert_eq!(trailing.location("", ""), "/posts/2026");
-        let present = routes
-            .match_moved("POST", "/archive/2026/3")
-            .expect("an old path");
-        assert_eq!(present.location("", ""), "/posts/2026/3");
+        /// The segments are copied as they arrived, never decoded or converted, and
+        /// the query follows them unchanged.
+        #[test]
+        fn a_moved_location_copies_the_raw_segments_and_the_query() {
+            let routes = moved_table();
+            let redirect = routes
+                .match_moved("GET", "/users/a%2Fb")
+                .expect("an old path");
+            assert_eq!(redirect.location("", "x=%20&y"), "/people/a%2Fb?x=%20&y");
+            let rest = routes
+                .match_moved("GET", "/old-files/a/b%20c.png")
+                .expect("an old path");
+            assert_eq!(rest.location("", ""), "/files/a/b%20c.png");
+        }
+
+        /// A browser reads `\` as `/` and drops a tab, so a capture with either, or
+        /// a rest capture with an empty piece first in `to`, would name another
+        /// site. Such a request is not redirected.
+        #[test]
+        fn a_moved_location_never_names_another_site() {
+            let moved = |verb: &str, from: &str, to: &str| Moved {
+                verb: verb.to_owned(),
+                from: from.to_owned(),
+                to: to.to_owned(),
+                handler: "App\\Pages::show".to_owned(),
+            };
+            let routes = Routes::new(vec![]).with_moved(vec![
+                moved("Get", "/old/{name}", "/{name}"),
+                moved("Get", "/files/{path...}", "/{path...}"),
+            ]);
+            for path in [
+                "/old/\\evil.example",
+                "/old/\\\\evil.example",
+                "/old/\t\\evil.example",
+                "/files/\\evil.example",
+                "/files//evil.example",
+            ] {
+                assert!(routes.match_moved("GET", path).is_none(), "{path:?}");
+            }
+            let encoded = routes
+                .match_moved("GET", "/old/%5Cevil.example")
+                .expect("an old path");
+            assert_eq!(encoded.location("", ""), "/%5Cevil.example");
+            let plain = routes
+                .match_moved("GET", "/files/a/b")
+                .expect("an old path");
+            assert_eq!(plain.location("", ""), "/a/b");
+            // A mount at the root written `/` adds no second `/`.
+            assert_eq!(plain.location("/", ""), "/a/b");
+        }
+
+        /// `Location` starts with the prefix the mount stripped.
+        #[test]
+        fn a_moved_location_keeps_the_mount_prefix() {
+            let routes = moved_table();
+            let redirect = routes.match_moved("GET", "/users/7").expect("an old path");
+            assert_eq!(
+                redirect.location("/blog", "page=2"),
+                "/blog/people/7?page=2"
+            );
+        }
+
+        /// An optional capture the request did not send is not written either.
+        #[test]
+        fn an_absent_optional_capture_stays_absent() {
+            let routes = moved_table();
+            let absent = routes
+                .match_moved("POST", "/archive/2026")
+                .expect("an old path");
+            assert_eq!(absent.location("", ""), "/posts/2026");
+            let trailing = routes
+                .match_moved("POST", "/archive/2026/")
+                .expect("an old path");
+            assert_eq!(trailing.location("", ""), "/posts/2026");
+            let present = routes
+                .match_moved("POST", "/archive/2026/3")
+                .expect("an old path");
+            assert_eq!(present.location("", ""), "/posts/2026/3");
+        }
     }
 }
