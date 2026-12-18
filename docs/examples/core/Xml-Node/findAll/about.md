@@ -3,15 +3,14 @@ the order of the document, and each one is in the array once. If nothing matches
 
 The selectors are the same as for `find`. You can use a tag name, `*`, `#id`, `.class`, `[name]` and
 `[name=value]`. A space finds an element at any depth inside another one. `>` finds an element
-directly inside another one. Other CSS selectors are not allowed, and a selector has at most 64
-parts.
+directly inside another one. A selector has at most 64 parts.
 
-The node you search in is never a result. Every part of the selector must match an element inside
+The search does not include the node itself. Every part of the selector must match an element inside
 it.
 
-A wrong selector in a string literal does not compile. A wrong selector that your program builds
-while it runs throws a `RuntimeError`. The selector cannot be a `tainted` string, which is text from
-outside the program.
+Any other selector is an error. In a string literal, it does not compile. A selector that your program
+builds while it runs throws a `RuntimeError`. A `tainted` string, which is text from outside the
+program, is not allowed.
 
 Use `find` if you need only the first match. It stops there and does not read the rest of the
 document.

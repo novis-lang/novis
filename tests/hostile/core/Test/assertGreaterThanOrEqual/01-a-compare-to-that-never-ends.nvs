@@ -109,7 +109,8 @@ try {
     echo 'nested: ', $failure->message, "\n";
 }
 
-// Step 4: the smallest `int` has no positive number of the same size.
+// Step 4: `compareTo` returns the largest or the smallest `int`. Minus the smallest `int` is
+// too large for an `int`.
 Core\Test::assertGreaterThanOrEqual(new Extreme(2), new Extreme(1));
 try {
     Core\Test::assertGreaterThanOrEqual(new Extreme(1), new Extreme(2));
@@ -118,7 +119,7 @@ try {
     echo 'extreme: ', $failure->message, "\n";
 }
 
-// Step 5: two lists of two hundred thousand objects are checked one inside the other.
+// Step 5: two lists of two hundred thousand objects. Each `compareTo` calls the next one.
 try {
     Core\Test::assertGreaterThanOrEqual(Build::links(200000), Build::links(200000));
     echo "links: passed\n";

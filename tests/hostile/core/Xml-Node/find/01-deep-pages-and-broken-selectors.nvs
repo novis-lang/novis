@@ -4,7 +4,7 @@
 // `RuntimeError`. The program should run to its last line.
 // hostile: timeout-ms 20000
 
-// 1. A page written with 1000 nested elements. The parse limits how deep they go.
+// 1. A page written with 1000 nested elements. The parse works, but it limits how deep they are.
 // This finds the `b` inside the last one and prints x.
 Core\Xml\Node $page = Core\Html::parse(
     Core\Str::repeat('<div>', 1000) . '<b>x</b>' . Core\Str::repeat('</div>', 1000),
@@ -16,8 +16,8 @@ echo $page->find('div div div b')?->textContent() ?? 'null', "\n";
 Core\Xml\Node $deep = Core\Xml::parse(Core\Str::repeat('<a>', 1024) . Core\Str::repeat('</a>', 1024));
 echo $deep->find('a a a a b')?->name() ?? 'null', "\n";
 
-// 3. A selector with 64 steps on the same document, 100 times. Each step matches almost every
-// element, and the last one matches none. This prints 0.
+// 3. A selector with 64 parts on the same document, 100 times. Each part matches almost every
+// element, but the last part matches none. This prints 0.
 string $steps = Core\Str::repeat('a ', 63) . 'b';
 int $found = 0;
 int $i = 0;
@@ -33,7 +33,7 @@ echo $found, "\n";
 Core\Xml\Node $small = Core\Xml::parse('<r><p class="a" id="p1">text</p></r>');
 echo $small->find(Core\Str::repeat('.a', 64))?->name() ?? 'null', "\n";
 
-// 5. One part more, then 100000 parts, then 100000 steps. Each one throws a `RuntimeError`.
+// 5. Selectors with 65 parts, 100000 parts and 100001 parts. Each one throws a `RuntimeError`.
 array<string> $long = [
     Core\Str::repeat('.a', 65),
     Core\Str::repeat('.a', 100000),
@@ -48,7 +48,7 @@ foreach ($long as string $selector) {
     }
 }
 
-// 6. Broken selectors, and selectors that are CSS but are not allowed here.
+// 6. Some of these selectors are broken. The others are correct CSS but are not allowed here.
 // Each one throws a `RuntimeError`. This prints rejected: 26 of 26.
 array<string> $broken = [
     '', ' ', '>', '> p', 'p >', 'r > > p', '.', '#', '[', '[]', '[id', '[id=', '[id=]', '[id="p1]',
@@ -76,7 +76,8 @@ try {
     echo "not closed\n";
 }
 
-// 8. The program keeps the element and replaces the document 10000 times. This prints text.
+// 8. The program keeps the element `p` and replaces its document 10000 times. The element still
+// has its text. This prints text.
 Core\Xml\Node|null $kept = $small->find('p');
 int $n = 0;
 while ($n < 10000) {

@@ -9,7 +9,8 @@ cut and ends with `…`. The option `message` adds your own text in front of it.
 An empty text to look for always makes the check fail, because every string contains the empty string.
 
 The string may be `tainted`, which means that it comes from outside your program. The text of a web
-page is one example. A `secret` string does not compile, because a failure would print it.
+page is one example. A `secret` string, such as a password, does not compile, because a failure would
+print it.
 
 Use it to test that a page or a message does not show something, for example a file path.
 

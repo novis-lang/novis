@@ -1,0 +1,2 @@
+Core\Test::assertGreaterThanOrEqual failed: `$actual` is 3.5, `$limit` is 4
+the front page shows good products: Core\Test::assertGreaterThanOrEqual failed: `$actual` is 3.5, `$limit` is 4

@@ -1,0 +1,2 @@
+Core\Test::assertNoText failed: `$actual` has text: "0"
+a backup without warnings: Core\Test::assertNoText failed: `$actual` has text: "The disk is almost full."

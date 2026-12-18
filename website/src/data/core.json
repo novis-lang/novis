@@ -51664,6 +51664,402 @@
           "examples": "core/Test/assertEqualsDeep"
         },
         {
+          "id": "Test.assertNotSame",
+          "name": "assertNotSame",
+          "static": true,
+          "receiver": null,
+          "generics": null,
+          "signature": "assertNotSame(T $actual, T $expected, { message?: string }): void",
+          "params": [
+            {
+              "kind": "param",
+              "name": "actual",
+              "type": "T",
+              "default": null,
+              "optional": false,
+              "variadic": false
+            },
+            {
+              "kind": "param",
+              "name": "expected",
+              "type": "T",
+              "default": null,
+              "optional": false,
+              "variadic": false
+            }
+          ],
+          "options": [
+            {
+              "name": "message",
+              "type": "string"
+            }
+          ],
+          "returnType": "void",
+          "doc": {
+            "shortHtml": "Checks that <code>$actual</code> is not identical to <code>$expected</code>. It fails when <code>assertSame</code> would pass. Two different objects are not identical, even with equal properties.",
+            "params": [
+              {
+                "name": "actual",
+                "descHtml": "The value to check."
+              },
+              {
+                "name": "expected",
+                "descHtml": "The value <code>$actual</code> must be different from. <code>T</code> is the type of <code>$actual</code>, so <code>$expected</code> must have the same type. Otherwise the call does not compile."
+              },
+              {
+                "name": "message",
+                "descHtml": "Your own text, added at the start of the failure message. The default is no text."
+              }
+            ],
+            "returnHtml": "Nothing. The check is recorded as passed.",
+            "errors": [
+              {
+                "error": "Core\\Test\\Failure",
+                "descHtml": "The two values are identical. The failure is recorded before it is thrown, so a <code>catch</code> does not remove it from the test's result."
+              }
+            ]
+          },
+          "slug": "assertnotsame",
+          "url": "/reference/core/test/assertnotsame/",
+          "examples": "core/Test/assertNotSame"
+        },
+        {
+          "id": "Test.assertNotEquals",
+          "name": "assertNotEquals",
+          "static": true,
+          "receiver": null,
+          "generics": null,
+          "signature": "assertNotEquals(T $actual, T $expected, { message?: string }): void",
+          "params": [
+            {
+              "kind": "param",
+              "name": "actual",
+              "type": "T",
+              "default": null,
+              "optional": false,
+              "variadic": false
+            },
+            {
+              "kind": "param",
+              "name": "expected",
+              "type": "T",
+              "default": null,
+              "optional": false,
+              "variadic": false
+            }
+          ],
+          "options": [
+            {
+              "name": "message",
+              "type": "string"
+            }
+          ],
+          "returnType": "void",
+          "doc": {
+            "shortHtml": "Checks that <code>$actual</code> does not equal <code>$expected</code>. It fails when <code>assertEquals</code> would pass. For two objects, it calls the <code>compareTo</code> method of <code>$actual</code>. They are equal when the result is <code>0</code>.",
+            "params": [
+              {
+                "name": "actual",
+                "descHtml": "The value to check."
+              },
+              {
+                "name": "expected",
+                "descHtml": "The value <code>$actual</code> must be different from. <code>T</code> is the type of <code>$actual</code>, so <code>$expected</code> must have the same type. Otherwise the call does not compile."
+              },
+              {
+                "name": "message",
+                "descHtml": "Your own text, added at the start of the failure message. The default is no text."
+              }
+            ],
+            "returnHtml": "Nothing. The check is recorded as passed.",
+            "errors": [
+              {
+                "error": "Core\\Test\\Failure",
+                "descHtml": "The two values are equal. The failure is recorded before it is thrown, so a <code>catch</code> does not remove it from the test's result."
+              },
+              {
+                "error": "RuntimeError",
+                "descHtml": "Both are objects and <code>$actual</code>'s class declares no <code>compareTo</code>."
+              }
+            ]
+          },
+          "slug": "assertnotequals",
+          "url": "/reference/core/test/assertnotequals/",
+          "examples": "core/Test/assertNotEquals"
+        },
+        {
+          "id": "Test.assertGreaterThan",
+          "name": "assertGreaterThan",
+          "static": true,
+          "receiver": null,
+          "generics": null,
+          "signature": "assertGreaterThan(T $actual, T $limit, { message?: string }): void",
+          "params": [
+            {
+              "kind": "param",
+              "name": "actual",
+              "type": "T",
+              "default": null,
+              "optional": false,
+              "variadic": false
+            },
+            {
+              "kind": "param",
+              "name": "limit",
+              "type": "T",
+              "default": null,
+              "optional": false,
+              "variadic": false
+            }
+          ],
+          "options": [
+            {
+              "name": "message",
+              "type": "string"
+            }
+          ],
+          "returnType": "void",
+          "doc": {
+            "shortHtml": "Checks that <code>$actual</code> is greater than <code>$limit</code>, as <code>$actual &gt; $limit</code> does. Two equal values fail. The check also fails if one value is <code>NaN</code>.",
+            "params": [
+              {
+                "name": "actual",
+                "descHtml": "The value to check. It is a number, a <code>bool</code> or an object of a class that implements <code>Comparable</code>."
+              },
+              {
+                "name": "limit",
+                "descHtml": "The value to compare <code>$actual</code> with. <code>T</code> is the type of <code>$actual</code>, so <code>$limit</code> must have the same type. A value of another type does not compile."
+              },
+              {
+                "name": "message",
+                "descHtml": "Your own text, added at the start of the failure message. The default is no text."
+              }
+            ],
+            "returnHtml": "Nothing. The check is recorded as passed.",
+            "errors": [
+              {
+                "error": "Core\\Test\\Failure",
+                "descHtml": "The check failed. The message gives both values. For an object, it gives the name of the class. The failure is recorded before it is thrown, so a <code>catch</code> does not remove it from the test's result."
+              },
+              {
+                "error": "LogicError",
+                "descHtml": "The two values are objects of different classes."
+              },
+              {
+                "error": "RuntimeError",
+                "descHtml": "Both values are <code>mixed</code>, and <code>&lt;</code> does not work on them. Two strings are an example. Without <code>mixed</code>, such a call does not compile."
+              }
+            ]
+          },
+          "slug": "assertgreaterthan",
+          "url": "/reference/core/test/assertgreaterthan/",
+          "examples": "core/Test/assertGreaterThan"
+        },
+        {
+          "id": "Test.assertGreaterThanOrEqual",
+          "name": "assertGreaterThanOrEqual",
+          "static": true,
+          "receiver": null,
+          "generics": null,
+          "signature": "assertGreaterThanOrEqual(T $actual, T $limit, { message?: string }): void",
+          "params": [
+            {
+              "kind": "param",
+              "name": "actual",
+              "type": "T",
+              "default": null,
+              "optional": false,
+              "variadic": false
+            },
+            {
+              "kind": "param",
+              "name": "limit",
+              "type": "T",
+              "default": null,
+              "optional": false,
+              "variadic": false
+            }
+          ],
+          "options": [
+            {
+              "name": "message",
+              "type": "string"
+            }
+          ],
+          "returnType": "void",
+          "doc": {
+            "shortHtml": "Checks that <code>$actual</code> is greater than <code>$limit</code> or equal to it, as <code>$actual &gt;= $limit</code> does. The check fails if one value is <code>NaN</code>.",
+            "params": [
+              {
+                "name": "actual",
+                "descHtml": "The value to check. It is a number, a <code>bool</code> or an object of a class that implements <code>Comparable</code>."
+              },
+              {
+                "name": "limit",
+                "descHtml": "The value to compare <code>$actual</code> with. <code>T</code> is the type of <code>$actual</code>, so <code>$limit</code> must have the same type. A value of another type does not compile."
+              },
+              {
+                "name": "message",
+                "descHtml": "Your own text, added at the start of the failure message. The default is no text."
+              }
+            ],
+            "returnHtml": "Nothing. The check is recorded as passed.",
+            "errors": [
+              {
+                "error": "Core\\Test\\Failure",
+                "descHtml": "The check failed. The message gives both values. For an object, it gives the name of the class. The failure is recorded before it is thrown, so a <code>catch</code> does not remove it from the test's result."
+              },
+              {
+                "error": "LogicError",
+                "descHtml": "The two values are objects of different classes."
+              },
+              {
+                "error": "RuntimeError",
+                "descHtml": "Both values are <code>mixed</code>, and <code>&lt;</code> does not work on them. Two strings are an example. Without <code>mixed</code>, such a call does not compile."
+              }
+            ]
+          },
+          "slug": "assertgreaterthanorequal",
+          "url": "/reference/core/test/assertgreaterthanorequal/",
+          "examples": "core/Test/assertGreaterThanOrEqual"
+        },
+        {
+          "id": "Test.assertLessThan",
+          "name": "assertLessThan",
+          "static": true,
+          "receiver": null,
+          "generics": null,
+          "signature": "assertLessThan(T $actual, T $limit, { message?: string }): void",
+          "params": [
+            {
+              "kind": "param",
+              "name": "actual",
+              "type": "T",
+              "default": null,
+              "optional": false,
+              "variadic": false
+            },
+            {
+              "kind": "param",
+              "name": "limit",
+              "type": "T",
+              "default": null,
+              "optional": false,
+              "variadic": false
+            }
+          ],
+          "options": [
+            {
+              "name": "message",
+              "type": "string"
+            }
+          ],
+          "returnType": "void",
+          "doc": {
+            "shortHtml": "Checks that <code>$actual</code> is less than <code>$limit</code>, as <code>$actual &lt; $limit</code> does. Two equal values fail. The check also fails if one value is <code>NaN</code>.",
+            "params": [
+              {
+                "name": "actual",
+                "descHtml": "The value to check. It is a number, a <code>bool</code> or an object of a class that implements <code>Comparable</code>."
+              },
+              {
+                "name": "limit",
+                "descHtml": "The value to compare <code>$actual</code> with. <code>T</code> is the type of <code>$actual</code>, so <code>$limit</code> must have the same type. A value of another type does not compile."
+              },
+              {
+                "name": "message",
+                "descHtml": "Your own text, added at the start of the failure message. The default is no text."
+              }
+            ],
+            "returnHtml": "Nothing. The check is recorded as passed.",
+            "errors": [
+              {
+                "error": "Core\\Test\\Failure",
+                "descHtml": "The check failed. The message gives both values. For an object, it gives the name of the class. The failure is recorded before it is thrown, so a <code>catch</code> does not remove it from the test's result."
+              },
+              {
+                "error": "LogicError",
+                "descHtml": "The two values are objects of different classes."
+              },
+              {
+                "error": "RuntimeError",
+                "descHtml": "Both values are <code>mixed</code>, and <code>&lt;</code> does not work on them. Two strings are an example. Without <code>mixed</code>, such a call does not compile."
+              }
+            ]
+          },
+          "slug": "assertlessthan",
+          "url": "/reference/core/test/assertlessthan/",
+          "examples": "core/Test/assertLessThan"
+        },
+        {
+          "id": "Test.assertLessThanOrEqual",
+          "name": "assertLessThanOrEqual",
+          "static": true,
+          "receiver": null,
+          "generics": null,
+          "signature": "assertLessThanOrEqual(T $actual, T $limit, { message?: string }): void",
+          "params": [
+            {
+              "kind": "param",
+              "name": "actual",
+              "type": "T",
+              "default": null,
+              "optional": false,
+              "variadic": false
+            },
+            {
+              "kind": "param",
+              "name": "limit",
+              "type": "T",
+              "default": null,
+              "optional": false,
+              "variadic": false
+            }
+          ],
+          "options": [
+            {
+              "name": "message",
+              "type": "string"
+            }
+          ],
+          "returnType": "void",
+          "doc": {
+            "shortHtml": "Checks that <code>$actual</code> is less than <code>$limit</code> or equal to it, as <code>$actual &lt;= $limit</code> does. The check fails if one value is <code>NaN</code>.",
+            "params": [
+              {
+                "name": "actual",
+                "descHtml": "The value to check. It is a number, a <code>bool</code> or an object of a class that implements <code>Comparable</code>."
+              },
+              {
+                "name": "limit",
+                "descHtml": "The value to compare <code>$actual</code> with. <code>T</code> is the type of <code>$actual</code>, so <code>$limit</code> must have the same type. A value of another type does not compile."
+              },
+              {
+                "name": "message",
+                "descHtml": "Your own text, added at the start of the failure message. The default is no text."
+              }
+            ],
+            "returnHtml": "Nothing. The check is recorded as passed.",
+            "errors": [
+              {
+                "error": "Core\\Test\\Failure",
+                "descHtml": "The check failed. The message gives both values. For an object, it gives the name of the class. The failure is recorded before it is thrown, so a <code>catch</code> does not remove it from the test's result."
+              },
+              {
+                "error": "LogicError",
+                "descHtml": "The two values are objects of different classes."
+              },
+              {
+                "error": "RuntimeError",
+                "descHtml": "Both values are <code>mixed</code>, and <code>&lt;</code> does not work on them. Two strings are an example. Without <code>mixed</code>, such a call does not compile."
+              }
+            ]
+          },
+          "slug": "assertlessthanorequal",
+          "url": "/reference/core/test/assertlessthanorequal/",
+          "examples": "core/Test/assertLessThanOrEqual"
+        },
+        {
           "id": "Test.assertTrue",
           "name": "assertTrue",
           "static": true,
@@ -51712,6 +52108,54 @@
           "examples": "core/Test/assertTrue"
         },
         {
+          "id": "Test.assertFalse",
+          "name": "assertFalse",
+          "static": true,
+          "receiver": null,
+          "generics": null,
+          "signature": "assertFalse(bool $actual, { message?: string }): void",
+          "params": [
+            {
+              "kind": "param",
+              "name": "actual",
+              "type": "bool",
+              "default": null,
+              "optional": false,
+              "variadic": false
+            }
+          ],
+          "options": [
+            {
+              "name": "message",
+              "type": "string"
+            }
+          ],
+          "returnType": "void",
+          "doc": {
+            "shortHtml": "Checks that <code>$actual</code> is <code>false</code>. The value must be a <code>bool</code>, so a call with a number or a string does not compile.",
+            "params": [
+              {
+                "name": "actual",
+                "descHtml": "The <code>bool</code> to check."
+              },
+              {
+                "name": "message",
+                "descHtml": "Your own text, added at the start of the failure message. The default is no text."
+              }
+            ],
+            "returnHtml": "Nothing. The check is recorded as passed.",
+            "errors": [
+              {
+                "error": "Core\\Test\\Failure",
+                "descHtml": "<code>$actual</code> is <code>true</code>. The failure is recorded before it is thrown, so a <code>catch</code> does not remove it from the test's result."
+              }
+            ]
+          },
+          "slug": "assertfalse",
+          "url": "/reference/core/test/assertfalse/",
+          "examples": "core/Test/assertFalse"
+        },
+        {
           "id": "Test.assertNull",
           "name": "assertNull",
           "static": true,
@@ -51758,6 +52202,54 @@
           "slug": "assertnull",
           "url": "/reference/core/test/assertnull/",
           "examples": "core/Test/assertNull"
+        },
+        {
+          "id": "Test.assertNotNull",
+          "name": "assertNotNull",
+          "static": true,
+          "receiver": null,
+          "generics": null,
+          "signature": "assertNotNull(mixed $actual, { message?: string }): void",
+          "params": [
+            {
+              "kind": "param",
+              "name": "actual",
+              "type": "mixed",
+              "default": null,
+              "optional": false,
+              "variadic": false
+            }
+          ],
+          "options": [
+            {
+              "name": "message",
+              "type": "string"
+            }
+          ],
+          "returnType": "void",
+          "doc": {
+            "shortHtml": "Checks that <code>$actual</code> is not <code>null</code>. Every other value passes, also <code>0</code>, <code>false</code> and an empty string.",
+            "params": [
+              {
+                "name": "actual",
+                "descHtml": "The value to check. It can have any type."
+              },
+              {
+                "name": "message",
+                "descHtml": "Your own text, added at the start of the failure message. The default is no text."
+              }
+            ],
+            "returnHtml": "Nothing. The check is recorded as passed. A variable of type <code>?string</code> still has the type <code>?string</code> after the call.",
+            "errors": [
+              {
+                "error": "Core\\Test\\Failure",
+                "descHtml": "<code>$actual</code> is <code>null</code>. The failure is recorded before it is thrown, so a <code>catch</code> does not remove it from the test's result."
+              }
+            ]
+          },
+          "slug": "assertnotnull",
+          "url": "/reference/core/test/assertnotnull/",
+          "examples": "core/Test/assertNotNull"
         },
         {
           "id": "Test.assertCount",
@@ -51852,7 +52344,7 @@
           ],
           "returnType": "void",
           "doc": {
-            "shortHtml": "Asserts that some entry of <code>$actual</code> is identical to <code>$expected</code>, as <code>Core\\Arr::contains</code> checks. To check for a substring, assert on <code>Core\\Str::contains</code>.",
+            "shortHtml": "Asserts that some entry of <code>$actual</code> is identical to <code>$expected</code>, as <code>Core\\Arr::contains</code> checks. To check for a substring, use <code>assertContainsText</code>.",
             "params": [
               {
                 "name": "actual",
@@ -51878,6 +52370,222 @@
           "slug": "assertcontains",
           "url": "/reference/core/test/assertcontains/",
           "examples": "core/Test/assertContains"
+        },
+        {
+          "id": "Test.assertContainsText",
+          "name": "assertContainsText",
+          "static": true,
+          "receiver": null,
+          "generics": null,
+          "signature": "assertContainsText(string $actual, string $needle, { message?: string }): void",
+          "params": [
+            {
+              "kind": "param",
+              "name": "actual",
+              "type": "string",
+              "default": null,
+              "optional": false,
+              "variadic": false
+            },
+            {
+              "kind": "param",
+              "name": "needle",
+              "type": "string",
+              "default": null,
+              "optional": false,
+              "variadic": false
+            }
+          ],
+          "options": [
+            {
+              "name": "message",
+              "type": "string"
+            }
+          ],
+          "returnType": "void",
+          "doc": {
+            "shortHtml": "Checks that the string <code>$actual</code> contains the string <code>$needle</code>. Upper and lower case are different, as in <code>Core\\Str::contains</code>. To check an array, use <code>assertContains</code>.",
+            "params": [
+              {
+                "name": "actual",
+                "descHtml": "The string to search in."
+              },
+              {
+                "name": "needle",
+                "descHtml": "The string to find. An empty string makes the check fail."
+              },
+              {
+                "name": "message",
+                "descHtml": "Your own text, added at the start of the failure message. The default is no text."
+              }
+            ],
+            "returnHtml": "Nothing. The check is recorded as passed.",
+            "errors": [
+              {
+                "error": "Core\\Test\\Failure",
+                "descHtml": "<code>$actual</code> does not contain <code>$needle</code>, or <code>$needle</code> is empty. The failure is recorded before it is thrown, so a <code>catch</code> does not remove it from the test's result."
+              }
+            ]
+          },
+          "slug": "assertcontainstext",
+          "url": "/reference/core/test/assertcontainstext/",
+          "examples": "core/Test/assertContainsText"
+        },
+        {
+          "id": "Test.assertNotContainsText",
+          "name": "assertNotContainsText",
+          "static": true,
+          "receiver": null,
+          "generics": null,
+          "signature": "assertNotContainsText(string $actual, string $needle, { message?: string }): void",
+          "params": [
+            {
+              "kind": "param",
+              "name": "actual",
+              "type": "string",
+              "default": null,
+              "optional": false,
+              "variadic": false
+            },
+            {
+              "kind": "param",
+              "name": "needle",
+              "type": "string",
+              "default": null,
+              "optional": false,
+              "variadic": false
+            }
+          ],
+          "options": [
+            {
+              "name": "message",
+              "type": "string"
+            }
+          ],
+          "returnType": "void",
+          "doc": {
+            "shortHtml": "Checks that the string <code>$actual</code> does not contain the string <code>$needle</code>. Upper and lower case are different, as in <code>Core\\Str::contains</code>.",
+            "params": [
+              {
+                "name": "actual",
+                "descHtml": "The string to search in."
+              },
+              {
+                "name": "needle",
+                "descHtml": "The string that must not be there. An empty string makes the check fail."
+              },
+              {
+                "name": "message",
+                "descHtml": "Your own text, added at the start of the failure message. The default is no text."
+              }
+            ],
+            "returnHtml": "Nothing. The check is recorded as passed.",
+            "errors": [
+              {
+                "error": "Core\\Test\\Failure",
+                "descHtml": "<code>$actual</code> contains <code>$needle</code>, or <code>$needle</code> is empty. The message gives the position of the first match. The failure is recorded before it is thrown, so a <code>catch</code> does not remove it from the test's result."
+              }
+            ]
+          },
+          "slug": "assertnotcontainstext",
+          "url": "/reference/core/test/assertnotcontainstext/",
+          "examples": "core/Test/assertNotContainsText"
+        },
+        {
+          "id": "Test.assertHasText",
+          "name": "assertHasText",
+          "static": true,
+          "receiver": null,
+          "generics": null,
+          "signature": "assertHasText(?string $actual, { message?: string }): void",
+          "params": [
+            {
+              "kind": "param",
+              "name": "actual",
+              "type": "?string",
+              "default": null,
+              "optional": false,
+              "variadic": false
+            }
+          ],
+          "options": [
+            {
+              "name": "message",
+              "type": "string"
+            }
+          ],
+          "returnType": "void",
+          "doc": {
+            "shortHtml": "Checks that <code>$actual</code> has at least one character that is not whitespace. Every Unicode space counts as whitespace, also the non-breaking space.",
+            "params": [
+              {
+                "name": "actual",
+                "descHtml": "The string to check. <code>null</code> makes the check fail."
+              },
+              {
+                "name": "message",
+                "descHtml": "Your own text, added at the start of the failure message. The default is no text."
+              }
+            ],
+            "returnHtml": "Nothing. The check is recorded as passed.",
+            "errors": [
+              {
+                "error": "Core\\Test\\Failure",
+                "descHtml": "<code>$actual</code> is <code>null</code>, is empty or has only whitespace. The failure is recorded before it is thrown, so a <code>catch</code> does not remove it from the test's result."
+              }
+            ]
+          },
+          "slug": "asserthastext",
+          "url": "/reference/core/test/asserthastext/",
+          "examples": "core/Test/assertHasText"
+        },
+        {
+          "id": "Test.assertNoText",
+          "name": "assertNoText",
+          "static": true,
+          "receiver": null,
+          "generics": null,
+          "signature": "assertNoText(?string $actual, { message?: string }): void",
+          "params": [
+            {
+              "kind": "param",
+              "name": "actual",
+              "type": "?string",
+              "default": null,
+              "optional": false,
+              "variadic": false
+            }
+          ],
+          "options": [
+            {
+              "name": "message",
+              "type": "string"
+            }
+          ],
+          "returnType": "void",
+          "doc": {
+            "shortHtml": "Checks that <code>$actual</code> is <code>null</code>, is empty or has only whitespace. Every Unicode space counts as whitespace, also the non-breaking space.",
+            "params": [
+              {
+                "name": "actual",
+                "descHtml": "The string to check. <code>null</code> passes."
+              },
+              {
+                "name": "message",
+                "descHtml": "Your own text, added at the start of the failure message. The default is no text."
+              }
+            ],
+            "returnHtml": "Nothing. The check is recorded as passed.",
+            "errors": [
+              {
+                "error": "Core\\Test\\Failure",
+                "descHtml": "<code>$actual</code> has a character that is not whitespace. The failure is recorded before it is thrown, so a <code>catch</code> does not remove it from the test's result."
+              }
+            ]
+          },
+          "slug": "assertnotext",
+          "url": "/reference/core/test/assertnotext/",
+          "examples": "core/Test/assertNoText"
         },
         {
           "id": "Test.assertMatchesInline",
@@ -52275,19 +52983,19 @@
               },
               {
                 "name": "headers",
-                "descHtml": "The headers of the request, with the header name as the key. If you give no <code>content-type</code> or <code>content-length</code>, the length is set from <code>body</code>."
+                "descHtml": "The headers of the request, with the header name as the key. If you give neither <code>content-type</code> nor <code>content-length</code>, <code>content-length</code> is the length of <code>body</code>."
               },
               {
                 "name": "body",
-                "descHtml": "The body of the request, as a <code>string</code>, as <code>bytes</code> or as a <code>Core\\Http\\Part</code>. It is sent exactly as given, with the media type in <code>contentType</code>. If you give no body, the request has no body. An empty string is a body of length 0. Only one of <code>body</code>, <code>json</code>, <code>form</code> and <code>multipart</code> may be given. Two of them do not compile."
+                "descHtml": "The body of the request, as a <code>string</code>, as <code>bytes</code> or as a <code>Core\\Http\\Part</code>. It is sent without a change. <code>contentType</code> sets its media type. If you give no body, the request has no body. An empty string is a body of length 0. Only one of <code>body</code>, <code>json</code>, <code>form</code> and <code>multipart</code> may be given. Two of them do not compile."
               },
               {
                 "name": "mount",
-                "descHtml": "The prefix the program is served under, such as <code>/shop</code>. <code>Core\\Request::mount()</code> returns it, and <code>Core\\Router::url</code> adds it in front of each link. The default is <code>&quot;&quot;</code>, which means the root."
+                "descHtml": "The mount: the start of the URL path where the server runs this program, such as <code>/shop</code>. <code>Core\\Request::mount()</code> returns it. <code>Core\\Router::url</code> adds it in front of each link. The default is <code>&quot;&quot;</code>, which means the root."
               },
               {
                 "name": "captures",
-                "descHtml": "The parts of the prefix that the mount's pattern matched, in order. For the pattern <code>/shops/{1}</code> and <code>mount: &quot;/shops/acme&quot;</code>, this is <code>[&quot;acme&quot;]</code>. <code>Core\\Request::mount()-&gt;captures()</code> returns this list. The default is an empty list. You need <code>mount</code> to give <code>captures</code>."
+                "descHtml": "The values in <code>mount</code> for <code>{1}</code>, <code>{2}</code> and so on, in order. A server may configure a mount with such a pattern. For the pattern <code>/shops/{1}</code> and <code>mount: &quot;/shops/acme&quot;</code>, this is <code>[&quot;acme&quot;]</code>. <code>Core\\Request::mount()-&gt;captures()</code> returns this list. The default is an empty list. You need <code>mount</code> to give <code>captures</code>."
               },
               {
                 "name": "cookies",
@@ -52322,11 +53030,11 @@
                 "descHtml": "The <code>name</code> of the mount the request came through, such as <code>&quot;shop&quot;</code>. <code>Core\\Request::mount()-&gt;name()</code> returns it. The default is <code>null</code>, which is a mount with no name. You need <code>mount</code> to give <code>mountName</code>."
               }
             ],
-            "returnHtml": "A <code>Core\\Test\\Response</code>. <code>status()</code> returns the status the program set, or <code>200</code> if it set none. <code>body()</code> returns the text the program wrote, and <code>json()</code> and <code>jsonAs()</code> decode it. <code>header()</code>, <code>headers()</code> and <code>cookies()</code> return the headers and cookies the program set. A path that no route matches still returns a response, because your program decides what to do with it. A body that is not text, such as a PDF file, also returns a response. For such a body, <code>body()</code>, <code>json()</code> and <code>jsonAs()</code> throw an error. A <code>HEAD</code> request gets no body, the same as from the server. If the program starts work with <code>Core\\Task::runAfterResponse</code>, <code>request</code> returns only when that work has ended.",
+            "returnHtml": "A <code>Core\\Test\\Response</code>. <code>status()</code> returns the status the program set, or <code>200</code> if it set none. <code>body()</code> returns the text the program wrote. <code>json()</code> and <code>jsonAs()</code> decode it as JSON. <code>html()</code> reads it as an HTML page. <code>header()</code>, <code>headers()</code> and <code>cookies()</code> return the headers and cookies the program set. If no route matches the path, your program still runs, and you get its response. A body that is not text, such as a PDF file, also returns a response. For such a body, <code>body()</code>, <code>json()</code>, <code>jsonAs()</code> and <code>html()</code> throw an error. A <code>HEAD</code> request gets no body, the same as from the server. The program may start work with <code>Core\\Task::runAfterResponse</code>. <code>request</code> then waits until that work ends.",
             "errors": [
               {
                 "error": "LogicError",
-                "descHtml": "<code>captures</code> is not empty and <code>mount</code> is <code>&quot;&quot;</code>. The root has no pattern, so it has no captures. <code>captures</code> is also an error when it is not a list. <code>mountName</code> is given and <code>mount</code> is <code>&quot;&quot;</code>."
+                "descHtml": "You give <code>captures</code> or <code>mountName</code>, and <code>mount</code> is <code>&quot;&quot;</code>. The call also throws when <code>captures</code> is not a list, which is an array with the keys 0, 1, 2 and so on."
               },
               {
                 "error": "RuntimeError",
@@ -53139,7 +53847,7 @@
       "url": "/reference/core/test/",
       "summaryBlocks": [
         {
-          "html": "<p>The methods you call inside a <code>#[Test]</code> method. They check a result, move the fixed clock and give fake replies to the web requests your code sends. <code>nvs test</code> runs the test and reports each check that fails.</p>\n<p><code>Core\\Test</code> is the assertion surface: every member is <code>static</code>, takes the subject <strong>first</strong> (<code>assertEquals($actual, $expected)</code>), and is generic, so comparing an <code>int</code> with a <code>string</code> is a compile error rather than a failed test. A failed assertion throws <code>Core\\Test\\Failure</code>, an ordinary <code>Throwable</code> a <code>catch</code> may take — but the runner keeps its own ledger of what held and what failed, and a <code>catch</code> does not erase an entry; <code>expectFailure</code> is the one member that discharges one. A test is a <code>public</code>, non-<code>static</code> method returning <code>void</code> and marked <code>#[Core\\Test]</code> (or <code>#[Test]</code> after <code>use Core\\Test;</code>), run by <code>nvs test</code>; a test that asserts nothing fails. Marking, fixtures, data rows and the runner's report belong to testing.</p>\n<p>A test can also run your whole program. <code>request</code> sends one HTTP request to it and returns the response. <code>run</code> runs it as a command and returns the exit code and the output. Both open no network connection and start no process. <code>logs</code> returns the log records the test wrote, and <code>sentMail</code> returns the mail it sent. Under <code>nvs test</code>, <code>Core\\Mail::send</code> keeps each message and sends nothing. <code>answerMail</code> makes the next send fail with a reply from the mail server, such as <code>451 4.7.1 Try again later</code>, so you can test how your code handles a failed send. Under <code>nvs test</code>, <code>Core\\Queue::push</code> also stores nothing, and <code>pushedJobs</code> returns each job the test pushed.</p>\n<p><code>answerProcess</code> gives a command a fake output and exit code. After the first call, <code>Core\\Process::run</code> and <code>Core\\Process::spawn</code> start no program in that test. A command with no fake result throws an error. <code>sentCli</code> returns each command the program ran, with its arguments.</p>"
+          "html": "<p>The methods you call inside a <code>#[Test]</code> method. They check a result, move the fixed clock and give fake replies to the web requests your code sends. <code>nvs test</code> runs the test and reports each check that fails.</p>\n<p><code>Core\\Test</code> is the assertion surface: every member is <code>static</code>, takes the subject <strong>first</strong> (<code>assertEquals($actual, $expected)</code>), and is generic, so comparing an <code>int</code> with a <code>string</code> is a compile error rather than a failed test. A failed assertion throws <code>Core\\Test\\Failure</code>, an ordinary <code>Throwable</code> a <code>catch</code> may take — but the runner keeps its own ledger of what held and what failed, and a <code>catch</code> does not erase an entry; <code>expectFailure</code> is the one member that discharges one. A test is a <code>public</code>, non-<code>static</code> method returning <code>void</code> and marked <code>#[Core\\Test]</code> (or <code>#[Test]</code> after <code>use Core\\Test;</code>), run by <code>nvs test</code>; a test that asserts nothing fails. Marking, fixtures, data rows and the runner's report belong to testing.</p>\n<p><code>assertFalse</code>, <code>assertNotNull</code>, <code>assertNotSame</code> and <code>assertNotEquals</code> check the opposite of <code>assertTrue</code>, <code>assertNull</code>, <code>assertSame</code> and <code>assertEquals</code>. <code>assertGreaterThan</code>, <code>assertGreaterThanOrEqual</code>, <code>assertLessThan</code> and <code>assertLessThanOrEqual</code> compare two values as <code>&gt;</code>, <code>&gt;=</code>, <code>&lt;</code> and <code>&lt;=</code> do. <code>assertContainsText</code> and <code>assertNotContainsText</code> search a string for another string. <code>assertHasText</code> passes when a string has a visible character, and <code>assertNoText</code> passes when it has none. The message of a failed check shows the values. For an object, it shows the name of the class.</p>\n<p>A test can also run your whole program. <code>request</code> sends one HTTP request to it and returns the response. <code>run</code> runs it as a command and returns the exit code and the output. Both open no network connection and start no process. <code>logs</code> returns the log records the test wrote, and <code>sentMail</code> returns the mail it sent. Under <code>nvs test</code>, <code>Core\\Mail::send</code> keeps each message and sends nothing. <code>answerMail</code> makes the next send fail with a reply from the mail server, such as <code>451 4.7.1 Try again later</code>, so you can test how your code handles a failed send. Under <code>nvs test</code>, <code>Core\\Queue::push</code> also stores nothing, and <code>pushedJobs</code> returns each job the test pushed.</p>\n<p><code>answerProcess</code> gives a command a fake output and exit code. After the first call, <code>Core\\Process::run</code> and <code>Core\\Process::spawn</code> start no program in that test. A command with no fake result throws an error. <code>sentCli</code> returns each command the program ran, with its arguments.</p>"
         },
         {
           "code": "<?nvs\nfinal class Cart\n{\n    private array<int> $prices = [];\n\n    public function add(int $price): void\n    {\n        if ($price < 0) {\n            throw new LogicError('a price is never negative');\n        }\n        $this->prices = Core\\Arr::append($this->prices, $price);\n    }\n\n    public function total(): int\n    {\n        return Core\\Arr::sum($this->prices) as int;\n    }\n\n    public function lines(): array<int>\n    {\n        return $this->prices;\n    }\n}\n\nfinal class CartTest\n{\n    #[Core\\Test]\n    public function sumsWhatWasAdded(): void\n    {\n        var $cart = new Cart();\n        $cart->add(3);\n        $cart->add(4);\n        Core\\Test::assertSame($cart->total(), 7);\n        Core\\Test::assertCount($cart->lines(), 2, { message: 'two lines were added' });\n    }\n\n    #[Core\\Test]\n    public function refusesANegativePrice(): void\n    {\n        var $cart = new Cart();\n        Core\\Test::assertThrows(fn(): void => { $cart->add(-1); }, LogicError::class);\n        Core\\Test::assertTrue($cart->total() == 0);\n    }\n}",
@@ -53482,7 +54190,7 @@
     {
       "id": "Test.Response",
       "name": "Core\\Test\\Response",
-      "summary": "The answer to one request that `Core\\Test::request` sent to your own program. `status()` returns the status code, `header()` and `headers()` return the headers, `cookies()` returns the cookies the program set, and `body()`, `bytes()`, `json()` and `jsonAs()` return the body. `error()` returns the error that stopped a failed request. You cannot create one yourself.",
+      "summary": "The answer to one request that `Core\\Test::request` sent to your own program. `status()` returns the status code, `header()` and `headers()` return the headers, `cookies()` returns the cookies the program set, and `body()`, `bytes()`, `json()`, `jsonAs()` and `html()` return the body. `error()` returns the error that stopped a failed request. You cannot create one yourself.",
       "enums": [],
       "types": [],
       "constants": [],
@@ -53714,6 +54422,34 @@
           "examples": "core/Test-Response/jsonAs"
         },
         {
+          "id": "Test.Response.html",
+          "name": "html",
+          "static": false,
+          "receiver": "response",
+          "generics": null,
+          "signature": "html(): Core\\Xml\\Node",
+          "params": [],
+          "options": [],
+          "returnType": "Core\\Xml\\Node",
+          "doc": {
+            "shortHtml": "Reads the body of the response as an HTML page and returns its document node. Use <code>find</code> and <code>findAll</code> on the result to check the elements of the page.",
+            "returnHtml": "The same <code>Core\\Xml\\Node</code> that <code>Core\\Html::parse</code> returns for the body. Broken HTML is repaired and does not throw. Every call reads the body again, so keep the result in a variable when you check more than one element.",
+            "errors": [
+              {
+                "error": "ParseError",
+                "descHtml": "The body is empty. The <code>Content-Type</code> header is not checked."
+              },
+              {
+                "error": "RuntimeError",
+                "descHtml": "The body is not valid UTF-8, so it is not text."
+              }
+            ]
+          },
+          "slug": "html",
+          "url": "/reference/core/test-response/html/",
+          "examples": "core/Test-Response/html"
+        },
+        {
           "id": "Test.Response.error",
           "name": "error",
           "static": false,
@@ -53736,7 +54472,7 @@
       "url": "/reference/core/test-response/",
       "summaryBlocks": [
         {
-          "html": "<p>The answer to one request that <code>Core\\Test::request</code> sent to your own program. <code>status()</code> returns the status code, <code>header()</code> and <code>headers()</code> return the headers, <code>cookies()</code> returns the cookies the program set, and <code>body()</code>, <code>bytes()</code>, <code>json()</code> and <code>jsonAs()</code> return the body. <code>error()</code> returns the error that stopped a failed request. You cannot create one yourself.</p>\n<p><code>Core\\Test\\Response</code> is the value that <code>Core\\Test::request(...)</code> returns. It contains what the program under test sent back for one test request. <code>status()</code> returns the status code. <code>header()</code> and <code>headers()</code> return the headers, and <code>cookies()</code> returns the cookies the program set. <code>body()</code>, <code>json()</code> and <code>jsonAs&lt;T&gt;()</code> return the body. The class has no constructor. You get a response only by making a request.</p>\n<p>The methods work like the ones on <code>Core\\Request</code>, but they read the response. <code>header</code> matches a name in any case. It joins repeated lines with <code>, </code>. <code>headers</code> returns an array that maps each lower-case name to a list of lines. <code>json</code> and <code>jsonAs</code> take the same <code>{maximumDepth?}</code> option and throw the same errors.</p>\n<p>The headers are the ones the program sends to a visitor. They include its <code>Content-Type</code>, which is HTML for a page that only used <code>echo</code>. They also include a redirect's <code>Location</code>, the <code>Set-Cookie</code> of each <code>addCookie</code>, and every <code>setHeader</code>. The headers that the server adds itself are not included. <code>header(&quot;Set-Cookie&quot;)</code> throws a <code>LogicError</code>, because two cookies joined together are not a valid cookie. Use <code>cookies()</code> to read them by name.</p>\n<p>The request runs in the same process. There is no socket and no port. The program's own entry point runs in a separate isolate (a separate memory space) with the route already matched. So <code>Core\\Request::route()</code> in the program returns the same route as for a real request. The real handlers answer the request, not a mock.</p>\n<p>The status is the one the program set, or <code>200</code> if it set none. The body is everything the program wrote. If the program throws an error that it does not catch, the status is <code>500</code>. The body is empty, and there are no headers from the program. The server sends the same response for a failed request. <code>error()</code> returns that error as <code>Class: message</code>, so a test can check why the request failed. For a request that did not fail, <code>error()</code> returns <code>null</code>.</p>"
+          "html": "<p>The answer to one request that <code>Core\\Test::request</code> sent to your own program. <code>status()</code> returns the status code, <code>header()</code> and <code>headers()</code> return the headers, <code>cookies()</code> returns the cookies the program set, and <code>body()</code>, <code>bytes()</code>, <code>json()</code>, <code>jsonAs()</code> and <code>html()</code> return the body. <code>error()</code> returns the error that stopped a failed request. You cannot create one yourself.</p>\n<p><code>Core\\Test\\Response</code> is the value that <code>Core\\Test::request(...)</code> returns. It contains what the program under test sent back for one test request. <code>status()</code> returns the status code. <code>header()</code> and <code>headers()</code> return the headers, and <code>cookies()</code> returns the cookies the program set. <code>body()</code>, <code>json()</code> and <code>jsonAs&lt;T&gt;()</code> return the body. <code>html()</code> parses the body as an HTML page, and you find an element in it with <code>find('h1')</code>. The class has no constructor. You get a response only by making a request.</p>\n<p>The methods work like the ones on <code>Core\\Request</code>, but they read the response. <code>header</code> matches a name in any case. It joins repeated lines with <code>, </code>. <code>headers</code> returns an array that maps each lower-case name to a list of lines. <code>json</code> and <code>jsonAs</code> take the same <code>{maximumDepth?}</code> option and throw the same errors.</p>\n<p>The headers are the ones the program sends to a visitor. They include its <code>Content-Type</code>, which is HTML for a page that only used <code>echo</code>. They also include a redirect's <code>Location</code>, the <code>Set-Cookie</code> of each <code>addCookie</code>, and every <code>setHeader</code>. The headers that the server adds itself are not included. <code>header(&quot;Set-Cookie&quot;)</code> throws a <code>LogicError</code>, because two cookies joined together are not a valid cookie. Use <code>cookies()</code> to read them by name.</p>\n<p>The request runs in the same process. There is no socket and no port. The program's own entry point runs in a separate isolate (a separate memory space) with the route already matched. So <code>Core\\Request::route()</code> in the program returns the same route as for a real request. The real handlers answer the request, not a mock.</p>\n<p>The status is the one the program set, or <code>200</code> if it set none. The body is everything the program wrote. If the program throws an error that it does not catch, the status is <code>500</code>. The body is empty, and there are no headers from the program. The server sends the same response for a failed request. <code>error()</code> returns that error as <code>Class: message</code>, so a test can check why the request failed. For a request that did not fail, <code>error()</code> returns <code>null</code>.</p>"
         },
         {
           "code": "#[Test]\npublic function itReturnsTheUser(): void {\n    var $rs = Core\\Test::request(Core\\Http\\Method::Get, \"/users/1\");\n\n    Core\\Test::assertEquals($rs->status(), 200);\n    Core\\Test::assertEquals($rs->body(), \"ada\");\n}",
@@ -60263,7 +60999,7 @@
     {
       "id": "Xml.Node",
       "name": "Core\\Xml\\Node",
-      "summary": "One node of a document tree. `Core\\Xml::parse` and `Core\\Html::parse` return the document node, and you reach the other nodes through `children`. A node is an element, a text, a comment, a processing instruction or the document itself, and `kind` tells you which. Every string you read from a node is `tainted`, because it came from outside the program.",
+      "summary": "One node of a document tree. `Core\\Xml::parse` and `Core\\Html::parse` return the document node, and you reach the other nodes through `children`, `find` and `findAll`. A node is an element, a text, a comment, a processing instruction or the document itself, and `kind` tells you which. Every string you read from a node is `tainted`, because it came from outside the program.",
       "enums": [
         {
           "name": "Kind",
@@ -60344,8 +61080,8 @@
           "options": [],
           "returnType": "tainted string",
           "doc": {
-            "shortHtml": "Returns the text of this node. For a text node, this is its characters. For a comment, it is the comment's content, and for a processing instruction it is the part after the name. An element and the document return an empty string. Their text is in their text children.",
-            "returnHtml": "A <code>tainted</code> string. Entities such as <code>&amp;amp;</code> and character references such as <code>&amp;#98;</code> are expanded. A CDATA section gives the text written inside it."
+            "shortHtml": "Returns the text of this node. For a text node, this is its characters. For a comment, it is the text between <code>&lt;!--</code> and <code>--&gt;</code>. For a processing instruction such as <code>&lt;?print fast?&gt;</code>, it is the part after the name, here <code>fast</code>. An element and the document return an empty string. Use <code>textContent</code> to read all the text inside them.",
+            "returnHtml": "A <code>tainted</code> string. Entities such as <code>&amp;amp;</code> and character references such as <code>&amp;#98;</code> become the character they stand for. The text inside <code>&lt;![CDATA[</code> and <code>]]&gt;</code> is returned as it is written."
           },
           "slug": "text",
           "url": "/reference/core/xml-node/text/",
@@ -60388,6 +61124,102 @@
           "examples": "core/Xml-Node/children"
         },
         {
+          "id": "Xml.Node.find",
+          "name": "find",
+          "static": false,
+          "receiver": "node",
+          "generics": null,
+          "signature": "find(string $selector): ?Core\\Xml\\Node",
+          "params": [
+            {
+              "kind": "param",
+              "name": "selector",
+              "type": "string",
+              "default": null,
+              "optional": false,
+              "variadic": false
+            }
+          ],
+          "options": [],
+          "returnType": "?Core\\Xml\\Node",
+          "doc": {
+            "shortHtml": "Returns the first element inside this node that matches a CSS selector. The first element is the one whose start tag comes first. This node itself is not searched. So <code>nav a</code> finds a link only if the <code>nav</code> element is inside this node too.",
+            "params": [
+              {
+                "name": "selector",
+                "descHtml": "A CSS selector. You can use a tag name (<code>h2</code>), <code>*</code> for any element, <code>#id</code>, <code>.class</code>, <code>[name]</code> and <code>[name=value]</code>. Write them together to test one element, as in <code>h2.note[lang=en]</code>. A space finds an element at any depth inside another, as in <code>nav a</code>. <code>&gt;</code> finds a direct child, as in <code>ul &gt; li</code>. Other CSS selectors are not allowed. A selector has at most 64 parts. Write HTML tag names in lower case."
+              }
+            ],
+            "returnHtml": "The element, or <code>null</code> if nothing matches. To read its text in one line, write <code>$page-&gt;find('h1')?-&gt;textContent()</code>.",
+            "errors": [
+              {
+                "error": "RuntimeError",
+                "descHtml": "The selector is not valid. If you write such a selector as a string literal, the program does not compile."
+              }
+            ]
+          },
+          "slug": "find",
+          "url": "/reference/core/xml-node/find/",
+          "examples": "core/Xml-Node/find"
+        },
+        {
+          "id": "Xml.Node.findAll",
+          "name": "findAll",
+          "static": false,
+          "receiver": "node",
+          "generics": null,
+          "signature": "findAll(string $selector): array<Core\\Xml\\Node>",
+          "params": [
+            {
+              "kind": "param",
+              "name": "selector",
+              "type": "string",
+              "default": null,
+              "optional": false,
+              "variadic": false
+            }
+          ],
+          "options": [],
+          "returnType": "array<Core\\Xml\\Node>",
+          "doc": {
+            "shortHtml": "Returns every element inside this node that matches a CSS selector. This node itself is not searched. So <code>nav a</code> finds links only if the <code>nav</code> element is inside this node too.",
+            "params": [
+              {
+                "name": "selector",
+                "descHtml": "A CSS selector. You can use a tag name (<code>h2</code>), <code>*</code> for any element, <code>#id</code>, <code>.class</code>, <code>[name]</code> and <code>[name=value]</code>. Write them together to test one element, as in <code>h2.note[lang=en]</code>. A space finds an element at any depth inside another, as in <code>nav a</code>. <code>&gt;</code> finds a direct child, as in <code>ul &gt; li</code>. Other CSS selectors are not allowed. A selector has at most 64 parts. Write HTML tag names in lower case."
+              }
+            ],
+            "returnHtml": "An array of the matching elements, in the order of the document. Each element is in it once. If nothing matches, the array is empty.",
+            "errors": [
+              {
+                "error": "RuntimeError",
+                "descHtml": "The selector is not valid. If you write such a selector as a string literal, the program does not compile."
+              }
+            ]
+          },
+          "slug": "findall",
+          "url": "/reference/core/xml-node/findall/",
+          "examples": "core/Xml-Node/findAll"
+        },
+        {
+          "id": "Xml.Node.textContent",
+          "name": "textContent",
+          "static": false,
+          "receiver": "node",
+          "generics": null,
+          "signature": "textContent(): tainted string",
+          "params": [],
+          "options": [],
+          "returnType": "tainted string",
+          "doc": {
+            "shortHtml": "Returns all the text inside this node, at every depth, joined in the order of the document. For <code>&lt;p&gt;Hello &lt;b&gt;world&lt;/b&gt;&lt;/p&gt;</code>, the result is <code>Hello world</code>. <code>text</code> returns only the text of one node.",
+            "returnHtml": "A <code>tainted</code> string. The spaces and line breaks of the document are kept. Comments and processing instructions are left out. The content of a <code>&lt;script&gt;</code> or <code>&lt;style&gt;</code> element is text too. For a node that is not an element or the document, the result is the same as <code>text</code>."
+          },
+          "slug": "textcontent",
+          "url": "/reference/core/xml-node/textcontent/",
+          "examples": "core/Xml-Node/textContent"
+        },
+        {
           "id": "Xml.Node.source",
           "name": "source",
           "static": false,
@@ -60416,13 +61248,17 @@
       "url": "/reference/core/xml-node/",
       "summaryBlocks": [
         {
-          "html": "<p>One node of a document tree. <code>Core\\Xml::parse</code> and <code>Core\\Html::parse</code> return the document node, and you reach the other nodes through <code>children</code>. A node is an element, a text, a comment, a processing instruction or the document itself, and <code>kind</code> tells you which. Every string you read from a node is <code>tainted</code>, because it came from outside the program.</p>"
+          "html": "<p>One node of a document tree. <code>Core\\Xml::parse</code> and <code>Core\\Html::parse</code> return the document node, and you reach the other nodes through <code>children</code>, <code>find</code> and <code>findAll</code>. A node is an element, a text, a comment, a processing instruction or the document itself, and <code>kind</code> tells you which. Every string you read from a node is <code>tainted</code>, because it came from outside the program.</p>"
         }
       ],
       "returnedBy": [
         {
           "name": "Core\\Html::parse",
           "url": "/reference/core/html/parse/"
+        },
+        {
+          "name": "Core\\Test\\Response::html",
+          "url": "/reference/core/test-response/html/"
         },
         {
           "name": "Core\\Xml::parse",

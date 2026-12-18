@@ -1,0 +1,3 @@
+Core\Test::assertNotEquals failed: `$actual` and `$expected` are both 12
+Core\Test::assertNotEquals failed: `$actual` and `$expected` are both a `Size`
+the new color: Core\Test::assertNotEquals failed: `$actual` and `$expected` are both "blue"

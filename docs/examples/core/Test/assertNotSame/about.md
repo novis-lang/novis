@@ -1,8 +1,8 @@
-`Core\Test::assertNotSame()` checks that two values are not the same. You pass the result first and the
-other value second. Both must have the same type.
+`Core\Test::assertNotSame()` checks that two values are not the same. The first argument is the value
+to check, and the second is the value it must not be. Both must have the same type.
 
-Two numbers, strings or arrays are the same when their values are the same. Two objects are the same
-only when they are one object. Two objects with equal properties are not the same, so they pass. Use
+Two numbers, strings or arrays are the same when their values are the same. An object is the same only
+as itself. Two objects with equal properties are not the same, so they pass. Use
 `Core\Test::assertNotEquals` to compare them with their `compareTo` method.
 
 When the two values are the same, the check throws a `Core\Test\Failure`. The message shows the value

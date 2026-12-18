@@ -1,0 +1,2 @@
+Core\Test::assertFalse failed: `$actual` is true
+the lamp is sold out: Core\Test::assertFalse failed: `$actual` is true

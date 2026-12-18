@@ -1,0 +1,2 @@
+Core\Test::assertLessThan failed: `$actual` is 12, `$limit` is 10
+the page sends few queries: Core\Test::assertLessThan failed: `$actual` is 12, `$limit` is 12

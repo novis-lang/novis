@@ -18,7 +18,7 @@ final class Cart
 Cart $before = new Cart(['lamp']);
 Cart $after = $before->with('desk');
 
-// `with` returned a new object, so the check passes.
+// The method `with` returned a new object, so the check passes.
 Core\Test::assertNotSame($after, $before);
 echo "the method returns a new cart\n";
 

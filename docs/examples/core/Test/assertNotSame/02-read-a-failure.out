@@ -1,0 +1,3 @@
+Core\Test::assertNotSame failed: `$actual` and `$expected` are both "ADA"
+Core\Test::assertNotSame failed: `$actual` and `$expected` are both a `Point`
+every order has its own number: Core\Test::assertNotSame failed: `$actual` and `$expected` are both 7

@@ -14,8 +14,8 @@ echo Core\Str::length($wide->textContent()), "\n";
 Core\Xml\Node $page = Core\Html::parse(Core\Str::repeat('<div>a', 1000));
 echo Core\Str::length($page->textContent()), "\n";
 
-// 3. 1024 nested elements, which is the most `Core\Xml::parse` allows. The only text is in the last
-// one. The text is read from the document and from each element. This prints 5125.
+// 3. 1024 nested elements, the most that are allowed. The last one contains five letters. They are
+// read 1025 times, from the document and from each element. This prints 5125.
 Core\Xml\Node $deep = Core\Xml::parse(
     Core\Str::repeat('<a>', 1024) . 'hello' . Core\Str::repeat('</a>', 1024),
 );

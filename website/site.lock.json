@@ -3228,7 +3228,10 @@
     "Core\\Test::assertCompletes": "6c3d3a21ede12a1d"
   },
   "docs/examples/core/Test/assertContains/about.md": {
-    "Core\\Test::assertContains": "19a2ae5812631936"
+    "Core\\Test::assertContains": "9e0e1a147f2b3c85"
+  },
+  "docs/examples/core/Test/assertContainsText/about.md": {
+    "Core\\Test::assertContainsText": "2981e2fb064cbe31"
   },
   "docs/examples/core/Test/assertCount/about.md": {
     "Core\\Test::assertCount": "ea1c40f8f45949d4"
@@ -3242,11 +3245,44 @@
   "docs/examples/core/Test/assertEqualsDeep/about.md": {
     "Core\\Test::assertEqualsDeep": "5d8bda2edf189802"
   },
+  "docs/examples/core/Test/assertFalse/about.md": {
+    "Core\\Test::assertFalse": "49e134d0bd0bf811"
+  },
+  "docs/examples/core/Test/assertGreaterThan/about.md": {
+    "Core\\Test::assertGreaterThan": "f3b74b0138d6e78a"
+  },
+  "docs/examples/core/Test/assertGreaterThanOrEqual/about.md": {
+    "Core\\Test::assertGreaterThanOrEqual": "4f57d20b5005bdbb"
+  },
+  "docs/examples/core/Test/assertHasText/about.md": {
+    "Core\\Test::assertHasText": "6d0e5725adeb9816"
+  },
+  "docs/examples/core/Test/assertLessThan/about.md": {
+    "Core\\Test::assertLessThan": "b9cc354a9a21a6cd"
+  },
+  "docs/examples/core/Test/assertLessThanOrEqual/about.md": {
+    "Core\\Test::assertLessThanOrEqual": "7e4ad63fd7dca0af"
+  },
   "docs/examples/core/Test/assertMatchesInline/about.md": {
     "Core\\Test::assertMatchesInline": "44247e12e4e50bc7"
   },
   "docs/examples/core/Test/assertNeverCalled/about.md": {
     "Core\\Test::assertNeverCalled": "f5885bdd640e83df"
+  },
+  "docs/examples/core/Test/assertNotContainsText/about.md": {
+    "Core\\Test::assertNotContainsText": "e84a8c43b849e17b"
+  },
+  "docs/examples/core/Test/assertNotEquals/about.md": {
+    "Core\\Test::assertNotEquals": "fd2fc9ae1f98c803"
+  },
+  "docs/examples/core/Test/assertNoText/about.md": {
+    "Core\\Test::assertNoText": "150210eda43054cd"
+  },
+  "docs/examples/core/Test/assertNotNull/about.md": {
+    "Core\\Test::assertNotNull": "aa8a76c46d3c4f7b"
+  },
+  "docs/examples/core/Test/assertNotSame/about.md": {
+    "Core\\Test::assertNotSame": "06bf224fb531e041"
   },
   "docs/examples/core/Test/assertNull/about.md": {
     "Core\\Test::assertNull": "97a4fd67dd723c60"
@@ -3276,7 +3312,7 @@
     "Core\\Test::pushedJobs": "e5b284f3affcb921"
   },
   "docs/examples/core/Test/request/about.md": {
-    "Core\\Test::request": "e6420fc2eb6ff291"
+    "Core\\Test::request": "7b8df3c4909a8c9e"
   },
   "docs/examples/core/Test/run/about.md": {
     "Core\\Test::run": "478c363301018070"
@@ -3361,6 +3397,9 @@
   },
   "docs/examples/core/Test-Response/headers/about.md": {
     "Core\\Test\\Response::headers": "5fe393b955c6c0a7"
+  },
+  "docs/examples/core/Test-Response/html/about.md": {
+    "Core\\Test\\Response::html": "d1408841e90312de"
   },
   "docs/examples/core/Test-Response/json/about.md": {
     "Core\\Test\\Response::json": "f4c60365cde6c421"
@@ -3939,7 +3978,7 @@
     "Core\\WebPush\\Subscription::endpoint": "ca3b85b4f75f97c0"
   },
   "docs/examples/core/Xml/parse/about.md": {
-    "Core\\Xml::parse": "15caacf4a810ba56"
+    "Core\\Xml::parse": "c1494bfe41fe7f08"
   },
   "docs/examples/core/Xml/reader/about.md": {
     "Core\\Xml::reader": "4be947b1b7cf9364"
@@ -3952,6 +3991,12 @@
   },
   "docs/examples/core/Xml-Node/children/about.md": {
     "Core\\Xml\\Node::children": "72f67b82c0df3455"
+  },
+  "docs/examples/core/Xml-Node/find/about.md": {
+    "Core\\Xml\\Node::find": "b3c4d63e968f7c7d"
+  },
+  "docs/examples/core/Xml-Node/findAll/about.md": {
+    "Core\\Xml\\Node::findAll": "dbb1d381792c2973"
   },
   "docs/examples/core/Xml-Node/kind/about.md": {
     "Core\\Xml\\Node::kind": "89fec36580769bd6"
@@ -3966,7 +4011,10 @@
     "Core\\Xml\\Node::source": "9c32a5810ff568dd"
   },
   "docs/examples/core/Xml-Node/text/about.md": {
-    "Core\\Xml\\Node::text": "89a281a6c6dbea8d"
+    "Core\\Xml\\Node::text": "a08234e71bad4f8d"
+  },
+  "docs/examples/core/Xml-Node/textContent/about.md": {
+    "Core\\Xml\\Node::textContent": "5ce92492b0ac1e92"
   },
   "docs/examples/core/Xml-Reader/depth/about.md": {
     "Core\\Xml\\Reader::depth": "dea96c9f8c064974"
@@ -4368,7 +4416,7 @@
     "lang:testing/a-test-is-a-method-marked-test": "c2fa6793f4844610"
   },
   "docs/examples/lang/testing/assertions/about.md": {
-    "lang:testing/assertions": "e3ba17af7dbc347b"
+    "lang:testing/assertions": "adc2a4fa29eadeac"
   },
   "docs/examples/lang/testing/bench-and-nvs-test-bench/about.md": {
     "lang:testing/bench-and-nvs-test-bench": "67634e744bdc8636"
@@ -8776,6 +8824,9 @@
   "help:Core\\Test::assertContains": {
     "Core\\Test::assertContains": "7bac0b14dbe13e1d"
   },
+  "help:Core\\Test::assertContainsText": {
+    "Core\\Test::assertContainsText": "dc1d796b0ed47092"
+  },
   "help:Core\\Test::assertCount": {
     "Core\\Test::assertCount": "cf4801f51dc1215e"
   },
@@ -8788,11 +8839,44 @@
   "help:Core\\Test::assertEqualsDeep": {
     "Core\\Test::assertEqualsDeep": "8b40e4e0a39c910a"
   },
+  "help:Core\\Test::assertFalse": {
+    "Core\\Test::assertFalse": "7c5d903b4da85cb5"
+  },
+  "help:Core\\Test::assertGreaterThan": {
+    "Core\\Test::assertGreaterThan": "07cf0af2d9fbc6e5"
+  },
+  "help:Core\\Test::assertGreaterThanOrEqual": {
+    "Core\\Test::assertGreaterThanOrEqual": "b9816b2313293841"
+  },
+  "help:Core\\Test::assertHasText": {
+    "Core\\Test::assertHasText": "96c8e6b95586dcfb"
+  },
+  "help:Core\\Test::assertLessThan": {
+    "Core\\Test::assertLessThan": "8a0adeed4b790cdf"
+  },
+  "help:Core\\Test::assertLessThanOrEqual": {
+    "Core\\Test::assertLessThanOrEqual": "d08150b38a0ceafc"
+  },
   "help:Core\\Test::assertMatchesInline": {
     "Core\\Test::assertMatchesInline": "7fb44290dd7f8af6"
   },
   "help:Core\\Test::assertNeverCalled": {
     "Core\\Test::assertNeverCalled": "e0ed12958bbc5437"
+  },
+  "help:Core\\Test::assertNotContainsText": {
+    "Core\\Test::assertNotContainsText": "15a405c5ca61c845"
+  },
+  "help:Core\\Test::assertNotEquals": {
+    "Core\\Test::assertNotEquals": "85edc3f706fda34f"
+  },
+  "help:Core\\Test::assertNoText": {
+    "Core\\Test::assertNoText": "b498ac591355bc97"
+  },
+  "help:Core\\Test::assertNotNull": {
+    "Core\\Test::assertNotNull": "847f5b5cd6dc7624"
+  },
+  "help:Core\\Test::assertNotSame": {
+    "Core\\Test::assertNotSame": "b734a7e7646bafb0"
   },
   "help:Core\\Test::assertNull": {
     "Core\\Test::assertNull": "8da09b408fdb7856"
@@ -8910,6 +8994,9 @@
   },
   "help:Core\\Test\\Response::headers": {
     "Core\\Test\\Response::headers": "5d460a2b68a20c45"
+  },
+  "help:Core\\Test\\Response::html": {
+    "Core\\Test\\Response::html": "7bcb8646dfd709b4"
   },
   "help:Core\\Test\\Response::json": {
     "Core\\Test\\Response::json": "55ad6bd2fdb432f7"
@@ -9494,7 +9581,7 @@
     "Core\\WebPush\\Subscription::endpoint": "31215653f285965f"
   },
   "help:Core\\Xml::parse": {
-    "Core\\Xml::parse": "48171df76a63ce4d"
+    "Core\\Xml::parse": "30383e7b0e02ba28"
   },
   "help:Core\\Xml::reader": {
     "Core\\Xml::reader": "8580ca2dc0d5c2c8"
@@ -9507,6 +9594,12 @@
   },
   "help:Core\\Xml\\Node::children": {
     "Core\\Xml\\Node::children": "9c3ae1c1609e7631"
+  },
+  "help:Core\\Xml\\Node::find": {
+    "Core\\Xml\\Node::find": "f236e88cfc994bb2"
+  },
+  "help:Core\\Xml\\Node::findAll": {
+    "Core\\Xml\\Node::findAll": "21899b7c03093d0f"
   },
   "help:Core\\Xml\\Node::kind": {
     "Core\\Xml\\Node::kind": "407c90294f21387b"
@@ -9524,7 +9617,10 @@
     "Core\\Xml\\Node::source": "9f3b98ac2bda6938"
   },
   "help:Core\\Xml\\Node::text": {
-    "Core\\Xml\\Node::text": "4c7539388578cea5"
+    "Core\\Xml\\Node::text": "67035f27e5039454"
+  },
+  "help:Core\\Xml\\Node::textContent": {
+    "Core\\Xml\\Node::textContent": "5f11ef016fe3930e"
   },
   "help:Core\\Xml\\Reader::depth": {
     "Core\\Xml\\Reader::depth": "a1150bc94472a8b9"
@@ -10929,7 +11025,7 @@
     "lang:types/what-does-not-exist": "4b3da3f157f258f7"
   },
   "syntax/testing/fixtures-and-assertions.mdx": {
-    "lang:testing/assertions": "62c8421345c7b7fa",
+    "lang:testing/assertions": "2be6cb6d1beae686",
     "lang:testing/core-test-fixture-built-once-injected-by-type": "f27fceae303a8263",
     "lang:testing/core-test-property-generated-inputs": "ac1715e807062536",
     "lang:testing/core-test-testwith-data-rows": "25f00bb18f049d76",

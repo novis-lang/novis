@@ -92,7 +92,7 @@ Attempt::objects('price and sale', new Price(1), new SalePrice(2, 'summer'));
 // Step 3: a class of the program is compared with a built-in class.
 Attempt::objects('label and duration', new Label('tea'), 5s);
 
-// Step 4: `mixed` hides the two classes, or an object and a number.
+// Step 4: the type is `mixed`, so the compiler does not see that the two types are different.
 Attempt::values('hidden classes', new Price(1), new Label('tea'));
 Attempt::values('object and int', new Price(1), 9223372036854775807);
 Attempt::values('int and object', -9223372036854775807 - 1, new Price(1));

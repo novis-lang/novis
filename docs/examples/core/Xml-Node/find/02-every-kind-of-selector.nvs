@@ -12,7 +12,8 @@ Core\Xml\Node $document = Core\Xml::parse($xml);
 // A tag name finds the first `item` at any depth. This prints Mug.
 echo $document->find('item')?->textContent() ?? 'nothing', "\n";
 
-// `>` finds an `item` directly inside `shop`. The mug is inside `box`. This prints Teapot.
+// `>` finds an `item` directly inside `shop`. The mug is inside `box`, so it does not match.
+// This prints Teapot.
 echo $document->find('shop > item')?->textContent() ?? 'nothing', "\n";
 
 // `#` tests the `id` attribute. This prints Mug.

@@ -22,12 +22,12 @@ string $spaces = Core\Str::repeat(' ', 8000000);
 Attempt::check('only spaces', $spaces);
 Attempt::check('a letter at the end', $spaces . 'a');
 
-// Step 2: a million line breaks of two characters, and a million wide spaces.
+// Step 2: a million line breaks that are written as `\r\n`, and a million wide spaces.
 Attempt::check('line breaks', Core\Str::repeat("\r\n", 1000000));
 Attempt::check('wide spaces', Core\Str::repeat("\u{3000}", 1000000));
 
-// Step 3: characters without a visible shape that are not spaces: NUL, the zero width
-// space, and a space with an accent.
+// Step 3: NUL, the zero width space, and a space with an accent. Nobody can see them, but
+// they are not whitespace, so each check fails.
 Attempt::check('NUL', "\0");
 Attempt::check('zero width', "   \u{200B}   ");
 Attempt::check('space with an accent', " \u{301}");

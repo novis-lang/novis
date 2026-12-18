@@ -21,6 +21,6 @@ final class SignUpForm
 Core\Test::assertNoText(SignUpForm::error('ana@example.com'));
 echo "no error for a correct address\n";
 
-// The address has no "@", so the form shows an error.
+// The address has no "@", so the form shows an error. The check finds a part of its text.
 Core\Test::assertContainsText(SignUpForm::error('ana') ?? '', 'email address');
 echo "an error for a wrong address\n";

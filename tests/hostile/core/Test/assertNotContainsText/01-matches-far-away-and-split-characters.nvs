@@ -1,6 +1,6 @@
 <?nvs
 // Attack: the match is at the far end of a very large string, or only a part of a
-// character matches. The message must count the position of the match. Each check
+// character matches. The message must show the right position of the match. Each check
 // should pass or throw a `Core\Test\Failure`.
 
 final class Attempt
@@ -23,13 +23,13 @@ string $long = Core\Str::repeat('a', 8000000);
 Attempt::check('far away', $long . 'needle', 'needle');
 Attempt::check('missing', $long, 'needle');
 
-// Step 2: the match is after a million characters that each have two parts.
+// Step 2: the match is after a million characters. Each one is a letter with an accent.
 // The position counts characters, so it is 1000000.
 string $accents = Core\Str::repeat("e\u{301}", 1000000);
 try {
     Core\Test::assertNotContainsText($accents . 'x', 'x');
 } catch (Core\Test\Failure $failure) {
-    echo Core\Str::contains($failure->message, 'at character 1000000:') ? 'right' : 'wrong'," position\n";
+    echo Core\Str::contains($failure->message, 'at character 1000000:') ? 'right' : 'wrong', " position\n";
 }
 
 // Step 3: the letter "e" alone is only a part of each character, so it is not a match.
@@ -42,7 +42,7 @@ Attempt::check('almost', $long, Core\Str::repeat('a', 10000) . 'b');
 // Step 5: the text to find is the whole string of eight million characters.
 Attempt::check('equal', $long, Core\Str::repeat('aa', 4000000));
 
-// Step 6: an empty text must fail, even in an empty string. NUL is a character like others.
+// Step 6: an empty text must fail, even in an empty string. A NUL character can be found.
 Attempt::check('empty text', $long, '');
 Attempt::check('both empty', '', '');
 Attempt::check('NUL', "a\0b", "\0");

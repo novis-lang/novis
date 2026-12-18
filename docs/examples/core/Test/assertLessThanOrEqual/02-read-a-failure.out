@@ -1,0 +1,2 @@
+Core\Test::assertLessThanOrEqual failed: `$actual` is 6, `$limit` is 5
+the parcel weighs 2300 g: Core\Test::assertLessThanOrEqual failed: `$actual` is a `Weight`, `$limit` is a `Weight`

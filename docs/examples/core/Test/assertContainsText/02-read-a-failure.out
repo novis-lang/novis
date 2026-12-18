@@ -1,0 +1,3 @@
+Core\Test::assertContainsText failed: `$actual` does not contain `$needle`: `$actual` is "Welcome to the Shop", `$needle` is "shop"
+Core\Test::assertContainsText failed: `$needle` is empty
+the title of the start page: Core\Test::assertContainsText failed: `$actual` does not contain `$needle`: `$actual` is "Welcome to the Shop", `$needle` is "Blog"

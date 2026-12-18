@@ -19,7 +19,7 @@ class Retry
     }
 }
 
-// The first ten waiting times are 1, 2, 4, 8 and 16 seconds, and then always 30 seconds.
+// The first five waiting times are 1, 2, 4, 8 and 16 seconds. The next five are 30 seconds.
 // A waiting time of exactly 30 seconds passes the check.
 int $attempt = 1;
 while ($attempt <= 10) {

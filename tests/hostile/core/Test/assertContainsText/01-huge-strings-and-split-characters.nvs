@@ -1,7 +1,7 @@
 <?nvs
-// Attack: the check searches very large strings, and looks for text that almost
-// matches or that is only a part of a character. Each check should pass or throw a
-// `Core\Test\Failure`, and no search should take much longer than its string is long.
+// Attack: the check searches very large strings. The text to find almost matches, or it
+// is only a part of a character. Each check should pass or throw a `Core\Test\Failure`.
+// The time of a search should grow only with the length of the string.
 
 final class Attempt
 {

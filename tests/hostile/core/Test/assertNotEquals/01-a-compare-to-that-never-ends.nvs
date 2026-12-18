@@ -47,7 +47,7 @@ final class Angry implements Comparable
     }
 }
 
-// An object without `compareTo`.
+// This class has no `compareTo` method.
 final class Plain
 {
     public function constructor(public int $n)
@@ -82,7 +82,7 @@ try {
     echo $thrown->message, "\n";
 }
 
-// Step 4: two objects that cannot be compared must not pass as different.
+// Step 4: two objects without `compareTo` cannot be compared. The check must throw an error.
 try {
     Core\Test::assertNotEquals(new Plain(1), new Plain(2));
     echo "plain passed\n";

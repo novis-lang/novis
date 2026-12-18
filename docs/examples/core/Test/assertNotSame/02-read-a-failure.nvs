@@ -15,7 +15,7 @@ try {
     echo $failure->message, "\n";
 }
 
-// Both variables contain one object. The message shows the name of its class.
+// Both variables contain the same object. The message shows the name of its class.
 Point $start = new Point(0, 0);
 Point $end = $start;
 try {

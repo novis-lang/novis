@@ -12,7 +12,9 @@ discharges one. A test is a `public`, non-`static` method returning `void` and m
 `#[Test]` after `use Core\Test;`), run by `nvs test`; a test that asserts nothing fails. Marking, fixtures,
 data rows and the runner's report belong to [testing](#lang-testing).
 
-`assertGreaterThan`, `assertLessThan` and their `OrEqual` forms compare two values as `>` and `<` do.
+`assertFalse`, `assertNotNull`, `assertNotSame` and `assertNotEquals` check the opposite of `assertTrue`,
+`assertNull`, `assertSame` and `assertEquals`. `assertGreaterThan`, `assertGreaterThanOrEqual`,
+`assertLessThan` and `assertLessThanOrEqual` compare two values as `>`, `>=`, `<` and `<=` do.
 `assertContainsText` and `assertNotContainsText` search a string for another string. `assertHasText`
 passes when a string has a visible character, and `assertNoText` passes when it has none. The
 message of a failed check shows the values. For an object, it shows the name of the class.

@@ -1,30 +1,25 @@
-Returns the first element inside this node that matches a CSS selector. The search goes in the order
-of the document. If nothing matches, the result is `null`.
+Returns the first element inside this node that matches a CSS selector, or `null`.
 
-These selectors are allowed:
-
-| Selector | What it finds |
+| Selector | The element |
 |---|---|
-| `h2` | an element with this tag name |
-| `*` | any element |
-| `#main` | an element whose `id` is `main` |
-| `.note` | an element with the class `note` |
-| `[href]` | an element that has the attribute `href` |
-| `[lang=en]` | an element whose attribute `lang` is `en` |
-| `h2.note` | an element that matches both parts |
-| `nav a` | an `a` at any depth inside a `nav` |
-| `ul > li` | an `li` directly inside a `ul` |
+| `h2` | has this tag name |
+| `*` | is any element |
+| `#main` | has this `id` |
+| `.note` | has this class |
+| `[href]` | has this attribute |
+| `[lang=en]` | has this attribute value |
+| `h2.note` | matches both parts |
+| `nav a` | is an `a` at any depth inside a `nav` |
+| `ul > li` | is an `li` directly inside a `ul` |
 
-Other CSS selectors, such as `:first-child` or a list with a comma, are not allowed. Put a value in
-quotes if it has spaces or starts with a digit: `[id="7"]`. A selector has at most 64 parts. Upper
-and lower case are different, so write HTML tag names in lower case.
+Put a value in quotes if it has spaces or starts with a digit: `[id="7"]`. Write HTML tag names in
+lower case. A selector has at most 64 parts.
 
-The node you search in is never a result. Every part of the selector must match an element inside
-it. `$section->find('section > h2')` does not count `$section` itself.
+The search does not include the node itself. `$section->find('section > h2')` needs another `section`
+inside `$section`.
 
-A wrong selector in a string literal does not compile. A wrong selector that your program builds
-while it runs throws a `RuntimeError`. The selector cannot be a `tainted` string, which is text from
-outside the program.
+Any other selector is an error, for example `:first-child`. In a string literal, it does not compile.
+A selector built at run time throws a `RuntimeError`. A `tainted` string, which comes from outside the
+program, is not allowed.
 
-**The examples below** find the first heading of a page and use each kind of selector. The last one
-reads the title and the description of a web page.
+**The examples below** find a heading, use each kind of selector, and read parts of a web page.

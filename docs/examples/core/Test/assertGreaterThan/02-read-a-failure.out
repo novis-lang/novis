@@ -1,0 +1,2 @@
+Core\Test::assertGreaterThan failed: `$actual` is 10, `$limit` is 10
+the shop needs more lamps: Core\Test::assertGreaterThan failed: `$actual` is 10, `$limit` is 25

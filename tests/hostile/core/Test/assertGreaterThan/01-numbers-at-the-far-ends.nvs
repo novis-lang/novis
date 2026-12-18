@@ -4,7 +4,7 @@
 
 class Attempt
 {
-    // Runs one check and prints the result. `mixed` hides the types from the compiler.
+    // Runs one check and prints the result. With `mixed`, the compiler does not know the types.
     public static function check(string $name, mixed $actual, mixed $limit): void
     {
         try {
@@ -34,7 +34,7 @@ Attempt::check('int next to a float', 9007199254740993, 9007199254740992.0);
 Attempt::check('largest int and float', $largest, 9223372036854775808.0);
 Attempt::check('largest uint and float', $huge, 18446744073709551616.0);
 
-// Step 4: no number is greater than `NaN`, and `NaN` is greater than no number.
+// Step 4: no number is greater than `NaN`. `NaN` is not greater than any number.
 Attempt::check('NaN first', Core\Math::NAN, $smallest);
 Attempt::check('NaN second', Core\Math::INFINITY, Core\Math::NAN);
 Attempt::check('NaN twice', Core\Math::NAN, Core\Math::NAN);

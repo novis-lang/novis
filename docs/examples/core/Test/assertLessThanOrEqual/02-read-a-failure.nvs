@@ -22,7 +22,7 @@ try {
 }
 
 // For an object, the message shows only the name of the class.
-// The option `message` adds the weight to the start of the message.
+// The option `message` adds your own text at the start. Here it is the weight of the parcel.
 Weight $parcel = new Weight(2300);
 try {
     Core\Test::assertLessThanOrEqual($parcel, new Weight(2000), {

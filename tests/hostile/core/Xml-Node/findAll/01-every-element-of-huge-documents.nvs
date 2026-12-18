@@ -1,12 +1,12 @@
 <?nvs
-// Attack: a program searches very deep and very wide documents where every element matches. It also
+// Attack: a program searches very deep and very wide documents where most elements match. It also
 // changes the array it gets, and keeps results after the document is gone. Each step should give the
 // right count. The last step should stop at the memory limit, and must not crash.
 // hostile: timeout-ms 20000
 // hostile: ends-early 7 FATAL
 
-// 1. A page written with 1000 nested elements. The parse limits how deep they go.
-// Every `div` except the first one is inside another `div`. This prints 1.
+// 1. A page written with 1000 nested elements. The parse works, but it limits how deep they are.
+// Every `div` except the first one is inside another `div`. The difference of the two counts is 1.
 Core\Xml\Node $page = Core\Html::parse(
     Core\Str::repeat('<div>', 1000) . 'x' . Core\Str::repeat('</div>', 1000),
 );
@@ -26,8 +26,8 @@ try {
     echo "too many parts\n";
 }
 
-// 4. 1024 nested elements and a selector with 64 steps. An element can match in very many ways,
-// and it must be in the result once. Only the first 63 do not match. This prints 961.
+// 4. 1024 nested elements and a selector with 64 parts. An element can match in very many ways,
+// and it must be in the result once. The first 63 are not deep enough to match. This prints 961.
 Core\Xml\Node $deep = Core\Xml::parse(Core\Str::repeat('<a>', 1024) . Core\Str::repeat('</a>', 1024));
 echo Core\Arr::count($deep->findAll(Core\Str::trim(Core\Str::repeat('a ', 64)))), "\n";
 

@@ -1,5 +1,5 @@
 <?nvs
-// Shows how to read the title, the description and the first image of a web page for a link preview.
+// Shows how to read the title, the description and an image of a web page for a link preview.
 
 string $html = '<!doctype html>
 <html>
@@ -26,7 +26,7 @@ if ($description != null) {
     echo $description->attributes()['content'] ?? '', "\n";
 }
 
-// The logo is not inside `article`, so this finds the image of the article. This prints /teapot.jpg.
+// This finds the first image inside `article`. The logo is not inside it. This prints /teapot.jpg.
 Core\Xml\Node|null $image = $page->find('article img[src]');
 if ($image != null) {
     echo $image->attributes()['src'], "\n";

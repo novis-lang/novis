@@ -1,0 +1,3 @@
+/ has a heading
+/products has a heading
+page /contact: Core\Test::assertHasText failed: `$actual` is empty

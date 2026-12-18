@@ -1,0 +1,3 @@
+Core\Test::assertNotContainsText failed: `$actual` contains `$needle` at character 5: `$actual` is "Dear {name}, thank you for your order.", `$needle` is "{name}"
+Core\Test::assertNotContainsText failed: `$needle` is empty
+every placeholder is filled in: Core\Test::assertNotContainsText failed: `$actual` contains `$needle` at character 5: `$actual` is "Dear {name}, thank you for your order.", `$needle` is "{"

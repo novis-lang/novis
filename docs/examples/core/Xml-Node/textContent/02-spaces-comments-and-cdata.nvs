@@ -8,7 +8,7 @@ string $xml = '<note>
 
 Core\Xml\Node $document = Core\Xml::parse($xml);
 
-// The comment is left out. The entity is now `&`, and the CDATA text is included.
+// The comment is left out. `&amp;` becomes `&`, and the CDATA text is included.
 // The line breaks and spaces of the document are kept, so this prints several lines.
 echo '[', $document->textContent(), "]\n";
 

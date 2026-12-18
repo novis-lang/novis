@@ -45,7 +45,7 @@ Conventions the whole file uses:
 - A.8 [Errors, exceptions and limits](#lang-errors) — the throwable tree, `throw`/`try`/`catch`/`finally`, what an uncaught throw does, and the fatal limits no `catch` sees *(Throwable, Exception, Error, LogicError, RuntimeError, IOError, ParseError, TimeoutError, RecursionError, ArithmeticError, throw, try, catch, finally, multi-catch, rethrow, previous, backtrace, location, message, getMessage, getPrevious, getTrace, getCode, uncaught exception, error handler, fatal, FATAL, memory limit, onLimit, capability, fs.read, script.spawn, Core\Fatal, Core\Debug, dump a value, assertion, Core\Test\Failure)*
 - A.9 [Tasks, channels and isolates](#lang-concurrency) — structured concurrency with `Core\Task`, bounded channels, and `spawn script` isolates that share nothing *(Core\Task, all, map, limit, deadline, TimeoutError, sleep, Core\Task\Channel, send, close, spawn script, await, Core\Script\Handle, isolate, ScriptResult, script.spawn, arguments, output, capture, inherit, async, await, fibers, fork, parallel, concurrent requests, threads, workers, shared state)*
 - A.10 [Attributes, routes, commands and derived codecs](#lang-attributes) — Declared attributes written as `#[...]`, how they are read back, and the names the compiler acts on. These give JSON codecs, the route table, the command table and the list of a program's classes. *(attribute, #[...], Attribute, attribute declaration, repeatable, reflection, read attributes, Core\Attributes, get, all, #[Route], route attribute, Route, Access, Query, Api, OpenAPI, Router::url, urlAbsolute, Router\Target, Router\Params, Target, Params, Command, Option, console command, Json\Derive, Json\Field, JSON encoding, decodeAs, Program::classes, FoundClass, autoload)*
-- A.11 [Testing](#lang-testing) — `#[Test]` methods, `nvs test`, a directory of test files as one program, fixtures, data rows, generated inputs, the assertion roster, fixed clocks and seeds, the report formats, and benchmarks with counted work *(test, #[Test], nvs test, test directory, test suite, bootstrap, assertEquals, assertSame, assertTrue, assertNull, assertCount, assertThrows, expected exception, data rows, TestWith, Fixture, property, Property, property-based testing, generated inputs, random inputs, shrink, counterexample, setup, skip, retries, flaky, Core\Test, Core\Test\Failure, --format json, junit, fixed clock, seed, .nvst, how to test, unit test, which test, expected output, benchmark, Bench, #[Bench], nvs test --bench, count, allocations, TestOnly, #[TestOnly], test helper, fake, test double, only for tests)*
+- A.11 [Testing](#lang-testing) — `#[Test]` methods, `nvs test`, a directory of test files as one program, fixtures, data rows, generated inputs, the assertion roster, fixed clocks and seeds, the report formats, and benchmarks with counted work *(test, #[Test], nvs test, test directory, test suite, bootstrap, assertEquals, assertSame, assertTrue, assertNull, assertCount, assertThrows, assertFalse, assertNotNull, assertNotSame, assertNotEquals, assertGreaterThan, assertGreaterThanOrEqual, assertLessThan, assertLessThanOrEqual, assertContainsText, assertNotContainsText, assertHasText, assertNoText, expected exception, data rows, TestWith, Fixture, property, Property, property-based testing, generated inputs, random inputs, shrink, counterexample, setup, skip, retries, flaky, Core\Test, Core\Test\Failure, --format json, junit, fixed clock, seed, .nvst, how to test, unit test, which test, expected output, benchmark, Bench, #[Bench], nvs test --bench, count, allocations, TestOnly, #[TestOnly], test helper, fake, test double, only for tests)*
 
 ### Part B — The `Core` library
 
@@ -31985,7 +31985,7 @@ Mail::$host (property) = mail.host
 <a id="lang-testing"></a>
 ## A.11 Testing
 
-Keywords: test, #[Test], nvs test, test directory, test suite, bootstrap, assertEquals, assertSame, assertTrue, assertNull, assertCount, assertThrows, expected exception, data rows, TestWith, Fixture, property, Property, property-based testing, generated inputs, random inputs, shrink, counterexample, setup, skip, retries, flaky, Core\Test, Core\Test\Failure, --format json, junit, fixed clock, seed, .nvst, how to test, unit test, which test, expected output, benchmark, Bench, #[Bench], nvs test --bench, count, allocations, TestOnly, #[TestOnly], test helper, fake, test double, only for tests
+Keywords: test, #[Test], nvs test, test directory, test suite, bootstrap, assertEquals, assertSame, assertTrue, assertNull, assertCount, assertThrows, assertFalse, assertNotNull, assertNotSame, assertNotEquals, assertGreaterThan, assertGreaterThanOrEqual, assertLessThan, assertLessThanOrEqual, assertContainsText, assertNotContainsText, assertHasText, assertNoText, expected exception, data rows, TestWith, Fixture, property, Property, property-based testing, generated inputs, random inputs, shrink, counterexample, setup, skip, retries, flaky, Core\Test, Core\Test\Failure, --format json, junit, fixed clock, seed, .nvst, how to test, unit test, which test, expected output, benchmark, Bench, #[Bench], nvs test --bench, count, allocations, TestOnly, #[TestOnly], test helper, fake, test double, only for tests
 
 ### A test is a method marked `#[Test]`
 
@@ -34050,6 +34050,22 @@ and `assertSame(1, 1.0)` are `E0401`. `assertTrue` takes a `bool`, so `assertTru
 
 `assertCount` counts every entry, with any keys.
 
+`assertFalse`, `assertNotNull`, `assertNotSame` and `assertNotEquals` check the opposite of
+`assertTrue`, `assertNull`, `assertSame` and `assertEquals`.
+
+`assertGreaterThan`, `assertGreaterThanOrEqual`, `assertLessThan` and `assertLessThanOrEqual` compare
+two values as `>`, `>=`, `<` and `<=` do. These operators do not work on strings, so a call with two
+strings does not compile.
+
+`assertContainsText` passes when a string contains another string. `assertNotContainsText` passes
+when it does not. For both, `A` and `a` are different characters. An empty search string fails both.
+
+`assertHasText` passes when a string has at least one character that is not whitespace.
+`assertNoText` passes for `null`, for an empty string and for a string of only whitespace.
+
+The four text assertions accept a `tainted` string, which is text from outside the program. A call
+with a `secret` string is the compile error `E0401`. The message of a failed assertion would show it.
+
 `assertThrows` passes when the function throws the class you name or a subclass of it. Its message
 names the class that was thrown instead, or says that the function returned. `assertDoesNotThrow`
 fails with the message of the error the function threw.
@@ -34059,8 +34075,8 @@ test that an assertion fails, use `Core\Test::expectFailure`. It passes when an 
 function failed, and that failure does not count against the test. It fails when no assertion
 inside the function failed.
 
-A failing assertion throws, so the lines after it in the test do not run. A test that catches each
-`Core\Test\Failure` goes on, and the report lists every failed assertion.
+A failing assertion throws, so the lines after it in the test do not run. If the test catches the
+`Core\Test\Failure`, the next lines run. The report then lists every failed assertion.
 
 `Core\Test\Failure` is a `Throwable`. It is not a `RuntimeError` and not a `LogicError`.
 
@@ -45614,7 +45630,7 @@ Stops timing calls and closes the profile's file.
 <a id="core-core-test"></a>
 ### `Core\Test`
 
-Keywords: assertion, assertEquals, assertThrows, unit test, #[Test], #[Core\Test], Core\Test\Failure, nvs test, test failure, expected exception, ledger, fixed clock, assertSame, assertEquals, assertEqualsDeep, assertTrue, assertNull, assertCount, assertContains, assertMatchesInline, assertThrows, assertDoesNotThrow, expectFailure, advance, serverUrl, answerCli, request, run, logs, sentMail, pushedJobs, answerMail, answerHttp, tlsSession, sentHttp, answerSocket, sentSocket, answerProcess, sentCli, double, partial, assertCalled, assertNeverCalled, assertCompletes
+Keywords: assertion, assertEquals, assertThrows, assertFalse, assertNotNull, assertNotSame, assertNotEquals, assertGreaterThan, assertGreaterThanOrEqual, assertLessThan, assertLessThanOrEqual, assertContainsText, assertNotContainsText, assertHasText, assertNoText, unit test, #[Test], #[Core\Test], Core\Test\Failure, nvs test, test failure, expected exception, ledger, fixed clock, assertSame, assertEquals, assertEqualsDeep, assertNotSame, assertNotEquals, assertGreaterThan, assertGreaterThanOrEqual, assertLessThan, assertLessThanOrEqual, assertTrue, assertFalse, assertNull, assertNotNull, assertCount, assertContains, assertContainsText, assertNotContainsText, assertHasText, assertNoText, assertMatchesInline, assertThrows, assertDoesNotThrow, expectFailure, advance, serverUrl, answerCli, request, run, logs, sentMail, pushedJobs, answerMail, answerHttp, tlsSession, sentHttp, answerSocket, sentSocket, answerProcess, sentCli, double, partial, assertCalled, assertNeverCalled, assertCompletes
 
 `Core\Test` is the assertion surface: every member is `static`, takes the subject **first**
 (`assertEquals($actual, $expected)`), and is generic, so comparing an
@@ -45624,6 +45640,13 @@ what held and what failed, and a `catch` does not erase an entry; `expectFailure
 discharges one. A test is a `public`, non-`static` method returning `void` and marked `#[Core\Test]` (or
 `#[Test]` after `use Core\Test;`), run by `nvs test`; a test that asserts nothing fails. Marking, fixtures,
 data rows and the runner's report belong to [testing](#lang-testing).
+
+`assertFalse`, `assertNotNull`, `assertNotSame` and `assertNotEquals` check the opposite of `assertTrue`,
+`assertNull`, `assertSame` and `assertEquals`. `assertGreaterThan`, `assertGreaterThanOrEqual`,
+`assertLessThan` and `assertLessThanOrEqual` compare two values as `>`, `>=`, `<` and `<=` do.
+`assertContainsText` and `assertNotContainsText` search a string for another string. `assertHasText`
+passes when a string has a visible character, and `assertNoText` passes when it has none. The
+message of a failed check shows the values. For an object, it shows the name of the class.
 
 A test can also run your whole program. `request` sends one HTTP request to it and returns the
 response. `run` runs it as a command and returns the exit code and the output. Both open no network
@@ -45695,10 +45718,22 @@ final class CartTest
 | [`Core\Test::assertSame`](#core-core-test-assertsame) | `assertSame(T $actual, T $expected, { message?: string }): void` |
 | [`Core\Test::assertEquals`](#core-core-test-assertequals) | `assertEquals(T $actual, T $expected, { message?: string }): void` |
 | [`Core\Test::assertEqualsDeep`](#core-core-test-assertequalsdeep) | `assertEqualsDeep(T $actual, T $expected, { message?: string }): void` |
+| [`Core\Test::assertNotSame`](#core-core-test-assertnotsame) | `assertNotSame(T $actual, T $expected, { message?: string }): void` |
+| [`Core\Test::assertNotEquals`](#core-core-test-assertnotequals) | `assertNotEquals(T $actual, T $expected, { message?: string }): void` |
+| [`Core\Test::assertGreaterThan`](#core-core-test-assertgreaterthan) | `assertGreaterThan(T $actual, T $limit, { message?: string }): void` |
+| [`Core\Test::assertGreaterThanOrEqual`](#core-core-test-assertgreaterthanorequal) | `assertGreaterThanOrEqual(T $actual, T $limit, { message?: string }): void` |
+| [`Core\Test::assertLessThan`](#core-core-test-assertlessthan) | `assertLessThan(T $actual, T $limit, { message?: string }): void` |
+| [`Core\Test::assertLessThanOrEqual`](#core-core-test-assertlessthanorequal) | `assertLessThanOrEqual(T $actual, T $limit, { message?: string }): void` |
 | [`Core\Test::assertTrue`](#core-core-test-asserttrue) | `assertTrue(bool $actual, { message?: string }): void` |
+| [`Core\Test::assertFalse`](#core-core-test-assertfalse) | `assertFalse(bool $actual, { message?: string }): void` |
 | [`Core\Test::assertNull`](#core-core-test-assertnull) | `assertNull(mixed $actual, { message?: string }): void` |
+| [`Core\Test::assertNotNull`](#core-core-test-assertnotnull) | `assertNotNull(mixed $actual, { message?: string }): void` |
 | [`Core\Test::assertCount`](#core-core-test-assertcount) | `assertCount(array<T> $actual, uint $expected, { message?: string }): void` |
 | [`Core\Test::assertContains`](#core-core-test-assertcontains) | `assertContains(array<T> $actual, T $expected, { message?: string }): void` |
+| [`Core\Test::assertContainsText`](#core-core-test-assertcontainstext) | `assertContainsText(string $actual, string $needle, { message?: string }): void` |
+| [`Core\Test::assertNotContainsText`](#core-core-test-assertnotcontainstext) | `assertNotContainsText(string $actual, string $needle, { message?: string }): void` |
+| [`Core\Test::assertHasText`](#core-core-test-asserthastext) | `assertHasText(?string $actual, { message?: string }): void` |
+| [`Core\Test::assertNoText`](#core-core-test-assertnotext) | `assertNoText(?string $actual, { message?: string }): void` |
 | [`Core\Test::assertMatchesInline`](#core-core-test-assertmatchesinline) | `assertMatchesInline(mixed $actual, string $expected, { message?: string }): void` |
 | [`Core\Test::assertThrows`](#core-core-test-assertthrows) | `assertThrows(callable(): mixed $body, string $expected, { message?: string }): void` |
 | [`Core\Test::assertDoesNotThrow`](#core-core-test-assertdoesnotthrow) | `assertDoesNotThrow(callable(): mixed $body, { message?: string }): void` |
@@ -45782,6 +45817,120 @@ Checks that `$actual` and `$expected` have the same structure and values. Arrays
 
 **Throws** `Core\Test\Failure` — The two values differ. The message gives the path to the first difference, written the way code indexes into `$actual`. The failure is recorded before it is thrown.; `RuntimeError` — The values are nested more than 64 levels deep.
 
+<a id="core-core-test-assertnotsame"></a>
+#### `Core\Test::assertNotSame`
+
+```nvs skip
+Core\Test::assertNotSame(T $actual, T $expected, { message?: string }): void
+```
+
+Checks that `$actual` is not identical to `$expected`. It fails when `assertSame` would pass. Two different objects are not identical, even with equal properties.
+
+| Parameter | Type | Meaning |
+|---|---|---|
+| `$actual` | `T` | The value to check. |
+| `$expected` | `T` | The value `$actual` must be different from. `T` is the type of `$actual`, so `$expected` must have the same type. Otherwise the call does not compile. |
+| `{ message: … }` | `string` (default `null`, neutral) | Your own text, added at the start of the failure message. The default is no text. |
+
+**Returns** `void` — Nothing. The check is recorded as passed.
+
+**Throws** `Core\Test\Failure` — The two values are identical. The failure is recorded before it is thrown, so a `catch` does not remove it from the test's result.
+
+<a id="core-core-test-assertnotequals"></a>
+#### `Core\Test::assertNotEquals`
+
+```nvs skip
+Core\Test::assertNotEquals(T $actual, T $expected, { message?: string }): void
+```
+
+Checks that `$actual` does not equal `$expected`. It fails when `assertEquals` would pass. For two objects, it calls the `compareTo` method of `$actual`. They are equal when the result is `0`.
+
+| Parameter | Type | Meaning |
+|---|---|---|
+| `$actual` | `T` | The value to check. |
+| `$expected` | `T` | The value `$actual` must be different from. `T` is the type of `$actual`, so `$expected` must have the same type. Otherwise the call does not compile. |
+| `{ message: … }` | `string` (default `null`, neutral) | Your own text, added at the start of the failure message. The default is no text. |
+
+**Returns** `void` — Nothing. The check is recorded as passed.
+
+**Throws** `Core\Test\Failure` — The two values are equal. The failure is recorded before it is thrown, so a `catch` does not remove it from the test's result.; `RuntimeError` — Both are objects and `$actual`'s class declares no `compareTo`.
+
+<a id="core-core-test-assertgreaterthan"></a>
+#### `Core\Test::assertGreaterThan`
+
+```nvs skip
+Core\Test::assertGreaterThan(T $actual, T $limit, { message?: string }): void
+```
+
+Checks that `$actual` is greater than `$limit`, as `$actual > $limit` does. Two equal values fail. The check also fails if one value is `NaN`.
+
+| Parameter | Type | Meaning |
+|---|---|---|
+| `$actual` | `T` | The value to check. It is a number, a `bool` or an object of a class that implements `Comparable`. |
+| `$limit` | `T` | The value to compare `$actual` with. `T` is the type of `$actual`, so `$limit` must have the same type. A value of another type does not compile. |
+| `{ message: … }` | `string` (default `null`, neutral) | Your own text, added at the start of the failure message. The default is no text. |
+
+**Returns** `void` — Nothing. The check is recorded as passed.
+
+**Throws** `Core\Test\Failure` — The check failed. The message gives both values. For an object, it gives the name of the class. The failure is recorded before it is thrown, so a `catch` does not remove it from the test's result.; `LogicError` — The two values are objects of different classes.; `RuntimeError` — Both values are `mixed`, and `<` does not work on them. Two strings are an example. Without `mixed`, such a call does not compile.
+
+<a id="core-core-test-assertgreaterthanorequal"></a>
+#### `Core\Test::assertGreaterThanOrEqual`
+
+```nvs skip
+Core\Test::assertGreaterThanOrEqual(T $actual, T $limit, { message?: string }): void
+```
+
+Checks that `$actual` is greater than `$limit` or equal to it, as `$actual >= $limit` does. The check fails if one value is `NaN`.
+
+| Parameter | Type | Meaning |
+|---|---|---|
+| `$actual` | `T` | The value to check. It is a number, a `bool` or an object of a class that implements `Comparable`. |
+| `$limit` | `T` | The value to compare `$actual` with. `T` is the type of `$actual`, so `$limit` must have the same type. A value of another type does not compile. |
+| `{ message: … }` | `string` (default `null`, neutral) | Your own text, added at the start of the failure message. The default is no text. |
+
+**Returns** `void` — Nothing. The check is recorded as passed.
+
+**Throws** `Core\Test\Failure` — The check failed. The message gives both values. For an object, it gives the name of the class. The failure is recorded before it is thrown, so a `catch` does not remove it from the test's result.; `LogicError` — The two values are objects of different classes.; `RuntimeError` — Both values are `mixed`, and `<` does not work on them. Two strings are an example. Without `mixed`, such a call does not compile.
+
+<a id="core-core-test-assertlessthan"></a>
+#### `Core\Test::assertLessThan`
+
+```nvs skip
+Core\Test::assertLessThan(T $actual, T $limit, { message?: string }): void
+```
+
+Checks that `$actual` is less than `$limit`, as `$actual < $limit` does. Two equal values fail. The check also fails if one value is `NaN`.
+
+| Parameter | Type | Meaning |
+|---|---|---|
+| `$actual` | `T` | The value to check. It is a number, a `bool` or an object of a class that implements `Comparable`. |
+| `$limit` | `T` | The value to compare `$actual` with. `T` is the type of `$actual`, so `$limit` must have the same type. A value of another type does not compile. |
+| `{ message: … }` | `string` (default `null`, neutral) | Your own text, added at the start of the failure message. The default is no text. |
+
+**Returns** `void` — Nothing. The check is recorded as passed.
+
+**Throws** `Core\Test\Failure` — The check failed. The message gives both values. For an object, it gives the name of the class. The failure is recorded before it is thrown, so a `catch` does not remove it from the test's result.; `LogicError` — The two values are objects of different classes.; `RuntimeError` — Both values are `mixed`, and `<` does not work on them. Two strings are an example. Without `mixed`, such a call does not compile.
+
+<a id="core-core-test-assertlessthanorequal"></a>
+#### `Core\Test::assertLessThanOrEqual`
+
+```nvs skip
+Core\Test::assertLessThanOrEqual(T $actual, T $limit, { message?: string }): void
+```
+
+Checks that `$actual` is less than `$limit` or equal to it, as `$actual <= $limit` does. The check fails if one value is `NaN`.
+
+| Parameter | Type | Meaning |
+|---|---|---|
+| `$actual` | `T` | The value to check. It is a number, a `bool` or an object of a class that implements `Comparable`. |
+| `$limit` | `T` | The value to compare `$actual` with. `T` is the type of `$actual`, so `$limit` must have the same type. A value of another type does not compile. |
+| `{ message: … }` | `string` (default `null`, neutral) | Your own text, added at the start of the failure message. The default is no text. |
+
+**Returns** `void` — Nothing. The check is recorded as passed.
+
+**Throws** `Core\Test\Failure` — The check failed. The message gives both values. For an object, it gives the name of the class. The failure is recorded before it is thrown, so a `catch` does not remove it from the test's result.; `LogicError` — The two values are objects of different classes.; `RuntimeError` — Both values are `mixed`, and `<` does not work on them. Two strings are an example. Without `mixed`, such a call does not compile.
+
 <a id="core-core-test-asserttrue"></a>
 #### `Core\Test::assertTrue`
 
@@ -45800,6 +45949,24 @@ Checks that `$actual` is `true`. The value must be a `bool`, so a call with a nu
 
 **Throws** `Core\Test\Failure` — `$actual` is `false`. The failure is recorded before it is thrown, so a `catch` does not remove it from the test's result.
 
+<a id="core-core-test-assertfalse"></a>
+#### `Core\Test::assertFalse`
+
+```nvs skip
+Core\Test::assertFalse(bool $actual, { message?: string }): void
+```
+
+Checks that `$actual` is `false`. The value must be a `bool`, so a call with a number or a string does not compile.
+
+| Parameter | Type | Meaning |
+|---|---|---|
+| `$actual` | `bool` | The `bool` to check. |
+| `{ message: … }` | `string` (default `null`, neutral) | Your own text, added at the start of the failure message. The default is no text. |
+
+**Returns** `void` — Nothing. The check is recorded as passed.
+
+**Throws** `Core\Test\Failure` — `$actual` is `true`. The failure is recorded before it is thrown, so a `catch` does not remove it from the test's result.
+
 <a id="core-core-test-assertnull"></a>
 #### `Core\Test::assertNull`
 
@@ -45817,6 +45984,24 @@ Asserts that `$actual` is `null`. `$actual` is `mixed`, so it can be a value of 
 **Returns** `void` — Nothing. The check is recorded as passed.
 
 **Throws** `Core\Test\Failure` — `$actual` is not `null`. The failure is recorded before it is thrown, so a `catch` does not remove it from the test's result.
+
+<a id="core-core-test-assertnotnull"></a>
+#### `Core\Test::assertNotNull`
+
+```nvs skip
+Core\Test::assertNotNull(mixed $actual, { message?: string }): void
+```
+
+Checks that `$actual` is not `null`. Every other value passes, also `0`, `false` and an empty string.
+
+| Parameter | Type | Meaning |
+|---|---|---|
+| `$actual` | `mixed` | The value to check. It can have any type. |
+| `{ message: … }` | `string` (default `null`, neutral) | Your own text, added at the start of the failure message. The default is no text. |
+
+**Returns** `void` — Nothing. The check is recorded as passed. A variable of type `?string` still has the type `?string` after the call.
+
+**Throws** `Core\Test\Failure` — `$actual` is `null`. The failure is recorded before it is thrown, so a `catch` does not remove it from the test's result.
 
 <a id="core-core-test-assertcount"></a>
 #### `Core\Test::assertCount`
@@ -45844,7 +46029,7 @@ Asserts that the array `$actual` has exactly `$expected` entries. To check the l
 Core\Test::assertContains(array<T> $actual, T $expected, { message?: string }): void
 ```
 
-Asserts that some entry of `$actual` is identical to `$expected`, as `Core\Arr::contains` checks. To check for a substring, assert on `Core\Str::contains`.
+Asserts that some entry of `$actual` is identical to `$expected`, as `Core\Arr::contains` checks. To check for a substring, use `assertContainsText`.
 
 | Parameter | Type | Meaning |
 |---|---|---|
@@ -45855,6 +46040,80 @@ Asserts that some entry of `$actual` is identical to `$expected`, as `Core\Arr::
 **Returns** `void` — Nothing. The check is recorded as passed.
 
 **Throws** `Core\Test\Failure` — No entry of the array is identical to `$expected`. The failure is recorded before it is thrown, so a `catch` does not remove it from the test's result.
+
+<a id="core-core-test-assertcontainstext"></a>
+#### `Core\Test::assertContainsText`
+
+```nvs skip
+Core\Test::assertContainsText(string $actual, string $needle, { message?: string }): void
+```
+
+Checks that the string `$actual` contains the string `$needle`. Upper and lower case are different, as in `Core\Str::contains`. To check an array, use `assertContains`.
+
+| Parameter | Type | Meaning |
+|---|---|---|
+| `$actual` | `string` (neutral) | The string to search in. |
+| `$needle` | `string` (neutral) | The string to find. An empty string makes the check fail. |
+| `{ message: … }` | `string` (default `null`, neutral) | Your own text, added at the start of the failure message. The default is no text. |
+
+**Returns** `void` — Nothing. The check is recorded as passed.
+
+**Throws** `Core\Test\Failure` — `$actual` does not contain `$needle`, or `$needle` is empty. The failure is recorded before it is thrown, so a `catch` does not remove it from the test's result.
+
+<a id="core-core-test-assertnotcontainstext"></a>
+#### `Core\Test::assertNotContainsText`
+
+```nvs skip
+Core\Test::assertNotContainsText(string $actual, string $needle, { message?: string }): void
+```
+
+Checks that the string `$actual` does not contain the string `$needle`. Upper and lower case are different, as in `Core\Str::contains`.
+
+| Parameter | Type | Meaning |
+|---|---|---|
+| `$actual` | `string` (neutral) | The string to search in. |
+| `$needle` | `string` (neutral) | The string that must not be there. An empty string makes the check fail. |
+| `{ message: … }` | `string` (default `null`, neutral) | Your own text, added at the start of the failure message. The default is no text. |
+
+**Returns** `void` — Nothing. The check is recorded as passed.
+
+**Throws** `Core\Test\Failure` — `$actual` contains `$needle`, or `$needle` is empty. The message gives the position of the first match. The failure is recorded before it is thrown, so a `catch` does not remove it from the test's result.
+
+<a id="core-core-test-asserthastext"></a>
+#### `Core\Test::assertHasText`
+
+```nvs skip
+Core\Test::assertHasText(?string $actual, { message?: string }): void
+```
+
+Checks that `$actual` has at least one character that is not whitespace. Every Unicode space counts as whitespace, also the non-breaking space.
+
+| Parameter | Type | Meaning |
+|---|---|---|
+| `$actual` | `?string` (neutral) | The string to check. `null` makes the check fail. |
+| `{ message: … }` | `string` (default `null`, neutral) | Your own text, added at the start of the failure message. The default is no text. |
+
+**Returns** `void` — Nothing. The check is recorded as passed.
+
+**Throws** `Core\Test\Failure` — `$actual` is `null`, is empty or has only whitespace. The failure is recorded before it is thrown, so a `catch` does not remove it from the test's result.
+
+<a id="core-core-test-assertnotext"></a>
+#### `Core\Test::assertNoText`
+
+```nvs skip
+Core\Test::assertNoText(?string $actual, { message?: string }): void
+```
+
+Checks that `$actual` is `null`, is empty or has only whitespace. Every Unicode space counts as whitespace, also the non-breaking space.
+
+| Parameter | Type | Meaning |
+|---|---|---|
+| `$actual` | `?string` (neutral) | The string to check. `null` passes. |
+| `{ message: … }` | `string` (default `null`, neutral) | Your own text, added at the start of the failure message. The default is no text. |
+
+**Returns** `void` — Nothing. The check is recorded as passed.
+
+**Throws** `Core\Test\Failure` — `$actual` has a character that is not whitespace. The failure is recorded before it is thrown, so a `catch` does not remove it from the test's result.
 
 <a id="core-core-test-assertmatchesinline"></a>
 #### `Core\Test::assertMatchesInline`
@@ -45987,10 +46246,10 @@ Sends one request to your own program and returns the response. It opens no netw
 |---|---|---|
 | `$method` | `Core\Http\Method` | The HTTP method of the request, such as `Core\Http\Method::Get`. |
 | `$path` | `string` (neutral) | The path of the request, such as `/orders/7`. A `?` and the text after it are the query string. |
-| `{ headers: … }` | `array<string>` (default `[]`, neutral) | The headers of the request, with the header name as the key. If you give no `content-type` or `content-length`, the length is set from `body`. |
-| `{ body: … }` | `string\|bytes\|Core\Http\Part` (default `null`, neutral) | The body of the request, as a `string`, as `bytes` or as a `Core\Http\Part`. It is sent exactly as given, with the media type in `contentType`. If you give no body, the request has no body. An empty string is a body of length 0. Only one of `body`, `json`, `form` and `multipart` may be given. Two of them do not compile. |
-| `{ mount: … }` | `string` (default `""`, neutral) | The prefix the program is served under, such as `/shop`. `Core\Request::mount()` returns it, and `Core\Router::url` adds it in front of each link. The default is `""`, which means the root. |
-| `{ captures: … }` | `array<string>` (default `[]`, neutral) | The parts of the prefix that the mount's pattern matched, in order. For the pattern `/shops/{1}` and `mount: "/shops/acme"`, this is `["acme"]`. `Core\Request::mount()->captures()` returns this list. The default is an empty list. You need `mount` to give `captures`. |
+| `{ headers: … }` | `array<string>` (default `[]`, neutral) | The headers of the request, with the header name as the key. If you give neither `content-type` nor `content-length`, `content-length` is the length of `body`. |
+| `{ body: … }` | `string\|bytes\|Core\Http\Part` (default `null`, neutral) | The body of the request, as a `string`, as `bytes` or as a `Core\Http\Part`. It is sent without a change. `contentType` sets its media type. If you give no body, the request has no body. An empty string is a body of length 0. Only one of `body`, `json`, `form` and `multipart` may be given. Two of them do not compile. |
+| `{ mount: … }` | `string` (default `""`, neutral) | The mount: the start of the URL path where the server runs this program, such as `/shop`. `Core\Request::mount()` returns it. `Core\Router::url` adds it in front of each link. The default is `""`, which means the root. |
+| `{ captures: … }` | `array<string>` (default `[]`, neutral) | The values in `mount` for `{1}`, `{2}` and so on, in order. A server may configure a mount with such a pattern. For the pattern `/shops/{1}` and `mount: "/shops/acme"`, this is `["acme"]`. `Core\Request::mount()->captures()` returns this list. The default is an empty list. You need `mount` to give `captures`. |
 | `{ cookies: … }` | `array<string>` (default `[]`, neutral) | The cookies the request sends, with the cookie name as the key, such as `["sid" => "abc"]`. `Core\Request::cookie()` reads them. Each call sends only the cookies you give it. |
 | `{ clientIp: … }` | `string` (default `null`, neutral) | The address of the client, such as `"203.0.113.9"`. `Core\Request::clientIp()` returns it. It must be one IPv4 or IPv6 address, or the call throws a `LogicError`. If you give none, `Core\Request::clientIp()` returns `null`. |
 | `{ scheme: … }` | `string` (default `null`, neutral) | `"http"` or `"https"`. `Core\Request::scheme()` returns it. Any other value throws a `LogicError`. The default is `"http"`. |
@@ -46000,9 +46259,9 @@ Sends one request to your own program and returns the response. It opens no netw
 | `{ multipart: … }` | `array<string\|Core\Http\Part>` (default `null`, neutral) | The parts to send as `multipart/form-data`, with the field name as the key. A `string` is a form field, and a `Core\Http\Part` is a file. `Core\Request::files()` reads the files. |
 | `{ mountName: … }` | `string` (default `null`, neutral) | The `name` of the mount the request came through, such as `"shop"`. `Core\Request::mount()->name()` returns it. The default is `null`, which is a mount with no name. You need `mount` to give `mountName`. |
 
-**Returns** `Core\Test\Response` — A `Core\Test\Response`. `status()` returns the status the program set, or `200` if it set none. `body()` returns the text the program wrote, and `json()` and `jsonAs()` decode it. `header()`, `headers()` and `cookies()` return the headers and cookies the program set. A path that no route matches still returns a response, because your program decides what to do with it. A body that is not text, such as a PDF file, also returns a response. For such a body, `body()`, `json()` and `jsonAs()` throw an error. A `HEAD` request gets no body, the same as from the server. If the program starts work with `Core\Task::runAfterResponse`, `request` returns only when that work has ended.
+**Returns** `Core\Test\Response` — A `Core\Test\Response`. `status()` returns the status the program set, or `200` if it set none. `body()` returns the text the program wrote. `json()` and `jsonAs()` decode it as JSON. `html()` reads it as an HTML page. `header()`, `headers()` and `cookies()` return the headers and cookies the program set. If no route matches the path, your program still runs, and you get its response. A body that is not text, such as a PDF file, also returns a response. For such a body, `body()`, `json()`, `jsonAs()` and `html()` throw an error. A `HEAD` request gets no body, the same as from the server. The program may start work with `Core\Task::runAfterResponse`. `request` then waits until that work ends.
 
-**Throws** `LogicError` — `captures` is not empty and `mount` is `""`. The root has no pattern, so it has no captures. `captures` is also an error when it is not a list. `mountName` is given and `mount` is `""`.; `RuntimeError` — There is no program to answer, because the call is not in `nvs test` or `nvs run`. The call is also an error inside a request that `request` sent, because a request cannot send another request.
+**Throws** `LogicError` — You give `captures` or `mountName`, and `mount` is `""`. The call also throws when `captures` is not a list, which is an array with the keys 0, 1, 2 and so on.; `RuntimeError` — There is no program to answer, because the call is not in `nvs test` or `nvs run`. The call is also an error inside a request that `request` sent, because a request cannot send another request.
 
 <a id="core-core-test-run"></a>
 #### `Core\Test::run`
@@ -46286,13 +46545,14 @@ Moves the test's clock forward by `$settings.within`, runs `$body`, and checks t
 <a id="core-core-test-response"></a>
 ### `Core\Test\Response`
 
-Keywords: Core\Test::request, in-process request, HTTP test, functional test, route table, status, body, header, headers, cookies, json, jsonAs, error, response, no socket, status, body, bytes, header, headers, cookies, json, jsonAs, error
+Keywords: Core\Test::request, in-process request, HTTP test, functional test, route table, status, body, header, headers, cookies, json, jsonAs, html, HTML page, find an element, CSS selector, error, response, no socket, status, body, bytes, header, headers, cookies, json, jsonAs, html, error
 
 `Core\Test\Response` is the value that `Core\Test::request(...)` returns. It contains what the program
 under test sent back for one test request. `status()` returns the status code. `header()` and
 `headers()` return the headers, and `cookies()` returns the cookies the program set. `body()`,
-`json()` and `jsonAs<T>()` return the body. The class has no constructor. You get a response only by
-making a request.
+`json()` and `jsonAs<T>()` return the body. `html()` parses the body as an HTML page, and you find an
+element in it with `find('h1')`. The class has no constructor. You get a response only by making a
+request.
 
 The methods work like the ones on `Core\Request`, but they read the response. `header` matches a name
 in any case. It joins repeated lines with `, `. `headers` returns an array that maps each lower-case
@@ -46341,6 +46601,7 @@ because there is no program under test to answer it.
 | [`Core\Test\Response->cookies`](#core-core-test-response-cookies) | `cookies(): array<string>` |
 | [`Core\Test\Response->json`](#core-core-test-response-json) | `json({ maximumDepth?: uint }): mixed` |
 | [`Core\Test\Response->jsonAs`](#core-core-test-response-jsonas) | `jsonAs<T>({ maximumDepth?: uint }): T` |
+| [`Core\Test\Response->html`](#core-core-test-response-html) | `html(): Core\Xml\Node` |
 | [`Core\Test\Response->error`](#core-core-test-response-error) | `error(): ?string` |
 
 <a id="core-core-test-response-status"></a>
@@ -46450,6 +46711,19 @@ Reads the body of the response as one JSON object and returns a new instance of 
 **Returns** `T` — A new `T` with its properties read from the body, or one `T` for each element for an `array<T>`. Every call creates new objects.
 
 **Throws** `LogicError` — `T` has no `#[Core\Json\Derive]` attribute. Or `maximumDepth` is not from 1 to 1024.; `ParseError` — The body is not one whole JSON object, or it nests deeper than `maximumDepth`. An empty body throws this error too. It is also thrown when a field is missing or has the wrong type. The error's `issues` property is a list with one entry for each wrong field. Each entry has the `path` of the field and a `message`. The `Content-Type` header is not checked.; `RuntimeError` — The body is not valid UTF-8, so it is not text.; `RecursionError` — The call stack is full when a constructor runs. This happens when a constructor calls itself many times. It can also happen when `jsonAs` is called from code that is already deep in recursion. A deep body within `maximumDepth` does not throw this error.
+
+<a id="core-core-test-response-html"></a>
+#### `Core\Test\Response->html`
+
+```nvs skip
+$response->html(): Core\Xml\Node
+```
+
+Reads the body of the response as an HTML page and returns its document node. Use `find` and `findAll` on the result to check the elements of the page.
+
+**Returns** `Core\Xml\Node` — The same `Core\Xml\Node` that `Core\Html::parse` returns for the body. Broken HTML is repaired and does not throw. Every call reads the body again, so keep the result in a variable when you check more than one element.
+
+**Throws** `ParseError` — The body is empty. The `Content-Type` header is not checked.; `RuntimeError` — The body is not valid UTF-8, so it is not text.
 
 <a id="core-core-test-response-error"></a>
 #### `Core\Test\Response->error`
@@ -54110,7 +54384,7 @@ Returns a writer that builds an XML document one node at a time. The writer reme
 <a id="core-core-xml-node"></a>
 ### `Core\Xml\Node`
 
-Keywords: kind, name, namespaceUri, text, attributes, children, source
+Keywords: kind, name, namespaceUri, text, attributes, children, find, findAll, textContent, source
 
 | Member | Signature |
 |---|---|
@@ -54120,6 +54394,9 @@ Keywords: kind, name, namespaceUri, text, attributes, children, source
 | [`Core\Xml\Node->text`](#core-core-xml-node-text) | `text(): tainted string` |
 | [`Core\Xml\Node->attributes`](#core-core-xml-node-attributes) | `attributes(): array<tainted string>` |
 | [`Core\Xml\Node->children`](#core-core-xml-node-children) | `children(): array<Core\Xml\Node>` |
+| [`Core\Xml\Node->find`](#core-core-xml-node-find) | `find(string $selector): ?Core\Xml\Node` |
+| [`Core\Xml\Node->findAll`](#core-core-xml-node-findall) | `findAll(string $selector): array<Core\Xml\Node>` |
+| [`Core\Xml\Node->textContent`](#core-core-xml-node-textcontent) | `textContent(): tainted string` |
 | [`Core\Xml\Node->source`](#core-core-xml-node-source) | `source(): tainted string` |
 
 <a id="core-core-xml-node-kind"></a>
@@ -54162,9 +54439,9 @@ Returns the namespace URI of this element. For `<x:item>`, the URI comes from th
 $node->text(): tainted string
 ```
 
-Returns the text of this node. For a text node, this is its characters. For a comment, it is the comment's content, and for a processing instruction it is the part after the name. An element and the document return an empty string. Their text is in their text children.
+Returns the text of this node. For a text node, this is its characters. For a comment, it is the text between `<!--` and `-->`. For a processing instruction such as `<?print fast?>`, it is the part after the name, here `fast`. An element and the document return an empty string. Use `textContent` to read all the text inside them.
 
-**Returns** `tainted string` — A `tainted` string. Entities such as `&amp;` and character references such as `&#98;` are expanded. A CDATA section gives the text written inside it.
+**Returns** `tainted string` — A `tainted` string. Entities such as `&amp;` and character references such as `&#98;` become the character they stand for. The text inside `<![CDATA[` and `]]>` is returned as it is written.
 
 <a id="core-core-xml-node-attributes"></a>
 #### `Core\Xml\Node->attributes`
@@ -54187,6 +54464,51 @@ $node->children(): array<Core\Xml\Node>
 Returns the children of this node, in the order of the document. For the document node, this is the root element and any comment or processing instruction beside it. For an element, it is everything between its start tag and its end tag. A text, a comment and a processing instruction have no children, so the array is empty.
 
 **Returns** `array<Core\Xml\Node>` — An array with one `Core\Xml\Node` per child. The spaces and line breaks between two elements are text nodes, and they are in the array too.
+
+<a id="core-core-xml-node-find"></a>
+#### `Core\Xml\Node->find`
+
+```nvs skip
+$node->find(string $selector): ?Core\Xml\Node
+```
+
+Returns the first element inside this node that matches a CSS selector. The first element is the one whose start tag comes first. This node itself is not searched. So `nav a` finds a link only if the `nav` element is inside this node too.
+
+| Parameter | Type | Meaning |
+|---|---|---|
+| `$selector` | `string` (sink) | A CSS selector. You can use a tag name (`h2`), `*` for any element, `#id`, `.class`, `[name]` and `[name=value]`. Write them together to test one element, as in `h2.note[lang=en]`. A space finds an element at any depth inside another, as in `nav a`. `>` finds a direct child, as in `ul > li`. Other CSS selectors are not allowed. A selector has at most 64 parts. Write HTML tag names in lower case. |
+
+**Returns** `?Core\Xml\Node` — The element, or `null` if nothing matches. To read its text in one line, write `$page->find('h1')?->textContent()`.
+
+**Throws** `RuntimeError` — The selector is not valid. If you write such a selector as a string literal, the program does not compile.
+
+<a id="core-core-xml-node-findall"></a>
+#### `Core\Xml\Node->findAll`
+
+```nvs skip
+$node->findAll(string $selector): array<Core\Xml\Node>
+```
+
+Returns every element inside this node that matches a CSS selector. This node itself is not searched. So `nav a` finds links only if the `nav` element is inside this node too.
+
+| Parameter | Type | Meaning |
+|---|---|---|
+| `$selector` | `string` (sink) | A CSS selector. You can use a tag name (`h2`), `*` for any element, `#id`, `.class`, `[name]` and `[name=value]`. Write them together to test one element, as in `h2.note[lang=en]`. A space finds an element at any depth inside another, as in `nav a`. `>` finds a direct child, as in `ul > li`. Other CSS selectors are not allowed. A selector has at most 64 parts. Write HTML tag names in lower case. |
+
+**Returns** `array<Core\Xml\Node>` — An array of the matching elements, in the order of the document. Each element is in it once. If nothing matches, the array is empty.
+
+**Throws** `RuntimeError` — The selector is not valid. If you write such a selector as a string literal, the program does not compile.
+
+<a id="core-core-xml-node-textcontent"></a>
+#### `Core\Xml\Node->textContent`
+
+```nvs skip
+$node->textContent(): tainted string
+```
+
+Returns all the text inside this node, at every depth, joined in the order of the document. For `<p>Hello <b>world</b></p>`, the result is `Hello world`. `text` returns only the text of one node.
+
+**Returns** `tainted string` — A `tainted` string. The spaces and line breaks of the document are kept. Comments and processing instructions are left out. The content of a `<script>` or `<style>` element is text too. For a node that is not an element or the document, the result is the same as `text`.
 
 <a id="core-core-xml-node-source"></a>
 #### `Core\Xml\Node->source`

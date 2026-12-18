@@ -15,7 +15,7 @@ class Price implements Comparable
 
 class Sale
 {
-    // Removes `$percent` percent from a price and drops the fraction of a cent.
+    // Returns the price after a discount of `$percent` percent, in whole cents.
     public static function reduce(Price $price, int $percent): Price
     {
         return new Price($price->cents - Core\Math::quotient($price->cents * $percent, 100));
@@ -27,7 +27,8 @@ Price $lamp = new Price(4990);
 Core\Test::assertLessThan(Sale::reduce($lamp, 20), $lamp);
 echo "the lamp is cheaper in the sale\n";
 
-// 20 percent of 4 cents is less than one cent. The price does not change, so the check fails.
+// 20 percent of 4 cents is less than one cent, so the price does not change.
+// The new price is equal to the old price and not less, so the check fails.
 Price $screw = new Price(4);
 try {
     Core\Test::assertLessThan(Sale::reduce($screw, 20), $screw);

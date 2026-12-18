@@ -15,7 +15,7 @@ string $html = '<body>
 
 Core\Xml\Node $page = Core\Html::parse($html);
 
-// `[href]` skips the link without an address. The link to the blog is not inside `nav`.
+// Two links do not match. "Soon" has no `href`, and the link to the blog is not inside `nav`.
 // This prints Home: / and Shop: /shop and Contact us: /contact, each on its own line.
 foreach ($page->findAll('nav.main a[href]') as Core\Xml\Node $link) {
     echo $link->textContent(), ': ', $link->attributes()['href'], "\n";

@@ -74,8 +74,8 @@ try {
     echo "nested failure\n";
 }
 
-// Step 6: the calls nest without a useful end. The program may run out of stack.
-// The error is caught.
+// Step 6: the method calls itself a hundred million times. The program may run out of
+// stack, and then the `catch` below gets the error.
 try {
     Nested::fail(100000000);
 } catch (Throwable $error) {

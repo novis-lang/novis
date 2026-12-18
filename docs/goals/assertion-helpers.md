@@ -371,10 +371,11 @@ builds once all four end.
 - [x] `docs/reference/core/Test.md`, `docs/reference/core/Test-Response.md`: per § *Website*.
 - [ ] The feature proofs `bun nv proofs --owed --goal assertion-helpers` names, per § *Feature proofs*.
   - [x] The examples, `about.md`, benches and attacks of all sixteen features, and six conformance cases.
-  - [ ] The `.out` files, with `bun nv proofs --bless`, and every attack run once.
+  - [x] The `.out` files, with `bun nv proofs --bless`, and every attack run once.
   - [ ] The bench sizes, the budget shares and the perf records, with nothing else running.
-  - [ ] The newcomer review of every text, and its stamps.
-- [ ] `docs/examples/lang/testing/chapter.md` and
+  - [x] The newcomer review of every text, and the stamps of all but the benches.
+  - [ ] The review stamps of the 24 benches, once their sizes are final.
+- [x] `docs/examples/lang/testing/chapter.md` and
   `website/src/content/docs/syntax/testing/fixtures-and-assertions.mdx:35`: per § *Website*, then
   `bun nv render && bun nv render --website`.
 - [ ] `website/src/data/changes.json:1`: one `added` entry per new feature. Then `bun nv site --check
@@ -413,32 +414,24 @@ is in `release-backlog`.
 
 ### Next
 
-Finish stage 4. Every proof file is written, and no writing subagent is needed. In this order:
+Finish stage 4. Only the benches are left. Every example and attack of the sixteen features passes,
+each text had its review, and `bun nv site --check stale` and `changes` are green. In this order:
 
-1. **Read the proofs of the eight stage-1 members.** Their writer was stopped before it reported, so
-   no session has checked them: `docs/examples/core/Test/`, `benches/members/core/Test/` and
-   `tests/hostile/core/Test/`, for `assertFalse`, `assertNotNull`, `assertNotSame`, `assertNotEquals`
-   and the four text members. The `Core\Xml\Node` proofs were run by their writer and not read since.
-2. **Run the examples and attacks** with `bun nv proofs --run --id <feature> --show`, one feature a
-   call, then write the `.out` files with `bun nv proofs --bless`. The guard refuses a loop of
-   `nvs run` over `tests/hostile/`.
-3. **`bun nv render && bun nv render --website`.** Neither has run since the cards, `Test.md`,
-   `Test-Response.md`, `chapter.md` and `details.md` changed.
-4. **The newcomer review** (`docs/agent/prose.md`). No text is stamped. The nineteen help cards, the
-   `html` texts, `details.md`, `fixtures-and-assertions.mdx` and `changes.json` had one review, and
-   its findings are fixed, so `--stamp` those after a look at the diff. The other members' texts have
-   had none.
-5. **`bun nv site --check stale`, `changes` and `review`.** `changes` was red on `Core\Xml::parse`
-   alone: its `unseen` hash is old, because its tests moved. Record it with `--changes --unseen`
-   once no more tests change.
-6. **The benches, with nothing else running.** Every `iterations` is an estimate:
-   `bun nv scaling --iterations --sized`, then `--budget --write`, then `proofs --record-perf`. The
-   `Core\Time\Duration` bench of `assertLessThanOrEqual` allocates about twice per check, and the
-   cause is not known.
-7. `bun nv proofs --gate --goal assertion-helpers`, the check of this stage.
+1. **The bench sizes, with nothing else running.** Every `iterations` is an estimate. Run
+   `bun nv scaling --iterations --sized --lower core/Test/assert core/Xml-Node/ core/Test-Response/html`
+   on the release binary. `--lower` rewrites an oversized N. The `Core\Time\Duration` bench of
+   `assertLessThanOrEqual` allocates about twice per check, and the cause is not known.
+2. `bun nv scaling --budget --write`, then
+   `bun nv proofs --record-perf --goal assertion-helpers`. Eleven `lang:testing/` features owe `perf` too,
+   so use the goal as the scope and not the sixteen features.
+3. **Stamp the benches.** `bun nv site --review` lists the 24 that are left. Their comments were
+   reviewed and the one finding is fixed (`benches/members/core/Test/assertFalse.nvs:2`). They were not
+   stamped because step 1 may change their `// bench: iterations` line.
+4. `bun nv site --check stale changes review`, then
+   `bun nv proofs --gate --goal assertion-helpers`, the check of this stage.
 
-The attack times on the debug binary: `find` about 2 s, `findAll` 5.9 s and `textContent` 5.6 s of
-their 20 s, and the two of `html` 5.5 s and 3.2 s of 30 s.
+`--nvs target/proof/nvs.exe --only <feature>...` runs the programs of several features in one call,
+with no rebuild. Stage 5 moves tests, so `changes` may ask for a new `--changes --unseen` record.
 
 The six new conformance cases pass. No test is expected red. The cards of `test.rs` and `xml.rs`
 changed, so a test that pins their text would be the one to look at.

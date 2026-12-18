@@ -1,5 +1,5 @@
 <?nvs
-// Checks that a condition is `false`, as a test does after it calls a rule that must say no.
+// Checks that a condition is `false`, as a test does for something that is not allowed.
 // bench: iterations 256
 // bench: complexity constant
 

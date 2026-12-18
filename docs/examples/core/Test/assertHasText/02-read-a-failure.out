@@ -1,0 +1,4 @@
+Core\Test::assertHasText failed: `$actual` is null
+Core\Test::assertHasText failed: `$actual` is empty
+Core\Test::assertHasText failed: `$actual` is only whitespace: "   "
+the title of the start page: Core\Test::assertHasText failed: `$actual` is empty

@@ -536,7 +536,7 @@
       "features": [
         "Core\\Xml\\Node::find"
       ],
-      "text": "`Core\\Xml\\Node::find` returns the first element inside a node that matches a CSS selector, or `null`. You can use a tag name, `*`, `#id`, `.class`, `[name]` and `[name=value]`. `nav a` finds a link at any depth inside `nav`, and `nav > a` finds only a direct child. A selector in a string literal is checked when the program compiles."
+      "text": "`Core\\Xml\\Node::find` returns the first element inside a node that matches a CSS selector, or `null`. You can use a tag name, `*`, `#id`, `.class`, `[name]` and `[name=value]`. `nav a` finds a link at any depth inside `nav`, and `nav > a` finds only a direct child."
     },
     {
       "kind": "new",
@@ -1921,8 +1921,8 @@
       "why": "The Rust code and tests now free each value through a handle. No result or error changed."
     },
     "Core\\Xml::parse": {
-      "hash": "818cc332650dfb7c",
-      "why": "The Rust code and tests now free each value through a handle. No result or error changed."
+      "hash": "7645f4f9dd76aa69",
+      "why": "Only its tests moved: the parser was not changed, and the new tests read a parsed tree with find and textContent."
     },
     "Core\\Xml\\Node::namespaceUri": {
       "hash": "a3fef8fca0a17e2f",
