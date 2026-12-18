@@ -153,7 +153,22 @@ Stage 1 from its first item.
   same ramp.
 - macOS nightly: `zero_growth`'s `every_request_kind_grows_nothing` stepped 3,283 bytes once on the
   HTTP client kind, readings `[2024326, 2024326, 2024326, 2024326, 2027609]`
-  (`crates/nvs-test/tests/zero_growth.rs:522`, run `50262283050`). Four equal readings and then one
+  (`crates/nvs-cli/tests/zero_growth.rs:522`, run `50262283050`). Four equal readings and then one
   step is a single event, not a trend. The peer answers `Connection: close`, so the pool keeps
-  nothing, and `crates/nvs-stdlib/src/http/` makes nothing on first use. If it recurs, take a
-  `blocks` build's report on macOS (`Served::report`), which names the thread and site that grew.
+  nothing, and `crates/nvs-stdlib/src/http/` makes nothing on first use. It did not recur in run
+  `50278506105`. If it does, take a `blocks` build's report on macOS (`Served::report`), which names
+  the thread and site that grew.
+- Nightly run `50278506105`, at `f4c80d06e7`, is red on these, and nobody has looked for a cause:
+  - Miri, `nvs-stdlib` parts 3, 5, 8, 10, 16, 17 and 18 of 18. The two logs read, 10 and 18, are
+    Undefined Behavior: a class descriptor is retagged `SharedReadOnly` through a tag that is gone
+    from the borrow stack, at `crates/nvs-runtime/src/object.rs:2731`
+    (`a_class_reaches_its_private_member_on_an_instance_of_a_subclass`) and
+    `crates/nvs-stdlib/src/json.rs:4231` (`secret_spans_names_each_value_a_secret_property_takes`).
+    Take this one first. The other five logs are unread.
+  - Linux, `cold_memory`: `a_long_idle_after_many_programs_leaves_the_rest_of_a_few` grows about
+    38,960 bytes on x86_64 and aarch64, and `the_first_connection_and_job_leave_nothing_at_the_long_idle`
+    grows 40,500 bytes on x86_64.
+  - macOS: `a_cancelled_or_limited_request_grows_nothing` grows 2,276 bytes on the cancelled request,
+    rising over the readings, and `nvs-lsp`'s
+    `a_settle_republishes_only_the_open_documents_whose_diagnostics_changed` gets one publish too many.
+  - The job `proofs / linux-x86_64`, whose log is unread.

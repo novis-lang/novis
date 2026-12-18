@@ -436,6 +436,14 @@ Stages 1 to 8 are done. The newcomer review read every text the goal changed, an
 fixed and stamped. `rule:core-classes/zip-is-written-as-a-stream` is shipped and has the decisions
 stages 4 to 6 took. The ten new or changed reference pages have their questions.
 
+The first `DONE` was refused because `close` was red on `apps/registry`'s tests. A writer waited 5
+seconds for SQLite's write lock and failed, because the app set no `wall_time`. Its `nvs.toml` sets
+10 minutes for a request and for a test, and no limit for the scripts in `jobs`. With another process
+holding the lock for 8 seconds, a write fails with the old settings and succeeds with the new ones.
+
+The nightly's two reds: `4e44743ab8` restated the Windows `start_cost` bound after the commit that
+nightly ran on, and the macOS HTTP client step is in release-backlog.
+
 `bun nv close --goal zip-writer`, the build and clippy are green. These pass by name: the four
 conformance cases in Acceptance, the `nvs-zip-frame` tests, `content_disposition_matches_the_workbook_s`,
 the registry's unit tests, `tier_boundary`, `meta` and
