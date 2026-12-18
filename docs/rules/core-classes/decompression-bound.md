@@ -42,13 +42,24 @@ an upload or a walk of chunks stops near its start, and a file's stated size is 
 input. The floor covers a frame whose first part compresses far better than the rest, since a codec
 reads its input ahead of its output.
 
-**The ceiling bounds what is held, and the ratio bounds what is spent.** A part a consumer inflates as
-a stream and never holds — a spreadsheet sheet read row by row
-(`rule:core-classes/spreadsheet-reads-as-a-stream`) — is bounded by `input × ratio` alone, because
-the request holds a window of it at any time and its CPU cap bounds the time. A part held whole keeps
-both bounds, and an archive-wide total counts held parts only. The configured values reach a guest
-the way `[image] max_pixels` does, clamped by the host before the call. Every `Core\Compress` and
-`Core\Zip` member holds its output, so each keeps both bounds. A spreadsheet reader's message names
+**Held output and streamed output have a ceiling each, and both keep the ratio.** A held decode keeps
+its whole output: `Core\Compress::decompress`, a decompressor's `finish`, `Core\Zip::read`, and a
+spreadsheet part read whole. Its ceiling is `max_decompressed`, set against `[limits] memory`. A
+streamed decode hands its output on a block at a time and never holds it: `Core\Zip::stream`,
+`Core\Zip::extract` (`rule:core-classes/zip-reads-an-entry-as-a-stream`) and a spreadsheet sheet read
+row by row (`rule:core-classes/spreadsheet-reads-as-a-stream`). Its ceiling is
+`[limits] max_decompressed_streamed`, default 1 GiB. Output that is not held still lands somewhere,
+usually the disk, and a ratio alone lets a 100 MB upload write 100 GB, so the ceiling makes what one
+call writes a fixed number the operator chose. Concurrent requests multiply it, as they multiply
+`[limits] upload_total`. The streamed ceiling a decode uses is
+`max(max_decompressed_streamed, max_decompressed)`: an operator who raised the held ceiling has
+accepted that much output from one call, and a streamed call that throws where a held one would not
+is a surprise with no safety in it. The streamed key is `System`-class, not under `[limits.hard]`,
+applied at a reload, and reads `false` and a malformed value as its default, all as its sibling
+does. Each entry or part keeps the ratio as a running ratio while it decodes and in full at its end.
+For `extract` the call's total is the whole archive. For `stream` it is the one entry. An
+archive-wide total of a held read counts held parts only. The configured values reach a guest the
+way `[image] max_pixels` does, clamped by the host before the call. A spreadsheet reader's message names
 the part, the half of the bound that stopped it and the key that raises that half, and names no
 rule: a program's caller reads it, and has no way to call with a lower bound. The PDF component's
 `Reader::open`, `Reader::text` and `Pages::merge` decode every stream under both bounds, and the
@@ -59,12 +70,15 @@ bound in the render's options, as it does a reader's. Their message has the spre
 shape. A stream's decode stops as its output grows, in the repository's patched
 `hayro-syntax` (`vendor/hayro-syntax`), and an image's pixels are bounded by its dimensions instead.
 
-A handler that decompresses something genuinely larger than the ceiling, such as a 200 MB archive
-member, is refused until the operator raises `max_decompressed` for that deployment. The default is
-chosen for the deployment that has not thought about it.
+A handler that needs a 200 MB archive entry streams it with `Core\Zip::stream` or writes it with
+`extract`, under the streamed ceiling. `read` and `Core\Compress::decompress` refuse it until the
+operator raises `max_decompressed` for that deployment. The defaults are chosen for the deployment
+that has not thought about them.
 
-- **Memory:** the output buffer, at most the smaller of the two numbers, held by the request that
-  asked for it. Nothing else outlives the call.
+- **Memory:** for a held decode, the output buffer, at most the smaller of the two numbers, held by
+  the request that asked for it. A streamed decode holds nothing resident beyond one input window,
+  one output block of 64 KiB each, and the inflater's state, whatever its ceiling. Nothing else
+  outlives the call.
 
 **Declined:**
 - **An optional bound defaulting to unlimited, `?int $maxLength = null`.** The default of an optional
@@ -74,5 +88,10 @@ chosen for the deployment that has not thought about it.
   `400`. A heap ceiling also has no way to express a ratio.
 - **A `Core\Compress\Bound` value object holding both numbers.** Two `uint` parameters carry the same
   two numbers without a class, a reference card and tests of their own.
+- **The ratio alone for streamed output.** Output that is not held still fills a disk, and a ratio
+  lets a large upload buy a proportionately large write with no absolute stop.
+- **`max_decompressed` for held and streamed output both.** That key protects memory. Raising it for
+  a large extraction also raises what `read` and `Core\Compress::decompress` may hold, and a breach
+  then ends on the memory limit and not on a catchable `ParseError`. One key would have two jobs.
 - **Refusing early on the uncompressed size a frame or archive header declares.** The input's author
   wrote that number, so no member uses it, not even as a hint, and the output is measured as it grows.

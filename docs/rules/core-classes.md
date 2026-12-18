@@ -5923,13 +5923,24 @@ an upload or a walk of chunks stops near its start, and a file's stated size is 
 input. The floor covers a frame whose first part compresses far better than the rest, since a codec
 reads its input ahead of its output.
 
-**The ceiling bounds what is held, and the ratio bounds what is spent.** A part a consumer inflates as
-a stream and never holds — a spreadsheet sheet read row by row
-([`core-classes/spreadsheet-reads-as-a-stream`](core-classes.md#core-classes-spreadsheet-reads-as-a-stream)) — is bounded by `input × ratio` alone, because
-the request holds a window of it at any time and its CPU cap bounds the time. A part held whole keeps
-both bounds, and an archive-wide total counts held parts only. The configured values reach a guest
-the way `[image] max_pixels` does, clamped by the host before the call. Every `Core\Compress` and
-`Core\Zip` member holds its output, so each keeps both bounds. A spreadsheet reader's message names
+**Held output and streamed output have a ceiling each, and both keep the ratio.** A held decode keeps
+its whole output: `Core\Compress::decompress`, a decompressor's `finish`, `Core\Zip::read`, and a
+spreadsheet part read whole. Its ceiling is `max_decompressed`, set against `[limits] memory`. A
+streamed decode hands its output on a block at a time and never holds it: `Core\Zip::stream`,
+`Core\Zip::extract` ([`core-classes/zip-reads-an-entry-as-a-stream`](core-classes.md#core-classes-zip-reads-an-entry-as-a-stream)) and a spreadsheet sheet read
+row by row ([`core-classes/spreadsheet-reads-as-a-stream`](core-classes.md#core-classes-spreadsheet-reads-as-a-stream)). Its ceiling is
+`[limits] max_decompressed_streamed`, default 1 GiB. Output that is not held still lands somewhere,
+usually the disk, and a ratio alone lets a 100 MB upload write 100 GB, so the ceiling makes what one
+call writes a fixed number the operator chose. Concurrent requests multiply it, as they multiply
+`[limits] upload_total`. The streamed ceiling a decode uses is
+`max(max_decompressed_streamed, max_decompressed)`: an operator who raised the held ceiling has
+accepted that much output from one call, and a streamed call that throws where a held one would not
+is a surprise with no safety in it. The streamed key is `System`-class, not under `[limits.hard]`,
+applied at a reload, and reads `false` and a malformed value as its default, all as its sibling
+does. Each entry or part keeps the ratio as a running ratio while it decodes and in full at its end.
+For `extract` the call's total is the whole archive. For `stream` it is the one entry. An
+archive-wide total of a held read counts held parts only. The configured values reach a guest the
+way `[image] max_pixels` does, clamped by the host before the call. A spreadsheet reader's message names
 the part, the half of the bound that stopped it and the key that raises that half, and names no
 rule: a program's caller reads it, and has no way to call with a lower bound. The PDF component's
 `Reader::open`, `Reader::text` and `Pages::merge` decode every stream under both bounds, and the
@@ -5940,12 +5951,15 @@ bound in the render's options, as it does a reader's. Their message has the spre
 shape. A stream's decode stops as its output grows, in the repository's patched
 `hayro-syntax` (`vendor/hayro-syntax`), and an image's pixels are bounded by its dimensions instead.
 
-A handler that decompresses something genuinely larger than the ceiling, such as a 200 MB archive
-member, is refused until the operator raises `max_decompressed` for that deployment. The default is
-chosen for the deployment that has not thought about it.
+A handler that needs a 200 MB archive entry streams it with `Core\Zip::stream` or writes it with
+`extract`, under the streamed ceiling. `read` and `Core\Compress::decompress` refuse it until the
+operator raises `max_decompressed` for that deployment. The defaults are chosen for the deployment
+that has not thought about them.
 
-- **Memory:** the output buffer, at most the smaller of the two numbers, held by the request that
-  asked for it. Nothing else outlives the call.
+- **Memory:** for a held decode, the output buffer, at most the smaller of the two numbers, held by
+  the request that asked for it. A streamed decode holds nothing resident beyond one input window,
+  one output block of 64 KiB each, and the inflater's state, whatever its ceiling. Nothing else
+  outlives the call.
 
 **Declined:**
 - **An optional bound defaulting to unlimited, `?int $maxLength = null`.** The default of an optional
@@ -5955,10 +5969,73 @@ chosen for the deployment that has not thought about it.
   `400`. A heap ceiling also has no way to express a ratio.
 - **A `Core\Compress\Bound` value object holding both numbers.** Two `uint` parameters carry the same
   two numbers without a class, a reference card and tests of their own.
+- **The ratio alone for streamed output.** Output that is not held still fills a disk, and a ratio
+  lets a large upload buy a proportionately large write with no absolute stop.
+- **`max_decompressed` for held and streamed output both.** That key protects memory. Raising it for
+  a large extraction also raises what `read` and `Core\Compress::decompress` may hold, and a breach
+  then ends on the memory limit and not on a catchable `ParseError`. One key would have two jobs.
 - **Refusing early on the uncompressed size a frame or archive header declares.** The input's author
   wrote that number, so no member uses it, not even as a hint, and the output is measured as it grows.
 
 <sub>See also [`core-api/tier-roster`](core-api.md#core-api-tier-roster), [`config/set-changes-only-listed-keys`](config.md#config-set-changes-only-listed-keys), [`programs/memory-priority`](programs.md#programs-memory-priority).</sub>
+
+<a id="core-classes-zip-reads-an-entry-as-a-stream"></a>
+
+## Core\Zip streams an entry to its reader as chunks and to disk a block at a time, and extract never leaves a cut-off file under an entry's name
+
+`rule:core-classes/zip-reads-an-entry-as-a-stream`
+
+`Core\Zip::stream` gives one entry as chunks, and `Core\Zip::extract` writes each entry to disk a
+block at a time. Neither holds an entry's output, so neither is bounded by what a request may hold:
+both run under the streamed ceiling and the ratio of [`core-classes/decompression-bound`](core-classes.md#core-classes-decompression-bound). `read`
+holds its entry and stays for the small one, such as a `config.json`. Two members for two sizes are
+simpler than one member every small read has to join.
+
+**`stream`'s shape.** `Core\Zip::stream(Core\Bytes::Source $archive, string $name, uint $maxBytes,
+uint $maxRatio): Core\Bytes::Chunks` gives the entry as chunks of at most 64 KiB, modelled on
+`Core\Http\Chunks`. `$maxBytes` defaults to the streamed ceiling and `$maxRatio` to the ratio, and
+each lowers its half and never raises it. The bound is the one entry's. The whole archive is judged
+by the directory reader before the first chunk, as for every member, so a hostile entry anywhere in
+the archive stops the call before any octet is given. The CRC-32 is checked when the last chunk is
+read, and a mismatch throws `ParseError` from that read. A consumer has seen every earlier chunk by
+then, so a program that needs a file known to be whole calls `extract`.
+
+**`extract` never leaves a cut-off file under an entry's name.** A truncated file that looks complete
+is the failure the decompression bound exists to prevent. So each entry is written to
+`<name>.<16 hex>.part` beside its target, created exclusively beneath the folder's handle
+([`security/writes-open-beneath-a-handle`](security.md#security-writes-open-beneath-a-handle)). Once its CRC-32 matches, the part file is renamed to
+the entry's name without replacing anything there: an existing name throws `IOError`, as the
+exclusive create does. On any failure the call removes its own part file. That is not an unwind:
+the name is one this call created exclusively a moment before, never one the archive wrote. Files of
+entries already finished stay, and a caller who wants all or nothing extracts into an empty folder of
+its own. The bound is charged across the archive: the call's total output is under the streamed
+ceiling, and each entry keeps the ratio.
+
+**A rename without replacement is one rule on every platform**, in
+`crates/nvs-runtime/src/beneath.rs`. Linux uses `renameat2` with `RENAME_NOREPLACE`, and where the
+filesystem returns `EINVAL`, `linkat` and then `unlinkat`, which also fails on an existing name.
+macOS uses `renameatx_np` with `RENAME_EXCL`. Windows uses `NtSetInformationFile` with
+`FileRenameInformationEx` and without `FILE_RENAME_REPLACE_IF_EXISTS`.
+
+**Reading stays random access through the central directory.** A local header can disagree with the
+directory, and the directory is what every member judged, so `stream` seeks to the entry the
+directory names.
+
+- **Memory:** per streamed call, one input window of 64 KiB, one output block of 64 KiB and the
+  inflater's state, whatever the entry's size. `stream`'s doc comment carries the measured size of
+  its live object.
+
+**Declined:**
+- **Forward-only reading through the local headers.** A local header can name a different entry,
+  size or method than the directory that was judged, so a forward reader would decode an entry no
+  check saw.
+- **Removing the files of entries already finished when a later entry fails.** The destination is
+  the program's, an unwind is a second walk over paths that may have changed again, and an empty
+  folder of the caller's own already gives all or nothing.
+- **A streaming `read`.** `read` returns `bytes`, which is held, so its bound is the held ceiling. A
+  `read` with a streaming mode would be one member with two return shapes.
+
+<sub>See also [`core-classes/decompression-bound`](core-classes.md#core-classes-decompression-bound), [`security/writes-open-beneath-a-handle`](security.md#security-writes-open-beneath-a-handle), [`security/path-scope-canonicalise-then-prefix`](security.md#security-path-scope-canonicalise-then-prefix), [`programs/memory-priority`](programs.md#programs-memory-priority).</sub>
 
 <a id="core-classes-image-pipeline"></a>
 
@@ -8532,7 +8609,8 @@ excepted. Its properties are `meta.xml`'s, with the initial creator as the autho
 **Shared strings are kept in one arena** with `u32` offsets, never one allocation per entry, and the
 reader reads `styles.xml`'s number formats and each cell's style index, which the read table's date
 rule and the `text` option need. **A part streamed and never held** — a sheet read row by row — is
-bounded by the decompression ratio alone; a part held whole keeps both bounds
+bounded by the decompression ratio and by the streamed ceiling, `[limits] max_decompressed_streamed`;
+a part held whole keeps the ratio and `[limits] max_decompressed`
 ([`core-classes/decompression-bound`](core-classes.md#core-classes-decompression-bound)). The shared strings are read a block at a time, and their
 arena, its text and four bytes per string, counts against the archive's byte ceiling as a part held
 whole does: past what the archive has left, the read throws naming the part and

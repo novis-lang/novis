@@ -498,12 +498,16 @@ fn defaults(limits: &Limits) -> [(&'static str, Option<&Setting>); 9] {
 
 /// The `System`-class quantities of a `[limits]` block that have no ceiling, which [`quantities`]
 /// parses beside [`defaults`]' rows.
-fn system(limits: &Limits) -> [(&'static str, Option<&Setting>); 5] {
+fn system(limits: &Limits) -> [(&'static str, Option<&Setting>); 6] {
     [
         ("fatal_reserve_memory", limits.fatal_reserve_memory.as_ref()),
         ("fatal_reserve_time", limits.fatal_reserve_time.as_ref()),
         ("max_script_depth", limits.max_script_depth.as_ref()),
         ("max_decompressed", limits.max_decompressed.as_ref()),
+        (
+            "max_decompressed_streamed",
+            limits.max_decompressed_streamed.as_ref(),
+        ),
         (
             "max_decompression_ratio",
             limits.max_decompression_ratio.as_ref(),

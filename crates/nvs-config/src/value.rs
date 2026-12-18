@@ -131,6 +131,9 @@ pub const LIMITS: &[Limit] = &[
     // `rule:core-classes/decompression-bound`'s absolute half is a quantity of the same heap
     // `memory` bounds, so it is read in the same units and by the same parser.
     limit!("max_decompressed", Unit::Bytes),
+    // Its streamed sibling bounds output that is never held, but it is the same quantity of octets,
+    // and `max(streamed, held)` compares the two.
+    limit!("max_decompressed_streamed", Unit::Bytes),
     // The two body caps count the bytes of a request body, which is a size like the response
     // `max_output` counts.
     limit!("request_body", Unit::Bytes),

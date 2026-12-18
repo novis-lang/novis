@@ -193,6 +193,7 @@ set, a request, a connection, a scheduled script and a queued job may use 30s of
 | `fatal_reserve_time` | duration | the slice of `cpu_time` kept back for the same handler |
 | `max_script_depth` | count | how deep `spawn script` may nest (default 64); not raisable |
 | `max_decompressed` | size | the most one `Core\Compress` or `Core\Zip` decompression may produce (default 64M); not raisable, and `false` does not remove it |
+| `max_decompressed_streamed` | size | the most one streamed decompression may produce, output written a block at a time and never held: `Core\Zip::stream`, `Core\Zip::extract` and a spreadsheet's streamed parts (default 1G). Never below `max_decompressed`; not raisable, and `false` does not remove it |
 | `max_decompression_ratio` | count | the other half of the same bound — output per octet of input (default 1000). A call asks for less through its own arguments and never for more |
 | `memory_high_water` | ratio | a share of `memory`, between `0` and `1`. A request whose memory peak reaches that share writes one `Warn` to the log when it ends, naming the peak, the ceiling and the route. Unset, nothing is written; not raisable |
 

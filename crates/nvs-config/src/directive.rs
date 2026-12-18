@@ -75,6 +75,7 @@ pub const DIRECTIVES: &[Directive] = &[
     // `[limits.hard]`: a call lowers what it decompresses under through its own argument, so a
     // request may only ever move this ceiling up, which is the direction the rule forbids.
     Directive { key: "limits.max_decompressed", apply: Apply::Reload },
+    Directive { key: "limits.max_decompressed_streamed", apply: Apply::Reload },
     Directive { key: "limits.max_decompression_ratio", apply: Apply::Reload },
     // `rule:observability/memory-high-water-writes-a-warn`'s threshold, not settable on the
     // reserve's grounds: a program able to raise the share that warns about it could silence the warning.

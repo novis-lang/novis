@@ -136,7 +136,8 @@ excepted. Its properties are `meta.xml`'s, with the initial creator as the autho
 **Shared strings are kept in one arena** with `u32` offsets, never one allocation per entry, and the
 reader reads `styles.xml`'s number formats and each cell's style index, which the read table's date
 rule and the `text` option need. **A part streamed and never held** — a sheet read row by row — is
-bounded by the decompression ratio alone; a part held whole keeps both bounds
+bounded by the decompression ratio and by the streamed ceiling, `[limits] max_decompressed_streamed`;
+a part held whole keeps the ratio and `[limits] max_decompressed`
 (`rule:core-classes/decompression-bound`). The shared strings are read a block at a time, and their
 arena, its text and four bytes per string, counts against the archive's byte ceiling as a part held
 whole does: past what the archive has left, the read throws naming the part and

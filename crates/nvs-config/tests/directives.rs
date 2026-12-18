@@ -231,6 +231,11 @@ const APPLY_PROOFS: &[(&str, &str, &str)] = &[
         "every_request_read_directive_takes_the_reloaded_value_in_the_next_request",
     ),
     (
+        "limits.max_decompressed_streamed",
+        LIVE,
+        "every_request_read_directive_takes_the_reloaded_value_in_the_next_request",
+    ),
+    (
         "limits.max_decompression_ratio",
         LIVE,
         "every_request_read_directive_takes_the_reloaded_value_in_the_next_request",
@@ -2980,6 +2985,46 @@ fn the_decompression_ceiling_is_the_operators_under_every_block_that_states_it()
         Some(Unit::Bytes),
         "the absolute half is not read as a size, so `\"64M\"` is not 64 MiB of output — a ceiling \
          on how much heap one archive may claim has to be the same quantity as the heap",
+    );
+}
+
+/// The streamed ceiling answers as the held one does: the operator's under every block that states
+/// it, applied at a reload, and read as a size. It bounds output a call never holds, so a request
+/// able to raise it could write as much as it liked to the disk.
+// covers: directive:limits.max_decompressed_streamed
+#[test]
+fn the_streamed_decompression_ceiling_is_the_operators_like_the_held_one() {
+    let streamed = governing("limits.max_decompressed_streamed");
+    assert_eq!(
+        (streamed.key, streamed.apply),
+        ("limits.max_decompressed_streamed", Apply::Reload),
+        "`limits.max_decompressed_streamed` resolves through `{}`, so it is not the operator's \
+         reloaded ceiling its held sibling is",
+        streamed.key,
+    );
+    assert!(
+        keys_in("limits").contains(&"max_decompressed_streamed".to_string()),
+        "`[limits]` does not accept `max_decompressed_streamed`",
+    );
+    for written in [
+        "limits.max_decompressed_streamed",
+        "app.limits.max_decompressed_streamed",
+        "app.0.limits.max_decompressed_streamed",
+        "limits.hard.max_decompressed_streamed",
+    ] {
+        assert_eq!(
+            settable::how(written),
+            None,
+            "`{written}` lands on `{}` and a request may write it, which lets a request raise what \
+             one streamed call writes",
+            governing(written).key,
+        );
+    }
+    assert_eq!(
+        unit_of("limits.max_decompressed_streamed"),
+        unit_of("limits.max_decompressed"),
+        "the streamed and the held ceiling are read in different units, so `max(streamed, held)` \
+         compares two different quantities",
     );
 }
 

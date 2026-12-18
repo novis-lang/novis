@@ -638,6 +638,14 @@ const BYTES_KEY: &str = "max_decompressed";
 /// `[limits] max_decompression_ratio`, the ratio half.
 const RATIO_KEY: &str = "max_decompression_ratio";
 
+/// `[limits] max_decompressed_streamed`, the byte ceiling of a decode whose
+/// output is never held.
+const STREAMED_BYTES_KEY: &str = "max_decompressed_streamed";
+
+/// The streamed ceiling when the configuration states none.
+pub(crate) const DEFAULT_MAX_STREAMED_BYTES: u64 =
+    nvs_config::defaults::LIMITS_MAX_DECOMPRESSED_STREAMED;
+
 /// What one `decompress` call may produce — the two numbers together, because
 /// neither is a bound on its own.
 ///
@@ -672,6 +680,29 @@ impl Bound {
         }
     }
 
+    /// The operator's ceiling for a *streamed* decode, whose output is handed on
+    /// a block at a time and never held: `[limits] max_decompressed_streamed`,
+    /// never below [`Bound::ceiling`]'s bytes, and the same ratio.
+    ///
+    /// **Never below the held ceiling** (`rule:core-classes/decompression-bound`).
+    /// An operator who raised `max_decompressed` has already accepted that much
+    /// output from one call, and a streamed call that throws where a held one
+    /// would not is a surprise with no safety in it. `false` and a malformed
+    /// value read as the shipped default, for [`Bound::ceiling`]'s reason.
+    pub(crate) fn streamed_ceiling(ctx: &Ctx) -> Self {
+        let held = Self::ceiling(ctx);
+        let streamed = configured(
+            ctx,
+            STREAMED_BYTES_KEY,
+            nvs_config::Unit::Bytes,
+            DEFAULT_MAX_STREAMED_BYTES,
+        );
+        Self {
+            bytes: streamed.max(held.bytes),
+            ratio: held.ratio,
+        }
+    }
+
     /// What a call asking for `asked` actually gets: the smaller of the two on
     /// each axis, independently.
     ///
@@ -701,6 +732,14 @@ impl Bound {
 /// [`Bound::ceiling`] this module's own decodes run under.
 pub fn decompression_ceiling(ctx: &Ctx) -> (u64, u64) {
     let bound = Bound::ceiling(ctx);
+    (bound.bytes, bound.ratio)
+}
+
+/// The operator's streamed bound as `(bytes, ratio)`, for the extension host to
+/// clamp a component's streamed parts to: [`Bound::streamed_ceiling`], the
+/// same one `Core\Zip::stream` and `extract` run under.
+pub fn streamed_decompression_ceiling(ctx: &Ctx) -> (u64, u64) {
+    let bound = Bound::streamed_ceiling(ctx);
     (bound.bytes, bound.ratio)
 }
 
@@ -1987,6 +2026,45 @@ mod tests {
                 bytes: DEFAULT_MAX_BYTES,
                 ratio: DEFAULT_MAX_RATIO
             }
+        );
+    }
+
+    /// The streamed ceiling reads its own key, reads `false` as its default,
+    /// and is never below the held ceiling.
+    #[test]
+    fn the_streamed_ceiling_is_never_below_the_held_one_and_false_is_its_default() {
+        let defaults = Bound {
+            bytes: DEFAULT_MAX_STREAMED_BYTES,
+            ratio: DEFAULT_MAX_RATIO,
+        };
+        assert_eq!(Bound::streamed_ceiling(&Ctx::buffered()), defaults);
+
+        let read = |toml: &str| {
+            let mut ctx = Ctx::buffered();
+            ctx.set_config(crate::tests::granting(toml));
+            Bound::streamed_ceiling(&ctx)
+        };
+        assert_eq!(
+            read("[limits]\nmax_decompressed_streamed = false\n"),
+            defaults,
+            "`false` does not remove the streamed ceiling"
+        );
+        assert_eq!(
+            read("[limits]\nmax_decompressed_streamed = \"2M\"\n").bytes,
+            DEFAULT_MAX_BYTES,
+            "a streamed ceiling below the held one reads as the held one"
+        );
+        assert_eq!(
+            read("[limits]\nmax_decompressed = \"2G\"\n").bytes,
+            2 << 30,
+            "a held ceiling above the streamed default raises the streamed one"
+        );
+        assert_eq!(
+            read("[limits]\nmax_decompressed_streamed = \"3G\"\nmax_decompression_ratio = 50\n"),
+            Bound {
+                bytes: 3 << 30,
+                ratio: 50
+            },
         );
     }
 

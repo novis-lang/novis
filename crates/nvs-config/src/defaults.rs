@@ -74,6 +74,11 @@ pub const LIMITS_FATAL_RESERVE_TIME: Duration = Duration::from_millis(50);
 pub const LIMITS_MAX_SCRIPT_DEPTH: u32 = 64;
 /// `[limits] max_decompressed`: the most bytes one decompression may produce.
 pub const LIMITS_MAX_DECOMPRESSED: u64 = 64 * MIB;
+/// `[limits] max_decompressed_streamed`: the most bytes one streamed decompression may produce,
+/// output handed on a block at a time and never held. **What it spends:** nothing resident, since a
+/// streamed decode holds one input window and one output block whatever this is; it bounds what one
+/// call writes, usually to disk.
+pub const LIMITS_MAX_DECOMPRESSED_STREAMED: u64 = 1024 * MIB;
 /// `[limits] max_decompression_ratio`: the most output per byte of input.
 pub const LIMITS_MAX_DECOMPRESSION_RATIO: u64 = 1000;
 /// `[limits] disconnect_grace`: how long a request may outlive a client that went away.
@@ -532,6 +537,7 @@ pub const DEFAULTS: &[Builtin] = &[
     row!("limits.fatal_reserve_time", Value::Time(LIMITS_FATAL_RESERVE_TIME)),
     row!("limits.max_script_depth", Value::Count(LIMITS_MAX_SCRIPT_DEPTH as u64)),
     row!("limits.max_decompressed", Value::Size(LIMITS_MAX_DECOMPRESSED)),
+    row!("limits.max_decompressed_streamed", Value::Size(LIMITS_MAX_DECOMPRESSED_STREAMED)),
     row!("limits.max_decompression_ratio", Value::Count(LIMITS_MAX_DECOMPRESSION_RATIO)),
     row!("limits.disconnect_grace", Value::Time(LIMITS_DISCONNECT_GRACE)),
     row!("limits.request_body", Value::Size(LIMITS_REQUEST_BODY)),

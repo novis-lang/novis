@@ -101,6 +101,7 @@
     "core-classes/uri-removable-components",
     "core-classes/output-that-scales-with-its-input-bounds-the-input",
     "core-classes/decompression-bound",
+    "core-classes/zip-reads-an-entry-as-a-stream",
     "core-classes/image-pipeline",
     "core-classes/image-pixel-model",
     "core-classes/image-format-roster",

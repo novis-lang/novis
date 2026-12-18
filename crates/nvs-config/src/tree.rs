@@ -256,6 +256,14 @@ pub struct Limits {
     /// does not remove it: `crates/nvs-stdlib/src/compress.rs`'s `Bound` reads an unbounded value
     /// as the shipped default, so no configuration spells an unbounded decompression.
     pub max_decompressed: Option<Setting>,
+    /// Operator only, not on [`SETTABLE`](crate::settable::SETTABLE) — the most one *streamed*
+    /// decompression may produce: `Core\Zip::stream`, `Core\Zip::extract` and a spreadsheet's
+    /// streamed parts, whose output is handed on a block at a time and never held
+    /// (`rule:core-classes/decompression-bound`). `System`, not under `[limits.hard]`, and `false`
+    /// not removing it, all for `max_decompressed`'s reasons. A key of its own because that one
+    /// protects memory and this one bounds what a call writes, usually to disk; the value a decode
+    /// uses is never below `max_decompressed`.
+    pub max_decompressed_streamed: Option<Setting>,
     /// Operator only, not on [`SETTABLE`](crate::settable::SETTABLE) — the other half of the same bound: the most output per octet of input. A bomb is
     /// small on the wire, so a byte ceiling alone is one a small request still reaches.
     pub max_decompression_ratio: Option<Setting>,

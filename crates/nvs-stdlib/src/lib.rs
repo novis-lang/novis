@@ -355,6 +355,10 @@ pub use byte_source::{extension_source_range, extension_source_size};
 /// A guest's log line as a record of its request, which `nvs_cli`'s extension host is the one
 /// caller of. Re-exported rather than made public with its module, for [`publish_text`]'s reason.
 pub use compress::decompression_ceiling;
+/// The operator's streamed decompression bound, which `nvs_cli`'s extension host clamps a
+/// component's streamed parts to. Re-exported rather than made public with its module, for
+/// [`publish_text`]'s reason.
+pub use compress::streamed_decompression_ceiling;
 /// The wait one `Retry-After` value gives, which `Core\Http\Response::retryAfter` returns. Its
 /// test reads it beside the queue's retry hint, so a job's wait is checked from the header's
 /// text to the row's `run_at`. Re-exported rather than made public with its module, for

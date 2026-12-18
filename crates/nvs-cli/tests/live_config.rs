@@ -1675,6 +1675,7 @@ const REQUEST_READ: &[(&str, &str, &str)] = &[
     ("limits.fatal_reserve_time", "\"50ms\"", "\"60ms\""),
     ("limits.max_script_depth", "64", "32"),
     ("limits.max_decompressed", "\"64M\"", "\"32M\""),
+    ("limits.max_decompressed_streamed", "\"1G\"", "\"512M\""),
     ("limits.max_decompression_ratio", "1000", "500"),
     ("limits.memory_high_water", "0.5", "0.9"),
     ("limits.disconnect_grace", "\"30s\"", "\"20s\""),

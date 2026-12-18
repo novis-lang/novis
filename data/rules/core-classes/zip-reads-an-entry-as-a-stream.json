@@ -1,0 +1,14 @@
+{
+  "title": "Core\\Zip streams an entry to its reader as chunks and to disk a block at a time, and extract never leaves a cut-off file under an entry's name",
+  "status": "shipped",
+  "seeAlso": [
+    "core-classes/decompression-bound",
+    "security/writes-open-beneath-a-handle",
+    "security/path-scope-canonicalise-then-prefix",
+    "programs/memory-priority"
+  ],
+  "guardedBy": [
+    "crates/nvs-stdlib/src/zip.rs",
+    "crates/nvs-stdlib/src/compress.rs"
+  ]
+}

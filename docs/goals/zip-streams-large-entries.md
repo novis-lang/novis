@@ -6,7 +6,7 @@ context: [crates/nvs-stdlib/src/zip.rs, docs/rules/core-classes/decompression-bo
 stages:
   - id: 1
     title: "the rule and the configuration key: a streamed decode has a ceiling of its own"
-    status: open
+    status: done
     context: [docs/agent/doc-style.md, crates/nvs-config/src/defaults.rs, crates/nvs-config/src/value.rs, crates/nvs-config/src/tree.rs, crates/nvs-config/src/default.toml, docs/rules/core-classes/spreadsheet-reads-as-a-stream.md]
   - id: 2
     title: "extract writes each entry a block at a time, into a part file it renames only when the entry is whole"
@@ -160,28 +160,28 @@ use `read` and `extract` as they are. If this goal runs first, `zip-writer` chan
 **Does:** the rule says what bounds a streamed decode, and the key exists in every place a `[limits]`
 key lives. Nothing reads it yet.
 
-- [ ] `docs/rules/core-classes/decompression-bound.md:45`: the paragraph *The ceiling bounds what is
+- [x] `docs/rules/core-classes/decompression-bound.md:45`: the paragraph *The ceiling bounds what is
   held, and the ratio bounds what is spent* is rewritten as a whole from the standing decisions: held
   output, streamed output, the two keys, `max(streamed, held)`, and what a streamed call spends. Its
   line 51 (*Every `Core\Compress` and `Core\Zip` member holds its output*) and line 62 (the 200 MB
   member) say what is true once `stream` and `extract` stream. Declined gains: the ratio alone for
   streamed output (disk fill), and `max_decompressed` for both (one key, two jobs).
-- [ ] `docs/rules/core-classes/zip-reads-an-entry-as-a-stream.md:1`: the rule, added the way
+- [x] `docs/rules/core-classes/zip-reads-an-entry-as-a-stream.md:1`: the rule, added the way
   `docs/agent/doc-style.md` says: `stream`'s shape and its CRC at the last chunk, `extract`'s part file
   and rename without replacement, and random-access reading. Declined: forward-only reading, removing
   finished entries on a failure, and a streaming `read`.
-- [ ] `docs/rules/core-classes/spreadsheet-reads-as-a-stream.md`: its bound sentence names the
+- [x] `docs/rules/core-classes/spreadsheet-reads-as-a-stream.md`: its bound sentence names the
   streamed ceiling beside the ratio.
-- [ ] `crates/nvs-config/src/defaults.rs:76`: `LIMITS_MAX_DECOMPRESSED_STREAMED: u64 = 1024 * MIB`
+- [x] `crates/nvs-config/src/defaults.rs:76`: `LIMITS_MAX_DECOMPRESSED_STREAMED: u64 = 1024 * MIB`
   with its doc line, and its row beside `defaults.rs:534`. `value.rs:133`: a `limit!` row in
   `Unit::Bytes`. `tree.rs:258`: the field, with the `System` doc of its sibling. `app.rs:506`: the
   resolved row. `directive.rs:77`: `Apply::Reload`. `default.toml:123` and `:1484`: the commented
   default, in the voice of § *Text an end user reads*.
-- [ ] `crates/nvs-stdlib/src/compress.rs:649` `Bound`: `Bound::streamed_ceiling(ctx)` reads the key
+- [x] `crates/nvs-stdlib/src/compress.rs:649` `Bound`: `Bound::streamed_ceiling(ctx)` reads the key
   and its sibling and returns the larger, with `false` and a malformed value read as the default, as
   `Bound::ceiling` does (`compress.rs:668`). `crates/nvs-config/tests/directives.rs:3021` and
   `crates/nvs-cli/tests/live_config.rs:1678` gain the key's rows.
-- [ ] `bun nv rules --render`, then `bun nv rules --check` is green. `cargo build` and
+- [x] `bun nv rules --render`, then `bun nv rules --check` is green. `cargo build` and
   `cargo clippy --all-targets -- -D warnings` are green.
 
 ### 2. extract writes each entry a block at a time, into a part file it renames only when the entry is whole
