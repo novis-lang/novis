@@ -4944,10 +4944,10 @@
     "tools:cli/nvs-debug-link": "925b213c80028a07"
   },
   "docs/examples/tools/cli/nvs-debug-list/about.md": {
-    "tools:cli/nvs-debug-list": "772e14444b1a72a1"
+    "tools:cli/nvs-debug-list": "93b972cbc07e91ec"
   },
   "docs/examples/tools/cli/nvs-debug-open/about.md": {
-    "tools:cli/nvs-debug-open": "6dc107aebde7fe4e"
+    "tools:cli/nvs-debug-open": "88aae4eadf84e9e7"
   },
   "docs/examples/tools/cli/nvs-debug-to-test/about.md": {
     "tools:cli/nvs-debug-to-test": "4a070caa1a51b89d"
@@ -10415,10 +10415,10 @@
     "tools:cli/nvs-debug-link": "d051f4b5ca505e3e"
   },
   "help:tools:cli/nvs-debug-list": {
-    "tools:cli/nvs-debug-list": "d9304254490e6f5b"
+    "tools:cli/nvs-debug-list": "4995de8890bde2de"
   },
   "help:tools:cli/nvs-debug-open": {
-    "tools:cli/nvs-debug-open": "7b0bac991cf6bab1"
+    "tools:cli/nvs-debug-open": "b74598be15a3bdf2"
   },
   "help:tools:cli/nvs-debug-to-test": {
     "tools:cli/nvs-debug-to-test": "eda1aa9e435b35fa"
@@ -11029,8 +11029,8 @@
   "tools/debug-viewer/index.mdx": {
     "tools:cli/nvs-debug": "aed43a51cef2f9d2",
     "tools:cli/nvs-debug-link": "74b58843ab963f76",
-    "tools:cli/nvs-debug-list": "bd03290e861278e3",
-    "tools:cli/nvs-debug-open": "0d78290d432706bf",
+    "tools:cli/nvs-debug-list": "d5608af9ef8332d2",
+    "tools:cli/nvs-debug-open": "1808adf647a3dfd0",
     "tools:cli/nvs-debug-to-test": "580aa3b406024784",
     "tools:cli/the-debug-viewer": "c49528fc3016b1d8"
   },

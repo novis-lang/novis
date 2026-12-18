@@ -655,7 +655,7 @@ fn an_editor_frames_the_page_under_the_token_path_and_nothing_else() {
     let token = &service.token;
     let framed = "content-security-policy: default-src 'none'; script-src 'self'; style-src 'self'; \
                   img-src 'self' data:; font-src 'self'; connect-src 'self'; base-uri 'none'; \
-                  form-action 'none'; frame-ancestors vscode-webview:";
+                  form-action 'none'; frame-ancestors vscode-webview: vscode-file://vscode-app";
     let unframed = "form-action 'none'; frame-ancestors 'none'";
 
     // A wrong token, a missing one, and the right one with a character changed or added.
@@ -1515,7 +1515,10 @@ fn planted_project(home: &std::path::Path, url: &str, token: &str) -> nvs_repo::
 #[test]
 fn nvs_debug_list_sends_no_token_to_an_address_a_project_names() {
     let token = "attack0123456789abcdef";
-    let lines = attack_lines("nvs-debug-list", "01-a-project-that-tries-to-get-your-token.nvs");
+    let lines = attack_lines(
+        "nvs-debug-list",
+        "01-a-project-that-tries-to-get-your-token.nvs",
+    );
     assert!(lines.len() >= 8, "{lines:?}");
     for line in &lines {
         let (verdict, url) = line.split_once(' ').expect("`<verdict> <url>`");
@@ -1557,7 +1560,10 @@ fn nvs_debug_list_sends_no_token_to_an_address_a_project_names() {
 #[test]
 fn nvs_debug_open_opens_no_address_a_project_names() {
     let token = "attack0123456789abcdef";
-    let lines = attack_lines("nvs-debug-open", "01-a-project-that-tries-to-open-another-site.nvs");
+    let lines = attack_lines(
+        "nvs-debug-open",
+        "01-a-project-that-tries-to-open-another-site.nvs",
+    );
     assert!(lines.len() >= 5, "{lines:?}");
     for url in &lines {
         let home = nvs_repo::scratch_private("debug-planted-home");

@@ -4437,7 +4437,10 @@ in the path. The service serves the page, the two bundled files and the whole AP
 reads no cookie under that prefix. A wrong or missing token is `401`, as at the root.
 
 **Two `frame-ancestors` values.** A response under the prefix carries `frame-ancestors
-vscode-webview:`. Every other response keeps `frame-ancestors 'none'`. Every other header the root
+vscode-webview: vscode-file://vscode-app`. Every other response keeps `frame-ancestors 'none'`.
+A browser checks every ancestor of a frame, and the desktop editor's own window, around its
+webview, is `vscode-file://vscode-app`. With `vscode-webview:` alone the panel's frame is blocked.
+No web page has either origin, so only the editor frames the viewer. Every other header the root
 sends is sent under the prefix too, and an `Origin` there must be the listener's own or absent, as
 at the root.
 

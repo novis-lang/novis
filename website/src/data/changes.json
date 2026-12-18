@@ -49,6 +49,14 @@
       "kind": "fixed",
       "breaking": false,
       "features": [
+        "tools:cli/the-debug-viewer"
+      ],
+      "text": "The debug viewer now shows in its VS Code panel. Before, the panel stayed empty in the desktop editor, because `nvs debug` did not allow the editor's window to show it."
+    },
+    {
+      "kind": "fixed",
+      "breaking": false,
+      "features": [
         "tools:server/nvs-serve"
       ],
       "text": "After a restart, `nvs serve` takes compiled code from the compile cache. Each `require` in that code now runs the file it names. Before, two required files could run each other's code."

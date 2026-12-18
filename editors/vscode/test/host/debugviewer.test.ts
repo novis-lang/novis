@@ -8,8 +8,13 @@
 // extension's copy is told with `--data`, so the panel opens only when the list finds a service of
 // any data folder.
 //
+// The extension host cannot see inside the frame, so this suite does not show that the viewer
+// loads in it. `an_editor_frames_the_page_under_the_token_path_and_nothing_else` in
+// `crates/nvs-cli/tests/debug_viewer.rs` pins the `frame-ancestors` that lets it load. When the
+// frame is blocked, the editor's log names the embed link with `ERR_BLOCKED_BY_RESPONSE`.
+//
 // The service is started by this file in the workspace copy, with a data folder of its own, and
-// stopped in `after`. The suite waits on the line the service prints when it is ready, never on a
+// stopped in `after`, which waits for it to exit before it deletes its data folder. The suite waits on the line the service prints when it is ready, never on a
 // time. The entry is written before that line is printed.
 
 import * as assert from "node:assert/strict";
@@ -96,7 +101,13 @@ describe("the debug viewer button", () => {
   });
 
   after(async () => {
-    service?.kill();
+    // Windows deletes no file a running process has open, so the data folder is removed only once
+    // the service has exited.
+    if (service !== undefined && service.exitCode === null && service.signalCode === null) {
+      const exited = new Promise<void>((resolve) => service?.once("exit", () => resolve()));
+      service.kill();
+      await exited;
+    }
     if (config !== undefined) {
       rmSync(config, { force: true });
     }

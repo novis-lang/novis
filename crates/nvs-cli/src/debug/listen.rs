@@ -31,8 +31,9 @@
 //! is the path's next segment, compared in constant time before any route, and no cookie is read or
 //! set. The page, its two files and every `/api/` route are served there, the page naming its files
 //! under the prefix. Only an admitted response under the prefix carries [`CSP_EMBED`], whose
-//! `frame-ancestors` is `vscode-webview:`; every other one, a wrong token's `401` included, keeps
-//! `'none'`. The token in the path spends nothing new: `no-referrer` keeps it out of every request
+//! `frame-ancestors` is `vscode-webview:` and `vscode-file://vscode-app`; every other one, a wrong
+//! token's `401` included, keeps `'none'`. The browser checks every ancestor, and the desktop
+//! editor's own window, around its webview, is `vscode-file://vscode-app`, which no web page can be. The token in the path spends nothing new: `no-referrer` keeps it out of every request
 //! the page makes, nothing here logs a path, and the page's own script can already read all the
 //! token opens.
 //!
@@ -151,10 +152,10 @@ img-src 'self' data:; font-src 'self'; connect-src 'self'; base-uri 'none'; form
 frame-ancestors 'none'";
 
 /// [`CSP`] for a response under the embed prefix whose token was admitted: the same policy, and
-/// only an editor's webview may frame it.
+/// only an editor's webview, inside the desktop editor's own window, may frame it.
 pub(crate) const CSP_EMBED: &str = "default-src 'none'; script-src 'self'; style-src 'self'; \
 img-src 'self' data:; font-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'; \
-frame-ancestors vscode-webview:";
+frame-ancestors vscode-webview: vscode-file://vscode-app";
 
 // The start of every path an editor frames: `/embed/<token>/` and then the path the viewer would
 // have without it.
