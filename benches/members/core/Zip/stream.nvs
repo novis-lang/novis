@@ -1,0 +1,26 @@
+<?nvs
+// Streams one compressed file out of a small archive, as a program does to save a file from an upload.
+// bench: iterations 256
+// bench: complexity linear
+
+class Bench
+{
+    public static function run(uint $rounds): uint
+    {
+        // Two compressed files: `config.json` has 45 bytes and `readme.txt` has 244.
+        bytes $archive = Core\Encoding::fromBase64('UEsDBBQAAAAIAAAAIVwAnDA3LQAAAC0AAAALAAAAY29uZmlnLmpzb26rVspLzE1VslIqzsgvUNJRSklNKk1XskpLzClO1VFKTkzOAEkWpaZkFivVAgBQSwMEFAAAAAgAAAAhXJqdp7c6AAAA9AAAAAoAAAByZWFkbWUudHh088wrLknMyVEoyUhVSMvMSS1WyMwDc8pTkxTS8nNSUosUEvNSFPILUiHiQOVFJQoFiempelyeQ1MzAFBLAQIUABQAAAAIAAAAIVwAnDA3LQAAAC0AAAALAAAAAAAAAAAAAACkgQAAAABjb25maWcuanNvblBLAQIUABQAAAAIAAAAIVyanae3OgAAAPQAAAAKAAAAAAAAAAAAAACkgVYAAAByZWFkbWUudHh0UEsFBgAAAAACAAIAcQAAALgAAAAAAA==');
+        array<string> $names = ['config.json', 'readme.txt'];
+        uint $total = 0;
+        uint $i = 0;
+        while ($i < $rounds) {
+            // Chained: which file is streamed depends on the last round's total.
+            foreach (Core\Zip::stream($archive, $names[($total % 2) as int]) as tainted bytes $chunk) {
+                $total = $total + Core\Bytes::length($chunk);
+            }
+            $i = $i + 1;
+        }
+        return $total;
+    }
+}
+
+echo Bench::run(256), "\n";

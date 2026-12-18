@@ -1,0 +1,11 @@
+# The `files` disk saves its files in the `disk` folder next to these examples.
+# The path is relative to the folder of this file.
+[storage.files]
+root = "disk"
+
+# One example writes a file in a new folder from `Core\IO::createTemporaryDirectory()`.
+# The path of that folder is different on every computer, so these lines allow
+# reading and writing files, and nothing else.
+[capabilities.fs]
+read = true
+write = true

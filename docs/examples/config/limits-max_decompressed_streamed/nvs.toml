@@ -1,0 +1,5 @@
+# One streamed decompression may write at most 2M in total.
+# A decompression kept in memory may produce at most 1M.
+[limits]
+max_decompressed = "1M"
+max_decompressed_streamed = "2M"

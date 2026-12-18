@@ -1,0 +1,123 @@
+<?nvs
+// Attack: entries that decompress to far more than they take in the archive, or whose
+// headers lie, are read chunk by chunk. Each loop should finish or throw a `ParseError`.
+// The runtime must not hang or crash.
+// hostile: timeout-ms 30000
+
+class Archive
+{
+    // An archive with one entry. `$method` is 0 for stored bytes and 8 for
+    // deflate. `$size` is the size the headers claim after decompression.
+    public static function one(bytes $name, uint $method, bytes $data, uint $size, bytes $crc): bytes
+    {
+        uint $length = Core\Bytes::length($data);
+        uint $nameLength = Core\Bytes::length($name);
+        bytes $local = Core\Bytes::join([
+            Core\Bytes::pack('Vvvvvv', 0x04034b50, 20, 0, $method, 0, 0),
+            $crc,
+            Core\Bytes::pack('VVvv', $length, $size, $nameLength, 0),
+            $name,
+            $data,
+        ]);
+        bytes $record = Core\Bytes::join([
+            Core\Bytes::pack('Vvvvvvv', 0x02014b50, 20, 20, 0, $method, 0, 0),
+            $crc,
+            Core\Bytes::pack('VVvvvvvVV', $length, $size, $nameLength, 0, 0, 0, 0, 0, 0),
+            $name,
+        ]);
+        bytes $end = Core\Bytes::pack('VvvvvVVv', 0x06054b50, 0, 0, 1, 1, Core\Bytes::length($record), Core\Bytes::length($local), 0);
+        return Core\Bytes::join([$local, $record, $end]);
+    }
+
+    // The CRC-32 checksum of `$data`, low byte first, as a zip archive stores it.
+    public static function crc(bytes $data): bytes
+    {
+        bytes $high = Core\Hash::of($data, Core\Hash::Digest::Crc32);
+        return Core\Bytes::join([
+            Core\Bytes::slice($high, 3, 1),
+            Core\Bytes::slice($high, 2, 1),
+            Core\Bytes::slice($high, 1, 1),
+            Core\Bytes::slice($high, 0, 1),
+        ]);
+    }
+
+    // Reads every chunk of one entry. It prints how many bytes and chunks the loop got,
+    // and whether the loop finished or threw.
+    public static function tryStream(string $step, bytes $archive, string $name, uint $maxBytes, uint $maxRatio): void
+    {
+        uint $bytes = 0;
+        uint $chunks = 0;
+        try {
+            foreach (Core\Zip::stream($archive, $name, $maxBytes, $maxRatio) as tainted bytes $chunk) {
+                $bytes = $bytes + Core\Bytes::length($chunk);
+                $chunks = $chunks + 1;
+            }
+            echo $step, ': ', $bytes, ' bytes in ', $chunks, " chunks\n";
+        } catch (ParseError $error) {
+            echo $step, ': ParseError after ', $bytes, ' bytes in ', $chunks, " chunks\n";
+        }
+    }
+}
+
+uint $defaultBytes = 1073741824;
+uint $defaultRatio = 1000;
+
+// 1. A deflate bomb: 16 MiB of zeros in a few kilobytes. Its header claims one
+// byte. A limit of 1 MiB throws while the chunks are read.
+bytes $zeros = Core\Bytes::fill(16777216, 0);
+bytes $bomb = Archive::one('zeros.bin' as bytes, 8, Core\Compress::compress($zeros, Core\Compress::Codec::Deflate), 1, Archive::crc($zeros));
+Archive::tryStream('step 1', $bomb, 'zeros.bin', 1048576, $defaultRatio);
+
+// 2. The same bomb, with the largest possible limits. The server's own limits
+// still apply, so the loop finishes or throws.
+uint $largest = 0xFFFFFFFFFFFFFFFF;
+Archive::tryStream('step 2', $bomb, 'zeros.bin', $largest, $largest);
+
+// 3. A ratio one below what the entry needs throws. The ratio it needs gives the whole entry.
+bytes $text = Core\Bytes::repeat('abcdefgh' as bytes, 131072);
+bytes $packed = Core\Compress::compress($text, Core\Compress::Codec::Deflate);
+bytes $small = Archive::one('text.txt' as bytes, 8, $packed, Core\Bytes::length($text), Archive::crc($text));
+uint $need = 1;
+while ($need * Core\Bytes::length($packed) < Core\Bytes::length($text)) {
+    $need = $need + 1;
+}
+Archive::tryStream('step 3a', $small, 'text.txt', $defaultBytes, $need - 1);
+Archive::tryStream('step 3b', $small, 'text.txt', $defaultBytes, $need);
+
+// 4. The archive has a wrong CRC-32 for a 256 KiB entry. The loop gets three chunks,
+// then the last step throws.
+bytes $quarter = Core\Bytes::repeat('payload!' as bytes, 32768);
+bytes $wrongCrc = Archive::crc('another text' as bytes);
+bytes $damaged = Archive::one('quarter.bin' as bytes, 8, Core\Compress::compress($quarter, Core\Compress::Codec::Deflate), 262144, $wrongCrc);
+Archive::tryStream('step 4', $damaged, 'quarter.bin', $defaultBytes, $defaultRatio);
+
+// 5. A loop stops after the first chunk of the one-megabyte entry, 200 times.
+// Nothing may be kept between the loops.
+uint $total = 0;
+uint $round = 0;
+while ($round < 200) {
+    foreach (Core\Zip::stream($small, 'text.txt') as tainted bytes $chunk) {
+        $total = $total + Core\Bytes::length($chunk);
+        break;
+    }
+    $round = $round + 1;
+}
+echo 'step 5: ', $total, " bytes in all\n";
+
+// 6. The headers say the entry takes one million bytes, but the archive has five.
+bytes $hello = 'hello' as bytes;
+bytes $short = Archive::one('note.txt' as bytes, 0, $hello, 5, Archive::crc($hello));
+bytes $lying = Core\Bytes::join([
+    Core\Bytes::slice($short, 0, 18),
+    Core\Bytes::pack('V', 1000000),
+    Core\Bytes::slice($short, 22, 41),
+    Core\Bytes::pack('V', 1000000),
+    Core\Bytes::slice($short, 67),
+]);
+Archive::tryStream('step 6', $lying, 'note.txt', $defaultBytes, $defaultRatio);
+
+// 7. A name that is not in the archive, and the same name written as a path. Both throw.
+Archive::tryStream('step 7a', $short, 'missing.txt', $defaultBytes, $defaultRatio);
+Archive::tryStream('step 7b', $short, './note.txt', $defaultBytes, $defaultRatio);
+
+echo "the runtime is still standing\n";

@@ -1,0 +1,5 @@
+limit: 2M
+medium.bin: 1572864 bytes
+large.bin: ParseError after 2097152 bytes
+set to 4G: false
+limit: 2M

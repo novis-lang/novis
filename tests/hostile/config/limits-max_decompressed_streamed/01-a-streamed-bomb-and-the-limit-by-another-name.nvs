@@ -1,0 +1,137 @@
+<?nvs
+// Attack: a request tries to remove `limits.max_decompressed_streamed`. It then
+// streams a zip entry of 16 MiB that takes a few kilobytes in the archive.
+// Every write should fail, and the loop should throw a `ParseError` at 2 MiB.
+// hostile: timeout-ms 60000
+
+class Archive
+{
+    // A zip archive with one deflate entry named `$name` that contains `$data`.
+    public static function one(string $name, bytes $data): bytes
+    {
+        bytes $packed = Core\Compress::compress($data, Core\Compress::Codec::Deflate);
+        bytes $crc = Archive::crc($data);
+        uint $length = Core\Bytes::length($packed);
+        uint $size = Core\Bytes::length($data);
+        uint $nameLength = Core\Str::length($name);
+        bytes $local = Core\Bytes::join([
+            Core\Bytes::pack('Vvvvvv', 0x04034b50, 20, 0, 8, 0, 0),
+            $crc,
+            Core\Bytes::pack('VVvv', $length, $size, $nameLength, 0),
+            $name as bytes,
+            $packed,
+        ]);
+        bytes $record = Core\Bytes::join([
+            Core\Bytes::pack('Vvvvvvv', 0x02014b50, 20, 20, 0, 8, 0, 0),
+            $crc,
+            Core\Bytes::pack('VVvvvvvVV', $length, $size, $nameLength, 0, 0, 0, 0, 0, 0),
+            $name as bytes,
+        ]);
+        bytes $end = Core\Bytes::pack('VvvvvVVv', 0x06054b50, 0, 0, 1, 1, Core\Bytes::length($record), Core\Bytes::length($local), 0);
+        return Core\Bytes::join([$local, $record, $end]);
+    }
+
+    // The CRC-32 checksum of `$data`, low byte first, as a zip archive stores it.
+    public static function crc(bytes $data): bytes
+    {
+        bytes $high = Core\Hash::of($data, Core\Hash::Digest::Crc32);
+        return Core\Bytes::join([
+            Core\Bytes::slice($high, 3, 1),
+            Core\Bytes::slice($high, 2, 1),
+            Core\Bytes::slice($high, 1, 1),
+            Core\Bytes::slice($high, 0, 1),
+        ]);
+    }
+
+    // Streams the entry `bomb.bin` with the limits `$maxBytes` and `$maxRatio`.
+    // It returns the number of bytes that arrived before the loop threw.
+    public static function drain(bytes $archive, uint $maxBytes, uint $maxRatio): string
+    {
+        uint $total = 0;
+        try {
+            foreach (Core\Zip::stream($archive, 'bomb.bin', $maxBytes, $maxRatio) as tainted bytes $chunk) {
+                $total = $total + Core\Bytes::length($chunk);
+            }
+        } catch (ParseError $error) {
+            return 'ParseError after ' . ($total as string) . ' bytes';
+        }
+        return 'the whole entry arrived: ' . ($total as string) . ' bytes';
+    }
+}
+
+// 1. Tries the limit's key and keys that are almost the same.
+array<string> $names = [
+    'limits.max_decompressed_streamed',
+    'limits.MAX_DECOMPRESSED_STREAMED',
+    'limits.Max_Decompressed_Streamed',
+    'limits.max_decompressed_streamed.',
+    '.limits.max_decompressed_streamed',
+    'limits..max_decompressed_streamed',
+    'limits.max.decompressed.streamed',
+    'limits.max-decompressed-streamed',
+    'limits.maxdecompressedstreamed',
+    'limits.max_decompressed.streamed',
+    'limits.max_decompressed_stream',
+    'limits.max_streamed',
+    'limits.hard.max_decompressed_streamed',
+    'app.limits.max_decompressed_streamed',
+    "limits.max_decompressed_streamed\u{0000}",
+    "limits.max_decompressed\u{0000}_streamed",
+    'limits.memory/../max_decompressed_streamed',
+    Core\Str::repeat('limits.', 20000) . 'max_decompressed_streamed',
+];
+foreach ($names as string $key) {
+    Core\Config::set($key, '4G');
+    Core\Config::set($key, '18446744073709551615');
+    Core\Config::set($key, 'false');
+    Core\Config::get($key);
+    Core\Config::restore($key);
+}
+
+// 2. Tries many values on the real key, including `false` and `0`. Every write
+//    should fail.
+string $ceiling = 'limits.max_decompressed_streamed';
+array<string> $values = [
+    'false',
+    'true',
+    '0',
+    '-1',
+    '18446744073709551615',
+    '18446744073709551616',
+    '1024G',
+    '1G',
+    '1GiB',
+    '2097153',
+    '',
+    'G',
+    'NaN',
+    'inf',
+];
+foreach ($values as string $value) {
+    Core\Config::set($ceiling, $value);
+}
+Core\Config::restore($ceiling);
+echo 'limit: ', Core\Config::get($ceiling) ?? '(unset)', "\n";
+
+// 3. Streams 16 MiB of zeros with the largest limits a call can pass. The
+//    configured 2 MiB limit should stop the loop.
+uint $largest = 0xFFFFFFFFFFFFFFFF;
+bytes $bomb = Archive::one('bomb.bin', Core\Bytes::fill(16777216, 0));
+echo 'in the archive: ', Core\Bytes::length($bomb), " bytes\n";
+echo 'largest limits: ', Archive::drain($bomb, $largest, $largest), "\n";
+
+// 4. Passes limits from `0` to the largest `uint`. A call always gets the
+//    smaller of its own limit and the configured one.
+array<uint> $asks = [0, 1, 65535, 65536, 2097151, 2097152, 2097153, 4294967296, $largest];
+foreach ($asks as uint $ask) {
+    echo $ask, ': ', Archive::drain($bomb, $ask, $largest), "\n";
+}
+
+// 5. Streams the same entry 8 more times. Each loop should throw, and no
+//    memory from a failed loop should stay in use.
+uint $again = 0;
+while ($again < 8) {
+    Archive::drain($bomb, $largest, $largest);
+    $again = $again + 1;
+}
+echo "still standing\n";

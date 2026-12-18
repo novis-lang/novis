@@ -1,0 +1,6 @@
+# One streamed decompression may write at most 2M in total.
+# The ratio limit is high, so only the 2M limit can stop the archive below.
+[limits]
+max_decompressed = "1M"
+max_decompressed_streamed = "2M"
+max_decompression_ratio = 100000

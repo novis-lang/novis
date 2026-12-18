@@ -1,0 +1,70 @@
+<?nvs
+// This program streams two zip entries against a limit of 2 MiB.
+
+class Archive
+{
+    // A zip archive with one deflate entry named `$name` that contains `$data`.
+    public static function one(string $name, bytes $data): bytes
+    {
+        bytes $packed = Core\Compress::compress($data, Core\Compress::Codec::Deflate);
+        bytes $crc = Archive::crc($data);
+        uint $length = Core\Bytes::length($packed);
+        uint $size = Core\Bytes::length($data);
+        uint $nameLength = Core\Str::length($name);
+        bytes $local = Core\Bytes::join([
+            Core\Bytes::pack('Vvvvvv', 0x04034b50, 20, 0, 8, 0, 0),
+            $crc,
+            Core\Bytes::pack('VVvv', $length, $size, $nameLength, 0),
+            $name as bytes,
+            $packed,
+        ]);
+        bytes $record = Core\Bytes::join([
+            Core\Bytes::pack('Vvvvvvv', 0x02014b50, 20, 20, 0, 8, 0, 0),
+            $crc,
+            Core\Bytes::pack('VVvvvvvVV', $length, $size, $nameLength, 0, 0, 0, 0, 0, 0),
+            $name as bytes,
+        ]);
+        bytes $end = Core\Bytes::pack('VvvvvVVv', 0x06054b50, 0, 0, 1, 1, Core\Bytes::length($record), Core\Bytes::length($local), 0);
+        return Core\Bytes::join([$local, $record, $end]);
+    }
+
+    // The CRC-32 checksum of `$data`, low byte first, as a zip archive stores it.
+    public static function crc(bytes $data): bytes
+    {
+        bytes $high = Core\Hash::of($data, Core\Hash::Digest::Crc32);
+        return Core\Bytes::join([
+            Core\Bytes::slice($high, 3, 1),
+            Core\Bytes::slice($high, 2, 1),
+            Core\Bytes::slice($high, 1, 1),
+            Core\Bytes::slice($high, 0, 1),
+        ]);
+    }
+}
+
+echo 'limit: ', Core\Config::get('limits.max_decompressed_streamed') ?? '(unset)', "\n";
+
+// This entry is 1.5 MiB. That is under the limit, so every chunk arrives.
+bytes $medium = Archive::one('medium.bin', Core\Random::bytes(1572864));
+uint $total = 0;
+foreach (Core\Zip::stream($medium, 'medium.bin') as tainted bytes $chunk) {
+    $total = $total + Core\Bytes::length($chunk);
+}
+echo 'medium.bin: ', $total, " bytes\n";
+
+// This entry is 3 MiB. The loop throws a `ParseError` once it passes 2 MiB.
+bytes $large = Archive::one('large.bin', Core\Random::bytes(3145728));
+$total = 0;
+try {
+    foreach (Core\Zip::stream($large, 'large.bin') as tainted bytes $chunk) {
+        $total = $total + Core\Bytes::length($chunk);
+    }
+    echo "large.bin: the whole entry arrived\n";
+} catch (ParseError $error) {
+    echo 'large.bin: ParseError after ', $total, " bytes\n";
+}
+
+// Only the person who runs the server may change this setting.
+// `Core\Config::set` returns `false`, and the limit stays the same.
+string $name = 'limits.max_decompressed_streamed';
+echo 'set to 4G: ', Core\Config::set($name, '4G') ? 'true' : 'false', "\n";
+echo 'limit: ', Core\Config::get('limits.max_decompressed_streamed') ?? '(unset)', "\n";
