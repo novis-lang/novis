@@ -1,12 +1,12 @@
 <?nvs
-// Measures `Core\Zip::stream` on one file that grows from 64 KiB (one chunk) to 1 MiB (sixteen chunks).
+// Measures `Core\Zip::stream` on one file from 64 KiB to 1 MiB. `stream` gives the file in parts of 64 KiB.
 // bench: start 65536
 // bench: max 1048576
 
 class Bench
 {
-    // Builds a zip archive with one file for each name and returns its bytes. All files
-    // have the same bytes, stored without compression.
+    // This function returns the bytes of a zip archive with one file for each string in `$names`.
+    // Every file has the content `$data`, at level 0, which means not compressed.
     public static function archive(array<string> $names, bytes $data): bytes
     {
         string $path = Core\Path::join(Core\IO::createTemporaryDirectory(), 'archive.zip');

@@ -13,7 +13,8 @@ uint $size = $zip->finish();
 echo 'finish returned ', $size, " bytes\n";
 echo 'the file has ', Core\IO::size($path), " bytes\n";
 
-// Only the archive is in the folder. The temporary file was renamed to `report.zip`.
+// Until `finish`, the writer wrote to a temporary file in the same folder.
+// `finish` renamed that file to `report.zip`, so only the archive is in the folder.
 foreach (Core\IO::list($folder) as string $name) {
     echo $name, "\n";
 }

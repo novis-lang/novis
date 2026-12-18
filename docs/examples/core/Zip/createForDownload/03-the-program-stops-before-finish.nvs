@@ -6,7 +6,8 @@ if (Core\Env::context() == Core\Env::Context::Request) {
     array<string> $reports = ['january.txt' => "Sales: 120\n", 'february.txt' => ''];
     Core\Zip\Writer $zip = Core\Zip::createForDownload('reports.zip');
     foreach ($reports as string $name => string $text) {
-        // The second report is empty, so the program returns here. `finish` is never called.
+        // This `return` stops the program at the first empty report.
+        // `february.txt` is empty, so the program stops there and `finish` is never called.
         if ($text == '') {
             return;
         }

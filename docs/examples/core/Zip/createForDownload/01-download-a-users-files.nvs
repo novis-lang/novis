@@ -8,7 +8,7 @@ if (Core\Env::context() == Core\Env::Context::Request) {
     Core\IO::write(Core\Path::join($folder, 'cv.txt'), "Ada Lovelace, mathematician\n");
     Core\IO::write(Core\Path::join($folder, 'notes.txt'), Core\Str::repeat("Meeting at 10:00\n", 200));
 
-    // The headers are sent here. The browser saves the download as `Ada's files.zip`.
+    // `createForDownload` sends the response headers now. The browser saves the download as `Ada's files.zip`.
     Core\Zip\Writer $zip = Core\Zip::createForDownload("Ada's files.zip");
 
     // `add` reads each open file in chunks, so a large file never has to fit in memory.
@@ -21,7 +21,7 @@ if (Core\Env::context() == Core\Env::Context::Request) {
     return;
 }
 
-// This part plays the browser. It prints the headers and the files in the archive.
+// This part reads the response the way a browser would. It prints the headers and the files in the archive.
 var $download = Core\Test::request(Method::Get, '/account/files');
 echo $download->status(), ' ', $download->header('Content-Type') ?? 'none', "\n";
 echo $download->header('Content-Disposition') ?? 'none', "\n";

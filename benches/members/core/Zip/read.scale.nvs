@@ -1,12 +1,12 @@
 <?nvs
-// Measures `Core\Zip::read` on one stored file, at growing file sizes.
+// Measures `Core\Zip::read` on one file that is not compressed, at growing file sizes.
 // bench: start 1024
 // bench: max 16384
 
 class Bench
 {
-    // Builds a zip archive with one file for each name and returns its bytes. All files
-    // have the same bytes, stored without compression.
+    // Builds a zip archive with one file for each name in `$names` and returns the archive's bytes.
+    // Every file contains `$data`. Level 0 adds the files without compression.
     public static function archive(array<string> $names, bytes $data): bytes
     {
         string $path = Core\Path::join(Core\IO::createTemporaryDirectory(), 'archive.zip');

@@ -348,8 +348,8 @@ const COMPRESS_DOC: MethodDoc = MethodDoc {
         },
         LEVEL_PARAM,
     ],
-    ret: "The compressed data, as `bytes`. Compressing has no size limit, because the output is \
-          never much larger than the input.",
+    ret: "The compressed data, as `bytes`. There is no size limit on the output. Compressed \
+          data is never much larger than the input.",
     errors: &[LEVEL_ERROR],
 };
 
@@ -360,7 +360,7 @@ const LEVEL_PARAM: ParamDoc = ParamDoc {
     desc: "The compression level, as the codec's own tools number it. `Gzip`, `Zlib` and \
            `Deflate` take `0` to `9`, as in `gzip -9`. `Brotli` takes `0` to `11`. `Zstd` takes \
            `1`. A higher level makes smaller output and takes longer. `null` uses the default: \
-           `6` for the deflate formats, `5` for `Brotli` and `1` for `Zstd`.",
+           `6` for `Gzip`, `Zlib` and `Deflate`, `5` for `Brotli` and `1` for `Zstd`.",
     shape: &[],
 };
 
@@ -422,8 +422,8 @@ const COMPRESSOR_DOC: MethodDoc = MethodDoc {
     params: &[
         ParamDoc {
             name: "codec",
-            desc: "The format to write, any `Core\\Compress::Codec` case. It cannot change while \
-                   the stream is open, because one compressed result has one format.",
+            desc: "The format to write, any `Core\\Compress::Codec` case. All data you add is \
+                   written in this one format.",
             shape: &[],
         },
         LEVEL_PARAM,

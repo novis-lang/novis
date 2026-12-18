@@ -3,8 +3,8 @@
 
 class Export
 {
-    // This generator gives the CSV file in chunks: the header line first,
-    // then one line for each order.
+    // This generator gives the CSV file one line at a time.
+    // The first line is the header. Then it gives one line for each order.
     public static function rows(uint $count): Iterator<bytes>
     {
         yield "order,total\n" as bytes;
@@ -19,8 +19,8 @@ class Export
 string $path = Core\Path::join(Core\IO::createTemporaryDirectory(), 'export.zip');
 Core\Zip\Writer $zip = Core\Zip::createForFile($path);
 
-// `add` reads the generator to its end and writes each chunk at once.
-// The last argument, `9`, gives this file the smallest size.
+// `add` reads every line from the generator. It writes each line right after it reads it.
+// The last argument, `9`, is the compression level. Level 9 makes the smallest file.
 $zip->add('orders.csv', Export::rows(1000), 9);
 $zip->finish();
 

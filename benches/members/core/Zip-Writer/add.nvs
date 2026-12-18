@@ -17,7 +17,8 @@ class Bench
         uint $total = 0;
         uint $i = 0;
         while ($i < $rounds) {
-            // The total so far picks the next file, so each round needs the result of the one before.
+            // The loop runs many times, and each run uses `$total` from the run before.
+            // So no run can be skipped, and the bench measures every `add`.
             bytes $text = $texts[(($total + $i) % 3) as int];
             $zip->add('f' . $i . '.txt', $text);
             $total = $total + Core\Bytes::length($text);

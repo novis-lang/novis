@@ -23,7 +23,8 @@ class Orders
 }
 
 if (Core\Env::context() == Core\Env::Context::Request) {
-    // The city comes from `?city=`, so it is tainted. A tainted name is allowed in `createForDownload`.
+    // A tainted value is a value that comes from the request. The city comes from `?city=`,
+    // so it is tainted. `createForDownload` accepts a tainted name.
     tainted string $city = Core\Request::queryParameter('city') ?? '';
     Core\Zip\Writer $zip = Core\Zip::createForDownload('orders ' . $city . '.zip');
     $zip->add('orders.csv', Orders::forCity($city));
@@ -31,7 +32,8 @@ if (Core\Env::context() == Core\Env::Context::Request) {
     return;
 }
 
-// `filename` has `_` for each character that is not ASCII. `filename*` has the whole name, encoded as UTF-8.
+// The `Content-Disposition` header has the name twice. `filename*` has the whole name, encoded as UTF-8.
+// `filename` has `_` in place of each character outside plain ASCII, such as `ü`.
 var $download = Core\Test::request(Method::Get, '/orders?city=M%C3%BCnchen');
 echo $download->header('Content-Disposition') ?? 'none', "\n";
 echo Core\Zip::read($download->bytes(), 'orders.csv') as string;

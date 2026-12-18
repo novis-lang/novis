@@ -1,18 +1,18 @@
 Lists the names of the files and folders in a zip archive, in the order the archive stores them.
 
-The archive is checked before any name is returned. If one name is unsafe, the call throws a
-`ParseError` and returns no list. A name is unsafe when it starts at the root, such as
-`/etc/passwd`, or goes up a folder with `..`. A symbolic link, a repeated name and a name inside
-more than 64 folders are unsafe too. Bytes that are not a zip archive also throw a `ParseError`.
+The whole archive is checked first. One unsafe name throws a `ParseError`. A name is unsafe when it
+starts at the root, such as `/etc/passwd`, or goes up a folder with `..`. A symbolic link, a repeated
+name and a name inside more than 64 folders are also unsafe. Bytes that are not a zip archive throw a
+`ParseError` too.
 
-Each name is a `tainted string`, because the person who made the archive chose it.
+Each name is a `tainted string`. Tainted means that the value came from outside the program, so you
+check it before you use it.
 
-The archive can be `bytes`, an open file, an uploaded `Core\Request\Part` or a
-`Core\Request\BodyStream`. A file is read in small pieces. An upload is kept in memory while it is
-read.
+The archive can be `bytes`, an open file, an uploaded file or the request body. An open file is read
+in small pieces. An uploaded file is read into memory as a whole.
 
-**Good to know:** listing reads only the table of contents at the end of the archive. So the time
-depends on the number of files in the archive, not on their size.
+**Good to know:** a zip archive ends with a list of its files, and `entries` reads only this list.
+The time depends on the number of files in the archive. The size of the files does not matter.
 
 To write an archive, use `Core\Zip::createForFile`.
 

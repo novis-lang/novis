@@ -121,9 +121,10 @@ const CREATE_FOR_FILE_DOC: MethodDoc = MethodDoc {
     params: &[
         ParamDoc {
             name: "path",
-            desc: "The file to write. If it exists, `finish` replaces it. The call needs \
-                   `fs.write` for the folder of the file. The temporary file has the same name \
-                   with a random part and `.part` at the end.",
+            desc: "The file to write. If it exists, `finish` replaces it. The program needs \
+                   permission to write in the folder of the file, which is the capability \
+                   `fs.write`. Until `finish`, the archive is in a temporary file in that \
+                   folder. Its name is `$path` with a random part and `.part` at the end.",
             shape: &[],
         },
         ParamDoc {
@@ -188,7 +189,8 @@ const CREATE_FOR_DOWNLOAD_DOC: MethodDoc = MethodDoc {
         },
         ErrorDoc {
             error: "LogicError",
-            desc: "This request already sends a response body as a stream.",
+            desc: "This request already sends its response body in parts. For example, it \
+                   called `createForDownload` or `Core\\Response::startStream` before.",
         },
     ],
 };
@@ -252,18 +254,18 @@ pub(crate) const WRITER: CoreClass = CoreClass {
 
 /// `$writer->add`'s reference card — `rule:core-api/reference-card`.
 const ADD_DOC: MethodDoc = MethodDoc {
-    short: "Adds one file to the archive. The content is read once, from start to end, and each \
-            chunk is compressed and written at once. A folder is created in the archive by a \
-            name that contains it, such as `images/logo.png`.",
+    short: "Adds one file to the archive. The content is read once, from start to end. Each part \
+            is compressed and written right after it is read. The name `images/logo.png` puts \
+            the file in the folder `images`. There is no separate entry for a folder.",
     params: &[
         ParamDoc {
             name: "name",
             desc: "The name of the file in the archive. Use `/` between folders. The name is \
                    checked before anything is written. It must not be empty or start with `/` or \
-                   a drive, and it must not contain `..`, `\\` or more than 64 folders. It must \
-                   not contain a `.` folder, `//` or a control character. It must not end with \
-                   `/` or repeat a name that is already in the archive. A name from \
-                   a user is allowed, because it is checked.",
+                   a drive such as `C:`. It must not contain `..`, `\\` or more than 64 folders. \
+                   It must not contain a `.` folder, `//` or a control character. It must not end \
+                   with `/` or repeat a name that is already in the archive. You can pass a name \
+                   that comes from a user, because these checks apply to it too.",
             shape: &[],
         },
         ParamDoc {
@@ -276,8 +278,9 @@ const ADD_DOC: MethodDoc = MethodDoc {
         ParamDoc {
             name: "level",
             desc: "The compression level of this file, from `0` to `9`. `null` uses the level of \
-                   the writer. Use `0` for a file that is already compressed, such as a JPEG. At \
-                   `0`, a `bytes` value is stored as it is, which an EPUB's `mimetype` file needs.",
+                   the writer. Use `0` for a file that is already compressed, such as a JPEG. \
+                   With `0`, a `bytes` value is stored unchanged. The file `mimetype` in an EPUB \
+                   book must be stored this way.",
             shape: &[],
         },
     ],
@@ -286,9 +289,10 @@ const ADD_DOC: MethodDoc = MethodDoc {
         ErrorDoc {
             error: "RuntimeError",
             desc: "The name is not allowed, or the level is not from `0` to `9`. Nothing was \
-                   written, and you can still add other files. It is also thrown when a loop over \
-                   chunks passes 4 GB. Pass a `Core\\IO\\File` for such a file, because its size \
-                   is known before it is read.",
+                   written, and you can still add other files. It is also thrown when an array \
+                   or a generator gives more than 4 GB. For a file that large, pass an open \
+                   `Core\\IO\\File`. The archive needs the size of such a file before its \
+                   content.",
         },
         ErrorDoc {
             error: "LogicError",
@@ -305,9 +309,9 @@ const ADD_DOC: MethodDoc = MethodDoc {
 
 /// `$writer->finish`'s reference card — `rule:core-api/reference-card`.
 const FINISH_DOC: MethodDoc = MethodDoc {
-    short: "Writes the end of the archive. For `createForFile`, it renames the temporary file to \
-            the path. For `createForDownload`, it ends the download. Call it once, after the last \
-            `add`.",
+    short: "Writes the list of files at the end of the archive. Call it once, after the last \
+            `add`. For `createForFile`, it then renames the temporary file to the `$path` you \
+            passed. For `createForDownload`, it ends the download.",
     params: &[],
     ret: "The size of the archive in bytes.",
     errors: &[

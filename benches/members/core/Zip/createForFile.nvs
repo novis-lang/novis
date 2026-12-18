@@ -13,7 +13,8 @@ class Bench
         uint $total = 0;
         uint $i = 0;
         while ($i < $rounds) {
-            // Chained: each round's file name depends on the last round's total.
+            // The bench runs this code many times. Each run puts the previous run's result
+            // in its file name, so no run can be skipped.
             Core\Zip\Writer $zip = Core\Zip::createForFile(Core\Path::join($folder, 'r' . $i . '-' . $total . '.zip'));
             $zip->add('report.csv', $report);
             $zip->add('notes.txt', $notes);

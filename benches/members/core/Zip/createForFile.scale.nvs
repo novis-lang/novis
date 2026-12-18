@@ -1,6 +1,6 @@
 <?nvs
 // Measures `Core\Zip::createForFile` on an archive with one compressed file, at growing file sizes.
-// Each round writes a new archive file.
+// The loop runs 16 times, and each time it writes a new archive file.
 // bench: start 1024
 // bench: max 16384
 

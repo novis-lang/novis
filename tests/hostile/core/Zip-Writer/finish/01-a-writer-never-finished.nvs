@@ -5,7 +5,7 @@
 
 class Attack
 {
-    // Opens a writer, adds three files, and returns without calling `finish`.
+    // This function opens a writer and adds three files. It returns without calling `finish`.
     public static function abandon(string $path, bytes $data): void
     {
         Core\Zip\Writer $zip = Core\Zip::createForFile($path);
@@ -14,7 +14,7 @@ class Attack
         $zip->add('three.bin', $data);
     }
 
-    // Opens a writer, adds a file, and then adds a name that is not allowed.
+    // This function opens a writer and adds a file. Then it adds a file whose name is not allowed.
     public static function refused(string $path, bytes $data): void
     {
         Core\Zip\Writer $zip = Core\Zip::createForFile($path);
@@ -22,7 +22,7 @@ class Attack
         $zip->add('../escape.bin', $data);
     }
 
-    // Opens `$count` writers, adds one file to each, and returns all of them.
+    // This function opens `$count` writers and adds one file to each. It returns all the writers.
     public static function openMany(string $folder, uint $count, bytes $data): array<Core\Zip\Writer>
     {
         array<Core\Zip\Writer> $open = [];
@@ -36,7 +36,7 @@ class Attack
         return $open;
     }
 
-    // Prints how many files are in the folder.
+    // This function prints how many files are in the folder.
     public static function count(string $step, string $folder): void
     {
         echo $step, ': ', Core\Arr::count(Core\IO::list($folder)), " files in the folder\n";
@@ -46,7 +46,7 @@ class Attack
 string $folder = Core\IO::createTemporaryDirectory();
 bytes $data = Core\Bytes::fill(65536, 7);
 
-// 1. A thousand writers, each in a function that returns without `finish`.
+// 1. Step 1 opens a thousand writers. Each one is in a function that returns without `finish`.
 uint $i = 0;
 while ($i < 1000) {
     Attack::abandon(Core\Path::join($folder, 'archive-' . $i . '.zip'), $data);
@@ -54,7 +54,8 @@ while ($i < 1000) {
 }
 Attack::count('step 1', $folder);
 
-// 2. One variable gets a new writer 500 times. Each old writer is dropped unfinished.
+// 2. Step 2 puts a new writer in the same variable 500 times.
+//    The old writer is then not used anymore, and `finish` was never called on it.
 Core\Zip\Writer $zip = Core\Zip::createForFile(Core\Path::join($folder, 'reused.zip'));
 $i = 0;
 while ($i < 500) {
@@ -66,8 +67,8 @@ $zip = Core\Zip::createForFile(Core\Path::join($folder, 'last.zip'));
 $zip->finish();
 Attack::count('step 2', $folder);
 
-// 3. A finished archive, and then a writer to the same path that is never finished.
-//    The first archive must stay as it was.
+// 3. Step 3 finishes an archive. Then it opens a second writer to the same path and never finishes it.
+//    The first archive should stay unchanged.
 string $kept = Core\Path::join($folder, 'kept.zip');
 Core\Zip\Writer $first = Core\Zip::createForFile($kept);
 $first->add('note.txt', 'the first archive' as bytes);
@@ -76,7 +77,7 @@ Attack::abandon($kept, $data);
 echo 'step 3: ', Core\IO::size($kept) == $size ? 'the first archive is unchanged' : 'the first archive changed', "\n";
 Attack::count('step 3', $folder);
 
-// 4. A writer whose `add` throws on a name, and is then dropped.
+// 4. Step 4 opens writers whose `add` throws an error on a name. No variable keeps these writers.
 //    The error is caught, so the steps after it still run.
 $i = 0;
 while ($i < 200) {
@@ -88,7 +89,8 @@ while ($i < 200) {
 }
 Attack::count('step 4', $folder);
 
-// 5. Two hundred writers kept in an array, and then the array is emptied.
+// 5. Step 5 puts two hundred open writers in an array.
+//    Then it sets the array to an empty array, so no variable has the writers.
 array<Core\Zip\Writer> $open = Attack::openMany($folder, 200, $data);
 echo 'step 5: ', Core\Arr::count(Core\IO::list($folder)), " files while the writers are open\n";
 $open = [];

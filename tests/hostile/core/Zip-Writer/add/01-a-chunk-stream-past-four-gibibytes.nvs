@@ -6,7 +6,7 @@
 
 class Feed
 {
-    // Gives the same block `$count` times.
+    // This generator gives the bytes in `$block` `$count` times.
     public static function chunks(bytes $block, uint $count): Iterator<bytes>
     {
         uint $n = 0;
@@ -20,8 +20,8 @@ class Feed
 string $folder = Core\IO::createTemporaryDirectory();
 bytes $block = Core\Bytes::fill(1048576, 65);
 
-// 1. A name with `..` and a level of 10. Each `add` throws a `RuntimeError`,
-//    which is caught so the next step runs.
+// 1. Step 1 adds a file whose name contains `..`, and a file at level 10. Both are not allowed.
+//    Each `add` throws a `RuntimeError`, which is caught so the next step runs.
 Core\Zip\Writer $zip = Core\Zip::createForFile(Core\Path::join($folder, 'big.zip'), 1);
 try {
     $zip->add('../outside.txt', $block);
@@ -36,8 +36,8 @@ try {
     echo "step 1b stopped the level\n";
 }
 
-// 2. 4097 chunks of 1 MiB, one more than 4 GiB. `add` should throw a
-//    `RuntimeError`, which is caught. This takes several seconds.
+// 2. Step 2 adds one file from 4097 parts of 1 MiB each. That is 1 MiB more than 4 GiB.
+//    `add` should throw a `RuntimeError`, which is caught. This takes several seconds.
 uint $before = Core\Budget::memoryPeak();
 try {
     $zip->add('big.bin', Feed::chunks($block, 4097));
@@ -47,7 +47,8 @@ try {
 }
 echo 'step 2 used ', Core\Budget::memoryPeak() > $before + 16777216 ? 'more than 16 MiB more' : 'no more memory', "\n";
 
-// 3. One more file after the failed one. `add` throws an error, which is caught.
+// 3. Step 3 adds one more file after the failed `add`. A failed `add` stops the writer,
+//    so this `add` throws a `LogicError`, which is caught.
 try {
     $zip->add('after.txt', 'one more' as bytes);
     echo "step 3 added a file after the failure\n";
@@ -58,8 +59,8 @@ try {
 }
 echo 'step 3 left ', Core\Arr::count(Core\IO::list($folder)), " files in the folder\n";
 
-// 4. A new archive with 100000 small files, more than the 65535 an old zip
-//    file can count. The archive should list every one of them.
+// 4. Step 4 writes a new archive with 100000 small files. The classic zip format counts at most
+//    65535 files. Above that, the writer uses the zip64 format. The archive should list every file.
 string $many = Core\Path::join($folder, 'many.zip');
 Core\Zip\Writer $list = Core\Zip::createForFile($many, 1);
 uint $i = 0;

@@ -5,8 +5,8 @@ string $path = Core\Path::join(Core\IO::createTemporaryDirectory(), 'invoices.zi
 Core\Zip\Writer $zip = Core\Zip::createForFile($path);
 $zip->add('invoices/2024-001.pdf', 'invoice one' as bytes);
 
-// `add` checks each name before it writes anything. A name with `..` throws a `RuntimeError`,
-// and so does a name already in the archive. This prints the message of each error.
+// `add` checks each name before it writes anything. A name with `..` throws a `RuntimeError`.
+// A name that is already in the archive also throws one. This prints the message of each error.
 array<string> $names = ['invoices/../../config.php', 'invoices/2024-001.pdf', 'invoices/2024-002.pdf'];
 foreach ($names as string $name) {
     try {

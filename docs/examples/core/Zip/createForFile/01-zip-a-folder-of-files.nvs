@@ -11,7 +11,8 @@ Core\IO::write(Core\Path::join($reports, 'notes.txt'), "Sales went up in Februar
 string $path = Core\Path::join(Core\IO::createTemporaryDirectory(), 'reports.zip');
 Core\Zip\Writer $zip = Core\Zip::createForFile($path);
 
-// `add` reads each open file and writes it into the folder `reports/` of the archive.
+// This loop opens each report with `Core\IO::open`. `add` reads the report and
+// writes its content into the archive, in the folder `reports/`.
 array<string> $names = Core\Arr::sort(Core\IO::list($reports));
 foreach ($names as string $name) {
     Core\IO\File $file = Core\IO::open(Core\Path::join($reports, $name), Core\IO::FileMode::Read);

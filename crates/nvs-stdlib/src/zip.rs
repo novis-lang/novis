@@ -1,9 +1,9 @@
 //! `Core\Zip` — the archive class: what an archive is allowed to
 //! contain, decided when it is *read* and not when a program gets around to
-//! writing it somewhere. This module reads. How an archive is written, as a
-//! stream to a file or to the browser through the same name predicate the
-//! reader judges with, is `rule:core-classes/zip-is-written-as-a-stream`, a
-//! designed rule whose writer goal `zip-writer` builds beside this reader.
+//! writing it somewhere. This module reads. `write.rs` beside it writes an
+//! archive as a stream to a file or to the browser, through the same name
+//! predicate the reader judges with
+//! (`rule:core-classes/zip-is-written-as-a-stream`).
 //!
 //! **Why this is Tier 0 rather than an extension.** A `../` entry, an
 //! absolute-path entry and a symlink entry are the three ways an archive

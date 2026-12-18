@@ -648,10 +648,10 @@
     "Core\\Command::run": "9bf083ce4ba70270"
   },
   "docs/examples/core/Compress/compress/about.md": {
-    "Core\\Compress::compress": "b8b4c8a77870bb01"
+    "Core\\Compress::compress": "ff5528e06a048b98"
   },
   "docs/examples/core/Compress/compressor/about.md": {
-    "Core\\Compress::compressor": "db2a45a834d11af0"
+    "Core\\Compress::compressor": "98718933ea4811a7"
   },
   "docs/examples/core/Compress/decompress/about.md": {
     "Core\\Compress::decompress": "ec3ad27eb6011442"
@@ -2844,7 +2844,7 @@
     "Core\\Response::setStatus": "fa8659a32f7c98ac"
   },
   "docs/examples/core/Response/startStream/about.md": {
-    "Core\\Response::startStream": "a0ff86a9fbf5eaf6"
+    "Core\\Response::startStream": "0c379e45b126e611"
   },
   "docs/examples/core/Response-Stream/end/about.md": {
     "Core\\Response\\Stream::end": "31955665c0ae58b8"
@@ -4005,10 +4005,10 @@
     "Core\\Xml\\Writer::writeText": "20ddba6f897dadb7"
   },
   "docs/examples/core/Zip/createForDownload/about.md": {
-    "Core\\Zip::createForDownload": "c782f6a4a4c2a22f"
+    "Core\\Zip::createForDownload": "8c9f78026efc6aed"
   },
   "docs/examples/core/Zip/createForFile/about.md": {
-    "Core\\Zip::createForFile": "c509e0f6d605a0f7"
+    "Core\\Zip::createForFile": "f537e850562c9be8"
   },
   "docs/examples/core/Zip/entries/about.md": {
     "Core\\Zip::entries": "17b04a376ff13ffb"
@@ -4017,16 +4017,16 @@
     "Core\\Zip::extract": "c258ad8058fd9db4"
   },
   "docs/examples/core/Zip/read/about.md": {
-    "Core\\Zip::read": "4b08bbdcec1f1f6b"
+    "Core\\Zip::read": "501f4e64a1996b88"
   },
   "docs/examples/core/Zip/stream/about.md": {
     "Core\\Zip::stream": "97d7486cd47bb2b4"
   },
   "docs/examples/core/Zip-Writer/add/about.md": {
-    "Core\\Zip\\Writer::add": "be9939a16f981bc5"
+    "Core\\Zip\\Writer::add": "a2517300bc2879cc"
   },
   "docs/examples/core/Zip-Writer/finish/about.md": {
-    "Core\\Zip\\Writer::finish": "a7ec6c7fcbbd9daa"
+    "Core\\Zip\\Writer::finish": "23dd4121354511fc"
   },
   "docs/examples/lang/attributes/an-attribute-is-an-anonymous-object-attached-to-a-declaration/about.md": {
     "lang:attributes/an-attribute-is-an-anonymous-object-attached-to-a-declaration": "6c3d2ddd665398ad"
@@ -4872,7 +4872,7 @@
     "Novis\\Spreadsheet\\Workbook::addSheet": "a126a747ded715f1"
   },
   "docs/examples/novis/Spreadsheet-Workbook/createForDownload/about.md": {
-    "Novis\\Spreadsheet\\Workbook::createForDownload": "cedbe8b34deabbb5"
+    "Novis\\Spreadsheet\\Workbook::createForDownload": "abe1d2c38229cf1f"
   },
   "docs/examples/novis/Spreadsheet-Workbook/createForFile/about.md": {
     "Novis\\Spreadsheet\\Workbook::createForFile": "b95395941002d55a"
@@ -4887,7 +4887,7 @@
     "Novis\\Spreadsheet\\Workbook::defineName": "e562a9ee5c8f4dc9"
   },
   "docs/examples/novis/Spreadsheet-Workbook/finish/about.md": {
-    "Novis\\Spreadsheet\\Workbook::finish": "a592367068617ac3"
+    "Novis\\Spreadsheet\\Workbook::finish": "f9e83dc3c1eb1935"
   },
   "docs/examples/novis/Spreadsheet-Workbook/fromRows/about.md": {
     "Novis\\Spreadsheet\\Workbook::fromRows": "f18ca45ce24e7c0e"
@@ -6059,10 +6059,10 @@
     "Core\\Compress::Codec": "27608f9e67143c75"
   },
   "help:Core\\Compress::compress": {
-    "Core\\Compress::compress": "78289b18256d9433"
+    "Core\\Compress::compress": "07d18e9efc460a73"
   },
   "help:Core\\Compress::compressor": {
-    "Core\\Compress::compressor": "487f442d5d7919ef"
+    "Core\\Compress::compressor": "647f5921591bdd64"
   },
   "help:Core\\Compress::decompress": {
     "Core\\Compress::decompress": "e8389725f5ccdf40"
@@ -8363,7 +8363,7 @@
     "Core\\Response::setStatus": "c6558db5196b9733"
   },
   "help:Core\\Response::startStream": {
-    "Core\\Response::startStream": "73d4c82e563bf9db"
+    "Core\\Response::startStream": "e01f74ddd80c2e2a"
   },
   "help:Core\\Response\\Stream::end": {
     "Core\\Response\\Stream::end": "50b58eebb04a99c2"
@@ -9557,28 +9557,28 @@
     "Core\\Xml\\Writer::writeText": "d4eb2370066067fe"
   },
   "help:Core\\Zip::createForDownload": {
-    "Core\\Zip::createForDownload": "9fbb373b805e5c2c"
+    "Core\\Zip::createForDownload": "21f4b7fc7b5fdbb6"
   },
   "help:Core\\Zip::createForFile": {
-    "Core\\Zip::createForFile": "64c4154471823def"
+    "Core\\Zip::createForFile": "0998fa6a3c94dda2"
   },
   "help:Core\\Zip::entries": {
-    "Core\\Zip::entries": "597ba428d323e7fb"
+    "Core\\Zip::entries": "d9ad62d087ea7302"
   },
   "help:Core\\Zip::extract": {
-    "Core\\Zip::extract": "af566e9c0f3647e1"
+    "Core\\Zip::extract": "1403d5976e29bbf7"
   },
   "help:Core\\Zip::read": {
-    "Core\\Zip::read": "1ba8bb023fc97600"
+    "Core\\Zip::read": "36f78b0d53ea06d6"
   },
   "help:Core\\Zip::stream": {
     "Core\\Zip::stream": "954179ce5e26c829"
   },
   "help:Core\\Zip\\Writer::add": {
-    "Core\\Zip\\Writer::add": "004984eda7f82207"
+    "Core\\Zip\\Writer::add": "058b32f332b51170"
   },
   "help:Core\\Zip\\Writer::finish": {
-    "Core\\Zip\\Writer::finish": "60be5d174d7dd5e1"
+    "Core\\Zip\\Writer::finish": "d2a43132cd8938a3"
   },
   "help:directive:app": {
     "directive:app": "c9d1756a038d8094"
@@ -10349,7 +10349,7 @@
     "Novis\\Spreadsheet\\Workbook::addSheet": "d23f5910762074ad"
   },
   "help:Novis\\Spreadsheet\\Workbook::createForDownload": {
-    "Novis\\Spreadsheet\\Workbook::createForDownload": "c808df36189db8e9"
+    "Novis\\Spreadsheet\\Workbook::createForDownload": "b8a4bea103f92b05"
   },
   "help:Novis\\Spreadsheet\\Workbook::createForFile": {
     "Novis\\Spreadsheet\\Workbook::createForFile": "38b031f2d5b39986"
@@ -10364,7 +10364,7 @@
     "Novis\\Spreadsheet\\Workbook::defineName": "53fb7a5a1f687cfb"
   },
   "help:Novis\\Spreadsheet\\Workbook::finish": {
-    "Novis\\Spreadsheet\\Workbook::finish": "aeb546f5ce3d4874"
+    "Novis\\Spreadsheet\\Workbook::finish": "5469229c703a3e30"
   },
   "help:Novis\\Spreadsheet\\Workbook::fromRows": {
     "Novis\\Spreadsheet\\Workbook::fromRows": "7065f09c4faebe9b"

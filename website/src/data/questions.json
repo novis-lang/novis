@@ -3783,24 +3783,25 @@
   },
   "/reference/core/compress/compress/": {
     "feature": "Core\\Compress::compress",
-    "hash": "7fc561aec7c5d237",
+    "hash": "b6523980d10c25d3",
     "questions": [
       "How do I gzip a string?",
       "Compress data before sending it over the network",
       "Make data smaller with brotli or zstd",
       "Compress a large file without loading it into memory",
       "Gzip an uploaded file before storing it",
-      "Create a zlib or deflate compressed block"
+      "Set the gzip or brotli compression level"
     ]
   },
   "/reference/core/compress/compressor/": {
     "feature": "Core\\Compress::compressor",
-    "hash": "692dee26e887c59f",
+    "hash": "61f9a9d50ec3e93e",
     "questions": [
       "How do I compress data that arrives in chunks?",
       "Start a streaming gzip compression",
       "Compress a large file piece by piece",
-      "Incremental compression for data I do not have all at once"
+      "Incremental compression for data I do not have all at once",
+      "Choose a compression level for a streaming compression"
     ]
   },
   "/reference/core/compress/decompress/": {
@@ -19428,18 +19429,41 @@
   },
   "/reference/core/zip/": {
     "feature": "Core\\Zip",
-    "hash": "814bcfdbfb702f46",
+    "hash": "30bc7b7d1fbb5814",
     "questions": [
       "How do I work with zip files?",
       "Open a zip archive safely",
       "Protect against unsafe paths in uploaded archives",
       "Handle zip uploads from users",
-      "Read a large file from a zip without loading it into memory"
+      "Read a large file from a zip without loading it into memory",
+      "Create a zip file or send one as a download"
+    ]
+  },
+  "/reference/core/zip/createfordownload/": {
+    "feature": "Core\\Zip::createForDownload",
+    "hash": "e854022d5d3d5b5a",
+    "questions": [
+      "How do I let a user download several files as one zip?",
+      "Send a zip to the browser without creating a file on disk",
+      "Use a file name with umlauts or emoji for a zip download",
+      "Why is my zip download cut off?",
+      "Is a file name from a user safe in Content-Disposition?"
+    ]
+  },
+  "/reference/core/zip/createforfile/": {
+    "feature": "Core\\Zip::createForFile",
+    "hash": "e7e0d676c4002dcc",
+    "questions": [
+      "How do I create a zip file?",
+      "Zip a folder of files",
+      "Create a zip archive larger than the memory limit",
+      "Set the compression level of a zip archive",
+      "What happens to a zip file when my program stops too early?"
     ]
   },
   "/reference/core/zip/entries/": {
     "feature": "Core\\Zip::entries",
-    "hash": "66f9ebfa61db4a12",
+    "hash": "8790dc7eb5346912",
     "questions": [
       "How do I list the files in a zip archive?",
       "See what is inside a zip without unpacking it",
@@ -19450,7 +19474,7 @@
   },
   "/reference/core/zip/extract/": {
     "feature": "Core\\Zip::extract",
-    "hash": "7305f35f3a8d2d24",
+    "hash": "426d8069f6ee6078",
     "questions": [
       "How do I unzip an archive into a folder?",
       "Unpack all files from a zip upload",
@@ -19462,7 +19486,7 @@
   },
   "/reference/core/zip/read/": {
     "feature": "Core\\Zip::read",
-    "hash": "d7501e390f95fadf",
+    "hash": "d79ff643c6d2dc5d",
     "questions": [
       "How do I get one file out of a zip archive?",
       "Read a single file from a zip in memory",
@@ -19491,6 +19515,38 @@
       "Use foreach on the chunks of a file in a zip",
       "Object for reading a zip file one chunk at a time",
       "Zip file content that is never fully in memory"
+    ]
+  },
+  "/reference/core/zip-writer/": {
+    "feature": "Core\\Zip\\Writer",
+    "hash": "8190871558070ee3",
+    "questions": [
+      "What type does Core\\Zip::createForFile return?",
+      "Object for writing a zip archive one file at a time",
+      "Write a large zip without holding it in memory",
+      "Which methods do I call to build a zip archive?"
+    ]
+  },
+  "/reference/core/zip-writer/add/": {
+    "feature": "Core\\Zip\\Writer::add",
+    "hash": "53850b3139ff524f",
+    "questions": [
+      "How do I add a file to a zip archive?",
+      "Put a file into a folder inside a zip",
+      "Write a CSV export into a zip from a generator",
+      "Add a JPEG to a zip without compressing it",
+      "Add a file larger than 4 GB to a zip",
+      "Why does adding a file name with ../ throw an error?"
+    ]
+  },
+  "/reference/core/zip-writer/finish/": {
+    "feature": "Core\\Zip\\Writer::finish",
+    "hash": "ec911ac71a4bd34b",
+    "questions": [
+      "How do I close a zip archive after adding all files?",
+      "Get the size of the zip I just created",
+      "Why is there no zip file at my path?",
+      "Can I add a file to a zip after finish?"
     ]
   },
   "/reference/types/api-keyin/": {

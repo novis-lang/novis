@@ -11,7 +11,7 @@ $zip->finish();
 Core\IO\File $file = Core\IO::open($path, Core\IO::FileMode::Read);
 
 // `Core\Zip::read` takes the open file and returns one file's content, decompressed.
-// This prints 37, the size of `readme.txt` in bytes.
+// This prints 37, the size of `readme.txt` in bytes after it is decompressed.
 tainted bytes $readme = Core\Zip::read($file, 'readme.txt');
 echo Core\Bytes::length($readme), "\n";
 

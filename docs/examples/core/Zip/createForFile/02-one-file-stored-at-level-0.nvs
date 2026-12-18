@@ -2,7 +2,7 @@
 // Shows how to set the compression level for the whole archive and for one file.
 
 // A photo is already compressed, so compressing it again only costs time.
-// These bytes are the start of a JPEG file, repeated to make the file larger.
+// These are the first bytes of a JPEG photo. They are repeated to make the photo larger.
 bytes $photo = Core\Bytes::repeat(Core\Encoding::fromHex('ffd8ffe000104a46494600010100000100010000'), 200);
 string $text = Core\Str::repeat("Order 1001 was shipped on Monday.\n", 200);
 
@@ -11,12 +11,12 @@ string $path = Core\Path::join(Core\IO::createTemporaryDirectory(), 'order-1001.
 Core\Zip\Writer $zip = Core\Zip::createForFile($path, 9);
 $zip->add('shipping-note.txt', $text as bytes);
 
-// The third argument of `add` sets the level of one file. Level 0 stores the photo as it is.
+// The third argument of `add` sets the level of one file. Level 0 adds the photo without compressing it.
 $zip->add('photo.jpg', $photo, 0);
 uint $size = $zip->finish();
 
-// The text has 6800 bytes and the photo has 4000. This prints 4353 bytes.
-// The photo is stored whole, and the text is compressed to a small part of its size.
+// The text has 6800 bytes and the photo has 4000 bytes. The photo keeps all 4000 bytes
+// in the archive. The text is compressed to very few bytes. So the archive has 4353 bytes.
 echo 'archive: ', $size, " bytes\n";
 
 // Both files read back unchanged.

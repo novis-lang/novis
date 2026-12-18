@@ -6,8 +6,8 @@ string $log = Core\Path::join($folder, 'server.log');
 Core\IO::write($log, Core\Str::repeat("GET /index.html 200\n", 50000));
 string $path = Core\Path::join($folder, 'logs.zip');
 
-// `add` reads the open file in chunks and compresses each chunk at once.
-// Only one chunk is in memory at a time.
+// `add` reads the open file in parts of a fixed size. It compresses each part right after it reads it.
+// Only one part is in memory at a time.
 Core\Zip\Writer $zip = Core\Zip::createForFile($path);
 Core\IO\File $file = Core\IO::open($log, Core\IO::FileMode::Read);
 $zip->add('logs/server.log', $file);

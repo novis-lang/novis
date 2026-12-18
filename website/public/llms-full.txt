@@ -199,6 +199,7 @@ Conventions the whole file uses:
 | [`Core\Mime`](#core-core-mime) |  |
 | [`Core\Zip`](#core-core-zip) |  |
 | [`Core\Zip\Chunks`](#core-core-zip-chunks) |  |
+| [`Core\Zip\Writer`](#core-core-zip-writer) |  |
 | [`Core\Http`](#core-core-http) |  |
 | [`Core\Http\Target`](#core-core-http-target) | A URL that `Core\Http::allowUrl` checked, with the addresses it may connect to. Pass it to a `Core\Http\Client` method in place of a URL that came from a user |
 | [`Core\Http\Identity`](#core-core-http-identity) |  |
@@ -54195,16 +54196,16 @@ Keywords: compress, decompress, compressor, decompressor
 
 | Member | Signature |
 |---|---|
-| [`Core\Compress::compress`](#core-core-compress-compress) | `compress(Core\Bytes::Source\|string\|Core\Bytes::Chunks $data, Core\Compress::Codec $codec): bytes` |
+| [`Core\Compress::compress`](#core-core-compress-compress) | `compress(Core\Bytes::Source\|string\|Core\Bytes::Chunks $data, Core\Compress::Codec $codec, ?uint $level = null): bytes` |
 | [`Core\Compress::decompress`](#core-core-compress-decompress) | `decompress(Core\Bytes::Source\|Core\Bytes::Chunks $data, Core\Compress::Codec $codec, uint $maxBytes = 67108864, uint $maxRatio = 1000): bytes` |
-| [`Core\Compress::compressor`](#core-core-compress-compressor) | `compressor(Core\Compress::Codec $codec): Core\Compress\Compressor` |
+| [`Core\Compress::compressor`](#core-core-compress-compressor) | `compressor(Core\Compress::Codec $codec, ?uint $level = null): Core\Compress\Compressor` |
 | [`Core\Compress::decompressor`](#core-core-compress-decompressor) | `decompressor(Core\Compress::Codec $codec, uint $maxBytes = 67108864, uint $maxRatio = 1000): Core\Compress\Decompressor` |
 
 <a id="core-core-compress-compress"></a>
 #### `Core\Compress::compress`
 
 ```nvs skip
-Core\Compress::compress(Core\Bytes::Source|string|Core\Bytes::Chunks $data, Core\Compress::Codec $codec): bytes
+Core\Compress::compress(Core\Bytes::Source|string|Core\Bytes::Chunks $data, Core\Compress::Codec $codec, ?uint $level = null): bytes
 ```
 
 Compresses `$data` in the format `$codec`. The format is a case of `Core\Compress::Codec`.
@@ -54213,8 +54214,11 @@ Compresses `$data` in the format `$codec`. The format is a case of `Core\Compres
 |---|---|---|
 | `$data` | `Core\Bytes::Source\|string\|Core\Bytes::Chunks` | The data to compress: `bytes`, a `string`, an open `Core\IO\File`, an uploaded file, the request body, or the pieces of a loop. A `string` is read as its UTF-8 bytes. |
 | `$codec` | `Core\Compress::Codec` | The format to write. Use `Core\Compress::Codec::Gzip` when you send the result over a network. |
+| `$level` | `?uint` (default `null`) | The compression level, as the codec's own tools number it. `Gzip`, `Zlib` and `Deflate` take `0` to `9`, as in `gzip -9`. `Brotli` takes `0` to `11`. `Zstd` takes `1`. A higher level makes smaller output and takes longer. `null` uses the default: `6` for `Gzip`, `Zlib` and `Deflate`, `5` for `Brotli` and `1` for `Zstd`. |
 
-**Returns** `bytes` — The compressed data, as `bytes`. Compressing has no size limit, because the output is never much larger than the input.
+**Returns** `bytes` — The compressed data, as `bytes`. There is no size limit on the output. Compressed data is never much larger than the input.
+
+**Throws** `RuntimeError` — `$level` is outside the range of `$codec`. The message names the range.
 
 <a id="core-core-compress-decompress"></a>
 #### `Core\Compress::decompress`
@@ -54240,16 +54244,19 @@ Decompresses `$data` from the format `$codec`. **The output has a size limit tha
 #### `Core\Compress::compressor`
 
 ```nvs skip
-Core\Compress::compressor(Core\Compress::Codec $codec): Core\Compress\Compressor
+Core\Compress::compressor(Core\Compress::Codec $codec, ?uint $level = null): Core\Compress\Compressor
 ```
 
 Starts a compression in the format `$codec` that you feed in parts. It returns a `Core\Compress\Compressor`. Call `add` to add data and `finish` to get the result.
 
 | Parameter | Type | Meaning |
 |---|---|---|
-| `$codec` | `Core\Compress::Codec` | The format to write, any `Core\Compress::Codec` case. It cannot change while the stream is open, because one compressed result has one format. |
+| `$codec` | `Core\Compress::Codec` | The format to write, any `Core\Compress::Codec` case. All data you add is written in this one format. |
+| `$level` | `?uint` (default `null`) | The compression level, as the codec's own tools number it. `Gzip`, `Zlib` and `Deflate` take `0` to `9`, as in `gzip -9`. `Brotli` takes `0` to `11`. `Zstd` takes `1`. A higher level makes smaller output and takes longer. `null` uses the default: `6` for `Gzip`, `Zlib` and `Deflate`, `5` for `Brotli` and `1` for `Zstd`. |
 
-**Returns** `Core\Compress\Compressor` — A new, open stream with no data in it yet.
+**Returns** `Core\Compress\Compressor` — A new, open stream with no data in it yet. `finish` compresses at the level you give here.
+
+**Throws** `RuntimeError` — `$level` is outside the range of `$codec`. The message names the range.
 
 <a id="core-core-compress-decompressor"></a>
 #### `Core\Compress::decompressor`
@@ -54393,7 +54400,7 @@ Returns the IANA media type of `$type`, for a `Content-Type` header or a stored 
 <a id="core-core-zip"></a>
 ### `Core\Zip`
 
-Keywords: entries, read, stream, extract
+Keywords: entries, read, stream, extract, createForFile, createForDownload
 
 | Member | Signature |
 |---|---|
@@ -54401,6 +54408,8 @@ Keywords: entries, read, stream, extract
 | [`Core\Zip::read`](#core-core-zip-read) | `read(Core\Bytes::Source $archive, string $name, uint $maxBytes = 67108864, uint $maxRatio = 1000): tainted bytes` |
 | [`Core\Zip::stream`](#core-core-zip-stream) | `stream(Core\Bytes::Source $archive, string $name, uint $maxBytes = 1073741824, uint $maxRatio = 1000): Core\Zip\Chunks` |
 | [`Core\Zip::extract`](#core-core-zip-extract) | `extract(Core\Bytes::Source $archive, string $destination, uint $maxBytes = 1073741824, uint $maxRatio = 1000): uint` |
+| [`Core\Zip::createForFile`](#core-core-zip-createforfile) | `createForFile(string $path, uint $level = 6): Core\Zip\Writer` |
+| [`Core\Zip::createForDownload`](#core-core-zip-createfordownload) | `createForDownload(string $name, uint $level = 6): Core\Zip\Writer` |
 
 <a id="core-core-zip-entries"></a>
 #### `Core\Zip::entries`
@@ -54479,6 +54488,42 @@ Writes the entries of an archive under `$destination` and returns how many files
 
 **Throws** `ParseError` — Every case where `Core\Zip::entries` throws. It is also thrown for a wrong CRC-32, or for output above either limit, per entry or for the whole archive. No file is left under the name of the entry that failed, and no `.part` file is left.; `RuntimeError` — `fs.read` or `fs.write` is not granted for the destination. It is also thrown when a directory inside it points outside it. This happens when somebody creates a link while the files are written.; `IOError` — Creating or writing a file failed. A file with the name of an entry may already exist, because `extract` never overwrites a file. Or the disk failed. An unsafe archive throws a `ParseError`, and a missing permission throws a `RuntimeError`. The files of the entries written before the failure stay.
 
+<a id="core-core-zip-createforfile"></a>
+#### `Core\Zip::createForFile`
+
+```nvs skip
+Core\Zip::createForFile(string $path, uint $level = 6): Core\Zip\Writer
+```
+
+Starts a zip archive that is written to the file `$path`. Add each file with `add`, and call `finish` at the end. The archive is written to a temporary file in the same folder, and `finish` renames it to `$path`.
+
+| Parameter | Type | Meaning |
+|---|---|---|
+| `$path` | `string` (sink) | The file to write. If it exists, `finish` replaces it. The program needs permission to write in the folder of the file, which is the capability `fs.write`. Until `finish`, the archive is in a temporary file in that folder. Its name is `$path` with a random part and `.part` at the end. |
+| `$level` | `uint` (default `6`) | The compression level of every file, from `0` to `9`. `1` is the fastest, `9` gives the smallest archive, and `0` does not compress. These are the levels of `gzip`. `add` can set another level for one file. |
+
+**Returns** `Core\Zip\Writer` — The writer. Nothing is in the archive until you call `add`.
+
+**Throws** `RuntimeError` — `fs.write` is not granted for the path, or the level is not from `0` to `9`.; `IOError` — The temporary file cannot be created. For example, the folder does not exist.
+
+<a id="core-core-zip-createfordownload"></a>
+#### `Core\Zip::createForDownload`
+
+```nvs skip
+Core\Zip::createForDownload(string $name, uint $level = 6): Core\Zip\Writer
+```
+
+Starts a zip archive that is sent to the browser as a download. The headers are sent at once, and each file is sent while `add` compresses it. Call `finish` at the end. If the program stops before `finish`, the download is cut off and the error log names it.
+
+| Parameter | Type | Meaning |
+|---|---|---|
+| `$name` | `string` (neutral) | The file name the browser saves the download as, such as `photos.zip`. It is sent in the `Content-Disposition` header, and any character is allowed. |
+| `$level` | `uint` (default `6`) | The compression level of every file, from `0` to `9`. `1` is the fastest, `9` gives the smallest archive, and `0` does not compress. These are the levels of `gzip`. `add` can set another level for one file. |
+
+**Returns** `Core\Zip\Writer` — The writer. The response has the type `application/zip`, and its body is empty until you call `add`.
+
+**Throws** `RuntimeError` — The level is not from `0` to `9`.; `LogicError` — This request already sends its response body in parts. For example, it called `createForDownload` or `Core\Response::startStream` before.
+
 <a id="core-core-zip-chunks"></a>
 ### `Core\Zip\Chunks`
 
@@ -54486,6 +54531,48 @@ Keywords:
 
 | Member | Signature |
 |---|---|
+
+<a id="core-core-zip-writer"></a>
+### `Core\Zip\Writer`
+
+Keywords: add, finish
+
+| Member | Signature |
+|---|---|
+| [`Core\Zip\Writer->add`](#core-core-zip-writer-add) | `add(string $name, Core\Bytes::Source\|Core\Bytes::Chunks $content, ?uint $level = null): void` |
+| [`Core\Zip\Writer->finish`](#core-core-zip-writer-finish) | `finish(): uint` |
+
+<a id="core-core-zip-writer-add"></a>
+#### `Core\Zip\Writer->add`
+
+```nvs skip
+$writer->add(string $name, Core\Bytes::Source|Core\Bytes::Chunks $content, ?uint $level = null): void
+```
+
+Adds one file to the archive. The content is read once, from start to end. Each part is compressed and written right after it is read. The name `images/logo.png` puts the file in the folder `images`. There is no separate entry for a folder.
+
+| Parameter | Type | Meaning |
+|---|---|---|
+| `$name` | `string` (neutral) | The name of the file in the archive. Use `/` between folders. The name is checked before anything is written. It must not be empty or start with `/` or a drive such as `C:`. It must not contain `..`, `\` or more than 64 folders. It must not contain a `.` folder, `//` or a control character. It must not end with `/` or repeat a name that is already in the archive. You can pass a name that comes from a user, because these checks apply to it too. |
+| `$content` | `Core\Bytes::Source\|Core\Bytes::Chunks` (neutral) | The content of the file. It can be `bytes`, an open `Core\IO\File`, an uploaded `Core\Request\Part`, the `Core\Request\BodyStream`, or any loop over `bytes` values, such as an array or a generator. |
+| `$level` | `?uint` (default `null`) | The compression level of this file, from `0` to `9`. `null` uses the level of the writer. Use `0` for a file that is already compressed, such as a JPEG. With `0`, a `bytes` value is stored unchanged. The file `mimetype` in an EPUB book must be stored this way. |
+
+**Returns** `void` — Nothing.
+
+**Throws** `RuntimeError` — The name is not allowed, or the level is not from `0` to `9`. Nothing was written, and you can still add other files. It is also thrown when an array or a generator gives more than 4 GB. For a file that large, pass an open `Core\IO\File`. The archive needs the size of such a file before its content.; `LogicError` — `finish` was already called, or an earlier call failed.; `IOError` — Writing the archive failed. The temporary file is deleted, and the writer throws a `LogicError` for every later call. A download is cut off when the request ends.
+
+<a id="core-core-zip-writer-finish"></a>
+#### `Core\Zip\Writer->finish`
+
+```nvs skip
+$writer->finish(): uint
+```
+
+Writes the list of files at the end of the archive. Call it once, after the last `add`. For `createForFile`, it then renames the temporary file to the `$path` you passed. For `createForDownload`, it ends the download.
+
+**Returns** `uint` — The size of the archive in bytes.
+
+**Throws** `LogicError` — `finish` was already called, or an earlier call failed.; `IOError` — Writing or renaming the file failed. The temporary file is deleted, and the file at the path is not changed.
 
 <a id="core-core-http"></a>
 ### `Core\Http`

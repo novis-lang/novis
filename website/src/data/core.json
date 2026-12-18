@@ -6445,7 +6445,7 @@
           "static": true,
           "receiver": null,
           "generics": null,
-          "signature": "compress(Core\\Bytes::Source|string|Core\\Bytes::Chunks $data, Core\\Compress::Codec $codec): bytes",
+          "signature": "compress(Core\\Bytes::Source|string|Core\\Bytes::Chunks $data, Core\\Compress::Codec $codec, ?uint $level = null): bytes",
           "params": [
             {
               "kind": "param",
@@ -6462,6 +6462,14 @@
               "default": null,
               "optional": false,
               "variadic": false
+            },
+            {
+              "kind": "param",
+              "name": "level",
+              "type": "?uint",
+              "default": "null",
+              "optional": true,
+              "variadic": false
             }
           ],
           "options": [],
@@ -6476,9 +6484,19 @@
               {
                 "name": "codec",
                 "descHtml": "The format to write. Use <code>Core\\Compress::Codec::Gzip</code> when you send the result over a network."
+              },
+              {
+                "name": "level",
+                "descHtml": "The compression level, as the codec's own tools number it. <code>Gzip</code>, <code>Zlib</code> and <code>Deflate</code> take <code>0</code> to <code>9</code>, as in <code>gzip -9</code>. <code>Brotli</code> takes <code>0</code> to <code>11</code>. <code>Zstd</code> takes <code>1</code>. A higher level makes smaller output and takes longer. <code>null</code> uses the default: <code>6</code> for <code>Gzip</code>, <code>Zlib</code> and <code>Deflate</code>, <code>5</code> for <code>Brotli</code> and <code>1</code> for <code>Zstd</code>."
               }
             ],
-            "returnHtml": "The compressed data, as <code>bytes</code>. Compressing has no size limit, because the output is never much larger than the input."
+            "returnHtml": "The compressed data, as <code>bytes</code>. There is no size limit on the output. Compressed data is never much larger than the input.",
+            "errors": [
+              {
+                "error": "RuntimeError",
+                "descHtml": "<code>$level</code> is outside the range of <code>$codec</code>. The message names the range."
+              }
+            ]
           },
           "slug": "compress",
           "url": "/reference/core/compress/compress/",
@@ -6565,7 +6583,7 @@
           "static": true,
           "receiver": null,
           "generics": null,
-          "signature": "compressor(Core\\Compress::Codec $codec): Core\\Compress\\Compressor",
+          "signature": "compressor(Core\\Compress::Codec $codec, ?uint $level = null): Core\\Compress\\Compressor",
           "params": [
             {
               "kind": "param",
@@ -6573,6 +6591,14 @@
               "type": "Core\\Compress::Codec",
               "default": null,
               "optional": false,
+              "variadic": false
+            },
+            {
+              "kind": "param",
+              "name": "level",
+              "type": "?uint",
+              "default": "null",
+              "optional": true,
               "variadic": false
             }
           ],
@@ -6583,10 +6609,20 @@
             "params": [
               {
                 "name": "codec",
-                "descHtml": "The format to write, any <code>Core\\Compress::Codec</code> case. It cannot change while the stream is open, because one compressed result has one format."
+                "descHtml": "The format to write, any <code>Core\\Compress::Codec</code> case. All data you add is written in this one format."
+              },
+              {
+                "name": "level",
+                "descHtml": "The compression level, as the codec's own tools number it. <code>Gzip</code>, <code>Zlib</code> and <code>Deflate</code> take <code>0</code> to <code>9</code>, as in <code>gzip -9</code>. <code>Brotli</code> takes <code>0</code> to <code>11</code>. <code>Zstd</code> takes <code>1</code>. A higher level makes smaller output and takes longer. <code>null</code> uses the default: <code>6</code> for <code>Gzip</code>, <code>Zlib</code> and <code>Deflate</code>, <code>5</code> for <code>Brotli</code> and <code>1</code> for <code>Zstd</code>."
               }
             ],
-            "returnHtml": "A new, open stream with no data in it yet."
+            "returnHtml": "A new, open stream with no data in it yet. <code>finish</code> compresses at the level you give here.",
+            "errors": [
+              {
+                "error": "RuntimeError",
+                "descHtml": "<code>$level</code> is outside the range of <code>$codec</code>. The message names the range."
+              }
+            ]
           },
           "slug": "compressor",
           "url": "/reference/core/compress/compressor/",
@@ -60860,7 +60896,7 @@
     {
       "id": "Zip",
       "name": "Core\\Zip",
-      "summary": "Reads zip archives. `entries` lists the names in an archive. `read` returns one small file, such as a `config.json`, and has it all in memory. `stream` returns one file in chunks of 64 KiB, so use it for a large file. `extract` writes the files into a folder, one block at a time. Every archive is checked before any name or file is returned. An archive with an unsafe name, such as `../config.php`, throws a `ParseError`.",
+      "summary": "Reads and writes zip archives. `entries` lists the names in an archive. `read` returns one small file, such as a `config.json`, and has it all in memory. `stream` returns one file in chunks of 64 KiB, so use it for a large file. `extract` writes the files into a folder, one block at a time. Every archive is checked before any name or file is returned. An archive with an unsafe name, such as `../config.php`, throws a `ParseError`. `createForFile` and `createForDownload` return a `Core\\Zip\\Writer`. It writes each file into the archive as it reads it.",
       "enums": [],
       "types": [],
       "constants": [],
@@ -61137,13 +61173,123 @@
           "slug": "extract",
           "url": "/reference/core/zip/extract/",
           "examples": "core/Zip/extract"
+        },
+        {
+          "id": "Zip.createForFile",
+          "name": "createForFile",
+          "static": true,
+          "receiver": null,
+          "generics": null,
+          "signature": "createForFile(string $path, uint $level = 6): Core\\Zip\\Writer",
+          "params": [
+            {
+              "kind": "param",
+              "name": "path",
+              "type": "string",
+              "default": null,
+              "optional": false,
+              "variadic": false
+            },
+            {
+              "kind": "param",
+              "name": "level",
+              "type": "uint",
+              "default": "6",
+              "optional": true,
+              "variadic": false
+            }
+          ],
+          "options": [],
+          "returnType": "Core\\Zip\\Writer",
+          "doc": {
+            "shortHtml": "Starts a zip archive that is written to the file <code>$path</code>. Add each file with <code>add</code>, and call <code>finish</code> at the end. The archive is written to a temporary file in the same folder, and <code>finish</code> renames it to <code>$path</code>.",
+            "params": [
+              {
+                "name": "path",
+                "descHtml": "The file to write. If it exists, <code>finish</code> replaces it. The program needs permission to write in the folder of the file, which is the capability <code>fs.write</code>. Until <code>finish</code>, the archive is in a temporary file in that folder. Its name is <code>$path</code> with a random part and <code>.part</code> at the end."
+              },
+              {
+                "name": "level",
+                "descHtml": "The compression level of every file, from <code>0</code> to <code>9</code>. <code>1</code> is the fastest, <code>9</code> gives the smallest archive, and <code>0</code> does not compress. These are the levels of <code>gzip</code>. <code>add</code> can set another level for one file."
+              }
+            ],
+            "returnHtml": "The writer. Nothing is in the archive until you call <code>add</code>.",
+            "errors": [
+              {
+                "error": "RuntimeError",
+                "descHtml": "<code>fs.write</code> is not granted for the path, or the level is not from <code>0</code> to <code>9</code>."
+              },
+              {
+                "error": "IOError",
+                "descHtml": "The temporary file cannot be created. For example, the folder does not exist."
+              }
+            ]
+          },
+          "slug": "createforfile",
+          "url": "/reference/core/zip/createforfile/",
+          "examples": "core/Zip/createForFile"
+        },
+        {
+          "id": "Zip.createForDownload",
+          "name": "createForDownload",
+          "static": true,
+          "receiver": null,
+          "generics": null,
+          "signature": "createForDownload(string $name, uint $level = 6): Core\\Zip\\Writer",
+          "params": [
+            {
+              "kind": "param",
+              "name": "name",
+              "type": "string",
+              "default": null,
+              "optional": false,
+              "variadic": false
+            },
+            {
+              "kind": "param",
+              "name": "level",
+              "type": "uint",
+              "default": "6",
+              "optional": true,
+              "variadic": false
+            }
+          ],
+          "options": [],
+          "returnType": "Core\\Zip\\Writer",
+          "doc": {
+            "shortHtml": "Starts a zip archive that is sent to the browser as a download. The headers are sent at once, and each file is sent while <code>add</code> compresses it. Call <code>finish</code> at the end. If the program stops before <code>finish</code>, the download is cut off and the error log names it.",
+            "params": [
+              {
+                "name": "name",
+                "descHtml": "The file name the browser saves the download as, such as <code>photos.zip</code>. It is sent in the <code>Content-Disposition</code> header, and any character is allowed."
+              },
+              {
+                "name": "level",
+                "descHtml": "The compression level of every file, from <code>0</code> to <code>9</code>. <code>1</code> is the fastest, <code>9</code> gives the smallest archive, and <code>0</code> does not compress. These are the levels of <code>gzip</code>. <code>add</code> can set another level for one file."
+              }
+            ],
+            "returnHtml": "The writer. The response has the type <code>application/zip</code>, and its body is empty until you call <code>add</code>.",
+            "errors": [
+              {
+                "error": "RuntimeError",
+                "descHtml": "The level is not from <code>0</code> to <code>9</code>."
+              },
+              {
+                "error": "LogicError",
+                "descHtml": "This request already sends its response body in parts. For example, it called <code>createForDownload</code> or <code>Core\\Response::startStream</code> before."
+              }
+            ]
+          },
+          "slug": "createfordownload",
+          "url": "/reference/core/zip/createfordownload/",
+          "examples": "core/Zip/createForDownload"
         }
       ],
       "slug": "zip",
       "url": "/reference/core/zip/",
       "summaryBlocks": [
         {
-          "html": "<p>Reads zip archives. <code>entries</code> lists the names in an archive. <code>read</code> returns one small file, such as a <code>config.json</code>, and has it all in memory. <code>stream</code> returns one file in chunks of 64 KiB, so use it for a large file. <code>extract</code> writes the files into a folder, one block at a time. Every archive is checked before any name or file is returned. An archive with an unsafe name, such as <code>../config.php</code>, throws a <code>ParseError</code>.</p>"
+          "html": "<p>Reads and writes zip archives. <code>entries</code> lists the names in an archive. <code>read</code> returns one small file, such as a <code>config.json</code>, and has it all in memory. <code>stream</code> returns one file in chunks of 64 KiB, so use it for a large file. <code>extract</code> writes the files into a folder, one block at a time. Every archive is checked before any name or file is returned. An archive with an unsafe name, such as <code>../config.php</code>, throws a <code>ParseError</code>. <code>createForFile</code> and <code>createForDownload</code> return a <code>Core\\Zip\\Writer</code>. It writes each file into the archive as it reads it.</p>"
         }
       ],
       "returnedBy": []
@@ -61168,6 +61314,133 @@
         {
           "name": "Core\\Zip::stream",
           "url": "/reference/core/zip/stream/"
+        }
+      ]
+    },
+    {
+      "id": "Zip.Writer",
+      "name": "Core\\Zip\\Writer",
+      "summary": "A zip archive that your program writes one file at a time. `Core\\Zip::createForFile` and `Core\\Zip::createForDownload` return it. Each file is compressed and written while it is read, so the archive can be larger than the memory limit.",
+      "enums": [],
+      "types": [],
+      "constants": [],
+      "properties": [],
+      "members": [
+        {
+          "id": "Zip.Writer.add",
+          "name": "add",
+          "static": false,
+          "receiver": "writer",
+          "generics": null,
+          "signature": "add(string $name, Core\\Bytes::Source|Core\\Bytes::Chunks $content, ?uint $level = null): void",
+          "params": [
+            {
+              "kind": "param",
+              "name": "name",
+              "type": "string",
+              "default": null,
+              "optional": false,
+              "variadic": false
+            },
+            {
+              "kind": "param",
+              "name": "content",
+              "type": "Core\\Bytes::Source|Core\\Bytes::Chunks",
+              "default": null,
+              "optional": false,
+              "variadic": false
+            },
+            {
+              "kind": "param",
+              "name": "level",
+              "type": "?uint",
+              "default": "null",
+              "optional": true,
+              "variadic": false
+            }
+          ],
+          "options": [],
+          "returnType": "void",
+          "doc": {
+            "shortHtml": "Adds one file to the archive. The content is read once, from start to end. Each part is compressed and written right after it is read. The name <code>images/logo.png</code> puts the file in the folder <code>images</code>. There is no separate entry for a folder.",
+            "params": [
+              {
+                "name": "name",
+                "descHtml": "The name of the file in the archive. Use <code>/</code> between folders. The name is checked before anything is written. It must not be empty or start with <code>/</code> or a drive such as <code>C:</code>. It must not contain <code>..</code>, <code>\\</code> or more than 64 folders. It must not contain a <code>.</code> folder, <code>//</code> or a control character. It must not end with <code>/</code> or repeat a name that is already in the archive. You can pass a name that comes from a user, because these checks apply to it too."
+              },
+              {
+                "name": "content",
+                "descHtml": "The content of the file. It can be <code>bytes</code>, an open <code>Core\\IO\\File</code>, an uploaded <code>Core\\Request\\Part</code>, the <code>Core\\Request\\BodyStream</code>, or any loop over <code>bytes</code> values, such as an array or a generator."
+              },
+              {
+                "name": "level",
+                "descHtml": "The compression level of this file, from <code>0</code> to <code>9</code>. <code>null</code> uses the level of the writer. Use <code>0</code> for a file that is already compressed, such as a JPEG. With <code>0</code>, a <code>bytes</code> value is stored unchanged. The file <code>mimetype</code> in an EPUB book must be stored this way."
+              }
+            ],
+            "returnHtml": "Nothing.",
+            "errors": [
+              {
+                "error": "RuntimeError",
+                "descHtml": "The name is not allowed, or the level is not from <code>0</code> to <code>9</code>. Nothing was written, and you can still add other files. It is also thrown when an array or a generator gives more than 4 GB. For a file that large, pass an open <code>Core\\IO\\File</code>. The archive needs the size of such a file before its content."
+              },
+              {
+                "error": "LogicError",
+                "descHtml": "<code>finish</code> was already called, or an earlier call failed."
+              },
+              {
+                "error": "IOError",
+                "descHtml": "Writing the archive failed. The temporary file is deleted, and the writer throws a <code>LogicError</code> for every later call. A download is cut off when the request ends."
+              }
+            ]
+          },
+          "slug": "add",
+          "url": "/reference/core/zip-writer/add/",
+          "examples": "core/Zip-Writer/add"
+        },
+        {
+          "id": "Zip.Writer.finish",
+          "name": "finish",
+          "static": false,
+          "receiver": "writer",
+          "generics": null,
+          "signature": "finish(): uint",
+          "params": [],
+          "options": [],
+          "returnType": "uint",
+          "doc": {
+            "shortHtml": "Writes the list of files at the end of the archive. Call it once, after the last <code>add</code>. For <code>createForFile</code>, it then renames the temporary file to the <code>$path</code> you passed. For <code>createForDownload</code>, it ends the download.",
+            "returnHtml": "The size of the archive in bytes.",
+            "errors": [
+              {
+                "error": "LogicError",
+                "descHtml": "<code>finish</code> was already called, or an earlier call failed."
+              },
+              {
+                "error": "IOError",
+                "descHtml": "Writing or renaming the file failed. The temporary file is deleted, and the file at the path is not changed."
+              }
+            ]
+          },
+          "slug": "finish",
+          "url": "/reference/core/zip-writer/finish/",
+          "examples": "core/Zip-Writer/finish"
+        }
+      ],
+      "slug": "zip-writer",
+      "url": "/reference/core/zip-writer/",
+      "summaryBlocks": [
+        {
+          "html": "<p>A zip archive that your program writes one file at a time. <code>Core\\Zip::createForFile</code> and <code>Core\\Zip::createForDownload</code> return it. Each file is compressed and written while it is read, so the archive can be larger than the memory limit.</p>"
+        }
+      ],
+      "returnedBy": [
+        {
+          "name": "Core\\Zip::createForFile",
+          "url": "/reference/core/zip/createforfile/"
+        },
+        {
+          "name": "Core\\Zip::createForDownload",
+          "url": "/reference/core/zip/createfordownload/"
         }
       ]
     }

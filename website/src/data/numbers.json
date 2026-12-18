@@ -4,7 +4,7 @@
   "languageTests": 4400,
   "rustTests": 11000,
   "examples": 5300,
-  "benchmarks": 1900,
+  "benchmarks": 2000,
   "editorTests": 820,
   "crates": 24,
   "cratesWithoutUnsafe": 17,

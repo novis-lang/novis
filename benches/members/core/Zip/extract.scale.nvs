@@ -1,13 +1,13 @@
 <?nvs
-// Measures `Core\Zip::extract` on an archive with one stored file, at growing file sizes.
-// Each round writes the file into a new folder.
+// Measures `Core\Zip::extract` on an archive with one file that is not compressed, at growing file sizes.
+// The loop runs 16 times, and each time it writes the file into a new folder.
 // bench: start 1024
 // bench: max 16384
 
 class Bench
 {
-    // Builds a zip archive with one file for each name and returns its bytes. All files
-    // have the same bytes, stored without compression.
+    // Builds a zip archive with one file for each name in `$names` and returns the archive's bytes.
+    // Every file contains `$data`. Level 0 adds the files without compression.
     public static function archive(array<string> $names, bytes $data): bytes
     {
         string $path = Core\Path::join(Core\IO::createTemporaryDirectory(), 'archive.zip');

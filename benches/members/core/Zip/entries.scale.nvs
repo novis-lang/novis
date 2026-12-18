@@ -6,8 +6,8 @@
 
 class Bench
 {
-    // Writes a zip archive to `$path` with one file for each name. All files have the
-    // same bytes, stored without compression.
+    // Writes a zip archive to `$path` with one file for each name in `$names`.
+    // Every file contains `$data`. Level 0 adds the files without compression.
     public static function archive(string $path, array<string> $names, bytes $data): void
     {
         Core\Zip\Writer $writer = Core\Zip::createForFile($path, 0);
@@ -25,7 +25,8 @@ class Bench
             $names[] = 'src/file' . $n . '.nvs';
             $n = $n + 1;
         }
-        // Each of the 16 files has `$size` bytes, so the archive grows and the list does not.
+        // Each of the 16 files has `$size` bytes. A larger `$size` makes the archive larger,
+        // but the list always has 16 names.
         string $path = Core\Path::join(Core\IO::createTemporaryDirectory(), 'project.zip');
         Bench::archive($path, $names, Core\Bytes::repeat('a' as bytes, $size));
         Core\IO\File $archive = Core\IO::open($path, Core\IO::FileMode::Read);

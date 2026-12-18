@@ -6,7 +6,7 @@
       "features": [
         "Core\\Zip::createForFile"
       ],
-      "text": "`Core\\Zip::createForFile` starts a zip archive at a path and returns a `Core\\Zip\\Writer`. The archive gets its name when `finish` is called. Until then it has a temporary name, and a failed write deletes it."
+      "text": "`Core\\Zip::createForFile` starts a zip archive at a path and returns a `Core\\Zip\\Writer`. The optional level is `0` to `9`, and the default is `6`. The archive is written to a temporary file, and `finish` renames it to your path."
     },
     {
       "kind": "new",
@@ -14,7 +14,7 @@
       "features": [
         "Core\\Zip::createForDownload"
       ],
-      "text": "`Core\\Zip::createForDownload` sends a zip archive to the browser as a download and returns a `Core\\Zip\\Writer`. Each file is sent as soon as it is compressed, so the archive is never in memory."
+      "text": "`Core\\Zip::createForDownload` sends a zip archive to the browser as a download and returns a `Core\\Zip\\Writer`. It takes the same optional level as `createForFile`. Each file is sent as soon as it is compressed, so the whole archive is never in memory."
     },
     {
       "kind": "new",
@@ -23,7 +23,7 @@
         "Core\\Zip\\Writer::add",
         "Core\\Zip\\Writer::finish"
       ],
-      "text": "`Core\\Zip\\Writer::add` writes one file into the archive from bytes, an open file, an upload or a generator. A name that `Core\\Zip` would not read, such as `../a.txt`, throws a `RuntimeError`. `Core\\Zip\\Writer::finish` writes the end of the archive and returns its size in bytes."
+      "text": "`Core\\Zip\\Writer::add` writes one file into the archive from bytes, an open file, an upload or a generator. A name that is not safe to extract, such as `../a.txt`, throws a `RuntimeError`. `Core\\Zip\\Writer::finish` writes the end of the archive and returns its size in bytes."
     },
     {
       "kind": "changed",
@@ -32,7 +32,17 @@
         "Core\\Compress::compress",
         "Core\\Compress::compressor"
       ],
-      "text": "`Core\\Compress::compress` and `Core\\Compress::compressor` take a compression level as their last argument. The level is 0 to 9 for gzip, zlib and deflate, 0 to 11 for brotli, and 1 for zstd. A level outside the range throws a `RuntimeError`."
+      "text": "`Core\\Compress::compress` and `Core\\Compress::compressor` take a compression level as their last argument. The level is `0` to `9` for `Gzip`, `Zlib` and `Deflate`, `0` to `11` for `Brotli` and `1` for `Zstd`. A level outside the range throws a `RuntimeError`."
+    },
+    {
+      "kind": "changed",
+      "breaking": false,
+      "features": [
+        "Core\\Response::startStream",
+        "Novis\\Spreadsheet\\Workbook::createForDownload",
+        "Novis\\Spreadsheet\\Workbook::finish"
+      ],
+      "text": "A download stream that the program does not end writes a line to the error log. The message now names `finish()` as well as `end()`, because a writer's download ends with `finish()`."
     },
     {
       "kind": "new",

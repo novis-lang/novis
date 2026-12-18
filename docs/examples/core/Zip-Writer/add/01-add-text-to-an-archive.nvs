@@ -4,7 +4,7 @@
 string $path = Core\Path::join(Core\IO::createTemporaryDirectory(), 'notes.zip');
 Core\Zip\Writer $zip = Core\Zip::createForFile($path);
 
-// Each call adds one file. The name `docs/` puts the second file in a folder.
+// Each call adds one file. The name `docs/changes.txt` puts the second file in the folder `docs`.
 $zip->add('readme.txt', 'Open index.html in a browser.' as bytes);
 $zip->add('docs/changes.txt', Core\Str::repeat("Fixed a typo.\n", 100) as bytes);
 
