@@ -1,0 +1,52 @@
+<?nvs
+// Shows a route that moved twice, with one `#[Core\Route\Moved]` line for each old path.
+use Core\Http\Method;
+
+class Shop
+{
+    // The first path was `/products`, and the second was `/catalog`.
+    // Both old paths redirect to `/shop`.
+    #[Core\Route\Moved(from: '/products')]
+    #[Core\Route\Moved(from: '/catalog')]
+    #[Core\Route(path: '/shop', method: Method::Get)]
+    #[Core\Access(allow: Core\Audience::Public)]
+    public function index(): void
+    {
+        echo 'all products';
+    }
+}
+
+class Gate implements Core\Router\Gate
+{
+    public function allows(Core\Router\Match $route): bool
+    {
+        return true;
+    }
+
+    public function refused(Core\Router\Refusal $reason, ?Core\Router\Match $route): void
+    {
+        echo 'You cannot open this page.';
+    }
+
+    public function failed(?Core\Router\Match $route, ?Throwable $error): void
+    {
+        echo 'Something went wrong.';
+    }
+}
+
+if (Core\Env::context() == Core\Env::Context::Request) {
+    Core\Router::dispatch(new Gate());
+} else {
+    // Each old path prints `308 /shop`.
+    foreach (['/products', '/catalog'] as var $path) {
+        var $old = Core\Test::request(Method::Get, $path);
+        echo $path, ': ', $old->status(), ' ', $old->header('Location') ?? 'none', "\n";
+    }
+
+    // The current path runs the route method. This prints `200 all products`.
+    var $page = Core\Test::request(Method::Get, '/shop');
+    echo '/shop: ', $page->status(), ' ', $page->body(), "\n";
+
+    // `Core\Router::url` returns the current path of a route. This prints `/shop`.
+    echo Core\Router::url(Shop::index), "\n";
+}

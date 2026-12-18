@@ -1,6 +1,6 @@
 ---
 title: Routes and access
-covers: ['lang:attributes/core-route-and-core-access-the-route-table', 'lang:attributes/core-api-and-the-openapi-document', 'lang:attributes/core-router-target-and-core-router-params-a-method-that-takes-a-route', 'Core\Router::dispatch', 'Core\Router\Gate', 'Core\Router\Responder', 'Core\Router\Refusal']
+covers: ['lang:attributes/core-route-and-core-access-the-route-table', 'lang:attributes/core-route-moved-an-old-path-that-redirects', 'lang:attributes/core-api-and-the-openapi-document', 'lang:attributes/core-router-target-and-core-router-params-a-method-that-takes-a-route', 'Core\Router::dispatch', 'Core\Router\Gate', 'Core\Router\Responder', 'Core\Router\Refusal']
 description: How #[Core\Route] and #[Core\Access] declare the URLs of a web app, and how Core\Router builds links and calls the route method for a request.
 ---
 import FeatureSection from '@components/FeatureSection.astro'
@@ -72,6 +72,15 @@ When you call the route method yourself, `Core\Router::match` returns `null` for
 has. `Core\Router::methodsFor($path)` returns the methods the path has. An empty array means `404`,
 and any other array means `405`. The server does not check `accessAs`. Your program checks it
 before it calls the method. Without `dispatch`, the CSRF check is the only check that runs for you.
+
+## An old path that redirects
+
+When you change the path of a route, links to the old URL still exist. Write
+`#[Core\Route\Moved(from: '/old/path')]` above the route. A request to the old path then gets a
+`308` to the route's current URL. The values in the path, such as `{id}`, and the query string are
+kept. Your program does not run for this request.
+
+<FeatureSection examples="lang/attributes/core-route-moved-an-old-path-that-redirects" heading="Core\Route\Moved" id="core-route-moved" />
 
 ## Link to another module
 

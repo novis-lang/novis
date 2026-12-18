@@ -46,6 +46,12 @@ feature:
 - An `autoload` line in a package can only use `code` and `links`. The program that uses the
   package decides which routes, commands and tests it serves. Any other key gives error `E0668`.
 
+An `autoload` line can also set `routePath`, as in `routePath: '/admin/{class}/{method}'`. This
+setting is a pattern for route paths. `{class}` is replaced with the class name and `{method}` with
+the method name. The editor and `nvs code fill-paths` use the pattern to write a `path` for a
+`#[Core\Route]` that has none. Your program serves only the paths written in the code. A
+`routePath` needs `routes` on the same folder.
+
 One module can use the classes of another module without serving its routes. Give the other
 module's folder only `code`, as in `autoload('../../Shop/src', { prefix: 'Shop', code: true });`.
 The page [Many modules on one server](/guides/how-to-use/modules/) shows a project with many modules.

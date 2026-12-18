@@ -4037,6 +4037,9 @@
   "docs/examples/lang/attributes/core-route-and-core-access-the-route-table/about.md": {
     "lang:attributes/core-route-and-core-access-the-route-table": "92edb152fe5cea7e"
   },
+  "docs/examples/lang/attributes/core-route-moved-an-old-path-that-redirects/about.md": {
+    "lang:attributes/core-route-moved-an-old-path-that-redirects": "bf5640c8adba6d0b"
+  },
   "docs/examples/lang/attributes/core-router-target-and-core-router-params-a-method-that-takes-a-route/about.md": {
     "lang:attributes/core-router-target-and-core-router-params-a-method-that-takes-a-route": "deccab82c52da3e8"
   },
@@ -4281,7 +4284,7 @@
     "lang:programs/a-program-is-a-file-of-top-level-statements": "ffb015a480bdd740"
   },
   "docs/examples/lang/programs/autoload-find-a-class-by-its-namespace/about.md": {
-    "lang:programs/autoload-find-a-class-by-its-namespace": "73f21112ce103bd4"
+    "lang:programs/autoload-find-a-class-by-its-namespace": "0d0c2953cad3a4c5"
   },
   "docs/examples/lang/programs/code-mode-and-html-mode/about.md": {
     "lang:programs/code-mode-and-html-mode": "1cd4a4c7e530b7b1"
@@ -4932,7 +4935,7 @@
     "tools:cli/nvs-check": "343038e1a55859ce"
   },
   "docs/examples/tools/cli/nvs-code/about.md": {
-    "tools:cli/nvs-code": "25ff3d0c00b20611"
+    "tools:cli/nvs-code": "e52f1b280bf7dcd1"
   },
   "docs/examples/tools/cli/nvs-config-check-and-nvs-config-dump/about.md": {
     "tools:cli/nvs-config-check-and-nvs-config-dump": "f7bd9653f13ddf1b"
@@ -5043,7 +5046,7 @@
     "tools:editor/nvs-dap": "4b30f2306df7e608"
   },
   "docs/examples/tools/editor/nvs-lsp/about.md": {
-    "tools:editor/nvs-lsp": "a6894be53bedb9a2"
+    "tools:editor/nvs-lsp": "786febc6ecd2f58a"
   },
   "docs/examples/tools/editor/nvs-lsp-test/about.md": {
     "tools:editor/nvs-lsp-test": "df416dc062c9527f"
@@ -10403,7 +10406,7 @@
     "tools:cli/nvs-check": "2c640cc3dec8e6f2"
   },
   "help:tools:cli/nvs-code": {
-    "tools:cli/nvs-code": "f98b90984e07a431"
+    "tools:cli/nvs-code": "b59abe4d4886b711"
   },
   "help:tools:cli/nvs-config-check-and-nvs-config-dump": {
     "tools:cli/nvs-config-check-and-nvs-config-dump": "22faed874f4a87f9"
@@ -10514,7 +10517,7 @@
     "tools:editor/nvs-dap": "b5dc0d14f31c3914"
   },
   "help:tools:editor/nvs-lsp": {
-    "tools:editor/nvs-lsp": "3795bb0e3925eba1"
+    "tools:editor/nvs-lsp": "3fc9cde9cd4b4712"
   },
   "help:tools:editor/nvs-lsp-test": {
     "tools:editor/nvs-lsp-test": "cdbb8253b23e08ce"
@@ -10647,6 +10650,7 @@
     "Core\\Router\\Responder": "655a5264b89d1db2",
     "lang:attributes/core-api-and-the-openapi-document": "dbc34a0f7cc95e98",
     "lang:attributes/core-route-and-core-access-the-route-table": "fcd298de7d6100fc",
+    "lang:attributes/core-route-moved-an-old-path-that-redirects": "2d1a14307aa1f801",
     "lang:attributes/core-router-target-and-core-router-params-a-method-that-takes-a-route": "85297b73c9bd13a0"
   },
   "syntax/attributes/writing-and-reading.mdx": {
@@ -10867,7 +10871,7 @@
     "lang:programs/file-paths-a-relative-path-starts-at-the-folder-of-its-file": "838df9c81c7a6e1a"
   },
   "syntax/programs/namespaces.mdx": {
-    "lang:programs/autoload-find-a-class-by-its-namespace": "976572dcef6ad1e3",
+    "lang:programs/autoload-find-a-class-by-its-namespace": "871c905a7850c066",
     "lang:programs/namespaces-and-use": "931d7294716b845a"
   },
   "syntax/programs/require.mdx": {
@@ -11021,7 +11025,7 @@
   "tools/cli/index.mdx": {
     "tools:cli/nvs-cache": "f0f067f57a14eac6",
     "tools:cli/nvs-check": "fc923fc76742e994",
-    "tools:cli/nvs-code": "8f8dde8a62d58a84",
+    "tools:cli/nvs-code": "1e8d03f8d5b66ec1",
     "tools:cli/nvs-update-check": "971af16ea694d7c2",
     "tools:cli/one-binary": "0df39375b753ae9c",
     "tools:cli/the-compile-cache": "46bb6390b139cac9"
@@ -11038,7 +11042,7 @@
     "tools:editor/nvs-dap": "e7529dc767e5836e"
   },
   "tools/editor/index.mdx": {
-    "tools:editor/nvs-lsp": "cc01fd924f1fdd8c",
+    "tools:editor/nvs-lsp": "a41a7c369eae1187",
     "tools:editor/the-vs-code-extension": "a66b25df974397fe"
   },
   "tools/formatter/index.mdx": {

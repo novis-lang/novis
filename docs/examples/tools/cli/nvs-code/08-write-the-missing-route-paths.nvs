@@ -1,0 +1,17 @@
+<?nvs
+// Shows routes after `nvs code fill-paths` wrote each missing `path` from the pattern in `routePath`.
+
+// `{class:snake}` writes `GiftCardController` as `gift_card`.
+// `{method}` is empty for `index`, and `{params}` adds one `{name}` for each parameter.
+autoload('./manage', { prefix: 'Manage', code: true, routes: true, links: true,
+    routePath: '/manage/{class:snake}/{method}/{params}' });
+
+use Manage\GiftCardController;
+
+// Each link uses the path that the command wrote in `manage/GiftCardController.nvs`.
+// This prints `/manage/gift_card`, then `/manage/gift_card/show/5`.
+echo Core\Router::url(GiftCardController::index), "\n";
+echo Core\Router::url(GiftCardController::show, ['id' => 5]), "\n";
+
+// This prints `/manage/gift_card/refund/5/20`.
+echo Core\Router::url(GiftCardController::refund, ['id' => 5, 'amount' => 20]), "\n";

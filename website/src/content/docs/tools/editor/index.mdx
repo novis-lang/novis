@@ -73,6 +73,15 @@ You can also move the file. Drag a class file to another folder in the Explorer.
 renames the class to the name that its new path gives. For example, `Shop/Cart.nvs` moved to
 `Shop/Billing/` becomes the class `Shop\Billing\Cart`.
 
+A rename or a move can also change a route path. An `autoload` line can set `routePath`, a pattern
+for the route paths of its folder, such as `/admin/{class}/{method}`. When a path is that pattern
+filled with the old name, the editor writes the pattern filled with the new name. It also adds
+`#[Core\Route\Moved]` with the old path, so the old URL redirects to the new one. A path that does
+not follow the pattern does not change.
+
+The source action *Fill every missing route path in this file* writes a `path` into each
+`#[Core\Route]` that has none. It uses the same pattern.
+
 ### Property names in strings
 
 Some methods get the name of a property as a string: `initProperty`, `onPropertyGet`,

@@ -2,6 +2,7 @@
 a request to a path a route had before gets a `308` whose `Location` is the route's current path, with the mount prefix, the captures as sent and the query, for a `GET` and a `POST` alike, and no program runs for it — `rule:routing/a-moved-route-redirects`
 --FILE--
 <?nvs
+// covers: lang:attributes/core-route-moved-an-old-path-that-redirects
 // `#[Core\Route\Moved]` keeps an old URL working. A request to it gets a `308`
 // that points to the route's current URL, and the program does not run.
 class People {

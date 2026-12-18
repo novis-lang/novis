@@ -2014,6 +2014,7 @@ fn moved_src(moved: &str) -> String {
     ))
 }
 
+// covers: lang:attributes/core-route-moved-an-old-path-that-redirects
 #[test]
 fn a_moved_path_joins_the_duplicate_check() {
     // An old path is a row of its own, so it may not be another route's live path.

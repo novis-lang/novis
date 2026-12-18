@@ -2,6 +2,7 @@
 a signed link minted while the route had its old path is redirected with its query, and `Core\Router::signedRoute` refuses it at the new path, because the signature covers the old path pattern — `rule:routing/a-moved-route-redirects`, `rule:core-classes/router-signed-url`
 --FILE--
 <?nvs
+// covers: lang:attributes/core-route-moved-an-old-path-that-redirects
 // A signed link covers the path pattern of its route. After the route moves,
 // the redirect keeps the link's signature, and the signature no longer matches.
 class People {

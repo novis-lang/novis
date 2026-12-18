@@ -1,0 +1,19 @@
+<?nvs
+namespace Admin\Shop;
+
+class OrderController
+{
+    #[Core\Route(path: '/admin/shop/order', method: Core\Http\Method::Get)]
+    #[Core\Access(allow: Core\Audience::Public)]
+    public static function index(): void
+    {
+        echo 'all orders';
+    }
+
+    #[Core\Route(path: '/admin/shop/order/show/{id}', method: Core\Http\Method::Get)]
+    #[Core\Access(allow: Core\Audience::Public)]
+    public static function show(int $id): void
+    {
+        echo 'order ', $id;
+    }
+}

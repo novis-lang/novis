@@ -1,0 +1,28 @@
+<?nvs
+// `nvs code fill-paths` wrote the `path` of each route in this file.
+
+namespace Manage;
+
+class GiftCardController
+{
+    #[Core\Route(path: "/manage/gift_card", method: Core\Http\Method::Get)]
+    #[Core\Access(allow: Core\Audience::Public)]
+    public static function index(): void
+    {
+        echo 'all gift cards';
+    }
+
+    #[Core\Route(path: "/manage/gift_card/show/{id}", method: Core\Http\Method::Get)]
+    #[Core\Access(allow: Core\Audience::Public)]
+    public static function show(int $id): void
+    {
+        echo 'gift card ', $id;
+    }
+
+    #[Core\Route(path: "/manage/gift_card/refund/{id}/{amount}", method: Core\Http\Method::Post)]
+    #[Core\Access(allow: Core\Audience::Public)]
+    public static function refund(int $id, int $amount): void
+    {
+        echo 'refunded ', $amount;
+    }
+}

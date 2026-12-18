@@ -2,7 +2,7 @@
 id: editor
 title: "The editor: nvs lsp, nvs lsp-test, nvs dap and the VS Code extension"
 summary: the language server — every request it answers, the diagnostics it publishes, the positions it speaks and the secrets it conceals — `nvs lsp-test`, the suite that freezes an editor answer as text, `nvs dap`, the debug adapter and its launch configuration, and the VS Code extension that is the reference client
-keywords: nvs lsp, language server, @param, @return, @throws, doc comment tags, rename, signature help, find references, LSP, Language Server Protocol, editor, IDE, VS Code, stdio, initialize, hover, go to definition, completion, autocomplete, semantic tokens, syntax highlighting, document symbol, outline, selection range, folding, document link, code action, quick fix, refactor, convert to html template, publishDiagnostics, nvs/redactions, secret, position encoding, utf-8, utf-16, nvs lsp-test, .lspt, --coverage, extension, vsix, TextMate grammar, nvs.path, nvs.lsp.enable, nvs.secrets.redact, nvs.taint.mark, reveal secret, restart language server, activation, nvs dap, debugger, debug adapter, DAP, Debug Adapter Protocol, launch.json, breakpoint, conditional breakpoint, hit count, logpoint, step over, step into, step out, exception breakpoints, skipFiles, pathMappings, stopOnEntry, nvsCommand
+keywords: nvs lsp, language server, @param, @return, @throws, doc comment tags, rename, signature help, find references, LSP, Language Server Protocol, editor, IDE, VS Code, stdio, initialize, hover, go to definition, completion, autocomplete, semantic tokens, syntax highlighting, document symbol, outline, selection range, folding, document link, code action, quick fix, refactor, convert to html template, fill route paths, routePath, publishDiagnostics, nvs/redactions, secret, position encoding, utf-8, utf-16, nvs lsp-test, .lspt, --coverage, extension, vsix, TextMate grammar, nvs.path, nvs.lsp.enable, nvs.secrets.redact, nvs.taint.mark, reveal secret, restart language server, activation, nvs dap, debugger, debug adapter, DAP, Debug Adapter Protocol, launch.json, breakpoint, conditional breakpoint, hit count, logpoint, step over, step into, step out, exception breakpoints, skipFiles, pathMappings, stopOnEntry, nvsCommand
 ---
 
 # nvs lsp
@@ -40,7 +40,7 @@ these requests.
 | `textDocument/selectionRange` | the syntax nodes around the cursor, innermost first. Expand selection uses it to select the next larger node |
 | `textDocument/foldingRange` | every construct that is three lines or longer, and the comment blocks |
 | `textDocument/documentLink` | a link for each `require` path, to the file it loads. A link for each path of an `autoload` line, to the folder it names. A glob links to the folder before its `*`. A root that does not exist has no link. The prefix of an `autoload` line links to the first of its folders that exists. A path you pass to a function that reads or writes a file links to that file or folder, if it exists. In VS Code, Ctrl+click on a folder link shows that folder in the Explorer |
-| `textDocument/codeAction` | the quick fixes, the refactor and the source action below |
+| `textDocument/codeAction` | the quick fixes, the refactor and the source actions below |
 | `nvs/redactions` | the byte ranges the editor must hide. This request is Novis's own, because the protocol has no request for it |
 
 Every quick fix comes from the diagnostic that reported the problem. Examples are the rename that
@@ -85,6 +85,21 @@ move. The file is formatted as `nvs fmt` formats it. The action is offered when 
 never on save. If the action changes the JSON key order of a class with `#[Core\Json\Derive]`, you see
 the change in the edit. A class with `#[Core\Json\KeepKeyOrder]` keeps its properties in the order you
 wrote them.
+
+**Fill every missing route path in this file** is a source action, of kind
+`source.fillRoutePaths.nvs`. It writes a `path` into every `#[Core\Route]` in the file that has none.
+A route with no `path` has error `E0747`, and each path is the one that error's quick fix offers. The
+path comes from the `routePath` option of the `autoload` line for the file's folder. Without that
+option, it is
+`/{class}/{method}/{params}`. A route that has a path does not change. `nvs code fill-paths` makes the
+same change in many files at once.
+
+When you rename a class or a method, or move a class to another folder, a route path can change too.
+This happens when the path is the folder's `routePath` pattern filled with the old name. The path
+changes to the pattern filled with the new name. The same edit adds
+`#[Core\Route\Moved(from: '<old path>')]` above the route, so the old URL gets a `308` to the new one.
+A path that does not follow the pattern does not change. If nobody used the old URL, delete the
+`#[Core\Route\Moved]` line.
 
 ## Doc comment tags
 

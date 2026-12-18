@@ -2,6 +2,7 @@
 The four contradictions of `#[Core\Route\Moved]`, refused in one compilation — `rule:routing/a-moved-route-redirects`
 --FILE--
 <?nvs
+// covers: lang:attributes/core-route-moved-an-old-path-that-redirects
 // Four wrong old paths in one program, because the table reports all of them
 // from one compilation. The unit tests in `crates/nvs-types/tests/routes.rs`
 // ask each one alone.

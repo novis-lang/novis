@@ -2313,6 +2313,233 @@ if (Core\Env::context() == Core\Env::Context::Request) {
 400 The address is not valid.
 ```
 
+# `#[Core\Route\Moved]`: an old path that redirects
+
+`#[Core\Route\Moved]` keeps an old URL of a route working after you change its path.
+
+Write it above the `#[Core\Route]` of a method, with the old path in `from`. A request to the old
+path gets the status `308` and a `Location` header with the route's current URL. The server sends
+this answer itself, so your program does not run for it. A `308` keeps the HTTP method and the body.
+So the browser sends a `POST` form again to the new URL, with the same data.
+
+A method can have several `#[Core\Route\Moved]` lines, one for each old path. `Core\Router::url`
+always returns the current path.
+
+**Good to know:** an `autoload` line can set `routePath`, a pattern for the route paths of a folder.
+When you rename a route method or its class, the editor and `nvs code rename` change a path that
+follows this pattern. They also add this line for you.
+
+**The examples below** show a page that moved, a form that moved, and a route with two old paths.
+
+A capture is a part of the path written like `{id}`. The `Location` is the current path, with each
+capture copied from the old URL as it was sent.
+The query string is copied too. When the program runs under a mount prefix, such as `/blog`, the
+`Location` starts with it. The `Location` always starts with one `/` and has no host, so a request
+cannot make it point to another site. A browser reads a `\` in a URL as a `/`. So the server does not
+redirect a request whose capture has a `\`, a tab or another control character. That request gets
+the same answer as a path with no route.
+
+An old path has the same HTTP methods as its route. A `Get` route also redirects a `HEAD` request.
+A request with another method is not redirected.
+
+A route always wins over an old path. The server looks at the old paths only when no route matches
+the request. `Core\Router::match` and `Core\Request::route()` never return an old path.
+
+These are compile errors:
+
+- `#[Core\Route\Moved]` on a method with no `#[Core\Route]` is `E1030`.
+- A `#[Core\Route\Moved]` with no `from` is `E1031`.
+- A `from` that is not a valid path is `E0750`.
+- The captures of `from` must have the same names and forms as the current path. `{id}`, `{id?}`
+  and `{id...}` are three different forms. A difference is `E1032`.
+- A `from` with the same fixed segments and captures as the current path is `E1033`.
+- A `from` that is the path of another route, or another old path, is `E0748`.
+
+A signed link to an old path is redirected, but the new URL does not accept its signature. The
+signature covers the old path. `Core\Router::signedRoute` throws a `RuntimeError` for it, so sign
+the link again with the new path. `nvs build --openapi` does not list old paths.
+
+An old path stays until you delete its line. Each line costs one small table row in the compiled
+program. A request that matches a route does not look at the old paths.
+
+## Example 01: a page that moved
+
+```nvs
+<?nvs
+// Shows a page whose path changed from `/users/{id}` to `/people/{id}`, and a request to the old path.
+use Core\Http\Method;
+
+class People
+{
+    // The old path keeps working. A request to it gets a `308` to the new path.
+    #[Core\Route\Moved(from: '/users/{id}')]
+    #[Core\Route(path: '/people/{id}', method: Method::Get)]
+    #[Core\Access(allow: Core\Audience::Public)]
+    public function show(uint $id, #[Core\Query] string $tab = 'profile'): void
+    {
+        echo 'person ', $id, ', tab ', $tab;
+    }
+}
+
+class Gate implements Core\Router\Gate
+{
+    public function allows(Core\Router\Match $route): bool
+    {
+        return true;
+    }
+
+    public function refused(Core\Router\Refusal $reason, ?Core\Router\Match $route): void
+    {
+        echo 'You cannot open this page.';
+    }
+
+    public function failed(?Core\Router\Match $route, ?Throwable $error): void
+    {
+        echo 'Something went wrong.';
+    }
+}
+
+if (Core\Env::context() == Core\Env::Context::Request) {
+    Core\Router::dispatch(new Gate());
+} else {
+    // The server answers this request itself, so the body is empty.
+    // The `Location` is the new path. It keeps the `7` and the query string of the old URL.
+    var $old = Core\Test::request(Method::Get, '/users/7?tab=posts');
+    string $location = $old->header('Location') ?? '';
+    echo $old->status(), ' ', $location, ' [', $old->body(), "]\n";
+
+    // A browser follows the `Location` and gets the page. This prints `200 person 7, tab posts`.
+    var $page = Core\Test::request(Method::Get, $location);
+    echo $page->status(), ' ', $page->body(), "\n";
+}
+```
+
+```output
+308 /people/7?tab=posts []
+200 person 7, tab posts
+```
+
+## Example 02: a form that moved
+
+```nvs
+<?nvs
+// Shows what happens to a `POST` that is sent to the old path of a form.
+use Core\Http\Method;
+
+class Notes
+{
+    #[Core\Route\Moved(from: '/notes/new')]
+    #[Core\Route(path: '/notes', method: Method::Post)]
+    #[Core\Access(allow: Core\Audience::Public)]
+    public function create(): void
+    {
+        var $title = Core\Request::formField('title') ?? 'none';
+        echo 'saved note: ', $title;
+    }
+}
+
+class Gate implements Core\Router\Gate
+{
+    public function allows(Core\Router\Match $route): bool
+    {
+        return true;
+    }
+
+    public function refused(Core\Router\Refusal $reason, ?Core\Router\Match $route): void
+    {
+        echo 'You cannot open this page.';
+    }
+
+    public function failed(?Core\Router\Match $route, ?Throwable $error): void
+    {
+        echo 'Something went wrong.';
+    }
+}
+
+if (Core\Env::context() == Core\Env::Context::Request) {
+    Core\Router::dispatch(new Gate());
+} else {
+    // The old path gets a `308` to `/notes`. The handler does not run, so nothing is saved.
+    var $old = Core\Test::request(Method::Post, '/notes/new', {body: 'title=Milk'});
+    string $location = $old->header('Location') ?? '';
+    echo $old->status(), ' ', $location, "\n";
+
+    // After a `308`, the browser sends the same method and the same body to the new URL.
+    // The next request does that. It prints `200 saved note: Milk`.
+    var $saved = Core\Test::request(Method::Post, $location, {body: 'title=Milk'});
+    echo $saved->status(), ' ', $saved->body(), "\n";
+}
+```
+
+```output
+308 /notes
+200 saved note: Milk
+```
+
+## Example 03: a route with two old paths
+
+```nvs
+<?nvs
+// Shows a route that moved twice, with one `#[Core\Route\Moved]` line for each old path.
+use Core\Http\Method;
+
+class Shop
+{
+    // The first path was `/products`, and the second was `/catalog`.
+    // Both old paths redirect to `/shop`.
+    #[Core\Route\Moved(from: '/products')]
+    #[Core\Route\Moved(from: '/catalog')]
+    #[Core\Route(path: '/shop', method: Method::Get)]
+    #[Core\Access(allow: Core\Audience::Public)]
+    public function index(): void
+    {
+        echo 'all products';
+    }
+}
+
+class Gate implements Core\Router\Gate
+{
+    public function allows(Core\Router\Match $route): bool
+    {
+        return true;
+    }
+
+    public function refused(Core\Router\Refusal $reason, ?Core\Router\Match $route): void
+    {
+        echo 'You cannot open this page.';
+    }
+
+    public function failed(?Core\Router\Match $route, ?Throwable $error): void
+    {
+        echo 'Something went wrong.';
+    }
+}
+
+if (Core\Env::context() == Core\Env::Context::Request) {
+    Core\Router::dispatch(new Gate());
+} else {
+    // Each old path prints `308 /shop`.
+    foreach (['/products', '/catalog'] as var $path) {
+        var $old = Core\Test::request(Method::Get, $path);
+        echo $path, ': ', $old->status(), ' ', $old->header('Location') ?? 'none', "\n";
+    }
+
+    // The current path runs the route method. This prints `200 all products`.
+    var $page = Core\Test::request(Method::Get, '/shop');
+    echo '/shop: ', $page->status(), ' ', $page->body(), "\n";
+
+    // `Core\Router::url` returns the current path of a route. This prints `/shop`.
+    echo Core\Router::url(Shop::index), "\n";
+}
+```
+
+```output
+/products: 308 /shop
+/catalog: 308 /shop
+/shop: 200 all products
+/shop
+```
+
 # `#[Core\Router\Target]` and `#[Core\Router\Params]`: a method that takes a route
 
 `#[Core\Router\Target]` on a `callable` parameter says that the method takes a route method.

@@ -4,6 +4,40 @@
       "kind": "new",
       "breaking": false,
       "features": [
+        "lang:attributes/core-route-moved-an-old-path-that-redirects"
+      ],
+      "text": "`#[Core\\Route\\Moved(from: '/old/path')]` keeps an old URL of a route working. A request to the old path gets a `308` to the route's current URL, with the same path values and query string. Your program does not run for it."
+    },
+    {
+      "kind": "new",
+      "breaking": false,
+      "features": [
+        "tools:cli/nvs-code",
+        "tools:editor/nvs-lsp"
+      ],
+      "text": "`nvs code fill-paths` writes a `path` into every `#[Core\\Route]` that has none, from the `routePath` of its folder or from `/{class}/{method}/{params}`. The editor has the same change for one file, as the source action \"Fill every missing route path in this file\". A route that has a path does not change."
+    },
+    {
+      "kind": "changed",
+      "breaking": false,
+      "features": [
+        "lang:programs/autoload-find-a-class-by-its-namespace"
+      ],
+      "text": "An `autoload` line can set `routePath`, such as `routePath: '/admin/{class}/{method}'`. The editor and `nvs code fill-paths` use it to write the path of a route in that folder. It does not change what your program serves."
+    },
+    {
+      "kind": "changed",
+      "breaking": false,
+      "features": [
+        "tools:cli/nvs-code",
+        "tools:editor/nvs-lsp"
+      ],
+      "text": "Renaming or moving a route method or its class also changes a route path that follows the folder's `routePath` pattern. The same edit adds `#[Core\\Route\\Moved]` with the old path, so the old URL redirects to the new one. A path that you wrote yourself does not change."
+    },
+    {
+      "kind": "new",
+      "breaking": false,
+      "features": [
         "tools:cli/nvs-debug-list"
       ],
       "text": "`nvs debug list` prints each `nvs debug` that runs for your user account, with the link to its viewer and its project folder. It tests each link before it prints it. `--json` prints the same list as JSON."

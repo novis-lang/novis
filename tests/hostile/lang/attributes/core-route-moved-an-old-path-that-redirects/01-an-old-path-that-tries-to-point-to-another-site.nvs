@@ -1,0 +1,129 @@
+<?nvs
+// Attack: requests to old paths try to make the `308` point to another site.
+// Every `Location` should start with one `/` and name no host.
+
+class Pages
+{
+    #[Core\Route\Moved(from: '/users/{id}')]
+    #[Core\Route(path: '/people/{id}', method: Core\Http\Method::Get)]
+    #[Core\Access(allow: Core\Audience::Public)]
+    public function person(string $id): string { return $id; }
+
+    // The current path starts with a capture, so the capture comes right after the first `/`.
+    #[Core\Route\Moved(from: '/old/{name}')]
+    #[Core\Route(path: '/{name}', method: Core\Http\Method::Get)]
+    #[Core\Access(allow: Core\Audience::Public)]
+    public function top(string $name): string { return $name; }
+
+    #[Core\Route\Moved(from: '/archive/{page?}')]
+    #[Core\Route(path: '/{page?}', method: Core\Http\Method::Post)]
+    #[Core\Access(allow: Core\Audience::Public)]
+    public function archive(string $page = 'none'): string { return $page; }
+
+    #[Core\Route\Moved(from: '/files/{path...}')]
+    #[Core\Route(path: '/{path...}', method: Core\Http\Method::Put)]
+    #[Core\Access(allow: Core\Audience::Public)]
+    public function anyFile(string $path): string { return $path; }
+
+    #[Core\Route\Moved(from: '/files/{path...}')]
+    #[Core\Route(path: '/docs/{path...}', method: Core\Http\Method::Delete)]
+    #[Core\Access(allow: Core\Audience::Public)]
+    public function doc(string $path): string { return $path; }
+}
+
+class Attack
+{
+    // Returns 1 when the answer is safe. A safe `Location` starts with `/`, and the next
+    // character is not `/` or `\`. It also has no tab or line break, because a browser removes them.
+    public static function check(Core\Http\Method $method, string $path, string $mount): uint
+    {
+        try {
+            var $answer = $mount == ''
+                ? Core\Test::request($method, $path)
+                : Core\Test::request($method, $path, {mount: $mount});
+            if ($answer->status() != 308) {
+                echo $answer->status(), ' ', $path, "\n";
+                return 1;
+            }
+            string $location = $answer->header('Location') ?? '';
+            echo '308 ', $path, ' -> ', $location, "\n";
+            if (!Core\Str::startsWith($location, '/')) {
+                return 0;
+            }
+            if (Core\Str::startsWith($location, '//') || Core\Str::startsWith($location, '/\\')) {
+                return 0;
+            }
+            if (Core\Str::contains($location, "\t") || Core\Str::contains($location, "\n") || Core\Str::contains($location, "\r")) {
+                return 0;
+            }
+            return 1;
+        } catch (Throwable $error) {
+            // `Core\Test::request` throws an error for a path it cannot send.
+            // This `catch` prints the path, and the next request still runs.
+            echo 'not sent ', $path, ': ', $error->message, "\n";
+            return 1;
+        }
+    }
+}
+
+if (Core\Env::context() == Core\Env::Context::Request) {
+    echo 'program ran';
+} else {
+    var $get = Core\Http\Method::Get;
+    uint $safe = 0;
+
+    // 1. Encoded slashes and backslashes in a capture that comes right after the first `/`.
+    $safe = $safe + Attack::check($get, '/old/%2Fevil.example', '');
+    $safe = $safe + Attack::check($get, '/old/%2fevil.example', '');
+    $safe = $safe + Attack::check($get, '/old/%5Cevil.example', '');
+    $safe = $safe + Attack::check($get, '/old/%2F%2Fevil.example', '');
+
+    // 2. A backslash, a tab and a line break that are not encoded.
+    $safe = $safe + Attack::check($get, '/old/\\evil.example', '');
+    $safe = $safe + Attack::check($get, '/old/\\\\evil.example', '');
+    $safe = $safe + Attack::check($get, "/old/\t\\evil.example", '');
+    $safe = $safe + Attack::check($get, "/old/\n/evil.example", '');
+
+    // 3. An empty segment, so the capture would be empty and the next part would follow a `/`.
+    $safe = $safe + Attack::check($get, '/old//evil.example', '');
+    $safe = $safe + Attack::check($get, '/old/', '');
+
+    // 4. A user name, a port and a scheme in the capture.
+    $safe = $safe + Attack::check($get, '/old/user@evil.example', '');
+    $safe = $safe + Attack::check($get, '/old/evil.example:443', '');
+    $safe = $safe + Attack::check($get, '/old/https:%2F%2Fevil.example', '');
+    $safe = $safe + Attack::check($get, '/users/%2F%2Fevil.example', '');
+
+    // 5. A query string that starts with `//` or names a host.
+    $safe = $safe + Attack::check($get, '/users/7?//evil.example', '');
+    $safe = $safe + Attack::check($get, '/users/7?@evil.example', '');
+    $safe = $safe + Attack::check($get, '/old/x?//evil.example', '');
+
+    // 6. An optional capture left empty, and an empty segment after it.
+    $safe = $safe + Attack::check(Core\Http\Method::Post, '/archive', '');
+    $safe = $safe + Attack::check(Core\Http\Method::Post, '/archive/', '');
+    $safe = $safe + Attack::check(Core\Http\Method::Post, '/archive//evil.example', '');
+    $safe = $safe + Attack::check(Core\Http\Method::Post, '/archive/%2F%2Fevil.example', '');
+
+    // 7. A capture of the rest of the path that starts with an empty segment.
+    $safe = $safe + Attack::check(Core\Http\Method::Put, '/files//evil.example', '');
+    $safe = $safe + Attack::check(Core\Http\Method::Put, '/files///evil.example', '');
+    $safe = $safe + Attack::check(Core\Http\Method::Put, '/files/\\evil.example', '');
+    $safe = $safe + Attack::check(Core\Http\Method::Delete, '/files//evil.example', '');
+    $safe = $safe + Attack::check(Core\Http\Method::Delete, '/files/%2F%2Fevil.example', '');
+
+    // 8. A `HEAD` request, which is redirected like a `GET`.
+    $safe = $safe + Attack::check(Core\Http\Method::Head, '/old/\\evil.example', '');
+
+    // 9. The same requests under a mount prefix.
+    $safe = $safe + Attack::check($get, '/old/\\evil.example', '/blog');
+    $safe = $safe + Attack::check($get, '/old/%2F%2Fevil.example', '/blog');
+    $safe = $safe + Attack::check(Core\Http\Method::Put, '/files//evil.example', '/blog');
+    $safe = $safe + Attack::check($get, '/old/\\evil.example', '/');
+
+    echo 'safe answers: ', $safe, " of 31\n";
+    // One unsafe `Location` ends the program with status 1, and this attack fails.
+    if ($safe != 31) {
+        exit(1);
+    }
+}

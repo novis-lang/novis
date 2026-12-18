@@ -18,6 +18,30 @@ another line. Without it, the program does not compile (`E0342`). `links` does n
 folder with only `links` is read for its routes, and your program cannot call its classes. A link to
 a route of your own program needs `links: true` on that folder too (`E0344`).
 
+`routePath` is the pattern for the route paths of a folder. The editor uses it to suggest a path for
+a `#[Core\Route]` with no `path` (`E0747`). `nvs code fill-paths` and `nvs code rename` use it too.
+It changes only the text these tools write. Your program serves the paths written in the code. A
+pattern has these parts:
+
+- `{class}` is the short class name, without a `Controller` at the end.
+- `{namespace}` is the part of the namespace after the prefix of the line. Each namespace part is
+  one part of the path, between two `/`.
+- `{method}` is the method name. For a method named `index`, it is empty.
+- `{params}` is one `{name}` for each parameter that gets its value from the path, in order. Such a
+  part of the path is a capture.
+
+`{class}`, `{namespace}` and `{method}` can end with `:kebab`, `:snake` or `:lower`. The default is
+`:kebab`, so `OrderItem` gives `order-item`. `:snake` gives `order_item`, and `:lower` gives
+`orderitem`. When a part is empty, the `/` before it is removed too. If the pattern has no
+`{params}`, the captures go at the end. A folder with no `routePath` uses
+`/{class}/{method}/{params}`.
+
+A file can be in several folders that have a `routePath`. Then the pattern of the deepest folder is
+used. A
+pattern that is not valid does not compile (`E0345`). Two lines that give one folder different
+patterns do not compile (`E0346`). `routePath` needs `routes: true` on the same folder (`E0347`). An
+`autoload` line in a package cannot use `routePath`.
+
 A class gets its routes, commands, tests and its place in `classes<T>()` from its own folder.
 Naming the class in your code does not add them. A file loaded with `require`, and the file you run,
 have every feature.

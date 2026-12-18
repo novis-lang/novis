@@ -1,0 +1,47 @@
+<?nvs
+// Shows what happens to a `POST` that is sent to the old path of a form.
+use Core\Http\Method;
+
+class Notes
+{
+    #[Core\Route\Moved(from: '/notes/new')]
+    #[Core\Route(path: '/notes', method: Method::Post)]
+    #[Core\Access(allow: Core\Audience::Public)]
+    public function create(): void
+    {
+        var $title = Core\Request::formField('title') ?? 'none';
+        echo 'saved note: ', $title;
+    }
+}
+
+class Gate implements Core\Router\Gate
+{
+    public function allows(Core\Router\Match $route): bool
+    {
+        return true;
+    }
+
+    public function refused(Core\Router\Refusal $reason, ?Core\Router\Match $route): void
+    {
+        echo 'You cannot open this page.';
+    }
+
+    public function failed(?Core\Router\Match $route, ?Throwable $error): void
+    {
+        echo 'Something went wrong.';
+    }
+}
+
+if (Core\Env::context() == Core\Env::Context::Request) {
+    Core\Router::dispatch(new Gate());
+} else {
+    // The old path gets a `308` to `/notes`. The handler does not run, so nothing is saved.
+    var $old = Core\Test::request(Method::Post, '/notes/new', {body: 'title=Milk'});
+    string $location = $old->header('Location') ?? '';
+    echo $old->status(), ' ', $location, "\n";
+
+    // After a `308`, the browser sends the same method and the same body to the new URL.
+    // The next request does that. It prints `200 saved note: Milk`.
+    var $saved = Core\Test::request(Method::Post, $location, {body: 'title=Milk'});
+    echo $saved->status(), ' ', $saved->body(), "\n";
+}

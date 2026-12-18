@@ -11,6 +11,7 @@ keywords: attribute, #[...], Attribute, attribute declaration, repeatable, refle
 <!-- generated: attributes -->
 # `#[Core\Json\Derive]` and `#[Core\Json\Field]`: a class with a JSON codec
 # `#[Core\Route]` and `#[Core\Access]`: the route table
+# `#[Core\Route\Moved]`: an old path that redirects
 # `#[Core\Router\Target]` and `#[Core\Router\Params]`: a method that takes a route
 # `#[Core\Api]` and the OpenAPI document
 # `#[Core\Command]` and `#[Core\Option]`: the command table

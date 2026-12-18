@@ -1,0 +1,50 @@
+<?nvs
+// Measures a request to a path no route has and a request to an old path, as the paths get longer.
+// bench: start 256
+// bench: max 4096
+
+class Pages
+{
+    #[Core\Route\Moved(from: '/members/{id}')]
+    #[Core\Route\Moved(from: '/users/{id}/profile')]
+    #[Core\Route(path: '/people/{id}', method: Core\Http\Method::Get)]
+    #[Core\Access(allow: Core\Audience::Public)]
+    public function person(string $id): string { return $id; }
+
+    #[Core\Route\Moved(from: '/orders/{id}')]
+    #[Core\Route(path: '/shop/orders/{id}', method: Core\Http\Method::Get)]
+    #[Core\Access(allow: Core\Audience::Public)]
+    public function order(uint $id): string { return $id as string; }
+
+    #[Core\Route\Moved(from: '/old-files/{rest...}')]
+    #[Core\Route(path: '/files/{rest...}', method: Core\Http\Method::Get)]
+    #[Core\Access(allow: Core\Audience::Public)]
+    public function file(string $rest): string { return $rest; }
+}
+
+class Bench
+{
+    public static function run(uint $size): uint
+    {
+        string $id = Core\Str::repeat('a', $size);
+        // No route has the first path. The second one is an old path.
+        array<string> $paths = ['/users/' . $id, '/members/' . $id];
+        uint $total = 0;
+        uint $i = 0;
+        while ($i < 64) {
+            var $response = Core\Test::request(Core\Http\Method::Get, $paths[($i % 2) as int]);
+            string $location = $response->header('Location') ?? '';
+            $total = $total + $response->status() + Core\Str::length($response->body()) + Core\Str::length($location);
+            $i = $i + 1;
+        }
+        return $total;
+    }
+}
+
+// When no route has the path of a request, the server runs this file again for it.
+// In that run, the code below writes one `x` for each character of the path.
+if (Core\Env::context() == Core\Env::Context::Request) {
+    echo Core\Str::repeat('x', Core\Str::length(Core\Request::path()));
+} else {
+    echo Bench::run(256), "\n";
+}

@@ -1,0 +1,54 @@
+<?nvs
+// Measures requests to a program whose routes have old paths: three paths no route has, and one old path.
+// bench: iterations 2000
+// bench: complexity linear
+
+class Pages
+{
+    #[Core\Route\Moved(from: '/members/{id}')]
+    #[Core\Route\Moved(from: '/users/{id}/profile')]
+    #[Core\Route(path: '/people/{id}', method: Core\Http\Method::Get)]
+    #[Core\Access(allow: Core\Audience::Public)]
+    public function person(string $id): string { return $id; }
+
+    #[Core\Route\Moved(from: '/orders/{id}')]
+    #[Core\Route(path: '/shop/orders/{id}', method: Core\Http\Method::Get)]
+    #[Core\Access(allow: Core\Audience::Public)]
+    public function order(uint $id): string { return $id as string; }
+
+    #[Core\Route\Moved(from: '/archive/{year}/{page?}')]
+    #[Core\Route(path: '/posts/{year}/{page?}', method: Core\Http\Method::Get)]
+    #[Core\Access(allow: Core\Audience::Public)]
+    public function posts(uint $year, uint $page = 1): string { return $year as string; }
+
+    #[Core\Route\Moved(from: '/old-files/{rest...}')]
+    #[Core\Route(path: '/files/{rest...}', method: Core\Http\Method::Get)]
+    #[Core\Access(allow: Core\Audience::Public)]
+    public function file(string $rest): string { return $rest; }
+}
+
+class Bench
+{
+    public static function run(uint $rounds): uint
+    {
+        // No route has the first three paths. The last one is an old path.
+        array<string> $paths = ['/users/7', '/orders', '/items/3', '/members/7'];
+        uint $total = 0;
+        uint $i = 0;
+        while ($i < $rounds) {
+            var $response = Core\Test::request(Core\Http\Method::Get, $paths[($total % 4) as int]);
+            string $location = $response->header('Location') ?? '';
+            $total = $total + $response->status() + Core\Str::length($response->body()) + Core\Str::length($location);
+            $i = $i + 1;
+        }
+        return $total;
+    }
+}
+
+// When no route has the path of a request, the server runs this file again for it.
+// In that run, the code below writes the answer.
+if (Core\Env::context() == Core\Env::Context::Request) {
+    echo Core\Str::length(Core\Request::path());
+} else {
+    echo Bench::run(2000), "\n";
+}

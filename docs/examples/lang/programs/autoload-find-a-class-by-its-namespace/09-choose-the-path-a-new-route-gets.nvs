@@ -1,0 +1,17 @@
+<?nvs
+// Shows how `routePath` sets the path the editor writes for a new route.
+
+// The editor and `nvs code fill-paths` use `routePath` when a `#[Core\Route]` in `./admin` has no `path`.
+// The program serves only the paths written in the code.
+autoload('./admin', { prefix: 'Admin', code: true, routes: true, links: true,
+    routePath: '/admin/{namespace}/{class}/{method}/{params}' });
+
+use Admin\Shop\OrderController;
+
+// `OrderController::index` has the path `/admin/shop/order`.
+// `{class}` gives `order`, without `Controller`. `{method}` gives nothing for `index`.
+echo Core\Router::url(OrderController::index), "\n";
+
+// `OrderController::show` has the path `/admin/shop/order/show/{id}`.
+// This prints `/admin/shop/order/show/7`.
+echo Core\Router::url(OrderController::show, ['id' => 7]), "\n";

@@ -105,6 +105,7 @@ These commands change files:
 | `nvs code inline` | replaces a variable or a method call with its value |
 | `nvs code signature` | changes the parameters of a method and of every call |
 | `nvs code order` | puts the members of each class in one fixed order |
+| `nvs code fill-paths` | writes a `path` into each `#[Core\Route]` that has none, from the `routePath` pattern of its folder |
 
 A command that changes code writes each file whole. If one file cannot be written, no file changes,
 and the error names that file. A command never changes a file of a package that

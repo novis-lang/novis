@@ -1,0 +1,47 @@
+<?nvs
+// Shows a page whose path changed from `/users/{id}` to `/people/{id}`, and a request to the old path.
+use Core\Http\Method;
+
+class People
+{
+    // The old path keeps working. A request to it gets a `308` to the new path.
+    #[Core\Route\Moved(from: '/users/{id}')]
+    #[Core\Route(path: '/people/{id}', method: Method::Get)]
+    #[Core\Access(allow: Core\Audience::Public)]
+    public function show(uint $id, #[Core\Query] string $tab = 'profile'): void
+    {
+        echo 'person ', $id, ', tab ', $tab;
+    }
+}
+
+class Gate implements Core\Router\Gate
+{
+    public function allows(Core\Router\Match $route): bool
+    {
+        return true;
+    }
+
+    public function refused(Core\Router\Refusal $reason, ?Core\Router\Match $route): void
+    {
+        echo 'You cannot open this page.';
+    }
+
+    public function failed(?Core\Router\Match $route, ?Throwable $error): void
+    {
+        echo 'Something went wrong.';
+    }
+}
+
+if (Core\Env::context() == Core\Env::Context::Request) {
+    Core\Router::dispatch(new Gate());
+} else {
+    // The server answers this request itself, so the body is empty.
+    // The `Location` is the new path. It keeps the `7` and the query string of the old URL.
+    var $old = Core\Test::request(Method::Get, '/users/7?tab=posts');
+    string $location = $old->header('Location') ?? '';
+    echo $old->status(), ' ', $location, ' [', $old->body(), "]\n";
+
+    // A browser follows the `Location` and gets the page. This prints `200 person 7, tab posts`.
+    var $page = Core\Test::request(Method::Get, $location);
+    echo $page->status(), ' ', $page->body(), "\n";
+}

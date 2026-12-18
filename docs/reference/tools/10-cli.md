@@ -1385,6 +1385,7 @@ When one run finds both, the status is `2`.
     nvs code rename [--dry-run] [--json] <symbol|path:line:column> <new-name>
     nvs code move [--dry-run] [--json] <from> <to>
     nvs code order [--check] [--dry-run] [--json] [paths]...
+    nvs code fill-paths [--dry-run] [--json] [paths]...
     nvs code find [--json] <text>
     nvs code calls [--json] <method>...
     nvs code reach [--json] <method>...
@@ -1392,7 +1393,7 @@ When one run finds both, the status is `2`.
 Prints information about the code of the project you are in. It uses the same index as the editor.
 An index is a list of every name in the project and every place it is used. The project is the folder of the nearest `nvs.toml` at or above the working directory, or the working directory
 when there is none. Every `.nvs` file in it is read. Only `rename`, `move`, `delete`, `extract`,
-`implement`, `inline`, `signature` and `order` change files.
+`implement`, `inline`, `signature`, `order` and `fill-paths` change files.
 
 ## The index file
 
@@ -1429,12 +1430,22 @@ the call analyses the whole project and saves nothing, and the line says so.
   name, so you give its position. A class alone in a file with its name also gets a new file name.
   A type alias that a class declares has the class's name in front, as `Shop\Order::Total`. It is
   renamed inside the class and everywhere `Order::Total` is written.
+  `routePath` on the folder's `autoload` line is a pattern for route paths, such as
+  `/admin/{class}/{method}`. When a route's path is that pattern filled with the old name, it
+  changes to the pattern filled with the new name. The same edit adds
+  `#[Core\Route\Moved(from: '<old path>')]` above the route, so the old URL gets a `308` to the new
+  one. A path that does not follow the pattern does not change.
 - `move` moves a file or a folder and changes every `require` that names a moved file. The folder of
   `<to>` must exist, and nothing may exist at `<to>` yet.
 - `order` puts the constants, properties and methods of each class and interface in the standard
   order. It is the editor's
   *Order class members* action. A path is a file or a folder, and with no path every file is
   ordered. Each changed file is also formatted, as `nvs fmt` does.
+- `fill-paths` writes a `path` into every `#[Core\Route]` that has none. The path comes from the
+  `routePath` option of the `autoload` line for the file's folder. Without that option, it is
+  `/{class}/{method}/{params}`. A route that has a path does not change. You can name files or
+  folders to fill. With none, every file is filled. It is the editor's *Fill every missing route
+  path in this file* action.
 - `find` prints every class, method, property, constant and enum case whose name contains the text.
   Upper and lower case count as the same. The namespace is not part of the name, and `Core` names
   are not searched. `nvs agent find` searches them.
@@ -1478,7 +1489,7 @@ with `schemaVersion` and `methods`. `methods` is a list with the document of eac
 its own `schemaVersion`. An unknown name prints `error` and `unknown`, a list of objects with
 `symbol` and `nearest`.
 
-`rename` and `move` save the changed files. `--dry-run` prints each change and saves nothing. If the
+`rename`, `move` and `fill-paths` save the changed files. `--dry-run` prints each change and saves nothing. If the
 change is not possible, the command prints why, changes no file and exits `1`. A file that changed
 after the command read it also stops the command, and no file is changed.
 
