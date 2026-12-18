@@ -10,7 +10,7 @@ stages:
     context: [crates/nvs-syntax/src/parser/decl.rs, crates/nvs-syntax/src/ast.rs, crates/nvs-hir/src/requires.rs, crates/nvs-lsp/src/autoload_bag.rs, docs/rules/core-api/identifier-casing.md]
   - id: 2
     title: "nvs code fill-paths and the editor's source action write every missing path at once"
-    status: open
+    status: done
     context: [crates/nvs-cli/src/code.rs, crates/nvs-lsp/src/query.rs, crates/nvs-lsp/src/refactor.rs, crates/nvs-lsp/src/actions.rs, docs/rules/ide/a-refactoring-checks-its-edit-before-it-writes.md]
   - id: 3
     title: "#[Core\\Route\\Moved] compiles into moved rows, with every route-table check"
@@ -270,6 +270,19 @@ blocked it, and the session goes on.
   lines that differ only in that are one template, not a conflict.
 - The editor's disk index stores each line's `routePath`. Its format is 18.
 
+**Made while building stage 2 (2026-12-18).**
+
+- The bulk form derives nothing. `nvs_lsp::fill_paths` takes the path suggestion of every `E0747`,
+  so the light bulb, the source action and `nvs code fill-paths` write one string for one route.
+- With no path given, `fill-paths` covers every file the index holds, not only `routes` folders,
+  because `E0747` is reported for every `#[Route]`. It analyses only a file whose recorded `E0747`
+  count is above zero, so a file with no missing path costs one lookup.
+- The editor's action is its own kind, `source.fillRoutePaths.nvs`, the ninth in
+  `CODE_ACTION_KINDS`, and is also answered under `source`. It is not run through
+  `refactor::checked`: it is the light bulb's fixes taken together, as a fix-all is, offered only to
+  a client that asks for a source action, and an error it adds shows in the open file at once.
+  `nvs code` writes unseen files, so it checks.
+
 ## Stages
 
 ### 1. an autoload line's routePath template shapes the path the E0747 fix offers
@@ -299,16 +312,16 @@ blocked it, and the session goes on.
 
 ### 2. nvs code fill-paths and the editor's source action write every missing path at once
 
-- [ ] `crates/nvs-lsp/src/query.rs:422`: a `fill_paths` entry beside `rename`, through
+- [x] `crates/nvs-lsp/src/query.rs:422`: a `fill_paths` entry beside `rename`, through
   `refactor::checked` (`crates/nvs-lsp/src/refactor.rs:166`).
-- [ ] `crates/nvs-cli/src/code.rs:109` and `:554`: the `FillPaths` subcommand and its dispatch arm,
+- [x] `crates/nvs-cli/src/code.rs:109` and `:554`: the `FillPaths` subcommand and its dispatch arm,
   with `--dry-run` and `--json` as `rename` has them (`code.rs:2034`). Its help text follows AGENTS.md
   § *Text an end user reads*.
-- [ ] `crates/nvs-lsp/src/actions.rs:143`: the `source` action for the open file.
-- [ ] `crates/nvs-cli/tests/code.rs:891`: the four tests of the check `fill`, beside the rename cases.
+- [x] `crates/nvs-lsp/src/actions.rs:143`: the `source` action for the open file.
+- [x] `crates/nvs-cli/tests/code.rs:891`: the four tests of the check `fill`, beside the rename cases.
   `tests/lsp/actions/the-source-action-fills-every-missing-route-path.lspt:1`. Then
   `cargo test --test code` once.
-- [ ] `docs/rules/routing/a-quick-fix-writes-a-derived-path.md:23`: the command and the action join the
+- [x] `docs/rules/routing/a-quick-fix-writes-a-derived-path.md:23`: the command and the action join the
   rule as the bulk form of the fix.
 
 ### 3. #[Core\Route\Moved] compiles into moved rows, with every route-table check
@@ -383,39 +396,34 @@ blocked it, and the session goes on.
 
 ### State
 
-Stage 1 is done. `routePath` parses, `nvs_hir::route_path` parses, checks and expands a template, the
-autoload map keeps a template per folder (`AutoloadMap::route_path_at`, `FileFeatures::route_path`),
-and `derived_path` (`crates/nvs-types/src/routes.rs`) expands it. The checks `template` and `offered`
-are green.
+Stages 1 and 2 are done; the checks `template`, `offered` and `fill` are green.
+`nvs_hir::route_path`'s template reaches the `E0747` fix (`derived_path`), the editor's autoload bag
+(`crates/nvs-lsp/src/autoload_bag.rs`), and now the bulk form: `nvs_lsp::fill_paths`
+(`crates/nvs-lsp/src/fill_paths.rs`) takes every `E0747` path suggestion. `filled` backs
+`nvs code fill-paths` (`crates/nvs-cli/src/code.rs`, `fill_paths`) through `refactor::checked`, and
+`at` is the source action `source.fillRoutePaths.nvs` (`actions::Kind::FillPaths`). `cargo test
+--test code` ran whole (120 passed), and `tests/lsp/actions` passes. Both rules name the command.
 
-The editor's bag offers `routePath` in completion, hover and signature help
-(`crates/nvs-lsp/src/autoload_bag.rs`), and inside its string a `{` offers the placeholders and a
-`:` the transforms (`placeholder_at`, reached from `literal_at` in `crates/nvs-lsp/src/completion.rs`
-as a `Literal::Hole`). The words are `ROUTE_PATH_DOC`, `PLACEHOLDER_DOCS` and `TRANSFORM_DOCS` in
-`crates/nvs-types/src/autoload_features.rs`, pinned to `nvs_hir::route_path::PLACEHOLDERS` and
-`Case::ALL` by a unit test. Two new `.lspt` cases under `tests/lsp/completion/a-route-path-*` and the
-updated bag and signature cases pass under `nvs lsp-test`. `rule:programs/autoload` and
-`rule:routing/a-quick-fix-writes-a-derived-path` describe the template, and the quick-fix rule
-records the declined warning.
-
-The nightly `test / windows-x86_64 (tests 2/3)` failure ran on `b0e86ef59c`. Its cause, the
-`start_cost` bound, is fixed by `4e44743ab8`, already in the tree, so nothing changed for it.
+The nightly `test / windows-x86_64 (tests 2/3)` run is on `b0e86ef59c`. `4e44743ab8`, in the tree,
+fixed its cause.
 
 May go red at the gate: a snapshot of `E0341`'s card, whose text now names `routePath`, an
-`--autoload-map` or disk-index test that froze the format number 17, and any hover or signature
-snapshot of the autoload bag outside `tests/lsp/` that listed its keys.
+`--autoload-map` or disk-index test that froze the format number 17, any hover or signature
+snapshot of the autoload bag outside `tests/lsp/` that listed its keys, a frozen `nvs code --help`
+or help-text snapshot that lists the verbs (now with `fill-paths`), and any frozen `initialize`
+answer outside `handshake.rs` that lists the code action kinds. The website's editor page
+(`docs/reference/tools/40-editor.md`) does not name the new action yet: stage 6.
 
 ### Next
 
-Stage 2, from its first item:
+Stage 3, from its first item:
 
-- `crates/nvs-lsp/src/query.rs:422`: a `fill_paths` entry beside `rename`, through
-  `refactor::checked` (`crates/nvs-lsp/src/refactor.rs:166`). It walks every `#[Route]` with no
-  `path` in the given files and writes `path_insertion`'s text (`crates/nvs-types/src/routes.rs`,
-  `derived_path`), so read how the `E0747` suggestion builds its edit first.
-- `crates/nvs-cli/src/code.rs:109` and `:554`: the `FillPaths` subcommand, with `--dry-run` and
-  `--json` as `rename` has them.
-- `crates/nvs-lsp/src/actions.rs:143`: the `source` action.
+- `crates/nvs-types/src/derive.rs:134` and `:282`: `Core\Route\Moved` on the closed list, with its
+  sites and `repeatable`. Try `Core\Route\Moved` beside the alias `Core\Route` first, and fall back
+  to `Core\Router\Moved` as § *`#[Core\Route\Moved]`* says.
+- `crates/nvs-types/src/routes.rs:415` (`Route`) and `:2284` (`collect_route`): the moved rows and
+  their checks, then `check_table` (`routes.rs:3628`) for the duplicate check.
+- The site where route rows cross into the compiled unit, found from `Route`.
 
 ### Backlog
 
