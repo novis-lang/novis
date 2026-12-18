@@ -10,7 +10,7 @@ stages:
     context: [crates/nvs-stdlib/src/str.rs, crates/nvs-stdlib/src/registry.rs]
   - id: 2
     title: "the four ordering members exist, and a pair the < operator cannot order does not compile"
-    status: open
+    status: done
     context: [crates/nvs-types/src/testing.rs, crates/nvs-types/src/expr/operators.rs, crates/nvs-types/src/expr/calls.rs]
   - id: 3
     title: "Core\\Xml\\Node finds elements by a checked selector and reads their text, and Core\\Test\\Response parses its body as HTML"
@@ -153,13 +153,15 @@ would look like a check.
 and is not decided here.
 
 **The ordering members' type.** Both operands are one `T`, as the equality members are. A pair the
-`<` operator cannot order (a `bool`, an object that is not `Comparable`, an array) is an error at the
-argument. It is checked with the same check `<` uses (`reject_unordered_operand`,
-`crates/nvs-types/src/expr/operators.rs:1228`), in a member-specific check beside `assertThrows`'s
-(`crates/nvs-types/src/testing.rs:1537`, `crates/nvs-types/src/expr/calls.rs:968`). It is not a
-second list of ordered types in a `Bounded` union, which would drift from the operator. At run time
-the helper compares with the ordering that `<` on two `mixed` operands lowers to. An `Explore`
-subagent finds that function first.
+`<` operator cannot order (a string, an array, an object that is not `Comparable`, two objects of
+different classes) is an error at the arguments. Two `bool`s pass, because the operator orders them.
+The check is the operator's own (`reject_unordered_pair` in `crates/nvs-types/src/expr/operators.rs`),
+called by `reject_unordered_arguments` in `crates/nvs-types/src/testing.rs`. It is not a second list
+of ordered types in a `Bounded` union, which would drift from the operator. At run time two objects
+are compared with `compareTo`, and only when their run-time classes are the same. Otherwise the member
+throws a `LogicError`, as `<` does (`rule:classes/comparable-is-same-class-only`). Every other pair
+takes `nvs_runtime::value_ordering`, which `<` on two `mixed` operands uses. A failure uses `failed`
+and records no comparison, because `$limit` is a bound and not an expected value.
 
 **`assertNotNull` does not narrow.** After `Core\Test::assertNotNull($x)`, `$x` keeps its `?T` type.
 Narrowing after a call is a new checker mechanism, and `rule:types/narrowing` says nothing else
@@ -188,9 +190,9 @@ narrows. This goal does not add it. The reference card does not suggest it narro
   run-time regex throws. The new error code goes in the next free `E` number of
   `crates/nvs-diagnostics`, and its message follows AGENTS.md § *Text an end user reads*.
 - **The walk is iterative**, with an explicit stack, because a tree may be 1000 levels deep
-  (`html.rs:662`) and `Parsed`'s `Drop` is iterative for the same reason (`xml.rs:1257`). Where an
-  element's children are kept in the runtime object is not yet read: the builder at `xml.rs:~1459`
-  (`fn push(&mut self, node: &Parsed)`) shows it.
+  (`html.rs:662`) and `Parsed`'s `Drop` is iterative for the same reason (`xml.rs:1261`). An
+  element's children are an array of `Core\Xml\Node` objects in its slot `CHILDREN_SLOT`
+  (`xml.rs:316`), filled by `built` (`:2563`).
 - **Cost.** One walk over the subtree per call, with no index. A test or a page scraper calls it a
   handful of times per document, so an index built at parse time would make every
   `Core\Html::parse` caller pay for a few lookups. Memory: the result array and the walk's stack, both
@@ -317,18 +319,18 @@ and needs stages 1 to 3 built.
 
 - [x] An `Explore` subagent finds the runtime ordering `<` uses on two `mixed` operands, as
   `file.rs:NN`. The answer is in the handoff.
-- [ ] `crates/nvs-stdlib/src/test.rs`: the four rows, cards, bodies and `address()` arms per
+- [x] `crates/nvs-stdlib/src/test.rs`: the four rows, cards, bodies and `address()` arms per
   § *The members*.
-- [ ] `crates/nvs-types/src/testing.rs:1537` and `crates/nvs-types/src/expr/calls.rs:968`: the
+- [x] `crates/nvs-types/src/testing.rs:1537` and `crates/nvs-types/src/expr/calls.rs:968`: the
   argument check per § *The ordering members' type*, reusing `reject_unordered_operand`
   (`operators.rs:1228`).
-- [ ] The three tests of the check `ordering`: the first two in `test.rs`'s `mod tests`, the third
+- [x] The three tests of the check `ordering`: the first two in `test.rs`'s `mod tests`, the third
   where `assertThrows`'s argument check is tested (find it by `E0865`). Then
   `cargo test --lib ordering_members` once.
 
 ### 3. Core\Xml\Node finds elements by a checked selector and reads their text, and Core\Test\Response parses its body as HTML
 
-- [ ] `crates/nvs-stdlib/src/xml.rs:~1459`: read how an element's children are kept in the runtime
+- [x] `crates/nvs-stdlib/src/xml.rs:~1459`: read how an element's children are kept in the runtime
   object, and write it under § *Standing decisions* in one line.
 - [ ] `crates/nvs-stdlib/src/xml/selector.rs` (new): the parser for the five forms and two
   combinators, and the iterative matcher, per § *`find`, `findAll` and `textContent`*.
@@ -385,38 +387,38 @@ session builds once all end.
 
 ### State
 
-Stage 1 is done: the eight members, their cards and their five tests are in
-`crates/nvs-stdlib/src/test.rs`. The substring match is `crate::str::first_match`. The two nightly
-failures the last sweep named need nothing here. The Windows bound was raised after that nightly's
-commit, and the macOS step is in `release-backlog`.
+Stages 1 and 2 are done: the twelve `Core\Test` members, their cards and their tests are in
+`crates/nvs-stdlib/src/test.rs`. The ordering members share `judge_order` and `operator_order` there.
+Their argument check is `reject_unordered_arguments` in `crates/nvs-types/src/testing.rs`, and that
+file's `mod tests` has its test.
+
+The two failures of nightly run `50262283050` need nothing here. Four commits after that nightly's
+commit changed `start_cost.rs`, and `4e44743ab8` set the bound that was red on Windows. The macOS step
+is in `release-backlog`.
 
 ### Next
 
-Stage 2, from its second item. What its first item found:
+Stage 3, from its second item. Its first is answered under § *Standing decisions*.
 
-- `<` on two `mixed` operands is `nvs_value_lt` (`crates/nvs-runtime/src/helpers.rs:1055`), over the
-  private `value_ordering` (`:984`). It orders numbers and `bool`s, gives `None` for `NaN`, and throws
-  for every other pair, two objects included.
-- A typed pair of `Comparable` objects never reaches it: the compiler lowers `<` to `compareTo`. So
-  the member's helper calls `nvs_runtime::call_compare_to` for two objects, as
-  `crates/nvs-stdlib/src/ordering.rs:99` does, and the runtime's ordering for every other pair. That
-  needs `value_ordering` public and exported.
-- `compare_values` (`ordering.rs:60`) is not the operator's ordering: it orders strings and nulls, and
-  puts `NaN` below every number. With `NaN`, all four members must fail.
-- `reject_unordered_operand` (`crates/nvs-types/src/expr/operators.rs:1228`) does not judge two
-  objects of one class. `object_comparison_result` (`:977`) does, and it also records a `compareTo`
-  call under the span it is given. The argument check needs its verdict without that record, so
-  split the verdict out first.
-- `assertThrows`'s argument check has no Rust unit test. Its test is
-  `tests/conformance/reject/assert-throws-takes-a-written-class-of-the-throwable-tree.nvst`. The check
-  `ordering` runs `cargo test --lib`, so its third test is a unit test under `crates/nvs-types/src`. The
-  `E0715` tests in `crates/nvs-types/tests/comparable_and_stringable.rs` show the harness, and `--lib`
-  does not run that file.
-- In `test.rs`'s `mod tests`, `judged` calls a member and returns its failure text. Reuse it, and
-  `MESSAGE_PARAM` for the cards.
+- **The walk.** `source` in `crates/nvs-stdlib/src/xml.rs` (from about `:3455`) is the model: it pops a
+  `Vec`, reads `CHILDREN_SLOT` with `crate::instance::slot` and `crate::arr::borrowed`, and pushes the
+  children reversed, so a pop takes the next one in document order. `wrong_slot` is its error.
+- **The slots.** `KIND_SLOT`, `NAME_SLOT`, `TEXT_SLOT`, `ATTRIBUTES_SLOT` and `CHILDREN_SLOT` are at
+  `xml.rs:308-316`. The rows `text` and `children` are at `:373` and `:393`, and their runtime
+  functions at `:3134` and `:3150`.
+- **The literal's check.** `crates/nvs-types/src/intrinsics.rs`: a new `Grammar` variant (`:135`), two
+  `Intrinsic` rows beside `Core\Regex`'s (`:262`), and an arm beside `Grammar::Regex`'s (`:723`), which
+  calls `nvs_stdlib::regex::validate` (`regex.rs:1520`). The selector parser needs the same kind of
+  public `validate`. `E1033` is the highest error code in use, so look for the next free one.
+- **`Response::html`.** `RESPONSE` is at `test.rs:1299`, `response_text` at `:4421` and `json()`, the
+  model, at `:4452`. `nvs_core_html_parse` is at `html.rs:1943`. The prose that lists the members that
+  throw is at `test.rs:1420` and `:1719`.
+- **The taint guards** are at `xml.rs:4796` and `:4875`.
 
 Stage 4 writes the conformance case with a `tainted` subject, beside one that a `secret` subject is
-`E0401`. No test is expected red.
+`E0401`. It also writes one that `assertLessThan` on a `Price` and a `Label`, both typed `Comparable`,
+throws a `LogicError` and runs no `compareTo`. `target/debug/nvs.exe run` showed that by hand, and no
+Rust test covers it. No test is expected red.
 
 ### Backlog
 

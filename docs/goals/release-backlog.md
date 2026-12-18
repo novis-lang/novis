@@ -139,6 +139,16 @@ Stage 1 from its first item.
 
 ### Backlog
 
+- **Security, take this first: a `compareTo` runs on an object of another class.**
+  `Core\Arr::sort` and `Core\Test::assertEquals` call `compareTo(self $other)` without comparing the
+  two run-time classes, which `rule:classes/comparable-is-same-class-only` requires of an ordering.
+  With a `Price` (`int $cents`) and a `Label` (`int $size`) in one array, `Price::compareTo` read the
+  label's `$size` as `$other->cents` and printed `7`. Two properties of different types were not
+  tried. The calls are in `compare_values` (`crates/nvs-stdlib/src/ordering.rs:60`), whose other
+  callers are exposed too, and `equals` (`crates/nvs-stdlib/src/test.rs:5458`).
+  `is_mixed_core_pair` (`crates/nvs-stdlib/src/instance.rs:1971`) guards only pairs with a `Core`
+  class. `is_one_class_pair` beside it is the check the operators make, and `operator_order` in
+  `test.rs` uses it. Decide first what a class and its subclass do, since a sort of both runs today.
 - `E0401`'s help for `foreach ([...] as string $path)` says a literal array's items are `mixed`,
   then suggests `as var $path`, which compiles to `string`. The help contradicts itself. Found
   while building `route-path-rules`.
