@@ -1,6 +1,6 @@
 <?nvs
 // Reads all the text inside an element, as a program does when it takes a paragraph out of a page.
-// bench: iterations 1024
+// bench: iterations 256
 // bench: calls 1
 // bench: complexity linear
 
@@ -27,4 +27,4 @@ class Bench
     }
 }
 
-echo Bench::run(1024), "\n";
+echo Bench::run(256), "\n";

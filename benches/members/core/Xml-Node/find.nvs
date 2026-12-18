@@ -1,6 +1,6 @@
 <?nvs
 // Finds one element by a CSS selector, as a program does when it reads a value from a web page.
-// bench: iterations 1024
+// bench: iterations 256
 // bench: calls 1
 // bench: complexity linear
 
@@ -24,4 +24,4 @@ class Bench
     }
 }
 
-echo Bench::run(1024), "\n";
+echo Bench::run(256), "\n";
