@@ -3219,6 +3219,24 @@ fn find_from(
     find_counted(haystack, 0, needle, case, walk, &mut || {})
 }
 
+/// The byte offset of the first match `Core\Str::contains` makes with its
+/// default options, or `None` where it returns `false`. It is [`find_from`],
+/// for `Core\Test::assertContainsText` and `Core\Test::assertNotContainsText`,
+/// so a test and the code it tests never disagree about what a substring is.
+///
+/// # Errors
+///
+/// The deadline's [`Fault::Fatal`], naming `member`.
+pub(crate) fn first_match(
+    ctx: &nvs_runtime::Ctx,
+    haystack: &str,
+    needle: &str,
+    member: &'static str,
+) -> Result<Option<usize>, Fault> {
+    let found = find_from(haystack, needle, Case::Exact, &mut Walk::new(ctx, member))?;
+    Ok(found.map(|(at, _)| at))
+}
+
 /// How many steps a search or a comparison in this module takes between two
 /// polls of the request's deadline.
 ///

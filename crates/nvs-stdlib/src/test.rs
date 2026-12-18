@@ -68,6 +68,19 @@
 //!   library, so a union subject would be a fourth answer to "how long is it",
 //!   decided by a tag rather than by the member the author named.
 //!
+//! `assertFalse` and `assertNotNull` take the subject of the member each one
+//! negates.
+//!
+//! # The text rows
+//!
+//! `assertContainsText` and `assertNotContainsText` search as
+//! `Core\Str::contains` does ([`crate::str::first_match`]). `assertHasText` and
+//! `assertNoText` take a `?string`, because `null` is no text, and count
+//! Unicode white space as no text. Every text parameter is [`Qual::Neutral`]:
+//! it accepts `tainted`, which is what page text is, and refuses `secret`,
+//! because a failure prints its subject and a test report is one of
+//! `rule:security/secret-sinks-refuse`'s sinks.
+//!
 //! # The two rows whose subject is a `callable`
 //!
 //! `assertThrows` (`rule:testing/assertions-are-typed`) and `assertDoesNotThrow` (`rule:testing/runner-is-strict`) are the one shape on
@@ -709,6 +722,26 @@ pub(crate) const CLASS: CoreClass = CoreClass {
             doc: Some(&ASSERT_EQUALS_DEEP_DOC),
         },
         CoreMethod {
+            name: "assertNotSame",
+            names: &["actual", "expected"],
+            params: &[T, T, CoreTy::Options(MESSAGE)],
+            defaults: &[],
+            return_ty: CoreTy::Void,
+            text: TextOrigin::Unmarked,
+            symbol: "nvs_core_test_assert_not_same",
+            doc: Some(&ASSERT_NOT_SAME_DOC),
+        },
+        CoreMethod {
+            name: "assertNotEquals",
+            names: &["actual", "expected"],
+            params: &[T, T, CoreTy::Options(MESSAGE)],
+            defaults: &[],
+            return_ty: CoreTy::Void,
+            text: TextOrigin::Unmarked,
+            symbol: "nvs_core_test_assert_not_equals",
+            doc: Some(&ASSERT_NOT_EQUALS_DOC),
+        },
+        CoreMethod {
             name: "assertTrue",
             names: &["actual"],
             params: &[CoreTy::Bool, CoreTy::Options(MESSAGE)],
@@ -719,6 +752,16 @@ pub(crate) const CLASS: CoreClass = CoreClass {
             doc: Some(&ASSERT_TRUE_DOC),
         },
         CoreMethod {
+            name: "assertFalse",
+            names: &["actual"],
+            params: &[CoreTy::Bool, CoreTy::Options(MESSAGE)],
+            defaults: &[],
+            return_ty: CoreTy::Void,
+            text: TextOrigin::Unmarked,
+            symbol: "nvs_core_test_assert_false",
+            doc: Some(&ASSERT_FALSE_DOC),
+        },
+        CoreMethod {
             name: "assertNull",
             names: &["actual"],
             params: &[CoreTy::Mixed, CoreTy::Options(MESSAGE)],
@@ -727,6 +770,16 @@ pub(crate) const CLASS: CoreClass = CoreClass {
             text: TextOrigin::Unmarked,
             symbol: "nvs_core_test_assert_null",
             doc: Some(&ASSERT_NULL_DOC),
+        },
+        CoreMethod {
+            name: "assertNotNull",
+            names: &["actual"],
+            params: &[CoreTy::Mixed, CoreTy::Options(MESSAGE)],
+            defaults: &[],
+            return_ty: CoreTy::Void,
+            text: TextOrigin::Unmarked,
+            symbol: "nvs_core_test_assert_not_null",
+            doc: Some(&ASSERT_NOT_NULL_DOC),
         },
         CoreMethod {
             name: "assertCount",
@@ -755,6 +808,60 @@ pub(crate) const CLASS: CoreClass = CoreClass {
             text: TextOrigin::Unmarked,
             symbol: "nvs_core_test_assert_contains",
             doc: Some(&ASSERT_CONTAINS_DOC),
+        },
+        CoreMethod {
+            name: "assertContainsText",
+            names: &["actual", "needle"],
+            params: &[
+                CoreTy::Text(Qual::Neutral),
+                CoreTy::Text(Qual::Neutral),
+                CoreTy::Options(MESSAGE),
+            ],
+            defaults: &[],
+            return_ty: CoreTy::Void,
+            text: TextOrigin::Unmarked,
+            symbol: "nvs_core_test_assert_contains_text",
+            doc: Some(&ASSERT_CONTAINS_TEXT_DOC),
+        },
+        CoreMethod {
+            name: "assertNotContainsText",
+            names: &["actual", "needle"],
+            params: &[
+                CoreTy::Text(Qual::Neutral),
+                CoreTy::Text(Qual::Neutral),
+                CoreTy::Options(MESSAGE),
+            ],
+            defaults: &[],
+            return_ty: CoreTy::Void,
+            text: TextOrigin::Unmarked,
+            symbol: "nvs_core_test_assert_not_contains_text",
+            doc: Some(&ASSERT_NOT_CONTAINS_TEXT_DOC),
+        },
+        CoreMethod {
+            name: "assertHasText",
+            names: &["actual"],
+            params: &[
+                CoreTy::Nullable(&CoreTy::Text(Qual::Neutral)),
+                CoreTy::Options(MESSAGE),
+            ],
+            defaults: &[],
+            return_ty: CoreTy::Void,
+            text: TextOrigin::Unmarked,
+            symbol: "nvs_core_test_assert_has_text",
+            doc: Some(&ASSERT_HAS_TEXT_DOC),
+        },
+        CoreMethod {
+            name: "assertNoText",
+            names: &["actual"],
+            params: &[
+                CoreTy::Nullable(&CoreTy::Text(Qual::Neutral)),
+                CoreTy::Options(MESSAGE),
+            ],
+            defaults: &[],
+            return_ty: CoreTy::Void,
+            text: TextOrigin::Unmarked,
+            symbol: "nvs_core_test_assert_no_text",
+            doc: Some(&ASSERT_NO_TEXT_DOC),
         },
         CoreMethod {
             name: "assertMatchesInline",
@@ -2288,6 +2395,203 @@ const ASSERT_EQUALS_DEEP_DOC: MethodDoc = MethodDoc {
     ],
 };
 
+/// The `message` option's line on a reference card.
+const MESSAGE_PARAM: ParamDoc = ParamDoc {
+    name: "message",
+    desc: "Your own text, added at the start of the failure message. The default is no text.",
+    shape: &[],
+};
+
+/// `Core\Test::assertNotSame`'s reference card — `rule:core-api/reference-card`.
+const ASSERT_NOT_SAME_DOC: MethodDoc = MethodDoc {
+    short: "Checks that `$actual` is not identical to `$expected`. It fails when `assertSame` \
+            would pass. Two different objects are not identical, even with equal properties.",
+    params: &[
+        ParamDoc {
+            name: "actual",
+            desc: "The value to check.",
+            shape: &[],
+        },
+        ParamDoc {
+            name: "expected",
+            desc: "The value `$actual` must be different from. `T` is the type of `$actual`, so \
+                   `$expected` must have the same type. Otherwise the call does not compile.",
+            shape: &[],
+        },
+        MESSAGE_PARAM,
+    ],
+    ret: "Nothing. The check is recorded as passed.",
+    errors: &[ErrorDoc {
+        error: "Core\\Test\\Failure",
+        desc: "The two values are identical. The failure is recorded before it is thrown, so a \
+               `catch` does not remove it from the test's result.",
+    }],
+};
+
+/// `Core\Test::assertNotEquals`'s reference card — `rule:core-api/reference-card`.
+const ASSERT_NOT_EQUALS_DOC: MethodDoc = MethodDoc {
+    short: "Checks that `$actual` does not equal `$expected`. It fails when `assertEquals` would \
+            pass. Two objects are compared with `Comparable::compareTo`.",
+    params: &[
+        ParamDoc {
+            name: "actual",
+            desc: "The value to check.",
+            shape: &[],
+        },
+        ParamDoc {
+            name: "expected",
+            desc: "The value `$actual` must be different from. `T` is the type of `$actual`, so \
+                   `$expected` must have the same type. Otherwise the call does not compile.",
+            shape: &[],
+        },
+        MESSAGE_PARAM,
+    ],
+    ret: "Nothing. The check is recorded as passed.",
+    errors: &[
+        ErrorDoc {
+            error: "Core\\Test\\Failure",
+            desc: "The two values are equal. The failure is recorded before it is thrown, so a \
+                   `catch` does not remove it from the test's result.",
+        },
+        ErrorDoc {
+            error: "RuntimeError",
+            desc: "Both are objects and `$actual`'s class declares no `compareTo`.",
+        },
+    ],
+};
+
+/// `Core\Test::assertFalse`'s reference card — `rule:core-api/reference-card`.
+const ASSERT_FALSE_DOC: MethodDoc = MethodDoc {
+    short: "Checks that `$actual` is `false`. The value must be a `bool`, so a call with a \
+            number or a string does not compile.",
+    params: &[
+        ParamDoc {
+            name: "actual",
+            desc: "The `bool` to check.",
+            shape: &[],
+        },
+        MESSAGE_PARAM,
+    ],
+    ret: "Nothing. The check is recorded as passed.",
+    errors: &[ErrorDoc {
+        error: "Core\\Test\\Failure",
+        desc: "`$actual` is `true`. The failure is recorded before it is thrown, so a `catch` \
+               does not remove it from the test's result.",
+    }],
+};
+
+/// `Core\Test::assertNotNull`'s reference card — `rule:core-api/reference-card`.
+const ASSERT_NOT_NULL_DOC: MethodDoc = MethodDoc {
+    short: "Checks that `$actual` is not `null`. Every other value passes, also `0`, `false` and \
+            an empty string.",
+    params: &[
+        ParamDoc {
+            name: "actual",
+            desc: "The value to check. It can have any type.",
+            shape: &[],
+        },
+        MESSAGE_PARAM,
+    ],
+    ret: "Nothing. The check is recorded as passed. The type of the variable does not change.",
+    errors: &[ErrorDoc {
+        error: "Core\\Test\\Failure",
+        desc: "`$actual` is `null`. The failure is recorded before it is thrown, so a `catch` \
+               does not remove it from the test's result.",
+    }],
+};
+
+/// `Core\Test::assertContainsText`'s reference card — `rule:core-api/reference-card`.
+const ASSERT_CONTAINS_TEXT_DOC: MethodDoc = MethodDoc {
+    short: "Checks that the string `$actual` contains the string `$needle`. Upper and lower case \
+            are different, as in `Core\\Str::contains`. To check an array, use `assertContains`.",
+    params: &[
+        ParamDoc {
+            name: "actual",
+            desc: "The string to search in.",
+            shape: &[],
+        },
+        ParamDoc {
+            name: "needle",
+            desc: "The string to find. An empty string makes the check fail.",
+            shape: &[],
+        },
+        MESSAGE_PARAM,
+    ],
+    ret: "Nothing. The check is recorded as passed.",
+    errors: &[ErrorDoc {
+        error: "Core\\Test\\Failure",
+        desc: "`$actual` does not contain `$needle`, or `$needle` is empty. The failure is \
+               recorded before it is thrown, so a `catch` does not remove it from the test's \
+               result.",
+    }],
+};
+
+/// `Core\Test::assertNotContainsText`'s reference card — `rule:core-api/reference-card`.
+const ASSERT_NOT_CONTAINS_TEXT_DOC: MethodDoc = MethodDoc {
+    short: "Checks that the string `$actual` does not contain the string `$needle`. Upper and \
+            lower case are different, as in `Core\\Str::contains`.",
+    params: &[
+        ParamDoc {
+            name: "actual",
+            desc: "The string to search in.",
+            shape: &[],
+        },
+        ParamDoc {
+            name: "needle",
+            desc: "The string that must not be there. An empty string makes the check fail.",
+            shape: &[],
+        },
+        MESSAGE_PARAM,
+    ],
+    ret: "Nothing. The check is recorded as passed.",
+    errors: &[ErrorDoc {
+        error: "Core\\Test\\Failure",
+        desc: "`$actual` contains `$needle`, or `$needle` is empty. The message gives the \
+               position of the first match. The failure is recorded before it is thrown, so a \
+               `catch` does not remove it from the test's result.",
+    }],
+};
+
+/// `Core\Test::assertHasText`'s reference card — `rule:core-api/reference-card`.
+const ASSERT_HAS_TEXT_DOC: MethodDoc = MethodDoc {
+    short: "Checks that `$actual` has at least one character that is not whitespace. Every \
+            Unicode space counts as whitespace, also the non-breaking space.",
+    params: &[
+        ParamDoc {
+            name: "actual",
+            desc: "The string to check. `null` makes the check fail.",
+            shape: &[],
+        },
+        MESSAGE_PARAM,
+    ],
+    ret: "Nothing. The check is recorded as passed.",
+    errors: &[ErrorDoc {
+        error: "Core\\Test\\Failure",
+        desc: "`$actual` is `null`, is empty or has only whitespace. The failure is recorded \
+               before it is thrown, so a `catch` does not remove it from the test's result.",
+    }],
+};
+
+/// `Core\Test::assertNoText`'s reference card — `rule:core-api/reference-card`.
+const ASSERT_NO_TEXT_DOC: MethodDoc = MethodDoc {
+    short: "Checks that `$actual` is `null`, is empty or has only whitespace. Every Unicode \
+            space counts as whitespace, also the non-breaking space.",
+    params: &[
+        ParamDoc {
+            name: "actual",
+            desc: "The string to check. `null` passes.",
+            shape: &[],
+        },
+        MESSAGE_PARAM,
+    ],
+    ret: "Nothing. The check is recorded as passed.",
+    errors: &[ErrorDoc {
+        error: "Core\\Test\\Failure",
+        desc: "`$actual` has a character that is not whitespace. The failure is recorded before \
+               it is thrown, so a `catch` does not remove it from the test's result.",
+    }],
+};
+
 /// `Core\Test::assertTrue`'s reference card — `rule:core-api/reference-card`.
 const ASSERT_TRUE_DOC: MethodDoc = MethodDoc {
     short: "Checks that `$actual` is `true`. The value must be a `bool`, so a call with a \
@@ -2371,8 +2675,7 @@ const ASSERT_COUNT_DOC: MethodDoc = MethodDoc {
 /// `Core\Test::assertContains`'s reference card — `rule:core-api/reference-card`.
 const ASSERT_CONTAINS_DOC: MethodDoc = MethodDoc {
     short: "Asserts that some entry of `$actual` is identical to `$expected`, as \
-            `Core\\Arr::contains` checks. To check for a substring, assert on \
-            `Core\\Str::contains`.",
+            `Core\\Arr::contains` checks. To check for a substring, use `assertContainsText`.",
     params: &[
         ParamDoc {
             name: "actual",
@@ -3247,6 +3550,18 @@ pub(crate) fn address(symbol: &str) -> Option<nvs_runtime::Entry> {
         "nvs_core_test_assert_equals_deep" => {
             (nvs_core_test_assert_equals_deep as *const ()).cast()
         }
+        "nvs_core_test_assert_not_same" => (nvs_core_test_assert_not_same as *const ()).cast(),
+        "nvs_core_test_assert_not_equals" => (nvs_core_test_assert_not_equals as *const ()).cast(),
+        "nvs_core_test_assert_false" => (nvs_core_test_assert_false as *const ()).cast(),
+        "nvs_core_test_assert_not_null" => (nvs_core_test_assert_not_null as *const ()).cast(),
+        "nvs_core_test_assert_contains_text" => {
+            (nvs_core_test_assert_contains_text as *const ()).cast()
+        }
+        "nvs_core_test_assert_not_contains_text" => {
+            (nvs_core_test_assert_not_contains_text as *const ()).cast()
+        }
+        "nvs_core_test_assert_has_text" => (nvs_core_test_assert_has_text as *const ()).cast(),
+        "nvs_core_test_assert_no_text" => (nvs_core_test_assert_no_text as *const ()).cast(),
         "nvs_core_test_assert_true" => (nvs_core_test_assert_true as *const ()).cast(),
         "nvs_core_test_assert_null" => (nvs_core_test_assert_null as *const ()).cast(),
         "nvs_core_test_assert_count" => (nvs_core_test_assert_count as *const ()).cast(),
@@ -4129,7 +4444,7 @@ nvs_runtime::nvs_helper! {
     /// — `rule:testing/assertions-are-typed`'s value row: [`identity::value_identical`] everywhere except two
     /// objects, which are compared through `rule:classes/comparable`'s `Comparable::compareTo`.
     fn nvs_core_test_assert_equals(ctx, args: [3]) {
-        if equals(ctx, args[0], args[1])? {
+        if equals(ctx, args[0], args[1], &BY_VALUE)? {
             return Ok(held(ctx, "assertEquals"));
         }
         Err(failed_comparison(
@@ -4170,6 +4485,220 @@ nvs_runtime::nvs_helper! {
             (args[0], args[1]),
         ))
     }
+}
+
+nvs_runtime::nvs_helper! {
+    /// `Core\Test::assertNotSame(T $actual, T $expected, { message?: string }): void`:
+    /// holds exactly where `assertSame` fails. The message quotes one value,
+    /// because the two are the same, and the record carries no comparison for
+    /// an editor to show as a difference.
+    fn nvs_core_test_assert_not_same(ctx, args: [3]) {
+        if !identity::value_identical(args[0], args[1]) {
+            return Ok(held(ctx, "assertNotSame"));
+        }
+        Err(failed(
+            ctx,
+            "assertNotSame",
+            &format!("`$actual` and `$expected` are both {}", shown(args[0])),
+            args[2],
+        ))
+    }
+}
+
+nvs_runtime::nvs_helper! {
+    /// `Core\Test::assertNotEquals(T $actual, T $expected, { message?: string }): void`:
+    /// holds exactly where `assertEquals` fails. An object pair with no
+    /// `compareTo` throws here too, so a class that cannot be compared never
+    /// passes as different.
+    fn nvs_core_test_assert_not_equals(ctx, args: [3]) {
+        if !equals(ctx, args[0], args[1], &BY_VALUE_NEGATED)? {
+            return Ok(held(ctx, "assertNotEquals"));
+        }
+        Err(failed(
+            ctx,
+            "assertNotEquals",
+            &format!("`$actual` and `$expected` are both {}", shown(args[0])),
+            args[2],
+        ))
+    }
+}
+
+nvs_runtime::nvs_helper! {
+    /// `Core\Test::assertFalse(bool $actual, { message?: string }): void`: the
+    /// negation of `assertTrue`, over the same declared `bool`.
+    fn nvs_core_test_assert_false(ctx, args: [2]) {
+        // Unreachable from source: the parameter is a declared `bool` in `CLASS`.
+        let actual = args[0].as_bool().ok_or_else(|| {
+            Fault::fatal(format!(
+                "Core\\Test::assertFalse expected {:?}, got tag {}",
+                Tag::Bool,
+                args[0].tag_byte()
+            ))
+        })?;
+        if !actual {
+            return Ok(held(ctx, "assertFalse"));
+        }
+        Err(failed(ctx, "assertFalse", "`$actual` is true", args[1]))
+    }
+}
+
+nvs_runtime::nvs_helper! {
+    /// `Core\Test::assertNotNull(mixed $actual, { message?: string }): void`:
+    /// the negation of `assertNull`. The checker does not narrow the argument
+    /// (`rule:types/narrowing`).
+    fn nvs_core_test_assert_not_null(ctx, args: [2]) {
+        if matches!(args[0].tag(), None | Some(Tag::Null)) {
+            return Err(failed(ctx, "assertNotNull", "`$actual` is null", args[1]));
+        }
+        Ok(held(ctx, "assertNotNull"))
+    }
+}
+
+nvs_runtime::nvs_helper! {
+    /// `Core\Test::assertContainsText(string $actual, string $needle, { message?: string }): void`:
+    /// holds where `Core\Str::contains` returns `true`. An empty needle fails,
+    /// because every string contains it and the test would check nothing.
+    fn nvs_core_test_assert_contains_text(ctx, args: [3]) {
+        const MEMBER: &str = "assertContainsText";
+        let actual = text_side(&args[0], MEMBER)?;
+        let needle = text_side(&args[1], MEMBER)?;
+        if needle.is_empty() {
+            return Err(failed(ctx, MEMBER, EMPTY_NEEDLE, args[2]));
+        }
+        let found =
+            crate::str::first_match(ctx, actual, needle, "Core\\Test::assertContainsText")?;
+        if found.is_some() {
+            return Ok(held(ctx, MEMBER));
+        }
+        Err(failed(
+            ctx,
+            MEMBER,
+            &format!(
+                "`$actual` does not contain `$needle`: `$actual` is {}, `$needle` is {}",
+                shown(args[0]),
+                shown(args[1])
+            ),
+            args[2],
+        ))
+    }
+}
+
+nvs_runtime::nvs_helper! {
+    /// `Core\Test::assertNotContainsText(string $actual, string $needle, { message?: string }): void`:
+    /// holds where `Core\Str::contains` returns `false`. The message gives the
+    /// first match's position as `Core\Str::indexOf` counts it. An empty needle
+    /// fails with the same text as in `assertContainsText`.
+    fn nvs_core_test_assert_not_contains_text(ctx, args: [3]) {
+        const MEMBER: &str = "assertNotContainsText";
+        let actual = text_side(&args[0], MEMBER)?;
+        let needle = text_side(&args[1], MEMBER)?;
+        if needle.is_empty() {
+            return Err(failed(ctx, MEMBER, EMPTY_NEEDLE, args[2]));
+        }
+        let found =
+            crate::str::first_match(ctx, actual, needle, "Core\\Test::assertNotContainsText")?;
+        let Some(byte) = found else {
+            return Ok(held(ctx, MEMBER));
+        };
+        let at = crate::granularity::DEFAULT.index_of_byte_of(&args[0], actual, byte);
+        Err(failed(
+            ctx,
+            MEMBER,
+            &format!(
+                "`$actual` contains `$needle` at character {at}: `$actual` is {}, `$needle` is {}",
+                shown(args[0]),
+                shown(args[1])
+            ),
+            args[2],
+        ))
+    }
+}
+
+nvs_runtime::nvs_helper! {
+    /// `Core\Test::assertHasText(?string $actual, { message?: string }): void`:
+    /// holds where the string has a character that is not white space
+    /// ([`has_text`]). The message says which kind of no text it found.
+    fn nvs_core_test_assert_has_text(ctx, args: [2]) {
+        const MEMBER: &str = "assertHasText";
+        if matches!(args[0].tag(), None | Some(Tag::Null)) {
+            return Err(failed(ctx, MEMBER, "`$actual` is null", args[1]));
+        }
+        let actual = text_side(&args[0], MEMBER)?;
+        if has_text(ctx, actual, "Core\\Test::assertHasText")? {
+            return Ok(held(ctx, MEMBER));
+        }
+        if actual.is_empty() {
+            return Err(failed(ctx, MEMBER, "`$actual` is empty", args[1]));
+        }
+        Err(failed(
+            ctx,
+            MEMBER,
+            &format!("`$actual` is only whitespace: {}", shown(args[0])),
+            args[1],
+        ))
+    }
+}
+
+nvs_runtime::nvs_helper! {
+    /// `Core\Test::assertNoText(?string $actual, { message?: string }): void`:
+    /// the negation of `assertHasText`, so `null` holds.
+    fn nvs_core_test_assert_no_text(ctx, args: [2]) {
+        const MEMBER: &str = "assertNoText";
+        if matches!(args[0].tag(), None | Some(Tag::Null)) {
+            return Ok(held(ctx, MEMBER));
+        }
+        let actual = text_side(&args[0], MEMBER)?;
+        if !has_text(ctx, actual, "Core\\Test::assertNoText")? {
+            return Ok(held(ctx, MEMBER));
+        }
+        Err(failed(
+            ctx,
+            MEMBER,
+            &format!("`$actual` has text: {}", shown(args[0])),
+            args[1],
+        ))
+    }
+}
+
+/// What both substring members report for an empty `$needle`.
+const EMPTY_NEEDLE: &str = "`$needle` is empty";
+
+/// One `string` argument of a text member.
+///
+/// # Errors
+///
+/// A [`Fault::fatal`] for any other tag. It is unreachable from source: the
+/// parameter is [`CoreTy::Text`] in [`CLASS`].
+fn text_side<'a>(value: &'a Value, member: &str) -> Result<&'a str, Fault> {
+    value.as_text().ok_or_else(|| {
+        Fault::fatal(format!(
+            "Core\\Test::{member} expected {:?}, got tag {}",
+            Tag::Str,
+            value.tag_byte()
+        ))
+    })
+}
+
+/// How many characters [`has_text`] reads between two polls of the deadline.
+const TEXT_POLL_CHARS: usize = 64 * 1024;
+
+/// Whether `text` has a character outside Unicode's `White_Space` property. It
+/// stops at the first one, so only a long run of white space is read far.
+///
+/// # Errors
+///
+/// The deadline's [`Fault::Fatal`], naming `member`
+/// (`rule:http-server/time-is-bounded-inside-a-helper`).
+fn has_text(ctx: &Ctx, text: &str, member: &str) -> Result<bool, Fault> {
+    for (read, c) in text.chars().enumerate() {
+        if !c.is_whitespace() {
+            return Ok(true);
+        }
+        if read % TEXT_POLL_CHARS == TEXT_POLL_CHARS - 1 {
+            nvs_runtime::poll_deadline(ctx, member)?;
+        }
+    }
+    Ok(false)
 }
 
 nvs_runtime::nvs_helper! {
@@ -4297,9 +4826,7 @@ nvs_runtime::nvs_helper! {
     /// `rule:testing/assertions-are-typed` refuses.
     ///
     /// A `string` subject is refused for `assertCount`'s reason: a substring is
-    /// `Core\Str`'s question, asked as
-    /// `Core\Test::assertTrue(Core\Str::contains($s, "x"))`, which says which
-    /// containment was meant.
+    /// a different containment, and `Core\Test::assertContainsText` names it.
     fn nvs_core_test_assert_contains(ctx, args: [3]) {
         // Unreachable from source: `array<T>` in `CLASS`, so a `mixed` subject
         // is `E0401: expected array<mixed>, found mixed` and a `?array<string>`
@@ -4665,28 +5192,54 @@ fn held(ctx: &mut Ctx, member: &'static str) -> Value {
 // The object rows — what `assertEquals` and `assertEqualsDeep` substitute
 // ============================================================================
 
+/// How [`equals`] names the member it compares for, and what that member's
+/// author can write for a class with no `compareTo`.
+struct ValueMember {
+    /// The member's full name.
+    name: &'static str,
+    /// The members to write in its place.
+    instead: &'static str,
+}
+
+/// `assertEquals`, and `assertCalled`'s arguments, which compare as it does.
+const BY_VALUE: ValueMember = ValueMember {
+    name: "Core\\Test::assertEquals",
+    instead: "`Core\\Test::assertEqualsDeep` for a structural comparison, or \
+              `Core\\Test::assertSame` for identity",
+};
+
+/// `assertNotEquals`.
+const BY_VALUE_NEGATED: ValueMember = ValueMember {
+    name: "Core\\Test::assertNotEquals",
+    instead: "`Core\\Test::assertNotSame` for identity",
+};
+
 /// `rule:testing/assertions-are-typed`'s value comparison: `rule:expressions/equality-semantics`'s table, with the object row answered
 /// by `rule:classes/comparable`'s
 /// `compareTo` instead of by pointer identity.
 ///
 /// # Errors
 ///
-/// A catchable [`Fault::thrown`] naming `assertEqualsDeep` where both operands
+/// A catchable [`Fault::thrown`] naming [`ValueMember::instead`] where both operands
 /// are objects and `$actual`'s class declares no `compareTo` — the module doc's
 /// object row states why that refusal is made here rather than at the call
 /// site. Or the callee's own failure, propagated as [`Fault::Pending`] by
 /// `nvs_runtime::call_method`.
-fn equals(ctx: &mut Ctx, actual: Value, expected: Value) -> Result<bool, Fault> {
+fn equals(
+    ctx: &mut Ctx,
+    actual: Value,
+    expected: Value,
+    member: &ValueMember,
+) -> Result<bool, Fault> {
     if actual.tag() != Some(Tag::Object) || expected.tag() != Some(Tag::Object) {
         return Ok(identity::value_identical(actual, expected));
     }
-    let what = "Core\\Test::assertEquals";
-    let Some(answer) = nvs_runtime::call_method(ctx, actual, "compareTo", &[expected], what)?
+    let ValueMember { name, instead } = member;
+    let Some(answer) = nvs_runtime::call_method(ctx, actual, "compareTo", &[expected], name)?
     else {
         return Err(Fault::thrown(format!(
-            "Core\\Test::assertEquals compares an object only through `Comparable`, and \
-             {} declares no `compareTo` — write `Core\\Test::assertEqualsDeep` for a \
-             structural comparison, or `Core\\Test::assertSame` for identity",
+            "{name} compares an object only through `Comparable`, and {} declares no \
+             `compareTo` — write {instead}",
             shown(actual)
         )));
     };
@@ -4695,7 +5248,7 @@ fn equals(ctx: &mut Ctx, actual: Value, expected: Value) -> Result<bool, Fault> 
         .map(|ordering| ordering == 0)
         .ok_or_else(|| {
             Fault::fatal(format!(
-                "Core\\Test::assertEquals expected an `int` from `compareTo`, got a `{}`",
+                "{name} expected an `int` from `compareTo`, got a `{}`",
                 answer.tag().map_or("value", nvs_runtime::Tag::describe)
             ))
         })
@@ -5479,7 +6032,7 @@ fn arguments_match(
         ) else {
             return Ok(false);
         };
-        if !equals(ctx, actual, expected)? {
+        if !equals(ctx, actual, expected, &BY_VALUE)? {
             return Ok(false);
         }
     }
@@ -6073,14 +6626,18 @@ fn record(receiver: *mut nvs_runtime::ObjHeader, method: &str, args: &[Value]) {
 mod tests {
     use super::*;
 
-    /// `rule:testing/assertions-are-typed`'s three equality members — the rows that bind both subjects to one
-    /// type variable, which the predicate ones beside them deliberately do
-    /// not.
+    /// `rule:testing/assertions-are-typed`'s equality members and their two negations — the rows that
+    /// bind both subjects to one type variable, which the predicate ones beside them deliberately
+    /// do not.
     fn equality_members() -> impl Iterator<Item = &'static CoreMethod> {
         CLASS.methods.iter().filter(|method| {
             matches!(
                 method.name,
-                "assertSame" | "assertEquals" | "assertEqualsDeep"
+                "assertSame"
+                    | "assertEquals"
+                    | "assertEqualsDeep"
+                    | "assertNotSame"
+                    | "assertNotEquals"
             )
         })
     }
@@ -6160,9 +6717,18 @@ mod tests {
             let admitted = match method.name {
                 // A `bool`, not a `mixed` resolved through `rule:expressions/truthy-positions`'s truthy
                 // table: an argument is not a condition.
-                "assertTrue" => vec![CoreTy::Bool],
+                "assertTrue" | "assertFalse" => vec![CoreTy::Bool],
                 // `rule:types/conversion`'s one position that admits every type.
-                "assertNull" => vec![CoreTy::Mixed],
+                "assertNull" | "assertNotNull" => vec![CoreTy::Mixed],
+                // `Neutral` takes `tainted` page text and refuses a `secret`,
+                // which a failure would print.
+                "assertContainsText" | "assertNotContainsText" => {
+                    vec![CoreTy::Text(Qual::Neutral), CoreTy::Text(Qual::Neutral)]
+                }
+                // `null` is no text, so it is a subject and not a mistake.
+                "assertHasText" | "assertNoText" => {
+                    vec![CoreTy::Nullable(&CoreTy::Text(Qual::Neutral))]
+                }
                 // `Core\Arr::count`'s own signature, which is where a length
                 // is answered for this domain.
                 "assertCount" => vec![CoreTy::Array(&CoreTy::Var("T")), CoreTy::Uint],
@@ -8776,6 +9342,216 @@ mod tests {
         )
         .expect_err("1 is not 1.5");
         assert!(why.contains("`$actual` is 1, `$expected` is 1.5"), "{why}");
+    }
+
+    /// Calls `member` with `args` and no message, drops them, and returns the
+    /// failure's text.
+    fn judged(ctx: &mut Ctx, member: nvs_runtime::Helper, args: &[Value]) -> Result<(), String> {
+        let mut given = args.to_vec();
+        given.push(Value::null());
+        let answered = nvs_runtime::call(member, ctx, &given);
+        for arg in args {
+            dropped(*arg);
+        }
+        match answered {
+            Ok(null) => {
+                dropped(null);
+                Ok(())
+            }
+            Err(_) => Err(ctx
+                .take_pending()
+                .expect("a failed assertion says why")
+                .into_owned()),
+        }
+    }
+
+    /// `assertFalse` holds for `false` alone. `assertNotNull` holds for every
+    /// value but `null`, the falsy ones included.
+    // covers: Core\Test::assertFalse, Core\Test::assertNotNull
+    #[test]
+    fn assert_false_and_assert_not_null_judge_their_one_subject() {
+        let mut ctx = Ctx::buffered();
+        judged(
+            &mut ctx,
+            nvs_core_test_assert_false::HELPER,
+            &[Value::bool(false)],
+        )
+        .expect("false is false");
+        let why = judged(
+            &mut ctx,
+            nvs_core_test_assert_false::HELPER,
+            &[Value::bool(true)],
+        )
+        .expect_err("true is not false");
+        assert_eq!(why, "Core\\Test::assertFalse failed: `$actual` is true");
+
+        for subject in [
+            Value::int(0),
+            Value::bool(false),
+            Value::text(""),
+            Value::array(nvs_runtime::NvsArray::new()),
+        ] {
+            judged(&mut ctx, nvs_core_test_assert_not_null::HELPER, &[subject])
+                .expect("a falsy value is not null");
+        }
+        let why = judged(
+            &mut ctx,
+            nvs_core_test_assert_not_null::HELPER,
+            &[Value::null()],
+        )
+        .expect_err("null is null");
+        assert_eq!(why, "Core\\Test::assertNotNull failed: `$actual` is null");
+    }
+
+    /// The two negated members hold exactly where `assertSame` and
+    /// `assertEquals` fail, `1` beside `1.0` included, and a failure names both
+    /// sides and the one value they share.
+    // covers: Core\Test::assertNotSame, Core\Test::assertNotEquals
+    #[test]
+    fn assert_not_same_and_assert_not_equals_show_both_sides() {
+        type Side = fn() -> Value;
+        let mut ctx = Ctx::buffered();
+        let members = [
+            (
+                "assertNotSame",
+                nvs_core_test_assert_not_same::HELPER,
+                nvs_core_test_assert_same::HELPER,
+            ),
+            (
+                "assertNotEquals",
+                nvs_core_test_assert_not_equals::HELPER,
+                nvs_core_test_assert_equals::HELPER,
+            ),
+        ];
+        let pairs: [(Side, Side, Option<&str>); 5] = [
+            (|| Value::int(7), || Value::int(8), None),
+            (|| Value::text("a"), || Value::text("b"), None),
+            (|| Value::int(7), || Value::int(7), Some("7")),
+            (|| Value::int(1), || Value::float(1.0), Some("1")),
+            (|| Value::text("a"), || Value::text("a"), Some("\"a\"")),
+        ];
+        for (name, negated, plain) in members {
+            for (actual, expected, shared) in pairs {
+                let plain = judged(&mut ctx, plain, &[actual(), expected()]);
+                assert_eq!(plain.is_ok(), shared.is_some(), "{name}: {plain:?}");
+                let answered = judged(&mut ctx, negated, &[actual(), expected()]);
+                let wanted = shared.map_or(Ok(()), |shared| {
+                    Err(format!(
+                        "Core\\Test::{name} failed: `$actual` and `$expected` are both {shared}"
+                    ))
+                });
+                assert_eq!(answered, wanted);
+            }
+        }
+    }
+
+    /// The two substring members make `Core\Str::contains`'s match: it is
+    /// case-sensitive and starts and ends on a grapheme boundary. A failure
+    /// quotes both strings, and the negated one counts characters to the match.
+    // covers: Core\Test::assertContainsText, Core\Test::assertNotContainsText
+    #[test]
+    fn assert_contains_text_matches_like_str_contains_and_shows_both_sides() {
+        let mut ctx = Ctx::buffered();
+        // `e` is not in a decomposed `é`, and the match in the last row is at
+        // character 1 and byte 3.
+        let rows: [(&str, &str, Option<usize>); 5] = [
+            ("the list is empty", "list", Some(4)),
+            ("the list is empty", "List", None),
+            ("the list is empty", "lost", None),
+            ("cafe\u{301}", "e", None),
+            ("e\u{301}x", "x", Some(1)),
+        ];
+        for (actual, needle, at) in rows {
+            let sides = format!("`$actual` is \"{actual}\", `$needle` is \"{needle}\"");
+            let answered = judged(
+                &mut ctx,
+                nvs_core_test_assert_contains_text::HELPER,
+                &[Value::text(actual), Value::text(needle)],
+            );
+            let wanted = match at {
+                Some(_) => Ok(()),
+                None => Err(format!(
+                    "Core\\Test::assertContainsText failed: `$actual` does not contain \
+                     `$needle`: {sides}"
+                )),
+            };
+            assert_eq!(answered, wanted);
+            let answered = judged(
+                &mut ctx,
+                nvs_core_test_assert_not_contains_text::HELPER,
+                &[Value::text(actual), Value::text(needle)],
+            );
+            let wanted = match at {
+                None => Ok(()),
+                Some(at) => Err(format!(
+                    "Core\\Test::assertNotContainsText failed: `$actual` contains `$needle` at \
+                     character {at}: {sides}"
+                )),
+            };
+            assert_eq!(answered, wanted);
+        }
+    }
+
+    /// Every string contains the empty one, so an empty needle would make
+    /// `assertContainsText` check nothing. Both members fail on it.
+    // covers: Core\Test::assertContainsText, Core\Test::assertNotContainsText
+    #[test]
+    fn an_empty_needle_fails_both_contains_text_members() {
+        let mut ctx = Ctx::buffered();
+        for member in [
+            nvs_core_test_assert_contains_text::HELPER,
+            nvs_core_test_assert_not_contains_text::HELPER,
+        ] {
+            for actual in ["", "text"] {
+                let why = judged(&mut ctx, member, &[Value::text(actual), Value::text("")])
+                    .expect_err("an empty needle checks nothing");
+                assert!(why.ends_with(" failed: `$needle` is empty"), "{why}");
+            }
+        }
+    }
+
+    /// `assertHasText` and `assertNoText` are each other's negation, and count
+    /// Unicode white space as no text, the non-breaking space included. A
+    /// failure says which kind of no text it found, or quotes the text.
+    // covers: Core\Test::assertHasText, Core\Test::assertNoText
+    #[test]
+    fn assert_has_text_counts_unicode_whitespace_as_no_text() {
+        let mut ctx = Ctx::buffered();
+        let rows: [(Option<&str>, Result<(), &str>); 7] = [
+            (None, Err("`$actual` is null")),
+            (Some(""), Err("`$actual` is empty")),
+            (
+                Some(" \n\t"),
+                Err("`$actual` is only whitespace: \" \n\t\""),
+            ),
+            (
+                Some("\u{a0}"),
+                Err("`$actual` is only whitespace: \"\u{a0}\""),
+            ),
+            (
+                Some("\u{2003}\u{3000}"),
+                Err("`$actual` is only whitespace: \"\u{2003}\u{3000}\""),
+            ),
+            (Some("a"), Ok(())),
+            (Some("\u{a0}0 "), Ok(())),
+        ];
+        for (subject, has) in rows {
+            let value = || subject.map_or_else(Value::null, Value::text);
+            let answered = judged(&mut ctx, nvs_core_test_assert_has_text::HELPER, &[value()]);
+            assert_eq!(
+                answered,
+                has.map_err(|why| format!("Core\\Test::assertHasText failed: {why}"))
+            );
+            let answered = judged(&mut ctx, nvs_core_test_assert_no_text::HELPER, &[value()]);
+            let wanted = match has {
+                Err(_) => Ok(()),
+                Ok(()) => Err(format!(
+                    "Core\\Test::assertNoText failed: `$actual` has text: \"{}\"",
+                    subject.unwrap_or_default()
+                )),
+            };
+            assert_eq!(answered, wanted);
+        }
     }
 
     /// `assertMatchesInline` holds when `Core\Debug::render`'s text is the
