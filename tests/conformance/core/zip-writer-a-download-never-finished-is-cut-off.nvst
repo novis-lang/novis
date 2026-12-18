@@ -16,4 +16,4 @@ try {
 --EXPECT--
 the name is not allowed
 --EXPECT-ERROR--
-{"level":"error","msg":"A response stream started with `$mustEnd` was not ended, so its body is cut off. Call `end()` on the stream before the program ends.","fields":{"stream":"photos.zip"}}
+{"level":"error","msg":"A response stream started with `$mustEnd` was not ended, so its body is cut off. Call `end()` on the stream, or `finish()` on the writer that started it, before the program ends.","fields":{"stream":"photos.zip"}}

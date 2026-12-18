@@ -1112,7 +1112,8 @@ impl Ctx {
         let mut record = crate::floor::note(
             nvs_render::Level::Error,
             "A response stream started with `$mustEnd` was not ended, so its body is cut off. \
-             Call `end()` on the stream before the program ends.",
+             Call `end()` on the stream, or `finish()` on the writer that started it, before \
+             the program ends.",
         );
         record
             .envelope
