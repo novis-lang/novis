@@ -13,6 +13,9 @@ two limits: the most bytes the file may have, and the most bytes for each byte i
 archive. A file over either limit throws a `ParseError`. You can make both limits smaller, but not
 larger than the server's settings.
 
+`read` has the whole file in memory. For a large file, use `Core\Zip::stream`, which returns it in
+chunks, or `Core\Zip::extract`, which writes it to a folder.
+
 The content is `tainted bytes`, because the person who made the archive chose it.
 
 **The examples below** read two files from an archive file, show both limits, and import the text

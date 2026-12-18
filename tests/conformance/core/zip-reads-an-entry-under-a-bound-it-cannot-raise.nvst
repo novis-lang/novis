@@ -54,7 +54,7 @@ try {
 }
 --EXPECT--
 entries: 1
-Core\Zip: the entry "big.txt" decompresses to more than the limit of 65535 bytes, so it is not read. Lower `$maxBytes` or `$maxRatio` to read less. Neither can be raised past `[limits] max_decompressed` and `[limits] max_decompression_ratio`.
+Core\Zip: the entry "big.txt" decompresses to more than the limit of 65535 bytes, so it is not read. Lower `$maxBytes` or `$maxRatio` to read less. Neither can be raised past `[limits] max_decompressed` and `[limits] max_decompression_ratio`. To read a larger entry, use `Core\Zip::stream`, which returns it in chunks.
 at the ceiling: 65536 octets
 Core\Zip: the entry "big.txt" decompresses to more than 100 times its 79 bytes of input, so it is not read. Lower `$maxBytes` or `$maxRatio` to read less. Neither can be raised past `[limits] max_decompressed` and `[limits] max_decompression_ratio`.
 asking for zero octets: refused

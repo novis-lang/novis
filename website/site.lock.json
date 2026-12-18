@@ -125,6 +125,9 @@
   "docs/examples/config/limits-max_decompressed/about.md": {
     "directive:limits.max_decompressed": "bf08851ac066b591"
   },
+  "docs/examples/config/limits-max_decompressed_streamed/about.md": {
+    "directive:limits.max_decompressed_streamed": "dcb4735b5790a57d"
+  },
   "docs/examples/config/limits-max_decompression_ratio/about.md": {
     "directive:limits.max_decompression_ratio": "39bbfe6b6f207714"
   },
@@ -4005,10 +4008,13 @@
     "Core\\Zip::entries": "d7d56d38234c6d92"
   },
   "docs/examples/core/Zip/extract/about.md": {
-    "Core\\Zip::extract": "ef040479eb083f32"
+    "Core\\Zip::extract": "18d20ef3acd80a7d"
   },
   "docs/examples/core/Zip/read/about.md": {
-    "Core\\Zip::read": "176cff020b28d52b"
+    "Core\\Zip::read": "cae4cf0ce8e50c24"
+  },
+  "docs/examples/core/Zip/stream/about.md": {
+    "Core\\Zip::stream": "e62881b523d8d996"
   },
   "docs/examples/lang/attributes/an-attribute-is-an-anonymous-object-attached-to-a-declaration/about.md": {
     "lang:attributes/an-attribute-is-an-anonymous-object-attached-to-a-declaration": "6c3d2ddd665398ad"
@@ -5016,7 +5022,7 @@
     "tools:config/include-a-tree-of-files": "ef87002150c0a9b6"
   },
   "docs/examples/tools/config/limits-and-limits-hard/about.md": {
-    "tools:config/limits-and-limits-hard": "af381294d1a55159"
+    "tools:config/limits-and-limits-hard": "b5ae676fa6b76ff9"
   },
   "docs/examples/tools/config/mode/about.md": {
     "tools:config/mode": "b5d58e37bbef6ed9"
@@ -9542,10 +9548,13 @@
     "Core\\Zip::entries": "d76a4d2a7ced890e"
   },
   "help:Core\\Zip::extract": {
-    "Core\\Zip::extract": "4d57e9f953a93f12"
+    "Core\\Zip::extract": "72a91d98ce5b479b"
   },
   "help:Core\\Zip::read": {
-    "Core\\Zip::read": "88e1b3c963424061"
+    "Core\\Zip::read": "305b4543ef8496a5"
+  },
+  "help:Core\\Zip::stream": {
+    "Core\\Zip::stream": "1a34ccdd784e193e"
   },
   "help:directive:app": {
     "directive:app": "c9d1756a038d8094"
@@ -9672,6 +9681,9 @@
   },
   "help:directive:limits.max_decompressed": {
     "directive:limits.max_decompressed": "0c9853fd8cc5cbce"
+  },
+  "help:directive:limits.max_decompressed_streamed": {
+    "directive:limits.max_decompressed_streamed": "280a3c9373a064c0"
   },
   "help:directive:limits.max_decompression_ratio": {
     "directive:limits.max_decompression_ratio": "0e1bcb1590506364"

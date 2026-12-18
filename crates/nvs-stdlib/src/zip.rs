@@ -205,10 +205,12 @@ const SOURCE: CoreTy = CoreTy::Alias(
 
 /// `Core\Zip`'s class card — `rule:core-api/reference-card`.
 const CARD: ClassDoc = ClassDoc {
-    short: "Reads zip archives. `entries` lists the names in an archive, and `read` returns one \
-            file from it. `stream` returns one file in chunks, and `extract` writes the files \
-            into a folder. Every archive is checked before any name or file is returned. An archive with an unsafe name, such as \
-            `../config.php`, throws a `ParseError`.",
+    short: "Reads zip archives. `entries` lists the names in an archive. `read` returns one \
+            small file, such as a `config.json`, and has it all in memory. `stream` returns one \
+            file in chunks of 64 KiB, so use it for a large file. `extract` writes the files \
+            into a folder, one block at a time. Every archive is checked before any name or file \
+            is returned. An archive with an unsafe name, such as `../config.php`, throws a \
+            `ParseError`.",
 };
 
 /// `Core\Zip`'s registry rows — the listing and the read, both of them through
@@ -338,7 +340,8 @@ const READ_DOC: MethodDoc = MethodDoc {
             name: "maxBytes",
             desc: "The largest output this call may produce, in bytes. It can be lower than \
                    `[limits] max_decompressed`, but not higher. `0` means zero bytes, not \
-                   unlimited.",
+                   unlimited. An entry larger than `[limits] max_decompressed` is read with \
+                   `stream`.",
             shape: &[],
         },
         ParamDoc {
@@ -355,7 +358,8 @@ const READ_DOC: MethodDoc = MethodDoc {
         error: "ParseError",
         desc: "Every case where `entries` throws. It is also thrown when no entry has that name, \
                or the entry uses a compression method this class cannot read. Other causes are a \
-               broken compressed stream, a wrong CRC-32, or output above either limit.",
+               broken compressed stream, a wrong CRC-32, or output above either limit. When the \
+               size limit stops the read, the message names `stream`.",
     }],
 };
 
@@ -1678,8 +1682,13 @@ fn refuses_entry(what: &str, name: &str) -> Fault {
 /// `[limits]`, and only one of those two is ever the answer. An archive that
 /// ran out part way says so rather than naming the remainder alone, which would
 /// read as a ceiling nobody configured.
+///
+/// A held read that the ceiling stopped also names `Core\Zip::stream`, whose
+/// ceiling is the larger streamed one: that is the call such an entry wants. A
+/// read the ratio stopped does not, because `stream` keeps the same ratio.
 fn over_bound(name: &str, input: usize, budget: &Budget, ceiling: u64) -> Fault {
-    let half = if ceiling < budget.left {
+    let by_ratio = ceiling < budget.left;
+    let half = if by_ratio {
         format!("{} times its {input} bytes of input", budget.bound.ratio)
     } else if budget.left == budget.bound.bytes {
         format!("the limit of {} bytes", budget.bound.bytes)
@@ -1694,12 +1703,17 @@ fn over_bound(name: &str, input: usize, budget: &Budget, ceiling: u64) -> Fault 
     } else {
         "max_decompressed"
     };
+    let larger = if budget.streamed || by_ratio {
+        ""
+    } else {
+        " To read a larger entry, use `Core\\Zip::stream`, which returns it in chunks."
+    };
     Fault::thrown_as(
         ThrownClass::Parse,
         format!(
             "Core\\Zip: the entry \"{name}\" decompresses to more than {half}, so it is not \
              read. Lower `$maxBytes` or `$maxRatio` to read less. Neither can be raised past \
-             `[limits] {key}` and `[limits] max_decompression_ratio`."
+             `[limits] {key}` and `[limits] max_decompression_ratio`.{larger}"
         ),
     )
 }
@@ -2983,6 +2997,25 @@ mod tests {
             .expect_err("one octet under the held ceiling"),
         );
         assert!(message.contains("`[limits] max_decompressed`"), "{message}");
+        // The held ceiling points to `stream`, and the streamed one and either
+        // ratio never do, since `stream` would stop at the same place.
+        assert!(message.contains("`Core\\Zip::stream`"), "{message}");
+        for streamed_or_ratio in [
+            refusal(stream(size - 1, enough).expect_err("streamed ceiling")),
+            refusal(
+                Budget::new(Bound {
+                    bytes: size,
+                    ratio: enough - 1,
+                })
+                .read(&raw, &entry)
+                .expect_err("one step under the held ratio"),
+            ),
+        ] {
+            assert!(
+                !streamed_or_ratio.contains("Zip::stream"),
+                "{streamed_or_ratio}"
+            );
+        }
     }
 
     /// A part held whole is refused by whichever half is smaller, each on both

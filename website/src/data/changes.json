@@ -1,6 +1,30 @@
 {
   "entries": [
     {
+      "kind": "new",
+      "breaking": false,
+      "features": [
+        "Core\\Zip::stream"
+      ],
+      "text": "`Core\\Zip::stream` returns one file of a zip archive in chunks of 64 KiB. Only one chunk is in memory at a time, so the file may be larger than the memory limit. Use it in a `foreach` loop, or pass it to `Core\\IO::writeStream`."
+    },
+    {
+      "kind": "changed",
+      "breaking": false,
+      "features": [
+        "Core\\Zip::extract"
+      ],
+      "text": "`Core\\Zip::extract` writes each file a block at a time, so a file may be larger than the memory limit. The total output is limited by `[limits] max_decompressed_streamed`. A file that stops part way leaves nothing under its name."
+    },
+    {
+      "kind": "new",
+      "breaking": false,
+      "features": [
+        "directive:limits.max_decompressed_streamed"
+      ],
+      "text": "`[limits] max_decompressed_streamed` sets the largest output of one `Core\\Zip::stream` or `Core\\Zip::extract` call. The default is 1 GiB. It also limits each sheet the spreadsheet reader reads in chunks."
+    },
+    {
       "kind": "fixed",
       "breaking": false,
       "features": [

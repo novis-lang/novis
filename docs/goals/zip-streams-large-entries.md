@@ -26,7 +26,7 @@ stages:
     context: [docs/agent/testing.md, docs/agent/prose.md]
   - id: 6
     title: "the help, the configuration reference and the website say what streams and what bounds it"
-    status: open
+    status: done
     context: [docs/agent/prose.md, website/src/data/changes.json]
   - id: 7
     title: "the goal is verified once, and every failure is fixed"
@@ -285,17 +285,18 @@ or changed `.nvs` once they end.
 
 ### 6. the help, the configuration reference and the website say what streams and what bounds it
 
-- [ ] `crates/nvs-stdlib/src/zip.rs:170`: the class card names `stream` beside `read` and says which to
+- [x] `crates/nvs-stdlib/src/zip.rs:170`: the class card names `stream` beside `read` and says which to
   use for a large entry. `read`'s card (`zip.rs:264`) says that an entry larger than its limit is read
   with `stream`, and its limit error names `stream`.
-- [ ] `docs/examples/core/Zip/read/about.md` and `entries/about.md` are reread, and `read/about.md`
+- [x] `docs/examples/core/Zip/read/about.md` and `entries/about.md` are reread, and `read/about.md`
   points to `stream` for a large entry.
-- [ ] `website/src/data/changes.json`: `new` `Core\Zip::stream`, `changed` `Core\Zip::extract` (one
+- [x] `website/src/data/changes.json`: `new` `Core\Zip::stream`, `changed` `Core\Zip::extract` (one
   block in memory, the streamed ceiling, no cut-off file), and the new configuration key in the kind
   the file uses for one.
-- [ ] Every handwritten website page that mentions `Core\Zip`, `max_decompressed` or the spreadsheet
+- [x] Every handwritten website page that mentions `Core\Zip`, `max_decompressed` or the spreadsheet
   reader's limits is reread and stamped (`bun nv site --stamp`). An `Explore` subagent lists them first.
-- [ ] `bun nv site --check stale` and `changes` are green.
+  It found none: only generated data files (`core.json`, `reference.json`, `questions.json`) name them.
+- [x] `bun nv site --check stale` and `changes` are green.
 
 ### 7. the goal is verified once, and every failure is fixed
 
