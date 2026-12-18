@@ -22,7 +22,7 @@ stages:
     context: [crates/nvs-zip-frame/src/lib.rs, crates/nvs-stdlib/src/registry.rs, crates/nvs-stdlib/src/byte_source.rs, crates/nvs-stdlib/src/io.rs, extensions/spreadsheet/nvs/Workbook.nvs]
   - id: 5
     title: "Core\\Zip::createForDownload streams an archive to the browser"
-    status: open
+    status: done
     context: [crates/nvs-stdlib/src/response.rs, extensions/spreadsheet/nvs/Workbook.nvs]
   - id: 6
     title: the feature proofs of every new or changed member
@@ -262,6 +262,15 @@ sources `ByteSource::can_restart` names, and their size costs nothing. A `Core\R
 body stream would be held whole to learn its size, and both are under `[limits] request_body`, far
 below the zip64 threshold, so they are written as entries of unknown size.
 
+**A download's name may be tainted, and a stopped download is cut off (stage 5).**
+`createForDownload`'s `$name` is `Text(Qual::Neutral)`, as `add`'s name is: it reaches the response
+only through `response::content_disposition`, whose value is printable ASCII for every name, so a
+user's file name is safe to pass. A failed `add` or `finish` on a download leaves the response
+stream open, and the request's end cuts it off and logs the name through `$mustEnd`. Ending the
+stream would send a short archive as a complete one. `startStream`'s effect and `Stream::write`'s are
+`response::open_stream` and `response::write_stream`, which the writer calls, so there is one path
+that opens and writes a response stream.
+
 **Lanes.** The stages run in order. Stage 2 touches only `compress.rs` and could run beside stage 3,
 but both are small, so one session runs them in turn. Stages 3 and 4 share the framing crate, and
 stages 4 and 5 share `zip.rs`. Stage 6's proof files are disjoint from each other and go to writing
@@ -344,13 +353,13 @@ sessions writes what holds it in the handoff and the next session splits it.
 
 **Split:** none, one session.
 
-- [ ] `crates/nvs-stdlib/src/response.rs`: the RFC 6266 `Content-Disposition` builder, and its test
+- [x] `crates/nvs-stdlib/src/response.rs`: the RFC 6266 `Content-Disposition` builder, and its test
   against the names `Workbook.nvs`'s `disposition` is tested with.
-- [ ] `crates/nvs-stdlib/src/zip.rs`: `createForDownload` opens the response stream with `$mustEnd`
+- [x] `crates/nvs-stdlib/src/zip.rs`: `createForDownload` opens the response stream with `$mustEnd`
   set to `$name`, and `finish()` ends it.
-- [ ] `tests/conformance/core/zip-writer-a-download-streams-an-archive.nvst:1`: a routed case through
+- [x] `tests/conformance/core/zip-writer-a-download-streams-an-archive.nvst:1`: a routed case through
   `Core\Test::request` whose body reads back through `Core\Zip::entries`.
-- [ ] `tests/conformance/core/zip-writer-a-download-never-finished-is-cut-off.nvst:1`: the check
+- [x] `tests/conformance/core/zip-writer-a-download-never-finished-is-cut-off.nvst:1`: the check
   `download` runs it.
 
 ### 6. the feature proofs of every new or changed member
@@ -413,44 +422,35 @@ member's proofs as the model (`bun nv proofs --id 'Core\Zip::read'`). The sessio
 
 ### State
 
-Stages 1 to 4 are done. `crates/nvs-zip-frame` frames every zip the tree writes, and its new
-`Archive::flush_to` hands the pending bytes to a sink and keeps the buffer's capacity.
+Stages 1 to 5 are done. `crates/nvs-zip-frame` frames every zip the tree writes. The writer is
+`crates/nvs-stdlib/src/zip/write.rs`: `Core\Zip::createForFile` and `::createForDownload` are the
+rows `CREATE_FOR_FILE_ROW` and `CREATE_FOR_DOWNLOAD_ROW` in `zip::CLASS`, and `Core\Zip\Writer` is
+`WRITER` (rank 1132) with `add` and `finish`. `enum Target` has `File` and `Download`.
+`Writing::flush` takes the request's `Ctx`, because a download writes through
+`crate::response::write_stream`.
 
-Stage 4's writer is `crates/nvs-stdlib/src/zip/write.rs` (`pub(crate) mod write` in `zip.rs`, which
-re-exports `WRITER`, `WRITER_NAME` and `free_writer`). `Core\Zip::createForFile` is the row
-`write::CREATE_FOR_FILE_ROW` in `zip::CLASS`, and `Core\Zip\Writer` is `WRITER` (rank 1132) with the
-instance members `add` and `finish` and the slots `writer` (the key of its `Writing`, filed with
-`hold_open_reader`) and `finished`. The target is `enum Target { File { .. } }`, so stage 5 adds a
-`Download` arm. `zip.rs`'s `judge_name` and `BadName` are the reader's name predicate, which
-`refuse_hostile` and the writer's `entry_name` both call; `shown_name` is the shared 60-character
-cut. Rosters: `HOST_HANDLE_CLASSES` and `FREES_STATE` in `instance.rs`, three rows in
-`registry.rs`'s capability table (`createForFile` `FsWrite`, `add` and `finish` none),
-`classes.rs` rendered. Six Rust tests in `write.rs` pass (round trip of every source at 0, 1 and 9,
-names, levels and a finished writer, a failed write and the `free` hook leave no part file, zip64
-through small `Limits`, and the memory figure). Both stage-4 conformance cases pass by name, and the
-suite's run of all 4,494 cases failed only on those two before their fix.
-
-A path computed at run time must be absolute, as at every door: only a string literal given to a
-`#[Core\Path]` parameter resolves against the file. The round-trip case builds its paths with
-`Core\IO::canonicalize` and `Core\Path::join`.
+`response.rs` has three new `pub(crate)` functions: `open_stream` (`startStream`'s effect after its
+checks), `write_stream` (`Stream::write`'s), and `content_disposition` (RFC 6266, the same value as
+`Workbook.nvs`'s `disposition`). Its test `content_disposition_matches_the_workbook_s` passes. The
+capability table in `registry.rs` has `createForDownload` with `None`. Both stage-5 conformance
+cases pass by name through `target/debug/nvs.exe test <case>`.
 
 ### Next
 
-Stage 5 from its first item: the RFC 6266 `Content-Disposition` builder in
-`crates/nvs-stdlib/src/response.rs` and its test against `Workbook.nvs`'s `disposition`
-(`extensions/spreadsheet/nvs/Workbook.nvs:345`). Then `createForDownload` as a second row beside
-`CREATE_FOR_FILE_ROW`, a `Target::Download` arm in `write.rs` (`Writing::flush`, `finish` and
-`discard` each match on the target), and its capability row (`None`) beside `createForFile`'s at
-`registry.rs` (search `"createForFile"`). Model the response stream on `Workbook::createForDownload`
-(`Workbook.nvs:70`).
+Stage 6 from its first item, the feature proofs, one writing subagent per member as its `**Split:**`
+line says. The members: `Core\Zip::createForFile`, `Core\Zip::createForDownload`,
+`Core\Zip\Writer::add`, `Core\Zip\Writer::finish`, `Core\Compress::compress` and
+`Core\Compress::compressor`. The cards to give each subagent are in `write.rs` (`CREATE_FOR_FILE_DOC`,
+`CREATE_FOR_DOWNLOAD_DOC`, `ADD_DOC`, `FINISH_DOC`) and `crates/nvs-stdlib/src/compress.rs`. The
+workbook's attack for header-breaking names is the model for `createForDownload`'s attack (search
+`tests/hostile/` for `file-names-that-break-headers`).
 
 Expected red until later stages: `website/src/data/core.json` and `website/public/llms-full.txt`
-show the old signatures of `compress` and `compressor` and lack `Core\Zip::createForFile` and
-`Core\Zip\Writer` (`bun nv site --check stale`, stage 7); the proofs of `Core\Compress::compress`,
-`::compressor`, `Core\Zip::createForFile`, `Core\Zip\Writer::add` and `::finish` (stage 6); the
-checks `download`, `proofs` and `close`. Registry-wide tests not run in this stage that read the new
-rows: `every_core_class_has_capability_rows_or_a_reason_for_none`, the reference-card checks and
-`crates/nvs-stdlib/tests/tier_boundary.rs`; a red one there is fixed in the gate.
+show the old signatures of `compress` and `compressor` and lack the three new `Core\Zip` members
+and `Core\Zip\Writer` (`bun nv site --check stale`, stage 7); the proofs of all six members (stage
+6); the checks `proofs` and `close`. Registry-wide tests not run in a stage session that read the
+new rows: `every_core_class_has_capability_rows_or_a_reason_for_none`, the reference-card checks
+and `crates/nvs-stdlib/tests/tier_boundary.rs`; a red one there is fixed in the gate.
 
 Both nightly failures of run `50262283050` are accounted for: the Windows `start_cost` failure ran on
 `b0e86ef59c`, before `4e44743ab8` set the bound at 4.1, and the macOS `zero_growth` step is the
@@ -461,7 +461,7 @@ backlog item below.
 - `benches/members/core/Zip/stream.scale.nvs` ramps from 64 KiB to 1 MiB (one chunk to sixteen),
   and `--record-perf` still reports `growth: flat`, as it did at 1 to 16 KiB. Linear in chunks is
   what `stream` should show. Check whether the ramp's counts see the `foreach` steps inside
-  `Bench::run`, or only the call (`tools/nv/` `--record-perf`'s growth reading). This goal's stage 7
+  `Bench::run`, or only the call (`tools/nv/` `--record-perf`'s growth reading). This goal's stage 6
   benches use the same ramp. Moved here from `zip-streams-large-entries`, whose file is deleted.
 - macOS nightly: `zero_growth`'s `every_request_kind_grows_nothing` stepped 3,283 bytes once on the
   HTTP client kind, readings `[2024326, 2024326, 2024326, 2024326, 2027609]`
@@ -470,3 +470,4 @@ backlog item below.
   nothing, and `crates/nvs-stdlib/src/http/` makes nothing on first use. If it recurs, take a
   `blocks` build's report on macOS (`Served::report`), which names the thread and site that grew.
   Moved here from `zip-streams-large-entries`.
+
