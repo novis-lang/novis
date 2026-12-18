@@ -235,6 +235,7 @@ fn initialize_declares_every_code_action_kind_the_server_answers() {
             nvs_lsp::extract::KIND,
             "source.orderMembers.nvs",
             nvs_lsp::inline::KIND,
+            "source.fillRoutePaths.nvs",
         ]
     );
 }

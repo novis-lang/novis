@@ -16,7 +16,7 @@
 //! inferred type nor a file's tokens.
 
 use std::ops::RangeInclusive;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use lsp_types::{InlayHintKind, InlayHintLabel};
 use nvs_diagnostics::{Diagnostics, PositionEncoding, SourceMap, canonical_key};
@@ -702,6 +702,18 @@ pub fn extract_interface(
 /// Returns why nothing is written.
 pub fn implement(workspace: &Workspace, symbol: &str) -> Result<Vec<Rewrite>, String> {
     crate::generate::implement_class(workspace.documents(), workspace.index(), symbol)
+}
+
+/// The edits that write a missing route path into every `#[Route]` of
+/// `files` that has none, each file a key the index holds, through the
+/// function the editor's *Fill every missing route path in this file* shares
+/// ([`crate::fill_paths::filled`]). Empty when no route is missing a path.
+///
+/// # Errors
+///
+/// Returns why nothing is written.
+pub fn fill_paths(workspace: &Workspace, files: &[PathBuf]) -> Result<Vec<Rewrite>, String> {
+    crate::fill_paths::filled(workspace.documents(), workspace.index(), files)
 }
 
 /// The names the index declares that are closest to `name`, nearest first,

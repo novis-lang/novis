@@ -93,7 +93,9 @@ pub const TOKEN_MODIFIERS: &[SemanticTokenModifier] = &[
 /// filed under ([`crate::extract::KIND`]). The seventh is *Order class
 /// members* ([`crate::order::KIND`]), which no save asks for. The eighth is
 /// `refactor.inline`, which *Inline variable* and *Inline method* are filed
-/// under ([`crate::inline::KIND`]).
+/// under ([`crate::inline::KIND`]). The ninth is *Fill every missing route
+/// path in this file* ([`crate::fill_paths::KIND`]), which no save asks for
+/// either.
 pub const CODE_ACTION_KINDS: &[CodeActionKind] = &[
     CodeActionKind::QUICKFIX,
     CodeActionKind::new("source.fixAll.nvs"),
@@ -103,6 +105,7 @@ pub const CODE_ACTION_KINDS: &[CodeActionKind] = &[
     CodeActionKind::new(crate::extract::KIND),
     CodeActionKind::new(crate::order::KIND),
     CodeActionKind::new(crate::inline::KIND),
+    CodeActionKind::new(crate::fill_paths::KIND),
 ];
 
 /// The version this server reports in `serverInfo`.

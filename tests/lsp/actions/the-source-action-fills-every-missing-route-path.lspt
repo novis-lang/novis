@@ -1,0 +1,22 @@
+--TEST--
+the source action writes the derived path into every `#[Route]` of the file that has none, and leaves a written path alone, `rule:routing/a-quick-fix-writes-a-derived-path`
+--FILE--
+<?nvs
+class OrderController {
+    #[Core\Route(method: Core\Http\Method::Get)]
+    public function show(uint $id): string {
+        return "";
+    }
+    #[Core\Route(method: Core\Http\Method::Get)]
+    public function index(): string {
+        return "";
+    }
+    #[Core\Ro<|>ute(path: "/orders/{id}", method: Core\Http\Method::Post)]
+    public function update(uint $id): string {
+        return "";
+    }
+}
+--REQUEST--
+codeAction only=source.fillRoutePaths.nvs
+--EXPECT--
+3:18-3:18 source.fillRoutePaths.nvs Fill every missing route path in this file -> "path: "/order/show/{id}", " + 7:18-7:18 -> "path: "/order", "

@@ -116,10 +116,11 @@ use crate::render::{Action, Edit};
 /// with format-on-save": `editor.codeActionsOnSave` asks for the second, a
 /// light bulb asks for the first, and one translation answers both.
 ///
-/// Organize imports and order class members are the two source actions, and
-/// each is answered only when asked for, by its own kind or by `source`. Each
-/// edits the whole file, wherever the cursor is. Neither is ever a fix-all, so
-/// no save runs them (`rule:tooling/fmt-never-reorders-members`).
+/// Organize imports, order class members and fill every missing route path
+/// are the three source actions, and each is answered only when asked for, by
+/// its own kind or by `source`. Each edits the whole file, wherever the cursor
+/// is. None is ever a fix-all, so no save runs them
+/// (`rule:tooling/fmt-never-reorders-members`).
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub enum Kind {
     /// A fix a person is being offered, one at a time.
@@ -131,7 +132,9 @@ pub enum Kind {
     OrganizeImports,
     /// [`crate::order`]'s one action.
     OrderMembers,
-    /// Both source actions, for a request that names `source`.
+    /// [`crate::fill_paths`]'s one action.
+    FillPaths,
+    /// Every source action, for a request that names `source`.
     Source,
 }
 
@@ -144,6 +147,7 @@ impl Kind {
             Self::FixAll => "source.fixAll.nvs",
             Self::OrganizeImports => crate::organize::KIND,
             Self::OrderMembers => crate::order::KIND,
+            Self::FillPaths => crate::fill_paths::KIND,
             Self::Source => "source",
         }
     }
@@ -165,14 +169,18 @@ impl Kind {
         };
         let organize = asked(&[Self::OrganizeImports.name()]);
         let order = asked(&[Self::OrderMembers.name()]);
+        let fill = asked(&[Self::FillPaths.name()]);
+        let named = usize::from(organize) + usize::from(order) + usize::from(fill);
         if asked(&[Self::FixAll.name()]) {
             Self::FixAll
-        } else if asked(&[Self::Source.name()]) || (organize && order) {
+        } else if asked(&[Self::Source.name()]) || named > 1 {
             Self::Source
         } else if organize {
             Self::OrganizeImports
         } else if order {
             Self::OrderMembers
+        } else if fill {
+            Self::FillPaths
         } else {
             Self::QuickFix
         }
@@ -222,10 +230,16 @@ pub fn at(
         Kind::OrderMembers => {
             return crate::order::at(analysed, encoding).into_iter().collect();
         }
+        Kind::FillPaths => {
+            return crate::fill_paths::at(analysed, encoding)
+                .into_iter()
+                .collect();
+        }
         Kind::Source => {
             return crate::organize::at(analysed, encoding)
                 .into_iter()
                 .chain(crate::order::at(analysed, encoding))
+                .chain(crate::fill_paths::at(analysed, encoding))
                 .collect();
         }
         Kind::QuickFix | Kind::FixAll => {}
