@@ -35,6 +35,19 @@ type-determined by anything; this output is a starting point, read as a diff bef
 The fix is backed by a diagnostic the checker already emits, since `path` is a required field of
 `Core\Route` (`rule:ide/a-quick-fix-is-a-diagnostics-own-suggestion`).
 
+**The bulk form is the same fix, applied to many routes at once.** `nvs code fill-paths [<paths>...]
+[--dry-run] [--json]` writes every `E0747` path suggestion under the given files or folders, or over
+every file of the project when none is given, and the editor's source action *Fill every missing
+route path in this file* (`source.fillRoutePaths.nvs`) writes those of the open file. Neither derives
+anything: each takes the suggestions the checker already attached, so the light bulb, the action and
+the command write one string for one route, and a route whose `path` is written has no suggestion and
+is never touched. The command picks its files by the `E0747` count the index recorded, so a file with
+no missing path is one lookup, and its edit passes `rule:ide/a-refactoring-checks-its-edit-before-it-writes`
+before anything is saved. The editor's action is the light bulb's fixes taken together, as a fix-all
+takes them. It is offered only to a client that asks for a source action, and a filled path that adds
+an error, such as `E0748` for two routes that derive one path, shows in the open file at once. No save
+runs it.
+
 **Built:** no path is derived, and `E0747` reports a `#[Route]` with no `path`
 (`crates/nvs-types/src/routes.rs`, `crates/nvs-types/tests/routes.rs`). Its suggestion writes `path:
 "…"` before the payload's first field, or as the whole payload where there is none (`derived_path` in
@@ -43,7 +56,11 @@ The fix is backed by a diagnostic the checker already emits, since `path` is a r
 template. `tests/lsp/actions/a-route-with-no-path-is-offered-the-derived-one.lspt` freezes the default
 edit, `a-route-with-no-path-is-offered-its-folders-path.lspt` a folder's template, and the tests of
 `routePath` at the end of `crates/nvs-types/tests/routes.rs` the deepest folder's choice and the
-errors. The fix is not safe, since the URL it writes is a starting point.
+errors. The fix is not safe, since the URL it writes is a starting point. The bulk form is
+`nvs_lsp::fill_paths`: `filled` for the command (`nvs code fill-paths` in
+`crates/nvs-cli/src/code.rs`) and `at` for the source action. The four `fill_paths_*` tests in
+`crates/nvs-cli/tests/code.rs` pin the command, and
+`tests/lsp/actions/the-source-action-fills-every-missing-route-path.lspt` the action.
 
 **Declined:**
 - **Convention routing**, a `path` the compiler derives from the class and method. It makes a
