@@ -18,7 +18,7 @@ stages:
     context: [crates/nvs-stdlib/src/xml.rs, crates/nvs-stdlib/src/html.rs, docs/rules/expressions/intrinsic-constant-arguments.md, docs/rules/expressions/intrinsic-list-is-closed.md]
   - id: 4
     title: "the rules, the reference, the feature proofs and the website say so"
-    status: open
+    status: done
     context: [docs/rules/testing/assertions-are-typed.md, website/src/content/docs/syntax/testing/fixtures-and-assertions.mdx, docs/examples/lang/testing/chapter.md, website/src/data/changes.json]
   - id: 5
     title: "the repository's own tests use the new members where one fits"
@@ -369,16 +369,16 @@ builds once all four end.
   and its cost, with the Declined items about `selectors`, XPath and `first`.
   `docs/rules/expressions/intrinsic-list-is-closed.md` names `find` and `findAll`. Then `bun nv rules`.
 - [x] `docs/reference/core/Test.md`, `docs/reference/core/Test-Response.md`: per § *Website*.
-- [ ] The feature proofs `bun nv proofs --owed --goal assertion-helpers` names, per § *Feature proofs*.
+- [x] The feature proofs `bun nv proofs --owed --goal assertion-helpers` names, per § *Feature proofs*.
   - [x] The examples, `about.md`, benches and attacks of all sixteen features, and six conformance cases.
   - [x] The `.out` files, with `bun nv proofs --bless`, and every attack run once.
-  - [ ] The bench sizes, the budget shares and the perf records, with nothing else running.
+  - [x] The bench sizes, the budget shares and the perf records, with nothing else running.
   - [x] The newcomer review of every text, and the stamps of all but the benches.
-  - [ ] The review stamps of the 24 benches, once their sizes are final.
+  - [x] The review stamps of the 24 benches, once their sizes are final.
 - [x] `docs/examples/lang/testing/chapter.md` and
   `website/src/content/docs/syntax/testing/fixtures-and-assertions.mdx:35`: per § *Website*, then
   `bun nv render && bun nv render --website`.
-- [ ] `website/src/data/changes.json:1`: one `added` entry per new feature. Then `bun nv site --check
+- [x] `website/src/data/changes.json:1`: one `added` entry per new feature. Then `bun nv site --check
   stale`, `changes` and `review` green.
 
 ### 5. the repository's own tests use the new members where one fits
@@ -388,7 +388,7 @@ top-level directory. Writing subagents then take one directory each (`tests/`, `
 `apps/`, `website/snippets/`, `benches/`, and the rest), each with § *The corpus* as its brief. The
 session builds once all end.
 
-- [ ] The listing, with a count per pattern.
+- [x] The listing, with a count per pattern.
 - [ ] The rewrites per directory, only where the new member checks exactly the same thing.
 - [ ] `bun nv nvs-fmt` over the changed files, then `bun nv site --check stale` and a restamp of each
   page it names.
@@ -402,7 +402,7 @@ session builds once all end.
 
 ### State
 
-Stages 1 to 3 are done. The twelve `Core\Test` members and `Core\Test\Response::html` are in
+Stages 1 to 4 are done. The twelve `Core\Test` members and `Core\Test\Response::html` are in
 `crates/nvs-stdlib/src/test.rs`. `find`, `findAll` and `textContent` are in
 `crates/nvs-stdlib/src/xml.rs`, over the parser and the walk in `crates/nvs-stdlib/src/xml/selector.rs`.
 The check of a literal selector is `Grammar::Selector` in `crates/nvs-types/src/intrinsics.rs`, and its
@@ -414,24 +414,34 @@ is in `release-backlog`.
 
 ### Next
 
-Finish stage 4. Only the benches are left. Every example and attack of the sixteen features passes,
-each text had its review, and `bun nv site --check stale` and `changes` are green. In this order:
+Stage 5, the corpus. The listing was made over the tracked `.nvs` and `.nvst` files and the fenced
+code of `.md` and `.mdx` files. These are the calls per pattern. A compound condition is left out, and
+a call may be in two rows:
 
-1. **The bench sizes, with nothing else running.** Every `iterations` is an estimate. Run
-   `bun nv scaling --iterations --sized --lower core/Test/assert core/Xml-Node/ core/Test-Response/html`
-   on the release binary. `--lower` rewrites an oversized N. The `Core\Time\Duration` bench of
-   `assertLessThanOrEqual` allocates about twice per check, and the cause is not known.
-2. `bun nv scaling --budget --write`, then
-   `bun nv proofs --record-perf --goal assertion-helpers`. Eleven `lang:testing/` features owe `perf` too,
-   so use the goal as the scope and not the sixteen features.
-3. **Stamp the benches.** `bun nv site --review` lists the 24 that are left. Their comments were
-   reviewed and the one finding is fixed (`benches/members/core/Test/assertFalse.nvs:2`). They were not
-   stamped because step 1 may change their `// bench: iterations` line.
-4. `bun nv site --check stale changes review`, then
-   `bun nv proofs --gate --goal assertion-helpers`, the check of this stage.
+| Pattern | docs | tests | packages | apps | crates | benches | website |
+|---|---|---|---|---|---|---|---|
+| `assertTrue(!x)`, `assertSame(x, false)` | 18 | 10 | 6 | 74 | 1 | 0 | 0 |
+| `x != null` | 0 | 1 | 1 | 14 | 1 | 0 | 0 |
+| `x == null`, `assertSame(x, null)` | 0 | 3 | 3 | 25 | 0 | 0 | 0 |
+| `<`, `<=`, `>`, `>=` | 13 | 33 | 0 | 14 | 5 | 2 | 1 |
+| `Str::contains` and its negation | 12 | 13 | 11 | 87 | 2 | 0 | 0 |
+| `x != ''` and length checks | 6 | 10 | 0 | 2 | 1 | 0 | 0 |
+| other `==` and `!=` | 7 | 18 | 7 | 35 | 5 | 1 | 0 |
 
-`--nvs target/proof/nvs.exe --only <feature>...` runs the programs of several features in one call,
-with no rebuild. Stage 5 moves tests, so `changes` may ask for a new `--changes --unseen` record.
+The row of the ordering operators is a `git grep` count of lines, and it may include compound
+conditions. No multi-line call matches a pattern.
+
+1. Give each writing subagent one directory and § *The corpus*. Each one greps its own directory for
+   `Test::assert(True|Same|Equals)\(`. A search for `>` also finds `->`, so it needs `[^-]>=? `. Split
+   `apps/` in two: `apps/registry` has most of its calls.
+2. These files test the old form itself and stay as they are: the proofs of `assertTrue`, `assertNull`
+   and `assertSame` under `docs/examples/`, `benches/members/` and `tests/hostile/`, and the cases
+   `tests/conformance/core/test-assert-null-*`. Cases with a pinned failure text stay too, such as
+   `a-property-runs-over-generated-inputs-and-shrinks-a-failure.nvst`.
+3. `bun nv nvs-fmt` over the changed files, then `bun nv site --check stale changes review`. `changes`
+   may ask for a new `--changes --unseen` record.
+4. A changed bench needs its share and its perf record again. `bun nv scaling --budget --write <path>...`
+   stores the shares of the named benches alone.
 
 The six new conformance cases pass. No test is expected red. The cards of `test.rs` and `xml.rs`
 changed, so a test that pins their text would be the one to look at.
@@ -452,3 +462,9 @@ changed, so a test that pins their text would be the one to look at.
   and the plain string it echoes is sent escaped. Its output is right.
 - `bun nv names --check` is red on `Core\Compress::compressor` and `Core\Zip::stream`, which this goal
   does not touch.
+- `assertLessThanOrEqual` on two `Core\Time\Duration` values makes two allocations of 66 bytes in all
+  per check, and the members on numbers make none. The cause is not known.
+- The perf record of `lang:testing/assertions` says `growth: unclear`. Its bench has `iterations 256`.
+  `assertFalse` and `assertNotSame` settled only with 2048.
+- `bun nv scaling --budget` is red on benches this goal does not touch, most of them in
+  `benches/members/novis/Spreadsheet-*`: each runs more statements than its share. No check runs it.
