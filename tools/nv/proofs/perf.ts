@@ -160,7 +160,16 @@ async function measureOne(nvs: string, bench: string, reps: number, floor: numbe
   const growth = await growthOf(bench, ramp, true);
   const iters = iterationsOf(bench);
   const [total, median] = await timeProgram(nvs, bench, reps);
-  const nsPerOp = Math.max(0, (total - floor) / iters);
+  // A bench whose fastest run is not above the empty program's measured the machine's load, not its
+  // work: a floor taken while something else had the CPU sits above every run of a bench that does a
+  // few milliseconds of work. Its figure would read 0 ns, so it is refused, as the calibration is.
+  if (total <= floor) {
+    throw new PerfError(
+      `${bench}'s fastest run (${fixed(total / 1e6, 1)} ms) is not above the empty program's (${fixed(floor / 1e6, 1)} ms), so it measured nothing. ` +
+        "Something else on this machine is taking the CPU; re-run --record-perf when it is idle",
+    );
+  }
+  const nsPerOp = (total - floor) / iters;
   // A count per operation is the ramp's last increment, so the bench's own set-up cancels out and N
   // does not move it. A bench too small to ramp divides its totals by N instead.
   const ramped = growth.ramps[0]?.perOp;

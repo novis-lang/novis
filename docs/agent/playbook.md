@@ -26,6 +26,11 @@ works goes in that crate's own module doc comment. The *shape* of something you 
 session the bullets it ranks highest for the live goal, and names how many more there are.
 
 ## Tooling
+- **A `--record-perf` figure of 0 ns is a floor taken under load, so check the machine before you read
+  the code.** In `zip-writer` stage 6, `Writer::finish` recorded 0 ns. Timed by hand, it ran 47 ms
+  above its 22 ms floor. The next sweep's floor read 239 ms while other sessions' cargo builds ran.
+  `measureOne` now refuses a bench that is not above its floor. Record when `tasklist` shows no
+  `cargo.exe`. See `tools/nv/proofs/perf.ts`, `measureOne`.
 - **A new example or attack is tried with `target/debug/nvs.exe run`, not with `bun nv proofs
   --run`.** In `zip-writer` stage 6, the `heavy-run` guard refused `proofs --run` on paths and on
   `--goal`. `nvs run --request <case>.nvsr <case>.nvs` ran an attack in seconds, and `proofs --bless`

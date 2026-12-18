@@ -455,16 +455,18 @@ cases pass by name through `target/debug/nvs.exe test <case>`.
 
 Stage 6's two open items, the perf records.
 
-1. **The writer benches measure 0 ns.** `bun nv proofs --record-perf --id 'Core\Zip\Writer::finish'`
-   (about 20 minutes with the release build) recorded `ns_per_op 0.0`, `ratio 0.0` and `growth:
-   flat`, and the record was reverted, not committed. Counts were sound (8 statements, 6 calls, 128
-   allocations). Find how `--record-perf` takes ns/op (`tools/nv/proofs/` perf code): a bench whose
-   every round creates, writes and renames a file is likely read as its own baseline. Fix the
-   reading or the bench (`benches/members/core/Zip-Writer/finish.nvs`), then record each of
-   `Core\Zip::createForFile`, `::createForDownload`, `Writer::add`, `Writer::finish`,
+1. **Record the perf figures on an idle machine.** The 0 ns reading was not the bench. Timed by
+   hand, `benches/members/core/Zip-Writer/finish.nvs` runs 69 ms against a 22 ms floor (about
+   730 µs per op). The earlier sweep took its floor while other sessions' cargo builds ran, and
+   the floor came out above every run of the bench. This session's sweep stopped at calibration
+   for the same reason: floor 239 ms, unit 147 ms. `measureOne` in `tools/nv/proofs/perf.ts` now
+   throws a `PerfError` for a bench whose fastest run is not above its floor, so a 0 is never
+   recorded again. When `tasklist //FI "IMAGENAME eq cargo.exe"` shows no build running, record each
+   of `Core\Zip::createForFile`, `::createForDownload`, `Writer::add`, `Writer::finish`,
    `Core\Compress::compress`, `::compressor`, and the reader's `entries`, `extract`, `read` and
-   `stream` again, and commit `data/perf/members.ndjson`. `bun nv proofs --run` and `--goal` scopes
-   are refused by the `heavy-run` guard; `--record-perf --id <one>` is allowed.
+   `stream` with `bun nv proofs --record-perf --id '<id>'`. Then commit
+   `data/perf/members.ndjson`. `bun nv proofs --run` and `--goal` scopes are refused by the
+   `heavy-run` guard; `--record-perf --id <one>` is allowed.
 2. Then `bun nv proofs --owed --goal zip-writer` names only `reviewed`, for the ten `Core\Zip` and
    `Core\Compress` features. That is stage 8's newcomer review, which stamps them, so stage 6 closes
    when only `reviewed` is left. Set stage 6 `done` then.
@@ -481,9 +483,11 @@ and `close`. Registry-wide tests not run that read the new rows:
 `every_core_class_has_capability_rows_or_a_reason_for_none`, the reference-card checks and
 `crates/nvs-stdlib/tests/tier_boundary.rs`; a red one is fixed in the gate.
 
-Both nightly failures of run `50262283050` are accounted for: the Windows `start_cost` failure ran on
-`b0e86ef59c`, before `4e44743ab8` set the bound at 4.1, and the macOS `zero_growth` step is the
-backlog item below.
+Both nightly failures of run `50262283050` are accounted for, and this session checked both again.
+The Windows job failed on `start_cost`'s
+`a_cold_code_call_on_a_large_program_stays_within_its_counted_work`. That run was on `b0e86ef59c`,
+before `4e44743ab8` set the bound at 4.1, and `4e44743ab8` is in HEAD. The macOS `zero_growth` step is
+the backlog item below. The next nightly runs on HEAD and should be green for both.
 
 ### Backlog
 
