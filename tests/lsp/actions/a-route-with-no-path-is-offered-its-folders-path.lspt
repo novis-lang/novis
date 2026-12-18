@@ -1,0 +1,21 @@
+--TEST--
+a `#[Route]` with no `path` in a folder whose `autoload` line writes a `routePath` offers the path that template gives, `{namespace}` below the line's prefix, `rule:routing/a-quick-fix-writes-a-derived-path`, `rule:programs/autoload`
+--FILE--
+<?nvs
+namespace App\Billing;
+
+class Mailer {}
+class OpenInvoiceController {
+    #[Core\Ro<|>ute(method: Core\Http\Method::Get)]
+    #[Core\Access(allow: Core\Audience::Public)]
+    public function listPending(Mailer $mailer, uint $page): string {
+        return "";
+    }
+}
+--FILE public/index.nvs--
+<?nvs
+autoload('..', {prefix: 'App', code: true, routes: true, routePath: '/admin/{namespace}/{class:snake}/{params}/{method}'});
+--REQUEST--
+codeAction
+--EXPECT--
+6:18-6:18 quickfix add the path `/admin/billing/open_invoice/{page}/list-pending` -> "path: "/admin/billing/open_invoice/{page}/list-pending", "

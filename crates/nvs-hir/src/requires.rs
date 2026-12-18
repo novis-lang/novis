@@ -544,6 +544,13 @@ fn walk(
     // The features of each file loaded out of an `autoload` folder. A file a
     // `require` names, and the entry, are never here, so they have every one.
     let mut features = crate::autoload::FileFeatures::default();
+    // The entry's path, where another program's lines are borrowed: the map
+    // gives it its folder's `routePath` once it is built.
+    let mut lent_entry = if borrowed.is_empty() {
+        None
+    } else {
+        entry_path.clone()
+    };
     if let Some(path) = &entry_path {
         done.insert(path.clone());
         by_path.insert(path.clone(), entry_id);
@@ -763,6 +770,11 @@ fn walk(
         // complete and this is the first moment it can be consulted.
         let built = autoload_map
             .get_or_insert_with(|| AutoloadMap::build_borrowing(&sites, borrowed, diags));
+        // An entry another program autoloads takes its folder's `routePath`
+        // from that program's lines, as it would if that program loaded it.
+        if let Some(path) = lent_entry.take() {
+            features.lent_entry(entry_id, built, &path);
+        }
         if reach == Reach::Chain || (built.is_empty() && carried.is_empty() && lent.is_empty()) {
             break;
         }

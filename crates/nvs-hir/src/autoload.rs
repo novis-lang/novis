@@ -336,6 +336,15 @@ impl FileFeatures {
         }
     }
 
+    /// The entry `file`, at `path`, is analysed with the lines of another
+    /// program that reaches it. It keeps every feature, as an entry does, and
+    /// takes its folder's `routePath` template from those lines.
+    pub(crate) fn lent_entry(&mut self, file: SourceId, map: &AutoloadMap, path: &Path) {
+        if let Some(template) = map.route_path_at(path) {
+            self.route_paths.insert(file, template);
+        }
+    }
+
     /// A `require` names `file`, so it has every feature.
     pub(crate) fn named_directly(&mut self, file: SourceId) {
         self.features.remove(&file);
