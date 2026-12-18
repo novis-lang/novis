@@ -3,7 +3,7 @@
 
 # The Core classes
 
-*2 of 144 rules below are **designed** rather than shipped, and are marked where they appear.*
+*1 of 144 rules below are **designed** rather than shipped, and are marked where they appear.*
 
 <a id="core-classes-cli-arguments"></a>
 
@@ -6151,7 +6151,7 @@ own name rules.
 
 <a id="core-classes-a-compression-level-is-the-codec-s-own-number"></a>
 
-## A compression level is the codec's own number, checked against the codec's own range  *(designed — owned by goal zip-writer)*
+## A compression level is the codec's own number, checked against the codec's own range
 
 `rule:core-classes/a-compression-level-is-the-codec-s-own-number`
 
