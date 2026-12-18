@@ -138,3 +138,7 @@ was read that day. Nothing is built.
 Stage 1 from its first item.
 
 ### Backlog
+
+- `E0401`'s help for `foreach ([...] as string $path)` says a literal array's items are `mixed`,
+  then suggests `as var $path`, which compiles to `string`. The help contradicts itself. Found
+  while building `route-path-rules`.

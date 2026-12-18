@@ -1589,7 +1589,9 @@ half is `nvs_lsp::route_follow` (`followed` for a class or method rename and a c
 tests at the end of `crates/nvs-lsp/tests/refactor.rs` pin it, with
 `tests/lsp/rename/a-class-rename-rewrites-a-derived-route-path-and-redirects-the-old-one.lspt` and
 `a-class-rename-leaves-a-hand-written-route-path-alone.lspt`. A static method moved to another class
-(`nvs_lsp::move_member`) does not follow its derived path yet.
+(`nvs_lsp::move_member`) does not follow its derived path yet. No command yet rewrites the paths
+an old template derived when a folder's `routePath` changes. A developer who changes it edits each
+path, and adds a `#[Core\Route\Moved]` for each public one.
 
 **Declined:**
 - **Convention routing**, a `path` the compiler derives from the class and method. It makes a
@@ -1634,7 +1636,8 @@ sites:
 - `from`'s captures are the current path's captures, by name and by form: a `{name?}` or a
   `{name...}` is written the same way in both (`E1032`). Each capture of the old path fills the
   capture of the same name;
-- `from` with the shape of the current path would redirect to itself (`E1033`);
+- `from` with the shape of the current path would redirect to itself (`E1033`). The shape is
+  checked before the captures, so `/users/{key}` above `/users/{id}` is `E1033`, not `E1032`;
 - an old path is one **moved row per verb** of the method's routes, and joins the duplicate-route
   check (`E0748`) against every route row and every other moved row. The moved list is therefore
   disjoint from the table, and a request matches one row at most.
@@ -1661,6 +1664,10 @@ nothing the program did not write:
   URL is checked for CSRF and access as any other;
 - the `route` metrics label is the moved row's own pattern
   ([`observability/route-label-is-the-path-pattern`](observability.md#observability-route-label-is-the-path-pattern)).
+
+`Core\Test::request` does not pass through a door, so the in-process call gets the same answer
+from its own seam: a `308` whose one header is `location`. `nvs run --request` runs one request file
+with no door answers, and answers an old path as nothing claims it.
 
 **What an old path does not carry.** A signed link to an old path does not verify after the
 redirect, because the signature covers the path pattern ([`core-classes/router-signed-url`](core-classes.md#core-classes-router-signed-url)):

@@ -84,7 +84,9 @@ half is `nvs_lsp::route_follow` (`followed` for a class or method rename and a c
 tests at the end of `crates/nvs-lsp/tests/refactor.rs` pin it, with
 `tests/lsp/rename/a-class-rename-rewrites-a-derived-route-path-and-redirects-the-old-one.lspt` and
 `a-class-rename-leaves-a-hand-written-route-path-alone.lspt`. A static method moved to another class
-(`nvs_lsp::move_member`) does not follow its derived path yet.
+(`nvs_lsp::move_member`) does not follow its derived path yet. No command yet rewrites the paths
+an old template derived when a folder's `routePath` changes. A developer who changes it edits each
+path, and adds a `#[Core\Route\Moved]` for each public one.
 
 **Declined:**
 - **Convention routing**, a `path` the compiler derives from the class and method. It makes a
