@@ -6,62 +6,15 @@
 
 class Bench
 {
-    // Builds a ZIP archive with one stored file for each name. All files have the same bytes.
-    public static function archive(array<string> $names, bytes $data): bytes
+    // Writes a zip archive to `$path` with one file for each name. All files have the
+    // same bytes, stored without compression.
+    public static function archive(string $path, array<string> $names, bytes $data): void
     {
-        array<mixed> $sum = Core\Bytes::unpack(Core\Hash::of($data, Core\Hash::Digest::Crc32), 'N');
-        uint $crc = $sum[0] as uint;
-        uint $size = Core\Bytes::length($data);
-        array<bytes> $locals = [];
-        array<bytes> $central = [];
-        uint $offset = 0;
+        Core\Zip\Writer $writer = Core\Zip::createForFile($path, 0);
         foreach ($names as string $name) {
-            uint $nameLength = Core\Bytes::length($name as bytes);
-            bytes $local = Core\Bytes::join([
-                Core\Bytes::pack('VvvvvvVVVvv', 0x04034b50, 20, 0, 0, 0, 0x21, $crc, $size, $size, $nameLength, 0),
-                $name as bytes,
-                $data,
-            ]);
-            $locals[] = $local;
-            $central[] = Core\Bytes::join([
-                Core\Bytes::pack(
-                    'VvvvvvvVVVvvvvvVV',
-                    0x02014b50,
-                    20,
-                    20,
-                    0,
-                    0,
-                    0,
-                    0x21,
-                    $crc,
-                    $size,
-                    $size,
-                    $nameLength,
-                    0,
-                    0,
-                    0,
-                    0,
-                    0,
-                    $offset,
-                ),
-                $name as bytes,
-            ]);
-            $offset = $offset + Core\Bytes::length($local);
+            $writer->add($name, $data);
         }
-        bytes $directory = Core\Bytes::join($central);
-        uint $count = Core\Arr::count($names);
-        bytes $end = Core\Bytes::pack(
-            'VvvvvVVv',
-            0x06054b50,
-            0,
-            0,
-            $count,
-            $count,
-            Core\Bytes::length($directory),
-            $offset,
-            0,
-        );
-        return Core\Bytes::join([Core\Bytes::join($locals), $directory, $end]);
+        $writer->finish();
     }
 
     public static function run(uint $size, uint $rounds): uint
@@ -74,7 +27,7 @@ class Bench
         }
         // Each of the 16 files has `$size` bytes, so the archive grows and the list does not.
         string $path = Core\Path::join(Core\IO::createTemporaryDirectory(), 'project.zip');
-        Core\IO::write($path, Bench::archive($names, Core\Bytes::repeat('a' as bytes, $size)));
+        Bench::archive($path, $names, Core\Bytes::repeat('a' as bytes, $size));
         Core\IO\File $archive = Core\IO::open($path, Core\IO::FileMode::Read);
         uint $total = 0;
         uint $i = 0;
