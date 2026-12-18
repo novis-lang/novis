@@ -1,7 +1,6 @@
 A `Core\Zip\Writer` writes each entry as it reads it, and never holds an entry or the archive.
 **Streaming is the only way to write a zip.** Each entry is framed with a data descriptor
-(general-purpose bit 3), so the writer never knows an entry's size in advance and never seeks back,
-exactly as `rule:core-classes/spreadsheet-writes-as-a-stream` frames xlsx.
+(general-purpose bit 3), so the writer never seeks back, exactly as `rule:core-classes/spreadsheet-writes-as-a-stream` frames xlsx.
 
 **The two targets**, each a `Core\Zip` static method:
 
@@ -41,20 +40,29 @@ level. Level `0` writes:
 
 **A name is judged by the reader's own predicate, before a byte of the entry is written.** The writer
 calls the one function `Core\Zip`'s reader judges a name with: no empty name, no absolute path or
-drive, no `..`, and at most `MAX_FOLDERS` folders. It adds three checks the reader cannot make on its
-own: a name already added, a name containing `\` (the separator is `/`), and a name ending in `/`.
+drive, no `..`, and at most `MAX_FOLDERS` folders. It also refuses a name already added, a name
+containing `\` (the separator is `/`), a name ending in `/`, an empty or `.` folder, and a control
+character. `./a.txt` and `a//b.txt` are second names for one file, and extracting both would fail.
 Each throws `RuntimeError`, the class `Core\Storage::put` throws for a bad key, with a message naming
-the entry. So every archive Novis writes is one Novis reads. A `tainted string` name is accepted,
-because it is judged. A writer that throws on a name stays usable: nothing of that entry was written.
+the entry. So every archive Novis writes is one Novis reads. It also extracts, except two names that
+differ only in case on a file system that ignores case. A `tainted string` name is accepted, because
+it is judged. A download's name is accepted too, because `content_disposition` writes printable ASCII
+for every name.
+
+**A refused argument leaves the writer open, and a failed write stops it.** A name or a level is
+judged before anything is written. A failure part way through an entry leaves a cut entry, so the
+part file is deleted and every later call throws `LogicError`. A failed download is left unended, so
+the request's end cuts it off: ending the stream would send a short archive as a complete one. A
+writer the program drops before `finish()` deletes its part file.
 
 **Zip64 is written only where a field does not fit.** An archive whose offsets, sizes and entry count
 fit 32 and 16 bits has no zip64 record, so every old reader opens it. Past 65535 entries or a 4 GiB
 offset, the zip64 end record, its locator and a central-directory zip64 extra are written. An entry
-whose size is known before it is written (`bytes`, `Core\IO\File`, `Core\Request\Part`) and is at
-least `0xFFFF_0000` bytes gets a local zip64 extra and an 8-byte data descriptor, as APPNOTE 4.3.9.2
-says. A `Core\Bytes::Chunks` entry has no size in advance: when it passes `0xFFFF_0000` bytes, `add`
-throws `RuntimeError` saying to pass a file instead. Tests reach these limits through a test-only
-threshold in the framing crate, never by writing 4 GiB.
+whose size is known before it is written, which is `bytes` or a file that can seek, gets a local zip64
+extra and an 8-byte data descriptor when its worst deflated size could reach `0xFFFF_0000` bytes, as
+APPNOTE 4.3.9.2 says. Every other source is written as an entry of unknown size, and `add` throws
+`RuntimeError` when one passes `0xFFFF_0000` bytes, saying to pass a file instead. The limits are a
+value, `nvs_zip_frame::Limits`, so a test in any crate passes smaller ones and never writes 4 GiB.
 
 **Every entry has one time, the time the writer was created.** The DOS date field carries it in UTC,
 and an extended-timestamp extra field (0x5455) carries the Unix time, so Info-ZIP, 7-Zip and macOS
@@ -76,8 +84,9 @@ whatever source the program holds. **Simplicity:** one way to write, three membe
 own name rules.
 
 - **Memory** (`rule:programs/memory-priority`): per open writer, attributable to its request, one
-  deflate compressor reused across entries, one output block, and per entry its name plus about 40
-  bytes for its central directory row, until `finish()`. Nothing grows with the archive's total size.
+  deflate compressor reused across entries, one output block, and per entry its name twice plus about
+  60 bytes for its central directory row, until `finish()`. An empty writer is about 320 KB, almost
+  all of it the compressor. Nothing grows with the archive's total size.
 
 **Declined:**
 - **An in-memory target.** It holds the whole archive, which is the memory an export must not cost.

@@ -34,7 +34,7 @@ stages:
     context: [docs/agent/prose.md, website/src/data/changes.json]
   - id: 8
     title: "the goal is verified once, and every failure is fixed"
-    status: open
+    status: done
     gate: true
 checks:
   - id: compress-level
@@ -423,75 +423,29 @@ member's proofs as the model (`bun nv proofs --id 'Core\Zip::read'`). The sessio
 
 ### 8. the goal is verified once, and every failure is fixed
 
-- [ ] The newcomer review, [prose.md](../agent/prose.md) § *A newcomer reads it*, over every page,
+- [x] The newcomer review, [prose.md](../agent/prose.md) § *A newcomer reads it*, over every page,
   `about.md` and card this goal wrote, and `bun nv site --check review` is green.
-- [ ] Run the check the pack names for this stage: `looper verify` at a full gate, or a build and the tests this goal wrote, by name, at a close.
-- [ ] Only if it is red: fix every failure it names in one pass, never deleting or loosening a test, then run it once more, and it is green.
+- [x] Run the check the pack names for this stage: `looper verify` at a full gate, or a build and the tests this goal wrote, by name, at a close.
+- [x] Only if it is red: fix every failure it names in one pass, never deleting or loosening a test, then run it once more, and it is green.
 
 ## Handoff
 
 ### State
 
-Stages 1 to 7 are done. Stage 7 (`13f0e58cf3`): the class card at `zip.rs:214` says the class
-reads and writes archives. The reader's three about.md files point to `Core\Zip::createForFile`,
-and their `01-` examples build the archive with it. `changes.json` has four new entries at its top.
-The only handwritten page naming either class is `syntax/values/enums.mdx`, through
-`Core\Compress::Codec`, and it needed no change. `bun nv site --check stale` and `changes` are
-green. `8e286c7cdd` makes the cut-off stream's log line name `finish()` on the writer as well as
-`end()`; its three conformance cases pass by name.
+Stages 1 to 8 are done. The newcomer review read every text the goal changed, and its findings are
+fixed and stamped. `rule:core-classes/zip-is-written-as-a-stream` is shipped and has the decisions
+stages 4 to 6 took. The ten new or changed reference pages have their questions.
 
-Every writer member has its about.md, three examples, a bench, an attack and a perf record.
-`bun nv proofs --owed --goal zip-writer` names only `reviewed` for the ten features.
-`crates/nvs-zip-frame` frames every zip the tree writes. The writer is
-`crates/nvs-stdlib/src/zip/write.rs`: rows `CREATE_FOR_FILE_ROW` and `CREATE_FOR_DOWNLOAD_ROW` in
-`zip::CLASS`, and `WRITER` (rank 1132) with `add` and `finish`. A download writes through
-`response::open_stream` and `write_stream`, and `content_disposition` builds its header.
+`bun nv close --goal zip-writer`, the build and clippy are green. These pass by name: the four
+conformance cases in Acceptance, the `nvs-zip-frame` tests, `content_disposition_matches_the_workbook_s`,
+the registry's unit tests, `tier_boundary`, `meta` and
+`every_core_class_has_capability_rows_or_a_reason_for_none`. `looper verify` did not run, because
+this goal is not the chain's full gate.
 
 ### Next
 
-Stage 8, the gate stage. This goal is not the chain's full gate unless the pack says so, so it
-closes with a build, clippy, this goal's tests by name and `bun nv close --goal zip-writer`.
-
-1. The newcomer review, [prose.md](../agent/prose.md) § *A newcomer reads it*: `bun nv site
-   --review` lists the texts, `reader` subagents read them in batches of at most 20, fix every
-   finding, then `bun nv site --review --stamp <key>...`. The ten features' about.md and help cards
-   and the four `changes.json` entries are the texts.
-2. `bun nv site --check review` green, then `bun nv proofs --gate --goal zip-writer` and
-   `bun nv close --goal zip-writer`; fix each red they name.
-3. The goal's tests by name: the four conformance cases in Acceptance, the `nvs-zip-frame` tests,
-   `content_disposition_matches_the_workbook_s`.
-
-A second `createForDownload` in one request throws `LogicError` only on a served connection; under
-`Core\Test::request` it replaces `Content-Disposition`, as `startStream` does there.
-
-Not run yet: the new attacks and examples under the proof runner (each ran under
-`target/debug/nvs.exe run`). Expected red until stage 8: the `reviewed` proofs and the checks
-`proofs` and `close`. Registry-wide tests not run that read the new rows:
-`every_core_class_has_capability_rows_or_a_reason_for_none`, the reference-card checks and
-`crates/nvs-stdlib/tests/tier_boundary.rs`; a red one is fixed in the gate.
-
-Both nightly failures of run `50262283050` are accounted for, and this session checked both again.
-The Windows job failed on `start_cost`'s
-`a_cold_code_call_on_a_large_program_stays_within_its_counted_work`. That run was on `b0e86ef59c`,
-before `4e44743ab8` set the bound at 4.1, and `4e44743ab8` is in HEAD. The macOS `zero_growth` step is
-the backlog item below. The next nightly runs on HEAD and should be green for both.
+Nothing. The goal is reached, and its `DONE` runs the acceptance checks.
 
 ### Backlog
 
-- `Core\Zip`'s reader accepts `./a.txt` beside `a.txt`, `a//b.txt` and a control character in a name.
-  `extract` then fails safely with an `IOError` on the rename and overwrites nothing. A `ParseError`
-  from `directory` would say what is wrong with the archive. The writer refuses these names since
-  stage 6; the reader is outside this goal.
-- `benches/members/core/Zip/stream.scale.nvs` ramps from 64 KiB to 1 MiB (one chunk to sixteen),
-  and `--record-perf` still reports `growth: flat`, as it did at 1 to 16 KiB. Linear in chunks is
-  what `stream` should show. Check whether the ramp's counts see the `foreach` steps inside
-  `Bench::run`, or only the call (`tools/nv/` `--record-perf`'s growth reading). This goal's stage 6
-  benches use the same ramp. Moved here from `zip-streams-large-entries`, whose file is deleted.
-- macOS nightly: `zero_growth`'s `every_request_kind_grows_nothing` stepped 3,283 bytes once on the
-  HTTP client kind, readings `[2024326, 2024326, 2024326, 2024326, 2027609]`
-  (`crates/nvs-test/tests/zero_growth.rs:522`, run `50262283050`). Four equal readings and then one
-  step is a single event, not a trend. The peer answers `Connection: close`, so the pool keeps
-  nothing, and `crates/nvs-stdlib/src/http/` makes nothing on first use. If it recurs, take a
-  `blocks` build's report on macOS (`Served::report`), which names the thread and site that grew.
-  Moved here from `zip-streams-large-entries`.
-
+Moved to [release-backlog](release-backlog.md) § *Backlog*.

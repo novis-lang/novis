@@ -142,3 +142,18 @@ Stage 1 from its first item.
 - `E0401`'s help for `foreach ([...] as string $path)` says a literal array's items are `mixed`,
   then suggests `as var $path`, which compiles to `string`. The help contradicts itself. Found
   while building `route-path-rules`.
+- `Core\Zip`'s reader accepts `./a.txt` beside `a.txt`, `a//b.txt` and a control character in a name.
+  `extract` then fails safely with an `IOError` on the rename and overwrites nothing. A `ParseError`
+  from `directory` (`crates/nvs-stdlib/src/zip.rs`) would say what is wrong with the archive. The
+  writer refuses these names.
+- `benches/members/core/Zip/stream.scale.nvs` ramps from 64 KiB to 1 MiB (one chunk to sixteen),
+  and `--record-perf` still reports `growth: flat`, as it did at 1 to 16 KiB. Linear in chunks is
+  what `stream` should show. Check whether the ramp's counts see the `foreach` steps inside
+  `Bench::run`, or only the call (`tools/nv/proofs/perf.ts`). The `Core\Zip\Writer` benches use the
+  same ramp.
+- macOS nightly: `zero_growth`'s `every_request_kind_grows_nothing` stepped 3,283 bytes once on the
+  HTTP client kind, readings `[2024326, 2024326, 2024326, 2024326, 2027609]`
+  (`crates/nvs-test/tests/zero_growth.rs:522`, run `50262283050`). Four equal readings and then one
+  step is a single event, not a trend. The peer answers `Connection: close`, so the pool keeps
+  nothing, and `crates/nvs-stdlib/src/http/` makes nothing on first use. If it recurs, take a
+  `blocks` build's report on macOS (`Served::report`), which names the thread and site that grew.

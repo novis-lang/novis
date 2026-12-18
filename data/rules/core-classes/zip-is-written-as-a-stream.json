@@ -1,6 +1,6 @@
 {
   "title": "Core\\Zip writes an archive as a stream to a file or to the browser, and every name it writes is one its reader accepts",
-  "status": "designed",
+  "status": "shipped",
   "seeAlso": [
     "core-classes/zip-reads-an-entry-as-a-stream",
     "core-classes/a-compression-level-is-the-codec-s-own-number",
@@ -10,7 +10,10 @@
     "programs/memory-priority"
   ],
   "guardedBy": [
-    "crates/nvs-stdlib/src/zip.rs"
-  ],
-  "goal": "zip-writer"
+    "crates/nvs-stdlib/src/zip/write.rs",
+    "tests/conformance/core/zip-writer-an-archive-written-to-a-file-reads-back.nvst",
+    "tests/conformance/core/zip-writer-a-name-the-reader-refuses-throws-when-it-is-added.nvst",
+    "tests/conformance/core/zip-writer-a-download-streams-an-archive.nvst",
+    "tests/conformance/core/zip-writer-a-download-never-finished-is-cut-off.nvst"
+  ]
 }
