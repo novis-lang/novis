@@ -222,7 +222,8 @@ fn operators_follow_excels_precedence_and_coercion() {
         ("=0^0", Value::Error(CellError::Num)),
         ("=(-8)^0.5", Value::Error(CellError::Num)),
         ("=\"x\"+1", Value::Error(CellError::Value)),
-        ("=\"1/15/2024\"+0", Value::Error(CellError::Value)),
+        // A coercion miss: the cell keeps its stored value.
+        ("=\"1/15/2024\"+0", n(-1.0)),
         ("=#N/A+1/0", Value::Error(CellError::NotAvailable)),
         ("=1<\"a\"", Value::Bool(true)),
         ("=\"z\"<TRUE", Value::Bool(true)),
@@ -243,7 +244,11 @@ fn operators_follow_excels_precedence_and_coercion() {
             n(-1.0),
         );
     }
-    assert_eq!(book.evaluate(), []);
+    // Date text such as `1/15/2024` depends on the locale, so the evaluator lists it as a miss.
+    assert_eq!(
+        book.evaluate(),
+        [missed("Sheet1!A23", Kind::Coercion, "1/15/2024")]
+    );
     for (row, (formula, want)) in cases.iter().enumerate() {
         assert_eq!(&get(&book, &format!("A{}", row + 1)), want, "{formula}");
     }
