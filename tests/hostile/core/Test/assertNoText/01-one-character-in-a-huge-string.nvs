@@ -1,0 +1,55 @@
+<?nvs
+// Attack: one character is hidden after millions of spaces, or has no visible shape.
+// The check must not miss it. Each check should pass or throw a `Core\Test\Failure`.
+
+final class Attempt
+{
+    // Runs one check and prints if it passed. A failure prints the length of its message.
+    public static function check(string $step, ?string $actual): void
+    {
+        try {
+            Core\Test::assertNoText($actual);
+            echo $step, ": passed\n";
+        } catch (Core\Test\Failure $failure) {
+            string $size = Core\Str::length($failure->message) < 1000 ? 'few' : 'many';
+            echo $step, ': failed with ', $size, " characters\n";
+        }
+    }
+}
+
+// Step 1: eight million spaces, then the same string with one letter at the end.
+string $spaces = Core\Str::repeat(' ', 8000000);
+Attempt::check('only spaces', $spaces);
+Attempt::check('a letter at the end', $spaces . 'a');
+
+// Step 2: a million line breaks of two characters, and a million wide spaces.
+Attempt::check('line breaks', Core\Str::repeat("\r\n", 1000000));
+Attempt::check('wide spaces', Core\Str::repeat("\u{3000}", 1000000));
+
+// Step 3: characters without a visible shape that are not spaces: NUL, the zero width
+// space, and a space with an accent.
+Attempt::check('NUL', "\0");
+Attempt::check('zero width', "   \u{200B}   ");
+Attempt::check('space with an accent', " \u{301}");
+
+// Step 4: eight million letters. The message shows only the start of the string.
+string $letters = Core\Str::repeat('a', 8000000);
+Attempt::check('only letters', $letters);
+
+// Step 5: a hundred thousand failed checks in a row. Each one is caught.
+int $i = 0;
+while ($i < 100000) {
+    try {
+        Core\Test::assertNoText('a');
+    } catch (Core\Test\Failure $failure) {
+    }
+    $i = $i + 1;
+}
+echo "many failures\n";
+
+// Step 6: a `message` option of eight million characters.
+try {
+    Core\Test::assertNoText('a', { message: $letters });
+} catch (Core\Test\Failure $failure) {
+    echo "long message\n";
+}

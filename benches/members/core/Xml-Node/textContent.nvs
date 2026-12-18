@@ -1,0 +1,30 @@
+<?nvs
+// Reads all the text inside an element, as a program does when it takes a paragraph out of a page.
+// bench: iterations 1024
+// bench: calls 1
+// bench: complexity linear
+
+class Bench
+{
+    public static function run(uint $rounds): uint
+    {
+        Core\Xml\Node $document = Core\Xml::parse(
+            '<order><line>2 x <b>Mug</b></line><line>1 x Teapot<!--gift--></line><line/></order>',
+        );
+        array<Core\Xml\Node> $nodes = [$document];
+        foreach ($document->findAll('line') as Core\Xml\Node $line) {
+            $nodes[] = $line;
+        }
+        uint $total = 0;
+        uint $i = 0;
+        while ($i < $rounds) {
+            if ($nodes[(($total + $i) % 4) as int]->textContent() != '') { // chained: $total is last round's
+                $total = $total + 4;
+            }
+            $i = $i + 1;
+        }
+        return $total;
+    }
+}
+
+echo Bench::run(1024), "\n";

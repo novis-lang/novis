@@ -1,0 +1,20 @@
+<?nvs
+// Shows what happens when a number is not less than the limit.
+
+int $queries = 12;
+
+// 12 is greater than 10, so the check throws a `Core\Test\Failure`.
+// The message shows both numbers.
+try {
+    Core\Test::assertLessThan($queries, 10);
+} catch (Core\Test\Failure $failure) {
+    echo $failure->message, "\n";
+}
+
+// 12 is equal to the limit, so this check fails too.
+// The option `message` adds your own text at the start of the message.
+try {
+    Core\Test::assertLessThan($queries, 12, { message: 'the page sends few queries' });
+} catch (Core\Test\Failure $failure) {
+    echo $failure->message, "\n";
+}

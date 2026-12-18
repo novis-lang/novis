@@ -1,0 +1,27 @@
+<?nvs
+// Shows how to read the titles and the links of a news feed.
+
+string $feed = '<rss version="2.0">
+  <channel>
+    <title>Blog</title>
+    <item>
+      <title>Tea &amp; cake</title>
+      <link>https://example.com/tea</link>
+    </item>
+    <item>
+      <title><![CDATA[Is 1 < 2?]]></title>
+      <link>https://example.com/numbers</link>
+    </item>
+    <item>
+      <link>https://example.com/untitled</link>
+    </item>
+  </channel>
+</rss>';
+
+Core\Xml\Node $document = Core\Xml::parse($feed);
+
+// The last item has no title. `find` returns `null` there, and the program prints (no title).
+foreach ($document->findAll('channel > item') as Core\Xml\Node $item) {
+    echo $item->find('title')?->textContent() ?? '(no title)', "\n";
+    echo '  ', $item->find('link')?->textContent() ?? '', "\n";
+}

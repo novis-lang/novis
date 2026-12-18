@@ -1,0 +1,27 @@
+<?nvs
+// Shows a test of a rule that stops some accounts from signing in.
+
+final class Account
+{
+    public function constructor(public bool $confirmed, public int $failedLogins)
+    {}
+
+    // An account can sign in when its email address is confirmed.
+    // Five wrong passwords lock the account.
+    public function canSignIn(): bool
+    {
+        return $this->confirmed && $this->failedLogins < 5;
+    }
+}
+
+// A confirmed account with a few wrong passwords can sign in.
+Core\Test::assertTrue(new Account(true, 4)->canSignIn());
+echo "a confirmed account can sign in\n";
+
+// The email address is not confirmed, so the result is `false`.
+Core\Test::assertFalse(new Account(false, 0)->canSignIn(), { message: 'not confirmed' });
+echo "an account without a confirmed address cannot\n";
+
+// The fifth wrong password locks the account.
+Core\Test::assertFalse(new Account(true, 5)->canSignIn(), { message: 'locked' });
+echo "a locked account cannot\n";

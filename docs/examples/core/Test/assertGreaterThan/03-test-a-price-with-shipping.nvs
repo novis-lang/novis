@@ -1,0 +1,39 @@
+<?nvs
+// Shows a test of a price object. The check calls the `compareTo` method of the class.
+
+class Price implements Comparable
+{
+    public function constructor(public int $cents)
+    {}
+
+    // Returns a positive number when this price is greater than `$other`.
+    public function compareTo(self $other): int
+    {
+        return $this->cents <=> $other->cents;
+    }
+}
+
+class Shop
+{
+    // Adds 4.90 for shipping to every order below 50.00.
+    public static function withShipping(Price $order): Price
+    {
+        if ($order->cents < 5000) {
+            return new Price($order->cents + 490);
+        }
+        return $order;
+    }
+}
+
+// A small order costs more with shipping.
+Price $small = new Price(1999);
+Core\Test::assertGreaterThan(Shop::withShipping($small), $small);
+echo "a small order pays for shipping\n";
+
+// A large order has free shipping. The two prices are equal, so the check fails.
+Price $large = new Price(8000);
+try {
+    Core\Test::assertGreaterThan(Shop::withShipping($large), $large);
+} catch (Core\Test\Failure $failure) {
+    echo "a large order has free shipping\n";
+}

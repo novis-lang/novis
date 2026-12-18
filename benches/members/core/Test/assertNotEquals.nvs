@@ -1,0 +1,23 @@
+<?nvs
+// Checks that a computed number is not the old one, as a test does after a value changes.
+// bench: iterations 2048
+// bench: complexity constant
+
+class Bench
+{
+    public static function run(uint $rounds): uint
+    {
+        array<uint> $old = [3, 5, 7];
+        uint $total = 0;
+        uint $i = 0;
+        while ($i < $rounds) {
+            uint $index = $total % 3;
+            Core\Test::assertNotEquals($index * 2 + 4, $old[$index as int]);
+            $total = $total + 1 + ($total % 2);
+            $i = $i + 1;
+        }
+        return $total;
+    }
+}
+
+echo Bench::run(2048), "\n";

@@ -1,0 +1,32 @@
+<?nvs
+// Shows what happens when the two values are the same, and how to add your own message.
+
+final class Point
+{
+    public function constructor(public int $x, public int $y)
+    {}
+}
+
+// Both strings are "ADA", so the check throws a `Core\Test\Failure`.
+// The message shows the value.
+try {
+    Core\Test::assertNotSame(Core\Str::upper('ada'), 'ADA');
+} catch (Core\Test\Failure $failure) {
+    echo $failure->message, "\n";
+}
+
+// Both variables contain one object. The message shows the name of its class.
+Point $start = new Point(0, 0);
+Point $end = $start;
+try {
+    Core\Test::assertNotSame($start, $end);
+} catch (Core\Test\Failure $failure) {
+    echo $failure->message, "\n";
+}
+
+// The option `message` adds your own text at the start of the message.
+try {
+    Core\Test::assertNotSame(7, 7, { message: 'every order has its own number' });
+} catch (Core\Test\Failure $failure) {
+    echo $failure->message, "\n";
+}

@@ -1,0 +1,86 @@
+<?nvs
+// Attack: the check compares objects that contain themselves, and very large and very
+// deep values that are equal to the end. Each check should pass or throw a
+// `Core\Test\Failure`.
+
+final class Link
+{
+    public ?Link $next = null;
+
+    public function constructor(public int $n)
+    {}
+}
+
+// Step 1: an object whose property is the object itself, compared with itself.
+Link $self = new Link(1);
+$self->next = $self;
+try {
+    Core\Test::assertNotSame($self, $self->next ?? new Link(2));
+} catch (Core\Test\Failure $failure) {
+    echo $failure->message, "\n";
+}
+
+// Step 2: two such objects with equal properties. They are two objects, so the check passes.
+Link $twin = new Link(1);
+$twin->next = $twin;
+Core\Test::assertNotSame($self, $twin);
+echo "two cycles\n";
+
+// Step 3: arrays that contain those objects. The entries are different objects.
+Core\Test::assertNotSame([$self, $self], [$self, $twin]);
+try {
+    Core\Test::assertNotSame([$self, $twin], [$self, $twin]);
+} catch (Core\Test\Failure $failure) {
+    echo $failure->message, "\n";
+}
+
+// Step 4: two equal strings of ten million characters, built separately.
+// The message shows only the start of the string.
+string $left = Core\Str::repeat('a', 10000000);
+string $right = Core\Str::repeat('aa', 5000000);
+try {
+    Core\Test::assertNotSame($left, $right);
+} catch (Core\Test\Failure $failure) {
+    echo 'message of ', Core\Str::length($failure->message) < 1000 ? 'few' : 'many', " characters\n";
+}
+
+// Step 5: two equal arrays of one million entries, built separately.
+array<int> $first = [];
+array<int> $second = [];
+int $i = 0;
+while ($i < 1000000) {
+    $first[] = $i;
+    $second[] = $i;
+    $i = $i + 1;
+}
+try {
+    Core\Test::assertNotSame($first, $second);
+} catch (Core\Test\Failure $failure) {
+    echo $failure->message, "\n";
+}
+
+// Step 6: two arrays nested one hundred thousand levels deep, built separately.
+// They are equal at every level. The comparison may stop with an error, which is caught.
+array<mixed> $deepLeft = [1];
+array<mixed> $deepRight = [1];
+$i = 0;
+while ($i < 100000) {
+    $deepLeft = [$deepLeft];
+    $deepRight = [$deepRight];
+    $i = $i + 1;
+}
+try {
+    Core\Test::assertNotSame($deepLeft, $deepRight);
+    echo "deep arrays differ\n";
+} catch (Core\Test\Failure $failure) {
+    echo "deep arrays are the same\n";
+} catch (Throwable $error) {
+    echo "deep arrays stopped\n";
+}
+
+// Step 7: a `message` option of ten million characters.
+try {
+    Core\Test::assertNotSame(1, 1, { message: $left });
+} catch (Core\Test\Failure $failure) {
+    echo "long message\n";
+}

@@ -1,0 +1,17 @@
+<?nvs
+// Shows what happens when the string has text, and how to add your own message.
+
+// "0" is text, so the check throws a `Core\Test\Failure`. The message shows the string.
+try {
+    Core\Test::assertNoText('0');
+} catch (Core\Test\Failure $failure) {
+    echo $failure->message, "\n";
+}
+
+// The option `message` adds your own text at the start of the message.
+string $warning = 'The disk is almost full.';
+try {
+    Core\Test::assertNoText($warning, { message: 'a backup without warnings' });
+} catch (Core\Test\Failure $failure) {
+    echo $failure->message, "\n";
+}

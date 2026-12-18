@@ -1,0 +1,25 @@
+<?nvs
+// Measures `find` on a list whose last line is the only match, at growing numbers of lines.
+// bench: start 32
+// bench: max 512
+
+class Bench
+{
+    public static function run(uint $size): uint
+    {
+        Core\Xml\Node $page = Core\Html::parse(
+            '<ul>' . Core\Str::repeat('<li>Mug</li>', $size) . '<li class="last">Teapot</li></ul>',
+        );
+        uint $total = 0;
+        uint $i = 0;
+        while ($i < 64) {
+            if ($page->find('ul > li.last') != null) {
+                $total = $total + 1;
+            }
+            $i = $i + 1;
+        }
+        return $total;
+    }
+}
+
+echo Bench::run(32), "\n";

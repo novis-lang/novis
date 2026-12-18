@@ -1,0 +1,148 @@
+--TEST--
+`find` and `findAll` take the closed CSS subset under a node, in document order, and `textContent` joins the text under one -- `rule:core-classes/a-node-finds-elements-by-a-selector`
+--FILE--
+<?nvs
+// `rule:core-classes/a-node-finds-elements-by-a-selector`: one tree, and every
+// form of the grammar read off it by the `id`s of what matched, so a wrong
+// order, a repeated element and a missing one each change a line.
+
+string $xml = '<r id="r">
+  <s id="s1" class="note  big" lang="en">
+    <h id="h1">One</h>
+    <d id="d1"><h id="h2" class="note">Two <b id="b1">bold</b></h></d>
+  </s>
+  <s id="s2" class="notebook" lang="en gb" data-n="7">
+    <h id="h3" lang="">Three</h>
+    <s id="s3"><h id="h4"/></s>
+  </s>
+</r>';
+Core\Xml\Node $document = Core\Xml::parse($xml);
+
+final class Ids {
+    public static function of(Core\Xml\Node $under, string $selector): tainted string {
+        tainted string $ids = "";
+        foreach ($under->findAll($selector) as Core\Xml\Node $node) {
+            $ids = $ids . " " . ($node->attributes()["id"] ?? "?");
+        }
+        return $ids;
+    }
+}
+
+// 1. Every form, alone, compound and under both combinators. `.note` is a whole
+// token, `[lang=en]` is the whole value, and names compare exactly.
+array<string> $selectors = [
+    "h", "*", "#s2", ".note", ".big.note", "[lang]", "[lang=en]", "[lang='en gb']", "[data-n=\"7\"]",
+    "[ lang = en ]", "[lang='']", "h.note", "s.note[lang=en]#s1", "*.notebook", "s h", "s > h",
+    "s>h", "r > s > s > h", "s s h", "r  \n h  b", "  h  ", "H", "i",
+];
+foreach ($selectors as string $selector) {
+    echo Core\Json::encode($selector), ":", Ids::of($document, $selector), "\n";
+}
+
+// 2. `find` is the first of `findAll`, or `null`, and an empty result is an
+// empty array.
+int $agreed = 0;
+foreach ($selectors as string $selector) {
+    array<Core\Xml\Node> $all = $document->findAll($selector);
+    Core\Xml\Node|null $first = $document->find($selector);
+    if ($first == null ? Core\Arr::count($all) == 0 : $first == $all[0]) {
+        $agreed = $agreed + 1;
+    }
+}
+echo "agreed=", $agreed, "/", Core\Arr::count($selectors), "\n";
+
+// 3. The node itself is never a result, and is no ancestor a step can count.
+Core\Xml\Node|null $outer = $document->find("#s2");
+if ($outer != null) {
+    echo "under s2, s:", Ids::of($outer, "s"), "\n";
+    echo "under s2, s > h:", Ids::of($outer, "s > h"), "\n";
+    echo "under s2, r h:", Ids::of($outer, "r h"), "\n";
+}
+
+// 4. The HTML door's tree answers the same members.
+Core\Xml\Node $page = Core\Html::parse("<UL><LI CLASS=x>a<LI>b</UL>");
+echo "html: ", Core\Arr::count($page->findAll("ul > li")), " ", $page->find("li.x")?->textContent() ?? "null", "\n";
+
+// 5. `textContent` joins text and CDATA at every depth and skips comments and
+// processing instructions. `text` is the one node's own.
+Core\Xml\Node $mixed = Core\Xml::parse("<m> a<!--no--><b>&amp;<i><![CDATA[<c>]]></i></b><?p no?>d </m>");
+echo "[", $mixed->textContent(), "] [", $mixed->text(), "]\n";
+foreach ($mixed->children() as Core\Xml\Node $m) {
+    foreach ($m->children() as Core\Xml\Node $child) {
+        echo "[", $child->textContent(), "] [", $child->text(), "]\n";
+    }
+}
+
+// 6. A selector built at run time throws, and the message counts characters,
+// not bytes. The ceiling is 64 parts.
+array<string> $malformed = [
+    "", "h >", "> h", "h,s", "h:first-child", "h + s", "h[lang", "h[lang^=e]", "h[lang=\"en]", "#7",
+    ".é*", "h\\31", Core\Str::repeat(".a", 65),
+];
+foreach ($malformed as string $selector) {
+    try {
+        $document->find($selector);
+        echo "accepted\n";
+    } catch (RuntimeError $fromFind) {
+        echo $fromFind->message, "\n";
+        try {
+            $document->findAll($selector);
+            echo "findAll accepted it\n";
+        } catch (RuntimeError $fromFindAll) {
+            // Each message starts with the member's own name, and the rest is one parser's.
+            if (Core\Str::replace($fromFindAll->message, "::findAll()", "::find()") != $fromFind->message) {
+                echo "findAll says: ", $fromFindAll->message, "\n";
+            }
+        }
+    }
+}
+echo "64 parts: ", $document->find(Core\Str::repeat(".note", 64))?->name() ?? "null", "\n";
+--EXPECT--
+"h": h1 h2 h3 h4
+"*": r s1 h1 d1 h2 b1 s2 h3 s3 h4
+"#s2": s2
+".note": s1 h2
+".big.note": s1
+"[lang]": s1 s2 h3
+"[lang=en]": s1
+"[lang=\u0027en gb\u0027]": s2
+"[data-n=\"7\"]": s2
+"[ lang = en ]": s1
+"[lang=\u0027\u0027]": h3
+"h.note": h2
+"s.note[lang=en]#s1": s1
+"*.notebook": s2
+"s h": h1 h2 h3 h4
+"s \u003e h": h1 h3 h4
+"s\u003eh": h1 h3 h4
+"r \u003e s \u003e s \u003e h": h4
+"s s h": h4
+"r  \n h  b": b1
+"  h  ": h1 h2 h3 h4
+"H":
+"i":
+agreed=23/23
+under s2, s: s3
+under s2, s > h: h4
+under s2, r h:
+html: 2 a
+[ a&<c>d ] []
+[ a] [ a]
+[no] [no]
+[&<c>] []
+[no] [no]
+[d ] [d ]
+Core\Xml\Node::find(): the selector is not valid at character 1: the selector is empty.
+Core\Xml\Node::find(): the selector is not valid at character 4: an element must follow `>`.
+Core\Xml\Node::find(): the selector is not valid at character 1: an element must come before `>`.
+Core\Xml\Node::find(): the selector is not valid at character 2: a list with `,` is not supported. Make one call for each selector.
+Core\Xml\Node::find(): the selector is not valid at character 2: `:` is not supported, so a pseudo-class such as `:first-child` is not allowed.
+Core\Xml\Node::find(): the selector is not valid at character 3: `+` is not supported. Only a space and `>` join two elements.
+Core\Xml\Node::find(): the selector is not valid at character 7: `=` or `]` must follow the attribute name.
+Core\Xml\Node::find(): the selector is not valid at character 7: `=` or `]` must follow the attribute name.
+Core\Xml\Node::find(): the selector is not valid at character 8: this quote is never closed.
+Core\Xml\Node::find(): the selector is not valid at character 2: an id cannot start with a digit. Write the value in quotes, as in `[id="7"]`.
+Core\Xml\Node::find(): the selector is not valid at character 3: a tag name or `*` must come first, as in `h2.note`.
+Core\Xml\Node::find(): the selector is not valid at character 2: '\\' is not allowed here.
+Core\Xml\Node::find(): the selector is not valid at character 129: a selector may have at most 64 parts.
+64 parts: s

@@ -1,0 +1,28 @@
+<?nvs
+// Shows each kind of selector on a small XML document.
+
+string $xml = '<shop>
+  <box><item id="mug">Mug</item></box>
+  <item class="new sale">Teapot</item>
+  <item lang="en" size="10 cm">Plate</item>
+</shop>';
+
+Core\Xml\Node $document = Core\Xml::parse($xml);
+
+// A tag name finds the first `item` at any depth. This prints Mug.
+echo $document->find('item')?->textContent() ?? 'nothing', "\n";
+
+// `>` finds an `item` directly inside `shop`. The mug is inside `box`. This prints Teapot.
+echo $document->find('shop > item')?->textContent() ?? 'nothing', "\n";
+
+// `#` tests the `id` attribute. This prints Mug.
+echo $document->find('#mug')?->textContent() ?? 'nothing', "\n";
+
+// `.` tests one class. The element may have more classes. This prints Teapot.
+echo $document->find('item.sale')?->textContent() ?? 'nothing', "\n";
+
+// `[lang]` tests that the attribute is there. This prints Plate.
+echo $document->find('[lang]')?->textContent() ?? 'nothing', "\n";
+
+// A value with a space needs quotes. This prints Plate.
+echo $document->find('item[size="10 cm"]')?->textContent() ?? 'nothing', "\n";

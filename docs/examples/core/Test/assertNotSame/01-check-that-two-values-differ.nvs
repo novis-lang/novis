@@ -1,0 +1,20 @@
+<?nvs
+// Shows how to check that two values are not the same.
+
+final class Point
+{
+    public function constructor(public int $x, public int $y)
+    {}
+}
+
+// "Ada" and "ada" are different strings, so the check passes and nothing is thrown.
+Core\Test::assertNotSame('Ada', 'ada');
+echo "two different strings\n";
+
+// The entries are in a different order, so the two arrays are not the same.
+Core\Test::assertNotSame([1, 2, 3], [3, 2, 1]);
+echo "two different arrays\n";
+
+// These are two objects. They are not the same, even with equal properties.
+Core\Test::assertNotSame(new Point(1, 2), new Point(1, 2));
+echo "two different objects\n";

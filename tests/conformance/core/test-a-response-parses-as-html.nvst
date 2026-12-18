@@ -1,0 +1,45 @@
+--TEST--
+`Core\Test\Response::html` parses the body as `Core\Html::parse` does at each call, and throws for a body that is empty or is not UTF-8 — `rule:core-classes/a-node-finds-elements-by-a-selector`
+--FILE--
+<?nvs
+if (Core\Env::context() == Core\Env::Context::Request) {
+    var $path = Core\Request::path();
+    if ($path == "/page") {
+        // Neither the `li` elements nor the document around them is closed here,
+        // so what a test reads is the repaired tree.
+        echo "<h1 id=title>Blog <b>posts</b></h1><ul><li>One<li>Two</ul>" as Core\Html\Markup;
+    }
+    if ($path == "/binary") {
+        Core\Response::sendBytes(Core\Bytes::fill(3, 255), "text/html");
+    }
+} else {
+    var $response = Core\Test::request(Core\Http\Method::Get, "/page");
+    var $page = $response->html();
+    echo "title ", $page->find("#title")?->textContent() ?? "none", "\n";
+    echo "items ", Core\Arr::count($page->findAll("html > body > ul > li")), "\n";
+    echo "as parsed ", $page->source() == Core\Html::parse($response->body())->source() ? "yes" : "no", "\n";
+
+    // Two calls return two trees with the same content.
+    var $again = $response->html();
+    echo "same node ", $again == $page ? "yes" : "no", "\n";
+    echo "same source ", $again->source() == $page->source() ? "yes" : "no", "\n";
+
+    try {
+        Core\Test::request(Core\Http\Method::Get, "/empty")->html();
+    } catch (ParseError $empty) {
+        echo $empty->message, "\n";
+    }
+    try {
+        Core\Test::request(Core\Http\Method::Get, "/binary")->html();
+    } catch (RuntimeError $binary) {
+        echo $binary->message, "\n";
+    }
+}
+--EXPECT--
+title Blog posts
+items 2
+as parsed yes
+same node no
+same source yes
+Core\Test\Response::html(): the program wrote no body, so there is no page to read
+Core\Test\Response::html(): the response body is not valid UTF-8 at byte 0, so it is not a string. Use `bytes()` to read it.

@@ -1,0 +1,58 @@
+<?nvs
+// Attack: a program searches very deep and very wide documents where every element matches. It also
+// changes the array it gets, and keeps results after the document is gone. Each step should give the
+// right count. The last step should stop at the memory limit, and must not crash.
+// hostile: timeout-ms 20000
+// hostile: ends-early 7 FATAL
+
+// 1. A page written with 1000 nested elements. The parse limits how deep they go.
+// Every `div` except the first one is inside another `div`. This prints 1.
+Core\Xml\Node $page = Core\Html::parse(
+    Core\Str::repeat('<div>', 1000) . 'x' . Core\Str::repeat('</div>', 1000),
+);
+echo Core\Arr::count($page->findAll('div')) - Core\Arr::count($page->findAll('div div')), "\n";
+
+// 2. One element with 100000 children. `*` matches all of them and the element. This prints 100001.
+Core\Xml\Node $wide = Core\Xml::parse('<list>' . Core\Str::repeat('<i class="a b"/>', 100000) . '</list>');
+echo Core\Arr::count($wide->findAll('*')), "\n";
+
+// 3. The longest selector that is allowed, on the same document. Each child is tested 64 times.
+// This prints 100000. One part more throws a `RuntimeError`.
+echo Core\Arr::count($wide->findAll(Core\Str::repeat('.b', 64))), "\n";
+try {
+    $wide->findAll(Core\Str::repeat('.b', 65));
+    echo "accepted\n";
+} catch (RuntimeError $error) {
+    echo "too many parts\n";
+}
+
+// 4. 1024 nested elements and a selector with 64 steps. An element can match in very many ways,
+// and it must be in the result once. Only the first 63 do not match. This prints 961.
+Core\Xml\Node $deep = Core\Xml::parse(Core\Str::repeat('<a>', 1024) . Core\Str::repeat('</a>', 1024));
+echo Core\Arr::count($deep->findAll(Core\Str::trim(Core\Str::repeat('a ', 64)))), "\n";
+
+// 5. The program changes the array it got. The next call returns the original. This prints 3 and 2.
+Core\Xml\Node $small = Core\Xml::parse('<r><p>one</p><p>two</p></r>');
+array<Core\Xml\Node> $changed = $small->findAll('p');
+$changed[] = $small;
+echo Core\Arr::count($changed), "\n";
+echo Core\Arr::count($small->findAll('p')), "\n";
+
+// 6. The document is replaced, and the results are still read. This prints one and two.
+array<Core\Xml\Node> $kept = $small->findAll('p');
+$small = Core\Xml::parse('<q/>');
+foreach ($kept as Core\Xml\Node $node) {
+    echo $node->textContent(), "\n";
+}
+
+// 7. The program lowers its memory limit to `96M` and keeps the result of every search.
+// It should stop at that limit.
+echo "step 7\n";
+Core\Config::set('memory', '96M');
+array<array<Core\Xml\Node>> $results = [];
+int $n = 0;
+while ($n < 100000) {
+    $results[] = $wide->findAll('i');
+    $n = $n + 1;
+}
+echo Core\Arr::count($results), "\n";

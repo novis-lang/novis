@@ -1,0 +1,33 @@
+<?nvs
+// Shows what happens when a value is above the maximum, for a number and for an object.
+
+class Weight implements Comparable
+{
+    public function constructor(public int $grams)
+    {}
+
+    public function compareTo(self $other): int
+    {
+        return $this->grams <=> $other->grams;
+    }
+}
+
+// 6 is greater than 5, so the check throws a `Core\Test\Failure`.
+// The message shows both numbers.
+int $attempts = 6;
+try {
+    Core\Test::assertLessThanOrEqual($attempts, 5);
+} catch (Core\Test\Failure $failure) {
+    echo $failure->message, "\n";
+}
+
+// For an object, the message shows only the name of the class.
+// The option `message` adds the weight to the start of the message.
+Weight $parcel = new Weight(2300);
+try {
+    Core\Test::assertLessThanOrEqual($parcel, new Weight(2000), {
+        message: "the parcel weighs {$parcel->grams} g",
+    });
+} catch (Core\Test\Failure $failure) {
+    echo $failure->message, "\n";
+}

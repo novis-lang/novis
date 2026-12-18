@@ -1,0 +1,20 @@
+<?nvs
+// Shows how to check that a number is greater than a limit.
+
+class Article
+{
+    public static function countWords(string $text): uint
+    {
+        return Core\Arr::count(Core\Str::split($text, ' '));
+    }
+}
+
+// The first value is the number to check. The second value is the limit.
+// The text has four words, and 4 is greater than 0. The check passes.
+Core\Test::assertGreaterThan(Article::countWords('Welcome to the blog'), 0);
+echo "the article has words\n";
+
+// The limit can be a number with a fraction, if the first value is a `float` too.
+float $average = 4.5;
+Core\Test::assertGreaterThan($average, 4.0);
+echo "the average rating is above 4\n";

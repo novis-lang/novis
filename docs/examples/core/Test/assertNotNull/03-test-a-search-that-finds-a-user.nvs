@@ -1,0 +1,35 @@
+<?nvs
+// Shows a test of a search that must find a user.
+
+final class User
+{
+    public function constructor(public string $email, public string $name)
+    {}
+}
+
+final class Users
+{
+    // Returns the user with this email address, or `null` when there is none.
+    public static function findByEmail(array<User> $users, string $email): ?User
+    {
+        foreach ($users as User $user) {
+            if (Core\Str::equals($user->email, $email, { ignoreCase: true })) {
+                return $user;
+            }
+        }
+        return null;
+    }
+}
+
+array<User> $users = [
+    new User('ana@example.com', 'Ana'),
+    new User('ben@example.com', 'Ben'),
+];
+
+// The search finds Ben, even with capital letters in the address.
+?User $ben = Users::findByEmail($users, 'Ben@Example.com');
+Core\Test::assertNotNull($ben, { message: 'a user with the address of Ben' });
+
+// The type is still `?User` after the check, so the code uses `?->` to read the name.
+Core\Test::assertSame($ben?->name, 'Ben');
+echo "the search finds Ben\n";

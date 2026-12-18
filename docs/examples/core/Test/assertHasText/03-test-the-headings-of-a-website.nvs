@@ -1,0 +1,31 @@
+<?nvs
+// Shows a test that every page of a website has a heading with text.
+
+final class Site
+{
+    // Returns the HTML of one page.
+    public static function page(string $path): string
+    {
+        return match ($path) {
+            '/' => '<h1>Welcome to the Shop</h1><p>New lamps are here.</p>',
+            '/offers' => '<h1><b>Offers</b> of the week</h1>',
+            default => '<h1>&nbsp;</h1><p>This page has no title yet.</p>',
+        };
+    }
+}
+
+array<string> $paths = ['/', '/offers', '/about'];
+foreach ($paths as string $path) {
+    // `find` returns the first `h1` element, or `null` when the page has none.
+    ?Core\Xml\Node $heading = Core\Html::parse(Site::page($path))->find('h1');
+
+    // `message` names the page, so the failure says which page is wrong.
+    try {
+        Core\Test::assertHasText($heading?->textContent(), { message: $path });
+        echo $path, " has a heading\n";
+    } catch (Core\Test\Failure $failure) {
+        // The heading of "/about" has only a non-breaking space.
+        // It looks empty on the screen, so the check fails.
+        echo $path, " has an empty heading\n";
+    }
+}

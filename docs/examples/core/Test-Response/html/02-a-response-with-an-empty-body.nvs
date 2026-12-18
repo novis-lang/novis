@@ -1,0 +1,23 @@
+<?nvs
+// Shows what `html()` does when the response has no body.
+
+use Core\Http\Method;
+use Core\Test;
+
+if (Core\Env::context() == Core\Env::Context::Request) {
+    // This part answers each request. Only the path `/shop` gets a page.
+    if (Core\Request::path() == '/shop') {
+        echo html`<h1>Shop</h1>`;
+    }
+} else {
+    // The page `/shop` has a body, so this prints `Shop`.
+    echo Test::request(Method::Get, '/shop')->html()->find('h1')?->textContent(), "\n";
+
+    // The path `/old-shop` gets an empty body, so `html()` throws a `ParseError`.
+    // This prints `no page`.
+    try {
+        Test::request(Method::Get, '/old-shop')->html();
+    } catch (ParseError $error) {
+        echo "no page\n";
+    }
+}

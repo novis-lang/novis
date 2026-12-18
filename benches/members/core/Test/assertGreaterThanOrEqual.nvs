@@ -1,0 +1,24 @@
+<?nvs
+// Checks that a number is not below a minimum, as a test does with a rating or a stock count.
+// bench: iterations 2048 -- the counts agree only from a batch of 512
+// bench: complexity constant
+
+class Bench
+{
+    public static function run(uint $rounds): uint
+    {
+        array<float> $values = [4.0, 4.5, 100.25];
+        array<float> $minimums = [4.0, 4.25, -3.5];
+        uint $total = 0;
+        uint $i = 0;
+        while ($i < $rounds) {
+            int $index = ($total % 3) as int;
+            Core\Test::assertGreaterThanOrEqual($values[$index], $minimums[$index]);
+            $total = $total + 1 + ($total % 2);
+            $i = $i + 1;
+        }
+        return $total;
+    }
+}
+
+echo Bench::run(2048), "\n";

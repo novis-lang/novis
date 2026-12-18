@@ -1,0 +1,59 @@
+<?nvs
+// Attack: the check gets very large strings of spaces, and strings with characters
+// that nobody can see. Each check should pass or throw a `Core\Test\Failure`.
+
+final class Attempt
+{
+    // Runs one check and prints if it passed. A failure prints the length of its message.
+    public static function check(string $step, ?string $actual): void
+    {
+        try {
+            Core\Test::assertHasText($actual);
+            echo $step, ": passed\n";
+        } catch (Core\Test\Failure $failure) {
+            string $size = Core\Str::length($failure->message) < 1000 ? 'few' : 'many';
+            echo $step, ': failed with ', $size, " characters\n";
+        }
+    }
+}
+
+// Step 1: eight million spaces, then the same string with one letter at the end.
+string $spaces = Core\Str::repeat(' ', 8000000);
+Attempt::check('only spaces', $spaces);
+Attempt::check('a letter at the end', $spaces . 'a');
+
+// Step 2: a million spaces that need three bytes each.
+Attempt::check('wide spaces', Core\Str::repeat("\u{3000}", 1000000));
+
+// Step 3: every space of Unicode in one string. None of them is text.
+string $all = "\t\n\u{B}\u{C}\r \u{85}\u{A0}\u{1680}\u{2000}\u{2001}\u{2002}\u{2003}\u{2004}"
+    . "\u{2005}\u{2006}\u{2007}\u{2008}\u{2009}\u{200A}\u{2028}\u{2029}\u{202F}\u{205F}\u{3000}";
+Attempt::check('every space', $all);
+
+// Step 4: characters without a visible shape that are not spaces: NUL, the zero width
+// space, a lone accent, and a space with an accent.
+Attempt::check('NUL', "\0");
+Attempt::check('zero width', "\u{200B}");
+Attempt::check('lone accent', "\u{301}");
+Attempt::check('space with an accent', " \u{301}");
+
+// Step 5: a space with a million accents. All of it is one character.
+Attempt::check('many accents', ' ' . Core\Str::repeat("\u{301}", 1000000));
+
+// Step 6: a hundred thousand failed checks in a row. Each one is caught.
+int $i = 0;
+while ($i < 100000) {
+    try {
+        Core\Test::assertHasText(null);
+    } catch (Core\Test\Failure $failure) {
+    }
+    $i = $i + 1;
+}
+echo "many failures\n";
+
+// Step 7: a `message` option of eight million spaces.
+try {
+    Core\Test::assertHasText('', { message: $spaces });
+} catch (Core\Test\Failure $failure) {
+    echo "long message\n";
+}

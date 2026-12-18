@@ -1,0 +1,56 @@
+<?nvs
+// Attack: the check searches very large strings, and looks for text that almost
+// matches or that is only a part of a character. Each check should pass or throw a
+// `Core\Test\Failure`, and no search should take much longer than its string is long.
+
+final class Attempt
+{
+    // Runs one check and prints if it passed. A failure prints the length of its message.
+    public static function check(string $step, string $actual, string $needle): void
+    {
+        try {
+            Core\Test::assertContainsText($actual, $needle);
+            echo $step, ": passed\n";
+        } catch (Core\Test\Failure $failure) {
+            string $size = Core\Str::length($failure->message) < 1000 ? 'few' : 'many';
+            echo $step, ': failed with ', $size, " characters\n";
+        }
+    }
+}
+
+// Step 1: the text is at the end of a string of eight million characters, and then missing.
+string $long = Core\Str::repeat('a', 8000000);
+Attempt::check('at the end', $long . 'needle', 'needle');
+Attempt::check('missing', $long, 'needle');
+
+// Step 2: the text almost matches at every position of the string.
+string $almost = Core\Str::repeat('a', 10000) . 'b';
+Attempt::check('almost', $long, $almost);
+
+// Step 3: the text to find is longer than the string, and then as long as the string.
+Attempt::check('longer', 'a', $long);
+Attempt::check('equal', $long, Core\Str::repeat('aa', 4000000));
+
+// Step 4: "é" is written as the letter "e" and an accent, a million times.
+// The letter "e" alone is only a part of each character, so it must not be found.
+string $accents = Core\Str::repeat("e\u{301}", 1000000);
+Attempt::check('half a character', $accents, 'e');
+Attempt::check('only the accent', $accents, "\u{301}");
+Attempt::check('whole character', $accents, "e\u{301}");
+
+// Step 5: one character with a hundred thousand accents.
+string $tower = 'e' . Core\Str::repeat("\u{301}", 100000);
+Attempt::check('many accents', $tower, "e\u{301}");
+
+// Step 6: an empty text, an empty string, and NUL characters.
+Attempt::check('empty text', $long, '');
+Attempt::check('both empty', '', '');
+Attempt::check('NUL found', "a\0b", "\0b");
+Attempt::check('NUL missing', "a\0b", "a\0c");
+
+// Step 7: a `message` option of eight million characters.
+try {
+    Core\Test::assertContainsText('a', 'b', { message: $long });
+} catch (Core\Test\Failure $failure) {
+    echo "long message\n";
+}

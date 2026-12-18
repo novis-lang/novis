@@ -1,0 +1,26 @@
+<?nvs
+// Shows what happens when the text is not there, and how to add your own message.
+
+string $title = 'Welcome to the Shop';
+
+// Upper and lower case are different, so "shop" is not found.
+// The check throws a `Core\Test\Failure`. The message shows both strings.
+try {
+    Core\Test::assertContainsText($title, 'shop');
+} catch (Core\Test\Failure $failure) {
+    echo $failure->message, "\n";
+}
+
+// An empty text to find always fails, because such a check would test nothing.
+try {
+    Core\Test::assertContainsText($title, '');
+} catch (Core\Test\Failure $failure) {
+    echo $failure->message, "\n";
+}
+
+// The option `message` adds your own text at the start of the message.
+try {
+    Core\Test::assertContainsText($title, 'Blog', { message: 'the title of the start page' });
+} catch (Core\Test\Failure $failure) {
+    echo $failure->message, "\n";
+}

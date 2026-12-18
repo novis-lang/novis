@@ -1,0 +1,33 @@
+<?nvs
+// Shows how to read the title, the description and the first image of a web page for a link preview.
+
+string $html = '<!doctype html>
+<html>
+<head>
+  <title>Tea for beginners</title>
+  <meta charset="utf-8">
+  <meta name="description" content="How to make a good cup of tea.">
+</head>
+<body>
+  <header><img src="/logo.png"></header>
+  <article><h1>Tea for beginners</h1><p><img src="/teapot.jpg"></p></article>
+</body>
+</html>';
+
+Core\Xml\Node $page = Core\Html::parse($html);
+
+// This prints Tea for beginners.
+echo $page->find('head > title')?->textContent() ?? 'no title', "\n";
+
+// The page has two `meta` elements. The attribute selects the right one.
+// This prints How to make a good cup of tea.
+Core\Xml\Node|null $description = $page->find('meta[name=description]');
+if ($description != null) {
+    echo $description->attributes()['content'] ?? '', "\n";
+}
+
+// The logo is not inside `article`, so this finds the image of the article. This prints /teapot.jpg.
+Core\Xml\Node|null $image = $page->find('article img[src]');
+if ($image != null) {
+    echo $image->attributes()['src'], "\n";
+}

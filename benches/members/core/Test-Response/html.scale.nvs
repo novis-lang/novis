@@ -1,0 +1,29 @@
+<?nvs
+// Measures `html` on one test response. Each run uses a page with more paragraphs.
+// bench: start 16
+// bench: max 256
+
+class Bench
+{
+    public static function run(uint $size): uint
+    {
+        Core\Test\Response $response = Core\Test::request(Core\Http\Method::Get, '/' . Core\Str::repeat('a', $size));
+        uint $total = 0;
+        uint $i = 0;
+        while ($i < 64) {
+            var $page = $response->html();
+            $total = $total + Core\Arr::count($page->children()) as uint;
+            $i = $i + 1;
+        }
+        return $total;
+    }
+}
+
+// `Core\Test::request` runs this same file to answer the request. The `if` part then sends a page.
+// The page has one paragraph for each character of the URL path.
+if (Core\Env::context() == Core\Env::Context::Request) {
+    string $page = Core\Str::repeat('<p>Hello, <b>world</b></p>', Core\Str::length(Core\Request::path()));
+    Core\Response::sendBytes($page as bytes, 'text/html');
+} else {
+    echo Bench::run(16), "\n";
+}

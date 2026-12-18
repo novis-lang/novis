@@ -1,0 +1,26 @@
+<?nvs
+// Shows a test that a form shows an error only for a wrong address.
+
+final class SignUpForm
+{
+    // Returns the HTML of the form. The error is inside the element with the id "error".
+    public static function html(string $email): string
+    {
+        string $error = Core\Str::contains($email, '@') ? '' : 'Please enter an email address.';
+        return "<form>\n  <input name=\"email\">\n  <p id=\"error\">\n    {$error}\n  </p>\n</form>";
+    }
+
+    // Returns the text that a visitor sees in the place for errors.
+    public static function error(string $email): ?tainted string
+    {
+        return Core\Html::parse(SignUpForm::html($email))->find('#error')?->textContent();
+    }
+}
+
+// The address is correct. The element has only spaces and line breaks, so the check passes.
+Core\Test::assertNoText(SignUpForm::error('ana@example.com'));
+echo "no error for a correct address\n";
+
+// The address has no "@", so the form shows an error.
+Core\Test::assertContainsText(SignUpForm::error('ana') ?? '', 'email address');
+echo "an error for a wrong address\n";

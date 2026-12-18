@@ -1,0 +1,32 @@
+<?nvs
+// Shows a test that a discount changes the price of a product.
+
+final class Money implements Comparable
+{
+    public function constructor(public int $cents)
+    {}
+
+    public function compareTo(self $other): int
+    {
+        return $this->cents <=> $other->cents;
+    }
+}
+
+final class Shop
+{
+    // Returns the price after a discount of `$percent` percent.
+    public static function discounted(Money $price, int $percent): Money
+    {
+        return new Money($price->cents - Core\Math::quotient($price->cents * $percent, 100));
+    }
+}
+
+Money $price = new Money(2000);
+
+// 10 percent of 20.00 is 2.00, so the new price is not equal to the old one.
+Core\Test::assertNotEquals(Shop::discounted($price, 10), $price);
+echo "a discount of 10 percent changes the price\n";
+
+// With 0 percent the price stays the same. `compareTo` returns 0, so the two are equal.
+Core\Test::assertEquals(Shop::discounted($price, 0), $price);
+echo "a discount of 0 percent does not\n";

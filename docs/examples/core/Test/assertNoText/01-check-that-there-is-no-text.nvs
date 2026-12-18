@@ -1,0 +1,18 @@
+<?nvs
+// Shows how to check that a string has no text.
+
+// The string is empty, so the check passes and nothing is thrown.
+Core\Test::assertNoText('');
+echo "an empty string has no text\n";
+
+// `null` passes too.
+Core\Test::assertNoText(null);
+echo "null has no text\n";
+
+// Spaces, tabs and line breaks are not text.
+Core\Test::assertNoText("  \t\n");
+echo "spaces are not text\n";
+
+// "\u{A0}" is a non-breaking space. It is not text.
+Core\Test::assertNoText("\u{A0}");
+echo "a non-breaking space is not text\n";

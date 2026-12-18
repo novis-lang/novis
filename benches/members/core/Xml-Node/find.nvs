@@ -1,0 +1,27 @@
+<?nvs
+// Finds one element by a CSS selector, as a program does when it reads a value from a web page.
+// bench: iterations 1024
+// bench: calls 1
+// bench: complexity linear
+
+class Bench
+{
+    public static function run(uint $rounds): uint
+    {
+        Core\Xml\Node $page = Core\Html::parse(
+            '<h1 id="top">Shop</h1><ul class="list"><li>Mug</li><li class="new">Teapot</li></ul>',
+        );
+        array<string> $selectors = ['#top', 'ul > li', 'ul.list li.new', 'h1 b[lang=en]'];
+        uint $total = 0;
+        uint $i = 0;
+        while ($i < $rounds) {
+            if ($page->find($selectors[(($total + $i) % 4) as int]) != null) { // chained: $total is last round's
+                $total = $total + 4;
+            }
+            $i = $i + 1;
+        }
+        return $total;
+    }
+}
+
+echo Bench::run(1024), "\n";

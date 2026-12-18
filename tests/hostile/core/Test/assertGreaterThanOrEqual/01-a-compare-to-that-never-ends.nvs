@@ -1,0 +1,131 @@
+<?nvs
+// Attack: the `compareTo` methods call the check again, throw errors or return huge numbers.
+// Each check should pass or throw an error that the program can catch.
+
+// Each comparison starts a new check of the same two objects.
+final class Endless implements Comparable
+{
+    public function constructor(public int $n)
+    {}
+
+    public function compareTo(self $other): int
+    {
+        Core\Test::assertGreaterThanOrEqual($this, $other);
+        return 0;
+    }
+}
+
+// Each comparison throws an error.
+final class Broken implements Comparable
+{
+    public function constructor(public int $n)
+    {}
+
+    public function compareTo(self $other): int
+    {
+        throw new RuntimeError('this comparison failed');
+    }
+}
+
+// Each comparison fails a check of its own.
+final class Nested implements Comparable
+{
+    public function constructor(public int $n)
+    {}
+
+    public function compareTo(self $other): int
+    {
+        Core\Test::assertGreaterThanOrEqual($this->n, $other->n);
+        return 0;
+    }
+}
+
+// Each comparison returns the largest or the smallest `int`.
+final class Extreme implements Comparable
+{
+    public function constructor(public int $n)
+    {}
+
+    public function compareTo(self $other): int
+    {
+        return $this->n > $other->n ? 9223372036854775807 : -9223372036854775807 - 1;
+    }
+}
+
+// Each object has a next object. The last objects in the two lists are compared.
+final class Link implements Comparable
+{
+    public function constructor(public int $n, public ?Link $next = null)
+    {}
+
+    public function compareTo(self $other): int
+    {
+        ?Link $mine = $this->next;
+        ?Link $theirs = $other->next;
+        if ($mine != null) {
+            if ($theirs != null) {
+                Core\Test::assertGreaterThanOrEqual($mine, $theirs);
+            }
+        }
+        return $this->n <=> $other->n;
+    }
+}
+
+final class Build
+{
+    public static function links(int $count): Link
+    {
+        var $first = new Link(1);
+        int $i = 0;
+        while ($i < $count) {
+            $first = new Link(1, $first);
+            $i = $i + 1;
+        }
+        return $first;
+    }
+}
+
+// Step 1: the check calls itself until the program runs out of stack.
+try {
+    Core\Test::assertGreaterThanOrEqual(new Endless(1), new Endless(1));
+    echo "BAD: the endless check passed\n";
+} catch (Throwable $error) {
+    echo 'endless: ', $error::class, "\n";
+}
+
+// Step 2: the error from `compareTo` comes out of the check.
+try {
+    Core\Test::assertGreaterThanOrEqual(new Broken(1), new Broken(1));
+    echo "BAD: the broken check passed\n";
+} catch (RuntimeError $broken) {
+    echo 'broken: ', $broken->message, "\n";
+}
+
+// Step 3: a check inside `compareTo` fails, and its message comes out.
+try {
+    Core\Test::assertGreaterThanOrEqual(new Nested(1), new Nested(2));
+    echo "BAD: the nested check passed\n";
+} catch (Core\Test\Failure $failure) {
+    echo 'nested: ', $failure->message, "\n";
+}
+
+// Step 4: the smallest `int` has no positive number of the same size.
+Core\Test::assertGreaterThanOrEqual(new Extreme(2), new Extreme(1));
+try {
+    Core\Test::assertGreaterThanOrEqual(new Extreme(1), new Extreme(2));
+    echo "BAD: the extreme check passed\n";
+} catch (Core\Test\Failure $failure) {
+    echo 'extreme: ', $failure->message, "\n";
+}
+
+// Step 5: two lists of two hundred thousand objects are checked one inside the other.
+try {
+    Core\Test::assertGreaterThanOrEqual(Build::links(200000), Build::links(200000));
+    echo "links: passed\n";
+} catch (Throwable $error) {
+    echo 'links: ', $error::class, "\n";
+}
+
+// Step 6: a normal check still works after all the errors.
+Core\Test::assertGreaterThanOrEqual(1, 1);
+echo "a normal check passed\n";

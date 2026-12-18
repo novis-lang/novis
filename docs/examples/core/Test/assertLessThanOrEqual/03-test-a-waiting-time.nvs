@@ -1,0 +1,29 @@
+<?nvs
+// Shows a test of the time a program waits before it tries a failed request again.
+
+class Retry
+{
+    // The waiting time doubles after every attempt. It is never longer than 30 seconds.
+    public static function delay(int $attempt): Core\Time\Duration
+    {
+        Core\Time\Duration $delay = 1s;
+        int $i = 1;
+        while ($i < $attempt) {
+            $delay = $delay->multipliedBy(2);
+            if ($delay > 30s) {
+                return 30s;
+            }
+            $i = $i + 1;
+        }
+        return $delay;
+    }
+}
+
+// The first ten waiting times are 1, 2, 4, 8 and 16 seconds, and then always 30 seconds.
+// A waiting time of exactly 30 seconds passes the check.
+int $attempt = 1;
+while ($attempt <= 10) {
+    Core\Test::assertLessThanOrEqual(Retry::delay($attempt), 30s);
+    $attempt = $attempt + 1;
+}
+echo "no waiting time is longer than 30 seconds\n";

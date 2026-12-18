@@ -1,0 +1,24 @@
+<?nvs
+// Shows how to check that a number is less than a limit.
+
+class Preview
+{
+    // Returns the first 20 characters of a text.
+    public static function of(string $text): string
+    {
+        return Core\Str::slice($text, 0, 20);
+    }
+}
+
+string $article = 'This article explains how to plant a small garden.';
+string $preview = Preview::of($article);
+
+// The first value is the number to check. The second value is the limit.
+// 20 is less than 50, so the check passes.
+Core\Test::assertLessThan(Core\Str::length($preview), Core\Str::length($article));
+echo "the preview is shorter than the article\n";
+
+// A negative number is less than 0.
+int $balance = -250;
+Core\Test::assertLessThan($balance, 0);
+echo "the account has a debt\n";

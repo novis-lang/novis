@@ -1,0 +1,56 @@
+<?nvs
+// Attack: the check compares the largest and smallest numbers, `NaN` and infinity.
+// Each check should pass or throw an error that the program can catch.
+
+class Attempt
+{
+    // Runs one check and prints the result. `mixed` hides the types from the compiler.
+    public static function check(string $name, mixed $actual, mixed $limit): void
+    {
+        try {
+            Core\Test::assertGreaterThan($actual, $limit);
+            echo $name, ": passed\n";
+        } catch (Throwable $error) {
+            echo $name, ': ', $error->message, "\n";
+        }
+    }
+}
+
+int $largest = 9223372036854775807;
+int $smallest = -9223372036854775807 - 1;
+uint $huge = 18446744073709551615;
+
+// Step 1: the difference of these two numbers is too large for an `int`.
+Core\Test::assertGreaterThan($largest, $smallest);
+Attempt::check('smallest int', $smallest, $largest);
+
+// Step 2: the largest `uint` has the same bits as the `int` -1.
+Core\Test::assertGreaterThan($huge, 18446744073709551614);
+Attempt::check('uint above -1', $huge, -1);
+Attempt::check('-1 above uint', -1, $huge);
+
+// Step 3: a `float` cannot store these whole numbers exactly.
+Attempt::check('int next to a float', 9007199254740993, 9007199254740992.0);
+Attempt::check('largest int and float', $largest, 9223372036854775808.0);
+Attempt::check('largest uint and float', $huge, 18446744073709551616.0);
+
+// Step 4: no number is greater than `NaN`, and `NaN` is greater than no number.
+Attempt::check('NaN first', Core\Math::NAN, $smallest);
+Attempt::check('NaN second', Core\Math::INFINITY, Core\Math::NAN);
+Attempt::check('NaN twice', Core\Math::NAN, Core\Math::NAN);
+
+// Step 5: infinity is greater than every number, but not greater than itself.
+Attempt::check('infinity', Core\Math::INFINITY, $huge);
+Attempt::check('infinity twice', Core\Math::INFINITY, Core\Math::INFINITY);
+Attempt::check('negative infinity', -Core\Math::INFINITY, $smallest);
+
+// Step 6: zero and negative zero are equal, so neither one is greater.
+Attempt::check('zero', 0.0, -0.0);
+
+// Step 7: a `message` option of ten million characters.
+string $long = Core\Str::repeat('a', 10000000);
+try {
+    Core\Test::assertGreaterThan($smallest, $largest, { message: $long });
+} catch (Core\Test\Failure $failure) {
+    echo "long message\n";
+}

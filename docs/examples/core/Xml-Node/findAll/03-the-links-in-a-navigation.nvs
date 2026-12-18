@@ -1,0 +1,22 @@
+<?nvs
+// Shows how to read the links in the navigation of a web page.
+
+string $html = '<body>
+  <nav class="main">
+    <ul>
+      <li><a href="/">Home</a></li>
+      <li><a href="/shop">Shop</a></li>
+      <li><a>Soon</a></li>
+      <li><a href="/contact"><b>Contact</b> us</a></li>
+    </ul>
+  </nav>
+  <p>Read our <a href="/blog">blog</a>.</p>
+</body>';
+
+Core\Xml\Node $page = Core\Html::parse($html);
+
+// `[href]` skips the link without an address. The link to the blog is not inside `nav`.
+// This prints Home: / and Shop: /shop and Contact us: /contact, each on its own line.
+foreach ($page->findAll('nav.main a[href]') as Core\Xml\Node $link) {
+    echo $link->textContent(), ': ', $link->attributes()['href'], "\n";
+}

@@ -1,0 +1,23 @@
+<?nvs
+// Measures `findAll` on a list where every line matches, at growing numbers of lines.
+// bench: start 32
+// bench: max 512
+
+class Bench
+{
+    public static function run(uint $size): uint
+    {
+        Core\Xml\Node $page = Core\Html::parse(
+            '<ul>' . Core\Str::repeat('<li>Mug</li>', $size) . '</ul>',
+        );
+        uint $total = 0;
+        uint $i = 0;
+        while ($i < 64) {
+            $total = $total + Core\Arr::count($page->findAll('ul > li'));
+            $i = $i + 1;
+        }
+        return $total;
+    }
+}
+
+echo Bench::run(32), "\n";

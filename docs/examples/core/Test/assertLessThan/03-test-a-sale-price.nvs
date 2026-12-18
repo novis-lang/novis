@@ -1,0 +1,36 @@
+<?nvs
+// Shows a test of a discount. The check calls the `compareTo` method of the price class.
+
+class Price implements Comparable
+{
+    public function constructor(public int $cents)
+    {}
+
+    // Returns a negative number when this price is less than `$other`.
+    public function compareTo(self $other): int
+    {
+        return $this->cents <=> $other->cents;
+    }
+}
+
+class Sale
+{
+    // Removes `$percent` percent from a price and drops the fraction of a cent.
+    public static function reduce(Price $price, int $percent): Price
+    {
+        return new Price($price->cents - Core\Math::quotient($price->cents * $percent, 100));
+    }
+}
+
+// 20 percent less than 49.90 is 39.92, so the check passes.
+Price $lamp = new Price(4990);
+Core\Test::assertLessThan(Sale::reduce($lamp, 20), $lamp);
+echo "the lamp is cheaper in the sale\n";
+
+// 20 percent of 4 cents is less than one cent. The price does not change, so the check fails.
+Price $screw = new Price(4);
+try {
+    Core\Test::assertLessThan(Sale::reduce($screw, 20), $screw);
+} catch (Core\Test\Failure $failure) {
+    echo "the screw costs the same in the sale\n";
+}

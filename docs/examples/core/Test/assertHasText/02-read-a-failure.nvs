@@ -1,0 +1,20 @@
+<?nvs
+// Shows what happens when a string has no text, and how to add your own message.
+
+// None of these values has text. Each check throws a `Core\Test\Failure`.
+// The message says if the value is `null`, empty or only whitespace.
+array<?string> $values = [null, '', '   '];
+foreach ($values as ?string $value) {
+    try {
+        Core\Test::assertHasText($value);
+    } catch (Core\Test\Failure $failure) {
+        echo $failure->message, "\n";
+    }
+}
+
+// The option `message` adds your own text at the start of the message.
+try {
+    Core\Test::assertHasText('', { message: 'the title of the start page' });
+} catch (Core\Test\Failure $failure) {
+    echo $failure->message, "\n";
+}

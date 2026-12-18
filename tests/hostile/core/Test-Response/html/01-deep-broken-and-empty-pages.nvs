@@ -1,0 +1,94 @@
+<?nvs
+// Attack: a test parses pages that nest very deeply, are badly broken, are not text or are empty.
+// Each call should return a document or throw an error that the test can catch.
+// hostile: timeout-ms 30000
+
+use Core\Http\Method;
+use Core\Test;
+
+class Pages
+{
+    // Returns the body for one path.
+    public static function body(tainted string $path): bytes
+    {
+        if ($path == '/deep') {
+            return (Core\Str::repeat('<div>', 100000) . '<p id="bottom">bottom</p>') as bytes;
+        }
+        if ($path == '/tables') {
+            return Core\Str::repeat('<table><tr><td>', 10000) as bytes;
+        }
+        if ($path == '/open') {
+            return ('<!--' . Core\Str::repeat('<p>', 100000)) as bytes;
+        }
+        if ($path == '/script') {
+            return ('<script>' . Core\Str::repeat('</', 100000)) as bytes;
+        }
+        if ($path == '/end-tags') {
+            return (Core\Str::repeat('</div></html></x>', 50000) . '<p a="1" a="2" <b>&#0;&#xD800;&bad;') as bytes;
+        }
+        if ($path == '/binary') {
+            return Core\Bytes::fill(1048576, 255);
+        }
+        if ($path == '/cut') {
+            // The last byte is only the first half of a character.
+            return Core\Bytes::join(['<p>cut' as bytes, Core\Bytes::fill(1, 195)]);
+        }
+        if ($path == '/small') {
+            return '<h1>Shop</h1>' as bytes;
+        }
+        return '' as bytes;
+    }
+}
+
+if (Core\Env::context() == Core\Env::Context::Request) {
+    Core\Response::sendBytes(Pages::body(Core\Request::path()), 'text/html');
+} else {
+    // 1. One hundred thousand `div` tags, each inside the one before. Then search the whole tree.
+    var $deep = Test::request(Method::Get, '/deep')->html();
+    echo 'deep: ', Core\Arr::count($deep->findAll('div div')), ' ', Core\Str::length($deep->textContent()), "\n";
+
+    // 2. Parse tables inside tables, and end tags without a start tag.
+    // Also parse a comment and a script that have no end.
+    array<string> $broken = ['/tables', '/open', '/script', '/end-tags'];
+    foreach ($broken as string $brokenPath) {
+        var $page = Test::request(Method::Get, $brokenPath)->html();
+        echo $brokenPath, ': ', Core\Arr::count($page->findAll('*')), " elements\n";
+    }
+
+    // 3. Two bodies that are not UTF-8 text. The error is caught, so the next step still runs.
+    array<string> $notText = ['/binary', '/cut'];
+    foreach ($notText as string $binaryPath) {
+        try {
+            Test::request(Method::Get, $binaryPath)->html();
+            echo $binaryPath, " was parsed\n";
+        } catch (RuntimeError $notUtf8) {
+            echo $binaryPath, " is not text\n";
+        }
+    }
+
+    // 4. Parse an empty body 10000 times. Every call throws a `ParseError`, and each one is caught.
+    var $empty = Test::request(Method::Get, '/empty');
+    uint $caught = 0;
+    uint $i = 0;
+    while ($i < 10000) {
+        try {
+            $empty->html();
+        } catch (ParseError $noPage) {
+            $caught = $caught + 1;
+        }
+        $i = $i + 1;
+    }
+    echo 'empty: ', $caught, " errors\n";
+
+    // 5. Parse the same small body 20000 times. The memory of each old tree should be freed.
+    var $small = Test::request(Method::Get, '/small');
+    uint $found = 0;
+    uint $j = 0;
+    while ($j < 20000) {
+        if ($small->html()->find('h1') != null) {
+            $found = $found + 1;
+        }
+        $j = $j + 1;
+    }
+    echo 'small: ', $found, " headings\n";
+}

@@ -1,0 +1,23 @@
+<?nvs
+// Measures `textContent` on one element with many lines, at growing numbers of lines.
+// bench: start 32
+// bench: max 512
+
+class Bench
+{
+    public static function run(uint $size): uint
+    {
+        Core\Xml\Node $document = Core\Xml::parse(
+            '<order>' . Core\Str::repeat('<line>2 x <b>Mug</b></line>', $size) . '</order>',
+        );
+        uint $total = 0;
+        uint $i = 0;
+        while ($i < 64) {
+            $total = $total + Core\Str::length($document->textContent());
+            $i = $i + 1;
+        }
+        return $total;
+    }
+}
+
+echo Bench::run(32), "\n";

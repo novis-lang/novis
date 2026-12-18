@@ -1,0 +1,34 @@
+<?nvs
+// Parses the HTML body of a test response, as a test does before it checks the elements of a page.
+// bench: iterations 256
+// bench: complexity linear
+
+class Bench
+{
+    public static function run(uint $rounds): uint
+    {
+        array<Core\Test\Response> $responses = [
+            Core\Test::request(Core\Http\Method::Get, '/'),
+            Core\Test::request(Core\Http\Method::Get, '/bbb'),
+            Core\Test::request(Core\Http\Method::Get, '/cccccc'),
+        ];
+        uint $total = 0;
+        uint $i = 0;
+        while ($i < $rounds) {
+            // Every page has one `html` element, so `$total` grows by 1 and the next response is used.
+            var $page = $responses[($total % 3) as int]->html();
+            $total = $total + Core\Arr::count($page->children()) as uint;
+            $i = $i + 1;
+        }
+        return $total;
+    }
+}
+
+// `Core\Test::request` runs this same file to answer the request. The `if` part then sends a page.
+// The page has one paragraph for each character of the URL path.
+if (Core\Env::context() == Core\Env::Context::Request) {
+    string $page = Core\Str::repeat('<p>Hello, <b>world</b></p>', Core\Str::length(Core\Request::path()));
+    Core\Response::sendBytes($page as bytes, 'text/html');
+} else {
+    echo Bench::run(256), "\n";
+}

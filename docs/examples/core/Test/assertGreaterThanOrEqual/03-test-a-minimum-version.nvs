@@ -1,0 +1,34 @@
+<?nvs
+// Shows a test of a version number that has two parts, such as 2.10.
+
+class Version implements Comparable
+{
+    public function constructor(public int $major, public int $minor)
+    {}
+
+    // Compares the first part. If it is equal, compares the second part.
+    public function compareTo(self $other): int
+    {
+        if ($this->major != $other->major) {
+            return $this->major <=> $other->major;
+        }
+        return $this->minor <=> $other->minor;
+    }
+}
+
+Version $minimum = new Version(2, 4);
+
+// `compareTo` returns 0 for the same version, so the check passes.
+Core\Test::assertGreaterThanOrEqual(new Version(2, 4), $minimum);
+echo "2.4 is supported\n";
+
+// 10 is greater than 4, so version 2.10 is newer than 2.4.
+Core\Test::assertGreaterThanOrEqual(new Version(2, 10), $minimum);
+echo "2.10 is supported\n";
+
+// Version 1.9 is older, so the check fails.
+try {
+    Core\Test::assertGreaterThanOrEqual(new Version(1, 9), $minimum);
+} catch (Core\Test\Failure $failure) {
+    echo "1.9 is too old\n";
+}

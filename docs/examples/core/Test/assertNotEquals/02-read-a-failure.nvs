@@ -1,0 +1,35 @@
+<?nvs
+// Shows what happens when the two values are equal, and how to add your own message.
+
+final class Size implements Comparable
+{
+    public function constructor(public int $centimeters)
+    {}
+
+    public function compareTo(self $other): int
+    {
+        return $this->centimeters <=> $other->centimeters;
+    }
+}
+
+// Both values are 12, so the check throws a `Core\Test\Failure`. The message shows the value.
+try {
+    Core\Test::assertNotEquals(3 * 4, 12);
+} catch (Core\Test\Failure $failure) {
+    echo $failure->message, "\n";
+}
+
+// These are two objects, but `compareTo` returns 0, so they are equal.
+// The message shows the name of the class.
+try {
+    Core\Test::assertNotEquals(new Size(80), new Size(80));
+} catch (Core\Test\Failure $failure) {
+    echo $failure->message, "\n";
+}
+
+// The option `message` adds your own text at the start of the message.
+try {
+    Core\Test::assertNotEquals('blue', 'blue', { message: 'the new color' });
+} catch (Core\Test\Failure $failure) {
+    echo $failure->message, "\n";
+}

@@ -1,0 +1,12 @@
+<?nvs
+// Shows how to check that a condition is `false`.
+
+// 7 is not an even number, so the comparison is `false`. The check passes.
+int $number = 7;
+Core\Test::assertFalse($number % 2 == 0);
+echo "7 is not even\n";
+
+// The array does not contain "admin", so `Core\Arr::contains` returns `false`.
+array<string> $roles = ['reader', 'editor'];
+Core\Test::assertFalse(Core\Arr::contains($roles, 'admin'));
+echo "no admin role\n";

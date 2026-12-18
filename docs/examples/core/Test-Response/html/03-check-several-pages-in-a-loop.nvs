@@ -1,0 +1,29 @@
+<?nvs
+// Shows how to check the heading of several pages in one loop.
+
+use Core\Http\Method;
+use Core\Test;
+
+if (Core\Env::context() == Core\Env::Context::Request) {
+    // This part answers each request. The page `/contact` has an empty heading.
+    if (Core\Request::path() == '/contact') {
+        echo html`<h1></h1><p>Write to us.</p>`;
+    } else {
+        echo html`<h1>Our shop</h1><p>Welcome.</p>`;
+    }
+} else {
+    array<string> $paths = ['/', '/products', '/contact'];
+    foreach ($paths as string $path) {
+        var $page = Test::request(Method::Get, $path)->html();
+
+        // The option `message` adds your own text at the start of the error message.
+        // Here the text is the path, so you see which page is wrong.
+        try {
+            Test::assertHasText($page->find('h1')?->textContent(), { message: 'page ' . $path });
+            echo $path, " has a heading\n";
+        } catch (Core\Test\Failure $failure) {
+            // A real test does not catch the error. This example prints its message.
+            echo $failure->message, "\n";
+        }
+    }
+}

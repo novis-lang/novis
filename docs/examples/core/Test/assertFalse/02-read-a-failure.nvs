@@ -1,0 +1,18 @@
+<?nvs
+// Shows what happens when the value is `true`, and how to add your own message.
+
+int $stock = 4;
+
+// `$stock > 0` is `true`, so the check throws a `Core\Test\Failure`.
+try {
+    Core\Test::assertFalse($stock > 0);
+} catch (Core\Test\Failure $failure) {
+    echo $failure->message, "\n";
+}
+
+// The option `message` adds your own text at the start of the message.
+try {
+    Core\Test::assertFalse($stock > 0, { message: 'the lamp is sold out' });
+} catch (Core\Test\Failure $failure) {
+    echo $failure->message, "\n";
+}

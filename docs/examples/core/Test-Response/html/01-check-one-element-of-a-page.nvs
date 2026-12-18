@@ -1,0 +1,23 @@
+<?nvs
+// Shows how to check that one element of a page has text.
+
+use Core\Http\Method;
+use Core\Test;
+
+if (Core\Env::context() == Core\Env::Context::Request) {
+    // This part answers each request. It sends one page of a blog.
+    echo html`<main><h1 class="title">Hello from the blog</h1><p>The first post.</p></main>`;
+} else {
+    // This part is the test. `html()` returns the document.
+    var $page = Test::request(Method::Get, '/blog/hello')->html();
+
+    // `h1.title` is a CSS selector. `find()` returns the first `h1` element with the class `title`.
+    // If there is none, the result is `null`.
+    var $title = $page->find('h1.title');
+
+    // `assertHasText` passes because the heading has text. It fails for `null` and for an empty string.
+    Test::assertHasText($title?->textContent());
+
+    // This prints `Hello from the blog`.
+    echo $title?->textContent(), "\n";
+}

@@ -1,0 +1,15 @@
+<?nvs
+// Shows how to check that a value is not `null`.
+
+array<string> $colors = ['red' => '#ff0000', 'green' => '#00ff00'];
+
+// "red" is a key of the array, so the result is a string. The check passes.
+?string $red = $colors['red'] ?? null;
+Core\Test::assertNotNull($red);
+echo "red has a color code\n";
+
+// `0`, `""` and `false` are not `null`, so these checks pass too.
+Core\Test::assertNotNull(0);
+Core\Test::assertNotNull('');
+Core\Test::assertNotNull(false);
+echo "0, an empty string and false pass\n";

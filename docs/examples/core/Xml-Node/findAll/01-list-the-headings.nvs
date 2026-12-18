@@ -1,0 +1,14 @@
+<?nvs
+// Shows how to list every heading of a page.
+
+Core\Xml\Node $page = Core\Html::parse(
+    '<h1>Blog</h1><h2>First post</h2><p>Hello.</p><div><h2>Second post</h2></div>',
+);
+
+// The second `h2` is inside a `div`. It is found too. This prints First post and Second post.
+foreach ($page->findAll('h2') as Core\Xml\Node $heading) {
+    echo $heading->textContent(), "\n";
+}
+
+// The page has no `h3`, so the array is empty. This prints 0.
+echo Core\Arr::count($page->findAll('h3')), "\n";

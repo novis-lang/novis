@@ -1,0 +1,83 @@
+<?nvs
+// Attack: the check fails many times in a row, gets very large messages, and fails
+// inside many nested calls. Each check should pass or throw a `Core\Test\Failure`.
+
+final class Nested
+{
+    // Calls itself `$depth` times. The last call fails the check.
+    public static function fail(int $depth): void
+    {
+        if ($depth == 0) {
+            Core\Test::assertFalse(true);
+            return;
+        }
+        Nested::fail($depth - 1);
+    }
+
+    // Catches each failure and puts its message into the next one.
+    public static function wrap(int $times): tainted string
+    {
+        tainted string $message = 'start';
+        int $i = 0;
+        while ($i < $times) {
+            try {
+                Core\Test::assertFalse(true, { message: $message });
+            } catch (Core\Test\Failure $failure) {
+                $message = $failure->message;
+            }
+            $i = $i + 1;
+        }
+        return $message;
+    }
+}
+
+// Step 1: a hundred thousand failed checks in a row. Each one is caught.
+int $i = 0;
+int $failures = 0;
+while ($i < 100000) {
+    try {
+        Core\Test::assertFalse($i >= 0);
+    } catch (Core\Test\Failure $failure) {
+        $failures = $failures + 1;
+    }
+    $i = $i + 1;
+}
+echo 'failures: ', $failures, "\n";
+
+// Step 2: a `message` option of ten million characters.
+string $long = Core\Str::repeat('a', 10000000);
+try {
+    Core\Test::assertFalse(true, { message: $long });
+} catch (Core\Test\Failure $failure) {
+    echo 'long message: ', Core\Str::length($failure->message) > 10000000 ? 'whole' : 'cut', "\n";
+}
+
+// Step 3: a message that is empty, and one with a NUL character and a line break.
+try {
+    Core\Test::assertFalse(true, { message: '' });
+} catch (Core\Test\Failure $failure) {
+    echo "empty message\n";
+}
+try {
+    Core\Test::assertFalse(true, { message: "a\0b\nc" });
+} catch (Core\Test\Failure $failure) {
+    echo "odd message\n";
+}
+
+// Step 4: each failure message contains the message before it, a thousand times.
+echo 'wrapped: ', Core\Str::length(Nested::wrap(1000)) > 1000 ? 'long' : 'short', "\n";
+
+// Step 5: the check fails inside a thousand nested calls.
+try {
+    Nested::fail(1000);
+} catch (Core\Test\Failure $failure) {
+    echo "nested failure\n";
+}
+
+// Step 6: the calls nest without a useful end. The program may run out of stack.
+// The error is caught.
+try {
+    Nested::fail(100000000);
+} catch (Throwable $error) {
+    echo "nested too deep\n";
+}

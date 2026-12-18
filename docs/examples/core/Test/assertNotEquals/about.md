@@ -1,0 +1,14 @@
+`Core\Test::assertNotEquals()` checks that two values are not equal. You pass the result first and the
+other value second. Both must have the same type.
+
+Numbers, strings, `null` and arrays are equal when they are the same value. Two objects are equal when
+`compareTo` returns `0`, so the class must implement `Comparable`. An object without `compareTo`
+throws a `RuntimeError`. Use `Core\Test::assertNotSame` to check that two variables are not one
+object.
+
+When the two values are equal, the check throws a `Core\Test\Failure`. The message shows the value
+once. For an object, it shows the name of the class. The option `message` adds your own text in front
+of it.
+
+**The examples below** show checks that pass, the message of a failed check, and a test of a price
+with a discount.

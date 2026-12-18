@@ -1,0 +1,50 @@
+<?nvs
+// Attack: a program reads all the text of very large, very deep and empty documents. It also keeps a
+// text after its document is gone. Each step should print the right length. The last step should stop
+// at the memory limit, and must not crash.
+// hostile: timeout-ms 20000
+// hostile: ends-early 6 FATAL
+
+// 1. 100000 elements with ten characters each. This prints 1000000.
+Core\Xml\Node $wide = Core\Xml::parse('<t>' . Core\Str::repeat('<i>0123456789</i>', 100000) . '</t>');
+echo Core\Str::length($wide->textContent()), "\n";
+
+// 2. A page written with 1000 nested elements and a text in each one. The parse limits how deep the
+// elements go, but it keeps every text. This prints 1000.
+Core\Xml\Node $page = Core\Html::parse(Core\Str::repeat('<div>a', 1000));
+echo Core\Str::length($page->textContent()), "\n";
+
+// 3. 1024 nested elements, which is the most `Core\Xml::parse` allows. The only text is in the last
+// one. The text is read from the document and from each element. This prints 5125.
+Core\Xml\Node $deep = Core\Xml::parse(
+    Core\Str::repeat('<a>', 1024) . 'hello' . Core\Str::repeat('</a>', 1024),
+);
+uint $total = Core\Str::length($deep->textContent());
+foreach ($deep->findAll('a') as Core\Xml\Node $node) {
+    $total = $total + Core\Str::length($node->textContent());
+}
+echo $total, "\n";
+
+// 4. 50000 comments, empty elements and processing instructions. None of them has text to return.
+// This prints 0.
+Core\Xml\Node $empty = Core\Xml::parse('<t>' . Core\Str::repeat('<!--no--><e/><?p no?>', 50000) . '</t>');
+echo Core\Str::length($empty->textContent()), "\n";
+
+// 5. The program keeps the text and replaces the document. The text is still read. This prints kept!.
+Core\Xml\Node $holder = Core\Xml::parse('<t>ke<b>pt</b>!</t>');
+tainted string $kept = $holder->textContent();
+$holder = Core\Xml::parse('<u/>');
+echo $kept, "\n";
+
+// 6. The program frees the document of step 4 and lowers its memory limit to `128M`. Then it keeps
+// the text of every call. It should stop at that limit.
+echo "step 6\n";
+$empty = $holder;
+Core\Config::set('memory', '128M');
+array<tainted string> $copies = [];
+int $n = 0;
+while ($n < 100000) {
+    $copies[] = $wide->textContent();
+    $n = $n + 1;
+}
+echo Core\Arr::count($copies), "\n";

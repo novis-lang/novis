@@ -1,0 +1,22 @@
+<?nvs
+// Shows how to check that two values are not equal.
+
+// A size is equal to another size when both have the same number of centimeters.
+final class Size implements Comparable
+{
+    public function constructor(public int $centimeters)
+    {}
+
+    public function compareTo(self $other): int
+    {
+        return $this->centimeters <=> $other->centimeters;
+    }
+}
+
+// 12 and 15 are different numbers, so the check passes and nothing is thrown.
+Core\Test::assertNotEquals(3 * 4, 15);
+echo "two different numbers\n";
+
+// `compareTo` returns -1 for these two objects. They are not equal, so the check passes.
+Core\Test::assertNotEquals(new Size(80), new Size(120));
+echo "two different sizes\n";

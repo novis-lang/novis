@@ -1,0 +1,86 @@
+<?nvs
+// Attack: a program searches very deep documents, and uses selectors that are very long or broken.
+// Each search should return the right element or `null`. Each broken selector should throw a
+// `RuntimeError`. The program should run to its last line.
+// hostile: timeout-ms 20000
+
+// 1. A page written with 1000 nested elements. The parse limits how deep they go.
+// This finds the `b` inside the last one and prints x.
+Core\Xml\Node $page = Core\Html::parse(
+    Core\Str::repeat('<div>', 1000) . '<b>x</b>' . Core\Str::repeat('</div>', 1000),
+);
+echo $page->find('div div div b')?->textContent() ?? 'null', "\n";
+
+// 2. An XML document with 1024 nested elements, which is the most the parse allows.
+// Nothing matches, so every element is tested. This prints null.
+Core\Xml\Node $deep = Core\Xml::parse(Core\Str::repeat('<a>', 1024) . Core\Str::repeat('</a>', 1024));
+echo $deep->find('a a a a b')?->name() ?? 'null', "\n";
+
+// 3. A selector with 64 steps on the same document, 100 times. Each step matches almost every
+// element, and the last one matches none. This prints 0.
+string $steps = Core\Str::repeat('a ', 63) . 'b';
+int $found = 0;
+int $i = 0;
+while ($i < 100) {
+    if ($deep->find($steps) != null) {
+        $found = $found + 1;
+    }
+    $i = $i + 1;
+}
+echo $found, "\n";
+
+// 4. One element that must match 64 parts, which is the most that is allowed. This prints p.
+Core\Xml\Node $small = Core\Xml::parse('<r><p class="a" id="p1">text</p></r>');
+echo $small->find(Core\Str::repeat('.a', 64))?->name() ?? 'null', "\n";
+
+// 5. One part more, then 100000 parts, then 100000 steps. Each one throws a `RuntimeError`.
+array<string> $long = [
+    Core\Str::repeat('.a', 65),
+    Core\Str::repeat('.a', 100000),
+    Core\Str::repeat('r > ', 100000) . 'p',
+];
+foreach ($long as string $selector) {
+    try {
+        $small->find($selector);
+        echo "accepted\n";
+    } catch (RuntimeError $error) {
+        echo "too many parts\n";
+    }
+}
+
+// 6. Broken selectors, and selectors that are CSS but are not allowed here.
+// Each one throws a `RuntimeError`. This prints rejected: 26 of 26.
+array<string> $broken = [
+    '', ' ', '>', '> p', 'p >', 'r > > p', '.', '#', '[', '[]', '[id', '[id=', '[id=]', '[id="p1]',
+    '[id="p1"', '[id~=p1]', 'p:first-child', 'p, r', 'r + p', 'r ~ p', '.a p.', '.ap*', '#1', '\\70',
+    '[id="a\\"]', "p\0",
+];
+int $rejected = 0;
+foreach ($broken as string $selector) {
+    try {
+        $small->find($selector);
+        echo 'accepted: ', $selector, "\n";
+    } catch (RuntimeError $error) {
+        $rejected = $rejected + 1;
+    }
+}
+echo 'rejected: ', $rejected, ' of ', Core\Arr::count($broken), "\n";
+
+// 7. A tag name, and an attribute value whose quote is never closed, of one million characters each.
+// The first is a correct name and matches nothing. The second throws. This prints null and not closed.
+echo $small->find(Core\Str::repeat('x', 1000000))?->name() ?? 'null', "\n";
+try {
+    $small->find('[id="' . Core\Str::repeat('x', 1000000));
+    echo "accepted\n";
+} catch (RuntimeError $error) {
+    echo "not closed\n";
+}
+
+// 8. The program keeps the element and replaces the document 10000 times. This prints text.
+Core\Xml\Node|null $kept = $small->find('p');
+int $n = 0;
+while ($n < 10000) {
+    $small = Core\Xml::parse('<r><q/></r>');
+    $n = $n + 1;
+}
+echo $kept?->textContent() ?? 'null', "\n";

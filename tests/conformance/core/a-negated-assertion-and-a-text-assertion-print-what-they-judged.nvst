@@ -1,0 +1,134 @@
+--TEST--
+`assertFalse`, `assertNotNull`, `assertNotSame`, `assertNotEquals`, `assertContainsText`, `assertNotContainsText`, `assertHasText` and `assertNoText` each hold silently, and each failure prints the values it judged -- `rule:testing/assertions-are-typed`
+--FILE--
+<?nvs
+// Each member runs once where it holds and then once for each failure text it
+// has. White space and a combining accent are printed as their code points, so
+// the expected lines below show which characters a message quotes.
+// covers: Core\Test::assertFalse, Core\Test::assertNotNull, Core\Test::assertNotSame, Core\Test::assertNotEquals
+// covers: Core\Test::assertContainsText, Core\Test::assertNotContainsText, Core\Test::assertHasText, Core\Test::assertNoText
+
+use Core\Test;
+
+final class Size implements Comparable {
+    public function constructor(public int $cm) {}
+
+    public function compareTo(self $other): int {
+        return $this->cm <=> $other->cm;
+    }
+}
+
+final class Plain {
+    public function constructor(public int $n) {}
+}
+
+final class Report {
+    public static int $failed = 0;
+
+    public static function of(callable(): void $check): void {
+        try {
+            $check();
+            echo "held\n";
+        } catch (Core\Test\Failure $failure) {
+            self::$failed = self::$failed + 1;
+            tainted string $shown = Core\Str::replace($failure->message, "\u{A0}", "<A0>");
+            $shown = Core\Str::replace($shown, "\u{2003}", "<2003>");
+            $shown = Core\Str::replace($shown, "e\u{301}", "<e+301>");
+            $shown = Core\Str::replace($shown, "\t", "<9>");
+            $shown = Core\Str::replace($shown, "\n", "<A>");
+            echo $shown, "\n";
+        }
+    }
+}
+
+// 1. Each holds, and prints nothing.
+Plain $one = new Plain(1);
+Test::assertFalse(1 == 2);
+Test::assertNotNull(0);
+Test::assertNotNull("");
+Test::assertNotNull(false);
+Test::assertNotSame("a", "b");
+Test::assertNotSame($one, new Plain(1));
+Test::assertNotEquals(1, 2);
+Test::assertNotEquals(new Size(1), new Size(2));
+Test::assertContainsText("a page", "page");
+Test::assertNotContainsText("a page", "Page");
+Test::assertHasText(" x ");
+Test::assertNoText(null);
+Test::assertNoText("");
+Test::assertNoText("\u{A0}\u{2003}\t\n");
+echo "all held\n";
+
+// 2. The four that negate one member. An object is named by its class.
+Report::of(fn() => Test::assertFalse(1 == 1));
+Report::of(fn() => Test::assertNotNull(null));
+Report::of(fn() => Test::assertNotSame("a", "a"));
+Report::of(fn() => Test::assertNotSame($one, $one));
+Report::of(fn() => Test::assertNotEquals(7, 7));
+Report::of(fn() => Test::assertNotEquals(new Size(1), new Size(1)));
+
+// A pair that `compareTo` cannot compare throws, and never passes as different.
+try {
+    Test::assertNotEquals($one, new Plain(2));
+    echo "held\n";
+} catch (RuntimeError $refused) {
+    echo $refused->message, "\n";
+}
+
+// 3. The two that search. The position counts characters, and a needle that is
+// a part of one character is no match. An empty needle fails both.
+Report::of(fn() => Test::assertContainsText("a page", "Page"));
+Report::of(fn() => Test::assertContainsText("e\u{301}", "e"));
+Report::of(fn() => Test::assertContainsText("a page", ""));
+Report::of(fn() => Test::assertNotContainsText("e\u{301}e\u{301} page", "page"));
+Report::of(fn() => Test::assertNotContainsText("", ""));
+
+// 4. The two that look for visible text. Unicode white space is no text, and
+// the zero width space is not white space.
+Report::of(fn() => Test::assertHasText(null));
+Report::of(fn() => Test::assertHasText(""));
+Report::of(fn() => Test::assertHasText("\u{A0}\u{2003}\t\n"));
+Report::of(fn() => Test::assertHasText("\u{200B}"));
+Report::of(fn() => Test::assertNoText("\u{A0}x"));
+
+// 5. The `message` option is in front of the report.
+Report::of(fn() => Test::assertFalse(true, {message: "not locked"}));
+Report::of(fn() => Test::assertHasText("", {message: "the heading"}));
+
+// 6. The text of a parsed page is `tainted`, and the text members accept it.
+Core\Xml\Node $page = Core\Html::parse("<h1>Shop</h1><p id=empty>&nbsp;</p>");
+tainted string $title = $page->find("h1")?->textContent() ?? "";
+?tainted string $empty = $page->find("#empty")?->textContent();
+Test::assertContainsText($title, "Shop");
+Test::assertContainsText("Shop and Blog", $title);
+Test::assertNotContainsText($title, "Blog");
+Test::assertHasText($title);
+Test::assertNoText($empty);
+Report::of(fn() => Test::assertNotContainsText($title, "Shop"));
+Report::of(fn() => Test::assertHasText($empty));
+
+echo "failed=", Report::$failed, "\n";
+--EXPECT--
+all held
+Core\Test::assertFalse failed: `$actual` is true
+Core\Test::assertNotNull failed: `$actual` is null
+Core\Test::assertNotSame failed: `$actual` and `$expected` are both "a"
+Core\Test::assertNotSame failed: `$actual` and `$expected` are both a `Plain`
+Core\Test::assertNotEquals failed: `$actual` and `$expected` are both 7
+Core\Test::assertNotEquals failed: `$actual` and `$expected` are both a `Size`
+Core\Test::assertNotEquals compares an object only through `Comparable`, and a `Plain` declares no `compareTo` — write `Core\Test::assertNotSame` for identity
+Core\Test::assertContainsText failed: `$actual` does not contain `$needle`: `$actual` is "a page", `$needle` is "Page"
+Core\Test::assertContainsText failed: `$actual` does not contain `$needle`: `$actual` is "<e+301>", `$needle` is "e"
+Core\Test::assertContainsText failed: `$needle` is empty
+Core\Test::assertNotContainsText failed: `$actual` contains `$needle` at character 3: `$actual` is "<e+301><e+301> page", `$needle` is "page"
+Core\Test::assertNotContainsText failed: `$needle` is empty
+Core\Test::assertHasText failed: `$actual` is null
+Core\Test::assertHasText failed: `$actual` is empty
+Core\Test::assertHasText failed: `$actual` is only whitespace: "<A0><2003><9><A>"
+held
+Core\Test::assertNoText failed: `$actual` has text: "<A0>x"
+not locked: Core\Test::assertFalse failed: `$actual` is true
+the heading: Core\Test::assertHasText failed: `$actual` is empty
+Core\Test::assertNotContainsText failed: `$actual` contains `$needle` at character 0: `$actual` is "Shop", `$needle` is "Shop"
+Core\Test::assertHasText failed: `$actual` is only whitespace: "<A0>"
+failed=19

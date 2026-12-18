@@ -1,0 +1,21 @@
+<?nvs
+// Shows a test of the text of an email. The test checks only the parts that matter.
+
+final class WelcomeMail
+{
+    // Returns the text of the email that a new user gets.
+    public static function text(string $name, string $code): string
+    {
+        return "Hello {$name},\n\n"
+            . "thank you for joining the Blog.\n"
+            . "Open https://example.com/confirm?code={$code} to confirm your address.\n";
+    }
+}
+
+string $text = WelcomeMail::text('Ana', 'k7f2');
+
+// The email must have the name of the user and the link.
+// The test still passes when somebody changes the other sentences.
+Core\Test::assertContainsText($text, 'Hello Ana');
+Core\Test::assertContainsText($text, 'https://example.com/confirm?code=k7f2');
+echo "the email has the name and the link\n";

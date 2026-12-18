@@ -1,0 +1,13 @@
+<?nvs
+// Shows how to check that a string contains another string.
+
+string $message = 'Your order 1042 is on its way.';
+
+// The first value is the string to search in. The second value is the text to find.
+// The message contains "1042", so the check passes and nothing is thrown.
+Core\Test::assertContainsText($message, '1042');
+echo "the message has the order number\n";
+
+// The text to find may have several words.
+Core\Test::assertContainsText($message, 'on its way');
+echo "the message says that the order was sent\n";

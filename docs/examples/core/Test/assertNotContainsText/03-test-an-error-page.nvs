@@ -1,0 +1,23 @@
+<?nvs
+// Shows a test that an error page does not show private details of the server.
+
+final class ErrorPage
+{
+    // Returns the text for the visitor. The details of the error are left out.
+    public static function text(RuntimeError $error, string $reference): string
+    {
+        return "Something went wrong. Please send us this number: {$reference}";
+    }
+}
+
+RuntimeError $error = new RuntimeError('cannot read /srv/shop/prices.json');
+string $page = ErrorPage::text($error, 'E-2041');
+
+// The visitor gets a number to send to the support team.
+Core\Test::assertContainsText($page, 'E-2041');
+echo "the page has the number\n";
+
+// The page must not show the message of the error or a path on the server.
+Core\Test::assertNotContainsText($page, $error->message);
+Core\Test::assertNotContainsText($page, '/srv/');
+echo "the page shows no private details\n";

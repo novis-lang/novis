@@ -1,0 +1,33 @@
+--TEST--
+A malformed selector written as a literal is E0769, underlined at the character it is about -- `rule:core-classes/a-node-finds-elements-by-a-selector`
+--FILE--
+<?nvs
+// `rule:core-classes/a-node-finds-elements-by-a-selector`: a literal is checked
+// by the parser the call uses, so the well-formed ones below compile and each
+// malformed one is refused at its own character, for `find` and `findAll` alike.
+Core\Xml\Node $document = Core\Xml::parse("<r><h>x</h></r>");
+
+$document->find("r > h.note[lang='en']");
+$document->findAll("*");
+
+$document->find("r > h:first-child");
+$document->findAll("r > ");
+$document->find("");
+$document->findAll("h[lang='en]");
+--EXPECT--
+
+--EXPECTF-ERROR--
+error[E0769]: this text is not valid for this function: `:` is not supported, so a pseudo-class such as `:first-child` is not allowed
+   --> case.nvs:10:23
+%A
+error[E0769]: this text is not valid for this function: an element must follow `>`
+   --> case.nvs:11:25
+%A
+error[E0769]: this text is not valid for this function: the selector is empty
+   --> case.nvs:12:18
+%A
+error[E0769]: this text is not valid for this function: this quote is never closed
+   --> case.nvs:13:28
+%A
+error: aborting due to 4 errors
+To read what a code means and how to fix it, run `nvs agent show <code>`.

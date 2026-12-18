@@ -1,0 +1,24 @@
+<?nvs
+// Shows the difference between a space and `>` in a selector.
+
+string $xml = '<menu>
+  <item name="File">
+    <item name="Open"/>
+    <item name="Save"/>
+  </item>
+  <item name="Help"/>
+</menu>';
+
+Core\Xml\Node $document = Core\Xml::parse($xml);
+
+// A space finds an `item` at any depth inside `menu`. This prints File, Open, Save and Help.
+foreach ($document->findAll('menu item') as Core\Xml\Node $item) {
+    echo $item->attributes()['name'], "\n";
+}
+
+echo "---\n";
+
+// `>` finds only an `item` directly inside `menu`. This prints File and Help.
+foreach ($document->findAll('menu > item') as Core\Xml\Node $item) {
+    echo $item->attributes()['name'], "\n";
+}

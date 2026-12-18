@@ -1,0 +1,26 @@
+<?nvs
+// Attack: a test parses a page whose elements need far more memory than the program may use.
+// The program should stop at its memory limit with `FATAL` and must not crash.
+// hostile: timeout-ms 30000
+// hostile: ends-early 2 FATAL
+
+use Core\Http\Method;
+use Core\Test;
+
+if (Core\Env::context() == Core\Env::Context::Request) {
+    string $page = Core\Str::repeat('<br>', 2000000);
+    if (Core\Request::path() == '/list') {
+        $page = '<ul>' . Core\Str::repeat('<li>', 100000) . '</ul>';
+    }
+    Core\Response::sendBytes($page as bytes, 'text/html');
+} else {
+    // 1. One list with one hundred thousand empty items. This fits in memory.
+    var $list = Test::request(Method::Get, '/list')->html();
+    echo 'list: ', Core\Arr::count($list->findAll('li')), " items\n";
+
+    // 2. Two million `<br>` tags. The text of the page fits in memory. The elements need more memory
+    // than the limit, so the program stops inside `html()`.
+    var $huge = Test::request(Method::Get, '/huge');
+    echo "step 2\n";
+    echo 'huge: ', Core\Arr::count($huge->html()->children()), "\n";
+}

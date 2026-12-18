@@ -1,0 +1,26 @@
+<?nvs
+// Finds every element that matches a CSS selector, as a program does when it lists the links of a page.
+// bench: iterations 1024
+// bench: calls 2
+// bench: complexity linear
+
+class Bench
+{
+    public static function run(uint $rounds): uint
+    {
+        Core\Xml\Node $page = Core\Html::parse(
+            '<nav><a href="/">Home</a><a href="/shop">Shop</a></nav><p>Our <a>blog</a></p>',
+        );
+        array<string> $selectors = ['a', 'nav > a', 'nav a[href]', 'p b'];
+        uint $total = 0;
+        uint $i = 0;
+        while ($i < $rounds) {
+            uint $found = Core\Arr::count($page->findAll($selectors[(($total + $i) % 4) as int])); // chained: $total is last round's
+            $total = $total + $found * 4;
+            $i = $i + 1;
+        }
+        return $total;
+    }
+}
+
+echo Bench::run(1024), "\n";

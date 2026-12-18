@@ -1,0 +1,22 @@
+<?nvs
+// Measures `Core\Test::assertContainsText` finding a word at the end of a string, at growing lengths.
+// bench: start 256
+// bench: max 4096
+
+class Bench
+{
+    public static function run(uint $size): uint
+    {
+        string $page = Core\Str::repeat('a', $size) . 'order';
+        uint $total = 0;
+        uint $i = 0;
+        while ($i < 64) {
+            Core\Test::assertContainsText($page, 'order');
+            $total = $total + 1 + ($total % 2);
+            $i = $i + 1;
+        }
+        return $total;
+    }
+}
+
+echo Bench::run(256), "\n";

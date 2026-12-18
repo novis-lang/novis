@@ -1,0 +1,22 @@
+<?nvs
+// Measures `Core\Test::assertNoText` with a string of only spaces, at growing lengths.
+// bench: start 256
+// bench: max 4096
+
+class Bench
+{
+    public static function run(uint $size): uint
+    {
+        string $spaces = Core\Str::repeat(' ', $size);
+        uint $total = 0;
+        uint $i = 0;
+        while ($i < 64) {
+            Core\Test::assertNoText($spaces);
+            $total = $total + 1 + ($total % 2);
+            $i = $i + 1;
+        }
+        return $total;
+    }
+}
+
+echo Bench::run(256), "\n";

@@ -1,0 +1,20 @@
+<?nvs
+// Shows what happens when the value is `null`, and how to add your own message.
+
+array<string> $settings = ['language' => 'en'];
+
+// The array has no key "timezone", so the value is `null`.
+// The check throws a `Core\Test\Failure`.
+?string $timezone = $settings['timezone'] ?? null;
+try {
+    Core\Test::assertNotNull($timezone);
+} catch (Core\Test\Failure $failure) {
+    echo $failure->message, "\n";
+}
+
+// The option `message` adds your own text at the start. Here it names the missing setting.
+try {
+    Core\Test::assertNotNull($timezone, { message: 'the setting "timezone"' });
+} catch (Core\Test\Failure $failure) {
+    echo $failure->message, "\n";
+}

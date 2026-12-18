@@ -1,0 +1,66 @@
+<?nvs
+// Attack: the match is at the far end of a very large string, or only a part of a
+// character matches. The message must count the position of the match. Each check
+// should pass or throw a `Core\Test\Failure`.
+
+final class Attempt
+{
+    // Runs one check and prints if it passed. A failure prints the length of its message.
+    public static function check(string $step, string $actual, string $needle): void
+    {
+        try {
+            Core\Test::assertNotContainsText($actual, $needle);
+            echo $step, ": passed\n";
+        } catch (Core\Test\Failure $failure) {
+            string $size = Core\Str::length($failure->message) < 1000 ? 'few' : 'many';
+            echo $step, ': failed with ', $size, " characters\n";
+        }
+    }
+}
+
+// Step 1: the match is after eight million characters, so the position is 8000000.
+string $long = Core\Str::repeat('a', 8000000);
+Attempt::check('far away', $long . 'needle', 'needle');
+Attempt::check('missing', $long, 'needle');
+
+// Step 2: the match is after a million characters that each have two parts.
+// The position counts characters, so it is 1000000.
+string $accents = Core\Str::repeat("e\u{301}", 1000000);
+try {
+    Core\Test::assertNotContainsText($accents . 'x', 'x');
+} catch (Core\Test\Failure $failure) {
+    echo Core\Str::contains($failure->message, 'at character 1000000:') ? 'right' : 'wrong'," position\n";
+}
+
+// Step 3: the letter "e" alone is only a part of each character, so it is not a match.
+Attempt::check('half a character', $accents, 'e');
+Attempt::check('only the accent', $accents, "\u{301}");
+
+// Step 4: the text almost matches at every position of the string.
+Attempt::check('almost', $long, Core\Str::repeat('a', 10000) . 'b');
+
+// Step 5: the text to find is the whole string of eight million characters.
+Attempt::check('equal', $long, Core\Str::repeat('aa', 4000000));
+
+// Step 6: an empty text must fail, even in an empty string. NUL is a character like others.
+Attempt::check('empty text', $long, '');
+Attempt::check('both empty', '', '');
+Attempt::check('NUL', "a\0b", "\0");
+
+// Step 7: a hundred thousand failed checks in a row. Each one is caught.
+int $i = 0;
+while ($i < 100000) {
+    try {
+        Core\Test::assertNotContainsText('a needle', 'needle');
+    } catch (Core\Test\Failure $failure) {
+    }
+    $i = $i + 1;
+}
+echo "many failures\n";
+
+// Step 8: a `message` option of eight million characters.
+try {
+    Core\Test::assertNotContainsText('a', 'a', { message: $long });
+} catch (Core\Test\Failure $failure) {
+    echo "long message\n";
+}

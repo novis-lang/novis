@@ -1,0 +1,117 @@
+<?nvs
+// Attack: the check gets two objects of different classes. A `compareTo` method would then
+// read a property that the other object does not have. Each check should throw an error.
+
+class Price implements Comparable
+{
+    public function constructor(public int $cents)
+    {}
+
+    public function compareTo(Price $other): int
+    {
+        echo "BAD: Price::compareTo ran\n";
+        return $this->cents <=> $other->cents;
+    }
+}
+
+// This class has one more property than its parent class.
+class SalePrice extends Price
+{
+    public function constructor(int $cents, public string $reason)
+    {
+        parent::constructor($cents);
+    }
+}
+
+final class Label implements Comparable
+{
+    public function constructor(public string $text)
+    {}
+
+    public function compareTo(self $other): int
+    {
+        echo "BAD: Label::compareTo ran\n";
+        return Core\Str::compare($this->text, $other->text);
+    }
+}
+
+// Each comparison changes the two numbers it compares.
+final class Moving implements Comparable
+{
+    public function constructor(public int $n)
+    {}
+
+    public function compareTo(self $other): int
+    {
+        int $order = $this->n <=> $other->n;
+        $this->n = $this->n + 10;
+        $other->n = $other->n - 10;
+        return $order;
+    }
+}
+
+final class Plain
+{
+    public function constructor(public int $n)
+    {}
+}
+
+final class Attempt
+{
+    // Runs one check on two objects that the compiler knows only as `Comparable`.
+    public static function objects(string $name, Comparable $actual, Comparable $limit): void
+    {
+        try {
+            Core\Test::assertLessThan($actual, $limit);
+            echo $name, ": passed\n";
+        } catch (Throwable $error) {
+            echo $name, ': ', $error->message, "\n";
+        }
+    }
+
+    // Runs one check on two values. The compiler does not know their types.
+    public static function values(string $name, mixed $actual, mixed $limit): void
+    {
+        try {
+            Core\Test::assertLessThan($actual, $limit);
+            echo $name, ": passed\n";
+        } catch (Throwable $error) {
+            echo $name, ': ', $error->message, "\n";
+        }
+    }
+}
+
+// Step 1: a number property is compared with a text property, in both directions.
+Attempt::objects('price and label', new Price(1), new Label('tea'));
+Attempt::objects('label and price', new Label('tea'), new Price(1));
+
+// Step 2: one class extends the other class.
+Attempt::objects('sale and price', new SalePrice(1, 'summer'), new Price(2));
+Attempt::objects('price and sale', new Price(1), new SalePrice(2, 'summer'));
+
+// Step 3: a class of the program is compared with a built-in class.
+Attempt::objects('label and duration', new Label('tea'), 5s);
+
+// Step 4: `mixed` hides the two classes, or an object and a number.
+Attempt::values('hidden classes', new Price(1), new Label('tea'));
+Attempt::values('object and int', new Price(1), 9223372036854775807);
+Attempt::values('int and object', -9223372036854775807 - 1, new Price(1));
+
+// Step 5: the class does not implement `Comparable`.
+Attempt::values('no compareTo', new Plain(1), new Plain(2));
+
+// Step 6: `compareTo` changes both objects, so the second check has the opposite result.
+Moving $left = new Moving(1);
+Moving $right = new Moving(2);
+Attempt::objects('first check', $left, $right);
+Attempt::objects('second check', $left, $right);
+
+// Step 7: a `message` option of ten million emoji, on a pair that cannot be compared.
+string $long = Core\Str::repeat('🙂', 10000000);
+Comparable $price = new Price(1);
+Comparable $label = new Label('tea');
+try {
+    Core\Test::assertLessThan($price, $label, { message: $long });
+} catch (LogicError $error) {
+    echo "long message\n";
+}

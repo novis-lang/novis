@@ -1,0 +1,112 @@
+--TEST--
+`assertGreaterThan`, `assertGreaterThanOrEqual`, `assertLessThan` and `assertLessThanOrEqual` each pass and fail at the limit as their operator does, name both sides in a failure, and throw a `LogicError` for two objects of different classes before `compareTo` runs -- `rule:testing/assertions-are-typed`
+--FILE--
+<?nvs
+use Core\Test;
+
+final class Judge {
+    // Runs all four checks on one pair, and prints what each one did.
+    public static function pair(int $actual, int $limit): void {
+        try {
+            Test::assertGreaterThan($actual, $limit);
+            echo "> passed\n";
+        } catch (Core\Test\Failure $failure) {
+            echo $failure->message, "\n";
+        }
+        try {
+            Test::assertGreaterThanOrEqual($actual, $limit);
+            echo ">= passed\n";
+        } catch (Core\Test\Failure $failure) {
+            echo $failure->message, "\n";
+        }
+        try {
+            Test::assertLessThan($actual, $limit);
+            echo "< passed\n";
+        } catch (Core\Test\Failure $failure) {
+            echo $failure->message, "\n";
+        }
+        try {
+            Test::assertLessThanOrEqual($actual, $limit);
+            echo "<= passed\n";
+        } catch (Core\Test\Failure $failure) {
+            echo $failure->message, "\n";
+        }
+    }
+}
+
+// 1. One below the limit, the limit itself, and one above it.
+Judge::pair(4, 5);
+echo "--\n";
+Judge::pair(5, 5);
+echo "--\n";
+Judge::pair(6, 5);
+echo "--\n";
+
+// 2. The `message` option is in front of the report.
+try {
+    Test::assertLessThan(5, 5, {message: "few queries"});
+} catch (Core\Test\Failure $failure) {
+    echo $failure->message, "\n";
+}
+
+final class Price implements Comparable {
+    public function constructor(public int $cents) {}
+
+    public function compareTo(self $other): int {
+        echo "Price::compareTo ran\n";
+        return $this->cents <=> $other->cents;
+    }
+}
+
+final class Label implements Comparable {
+    public function constructor(public string $text) {}
+
+    public function compareTo(self $other): int {
+        echo "Label::compareTo ran\n";
+        return 0;
+    }
+}
+
+// 3. Two objects of one class are ordered by their `compareTo`.
+Comparable $price = new Price(100);
+Comparable $dear = new Price(250);
+Test::assertLessThan($price, $dear);
+echo "the prices are in order\n";
+
+// 4. A `Price` and a `Label` throw in both orders, and neither `compareTo` prints.
+Comparable $label = new Label("tea");
+try {
+    Test::assertLessThan($price, $label);
+    echo "passed\n";
+} catch (LogicError $mixedPair) {
+    echo $mixedPair->message, "\n";
+}
+try {
+    Test::assertLessThan($label, $price);
+    echo "passed\n";
+} catch (LogicError $mixedPair) {
+    echo $mixedPair->message, "\n";
+}
+// covers: Core\Test::assertGreaterThan, Core\Test::assertGreaterThanOrEqual
+// covers: Core\Test::assertLessThan, Core\Test::assertLessThanOrEqual
+--EXPECT--
+Core\Test::assertGreaterThan failed: `$actual` is 4, `$limit` is 5
+Core\Test::assertGreaterThanOrEqual failed: `$actual` is 4, `$limit` is 5
+< passed
+<= passed
+--
+Core\Test::assertGreaterThan failed: `$actual` is 5, `$limit` is 5
+>= passed
+Core\Test::assertLessThan failed: `$actual` is 5, `$limit` is 5
+<= passed
+--
+> passed
+>= passed
+Core\Test::assertLessThan failed: `$actual` is 6, `$limit` is 5
+Core\Test::assertLessThanOrEqual failed: `$actual` is 6, `$limit` is 5
+--
+few queries: Core\Test::assertLessThan failed: `$actual` is 5, `$limit` is 5
+Price::compareTo ran
+the prices are in order
+`Core\Test::assertLessThan` compares two objects of different classes. Both objects must have the same class.
+`Core\Test::assertLessThan` compares two objects of different classes. Both objects must have the same class.

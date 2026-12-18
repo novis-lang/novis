@@ -1,0 +1,10 @@
+<?nvs
+// Shows how to find the first element that matches a selector.
+
+Core\Xml\Node $page = Core\Html::parse('<h1>Blog</h1><h2>First post</h2><h2>Second post</h2>');
+
+// Two `h2` elements match. `find` returns the first one. This prints First post.
+echo $page->find('h2')?->textContent() ?? 'no heading', "\n";
+
+// The page has no `h3`, so `find` returns `null`. This prints no heading.
+echo $page->find('h3')?->textContent() ?? 'no heading', "\n";

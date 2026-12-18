@@ -1,0 +1,13 @@
+<?nvs
+// Shows how to read all the text of a paragraph that has other elements inside it.
+
+Core\Xml\Node $page = Core\Html::parse('<p>Hello <b>big <i>blue</i></b> world</p>');
+
+Core\Xml\Node|null $paragraph = $page->find('p');
+if ($paragraph != null) {
+    // This prints [Hello big blue world].
+    echo '[', $paragraph->textContent(), "]\n";
+
+    // `text` returns the text of one node only. An element has none. This prints [].
+    echo '[', $paragraph->text(), "]\n";
+}

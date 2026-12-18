@@ -1,0 +1,28 @@
+<?nvs
+// Shows a test that a method returns a new object and does not change the old one.
+
+final class Cart
+{
+    public function constructor(public array<string> $products)
+    {}
+
+    // Returns a new cart with one more product.
+    public function with(string $product): Cart
+    {
+        array<string> $products = $this->products;
+        $products[] = $product;
+        return new Cart($products);
+    }
+}
+
+Cart $before = new Cart(['lamp']);
+Cart $after = $before->with('desk');
+
+// `with` returned a new object, so the check passes.
+Core\Test::assertNotSame($after, $before);
+echo "the method returns a new cart\n";
+
+// The old cart still has one product. The new cart has two.
+Core\Test::assertCount($before->products, 1);
+Core\Test::assertCount($after->products, 2);
+echo "the old cart did not change\n";

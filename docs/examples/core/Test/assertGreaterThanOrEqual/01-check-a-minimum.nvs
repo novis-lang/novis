@@ -1,0 +1,20 @@
+<?nvs
+// Shows how to check that a number is not below a minimum.
+
+class Booking
+{
+    // Returns the number of seats to reserve. Every booking has at least 2 seats.
+    public static function seats(int $guests): int
+    {
+        return Core\Math::max($guests, 2);
+    }
+}
+
+// The first value is the number to check. The second value is the minimum.
+// 5 is greater than 2, so the check passes.
+Core\Test::assertGreaterThanOrEqual(Booking::seats(5), 2);
+echo "five guests get enough seats\n";
+
+// One guest gets 2 seats. The number is equal to the minimum, so the check passes too.
+Core\Test::assertGreaterThanOrEqual(Booking::seats(1), 2);
+echo "one guest gets enough seats\n";

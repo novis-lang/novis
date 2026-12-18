@@ -1,0 +1,19 @@
+<?nvs
+// Shows what happens when a number is not greater than the limit.
+
+int $stock = 10;
+
+// 10 is equal to the limit and not greater, so the check throws a `Core\Test\Failure`.
+// The message shows both numbers.
+try {
+    Core\Test::assertGreaterThan($stock, 10);
+} catch (Core\Test\Failure $failure) {
+    echo $failure->message, "\n";
+}
+
+// The option `message` adds your own text at the start of the message.
+try {
+    Core\Test::assertGreaterThan($stock, 25, { message: 'the shop needs more lamps' });
+} catch (Core\Test\Failure $failure) {
+    echo $failure->message, "\n";
+}

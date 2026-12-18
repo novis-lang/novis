@@ -1,0 +1,26 @@
+<?nvs
+// Shows what happens when the text is there, and how to add your own message.
+
+string $line = 'Dear {name}, thank you for your order.';
+
+// The line contains "{name}", so the check throws a `Core\Test\Failure`.
+// The message shows the position of the match. The first character has position 0.
+try {
+    Core\Test::assertNotContainsText($line, '{name}');
+} catch (Core\Test\Failure $failure) {
+    echo $failure->message, "\n";
+}
+
+// An empty text to look for always fails, because every string contains it.
+try {
+    Core\Test::assertNotContainsText($line, '');
+} catch (Core\Test\Failure $failure) {
+    echo $failure->message, "\n";
+}
+
+// The option `message` adds your own text at the start of the message.
+try {
+    Core\Test::assertNotContainsText($line, '{', { message: 'every placeholder is filled in' });
+} catch (Core\Test\Failure $failure) {
+    echo $failure->message, "\n";
+}

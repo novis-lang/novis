@@ -1,0 +1,14 @@
+<?nvs
+// Shows how to check that a string is not empty.
+
+// The string has letters, so the check passes and nothing is thrown.
+Core\Test::assertHasText('Our offers');
+echo "a title has text\n";
+
+// Spaces and line breaks around the text do not matter.
+Core\Test::assertHasText("\n    Our offers\n");
+echo "a title with spaces around it has text\n";
+
+// One character is enough. "0" is text too.
+Core\Test::assertHasText('0');
+echo "0 is text\n";

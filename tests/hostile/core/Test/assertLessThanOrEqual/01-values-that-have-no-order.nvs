@@ -1,0 +1,100 @@
+<?nvs
+// Attack: `mixed` variables give the check strings, arrays and `null`, which have no order.
+// Each check should pass or throw an error that the program can catch.
+
+final class Plain
+{
+    public function constructor(public int $n)
+    {}
+}
+
+// Each comparison starts the same comparison again.
+final class Circle implements Comparable
+{
+    public function constructor(public int $n)
+    {}
+
+    public function compareTo(self $other): int
+    {
+        mixed $mine = $this;
+        mixed $theirs = $other;
+        Core\Test::assertLessThanOrEqual($mine, $theirs);
+        return 0;
+    }
+}
+
+uint $huge = 18446744073709551615;
+string $long = Core\Str::repeat('a', 10000000);
+array<mixed> $inner = [1, 'two', null];
+
+array<mixed> $values = [
+    9223372036854775807,
+    -9223372036854775807 - 1,
+    $huge,
+    Core\Math::NAN,
+    Core\Math::INFINITY,
+    -Core\Math::INFINITY,
+    true,
+    null,
+    '',
+    '10',
+    $long,
+    $inner,
+    new Plain(1),
+    5s,
+];
+
+// Step 1: every value is checked against every value, also against itself.
+int $passed = 0;
+int $failed = 0;
+int $noOrder = 0;
+foreach ($values as mixed $actual) {
+    foreach ($values as mixed $limit) {
+        try {
+            Core\Test::assertLessThanOrEqual($actual, $limit);
+            $passed = $passed + 1;
+        } catch (Core\Test\Failure $failure) {
+            $failed = $failed + 1;
+        } catch (Throwable $error) {
+            $noOrder = $noOrder + 1;
+        }
+    }
+}
+echo $passed, ' passed, ', $failed, ' failed, ', $noOrder, " have no order\n";
+
+// Step 2: an error about two strings of ten million characters has a short message.
+mixed $text = $long;
+try {
+    Core\Test::assertLessThanOrEqual($text, $text);
+    echo "BAD: two strings passed\n";
+} catch (Throwable $error) {
+    echo Core\Str::length($error->message) < 1000 ? 'short' : 'long', " message\n";
+}
+
+// Step 3: one hundred thousand checks fail in a loop.
+int $caught = 0;
+int $i = 0;
+while ($i < 100000) {
+    try {
+        Core\Test::assertLessThanOrEqual($i + 1, $i);
+    } catch (Core\Test\Failure $failure) {
+        $caught = $caught + 1;
+    }
+    $i = $i + 1;
+}
+echo $caught, " failures\n";
+
+// Step 4: the check calls itself through `mixed` variables until the stack is full.
+try {
+    Core\Test::assertLessThanOrEqual(new Circle(1), new Circle(1));
+    echo "BAD: the endless check passed\n";
+} catch (Throwable $error) {
+    echo 'endless: ', $error::class, "\n";
+}
+
+// Step 5: a `message` option of ten million characters.
+try {
+    Core\Test::assertLessThanOrEqual(2, 1, { message: $long });
+} catch (Core\Test\Failure $failure) {
+    echo "long message\n";
+}

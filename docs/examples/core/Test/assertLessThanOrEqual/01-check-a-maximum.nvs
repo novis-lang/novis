@@ -1,0 +1,20 @@
+<?nvs
+// Shows how to check that a number is not above a maximum.
+
+class Search
+{
+    // Returns the number of results for one page. A page has 50 results at most.
+    public static function pageSize(int $wanted): int
+    {
+        return Core\Math::min($wanted, 50);
+    }
+}
+
+// The first value is the number to check. The second value is the maximum.
+// 20 is less than 50, so the check passes.
+Core\Test::assertLessThanOrEqual(Search::pageSize(20), 50);
+echo "20 results fit on a page\n";
+
+// A page size of 1000 is reduced to 50. The number is equal to the maximum, so the check passes too.
+Core\Test::assertLessThanOrEqual(Search::pageSize(1000), 50);
+echo "1000 results are reduced to one page\n";

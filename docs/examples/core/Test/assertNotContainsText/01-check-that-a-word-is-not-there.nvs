@@ -1,0 +1,12 @@
+<?nvs
+// Shows how to check that a string does not contain another string.
+
+string $greeting = 'Hello Ana, welcome back!';
+
+// The greeting does not contain "Guest", so the check passes and nothing is thrown.
+Core\Test::assertNotContainsText($greeting, 'Guest');
+echo "the greeting does not say Guest\n";
+
+// Upper and lower case are different. The greeting has "Ana" but not "ana", so the check passes.
+Core\Test::assertNotContainsText($greeting, 'ana');
+echo "the name starts with a capital letter\n";
