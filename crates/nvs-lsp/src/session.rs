@@ -46,11 +46,12 @@
 //! `opening_a_file_of_a_settled_tree_checks_nothing` pins both.
 //!
 //! A file left out without a current output is missing from the analysis's
-//! expressions, diagnostics and rows. The open document's diagnostics that
-//! compare the rows of several files, such as two routes on one path, see
-//! only the files whose output is current. `nvs check` reports them whole.
-//! A diagnostic that a row is missing would be false there, so a link to a
-//! method of a file left out is not checked (`nvs_types::links`).
+//! expressions and diagnostics. Its route rows are built from its class
+//! declarations, without walking a body, so a link to one of its methods is
+//! checked as `nvs check` checks it (`nvs_types::links`). The open document's
+//! other diagnostics that compare the rows of several files, such as two
+//! routes on one path, see only the files whose output is current. `nvs
+//! check` reports them whole.
 //!
 //! # Decision: one interner, shared and copied on write
 //!

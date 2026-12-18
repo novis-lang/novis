@@ -1,7 +1,9 @@
 `Core\Router::url(callable $route, array<string, mixed> $params = []): string` takes the route by its
 method reference — `Router::url(App::show, ['id' => 3])` — and reverses the table from that method.
 The compiler resolves the call against the whole program's table after every file has been walked, so
-the route may be declared in a file the scan reaches later.
+the route may be declared in a file the scan reaches later. The editor checks such a link the same way
+when its analysis leaves out the file that declares the route: it builds that file's rows from its
+declarations, without checking its bodies.
 
 **A reference written at the call is checked while compiling**, and each failure is an error reported
 at the argument: **a method that does not exist**, **a method with no `#[Route]`**, and **a `$params`

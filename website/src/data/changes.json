@@ -1,6 +1,14 @@
 {
   "entries": [
     {
+      "kind": "fixed",
+      "breaking": false,
+      "features": [
+        "tools:editor/nvs-lsp"
+      ],
+      "text": "The editor no longer reports a link to a route in another file as a link to a method with no route. It also checks the keys and values of that link's `$params`, as `nvs check` does."
+    },
+    {
       "kind": "new",
       "breaking": false,
       "features": [

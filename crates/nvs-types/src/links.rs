@@ -645,6 +645,29 @@ fn folded_as(expr: &Expr, ty: crate::ty::Ty, env: &mut Env<'_>) -> Option<ConstA
     crate::defaults::literal_default(expr, declared, env)
 }
 
+/// The route rows a link reads: the walked files' table, and the rows built
+/// from the declarations of each file the editor's check left out
+/// ([`crate::check`]'s declaration pass). `nvs check` leaves out no file, so
+/// its `declared` is empty.
+///
+/// The second table is read by the links alone. The whole-table passes,
+/// such as two routes on one path, keep reading the walked files' rows, so
+/// what they report and the keys that keep it are unchanged.
+#[derive(Clone, Copy)]
+pub(crate) struct Rows<'a> {
+    pub(crate) walked: &'a RouteTable,
+    pub(crate) declared: &'a RouteTable,
+}
+
+impl<'a> Rows<'a> {
+    /// The row of the route `handler` declares, from either table.
+    fn handled_by(self, handler: &str) -> Option<&'a crate::routes::Route> {
+        self.walked
+            .handled_by(handler)
+            .or_else(|| self.declared.handled_by(handler))
+    }
+}
+
 /// `rule:routing/link-target-and-params-are-checked`'s compile errors and
 /// `rule:routing/a-leftover-link-key-is-a-query-string`'s one, and the fold that
 /// follows when none of them applies.
@@ -652,23 +675,12 @@ fn folded_as(expr: &Expr, ty: crate::ty::Ty, env: &mut Env<'_>) -> Option<ConstA
 /// Run once, after every file has been walked, so `routes` is the whole
 /// program's table and a name declared in any file resolves from any other.
 ///
-/// The editor's check leaves out a file whose checked output is not current,
-/// and that file's rows are not in `routes`. `left_out` says whether a
-/// handler's class is declared in such a file. A link to it is not checked
-/// at all, because a missing row is no proof that the method has no route.
-/// `nvs check` walks every file, so it checks every link.
-///
 /// Each record it makes is pushed to `records`, which [`resolve_files`]
 /// keeps per file and then writes over the calls.
-#[expect(
-    clippy::too_many_arguments,
-    reason = "the tables a link reads, and the two lists it writes"
-)]
 fn resolve(
-    routes: &RouteTable,
+    routes: Rows<'_>,
     targets: &nvs_hir::LinkTargets,
     sites: &[LinkSite],
-    left_out: &dyn Fn(&str) -> bool,
     reach: &dyn Fn(&str) -> Reach,
     types: &mut Types<'_>,
     records: &mut Vec<(Span, ExprInfo)>,
@@ -692,9 +704,7 @@ fn resolve(
                     routes_key,
                 } => {
                     if served_here && routes.handled_by(&site.handler).is_none() {
-                        if !left_out(&site.handler) {
-                            report_no_route(site, diags);
-                        }
+                        report_no_route(site, diags);
                     } else {
                         report_not_linkable(site, routes_key, diags);
                     }
@@ -715,9 +725,6 @@ fn resolve(
             }
         };
         let Some(row) = row else {
-            if !elsewhere && left_out(&site.handler) {
-                continue;
-            }
             report_no_route(site, diags);
             continue;
         };
@@ -803,10 +810,9 @@ fn resolve(
     reason = "resolve's inputs, and the store that keeps each file's result"
 )]
 pub(crate) fn resolve_files(
-    routes: &RouteTable,
+    routes: Rows<'_>,
     targets: &nvs_hir::LinkTargets,
     sites: &[LinkSite],
-    left_out: &dyn Fn(&str) -> bool,
     reach: &dyn Fn(&str) -> Reach,
     types: &mut Types<'_>,
     kept: Option<&mut crate::partial::KeptLinks>,
@@ -815,16 +821,7 @@ pub(crate) fn resolve_files(
 ) {
     let mut records = Vec::new();
     let Some(kept) = kept else {
-        resolve(
-            routes,
-            targets,
-            sites,
-            left_out,
-            reach,
-            types,
-            &mut records,
-            diags,
-        );
+        resolve(routes, targets, sites, reach, types, &mut records, diags);
         for (span, info) in records {
             exprs.record(span, info);
         }
@@ -840,9 +837,9 @@ pub(crate) fn resolve_files(
             .unwrap_or(rest.len());
         let (own, after) = rest.split_at(run);
         rest = after;
-        let key = read_key(routes, targets, own, left_out, reach, types, graph);
+        let key = read_key(routes, targets, own, reach, types, graph);
         let part = kept.part(file, key, |records, diags| {
-            resolve(routes, targets, own, left_out, reach, types, records, diags);
+            resolve(routes, targets, own, reach, types, records, diags);
         });
         records.extend(part.records.iter().cloned());
         diags.extend(part.diags.iter().cloned());
@@ -856,17 +853,15 @@ pub(crate) fn resolve_files(
 /// where it reads something the hash does not cover.
 ///
 /// Per site it hashes the site itself, with the call recorded at its span, the
-/// route row its handler names or the foreign target, whether the handler's
-/// class is left out, and the handler's signature. Once per check it hashes
-/// the class graph, because a value's type is held to a parameter's type
-/// through it. A value of a class, shape or other type whose assignability
-/// reads the signatures beyond the handler's is not covered, so its file is
-/// resolved on every check.
+/// route row its handler names or the foreign target, and the handler's
+/// signature. Once per check it hashes the class graph, because a value's
+/// type is held to a parameter's type through it. A value of a class, shape
+/// or other type whose assignability reads the signatures beyond the
+/// handler's is not covered, so its file is resolved on every check.
 fn read_key(
-    routes: &RouteTable,
+    routes: Rows<'_>,
     targets: &nvs_hir::LinkTargets,
     sites: &[LinkSite],
-    left_out: &dyn Fn(&str) -> bool,
     reach: &dyn Fn(&str) -> Reach,
     types: &Types<'_>,
     graph: [u64; 2],
@@ -884,7 +879,6 @@ fn read_key(
     key.write(format_args!("{graph:?}"));
     for site in sites {
         key.write(format_args!("{site:?}"));
-        key.write(format_args!("{}", left_out(&site.handler)));
         let reached = reach_of(site, reach);
         if let Reach::Elsewhere(class, _) = &reached {
             key.write(format_args!("{:?}", targets.served_elsewhere(class)));

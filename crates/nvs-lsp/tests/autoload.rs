@@ -274,6 +274,93 @@ fn a_link_to_a_route_of_a_file_the_analysis_left_out_is_not_an_error() {
     assert!(own.contains("Blog\\Index::link"), "{own}");
 }
 
+/// The open `Index`'s analysis of the linking program, with `index` and
+/// `pages` as its class files and `more` as other files under `app/src/`.
+/// `Pages.nvs` is left out of it.
+fn analyse_linking(name: &str, index: &str, pages: &str, more: &[(&str, &str)]) -> Analysed {
+    let dir = temp(name);
+    dir.write("app/public/index.nvs", LINKING_BOOT);
+    dir.write("app/src/Index.nvs", index);
+    dir.write("app/src/Pages.nvs", pages);
+    for (file, text) in more {
+        dir.write(&format!("app/src/{file}"), text);
+    }
+    let mut documents = Documents::new();
+    documents.survey(CheckScope::Workspace, Some(&dir.at("app")));
+    dir.open(&mut documents, "app/src/Index.nvs", index);
+    analyse(&documents, &dir.uri("app/src/Index.nvs")).expect("it is open")
+}
+
+/// `Index` with one method that returns `link`.
+fn index_linking(link: &str) -> String {
+    format!(
+        "<?nvs\nnamespace Blog;\n\nclass Index {{\n    \
+         public function link(): string {{\n        return {link};\n    }}\n}}\n"
+    )
+}
+
+/// A key that names neither a capture nor a `#[Query]` parameter of a route in
+/// a left-out file is reported, as `nvs check` reports it.
+#[test]
+fn a_link_to_a_route_of_a_left_out_file_is_checked_for_its_keys() {
+    let index = index_linking("Core\\Router::url(Pages::show, ['nope' => 1])");
+    let analysed = analyse_linking("left-out-key", &index, LINKING_PAGES, &[]);
+    assert_eq!(codes(&analysed), ["E0759"]);
+}
+
+/// A link to a method of a left-out file that has no route is `E0754`, because
+/// that file's rows are built from its declarations.
+#[test]
+fn a_link_to_a_left_out_method_with_no_route_is_an_error() {
+    let pages = LINKING_PAGES.replace(
+        "\n}\n",
+        "\n\n    public function plain(): string {\n        return 'plain';\n    }\n}\n",
+    );
+    let index = index_linking("Core\\Router::url(Pages::plain)");
+    let analysed = analyse_linking("left-out-no-route", &index, &pages, &[]);
+    assert_eq!(codes(&analysed), ["E0754"]);
+    let message = &analysed
+        .diags
+        .iter()
+        .next()
+        .expect("one diagnostic")
+        .message;
+    assert!(message.contains("Blog\\Pages::plain"), "{message}");
+}
+
+/// The rows of a left-out file are built without walking its bodies: the
+/// analysis checks the open document's bodies alone.
+#[test]
+fn a_left_out_files_route_rows_walk_no_body() {
+    let analysed = analyse_linking("left-out-no-body", LINKING_INDEX, LINKING_PAGES, &[]);
+    assert!(
+        tails(&analysed).contains(&"src/Pages.nvs".to_owned()),
+        "{:?}",
+        tails(&analysed),
+    );
+    assert_eq!(analysed.work.checked, 1);
+}
+
+/// A left-out handler whose helper reads the request body gets no warning in
+/// the open document's analysis: its body is not walked, so its calls are not
+/// known there.
+#[test]
+fn a_left_out_handler_gets_no_helper_read_warning() {
+    let draft = "<?nvs\nnamespace Blog;\n\n#[Core\\Json\\Derive]\nclass Draft {\n    \
+                 public tainted string $title;\n    \
+                 public function constructor(tainted string $title = \"\") {\n        \
+                 $this->title = $title;\n    }\n}\n";
+    let pages = "<?nvs\nnamespace Blog;\n\nclass Pages {\n    \
+                 #[Core\\Route(path: '/drafts', method: Core\\Http\\Method::Post)]\n    \
+                 #[Core\\Access(allow: Core\\Audience::Public)]\n    \
+                 public function create(): void {\n        $this->decode();\n    }\n\n    \
+                 private function decode(): void {\n        \
+                 var $draft = Core\\Request::jsonAs<Draft>();\n    }\n}\n";
+    let index = index_linking("Core\\Router::url(Pages::create)");
+    let analysed = analyse_linking("left-out-helper", &index, pages, &[("Draft.nvs", draft)]);
+    assert_eq!(codes(&analysed), Vec::<&str>::new());
+}
+
 /// Two programs over one source tree, both naming its root: the first in
 /// entry-path order lends, so the answer does not depend on which was found
 /// first.

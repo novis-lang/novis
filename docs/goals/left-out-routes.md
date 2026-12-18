@@ -6,7 +6,7 @@ context: [crates/nvs-types/src/check.rs, crates/nvs-types/src/links.rs, crates/n
 stages:
   - id: 1
     title: "a left-out file's route rows are built from its declarations, and every link to them is checked"
-    status: open
+    status: done
     context: [crates/nvs-types/src/routes.rs, crates/nvs-lsp/tests/autoload.rs]
   - id: 2
     title: "the goal is verified once, and every failure is fixed"
@@ -56,16 +56,22 @@ every file in `left_out` (filled at `check.rs:417`) gets one pass over its top-l
 follows `check_stmts`' namespace and `use` handling (`check.rs:826`) to build each class's `Ctx`, and
 calls `crate::routes::check_class_routes` for each class declaration, and nothing else. It runs with a
 scratch `FileOutput` and a scratch `Diagnostics`, as the `[[restrict]]` replacement jobs already do
-(`check.rs:383`). Only the scratch output's `routes` are absorbed into the table, and the scratch
+(`check.rs:383`). Only the scratch output's `routes` are kept, and the scratch
 diagnostics are dropped: they belong to a file the editor does not show, and that file's own analysis
-reports them. Nothing of the pass is stored in the `CheckCache`. If a shared helper is cleaner than a
-second namespace walk, the session factors one out of `check_stmts`. Either way, no method body is
-walked.
+reports them. Nothing of the pass is stored in the `CheckCache`. No method body is walked. Built as
+`declared_routes` and `declare_routes` in `check.rs`, a second namespace walk of a dozen lines.
 
-**The skip goes.** With every left-out file's rows in the table, the `left_out` closure in
-`links::resolve` has nothing left to guard. It is removed, with `declared_left_out` in `after_walk` and
-the `left_out` parameter of `after_walk`. The set itself stays in `check_files`, because the
-declaration pass reads it. The paragraph `b5a2d79550` added to `crates/nvs-lsp/src/session.rs:38` is
+**The declared rows are a table of their own, read by the links alone** (decided in stage 1). They
+go into a second `RouteTable`, and `links::Rows { walked, declared }` looks a handler up in both. The
+whole-table passes (`check_table`, `check_responders`, `check_helper_reads`) keep reading the walked
+rows only. Absorbing the rows into `routes` would have changed what those passes report in the editor,
+while their kept fold is keyed by the walked files' stamps alone, so a replay could go stale. The
+separate table keeps both exact and costs one empty table in `nvs check`.
+
+**The skip goes.** With every left-out file's rows in the declared table, the `left_out` closure in
+`links::resolve` has nothing left to guard. It is removed, with `declared_left_out` in `after_walk`.
+`after_walk` keeps its `left_out` parameter, because the codec passes' kept key reads the set. The set
+itself stays in `check_files`, because the declaration pass reads it. The paragraph `b5a2d79550` added to `crates/nvs-lsp/src/session.rs:38` is
 rewritten to say that a left-out file's route rows come from its declarations, and that the other
 whole-table checks still see only the current files.
 
@@ -109,22 +115,23 @@ depends on which files were left out. That is correct once the rows are always p
 
 ### 1. a left-out file's route rows are built from its declarations, and every link to them is checked
 
-- [ ] `crates/nvs-types/src/check.rs:417`: after the walk loop and before `after_walk`, the declaration
-  pass of § *The declaration pass* runs over every file in `left_out`, and its rows are absorbed into
-  `routes`. `rule:routing/link-target-and-params-are-checked`.
-- [ ] `crates/nvs-types/src/links.rs:628` and `crates/nvs-types/src/check.rs:670`: the skip, the
-  closure and `after_walk`'s `left_out` parameter are removed. The doc paragraph above `resolve`
-  (`links.rs:595`) that explains the skip is removed with them.
-- [ ] `crates/nvs-lsp/src/session.rs:38`: the paragraph says what § *The skip goes* says.
-- [ ] `docs/rules/routing/link-target-and-params-are-checked.md`: one sentence that the editor checks
+- [x] `crates/nvs-types/src/check.rs:417`: after the walk loop and before `after_walk`, the declaration
+  pass of § *The declaration pass* runs over every file in `left_out`, and its rows go into the
+  declared table of § *The declared rows are a table of their own*.
+  `rule:routing/link-target-and-params-are-checked`.
+- [x] `crates/nvs-types/src/links.rs:628` and `crates/nvs-types/src/check.rs:670`: the skip and the
+  closure are removed, and `after_walk`'s `left_out` parameter stays for the codec key. The doc
+  paragraph above `resolve` (`links.rs:595`) that explains the skip is removed with them.
+- [x] `crates/nvs-lsp/src/session.rs:38`: the paragraph says what § *The skip goes* says.
+- [x] `docs/rules/routing/link-target-and-params-are-checked.md`: one sentence that the editor checks
   a link to a route in a file it left out the same way, from that file's declarations. Then
   `bun nv rules --check`.
-- [ ] `crates/nvs-lsp/tests/autoload.rs:253`: the existing test stays green unchanged. Four new tests
+- [x] `crates/nvs-lsp/tests/autoload.rs:253`: the existing test stays green unchanged. Four new tests
   beside it, on the same fixture shape (`Blog`, `Index`, `Pages`): a key that names nothing in a link
   to `Pages::show` is E0759; a link to a method of `Pages` with no route is E0754; the analysis's
   `work.checked` is 1; and a left-out handler that calls a body-reading helper gets no
   `W_BODY_READ_IN_HELPER`. Then `cargo test --test autoload` once.
-- [ ] `website/src/data/changes.json:1`: the `fixed` entry of § *Website*, written to AGENTS.md
+- [x] `website/src/data/changes.json:1`: the `fixed` entry of § *Website*, written to AGENTS.md
   § *Text an end user reads*.
 
 ### 2. the goal is verified once, and every failure is fixed
@@ -136,31 +143,25 @@ depends on which files were left out. That is correct once the rows are always p
 
 ### State
 
-Written by the interactive session that fixed the false E0754 in `b5a2d79550`, on 2026-11-25, from a
-user report. Nothing of this goal is built. It moved from a side goal onto the chain on 2026-12-17,
-and the problem is still present: `links::resolve` skips at `crates/nvs-types/src/links.rs:695` and
-`:718`.
+Stage 1 is done and committed. The declaration pass is `declared_routes` and `declare_routes`
+(`crates/nvs-types/src/check.rs:753`, `:773`), run over the left-out files at `check.rs:572`. Its rows
+are a table of their own, which only the links read through `links::Rows`
+(`crates/nvs-types/src/links.rs:657`); § *The declared rows are a table of their own* says why. The
+skip is gone. `after_walk` keeps `left_out` for the codec key. The five tests of the check `rows` pass
+in `crates/nvs-lsp/tests/autoload.rs` (fixture `analyse_linking` at `:280`), from one run of
+`cargo test --test autoload`. Build and `cargo clippy --all-targets -- -D warnings` are green, and so
+is `bun nv rules --check`.
 
-**The line anchors above are from 2026-11-25 and have drifted.** Find each code anchor by its symbol.
-These were re-read on 2026-12-17:
-
-| Goal says | Now |
-|---|---|
-| `check.rs:262` `check_files` | `crates/nvs-types/src/check.rs:268` |
-| `check.rs:417` (`left_out` filled) | `check.rs:447`, `cache.left_out += 1` at `:445` |
-| `check.rs:826` `check_stmts` | `check.rs:1058` |
-| `check.rs:670` `declared_left_out` | `check.rs:867-879`, built in `after_walk` at `:802` |
-| `check.rs:383` (`[[restrict]]` scratch jobs) | `check.rs:390-397` |
-| `links.rs:628`, `:595` (skip and its doc) | `crates/nvs-types/src/links.rs:695`, `:718`; doc about `:655-660`; the parameter runs through `:671`, `:809`, `:822`, `:843`, `:845`, `:869`, `:887` |
-| `routes.rs:940`, `:984`, `:2432`, `:2525` | `check_class_routes` `:1041`, `note_bodies` `:993`, `check_helper_reads` `:2538`, `returns_value` `:2660` |
-| `session.rs:34-38` | `crates/nvs-lsp/src/session.rs:48-53` |
-| `document.rs:1320`, `:921` | lowers only when `left_out() == 0` at `crates/nvs-lsp/src/document.rs:2345`; `work.checked` declared `:1454`, set `:2327` |
-| `definition.rs:337`, `arguments.rs:202` | `:345`, `:201` |
-| `autoload.rs:253` | `crates/nvs-lsp/tests/autoload.rs:252` |
+The nightly CI failure the sweep named (`start_cost`'s
+`a_cold_code_call_on_a_large_program_stays_within_its_counted_work` on Windows, 4.00 allocations per
+token over 4) ran on `b0e86ef59c`, before `4e44743ab8` raised that bound to 4.1. It needs no change.
 
 ### Next
 
-Stage 1 from its first item. The check `rows` is red until the four new tests exist.
+Stage 2, the close: the build, the five `autoload` tests by name, and
+`bun nv close --goal left-out-routes`, each red fixed. Expect `site --check stale` to ask for a reread
+and restamp of the editor's pages for `tools:editor/nvs-lsp`, and its `about.md`, after the new
+`changes.json` entry. No existing test is expected to go red.
 
 ### Backlog
 

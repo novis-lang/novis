@@ -566,6 +566,15 @@ fn check_files(
         encode_sites.extend(output.encode_sites);
     }
     drop(files_part);
+    // `rule:routing/link-target-and-params-are-checked`: a link may name a route of a file left
+    // out of the fold, so that file's rows are built from its declarations. No body is walked.
+    // The links alone read them (`crate::links::Rows`).
+    let mut declared = crate::routes::RouteTable::default();
+    for file in files {
+        if left_out.contains(&file.src.id()) {
+            declared.absorb(declared_routes(file, &shared, exprs, interner));
+        }
+    }
     after_walk(
         module,
         &signatures,
@@ -575,6 +584,7 @@ fn check_files(
             .as_mut()
             .map(|(_, _, cache)| (&mut cache.tables, &mut cache.links, keys)),
         &links,
+        &declared,
         &left_out,
         &Sites {
             codec: &codec_sites,
@@ -730,6 +740,80 @@ fn walk_file(
     record_locals(script, &mut frame.scope, &mut env);
 }
 
+/// The route rows one file left out of the fold declares, built from its class
+/// declarations alone. No body is walked, so a row has no body reads and its
+/// handler records no calls.
+///
+/// It writes into a scratch output and a scratch `Diagnostics`, and keeps only
+/// the rows. Its diagnostics are the file's own analysis's to report. A file
+/// without `routes` in its features has no rows, as its walk would keep none.
+/// **What it spends:** in the editor, one read of each left-out file's class
+/// attributes and signatures per analysis, and nothing in `nvs check`, which
+/// leaves out no file.
+fn declared_routes(
+    file: &crate::ProgramFile<'_>,
+    shared: &Shared<'_, '_>,
+    exprs: &ExprTypeTable,
+    interner: &mut TypeInterner,
+) -> crate::routes::RouteTable {
+    let mut output = crate::FileOutput::empty(exprs.part());
+    let mut scratch = Diagnostics::new();
+    let mut env = file_env(
+        file.src,
+        file.stmts,
+        shared,
+        &mut output,
+        interner,
+        &mut scratch,
+    );
+    if !file_features(&env).has(nvs_hir::autoload::Feature::Routes) {
+        return crate::routes::RouteTable::default();
+    }
+    let uses = shared.module.use_maps(file.src, file.stmts);
+    declare_routes(file.stmts, &[], &uses, &mut env);
+    drop(env);
+    std::mem::take(&mut output.routes)
+}
+
+/// [`check_stmts`]' namespace and `use` walk, calling
+/// [`crate::routes::check_class_routes`] for each class and nothing else.
+fn declare_routes(
+    stmts: &[Stmt],
+    namespace: &[String],
+    uses: &nvs_hir::UseMaps,
+    env: &mut Env<'_>,
+) {
+    let mut current_ns: std::borrow::Cow<'_, [String]> = std::borrow::Cow::Borrowed(namespace);
+    for stmt in stmts {
+        match &stmt.kind {
+            StmtKind::NamespaceDecl(NamespaceDecl { body, .. }) => {
+                let new_ns = uses.namespace_of(stmt, env.src);
+                match body {
+                    Some(block) => declare_routes(&block.stmts, &new_ns, uses, env),
+                    None => current_ns = new_ns,
+                }
+            }
+            StmtKind::ClassDecl(decl) => {
+                let qname = env
+                    .symbols
+                    .joined_name(&current_ns, span_text(env.src, decl.name.span));
+                let ctx = Ctx {
+                    namespace: &current_ns,
+                    imports: uses.before(stmt),
+                    current_class: Some(&qname),
+                    current_hook: None,
+                    generator_elem: None,
+                    in_constructor: false,
+                    in_anon_fn: false,
+                    in_test_code: false,
+                };
+                crate::routes::check_class_routes(decl, &qname, &ctx, env);
+            }
+            _ => {}
+        }
+    }
+}
+
 /// The checker's state for one source, `src` with its statements `stmts`, writing into `output`.
 fn file_env<'a>(
     src: &'a nvs_diagnostics::SourceFile,
@@ -824,6 +908,7 @@ fn after_walk(
         TableKeys,
     )>,
     links: &[crate::links::LinkSite],
+    declared: &crate::routes::RouteTable,
     left_out: &FxHashSet<nvs_diagnostics::SourceId>,
     sites: &Sites<'_>,
     interner: &mut TypeInterner,
@@ -876,21 +961,14 @@ fn after_walk(
         graph: &module.graph,
         signatures,
     };
-    // Whether the class of a `Class::method` handler is declared in a file
-    // left out of the fold, so its rows are not in the table.
-    let declared_left_out = |handler: &str| {
-        !left_out.is_empty()
-            && handler
-                .rsplit_once("::")
-                .and_then(|(class, _)| module.symbols.get(&QName::parse(class)))
-                .is_some_and(|symbol| left_out.contains(&symbol.decl_span.file))
-    };
     let reach = |handler: &str| crate::links::reach(module, handler);
     crate::links::resolve_files(
-        &routes,
+        crate::links::Rows {
+            walked: &routes,
+            declared,
+        },
         &module.link_targets,
         links,
-        &declared_left_out,
         &reach,
         &mut types,
         kept_links,
