@@ -2757,6 +2757,31 @@ fn class_roster_key(
     )
 }
 
+/// What the roster `roster` of the [`ENUM_INFO`] at `receiver` is kept under.
+///
+/// An enum's description carries its unit's stamp, not a class's, so the
+/// stamp is checked against the unit's descriptions ([`unit_descriptions`])
+/// and the key's unit is that stamp. [`roster_key`] checks a class's own.
+fn enum_roster_key(
+    ctx: &nvs_runtime::Ctx,
+    receiver: *mut nvs_runtime::ObjHeader,
+    roster: u32,
+    member: &str,
+) -> Result<nvs_runtime::RosterKey, Fault> {
+    let stamp = crate::instance::slot(receiver, ENUM_STAMP_SLOT);
+    let unit = unit_descriptions(ctx, stamp, ENUM_INFO_NAME, member)?.stamp();
+    let class = crate::instance::slot(receiver, ENUM_INDEX_SLOT)
+        .as_int()
+        .and_then(|index| u64::try_from(index).ok())
+        .ok_or_else(|| another_unit(ENUM_INFO_NAME, member))?;
+    Ok(nvs_runtime::RosterKey {
+        unit,
+        class,
+        roster,
+        at: 0,
+    })
+}
+
 /// The roster array kept under `key` in this request, or `build`'s array,
 /// kept for every later call — the module doc's § *every description is built
 /// once*. The caller gets one reference either way.
@@ -3961,16 +3986,7 @@ nvs_runtime::nvs_helper! {
     fn nvs_core_reflect_enum_info_cases(ctx, args: [1]) {
         let member = "cases";
         let receiver = crate::instance::receiver(args[0], &ENUM_INFO, member)?;
-        let key = roster_key(
-            ctx,
-            receiver,
-            (ENUM_INDEX_SLOT, ENUM_STAMP_SLOT),
-            None,
-            roster_kind::CASES,
-            0,
-            ENUM_INFO_NAME,
-            member,
-        )?;
+        let key = enum_roster_key(ctx, receiver, roster_kind::CASES, member)?;
         memoized(ctx, key, |ctx| {
             let (_, rows) = enum_rows_of(ctx, args[0], member)?;
             Ok(roster(rows.cases.iter().map(|(name, _)| *name)))
