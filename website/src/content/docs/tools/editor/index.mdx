@@ -538,18 +538,22 @@ The setting `nvs.debugViewer.openIn` chooses what the button does. With `editor`
 opens the panel. With `browser`, it opens your web browser. With `editor`, a second click shows the
 panel that is already open. The editor does not open a second one.
 
-The extension runs `nvs debug list` to find each `nvs debug` that runs. When one of them runs for a
-folder of your workspace, the extension opens it. When several run, a list shows each one with its
-project folder and its address. The one that you opened last in this window is at the top. The
-last item, **Start nvs debug in this workspace**, starts a new one.
+The extension runs `nvs debug list` to find each `nvs debug` that runs. Each `nvs debug` has its
+own viewer. When exactly one `nvs debug` runs for a folder of your workspace, the extension opens
+its viewer. Otherwise a list shows each `nvs debug` with its project folder and its address. The
+viewer that you opened last in this window is at the top of the list. The last item, **Start nvs
+debug in this workspace**, starts a new `nvs debug` for the folders open in this window.
 
 When `nvs debug` is not running, the editor shows a message with two buttons:
 
 - **Start nvs debug** runs `nvs debug` as a task. The panel opens when the viewer has started. If it
   does not start, the terminal of the task shows why.
-- **Paste the viewer's link** asks for the link that `nvs debug` printed, for example in a container.
-  The link contains the token, so the editor keeps it in its secret storage. The list shows it the
-  next time. When the viewer does not accept the token any more, the editor deletes the link.
+- **Paste the viewer's link** shows a text box. Paste the link that `nvs debug` printed into it. Use
+  this when `nvs debug list` cannot find the viewer, for example when it runs in a container.
+
+  The link contains the token that opens the viewer. So the editor keeps the link in its secret
+  storage, a place for passwords that only VS Code reads. The list shows the link the next time.
+  When the token in the link no longer opens the viewer, the editor deletes the link.
 
 In a remote window, such as a WSL or SSH window, VS Code forwards the viewer's port to your
 computer. The extension opens that forwarded address.
@@ -611,7 +615,7 @@ Open the command palette and type **Novis**. These are the commands you use most
 | **Novis: Reveal Secret** | Shows the hidden value under the cursor. |
 | **Novis: Hide Secrets** | Hides every value you revealed again. |
 | **Novis: Download nvs** | Downloads the newest `nvs` that works with this extension. |
-| **Novis: Open Debug Viewer** | Opens the debug viewer where `nvs.debugViewer.openIn` says. **Debug** in the status bar runs it too. |
+| **Novis: Open Debug Viewer** | Opens the debug viewer in a panel of the editor or in your browser. The setting `nvs.debugViewer.openIn` chooses which. **Debug** in the status bar runs this command too. |
 | **Novis: Open Debug Viewer in Browser** | Opens the debug viewer in your web browser. |
 
 **Novis: Download nvs** checks the download against the release's checksum file before it uses

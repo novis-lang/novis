@@ -155,6 +155,15 @@
           "apply": "Boot"
         },
         {
+          "id": "directive:debug.url",
+          "title": "debug.url",
+          "examples": "config/debug-url",
+          "key": "debug.url",
+          "how": "",
+          "settable": [],
+          "apply": "Boot"
+        },
+        {
           "id": "directive:debug.tls_cert_file",
           "title": "debug.tls_cert_file",
           "examples": "config/debug-tls_cert_file",
@@ -1176,6 +1185,32 @@
         "id": "tools:cli/nvs-debug-link",
         "title": "nvs debug link",
         "examples": "tools/cli/nvs-debug-link"
+      },
+      "keys": []
+    },
+    {
+      "area": "cli",
+      "slug": "nvs-debug-list",
+      "url": "/reference/cli/nvs-debug-list/",
+      "title": "nvs debug list",
+      "group": "Commands",
+      "intro": {
+        "id": "tools:cli/nvs-debug-list",
+        "title": "nvs debug list",
+        "examples": "tools/cli/nvs-debug-list"
+      },
+      "keys": []
+    },
+    {
+      "area": "cli",
+      "slug": "nvs-debug-open",
+      "url": "/reference/cli/nvs-debug-open/",
+      "title": "nvs debug open",
+      "group": "Commands",
+      "intro": {
+        "id": "tools:cli/nvs-debug-open",
+        "title": "nvs debug open",
+        "examples": "tools/cli/nvs-debug-open"
       },
       "keys": []
     },

@@ -1263,6 +1263,7 @@ fn sign_in(service: &Service) -> (String, String) {
 
 /// Two services of one person read one token from the developer's folder, so the cookie one of
 /// them set opens the other on its own port.
+// covers: tools:cli/the-debug-viewer
 #[test]
 fn one_token_signs_in_every_local_service_of_the_person() {
     let home = nvs_repo::scratch_private("debug-one-token");
@@ -1284,6 +1285,7 @@ fn one_token_signs_in_every_local_service_of_the_person() {
 
 /// On loopback the cookie is named by its token, lasts 400 days and is set again on each page,
 /// and only on a page.
+// covers: tools:cli/the-debug-viewer
 #[test]
 fn the_loopback_cookie_lasts_and_is_named_by_its_token() {
     let service = Service::start("127.0.0.1:0");
@@ -1313,6 +1315,7 @@ fn the_loopback_cookie_lasts_and_is_named_by_its_token() {
 
 /// A service with another token on loopback, such as a server's viewer reached through a tunnel,
 /// sets a cookie of its own name, and neither cookie opens the other service.
+// covers: tools:cli/the-debug-viewer
 #[test]
 fn a_service_with_another_token_on_loopback_keeps_its_own_cookie() {
     let mine = Service::start_in("127.0.0.1:0", &nvs_repo::scratch_private("debug-mine"));
@@ -1340,6 +1343,7 @@ fn a_service_with_another_token_on_loopback_keeps_its_own_cookie() {
 
 /// On loopback the line `nvs debug` prints has the address and no token, and the next line names
 /// `nvs debug open`. A request without the token is told to run it.
+// covers: tools:cli/nvs-debug
 #[test]
 fn the_loopback_ready_line_has_no_token() {
     let data = nvs_repo::scratch_private("nvsdata");
@@ -1434,6 +1438,7 @@ fn a_new_token_signs_every_browser_out() {
 
 /// An account whose environment names no developer folder, such as a service account, keeps the
 /// data folder's own token.
+// covers: tools:cli/nvs-debug
 #[test]
 fn an_account_with_no_developer_folder_uses_the_data_folder_token() {
     let data = nvs_repo::scratch_private("nvsdata");

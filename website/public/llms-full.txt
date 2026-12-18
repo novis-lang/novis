@@ -66413,12 +66413,12 @@ or warning, and a sign-in to the viewer, for example. So you do not need `--tail
     nvs debug [--listen <address>]
 
 `nvs debug` serves the debug viewer, a page that shows the recorded requests in a browser. It
-prints a link to the page when it starts. Open that link, because it contains a token. The viewer
-opens only in a browser that has the token. Another account on the same computer does not have it,
-so it cannot read your requests. `nvs debug link` prints the same link again. The address is
+prints the address of the page when it starts. Run `nvs debug open` to open the viewer in your
+browser. The viewer opens only in a browser that has the token, a long random text. Another
+account on the same computer does not have it, so it cannot read your requests. The address is
 `127.0.0.1:8137` unless `[debug] listen` or `--listen` sets another one. If that port is in use,
 `nvs debug` stops with an error. It does not pick another port, so a link to the viewer still works
-after a restart.
+after a restart. When another `nvs debug` uses the port, the error names its project.
 
 A list on the left names the pages. The bar at the top has the search box, the live state and the
 theme button. The live state shows *Live* when `nvs serve` started `nvs debug`. It shows *Recording
@@ -66487,12 +66487,18 @@ that opens it in the Novis extension. The Debug page shows the file and line tha
 profile and trace. When the server ran with `[debug] mode = ["coverage"]`, a request's page shows
 which lines of each source file ran, and how often.
 
-The viewer is for you alone. It opens only in a browser that opened the printed link, which
-contains a token. `nvs debug` creates the token once, in `debug/` in the data folder, so the link still works
-after a restart. A page on another site cannot read the viewer. When `listen` is not a loopback
-address, for example in a container, `nvs debug` serves the viewer over HTTPS. It creates a
-certificate for that. Your browser warns about the certificate once. `[debug] tls_cert_file`,
-`tls_key_file` and `token_file` name your own files instead.
+The viewer is for you alone. It opens only in a browser that has your token. Novis creates one
+token for your user account, so every `nvs debug` you run uses the same token. `nvs debug open`
+opens the link with the token once. Then the browser keeps the token in a cookie for 400 days, and
+it is signed in to every `nvs debug` on your computer. A page on another site cannot read the
+viewer.
+
+When `listen` is not a loopback address, for example in a container, `nvs debug` serves the viewer
+over HTTPS. It creates a certificate for that, in `debug/` in the data folder. It prints a link
+that contains the token. Open that link once. Your browser warns about the certificate once. On
+such an address, the browser keeps the token only until you close the browser. `[debug] tls_cert_file`, `tls_key_file` and
+`token_file` name your own files instead. When the browser opens the viewer at another address,
+such as a port that a container publishes, set `[debug] url` to that address.
 
 ### nvs debug to-test
 
@@ -66541,7 +66547,66 @@ command prints a note on standard error when no `nvs debug` runs. It also prints
 note when `[debug] store` is off. Then your server records no request.
 
 The port `0` in `[debug] listen` means that `nvs debug` picks a free port when it starts. This
-command cannot know that port, so it prints an error. Use the link that `nvs debug` printed.
+command cannot know that port, so it prints an error. Use `nvs debug list` instead.
+
+### nvs debug list
+
+    nvs debug list [--json]
+
+`nvs debug list` prints one line for each `nvs debug` that runs for your user account. The line has
+the link to the viewer and the project folder. The link contains the token. The command starts
+nothing.
+
+Each service is tested before it is listed. The command sends one request to it with the token, and
+the service must answer with its own data folder. A service that does not answer within 2 seconds
+is not listed. A service that was stopped or killed is not listed either.
+
+A service in a container is not on this list by itself, because the container has its own folders. When the
+`nvs.toml` of the current folder sets `[debug] url`, the command also tests that address with the
+token in `[debug] token_file`. For an `https` address, the token is sent only when the certificate
+is valid. For an `http` address, the token is sent only when the address is on this computer.
+Otherwise the line says that the address was not tested, and it has no token. This also happens
+without a token file.
+
+| Option | What it does |
+|---|---|
+| `--json` | print one JSON array, with one object for each service |
+
+Each object has these fields:
+
+- `url`: the link to the viewer, with the token.
+- `embed`: the link that an editor shows inside its own window.
+- `project`: the project folder of the service.
+- `data`: the data folder of the service.
+- `source`: `entry` for a service on this computer, `config` for the address in `[debug] url`.
+- `checked`: `true` when the service was tested. When it is `false`, `embed`, `project` and `data`
+  are `null`.
+
+The Novis extension for VS Code runs `nvs debug list --json` to find the viewer it opens.
+
+### nvs debug open
+
+    nvs debug open [--new-token]
+
+`nvs debug open` opens the debug viewer in your default browser and signs the browser in. You do
+this once in each browser. The browser keeps a cookie, so it stays signed in for every `nvs debug`
+you run on this computer.
+
+The command opens the service of the current folder. That is a service listed by `nvs debug list`
+whose project folder is the current folder, or a folder that contains it. When several services
+run and none is for this folder, the command prints their project folders and exits with status
+`1`. When only one service runs, the command opens it. The command opens only a service that
+`nvs debug list` tested.
+
+When no browser can be started, for example over SSH, the command prints the link. The link
+contains the token, so do not share it.
+
+| Option | What it does |
+|---|---|
+| `--new-token` | create a new token, so every browser is signed out; then restart each `nvs debug` |
+
+Use `--new-token` when somebody else may have seen your link. A running `nvs debug` reads the token
+when it starts, so the command lists each running service that you must restart.
 
 ### Profiling
 
@@ -68394,6 +68459,7 @@ the next start (the server chapter, § *What reaches a running server*).
 | `debug.index_age` | at reload |
 | `debug.index_max` | at reload |
 | `debug.listen` | at boot only |
+| `debug.url` | at boot only |
 | `debug.tls_cert_file` | at boot only |
 | `debug.tls_key_file` | at boot only |
 | `debug.token_file` | at boot only |

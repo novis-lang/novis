@@ -4106,8 +4106,12 @@ or fragment, checked where it is written (`nvs_config::viewer::validate`), and u
 cannot see, such as one in a container: when no entry names the URL, `nvs debug list` checks it with
 the token `[debug] token_file` names and lists it with `source: "config"`. An `https` URL is verified
 by the web's certificate authorities or against `[debug] tls_cert_file`, and the token is sent only
-after the certificate verifies. Without a readable token file or a certificate that verifies, the URL
-is listed with `checked: false` and no token. Every check asks `GET /api/service` under the embed
+after the certificate verifies. An `http` URL gets the token only when its host resolves to a
+loopback address: the editor runs `nvs debug list` in any workspace it opens, and a cloned project's
+`nvs.toml` could otherwise send the developer's token in the clear to a host it names. Without a
+readable token file, a certificate that verifies or a loopback `http` host, the URL is listed with
+`checked: false` and no token, and `nvs debug open` opens only a checked row, so it never starts a
+browser on an address nobody checked. Every check asks `GET /api/service` under the embed
 prefix, so it carries the token in its path and needs no cookie. **What it spends:** one string per
 service and one request per `nvs debug list`, nothing on a request path. Declined: a list the editor
 builds by probing ports, because it cannot know a port `[debug] listen` changed or authenticate

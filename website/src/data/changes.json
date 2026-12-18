@@ -22,7 +22,7 @@
       "features": [
         "directive:debug.url"
       ],
-      "text": "`[debug] url` sets the address that your browser uses for the debug viewer. Set it when `nvs debug` runs in a container that publishes its port as another port, or behind a proxy. `nvs debug` prints its link with this address."
+      "text": "`[debug] url` sets the address that your browser uses for the debug viewer. Set it when `nvs debug` runs in a container that publishes its port as another port, or behind a proxy. `nvs debug` and `nvs debug link` print their link with this address."
     },
     {
       "kind": "changed",
@@ -30,14 +30,16 @@
       "features": [
         "tools:cli/the-debug-viewer",
         "tools:cli/nvs-debug",
+        "tools:cli/nvs-debug-link",
         "directive:debug.token_file",
         "directive:debug.listen"
       ],
-      "text": "Novis now creates one debug viewer token for your user account, and every `nvs debug` you run uses it. A browser stays signed in for 400 days, to every `nvs debug` on your computer. On `127.0.0.1`, `nvs debug` prints the address without the token. Run `nvs debug open` once in each browser."
+      "text": "Novis now creates one debug viewer token for your user account, and every `nvs debug` uses it. Run `nvs debug open` once in each browser. The browser then opens every `nvs debug` on your computer for 400 days."
     },
     {
       "kind": "changed",
       "breaking": false,
+      "highlight": true,
       "features": [
         "tools:editor/the-vs-code-extension"
       ],
@@ -1649,6 +1651,34 @@
     "Core\\Xml\\Reader::read": {
       "hash": "f00196230e021cb9",
       "why": "The Rust code and tests now free each value through a handle. No result or error changed."
+    },
+    "directive:debug.keep_temporary": {
+      "hash": "87bfedd4c7a9ae60",
+      "why": "One configuration snapshot test also names the new [debug] url key, so its covered directives' test hash moved. Their behaviour did not change."
+    },
+    "directive:debug.tls_cert_file": {
+      "hash": "f34627094a15eb25",
+      "why": "One configuration snapshot test also names the new [debug] url key, so its covered directives' test hash moved. Their behaviour did not change."
+    },
+    "directive:debug.tls_key_file": {
+      "hash": "13ebb19db0867159",
+      "why": "One configuration snapshot test also names the new [debug] url key, so its covered directives' test hash moved. Their behaviour did not change."
+    },
+    "directive:server.listen": {
+      "hash": "a02fb06438c509f1",
+      "why": "One configuration snapshot test also names the new [debug] url key, so its covered directives' test hash moved. Their behaviour did not change."
+    },
+    "directive:server.socket_mode": {
+      "hash": "4451d5d99a34b7f3",
+      "why": "One configuration snapshot test also names the new [debug] url key, so its covered directives' test hash moved. Their behaviour did not change."
+    },
+    "directive:server.watchdog_margin": {
+      "hash": "15d7eb2be51fa616",
+      "why": "One configuration snapshot test also names the new [debug] url key, so its covered directives' test hash moved. Their behaviour did not change."
+    },
+    "directive:server.workers": {
+      "hash": "566a824122bce412",
+      "why": "One configuration snapshot test also names the new [debug] url key, so its covered directives' test hash moved. Their behaviour did not change."
     },
     "lang:attributes/an-attribute-is-declared-with-the-places-it-may-be-used": {
       "hash": "d2a0181f3baa87f6",

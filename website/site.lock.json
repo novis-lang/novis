@@ -21,10 +21,10 @@
     "directive:debug.inline": "02433dc5e658a22c"
   },
   "docs/examples/config/debug-keep_temporary/about.md": {
-    "directive:debug.keep_temporary": "e82d443c4f03876e"
+    "directive:debug.keep_temporary": "49d7303e6c05c907"
   },
   "docs/examples/config/debug-listen/about.md": {
-    "directive:debug.listen": "3b3492c07b6c9f5d"
+    "directive:debug.listen": "3ea298473a960bca"
   },
   "docs/examples/config/debug-mode/about.md": {
     "directive:debug.mode": "e50c4738d2cd8d20"
@@ -45,13 +45,16 @@
     "directive:debug.store": "58bf39407e549924"
   },
   "docs/examples/config/debug-tls_cert_file/about.md": {
-    "directive:debug.tls_cert_file": "d4afe49b588752fe"
+    "directive:debug.tls_cert_file": "c18ed51e01268e5f"
   },
   "docs/examples/config/debug-tls_key_file/about.md": {
-    "directive:debug.tls_key_file": "b97c887767110760"
+    "directive:debug.tls_key_file": "4bdf1bb336618abf"
   },
   "docs/examples/config/debug-token_file/about.md": {
-    "directive:debug.token_file": "1f93e5e3c06a172a"
+    "directive:debug.token_file": "6526a5494b4f6111"
+  },
+  "docs/examples/config/debug-url/about.md": {
+    "directive:debug.url": "82ddab8f21ea7b2f"
   },
   "docs/examples/config/deferred-deadline/about.md": {
     "directive:deferred.deadline": "7095a031897ed951"
@@ -192,16 +195,16 @@
     "directive:server": "9235c69bffd1328f"
   },
   "docs/examples/config/server-listen/about.md": {
-    "directive:server.listen": "ec7b96bbee3131f6"
+    "directive:server.listen": "1543292350866c1b"
   },
   "docs/examples/config/server-socket_mode/about.md": {
-    "directive:server.socket_mode": "0ba9cc86140205fa"
+    "directive:server.socket_mode": "035eedc8bdeb615c"
   },
   "docs/examples/config/server-watchdog_margin/about.md": {
-    "directive:server.watchdog_margin": "810ea2682745e7b4"
+    "directive:server.watchdog_margin": "a37af16e4144eafc"
   },
   "docs/examples/config/server-workers/about.md": {
-    "directive:server.workers": "ac8b3127e29f9727"
+    "directive:server.workers": "6e056f5a1fc4e282"
   },
   "docs/examples/config/session/about.md": {
     "directive:session": "d7521e8e89ad0b7b"
@@ -4935,10 +4938,16 @@
     "tools:cli/nvs-config-check-and-nvs-config-dump": "f7bd9653f13ddf1b"
   },
   "docs/examples/tools/cli/nvs-debug/about.md": {
-    "tools:cli/nvs-debug": "17653103fb809ea0"
+    "tools:cli/nvs-debug": "f9114641af65dd06"
   },
   "docs/examples/tools/cli/nvs-debug-link/about.md": {
-    "tools:cli/nvs-debug-link": "e68a7fbcfe1059d6"
+    "tools:cli/nvs-debug-link": "925b213c80028a07"
+  },
+  "docs/examples/tools/cli/nvs-debug-list/about.md": {
+    "tools:cli/nvs-debug-list": "772e14444b1a72a1"
+  },
+  "docs/examples/tools/cli/nvs-debug-open/about.md": {
+    "tools:cli/nvs-debug-open": "6dc107aebde7fe4e"
   },
   "docs/examples/tools/cli/nvs-debug-to-test/about.md": {
     "tools:cli/nvs-debug-to-test": "4a070caa1a51b89d"
@@ -4986,7 +4995,7 @@
     "tools:cli/the-compile-cache": "620cf694491e19ba"
   },
   "docs/examples/tools/cli/the-debug-viewer/about.md": {
-    "tools:cli/the-debug-viewer": "24b92ec40b499c38"
+    "tools:cli/the-debug-viewer": "e8d226e2bf1bc53a"
   },
   "docs/examples/tools/config/app-per-application-blocks/about.md": {
     "tools:config/app-per-application-blocks": "3b6a996a5eec7017"
@@ -9557,10 +9566,10 @@
     "directive:debug.inline": "7476c32a408c2acd"
   },
   "help:directive:debug.keep_temporary": {
-    "directive:debug.keep_temporary": "0965ff49b326e74a"
+    "directive:debug.keep_temporary": "75255a240cf871f0"
   },
   "help:directive:debug.listen": {
-    "directive:debug.listen": "05390ce01f48ae83"
+    "directive:debug.listen": "d137b2b927252644"
   },
   "help:directive:debug.mode": {
     "directive:debug.mode": "e11a4c26518256fa"
@@ -9581,13 +9590,16 @@
     "directive:debug.store": "69036f16986a56a4"
   },
   "help:directive:debug.tls_cert_file": {
-    "directive:debug.tls_cert_file": "5bdd929d97fe71be"
+    "directive:debug.tls_cert_file": "42d68fd2c1e2d4b9"
   },
   "help:directive:debug.tls_key_file": {
-    "directive:debug.tls_key_file": "9eb292e6b602579e"
+    "directive:debug.tls_key_file": "c1f7e092863466c0"
   },
   "help:directive:debug.token_file": {
-    "directive:debug.token_file": "042936bc54f9d1e0"
+    "directive:debug.token_file": "b637aa07349f3bc2"
+  },
+  "help:directive:debug.url": {
+    "directive:debug.url": "6f2ee301549d6f67"
   },
   "help:directive:deferred.deadline": {
     "directive:deferred.deadline": "aa9aa7da9c5a6014"
@@ -9728,16 +9740,16 @@
     "directive:server": "d0c00deed4c4968f"
   },
   "help:directive:server.listen": {
-    "directive:server.listen": "863911632d01ec62"
+    "directive:server.listen": "b0a3e845a51d8d6b"
   },
   "help:directive:server.socket_mode": {
-    "directive:server.socket_mode": "7148fea9db99e025"
+    "directive:server.socket_mode": "258b0cc472481edf"
   },
   "help:directive:server.watchdog_margin": {
-    "directive:server.watchdog_margin": "2e0718441ccc1350"
+    "directive:server.watchdog_margin": "2ca65f8f09e9dc69"
   },
   "help:directive:server.workers": {
-    "directive:server.workers": "e5f806aa3fb12a5c"
+    "directive:server.workers": "f13be257c9919a4b"
   },
   "help:directive:session": {
     "directive:session": "a93870ba58b10a83"
@@ -10397,10 +10409,16 @@
     "tools:cli/nvs-config-check-and-nvs-config-dump": "22faed874f4a87f9"
   },
   "help:tools:cli/nvs-debug": {
-    "tools:cli/nvs-debug": "9cf01bf8bc81d7a9"
+    "tools:cli/nvs-debug": "f4de15840d05313e"
   },
   "help:tools:cli/nvs-debug-link": {
-    "tools:cli/nvs-debug-link": "01ce8f4795802d2b"
+    "tools:cli/nvs-debug-link": "d051f4b5ca505e3e"
+  },
+  "help:tools:cli/nvs-debug-list": {
+    "tools:cli/nvs-debug-list": "d9304254490e6f5b"
+  },
+  "help:tools:cli/nvs-debug-open": {
+    "tools:cli/nvs-debug-open": "7b0bac991cf6bab1"
   },
   "help:tools:cli/nvs-debug-to-test": {
     "tools:cli/nvs-debug-to-test": "eda1aa9e435b35fa"
@@ -10448,7 +10466,7 @@
     "tools:cli/the-compile-cache": "474b97bcbe2cd439"
   },
   "help:tools:cli/the-debug-viewer": {
-    "tools:cli/the-debug-viewer": "8f2b6f205ba6770b"
+    "tools:cli/the-debug-viewer": "cb4cd4cfc2371f12"
   },
   "help:tools:config/app-per-application-blocks": {
     "tools:config/app-per-application-blocks": "dfd1d768aa58cf4e"
@@ -11009,10 +11027,12 @@
     "tools:cli/the-compile-cache": "46bb6390b139cac9"
   },
   "tools/debug-viewer/index.mdx": {
-    "tools:cli/nvs-debug": "0b227cc4be35f5cc",
-    "tools:cli/nvs-debug-link": "029beb0ef1a5782a",
+    "tools:cli/nvs-debug": "aed43a51cef2f9d2",
+    "tools:cli/nvs-debug-link": "74b58843ab963f76",
+    "tools:cli/nvs-debug-list": "bd03290e861278e3",
+    "tools:cli/nvs-debug-open": "0d78290d432706bf",
     "tools:cli/nvs-debug-to-test": "580aa3b406024784",
-    "tools:cli/the-debug-viewer": "c0f5a67c06d56faa"
+    "tools:cli/the-debug-viewer": "c49528fc3016b1d8"
   },
   "tools/debugger/index.mdx": {
     "tools:editor/nvs-dap": "e7529dc767e5836e"

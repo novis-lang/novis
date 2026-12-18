@@ -22,7 +22,7 @@ stages:
     context: [editors/vscode/src/binary.ts, editors/vscode/src/tasks.ts, editors/vscode/src/extension.ts, editors/vscode/package.json, editors/vscode/test/host/debugviewer.test.ts, editors/vscode/src/debugpick.ts, crates/nvs-lsp/src/capabilities.rs, docs/rules/ide/the-request-set-is-closed.md]
   - id: 5
     title: "the website and the feature proofs are paid"
-    status: open
+    status: done
     context: [website/src/content/docs/tools/debug-viewer/index.mdx, website/src/content/docs/tools/editor/index.mdx]
   - id: 6
     title: "the goal is verified once, and every failure is fixed"
@@ -276,6 +276,22 @@ lists that address, the error names its project and data folder, and says to sto
 - *Opening the browser by itself when `nvs serve` starts.* A server restarts on every reload, and a
   new tab each time is noise.
 
+**A project's `nvs.toml` cannot send the token away or open a site (stage 5's call).** The editor
+runs `nvs debug list` in any folder it opens, so a cloned project's `[debug] url` is untrusted.
+`nvs debug list` sends the token to an `http` URL only when it resolves to a loopback address, and
+lists any other `http` URL with `checked: false` and no token (`crates/nvs-cli/src/debug/list.rs`,
+`configured`). `nvs debug open` opens only a checked row, and names an unchecked `config` row in its
+error. The attacks under `tests/hostile/tools/cli/nvs-debug-list/` and `nvs-debug-open/` pin it,
+through `nvs_debug_list_sends_no_token_to_an_address_a_project_names` and
+`nvs_debug_open_opens_no_address_a_project_names`. Cost: a developer whose container serves plain
+`http` on another host gets an unchecked row and opens it in the browser.
+
+**The website's changelog (stage 5's call).** The editor's *Open Debug Viewer* entry is a
+`highlight`, because the extension's behaviour hash counts only its three Rust chapter tests and the
+TypeScript picker suite never moves it. The `one-sign-in` tests cover `tools:cli/the-debug-viewer` and
+`tools:cli/nvs-debug`, which they pin. Seven directives whose only move is `snapshot.rs`'s list
+gaining `debug.url` have `unseen` records.
+
 **Lanes.** Stages 1, 2 and 3 share `crates/nvs-cli/src/debug/listen.rs`, `link.rs`, `viewer.rs` and
 `crates/nvs-cli/tests/debug_viewer.rs`, so they run in order. Stage 3's `open` needs stage 1's list.
 Stage 4 needs stage 1's `nvs debug list --json`. The goal touches no file of the goals before it on
@@ -380,17 +396,17 @@ is deleted*.
 
 **Does:** what the goal owes the website and the feature proofs.
 
-- [ ] `website/src/content/docs/tools/debug-viewer/index.mdx:19`: § *Start the viewer* says to run
+- [x] `website/src/content/docs/tools/debug-viewer/index.mdx:19`: § *Start the viewer* says to run
   `nvs debug open` once per browser, that the browser stays signed in, and names `nvs debug list`
   and `--new-token`. The paragraph on the printed link with its token goes. `:545`: a container paragraph says to set `[debug] url` to the address the browser
   uses. Reread and stamp (`bun nv site --stamp`).
-- [ ] `website/src/content/docs/tools/editor/index.mdx:512`: § *The debug viewer in the editor*
+- [x] `website/src/content/docs/tools/editor/index.mdx:512`: § *The debug viewer in the editor*
   names the status bar item, the quick pick and the pasted link. `:595`: the command table. Reread
   and stamp.
-- [ ] `website/src/data/changes.json:1`: `new` entries for `nvs debug list`, `nvs debug open` and
+- [x] `website/src/data/changes.json:1`: `new` entries for `nvs debug list`, `nvs debug open` and
   `[debug] url`, a `changed` entry for the viewer's sign-in, and a `changed` entry for the editor's
   *Open Debug Viewer*.
-- [ ] `bun nv proofs --owed --goal viewer-finds-services` names nothing.
+- [x] `bun nv proofs --owed --goal viewer-finds-services` names nothing.
 
 ### 6. the goal is verified once, and every failure is fixed
 
@@ -401,7 +417,15 @@ is deleted*.
 
 ### State
 
-Stages 1 to 4 are done. The extension finds the service through `nvs debug list --json`
+Stages 1 to 5 are done. Stage 5 kept the WIP commit `25ac5796fa`: its attack tests
+`nvs_debug_list_sends_no_token_to_an_address_a_project_names` and
+`nvs_debug_open_opens_no_address_a_project_names` pass, and clippy is clean. `bun nv proofs --gate
+--goal viewer-finds-services` names nothing, and `bun nv site --check stale changes review prose`
+is green. The newcomer review of the two pages, `changes.json` and the three `about.md` files it
+touched is done and stamped. The older sections of both pages had findings outside this goal
+(spool, ALPN, code lens defined late). They were left as they are.
+
+The extension finds the service through `nvs debug list --json`
 (`editors/vscode/src/debugviewer.ts`, `list`), and `editors/vscode/src/debugpick.ts` chooses the row
 (`choose`, `serves`, `fromLink`, `keyOf`). The `$(pulse) Debug` status bar item, the quick pick, the
 pasted link in `SecretStorage` and its `401` probe are in `debugviewer.ts`. `install` no longer takes
@@ -418,14 +442,12 @@ The nightly `start_cost` failure (`a_cold_code_call_on_a_large_program_stays_wit
 
 ### Next
 
-Stage 5, from `website/src/content/docs/tools/debug-viewer/index.mdx:19` and
-`website/src/content/docs/tools/editor/index.mdx:512`. The editor page names the status bar item, the
-quick pick, *Paste the viewer's link* and that no Novis file needs to be open. It no longer names the
-warning about `[debug] store`. Stage 5 adds `// covers: tools:cli/nvs-debug-list` to the `services`
-and `public-url` tests, and a `covers` line for `nvs debug open` to the `one-sign-in` tests, once
-both are on the roster. `website/src/data/reference.json` and the CLI help pages may list the
-`nvs debug` subcommands, and stage 5 adds `open` there. Stage 6 runs the host tier
-(`npm --prefix editors/vscode run test:host`), the first run of the new host test. No test is expected
-to go red.
+Stage 6, the close (this goal is not the chain's full gate unless the pack says so): `cargo build`,
+`cargo clippy --all-targets -- -D warnings`, `cargo test --test debug_viewer`, `cargo test --test
+handshake the_request_set_has_no_debug_viewer_request`, `npm --prefix editors/vscode run
+test:headless`, then the host tier `npm --prefix editors/vscode run test:host`, the first run of the
+new host test (`editors/vscode/test/host/debugviewer.test.ts`). Then `bun nv close --goal
+viewer-finds-services`, which also checks the `nvs debug list` and `open` help `.out` files against
+the binary. No test is expected to go red.
 
 ### Backlog
