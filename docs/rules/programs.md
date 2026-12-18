@@ -849,8 +849,8 @@ nothing else.
 
 **The bag is a declaration, not an expression.** It is never evaluated at run time, and the compiler
 reads it only in a file reachable through `require` from the entry point. Every value is written
-directly: the path a string literal or a list of string literals, `prefix` a string literal, and each
-feature the literal `true`. A value written any other way is `E_AUTOLOAD_PATH_NOT_WRITTEN_DIRECTLY`,
+directly: the path a string literal or a list of string literals, `prefix` and `routePath` string
+literals, and each feature the literal `true`. A value written any other way is `E_AUTOLOAD_PATH_NOT_WRITTEN_DIRECTLY`,
 reported by the parser, the only place the difference is still visible. The checks on the bag, each
 a compile error at the line:
 
@@ -919,6 +919,51 @@ scan, by name, or as a parent class. A file reached by `require`, and the entry 
 feature, because `require` names the file directly. A site that cannot tell which folder a class came
 from gives it no rows, never every row.
 
+**`routePath` is the template a tool writes a route's path from.** It is a second value key beside
+`prefix`, not a feature, and it changes nothing the program serves:
+
+```nvs
+autoload('../src/Admin', { prefix: 'App\Admin', code: true, routes: true,
+    routePath: '/admin/{namespace}/{class}/{method}/{params}' });
+```
+
+The `E0747` quick fix writes the path of a `#[Route]` that has none by expanding its file's template
+([`routing/a-quick-fix-writes-a-derived-path`](routing.md#routing-a-quick-fix-writes-a-derived-path)), and so do `nvs code fill-paths` and a rename.
+All of them call one expansion, `nvs_hir::route_path`, so two tools never write two strings. The
+grammar: the template starts with `/`, and every segment is a literal route segment or exactly one
+placeholder, never a placeholder inside a literal.
+
+| Placeholder | Expands to |
+|---|---|
+| `{class}` | the declaring class's short name, a trailing `Controller` removed |
+| `{namespace}` | the class's namespace segments below the prefix of the line that gave the template, each its own segment |
+| `{method}` | the method's name, nothing for `index` |
+| `{params}` | one `{name}` per capture parameter, in declaration order |
+
+A name placeholder takes an optional transform: `{class:kebab}` (the default), `{class:snake}` and
+`{class:lower}` (lowercase, no separator). `{params}` takes none. A placeholder that expands to nothing
+removes the `/` before it, and a template that does not place `{params}` gets the captures appended.
+A literal segment is not empty and has no brace, which is all the path grammar asks of fixed text. An
+unknown placeholder or transform, a placeholder inside a literal, a second `{params}`, an empty segment
+and a template not starting with `/` are each `E_AUTOLOAD_ROUTE_PATH_SHAPE` at the key, and its fix
+writes the closest valid template. A class outside the giving line's prefix gets no namespace segments.
+
+A folder with no template, and a file reached by `require`, use `/{class}/{method}/{params}`, the
+derivation the quick fix always wrote. **A template is a value, and values do not add up as features
+do**, so a file takes the template of the **deepest** folder a line with `routePath` reaches. This is
+the one place a deeper line wins over a shallower one. It is safe because the template changes only
+text a tool offers, never what the program serves. Two lines that reach the same folder with different
+templates are `E_AUTOLOAD_ROUTE_PATH_CONFLICT`, naming both lines. The same template written twice, in
+any of its spellings (`{class}` and `{class:kebab}` are one), is one template. `routePath` needs
+`routes` on the folder's added features, checked as a feature that needs `code` is, and is
+`E_AUTOLOAD_ROUTE_PATH_NEEDS_ROUTES` with a fix that adds `routes: true`. A package's line may not
+write it, for the reason it may not write `routes`, and it is `E_PACKAGE_AUTOLOAD_FEATURE` with the
+same fix: delete the key. `nvs check --autoload-map` prints each folder's template.
+
+A template never joins the artifact cache key, because it changes no compiled output. A changed
+template is a changed entry file, which already invalidates what reads it. The editor completes
+`routePath` in the bag, and each placeholder and transform inside its string.
+
 **A scan lists only the folders with `routes`, `commands`, `tests` or `discoverable`**
 ([`programs/classes`](programs.md#programs-classes)). A folder with only `code` or `links` is never listed, so it adds no
 directory to the cache key ([`packaging/autoload-probes-fold-into-the-cache-key`](packaging.md#packaging-autoload-probes-fold-into-the-cache-key)), and a program
@@ -955,7 +1000,8 @@ interfaces the framework owns, rather than on each other's concrete classes, are
 - **Memory:** the effective map is O(prefixes) per host, a few hundred bytes, and each folder adds one
   small feature set. Nothing of it is held per request. A braced segment costs one canonicalization
   while compiling, and a class with an attribute row costs one feature lookup while compiling. Nothing
-  at run time.
+  at run time. A `routePath` costs one parsed template per line that writes one, while compiling, and
+  nothing in the compiled unit.
 
 **Declined:**
 - **A row of keywords after `autoload`** (`autoload routes tests '...'`). Six features in any order and
@@ -1004,6 +1050,15 @@ interfaces the framework owns, rather than on each other's concrete classes, are
 - **Every feature on a package's line.** A package the program requires would add endpoints,
   commands and tests to it, and list its classes to `Core\Program::classes`, with no line of the program
   saying so. The program writes those features for the package's folder itself.
+- **The route path template in `nvs.toml`.** The map is source, not deployment
+  ([`config/nvs-toml-is-not-a-project-manifest`](config.md#config-nvs-toml-is-not-a-project-manifest)), and two deployments would offer two paths.
+- **The template as an editor setting.** Two machines would offer two different paths for one route.
+- **The template on a class attribute.** A class-level prefix is declined in
+  [`routing/route-attribute`](routing.md#routing-route-attribute), and a template on the class is one with more steps.
+- **Templates that add up across lines,** a deeper template appended to a shallower one. A value has
+  no union, and a reader would have to walk every folder above a file to know its path.
+- **Pluralization and suffixes other than `Controller` in `{class}`.** Pluralization is English-only and
+  irregular, and the developer edits the inserted text.
 
 <sub>See also [`programs/no-runtime-autoload`](programs.md#programs-no-runtime-autoload), [`programs/one-declaration-per-autoloaded-file`](programs.md#programs-one-declaration-per-autoloaded-file), [`programs/path-case`](programs.md#programs-path-case).</sub>
 
