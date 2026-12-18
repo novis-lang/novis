@@ -1843,13 +1843,13 @@
   },
   "/reference/config/limits/": {
     "feature": "tools:config/limits-and-limits-hard",
-    "hash": "4c521bb0cb9479bd",
+    "hash": "84afdd6190533853",
     "questions": [
       "How do I limit how much memory a request can use?",
       "Stop a slow request after a few seconds",
       "Let one report route use more memory than the others",
       "Protect my server from a zip bomb",
-      "Limit how many fields and files one upload form can send",
+      "Limit how much one zip archive can write to the disk",
       "Log a warning when a request gets close to its memory limit"
     ]
   },
@@ -19428,12 +19428,13 @@
   },
   "/reference/core/zip/": {
     "feature": "Core\\Zip",
-    "hash": "aa06c56b6175ae72",
+    "hash": "814bcfdbfb702f46",
     "questions": [
       "How do I work with zip files?",
       "Open a zip archive safely",
       "Protect against unsafe paths in uploaded archives",
-      "Handle zip uploads from users"
+      "Handle zip uploads from users",
+      "Read a large file from a zip without loading it into memory"
     ]
   },
   "/reference/core/zip/entries/": {
@@ -19449,25 +19450,47 @@
   },
   "/reference/core/zip/extract/": {
     "feature": "Core\\Zip::extract",
-    "hash": "85749c90ca1a8793",
+    "hash": "7305f35f3a8d2d24",
     "questions": [
       "How do I unzip an archive into a folder?",
       "Unpack all files from a zip upload",
       "Protect against zip bombs when unpacking",
       "Install themes that users upload as zip files",
-      "Unzip an archive sent as the request body",
+      "Unzip a file that is larger than the memory limit",
       "Where can a server unpack a zip without a permission?"
     ]
   },
   "/reference/core/zip/read/": {
     "feature": "Core\\Zip::read",
-    "hash": "e64c61deb46f40f1",
+    "hash": "d7501e390f95fadf",
     "questions": [
       "How do I get one file out of a zip archive?",
       "Read a single file from a zip in memory",
       "Limit the size of a decompressed file",
       "Import text files from an uploaded zip",
-      "Read one file from a zip archive on disk"
+      "Read one file from a zip archive on disk",
+      "Which method do I use for a large file in a zip?"
+    ]
+  },
+  "/reference/core/zip/stream/": {
+    "feature": "Core\\Zip::stream",
+    "hash": "8718b4203c0813f3",
+    "questions": [
+      "How do I read a large file from a zip archive?",
+      "Read one zip file in chunks without loading it into memory",
+      "Save a file from a zip upload to disk",
+      "Compute the SHA-256 checksum of a file inside a zip",
+      "Copy a file from a zip to cloud storage"
+    ]
+  },
+  "/reference/core/zip-chunks/": {
+    "feature": "Core\\Zip\\Chunks",
+    "hash": "d41a8c1a8325ab72",
+    "questions": [
+      "What type does Core\\Zip::stream return?",
+      "Use foreach on the chunks of a file in a zip",
+      "Object for reading a zip file one chunk at a time",
+      "Zip file content that is never fully in memory"
     ]
   },
   "/reference/types/api-keyin/": {

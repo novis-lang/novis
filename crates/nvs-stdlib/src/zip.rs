@@ -712,7 +712,11 @@ impl<'a> Archive<'a> {
     ///
     /// A [`Fault::fatal`] for a walk with no source whose archive is not
     /// `bytes`, which this module never builds.
-    fn lend(holder: &'a Value, ranged: Option<Ranged>, member: &'static str) -> Result<Self, Fault> {
+    fn lend(
+        holder: &'a Value,
+        ranged: Option<Ranged>,
+        member: &'static str,
+    ) -> Result<Self, Fault> {
         let Some(ranged) = ranged else {
             let raw = holder.as_bytes().ok_or_else(|| {
                 Fault::fatal(format!("{member}: a walk lost the source of its archive"))
@@ -3767,7 +3771,11 @@ mod tests {
             assert_ne!(key, 0, "the walk files its decode");
             let (chunks, threw) = drained(&mut ctx, &walk);
             assert_eq!(threw, None, "{name}");
-            assert!(chunks.len() >= 4, "{name} comes in blocks: {}", chunks.len());
+            assert!(
+                chunks.len() >= 4,
+                "{name} comes in blocks: {}",
+                chunks.len()
+            );
             assert!(chunks.iter().all(|chunk| chunk.len() <= BLOCK), "{name}");
             assert_eq!(chunks.concat(), big.as_bytes(), "{name}");
             assert_eq!(walk_key(&walk), 0, "the end clears the key");
@@ -3777,7 +3785,10 @@ mod tests {
                     == Some(nvs_runtime::Tag::Null),
                 "the end frees the archive"
             );
-            assert!(ctx.take_open_reader(key).is_none(), "the end drops the state");
+            assert!(
+                ctx.take_open_reader(key).is_none(),
+                "the end drops the state"
+            );
         }
 
         let (dir, _) = temp_root("stream-file");
@@ -3788,13 +3799,20 @@ mod tests {
             .expect("an entry streams from a file");
         let (chunks, threw) = drained(&mut ctx, &walk);
         assert_eq!(threw, None);
-        assert_eq!(chunks.concat(), big.as_bytes(), "a file streams the same octets");
+        assert_eq!(
+            chunks.concat(),
+            big.as_bytes(),
+            "a file streams the same octets"
+        );
         drop(walk);
         release(&[handle]);
 
         let missing = streaming(&mut ctx, source.get(), "big", u64::MAX, u64::MAX)
             .expect_err("a name is compared whole");
-        assert!(missing.contains("Core\\Zip::stream(): the archive has no entry named"), "{missing}");
+        assert!(
+            missing.contains("Core\\Zip::stream(): the archive has no entry named"),
+            "{missing}"
+        );
     }
 
     /// A bomb stops at the ratio inside the walk, and an entry past the
@@ -3812,7 +3830,10 @@ mod tests {
             .expect("the call decompresses nothing");
         let (chunks, threw) = drained(&mut ctx, &walk);
         let threw = threw.expect("the ratio stops the walk");
-        assert!(threw.contains(&format!("{ratio} times its {input} bytes")), "{threw}");
+        assert!(
+            threw.contains(&format!("{ratio} times its {input} bytes")),
+            "{threw}"
+        );
         assert!(threw.contains("max_decompressed_streamed"), "{threw}");
         assert!(chunks.concat().len() as u64 <= input * ratio);
         assert_eq!(walk_key(&walk), 0, "a failed step ends the walk");
@@ -3821,7 +3842,10 @@ mod tests {
             .expect("the call decompresses nothing");
         let (chunks, threw) = drained(&mut ctx, &walk);
         let threw = threw.expect("the ceiling stops the walk");
-        assert!(threw.contains(&format!("the limit of {} bytes", size - 1)), "{threw}");
+        assert!(
+            threw.contains(&format!("the limit of {} bytes", size - 1)),
+            "{threw}"
+        );
         assert!(threw.contains("max_decompressed_streamed"), "{threw}");
         assert!(chunks.concat().len() < SHEET);
 
@@ -3889,7 +3913,10 @@ mod tests {
 
             let key = walk_key(&walk);
             free_chunks(&mut ctx, walk.get());
-            assert!(ctx.take_open_reader(key).is_none(), "the hook drops the state");
+            assert!(
+                ctx.take_open_reader(key).is_none(),
+                "the hook drops the state"
+            );
         }
         assert!(
             held[0].abs_diff(held[1]) < 1024,

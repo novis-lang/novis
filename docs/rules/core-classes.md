@@ -5992,13 +5992,17 @@ holds its entry and stays for the small one, such as a `config.json`. Two member
 simpler than one member every small read has to join.
 
 **`stream`'s shape.** `Core\Zip::stream(Core\Bytes::Source $archive, string $name, uint $maxBytes,
-uint $maxRatio): Core\Bytes::Chunks` gives the entry as chunks of at most 64 KiB, modelled on
-`Core\Http\Chunks`. `$maxBytes` defaults to the streamed ceiling and `$maxRatio` to the ratio, and
+uint $maxRatio): Core\Zip\Chunks` gives the entry as chunks of at most 64 KiB. `Core\Zip\Chunks` is
+an `Iterable<tainted bytes>`, so it is a `Core\Bytes::Chunks` and every member that reads chunks
+takes it. It is a named class because an `Iterable<T>` return is one, as `Core\Csv\Rows` is, and it
+is its own iterator: each `advance()` decodes one chunk. `extract` runs the same decoder in a loop,
+so the two members share one decode. `$maxBytes` defaults to the streamed ceiling and `$maxRatio` to the ratio, and
 each lowers its half and never raises it. The bound is the one entry's. The whole archive is judged
 by the directory reader before the first chunk, as for every member, so a hostile entry anywhere in
-the archive stops the call before any octet is given. The CRC-32 is checked when the last chunk is
-read, and a mismatch throws `ParseError` from that read. A consumer has seen every earlier chunk by
-then, so a program that needs a file known to be whole calls `extract`.
+the archive stops the call before any octet is given. The CRC-32 is checked when the decoder reaches
+the entry's end, before the last chunk is given, and a mismatch throws `ParseError` from that read. A
+consumer has seen every earlier chunk by then, so a program that needs a file known to be whole calls
+`extract`.
 
 **`extract` never leaves a cut-off file under an entry's name.** A truncated file that looks complete
 is the failure the decompression bound exists to prevent. So each entry is written to
@@ -6022,8 +6026,8 @@ directory, and the directory is what every member judged, so `stream` seeks to t
 directory names.
 
 - **Memory:** per streamed call, one input window of 64 KiB, one output block of 64 KiB and the
-  inflater's state, whatever the entry's size. `stream`'s doc comment carries the measured size of
-  its live object.
+  inflater's state, whatever the entry's size. `Core\Zip\Chunks`' doc comment in `zip.rs` carries
+  the measured size of a live walk, about 175 KiB with the chunk it gives.
 
 **Declined:**
 - **Forward-only reading through the local headers.** A local header can name a different entry,

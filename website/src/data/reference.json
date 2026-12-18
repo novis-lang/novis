@@ -540,6 +540,15 @@
           "apply": "Reload"
         },
         {
+          "id": "directive:limits.max_decompressed_streamed",
+          "title": "limits.max_decompressed_streamed",
+          "examples": "config/limits-max_decompressed_streamed",
+          "key": "limits.max_decompressed_streamed",
+          "how": "",
+          "settable": [],
+          "apply": "Reload"
+        },
+        {
           "id": "directive:limits.max_decompression_ratio",
           "title": "limits.max_decompression_ratio",
           "examples": "config/limits-max_decompression_ratio",

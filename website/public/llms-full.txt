@@ -198,6 +198,7 @@ Conventions the whole file uses:
 | [`Core\Compress\Decompressor`](#core-core-compress-decompressor) |  |
 | [`Core\Mime`](#core-core-mime) |  |
 | [`Core\Zip`](#core-core-zip) |  |
+| [`Core\Zip\Chunks`](#core-core-zip-chunks) |  |
 | [`Core\Http`](#core-core-http) |  |
 | [`Core\Http\Target`](#core-core-http-target) | A URL that `Core\Http::allowUrl` checked, with the addresses it may connect to. Pass it to a `Core\Http\Client` method in place of a URL that came from a user |
 | [`Core\Http\Identity`](#core-core-http-identity) |  |
@@ -54392,13 +54393,14 @@ Returns the IANA media type of `$type`, for a `Content-Type` header or a stored 
 <a id="core-core-zip"></a>
 ### `Core\Zip`
 
-Keywords: entries, read, extract
+Keywords: entries, read, stream, extract
 
 | Member | Signature |
 |---|---|
 | [`Core\Zip::entries`](#core-core-zip-entries) | `entries(Core\Bytes::Source $archive): array<tainted string>` |
 | [`Core\Zip::read`](#core-core-zip-read) | `read(Core\Bytes::Source $archive, string $name, uint $maxBytes = 67108864, uint $maxRatio = 1000): tainted bytes` |
-| [`Core\Zip::extract`](#core-core-zip-extract) | `extract(Core\Bytes::Source $archive, string $destination, uint $maxBytes = 67108864, uint $maxRatio = 1000): uint` |
+| [`Core\Zip::stream`](#core-core-zip-stream) | `stream(Core\Bytes::Source $archive, string $name, uint $maxBytes = 1073741824, uint $maxRatio = 1000): Core\Zip\Chunks` |
+| [`Core\Zip::extract`](#core-core-zip-extract) | `extract(Core\Bytes::Source $archive, string $destination, uint $maxBytes = 1073741824, uint $maxRatio = 1000): uint` |
 
 <a id="core-core-zip-entries"></a>
 #### `Core\Zip::entries`
@@ -54430,32 +54432,60 @@ Returns the decompressed bytes of one entry. **The output has a size limit that 
 |---|---|---|
 | `$archive` | `Core\Bytes::Source` (neutral) | The archive, as `bytes` or any source `entries` takes. It is checked the same way as in `entries`. An unsafe entry anywhere in the archive makes this call throw too, whichever entry you read. |
 | `$name` | `string` (neutral) | The entry to read. It is compared with the names in the archive exactly, and it is never treated as a path. A name that `entries` returned works as it is. |
-| `$maxBytes` | `uint` (default `67108864`) | The largest output this call may produce, in bytes. It can be lower than `[limits] max_decompressed`, but not higher. `0` means zero bytes, not unlimited. |
+| `$maxBytes` | `uint` (default `67108864`) | The largest output this call may produce, in bytes. The value you pass can be lower than `[limits] max_decompressed`, but not higher. `0` means zero bytes, not unlimited. To read an entry larger than `[limits] max_decompressed`, use `Core\Zip::stream`. |
 | `$maxRatio` | `uint` (default `1000`) | The largest output per byte of the compressed entry. This is the second part of the size limit, because a zip bomb is small before it is decompressed. |
 
-**Returns** `tainted bytes` — All the bytes of the entry. The result is never cut short. An entry larger than either limit throws an error. The bytes are `tainted`, like the names, because somebody else wrote the archive.
+**Returns** `tainted bytes` — All the bytes of the entry. The result is never cut short. An entry larger than either limit throws an error. The bytes are `tainted`, because somebody else wrote the archive.
 
-**Throws** `ParseError` — Every case where `entries` throws. It is also thrown when no entry has that name, or the entry uses a compression method this class cannot read. Other causes are a broken compressed stream, a wrong CRC-32, or output above either limit.
+**Throws** `ParseError` — Every case where `entries` throws. It is also thrown when no entry has that name, or the entry uses a compression method this class cannot read. Other causes are a broken compressed stream, a wrong CRC-32, or output above either limit. When the size limit stops the read, the message names `stream`.
+
+<a id="core-core-zip-stream"></a>
+#### `Core\Zip::stream`
+
+```nvs skip
+Core\Zip::stream(Core\Bytes::Source $archive, string $name, uint $maxBytes = 1073741824, uint $maxRatio = 1000): Core\Zip\Chunks
+```
+
+Returns one entry of an archive as chunks of at most 64 KiB. Use it in a `foreach` loop, or pass it to a method that takes chunks, such as `Core\IO::writeStream`. Only one chunk is in memory at a time, so the entry may be larger than the memory limit.
+
+| Parameter | Type | Meaning |
+|---|---|---|
+| `$archive` | `Core\Bytes::Source` (neutral) | The archive, as `bytes` or any source `entries` takes. It is checked the same way as in `entries`, before this call returns. If any entry has an unsafe name, such as `../config.php`, this call throws, whichever entry you read. |
+| `$name` | `string` (neutral) | The entry to read. It is compared with the names in the archive exactly, and it is never treated as a path. A name that `entries` returned works as it is. |
+| `$maxBytes` | `uint` (default `1073741824`) | The largest output of the entry, in bytes. The default is 1 GiB. It can be lower than `[limits] max_decompressed_streamed`, but not higher. `0` means zero bytes, not unlimited. |
+| `$maxRatio` | `uint` (default `1000`) | The largest output per byte of the compressed entry. This is the second part of the size limit, because a zip bomb is small before it is decompressed. |
+
+**Returns** `Core\Zip\Chunks` — The chunks of the entry. Each chunk is decompressed when your loop reads it. The chunks are `tainted bytes`, like the result of `read`, because somebody else wrote the archive.
+
+**Throws** `ParseError` — `stream` throws it in every case where `entries` throws, and when no entry has that name. Your loop throws it when the compressed data is broken. It also throws it when the output passes either limit. The last step of the loop throws it when the CRC-32 checksum of the entry is wrong. Your loop has then received every earlier chunk. Use `extract` when a file must be complete before anybody reads it.
 
 <a id="core-core-zip-extract"></a>
 #### `Core\Zip::extract`
 
 ```nvs skip
-Core\Zip::extract(Core\Bytes::Source $archive, string $destination, uint $maxBytes = 67108864, uint $maxRatio = 1000): uint
+Core\Zip::extract(Core\Bytes::Source $archive, string $destination, uint $maxBytes = 1073741824, uint $maxRatio = 1000): uint
 ```
 
-Writes the entries of an archive under `$destination` and returns how many files it wrote. The whole archive is checked before any byte is written. Each directory is created and then checked to be inside `$destination`, before anything is written into it.
+Writes the entries of an archive under `$destination` and returns how many files it wrote. Every name in the archive is checked before any byte is written. Each directory is created and then checked to be inside `$destination`, before anything is written into it. Each entry is written in blocks of 64 KiB, so an entry may be larger than the memory limit. It is first written to a file whose name ends in `.part`. That file gets the entry's name only when the whole entry is written and correct.
 
 | Parameter | Type | Meaning |
 |---|---|---|
-| `$archive` | `Core\Bytes::Source` (neutral) | The archive, as `bytes` or any source `entries` takes. It is checked the same way as in `entries`. An unsafe entry anywhere in the archive makes this call throw before it writes anything. |
-| `$destination` | `string` (sink) | The directory to write the files to. It is created if it does not exist. The call needs `fs.write` and also `fs.read` for it, because Novis reads the directories above a name to find where it points. |
-| `$maxBytes` | `uint` (default `67108864`) | The largest output this call may produce **for the whole archive**, in bytes. It is not a limit per entry. Many small entries can add up to an attack too. It can be lower than `[limits] max_decompressed`, but not higher. |
+| `$archive` | `Core\Bytes::Source` (neutral) | The archive, as `bytes` or any source `Core\Zip::entries` takes. It is checked the same way as in `Core\Zip::entries`. An unsafe entry anywhere in the archive makes this call throw before it writes anything. |
+| `$destination` | `string` (sink) | The directory to write the files to. It is created if it does not exist. The call needs `fs.write` and `fs.read` for it. `fs.read` is needed because the call checks that each folder it writes into is inside `$destination`. |
+| `$maxBytes` | `uint` (default `1073741824`) | The largest output this call may produce **for the whole archive**, in bytes. It is not a limit per entry. Many small entries can add up to an attack too. The default is 1 GiB. The value you pass can be lower than `[limits] max_decompressed_streamed`, but not higher. |
 | `$maxRatio` | `uint` (default `1000`) | The largest output per byte of a compressed entry. This limit is per entry, because each entry is decompressed on its own. |
 
 **Returns** `uint` — The number of files written. A directory entry is created, but it is not counted. So the number is the number of new files.
 
-**Throws** `ParseError` — Every case where `entries` throws. It is also thrown for a wrong CRC-32, or for output above either limit, per entry or for the whole archive.; `RuntimeError` — `fs.read` or `fs.write` is not granted for the destination. It is also thrown when a directory inside it points outside it. This happens when somebody creates a link while the files are written.; `IOError` — Creating or writing a file failed. A file with the name of an entry may already exist, because `extract` never overwrites a file. Or the disk failed. The safety checks of this class throw a `ParseError` or a `RuntimeError` instead.
+**Throws** `ParseError` — Every case where `Core\Zip::entries` throws. It is also thrown for a wrong CRC-32, or for output above either limit, per entry or for the whole archive. No file is left under the name of the entry that failed, and no `.part` file is left.; `RuntimeError` — `fs.read` or `fs.write` is not granted for the destination. It is also thrown when a directory inside it points outside it. This happens when somebody creates a link while the files are written.; `IOError` — Creating or writing a file failed. A file with the name of an entry may already exist, because `extract` never overwrites a file. Or the disk failed. An unsafe archive throws a `ParseError`, and a missing permission throws a `RuntimeError`. The files of the entries written before the failure stay.
+
+<a id="core-core-zip-chunks"></a>
+### `Core\Zip\Chunks`
+
+Keywords:
+
+| Member | Signature |
+|---|---|
 
 <a id="core-core-http"></a>
 ### `Core\Http`
@@ -64431,7 +64461,7 @@ Keywords: writerOpen, writerStyle, writerSheet, writerRows, writerPart, writerDe
 | [`Novis\Spreadsheet\Engine::writerCell`](#core-novis-spreadsheet-engine-writercell) | `writerCell(Writer $writer, uint $column, uint $row): string` |
 | [`Novis\Spreadsheet\Engine::writerColumn`](#core-novis-spreadsheet-engine-writercolumn) | `writerColumn(Writer $writer, uint $column): string` |
 | [`Novis\Spreadsheet\Engine::writerFinish`](#core-novis-spreadsheet-engine-writerfinish) | `writerFinish(Writer $writer): { data: bytes, rows: array<{ name: string, rows: uint }>, size: uint }` |
-| [`Novis\Spreadsheet\Engine::readerOpen`](#core-novis-spreadsheet-engine-readeropen) | `readerOpen(mixed $source, { maxBytes: ?uint, maxRatio: ?uint } $bound): Reading` |
+| [`Novis\Spreadsheet\Engine::readerOpen`](#core-novis-spreadsheet-engine-readeropen) | `readerOpen(mixed $source, { maxBytes: ?uint, maxRatio: ?uint, maxStreamed: ?uint } $bound): Reading` |
 | [`Novis\Spreadsheet\Engine::readerSheets`](#core-novis-spreadsheet-engine-readersheets) | `readerSheets(Reading $reader, mixed $source): array<{ name: string, position: uint, visibility: Visibility, rows: ?uint, columns: ?uint, kind: SheetKind }>` |
 | [`Novis\Spreadsheet\Engine::readerMacros`](#core-novis-spreadsheet-engine-readermacros) | `readerMacros(Reading $reader, mixed $source): array<string>` |
 | [`Novis\Spreadsheet\Engine::readerMerged`](#core-novis-spreadsheet-engine-readermerged) | `readerMerged(Reading $reader, mixed $source, string $sheet): array<string>` |
@@ -64444,7 +64474,7 @@ Keywords: writerOpen, writerStyle, writerSheet, writerRows, writerPart, writerDe
 | [`Novis\Spreadsheet\Engine::readerEvaluate`](#core-novis-spreadsheet-engine-readerevaluate) | `readerEvaluate(Reading $reader, mixed $source): array<{ cell: string, kind: string, text: string }>` |
 | [`Novis\Spreadsheet\Engine::readerHeader`](#core-novis-spreadsheet-engine-readerheader) | `readerHeader(Reading $reader, mixed $source, { sheet: string, headerRow: ?uint, from: ?uint, limit: ?uint, columns: array<string>, text: array<string>, textAll: bool, formulas: bool, keepEmptyRows: bool, fillMerged: bool, skipHidden: bool, locale: string } $options): array<string>` |
 | [`Novis\Spreadsheet\Engine::readerRows`](#core-novis-spreadsheet-engine-readerrows) | `readerRows(Reading $reader, mixed $source, { sheet: string, headerRow: ?uint, from: ?uint, limit: ?uint, columns: array<string>, text: array<string>, textAll: bool, formulas: bool, keepEmptyRows: bool, fillMerged: bool, skipHidden: bool, locale: string } $options, uint $max): { rows: array<{ number: uint, cells: array<{ column: uint, value: ?ReadValue, formula: ?string, display: ?string }> }>, done: bool }` |
-| [`Novis\Spreadsheet\Engine::templateOpen`](#core-novis-spreadsheet-engine-templateopen) | `templateOpen(mixed $source, { maxBytes: ?uint, maxRatio: ?uint } $bound): Filling` |
+| [`Novis\Spreadsheet\Engine::templateOpen`](#core-novis-spreadsheet-engine-templateopen) | `templateOpen(mixed $source, { maxBytes: ?uint, maxRatio: ?uint, maxStreamed: ?uint } $bound): Filling` |
 | [`Novis\Spreadsheet\Engine::templateSet`](#core-novis-spreadsheet-engine-templateset) | `templateSet(Filling $template, string $address, ?CellValue $value): void` |
 | [`Novis\Spreadsheet\Engine::templateFill`](#core-novis-spreadsheet-engine-templatefill) | `templateFill(Filling $template, array<{ path: string, value: ?CellValue }> $values, array<string> $lists): { data: bytes, lists: array<string> }` |
 | [`Novis\Spreadsheet\Engine::templateItems`](#core-novis-spreadsheet-engine-templateitems) | `templateItems(Filling $template, { name: string, items: array<array<{ path: string, value: ?CellValue }>> } $batch): bytes` |
@@ -64599,15 +64629,15 @@ Finishes the last sheet and the workbook. Returns the last bytes of the file, th
 #### `Novis\Spreadsheet\Engine::readerOpen`
 
 ```nvs skip
-Novis\Spreadsheet\Engine::readerOpen(mixed $source, { maxBytes: ?uint, maxRatio: ?uint } $bound): Reading
+Novis\Spreadsheet\Engine::readerOpen(mixed $source, { maxBytes: ?uint, maxRatio: ?uint, maxStreamed: ?uint } $bound): Reading
 ```
 
-Opens the workbook in `source`, which is `bytes` or an open `Core\IO\File`. This reads the list of sheets and no rows. A part of the file that is kept whole decompresses to at most `maxBytes` bytes, and every part to at most `maxRatio` times its compressed size. The server sets both from `[limits]`.
+Opens the workbook in `source`, which is `bytes` or an open `Core\IO\File`. This reads the list of sheets and no rows. A part of the file that is kept whole decompresses to at most `maxBytes` bytes. A sheet that is read row by row decompresses to at most `maxStreamed` bytes. Every part decompresses to at most `maxRatio` times its compressed size. The server sets all three from `[limits]`.
 
 | Parameter | Type | Meaning |
 |---|---|---|
 | `$source` | `mixed` |  |
-| `$bound` | `{ maxBytes: ?uint, maxRatio: ?uint }` |  |
+| `$bound` | `{ maxBytes: ?uint, maxRatio: ?uint, maxStreamed: ?uint }` |  |
 
 **Returns** `Reading`
 
@@ -64815,7 +64845,7 @@ Returns the next rows of a sheet, at most `max` of them. To get the rows after t
 #### `Novis\Spreadsheet\Engine::templateOpen`
 
 ```nvs skip
-Novis\Spreadsheet\Engine::templateOpen(mixed $source, { maxBytes: ?uint, maxRatio: ?uint } $bound): Filling
+Novis\Spreadsheet\Engine::templateOpen(mixed $source, { maxBytes: ?uint, maxRatio: ?uint, maxStreamed: ?uint } $bound): Filling
 ```
 
 Opens the template in `source`, which is `bytes` or an open `Core\IO\File`. A template is a workbook with placeholders such as `{{name}}` in its cells.
@@ -64823,7 +64853,7 @@ Opens the template in `source`, which is `bytes` or an open `Core\IO\File`. A te
 | Parameter | Type | Meaning |
 |---|---|---|
 | `$source` | `mixed` |  |
-| `$bound` | `{ maxBytes: ?uint, maxRatio: ?uint }` |  |
+| `$bound` | `{ maxBytes: ?uint, maxRatio: ?uint, maxStreamed: ?uint }` |  |
 
 **Returns** `Filling`
 
@@ -68195,11 +68225,12 @@ now 90
 
 ### `[limits]` and `[limits.hard]`
 
-`[limits]` states what a request **starts with**; `[limits.hard]` states the **ceiling** it may
-raise itself to with `Core\Config::set`. When `[limits.hard]` does not set a key, the ceiling is the
-value the request started with. So a program can lower that limit, and it cannot raise it. One
-exception: a command-line run (`nvs run`, a command, `nvs test`) with no `[limits.hard] memory`
-may raise its own `memory` to any value. Server work never goes past `[limits.hard]`.
+`[limits]` sets the limits a request **starts with**. `[limits.hard]` sets the **highest value** a
+request may raise a limit to with `Core\Config::set`. When `[limits.hard]` does not set a key, the
+highest value is the value the request started with. So a program can lower that limit, but it
+cannot raise it. There is one exception. A command-line run (`nvs run`, a command, `nvs test`) with
+no `[limits.hard] memory` may raise its own `memory` to any value. Server work never goes past
+`[limits.hard]`.
 
 When `[limits] memory` is not set, every program may hold 128M. When `[limits] cpu_time` is not
 set, a request, a connection, a scheduled script and a queued job may use 30s of processor time.
@@ -68208,24 +68239,27 @@ set, a request, a connection, a scheduled script and a queued job may use 30s of
 | Key | Unit | Meaning |
 |---|---|---|
 | `memory` | size | the heap a request may hold |
-| `cpu_time` | duration | processor time spent computing, shared by every isolate and task the request spawns; waiting on a database, a socket or a sleep costs none of it |
-| `wall_time` | duration | elapsed time from start to finish, waiting included |
-| `max_tasks` | count | concurrent tasks |
-| `max_output` | size | bytes written to the response |
-| `max_regex_steps` | count | how many steps the backtracking regex tier may spend on one subject before it throws; the linear tier runs under no budget |
+| `cpu_time` | duration | the processor time the request spends computing. Every script and task the request starts uses the same limit. Time spent waiting on a database, a socket or a sleep does not count |
+| `wall_time` | duration | the time from start to finish, waiting included |
+| `max_tasks` | count | how many tasks may run at the same time |
+| `max_output` | size | the bytes written to the response |
+| `max_regex_steps` | count | how many steps a backtracking regular expression may take on one string before it throws an error. A regular expression that Novis runs in linear time has no step limit |
 | `max_multipart_parts` | count | how many parts a multipart form body may have, text fields included (default 1000, ceiling 10000). A body with more parts makes the call that reads the form throw an error |
-| `fatal_reserve_memory` | size | the slice of `memory` kept back for the limit handler (`Core\Fatal::onLimit`); not raisable, no ceiling |
-| `fatal_reserve_time` | duration | the slice of `cpu_time` kept back for the same handler |
-| `max_script_depth` | count | how deep `spawn script` may nest (default 64); not raisable |
-| `max_decompressed` | size | the most one `Core\Compress` or `Core\Zip` decompression may produce (default 64M); not raisable, and `false` does not remove it |
-| `max_decompression_ratio` | count | the other half of the same bound — output per octet of input (default 1000). A call asks for less through its own arguments and never for more |
-| `memory_high_water` | ratio | a share of `memory`, between `0` and `1`. A request whose memory peak reaches that share writes one `Warn` to the log when it ends, naming the peak, the ceiling and the route. Unset, nothing is written; not raisable |
+| `fatal_reserve_memory` | size | the part of `memory` kept for the limit handler (`Core\Fatal::onLimit`). A request cannot raise it, and `[limits.hard]` does not take it |
+| `fatal_reserve_time` | duration | the part of `cpu_time` kept for the same handler |
+| `max_script_depth` | count | how deep `spawn script` may nest (default 64). A request cannot raise it |
+| `max_decompressed` | size | the most bytes one `Core\Compress` or `Core\Zip` decompression may produce when it keeps its output in memory (default 64M). A request cannot raise it, and `false` does not remove it |
+| `max_decompressed_streamed` | size | the most bytes one streamed decompression may produce (default 1G). A streamed decompression writes its output in blocks and does not keep it in memory. `Core\Zip::stream`, `Core\Zip::extract` and the spreadsheet reader for a large sheet use it. It is never below `max_decompressed`. A request cannot raise it, and `false` does not remove it |
+| `max_decompression_ratio` | count | the most bytes of output for each byte of compressed input (default 1000). A call can pass a lower value in its own arguments, but not a higher one |
+| `memory_high_water` | ratio | a part of `memory`, between `0` and `1`. When the memory peak of a request reaches it, one `Warn` record is written to the log when the request ends. The record gives the peak, the limit and the route. When it is not set, nothing is written. A request cannot raise it |
 
 `[limits.hard]` takes only the keys a request may raise: `memory`, `cpu_time`, `wall_time`,
-`max_tasks`, `max_output`, `max_regex_steps` and `max_multipart_parts`. Breaching a limit is **not an exception**: nothing
-in the program can `catch` it. The request is stopped, the handler registered with
-`Core\Fatal::onLimit` runs out of the reserve if there is one, `FATAL: …` is written to standard
-error, and `nvs run` exits `1`. What was already written to standard output stays written.
+`max_tasks`, `max_output`, `max_regex_steps` and `max_multipart_parts`.
+
+A request that passes a limit does **not throw an exception**, so the program cannot `catch` it.
+The request stops. The handler registered with `Core\Fatal::onLimit` runs, using the reserve if
+there is one. `FATAL: …` is written to standard error, and `nvs run` exits with `1`. Output
+already written to standard output stays.
 
 ```toml file=nvs.toml
 [limits]
@@ -68246,22 +68280,24 @@ echo 'never printed', "\n";
 before the cap
 ```
 
-**`cpu_time` and `wall_time` answer different questions.** `wall_time` bounds how long a client
-waits; `cpu_time` bounds how much of the machine one request burns, so a runaway loop is stopped
-while a request parked on a slow query is not. A request cannot compute for longer than it runs, so
-`cpu_time` only ever fires when it is set below `wall_time` — set equal, it never does. A request that needs more — a large
-report — raises its own limit with `Core\Config::set("cpu_time", "40s")`, up to `[limits.hard]`,
-rather than the starting value being raised for every request. The CPU clock is sampled about twice
-a second, so a request may overrun `cpu_time` by up to that much. Linux, macOS and Windows have a
-per-thread CPU clock; on a platform without one `cpu_time` is not enforced at all, and the server
-says so when it starts.
+**`cpu_time` and `wall_time` limit different things.** `wall_time` limits how long a client waits.
+`cpu_time` limits how much processor time one request uses. So a loop that never ends is stopped,
+and a request that waits on a slow query is not. A request cannot compute for longer than it runs.
+So `cpu_time` stops a request only when it is set below `wall_time`. When the two are equal, it
+never does.
+
+A request that needs more time, such as a large report, raises its own limit with
+`Core\Config::set("cpu_time", "40s")`, up to `[limits.hard]`. The starting value stays the same for
+every other request. Novis reads the processor clock about twice a second. So a request may run up
+to half a second past `cpu_time`. Linux, macOS and Windows have a processor clock for each thread.
+On a platform without one, `cpu_time` is not checked at all, and the server says so when it starts.
 
 `memory = false` is no limit. A program with no limit can grow until the machine runs out of
 memory. A program can also lower its own limit with `Core\Config::set("memory", "64M")`.
 
-In this build **`nvs run` enforces `memory` and `cpu_time`**. `wall_time`, `max_tasks` and
-`max_output` are accepted, readable and settable, and a program that exceeds them under `nvs run`
-is not stopped.
+**`nvs run` checks `memory` and `cpu_time`.** It accepts `wall_time`, `max_tasks` and
+`max_output`, and a program can read and set them. A program that passes them under `nvs run` is
+not stopped.
 
 ### `[mode]`
 
@@ -68739,6 +68775,7 @@ the next start (the server chapter, § *What reaches a running server*).
 | `limits.fatal_reserve_time` | at reload |
 | `limits.max_script_depth` | at reload |
 | `limits.max_decompressed` | at reload |
+| `limits.max_decompressed_streamed` | at reload |
 | `limits.max_decompression_ratio` | at reload |
 | `limits.memory_high_water` | at reload |
 | `limits.cancel_on_disconnect` | at reload |
