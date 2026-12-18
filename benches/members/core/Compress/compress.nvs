@@ -1,8 +1,9 @@
 <?nvs
-// Measures compressing one short record. A program meets this every time it
-// puts a value in a cache or writes one to a log that is kept compressed.
+// Measures compressing one short record, at the default level and at level 9.
+// A program meets this every time it puts a value in a cache or writes one to
+// a log that is kept compressed.
 // bench: iterations 256
-// bench: calls 2
+// bench: calls 4
 // bench: complexity linear
 
 class Bench
@@ -10,17 +11,21 @@ class Bench
     public static function run(uint $rounds): uint
     {
         array<bytes> $records = [
-            '{"id":1042,"city":"Berlin","state":"shipped"}' as bytes,
-            '{"id":1043,"city":"Lisbon","state":"packed"}' as bytes,
+            '{"id":1042,"city":"Berlin","state":"returned"}' as bytes,
             '{"id":1044,"city":"Oslo","state":"paid"}' as bytes,
+            '{"id":1045,"city":"Madrid","state":"paid"}' as bytes,
         ];
         uint $total = 0;
         uint $i = 0;
         while ($i < $rounds) {
             // The record of each round is chosen by the round before it, so no
             // round can be left out.
-            bytes $frame = Core\Compress::compress($records[($total % 3) as int], Core\Compress::Codec::Zstd);
+            bytes $record = $records[($total % 3) as int];
+            bytes $frame = Core\Compress::compress($record, Core\Compress::Codec::Zstd);
             $total = $total + Core\Bytes::length($frame);
+            // The same record again, at level 9, the highest level of `Gzip`.
+            bytes $smallest = Core\Compress::compress($record, Core\Compress::Codec::Gzip, 9);
+            $total = $total + Core\Bytes::length($smallest);
             $i = $i + 1;
         }
         return $total;

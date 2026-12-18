@@ -1,25 +1,31 @@
 <?nvs
-// Measures opening a compression stream, adding two pieces and finishing it. A
-// program meets this every time it writes one compressed record from parts it
-// built separately.
+// Measures opening a compression stream, adding two pieces and finishing it, at
+// the default level and at level 9. A program meets this every time it writes
+// one compressed record from parts it built separately.
 // bench: iterations 256
-// bench: calls 5
+// bench: calls 10
 // bench: complexity linear
 
 class Bench
 {
     public static function run(uint $rounds): uint
     {
-        array<string> $cities = ['Berlin', 'Lisbon', 'Oslo'];
+        array<string> $cities = ['Oslo', 'Rome', 'Bern'];
         uint $total = 0;
         uint $i = 0;
         while ($i < $rounds) {
             // The city of each round is chosen by the round before it, so no
             // round can be left out.
+            string $city = $cities[($total % 3) as int];
             var $stream = Core\Compress::compressor(Core\Compress::Codec::Zstd);
             $stream->add('{"id":1042,"city":"');
-            $stream->add($cities[($total % 3) as int]);
+            $stream->add($city);
             $total = $total + Core\Bytes::length($stream->finish());
+            // The same pieces again, at level 9, the highest level of `Gzip`.
+            var $smallest = Core\Compress::compressor(Core\Compress::Codec::Gzip, 9);
+            $smallest->add('{"id":1042,"city":"');
+            $smallest->add($city);
+            $total = $total + Core\Bytes::length($smallest->finish());
             $i = $i + 1;
         }
         return $total;

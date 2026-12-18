@@ -1,0 +1,98 @@
+<?nvs
+// Attack: a program opens many zip writers, adds files, and never calls `finish`.
+// No temporary file and no half-written archive should be left in the folder.
+// hostile: timeout-ms 30000
+
+class Attack
+{
+    // Opens a writer, adds three files, and returns without calling `finish`.
+    public static function abandon(string $path, bytes $data): void
+    {
+        Core\Zip\Writer $zip = Core\Zip::createForFile($path);
+        $zip->add('one.bin', $data);
+        $zip->add('two.bin', $data);
+        $zip->add('three.bin', $data);
+    }
+
+    // Opens a writer, adds a file, and then adds a name that is not allowed.
+    public static function refused(string $path, bytes $data): void
+    {
+        Core\Zip\Writer $zip = Core\Zip::createForFile($path);
+        $zip->add('good.bin', $data);
+        $zip->add('../escape.bin', $data);
+    }
+
+    // Opens `$count` writers, adds one file to each, and returns all of them.
+    public static function openMany(string $folder, uint $count, bytes $data): array<Core\Zip\Writer>
+    {
+        array<Core\Zip\Writer> $open = [];
+        uint $i = 0;
+        while ($i < $count) {
+            Core\Zip\Writer $zip = Core\Zip::createForFile(Core\Path::join($folder, 'open-' . $i . '.zip'));
+            $zip->add('row.bin', $data);
+            $open[] = $zip;
+            $i = $i + 1;
+        }
+        return $open;
+    }
+
+    // Prints how many files are in the folder.
+    public static function count(string $step, string $folder): void
+    {
+        echo $step, ': ', Core\Arr::count(Core\IO::list($folder)), " files in the folder\n";
+    }
+}
+
+string $folder = Core\IO::createTemporaryDirectory();
+bytes $data = Core\Bytes::fill(65536, 7);
+
+// 1. A thousand writers, each in a function that returns without `finish`.
+uint $i = 0;
+while ($i < 1000) {
+    Attack::abandon(Core\Path::join($folder, 'archive-' . $i . '.zip'), $data);
+    $i = $i + 1;
+}
+Attack::count('step 1', $folder);
+
+// 2. One variable gets a new writer 500 times. Each old writer is dropped unfinished.
+Core\Zip\Writer $zip = Core\Zip::createForFile(Core\Path::join($folder, 'reused.zip'));
+$i = 0;
+while ($i < 500) {
+    $zip->add('row.bin', $data);
+    $zip = Core\Zip::createForFile(Core\Path::join($folder, 'reused-' . $i . '.zip'));
+    $i = $i + 1;
+}
+$zip = Core\Zip::createForFile(Core\Path::join($folder, 'last.zip'));
+$zip->finish();
+Attack::count('step 2', $folder);
+
+// 3. A finished archive, and then a writer to the same path that is never finished.
+//    The first archive must stay as it was.
+string $kept = Core\Path::join($folder, 'kept.zip');
+Core\Zip\Writer $first = Core\Zip::createForFile($kept);
+$first->add('note.txt', 'the first archive' as bytes);
+uint $size = $first->finish();
+Attack::abandon($kept, $data);
+echo 'step 3: ', Core\IO::size($kept) == $size ? 'the first archive is unchanged' : 'the first archive changed', "\n";
+Attack::count('step 3', $folder);
+
+// 4. A writer whose `add` throws on a name, and is then dropped.
+//    The error is caught, so the steps after it still run.
+$i = 0;
+while ($i < 200) {
+    try {
+        Attack::refused(Core\Path::join($folder, 'bad-' . $i . '.zip'), $data);
+    } catch (RuntimeError $refused) {
+    }
+    $i = $i + 1;
+}
+Attack::count('step 4', $folder);
+
+// 5. Two hundred writers kept in an array, and then the array is emptied.
+array<Core\Zip\Writer> $open = Attack::openMany($folder, 200, $data);
+echo 'step 5: ', Core\Arr::count(Core\IO::list($folder)), " files while the writers are open\n";
+$open = [];
+Attack::count('step 5', $folder);
+foreach (Core\IO::list($folder) as string $name) {
+    echo $name, "\n";
+}

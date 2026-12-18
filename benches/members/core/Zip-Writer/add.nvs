@@ -1,0 +1,31 @@
+<?nvs
+// Measures adding one small file to a zip archive, as a program does for each file of an export.
+// bench: iterations 256
+// bench: complexity linear
+
+class Bench
+{
+    public static function run(uint $rounds): uint
+    {
+        array<bytes> $texts = [
+            Core\Bytes::repeat('name;city' as bytes, 3),
+            Core\Bytes::repeat('Berlin;Oslo' as bytes, 6),
+            Core\Bytes::repeat('<p>Hi</p>' as bytes, 10),
+        ];
+        string $path = Core\Path::join(Core\IO::createTemporaryDirectory(), 'bench.zip');
+        Core\Zip\Writer $zip = Core\Zip::createForFile($path);
+        uint $total = 0;
+        uint $i = 0;
+        while ($i < $rounds) {
+            // The total so far picks the next file, so each round needs the result of the one before.
+            bytes $text = $texts[(($total + $i) % 3) as int];
+            $zip->add('f' . $i . '.txt', $text);
+            $total = $total + Core\Bytes::length($text);
+            $i = $i + 1;
+        }
+        $zip->finish();
+        return $total;
+    }
+}
+
+echo Bench::run(256), "\n";

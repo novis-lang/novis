@@ -1,15 +1,22 @@
 Makes data smaller by compressing it, in one of five widely used formats.
 
 The data can be a `string`, `bytes`, an open file, an uploaded file, `Core\Request::bodyStream()`,
-or a list or loop that gives `bytes` pieces. A file is read from its first byte, one piece at a time.
-So you pass a large file directly, and it is never in memory as a whole.
+or a list or loop that gives `bytes` pieces. A file is read one piece at a time, so it is never in
+memory as a whole.
 
-You choose the format with `Core\Compress::Codec`. `Core\Compress::Codec::Gzip` is the one to pick
-when the result is sent over a network, because every browser and every server understands it.
-`Zlib`, `Deflate`, `Brotli` and `Zstd` are the other four. The result is a block of `bytes`, not
-text. `Core\Compress::decompress` reads it back, and you pass it the same format. A format name
-that does not exist does not compile.
+You choose the format with `Core\Compress::Codec`. Pick `Gzip` when the result is sent over a
+network, because every browser understands it. The result is `bytes`, and
+`Core\Compress::decompress` reads it back with the same format.
 
-**Good to know:** compressing a very short value can make it longer, because every format writes a
-small header first. For data your program makes one piece at a time, use
-`Core\Compress::compressor`.
+`$level` sets the compression level. A higher level is slower and gives fewer bytes. Each format
+uses the numbers of its own command-line tool, such as `gzip -9`. `null` uses the default:
+
+| Format | Levels | Default |
+|---|---|---|
+| `Gzip`, `Zlib`, `Deflate` | `0` to `9` | `6` |
+| `Brotli` | `0` to `11` | `5` |
+| `Zstd` | `1` only | `1` |
+
+A level outside its range throws a `RuntimeError` that names the range.
+
+**Good to know:** a very short value can get longer, because every format writes a small header.

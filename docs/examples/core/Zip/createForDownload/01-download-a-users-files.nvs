@@ -1,0 +1,30 @@
+<?nvs
+// Shows how to send every file in a user's folder as one zip download.
+use Core\Http\Method;
+
+if (Core\Env::context() == Core\Env::Context::Request) {
+    // A real server already has this folder. The example writes two files first, so that it has files to send.
+    string $folder = Core\IO::createTemporaryDirectory();
+    Core\IO::write(Core\Path::join($folder, 'cv.txt'), "Ada Lovelace, mathematician\n");
+    Core\IO::write(Core\Path::join($folder, 'notes.txt'), Core\Str::repeat("Meeting at 10:00\n", 200));
+
+    // The headers are sent here. The browser saves the download as `Ada's files.zip`.
+    Core\Zip\Writer $zip = Core\Zip::createForDownload("Ada's files.zip");
+
+    // `add` reads each open file in chunks, so a large file never has to fit in memory.
+    foreach (Core\IO::list($folder) as string $name) {
+        Core\IO\File $file = Core\IO::open(Core\Path::join($folder, $name), Core\IO::FileMode::Read);
+        $zip->add('documents/' . $name, $file);
+        $file->close();
+    }
+    $zip->finish();
+    return;
+}
+
+// This part plays the browser. It prints the headers and the files in the archive.
+var $download = Core\Test::request(Method::Get, '/account/files');
+echo $download->status(), ' ', $download->header('Content-Type') ?? 'none', "\n";
+echo $download->header('Content-Disposition') ?? 'none', "\n";
+foreach (Core\Zip::entries($download->bytes()) as tainted string $entry) {
+    echo $entry, "\n";
+}

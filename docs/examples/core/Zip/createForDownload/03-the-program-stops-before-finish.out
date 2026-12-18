@@ -1,0 +1,3 @@
+200 application/zip
+79 bytes arrived
+ParseError: Core\Zip: not a well-formed zip archive: it has no end-of-central-directory record.

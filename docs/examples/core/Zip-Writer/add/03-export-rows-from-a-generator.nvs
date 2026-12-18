@@ -1,0 +1,29 @@
+<?nvs
+// Shows how to write a CSV export into an archive one row at a time.
+
+class Export
+{
+    // This generator gives the CSV file in chunks: the header line first,
+    // then one line for each order.
+    public static function rows(uint $count): Iterator<bytes>
+    {
+        yield "order,total\n" as bytes;
+        uint $n = 1;
+        while ($n <= $count) {
+            yield ($n . ',' . ($n * 3) . "\n") as bytes;
+            $n = $n + 1;
+        }
+    }
+}
+
+string $path = Core\Path::join(Core\IO::createTemporaryDirectory(), 'export.zip');
+Core\Zip\Writer $zip = Core\Zip::createForFile($path);
+
+// `add` reads the generator to its end and writes each chunk at once.
+// The last argument, `9`, gives this file the smallest size.
+$zip->add('orders.csv', Export::rows(1000), 9);
+$zip->finish();
+
+// The file has the header line and 1000 order lines. This prints 1001.
+tainted string $csv = Core\Zip::read(Core\IO::readBytes($path), 'orders.csv') as string;
+echo Core\Arr::count(Core\Str::split(Core\Str::trim($csv), "\n")), "\n";

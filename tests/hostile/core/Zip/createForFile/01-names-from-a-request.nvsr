@@ -1,0 +1,8 @@
+--METHOD--
+GET
+--PATH--
+/export
+--QUERY--
+safe=orders%2F2024.csv&up=..%2Fconfig.php&deep=orders%2F..%2F..%2Fconfig.php&root=%2Fetc%2Fpasswd&drive=C%3A%2FWindows%2Fwin.ini&back=orders%5C..%5Cconfig.php&again=orders%2F2024.csv&folder=orders%2F&empty=&dot=.%2Forders%2F2024.csv&nul=orders%2F2024.csv%00.php&second=orders%2F2025.csv
+--HEADERS--
+host: example.com

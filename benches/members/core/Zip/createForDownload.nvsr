@@ -1,0 +1,6 @@
+--METHOD--
+GET
+--PATH--
+/invoice.zip
+--HEADERS--
+host: example.com

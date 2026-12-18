@@ -1,0 +1,29 @@
+<?nvs
+// Shows how to put every file of a folder into a zip archive file.
+
+// The program writes three small reports first, so that it has a folder to pack.
+string $reports = Core\IO::createTemporaryDirectory();
+Core\IO::write(Core\Path::join($reports, 'january.csv'), "day,sales\n1,120\n2,95\n");
+Core\IO::write(Core\Path::join($reports, 'february.csv'), "day,sales\n1,130\n2,101\n");
+Core\IO::write(Core\Path::join($reports, 'notes.txt'), "Sales went up in February.\n");
+
+// `Core\Zip::createForFile` starts the archive. Nothing is in it yet.
+string $path = Core\Path::join(Core\IO::createTemporaryDirectory(), 'reports.zip');
+Core\Zip\Writer $zip = Core\Zip::createForFile($path);
+
+// `add` reads each open file and writes it into the folder `reports/` of the archive.
+array<string> $names = Core\Arr::sort(Core\IO::list($reports));
+foreach ($names as string $name) {
+    Core\IO\File $file = Core\IO::open(Core\Path::join($reports, $name), Core\IO::FileMode::Read);
+    $zip->add('reports/' . $name, $file);
+    $file->close();
+}
+
+// `finish` writes the end of the archive and returns its size in bytes.
+uint $size = $zip->finish();
+echo $size == Core\Bytes::length(Core\IO::readBytes($path)) ? 'finish returned the size of the file' : 'the size differs', "\n";
+
+// The archive lists the three files in the order they were added.
+foreach (Core\Zip::entries(Core\IO::readBytes($path)) as tainted string $entry) {
+    echo $entry, "\n";
+}

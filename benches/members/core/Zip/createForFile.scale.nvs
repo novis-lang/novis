@@ -1,0 +1,25 @@
+<?nvs
+// Measures `Core\Zip::createForFile` on an archive with one compressed file, at growing file sizes.
+// Each round writes a new archive file.
+// bench: start 1024
+// bench: max 16384
+
+class Bench
+{
+    public static function run(uint $size): uint
+    {
+        bytes $data = Core\Bytes::repeat('a' as bytes, $size);
+        string $folder = Core\IO::createTemporaryDirectory();
+        uint $total = 0;
+        uint $i = 0;
+        while ($i < 16) {
+            Core\Zip\Writer $zip = Core\Zip::createForFile(Core\Path::join($folder, 'r' . $i . '-' . $total . '.zip'));
+            $zip->add('notes.txt', $data);
+            $total = $total + $zip->finish();
+            $i = $i + 1;
+        }
+        return $total;
+    }
+}
+
+echo Bench::run(1024), "\n";

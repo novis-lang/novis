@@ -1,0 +1,2 @@
+Core\Zip\Writer::add: the archive is already finished. Create a new writer for another archive.
+1 file in the archive

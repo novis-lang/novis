@@ -1,0 +1,27 @@
+<?nvs
+// Shows how to add files to an archive from `bytes` values.
+
+string $path = Core\Path::join(Core\IO::createTemporaryDirectory(), 'notes.zip');
+Core\Zip\Writer $zip = Core\Zip::createForFile($path);
+
+// Each call adds one file. The name `docs/` puts the second file in a folder.
+$zip->add('readme.txt', 'Open index.html in a browser.' as bytes);
+$zip->add('docs/changes.txt', Core\Str::repeat("Fixed a typo.\n", 100) as bytes);
+
+// The name `../secret.txt` is not allowed, so `add` throws a `RuntimeError`.
+// The writer stays open, and the next file is still added.
+try {
+    $zip->add('../secret.txt', 'hidden' as bytes);
+} catch (RuntimeError $error) {
+    echo "the name ../secret.txt was not added\n";
+}
+$zip->add('index.html', '<h1>Hello</h1>' as bytes);
+$zip->finish();
+
+// The archive lists the three files in the order they were added.
+foreach (Core\Zip::entries(Core\IO::readBytes($path)) as tainted string $name) {
+    echo $name, "\n";
+}
+
+// This prints 1400, the size of `docs/changes.txt` in bytes.
+echo Core\Bytes::length(Core\Zip::read(Core\IO::readBytes($path), 'docs/changes.txt')), "\n";

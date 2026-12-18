@@ -1,0 +1,17 @@
+<?nvs
+// Shows that you cannot add a file to an archive after `finish`.
+
+string $path = Core\Path::join(Core\IO::createTemporaryDirectory(), 'invoices.zip');
+Core\Zip\Writer $zip = Core\Zip::createForFile($path);
+$zip->add('invoice-1042.txt', 'Invoice 1042: 19.90 EUR' as bytes);
+$zip->finish();
+
+// The archive is complete, so `add` throws a `LogicError`.
+try {
+    $zip->add('invoice-1043.txt', 'Invoice 1043: 7.50 EUR' as bytes);
+} catch (LogicError $error) {
+    echo $error->message, "\n";
+}
+
+// The archive still has the one file from before `finish`.
+echo Core\Arr::count(Core\Zip::entries(Core\IO::readBytes($path))), " file in the archive\n";

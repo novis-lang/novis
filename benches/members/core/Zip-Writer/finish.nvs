@@ -1,0 +1,28 @@
+<?nvs
+// Measures finishing a small zip archive of four files, as a program does when it saves an export to disk.
+// bench: iterations 64
+// bench: complexity linear
+
+class Bench
+{
+    public static function run(uint $rounds): uint
+    {
+        string $path = Core\Path::join(Core\IO::createTemporaryDirectory(), 'export.zip');
+        array<bytes> $rows = ['1042,Berlin' as bytes, '1043,Lisbon' as bytes, '1044,Oslo' as bytes];
+        uint $total = 0;
+        uint $i = 0;
+        while ($i < $rounds) {
+            Core\Zip\Writer $zip = Core\Zip::createForFile($path, 1);
+            // The rows of each round are chosen by the size of the archive before it.
+            $zip->add('a.csv', $rows[($total % 3) as int]);
+            $zip->add('b.csv', $rows[(($total + 1) % 3) as int]);
+            $zip->add('c.csv', $rows[(($total + 2) % 3) as int]);
+            $zip->add('d.csv', $rows[($total % 3) as int]);
+            $total = $total + $zip->finish();
+            $i = $i + 1;
+        }
+        return $total;
+    }
+}
+
+echo Bench::run(64), "\n";

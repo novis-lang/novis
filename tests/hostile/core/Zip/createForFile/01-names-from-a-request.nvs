@@ -1,0 +1,86 @@
+<?nvs
+// Attack: a request sends the names of the files in an archive. The names try to leave the archive's
+// folder, start at a drive or repeat a name. Each one should throw before a byte is written.
+
+class Names
+{
+    // Adds one file with a name from the request. A name that is added stops the program.
+    public static function refuse(Core\Zip\Writer $zip, string $step, tainted string $name): void
+    {
+        try {
+            $zip->add($name, 'secret' as bytes);
+            throw new LogicError($step . ': a name from the request was added');
+        } catch (RuntimeError $notAllowed) {
+        }
+    }
+
+    // Starts an archive, adds one bad name and returns without `finish`.
+    public static function drop(string $path, tainted string $name): void
+    {
+        Core\Zip\Writer $dropped = Core\Zip::createForFile($path);
+        Names::refuse($dropped, 'step 5', $name);
+    }
+
+    // The files of the folder whose name ends with `.part`.
+    public static function parts(string $folder): uint
+    {
+        uint $count = 0;
+        foreach (Core\IO::list($folder) as string $name) {
+            if (Core\Str::endsWith($name, '.part')) {
+                $count = $count + 1;
+            }
+        }
+        return $count;
+    }
+}
+
+string $folder = Core\IO::createTemporaryDirectory();
+string $path = Core\Path::join($folder, 'export.zip');
+Core\Zip\Writer $zip = Core\Zip::createForFile($path);
+tainted string $safe = Core\Request::queryParameter('safe') ?? '';
+$zip->add($safe, 'orders' as bytes);
+
+// 1. Names that climb out of the folder, start with `/` or a drive, or use `\`. Each one throws.
+array<string> $parameters = ['up', 'deep', 'root', 'drive', 'back', 'again', 'folder', 'empty'];
+foreach ($parameters as string $parameter) {
+    Names::refuse($zip, 'step 1 ' . $parameter, Core\Request::queryParameter($parameter) ?? '');
+}
+echo "step 1: done\n";
+
+// 2. A name with 65 folders, and a name longer than a zip archive can store. Both throw.
+Names::refuse($zip, 'step 2 deep', Core\Str::repeat('a/', 65) . 'file.txt');
+Names::refuse($zip, 'step 2 long', Core\Str::repeat('n', 70000));
+echo "step 2: done\n";
+
+// 3. The same name sent again 10000 times. Each one throws, and the writer stays open.
+uint $round = 0;
+while ($round < 10000) {
+    Names::refuse($zip, 'step 3', $safe);
+    $round = $round + 1;
+}
+echo "step 3: done\n";
+
+// 4. The archive has only the two files with an allowed name, and no temporary file is left.
+$zip->add(Core\Request::queryParameter('second') ?? '', 'more orders' as bytes);
+$zip->finish();
+bytes $archive = Core\IO::readBytes($path);
+echo 'step 4: ', Core\Arr::count(Core\Zip::entries($archive)), ' files, ', Names::parts($folder), " temporary files\n";
+
+// 5. A writer that gets a bad name and is never finished. Its temporary file is deleted.
+Names::drop(Core\Path::join($folder, 'dropped.zip'), Core\Request::queryParameter('up') ?? '');
+echo 'step 5: ', Names::parts($folder), ' temporary files, ', Core\IO::exists(Core\Path::join($folder, 'dropped.zip')) ? 'an archive' : 'no archive', "\n";
+
+// 6. A second name for a file already in the archive, such as `./orders/2024.csv`, and a name with a
+// zero byte. Both throw, so the archive unpacks with one file.
+string $twins = Core\Path::join($folder, 'twins.zip');
+Core\Zip\Writer $lookalike = Core\Zip::createForFile($twins);
+$lookalike->add($safe, 'orders' as bytes);
+array<string> $lookalikes = ['dot', 'nul'];
+foreach ($lookalikes as string $parameter) {
+    Names::refuse($lookalike, 'step 6 ' . $parameter, Core\Request::queryParameter($parameter) ?? '');
+}
+$lookalike->finish();
+uint $written = Core\Zip::extract(Core\IO::readBytes($twins), Core\IO::createTemporaryDirectory());
+echo 'step 6: ', $written, " files written\n";
+
+echo "the runtime is still standing\n";

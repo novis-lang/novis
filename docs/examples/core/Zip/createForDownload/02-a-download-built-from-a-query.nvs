@@ -1,0 +1,37 @@
+<?nvs
+// Shows how to name a download and choose its content from the query of the request.
+use Core\Http\Method;
+
+class Orders
+{
+    // This generator gives the CSV file one row at a time, for the orders of one city.
+    // A real program reads the rows from a database.
+    public static function forCity(tainted string $city): Iterator<bytes>
+    {
+        array<array<string>> $orders = [
+            ['1041', 'Berlin', '7.50'],
+            ['1042', 'München', '15.00'],
+            ['1043', 'München', '22.50'],
+        ];
+        yield "order,city,total\n" as bytes;
+        foreach ($orders as array<string> $order) {
+            if ($order[1] == $city) {
+                yield (Core\Str::join($order, ',') . "\n") as bytes;
+            }
+        }
+    }
+}
+
+if (Core\Env::context() == Core\Env::Context::Request) {
+    // The city comes from `?city=`, so it is tainted. A tainted name is allowed in `createForDownload`.
+    tainted string $city = Core\Request::queryParameter('city') ?? '';
+    Core\Zip\Writer $zip = Core\Zip::createForDownload('orders ' . $city . '.zip');
+    $zip->add('orders.csv', Orders::forCity($city));
+    $zip->finish();
+    return;
+}
+
+// `filename` has `_` for each character that is not ASCII. `filename*` has the whole name, encoded as UTF-8.
+var $download = Core\Test::request(Method::Get, '/orders?city=M%C3%BCnchen');
+echo $download->header('Content-Disposition') ?? 'none', "\n";
+echo Core\Zip::read($download->bytes(), 'orders.csv') as string;

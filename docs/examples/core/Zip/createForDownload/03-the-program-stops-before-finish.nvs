@@ -1,0 +1,30 @@
+<?nvs
+// Shows what the browser gets when the program stops before it calls `finish`.
+use Core\Http\Method;
+
+if (Core\Env::context() == Core\Env::Context::Request) {
+    array<string> $reports = ['january.txt' => "Sales: 120\n", 'february.txt' => ''];
+    Core\Zip\Writer $zip = Core\Zip::createForDownload('reports.zip');
+    foreach ($reports as string $name => string $text) {
+        // The second report is empty, so the program returns here. `finish` is never called.
+        if ($text == '') {
+            return;
+        }
+        $zip->add($name, $text as bytes);
+    }
+    $zip->finish();
+    return;
+}
+
+// The headers were already sent, so the status is `200`. The body has the first file but no end.
+var $download = Core\Test::request(Method::Get, '/reports');
+echo $download->status(), ' ', $download->header('Content-Type') ?? 'none', "\n";
+echo Core\Bytes::length($download->bytes()), " bytes arrived\n";
+
+// The archive has no end, so it cannot be opened. `Core\Zip::entries` throws a `ParseError`.
+// The server also writes an error to its log that names `reports.zip`.
+try {
+    Core\Zip::entries($download->bytes());
+} catch (ParseError $error) {
+    echo 'ParseError: ', $error->message, "\n";
+}

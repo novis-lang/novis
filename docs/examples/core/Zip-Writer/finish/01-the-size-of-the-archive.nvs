@@ -1,0 +1,19 @@
+<?nvs
+// Shows what `finish` returns: the size of the finished archive in bytes.
+
+string $folder = Core\IO::createTemporaryDirectory();
+string $path = Core\Path::join($folder, 'report.zip');
+
+Core\Zip\Writer $zip = Core\Zip::createForFile($path);
+$zip->add('report.csv', Core\Str::repeat("2024-05-01,Berlin,42\n", 500) as bytes);
+$zip->add('readme.txt', 'Sales by city, one row a day.' as bytes);
+uint $size = $zip->finish();
+
+// `finish` returns the same number as `Core\IO::size` for the new file.
+echo 'finish returned ', $size, " bytes\n";
+echo 'the file has ', Core\IO::size($path), " bytes\n";
+
+// Only the archive is in the folder. The temporary file was renamed to `report.zip`.
+foreach (Core\IO::list($folder) as string $name) {
+    echo $name, "\n";
+}

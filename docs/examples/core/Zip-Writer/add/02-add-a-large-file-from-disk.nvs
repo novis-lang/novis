@@ -1,0 +1,24 @@
+<?nvs
+// Shows how to add a file from disk without reading all of it into memory.
+
+string $folder = Core\IO::createTemporaryDirectory();
+string $log = Core\Path::join($folder, 'server.log');
+Core\IO::write($log, Core\Str::repeat("GET /index.html 200\n", 50000));
+string $path = Core\Path::join($folder, 'logs.zip');
+
+// `add` reads the open file in chunks and compresses each chunk at once.
+// Only one chunk is in memory at a time.
+Core\Zip\Writer $zip = Core\Zip::createForFile($path);
+Core\IO\File $file = Core\IO::open($log, Core\IO::FileMode::Read);
+$zip->add('logs/server.log', $file);
+$file->close();
+
+// `finish` returns the size of the archive. The log has many equal lines,
+// so the archive is much smaller than the log.
+uint $size = $zip->finish();
+echo 'the log has ', Core\IO::size($log), " bytes\n";
+echo $size < 100000 ? 'the archive is under 100000 bytes' : 'the archive is larger', "\n";
+
+// The file reads back unchanged. This prints `yes`.
+tainted bytes $back = Core\Zip::read(Core\IO::readBytes($path), 'logs/server.log');
+echo Core\Hash::equals($back, Core\IO::readBytes($log)) ? 'yes' : 'no', "\n";

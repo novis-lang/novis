@@ -1,0 +1,5 @@
+Core\Zip\Writer::add: the name "invoices/../../config.php" is not allowed, because it contains a `..` part.
+Core\Zip\Writer::add: the archive already has a file named "invoices/2024-001.pdf".
+added: invoices/2024-002.pdf
+invoices/2024-001.pdf
+invoices/2024-002.pdf

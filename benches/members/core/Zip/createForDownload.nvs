@@ -1,0 +1,25 @@
+<?nvs
+// Sends a zip download with one small file, as a shop does when a customer downloads an invoice.
+// bench: iterations 32
+// bench: complexity constant
+
+class Bench
+{
+    public static function run(uint $rounds): uint
+    {
+        bytes $invoice = "item,price\nTea,4.50\nCups,12.00\n" as bytes;
+        uint $total = 0;
+        uint $i = 0;
+        while ($i < $rounds) {
+            Core\Zip\Writer $zip = Core\Zip::createForDownload('invoice.zip');
+            $zip->add('invoice.csv', $invoice);
+            uint $size = $zip->finish();
+            uint $step = $size > 0 ? 1 : 3;
+            $total = $total + $step;
+            $i = $i + 1;
+        }
+        return $total;
+    }
+}
+
+echo Bench::run(32), "\n";

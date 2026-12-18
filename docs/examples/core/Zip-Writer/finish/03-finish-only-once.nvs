@@ -1,0 +1,18 @@
+<?nvs
+// Shows that `finish` works once for each writer.
+
+string $folder = Core\IO::createTemporaryDirectory();
+Core\Zip\Writer $zip = Core\Zip::createForFile(Core\Path::join($folder, 'backup.zip'));
+$zip->add('settings.json', '{"theme":"dark"}' as bytes);
+echo 'first finish: ', $zip->finish(), " bytes\n";
+
+// A second `finish` throws a `LogicError`. Start a new writer for a new archive.
+try {
+    $zip->finish();
+} catch (LogicError $error) {
+    echo 'second finish: ', $error->message, "\n";
+}
+
+Core\Zip\Writer $next = Core\Zip::createForFile(Core\Path::join($folder, 'backup-2.zip'));
+$next->add('settings.json', '{"theme":"light"}' as bytes);
+echo 'new writer: ', $next->finish(), " bytes\n";

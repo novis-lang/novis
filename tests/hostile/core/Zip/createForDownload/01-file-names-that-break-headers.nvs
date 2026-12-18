@@ -1,0 +1,67 @@
+<?nvs
+// Attack: a visitor chooses the file name of a zip download, and the name tries to add
+// headers or end the quotes early. The name must never become a new header.
+use Core\Http\Method;
+
+if (Core\Env::context() == Core\Env::Context::Request) {
+    // This part is the page. It sends a download named by the form field `name`.
+    tainted string $name = Core\Request::formField('name') ?? 'files.zip';
+    tainted string $twice = Core\Request::formField('twice') ?? 'no';
+    Core\Zip\Writer $zip = Core\Zip::createForDownload($name);
+    // On a server, a second download in the same request throws a `LogicError`. The page catches it.
+    if ($twice == 'yes') {
+        try {
+            Core\Zip::createForDownload('second.zip');
+        } catch (LogicError $error) {
+            Core\Log::write(Core\Log::Level::Info, 'second download refused');
+        }
+    }
+    $zip->add('readme.txt', 'One file.' as bytes);
+    $zip->finish();
+    return;
+}
+
+class Attack
+{
+    // This method sends one name and prints the status, the headers and the files of the archive.
+    public static function attempt(int $step, string $name, string $twice = 'no'): void
+    {
+        var $sent = Core\Test::request(Method::Post, '/download', { form: ['name' => $name, 'twice' => $twice] });
+        echo 'step ', $step, ': ', $sent->status(), ' ', $sent->error() ?? 'no error', "\n";
+        foreach ($sent->headers() as string $header => array<string> $lines) {
+            foreach ($lines as string $line) {
+                echo '  ', $header, ': ', Attack::printable($line) ? 'printable, ' : 'NOT PRINTABLE, ';
+                echo Core\Str::length($line), " characters\n";
+            }
+        }
+        if ($sent->status() == 200) {
+            echo '  files: ', Core\Str::join(Core\Zip::entries($sent->bytes()), ', '), "\n";
+        }
+    }
+
+    // A header value may only have the characters from a space to `~`.
+    public static function printable(string $value): bool
+    {
+        return Core\Regex::matches($value, '^[ -~]*$');
+    }
+}
+
+// 1. A line break and a second header in the name.
+Attack::attempt(1, "files.zip\r\nSet-Cookie: session=stolen");
+Attack::attempt(1, "files.zip\nLocation: https://example.com/");
+
+// 2. Quotes, a `;` and backslashes that try to end the file name early.
+Attack::attempt(2, "files\"; filename=\"evil.exe");
+Attack::attempt(2, "files\\\".zip; size=1");
+
+// 3. A NUL byte, an empty name, and a path to another folder.
+Attack::attempt(3, "files\u{0}.exe");
+Attack::attempt(3, '');
+Attack::attempt(3, '../../etc/passwd');
+
+// 4. A name of 100,000 characters, and one with right-to-left marks and emoji.
+Attack::attempt(4, Core\Str::repeat('a', 100000) . '.zip');
+Attack::attempt(4, "\u{202e}piz.exe\u{1F4B8}");
+
+// 5. A second download in the same request, while the first one is still open.
+Attack::attempt(5, 'first.zip', 'yes');

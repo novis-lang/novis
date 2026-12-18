@@ -1,0 +1,27 @@
+<?nvs
+// Measures adding files to a zip archive, at file sizes from 64 KiB (one chunk) to 1 MiB (sixteen chunks).
+// bench: start 65536
+// bench: max 1048576
+
+class Bench
+{
+    public static function run(uint $size): uint
+    {
+        // The pattern has 8 bytes, so `$content` has `$size` bytes.
+        bytes $content = Core\Bytes::repeat('order 4;' as bytes, $size >> 3);
+        string $path = Core\Path::join(Core\IO::createTemporaryDirectory(), 'bench.zip');
+        Core\Zip\Writer $zip = Core\Zip::createForFile($path);
+        uint $total = 0;
+        uint $i = 0;
+        while ($i < 16) {
+            // Each file is one byte shorter than the one before, and `add` compresses all of its bytes.
+            bytes $file = Core\Bytes::slice($content, $i as int);
+            $zip->add('f' . $i . '.txt', $file);
+            $total = $total + Core\Bytes::length($file);
+            $i = $i + 1;
+        }
+        return $total + $zip->finish();
+    }
+}
+
+echo Bench::run(65536), "\n";
