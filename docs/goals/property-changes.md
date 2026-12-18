@@ -10,7 +10,7 @@ stages:
     context: [crates/nvs-types/src/iter_lib.rs, crates/nvs-ir/src/lower/expr.rs, crates/nvs-ir/src/lower/mod.rs, crates/nvs-runtime/src/object.rs, crates/nvs-codegen/tests/late_init.rs]
   - id: 2
     title: "an element write and an element unset report a change by comparing the element, and copy no array"
-    status: open
+    status: done
     context: [crates/nvs-ir/src/lower/mod.rs, crates/nvs-ir/src/lower/stmt.rs]
   - id: 3
     title: "the rules, the reference, the examples, the feature proofs and the website say so"
@@ -208,17 +208,17 @@ first, and a guard would judge a value after the callee had already used it.
 
 ### 2. an element write and an element unset report a change by comparing the element, and copy no array
 
-- [ ] `crates/nvs-ir/src/lower/mod.rs:4234` and the element-write paths that push `silenced_gets`
+- [x] `crates/nvs-ir/src/lower/mod.rs:4234` and the element-write paths that push `silenced_gets`
   (`mod.rs:4585`): the leaf compares the old element with the new one before its `ArraySet`, and a
   missing key is a change.
-- [ ] `crates/nvs-ir/src/lower/mod.rs:4394`: `write_back_array` takes the result and emits
+- [x] `crates/nvs-ir/src/lower/mod.rs:4394`: `write_back_array` takes the result and emits
   `onPropertyChanged` after `onPropertySet` (`:4524`) only when it is true.
-- [ ] `crates/nvs-ir/src/lower/stmt.rs:1962`, `:2096` and `:2878`: the compound, increment and
+- [x] `crates/nvs-ir/src/lower/stmt.rs:1962`, `:2096` and `:2878`: the compound, increment and
   `unset` paths carry the same result; an `unset` of a missing key is no change.
-- [ ] `check_inout_arg` in `crates/nvs-types/src/expr/args.rs`: a property of a class with a guard or
+- [x] `check_inout_arg` in `crates/nvs-types/src/expr/args.rs`: a property of a class with a guard or
   an observer is refused as an `inout` argument, per § *Standing decisions*, with one test beside
   `crates/nvs-types/tests/by_reference.rs`'s.
-- [ ] The four tests of the check `elements` in `crates/nvs-codegen/tests/property_changes.rs`, the
+- [x] The four tests of the check `elements` in `crates/nvs-codegen/tests/property_changes.rs`, the
   last one counting allocations. Then `cargo test --test property_changes` once.
 
 ### 3. the rules, the reference, the examples, the feature proofs and the website say so
@@ -251,51 +251,52 @@ proofs*.
 
 ### State
 
-Stage 1 is done. A whole write, a hooked write, a promoted store and an erased write call
-`onPropertyChanged` after `onPropertySet` when the value changed, and the nine tests of the check
-`whole` are green in `crates/nvs-codegen/tests/property_changes.rs`. Build, clippy and rustfmt are
-green. No other test ran. A class that gives the method no body gets `E0449`.
+Stages 1 and 2 are done. `fba34a0cb7` has stage 2: an element write compares the old element with the
+new one, an `unset` reports a change only where the key existed, and a property of a class with a guard
+or an observer is refused as an `inout` argument. The build, clippy and rustfmt are green. All 16 tests
+of `crates/nvs-codegen/tests/property_changes.rs` and the 11 of
+`crates/nvs-types/tests/by_reference.rs` pass. No other test ran.
 
-What stage 2 reuses, all in `crates/nvs-ir/src/lower/`:
-- `emit_after_write` (`expr.rs`) emits `onPropertySet` and then `onPropertyChanged` behind a `Ty::Bool`.
-  It holds the receiver and the value across the first call when both exist.
-- `emit_slot_changed` (`expr.rs`) compares two states of a slot, each a value and an optional
-  "has a value" flag. A missing key fits the `before` flag.
-- `emit_value_changed` (`operator.rs`) is the comparison alone, by `ChangeEquality`.
+How it works, in `crates/nvs-ir/src/lower/stmt.rs`:
+- `emit_element_changed` (`:2652`) reads the old element with borrowed reads and gives a `Ty::Bool`.
+  The compare ends in a new block, so `lower_store` reads the root again after it. Without that second
+  read the ownership pass does not lend the array, and every write copies it.
+- `may_contain_a_value_object` (`crates/nvs-types/src/expr/members.rs`) makes the recorded equality
+  cover an array's elements, so an `array<Duration>` element compares by value.
 
-`lower_slot_append` and `lower_element_append` (`stmt.rs`) leave a change-observed property to the
-rewrite. An element write and an element `unset` still call nothing: `write_back_array` ignores
-`change`.
+Found with a probe on this build, and not fixed. Neither comes from this goal's work:
+- **A `PropertyGuard` is skipped for an element write and an element `unset` through a union
+  receiver.** With `Plain|Safe $o`, `$o->hits[0] = 2` and `unset($o->hits[0])` on a guarded `Safe`
+  call no guard. The same two lines on a `Safe $o` call both.
+- **The compiler panics on `inout $o->n` where `$o` is `mixed`** (`crates/nvs-ir/src/lower/call.rs:1560`).
+  The checker should refuse it.
 
-The hooked write now holds the receiver across the hook where a step follows it, so
-`Contact::make()->name = v` is safe. `a_set_hook_is_compared_by_what_it_stored` covers it. The checker
-refuses a `set` hook that does not store on every path, so that test has a hook that stores the old
-value again.
-
-Nightly run `50262283050` (at `b0e86ef59c`) needs no work here. Windows `start_cost`: `4e44743ab8`
-landed later, cut the allocations and set the bound to 4.1, and no test was run to confirm it. macOS
-`zero_growth`: one step, cause unknown, recorded in `release-backlog`'s `### Backlog`.
+Nightly run `50262283050` needs no work here: Windows `start_cost` was bounded again in `4e44743ab8`,
+with no test run to confirm it, and macOS `zero_growth` is in `release-backlog`'s `### Backlog`.
 
 ### Next
 
-Stage 2, in this order. The anchors in the stage's items have drifted, and these are current.
+First the two bugs, one commit each:
 
-- **The equality is the element's, not the property's.** `ChangeCall::equality` is recorded for the
-  property's whole type. Check that `ValueSlots` and `ConstantTime` are still right for one element of
-  an `array<T>`, and note that the element's representation is `elem_ty` (`stmt.rs:2402`).
-- **The compare** goes in `lower_store`'s `Index` arm, after the root is read again behind the guard
-  (`stmt.rs:2446`) and before the retain of the root (`:2458`), so that nothing shares the array when
-  `ArraySet` writes it. An append (`outer_key` is `None`, or a `None` in `inner_keys`) is always a
-  change and reads nothing. A nested write (`emit_write_through`, `:2483`) needs a read of the old leaf
-  that gives "no such key" at any level and copies no row.
-- **The call**: `write_back_array` (`mod.rs:5609`) takes the `Ty::Bool` and calls `emit_after_write` in
-  place of its `emit_observer_call` (`mod.rs:5739`). Its callers are `stmt.rs:845`, `:2493`, `:3013`
-  and itself at `mod.rs:5677`. The receiver is lowered again there, so check who owns it across
-  `onPropertySet`.
-- **The unset**: `stmt.rs:2995` (`ArrayUnset`), a change only when the key existed.
-- **The `inout` refusal** of § *Standing decisions*: `check_inout_arg`, `crates/nvs-types/src/expr/args.rs`.
-- The four tests of the check `elements`, which are red until they exist.
+- **The guard through a union.** `element_guard_of` (`stmt.rs:2878`) reads `self.exprs.lookup`, which
+  gives `UnionMember` there, so it returns `None`. Read `member_record` in its place, let
+  `emit_element_guard` (`:2786`) run one arm per class through `lower_union_member` as
+  `write_back_array` does, and make the two `guarded` tests (`:2404`, `:3096`) true when any arm has a
+  guard. Put the test beside `an_append_to_a_guarded_or_hooked_property_keeps_its_calls` in
+  `crates/nvs-codegen/tests/in_place_writes.rs`.
+- **The `inout` panic.** `check_inout_arg` (`crates/nvs-types/src/expr/args.rs:2093`) refuses
+  `KeyedProperty` (`:2141`) and lets `ShapeProperty` pass. Refuse that too, with a test in
+  `by_reference.rs`.
 
-For stage 3, the `PropertyObserver` section is `docs/reference/lang/50-classes.md:3052`.
+Then stage 3, from its first item: the rule fragment, the pipeline fragment and `bun nv rules`. The
+pipeline fragment also says that a guarded or observed property cannot be an `inout` argument. The
+`PropertyObserver` section of the reference is `docs/reference/lang/50-classes.md:3052`.
+
+No test is expected to be red.
 
 ### Backlog
+
+- A nested `unset` copies the row it removes from, in every class: `lower_unset` retains each row
+  before `ArrayUnset`, so the row has two owners. 2,000 removals from one row allocated 153 MB and
+  4,000 allocated 610 MB. `an_append_in_a_change_observed_class_copies_no_array` checks only that an
+  observed class allocates no more than a plain one there. A runtime call like `Helper::ArrayWriteThrough` would remove in place.
