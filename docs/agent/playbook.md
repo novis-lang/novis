@@ -26,6 +26,11 @@ works goes in that crate's own module doc comment. The *shape* of something you 
 session the bullets it ranks highest for the live goal, and names how many more there are.
 
 ## Tooling
+- **A new conformance case is run alone with the covws `nvs test <case>`, not with `bun nv suite
+  --case`.** In `zip-writer` stage 4, `suite --case` ran all 4,494 cases of the tree for seven
+  minutes, and its RED line named the two new cases without their output.
+  `target/covws/<triple>/debug/nvs.exe test <case>...` printed each failure's stderr in seconds.
+  Run the check once the case is green. See `tools/nv/cmd/suite.ts`.
 - **A server's `stat` count above its bound is found by printing the round's three parts, not by
   reading code.** In `edit-served-in-200ms` stage 8, reading the passes guessed at the settle wait
   and the rewatch. A temporary print of the look's, the compile's and the compare's `stat` counts
