@@ -1,6 +1,6 @@
 ---
 summary: the typed assertions a `#[Test]` method calls, built into the language
-keywords: assertion, assertEquals, assertThrows, unit test, #[Test], #[Core\Test], Core\Test\Failure, nvs test, test failure, expected exception, ledger, fixed clock
+keywords: assertion, assertEquals, assertThrows, assertFalse, assertNotNull, assertNotSame, assertNotEquals, assertGreaterThan, assertGreaterThanOrEqual, assertLessThan, assertLessThanOrEqual, assertContainsText, assertNotContainsText, assertHasText, assertNoText, unit test, #[Test], #[Core\Test], Core\Test\Failure, nvs test, test failure, expected exception, ledger, fixed clock
 ---
 
 `Core\Test` is the assertion surface: every member is `static`, takes the subject **first**
@@ -11,6 +11,11 @@ what held and what failed, and a `catch` does not erase an entry; `expectFailure
 discharges one. A test is a `public`, non-`static` method returning `void` and marked `#[Core\Test]` (or
 `#[Test]` after `use Core\Test;`), run by `nvs test`; a test that asserts nothing fails. Marking, fixtures,
 data rows and the runner's report belong to [testing](#lang-testing).
+
+`assertGreaterThan`, `assertLessThan` and their `OrEqual` forms compare two values as `>` and `<` do.
+`assertContainsText` and `assertNotContainsText` search a string for another string. `assertHasText`
+passes when a string has a visible character, and `assertNoText` passes when it has none. The
+message of a failed check shows the values. For an object, it shows the name of the class.
 
 A test can also run your whole program. `request` sends one HTTP request to it and returns the
 response. `run` runs it as a command and returns the exit code and the output. Both open no network

@@ -433,6 +433,134 @@
         "tools:packages/restrictions-where-a-class-or-method-may-be-used"
       ],
       "text": "A saved compile result of a file is now checked again when another file adds a subclass or a class that a `[[restrict]]` entry covers. Before, a second program that shares the file could reuse the result of the first program. It could then run the wrong method, lose track of a `secret` value in the new class, or run a restricted method through `mixed`."
+    },
+    {
+      "kind": "new",
+      "breaking": false,
+      "features": [
+        "Core\\Test::assertFalse"
+      ],
+      "text": "`Core\\Test::assertFalse` checks that a `bool` is `false`."
+    },
+    {
+      "kind": "new",
+      "breaking": false,
+      "features": [
+        "Core\\Test::assertNotNull"
+      ],
+      "text": "`Core\\Test::assertNotNull` checks that a value is not `null`. Every other value passes, also `0` and an empty string."
+    },
+    {
+      "kind": "new",
+      "breaking": false,
+      "features": [
+        "Core\\Test::assertNotSame"
+      ],
+      "text": "`Core\\Test::assertNotSame` checks that two values are not identical. It fails when `assertSame` would pass, and the message shows the value."
+    },
+    {
+      "kind": "new",
+      "breaking": false,
+      "features": [
+        "Core\\Test::assertNotEquals"
+      ],
+      "text": "`Core\\Test::assertNotEquals` checks that two values are not equal. It fails when `assertEquals` would pass, and the message shows the value."
+    },
+    {
+      "kind": "new",
+      "breaking": false,
+      "features": [
+        "Core\\Test::assertGreaterThan"
+      ],
+      "text": "`Core\\Test::assertGreaterThan` checks that a value is greater than a limit, as `>` does. The message of a failed check shows both values."
+    },
+    {
+      "kind": "new",
+      "breaking": false,
+      "features": [
+        "Core\\Test::assertGreaterThanOrEqual"
+      ],
+      "text": "`Core\\Test::assertGreaterThanOrEqual` checks that a value is greater than a limit or equal to it, as `>=` does. The message of a failed check shows both values."
+    },
+    {
+      "kind": "new",
+      "breaking": false,
+      "features": [
+        "Core\\Test::assertLessThan"
+      ],
+      "text": "`Core\\Test::assertLessThan` checks that a value is less than a limit, as `<` does. The message of a failed check shows both values."
+    },
+    {
+      "kind": "new",
+      "breaking": false,
+      "features": [
+        "Core\\Test::assertLessThanOrEqual"
+      ],
+      "text": "`Core\\Test::assertLessThanOrEqual` checks that a value is less than a limit or equal to it, as `<=` does. The message of a failed check shows both values."
+    },
+    {
+      "kind": "new",
+      "breaking": false,
+      "features": [
+        "Core\\Test::assertContainsText"
+      ],
+      "text": "`Core\\Test::assertContainsText` checks that a string contains another string. `A` and `a` are different characters, as in `Core\\Str::contains`."
+    },
+    {
+      "kind": "new",
+      "breaking": false,
+      "features": [
+        "Core\\Test::assertNotContainsText"
+      ],
+      "text": "`Core\\Test::assertNotContainsText` checks that a string does not contain another string. The message of a failed check shows the position where it was found."
+    },
+    {
+      "kind": "new",
+      "breaking": false,
+      "features": [
+        "Core\\Test::assertHasText"
+      ],
+      "text": "`Core\\Test::assertHasText` checks that a string has at least one character that is not whitespace. `null` and a string of only whitespace fail."
+    },
+    {
+      "kind": "new",
+      "breaking": false,
+      "features": [
+        "Core\\Test::assertNoText"
+      ],
+      "text": "`Core\\Test::assertNoText` checks that a string is `null`, is empty or has only whitespace."
+    },
+    {
+      "kind": "new",
+      "breaking": false,
+      "features": [
+        "Core\\Xml\\Node::find"
+      ],
+      "text": "`Core\\Xml\\Node::find` returns the first element inside a node that matches a CSS selector, or `null`. You can use a tag name, `*`, `#id`, `.class`, `[name]` and `[name=value]`. `nav a` finds a link at any depth inside `nav`, and `nav > a` finds only a direct child. A selector in a string literal is checked when the program compiles."
+    },
+    {
+      "kind": "new",
+      "breaking": false,
+      "features": [
+        "Core\\Xml\\Node::findAll"
+      ],
+      "text": "`Core\\Xml\\Node::findAll` returns every element inside a node that matches a CSS selector, in the order of the document. It takes the same selectors as `find`."
+    },
+    {
+      "kind": "new",
+      "breaking": false,
+      "features": [
+        "Core\\Xml\\Node::textContent"
+      ],
+      "text": "`Core\\Xml\\Node::textContent` returns all the text inside a node, at every depth. For `<p>Hello <b>world</b></p>`, the result is `Hello world`."
+    },
+    {
+      "kind": "new",
+      "breaking": false,
+      "features": [
+        "Core\\Test\\Response::html"
+      ],
+      "text": "`Core\\Test\\Response::html` reads the body of a test response as an HTML page. Use `find` on the result to check one element of the page."
     }
   ],
   "unseen": {

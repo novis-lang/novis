@@ -31,8 +31,20 @@ one.
 | `assertSame($actual, $expected)` | The values are the same. Two objects must be the same object. |
 | `assertEquals($actual, $expected)` | Like `assertSame`. For two objects, it calls their `compareTo` method and passes when it returns `0`. |
 | `assertEqualsDeep($actual, $expected)` | Arrays and objects are equal in every entry. |
+| `assertNotSame($actual, $expected)` | The values are not the same. Two different objects pass. |
+| `assertNotEquals($actual, $expected)` | The values are not equal. For two objects, `compareTo` does not return `0`. |
 | `assertTrue($value)` | The `bool` is `true`. |
+| `assertFalse($value)` | The `bool` is `false`. |
 | `assertNull($value)` | The value is `null`. |
+| `assertNotNull($value)` | The value is not `null`. |
+| `assertGreaterThan($actual, $limit)` | `$actual > $limit` is `true`. |
+| `assertGreaterThanOrEqual($actual, $limit)` | `$actual >= $limit` is `true`. |
+| `assertLessThan($actual, $limit)` | `$actual < $limit` is `true`. |
+| `assertLessThanOrEqual($actual, $limit)` | `$actual <= $limit` is `true`. |
+| `assertContainsText($actual, $needle)` | The string `$actual` contains the string `$needle`. |
+| `assertNotContainsText($actual, $needle)` | The string `$actual` does not contain `$needle`. |
+| `assertHasText($actual)` | The string has a character that is not whitespace. |
+| `assertNoText($actual)` | The string is `null`, empty or only whitespace. |
 | `assertCount($array, $n)` | The array has exactly `$n` entries. |
 | `assertThrows($body, C::class)` | The function throws `C`, or a class that extends `C`. |
 | `assertDoesNotThrow($body)` | The function returns. |
@@ -40,7 +52,7 @@ one.
 
 ## Use this when setup is slow or inputs repeat
 
-Put slow setup, like building a schema, in a fixture. It then runs once per class. Use
+Put slow setup, such as creating database tables, in a fixture. The fixture runs once per class. Use
 `#[TestWith]` when the same check runs on many inputs.
 
 ## Do and don't

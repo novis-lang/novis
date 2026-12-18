@@ -512,12 +512,13 @@ const NAMESPACE_URI_DOC: MethodDoc = MethodDoc {
 /// `Core\Xml\Node::text`'s reference card — `rule:core-api/reference-card`.
 const TEXT_DOC: MethodDoc = MethodDoc {
     short: "Returns the text of this node. For a text node, this is its characters. For a comment, \
-            it is the comment's content, and for a processing instruction it is the part after the \
-            name. An element and the document return an empty string. Use `textContent` to read \
-            all the text inside them.",
+            it is the text between `<!--` and `-->`. For a processing instruction such as \
+            `<?print fast?>`, it is the part after the name, here `fast`. An element and the \
+            document return an empty string. Use `textContent` to read all the text inside them.",
     params: &[],
     ret: "A `tainted` string. Entities such as `&amp;` and character references such as `&#98;` \
-          are expanded. A CDATA section gives the text written inside it.",
+          become the character they stand for. The text inside `<![CDATA[` and `]]>` is returned \
+          as it is written.",
     errors: &[],
 };
 
@@ -559,15 +560,15 @@ const SELECTOR_PARAM: ParamDoc = ParamDoc {
 /// The one error `find` and `findAll` throw.
 const SELECTOR_ERROR: ErrorDoc = ErrorDoc {
     error: "RuntimeError",
-    desc: "The selector is not valid. A selector written as a string literal is checked when the \
-           program compiles, so it does not compile.",
+    desc: "The selector is not valid. If you write such a selector as a string literal, the \
+           program does not compile.",
 };
 
 /// `Core\Xml\Node::find`'s reference card — `rule:core-api/reference-card`.
 const FIND_DOC: MethodDoc = MethodDoc {
-    short: "Returns the first element inside this node that matches a CSS selector. The search \
-            goes in the order of the document. This node itself is never a result, and every part \
-            of the selector must match an element inside this node.",
+    short: "Returns the first element inside this node that matches a CSS selector. The first \
+            element is the one whose start tag comes first. This node itself is not searched. So \
+            `nav a` finds a link only if the `nav` element is inside this node too.",
     params: &[SELECTOR_PARAM],
     ret: "The element, or `null` if nothing matches. To read its text in one line, write \
           `$page->find('h1')?->textContent()`.",
@@ -577,8 +578,8 @@ const FIND_DOC: MethodDoc = MethodDoc {
 /// `Core\Xml\Node::findAll`'s reference card — `rule:core-api/reference-card`.
 const FIND_ALL_DOC: MethodDoc = MethodDoc {
     short: "Returns every element inside this node that matches a CSS selector. This node itself \
-            is never a result, and every part of the selector must match an element inside this \
-            node.",
+            is not searched. So `nav a` finds links only if the `nav` element is inside this node \
+            too.",
     params: &[SELECTOR_PARAM],
     ret: "An array of the matching elements, in the order of the document. Each element is in it \
           once. If nothing matches, the array is empty.",

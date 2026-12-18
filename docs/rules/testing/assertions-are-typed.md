@@ -19,7 +19,7 @@ assertion that can never pass. The parameter stays a `string`, since `C::class` 
 (`rule:types/class-reference`), so the check is made at the argument.
 
 **A question with a common name has a member, so a failure prints the values it judged.** An
-`assertTrue($a > $b)` can only say that a `bool` was `false`.
+`assertTrue($a > $b)` can only say that a `bool` was `false`. An object is printed as its class name.
 
 - `assertFalse`, `assertNotNull`, `assertNotSame` and `assertNotEquals` each negate one member and
   take its operands. The last two record no comparison for an editor, because their two values are

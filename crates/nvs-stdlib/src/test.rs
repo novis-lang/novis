@@ -1643,30 +1643,31 @@ const REQUEST_DOC: MethodDoc = MethodDoc {
         },
         ParamDoc {
             name: "headers",
-            desc: "The headers of the request, with the header name as the key. If you give no \
-                   `content-type` or `content-length`, the length is set from `body`.",
+            desc: "The headers of the request, with the header name as the key. If you give \
+                   neither `content-type` nor `content-length`, `content-length` is the length of \
+                   `body`.",
             shape: &[],
         },
         ParamDoc {
             name: "body",
             desc: "The body of the request, as a `string`, as `bytes` or as a \
-                   `Core\\Http\\Part`. It is sent exactly as given, with the media type in \
-                   `contentType`. If you give no body, the request has no body. An empty string \
+                   `Core\\Http\\Part`. It is sent without a change. `contentType` sets its media \
+                   type. If you give no body, the request has no body. An empty string \
                    is a body of length 0. Only one of `body`, `json`, `form` and `multipart` may \
                    be given. Two of them do not compile.",
             shape: &[],
         },
         ParamDoc {
             name: "mount",
-            desc: "The prefix the program is served under, such as `/shop`. \
-                   `Core\\Request::mount()` returns it, and `Core\\Router::url` adds it in front \
-                   of each link. The default is `\"\"`, which means the root.",
+            desc: "The mount: the start of the URL path where the server runs this program, such \
+                   as `/shop`. `Core\\Request::mount()` returns it. `Core\\Router::url` adds it in \
+                   front of each link. The default is `\"\"`, which means the root.",
             shape: &[],
         },
         ParamDoc {
             name: "captures",
-            desc: "The parts of the prefix that the mount's pattern matched, in order. For the \
-                   pattern `/shops/{1}` and `mount: \"/shops/acme\"`, this is `[\"acme\"]`. \
+            desc: "The values in `mount` for `{1}`, `{2}` and so on, in order. A server may \
+                   configure a mount with such a pattern. For the pattern `/shops/{1}` and `mount: \"/shops/acme\"`, this is `[\"acme\"]`. \
                    `Core\\Request::mount()->captures()` returns this list. The default is an \
                    empty list. You need `mount` to give `captures`.",
             shape: &[],
@@ -1726,21 +1727,20 @@ const REQUEST_DOC: MethodDoc = MethodDoc {
         },
     ],
     ret: "A `Core\\Test\\Response`. `status()` returns the status the program set, or `200` if \
-          it set none. `body()` returns the text the program wrote, `json()` and `jsonAs()` \
-          decode it, and `html()` reads it as a page. `header()`, `headers()` and `cookies()` \
-          return the headers and cookies the \
-          program set. A path that no route matches still returns a response, because your \
-          program decides what to do with it. A body that is not text, such as a PDF file, \
+          it set none. `body()` returns the text the program wrote. `json()` and `jsonAs()` \
+          decode it as JSON. `html()` reads it as an HTML page. `header()`, `headers()` and \
+          `cookies()` return the headers and cookies the program set. If no route matches the \
+          path, your program still runs, and you get its response. A body that is not text, such as a PDF file, \
           also returns a response. For such a body, `body()`, `json()`, `jsonAs()` and `html()` \
-          throw an error. A `HEAD` request gets no body, the same as from the server. If the program \
-          starts work with `Core\\Task::runAfterResponse`, `request` returns only when that work \
-          has ended.",
+          throw an error. A `HEAD` request gets no body, the same as from the server. The \
+          program may start work with `Core\\Task::runAfterResponse`. `request` then waits until \
+          that work ends.",
     errors: &[
         ErrorDoc {
             error: "LogicError",
-            desc: "`captures` is not empty and `mount` is `\"\"`. The root has no pattern, so \
-                   it has no captures. `captures` is also an error when it is not a list. \
-                   `mountName` is given and `mount` is `\"\"`.",
+            desc: "You give `captures` or `mountName`, and `mount` is `\"\"`. The call also throws \
+                   when `captures` is not a list, which is an array with the keys 0, 1, 2 and so \
+                   on.",
         },
         ErrorDoc {
             error: "RuntimeError",
@@ -2511,7 +2511,8 @@ const ASSERT_NOT_SAME_DOC: MethodDoc = MethodDoc {
 /// `Core\Test::assertNotEquals`'s reference card — `rule:core-api/reference-card`.
 const ASSERT_NOT_EQUALS_DOC: MethodDoc = MethodDoc {
     short: "Checks that `$actual` does not equal `$expected`. It fails when `assertEquals` would \
-            pass. Two objects are compared with `Comparable::compareTo`.",
+            pass. For two objects, it calls the `compareTo` method of `$actual`. They are equal \
+            when the result is `0`.",
     params: &[
         ParamDoc {
             name: "actual",
@@ -2551,7 +2552,7 @@ const ORDERING_PARAMS: &[ParamDoc] = &[
     ParamDoc {
         name: "limit",
         desc: "The value to compare `$actual` with. `T` is the type of `$actual`, so `$limit` \
-               must have the same type. Otherwise the call does not compile.",
+               must have the same type. A value of another type does not compile.",
         shape: &[],
     },
     MESSAGE_PARAM,
@@ -2561,8 +2562,9 @@ const ORDERING_PARAMS: &[ParamDoc] = &[
 const ORDERING_ERRORS: &[ErrorDoc] = &[
     ErrorDoc {
         error: "Core\\Test\\Failure",
-        desc: "The check failed. The message gives both values. The failure is recorded before \
-               it is thrown, so a `catch` does not remove it from the test's result.",
+        desc: "The check failed. The message gives both values. For an object, it gives the name \
+               of the class. The failure is recorded before it is thrown, so a `catch` does not \
+               remove it from the test's result.",
     },
     ErrorDoc {
         error: "LogicError",
@@ -2570,8 +2572,8 @@ const ORDERING_ERRORS: &[ErrorDoc] = &[
     },
     ErrorDoc {
         error: "RuntimeError",
-        desc: "The types are known only when the test runs, and the two values have no order. \
-               Two strings are an example.",
+        desc: "Both values are `mixed`, and `<` does not work on them. Two strings are an \
+               example. Without `mixed`, such a call does not compile.",
     },
 ];
 
@@ -2643,7 +2645,8 @@ const ASSERT_NOT_NULL_DOC: MethodDoc = MethodDoc {
         },
         MESSAGE_PARAM,
     ],
-    ret: "Nothing. The check is recorded as passed. The type of the variable does not change.",
+    ret: "Nothing. The check is recorded as passed. A variable of type `?string` still has the \
+          type `?string` after the call.",
     errors: &[ErrorDoc {
         error: "Core\\Test\\Failure",
         desc: "`$actual` is `null`. The failure is recorded before it is thrown, so a `catch` \

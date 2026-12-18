@@ -1,13 +1,14 @@
 ---
 summary: what `Core\Test::request` returns: the status, the headers, the cookies, the body and the error of one in-process request
-keywords: Core\Test::request, in-process request, HTTP test, functional test, route table, status, body, header, headers, cookies, json, jsonAs, error, response, no socket
+keywords: Core\Test::request, in-process request, HTTP test, functional test, route table, status, body, header, headers, cookies, json, jsonAs, html, HTML page, find an element, CSS selector, error, response, no socket
 ---
 
 `Core\Test\Response` is the value that `Core\Test::request(...)` returns. It contains what the program
 under test sent back for one test request. `status()` returns the status code. `header()` and
 `headers()` return the headers, and `cookies()` returns the cookies the program set. `body()`,
-`json()` and `jsonAs<T>()` return the body. The class has no constructor. You get a response only by
-making a request.
+`json()` and `jsonAs<T>()` return the body. `html()` parses the body as an HTML page, and you find an
+element in it with `find('h1')`. The class has no constructor. You get a response only by making a
+request.
 
 The methods work like the ones on `Core\Request`, but they read the response. `header` matches a name
 in any case. It joins repeated lines with `, `. `headers` returns an array that maps each lower-case

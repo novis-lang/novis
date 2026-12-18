@@ -14,6 +14,22 @@ and `assertSame(1, 1.0)` are `E0401`. `assertTrue` takes a `bool`, so `assertTru
 
 `assertCount` counts every entry, with any keys.
 
+`assertFalse`, `assertNotNull`, `assertNotSame` and `assertNotEquals` check the opposite of
+`assertTrue`, `assertNull`, `assertSame` and `assertEquals`.
+
+`assertGreaterThan`, `assertGreaterThanOrEqual`, `assertLessThan` and `assertLessThanOrEqual` compare
+two values as `>`, `>=`, `<` and `<=` do. These operators do not work on strings, so a call with two
+strings does not compile.
+
+`assertContainsText` passes when a string contains another string. `assertNotContainsText` passes
+when it does not. For both, `A` and `a` are different characters. An empty search string fails both.
+
+`assertHasText` passes when a string has at least one character that is not whitespace.
+`assertNoText` passes for `null`, for an empty string and for a string of only whitespace.
+
+The four text assertions accept a `tainted` string, which is text from outside the program. A call
+with a `secret` string is the compile error `E0401`. The message of a failed assertion would show it.
+
 `assertThrows` passes when the function throws the class you name or a subclass of it. Its message
 names the class that was thrown instead, or says that the function returned. `assertDoesNotThrow`
 fails with the message of the error the function threw.
@@ -23,8 +39,8 @@ test that an assertion fails, use `Core\Test::expectFailure`. It passes when an 
 function failed, and that failure does not count against the test. It fails when no assertion
 inside the function failed.
 
-A failing assertion throws, so the lines after it in the test do not run. A test that catches each
-`Core\Test\Failure` goes on, and the report lists every failed assertion.
+A failing assertion throws, so the lines after it in the test do not run. If the test catches the
+`Core\Test\Failure`, the next lines run. The report then lists every failed assertion.
 
 `Core\Test\Failure` is a `Throwable`. It is not a `RuntimeError` and not a `LogicError`.
 
