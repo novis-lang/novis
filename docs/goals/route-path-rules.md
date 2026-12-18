@@ -14,7 +14,7 @@ stages:
     context: [crates/nvs-cli/src/code.rs, crates/nvs-lsp/src/query.rs, crates/nvs-lsp/src/refactor.rs, crates/nvs-lsp/src/actions.rs, docs/rules/ide/a-refactoring-checks-its-edit-before-it-writes.md]
   - id: 3
     title: "#[Core\\Route\\Moved] compiles into moved rows, with every route-table check"
-    status: open
+    status: done
     context: [crates/nvs-types/src/derive.rs, docs/rules/routing/route-attribute.md, docs/rules/routing/routes-are-compiled-not-registered.md, docs/rules/core-classes/derive-attribute.md]
   - id: 4
     title: "a request to a moved path gets a 308 to the current URL before any code runs"
@@ -283,6 +283,25 @@ blocked it, and the session goes on.
   a client that asks for a source action, and an error it adds shows in the open file at once.
   `nvs code` writes unseen files, so it checks.
 
+**Made while building stage 3 (2026-12-18).**
+
+- The name is `Core\Route\Moved`. It sits below the alias `Core\Route` with no conflict, because the
+  closed list holds whole names, as `Core\Router\Target` sits below the class `Core\Router`.
+- The codes are `E1030` (`E_MOVED_WITHOUT_ROUTE`, from the per-method walk beside
+  `check_stray_access`), `E1031` (`E_MOVED_ROUTE_INCOMPLETE`, no `from`), `E1032`
+  (`E_MOVED_ROUTE_CAPTURES`) and `E1033` (`E_MOVED_ROUTE_IS_CURRENT`). A `from` that is not a path
+  reuses `E0750` (`E_ROUTE_PATH_GRAMMAR`), and a clash reuses `E0748`, now with both sites. A
+  missing `from` does not reuse `E0747`: `fill-paths` takes every `E0747` suggestion.
+- Captures compare by name **and form**: `{id}`, `{id?}` and `{id...}` are three forms, so a moved
+  path may not turn a one-segment capture into a rest capture. The stricter reading is the simpler
+  one, and a developer who needs it writes a second method.
+- The shape check comes before the captures check, so `/users/{key}` above `/users/{id}` is
+  `E1033`, not `E1032`.
+- A moved row carries `verb`, `from`, the current `path`, `handler` and the span. It crosses as
+  `nvs_runtime::routes::Moved { verb, from, to, handler }` through `Routes::with_moved`. The
+  record format is 22. `keep_rows_of_features` drops moved rows with route rows
+  (`RouteTable::counts`).
+
 ## Stages
 
 ### 1. an autoload line's routePath template shapes the path the E0747 fix offers
@@ -326,17 +345,17 @@ blocked it, and the session goes on.
 
 ### 3. #[Core\Route\Moved] compiles into moved rows, with every route-table check
 
-- [ ] `crates/nvs-types/src/derive.rs:134` and `:282`: `Core\Route\Moved` on the closed list, with its
+- [x] `crates/nvs-types/src/derive.rs:134` and `:282`: `Core\Route\Moved` on the closed list, with its
   sites and `repeatable`.
-- [ ] `crates/nvs-types/src/routes.rs:415` and `:2284` (`collect_route`): moved rows are collected per
+- [x] `crates/nvs-types/src/routes.rs:415` and `:2284` (`collect_route`): moved rows are collected per
   method with the method's verbs. The checks of § *`#[Core\Route\Moved]`*, the captures one beside
   `check_captures` (`routes.rs:2913`) and the duplicate one in `check_table` (`routes.rs:3628`).
-- [ ] The compiled unit carries the moved rows to the runtime table, next to where the route rows
+- [x] The compiled unit carries the moved rows to the runtime table, next to where the route rows
   cross today. The session finds that site from `Route` at `routes.rs:415`.
-- [ ] `crates/nvs-types/tests/routes.rs:1`: the five tests of the check `moved-compile`.
+- [x] `crates/nvs-types/tests/routes.rs:1`: the five tests of the check `moved-compile`.
   `tests/conformance/reject/a-route-table-refuses-its-seven-contradictions.nvst:1` gets the moved
   contradictions, or a sibling case does. Then `cargo test --test routes` once.
-- [ ] `docs/rules/routing/a-moved-route-redirects.md:1`: the new rule fragment, with what it spends and
+- [x] `docs/rules/routing/a-moved-route-redirects.md:1`: the new rule fragment, with what it spends and
   its Declined list: a second live path, an expiry date, a server-chosen status, verifying a signed old
   link. `docs/rules/routing/route-attribute.md:22` and `docs/rules/core-classes/derive-attribute.md`
   name it. `bun nv rules --check` green.
@@ -396,34 +415,39 @@ blocked it, and the session goes on.
 
 ### State
 
-Stages 1 and 2 are done; the checks `template`, `offered` and `fill` are green.
-`nvs_hir::route_path`'s template reaches the `E0747` fix (`derived_path`), the editor's autoload bag
-(`crates/nvs-lsp/src/autoload_bag.rs`), and now the bulk form: `nvs_lsp::fill_paths`
-(`crates/nvs-lsp/src/fill_paths.rs`) takes every `E0747` path suggestion. `filled` backs
-`nvs code fill-paths` (`crates/nvs-cli/src/code.rs`, `fill_paths`) through `refactor::checked`, and
-`at` is the source action `source.fillRoutePaths.nvs` (`actions::Kind::FillPaths`). `cargo test
---test code` ran whole (120 passed), and `tests/lsp/actions` passes. Both rules name the command.
+Stages 1, 2 and 3 are done; the checks `template`, `offered`, `fill` and `moved-compile` are green.
+`#[Core\Route\Moved]` is on the closed list (`derive::ROUTE_MOVED`). `routes::collect_moved` builds
+one `MovedRoute` per attribute and verb after the method's route rows, `check_stray_moved` refuses
+one with no route, and `check_moved_rows` joins them to `check_table`'s duplicate check.
+`crossing::routes_from` hands them to `nvs_runtime::routes::Routes::with_moved`; nothing reads
+`Routes::moved` yet. `cargo test --test routes` ran whole (66 passed), and
+`tests/conformance/reject/a-moved-route-refuses-its-four-contradictions.nvst` passes.
+`rule:routing/a-moved-route-redirects` is written whole, the door's half included, which stage 4
+makes true.
 
-The nightly `test / windows-x86_64 (tests 2/3)` run is on `b0e86ef59c`. `4e44743ab8`, in the tree,
-fixed its cause.
+The nightly `test / windows-x86_64 (tests 2/3)` failure is `start_cost`'s cold code call on
+`b0e86ef59c`. `4e44743ab8`, in the tree, fixed its cause.
 
 May go red at the gate: a snapshot of `E0341`'s card, whose text now names `routePath`, an
 `--autoload-map` or disk-index test that froze the format number 17, any hover or signature
 snapshot of the autoload bag outside `tests/lsp/` that listed its keys, a frozen `nvs code --help`
 or help-text snapshot that lists the verbs (now with `fill-paths`), and any frozen `initialize`
-answer outside `handshake.rs` that lists the code action kinds. The website's editor page
+answer outside `handshake.rs` that lists the code action kinds. From stage 3: a test that froze
+the record `FORMAT` 21 (now 22), a frozen list or count of the `Core` attributes (stub tree,
+completion, `every_core_attribute_is_one_declaration` in `crates/nvs-types/tests/derive.rs`), and a
+snapshot of an `E0748` with one label. The website's editor page
 (`docs/reference/tools/40-editor.md`) does not name the new action yet: stage 6.
 
 ### Next
 
-Stage 3, from its first item:
+Stage 4, from its first item:
 
-- `crates/nvs-types/src/derive.rs:134` and `:282`: `Core\Route\Moved` on the closed list, with its
-  sites and `repeatable`. Try `Core\Route\Moved` beside the alias `Core\Route` first, and fall back
-  to `Core\Router\Moved` as § *`#[Core\Route\Moved]`* says.
-- `crates/nvs-types/src/routes.rs:415` (`Route`) and `:2284` (`collect_route`): the moved rows and
-  their checks, then `check_table` (`routes.rs:3628`) for the duplicate check.
-- The site where route rows cross into the compiled unit, found from `Route`.
+- `crates/nvs-runtime/src/routes.rs:898` (`Moved`) and `:965` (`with_moved`): index the moved list
+  by its leading fixed segments, as `Routes::new` indexes `rows` (`Prefix`), and add `match_moved`
+  beside `match_request` (`routes.rs:1073`), asked only after it returns `None`. Its `Location`
+  fills `Moved::to` with the raw matched segments, through the same pieces as `link_pieces`
+  (`routes.rs:669`). The four unit tests of the check `moved-door`.
+- `crates/nvs-server/src/route.rs:110`: `moved`, called from each door right after `take`.
 
 ### Backlog
 
