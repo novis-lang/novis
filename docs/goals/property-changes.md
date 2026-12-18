@@ -6,7 +6,7 @@ context: [docs/rules/classes/property-observer.md, docs/rules/classes/property-o
 stages:
   - id: 1
     title: "the interface exists, and a whole write that changed the value calls onPropertyChanged"
-    status: open
+    status: done
     context: [crates/nvs-types/src/iter_lib.rs, crates/nvs-ir/src/lower/expr.rs, crates/nvs-ir/src/lower/mod.rs, crates/nvs-runtime/src/object.rs, crates/nvs-codegen/tests/late_init.rs]
   - id: 2
     title: "an element write and an element unset report a change by comparing the element, and copy no array"
@@ -173,6 +173,15 @@ was written) lists every callback the runtime calls with a property's name first
 (`crates/nvs-hir/src/compared_names.rs:36`). Its comment already says `onPropertyChanged` joins the
 list. So the new method gets that rule's W1039 check like the other five.
 
+**An `inout` argument is refused where a write runs code.** A property of a class that implements
+`PropertyGuard`, `PropertyObserver` or `PropertyChangeObserver` cannot be passed to an `inout`
+parameter. Run on 2026-12-18, `C::up(inout $c->n)` on an observed class stored `5` and called no
+`onPropertySet`: `write_back_field` (`crates/nvs-ir/src/lower/mod.rs`) runs no step of the pipeline, so
+by reading, the guard is skipped too. A hooked property is already refused there (`check_inout_arg`),
+with the same rewrite in its help: read it into a variable, pass that, and assign the result back.
+Declined: running the pipeline at the write-back. It is a second write path to keep in step with the
+first, and a guard would judge a value after the callee had already used it.
+
 ## Stages
 
 ### 1. the interface exists, and a whole write that changed the value calls onPropertyChanged
@@ -189,11 +198,11 @@ list. So the new method gets that rule's W1039 check like the other five.
   resolved `onPropertyChanged` label is recorded beside `ObserverCalls`, `None` for a class that does
   not implement the interface, for the compiled access and the promoted store
   (`expr_table.rs:2624`).
-- [ ] `crates/nvs-ir/src/lower/expr.rs:6089` and `crates/nvs-ir/src/lower/mod.rs:2262`: the compiled
+- [x] `crates/nvs-ir/src/lower/expr.rs:6089` and `crates/nvs-ir/src/lower/mod.rs:2262`: the compiled
   whole write, the hooked write and the promoted store compare and call per § *Per kind of write*.
-- [ ] `crates/nvs-runtime/src/object.rs:7153` and `:7219`: the erased hooked and plain writes do the
+- [x] `crates/nvs-runtime/src/object.rs:7153` and `:7219`: the erased hooked and plain writes do the
   same.
-- [ ] `crates/nvs-codegen/tests/property_changes.rs` (new, beside `late_init.rs`): the nine tests of
+- [x] `crates/nvs-codegen/tests/property_changes.rs` (new, beside `late_init.rs`): the nine tests of
   the check `whole`, on neutral classes (`Contact`, `Order`). Then `cargo test --test
   property_changes` once.
 
@@ -206,6 +215,9 @@ list. So the new method gets that rule's W1039 check like the other five.
   `onPropertyChanged` after `onPropertySet` (`:4524`) only when it is true.
 - [ ] `crates/nvs-ir/src/lower/stmt.rs:1962`, `:2096` and `:2878`: the compound, increment and
   `unset` paths carry the same result; an `unset` of a missing key is no change.
+- [ ] `check_inout_arg` in `crates/nvs-types/src/expr/args.rs`: a property of a class with a guard or
+  an observer is refused as an `inout` argument, per § *Standing decisions*, with one test beside
+  `crates/nvs-types/tests/by_reference.rs`'s.
 - [ ] The four tests of the check `elements` in `crates/nvs-codegen/tests/property_changes.rs`, the
   last one counting allocations. Then `cargo test --test property_changes` once.
 
@@ -239,55 +251,51 @@ proofs*.
 
 ### State
 
-The checker half of stage 1 is committed. `PropertyChangeObserver` exists, and `change_call`
-(`crates/nvs-types/src/expr/members.rs`) records a `ChangeCall` as the new field `change` of
-`ExprInfo::Property`, `ExprInfo::HookedProperty` and `PromotedPipeline`. `ChangeCall` has the fallback
-label `changed` and `equality`, which is `Plain`, `ValueSlots` or `ConstantTime`. The record `FORMAT`
-is 23, and `record_pipeline_slots` (`check.rs`) arms the slots of a class that implements it.
-Build, clippy and rustfmt are green. No test ran, and a class that gives the method no body was not
-tried. **Nothing calls `onPropertyChanged` yet**: the lowering and the runtime do not read `change`.
+Stage 1 is done. A whole write, a hooked write, a promoted store and an erased write call
+`onPropertyChanged` after `onPropertySet` when the value changed, and the nine tests of the check
+`whole` are green in `crates/nvs-codegen/tests/property_changes.rs`. Build, clippy and rustfmt are
+green. No other test ran. A class that gives the method no body gets `E0449`.
+
+What stage 2 reuses, all in `crates/nvs-ir/src/lower/`:
+- `emit_after_write` (`expr.rs`) emits `onPropertySet` and then `onPropertyChanged` behind a `Ty::Bool`.
+  It holds the receiver and the value across the first call when both exist.
+- `emit_slot_changed` (`expr.rs`) compares two states of a slot, each a value and an optional
+  "has a value" flag. A missing key fits the `before` flag.
+- `emit_value_changed` (`operator.rs`) is the comparison alone, by `ChangeEquality`.
+
+`lower_slot_append` and `lower_element_append` (`stmt.rs`) leave a change-observed property to the
+rewrite. An element write and an element `unset` still call nothing: `write_back_array` ignores
+`change`.
+
+The hooked write now holds the receiver across the hook where a step follows it, so
+`Contact::make()->name = v` is safe. `a_set_hook_is_compared_by_what_it_stored` covers it. The checker
+refuses a `set` hook that does not store on every path, so that test has a hook that stores the old
+value again.
 
 Nightly run `50262283050` (at `b0e86ef59c`) needs no work here. Windows `start_cost`: `4e44743ab8`
 landed later, cut the allocations and set the bound to 4.1, and no test was run to confirm it. macOS
 `zero_growth`: one step, cause unknown, recorded in `release-backlog`'s `### Backlog`.
 
-The line anchors in the sections above have drifted. `### Next` has the current ones.
-
 ### Next
 
-Stage 1's last three items: the lowering, the erased write and the nine tests. The check `whole` is red
-until `crates/nvs-codegen/tests/property_changes.rs` exists. Nothing below is written yet.
+Stage 2, in this order. The anchors in the stage's items have drifted, and these are current.
 
-**Lowering, in `crates/nvs-ir/src/lower/`:**
-- `operator.rs:837` `emit_equality` reads value equality from a span. A write has no such span, so
-  split off a form that takes the answer as a `bool`. `ConstantTime` uses `Helper::SecretEq` only where
-  the slot is `Ty::Str` or `Ty::Bytes`. `SecretEq` gives `false` for two `null`s, so a tagged slot takes
-  `Helper::Identical`, as a written `==` of two tagged values does. A `Ty::Null` slot never changes.
-- A slot may be unset where `ExprTypeTable::read_may_find_unset(class, name)` is true. Its payload is
-  then zero, so test `InstKind::FieldIsInit` first and compare only where it is `true`. Join the two
-  edges with a `Phi`, as `convert.rs:1399` `lower_nullable_shape_conversion` does.
-- Plain write, `stmt.rs:2088`: compare after the guard and before the store's retains. Stage a fresh
-  value with `own_temporary` while the compare runs. The `was_init` condition (`stmt.rs:2036`) must
-  include `change`, and the call goes inside the same `open_unless_plain`.
-- Hooked write, `stmt.rs:1883-1975`: after `forget_temporaries_since(receiver_mark)`, read and retain
-  the old value and stage it. Compare with the slot after the hook and before `onPropertySet`. A slot
-  still unset after the hook is no change.
-- Promoted store, `mod.rs:3092`: always a change, with no comparison.
-- `onPropertySet` is program code that can write the property again and free the value. Where a class
-  has both calls, retain the receiver and the value across it and release them after the change call.
-- By reading, not by a test: the hook takes over the receiver's reference (`stmt.rs:1864`), and the
-  observer step then uses the receiver again. `Box::make()->name = v` on a hooked, observed property
-  may read a freed object. Try it, and retain the receiver across the hook if it does.
-- `lower_slot_append` (`stmt.rs:640`) and `lower_element_append` (`stmt.rs:796`) match `observer: None,
-  guard: None`. Both need `change: None` too, or `.=` skips the call.
+- **The equality is the element's, not the property's.** `ChangeCall::equality` is recorded for the
+  property's whole type. Check that `ValueSlots` and `ConstantTime` are still right for one element of
+  an `array<T>`, and note that the element's representation is `elem_ty` (`stmt.rs:2402`).
+- **The compare** goes in `lower_store`'s `Index` arm, after the root is read again behind the guard
+  (`stmt.rs:2446`) and before the retain of the root (`:2458`), so that nothing shares the array when
+  `ArraySet` writes it. An append (`outer_key` is `None`, or a `None` in `inner_keys`) is always a
+  change and reads nothing. A nested write (`emit_write_through`, `:2483`) needs a read of the old leaf
+  that gives "no such key" at any level and copies no row.
+- **The call**: `write_back_array` (`mod.rs:5609`) takes the `Ty::Bool` and calls `emit_after_write` in
+  place of its `emit_observer_call` (`mod.rs:5739`). Its callers are `stmt.rs:845`, `:2493`, `:3013`
+  and itself at `mod.rs:5677`. The receiver is lowered again there, so check who owns it across
+  `onPropertySet`.
+- **The unset**: `stmt.rs:2995` (`ArrayUnset`), a change only when the key existed.
+- **The `inout` refusal** of § *Standing decisions*: `check_inout_arg`, `crates/nvs-types/src/expr/args.rs`.
+- The four tests of the check `elements`, which are red until they exist.
 
-**Erased write, `crates/nvs-runtime/src/object.rs:7786` and `:7852`:** `value_identical` compares, and
-`Tag::Unset` on the old slot is a change. Both paths return early when the class has no
-`PropertyObserver`, so that test must ask for either interface. Retain the old value across the hook.
-A slot with `field_is_secret` that has two buffers compares as `nvs_secret_eq` does.
-
-**Anchors for later stages:** `write_back_array` is `lower/mod.rs:5590`, its observer call `:5720`,
-`silenced_gets` `:3603`, and the `PropertyObserver` section `docs/reference/lang/50-classes.md:3052`.
-Not re-read: `ir.rs:3475`, `lower/mod.rs:4234` and `lower/stmt.rs:2878`.
+For stage 3, the `PropertyObserver` section is `docs/reference/lang/50-classes.md:3052`.
 
 ### Backlog
