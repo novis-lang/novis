@@ -800,10 +800,10 @@ session the bullets it ranks highest for the live goal, and names how many more 
   fences, and `site --check snippets` refused them all. It could not write the snippet files
   outside its list. A page's brief names its folder under `website/snippets/` too, and says that
   `bun nv site --bless` writes each `.out`. See `tools/nv/cmd/site.ts`.
-- **`bun nv scaling --budget --write` rewrites every bench's budget, not only the new ones.** In
-  `mail-complete` stage 9, it raised 51 over benches that no mail work touched, which loosens their
-  bounds. Run `--budget` alone first. Use `--write` only when no bench is `over`, and otherwise add
-  only the new benches' lines. See `tools/nv/cmd/scaling.ts`.
+- **`bun nv scaling --budget --write` with no path stores the share of every bench, not only
+  yours.** In `assertion-helpers` stage 4, it changed the shares of about 200 benches of other goals.
+  Name your benches after it, as `--budget --write core/Test/assertFalse core/Xml-Node/find`, and
+  every other share stays. See `budgetRun` in `tools/nv/cmd/scaling.ts`.
 - **Git Bash turns an argument starting with `/` into a Windows path.** In `mail-complete` stage 9,
   `site --questions --stamp /guides/…/` reached `nv` as `C:/Program Files/Git/guides/…/`. Prefix
   the call with `MSYS_NO_PATHCONV=1`.
@@ -953,10 +953,6 @@ session the bullets it ranks highest for the live goal, and names how many more 
   one run with `xargs -d '\n' -a <list> bun nv proofs --record-perf --nvs target/release/nvs.exe
   --only`. Any edit of a source, even `bun nv render` of a chapter, makes it stale again, so edit
   and render first and measure last. See `tools/nv/proofs/collect.ts` `perfAny`.
-- **`bun nv scaling --budget --write` stores the share of every bench, not only yours.** It takes no
-  file filter. In `narrowed-static` stage 4, it rewrote about 290 lines of
-  `data/perf/bench-budget.json` for 55 other goals' benches. Run `--budget` without `--write` first,
-  and give a raised bench a reason beside its `iterations` line. See `tools/nv/cmd/scaling.ts`.
 - **A `.scale.nvs` ramp whose last three sizes start below where buffers settle reads a linear
   cost as faster than linear.** Three `Session` scale benches failed at `max 4096` with increments
   2.0, 7.9 and 5.0 bytes per unit. The increments were 5.0 at every size from 2048 up. A hand run
@@ -1613,8 +1609,7 @@ session the bullets it ranks highest for the live goal, and names how many more 
 - **A `--RUN-- test` case's result line pads the test name to a column, and `%f` does not take
   the spaces.** In `mail-complete` stage 8, a new case copied `name     %f ms` from another case
   with a longer name and failed on the spacing alone. `bun nv suite` names only the failing case:
-  run `target/debug/nvs.exe test <case>` to see the diff, and copy its spacing. `Core\Test` has
-  no `assertFalse` either: write `Test::assertTrue(!$x)`. See `tools/nv/cmd/suite.ts`.
+  run `target/debug/nvs.exe test <case>` to see the diff, and copy its spacing. See `tools/nv/cmd/suite.ts`.
 - **A `.nvst` case with `--GET--` never sees what the server adds to a body.** It runs through
   `nvs run`'s request emulation, which writes to standard output and never runs the isolate's
   finish path. In `deeper-debug-records` stage 7, three cases for the `[debug] inline` block got

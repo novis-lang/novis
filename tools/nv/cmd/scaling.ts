@@ -7,12 +7,13 @@
 //     bun nv scaling --iterations                every bench under benches/members/
 //     bun nv scaling --iterations core/Str       only the benches whose path contains `core/Str`
 //     bun nv scaling --areas                     whether every area in `AREAS` has a ladder
-//     bun nv scaling --budget [--write]          whether every bench's counted work is within its budget
+//     bun nv scaling --budget [--write] [path]   whether every bench's counted work is within its budget
 //
 // The budget. `--budget` counts the statements each bench runs at its own N and compares each with its
 // share in `data/perf/bench-budget.json`. A share may only go down. A new bench brings its own share,
 // and a bench whose `// bench: iterations N` line gives a reason after ` -- ` may rise. A new share is
-// stored by `--write`, so the budget's growth is always an exact number in a diff.
+// stored by `--write`, so the budget's growth is always an exact number in a diff. A path filter counts
+// and stores only the benches it matches, which is how a goal stores its own benches' shares.
 //
 // `--check` adds one closing line when nothing grows past its bound, which is what an acceptance check
 // reads. A run exits 1 when a program grows, and a ladder run also when a ladder is invalid. Every run
@@ -1615,9 +1616,10 @@ export function budgetAfter(
  * compares each with its share of `BUDGET`. A share may only go down, except for a new bench and for a
  * bench whose N carries a reason. `write` stores what `budgetAfter` gives, and the run still fails
  * while a bench is over. A bench this host does not run, or one that fails under the count, keeps its
- * stored share.
+ * stored share. With `filters`, only the benches whose path contains one of them are counted, and every
+ * other bench keeps its stored share.
  */
-async function budgetRun(write: boolean, jobs: number, named: string | null): Promise<number> {
+async function budgetRun(write: boolean, jobs: number, named: string | null, filters: string[]): Promise<number> {
   let nvs = named;
   if (!nvs) {
     const built = await releaseBinary();
@@ -1628,7 +1630,11 @@ async function budgetRun(write: boolean, jobs: number, named: string | null): Pr
     nvs = built.path;
   }
   const was: Budget = existsSync(abs(BUDGET)) ? JSON.parse(readFileSync(abs(BUDGET), "utf8")) : { total: 0, benches: {} };
-  const todo = programs(BENCHES).filter((b) => !b.endsWith(".scale.nvs"));
+  const todo = programs(BENCHES).filter((b) => !b.endsWith(".scale.nvs") && (filters.length === 0 || filters.some((f) => b.includes(f))));
+  if (todo.length === 0) {
+    console.error("nv scaling: no bench matches");
+    return 1;
+  }
   const now: Record<string, number> = {};
   const reasons: Record<string, string> = {};
   const uncounted: string[] = [];
@@ -1640,7 +1646,12 @@ async function budgetRun(write: boolean, jobs: number, named: string | null): Pr
       const reason = RAISED_RE.exec(source);
       if (reason) reasons[bench] = reason[1]!;
       if (skipReason(source) || !ITER_RE.test(source)) continue;
-      progress(`scaling: counting ${bench} (${next}/${todo.length})`);
+      const missing = await servicesFor(source);
+      if (missing) {
+        uncounted.push(`${bench}: ${missing}`);
+        continue;
+      }
+      progress(`scaling: counting${bench} (${next}/${todo.length})`);
       try {
         now[bench] = (await countProgram(nvs!, bench)).statements!;
       } catch (e) {
@@ -1660,8 +1671,9 @@ async function budgetRun(write: boolean, jobs: number, named: string | null): Pr
     console.log(`nv scaling: wrote ${BUDGET}`);
   }
   if (over.length) return 1;
+  const passed = filters.length ? "the matching benches' counted work is within its budget" : PASSED_BUDGET;
   if (write) {
-    console.log(PASSED_BUDGET);
+    console.log(passed);
     return 0;
   }
   if (!existsSync(abs(BUDGET))) {
@@ -1671,7 +1683,7 @@ async function budgetRun(write: boolean, jobs: number, named: string | null): Pr
     console.log(`nv scaling: a new bench has no share in ${BUDGET} yet -- run --budget --write`);
     return 1;
   }
-  console.log(PASSED_BUDGET);
+  console.log(passed);
   return 0;
 }
 
@@ -1756,7 +1768,8 @@ export async function run(argv: string[]): Promise<number> {
     --lower               with --sized, rewrite such a bench's N to twice that batch instead of failing it
     --budget              count the statements every bench runs at its N, and fail a bench whose count
                           rose above its share of ${BUDGET} with no reason beside its N
-    --write               with --budget, store the counts when they are within the budget
+    --write               with --budget, store the counts when they are within the budget; with a filter,
+                          only the matching benches' shares change
     --check             print one line when nothing grows past its bound, for an acceptance check
     --areas               fail while an area has no ladder
     <filter>...           only the programs whose path contains one of these
@@ -1788,11 +1801,12 @@ The ramp, the agreement test, the ceiling and the bounds are in tools/nv/cmd/sca
     const write = flag("--write");
     const jobs = Math.max(1, Number(arg(args, "--jobs") ?? 4));
     const named = arg(args, "--nvs");
-    if (args.length) {
-      console.error(`nv scaling: --budget takes only --write, --jobs and --nvs, not ${args[0]}`);
+    const unknown = args.find((a) => a.startsWith("-"));
+    if (unknown) {
+      console.error(`nv scaling: --budget takes only --write, --jobs, --nvs and path filters, not ${unknown}`);
       return 2;
     }
-    return budgetRun(write, jobs, named ?? null);
+    return budgetRun(write, jobs, named ?? null, args);
   }
   const iterations = flag("--iterations");
   const sized = flag("--sized");
