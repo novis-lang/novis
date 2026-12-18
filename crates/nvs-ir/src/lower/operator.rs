@@ -843,6 +843,23 @@ impl<'a> Lowering<'a> {
         env: &mut Env,
         cur: &mut BlockId,
     ) -> ValueId {
+        let by_value = self.exprs.compares_by_value(site);
+        self.emit_equality_of(op, lhs, rhs, by_value, env, cur)
+    }
+
+    /// [`Self::emit_equality`] for two values no written comparison names: a
+    /// property write compares the slot's old value with its new one and has no
+    /// comparison span to read the checker's answer from. `by_value` is that
+    /// answer: whether either object may be a value class.
+    pub(crate) fn emit_equality_of(
+        &mut self,
+        op: BinaryOp,
+        lhs: (ValueId, Ty),
+        rhs: (ValueId, Ty),
+        by_value: bool,
+        env: &mut Env,
+        cur: &mut BlockId,
+    ) -> ValueId {
         let (lv, lty) = lhs;
         let (rv, rty) = rhs;
         if lty == Ty::Decimal || rty == Ty::Decimal {
@@ -855,7 +872,7 @@ impl<'a> Lowering<'a> {
         // `nvs_runtime::identity`, which reads the value slots. The helper
         // convention stores each object as a tagged `Value`, so nothing is
         // widened. Every other object pair keeps the inline address compare.
-        let by_value = lty == Ty::Object && rty == Ty::Object && self.exprs.compares_by_value(site);
+        let by_value = by_value && lty == Ty::Object && rty == Ty::Object;
         if lty == Ty::Tagged || rty == Ty::Tagged || by_value {
             let (equal, _) = self.emit_fallible(
                 *cur,
@@ -924,6 +941,48 @@ impl<'a> Lowering<'a> {
             "nvs-ir reached an equality over a {lty:?} and a {rty:?}, which no single value \
              inhabits. `nvs_types::expr::operators::reject_disjoint_equality` refuses that pair \
              where it is written, at a comparison, a `switch` label and a `match` arm alike"
+        )
+    }
+
+    /// Whether the value `old` a property had differs from the value `new` it
+    /// has after a write, by the language's own `!=`
+    /// (`rule:expressions/equality-semantics`). Both have the property's one
+    /// representation `ty`, so a typed property never takes the `mixed` row.
+    ///
+    /// A `string` or `bytes` property that is `secret` compares in constant time
+    /// ([`Helper::SecretEq`]). A `?secret string` is tagged and takes
+    /// [`Helper::Identical`], as a written `==` of two such values does:
+    /// `SecretEq` gives `false` for two `null`s.
+    ///
+    /// Ownership stays with the caller, as [`Self::emit_equality`] says.
+    pub(crate) fn emit_value_changed(
+        &mut self,
+        old: ValueId,
+        new: ValueId,
+        ty: Ty,
+        equality: ChangeEquality,
+        env: &mut Env,
+        cur: &mut BlockId,
+    ) -> ValueId {
+        if equality == ChangeEquality::ConstantTime && matches!(ty, Ty::Str | Ty::Bytes) {
+            let (equal, _) = self.emit_fallible(
+                *cur,
+                Ty::Bool,
+                InstKind::HelperCall {
+                    helper: Helper::SecretEq,
+                    args: crate::ir::Args::from([old, new]),
+                },
+                env,
+            );
+            return self.negate_unless_eq(BinaryOp::NotEq, equal, *cur);
+        }
+        self.emit_equality_of(
+            BinaryOp::NotEq,
+            (old, ty),
+            (new, ty),
+            equality == ChangeEquality::ValueSlots,
+            env,
+            cur,
         )
     }
 

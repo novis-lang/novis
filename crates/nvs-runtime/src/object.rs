@@ -7686,6 +7686,10 @@ unsafe fn slot_state(ptr: *mut ObjHeader, slot: Option<usize>) -> SlotState {
 /// hook is declared the value written is exactly the value committed, and it
 /// is the one the observer is told about.
 ///
+/// **`onPropertyChanged` runs last**, where the class implements
+/// `PropertyChangeObserver` and the slot's value differs from the one before
+/// the write ([`slot_changed`]). A hooked write compares what the hook stored.
+///
 /// **`PropertyGuard` runs first**, before the `set` hook or the store, with the
 /// caller's value and `$keys` `[]`, exactly as a compiled write calls it. A
 /// plain write during `initProperty` skips it, as it skips the observer.
@@ -7774,18 +7778,23 @@ fn write_property(
         // the guard and the hook run, with the unhooked write's sentences.
         refuse_unfit(desc, slot, name, value)?;
         guard_erased_write(ctx, desc, receiver, name, value)?;
-        let answered = crate::dispatch::call_at(ctx, receiver, row.code, &[value])?;
-        #[expect(
-            unsafe_code,
-            reason = "the hook's return is a fresh reference this frame owns, \
-                      and a `set` hook returns nothing for anyone to read"
-        )]
-        unsafe {
-            answered.release();
-        }
-        if !desc.conforms_to_name("PropertyObserver") {
-            return Ok(Value::null());
-        }
+        let observed = desc.conforms_to_name("PropertyObserver");
+        // The hook replaces this value, so this frame holds it until the
+        // comparison below.
+        let before = desc.conforms_to_name("PropertyChangeObserver").then(|| {
+            #[expect(
+                unsafe_code,
+                reason = "the slot came out of this object's own descriptor, so it \
+                          is inside the allocation and was initialized by `new`; \
+                          the release after the hook pairs with this retain"
+            )]
+            unsafe {
+                let before = *field_ptr(ptr, slot);
+                before.retain();
+                before
+            }
+        });
+        let answered = crate::dispatch::call_at(ctx, receiver, row.code, &[value]);
         #[expect(
             unsafe_code,
             reason = "the slot came out of this object's own descriptor, so it is \
@@ -7793,7 +7802,27 @@ fn write_property(
                       object still owns the value, and the call retains what it passes"
         )]
         let committed = unsafe { *field_ptr(ptr, slot) };
-        return tell_erased_write(ctx, receiver, name, committed);
+        let changed = before.is_some_and(|before| {
+            let changed = answered.is_ok() && slot_changed(desc, slot, before, committed);
+            #[expect(
+                unsafe_code,
+                reason = "this frame retained the old value before the hook, and \
+                          nothing reads it after the comparison"
+            )]
+            unsafe {
+                before.release();
+            }
+            changed
+        });
+        #[expect(
+            unsafe_code,
+            reason = "the hook's return is a fresh reference this frame owns, \
+                      and a `set` hook returns nothing for anyone to read"
+        )]
+        unsafe {
+            answered?.release();
+        }
+        return tell_erased_write(ctx, receiver, name, committed, observed, changed);
     }
     let Some(slot) = found else {
         return Err(Fault::thrown(format!(
@@ -7846,44 +7875,106 @@ fn write_property(
     if !(unset_before && ctx.late_init_running()) {
         guard_erased_write(ctx, desc, receiver, name, value)?;
     }
-    // Read before the store, so nothing borrows the descriptor across the call
-    // below. `PropertyObserver` is spelled as a literal because its one home,
-    // `nvs_hir::interfaces::PROPERTY_OBSERVER`, is above this crate.
+    // Read before the store, so nothing borrows the descriptor across the calls
+    // below. Both names are spelled as literals because their one home,
+    // `nvs_hir::interfaces`, is above this crate.
     let observed = desc.conforms_to_name("PropertyObserver");
+    let change_observed = desc.conforms_to_name("PropertyChangeObserver");
     #[expect(
         unsafe_code,
         reason = "the slot came out of this object's own descriptor, so it is \
                   inside the allocation and was initialized by `new`; the \
                   retain pairs with the reference the slot now owns"
     )]
-    let was_unset = unsafe {
+    let (was_unset, changed) = unsafe {
         value.retain();
-        let slot = field_ptr(ptr, slot);
-        let was_unset = (*slot).tag() == Some(Tag::Unset);
+        let held = field_ptr(ptr, slot);
+        let was_unset = (*held).tag() == Some(Tag::Unset);
+        let changed = change_observed && slot_changed(desc, slot, *held, value);
         // Store, then release, for `NvsObj::set_field`'s reason.
-        slot.replace(value).release();
-        was_unset
+        held.replace(value).release();
+        (was_unset, changed)
     };
     // `rule:classes/late-init-initializes-on-the-first-read`'s plain write: it
     // initializes a `lateinit` property while an `initProperty` call runs in
     // this context, so no observer is told.
-    if !observed || (was_unset && ctx.late_init_running()) {
+    if was_unset && ctx.late_init_running() {
         return Ok(Value::null());
     }
-    tell_erased_write(ctx, receiver, name, value)
+    tell_erased_write(ctx, receiver, name, value, observed, changed)
 }
 
-/// Calls `onPropertySet($name, $value)` on `receiver`, whose class implements
-/// `PropertyObserver`. A throw from the observer is returned.
+/// Whether a write that replaced `before` with `after` in the slot `slot` of
+/// `desc` changed it, by the language's own `==`
+/// (`rule:expressions/equality-semantics`). A slot with no value after the write
+/// did not change, and one with none before it did. Two buffers of a `secret`
+/// property compare in constant time, as the compiled write compares them.
+fn slot_changed(desc: &ClassDesc, slot: usize, before: Value, after: Value) -> bool {
+    if after.tag() == Some(Tag::Unset) {
+        return false;
+    }
+    if before.tag() == Some(Tag::Unset) {
+        return true;
+    }
+    if desc.field_is_secret(slot) && before.buffer_ptr().is_some() && after.buffer_ptr().is_some() {
+        return !crate::helpers::secret_identical(before, after);
+    }
+    !crate::identity::value_identical(before, after)
+}
+
+/// The steps after an erased write: `onPropertySet` where the class implements
+/// `PropertyObserver` (`observed`), then `onPropertyChanged` where `changed`. A
+/// throw from the first is returned and the second does not run.
+///
+/// `onPropertySet` may write the property again, which releases the slot's
+/// reference, so this frame holds the value across it where both calls run.
 fn tell_erased_write(
     ctx: &mut Ctx,
     receiver: Value,
     name: &str,
     value: Value,
+    observed: bool,
+    changed: bool,
+) -> Result<Value, Fault> {
+    if !(observed && changed) {
+        return match (observed, changed) {
+            (true, _) => call_write_step(ctx, receiver, "onPropertySet", name, value),
+            (_, true) => call_write_step(ctx, receiver, "onPropertyChanged", name, value),
+            _ => Ok(Value::null()),
+        };
+    }
+    #[expect(
+        unsafe_code,
+        reason = "the value is live, its slot owning a reference, and the release \
+                  below pairs with this retain"
+    )]
+    unsafe {
+        value.retain();
+    }
+    let told = call_write_step(ctx, receiver, "onPropertySet", name, value)
+        .and_then(|_| call_write_step(ctx, receiver, "onPropertyChanged", name, value));
+    #[expect(
+        unsafe_code,
+        reason = "this frame retained the value above, and nothing reads it after \
+                  the two calls"
+    )]
+    unsafe {
+        value.release();
+    }
+    told
+}
+
+/// Calls `$receiver->method($name, $value)`, one of the two calls
+/// [`tell_erased_write`] makes. A throw from it is returned.
+fn call_write_step(
+    ctx: &mut Ctx,
+    receiver: Value,
+    method: &str,
+    name: &str,
+    value: Value,
 ) -> Result<Value, Fault> {
     let told = Value::text(name);
-    let answered =
-        crate::dispatch::call_erased_method(ctx, receiver, "onPropertySet", &[told, value]);
+    let answered = crate::dispatch::call_erased_method(ctx, receiver, method, &[told, value]);
     #[expect(
         unsafe_code,
         reason = "this frame made that string and still owns it — the call \

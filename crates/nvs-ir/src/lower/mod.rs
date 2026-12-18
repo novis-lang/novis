@@ -80,7 +80,10 @@ use nvs_syntax::ast::{
     SwitchCase, TestOperand, Type, TypeAtom, TypeKind, UnaryOp as AstUnaryOp,
 };
 use nvs_types::EnumTable;
-use nvs_types::expr_table::{ArgSlot, ExprInfo, ExprTypeTable, ForeachDrive, ResolvedCall};
+use nvs_types::expr_table::{
+    ArgSlot, ChangeCall, ChangeEquality, ExprInfo, ExprTypeTable, ForeachDrive, ObserverCalls,
+    ResolvedCall,
+};
 use nvs_types::layout::ClassLayoutTable;
 use nvs_types::ty::{Ty as CheckedTy, TypeId, TypeInterner};
 use std::borrow::Cow;
@@ -3038,9 +3041,10 @@ impl Lowering<'_> {
 /// (`rule:classes/property-guard-runs-before-the-write`,
 /// `rule:classes/property-observer-pipeline`): `beforePropertySet` before the
 /// slot is written, so a throw leaves it unwritten, and `onPropertySet` after.
-/// `nvs_types` records both at the parameter's name
+/// `onPropertyChanged` is last and runs with no comparison, because the slot had
+/// no value before. `nvs_types` records all three at the parameter's name
 /// ([`nvs_types::expr_table::ExprTypeTable::promoted_pipeline`]), and a class
-/// that implements neither records nothing, so its store is the one slot write.
+/// that implements none records nothing, so its store is the one slot write.
 ///
 /// A `static` method cannot be a constructor and is not asked; a parameter
 /// with no visibility keyword declares nothing
@@ -3100,6 +3104,21 @@ fn promoted_stores(
                 ty,
                 "onPropertySet",
                 calls.set.as_deref(),
+                env,
+            );
+        }
+        // The frame owns the receiver and the parameter until it returns, so
+        // `onPropertySet` can free neither.
+        if let Some(call) = pipeline.as_ref().and_then(|p| p.change.as_ref()) {
+            low.emit_observer_call(
+                entry,
+                this,
+                Ty::Object,
+                field,
+                v,
+                ty,
+                "onPropertyChanged",
+                call.changed.as_deref(),
                 env,
             );
         }

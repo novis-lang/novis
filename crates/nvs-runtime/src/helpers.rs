@@ -1714,24 +1714,31 @@ crate::nvs_helper! {
     /// The row is total, so this carries no error edge; `!=` is this helper
     /// under an `nvs_ir::UnOp::Not`, the arrangement [`nvs_numeric_eq()`] uses.
     fn nvs_secret_eq(_ctx, args: [2]) {
-        let (Some(lhs), Some(rhs)) = (args[0].buffer_ptr(), args[1].buffer_ptr()) else {
-            return Ok(Value::bool(false));
-        };
-        if args[0].tag() != args[1].tag() {
-            return Ok(Value::bool(false));
-        }
-        #[expect(
-            unsafe_code,
-            reason = "a Tag::Str or Tag::Bytes argument owns a reference to a live \
-                      allocation, so both pointees are live for this read; both \
-                      borrows end with the comparison"
-        )]
-        let equal = unsafe {
-            let left = crate::string::NvsStr::bytes_of(lhs);
-            let right = crate::string::NvsStr::bytes_of(rhs);
-            left.len() == right.len() && bool::from(left.ct_eq(right))
-        };
-        Ok(Value::bool(equal))
+        Ok(Value::bool(secret_identical(args[0], args[1])))
+    }
+}
+
+/// Whether two values are the same `string` or the same `bytes`, compared in
+/// constant time over the length they share. `false` for every other pair,
+/// two `null`s included. [`nvs_secret_eq`]'s body, and the comparison an erased
+/// write of a `secret` property reports a change by (`crate::object`).
+pub(crate) fn secret_identical(left: Value, right: Value) -> bool {
+    let (Some(lhs), Some(rhs)) = (left.buffer_ptr(), right.buffer_ptr()) else {
+        return false;
+    };
+    if left.tag() != right.tag() {
+        return false;
+    }
+    #[expect(
+        unsafe_code,
+        reason = "a Tag::Str or Tag::Bytes argument owns a reference to a live \
+                  allocation, so both pointees are live for this read; both \
+                  borrows end with the comparison"
+    )]
+    unsafe {
+        let left = crate::string::NvsStr::bytes_of(lhs);
+        let right = crate::string::NvsStr::bytes_of(rhs);
+        left.len() == right.len() && bool::from(left.ct_eq(right))
     }
 }
 

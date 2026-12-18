@@ -601,8 +601,8 @@ impl<'a> Lowering<'a> {
     /// lowered nothing, for every other target, which keeps the rewrite.
     ///
     /// A plain property slot has the erased type [`Ty::Str`], no hook, no
-    /// `PropertyGuard`, no observer and no `lateinit` step, and a class known
-    /// while compiling (`rule:classes/property-observer-pipeline`), so its
+    /// `PropertyGuard`, no observer of either kind and no `lateinit` step, and a
+    /// class known while compiling (`rule:classes/property-observer-pipeline`), so its
     /// write is the bare `FieldSet` [`Self::lower_store`] emits. A static
     /// `string` property is a `StaticGet` and a `StaticSet` and nothing else.
     ///
@@ -642,6 +642,7 @@ impl<'a> Lowering<'a> {
                     name,
                     ty,
                     observer: None,
+                    change: None,
                     guard: None,
                     ..
                 }) = self.member_record(target.span)
@@ -754,9 +755,10 @@ impl<'a> Lowering<'a> {
     /// nothing, where the target keeps the rewrite.
     ///
     /// The root is a local, a static property, or a property with no
-    /// `PropertyGuard` and no observer. A guard is given the new element and
-    /// an observer the whole new array, so both need the new value as a value
-    /// of its own, and the rewrite builds it. An inner append has no row to
+    /// `PropertyGuard` and no observer of either kind. A guard is given the new
+    /// element, an observer the whole new array, and a change observer needs the
+    /// old element compared with the new one, so each needs the new value as a
+    /// value of its own, and the rewrite builds it. An inner append has no row to
     /// append to and keeps the rewrite, which throws as a read does.
     ///
     /// The receiver, every key and the suffix are lowered once, left to
@@ -795,6 +797,7 @@ impl<'a> Lowering<'a> {
                 self.member_record(root.span),
                 Some(ExprInfo::Property {
                     observer: None,
+                    change: None,
                     guard: None,
                     ..
                 })
@@ -1816,41 +1819,52 @@ impl<'a> Lowering<'a> {
                         |this, env, cur| this.lower_store(target, stored, extra_owner, env, cur),
                     );
                 }
-                let (class, name, ty, set, observer, guard) = match self.member_record(target.span)
-                {
-                    Some(ExprInfo::Property {
-                        class,
-                        name,
-                        ty,
-                        observer,
-                        guard,
-                        ..
-                    }) => (class, name, *ty, None, observer.clone(), guard.clone()),
-                    Some(ExprInfo::HookedProperty {
-                        class,
-                        name,
-                        ty,
-                        set,
-                        observer,
-                        guard,
-                        ..
-                    }) => (
-                        class,
-                        name,
-                        *ty,
-                        set.as_deref().map(std::sync::Arc::from),
-                        observer.clone(),
-                        guard.clone(),
-                    ),
-                    _ => panic!(
-                        "nvs-ir: a property assignment target at {:?} has no entry in the \
+                let (class, name, ty, set, observer, change, guard) =
+                    match self.member_record(target.span) {
+                        Some(ExprInfo::Property {
+                            class,
+                            name,
+                            ty,
+                            observer,
+                            change,
+                            guard,
+                            ..
+                        }) => (
+                            class,
+                            name,
+                            *ty,
+                            None,
+                            observer.clone(),
+                            change.clone(),
+                            guard.clone(),
+                        ),
+                        Some(ExprInfo::HookedProperty {
+                            class,
+                            name,
+                            ty,
+                            set,
+                            observer,
+                            change,
+                            guard,
+                            ..
+                        }) => (
+                            class,
+                            name,
+                            *ty,
+                            set.as_deref().map(std::sync::Arc::from),
+                            observer.clone(),
+                            change.clone(),
+                            guard.clone(),
+                        ),
+                        _ => panic!(
+                            "nvs-ir: a property assignment target at {:?} has no entry in the \
                           typed-expression table, so it was not checked with the same table — \
                           `nvs_types::expr::members::check_property_member` records one for every \
                           access it returns from and refuses the rest, and its own doc comment \
                           carries that proof",
-                        target.span
-                    ),
-                };
+                            target.span
+                        ),
+                    };
                 let field_ty = erase_checked_ty(ty, self.checked_types);
                 let class_label = class.shared();
                 let field_name = name.clone();
@@ -1925,6 +1939,31 @@ impl<'a> Lowering<'a> {
                         );
                     }
                     self.forget_temporaries_since(receiver_mark);
+                    // The hook takes over the receiver's reference, and it may
+                    // be the last one, so a step after the hook needs its own.
+                    let after_hook = observer.is_some() || change.is_some();
+                    if after_hook && receiver_ty.is_refcounted() {
+                        self.emit_retain(*cur, object_v);
+                        self.own_temporary(object_v);
+                    }
+                    // `onPropertyChanged` compares what the hook stored with the
+                    // value before it. The hook replaces that value, so this
+                    // frame holds it until the comparison.
+                    let before_mark = self.temporaries_mark();
+                    let before = change.as_ref().map(|_| {
+                        let before = self.emit_slot_state(
+                            object_v,
+                            &class_label,
+                            &field_name,
+                            field_ty,
+                            *cur,
+                        );
+                        if field_ty.is_refcounted() {
+                            self.emit_retain(*cur, before.0);
+                            self.own_temporary(before.0);
+                        }
+                        before
+                    });
                     if field_ty.is_refcounted() && aliasing {
                         self.emit_retain(*cur, v);
                     }
@@ -1952,7 +1991,27 @@ impl<'a> Lowering<'a> {
                     // decision), so there is always a slot to read, and a
                     // `set` hook that commits somewhere else has committed
                     // nothing here — which is what the slot then says.
-                    if let Some(calls) = observer {
+                    let changed = change.as_deref().zip(before).map(|(call, before)| {
+                        let after = self.emit_slot_state(
+                            object_v,
+                            &class_label,
+                            &field_name,
+                            field_ty,
+                            *cur,
+                        );
+                        let changed = self.emit_slot_changed(
+                            before,
+                            after,
+                            field_ty,
+                            call.equality,
+                            target.span,
+                            env,
+                            cur,
+                        );
+                        (call, changed)
+                    });
+                    self.release_temporaries_since(before_mark, *cur);
+                    if after_hook {
                         let (committed, _) = self.emit(
                             *cur,
                             field_ty,
@@ -1962,18 +2021,18 @@ impl<'a> Lowering<'a> {
                                 field: field_name,
                             },
                         );
-                        self.emit_observer_call(
-                            *cur,
-                            object_v,
-                            receiver_ty,
+                        self.emit_after_write(
+                            (object_v, receiver_ty),
                             &observed_name,
-                            committed,
-                            field_ty,
-                            "onPropertySet",
-                            calls.set.as_deref(),
+                            (committed, field_ty),
+                            observer.as_deref(),
+                            changed,
+                            target.span,
                             env,
+                            cur,
                         );
                     }
+                    self.release_temporaries_since(receiver_mark, *cur);
                     // The plain write takes the value as the hook call would,
                     // and releases the receiver reference the hook would have
                     // taken over. The slot had no value, so nothing old is
@@ -2031,9 +2090,9 @@ impl<'a> Lowering<'a> {
                     }
                     // `rule:classes/late-init-initializes-on-the-first-read`'s
                     // plain write is told apart by the slot's state before the
-                    // store, so only a guarded or observed `lateinit` write
-                    // takes it.
-                    let was_init = ((observer.is_some() || guard.is_some())
+                    // store, so only a guarded, observed or change-observed
+                    // `lateinit` write takes it.
+                    let was_init = ((observer.is_some() || change.is_some() || guard.is_some())
                         && self.exprs.is_lateinit_property(&class_label, &field_name))
                     .then(|| {
                         self.emit(
@@ -2067,6 +2126,34 @@ impl<'a> Lowering<'a> {
                             self.close_unless_plain(open, env, cur);
                         }
                     }
+                    // Compared after the guard, which may write the property
+                    // itself, and before the store releases the old value. A
+                    // fresh value is this frame's until the store, so a throw
+                    // from the comparison releases it.
+                    let changed = change.as_deref().map(|call| {
+                        let mark = self.temporaries_mark();
+                        if field_ty.is_refcounted() && !aliasing {
+                            self.own_temporary(v);
+                        }
+                        let before = self.emit_slot_state(
+                            object_v,
+                            &class_label,
+                            &field_name,
+                            field_ty,
+                            *cur,
+                        );
+                        let changed = self.emit_slot_changed(
+                            before,
+                            (v, None),
+                            field_ty,
+                            call.equality,
+                            target.span,
+                            env,
+                            cur,
+                        );
+                        self.forget_temporaries_since(mark);
+                        (call, changed)
+                    });
                     if field_ty.is_refcounted() && aliasing {
                         self.emit_retain(*cur, v);
                     }
@@ -2089,23 +2176,22 @@ impl<'a> Lowering<'a> {
                     if let Some(old_v) = old_v {
                         self.emit_release(*cur, old_v);
                     }
-                    // `rule:classes/property-observer-pipeline`'s second step. With no `set` hook the slot
+                    // `rule:classes/property-observer-pipeline`'s steps after the store. With no `set` hook the slot
                     // store *is* the commit, so `v` is exactly the committed
                     // value and no read-back is owed.
-                    if let Some(calls) = observer {
+                    if observer.is_some() || changed.is_some() {
                         let unless_plain = was_init.map(|was_init| {
                             self.open_unless_plain(was_init, target.span, env, cur)
                         });
-                        self.emit_observer_call(
-                            *cur,
-                            object_v,
-                            receiver_ty,
+                        self.emit_after_write(
+                            (object_v, receiver_ty),
                             &observed_name,
-                            v,
-                            field_ty,
-                            "onPropertySet",
-                            calls.set.as_deref(),
+                            (v, field_ty),
+                            observer.as_deref(),
+                            changed,
+                            target.span,
                             env,
+                            cur,
                         );
                         if let Some(open) = unless_plain {
                             self.close_unless_plain(open, env, cur);

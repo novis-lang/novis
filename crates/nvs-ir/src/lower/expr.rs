@@ -6501,6 +6501,182 @@ impl<'a> Lowering<'a> {
         self.forget_temporaries_since(mark);
     }
 
+    /// The steps after a committed write: `onPropertySet`, then
+    /// `onPropertyChanged` where the [`Ty::Bool`] beside its call is `true`
+    /// (`rule:classes/property-observer-pipeline`).
+    ///
+    /// `onPropertySet` is program code. It can write the property again or drop
+    /// the last reference to the receiver, so where both calls exist this frame
+    /// holds the receiver and the value across the first one. **What it
+    /// spends:** one retain and one release of each, in a class that implements
+    /// both interfaces and nowhere else.
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "the receiver, the property's name and the committed value with \
+                  their representations, the two steps, and the span, env and \
+                  block every lowering threads"
+    )]
+    pub(crate) fn emit_after_write(
+        &mut self,
+        (object_v, receiver_ty): (ValueId, Ty),
+        name: &str,
+        (value, value_ty): (ValueId, Ty),
+        observer: Option<&ObserverCalls>,
+        change: Option<(&ChangeCall, ValueId)>,
+        span: Span,
+        env: &mut Env,
+        cur: &mut BlockId,
+    ) {
+        let mark = self.temporaries_mark();
+        if let Some(calls) = observer {
+            if change.is_some() {
+                for (held, ty) in [(object_v, receiver_ty), (value, value_ty)] {
+                    if ty.is_refcounted() {
+                        self.emit_retain(*cur, held);
+                        self.own_temporary(held);
+                    }
+                }
+            }
+            self.emit_observer_call(
+                *cur,
+                object_v,
+                receiver_ty,
+                name,
+                value,
+                value_ty,
+                "onPropertySet",
+                calls.set.as_deref(),
+                env,
+            );
+        }
+        if let Some((call, changed)) = change {
+            let tell = self.new_block();
+            let done = self.new_block();
+            let tell_edge = self.ids.next_edge(span);
+            let done_edge = self.ids.next_edge(span);
+            self.seal(
+                *cur,
+                Terminator::Branch {
+                    cond: changed,
+                    then_block: tell,
+                    then_edge: tell_edge,
+                    else_block: done,
+                    else_edge: done_edge,
+                },
+            );
+            let open = UnlessPlain {
+                check: *cur,
+                done,
+                pre_env: self.fork_env(env),
+            };
+            *cur = tell;
+            self.emit_observer_call(
+                *cur,
+                object_v,
+                receiver_ty,
+                name,
+                value,
+                value_ty,
+                "onPropertyChanged",
+                call.changed.as_deref(),
+                env,
+            );
+            self.close_unless_plain(open, env, cur);
+        }
+        self.release_temporaries_since(mark, *cur);
+    }
+
+    /// Whether a write changes the slot's value, as a [`Ty::Bool`]. `before` is
+    /// the slot before the write and `after` is it once the write is done, each
+    /// as [`Self::emit_slot_state`] gives it: the value, and a [`Ty::Bool`] that
+    /// is `false` while the slot has no value, or `None` where it always has one.
+    ///
+    /// A slot with no value after the write did not change. A slot with none
+    /// before it did, and its payload is zero, so it is never compared.
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "the two states, the representation and row they compare under, \
+                  and the span, env and block every lowering threads"
+    )]
+    pub(crate) fn emit_slot_changed(
+        &mut self,
+        before: (ValueId, Option<ValueId>),
+        after: (ValueId, Option<ValueId>),
+        ty: Ty,
+        equality: ChangeEquality,
+        span: Span,
+        env: &mut Env,
+        cur: &mut BlockId,
+    ) -> ValueId {
+        let mut settled = Vec::new();
+        let join = self.new_block();
+        for (is_init, otherwise) in [(after.1, false), (before.1, true)] {
+            let Some(is_init) = is_init else { continue };
+            let (answer, _) = self.emit(*cur, Ty::Bool, InstKind::ConstBool(otherwise));
+            let next = self.new_block();
+            let next_edge = self.ids.next_edge(span);
+            let join_edge = self.ids.next_edge(span);
+            self.seal(
+                *cur,
+                Terminator::Branch {
+                    cond: is_init,
+                    then_block: next,
+                    then_edge: next_edge,
+                    else_block: join,
+                    else_edge: join_edge,
+                },
+            );
+            settled.push((*cur, answer));
+            *cur = next;
+        }
+        let compared = if ty == Ty::Null {
+            self.emit(*cur, Ty::Bool, InstKind::ConstBool(false)).0
+        } else {
+            self.emit_value_changed(before.0, after.0, ty, equality, env, cur)
+        };
+        settled.push((*cur, compared));
+        self.seal(*cur, Terminator::Jump(join));
+        *cur = join;
+        self.emit(join, Ty::Bool, InstKind::Phi { incoming: settled })
+            .0
+    }
+
+    /// The slot `field` of `object` as [`Self::emit_slot_changed`] takes it: its
+    /// value, and whether it has one where a write can find the slot empty
+    /// (`nvs_types::ExprTypeTable::read_may_find_unset`). The value is the
+    /// slot's own reference, so it is a borrow.
+    pub(crate) fn emit_slot_state(
+        &mut self,
+        object: ValueId,
+        class: &std::sync::Arc<str>,
+        field: &std::sync::Arc<str>,
+        ty: Ty,
+        cur: BlockId,
+    ) -> (ValueId, Option<ValueId>) {
+        let is_init = self.exprs.read_may_find_unset(class, field).then(|| {
+            self.emit(
+                cur,
+                Ty::Bool,
+                InstKind::FieldIsInit {
+                    object,
+                    class: class.clone(),
+                    field: field.clone(),
+                },
+            )
+            .0
+        });
+        let (value, _) = self.emit(
+            cur,
+            ty,
+            InstKind::FieldGet {
+                object,
+                class: class.clone(),
+                field: field.clone(),
+            },
+        );
+        (value, is_init)
+    }
+
     /// Opens the test that skips `onPropertySet` for a plain write
     /// (`rule:classes/late-init-initializes-on-the-first-read`): a write that
     /// initializes a `lateinit` property while an `initProperty` call runs in
