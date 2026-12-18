@@ -30,7 +30,7 @@ stages:
     context: [docs/agent/testing.md, docs/agent/prose.md]
   - id: 7
     title: "the help, the reference and the website say what Core\\Zip writes and what a level does"
-    status: open
+    status: done
     context: [docs/agent/prose.md, website/src/data/changes.json]
   - id: 8
     title: "the goal is verified once, and every failure is fixed"
@@ -407,19 +407,19 @@ member's proofs as the model (`bun nv proofs --id 'Core\Zip::read'`). The sessio
 
 ### 7. the help, the reference and the website say what Core\Zip writes and what a level does
 
-- [ ] `crates/nvs-stdlib/src/zip.rs:170`: the class card says the class reads and writes zip
+- [x] `crates/nvs-stdlib/src/zip.rs:170`: the class card says the class reads and writes zip
   archives.
-- [ ] `docs/examples/core/Zip/entries/about.md`, `read/about.md` and `extract/about.md` are reread,
+- [x] `docs/examples/core/Zip/entries/about.md`, `read/about.md` and `extract/about.md` are reread,
   and each says that `Core\Zip::createForFile` writes an archive where the reader needs one.
-- [ ] The three examples that embed base64 (`docs/examples/core/Zip/entries/01-list-the-files-in-an-archive.nvs:6`,
+- [x] The three examples that embed base64 (`docs/examples/core/Zip/entries/01-list-the-files-in-an-archive.nvs:6`,
   `extract/01-unpack-an-archive-into-a-folder.nvs`, `read/01-read-one-file-from-an-archive.nvs`)
   build their archive with `Core\Zip::createForFile`.
-- [ ] `website/src/data/changes.json`: `new` `Core\Zip::createForFile`, `new`
+- [x] `website/src/data/changes.json`: `new` `Core\Zip::createForFile`, `new`
   `Core\Zip::createForDownload`, `new` `Core\Zip\Writer`, `changed` `Core\Compress::compress` and
   `changed` `Core\Compress::compressor` (a level).
-- [ ] Every handwritten website page that mentions `Core\Zip` or `Core\Compress` is reread and stamped
+- [x] Every handwritten website page that mentions `Core\Zip` or `Core\Compress` is reread and stamped
   (`bun nv site --stamp`). An `Explore` subagent lists them first.
-- [ ] `bun nv site --check stale` and `changes` are green.
+- [x] `bun nv site --check stale` and `changes` are green.
 
 ### 8. the goal is verified once, and every failure is fixed
 
@@ -432,49 +432,41 @@ member's proofs as the model (`bun nv proofs --id 'Core\Zip::read'`). The sessio
 
 ### State
 
-Stages 1 to 6 are done. The four writer members have their perf records in
-`data/perf/members.ndjson` (`Writer::finish` about 474 µs per op, `createForFile` 485 µs,
-`createForDownload` 77 µs, `add` 29 µs). The other six features already had current figures.
-`--record-perf` now times a bench and its floor in turns (`timeInTurns` in
-`tools/nv/proofs/perf.ts`, `fdb3cbfb0b`), so it measures while other builds run. `bun nv proofs
---owed --goal zip-writer` names only `reviewed` for the ten features. `compressor/about.md` was cut
-to fit 40 to 200 words. Each writer member has its about.md, three blessed examples, a bench and an
-attack. `crates/nvs-zip-frame` frames every zip the tree writes. The writer is
-`crates/nvs-stdlib/src/zip/write.rs`: `Core\Zip::createForFile` and `::createForDownload` are the
-rows `CREATE_FOR_FILE_ROW` and `CREATE_FOR_DOWNLOAD_ROW` in `zip::CLASS`, and `Core\Zip\Writer` is
-`WRITER` (rank 1132) with `add` and `finish`. `enum Target` has `File` and `Download`.
-`Writing::flush` takes the request's `Ctx`, because a download writes through
-`crate::response::write_stream`.
+Stages 1 to 7 are done. Stage 7 (`13f0e58cf3`): the class card at `zip.rs:214` says the class
+reads and writes archives. The reader's three about.md files point to `Core\Zip::createForFile`,
+and their `01-` examples build the archive with it. `changes.json` has four new entries at its top.
+The only handwritten page naming either class is `syntax/values/enums.mdx`, through
+`Core\Compress::Codec`, and it needed no change. `bun nv site --check stale` and `changes` are
+green. `8e286c7cdd` makes the cut-off stream's log line name `finish()` on the writer as well as
+`end()`; its three conformance cases pass by name.
 
-`response.rs` has three new `pub(crate)` functions: `open_stream` (`startStream`'s effect after its
-checks), `write_stream` (`Stream::write`'s), and `content_disposition` (RFC 6266, the same value as
-`Workbook.nvs`'s `disposition`). Its test `content_disposition_matches_the_workbook_s` passes. The
-capability table in `registry.rs` has `createForDownload` with `None`. Both stage-5 conformance
-cases pass by name through `target/debug/nvs.exe test <case>`.
+Every writer member has its about.md, three examples, a bench, an attack and a perf record.
+`bun nv proofs --owed --goal zip-writer` names only `reviewed` for the ten features.
+`crates/nvs-zip-frame` frames every zip the tree writes. The writer is
+`crates/nvs-stdlib/src/zip/write.rs`: rows `CREATE_FOR_FILE_ROW` and `CREATE_FOR_DOWNLOAD_ROW` in
+`zip::CLASS`, and `WRITER` (rank 1132) with `add` and `finish`. A download writes through
+`response::open_stream` and `write_stream`, and `content_disposition` builds its header.
 
 ### Next
 
-Stage 7, the help, the reference and the website, in its items' order:
+Stage 8, the gate stage. This goal is not the chain's full gate unless the pack says so, so it
+closes with a build, clippy, this goal's tests by name and `bun nv close --goal zip-writer`.
 
-1. `crates/nvs-stdlib/src/zip.rs:170`: the class card says the class reads and writes archives.
-2. The reader's three `about.md` files (`docs/examples/core/Zip/entries/`, `read/`, `extract/`)
-   point to `Core\Zip::createForFile`, and the three base64 examples build their archive with it.
-   Rebless their `.out` files with `bun nv proofs --bless`.
-3. `website/src/data/changes.json` entries for the five features, then an `Explore` subagent lists
-   the handwritten pages that mention `Core\Zip` or `Core\Compress`; reread and stamp each.
-4. `bun nv site --check stale` and `changes` green. Set stage 7 `done`.
+1. The newcomer review, [prose.md](../agent/prose.md) § *A newcomer reads it*: `bun nv site
+   --review` lists the texts, `reader` subagents read them in batches of at most 20, fix every
+   finding, then `bun nv site --review --stamp <key>...`. The ten features' about.md and help cards
+   and the four `changes.json` entries are the texts.
+2. `bun nv site --check review` green, then `bun nv proofs --gate --goal zip-writer` and
+   `bun nv close --goal zip-writer`; fix each red they name.
+3. The goal's tests by name: the four conformance cases in Acceptance, the `nvs-zip-frame` tests,
+   `content_disposition_matches_the_workbook_s`.
 
-Each change to an `about.md` here moves its `reviewed` stamp again, so stage 8's review comes after.
-
-For stage 7 from stage 6's subagents: the cut-off download's log line says to call `end()` on the
-stream and names `$mustEnd`; a zip user calls `finish()`, so that message names the writer. A second
-`createForDownload` in one request throws `LogicError` only on a served connection; under
+A second `createForDownload` in one request throws `LogicError` only on a served connection; under
 `Core\Test::request` it replaces `Content-Disposition`, as `startStream` does there.
 
-Not run in this session: the new attacks and examples under the proof runner (each ran under
-`target/debug/nvs.exe run`, and `01-names-from-a-request` again after the name fix). Expected red
-until later stages: `bun nv site --check stale` (stage 7), the `reviewed` proofs, the checks `proofs`
-and `close`. Registry-wide tests not run that read the new rows:
+Not run yet: the new attacks and examples under the proof runner (each ran under
+`target/debug/nvs.exe run`). Expected red until stage 8: the `reviewed` proofs and the checks
+`proofs` and `close`. Registry-wide tests not run that read the new rows:
 `every_core_class_has_capability_rows_or_a_reason_for_none`, the reference-card checks and
 `crates/nvs-stdlib/tests/tier_boundary.rs`; a red one is fixed in the gate.
 
