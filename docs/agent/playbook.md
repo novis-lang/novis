@@ -1772,7 +1772,8 @@ session the bullets it ranks highest for the live goal, and names how many more 
 - **A test case reads a caught error's text as `$e->message`, and loops over a declared
   `array<uint>`, never a literal.** `getMessage()` is `E0405`, and `foreach ([0, 9] as uint $l)`
   gives `mixed` items (`E0401`). A variable declared in one `foreach` body is declared again in the
-  next one (`E0406`). In `zip-writer` stage 2, one case took three runs for these. Run the case
+  next one (`E0406`). In `zip-writer` stage 2,
+  `tests/conformance/core/compress-a-level-is-the-codec-s-own-number.nvst` took three runs for these. Run the case
   with `target/debug/nvs.exe test <file>` to see the diagnostics; `bun nv suite` prints only RED.
 - **A slot added to a `Core` class's `slots` list also goes into its `SLOT_TYPES` row in
   `crates/nvs-stdlib/src/instance.rs`, or every program panics at startup.** The build and clippy

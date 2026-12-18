@@ -14,12 +14,12 @@ stages:
     context: [crates/nvs-stdlib/src/compress.rs, Cargo.toml]
   - id: 3
     title: one crate frames a zip, and the spreadsheet writer uses it
-    status: open
-    context: [extensions/spreadsheet/src/zip.rs, extensions/spreadsheet/Cargo.toml, extensions/spreadsheet/src/lib.rs, Cargo.toml]
+    status: done
+    context: [crates/nvs-zip-frame/src/lib.rs, extensions/spreadsheet/Cargo.toml, extensions/spreadsheet/src/lib.rs, Cargo.toml]
   - id: 4
     title: "Core\\Zip::createForFile, Writer::add and Writer::finish write an archive to a file"
     status: open
-    context: [crates/nvs-stdlib/src/registry.rs, crates/nvs-stdlib/src/byte_source.rs, crates/nvs-stdlib/src/io.rs, extensions/spreadsheet/nvs/Workbook.nvs]
+    context: [crates/nvs-zip-frame/src/lib.rs, crates/nvs-stdlib/src/registry.rs, crates/nvs-stdlib/src/byte_source.rs, crates/nvs-stdlib/src/io.rs, extensions/spreadsheet/nvs/Workbook.nvs]
   - id: 5
     title: "Core\\Zip::createForDownload streams an archive to the browser"
     status: open
@@ -78,7 +78,8 @@ all read (`crates/nvs-stdlib/src/zip.rs:186`). No rule declines writing: the mod
 `rule:core-api/tier-roster` argue only why *reading* is Tier 0. Three places in the tree write a zip
 by hand, so the gap is already paid for three times:
 
-- the spreadsheet component frames its xlsx zip itself (`extensions/spreadsheet/src/zip.rs:1`);
+- the spreadsheet component framed its xlsx zip itself, and stage 3 moved that framing to
+  `crates/nvs-zip-frame/src/lib.rs:1`;
 - `nvs pkg pack` writes package archives in Rust;
 - the Zip benches assemble archives byte by byte with `Core\Bytes::pack`
   (`benches/members/core/Zip/entries.scale.nvs:10`), and the examples embed base64.
@@ -215,6 +216,21 @@ both use it, and `extensions/spreadsheet/src/zip.rs` is deleted. The spreadsheet
 `rule:core-classes/spreadsheet-output-is-inert` do not change. A change the extension's build needs
 for a path dependency outside its workspace is in scope.
 
+**The framing crate's limits are a value, and its thresholds are the format's own (stage 3).**
+`nvs_zip_frame::Limits` carries the entry count, the 32-bit field and the streamed limit, and
+`Limits::ZIP` is `0xFFFF`, `0xFFFF_FFFF` and `0xFFFF_0000`. A test in any crate passes smaller ones,
+so stage 4's `Core\Zip` tests reach zip64 the same way the crate's own do, where a `cfg(test)`
+constant reaches only the crate's own tests. A smaller limit only writes the zip64 records sooner, and
+they are valid at any size, so nothing is unsafe about a caller passing one. An entry of known size
+takes the local zip64 extra when its *worst deflated* size, `worst_packed`, could reach the streamed
+limit. A flat `0xFFFF_0000` on the input would let level 0's 5 bytes per stored block carry an entry
+just under it past 4 GiB. With zip64 off, the spreadsheet now stops at `0xFFFF_0000` for one part and
+not at `u32::MAX`, which no workbook reaches.
+
+**`extensions/spreadsheet/Cargo.lock` is a separate lock (stage 3).** It lists `nvs-zip-frame` at the
+workspace version, so `SEPARATE_LOCKS` in `tools/nv/cmd/release.ts` names it beside `fuzz/`'s, and
+every workflow that runs `bun nv release --apply` fetches it first and commits it.
+
 **`Content-Disposition` is built in Rust in `response.rs`.** `Workbook.nvs`'s `disposition`
 (`Workbook.nvs:345`) is Novis code in a component, and the Rust writer cannot call it. Both follow
 RFC 6266 the same way: an ASCII `filename` with `_` for anything else, and a `filename*` in UTF-8. The
@@ -276,17 +292,17 @@ sessions writes what holds it in the handoff and the next session splits it.
 
 **Split:** none, one session.
 
-- [ ] `crates/nvs-zip-frame/Cargo.toml:1` and `crates/nvs-zip-frame/src/lib.rs:1`: the framing moved
+- [x] `crates/nvs-zip-frame/Cargo.toml:1` and `crates/nvs-zip-frame/src/lib.rs:1`: the framing moved
   from `extensions/spreadsheet/src/zip.rs`, with a level per entry, a time and a zip64 switch as
-  parameters, and the zip64 records and the stored-block path added. A `cfg(test)` threshold stands in
-  for 4 GiB and 65535.
-- [ ] Its unit tests: each record's fields at their APPNOTE offsets, a stored entry, a deflated entry
+  parameters, and the zip64 records and the stored-block path added. A `Limits` value stands in
+  for 4 GiB and 65535 (Standing decisions).
+- [x] Its unit tests: each record's fields at their APPNOTE offsets, a stored entry, a deflated entry
   at levels 1 and 9, stored deflate blocks at level 0, and zip64 past the test threshold for the entry
   count, an offset and one entry's size.
-- [ ] `extensions/spreadsheet/Cargo.toml:14` depends on `nvs-zip-frame` by path, and
+- [x] `extensions/spreadsheet/Cargo.toml:14` depends on `nvs-zip-frame` by path, and
   `extensions/spreadsheet/src/zip.rs` is deleted. Its callers use the crate with the fixed time and
   zip64 off.
-- [ ] The spreadsheet's own tests, by name: `cargo test --manifest-path extensions/spreadsheet/Cargo.toml`,
+- [x] The spreadsheet's own tests, by name: `cargo test --manifest-path extensions/spreadsheet/Cargo.toml`,
   `tests/excel.rs` included, are green, and the bytes of a written workbook are unchanged.
 
 ### 4. Core\Zip::createForFile, Writer::add and Writer::finish write an archive to a file
@@ -381,33 +397,40 @@ member's proofs as the model (`bun nv proofs --id 'Core\Zip::read'`). The sessio
 
 ### State
 
-Stages 1 and 2 are done. `Core\Compress::compress` and `::compressor` take `?uint $level = null`
-last (`8f4bb8563b`). `Codec::levels`, `Codec::default_level` and `Codec::level` in `compress.rs`
-are the range, the default and the check, and stage 4's writer calls `Codec::Deflate.level` for its
-own `$level`. `encode` takes a resolved `u32`. The compressor resolves its level when it is opened
-and keeps it in a fourth slot, `level` (`instance.rs`'s typed slot row names it `Uint`). The check
-`compress-level` is green, and four Rust tests pass by name. The level rule is `shipped`, with no
-`goal` key. `rule:core-classes/zip-is-written-as-a-stream` stays `designed` until stage 4.
+Stages 1, 2 and 3 are done. `crates/nvs-zip-frame` frames every zip the tree writes. `Archive::new`
+takes `Options` (a `Time`, `zip64`, `unix_mode`, `Limits`); `begin(name, level, size)` starts a
+deflated entry at its level, `size` being the input size when it is known; `stored` writes method 0
+whole; `close` writes the directory and, past a limit, the zip64 end record and locator.
+`Options::reproducible()` is the spreadsheet's: 1980-01-01, zip64 off, no mode. `Time::from_unix`
+gives the DOS fields in UTC and the 0x5455 extra. Errors are `nvs_zip_frame::Error`, and
+`EntryTooLarge` is the one stage 4 turns into "pass a file instead". Eleven unit tests pass
+(`bun nv verify -p nvs-zip-frame`, green).
 
-The encoder peaks are in `compress.rs`'s module doc, measured over 4 MiB of text: deflate 1 about
-1.5 MB, deflate 9 about 0.9 MB, brotli 5 about 30 MB, and brotli 11 about 72 to 77 MB at every
-input size, because its tables are sized by the window. A test holds each under a bound a third above
-it.
+The spreadsheet depends on the crate by path, `extensions/spreadsheet/src/zip.rs` is deleted, and
+its `From<nvs_zip_frame::Error>` keeps the old messages. All 10 of its test binaries pass. A written
+xlsx, a template, a filled template and five ods files were byte-compared before and after: all are
+identical. `crates/nvs-ext/build.rs` reruns when the crate changes. The extension's lock joined
+`SEPARATE_LOCKS`, and the release, build and CI workflows fetch it (Standing decisions).
 
-Both nightly failures of run `50262283050` are accounted for. The Windows `start_cost` failure (`code
-refs` at 1 worker, 4.00 allocations per token, over 4) ran on `b0e86ef59c`, which predates
-`4e44743ab8`, the commit that set the bound at 4.1. The macOS `zero_growth` step is the backlog item
-below, from the same run, so it has not recurred.
+The stale render of stage 2's level rule (`designed` in `core-classes.md` and `ground-rules.md`) is
+committed. The sweep's two nightly failures are run `50262283050`, both accounted for below.
 
 ### Next
 
-Stage 3 from its first item: `crates/nvs-zip-frame` takes the framing out of
-`extensions/spreadsheet/src/zip.rs`, then the spreadsheet depends on it by path. Expected red until
-later stages: `website/src/data/core.json` and `website/public/llms-full.txt` still show the old
-signatures of `compress` and `compressor`, so `bun nv site --check stale` is red until stage 7
-regenerates them. The proofs of `Core\Compress::compress` and `::compressor` are owed for the new
-parameter (stage 6). The checks `writer-round-trip`, `writer-names`, `download`, `proofs` and
-`close` stay red until stages 4, 5 and 6 write what they run.
+Stage 4 from its first item. Add `nvs-zip-frame = { path = "crates/nvs-zip-frame", version = "0.0.8" }`
+to the root `[workspace.dependencies]` (`Cargo.toml:83`) and depend on it from `nvs-stdlib`. The writer
+builds `Options { time: Time::from_unix(now), zip64: true, unix_mode: true, limits: Limits::ZIP }`,
+calls `stored` for level 0 over `bytes`, and `begin(name, level, Some(len))` for every source whose
+size it knows. Its tests reach zip64 by passing small `Limits` through a test-only constructor.
+Measure `CompressorOxide`'s size there for the doc comment. Expected red until later stages:
+`website/src/data/core.json` and `website/public/llms-full.txt` show the old signatures of `compress`
+and `compressor` (`bun nv site --check stale`, stage 7); the proofs of `Core\Compress::compress` and
+`::compressor` (stage 6); the checks `writer-round-trip`, `writer-names`, `download`, `proofs` and
+`close` (stages 4, 5 and 6).
+
+Both nightly failures of run `50262283050` are accounted for: the Windows `start_cost` failure ran on
+`b0e86ef59c`, before `4e44743ab8` set the bound at 4.1, and the macOS `zero_growth` step is the
+backlog item below.
 
 ### Backlog
 
