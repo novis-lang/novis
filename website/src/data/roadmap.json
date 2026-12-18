@@ -5,13 +5,6 @@
   ],
   "themes": [
     {
-      "title": "Debug viewer from the editor",
-      "text": "`nvs debug list` shows every debug viewer that runs. The editor opens the viewer of your workspace, also when the server runs in a container. `nvs debug open` signs your browser in once, and it stays signed in.",
-      "goals": [
-        "viewer-finds-services"
-      ]
-    },
-    {
       "title": "Route paths from the folder",
       "text": "An `autoload` line can give a `routePath` template. The editor and `nvs code fill-paths` use it to write the path of every route in that folder. When you rename or move a route, its old path redirects to the new one with a 308.",
       "goals": [

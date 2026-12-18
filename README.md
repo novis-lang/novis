@@ -130,11 +130,10 @@ This section shows what comes next for Novis. There are no dates. The
 <!-- roadmap:start (bun nv site --roadmap writes this list from website/src/data/roadmap.json) -->
 The work is in the order it is planned. The order can change.
 
-1. **Debug viewer from the editor.** *Working on it now.* `nvs debug list` shows every debug viewer that runs. The editor opens the viewer of your workspace, also when the server runs in a container. `nvs debug open` signs your browser in once, and it stays signed in.
-2. **Route paths from the folder.** An `autoload` line can give a `routePath` template. The editor and `nvs code fill-paths` use it to write the path of every route in that folder. When you rename or move a route, its old path redirects to the new one with a 308.
-3. **Route links in every file.** The editor checks a link to a route also when the route is in a file it does not load.
-4. **Zip archives as streams.** `Core\Zip` reads an entry of any size as a stream, to your program or to disk, under a size limit of its own. A program can also write a zip archive as a stream.
-5. **Property changes.** A class can run code when the value of one of its properties really changed.
+1. **Route paths from the folder.** *Working on it now.* An `autoload` line can give a `routePath` template. The editor and `nvs code fill-paths` use it to write the path of every route in that folder. When you rename or move a route, its old path redirects to the new one with a 308.
+2. **Route links in every file.** The editor checks a link to a route also when the route is in a file it does not load.
+3. **Zip archives as streams.** `Core\Zip` reads an entry of any size as a stream, to your program or to disk, under a size limit of its own. A program can also write a zip archive as a stream.
+4. **Property changes.** A class can run code when the value of one of its properties really changed.
 <!-- roadmap:end -->
 
 ## Contributing
