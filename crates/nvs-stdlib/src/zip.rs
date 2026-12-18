@@ -295,6 +295,7 @@ pub(crate) const CLASS: CoreClass = CoreClass {
             doc: Some(&EXTRACT_DOC),
         },
         write::CREATE_FOR_FILE_ROW,
+        write::CREATE_FOR_DOWNLOAD_ROW,
     ],
     instance: &[],
     slots: &[],

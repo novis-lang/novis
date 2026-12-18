@@ -1,5 +1,13 @@
-//! `Core\Zip::createForFile` and `Core\Zip\Writer`: an archive written as a
-//! stream (`rule:core-classes/zip-is-written-as-a-stream`).
+//! `Core\Zip::createForFile`, `Core\Zip::createForDownload` and
+//! `Core\Zip\Writer`: an archive written as a stream
+//! (`rule:core-classes/zip-is-written-as-a-stream`).
+//!
+//! **A download target writes to this request's response stream.**
+//! `createForDownload` sets `Content-Disposition`, opens the stream as
+//! `Core\Response::startStream` opens one, with `$mustEnd` set to the name,
+//! and `finish` ends it. A writer that stops before `finish` leaves the stream
+//! open, so the request's end cuts the download off and logs its name. Ending
+//! it would send a short archive as a complete one.
 //!
 //! **The writer frames through `nvs_zip_frame`, the one writer of zip records
 //! in the tree.** The spreadsheet component frames its xlsx and ods files
@@ -58,6 +66,12 @@ pub(crate) const WRITER_NAME: &str = r"Core\Zip\Writer";
 
 /// `Core\Zip::createForFile`'s member name, as its door and its errors spell it.
 pub(super) const CREATE_FOR_FILE: &str = r"Core\Zip::createForFile";
+
+/// `Core\Zip::createForDownload`'s member name, as its errors spell it.
+const CREATE_FOR_DOWNLOAD: &str = r"Core\Zip::createForDownload";
+
+/// The media type a download is sent with.
+const ZIP_MEDIA_TYPE: &str = "application/zip";
 
 /// `$writer->add`'s member name.
 const ADD: &str = r"Core\Zip\Writer::add";
@@ -133,14 +147,61 @@ const CREATE_FOR_FILE_DOC: MethodDoc = MethodDoc {
     ],
 };
 
+/// `Core\Zip::createForDownload`'s registry row, which [`super::CLASS`] lists.
+pub(super) const CREATE_FOR_DOWNLOAD_ROW: CoreMethod = CoreMethod {
+    name: "createForDownload",
+    names: &["name", "level"],
+    params: &[CoreTy::Text(Qual::Neutral), CoreTy::Uint],
+    defaults: &[Const::Uint(DEFAULT_LEVEL)],
+    return_ty: CoreTy::Instance(WRITER_NAME),
+    text: TextOrigin::Unmarked,
+    symbol: "nvs_core_zip_create_for_download",
+    doc: Some(&CREATE_FOR_DOWNLOAD_DOC),
+};
+
+/// `Core\Zip::createForDownload`'s reference card — `rule:core-api/reference-card`.
+const CREATE_FOR_DOWNLOAD_DOC: MethodDoc = MethodDoc {
+    short: "Starts a zip archive that is sent to the browser as a download. The headers are sent \
+            at once, and each file is sent while `add` compresses it. Call `finish` at the end. If \
+            the program stops before `finish`, the download is cut off and the error log names it.",
+    params: &[
+        ParamDoc {
+            name: "name",
+            desc: "The file name the browser saves the download as, such as `photos.zip`. It is \
+                   sent in the `Content-Disposition` header, and any character is allowed.",
+            shape: &[],
+        },
+        ParamDoc {
+            name: "level",
+            desc: "The compression level of every file, from `0` to `9`. `1` is the fastest, `9` \
+                   gives the smallest archive, and `0` does not compress. These are the levels of \
+                   `gzip`. `add` can set another level for one file.",
+            shape: &[],
+        },
+    ],
+    ret: "The writer. The response has the type `application/zip`, and its body is empty until \
+          you call `add`.",
+    errors: &[
+        ErrorDoc {
+            error: "RuntimeError",
+            desc: "The level is not from `0` to `9`.",
+        },
+        ErrorDoc {
+            error: "LogicError",
+            desc: "This request already sends a response body as a stream.",
+        },
+    ],
+};
+
 /// `Core\Zip\Writer`'s class card — `rule:core-api/reference-card`.
 const WRITER_CARD: ClassDoc = ClassDoc {
     short: "A zip archive that your program writes one file at a time. `Core\\Zip::createForFile` \
-            returns it. Each file is compressed and written while it is read, so the archive can \
+            and `Core\\Zip::createForDownload` return it. Each file is compressed and written while it is read, so the archive can \
             be larger than the memory limit.",
 };
 
-/// What `Core\Zip::createForFile` returns: one archive being written.
+/// What `Core\Zip::createForFile` and `::createForDownload` return: one
+/// archive being written.
 ///
 /// Its state is native, a [`Writing`], filed on the request with
 /// [`Ctx::hold_open_reader`], and the first slot has its key. The `free` hook
@@ -235,15 +296,17 @@ const ADD_DOC: MethodDoc = MethodDoc {
         ErrorDoc {
             error: "IOError",
             desc: "Writing the archive failed. The temporary file is deleted, and the writer \
-                   throws a `LogicError` for every later call.",
+                   throws a `LogicError` for every later call. A download is cut off when the \
+                   request ends.",
         },
     ],
 };
 
 /// `$writer->finish`'s reference card — `rule:core-api/reference-card`.
 const FINISH_DOC: MethodDoc = MethodDoc {
-    short: "Writes the end of the archive and renames the temporary file to the path. Call it \
-            once, after the last `add`.",
+    short: "Writes the end of the archive. For `createForFile`, it renames the temporary file to \
+            the path. For `createForDownload`, it ends the download. Call it once, after the last \
+            `add`.",
     params: &[],
     ret: "The size of the archive in bytes.",
     errors: &[
@@ -263,6 +326,9 @@ const FINISH_DOC: MethodDoc = MethodDoc {
 pub(super) fn address(symbol: &str) -> Option<nvs_runtime::Entry> {
     Some(nvs_runtime::Entry::borrowed(match symbol {
         "nvs_core_zip_create_for_file" => (nvs_core_zip_create_for_file as *const ()).cast(),
+        "nvs_core_zip_create_for_download" => {
+            (nvs_core_zip_create_for_download as *const ()).cast()
+        }
         "nvs_core_zip_writer_add" => (nvs_core_zip_writer_add as *const ()).cast(),
         "nvs_core_zip_writer_finish" => (nvs_core_zip_writer_finish as *const ()).cast(),
         _ => return None,
@@ -285,6 +351,10 @@ enum Target {
         /// The path the program named.
         path: PathBuf,
     },
+    /// This request's response body stream, ended by `finish`. A writer
+    /// stopped before `finish` leaves it open, so the request's end cuts it
+    /// off and logs the download's name.
+    Download,
 }
 
 /// One open `Core\Zip\Writer`, filed on the request under [`WRITER`]'s key.
@@ -308,7 +378,7 @@ impl nvs_runtime::HeldReader for Writing {
 
 impl Writing {
     /// Writes the bytes the framing produced to the target.
-    fn flush(&mut self, member: &str) -> Result<(), Fault> {
+    fn flush(&mut self, ctx: &mut Ctx, member: &str) -> Result<(), Fault> {
         match &mut self.target {
             Target::File { file, path, .. } => {
                 let Some(file) = file.as_mut() else {
@@ -320,6 +390,9 @@ impl Writing {
                         .map_err(|err| nvs_runtime::capability::io_failure(member, path, &err))
                 })
             }
+            Target::Download => self
+                .frame
+                .flush_to(|out| crate::response::write_stream(ctx, out)),
         }
     }
 
@@ -332,7 +405,7 @@ impl Writing {
             self.frame
                 .stored(name, data)
                 .map_err(|err| frame_error(&err, name, ADD))?;
-            return self.flush(ADD);
+            return self.flush(ctx, ADD);
         }
         let (mut source, holder) = ByteSource::from_arg(ctx, content, ADD)?;
         #[expect(
@@ -356,13 +429,13 @@ impl Writing {
                 self.frame
                     .write(chunk.bytes())
                     .map_err(|err| frame_error(&err, name, ADD))?;
-                self.flush(ADD)?;
+                self.flush(ctx, ADD)?;
                 nvs_runtime::poll_deadline(ctx, ADD)?;
             }
             self.frame
                 .end()
                 .map_err(|err| frame_error(&err, name, ADD))?;
-            self.flush(ADD)
+            self.flush(ctx, ADD)
         })();
         let finished = source.finish();
         drop(source);
@@ -377,7 +450,7 @@ impl Writing {
         self.frame
             .close()
             .map_err(|err| frame_error(&err, "", FINISH))?;
-        self.flush(FINISH)?;
+        self.flush(ctx, FINISH)?;
         let size = self.frame.size();
         match &mut self.target {
             Target::File { file, part, path } => {
@@ -387,6 +460,7 @@ impl Writing {
                 // The part file has the path's name now, so nothing is left to delete.
                 part.clear();
             }
+            Target::Download => ctx.end_body_stream(),
         }
         Ok(size)
     }
@@ -402,6 +476,9 @@ impl Writing {
                     part.clear();
                 }
             }
+            // The stream stays open, so the request's end cuts it off and
+            // logs it. Ending it here would send a short archive as complete.
+            Target::Download => {}
         }
     }
 }
@@ -503,8 +580,8 @@ fn open_key(receiver: *mut ObjHeader, member: &str) -> Result<u64, Fault> {
             )
         } else {
             format!(
-                "{member}: an earlier error stopped this archive, and its temporary file was \
-                 deleted. Create a new writer."
+                "{member}: an earlier error stopped this archive, and nothing more is written \
+                 to it. Create a new writer."
             )
         },
     ))
@@ -628,6 +705,58 @@ fn create_for_file(ctx: &mut Ctx, args: &[Value], limits: Limits) -> Result<Valu
     ))
 }
 
+/// `createForDownload`'s body: sets `Content-Disposition`, opens the
+/// response stream with `$mustEnd` set to the name, and files the writer.
+fn create_for_download(ctx: &mut Ctx, args: &[Value]) -> Result<Value, Fault> {
+    crate::response::head_open(ctx, CREATE_FOR_DOWNLOAD)?;
+    // unreachable from source: the parameter is `CoreTy::Text`.
+    let Some(name) = args[0].as_text() else {
+        return Err(Fault::fatal(format!(
+            "{CREATE_FOR_DOWNLOAD} expected a `string` name, got tag {}",
+            args[0].tag_byte()
+        )));
+    };
+    // unreachable from source: the parameter is `CoreTy::Uint`.
+    let asked = args[1].as_uint().ok_or_else(|| {
+        Fault::fatal(format!(
+            "{CREATE_FOR_DOWNLOAD} expected a `uint` level, got tag {}",
+            args[1].tag_byte()
+        ))
+    })?;
+    let level = level_of(asked, CREATE_FOR_DOWNLOAD)?;
+    let name = name.to_owned();
+    // The header goes with the head, so it is declared before the stream opens.
+    ctx.declare_header(
+        "Content-Disposition",
+        &crate::response::content_disposition(&name),
+    );
+    crate::response::open_stream(
+        ctx,
+        CREATE_FOR_DOWNLOAD,
+        ZIP_MEDIA_TYPE,
+        None,
+        None,
+        Some(name.into()),
+    )?;
+    let now = crate::time::wall_clock(ctx).map_or(0, |at| at.as_second());
+    let writing = Writing {
+        frame: Frame::new(Options {
+            time: Time::from_unix(now),
+            zip64: true,
+            unix_mode: true,
+            limits: Limits::ZIP,
+        }),
+        target: Target::Download,
+        level,
+        names: HashSet::new(),
+    };
+    let key = ctx.hold_open_reader(Box::new(writing));
+    Ok(crate::instance::build(
+        &WRITER,
+        [Value::uint(key), Value::bool(false)],
+    ))
+}
+
 /// `add`'s body.
 fn add(ctx: &mut Ctx, args: &[Value]) -> Result<Value, Fault> {
     let receiver = crate::instance::receiver(args[0], &WRITER, "add")?;
@@ -697,6 +826,13 @@ nvs_runtime::nvs_helper! {
     /// `Core\Zip::createForFile(#[Core\Path] string $path, uint $level = 6): Core\Zip\Writer`.
     fn nvs_core_zip_create_for_file(ctx, args: [2]) {
         create_for_file(ctx, args, Limits::ZIP)
+    }
+}
+
+nvs_runtime::nvs_helper! {
+    /// `Core\Zip::createForDownload(string $name, uint $level = 6): Core\Zip\Writer`.
+    fn nvs_core_zip_create_for_download(ctx, args: [2]) {
+        create_for_download(ctx, args)
     }
 }
 

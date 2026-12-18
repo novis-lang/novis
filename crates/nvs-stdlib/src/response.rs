@@ -2242,59 +2242,111 @@ nvs_runtime::nvs_helper! {
         let length = stated_length(&args[1])?;
         let etag = stated_etag(&args[2])?;
         let must_end = stated_label(&args[3])?;
-        // Cloned rather than borrowed, for `Core\Sse::upgrade`'s reason: the
-        // cell is a shared handle by construction, so a clone is one refcount
-        // and no borrow of the carrier held across the write below.
-        let cell = ctx
-            .inbound()
-            .and_then(nvs_runtime::Inbound::response_stream_slot)
-            .cloned();
-        if let Some(cell) = cell {
-            // The declarations go with the head, because the head is on the
-            // wire from here: a status or a header set before this call reaches
-            // the peer, and one set after it reaches nothing at all. Taken
-            // rather than read, so the completion this request files carries
-            // none of them and the connection does not apply a header twice.
-            let status = ctx.take_status();
-            let headers = ctx.take_headers();
-            let http = ctx.response_http();
-            let opened = match length {
-                None => cell.open(media_type, status, headers, http),
-                Some(total) => {
-                    let asked = ctx
-                        .inbound()
-                        .map(|inbound| {
-                            nvs_runtime::conditional::Asked::from_fields(inbound.headers())
-                        })
-                        .unwrap_or_default();
-                    let ranged = nvs_runtime::conditional::ranged(asked, etag.as_deref(), total);
-                    cell.open_ranged(media_type, status, headers, http, ranged)
-                        .map(|(emit, window)| {
-                            ctx.set_stream_window(Some(window));
-                            emit
-                        })
-                }
-            };
-            let emit = opened.ok_or_else(|| {
-                // No case can reach this: a `.nvst` case runs a script no
-                // connection is framing a response for, so it is offered no cell
-                // and never gets here.
-                // `a_second_stream_on_one_request_is_refused_and_the_first_still_stands`
-                // is the `#[test]` that asserts it instead.
-                Fault::thrown_as(
-                    nvs_runtime::ThrownClass::Logic,
-                    "Core\\Response::startStream(): this request has already opened a response \
-                     body stream, and a response has one body",
-                )
-            })?;
-            ctx.set_body_stream(emit);
-        } else {
-            ctx.set_stream_window(length.map(|total| nvs_runtime::stream::Window::new(0, total)));
-        }
-        ctx.set_stream_must_end(must_end);
-        ctx.declare_content_type(media_type);
+        open_stream(
+            ctx,
+            "Core\\Response::startStream",
+            media_type,
+            length,
+            etag,
+            must_end,
+        )?;
         Ok(crate::instance::build(&STREAM, []))
     }
+}
+
+/// Opens this request's response body stream: `startStream`'s effect after its
+/// arguments are checked, which `Core\Zip::createForDownload` shares.
+///
+/// `media_type` is already a value a `Content-Type` header can carry. `member`
+/// names the caller in the one error, a second stream on a connection.
+///
+/// # Errors
+///
+/// A `LogicError` when this request already opened a stream on its connection.
+pub(crate) fn open_stream(
+    ctx: &mut nvs_runtime::Ctx,
+    member: &str,
+    media_type: &str,
+    length: Option<u64>,
+    etag: Option<String>,
+    must_end: Option<Box<str>>,
+) -> Result<(), Fault> {
+    // Cloned rather than borrowed, for `Core\Sse::upgrade`'s reason: the
+    // cell is a shared handle by construction, so a clone is one refcount
+    // and no borrow of the carrier held across the write below.
+    let cell = ctx
+        .inbound()
+        .and_then(nvs_runtime::Inbound::response_stream_slot)
+        .cloned();
+    if let Some(cell) = cell {
+        // The declarations go with the head, because the head is on the
+        // wire from here: a status or a header set before this call reaches
+        // the peer, and one set after it reaches nothing at all. Taken
+        // rather than read, so the completion this request files carries
+        // none of them and the connection does not apply a header twice.
+        let status = ctx.take_status();
+        let headers = ctx.take_headers();
+        let http = ctx.response_http();
+        let opened = match length {
+            None => cell.open(media_type, status, headers, http),
+            Some(total) => {
+                let asked = ctx
+                    .inbound()
+                    .map(|inbound| nvs_runtime::conditional::Asked::from_fields(inbound.headers()))
+                    .unwrap_or_default();
+                let ranged = nvs_runtime::conditional::ranged(asked, etag.as_deref(), total);
+                cell.open_ranged(media_type, status, headers, http, ranged)
+                    .map(|(emit, window)| {
+                        ctx.set_stream_window(Some(window));
+                        emit
+                    })
+            }
+        };
+        let emit = opened.ok_or_else(|| {
+            // No case can reach this: a `.nvst` case runs a script no
+            // connection is framing a response for, so it is offered no cell
+            // and never gets here.
+            // `a_second_stream_on_one_request_is_refused_and_the_first_still_stands`
+            // is the `#[test]` that asserts it instead.
+            Fault::thrown_as(
+                nvs_runtime::ThrownClass::Logic,
+                format!(
+                    "{member}(): this request has already opened a response body stream, \
+                         and a response has one body"
+                ),
+            )
+        })?;
+        ctx.set_body_stream(emit);
+    } else {
+        ctx.set_stream_window(length.map(|total| nvs_runtime::stream::Window::new(0, total)));
+    }
+    ctx.set_stream_must_end(must_end);
+    ctx.declare_content_type(media_type);
+    Ok(())
+}
+
+/// The `Content-Disposition` value that sends a body as a download named
+/// `name`, by RFC 6266: an ASCII `filename` with `_` for every character that
+/// is not printable ASCII or is `"` or `\`, and a `filename*` with the whole
+/// name in UTF-8, percent-encoded as `Core\Uri::encodeComponent` encodes it.
+///
+/// The spreadsheet component's `Workbook::disposition` builds the same value
+/// in Novis, and the test `content_disposition_matches_the_workbook_s` holds
+/// the two to the same names. The value is printable ASCII, so a header line
+/// carries it whatever the name is.
+pub(crate) fn content_disposition(name: &str) -> String {
+    let plain: String = name
+        .chars()
+        .map(|c| match c {
+            '"' | '\\' => '_',
+            ' '..='~' => c,
+            _ => '_',
+        })
+        .collect();
+    format!(
+        "attachment; filename=\"{plain}\"; filename*=UTF-8''{}",
+        crate::uri::encode(name.as_bytes(), crate::uri::Form::Component)
+    )
 }
 
 /// `Core\Response::startStream`'s `$mustEnd`, and `None` where it was not given.
@@ -2449,56 +2501,73 @@ nvs_runtime::nvs_helper! {
                  called. Nothing was sent.",
             ));
         }
-        // The count is the program's, so a write past the window throws before
-        // any of it is sent, on a connection and off one alike.
-        ctx.claim_stream_bytes(chunk.len()).map_err(|past| {
-            Fault::thrown_as(
-                nvs_runtime::ThrownClass::Logic,
-                format!("Core\\Response\\Stream::write(): {past}"),
-            )
-        })?;
-        if let Some(emit) = ctx.body_stream() {
-            // Owned, because the connection takes the chunk rather than reading
-            // it: the copy is the one allocation a streamed chunk costs, and it
-            // is what lets the writing task go on while the bytes are still on
-            // their way to the wire.
-            //
-            // No case can reach the client leaving: a stream that can close is
-            // one a connection is draining, and a `.nvst` case is offered no
-            // cell. `a_stream_write_after_the_client_left_returns_without_throwing`
-            // and `a_stream_write_after_the_send_timeout_returns_without_throwing`
-            // are the `#[test]`s that assert it instead. The scheduler bounds
-            // the write's park by the request's wall deadline, and stops the
-            // request there with the wall-time `FATAL` (`rule:errors/on-limit`).
-            // The chunk is response body, so the output limit is charged for
-            // it as it is sent.
-            let sent = emit.send(chunk.to_vec());
-            ctx.charge_output(chunk.len());
-            return match sent {
-                Ok(()) => Ok(Value::null()),
-                Err(left)
-                    if *left == *nvs_runtime::stream::CLOSED
-                        || *left == *nvs_runtime::stream::SEND_TIMED_OUT =>
-                {
-                    Ok(Value::null())
-                }
-                // No case can reach this either, for the same reason: only an
-                // offered cell has a message bound to go over.
-                // `a_stream_write_over_the_message_bound_throws` asserts it.
-                Err(refused) => Err(Fault::thrown(format!(
-                    "Core\\Response\\Stream::write(): {refused}"
-                ))),
-            };
-        }
-        // Unreachable from source, on `sendText`'s reasoning: `OutputSink::Buffer`
-        // and `Sink` never fail, which `Ctx::write_output`'s own `# Errors`
-        // states, and nothing in the language closes a descriptor the host
-        // handed the process.
-        ctx.write_body(chunk).map_err(|error| {
-            Fault::fatal(format!("Core\\Response\\Stream::write could not write: {error}"))
-        })?;
+        write_stream(ctx, chunk)?;
         Ok(Value::null())
     }
+}
+
+/// Sends `chunk` on this request's open response stream: `Stream::write`'s
+/// effect after its checks, which `Core\Zip\Writer` shares. Its errors name
+/// `Stream::write`, and neither reaches the zip writer: its stream has no
+/// window, and it sends one compressed chunk at a time.
+///
+/// # Errors
+///
+/// A `LogicError` for a chunk past the stream's window, and a `RuntimeError`
+/// for a chunk over the connection's message bound. A client that left is not
+/// an error.
+pub(crate) fn write_stream(ctx: &mut nvs_runtime::Ctx, chunk: &[u8]) -> Result<(), Fault> {
+    // The count is the program's, so a write past the window throws before
+    // any of it is sent, on a connection and off one alike.
+    ctx.claim_stream_bytes(chunk.len()).map_err(|past| {
+        Fault::thrown_as(
+            nvs_runtime::ThrownClass::Logic,
+            format!("Core\\Response\\Stream::write(): {past}"),
+        )
+    })?;
+    if let Some(emit) = ctx.body_stream() {
+        // Owned, because the connection takes the chunk rather than reading
+        // it: the copy is the one allocation a streamed chunk costs, and it
+        // is what lets the writing task go on while the bytes are still on
+        // their way to the wire.
+        //
+        // No case can reach the client leaving: a stream that can close is
+        // one a connection is draining, and a `.nvst` case is offered no
+        // cell. `a_stream_write_after_the_client_left_returns_without_throwing`
+        // and `a_stream_write_after_the_send_timeout_returns_without_throwing`
+        // are the `#[test]`s that assert it instead. The scheduler bounds
+        // the write's park by the request's wall deadline, and stops the
+        // request there with the wall-time `FATAL` (`rule:errors/on-limit`).
+        // The chunk is response body, so the output limit is charged for
+        // it as it is sent.
+        let sent = emit.send(chunk.to_vec());
+        ctx.charge_output(chunk.len());
+        return match sent {
+            Ok(()) => Ok(()),
+            Err(left)
+                if *left == *nvs_runtime::stream::CLOSED
+                    || *left == *nvs_runtime::stream::SEND_TIMED_OUT =>
+            {
+                Ok(())
+            }
+            // No case can reach this either, for the same reason: only an
+            // offered cell has a message bound to go over.
+            // `a_stream_write_over_the_message_bound_throws` asserts it.
+            Err(refused) => Err(Fault::thrown(format!(
+                "Core\\Response\\Stream::write(): {refused}"
+            ))),
+        };
+    }
+    // Unreachable from source, on `sendText`'s reasoning: `OutputSink::Buffer`
+    // and `Sink` never fail, which `Ctx::write_output`'s own `# Errors`
+    // states, and nothing in the language closes a descriptor the host
+    // handed the process.
+    ctx.write_body(chunk).map_err(|error| {
+        Fault::fatal(format!(
+            "Core\\Response\\Stream::write could not write: {error}"
+        ))
+    })?;
+    Ok(())
 }
 
 #[cfg(test)]
@@ -3377,6 +3446,39 @@ mod tests {
         }
         assert_eq!(ctx.take_status(), Some(204));
         assert_eq!(ctx.take_buffered_output().unwrap_or_default(), b"");
+    }
+
+    /// `content_disposition` builds the value the spreadsheet component's
+    /// `Workbook::disposition` builds, for the names the spreadsheet cases
+    /// send. The expected values are the ones those cases print. A `"` and a
+    /// `\` become `_` in the ASCII name, and the UTF-8 name keeps every
+    /// character, one `_` per character that is not printable ASCII.
+    #[test]
+    fn content_disposition_matches_the_workbook_s() {
+        for (name, expected) in [
+            (
+                "sent.xlsx",
+                "attachment; filename=\"sent.xlsx\"; filename*=UTF-8''sent.xlsx",
+            ),
+            (
+                "Prices.xlsx",
+                "attachment; filename=\"Prices.xlsx\"; filename*=UTF-8''Prices.xlsx",
+            ),
+            (
+                "Orders März.xlsx",
+                "attachment; filename=\"Orders M_rz.xlsx\"; \
+                 filename*=UTF-8''Orders%20M%C3%A4rz.xlsx",
+            ),
+            (
+                "a\"b\\c 日本.zip",
+                "attachment; filename=\"a_b_c __.zip\"; \
+                 filename*=UTF-8''a%22b%5Cc%20%E6%97%A5%E6%9C%AC.zip",
+            ),
+        ] {
+            let value = super::content_disposition(name);
+            assert_eq!(value, expected, "the value for {name:?}");
+            assert!(super::carriable(&value), "{value:?} fits a header line");
+        }
     }
 
     /// `setHeader` replacing rather than adding, and refusing each byte that

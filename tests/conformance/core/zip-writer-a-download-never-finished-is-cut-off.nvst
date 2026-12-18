@@ -1,0 +1,19 @@
+--TEST--
+A `Core\Zip::createForDownload` download the program never finishes is cut off, and an error on standard error names the download and fails the run — `rule:core-classes/zip-is-written-as-a-stream`
+--FILE--
+<?nvs
+// covers: Core\Zip::createForDownload
+// The program starts a download and returns without `finish`. The program has
+// already ended when that is found, so the error is printed after everything the
+// program printed, and the run exits with 1.
+Core\Zip\Writer $zip = Core\Zip::createForDownload("photos.zip");
+// A name that is not allowed throws before anything is written. The writer stays open.
+try {
+    $zip->add("../escape.txt", "no" as bytes);
+} catch (RuntimeError $refused) {
+    echo "the name is not allowed\n";
+}
+--EXPECT--
+the name is not allowed
+--EXPECT-ERROR--
+{"level":"error","msg":"A response stream started with `$mustEnd` was not ended, so its body is cut off. Call `end()` on the stream before the program ends.","fields":{"stream":"photos.zip"}}

@@ -2775,6 +2775,9 @@ pub const CAPABILITIES: &[(&str, &str, Option<nvs_config::Cap>)] = &[
         "createForFile",
         Some(nvs_config::Cap::FsWrite),
     ),
+    // `createForDownload` writes to this request's response, which every
+    // request may do, as `Core\Response::startStream` does.
+    (crate::zip::NAME, "createForDownload", None),
     (crate::zip::WRITER_NAME, "add", None),
     (crate::zip::WRITER_NAME, "finish", None),
     // `rule:concurrency/an-upgrade-is-spawn-shaped`: each `upgrade` names a

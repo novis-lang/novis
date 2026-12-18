@@ -1,0 +1,36 @@
+--TEST--
+`Core\Zip::createForDownload` sends a zip archive as a download with its media type and its file name, and the body lists and reads back through `Core\Zip` — `rule:core-classes/zip-is-written-as-a-stream`
+--FILE--
+<?nvs
+// covers: Core\Zip::createForDownload, Core\Zip\Writer::add, Core\Zip\Writer::finish
+// In a request, the program sends two files as one zip download.
+if (Core\Env::context() == Core\Env::Context::Request) {
+    Core\Zip\Writer $zip = Core\Zip::createForDownload("Fotos März.zip");
+    $zip->add("readme.txt", "Two files." as bytes);
+    array<bytes> $chunks = [Core\Str::repeat("row\n", 500) as bytes, "end\n" as bytes];
+    $zip->add("data/rows.txt", $chunks, 9);
+    $zip->finish();
+    return;
+}
+
+// The response has the type `application/zip`, and the browser saves it with the name.
+var $sent = Core\Test::request(Core\Http\Method::Get, "/photos");
+echo $sent->status(), " ", $sent->header("Content-Type") ?? "none", "\n";
+echo $sent->header("Content-Disposition") ?? "none", "\n";
+
+// The body is the archive. It lists the two files in the order they were added.
+bytes $archive = $sent->bytes();
+array<tainted string> $names = Core\Zip::entries($archive);
+foreach ($names as tainted string $name) {
+    echo $name, "\n";
+}
+echo Core\Zip::read($archive, "readme.txt") as string, "\n";
+tainted string $rows =Core\Zip::read($archive, "data/rows.txt") as string;
+echo Core\Str::length($rows), " characters\n";
+--EXPECT--
+200 application/zip
+attachment; filename="Fotos M_rz.zip"; filename*=UTF-8''Fotos%20M%C3%A4rz.zip
+readme.txt
+data/rows.txt
+Two files.
+2004 characters
