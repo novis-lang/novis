@@ -329,7 +329,13 @@ fn a_watched_pass_after_a_body_edit_lowers_and_emits_one_file() {
         1,
         "the pass emits `Shop::word` alone: {first}\n{second}"
     );
-    assert!(counted(second, "reused") > 0, "{second}");
+    // `Shop::word` is the only function placed again, and it was compiled. The other files'
+    // code is shared whole, so no function counts as reused.
+    assert_eq!(
+        counted(second, "reused"),
+        0,
+        "the pass reuses no function one by one: {second}"
+    );
 }
 
 /// A watched pass writes the program's manifest under the kind `test`. An `nvs test` of the same

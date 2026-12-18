@@ -2701,10 +2701,22 @@ mod tests {
         } = unit_for_kept(&edited, digest.into(), None, Some(&kept), true).expect("it compiles");
         assert_eq!(ran(&unit), "15", "the edited body runs");
         assert_eq!(provenance, Provenance::Compiled);
+        // Code is placed per source file. The edited file is placed again, and its other
+        // functions are reused from memory. A function with no statement belongs to no file, and
+        // its mapping is shared whole, so it is not counted as reused.
+        let in_file = edited
+            .functions
+            .iter()
+            .filter(|function| !function.stmt_spans.is_empty())
+            .count();
+        assert!(
+            in_file > 1,
+            "the edited file has more than the edited function"
+        );
         assert_eq!(
             (work.compiled, work.reused, work.written),
-            (1, edited.functions.len() - 1, 0),
-            "a body edit compiles its own function, and the rest comes from memory"
+            (1, in_file - 1, 0),
+            "a body edit compiles its own function, and the rest of its file comes from memory"
         );
         assert!(
             again.is_some(),
