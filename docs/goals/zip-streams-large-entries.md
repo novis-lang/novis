@@ -264,19 +264,24 @@ Each gets the member's card, § *Text an end user reads* in AGENTS.md, and `bun 
 'Core\Zip::read'` as the model. The session builds and runs `bun nv proofs --comments` over every new
 or changed `.nvs` once they end.
 
-- [ ] `Core\Zip::stream`: `docs/examples/core/Zip/stream/` (about.md, three examples: save one big
+- [x] `Core\Zip::stream`: `docs/examples/core/Zip/stream/` (about.md, three examples: save one big
   entry to a file, upload it to storage, hash it), `benches/members/core/Zip/stream.nvs` and its
   `.scale.nvs` with growth by entry size, and
   `tests/hostile/core/Zip/stream/01-an-entry-that-grows-past-its-bound.nvs`.
-- [ ] `Core\Zip::extract`: `docs/examples/core/Zip/extract/about.md` says each entry is written a
+- [x] `Core\Zip::extract`: `docs/examples/core/Zip/extract/about.md` says each entry is written a
   block at a time and what the streamed ceiling is. One new attack,
   `tests/hostile/core/Zip/extract/` with the next free number, `an-archive-that-fills-the-disk.nvs`:
   many entries at a high ratio that together pass the ceiling. The extract bench's figures are
   measured again.
-- [ ] `[limits] max_decompressed_streamed`: the proofs `bun nv proofs --id` names for a configuration
+- [x] `[limits] max_decompressed_streamed`: the proofs `bun nv proofs --id` names for a configuration
   key.
 - [ ] `bun nv proofs --owed --goal zip-streams-large-entries` names nothing, and the check `proofs` is
   green. Each feature it names is paid here, new or changed, listed above or not.
+  - [x] every example, attack and bench is written, runs green under `bun nv proofs --run`, and passes
+    `--comments`
+  - [x] `stream`'s and `extract`'s benches are measured (`data/perf/members.ndjson`)
+  - [ ] the `reviewed` column: the four texts `bun nv site --review` lists are reviewed and stamped.
+    Stage 6 rewrites the cards, so this runs once, in stage 7's newcomer review
 
 ### 6. the help, the configuration reference and the website say what streams and what bounds it
 
@@ -303,36 +308,45 @@ or changed `.nvs` once they end.
 
 ### State
 
-Stages 1 to 4 are done. Stage 4: the bound a spreadsheet call crosses with
-(`wit/spreadsheet.wit`'s `decompression-bound`, the manifest's `bound` shape, `Reader.nvs` and
-`Template.nvs`) gains `maxStreamed`. `nvs_ext::builtin::Decompression` has `streamed`, which
-`crates/nvs-cli/src/extensions.rs` fills from `nvs_stdlib::streamed_decompression_ceiling`, and
-`cap_decompression` clamps `maxStreamed` for spreadsheet calls only. In the guest,
-`extensions/spreadsheet/src/read/zip.rs`'s `Part` stops past `Bound::streamed` with
-`over_streamed`, naming the part and `[limits] max_decompressed_streamed`. `Directory::whole` lifts
-that ceiling, because it stops at what the archive has left of `max_decompressed`. The new test
-`a_streamed_sheet_stops_at_the_streamed_ceiling` and the spreadsheet's own tests pass. Clippy is
-clean on the workspace and on the spreadsheet crate.
+Stages 1 to 4 are done, and stage 5 is done but for its `reviewed` column. `7468a3794d` adds
+`stream`'s about.md, three examples (`docs/examples/core/Zip/stream/`, one on a `files` storage disk
+in its `disk/` folder), its bench and `.scale.nvs`, and
+`tests/hostile/core/Zip/stream/01-an-entry-that-grows-past-its-bound.nvs`. It rewrites
+`docs/examples/core/Zip/extract/about.md` and adds
+`tests/hostile/core/Zip/extract/02-an-archive-that-fills-the-disk.nvs`. It adds
+`docs/examples/config/limits-max_decompressed_streamed/` and its attack under
+`tests/hostile/config/`. `bun nv proofs --run` is green for all three features, and `--comments`
+passes every new `.nvs`. The stream scale bench ramps from one chunk (64 KiB) to sixteen, and
+`stream` and `extract` are measured in `data/perf/members.ndjson`.
 
-`operators_follow_excels_precedence_and_coercion` (`extensions/spreadsheet/tests/evaluate.rs`) was
-red before this goal: it still expected `#VALUE!` for locale date text, which `2defce6c4a` made a
-coercion miss. Fixed in `96cb257659`.
+`bun nv proofs --gate --goal zip-streams-large-entries` names only the `reviewed` column now:
+`help:` and `about.md` texts of `Core\Zip::stream`, `Core\Zip::extract`,
+`directive:limits.max_decompressed_streamed` and `tools:config/limits-and-limits-hard`. They wait
+for stage 7's newcomer review, because stage 6 rewrites `Core\Zip`'s cards and a stamp now would be
+spent twice.
 
-The nightly reds of run `50262283050` are answered: the run's head predates `4e44743ab8`, which
-raised the Windows `start_cost` bound, and the macOS step is on the backlog.
+`Core\Zip\Chunks` gets no page under `docs/reference/core/`: that page is optional
+(`rule:core-api/reference-card`), and `Core\Zip` itself has none. Its card is in the registry.
+
+The nightly reds of run `50262283050` are answered: the run tested `b0e86ef59c`, older than
+`4e44743ab8`, which bounds the Windows `start_cost` cold code call. The macOS step is on the
+backlog.
 
 ### Next
 
-Stage 5 from its first item, on its `**Split:**` line. `Core\Zip\Chunks` is a new class and needs a
-reference page beside `docs/reference/core/FileTransfer-Chunks.md` (model) and whatever
-`bun nv proofs --id 'Core\Zip\Chunks'` names. The spreadsheet's `readerOpen` help in
-`extensions/spreadsheet/manifest.json` changed, so `bun nv proofs --owed --goal
-zip-streams-large-entries` may name the spreadsheet reader too; pay what it names. Red until
-written: `proofs` (stage 5), and possibly a registry or site check that wants a page for
-`Core\Zip\Chunks` (stage 5 or 6). The zero-growth suites were not run; the gate stage runs them, and
-`stream`'s walk is freed by its `free` hook.
+Stage 6 from its first item: `crates/nvs-stdlib/src/zip.rs:170`'s class card, `read`'s card and
+limit error naming `stream`, `docs/examples/core/Zip/read/about.md`, the `changes.json` entries, and
+the website pages an `Explore` subagent lists. Then stage 7: the newcomer review over the four
+texts above and every text stage 6 changes, which also closes stage 5's last item; set stage 5
+`done` then. Red until then: `proofs` (the `reviewed` column), `bun nv site --check review`, and
+`stale` and `changes` until stage 6. The zero-growth suites were not run; the gate stage runs them.
 
 ### Backlog
+
+- `benches/members/core/Zip/stream.scale.nvs` ramps from 64 KiB to 1 MiB (one chunk to sixteen),
+  and `--record-perf` still reports `growth: flat`, as it did at 1 to 16 KiB. Linear in chunks is
+  what `stream` should show. Check whether the ramp's counts see the `foreach` steps inside
+  `Bench::run`, or only the call (`tools/nv/` `--record-perf`'s growth reading).
 
 - macOS nightly: `zero_growth`'s `every_request_kind_grows_nothing` stepped 3,283 bytes once on the
   HTTP client kind, readings `[2024326, 2024326, 2024326, 2024326, 2027609]`

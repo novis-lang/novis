@@ -1,7 +1,7 @@
 <?nvs
-// Measures `Core\Zip::stream` on one stored file, at growing file sizes.
-// bench: start 1024
-// bench: max 16384
+// Measures `Core\Zip::stream` on one stored file, from one chunk of 64 KiB to sixteen chunks.
+// bench: start 65536
+// bench: max 1048576
 
 class Bench
 {
@@ -68,7 +68,7 @@ class Bench
         bytes $archive = Bench::archive(['readme.txt'], Core\Bytes::repeat('a' as bytes, $size));
         uint $total = 0;
         uint $i = 0;
-        while ($i < 64) {
+        while ($i < 16) {
             foreach (Core\Zip::stream($archive, 'readme.txt') as tainted bytes $chunk) {
                 $total = $total + Core\Bytes::length($chunk);
             }
@@ -78,4 +78,4 @@ class Bench
     }
 }
 
-echo Bench::run(1024), "\n";
+echo Bench::run(65536), "\n";
