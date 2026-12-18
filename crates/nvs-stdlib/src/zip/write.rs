@@ -261,7 +261,8 @@ const ADD_DOC: MethodDoc = MethodDoc {
             desc: "The name of the file in the archive. Use `/` between folders. The name is \
                    checked before anything is written. It must not be empty or start with `/` or \
                    a drive, and it must not contain `..`, `\\` or more than 64 folders. It must \
-                   not end with `/` or repeat a name that is already in the archive. A name from \
+                   not contain a `.` folder, `//` or a control character. It must not end with \
+                   `/` or repeat a name that is already in the archive. A name from \
                    a user is allowed, because it is checked.",
             shape: &[],
         },
@@ -509,8 +510,9 @@ fn level_of(asked: u64, member: &str) -> Result<u8, Fault> {
 }
 
 /// `name` checked as an entry name, before the writer's state is touched:
-/// valid UTF-8, the reader's [`judge_name`], and two of the writer's own
-/// three checks. The third, a repeated name, needs the state.
+/// valid UTF-8, the reader's [`judge_name`], and the writer's own checks
+/// that need no state: no `\`, no trailing `/`, no empty or `.` folder and no
+/// control character. A repeated name needs the state, so `add` checks it.
 fn entry_name(name: &[u8]) -> Result<&str, Fault> {
     let Ok(name) = std::str::from_utf8(name) else {
         return Err(Fault::thrown(format!(
@@ -553,6 +555,18 @@ fn entry_name(name: &[u8]) -> Result<&str, Fault> {
         return Err(refused(
             "it ends with `/`. A folder is created by the name of a file in it",
         ));
+    }
+    // `./a` and `a//b` name the file `a` and `a/b` once extracted, so a second
+    // name for one file would pass the repeated-name check and then fail the
+    // extraction's exclusive create. A control character is refused because
+    // no file system shows it, and Windows does not allow it in a file name.
+    if name.split('/').any(|part| part.is_empty() || part == ".") {
+        return Err(refused(
+            "it contains an empty or a `.` folder. Write the folders without them",
+        ));
+    }
+    if name.chars().any(char::is_control) {
+        return Err(refused("it contains a control character"));
     }
     Ok(name)
 }
@@ -942,6 +956,7 @@ mod tests {
 
     /// `bytes`, a string, an open file, an array of chunks and a generator-like
     /// array each round-trip, at levels 0, 1 and 9, and the part file is gone.
+    // covers: Core\Zip::createForFile, Core\Zip\Writer::add
     #[test]
     #[cfg_attr(miri, ignore = "writes files")]
     fn every_source_kind_round_trips_at_every_level() {
@@ -1005,7 +1020,7 @@ mod tests {
         }
     }
 
-    /// Every name the reader refuses, and the writer's three, throws a
+    /// Every name the reader refuses, and each of the writer's own, throws a
     /// `RuntimeError` before a byte is written, and the writer stays open.
     #[test]
     #[cfg_attr(miri, ignore = "writes files")]
@@ -1026,6 +1041,10 @@ mod tests {
             (deep.as_str(), "65 folders"),
             ("a\\b.txt", "`\\`"),
             ("folder/", "ends with `/`"),
+            ("./kept.txt", "a `.` folder"),
+            ("a//b.txt", "a `.` folder"),
+            ("a\0b.txt", "control character"),
+            ("a\nb.txt", "control character"),
             ("kept.txt", "already has a file"),
         ] {
             let before = std::fs::metadata(
@@ -1056,6 +1075,7 @@ mod tests {
 
     /// A level outside 0 to 9 throws, and a second `finish` or an `add` after
     /// it throws a `LogicError`.
+    // covers: Core\Zip\Writer::finish
     #[test]
     #[cfg_attr(miri, ignore = "writes files")]
     fn a_bad_level_and_a_finished_writer_throw() {

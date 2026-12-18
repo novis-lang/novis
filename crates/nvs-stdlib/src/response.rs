@@ -3453,6 +3453,7 @@ mod tests {
     /// send. The expected values are the ones those cases print. A `"` and a
     /// `\` become `_` in the ASCII name, and the UTF-8 name keeps every
     /// character, one `_` per character that is not printable ASCII.
+    // covers: Core\Zip::createForDownload
     #[test]
     fn content_disposition_matches_the_workbook_s() {
         for (name, expected) in [
