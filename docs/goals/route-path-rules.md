@@ -26,7 +26,7 @@ stages:
     context: [crates/nvs-lsp/src/rename.rs, crates/nvs-lsp/src/move_member.rs, crates/nvs-cli/src/code.rs, docs/rules/ide/no-refactoring-introduces-an-alias.md]
   - id: 6
     title: "the feature proofs and the website"
-    status: open
+    status: done
   - id: 7
     title: "the goal is verified once, and every failure is fixed"
     status: open
@@ -445,9 +445,9 @@ blocked it, and the session goes on.
 - [x] Each listed page reread and stamped (`bun nv site --stamp`). `website/src/data/changes.json:1`:
   `new` for `Core\Route\Moved`, `new` for `nvs code fill-paths`, `changed` for the autoload line's
   `routePath`, `changed` for rename. All of it follows AGENTS.md § *Text an end user reads*.
-- [ ] `bun nv proofs --owed --goal route-path-rules` names nothing.
+- [x] `bun nv proofs --owed --goal route-path-rules` names nothing.
   - [x] `reviewed` paid: every changed text reviewed by `reader`s and stamped.
-  - [ ] `perf` paid: 18 figures of the two re-rendered chapters re-recorded.
+  - [x] `perf` paid: 18 figures of the two re-rendered chapters re-recorded.
 
 ### 7. the goal is verified once, and every failure is fixed
 
@@ -458,13 +458,10 @@ blocked it, and the session goes on.
 
 ### State
 
-Stages 1 to 5 are done; stage 6 is done but for perf. Run 50017196693's nightly failure is fixed
-by `4e44743ab8`, an ancestor of HEAD. Stage 6 fixed an open redirect (`ab6d8aab92`): a raw `\` or
-control byte in a capture, or a path starting `//` or `/\`, is no moved match. Pinned by
-`a_moved_location_never_names_another_site` (in `moved-door`) and the new attack, which exits `1`
-on an unsafe `Location`. `Core\Route\Moved` is the feature
-`lang:attributes/core-route-moved-an-old-path-that-redirects`. `site --check stale review changes`
-are green.
+Stages 1 to 6 are done, and `bun nv proofs --owed --goal route-path-rules` names nothing. Run
+50017196693's nightly failure ran before its fix `4e44743ab8`, an ancestor of HEAD. A moved
+match refuses a raw `\`, a control byte, and a path starting `//` or `/\`: pinned by
+`a_moved_location_never_names_another_site` and the attack. `site --check stale` is green.
 
 May go red at the gate: a snapshot of `E0341`'s card, whose text now names `routePath`, an
 `--autoload-map` or disk-index test that froze the format number 17, any hover or signature
@@ -482,16 +479,16 @@ the `Moved` line. From stage 6: a test that froze the `E0747` message "gives no 
 
 ### Next
 
-Stage 6's last item: perf. Re-rendering `docs/reference/lang/10-programs.md` and
-`90-attributes.md` staled the perf figure of every feature in those two chapters (18), because a
-lang feature's figure is keyed on its whole chapter page. Do not run `bun nv render` again first.
+Stage 7, the gate stage. The pack says whether this goal takes the full gate or only closes.
 
-- `bun nv proofs --owed --goal route-path-rules`: it should name only `perf` rows.
-- Re-record them in the background, one call:
-  `bun nv proofs --record-perf --only <the 18 ids from --owed>`. It builds the release binary
-  first. Commit the ledger alone. The new bench's "without moved rows" figure is
-  `benches/members/core/Test/request.nvs`'s.
-- Then `--owed` names nothing: tick the item, set stage 6 `done`, and go on to stage 7.
+- Full gate: start `looper verify` in the background, and end the turn to wait. Fix every red in
+  one pass (the list under *May go red* above is where to look first), then run it once more.
+  Then `bun nv verify --doc` and `bun nv ci --check`.
+- Close: `cargo build`, `cargo clippy --all-targets -- -D warnings`, the six acceptance checks
+  above by name (`looper check --name <id>`), then `bun nv close --goal route-path-rules`.
+- Before `DONE`: move each decision only this file holds to its rule or module doc, and delete
+  the goal's file. Each Backlog item gets a home first.
+- `--only` takes its ids separated by spaces. A comma-joined list is one unknown id.
 
 ### Backlog
 
