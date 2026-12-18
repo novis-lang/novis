@@ -1,0 +1,393 @@
+---
+looper: 1
+title: "a test checks text, order, absence and a page's elements with one Core call each"
+summary: "Reached when Core\\Test has assertFalse, assertNotNull, assertNotSame, assertNotEquals, the four ordering members, assertContainsText, assertNotContainsText, assertHasText and assertNoText, each failure prints the values it judged, Core\\Xml\\Node has find, findAll and textContent over a checked CSS selector subset, Core\\Test\\Response has html, and the repository's own tests use them."
+context: [docs/rules/testing/assertions-are-typed.md, docs/reference/core/Test.md, crates/nvs-stdlib/src/test.rs]
+stages:
+  - id: 1
+    title: "assertFalse, assertNotNull, assertNotSame, assertNotEquals and the four text members exist, and each failure prints what it judged"
+    status: open
+    context: [crates/nvs-stdlib/src/str.rs, crates/nvs-stdlib/src/registry.rs]
+  - id: 2
+    title: "the four ordering members exist, and a pair the < operator cannot order does not compile"
+    status: open
+    context: [crates/nvs-types/src/testing.rs, crates/nvs-types/src/expr/operators.rs, crates/nvs-types/src/expr/calls.rs]
+  - id: 3
+    title: "Core\\Xml\\Node finds elements by a checked selector and reads their text, and Core\\Test\\Response parses its body as HTML"
+    status: open
+    context: [crates/nvs-stdlib/src/xml.rs, crates/nvs-stdlib/src/html.rs, docs/rules/expressions/intrinsic-constant-arguments.md, docs/rules/expressions/intrinsic-list-is-closed.md]
+  - id: 4
+    title: "the rules, the reference, the feature proofs and the website say so"
+    status: open
+    context: [docs/rules/testing/assertions-are-typed.md, website/src/content/docs/syntax/testing/fixtures-and-assertions.mdx, docs/examples/lang/testing/chapter.md, website/src/data/changes.json]
+  - id: 5
+    title: "the repository's own tests use the new members where one fits"
+    status: open
+  - id: 6
+    title: "the goal is verified once, and every failure is fixed"
+    status: open
+    gate: true
+checks:
+  - id: members
+    stage: 1
+    name: "assertFalse, assertNotNull, assertNotSame, assertNotEquals, assertContainsText, assertNotContainsText, assertHasText and assertNoText each pass and fail on the cases § Standing decisions lists, and each failure text shows the values it judged"
+    run: [cargo, test, --lib, assert_]
+    tests: [assert_false_and_assert_not_null_judge_their_one_subject, assert_not_same_and_assert_not_equals_show_both_sides, assert_contains_text_matches_like_str_contains_and_shows_both_sides, an_empty_needle_fails_both_contains_text_members, assert_has_text_counts_unicode_whitespace_as_no_text]
+    timeout: 1800
+  - id: ordering
+    stage: 2
+    name: "the four ordering members pass and fail at the boundary, show both values, and an unordered pair is an error at the argument"
+    run: [cargo, test, --lib, ordering_members]
+    tests: [ordering_members_pass_and_fail_at_the_boundary, ordering_members_show_both_values, ordering_members_refuse_a_pair_the_operator_cannot_order]
+    timeout: 1800
+  - id: lookup
+    stage: 3
+    name: "find and findAll match the selector subset in document order, textContent joins descendant text, a malformed literal selector does not compile, a deep tree walks without recursion, and Response::html parses the body"
+    run: [cargo, test, --lib, node_lookup]
+    tests: [node_lookup_matches_each_simple_selector, node_lookup_matches_descendant_and_child_combinators, node_lookup_returns_matches_in_document_order, node_lookup_text_content_joins_descendant_text, node_lookup_walks_a_tree_at_the_depth_limit, node_lookup_malformed_runtime_selector_throws, node_lookup_response_html_parses_the_body_and_throws_like_json]
+    timeout: 1800
+  - id: proofs
+    stage: 4
+    name: "every feature the goal's work reached has its feature proofs"
+    run: [bun, nv, proofs, --gate, --goal, assertion-helpers]
+    timeout: 1800
+  - id: close
+    stage: 6
+    name: "the goal-end check is green: ci --check's checks of the tree's files, the owners and the goal's proofs"
+    run: [bun, nv, close, --goal, assertion-helpers]
+    timeout: 900
+---
+
+# a test checks text, order, absence and a page's elements with one Core call each
+
+## Why
+
+The user found tests in an application written in Novis that build their own helpers for checks
+`Core\Test` does not offer. The shape, with neutral names:
+
+```nvs
+array<mixed> $found = [];
+foreach ($tabClasses as class<TabView> $tab) {
+    string $body = self::get(new Settings()->urlForTab($tab), $cookies)->body();
+    $found[] = [
+        Core\Str::trim(Markup::text(Markup::elementWith($body, 'data-testid', 'section-heading'))) != '',
+        Core\Str::trim(Markup::text(Markup::elementWith($body, 'data-testid', 'section-description'))) != '',
+    ];
+}
+Core\Test::assertSame($found, Core\Arr::map($tabClasses, fn(class<TabView> $tab) => [true, true]));
+```
+
+Three things are written by hand there: a walker that finds an element by an attribute, a "has
+visible text" check, and an array of booleans compared at the end so that one run reports every tab.
+
+The repository's own tracked `.nvs` and `.nvst` files show the same gaps (counted 2026-12-18 with
+`git grep -o -E`). There are about 3,000 assertions. `assertTrue(!…)` appears 93 times and
+`assertSame(…, false)` 16 times, because there is no `assertFalse`. `assertTrue($a > N)`, `>=`, `<`
+and `<=` appear 67 times, `assertTrue(Core\Str::contains(…))` about 30 times and its negation about
+6 times. `assertTrue($x != null)` appears 11 times, and checks for a non-empty string about 45 times.
+
+The cost is the failure, not the typing. `assertTrue` fails with "`$actual` is false"
+(`crates/nvs-stdlib/src/test.rs:4202`), so a failed `assertTrue($n > 5)` does not show `$n`. A failed
+`assertTrue(Core\Str::contains($body, 'x'))` does not show the body. A member per question prints the
+values it judged.
+
+`rule:testing/assertions-are-typed` already says the roster is wide on purpose and declines only a
+fluent chain, so new static members follow the rule as written.
+
+## Standing decisions
+
+**The members.** All are `static` on `Core\Test`, take the subject first, end with the
+`Options(MESSAGE)` bag, return `void`, record a pass with `held` and a failure with `failed` or
+`failed_comparison` (`test.rs:4608`, `:4622`, `:4659`), and render values with `shown`
+(`test.rs:4931`). Each failure detail names the sides by parameter name, as every existing member
+does.
+
+| Member | Parameters | Passes when | Failure detail |
+|---|---|---|---|
+| `assertFalse` | `bool $actual` | `$actual` is `false` | "`$actual` is true" |
+| `assertNotNull` | `mixed $actual` | `$actual` is not `null` | "`$actual` is null" |
+| `assertNotSame` | `T $actual, T $expected` | `assertSame` would fail | "`$actual` and `$expected` are both {shown}" |
+| `assertNotEquals` | `T $actual, T $expected` | `assertEquals` would fail | as `assertNotSame` |
+| `assertGreaterThan` | `T $actual, T $limit` | `$actual > $limit` | "`$actual` is {a}, `$limit` is {l}" |
+| `assertGreaterThanOrEqual` | `T $actual, T $limit` | `$actual >= $limit` | as above |
+| `assertLessThan` | `T $actual, T $limit` | `$actual < $limit` | as above |
+| `assertLessThanOrEqual` | `T $actual, T $limit` | `$actual <= $limit` | as above |
+| `assertContainsText` | `string $actual, string $needle` | `Core\Str::contains($actual, $needle)` | "`$actual` does not contain `$needle`: `$actual` is {a}, `$needle` is {n}" |
+| `assertNotContainsText` | `string $actual, string $needle` | the negation | "`$actual` contains `$needle` at character {i}: …" |
+| `assertHasText` | `?string $actual` | `$actual` is not `null` and has a character that is not whitespace | "`$actual` is null", "`$actual` is empty" or "`$actual` is only whitespace: {shown}" |
+| `assertNoText` | `?string $actual` | `$actual` is `null`, empty or only whitespace | "`$actual` has text: {shown}" |
+
+**Names.** The four ordering names are PHPUnit's and JUnit's, which a programmer already knows. Two
+members (`assertAtLeast`, `assertAtMost`) were weighed. A strict `$x > 0` would then be written
+`assertAtLeast($x, 1)`, which is wrong for a `float`. `assertContainsText` is separate from the array
+member `assertContains`, because a registry row has one signature and `assertContains` takes
+`array<T>`. `bun nv names --check` must pass on every new name.
+
+**What "text" means.** `assertHasText` and `assertNoText` count Unicode whitespace (Rust's
+`char::is_whitespace`, the `White_Space` property) as no text. So `"\u{A0}"` and `" \n\t"` are no
+text. This is wider than `Core\Str::trim`'s default set, which is ASCII only (`str.rs:1802`). A
+heading of non-breaking spaces looks empty on screen, so a test that checks for visible text must
+fail on it. The reference card says this in one sentence. `null` is no text, so the parameter is
+`?string`.
+
+**Text qualifiers.** Every text parameter of the new members accepts `tainted` and `secret`
+strings. `Core\Xml\Node::text()` returns `tainted string` (`xml.rs:373`), and a test reads page
+text that way. An assertion writes the value only into its own failure. The session uses the
+qualifier `assertMatchesInline`'s text parameter uses (`Text(Qual::Neutral)`), and a conformance
+case asserts on a `tainted` subject. If `Neutral` does not accept `tainted` at a `Core` parameter,
+the session picks the registry's qualifier that does and records which.
+
+**Substring matching.** `assertContainsText` and `assertNotContainsText` call `find_from` the way
+`nvs_core_str_contains` does (`str.rs:2306`), with the default case setting. So the match is
+case-sensitive and on grapheme boundaries, the same as `Core\Str::contains`. An empty `$needle` fails
+both members with "`$needle` is empty". `Core\Str::contains` returns `true` for an empty needle, so
+without this rule `assertContainsText($x, '')` would always pass, and a test that checks nothing
+would look like a check.
+
+**Long values in a failure.** The new members print `$actual` exactly as `shown` prints it for
+`assertSame`. Shortening a long body in a failure is `shown`'s question, for every member at once,
+and is not decided here.
+
+**The ordering members' type.** Both operands are one `T`, as the equality members are. A pair the
+`<` operator cannot order (a `bool`, an object that is not `Comparable`, an array) is an error at the
+argument. It is checked with the same check `<` uses (`reject_unordered_operand`,
+`crates/nvs-types/src/expr/operators.rs:1228`), in a member-specific check beside `assertThrows`'s
+(`crates/nvs-types/src/testing.rs:1537`, `crates/nvs-types/src/expr/calls.rs:968`). It is not a
+second list of ordered types in a `Bounded` union, which would drift from the operator. At run time
+the helper compares with the ordering that `<` on two `mixed` operands lowers to. An `Explore`
+subagent finds that function first.
+
+**`assertNotNull` does not narrow.** After `Core\Test::assertNotNull($x)`, `$x` keeps its `?T` type.
+Narrowing after a call is a new checker mechanism, and `rule:types/narrowing` says nothing else
+narrows. This goal does not add it. The reference card does not suggest it narrows.
+
+**`find`, `findAll` and `textContent` on `Core\Xml\Node`.**
+- `find(string $selector): ?Core\Xml\Node` returns the first matching element under this node in
+  document order, or `null`. `findAll(string $selector): array<Core\Xml\Node>` returns every match
+  in document order. The node itself is not a candidate, only its descendants. These are the names
+  `Core\Arr::find` already uses for "first match or `null`".
+- `textContent(): tainted string` joins the text of every text and CDATA descendant in document
+  order. Comments and processing instructions are skipped, as in the DOM. For a text node it is the
+  node's own text. `text()` keeps its meaning (an element returns `''`, `xml.rs:471`).
+- **The selector subset:** a type selector (`h2`), `*`, `#id`, `.class` (one token of the
+  whitespace-separated `class` value), `[attr]`, `[attr=value]` with the value bare or in single or
+  double quotes. A compound joins these with no space (`section.note[data-testid=heading]`). The
+  combinators are descendant (whitespace) and child (`>`). Nothing else is accepted: no comma list,
+  no pseudo-class, no `~` or `+`, no attribute operators other than `=`.
+- **Matching.** Names compare by the tree's own name: `Core\Html::parse` already lower-cases HTML
+  names, and an XML tree compares exactly. An attribute value compares exactly.
+- **A malformed selector.** A selector given as a string literal is parsed while checking, under
+  `rule:expressions/intrinsic-constant-arguments`. A malformed one does not compile, as a regex
+  literal does not (`rule:core-classes/regex-compile-time-tiering`). Both members join the closed
+  list of `rule:expressions/intrinsic-list-is-closed`, and that fragment names them. A selector built
+  at run time is parsed at the call, and a malformed one throws the same error class a malformed
+  run-time regex throws. The new error code goes in the next free `E` number of
+  `crates/nvs-diagnostics`, and its message follows AGENTS.md § *Text an end user reads*.
+- **The walk is iterative**, with an explicit stack, because a tree may be 1000 levels deep
+  (`html.rs:662`) and `Parsed`'s `Drop` is iterative for the same reason (`xml.rs:1257`). Where an
+  element's children are kept in the runtime object is not yet read: the builder at `xml.rs:~1459`
+  (`fn push(&mut self, node: &Parsed)`) shows it.
+- **Cost.** One walk over the subtree per call, with no index. A test or a page scraper calls it a
+  handful of times per document, so an index built at parse time would make every
+  `Core\Html::parse` caller pay for a few lookups. Memory: the result array and the walk's stack, both
+  freed when the call returns, nothing per request beyond that. The selector is parsed once per call.
+  For a literal, the parse while checking validates it and the run-time parse is repeated. Caching it
+  is left for a measured need.
+- **Hand-written, no dependency.** `selectors` 0.43 and `cssparser` 0.38 are in `Cargo.lock` for
+  `extensions/pdf` only. They are declined (§ *Declined*).
+
+**`Core\Test\Response::html(): Core\Xml\Node`** parses the body with the same parse
+`Core\Html::parse` uses (`html.rs:1943`). It reads the body with `response_text(&body, "html")`
+(`test.rs:3948`), so a missing or non-UTF-8 body throws the `ParseError` that `json()` throws
+(`test.rs:4007` is the model). Each call parses again. The class prose at `test.rs:1263` and
+`:1563`, which lists the members that throw on a bodiless response, adds `html()`.
+
+**The screenshot test afterwards**, as the reference card's example for `find` shows it, with
+neutral names:
+
+```nvs
+foreach ($tabClasses as class<TabView> $tab) {
+    var $page = self::get(new Settings()->urlForTab($tab), $cookies)->html();
+    Core\Test::assertHasText($page->find('[data-testid=section-heading]')?->textContent(), { message: $tab });
+    Core\Test::assertHasText($page->find('[data-testid=section-description]')?->textContent(), { message: $tab });
+}
+```
+
+`#[TestWith]` would report each tab as its own case, but a row value must be a literal and
+`Foo::class` is `E0738` (`docs/reference/lang/95-testing.md:1113`). This goal does not change that.
+The loop with `{ message: }` stops at the first failing tab, and the message names it.
+
+**The ranking sentence in the rule.** `rule:testing/assertions-are-typed` says ranking the right
+member by the subject's type is the language server's job. No such ranking exists in `crates/nvs-lsp`
+(`completion.rs` ranks by tier and match only). A rule is always currently true, so stage 4
+rewrites that sentence to say what is true: the roster is wide, and completion lists every member.
+Ranking by subject type is not built here.
+
+**Registry tests in `test.rs`.** `every_predicate_declares_the_one_subject_its_question_admits`
+(`test.rs:6158`) gets an arm for each new member with a fixed subject type (`assertFalse` →
+`Bool`, `assertNotNull` → `Mixed`, the text members → their text type). A member left out is
+skipped silently, so all are added. `equality_members()` (`test.rs:6079`) grows to the two `Not`
+members, so the test at `:6131` holds them to `[T, T, Options]` too. The ordering members get the
+same shape check.
+
+**Feature proofs.** Sixteen new features: twelve `Core\Test` members, `Core\Xml\Node::find`,
+`::findAll`, `::textContent`, and `Core\Test\Response::html`.
+`bun nv proofs --owed --goal assertion-helpers` names each and every feature the work reached. The
+paths follow `Core\Test::assertCount`'s: `docs/examples/core/Test/<member>/about.md` with three
+examples, `benches/members/core/Test/<member>.nvs`, `tests/hostile/core/Test/<member>/01-….nvs`, a
+conformance case under `tests/conformance/core/`, and the Rust test. `Core\Xml\Node`'s go under
+`docs/examples/core/Xml-Node/<member>/`, `benches/members/core/Xml-Node/`,
+`tests/hostile/core/Xml-Node/<member>/`, and `Core\Test\Response::html`'s under `Test-Response`. The
+attacks: a 1000-level-deep page searched with a descendant selector stops at its ceiling without
+running out of stack. A body far larger than the request limit passed to `html()` stops at its
+ceiling. A selector of many thousands of compound parts is rejected or bounded by the ceiling. An
+`assertContainsText` over a multi-megabyte `$actual` finishes within its ceiling.
+
+**Website.** One `website/src/data/changes.json` entry of kind `added` per new feature, written to
+AGENTS.md § *Text an end user reads*. The handwritten table at
+`website/src/content/docs/syntax/testing/fixtures-and-assertions.mdx:35` gains the new rows. The
+chapter source `docs/examples/lang/testing/chapter.md` adds the new names to its keywords and its
+assertion list, and `bun nv render && bun nv render --website` regenerates `95-testing.md`,
+`website/src/data/core.json` and `llms-full.txt`. `docs/reference/core/Test.md` and
+`docs/reference/core/Test-Response.md` are hand-written intros: one sentence each about the new
+groups, and the `keywords:` lines.
+
+**The corpus.** Stage 5 rewrites the repository's own uses to the new members: `assertTrue(!x)` and
+`assertSame(x, false)` to `assertFalse`, `assertTrue(x != null)` to `assertNotNull`,
+`assertTrue(x == null)` to `assertNull`, the comparisons to the ordering members,
+`assertTrue(Core\Str::contains(…))` to `assertContainsText`, and the non-empty string checks to
+`assertHasText`. Only where the new member checks exactly the same thing. `assertTrue(!$a || $b)`
+and other compound conditions stay. A published example that changes keeps its comments within
+AGENTS.md § *Text an end user reads*, and `bun nv site --check stale` names the pages to restamp.
+
+**Trade-offs.** Performance: none on the request path. The members run only under `nvs test`.
+`find`/`findAll` walk the subtree once per call with no index, so a parse costs nothing more.
+Memory: nothing per request. A lookup holds its result array and walk stack until it returns.
+Usability: a failure prints its values, and a page test needs no hand-written walker. Simplicity: the
+roster grows by twelve members on a surface the rule makes wide on purpose. `Core\Xml\Node` grows
+by three members and a five-form selector language with a closed grammar.
+
+**Declined, written into the rule fragments' Declined lists.**
+- **`assertAtLeast` and `assertAtMost` alone.** Two members cover `int`, but a strict `>` on a
+  `float` has no form. The four known names cost two more members.
+- **An `assertEmpty` for arrays.** `assertCount($a, 0)` already reads plainly, prints the count and
+  appears 70 times in the corpus.
+- **`assertStartsWith`, `assertEndsWith`, `assertMatchesRegex`, `assertArrayHasKey`.** Three or fewer
+  uses each in the corpus. `assertContainsText` and `assertTrue` cover them until a need is counted.
+- **`assertNotNull` narrowing its argument.** A checker mechanism for every throwing call, not an
+  assertion feature. It needs its own goal.
+- **The `selectors` crate for `find`.** It would bring full CSS: pseudo-classes, `:has`, sibling
+  combinators. That is a larger grammar to audit and to keep the compile-time check for, plus an
+  `Element` adapter over runtime object slots. The five forms cover finding an element by tag, id,
+  class and attribute, which is what tests and scrapers ask for.
+- **XPath.** A second query language on the same tree.
+- **A `first(selector)` that throws when nothing matches.** `find` returning `null` composes with
+  `?->` and `assertHasText`, which already fails on `null` with a clear detail.
+- **`Foo::class` as a `#[TestWith]` row value.** A separate change to the row grammar, not needed for
+  the loop above.
+
+**What stops it.** One attempt per item and two sessions per stage. An item that cannot land in one
+attempt is written to `### Backlog` with what blocked it.
+
+**Lanes.** It runs on the chain and depends on no other goal. Stages 1 and 2 share
+`crates/nvs-stdlib/src/test.rs` and run in order. Stage 3 touches `xml.rs`, `html.rs` and the
+`Response` part of `test.rs`, so it runs after stage 2. Stage 5 edits only `.nvs` and `.nvst` files
+and needs stages 1 to 3 built.
+
+## Stages
+
+### 1. assertFalse, assertNotNull, assertNotSame, assertNotEquals and the four text members exist, and each failure prints what it judged
+
+- [ ] `crates/nvs-stdlib/src/test.rs:682`: the eight registry rows of § *The members*, beside
+  `assertTrue` and `assertNull` (`:712`, `:722`), each with its `symbol` and its `MethodDoc` card
+  (models `ASSERT_NULL_DOC` `:2317`, `ASSERT_COUNT_DOC` `:2342`), written to AGENTS.md § *Text an end
+  user reads*. `rule:core-api/reference-card`.
+- [ ] `crates/nvs-stdlib/src/test.rs:4217`: the eight `nvs_helper!` bodies per § *The members*,
+  § *What "text" means* and § *Substring matching*, with `args: [N]` counting the options bag.
+- [ ] `crates/nvs-stdlib/src/test.rs:3230`: an `address()` arm per symbol.
+- [ ] `crates/nvs-stdlib/src/test.rs:6079` and `:6158`: the registry tests per § *Registry tests*.
+- [ ] `crates/nvs-stdlib/src/test.rs` (the `mod tests`, beside `:8688`): the five tests of the check
+  `members`, each with a `// covers:` line naming its members. Then `cargo test --lib assert_` once.
+
+### 2. the four ordering members exist, and a pair the < operator cannot order does not compile
+
+- [ ] An `Explore` subagent finds the runtime ordering `<` uses on two `mixed` operands, as
+  `file.rs:NN`.
+- [ ] `crates/nvs-stdlib/src/test.rs`: the four rows, cards, bodies and `address()` arms per
+  § *The members*.
+- [ ] `crates/nvs-types/src/testing.rs:1537` and `crates/nvs-types/src/expr/calls.rs:968`: the
+  argument check per § *The ordering members' type*, reusing `reject_unordered_operand`
+  (`operators.rs:1228`).
+- [ ] The three tests of the check `ordering`: the first two in `test.rs`'s `mod tests`, the third
+  where `assertThrows`'s argument check is tested (find it by `E0865`). Then
+  `cargo test --lib ordering_members` once.
+
+### 3. Core\Xml\Node finds elements by a checked selector and reads their text, and Core\Test\Response parses its body as HTML
+
+- [ ] `crates/nvs-stdlib/src/xml.rs:~1459`: read how an element's children are kept in the runtime
+  object, and write it under § *Standing decisions* in one line.
+- [ ] `crates/nvs-stdlib/src/xml/selector.rs` (new): the parser for the five forms and two
+  combinators, and the iterative matcher, per § *`find`, `findAll` and `textContent`*.
+- [ ] `crates/nvs-stdlib/src/xml.rs:338`: the rows, cards and runtime functions for `find`,
+  `findAll` and `textContent`. The taint guard tests at `xml.rs:4875` and `:4932` hold the new text
+  member to `tainted` and admit a `Node` return.
+- [ ] The compile-time check of a literal selector, under `rule:expressions/intrinsic-constant-arguments`,
+  beside the regex literal's, with its new `E` code and message.
+- [ ] `crates/nvs-stdlib/src/test.rs:1145`: `Response::html` per § *`Core\Test\Response::html`*, and
+  the class prose at `:1263` and `:1563`.
+- [ ] The seven tests of the check `lookup`, in `xml.rs`'s and `test.rs`'s `mod tests`, each named
+  with the `node_lookup_` prefix. Then `cargo test --lib node_lookup` once.
+
+### 4. the rules, the reference, the feature proofs and the website say so
+
+**Split:** once the rule fragments are written, the feature proofs go to writing subagents in four
+batches with disjoint files: the eight stage-1 members, the four ordering members, the three
+`Core\Xml\Node` members, and `Response::html`. Each brief names AGENTS.md § *Text an end user
+reads*, `Core\Test::assertCount`'s proofs as the model, and § *Feature proofs*' attacks. The session
+builds once all four end.
+
+- [ ] `docs/rules/testing/assertions-are-typed.md`: the new members in one paragraph, the ranking
+  sentence rewritten per § *The ranking sentence in the rule*, and the Declined items about the
+  roster. Then `bun nv rules`.
+- [ ] A new fragment under `docs/rules/core-classes/` for the selector subset, its compile-time check
+  and its cost, with the Declined items about `selectors`, XPath and `first`.
+  `docs/rules/expressions/intrinsic-list-is-closed.md` names `find` and `findAll`. Then `bun nv rules`.
+- [ ] `docs/reference/core/Test.md`, `docs/reference/core/Test-Response.md`: per § *Website*.
+- [ ] The feature proofs `bun nv proofs --owed --goal assertion-helpers` names, per § *Feature proofs*.
+- [ ] `docs/examples/lang/testing/chapter.md` and
+  `website/src/content/docs/syntax/testing/fixtures-and-assertions.mdx:35`: per § *Website*, then
+  `bun nv render && bun nv render --website`.
+- [ ] `website/src/data/changes.json:1`: one `added` entry per new feature. Then `bun nv site --check
+  stale`, `changes` and `review` green.
+
+### 5. the repository's own tests use the new members where one fits
+
+**Split:** an `Explore` subagent lists every call § *The corpus* names, as `file:line` grouped by
+top-level directory. Writing subagents then take one directory each (`tests/`, `docs/examples/`,
+`apps/`, `website/snippets/`, `benches/`, and the rest), each with § *The corpus* as its brief. The
+session builds once all end.
+
+- [ ] The listing, with a count per pattern.
+- [ ] The rewrites per directory, only where the new member checks exactly the same thing.
+- [ ] `bun nv nvs-fmt` over the changed files, then `bun nv site --check stale` and a restamp of each
+  page it names.
+
+### 6. the goal is verified once, and every failure is fixed
+
+- [ ] Run the check the pack names for this stage. At a full gate it is `looper verify`, and at a close a build and this goal's tests, by name.
+- [ ] Only if it is red: fix every failure it names in one pass, never deleting or loosening a test. Then run it once more, and it is green.
+
+## Handoff
+
+### State
+
+Written by an interactive session on 2026-12-18 from a user's screenshot of hand-written test helpers
+in an application. The user asked which helpers `Core\Test` should offer and whether that is a good
+idea. They agreed to the proposal and asked for this goal. Nothing of it is built. The member list,
+the names and the selector subset are the session's calls, recorded above.
+
+### Next
+
+Stage 1 from its first item. The check `members` is red until its five tests exist.
+
+### Backlog
