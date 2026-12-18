@@ -1515,6 +1515,12 @@ fn serve_on_worker(sched: &mut nvs_host::Scheduler, core: Core) -> bool {
                 inbound.set_refusal(nvs_runtime::routes::Refusal::UnknownMethod);
             } else if let Some(routes) = routes {
                 nvs_server::route::take(routes, &mut inbound);
+                // An old path is answered here with its `308`, before the CSRF
+                // check and before the body is read
+                // (`rule:routing/a-moved-route-redirects`).
+                if let Some(reply) = nvs_server::route::moved(routes, &inbound) {
+                    return reply;
+                }
             }
             // `rule:security/csrf-is-on-by-default`'s refusal, over the match
             // just taken and before the body is split: a request this server

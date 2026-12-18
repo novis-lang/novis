@@ -5131,6 +5131,10 @@ fn answer_on_the_wire(
         inbound.set_refusal(nvs_runtime::routes::Refusal::UnknownMethod);
     } else {
         nvs_server::route::take(routes, &mut inbound);
+        // `crate::serve`'s old-path answer, in the same place.
+        if let Some(reply) = nvs_server::route::moved(routes, &inbound) {
+            return reply;
+        }
     }
     // And the refusal over it, for `crate::serve`'s reason and in the same place:
     // `rule:testing/in-process-request` has a test's request cross this door the

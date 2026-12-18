@@ -117,6 +117,28 @@ pub fn take(routes: &Routes, inbound: &mut Inbound) {
     }
 }
 
+/// The door's own answer to a request for an old path
+/// (`rule:routing/a-moved-route-redirects`): a `308` to the route's current
+/// URL, or `None` where the request matched a route or names no old path.
+///
+/// Called right after [`take`] and before [`csrf`], because a redirect changes
+/// nothing and the request to the new URL is checked as any other. The body is
+/// not read. `Location` is the mount prefix, the current path filled with the
+/// segments as they arrived, and the raw query, so it names no host and cannot
+/// send a client to another site.
+///
+/// **What it spends:** nothing for a request a route matched. Otherwise one
+/// lookup in the old paths, and one `String` for a redirect it answers.
+#[must_use]
+pub fn moved(routes: &Routes, inbound: &Inbound) -> Option<crate::Reply> {
+    if inbound.route().is_some() {
+        return None;
+    }
+    let redirect = routes.match_moved(inbound.method(), inbound.path())?;
+    let location = redirect.location(inbound.mount_prefix(), inbound.query());
+    Some(crate::Reply::moved(&location, redirect.pattern()))
+}
+
 /// `rule:security/csrf-is-on-by-default`'s question, asked of the match rather than of the table: is
 /// this request CSRF-checked?
 ///

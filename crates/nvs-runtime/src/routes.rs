@@ -888,6 +888,153 @@ pub struct Routes {
     /// `rule:routing/a-moved-route-redirects`' old paths, one per verb, in
     /// load order. The compiler keeps them disjoint from [`Self::rows`].
     moved: Vec<Moved>,
+    /// Each of [`Self::moved`]'s two paths read once, in the same order.
+    moved_shapes: Vec<MovedShape>,
+    /// [`Self::moved`] by the leading fixed segments of `from`, as indexes,
+    /// for [`Self::prefixes`]' reason.
+    moved_prefixes: Prefix,
+}
+
+/// One [`Moved`] row's two paths as the matcher reads them, parsed once when
+/// the table is built.
+#[derive(Clone, Debug)]
+struct MovedShape {
+    from: Vec<Seg>,
+    to: Vec<Seg>,
+    rank: Vec<u8>,
+}
+
+/// A request that named an old path (`rule:routing/a-moved-route-redirects`):
+/// the row it matched and the current path filled with its raw segments.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Redirect<'a> {
+    moved: &'a Moved,
+    path: String,
+}
+
+impl Redirect<'_> {
+    /// The old path pattern the request matched, which is its `route` label
+    /// (`rule:observability/route-label-is-the-path-pattern`).
+    #[must_use]
+    pub fn pattern(&self) -> &str {
+        &self.moved.from
+    }
+
+    /// The `Location` of the `308`: `mount`, the current path filled with the
+    /// segments as they arrived, and `?query` when `query` is not empty.
+    ///
+    /// Nothing is decoded, so the value starts with `/`, names no host and is
+    /// made only of bytes the request line already carried.
+    #[must_use]
+    pub fn location(&self, mount: &str, query: &str) -> String {
+        let mut out = String::with_capacity(mount.len() + self.path.len() + query.len() + 1);
+        out.push_str(mount);
+        out.push_str(&self.path);
+        if !query.is_empty() {
+            out.push('?');
+            out.push_str(query);
+        }
+        out
+    }
+}
+
+/// An old path's captures by name, each as the raw text the request sent.
+type Captured<'s> = Vec<(&'s str, String)>;
+
+/// Every capture `segments` fills from `request`, as the raw text, or `None`
+/// where the shape does not fit. [`Route::fill`]'s walk with no conversion: an
+/// old path only redirects, and the request to the new path converts.
+fn fill_raw<'s>(segments: &'s [Seg], request: &[&str]) -> Option<Captured<'s>> {
+    let mut filled: Vec<(&str, String)> = Vec::new();
+    let mut index = 0usize;
+    for segment in segments {
+        match segment {
+            Seg::Fixed(text) => {
+                if *request.get(index)? != text.as_str() {
+                    return None;
+                }
+                index += 1;
+            }
+            Seg::One(name) => {
+                let text = *request.get(index)?;
+                if text.is_empty() {
+                    return None;
+                }
+                filled.push((name, text.to_owned()));
+                index += 1;
+            }
+            Seg::Optional(name) => match request.get(index) {
+                None => {}
+                Some(&"") => index += 1,
+                Some(&text) => {
+                    filled.push((name, text.to_owned()));
+                    index += 1;
+                }
+            },
+            Seg::Rest(name) => {
+                let joined = request.get(index..)?.join("/");
+                if joined.is_empty() {
+                    return None;
+                }
+                filled.push((name, joined));
+                index = request.len();
+            }
+        }
+    }
+    (index == request.len()).then_some(filled)
+}
+
+/// `to` with each capture replaced by its raw text in `filled`. An absent
+/// optional capture writes nothing, and its `/` with it. `None` where `to`
+/// names a capture `filled` lacks, which a compiled table never has.
+fn write_raw(to: &[Seg], filled: &Captured<'_>) -> Option<String> {
+    let raw = |name: &str| {
+        filled
+            .iter()
+            .find(|(bound, _)| *bound == name)
+            .map(|(_, text)| text.as_str())
+    };
+    let mut out = String::new();
+    // `skip(1)`: the empty text in front of the leading `/`.
+    for segment in to.iter().skip(1) {
+        match segment {
+            Seg::Fixed(text) => {
+                out.push('/');
+                out.push_str(text);
+            }
+            Seg::One(name) | Seg::Rest(name) => {
+                out.push('/');
+                out.push_str(raw(name)?);
+            }
+            Seg::Optional(name) => {
+                if let Some(text) = raw(name) {
+                    out.push('/');
+                    out.push_str(text);
+                }
+            }
+        }
+    }
+    if out.is_empty() {
+        out.push('/');
+    }
+    Some(out)
+}
+
+/// Every index `prefixes` hangs at the nodes `request`'s leading pieces reach,
+/// sorted into load order.
+fn candidates_in(prefixes: &Prefix, request: &[&str]) -> Vec<usize> {
+    let mut found: Vec<usize> = Vec::new();
+    let mut node = prefixes;
+    let mut pieces = request.iter();
+    loop {
+        found.extend_from_slice(&node.here);
+        let Some(next) = pieces.next().and_then(|piece| node.next.get(*piece)) else {
+            break;
+        };
+        node = next;
+    }
+    found.sort_unstable();
+    found
 }
 
 /// One old path of a route, for one verb (`rule:routing/a-moved-route-redirects`).
@@ -957,14 +1104,79 @@ impl Routes {
             dispatches: false,
             module_links: Vec::new(),
             moved: Vec::new(),
+            moved_shapes: Vec::new(),
+            moved_prefixes: Prefix::default(),
         }
     }
 
-    /// The same table, with the old paths `moved`.
+    /// The same table, with the old paths `moved`, each read once and indexed
+    /// by its leading fixed segments as the rows are.
     #[must_use]
     pub fn with_moved(mut self, moved: Vec<Moved>) -> Self {
+        let mut prefixes = Prefix::default();
+        let shapes: Vec<MovedShape> = moved
+            .iter()
+            .map(|row| {
+                let from = segments_of(&row.from);
+                let rank = from.iter().map(Seg::rank).collect();
+                MovedShape {
+                    from,
+                    to: segments_of(&row.to),
+                    rank,
+                }
+            })
+            .collect();
+        for (index, shape) in shapes.iter().enumerate() {
+            prefixes.insert(&shape.from, index);
+        }
         self.moved = moved;
+        self.moved_shapes = shapes;
+        self.moved_prefixes = prefixes;
         self
+    }
+
+    /// The old path this method and this path name, and the current path it
+    /// redirects to (`rule:routing/a-moved-route-redirects`).
+    ///
+    /// The door asks it **only once [`Self::match_request`] has answered
+    /// `None`**, so a request a route claims pays nothing for it. The compiler
+    /// keeps the old paths disjoint from the rows by shape. A capture is not
+    /// converted here: the request to the current path converts it, and a
+    /// segment it refuses is that request's `404`. Precedence among old paths
+    /// is the rows' own, and `HEAD` matches an old path of a `Get` route.
+    #[must_use]
+    pub fn match_moved(&self, method: &str, path: &str) -> Option<Redirect<'_>> {
+        if self.moved.is_empty() {
+            return None;
+        }
+        let verb = if method.eq_ignore_ascii_case("HEAD") {
+            "GET"
+        } else {
+            method
+        };
+        let request: Vec<&str> = path.split('/').collect();
+        let mut best: Option<(&MovedShape, usize, Captured<'_>)> = None;
+        for index in candidates_in(&self.moved_prefixes, &request) {
+            if !self.moved[index].verb.eq_ignore_ascii_case(verb) {
+                continue;
+            }
+            let shape = &self.moved_shapes[index];
+            let Some(filled) = fill_raw(&shape.from, &request) else {
+                continue;
+            };
+            // Strictly better, so a tie is the old path loaded first.
+            if best
+                .as_ref()
+                .is_none_or(|(winner, _, _)| shape.rank < winner.rank)
+            {
+                best = Some((shape, index, filled));
+            }
+        }
+        let (_, index, filled) = best?;
+        Some(Redirect {
+            moved: &self.moved[index],
+            path: write_raw(&self.moved_shapes[index].to, &filled)?,
+        })
     }
 
     /// Every old path, in load order.
@@ -976,18 +1188,7 @@ impl Routes {
     /// Every row whose leading fixed segments are `request`'s own, as indexes
     /// in load order — the only rows [`Route::fill`] could fill.
     fn candidates(&self, request: &[&str]) -> Vec<usize> {
-        let mut found: Vec<usize> = Vec::new();
-        let mut node = &self.prefixes;
-        let mut pieces = request.iter();
-        loop {
-            found.extend_from_slice(&node.here);
-            let Some(next) = pieces.next().and_then(|piece| node.next.get(*piece)) else {
-                break;
-            };
-            node = next;
-        }
-        found.sort_unstable();
-        found
+        candidates_in(&self.prefixes, request)
     }
 
     /// The same table, declared by a unit that builds an absolute link.
@@ -1743,5 +1944,94 @@ mod tests {
         assert!(routes.match_request("POST", "/users").is_some());
         assert!(routes.match_request("GET", "/files/a/b.png").is_some());
         assert!(routes.match_request("GET", "/en/about").is_some());
+    }
+
+    /// A table with one route and two old paths, as a renamed module has them.
+    fn moved_table() -> Routes {
+        let moved = |verb: &str, from: &str, to: &str| super::Moved {
+            verb: verb.to_owned(),
+            from: from.to_owned(),
+            to: to.to_owned(),
+            handler: "App\\People::show".to_owned(),
+        };
+        Routes::new(vec![
+            super::Route::new("Get", "/users/new", "App\\Users::new", None, vec![]),
+            super::Route::new(
+                "Get",
+                "/people/{id}",
+                "App\\People::show",
+                None,
+                vec![Capture {
+                    name: "id".to_owned(),
+                    conv: CaptureConv::Uint,
+                }],
+            ),
+        ])
+        .with_moved(vec![
+            moved("Get", "/users/{id}", "/people/{id}"),
+            moved("Post", "/archive/{year}/{page?}", "/posts/{year}/{page?}"),
+            moved("Get", "/old-files/{rest...}", "/files/{rest...}"),
+        ])
+    }
+
+    /// `rule:routing/a-moved-route-redirects`: the route table never answers
+    /// with an old path, and an old path is found only where no route claims
+    /// the request.
+    #[test]
+    fn a_moved_row_matches_only_after_a_miss() {
+        let routes = moved_table();
+        assert!(routes.match_request("GET", "/users/7").is_none());
+        assert!(routes.methods_for("/users/7").is_empty());
+        let redirect = routes.match_moved("GET", "/users/7").expect("an old path");
+        assert_eq!(redirect.pattern(), "/users/{id}");
+        assert_eq!(redirect.location("", ""), "/people/7");
+        // `HEAD` matches the old path of a `Get` route, and another verb does not.
+        assert!(routes.match_moved("HEAD", "/users/7").is_some());
+        assert!(routes.match_moved("POST", "/users/7").is_none());
+        // A route wins: the door asks for an old path only after this missed.
+        assert!(routes.match_request("GET", "/users/new").is_some());
+        // A table with no old paths answers `None` at once.
+        assert!(table().match_moved("GET", "/users/7").is_none());
+    }
+
+    /// The segments are copied as they arrived, never decoded or converted, and
+    /// the query follows them unchanged.
+    #[test]
+    fn a_moved_location_copies_the_raw_segments_and_the_query() {
+        let routes = moved_table();
+        let redirect = routes
+            .match_moved("GET", "/users/a%2Fb")
+            .expect("an old path");
+        assert_eq!(redirect.location("", "x=%20&y"), "/people/a%2Fb?x=%20&y");
+        let rest = routes
+            .match_moved("GET", "/old-files/a/b%20c.png")
+            .expect("an old path");
+        assert_eq!(rest.location("", ""), "/files/a/b%20c.png");
+    }
+
+    /// `Location` starts with the prefix the mount stripped.
+    #[test]
+    fn a_moved_location_keeps_the_mount_prefix() {
+        let routes = moved_table();
+        let redirect = routes.match_moved("GET", "/users/7").expect("an old path");
+        assert_eq!(redirect.location("/blog", "page=2"), "/blog/people/7?page=2");
+    }
+
+    /// An optional capture the request did not send is not written either.
+    #[test]
+    fn an_absent_optional_capture_stays_absent() {
+        let routes = moved_table();
+        let absent = routes
+            .match_moved("POST", "/archive/2026")
+            .expect("an old path");
+        assert_eq!(absent.location("", ""), "/posts/2026");
+        let trailing = routes
+            .match_moved("POST", "/archive/2026/")
+            .expect("an old path");
+        assert_eq!(trailing.location("", ""), "/posts/2026");
+        let present = routes
+            .match_moved("POST", "/archive/2026/3")
+            .expect("an old path");
+        assert_eq!(present.location("", ""), "/posts/2026/3");
     }
 }

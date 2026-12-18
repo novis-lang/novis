@@ -728,6 +728,11 @@ impl Body for Answer {
     }
 }
 
+/// The old path pattern a [`Reply::moved`] answered, carried on the response
+/// to the `route` label the loop counts it under.
+#[derive(Clone, Debug)]
+struct MovedLabel(Box<str>);
+
 /// What a handler answers one request with — `rule:http-server/a-request-resolves-in-five-steps`'s outcomes, as the
 /// two things this loop can do with them.
 ///
@@ -906,6 +911,24 @@ impl Reply {
     #[must_use]
     pub fn not_found() -> Self {
         Self::refused(StatusCode::NOT_FOUND, Refused::NotFound)
+    }
+
+    /// A request to an old path: `308` with `location`, and `pattern` as its
+    /// `route` label (`rule:routing/a-moved-route-redirects`).
+    ///
+    /// [`crate::route::moved`] builds `location` from bytes the request line
+    /// already carried, so it is always a valid header value. One that is not
+    /// is answered `404`, which no compiled table reaches.
+    #[must_use]
+    pub fn moved(location: &str, pattern: &str) -> Self {
+        let Ok(value) = HeaderValue::from_str(location) else {
+            return Self::not_found();
+        };
+        let mut response = Response::new(Answer::empty());
+        *response.status_mut() = StatusCode::PERMANENT_REDIRECT;
+        response.headers_mut().insert(header::LOCATION, value);
+        response.extensions_mut().insert(MovedLabel(Box::from(pattern)));
+        Self::Done(response)
     }
 
     /// A request a development server's host guard turned away
@@ -2436,10 +2459,18 @@ where
         // `404`, a static file) makes no stream cell at all.
         let mut streaming: Option<nvs_runtime::SseSlot> = None;
         let mut answered = match handler(request, origin, &record).started() {
-            // Already an answer: a mount table's `404`, or a file this server is
-            // sending rather than running. Nothing is started for it, so the
-            // isolate accounting below does not apply to it either.
-            Err(response) => response,
+            // Already an answer: a mount table's `404`, a file this server is
+            // sending rather than running, or an old path's `308`. Nothing is
+            // started for it, so the isolate accounting below does not apply to
+            // it either. The `308` is the one with a route label, its old path
+            // pattern (`rule:routing/a-moved-route-redirects`).
+            Err(response) => {
+                labelled = response
+                    .extensions()
+                    .get::<MovedLabel>()
+                    .map(|moved| moved.0.clone());
+                response
+            }
             // **This future may not run the request; it may only wait for it.**
             // The reason is `hyper`'s dispatcher rather than anything here: its
             // h1 loop runs `poll_read` and `poll_write` in that order on one
