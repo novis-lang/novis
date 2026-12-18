@@ -1,0 +1,39 @@
+--TEST--
+`Core\Zip::extract` writes an entry larger than `[limits] max_decompressed` and than the request's memory limit a block at a time, and the call stops at `[limits] max_decompressed_streamed` — `rule:core-classes/zip-reads-an-entry-as-a-stream`
+--COPY--
+../../data/zip/two-entries-of-32-mib.zip
+--FILE--
+<?nvs
+// The archive has `first.bin` and `second.bin`, each 32 MiB. The held ceiling is
+// 1 MiB, the memory limit 16 MiB and the streamed ceiling 48 MiB. So the first
+// entry is written whole, and the second passes what the call has left.
+Core\IO\File $archive = Core\IO::open("two-entries-of-32-mib.zip", Core\IO::FileMode::Read);
+try {
+    Core\Zip::extract($archive, "out");
+    echo "wrote them all\n";
+} catch (ParseError $past) {
+    echo $past->message, "\n";
+}
+
+echo "first.bin: ", Core\IO::size("out/first.bin"), " bytes\n";
+Core\IO\File $written = Core\IO::open("out/first.bin", Core\IO::FileMode::Read);
+echo "sha-256: ", Core\Encoding::toHex(Core\Hash::of($written, Core\Hash::Digest::Sha256)), "\n";
+
+// Nothing is under the second name, and no part file is left.
+foreach (Core\IO::list("out") as string $name) {
+    echo "in out: ", $name, "\n";
+}
+--FILE nvs.toml--
+[capabilities.fs]
+read = ["."]
+write = ["."]
+
+[limits]
+memory = "16M"
+max_decompressed = "1M"
+max_decompressed_streamed = "48M"
+--EXPECT--
+Core\Zip: the entry "second.bin" decompresses to more than the 16777216 bytes left of this archive's limit of 50331648 bytes, so it is not read. Lower `$maxBytes` or `$maxRatio` to read less. Neither can be raised past `[limits] max_decompressed_streamed` and `[limits] max_decompression_ratio`.
+first.bin: 33554432 bytes
+sha-256: fb1b8efdd482776485a649073eb266120fba0d6c4fe4b8e379db451a2e3ae84f
+in out: first.bin

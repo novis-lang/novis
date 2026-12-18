@@ -1,0 +1,28 @@
+--TEST--
+An entry `Core\Zip::extract` stops part way leaves no file under its name and no part file, and the entries before it stay written — `rule:core-classes/zip-reads-an-entry-as-a-stream`
+--FILE--
+<?nvs
+// `first.txt` holds `first`. `second.txt` holds `Payload`, but the archive
+// recorded the CRC-32 of `payload`, so the second entry is corrupt.
+bytes $corrupt = Core\Encoding::fromBase64("UEsDBBQAAAAAAAAAIVxX7nGSBQAAAAUAAAAJAAAAZmlyc3QudHh0Zmlyc3RQSwMEFAAAAAAAAAAhXBVqLEIHAAAABwAAAAoAAABzZWNvbmQudHh0UGF5bG9hZFBLAQIUABQAAAAAAAAAIVxX7nGSBQAAAAUAAAAJAAAAAAAAAAAAAACkAQAAAABmaXJzdC50eHRQSwECFAAUAAAAAAAAACFcFWosQgcAAAAHAAAACgAAAAAAAAAAAAAApAEsAAAAc2Vjb25kLnR4dFBLBQYAAAAAAgACAG8AAABbAAAAAAA=");
+
+try {
+    Core\Zip::extract($corrupt, "out");
+    echo "wrote them all\n";
+} catch (ParseError $wrong) {
+    echo "ParseError: ", Core\Str::contains($wrong->message, "CRC-32") ? "a wrong CRC-32" : $wrong->message, "\n";
+}
+
+// The second entry was written to a part file, and the part file was removed.
+foreach (Core\IO::list("out") as string $name) {
+    echo "in out: ", $name, "\n";
+}
+echo "first.txt: ", Core\IO::read("out/first.txt"), "\n";
+--FILE nvs.toml--
+[capabilities.fs]
+read = ["."]
+write = ["."]
+--EXPECT--
+ParseError: a wrong CRC-32
+in out: first.txt
+first.txt: first

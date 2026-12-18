@@ -62,16 +62,22 @@
 //! than [`MAX_FOLDERS`] folders, which makes one entry's cost a constant and an
 //! archive's linear in its size.
 //!
-//! **An extraction that refuses part way leaves what it had already written**,
-//! and says so rather than pretending to unwind. The refusals that are about
-//! the archive all happen in [`directory`] before a directory is created, so
-//! what can stop a call mid-way is the bound running out or the disk refusing —
-//! and both leave a caller who has to decide what to do with a partial
-//! destination. Removing files to undo a failed call is the one thing a class
-//! this defensive should not be doing on its own: the destination is the
-//! program's, an unwind is a second walk over paths that may have changed
-//! again, and a caller that wants an all-or-nothing extraction has one — an
-//! empty directory of its own to extract into.
+//! **An extraction that refuses part way leaves the files it finished, and no
+//! file cut off under an entry's name.** The refusals that are about the
+//! archive all happen in [`directory`] before a directory is created, so what
+//! can stop a call mid-way is the bound running out, a wrong CRC-32, the
+//! deadline or the disk. Each entry is written a block at a time into a part
+//! file, `<name>.<16 hex>.part`, created exclusively beside its target, and
+//! renamed to the entry's name by [`nvs_runtime::capability::rename_new`] only
+//! once the whole entry decoded and its CRC-32 matched. That rename never
+//! replaces a name already there, so it refuses what the exclusive create
+//! refused before it. On any failure the call removes its own part file, a name
+//! it made a moment ago and never one the archive wrote. A truncated file that
+//! looks complete is the failure `rule:core-classes/decompression-bound` exists
+//! to prevent, so a streamed write may not leave one. The files of entries that
+//! finished stay: an unwind over them is a second walk over paths that may have
+//! changed again, and a caller that wants an all-or-nothing extraction has one,
+//! an empty directory of its own to extract into.
 //!
 //! **Every refusal about the archive is a `ParseError` and never an `IOError`.** A hostile
 //! archive and a failing disk are different questions, and a caller that
@@ -105,11 +111,15 @@
 //! short is a `ParseError` naming the entry, so a file cut or changed while it
 //! is read is refused and never a slice panic.
 //!
-//! **What this spends** (`rule:programs/memory-priority`): one entry's output
-//! at a time, bounded by the ceiling above and attributable to the request
-//! that asked for it. An extraction holds one entry and not the archive, for
-//! the same reason. A source that is not `bytes` adds one directory window and
-//! one compressed piece, each about [`READ_CHUNK`] bytes. The central directory
+//! **What this spends** (`rule:programs/memory-priority`): `read` holds one
+//! entry's output, bounded by `[limits] max_decompressed` and attributable to
+//! the request that asked for it. `extract` holds no entry: it decodes into one
+//! [`BLOCK`] of 64 KiB and writes it to the entry's part file, so what it holds
+//! is that block and the inflater's state whatever an entry's size. Its output
+//! lands on the disk, and `[limits] max_decompressed_streamed` bounds the
+//! whole call's total, a number the operator chose. A source that is not
+//! `bytes` adds one directory window and one compressed piece, each about
+//! [`READ_CHUNK`] bytes. The central directory
 //! is walked into a `Vec` of entries whose size is the archive's own entry
 //! count, and then a set of the names borrowed from those entries — one pointer
 //! and length per entry, dropped when the check ends — which is what keeps the
@@ -128,7 +138,7 @@ use std::path::{Path, PathBuf};
 use nvs_runtime::{Ctx, Fault, NvsArray, NvsStr, OwnedValue, ThrownClass, Value};
 
 use crate::byte_source::{ByteSource, READ_CHUNK};
-use crate::compress::{Bound, DEFAULT_MAX_BYTES, DEFAULT_MAX_RATIO};
+use crate::compress::{Bound, DEFAULT_MAX_BYTES, DEFAULT_MAX_RATIO, DEFAULT_MAX_STREAMED_BYTES};
 use crate::registry::{
     ClassDoc, Const, CoreClass, CoreMethod, CoreTy, ErrorDoc, MethodDoc, ParamDoc, Qual, TextOrigin,
 };
@@ -221,7 +231,7 @@ pub(crate) const CLASS: CoreClass = CoreClass {
             names: &["archive", "destination", "maxBytes", "maxRatio"],
             params: &[SOURCE, CoreTy::Path(Qual::Sink), CoreTy::Uint, CoreTy::Uint],
             defaults: &[
-                Const::Uint(DEFAULT_MAX_BYTES),
+                Const::Uint(DEFAULT_MAX_STREAMED_BYTES),
                 Const::Uint(DEFAULT_MAX_RATIO),
             ],
             return_ty: CoreTy::Uint,
@@ -308,7 +318,9 @@ const EXTRACT_DOC: MethodDoc = MethodDoc {
     short: "Writes the entries of an archive under `$destination` and returns how many files it \
             wrote. The whole archive is checked before any byte is written. Each directory is \
             created and then checked to be inside `$destination`, before anything is written \
-            into it.",
+            into it. Each entry is written in blocks of 64 KiB, so an entry may be larger than \
+            the memory limit. It is first written to a file whose name ends in `.part`. That \
+            file gets the entry's name only when the whole entry is written and correct.",
     params: &[
         ParamDoc {
             name: "archive",
@@ -328,7 +340,8 @@ const EXTRACT_DOC: MethodDoc = MethodDoc {
             name: "maxBytes",
             desc: "The largest output this call may produce **for the whole archive**, in bytes. \
                    It is not a limit per entry. Many small entries can add up to an attack too. \
-                   It can be lower than `[limits] max_decompressed`, but not higher.",
+                   The default is 1 GiB. It can be lower than `[limits] max_decompressed_streamed`, \
+                   but not higher.",
             shape: &[],
         },
         ParamDoc {
@@ -344,7 +357,8 @@ const EXTRACT_DOC: MethodDoc = MethodDoc {
         ErrorDoc {
             error: "ParseError",
             desc: "Every case where `entries` throws. It is also thrown for a wrong CRC-32, or for \
-                   output above either limit, per entry or for the whole archive.",
+                   output above either limit, per entry or for the whole archive. No file is left \
+                   under the name of the entry that failed, and no `.part` file is left.",
         },
         ErrorDoc {
             error: "RuntimeError",
@@ -356,7 +370,8 @@ const EXTRACT_DOC: MethodDoc = MethodDoc {
             error: "IOError",
             desc: "Creating or writing a file failed. A file with the name of an entry may already \
                    exist, because `extract` never overwrites a file. Or the disk failed. The safety \
-                   checks of this class throw a `ParseError` or a `RuntimeError` instead.",
+                   checks of this class throw a `ParseError` or a `RuntimeError` instead. The files \
+                   of the entries written before the failure stay.",
         },
     ],
 };
@@ -945,15 +960,17 @@ fn frame(ctx: &mut Ctx, archive: &mut Archive<'_>, entry: &Entry) -> Result<u64,
 /// [`Bound::output_ceiling`]'s and leaves no second piece of arithmetic to hold
 /// in step with the first.
 ///
-/// Only the octet ceiling is spent, and only by a part held whole. The ratio is
-/// a property of the entry being read rather than of the archive, and an
-/// archive of many small well-compressed entries is not the attack — the octets
-/// it lands on the machine are. A part [`Budget::stream`] walks and never holds
-/// is bounded by its ratio alone and spends nothing.
+/// Only the octet ceiling is spent. The ratio is a property of the entry being
+/// read rather than of the archive, and an archive of many small
+/// well-compressed entries is not the attack — the octets it lands on the
+/// machine are. An entry [`Budget::stream_from`] writes and never holds spends
+/// the same octets as one [`Budget::read_from`] holds. What differs is the
+/// ceiling the budget was made with: [`Budget::new`] takes the held one and
+/// [`Budget::streamed`] the streamed one, and a refusal names the key it came
+/// from.
 ///
-/// Every decompression this module does goes through [`Budget::read`] or
-/// [`Budget::stream`], so there is no route by which an entry is read without
-/// being bounded.
+/// Every decompression this module does goes through [`Budget::stream_from`],
+/// so there is no route by which an entry is read without being bounded.
 ///
 /// It also keeps the one [`BLOCK`] every entry it reads is decompressed into,
 /// so an extraction allocates that block once and not once per entry.
@@ -964,72 +981,59 @@ pub(crate) struct Budget {
     /// What is left of `bound.bytes` once the entries already read are paid
     /// for.
     left: u64,
+    /// Whether `bound.bytes` is `[limits] max_decompressed_streamed`'s, for
+    /// the key a refusal names.
+    streamed: bool,
     /// The block [`pump`] decompresses into, empty until the first entry.
     block: Vec<u8>,
 }
 
 impl Budget {
-    /// The whole of `bound`, with nothing of it spent.
+    /// The whole of `bound`, a held ceiling, with nothing of it spent.
     pub(crate) fn new(bound: Bound) -> Self {
         Self {
             bound,
             left: bound.bytes,
+            streamed: false,
             block: Vec::new(),
         }
     }
 
-    /// One entry's octets, held whole: decompressed by [`inflate`] under both
-    /// halves of the bound, its ceiling what the archive has left, and charged
-    /// against it.
+    /// The whole of `bound`, a streamed ceiling from
+    /// [`Bound::streamed_ceiling`], with nothing of it spent.
+    pub(crate) fn streamed(bound: Bound) -> Self {
+        Self {
+            streamed: true,
+            ..Self::new(bound)
+        }
+    }
+
+    /// One entry's octets, held whole: [`Budget::stream_from`] into a buffer.
     pub(crate) fn read_from(
         &mut self,
         ctx: &mut Ctx,
         archive: &mut Archive<'_>,
         entry: &Entry,
     ) -> Result<Vec<u8>, Fault> {
-        let from = frame(ctx, archive, entry)?;
-        let ceiling = Bound {
-            bytes: self.left,
-            ..self.bound
-        }
-        .output_ceiling(entry.compressed);
         let mut out = Vec::new();
-        let sink = &mut |block: &[u8]| {
+        self.stream_from(ctx, archive, entry, &mut |block: &[u8]| {
             out.extend_from_slice(block);
             Ok(())
-        };
-        let mut input = Window::new(ctx, archive, entry, from);
-        let Some(size) = inflate(&mut input, entry, ceiling, &mut self.block, sink)? else {
-            return Err(over_bound(
-                &entry.name,
-                entry.compressed,
-                self,
-                ceiling,
-                false,
-            ));
-        };
-        self.left = self.left.saturating_sub(size);
+        })?;
         Ok(out)
     }
 
-    /// One entry's octets, handed to `sink` a block at a time and never held,
-    /// so bounded by `input × ratio` alone and not charged against what the
-    /// archive has left. Returns the octets the entry decompressed to.
+    /// One entry's octets, handed to `sink` a block at a time: decompressed by
+    /// [`inflate`] under both halves of the bound, its ceiling what the archive
+    /// has left, and charged against it. Returns the octets the entry
+    /// decompressed to.
     ///
-    /// The ceiling bounds what a request holds and the ratio what it spends,
-    /// so a part a consumer only walks needs the second alone. The CRC-32 is
-    /// compared after the last block, so `sink` has seen every octet by the
-    /// time a corrupt entry is refused.
-    #[cfg_attr(
-        not(test),
-        expect(
-            dead_code,
-            reason = "every `Core\\Zip` member holds its output; the spreadsheet component's reader \
-                      streams its sheets under the same split in its own zip reader"
-        )
-    )]
+    /// The CRC-32 is compared after the last block, so `sink` has seen every
+    /// octet by the time a corrupt entry is refused. A caller that writes the
+    /// octets somewhere a reader could see them writes them under a name it
+    /// renames only once this returns, as `extract` does.
     pub(crate) fn stream_from(
-        &self,
+        &mut self,
         ctx: &mut Ctx,
         archive: &mut Archive<'_>,
         entry: &Entry,
@@ -1037,13 +1041,16 @@ impl Budget {
     ) -> Result<u64, Fault> {
         let from = frame(ctx, archive, entry)?;
         let ceiling = Bound {
-            bytes: u64::MAX,
+            bytes: self.left,
             ..self.bound
         }
         .output_ceiling(entry.compressed);
         let mut input = Window::new(ctx, archive, entry, from);
-        inflate(&mut input, entry, ceiling, &mut Vec::new(), sink)?
-            .ok_or_else(|| over_bound(&entry.name, entry.compressed, self, ceiling, true))
+        let Some(size) = inflate(&mut input, entry, ceiling, &mut self.block, sink)? else {
+            return Err(over_bound(&entry.name, entry.compressed, self, ceiling));
+        };
+        self.left = self.left.saturating_sub(size);
+        Ok(size)
     }
 }
 
@@ -1371,8 +1378,8 @@ fn refuses_entry(what: &str, name: &str) -> Fault {
 /// `[limits]`, and only one of those two is ever the answer. An archive that
 /// ran out part way says so rather than naming the remainder alone, which would
 /// read as a ceiling nobody configured.
-fn over_bound(name: &str, input: usize, budget: &Budget, ceiling: u64, streamed: bool) -> Fault {
-    let half = if streamed || ceiling < budget.left {
+fn over_bound(name: &str, input: usize, budget: &Budget, ceiling: u64) -> Fault {
+    let half = if ceiling < budget.left {
         format!("{} times its {input} bytes of input", budget.bound.ratio)
     } else if budget.left == budget.bound.bytes {
         format!("the limit of {} bytes", budget.bound.bytes)
@@ -1382,12 +1389,17 @@ fn over_bound(name: &str, input: usize, budget: &Budget, ceiling: u64, streamed:
             budget.left, budget.bound.bytes
         )
     };
+    let key = if budget.streamed {
+        "max_decompressed_streamed"
+    } else {
+        "max_decompressed"
+    };
     Fault::thrown_as(
         ThrownClass::Parse,
         format!(
             "Core\\Zip: the entry \"{name}\" decompresses to more than {half}, so it is not \
              read. Lower `$maxBytes` or `$maxRatio` to read less. Neither can be raised past \
-             `[limits] max_decompressed` and `[limits] max_decompression_ratio`."
+             `[limits] {key}` and `[limits] max_decompression_ratio`."
         ),
     )
 }
@@ -1480,15 +1492,16 @@ nvs_runtime::nvs_helper! {
 
 nvs_runtime::nvs_helper! {
     /// `Core\Zip::extract(Core\Bytes::Source $archive, string $destination,
-    /// uint $maxBytes = 67108864, uint $maxRatio = 1000): uint` — replacing
+    /// uint $maxBytes = 1073741824, uint $maxRatio = 1000): uint` — replacing
     /// `ZipArchive::extractTo`.
     ///
     /// The order is the whole member: the archive is judged first, so a hostile
     /// entry refuses before any file exists; the destination is created and
     /// resolved once; and then each entry is placed by [`place`], which
-    /// resolves every level before it creates anything inside it. The bound is
-    /// one [`Budget`] for the whole call, so what a later entry decompresses
-    /// under is what the archive has left.
+    /// resolves every level before it creates anything inside it, and written
+    /// by [`write_entry`]. The bound is one [`Budget::streamed`] for the whole
+    /// call, so what a later entry decompresses under is what the archive has
+    /// left of `[limits] max_decompressed_streamed`.
     fn nvs_core_zip_extract(ctx, args: [4]) {
         // unreachable from source: the parameter is `CoreTy::Text`, so anything
         // that is not a `string` is `E0401` at the call site.
@@ -1502,7 +1515,7 @@ nvs_runtime::nvs_helper! {
             bytes: uint_of(args, 2, "`$maxBytes`")?,
             ratio: uint_of(args, 3, "`$maxRatio`")?,
         };
-        let mut budget = Budget::new(Bound::ceiling(ctx).within(asked));
+        let mut budget = Budget::streamed(Bound::streamed_ceiling(ctx).within(asked));
 
         // Before the destination is even created: an archive that is refused
         // leaves nothing behind, which is what makes "the refusal is the
@@ -1522,18 +1535,62 @@ nvs_runtime::nvs_helper! {
             let Some(target) = place(ctx, &root, entry)? else {
                 return Ok(());
             };
-            let octets = budget.read_from(ctx, &mut archive, entry)?;
-            // Exclusively: a name already taken refuses rather than being
-            // followed, and what is already there may be a link.
-            let mut file = nvs_runtime::capability::create(ctx, &target, false, EXTRACT)?;
-            file.write_all(&octets)
-                .map_err(|err| nvs_runtime::capability::io_failure(EXTRACT, &target, &err))?;
+            write_entry(ctx, &mut budget, &mut archive, entry, &target)?;
             written += 1;
             Ok(())
         })?;
         archive.finish()?;
         Ok(Value::uint(written))
     }
+}
+
+/// Writes `entry` to `target` a block at a time, through a part file beside
+/// it.
+///
+/// The part file is `<name>.<16 hex>.part`, created exclusively, so a name
+/// already there throws and what is there is never followed. Once the whole
+/// entry decoded and its CRC-32 matched, the part file is renamed to `target`
+/// by [`nvs_runtime::capability::rename_new`], which throws when `target` is
+/// already there. On any failure the part file is removed, and the first
+/// failure is the one returned. Nothing is ever left under `target` that is
+/// not the whole entry.
+///
+/// # Errors
+///
+/// [`Budget::stream_from`]'s `ParseError`s and the deadline's `FATAL`, and an
+/// `IOError` when the part file cannot be created, written or renamed.
+fn write_entry(
+    ctx: &mut Ctx,
+    budget: &mut Budget,
+    archive: &mut Archive<'_>,
+    entry: &Entry,
+    target: &Path,
+) -> Result<(), Fault> {
+    let Some(name) = target.file_name() else {
+        // unreachable: `place` joins a non-empty last component to the folder.
+        return Err(Fault::fatal(format!(
+            "Core\\Zip::extract(): the entry \"{}\" has no file name",
+            entry.name
+        )));
+    };
+    let tag = crate::random::draw(ctx, |rng| rand::Rng::next_u64(rng));
+    let mut part_name = name.to_os_string();
+    part_name.push(format!(".{tag:016x}.part"));
+    let part = target.with_file_name(part_name);
+    let mut file = nvs_runtime::capability::create(ctx, &part, false, EXTRACT)?;
+    let streamed = budget.stream_from(ctx, archive, entry, &mut |block: &[u8]| {
+        file.write_all(block)
+            .map_err(|err| nvs_runtime::capability::io_failure(EXTRACT, target, &err))
+    });
+    drop(file);
+    let renamed =
+        streamed.and_then(|_| nvs_runtime::capability::rename_new(ctx, &part, target, EXTRACT));
+    if renamed.is_err() {
+        // The first failure is the one the caller reads. A part file that
+        // cannot be removed is left, and it never has the entry's name.
+        let _ = nvs_runtime::capability::remove_file(ctx, &part, EXTRACT);
+    }
+    renamed
 }
 
 #[cfg(test)]
@@ -1577,7 +1634,7 @@ mod tests {
 
         /// [`Budget::stream_from`] over an archive held as `bytes`.
         fn stream(
-            &self,
+            &mut self,
             raw: &[u8],
             entry: &Entry,
             sink: &mut dyn FnMut(&[u8]) -> Result<(), Fault>,
@@ -2390,7 +2447,7 @@ mod tests {
     }
 
     /// The octets `budget` streams out of `entry`, or its refusal.
-    fn streamed(budget: &Budget, raw: &[u8], entry: &Entry) -> Result<usize, Fault> {
+    fn streamed(budget: &mut Budget, raw: &[u8], entry: &Entry) -> Result<usize, Fault> {
         let mut seen = 0;
         budget.stream(raw, entry, &mut |block| {
             seen += block.len();
@@ -2399,45 +2456,43 @@ mod tests {
         Ok(seen)
     }
 
-    /// A part streamed and never held passes a ceiling far below its size,
-    /// and is stopped by `input × ratio` alone, on both sides of it.
+    /// An entry streamed under the streamed ceiling stays under both halves of
+    /// the bound, each on both sides of its boundary, and a refusal names
+    /// `[limits] max_decompressed_streamed`.
     #[test]
-    fn a_streamed_part_is_bounded_by_the_ratio_alone() {
+    fn a_streamed_entry_stays_under_both_bounds_and_names_its_key() {
         let (raw, entry, input) = sheet();
-        let enough = (SHEET as u64).div_ceil(input);
-        let tight = Bound {
-            bytes: 1000,
-            ratio: enough,
-        };
+        let size = SHEET as u64;
+        let enough = size.div_ceil(input);
+        let stream =
+            |bytes, ratio| streamed(&mut Budget::streamed(Bound { bytes, ratio }), &raw, &entry);
 
-        assert_eq!(
-            streamed(&Budget::new(tight), &raw, &entry)
-                .expect("the ceiling does not bound a stream"),
-            SHEET
+        assert_eq!(stream(size, enough).expect("both halves fit"), SHEET);
+        let message = refusal(stream(size - 1, enough).expect_err("one octet under the ceiling"));
+        assert!(
+            message.contains(&format!("the limit of {} bytes", size - 1)),
+            "{message}"
         );
-        let message = refusal(
-            Budget::new(tight)
-                .read(&raw, &entry)
-                .expect_err("the same part held is over the ceiling"),
+        assert!(
+            message.contains("`[limits] max_decompressed_streamed`"),
+            "{message}"
         );
-        assert!(message.contains("the limit of 1000 bytes"), "{message}");
-
-        let message = refusal(
-            streamed(
-                &Budget::new(Bound {
-                    bytes: 1000,
-                    ratio: enough - 1,
-                }),
-                &raw,
-                &entry,
-            )
-            .expect_err("one step under the ratio is refused"),
-        );
+        let message = refusal(stream(size, enough - 1).expect_err("one step under the ratio"));
         assert!(
             message.contains(&format!("{} times its {input} bytes", enough - 1)),
             "{message}"
         );
-        assert!(message.contains("decompresses to more than"), "{message}");
+
+        // A held budget names the held key.
+        let message = refusal(
+            Budget::new(Bound {
+                bytes: size - 1,
+                ratio: enough,
+            })
+            .read(&raw, &entry)
+            .expect_err("one octet under the held ceiling"),
+        );
+        assert!(message.contains("`[limits] max_decompressed`"), "{message}");
     }
 
     /// A part held whole is refused by whichever half is smaller, each on both
@@ -2462,45 +2517,36 @@ mod tests {
         );
     }
 
-    /// What the archive has left is spent by held parts only: a streamed part
-    /// leaves it as it was, and streams again once the held parts spent it.
+    /// A streamed entry spends what the archive has left, as a held one does,
+    /// so the entry that passes the total is the one refused.
     #[test]
-    fn the_archive_total_counts_held_parts_only() {
+    fn a_streamed_entry_spends_what_the_archive_has_left() {
         let raw = archive(&[
             Written::deflated("sheet.xml", &"A".repeat(SHEET)),
             Written::plain("strings.xml", &"B".repeat(4096)),
         ]);
         let entries = directory(&raw).expect("the archive reads");
-        let mut budget = Budget::new(Bound {
-            bytes: 6000,
+        let total = (SHEET + 4096) as u64;
+        let mut budget = Budget::streamed(Bound {
+            bytes: total,
             ratio: 1 << 20,
         });
 
         assert_eq!(
-            streamed(&budget, &raw, &entries[0]).expect("a stream"),
+            streamed(&mut budget, &raw, &entries[0]).expect("a stream"),
             SHEET
         );
-        assert_eq!(budget.left, 6000);
+        assert_eq!(budget.left, 4096);
         assert_eq!(
-            budget
-                .read(&raw, &entries[1])
-                .expect("the held part fits")
-                .len(),
+            streamed(&mut budget, &raw, &entries[1]).expect("the second fits"),
             4096
         );
-        assert_eq!(budget.left, 6000 - 4096);
-        let message = refusal(
-            budget
-                .read(&raw, &entries[1])
-                .expect_err("a second hold passes what is left"),
-        );
+        assert_eq!(budget.left, 0);
+        let message =
+            refusal(streamed(&mut budget, &raw, &entries[1]).expect_err("nothing is left"));
         assert!(
-            message.contains("left of this archive's limit of 6000 bytes"),
+            message.contains(&format!("left of this archive's limit of {total} bytes")),
             "{message}"
-        );
-        assert_eq!(
-            streamed(&budget, &raw, &entries[0]).expect("a stream spends nothing"),
-            SHEET
         );
     }
 
@@ -2740,14 +2786,84 @@ mod tests {
             std::fs::read(spent.join("notes").join("one.txt")).expect("the first file stays"),
             b"first"
         );
-        assert!(!spent.join("notes").join("two.txt").exists());
+        assert!(
+            message.contains("`[limits] max_decompressed_streamed`"),
+            "{message}"
+        );
+        assert_eq!(listing(&spent.join("notes")), ["one.txt"]);
 
-        // The same archive over `fits` again: the first name is taken.
+        // The same archive over `fits` again: the first name is taken, and the
+        // part file the call wrote for it is removed.
         assert!(extract_into(&mut ctx, &raw, &fits, big, big).is_err());
         assert_eq!(
             std::fs::read(fits.join("notes").join("one.txt")).expect("the first file stays"),
             b"first"
         );
+        assert_eq!(listing(&fits.join("notes")), ["one.txt", "two.txt"]);
+        std::fs::remove_dir_all(&root).ok();
+    }
+
+    /// The names in the folder `at`, sorted.
+    fn listing(at: &Path) -> Vec<String> {
+        let mut names: Vec<String> = std::fs::read_dir(at)
+            .expect("the folder lists")
+            .map(|entry| {
+                entry
+                    .expect("an entry")
+                    .file_name()
+                    .to_string_lossy()
+                    .into_owned()
+            })
+            .collect();
+        names.sort();
+        names
+    }
+
+    /// An entry `extract` stops part way leaves no file under its name and no
+    /// part file: a bomb past the ratio, and an entry whose CRC-32 is wrong.
+    /// The entry before it stays written.
+    // covers: Core\Zip::extract
+    #[cfg_attr(
+        miri,
+        ignore = "opens a file with `openat`, which Miri does not emulate"
+    )]
+    #[test]
+    fn an_entry_extract_stops_leaves_no_file_and_no_part_file() {
+        let (_dir, root) = temp_root("no-cut-off");
+        std::fs::create_dir_all(&root).expect("the scratch root is this test's to create");
+        let mut ctx = granting(&root);
+        let big = u64::MAX;
+
+        // More than one block of output, so the part file has octets in it
+        // before the ratio stops the entry.
+        let bomb = archive(&[
+            Written::plain("first.txt", "first"),
+            Written::deflated("bomb.txt", &"A".repeat(4 * BLOCK)),
+        ]);
+        let compressed = directory(&bomb).expect("the archive reads")[1].compressed as u64;
+        let ratio = (2 * BLOCK as u64) / compressed;
+        let into = root.join("bomb");
+        let message =
+            extract_into(&mut ctx, &bomb, &into, big, ratio).expect_err("the ratio stops the bomb");
+        assert!(message.contains("\"bomb.txt\""), "{message}");
+        assert!(message.contains("times its"), "{message}");
+        assert_eq!(listing(&into), ["first.txt"]);
+
+        let sound = archive(&[
+            Written::plain("first.txt", "first"),
+            Written::plain("second.txt", "payload"),
+        ]);
+        let at = sound
+            .windows(7)
+            .position(|window| window == b"payload")
+            .expect("the stored entry's octets are in the archive");
+        let mut corrupt = sound.clone();
+        corrupt[at] = b'P';
+        let into = root.join("crc");
+        let message =
+            extract_into(&mut ctx, &corrupt, &into, big, big).expect_err("the CRC-32 is wrong");
+        assert!(message.contains("CRC-32"), "{message}");
+        assert_eq!(listing(&into), ["first.txt"]);
         std::fs::remove_dir_all(&root).ok();
     }
 

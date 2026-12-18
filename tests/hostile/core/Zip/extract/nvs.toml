@@ -6,5 +6,8 @@ read = true
 write = true
 
 # The server allows at most 4 MiB of decompressed files for each archive.
+# `extract` uses `max_decompressed_streamed`. It is never lower than
+# `max_decompressed`, so both are set.
 [limits]
 max_decompressed = "4M"
+max_decompressed_streamed = "4M"
