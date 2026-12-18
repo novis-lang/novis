@@ -954,6 +954,10 @@ impl<'a> Lowering<'a> {
     /// [`Helper::Identical`], as a written `==` of two such values does:
     /// `SecretEq` gives `false` for two `null`s.
     ///
+    /// An element write passes the answer of its property's type, which covers
+    /// every type that property may contain. So an object under `ConstantTime`
+    /// still compares by its value slots.
+    ///
     /// Ownership stays with the caller, as [`Self::emit_equality`] says.
     pub(crate) fn emit_value_changed(
         &mut self,
@@ -980,7 +984,7 @@ impl<'a> Lowering<'a> {
             BinaryOp::NotEq,
             (old, ty),
             (new, ty),
-            equality == ChangeEquality::ValueSlots,
+            equality != ChangeEquality::Plain,
             env,
             cur,
         )

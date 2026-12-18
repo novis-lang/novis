@@ -5606,11 +5606,16 @@ impl<'a> Lowering<'a> {
     /// was diagnosed instead, and a body holding a diagnostic is never
     /// lowered. That is the whole reason this function needs no rule for any
     /// of the others.
+    ///
+    /// `changed` is the [`Ty::Bool`] that says whether the element changed. A
+    /// caller gives it for a property of a class that implements
+    /// `PropertyChangeObserver`, and `None` for every other root.
     pub(crate) fn write_back_array(
         &mut self,
         base: &Expr,
         written: ValueId,
         retained: bool,
+        changed: Option<ValueId>,
         env: &mut Env,
         cur: &mut BlockId,
     ) {
@@ -5674,7 +5679,7 @@ impl<'a> Lowering<'a> {
                         env,
                         cur,
                         |this, env, cur| {
-                            this.write_back_array(base, written, retained, env, cur);
+                            this.write_back_array(base, written, retained, changed, env, cur);
                             (written, Ty::Void)
                         },
                     );
@@ -5684,6 +5689,7 @@ impl<'a> Lowering<'a> {
                     class,
                     name,
                     observer,
+                    change,
                     ..
                 }) = self.member_record(base.span)
                 else {
@@ -5706,7 +5712,6 @@ impl<'a> Lowering<'a> {
                 };
                 let class_label = class.shared();
                 let field_name = name.clone();
-                let observer = observer.clone();
                 let (object_v, receiver_ty) = self.lower_expr(&object.expr(), None, env, cur);
                 // A narrowed `?T` receiver is still one tagged slot wide, so it
                 // arrives here as a `Ty::Tagged` — see
@@ -5733,22 +5738,19 @@ impl<'a> Lowering<'a> {
                 }
                 // `rule:classes/property-observer-pipeline`: an element write
                 // and an element `unset` report the whole array once it is
-                // stored. The root's read reported nothing (see
-                // `Self::silenced_gets`), so this is the one call the
-                // observer gets.
-                if let Some(calls) = observer {
-                    self.emit_observer_call(
-                        *cur,
-                        object_v,
-                        receiver_ty,
-                        &field_name,
-                        written,
-                        Ty::Array,
-                        "onPropertySet",
-                        calls.set.as_deref(),
-                        env,
-                    );
-                }
+                // stored: to `onPropertySet`, and then to `onPropertyChanged`
+                // where the element changed. The root's read reported nothing
+                // (see `Self::silenced_gets`).
+                self.emit_after_write(
+                    (object_v, receiver_ty),
+                    &field_name,
+                    (written, Ty::Array),
+                    observer.as_deref(),
+                    change.as_deref().zip(changed),
+                    base.span,
+                    env,
+                    cur,
+                );
             }
             // `Class::$prop[k] = v` — `Self::static_property_of` answers the
             // slot's whole identity out of the typed-expression table, so

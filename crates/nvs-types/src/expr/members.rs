@@ -2389,7 +2389,7 @@ fn change_call(qname: &QName, ty: TypeId, env: &Env<'_>) -> Option<Box<ChangeCal
     let member = "onPropertyChanged";
     let equality = if super::quals::carries_secret(ty, env.interner) {
         ChangeEquality::ConstantTime
-    } else if super::operators::may_hold_a_value_object(ty, env) {
+    } else if may_contain_a_value_object(ty, env) {
         ChangeEquality::ValueSlots
     } else {
         ChangeEquality::Plain
@@ -2400,6 +2400,19 @@ fn change_call(qname: &QName, ty: TypeId, env: &Env<'_>) -> Option<Box<ChangeCal
             .map(|(owner, _)| format!("{owner}::{member}")),
         equality,
     }))
+}
+
+/// Whether a property of type `ty`, or an element at any depth of an array it
+/// has, may be an instance of a value class. An element write compares the
+/// element with the answer recorded for the whole property.
+fn may_contain_a_value_object(ty: TypeId, env: &Env<'_>) -> bool {
+    match env.interner.get(ty) {
+        Ty::Array(elem, _) => may_contain_a_value_object(*elem, env),
+        Ty::Union(members) => members
+            .iter()
+            .any(|&member| may_contain_a_value_object(member, env)),
+        _ => super::operators::may_hold_a_value_object(ty, env),
+    }
 }
 
 /// The `PropertyGuard` check for a property access on `qname`, or `None` when

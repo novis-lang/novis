@@ -2115,6 +2115,25 @@ pub(crate) fn check_inout_arg(
         );
         return;
     }
+    // The write-back runs no step of `rule:classes/property-observer-pipeline`,
+    // so a guard would not check the value and an observer would not see it.
+    if env.exprs.property_write_runs_code(arg.value.span) {
+        env.diags.report(
+            Diagnostic::error(
+                code::E_INOUT_ARG_NOT_A_PLACE,
+                "a property of a class with a guard or an observer cannot be passed to an \
+                 `inout` parameter",
+            )
+            .with_primary(arg.value.span, "passed by reference here")
+            .with_help(
+                "The class implements `PropertyGuard`, `PropertyObserver` or \
+                 `PropertyChangeObserver`, so a write of this property calls a method. Read the \
+                 property into a variable and pass the variable. Then assign the variable to the \
+                 property.",
+            ),
+        );
+        return;
+    }
     // A key names no one property, so there is no declaring class for the
     // reference to point into (`nvs_ir::lower::Lowering::write_back_ref` needs
     // one), and the callee could store a value only one of the key's properties

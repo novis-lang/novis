@@ -843,7 +843,7 @@ impl<'a> Lowering<'a> {
             env,
             cur,
         );
-        self.write_back_array(root, written, retained, env, cur);
+        self.write_back_array(root, written, retained, None, env, cur);
         self.unstage_to(addresses);
         self.release_temporaries_since(temporaries, *cur);
         true
@@ -2444,6 +2444,39 @@ impl<'a> Lowering<'a> {
                 } else {
                     root_v
                 };
+                // Compared after the guard, which may write the property
+                // itself, and before any row is touched. The compare ends in a
+                // block of its own, so the root is read again in the block that
+                // stores it: the ownership pass lends a slot's array to a write
+                // in one block only, and an array that is not lent is copied.
+                let mut root_v = root_v;
+                let mut changed = None;
+                if let Some(equality) = self.element_change_of(root) {
+                    let keys: Option<Vec<_>> = inner_keys
+                        .iter()
+                        .copied()
+                        .chain(std::iter::once(outer_key))
+                        .collect();
+                    changed = Some(match keys {
+                        Some(keys) => {
+                            let answer = self.emit_element_changed(
+                                root_v,
+                                &keys,
+                                (v, elem_ty, aliasing),
+                                equality,
+                                target.span,
+                                env,
+                                cur,
+                            );
+                            let silenced = self.silence_root_get(target);
+                            (root_v, _) = self.lower_expr(root, None, env, cur);
+                            self.silenced_gets.truncate(silenced);
+                            answer
+                        }
+                        // An append adds a key, so it is always a change.
+                        None => self.emit(*cur, Ty::Bool, InstKind::ConstBool(true)).0,
+                    });
+                }
                 if elem_ty.is_refcounted() && aliasing {
                     self.emit_retain(*cur, v);
                 }
@@ -2491,7 +2524,7 @@ impl<'a> Lowering<'a> {
                         cur,
                     )
                 };
-                self.write_back_array(root, written, retained, env, cur);
+                self.write_back_array(root, written, retained, changed, env, cur);
                 self.unstage_to(addresses);
                 self.release_temporaries_since(temporaries, *cur);
                 (v, elem_ty)
@@ -2594,6 +2627,150 @@ impl<'a> Lowering<'a> {
             self.forget_temporary(root_slot);
         }
         written
+    }
+
+    /// Whether writing `v` at the end of the path `keys` of the array `root_v`
+    /// changes that element, as a [`Ty::Bool`]: the key is not there yet, or its
+    /// value differs from `v` by `==` (`rule:expressions/equality-semantics`).
+    ///
+    /// Every read here borrows. A level whose key is missing gives `null`, and
+    /// so does every read below it, so nothing is built and no row is copied.
+    /// A `null` element is told from a missing key by one
+    /// [`InstKind::ArrayHasKey`], which runs only where the element's type has a
+    /// `null` and the read gave one.
+    ///
+    /// A fresh `v` and each fresh key are this frame's temporaries while the
+    /// helpers run, because each helper has an error edge.
+    ///
+    /// **What it spends:** one element read per level and one comparison, in a
+    /// class that implements `PropertyChangeObserver`. It allocates nothing.
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "the path and the value it is compared with, the row they compare \
+                  under, and the span, env and block every lowering threads"
+    )]
+    fn emit_element_changed(
+        &mut self,
+        root_v: ValueId,
+        keys: &[(ValueId, Ty, bool)],
+        (v, elem_ty, aliasing): (ValueId, Ty, bool),
+        equality: ChangeEquality,
+        span: Span,
+        env: &mut Env,
+        cur: &mut BlockId,
+    ) -> ValueId {
+        let mark = self.temporaries_mark();
+        for &(fresh, ty, aliasing) in keys.iter().chain([&(v, elem_ty, aliasing)]) {
+            if ty.is_refcounted() && !aliasing {
+                self.own_temporary(fresh);
+            }
+        }
+        // `row` is the array the last key is read in, and `old` the element.
+        let mut row = root_v;
+        let mut old = root_v;
+        for (depth, &(key, ..)) in keys.iter().enumerate() {
+            row = old;
+            let kind = if depth == 0 {
+                InstKind::ArrayGet {
+                    array: row,
+                    key,
+                    absent: AbsentKey::Null,
+                }
+            } else {
+                InstKind::HelperCall {
+                    helper: Helper::ValueIndexOptionalGet,
+                    args: crate::ir::Args::from([row, key]),
+                }
+            };
+            (old, _) = self.emit_fallible(*cur, Ty::Tagged, kind, env);
+        }
+        let &(last, ..) = keys.last().expect("an element path has at least one key");
+
+        let (is_null, _) = self.emit(*cur, Ty::Bool, InstKind::IsNull { operand: old });
+        let mut null = self.new_block();
+        let mut value = self.new_block();
+        let join = self.new_block();
+        let null_edge = self.ids.next_edge(span);
+        let value_edge = self.ids.next_edge(span);
+        self.seal(
+            *cur,
+            Terminator::Branch {
+                cond: is_null,
+                then_block: null,
+                then_edge: null_edge,
+                else_block: value,
+                else_edge: value_edge,
+            },
+        );
+        let when_null = if matches!(elem_ty, Ty::Tagged | Ty::Null) {
+            let has_key = self.emit_has_key(row, last, env, null);
+            self.emit_slot_changed(
+                (old, Some(has_key)),
+                (v, None),
+                elem_ty,
+                equality,
+                span,
+                env,
+                &mut null,
+            )
+        } else {
+            self.emit(null, Ty::Bool, InstKind::ConstBool(true)).0
+        };
+        let when_value = match elem_ty {
+            // An `array<null>` has no other element, so no value reaches here.
+            Ty::Null => self.emit(value, Ty::Bool, InstKind::ConstBool(true)).0,
+            Ty::Tagged => self.emit_value_changed(old, v, elem_ty, equality, env, &mut value),
+            _ => {
+                let (old, _) = self.emit(value, elem_ty, InstKind::Untag { operand: old });
+                self.emit_value_changed(old, v, elem_ty, equality, env, &mut value)
+            }
+        };
+        self.seal(null, Terminator::Jump(join));
+        self.seal(value, Terminator::Jump(join));
+        *cur = join;
+        self.forget_temporaries_since(mark);
+        self.emit(
+            join,
+            Ty::Bool,
+            InstKind::Phi {
+                incoming: vec![(null, when_null), (value, when_value)],
+            },
+        )
+        .0
+    }
+
+    /// Whether `array` has an entry at `key`, as a [`Ty::Bool`]. It borrows
+    /// both. It never throws, and its error edge is the one every helper call
+    /// carries for an uncatchable fault.
+    fn emit_has_key(
+        &mut self,
+        array: ValueId,
+        key: ValueId,
+        env: &mut Env,
+        cur: BlockId,
+    ) -> ValueId {
+        self.emit_fallible(cur, Ty::Bool, InstKind::ArrayHasKey { array, key }, env)
+            .0
+    }
+
+    /// How an element write or an element `unset` whose root is `root` compares
+    /// the element, or `None` when no class the receiver may have implements
+    /// `PropertyChangeObserver`.
+    ///
+    /// Through a union of classes the element is compared once, before the
+    /// lowering branches on the class, and [`Self::write_back_array`] makes the
+    /// call in the arm of each class that implements the interface.
+    fn element_change_of(&self, root: &Expr) -> Option<ChangeEquality> {
+        let of = |record: &ExprInfo| match record {
+            ExprInfo::Property {
+                change: Some(call), ..
+            } => Some(call.equality),
+            _ => None,
+        };
+        match self.member_record(root.span)? {
+            ExprInfo::UnionMember { arms } => arms.iter().find_map(|(_, arm)| of(arm)),
+            record => of(record),
+        }
     }
 
     /// The `PropertyGuard` check before an element write or an element
@@ -2942,6 +3119,19 @@ impl<'a> Lowering<'a> {
         } else {
             root_v
         };
+        // `onPropertyChanged` reports a removal only where the key existed. A
+        // one-level target is tested before the root is retained, and the root
+        // is read again, so the read the ownership pass lends has the removal
+        // as its one use. A nested target is tested below, on its last row.
+        let observed = self.element_change_of(root).is_some();
+        let mut root_v = root_v;
+        let mut changed = None;
+        if observed && levels.is_empty() {
+            changed = Some(self.emit_has_key(root_v, key_v, env, *cur));
+            let silenced = self.silence_root_get(target);
+            (root_v, _) = self.lower_expr(root, None, env, cur);
+            self.silenced_gets.truncate(silenced);
+        }
         // A plain slot's array takes a reference of its own for the removal
         // or the climb's last store, and the ownership pass lends it the
         // slot's instead. A level's read below may throw, so the reference is
@@ -2975,6 +3165,10 @@ impl<'a> Lowering<'a> {
                 env,
             );
             arrays.push(row);
+        }
+        if observed && !levels.is_empty() {
+            let row = *arrays.last().expect("pushed the root above");
+            changed = Some(self.emit_has_key(row, key_v, env, *cur));
         }
         // Nothing below throws, which is what makes this the first safe place
         // to own anything: one reference per row, because the removal and
@@ -3011,7 +3205,7 @@ impl<'a> Lowering<'a> {
             }
             written = self.emit_array_set(*cur, arrays[i], *level_key, written);
         }
-        self.write_back_array(root, written, retained, env, cur);
+        self.write_back_array(root, written, retained, changed, env, cur);
         self.unstage_to(addresses);
         self.release_temporaries_since(temporaries, *cur);
     }

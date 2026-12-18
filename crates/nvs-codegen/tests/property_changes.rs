@@ -369,3 +369,311 @@ $o->extra = \"c\";
         9
     );
 }
+
+/// An element write compares the element alone, for every way to write one and
+/// at every depth, and an equal element calls nothing. `onPropertySet` still
+/// runs for each write, and before `onPropertyChanged`.
+#[test]
+fn an_element_write_of_an_equal_value_calls_nothing() {
+    let source = "<?nvs
+final class Post implements PropertyObserver, PropertyChangeObserver {
+    public array<string> $tags = [\"a\" => \"x\"];
+    public array<int> $hits = [\"a\" => 1];
+    public array<array<int>> $grid = [\"r\" => [\"c\" => 1]];
+    public function onPropertyGet(string $name, mixed $value): void { echo \"get \", $name, \"/\"; }
+    public function onPropertySet(string $name, mixed $value): void { echo \"set/\"; }
+    public function onPropertyChanged(string $name, mixed $value): void {
+        echo $name, \"=\", Core\\Json::encode($value), \"/\";
+    }
+}
+Post $p = new Post();
+string $x = \"x\";
+$p->tags[\"a\"] = $x . \"\";
+$p->tags[\"a\"] = $x . \"y\";
+$p->tags[\"a\"] .= \"\";
+$p->tags[\"a\"] .= \"z\";
+$p->hits[\"a\"] += 0;
+$p->hits[\"a\"] += 2;
+$p->hits[\"a\"]++;
+$p->hits[\"a\"] ??= 9;
+$p->grid[\"r\"][\"c\"] = 1;
+$p->grid[\"r\"][\"c\"] = 2;
+";
+    let output = output_of(source);
+    // A compound write reads the old element, and only the calls of the writes
+    // are under test here.
+    let calls: String = output
+        .split_inclusive('/')
+        .filter(|call| !call.starts_with("get "))
+        .collect();
+    assert_eq!(
+        calls,
+        "set/set/tags={\"a\":\"xy\"}/set/set/tags={\"a\":\"xyz\"}/\
+         set/set/hits={\"a\":3}/set/hits={\"a\":4}/\
+         set/set/grid={\"r\":{\"c\":2}}/"
+    );
+}
+
+/// Every representation an element may have compares by its own row of
+/// `rule:expressions/equality-semantics`: a `decimal` ignores its scale, a
+/// `Core\Time` value is equal by value, another object by identity, and `NAN`
+/// is never equal. The second write of each pair is the change.
+#[test]
+fn an_element_is_compared_by_its_own_type() {
+    let source = "<?nvs
+enum Status { Open, Closed }
+final class Tag { public int $n = 1; }
+final class Order implements PropertyChangeObserver {
+    public array<float> $floats = [1.5];
+    public array<bool> $bools = [true];
+    public array<decimal> $decimals = [1.10];
+    public array<Status> $states = [Status::Open];
+    public array<Core\\Time\\Duration> $waits;
+    public array<Tag> $objects;
+    public array<array<int>> $rows = [[1, 2]];
+    public array<?int> $maybe = [1];
+    public array<mixed> $any;
+    public array<secret string> $tokens = [\"key\"];
+    public function constructor() {
+        $this->waits = [Core\\Time\\Duration::seconds(5)];
+        $this->objects = [new Tag()];
+        $this->any = [1];
+    }
+    public function onPropertyChanged(string $name, mixed $value): void { echo $name, \"/\"; }
+}
+Order $o = new Order();
+echo \"|\";
+$o->floats[0] = 1.5;
+$o->bools[0] = true;
+$o->decimals[0] = 1.1000;
+$o->states[0] = Status::Open;
+$o->waits[0] = Core\\Time\\Duration::seconds(5);
+$o->objects[0] = $o->objects[0];
+$o->rows[0] = [1, 2];
+$o->maybe[0] = 1;
+$o->any[0] = 1;
+$o->tokens[0] = \"key\";
+echo \"|\";
+$o->floats[0] = Core\\Math::NAN;
+$o->floats[0] = Core\\Math::NAN;
+$o->bools[0] = false;
+$o->decimals[0] = 1.2;
+$o->states[0] = Status::Closed;
+$o->waits[0] = Core\\Time\\Duration::seconds(6);
+$o->objects[0] = new Tag();
+$o->rows[0] = [2, 1];
+$o->maybe[0] = null;
+$o->any[0] = \"1\";
+$o->tokens[0] = \"other\";
+";
+    assert_eq!(
+        output_of(source),
+        "waits/objects/any/||floats/floats/bools/decimals/states/waits/objects/rows/maybe/any/tokens/"
+    );
+}
+
+/// A key that is not there yet is a change whatever value it gets: a `null`, a
+/// zero, an append, a `??=` that writes, and a row the write builds. A `null`
+/// over a stored `null` is not.
+#[test]
+fn an_element_write_with_a_new_key_is_a_change() {
+    let source = "<?nvs
+final class Post implements PropertyChangeObserver {
+    public array<?string> $notes = [];
+    public array<int> $hits = [];
+    public array<mixed> $any = [];
+    public array<array<?int>> $grid = [];
+    public function onPropertyChanged(string $name, mixed $value): void {
+        echo $name, \"=\", Core\\Json::encode($value), \"/\";
+    }
+}
+Post $p = new Post();
+$p->notes[\"a\"] = null;
+$p->notes[\"a\"] = null;
+$p->any[\"a\"] = null;
+$p->any[\"a\"] = null;
+$p->hits[\"a\"] = 0;
+$p->hits[\"a\"] = 0;
+$p->hits[\"b\"] ??= 0;
+$p->hits[\"b\"] ??= 1;
+$p->hits[] = 0;
+echo \"|\";
+$p->grid[\"r\"][\"c\"] = null;
+$p->grid[\"r\"][\"c\"] = null;
+$p->grid[\"r\"][] = null;
+$p->grid[][\"c\"] = 1;
+";
+    assert_eq!(
+        output_of(source),
+        "notes={\"a\":null}/any={\"a\":null}/hits={\"a\":0}/hits={\"a\":0,\"b\":0}/\
+         hits={\"a\":0,\"b\":0,\"0\":0}/|grid={\"r\":{\"c\":null}}/\
+         grid={\"r\":{\"c\":null,\"0\":null}}/\
+         grid={\"r\":{\"c\":null,\"0\":null},\"0\":{\"c\":1}}/"
+    );
+}
+
+/// An `unset` is a change only where the key existed, at any depth, and a
+/// stored `null` is a key. `onPropertySet` runs for every `unset`.
+#[test]
+fn an_unset_of_a_missing_key_calls_nothing() {
+    let source = "<?nvs
+final class Post implements PropertyObserver, PropertyChangeObserver {
+    public array<?int> $hits = [\"a\" => 1, \"b\" => null];
+    public array<array<int>> $grid = [\"r\" => [\"c\" => 1]];
+    public function onPropertyGet(string $name, mixed $value): void { echo \"get/\"; }
+    public function onPropertySet(string $name, mixed $value): void { echo \"set/\"; }
+    public function onPropertyChanged(string $name, mixed $value): void {
+        echo $name, \"=\", Core\\Json::encode($value), \"/\";
+    }
+}
+Post $p = new Post();
+unset($p->hits[\"none\"]);
+unset($p->hits[\"b\"]);
+unset($p->hits[\"b\"]);
+unset($p->grid[\"r\"][\"none\"]);
+unset($p->grid[\"r\"][\"c\"]);
+";
+    assert_eq!(
+        output_of(source),
+        "set/set/hits={\"a\":1}/set/set/set/grid={\"r\":[]}/"
+    );
+}
+
+/// The steps of an element write keep what they use alive: the guard, the
+/// observer that replaces the property, and a receiver with no other owner. The
+/// guard writes the property first, so the compare reads what it stored.
+#[test]
+fn an_element_write_holds_its_receiver_and_compares_after_the_guard() {
+    let source = "<?nvs
+final class Post implements PropertyGuard, PropertyObserver, PropertyChangeObserver {
+    public array<string> $tags = [\"a\" => \"x\"];
+    public int $mode = 0;
+    public static function make(): Post { return new Post(); }
+    public function beforePropertySet(string $name, mixed $value, array<string> $keys): void {
+        if ($name == \"tags\" && $this->mode == 1) { $this->mode = 0; $this->tags = [\"a\" => \"new\"]; }
+    }
+    public function beforePropertyUnset(string $name, array<string> $keys): void {}
+    public function onPropertyGet(string $name, mixed $value): void {}
+    public function onPropertySet(string $name, mixed $value): void {
+        if ($name == \"tags\" && $this->mode == 2) { $this->mode = 0; $this->tags = []; }
+    }
+    public function onPropertyChanged(string $name, mixed $value): void {
+        if ($name == \"tags\") { echo Core\\Json::encode($value), \"/\"; }
+    }
+}
+string $n = \"ne\";
+Post::make()->tags[\"b\"] = $n . \"w\";
+unset(Post::make()->tags[\"a\"]);
+echo \"|\";
+Post $p = new Post();
+$p->mode = 1;
+$p->tags[\"a\"] = $n . \"w\";
+echo \"|\";
+$p->mode = 2;
+$p->tags[\"a\"] = $n . \"xt\";
+echo Core\\Arr::count($p->tags);
+";
+    assert_eq!(
+        output_of(source),
+        "{\"a\":\"x\",\"b\":\"new\"}/[]/|{\"a\":\"new\"}/|[]/{\"a\":\"next\"}/0"
+    );
+}
+
+/// Through a union of two classes only the class that implements the interface
+/// reports the change.
+#[test]
+fn an_element_write_through_a_union_reports_in_the_class_that_asked() {
+    let source = "<?nvs
+final class Plain { public array<int> $hits = [1]; }
+final class Told implements PropertyChangeObserver {
+    public array<int> $hits = [1];
+    public function onPropertyChanged(string $name, mixed $value): void {
+        echo $name, \"=\", Core\\Json::encode($value), \"/\";
+    }
+}
+final class Writer {
+  public static function write(Plain|Told $o): void {
+    $o->hits[0] = 1;
+    $o->hits[0] = 2;
+    $o->hits[] = 3;
+    unset($o->hits[9]);
+    unset($o->hits[1]);
+    echo Core\\Json::encode($o->hits), \"|\";
+  }
+}
+Writer::write(new Plain());
+Writer::write(new Told());
+";
+    assert_eq!(output_of(source), "[2]|hits=[2]/hits=[2,3]/hits=[2]/[2]|");
+}
+
+/// The bytes the run of `source` allocates, with compilation outside the
+/// window.
+#[cfg(debug_assertions)]
+fn bytes_of_run(source: &str) -> usize {
+    let unit = compile(source).expect("the fixture compiles");
+    let mut ctx = Ctx::buffered();
+    unit.install_in(&mut ctx);
+    let entry = unit.script().expect("the script frame was compiled");
+    let before = nvs_runtime::budget::allocated_bytes();
+    entry.call(&mut ctx).expect("the script ran to completion");
+    nvs_runtime::budget::allocated_bytes() - before
+}
+
+/// An append, a keyed write and an `unset` in a class that implements both
+/// observers write the array in place, at one level and in a row. A copy per
+/// write allocates with the square of the size, so twice the writes would
+/// allocate four times the bytes.
+///
+/// An `unset` in a row copies that row in every class, so it is compared with
+/// the same program without the interfaces, and it may allocate no more.
+#[cfg(debug_assertions)]
+#[test]
+fn an_append_in_a_change_observed_class_copies_no_array() {
+    let observers = " implements PropertyObserver, PropertyChangeObserver";
+    let program = |implements: &str, step: &str, n: u32| {
+        format!(
+            "<?nvs
+final class Post{implements} {{
+    public array<int> $hits = [];
+    public array<array<int>> $grid = [\"r\" => []];
+    public function onPropertyGet(string $name, mixed $value): void {{}}
+    public function onPropertySet(string $name, mixed $value): void {{}}
+    public function onPropertyChanged(string $name, mixed $value): void {{}}
+}}
+Post $p = new Post();
+$p->hits = Core\\Arr::range(0, {n});
+$p->grid[\"r\"] = Core\\Arr::range(0, {n});
+var $i = 0;
+while ($i < {n}) {{
+    {step}
+    $i = $i + 1;
+}}
+echo Core\\Arr::count($p->hits) + Core\\Arr::count($p->grid[\"r\"]);
+"
+        )
+    };
+    for step in [
+        "$p->hits[] = $i;",
+        "$p->hits[$i] = 7;",
+        "unset($p->hits[$i]);",
+        "$p->grid[\"r\"][] = $i;",
+        "$p->grid[\"r\"][$i] = 7;",
+    ] {
+        let small = bytes_of_run(&program(observers, step, 2_000));
+        let large = bytes_of_run(&program(observers, step, 4_000));
+        assert!(
+            large < small * 3,
+            "`{step}`: 2,000 writes allocated {small} bytes and 4,000 allocated {large}, \
+             so a write copies the array"
+        );
+    }
+    let step = "unset($p->grid[\"r\"][$i]);";
+    let plain = bytes_of_run(&program("", step, 500));
+    let observed = bytes_of_run(&program(observers, step, 500));
+    assert!(
+        observed <= plain,
+        "`{step}`: 500 removals allocated {plain} bytes in a plain class and {observed} in an \
+         observed one"
+    );
+}

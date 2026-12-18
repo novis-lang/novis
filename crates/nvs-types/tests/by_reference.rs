@@ -139,6 +139,42 @@ T::bump(inout $this->doubled);
     );
 }
 
+/// The write-back of an `inout` argument runs no step of
+/// `rule:classes/property-observer-pipeline`, so a property whose write calls a
+/// guard or an observer is refused. A class with none of them is the control.
+#[test]
+fn a_guarded_or_observed_property_passed_by_reference_is_diagnosed() {
+    let refused = |implements: &str, methods: &str| {
+        check_src(&format!(
+            "<?nvs
+class T{implements} {{
+  public int $n = 1;
+  {methods}
+  static function bump(inout int $s): void {{ $s = $s + 1; }}
+  function m(): void {{ T::bump(inout $this->n); }}
+}}
+"
+        ))
+        .iter()
+        .any(|d| d.code == Some(code::E_INOUT_ARG_NOT_A_PLACE))
+    };
+    assert!(!refused("", ""));
+    assert!(refused(
+        " implements PropertyGuard",
+        "public function beforePropertySet(string $name, mixed $value, array<string> $keys): void {}
+  public function beforePropertyUnset(string $name, array<string> $keys): void {}",
+    ));
+    assert!(refused(
+        " implements PropertyObserver",
+        "public function onPropertyGet(string $name, mixed $value): void {}
+  public function onPropertySet(string $name, mixed $value): void {}",
+    ));
+    assert!(refused(
+        " implements PropertyChangeObserver",
+        "public function onPropertyChanged(string $name, mixed $value): void {}",
+    ));
+}
+
 /// A plain `string` satisfies a `tainted string` parameter by value --
 /// `rule:security/tainted-qualifier` section 2's "a plain value is always a safe
 /// over-approximation of may-be-tainted" -- but never by reference: the

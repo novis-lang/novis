@@ -844,7 +844,8 @@ pub struct ChangeCall {
     /// `onPropertyChanged`'s fallback label, under [`ObserverCalls`]' own
     /// convention.
     pub changed: Option<String>,
-    /// How the two values of this property's declared type are compared.
+    /// How two values of this property's declared type are compared, and two
+    /// values of an element at any depth of it.
     pub equality: ChangeEquality,
 }
 
@@ -855,8 +856,8 @@ pub struct ChangeCall {
 pub enum ChangeEquality {
     /// The representation names the row.
     Plain,
-    /// The type may hold an instance of a value class, so two objects compare
-    /// by their value slots ([`ExprTypeTable::compares_by_value`]).
+    /// The type, or an element of it, may hold an instance of a value class, so
+    /// two objects compare by their value slots ([`ExprTypeTable::compares_by_value`]).
     ValueSlots,
     /// The type carries `secret`, so two buffers compare in constant time
     /// ([`ExprInfo::SecretEquality`]).
@@ -3639,6 +3640,25 @@ impl ExprTypeTable {
                 .map(|(_, arm)| arm)
                 .find(|arm| matches!(arm, ExprInfo::HookedProperty { .. })),
             _ => None,
+        }
+    }
+
+    /// Whether a write of the property access at `span` runs a step of
+    /// `rule:classes/property-observer-pipeline`: its class implements
+    /// `PropertyGuard`, `PropertyObserver` or `PropertyChangeObserver`, or one
+    /// class of an [`ExprInfo::UnionMember`] there does.
+    pub(crate) fn property_write_runs_code(&self, span: Span) -> bool {
+        let runs = |record: &ExprInfo| {
+            matches!(
+                record,
+                ExprInfo::Property { observer, change, guard, .. }
+                    if observer.is_some() || change.is_some() || guard.is_some()
+            )
+        };
+        match self.lookup(span) {
+            Some(ExprInfo::UnionMember { arms }) => arms.iter().any(|(_, arm)| runs(arm)),
+            Some(record) => runs(record),
+            None => false,
         }
     }
 
