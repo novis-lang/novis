@@ -14,7 +14,7 @@ stages:
     context: [crates/nvs-types/src/testing.rs, crates/nvs-types/src/expr/operators.rs, crates/nvs-types/src/expr/calls.rs]
   - id: 3
     title: "Core\\Xml\\Node finds elements by a checked selector and reads their text, and Core\\Test\\Response parses its body as HTML"
-    status: open
+    status: done
     context: [crates/nvs-stdlib/src/xml.rs, crates/nvs-stdlib/src/html.rs, docs/rules/expressions/intrinsic-constant-arguments.md, docs/rules/expressions/intrinsic-list-is-closed.md]
   - id: 4
     title: "the rules, the reference, the feature proofs and the website say so"
@@ -187,8 +187,20 @@ narrows. This goal does not add it. The reference card does not suggest it narro
   literal does not (`rule:core-classes/regex-compile-time-tiering`). Both members join the closed
   list of `rule:expressions/intrinsic-list-is-closed`, and that fragment names them. A selector built
   at run time is parsed at the call, and a malformed one throws the same error class a malformed
-  run-time regex throws. The new error code goes in the next free `E` number of
-  `crates/nvs-diagnostics`, and its message follows AGENTS.md § *Text an end user reads*.
+  run-time regex throws, a `RuntimeError`. The compile error is `E0769`, the code every malformed
+  literal of the closed list already has. A code of its own would give one kind of mistake two
+  numbers. The message names the problem, and the underline is at the character it is about.
+- **The parameter refuses `tainted` and `secret`.** It is `Text(Qual::Sink)`, as
+  `Core\Regex::compile`'s pattern is. A selector a request wrote would choose which element the
+  program reads. A program that needs one writes `Core\Taint::assertTrusted` with its reason.
+- **Every accepted selector is valid CSS with the same meaning.** So a name may not start with a
+  digit (`[id="7"]` needs its quotes), a backslash is refused, and an XML name with a prefix
+  (`x:item`) cannot be written. A form added later then changes no selector already written.
+- **Every part matches under the node.** `$section->find('section > h2')` does not count
+  `$section` itself, because a node does not know its parent and could count no element above it.
+- **At most 64 parts.** The steps an element reached are one bit each in a `u64` that each open
+  element carries down, so a node costs at most one test per part and the walk never looks back up.
+  The bound also limits the work between two reads of the deadline.
 - **The walk is iterative**, with an explicit stack, because a tree may be 1000 levels deep
   (`html.rs:662`) and `Parsed`'s `Drop` is iterative for the same reason (`xml.rs:1261`). An
   element's children are an array of `Core\Xml\Node` objects in its slot `CHILDREN_SLOT`
@@ -203,10 +215,8 @@ narrows. This goal does not add it. The reference card does not suggest it narro
   `extensions/pdf` only. They are declined (§ *Declined*).
 
 **`Core\Test\Response::html(): Core\Xml\Node`** parses the body with the same parse
-`Core\Html::parse` uses (`html.rs:1943`). It reads the body with `response_text(&body, "html")`
-(`test.rs:3948`), so a missing or non-UTF-8 body throws the `ParseError` that `json()` throws
-(`test.rs:4007` is the model). Each call parses again. The class prose at `test.rs:1263` and
-`:1563`, which lists the members that throw on a bodiless response, adds `html()`.
+`Core\Html::parse` uses. It reads the body with `response_text`, as `json()` does. An empty body throws
+a `ParseError`, and a body that is not UTF-8 throws a `RuntimeError`. Each call parses again.
 
 **The screenshot test afterwards**, as the reference card's example for `find` shows it, with
 neutral names:
@@ -332,16 +342,16 @@ and needs stages 1 to 3 built.
 
 - [x] `crates/nvs-stdlib/src/xml.rs:~1459`: read how an element's children are kept in the runtime
   object, and write it under § *Standing decisions* in one line.
-- [ ] `crates/nvs-stdlib/src/xml/selector.rs` (new): the parser for the five forms and two
+- [x] `crates/nvs-stdlib/src/xml/selector.rs` (new): the parser for the five forms and two
   combinators, and the iterative matcher, per § *`find`, `findAll` and `textContent`*.
-- [ ] `crates/nvs-stdlib/src/xml.rs:338`: the rows, cards and runtime functions for `find`,
+- [x] `crates/nvs-stdlib/src/xml.rs:338`: the rows, cards and runtime functions for `find`,
   `findAll` and `textContent`. The taint guard tests at `xml.rs:4875` and `:4932` hold the new text
   member to `tainted` and admit a `Node` return.
-- [ ] The compile-time check of a literal selector, under `rule:expressions/intrinsic-constant-arguments`,
-  beside the regex literal's, with its new `E` code and message.
-- [ ] `crates/nvs-stdlib/src/test.rs:1145`: `Response::html` per § *`Core\Test\Response::html`*, and
+- [x] The compile-time check of a literal selector, under `rule:expressions/intrinsic-constant-arguments`,
+  beside the regex literal's, with `E0769` and the selector parser's message.
+- [x] `crates/nvs-stdlib/src/test.rs:1145`: `Response::html` per § *`Core\Test\Response::html`*, and
   the class prose at `:1263` and `:1563`.
-- [ ] The seven tests of the check `lookup`, in `xml.rs`'s and `test.rs`'s `mod tests`, each named
+- [x] The seven tests of the check `lookup`, in `xml.rs`'s and `test.rs`'s `mod tests`, each named
   with the `node_lookup_` prefix. Then `cargo test --lib node_lookup` once.
 
 ### 4. the rules, the reference, the feature proofs and the website say so
@@ -387,10 +397,11 @@ session builds once all end.
 
 ### State
 
-Stages 1 and 2 are done: the twelve `Core\Test` members, their cards and their tests are in
-`crates/nvs-stdlib/src/test.rs`. The ordering members share `judge_order` and `operator_order` there.
-Their argument check is `reject_unordered_arguments` in `crates/nvs-types/src/testing.rs`, and that
-file's `mod tests` has its test.
+Stages 1 to 3 are done. The twelve `Core\Test` members and `Core\Test\Response::html` are in
+`crates/nvs-stdlib/src/test.rs`. `find`, `findAll` and `textContent` are in
+`crates/nvs-stdlib/src/xml.rs`, over the parser and the walk in `crates/nvs-stdlib/src/xml/selector.rs`.
+The check of a literal selector is `Grammar::Selector` in `crates/nvs-types/src/intrinsics.rs`, and its
+two tests are in `crates/nvs-types/tests/intrinsics.rs`. Every new member has its card.
 
 The two failures of nightly run `50262283050` need nothing here. Four commits after that nightly's
 commit changed `start_cost.rs`, and `4e44743ab8` set the bound that was red on Windows. The macOS step
@@ -398,27 +409,23 @@ is in `release-backlog`.
 
 ### Next
 
-Stage 3, from its second item. Its first is answered under § *Standing decisions*.
+Stage 4, from its first item. The session writes the two rule items, and the proofs then go to the
+four subagents the stage's `**Split:**` names.
 
-- **The walk.** `source` in `crates/nvs-stdlib/src/xml.rs` (from about `:3455`) is the model: it pops a
-  `Vec`, reads `CHILDREN_SLOT` with `crate::instance::slot` and `crate::arr::borrowed`, and pushes the
-  children reversed, so a pop takes the next one in document order. `wrong_slot` is its error.
-- **The slots.** `KIND_SLOT`, `NAME_SLOT`, `TEXT_SLOT`, `ATTRIBUTES_SLOT` and `CHILDREN_SLOT` are at
-  `xml.rs:308-316`. The rows `text` and `children` are at `:373` and `:393`, and their runtime
-  functions at `:3134` and `:3150`.
-- **The literal's check.** `crates/nvs-types/src/intrinsics.rs`: a new `Grammar` variant (`:135`), two
-  `Intrinsic` rows beside `Core\Regex`'s (`:262`), and an arm beside `Grammar::Regex`'s (`:723`), which
-  calls `nvs_stdlib::regex::validate` (`regex.rs:1520`). The selector parser needs the same kind of
-  public `validate`. `E1033` is the highest error code in use, so look for the next free one.
-- **`Response::html`.** `RESPONSE` is at `test.rs:1299`, `response_text` at `:4421` and `json()`, the
-  model, at `:4452`. `nvs_core_html_parse` is at `html.rs:1943`. The prose that lists the members that
-  throw is at `test.rs:1420` and `:1719`.
-- **The taint guards** are at `xml.rs:4796` and `:4875`.
+- **The rule fragments.** `docs/rules/testing/assertions-are-typed.md` ends its body with the ranking
+  sentence to rewrite. The new fragment goes under `docs/rules/core-classes/`, beside
+  `html-parsing.md`. What it states is § *`find`, `findAll` and `textContent`* and the module doc of
+  `xml/selector.rs`. The modules then cite it by its id.
+- **What a proof of the lookup must know.** A selector in a proof is a string literal or an
+  untainted string. A malformed literal is `E0769`, so an attack that throws builds its selector at
+  run time. A selector over 64 parts throws a `RuntimeError`.
+- **The conformance cases.** One passes a `tainted` subject to the text members, beside one that a
+  `secret` subject is `E0401`. One shows that `assertLessThan` on a `Price` and a `Label`, both typed
+  `Comparable`, throws a `LogicError` and runs no `compareTo`. `target/debug/nvs.exe run` showed that
+  by hand, and no Rust test covers it. One shows that `html()` on an empty body throws a `ParseError`
+  with its sentence, which the Rust test cannot read.
 
-Stage 4 writes the conformance case with a `tainted` subject, beside one that a `secret` subject is
-`E0401`. It also writes one that `assertLessThan` on a `Price` and a `Label`, both typed `Comparable`,
-throws a `LogicError` and runs no `compareTo`. `target/debug/nvs.exe run` showed that by hand, and no
-Rust test covers it. No test is expected red.
+No test is expected red.
 
 ### Backlog
 
