@@ -953,7 +953,7 @@ mod tests {
 
     #[test]
     fn only_the_back_end_lowers_emits_and_places_a_program() {
-        let src = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
+        let src = nvs_repo::path("crates/nvs-cli/src");
         let mut found = Vec::new();
         let mut read = 0;
         let mut dirs = vec![src.clone()];

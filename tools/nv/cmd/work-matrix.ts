@@ -504,7 +504,7 @@ export function flatFailures(rows: Rows, sizes: number[], commands: readonly Com
       }
       // A server prints the paths its trace names. Its compare `stat`s each once, and the look
       // before the compile is the same few calls at both sizes.
-      const looks = per.map((counts) => looked(counts));
+      const looks = (per as Counts[]).map((counts) => looked(counts));
       if (looks.every((v) => v !== null)) {
         const [x, y] = looks as [number, number];
         if (x !== y) failures.push(`${row}: the look before the compile is ${x} stat at ${sizes[0]} and ${y} at ${sizes[1]}`);

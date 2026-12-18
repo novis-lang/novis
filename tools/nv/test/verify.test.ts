@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { CLEAN_LINE } from "../cmd/rules.ts";
 import { nextTimes, stepNames, summaries, testLimitMs } from "../cmd/verify.ts";
 import { targetFilters } from "../keys/graph.ts";
-import { wayOut, wideWhy } from "../keys/escape.ts";
+import { escapes, wayOut, wideWhy } from "../keys/escape.ts";
 
 describe("wayOut", () => {
   test("a source that opens nothing outside its package has no way out", () => {
@@ -71,6 +71,14 @@ describe("wayOut", () => {
 
   test("product code that climbs out of its directory is still a way out", () => {
     expect(wayOut('pub fn t() { read("../../docs/x.md"); }', new Set(), "items")).toContain("climbs out of its directory");
+  });
+});
+
+describe("escapes", () => {
+  test("a test-only module's `#[path]` names its file, in another package too", () => {
+    const lib = "crates/nvs-types/src/lib.rs";
+    expect(escapes([lib, "crates/nvs-hir/src/read_guard.rs"])).toBe("");
+    expect(escapes([lib])).toContain("the test-only module `read_guard` has no file");
   });
 });
 

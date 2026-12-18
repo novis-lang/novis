@@ -30,6 +30,7 @@ crates/nvs-diagnostics/src/paths.rs  "a/../../b"  --  a path a pure function nor
 crates/nvs-diagnostics/src/paths.rs  "./../x"  --  a path a pure function normalizes lexically, never opened
 crates/nvs-diagnostics/src/paths.rs  "../../x"  --  a path a pure function normalizes lexically, never opened
 crates/nvs-diagnostics/src/paths.rs  "../x"  --  a path a pure function normalizes lexically, never opened
+crates/nvs-types/src/paths.rs  ".."  --  a path segment under a scratch directory, which climbs back into that directory, and an equality test; never outside the scratch directory
 crates/nvs-config/tests/capability.rs  "../escape.txt"  --  judged against a grant of `.`, expected to be refused, never opened
 crates/nvs-config/tests/capability.rs  "../app-next-door/x.txt"  --  judged against a grant of `.`, expected to be refused, never opened
 crates/nvs-config/tests/mount.rs  "../secret/public/index.nvs"  --  a mount entry resolved over an in-memory file system, expected to be refused

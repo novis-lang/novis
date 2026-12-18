@@ -2657,7 +2657,7 @@ mod tests {
     /// output. So every read of a table records, or is on [`UNRECORDED`] with its reason.
     #[test]
     fn every_read_of_a_table_records() {
-        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
+        let root = nvs_repo::path("crates/nvs-types/src");
         let found = failures(&root, &TABLES_READ, &THROUGH, &UNRECORDED);
         assert!(
             found.is_empty(),

@@ -485,15 +485,7 @@ fn the_watermark_is_pushed_after_a_batch_is_committed() {
     };
     assert_eq!(next(), 0, "a new index has committed nothing");
     let spool = service.data.join("debug").join("spool");
-    let sample = [
-        env!("CARGO_MANIFEST_DIR"),
-        "tests",
-        "fixtures",
-        "debug",
-        "one-of-each.spool",
-    ]
-    .iter()
-    .collect::<std::path::PathBuf>();
+    let sample = nvs_repo::path("crates/nvs-cli/tests/fixtures/debug/one-of-each.spool");
     // Copied beside the spool and then renamed into it, so the service never sees half a file.
     let staged = service.data.join("debug").join("staged.spool");
     std::fs::copy(sample, &staged).expect("the debug folder is writable");

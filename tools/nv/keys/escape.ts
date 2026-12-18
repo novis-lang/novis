@@ -162,18 +162,26 @@ function braces(code: string): Map<number, number> {
 const TEST_ATTR = /#\[(?:test|cfg\((?:[^\]]*[^\p{L}\p{N}_])?test(?:[^\p{L}\p{N}_][^\]]*)?\))\]/gu;
 const MOD_DECL = /^(?:pub(?:\([^)]*\))?)?mod([\p{L}\p{N}_]+)$/u;
 
+/** A test-only `mod name;`, with the literal of its `#[path = "…"]` when it has one. */
+type TestMod = { name: string; path?: string };
+
 /** Where the test-only items of `code` are, and the modules declared test-only whose files are
- * elsewhere. An item runs from its attribute to its closing brace, or to its `;`. */
-function testItems(code: string): { ranges: [number, number][]; mods: string[] } {
+ * elsewhere. An item runs from its attribute to its closing brace, or to its `;`. `literals` are
+ * `scan`'s, so a `#[path]` on a module names its file. */
+function testItems(code: string, literals: readonly string[] = []): { ranges: [number, number][]; mods: TestMod[] } {
   const close = braces(code);
   const ranges: [number, number][] = [];
-  const mods: string[] = [];
+  const mods: TestMod[] = [];
   for (const m of code.matchAll(TEST_ATTR)) {
     let at = m.index + m[0].length;
+    let path: string | undefined;
     // Further attributes on the same item.
     while (code.startsWith("#[", at)) {
       const end = code.indexOf("]", at);
       if (end < 0) break;
+      if (/^#\[\s*path\s*=\s*\x02\s*$/.test(code.slice(at, end))) {
+        path = literals[code.slice(0, at).split("\x02").length - 1];
+      }
       at = end + 1;
     }
     let depth = 0;
@@ -185,7 +193,7 @@ function testItems(code: string): { ranges: [number, number][]; mods: string[] }
       else if (depth === 0 && c === ";") {
         end = i;
         const decl = MOD_DECL.exec(code.slice(at, i).replace(/\s+/g, ""));
-        if (decl) mods.push(decl[1]!);
+        if (decl) mods.push(path === undefined ? { name: decl[1]! } : { name: decl[1]!, path });
         break;
       } else if (depth === 0 && c === "{") {
         end = close.get(i)!;
@@ -329,10 +337,15 @@ function packageOf(rel: string): string {
   return "";
 }
 
-/** The files a `mod name;` in `rel` can be, among `sources`. Both layouts are tried, a crate root's
- * and a module file's, since which one `rel` is does not show in its path. */
-function modFiles(rel: string, name: string, sources: Set<string>): string[] {
+/** The files a `mod name;` in `rel` can be, among `sources`. A `#[path]` names its file, relative
+ * to `rel`'s directory. Without one both layouts are tried, a crate root's and a module file's,
+ * since which one `rel` is does not show in its path. */
+function modFiles(rel: string, { name, path }: TestMod, sources: Set<string>): string[] {
   const dir = dirname(rel);
+  if (path !== undefined) {
+    const named = posix.normalize(`${dir}/${body(path).split("\\\\").join("/")}`);
+    return sources.has(named) ? [named] : [];
+  }
   const stem = basename(rel, ".rs");
   const tries = [`${dir}/${name}.rs`, `${dir}/${name}/mod.rs`, `${dir}/${stem}/${name}.rs`, `${dir}/${stem}/${name}/mod.rs`];
   return tries.map((p) => p.replace(/^\.\//, "")).filter((p) => sources.has(p));
@@ -350,9 +363,10 @@ function testFiles(texts: Map<string, string>): { files: Set<string>; lost: stri
     if (/^(?:tests|benches|examples)\//.test(inside)) files.add(rel);
   }
   for (const [rel, text] of texts) {
-    for (const name of testItems(scan(text).code).mods) {
-      const found = modFiles(rel, name, all);
-      if (found.length === 0) return { files, lost: `${rel}: the test-only module \`${name}\` has no file among the binary's sources` };
+    const { code, literals } = scan(text);
+    for (const mod of testItems(code, literals).mods) {
+      const found = modFiles(rel, mod, all);
+      if (found.length === 0) return { files, lost: `${rel}: the test-only module \`${mod.name}\` has no file among the binary's sources` };
       for (const f of found) files.add(f);
     }
   }
@@ -361,7 +375,7 @@ function testFiles(texts: Map<string, string>): { files: Set<string>; lost: stri
     grew = false;
     for (const rel of [...files]) {
       for (const m of scan(texts.get(rel) ?? "").code.matchAll(/(?:^|[;{}\x01\]])(?:pub(?:\([^)]*\))?)?mod ([\p{L}\p{N}_]+);/gu)) {
-        for (const f of modFiles(rel, m[1]!, all)) {
+        for (const f of modFiles(rel, { name: m[1]! }, all)) {
           if (!files.has(f)) {
             files.add(f);
             grew = true;
