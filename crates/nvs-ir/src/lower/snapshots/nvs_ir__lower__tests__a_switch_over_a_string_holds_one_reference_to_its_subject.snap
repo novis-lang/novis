@@ -1,5 +1,6 @@
 ---
-source: crates/nvs-ir/src/lower/mod.rs
+source: crates/nvs-ir/src/lower/tests.rs
+assertion_line: 916
 expression: "print_function(&f, map.file(file))"
 ---
 fn tier(object, string) -> int {
@@ -18,7 +19,7 @@ fn tier(object, string) -> int {
   bb1:
     release v1
     release v0
-    propagate "tier() at t.nvs:1"
+    propagate "tier() at t.nvs:3"
   bb2:
     ; stmt s2 @7:9-7:18
     v5 = const.int 1  ; int

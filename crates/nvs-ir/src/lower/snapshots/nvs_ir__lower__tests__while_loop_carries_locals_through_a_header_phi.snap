@@ -1,5 +1,6 @@
 ---
 source: crates/nvs-ir/src/lower/tests.rs
+assertion_line: 708
 expression: "print_function(&f, map.file(file))"
 ---
 fn sum(object, int) -> int {
@@ -15,7 +16,7 @@ fn sum(object, int) -> int {
     jump bb2
   bb1:
     release v0
-    propagate "sum() at t.nvs:1"
+    propagate "sum() at t.nvs:3"
   bb2:
     v4 = phi [bb0: v2, bb3: v7]  ; int
     v5 = phi [bb0: v3, bb3: v9]  ; int

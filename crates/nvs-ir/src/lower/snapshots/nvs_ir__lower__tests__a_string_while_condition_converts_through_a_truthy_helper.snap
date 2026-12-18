@@ -1,5 +1,6 @@
 ---
 source: crates/nvs-ir/src/lower/tests.rs
+assertion_line: 731
 expression: "print_function(&f, map.file(file))"
 ---
 fn m(object, string) -> void {
@@ -12,7 +13,7 @@ fn m(object, string) -> void {
   bb1:
     release v1
     release v0
-    propagate "m() at t.nvs:1"
+    propagate "m() at t.nvs:3"
   bb2:
     v2 = phi [bb0: v1, bb4: v4]  ; string
     v3 = helper.str_truthy v2 ! bb3  ; bool

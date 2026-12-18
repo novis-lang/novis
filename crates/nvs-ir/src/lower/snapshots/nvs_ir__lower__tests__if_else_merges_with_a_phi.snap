@@ -1,5 +1,6 @@
 ---
-source: crates/nvs-ir/src/lower.rs
+source: crates/nvs-ir/src/lower/tests.rs
+assertion_line: 678
 expression: "print_function(&f, map.file(file))"
 ---
 fn pick(object, bool, int, int) -> int {
@@ -15,7 +16,7 @@ fn pick(object, bool, int, int) -> int {
     branch v1 -> bb3 (e0), bb4 (e1)
   bb1:
     release v0
-    propagate "pick() at t.nvs:1"
+    propagate "pick() at t.nvs:3"
   bb2:
     v5 = phi [bb3: v2, bb4: v3]  ; int
     ; stmt s6 @10:5-10:15

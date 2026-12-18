@@ -1,5 +1,6 @@
 ---
-source: crates/nvs-ir/src/lower/mod.rs
+source: crates/nvs-ir/src/lower/tests.rs
+assertion_line: 883
 expression: "print_function(&f, map.file(file))"
 ---
 fn head(object, int) -> int {
@@ -14,7 +15,7 @@ fn head(object, int) -> int {
     jump bb2
   bb1:
     release v0
-    propagate "head() at t.nvs:1"
+    propagate "head() at t.nvs:3"
   bb2:
     v4 = phi [bb0: v3, bb4: v3]  ; int
     v5 = lt v4, v1  ; bool

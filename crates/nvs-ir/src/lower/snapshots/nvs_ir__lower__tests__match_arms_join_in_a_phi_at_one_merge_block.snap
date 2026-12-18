@@ -1,5 +1,6 @@
 ---
-source: crates/nvs-ir/src/lower/mod.rs
+source: crates/nvs-ir/src/lower/tests.rs
+assertion_line: 940
 expression: "print_function(&f, map.file(file))"
 ---
 fn name(object, int) -> string {
@@ -13,7 +14,7 @@ fn name(object, int) -> string {
     branch v3 -> bb2 (e0), bb5 (e1)
   bb1:
     release v0
-    propagate "name() at t.nvs:1"
+    propagate "name() at t.nvs:3"
   bb2:
     v6 = const.str "low"  ; string
     jump bb4

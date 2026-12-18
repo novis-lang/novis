@@ -1,5 +1,6 @@
 ---
 source: crates/nvs-ir/src/lower/tests.rs
+assertion_line: 2050
 expression: "print_shipped_method(\"<?nvs\\nclass T {\\n  public string $p = \\\"\\\";\\n  function m(): void {\\n    \\\n             $this->p .= \\\"x\\\";\\n  }\\n}\\n\",)"
 ---
 fn T::m(object) -> void {
@@ -19,5 +20,5 @@ fn T::m(object) -> void {
     return
   bb1:
     release v0
-    propagate "T::m() at t.nvs:1"
+    propagate "T::m() at t.nvs:4"
 }

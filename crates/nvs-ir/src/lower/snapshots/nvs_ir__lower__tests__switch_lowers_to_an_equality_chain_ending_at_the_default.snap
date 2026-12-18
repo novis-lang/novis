@@ -1,5 +1,6 @@
 ---
-source: crates/nvs-ir/src/lower/mod.rs
+source: crates/nvs-ir/src/lower/tests.rs
+assertion_line: 894
 expression: "print_function(&f, map.file(file))"
 ---
 fn rank(object, int) -> int {
@@ -13,7 +14,7 @@ fn rank(object, int) -> int {
     branch v3 -> bb2 (e0), bb6 (e1)
   bb1:
     release v0
-    propagate "rank() at t.nvs:1"
+    propagate "rank() at t.nvs:3"
   bb2:
     ; stmt s1 @6:9-6:19
     v6 = const.int 10  ; int

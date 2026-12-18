@@ -1,5 +1,6 @@
 ---
-source: crates/nvs-ir/src/lower/mod.rs
+source: crates/nvs-ir/src/lower/tests.rs
+assertion_line: 698
 expression: "print_function(&f, map.file(file))"
 ---
 fn abs(object, int) -> int {
@@ -13,7 +14,7 @@ fn abs(object, int) -> int {
     branch v3 -> bb3 (e0), bb4 (e1)
   bb1:
     release v0
-    propagate "abs() at t.nvs:1"
+    propagate "abs() at t.nvs:3"
   bb2:
     release v0
     return

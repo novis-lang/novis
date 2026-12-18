@@ -16,7 +16,7 @@ fn m(object, object) -> tagged {
   bb1:
     release v1
     release v0
-    propagate "m() at t.nvs:1"
+    propagate "m() at t.nvs:3"
   bb2:
     release v1
     release v0

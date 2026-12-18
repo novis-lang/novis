@@ -1,5 +1,6 @@
 ---
 source: crates/nvs-ir/src/lower/tests.rs
+assertion_line: 4236
 expression: "print_function(&f, map.file(file))"
 ---
 fn m(object, array) -> void {
@@ -14,7 +15,7 @@ fn m(object, array) -> void {
   bb1:
     release v0
     release v1
-    propagate "m() at t.nvs:1"
+    propagate "m() at t.nvs:3"
   bb2:
     v3 = phi [bb0: v2, bb3: v8]  ; int
     v4 = array.next_slot v1, v3  ; int

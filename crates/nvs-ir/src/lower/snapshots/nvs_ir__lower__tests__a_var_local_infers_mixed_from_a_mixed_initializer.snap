@@ -1,5 +1,6 @@
 ---
-source: crates/nvs-ir/src/lower/mod.rs
+source: crates/nvs-ir/src/lower/tests.rs
+assertion_line: 808
 expression: "print_function(&f, map.file(file))"
 ---
 fn pick(object, tagged) -> tagged {
@@ -16,5 +17,5 @@ fn pick(object, tagged) -> tagged {
   bb1:
     release v0
     release v1
-    propagate "pick() at t.nvs:1"
+    propagate "pick() at t.nvs:3"
 }

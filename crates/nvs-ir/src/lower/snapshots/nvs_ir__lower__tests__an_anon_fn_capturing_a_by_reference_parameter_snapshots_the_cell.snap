@@ -1,5 +1,6 @@
 ---
 source: crates/nvs-ir/src/lower/tests.rs
+assertion_line: 4137
 expression: "print_program(&p, map.file(file))"
 ---
 fn T::make(classdesc, ref) -> object {
@@ -18,7 +19,7 @@ fn T::make(classdesc, ref) -> object {
     field.set v2, T$fn0::s, v5
     return v2
   bb1:
-    propagate "T::make() at t.nvs:1"
+    propagate "T::make() at t.nvs:3"
   bb2:
     propagate "T::make() at t.nvs:4"
 }

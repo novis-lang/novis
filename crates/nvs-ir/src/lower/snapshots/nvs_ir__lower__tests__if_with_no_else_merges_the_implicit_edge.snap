@@ -1,5 +1,6 @@
 ---
-source: crates/nvs-ir/src/lower.rs
+source: crates/nvs-ir/src/lower/tests.rs
+assertion_line: 688
 expression: "print_function(&f, map.file(file))"
 ---
 fn clamp(object, int) -> int {
@@ -14,7 +15,7 @@ fn clamp(object, int) -> int {
     branch v3 -> bb3 (e0), bb2 (e1)
   bb1:
     release v0
-    propagate "clamp() at t.nvs:1"
+    propagate "clamp() at t.nvs:3"
   bb2:
     v5 = phi [bb3: v4, bb0: v1]  ; int
     ; stmt s4 @8:5-8:15

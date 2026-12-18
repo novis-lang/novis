@@ -1,5 +1,6 @@
 ---
-source: crates/nvs-ir/src/lower.rs
+source: crates/nvs-ir/src/lower/tests.rs
+assertion_line: 3414
 expression: "print_function(&f, map.file(file))"
 ---
 fn m(object, bool, bool) -> bool {
@@ -13,7 +14,7 @@ fn m(object, bool, bool) -> bool {
     branch v1 -> bb3 (e0), bb2 (e1)
   bb1:
     release v0
-    propagate "m() at t.nvs:1"
+    propagate "m() at t.nvs:3"
   bb2:
     jump bb3
   bb3:

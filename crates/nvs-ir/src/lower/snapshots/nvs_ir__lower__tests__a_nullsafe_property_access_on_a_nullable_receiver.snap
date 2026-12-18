@@ -1,5 +1,6 @@
 ---
-source: crates/nvs-ir/src/lower/mod.rs
+source: crates/nvs-ir/src/lower/tests.rs
+assertion_line: 1171
 expression: "print_function(&f, map.file(file))"
 ---
 fn m(object, tagged) -> tagged {
@@ -13,7 +14,7 @@ fn m(object, tagged) -> tagged {
   bb1:
     release v1
     release v0
-    propagate "m() at t.nvs:1"
+    propagate "m() at t.nvs:6"
   bb2:
     v6 = const.null  ; null
     v7 = tag v6  ; tagged
