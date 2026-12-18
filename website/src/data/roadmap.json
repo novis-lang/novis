@@ -5,13 +5,6 @@
   ],
   "themes": [
     {
-      "title": "Property changes",
-      "text": "A class can run code when the value of one of its properties really changed.",
-      "goals": [
-        "property-changes"
-      ]
-    },
-    {
       "title": "More test assertions",
       "text": "`Core\\Test` gets more assertions for text, order and values that must not match. A test can also find elements on an HTML page by a CSS selector and read their text.",
       "goals": [
