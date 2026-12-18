@@ -1,0 +1,16 @@
+{
+  "title": "`#[Core\\Route\\Moved]` keeps a route's old path, and a request to it gets a `308` to the current path before any code runs",
+  "status": "shipped",
+  "seeAlso": [
+    "routing/route-attribute",
+    "routing/routes-are-compiled-not-registered",
+    "routing/matching-is-not-dispatching",
+    "routing/a-quick-fix-writes-a-derived-path",
+    "core-classes/derive-attribute",
+    "core-classes/router-signed-url"
+  ],
+  "guardedBy": [
+    "crates/nvs-types/tests/routes.rs",
+    "tests/conformance/reject/a-moved-route-refuses-its-four-contradictions.nvst"
+  ]
+}

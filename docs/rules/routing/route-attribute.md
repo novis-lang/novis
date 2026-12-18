@@ -20,6 +20,8 @@ no route however they are spelled.
   `rule:core-classes/html-later`'s slotted delivery, and the route table carries it.
 
 A `#[Route]` method also carries an `#[Access]` (`rule:attributes/access-is-a-required-sibling`).
+A path the route had before is a `#[Core\Route\Moved]` on the same method, which redirects and never
+serves (`rule:routing/a-moved-route-redirects`).
 
 The closed list only works if every entry on it is argued: a compiler-recognized attribute that is
 cheap to add is how an attribute set becomes an undocumented second language surface.

@@ -84,6 +84,8 @@ no route however they are spelled.
   [`core-classes/html-later`](core-classes.md#core-classes-html-later)'s slotted delivery, and the route table carries it.
 
 A `#[Route]` method also carries an `#[Access]` ([`attributes/access-is-a-required-sibling`](attributes.md#attributes-access-is-a-required-sibling)).
+A path the route had before is a `#[Core\Route\Moved]` on the same method, which redirects and never
+serves ([`routing/a-moved-route-redirects`](routing.md#routing-a-moved-route-redirects)).
 
 The closed list only works if every entry on it is argued: a compiler-recognized attribute that is
 cheap to add is how an attribute set becomes an undocumented second language surface.
@@ -1531,6 +1533,19 @@ type-determined by anything; this output is a starting point, read as a diff bef
 The fix is backed by a diagnostic the checker already emits, since `path` is a required field of
 `Core\Route` ([`ide/a-quick-fix-is-a-diagnostics-own-suggestion`](ide.md#ide-a-quick-fix-is-a-diagnostics-own-suggestion)).
 
+**The bulk form is the same fix, applied to many routes at once.** `nvs code fill-paths [<paths>...]
+[--dry-run] [--json]` writes every `E0747` path suggestion under the given files or folders, or over
+every file of the project when none is given, and the editor's source action *Fill every missing
+route path in this file* (`source.fillRoutePaths.nvs`) writes those of the open file. Neither derives
+anything: each takes the suggestions the checker already attached, so the light bulb, the action and
+the command write one string for one route, and a route whose `path` is written has no suggestion and
+is never touched. The command picks its files by the `E0747` count the index recorded, so a file with
+no missing path is one lookup, and its edit passes [`ide/a-refactoring-checks-its-edit-before-it-writes`](ide.md#ide-a-refactoring-checks-its-edit-before-it-writes)
+before anything is saved. The editor's action is the light bulb's fixes taken together, as a fix-all
+takes them. It is offered only to a client that asks for a source action, and a filled path that adds
+an error, such as `E0748` for two routes that derive one path, shows in the open file at once. No save
+runs it.
+
 **Built:** no path is derived, and `E0747` reports a `#[Route]` with no `path`
 (`crates/nvs-types/src/routes.rs`, `crates/nvs-types/tests/routes.rs`). Its suggestion writes `path:
 "…"` before the payload's first field, or as the whole payload where there is none (`derived_path` in
@@ -1539,7 +1554,11 @@ The fix is backed by a diagnostic the checker already emits, since `path` is a r
 template. `tests/lsp/actions/a-route-with-no-path-is-offered-the-derived-one.lspt` freezes the default
 edit, `a-route-with-no-path-is-offered-its-folders-path.lspt` a folder's template, and the tests of
 `routePath` at the end of `crates/nvs-types/tests/routes.rs` the deepest folder's choice and the
-errors. The fix is not safe, since the URL it writes is a starting point.
+errors. The fix is not safe, since the URL it writes is a starting point. The bulk form is
+`nvs_lsp::fill_paths`: `filled` for the command (`nvs code fill-paths` in
+`crates/nvs-cli/src/code.rs`) and `at` for the source action. The four `fill_paths_*` tests in
+`crates/nvs-cli/tests/code.rs` pin the command, and
+`tests/lsp/actions/the-source-action-fills-every-missing-route-path.lspt` the action.
 
 **Declined:**
 - **Convention routing**, a `path` the compiler derives from the class and method. It makes a
@@ -1550,3 +1569,83 @@ errors. The fix is not safe, since the URL it writes is a starting point.
   stale path, and an override is allowed.
 
 <sub>See also [`routing/routes-are-compiled-not-registered`](routing.md#routing-routes-are-compiled-not-registered), [`core-api/identifier-casing`](core-api.md#core-api-identifier-casing), [`routing/route-attribute`](routing.md#routing-route-attribute).</sub>
+
+<a id="routing-a-moved-route-redirects"></a>
+
+## `#[Core\Route\Moved]` keeps a route's old path, and a request to it gets a `308` to the current path before any code runs
+
+`rule:routing/a-moved-route-redirects`
+
+`type Core\Route\Moved = {from: string};` names a path a route had before. It sits on a `#[Route]`
+method, is repeatable, and is matched nominally through [`core-classes/derive-attribute`](core-classes.md#core-classes-derive-attribute)'s closed
+list. The name sits below the alias `Core\Route`, as `Core\Router\Target` sits below the class
+`Core\Router`:
+
+```nvs
+#[Core\Route\Moved(from: '/user/{id}')]
+#[Route(path: '/users/{id}', method: Http\Method::Get)]
+#[Access(allow: Audience::Public)]
+public function show(uint $id): View { ... }
+```
+
+A URL is a public interface ([`routing/a-quick-fix-writes-a-derived-path`](routing.md#routing-a-quick-fix-writes-a-derived-path)), so a route that
+changes its path keeps the old one as a redirect, written in source beside the route. **One method
+keeps one live path**: [`routing/routes-are-compiled-not-registered`](routing.md#routing-routes-are-compiled-not-registered)'s one path per method
+stands, `Core\Router::url` always writes the current path, and an old path only redirects.
+
+**The compiler checks every old path against the route and the table**, each error naming both
+sites:
+
+- on a method with no `#[Route]`, it does not compile (`E1030`), and `from` is required (`E1031`);
+- `from` is a route path by [`routing/path-grammar`](routing.md#routing-path-grammar);
+- `from`'s captures are the current path's captures, by name and by form: a `{name?}` or a
+  `{name...}` is written the same way in both (`E1032`). Each capture of the old path fills the
+  capture of the same name;
+- `from` with the shape of the current path would redirect to itself (`E1033`);
+- an old path is one **moved row per verb** of the method's routes, and joins the duplicate-route
+  check (`E0748`) against every route row and every other moved row. The moved list is therefore
+  disjoint from the table, and a request matches one row at most.
+
+**Moved rows are a list of their own in the runtime table**, read only when no route matched. A
+request that matches a route pays nothing, and a request that matches nothing pays one more lookup.
+`Core\Router::match`, `Core\Request::route()` and `methodsFor` never see a moved row, so a
+hand-written dispatcher cannot serve an old URL as a live page.
+
+**The door answers a moved path itself, before any code runs**, as it answers a preflight
+([`routing/matching-is-not-dispatching`](routing.md#routing-matching-is-not-dispatching)). The program wrote the attribute, so the server decides
+nothing the program did not write:
+
+- the status is `308` for every verb, which keeps the verb and the body;
+- `Location` is the request's mount prefix, the current path pattern filled with the raw matched
+  segments, and `?` with the raw query when there is one. Segments are copied as they arrived and
+  never decoded, so `Location` is path-absolute, starts with one `/` and names no host. It cannot be
+  an open redirect;
+- an absent optional capture stays absent;
+- the body is not read;
+- the answer comes before the CSRF check, because a redirect changes nothing. The request to the new
+  URL is checked for CSRF and access as any other;
+- the `route` metrics label is the moved row's own pattern
+  ([`observability/route-label-is-the-path-pattern`](observability.md#observability-route-label-is-the-path-pattern)).
+
+**What an old path does not carry.** A signed link to an old path does not verify after the
+redirect, because the signature covers the path pattern ([`core-classes/router-signed-url`](core-classes.md#core-classes-router-signed-url)):
+fail closed is the safe default. `nvs build --openapi` lists no old path. An old path stays until a
+developer deletes its line.
+
+**What it spends.** One moved row per `#[Core\Route\Moved]` and verb, per compiled unit, shared by
+every request: a verb and three strings. Nothing per request, and one list lookup on a request the
+table did not claim. The rows grow with renames, never with traffic.
+
+**Declined:**
+- **A second live path on one method.** `Core\Router::url` would need a rule to choose between two
+  answers, and the old URL would stay a page that a search index keeps. A redirect moves every
+  client to one URL.
+- **An expiry date.** A date makes the build depend on the clock. A developer deletes the line when
+  the old URL no longer matters.
+- **A server-chosen status, or a `301`.** A `301` lets a client turn a `POST` into a `GET`, and a
+  status the server picks is a second place that decides what a request gets. `308` keeps the verb
+  and the body for every verb.
+- **Verifying a signed link to an old path.** The signature covers the old pattern, and re-signing
+  on redirect would make the server sign a URL the program never asked it to.
+
+<sub>See also [`routing/route-attribute`](routing.md#routing-route-attribute), [`routing/routes-are-compiled-not-registered`](routing.md#routing-routes-are-compiled-not-registered), [`routing/matching-is-not-dispatching`](routing.md#routing-matching-is-not-dispatching), [`routing/a-quick-fix-writes-a-derived-path`](routing.md#routing-a-quick-fix-writes-a-derived-path), [`core-classes/derive-attribute`](core-classes.md#core-classes-derive-attribute), [`core-classes/router-signed-url`](core-classes.md#core-classes-router-signed-url).</sub>

@@ -3795,6 +3795,9 @@ structural, unchanged ([`attributes/a-retrieval-matches-the-declaration-it-names
 attribute joins the closed list; nothing else is ever matched by name. The list itself is a single
 table in the compiler (`nvs_types::derive::ATTRIBUTES`), and a rule adding an entry says its attribute
 joins the list and states no running total, because a count restated beside each entry goes stale.
+An entry's name may sit below a `Core` alias or class of another entry, as `Core\Route\Moved` sits
+below `Core\Route` ([`routing/a-moved-route-redirects`](routing.md#routing-a-moved-route-redirects)) and `Core\Router\Target` below
+`Core\Router`: the list holds whole names, so the two never meet.
 
 The nominal match is what lets the compiler generate code from an attribute at all: it acts on
 **this** attribute, and never on a framework's own literal that happens to have the same shape. The
