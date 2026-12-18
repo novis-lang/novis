@@ -151,8 +151,13 @@
 //! document), beside a tree whose names and text already are, and released
 //! with it.
 
+mod selector;
+
+pub use selector::validate as validate_selector;
+
 use std::cell::Cell;
 use std::collections::{HashMap, HashSet};
+use std::ops::ControlFlow;
 
 use nvs_runtime::{Ctx, Fault, NvsArray, NvsStr, ObjHeader, OwnedValue, ThrownClass, Value};
 
@@ -321,13 +326,18 @@ const NAMESPACE_SLOT: usize = 5;
 /// holds — the questions a walk asks, over the slots a parse filled, and no
 /// static member at all, because a node is only ever produced by a parse.
 ///
-/// Every member but one is a slot read: the document has been read by the time
-/// a node exists, so there is nothing left to compute and nothing left to fail.
-/// Which slots carry anything depends on the node's [`Kind`], and each member's
-/// card says which — a text node has no attributes and an element carries no
-/// text of its own, both of which are answers rather than errors. The exception
-/// is [`nvs_core_xml_node_source`], which walks the subtree and writes it back
-/// out, and is the one that can refuse.
+/// Most members are a slot read: the document has been read by the time a node
+/// exists, so there is nothing left to compute and nothing left to fail. Which
+/// slots carry anything depends on the node's [`Kind`], and each member's card
+/// says which — a text node has no attributes and an element carries no text of
+/// its own, both of which are answers rather than errors.
+///
+/// Four members walk the subtree. [`nvs_core_xml_node_source`] writes it back
+/// out, and throws for a tree XML cannot write. [`nvs_core_xml_node_find`],
+/// [`nvs_core_xml_node_find_all`] and [`nvs_core_xml_node_text_content`] share
+/// [`selector::descend`], and the first two throw for a malformed selector.
+/// There is no index: one built by a parse would cost every parse for the few
+/// lookups a program makes.
 ///
 /// The node family itself, memberless of statics and produced only by a
 /// parse. Beside its class for `Core\Html`'s own
@@ -399,6 +409,38 @@ pub(crate) const NODE: CoreClass = CoreClass {
             symbol: "nvs_core_xml_node_children",
             doc: Some(&CHILDREN_DOC),
         },
+        // Both selectors are `Qual::Sink`, as `Core\Regex::compile`'s pattern
+        // is: a selector a request wrote picks which element the program reads.
+        CoreMethod {
+            name: "find",
+            names: &["selector"],
+            params: &[CoreTy::Text(Qual::Sink)],
+            defaults: &[],
+            return_ty: CoreTy::Nullable(&CoreTy::Instance(NODE_NAME)),
+            text: TextOrigin::Unmarked,
+            symbol: "nvs_core_xml_node_find",
+            doc: Some(&FIND_DOC),
+        },
+        CoreMethod {
+            name: "findAll",
+            names: &["selector"],
+            params: &[CoreTy::Text(Qual::Sink)],
+            defaults: &[],
+            return_ty: CoreTy::Array(&CoreTy::Instance(NODE_NAME)),
+            text: TextOrigin::Unmarked,
+            symbol: "nvs_core_xml_node_find_all",
+            doc: Some(&FIND_ALL_DOC),
+        },
+        CoreMethod {
+            name: "textContent",
+            names: &[],
+            params: &[],
+            defaults: &[],
+            return_ty: CoreTy::TaintedStr,
+            text: TextOrigin::Unmarked,
+            symbol: "nvs_core_xml_node_text_content",
+            doc: Some(&TEXT_CONTENT_DOC),
+        },
         CoreMethod {
             name: "source",
             names: &[],
@@ -424,7 +466,8 @@ pub(crate) const NODE: CoreClass = CoreClass {
 /// `Core\Xml\Node`'s class card — `rule:core-api/reference-card`.
 const NODE_CARD: ClassDoc = ClassDoc {
     short: "One node of a document tree. `Core\\Xml::parse` and `Core\\Html::parse` return the \
-            document node, and you reach the other nodes through `children`. A node is an element, \
+            document node, and you reach the other nodes through `children`, `find` and \
+            `findAll`. A node is an element, \
             a text, a comment, a processing instruction or the document itself, and `kind` tells \
             you which. Every string you read from a node is `tainted`, because it came from \
             outside the program.",
@@ -470,8 +513,8 @@ const NAMESPACE_URI_DOC: MethodDoc = MethodDoc {
 const TEXT_DOC: MethodDoc = MethodDoc {
     short: "Returns the text of this node. For a text node, this is its characters. For a comment, \
             it is the comment's content, and for a processing instruction it is the part after the \
-            name. An element and the document return an empty string. Their text is in their \
-            text children.",
+            name. An element and the document return an empty string. Use `textContent` to read \
+            all the text inside them.",
     params: &[],
     ret: "A `tainted` string. Entities such as `&amp;` and character references such as `&#98;` \
           are expanded. A CDATA section gives the text written inside it.",
@@ -499,6 +542,59 @@ const CHILDREN_DOC: MethodDoc = MethodDoc {
     params: &[],
     ret: "An array with one `Core\\Xml\\Node` per child. The spaces and line breaks between two \
           elements are text nodes, and they are in the array too.",
+    errors: &[],
+};
+
+/// The one parameter `find` and `findAll` take.
+const SELECTOR_PARAM: ParamDoc = ParamDoc {
+    name: "selector",
+    desc: "A CSS selector. You can use a tag name (`h2`), `*` for any element, `#id`, `.class`, \
+           `[name]` and `[name=value]`. Write them together to test one element, as in \
+           `h2.note[lang=en]`. A space finds an element at any depth inside another, as in \
+           `nav a`. `>` finds a direct child, as in `ul > li`. Other CSS selectors are not \
+           allowed. A selector has at most 64 parts. Write HTML tag names in lower case.",
+    shape: &[],
+};
+
+/// The one error `find` and `findAll` throw.
+const SELECTOR_ERROR: ErrorDoc = ErrorDoc {
+    error: "RuntimeError",
+    desc: "The selector is not valid. A selector written as a string literal is checked when the \
+           program compiles, so it does not compile.",
+};
+
+/// `Core\Xml\Node::find`'s reference card — `rule:core-api/reference-card`.
+const FIND_DOC: MethodDoc = MethodDoc {
+    short: "Returns the first element inside this node that matches a CSS selector. The search \
+            goes in the order of the document. This node itself is never a result, and every part \
+            of the selector must match an element inside this node.",
+    params: &[SELECTOR_PARAM],
+    ret: "The element, or `null` if nothing matches. To read its text in one line, write \
+          `$page->find('h1')?->textContent()`.",
+    errors: &[SELECTOR_ERROR],
+};
+
+/// `Core\Xml\Node::findAll`'s reference card — `rule:core-api/reference-card`.
+const FIND_ALL_DOC: MethodDoc = MethodDoc {
+    short: "Returns every element inside this node that matches a CSS selector. This node itself \
+            is never a result, and every part of the selector must match an element inside this \
+            node.",
+    params: &[SELECTOR_PARAM],
+    ret: "An array of the matching elements, in the order of the document. Each element is in it \
+          once. If nothing matches, the array is empty.",
+    errors: &[SELECTOR_ERROR],
+};
+
+/// `Core\Xml\Node::textContent`'s reference card — `rule:core-api/reference-card`.
+const TEXT_CONTENT_DOC: MethodDoc = MethodDoc {
+    short: "Returns all the text inside this node, at every depth, joined in the order of the \
+            document. For `<p>Hello <b>world</b></p>`, the result is `Hello world`. `text` \
+            returns only the text of one node.",
+    params: &[],
+    ret: "A `tainted` string. The spaces and line breaks of the document are kept. Comments and \
+          processing instructions are left out. The content of a `<script>` or `<style>` element \
+          is text too. For a node that is not an element or the document, the result is the same \
+          as `text`.",
     errors: &[],
 };
 
@@ -1142,6 +1238,9 @@ pub(crate) fn address(symbol: &str) -> Option<nvs_runtime::Entry> {
         "nvs_core_xml_node_text" => (nvs_core_xml_node_text as *const ()).cast(),
         "nvs_core_xml_node_attributes" => (nvs_core_xml_node_attributes as *const ()).cast(),
         "nvs_core_xml_node_children" => (nvs_core_xml_node_children as *const ()).cast(),
+        "nvs_core_xml_node_find" => (nvs_core_xml_node_find as *const ()).cast(),
+        "nvs_core_xml_node_find_all" => (nvs_core_xml_node_find_all as *const ()).cast(),
+        "nvs_core_xml_node_text_content" => (nvs_core_xml_node_text_content as *const ()).cast(),
         "nvs_core_xml_node_source" => (nvs_core_xml_node_source as *const ()).cast(),
         "nvs_core_xml_reader" => (nvs_core_xml_reader as *const ()).cast(),
         "nvs_core_xml_reader_read" => (nvs_core_xml_reader_read as *const ()).cast(),
@@ -2587,14 +2686,32 @@ fn built(mut node: Parsed, namespace: Value, children: NvsArray) -> Value {
 /// the compile-time signature rules out.
 fn held(receiver: Value, index: usize, member: &str) -> Result<Value, Fault> {
     let object = crate::instance::receiver(receiver, &NODE, member)?;
-    let value = crate::instance::slot(object, index);
+    Ok(kept(crate::instance::slot(object, index)).into_raw())
+}
+
+/// A value the receiver's tree owns, with a reference of its own for the
+/// answer that outlives this call.
+fn kept(borrowed: Value) -> OwnedValue {
     #[expect(
         unsafe_code,
-        reason = "the receiver owns the reference this borrowed read returned, \
-                  so the caller needs one of its own"
+        reason = "the receiver owns the reference behind this borrowed read, \
+                  so the value is live and the caller needs one of its own"
     )]
-    let value = unsafe { OwnedValue::retained(value) }.into_raw();
-    Ok(value)
+    unsafe {
+        OwnedValue::retained(borrowed)
+    }
+}
+
+/// Which of the five kinds a [`NODE`] instance is.
+///
+/// # Errors
+///
+/// A `Fault::fatal` for a slot this module did not write.
+fn kind_of(receiver: *mut ObjHeader, member: &str) -> Result<Kind, Fault> {
+    let held = crate::instance::slot(receiver, KIND_SLOT);
+    held.as_int()
+        .and_then(|ordinal| Kind::ALL.into_iter().find(|kind| kind.ordinal() == ordinal))
+        .ok_or_else(|| wrong_slot(&NODE, member, KIND_SLOT, held))
 }
 
 /// A count of this module's own, as the `uint` a slot holds.
@@ -2726,6 +2843,9 @@ const READ_MEMBER: &str = r"Core\Xml\Reader::read";
 
 /// The member a deadline stop inside [`source`] names.
 const SOURCE_MEMBER: &str = r"Core\Xml\Node::source";
+
+/// The member a stop inside [`text_content`] names.
+const TEXT_CONTENT_MEMBER: &str = r"Core\Xml\Node::textContent";
 
 /// The text a walk over a byte source reads from: one window of the source,
 /// decoded to UTF-8, filed on the request beside the slots.
@@ -3152,6 +3272,126 @@ nvs_runtime::nvs_helper! {
     }
 }
 
+/// Calls `found` on each element under `node` that matches `selector`, in
+/// document order, until it breaks.
+///
+/// `member` is the bare name of the calling member.
+///
+/// # Errors
+///
+/// The `RuntimeError` a malformed `Core\Regex` pattern throws, for a malformed
+/// selector, and the deadline's `FATAL`. The caller then drops what it
+/// collected.
+fn searched(
+    ctx: &Ctx,
+    node: Value,
+    selector: Value,
+    member: &str,
+    mut found: impl FnMut(Value) -> ControlFlow<()>,
+) -> Result<(), Fault> {
+    // unreachable from source: the parameter is `CoreTy::Text`, so anything
+    // that is not a `string` is `E0401` at the call site.
+    let text = selector.as_text().ok_or_else(|| {
+        Fault::fatal(format!(
+            "{NODE_NAME}::{member} expected a `string`, got tag {}",
+            selector.tag_byte()
+        ))
+    })?;
+    let selector = selector::parse(text)
+        .map_err(|why| Fault::thrown(format!("{NODE_NAME}::{member}(): {}.", why.thrown(text))))?;
+    let mut deadline = nvs_runtime::DeadlineBatch::new(ctx);
+    selector::descend(
+        node,
+        selector::Reached::default(),
+        member,
+        &mut deadline,
+        |child, receiver, kind, under| {
+            if kind != Kind::Element {
+                return Ok(ControlFlow::Continue(under));
+            }
+            let (whole, reached) = selector.matches(receiver, under, member)?;
+            Ok(if whole && found(child).is_break() {
+                ControlFlow::Break(())
+            } else {
+                ControlFlow::Continue(reached)
+            })
+        },
+    )?;
+    deadline.finish(ctx, &format!("{NODE_NAME}::{member}"))
+}
+
+nvs_runtime::nvs_helper! {
+    /// `$node->find(string $selector): ?Core\Xml\Node` — the first element
+    /// under this one that matches.
+    ///
+    /// What it spends is [`selector`]'s § *Memory*, and nothing after it
+    /// returns.
+    fn nvs_core_xml_node_find(ctx, args: [2]) {
+        let mut first = None;
+        searched(ctx, args[0], args[1], "find", |node| {
+            first = Some(kept(node));
+            ControlFlow::Break(())
+        })?;
+        Ok(first.map_or_else(Value::null, OwnedValue::into_raw))
+    }
+}
+
+nvs_runtime::nvs_helper! {
+    /// `$node->findAll(string $selector): array<Core\Xml\Node>` — every
+    /// element under this one that matches, in document order.
+    ///
+    /// What it spends beside [`selector`]'s § *Memory*: the array it returns,
+    /// with one reference per match.
+    fn nvs_core_xml_node_find_all(ctx, args: [2]) {
+        let mut every = NvsArray::new();
+        searched(ctx, args[0], args[1], "findAll", |node| {
+            every.append(kept(node).into_raw());
+            ControlFlow::Continue(())
+        })?;
+        Ok(Value::array(every))
+    }
+}
+
+/// The text of every text node under `node`, in document order, or the text a
+/// node that is no element and no document carries itself.
+///
+/// What it spends: the text it builds, which asks the request's budget before
+/// each time it grows, and [`selector`]'s walk.
+///
+/// # Errors
+///
+/// The memory limit's and the deadline's `FATAL`, and a `Fault::fatal` for a
+/// slot this module did not write.
+fn text_content(ctx: &Ctx, node: Value) -> Result<Value, Fault> {
+    let member = "textContent";
+    let receiver = crate::instance::receiver(node, &NODE, member)?;
+    if !matches!(kind_of(receiver, member)?, Kind::Element | Kind::Document) {
+        return held(node, TEXT_SLOT, member);
+    }
+    let mut out = String::new();
+    let mut deadline = nvs_runtime::DeadlineBatch::new(ctx);
+    selector::descend(node, (), member, &mut deadline, |_, receiver, kind, ()| {
+        if kind == Kind::Text {
+            let held = crate::instance::slot(receiver, TEXT_SLOT);
+            let text = held
+                .as_text()
+                .ok_or_else(|| wrong_slot(&NODE, member, TEXT_SLOT, held))?;
+            afford_growing(TEXT_CONTENT_MEMBER, &out, out.capacity(), text.len())?;
+            out.push_str(text);
+        }
+        Ok(ControlFlow::Continue(()))
+    })?;
+    deadline.finish(ctx, TEXT_CONTENT_MEMBER)?;
+    Ok(Value::text(&out))
+}
+
+nvs_runtime::nvs_helper! {
+    /// `$node->textContent(): tainted string` — all the text inside this node.
+    fn nvs_core_xml_node_text_content(ctx, args: [1]) {
+        text_content(ctx, args[0])
+    }
+}
+
 /// One step of [`source`]'s walk: a node whose own text is not written yet, or
 /// an end tag waiting under the children it closes.
 enum Step {
@@ -3208,13 +3448,23 @@ fn carried(text: &str) -> Result<(), Fault> {
 ///
 /// The memory limit's `FATAL`, as [`nvs_runtime::affordable`] gives it.
 fn afford_writing(out: &str, capacity: usize, more: usize) -> Result<(), Fault> {
+    afford_growing(SOURCE_MEMBER, out, capacity, more)
+}
+
+/// [`afford_writing`], for any member that builds a text out of a tree.
+/// `member` is the one the fault names.
+///
+/// # Errors
+///
+/// [`afford_writing`]'s.
+fn afford_growing(member: &str, out: &str, capacity: usize, more: usize) -> Result<(), Fault> {
     let needed = out.len().saturating_add(more);
     let grown = if needed > capacity {
         needed.max(capacity.saturating_mul(2))
     } else {
         0
     };
-    nvs_runtime::affordable(Some(grown.saturating_add(more)), "Core\\Xml\\Node::source").map(drop)
+    nvs_runtime::affordable(Some(grown.saturating_add(more)), member).map(drop)
 }
 
 /// One node's subtree as the Rust tree a parse builds, so a member that reads
@@ -3239,11 +3489,7 @@ pub(crate) fn parsed_of(node: Value, member: &str) -> Result<Parsed, Fault> {
     loop {
         if let Some(node) = next.take() {
             let receiver = crate::instance::receiver(node, &NODE, member)?;
-            let held = crate::instance::slot(receiver, KIND_SLOT);
-            let kind = held
-                .as_int()
-                .and_then(|ordinal| Kind::ALL.into_iter().find(|kind| kind.ordinal() == ordinal))
-                .ok_or_else(|| wrong_slot(&NODE, member, KIND_SLOT, held))?;
+            let kind = kind_of(receiver, member)?;
             let named = crate::instance::slot(receiver, NAME_SLOT);
             let name = named
                 .as_text()
@@ -3367,11 +3613,7 @@ fn source(
             Step::Node(node) => node,
         };
         let receiver = crate::instance::receiver(node, &NODE, "source")?;
-        let held = crate::instance::slot(receiver, KIND_SLOT);
-        let kind = held
-            .as_int()
-            .and_then(|ordinal| Kind::ALL.into_iter().find(|kind| kind.ordinal() == ordinal))
-            .ok_or_else(|| wrong_slot(&NODE, "source", KIND_SLOT, held))?;
+        let kind = kind_of(receiver, "source")?;
         let named = crate::instance::slot(receiver, NAME_SLOT);
         let name = named
             .as_text()
@@ -4347,9 +4589,9 @@ mod tests {
 
     /// `rule:http-server/time-is-bounded-inside-a-helper`: every member that
     /// walks a caller-sized document polls the deadline. Under an expired
-    /// deadline, `parse`, `Node::source` and a reader's `read` over a string
-    /// and over bytes are the deadline's FATAL, and under one that has not
-    /// passed they are not.
+    /// deadline, `parse`, the four members of a node that walk its subtree and
+    /// a reader's `read` over a string and over bytes are the deadline's FATAL,
+    /// and under one that has not passed they are not.
     // covers: Core\Xml::parse
     #[test]
     #[cfg_attr(
@@ -4390,6 +4632,26 @@ mod tests {
             fatal(parsed, r"Core\Xml::parse", expired);
             let written = call(super::nvs_core_xml_node_source::HELPER, &mut ctx, &[tree]);
             fatal(written, r"Core\Xml\Node::source", expired);
+            let absent = Value::text("b");
+            let found = call(
+                super::nvs_core_xml_node_find::HELPER,
+                &mut ctx,
+                &[tree, absent],
+            );
+            fatal(found, r"Core\Xml\Node::find", expired);
+            let found = call(
+                super::nvs_core_xml_node_find_all::HELPER,
+                &mut ctx,
+                &[tree, absent],
+            );
+            fatal(found, r"Core\Xml\Node::findAll", expired);
+            released(absent);
+            let joined = call(
+                super::nvs_core_xml_node_text_content::HELPER,
+                &mut ctx,
+                &[tree],
+            );
+            fatal(joined, r"Core\Xml\Node::textContent", expired);
             let one = Value::text(&wide);
             let reader = call(super::nvs_core_xml_reader::HELPER, &mut ctx, &[one])
                 .expect("a reader reads nothing until it is asked");
@@ -5052,6 +5314,295 @@ mod tests {
                 .expect("next_slot only names live entries");
             elements(child, ctx, into);
         }
+    }
+
+    /// Drops the one reference this test owns to `value`.
+    fn freed(value: Value) {
+        #[expect(
+            unsafe_code,
+            reason = "each value passed here is one reference the calling test was handed"
+        )]
+        unsafe {
+            drop(OwnedValue::from_raw(value));
+        }
+    }
+
+    /// What `findAll` returns for `selector` under `node`: each element's `id`
+    /// in order, joined with spaces. `find` is held to the first of them.
+    fn found(node: Value, selector: &str, ctx: &mut Ctx) -> String {
+        let text = Value::text(selector);
+        let every = call(
+            super::nvs_core_xml_node_find_all::HELPER,
+            ctx,
+            &[node, text],
+        )
+        .unwrap_or_else(|_| panic!("`{selector}` is valid: {:?}", ctx.take_pending()));
+        let first = call(super::nvs_core_xml_node_find::HELPER, ctx, &[node, text])
+            .unwrap_or_else(|_| panic!("`{selector}` is valid: {:?}", ctx.take_pending()));
+        let list = crate::arr::borrowed(every.array_ptr().expect("`findAll` returns an array"));
+        let mut ids = Vec::new();
+        let mut from = 0usize;
+        while let Some(at) = list.next_slot(from) {
+            let element = list.value_at(at).expect("a live entry");
+            if from == 0 {
+                assert_eq!(
+                    first.obj_ptr(),
+                    element.obj_ptr(),
+                    "`find` returns the first element of `findAll`, for `{selector}`"
+                );
+            }
+            from = at + 1;
+            let receiver = element.obj_ptr().expect("an element is an object");
+            let pairs = crate::instance::slot(receiver, ATTRIBUTES_SLOT);
+            let pairs = crate::arr::borrowed(pairs.array_ptr().expect("the slot is an array"));
+            let id = pairs
+                .get(b"id")
+                .expect("each element of the page has an id");
+            ids.push(id.as_text().expect("an attribute is text").to_owned());
+        }
+        if ids.is_empty() {
+            assert_eq!(first.tag(), Some(Tag::Null), "`find` for `{selector}`");
+        }
+        for value in [every, first, text] {
+            freed(value);
+        }
+        ids.join(" ")
+    }
+
+    /// `source` parsed by `Core\Xml::parse`, as the reference the test owns.
+    fn tree_of(source: &str, ctx: &mut Ctx) -> Value {
+        let text = Value::text(source);
+        let tree = call(super::nvs_core_xml_parse::HELPER, ctx, &[text])
+            .expect("the document is well-formed");
+        freed(text);
+        tree
+    }
+
+    /// Each of the five forms, alone and joined, matches exactly its elements.
+    /// The document node is never a result, and text and comments match
+    /// nothing.
+    // covers: Core\Xml\Node::find
+    // covers: Core\Xml\Node::findAll
+    #[test]
+    fn node_lookup_matches_each_simple_selector() {
+        let mut ctx = Ctx::new(OutputSink::Sink);
+        let page = tree_of(
+            "<main id='m'><!--h2--><h2 id='a' class='note big' lang='en'>h2</h2>\
+             <h2 id='b' class='notes'/><p id='c' class='&#9;big  note ' lang='' data-n='a &gt; b'/>\
+             <H2 id='d' lang='EN'/><größe id='e'/></main>",
+            &mut ctx,
+        );
+        for (selector, ids) in [
+            ("h2", "a b"),
+            ("H2", "d"),
+            ("größe", "e"),
+            ("*", "m a b c d e"),
+            ("#c", "c"),
+            (".note", "a c"),
+            (".NOTE", ""),
+            ("[lang]", "a c d"),
+            ("[lang=en]", "a"),
+            ("[lang='']", "c"),
+            ("[ lang = \"EN\" ]", "d"),
+            ("[data-n='a > b']", "c"),
+            ("[class=note]", ""),
+            ("h2.note", "a"),
+            ("h2.note.big#a[lang=en]", "a"),
+            ("*.big", "a c"),
+            ("p.note[lang=en]", ""),
+            (" \t#b\n", "b"),
+            ("article", ""),
+        ] {
+            assert_eq!(found(page, selector, &mut ctx), ids, "`{selector}`");
+        }
+        freed(page);
+    }
+
+    /// A space matches at any depth and `>` matches a direct child alone. Every
+    /// step must match under the node the search starts at, so that node
+    /// itself completes none.
+    // covers: Core\Xml\Node::find
+    // covers: Core\Xml\Node::findAll
+    #[test]
+    fn node_lookup_matches_descendant_and_child_combinators() {
+        let mut ctx = Ctx::new(OutputSink::Sink);
+        let page = tree_of(
+            "<ul id='u'><li id='a'><ul id='v'><li id='b'><i id='c'/></li></ul></li>\
+             <li id='d'/></ul>",
+            &mut ctx,
+        );
+        for (selector, ids) in [
+            ("ul li", "a b d"),
+            ("ul > li", "a b d"),
+            ("ul>li>ul>li", "b"),
+            ("li li", "b"),
+            ("li > li", ""),
+            ("ul i", "c"),
+            ("ul > i", ""),
+            ("#u > li i", "c"),
+            ("li > ul i", "c"),
+            ("ul ul ul", ""),
+            ("#u > li > ul li > i", "c"),
+            ("* * * *", "b c"),
+        ] {
+            assert_eq!(found(page, selector, &mut ctx), ids, "`{selector}`");
+        }
+
+        let text = Value::text("#v");
+        let inner = call(
+            super::nvs_core_xml_node_find::HELPER,
+            &mut ctx,
+            &[page, text],
+        )
+        .expect("the selector is valid");
+        freed(text);
+        for (selector, ids) in [("li", "b"), ("ul > li", ""), ("#v li", ""), ("li i", "c")] {
+            assert_eq!(
+                found(inner, selector, &mut ctx),
+                ids,
+                "`{selector}`, under `#v`"
+            );
+        }
+        // The answer keeps its element alive after the tree it came from.
+        freed(page);
+        assert_eq!(found(inner, "i", &mut ctx), "c");
+        freed(inner);
+    }
+
+    /// The result is in document order and has each element once, also where
+    /// an element matches through more than one element above it.
+    // covers: Core\Xml\Node::findAll
+    #[test]
+    fn node_lookup_returns_matches_in_document_order() {
+        let mut ctx = Ctx::new(OutputSink::Sink);
+        let page = tree_of(
+            "<d id='1'><d id='2'><p id='3'/><d id='4'><p id='5'/></d></d><p id='6'/></d>",
+            &mut ctx,
+        );
+        assert_eq!(found(page, "d p", &mut ctx), "3 5 6");
+        assert_eq!(found(page, "*", &mut ctx), "1 2 3 4 5 6");
+        assert_eq!(found(page, "d > d", &mut ctx), "2 4");
+        freed(page);
+    }
+
+    /// `textContent` joins text and CDATA at every depth, leaves comments and
+    /// processing instructions out, and gives a leaf its own text.
+    // covers: Core\Xml\Node::textContent
+    #[test]
+    fn node_lookup_text_content_joins_descendant_text() {
+        let mut ctx = Ctx::new(OutputSink::Sink);
+        let page = tree_of(
+            "<p>Hello <b>wo<i>r</i>ld</b><!--no--><?no no?>\n<![CDATA[<&>]]>&amp;<br/></p>",
+            &mut ctx,
+        );
+        let content = |node: Value, ctx: &mut Ctx| {
+            let text = call(super::nvs_core_xml_node_text_content::HELPER, ctx, &[node])
+                .expect("a tree has text");
+            let read = text.as_text().expect("the answer is text").to_owned();
+            freed(text);
+            read
+        };
+        assert_eq!(content(page, &mut ctx), "Hello world\n<&>&");
+
+        let root = crate::instance::slot(page.obj_ptr().expect("a node"), CHILDREN_SLOT);
+        let root = crate::arr::borrowed(root.array_ptr().expect("an array"));
+        let p = root.value_at(0).expect("the root element");
+        assert_eq!(content(p, &mut ctx), "Hello world\n<&>&");
+        let under = crate::instance::slot(p.obj_ptr().expect("a node"), CHILDREN_SLOT);
+        let under = crate::arr::borrowed(under.array_ptr().expect("an array"));
+        let leaves: Vec<String> = (0..4)
+            .map(|at| content(under.value_at(at).expect("a child"), &mut ctx))
+            .collect();
+        assert_eq!(leaves, ["Hello ", "world", "no", "no"]);
+        freed(page);
+    }
+
+    /// A tree as deep as a parse allows is searched and read without a native
+    /// frame per level.
+    // covers: Core\Xml\Node::find
+    // covers: Core\Xml\Node::textContent
+    #[test]
+    fn node_lookup_walks_a_tree_at_the_depth_limit() {
+        let mut ctx = Ctx::new(OutputSink::Sink);
+        let levels = super::DEPTH_CEILING - 1;
+        let page = tree_of(
+            &format!(
+                "{}<b id='end'>x</b>{}",
+                "<a>".repeat(levels),
+                "</a>".repeat(levels)
+            ),
+            &mut ctx,
+        );
+        assert_eq!(found(page, "a a > b", &mut ctx), "end");
+        // As many steps as a selector may have, which every level completes.
+        let long = format!("{}b", "a ".repeat(63));
+        assert_eq!(found(page, &long, &mut ctx), "end");
+        let text = call(
+            super::nvs_core_xml_node_text_content::HELPER,
+            &mut ctx,
+            &[page],
+        )
+        .expect("a tree has text");
+        assert_eq!(text.as_text(), Some("x"));
+        freed(text);
+        freed(page);
+    }
+
+    /// Everything outside the grammar throws, at the character it is about, and
+    /// `validate` refuses exactly what the call refuses.
+    // covers: Core\Xml\Node::find
+    // covers: Core\Xml\Node::findAll
+    #[test]
+    fn node_lookup_malformed_runtime_selector_throws() {
+        let mut ctx = Ctx::new(OutputSink::Sink);
+        let page = tree_of("<a/>", &mut ctx);
+        let long = "a ".repeat(65);
+        for (selector, at, says) in [
+            ("", 1, "empty"),
+            ("  ", 3, "empty"),
+            ("> a", 1, "before `>`"),
+            ("a >", 4, "follow `>`"),
+            ("a > > b", 5, "follow `>`"),
+            ("a, b", 2, "one call for each"),
+            ("ü + b", 3, "`+` is not supported"),
+            ("a ~ b", 3, "`~` is not supported"),
+            ("a:hover", 2, "pseudo-class"),
+            (".a b.c*", 7, "come first"),
+            ("[x]h2", 4, "come first"),
+            ("#", 2, "an id"),
+            (".7up", 2, "a digit"),
+            ("[a=7]", 4, "in quotes"),
+            ("[a=]", 4, "without quotes"),
+            ("[a~=b]", 3, "`=` or `]`"),
+            ("[a='b' i]", 8, "`]` must follow"),
+            ("[a='b]", 4, "never closed"),
+            ("[a='\\'']", 5, "backslash"),
+            ("a\\:b", 2, "not allowed here"),
+            ("a/**/b", 2, "not allowed here"),
+            (long.as_str(), 129, "at most 64 parts"),
+        ] {
+            assert!(super::validate_selector(selector).is_err(), "`{selector}`");
+            let text = Value::text(selector);
+            for (member, name) in [
+                (super::nvs_core_xml_node_find::HELPER, "find"),
+                (super::nvs_core_xml_node_find_all::HELPER, "findAll"),
+            ] {
+                assert!(
+                    call(member, &mut ctx, &[page, text]).is_err(),
+                    "`{selector}`"
+                );
+                let message = ctx.take_pending().unwrap_or_default();
+                let place = format!(
+                    "Core\\Xml\\Node::{name}(): the selector is not valid at character {at}: "
+                );
+                assert!(
+                    message.contains(&place) && message.contains(says),
+                    "`{selector}` says: {message}"
+                );
+            }
+            freed(text);
+        }
+        freed(page);
     }
 
     /// Every element a declaration covers holds that declaration's one URI

@@ -824,6 +824,45 @@ fn a_regex_pattern_argument_refuses_a_tainted_operand() {
 }
 
 #[test]
+fn a_written_selector_is_validated_while_checking() {
+    let find = |argument: &str| {
+        check_call(&format!(
+            "    tainted string $t = \"h2\" as tainted string;\n    string $s = \"a:b\";\n    \
+             Core\\Xml\\Node $page = Core\\Html::parse(\"<h2>x</h2>\");\n    \
+             ?Core\\Xml\\Node $one = $page->find({argument});\n    \
+             array<Core\\Xml\\Node> $all = $page->findAll({argument});\n"
+        ))
+    };
+    let malformed = find("'h2:first-child'");
+    let refusals = malformed
+        .iter()
+        .filter(|d| d.code == Some(code::E_INTRINSIC_LITERAL_MALFORMED))
+        .count();
+    assert_eq!(refusals, 2, "one for each member: {malformed:?}");
+
+    // A computed selector is read at the call alone.
+    for fine in ["'section.note > [data-testid=heading]'", "$s"] {
+        let diags = find(fine);
+        assert!(!diags.has_errors(), "{fine} was refused: {diags:?}");
+    }
+
+    // A request's text may not choose which element a program reads.
+    let tainted = find("$t");
+    assert!(
+        reported(&tainted, code::E_TYPE_MISMATCH),
+        "a tainted selector: {tainted:?}"
+    );
+}
+
+/// A refused selector underlines the character it is about, past an escape.
+#[test]
+fn a_refused_selector_underlines_its_own_offset() {
+    let src = "<?nvs\nclass Main {\n  public static function main(): void {\n    \
+               Core\\Html::parse(\"\")->find(\"a\\tb,c\");\n  }\n}\n";
+    assert_eq!(underlined_by_the_refusal(src), ",");
+}
+
+#[test]
 fn a_written_uri_is_validated_while_checking() {
     // The closed list's URI row. Both of `Core\Uri::parse`'s throwing steps
     // are folded, so the two texts it refuses are two compile errors here: a

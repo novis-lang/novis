@@ -90,7 +90,8 @@
 //!   bound is which grammars can ask: `nvs_stdlib::format` locates every
 //!   placeholder it reads and every refusal it makes
 //!   ([`nvs_stdlib::format::Written`]), so a bad `%q` and an argument of the
-//!   wrong type each underline the placeholder alone. The SQL, regex, CLDR and
+//!   wrong type each underline the placeholder alone. The selector parser
+//!   locates its refusals the same way. The SQL, regex, CLDR and
 //!   metric-name validators answer with a message and no position, so their
 //!   refusals underline the whole pattern; the message quotes the offending
 //!   text, which is what a reader searches for. One *spelling* falls back the
@@ -135,6 +136,8 @@ use crate::ty::{Ty, TypeId};
 enum Grammar {
     /// `rule:core-classes/regex-two-tiers`'s pattern syntax, and the engine tier it decides.
     Regex,
+    /// The CSS selector subset `Core\Xml\Node::find` and `::findAll` read.
+    Selector,
     /// `Core\Uri`'s well-formedness.
     Uri,
     /// `nvs_stdlib::cldr`'s pattern letters.
@@ -265,6 +268,22 @@ const INTRINSICS: &[Intrinsic] = &[
         field: None,
         restriction: None,
         grammar: Grammar::Regex,
+    },
+    Intrinsic {
+        owner: r"Core\Xml\Node",
+        member: "find",
+        at: 0,
+        field: None,
+        restriction: None,
+        grammar: Grammar::Selector,
+    },
+    Intrinsic {
+        owner: r"Core\Xml\Node",
+        member: "findAll",
+        at: 0,
+        field: None,
+        restriction: None,
+        grammar: Grammar::Selector,
     },
     Intrinsic {
         owner: r"Core\Uri",
@@ -738,6 +757,15 @@ pub(crate) fn check_call(
             }
             Err(message) => report_malformed(span, &message, env),
         },
+        // The parser the call itself runs, so it refuses exactly what the call
+        // would have thrown for. Nothing is prepared: a selector parses in one
+        // pass over a short text, and the call does it again.
+        Grammar::Selector => {
+            if let Err(why) = nvs_stdlib::validate_selector(&text) {
+                let at = decoded_span(pattern, why.written, env).unwrap_or(span);
+                report_malformed(at, &why.message, env);
+            }
+        }
         // Both of `Core\Uri::parse`'s throwing steps, which is the rule its
         // own `tryParse` is written around: a validator that agrees with the
         // parser about only one of them is the divergence that member exists

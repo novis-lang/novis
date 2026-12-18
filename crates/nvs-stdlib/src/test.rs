@@ -1393,6 +1393,16 @@ pub(crate) const RESPONSE: CoreClass = CoreClass {
             doc: Some(&RESPONSE_JSON_AS_DOC),
         },
         CoreMethod {
+            name: "html",
+            names: &[],
+            params: &[],
+            defaults: &[],
+            return_ty: CoreTy::Instance(crate::xml::NODE_NAME),
+            text: TextOrigin::Unmarked,
+            symbol: "nvs_core_test_response_html",
+            doc: Some(&RESPONSE_HTML_DOC),
+        },
+        CoreMethod {
             name: "error",
             names: &[],
             params: &[],
@@ -1417,8 +1427,8 @@ const RESPONSE_HEADER_LINES: CoreTy = CoreTy::Array(&CoreTy::Str);
 const RESPONSE_CARD: ClassDoc = ClassDoc {
     short: "The answer to one request that `Core\\Test::request` sent to your own program. \
             `status()` returns the status code, `header()` and `headers()` return the headers, \
-            `cookies()` returns the cookies the program set, and `body()`, `bytes()`, `json()` \
-            and `jsonAs()` return the body. `error()` returns the error that stopped a failed \
+            `cookies()` returns the cookies the program set, and `body()`, `bytes()`, `json()`, \
+            `jsonAs()` and `html()` return the body. `error()` returns the error that stopped a failed \
             request. You cannot create one yourself.",
 };
 
@@ -1716,12 +1726,13 @@ const REQUEST_DOC: MethodDoc = MethodDoc {
         },
     ],
     ret: "A `Core\\Test\\Response`. `status()` returns the status the program set, or `200` if \
-          it set none. `body()` returns the text the program wrote, and `json()` and `jsonAs()` \
-          decode it. `header()`, `headers()` and `cookies()` return the headers and cookies the \
+          it set none. `body()` returns the text the program wrote, `json()` and `jsonAs()` \
+          decode it, and `html()` reads it as a page. `header()`, `headers()` and `cookies()` \
+          return the headers and cookies the \
           program set. A path that no route matches still returns a response, because your \
           program decides what to do with it. A body that is not text, such as a PDF file, \
-          also returns a response. For such a body, `body()`, `json()` and `jsonAs()` throw an \
-          error. A `HEAD` request gets no body, the same as from the server. If the program \
+          also returns a response. For such a body, `body()`, `json()`, `jsonAs()` and `html()` \
+          throw an error. A `HEAD` request gets no body, the same as from the server. If the program \
           starts work with `Core\\Task::runAfterResponse`, `request` returns only when that work \
           has ended.",
     errors: &[
@@ -1853,6 +1864,26 @@ const RESPONSE_JSON_DOC: MethodDoc = MethodDoc {
             desc: "The body is not one whole JSON document, or it nests deeper than `maximumDepth`. \
                    An empty body throws this error too. The `Content-Type` header is not \
                    checked.",
+        },
+        ErrorDoc {
+            error: "RuntimeError",
+            desc: "The body is not valid UTF-8, so it is not text.",
+        },
+    ],
+};
+
+/// `Core\Test\Response::html`'s reference card — `rule:core-api/reference-card`.
+const RESPONSE_HTML_DOC: MethodDoc = MethodDoc {
+    short: "Reads the body of the response as an HTML page and returns its document node. Use \
+            `find` and `findAll` on the result to check the elements of the page.",
+    params: &[],
+    ret: "The same `Core\\Xml\\Node` that `Core\\Html::parse` returns for the body. Broken HTML is \
+          repaired and does not throw. Every call reads the body again, so keep the result in a \
+          variable when you check more than one element.",
+    errors: &[
+        ErrorDoc {
+            error: "ParseError",
+            desc: "The body is empty. The `Content-Type` header is not checked.",
         },
         ErrorDoc {
             error: "RuntimeError",
@@ -3713,6 +3744,7 @@ pub(crate) fn address(symbol: &str) -> Option<nvs_runtime::Entry> {
         "nvs_core_test_response_cookies" => (nvs_core_test_response_cookies as *const ()).cast(),
         "nvs_core_test_response_json" => (nvs_core_test_response_json as *const ()).cast(),
         "nvs_core_test_response_json_as" => (nvs_core_test_response_json_as as *const ()).cast(),
+        "nvs_core_test_response_html" => (nvs_core_test_response_html as *const ()).cast(),
         "nvs_core_test_response_error" => (nvs_core_test_response_error as *const ()).cast(),
         "nvs_core_test_double" => (nvs_core_test_double as *const ()).cast(),
         "nvs_core_test_partial" => (nvs_core_test_partial as *const ()).cast(),
@@ -4410,21 +4442,24 @@ fn body_text<'a>(body: &'a Value, member: &str) -> Result<&'a str, Fault> {
     })
 }
 
-/// `body`, a [`BODY_SLOT`] value, as the text of the one JSON document
-/// `member` reads, or the `ParseError` `Core\Request`'s `json` and `jsonAs`
-/// throw for an empty body.
+/// What [`response_text`] says about an empty body for `json` and `jsonAs`.
 ///
-/// The empty body is refused by name rather than left to the parser for
 /// `Core\Request`'s reason: `mixed` cannot tell "the program wrote nothing"
 /// from a body holding the document `null`, and the two must not read alike.
-/// Bytes that are not UTF-8 are [`body_text`]'s `RuntimeError` first.
-fn response_text<'a>(body: &'a Value, member: &str) -> Result<&'a str, Fault> {
+const NO_JSON: &str = "and no bytes are not the document `null`";
+
+/// `body`, a [`BODY_SLOT`] value, as the text of the one document `member`
+/// reads, or the `ParseError` `Core\Request`'s `json` and `jsonAs` throw for an
+/// empty body. `empty` ends that error's sentence.
+///
+/// The empty body is refused by name and not left to the parser. The JSON
+/// readers' reason is [`NO_JSON`]'s. The HTML parser repairs an empty text into
+/// an empty page, so a test would search a page the program never wrote. Bytes
+/// that are not UTF-8 are [`body_text`]'s `RuntimeError` first.
+fn response_text<'a>(body: &'a Value, member: &str, empty: &str) -> Result<&'a str, Fault> {
     let text = body_text(body, member)?;
     if text.is_empty() {
-        let message = format!(
-            "{RESPONSE_NAME}::{member}(): the program wrote no body, and no bytes are not the \
-             document `null`"
-        );
+        let message = format!("{RESPONSE_NAME}::{member}(): the program wrote no body, {empty}");
         let issues = crate::issue::list([("", message.as_str())]);
         return Err(Fault::thrown_with_issues(
             ThrownClass::Parse,
@@ -4453,12 +4488,31 @@ nvs_runtime::nvs_helper! {
         let object = crate::instance::receiver(args[0], &RESPONSE, "json")?;
         let max = crate::json::max_depth(&args[1], "Core\\Test\\Response::json")?;
         let body = crate::instance::slot(object, BODY_SLOT);
-        let text = response_text(&body, "json")?;
+        let text = response_text(&body, "json", NO_JSON)?;
         crate::json::read(text, max).map_err(|why| {
             let message = format!("{RESPONSE_NAME}::json(): {why}");
             let issues = crate::issue::list([("", message.as_str())]);
             Fault::thrown_with_issues(ThrownClass::Parse, message, issues)
         })
+    }
+}
+
+nvs_runtime::nvs_helper! {
+    /// `Core\Test\Response::html(): Core\Xml\Node` — the body as the tree
+    /// `Core\Html::parse` returns for it.
+    ///
+    /// It holds nothing, for `json`'s reason: every call parses again.
+    ///
+    /// # Errors
+    ///
+    /// [`response_text`]'s, and the memory limit's and the deadline's `FATAL`.
+    fn nvs_core_test_response_html(ctx, args: [1]) {
+        let object = crate::instance::receiver(args[0], &RESPONSE, "html")?;
+        let body = crate::instance::slot(object, BODY_SLOT);
+        let text = response_text(&body, "html", "so there is no page to read")?;
+        let member = r"Core\Test\Response::html";
+        let tree = crate::html::bounded_polled(ctx, text, member)?;
+        crate::xml::instance_polled(ctx, member, tree, &[])
     }
 }
 
@@ -4507,7 +4561,7 @@ nvs_runtime::nvs_helper! {
             crate::json::check_codec(class, shape, "Core\\Test\\Response::jsonAs")?;
         }
         let body = crate::instance::slot(object, BODY_SLOT);
-        let text = response_text(&body, "jsonAs")?;
+        let text = response_text(&body, "jsonAs", NO_JSON)?;
         #[expect(
             unsafe_code,
             reason = "the descriptor and the contract came out of the constants a \
@@ -9176,6 +9230,59 @@ mod tests {
         assert!(json_as(&mut ctx, empty, 512).is_err(), "nor an object");
         let _ = ctx.take_pending();
         dropped(empty);
+    }
+
+    /// `html` gives the tree `Core\Html::parse` gives, repairs included, and
+    /// throws for a body that is empty or not UTF-8, as `json` does.
+    // covers: Core\Test\Response::html
+    #[test]
+    fn node_lookup_response_html_parses_the_body_and_throws_like_json() {
+        let mut ctx = Ctx::buffered();
+        let answering = |body| Declares {
+            content_type: None,
+            rows: Vec::new(),
+            body,
+            fails: false,
+        };
+        let html = |ctx: &mut Ctx, response: Value| {
+            nvs_runtime::call(nvs_core_test_response_html::HELPER, ctx, &[response])
+        };
+
+        let written = "<H1 data-testid=title>Grüße<b>!</H1><p>text";
+        let response = declared(&mut ctx, &answering(written.as_bytes()));
+        let page = html(&mut ctx, response).expect("HTML always parses");
+        let text = Value::text(written);
+        let parsed = nvs_runtime::call(crate::html::nvs_core_html_parse::HELPER, &mut ctx, &[text])
+            .expect("HTML always parses");
+        let source = |ctx: &mut Ctx, node: Value| {
+            let written =
+                nvs_runtime::call(crate::xml::nvs_core_xml_node_source::HELPER, ctx, &[node])
+                    .expect("this tree has an XML form");
+            let read = written.as_text().expect("source is text").to_owned();
+            dropped(written);
+            read
+        };
+        let from_response = source(&mut ctx, page);
+        assert_eq!(from_response, source(&mut ctx, parsed));
+        assert!(
+            from_response.contains("<h1 data-testid=\"title\">Grüße<b>!</b></h1>"),
+            "the parser repaired the page: {from_response}"
+        );
+        for value in [parsed, text, page, response] {
+            dropped(value);
+        }
+
+        for (body, says) in [(&b""[..], None), (&b"\xff<p>"[..], Some("not valid UTF-8"))] {
+            let response = declared(&mut ctx, &answering(body));
+            assert!(html(&mut ctx, response).is_err(), "{body:?}");
+            // A `ParseError` with an issue list leaves no sentence under a bare
+            // `Ctx`, so only the second one is read here.
+            let message = ctx.take_pending().unwrap_or_default();
+            if let Some(says) = says {
+                assert!(message.contains(says), "{body:?} says: {message}");
+            }
+            dropped(response);
+        }
     }
 
     /// `serverUrl` returns the address the runner armed on this context, and

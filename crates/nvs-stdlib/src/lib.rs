@@ -264,6 +264,10 @@ pub use nvs_runtime::{
     AllowedValues, CodecElement, CodecField, CodecTy, EnumCases, FieldDefault, FoundRow,
 };
 
+/// The reader of a `Core\Xml\Node::find` selector, which the checker runs over
+/// a literal one (`rule:expressions/intrinsic-constant-arguments`).
+pub use xml::validate_selector;
+
 /// `rule:types/string-holes`'s scanner, re-exported for the reason above: the
 /// checker reads a literal with the same scanner the run-time conversion uses.
 pub use nvs_runtime::holes;
