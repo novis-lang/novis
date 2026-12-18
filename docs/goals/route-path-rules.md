@@ -465,6 +465,14 @@ changes review questions` are green. Run 50017196693's nightly red, `start_cost.
 `a_cold_code_call_on_a_large_program_stays_within_its_counted_work`, ran on `b0e86ef59c`, before
 its fix `4e44743ab8`.
 
+The refused DONE named two reds, and each check is green alone now. `moved-door`'s filter `moved`
+skipped `an_absent_optional_capture_stays_absent`. The five tests now sit in
+`routes::tests::moved` (`crates/nvs-runtime/src/routes.rs`), so the filter selects each by its path.
+`serve-heap-flat-over-runs` failed once in `a_scheduled_job_grows_nothing`: Windows `os error 1450`,
+too few system resources, on the reload pipe's connect while the whole sweep ran. It passed alone, and
+nothing in the tree has met that error before. If it returns, a bounded retry of `1450` in
+`nvs_host::endpoint`'s Windows `connect`, beside `ERROR_PIPE_BUSY`, is the fix.
+
 The fix pass, by cause:
 
 - `Core\EnumInfo::cases` threw on every call since `1a6e86248c`: `enum_roster_key` in
