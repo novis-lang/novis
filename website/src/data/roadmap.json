@@ -5,13 +5,6 @@
   ],
   "themes": [
     {
-      "title": "Route links in every file",
-      "text": "The editor checks a link to a route also when the route is in a file it does not load.",
-      "goals": [
-        "left-out-routes"
-      ]
-    },
-    {
       "title": "Zip archives as streams",
       "text": "`Core\\Zip` reads an entry of any size as a stream, to your program or to disk, under a size limit of its own. A program can also write a zip archive as a stream.",
       "goals": [
