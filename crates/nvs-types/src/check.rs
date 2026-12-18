@@ -567,11 +567,17 @@ fn check_files(
     }
     drop(files_part);
     // `rule:routing/link-target-and-params-are-checked`: a link may name a route of a file left
-    // out of the fold, so that file's rows are built from its declarations. No body is walked.
-    // The links alone read them (`crate::links::Rows`).
+    // out of the fold, so the rows of each such file a link names are built from its
+    // declarations. No body is walked. The links alone read them (`crate::links::Rows`), so a
+    // left-out file that no link names has none built.
     let mut declared = crate::routes::RouteTable::default();
+    let linked: FxHashSet<nvs_diagnostics::SourceId> = links
+        .iter()
+        .filter_map(|site| module.symbols.get(&QName::parse(site.handler_class()?)))
+        .map(|symbol| symbol.decl_span.file)
+        .collect();
     for file in files {
-        if left_out.contains(&file.src.id()) {
+        if linked.contains(&file.src.id()) && left_out.contains(&file.src.id()) {
             declared.absorb(declared_routes(file, &shared, exprs, interner));
         }
     }
@@ -747,9 +753,9 @@ fn walk_file(
 /// It writes into a scratch output and a scratch `Diagnostics`, and keeps only
 /// the rows. Its diagnostics are the file's own analysis's to report. A file
 /// without `routes` in its features has no rows, as its walk would keep none.
-/// **What it spends:** in the editor, one read of each left-out file's class
-/// attributes and signatures per analysis, and nothing in `nvs check`, which
-/// leaves out no file.
+/// **What it spends:** in the editor and the index, one read of the class
+/// attributes and signatures of each left-out file a link names, per analysis.
+/// `nvs check` leaves out no file and spends nothing.
 fn declared_routes(
     file: &crate::ProgramFile<'_>,
     shared: &Shared<'_, '_>,

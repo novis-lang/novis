@@ -233,6 +233,11 @@ enum SiteKind {
 }
 
 impl LinkSite {
+    /// The class that declares the method argument 0 names.
+    pub(crate) fn handler_class(&self) -> Option<&str> {
+        self.handler.rsplit_once("::").map(|(class, _method)| class)
+    }
+
     /// The argument a message calls the parameters array.
     fn params_word(&self) -> String {
         match &self.kind {
@@ -646,9 +651,9 @@ fn folded_as(expr: &Expr, ty: crate::ty::Ty, env: &mut Env<'_>) -> Option<ConstA
 }
 
 /// The route rows a link reads: the walked files' table, and the rows built
-/// from the declarations of each file the editor's check left out
-/// ([`crate::check`]'s declaration pass). `nvs check` leaves out no file, so
-/// its `declared` is empty.
+/// from the declarations of each file that the editor's check left out and a
+/// link names ([`crate::check`]'s declaration pass). `nvs check` leaves out no
+/// file, so its `declared` is empty.
 ///
 /// The second table is read by the links alone. The whole-table passes,
 /// such as two routes on one path, keep reading the walked files' rows, so
