@@ -26,7 +26,7 @@ stages:
     context: [crates/nvs-stdlib/src/response.rs, extensions/spreadsheet/nvs/Workbook.nvs]
   - id: 6
     title: the feature proofs of every new or changed member
-    status: open
+    status: done
     context: [docs/agent/testing.md, docs/agent/prose.md]
   - id: 7
     title: "the help, the reference and the website say what Core\\Zip writes and what a level does"
@@ -398,11 +398,12 @@ member's proofs as the model (`bun nv proofs --id 'Core\Zip::read'`). The sessio
   `docs/examples/core/Compress/` says what `$level` does and gives the table's ranges. One existing
   example of each is rewritten to pass a level, so each member keeps three examples. Each bench gains
   a level-9 row beside its default row.
-- [ ] The benches that build archives by hand (`benches/members/core/Zip/entries.scale.nvs:10`,
+- [x] The benches that build archives by hand (`benches/members/core/Zip/entries.scale.nvs:10`,
   `extract.scale.nvs`, `read.scale.nvs`) build them with `Core\Zip::createForFile`, and their
   figures are measured again.
-- [ ] `bun nv proofs --owed --goal zip-writer` names nothing, and the check `proofs` is green. Each
-  feature it names is paid here, new or changed, listed above or not.
+- [x] `bun nv proofs --owed --goal zip-writer` names nothing, and the check `proofs` is green. Each
+  feature it names is paid here, new or changed, listed above or not. Only `reviewed` is left, for
+  the ten features, and stage 8's newcomer review stamps it.
 
 ### 7. the help, the reference and the website say what Core\Zip writes and what a level does
 
@@ -431,14 +432,14 @@ member's proofs as the model (`bun nv proofs --id 'Core\Zip::read'`). The sessio
 
 ### State
 
-Stages 1 to 5 are done, and stage 6's proof files have landed (`357ceefd0e`). Each writer member has
-its about.md, three blessed examples, a bench and an attack, and `Core\Compress`'s two members say
-what a level does. The four reader scale benches build their archives with `createForFile`
-(`81d0340cd6`). Stage 6's attack found a second name for one file (`./a.txt` beside `a.txt`), so
-`entry_name` in `write.rs` now also refuses an empty or `.` folder and a control character
-(`98a6ed1d1a`, standing decision *A second name for one file*). The Rust tests that cover each writer
-member carry `covers:` markers, and `content_disposition_matches_the_workbook_s` covers
-`createForDownload`. `crates/nvs-zip-frame` frames every zip the tree writes. The writer is
+Stages 1 to 6 are done. The four writer members have their perf records in
+`data/perf/members.ndjson` (`Writer::finish` about 474 µs per op, `createForFile` 485 µs,
+`createForDownload` 77 µs, `add` 29 µs). The other six features already had current figures.
+`--record-perf` now times a bench and its floor in turns (`timeInTurns` in
+`tools/nv/proofs/perf.ts`, `fdb3cbfb0b`), so it measures while other builds run. `bun nv proofs
+--owed --goal zip-writer` names only `reviewed` for the ten features. `compressor/about.md` was cut
+to fit 40 to 200 words. Each writer member has its about.md, three blessed examples, a bench and an
+attack. `crates/nvs-zip-frame` frames every zip the tree writes. The writer is
 `crates/nvs-stdlib/src/zip/write.rs`: `Core\Zip::createForFile` and `::createForDownload` are the
 rows `CREATE_FOR_FILE_ROW` and `CREATE_FOR_DOWNLOAD_ROW` in `zip::CLASS`, and `Core\Zip\Writer` is
 `WRITER` (rank 1132) with `add` and `finish`. `enum Target` has `File` and `Download`.
@@ -453,23 +454,17 @@ cases pass by name through `target/debug/nvs.exe test <case>`.
 
 ### Next
 
-Stage 6's two open items, the perf records.
+Stage 7, the help, the reference and the website, in its items' order:
 
-1. **Record the perf figures on an idle machine.** The 0 ns reading was not the bench. Timed by
-   hand, `benches/members/core/Zip-Writer/finish.nvs` runs 69 ms against a 22 ms floor (about
-   730 µs per op). The earlier sweep took its floor while other sessions' cargo builds ran, and
-   the floor came out above every run of the bench. This session's sweep stopped at calibration
-   for the same reason: floor 239 ms, unit 147 ms. `measureOne` in `tools/nv/proofs/perf.ts` now
-   throws a `PerfError` for a bench whose fastest run is not above its floor, so a 0 is never
-   recorded again. When `tasklist //FI "IMAGENAME eq cargo.exe"` shows no build running, record each
-   of `Core\Zip::createForFile`, `::createForDownload`, `Writer::add`, `Writer::finish`,
-   `Core\Compress::compress`, `::compressor`, and the reader's `entries`, `extract`, `read` and
-   `stream` with `bun nv proofs --record-perf --id '<id>'`. Then commit
-   `data/perf/members.ndjson`. `bun nv proofs --run` and `--goal` scopes are refused by the
-   `heavy-run` guard; `--record-perf --id <one>` is allowed.
-2. Then `bun nv proofs --owed --goal zip-writer` names only `reviewed`, for the ten `Core\Zip` and
-   `Core\Compress` features. That is stage 8's newcomer review, which stamps them, so stage 6 closes
-   when only `reviewed` is left. Set stage 6 `done` then.
+1. `crates/nvs-stdlib/src/zip.rs:170`: the class card says the class reads and writes archives.
+2. The reader's three `about.md` files (`docs/examples/core/Zip/entries/`, `read/`, `extract/`)
+   point to `Core\Zip::createForFile`, and the three base64 examples build their archive with it.
+   Rebless their `.out` files with `bun nv proofs --bless`.
+3. `website/src/data/changes.json` entries for the five features, then an `Explore` subagent lists
+   the handwritten pages that mention `Core\Zip` or `Core\Compress`; reread and stamp each.
+4. `bun nv site --check stale` and `changes` green. Set stage 7 `done`.
+
+Each change to an `about.md` here moves its `reviewed` stamp again, so stage 8's review comes after.
 
 For stage 7 from stage 6's subagents: the cut-off download's log line says to call `end()` on the
 stream and names `$mustEnd`; a zip user calls `finish()`, so that message names the writer. A second
