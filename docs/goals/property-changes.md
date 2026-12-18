@@ -14,7 +14,7 @@ stages:
     context: [crates/nvs-ir/src/lower/mod.rs, crates/nvs-ir/src/lower/stmt.rs]
   - id: 3
     title: "the rules, the reference, the examples, the feature proofs and the website say so"
-    status: open
+    status: done
     context: [docs/examples/lang/classes/propertyobserver/about.md, docs/reference/lang/50-classes.md, website/src/data/changes.json]
   - id: 4
     title: "the goal is verified once, and every failure is fixed"
@@ -236,10 +236,10 @@ proofs*.
   among them, and its `ground-rules.md` line through `bun nv rules`. One W1039 case for the new
   method beside `tests/lsp/diagnostics/a-compared-name-no-property-has-is-a-warning.lspt`.
 - [x] `docs/reference/lang/50-classes.md:3040`: the new section.
-- [ ] The feature proofs `bun nv proofs --owed --goal property-changes` names: about.md, three
+- [x] The feature proofs `bun nv proofs --owed --goal property-changes` names: about.md, three
   examples, the bench, the attack, a conformance case and the help text.
   - [x] every file is written, run and blessed
-  - [ ] the perf ledger is measured again, and the check `proofs` is green
+  - [x] the perf ledger is measured again, and the check `proofs` is green
 - [x] `docs/examples/lang/classes/propertyobserver/about.md`: one sentence pointing to
   `PropertyChangeObserver`.
 - [x] `website/src/data/changes.json:1`: the `added` entry, then `bun nv site --check stale`,
