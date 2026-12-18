@@ -10,7 +10,7 @@ stages:
     context: [crates/nvs-types/src/routes.rs, crates/nvs-lsp/tests/autoload.rs]
   - id: 2
     title: "the goal is verified once, and every failure is fixed"
-    status: open
+    status: done
     gate: true
 checks:
   - id: rows
@@ -136,8 +136,8 @@ depends on which files were left out. That is correct once the rows are always p
 
 ### 2. the goal is verified once, and every failure is fixed
 
-- [ ] Run the check the pack names for this stage: `looper verify` at a full gate, or a build and the tests this goal wrote, by name, at a close.
-- [ ] Only if it is red: fix every failure it names in one pass, never deleting or loosening a test, then run it once more, and it is green.
+- [x] Run the check the pack names for this stage: `looper verify` at a full gate, or a build and the tests this goal wrote, by name, at a close.
+- [x] Only if it is red: fix every failure it names in one pass, never deleting or loosening a test, then run it once more, and it is green.
 
 ## Handoff
 
@@ -152,16 +152,25 @@ in `crates/nvs-lsp/tests/autoload.rs` (fixture `analyse_linking` at `:280`), fro
 `cargo test --test autoload`. Build and `cargo clippy --all-targets -- -D warnings` are green, and so
 is `bun nv rules --check`.
 
-The nightly CI failure the sweep named (`start_cost`'s
-`a_cold_code_call_on_a_large_program_stays_within_its_counted_work` on Windows, 4.00 allocations per
-token over 4) ran on `b0e86ef59c`, before `4e44743ab8` raised that bound to 4.1. It needs no change.
+Stage 2 is done. The build and the five `autoload` tests by name are green.
+`bun nv close --goal left-out-routes` was red on two checks, and both are fixed: `docs/rules/routing.md`
+is rendered again after stage 1's edit of `link-target-and-params-are-checked.md`, and the
+`changes.json` entry is reviewed and stamped in `data/proofs/reviewed.json`. Both reruns are green.
+
+The nightly run `50262283050` ran on `b0e86ef59c` and had two red jobs. The Windows one is
+`start_cost`'s `a_cold_code_call_on_a_large_program_stays_within_its_counted_work` (4.00 allocations per
+token over 4), and `4e44743ab8` raised that bound to 4.1 after the run. It needs no change. The macOS
+one is `zero_growth`'s `every_request_kind_grows_nothing`, kind "an HTTP client call": readings
+`[2024326, 2024326, 2024326, 2024326, 2027609]`, one 3,283-byte step after run 152 and four equal
+readings before it. A 16-byte leak per run would show a trend, so this is a single event. The case
+serves on one core, and the peer answers `Connection: close`, so the outbound pool keeps nothing. It is
+the first such failure in the last six nightlies, and it is not reproducible on this Windows host. It
+is in `### Backlog`.
 
 ### Next
 
-Stage 2, the close: the build, the five `autoload` tests by name, and
-`bun nv close --goal left-out-routes`, each red fixed. Expect `site --check stale` to ask for a reread
-and restamp of the editor's pages for `tools:editor/nvs-lsp`, and its `about.md`, after the new
-`changes.json` entry. No existing test is expected to go red.
+Nothing: the goal is reached. The driver runs `rows` and `close` once on `DONE`. No test is expected to
+go red.
 
 ### Backlog
 
@@ -169,3 +178,8 @@ and restamp of the editor's pages for `tools:editor/nvs-lsp`, and its `about.md`
   command table, and a run has no method for it. `check_class_routes` and `check_class_commands`
   already call `crate::test_code::refuse_entry_point` for `#[TestOnly]` code. The same call with
   `env.test_code.contains` would close it, as a new error or as `E1019`'s wider form.
+- macOS nightly: `zero_growth`'s `every_request_kind_grows_nothing` stepped 3,283 bytes once on the
+  HTTP client kind (`crates/nvs-cli/tests/zero_growth.rs:522`, run `50262283050`). If it recurs, take a
+  `blocks` build's report on macOS (`Served::report`), which names the thread and site that grew. The
+  likely cause is a one-time allocation tied to the clock, because the idle clock moves about 60 s for
+  each reading, and this was the twentieth reading of the run.
