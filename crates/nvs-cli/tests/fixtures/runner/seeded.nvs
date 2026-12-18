@@ -48,7 +48,7 @@ final class SeededTest
     #[Test(seed: 43)]
     public function itDrawsADifferentSequenceUnderADifferentSeed(): void
     {
-        Test::assertTrue(SeededTest::drawn() != SeededTest::atSeed42());
+        Test::assertNotSame(SeededTest::drawn(), SeededTest::atSeed42());
     }
 
     #[Test]
@@ -57,6 +57,6 @@ final class SeededTest
         // Not a claim about which sequence -- there is none to name -- but that
         // a test declaring no seed is not quietly handed one. Two independent
         // draws agreeing here would be the CSPRNG failing, not this.
-        Test::assertTrue(SeededTest::drawn() != SeededTest::drawn());
+        Test::assertNotSame(SeededTest::drawn(), SeededTest::drawn());
     }
 }

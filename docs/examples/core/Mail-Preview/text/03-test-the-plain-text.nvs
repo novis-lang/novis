@@ -4,7 +4,6 @@
 
 use Core\Html;
 use Core\Html\Markup;
-use Core\Str;
 use Core\Test;
 
 class Reset
@@ -25,6 +24,6 @@ class ResetTest
         Core\Mail\Preview $mail = Core\Mail::preview(Reset::body($link));
 
         // A mail program that shows only text shows this link.
-        Test::assertTrue(Str::contains($mail->text(), $link));
+        Test::assertContainsText($mail->text(), $link);
     }
 }

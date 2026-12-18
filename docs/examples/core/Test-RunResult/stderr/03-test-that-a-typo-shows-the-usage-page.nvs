@@ -23,7 +23,7 @@ if ((Core\Cli::arguments()[0] ?? '') != '') {
     // `Core\Command::run` writes the usage page to standard error.
     // The page lists each command of the tool.
     Test::assertEquals($run->exitCode(), 2);
-    Test::assertTrue(Core\Str::contains($run->stderr(), 'backup  Copy the database to a safe place'));
+    Test::assertContainsText($run->stderr(), 'backup  Copy the database to a safe place');
     Test::assertEquals($run->stdout(), '');
 
     // All three checks passed, so this prints `a typo shows the usage page`.

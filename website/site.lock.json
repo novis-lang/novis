@@ -1851,7 +1851,7 @@
     "Core\\Mail::preview": "34ec930d664e7332"
   },
   "docs/examples/core/Mail/send/about.md": {
-    "Core\\Mail::send": "adc04fdab2be16c6"
+    "Core\\Mail::send": "e55a2a9812475610"
   },
   "docs/examples/core/Mail-Address/address/about.md": {
     "Core\\Mail\\Address::address": "0b8072bc9496d03a"
@@ -1863,31 +1863,31 @@
     "Core\\Mail\\Address::of": "2bbcb02b2f153b43"
   },
   "docs/examples/core/Mail-Attachment/bytes/about.md": {
-    "Core\\Mail\\Attachment::bytes": "64c285f8bb90d339"
+    "Core\\Mail\\Attachment::bytes": "94d94aea61d779d9"
   },
   "docs/examples/core/Mail-Attachment/fromBytes/about.md": {
-    "Core\\Mail\\Attachment::fromBytes": "a53bc0ebfb5c61c0"
+    "Core\\Mail\\Attachment::fromBytes": "db2be3c4eccc5927"
   },
   "docs/examples/core/Mail-Attachment/fromFile/about.md": {
-    "Core\\Mail\\Attachment::fromFile": "97038d3a47588f76"
+    "Core\\Mail\\Attachment::fromFile": "97b2de3dc070f596"
   },
   "docs/examples/core/Mail-Attachment/inlineBytes/about.md": {
-    "Core\\Mail\\Attachment::inlineBytes": "e10228a4d9313d10"
+    "Core\\Mail\\Attachment::inlineBytes": "cadfe1e5c1986f6c"
   },
   "docs/examples/core/Mail-Attachment/inlineFile/about.md": {
-    "Core\\Mail\\Attachment::inlineFile": "33b5f191ab6e3403"
+    "Core\\Mail\\Attachment::inlineFile": "c175c76b412f590a"
   },
   "docs/examples/core/Mail-Attachment/isInline/about.md": {
-    "Core\\Mail\\Attachment::isInline": "651b560e343541a6"
+    "Core\\Mail\\Attachment::isInline": "48922962f7fdff16"
   },
   "docs/examples/core/Mail-Attachment/name/about.md": {
-    "Core\\Mail\\Attachment::name": "b75cf4734459d1ee"
+    "Core\\Mail\\Attachment::name": "7ea02acf0a49f9c4"
   },
   "docs/examples/core/Mail-Attachment/src/about.md": {
-    "Core\\Mail\\Attachment::src": "7a8ac3cc3cef96ca"
+    "Core\\Mail\\Attachment::src": "65e6a5213d7e605a"
   },
   "docs/examples/core/Mail-Attachment/type/about.md": {
-    "Core\\Mail\\Attachment::type": "4fc1f19347039b19"
+    "Core\\Mail\\Attachment::type": "7a44ecdc321fc320"
   },
   "docs/examples/core/Mail-Message/answers/about.md": {
     "Core\\Mail\\Message::answers": "20b8f4e90fc96ec9"
@@ -1956,7 +1956,7 @@
     "Core\\Mail\\Preview::keptCss": "b3d1059a4a216035"
   },
   "docs/examples/core/Mail-Preview/text/about.md": {
-    "Core\\Mail\\Preview::text": "d206664cdfc52058"
+    "Core\\Mail\\Preview::text": "6afdfff50e28b1b7"
   },
   "docs/examples/core/Mail-Preview/unusedCss/about.md": {
     "Core\\Mail\\Preview::unusedCss": "333b858733eec705"
@@ -3204,7 +3204,7 @@
     "Core\\Task\\Channel::send": "71120c3a6cf4cde1"
   },
   "docs/examples/core/Test/advance/about.md": {
-    "Core\\Test::advance": "0aa32006276dea9a"
+    "Core\\Test::advance": "9efdc489c4955438"
   },
   "docs/examples/core/Test/answerCli/about.md": {
     "Core\\Test::answerCli": "e252c3204b2939d4"
@@ -3213,7 +3213,7 @@
     "Core\\Test::answerHttp": "53b3d510019702bd"
   },
   "docs/examples/core/Test/answerMail/about.md": {
-    "Core\\Test::answerMail": "f748cf0f74b0e573"
+    "Core\\Test::answerMail": "3a9b92828a6ac08e"
   },
   "docs/examples/core/Test/answerProcess/about.md": {
     "Core\\Test::answerProcess": "dcfb2e0d24e81ace"
@@ -3300,10 +3300,10 @@
     "Core\\Test::double": "93d1ee90edb2d851"
   },
   "docs/examples/core/Test/expectFailure/about.md": {
-    "Core\\Test::expectFailure": "23c3a5f52e6f74b6"
+    "Core\\Test::expectFailure": "9b304e9c81cb92af"
   },
   "docs/examples/core/Test/logs/about.md": {
-    "Core\\Test::logs": "3d397e2d62a75721"
+    "Core\\Test::logs": "ef02ccc6276f5334"
   },
   "docs/examples/core/Test/partial/about.md": {
     "Core\\Test::partial": "7c5cdee421a0ec06"
@@ -3315,16 +3315,16 @@
     "Core\\Test::request": "7b8df3c4909a8c9e"
   },
   "docs/examples/core/Test/run/about.md": {
-    "Core\\Test::run": "478c363301018070"
+    "Core\\Test::run": "b022e3d9abdb2056"
   },
   "docs/examples/core/Test/sentCli/about.md": {
-    "Core\\Test::sentCli": "4e64d880db9a08b1"
+    "Core\\Test::sentCli": "a5eb9aedd486eb32"
   },
   "docs/examples/core/Test/sentHttp/about.md": {
     "Core\\Test::sentHttp": "9ed3c203cc678e90"
   },
   "docs/examples/core/Test/sentMail/about.md": {
-    "Core\\Test::sentMail": "92e5b564c486f2f8"
+    "Core\\Test::sentMail": "d4dd5e37edb007e6"
   },
   "docs/examples/core/Test/sentSocket/about.md": {
     "Core\\Test::sentSocket": "83d3660a70c30e64"
@@ -3336,13 +3336,13 @@
     "Core\\Test::tlsSession": "34cf03e184034db8"
   },
   "docs/examples/core/Test-LogRecord/fields/about.md": {
-    "Core\\Test\\LogRecord::fields": "cfefe8ca490a66c5"
+    "Core\\Test\\LogRecord::fields": "977fba312e73421f"
   },
   "docs/examples/core/Test-LogRecord/level/about.md": {
-    "Core\\Test\\LogRecord::level": "435ffe0ac1d4e723"
+    "Core\\Test\\LogRecord::level": "dabcd9af2757ff9e"
   },
   "docs/examples/core/Test-LogRecord/message/about.md": {
-    "Core\\Test\\LogRecord::message": "726d1e6021c493b8"
+    "Core\\Test\\LogRecord::message": "d4c1c74d1b7db59b"
   },
   "docs/examples/core/Test-Outcome/attempt/about.md": {
     "Core\\Test\\Outcome::attempt": "98e2f2692cedc276"
@@ -3354,7 +3354,7 @@
     "Core\\Test\\Outcome::failures": "638bca6157560177"
   },
   "docs/examples/core/Test-Outcome/hasPassed/about.md": {
-    "Core\\Test\\Outcome::hasPassed": "7c5f7fe74d486a0a"
+    "Core\\Test\\Outcome::hasPassed": "b1dbc35e62aff0bc"
   },
   "docs/examples/core/Test-Outcome/name/about.md": {
     "Core\\Test\\Outcome::name": "da1191f08543e43c"
@@ -3363,7 +3363,7 @@
     "Core\\Test\\PushedJob::arguments": "5986e0b1db946c9a"
   },
   "docs/examples/core/Test-PushedJob/id/about.md": {
-    "Core\\Test\\PushedJob::id": "efcdc43e96f09241"
+    "Core\\Test\\PushedJob::id": "ff54f01ec98e314b"
   },
   "docs/examples/core/Test-PushedJob/key/about.md": {
     "Core\\Test\\PushedJob::key": "08bff58847e3bbe0"
@@ -3411,16 +3411,16 @@
     "Core\\Test\\Response::status": "c22bd91ea9d6ee8a"
   },
   "docs/examples/core/Test-RunResult/bytes/about.md": {
-    "Core\\Test\\RunResult::bytes": "0f5062b3450662f6"
+    "Core\\Test\\RunResult::bytes": "868b0df1a0281093"
   },
   "docs/examples/core/Test-RunResult/exitCode/about.md": {
-    "Core\\Test\\RunResult::exitCode": "82ac91142f787133"
+    "Core\\Test\\RunResult::exitCode": "35552dc1a20ae9d8"
   },
   "docs/examples/core/Test-RunResult/stderr/about.md": {
-    "Core\\Test\\RunResult::stderr": "65485d1705c38cef"
+    "Core\\Test\\RunResult::stderr": "29e0ccd5dae7717f"
   },
   "docs/examples/core/Test-RunResult/stdout/about.md": {
-    "Core\\Test\\RunResult::stdout": "aadba4a3429ec9eb"
+    "Core\\Test\\RunResult::stdout": "3022cc51c0a4b79f"
   },
   "docs/examples/core/Test-SentCommand/argv/about.md": {
     "Core\\Test\\SentCommand::argv": "ccf1f3b250f27e05"
@@ -3429,52 +3429,52 @@
     "Core\\Test\\SentCommand::path": "5880bed2cff9166c"
   },
   "docs/examples/core/Test-SentMail/attachments/about.md": {
-    "Core\\Test\\SentMail::attachments": "007e79d403772e76"
+    "Core\\Test\\SentMail::attachments": "02a7e6261fabb32c"
   },
   "docs/examples/core/Test-SentMail/bcc/about.md": {
-    "Core\\Test\\SentMail::bcc": "918b9e1d454bb063"
+    "Core\\Test\\SentMail::bcc": "e4b43b58747ec726"
   },
   "docs/examples/core/Test-SentMail/bounceTag/about.md": {
-    "Core\\Test\\SentMail::bounceTag": "29f40add512b15e8"
+    "Core\\Test\\SentMail::bounceTag": "d61191b38a9ff137"
   },
   "docs/examples/core/Test-SentMail/cc/about.md": {
-    "Core\\Test\\SentMail::cc": "029e60399b6f61a3"
+    "Core\\Test\\SentMail::cc": "408c09bebd2281c3"
   },
   "docs/examples/core/Test-SentMail/endpoint/about.md": {
-    "Core\\Test\\SentMail::endpoint": "a2de78b6804c689b"
+    "Core\\Test\\SentMail::endpoint": "539eda63064b18ea"
   },
   "docs/examples/core/Test-SentMail/fromName/about.md": {
-    "Core\\Test\\SentMail::fromName": "7875c72797d0973e"
+    "Core\\Test\\SentMail::fromName": "33d406c633d130c9"
   },
   "docs/examples/core/Test-SentMail/html/about.md": {
-    "Core\\Test\\SentMail::html": "58d854e301f84c25"
+    "Core\\Test\\SentMail::html": "61cb0a4c271c6e84"
   },
   "docs/examples/core/Test-SentMail/inReplyTo/about.md": {
-    "Core\\Test\\SentMail::inReplyTo": "6cd986a4bf8d90cb"
+    "Core\\Test\\SentMail::inReplyTo": "0d6017d65c52a892"
   },
   "docs/examples/core/Test-SentMail/isAutoSubmitted/about.md": {
-    "Core\\Test\\SentMail::isAutoSubmitted": "dec022f722a5a69a"
+    "Core\\Test\\SentMail::isAutoSubmitted": "644b3791fdfb9efd"
   },
   "docs/examples/core/Test-SentMail/messageId/about.md": {
-    "Core\\Test\\SentMail::messageId": "52fe5bdec4a67f6c"
+    "Core\\Test\\SentMail::messageId": "562eca78d3e36ea7"
   },
   "docs/examples/core/Test-SentMail/references/about.md": {
-    "Core\\Test\\SentMail::references": "9e8a1e7617ab7124"
+    "Core\\Test\\SentMail::references": "07a378760614c5e3"
   },
   "docs/examples/core/Test-SentMail/replyTo/about.md": {
-    "Core\\Test\\SentMail::replyTo": "e12bb05330881aa1"
+    "Core\\Test\\SentMail::replyTo": "51d9383b8766543b"
   },
   "docs/examples/core/Test-SentMail/subject/about.md": {
-    "Core\\Test\\SentMail::subject": "ff53bc0c4cde8312"
+    "Core\\Test\\SentMail::subject": "54dca3ac0db49b0d"
   },
   "docs/examples/core/Test-SentMail/text/about.md": {
-    "Core\\Test\\SentMail::text": "f9bdf7ec33d6fbcd"
+    "Core\\Test\\SentMail::text": "1e29840cd7454339"
   },
   "docs/examples/core/Test-SentMail/to/about.md": {
-    "Core\\Test\\SentMail::to": "b5c988e3d5ba6da5"
+    "Core\\Test\\SentMail::to": "40c94ce61ae2391b"
   },
   "docs/examples/core/Test-SentMail/unsubscribe/about.md": {
-    "Core\\Test\\SentMail::unsubscribe": "87bc92eafa8009fb"
+    "Core\\Test\\SentMail::unsubscribe": "ab9414e98a487e75"
   },
   "docs/examples/core/Test-SentRequest/body/about.md": {
     "Core\\Test\\SentRequest::body": "28ab5dbb28dc147c"
@@ -3492,10 +3492,10 @@
     "Core\\Test\\Summary::class": "dc6b97766bf1290c"
   },
   "docs/examples/core/Test-Summary/failed/about.md": {
-    "Core\\Test\\Summary::failed": "c84397fe7f4f7925"
+    "Core\\Test\\Summary::failed": "a30822d47492bc28"
   },
   "docs/examples/core/Test-Summary/failedTests/about.md": {
-    "Core\\Test\\Summary::failedTests": "8478758da0c7f6e4"
+    "Core\\Test\\Summary::failedTests": "7884c13f74ce9afc"
   },
   "docs/examples/core/Test-Summary/flaky/about.md": {
     "Core\\Test\\Summary::flaky": "b001053c37f16570"
@@ -3504,7 +3504,7 @@
     "Core\\Test\\Summary::passed": "b05c58e37edeaf18"
   },
   "docs/examples/core/Test-Summary/skipped/about.md": {
-    "Core\\Test\\Summary::skipped": "4c35b4abd26e4f6c"
+    "Core\\Test\\Summary::skipped": "fa3a295fb2650547"
   },
   "docs/examples/core/Time/monotonic/about.md": {
     "Core\\Time::monotonic": "087d9b878721af86"
@@ -4422,25 +4422,25 @@
     "lang:testing/bench-and-nvs-test-bench": "67634e744bdc8636"
   },
   "docs/examples/lang/testing/core-test-fixture-built-once-injected-by-type/about.md": {
-    "lang:testing/core-test-fixture-built-once-injected-by-type": "9a80cf5952dd9c6d"
+    "lang:testing/core-test-fixture-built-once-injected-by-type": "beaa8426ebb48e5a"
   },
   "docs/examples/lang/testing/core-test-property-generated-inputs/about.md": {
-    "lang:testing/core-test-property-generated-inputs": "d23cc6df37477a30"
+    "lang:testing/core-test-property-generated-inputs": "2ccd8b94d76eca14"
   },
   "docs/examples/lang/testing/core-test-testwith-data-rows/about.md": {
-    "lang:testing/core-test-testwith-data-rows": "ad0f6ba3633c895e"
+    "lang:testing/core-test-testwith-data-rows": "d0c53b1e9d125928"
   },
   "docs/examples/lang/testing/every-test-is-its-own-isolate-and-the-constructor-is-setup/about.md": {
     "lang:testing/every-test-is-its-own-isolate-and-the-constructor-is-setup": "059607c09fd37c55"
   },
   "docs/examples/lang/testing/hooks-beforeclass-afterclass-and-aftereachtest/about.md": {
-    "lang:testing/hooks-beforeclass-afterclass-and-aftereachtest": "82fd86d65fdec82f"
+    "lang:testing/hooks-beforeclass-afterclass-and-aftereachtest": "eb3c5bc27caf65a8"
   },
   "docs/examples/lang/testing/running-tests-nvs-test/about.md": {
-    "lang:testing/running-tests-nvs-test": "20d4fb595a532466"
+    "lang:testing/running-tests-nvs-test": "f5c9ef5174a2467f"
   },
   "docs/examples/lang/testing/test-options/about.md": {
-    "lang:testing/test-options": "4d00d1a295c9d8b4"
+    "lang:testing/test-options": "c3c8b3ec45adcaec"
   },
   "docs/examples/lang/testing/testonly-code-that-only-tests-can-use/about.md": {
     "lang:testing/testonly-code-that-only-tests-can-use": "9ebde2a15204ca76"
@@ -4947,25 +4947,25 @@
     "Novis\\Spreadsheet\\Written::constructor": "a9a2a7886dee50cf"
   },
   "docs/examples/package/Novis-Rest-AuthorizationCode/about.md": {
-    "Novis\\Rest\\AuthorizationCode": "aade07b4426679d6"
+    "Novis\\Rest\\AuthorizationCode": "656a8fd7c01e4ebf"
   },
   "docs/examples/package/Novis-Rest-Client/about.md": {
-    "Novis\\Rest\\Client": "bd41174d14b339b1"
+    "Novis\\Rest\\Client": "430e470a94417ea0"
   },
   "docs/examples/package/Novis-Rest-ClientCredentials/about.md": {
-    "Novis\\Rest\\ClientCredentials": "b0b88fb50d09279b"
+    "Novis\\Rest\\ClientCredentials": "466618b89859436d"
   },
   "docs/examples/package/Novis-Rest-Discovery/about.md": {
     "Novis\\Rest\\Discovery": "c384af7f2b3f3eae"
   },
   "docs/examples/package/Novis-Rest-DPoP/about.md": {
-    "Novis\\Rest\\DPoP": "fde26e7176937b0e"
+    "Novis\\Rest\\DPoP": "366709cb9e188dce"
   },
   "docs/examples/package/Novis-Rest-Session/about.md": {
     "Novis\\Rest\\Session": "3f679d17cc9fa297"
   },
   "docs/examples/package/Novis-Rest-Token/about.md": {
-    "Novis\\Rest\\Token": "008e114c586cba49"
+    "Novis\\Rest\\Token": "3fe0f66ee3fb720d"
   },
   "docs/examples/tools/agents/a-worked-session/about.md": {
     "tools:agents/a-worked-session": "b74f021c11b75b1d"
@@ -5052,7 +5052,7 @@
     "tools:cli/nvs-test": "a0bb055b72a8ed28"
   },
   "docs/examples/tools/cli/nvs-test-mutate/about.md": {
-    "tools:cli/nvs-test-mutate": "0259621bd0cc6ac4"
+    "tools:cli/nvs-test-mutate": "ae768f1257abdee9"
   },
   "docs/examples/tools/cli/nvs-update-check/about.md": {
     "tools:cli/nvs-update-check": "32d96b3c777cd5b6"
@@ -5556,7 +5556,7 @@
     "Stringable": "fc040ec30508e2ce"
   },
   "docs/examples/types/Test-Failure/about.md": {
-    "Core\\Test\\Failure": "9f5a29f4778be04d"
+    "Core\\Test\\Failure": "0cb3aafab2c6451f"
   },
   "docs/examples/types/Throwable/about.md": {
     "Throwable": "394c224abda22158"
@@ -5601,19 +5601,19 @@
   },
   "guides/how-to-use/sending-mail.mdx": {
     "Core\\Mail::preview": "9cbfa28c0be8a922",
-    "Core\\Mail::send": "11aebedeac1909ed",
+    "Core\\Mail::send": "6a11e52fac47e978",
     "Core\\Mail\\Address::of": "23ef1b8eed037377",
-    "Core\\Mail\\Attachment::fromBytes": "394bfd08340ab7df",
-    "Core\\Mail\\Attachment::fromFile": "6d36b14e34ba1d3b",
-    "Core\\Mail\\Attachment::inlineFile": "6312d4b75c7042aa",
-    "Core\\Mail\\Attachment::src": "deab56b34ccbfaf9",
+    "Core\\Mail\\Attachment::fromBytes": "19f004d8e592bb3e",
+    "Core\\Mail\\Attachment::fromFile": "610e3a0fb0d6d355",
+    "Core\\Mail\\Attachment::inlineFile": "87ce9639224fb64d",
+    "Core\\Mail\\Attachment::src": "3b60a187af6dcb81",
     "Core\\Mail\\Preview::html": "3684792f9adcf9b9",
     "Core\\Mail\\Preview::keptCss": "537cd22d346181be",
     "Core\\Mail\\Preview::unusedCss": "07d1c16129bee713",
     "Core\\Mail\\SendError": "524ce459cd6fd19c",
     "Core\\Mail\\SendError::Kind": "7e57938d36304910",
-    "Core\\Test::answerMail": "591dfa46b3b60dc7",
-    "Core\\Test::sentMail": "aa0753226043c48d"
+    "Core\\Test::answerMail": "6b75cdb694fabe17",
+    "Core\\Test::sentMail": "113faa1dc96c7c15"
   },
   "guides/how-to-use/transferring-files.mdx": {
     "Core\\FileTransfer::open": "3baf04ea038b7067",
@@ -7388,7 +7388,7 @@
     "Core\\Mail::preview": "e7cf9d6315b489d2"
   },
   "help:Core\\Mail::send": {
-    "Core\\Mail::send": "34e20b0ec198c461"
+    "Core\\Mail::send": "42fbdf45091be7aa"
   },
   "help:Core\\Mail\\Address::address": {
     "Core\\Mail\\Address::address": "b3a613ed1c41bcac"
@@ -7400,31 +7400,31 @@
     "Core\\Mail\\Address::of": "37f8cd85d23c4468"
   },
   "help:Core\\Mail\\Attachment::bytes": {
-    "Core\\Mail\\Attachment::bytes": "9238ef48a9e7052a"
+    "Core\\Mail\\Attachment::bytes": "298e213e259187b3"
   },
   "help:Core\\Mail\\Attachment::fromBytes": {
-    "Core\\Mail\\Attachment::fromBytes": "a3610b11b152d53d"
+    "Core\\Mail\\Attachment::fromBytes": "1f9fbc88102ea012"
   },
   "help:Core\\Mail\\Attachment::fromFile": {
-    "Core\\Mail\\Attachment::fromFile": "82075dc274520159"
+    "Core\\Mail\\Attachment::fromFile": "fe2a9021944ef2f8"
   },
   "help:Core\\Mail\\Attachment::inlineBytes": {
-    "Core\\Mail\\Attachment::inlineBytes": "91d9e14f80c2a6e8"
+    "Core\\Mail\\Attachment::inlineBytes": "732e10b94a17cf60"
   },
   "help:Core\\Mail\\Attachment::inlineFile": {
-    "Core\\Mail\\Attachment::inlineFile": "b1dbae98468acfca"
+    "Core\\Mail\\Attachment::inlineFile": "0ce634e7303a52ea"
   },
   "help:Core\\Mail\\Attachment::isInline": {
-    "Core\\Mail\\Attachment::isInline": "324e35094f97aa10"
+    "Core\\Mail\\Attachment::isInline": "b9210344a91b0c91"
   },
   "help:Core\\Mail\\Attachment::name": {
-    "Core\\Mail\\Attachment::name": "c69ad084480394a9"
+    "Core\\Mail\\Attachment::name": "538c166fdad153a9"
   },
   "help:Core\\Mail\\Attachment::src": {
-    "Core\\Mail\\Attachment::src": "2f76fe9b67e8bf5e"
+    "Core\\Mail\\Attachment::src": "cc2a96b14143b024"
   },
   "help:Core\\Mail\\Attachment::type": {
-    "Core\\Mail\\Attachment::type": "a3494167969c38ce"
+    "Core\\Mail\\Attachment::type": "fa1ad92650a29c30"
   },
   "help:Core\\Mail\\Message::answers": {
     "Core\\Mail\\Message::answers": "e1de27f65e916e8c"
@@ -7496,7 +7496,7 @@
     "Core\\Mail\\Preview::keptCss": "1a64768c010328db"
   },
   "help:Core\\Mail\\Preview::text": {
-    "Core\\Mail\\Preview::text": "89fad7f0c6ba2360"
+    "Core\\Mail\\Preview::text": "037d6c732aed4d0b"
   },
   "help:Core\\Mail\\Preview::unusedCss": {
     "Core\\Mail\\Preview::unusedCss": "85b6d51c945aa446"
@@ -8798,7 +8798,7 @@
     "Core\\Task\\Channel::send": "93e3f918b87a0cf8"
   },
   "help:Core\\Test::advance": {
-    "Core\\Test::advance": "1eccbefd8199aeeb"
+    "Core\\Test::advance": "8053501ec4b84a83"
   },
   "help:Core\\Test::answerCli": {
     "Core\\Test::answerCli": "47f06ab4d1648be8"
@@ -8807,7 +8807,7 @@
     "Core\\Test::answerHttp": "167f12967f0ab0e2"
   },
   "help:Core\\Test::answerMail": {
-    "Core\\Test::answerMail": "55c463c7d3c46905"
+    "Core\\Test::answerMail": "635650af1465e5f7"
   },
   "help:Core\\Test::answerProcess": {
     "Core\\Test::answerProcess": "572f14f433eb3451"
@@ -8894,10 +8894,10 @@
     "Core\\Test::double": "6053be8b444979ff"
   },
   "help:Core\\Test::expectFailure": {
-    "Core\\Test::expectFailure": "e11f3520244ef3de"
+    "Core\\Test::expectFailure": "22aa93a565b57ce2"
   },
   "help:Core\\Test::logs": {
-    "Core\\Test::logs": "7f1822046b4162d1"
+    "Core\\Test::logs": "303c30de94b352fc"
   },
   "help:Core\\Test::partial": {
     "Core\\Test::partial": "27c0af3d605b243b"
@@ -8909,16 +8909,16 @@
     "Core\\Test::request": "a0bf9a9c7ccf4253"
   },
   "help:Core\\Test::run": {
-    "Core\\Test::run": "0d96274e79359703"
+    "Core\\Test::run": "352091f77fdf3a68"
   },
   "help:Core\\Test::sentCli": {
-    "Core\\Test::sentCli": "e0cf36f3e030f089"
+    "Core\\Test::sentCli": "b09263952715d92a"
   },
   "help:Core\\Test::sentHttp": {
     "Core\\Test::sentHttp": "bf7b56c93d5214cd"
   },
   "help:Core\\Test::sentMail": {
-    "Core\\Test::sentMail": "7ae2357cddf3a812"
+    "Core\\Test::sentMail": "184056c25094cbb5"
   },
   "help:Core\\Test::sentSocket": {
     "Core\\Test::sentSocket": "049bc7ce28b3aace"
@@ -8930,16 +8930,16 @@
     "Core\\Test::tlsSession": "9ed39b85990bd206"
   },
   "help:Core\\Test\\Failure": {
-    "Core\\Test\\Failure": "2ec50c5b87f7f8f6"
+    "Core\\Test\\Failure": "2e8df080c7bf529b"
   },
   "help:Core\\Test\\LogRecord::fields": {
-    "Core\\Test\\LogRecord::fields": "6e0ed3dfba5cc9d7"
+    "Core\\Test\\LogRecord::fields": "5a59c29974f67801"
   },
   "help:Core\\Test\\LogRecord::level": {
-    "Core\\Test\\LogRecord::level": "936bf41bf4d0c9c2"
+    "Core\\Test\\LogRecord::level": "d212074fd3e4b4f7"
   },
   "help:Core\\Test\\LogRecord::message": {
-    "Core\\Test\\LogRecord::message": "1fb13fa6cfe42e32"
+    "Core\\Test\\LogRecord::message": "f2def613e3534b6f"
   },
   "help:Core\\Test\\Outcome::attempt": {
     "Core\\Test\\Outcome::attempt": "65f47695d710a1bc"
@@ -8951,7 +8951,7 @@
     "Core\\Test\\Outcome::failures": "ead670742df04b93"
   },
   "help:Core\\Test\\Outcome::hasPassed": {
-    "Core\\Test\\Outcome::hasPassed": "56f5e00281128c82"
+    "Core\\Test\\Outcome::hasPassed": "09dd2b09f5c3a53c"
   },
   "help:Core\\Test\\Outcome::name": {
     "Core\\Test\\Outcome::name": "270c8a0301c59fc7"
@@ -8960,7 +8960,7 @@
     "Core\\Test\\PushedJob::arguments": "0e28324a92483263"
   },
   "help:Core\\Test\\PushedJob::id": {
-    "Core\\Test\\PushedJob::id": "d392d38aa791a560"
+    "Core\\Test\\PushedJob::id": "6ca8985fe865afe1"
   },
   "help:Core\\Test\\PushedJob::key": {
     "Core\\Test\\PushedJob::key": "3f69d87c241ede5c"
@@ -9008,16 +9008,16 @@
     "Core\\Test\\Response::status": "88089d2ce7ecfb2b"
   },
   "help:Core\\Test\\RunResult::bytes": {
-    "Core\\Test\\RunResult::bytes": "0d7d823431d6be2d"
+    "Core\\Test\\RunResult::bytes": "2af2d5d64d2bc9b8"
   },
   "help:Core\\Test\\RunResult::exitCode": {
-    "Core\\Test\\RunResult::exitCode": "25522a0b7a3506c8"
+    "Core\\Test\\RunResult::exitCode": "a7b26fbcc1da2312"
   },
   "help:Core\\Test\\RunResult::stderr": {
-    "Core\\Test\\RunResult::stderr": "75943224a5c111c4"
+    "Core\\Test\\RunResult::stderr": "ae7457bdce95425b"
   },
   "help:Core\\Test\\RunResult::stdout": {
-    "Core\\Test\\RunResult::stdout": "82fcb42cea4ce387"
+    "Core\\Test\\RunResult::stdout": "4e72330f4cab29d2"
   },
   "help:Core\\Test\\SentCommand::argv": {
     "Core\\Test\\SentCommand::argv": "a388e7f3f004c46b"
@@ -9026,52 +9026,52 @@
     "Core\\Test\\SentCommand::path": "a85c7d70d6dce6cb"
   },
   "help:Core\\Test\\SentMail::attachments": {
-    "Core\\Test\\SentMail::attachments": "7c0b4fc02812d843"
+    "Core\\Test\\SentMail::attachments": "6d26e5a2f7eb9d75"
   },
   "help:Core\\Test\\SentMail::bcc": {
-    "Core\\Test\\SentMail::bcc": "bfd85cef1e26cc91"
+    "Core\\Test\\SentMail::bcc": "9a9d85232c601918"
   },
   "help:Core\\Test\\SentMail::bounceTag": {
-    "Core\\Test\\SentMail::bounceTag": "bcd20115aa1a5eec"
+    "Core\\Test\\SentMail::bounceTag": "ea855b1041a3bc83"
   },
   "help:Core\\Test\\SentMail::cc": {
-    "Core\\Test\\SentMail::cc": "102ba2fd4e31b195"
+    "Core\\Test\\SentMail::cc": "c809ec9ba7065d14"
   },
   "help:Core\\Test\\SentMail::endpoint": {
-    "Core\\Test\\SentMail::endpoint": "7f10b20e36b612bb"
+    "Core\\Test\\SentMail::endpoint": "8f9c6127fc1c1cf4"
   },
   "help:Core\\Test\\SentMail::fromName": {
-    "Core\\Test\\SentMail::fromName": "b059073e85d8e692"
+    "Core\\Test\\SentMail::fromName": "e59710dc1902e32b"
   },
   "help:Core\\Test\\SentMail::html": {
-    "Core\\Test\\SentMail::html": "048d517582da5a0f"
+    "Core\\Test\\SentMail::html": "e0b2a8eac01fb2a4"
   },
   "help:Core\\Test\\SentMail::inReplyTo": {
-    "Core\\Test\\SentMail::inReplyTo": "3f7a9a56ae5e7507"
+    "Core\\Test\\SentMail::inReplyTo": "4244809e9c44730f"
   },
   "help:Core\\Test\\SentMail::isAutoSubmitted": {
-    "Core\\Test\\SentMail::isAutoSubmitted": "441fec398c3c427e"
+    "Core\\Test\\SentMail::isAutoSubmitted": "a2bad76dd5991251"
   },
   "help:Core\\Test\\SentMail::messageId": {
-    "Core\\Test\\SentMail::messageId": "f42c2f84807dc539"
+    "Core\\Test\\SentMail::messageId": "b915b24a716f7a78"
   },
   "help:Core\\Test\\SentMail::references": {
-    "Core\\Test\\SentMail::references": "bfcf03755e9e96e6"
+    "Core\\Test\\SentMail::references": "58dd7ab7979e0d5b"
   },
   "help:Core\\Test\\SentMail::replyTo": {
-    "Core\\Test\\SentMail::replyTo": "acc338ea959775fb"
+    "Core\\Test\\SentMail::replyTo": "d56358e1f82cc873"
   },
   "help:Core\\Test\\SentMail::subject": {
-    "Core\\Test\\SentMail::subject": "46ea7c4db934fd6e"
+    "Core\\Test\\SentMail::subject": "8a2a96e675b51ccb"
   },
   "help:Core\\Test\\SentMail::text": {
-    "Core\\Test\\SentMail::text": "ef2cc30bfd1e0726"
+    "Core\\Test\\SentMail::text": "ad18ad9a7dfd127d"
   },
   "help:Core\\Test\\SentMail::to": {
-    "Core\\Test\\SentMail::to": "66cb138d3338a865"
+    "Core\\Test\\SentMail::to": "a80b3a3319515b4b"
   },
   "help:Core\\Test\\SentMail::unsubscribe": {
-    "Core\\Test\\SentMail::unsubscribe": "dad4060de664864c"
+    "Core\\Test\\SentMail::unsubscribe": "bb9a78c537dd39b4"
   },
   "help:Core\\Test\\SentRequest::body": {
     "Core\\Test\\SentRequest::body": "354aab236743f35e"
@@ -9089,10 +9089,10 @@
     "Core\\Test\\Summary::class": "ab3c22ebada4aeae"
   },
   "help:Core\\Test\\Summary::failed": {
-    "Core\\Test\\Summary::failed": "3d7ce011e4c8543c"
+    "Core\\Test\\Summary::failed": "cdb08255fdbfb91f"
   },
   "help:Core\\Test\\Summary::failedTests": {
-    "Core\\Test\\Summary::failedTests": "789706259384880b"
+    "Core\\Test\\Summary::failedTests": "b1dd5c5ae04a3cde"
   },
   "help:Core\\Test\\Summary::flaky": {
     "Core\\Test\\Summary::flaky": "ef523749fc36d847"
@@ -9101,7 +9101,7 @@
     "Core\\Test\\Summary::passed": "534b23ca595de54c"
   },
   "help:Core\\Test\\Summary::skipped": {
-    "Core\\Test\\Summary::skipped": "e134fbb2a957f13c"
+    "Core\\Test\\Summary::skipped": "435c30868c298338"
   },
   "help:Core\\Time::monotonic": {
     "Core\\Time::monotonic": "d7a77fa4f9620265"
@@ -10241,25 +10241,25 @@
     "Novis\\Pdf\\Rendered::constructor": "68494a315d4ef717"
   },
   "help:Novis\\Rest\\AuthorizationCode": {
-    "Novis\\Rest\\AuthorizationCode": "9c4d5ec3aa8e867d"
+    "Novis\\Rest\\AuthorizationCode": "2d2470288d104b2f"
   },
   "help:Novis\\Rest\\Client": {
-    "Novis\\Rest\\Client": "b0359b2fd1d35394"
+    "Novis\\Rest\\Client": "96cef1c69973a64e"
   },
   "help:Novis\\Rest\\ClientCredentials": {
-    "Novis\\Rest\\ClientCredentials": "50dae3b1444f3a2f"
+    "Novis\\Rest\\ClientCredentials": "66bfc988b183d74d"
   },
   "help:Novis\\Rest\\Discovery": {
     "Novis\\Rest\\Discovery": "19a3a749caf74c06"
   },
   "help:Novis\\Rest\\DPoP": {
-    "Novis\\Rest\\DPoP": "e9d796a8d6d4a019"
+    "Novis\\Rest\\DPoP": "0a9f7ef45c991ea3"
   },
   "help:Novis\\Rest\\Session": {
     "Novis\\Rest\\Session": "9c58b357fae01c3b"
   },
   "help:Novis\\Rest\\Token": {
-    "Novis\\Rest\\Token": "3746ce1b94df0ad1"
+    "Novis\\Rest\\Token": "625b37766f522570"
   },
   "help:Novis\\Spreadsheet\\Cell::constructor": {
     "Novis\\Spreadsheet\\Cell::constructor": "626681d43539732c"
@@ -10595,7 +10595,7 @@
     "tools:cli/nvs-test": "b394ca30f46890c7"
   },
   "help:tools:cli/nvs-test-mutate": {
-    "tools:cli/nvs-test-mutate": "a44e3b9b04aa9b93"
+    "tools:cli/nvs-test-mutate": "2d1317e8fe75e494"
   },
   "help:tools:cli/nvs-update-check": {
     "tools:cli/nvs-update-check": "a4f9680ecedef881"
@@ -10930,7 +10930,7 @@
     "lang:statements/switch": "8e6341e442366194"
   },
   "syntax/errors/assert-and-dump.mdx": {
-    "Core\\Test\\Failure": "5c606b600288e366",
+    "Core\\Test\\Failure": "ee48ddc2ff194fb0",
     "lang:errors/assertion-failures": "cd75eac925819327",
     "lang:errors/inspecting-a-value": "8b2297034d68105c"
   },
@@ -11026,18 +11026,18 @@
   },
   "syntax/testing/fixtures-and-assertions.mdx": {
     "lang:testing/assertions": "2be6cb6d1beae686",
-    "lang:testing/core-test-fixture-built-once-injected-by-type": "f27fceae303a8263",
-    "lang:testing/core-test-property-generated-inputs": "ac1715e807062536",
-    "lang:testing/core-test-testwith-data-rows": "25f00bb18f049d76",
-    "lang:testing/hooks-beforeclass-afterclass-and-aftereachtest": "49a9e27ffde7d5cf",
+    "lang:testing/core-test-fixture-built-once-injected-by-type": "f8ca7692469307bf",
+    "lang:testing/core-test-property-generated-inputs": "23944e49cc21e6ee",
+    "lang:testing/core-test-testwith-data-rows": "0f0385ceeaf21c2c",
+    "lang:testing/hooks-beforeclass-afterclass-and-aftereachtest": "9582fa16557f851b",
     "lang:testing/testonly-code-that-only-tests-can-use": "6d79daaf472a1200"
   },
   "syntax/testing/writing-tests.mdx": {
     "lang:testing/a-test-is-a-method-marked-test": "368f1a80f39ee11b",
     "lang:testing/bench-and-nvs-test-bench": "4b3641e1d87c8754",
     "lang:testing/every-test-is-its-own-isolate-and-the-constructor-is-setup": "7dc527d1065301c7",
-    "lang:testing/running-tests-nvs-test": "1d8ac6baee34806c",
-    "lang:testing/test-options": "00bf91414a4976ef"
+    "lang:testing/running-tests-nvs-test": "6b850355b6c426ef",
+    "lang:testing/test-options": "535eb354d48d4dfd"
   },
   "syntax/values/arrays.mdx": {
     "lang:expressions/arrays-in-expressions": "e246ed6ffa3f0504",
@@ -11200,10 +11200,10 @@
   "tools/test-runner/index.mdx": {
     "lang:testing/a-test-is-a-method-marked-test": "368f1a80f39ee11b",
     "lang:testing/bench-and-nvs-test-bench": "4b3641e1d87c8754",
-    "lang:testing/core-test-property-generated-inputs": "ac1715e807062536",
-    "lang:testing/running-tests-nvs-test": "1d8ac6baee34806c",
-    "lang:testing/test-options": "00bf91414a4976ef",
+    "lang:testing/core-test-property-generated-inputs": "23944e49cc21e6ee",
+    "lang:testing/running-tests-nvs-test": "6b850355b6c426ef",
+    "lang:testing/test-options": "535eb354d48d4dfd",
     "tools:cli/nvs-test": "0c99c46c92236ffb",
-    "tools:cli/nvs-test-mutate": "d9ceecb30e34ccc7"
+    "tools:cli/nvs-test-mutate": "2954fde4ea2a3022"
   }
 }

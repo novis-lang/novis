@@ -47,7 +47,7 @@ Test::assertThrows(
     LogicError::class,
 );
 int $after = Time::now()->toEpochSeconds();
-Test::assertTrue($after - $before < 60);
+Test::assertLessThan($after - $before, 60);
 echo "the host clock is unmoved\n";
 --EXPECT--
 Core\Test::assertCompletes(): this test declared no `at:`, so it has no fixed clock to spend `within` against

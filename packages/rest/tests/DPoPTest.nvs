@@ -27,17 +27,17 @@ final class DPoPTest
         array<mixed> $header = DPoPTest::part($proof, 0);
         Test::assertSame($header['typ'] as string, 'dpop+jwt');
         Test::assertSame($header['alg'] as string, 'ES256');
-        Test::assertTrue($header['jwk'] != null);
+        Test::assertNotNull($header['jwk']);
 
         array<mixed> $claims = DPoPTest::part($proof, 1);
         Test::assertSame($claims['htm'] as string, 'GET');
         Test::assertSame($claims['htu'] as string, 'https://api.example.com/orders');
         Test::assertSame($claims['ath'] as string, Encoding::toBase64Url(Hash::of('at-12', Hash::Digest::Sha256)));
-        Test::assertTrue(!Arr::hasKey($claims, 'nonce'));
+        Test::assertFalse(Arr::hasKey($claims, 'nonce'));
 
         // Every proof has its own `jti`.
         array<mixed> $again = DPoPTest::part($dpop->proof(Method::Get, 'https://api.example.com/orders', $token), 1);
-        Test::assertTrue(($again['jti'] as string) != ($claims['jti'] as string));
+        Test::assertNotSame($again['jti'] as string, $claims['jti'] as string);
     }
 
     // covers: Novis\Rest\DPoP
@@ -46,7 +46,7 @@ final class DPoPTest
     {
         array<mixed> $claims = DPoPTest::part(DPoP::generate()->proof(Method::Post, ClientTest::TOKENS, null), 1);
         Test::assertSame($claims['htm'] as string, 'POST');
-        Test::assertTrue(!Arr::hasKey($claims, 'ath'));
+        Test::assertFalse(Arr::hasKey($claims, 'ath'));
     }
 
     // covers: Novis\Rest\DPoP
@@ -55,7 +55,7 @@ final class DPoPTest
     {
         Core\Crypto\KeyPair $pair = Crypto::generateKeyPair(Core\Crypto\KeyKind::P256);
         Test::assertSame((new DPoP($pair))->thumbprint(), (new DPoP($pair))->thumbprint());
-        Test::assertTrue(DPoP::generate()->thumbprint() != (new DPoP($pair))->thumbprint());
+        Test::assertNotSame(DPoP::generate()->thumbprint(), (new DPoP($pair))->thumbprint());
     }
 
     // covers: Novis\Rest\DPoP
@@ -75,7 +75,7 @@ final class DPoPTest
         Test::assertSame(Arr::count($sent), 2);
         array<mixed> $first = DPoPTest::part($sent[0]->header('DPoP') ?? '', 1);
         array<mixed> $second = DPoPTest::part($sent[1]->header('DPoP') ?? '', 1);
-        Test::assertTrue(!Arr::hasKey($first, 'nonce'));
+        Test::assertFalse(Arr::hasKey($first, 'nonce'));
         Test::assertSame($second['nonce'] as string, 'n-1');
     }
 

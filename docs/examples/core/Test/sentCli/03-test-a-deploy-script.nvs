@@ -20,7 +20,7 @@ Test::answerProcess('git', { exitCode: 1 });
 Test::answerProcess('npm');
 
 // git fails, so the method must not run npm.
-Test::assertSame(Deploy::run('main'), false);
+Test::assertFalse(Deploy::run('main'));
 Test::assertCount(Test::sentCli(), 1);
 Test::assertSame(Test::sentCli()[0]->argv(), ['pull', 'origin', 'main']);
 

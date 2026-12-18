@@ -24,7 +24,7 @@ class NewsletterTest
     #[Test]
     public function itHasAnUnsubscribeLink(): void
     {
-        Test::assertTrue(Core\Str::contains("<a href=\"/unsubscribe\">", 'unsubscribe'));
+        Test::assertContainsText("<a href=\"/unsubscribe\">", 'unsubscribe');
     }
 
     // A mail job can send the file later.

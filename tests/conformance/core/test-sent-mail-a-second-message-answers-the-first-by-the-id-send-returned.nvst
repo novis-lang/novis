@@ -30,7 +30,7 @@ final class ThreadTest {
         // Each id is 32 hex digits, `@` and the domain of `from` in `nvs.toml`.
         Test::assertSame(Str::length($first), 32 + Str::length("@example.com"));
         Test::assertTrue(Str::endsWith($first, "@example.com"));
-        Test::assertTrue($first != $second);
+        Test::assertNotSame($first, $second);
 
         array<Core\Test\SentMail> $sent = Core\Test::sentMail();
         Core\Test\SentMail $order = $sent[0];

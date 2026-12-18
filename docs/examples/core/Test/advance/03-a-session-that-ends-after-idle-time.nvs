@@ -47,7 +47,7 @@ class SessionTest
     {
         Session $session = Session::start();
         Test::advance(30m);
-        Test::assertSame($session->isActive(), false);
+        Test::assertFalse($session->isActive());
     }
 }
 

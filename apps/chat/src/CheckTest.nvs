@@ -45,7 +45,7 @@ final class CheckTest
         for (uint $i = 0; $i < 5; $i++) {
             Test::assertTrue($limiter->allow());
         }
-        Test::assertSame($limiter->allow(), false);
+        Test::assertFalse($limiter->allow());
         Test::advance(10s);
         Test::assertTrue($limiter->allow());
     }

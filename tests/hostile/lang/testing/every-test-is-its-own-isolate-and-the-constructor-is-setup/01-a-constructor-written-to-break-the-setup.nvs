@@ -22,7 +22,7 @@ class Endless
     #[Test]
     public function itNeverGetsThisFar(): void
     {
-        Test::assertTrue($this->depth > 0);
+        Test::assertGreaterThan($this->depth, 0);
     }
 }
 
@@ -38,7 +38,7 @@ class Thrower
     #[Test]
     public function itNeverGetsThisFarEither(): void
     {
-        Test::assertTrue($this->attempts > 0);
+        Test::assertGreaterThan($this->attempts, 0);
     }
 }
 
@@ -60,7 +60,7 @@ class Hoarder
     #[Test]
     public function itCountsWhatTheSetupBuilt(): void
     {
-        Test::assertTrue(Core\Arr::count($this->rows) > 0);
+        Test::assertGreaterThan(Core\Arr::count($this->rows), 0);
     }
 }
 

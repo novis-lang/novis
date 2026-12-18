@@ -58,7 +58,7 @@ class IdAttack
         foreach ($guesses as string $text) {
             ?Id $guess = Id::tryParse($text);
             if ($guess != null && $text != $real) {
-                Test::assertTrue($guess->toString() != $real);
+                Test::assertNotSame($guess->toString(), $real);
             }
         }
         Test::assertEquals(Test::pushedJobs()[0]->id()->toString(), $real);
@@ -70,9 +70,9 @@ class IdAttack
     {
         // This is the id of the first job of a test in an earlier run.
         string $copied = '1.VeLkdMQjoUrpoWpfeJ0e5Q.ZGVmYXVsdA';
-        Test::assertTrue(Id::tryParse($copied) != null);
+        Test::assertNotNull(Id::tryParse($copied));
         string $now = Queue::push('jobs/work.nvs')->toString();
-        Test::assertTrue($now != $copied);
+        Test::assertNotSame($now, $copied);
         Test::assertCount(Test::pushedJobs(), 1);
     }
 }

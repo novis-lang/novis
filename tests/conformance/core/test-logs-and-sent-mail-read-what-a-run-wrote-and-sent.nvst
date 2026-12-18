@@ -19,7 +19,7 @@ final class SignUpRunTest {
         Test::assertSame($run->stdout(), "welcome sent\n");
         Test::assertSame(Core\Bytes::length($run->bytes()), 13);
         // The record is also written to the log target, which is standard error.
-        Test::assertTrue(Core\Str::contains($run->stderr(), "signed up"));
+        Test::assertContainsText($run->stderr(), "signed up");
 
         array<Core\Test\LogRecord> $logs = Core\Test::logs();
         Test::assertCount($logs, 1);

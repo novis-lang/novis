@@ -36,7 +36,7 @@ class ResetTokenTest
 
         // The clock now shows 09:15, the time the token expires.
         Test::advance(1m);
-        Test::assertSame($token->isValid(), false);
+        Test::assertFalse($token->isValid());
     }
 }
 

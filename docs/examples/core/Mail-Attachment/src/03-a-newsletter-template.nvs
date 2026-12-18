@@ -4,7 +4,6 @@
 
 use Core\Mail;
 use Core\Mail\Attachment;
-use Core\Str;
 use Core\Test;
 
 class Newsletter
@@ -35,7 +34,7 @@ class NewsletterTest
         // Each attachment that was sent has its `src()`, and the HTML uses each one.
         string $html = Test::sentMail()[0]->html() ?? '';
         foreach (Test::sentMail()[0]->attachments() as Attachment $image) {
-            Test::assertTrue(Str::contains($html, 'src="' . $image->src() . '"'));
+            Test::assertContainsText($html, 'src="' . $image->src() . '"');
         }
     }
 }

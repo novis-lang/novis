@@ -41,7 +41,7 @@ class ClockAttack
         } catch (RuntimeError $error) {
             echo 'step 2 stopped after ', $moves, " moves\n";
         }
-        Test::assertTrue($moves < 1000);
+        Test::assertLessThan($moves, 1000);
     }
 
     // 3. The smallest duration, the same way, towards the first instant.
@@ -58,7 +58,7 @@ class ClockAttack
         } catch (RuntimeError $error) {
             echo 'step 3 stopped after ', $moves, " moves\n";
         }
-        Test::assertTrue($moves < 1000);
+        Test::assertLessThan($moves, 1000);
     }
 }
 

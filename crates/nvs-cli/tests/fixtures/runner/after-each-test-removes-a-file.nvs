@@ -19,7 +19,7 @@ final class ScratchFileTest
     public function constructor()
     {
         string $folder = Config::get('io.temp_root') ?? '';
-        Test::assertTrue($folder != '');
+        Test::assertHasText($folder);
         $this->file = $folder;
     }
 
@@ -44,6 +44,6 @@ final class ScratchFileTest
     public function removeTheFile(): void
     {
         IO::remove($this->file);
-        Test::assertTrue(!IO::exists($this->file));
+        Test::assertFalse(IO::exists($this->file));
     }
 }

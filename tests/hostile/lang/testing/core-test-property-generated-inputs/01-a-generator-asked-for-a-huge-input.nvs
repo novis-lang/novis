@@ -12,7 +12,7 @@ final class HugeInputTest
     #[Property(gen: { text: '10000..10000' })]
     public function itTakesTheLongestString(string $text): void
     {
-        Test::assertTrue(Core\Str::length($text) > 0);
+        Test::assertGreaterThan(Core\Str::length($text), 0);
     }
 
     // 2. A list of 10000 lists of strings. The inner lists share what is left of the limit.
@@ -246,6 +246,6 @@ final class HugeInputTest
     #[Property(seed: 3, gen: { text: '5000..10000' })]
     public function itShrinksALongString(string $text): void
     {
-        Test::assertTrue(Core\Str::length($text) < 5000);
+        Test::assertLessThan(Core\Str::length($text), 5000);
     }
 }

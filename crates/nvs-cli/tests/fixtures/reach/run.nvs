@@ -79,7 +79,7 @@ class Runs
         var $run = Core\Test::run(['greet']);
         Core\Test::assertEquals($run->exitCode(), 2);
         Core\Test::assertEquals($run->stdout(), '');
-        Core\Test::assertTrue(Core\Str::contains($run->stderr(), 'usage: greet <name>'));
+        Core\Test::assertContainsText($run->stderr(), 'usage: greet <name>');
     }
 
     #[Core\Test]
@@ -88,7 +88,7 @@ class Runs
         var $run = Core\Test::run(['fail']);
         Core\Test::assertEquals($run->exitCode(), 1);
         Core\Test::assertEquals($run->stdout(), '');
-        Core\Test::assertTrue(Core\Str::contains($run->stderr(), 'the disk is full'));
+        Core\Test::assertContainsText($run->stderr(), 'the disk is full');
     }
 
     #[Core\Test]

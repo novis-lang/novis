@@ -4,7 +4,6 @@
 
 use Core\Mail;
 use Core\Mail\Attachment;
-use Core\Str;
 use Core\Test;
 
 class Newsletter
@@ -34,6 +33,6 @@ class NewsletterTest
         Test::assertTrue($logo->isInline());
 
         // The HTML that was sent contains the `cid:` URL of the image.
-        Test::assertTrue(Str::contains(Test::sentMail()[0]->html() ?? '', $logo->src()));
+        Test::assertContainsText(Test::sentMail()[0]->html() ?? '', $logo->src());
     }
 }

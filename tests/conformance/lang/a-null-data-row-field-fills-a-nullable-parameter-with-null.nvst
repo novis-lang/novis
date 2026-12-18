@@ -21,7 +21,7 @@ final class NullRowTest {
     #[TestWith(n: 0)]
     #[Test]
     public function onlyTheNullRowPasses(?int $n): void {
-        Test::assertTrue($n == null);
+        Test::assertNull($n);
     }
 }
 --EXPECTF--

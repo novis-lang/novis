@@ -31,8 +31,8 @@ final class BackupTest
 
             string $sealed = IO::read($folder . '/backup/' . Backup::FILE);
             // The store has no row of the database as text.
-            Test::assertTrue(!Str::contains($sealed, $account));
-            Test::assertTrue(!Core\Bytes::contains(Encoding::fromBase64(Str::trim($sealed)), $account as bytes));
+            Test::assertNotContainsText($sealed, $account);
+            Test::assertFalse(Core\Bytes::contains(Encoding::fromBase64(Str::trim($sealed)), $account as bytes));
             // Another key does not open the copy.
             string $other = $folder . '/other.key';
             IO::write($other, Encoding::toHex(Random::bytes(32)));
@@ -41,7 +41,7 @@ final class BackupTest
             string $changed = Str::slice($sealed, 0, 10) . (Str::slice($sealed, 10, 1) == 'A' ? 'B' : 'A') . Str::slice($sealed, 11);
             Test::assertThrows(fn(): void => { Backup::open($changed, $site->backupKey); }, RuntimeError::class);
             // The key opens it, and the copy has the new account.
-            Test::assertTrue(Str::contains(Backup::open($sealed, $site->backupKey), '"id":"' . $account . '"'));
+            Test::assertContainsText(Backup::open($sealed, $site->backupKey), '"id":"' . $account . '"');
         } finally {
             BackupTest::remove($folder);
         }
@@ -60,12 +60,12 @@ final class BackupTest
             Test::assertTrue($backup->copy());
             string $first = IO::read($folder . '/backup/' . Backup::FILE);
             // Nothing changed, so the store keeps the first copy.
-            Test::assertTrue(!$backup->copy());
+            Test::assertFalse($backup->copy());
             Test::assertSame(IO::read($folder . '/backup/' . Backup::FILE), $first);
             // A new account changes the database, so the next check writes a new copy.
             $db->execute('insert into accounts (id, created_at, active_at) values (?, 1, 1)', [Random::token(16)]);
             Test::assertTrue($backup->copy());
-            Test::assertTrue(IO::read($folder . '/backup/' . Backup::FILE) != $first);
+            Test::assertNotSame(IO::read($folder . '/backup/' . Backup::FILE), $first);
             $db->close();
         } finally {
             BackupTest::remove($folder);
@@ -97,7 +97,7 @@ final class BackupTest
             int $first = BackupTest::logNumber($key, '0.0.1');
             Test::assertTrue(new Index(Schema::open(), BackupTest::log($first + 1), $site)->catchUp($key));
             int $second = BackupTest::logNumber($key, '0.0.2');
-            Test::assertTrue($second > $first);
+            Test::assertGreaterThan($second, $first);
 
             // The double returns the log's entries: each release at its own number, and an entry
             // of another kind at every other number.
@@ -137,14 +137,14 @@ final class BackupTest
                 // A release by token alone still waits seven days.
                 Test::assertSame($row->int('pending_until'), $until);
                 Test::assertSame($row->string('account'), $account);
-                Test::assertTrue(Str::contains(BackupTest::trusted($row->string('capabilities')), 'net.connect'));
+                Test::assertContainsText(BackupTest::trusted($row->string('capabilities')), 'net.connect');
                 $number++;
             }
             // The account, its passkey and the vendor are back too.
             Test::assertTrue(new Vendors($restored)->isOwner($vendor, $account));
             Test::assertSame($restored->query('select count(*) as n from passkeys where account = ?', [$account])->value() as int, 1);
             // A second restore of the same database does nothing.
-            Test::assertTrue(!new Restore($site, $check, $site->work)->into($restored));
+            Test::assertFalse(new Restore($site, $check, $site->work)->into($restored));
             Test::assertCalled($check, LogCheck::entries, { times: 1 });
             $restored->close();
         } finally {

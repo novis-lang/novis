@@ -56,8 +56,8 @@ final class SearchTest
         Test::assertSame(SearchTest::names($db, $word, Sort::Default, $now), [$b, $a, $g]);
         // The default order is the order of `Ranking::score`, the highest first.
         array<Facts> $found = new Search($db)->find($word, Sort::Default, $now);
-        Test::assertTrue(Ranking::score($found[0]) > Ranking::score($found[1]));
-        Test::assertTrue(Ranking::score($found[1]) > Ranking::score($found[2]));
+        Test::assertGreaterThan(Ranking::score($found[0]), Ranking::score($found[1]));
+        Test::assertGreaterThan(Ranking::score($found[1]), Ranking::score($found[2]));
     }
 
     #[Test(at: '2026-06-15T12:00:00Z')]
@@ -69,9 +69,9 @@ final class SearchTest
         Test::assertSame(Search::matchOf('a"b'), '"a"* "b"*');
         Test::assertSame(Search::matchOf('NEAR(a b, 2) ^c {d}'), '"near"* "a"* "b"* "2"* "c"* "d"*');
         // A query with no letters and no digits gives `null`.
-        Test::assertSame(Search::matchOf(''), null);
-        Test::assertSame(Search::matchOf('   '), null);
-        Test::assertSame(Search::matchOf('"*-():^{}+'), null);
+        Test::assertNull(Search::matchOf(''));
+        Test::assertNull(Search::matchOf('   '));
+        Test::assertNull(Search::matchOf('"*-():^{}+'));
 
         var $db = SearchTest::database();
         int $now = SearchTest::now();

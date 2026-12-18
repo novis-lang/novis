@@ -15,7 +15,7 @@ final class AppTest
     {
         var $response = Test::request(Method::Get, '/');
         Test::assertEquals($response->status(), 200);
-        Test::assertTrue(Str::contains($response->body(), "<form method=\"post\" action=\"/polls\">"));
+        Test::assertContainsText($response->body(), "<form method=\"post\" action=\"/polls\">");
     }
 
     #[Test]
@@ -24,7 +24,7 @@ final class AppTest
         array<string> $headers = ['content-type' => 'application/x-www-form-urlencoded'];
         var $response = Test::request(Method::Post, '/polls', { headers: $headers, body: 'question=Lunch%3F&answers=Pizza' });
         Test::assertEquals($response->status(), 422);
-        Test::assertTrue(Str::contains($response->body(), 'Please enter at least two answers'));
+        Test::assertContainsText($response->body(), 'Please enter at least two answers');
     }
 
     #[Test]
@@ -43,7 +43,7 @@ final class AppTest
         AppTest::removePoll($id);
         Test::assertEquals($response->status(), 200);
         Test::assertEquals(Str::countOf($response->body(), '<button name="answer"'), 2);
-        Test::assertTrue(Str::contains($response->body(), "data-events=\"/polls/{$id}/events\""));
+        Test::assertContainsText($response->body(), "data-events=\"/polls/{$id}/events\"");
     }
 
     #[Test]
@@ -77,7 +77,7 @@ final class AppTest
         Test::assertNull($second->cookies()['voter'] ?? null);
         Test::assertEquals($results['total'], 1);
         // The page marks the answer this browser chose.
-        Test::assertTrue(Str::contains($page->body(), "value=\"{$answers[1]}\" class=\"chosen\""));
+        Test::assertContainsText($page->body(), "value=\"{$answers[1]}\" class=\"chosen\"");
     }
 
     #[Test]
@@ -86,9 +86,9 @@ final class AppTest
         // The server adds this header to every response. `Test::request` returns only the headers
         // that the program sets, so the test reads the setting from `nvs.toml`.
         string $policy = Config::get('http.headers.content_security_policy') ?? '';
-        Test::assertTrue(Str::contains($policy, "default-src 'none'"));
-        Test::assertTrue(Str::contains($policy, "connect-src 'self'"));
-        Test::assertSame(Str::contains($policy, 'unsafe-inline'), false);
+        Test::assertContainsText($policy, "default-src 'none'");
+        Test::assertContainsText($policy, "connect-src 'self'");
+        Test::assertNotContainsText($policy, 'unsafe-inline');
     }
 
     #[Test]
@@ -97,7 +97,7 @@ final class AppTest
         var $script = Test::request(Method::Get, '/poll.js');
         Test::assertEquals($script->status(), 200);
         Test::assertSame($script->header('content-type'), 'text/javascript; charset=utf-8');
-        Test::assertTrue(Str::contains($script->body(), 'new EventSource('));
+        Test::assertContainsText($script->body(), 'new EventSource(');
         Test::assertSame(Test::request(Method::Get, '/style.css')->header('content-type'), 'text/css; charset=utf-8');
     }
 

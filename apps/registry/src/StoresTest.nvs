@@ -78,7 +78,7 @@ final class StoresTest
             Test::assertSame($sent[0]->header('AccessKey'), 'the store key');
 
             Test::answerHttp(StoresTest::URL . 'archive/bb.tar', 500);
-            Test::assertTrue(!$stores->remove('archive/bb.tar'));
+            Test::assertFalse($stores->remove('archive/bb.tar'));
         } finally {
             StoresTest::remove($folder);
         }
@@ -97,7 +97,7 @@ final class StoresTest
             var $stores = new Stores($db, StoresTest::site($folder, [new Store('dir', $folder . '/files'), StoresTest::http($folder)], []));
             StoresTest::queue($stores);
 
-            Test::assertTrue(!$stores->send());
+            Test::assertFalse($stores->send());
 
             // The `http` store got the archive and the tile, and then the index file failed.
             array<string> $urls = [];
@@ -169,7 +169,7 @@ final class StoresTest
             var $stores = new Stores(StoresTest::database(), StoresTest::site($folder, [], StoresTest::HOSTS, StoresTest::purge($folder)));
 
             // The withhold job stops with an error when this is `false`, and running it again purges again.
-            Test::assertTrue(!$stores->purge('archive/aa.tar'));
+            Test::assertFalse($stores->purge('archive/aa.tar'));
         } finally {
             StoresTest::remove($folder);
         }

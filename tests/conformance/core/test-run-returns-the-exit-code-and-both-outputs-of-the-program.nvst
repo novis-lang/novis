@@ -36,7 +36,7 @@ final class RunTest {
         var $run = Core\Test::run(["boom"]);
         Test::assertSame($run->exitCode(), 1);
         Test::assertSame($run->stdout(), "before\n");
-        Test::assertTrue(Core\Str::contains($run->stderr(), "the disk is full"));
+        Test::assertContainsText($run->stderr(), "the disk is full");
         Test::assertSame(Core\Bytes::length($run->bytes()), 7);
     }
 

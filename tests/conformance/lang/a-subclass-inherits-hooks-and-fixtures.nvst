@@ -28,7 +28,7 @@ abstract class DatabaseTest {
 
     #[Test]
     public function itConnects(Catalog $catalog): void {
-        Test::assertTrue($catalog->name != "");
+        Test::assertHasText($catalog->name);
     }
 
     #[AfterClass]

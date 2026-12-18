@@ -13,12 +13,12 @@ final class SeedTest
     #[Property(seed: 42, gen: { n: '0..1000' })]
     public function itFailsOnce(int $n): void
     {
-        Test::assertTrue($n < 500);
+        Test::assertLessThan($n, 500);
     }
 
     #[Property(seed: 42, gen: { n: '0..1000' })]
     public function itFailsTheSameWay(int $n): void
     {
-        Test::assertTrue($n < 500);
+        Test::assertLessThan($n, 500);
     }
 }

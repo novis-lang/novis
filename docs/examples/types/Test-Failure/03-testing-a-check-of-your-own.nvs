@@ -12,7 +12,7 @@ final class Money
     // below zero.
     public static function assertValidCents(int $amount): void
     {
-        Test::assertTrue($amount >= 0, { message: 'an amount cannot be negative' });
+        Test::assertGreaterThanOrEqual($amount, 0, { message: 'an amount cannot be negative' });
     }
 }
 

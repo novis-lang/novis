@@ -66,7 +66,7 @@ final class FeedsTest
             FeedsTest::kinds($lines),
             ['ownership', 'withhold', 'retract', 'repository', 'release-confirmed', 'stable-api-confirmed', 'relist', 'unlist', 'ownership', 'publish', 'token'],
         );
-        Test::assertTrue(new Feeds($db, $signer, FeedsTest::LOG)->vendor('Nobody' . Random::token(4)) == null);
+        Test::assertNull(new Feeds($db, $signer, FeedsTest::LOG)->vendor('Nobody' . Random::token(4)));
 
         // The owner's inbox has the same events. The removed owner has only the two events about
         // its own account. An account that owns nothing has an empty inbox.
@@ -104,7 +104,7 @@ final class FeedsTest
         var $listed = Json::decode($lines[2]) as array<mixed>;
         Test::assertSame($listed['package'] as string, $vendor . '\\Http');
         Test::assertSame($listed['version'] as string, '1.0.0');
-        Test::assertTrue($listed['until'] == null);
+        Test::assertNull($listed['until']);
         Test::assertSame(Core\Arr::count(Feeds::pendingOf($db, $owner)), 1);
         Test::assertSame(Core\Arr::count(Feeds::pendingOf($db, $stranger)), 0);
 

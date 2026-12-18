@@ -19,7 +19,7 @@ final class AnswerMailCatchTest {
             Core\Mail::send("site", ["ada@example.org"], "Hello", "One.");
         } catch (IOError $e) {
             $caught = $e is SendError ? "SendError" : "IOError";
-            Test::assertTrue(Core\Str::contains($e->message, "452 4.2.2 Mailbox full"));
+            Test::assertContainsText($e->message, "452 4.2.2 Mailbox full");
         }
         Test::assertSame($caught, "SendError");
     }

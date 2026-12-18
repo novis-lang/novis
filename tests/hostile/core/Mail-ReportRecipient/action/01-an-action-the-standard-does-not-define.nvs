@@ -66,7 +66,7 @@ class ActionAttackTest
         string $groups = "Final-Recipient: rfc822; ada@example.org\nAction: delivered\nAction: failed\n";
         Message $message = Forged::report($groups);
         Test::assertSame(Forged::failed($message), 0);
-        Test::assertTrue($message->kind() != Message::Kind::Bounce);
+        Test::assertNotSame($message->kind(), Message::Kind::Bounce);
     }
 
     #[Test]

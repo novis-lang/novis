@@ -14,7 +14,7 @@ class Rows
     #[Test]
     public function itTakesTheEndsOfTheRange(int $n): void
     {
-        Test::assertTrue($n != 0);
+        Test::assertNotSame($n, 0);
     }
 
     // 2. One row holds a long text with characters outside the English
@@ -24,7 +24,7 @@ class Rows
     #[Test]
     public function itTakesATextOfAnyLength(string $text): void
     {
-        Test::assertTrue(Core\Str::length($text) >= 0);
+        Test::assertGreaterThanOrEqual(Core\Str::length($text), 0);
     }
 
     // 3. Twenty-four rows on one method. The compiler reads every one of them.
@@ -55,7 +55,7 @@ class Rows
     #[Test]
     public function itTakesManyRows(int $i): void
     {
-        Test::assertTrue($i > 0);
+        Test::assertGreaterThan($i, 0);
     }
 }
 

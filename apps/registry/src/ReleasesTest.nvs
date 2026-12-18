@@ -38,10 +38,10 @@ final class ReleasesTest
         Test::assertSame($releases->selectableAt($db, ReleasesTest::KEY, '0.0.9'), $until);
 
         Test::advance(Duration::seconds(ReleasesTest::WEEK - 1));
-        Test::assertTrue(($releases->selectableAt($db, ReleasesTest::KEY, '0.0.9') ?? 0) > ReleasesTest::now());
+        Test::assertGreaterThan($releases->selectableAt($db, ReleasesTest::KEY, '0.0.9') ?? 0, ReleasesTest::now());
 
         Test::advance(Duration::seconds(1));
-        Test::assertTrue(($releases->selectableAt($db, ReleasesTest::KEY, '0.0.9') ?? 0) <= ReleasesTest::now());
+        Test::assertLessThanOrEqual($releases->selectableAt($db, ReleasesTest::KEY, '0.0.9') ?? 0, ReleasesTest::now());
     }
 
     #[Test(at: '2026-03-01T12:00:00Z')]
@@ -51,9 +51,9 @@ final class ReleasesTest
         ReleasesTest::release($db, ReleasesTest::KEY, '0.0.9', ReleasesTest::now() + ReleasesTest::WEEK);
         var $releases = new Releases($db);
         Test::assertTrue($releases->confirm(ReleasesTest::KEY, '0.0.9', false));
-        Test::assertTrue(($releases->selectableAt($db, ReleasesTest::KEY, '0.0.9') ?? 1) <= ReleasesTest::now());
+        Test::assertLessThanOrEqual($releases->selectableAt($db, ReleasesTest::KEY, '0.0.9') ?? 1, ReleasesTest::now());
         // A second confirmation changes nothing.
-        Test::assertTrue(!$releases->confirm(ReleasesTest::KEY, '0.0.9', false));
+        Test::assertFalse($releases->confirm(ReleasesTest::KEY, '0.0.9', false));
         Test::assertSame(ReleasesTest::kinds($db), ['release-confirmed']);
     }
 
@@ -66,18 +66,18 @@ final class ReleasesTest
         Test::assertTrue($releases->needsStable(ReleasesTest::KEY, '1.0.0'));
         // Seven days do not release it.
         Test::advance(Duration::days(8));
-        Test::assertSame($releases->selectableAt($db, ReleasesTest::KEY, '1.0.0'), null);
+        Test::assertNull($releases->selectableAt($db, ReleasesTest::KEY, '1.0.0'));
 
         Test::assertTrue($releases->confirm(ReleasesTest::KEY, '1.0.0', true));
-        Test::assertTrue(!$releases->needsStable(ReleasesTest::KEY, '1.0.0'));
-        Test::assertTrue(($releases->selectableAt($db, ReleasesTest::KEY, '1.0.0') ?? 1) <= ReleasesTest::now());
+        Test::assertFalse($releases->needsStable(ReleasesTest::KEY, '1.0.0'));
+        Test::assertLessThanOrEqual($releases->selectableAt($db, ReleasesTest::KEY, '1.0.0') ?? 1, ReleasesTest::now());
         // The seven days had passed, so only the API is confirmed.
         Test::assertSame(ReleasesTest::kinds($db), ['stable-api-confirmed']);
 
         // A later version waits only its own seven days.
         int $until = ReleasesTest::now() + ReleasesTest::WEEK;
         ReleasesTest::release($db, ReleasesTest::KEY, '1.1.0', $until);
-        Test::assertTrue(!$releases->needsStable(ReleasesTest::KEY, '1.1.0'));
+        Test::assertFalse($releases->needsStable(ReleasesTest::KEY, '1.1.0'));
         Test::assertSame($releases->selectableAt($db, ReleasesTest::KEY, '1.1.0'), $until);
     }
 
@@ -100,7 +100,7 @@ final class ReleasesTest
         // A dependency that waits for an owner makes the release wait for an owner too.
         ReleasesTest::release($db, 'acme\\log', '1.0.0', $now);
         ReleasesTest::release($db, ReleasesTest::KEY, '0.0.20', $now, '{"Acme\\\\Log":"1.0.0"}');
-        Test::assertSame($releases->selectableAt($db, ReleasesTest::KEY, '0.0.20'), null);
+        Test::assertNull($releases->selectableAt($db, ReleasesTest::KEY, '0.0.20'));
 
         // A package from another registry does not wait.
         ReleasesTest::release($db, ReleasesTest::KEY, '0.0.21', $now, '{"Other\\\\Thing":"2.0.0"}');
@@ -116,11 +116,11 @@ final class ReleasesTest
             ReleasesTest::release($db, ReleasesTest::KEY, '0.0.9', null);
             var $releases = new Releases($db);
             Test::assertTrue($releases->unlist(ReleasesTest::KEY, '0.0.9', false));
-            Test::assertTrue(!$releases->unlist(ReleasesTest::KEY, '0.0.9', false));
+            Test::assertFalse($releases->unlist(ReleasesTest::KEY, '0.0.9', false));
             Test::assertSame(ReleasesTest::state($db, $folder), '"unlisted"');
 
             Test::assertTrue($releases->unlist(ReleasesTest::KEY, '0.0.9', true));
-            Test::assertTrue(!$releases->unlist(ReleasesTest::KEY, '0.0.9', true));
+            Test::assertFalse($releases->unlist(ReleasesTest::KEY, '0.0.9', true));
             Test::assertSame(ReleasesTest::state($db, $folder), '"released"');
             Test::assertSame(ReleasesTest::logged($folder), ['unlist', 'relist']);
         } finally {
@@ -152,12 +152,12 @@ final class ReleasesTest
             int $now = ReleasesTest::now();
             Test::assertTrue($releases->retract(ReleasesTest::KEY, '0.0.10', 'It is old.', null, $now + ReleasesTest::WEEK));
             Test::assertTrue($releases->retract(ReleasesTest::KEY, '0.0.10', 'It is slow.', null, $now));
-            Test::assertTrue(!$releases->retract(ReleasesTest::KEY, '0.0.10', 'It is slow.', null, $now + 60));
+            Test::assertFalse($releases->retract(ReleasesTest::KEY, '0.0.10', 'It is slow.', null, $now + 60));
             Test::assertSame(ReleasesTest::kinds($db), ['retract']);
             Test::assertSame(ReleasesTest::state($db, $folder, 1), '{"retracted":{"reason":"It is slow."}}');
             Test::assertSame(ReleasesTest::logged($folder), ['retract', 'retract']);
-            Test::assertTrue(Str::contains(IO::read($folder . '/log.txt'), 'It is slow.'));
-            Test::assertTrue(!Str::contains(IO::read($folder . '/log.txt'), 'It is old.'));
+            Test::assertContainsText(IO::read($folder . '/log.txt'), 'It is slow.');
+            Test::assertNotContainsText(IO::read($folder . '/log.txt'), 'It is old.');
         } finally {
             ReleasesTest::remove($folder);
         }
@@ -176,7 +176,7 @@ final class ReleasesTest
             Test::assertTrue($releases->retract(ReleasesTest::KEY, '0.0.9', 'It deletes files.', null, ReleasesTest::now() + ReleasesTest::WEEK));
             Test::assertTrue($releases->cancelRetraction(ReleasesTest::KEY, '0.0.9'));
             // Nothing waits now, so a second cancel returns `false`.
-            Test::assertTrue(!$releases->cancelRetraction(ReleasesTest::KEY, '0.0.9'));
+            Test::assertFalse($releases->cancelRetraction(ReleasesTest::KEY, '0.0.9'));
 
             Test::advance(Duration::seconds(ReleasesTest::WEEK));
             Test::assertSame(ReleasesTest::state($db, $folder), '"released"');
@@ -186,7 +186,7 @@ final class ReleasesTest
 
             // A retraction whose time has come is not cancelled.
             Test::assertTrue($releases->retract(ReleasesTest::KEY, '0.0.9', 'It is slow.', null, ReleasesTest::now()));
-            Test::assertTrue(!$releases->cancelRetraction(ReleasesTest::KEY, '0.0.9'));
+            Test::assertFalse($releases->cancelRetraction(ReleasesTest::KEY, '0.0.9'));
             Test::assertSame(ReleasesTest::state($db, $folder), '{"retracted":{"reason":"It is slow."}}');
         } finally {
             ReleasesTest::remove($folder);
@@ -201,14 +201,14 @@ final class ReleasesTest
             var $db = ReleasesTest::database();
             string $digest = ReleasesTest::release($db, ReleasesTest::KEY, '0.0.9', null);
             var $releases = new Releases($db);
-            Test::assertTrue(!$releases->isWithheld($digest));
+            Test::assertFalse($releases->isWithheld($digest));
             Test::assertTrue($releases->withhold(ReleasesTest::KEY, '0.0.9', 'A court order.'));
-            Test::assertTrue(!$releases->withhold(ReleasesTest::KEY, '0.0.9', 'A court order.'));
+            Test::assertFalse($releases->withhold(ReleasesTest::KEY, '0.0.9', 'A court order.'));
             Test::assertTrue($releases->isWithheld($digest));
             Test::assertSame(ReleasesTest::state($db, $folder), '{"withheld":{"reason":"A court order."}}');
             Test::assertSame(ReleasesTest::digestIn($folder), Str::slice($digest, 7));
             Test::assertSame(ReleasesTest::logged($folder), ['withhold']);
-            Test::assertTrue(Str::contains(IO::read($folder . '/log.txt'), '"reason":"A court order."'));
+            Test::assertContainsText(IO::read($folder . '/log.txt'), '"reason":"A court order."');
 
             // The archive is deleted from the store and from the work folder, and is not sent again.
             string $path = Releases::archiveOf($db, ReleasesTest::KEY, '0.0.9');
@@ -220,8 +220,8 @@ final class ReleasesTest
             var $stores = new Stores($db, ReleasesTest::site($folder));
             $stores->queue($path, Stores::ARCHIVE);
             Test::assertTrue($stores->remove($path));
-            Test::assertTrue(!IO::exists($folder . '/files/' . $path));
-            Test::assertTrue(!IO::exists($folder . '/work/' . $path));
+            Test::assertFalse(IO::exists($folder . '/files/' . $path));
+            Test::assertFalse(IO::exists($folder . '/work/' . $path));
             Test::assertSame($db->query('select count(*) from unsent', [])->value() as int, 0);
             // A second run finds nothing to delete, and that is not an error.
             Test::assertTrue($stores->remove($path));
@@ -253,7 +253,7 @@ final class ReleasesTest
             Test::assertTrue($releases->rebind(ReleasesTest::KEY, 'https://git.example.com/acme/moved.git', 'http'));
             // Every change waits for the log, and no index file shows it yet.
             Test::assertSame($db->query('select count(*) from events', [])->value() as int, 10);
-            Test::assertTrue(!IO::exists($folder . '/work/index/acme/http.json'));
+            Test::assertFalse(IO::exists($folder . '/work/index/acme/http.json'));
 
             // One run adds the ten entries at once, in order, and then writes the index file.
             var $log = ReleasesTest::log($folder);
@@ -276,7 +276,7 @@ final class ReleasesTest
             // The package moved, and its version keeps the repository it was built from.
             Test::assertSame((ReleasesTest::versions($folder)[0] as array<mixed>)['repository'] as tainted string, 'https://git.example.com/acme/http.git');
             // An entry names the token by its id, never by the token itself.
-            Test::assertTrue(!Str::contains(IO::read($folder . '/log.txt'), 'nvsreg_'));
+            Test::assertNotContainsText(IO::read($folder . '/log.txt'), 'nvsreg_');
         } finally {
             ReleasesTest::remove($folder);
         }
@@ -294,7 +294,7 @@ final class ReleasesTest
         Test::assertSame(($done->json() as array<mixed>)['version'] as tainted string, '0.0.9');
         string $key = Str::lower($vendor) . '\\http';
         var $db = Schema::open();
-        Test::assertTrue((new Releases($db)->selectableAt($db, $key, '0.0.9') ?? 1) <= ReleasesTest::now());
+        Test::assertLessThanOrEqual(new Releases($db)->selectableAt($db, $key, '0.0.9') ?? 1, ReleasesTest::now());
         // A second release has nothing to do.
         Test::assertSame($browser->post('/api/packages/' . $vendor . '/http/0.0.9/release', {})->status(), 409);
     }
@@ -325,7 +325,7 @@ final class ReleasesTest
         // A token cannot move a package.
         tainted string $token = IndexTest::token($browser, $vendor);
         var $anonymous = new BrowserTest()->send(Method::Post, $path, '{"repository":"https://git.example.com/b.git","directory":""}', $token);
-        Test::assertTrue($anonymous->status() != 200);
+        Test::assertNotSame($anonymous->status(), 200);
     }
 
     // A token cannot cancel a retraction, and neither can a visitor who is not an owner.
@@ -382,9 +382,9 @@ final class ReleasesTest
         var $done = new BrowserTest()->send(Method::Post, '/api/packages/' . $vendor . '/http/unlist', '{"version":"0.0.9"}', $token);
         Test::assertSame($done->status(), 202);
         string $slug = Index::slug(Str::lower($vendor) . '\\http');
-        Test::assertTrue(Str::contains(($done->json() as array<mixed>)['message'] as tainted string, '/packages/' . $slug));
+        Test::assertContainsText(($done->json() as array<mixed>)['message'] as tainted string, '/packages/' . $slug);
         foreach (Schema::open()->query('select unlisted_at from release_states where package = ?', [Str::lower($vendor) . '\\http']) as Row $row) {
-            Test::assertSame($row->int('unlisted_at'), null);
+            Test::assertNull($row->int('unlisted_at'));
         }
 
         // The owner, signed in with a passkey, unlists it.

@@ -36,7 +36,7 @@ class AlbumTest
         Test::assertEquals($saved['hills.jpg'], $jobs[1]->id()->toString());
 
         // Two jobs never have the same id.
-        Test::assertTrue($jobs[0]->id()->toString() != $jobs[1]->id()->toString());
+        Test::assertNotSame($jobs[0]->id()->toString(), $jobs[1]->id()->toString());
     }
 }
 

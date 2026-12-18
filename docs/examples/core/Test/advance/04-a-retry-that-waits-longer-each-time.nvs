@@ -42,14 +42,14 @@ class RetryTest
 
         // After the first failure, the retry waits 1 second.
         $retry->failed();
-        Test::assertSame($retry->canTry(), false);
+        Test::assertFalse($retry->canTry());
         Test::advance(1s);
         Test::assertTrue($retry->canTry());
 
         // After the second failure, it waits 2 seconds. After 1 second, it cannot try yet.
         $retry->failed();
         Test::advance(1s);
-        Test::assertSame($retry->canTry(), false);
+        Test::assertFalse($retry->canTry());
         Test::advance(1s);
         Test::assertTrue($retry->canTry());
 

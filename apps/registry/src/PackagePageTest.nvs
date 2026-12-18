@@ -76,7 +76,7 @@ final class PackagePageTest
         PackagePageTest::has(PackagePageTest::packagePage($db, $now, $key), $item);
         PackagePageTest::has(PackagePageTest::source(new PackagePage($db, $now)->version($key, '1.0.0')), $item);
         string $fixed = PackagePageTest::source(new PackagePage($db, $now)->version($key, '1.2.0'));
-        Test::assertTrue(!Str::contains($fixed, 'acme/http-1'));
+        Test::assertNotContainsText($fixed, 'acme/http-1');
     }
 
     // Every fact the score reads is on the package page, with the link to the formula.
@@ -196,9 +196,9 @@ final class PackagePageTest
         PackagePageTest::has($page, 'href="#md-getting-started"');
         PackagePageTest::has($page, 'href="https://other.example.org/"');
         PackagePageTest::has($page, 'src="https://example.com/acme/http/raw/' . $commit . '/packages/logo.png"');
-        Test::assertTrue(!Str::contains($page, 'x.md'));
-        Test::assertTrue(!Str::contains($page, '<script>'));
-        Test::assertTrue(!Str::contains($page, '# Getting Started'));
+        Test::assertNotContainsText($page, 'x.md');
+        Test::assertNotContainsText($page, '<script>');
+        Test::assertNotContainsText($page, '# Getting Started');
     }
 
     // A retraction and an advisory sent with a token wait seven days. Only an owner sees them before
@@ -226,24 +226,24 @@ final class PackagePageTest
         PackagePageTest::has($owner, $advisory);
         PackagePageTest::has($owner, '<form data-action="cancel" data-passkey data-package="acme/http" data-version="0.0.1"><button>Cancel the retraction</button></form>');
         PackagePageTest::has($owner, '<form data-action="cancel" data-passkey data-package="acme/http" data-advisory="acme/http-1"><button>Cancel the advisory</button></form>');
-        Test::assertTrue(!Str::contains($owner, '0.0.1 is retracted from'));
+        Test::assertNotContainsText($owner, '0.0.1 is retracted from');
 
         string $visitor = PackagePageTest::packagePage($db, $now, $key);
-        Test::assertTrue(!Str::contains($visitor, 'Waiting changes'));
-        Test::assertTrue(!Str::contains($visitor, 'It deletes files.'));
-        Test::assertTrue(!Str::contains($visitor, 'It leaks headers.'));
-        Test::assertTrue(!Str::contains(PackagePageTest::source(new PackagePage($db, $now)->version($key, '0.0.1')), 'It leaks headers.'));
+        Test::assertNotContainsText($visitor, 'Waiting changes');
+        Test::assertNotContainsText($visitor, 'It deletes files.');
+        Test::assertNotContainsText($visitor, 'It leaks headers.');
+        Test::assertNotContainsText(PackagePageTest::source(new PackagePage($db, $now)->version($key, '0.0.1')), 'It leaks headers.');
 
         string $after = PackagePageTest::packagePage($db, $later, $key);
         PackagePageTest::has($after, '<li>0.0.1 is retracted from 2026-06-22. The reason is: It deletes files.</li>');
         PackagePageTest::has($after, '<li>The advisory <code>acme/http-1</code> is about the versions <code>0.0.1..0.0.3</code>, from 2026-06-22. It leaks headers.</li>');
         string $ownerAfter = PackagePageTest::source(new PackagePage($db, $later, '/log/advisories', PackagePageTest::OWNER)->package($key));
-        Test::assertTrue(!Str::contains($ownerAfter, 'Waiting changes'));
+        Test::assertNotContainsText($ownerAfter, 'Waiting changes');
 
         // A cancelled advisory is not listed, before or after its time.
         Test::assertTrue($releases->cancelAdvisory($key, 'acme/http-1'));
-        Test::assertTrue(!Str::contains(PackagePageTest::packagePage($db, $later, $key), 'acme/http-1'));
-        Test::assertTrue(!Str::contains(PackagePageTest::source(new PackagePage($db, $now, '/log/advisories', PackagePageTest::OWNER)->package($key)), 'acme/http-1'));
+        Test::assertNotContainsText(PackagePageTest::packagePage($db, $later, $key), 'acme/http-1');
+        Test::assertNotContainsText(PackagePageTest::source(new PackagePage($db, $now, '/log/advisories', PackagePageTest::OWNER)->package($key)), 'acme/http-1');
     }
 
     // An owner sees the forms that change the package, and the form that releases each waiting version.
@@ -271,11 +271,11 @@ final class PackagePageTest
         string $stable = PackagePageTest::source(new PackagePage($db, $now, '/log/advisories', PackagePageTest::OWNER)->version($key, '0.1.0'));
         PackagePageTest::has($stable, '<form data-action="show-api" data-package="acme/http" data-version="0.1.0"><button>Show the API</button></form>');
         PackagePageTest::has($stable, '<form data-action="stable" data-passkey data-package="acme/http" data-version="0.1.0">');
-        Test::assertTrue(!Str::contains($stable, 'data-action="release"'));
+        Test::assertNotContainsText($stable, 'data-action="release"');
         // 0.0.1 is released, so its page has neither form.
         string $released = PackagePageTest::source(new PackagePage($db, $now, '/log/advisories', PackagePageTest::OWNER)->version($key, '0.0.1'));
-        Test::assertTrue(!Str::contains($released, 'data-action="release"'));
-        Test::assertTrue(!Str::contains($released, 'data-action="stable"'));
+        Test::assertNotContainsText($released, 'data-action="release"');
+        Test::assertNotContainsText($released, 'data-action="stable"');
     }
 
     // A signed-in account that is not an owner, and a visitor who is not signed in, see no form that changes the package.
@@ -296,8 +296,8 @@ final class PackagePageTest
                 PackagePageTest::source($pages->version($key, '0.1.0')),
             ];
             foreach ($sources as string $page) {
-                Test::assertTrue(!Str::contains($page, 'data-action'));
-                Test::assertTrue(!Str::contains($page, '<h2>Change this package</h2>'));
+                Test::assertNotContainsText($page, 'data-action');
+                Test::assertNotContainsText($page, '<h2>Change this package</h2>');
             }
         }
     }

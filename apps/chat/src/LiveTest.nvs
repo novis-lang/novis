@@ -28,8 +28,8 @@ final class LiveTest
         $first->send('{"kind": "say", "text": "Hello, Ben!"}');
         // Other tests use the same room at the same time, so the test waits for its own line.
         tainted string $line = LiveTest::waitFor($second, 'line', 'Hello, Ben!');
-        Test::assertTrue(Str::contains($line, '"text":"Hello, Ben!"'));
-        Test::assertTrue(Str::contains($line, $ana));
+        Test::assertContainsText($line, '"text":"Hello, Ben!"');
+        Test::assertContainsText($line, $ana);
 
         // When Ben closes the page, Ana gets a `left` message.
         $second->close();
@@ -49,7 +49,7 @@ final class LiveTest
         $first->close();
 
         Socket $later = LiveTest::open('random', LiveTest::name());
-        Test::assertTrue(Str::contains(LiveTest::waitFor($later, 'history'), '"text":"Is anybody here?"'));
+        Test::assertContainsText(LiveTest::waitFor($later, 'history'), '"text":"Is anybody here?"');
         $later->close();
         LiveTest::forget($ana);
     }
@@ -60,9 +60,9 @@ final class LiveTest
         Socket $socket = LiveTest::open('random', LiveTest::name());
         LiveTest::waitFor($socket, 'history');
         $socket->send('hello');
-        Test::assertTrue(Str::contains(LiveTest::waitFor($socket, 'problem'), 'must be JSON text'));
+        Test::assertContainsText(LiveTest::waitFor($socket, 'problem'), 'must be JSON text');
         $socket->send('{"kind": "say", "text": ""}');
-        Test::assertTrue(Str::contains(LiveTest::waitFor($socket, 'problem'), 'cannot be empty'));
+        Test::assertContainsText(LiveTest::waitFor($socket, 'problem'), 'cannot be empty');
         $socket->close();
     }
 
@@ -75,7 +75,7 @@ final class LiveTest
         for (uint $i = 1; $i <= 6; $i++) {
             $socket->send('{"kind": "say", "text": "line ' . $i . '"}');
         }
-        Test::assertTrue(Str::contains(LiveTest::waitFor($socket, 'problem'), 'You are sending too fast.'));
+        Test::assertContainsText(LiveTest::waitFor($socket, 'problem'), 'You are sending too fast.');
         $socket->close();
         LiveTest::forget($ana);
     }

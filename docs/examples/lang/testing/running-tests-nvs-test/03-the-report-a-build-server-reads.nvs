@@ -24,14 +24,14 @@ class PasswordTest
     #[Test]
     public function itRejectsAShortPassword(): void
     {
-        Test::assertSame(Password::isStrongEnough('horse'), false);
+        Test::assertFalse(Password::isStrongEnough('horse'));
     }
 
     // `--list` prints this test and where it is written, without running it.
     #[Test]
     public function itRejectsAnEmptyPassword(): void
     {
-        Test::assertSame(Password::isStrongEnough(''), false);
+        Test::assertFalse(Password::isStrongEnough(''));
     }
 }
 

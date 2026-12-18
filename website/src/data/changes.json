@@ -1273,24 +1273,48 @@
       "why": "The Rust code and tests now free each value through a handle. No result or error changed."
     },
     "Core\\Mail::send": {
-      "hash": "211c1eb9210d0ce7",
+      "hash": "36bdbe87227e126a",
       "why": "The Rust code and tests now free each value through a handle. No result or error changed."
     },
     "Core\\Mail\\Address::of": {
       "hash": "7a3b0ced25a7f526",
       "why": "The Rust code and tests now free each value through a handle. No result or error changed."
     },
+    "Core\\Mail\\Attachment::bytes": {
+      "hash": "4385ba0a56d4b6fe",
+      "why": "Its tests now call the assertion that names each check. No result or error changed."
+    },
     "Core\\Mail\\Attachment::fromBytes": {
-      "hash": "8602844d99f7eed7",
+      "hash": "1093ebdde8104a7a",
       "why": "The Rust code and tests now free each value through a handle. No result or error changed."
+    },
+    "Core\\Mail\\Attachment::fromFile": {
+      "hash": "5466be5fc01ae2ee",
+      "why": "Its tests now call the assertion that names each check. No result or error changed."
     },
     "Core\\Mail\\Attachment::inlineBytes": {
-      "hash": "886df195be67b463",
+      "hash": "f15077d01bcfda57",
       "why": "The Rust code and tests now free each value through a handle. No result or error changed."
     },
+    "Core\\Mail\\Attachment::inlineFile": {
+      "hash": "cce87f6ccf3cd2a4",
+      "why": "Its tests now call the assertion that names each check. No result or error changed."
+    },
+    "Core\\Mail\\Attachment::isInline": {
+      "hash": "4bc105c107d95f7d",
+      "why": "Its tests now call the assertion that names each check. No result or error changed."
+    },
+    "Core\\Mail\\Attachment::name": {
+      "hash": "aa98658497526ef9",
+      "why": "Its tests now call the assertion that names each check. No result or error changed."
+    },
     "Core\\Mail\\Attachment::src": {
-      "hash": "1f26526c2107d1e3",
+      "hash": "2b7d496bd14b286d",
       "why": "The Rust code and tests now free each value through a handle. No result or error changed."
+    },
+    "Core\\Mail\\Attachment::type": {
+      "hash": "83ea5ea67f197ed5",
+      "why": "Its tests now call the assertion that names each check. No result or error changed."
     },
     "Core\\Mail\\Message::raw": {
       "hash": "87431b8b30d33ba6",
@@ -1712,6 +1736,10 @@
       "hash": "8b33db14f979ddd5",
       "why": "The Rust code and tests now free each value through a handle. No result or error changed."
     },
+    "Core\\Test::answerMail": {
+      "hash": "72825b338f761d7c",
+      "why": "Its tests now call the assertion that names each check. No result or error changed."
+    },
     "Core\\Test::assertCompletes": {
       "hash": "fc6a476247aa2677",
       "why": "The Rust code and tests now free each value through a handle. No result or error changed."
@@ -1732,45 +1760,117 @@
       "hash": "9b99abea0780aa11",
       "why": "The Rust code and tests now free each value through a handle. No result or error changed."
     },
+    "Core\\Test::logs": {
+      "hash": "32e1b60f684fa579",
+      "why": "Its tests now call the assertion that names each check. No result or error changed."
+    },
     "Core\\Test::partial": {
       "hash": "d48d3a6911e42168",
       "why": "test fixtures follow an internal row change; the values the tests check are the same"
+    },
+    "Core\\Test::run": {
+      "hash": "02aae0eb335a85f4",
+      "why": "Its tests now call the assertion that names each check. No result or error changed."
+    },
+    "Core\\Test::sentMail": {
+      "hash": "6ce9fe178a670431",
+      "why": "Its tests now call the assertion that names each check. No result or error changed."
+    },
+    "Core\\Test\\LogRecord::fields": {
+      "hash": "68ae8eaaa0559e1a",
+      "why": "Its tests now call the assertion that names each check. No result or error changed."
+    },
+    "Core\\Test\\LogRecord::level": {
+      "hash": "68ae8eaaa0559e1a",
+      "why": "Its tests now call the assertion that names each check. No result or error changed."
+    },
+    "Core\\Test\\LogRecord::message": {
+      "hash": "68ae8eaaa0559e1a",
+      "why": "Its tests now call the assertion that names each check. No result or error changed."
     },
     "Core\\Test\\PushedJob::arguments": {
       "hash": "27327dd12e20074a",
       "why": "The Rust code and tests now free each value through a handle. No result or error changed."
     },
+    "Core\\Test\\RunResult::bytes": {
+      "hash": "864c7c23074f7904",
+      "why": "Its tests now call the assertion that names each check. No result or error changed."
+    },
+    "Core\\Test\\RunResult::exitCode": {
+      "hash": "4939ac92e03128f7",
+      "why": "Its tests now call the assertion that names each check. No result or error changed."
+    },
+    "Core\\Test\\RunResult::stderr": {
+      "hash": "864c7c23074f7904",
+      "why": "Its tests now call the assertion that names each check. No result or error changed."
+    },
+    "Core\\Test\\RunResult::stdout": {
+      "hash": "4939ac92e03128f7",
+      "why": "Its tests now call the assertion that names each check. No result or error changed."
+    },
+    "Core\\Test\\SentMail::attachments": {
+      "hash": "41662ad647ed5ffd",
+      "why": "Its tests now call the assertion that names each check. No result or error changed."
+    },
     "Core\\Test\\SentMail::bcc": {
-      "hash": "6c2b03bf5c6aed7c",
+      "hash": "c756ca23fb16eb14",
       "why": "The Rust code and tests now free each value through a handle, and the class lists no properties. No result or error changed."
     },
+    "Core\\Test\\SentMail::bounceTag": {
+      "hash": "908c7da086aafcf5",
+      "why": "Its tests now call the assertion that names each check. No result or error changed."
+    },
     "Core\\Test\\SentMail::cc": {
-      "hash": "6c2b03bf5c6aed7c",
+      "hash": "c756ca23fb16eb14",
       "why": "The Rust code and tests now free each value through a handle, and the class lists no properties. No result or error changed."
     },
     "Core\\Test\\SentMail::endpoint": {
-      "hash": "6c2b03bf5c6aed7c",
+      "hash": "c756ca23fb16eb14",
       "why": "The Rust code and tests now free each value through a handle, and the class lists no properties. No result or error changed."
+    },
+    "Core\\Test\\SentMail::fromName": {
+      "hash": "41662ad647ed5ffd",
+      "why": "Its tests now call the assertion that names each check. No result or error changed."
     },
     "Core\\Test\\SentMail::html": {
-      "hash": "2a0ac1b687cbe68a",
+      "hash": "5ff4067bb5c5669f",
       "why": "The Rust code and tests now free each value through a handle, and the class lists no properties. No result or error changed."
     },
+    "Core\\Test\\SentMail::inReplyTo": {
+      "hash": "d08fb93224f8d653",
+      "why": "Its tests now call the assertion that names each check. No result or error changed."
+    },
+    "Core\\Test\\SentMail::isAutoSubmitted": {
+      "hash": "908c7da086aafcf5",
+      "why": "Its tests now call the assertion that names each check. No result or error changed."
+    },
+    "Core\\Test\\SentMail::messageId": {
+      "hash": "41662ad647ed5ffd",
+      "why": "Its tests now call the assertion that names each check. No result or error changed."
+    },
+    "Core\\Test\\SentMail::references": {
+      "hash": "d08fb93224f8d653",
+      "why": "Its tests now call the assertion that names each check. No result or error changed."
+    },
     "Core\\Test\\SentMail::replyTo": {
-      "hash": "6c2b03bf5c6aed7c",
+      "hash": "c756ca23fb16eb14",
       "why": "The Rust code and tests now free each value through a handle, and the class lists no properties. No result or error changed."
     },
     "Core\\Test\\SentMail::subject": {
-      "hash": "6c2b03bf5c6aed7c",
+      "hash": "c756ca23fb16eb14",
       "why": "The Rust code and tests now free each value through a handle, and the class lists no properties. No result or error changed."
     },
     "Core\\Test\\SentMail::text": {
-      "hash": "6c2b03bf5c6aed7c",
+      "hash": "c756ca23fb16eb14",
       "why": "The Rust code and tests now free each value through a handle, and the class lists no properties. No result or error changed."
     },
     "Core\\Test\\SentMail::to": {
-      "hash": "6c2b03bf5c6aed7c",
+      "hash": "c756ca23fb16eb14",
       "why": "The Rust code and tests now free each value through a handle, and the class lists no properties. No result or error changed."
+    },
+    "Core\\Test\\SentMail::unsubscribe": {
+      "hash": "d08fb93224f8d653",
+      "why": "Its tests now call the assertion that names each check. No result or error changed."
     },
     "Core\\Time\\Date::compareTo": {
       "hash": "c0d8a7034edeeed5",
@@ -1932,6 +2032,26 @@
       "hash": "f00196230e021cb9",
       "why": "The Rust code and tests now free each value through a handle. No result or error changed."
     },
+    "Novis\\Rest\\AuthorizationCode": {
+      "hash": "d9d6eacfc1fdb739",
+      "why": "Its tests now call the assertion that names each check. No result or error changed."
+    },
+    "Novis\\Rest\\Client": {
+      "hash": "30a087c4315bdb2c",
+      "why": "Its tests now call the assertion that names each check. No result or error changed."
+    },
+    "Novis\\Rest\\ClientCredentials": {
+      "hash": "107e5a876c97b9b3",
+      "why": "Its tests now call the assertion that names each check. No result or error changed."
+    },
+    "Novis\\Rest\\DPoP": {
+      "hash": "6eb1cf3b7e6c6875",
+      "why": "Its tests now call the assertion that names each check. No result or error changed."
+    },
+    "Novis\\Rest\\Token": {
+      "hash": "eb577d0d3dde1156",
+      "why": "Its tests now call the assertion that names each check. No result or error changed."
+    },
     "directive:debug.keep_temporary": {
       "hash": "87bfedd4c7a9ae60",
       "why": "One configuration snapshot test also names the new [debug] url key, so its covered directives' test hash moved. Their behaviour did not change."
@@ -1975,6 +2095,14 @@
     "lang:programs/autoload-find-a-class-by-its-namespace": {
       "hash": "1d36cf169400635d",
       "why": "Its tests now use Core\\Program::classes in place of the removed members. No result or error changed."
+    },
+    "lang:testing/core-test-testwith-data-rows": {
+      "hash": "63b76e199712d9d7",
+      "why": "Its tests now call the assertion that names each check. No result or error changed."
+    },
+    "lang:testing/hooks-beforeclass-afterclass-and-aftereachtest": {
+      "hash": "8cb5152ee888d5b7",
+      "why": "Its tests now call the assertion that names each check. No result or error changed."
     },
     "tools:packages/grants-what-each-namespace-may-do": {
       "hash": "ab8015b57d9b363e",

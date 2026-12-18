@@ -45,13 +45,13 @@ final class ActivityTest
         // The token publishes on day 59, and that does not move the end of the 60 days.
         ?int $until = $activity->activeUntil($account);
         Test::advance(Duration::days(29));
-        Test::assertTrue(new Tokens($db)->allows($token, 'Acme\\Http') != null);
+        Test::assertNotNull(new Tokens($db)->allows($token, 'Acme\\Http'));
         Test::assertSame($activity->activeUntil($account), $until);
 
         // The answer on day 59 counts, so the account is still active on day 61. The code works once.
-        Test::assertSame($activity->answer('wrong'), null);
+        Test::assertNull($activity->answer('wrong'));
         Test::assertSame($activity->answer($code), $account);
-        Test::assertSame($activity->answer($code), null);
+        Test::assertNull($activity->answer($code));
         Test::advance(Duration::days(2));
         Test::assertTrue($activity->isActive($account));
     }
@@ -68,9 +68,9 @@ final class ActivityTest
 
         // After 60 days, the account cannot publish, and the answer to the reminder does not change that.
         Test::advance(Duration::days(31));
-        Test::assertTrue(!$activity->isActive($account));
-        Test::assertSame($activity->answer($code), null);
-        Test::assertTrue(!$activity->isActive($account));
+        Test::assertFalse($activity->isActive($account));
+        Test::assertNull($activity->answer($code));
+        Test::assertFalse($activity->isActive($account));
 
         // A sign-in with a passkey makes it active again.
         // The key is an Ed25519 public key in the COSE format a device sends.
@@ -88,8 +88,8 @@ final class ActivityTest
         string $account = ActivityTest::account($db);
         var $notices = ActivityTest::notices($db);
         Test::assertSame($activity->remindAfter($account), Activity::REMIND_AFTER);
-        Test::assertTrue(!$activity->setRemindAfter($account, 6));
-        Test::assertTrue(!$activity->setRemindAfter($account, 60));
+        Test::assertFalse($activity->setRemindAfter($account, 6));
+        Test::assertFalse($activity->setRemindAfter($account, 60));
         Test::assertTrue($activity->setRemindAfter($account, 14));
         Test::assertSame($activity->remindAfter($account), 14);
 
@@ -105,7 +105,7 @@ final class ActivityTest
         // The newest reminder has a new code, and the code of the first one no longer works.
         array<SentRequest> $sent = Test::sentHttp();
         tainted string $first = ActivityTest::codeOf($sent[Core\Arr::count($sent) - 2]);
-        Test::assertSame($activity->answer($first), null);
+        Test::assertNull($activity->answer($first));
         Test::assertSame($activity->answer(ActivityTest::reminderCode()), $account);
         // After the answer, the next reminder comes 14 days later.
         Test::advance(Duration::days(13));
@@ -152,7 +152,7 @@ final class ActivityTest
         Test::assertSame($body['type'] as string, 'reminder');
         tainted string $link = $body['link'] as tainted string;
         ?tainted string $code = Str::afterPrefix($link, ActivityTest::ORIGIN . '/here/');
-        Test::assertTrue($code != null);
+        Test::assertNotNull($code);
         return $code ?? '';
     }
 }

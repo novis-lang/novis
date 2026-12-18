@@ -41,8 +41,8 @@ final class AlphaTest {
     #[Test]
     public function itTakesEveryConstant(int $n, uint $u, float $f, bool $ok, string $text): void {
         Test::assertTrue($ok == ($n < 0));
-        Test::assertTrue($u > 7);
-        Test::assertTrue($f < 2.0);
+        Test::assertGreaterThan($u, 7);
+        Test::assertLessThan($f, 2.0);
         Test::assertTrue(Core\Str::length($text) == 3);
     }
 
@@ -53,7 +53,7 @@ final class AlphaTest {
     #[Test]
     public function itMixesTheTwoSources(string $prefix, string $suffix, int $n): void {
         Test::assertSame($prefix . $suffix, "p:" . $suffix);
-        Test::assertTrue($n > 0);
+        Test::assertGreaterThan($n, 0);
     }
 
     // `rule:testing/data-rows`: where both could answer, the row wins — `$prefix` is the fixture's

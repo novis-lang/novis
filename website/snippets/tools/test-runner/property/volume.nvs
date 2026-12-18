@@ -21,6 +21,6 @@ final class VolumeTest
     #[Property(seed: 7, gen: { level: '0..1000' })]
     public function itNeverGoesAboveTen(int $level): void
     {
-        Test::assertTrue(Volume::limit($level) <= 10);
+        Test::assertLessThanOrEqual(Volume::limit($level), 10);
     }
 }

@@ -1600,7 +1600,7 @@
   },
   "/reference/cli/nvs-test-mutate/": {
     "feature": "tools:cli/nvs-test-mutate",
-    "hash": "2c8a697d72f845e7",
+    "hash": "c764c1e884a813d3",
     "questions": [
       "How do I check that my tests would notice a bug?",
       "What is mutation testing and how do I run it?",
@@ -8991,7 +8991,7 @@
   },
   "/reference/core/mail-attachment/inlinefile/": {
     "feature": "Core\\Mail\\Attachment::inlineFile",
-    "hash": "8dd359e64a9d271a",
+    "hash": "8187132fecd8d4f7",
     "questions": [
       "Show a logo image inside an HTML email",
       "Embed a picture from a file in the email body",
@@ -9002,7 +9002,7 @@
   },
   "/reference/core/mail-attachment/isinline/": {
     "feature": "Core\\Mail\\Attachment::isInline",
-    "hash": "787e5381a508aef3",
+    "hash": "503b610bec6d33a1",
     "questions": [
       "Is this attachment shown in the email or downloaded?",
       "Tell an embedded image from a file to download",
@@ -9024,7 +9024,7 @@
   },
   "/reference/core/mail-attachment/src/": {
     "feature": "Core\\Mail\\Attachment::src",
-    "hash": "2f23c8055e2db25e",
+    "hash": "a30dbf5cb03c8fb8",
     "questions": [
       "What URL do I put in img src for an embedded email image?",
       "What is a cid: URL in an email?",
@@ -9314,7 +9314,7 @@
   },
   "/reference/core/mail-preview/text/": {
     "feature": "Core\\Mail\\Preview::text",
-    "hash": "19dcd15198ba8fc5",
+    "hash": "022e896b8bd53604",
     "questions": [
       "What plain text version does my HTML email get?",
       "How are links written in the plain text part of an email?",
@@ -16333,7 +16333,7 @@
   },
   "/reference/core/test/": {
     "feature": "Core\\Test",
-    "hash": "e2bb5432df7e5f2e",
+    "hash": "d880524fb4f92e43",
     "questions": [
       "How do I write unit tests in Novis?",
       "Check results inside a test method",
@@ -16345,7 +16345,7 @@
   },
   "/reference/core/test/advance/": {
     "feature": "Core\\Test::advance",
-    "hash": "1e1f5095e48206c8",
+    "hash": "8151ffee0d327427",
     "questions": [
       "How do I move time forward in a test?",
       "Test that a token expires without waiting",
@@ -16429,12 +16429,23 @@
   },
   "/reference/core/test/assertcontains/": {
     "feature": "Core\\Test::assertContains",
-    "hash": "14927f4f03296721",
+    "hash": "272ab6d17afc3fac",
     "questions": [
       "How do I check that a list contains a value in a test?",
       "Test that an array includes an item",
       "Check an error message is among the returned errors",
       "Find a value in an array in a test, at any position"
+    ]
+  },
+  "/reference/core/test/assertcontainstext/": {
+    "feature": "Core\\Test::assertContainsText",
+    "hash": "4ae4ced79f358b48",
+    "questions": [
+      "How do I check that a string contains a text in a test?",
+      "Test that a page shows an error message",
+      "Check that a response body includes some HTML",
+      "Does a text check in a test see upper and lower case?",
+      "Why does a check for an empty string fail?"
     ]
   },
   "/reference/core/test/assertcount/": {
@@ -16477,6 +16488,66 @@
       "Compare an order with its lines field by field"
     ]
   },
+  "/reference/core/test/assertfalse/": {
+    "feature": "Core\\Test::assertFalse",
+    "hash": "27ba55d2ea9b56b4",
+    "questions": [
+      "How do I check that a condition is false in a test?",
+      "Test that a weak password is not accepted",
+      "Check that a method returns false",
+      "The opposite of assertTrue in a test"
+    ]
+  },
+  "/reference/core/test/assertgreaterthan/": {
+    "feature": "Core\\Test::assertGreaterThan",
+    "hash": "6dfd43dd61829f44",
+    "questions": [
+      "How do I check that a number is greater than another in a test?",
+      "Test that a total is above zero",
+      "Check that one date is after another in a test",
+      "Show both numbers when a size check fails"
+    ]
+  },
+  "/reference/core/test/assertgreaterthanorequal/": {
+    "feature": "Core\\Test::assertGreaterThanOrEqual",
+    "hash": "099c0b12bba96aca",
+    "questions": [
+      "How do I test for a minimum value?",
+      "Check that a result is at least a number",
+      "Test that a password has at least 12 characters",
+      "Test a lower limit that is itself allowed"
+    ]
+  },
+  "/reference/core/test/asserthastext/": {
+    "feature": "Core\\Test::assertHasText",
+    "hash": "ded55a97b15f2780",
+    "questions": [
+      "How do I check that a string is not empty in a test?",
+      "Test that a heading on a page has visible text",
+      "Fail a test when a text is null or only spaces",
+      "Does a non-breaking space count as text?"
+    ]
+  },
+  "/reference/core/test/assertlessthan/": {
+    "feature": "Core\\Test::assertLessThan",
+    "hash": "3f63799867a66d8c",
+    "questions": [
+      "How do I check that a number is smaller than a limit in a test?",
+      "Test that a value stays below a maximum",
+      "Check that one date is before another in a test",
+      "Test that a page is smaller than a size"
+    ]
+  },
+  "/reference/core/test/assertlessthanorequal/": {
+    "feature": "Core\\Test::assertLessThanOrEqual",
+    "hash": "d45632cfb0b1b71a",
+    "questions": [
+      "How do I test for a maximum value?",
+      "Check that a result is at most a number",
+      "Test that a discount never goes above its limit",
+      "Test an upper limit that is itself allowed"
+    ]
+  },
   "/reference/core/test/assertmatchesinline/": {
     "feature": "Core\\Test::assertMatchesInline",
     "hash": "3e2ca71baf44d060",
@@ -16495,6 +16566,56 @@
       "Test that a dry run deletes nothing",
       "Make sure a failed payment sends no confirmation email",
       "Fail a test if a fake object got any call"
+    ]
+  },
+  "/reference/core/test/assertnotcontainstext/": {
+    "feature": "Core\\Test::assertNotContainsText",
+    "hash": "acadc802a053ea92",
+    "questions": [
+      "How do I check that a string does not contain a text?",
+      "Test that a page does not show a password",
+      "Check that a script tag is not in the output",
+      "See where the unwanted text was found in a string"
+    ]
+  },
+  "/reference/core/test/assertnotequals/": {
+    "feature": "Core\\Test::assertNotEquals",
+    "hash": "063234c6ada3866b",
+    "questions": [
+      "Check that two objects are not equal with compareTo",
+      "Test that two prices or versions are different",
+      "Compare two objects by value and expect a difference",
+      "When do I use assertNotEquals and not assertNotSame?"
+    ]
+  },
+  "/reference/core/test/assertnotext/": {
+    "feature": "Core\\Test::assertNoText",
+    "hash": "d45241089ab630cc",
+    "questions": [
+      "How do I check that a string is empty in a test?",
+      "Test that a page shows no error message",
+      "Check that a text is null, empty or only spaces",
+      "Test that a command printed nothing"
+    ]
+  },
+  "/reference/core/test/assertnotnull/": {
+    "feature": "Core\\Test::assertNotNull",
+    "hash": "86146bd1565fc03a",
+    "questions": [
+      "How do I check that a value is not null in a test?",
+      "Test that a lookup found a record",
+      "Check that an optional value is present",
+      "Fail a test when a function returns null"
+    ]
+  },
+  "/reference/core/test/assertnotsame/": {
+    "feature": "Core\\Test::assertNotSame",
+    "hash": "f22a78a895a4f1a9",
+    "questions": [
+      "How do I check that two values are different in a test?",
+      "Test that two generated tokens are not identical",
+      "Check that a copy is a new object",
+      "Test that a value changed after an update"
     ]
   },
   "/reference/core/test/assertnull/": {
@@ -16549,7 +16670,7 @@
   },
   "/reference/core/test/expectfailure/": {
     "feature": "Core\\Test::expectFailure",
-    "hash": "43b5cece663b7468",
+    "hash": "1771615b25d93b2d",
     "questions": [
       "How do I test my own custom check?",
       "Expect a check inside a test to fail",
@@ -16594,7 +16715,7 @@
   },
   "/reference/core/test/request/": {
     "feature": "Core\\Test::request",
-    "hash": "9ea8d033cba5a726",
+    "hash": "f243c0d79d8ca6d5",
     "questions": [
       "How do I test a route of my web app?",
       "Send a fake HTTP request to my own program",
@@ -16606,7 +16727,7 @@
   },
   "/reference/core/test/run/": {
     "feature": "Core\\Test::run",
-    "hash": "b4370028f6c3bbda",
+    "hash": "bd2e271fa95b3f1c",
     "questions": [
       "How do I test a command-line program in Novis?",
       "Run my CLI with arguments from a test",
@@ -16618,7 +16739,7 @@
   },
   "/reference/core/test/sentcli/": {
     "feature": "Core\\Test::sentCli",
-    "hash": "e998ee18c2fe159b",
+    "hash": "a837ac2c9d0efa34",
     "questions": [
       "How do I check which commands my program ran in a test?",
       "List the commands my code tried to run",
@@ -16700,7 +16821,7 @@
   },
   "/reference/core/test-logrecord/level/": {
     "feature": "Core\\Test\\LogRecord::level",
-    "hash": "0f382f4e4e41fed0",
+    "hash": "720ab840ff351595",
     "questions": [
       "How do I check the level of a log line in a test?",
       "Test that my code logged a warning",
@@ -16760,7 +16881,7 @@
   },
   "/reference/core/test-outcome/haspassed/": {
     "feature": "Core\\Test\\Outcome::hasPassed",
-    "hash": "b7a860f152d0a56a",
+    "hash": "e669a75fc18d633e",
     "questions": [
       "Check whether one test run passed",
       "Keep files only when a test fails",
@@ -16800,7 +16921,7 @@
   },
   "/reference/core/test-pushedjob/id/": {
     "feature": "Core\\Test\\PushedJob::id",
-    "hash": "b5f823487299f750",
+    "hash": "bd8a76e8a9bf111b",
     "questions": [
       "How do I get the id of a job my test pushed?",
       "Check that a request sends the job id to the client",
@@ -16860,7 +16981,7 @@
   },
   "/reference/core/test-response/": {
     "feature": "Core\\Test\\Response",
-    "hash": "1dbb5b64ddcca54e",
+    "hash": "0b9b33e26b9f99ec",
     "questions": [
       "What does a test request return?",
       "The response object of a request in a test",
@@ -16932,6 +17053,16 @@
       "Headers with several lines in a test reply"
     ]
   },
+  "/reference/core/test-response/html/": {
+    "feature": "Core\\Test\\Response::html",
+    "hash": "ab2522cfd2f0bd84",
+    "questions": [
+      "How do I test the HTML of a page?",
+      "Read an element of a page in a test",
+      "Parse the response body of a test request as HTML",
+      "Check a heading or a link of my web page in a test"
+    ]
+  },
   "/reference/core/test-response/json/": {
     "feature": "Core\\Test\\Response::json",
     "hash": "50edfe7ac0076176",
@@ -16996,7 +17127,7 @@
   },
   "/reference/core/test-runresult/stderr/": {
     "feature": "Core\\Test\\RunResult::stderr",
-    "hash": "e89d2586f87b7697",
+    "hash": "5f466fdffeceae82",
     "questions": [
       "How do I read what a command wrote to standard error?",
       "Check the error message of a command in a test",
@@ -17057,7 +17188,7 @@
   },
   "/reference/core/test-sentmail/attachments/": {
     "feature": "Core\\Test\\SentMail::attachments",
-    "hash": "fd7e50c006a669c9",
+    "hash": "36c21942474ad09a",
     "questions": [
       "How do I check the files attached to an email in a test?",
       "Test that an invoice email has the right CSV file",
@@ -17119,7 +17250,7 @@
   },
   "/reference/core/test-sentmail/html/": {
     "feature": "Core\\Test\\SentMail::html",
-    "hash": "31ece025bcd684bf",
+    "hash": "75aaf83b13b8f571",
     "questions": [
       "How do I check the HTML body of an email in a test?",
       "Test the HTML version of a sent mail",
@@ -17140,7 +17271,7 @@
   },
   "/reference/core/test-sentmail/isautosubmitted/": {
     "feature": "Core\\Test\\SentMail::isAutoSubmitted",
-    "hash": "f8d5e9756cf2c43c",
+    "hash": "8166d4c91589e7b0",
     "questions": [
       "How do I check that a program sent an email automatically in a test?",
       "Test that a reply written by a person is sent as a normal mail",
@@ -17151,7 +17282,7 @@
   },
   "/reference/core/test-sentmail/messageid/": {
     "feature": "Core\\Test\\SentMail::messageId",
-    "hash": "8f83bcba4294156e",
+    "hash": "a4efac3da7a02d26",
     "questions": [
       "How do I get the message id of an email in a test?",
       "Test that my code stored the id of the email it sent",
@@ -17193,7 +17324,7 @@
   },
   "/reference/core/test-sentmail/text/": {
     "feature": "Core\\Test\\SentMail::text",
-    "hash": "5230f69644ba6952",
+    "hash": "8a09a7ddf7841ce4",
     "questions": [
       "How do I check the plain text of an email in a test?",
       "Test that a mail contains a reset link",
@@ -17295,7 +17426,7 @@
   },
   "/reference/core/test-summary/failed/": {
     "feature": "Core\\Test\\Summary::failed",
-    "hash": "c6877d5d5f8cd788",
+    "hash": "a0e0ee5b8185930b",
     "questions": [
       "How many tests in a class failed?",
       "Warn when any test in the class fails",
@@ -17305,7 +17436,7 @@
   },
   "/reference/core/test-summary/failedtests/": {
     "feature": "Core\\Test\\Summary::failedTests",
-    "hash": "607427df92d9b26e",
+    "hash": "72ed82454e13fb1e",
     "questions": [
       "Get the names of all failed tests",
       "List failed tests one per line",
@@ -17335,7 +17466,7 @@
   },
   "/reference/core/test-summary/skipped/": {
     "feature": "Core\\Test\\Summary::skipped",
-    "hash": "fbef8f4f804e2e25",
+    "hash": "128661d7749841dd",
     "questions": [
       "How many tests were skipped?",
       "Remind me about skipped tests before a release",
@@ -19208,7 +19339,7 @@
   },
   "/reference/core/xml-node/": {
     "feature": "Core\\Xml\\Node",
-    "hash": "ac2a1659f5b8ecf4",
+    "hash": "fac560861fe08c7e",
     "questions": [
       "How do I walk through a parsed XML tree?",
       "What types of nodes are in an XML document?",
@@ -19234,6 +19365,27 @@
       "Loop over the child nodes of a tag",
       "Visit every element in a document",
       "Why do spaces between tags show up as nodes?"
+    ]
+  },
+  "/reference/core/xml-node/find/": {
+    "feature": "Core\\Xml\\Node::find",
+    "hash": "2bb0fc74b7be32d0",
+    "questions": [
+      "How do I find an element by its id or class?",
+      "Use a CSS selector on an HTML or XML document",
+      "Get the first element that matches a selector",
+      "Find an element by an attribute such as data-testid",
+      "Which CSS selectors can I use to search a document?"
+    ]
+  },
+  "/reference/core/xml-node/findall/": {
+    "feature": "Core\\Xml\\Node::findAll",
+    "hash": "5cb48b3b96e35c39",
+    "questions": [
+      "How do I get all links of an HTML page?",
+      "Loop over every element that matches a selector",
+      "Count the rows of a table in an HTML page",
+      "Find all elements with the same class"
     ]
   },
   "/reference/core/xml-node/kind/": {
@@ -19278,12 +19430,22 @@
   },
   "/reference/core/xml-node/text/": {
     "feature": "Core\\Xml\\Node::text",
-    "hash": "f9384e41735b0377",
+    "hash": "5d8dde90e6ca5e18",
     "questions": [
       "How do I get the text inside an XML tag?",
       "Read the content of a comment or CDATA section",
       "Read values from a small XML settings file",
       "Why does an element give an empty string for its text?"
+    ]
+  },
+  "/reference/core/xml-node/textcontent/": {
+    "feature": "Core\\Xml\\Node::textContent",
+    "hash": "a68b838e65dd2589",
+    "questions": [
+      "How do I get all the text inside an element and its children?",
+      "Read the text of a heading that has a link inside",
+      "Get the text of an HTML page without its tags",
+      "Join the text of nested elements"
     ]
   },
   "/reference/core/xml-reader/": {
@@ -20709,7 +20871,7 @@
   },
   "/reference/types/test-failure/": {
     "feature": "Core\\Test\\Failure",
-    "hash": "7d217df9dbac0bfc",
+    "hash": "436546637a76852b",
     "questions": [
       "What is thrown when a test check fails?",
       "Can a test hide a failed check by catching it?",
@@ -21403,7 +21565,7 @@
   },
   "/syntax/testing/fixtures-and-assertions/": {
     "feature": "syntax/testing/fixtures-and-assertions.mdx",
-    "hash": "04e3e5009a0a7f01",
+    "hash": "0b463d4d7b55bdb5",
     "questions": [
       "How do I share setup objects between tests?",
       "Run the same test with several sets of input",

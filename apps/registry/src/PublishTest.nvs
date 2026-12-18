@@ -32,7 +32,7 @@ final class PublishTest
             Test::assertSame($row->int('documented'), 3);
         }
         // It is the first version at 0.1.0 or higher, so it waits until an owner confirms its API.
-        Test::assertTrue(Str::contains($done->text, 'confirms its API'));
+        Test::assertContainsText($done->text, 'confirms its API');
         // The account owns the vendor now.
         Test::assertTrue(new Vendors(Schema::open())->isOwner($vendor, $account));
         Test::assertCalled($builder, Builder::build, { times: 1 });
@@ -146,7 +146,7 @@ final class PublishTest
             var $builder = PublishTest::builder(PublishTest::json({ schema: 1, ok: false, refusal: $refusal, api: null }));
             var $done = PublishTest::publisher($builder)->publish($token, PublishTest::request($vendor, '1.0.0'));
             PublishTest::assertRefused($done, 422);
-            Test::assertTrue(Str::contains($done->text, $refusal));
+            Test::assertContainsText($done->text, $refusal);
         }
         // Nothing was saved, so the vendor still has no package.
         int $found = 0;
@@ -180,7 +180,7 @@ final class PublishTest
         string $other = 'V' . Random::token(4);
         var $foreign = PublishTest::builder(PublishTest::built($other . '\\Http', PublishTest::digest()));
         PublishTest::assertRefused(PublishTest::publisher($foreign)->publish($token, PublishTest::request($vendor, '1.0.0')), 403);
-        Test::assertTrue(new Vendors(Schema::open())->find($other) == null);
+        Test::assertNull(new Vendors(Schema::open())->find($other));
     }
 
     #[Test]
@@ -209,7 +209,7 @@ final class PublishTest
         tainted string $token = new Tokens(Schema::open())->create($account, $vendor, 30)['token'];
         var $builder = PublishTest::builder(PublishTest::built($vendor . '\\Http', PublishTest::digest()));
         PublishTest::assertRefused(PublishTest::publisher($builder)->publish($token, PublishTest::request($vendor, '1.0.0')), 403);
-        Test::assertTrue(!new Vendors(Schema::open())->isOwner($vendor, $account));
+        Test::assertFalse(new Vendors(Schema::open())->isOwner($vendor, $account));
     }
 
     #[Test]
@@ -299,7 +299,7 @@ final class PublishTest
         foreach (Schema::open()->query('select api from releases where package = ? and version = ?', [Str::lower($vendor) . '\\http', '1.0.0']) as Row $row) {
             $api = Core\Taint::assertTrusted($row->string('api') ?? '', 'the registry wrote this path');
         }
-        Test::assertTrue($api != '');
+        Test::assertHasText($api);
         // The second build succeeds only when its arguments name the API of 1.0.0.
         string $expected = '--previous ' . $api . ' --previous-version 1.0.0';
         string $success = PublishTest::built($vendor . '\\Http', PublishTest::digest());

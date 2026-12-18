@@ -697,7 +697,7 @@ final class DeterminismTest
     public function aSeedIsRepeatable(): void
     {
         int $first = Random::int(0, 999);
-        Test::assertTrue($first >= 0);
+        Test::assertGreaterThanOrEqual($first, 0);
     }
 
     // The attempts of one test share their `static` values. The first
@@ -1074,13 +1074,13 @@ class AccountTest
     #[Test]
     public function aWrongPasswordDoesNotLogIn(Account $account): void
     {
-        Test::assertSame($account->logIn('wrong horse'), false);
+        Test::assertFalse($account->logIn('wrong horse'));
     }
 
     #[Test]
     public function anEmptyPasswordDoesNotLogIn(Account $account): void
     {
-        Test::assertSame($account->logIn(''), false);
+        Test::assertFalse($account->logIn(''));
     }
 }
 
@@ -1418,7 +1418,7 @@ final class VolumeTest
     #[Property(seed: 7, gen: { level: '0..1000' })]
     public function itNeverGoesAboveTen(int $level): void
     {
-        Test::assertTrue(Volume::limit($level) <= 10);
+        Test::assertLessThanOrEqual(Volume::limit($level), 10);
     }
 }
 ```
@@ -1426,7 +1426,7 @@ final class VolumeTest
 ```output
   VolumeTest
     ✗ itNeverGoesAboveTen
-      Core\Test::assertTrue failed: `$actual` is false
+      Core\Test::assertLessThanOrEqual failed: `$actual` is 11, `$limit` is 10
       call 8 of 100 failed. The smallest inputs that still fail are (11). The generated inputs were (39). Write `#[Property(seed: 7)]` to run the same inputs again.
 
   1 failed, 0 passed, 0 skipped, 0 flaky
@@ -1450,13 +1450,13 @@ final class SeedTest
     #[Property(seed: 42, gen: { n: '0..1000' })]
     public function itFailsOnce(int $n): void
     {
-        Test::assertTrue($n < 500);
+        Test::assertLessThan($n, 500);
     }
 
     #[Property(seed: 42, gen: { n: '0..1000' })]
     public function itFailsTheSameWay(int $n): void
     {
-        Test::assertTrue($n < 500);
+        Test::assertLessThan($n, 500);
     }
 }
 ```
@@ -1464,10 +1464,10 @@ final class SeedTest
 ```output
   SeedTest
     ✗ itFailsOnce
-      Core\Test::assertTrue failed: `$actual` is false
+      Core\Test::assertLessThan failed: `$actual` is 500, `$limit` is 500
       call 4 of 100 failed. The smallest inputs that still fail are (500). The generated inputs were (827). Write `#[Property(seed: 42)]` to run the same inputs again.
     ✗ itFailsTheSameWay
-      Core\Test::assertTrue failed: `$actual` is false
+      Core\Test::assertLessThan failed: `$actual` is 500, `$limit` is 500
       call 4 of 100 failed. The smallest inputs that still fail are (500). The generated inputs were (827). Write `#[Property(seed: 42)]` to run the same inputs again.
 
   2 failed, 0 passed, 0 skipped, 0 flaky
@@ -2496,14 +2496,14 @@ class PasswordTest
     #[Test]
     public function itRejectsAShortPassword(): void
     {
-        Test::assertSame(Password::isStrongEnough('horse'), false);
+        Test::assertFalse(Password::isStrongEnough('horse'));
     }
 
     // `--list` prints this test and where it is written, without running it.
     #[Test]
     public function itRejectsAnEmptyPassword(): void
     {
-        Test::assertSame(Password::isStrongEnough(''), false);
+        Test::assertFalse(Password::isStrongEnough(''));
     }
 }
 

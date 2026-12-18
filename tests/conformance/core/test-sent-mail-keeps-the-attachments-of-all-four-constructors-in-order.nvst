@@ -36,10 +36,10 @@ final class AttachmentTest {
         // These bytes are plain text, so the type is `application/octet-stream`.
         Test::assertSame($parts[0]->name(), "list.csv");
         Test::assertSame($parts[0]->type(), "application/octet-stream");
-        Test::assertTrue(!$parts[0]->isInline());
+        Test::assertFalse($parts[0]->isInline());
         Test::assertSame($parts[1]->name(), "invoice.pdf");
         Test::assertSame($parts[1]->type(), "application/pdf");
-        Test::assertTrue(!$parts[1]->isInline());
+        Test::assertFalse($parts[1]->isInline());
         Test::assertSame($parts[2]->type(), "image/png");
         Test::assertTrue($parts[2]->isInline());
         Test::assertSame($parts[3]->name(), "logo.gif");
@@ -50,7 +50,7 @@ final class AttachmentTest {
         // The other options of this message, read back as they were given.
         Test::assertSame($mail->messageId(), $id);
         Test::assertSame($mail->unsubscribe(), "https://example.com/unsubscribe/ada");
-        Test::assertTrue(!$mail->isAutoSubmitted());
+        Test::assertFalse($mail->isAutoSubmitted());
         Test::assertSame($mail->bounceTag(), "invoice_7.a");
         Test::assertNull($mail->fromName());
         Test::assertNull($mail->inReplyTo());

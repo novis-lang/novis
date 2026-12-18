@@ -23,7 +23,7 @@ final class DeterminismTest
     public function aSeedIsRepeatable(): void
     {
         int $first = Random::int(0, 999);
-        Test::assertTrue($first >= 0);
+        Test::assertGreaterThanOrEqual($first, 0);
     }
 
     // The attempts of one test share their `static` values. The first

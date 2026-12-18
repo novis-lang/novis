@@ -31,6 +31,6 @@ final class FixedClockTest
         // Any instant after 2023 — the assertion is that this is *not* the
         // sibling's 2026 reading and not a zero one, so an exact number would
         // be a stronger claim than the runner can make about a real clock.
-        Test::assertTrue(Time::now()->toEpochSeconds() > 1700000000);
+        Test::assertGreaterThan(Time::now()->toEpochSeconds(), 1700000000);
     }
 }

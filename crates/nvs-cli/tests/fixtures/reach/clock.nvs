@@ -11,7 +11,7 @@ class Clock
         Core\Time::sleep(1h);
         Core\Test::assertEquals(Core\Time::now()->toIso(), '2026-01-01T01:00:00Z');
         var $waited = Core\Time::monotonic()->minus($started)->toMilliseconds();
-        Core\Test::assertTrue($waited < 5000);
+        Core\Test::assertLessThan($waited, 5000);
     }
 
     #[Core\Test(at: '2026-01-01T00:00:00Z')]
@@ -59,7 +59,7 @@ class Clock
         Core\Test::assertEquals($answered->early, 2);
         Core\Test::assertEquals(Core\Time::now()->toIso(), '2026-01-01T00:06:00Z');
         var $waited = Core\Time::monotonic()->minus($started)->toMilliseconds();
-        Core\Test::assertTrue($waited < 5000);
+        Core\Test::assertLessThan($waited, 5000);
     }
 
     #[Core\Test]
@@ -68,7 +68,7 @@ class Clock
         var $started = Core\Time::monotonic();
         Core\Time::sleep(50ms);
         var $waited = Core\Time::monotonic()->minus($started)->toMilliseconds();
-        Core\Test::assertTrue($waited >= 50);
+        Core\Test::assertGreaterThanOrEqual($waited, 50);
     }
 
     #[Core\Test(at: '2026-01-01T00:00:00Z')]

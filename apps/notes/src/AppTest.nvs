@@ -2,7 +2,6 @@
 namespace Notes;
 
 use Core\Http\Method;
-use Core\Str;
 use Core\Test;
 
 // Tests that send requests to the app. `Test::request` runs the app without a server.
@@ -14,7 +13,7 @@ final class AppTest
     {
         var $response = Test::request(Method::Get, '/');
         Test::assertEquals($response->status(), 200);
-        Test::assertTrue(Str::contains($response->body(), "<form method=\"post\" action=\"/notes\">"));
+        Test::assertContainsText($response->body(), "<form method=\"post\" action=\"/notes\">");
     }
 
     #[Test]
@@ -23,7 +22,7 @@ final class AppTest
         array<string> $headers = ['content-type' => 'application/x-www-form-urlencoded'];
         var $response = Test::request(Method::Post, '/notes', { headers: $headers, body: 'title=&body=Buy+two' });
         Test::assertEquals($response->status(), 422);
-        Test::assertTrue(Str::contains($response->body(), 'Please enter a title.'));
+        Test::assertContainsText($response->body(), 'Please enter a title.');
     }
 
     #[Test]
@@ -41,7 +40,7 @@ final class AppTest
         Test::assertEquals(Test::request(Method::Get, '/api/notes/999999')->status(), 404);
         var $response = Test::request(Method::Get, '/no-such-page');
         Test::assertEquals($response->status(), 404);
-        Test::assertTrue(Str::contains($response->body(), 'There is no page at this address.'));
+        Test::assertContainsText($response->body(), 'There is no page at this address.');
     }
 
     #[Test]
@@ -50,7 +49,7 @@ final class AppTest
         // This number is too large for the database, so `App::show` throws an error.
         var $response = Test::request(Method::Get, '/notes/18446744073709551615');
         Test::assertEquals($response->status(), 500);
-        Test::assertTrue(Str::contains($response->body(), 'Something went wrong'));
+        Test::assertContainsText($response->body(), 'Something went wrong');
     }
 
     #[Test]
@@ -60,7 +59,7 @@ final class AppTest
         var $response = Test::request(Method::Delete, '/notes');
         Test::assertEquals($response->status(), 405);
         Test::assertEquals($response->header('allow'), 'POST');
-        Test::assertTrue(Str::contains($response->body(), 'This address does not accept this kind of request.'));
+        Test::assertContainsText($response->body(), 'This address does not accept this kind of request.');
     }
 
     #[Test]
@@ -73,6 +72,6 @@ final class AppTest
         ];
         var $response = Test::request(Method::Post, '/notes', { headers: $headers, body: 'title=Milk&body=Buy+two' });
         Test::assertEquals($response->status(), 403);
-        Test::assertTrue(Str::contains($response->body(), 'The form was not sent from this website'));
+        Test::assertContainsText($response->body(), 'The form was not sent from this website');
     }
 }

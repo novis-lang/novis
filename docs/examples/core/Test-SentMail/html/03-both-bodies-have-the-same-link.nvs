@@ -5,7 +5,6 @@
 use Core\Html;
 use Core\Html\Markup;
 use Core\Http\Method;
-use Core\Str;
 use Core\Test;
 
 class InvoiceTest
@@ -20,8 +19,8 @@ class InvoiceTest
 
         // `html()` returns a `?string`. `?? ''` gives an empty string when it is `null`.
         string $html = Test::sentMail()[0]->html() ?? '';
-        Test::assertTrue(Str::contains($html, '<a href="' . $link . '">'));
-        Test::assertTrue(Str::contains(Test::sentMail()[0]->text(), $link));
+        Test::assertContainsText($html, '<a href="' . $link . '">');
+        Test::assertContainsText(Test::sentMail()[0]->text(), $link);
     }
 }
 

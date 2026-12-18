@@ -32,6 +32,6 @@ class ReceiptTest
         // The attachments are in the order they were given: the logo, then the invoice.
         array<Attachment> $parts = Test::sentMail()[0]->attachments();
         Test::assertTrue($parts[0]->isInline());
-        Test::assertTrue(!$parts[1]->isInline());
+        Test::assertFalse($parts[1]->isInline());
     }
 }

@@ -15,7 +15,7 @@ class Wire
     public function itReachesItsOwnListenerOverTheWire(): void
     {
         var $url = Core\Test::serverUrl();
-        Core\Test::assertTrue($url != null);
+        Core\Test::assertNotNull($url);
         if ($url == null) {
             return;
         }

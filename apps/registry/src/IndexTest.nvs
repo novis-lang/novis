@@ -44,7 +44,7 @@ final class IndexTest
         Test::assertSame($version['digest'] as tainted string, $hex);
         // The entries that wait in the shared database, such as a new token, are added before the release.
         Test::assertSame($version['log'] as int, IndexTest::logOf($key));
-        Test::assertTrue($version['log'] as int >= 41);
+        Test::assertGreaterThanOrEqual($version['log'] as int, 41);
         // A release by token alone waits seven days.
         int $until = Time::now()->toEpochSeconds() + 7 * 86400;
         Test::assertSame((($version['state'] as array<mixed>)['pending'] as array<mixed>)['selectable_at'] as int, $until);
@@ -74,9 +74,9 @@ final class IndexTest
             advisories: fn(): ?array<string> => [],
             sign: fn(int $at): bool => true,
         });
-        Test::assertTrue(!new Index(Schema::open(), $failing, Site::load())->catchUp($key));
+        Test::assertFalse(new Index(Schema::open(), $failing, Site::load())->catchUp($key));
         string $path = Index::work(Site::load()) . '/index/' . Index::slug($key) . '.json';
-        Test::assertTrue(!IO::exists($path));
+        Test::assertFalse(IO::exists($path));
         Test::assertNeverCalled($failing, Log::sign);
 
         // The next run adds the release.
@@ -84,7 +84,7 @@ final class IndexTest
         var $file = Json::decode(IO::read($path)) as array<mixed>;
         int $logged = (($file['versions'] as array<mixed>)[0] as array<mixed>)['log'] as int;
         Test::assertSame($logged, IndexTest::logOf($key));
-        Test::assertTrue($logged >= 7);
+        Test::assertGreaterThanOrEqual($logged, 7);
     }
 
     // The number of the log entry of the first release of the package `$key`.

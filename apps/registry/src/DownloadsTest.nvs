@@ -39,7 +39,7 @@ final class DownloadsTest
         $downloads->count($key, '1.0.0', '192.0.2.1');
         Test::assertSame($downloads->on($key, '1.0.0', $day + 1), 1);
         Test::assertSame($downloads->on($key, '1.0.0', $day), 2);
-        Test::assertTrue(!$downloads->hasSalt($day));
+        Test::assertFalse($downloads->hasSalt($day));
         Test::assertTrue($downloads->hasSalt($day + 1));
     }
 

@@ -23,7 +23,7 @@ class PaymentTest
     #[Test]
     public function aDeclinedCardIsLoggedAsAnError(): void
     {
-        Test::assertSame(Payment::charge('4000-0000-0000-0002', 2500), false);
+        Test::assertFalse(Payment::charge('4000-0000-0000-0002', 2500));
 
         // `level()` returns the level in lower case, so the test compares it with `'error'`.
         Test::assertCount(Test::logs(), 1);

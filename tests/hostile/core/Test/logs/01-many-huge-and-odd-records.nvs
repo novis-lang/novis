@@ -85,7 +85,7 @@ class LogsAttack
         foreach (LogsAttack::$kept as LogRecord $old) {
             echo Core\Str::length($old->message()), "\n";
         }
-        Test::assertTrue(Core\Arr::count(Test::logs()) >= 4);
+        Test::assertGreaterThanOrEqual(Core\Arr::count(Test::logs()), 4);
     }
 
     #[Test]
@@ -100,7 +100,7 @@ class LogsAttack
         // Step 9: a request that throws after it wrote a record.
         Test::request(Method::Get, '/throw');
 
-        Test::assertTrue(Core\Arr::count(Test::logs()) >= 15000);
+        Test::assertGreaterThanOrEqual(Core\Arr::count(Test::logs()), 15000);
     }
 
     #[Test]

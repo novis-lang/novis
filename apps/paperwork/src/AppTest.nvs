@@ -2,7 +2,6 @@
 namespace Paperwork;
 
 use Core\Http\Method;
-use Core\Str;
 use Core\Test;
 
 // Tests that send requests to the app. `Test::request` runs the app without a server.
@@ -13,10 +12,10 @@ final class AppTest
     {
         var $response = Test::request(Method::Get, '/');
         Test::assertEquals($response->status(), 200);
-        Test::assertTrue(Str::contains($response->body(), "<a href=\"/invoice.pdf\">"));
-        Test::assertTrue(Str::contains($response->body(), "<a href=\"/report.pdf\">"));
-        Test::assertTrue(Str::contains($response->body(), "<a href=\"/tickets.pdf\">"));
-        Test::assertTrue(Str::contains($response->body(), '<code>novis</code>'));
+        Test::assertContainsText($response->body(), "<a href=\"/invoice.pdf\">");
+        Test::assertContainsText($response->body(), "<a href=\"/report.pdf\">");
+        Test::assertContainsText($response->body(), "<a href=\"/tickets.pdf\">");
+        Test::assertContainsText($response->body(), '<code>novis</code>');
     }
 
     #[Test]
@@ -36,7 +35,7 @@ final class AppTest
     {
         var $response = Test::request(Method::Get, '/no-such-page');
         Test::assertEquals($response->status(), 404);
-        Test::assertTrue(Str::contains($response->body(), 'There is no page at this address.'));
+        Test::assertContainsText($response->body(), 'There is no page at this address.');
     }
 
     #[Test]
@@ -46,6 +45,6 @@ final class AppTest
         var $response = Test::request(Method::Post, '/invoice.pdf');
         Test::assertEquals($response->status(), 405);
         Test::assertEquals($response->header('allow'), 'GET');
-        Test::assertTrue(Str::contains($response->body(), 'This address only opens a document.'));
+        Test::assertContainsText($response->body(), 'This address only opens a document.');
     }
 }

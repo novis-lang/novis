@@ -52,7 +52,7 @@ final class StoreTest
         uint $lunch = $store->add(new Draft('Lunch?', "Pizza\nSoup"));
         uint $day = $store->add(new Draft('Day?', "Monday\nFriday"));
         uint $pizza = AppTest::answerIds($store, $lunch)[0];
-        Test::assertTrue(!$store->vote($day, $pizza, 'browser-a'));
+        Test::assertFalse($store->vote($day, $pizza, 'browser-a'));
         Test::assertEquals($store->find($lunch)?->total(), 0);
     }
 

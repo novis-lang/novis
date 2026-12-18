@@ -26,7 +26,7 @@ class LoginTest
     #[Test]
     public function itAcceptsTheRightPassword(): void
     {
-        Test::assertTrue(Core\Str::length('correct horse') > 8);
+        Test::assertGreaterThan(Core\Str::length('correct horse'), 8);
     }
 
     #[AfterEachTest]

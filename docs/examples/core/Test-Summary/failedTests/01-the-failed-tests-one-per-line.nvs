@@ -23,7 +23,7 @@ class PasswordTest
     #[Test]
     public function itNeedsTwelveCharacters(): void
     {
-        Test::assertTrue(Core\Str::length('correct horse') >= 12);
+        Test::assertGreaterThanOrEqual(Core\Str::length('correct horse'), 12);
     }
 
     // `failedTests()` is empty when every test passed, so this prints nothing.

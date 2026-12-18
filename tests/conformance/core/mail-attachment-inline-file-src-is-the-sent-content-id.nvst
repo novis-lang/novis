@@ -24,7 +24,7 @@ final class InlineTest {
         Test::assertSame($logo->src(), $src);
 
         // The same file read twice gives two attachments with two URLs.
-        Test::assertTrue($again->src() != $src);
+        Test::assertNotSame($again->src(), $src);
 
         Core\Mail::send(
             'site',
@@ -37,13 +37,13 @@ final class InlineTest {
         // The parts come back in the order given, and the inline one keeps its `src()`.
         array<Attachment> $parts = Test::sentMail()[0]->attachments();
         Test::assertCount($parts, 2);
-        Test::assertTrue(!$parts[0]->isInline());
+        Test::assertFalse($parts[0]->isInline());
         Test::assertSame($parts[0]->name(), 'invoice.pdf');
         Test::assertSame($parts[0]->type(), 'application/pdf');
         Test::assertTrue($parts[1]->isInline());
         Test::assertSame($parts[1]->src(), $src);
         Test::assertSame($parts[1]->type(), 'image/gif');
-        Test::assertTrue(Str::contains(Test::sentMail()[0]->html() ?? '', '<img src="' . $src . '"'));
+        Test::assertContainsText(Test::sentMail()[0]->html() ?? '', '<img src="' . $src . '"');
     }
 }
 --FILE files/invoice.pdf--

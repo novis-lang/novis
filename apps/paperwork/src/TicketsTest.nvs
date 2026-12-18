@@ -2,7 +2,6 @@
 namespace Paperwork;
 
 use Core\Arr;
-use Core\Str;
 use Core\Test;
 use Novis\Pdf\Reader;
 
@@ -14,7 +13,7 @@ final class TicketsTest
     {
         var $reader = Reader::open(Tickets::order());
         Test::assertEquals($reader->pageCount, Arr::count(Sample::order()->attendees) + 1);
-        Test::assertTrue(Str::contains($reader->text(1), 'FWC-2026-0417'));
+        Test::assertContainsText($reader->text(1), 'FWC-2026-0417');
     }
 
     #[Test]
@@ -24,8 +23,8 @@ final class TicketsTest
         uint $page = 1;
         foreach (Sample::order()->attendees as Sample::Attendee $attendee) {
             $page++;
-            Test::assertTrue(Str::contains($reader->text($page), $attendee->name));
-            Test::assertTrue(Str::contains($reader->text($page), $attendee->id));
+            Test::assertContainsText($reader->text($page), $attendee->name);
+            Test::assertContainsText($reader->text($page), $attendee->id);
         }
     }
 

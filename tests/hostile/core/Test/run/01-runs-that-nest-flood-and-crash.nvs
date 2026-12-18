@@ -69,7 +69,7 @@ class RunAttackTest
         var $run = Test::run(['nest']);
         // The inner call throws a `LogicError`, so the program stops with exit code `1`.
         Test::assertEquals($run->exitCode(), 1);
-        Test::assertTrue(Core\Str::contains($run->stderr(), 'LogicError'));
+        Test::assertContainsText($run->stderr(), 'LogicError');
     }
 
     // 2. The input is 32 megabytes.
@@ -127,7 +127,7 @@ class RunAttackTest
     {
         var $run = Test::run(['deep', '0']);
         Test::assertEquals($run->exitCode(), 1);
-        Test::assertTrue(Core\Str::contains($run->stderr(), 'RecursionError'));
+        Test::assertContainsText($run->stderr(), 'RecursionError');
     }
 
     // 8. The program uses memory until its limit stops it. The test still goes on.
@@ -136,7 +136,7 @@ class RunAttackTest
     {
         var $run = Test::run(['hog']);
         Test::assertEquals($run->exitCode(), 1);
-        Test::assertTrue(Core\Str::contains($run->stderr(), 'memory limit'));
+        Test::assertContainsText($run->stderr(), 'memory limit');
     }
 }
 

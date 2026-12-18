@@ -28,7 +28,7 @@ class ReminderTest
         string $second = Test::sentMail()[1]->messageId();
 
         // The two messages have different ids.
-        Test::assertTrue($first != $second);
+        Test::assertNotSame($first, $second);
 
         // The part after `@` is the domain of `from` in the `[mail.shop]` block.
         Test::assertTrue(Str::endsWith($first, '@example.com'));

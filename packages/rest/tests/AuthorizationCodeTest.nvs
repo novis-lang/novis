@@ -41,8 +41,8 @@ final class AuthorizationCodeTest
 
         // Each sign-in has its own state.
         var $other = AuthorizationCode::start($client, AuthorizationCodeTest::AUTHORIZE, AuthorizationCodeTest::BACK, '');
-        Test::assertTrue($other->state != $start->state);
-        Test::assertTrue(Uri::parse($other->url)->queryParameter('scope') == null);
+        Test::assertNotSame($other->state, $start->state);
+        Test::assertNull(Uri::parse($other->url)->queryParameter('scope'));
     }
 
     // One value from the query, as text.
@@ -74,11 +74,11 @@ final class AuthorizationCodeTest
         Test::assertSame(ClientTest::reveal($token->authorization()), 'Bearer at-7');
         Test::assertSame(ClientTest::reveal($token->refreshToken ?? ''), 'rt-7');
         string $body = ClientTest::onlyBody();
-        Test::assertTrue(Str::contains($body, 'grant_type=authorization_code'));
-        Test::assertTrue(Str::contains($body, 'code=code-9'));
-        Test::assertTrue(Str::contains($body, 'code_verifier=v-123'));
-        Test::assertTrue(Str::contains($body, 'client_id=cli'));
-        Test::assertTrue(!Str::contains($body, 'client_secret'));
+        Test::assertContainsText($body, 'grant_type=authorization_code');
+        Test::assertContainsText($body, 'code=code-9');
+        Test::assertContainsText($body, 'code_verifier=v-123');
+        Test::assertContainsText($body, 'client_id=cli');
+        Test::assertNotContainsText($body, 'client_secret');
     }
 
     // covers: Novis\Rest\AuthorizationCode
@@ -95,8 +95,8 @@ final class AuthorizationCodeTest
         Test::assertSame(ClientTest::reveal($fresh->refreshToken ?? ''), 'rt-8');
         Test::assertSame($fresh->scope, 'openid');
         string $body = ClientTest::onlyBody();
-        Test::assertTrue(Str::contains($body, 'grant_type=refresh_token'));
-        Test::assertTrue(Str::contains($body, 'refresh_token=rt-8'));
+        Test::assertContainsText($body, 'grant_type=refresh_token');
+        Test::assertContainsText($body, 'refresh_token=rt-8');
     }
 
     // covers: Novis\Rest\AuthorizationCode

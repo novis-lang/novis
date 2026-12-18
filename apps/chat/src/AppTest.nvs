@@ -14,7 +14,7 @@ final class AppTest
     {
         var $response = Test::request(Method::Get, '/');
         Test::assertEquals($response->status(), 200);
-        Test::assertTrue(Str::contains($response->body(), '<form method="post" action="/join">'));
+        Test::assertContainsText($response->body(), '<form method="post" action="/join">');
     }
 
     #[Test]
@@ -22,7 +22,7 @@ final class AppTest
     {
         var $response = AppTest::join('lobby', '');
         Test::assertEquals($response->status(), 422);
-        Test::assertTrue(Str::contains($response->body(), 'Please enter a name.'));
+        Test::assertContainsText($response->body(), 'Please enter a name.');
     }
 
     #[Test]
@@ -33,8 +33,8 @@ final class AppTest
         Test::assertEquals($response->header('location'), '/rooms/help');
         // The cookie has the random identifier of the session. The name stays on the server.
         string $session = $response->cookies()['nvsid'] ?? '';
-        Test::assertTrue(Str::length($session) >= 20);
-        Test::assertSame(Str::contains($session, 'Ana'), false);
+        Test::assertGreaterThanOrEqual(Str::length($session), 20);
+        Test::assertNotContainsText($session, 'Ana');
     }
 
     #[Test]
@@ -42,8 +42,8 @@ final class AppTest
     {
         var $response = Test::request(Method::Get, '/rooms/help', { headers: AppTest::signedIn('Ana') });
         Test::assertEquals($response->status(), 200);
-        Test::assertTrue(Str::contains($response->body(), 'data-socket="/rooms/help/socket"'));
-        Test::assertTrue(Str::contains($response->body(), '<b>Ana</b>'));
+        Test::assertContainsText($response->body(), 'data-socket="/rooms/help/socket"');
+        Test::assertContainsText($response->body(), '<b>Ana</b>');
     }
 
     #[Test]
@@ -79,7 +79,7 @@ final class AppTest
         var $script = Test::request(Method::Get, '/chat.js');
         Test::assertEquals($script->status(), 200);
         Test::assertEquals($script->header('content-type'), 'text/javascript; charset=utf-8');
-        Test::assertTrue(Str::contains($script->body(), 'new WebSocket(url)'));
+        Test::assertContainsText($script->body(), 'new WebSocket(url)');
         Test::assertEquals(Test::request(Method::Get, '/style.css')->status(), 200);
     }
 
@@ -89,9 +89,9 @@ final class AppTest
         // The server adds this header to every response. `Test::request` returns only the headers
         // that the program sets, so the test reads the setting from `nvs.toml`.
         string $policy = Config::get('http.headers.content_security_policy') ?? '';
-        Test::assertTrue(Str::contains($policy, "script-src 'self'"));
-        Test::assertTrue(Str::contains($policy, "connect-src 'self'"));
-        Test::assertSame(Str::contains($policy, 'unsafe-inline'), false);
+        Test::assertContainsText($policy, "script-src 'self'");
+        Test::assertContainsText($policy, "connect-src 'self'");
+        Test::assertNotContainsText($policy, 'unsafe-inline');
     }
 
     // Sends the form of the home page with this room and name.

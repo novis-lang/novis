@@ -23,7 +23,7 @@ class HtmlAttackTest
             echo 'refused: ', $error->message, "\n";
         }
         Test::assertSame(Test::sentMail()[0]->html(), $source);
-        Test::assertTrue(Str::contains(Test::sentMail()[0]->html() ?? '', '<script>'));
+        Test::assertContainsText(Test::sentMail()[0]->html() ?? '', '<script>');
 
         // 2. An empty HTML body. `html()` returns an empty string, not `null`.
         try {

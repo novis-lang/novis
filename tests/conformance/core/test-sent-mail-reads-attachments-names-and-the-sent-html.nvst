@@ -46,8 +46,8 @@ final class ReceiptTest {
         Test::assertSame($receipt->bounceTag(), "order-7");
 
         // `html()` returns the HTML as sent. The `p` rule is now in the element's `style` attribute.
-        Test::assertTrue(Core\Str::contains($receipt->html() ?? "", "<p style=\"color: #333;\">Thank you.</p>"));
-        Test::assertTrue(Core\Str::contains($receipt->text(), "Thank you."));
+        Test::assertContainsText($receipt->html() ?? "", "<p style=\"color: #333;\">Thank you.</p>");
+        Test::assertContainsText($receipt->text(), "Thank you.");
 
         // The attachments, in the order given.
         array<Core\Mail\Attachment> $parts = $receipt->attachments();
@@ -58,7 +58,7 @@ final class ReceiptTest {
         Test::assertSame($parts[1]->name(), "receipt.csv");
         Test::assertSame($parts[1]->type(), "text/csv");
         Test::assertSame(Core\Encoding::toHex($parts[1]->bytes()), "6461792c746f74616c0a");
-        Test::assertTrue(!$parts[1]->isInline());
+        Test::assertFalse($parts[1]->isInline());
 
         // The second message set none of these parts.
         Core\Test\SentMail $note = $sent[1];
@@ -66,7 +66,7 @@ final class ReceiptTest {
         Test::assertNull($note->inReplyTo());
         Test::assertEquals($note->references(), []);
         Test::assertNull($note->unsubscribe());
-        Test::assertTrue(!$note->isAutoSubmitted());
+        Test::assertFalse($note->isAutoSubmitted());
         Test::assertNull($note->bounceTag());
         Test::assertCount($note->attachments(), 0);
         Test::assertNull($note->html());

@@ -28,15 +28,15 @@ final class ClientTest
         Test::assertSame(ClientTest::reveal($token->authorization()), 'Bearer at-1');
         Test::assertSame($token->type, 'Bearer');
         Test::assertSame($token->scope, 'read write');
-        Test::assertTrue($token->refreshToken == null);
-        Test::assertTrue(!$token->isExpired());
+        Test::assertNull($token->refreshToken);
+        Test::assertFalse($token->isExpired());
 
         // The form has the grant, the scope, the client id and the secret (`client_secret_post`).
         string $body = ClientTest::onlyBody();
-        Test::assertTrue(Str::contains($body, 'grant_type=client_credentials'));
+        Test::assertContainsText($body, 'grant_type=client_credentials');
         Test::assertTrue(Str::contains($body, 'scope=read+write') || Str::contains($body, 'scope=read%20write'));
-        Test::assertTrue(Str::contains($body, 'client_id=shop'));
-        Test::assertTrue(Str::contains($body, 'client_secret=s3cret'));
+        Test::assertContainsText($body, 'client_id=shop');
+        Test::assertContainsText($body, 'client_secret=s3cret');
     }
 
     // covers: Novis\Rest\ClientCredentials
@@ -74,7 +74,7 @@ final class ClientTest
             Test::assertSame($error->message, 'the server replied with status 401: invalid_client: unknownclient');
         }
         // An empty scope sends no `scope`.
-        Test::assertTrue(!Str::contains(ClientTest::onlyBody(), 'scope='));
+        Test::assertNotContainsText(ClientTest::onlyBody(), 'scope=');
     }
 
     // covers: Novis\Rest\Token
@@ -133,7 +133,7 @@ final class ClientTest
         Test::assertSame($response->status(), 200);
         SentRequest $sent = Test::sentHttp()[0];
         Test::assertSame($sent->header('Authorization'), 'Bearer at-5');
-        Test::assertTrue($sent->header('DPoP') == null);
+        Test::assertNull($sent->header('DPoP'));
     }
 
     // covers: Novis\Rest\Client

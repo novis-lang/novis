@@ -40,7 +40,7 @@ final class AccountsTest
         var $account = $browser->send(Method::Get, '/api/account')->json() as array<mixed>;
         Test::assertSame($account['passkeys'] as int, 1);
         Test::assertSame($account['recoveryCodesLeft'] as int, 10);
-        Test::assertTrue(!Arr::hasKey($account, 'recoveryCodes'));
+        Test::assertFalse(Arr::hasKey($account, 'recoveryCodes'));
         // The sign-up is finished, so a second try of the last step is refused.
         Test::assertSame($browser->send(Method::Post, '/api/signup', '{}')->status(), 403);
     }

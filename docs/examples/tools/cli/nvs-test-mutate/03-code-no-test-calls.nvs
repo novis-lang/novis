@@ -30,6 +30,6 @@ final class PasswordTest
     #[Test]
     public function elevenCharactersAreNotStrong(): void
     {
-        Test::assertSame(Password::isStrong('abcdefghijk'), false);
+        Test::assertFalse(Password::isStrong('abcdefghijk'));
     }
 }

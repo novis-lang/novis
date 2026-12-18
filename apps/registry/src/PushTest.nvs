@@ -23,7 +23,7 @@ final class PushTest
         string $account = new BrowserTest()->newAccountWithoutChannel();
         string $endpoint = PushTest::SERVICE . Random::token(8);
         ?string $id = PushTest::push()->register($account, PushTest::subscription($endpoint));
-        Test::assertTrue($id != null);
+        Test::assertNotNull($id);
         string $channel = $id ?? '';
 
         // The device got one encrypted message, signed with the key of the registry.
@@ -37,12 +37,12 @@ final class PushTest
         // The test cannot decrypt the message, so it asks for a new code.
         var $channels = new Channels(Schema::open());
         string $code = $channels->newCode($account, $channel) ?? '';
-        Test::assertTrue(!$channels->verify($account, $channel, 'wrong'));
-        Test::assertTrue(!$channels->hasVerified($account));
+        Test::assertFalse($channels->verify($account, $channel, 'wrong'));
+        Test::assertFalse($channels->hasVerified($account));
         Test::assertTrue($channels->verify($account, $channel, $code));
         Test::assertTrue($channels->hasVerified($account));
         // A code works once.
-        Test::assertTrue(!$channels->verify($account, $channel, $code));
+        Test::assertFalse($channels->verify($account, $channel, $code));
     }
 
     #[Test]
@@ -52,7 +52,7 @@ final class PushTest
         Test::answerHttp($gone, 410);
         string $account = new BrowserTest()->newAccountWithoutChannel();
         var $channels = new Channels(Schema::open());
-        Test::assertTrue(PushTest::push()->register($account, PushTest::subscription($gone)) == null);
+        Test::assertNull(PushTest::push()->register($account, PushTest::subscription($gone)));
         Test::assertSame(Core\Arr::count($channels->of($account)), 0);
 
         // A verified device that the push service no longer knows is deleted at the next message.
@@ -63,7 +63,7 @@ final class PushTest
         Test::assertTrue($channels->hasVerified($account));
         Test::assertSame(PushTest::push()->notify($account, 'A new version is published.'), 0);
         Test::assertSame(Core\Arr::count($channels->of($account)), 0);
-        Test::assertTrue(!$channels->hasVerified($account));
+        Test::assertFalse($channels->hasVerified($account));
     }
 
     #[Test]
@@ -74,7 +74,7 @@ final class PushTest
         array<string> $added = $channels->add($account, Channels::WEBHOOK, 'https://hooks.example.com/' . $account);
         Test::assertTrue($channels->verify($account, $added['id'], $added['code']));
         $channels->failed($added['id']);
-        Test::assertTrue(!$channels->hasVerified($account));
+        Test::assertFalse($channels->hasVerified($account));
         // It counts again once the owner verifies it with a new code.
         string $code = $channels->newCode($account, $added['id']) ?? '';
         Test::assertTrue($channels->verify($account, $added['id'], $code));
@@ -92,7 +92,7 @@ final class PushTest
         var $done = PublishTest::publisher($builder)->publish($token, PublishTest::request($vendor, '1.0.0'));
         Test::assertSame($done->status, 403);
         Test::assertSame($done->digest, '');
-        Test::assertTrue(Str::contains($done->text, 'verified channel'));
+        Test::assertContainsText($done->text, 'verified channel');
         // The registry refuses it before the build.
         Test::assertCalled($builder, Builder::build, { times: 0 });
     }
@@ -124,10 +124,10 @@ final class PushTest
         Test::assertSame(Core\Arr::count($listed), 1);
         var $first = $listed[0] as array<mixed>;
         Test::assertSame($first['id'] as tainted string, $added['id']);
-        Test::assertTrue($first['verifiedAt'] != null);
+        Test::assertNotNull($first['verifiedAt']);
 
         Test::assertSame($browser->send(Method::Delete, $path)->status(), 204);
-        Test::assertTrue(!$channels->hasVerified($account));
+        Test::assertFalse($channels->hasVerified($account));
         // With `"pushKey": ""` in `hosting.json`, no push device can be added.
         Test::assertSame($browser->post('/api/push/devices', { subscription: PushTest::subscription(PushTest::SERVICE . 'x') })->status(), 503);
     }

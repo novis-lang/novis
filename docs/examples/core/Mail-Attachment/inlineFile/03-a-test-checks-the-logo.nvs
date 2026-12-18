@@ -4,7 +4,6 @@
 
 use Core\Mail;
 use Core\Mail\Attachment;
-use Core\Str;
 use Core\Test;
 
 class Welcome
@@ -37,6 +36,6 @@ class WelcomeTest
 
         // The HTML that was sent uses the logo's `src()`.
         string $html = Test::sentMail()[0]->html() ?? '';
-        Test::assertTrue(Str::contains($html, '<img src="' . $logo->src() . '"'));
+        Test::assertContainsText($html, '<img src="' . $logo->src() . '"');
     }
 }

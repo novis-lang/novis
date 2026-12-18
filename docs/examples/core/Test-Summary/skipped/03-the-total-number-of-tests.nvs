@@ -29,7 +29,7 @@ class SignupTest
     #[Test]
     public function itNeedsAnEmail(): void
     {
-        Test::assertTrue(Core\Str::contains('ada@example.com', '@'));
+        Test::assertContainsText('ada@example.com', '@');
     }
 
     #[Test(skip: 'the captcha service has no test mode')]

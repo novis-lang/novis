@@ -61,14 +61,14 @@ final class WebhooksTest
 
         // The owner sends the code back, and the webhook counts.
         var $channels = new Channels($db);
-        Test::assertTrue(!$channels->hasVerified($account));
+        Test::assertFalse($channels->hasVerified($account));
         Test::assertTrue($channels->verify($account, $added['id'], $code));
         Test::assertTrue($channels->hasVerified($account));
 
         // Opening the link of a second webhook verifies it too. A wrong code does not.
         array<string> $second = $hooks->add($account, $url);
         tainted string $secondCode = WebhooksTest::codeIn(Test::sentHttp()[1]);
-        Test::assertTrue(!$channels->confirm($second['id'], 'wrong'));
+        Test::assertFalse($channels->confirm($second['id'], 'wrong'));
         Test::assertTrue($channels->confirm($second['id'], $secondCode));
         Test::assertSame(Core\Arr::count($channels->working($account, Channels::WEBHOOK)), 2);
     }
@@ -142,7 +142,7 @@ final class WebhooksTest
         }
         // After the fifth try, the webhook stops counting and its message is deleted.
         Test::assertSame(Core\Arr::count(Test::sentHttp()), 6);
-        Test::assertTrue(!$channels->hasVerified($account));
+        Test::assertFalse($channels->hasVerified($account));
         Test::assertSame(WebhooksTest::waiting($db, $added['id']), 0);
 
         // The owner sends a new code to the webhook, which works again, and verifies it.

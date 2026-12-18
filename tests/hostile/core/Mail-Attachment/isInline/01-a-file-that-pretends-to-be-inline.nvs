@@ -16,7 +16,7 @@ class InlineAttackTest
     {
         // 1. A file named like a `cid:` URL, with an image type. It is not inline, and `src()` throws.
         Attachment $fake = Attachment::fromBytes('cid:0123@inline', 'pixel', { type: 'image/png' });
-        Test::assertTrue(!$fake->isInline());
+        Test::assertFalse($fake->isInline());
         uint $thrown = 0;
         try {
             $fake->src();

@@ -36,13 +36,13 @@ class AccountTest
     #[Test]
     public function aWrongPasswordDoesNotLogIn(Account $account): void
     {
-        Test::assertSame($account->logIn('wrong horse'), false);
+        Test::assertFalse($account->logIn('wrong horse'));
     }
 
     #[Test]
     public function anEmptyPasswordDoesNotLogIn(Account $account): void
     {
-        Test::assertSame($account->logIn(''), false);
+        Test::assertFalse($account->logIn(''));
     }
 }
 

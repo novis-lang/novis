@@ -20,14 +20,14 @@ final class TokensTest
         Test::assertTrue(Str::startsWith($token, 'nvsreg_'));
         var $tokens = new Tokens(Schema::open());
         // The token publishes its own package, in any case, and no other package.
-        Test::assertTrue($tokens->allows($token, $vendor . '\\Http') != null);
-        Test::assertTrue($tokens->allows($token, Str::lower($vendor) . '\\http') != null);
-        Test::assertTrue($tokens->allows($token, $vendor . '\\Mail') == null);
-        Test::assertTrue($tokens->allows($token, $vendor . '\\HttpClient') == null);
+        Test::assertNotNull($tokens->allows($token, $vendor . '\\Http'));
+        Test::assertNotNull($tokens->allows($token, Str::lower($vendor) . '\\http'));
+        Test::assertNull($tokens->allows($token, $vendor . '\\Mail'));
+        Test::assertNull($tokens->allows($token, $vendor . '\\HttpClient'));
         // A token for the vendor publishes every package of the vendor, and nothing of another vendor.
         tainted string $wide = TokensTest::make($browser, $vendor, 30);
-        Test::assertTrue($tokens->allows($wide, $vendor . '\\Mail') != null);
-        Test::assertTrue($tokens->allows($wide, 'Other\\Mail') == null);
+        Test::assertNotNull($tokens->allows($wide, $vendor . '\\Mail'));
+        Test::assertNull($tokens->allows($wide, 'Other\\Mail'));
         // `nvs pkg whoami` gets the account and the scope.
         var $whoami = new BrowserTest()->send(Method::Get, '/api/whoami', '', $token);
         Test::assertSame($whoami->status(), 200);
@@ -49,7 +49,7 @@ final class TokensTest
         Test::assertSame(new BrowserTest()->send(Method::Get, '/api/whoami', '', $token)->status(), 200);
         Test::advance(Duration::hours(25));
         Test::assertSame(new BrowserTest()->send(Method::Get, '/api/whoami', '', $token)->status(), 401);
-        Test::assertTrue(new Tokens(Schema::open())->allows($token, $vendor . '\\Http') == null);
+        Test::assertNull(new Tokens(Schema::open())->allows($token, $vendor . '\\Http'));
         // The sign-in with the passkey was more than 15 minutes ago, so no new token is made.
         Test::assertSame($browser->post('/api/tokens', { scope: $vendor, days: 30 })->status(), 403);
         Test::assertSame($browser->signIn()->status(), 200);
@@ -72,12 +72,12 @@ final class TokensTest
         // The owner revokes it. Then it does not work, and a second revoke finds nothing.
         Test::assertSame($browser->send(Method::Delete, '/api/tokens/' . $id)->status(), 204);
         Test::assertSame(new BrowserTest()->send(Method::Get, '/api/whoami', '', $token)->status(), 401);
-        Test::assertTrue(new Tokens(Schema::open())->allows($token, $vendor . '\\Http') == null);
+        Test::assertNull(new Tokens(Schema::open())->allows($token, $vendor . '\\Http'));
         Test::assertSame($browser->send(Method::Delete, '/api/tokens/' . $id)->status(), 404);
         // The list of tokens still shows it, with the time it was revoked.
         var $list = ($browser->send(Method::Get, '/api/tokens')->json() as array<mixed>)['tokens'] as array<mixed>;
         Test::assertCount($list, 1);
-        Test::assertTrue(($list[0] as array<mixed>)['revokedAt'] != null);
+        Test::assertNotNull(($list[0] as array<mixed>)['revokedAt']);
     }
 
     #[Test]
@@ -88,7 +88,7 @@ final class TokensTest
         var $made = $browser->post('/api/tokens', { scope: $vendor, days: 30 })->json() as array<mixed>;
         tainted string $token = $made['token'] as tainted string;
         // The list of tokens never shows a token again.
-        Test::assertTrue(!Str::contains($browser->send(Method::Get, '/api/tokens')->body(), $token));
+        Test::assertNotContainsText($browser->send(Method::Get, '/api/tokens')->body(), $token);
         // The saved row has the SHA-256 hash of the token, and no column has the token.
         var $rows = Schema::open()->query('select * from tokens where id = ?', [$made['id'] as tainted string]);
         int $found = 0;
@@ -97,7 +97,7 @@ final class TokensTest
             Test::assertSame($row->string('hash') ?? '', Tokens::hashOf($token));
             array<string> $columns = ['id', 'hash', 'account', 'scope'];
             foreach ($columns as string $column) {
-                Test::assertTrue(!Str::contains($row->string($column) ?? '', Str::slice($token, 7)));
+                Test::assertNotContainsText($row->string($column) ?? '', Str::slice($token, 7));
             }
         }
         Test::assertSame($found, 1);
@@ -113,9 +113,9 @@ final class TokensTest
         Test::assertSame($first->post('/api/vendors/' . $vendor . '/owners', { account: $account })->status(), 201);
         tainted string $token = TokensTest::make($second, $vendor, 30);
         var $tokens = new Tokens(Schema::open());
-        Test::assertTrue($tokens->allows($token, $vendor . '\\Http') != null);
+        Test::assertNotNull($tokens->allows($token, $vendor . '\\Http'));
         Test::assertSame($first->send(Method::Delete, '/api/vendors/' . $vendor . '/owners/' . $account)->status(), 200);
-        Test::assertTrue($tokens->allows($token, $vendor . '\\Http') == null);
+        Test::assertNull($tokens->allows($token, $vendor . '\\Http'));
     }
 
     #[Test(at: '2026-03-01T12:00:00Z')]
@@ -128,10 +128,10 @@ final class TokensTest
         string $package = $vendor . '\\Http';
         string $base = '/api/packages/' . $vendor . '/http/';
         var $tokens = new Tokens(Schema::open());
-        Test::assertTrue($tokens->allows($token, $package) != null);
+        Test::assertNotNull($tokens->allows($token, $package));
         // After 61 days without a passkey sign-in, the token does nothing.
         Test::advance(Duration::days(61));
-        Test::assertTrue($tokens->allows($token, $package) == null);
+        Test::assertNull($tokens->allows($token, $package));
         string $retract = '{"version":"0.0.9","reason":"It deletes files.","fixedIn":""}';
         string $advise = '{"versions":"0.0.1..0.1.0","summary":"It deletes files."}';
         string $unlist = '{"version":"0.0.9"}';
@@ -142,11 +142,11 @@ final class TokensTest
         Test::assertSame(new BrowserTest()->send(Method::Post, $base . 'unlist', $unlist, $token)->status(), 403);
         Test::assertSame(new BrowserTest()->send(Method::Post, $base . 'unlist', $unlist, 'nvsreg_wrong')->status(), 403);
         foreach (Schema::open()->query('select retracted_at from release_states where package = ?', [Str::lower($package)]) as Row $row) {
-            Test::assertSame($row->int('retracted_at'), null);
+            Test::assertNull($row->int('retracted_at'));
         }
         // A sign-in with the passkey makes the token work again.
         Test::assertSame($browser->signIn()->status(), 200);
-        Test::assertTrue($tokens->allows($token, $package) != null);
+        Test::assertNotNull($tokens->allows($token, $package));
     }
 
     #[Test]
@@ -156,13 +156,13 @@ final class TokensTest
         string $vendor = $browser->newVendor();
         tainted string $token = TokensTest::make($browser, $vendor, 30);
         var $tokens = new Tokens(Schema::open());
-        Test::assertTrue($tokens->allows($token, $vendor . '\\Http') != null);
+        Test::assertNotNull($tokens->allows($token, $vendor . '\\Http'));
         // The account loses its only channel, so the token does nothing.
         ?Token $found = $tokens->find($token);
-        Test::assertTrue($found != null);
+        Test::assertNotNull($found);
         string $account = $found?->account ?? '';
         Schema::open()->execute('delete from channels where account = ?', [$account]);
-        Test::assertTrue($tokens->allows($token, $vendor . '\\Http') == null);
+        Test::assertNull($tokens->allows($token, $vendor . '\\Http'));
     }
 
     // Makes a token in the browser's account and returns it.

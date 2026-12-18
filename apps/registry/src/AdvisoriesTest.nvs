@@ -53,7 +53,7 @@ final class AdvisoriesTest
             var $index = new Index($db, $log, AdvisoriesTest::site($folder, ''));
             Test::assertTrue($index->flush());
             // The entry waits, so the log has nothing yet.
-            Test::assertTrue(!IO::exists($folder . '/log.txt'));
+            Test::assertFalse(IO::exists($folder . '/log.txt'));
             Test::advance(Duration::days(7));
             Test::assertTrue($index->flush());
             Test::assertSame(AdvisoriesTest::logged($folder), [AdvisoriesTest::ADVISORY]);
@@ -76,7 +76,7 @@ final class AdvisoriesTest
             Test::assertSame($releases->advise(AdvisoriesTest::KEY, $range, 'It leaks headers.', $now + 7 * 86400), 'acme/http-1');
             // The same advisory with an earlier time keeps its id and moves its time forward.
             Test::assertSame($releases->advise(AdvisoriesTest::KEY, $range, 'It leaks headers.', $now), 'acme/http-1');
-            Test::assertSame($releases->advise(AdvisoriesTest::KEY, $range, 'It leaks headers.', $now), null);
+            Test::assertNull($releases->advise(AdvisoriesTest::KEY, $range, 'It leaks headers.', $now));
             Test::assertTrue(new Index($db, AdvisoriesTest::log($folder), AdvisoriesTest::site($folder, ''))->flush());
             Test::assertSame(AdvisoriesTest::logged($folder), [AdvisoriesTest::ADVISORY]);
             // The owners get one message, when the advisory is first sent.
@@ -105,8 +105,8 @@ final class AdvisoriesTest
             Test::assertSame($releases->advise(AdvisoriesTest::KEY, $range, 'It leaks headers.', $later), 'acme/http-1');
             Test::assertSame($releases->advise(AdvisoriesTest::KEY, AdvisoriesTest::range('1.2.0..'), 'It is slow.', $later), 'acme/http-2');
             Test::assertTrue($releases->cancelAdvisory(AdvisoriesTest::KEY, 'acme/http-1'));
-            Test::assertTrue(!$releases->cancelAdvisory(AdvisoriesTest::KEY, 'acme/http-1'));
-            Test::assertTrue(!$releases->hasAdvisory(AdvisoriesTest::KEY, 'acme/http-1'));
+            Test::assertFalse($releases->cancelAdvisory(AdvisoriesTest::KEY, 'acme/http-1'));
+            Test::assertFalse($releases->hasAdvisory(AdvisoriesTest::KEY, 'acme/http-1'));
             // The same advisory sent again is a new advisory with a new id.
             Test::assertSame($releases->advise(AdvisoriesTest::KEY, $range, 'It leaks headers.', $later), 'acme/http-3');
             var $notices = $db->query("select count(*) from notices where kind = 'cancel' and package = ?", [AdvisoriesTest::KEY]);
@@ -117,8 +117,8 @@ final class AdvisoriesTest
             Test::assertTrue(new Index($db, AdvisoriesTest::log($folder), AdvisoriesTest::site($folder, ''))->flush());
             array<string> $lines = AdvisoriesTest::logged($folder);
             Test::assertSame(Core\Arr::count($lines), 2);
-            Test::assertTrue(Str::contains($lines[0], '"id":"acme/http-2"'));
-            Test::assertTrue(Str::contains($lines[1], '"id":"acme/http-3"'));
+            Test::assertContainsText($lines[0], '"id":"acme/http-2"');
+            Test::assertContainsText($lines[1], '"id":"acme/http-3"');
         } finally {
             AdvisoriesTest::remove($folder);
         }
@@ -130,12 +130,12 @@ final class AdvisoriesTest
         Test::assertSame(AdvisoriesTest::range('1.0.0..1.2.0')->text(), '1.0.0..1.2.0');
         Test::assertSame(AdvisoriesTest::range('1.0.0..')->text(), '1.0.0..');
         Test::assertTrue(AdvisoriesTest::range('1.0.0..1.2.0')->contains('1.1.9'));
-        Test::assertTrue(!AdvisoriesTest::range('1.0.0..1.2.0')->contains('1.2.0'));
-        Test::assertTrue(!AdvisoriesTest::range('1.0.0..1.2.0')->contains('0.9.0'));
+        Test::assertFalse(AdvisoriesTest::range('1.0.0..1.2.0')->contains('1.2.0'));
+        Test::assertFalse(AdvisoriesTest::range('1.0.0..1.2.0')->contains('0.9.0'));
         Test::assertTrue(AdvisoriesTest::range('1.0.0..')->contains('10.0.0'));
         array<string> $malformed = ['1.0.0', '1.2.0..1.0.0', '1.0.0..1.0.0', '..1.0.0', '1.0..2.0.0', '1.0.0...2.0.0', '01.0.0..', '1.0.0..2.0.0..3.0.0'];
         foreach ($malformed as string $text) {
-            Test::assertSame(VersionRange::of($text), null);
+            Test::assertNull(VersionRange::of($text));
         }
     }
 
@@ -197,7 +197,7 @@ final class AdvisoriesTest
             var $log = AdvisoriesTest::log($folder);
             var $index = new Index($db, $log, AdvisoriesTest::site($folder, ''));
             Test::assertTrue($index->flush());
-            Test::assertTrue(!IO::exists($folder . '/log.txt'));
+            Test::assertFalse(IO::exists($folder . '/log.txt'));
             Test::assertNeverCalled($log, Log::advisories);
 
             Test::advance(Core\Time\Duration::seconds($week));
@@ -235,7 +235,7 @@ final class AdvisoriesTest
             var $log = AdvisoriesTest::log($folder);
             Test::assertTrue(new Index($db, $log, AdvisoriesTest::site($folder, ''))->flush());
             Test::assertNeverCalled($log, Log::advisories);
-            Test::assertTrue(!IO::exists($folder . '/files/log/advisories'));
+            Test::assertFalse(IO::exists($folder . '/files/log/advisories'));
         } finally {
             AdvisoriesTest::remove($folder);
         }
@@ -248,7 +248,7 @@ final class AdvisoriesTest
         var $named = Json::decode(Index::root(AdvisoriesTest::site('', $copy))) as array<mixed>;
         Test::assertSame($named['checkpoint_copy'] as tainted string, $copy);
         var $none = Json::decode(Index::root(AdvisoriesTest::site('', ''))) as array<mixed>;
-        Test::assertTrue(!Core\Arr::hasKey($none, 'checkpoint_copy'));
+        Test::assertFalse(Core\Arr::hasKey($none, 'checkpoint_copy'));
     }
 
     // A new database in memory with every table, the vendor `Acme` and the package `Acme\Http`.

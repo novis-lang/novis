@@ -25,9 +25,9 @@ final class Edge
 
     public static function checkARow(uint $stock, int $floor, float $ratio, string $label): void
     {
-        Test::assertTrue($floor != 0);
-        Test::assertTrue($ratio != 0.0);
-        Test::assertTrue(Core\Str::length($label) < 2);
+        Test::assertNotSame($floor, 0);
+        Test::assertNotSame($ratio, 0.0);
+        Test::assertLessThan(Core\Str::length($label), 2);
         Test::assertSame($stock + 1, 1);
     }
 
