@@ -17065,7 +17065,7 @@
   },
   "/reference/core/test-response/json/": {
     "feature": "Core\\Test\\Response::json",
-    "hash": "50edfe7ac0076176",
+    "hash": "0482e33adfbcedb5",
     "questions": [
       "How do I decode the JSON my endpoint returned in a test?",
       "Check values in an API reply during a test",
@@ -19625,12 +19625,13 @@
   },
   "/reference/core/zip/entries/": {
     "feature": "Core\\Zip::entries",
-    "hash": "8790dc7eb5346912",
+    "hash": "9bb185ebd3cee31d",
     "questions": [
       "How do I list the files in a zip archive?",
       "See what is inside a zip without unpacking it",
       "Check an uploaded zip before accepting it",
       "Detect paths like ../ in an archive",
+      "Why does a zip with a name like ./a.txt throw a ParseError?",
       "List a zip file on disk without loading it into memory"
     ]
   },

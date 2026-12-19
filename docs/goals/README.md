@@ -101,7 +101,7 @@ The chain holds 1 goal(s). `small-bugs-of-release-backlog` is live.
 
 | # | Goal | Reached when | Stages |
 |---|---|---|---|
-| 1 | [`small-bugs-of-release-backlog`](small-bugs-of-release-backlog.md) **live** | Reached when a nested unset removes in place, and the zip reader, the E0401 help, the selector message, the bench, example and growth records and the site checks that release-backlog named are each right. | 1 ✓ a nested unset removes in place, and three messages say what is wrong · 2 ✓ the bench records, one example and the site checks are right · **3 the goal is verified once, and every failure is fixed** |
+| 1 | [`small-bugs-of-release-backlog`](small-bugs-of-release-backlog.md) **live** | Reached when a nested unset removes in place, and the zip reader, the E0401 help, the selector message, the bench, example and growth records and the site checks that release-backlog named are each right. | 1 ✓ a nested unset removes in place, and three messages say what is wrong · 2 ✓ the bench records, one example and the site checks are right · 3 ✓ the goal is verified once, and every failure is fixed |
 
 The floor holds 14 check(s) carried from reached goals; every goal keeps them green.
 The format is `docs/goal-format.md`.

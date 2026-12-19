@@ -14,7 +14,7 @@ stages:
     context: [tools/nv/proofs/perf.ts]
   - id: 3
     title: "the goal is verified once, and every failure is fixed"
-    status: open
+    status: done
     gate: true
 checks:
   - id: nested-unset
@@ -88,70 +88,42 @@ work means the ramp's counts miss work, and the tool is fixed first.
 ### 3. the goal is verified once, and every failure is fixed
 
 - [x] The newcomer review of every changed text, so `bun nv site --check review` is green.
-- [ ] Run the check the pack names for this stage. At a full gate it is `looper verify`, and at a close a build and this goal's tests, by name.
-- [ ] Only if it is red: fix every failure it names in one pass, never deleting or loosening a test. Then run it once more, and it is green.
+- [x] Run the check the pack names for this stage. At a full gate it is `looper verify`, and at a close a build and this goal's tests, by name.
+- [x] Only if it is red: fix every failure it names in one pass, never deleting or loosening a test. Then run it once more, and it is green.
 
 ## Handoff
 
 ### State
 
-Stages 1 and 2 are done, and so is stage 3's newcomer review. The workspace builds and clippy is clean.
-No verify has run over the goal yet.
+Every stage is done. `looper verify`, `bun nv verify --doc`, `bun nv ci --check` and the goal's `close`
+are green.
 
-- The perf records of `Core\Html::parse`, the four ordering assertions and `lang:testing/assertions` are
-  taken. Each has a `growth` of `flat`, and each assertion makes 0 allocations. `Core\Html::parse` makes
-  93.75 allocations per parse, where its old record said 86, because the bench now parses all three pieces.
-- The `Core\Zip::entries` card said that a file is never held whole. A part and a body stream are, so the
-  card and the page say so. `bun nv site --check stale changes reference review` is green.
-- `operator_order` in `crates/nvs-stdlib/src/test.rs` built the member's name with `format!` on every
-  check of two objects. That was the two allocations of 66 bytes. The name is now a constant.
-- The `Core\Zip` size ramps count `bytes` with slope 1.00, so their `flat` records are right. `flat`
-  means within the declared complexity, and the header of `tools/nv/proofs/perf.ts` says so.
-- `bun nv scaling --budget` is green. It stores each bench's N, and a share may rise at the same N.
-- `Writer` is in `NO_PAGE` of `website/src/lib/core.ts`, because the spreadsheet extension's `Writer`
-  has no page.
-- The two jobs of nightly run `50262283050` failed on one test each, read from their logs. Both fixes are
-  in commits that its commit, `b0e86ef59c`, does not have: `4e44743ab8` for the Windows `start_cost` and
-  `8675a8bd74` for the macOS `zero_growth`. No nightly has run on them yet, so the sweep may name that
-  run again.
+- Verify passed 11,298 tests and 4,457 conformance cases. It skipped 57 cases, because Docker does not
+  run on this machine: 54 need the LDAP server and 3 need Redis. The website's `.http.out` snippets and
+  the proxy files under `deploy/` were not checked here for the same reason.
+- The first `close` was red on the questions of two pages, `Core\Test\Response::json` and
+  `Core\Zip::entries`. Both were reread and stamped, and the second has a new question.
+
+- Nightly run `50262283050` is fixed by `4e44743ab8` (Windows `start_cost`) and `8675a8bd74` (macOS
+  `zero_growth`). Its commit has neither, so the sweep may name that run again.
+- Push run `50432111862` and Website run `50432111731` are red on `641b2dbf26`. Each red has a later fix,
+  and no CI run has shown these fixes green yet: `24400704e2` (Miri's Undefined Behavior), `bdc2f749ca`
+  and `851df1e05c` (Miri's timeouts and the zip blocks), `908f5e7a97` (the soak), `611f4b6308`,
+  `a175e29882` and `8675a8bd74` (growth), and `Writer` in `NO_PAGE` (the website). The screenshots job
+  only timed out in its `git fetch`.
 
 ### Next
 
-Stage 3's gate is all that is left: `docs/goals/small-bugs-of-release-backlog.md:88`. This goal is the
-chain's last, so it takes the full gate.
-
-1. `looper verify` in the background, once over every goal since the last full gate. No test is expected
-   to go red. No file under `tests/` or a crate's `tests/` has the old text of the `Core\Zip::entries` card.
-   Docker did not answer on this machine (`docker info` exit 1), so look at what verify skipped for want of
-   a service before you call it green.
-2. Only if it is red, fix every failure in one pass and run it once more.
-3. `bun nv close --goal small-bugs-of-release-backlog`, then `bun nv verify --doc` and `bun nv ci --check`.
+Nothing is left in this goal, and no test is expected to go red. The next CI run on `main` is the first
+to have every fix named above, so read its Miri, soak, growth and website jobs first.
 
 ### Backlog
 
-**A perf record with no `impl_hash` never goes stale.** 342 of the 2,739 member records have an empty one,
-`Core\Html::parse` and the `Core\Test` assertions among them. `implFile` in `tools/nv/proofs/roster.ts:69`
-is empty for a feature with no anchor, and `tools/nv/proofs/collect.ts:566` then takes every record as
-current. `Core\Html::parse` still had a hash on 2026-12-15. Why the anchor scan misses these was not found.
+Each open item is a playbook bullet, because this file is deleted with the goal:
 
-Two reds came once each in CI or a whole-tree verify. Neither is work of this goal unless it comes back.
-
-- **The registry test's 30 s reply has no found cause.**
-  `an_advisory_confirmed_with_a_passkey_is_in_the_feed_at_once` passed `BOUND` once, during a
-  whole-tree verify, at `crates/nvs-cli/tests/registry_build.rs:1346`, which any browser request of
-  the test reaches. `BOUND` is still 30 s. 80 runs with `bun nv copies` and 30 beside the test step of
-  `bun nv verify --fast` were green. The slowest request beside verify was `POST /api/tokens`, 2,101 ms.
-  - Of one child process, the creation took at most 58 ms, the wait for a pool thread 40 ms and the
-    task's resume 308 ms. The time is in the child: one `nvs registry log append` took 1,382 ms from
-    its start to its `main`, and then ran 5 ms. Why a start takes that long was not measured.
-  - Ruled out: the write lock (72 ms at most), the webhooks (no row), the scheduled scripts (compiled
-    on the blocking pool), and a child that keeps another child's pipe open on Windows. `std` makes the
-    pipe ends, starts the child and closes them under one lock.
-  - If it comes back, time the same parts in that run: a child's creation, its `main`, its exit and
-    the resume.
-- **macOS: `zero_growth`'s `every_request_kind_grows_nothing` stepped 3,283 bytes once** on the HTTP
-  client kind, readings `[2024326, 2024326, 2024326, 2024326, 2027609]` (run `50262283050`). The likely
-  cause is the long idle, and it is not shown on macOS. That kind is the case's fourth, so its fifth
-  reading is the 20th, and 20 moves of 30 s are the 600 s of the long idle. Each kind now starts after
-  a long idle of its own, so it should not come back. If it does, take a `blocks` build's report on macOS
-  (`Served::report`), which names the thread and site that grew.
+- A perf record with an empty `impl_hash` never goes stale:
+  `docs/agent/playbook/tooling/a-perf-record-with-an-empty-impl-hash-never-goes-stale.md`.
+- The registry test's reply over 30 s, seen once:
+  `docs/agent/playbook/running-things/a-registry-test-reply-over-30-s-is-a-slow-child-start.md`.
+- The macOS step in `zero_growth`'s HTTP client kind, seen once:
+  `docs/agent/playbook/running-things/a-step-in-zero-growths-http-client-kind-on-macos-needs-a.md`.
