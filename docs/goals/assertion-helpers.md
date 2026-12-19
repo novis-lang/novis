@@ -395,8 +395,9 @@ session builds once all end.
 
 ### 6. the goal is verified once, and every failure is fixed
 
-- [ ] Run the check the pack names for this stage. At a full gate it is `looper verify`, and at a close a build and this goal's tests, by name.
-- [ ] Only if it is red: fix every failure it names in one pass, never deleting or loosening a test. Then run it once more, and it is green.
+- [x] Run the check the pack names for this stage. At a full gate it is `looper verify`, and at a close a build and this goal's tests, by name.
+- [x] Only if it is red: fix every failure it names in one pass, never deleting or loosening a test. Then run it once more, and it is green.
+- [ ] `bun nv ci --check` is green: wasmtime is 51.0.2 and cranelift 0.138.2, and `looper verify` is green over the bump.
 
 ## Handoff
 
@@ -405,44 +406,48 @@ session builds once all end.
 Stages 1 to 5 are done. The members are in `crates/nvs-stdlib/src/test.rs` and `xml.rs`, and the
 selector parser is in `crates/nvs-stdlib/src/xml/selector.rs`.
 
-Stage 6 is open. The gate's first `looper verify` was red at its `test` step, in 13 test binaries. Every
-failure it named has a fix in the tree, and no test was deleted. `cargo clippy --all-targets -- -D
-warnings` is green over the fixes, except for a comment and a blank line edited after it. The six new
-conformance cases pass on the binary built before the fixes. **The 13 binaries were not run again.**
+Stage 6 is open on one item, the wasmtime advisories. `looper verify` is green at `b1d8578a9f`, 23 of 23
+steps, on the gate's fourth run. `bun nv verify --doc` and `bun nv close --goal assertion-helpers` are
+green too. The second and third runs were red on four tests, and each has its own commit:
 
-The fixes, where one could still be red:
+- `crates/nvs-stdlib/tests/capability.rs`: `OPENED_BY` checks `Core\Zip\Writer::finish`'s rename
+  against the row of `createForFile`, which opened the file.
+- `crates/nvs-cli/tests/whole_hit.rs` waits for the `program loaded` record or the server's exit, and
+  no clock ends the wait.
+- `crates/nvs-ext/tests/spreadsheet.rs`: the flat-peak test compares 64,000 rows with 256,000. The
+  reader's peak is the same at every size measured from 64,000 to 384,000 rows.
+- `crates/nvs-stdlib/src/imap/session/tests.rs`: the fake server reads to the client's close, so its
+  close is not a reset that discards the greeting.
 
-- `crates/nvs-ext/tests/spreadsheet.rs`, `spreadsheet_read.rs` and `spreadsheet_hostile.rs` pass
-  `maxStreamed`. Every test there failed at the open, so a later assertion in one was never reached.
-- `crates/nvs-runtime/tests/manifest_policy.rs` asks a workspace for a patch row only when its own
-  `Cargo.lock` resolves that crate. `extensions/spreadsheet` resolves none of the five.
-- The pinned lists have their new rows: `added_slot.rs`, `ext_world.rs`, `capability.rs`,
-  `taint_signatures.rs`, `core_lib.rs`, `lower/tests.rs` and the layout count in `check_command.rs`.
-- `compress.rs`'s tests pass the level argument. `zip/write.rs` names `capability::File`.
-- `impact-data-literals.txt` has the climbing literal of `zip/write.rs`.
+`bun nv ci --check` was red on two checks:
 
-The two failures of nightly run `50262283050` need nothing here. On Windows it was `start_cost`'s cold
-code call, whose bound `4e44743ab8` set after that nightly's commit. On macOS it was `zero_growth`'s
-`every_request_kind_grows_nothing`, whose cause is not known. It is in `release-backlog`.
+- `api names`: fixed. `Core\Compress::compressor` and `Core\Zip::stream` are on the `reads` list of
+  `tools/data/api-names.json`.
+- `advisories`: open. wasmtime 51.0.1 has RUSTSEC-2026-0691, -0692 and -0693, and 51.0.2 fixes them.
+  Nothing of the bump is in the tree.
+
+Nightly run `50262283050` needs nothing here: its commit lacks `4e44743ab8`, which bounds the Windows
+failure, and the macOS one, of unknown cause, is in `release-backlog`.
 
 ### Next
 
-Stage 6: run `looper verify` again, as the gate's second run. The first run ended at step 18 of 23, so
-the conformance cases, the proofs, the benches and the `nvs test` runs behind that step have not run
-once. A red there can be new and not a fault of the fixes. Then run `bun nv verify --doc`,
-`bun nv ci --check` and `bun nv close --goal assertion-helpers`.
+Stage 6, the bump. `810cb8d392` is the last one and shows every file such a bump touches.
 
-No test is expected red. If one is, look here first:
+1. `Cargo.toml:112-121`: the five cranelift rows to 0.138.2. `Cargo.toml:427`, `:474` and `:628`: the
+   three wasmtime rows to 51.0.2. Change all eight before `cargo update`: the two families pin each
+   other exactly, so `cargo update -p wasmtime` alone reports nothing to update or a conflict.
+2. The comment at `Cargo.toml:413` names the minimum and its advisories. The `HOLD` lines at `:125`,
+   `:448`, `:455`, `:465` and `:633` name the versions. Check in `Cargo.lock` that wasmtime still
+   parses with 0.263 before they are rewritten.
+3. `Cargo.lock` and `fuzz/Cargo.lock` both resolve cranelift or wasmtime. Update each, then run
+   `bun nv gen-attribution` for `THIRD-PARTY-LICENSES.txt`.
+4. `cargo build` and clippy. The fixture components change only if `wit-component` moves. If it does,
+   run `NVS_WRITE_FIXTURES=1 cargo test --test fixtures` and update each `sha256` pin.
+5. `looper verify`, because the bump changes the engine, then `bun nv ci --check` and
+   `bun nv close --goal assertion-helpers`. Then set stage 6 to `done`.
 
-1. The fixes above.
-2. The tests of `apps/` and `packages/rest` were rewritten and type-checked, and not run. A text member
-   fails on an empty `$needle`, where `Core\Str::contains` returned `true`.
-3. The perf figures and proofs of `Core\Compress::compress`: the formatter changed the quotes in its
-   first example. `bun nv proofs --gate --goal assertion-helpers` was not run after that.
-
-The 13 conformance cases the rewrite edited pass. These calls keep the old form: a compound
-condition, a plain `==`, a `mixed` subject under `assertSame(x, false)`, the rejection cases, the
-benches, and the files that test the old form or pin its failure text.
+Before `DONE`, move the `### Backlog` below to `release-backlog`, because this file is deleted. No test
+is expected red.
 
 ### Backlog
 
@@ -458,8 +463,6 @@ benches, and the files that test the old form or pin its failure text.
   0 or 1. This was read from the code and not run.
 - `docs/examples/core/Test-Response/json/02-a-body-that-is-not-json.nvs` calls its body an HTML page,
   and the plain string it echoes is sent escaped. Its output is right.
-- `bun nv names --check` is red on `Core\Compress::compressor` and `Core\Zip::stream`, which this goal
-  does not touch.
 - `assertLessThanOrEqual` on two `Core\Time\Duration` values makes two allocations of 66 bytes in all
   per check, and the members on numbers make none. The cause is not known.
 - The perf record of `lang:testing/assertions` says `growth: unclear`. Its bench has `iterations 256`.
