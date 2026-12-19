@@ -1,6 +1,15 @@
 {
   "entries": [
     {
+      "kind": "fixed",
+      "breaking": false,
+      "features": [
+        "Core\\Config::set",
+        "Core\\Config::restore"
+      ],
+      "text": "A change to `log.level`, `log.format` or `mode.default` with `Core\\Config::set` or `Core\\Config::restore` now applies to the next log line. Before, a change after the first log line had no effect on the log."
+    },
+    {
       "kind": "new",
       "breaking": false,
       "features": [

@@ -124,8 +124,9 @@ pub enum OutputSink {
 #[derive(Debug)]
 pub(super) enum LogTarget {
     /// The directive has not been read yet. Every context starts here and
-    /// returns here at [`Ctx::set_config`], so the read happens after the
-    /// configuration is in place and never twice.
+    /// returns here at [`Ctx::set_config`] and [`Ctx::forget_log_target`], so
+    /// the read happens after the configuration is in place, and once per
+    /// change of it.
     Unread,
     /// Read, and the configuration names no target: every writer writes the
     /// diagnostic channel, through [`Ctx::write_diagnostic`].
@@ -631,6 +632,20 @@ impl Ctx {
             self.log_format = log_format(self.config.as_ref());
         }
         level >= self.log_minimum
+    }
+
+    /// Drops the resolved `[log]` target, level and format, so the next record
+    /// reads all three again, as after [`Self::set_config`].
+    ///
+    /// Owed by anything that changes one of them in the request's own overlay:
+    /// `Core\Config::set` and `::restore` of a `log.` key or of the mode, which
+    /// gives the level and the format their defaults.
+    ///
+    /// **What it spends:** nothing per record. A change costs one more read of
+    /// the three directives at the next record, and a file target is opened
+    /// again there.
+    pub fn forget_log_target(&mut self) {
+        self.log = LogTarget::Unread;
     }
 
     /// Fills the envelope keys `rule:errors/log-write` asks for beyond `level` and `msg` — `ts`, `request_id`, and

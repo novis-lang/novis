@@ -1,0 +1,42 @@
+--TEST--
+A log level or format that a program sets or restores after a log write applies to the next write — `rule:config/a-runtime-set-is-request-local`
+--FILE--
+<?nvs
+// covers: Core\Config::set
+// covers: Core\Config::restore
+// The first write resolves the level and the format, and the context keeps
+// them. Each change below comes after such a write, so a context that keeps
+// the old values writes the wrong lines.
+Core\Script::onExit(fn (): void => {
+    echo Core\IO::readText("app.log");
+});
+
+Core\Log::write(Core\Log::Level::Info, "first");
+Core\Log::write(Core\Log::Level::Debug, "dropped: the file says Info");
+
+echo Core\Config::set("log.level", "Debug") ? "set" : "refused", "\n";
+Core\Log::write(Core\Log::Level::Debug, "written after the set");
+
+Core\Config::restore("log.level");
+Core\Log::write(Core\Log::Level::Debug, "dropped after the restore");
+
+echo Core\Config::set("log.format", "text") ? "set" : "refused", "\n";
+Core\Log::write(Core\Log::Level::Info, "written as text");
+
+Core\Config::restore("log.format");
+Core\Log::write(Core\Log::Level::Info, "written as JSON again");
+--FILE nvs.toml--
+[log]
+target = "file:app.log"
+level = "Info"
+format = "json"
+
+[capabilities.fs]
+read = ["."]
+--EXPECT--
+set
+set
+{"level":"info","msg":"first","source":{"file":"case.nvs","line":11}}
+{"level":"debug","msg":"written after the set","source":{"file":"case.nvs","line":15}}
+[info] written as text at case.nvs:21
+{"level":"info","msg":"written as JSON again","source":{"file":"case.nvs","line":24}}

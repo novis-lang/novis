@@ -678,13 +678,13 @@
     "Core\\Config::get": "017a1d9b638adad2"
   },
   "docs/examples/core/Config/restore/about.md": {
-    "Core\\Config::restore": "2a6c6ffe89569aac"
+    "Core\\Config::restore": "3b5dd89eb2898198"
   },
   "docs/examples/core/Config/secret/about.md": {
     "Core\\Config::secret": "b627f12f740764f0"
   },
   "docs/examples/core/Config/set/about.md": {
-    "Core\\Config::set": "85ad1be90bf22298"
+    "Core\\Config::set": "8451ecdd2a9443b5"
   },
   "docs/examples/core/Config/setting/about.md": {
     "Core\\Config::setting": "5e155c231e082bb6"
@@ -6143,13 +6143,13 @@
     "Core\\Config::get": "31f6495379f2ed30"
   },
   "help:Core\\Config::restore": {
-    "Core\\Config::restore": "152060d879a73cef"
+    "Core\\Config::restore": "1e6797b3d1eda594"
   },
   "help:Core\\Config::secret": {
     "Core\\Config::secret": "78b183d9eca245a1"
   },
   "help:Core\\Config::set": {
-    "Core\\Config::set": "fc676ed3f15920ab"
+    "Core\\Config::set": "c5a3b094fc0dc578"
   },
   "help:Core\\Config::setting": {
     "Core\\Config::setting": "e3f95e3d98b1cb7e"

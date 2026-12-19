@@ -369,6 +369,14 @@ nvs_runtime::nvs_helper! {
     }
 }
 
+/// Whether a change to the directive `name` can change what `Core\Log` writes
+/// or how: a `log.` key, or the mode, whose flip derives `log.level` and
+/// `log.format` (`rule:config/a-mode-is-five-defaults`). The context keeps
+/// those resolved, so such a change calls [`nvs_runtime::Ctx::forget_log_target`].
+fn decides_log(name: &str) -> bool {
+    name.starts_with("log.") || name == nvs_config::mode::KEY
+}
+
 nvs_runtime::nvs_helper! {
     /// `Core\Config::set(string $name, string $value): bool` — replacing
     /// `ini_set`.
@@ -401,6 +409,9 @@ nvs_runtime::nvs_helper! {
         // held as an integer and refreshed here rather than parsed per poll.
         if accepted {
             ctx.refresh_limits_at_run_time();
+            if decides_log(&name) {
+                ctx.forget_log_target();
+            }
         }
         Ok(Value::bool(accepted))
     }
@@ -429,6 +440,9 @@ nvs_runtime::nvs_helper! {
             }
         }
         ctx.refresh_limits_at_run_time();
+        if decides_log(&name) {
+            ctx.forget_log_target();
+        }
         Ok(Value::null())
     }
 }
@@ -999,6 +1013,34 @@ mod tests {
             "a request raised its CPU time past the default with no ceiling written"
         );
         assert!(set(&mut request, "cpu_time", "10s"), "lowering is allowed");
+    }
+
+    /// The level is resolved at the first record and kept, so a `set`, a
+    /// `restore` and a mode flip after that record each have to reach the next
+    /// one.
+    // covers: Core\Config::set
+    // covers: Core\Config::restore
+    #[test]
+    fn a_log_level_changed_after_a_record_applies_to_the_next_one() {
+        use nvs_render::Level;
+
+        let mut ctx = configured("[log]\nlevel = \"Info\"\n");
+        assert!(ctx.log_writes(Level::Info));
+        assert!(!ctx.log_writes(Level::Debug));
+
+        assert!(set(&mut ctx, "log.level", "Debug"));
+        assert!(ctx.log_writes(Level::Debug), "the set did not apply");
+
+        restore(&mut ctx, "log.level");
+        assert!(!ctx.log_writes(Level::Debug), "the restore did not apply");
+
+        let mut flipped = configured("[mode]\nceiling = \"development\"\n");
+        assert!(!flipped.log_writes(Level::Debug));
+        assert!(set(&mut flipped, "mode.default", "development"));
+        assert!(
+            flipped.log_writes(Level::Debug),
+            "the mode flip did not apply"
+        );
     }
 
     /// The `set` page's list and the card's list of blocks follow
