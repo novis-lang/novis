@@ -2081,6 +2081,9 @@ fn link(
                     })
                     .map(|(name, ..)| name.to_string())
                     .collect(),
+                // Own methods only: the one reader walks the descriptor's
+                // supertypes, which reaches an interface's bodiless methods.
+                secret_params: exprs.secret_params(label).to_vec(),
                 // `rule:security/reflection-enforces-visibility`'s visibility bit, copied across with the slot
                 // order it is aligned to — `nvs_types::layout` decided it where
                 // the declaration's keyword still exists.
@@ -2228,6 +2231,7 @@ fn link(
         field_reprs: Vec::new(),
         secret_fields: Vec::new(),
         secret_returns: Vec::new(),
+        secret_params: Vec::new(),
         public_fields: Vec::new(),
         protected_fields: Vec::new(),
         readonly_fields: Vec::new(),
@@ -2265,6 +2269,7 @@ fn link(
         field_reprs: Vec::new(),
         secret_fields: Vec::new(),
         secret_returns: Vec::new(),
+        secret_params: Vec::new(),
         public_fields: Vec::new(),
         protected_fields: Vec::new(),
         readonly_fields: Vec::new(),
@@ -4223,6 +4228,7 @@ impl<'a> Lowering<'a> {
             // than a bit this could set.
             secret_fields: vec![false; field_count],
             secret_returns: Vec::new(),
+            secret_params: Vec::new(),
             // `rule:types/anonymous-object` gives an anonymous object no visibility keyword to write
             // and no class to be private to: every slot was written by the
             // literal that built it and every one is readable, which is the one
@@ -6727,6 +6733,7 @@ fn tagged_shape_class(sorted_names: Vec<String>) -> crate::ir::Class {
         field_reprs: vec![Ty::Tagged; field_count],
         secret_fields: vec![false; field_count],
         secret_returns: Vec::new(),
+        secret_params: Vec::new(),
         public_fields: vec![true; field_count],
         protected_fields: vec![false; field_count],
         readonly_fields: Vec::new(),

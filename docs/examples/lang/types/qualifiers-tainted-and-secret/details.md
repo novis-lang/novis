@@ -24,6 +24,9 @@ An error message is `E0422`. `Core\Debug::dump` and `Core\Debug::render` are `E0
 `Core\Json::encode` is `E0791`. Every `Core` parameter of type `string` or `bytes` is `E0401`. That
 includes the parameters that take a tainted string, so `Core\Str::length($token)` does not compile.
 
+A `Core\Test` assertion that shows the value in its message is `E0724`, such as
+`Core\Test::assertSame($token, "a")`. Write `Core\Test::assertTrue($token == "a")` instead.
+
 `==` between two secrets, or between a secret and a plain string, compiles and gives a plain `bool`.
 A declared `array<secret string>` keeps `secret`, so `Core\Json::encode` of it is `E0791`. An array
 written in the call is the same: `Core\Json::encode(["token" => $token])` is `E0791` too.

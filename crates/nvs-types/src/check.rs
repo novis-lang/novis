@@ -1035,7 +1035,7 @@ fn after_walk(
     // first, because a write by name tests a signature-typed property's value
     // against the same marker.
     record_property_types(signatures, exprs);
-    record_secret_returns(signatures, interner, exprs);
+    record_secret_members(signatures, interner, exprs);
     crate::callables::resolve(exprs, interner, &module.graph, signatures);
     // The route table crosses to `nvs-ir` here rather than being dropped:
     // `rule:routing/api-document-is-generated-from-the-route-table` emits the
@@ -1119,7 +1119,11 @@ fn record_property_types(signatures: &crate::SignatureTable, exprs: &mut ExprTyp
 /// `rule:security/secret-sinks-refuse`'s erased call asks it of a method at
 /// run time. A `?secret string`, an `array<secret string>` and a shape with a
 /// `secret` field all count, since the value the call returns contains one.
-fn record_secret_returns(
+///
+/// The same pass copies the positions of the parameters whose declared type
+/// carries `secret`, which the report of a failed `Core\Test::assertCalled`
+/// redacts.
+fn record_secret_members(
     signatures: &crate::SignatureTable,
     interner: &crate::ty::TypeInterner,
     exprs: &mut ExprTypeTable,
@@ -1128,6 +1132,18 @@ fn record_secret_returns(
         exprs.record_secret_returns(label.clone(), names.clone());
     }
     for (qname, sig) in signatures.iter() {
+        let mut params: Vec<(String, u32)> = Vec::new();
+        for (name, method) in &sig.methods {
+            for (position, ty) in (0_u32..).zip(method.params.iter()) {
+                if crate::expr::type_contains_secret(*ty, interner) {
+                    params.push((name.to_string(), position));
+                }
+            }
+        }
+        if !params.is_empty() {
+            params.sort();
+            exprs.record_secret_params(qname.shared(), params);
+        }
         let mut names: Vec<String> = sig
             .methods
             .iter()

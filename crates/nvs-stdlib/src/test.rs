@@ -90,6 +90,11 @@
 //! because a failure prints its subject and a test report is one of
 //! `rule:security/secret-sinks-refuse`'s sinks.
 //!
+//! The members over `T` and `mixed` that print a value refuse a `secret`
+//! argument too: `nvs_types::testing` checks what the call site wrote.
+//! [`call_shown`] prints [`REDACTED`] for a recorded argument whose parameter
+//! is declared `secret`.
+//!
 //! # The two rows whose subject is a `callable`
 //!
 //! `assertThrows` (`rule:testing/assertions-are-typed`) and `assertDoesNotThrow` (`rule:testing/runner-is-strict`) are the one shape on
@@ -2208,7 +2213,7 @@ const ASSERT_CALLED_DOC: MethodDoc = MethodDoc {
             name: "with",
             desc: "The arguments that one of the recorded calls must have. They are compared the \
                    way `Core\\Test::assertEquals` compares. If you leave it out, the arguments \
-                   are not checked.",
+                   are not checked. A `secret` value here does not compile.",
             shape: &[],
         },
         ParamDoc {
@@ -2224,7 +2229,8 @@ const ASSERT_CALLED_DOC: MethodDoc = MethodDoc {
         ErrorDoc {
             error: "Core\\Test\\Failure",
             desc: "The record does not contain the call that the options describe. The message \
-                   names the method, what you expected, and every call in the record.",
+                   names the method, what you expected, and every call in the record. An \
+                   argument for a `secret` parameter is shown as `«redacted»`.",
         },
         ErrorDoc {
             error: "LogicError",
@@ -2263,7 +2269,8 @@ const ASSERT_NEVER_CALLED_DOC: MethodDoc = MethodDoc {
         ErrorDoc {
             error: "Core\\Test\\Failure",
             desc: "The method was called. The message shows the first recorded call and the \
-                   total number of calls.",
+                   total number of calls. An argument for a `secret` parameter is shown as \
+                   `«redacted»`.",
         },
         ErrorDoc {
             error: "LogicError",
@@ -2372,7 +2379,8 @@ const SENT_BODY_DOC: MethodDoc = MethodDoc {
 /// `Core\Test::assertSame`'s reference card — `rule:core-api/reference-card`.
 const ASSERT_SAME_DOC: MethodDoc = MethodDoc {
     short: "Asserts that `$actual` is identical to `$expected`. Two objects are identical only \
-            when they are the same object.",
+            when they are the same object. A `secret` value does not compile. Write \
+            `Core\\Test::assertTrue($a == $b)` instead.",
     params: &[
         ParamDoc {
             name: "actual",
@@ -2403,7 +2411,8 @@ const ASSERT_SAME_DOC: MethodDoc = MethodDoc {
 /// `Core\Test::assertEquals`'s reference card — `rule:core-api/reference-card`.
 const ASSERT_EQUALS_DOC: MethodDoc = MethodDoc {
     short: "Asserts that `$actual` equals `$expected`. Two objects are compared with \
-            `Comparable::compareTo`, and every other value must be identical.",
+            `Comparable::compareTo`, and every other value must be identical. A `secret` value \
+            does not compile. Write `Core\\Test::assertTrue($a == $b)` instead.",
     params: &[
         ParamDoc {
             name: "actual",
@@ -2445,7 +2454,8 @@ const ASSERT_EQUALS_DOC: MethodDoc = MethodDoc {
 const ASSERT_EQUALS_DEEP_DOC: MethodDoc = MethodDoc {
     short: "Checks that `$actual` and `$expected` have the same structure and values. Arrays are \
             compared entry by entry, and objects property by property. Other values are compared \
-            by identity. A failure shows where the two values first differ.",
+            by identity. A failure shows where the two values first differ. A `secret` value does \
+            not compile. Write `Core\\Test::assertTrue($a == $b)` instead.",
     params: &[
         ParamDoc {
             name: "actual",
@@ -2490,7 +2500,8 @@ const MESSAGE_PARAM: ParamDoc = ParamDoc {
 /// `Core\Test::assertNotSame`'s reference card — `rule:core-api/reference-card`.
 const ASSERT_NOT_SAME_DOC: MethodDoc = MethodDoc {
     short: "Checks that `$actual` is not identical to `$expected`. It fails when `assertSame` \
-            would pass. Two different objects are not identical, even with equal properties.",
+            would pass. Two different objects are not identical, even with equal properties. A \
+            `secret` value does not compile. Write `Core\\Test::assertTrue($a != $b)` instead.",
     params: &[
         ParamDoc {
             name: "actual",
@@ -2517,7 +2528,8 @@ const ASSERT_NOT_SAME_DOC: MethodDoc = MethodDoc {
 const ASSERT_NOT_EQUALS_DOC: MethodDoc = MethodDoc {
     short: "Checks that `$actual` does not equal `$expected`. It fails when `assertEquals` would \
             pass. For two objects, it calls the `compareTo` method of `$actual`. They are equal \
-            when the result is `0`.",
+            when the result is `0`. A `secret` value does not compile. Write \
+            `Core\\Test::assertTrue($a != $b)` instead.",
     params: &[
         ParamDoc {
             name: "actual",
@@ -2555,7 +2567,8 @@ const ORDERING_PARAMS: &[ParamDoc] = &[
     ParamDoc {
         name: "actual",
         desc: "The value to check. It is a number, a `bool` or an object of a class that \
-               implements `Comparable`.",
+               implements `Comparable`. A `secret` value does not compile, because a failure \
+               prints it.",
         shape: &[],
     },
     ParamDoc {
@@ -2783,7 +2796,8 @@ const ASSERT_TRUE_DOC: MethodDoc = MethodDoc {
 /// `Core\Test::assertNull`'s reference card — `rule:core-api/reference-card`.
 const ASSERT_NULL_DOC: MethodDoc = MethodDoc {
     short: "Asserts that `$actual` is `null`. `$actual` is `mixed`, so it can be a value of \
-            any type.",
+            any type. A `secret` value does not compile. Write \
+            `Core\\Test::assertTrue($value == null)` instead.",
     params: &[
         ParamDoc {
             name: "actual",
@@ -2848,7 +2862,8 @@ const ASSERT_CONTAINS_DOC: MethodDoc = MethodDoc {
         ParamDoc {
             name: "expected",
             desc: "The entry the array must contain. It is compared by identity. `int`, `uint`, \
-                   `float` and `decimal` values compare as numbers, so `1` finds `1.0`.",
+                   `float` and `decimal` values compare as numbers, so `1` finds `1.0`. A \
+                   `secret` value does not compile, because a failure prints it.",
             shape: &[],
         },
         ParamDoc {
@@ -2875,7 +2890,8 @@ const ASSERT_MATCHES_INLINE_DOC: MethodDoc = MethodDoc {
         ParamDoc {
             name: "actual",
             desc: "The value to render. A `secret` property inside it is shown redacted, so a \
-                   snapshot never puts a secret into your source code.",
+                   snapshot never puts a secret into your source code. Any other `secret` value \
+                   does not compile.",
             shape: &[],
         },
         ParamDoc {
@@ -5743,8 +5759,8 @@ fn object_difference(
     Ok(None)
 }
 
-/// What a `secret`-typed property renders as wherever this module would
-/// otherwise quote its value.
+/// What a `secret`-typed property, and a recorded argument of a `secret`
+/// parameter, renders as wherever this module would otherwise quote its value.
 const REDACTED: &str = "«redacted»";
 
 /// A borrowed handle on a live object allocation, for reading its class and its
@@ -6159,7 +6175,8 @@ nvs_runtime::nvs_helper! {
             None => "at least one call".to_owned(),
         };
         let with = match args[3].array_ptr() {
-            Some(want) => format!(" with {}", arguments_shown(want)),
+            // `nvs_types::testing` refuses a `secret` written here.
+            Some(want) => format!(" with {}", arguments_shown(want, |_| false)),
             None => String::new()
         };
         Err(failed(
@@ -6342,18 +6359,58 @@ fn record_shown(receiver: *mut nvs_runtime::ObjHeader, method: &str) -> String {
         .join(", ")
 }
 
-/// One recorded call, written as the call site wrote it.
+/// One recorded call, written as the call site wrote it, with [`REDACTED`] for
+/// each argument whose parameter is declared `secret`.
 fn call_shown(receiver: *mut nvs_runtime::ObjHeader, method: &str, call: usize) -> String {
-    let arguments = recorded_call(receiver, method, call).map_or_else(String::new, arguments_shown);
+    let arguments = recorded_call(receiver, method, call).map_or_else(String::new, |entry| {
+        arguments_shown(entry, |index| takes_secret(receiver, method, index))
+    });
     format!("{method}({arguments})")
 }
 
+/// Whether a type the double stands in for declares parameter `index` of
+/// `method` as `secret`.
+///
+/// Every interface the double conforms to is asked, so the interface written at
+/// the assertion does not matter. A `partial` also asks the class behind it,
+/// which may declare `secret` where the interface does not.
+fn takes_secret(receiver: *mut nvs_runtime::ObjHeader, method: &str, index: usize) -> bool {
+    let Ok(position) = u32::try_from(index) else {
+        return false;
+    };
+    let real = crate::instance::slot(receiver, REAL_SLOT).obj_ptr();
+    [Some(receiver), real].into_iter().flatten().any(|object| {
+        #[expect(
+            unsafe_code,
+            reason = "the double is borrowed for this call and its `$real` slot \
+                      owns the other object, so both descriptors are live, and a \
+                      class's parents live in the same compiled unit or in the \
+                      unit running this test"
+        )]
+        unsafe {
+            nvs_runtime::NvsObj::class_of(object)
+                .as_ref()
+                .is_some_and(|desc| {
+                    desc.declares_secret_param(method, position)
+                        || desc
+                            .conforms()
+                            .iter()
+                            .any(|&parent| (*parent).declares_secret_param(method, position))
+                })
+        }
+    })
+}
+
 /// One argument list — a recorded call's, or the `with` option's — with each
-/// entry rendered as every other failure on this class renders a value.
-fn arguments_shown(entry: *mut nvs_runtime::ArrayHeader) -> String {
+/// entry rendered as every other failure on this class renders a value, and
+/// [`REDACTED`] for each position `secret` names.
+fn arguments_shown(entry: *mut nvs_runtime::ArrayHeader, secret: impl Fn(usize) -> bool) -> String {
     let entry = crate::arr::borrowed(entry);
     (0..entry.count())
         .map(|index| {
+            if secret(index) {
+                return REDACTED.to_owned();
+            }
             i64::try_from(index)
                 .ok()
                 .and_then(|at| entry.get_index(at))

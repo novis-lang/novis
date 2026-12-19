@@ -9,5 +9,7 @@ that implements `Comparable`. A call with two strings does not compile. The chec
 When the check fails, it throws a `Core\Test\Failure`. The message shows both values. For an object,
 it shows only the name of the class. The option `message` adds your own text in front of it.
 
+A `secret` value does not compile, because a failure would print it.
+
 **The examples below** show a check of a few numbers, the message of a failed check, and a test of a
 sale price.

@@ -2482,6 +2482,7 @@ struct RareRows {
     property_defaults: FxHashMap<String, Vec<(String, crate::defaults::ConstArg)>>,
     property_types: FxHashMap<Arc<str>, Vec<(Arc<str>, TypeId)>>,
     secret_returns: FxHashMap<Arc<str>, Arc<[String]>>,
+    secret_params: FxHashMap<Arc<str>, Vec<(String, u32)>>,
     property_keys: FxHashMap<String, Vec<(String, TypeId)>>,
     lateinit_properties: FxHashMap<String, Vec<String>>,
     pipeline_armed: FxHashMap<String, Vec<String>>,
@@ -2637,6 +2638,7 @@ impl crate::record::Codec for RareRows {
             property_defaults,
             property_types,
             secret_returns,
+            secret_params,
             property_keys,
             lateinit_properties,
             pipeline_armed,
@@ -2667,6 +2669,7 @@ impl crate::record::Codec for RareRows {
         crate::record::Codec::put(property_defaults, w);
         crate::record::Codec::put(property_types, w);
         crate::record::Codec::put(secret_returns, w);
+        crate::record::Codec::put(secret_params, w);
         crate::record::Codec::put(property_keys, w);
         crate::record::Codec::put(lateinit_properties, w);
         crate::record::Codec::put(pipeline_armed, w);
@@ -2700,6 +2703,7 @@ impl crate::record::Codec for RareRows {
             property_defaults: crate::record::Codec::take(r)?,
             property_types: crate::record::Codec::take(r)?,
             secret_returns: crate::record::Codec::take(r)?,
+            secret_params: crate::record::Codec::take(r)?,
             property_keys: crate::record::Codec::take(r)?,
             lateinit_properties: crate::record::Codec::take(r)?,
             pipeline_armed: crate::record::Codec::take(r)?,
@@ -3042,6 +3046,7 @@ impl ExprTypeTable {
             property_defaults,
             property_types,
             secret_returns,
+            secret_params,
             property_keys,
             lateinit_properties,
             pipeline_armed,
@@ -3072,6 +3077,7 @@ impl ExprTypeTable {
         own.property_defaults.extend(property_defaults);
         own.property_types.extend(property_types);
         own.secret_returns.extend(secret_returns);
+        own.secret_params.extend(secret_params);
         own.property_keys.extend(property_keys);
         own.lateinit_properties.extend(lateinit_properties);
         own.pipeline_armed.extend(pipeline_armed);
@@ -5055,6 +5061,25 @@ impl ExprTypeTable {
             .secret_returns
             .get(label)
             .map_or(&[], |names| &**names)
+    }
+
+    /// Records the parameters of the type labelled `label`'s **own** methods
+    /// whose declared type carries `secret`: the method's name and the
+    /// parameter's position, sorted.
+    pub(crate) fn record_secret_params(&mut self, label: Arc<str>, params: Vec<(String, u32)>) {
+        self.rare_rows.secret_params.insert(label, params);
+    }
+
+    /// The parameters of the type labelled `label`'s own methods whose declared
+    /// type carries `secret`: the method's name and the parameter's position,
+    /// sorted. A method with no body is here too, so an interface answers for
+    /// every method it declares.
+    #[must_use]
+    pub fn secret_params(&self, label: &str) -> &[(String, u32)] {
+        self.rare_rows
+            .secret_params
+            .get(label)
+            .map_or(&[], Vec::as_slice)
     }
 
     pub(crate) fn all_property_types(&self) -> impl Iterator<Item = TypeId> + '_ {

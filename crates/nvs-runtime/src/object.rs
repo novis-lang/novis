@@ -438,6 +438,16 @@ pub struct ClassLayout {
     /// [`ClassTable::set_secret_returns`]. **Cost:** one `String` per such
     /// method per class, once per process, and nothing for a class without one.
     secret_returns: Vec<String>,
+    /// The parameters of this type's **own** methods whose declared type
+    /// carries `secret`, as the method's name and the parameter's position,
+    /// sorted. **Empty** for a class nothing has told.
+    ///
+    /// The report of a failed `Core\Test::assertCalled` reads it
+    /// ([`ClassDesc::declares_secret_param`]), because a recorded argument is a
+    /// plain value with no qualifier. Filled by
+    /// [`ClassTable::set_secret_params`]. **Cost:** one `String` per such
+    /// parameter, once per process, and nothing for a class without one.
+    secret_params: Vec<(String, u32)>,
     /// Whether each field slot is readable from outside this class, in slot
     /// order. **Empty** for a class nothing has told, and an empty list reads
     /// as "no slot is readable" rather than as "unknown" — see
@@ -2046,6 +2056,7 @@ impl ClassLayout {
             field_tags: Vec::new(),
             secret_fields: Vec::new(),
             secret_returns: Vec::new(),
+            secret_params: Vec::new(),
             public_fields: Vec::new(),
             protected_fields: Vec::new(),
             readonly_fields: Vec::new(),
@@ -2454,6 +2465,16 @@ impl ClassDesc {
     pub fn method_returns_secret(&self, name: &str) -> bool {
         self.secret_returns
             .binary_search_by(|held| held.as_str().cmp(name))
+            .is_ok()
+    }
+
+    /// Whether this type itself declares the method `name` with a parameter at
+    /// `position` whose type carries `secret`. It answers for no supertype, so
+    /// a caller asks each descriptor of [`Self::conforms`] too.
+    #[must_use]
+    pub fn declares_secret_param(&self, name: &str, position: u32) -> bool {
+        self.secret_params
+            .binary_search_by(|(held, at)| held.as_str().cmp(name).then(at.cmp(&position)))
             .is_ok()
     }
 
@@ -3622,6 +3643,19 @@ impl ClassTable {
         names.sort_unstable();
         names.dedup();
         desc.secret_returns = names;
+    }
+
+    /// Fills in the parameters of `id`'s own methods whose declared type
+    /// carries `secret` — see [`ClassLayout::secret_params`]. The list is
+    /// sorted here, so a caller hands it over in any order.
+    ///
+    /// # Panics
+    ///
+    /// If `id` does not belong to this table.
+    pub fn set_secret_params(&mut self, id: ClassId, mut params: Vec<(String, u32)>) {
+        let desc = self.layout_mut(id);
+        params.sort_unstable();
+        desc.secret_params = params;
     }
 
     /// Fills in `id`'s per-slot visibility bits — see

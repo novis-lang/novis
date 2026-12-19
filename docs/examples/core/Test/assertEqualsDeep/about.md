@@ -9,5 +9,9 @@ It also shows the two values at that place.
 The check goes at most 64 levels deep. A value nested deeper than that throws an error, so an
 object that points back to itself cannot make the check run forever.
 
+A `secret` value, such as a password, does not compile, because a failure would print it. An array
+of secrets does not compile either. Write `Core\Test::assertTrue($a == $b)` to compare two secrets.
+An object with a `secret` property compiles, and the message shows `«redacted»` for that property.
+
 **The examples below** show two nested arrays, the message of a failed check, and a test of an
 order with its lines.

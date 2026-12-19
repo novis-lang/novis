@@ -10,5 +10,8 @@ When the two values are equal, the check throws a `Core\Test\Failure`. The messa
 once. For an object, it shows the name of the class. The option `message` adds your own text in front
 of it.
 
+A `secret` value, such as a password, does not compile, because a failure would print it. Write
+`Core\Test::assertTrue($a != $b)` to check that two secrets are different.
+
 **The examples below** show checks that pass, the message of a failed check, and a test of a price
 with a discount.

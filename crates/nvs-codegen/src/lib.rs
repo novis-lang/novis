@@ -3333,6 +3333,11 @@ impl Classes {
             self.table
                 .set_secret_returns(id, class.secret_returns.clone());
         }
+        // The same rule's redaction of a recorded call's arguments.
+        if !class.secret_params.is_empty() {
+            self.table
+                .set_secret_params(id, class.secret_params.clone());
+        }
         // `rule:security/reflection-enforces-visibility`'s visibility bit, at the one granularity a reflective
         // read can ask: the slot it is about to open. Guarded on the same length
         // agreement, for the same synthesized classes.
@@ -3561,6 +3566,7 @@ fn layout_digest(class: &nvs_ir::ir::Class, bytes: &mut Vec<u8>) -> [u8; 32] {
     class.field_reprs.hash(&mut out);
     class.secret_fields.hash(&mut out);
     class.secret_returns.hash(&mut out);
+    class.secret_params.hash(&mut out);
     class.public_fields.hash(&mut out);
     class.protected_fields.hash(&mut out);
     class.readonly_fields.hash(&mut out);

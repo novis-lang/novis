@@ -9,5 +9,8 @@ same properties does not match.
 When no entry matches, the check throws a `Core\Test\Failure`. The message shows the number of
 entries and the value you looked for. The option `message` adds your own text in front of it.
 
+You cannot look for a `secret` value, such as a password. The call does not compile, because a
+failure would print the value.
+
 **The examples below** show a successful check, the message of a failed check, and a test of a list
 of error messages.

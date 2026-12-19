@@ -687,6 +687,14 @@ pub struct Class {
     /// (`rule:security/secret-sinks-refuse`). **Cost:** one `String` per such
     /// method per class, once per compiled unit.
     pub secret_returns: Vec<String>,
+    /// The parameters of this type's **own** methods whose declared type
+    /// carries `secret`, as the method's name and the parameter's position,
+    /// sorted, or **empty**. A method with no body is here too. `nvs-codegen`
+    /// hands it to `nvs_runtime::ClassTable::set_secret_params`, and the report
+    /// of a failed `Core\Test::assertCalled` redacts each such argument
+    /// (`rule:security/secret-sinks-refuse`). **Cost:** one `String` per such
+    /// parameter, once per compiled unit.
+    pub secret_params: Vec<(String, u32)>,
     /// Whether each field slot is readable from outside this class, in
     /// [`Self::fields`]' own order — or **empty**, which means "nothing told
     /// this class", never "no slot is readable".

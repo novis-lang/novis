@@ -2085,6 +2085,13 @@ when it does not. For both, `A` and `a` are different characters. An empty searc
 The four text assertions accept a `tainted` string, which is text from outside the program. A call
 with a `secret` string is the compile error `E0401`. The message of a failed assertion would show it.
 
+The other assertions that show a value do not take a `secret` value either. This is the compile error
+`E0724`. To compare two secrets, write `Core\Test::assertTrue($a == $b)`. `assertNotNull` and
+`assertCount` accept a `secret` value, because their messages do not show it.
+
+`assertCalled` and `assertNeverCalled` show the arguments of the recorded calls. An argument for a
+`secret` parameter is shown as `«redacted»`.
+
 `assertThrows` passes when the function throws the class you name or a subclass of it. Its message
 names the class that was thrown instead, or says that the function returned. `assertDoesNotThrow`
 fails with the message of the error the function threw.

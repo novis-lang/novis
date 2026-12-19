@@ -299,6 +299,7 @@ impl Codec for Class {
             field_reprs,
             secret_fields,
             secret_returns,
+            secret_params,
             public_fields,
             protected_fields,
             readonly_fields,
@@ -324,6 +325,7 @@ impl Codec for Class {
         field_reprs.put(w);
         secret_fields.put(w);
         secret_returns.put(w);
+        secret_params.put(w);
         public_fields.put(w);
         protected_fields.put(w);
         readonly_fields.put(w);
@@ -353,6 +355,7 @@ impl Codec for Class {
         let field_reprs = Codec::take(r)?;
         let secret_fields = Codec::take(r)?;
         let secret_returns = Codec::take(r)?;
+        let secret_params = Codec::take(r)?;
         let public_fields = Codec::take(r)?;
         let protected_fields = Codec::take(r)?;
         let readonly_fields = Codec::take(r)?;
@@ -378,6 +381,7 @@ impl Codec for Class {
             field_reprs,
             secret_fields,
             secret_returns,
+            secret_params,
             public_fields,
             protected_fields,
             readonly_fields,

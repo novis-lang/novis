@@ -543,6 +543,7 @@ pub(crate) fn lower_generator(
         field_reprs: Vec::new(),
         secret_fields: Vec::new(),
         secret_returns: Vec::new(),
+        secret_params: Vec::new(),
         public_fields: Vec::new(),
         protected_fields: Vec::new(),
         readonly_fields: Vec::new(),

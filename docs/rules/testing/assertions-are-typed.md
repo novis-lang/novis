@@ -34,7 +34,10 @@ assertion that can never pass. The parameter stays a `string`, since `C::class` 
   Unicode white space are no text, because a heading of non-breaking spaces looks empty on a screen.
 
 The text members accept `tainted`, which is what page text is. They refuse `secret`, because a failure
-prints its subject and a test report is a sink (`rule:security/secret-sinks-refuse`).
+prints its subject and a test report is a sink (`rule:security/secret-sinks-refuse`). The members
+over `T` and `mixed` that print a value refuse a `secret` argument too (`E0724`), and
+`assertTrue($a == $b)` compares two secrets. `assertCalled` and `assertNeverCalled` print
+`«redacted»` for a recorded argument whose parameter is declared `secret`.
 
 The roster is wide on purpose, and completion lists every member of it. Its size is not a reason to
 reshape the API into a chain.

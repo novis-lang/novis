@@ -8,6 +8,9 @@ as itself. Two objects with equal properties are not the same, so they pass. Use
 When the two values are the same, the check throws a `Core\Test\Failure`. The message shows the value
 once, because both are the same. The option `message` adds your own text in front of it.
 
+A `secret` value, such as a password, does not compile, because a failure would print it. Write
+`Core\Test::assertTrue($a != $b)` to check that two secrets are different.
+
 Use it to test that a method returns a new object, or that two random values are different.
 
 **The examples below** show checks that pass, the message of a failed check, and a test that a method

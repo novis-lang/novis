@@ -4,6 +4,38 @@
       "kind": "changed",
       "breaking": true,
       "features": [
+        "lang:testing/assertions",
+        "lang:types/qualifiers-tainted-and-secret",
+        "Core\\Test::assertSame",
+        "Core\\Test::assertEquals",
+        "Core\\Test::assertEqualsDeep",
+        "Core\\Test::assertNotSame",
+        "Core\\Test::assertNotEquals",
+        "Core\\Test::assertGreaterThan",
+        "Core\\Test::assertGreaterThanOrEqual",
+        "Core\\Test::assertLessThan",
+        "Core\\Test::assertLessThanOrEqual",
+        "Core\\Test::assertNull",
+        "Core\\Test::assertContains",
+        "Core\\Test::assertMatchesInline",
+        "Core\\Test::assertCalled"
+      ],
+      "text": "A `Core\\Test` assertion that shows a value in its message does not take a `secret` value. This is the error `E0724`. Before, a failed assertion printed the secret in the test report.",
+      "instead": "To compare two secrets, write `Core\\Test::assertTrue($a == $b)`."
+    },
+    {
+      "kind": "fixed",
+      "breaking": false,
+      "features": [
+        "Core\\Test::assertCalled",
+        "Core\\Test::assertNeverCalled"
+      ],
+      "text": "The message of a failed `Core\\Test::assertCalled` or `Core\\Test::assertNeverCalled` shows `«redacted»` for an argument of a `secret` parameter. Before, the message showed the secret."
+    },
+    {
+      "kind": "changed",
+      "breaking": true,
+      "features": [
         "lang:classes/comparable",
         "Comparable",
         "Core\\Arr::sort",

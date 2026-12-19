@@ -5,6 +5,8 @@ You write the method as `Mailer::send`, and the compiler checks the name. One ca
 enough to fail. The check then throws a `Core\Test\Failure`. The message gives the number of calls
 and the arguments of the first one. An object that is not a double throws a `LogicError`.
 
+The message shows `«redacted»` for an argument when the method declares that parameter as `secret`.
+
 Use it for code that must not do something: a dry run that must not delete files, or a failed
 payment that must not send a confirmation.
 

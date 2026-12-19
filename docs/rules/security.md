@@ -2957,6 +2957,12 @@ the bytes are what is being debugged.
 the subject of `assertNull` and `assertMatchesInline`, the needle of `assertContains`, and the `with`
 option of `assertCalled`. `assertNotNull` and `assertCount` print no value and take one.
 
+The arguments a double recorded are plain values at run time, so `assertCalled` and
+`assertNeverCalled` read the declaration instead. An argument prints as `«redacted»` when its
+parameter is declared `secret` by any interface the double conforms to, or by the class behind a
+partial. That costs one name and position per `secret` parameter of a class, once per process, and
+one lookup per argument printed by a failure.
+
 The log sink is the opposite default from `tainted`, which a log takes freely
 ([`security/log-is-not-a-sink`](security.md#security-log-is-not-a-sink)). `Core\Log::write`'s `fields` bag is `array<string, mixed>` on
 purpose, so no parameter type can refuse a `secret` inside it. The argument's own type is read

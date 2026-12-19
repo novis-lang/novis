@@ -9,5 +9,8 @@ When the texts are different, the check throws a `Core\Test\Failure`. The messag
 the value and the snapshot. An empty snapshot `""` is also a failure, so you can copy the text from
 the message. A `secret` property is shown as `[redacted]`, so its value is never in a snapshot.
 
+A `secret` value that is not a property of an object does not compile, because a failure would print
+it. An array that contains a secret does not compile either.
+
 **The examples below** show a check of simple values, the message of a failed check, and a test of
 an object with a `secret` property.

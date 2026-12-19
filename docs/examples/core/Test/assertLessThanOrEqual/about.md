@@ -10,5 +10,7 @@ When the value is too large, the check throws a `Core\Test\Failure`. The message
 For an object, it shows only the name of the class. The option `message` adds your own text in front
 of it.
 
+A `secret` value does not compile, because a failure would print it.
+
 **The examples below** show a check of a maximum, the messages of failed checks, and a test of a
 waiting time.
