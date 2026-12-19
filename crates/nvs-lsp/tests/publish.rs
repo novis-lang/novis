@@ -423,21 +423,19 @@ fn editing_a_required_file_publishes_for_the_requiring_document_too() {
     });
 }
 
-/// Sends `textDocument/references` at `count` in `lib` as request `id`, which
-/// first settles every waiting file that uses `count`, and returns the URI of
-/// every publish the server sent before its answer, and whether a settle told
-/// the client the file kinds may have changed.
-fn publishes_until_settled(client: &Connection, id: i32, lib: &Uri) -> (Vec<Uri>, bool) {
+/// Sends a `workspace/executeCommand` as request `id`, which first settles
+/// every waiting file, and returns the URI of every publish the server sent
+/// before its answer, and whether a settle told the client the file kinds may
+/// have changed. The server has no command of that name, so it answers with an
+/// error and does nothing else. A request that settles only the files it reads
+/// would leave the others to a settle after its answer.
+fn publishes_until_settled(client: &Connection, id: i32) -> (Vec<Uri>, bool) {
     client
         .sender
         .send(Message::Request(Request::new(
             RequestId::from(id),
-            "textDocument/references".to_owned(),
-            serde_json::json!({
-                "textDocument": { "uri": lib },
-                "position": { "line": 2, "character": 21 },
-                "context": { "includeDeclaration": true },
-            }),
+            "workspace/executeCommand".to_owned(),
+            serde_json::json!({ "command": "nvs.test.noSuchCommand", "arguments": [] }),
         )))
         .expect("the server is still reading");
     let mut uris = Vec::new();
@@ -458,7 +456,9 @@ fn publishes_until_settled(client: &Connection, id: i32, lib: &Uri) -> (Vec<Uri>
                 settled |= notification.method == "nvs/fileKindsChanged";
             }
             Ok(_) => {}
-            Err(error) => panic!("the server sent no answer to `textDocument/references`: {error}"),
+            Err(error) => {
+                panic!("the server sent no answer to `workspace/executeCommand`: {error}")
+            }
         }
     }
 }
@@ -488,10 +488,10 @@ fn a_settle_republishes_only_the_open_documents_whose_diagnostics_changed() {
     served_with(workspace_scope(&dir), |client| {
         open(client, &dir.uri("lib.nvs"), 1, lib);
         open(client, &dir.uri("other.nvs"), 1, other);
-        publishes_until_settled(client, 10, &dir.uri("lib.nvs"));
+        publishes_until_settled(client, 10);
 
         change(client, &dir.uri("lib.nvs"), 2, edited);
-        let (sent, settled) = publishes_until_settled(client, 11, &dir.uri("lib.nvs"));
+        let (sent, settled) = publishes_until_settled(client, 11);
         assert!(
             settled,
             "the edit queued its reader, so the index settled after it; without a \
