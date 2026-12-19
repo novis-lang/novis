@@ -6583,7 +6583,7 @@ mod tests {
             starts: "{",
             // macOS makes one allocation more per request, every run. Its
             // site is not found yet: a watched request on a Mac names it.
-            allocations: if cfg!(target_os = "macos") { 162 } else { 161 },
+            allocations: if cfg!(target_os = "macos") { 161 } else { 160 },
         },
         CompareCase {
             name: "html-page",

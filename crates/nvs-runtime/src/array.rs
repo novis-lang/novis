@@ -1230,15 +1230,18 @@ impl Table {
 
     /// Reorders the live entries so position `i` holds the entry that was at
     /// position `plan[i]`. `false`, and nothing changed, where `plan` is not
-    /// a permutation of the positions. O(n), with n bytes to check the plan.
+    /// a permutation of the positions. O(n).
     ///
-    /// The entries are gathered in the plan's order into a second table and
+    /// Up to [`WORD_PLAN`] entries follow the plan's cycles with swaps in their
+    /// own storage, and allocate nothing ([`swap_into_order`]).
+    ///
+    /// More entries are gathered in the plan's order into a second table and
     /// copied back, so the array keeps its storage. Nothing here polls the
     /// request's deadline, because a reorder cannot stop half way, so it has to
     /// be short. Each read of a gather stands alone, and the processor runs many
-    /// at once. Following the plan's cycles with swaps needs no second table,
-    /// but each swap waits for the one before it. With a million numbers on a
-    /// busy machine it took over 50 ms, which is longer than a poll may take.
+    /// at once, while each swap waits for the one before it. With a million
+    /// numbers on a busy machine the swaps took over 50 ms, which is longer than
+    /// a poll may take.
     fn permute(&mut self, plan: &[usize], renumber: bool) -> bool {
         let count = self.len();
         if !is_permutation(plan, count) {
@@ -1247,7 +1250,9 @@ impl Table {
         let identity = plan.iter().enumerate().all(|(at, from)| at == *from);
         match &mut self.shape {
             Shape::Packed(values) if renumber || identity => {
-                if !identity {
+                if !identity && count <= WORD_PLAN {
+                    swap_into_order(values.make_contiguous(), plan);
+                } else if !identity {
                     let items = values.make_contiguous();
                     let mut moved = Vec::with_capacity(count);
                     moved.extend(plan.iter().filter_map(|from| items.get(*from).copied()));
@@ -1262,7 +1267,9 @@ impl Table {
         }
         let hashed = self.hashed_mut();
         hashed.entries.retain(Option::is_some);
-        if !identity {
+        if !identity && count <= WORD_PLAN {
+            swap_into_order(hashed.entries.as_mut_slice(), plan);
+        } else if !identity {
             let items = &mut hashed.entries;
             let mut moved = Vec::with_capacity(count);
             moved.extend(
@@ -1425,14 +1432,47 @@ fn release_taken(value: Value) {
     }
 }
 
-/// Whether `plan` names every position under `count` once. It allocates `count` bytes.
+/// The longest reorder plan whose positions fit the bits of one word.
+const WORD_PLAN: usize = 64;
+
+/// Whether `plan` names every position under `count` once. A plan longer than
+/// [`WORD_PLAN`] allocates `count` bytes.
 fn is_permutation(plan: &[usize], count: usize) -> bool {
+    if plan.len() != count {
+        return false;
+    }
+    if count <= WORD_PLAN {
+        let mut seen = 0u64;
+        return plan.iter().all(|from| {
+            let bit = 1u64 << (from % WORD_PLAN);
+            let fresh = *from < count && seen & bit == 0;
+            seen |= bit;
+            fresh
+        });
+    }
     let mut seen = vec![false; count];
-    plan.len() == count
-        && plan.iter().all(|from| {
-            seen.get_mut(*from)
-                .is_some_and(|mark| !std::mem::replace(mark, true))
-        })
+    plan.iter().all(|from| {
+        seen.get_mut(*from)
+            .is_some_and(|mark| !std::mem::replace(mark, true))
+    })
+}
+
+/// Reorders `items` so `items[i]` is what was at `plan[i]`, by following each
+/// cycle of the plan with swaps. `plan` is a checked permutation of at most
+/// [`WORD_PLAN`] positions, so one word says which of them are done.
+fn swap_into_order<T>(items: &mut [T], plan: &[usize]) {
+    let mut done = 0u64;
+    for start in 0..items.len() {
+        let mut target = start;
+        while done & (1u64 << (target % WORD_PLAN)) == 0 {
+            done |= 1u64 << (target % WORD_PLAN);
+            let Some(source) = plan.get(target).copied().filter(|from| *from != start) else {
+                break;
+            };
+            items.swap(target, source);
+            target = source;
+        }
+    }
 }
 
 /// Writes `value` at `slot` of a packed vector and gives back the value it
@@ -2993,9 +3033,10 @@ impl NvsArray {
     /// position `plan[i]`. Each keeps its key unless `renumber` makes the
     /// result a list, and a list reordered with its keys becomes a map.
     /// `false`, and nothing changed, where `plan` is not a permutation of the
-    /// positions. **Cost:** O(n) moves, and the storage stays the same. While
-    /// it runs it has a second table of the entries, 16 bytes for each entry of
-    /// a list, and n bytes to check the plan.
+    /// positions. **Cost:** O(n) moves, and the storage stays the same. Up to
+    /// [`WORD_PLAN`] entries allocate nothing. While more are reordered there is
+    /// a second table of the entries, 16 bytes for each entry of a list, and n
+    /// bytes to check the plan.
     pub fn permute(&mut self, plan: &[usize], renumber: bool) -> bool {
         self.make_unique();
         self.header().table_mut().permute(plan, renumber)
@@ -5961,6 +6002,63 @@ mod tests {
         assert_eq!(map.slot_of_position(3), Some(6));
         assert_eq!(map.slot_of_position(6), Some(9));
         assert_eq!(map.slot_of_position(7), None);
+    }
+
+    /// A plan that fits one word is followed with swaps and a longer one is
+    /// gathered. Both give the same order, and both refuse a plan that is not
+    /// a permutation.
+    #[test]
+    fn a_reorder_gives_the_plans_order_on_both_sides_of_one_word() {
+        for count in [1usize, 2, 7, 63, 64, 65, 130] {
+            let rotated = (0..count).map(|at| (at + 1) % count).collect::<Vec<_>>();
+            let reversed = (0..count).rev().collect::<Vec<_>>();
+            // 11 shares no factor with a count here, so each step reaches a new position.
+            let spread = (0..count).map(|at| at * 11 % count).collect::<Vec<_>>();
+            for plan in [rotated, reversed, spread] {
+                let value = |from: usize| i64::try_from(from).expect("a small count") * 10;
+                let entries = i64::try_from(count).expect("a small count");
+                let mut list = list_of(entries);
+                assert!(list.permute(&plan, true));
+                let mut keyed = list_of(entries);
+                assert!(keyed.permute(&plan, false));
+                for (at, from) in plan.iter().enumerate() {
+                    let read = |array: &NvsArray, key: usize| {
+                        array
+                            .get(key.to_string().as_bytes())
+                            .and_then(Value::as_int)
+                    };
+                    assert_eq!(read(&list, at), Some(value(*from)), "{count}: {plan:?}");
+                    assert_eq!(read(&keyed, *from), Some(value(*from)), "{count}: {plan:?}");
+                }
+                let order = readout(&keyed).into_iter().map(|(key, _)| key);
+                assert!(
+                    order.eq(plan.iter().map(ToString::to_string)),
+                    "{count}: {plan:?}"
+                );
+
+                let before = readout(&list);
+                let mut past = plan.clone();
+                past[0] = count;
+                assert!(
+                    !list.permute(&past, true),
+                    "{count}: a position past the end"
+                );
+                past[0] = count + 64;
+                assert!(
+                    !list.permute(&past, true),
+                    "{count}: a position one word on"
+                );
+                if count > 1 {
+                    past[0] = plan[1];
+                    assert!(!list.permute(&past, true), "{count}: a position twice");
+                }
+                assert_eq!(
+                    readout(&list),
+                    before,
+                    "{count}: a refused plan moved entries"
+                );
+            }
+        }
     }
 
     #[test]
