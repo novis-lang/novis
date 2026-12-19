@@ -92,42 +92,51 @@ holds on Linux in WSL, and the next nightly confirms it.
 
 ### State
 
-Stage 1 is done. All seven Miri reds had one cause: `ClassTable::desc` and `define_layout` made the
-descriptor's pointer through a `&ClassDesc`, and the next setter ended it. Both use `Arc::as_ptr`. The
-eight red tests are green by name under Miri in WSL, beside a new `nvs-runtime` test.
+Stage 1 is done. In stage 2, `nvs-lsp`'s settle test has its fix and is green here. Only the next
+nightly shows macOS.
 
-In stage 2, `nvs-lsp`'s settle test has its fix: `references` settled only the files that use its name,
-so the settle of the opens came after it. It is green here, and only the next nightly shows macOS.
+`release_soak`, the cost guards' red on Linux and macOS, is green here in release with its fix: the
+second pass starts `CLOCK_STEP` after the first.
 
-The tests past Miri's five-minute stop on CI have smaller inputs under Miri, and they and every `zip`
-test are green there. The slowest of them, `xml`'s deep lookup, took 68 s here beside five others.
-`the_encoder_peaks_...` in `compress.rs` is ignored under Miri, because its 4 MiB has no smaller size.
+**The 32 to 40 KB step has a found cause and a fix.** A compile's store writes are made by the request's
+thread or by `nvs-revalidate`, whichever comes first. The thread that encodes a record keeps the buffer
+(`SPARE` in `crates/nvs-types/src/record.rs`), and `nvs-revalidate` lives as long as the server.
+`CompileQuiet::pass` in `crates/nvs-cli/src/script.rs` now frees those lists at either idle. In WSL the
+test at `cold_memory.rs:1300` failed 4 of 60 runs before the fix, by 32,308 bytes, and a block trace
+named the buffer. The test at `:1336` was green in all 60, so for it and for `every_reload_kind`'s
+39,844 bytes the same cause is likely and not shown. The new unit test
+`the_watch_threads_rest_frees_the_buffer_of_the_last_record_it_wrote` and clippy are green on Windows.
+No Linux run has the fix yet.
 
-Two fixes build and are not proved by a run:
+One fix builds and is not proved by a run:
 
-- **`release_soak`, the cost guards' red on Linux and macOS.** A zip download has its write time in it,
-  and both sends of the pair fell in one tick. The second pass now starts `CLOCK_STEP` after the first.
-  The release build was stopped before the test ran.
 - **`proofs / linux-x86_64` in run `50278506105`.** `site --check shots` got a 401 on 14 viewer shots,
   because `nvs serve` prints the loopback link without its token since `3fc07dd450`.
   `tools/nv/lib/shoot.ts`'s `viewerLink` reads the link from `nvs debug link`, and `nv viewer --demo`
   uses it too. Only `tsc` ran.
 
-The two reds of run `50262283050`: macOS is the HTTP client step in `### Backlog`. Windows is
-`start_cost`'s cold code call, 4.00 over 4. That run predates `4e44743ab8`, which set the bound the
-test has now, and the test is green on Windows in both later runs. It needs nothing.
+Of run `50262283050`'s two reds, macOS is in `### Backlog`. Windows is `start_cost`, which has been green
+since `4e44743ab8` and needs nothing.
 
 ### Next
 
-1. Run the two unproved fixes. `cargo test --release -p nvs-cli --test release_soak -- --ignored`;
-   `bun nv site --check shots --nvs target/debug/nvs.exe`, alone, since its waits are sensitive to load.
-2. `crates/nvs-cli/tests/cold_memory.rs:1300` and `:1336`, with `bun nv linux-test --test cold_memory`.
-   No run here reproduced them yet. On Linux each grows once by about 40 KB: 38,956 and 40,500 bytes.
-   `zero_growth`'s `every_reload_kind_grows_nothing` (`crates/nvs-cli/tests/zero_growth.rs:710`) steps
-   39,844 bytes once on aarch64, in run `50432111862`. One late first-use allocation may explain all
-   three, which is a guess. A build with `nvs-cli`'s `blocks` feature and `Served::report` names the site.
-3. `crates/nvs-cli/tests/zero_growth.rs:661`, the cancelled request. It has no found cause: 2,276 bytes
-   on macOS, rising over the readings, 2,276 on Linux aarch64, and 200,490 in one step on x86_64.
+1. Prove the buffer fix in WSL. `bun nv linux-test --test cold_memory --test zero_growth --no-run` builds
+   the plain binaries, since the last build there has the `blocks` feature. Then run the tests at
+   `crates/nvs-cli/tests/cold_memory.rs:1300` and `:1336` 60 times each, one process per run, four at
+   once. One green run proves nothing: the red came in 4 of 60. Tick the first item when all are green.
+2. `crates/nvs-cli/tests/zero_growth.rs:661`, the cancelled request. CI read +2,276 bytes on macOS and on
+   Linux aarch64, and +200,490 on x86_64. It was green once here. A block trace gave two leads, and
+   neither is proved:
+   - **+1,248 bytes is one block of the reload checker's job channel**, `Block<reload_endpoint::Job>`,
+     sent from `collect_everywhere` in `Compiler::rest` through the closure in `Checker::start`
+     (`crates/nvs-cli/src/reload_endpoint.rs:734`, an unbounded channel). An unbounded crossbeam channel
+     allocates a block at its first send and at every 31st. x86_64's second reading is +1,248 too.
+   - **About -268 KB is start-up state of the main thread, freed late.** One traced run's sites add up to
+     -267,717 bytes, and aarch64's fourth reading fell by 268,465. Each run moves the idle clock about
+     30 s, so the 200 runs may reach the long idle, which `Served::rested_heap`'s comment says they never
+     do. Check that first. It may also explain x86_64's one step of 199,242.
+3. `cargo build`, then `bun nv site --check shots --nvs target/debug/nvs.exe` alone, since its waits are
+   sensitive to load. Then tick the proofs item.
 
 `proofs / linux-x86_64` in run `50432111862` ended on a connection to GitHub that timed out.
 

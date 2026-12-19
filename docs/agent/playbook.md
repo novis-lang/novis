@@ -88,12 +88,12 @@ session the bullets it ranks highest for the live goal, and names how many more 
   In `work-matrix`'s DONE, `complete` timed out at 600 s, about 7.5 min of it a release build,
   and its matrix alone takes 129 s. Give such a check 1800 s. See `docs/goals/work-matrix.md`,
   check `complete`.
-- **A growth step that comes once, at a later reading, is not yet a leak, but trace it if it comes
-  back.** In `work-matrix`'s gate, a verify under load had `zero_growth` flat for four readings
-  and then one step: +1782 and +1784 bytes in two request kinds, and +31601 in "a stopped
-  compile". A macOS nightly had the same stopped-compile step, +30069. Neither reproduced beside
-  24 busy loops. If it comes back, trace "a stopped compile" with a `blocks` build first. See
-  `crates/nvs-cli/tests/zero_growth.rs`, `every_reload_kind_grows_nothing`.
+- **A growth step that comes once, at a later reading, is often a buffer a long-lived thread keeps
+  from the first time it wins a race.** In `nightly-is-green` stage 2, a `cold_memory` test was green
+  once in WSL and red 4 times in 60 runs, one process per run and four at once. The same 60 runs of a
+  `--features nvs-cli/blocks` build with `NVS_BLOCKS_TRACE=all` named the buffer: the spare of
+  `record::encode_with` on `nvs-revalidate`. Under the trace every run fails, so read the sites and
+  not the totals. See `crates/nvs-cli/src/script.rs`, `CompileQuiet::pass`.
 - **A boot that says it is ready before every core is seated gives a first scrape that misses a
   core.** In `work-matrix`'s gate, `serve_isolation`'s flood was red 6 of 6 under load, because
   `listening on` printed before any core existed. The boot now waits on `Share::wait_seated`. See
