@@ -10,7 +10,7 @@ stages:
     context: [crates/nvs-stdlib/src/ordering.rs, crates/nvs-stdlib/src/instance.rs]
   - id: 2
     title: "no Core\\Test assertion takes a secret value it would print"
-    status: open
+    status: done
     context: [docs/rules/security/secret-sinks-refuse.md]
   - id: 3
     title: "the goal is verified once, and every failure is fixed"
@@ -61,9 +61,16 @@ Cost: one pointer compare per object comparison, which replaces a wider test.
 **A secret argument to an assertion does not compile.** The rule says a sink refuses, so every
 `Core\Test` member over `T` or `mixed` that prints its subject refuses a `secret` argument.
 `assertEqualsDeep` and the snapshot member keep their placeholder for a `secret` property inside an
-object. Cost: a test that compares a secret writes `Core\Secret::reveal()` with a reason. Declined:
-redacting in `shown`, because `secret` is a static qualifier and the run time never sees it on a plain
-string.
+object. Cost: a test that compares two secrets writes `Core\Test::assertTrue($a == $b)`, whose failure
+prints no value. Declined: redacting in `shown`, because `secret` is a static qualifier and the run
+time never sees it on a plain string.
+
+**A recorded argument is redacted by its parameter's declaration.** Each class and interface carries
+the `secret` parameters of its own methods, and `takes_secret` (`crates/nvs-stdlib/src/test.rs`) asks
+every type the double conforms to and the class behind a partial. So the interface written at the
+assertion does not matter. Cost: one name and position per `secret` parameter of a class, once per
+compiled unit, and one lookup per argument a failure prints. Declined: folding the positions into the
+name the assertion writes, because a child interface that widens a parameter to `secret` would leak.
 
 **Lanes.** Both stages edit `crates/nvs-stdlib/src/test.rs`, so they run in order.
 
@@ -84,12 +91,12 @@ string.
 - [x] List every `Core\Test` member over `T` or `mixed`, and which of them print the value.
 - [x] Each of those refuses a `secret` argument while compiling, with the diagnostic other sinks give.
 - [x] A conformance case per refused member, and `rule:security/secret-sinks-refuse` names them.
-- [ ] `assertCalled` and `assertNeverCalled` print `«redacted»` for a recorded argument whose parameter
+- [x] `assertCalled` and `assertNeverCalled` print `«redacted»` for a recorded argument whose parameter
   is declared `secret`.
-  - [ ] The run time knows which parameters of an interface's methods are `secret`.
-  - [ ] `call_shown` redacts them, and a conformance case covers both members, with a double and a
+  - [x] The run time knows which parameters of an interface's methods are `secret`.
+  - [x] `call_shown` redacts them, and a conformance case covers both members, with a double and a
     partial, and a parent interface's method named at the assertion.
-- [ ] The reference cards and a breaking `website/src/data/changes.json` entry.
+- [x] The reference cards and a breaking `website/src/data/changes.json` entry.
 
 ### 3. the goal is verified once, and every failure is fixed
 
@@ -101,14 +108,15 @@ string.
 
 ### State
 
-The static half of stage 2 is in. `reject_secret_assertion_argument` in
-`crates/nvs-types/src/testing.rs` refuses, with `E0724`, a `secret` argument that a failed assertion
-would print. It reports one argument per call. The build, clippy and the new conformance case
-`core/test-an-assertion-refuses-a-secret-it-would-print` are green, and both rules say it. No suite ran.
-No test is known to go red. A search found no test or example that passes a `secret` to these members.
+Stages 1 and 2 are done, and no known leak is open. A `secret` argument that a failed assertion would
+print is `E0724`, and a recorded argument of a `secret` parameter prints as `«redacted»`. The build,
+clippy and the new case `core/test-a-call-record-redacts-a-secret-argument` are green. So are
+`bun nv site --check stale` and `changes`, `bun nv render --check`, `rules --check` and `links`. The
+cards, the `about.md` files, both language pages, both rules and `changes.json` say it. No suite ran.
 
-**A leak is still open.** `assertCalled` and `assertNeverCalled` print the arguments a double recorded,
-so a `secret string` parameter's value is printed in plain text when the check fails.
+No test is known to go red. Every class descriptor has one more list, and every check walks each
+method's parameters once more, so a red `start_cost` or size bound points at `record_secret_members`
+(`crates/nvs-types/src/check.rs`) first. It allocates only for a `secret` parameter.
 
 Both nightly reds the pack named for run `50262283050` have an owner. The Windows `start_cost` bound was
 restated in `4e44743ab8`, after that run's commit. The macOS `zero_growth` step is in the backlog of
@@ -116,31 +124,16 @@ restated in `4e44743ab8`, after that run's commit. The macOS `zero_growth` step 
 
 ### Next
 
-1. The open leak. `record_shown`, `call_shown` and `arguments_shown` are at
-   `crates/nvs-stdlib/src/test.rs:6334`, and `REDACTED` is at 5748.
-   - The run time has no fact about a `secret` parameter. `secret_returns` is the pattern to copy:
-     `record_secret_returns` (`crates/nvs-types/src/check.rs:1122`), `crates/nvs-ir/src/lower/mod.rs:2073`,
-     `crates/nvs-ir/src/stored.rs:301`, `crates/nvs-codegen/src/lib.rs:3332` and 3563, and
-     `set_secret_returns` (`crates/nvs-runtime/src/object.rs:3620`).
-   - That lowering filters by `layout.methods`. Whether an interface's bodiless methods are in it was not
-     checked. The double's class conforms to the interface and its parents, so the read can walk
-     `conforms()`.
-   - Considered: adding the `secret` positions to the name that `method_reference`
-     (`crates/nvs-types/src/expr/members.rs:346`) folds. It is smaller, but it reads the interface written
-     at the assertion, so a child interface that widens the parameter to `secret` could still leak.
-2. The texts. Say that a `secret` value does not compile, and name `Core\Test::assertTrue($a == $b)`, in
-   the `about.md` of the 13 members under `docs/examples/core/Test/`, in their cards
-   (`ASSERT_SAME_DOC`, `crates/nvs-stdlib/src/test.rs:2373`, and its siblings), and in
-   `docs/examples/lang/testing/assertions/details.md` and
-   `docs/examples/lang/types/qualifiers-tainted-and-secret/details.md`. `assertContainsText`'s
-   `about.md` has the wording to follow. The module doc of `test.rs` and
-   `rule:testing/assertions-are-typed` name only the text members as refusing.
-3. A breaking `website/src/data/changes.json` entry, then the generated references and stamps. The card
-   of `E0724` changed too, and no generated page was rebuilt for it.
+Stage 3, which closes the goal:
 
-Stage 3 also owes the newcomer review of both stages' texts and the classes chapter's perf figures, which
-`bun nv proofs --owed --goal one-class-ordering-and-secret-reports` lists. Record the figures with
-nothing else running.
+1. The newcomer review of both stages' texts. `bun nv site --review` lists the keys, `--brief KEY...`
+   prints each reader's brief, and `--stamp KEY...` follows once every finding is fixed.
+2. What `bun nv proofs --owed --goal one-class-ordering-and-secret-reports` lists. The classes chapter's
+   perf figures are among it. Record them with nothing else running.
+3. A build, clippy, the check `one-class`, and the two conformance cases of stage 2 by name:
+   `target/debug/nvs.exe test tests/conformance/core/test-an-assertion-refuses-a-secret-it-would-print.nvst`
+   and `test-a-call-record-redacts-a-secret-argument.nvst` beside it.
+4. `bun nv close --goal one-class-ordering-and-secret-reports`, and each red it names fixed.
 
 ### Backlog
 
