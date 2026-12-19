@@ -788,6 +788,19 @@ impl Table {
         }
     }
 
+    /// Removes the entry one step of a nested `unset` names, as
+    /// [`Table::remove`] does. An append names no entry.
+    fn remove_at(&mut self, step: PathKey<'_>) -> Option<Value> {
+        match step {
+            PathKey::Str(key) => self.remove(KeyRef::of(key)),
+            PathKey::Index(index) => {
+                let mut buf = [0; crate::helpers::DECIMAL_MAX];
+                self.remove(KeyRef::bare(int_key_bytes(index, &mut buf)))
+            }
+            PathKey::Append => None,
+        }
+    }
+
     /// The slot of the entry one step of a nested write names, so the walk
     /// can write the row it holds without taking it out of the table. The
     /// writer may store any tag there, so the table's tag word learns
@@ -1961,6 +1974,19 @@ pub enum AppendThroughFault {
     NotAString,
 }
 
+/// Why [`NvsArray::unset_through`] removed nothing.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum UnsetThroughFault {
+    /// The inner key at this position of the chain names no entry.
+    Absent(usize),
+    /// The request's memory limit refused the copy of a shared level. The
+    /// breach is already recorded.
+    Refused,
+    /// A level on the path is not an array. A checked program never reaches
+    /// this, because the element type is declared.
+    NotAnArray,
+}
+
 /// An owning handle to one reference of an Novis array.
 ///
 /// Cloning retains, dropping releases, and a mutator separates first when the
@@ -2618,6 +2644,99 @@ impl NvsArray {
                 *slot = appended;
             }
         }
+    }
+
+    /// Removes the entry at the end of a key chain: `unset($grid[$i][$j])` is
+    /// `inner` `[$i]` and `last` `$j`.
+    ///
+    /// The walk is [`Self::write_through`]'s: each level is copied only when
+    /// its count is above one (`rule:types/arrays`), so a row nothing else has
+    /// loses its entry where it is stored. The walk builds no row. A `last`
+    /// that names no entry removes nothing and copies nothing.
+    ///
+    /// The whole chain is checked before anything is removed, so a failure
+    /// leaves every level as it was.
+    ///
+    /// **What it spends:** nothing per request. A removal that copied its row
+    /// each time now copies nothing that is not shared.
+    ///
+    /// # Errors
+    ///
+    /// [`UnsetThroughFault::Absent`] with the position of the first inner key
+    /// that names no entry, [`UnsetThroughFault::Refused`] where the memory
+    /// limit refuses to copy a shared level, and
+    /// [`UnsetThroughFault::NotAnArray`] where a level is not an array.
+    pub fn unset_through(
+        &mut self,
+        inner: &[PathKey<'_>],
+        last: PathKey<'_>,
+    ) -> Result<(), UnsetThroughFault> {
+        if !self.check_unset_through(inner, last, 0)? {
+            return Ok(());
+        }
+        if let Some(removed) = self.unset_checked_path(inner, last) {
+            #[expect(
+                unsafe_code,
+                reason = "the table owned exactly one reference to the value this \
+                          removal took out, and no longer holds it"
+            )]
+            unsafe {
+                crate::release::release_value(removed);
+            }
+        }
+        Ok(())
+    }
+
+    /// Whether [`Self::unset_through`] has an entry to remove, where `depth`
+    /// is the position of `inner`'s first key in the whole chain. Reads only,
+    /// and asks the memory limit for each shared level the removal copies.
+    fn check_unset_through(
+        &self,
+        inner: &[PathKey<'_>],
+        last: PathKey<'_>,
+        depth: usize,
+    ) -> Result<bool, UnsetThroughFault> {
+        let table = self.header().table.borrow();
+        let present = match inner.split_first() {
+            None => table.row_at(last).is_some(),
+            Some((step, rest)) => {
+                let row = table
+                    .row_at(*step)
+                    .ok_or(UnsetThroughFault::Absent(depth))?;
+                let row = row.as_array().ok_or(UnsetThroughFault::NotAnArray)?;
+                row.check_unset_through(rest, last, depth.saturating_add(1))?
+            }
+        };
+        if present && self.refcount() != 1 && !self.affords_write() {
+            return Err(UnsetThroughFault::Refused);
+        }
+        Ok(present)
+    }
+
+    /// The removal [`Self::check_unset_through`] has already approved. Gives
+    /// back the value it took out, so it is released once no level's table is
+    /// borrowed.
+    fn unset_checked_path(&mut self, inner: &[PathKey<'_>], last: PathKey<'_>) -> Option<Value> {
+        self.make_unique();
+        let mut table = self.header().table_mut();
+        let Some((step, rest)) = inner.split_first() else {
+            return table.remove_at(last);
+        };
+        // The slot gets back a row, so the tags this table was written with
+        // stay exact.
+        let written = table.written;
+        let slot = table.row_slot(*step)?;
+        let ptr = slot.array_ptr()?;
+        #[expect(
+            unsafe_code,
+            reason = "the slot owns one reference to the row, and this handle \
+                      takes it over until it is stored back below"
+        )]
+        let mut row = unsafe { Self::from_raw(ptr) };
+        let removed = row.unset_checked_path(rest, last);
+        *slot = Value::from_array_ptr(row.into_raw());
+        table.written = written;
+        removed
     }
 
     /// Room for `additional` more entries, answering `false` where the
@@ -6190,6 +6309,58 @@ mod tests {
         let mut root = NvsArray::new();
         root.append(Value::array(list_of(2)));
         root
+    }
+
+    #[test]
+    fn an_unset_through_copies_only_a_level_that_is_shared() {
+        let before = live_bytes();
+        for (share_root, share_row) in [(false, false), (true, false), (false, true), (true, true)]
+        {
+            let mut root = grid();
+            let other_root = share_root.then(|| root.clone());
+            let other_row = share_row.then(|| {
+                root.get_index(0)
+                    .and_then(|row| row.as_array().map(|row| (*row).clone()))
+                    .expect("the row is an array")
+            });
+            let root_before = root.ptr.as_ptr();
+            let row_before = row_ptr(&root, 0);
+
+            // A key that names no entry removes nothing, and copies nothing.
+            let absent = root.unset_through(&[PathKey::Index(0)], PathKey::Index(9));
+            assert_eq!(absent, Ok(()));
+            // An inner key that names no entry is the caller's to throw for.
+            let missing = root.unset_through(&[PathKey::Index(4)], PathKey::Index(0));
+            assert_eq!(missing, Err(UnsetThroughFault::Absent(0)));
+            let deep = [PathKey::Index(0), PathKey::Index(9)];
+            let missing = root.unset_through(&deep, PathKey::Index(0));
+            assert_eq!(missing, Err(UnsetThroughFault::Absent(1)));
+            assert_eq!(root.ptr.as_ptr(), root_before);
+            assert_eq!(row_ptr(&root, 0), row_before);
+
+            let written = root.header().table.borrow().written;
+            root.unset_through(&[PathKey::Index(0)], PathKey::Index(1))
+                .expect("the removal is allowed");
+            assert_eq!(int_at(&root, 0, 1), None);
+            assert_eq!(root.header().table.borrow().written, written);
+            assert_eq!(
+                root.ptr.as_ptr() == root_before,
+                !share_root,
+                "{share_root} {share_row}"
+            );
+            assert_eq!(
+                row_ptr(&root, 0) == row_before,
+                !(share_root || share_row),
+                "{share_root} {share_row}"
+            );
+            if let Some(other) = &other_root {
+                assert_eq!(int_at(other, 0, 1), Some(10));
+            }
+            if let Some(row) = &other_row {
+                assert_eq!(row.get_index(1).and_then(Value::as_int), Some(10));
+            }
+        }
+        assert_eq!(live_bytes(), before, "every row was freed");
     }
 
     #[test]

@@ -839,7 +839,7 @@ impl<'a> Lowering<'a> {
             (root_v, retained),
             &inner,
             last,
-            suffix,
+            Some(suffix),
             env,
             cur,
         );
@@ -2519,7 +2519,7 @@ impl<'a> Lowering<'a> {
                         (root_v, retained),
                         &inner_keys,
                         outer_key,
-                        v,
+                        Some(v),
                         env,
                         cur,
                     )
@@ -2542,12 +2542,13 @@ impl<'a> Lowering<'a> {
             ),
         }
     }
-    /// The [`Helper::ArrayWriteThrough`] call of a nested element write, or
-    /// the [`Helper::ArrayStrAppendThrough`] call of an element append, and
-    /// the array it gives to store back. `inner` is one key per level between
-    /// the root and the target, `None` for an append, and `last` is the
-    /// target's own key. `v` is the value, whose reference a write consumes,
-    /// or the suffix, which an append borrows.
+    /// The [`Helper::ArrayWriteThrough`] call of a nested element write, the
+    /// [`Helper::ArrayStrAppendThrough`] call of an element append, or the
+    /// [`Helper::ArrayUnsetThrough`] call of a nested `unset`, and the array
+    /// it gives to store back. `inner` is one key per level between the root
+    /// and the target, `None` for an append, and `last` is the target's own
+    /// key. `v` is the value, whose reference a write consumes, the suffix,
+    /// which an append borrows, or `None` for an `unset`.
     ///
     /// The call borrows every key, so a fresh key becomes this statement's
     /// temporary and is released after the call, and on its error edge. One
@@ -2563,8 +2564,8 @@ impl<'a> Lowering<'a> {
     /// the call and its error edge releases that reference.
     #[expect(
         clippy::too_many_arguments,
-        reason = "the call's own operands plus the lowering context; a struct would buy its two \
-                  call sites nothing"
+        reason = "the call's own operands plus the lowering context; a struct would buy its \
+                  three call sites nothing"
     )]
     fn emit_write_through(
         &mut self,
@@ -2572,7 +2573,7 @@ impl<'a> Lowering<'a> {
         (root_v, retained): (ValueId, bool),
         inner: &[Option<(ValueId, Ty, bool)>],
         last: Option<(ValueId, Ty, bool)>,
-        v: ValueId,
+        v: Option<ValueId>,
         env: &mut Env,
         cur: &mut BlockId,
     ) -> ValueId {
@@ -2612,16 +2613,12 @@ impl<'a> Lowering<'a> {
             Some((key_v, _, _)) => key_v,
             None => self.emit(*cur, Ty::Null, InstKind::ConstNull).0,
         };
+        let args = match v {
+            Some(v) => crate::ir::Args::from([root_v, inner_v, last_v, v]),
+            None => crate::ir::Args::from([root_v, inner_v, last_v]),
+        };
         let written = self
-            .emit_fallible(
-                *cur,
-                Ty::Array,
-                InstKind::HelperCall {
-                    helper,
-                    args: crate::ir::Args::from([root_v, inner_v, last_v, v]),
-                },
-                env,
-            )
+            .emit_fallible(*cur, Ty::Array, InstKind::HelperCall { helper, args }, env)
             .0;
         if retained {
             self.forget_temporary(root_slot);
@@ -3015,26 +3012,27 @@ impl<'a> Lowering<'a> {
         row_ty
     }
     /// `unset($a[$k]);` — the one `unset` target `rule:classes/unset-is-refused-on-a-property` leaves
-    /// standing, lowered to [`InstKind::ArrayUnset`] and written back through
-    /// the same [`Self::write_back_array`] an element *write* uses, since
-    /// removing an entry separates a shared array exactly the way writing one
-    /// does.
+    /// standing, lowered to [`InstKind::ArrayUnset`] at one level and to one
+    /// [`Helper::ArrayUnsetThrough`] call at any other depth. Both are written
+    /// back through the same [`Self::write_back_array`] an element *write*
+    /// uses, since removing an entry separates a shared array exactly the way
+    /// writing one does.
     ///
-    /// The key is borrowed rather than stored, which inverts
+    /// Every key is borrowed rather than stored, which inverts
     /// [`Self::lower_reassignment`]'s `Index`-target retain: an aliasing key
-    /// needs nothing, and a freshly converted one (an `int` subscript's
-    /// decimal-string form) is this frame's own single-owner temporary and is
-    /// released once the removal has read it. A level's key on a *nested*
-    /// target is the other way round again, because the climb stores it.
+    /// needs nothing, and a freshly converted one is this frame's own
+    /// single-owner temporary and is released once the removal has read it.
     ///
     /// **A nested target flattens exactly as a nested write does**
     /// ([`Self::lower_store`]'s `Index` arm), down to the one root that has a
-    /// holder and back up storing each separated level into the one above it.
-    /// The descent differs in a single decision and it is the whole reason
-    /// this walk is written out rather than shared: a level is read with
-    /// [`AbsentKey::Throws`] rather than vivified, since a removal that first
+    /// holder. The runtime then walks the rows where they are stored, so no
+    /// row gains a reference and an unshared one is never copied. It throws
+    /// where a level's key is absent, as a read does: a removal that first
     /// creates the row it removes from is an entry neither PHP nor Novis puts
     /// there.
+    ///
+    /// **What it spends:** nothing per request. A chain of three levels or
+    /// more builds one small array of keys, freed by the same statement.
     ///
     /// # Panics
     ///
@@ -3086,7 +3084,7 @@ impl<'a> Lowering<'a> {
         // level, so each goes on `Self::owned_temporaries` for as long as
         // something can throw over it.
         let keys_mark = self.temporaries_mark();
-        let mut inner_keys: Vec<(ValueId, bool)> = Vec::with_capacity(levels.len());
+        let mut inner_keys: Vec<Option<(ValueId, Ty, bool)>> = Vec::with_capacity(levels.len());
         let mut guard_keys: Vec<Option<(ValueId, Ty)>> = Vec::with_capacity(levels.len() + 1);
         for level in &levels {
             let ExprKind::Index {
@@ -3105,13 +3103,20 @@ impl<'a> Lowering<'a> {
                 self.own_temporary(key_v);
             }
             guard_keys.push(Some((key_v, key_ty)));
-            inner_keys.push((key_v, key_aliasing));
+            inner_keys.push(Some((key_v, key_ty, key_aliasing)));
         }
-        let (key_v, mut key_aliasing) = self.lower_rendered_array_key(index, env, cur);
-        if !key_aliasing {
+        // [`InstKind::ArrayUnset`] takes a `string` key alone, and the nested
+        // call takes every key as it is.
+        let (key_v, key_ty, mut key_aliasing) = if levels.is_empty() {
+            let (key_v, key_aliasing) = self.lower_rendered_array_key(index, env, cur);
+            (key_v, Ty::Str, key_aliasing)
+        } else {
+            self.lower_array_key(index, env, cur)
+        };
+        if key_ty.is_refcounted() && !key_aliasing {
             self.own_temporary(key_v);
         }
-        guard_keys.push(Some((key_v, Ty::Str)));
+        guard_keys.push(Some((key_v, key_ty)));
         let silenced = self.silence_root_get(target);
         let (root_v, root_ty) = self.lower_expr(root, None, env, cur);
         self.silenced_gets.truncate(silenced);
@@ -3134,7 +3139,8 @@ impl<'a> Lowering<'a> {
             self.own_temporary(root_v);
             let keys = inner_keys
                 .iter_mut()
-                .map(|(key_v, aliasing)| (*key_v, aliasing))
+                .flatten()
+                .map(|(key_v, _, aliasing)| (*key_v, aliasing))
                 .chain(std::iter::once((key_v, &mut key_aliasing)));
             for (held_key, aliasing) in keys {
                 if *aliasing {
@@ -3153,92 +3159,67 @@ impl<'a> Lowering<'a> {
         } else {
             root_v
         };
-        // `onPropertyChanged` reports a removal only where the key existed. A
-        // one-level target is tested before the root is retained, and the root
+        // `onPropertyChanged` reports a removal only where the key existed. It
+        // is tested on the last row before the root is retained, and the root
         // is read again, so the read the ownership pass lends has the removal
-        // as its one use. A nested target is tested below, on its last row.
-        let observed = self.element_change_of(root).is_some();
+        // as its one use. Each row is borrowed, and a level is an ordinary
+        // element read: [`AbsentKey::Throws`], as the removal itself throws.
         let mut root_v = root_v;
         let mut changed = None;
-        if observed && levels.is_empty() {
-            changed = Some(self.emit_has_key(root_v, key_v, env, *cur));
+        if self.element_change_of(root).is_some() {
+            let mut row = root_v;
+            for (level, (level_key, ..)) in levels.iter().zip(inner_keys.iter().flatten()) {
+                let row_ty = self.row_ty_of(level);
+                (row, _) = self.emit_fallible(
+                    *cur,
+                    row_ty,
+                    InstKind::ArrayGet {
+                        array: row,
+                        key: *level_key,
+                        absent: AbsentKey::Throws,
+                    },
+                    env,
+                );
+            }
+            changed = Some(self.emit_has_key(row, key_v, env, *cur));
             let silenced = self.silence_root_get(target);
             (root_v, _) = self.lower_expr(root, None, env, cur);
             self.silenced_gets.truncate(silenced);
         }
-        // A plain slot's array takes a reference of its own for the removal
-        // or the climb's last store, and the ownership pass lends it the
-        // slot's instead. A level's read below may throw, so the reference is
-        // this statement's temporary until the descent is done.
+        // A plain slot's array takes a reference of its own for the removal,
+        // and the ownership pass lends it the slot's instead.
         let retained = self.lendable_root(root);
         if retained {
             self.emit_retain(*cur, root_v);
-            self.own_temporary(root_v);
         }
-        // Down the chain, borrowing each row. A level is an ordinary element
-        // *read* — [`AbsentKey::Throws`], so `unset($g["nope"]["1"])` throws
-        // exactly as `$g["nope"]["1"]` would (`rule:types/absent-storage-is-never-a-zero-value`, PHP being
-        // silent there instead). A write builds an absent row
-        // ([`Helper::ArrayWriteThrough`]). A removal that built the row it
-        // removes from would leave an entry that neither language puts there.
-        // No row is retained yet, so a throw out of any level drops only the
-        // keys and a retained root.
-        let mut arrays: Vec<ValueId> = Vec::with_capacity(levels.len() + 1);
-        arrays.push(root_v);
-        for (level, (level_key, _)) in levels.iter().zip(&inner_keys) {
-            let row_ty = self.row_ty_of(level);
-            let array = *arrays.last().expect("pushed the root above");
-            let (row, _) = self.emit_fallible(
-                *cur,
-                row_ty,
-                InstKind::ArrayGet {
-                    array,
-                    key: *level_key,
-                    absent: AbsentKey::Throws,
-                },
-                env,
-            );
-            arrays.push(row);
-        }
-        if observed && !levels.is_empty() {
-            let row = *arrays.last().expect("pushed the root above");
-            changed = Some(self.emit_has_key(row, key_v, env, *cur));
-        }
-        // Nothing below throws, which is what makes this the first safe place
-        // to own anything: one reference per row, because the removal and
-        // every store on the climb each consume one. It is also where the keys
-        // and a retained root stop needing the stack — from here each key is
-        // either released by hand (the removal's, which only borrowed it) or
-        // consumed by an `InstKind::ArraySet` on the climb, the root is
-        // consumed by the removal or the climb's last store, and an entry
-        // surviving into either would be a second release of the same
-        // reference.
+        // A one-level removal cannot throw, so its key leaves the stack and is
+        // released by hand. The nested call can, and `Self::emit_write_through`
+        // stages the root and each fresh key across it itself.
         self.forget_temporaries_since(keys_mark);
-        for row in arrays.iter().skip(1) {
-            self.emit_retain(*cur, *row);
-        }
-        let innermost = *arrays.last().expect("pushed the root above");
-        let (mut written, _) = self.emit(
-            *cur,
-            Ty::Array,
-            InstKind::ArrayUnset {
-                array: innermost,
-                key: key_v,
-            },
-        );
-        if !key_aliasing {
-            self.emit_release(*cur, key_v);
-        }
-        // And back up, innermost first, so each level is handed the separated
-        // array the level below just produced. A level's key is *stored* by
-        // the [`InstKind::ArraySet`] here, unlike the borrow the removal above
-        // took, so an aliasing one is retained for the slot it lands in.
-        for (i, (level_key, level_aliasing)) in inner_keys.iter().enumerate().rev() {
-            if *level_aliasing {
-                self.emit_retain(*cur, *level_key);
+        let written = if levels.is_empty() {
+            let (written, _) = self.emit(
+                *cur,
+                Ty::Array,
+                InstKind::ArrayUnset {
+                    array: root_v,
+                    key: key_v,
+                },
+            );
+            if !key_aliasing {
+                self.emit_release(*cur, key_v);
             }
-            written = self.emit_array_set(*cur, arrays[i], *level_key, written);
-        }
+            written
+        } else {
+            self.emit_write_through(
+                Helper::ArrayUnsetThrough,
+                (root_v, retained),
+                &inner_keys,
+                Some((key_v, key_ty, key_aliasing)),
+                None,
+                env,
+                cur,
+            )
+        };
         self.write_back_array(root, written, retained, changed, env, cur);
         self.unstage_to(addresses);
         self.release_temporaries_since(temporaries, *cur);

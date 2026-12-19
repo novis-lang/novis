@@ -411,6 +411,27 @@ impl LentKey {
         Err(wrong_tag("nvs_array_write_through", Tag::Str, value))
     }
 
+    /// The inner keys of a nested write as the compiled call passes them: one
+    /// key for one inner level, which allocates nothing here, or the keys of
+    /// an array of them for a deeper chain or an inner append. `null` is no
+    /// inner level.
+    fn inner(value: Value) -> Result<(Option<Self>, Vec<Self>), Fault> {
+        let mut deep = Vec::new();
+        if let Some(keys) = value.as_array() {
+            deep.reserve(keys.count());
+            let mut slot = keys.next_slot(0);
+            while let Some(at) = slot {
+                deep.push(Self::of(keys.value_at(at).unwrap_or_default())?);
+                slot = keys.next_slot(at + 1);
+            }
+            return Ok((None, deep));
+        }
+        if value.tag() == Some(Tag::Null) {
+            return Ok((None, deep));
+        }
+        Ok((Some(Self::of(value)?), deep))
+    }
+
     fn step(&self) -> crate::array::PathKey<'_> {
         match self {
             Self::Str(key) => crate::array::PathKey::Str(key),
@@ -446,18 +467,7 @@ crate::nvs_helper! {
         let last = LentKey::of(args[2])?;
         // Every key is read before the root is taken over, so a key with a
         // wrong tag leaves the root the caller's.
-        let mut deep = Vec::new();
-        let mut one = None;
-        if let Some(keys) = args[1].as_array() {
-            deep.reserve(keys.count());
-            let mut slot = keys.next_slot(0);
-            while let Some(at) = slot {
-                deep.push(LentKey::of(keys.value_at(at).unwrap_or_default())?);
-                slot = keys.next_slot(at + 1);
-            }
-        } else if args[1].tag() != Some(Tag::Null) {
-            one = Some(LentKey::of(args[1])?);
-        }
+        let (one, deep) = LentKey::inner(args[1])?;
         #[expect(
             unsafe_code,
             reason = "a Tag::Array argument owns a reference to a live allocation, \
@@ -565,6 +575,63 @@ crate::nvs_helper! {
                     crate::array::AppendThroughFault::NotAString => Fault::fatal(
                         "internal error: nvs_array_str_append_through met a level of the wrong type",
                     ),
+                })
+            }
+        }
+    }
+}
+
+crate::nvs_helper! {
+    /// `nvs_ir::Helper::ArrayUnsetThrough` — a nested `unset`,
+    /// `unset($grid[$i][$j])`, as one call. [`crate::NvsArray::unset_through`]
+    /// is the walk, and its doc says when a level is copied.
+    ///
+    /// The arguments are the root array, the inner keys in
+    /// [`nvs_array_write_through()`]'s forms, and the last key. Consumes the
+    /// root's reference and returns the one reference to the root to store
+    /// back. Every key is borrowed.
+    ///
+    /// On a failure the root is exactly as it arrived and still owned by the
+    /// caller. An inner key that names no entry throws what a read of it
+    /// throws (`rule:types/absent-storage-is-never-a-zero-value`).
+    fn nvs_array_unset_through(_ctx, args: [3]) {
+        let root = args[0]
+            .array_ptr()
+            .ok_or_else(|| wrong_tag("nvs_array_unset_through", Tag::Array, args[0]))?;
+        // Every key is read before the root is taken over, so a key with a
+        // wrong tag leaves the root the caller's.
+        let last = LentKey::of(args[2])?;
+        let (one, deep) = LentKey::inner(args[1])?;
+        #[expect(
+            unsafe_code,
+            reason = "a Tag::Array argument owns a reference to a live allocation, \
+                      which this call takes over on success"
+        )]
+        let mut handle = unsafe { crate::NvsArray::from_raw(root) };
+        let removed = match &one {
+            Some(inner) => handle.unset_through(&[inner.step()], last.step()),
+            None => {
+                let steps: Vec<_> = deep.iter().map(LentKey::step).collect();
+                handle.unset_through(&steps, last.step())
+            }
+        };
+        match removed {
+            Ok(()) => Ok(Value::array(handle)),
+            Err(fault) => {
+                // The root's reference stays the caller's.
+                let _ = handle.into_raw();
+                Err(match fault {
+                    crate::array::UnsetThroughFault::Absent(at) => undefined_key(
+                        args[1]
+                            .as_array()
+                            .map_or(args[1], |keys| keys.value_at(at).unwrap_or_default()),
+                    ),
+                    crate::array::UnsetThroughFault::Refused => {
+                        Fault::fatal("memory limit reached by an array write")
+                    }
+                    crate::array::UnsetThroughFault::NotAnArray => {
+                        Fault::fatal("internal error: nvs_array_unset_through met a row that is not an array")
+                    }
                 })
             }
         }
@@ -4041,6 +4108,7 @@ pub fn symbols() -> Vec<(&'static str, *const u8)> {
             "nvs_array_str_append_through",
             address(nvs_array_str_append_through),
         ),
+        ("nvs_array_unset_through", address(nvs_array_unset_through)),
         (
             "nvs_array_inout_write",
             address(crate::array::nvs_array_inout_write),

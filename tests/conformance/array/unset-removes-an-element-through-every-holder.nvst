@@ -27,8 +27,8 @@ $h->own["q"] = "2";
 unset($h->own["p"]);
 echo Core\Arr::count($h->own), " ", $h->own["q"], "\n";
 
-// A nested chain flattens to its root and climbs back storing each
-// separated level into the one above it, exactly as a nested write does.
+// A nested chain flattens to its root, and the entry is removed from the row
+// where it is stored, exactly as a nested write stores one.
 array<array<string>> $grid = ["r" => ["0" => "z", "1" => "w"]];
 unset($grid["r"]["1"]);
 echo Core\Arr::count($grid), " ", Core\Arr::count($grid["r"]), " ", $grid["r"]["0"], "\n";

@@ -135,7 +135,9 @@
 //!   borrowed, and travel as themselves at depth two. **What it spends:** one
 //!   call where a write of depth two made three, and one small key array per
 //!   write at depth three or more. An unshared row costs O(what the write
-//!   adds), not O(the row).
+//!   adds), not O(the row). A nested `unset` is one
+//!   [`ir::Helper::ArrayUnsetThrough`] on the same walk, which throws at an
+//!   absent row instead of building it.
 //! - **The lowering decides no move; [`ownership`] decides every one.** The
 //!   lowering emits a plain retain and release for every reference, and the
 //!   pass, run at the end of [`lower::lower_program_reusing`], removes a retain and the

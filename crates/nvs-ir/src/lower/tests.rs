@@ -2589,8 +2589,8 @@ fn a_literal_that_opens_with_a_spread_of_a_local_takes_its_reference() {
 }
 
 /// An `unset` of an element of a plain property or static property is lent
-/// the slot's reference, one level and nested: the removal or the climb's
-/// last store takes no retain of the root, and the store reads the slot only
+/// the slot's reference, one level and nested: the removal takes no retain of
+/// the root, and the store reads the slot only
 /// once. A guarded root is read again after its guard runs, so the guard
 /// cannot free the array the removal changes.
 #[test]
@@ -4173,6 +4173,27 @@ class T {
     assert_snapshot!(print_function(&f, map.file(file)));
 }
 
+/// `unset($g[0][$k]);` lowers to one `array_unset_through`. No row is read on
+/// the way down and no `array.set` climbs back out, so no row gains a
+/// reference and an unshared one is never copied. Every key is borrowed.
+#[test]
+fn a_nested_unset_lowers_to_one_call() {
+    let (f, map, file) = lower_first_method(
+        "<?nvs
+class T {
+  function m(array<array<int>> $g, string $k): void {
+    unset($g[0][$k]);
+  }
+}
+",
+    );
+    let text = print_function(&f, map.file(file));
+    assert_eq!(text.matches("array_unset_through").count(), 1, "{text}");
+    for climb in ["array.set", "array.get", "array.unset", "retain"] {
+        assert!(!text.contains(climb), "`{climb}`: {text}");
+    }
+}
+
 /// `foreach (… as inout $v)` walks its own reference to the array it began
 /// with and writes to the subject variable
 /// (`rule:iteration/an-inout-loop-walks-the-array-it-began-with`). The snapshot
@@ -4982,18 +5003,20 @@ echo $r;
     assert!(releases(&text, &fault, &subject), "{text}");
     assert!(releases(&text, &fault, &label), "{text}");
 
-    // And the `unset` key: `$a` is nested, so the level read below the
-    // rendered key is an `AbsentKey::Throws` that can leave with it in hand.
+    // And the `unset` keys: `$a` is nested, so the removal throws where a row
+    // is absent, and that edge releases every key it was lent.
     let (f, map, file) = lower_script_src(
         "<?nvs
 array<array<string>> $a = [];
-unset($a[\"outer\"][1]);
+unset($a[\"outer\"][\"inner\"]);
 ",
     );
     let text = print_function(&f, map.file(file));
-    let key = produced(&text, "helper.int_to_string");
-    let fault = fault_edge(&text, "array.get");
-    assert!(releases(&text, &fault, &key), "{text}");
+    let fault = fault_edge(&text, "helper.array_unset_through");
+    for key in ["const.str \"outer\"", "const.str \"inner\""] {
+        let key = produced(&text, key);
+        assert!(releases(&text, &fault, &key), "{text}");
+    }
 }
 
 /// A transferred argument is this frame's until the call it was staged for

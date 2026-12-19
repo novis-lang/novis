@@ -3141,6 +3141,7 @@ pub enum InstKind {
     },
     /// Removes `key` from `array` if it is present — `unset($a[$k]);`, the one
     /// surviving `unset` target of `rule:classes/unset-is-refused-on-a-property`
+    /// at one level. A nested one is [`Helper::ArrayUnsetThrough`].
     /// (the declared-*property* form
     /// is a diagnostic `nvs_types::expr::check_unset_target` already reports,
     /// so it never reaches lowering).
@@ -3687,6 +3688,20 @@ pub enum Helper {
     /// (`rule:types/absent-storage-is-never-a-zero-value`). The root is then
     /// still the caller's, as it arrived.
     ArrayStrAppendThrough,
+    /// `unset($grid[$i][$j])`, at any depth past one, as one call
+    /// (`crate::lower::Lowering::lower_unset`).
+    ///
+    /// Three operands: the root as a `Ty::Array`, the inner keys in
+    /// [`Helper::ArrayWriteThrough`]'s forms, and the last key. No key is an
+    /// append. It consumes the root and gives the one reference to the root to
+    /// store back, and borrows every key. The runtime removes the entry from
+    /// the row where it is stored, and copies a level only where its count is
+    /// above one. A last key that names no entry removes and copies nothing.
+    ///
+    /// It throws what a read throws where an inner key names no entry
+    /// (`rule:types/absent-storage-is-never-a-zero-value`). The root is then
+    /// still the caller's, as it arrived.
+    ArrayUnsetThrough,
     /// One write to a `foreach (… as inout $v)` binding
     /// (`rule:iteration/an-inout-loop-walks-the-array-it-began-with`), emitted
     /// by `crate::lower::Lowering::write_through_element`. Four operands: the
@@ -5427,10 +5442,11 @@ impl InstKind {
     /// [`InstKind::Concat`] of strings alone, which takes its first piece.
     /// [`InstKind::ArrayAppend`] can, and its refusal leaves the array's
     /// reference with the caller, so the slot keeps a value it owns on every
-    /// path. A [`Helper::ArrayWriteThrough`] or
-    /// [`Helper::ArrayStrAppendThrough`] call consumes its root, its first
-    /// argument, and its failure leaves the root with the caller in the same
-    /// way. A lent `ArraySet` has already given up its slot's reference.
+    /// path. A [`Helper::ArrayWriteThrough`],
+    /// [`Helper::ArrayStrAppendThrough`] or [`Helper::ArrayUnsetThrough`] call
+    /// consumes its root, its first argument, and its failure leaves the root
+    /// with the caller in the same way. A lent `ArraySet` has already given up
+    /// its slot's reference.
     #[must_use]
     pub fn consumes(&self) -> Option<ValueId> {
         match self {
@@ -5444,7 +5460,10 @@ impl InstKind {
             | InstKind::ArrayAppend { array, .. }
             | InstKind::ArrayUnset { array, .. } => Some(*array),
             InstKind::HelperCall {
-                helper: Helper::ArrayWriteThrough | Helper::ArrayStrAppendThrough,
+                helper:
+                    Helper::ArrayWriteThrough
+                    | Helper::ArrayStrAppendThrough
+                    | Helper::ArrayUnsetThrough,
                 args,
             } => args.first().copied(),
             _ => None,
@@ -5518,9 +5537,10 @@ impl Helper {
             | Helper::ValueTruthy
             // `nvs_array_write_through`, `nvs_array_str_append_through` and
             // `nvs_array_inout_write` store a value and release the one it
-            // replaces.
+            // replaces. `nvs_array_unset_through` releases the one it removes.
             | Helper::ArrayWriteThrough
             | Helper::ArrayStrAppendThrough
+            | Helper::ArrayUnsetThrough
             | Helper::ArrayInoutWrite
             // `nvs_guard_key_path` reads keys of the root array.
             | Helper::GuardKeyPath

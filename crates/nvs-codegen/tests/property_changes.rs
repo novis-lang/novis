@@ -624,17 +624,13 @@ fn bytes_of_run(source: &str) -> usize {
 /// observers write the array in place, at one level and in a row. A copy per
 /// write allocates with the square of the size, so twice the writes would
 /// allocate four times the bytes.
-///
-/// An `unset` in a row copies that row in every class, so it is compared with
-/// the same program without the interfaces, and it may allocate no more.
 #[cfg(debug_assertions)]
 #[test]
 fn an_append_in_a_change_observed_class_copies_no_array() {
-    let observers = " implements PropertyObserver, PropertyChangeObserver";
-    let program = |implements: &str, step: &str, n: u32| {
+    let program = |step: &str, n: u32| {
         format!(
             "<?nvs
-final class Post{implements} {{
+final class Post implements PropertyObserver, PropertyChangeObserver {{
     public array<int> $hits = [];
     public array<array<int>> $grid = [\"r\" => []];
     public function onPropertyGet(string $name, mixed $value): void {{}}
@@ -659,21 +655,62 @@ echo Core\\Arr::count($p->hits) + Core\\Arr::count($p->grid[\"r\"]);
         "unset($p->hits[$i]);",
         "$p->grid[\"r\"][] = $i;",
         "$p->grid[\"r\"][$i] = 7;",
+        "unset($p->grid[\"r\"][$i]);",
     ] {
-        let small = bytes_of_run(&program(observers, step, 2_000));
-        let large = bytes_of_run(&program(observers, step, 4_000));
+        let small = bytes_of_run(&program(step, 2_000));
+        let large = bytes_of_run(&program(step, 4_000));
         assert!(
             large < small * 3,
             "`{step}`: 2,000 writes allocated {small} bytes and 4,000 allocated {large}, \
              so a write copies the array"
         );
     }
-    let step = "unset($p->grid[\"r\"][$i]);";
-    let plain = bytes_of_run(&program("", step, 500));
-    let observed = bytes_of_run(&program(observers, step, 500));
-    assert!(
-        observed <= plain,
-        "`{step}`: 500 removals allocated {plain} bytes in a plain class and {observed} in an \
-         observed one"
-    );
+}
+
+/// A nested `unset` removes its entry where the row is stored, in a variable
+/// and in a plain class, at two levels and at three. A row another variable
+/// also has is copied once, and that variable keeps every entry. A copy per
+/// removal would allocate with the square of the size.
+#[cfg(debug_assertions)]
+#[test]
+fn a_nested_unset_removes_in_place() {
+    let program = |setup: &str, target: &str, n: u32| {
+        format!(
+            "<?nvs
+final class Post {{ public array<array<int>> $grid = []; }}
+array<int> $items = Core\\Arr::range(0, {n});
+{setup}
+var $i = 0;
+while ($i < {n}) {{
+    unset({target}[$i]);
+    $i = $i + 1;
+}}
+echo Core\\Arr::count({target}), \" \", {target}[{n}], \" \", Core\\Arr::count($items);
+"
+        )
+    };
+    for (setup, target) in [
+        ("array<array<int>> $g = [\"r\" => $items];", "$g[\"r\"]"),
+        (
+            "array<array<array<int>>> $g = [\"r\" => [\"s\" => $items]];",
+            "$g[\"r\"][\"s\"]",
+        ),
+        (
+            "Post $p = new Post(); $p->grid[\"r\"] = $items;",
+            "$p->grid[\"r\"]",
+        ),
+    ] {
+        assert_eq!(
+            output_of(&program(setup, target, 50)),
+            "1 50 51",
+            "{target}"
+        );
+        let small = bytes_of_run(&program(setup, target, 2_000));
+        let large = bytes_of_run(&program(setup, target, 4_000));
+        assert!(
+            large < small * 3,
+            "`unset({target}[$i])`: 2,000 removals allocated {small} bytes and 4,000 allocated \
+             {large}, so a removal copies the row"
+        );
+    }
 }
