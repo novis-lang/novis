@@ -1231,15 +1231,28 @@ impl Table {
     /// Reorders the live entries so position `i` holds the entry that was at
     /// position `plan[i]`. `false`, and nothing changed, where `plan` is not
     /// a permutation of the positions. O(n), with n bytes to check the plan.
+    ///
+    /// The entries are gathered in the plan's order into a second table and
+    /// copied back, so the array keeps its storage. Nothing here polls the
+    /// request's deadline, because a reorder cannot stop half way, so it has to
+    /// be short. Each read of a gather stands alone, and the processor runs many
+    /// at once. Following the plan's cycles with swaps needs no second table,
+    /// but each swap waits for the one before it. With a million numbers on a
+    /// busy machine it took over 50 ms, which is longer than a poll may take.
     fn permute(&mut self, plan: &[usize], renumber: bool) -> bool {
         let count = self.len();
-        let Some(mut seen) = permutation_check(plan, count) else {
+        if !is_permutation(plan, count) {
             return false;
-        };
+        }
         let identity = plan.iter().enumerate().all(|(at, from)| at == *from);
         match &mut self.shape {
             Shape::Packed(values) if renumber || identity => {
-                apply_plan(values.make_contiguous(), plan, &mut seen);
+                if !identity {
+                    let items = values.make_contiguous();
+                    let mut moved = Vec::with_capacity(count);
+                    moved.extend(plan.iter().filter_map(|from| items.get(*from).copied()));
+                    items.copy_from_slice(&moved);
+                }
                 if renumber {
                     self.next_index = list_counter(values.len());
                 }
@@ -1249,7 +1262,17 @@ impl Table {
         }
         let hashed = self.hashed_mut();
         hashed.entries.retain(Option::is_some);
-        apply_plan(hashed.entries.as_mut_slice(), plan, &mut seen);
+        if !identity {
+            let items = &mut hashed.entries;
+            let mut moved = Vec::with_capacity(count);
+            moved.extend(
+                plan.iter()
+                    .map(|from| items.get_mut(*from).and_then(Option::take)),
+            );
+            for (slot, entry) in items.iter_mut().zip(moved) {
+                *slot = entry;
+            }
+        }
         hashed.reindex();
         if renumber {
             self.renumber();
@@ -1402,47 +1425,14 @@ fn release_taken(value: Value) {
     }
 }
 
-/// `n` bytes, all `false`, where `plan` names each position below `count`
-/// exactly once, and `None` otherwise.
-fn permutation_check(plan: &[usize], count: usize) -> Option<Vec<bool>> {
-    if plan.len() != count {
-        return None;
-    }
+/// Whether `plan` names every position under `count` once. It allocates `count` bytes.
+fn is_permutation(plan: &[usize], count: usize) -> bool {
     let mut seen = vec![false; count];
-    for from in plan {
-        let mark = seen.get_mut(*from)?;
-        if *mark {
-            return None;
-        }
-        *mark = true;
-    }
-    seen.fill(false);
-    Some(seen)
-}
-
-/// Reorders `items` so `items[i]` is what was at `plan[i]`, by following
-/// each cycle of the plan with swaps. `seen` is `items.len()` bytes, all
-/// `false`, and `plan` a checked permutation.
-fn apply_plan<T>(items: &mut [T], plan: &[usize], seen: &mut [bool]) {
-    for start in 0..items.len() {
-        if seen.get(start).copied().unwrap_or(true) {
-            continue;
-        }
-        let mut target = start;
-        loop {
-            if let Some(mark) = seen.get_mut(target) {
-                *mark = true;
-            }
-            let Some(source) = plan.get(target).copied() else {
-                break;
-            };
-            if source == start {
-                break;
-            }
-            items.swap(target, source);
-            target = source;
-        }
-    }
+    plan.len() == count
+        && plan.iter().all(|from| {
+            seen.get_mut(*from)
+                .is_some_and(|mark| !std::mem::replace(mark, true))
+        })
 }
 
 /// Writes `value` at `slot` of a packed vector and gives back the value it
@@ -3003,8 +2993,9 @@ impl NvsArray {
     /// position `plan[i]`. Each keeps its key unless `renumber` makes the
     /// result a list, and a list reordered with its keys becomes a map.
     /// `false`, and nothing changed, where `plan` is not a permutation of the
-    /// positions. **Cost:** O(n) swaps in the same storage, and n bytes to
-    /// check the plan.
+    /// positions. **Cost:** O(n) moves, and the storage stays the same. While
+    /// it runs it has a second table of the entries, 16 bytes for each entry of
+    /// a list, and n bytes to check the plan.
     pub fn permute(&mut self, plan: &[usize], renumber: bool) -> bool {
         self.make_unique();
         self.header().table_mut().permute(plan, renumber)

@@ -5188,8 +5188,8 @@ nvs_runtime::nvs_helper! {
 /// each entry keeps its key, and the result keeps the subject's append
 /// counter.
 ///
-/// A sole subject is reordered in its own storage, in O(n) swaps. A shared
-/// one builds the result in the new order.
+/// A sole subject is reordered in O(n) moves and keeps its storage
+/// ([`NvsArray::permute`]). A shared one builds the result in the new order.
 fn apply_permutation(plan: &[usize], renumber: bool, subject: NvsArray) -> Value {
     let mut subject = subject;
     if subject.is_sole() && subject.permute(plan, renumber) {
