@@ -1080,6 +1080,11 @@ fn the_first_check_after_an_unload_reads_no_file() {
 /// every file and the one the edited file had, the program's own part, and the code list of the
 /// edited program. The code of every unchanged file is the code the load placed, so it reads no
 /// code entry. A second read of any one of them is past the bound.
+///
+/// The watcher may name the same write after the reload's compile began. That event stops the
+/// compile at its next stop point, and the next compile reuses what the stopped one finished. So
+/// a record that lowered no file comes after a `program compile stopped` record, and each of the
+/// two compiles is held to the bound.
 #[test]
 fn the_first_edit_after_an_unload_reads_each_stored_part_at_most_once() {
     let tree = FirstEdit::start("first-edit");
@@ -1087,20 +1092,24 @@ fn the_first_edit_after_an_unload_reads_each_stored_part_at_most_once() {
     let (_, after) = unload(&tree.served);
     assert_eq!(tree.served.get("/"), "okokok", "{}", tree.served.said());
     tree.served.logged("program loaded", after);
+    let from = tree.served.said().len();
     let first = tree.edit("'cold'");
     assert_eq!(tree.served.get("/"), "coldokok", "{}", tree.served.said());
     let files = FIRST_EDIT_NAMES.len() + 1;
-    assert_eq!(
-        recorded(&first, "lowered"),
-        1,
-        "{first}\n{}",
-        tree.served.said()
-    );
+    let lowered = recorded(&first, "lowered");
     assert!(
-        recorded(&first, "store_reads") <= 3 * files + 2,
-        "each stored part at most once: {first}\n{}",
+        lowered <= 1,
+        "the edited file alone: {first}\n{}",
         tree.served.said()
     );
+    let stopped = (lowered == 0).then(|| tree.served.logged("program compile stopped", from).0);
+    for compile in stopped.iter().chain([&first]) {
+        assert!(
+            recorded(compile, "store_reads") <= 3 * files + 2,
+            "each stored part at most once: {compile}\n{}",
+            tree.served.said()
+        );
+    }
 }
 
 /// The classes of [`FirstEdit`]'s program, each in a file of its own.
@@ -1139,10 +1148,12 @@ impl FirstEdit {
                 .map(|(path, text)| (path.as_str(), text.as_str())),
         );
         // The timed pass runs once a minute, so the watcher or the reload starts each round.
+        // A stopped compile's record is at the `debug` level.
         let served = Served::start_with_files(
             case,
             Some(
-                "[mode]\ndefault = \"development\"\n\n[log]\nformat = \"json\"\n\n\
+                "[mode]\ndefault = \"development\"\n\n\
+                 [log]\nformat = \"json\"\nlevel = \"debug\"\n\n\
                  [opcache]\nrevalidate_freq = \"1m\"\n\n\
                  [server]\ndevelopment_hosts = [\"example.com\"]\n",
             ),
