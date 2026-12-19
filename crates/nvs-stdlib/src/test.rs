@@ -4740,7 +4740,7 @@ nvs_runtime::nvs_helper! {
     /// `Core\Test::assertGreaterThan(T $actual, T $limit, { message?: string }): void`:
     /// holds where `$actual > $limit` is `true` ([`judge_order`]).
     fn nvs_core_test_assert_greater_than(ctx, args: [3]) {
-        judge_order(ctx, "assertGreaterThan", args, std::cmp::Ordering::is_gt)
+        judge_order(ctx, "Core\\Test::assertGreaterThan", args, std::cmp::Ordering::is_gt)
     }
 }
 
@@ -4748,7 +4748,7 @@ nvs_runtime::nvs_helper! {
     /// `Core\Test::assertGreaterThanOrEqual(T $actual, T $limit, { message?: string }): void`:
     /// holds where `$actual >= $limit` is `true` ([`judge_order`]).
     fn nvs_core_test_assert_greater_than_or_equal(ctx, args: [3]) {
-        judge_order(ctx, "assertGreaterThanOrEqual", args, std::cmp::Ordering::is_ge)
+        judge_order(ctx, "Core\\Test::assertGreaterThanOrEqual", args, std::cmp::Ordering::is_ge)
     }
 }
 
@@ -4756,7 +4756,7 @@ nvs_runtime::nvs_helper! {
     /// `Core\Test::assertLessThan(T $actual, T $limit, { message?: string }): void`:
     /// holds where `$actual < $limit` is `true` ([`judge_order`]).
     fn nvs_core_test_assert_less_than(ctx, args: [3]) {
-        judge_order(ctx, "assertLessThan", args, std::cmp::Ordering::is_lt)
+        judge_order(ctx, "Core\\Test::assertLessThan", args, std::cmp::Ordering::is_lt)
     }
 }
 
@@ -4764,25 +4764,28 @@ nvs_runtime::nvs_helper! {
     /// `Core\Test::assertLessThanOrEqual(T $actual, T $limit, { message?: string }): void`:
     /// holds where `$actual <= $limit` is `true` ([`judge_order`]).
     fn nvs_core_test_assert_less_than_or_equal(ctx, args: [3]) {
-        judge_order(ctx, "assertLessThanOrEqual", args, std::cmp::Ordering::is_le)
+        judge_order(ctx, "Core\\Test::assertLessThanOrEqual", args, std::cmp::Ordering::is_le)
     }
 }
 
 /// The four ordering members' one body: orders `$actual` against `$limit` as
 /// the operators do, and holds where `passes` accepts the order. A `NaN` has
 /// no order, so every member fails on one. The record carries no comparison,
-/// because `$limit` is a bound and not the value a test expected.
+/// because `$limit` is a bound and not the value a test expected. `name` is
+/// the member's full name, a constant, so a check that passes allocates
+/// nothing to name itself.
 ///
 /// # Errors
 ///
 /// The failed assertion, or what [`operator_order`] throws.
 fn judge_order(
     ctx: &mut Ctx,
-    member: &'static str,
+    name: &'static str,
     args: &[Value],
     passes: fn(std::cmp::Ordering) -> bool,
 ) -> Result<Value, Fault> {
-    if operator_order(ctx, args[0], args[1], member)?.is_some_and(passes) {
+    let member = name.trim_start_matches("Core\\Test::");
+    if operator_order(ctx, args[0], args[1], name)?.is_some_and(passes) {
         return Ok(held(ctx, member));
     }
     Err(failed(
@@ -4812,15 +4815,14 @@ fn operator_order(
     ctx: &mut Ctx,
     actual: Value,
     limit: Value,
-    member: &str,
+    name: &str,
 ) -> Result<Option<std::cmp::Ordering>, Fault> {
     if actual.tag() != Some(Tag::Object) || limit.tag() != Some(Tag::Object) {
         return nvs_runtime::value_ordering(actual, limit);
     }
-    let name = format!("Core\\Test::{member}");
-    crate::ordering::one_class(actual, limit, &name)?;
-    match nvs_runtime::call_compare_to(ctx, actual, limit, &name)? {
-        Some(verdict) => crate::ordering::sign_of(verdict, &name).map(Some),
+    crate::ordering::one_class(actual, limit, name)?;
+    match nvs_runtime::call_compare_to(ctx, actual, limit, name)? {
+        Some(verdict) => crate::ordering::sign_of(verdict, name).map(Some),
         None => Err(Fault::thrown(format!(
             "`{name}` cannot order {}. Its class must implement `Comparable`.",
             shown(actual)

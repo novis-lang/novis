@@ -1,6 +1,7 @@
 <?nvs
 // Checks that a duration is not longer than a maximum, as a test does with a waiting time.
 // bench: iterations 256
+// bench: allocations 0
 // bench: complexity constant
 
 class Bench
