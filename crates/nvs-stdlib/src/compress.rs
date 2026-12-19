@@ -2930,14 +2930,17 @@ mod tests {
 
     /// `rule:core-classes/a-compression-level-is-the-codec-s-own-number`:
     /// each codec at the lowest, default and highest level of its range
-    /// round-trips through the decoder.
+    /// round-trips through the decoder. Miri takes a shorter text and each
+    /// codec's default level alone, because brotli 11 takes it minutes.
     #[test]
     fn every_codec_round_trips_at_the_ends_and_the_default_of_its_range() {
-        let payload = wordy(64 << 10);
+        let payload = wordy(if cfg!(miri) { 1 << 10 } else { 64 << 10 });
         let mut checked = 0;
         for codec in EVERY {
             let (low, high) = codec.levels();
-            for level in [low, codec.default_level(), high] {
+            let every = [low, codec.default_level(), high];
+            let levels = if cfg!(miri) { &every[1..2] } else { &every[..] };
+            for &level in levels {
                 let frame = encode(codec, level, &payload[..]).expect("compresses");
                 let back = decompress_within(codec, &frame, ROOMY, MEMBER).expect("decompresses");
                 assert_eq!(
@@ -2949,15 +2952,16 @@ mod tests {
                 checked += 1;
             }
         }
-        assert_eq!(checked, EVERY.len() * 3);
+        assert_eq!(checked, EVERY.len() * if cfg!(miri) { 1 } else { 3 });
     }
 
     /// A call that names no level writes the bytes each encoder wrote before
     /// the parameter existed: deflate's default, brotli 5 with a 22-bit window,
     /// and `ruzstd`'s `Fastest`, each built here without [`encode`].
+    /// Miri takes a shorter text.
     #[test]
     fn no_level_writes_the_same_bytes_as_the_encoders_settings_before_it() {
-        let payload = wordy(32 << 10);
+        let payload = wordy(if cfg!(miri) { 1 << 10 } else { 32 << 10 });
         let old = |codec: Codec| -> Vec<u8> {
             let mut out = Vec::new();
             let data = &payload[..];
@@ -3046,6 +3050,10 @@ mod tests {
     /// and 11 and deflate at 1 and 9, over 4 MiB of text. Each stays under
     /// the figure the doc gives, so a backend whose window grows is caught.
     #[test]
+    #[cfg_attr(
+        miri,
+        ignore = "compresses 4 MiB, which the recorded peaks are for and Miri runs for minutes"
+    )]
     fn the_encoder_peaks_at_brotli_5_and_11_and_deflate_1_and_9_stay_under_the_recorded_figures() {
         let payload = wordy(4 << 20);
         for (codec, level, under) in [
