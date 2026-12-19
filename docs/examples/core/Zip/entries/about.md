@@ -6,14 +6,14 @@ name and a name inside more than 64 folders are also unsafe. So is a name with a
 folder or a control character, such as `a//b.txt` or `./a.txt`. Bytes that are not a zip archive throw
 a `ParseError` too.
 
-Each name is a `tainted string`. Tainted means that the value came from outside the program, so you
-check it before you use it.
+Each name is a `tainted string`. This means it came from outside the program, so check it before you
+use it.
 
 The archive can be `bytes`, an open file, an uploaded file or the request body. An open file is read
-in small pieces. An uploaded file is read into memory as a whole.
+in small pieces, and an uploaded file as a whole.
 
-**Good to know:** a zip archive ends with a list of its files, and `entries` reads only this list.
-The time depends on the number of files in the archive. The size of the files does not matter.
+**Good to know:** `entries` reads only the list of files at the end of the archive. The time depends
+on the number of files. Their size does not matter.
 
 To write an archive, use `Core\Zip::createForFile`.
 
