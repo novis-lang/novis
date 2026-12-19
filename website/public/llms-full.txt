@@ -7880,11 +7880,11 @@ variable, a property and a return type.
 
 A tainted string stays tainted through `.` and interpolation. It also stays tainted through every
 `Core` method that returns text built from it, such as `Core\Str::upper`, `trim` and `split`. A method that
-returns a count or a `bool`, such as `Core\Str::length` or `contains`, returns a plain value. A
-parameter that is an instruction does not take a tainted string. That is a regular expression, a
-`Core\Str::format` template, a `Core\Bytes::pack` format and a date pattern. Neither does a `Core`
-parameter of type `string` that is not listed as taking one. Each of these is `E0401`, and so is
-`string $plain = $input;` for a tainted `$input`.
+returns a count or a `bool`, such as `Core\Str::length` or `contains`, returns a plain value.
+
+Some `Core` parameters do not take a tainted string. Examples are a regular expression, a
+`Core\Str::format` template, a `Core\Bytes::pack` format and a date pattern. The compiler gives the
+error `E0401` for such a call. `string $plain = $input;` is `E0401` too when `$input` is tainted.
 
 For a tainted string, `as int`, `as uint`, `as float`, `as bool` and `as` an enum give a plain
 value. For a secret string, each of these is `E0894`. Write `Core\Secret::reveal($value, "reason")
@@ -7899,17 +7899,24 @@ An error message is `E0422`. `Core\Debug::dump` and `Core\Debug::render` are `E0
 `Core\Json::encode` is `E0791`. Every `Core` parameter of type `string` or `bytes` is `E0401`. That
 includes the parameters that take a tainted string, so `Core\Str::length($token)` does not compile.
 
-`==` between two secrets, or between a secret and a plain string, compiles and gives a plain `bool`.
+A `Core\Test` assertion that shows the value in its message is `E0724`, such as
+`Core\Test::assertSame($token, "a")`. Write `Core\Test::assertTrue($token == "a")` instead.
+
+You can compare a secret with `==`, because the result is only `true` or `false`. The other side can
+be a secret or a plain string.
+
 A declared `array<secret string>` keeps `secret`, so `Core\Json::encode` of it is `E0791`. An array
 written in the call is the same: `Core\Json::encode(["token" => $token])` is `E0791` too.
 
 A secret value can be in a `mixed` variable only when you write `secret mixed`.
 `mixed $m = $token;` is `E0401`. A value read from `secret mixed` is secret, and `as string` gives a
 `secret tainted string`. A secret value is never an array key, in any array. `$a[$token] = 1;` is
-`E0896`, because `Core\Arr::keys` and `foreach` give the keys back as plain text. Keep the secret in
-the element instead. A secret or tainted value cannot go to a `callable` with no parameter types, or
-to `Core\Reflect\ClassInfo::set`, `call` and `construct`. That is `E0895`. Write the parameter
-types, such as `callable(secret string): void`.
+`E0896`, because `Core\Arr::keys` and `foreach` return the keys as plain text. Store the secret as the
+value of the entry instead.
+
+You cannot pass a secret or tainted value to a `callable` with no parameter types. That is `E0895`.
+Write the parameter types, such as `callable(secret string): void`. The methods `set`, `call` and
+`construct` of `Core\Reflect\ClassInfo` do not take such a value either, with the same error.
 
 `Core\Secret::reveal($value, $reason)` gives a plain string, and `Core\Secret::revealBytes` gives
 plain `bytes`. It removes only `secret`. For a `secret tainted string`, the result is a
@@ -18214,13 +18221,14 @@ does not compile, and the message names `Comparable` as the fix. `==` does not u
 objects of your own class are equal only when they are the same object. To check whether two values
 have the same contents, check that `compareTo` returns zero.
 
-Each of the five operators on objects of a class that does not implement `Comparable` is the error
-`E0411`. A class that implements `Comparable` and has no `compareTo` method is the error `E0449`.
+The operators `<`, `>`, `<=`, `>=` and `<=>` need a class that implements `Comparable`. For objects of
+any other class, they are the error `E0411`. A class that implements `Comparable` and has no
+`compareTo` method is the error `E0449`.
 
 Both sides must have the same class. Two objects of different classes are the error `E0411`, even
 when both classes implement `Comparable`. This includes a subclass and its parent class. An object
-compared with a number is `E0411` too. So is a value of a type such as `?Version`, which can be
-`null`.
+compared with a number is `E0411` too. A variable that can be `null`, such as one of type `?Version`,
+is also `E0411`. Check that it is not `null` first.
 
 Sometimes the compiler does not know the class of an object, for example when its type is
 `Comparable`. Then Novis checks the two classes when the program runs. If they are different, the
@@ -34047,13 +34055,14 @@ method. It passes when `compareTo` returns `0`. For a class without `compareTo`,
 `RuntimeError`, and the test fails.
 
 `assertEqualsDeep` compares arrays entry by entry and objects property by property. The message
-names the first place where the two differ, such as `$actual->rows["1"]->name`. A `secret`
-property is compared, and the message shows `«redacted»` in place of its value.
+names the first place where the two differ, such as `$actual->rows["1"]->name`. An object may have a
+`secret` property. The property is compared, and the message shows `«redacted»` in place of its value.
 
-Both sides of `assertSame`, `assertEquals` and `assertEqualsDeep` have one type. `assertSame(1, "1")`
-and `assertSame(1, 1.0)` are `E0401`. `assertTrue` takes a `bool`, so `assertTrue(1)` is `E0401`.
+Both sides of `assertSame`, `assertEquals`, `assertEqualsDeep`, `assertNotSame` and `assertNotEquals`
+have one type. `assertSame(1, "1")` and `assertSame(1, 1.0)` are `E0401`. `assertTrue` takes a `bool`,
+so `assertTrue(1)` is `E0401`.
 
-`assertCount` counts every entry, with any keys.
+`assertCount` checks the number of entries in an array.
 
 `assertFalse`, `assertNotNull`, `assertNotSame` and `assertNotEquals` check the opposite of
 `assertTrue`, `assertNull`, `assertSame` and `assertEquals`.
@@ -34068,8 +34077,16 @@ when it does not. For both, `A` and `a` are different characters. An empty searc
 `assertHasText` passes when a string has at least one character that is not whitespace.
 `assertNoText` passes for `null`, for an empty string and for a string of only whitespace.
 
-The four text assertions accept a `tainted` string, which is text from outside the program. A call
-with a `secret` string is the compile error `E0401`. The message of a failed assertion would show it.
+These four text assertions accept a `tainted` string, which is text from outside the program. A
+`secret` string, such as a password, is the compile error `E0401`. The message of a failed assertion
+would show it.
+
+The other assertions that show a value do not take a `secret` value either. This is the compile error
+`E0724`. To compare two secrets, write `Core\Test::assertTrue($a == $b)`. `assertNotNull` and
+`assertCount` accept a `secret` value, because their messages do not show it.
+
+`assertCalled` and `assertNeverCalled` show the arguments of the recorded calls. An argument for a
+`secret` parameter is shown as `«redacted»`.
 
 `assertThrows` passes when the function throws the class you name or a subclass of it. Its message
 names the class that was thrown instead, or says that the function returned. `assertDoesNotThrow`
@@ -34088,7 +34105,8 @@ A failing assertion throws, so the lines after it in the test do not run. If the
 Under `nvs run`, an assertion that fails throws the same `Core\Test\Failure`. If nothing catches it,
 the program ends with exit status `1`.
 
-`Core\Test::advance` is not an assertion. It moves the clock that `#[Test(at:)]` fixed.
+`Core\Test::advance` is not an assertion. `#[Test(at: ...)]` starts a test at a fixed time, and
+`advance` moves that time forward.
 
 #### Example 01: the assertions you reach for first
 
@@ -36301,14 +36319,14 @@ Takes the cell with one key out of every row.
 Core\Arr::sort(array<T> $a, { by?: callable, order?: Core\Arr::Order, comparator?: callable, preserveKeys?: bool }): array<T>
 ```
 
-Returns the entries in order. The sort is stable, so equal entries keep their order. Four options choose the sort value, the direction, the comparison and the keys.
+Returns the entries in order. The sort is stable, so equal entries keep their order. The options change what is compared, the direction, the comparison and the keys.
 
 | Parameter | Type | Meaning |
 |---|---|---|
 | `$a` | `array<T>` | The array to sort. |
-| `{ by: … }` | `callable` (default `null`) | Called once per entry as `($value, $key)`, and may declare fewer parameters. Its result is compared instead of the entry. |
-| `{ order: … }` | `Core\Arr::Order` (default `Core\Arr::Order::Asc`) | `Core\Arr::Order::Asc` (the default) or `Core\Arr::Order::Desc`. `Desc` reverses the comparison, so equal entries keep their relative order. |
-| `{ comparator: … }` | `callable` (default `null`) | Called as `($a, $b)` on two values, or on two results of `by`. It returns a negative number, zero or a positive number. It replaces the natural order. |
+| `{ by: … }` | `callable` (default `null`) | A function called once per entry as `($value, $key)`. You can leave out `$key`. The results of the function are compared, not the entries. |
+| `{ order: … }` | `Core\Arr::Order` (default `Core\Arr::Order::Asc`) | `Core\Arr::Order::Asc` (the default) or `Core\Arr::Order::Desc`. `Desc` puts the largest first. Equal entries still keep their order. |
+| `{ comparator: … }` | `callable` (default `null`) | A function called as `($a, $b)` on two entries. With `by`, it gets two results of `by`. It returns a negative number when `$a` comes first, a positive number when `$b` comes first, and zero when they are equal. |
 | `{ preserveKeys: … }` | `bool` (default `false`) | Keeps the key of each entry. By default, the result has new keys from `"0"`. |
 
 **Returns** `array<T>` — The sorted entries. Two numbers, two strings, two bools and two nulls have a natural order. Strings are compared byte by byte, so `"10"` sorts before `"9"`. Two objects of the same class are compared with `Comparable::compareTo`.
@@ -36573,7 +36591,7 @@ Returns the smallest entry. Entries are compared in the order `sort` uses withou
 |---|---|---|
 | `$a` | `array<T>` | The array to search. |
 
-**Returns** `?T` — The smallest value, the first of equals; `null` for the empty array. Two strings compare bytewise, so `min(["1e2", "50"])` is `"1e2"`.
+**Returns** `?T` — The smallest value. When several entries are equal, the result is the first of them. An empty array gives `null`. Strings are compared byte by byte, so `min(["1e2", "50"])` is `"1e2"`.
 
 **Throws** `LogicError` — Two entries are objects of different classes. A class and its subclass are different classes.; `RuntimeError` — Two entries have no natural order. Examples are an `int` and a `string`, or objects of a class without `Comparable`.
 
@@ -36590,7 +36608,7 @@ Returns the largest entry. Entries are compared in the order `sort` uses without
 |---|---|---|
 | `$a` | `array<T>` | The array to search. |
 
-**Returns** `?T` — The largest value, the first of equals; `null` for the empty array. Two strings compare bytewise, so `max(["1e2", "50"])` is `"50"`.
+**Returns** `?T` — The largest value. When several entries are equal, the result is the first of them. An empty array gives `null`. Strings are compared byte by byte, so `max(["1e2", "50"])` is `"50"`.
 
 **Throws** `LogicError` — Two entries are objects of different classes. A class and its subclass are different classes.; `RuntimeError` — Two entries have no natural order. Examples are an `int` and a `string`, or objects of a class without `Comparable`.
 
@@ -36900,7 +36918,7 @@ Returns the smaller of two values. For the smallest value in an array, use `Core
 
 | Parameter | Type | Meaning |
 |---|---|---|
-| `$a` | `T` | One value: a number, a string, a `bool` or `null`. |
+| `$a` | `T` | One value: a number, a string, a `bool`, `null` or an object of a class that implements `Comparable`. |
 | `$b` | `T` | The other value, of the same type as `$a`. |
 
 **Returns** `T` — The smaller value. When the two are equal, the result is `$a`. `NaN` is smaller than every other `float`.
@@ -36918,7 +36936,7 @@ Returns the larger of two values. For the largest value in an array, use `Core\A
 
 | Parameter | Type | Meaning |
 |---|---|---|
-| `$a` | `T` | One value: a number, a string, a `bool` or `null`. |
+| `$a` | `T` | One value: a number, a string, a `bool`, `null` or an object of a class that implements `Comparable`. |
 | `$b` | `T` | The other value, of the same type as `$a`. |
 
 **Returns** `T` — The larger value. When the two are equal, the result is `$a`. `NaN` is smaller than every other `float`.
@@ -36936,13 +36954,13 @@ Keeps `$n` between `$low` and `$high`.
 
 | Parameter | Type | Meaning |
 |---|---|---|
-| `$n` | `T` | The value to keep in the range. It can be a number, a string, a `bool` or `null`. |
+| `$n` | `T` | The value to keep in the range. It can be a number, a string, a `bool`, `null` or an object of a class that implements `Comparable`. |
 | `$low` | `T` | The smallest value the result can be. |
 | `$high` | `T` | The largest value the result can be. It must not be below `$low`. |
 
-**Returns** `T` — `$low` when `$n` is below it, `$high` when `$n` is above it, and `$n` itself otherwise. Both ends are inside the range.
+**Returns** `T` — `$low` when `$n` is below it, `$high` when `$n` is above it, and `$n` itself otherwise. The result can be equal to `$low` or `$high`.
 
-**Throws** `LogicError` — Two of the values are objects of different classes. A class and its subclass are different classes.; `RuntimeError` — When `$low` is above `$high`. Also when two of the values cannot be compared: an object without `compareTo`, an array, or a number and a string.
+**Throws** `LogicError` — Two of the values are objects of different classes. A class and its subclass are different classes.; `RuntimeError` — `$low` is above `$high`, or two of the values cannot be compared. Examples are two arrays, a number and a string, or objects without `compareTo`.
 
 <a id="core-core-math-ceil"></a>
 #### `Core\Math::ceil`
@@ -43443,7 +43461,7 @@ Builds an empty `Core\Heap<T>`, a priority queue. It is ordered by `$comparator`
 $heap->push(T $value): void
 ```
 
-Adds `$value` to the heap in O(log n). The heap keeps duplicates, because it is a priority queue and not a set.
+Adds `$value` to the heap in O(log n). If you add the same value twice, the heap keeps both.
 
 | Parameter | Type | Meaning |
 |---|---|---|
@@ -43451,7 +43469,7 @@ Adds `$value` to the heap in O(log n). The heap keeps duplicates, because it is 
 
 **Returns** `void` — Nothing. If the comparator throws an error, `push` throws the same error.
 
-**Throws** `LogicError` — `$value` and another element are objects of different classes, and the heap has no comparator. A class and its subclass are different classes.; `RuntimeError` — The heap cannot compare `$value` with another element. There is no comparator or `compareTo`, and the two values have no natural order. Two numbers, two strings, two bools or two nulls have one. It also throws when the comparator returns `NaN`.
+**Throws** `LogicError` — `$value` and another element are objects of different classes, and the heap has no comparator. A class and its subclass are different classes.; `RuntimeError` — The heap has no comparator, and `$value` cannot be compared with another element. Examples are an `int` and a `string`, or objects of a class without `Comparable`. The error is also thrown when the comparator returns `NaN`.
 
 <a id="core-core-heap-peek"></a>
 #### `Core\Heap->peek`
@@ -43475,9 +43493,9 @@ $heap->pop(): T
 
 Removes the smallest element in the heap's order and returns it, in O(log n).
 
-**Returns** `T` — The element that was first. The next element becomes first. If the comparator throws an error, `pop` throws the same error.
+**Returns** `T` — The smallest element. If the comparator throws an error, `pop` throws the same error.
 
-**Throws** `LogicError` — Sorting the other elements compares two objects of different classes, and the heap has no comparator.; `RuntimeError` — The heap is empty. It also throws when sorting the other elements meets two values with no natural order, or a comparator that returns `NaN`.
+**Throws** `LogicError` — `pop` compares the elements that stay, to find the new smallest one. Two of them are objects of different classes, and the heap has no comparator.; `RuntimeError` — The heap is empty. The error is also thrown when two elements that stay cannot be compared, or when the comparator returns `NaN`.
 
 <a id="core-core-heap-count"></a>
 #### `Core\Heap->count`
@@ -45772,7 +45790,7 @@ final class CartTest
 Core\Test::assertSame(T $actual, T $expected, { message?: string }): void
 ```
 
-Asserts that `$actual` is identical to `$expected`. Two objects are identical only when they are the same object.
+Checks that `$actual` is identical to `$expected`. Numbers, strings and arrays are identical when their values are the same. An object is identical only to itself. A `secret` value does not compile. Write `Core\Test::assertTrue($a == $b)` instead.
 
 | Parameter | Type | Meaning |
 |---|---|---|
@@ -45791,7 +45809,7 @@ Asserts that `$actual` is identical to `$expected`. Two objects are identical on
 Core\Test::assertEquals(T $actual, T $expected, { message?: string }): void
 ```
 
-Asserts that `$actual` equals `$expected`. Two objects are compared with `Comparable::compareTo`, and every other value must be identical.
+Checks that `$actual` equals `$expected`. Two objects are compared with `Comparable::compareTo`. Every other value is compared as in `assertSame`. A `secret` value does not compile. Write `Core\Test::assertTrue($a == $b)` instead.
 
 | Parameter | Type | Meaning |
 |---|---|---|
@@ -45810,7 +45828,7 @@ Asserts that `$actual` equals `$expected`. Two objects are compared with `Compar
 Core\Test::assertEqualsDeep(T $actual, T $expected, { message?: string }): void
 ```
 
-Checks that `$actual` and `$expected` have the same structure and values. Arrays are compared entry by entry, and objects property by property. Other values are compared by identity. A failure shows where the two values first differ.
+Checks that `$actual` and `$expected` have the same structure and values. Arrays are compared entry by entry, and objects property by property. A failure shows where the two values first differ. A `secret` value does not compile. Write `Core\Test::assertTrue($a == $b)` instead. An object with a `secret` property does compile, and a failure shows `«redacted»` for that property.
 
 | Parameter | Type | Meaning |
 |---|---|---|
@@ -45829,7 +45847,7 @@ Checks that `$actual` and `$expected` have the same structure and values. Arrays
 Core\Test::assertNotSame(T $actual, T $expected, { message?: string }): void
 ```
 
-Checks that `$actual` is not identical to `$expected`. It fails when `assertSame` would pass. Two different objects are not identical, even with equal properties.
+Checks that `$actual` is not identical to `$expected`. It fails when `assertSame` would pass. Numbers, strings and arrays are identical when their values are the same. An object is identical only to itself. A `secret` value does not compile. Write `Core\Test::assertTrue($a != $b)` instead.
 
 | Parameter | Type | Meaning |
 |---|---|---|
@@ -45848,7 +45866,7 @@ Checks that `$actual` is not identical to `$expected`. It fails when `assertSame
 Core\Test::assertNotEquals(T $actual, T $expected, { message?: string }): void
 ```
 
-Checks that `$actual` does not equal `$expected`. It fails when `assertEquals` would pass. For two objects, it calls the `compareTo` method of `$actual`. They are equal when the result is `0`.
+Checks that `$actual` does not equal `$expected`. It fails when `assertEquals` would pass. For two objects, it calls the `compareTo` method of `$actual`. They are equal when the result is `0`. A `secret` value does not compile. Write `Core\Test::assertTrue($a != $b)` instead.
 
 | Parameter | Type | Meaning |
 |---|---|---|
@@ -45871,13 +45889,13 @@ Checks that `$actual` is greater than `$limit`, as `$actual > $limit` does. Two 
 
 | Parameter | Type | Meaning |
 |---|---|---|
-| `$actual` | `T` | The value to check. It is a number, a `bool` or an object of a class that implements `Comparable`. |
+| `$actual` | `T` | The value to check. It is a number, a `bool` or an object of a class that implements `Comparable`. A `secret` value does not compile, because a failure prints it. |
 | `$limit` | `T` | The value to compare `$actual` with. `T` is the type of `$actual`, so `$limit` must have the same type. A value of another type does not compile. |
 | `{ message: … }` | `string` (default `null`, neutral) | Your own text, added at the start of the failure message. The default is no text. |
 
 **Returns** `void` — Nothing. The check is recorded as passed.
 
-**Throws** `Core\Test\Failure` — The check failed. The message gives both values. For an object, it gives the name of the class. The failure is recorded before it is thrown, so a `catch` does not remove it from the test's result.; `LogicError` — The two values are objects of different classes.; `RuntimeError` — Both values are `mixed`, and `<` does not work on them. Two strings are an example. Without `mixed`, such a call does not compile.
+**Throws** `Core\Test\Failure` — The check failed. The message gives both values. For an object, it gives the name of the class. The failure is recorded before it is thrown, so a `catch` does not remove it from the test's result.; `LogicError` — The two values are objects of different classes.; `RuntimeError` — Both values are in `mixed` variables, and they have no order. Two strings are an example. With the type `string`, the same call does not compile.
 
 <a id="core-core-test-assertgreaterthanorequal"></a>
 #### `Core\Test::assertGreaterThanOrEqual`
@@ -45890,13 +45908,13 @@ Checks that `$actual` is greater than `$limit` or equal to it, as `$actual >= $l
 
 | Parameter | Type | Meaning |
 |---|---|---|
-| `$actual` | `T` | The value to check. It is a number, a `bool` or an object of a class that implements `Comparable`. |
+| `$actual` | `T` | The value to check. It is a number, a `bool` or an object of a class that implements `Comparable`. A `secret` value does not compile, because a failure prints it. |
 | `$limit` | `T` | The value to compare `$actual` with. `T` is the type of `$actual`, so `$limit` must have the same type. A value of another type does not compile. |
 | `{ message: … }` | `string` (default `null`, neutral) | Your own text, added at the start of the failure message. The default is no text. |
 
 **Returns** `void` — Nothing. The check is recorded as passed.
 
-**Throws** `Core\Test\Failure` — The check failed. The message gives both values. For an object, it gives the name of the class. The failure is recorded before it is thrown, so a `catch` does not remove it from the test's result.; `LogicError` — The two values are objects of different classes.; `RuntimeError` — Both values are `mixed`, and `<` does not work on them. Two strings are an example. Without `mixed`, such a call does not compile.
+**Throws** `Core\Test\Failure` — The check failed. The message gives both values. For an object, it gives the name of the class. The failure is recorded before it is thrown, so a `catch` does not remove it from the test's result.; `LogicError` — The two values are objects of different classes.; `RuntimeError` — Both values are in `mixed` variables, and they have no order. Two strings are an example. With the type `string`, the same call does not compile.
 
 <a id="core-core-test-assertlessthan"></a>
 #### `Core\Test::assertLessThan`
@@ -45909,13 +45927,13 @@ Checks that `$actual` is less than `$limit`, as `$actual < $limit` does. Two equ
 
 | Parameter | Type | Meaning |
 |---|---|---|
-| `$actual` | `T` | The value to check. It is a number, a `bool` or an object of a class that implements `Comparable`. |
+| `$actual` | `T` | The value to check. It is a number, a `bool` or an object of a class that implements `Comparable`. A `secret` value does not compile, because a failure prints it. |
 | `$limit` | `T` | The value to compare `$actual` with. `T` is the type of `$actual`, so `$limit` must have the same type. A value of another type does not compile. |
 | `{ message: … }` | `string` (default `null`, neutral) | Your own text, added at the start of the failure message. The default is no text. |
 
 **Returns** `void` — Nothing. The check is recorded as passed.
 
-**Throws** `Core\Test\Failure` — The check failed. The message gives both values. For an object, it gives the name of the class. The failure is recorded before it is thrown, so a `catch` does not remove it from the test's result.; `LogicError` — The two values are objects of different classes.; `RuntimeError` — Both values are `mixed`, and `<` does not work on them. Two strings are an example. Without `mixed`, such a call does not compile.
+**Throws** `Core\Test\Failure` — The check failed. The message gives both values. For an object, it gives the name of the class. The failure is recorded before it is thrown, so a `catch` does not remove it from the test's result.; `LogicError` — The two values are objects of different classes.; `RuntimeError` — Both values are in `mixed` variables, and they have no order. Two strings are an example. With the type `string`, the same call does not compile.
 
 <a id="core-core-test-assertlessthanorequal"></a>
 #### `Core\Test::assertLessThanOrEqual`
@@ -45928,13 +45946,13 @@ Checks that `$actual` is less than `$limit` or equal to it, as `$actual <= $limi
 
 | Parameter | Type | Meaning |
 |---|---|---|
-| `$actual` | `T` | The value to check. It is a number, a `bool` or an object of a class that implements `Comparable`. |
+| `$actual` | `T` | The value to check. It is a number, a `bool` or an object of a class that implements `Comparable`. A `secret` value does not compile, because a failure prints it. |
 | `$limit` | `T` | The value to compare `$actual` with. `T` is the type of `$actual`, so `$limit` must have the same type. A value of another type does not compile. |
 | `{ message: … }` | `string` (default `null`, neutral) | Your own text, added at the start of the failure message. The default is no text. |
 
 **Returns** `void` — Nothing. The check is recorded as passed.
 
-**Throws** `Core\Test\Failure` — The check failed. The message gives both values. For an object, it gives the name of the class. The failure is recorded before it is thrown, so a `catch` does not remove it from the test's result.; `LogicError` — The two values are objects of different classes.; `RuntimeError` — Both values are `mixed`, and `<` does not work on them. Two strings are an example. Without `mixed`, such a call does not compile.
+**Throws** `Core\Test\Failure` — The check failed. The message gives both values. For an object, it gives the name of the class. The failure is recorded before it is thrown, so a `catch` does not remove it from the test's result.; `LogicError` — The two values are objects of different classes.; `RuntimeError` — Both values are in `mixed` variables, and they have no order. Two strings are an example. With the type `string`, the same call does not compile.
 
 <a id="core-core-test-asserttrue"></a>
 #### `Core\Test::assertTrue`
@@ -45979,7 +45997,7 @@ Checks that `$actual` is `false`. The value must be a `bool`, so a call with a n
 Core\Test::assertNull(mixed $actual, { message?: string }): void
 ```
 
-Asserts that `$actual` is `null`. `$actual` is `mixed`, so it can be a value of any type.
+Asserts that `$actual` is `null`. `$actual` is `mixed`, so it can be a value of any type. A `secret` value does not compile. Write `Core\Test::assertTrue($value == null)` instead.
 
 | Parameter | Type | Meaning |
 |---|---|---|
@@ -46034,17 +46052,17 @@ Asserts that the array `$actual` has exactly `$expected` entries. To check the l
 Core\Test::assertContains(array<T> $actual, T $expected, { message?: string }): void
 ```
 
-Asserts that some entry of `$actual` is identical to `$expected`, as `Core\Arr::contains` checks. To check for a substring, use `assertContainsText`.
+Checks that an entry of `$actual` is the same value as `$expected`. It compares as `Core\Arr::contains` does. To check for a substring, use `assertContainsText`.
 
 | Parameter | Type | Meaning |
 |---|---|---|
 | `$actual` | `array<T>` | The array under test. |
-| `$expected` | `T` | The entry the array must contain. It is compared by identity. `int`, `uint`, `float` and `decimal` values compare as numbers, so `1` finds `1.0`. |
+| `$expected` | `T` | The entry the array must contain. Numbers of different types are compared by their value, so `1` finds `1.0`. An object matches only itself. A `secret` value does not compile, because a failure prints it. |
 | `{ message: … }` | `string` (default `null`, neutral) | Your own text, added at the start of the failure message. The default is no text. |
 
 **Returns** `void` — Nothing. The check is recorded as passed.
 
-**Throws** `Core\Test\Failure` — No entry of the array is identical to `$expected`. The failure is recorded before it is thrown, so a `catch` does not remove it from the test's result.
+**Throws** `Core\Test\Failure` — No entry of the array is the same value as `$expected`. The failure is recorded before it is thrown, so a `catch` does not remove it from the test's result.
 
 <a id="core-core-test-assertcontainstext"></a>
 #### `Core\Test::assertContainsText`
@@ -46127,12 +46145,12 @@ Checks that `$actual` is `null`, is empty or has only whitespace. Every Unicode 
 Core\Test::assertMatchesInline(mixed $actual, string $expected, { message?: string }): void
 ```
 
-Asserts that `$actual`, rendered as `Core\Debug::render` renders it, is exactly `$expected`. This is an inline snapshot: the expected text is a string written in the test itself, not a file beside it.
+Turns `$actual` into text with `Core\Debug::render`, and checks that the text is exactly `$expected`. This is an inline snapshot: the expected text is a string in the test itself, not a separate file.
 
 | Parameter | Type | Meaning |
 |---|---|---|
-| `$actual` | `mixed` | The value to render. A `secret` property inside it is shown redacted, so a snapshot never puts a secret into your source code. |
-| `$expected` | `string` (neutral) | The text you expect the rendering to be, written in the test. `nvs test --update` writes it here for you. It changes only this string in the file. |
+| `$actual` | `mixed` | The value to check. A `secret` property inside it is shown as `[redacted]`, so a snapshot never puts a secret into your source code. Any other `secret` value does not compile. |
+| `$expected` | `string` (neutral) | The text you expect. `nvs test --update` writes the current text into your test file for you. The command changes only this string in the file. |
 | `{ message: … }` | `string` (default `null`, neutral) | Your own text, added at the start of the failure message. The default is no text. |
 
 **Returns** `void` — Nothing. The check is recorded as passed.
@@ -46495,19 +46513,19 @@ Creates a test double for `T` that runs the functions in `$answers` for the meth
 Core\Test::assertCalled(object $double, method $method, { times?: uint, with?: array<mixed>, message?: string }): void
 ```
 
-Checks that `$method` was called on `$double`. The check runs after your code, on the record of calls that the double kept. You do not declare the expected calls in advance.
+Checks that `$method` was called on `$double`. Run your code first, and then call this check. It reads the list of calls that the double recorded.
 
 | Parameter | Type | Meaning |
 |---|---|---|
-| `$double` | `object` | The double or partial double to check. |
-| `$method` | `method` | The method, written as `Mailer::send`. The compiler checks this reference, so renaming the method updates or breaks the test. |
+| `$double` | `object` | The test double to check. `Core\Test::double` or `Core\Test::partial` creates one. |
+| `$method` | `method` | The method, written as `Mailer::send`. The compiler checks the name. If you rename the method and not the test, the test does not compile. |
 | `{ times: … }` | `uint` (default `null`) | The exact number of calls you expect. If you leave it out, any number above zero passes. |
-| `{ with: … }` | `array<mixed>` (default `null`) | The arguments that one of the recorded calls must have. They are compared the way `Core\Test::assertEquals` compares. If you leave it out, the arguments are not checked. |
+| `{ with: … }` | `array<mixed>` (default `null`) | The arguments that one of the recorded calls must have. They are compared the way `Core\Test::assertEquals` compares. If you leave it out, the arguments are not checked. A `secret` value here does not compile. |
 | `{ message: … }` | `string` (default `null`, neutral) | Your own text, added at the start of the failure message, as on every other check. |
 
 **Returns** `void` — Nothing. The call throws an error if the method was not called, or was called a different number of times or with different arguments.
 
-**Throws** `Core\Test\Failure` — The record does not contain the call that the options describe. The message names the method, what you expected, and every call in the record.; `LogicError` — `$double` is an ordinary object. `Core\Test::double` or `Core\Test::partial` did not create it, so it has no record of calls. The error is also thrown when `with` compares two objects of different classes.
+**Throws** `Core\Test\Failure` — The record does not contain the call that the options describe. The message names the method, what you expected, and every call in the record. An argument for a `secret` parameter is shown as `«redacted»`.; `LogicError` — `$double` is an ordinary object, not a test double, so it has no list of calls. The error is also thrown when `with` compares two objects of different classes.
 
 <a id="core-core-test-assertnevercalled"></a>
 #### `Core\Test::assertNeverCalled`
@@ -46516,17 +46534,17 @@ Checks that `$method` was called on `$double`. The check runs after your code, o
 Core\Test::assertNeverCalled(object $double, method $method, { message?: string }): void
 ```
 
-Checks that `$method` was never called on `$double`. It is the opposite of `assertCalled`, and it reads the same record of calls.
+Checks that `$method` was never called on `$double`. It is the opposite of `assertCalled`, and it reads the same list of calls.
 
 | Parameter | Type | Meaning |
 |---|---|---|
-| `$double` | `object` | The double or partial double to check. |
-| `$method` | `method` | The method, written as `Mailer::purge`. It is checked the same way as in `assertCalled`. |
+| `$double` | `object` | The test double to check. `Core\Test::double` or `Core\Test::partial` creates one. |
+| `$method` | `method` | The method, written as `Mailer::purge`. The compiler checks the name. |
 | `{ message: … }` | `string` (default `null`, neutral) | Your own text, added at the start of the failure message, as on every other check. |
 
-**Returns** `void` — Nothing. One recorded call is enough to throw an error.
+**Returns** `void` — Nothing. The check is recorded as passed.
 
-**Throws** `Core\Test\Failure` — The method was called. The message shows the first recorded call and the total number of calls.; `LogicError` — `$double` is not a double. This is the same error as in `assertCalled`.
+**Throws** `Core\Test\Failure` — The method was called. The message shows the first recorded call and the total number of calls. An argument for a `secret` parameter is shown as `«redacted»`.; `LogicError` — `$double` is an ordinary object, not a test double, so it has no list of calls.
 
 <a id="core-core-test-assertcompletes"></a>
 #### `Core\Test::assertCompletes`

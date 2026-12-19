@@ -2441,7 +2441,7 @@
   },
   "/reference/core/arr/max/": {
     "feature": "Core\\Arr::max",
-    "hash": "5912436522e0be90",
+    "hash": "f51fa6bd27a249a5",
     "questions": [
       "How do I find the largest value in an array?",
       "Get the maximum number in a list",
@@ -2451,7 +2451,7 @@
   },
   "/reference/core/arr/min/": {
     "feature": "Core\\Arr::min",
-    "hash": "1b6b117a8696ff41",
+    "hash": "1675816431b0be71",
     "questions": [
       "How do I find the smallest value in an array?",
       "Get the minimum number in a list",
@@ -2588,7 +2588,7 @@
   },
   "/reference/core/arr/sort/": {
     "feature": "Core\\Arr::sort",
-    "hash": "ba04e8ca41208d82",
+    "hash": "d09fd810457fc32e",
     "questions": [
       "How do I sort an array by its values?",
       "Sort a list of numbers from smallest to largest",
@@ -5909,7 +5909,7 @@
   },
   "/reference/core/heap/pop/": {
     "feature": "Core\\Heap::pop",
-    "hash": "b47ab914deb5207d",
+    "hash": "0c14f5792518d65b",
     "questions": [
       "Remove and return the smallest item from a queue",
       "How do I take the most urgent task from a priority queue?",
@@ -5919,7 +5919,7 @@
   },
   "/reference/core/heap/push/": {
     "feature": "Core\\Heap::push",
-    "hash": "f184e8ac8eb007d3",
+    "hash": "3bc24dacb80234c9",
     "questions": [
       "Add an item to a priority queue",
       "How do I insert a task with a priority?",
@@ -9668,7 +9668,7 @@
   },
   "/reference/core/math/clamp/": {
     "feature": "Core\\Math::clamp",
-    "hash": "206d8a46b72bd1fd",
+    "hash": "8248a7f8c397e0c8",
     "questions": [
       "How do I keep a number between a minimum and maximum?",
       "Limit a value to a range",
@@ -9813,7 +9813,7 @@
   },
   "/reference/core/math/max/": {
     "feature": "Core\\Math::max",
-    "hash": "9d146fe18282f100",
+    "hash": "6b2fd8f8ae528729",
     "questions": [
       "How do I get the larger of two numbers?",
       "Pick the bigger of two values",
@@ -9823,7 +9823,7 @@
   },
   "/reference/core/math/min/": {
     "feature": "Core\\Math::min",
-    "hash": "c223d368455c6553",
+    "hash": "9b535fe5001a0638",
     "questions": [
       "How do I get the smaller of two numbers?",
       "Pick the lower of two values",
@@ -16409,7 +16409,7 @@
   },
   "/reference/core/test/assertcalled/": {
     "feature": "Core\\Test::assertCalled",
-    "hash": "192311f632e34987",
+    "hash": "dca9ae4f0cb4519e",
     "questions": [
       "How do I check that my code called a method on a mock?",
       "Verify an email was sent in a test",
@@ -16429,7 +16429,7 @@
   },
   "/reference/core/test/assertcontains/": {
     "feature": "Core\\Test::assertContains",
-    "hash": "272ab6d17afc3fac",
+    "hash": "6ab9eafcd5cd7146",
     "questions": [
       "How do I check that a list contains a value in a test?",
       "Test that an array includes an item",
@@ -16470,7 +16470,7 @@
   },
   "/reference/core/test/assertequals/": {
     "feature": "Core\\Test::assertEquals",
-    "hash": "aae05181963ccf3e",
+    "hash": "e5c4744a2ccbe1d6",
     "questions": [
       "How do I compare a result with an expected value in a test?",
       "Check that a function returns the right number",
@@ -16480,7 +16480,7 @@
   },
   "/reference/core/test/assertequalsdeep/": {
     "feature": "Core\\Test::assertEqualsDeep",
-    "hash": "c2178daa0c70fb74",
+    "hash": "e1020710bffb1702",
     "questions": [
       "How do I compare nested arrays and objects in a test?",
       "Check every property of two objects in a test",
@@ -16500,7 +16500,7 @@
   },
   "/reference/core/test/assertgreaterthan/": {
     "feature": "Core\\Test::assertGreaterThan",
-    "hash": "6dfd43dd61829f44",
+    "hash": "7aae339fab11fe67",
     "questions": [
       "How do I check that a number is greater than another in a test?",
       "Test that a total is above zero",
@@ -16510,7 +16510,7 @@
   },
   "/reference/core/test/assertgreaterthanorequal/": {
     "feature": "Core\\Test::assertGreaterThanOrEqual",
-    "hash": "099c0b12bba96aca",
+    "hash": "ab768402cf533924",
     "questions": [
       "How do I test for a minimum value?",
       "Check that a result is at least a number",
@@ -16530,7 +16530,7 @@
   },
   "/reference/core/test/assertlessthan/": {
     "feature": "Core\\Test::assertLessThan",
-    "hash": "3f63799867a66d8c",
+    "hash": "12a691809f5958a8",
     "questions": [
       "How do I check that a number is smaller than a limit in a test?",
       "Test that a value stays below a maximum",
@@ -16540,7 +16540,7 @@
   },
   "/reference/core/test/assertlessthanorequal/": {
     "feature": "Core\\Test::assertLessThanOrEqual",
-    "hash": "d45632cfb0b1b71a",
+    "hash": "80235d6448fb3ef2",
     "questions": [
       "How do I test for a maximum value?",
       "Check that a result is at most a number",
@@ -16550,7 +16550,7 @@
   },
   "/reference/core/test/assertmatchesinline/": {
     "feature": "Core\\Test::assertMatchesInline",
-    "hash": "3e2ca71baf44d060",
+    "hash": "4abec75f89e8fe50",
     "questions": [
       "How do I write a snapshot test?",
       "Compare a complex value with expected text in a test",
@@ -16560,7 +16560,7 @@
   },
   "/reference/core/test/assertnevercalled/": {
     "feature": "Core\\Test::assertNeverCalled",
-    "hash": "e46514a54a2d7ac0",
+    "hash": "fbc88f830625a423",
     "questions": [
       "How do I check a method was not called?",
       "Test that a dry run deletes nothing",
@@ -16580,7 +16580,7 @@
   },
   "/reference/core/test/assertnotequals/": {
     "feature": "Core\\Test::assertNotEquals",
-    "hash": "063234c6ada3866b",
+    "hash": "66128f150357fefc",
     "questions": [
       "Check that two objects are not equal with compareTo",
       "Test that two prices or versions are different",
@@ -16610,7 +16610,7 @@
   },
   "/reference/core/test/assertnotsame/": {
     "feature": "Core\\Test::assertNotSame",
-    "hash": "f22a78a895a4f1a9",
+    "hash": "b27ebd572ed1d85d",
     "questions": [
       "How do I check that two values are different in a test?",
       "Test that two generated tokens are not identical",
@@ -16620,7 +16620,7 @@
   },
   "/reference/core/test/assertnull/": {
     "feature": "Core\\Test::assertNull",
-    "hash": "00e74e6d2f8aeabb",
+    "hash": "a7799a2896912ef2",
     "questions": [
       "How do I check that a value is null in a test?",
       "Test that a search returns nothing",
@@ -16630,7 +16630,7 @@
   },
   "/reference/core/test/assertsame/": {
     "feature": "Core\\Test::assertSame",
-    "hash": "dbfa274efb4ebbf1",
+    "hash": "336b5d7f1c12a863",
     "questions": [
       "How do I check two values are exactly the same in a test?",
       "Test that a cache returns the same object every time",

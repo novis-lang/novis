@@ -1619,7 +1619,7 @@
           ],
           "returnType": "array<T>",
           "doc": {
-            "shortHtml": "Returns the entries in order. The sort is stable, so equal entries keep their order. Four options choose the sort value, the direction, the comparison and the keys.",
+            "shortHtml": "Returns the entries in order. The sort is stable, so equal entries keep their order. The options change what is compared, the direction, the comparison and the keys.",
             "params": [
               {
                 "name": "a",
@@ -1627,15 +1627,15 @@
               },
               {
                 "name": "by",
-                "descHtml": "Called once per entry as <code>($value, $key)</code>, and may declare fewer parameters. Its result is compared instead of the entry."
+                "descHtml": "A function called once per entry as <code>($value, $key)</code>. You can leave out <code>$key</code>. The results of the function are compared, not the entries."
               },
               {
                 "name": "order",
-                "descHtml": "<code>Core\\Arr::Order::Asc</code> (the default) or <code>Core\\Arr::Order::Desc</code>. <code>Desc</code> reverses the comparison, so equal entries keep their relative order."
+                "descHtml": "<code>Core\\Arr::Order::Asc</code> (the default) or <code>Core\\Arr::Order::Desc</code>. <code>Desc</code> puts the largest first. Equal entries still keep their order."
               },
               {
                 "name": "comparator",
-                "descHtml": "Called as <code>($a, $b)</code> on two values, or on two results of <code>by</code>. It returns a negative number, zero or a positive number. It replaces the natural order."
+                "descHtml": "A function called as <code>($a, $b)</code> on two entries. With <code>by</code>, it gets two results of <code>by</code>. It returns a negative number when <code>$a</code> comes first, a positive number when <code>$b</code> comes first, and zero when they are equal."
               },
               {
                 "name": "preserveKeys",
@@ -2418,7 +2418,7 @@
                 "descHtml": "The array to search."
               }
             ],
-            "returnHtml": "The smallest value, the first of equals; <code>null</code> for the empty array. Two strings compare bytewise, so <code>min([&quot;1e2&quot;, &quot;50&quot;])</code> is <code>&quot;1e2&quot;</code>.",
+            "returnHtml": "The smallest value. When several entries are equal, the result is the first of them. An empty array gives <code>null</code>. Strings are compared byte by byte, so <code>min([&quot;1e2&quot;, &quot;50&quot;])</code> is <code>&quot;1e2&quot;</code>.",
             "errors": [
               {
                 "error": "LogicError",
@@ -2461,7 +2461,7 @@
                 "descHtml": "The array to search."
               }
             ],
-            "returnHtml": "The largest value, the first of equals; <code>null</code> for the empty array. Two strings compare bytewise, so <code>max([&quot;1e2&quot;, &quot;50&quot;])</code> is <code>&quot;50&quot;</code>.",
+            "returnHtml": "The largest value. When several entries are equal, the result is the first of them. An empty array gives <code>null</code>. Strings are compared byte by byte, so <code>max([&quot;1e2&quot;, &quot;50&quot;])</code> is <code>&quot;50&quot;</code>.",
             "errors": [
               {
                 "error": "LogicError",
@@ -14159,7 +14159,7 @@
           "options": [],
           "returnType": "void",
           "doc": {
-            "shortHtml": "Adds <code>$value</code> to the heap in O(log n). The heap keeps duplicates, because it is a priority queue and not a set.",
+            "shortHtml": "Adds <code>$value</code> to the heap in O(log n). If you add the same value twice, the heap keeps both.",
             "params": [
               {
                 "name": "value",
@@ -14174,7 +14174,7 @@
               },
               {
                 "error": "RuntimeError",
-                "descHtml": "The heap cannot compare <code>$value</code> with another element. There is no comparator or <code>compareTo</code>, and the two values have no natural order. Two numbers, two strings, two bools or two nulls have one. It also throws when the comparator returns <code>NaN</code>."
+                "descHtml": "The heap has no comparator, and <code>$value</code> cannot be compared with another element. Examples are an <code>int</code> and a <code>string</code>, or objects of a class without <code>Comparable</code>. The error is also thrown when the comparator returns <code>NaN</code>."
               }
             ]
           },
@@ -14218,15 +14218,15 @@
           "returnType": "T",
           "doc": {
             "shortHtml": "Removes the smallest element in the heap's order and returns it, in O(log n).",
-            "returnHtml": "The element that was first. The next element becomes first. If the comparator throws an error, <code>pop</code> throws the same error.",
+            "returnHtml": "The smallest element. If the comparator throws an error, <code>pop</code> throws the same error.",
             "errors": [
               {
                 "error": "LogicError",
-                "descHtml": "Sorting the other elements compares two objects of different classes, and the heap has no comparator."
+                "descHtml": "<code>pop</code> compares the elements that stay, to find the new smallest one. Two of them are objects of different classes, and the heap has no comparator."
               },
               {
                 "error": "RuntimeError",
-                "descHtml": "The heap is empty. It also throws when sorting the other elements meets two values with no natural order, or a comparator that returns <code>NaN</code>."
+                "descHtml": "The heap is empty. The error is also thrown when two elements that stay cannot be compared, or when the comparator returns <code>NaN</code>."
               }
             ]
           },
@@ -28004,7 +28004,7 @@
             "params": [
               {
                 "name": "a",
-                "descHtml": "One value: a number, a string, a <code>bool</code> or <code>null</code>."
+                "descHtml": "One value: a number, a string, a <code>bool</code>, <code>null</code> or an object of a class that implements <code>Comparable</code>."
               },
               {
                 "name": "b",
@@ -28059,7 +28059,7 @@
             "params": [
               {
                 "name": "a",
-                "descHtml": "One value: a number, a string, a <code>bool</code> or <code>null</code>."
+                "descHtml": "One value: a number, a string, a <code>bool</code>, <code>null</code> or an object of a class that implements <code>Comparable</code>."
               },
               {
                 "name": "b",
@@ -28122,7 +28122,7 @@
             "params": [
               {
                 "name": "n",
-                "descHtml": "The value to keep in the range. It can be a number, a string, a <code>bool</code> or <code>null</code>."
+                "descHtml": "The value to keep in the range. It can be a number, a string, a <code>bool</code>, <code>null</code> or an object of a class that implements <code>Comparable</code>."
               },
               {
                 "name": "low",
@@ -28133,7 +28133,7 @@
                 "descHtml": "The largest value the result can be. It must not be below <code>$low</code>."
               }
             ],
-            "returnHtml": "<code>$low</code> when <code>$n</code> is below it, <code>$high</code> when <code>$n</code> is above it, and <code>$n</code> itself otherwise. Both ends are inside the range.",
+            "returnHtml": "<code>$low</code> when <code>$n</code> is below it, <code>$high</code> when <code>$n</code> is above it, and <code>$n</code> itself otherwise. The result can be equal to <code>$low</code> or <code>$high</code>.",
             "errors": [
               {
                 "error": "LogicError",
@@ -28141,7 +28141,7 @@
               },
               {
                 "error": "RuntimeError",
-                "descHtml": "When <code>$low</code> is above <code>$high</code>. Also when two of the values cannot be compared: an object without <code>compareTo</code>, an array, or a number and a string."
+                "descHtml": "<code>$low</code> is above <code>$high</code>, or two of the values cannot be compared. Examples are two arrays, a number and a string, or objects without <code>compareTo</code>."
               }
             ]
           },
@@ -51540,7 +51540,7 @@
           ],
           "returnType": "void",
           "doc": {
-            "shortHtml": "Asserts that <code>$actual</code> is identical to <code>$expected</code>. Two objects are identical only when they are the same object.",
+            "shortHtml": "Checks that <code>$actual</code> is identical to <code>$expected</code>. Numbers, strings and arrays are identical when their values are the same. An object is identical only to itself. A <code>secret</code> value does not compile. Write <code>Core\\Test::assertTrue($a == $b)</code> instead.",
             "params": [
               {
                 "name": "actual",
@@ -51600,7 +51600,7 @@
           ],
           "returnType": "void",
           "doc": {
-            "shortHtml": "Asserts that <code>$actual</code> equals <code>$expected</code>. Two objects are compared with <code>Comparable::compareTo</code>, and every other value must be identical.",
+            "shortHtml": "Checks that <code>$actual</code> equals <code>$expected</code>. Two objects are compared with <code>Comparable::compareTo</code>. Every other value is compared as in <code>assertSame</code>. A <code>secret</code> value does not compile. Write <code>Core\\Test::assertTrue($a == $b)</code> instead.",
             "params": [
               {
                 "name": "actual",
@@ -51668,7 +51668,7 @@
           ],
           "returnType": "void",
           "doc": {
-            "shortHtml": "Checks that <code>$actual</code> and <code>$expected</code> have the same structure and values. Arrays are compared entry by entry, and objects property by property. Other values are compared by identity. A failure shows where the two values first differ.",
+            "shortHtml": "Checks that <code>$actual</code> and <code>$expected</code> have the same structure and values. Arrays are compared entry by entry, and objects property by property. A failure shows where the two values first differ. A <code>secret</code> value does not compile. Write <code>Core\\Test::assertTrue($a == $b)</code> instead. An object with a <code>secret</code> property does compile, and a failure shows <code>«redacted»</code> for that property.",
             "params": [
               {
                 "name": "actual",
@@ -51732,7 +51732,7 @@
           ],
           "returnType": "void",
           "doc": {
-            "shortHtml": "Checks that <code>$actual</code> is not identical to <code>$expected</code>. It fails when <code>assertSame</code> would pass. Two different objects are not identical, even with equal properties.",
+            "shortHtml": "Checks that <code>$actual</code> is not identical to <code>$expected</code>. It fails when <code>assertSame</code> would pass. Numbers, strings and arrays are identical when their values are the same. An object is identical only to itself. A <code>secret</code> value does not compile. Write <code>Core\\Test::assertTrue($a != $b)</code> instead.",
             "params": [
               {
                 "name": "actual",
@@ -51792,7 +51792,7 @@
           ],
           "returnType": "void",
           "doc": {
-            "shortHtml": "Checks that <code>$actual</code> does not equal <code>$expected</code>. It fails when <code>assertEquals</code> would pass. For two objects, it calls the <code>compareTo</code> method of <code>$actual</code>. They are equal when the result is <code>0</code>.",
+            "shortHtml": "Checks that <code>$actual</code> does not equal <code>$expected</code>. It fails when <code>assertEquals</code> would pass. For two objects, it calls the <code>compareTo</code> method of <code>$actual</code>. They are equal when the result is <code>0</code>. A <code>secret</code> value does not compile. Write <code>Core\\Test::assertTrue($a != $b)</code> instead.",
             "params": [
               {
                 "name": "actual",
@@ -51864,7 +51864,7 @@
             "params": [
               {
                 "name": "actual",
-                "descHtml": "The value to check. It is a number, a <code>bool</code> or an object of a class that implements <code>Comparable</code>."
+                "descHtml": "The value to check. It is a number, a <code>bool</code> or an object of a class that implements <code>Comparable</code>. A <code>secret</code> value does not compile, because a failure prints it."
               },
               {
                 "name": "limit",
@@ -51887,7 +51887,7 @@
               },
               {
                 "error": "RuntimeError",
-                "descHtml": "Both values are <code>mixed</code>, and <code>&lt;</code> does not work on them. Two strings are an example. Without <code>mixed</code>, such a call does not compile."
+                "descHtml": "Both values are in <code>mixed</code> variables, and they have no order. Two strings are an example. With the type <code>string</code>, the same call does not compile."
               }
             ]
           },
@@ -51932,7 +51932,7 @@
             "params": [
               {
                 "name": "actual",
-                "descHtml": "The value to check. It is a number, a <code>bool</code> or an object of a class that implements <code>Comparable</code>."
+                "descHtml": "The value to check. It is a number, a <code>bool</code> or an object of a class that implements <code>Comparable</code>. A <code>secret</code> value does not compile, because a failure prints it."
               },
               {
                 "name": "limit",
@@ -51955,7 +51955,7 @@
               },
               {
                 "error": "RuntimeError",
-                "descHtml": "Both values are <code>mixed</code>, and <code>&lt;</code> does not work on them. Two strings are an example. Without <code>mixed</code>, such a call does not compile."
+                "descHtml": "Both values are in <code>mixed</code> variables, and they have no order. Two strings are an example. With the type <code>string</code>, the same call does not compile."
               }
             ]
           },
@@ -52000,7 +52000,7 @@
             "params": [
               {
                 "name": "actual",
-                "descHtml": "The value to check. It is a number, a <code>bool</code> or an object of a class that implements <code>Comparable</code>."
+                "descHtml": "The value to check. It is a number, a <code>bool</code> or an object of a class that implements <code>Comparable</code>. A <code>secret</code> value does not compile, because a failure prints it."
               },
               {
                 "name": "limit",
@@ -52023,7 +52023,7 @@
               },
               {
                 "error": "RuntimeError",
-                "descHtml": "Both values are <code>mixed</code>, and <code>&lt;</code> does not work on them. Two strings are an example. Without <code>mixed</code>, such a call does not compile."
+                "descHtml": "Both values are in <code>mixed</code> variables, and they have no order. Two strings are an example. With the type <code>string</code>, the same call does not compile."
               }
             ]
           },
@@ -52068,7 +52068,7 @@
             "params": [
               {
                 "name": "actual",
-                "descHtml": "The value to check. It is a number, a <code>bool</code> or an object of a class that implements <code>Comparable</code>."
+                "descHtml": "The value to check. It is a number, a <code>bool</code> or an object of a class that implements <code>Comparable</code>. A <code>secret</code> value does not compile, because a failure prints it."
               },
               {
                 "name": "limit",
@@ -52091,7 +52091,7 @@
               },
               {
                 "error": "RuntimeError",
-                "descHtml": "Both values are <code>mixed</code>, and <code>&lt;</code> does not work on them. Two strings are an example. Without <code>mixed</code>, such a call does not compile."
+                "descHtml": "Both values are in <code>mixed</code> variables, and they have no order. Two strings are an example. With the type <code>string</code>, the same call does not compile."
               }
             ]
           },
@@ -52220,7 +52220,7 @@
           ],
           "returnType": "void",
           "doc": {
-            "shortHtml": "Asserts that <code>$actual</code> is <code>null</code>. <code>$actual</code> is <code>mixed</code>, so it can be a value of any type.",
+            "shortHtml": "Asserts that <code>$actual</code> is <code>null</code>. <code>$actual</code> is <code>mixed</code>, so it can be a value of any type. A <code>secret</code> value does not compile. Write <code>Core\\Test::assertTrue($value == null)</code> instead.",
             "params": [
               {
                 "name": "actual",
@@ -52384,7 +52384,7 @@
           ],
           "returnType": "void",
           "doc": {
-            "shortHtml": "Asserts that some entry of <code>$actual</code> is identical to <code>$expected</code>, as <code>Core\\Arr::contains</code> checks. To check for a substring, use <code>assertContainsText</code>.",
+            "shortHtml": "Checks that an entry of <code>$actual</code> is the same value as <code>$expected</code>. It compares as <code>Core\\Arr::contains</code> does. To check for a substring, use <code>assertContainsText</code>.",
             "params": [
               {
                 "name": "actual",
@@ -52392,7 +52392,7 @@
               },
               {
                 "name": "expected",
-                "descHtml": "The entry the array must contain. It is compared by identity. <code>int</code>, <code>uint</code>, <code>float</code> and <code>decimal</code> values compare as numbers, so <code>1</code> finds <code>1.0</code>."
+                "descHtml": "The entry the array must contain. Numbers of different types are compared by their value, so <code>1</code> finds <code>1.0</code>. An object matches only itself. A <code>secret</code> value does not compile, because a failure prints it."
               },
               {
                 "name": "message",
@@ -52403,7 +52403,7 @@
             "errors": [
               {
                 "error": "Core\\Test\\Failure",
-                "descHtml": "No entry of the array is identical to <code>$expected</code>. The failure is recorded before it is thrown, so a <code>catch</code> does not remove it from the test's result."
+                "descHtml": "No entry of the array is the same value as <code>$expected</code>. The failure is recorded before it is thrown, so a <code>catch</code> does not remove it from the test's result."
               }
             ]
           },
@@ -52660,15 +52660,15 @@
           ],
           "returnType": "void",
           "doc": {
-            "shortHtml": "Asserts that <code>$actual</code>, rendered as <code>Core\\Debug::render</code> renders it, is exactly <code>$expected</code>. This is an inline snapshot: the expected text is a string written in the test itself, not a file beside it.",
+            "shortHtml": "Turns <code>$actual</code> into text with <code>Core\\Debug::render</code>, and checks that the text is exactly <code>$expected</code>. This is an inline snapshot: the expected text is a string in the test itself, not a separate file.",
             "params": [
               {
                 "name": "actual",
-                "descHtml": "The value to render. A <code>secret</code> property inside it is shown redacted, so a snapshot never puts a secret into your source code."
+                "descHtml": "The value to check. A <code>secret</code> property inside it is shown as <code>[redacted]</code>, so a snapshot never puts a secret into your source code. Any other <code>secret</code> value does not compile."
               },
               {
                 "name": "expected",
-                "descHtml": "The text you expect the rendering to be, written in the test. <code>nvs test --update</code> writes it here for you. It changes only this string in the file."
+                "descHtml": "The text you expect. <code>nvs test --update</code> writes the current text into your test file for you. The command changes only this string in the file."
               },
               {
                 "name": "message",
@@ -53704,15 +53704,15 @@
           ],
           "returnType": "void",
           "doc": {
-            "shortHtml": "Checks that <code>$method</code> was called on <code>$double</code>. The check runs after your code, on the record of calls that the double kept. You do not declare the expected calls in advance.",
+            "shortHtml": "Checks that <code>$method</code> was called on <code>$double</code>. Run your code first, and then call this check. It reads the list of calls that the double recorded.",
             "params": [
               {
                 "name": "double",
-                "descHtml": "The double or partial double to check."
+                "descHtml": "The test double to check. <code>Core\\Test::double</code> or <code>Core\\Test::partial</code> creates one."
               },
               {
                 "name": "method",
-                "descHtml": "The method, written as <code>Mailer::send</code>. The compiler checks this reference, so renaming the method updates or breaks the test."
+                "descHtml": "The method, written as <code>Mailer::send</code>. The compiler checks the name. If you rename the method and not the test, the test does not compile."
               },
               {
                 "name": "times",
@@ -53720,7 +53720,7 @@
               },
               {
                 "name": "with",
-                "descHtml": "The arguments that one of the recorded calls must have. They are compared the way <code>Core\\Test::assertEquals</code> compares. If you leave it out, the arguments are not checked."
+                "descHtml": "The arguments that one of the recorded calls must have. They are compared the way <code>Core\\Test::assertEquals</code> compares. If you leave it out, the arguments are not checked. A <code>secret</code> value here does not compile."
               },
               {
                 "name": "message",
@@ -53731,11 +53731,11 @@
             "errors": [
               {
                 "error": "Core\\Test\\Failure",
-                "descHtml": "The record does not contain the call that the options describe. The message names the method, what you expected, and every call in the record."
+                "descHtml": "The record does not contain the call that the options describe. The message names the method, what you expected, and every call in the record. An argument for a <code>secret</code> parameter is shown as <code>«redacted»</code>."
               },
               {
                 "error": "LogicError",
-                "descHtml": "<code>$double</code> is an ordinary object. <code>Core\\Test::double</code> or <code>Core\\Test::partial</code> did not create it, so it has no record of calls. The error is also thrown when <code>with</code> compares two objects of different classes."
+                "descHtml": "<code>$double</code> is an ordinary object, not a test double, so it has no list of calls. The error is also thrown when <code>with</code> compares two objects of different classes."
               }
             ]
           },
@@ -53776,30 +53776,30 @@
           ],
           "returnType": "void",
           "doc": {
-            "shortHtml": "Checks that <code>$method</code> was never called on <code>$double</code>. It is the opposite of <code>assertCalled</code>, and it reads the same record of calls.",
+            "shortHtml": "Checks that <code>$method</code> was never called on <code>$double</code>. It is the opposite of <code>assertCalled</code>, and it reads the same list of calls.",
             "params": [
               {
                 "name": "double",
-                "descHtml": "The double or partial double to check."
+                "descHtml": "The test double to check. <code>Core\\Test::double</code> or <code>Core\\Test::partial</code> creates one."
               },
               {
                 "name": "method",
-                "descHtml": "The method, written as <code>Mailer::purge</code>. It is checked the same way as in <code>assertCalled</code>."
+                "descHtml": "The method, written as <code>Mailer::purge</code>. The compiler checks the name."
               },
               {
                 "name": "message",
                 "descHtml": "Your own text, added at the start of the failure message, as on every other check."
               }
             ],
-            "returnHtml": "Nothing. One recorded call is enough to throw an error.",
+            "returnHtml": "Nothing. The check is recorded as passed.",
             "errors": [
               {
                 "error": "Core\\Test\\Failure",
-                "descHtml": "The method was called. The message shows the first recorded call and the total number of calls."
+                "descHtml": "The method was called. The message shows the first recorded call and the total number of calls. An argument for a <code>secret</code> parameter is shown as <code>«redacted»</code>."
               },
               {
                 "error": "LogicError",
-                "descHtml": "<code>$double</code> is not a double. This is the same error as in <code>assertCalled</code>."
+                "descHtml": "<code>$double</code> is an ordinary object, not a test double, so it has no list of calls."
               }
             ]
           },
