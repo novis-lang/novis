@@ -1,6 +1,6 @@
 <?nvs
 // Measures adding to a counter, as a server does once for every order or login it handles.
-// bench: iterations 2048
+// bench: iterations 2048 -- the ramp needs larger batches for an operation that allocates nothing
 // bench: allocations 0
 // bench: complexity constant
 

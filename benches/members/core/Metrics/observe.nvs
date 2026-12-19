@@ -1,6 +1,6 @@
 <?nvs
 // Measures recording one duration in a histogram, as a server does once for every request it handles.
-// bench: iterations 2048
+// bench: iterations 2048 -- the ramp needs larger batches for an operation that allocates nothing
 // bench: allocations 0
 // bench: complexity constant
 

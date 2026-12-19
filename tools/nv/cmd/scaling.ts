@@ -10,8 +10,9 @@
 //     bun nv scaling --budget [--write] [path]   whether every bench's counted work is within its budget
 //
 // The budget. `--budget` counts the statements each bench runs at its own N and compares each with its
-// share in `data/perf/bench-budget.json`. A share may only go down. A new bench brings its own share,
-// and a bench whose `// bench: iterations N` line gives a reason after ` -- ` may rise. A new share is
+// share in `data/perf/bench-budget.json`, stored with that N. A share may not rise because its N did,
+// unless the `// bench: iterations N` line gives a reason after ` -- `. At the same N it may rise: that is
+// the operation's own cost, which the perf ledger records. A new bench brings its own share. A share is
 // stored by `--write`, so the budget's growth is always an exact number in a diff. A path filter counts
 // and stores only the benches it matches, which is how a goal stores its own benches' shares.
 //
@@ -1572,49 +1573,57 @@ export function oversized(j: Judged, iterations: number): string | null {
  * of the budget rise. */
 const RAISED_RE = /(?:\/\/|#)\s*bench:\s*iterations\s+[0-9_]+(?:\s+callgrind)?\s+--\s+(\S[^\r\n]*)/;
 
-/** The stored budget: the statements each bench runs at its N, and their total. */
+/** The stored budget: the statements each bench runs at its N, their total, and each bench's N when its
+ * share was stored. */
 interface Budget {
   total: number;
   benches: Record<string, number>;
+  iterations: Record<string, number>;
 }
 
-/** The benches whose counted work in `now` breaks the budget `was`: each whose share rose with no
- * reason beside its N. A bench `was` does not have is new and brings its own share. `reasons` is each
- * bench's raised-N reason. */
-function overBenches(was: Budget, now: Record<string, number>, reasons: Record<string, string>): string[] {
+/** The benches whose counted work in `now` breaks the budget `was`: each whose share rose because its N
+ * did, with no reason beside that N. A bench with no stored N is over when its share rose. A bench `was`
+ * does not have is new and brings its own share. `sizes` is each bench's N now, and `reasons` its
+ * raised-N reason. */
+function overBenches(was: Budget, now: Record<string, number>, sizes: Record<string, number>, reasons: Record<string, string>): string[] {
   return Object.entries(now)
-    .filter(([bench, n]) => was.benches[bench] !== undefined && n > was.benches[bench]! && !reasons[bench])
+    .filter(([bench, n]) => was.benches[bench] !== undefined && n > was.benches[bench]! && sizes[bench]! > (was.iterations[bench] ?? 0) && !reasons[bench])
     .map(([bench]) => bench);
 }
 
 /** Why the counted work of `now` breaks the budget `was`, one line per bench `overBenches` names. */
-export function overBudget(was: Budget, now: Record<string, number>, reasons: Record<string, string>): string[] {
-  return overBenches(was, now, reasons).map(
+export function overBudget(was: Budget, now: Record<string, number>, sizes: Record<string, number>, reasons: Record<string, string>): string[] {
+  return overBenches(was, now, sizes, reasons).map(
     (bench) =>
-      `${bench} runs ${now[bench]} statements and its budget is ${was.benches[bench]}: lower its N, or write the reason it was raised beside its \`// bench: iterations\` line`,
+      `${bench} runs ${now[bench]} statements at N ${sizes[bench]} and its budget is ${was.benches[bench]} at N ${was.iterations[bench] ?? "unknown"}: lower its N, or write the reason it was raised beside its \`// bench: iterations\` line`,
   );
 }
 
 /** The budget `--write` stores: each counted bench's share from `now`, except that a bench over its
  * share keeps the one `was` gave it. So a bench that is over never blocks a new bench's share, and the
- * write never raises it. A bench not counted keeps its stored share while `present` finds its file. */
+ * write never raises it. A bench not counted keeps its stored share while `present` finds its file. Each
+ * bench's N is stored with its share, by the same rule. */
 export function budgetAfter(
   was: Budget,
   now: Record<string, number>,
+  sizes: Record<string, number>,
   reasons: Record<string, string>,
   present: (bench: string) => boolean,
 ): Budget {
-  const over = new Set(overBenches(was, now, reasons));
-  const counted = Object.fromEntries(Object.entries(now).map(([b, n]) => [b, over.has(b) ? was.benches[b]! : n]));
-  const kept = Object.fromEntries(Object.entries(was.benches).filter(([b]) => !(b in now) && present(b)));
-  const benches = Object.fromEntries(Object.entries({ ...kept, ...counted }).sort(([a], [b]) => a.localeCompare(b)));
-  return { total: Object.values(benches).reduce((a, b) => a + b, 0), benches };
+  const over = new Set(overBenches(was, now, sizes, reasons));
+  const merged = (old: Record<string, number>, fresh: Record<string, number>) => {
+    const counted = Object.entries(fresh).filter(([b]) => b in now && !over.has(b));
+    const kept = Object.entries(old).filter(([b]) => over.has(b) || (!(b in now) && present(b)));
+    return Object.fromEntries([...kept, ...counted].sort(([a], [b]) => a.localeCompare(b)));
+  };
+  const benches = merged(was.benches, now);
+  return { total: Object.values(benches).reduce((a, b) => a + b, 0), benches, iterations: merged(was.iterations, sizes) };
 }
 
 /**
  * `--budget`: counts the statements every bench runs at its own N, one `nvs run --count` each, and
- * compares each with its share of `BUDGET`. A share may only go down, except for a new bench and for a
- * bench whose N carries a reason. `write` stores what `budgetAfter` gives, and the run still fails
+ * compares each with its share of `BUDGET`. A share may rise for a new bench, for a bench whose N
+ * carries a reason, and for a bench whose N did not rise. `write` stores what `budgetAfter` gives, and the run still fails
  * while a bench is over. A bench this host does not run, or one that fails under the count, keeps its
  * stored share. With `filters`, only the benches whose path contains one of them are counted, and every
  * other bench keeps its stored share.
@@ -1629,13 +1638,14 @@ async function budgetRun(write: boolean, jobs: number, named: string | null, fil
     }
     nvs = built.path;
   }
-  const was: Budget = existsSync(abs(BUDGET)) ? JSON.parse(readFileSync(abs(BUDGET), "utf8")) : { total: 0, benches: {} };
+  const was: Budget = existsSync(abs(BUDGET)) ? JSON.parse(readFileSync(abs(BUDGET), "utf8")) : { total: 0, benches: {}, iterations: {} };
   const todo = programs(BENCHES).filter((b) => !b.endsWith(".scale.nvs") && (filters.length === 0 || filters.some((f) => b.includes(f))));
   if (todo.length === 0) {
     console.error("nv scaling: no bench matches");
     return 1;
   }
   const now: Record<string, number> = {};
+  const sizes: Record<string, number> = {};
   const reasons: Record<string, string> = {};
   const uncounted: string[] = [];
   let next = 0;
@@ -1654,6 +1664,7 @@ async function budgetRun(write: boolean, jobs: number, named: string | null, fil
       progress(`scaling: counting${bench} (${next}/${todo.length})`);
       try {
         now[bench] = (await countProgram(nvs!, bench)).statements!;
+        sizes[bench] = number(ITER_RE.exec(source)![1]!);
       } catch (e) {
         if (!(e instanceof PerfError)) throw e;
         uncounted.push(`${bench}: ${e.message}`);
@@ -1662,9 +1673,9 @@ async function budgetRun(write: boolean, jobs: number, named: string | null, fil
   };
   await Promise.all(Array.from({ length: Math.min(jobs, todo.length) }, worker));
   for (const u of uncounted.sort()) console.log(`  uncounted ${u}`);
-  const over = overBudget(was, now, reasons).sort();
+  const over = overBudget(was, now, sizes, reasons).sort();
   for (const o of over) console.log(`  over     ${o}`);
-  const after = budgetAfter(was, now, reasons, (b) => existsSync(abs(b)));
+  const after = budgetAfter(was, now, sizes, reasons, (b) => existsSync(abs(b)));
   console.log(`nv scaling: ${Object.keys(now).length} benches run ${after.total} statements in all; ${BUDGET} holds ${was.total}`);
   if (write) {
     writeFileSync(abs(BUDGET), `${JSON.stringify(after, null, 2)}\n`);
@@ -1767,7 +1778,7 @@ export async function run(argv: string[]): Promise<number> {
                           its ramp settled at
     --lower               with --sized, rewrite such a bench's N to twice that batch instead of failing it
     --budget              count the statements every bench runs at its N, and fail a bench whose count
-                          rose above its share of ${BUDGET} with no reason beside its N
+                          rose above its share of ${BUDGET} because its N rose with no reason
     --write               with --budget, store the counts when they are within the budget; with a filter,
                           only the matching benches' shares change
     --check             print one line when nothing grows past its bound, for an acceptance check

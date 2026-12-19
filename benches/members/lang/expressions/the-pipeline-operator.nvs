@@ -1,7 +1,7 @@
 <?nvs
 // Measures a three-step pipeline that trims a label, makes it lower case and
 // counts its length. A request handler does this to clean up a form field.
-// bench: iterations 100000
+// bench: iterations 100000 -- a smaller N takes too little time for the clock to read
 // bench: complexity linear
 
 class Bench

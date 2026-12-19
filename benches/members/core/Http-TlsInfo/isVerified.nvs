@@ -1,6 +1,6 @@
 <?nvs
 // Checks whether a certificate was checked, as a program does before it sends private data.
-// bench: iterations 512 callgrind
+// bench: iterations 512 callgrind -- batches of 32 to 128 count a one-time cost as growth
 // bench: allocations 0
 // bench: calls 1
 // bench: complexity constant

@@ -173,17 +173,36 @@ test("--lower rewrites N, and notes callgrind only when callgrind settled the ra
 });
 
 test("--budget lets a share rise only for a new bench or an N raised with a reason", () => {
-  const was = { total: 300, benches: { "a.nvs": 100, "b.nvs": 200 } };
-  expect(overBudget(was, { "a.nvs": 90, "b.nvs": 200, "c.nvs": 5000 }, {})).toEqual([]);
-  expect(overBudget(was, { "a.nvs": 101, "b.nvs": 200 }, {})[0]).toContain("a.nvs runs 101 statements and its budget is 100");
-  expect(overBudget(was, { "a.nvs": 101, "b.nvs": 200 }, { "a.nvs": "the ramp needs 4096" })).toEqual([]);
+  const was = { total: 300, benches: { "a.nvs": 100, "b.nvs": 200 }, iterations: { "a.nvs": 16, "b.nvs": 32 } };
+  expect(overBudget(was, { "a.nvs": 90, "b.nvs": 200, "c.nvs": 5000 }, { "a.nvs": 16, "b.nvs": 32, "c.nvs": 64 }, {})).toEqual([]);
+  expect(overBudget(was, { "a.nvs": 190 }, { "a.nvs": 32 }, {})[0]).toContain("a.nvs runs 190 statements at N 32 and its budget is 100 at N 16");
+  expect(overBudget(was, { "a.nvs": 190 }, { "a.nvs": 32 }, { "a.nvs": "the ramp needs 32" })).toEqual([]);
+});
+
+test("--budget lets a share rise at the same N, and not where no N is stored", () => {
+  const was = { total: 300, benches: { "a.nvs": 100, "b.nvs": 200 }, iterations: { "a.nvs": 16 } };
+  expect(overBudget(was, { "a.nvs": 140 }, { "a.nvs": 16 }, {})).toEqual([]);
+  expect(budgetAfter(was, { "a.nvs": 140 }, { "a.nvs": 16 }, {}, () => true)).toEqual({
+    total: 340,
+    benches: { "a.nvs": 140, "b.nvs": 200 },
+    iterations: { "a.nvs": 16 },
+  });
+  expect(overBudget(was, { "b.nvs": 201 }, { "b.nvs": 32 }, {})).toHaveLength(1);
 });
 
 test("--budget --write stores a new bench's share while another bench is over, and keeps that one's share", () => {
-  const was = { total: 330, benches: { "a.nvs": 100, "b.nvs": 200, "gone.nvs": 10, "uncounted.nvs": 20 } };
-  const after = budgetAfter(was, { "a.nvs": 150, "b.nvs": 180, "c.nvs": 50 }, {}, (b) => b !== "gone.nvs");
-  expect(after).toEqual({ total: 350, benches: { "a.nvs": 100, "b.nvs": 180, "c.nvs": 50, "uncounted.nvs": 20 } });
-  expect(budgetAfter(was, { "a.nvs": 150 }, { "a.nvs": "the ramp needs 4096" }, () => true).benches["a.nvs"]).toBe(150);
+  const was = {
+    total: 330,
+    benches: { "a.nvs": 100, "b.nvs": 200, "gone.nvs": 10, "uncounted.nvs": 20 },
+    iterations: { "a.nvs": 16, "b.nvs": 32, "gone.nvs": 16, "uncounted.nvs": 16 },
+  };
+  const after = budgetAfter(was, { "a.nvs": 150, "b.nvs": 180, "c.nvs": 50 }, { "a.nvs": 32, "b.nvs": 16, "c.nvs": 64 }, {}, (b) => b !== "gone.nvs");
+  expect(after).toEqual({
+    total: 350,
+    benches: { "a.nvs": 100, "b.nvs": 180, "c.nvs": 50, "uncounted.nvs": 20 },
+    iterations: { "a.nvs": 16, "b.nvs": 16, "c.nvs": 64, "uncounted.nvs": 16 },
+  });
+  expect(budgetAfter(was, { "a.nvs": 150 }, { "a.nvs": 32 }, { "a.nvs": "the ramp needs 4096" }, () => true).benches["a.nvs"]).toBe(150);
 });
 
 test("nv verify never runs valgrind over a bench", () => {

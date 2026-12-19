@@ -1,6 +1,6 @@
 <?nvs
 // Looks up a setting in a request, as a page does before it reads one.
-// bench: iterations 4096
+// bench: iterations 4096 -- in a small batch, callgrind's noise is larger than the operation
 // bench: allocations 0
 // bench: calls 0
 // bench: complexity constant
