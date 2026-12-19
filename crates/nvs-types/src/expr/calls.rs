@@ -871,6 +871,7 @@ pub(crate) fn infer_static_call(
         .is_some_and(|(owner, name, _)| crate::response::is_after_response(owner, name));
     let before = env.diags.len();
     let (arg_types, slots, sig) = check_args_typed(args, sig, expr.span, live, scope, ctx, env);
+    let arguments_fit = env.diags.len() == before;
     env.body_writers.in_later = outer_later;
     env.body_writers.in_after_response = outer_after_response;
     if let Some((owner, name, _)) = &resolved {
@@ -972,6 +973,14 @@ pub(crate) fn infer_static_call(
         // The same rule's four ordering members take a pair their operator can
         // order. See [`crate::testing::reject_unordered_arguments`].
         crate::testing::reject_unordered_arguments(owner, name, args, &arg_types, &slots, env);
+        // `rule:security/secret-sinks-refuse`'s test report. An argument its type
+        // already refused is not reported twice. See
+        // [`crate::testing::reject_secret_assertion_argument`].
+        if arguments_fit {
+            crate::testing::reject_secret_assertion_argument(
+                owner, name, args, &arg_types, &slots, env,
+            );
+        }
         // `rule:security/optional-capability-degrades`'s roster, over the one member whose argument names a
         // capability — static-only, like the member. See
         // [`crate::capability`], which replaces nothing.

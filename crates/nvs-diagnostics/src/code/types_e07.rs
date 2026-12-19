@@ -521,9 +521,15 @@ codes! {
     /// along: a `secret`-typed **property** of a dumped object is a Redacted
     /// node rather than a refusal, so the help distinguishes the value the
     /// author handed over from the value a record redacts for them.
+    ///
+    /// A `Core\Test` assertion that prints its values refuses a `secret` with
+    /// this code too: its parameters are `T` or `mixed`, and a failure message
+    /// is the same kind of output.
     pub const E_SECRET_DEBUG_ARGUMENT: Code = Code::new("E0724").card(
         "A `secret` value cannot be passed to `Core\\Debug::dump` or `Core\\Debug::render`, \
-         because a person reads that output. If you really need to show it, call \
+         because a person reads that output. It cannot be passed to an assertion that prints \
+         its values either, such as `Core\\Test::assertSame`. In a test, write \
+         `Core\\Test::assertTrue($a == $b)`. If you really need to show the value, call \
          `Core\\Secret::reveal($value, \"reason\")` first.",
     );
     /// An attribute payload's field value is not a compile-time constant —

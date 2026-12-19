@@ -2951,6 +2951,12 @@ values hardest to reason about. A dump still shows a `secret`-typed property as 
 presence is visible and its bytes are not, and `Core\Secret::reveal()` with a reason is one line when
 the bytes are what is being debugged.
 
+**A `Core\Test` assertion refuses a `secret` argument it would print.** Its parameters are `T` or
+`mixed`, which admit a `secret`, so the written argument is checked: both operands of `assertSame`,
+`assertEquals`, `assertEqualsDeep`, `assertNotSame`, `assertNotEquals` and the four ordering members,
+the subject of `assertNull` and `assertMatchesInline`, the needle of `assertContains`, and the `with`
+option of `assertCalled`. `assertNotNull` and `assertCount` print no value and take one.
+
 The log sink is the opposite default from `tainted`, which a log takes freely
 ([`security/log-is-not-a-sink`](security.md#security-log-is-not-a-sink)). `Core\Log::write`'s `fields` bag is `array<string, mixed>` on
 purpose, so no parameter type can refuse a `secret` inside it. The argument's own type is read
@@ -3070,13 +3076,15 @@ remembering.
 `rule:security/secret-in-a-test-report`
 
 An assertion diff is simultaneously output, a log line, a dump and a `Throwable` message — all four of
-the things a `secret` value may not become ([`security/secret-sinks-refuse`](security.md#security-secret-sinks-refuse)). The assertion still
-runs; the **report is redacted, always**, with no flag and no build mode that lifts it, and the
-failure object's own diff is redacted too, so catching the failure does not recover the value.
+the things a `secret` value may not become ([`security/secret-sinks-refuse`](security.md#security-secret-sinks-refuse)). So a `Core\Test`
+assertion that would print a `secret` argument does not compile (`E0724`). The check is static because
+`secret` is erased at run time, where a `secret string` is plain text. `assertTrue($a == $b)` compares
+two secrets and prints neither.
 
-Byte length is reported, because the length is not the secret. Debugging a redacted failure is
-genuinely harder, and the intended answer is to assert on a derived value — a digest of the token
-rather than the token.
+A `secret` **property** inside an object still compiles, since the class carries the mark at run time.
+`assertEqualsDeep` compares it and `assertMatchesInline` renders it, and the **report is redacted,
+always**, with no flag and no build mode that lifts it. The failure object's own diff is redacted too,
+so catching the failure does not recover the value.
 
 Separately and always, the reporter escapes control characters in every value it renders. A `tainted`
 string is not confidential and may be shown, but a fixture full of terminal escapes must not be able

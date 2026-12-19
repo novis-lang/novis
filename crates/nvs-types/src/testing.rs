@@ -1664,6 +1664,103 @@ pub(crate) fn reject_unordered_arguments(
     crate::expr::operators::reject_unordered_pair(op, actual, limit, span, env);
 }
 
+/// The parameters of the `Core\Test` member `member` whose value a failure
+/// prints, and whose declared type (`T` or `mixed`) admits a `secret`.
+///
+/// `assertNotNull` and `assertCount` are absent because they print no value,
+/// and `assertContains` prints its needle alone. The text members are absent
+/// because their parameter type refuses a `secret` already. `assertCalled`'s
+/// `with` is an option, which [`reject_secret_assertion_argument`] reads on
+/// its own.
+fn printed_params(member: &str) -> &'static [usize] {
+    match member {
+        "assertSame"
+        | "assertEquals"
+        | "assertEqualsDeep"
+        | "assertNotSame"
+        | "assertNotEquals"
+        | "assertGreaterThan"
+        | "assertGreaterThanOrEqual"
+        | "assertLessThan"
+        | "assertLessThanOrEqual" => &[0, 1],
+        "assertNull" | "assertMatchesInline" => &[0],
+        "assertContains" => &[1],
+        _ => &[],
+    }
+}
+
+/// A `Core\Test` assertion refuses a `secret` value it would print
+/// (`rule:security/secret-sinks-refuse`, `rule:testing/assertions-are-typed`).
+///
+/// A call-site rule for `quals::reject_secret_debug_argument`'s reason: `T` and
+/// `mixed` both admit a `secret`, and the run time cannot tell one from plain
+/// text. A `secret` property of an object is redacted in the message and is not
+/// refused. `assertCalled`'s `with` is read off [`Env::secret_options`], because
+/// a bag has no value of its own. A `...` argument may fill any parameter, so
+/// one that contains a `secret` is refused.
+///
+/// One call is reported once, at its first such argument: the second operand is
+/// typed against the first, so a plain literal beside a `secret` reads as one.
+pub(crate) fn reject_secret_assertion_argument(
+    owner: &QName,
+    member: &str,
+    args: &nvs_syntax::ast::CallArgs,
+    arg_types: &[TypeId],
+    slots: &[ArgSlot],
+    env: &mut Env<'_>,
+) {
+    if !owner.is_core() || owner.segment_count() != 2 || owner.short_name() != "Test" {
+        return;
+    }
+    let printed = printed_params(member);
+    let bag = member == "assertCalled";
+    if printed.is_empty() && !bag {
+        return;
+    }
+    let list = crate::expr::args::call_list(args);
+    for ((arg, &ty), slot) in list.iter().zip(arg_types).zip(slots) {
+        if bag && let nvs_syntax::ast::ExprKind::AnonObject(fields) = &arg.value.kind {
+            for field in fields {
+                let name = span_text(env.src, field.name);
+                if name.trim_end_matches(':').trim() == "with"
+                    && env.secret_options.contains(&field.value.span)
+                {
+                    report_secret_assertion(member, field.value.span, env);
+                    return;
+                }
+            }
+            continue;
+        }
+        let prints = match slot {
+            ArgSlot::Param(index) => printed.contains(index),
+            ArgSlot::Spread(_) => !printed.is_empty(),
+            ArgSlot::Unresolved => false,
+        };
+        if prints && crate::expr::type_contains_secret(ty, env.interner) {
+            report_secret_assertion(member, arg.value.span, env);
+            return;
+        }
+    }
+}
+
+/// [`reject_secret_assertion_argument`]'s one diagnostic.
+fn report_secret_assertion(member: &str, span: Span, env: &mut Env<'_>) {
+    env.diags.report(
+        Diagnostic::error(
+            code::E_SECRET_DEBUG_ARGUMENT,
+            format!(
+                "a `secret` value cannot be passed to `Core\\Test::{member}`, because a failed \
+                 check prints it"
+            ),
+        )
+        .with_primary(span, "this value is `secret`")
+        .with_help(
+            "to compare without printing, write `Core\\Test::assertTrue($actual == $expected)`. \
+             To print the value anyway, call `Core\\Secret::reveal($value, \"reason\")` first",
+        ),
+    );
+}
+
 /// Records `rule:testing/inline-snapshots`'s row for a `Core\Test::assertMatchesInline` whose `$expected`
 /// is a written literal, and does nothing for every other call.
 ///

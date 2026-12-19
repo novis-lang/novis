@@ -19,6 +19,12 @@ values hardest to reason about. A dump still shows a `secret`-typed property as 
 presence is visible and its bytes are not, and `Core\Secret::reveal()` with a reason is one line when
 the bytes are what is being debugged.
 
+**A `Core\Test` assertion refuses a `secret` argument it would print.** Its parameters are `T` or
+`mixed`, which admit a `secret`, so the written argument is checked: both operands of `assertSame`,
+`assertEquals`, `assertEqualsDeep`, `assertNotSame`, `assertNotEquals` and the four ordering members,
+the subject of `assertNull` and `assertMatchesInline`, the needle of `assertContains`, and the `with`
+option of `assertCalled`. `assertNotNull` and `assertCount` print no value and take one.
+
 The log sink is the opposite default from `tainted`, which a log takes freely
 (`rule:security/log-is-not-a-sink`). `Core\Log::write`'s `fields` bag is `array<string, mixed>` on
 purpose, so no parameter type can refuse a `secret` inside it. The argument's own type is read
