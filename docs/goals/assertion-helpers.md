@@ -402,29 +402,43 @@ session builds once all end.
 
 ### State
 
-Stages 1 to 5 are done. The twelve `Core\Test` members and `Core\Test\Response::html` are in
-`crates/nvs-stdlib/src/test.rs`. `find`, `findAll` and `textContent` are in
-`crates/nvs-stdlib/src/xml.rs`, over the parser and the walk in `crates/nvs-stdlib/src/xml/selector.rs`.
-The check of a literal selector is `Grammar::Selector` in `crates/nvs-types/src/intrinsics.rs`, and its
-two tests are in `crates/nvs-types/tests/intrinsics.rs`. Every new member has its card.
+Stages 1 to 5 are done. The members are in `crates/nvs-stdlib/src/test.rs` and `xml.rs`, and the
+selector parser is in `crates/nvs-stdlib/src/xml/selector.rs`.
 
-The two failures of nightly run `50262283050` need nothing here. Four commits after that nightly's
-commit changed `start_cost.rs`, and `4e44743ab8` set the bound that was red on Windows. The macOS step
-is in `release-backlog`.
+Stage 6 is open. The gate's first `looper verify` was red at its `test` step, in 13 test binaries. Every
+failure it named has a fix in the tree, and no test was deleted. `cargo clippy --all-targets -- -D
+warnings` is green over the fixes, except for a comment and a blank line edited after it. The six new
+conformance cases pass on the binary built before the fixes. **The 13 binaries were not run again.**
+
+The fixes, where one could still be red:
+
+- `crates/nvs-ext/tests/spreadsheet.rs`, `spreadsheet_read.rs` and `spreadsheet_hostile.rs` pass
+  `maxStreamed`. Every test there failed at the open, so a later assertion in one was never reached.
+- `crates/nvs-runtime/tests/manifest_policy.rs` asks a workspace for a patch row only when its own
+  `Cargo.lock` resolves that crate. `extensions/spreadsheet` resolves none of the five.
+- The pinned lists have their new rows: `added_slot.rs`, `ext_world.rs`, `capability.rs`,
+  `taint_signatures.rs`, `core_lib.rs`, `lower/tests.rs` and the layout count in `check_command.rs`.
+- `compress.rs`'s tests pass the level argument. `zip/write.rs` names `capability::File`.
+- `impact-data-literals.txt` has the climbing literal of `zip/write.rs`.
+
+The two failures of nightly run `50262283050` need nothing here. On Windows it was `start_cost`'s cold
+code call, whose bound `4e44743ab8` set after that nightly's commit. On macOS it was `zero_growth`'s
+`every_request_kind_grows_nothing`, whose cause is not known. It is in `release-backlog`.
 
 ### Next
 
-Stage 6, the gate stage. Run the check the pack names. `bun nv proofs --gate --goal assertion-helpers`
-is green, and so are the parts `stale`, `changes`, `review`, `questions`, `snippets`, `structure`,
-`code` and `prose` of `bun nv site --check`. The snippets that need Docker were skipped.
+Stage 6: run `looper verify` again, as the gate's second run. The first run ended at step 18 of 23, so
+the conformance cases, the proofs, the benches and the `nvs test` runs behind that step have not run
+once. A red there can be new and not a fault of the fixes. Then run `bun nv verify --doc`,
+`bun nv ci --check` and `bun nv close --goal assertion-helpers`.
 
 No test is expected red. If one is, look here first:
 
-1. The tests of `apps/` and `packages/rest` were rewritten and type-checked, and not run. A text member
+1. The fixes above.
+2. The tests of `apps/` and `packages/rest` were rewritten and type-checked, and not run. A text member
    fails on an empty `$needle`, where `Core\Str::contains` returned `true`.
-2. The CLI's tests that run `crates/nvs-cli/tests/fixtures/reach/` and `fixtures/runner/`
-   (`test_reach.rs` and the runner's) were not run after their fixtures changed.
-3. The cards of `test.rs` and `xml.rs` changed, so a test that pins their text can be red.
+3. The perf figures and proofs of `Core\Compress::compress`: the formatter changed the quotes in its
+   first example. `bun nv proofs --gate --goal assertion-helpers` was not run after that.
 
 The 13 conformance cases the rewrite edited pass. These calls keep the old form: a compound
 condition, a plain `==`, a `mixed` subject under `assertSame(x, false)`, the rejection cases, the
