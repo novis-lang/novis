@@ -4,6 +4,36 @@
       "kind": "changed",
       "breaking": true,
       "features": [
+        "Core\\Zip::entries",
+        "Core\\Zip::read",
+        "Core\\Zip::stream",
+        "Core\\Zip::extract"
+      ],
+      "text": "`Core\\Zip` throws a `ParseError` for an archive with a name such as `a//b.txt` or `./a.txt`, or one with a control character. Before, `entries` returned such a name. `extract` could then write some files and fail with an `IOError`.",
+      "instead": "Create the archive again with plain names, such as `a/b.txt`. `Core\\Zip::createForFile` writes only names that `Core\\Zip` can read."
+    },
+    {
+      "kind": "faster",
+      "breaking": false,
+      "features": [
+        "lang:expressions/arrays-in-expressions"
+      ],
+      "text": "`unset($grid[\"a\"][\"b\"])` removes the element without a copy of the inner array. Before, each call copied the whole inner array, so a loop that removed many elements was slow and used a lot of memory."
+    },
+
+    {
+      "kind": "fixed",
+      "breaking": false,
+      "features": [
+        "Core\\Xml\\Node::find",
+        "Core\\Xml\\Node::findAll"
+      ],
+      "text": "The error for a selector with a character that is not allowed shows the character as you wrote it. Before, one `\\` was shown as two."
+    },
+    {
+      "kind": "changed",
+      "breaking": true,
+      "features": [
         "lang:testing/assertions",
         "lang:types/qualifiers-tainted-and-secret",
         "Core\\Test::assertSame",
