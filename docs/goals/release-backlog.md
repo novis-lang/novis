@@ -114,10 +114,10 @@ session goes on from there.
 **Split:** none, one session. Both run in WSL with `bun nv linux-test`, since the first red is
 Linux-only.
 
-- [ ] `crates/nvs-cli/src/serve.rs:5750`: the host pages of one waiting request, read frame by frame
+- [x] `crates/nvs-cli/src/serve.rs:5750`: the host pages of one waiting request, read frame by frame
   on Linux. The cause of the readings above 11 pages is named in the test's comment and fixed, or
   proved to be a page crossing per § *A red is fixed at its cause*.
-- [ ] `docs/agent/playbook.md:1209`: the bullet says what was found, or is deleted if the fix removes
+- [x] `docs/agent/playbook.md:1209`: the bullet says what was found, or is deleted if the fix removes
   the trap.
 - [ ] `crates/nvs-cli/tests/registry_build.rs:1346`: what the reply waits on under a whole-tree load
   is found and fixed. The test runs ten times by name under `bun nv verify` load, every run under
@@ -132,51 +132,39 @@ Linux-only.
 
 ### State
 
-Stage 2 is measured, with no code yet. Nightly run `50262283050`'s two reds need no work now.
+Stage 2's first two items are done, in `4e938f5d80`: 32 waiting requests add 374 host pages in WSL,
+380 before, and the bound stays 12. The third item is open: the 30 s reply was not reproduced, so its
+cause is not found. Every probe is out of the tree. Its line, `registry_build.rs:1346`, is in
+`Browser::exchange`, so the slow reply can be any browser request of the test. Ruled out:
 
-**The host-stack red has a found cause, read in WSL with probes since removed.** The test reads
-`(720 - 340) / 32 = 11.875` host pages, so it passes by 4 pages in all. Two things make it:
+- The write lock: 130 s of advisories, across two full minutes, waited at most 72 ms for it.
+- The webhooks: the test's channel has no row in `webhooks`, so no message is sent.
+- The scheduled scripts: a cold compile runs on the blocking pool, not on the request's core.
 
-- A connection's deepest byte goes from 28,360 (7 pages) idle to 74,632 (19 pages) waiting. The
-  deepest frames are `Isolate::start` (62,873), `Ctx::new`, `Ctx::sharing`, then `TraceContext::started`
-  and the debug build's `set_memory_limit`. Page 19 starts at 73,728, so it is crossed by 904 bytes.
-- Three of the 32 stacks reach about 82,700, which is 21 pages. Their trace-id draw refilled the
-  thread's ChaCha generator, whose `#[inline]` code is compiled unoptimised into our crate. That is
-  6 pages more, and CI's red reading was `358 = 11 * 32 + 6`. That match is arithmetic, not a CI probe.
+48 runs with `bun nv copies`, at 8 and 16 copies, were green. The slowest request was
+`POST /api/tokens`: 1,842 ms, mean 242 ms. 1,740 ms of it was `nvs registry index sign`, the first
+child process that server starts. So a reply waits on a child process, and what could make one take
+over 30 s is not known. No run was made beside a whole-tree verify, where the red was seen.
 
-The draw is wasted for a served request: `nvs_server::trace::take` decides the trace at the door, and
-`Ctx::set_inbound` writes it over the one `Ctx::isolate` drew.
-
-**The registry reply's cause is narrowed, not proved.** On an idle Windows machine the advisory reply
-takes 69 ms, its child processes included, and the others 4 to 96 ms. `hooks.invalid` fails to resolve
-in 10 to 66 ms, so DNS is not it. With requests sent for 130 s, the advisory reply stayed under 190 ms
-until the second full minute, then took up to 2,017 ms until the run ended. `/api/signup/work` stayed
-under 30 ms. The `webhooks` and `backup` jobs start each full minute and write the same SQLite file.
-The run had left many webhook messages due for `Webhooks::retry` by then. So the suspect is the wait
-for the write lock, which `wall_time = "10m"` lets go past 30 s. The test was not run under load.
-
-No test is expected to go red. `bun nv site --check review` is red on
-`website/src/data/changes.json` until stage 3 does the newcomer review of its first entry.
+Nightly `50262283050` needs no work now: its Windows red is `start_cost`'s cold code call, whose count
+`4e44743ab8` changed later, and its macOS red is in the backlog. No test is expected to go red.
+`bun nv site --check review` is red on `website/src/data/changes.json` until stage 3's review.
 
 ### Next
 
-Stage 2, in this order:
+Stage 2's third item, its last session:
 
-- Remove the wasted draw. Give `Ctx::sharing` (`crates/nvs-runtime/src/ctx/wiring.rs:260`) the trace
-  as an argument. `Ctx::new` and `Ctx::child` (`ctx/isolate.rs:486`) pass `TraceContext::started()`.
-  Add a form of `Ctx::isolate` (`ctx/isolate.rs:669`) that takes a trace, and call it in
-  `Isolate::start` (`crates/nvs-host/src/isolate.rs:820`) when the `Inbound` has one. Keep the
-  comment's order: the ids are drawn before `memory_base` is read.
-- In the test's handler (`crates/nvs-cli/src/serve.rs:5750`), call `nvs_server::trace::take` on the
-  `Inbound`, as `serve.rs:1495` does. Print the readings once with `bun nv linux-test --bin nvs
-  a_waiting_request_holds_its_connection -- --nocapture` (about 40 s warm). Expect 6 pages fewer.
-- The 904 bytes are still a crossing. Try the debug `set_memory_limit` call outside `sharing`'s frame,
-  read again, then write the cause and the margin in `REQUEST_HOST_STACK_PAGES`' comment. Rewrite or
-  delete the bullet in `docs/agent/playbook.md` that starts "A debug stack-page bound fails".
-- The registry reply: log what one advisory reply waits on while `Webhooks::retry` runs. Start at
-  `set_busy_timeout` (`crates/nvs-db/src/sqlite.rs:2661`), since SQLite's busy handler polls and is
-  not fair, and at `Index::run` (`apps/registry/src/Index.nvs:71`), which keeps the write lock across
-  three child processes. Then fix it, and run the test ten times by name under load.
+- Time one child process from inside `Core\Process::run`: the spawn, the first byte of output, the
+  end of both pipes and the exit. `NvsLog::sign` (`apps/registry/src/NvsLog.nvs`) is the first call.
+  Run `bun nv copies --test registry_build -n 16 -r 2 -- an_advisory_confirmed` and read which part
+  the 1.7 s is in. A green copy's output is deleted, so write the times under `.agent-tmp/`.
+- Check whether a child can keep a pipe open that another child inherited. Five servers of this test
+  binary start children at once, and a reply would then wait for a child that is not its own. This
+  is a guess from the shape of the wait, and nothing measured shows it.
+- Run the test ten times by name beside a `bun nv verify`, as the item says. Check the free memory
+  first: it was 3 GB while WSL compiled and another project's program ran.
+- If the 30 s does not come back, write that into `### Backlog` with the figures above, and go on to
+  stage 3, as § *What stops it* says.
 
 ### Backlog
 
