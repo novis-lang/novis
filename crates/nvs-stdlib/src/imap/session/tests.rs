@@ -167,6 +167,11 @@ fn converse(fake: &Fake, socket: &std::net::TcpStream, heard: &mut Heard) {
         let expected = format!("N{} ", heard.commands.len() + 1);
         if !read.starts_with(&expected) {
             heard.commands.push(UNTAGGED.to_owned());
+            // A close with bytes unread is a reset, which can discard the greeting before the
+            // client reads it. So the fake ends its side and reads until the client closes.
+            drop(socket.shutdown(std::net::Shutdown::Write));
+            let mut unread = socket;
+            drop(unread.read_to_end(&mut Vec::new()));
             return;
         }
         heard.commands.push(read.clone());
