@@ -6,7 +6,10 @@ subclass's `compareTo` to an ancestor's.
 The static types are not the whole check. Two operands typed `Comparable`, or typed at a class that is
 not `final`, may hold instances of different classes, and `compareTo` would then read the other
 operand as a class it is not. So the ordering compares the two run-time classes first and throws a
-`LogicError` when they differ, before `compareTo` runs. A direct `$a->compareTo($b)` call that
+`LogicError` when they differ, before `compareTo` runs. Every `Core` member that calls `compareTo`
+does the same: those that read the natural order (`rule:classes/comparable`), and
+`Core\Test::assertEquals`, `assertNotEquals` and `assertCalled`. A sort over several classes takes a
+`comparator`. A direct `$a->compareTo($b)` call that
 resolves to `Comparable::compareTo` itself, through `Comparable` or an interface that extends it, runs
 the same check. A call through a class needs none, since the argument is already that class's type.
 That costs one class comparison per object ordering or call through `Comparable`. A static refusal

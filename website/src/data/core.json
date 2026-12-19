@@ -1642,11 +1642,15 @@
                 "descHtml": "Keeps the key of each entry. By default, the result has new keys from <code>&quot;0&quot;</code>."
               }
             ],
-            "returnHtml": "The sorted entries. A natural order exists only between two numbers, two strings (compared byte by byte), two bools or two nulls. <code>&quot;10&quot;</code> sorts before <code>&quot;9&quot;</code>.",
+            "returnHtml": "The sorted entries. Two numbers, two strings, two bools and two nulls have a natural order. Strings are compared byte by byte, so <code>&quot;10&quot;</code> sorts before <code>&quot;9&quot;</code>. Two objects of the same class are compared with <code>Comparable::compareTo</code>.",
             "errors": [
               {
+                "error": "LogicError",
+                "descHtml": "Two entries are objects of different classes and no <code>comparator</code> was given. A class and its subclass are different classes."
+              },
+              {
                 "error": "RuntimeError",
-                "descHtml": "Two entries have no natural order and no <code>comparator</code> was given. An <code>int</code> and a <code>string</code> have no natural order, and neither does any object. The error is also thrown when the comparator returns <code>NaN</code>."
+                "descHtml": "Two entries have no natural order and no <code>comparator</code> was given. Examples are an <code>int</code> and a <code>string</code>, or objects of a class without <code>Comparable</code>. The error is also thrown when the comparator returns <code>NaN</code>."
               }
             ]
           },
@@ -2417,8 +2421,12 @@
             "returnHtml": "The smallest value, the first of equals; <code>null</code> for the empty array. Two strings compare bytewise, so <code>min([&quot;1e2&quot;, &quot;50&quot;])</code> is <code>&quot;1e2&quot;</code>.",
             "errors": [
               {
+                "error": "LogicError",
+                "descHtml": "Two entries are objects of different classes. A class and its subclass are different classes."
+              },
+              {
                 "error": "RuntimeError",
-                "descHtml": "Two entries have no natural order, such as an <code>int</code> and a <code>string</code>, or any object."
+                "descHtml": "Two entries have no natural order. Examples are an <code>int</code> and a <code>string</code>, or objects of a class without <code>Comparable</code>."
               }
             ]
           },
@@ -2456,8 +2464,12 @@
             "returnHtml": "The largest value, the first of equals; <code>null</code> for the empty array. Two strings compare bytewise, so <code>max([&quot;1e2&quot;, &quot;50&quot;])</code> is <code>&quot;50&quot;</code>.",
             "errors": [
               {
+                "error": "LogicError",
+                "descHtml": "Two entries are objects of different classes. A class and its subclass are different classes."
+              },
+              {
                 "error": "RuntimeError",
-                "descHtml": "Two entries have no natural order, such as an <code>int</code> and a <code>string</code>, or any object."
+                "descHtml": "Two entries have no natural order. Examples are an <code>int</code> and a <code>string</code>, or objects of a class without <code>Comparable</code>."
               }
             ]
           },
@@ -14157,6 +14169,10 @@
             "returnHtml": "Nothing. If the comparator throws an error, <code>push</code> throws the same error.",
             "errors": [
               {
+                "error": "LogicError",
+                "descHtml": "<code>$value</code> and another element are objects of different classes, and the heap has no comparator. A class and its subclass are different classes."
+              },
+              {
                 "error": "RuntimeError",
                 "descHtml": "The heap cannot compare <code>$value</code> with another element. There is no comparator or <code>compareTo</code>, and the two values have no natural order. Two numbers, two strings, two bools or two nulls have one. It also throws when the comparator returns <code>NaN</code>."
               }
@@ -14204,6 +14220,10 @@
             "shortHtml": "Removes the smallest element in the heap's order and returns it, in O(log n).",
             "returnHtml": "The element that was first. The next element becomes first. If the comparator throws an error, <code>pop</code> throws the same error.",
             "errors": [
+              {
+                "error": "LogicError",
+                "descHtml": "Sorting the other elements compares two objects of different classes, and the heap has no comparator."
+              },
               {
                 "error": "RuntimeError",
                 "descHtml": "The heap is empty. It also throws when sorting the other elements meets two values with no natural order, or a comparator that returns <code>NaN</code>."
@@ -27994,8 +28014,12 @@
             "returnHtml": "The smaller value. When the two are equal, the result is <code>$a</code>. <code>NaN</code> is smaller than every other <code>float</code>.",
             "errors": [
               {
+                "error": "LogicError",
+                "descHtml": "The two values are objects of different classes. A class and its subclass are different classes."
+              },
+              {
                 "error": "RuntimeError",
-                "descHtml": "When the two values cannot be compared: an object, an array, or two values of different kinds."
+                "descHtml": "The two values cannot be compared. Examples are two arrays, an <code>int</code> and a <code>string</code>, or two objects of a class without <code>Comparable</code>."
               }
             ]
           },
@@ -28045,8 +28069,12 @@
             "returnHtml": "The larger value. When the two are equal, the result is <code>$a</code>. <code>NaN</code> is smaller than every other <code>float</code>.",
             "errors": [
               {
+                "error": "LogicError",
+                "descHtml": "The two values are objects of different classes. A class and its subclass are different classes."
+              },
+              {
                 "error": "RuntimeError",
-                "descHtml": "When the two values cannot be compared: an object, an array, or two values of different kinds."
+                "descHtml": "The two values cannot be compared. Examples are two arrays, an <code>int</code> and a <code>string</code>, or two objects of a class without <code>Comparable</code>."
               }
             ]
           },
@@ -28107,6 +28135,10 @@
             ],
             "returnHtml": "<code>$low</code> when <code>$n</code> is below it, <code>$high</code> when <code>$n</code> is above it, and <code>$n</code> itself otherwise. Both ends are inside the range.",
             "errors": [
+              {
+                "error": "LogicError",
+                "descHtml": "Two of the values are objects of different classes. A class and its subclass are different classes."
+              },
               {
                 "error": "RuntimeError",
                 "descHtml": "When <code>$low</code> is above <code>$high</code>. Also when two of the values cannot be compared: an object without <code>compareTo</code>, an array, or a number and a string."
@@ -51590,8 +51622,12 @@
                 "descHtml": "The two values are not equal. The failure is recorded before it is thrown, so a <code>catch</code> does not remove it from the test's result."
               },
               {
+                "error": "LogicError",
+                "descHtml": "The two values are objects of different classes."
+              },
+              {
                 "error": "RuntimeError",
-                "descHtml": "Both are objects and <code>$actual</code>'s class declares no <code>compareTo</code>."
+                "descHtml": "Both are objects of the same class, and the class has no <code>compareTo</code> method."
               }
             ]
           },
@@ -51778,8 +51814,12 @@
                 "descHtml": "The two values are equal. The failure is recorded before it is thrown, so a <code>catch</code> does not remove it from the test's result."
               },
               {
+                "error": "LogicError",
+                "descHtml": "The two values are objects of different classes."
+              },
+              {
                 "error": "RuntimeError",
-                "descHtml": "Both are objects and <code>$actual</code>'s class declares no <code>compareTo</code>."
+                "descHtml": "Both are objects of the same class, and the class has no <code>compareTo</code> method."
               }
             ]
           },
@@ -53695,7 +53735,7 @@
               },
               {
                 "error": "LogicError",
-                "descHtml": "<code>$double</code> is an ordinary object. <code>Core\\Test::double</code> or <code>Core\\Test::partial</code> did not create it, so it has no record of calls."
+                "descHtml": "<code>$double</code> is an ordinary object. <code>Core\\Test::double</code> or <code>Core\\Test::partial</code> did not create it, so it has no record of calls. The error is also thrown when <code>with</code> compares two objects of different classes."
               }
             ]
           },

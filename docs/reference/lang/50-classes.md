@@ -3703,6 +3703,11 @@ when both classes implement `Comparable`. This includes a subclass and its paren
 compared with a number is `E0411` too. So is a value of a type such as `?Version`, which can be
 `null`.
 
+Sometimes the compiler does not know the class of an object, for example when its type is
+`Comparable`. Then Novis checks the two classes when the program runs. If they are different, the
+comparison throws a `LogicError`. `Core\Arr::sort`, `Core\Arr::min`, `Core\Math::min` and
+`Core\Heap` do the same. To sort objects of different classes, give `Core\Arr::sort` a `comparator`.
+
 Each operator calls `compareTo` once. If `compareTo` throws an error, the comparison throws that
 error.
 

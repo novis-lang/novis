@@ -18222,6 +18222,11 @@ when both classes implement `Comparable`. This includes a subclass and its paren
 compared with a number is `E0411` too. So is a value of a type such as `?Version`, which can be
 `null`.
 
+Sometimes the compiler does not know the class of an object, for example when its type is
+`Comparable`. Then Novis checks the two classes when the program runs. If they are different, the
+comparison throws a `LogicError`. `Core\Arr::sort`, `Core\Arr::min`, `Core\Math::min` and
+`Core\Heap` do the same. To sort objects of different classes, give `Core\Arr::sort` a `comparator`.
+
 Each operator calls `compareTo` once. If `compareTo` throws an error, the comparison throws that
 error.
 
@@ -36306,9 +36311,9 @@ Returns the entries in order. The sort is stable, so equal entries keep their or
 | `{ comparator: … }` | `callable` (default `null`) | Called as `($a, $b)` on two values, or on two results of `by`. It returns a negative number, zero or a positive number. It replaces the natural order. |
 | `{ preserveKeys: … }` | `bool` (default `false`) | Keeps the key of each entry. By default, the result has new keys from `"0"`. |
 
-**Returns** `array<T>` — The sorted entries. A natural order exists only between two numbers, two strings (compared byte by byte), two bools or two nulls. `"10"` sorts before `"9"`.
+**Returns** `array<T>` — The sorted entries. Two numbers, two strings, two bools and two nulls have a natural order. Strings are compared byte by byte, so `"10"` sorts before `"9"`. Two objects of the same class are compared with `Comparable::compareTo`.
 
-**Throws** `RuntimeError` — Two entries have no natural order and no `comparator` was given. An `int` and a `string` have no natural order, and neither does any object. The error is also thrown when the comparator returns `NaN`.
+**Throws** `LogicError` — Two entries are objects of different classes and no `comparator` was given. A class and its subclass are different classes.; `RuntimeError` — Two entries have no natural order and no `comparator` was given. Examples are an `int` and a `string`, or objects of a class without `Comparable`. The error is also thrown when the comparator returns `NaN`.
 
 <a id="core-core-arr-sortbykey"></a>
 #### `Core\Arr::sortByKey`
@@ -36570,7 +36575,7 @@ Returns the smallest entry. Entries are compared in the order `sort` uses withou
 
 **Returns** `?T` — The smallest value, the first of equals; `null` for the empty array. Two strings compare bytewise, so `min(["1e2", "50"])` is `"1e2"`.
 
-**Throws** `RuntimeError` — Two entries have no natural order, such as an `int` and a `string`, or any object.
+**Throws** `LogicError` — Two entries are objects of different classes. A class and its subclass are different classes.; `RuntimeError` — Two entries have no natural order. Examples are an `int` and a `string`, or objects of a class without `Comparable`.
 
 <a id="core-core-arr-max"></a>
 #### `Core\Arr::max`
@@ -36587,7 +36592,7 @@ Returns the largest entry. Entries are compared in the order `sort` uses without
 
 **Returns** `?T` — The largest value, the first of equals; `null` for the empty array. Two strings compare bytewise, so `max(["1e2", "50"])` is `"50"`.
 
-**Throws** `RuntimeError` — Two entries have no natural order, such as an `int` and a `string`, or any object.
+**Throws** `LogicError` — Two entries are objects of different classes. A class and its subclass are different classes.; `RuntimeError` — Two entries have no natural order. Examples are an `int` and a `string`, or objects of a class without `Comparable`.
 
 <a id="core-core-arr-sum"></a>
 #### `Core\Arr::sum`
@@ -36900,7 +36905,7 @@ Returns the smaller of two values. For the smallest value in an array, use `Core
 
 **Returns** `T` — The smaller value. When the two are equal, the result is `$a`. `NaN` is smaller than every other `float`.
 
-**Throws** `RuntimeError` — When the two values cannot be compared: an object, an array, or two values of different kinds.
+**Throws** `LogicError` — The two values are objects of different classes. A class and its subclass are different classes.; `RuntimeError` — The two values cannot be compared. Examples are two arrays, an `int` and a `string`, or two objects of a class without `Comparable`.
 
 <a id="core-core-math-max"></a>
 #### `Core\Math::max`
@@ -36918,7 +36923,7 @@ Returns the larger of two values. For the largest value in an array, use `Core\A
 
 **Returns** `T` — The larger value. When the two are equal, the result is `$a`. `NaN` is smaller than every other `float`.
 
-**Throws** `RuntimeError` — When the two values cannot be compared: an object, an array, or two values of different kinds.
+**Throws** `LogicError` — The two values are objects of different classes. A class and its subclass are different classes.; `RuntimeError` — The two values cannot be compared. Examples are two arrays, an `int` and a `string`, or two objects of a class without `Comparable`.
 
 <a id="core-core-math-clamp"></a>
 #### `Core\Math::clamp`
@@ -36937,7 +36942,7 @@ Keeps `$n` between `$low` and `$high`.
 
 **Returns** `T` — `$low` when `$n` is below it, `$high` when `$n` is above it, and `$n` itself otherwise. Both ends are inside the range.
 
-**Throws** `RuntimeError` — When `$low` is above `$high`. Also when two of the values cannot be compared: an object without `compareTo`, an array, or a number and a string.
+**Throws** `LogicError` — Two of the values are objects of different classes. A class and its subclass are different classes.; `RuntimeError` — When `$low` is above `$high`. Also when two of the values cannot be compared: an object without `compareTo`, an array, or a number and a string.
 
 <a id="core-core-math-ceil"></a>
 #### `Core\Math::ceil`
@@ -43446,7 +43451,7 @@ Adds `$value` to the heap in O(log n). The heap keeps duplicates, because it is 
 
 **Returns** `void` — Nothing. If the comparator throws an error, `push` throws the same error.
 
-**Throws** `RuntimeError` — The heap cannot compare `$value` with another element. There is no comparator or `compareTo`, and the two values have no natural order. Two numbers, two strings, two bools or two nulls have one. It also throws when the comparator returns `NaN`.
+**Throws** `LogicError` — `$value` and another element are objects of different classes, and the heap has no comparator. A class and its subclass are different classes.; `RuntimeError` — The heap cannot compare `$value` with another element. There is no comparator or `compareTo`, and the two values have no natural order. Two numbers, two strings, two bools or two nulls have one. It also throws when the comparator returns `NaN`.
 
 <a id="core-core-heap-peek"></a>
 #### `Core\Heap->peek`
@@ -43472,7 +43477,7 @@ Removes the smallest element in the heap's order and returns it, in O(log n).
 
 **Returns** `T` — The element that was first. The next element becomes first. If the comparator throws an error, `pop` throws the same error.
 
-**Throws** `RuntimeError` — The heap is empty. It also throws when sorting the other elements meets two values with no natural order, or a comparator that returns `NaN`.
+**Throws** `LogicError` — Sorting the other elements compares two objects of different classes, and the heap has no comparator.; `RuntimeError` — The heap is empty. It also throws when sorting the other elements meets two values with no natural order, or a comparator that returns `NaN`.
 
 <a id="core-core-heap-count"></a>
 #### `Core\Heap->count`
@@ -45796,7 +45801,7 @@ Asserts that `$actual` equals `$expected`. Two objects are compared with `Compar
 
 **Returns** `void` — Nothing. The check is recorded as passed.
 
-**Throws** `Core\Test\Failure` — The two values are not equal. The failure is recorded before it is thrown, so a `catch` does not remove it from the test's result.; `RuntimeError` — Both are objects and `$actual`'s class declares no `compareTo`.
+**Throws** `Core\Test\Failure` — The two values are not equal. The failure is recorded before it is thrown, so a `catch` does not remove it from the test's result.; `LogicError` — The two values are objects of different classes.; `RuntimeError` — Both are objects of the same class, and the class has no `compareTo` method.
 
 <a id="core-core-test-assertequalsdeep"></a>
 #### `Core\Test::assertEqualsDeep`
@@ -45853,7 +45858,7 @@ Checks that `$actual` does not equal `$expected`. It fails when `assertEquals` w
 
 **Returns** `void` — Nothing. The check is recorded as passed.
 
-**Throws** `Core\Test\Failure` — The two values are equal. The failure is recorded before it is thrown, so a `catch` does not remove it from the test's result.; `RuntimeError` — Both are objects and `$actual`'s class declares no `compareTo`.
+**Throws** `Core\Test\Failure` — The two values are equal. The failure is recorded before it is thrown, so a `catch` does not remove it from the test's result.; `LogicError` — The two values are objects of different classes.; `RuntimeError` — Both are objects of the same class, and the class has no `compareTo` method.
 
 <a id="core-core-test-assertgreaterthan"></a>
 #### `Core\Test::assertGreaterThan`
@@ -46502,7 +46507,7 @@ Checks that `$method` was called on `$double`. The check runs after your code, o
 
 **Returns** `void` — Nothing. The call throws an error if the method was not called, or was called a different number of times or with different arguments.
 
-**Throws** `Core\Test\Failure` — The record does not contain the call that the options describe. The message names the method, what you expected, and every call in the record.; `LogicError` — `$double` is an ordinary object. `Core\Test::double` or `Core\Test::partial` did not create it, so it has no record of calls.
+**Throws** `Core\Test\Failure` — The record does not contain the call that the options describe. The message names the method, what you expected, and every call in the record.; `LogicError` — `$double` is an ordinary object. `Core\Test::double` or `Core\Test::partial` did not create it, so it has no record of calls. The error is also thrown when `with` compares two objects of different classes.
 
 <a id="core-core-test-assertnevercalled"></a>
 #### `Core\Test::assertNeverCalled`

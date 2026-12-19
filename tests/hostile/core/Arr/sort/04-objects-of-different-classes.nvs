@@ -1,0 +1,91 @@
+<?nvs
+// Attack: a list contains objects of different classes. Sorting it could make `compareTo`
+// read a text property as a number. Each step should throw an error before `compareTo` runs.
+
+class Price implements Comparable
+{
+    public function constructor(public int $cents)
+    {}
+
+    public function compareTo(Price $other): int
+    {
+        echo "BAD: Price::compareTo ran\n";
+        return $this->cents <=> $other->cents;
+    }
+}
+
+// This class has one more property than its parent class.
+class SalePrice extends Price
+{
+    public function constructor(int $cents, public string $reason)
+    {
+        parent::constructor($cents);
+    }
+}
+
+final class Label implements Comparable
+{
+    public function constructor(public string $text)
+    {}
+
+    public function compareTo(self $other): int
+    {
+        echo "BAD: Label::compareTo ran\n";
+        return Core\Str::compare($this->text, $other->text);
+    }
+}
+
+final class Number implements Comparable
+{
+    public function constructor(public int $n)
+    {}
+
+    public function compareTo(self $other): int
+    {
+        return $this->n <=> $other->n;
+    }
+}
+
+final class Attempt
+{
+    // Sorts one list and prints the error.
+    public static function sort(string $name, array<Comparable> $list): void
+    {
+        try {
+            Core\Arr::sort($list);
+            echo $name, ": sorted\n";
+        } catch (Throwable $error) {
+            echo $name, ': ', $error->message, "\n";
+        }
+    }
+}
+
+// Step 1: a number property and a text property are in the same place, in both directions.
+Attempt::sort('price and label', [new Price(1), new Label('tea')]);
+Attempt::sort('label and price', [new Label('tea'), new Price(1)]);
+
+// Step 2: one class extends the other class.
+Attempt::sort('price and sale', [new Price(1), new SalePrice(2, 'summer')]);
+
+// Step 3: a class of the program is compared with a built-in class.
+Attempt::sort('label and duration', [new Label('tea'), 5s]);
+
+// Step 4: one label is the last of 20001 entries, so the sort is already running.
+array<Comparable> $long = [];
+int $i = 0;
+while ($i < 20000) {
+    $long[] = new Number(($i * 7919) % 20011);
+    $i = $i + 1;
+}
+$long[] = new Label('tea');
+Attempt::sort('one label', $long);
+
+// Step 5: `by` returns the objects of different classes.
+try {
+    Core\Arr::sort([1, 2], {
+        by: fn(int $n): Comparable => ($n == 1) ? new Price(1) : new Label('tea'),
+    });
+    echo "by: sorted\n";
+} catch (Throwable $error) {
+    echo 'by: ', $error->message, "\n";
+}

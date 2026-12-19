@@ -1,0 +1,90 @@
+--TEST--
+`Core\Arr::sort`, `min` and `max`, `Core\Math::min`, `max` and `clamp`, a `Core\Heap`, and `Core\Test::assertEquals`, `assertNotEquals` and `assertCalled` throw a `LogicError` for two objects of different classes before `compareTo` runs — `rule:classes/comparable-is-same-class-only`
+--FILE--
+<?nvs
+// covers: Core\Arr::sort, Core\Arr::min, Core\Arr::max, Core\Math::min, Core\Math::max, Core\Math::clamp
+// covers: Core\Heap::push, Core\Test::assertEquals, Core\Test::assertNotEquals, Core\Test::assertCalled
+// The two classes have a property of a different type in the same place.
+class Price implements Comparable {
+    public function constructor(public int $cents) {}
+
+    public function compareTo(Price $other): int {
+        echo "Price::compareTo ran\n";
+        return $this->cents <=> $other->cents;
+    }
+}
+
+class SalePrice extends Price {}
+
+final class Label implements Comparable {
+    public function constructor(public string $text) {}
+
+    public function compareTo(self $other): int {
+        echo "Label::compareTo ran\n";
+        return Core\Str::compare($this->text, $other->text);
+    }
+}
+
+interface Printer {
+    public function print(Comparable $what): int;
+}
+
+final class Attempt {
+    public static function of(callable $body): void {
+        try {
+            $body();
+            echo "no error\n";
+        } catch (LogicError $e) {
+            echo $e->message, "\n";
+        }
+    }
+}
+
+Comparable $price = new Price(1);
+Comparable $label = new Label("tea");
+Comparable $sale = new SalePrice(2);
+array<Comparable> $two = [$price, $label];
+array<Comparable> $swapped = [$label, $price];
+array<Comparable> $family = [$price, $sale];
+
+Attempt::of(fn() => Core\Arr::sort($two));
+Attempt::of(fn() => Core\Arr::sort($swapped));
+Attempt::of(fn() => Core\Arr::sort($family));
+Attempt::of(fn() => Core\Arr::min($two));
+Attempt::of(fn() => Core\Arr::max($two));
+Attempt::of(fn() => Core\Math::min($price, $label));
+Attempt::of(fn() => Core\Math::max($price, $label));
+Attempt::of(fn() => Core\Math::clamp($price, $price, $label));
+
+var $heap = new Core\Heap<Comparable>();
+$heap->push($price);
+Attempt::of(fn() => $heap->push($label));
+
+Attempt::of(fn() => Core\Test::assertEquals($price, $label));
+Attempt::of(fn() => Core\Test::assertEquals($price, $sale));
+Attempt::of(fn() => Core\Test::assertNotEquals($price, $label));
+
+Printer $printer = Core\Test::double<Printer>({ print: fn(Comparable $what): int => 1 });
+$printer->print($price);
+Attempt::of(fn() => Core\Test::assertCalled($printer, Printer::print, { with: [$label] }));
+
+// A comparator replaces `compareTo`, so it orders the two classes.
+array<Comparable> $sorted = Core\Arr::sort($two, {
+    comparator: fn(Comparable $a, Comparable $b): int => ($a is Price) ? 1 : -1,
+});
+echo ($sorted[0] is Label) ? "label first" : "price first", "\n";
+--EXPECT--
+`Core\Arr::sort` compares two objects of different classes. Both objects must have the same class.
+`Core\Arr::sort` compares two objects of different classes. Both objects must have the same class.
+`Core\Arr::sort` compares two objects of different classes. Both objects must have the same class.
+`Core\Arr::min` compares two objects of different classes. Both objects must have the same class.
+`Core\Arr::max` compares two objects of different classes. Both objects must have the same class.
+`Core\Math::min` compares two objects of different classes. Both objects must have the same class.
+`Core\Math::max` compares two objects of different classes. Both objects must have the same class.
+`Core\Math::clamp` compares two objects of different classes. Both objects must have the same class.
+`Core\Heap::push` compares two objects of different classes. Both objects must have the same class.
+`Core\Test::assertEquals` compares two objects of different classes. Both objects must have the same class.
+`Core\Test::assertEquals` compares two objects of different classes. Both objects must have the same class.
+`Core\Test::assertNotEquals` compares two objects of different classes. Both objects must have the same class.
+`Core\Test::assertEquals` compares two objects of different classes. Both objects must have the same class.
+label first

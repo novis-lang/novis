@@ -1,6 +1,27 @@
 {
   "entries": [
     {
+      "kind": "changed",
+      "breaking": true,
+      "features": [
+        "lang:classes/comparable",
+        "Comparable",
+        "Core\\Arr::sort",
+        "Core\\Arr::min",
+        "Core\\Arr::max",
+        "Core\\Math::min",
+        "Core\\Math::max",
+        "Core\\Math::clamp",
+        "Core\\Heap::push",
+        "Core\\Heap::pop",
+        "Core\\Test::assertEquals",
+        "Core\\Test::assertNotEquals",
+        "Core\\Test::assertCalled"
+      ],
+      "text": "`Core\\Arr::sort` and the other methods that call `compareTo` throw a `LogicError` when the two objects have different classes. A class and its subclass are different classes. Before, `compareTo` ran and could read a property of the wrong class.",
+      "instead": "To sort objects of different classes, give `Core\\Arr::sort` a `comparator`. A `Core\\Heap` takes one in `new Core\\Heap`."
+    },
+    {
       "kind": "fixed",
       "breaking": false,
       "features": [
@@ -605,14 +626,7 @@
       "hash": "d99dee509f84731c",
       "why": "The Rust code and tests now free each value through a handle. No result or error changed."
     },
-    "Core\\Arr::max": {
-      "hash": "d256198010db4fd3",
-      "why": "The Rust code and tests now free each value through a handle. No result or error changed."
-    },
-    "Core\\Arr::min": {
-      "hash": "d256198010db4fd3",
-      "why": "The Rust code and tests now free each value through a handle. No result or error changed."
-    },
+
     "Core\\Arr::overlay": {
       "hash": "e5d4576c8bcc5ce9",
       "why": "The Rust code and tests now free each value through a handle. No result or error changed."
@@ -625,10 +639,7 @@
       "hash": "9ef041facd2a1969",
       "why": "The Rust code and tests now free each value through a handle. No result or error changed."
     },
-    "Core\\Arr::sort": {
-      "hash": "83c30dfc52540ebd",
-      "why": "The Rust code and tests now free each value through a handle. No result or error changed."
-    },
+
     "Core\\Arr::sortByKey": {
       "hash": "abd50d61e7438a06",
       "why": "The Rust code and tests now free each value through a handle. No result or error changed."

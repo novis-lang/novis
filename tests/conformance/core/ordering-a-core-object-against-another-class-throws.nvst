@@ -1,5 +1,5 @@
 --TEST--
-A `Core` object and an object of another class have no natural order: a sort over `array<mixed>` holding both throws, and never calls the `Core` class's `compareTo` with the wrong class — `rule:core-api/core-classes-are-sealed`, `rule:classes/comparable`
+A sort over `array<mixed>` with a `Core` object and an object of another class throws a `LogicError`, and never calls the `Core` class's `compareTo` with the wrong class — `rule:core-api/core-classes-are-sealed`, `rule:classes/comparable-is-same-class-only`
 --FILE--
 <?nvs
 final class Score implements Comparable {
@@ -18,13 +18,13 @@ array<mixed> $mixed = [Core\BigInt::of(2), new Score(1)];
 try {
     Core\Arr::sort($mixed);
     echo "sorted\n";
-} catch (Throwable $e) {
-    echo Core\Str::startsWith($e->message, 'Core\Arr::sort has no natural order') ? "no order\n" : $e->message;
+} catch (LogicError $e) {
+    echo $e->message, "\n";
 }
 
 array<mixed> $same = [Core\BigInt::of(2), Core\BigInt::of(1)];
 Core\Arr::sort($same);
 echo "sorted the same class\n";
 --EXPECT--
-no order
+`Core\Arr::sort` compares two objects of different classes. Both objects must have the same class.
 sorted the same class

@@ -321,10 +321,10 @@
     "Core\\Arr::mapKeys": "39d02faa7d085dbf"
   },
   "docs/examples/core/Arr/max/about.md": {
-    "Core\\Arr::max": "f9077de43cd87cca"
+    "Core\\Arr::max": "4f8f7d0e233bf61f"
   },
   "docs/examples/core/Arr/min/about.md": {
-    "Core\\Arr::min": "eb58f29bfa97323c"
+    "Core\\Arr::min": "a3a1ab48037a5d9a"
   },
   "docs/examples/core/Arr/overlay/about.md": {
     "Core\\Arr::overlay": "7c3be25abd123441"
@@ -363,7 +363,7 @@
     "Core\\Arr::slice": "593b47e7334f2af7"
   },
   "docs/examples/core/Arr/sort/about.md": {
-    "Core\\Arr::sort": "a560bb62707ab424"
+    "Core\\Arr::sort": "31c0fcf933ba565e"
   },
   "docs/examples/core/Arr/sortByKey/about.md": {
     "Core\\Arr::sortByKey": "241806f165cd1cd4"
@@ -1143,10 +1143,10 @@
     "Core\\Heap::peek": "4d01a3b9f07b4fa8"
   },
   "docs/examples/core/Heap/pop/about.md": {
-    "Core\\Heap::pop": "fe08bca966220b8b"
+    "Core\\Heap::pop": "35a28376c9b93dbf"
   },
   "docs/examples/core/Heap/push/about.md": {
-    "Core\\Heap::push": "43b6b32541947d97"
+    "Core\\Heap::push": "35a0f548cc2a9ad0"
   },
   "docs/examples/core/Html/attributes/about.md": {
     "Core\\Html::attributes": "57bb7277fa7cd7d7"
@@ -2034,7 +2034,7 @@
     "Core\\Math::ceil": "0c68fbcde8b3de4a"
   },
   "docs/examples/core/Math/clamp/about.md": {
-    "Core\\Math::clamp": "391ab433c49709fe"
+    "Core\\Math::clamp": "7fe9199bd5cf5213"
   },
   "docs/examples/core/Math/cos/about.md": {
     "Core\\Math::cos": "8acb631480f974fe"
@@ -2076,10 +2076,10 @@
     "Core\\Math::log": "0518a2046d0dfbb7"
   },
   "docs/examples/core/Math/max/about.md": {
-    "Core\\Math::max": "02a69d4dbd399cdf"
+    "Core\\Math::max": "577ee4116e95614d"
   },
   "docs/examples/core/Math/min/about.md": {
-    "Core\\Math::min": "5a259fc85b996427"
+    "Core\\Math::min": "8e775bba07b80b4b"
   },
   "docs/examples/core/Math/quotient/about.md": {
     "Core\\Math::quotient": "ffc1f22edcde88b4"
@@ -3222,7 +3222,7 @@
     "Core\\Test::answerSocket": "f65cb439037211d8"
   },
   "docs/examples/core/Test/assertCalled/about.md": {
-    "Core\\Test::assertCalled": "68b9e9d711e3d053"
+    "Core\\Test::assertCalled": "6cbf6935e2c5fea4"
   },
   "docs/examples/core/Test/assertCompletes/about.md": {
     "Core\\Test::assertCompletes": "6c3d3a21ede12a1d"
@@ -3240,7 +3240,7 @@
     "Core\\Test::assertDoesNotThrow": "7775813b90b5893a"
   },
   "docs/examples/core/Test/assertEquals/about.md": {
-    "Core\\Test::assertEquals": "b02c1ed3d9976247"
+    "Core\\Test::assertEquals": "371deb61e7e2c8a4"
   },
   "docs/examples/core/Test/assertEqualsDeep/about.md": {
     "Core\\Test::assertEqualsDeep": "5d8bda2edf189802"
@@ -3273,7 +3273,7 @@
     "Core\\Test::assertNotContainsText": "e84a8c43b849e17b"
   },
   "docs/examples/core/Test/assertNotEquals/about.md": {
-    "Core\\Test::assertNotEquals": "fd2fc9ae1f98c803"
+    "Core\\Test::assertNotEquals": "d42dd65171a17f56"
   },
   "docs/examples/core/Test/assertNoText/about.md": {
     "Core\\Test::assertNoText": "150210eda43054cd"
@@ -4116,7 +4116,7 @@
     "lang:attributes/the-names-the-compiler-acts-on": "d182ff9202674c63"
   },
   "docs/examples/lang/classes/comparable/about.md": {
-    "lang:classes/comparable": "65c8d0b6763660b0"
+    "lang:classes/comparable": "be9e10e8f9f86883"
   },
   "docs/examples/lang/classes/constants-and-class/about.md": {
     "lang:classes/constants-and-class": "b0917314776ea259"
@@ -5756,10 +5756,10 @@
     "Core\\Arr::mapKeys": "4ce823240a9ddaa6"
   },
   "help:Core\\Arr::max": {
-    "Core\\Arr::max": "7c408a998776fd43"
+    "Core\\Arr::max": "da0fbbf10f2fab82"
   },
   "help:Core\\Arr::min": {
-    "Core\\Arr::min": "029b5cca21525f5a"
+    "Core\\Arr::min": "59210424c2bcb905"
   },
   "help:Core\\Arr::Order": {
     "Core\\Arr::Order": "c80ce094b32507ba"
@@ -5804,7 +5804,7 @@
     "Core\\Arr::slice": "593f93223d9082c2"
   },
   "help:Core\\Arr::sort": {
-    "Core\\Arr::sort": "b2e315ee94b8cc4f"
+    "Core\\Arr::sort": "6db36327f22bf951"
   },
   "help:Core\\Arr::sortByKey": {
     "Core\\Arr::sortByKey": "27f37ddcde1f8bce"
@@ -6659,7 +6659,7 @@
     "Core\\Heap::pop": "ec3d37cc1506ec00"
   },
   "help:Core\\Heap::push": {
-    "Core\\Heap::push": "ba4c3d67035c1e78"
+    "Core\\Heap::push": "427371984c643576"
   },
   "help:Core\\Html::attributes": {
     "Core\\Html::attributes": "5df2366742c1dd44"
@@ -7583,7 +7583,7 @@
     "Core\\Math::ceil": "728b5b09f31f929b"
   },
   "help:Core\\Math::clamp": {
-    "Core\\Math::clamp": "9cb3a7b3a513b9ca"
+    "Core\\Math::clamp": "da0fd3ba35605364"
   },
   "help:Core\\Math::cos": {
     "Core\\Math::cos": "18cfe1a5988f5814"
@@ -7625,10 +7625,10 @@
     "Core\\Math::log": "9e03a61b523d508f"
   },
   "help:Core\\Math::max": {
-    "Core\\Math::max": "d56474f6811e5c12"
+    "Core\\Math::max": "bf1cdd346bb6c708"
   },
   "help:Core\\Math::min": {
-    "Core\\Math::min": "ba30ac39cc91fa6d"
+    "Core\\Math::min": "a67df3bb78b3af04"
   },
   "help:Core\\Math::quotient": {
     "Core\\Math::quotient": "0d614de9db54ee9c"
@@ -8816,7 +8816,7 @@
     "Core\\Test::answerSocket": "3172d7fae60f43a1"
   },
   "help:Core\\Test::assertCalled": {
-    "Core\\Test::assertCalled": "76bec0b9ca57cf3d"
+    "Core\\Test::assertCalled": "afa401b791b7def1"
   },
   "help:Core\\Test::assertCompletes": {
     "Core\\Test::assertCompletes": "afea2d80ed3e06be"
@@ -8834,7 +8834,7 @@
     "Core\\Test::assertDoesNotThrow": "3fccaa221af3e67e"
   },
   "help:Core\\Test::assertEquals": {
-    "Core\\Test::assertEquals": "eafe4fd0b00c8406"
+    "Core\\Test::assertEquals": "a70b2129b097b40b"
   },
   "help:Core\\Test::assertEqualsDeep": {
     "Core\\Test::assertEqualsDeep": "8b40e4e0a39c910a"
@@ -8867,7 +8867,7 @@
     "Core\\Test::assertNotContainsText": "15a405c5ca61c845"
   },
   "help:Core\\Test::assertNotEquals": {
-    "Core\\Test::assertNotEquals": "85edc3f706fda34f"
+    "Core\\Test::assertNotEquals": "79014a65a71c6143"
   },
   "help:Core\\Test::assertNoText": {
     "Core\\Test::assertNoText": "b498ac591355bc97"
@@ -10867,7 +10867,7 @@
   },
   "syntax/classes/standard-interfaces.mdx": {
     "Comparable": "523b12d8f6179bfb",
-    "lang:classes/comparable": "930aac4adee213e9",
+    "lang:classes/comparable": "893826fb01ab6ad7",
     "lang:classes/parses": "62e0bdee031b24f6",
     "lang:classes/stringable": "33fdc04b0d92eee6",
     "Parses": "025b90ce877bab36",

@@ -4,6 +4,7 @@ is the result of your code, and the second is the expected value. Both must have
 Numbers, strings, `null` and arrays are equal when they are the same value. Two objects are equal
 when `compareTo` returns `0`, so the class must implement `Comparable`. An object without
 `compareTo` throws an error. Use `Core\Test::assertEqualsDeep` to compare its properties instead.
+Two objects of different classes throw a `LogicError`.
 
 When the values are different, the check throws a `Core\Test\Failure`. The message shows both
 values. The option `message` adds your own text in front of it.

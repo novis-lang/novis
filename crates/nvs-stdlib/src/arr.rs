@@ -1614,14 +1614,22 @@ const SORT_DOC: MethodDoc = MethodDoc {
             shape: &[],
         },
     ],
-    ret: "The sorted entries. A natural order exists only between two numbers, two strings \
-          (compared byte by byte), two bools or two nulls. `\"10\"` sorts before `\"9\"`.",
-    errors: &[ErrorDoc {
-        error: "RuntimeError",
-        desc: "Two entries have no natural order and no `comparator` was given. An `int` and a \
-               `string` have no natural order, and neither does any object. The error is also \
-               thrown when the comparator returns `NaN`.",
-    }],
+    ret: "The sorted entries. Two numbers, two strings, two bools and two nulls have a natural \
+          order. Strings are compared byte by byte, so `\"10\"` sorts before `\"9\"`. Two objects \
+          of the same class are compared with `Comparable::compareTo`.",
+    errors: &[
+        ErrorDoc {
+            error: "LogicError",
+            desc: "Two entries are objects of different classes and no `comparator` was given. A \
+                   class and its subclass are different classes.",
+        },
+        ErrorDoc {
+            error: "RuntimeError",
+            desc: "Two entries have no natural order and no `comparator` was given. Examples are \
+                   an `int` and a `string`, or objects of a class without `Comparable`. The \
+                   error is also thrown when the comparator returns `NaN`.",
+        },
+    ],
 };
 
 /// `Core\Arr::sortByKey`'s reference card — `rule:core-api/reference-card`.
@@ -2020,12 +2028,23 @@ const MIN_DOC: MethodDoc = MethodDoc {
     }],
     ret: "The smallest value, the first of equals; `null` for the empty array. Two strings \
           compare bytewise, so `min([\"1e2\", \"50\"])` is `\"1e2\"`.",
-    errors: &[ErrorDoc {
-        error: "RuntimeError",
-        desc: "Two entries have no natural order, such as an `int` and a `string`, or any \
-               object.",
-    }],
+    errors: UNORDERED_ERRORS,
 };
+
+/// The errors of `min` and `max`, which compare as `sort` does without a
+/// comparator.
+const UNORDERED_ERRORS: &[ErrorDoc] = &[
+    ErrorDoc {
+        error: "LogicError",
+        desc: "Two entries are objects of different classes. A class and its subclass are \
+               different classes.",
+    },
+    ErrorDoc {
+        error: "RuntimeError",
+        desc: "Two entries have no natural order. Examples are an `int` and a `string`, or \
+               objects of a class without `Comparable`.",
+    },
+];
 
 /// `Core\Arr::max`'s reference card — `rule:core-api/reference-card`.
 const MAX_DOC: MethodDoc = MethodDoc {
@@ -2038,11 +2057,7 @@ const MAX_DOC: MethodDoc = MethodDoc {
     }],
     ret: "The largest value, the first of equals; `null` for the empty array. Two strings \
           compare bytewise, so `max([\"1e2\", \"50\"])` is `\"50\"`.",
-    errors: &[ErrorDoc {
-        error: "RuntimeError",
-        desc: "Two entries have no natural order, such as an `int` and a `string`, or any \
-               object.",
-    }],
+    errors: UNORDERED_ERRORS,
 };
 
 /// `Core\Arr::sum`'s reference card — `rule:core-api/reference-card`.
@@ -5024,7 +5039,8 @@ nvs_runtime::nvs_helper! {
     /// `rule:classes/comparable`'s `compareTo`,
     /// which [`compare_values`] reaches through the class's own descriptor —
     /// a class that does not implement `Comparable` is the throw naming the
-    /// interface, exactly as `<` on two of its instances is a compile error.
+    /// interface, exactly as `<` on two of its instances is a compile error,
+    /// and two objects of different classes are a `LogicError`.
     /// Objects are never the key sort's row, so they always take
     /// [`merge_sort`], whose comparison is the fallible one they need.
     fn nvs_core_arr_sort(ctx, args: [5])-> (Vec<usize>, bool), owns NvsArray {
@@ -8342,8 +8358,7 @@ mod tests {
     }
 
     /// Two values with no natural order between them are `THROWN`, not a
-    /// silent `Equal` — an array is the case that reaches this today, and an
-    /// object is the one `rule:classes/comparable`'s `Comparable` is the eventual answer for.
+    /// silent `Equal`. An `int` against an array is such a pair.
     // covers: Core\Arr::sort
     #[test]
     fn a_pair_with_no_natural_order_throws() {

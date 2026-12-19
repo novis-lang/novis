@@ -1959,35 +1959,6 @@ fn receivers() -> &'static [(usize, &'static str)] {
     })
 }
 
-/// Whether `left` and `right` are objects of two different classes, at least
-/// one of them a `Core` class.
-///
-/// `crate::ordering`'s object row asks it before it calls a `compareTo`. A
-/// `Core` class's comparer reads its argument through [`receiver`], so it
-/// cannot order an instance of another class, and the pair gets the ordinary
-/// "no natural order" throw rather than [`receiver`]'s fatal error. Two
-/// objects of a program's own classes are not asked about here: one may
-/// extend the other, and their `compareTo` decides.
-pub(crate) fn is_mixed_core_pair(left: Value, right: Value) -> bool {
-    let (Some(left), Some(right)) = (left.obj_ptr(), right.obj_ptr()) else {
-        return false;
-    };
-    #[expect(
-        unsafe_code,
-        reason = "both value arguments own a reference to a live allocation, so \
-                  each is live for the length of this call"
-    )]
-    let (left, right) = unsafe { (NvsObj::class_of(left), NvsObj::class_of(right)) };
-    if std::ptr::eq(left, right) {
-        return false;
-    }
-    let rows = receivers();
-    [left, right].iter().any(|found| {
-        rows.binary_search_by_key(&found.addr(), |(address, _)| *address)
-            .is_ok()
-    })
-}
-
 /// Whether `left` and `right` are both objects and their run-time classes are
 /// the same one, which is what `rule:classes/comparable-is-same-class-only`
 /// asks before a `compareTo(self $other)` may read its argument.

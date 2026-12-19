@@ -8,7 +8,7 @@
 //! lives beside [`crate::granularity`] for exactly the reason that module
 //! states: more than one domain reaches for it, so no domain owns it.
 
-use nvs_runtime::{Ctx, Decimal, Fault, Tag, Value};
+use nvs_runtime::{Ctx, Decimal, Fault, Tag, ThrownClass, Value};
 
 /// The natural ordering of two values, or a throw for a pair that has none.
 ///
@@ -40,9 +40,7 @@ use nvs_runtime::{Ctx, Decimal, Fault, Tag, Value};
 ///   same answer the operators give it. Both sides must be objects: a
 ///   `compareTo` declares its parameter at the class that wrote it, so handing
 ///   it a scalar is a call the checker never saw. Two objects of different
-///   classes where one is a `Core` class throw below instead
-///   ([`crate::instance::is_mixed_core_pair`]), because a `Core` comparer
-///   reads only its own class.
+///   classes throw a `LogicError` before `compareTo` runs ([`one_class`]).
 ///
 /// Anything else — an array, a `bytes`, a class value, an object whose class
 /// has no `compareTo`, or two different rows above — is `THROWN`, naming both
@@ -96,12 +94,11 @@ pub(crate) fn compare_values(
     }
     // Last, because every row above is a representation this module reads for
     // itself and this one is a call out of it.
-    if left.obj_ptr().is_some()
-        && right.obj_ptr().is_some()
-        && !crate::instance::is_mixed_core_pair(*left, *right)
-        && let Some(verdict) = nvs_runtime::call_compare_to(ctx, *left, *right, member)?
-    {
-        return sign_of(verdict, member);
+    if left.obj_ptr().is_some() && right.obj_ptr().is_some() {
+        one_class(*left, *right, member)?;
+        if let Some(verdict) = nvs_runtime::call_compare_to(ctx, *left, *right, member)? {
+            return sign_of(verdict, member);
+        }
     }
     // A class value has no order. The error says to sort by the class name.
     if left.tag() == Some(Tag::Class) || right.tag() == Some(Tag::Class) {
@@ -117,6 +114,31 @@ pub(crate) fn compare_values(
         left.tag().map_or("value", Tag::describe),
         right.tag().map_or("value", Tag::describe)
     )))
+}
+
+/// Checks that two objects have the same run-time class, which every caller of
+/// a `compareTo` asks first.
+///
+/// `compareTo(self $other)` reads its argument as its own class, so on an
+/// object of another class it would read a slot that holds another property.
+/// A subclass is another class here, as it is for the operators. It costs one
+/// pointer comparison and no memory.
+///
+/// # Errors
+///
+/// A `LogicError` naming `member` where the classes differ
+/// (`rule:classes/comparable-is-same-class-only`).
+pub(crate) fn one_class(left: Value, right: Value, member: &str) -> Result<(), Fault> {
+    if crate::instance::is_one_class_pair(left, right) {
+        return Ok(());
+    }
+    Err(Fault::thrown_as(
+        ThrownClass::Logic,
+        format!(
+            "`{member}` compares two objects of different classes. Both objects must have the \
+             same class."
+        ),
+    ))
 }
 
 /// A verdict's sign, releasing the verdict itself.
@@ -257,3 +279,143 @@ pub(crate) fn ordered(value: f64) -> f64 {
 /// The one `NaN` [`ordered`] compares with: a quiet `NaN` with its sign bit
 /// set, which `f64::total_cmp` ranks below `-INFINITY`.
 const BELOW_EVERY_NUMBER: f64 = f64::from_bits(0xFFF8_0000_0000_0000);
+
+#[cfg(test)]
+pub(crate) mod tests {
+    use std::cell::Cell;
+
+    use nvs_runtime::{ClassId, ClassTable, MethodRow, NvsObj, OutputSink, OwnedValue};
+
+    use super::*;
+
+    thread_local! {
+        /// How many times [`counted`] ran on this thread.
+        static RUNS: Cell<usize> = const { Cell::new(0) };
+    }
+
+    /// A `compareTo` that counts its runs and returns `0`.
+    #[expect(
+        unsafe_code,
+        reason = "`call_method` passes exactly the receiver and one argument, \
+                  each retained for this callee to release, and the result \
+                  pointer is one value wide"
+    )]
+    unsafe extern "C" fn counted(_ctx: *mut Ctx, args: *const Value, out: *mut Value) -> i32 {
+        unsafe {
+            for slot in 0..2 {
+                drop(OwnedValue::from_raw(*args.add(slot)));
+            }
+            out.write(Value::int(0));
+        }
+        RUNS.with(|runs| runs.set(runs.get() + 1));
+        nvs_runtime::OK
+    }
+
+    /// Three classes whose `compareTo` is [`counted`]. `SalePrice` extends
+    /// `Price`, and `Label` is unrelated.
+    pub(crate) struct Ordered {
+        table: ClassTable,
+        pub(crate) price: ClassId,
+        pub(crate) sale: ClassId,
+        pub(crate) label: ClassId,
+    }
+
+    impl Ordered {
+        pub(crate) fn new() -> Self {
+            RUNS.with(|runs| runs.set(0));
+            let mut table = ClassTable::new();
+            let price = table.define("Price", &["cents"], &[]);
+            let sale = table.define("SalePrice", &["cents"], &[price]);
+            let label = table.define("Label", &["size"], &[]);
+            for id in [price, sale, label] {
+                table.set_methods(
+                    id,
+                    vec![MethodRow {
+                        name: "compareTo".into(),
+                        code: (counted as *const ()).cast(),
+                        arity: 1,
+                        param_tags: u64::from(nvs_runtime::CALLABLE_PARAM_TAG_ANY),
+                        param_names: Default::default(),
+                        param_types: Default::default(),
+                        public: true,
+                        protected: false,
+                        native: false,
+                        param_classes: Default::default(),
+                        param_checks: Default::default(),
+                        is_static: false,
+                        by_reference: false,
+                        declaring: None,
+                    }],
+                );
+            }
+            Self {
+                table,
+                price,
+                sale,
+                label,
+            }
+        }
+
+        /// A new object of `class`, which the caller drops before `self`.
+        pub(crate) fn object(&self, class: ClassId) -> OwnedValue {
+            #[expect(
+                unsafe_code,
+                reason = "every test drops its objects before the table, so the \
+                          descriptor outlives each of them"
+            )]
+            let object = unsafe { NvsObj::new(self.table.desc(class)) };
+            object.set_field(0, Value::int(1));
+            OwnedValue::from(object)
+        }
+
+        /// How many times a `compareTo` ran since [`Ordered::new`].
+        pub(crate) fn runs() -> usize {
+            RUNS.with(Cell::get)
+        }
+    }
+
+    /// Asserts that `result` is the `LogicError` of [`one_class`] for `member`.
+    pub(crate) fn assert_refused<T: std::fmt::Debug>(result: Result<T, Fault>, member: &str) {
+        let Err(Fault::Thrown(class, message)) = result else {
+            panic!("two objects of different classes must throw");
+        };
+        assert_eq!(class, ThrownClass::Logic);
+        assert_eq!(
+            message.into_owned(),
+            format!(
+                "`{member}` compares two objects of different classes. Both objects must have \
+                 the same class."
+            )
+        );
+    }
+
+    /// Compares both directions of a pair for every kind of member that reads
+    /// the natural order, and then one same-class pair, which must run.
+    fn refuses(classes: &Ordered, left: ClassId, right: ClassId) {
+        let mut ctx = Ctx::new(OutputSink::Sink);
+        let (a, b) = (classes.object(left), classes.object(right));
+        for member in [r"Core\Arr::sort", r"Core\Arr::min", r"Core\Heap::push"] {
+            assert_refused(compare_values(&mut ctx, &a.get(), &b.get(), member), member);
+            assert_refused(compare_values(&mut ctx, &b.get(), &a.get(), member), member);
+        }
+        assert_eq!(Ordered::runs(), 0, "no `compareTo` ran");
+        let twin = classes.object(left);
+        let same = compare_values(&mut ctx, &a.get(), &twin.get(), r"Core\Arr::sort");
+        assert!(matches!(same, Ok(std::cmp::Ordering::Equal)));
+        assert_eq!(Ordered::runs(), 1, "one class runs its `compareTo`");
+    }
+
+    // covers: Core\Arr::sort, Core\Arr::min, Core\Heap::push
+    #[test]
+    fn one_class_order_compare_values_throws_for_two_classes() {
+        let classes = Ordered::new();
+        refuses(&classes, classes.price, classes.label);
+    }
+
+    // covers: Core\Arr::sort, Core\Arr::min, Core\Heap::push
+    #[test]
+    fn one_class_order_compare_values_throws_for_a_class_and_its_subclass() {
+        let classes = Ordered::new();
+        refuses(&classes, classes.price, classes.sale);
+    }
+}

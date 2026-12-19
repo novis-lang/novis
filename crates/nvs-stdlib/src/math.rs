@@ -551,12 +551,23 @@ const MIN_DOC: MethodDoc = MethodDoc {
     ],
     ret: "The smaller value. When the two are equal, the result is `$a`. `NaN` is smaller than \
           every other `float`.",
-    errors: &[ErrorDoc {
-        error: "RuntimeError",
-        desc: "When the two values cannot be compared: an object, an array, or two values of \
-               different kinds.",
-    }],
+    errors: UNORDERED_ERRORS,
 };
+
+/// The errors of `min` and `max`, which read one natural order
+/// ([`crate::ordering`]).
+const UNORDERED_ERRORS: &[ErrorDoc] = &[
+    ErrorDoc {
+        error: "LogicError",
+        desc: "The two values are objects of different classes. A class and its subclass are \
+               different classes.",
+    },
+    ErrorDoc {
+        error: "RuntimeError",
+        desc: "The two values cannot be compared. Examples are two arrays, an `int` and a \
+               `string`, or two objects of a class without `Comparable`.",
+    },
+];
 
 /// `Core\Math::max`'s reference card — `rule:core-api/reference-card`.
 const MAX_DOC: MethodDoc = MethodDoc {
@@ -576,11 +587,7 @@ const MAX_DOC: MethodDoc = MethodDoc {
     ],
     ret: "The larger value. When the two are equal, the result is `$a`. `NaN` is smaller than \
           every other `float`.",
-    errors: &[ErrorDoc {
-        error: "RuntimeError",
-        desc: "When the two values cannot be compared: an object, an array, or two values of \
-               different kinds.",
-    }],
+    errors: UNORDERED_ERRORS,
 };
 
 /// `Core\Math::clamp`'s reference card — `rule:core-api/reference-card`.
@@ -606,11 +613,18 @@ const CLAMP_DOC: MethodDoc = MethodDoc {
     ],
     ret: "`$low` when `$n` is below it, `$high` when `$n` is above it, and `$n` itself \
           otherwise. Both ends are inside the range.",
-    errors: &[ErrorDoc {
-        error: "RuntimeError",
-        desc: "When `$low` is above `$high`. Also when two of the values cannot be compared: an \
-               object without `compareTo`, an array, or a number and a string.",
-    }],
+    errors: &[
+        ErrorDoc {
+            error: "LogicError",
+            desc: "Two of the values are objects of different classes. A class and its subclass \
+                   are different classes.",
+        },
+        ErrorDoc {
+            error: "RuntimeError",
+            desc: "When `$low` is above `$high`. Also when two of the values cannot be compared: \
+                   an object without `compareTo`, an array, or a number and a string.",
+        },
+    ],
 };
 
 /// `Core\Math::ceil`'s reference card — `rule:core-api/reference-card`.

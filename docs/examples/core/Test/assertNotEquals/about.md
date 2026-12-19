@@ -4,7 +4,7 @@ check, and the second is the value it must not be equal to. Both must have the s
 Numbers, strings, `null` and arrays are equal when they are the same value. Two objects are equal when
 `compareTo` returns `0`, so the class must implement `Comparable`. An object without `compareTo`
 throws a `RuntimeError`. Use `Core\Test::assertNotSame` to check that two variables do not contain the
-same object.
+same object. Two objects of different classes throw a `LogicError`.
 
 When the two values are equal, the check throws a `Core\Test\Failure`. The message shows the value
 once. For an object, it shows the name of the class. The option `message` adds your own text in front

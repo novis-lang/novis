@@ -201,13 +201,20 @@ const PUSH_DOC: MethodDoc = MethodDoc {
         shape: &[],
     }],
     ret: "Nothing. If the comparator throws an error, `push` throws the same error.",
-    errors: &[ErrorDoc {
-        error: "RuntimeError",
-        desc: "The heap cannot compare `$value` with another element. There is no comparator \
-               or `compareTo`, and the two values have no natural order. Two numbers, two \
-               strings, two bools or two nulls have one. It also throws when the comparator \
-               returns `NaN`.",
-    }],
+    errors: &[
+        ErrorDoc {
+            error: "LogicError",
+            desc: "`$value` and another element are objects of different classes, and the heap \
+                   has no comparator. A class and its subclass are different classes.",
+        },
+        ErrorDoc {
+            error: "RuntimeError",
+            desc: "The heap cannot compare `$value` with another element. There is no comparator \
+                   or `compareTo`, and the two values have no natural order. Two numbers, two \
+                   strings, two bools or two nulls have one. It also throws when the comparator \
+                   returns `NaN`.",
+        },
+    ],
 };
 
 /// `Core\Heap::peek`'s reference card — `rule:core-api/reference-card`.
@@ -228,11 +235,18 @@ const POP_DOC: MethodDoc = MethodDoc {
     params: &[],
     ret: "The element that was first. The next element becomes first. If the comparator throws \
           an error, `pop` throws the same error.",
-    errors: &[ErrorDoc {
-        error: "RuntimeError",
-        desc: "The heap is empty. It also throws when sorting the other elements meets two values \
-               with no natural order, or a comparator that returns `NaN`.",
-    }],
+    errors: &[
+        ErrorDoc {
+            error: "LogicError",
+            desc: "Sorting the other elements compares two objects of different classes, and the \
+                   heap has no comparator.",
+        },
+        ErrorDoc {
+            error: "RuntimeError",
+            desc: "The heap is empty. It also throws when sorting the other elements meets two \
+                   values with no natural order, or a comparator that returns `NaN`.",
+        },
+    ],
 };
 
 /// `Core\Heap::count`'s reference card — `rule:core-api/reference-card`.

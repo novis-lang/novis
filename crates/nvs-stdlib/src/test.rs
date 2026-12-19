@@ -2229,7 +2229,8 @@ const ASSERT_CALLED_DOC: MethodDoc = MethodDoc {
         ErrorDoc {
             error: "LogicError",
             desc: "`$double` is an ordinary object. `Core\\Test::double` or \
-                   `Core\\Test::partial` did not create it, so it has no record of calls.",
+                   `Core\\Test::partial` did not create it, so it has no record of calls. The \
+                   error is also thrown when `with` compares two objects of different classes.",
         },
     ],
 };
@@ -2430,8 +2431,12 @@ const ASSERT_EQUALS_DOC: MethodDoc = MethodDoc {
                    a `catch` does not remove it from the test's result.",
         },
         ErrorDoc {
+            error: "LogicError",
+            desc: "The two values are objects of different classes.",
+        },
+        ErrorDoc {
             error: "RuntimeError",
-            desc: "Both are objects and `$actual`'s class declares no `compareTo`.",
+            desc: "Both are objects of the same class, and the class has no `compareTo` method.",
         },
     ],
 };
@@ -2535,8 +2540,12 @@ const ASSERT_NOT_EQUALS_DOC: MethodDoc = MethodDoc {
                    `catch` does not remove it from the test's result.",
         },
         ErrorDoc {
+            error: "LogicError",
+            desc: "The two values are objects of different classes.",
+        },
+        ErrorDoc {
             error: "RuntimeError",
-            desc: "Both are objects and `$actual`'s class declares no `compareTo`.",
+            desc: "Both are objects of the same class, and the class has no `compareTo` method.",
         },
     ],
 };
@@ -4792,15 +4801,7 @@ fn operator_order(
         return nvs_runtime::value_ordering(actual, limit);
     }
     let name = format!("Core\\Test::{member}");
-    if !crate::instance::is_one_class_pair(actual, limit) {
-        return Err(Fault::thrown_as(
-            ThrownClass::Logic,
-            format!(
-                "`{name}` compares two objects of different classes. Both objects must have the \
-                 same class."
-            ),
-        ));
-    }
+    crate::ordering::one_class(actual, limit, &name)?;
     match nvs_runtime::call_compare_to(ctx, actual, limit, &name)? {
         Some(verdict) => crate::ordering::sign_of(verdict, &name).map(Some),
         None => Err(Fault::thrown(format!(
@@ -5507,8 +5508,10 @@ const BY_VALUE_NEGATED: ValueMember = ValueMember {
 ///
 /// # Errors
 ///
+/// A `LogicError` for two objects of different classes, before `compareTo`
+/// runs ([`crate::ordering::one_class`]).
 /// A catchable [`Fault::thrown`] naming [`ValueMember::instead`] where both operands
-/// are objects and `$actual`'s class declares no `compareTo` — the module doc's
+/// are objects of one class that declares no `compareTo` — the module doc's
 /// object row states why that refusal is made here rather than at the call
 /// site. Or the callee's own failure, propagated as [`Fault::Pending`] by
 /// `nvs_runtime::call_method`.
@@ -5522,6 +5525,7 @@ fn equals(
         return Ok(identity::value_identical(actual, expected));
     }
     let ValueMember { name, instead } = member;
+    crate::ordering::one_class(actual, expected, name)?;
     let Some(answer) = nvs_runtime::call_method(ctx, actual, "compareTo", &[expected], name)?
     else {
         return Err(Fault::thrown(format!(
@@ -6291,8 +6295,8 @@ fn recorded_arg(
 ///
 /// # Errors
 ///
-/// Whatever [`equals`] raises — an object with no `compareTo` on either side,
-/// or a `compareTo` of the test's own that threw.
+/// Whatever [`equals`] raises — two objects of different classes, a class with
+/// no `compareTo`, or a `compareTo` of the test's own that threw.
 fn arguments_match(
     ctx: &mut Ctx,
     receiver: *mut nvs_runtime::ObjHeader,
@@ -7579,6 +7583,38 @@ mod tests {
         // `described` borrows the slots, so the ones that own memory are
         // released here.
         args[1..=6].iter().copied().for_each(dropped);
+    }
+
+    /// `assertEquals`, `assertNotEquals` and `assertCalled` all compare through
+    /// [`equals`], which throws for two classes before a `compareTo` runs.
+    // covers: Core\Test::assertEquals, Core\Test::assertNotEquals
+    #[test]
+    fn one_class_order_assert_equals_throws_for_two_classes() {
+        use crate::ordering::tests::{Ordered, assert_refused};
+
+        let classes = Ordered::new();
+        let mut ctx = Ctx::new(nvs_runtime::OutputSink::Sink);
+        let price = classes.object(classes.price);
+        for other in [classes.label, classes.sale] {
+            let other = classes.object(other);
+            for member in [&BY_VALUE, &BY_VALUE_NEGATED] {
+                assert_refused(
+                    equals(&mut ctx, price.get(), other.get(), member),
+                    member.name,
+                );
+                assert_refused(
+                    equals(&mut ctx, other.get(), price.get(), member),
+                    member.name,
+                );
+            }
+        }
+        assert_eq!(Ordered::runs(), 0, "no `compareTo` ran");
+        let twin = classes.object(classes.price);
+        assert!(matches!(
+            equals(&mut ctx, price.get(), twin.get(), &BY_VALUE),
+            Ok(true)
+        ));
+        assert_eq!(Ordered::runs(), 1, "one class runs its `compareTo`");
     }
 
     /// The `int` [`answering`] hands back, so a call that reached the callable
