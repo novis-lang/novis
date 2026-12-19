@@ -1394,7 +1394,9 @@ impl Budget {
 }
 
 /// How many octets of an entry's output one [`Inflater::next`] gives at most.
-const BLOCK: usize = 64 * 1024;
+/// Under Miri a block is 2 KiB, as [`READ_CHUNK`] is, so a test entry several
+/// blocks long stays small enough for Miri to walk.
+const BLOCK: usize = if cfg!(miri) { 2 << 10 } else { 64 << 10 };
 
 /// What one [`Inflater::next`] made.
 enum Step {

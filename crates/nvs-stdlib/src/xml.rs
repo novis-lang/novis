@@ -5519,13 +5519,18 @@ mod tests {
     }
 
     /// A tree as deep as a parse allows is searched and read without a native
-    /// frame per level.
+    /// frame per level. Miri walks a tree of 100 levels, still deeper than the
+    /// longest selector.
     // covers: Core\Xml\Node::find
     // covers: Core\Xml\Node::textContent
     #[test]
     fn node_lookup_walks_a_tree_at_the_depth_limit() {
         let mut ctx = Ctx::new(OutputSink::Sink);
-        let levels = super::DEPTH_CEILING - 1;
+        let levels = if cfg!(miri) {
+            100
+        } else {
+            super::DEPTH_CEILING - 1
+        };
         let page = tree_of(
             &format!(
                 "{}<b id='end'>x</b>{}",
