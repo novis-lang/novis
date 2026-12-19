@@ -515,8 +515,8 @@ fn level_of(asked: u64, member: &str) -> Result<u8, Fault> {
 
 /// `name` checked as an entry name, before the writer's state is touched:
 /// valid UTF-8, the reader's [`judge_name`], and the writer's own checks
-/// that need no state: no `\`, no trailing `/`, no empty or `.` folder and no
-/// control character. A repeated name needs the state, so `add` checks it.
+/// that need no state: no `\` and no trailing `/`. A repeated name needs the
+/// state, so `add` checks it.
 fn entry_name(name: &[u8]) -> Result<&str, Fault> {
     let Ok(name) = std::str::from_utf8(name) else {
         return Err(Fault::thrown(format!(
@@ -551,6 +551,12 @@ fn entry_name(name: &[u8]) -> Result<&str, Fault> {
                 "it has {folders} folders, and a name may have at most {MAX_FOLDERS}"
             )));
         }
+        Err(BadName::SecondName) => {
+            return Err(refused(
+                "it contains an empty or a `.` folder. Write the folders without them",
+            ));
+        }
+        Err(BadName::Control) => return Err(refused("it contains a control character")),
     }
     if name.contains('\\') {
         return Err(refused("it contains `\\`. Use `/` between folders"));
@@ -560,18 +566,7 @@ fn entry_name(name: &[u8]) -> Result<&str, Fault> {
             "it ends with `/`. A folder is created by the name of a file in it",
         ));
     }
-    // `./a` and `a//b` name the file `a` and `a/b` once extracted, so a second
-    // name for one file would pass the repeated-name check and then fail the
-    // extraction's exclusive create. A control character is refused because
-    // no file system shows it, and Windows does not allow it in a file name.
-    if name.split('/').any(|part| part.is_empty() || part == ".") {
-        return Err(refused(
-            "it contains an empty or a `.` folder. Write the folders without them",
-        ));
-    }
-    if name.chars().any(char::is_control) {
-        return Err(refused("it contains a control character"));
-    }
+
     Ok(name)
 }
 

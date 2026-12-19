@@ -323,8 +323,10 @@ const ENTRIES_DOC: MethodDoc = MethodDoc {
         error: "ParseError",
         desc: "`$archive` is not a valid zip archive, or one of its entries is unsafe. An entry is \
                unsafe when it has an absolute path or a `..` part, or is a symlink. It is also \
-               unsafe when it is nested in more than 64 folders, or repeats a name. A bad archive \
-               never throws an `IOError`. That error is for a failing disk.",
+               unsafe when it is nested in more than 64 folders, or repeats a name. A name with \
+               an empty folder, a `.` folder or a control character is unsafe too, such as \
+               `a//b.txt` or `./a.txt`. A bad archive never throws an `IOError`. That error is \
+               for a failing disk.",
     }],
 };
 
@@ -1114,12 +1116,19 @@ pub(crate) enum BadName {
     Traverses,
     /// The name nests this many folders, more than [`MAX_FOLDERS`].
     TooDeep(usize),
+    /// The name has an empty or a `.` folder, so it is a second name for the
+    /// file the same name without that folder names.
+    SecondName,
+    /// The name has a control character. No file system shows one, and Windows
+    /// does not allow it in a file name.
+    Control,
 }
 
 /// Judges `name` by the reader's rules about a name alone: not empty, not
-/// absolute, no `..` part, and at most [`MAX_FOLDERS`] folders. The reader
-/// ([`refuse_hostile`]) and `Core\Zip\Writer::add` both call it, so every
-/// archive Novis writes is one Novis reads.
+/// absolute, no `..` part, at most [`MAX_FOLDERS`] folders, no empty or `.`
+/// folder and no control character. One `/` at the end names a folder, and is
+/// allowed here. The reader ([`refuse_hostile`]) and `Core\Zip\Writer::add`
+/// both call it, so every archive Novis writes is one Novis reads.
 ///
 /// # Errors
 ///
@@ -1149,6 +1158,22 @@ pub(crate) fn judge_name(name: &str) -> Result<(), BadName> {
     if folders > MAX_FOLDERS {
         return Err(BadName::TooDeep(folders));
     }
+    // `./a` and `b//c` name the files `a` and `b/c` once extracted, so a
+    // second name for one file would pass the repeated-name check and then fail
+    // the extraction's exclusive create. Both separators count, as they do in
+    // `Core\Path`'s grammar.
+    let separators = ['/', '\\'];
+    if name
+        .strip_suffix(separators)
+        .unwrap_or(name)
+        .split(separators)
+        .any(|part| part.is_empty() || part == ".")
+    {
+        return Err(BadName::SecondName);
+    }
+    if name.chars().any(char::is_control) {
+        return Err(BadName::Control);
+    }
     Ok(())
 }
 
@@ -1166,9 +1191,9 @@ pub(crate) fn shown_name(name: &str) -> String {
     }
 }
 
-/// The four things an entry is refused for on its own, applied to every entry
-/// before any of them is visible. The fifth, a name the archive gives twice,
-/// is [`directory`]'s, once every name is read.
+/// Everything an entry is refused for on its own, applied to every entry
+/// before any of them is visible. A name the archive gives twice is
+/// [`directory`]'s, once every name is read.
 ///
 /// The order is the order the refusals are cheapest in and carries no other
 /// meaning: an entry that is two of these at once is refused for whichever is
@@ -1193,6 +1218,27 @@ fn refuse_hostile(name: &str, external: u32) -> Result<(), Fault> {
                      because extracting a folder costs a walk of every folder above it"
                 ),
                 &shown_name(name),
+            ));
+        }
+        Err(BadName::SecondName) => {
+            return Err(refuses_entry(
+                "its name has an empty or a `.` folder, so two names could be one file",
+                &shown_name(name),
+            ));
+        }
+        Err(BadName::Control) => {
+            // Escaped, so the message and a log stay one line.
+            let shown: String = shown_name(name)
+                .chars()
+                .flat_map(|ch| {
+                    let escaped = ch.is_control().then(|| ch.escape_default());
+                    let plain = escaped.is_none().then_some(ch);
+                    escaped.into_iter().flatten().chain(plain)
+                })
+                .collect();
+            return Err(refuses_entry(
+                "its name has a control character, which a file name cannot have everywhere",
+                &shown,
             ));
         }
     }
@@ -2822,6 +2868,37 @@ mod tests {
                 message.contains("does not read an entry that could leave its folder"),
                 "{name}: {message}"
             );
+        }
+    }
+
+    /// A name with an empty or a `.` folder is a second name for another file,
+    /// and a control character is in no portable file name. Each is refused
+    /// when the archive is read, beside the name it would collide with or
+    /// alone. A folder's own entry ends with one `/` and is still read.
+    #[test]
+    fn a_name_that_extracts_to_another_name_is_refused_at_read_time() {
+        for (name, said) in [
+            ("./a.txt", "an empty or a `.` folder"),
+            ("a/./b.txt", "an empty or a `.` folder"),
+            ("a//b.txt", "an empty or a `.` folder"),
+            (r"a\.\b.txt", "an empty or a `.` folder"),
+            ("a//", "an empty or a `.` folder"),
+            ("a\0b.txt", r#""a\u{0}b.txt""#),
+            ("a\nb.txt", r#""a\nb.txt""#),
+        ] {
+            let message = refused(&[
+                Written::plain("a.txt", "first"),
+                Written {
+                    name,
+                    data: b"second".to_vec(),
+                    mode: 0o100_644,
+                    deflate: false,
+                },
+            ]);
+            assert!(message.contains(said), "{name:?}: {message}");
+        }
+        for name in ["a/", "a/b/", ".hidden", "a/.b", "a.", "a/..b"] {
+            assert_eq!(judge_name(name), Ok(()), "{name:?}");
         }
     }
 

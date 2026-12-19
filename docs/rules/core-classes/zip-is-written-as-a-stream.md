@@ -40,10 +40,10 @@ level. Level `0` writes:
 
 **A name is judged by the reader's own predicate, before a byte of the entry is written.** The writer
 calls the one function `Core\Zip`'s reader judges a name with: no empty name, no absolute path or
-drive, no `..`, and at most `MAX_FOLDERS` folders. It also refuses a name already added, a name
-containing `\` (the separator is `/`), a name ending in `/`, an empty or `.` folder, and a control
-character. `./a.txt` and `a//b.txt` are second names for one file, and extracting both would fail.
-Each throws `RuntimeError`, the class `Core\Storage::put` throws for a bad key, with a message naming
+drive, no `..`, at most `MAX_FOLDERS` folders, no empty or `.` folder, and no control character.
+`./a.txt` and `a//b.txt` are second names for one file, and extracting both would fail, so the reader
+throws `ParseError` for the archive. The writer also refuses a name already added, a name containing
+`\` (the separator is `/`) and a name ending in `/`. Each throws `RuntimeError`, the class `Core\Storage::put` throws for a bad key, with a message naming
 the entry. So every archive Novis writes is one Novis reads. It also extracts, except two names that
 differ only in case on a file system that ignores case. A `tainted string` name is accepted, because
 it is judged. A download's name is accepted too, because `content_disposition` writes printable ASCII
