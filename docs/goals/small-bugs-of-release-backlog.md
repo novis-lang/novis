@@ -82,8 +82,7 @@ work means the ramp's counts miss work, and the tool is fixed first.
 - [ ] `bun nv scaling --budget` is red on many benches, most of them in
   `benches/members/novis/Spreadsheet-*`: each runs more statements than its share. No check runs it.
 - [ ] `bun nv site --check`: `reference` wants an introduction for `Core\Zip\Chunks` at
-  `docs/reference/core/Zip-Chunks.md`, and names pages that need a `bun nv site --build`. `shots` fails
-  14 times with "the debug viewer set no cookie for its link: 401", and its cause is not known.
+  `docs/reference/core/Zip-Chunks.md`, and names pages that need a `bun nv site --build`.
 - [ ] `website/src/data/changes.json`: an entry for each of stage 1's items that a program sees.
 
 ### 3. the goal is verified once, and every failure is fixed
@@ -104,4 +103,24 @@ Stage 1, starting with `lower_unset` in `crates/nvs-ir/src/lower/stmt.rs`. It wa
 
 ### Backlog
 
-- None.
+Two reds came once each in CI or a whole-tree verify. Neither is work of this goal unless it comes back.
+
+- **The registry test's 30 s reply has no found cause.**
+  `an_advisory_confirmed_with_a_passkey_is_in_the_feed_at_once` passed `BOUND` once, during a
+  whole-tree verify, at `crates/nvs-cli/tests/registry_build.rs:1346`, which any browser request of
+  the test reaches. `BOUND` is still 30 s. 80 runs with `bun nv copies` and 30 beside the test step of
+  `bun nv verify --fast` were green. The slowest request beside verify was `POST /api/tokens`, 2,101 ms.
+  - Of one child process, the creation took at most 58 ms, the wait for a pool thread 40 ms and the
+    task's resume 308 ms. The time is in the child: one `nvs registry log append` took 1,382 ms from
+    its start to its `main`, and then ran 5 ms. Why a start takes that long was not measured.
+  - Ruled out: the write lock (72 ms at most), the webhooks (no row), the scheduled scripts (compiled
+    on the blocking pool), and a child that keeps another child's pipe open on Windows. `std` makes the
+    pipe ends, starts the child and closes them under one lock.
+  - If it comes back, time the same parts in that run: a child's creation, its `main`, its exit and
+    the resume.
+- **macOS: `zero_growth`'s `every_request_kind_grows_nothing` stepped 3,283 bytes once** on the HTTP
+  client kind, readings `[2024326, 2024326, 2024326, 2024326, 2027609]` (run `50262283050`). The likely
+  cause is the long idle, and it is not shown on macOS. That kind is the case's fourth, so its fifth
+  reading is the 20th, and 20 moves of 30 s are the 600 s of the long idle. Each kind now starts after
+  a long idle of its own, so it should not come back. If it does, take a `blocks` build's report on macOS
+  (`Served::report`), which names the thread and site that grew.

@@ -14,7 +14,7 @@ stages:
     context: [crates/nvs-cli/tests/cold_memory.rs, crates/nvs-cli/tests/zero_growth.rs]
   - id: 3
     title: "the goal is verified once, and every failure is fixed"
-    status: open
+    status: done
     gate: true
 checks:
   - id: close
@@ -84,25 +84,24 @@ holds on Linux in WSL, and the next nightly confirms it.
 
 ### 3. the goal is verified once, and every failure is fixed
 
-- [ ] The newcomer review of every changed text, so `bun nv site --check review` is green.
-- [ ] Run the check the pack names for this stage. At a full gate it is `looper verify`, and at a close a build and this goal's tests, by name.
-- [ ] Only if it is red: fix every failure it names in one pass, never deleting or loosening a test. Then run it once more, and it is green.
+- [x] The newcomer review of every changed text, so `bun nv site --check review` is green.
+- [x] Run the check the pack names for this stage. At a full gate it is `looper verify`, and at a close a build and this goal's tests, by name.
+- [x] Only if it is red: fix every failure it names in one pass, never deleting or loosening a test. Then run it once more, and it is green.
 
 ## Handoff
 
 ### State
 
-Stages 1 and 2 are done. Every red of run `50278506105` has a found cause and a fix, and no bound moved.
+All three stages are done. At the close, the build, clippy, `bun nv site --check review` and the goal's
+four tests by name are green on Windows. The goal's `close` check is left to its `DONE`, which runs it.
+Every red of run `50278506105` has a found cause and a fix, and no bound moved.
 
 - **`cold_memory`.** With the buffer fix, the two tests at `crates/nvs-cli/tests/cold_memory.rs:1300`
   and `:1336` are green in 60 of 60 runs each in WSL. The first failed 4 of 60 before it.
   The second was never red here, so for it, and for the 39,844 bytes of `every_reload_kind_grows_nothing`,
   the same cause is likely and not shown.
 - **`zero_growth`, the cancelled request.** The heap does not grow with the requests. Each of the 200
-  runs moved the idle clock 30 s, so the long idle came between two readings. A print per run showed
-  each step beside a move of the `rests` count: +936 bytes at the first long idle, -268,056 when the
-  program was unloaded, and up again when a later request compiled it. A production server unloads
-  a program after an hour with no request, and most cancelled requests end before they run it.
+  runs moved the idle clock 30 s, so the long idle or the program's unload came between two readings.
   - `growth` now starts each kind just after that hour, with the program loaded again, and the
     cancelled request waits for its end without a move of the clock.
   - The reload checker's job channel is bounded (`JOBS` in `crates/nvs-cli/src/reload_endpoint.rs`),
@@ -117,15 +116,8 @@ run `50432111862` ended on a connection to GitHub that timed out.
 
 ### Next
 
-Stage 3, the gate stage. No test is expected to go red.
-
-1. `bun nv site --check review` is green at the end of stage 2, so no text waits for the newcomer
-   review. Run it again and tick the item.
-2. The check the pack names: `looper verify` at a full gate. At a close, `cargo build`, clippy and this
-   goal's tests by name: the two of `cold_memory.rs` above,
-   `a_cancelled_or_limited_request_grows_nothing`, and
-   `the_watch_threads_rest_frees_the_buffer_of_the_last_record_it_wrote`.
-3. `bun nv close --goal nightly-is-green`, and each red it names fixed.
+Nothing is left but the `close` check. If it is red, fix what it names and rerun it alone with
+`looper check --name close`. No test is expected to go red.
 
 ### Backlog
 
