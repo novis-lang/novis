@@ -1,0 +1,46 @@
+--TEST--
+The chunks of `Core\Zip::stream` joined are what `Core\Zip::read` returns, an empty entry has no bytes, and a name that is not in the archive throws at the call — `rule:core-classes/zip-reads-an-entry-as-a-stream`
+--FILE--
+<?nvs
+// covers: Core\Zip::stream, Core\Zip::createForFile
+Core\Zip\Writer $zip = Core\Zip::createForFile("data.zip");
+$zip->add("rows.txt", Core\Str::repeat("one row of text\n", 10000) as bytes);
+$zip->add("empty.txt", "" as bytes);
+$zip->finish();
+bytes $archive = Core\IO::readBytes("data.zip");
+
+// 1. The entry is 160000 bytes, which is more than one chunk.
+uint $size = 0;
+uint $chunks = 0;
+foreach (Core\Zip::stream($archive, "rows.txt") as tainted bytes $chunk) {
+    $chunks = $chunks + 1;
+    $size = $size + Core\Bytes::length($chunk);
+}
+echo $size, " bytes, ", $chunks > 1 ? "more than one chunk" : "one chunk", "\n";
+bytes $streamed = Core\Hash::of(Core\Zip::stream($archive, "rows.txt"), Core\Hash::Digest::Sha256);
+bytes $whole = Core\Hash::of(Core\Zip::read($archive, "rows.txt"), Core\Hash::Digest::Sha256);
+echo Core\Hash::equals($streamed, $whole) ? "the same bytes as read" : "other bytes", "\n";
+
+// 2. An empty entry.
+uint $empty = 0;
+foreach (Core\Zip::stream($archive, "empty.txt") as tainted bytes $chunk) {
+    $empty = $empty + Core\Bytes::length($chunk);
+}
+echo $empty, " bytes\n";
+
+// 3. The name is looked up at the call, before the first chunk is read.
+try {
+    Core\Zip\Chunks $missing = Core\Zip::stream($archive, "missing.txt");
+    echo "chunks\n";
+} catch (ParseError $absent) {
+    echo Core\Str::contains($absent->message, "missing.txt") ? "the error names the entry" : $absent->message, "\n";
+}
+--FILE nvs.toml--
+[capabilities.fs]
+read = ["."]
+write = ["."]
+--EXPECT--
+160000 bytes, more than one chunk
+the same bytes as read
+0 bytes
+the error names the entry

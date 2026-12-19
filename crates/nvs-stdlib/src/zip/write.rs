@@ -44,10 +44,10 @@
 //! are freed at `finish`. Nothing grows with the size of an entry's data.
 
 use std::collections::HashSet;
-use std::fs::File;
 use std::io::Write as _;
 use std::path::PathBuf;
 
+use nvs_runtime::capability::File;
 use nvs_runtime::{Ctx, Fault, ObjHeader, OwnedValue, ThrownClass, Value};
 use nvs_zip_frame::{Archive as Frame, Limits, Options, Time};
 

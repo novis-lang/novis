@@ -106,6 +106,7 @@ fn bound(bytes: Option<u64>, ratio: Option<u64>) -> Value {
     Value::Array(vec![
         (Key::String("maxBytes".to_owned()), half(bytes)),
         (Key::String("maxRatio".to_owned()), half(ratio)),
+        (Key::String("maxStreamed".to_owned()), Value::Null),
     ])
 }
 

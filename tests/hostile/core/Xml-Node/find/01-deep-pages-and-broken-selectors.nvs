@@ -51,9 +51,32 @@ foreach ($long as string $selector) {
 // 6. Some of these selectors are broken. The others are correct CSS but are not allowed here.
 // Each one throws a `RuntimeError`. This prints rejected: 26 of 26.
 array<string> $broken = [
-    '', ' ', '>', '> p', 'p >', 'r > > p', '.', '#', '[', '[]', '[id', '[id=', '[id=]', '[id="p1]',
-    '[id="p1"', '[id~=p1]', 'p:first-child', 'p, r', 'r + p', 'r ~ p', '.a p.', '.ap*', '#1', '\\70',
-    '[id="a\\"]', "p\0",
+    '',
+    ' ',
+    '>',
+    '> p',
+    'p >',
+    'r > > p',
+    '.',
+    '#',
+    '[',
+    '[]',
+    '[id',
+    '[id=',
+    '[id=]',
+    '[id="p1]',
+    '[id="p1"',
+    '[id~=p1]',
+    'p:first-child',
+    'p, r',
+    'r + p',
+    'r ~ p',
+    '.a p.',
+    '.ap*',
+    '#1',
+    '\\70',
+    '[id="a\\"]',
+    "p\0",
 ];
 int $rejected = 0;
 foreach ($broken as string $selector) {

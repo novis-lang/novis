@@ -511,6 +511,7 @@ const DOORS: &[(&str, &[Cap])] = &[
     ("write", &[Cap::FsWrite]),
     ("copy", &[Cap::FsRead, Cap::FsWrite]),
     ("rename", &[Cap::FsWrite]),
+    ("rename_new", &[Cap::FsWrite]),
     ("create_dir", &[Cap::FsWrite]),
     ("metadata", &[Cap::FsRead]),
     ("metadata_if_present", &[Cap::FsRead]),

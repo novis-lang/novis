@@ -2261,13 +2261,13 @@ mod tests {
             let from_octets = nvs_runtime::call(
                 nvs_core_compress_compress::HELPER,
                 &mut ctx,
-                &[octets, case],
+                &[octets, case, Value::null()],
             )
             .expect("a frame answers");
             let from_text = nvs_runtime::call(
                 nvs_core_compress_compress::HELPER,
                 &mut ctx,
-                &[as_text, case],
+                &[as_text, case, Value::null()],
             )
             .expect("a frame answers");
 
@@ -2367,10 +2367,18 @@ mod tests {
         let mut agreed = 0_usize;
         for (ordinal, codec) in EVERY.into_iter().enumerate() {
             let case = Value::int(i64::try_from(ordinal).expect("five cases fit an `i64`"));
-            let first = nvs_runtime::call(nvs_core_compress_compressor::HELPER, &mut ctx, &[case])
-                .expect("a stream opens");
-            let second = nvs_runtime::call(nvs_core_compress_compressor::HELPER, &mut ctx, &[case])
-                .expect("a second stream opens");
+            let first = nvs_runtime::call(
+                nvs_core_compress_compressor::HELPER,
+                &mut ctx,
+                &[case, Value::null()],
+            )
+            .expect("a stream opens");
+            let second = nvs_runtime::call(
+                nvs_core_compress_compressor::HELPER,
+                &mut ctx,
+                &[case, Value::null()],
+            )
+            .expect("a second stream opens");
 
             let head = Value::bytes(NvsStr::new(left));
             let tail = Value::bytes(NvsStr::new(right));
@@ -2521,8 +2529,12 @@ mod tests {
         let buffer = chunk
             .buffer_ptr()
             .expect("a `bytes` value carries a buffer");
-        let stream = nvs_runtime::call(nvs_core_compress_compressor::HELPER, &mut ctx, &[case])
-            .expect("a stream opens");
+        let stream = nvs_runtime::call(
+            nvs_core_compress_compressor::HELPER,
+            &mut ctx,
+            &[case, Value::null()],
+        )
+        .expect("a stream opens");
         for _ in 0..FED {
             nvs_runtime::call(
                 nvs_core_compress_compressor_add::HELPER,
@@ -2584,8 +2596,12 @@ mod tests {
         let mut agreed = 0_usize;
         for (ordinal, codec) in EVERY.into_iter().enumerate() {
             let case = Value::int(i64::try_from(ordinal).expect("five cases fit an `i64`"));
-            let stream = nvs_runtime::call(nvs_core_compress_compressor::HELPER, &mut ctx, &[case])
-                .expect("a stream opens");
+            let stream = nvs_runtime::call(
+                nvs_core_compress_compressor::HELPER,
+                &mut ctx,
+                &[case, Value::null()],
+            )
+            .expect("a stream opens");
 
             let frame = nvs_runtime::call(
                 nvs_core_compress_compressor_finish::HELPER,
@@ -2882,7 +2898,7 @@ mod tests {
             let frame = nvs_runtime::call(
                 nvs_core_compress_compress::HELPER,
                 &mut ctx,
-                &[file, ordinal(codec)],
+                &[file, ordinal(codec), Value::null()],
             )
             .expect("an open file is a source");
             assert_eq!(

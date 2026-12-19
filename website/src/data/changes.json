@@ -740,6 +740,14 @@
       "hash": "cdfc0ad2525b4620",
       "why": "The Rust code and tests now free each value through a handle. No result or error changed."
     },
+    "Core\\Compress\\Compressor::add": {
+      "hash": "064676e7969cb887",
+      "why": "Only the Rust tests changed: they pass the level argument that Core\\Compress::compressor takes."
+    },
+    "Core\\Compress\\Compressor::finish": {
+      "hash": "dd0beeb5a693fb05",
+      "why": "Only the Rust tests changed: they pass the level argument that Core\\Compress::compressor takes."
+    },
     "Core\\Crypto::generateKeyPair": {
       "hash": "11e429a4a5ba293a",
       "why": "The Rust code and tests now free each value through a handle. No result or error changed."

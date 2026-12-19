@@ -247,6 +247,7 @@ const KEYS_FROM: &[(&str, &str, KeysFrom)] = {
         (r"Core\Jwt", "verify", Text),
         (r"Core\Signature", "verify", Text),
         (r"Core\Zip", "entries", Positions),
+        (r"Core\Xml\Node", "findAll", Positions),
         (r"Core\Http\Response", "headers", Positions),
         (r"Core\Http\Stream", "headers", Positions),
         (r"Core\Mail\Message", "header", Positions),

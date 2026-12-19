@@ -1,0 +1,35 @@
+--TEST--
+`Core\Zip::createForFile` and `Core\Zip::createForDownload` throw a `RuntimeError` for a level over 9 before a file is made or a download is started — `rule:core-classes/zip-is-written-as-a-stream`
+--FILE--
+<?nvs
+// covers: Core\Zip::createForFile, Core\Zip::createForDownload
+Core\IO::makeDirectory("out");
+try {
+    Core\Zip::createForFile("out/photos.zip", 10);
+    echo "a writer\n";
+} catch (RuntimeError $file) {
+    echo Core\Str::contains($file->message, "from 0 to 9") ? "the level names its range" : $file->message, "\n";
+}
+echo Core\Arr::count(Core\IO::list("out")), " files in the folder\n";
+
+// A download that was started and never finished is an error when the program
+// ends. This program ends with no error, so no download was started.
+try {
+    Core\Zip::createForDownload("photos.zip", 10);
+    echo "a writer\n";
+} catch (RuntimeError $download) {
+    echo Core\Str::contains($download->message, "from 0 to 9") ? "the level names its range" : $download->message, "\n";
+}
+
+// 9 is the last level that is allowed.
+Core\Zip::createForFile("out/photos.zip", 9)->finish();
+echo Core\Arr::count(Core\Zip::entries(Core\IO::readBytes("out/photos.zip"))), " entries\n";
+--FILE nvs.toml--
+[capabilities.fs]
+read = ["."]
+write = ["."]
+--EXPECT--
+the level names its range
+0 files in the folder
+the level names its range
+0 entries

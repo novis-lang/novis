@@ -425,6 +425,10 @@ fn every_workspace_that_builds_our_crates_carries_the_root_patch_table() {
     // `html5ever` compiles nothing that `crates/nvs-stdlib/src/html.rs` sets on
     // the patched one. The build fails, or worse, a patch that only changes
     // behaviour is silently absent from what the fuzzer runs.
+    //
+    // A row is owed for each patched crate the workspace's own `Cargo.lock`
+    // resolves. `extensions/spreadsheet` builds `nvs-zip-frame` alone, which
+    // reaches none of them, and cargo warns about a patch nothing uses.
     let code = manifest_code();
     let root = nvs_repo::path("Cargo.toml");
     let wanted = patched(&root, &code);
@@ -444,23 +448,38 @@ fn every_workspace_that_builds_our_crates_carries_the_root_patch_table() {
         if *path == root || !own_workspace || !builds_ours {
             continue;
         }
-        checked += 1;
-        let missing: Vec<String> = wanted
+        let lock = read(&path.with_file_name("Cargo.lock"));
+        let resolved: BTreeSet<&str> = lock
+            .lines()
+            .filter_map(|line| line.strip_prefix("name = \"")?.strip_suffix('"'))
+            .collect();
+        assert!(
+            !resolved.is_empty(),
+            "the lock file beside {} names no package, so this test checks nothing",
+            path.display()
+        );
+        let owed: BTreeSet<(String, PathBuf)> = wanted
+            .iter()
+            .filter(|(name, _)| resolved.contains(name.as_str()))
+            .cloned()
+            .collect();
+        checked += owed.len();
+        let missing: Vec<String> = owed
             .difference(&patched(path, &code))
             .map(|(name, dir)| format!("{name} = {}", dir.display()))
             .collect();
         assert!(
             missing.is_empty(),
             "{} is its own workspace and builds this repository's crates, but its \
-             `[patch.crates-io]` table lacks the root one's rows:\n  {}\nCopy each row, with its \
-             `path` written relative to that manifest.",
+             `[patch.crates-io]` table lacks the root one's rows for crates its `Cargo.lock` \
+             resolves:\n  {}\nCopy each row, with its `path` written relative to that manifest.",
             path.display(),
             missing.join("\n  ")
         );
     }
     assert!(
         checked > 0,
-        "no separate workspace builds this repository's crates, so this test checks nothing. \
+        "no separate workspace resolves a patched crate, so this test checks nothing. \
          `fuzz/` is one; if it moved, the walk above stopped finding it."
     );
 }

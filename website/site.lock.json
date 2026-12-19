@@ -648,10 +648,10 @@
     "Core\\Command::run": "9bf083ce4ba70270"
   },
   "docs/examples/core/Compress/compress/about.md": {
-    "Core\\Compress::compress": "ff5528e06a048b98"
+    "Core\\Compress::compress": "65e61c5d1aebd994"
   },
   "docs/examples/core/Compress/compressor/about.md": {
-    "Core\\Compress::compressor": "98718933ea4811a7"
+    "Core\\Compress::compressor": "b6dc1abafb3201ea"
   },
   "docs/examples/core/Compress/decompress/about.md": {
     "Core\\Compress::decompress": "ec3ad27eb6011442"
@@ -660,10 +660,10 @@
     "Core\\Compress::decompressor": "2c5aa42921cdf94f"
   },
   "docs/examples/core/Compress-Compressor/add/about.md": {
-    "Core\\Compress\\Compressor::add": "9ef13f540a0f535e"
+    "Core\\Compress\\Compressor::add": "2a9cc254ed222b71"
   },
   "docs/examples/core/Compress-Compressor/finish/about.md": {
-    "Core\\Compress\\Compressor::finish": "afc2c8f6ad8bef69"
+    "Core\\Compress\\Compressor::finish": "0636ab841c471f46"
   },
   "docs/examples/core/Compress-Decompressor/add/about.md": {
     "Core\\Compress\\Decompressor::add": "b9ec934d4c658fba"
@@ -3399,7 +3399,7 @@
     "Core\\Test\\Response::headers": "5fe393b955c6c0a7"
   },
   "docs/examples/core/Test-Response/html/about.md": {
-    "Core\\Test\\Response::html": "d1408841e90312de"
+    "Core\\Test\\Response::html": "7d6e5c22d58aeed9"
   },
   "docs/examples/core/Test-Response/json/about.md": {
     "Core\\Test\\Response::json": "f4c60365cde6c421"
@@ -4053,10 +4053,10 @@
     "Core\\Xml\\Writer::writeText": "20ddba6f897dadb7"
   },
   "docs/examples/core/Zip/createForDownload/about.md": {
-    "Core\\Zip::createForDownload": "8c9f78026efc6aed"
+    "Core\\Zip::createForDownload": "7daf9e8c3cc07acf"
   },
   "docs/examples/core/Zip/createForFile/about.md": {
-    "Core\\Zip::createForFile": "f537e850562c9be8"
+    "Core\\Zip::createForFile": "a673cff0f2b93671"
   },
   "docs/examples/core/Zip/entries/about.md": {
     "Core\\Zip::entries": "17b04a376ff13ffb"
@@ -4068,7 +4068,7 @@
     "Core\\Zip::read": "501f4e64a1996b88"
   },
   "docs/examples/core/Zip/stream/about.md": {
-    "Core\\Zip::stream": "97d7486cd47bb2b4"
+    "Core\\Zip::stream": "9c35baf93045c4b2"
   },
   "docs/examples/core/Zip-Writer/add/about.md": {
     "Core\\Zip\\Writer::add": "a2517300bc2879cc"
@@ -6113,10 +6113,10 @@
     "Core\\Compress::Codec": "27608f9e67143c75"
   },
   "help:Core\\Compress::compress": {
-    "Core\\Compress::compress": "07d18e9efc460a73"
+    "Core\\Compress::compress": "18d22cbc4a92cc82"
   },
   "help:Core\\Compress::compressor": {
-    "Core\\Compress::compressor": "647f5921591bdd64"
+    "Core\\Compress::compressor": "126b2de71ccc7e9d"
   },
   "help:Core\\Compress::decompress": {
     "Core\\Compress::decompress": "e8389725f5ccdf40"
@@ -6125,10 +6125,10 @@
     "Core\\Compress::decompressor": "d3bbc7264ea930d1"
   },
   "help:Core\\Compress\\Compressor::add": {
-    "Core\\Compress\\Compressor::add": "62e1834d98fe974f"
+    "Core\\Compress\\Compressor::add": "8e27ff630f5fbd8b"
   },
   "help:Core\\Compress\\Compressor::finish": {
-    "Core\\Compress\\Compressor::finish": "e7b95156129dff50"
+    "Core\\Compress\\Compressor::finish": "4bd3a7e61c0cd88b"
   },
   "help:Core\\Compress\\Decompressor::add": {
     "Core\\Compress\\Decompressor::add": "75c5e85e334d1be2"
@@ -8996,7 +8996,7 @@
     "Core\\Test\\Response::headers": "5d460a2b68a20c45"
   },
   "help:Core\\Test\\Response::html": {
-    "Core\\Test\\Response::html": "7bcb8646dfd709b4"
+    "Core\\Test\\Response::html": "3806bc6c471f442b"
   },
   "help:Core\\Test\\Response::json": {
     "Core\\Test\\Response::json": "55ad6bd2fdb432f7"
@@ -9659,10 +9659,10 @@
     "Core\\Xml\\Writer::writeText": "d4eb2370066067fe"
   },
   "help:Core\\Zip::createForDownload": {
-    "Core\\Zip::createForDownload": "21f4b7fc7b5fdbb6"
+    "Core\\Zip::createForDownload": "42609a9f3623f1cb"
   },
   "help:Core\\Zip::createForFile": {
-    "Core\\Zip::createForFile": "0998fa6a3c94dda2"
+    "Core\\Zip::createForFile": "ecca76ed846526b5"
   },
   "help:Core\\Zip::entries": {
     "Core\\Zip::entries": "d9ad62d087ea7302"
@@ -9674,7 +9674,7 @@
     "Core\\Zip::read": "36f78b0d53ea06d6"
   },
   "help:Core\\Zip::stream": {
-    "Core\\Zip::stream": "954179ce5e26c829"
+    "Core\\Zip::stream": "81b3708c81ddb193"
   },
   "help:Core\\Zip\\Writer::add": {
     "Core\\Zip\\Writer::add": "058b32f332b51170"

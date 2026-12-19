@@ -2625,6 +2625,7 @@ dependencies = [
  "nvs-runtime",
  "nvs-ssh",
  "nvs-syntax",
+ "nvs-zip-frame",
  "p256",
  "parking_lot",
  "pbkdf2",
@@ -2674,6 +2675,14 @@ dependencies = [
  "parking_lot",
  "rustc-hash",
  "serde_json",
+]
+
+[[package]]
+name = "nvs-zip-frame"
+version = "0.0.8"
+dependencies = [
+ "crc32fast",
+ "miniz_oxide",
 ]
 
 [[package]]

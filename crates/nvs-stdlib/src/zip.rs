@@ -2129,7 +2129,8 @@ fn write_entry(
     target: &Path,
 ) -> Result<(), Fault> {
     let Some(name) = target.file_name() else {
-        // unreachable: `place` joins a non-empty last component to the folder.
+        // unreachable from source: `place` joins a non-empty last component to
+        // the folder, and an entry without one gives no path to write.
         return Err(Fault::fatal(format!(
             "Core\\Zip::extract(): the entry \"{}\" has no file name",
             entry.name

@@ -1,0 +1,48 @@
+--TEST--
+`assertFalse`, `assertNotSame`, `assertNotEquals` and the four ordering members do not compile for operands they cannot compare, and `assertNotNull` does not change the type of its argument -- `rule:testing/assertions-are-typed`, `rule:types/narrowing`
+--FILE--
+<?nvs
+// `assertNotNull` takes every type, so its line has no error. The line after it
+// has one, because the variable still has the type `?int`.
+class Check {
+    public static function types(string $a, string $b, ?int $maybe): void {
+        Core\Test::assertFalse(0);
+        Core\Test::assertNotSame(1, $a);
+        Core\Test::assertNotEquals(1, $a);
+        Core\Test::assertGreaterThan($a, $b);
+        Core\Test::assertGreaterThanOrEqual($a, $b);
+        Core\Test::assertLessThan($a, $b);
+        Core\Test::assertLessThanOrEqual($a, $b);
+        Core\Test::assertNotNull($maybe);
+        int $number = $maybe;
+    }
+}
+--EXPECT--
+
+--EXPECTF-ERROR--
+error[E0401]: expected `bool`, found `int`
+  --> case.nvs:6:32
+%A
+error[E0401]: expected `string`, found `int`
+  --> case.nvs:7:34
+%A
+error[E0401]: expected `string`, found `int`
+  --> case.nvs:8:36
+%A
+error[E0715]: `>` has no meaning for `string`
+  --> case.nvs:9:38
+%A
+error[E0715]: `>=` has no meaning for `string`
+   --> case.nvs:10:45
+%A
+error[E0715]: `<` has no meaning for `string`
+   --> case.nvs:11:35
+%A
+error[E0715]: `<=` has no meaning for `string`
+   --> case.nvs:12:42
+%A
+error[E0401]: expected `int`, found `int|null`
+   --> case.nvs:14:23
+%A
+error: aborting due to 8 errors
+To read what a code means and how to fix it, run `nvs agent show <code>`.

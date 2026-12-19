@@ -3783,7 +3783,7 @@
   },
   "/reference/core/compress/compress/": {
     "feature": "Core\\Compress::compress",
-    "hash": "b6523980d10c25d3",
+    "hash": "16e1e88e86a4a6fb",
     "questions": [
       "How do I gzip a string?",
       "Compress data before sending it over the network",

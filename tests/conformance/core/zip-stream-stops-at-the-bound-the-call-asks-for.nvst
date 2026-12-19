@@ -1,0 +1,39 @@
+--TEST--
+`Core\Zip::stream` gives an entry of exactly `$maxBytes` whole, and throws a `ParseError` for one byte less and for a lower `$maxRatio` — `rule:core-classes/zip-reads-an-entry-as-a-stream`
+--FILE--
+<?nvs
+// covers: Core\Zip::stream, Core\Zip::createForFile
+// `big.txt` is 65536 times the letter `A`. It compresses to about 80 bytes.
+Core\Zip\Writer $zip = Core\Zip::createForFile("big.zip");
+$zip->add("big.txt", Core\Str::repeat("A", 65536) as bytes);
+$zip->finish();
+bytes $archive = Core\IO::readBytes("big.zip");
+
+final class Walk {
+    // Reads the entry to its end, and returns its size or the word `stopped`.
+    public static function size(bytes $archive, uint $maxBytes, uint $maxRatio): string {
+        uint $total = 0;
+        try {
+            foreach (Core\Zip::stream($archive, "big.txt", $maxBytes, $maxRatio) as tainted bytes $chunk) {
+                $total = $total + Core\Bytes::length($chunk);
+            }
+        } catch (ParseError $bound) {
+            return "stopped";
+        }
+        return $total as string;
+    }
+}
+
+echo "65536 bytes allowed: ", Walk::size($archive, 65536, 1000), "\n";
+echo "65535 bytes allowed: ", Walk::size($archive, 65535, 1000), "\n";
+echo "0 bytes allowed: ", Walk::size($archive, 0, 1000), "\n";
+echo "100 times its size allowed: ", Walk::size($archive, 65536, 100), "\n";
+--FILE nvs.toml--
+[capabilities.fs]
+read = ["."]
+write = ["."]
+--EXPECT--
+65536 bytes allowed: 65536
+65535 bytes allowed: stopped
+0 bytes allowed: stopped
+100 times its size allowed: stopped

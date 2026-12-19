@@ -2192,18 +2192,18 @@ mod tests {
     /// safer than a downloaded one. `Core\Mime::detect` is deliberately absent
     /// beside them, and that is the same test read the other way: it answers a
     /// case of a closed enum, and a case carries no octet of its subject.
-    /// The newest are `Core\Xml\Node`'s — `name`, `text`, `attributes`,
-    /// `namespaceUri` and `source` — and they are the roster read over a
+    /// The newest are `Core\Xml\Node`'s — `name`, `text`, `textContent`,
+    /// `attributes`, `namespaceUri` and `source` — and they are the roster read over a
     /// *document*: what a
     /// parse answers is untrusted whatever the text handed to `Core\Xml::parse`
     /// was, so the mark is unconditional rather than contagious, and that is
     /// why the parameter is `Qual::Neutral` and not `Qual::Contagious`.
     /// `source()` is the same reading over a whole subtree: it is built out of
     /// the other three and writing them back out as one document launders none
-    /// of them. Their siblings `kind()` and `children()` are deliberately
-    /// absent, and that is the same test read the other way twice: a case of a
-    /// closed enum carries no character of its document, and a child is another
-    /// node whose own members are already here.
+    /// of them. Their siblings `kind()`, `children()`, `find()` and `findAll()`
+    /// are deliberately absent, and that is the same test read the other way
+    /// twice: a case of a closed enum carries no character of its document, and
+    /// a child or a match is another node whose own members are already here.
     /// `Core\Jwe::decrypt` is the roster read over a payload only the holder of
     /// a key can see: decrypting proves who wrote it and never that it is safe
     /// for a sink, which is `Core\Jwt::verify`'s reading over confidentiality
@@ -2610,6 +2610,7 @@ mod tests {
                 ),
                 (r"Core\Xml\Node", "source", "tainted string".to_owned()),
                 (r"Core\Xml\Node", "text", "tainted string".to_owned()),
+                (r"Core\Xml\Node", "textContent", "tainted string".to_owned()),
                 (r"Core\Zip", "entries", "array<tainted string>".to_owned(),),
                 (r"Core\Zip", "read", "tainted bytes".to_owned()),
             ]),

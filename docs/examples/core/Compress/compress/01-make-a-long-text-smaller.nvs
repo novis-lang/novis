@@ -2,10 +2,10 @@
 // Shows how to compress a text, and how a higher compression level makes it smaller.
 // `Core\Bytes::length` counts the bytes before and after.
 
-string $letter = "Dear customer, your order 1042 was shipped to Berlin today. "
-    . "It has three boxes and was paid by card. "
-    . "The driver will call you one hour before delivery. "
-    . "If nobody is at home, the boxes go to the shop next door. "
+string $letter = 'Dear customer, your order 1042 was shipped to Berlin today. '
+    . 'It has three boxes and was paid by card. '
+    . 'The driver will call you one hour before delivery. '
+    . 'If nobody is at home, the boxes go to the shop next door. '
     . "You can follow the order on our website with the number on your receipt.\n";
 bytes $report = Core\Str::repeat($letter, 3) as bytes;
 

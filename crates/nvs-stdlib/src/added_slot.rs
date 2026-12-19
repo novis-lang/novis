@@ -88,6 +88,7 @@ const RESERVED: &[&str] = &[
     r"Core\Router\Match",
     r"Core\Csv\Rows",
     r"Core\Zip\Chunks",
+    r"Core\Zip\Writer",
     r"Core\Test\Response",
     r"Core\Test\RunResult",
     r"Core\Test\LogRecord",

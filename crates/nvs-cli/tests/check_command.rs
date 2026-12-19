@@ -474,7 +474,7 @@ fn count_reports_file_system_work() {
             // One layout per class: the exception tree's and the global interfaces', which every
             // program has, and the program's own. A check generates no code, so it declares no
             // function, reuses no lowered part and places no code.
-            ("layouts", 32),
+            ("layouts", 33),
             ("declared", 0),
             ("cloned", 0),
             ("copied", 0),

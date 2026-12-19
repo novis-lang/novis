@@ -49,9 +49,13 @@ fn shape(fields: Vec<(&str, Value)>) -> Value {
     )
 }
 
-/// `readerOpen`'s bound with neither half set, which the guest reads as the shipped default.
+/// `readerOpen`'s bound with no part set, which the guest reads as the shipped default.
 fn shipped() -> Value {
-    shape(vec![("maxBytes", Value::Null), ("maxRatio", Value::Null)])
+    shape(vec![
+        ("maxBytes", Value::Null),
+        ("maxRatio", Value::Null),
+        ("maxStreamed", Value::Null),
+    ])
 }
 
 fn strings(values: &[&str]) -> Value {
@@ -3928,6 +3932,7 @@ fn bound(bytes: u64) -> Value {
     shape(vec![
         ("maxBytes", Value::Uint(bytes)),
         ("maxRatio", Value::Null),
+        ("maxStreamed", Value::Null),
     ])
 }
 
@@ -3988,6 +3993,7 @@ fn a_decompression_bound_message_names_no_rule() {
     let ratio = shape(vec![
         ("maxBytes", Value::Null),
         ("maxRatio", Value::Uint(1)),
+        ("maxStreamed", Value::Null),
     ]);
     let err = open_failure(titled(10), ratio);
     assert!(

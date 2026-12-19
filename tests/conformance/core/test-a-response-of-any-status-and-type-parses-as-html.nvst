@@ -1,0 +1,33 @@
+--TEST--
+`Core\Test\Response::html` reads the body whatever the status and the `Content-Type` are, and what it returns is `tainted` text -- `rule:core-classes/a-node-finds-elements-by-a-selector`
+--FILE--
+<?nvs
+// covers: Core\Test\Response::html
+if (Core\Env::context() == Core\Env::Context::Request) {
+    if (Core\Request::path() == "/missing") {
+        Core\Response::setStatus(404);
+        echo "<h1>Not found</h1><p class=\"hint big\">Try the search.</p>" as Core\Html\Markup;
+    } else {
+        // This body is plain text, and it has no element of its own.
+        Core\Response::sendText("only <b>text</b>");
+    }
+} else {
+    // 1. An error page is a page.
+    var $missing = Core\Test::request(Core\Http\Method::Get, "/missing");
+    var $page = $missing->html();
+    echo $missing->status(), " ", $page->find("h1")?->textContent() ?? "none", "\n";
+    tainted string $hint = $page->find("p.hint")?->textContent() ?? "none";
+    echo $hint, "\n";
+
+    // 2. An element that is not on the page is `null`, and `findAll` returns no element.
+    echo $page->find("h2") == null ? "no h2" : "an h2", ", ", Core\Arr::count($page->findAll("h2")), " in all\n";
+
+    // 3. The type of the body is not checked. The text is read as HTML.
+    var $plain = Core\Test::request(Core\Http\Method::Get, "/plain");
+    echo $plain->header("Content-Type") ?? "none", ": ", $plain->html()->find("b")?->textContent() ?? "none", "\n";
+}
+--EXPECT--
+404 Not found
+Try the search.
+no h2, 0 in all
+text/plain; charset=utf-8: text

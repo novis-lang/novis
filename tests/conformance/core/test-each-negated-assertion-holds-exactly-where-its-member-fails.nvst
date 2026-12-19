@@ -1,0 +1,115 @@
+--TEST--
+Exactly one of each pair of opposite `Core\Test` members holds for the same values, and the ordering and text members agree with their operator and with `Core\Str::contains` -- `rule:testing/assertions-are-typed`
+--FILE--
+<?nvs
+// Each pair below is counted over a grid of values. A member that always passes,
+// or always fails, changes a count.
+final class Ask {
+    public static int $pairs = 0;
+    public static int $opposite = 0;
+    public static int $agreed = 0;
+
+    public static function held(callable(): void $check): bool {
+        try {
+            $check();
+        } catch (Core\Test\Failure $failure) {
+            return false;
+        }
+        return true;
+    }
+
+    // Counts the pair, and whether exactly one of the two checks passed.
+    public static function pair(bool $one, bool $other): void {
+        self::$pairs = self::$pairs + 1;
+        if ($one != $other) {
+            self::$opposite = self::$opposite + 1;
+        }
+    }
+
+    public static function agree(bool $member, bool $expected): void {
+        if ($member == $expected) {
+            self::$agreed = self::$agreed + 1;
+        }
+    }
+
+    public static function report(string $name): void {
+        echo $name, ": ", self::$opposite, " of ", self::$pairs, " opposite, ", self::$agreed, " agreed\n";
+        self::$pairs = 0;
+        self::$opposite = 0;
+        self::$agreed = 0;
+    }
+}
+
+// 1. Equality, over every pair of three numbers.
+array<int> $numbers = [-1, 0, 7];
+foreach ($numbers as int $a) {
+    foreach ($numbers as int $b) {
+        bool $same = Ask::held(fn() => Core\Test::assertSame($a, $b));
+        Ask::pair($same, Ask::held(fn() => Core\Test::assertNotSame($a, $b)));
+        Ask::agree($same, $a == $b);
+        bool $equal = Ask::held(fn() => Core\Test::assertEquals($a, $b));
+        Ask::pair($equal, Ask::held(fn() => Core\Test::assertNotEquals($a, $b)));
+        Ask::agree($equal, $a == $b);
+    }
+}
+Ask::report("equality");
+
+// 2. Order, over the same pairs. `>` is the opposite of `<=`, and `<` of `>=`.
+foreach ($numbers as int $a) {
+    foreach ($numbers as int $b) {
+        bool $greater = Ask::held(fn() => Core\Test::assertGreaterThan($a, $b));
+        Ask::pair($greater, Ask::held(fn() => Core\Test::assertLessThanOrEqual($a, $b)));
+        Ask::agree($greater, $a > $b);
+        bool $less = Ask::held(fn() => Core\Test::assertLessThan($a, $b));
+        Ask::pair($less, Ask::held(fn() => Core\Test::assertGreaterThanOrEqual($a, $b)));
+        Ask::agree($less, $a < $b);
+    }
+}
+Ask::report("order");
+
+// 3. `true` and `false`.
+array<bool> $flags = [true, false];
+foreach ($flags as bool $flag) {
+    bool $isFalse = Ask::held(fn() => Core\Test::assertFalse($flag));
+    Ask::pair($isFalse, Ask::held(fn() => Core\Test::assertTrue($flag)));
+    Ask::agree($isFalse, $flag == false);
+}
+Ask::report("bool");
+
+// 4. `null`, and three values that are only falsy.
+array<mixed> $values = [null, 0, "", false];
+foreach ($values as mixed $value) {
+    bool $notNull = Ask::held(fn() => Core\Test::assertNotNull($value));
+    Ask::pair($notNull, Ask::held(fn() => Core\Test::assertNull($value)));
+    Ask::agree($notNull, $value != null);
+}
+Ask::report("null");
+
+// 5. Text in a string. The empty string is searched too, but never searched for.
+array<string> $texts = ["a page", "Page", ""];
+array<string> $needles = ["a", "page", " "];
+foreach ($texts as string $text) {
+    foreach ($needles as string $needle) {
+        bool $contains = Ask::held(fn() => Core\Test::assertContainsText($text, $needle));
+        Ask::pair($contains, Ask::held(fn() => Core\Test::assertNotContainsText($text, $needle)));
+        Ask::agree($contains, Core\Str::contains($text, $needle));
+    }
+}
+Ask::report("contains");
+
+// 6. Visible text. Each string here has only ASCII white space around it, so
+// trimming it gives the same result.
+array<?string> $headings = [null, "", " \t\n", "x", " x "];
+foreach ($headings as ?string $heading) {
+    bool $hasText = Ask::held(fn() => Core\Test::assertHasText($heading));
+    Ask::pair($hasText, Ask::held(fn() => Core\Test::assertNoText($heading)));
+    Ask::agree($hasText, Core\Str::trim($heading ?? "") != "");
+}
+Ask::report("visible text");
+--EXPECT--
+equality: 18 of 18 opposite, 18 agreed
+order: 18 of 18 opposite, 18 agreed
+bool: 2 of 2 opposite, 2 agreed
+null: 4 of 4 opposite, 4 agreed
+contains: 9 of 9 opposite, 9 agreed
+visible text: 5 of 5 opposite, 5 agreed

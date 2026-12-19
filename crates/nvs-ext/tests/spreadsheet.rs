@@ -829,9 +829,13 @@ impl Budget for Opened {
     }
 }
 
-/// `readerOpen`'s bound with neither half set, which the guest reads as the shipped default.
+/// `readerOpen`'s bound with no part set, which the guest reads as the shipped default.
 fn shipped() -> Value {
-    shape(vec![("maxBytes", Value::Null), ("maxRatio", Value::Null)])
+    shape(vec![
+        ("maxBytes", Value::Null),
+        ("maxRatio", Value::Null),
+        ("maxStreamed", Value::Null),
+    ])
 }
 
 /// `readerRows`'s options for the sheet `name` from the row `from`, every other one its default.
