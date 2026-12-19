@@ -191,3 +191,19 @@ Stage 1 from its first item.
   `Core\Zip\Chunks` at `docs/reference/core/Zip-Chunks.md`, and names pages that are not in the built
   site, which needs a `bun nv site --build`. `shots` fails 14 times with "the debug viewer set no cookie
   for its link: 401", and nobody has looked for its cause.
+- **Security: `Core\Test::assertSame` takes a `secret` string and prints it when it fails.**
+  `assertNotSame` does the same, because `T` is bound to any type. `rule:security/secret-sinks-refuse`
+  names a test report as a sink. Decide for every member over `T` or `mixed` at once: refuse it, or
+  redact it in `shown` (`crates/nvs-stdlib/src/test.rs`).
+- `Reader::part` in `crates/nvs-stdlib/src/xml/selector.rs` prints a refused backslash as `'\\'`,
+  because it formats with `{ch:?}`. `xml-a-node-finds-elements-by-a-selector.nvst` pins that text.
+- `benches/members/core/Html/parse.nvs` seems never to parse its third input: `$total % 3` is only
+  0 or 1. This was read from the code and not run.
+- `docs/examples/core/Test-Response/json/02-a-body-that-is-not-json.nvs` calls its body an HTML page,
+  and the plain string it echoes is sent escaped. Its output is right.
+- `assertLessThanOrEqual` on two `Core\Time\Duration` values makes two allocations of 66 bytes in all
+  per check, and the members on numbers make none. The cause is not known.
+- The perf record of `lang:testing/assertions` says `growth: unclear`. Its bench has `iterations 256`.
+  `assertFalse` and `assertNotSame` settled only with 2048.
+- `bun nv scaling --budget` is red on many benches, most of them in
+  `benches/members/novis/Spreadsheet-*`: each runs more statements than its share. No check runs it.
