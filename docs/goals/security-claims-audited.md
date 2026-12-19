@@ -1,8 +1,8 @@
 ---
 looper: 1
 title: "every security claim has a list of the paths that could break it, each with a guard"
-summary: "Reached when each claim in SECURITY.md has its surface listed from the source of truth, every path on it names a test or a check that goes red when the claim breaks, every uncovered path got one, and every confirmed finding is fixed or reported with its CVSS 4.0 vector."
-context: [SECURITY.md, docs/agent/user-report.md, docs/rules/security/a-security-fix-carries-a-cvss-4-0-vector.md]
+summary: "Reached when each claim in SECURITY.md has its surface listed from the source of truth, every path on it names a test or a check that goes red when the claim breaks, every uncovered path got one, and every confirmed finding is fixed and has its CVSS 4.0 vector."
+context: [SECURITY.md, docs/rules/security/a-security-fix-carries-a-cvss-4-0-vector.md]
 stages:
   - id: 1
     title: "a register has each claim's paths, and a check reads it"
@@ -79,23 +79,21 @@ guard, so this goal reads what no search can judge.
 
 ## Standing decisions
 
-**A security hole stays out of the tree.** It is handled as [user-report.md](../agent/user-report.md) § *A
-security item* says. Its reproduction, its cause and its CVSS vector go under
-`.agent-tmp/reports/<neutral-slug>/`. They never go into a commit, a test, the register or this file. The
-register's row stays `unexamined` until the fix lands, because any other word would point at the hole.
+**A security hole is fixed in the open.** Novis is Pre-Alpha, and the user decided that a public fix is no
+problem, also where a client can reach the hole. So every hole this goal finds is fixed like a bug, and the
+private handling in [user-report.md](../agent/user-report.md) § *A security item* does not apply to it.
 
-- The session files it with `looper decision ask --parked`. The text has the slug, the score and two
-  options: fix it in the open now, or hold the fix for a private advisory.
-- The session recommends the open fix only where a program's own source is the one way to reach the hole. It
-  then goes on with other items.
-- `### State` says how many reports are open, and nothing about them. Nobody runs `looper clean` while one
-  is.
-- A report the user holds back keeps its row `unexamined`, so the check `covered` stays red. The session then
-  writes `BLOCKED` with the report's slug, because only the user can decide the timing.
+- The session that confirms a hole fixes its cause before it takes another item. The fix, its test and the
+  register's row are one commit.
+- The fix has a `website/src/data/changes.json` entry with `security: true` and its CVSS 4.0 vector
+  (`rule:security/a-security-fix-carries-a-cvss-4-0-vector`). The user publishes the advisory from it.
+- A hole whose fix does not fit the session is the first item of `### Next`, and its row stays `unexamined`.
+  So the check `covered` is red while one is open.
+- No hole waits for the user, and nobody asks a decision about its disclosure.
 
 **A failing test is the proof.** A finding is confirmed by the smallest test that shows the claim broken, on a
 server and data of the test's own. No session writes anything that does more with it. A finding nobody
-reproduced is a question in `### Backlog`, and it is never reported as a hole.
+reproduced is a question in `### Backlog`, and it is never called a hole.
 
 **A session that is stopped says so.** Where a model refuses an item or a safeguard stops it, the session does
 not ask again in other words. It writes the item and the stop into `### Backlog`, goes on, and the user
@@ -231,7 +229,7 @@ The session keeps the judgment, the tests and the register.
 
 ### State
 
-Nothing is built. The anchors were read on 2026-12-19 at `d2fae7dec2`. No report is open.
+Nothing is built. The anchors were read on 2026-12-19 at `d2fae7dec2`.
 
 ### Next
 

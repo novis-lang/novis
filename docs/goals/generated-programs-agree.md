@@ -1,8 +1,8 @@
 ---
 looper: 1
 title: "a generated program gives one result however it is compiled"
-summary: "Reached when a fuzz build shows AddressSanitizer every free, a generator writes typed programs over every construct of the language, each program gives one result with every optimisation on and off, from the cache and fresh, and three long searches have been run with every failure they found fixed or reported."
-context: [crates/nvs-fuzz-checks/src/in_place.rs, docs/rules/testing/a-fuzz-search-gates-nothing.md, docs/agent/user-report.md]
+summary: "Reached when a fuzz build shows AddressSanitizer every free, a generator writes typed programs over every construct of the language, each program gives one result with every optimisation on and off, from the cache and fresh, and three long searches have been run with every failure they found fixed."
+context: [crates/nvs-fuzz-checks/src/in_place.rs, docs/rules/testing/a-fuzz-search-gates-nothing.md, docs/rules/security/a-security-fix-carries-a-cvss-4-0-vector.md]
 stages:
   - id: 1
     title: "a fuzz build shows AddressSanitizer every free, and a search can run for hours"
@@ -21,7 +21,7 @@ stages:
     status: open
     context: [crates/nvs-cli/tests/compile_cache.rs]
   - id: 5
-    title: "three long searches are run, and every failure is fixed or reported"
+    title: "three long searches are run, and every failure is fixed"
     status: open
   - id: 6
     title: "the goal is verified once, and every failure is fixed"
@@ -81,18 +81,18 @@ runtime's own block cache, and AddressSanitizer never sees the free
 
 ## Standing decisions
 
-**A security hole stays out of the tree.** [SECURITY.md](../../SECURITY.md) § *What counts as a
-vulnerability* says which failures are one, and a memory error in compiled code is. Such a failure is
-handled as [user-report.md](../agent/user-report.md) § *A security item* says. Its input, its cause and
-its CVSS vector go under `.agent-tmp/reports/<neutral-slug>/`. They never go into a commit, a seed, a
-test or this file.
+**A security hole is fixed in the open.** [SECURITY.md](../../SECURITY.md) § *What counts as a
+vulnerability* says which failures are one, and a memory error in compiled code is. Novis is Pre-Alpha, and
+the user decided that a public fix is no problem. So every hole this goal finds is fixed like a bug, and
+the private handling in [user-report.md](../agent/user-report.md) § *A security item* does not apply to it.
 
-- The session files it with `looper decision ask --parked`. The text has the slug, the score and two
-  options: fix it in the open now, or hold the fix for a private advisory.
-- The session recommends the open fix only where a program's own source is the one way to reach the
-  hole. It then goes on with other items.
-- `### State` says how many reports are open, and nothing about them. The goal may close with one
-  open. Nobody runs `looper clean` while one is.
+- The session that confirms a hole fixes its cause before it takes another item. The fix and its test are
+  one commit.
+- The fix has a `website/src/data/changes.json` entry with `security: true` and its CVSS 4.0 vector
+  (`rule:security/a-security-fix-carries-a-cvss-4-0-vector`). The user publishes the advisory from it.
+- A hole whose fix does not fit the session is the first item of `### Next`. The goal is not reached while
+  one is open.
+- No hole waits for the user, and nobody asks a decision about its disclosure.
 
 **The program is the proof.** A finding is the smallest program that gives two results or stops the
 sanitizer, its cause, and the fix. No session writes a program that does more with the hole.
@@ -119,8 +119,8 @@ to disk and runs the built `nvs` with `nvs test --opt-level none` and with `NOVI
 `nvs-fuzz-checks` as a dev-dependency and draws from a fixed list of seeds.
 
 **A search ends by count, not when it is green.** A young target finds an input in nearly every run
-(`rule:testing/a-fuzz-search-gates-nothing`). Stage 5 runs three searches of two hours. It fixes or
-reports every failure of all three, and then it ends.
+(`rule:testing/a-fuzz-search-gates-nothing`). Stage 5 runs three searches of two hours. It fixes every
+failure of all three, and then it ends.
 
 **The target is run by hand.** It compiles and runs each program at least twice, so it joins `BY_HAND`
 (`tools/nv/cmd/fuzz.ts:71`) beside `in_place`.
@@ -143,7 +143,7 @@ seconds of a debug run. Nothing here is on a request path.
 - [ ] `tools/nv/cmd/fuzz.ts:91`: `--all --seconds <n>` gives each target `<n>` seconds in place of
   `ALL_SECONDS`, and the four-hour timeout covers one target (`:91`, `:164`).
 - [ ] `bun nv fuzz --all --seconds 600` runs once with the new build. Each failure is fixed and its input
-  copied into `fuzz/seeds/<target>/`, or it is reported as § *Standing decisions* says.
+  copied into `fuzz/seeds/<target>/`.
 - [ ] `docs/agent/commands.md:798` and `docs/rules/testing/a-fuzz-search-gates-nothing.md:1` say what the
   build enables and what `--seconds` does.
 
@@ -200,13 +200,12 @@ the session builds once they all end.
 - [ ] The same file: `nvs test --opt-level none` over the programs written as `.nvst` cases, and a run with
   `NOVIS_CHECK_TYPES=1`.
 
-### 5. three long searches are run, and every failure is fixed or reported
+### 5. three long searches are run, and every failure is fixed
 
 - [ ] `bun nv fuzz programs --seconds 7200` runs three times, started in the background. Each failure is cut
   down to its smallest program and grouped by cause before any fix.
-- [ ] Each cause that is no security hole is fixed. Its program becomes a conformance case beside the ones
-  for that construct, and its input a seed under `fuzz/seeds/programs/`.
-- [ ] Each security hole is reported as § *Standing decisions* says.
+- [ ] Each cause is fixed, security holes first. Its program becomes a conformance case beside the ones for
+  that construct, and its input a seed under `fuzz/seeds/programs/`.
 - [ ] Each fixed cause gets one search of the code for the same mistake, by an `Explore` subagent that is
   given the pattern.
 - [ ] `docs/rules/testing/a-fuzz-search-gates-nothing.md:1` says what `programs` checks and why it runs by
@@ -224,7 +223,7 @@ the session builds once they all end.
 
 ### State
 
-Nothing is built. The anchors were read on 2026-12-19 at `d2fae7dec2`. No report is open.
+Nothing is built. The anchors were read on 2026-12-19 at `d2fae7dec2`.
 
 ### Next
 

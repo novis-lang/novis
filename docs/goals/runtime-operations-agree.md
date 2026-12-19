@@ -1,8 +1,8 @@
 ---
 looper: 1
 title: "any run of runtime operations matches a simple model and frees what it took"
-summary: "Reached when fuzz targets run random sequences of array, string, object and value operations against a model written in plain Rust, every sequence ends with the live memory it started with, the fixed seeds are clean under Miri, and every failure the searches found is fixed or reported."
-context: [docs/rules/testing/a-fuzz-search-gates-nothing.md, docs/agent/user-report.md, crates/nvs-fuzz-checks/src/tests.rs]
+summary: "Reached when fuzz targets run random sequences of array, string, object and value operations against a model written in plain Rust, every sequence ends with the live memory it started with, the fixed seeds are clean under Miri, and every failure the searches found is fixed."
+context: [docs/rules/testing/a-fuzz-search-gates-nothing.md, docs/rules/security/a-security-fix-carries-a-cvss-4-0-vector.md, crates/nvs-fuzz-checks/src/tests.rs]
 stages:
   - id: 1
     title: "a random run of array operations matches a list of keys and values"
@@ -17,7 +17,7 @@ stages:
     status: open
     context: [crates/nvs-runtime/src/object.rs, crates/nvs-runtime/src/value.rs]
   - id: 4
-    title: "the seeds are clean under Miri, the searches are run, and every failure is fixed or reported"
+    title: "the seeds are clean under Miri, the searches are run, and every failure is fixed"
     status: open
   - id: 5
     title: "the goal is verified once, and every failure is fixed"
@@ -67,18 +67,18 @@ input costs microseconds and not two compiles, so a search tries far more sequen
 
 ## Standing decisions
 
-**A security hole stays out of the tree.** Undefined behaviour that safe Rust or a safe program can reach
-is one ([SECURITY.md](../../SECURITY.md) § *What counts as a vulnerability*). It is handled as
-[user-report.md](../agent/user-report.md) § *A security item* says. Its input, its cause and its CVSS
-vector go under `.agent-tmp/reports/<neutral-slug>/`. They never go into a commit, a seed, a test or
-this file.
+**A security hole is fixed in the open.** Undefined behaviour that safe Rust or a safe program can reach
+is one ([SECURITY.md](../../SECURITY.md) § *What counts as a vulnerability*). Novis is Pre-Alpha, and the
+user decided that a public fix is no problem. So every hole this goal finds is fixed like a bug, and the
+private handling in [user-report.md](../agent/user-report.md) § *A security item* does not apply to it.
 
-- The session files it with `looper decision ask --parked`. The text has the slug, the score and two
-  options: fix it in the open now, or hold the fix for a private advisory.
-- The session recommends the open fix only where a program's own source is the one way to reach the
-  hole. It then goes on with other items.
-- `### State` says how many reports are open, and nothing about them. The goal may close with one
-  open. Nobody runs `looper clean` while one is.
+- The session that confirms a hole fixes its cause before it takes another item. The fix and its test are
+  one commit.
+- The fix has a `website/src/data/changes.json` entry with `security: true` and its CVSS 4.0 vector
+  (`rule:security/a-security-fix-carries-a-cvss-4-0-vector`). The user publishes the advisory from it.
+- A hole whose fix does not fit the session is the first item of `### Next`. The goal is not reached while
+  one is open.
+- No hole waits for the user, and nobody asks a decision about its disclosure.
 
 **A sequence of operations is the proof.** A finding is the shortest sequence that breaks the model or
 stops the sanitizer, its cause, and the fix. No session goes further with it.
@@ -100,7 +100,7 @@ runtime's own balance. The result equals the value at the start.
 **The targets join `--all`.** An input is cheap, so none of them is run by hand only.
 
 **Three searches each, then the stage ends.** Stage 4 runs each target for one hour, three times. It
-fixes or reports every failure, and then it ends (`rule:testing/a-fuzz-search-gates-nothing`).
+fixes every failure, and then it ends (`rule:testing/a-fuzz-search-gates-nothing`).
 
 **Miri is run by hand.** The seeds run under it once, in WSL, in stage 4. A CI job would add a Miri build
 of every crate that `nvs-fuzz-checks` uses.
@@ -149,13 +149,12 @@ free stays hidden.
 - [ ] `fuzz/fuzz_targets/runtime_objects.rs:1`, its `[[bin]]`, its seeds, its row in
   `crates/nvs-fuzz-checks/src/tests.rs:10`, and the two tests.
 
-### 4. the seeds are clean under Miri, the searches are run, and every failure is fixed or reported
+### 4. the seeds are clean under Miri, the searches are run, and every failure is fixed
 
 - [ ] The tests named `runtime_ops` run once under Miri in WSL, with the flags of the `miri-units` job
   (`.github/workflows/ci.yml:1790`). Every report has a cause and a fix.
 - [ ] Each of the three targets runs for 3600 seconds three times, one target after another.
-- [ ] Each failure is cut down, grouped by cause, and fixed or reported. Its shortest sequence becomes a seed,
-  unless it is reported.
+- [ ] Each failure is cut down, grouped by cause, and fixed. Its shortest sequence becomes a seed.
 - [ ] Each fixed cause gets one search for the same mistake, by an `Explore` subagent that is given the
   pattern.
 - [ ] `docs/rules/testing/a-fuzz-search-gates-nothing.md:1` says what the three targets check.
@@ -172,7 +171,7 @@ free stays hidden.
 
 ### State
 
-Nothing is built. The anchors were read on 2026-12-19 at `d2fae7dec2`. No report is open.
+Nothing is built. The anchors were read on 2026-12-19 at `d2fae7dec2`.
 
 ### Next
 

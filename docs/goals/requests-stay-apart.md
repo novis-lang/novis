@@ -2,7 +2,7 @@
 looper: 1
 title: "a request gets the same reply whatever runs beside it on its worker"
 summary: "Reached when every thread-local and every changeable static of the shipped crates is in a register that says how long it lives and what resets it, a test serves random mixes of requests on one worker with cancels, limits, throws and reloads, each reply equals the reply of the same request served alone, and no reply contains another request's data."
-context: [crates/nvs-cli/tests/zero_growth.rs, docs/rules/security/isolate-shares-nothing.md, docs/rules/concurrency/cross-request-state-is-explicit.md, docs/agent/user-report.md]
+context: [crates/nvs-cli/tests/zero_growth.rs, docs/rules/security/isolate-shares-nothing.md, docs/rules/concurrency/cross-request-state-is-explicit.md, docs/rules/security/a-security-fix-carries-a-cvss-4-0-vector.md]
 stages:
   - id: 1
     title: "a register names every value that outlives a request, and what resets it"
@@ -17,7 +17,7 @@ stages:
     status: open
     context: [docs/rules/config/a-request-keeps-the-unit-it-resolved.md, docs/rules/security/db-pool-reset-is-a-boundary.md]
   - id: 4
-    title: "a long search is run, and every failure is fixed or reported"
+    title: "a long search is run, and every failure is fixed"
     status: open
   - id: 5
     title: "the goal is verified once, and every failure is fixed"
@@ -72,17 +72,18 @@ The tests beside this claim each check one thing:
 
 ## Standing decisions
 
-**A security hole stays out of the tree.** Any reply changed by another request is one. It is handled as
-[user-report.md](../agent/user-report.md) § *A security item* says. Its requests, its cause and its CVSS
-vector go under `.agent-tmp/reports/<neutral-slug>/`. They never go into a commit, a seed, a test or
-this file. A row of the register that shows a hole is written only when the fix lands.
+**A security hole is fixed in the open.** Any reply changed by another request is one. Novis is Pre-Alpha,
+and the user decided that a public fix is no problem, also where a client can reach the hole. So every hole
+this goal finds is fixed like a bug, and the private handling in
+[user-report.md](../agent/user-report.md) § *A security item* does not apply to it.
 
-- The session files it with `looper decision ask --parked`. The text has the slug, the score and two
-  options: fix it in the open now, or hold the fix for a private advisory.
-- The session recommends the private advisory here, because a client can often reach such a hole from
-  outside. It then goes on with other items.
-- `### State` says how many reports are open, and nothing about them. The goal may close with one
-  open. Nobody runs `looper clean` while one is.
+- The session that confirms a hole fixes its cause before it takes another item. The fix and its test are
+  one commit.
+- The fix has a `website/src/data/changes.json` entry with `security: true` and its CVSS 4.0 vector
+  (`rule:security/a-security-fix-carries-a-cvss-4-0-vector`). The user publishes the advisory from it.
+- A hole whose fix does not fit the session is the first item of `### Next`. The goal is not reached while
+  one is open.
+- No hole waits for the user, and nobody asks a decision about its disclosure.
 
 **Two changed replies are the proof.** A finding is the shortest list of requests that changes a reply, its
 cause, and the fix.
@@ -163,11 +164,11 @@ row per site with its `path:line`. The session checks every `request` row itself
   connections that are used again.
 - [ ] One test for each of the five, as the check `disturbed` names them.
 
-### 4. a long search is run, and every failure is fixed or reported
+### 4. a long search is run, and every failure is fixed
 
 - [ ] `crates/nvs-cli/tests/requests_apart.rs:1`: the ignored test that reads `NOVIS_APART_SEEDS`, run in the
   background with 5,000 seeds on Windows and, with `bun nv linux-test`, on Linux.
-- [ ] Each failure is cut down to its shortest list of requests, grouped by cause, and fixed or reported.
+- [ ] Each failure is cut down to its shortest list of requests, grouped by cause, and fixed.
 - [ ] Each fixed cause gets one search for the same mistake, over the register's rows first.
 - [ ] `docs/rules/security/isolate-shares-nothing.md:1` names the test and the register.
 - [ ] A fix that changes what a server does has its `website/src/data/changes.json` entry. The goal moves no other
@@ -183,7 +184,7 @@ row per site with its `path:line`. The session checks every `request` row itself
 
 ### State
 
-Nothing is built. The anchors and the counts were read on 2026-12-19 at `d2fae7dec2`. No report is open.
+Nothing is built. The anchors and the counts were read on 2026-12-19 at `d2fae7dec2`.
 
 ### Next
 

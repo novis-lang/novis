@@ -1,8 +1,8 @@
 ---
 looper: 1
 title: "every parser of outside bytes has a check that random bytes cannot break"
-summary: "Reached when each parser of this repository that reads bytes from a client, an upload, a remote server or another party's file has a check over random input, each check states what an attacker could use, its seeds run in every cargo test, and every failure the searches found is fixed or reported."
-context: [docs/rules/testing/a-fuzz-search-gates-nothing.md, crates/nvs-stdlib/src/fuzz.rs, crates/nvs-fuzz-checks/src/tests.rs, docs/agent/user-report.md]
+summary: "Reached when each parser of this repository that reads bytes from a client, an upload, a remote server or another party's file has a check over random input, each check states what an attacker could use, its seeds run in every cargo test, and every failure the searches found is fixed."
+context: [docs/rules/testing/a-fuzz-search-gates-nothing.md, crates/nvs-stdlib/src/fuzz.rs, crates/nvs-fuzz-checks/src/tests.rs, docs/rules/security/a-security-fix-carries-a-cvss-4-0-vector.md]
 stages:
   - id: 1
     title: "what a client sends with a request is fuzzed"
@@ -75,18 +75,19 @@ zip.
 
 ## Standing decisions
 
-**A security hole stays out of the tree.** [SECURITY.md](../../SECURITY.md) § *What counts as a
+**A security hole is fixed in the open.** [SECURITY.md](../../SECURITY.md) § *What counts as a
 vulnerability* says which failures are one. A panic that ends one request is a normal bug. Memory damage, a
-bypass, or work with no bound is a hole. It is handled as
-[user-report.md](../agent/user-report.md) § *A security item* says. Its input, its cause and its CVSS vector
-go under `.agent-tmp/reports/<neutral-slug>/`. They never go into a commit, a seed, a test or this file.
+bypass, or work with no bound is a hole. Novis is Pre-Alpha, and the user decided that a public fix is no
+problem, also where a client can reach the hole. So every hole this goal finds is fixed like a bug, and the
+private handling in [user-report.md](../agent/user-report.md) § *A security item* does not apply to it.
 
-- The session files it with `looper decision ask --parked`. The text has the slug, the score and two
-  options: fix it in the open now, or hold the fix for a private advisory.
-- The session recommends the private advisory here, because the bytes come from outside. It then goes on
-  with other items.
-- `### State` says how many reports are open, and nothing about them. The goal may close with one
-  open. Nobody runs `looper clean` while one is.
+- The session that confirms a hole fixes its cause before it takes another item. The fix and its test are
+  one commit.
+- The fix has a `website/src/data/changes.json` entry with `security: true` and its CVSS 4.0 vector
+  (`rule:security/a-security-fix-carries-a-cvss-4-0-vector`). The user publishes the advisory from it.
+- A hole whose fix does not fit the session is the first item of `### Next`. The goal is not reached while
+  one is open.
+- No hole waits for the user, and nobody asks a decision about its disclosure.
 
 **The input is the proof.** A finding is the smallest input that breaks the check, its cause, and the fix.
 
@@ -109,8 +110,8 @@ search led by coverage, and the rule says so.
 **A crate's parser is checked through our wrapper.** Where tungstenite, imap-codec, postgres-protocol or
 `csv-core` reads the bytes, the check is about our limits and our use of the result.
 
-**One search per target.** Each new target runs for 30 minutes once its seeds exist. Every failure is fixed
-or reported, and a second run of 30 minutes ends the work on it.
+**Two searches per target.** Each new target runs for 30 minutes once its seeds exist. Every failure is
+fixed. It runs for 30 minutes once more, every failure of that run is fixed too, and the work on it ends.
 
 **Seeds are real.** A target starts from valid inputs of each shape its parser knows. A target that only
 meets refused input checks nothing.
@@ -180,7 +181,7 @@ once they all end.
 - [ ] `crates/nvs-db/src/pg.rs:684`: the target `postgres`.
 - [ ] `crates/nvs-db/src/mysql.rs:959` and `:3668`: the target `mysql`.
 - [ ] `crates/nvs-db/src/tds/framing.rs:293` and `crates/nvs-db/src/tds/rows.rs:941`: the target `tds`.
-- [ ] The search of every target of stages 1 to 5 has ended, and each failure is fixed or reported.
+- [ ] The search of every target of stages 1 to 5 has ended, and each failure is fixed.
 
 ### 6. packages, the registry's files and stored records take changed bytes without harm
 
@@ -216,7 +217,7 @@ once they all end.
 
 ### State
 
-Nothing is built. The survey and the anchors are of 2026-12-19 at `d2fae7dec2`. No report is open.
+Nothing is built. The survey and the anchors are of 2026-12-19 at `d2fae7dec2`.
 
 The survey did not read these, so the stage that is nearest does: the TLS and ACME code of `nvs-host`,
 `crates/nvs-server/src/otlp.rs`, `crates/nvs-server/src/secure.rs`, the storage of sessions and queues, and
