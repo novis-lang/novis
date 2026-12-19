@@ -6,8 +6,9 @@ This is useful for a value with many parts, such as an array or an object. You w
 expected result once, and you see it in the test.
 
 When the texts are different, the check throws a `Core\Test\Failure`. The message shows the text of
-the value and the snapshot. An empty snapshot `""` is also a failure, so you can copy the text from
-the message. A `secret` property is shown as `[redacted]`, so its value is never in a snapshot.
+the value and the snapshot. To get the text the first time, write the empty snapshot `""`. The check
+fails, and you can copy the text from the message. A `secret` property is shown as `[redacted]`, so
+its value is never in a snapshot.
 
 A `secret` value that is not a property of an object does not compile, because a failure would print
 it. An array that contains a secret does not compile either.

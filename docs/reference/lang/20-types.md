@@ -5121,11 +5121,11 @@ variable, a property and a return type.
 
 A tainted string stays tainted through `.` and interpolation. It also stays tainted through every
 `Core` method that returns text built from it, such as `Core\Str::upper`, `trim` and `split`. A method that
-returns a count or a `bool`, such as `Core\Str::length` or `contains`, returns a plain value. A
-parameter that is an instruction does not take a tainted string. That is a regular expression, a
-`Core\Str::format` template, a `Core\Bytes::pack` format and a date pattern. Neither does a `Core`
-parameter of type `string` that is not listed as taking one. Each of these is `E0401`, and so is
-`string $plain = $input;` for a tainted `$input`.
+returns a count or a `bool`, such as `Core\Str::length` or `contains`, returns a plain value.
+
+Some `Core` parameters do not take a tainted string. Examples are a regular expression, a
+`Core\Str::format` template, a `Core\Bytes::pack` format and a date pattern. The compiler gives the
+error `E0401` for such a call. `string $plain = $input;` is `E0401` too when `$input` is tainted.
 
 For a tainted string, `as int`, `as uint`, `as float`, `as bool` and `as` an enum give a plain
 value. For a secret string, each of these is `E0894`. Write `Core\Secret::reveal($value, "reason")
@@ -5143,17 +5143,21 @@ includes the parameters that take a tainted string, so `Core\Str::length($token)
 A `Core\Test` assertion that shows the value in its message is `E0724`, such as
 `Core\Test::assertSame($token, "a")`. Write `Core\Test::assertTrue($token == "a")` instead.
 
-`==` between two secrets, or between a secret and a plain string, compiles and gives a plain `bool`.
+You can compare a secret with `==`, because the result is only `true` or `false`. The other side can
+be a secret or a plain string.
+
 A declared `array<secret string>` keeps `secret`, so `Core\Json::encode` of it is `E0791`. An array
 written in the call is the same: `Core\Json::encode(["token" => $token])` is `E0791` too.
 
 A secret value can be in a `mixed` variable only when you write `secret mixed`.
 `mixed $m = $token;` is `E0401`. A value read from `secret mixed` is secret, and `as string` gives a
 `secret tainted string`. A secret value is never an array key, in any array. `$a[$token] = 1;` is
-`E0896`, because `Core\Arr::keys` and `foreach` give the keys back as plain text. Keep the secret in
-the element instead. A secret or tainted value cannot go to a `callable` with no parameter types, or
-to `Core\Reflect\ClassInfo::set`, `call` and `construct`. That is `E0895`. Write the parameter
-types, such as `callable(secret string): void`.
+`E0896`, because `Core\Arr::keys` and `foreach` return the keys as plain text. Store the secret as the
+value of the entry instead.
+
+You cannot pass a secret or tainted value to a `callable` with no parameter types. That is `E0895`.
+Write the parameter types, such as `callable(secret string): void`. The methods `set`, `call` and
+`construct` of `Core\Reflect\ClassInfo` do not take such a value either, with the same error.
 
 `Core\Secret::reveal($value, $reason)` gives a plain string, and `Core\Secret::revealBytes` gives
 plain `bytes`. It removes only `secret`. For a `secret tainted string`, the result is a

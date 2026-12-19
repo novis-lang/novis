@@ -321,10 +321,10 @@
     "Core\\Arr::mapKeys": "39d02faa7d085dbf"
   },
   "docs/examples/core/Arr/max/about.md": {
-    "Core\\Arr::max": "4f8f7d0e233bf61f"
+    "Core\\Arr::max": "4719c478edb42714"
   },
   "docs/examples/core/Arr/min/about.md": {
-    "Core\\Arr::min": "a3a1ab48037a5d9a"
+    "Core\\Arr::min": "41af474273367b4e"
   },
   "docs/examples/core/Arr/overlay/about.md": {
     "Core\\Arr::overlay": "7c3be25abd123441"
@@ -363,7 +363,7 @@
     "Core\\Arr::slice": "593b47e7334f2af7"
   },
   "docs/examples/core/Arr/sort/about.md": {
-    "Core\\Arr::sort": "31c0fcf933ba565e"
+    "Core\\Arr::sort": "1aebd892a76b33c2"
   },
   "docs/examples/core/Arr/sortByKey/about.md": {
     "Core\\Arr::sortByKey": "241806f165cd1cd4"
@@ -1143,10 +1143,10 @@
     "Core\\Heap::peek": "4d01a3b9f07b4fa8"
   },
   "docs/examples/core/Heap/pop/about.md": {
-    "Core\\Heap::pop": "35a28376c9b93dbf"
+    "Core\\Heap::pop": "c4eae50b421b73f5"
   },
   "docs/examples/core/Heap/push/about.md": {
-    "Core\\Heap::push": "35a0f548cc2a9ad0"
+    "Core\\Heap::push": "ea4e17c5d278d8f4"
   },
   "docs/examples/core/Html/attributes/about.md": {
     "Core\\Html::attributes": "57bb7277fa7cd7d7"
@@ -2034,7 +2034,7 @@
     "Core\\Math::ceil": "0c68fbcde8b3de4a"
   },
   "docs/examples/core/Math/clamp/about.md": {
-    "Core\\Math::clamp": "7fe9199bd5cf5213"
+    "Core\\Math::clamp": "c2a89c733917e702"
   },
   "docs/examples/core/Math/cos/about.md": {
     "Core\\Math::cos": "8acb631480f974fe"
@@ -2076,10 +2076,10 @@
     "Core\\Math::log": "0518a2046d0dfbb7"
   },
   "docs/examples/core/Math/max/about.md": {
-    "Core\\Math::max": "577ee4116e95614d"
+    "Core\\Math::max": "8fac784a32c201a8"
   },
   "docs/examples/core/Math/min/about.md": {
-    "Core\\Math::min": "8e775bba07b80b4b"
+    "Core\\Math::min": "bfc6553497651101"
   },
   "docs/examples/core/Math/quotient/about.md": {
     "Core\\Math::quotient": "ffc1f22edcde88b4"
@@ -3222,13 +3222,13 @@
     "Core\\Test::answerSocket": "f65cb439037211d8"
   },
   "docs/examples/core/Test/assertCalled/about.md": {
-    "Core\\Test::assertCalled": "7e49727e24d2bffd"
+    "Core\\Test::assertCalled": "508a75918265ab35"
   },
   "docs/examples/core/Test/assertCompletes/about.md": {
     "Core\\Test::assertCompletes": "6c3d3a21ede12a1d"
   },
   "docs/examples/core/Test/assertContains/about.md": {
-    "Core\\Test::assertContains": "4f8a077ea4d043e9"
+    "Core\\Test::assertContains": "35a69ff4f382fc49"
   },
   "docs/examples/core/Test/assertContainsText/about.md": {
     "Core\\Test::assertContainsText": "2981e2fb064cbe31"
@@ -3240,34 +3240,34 @@
     "Core\\Test::assertDoesNotThrow": "7775813b90b5893a"
   },
   "docs/examples/core/Test/assertEquals/about.md": {
-    "Core\\Test::assertEquals": "d4b2e8f8906bfbf1"
+    "Core\\Test::assertEquals": "f71082f00c7762aa"
   },
   "docs/examples/core/Test/assertEqualsDeep/about.md": {
-    "Core\\Test::assertEqualsDeep": "16fd6dbca0c4b924"
+    "Core\\Test::assertEqualsDeep": "bbd19835c321a78f"
   },
   "docs/examples/core/Test/assertFalse/about.md": {
     "Core\\Test::assertFalse": "49e134d0bd0bf811"
   },
   "docs/examples/core/Test/assertGreaterThan/about.md": {
-    "Core\\Test::assertGreaterThan": "adebfcf962aac3a0"
+    "Core\\Test::assertGreaterThan": "b1e3fc11da70504a"
   },
   "docs/examples/core/Test/assertGreaterThanOrEqual/about.md": {
-    "Core\\Test::assertGreaterThanOrEqual": "dcf7f200baf11cd3"
+    "Core\\Test::assertGreaterThanOrEqual": "e7a952abdf8b9b79"
   },
   "docs/examples/core/Test/assertHasText/about.md": {
     "Core\\Test::assertHasText": "6d0e5725adeb9816"
   },
   "docs/examples/core/Test/assertLessThan/about.md": {
-    "Core\\Test::assertLessThan": "2f74b2afd429874c"
+    "Core\\Test::assertLessThan": "940eefab326ee1c0"
   },
   "docs/examples/core/Test/assertLessThanOrEqual/about.md": {
-    "Core\\Test::assertLessThanOrEqual": "ef1452fc7925504e"
+    "Core\\Test::assertLessThanOrEqual": "a62a352368ea99b0"
   },
   "docs/examples/core/Test/assertMatchesInline/about.md": {
-    "Core\\Test::assertMatchesInline": "a6b3b57dd8907bb9"
+    "Core\\Test::assertMatchesInline": "fc4f69d5114176f9"
   },
   "docs/examples/core/Test/assertNeverCalled/about.md": {
-    "Core\\Test::assertNeverCalled": "d862ec80e866caab"
+    "Core\\Test::assertNeverCalled": "7f489ce43de281b9"
   },
   "docs/examples/core/Test/assertNotContainsText/about.md": {
     "Core\\Test::assertNotContainsText": "e84a8c43b849e17b"
@@ -3282,13 +3282,13 @@
     "Core\\Test::assertNotNull": "aa8a76c46d3c4f7b"
   },
   "docs/examples/core/Test/assertNotSame/about.md": {
-    "Core\\Test::assertNotSame": "18f2d9e1317fac87"
+    "Core\\Test::assertNotSame": "e52495b14528e84f"
   },
   "docs/examples/core/Test/assertNull/about.md": {
     "Core\\Test::assertNull": "bfa221d636bf051a"
   },
   "docs/examples/core/Test/assertSame/about.md": {
-    "Core\\Test::assertSame": "94011892c73f9534"
+    "Core\\Test::assertSame": "05c0a5061b28fc8f"
   },
   "docs/examples/core/Test/assertThrows/about.md": {
     "Core\\Test::assertThrows": "8c167188a5e0a8a1"
@@ -4116,7 +4116,7 @@
     "lang:attributes/the-names-the-compiler-acts-on": "d182ff9202674c63"
   },
   "docs/examples/lang/classes/comparable/about.md": {
-    "lang:classes/comparable": "be9e10e8f9f86883"
+    "lang:classes/comparable": "6dd6ef50c6c586a2"
   },
   "docs/examples/lang/classes/constants-and-class/about.md": {
     "lang:classes/constants-and-class": "b0917314776ea259"
@@ -4416,7 +4416,7 @@
     "lang:testing/a-test-is-a-method-marked-test": "c2fa6793f4844610"
   },
   "docs/examples/lang/testing/assertions/about.md": {
-    "lang:testing/assertions": "b2d548fc470b2f75"
+    "lang:testing/assertions": "46badbdca9c58848"
   },
   "docs/examples/lang/testing/bench-and-nvs-test-bench/about.md": {
     "lang:testing/bench-and-nvs-test-bench": "67634e744bdc8636"
@@ -4482,7 +4482,7 @@
     "lang:types/property-paths": "c60c44cb88a6b3af"
   },
   "docs/examples/lang/types/qualifiers-tainted-and-secret/about.md": {
-    "lang:types/qualifiers-tainted-and-secret": "c189b900c1bf7681"
+    "lang:types/qualifiers-tainted-and-secret": "68caa0ae8f7b79ff"
   },
   "docs/examples/lang/types/strings-with-holes/about.md": {
     "lang:types/strings-with-holes": "49364928ad40dcc1"
@@ -5636,10 +5636,10 @@
     "Core\\FileTransfer\\Entry::name": "6e77a2a50325ef82"
   },
   "guides/why-novis/secret-values.mdx": {
-    "lang:types/qualifiers-tainted-and-secret": "a2c08676000c3e40"
+    "lang:types/qualifiers-tainted-and-secret": "f27c922aa5acd9e8"
   },
   "guides/why-novis/tainted-input.mdx": {
-    "lang:types/qualifiers-tainted-and-secret": "a2c08676000c3e40"
+    "lang:types/qualifiers-tainted-and-secret": "f27c922aa5acd9e8"
   },
   "help:ArithmeticError": {
     "ArithmeticError": "ca76428d1dfa1c38"
@@ -5756,7 +5756,7 @@
     "Core\\Arr::mapKeys": "4ce823240a9ddaa6"
   },
   "help:Core\\Arr::max": {
-    "Core\\Arr::max": "da0fbbf10f2fab82"
+    "Core\\Arr::max": "3e7dbd5573917e52"
   },
   "help:Core\\Arr::min": {
     "Core\\Arr::min": "59210424c2bcb905"
@@ -5804,7 +5804,7 @@
     "Core\\Arr::slice": "593f93223d9082c2"
   },
   "help:Core\\Arr::sort": {
-    "Core\\Arr::sort": "6db36327f22bf951"
+    "Core\\Arr::sort": "f62e8e0cff433336"
   },
   "help:Core\\Arr::sortByKey": {
     "Core\\Arr::sortByKey": "27f37ddcde1f8bce"
@@ -6659,7 +6659,7 @@
     "Core\\Heap::pop": "ec3d37cc1506ec00"
   },
   "help:Core\\Heap::push": {
-    "Core\\Heap::push": "427371984c643576"
+    "Core\\Heap::push": "4a933376403909e5"
   },
   "help:Core\\Html::attributes": {
     "Core\\Html::attributes": "5df2366742c1dd44"
@@ -7625,10 +7625,10 @@
     "Core\\Math::log": "9e03a61b523d508f"
   },
   "help:Core\\Math::max": {
-    "Core\\Math::max": "bf1cdd346bb6c708"
+    "Core\\Math::max": "fbac6796bf128a40"
   },
   "help:Core\\Math::min": {
-    "Core\\Math::min": "a67df3bb78b3af04"
+    "Core\\Math::min": "a4a03e31f96e40d1"
   },
   "help:Core\\Math::quotient": {
     "Core\\Math::quotient": "0d614de9db54ee9c"
@@ -8816,13 +8816,13 @@
     "Core\\Test::answerSocket": "3172d7fae60f43a1"
   },
   "help:Core\\Test::assertCalled": {
-    "Core\\Test::assertCalled": "a22794e9fe8bdf35"
+    "Core\\Test::assertCalled": "3d7ef22fef80d358"
   },
   "help:Core\\Test::assertCompletes": {
     "Core\\Test::assertCompletes": "afea2d80ed3e06be"
   },
   "help:Core\\Test::assertContains": {
-    "Core\\Test::assertContains": "3bd0ef9cc9597e86"
+    "Core\\Test::assertContains": "a2b71c47d033d107"
   },
   "help:Core\\Test::assertContainsText": {
     "Core\\Test::assertContainsText": "dc1d796b0ed47092"
@@ -8834,7 +8834,7 @@
     "Core\\Test::assertDoesNotThrow": "3fccaa221af3e67e"
   },
   "help:Core\\Test::assertEquals": {
-    "Core\\Test::assertEquals": "4995954fb225f45e"
+    "Core\\Test::assertEquals": "54c790440f1d27b3"
   },
   "help:Core\\Test::assertEqualsDeep": {
     "Core\\Test::assertEqualsDeep": "e0d9ddf7a7b229ce"
@@ -8855,19 +8855,19 @@
     "Core\\Test::assertLessThan": "a271ecbb60587f08"
   },
   "help:Core\\Test::assertLessThanOrEqual": {
-    "Core\\Test::assertLessThanOrEqual": "56edad6b0363e84f"
+    "Core\\Test::assertLessThanOrEqual": "a9cbc4d24ed4460e"
   },
   "help:Core\\Test::assertMatchesInline": {
-    "Core\\Test::assertMatchesInline": "a526d48eb5d8e893"
+    "Core\\Test::assertMatchesInline": "95d32c618a8af439"
   },
   "help:Core\\Test::assertNeverCalled": {
-    "Core\\Test::assertNeverCalled": "ec880009f2cdba20"
+    "Core\\Test::assertNeverCalled": "3e5e783739aa1373"
   },
   "help:Core\\Test::assertNotContainsText": {
     "Core\\Test::assertNotContainsText": "15a405c5ca61c845"
   },
   "help:Core\\Test::assertNotEquals": {
-    "Core\\Test::assertNotEquals": "e8fb90f2997fd7c4"
+    "Core\\Test::assertNotEquals": "a7f74ce9f38818d2"
   },
   "help:Core\\Test::assertNoText": {
     "Core\\Test::assertNoText": "b498ac591355bc97"
@@ -8876,13 +8876,13 @@
     "Core\\Test::assertNotNull": "847f5b5cd6dc7624"
   },
   "help:Core\\Test::assertNotSame": {
-    "Core\\Test::assertNotSame": "374a60287b2633e0"
+    "Core\\Test::assertNotSame": "0a71d20dcbaeff64"
   },
   "help:Core\\Test::assertNull": {
     "Core\\Test::assertNull": "54182467f0a3de4e"
   },
   "help:Core\\Test::assertSame": {
-    "Core\\Test::assertSame": "33b8d079b24d1a31"
+    "Core\\Test::assertSame": "53df356ef78058eb"
   },
   "help:Core\\Test::assertThrows": {
     "Core\\Test::assertThrows": "86fccf6dc4eea467"
@@ -10867,7 +10867,7 @@
   },
   "syntax/classes/standard-interfaces.mdx": {
     "Comparable": "523b12d8f6179bfb",
-    "lang:classes/comparable": "893826fb01ab6ad7",
+    "lang:classes/comparable": "d07f62f554714679",
     "lang:classes/parses": "62e0bdee031b24f6",
     "lang:classes/stringable": "33fdc04b0d92eee6",
     "Parses": "025b90ce877bab36",
@@ -11025,7 +11025,7 @@
     "lang:types/what-does-not-exist": "4b3da3f157f258f7"
   },
   "syntax/testing/fixtures-and-assertions.mdx": {
-    "lang:testing/assertions": "583ddebf71af760e",
+    "lang:testing/assertions": "6a00131535d4eca6",
     "lang:testing/core-test-fixture-built-once-injected-by-type": "f8ca7692469307bf",
     "lang:testing/core-test-property-generated-inputs": "23944e49cc21e6ee",
     "lang:testing/core-test-testwith-data-rows": "0f0385ceeaf21c2c",
@@ -11154,7 +11154,7 @@
     "lang:types/values-written-in-the-code": "562081a7f9aaae26"
   },
   "syntax/values/tainted-and-secret.mdx": {
-    "lang:types/qualifiers-tainted-and-secret": "a2c08676000c3e40"
+    "lang:types/qualifiers-tainted-and-secret": "f27c922aa5acd9e8"
   },
   "syntax/values/union-types.mdx": {
     "lang:types/a-member-every-class-of-a-union-declares": "d6d9b38fc279bb09",

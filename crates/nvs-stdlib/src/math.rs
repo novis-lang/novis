@@ -540,7 +540,8 @@ const MIN_DOC: MethodDoc = MethodDoc {
     params: &[
         ParamDoc {
             name: "a",
-            desc: "One value: a number, a string, a `bool` or `null`.",
+            desc: "One value: a number, a string, a `bool`, `null` or an object of a class that \
+                   implements `Comparable`.",
             shape: &[],
         },
         ParamDoc {
@@ -576,7 +577,8 @@ const MAX_DOC: MethodDoc = MethodDoc {
     params: &[
         ParamDoc {
             name: "a",
-            desc: "One value: a number, a string, a `bool` or `null`.",
+            desc: "One value: a number, a string, a `bool`, `null` or an object of a class that \
+                   implements `Comparable`.",
             shape: &[],
         },
         ParamDoc {
@@ -596,8 +598,8 @@ const CLAMP_DOC: MethodDoc = MethodDoc {
     params: &[
         ParamDoc {
             name: "n",
-            desc: "The value to keep in the range. It can be a number, a string, a `bool` or \
-                   `null`.",
+            desc: "The value to keep in the range. It can be a number, a string, a `bool`, `null` \
+                   or an object of a class that implements `Comparable`.",
             shape: &[],
         },
         ParamDoc {
@@ -612,7 +614,7 @@ const CLAMP_DOC: MethodDoc = MethodDoc {
         },
     ],
     ret: "`$low` when `$n` is below it, `$high` when `$n` is above it, and `$n` itself \
-          otherwise. Both ends are inside the range.",
+          otherwise. The result can be equal to `$low` or `$high`.",
     errors: &[
         ErrorDoc {
             error: "LogicError",
@@ -621,8 +623,8 @@ const CLAMP_DOC: MethodDoc = MethodDoc {
         },
         ErrorDoc {
             error: "RuntimeError",
-            desc: "When `$low` is above `$high`. Also when two of the values cannot be compared: \
-                   an object without `compareTo`, an array, or a number and a string.",
+            desc: "`$low` is above `$high`, or two of the values cannot be compared. Examples are \
+                   two arrays, a number and a string, or objects without `compareTo`.",
         },
     ],
 };

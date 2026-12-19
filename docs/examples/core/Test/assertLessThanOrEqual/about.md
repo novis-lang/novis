@@ -1,5 +1,5 @@
-`Core\Test::assertLessThanOrEqual()` checks that a value is not larger than a limit. The first argument
-is the value to check, and the second is the limit. The check gives the same result as
+`Core\Test::assertLessThanOrEqual()` checks that a value is less than a limit or equal to it. The first
+argument is the value to check, and the second is the limit. The check gives the same result as
 `$actual <= $limit`, so two equal values pass.
 
 Both arguments must have the same type. You can compare numbers, `bool` values and objects of a class

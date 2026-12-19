@@ -193,8 +193,8 @@ const CONSTRUCTOR_DOC: MethodDoc = MethodDoc {
 
 /// `Core\Heap::push`'s reference card — `rule:core-api/reference-card`.
 const PUSH_DOC: MethodDoc = MethodDoc {
-    short: "Adds `$value` to the heap in O(log n). The heap keeps duplicates, because it is a \
-            priority queue and not a set.",
+    short: "Adds `$value` to the heap in O(log n). If you add the same value twice, the heap keeps \
+            both.",
     params: &[ParamDoc {
         name: "value",
         desc: "The element to add.",
@@ -209,10 +209,9 @@ const PUSH_DOC: MethodDoc = MethodDoc {
         },
         ErrorDoc {
             error: "RuntimeError",
-            desc: "The heap cannot compare `$value` with another element. There is no comparator \
-                   or `compareTo`, and the two values have no natural order. Two numbers, two \
-                   strings, two bools or two nulls have one. It also throws when the comparator \
-                   returns `NaN`.",
+            desc: "The heap has no comparator, and `$value` cannot be compared with another \
+                   element. Examples are an `int` and a `string`, or objects of a class without \
+                   `Comparable`. The error is also thrown when the comparator returns `NaN`.",
         },
     ],
 };
@@ -233,18 +232,17 @@ const PEEK_DOC: MethodDoc = MethodDoc {
 const POP_DOC: MethodDoc = MethodDoc {
     short: "Removes the smallest element in the heap's order and returns it, in O(log n).",
     params: &[],
-    ret: "The element that was first. The next element becomes first. If the comparator throws \
-          an error, `pop` throws the same error.",
+    ret: "The smallest element. If the comparator throws an error, `pop` throws the same error.",
     errors: &[
         ErrorDoc {
             error: "LogicError",
-            desc: "Sorting the other elements compares two objects of different classes, and the \
-                   heap has no comparator.",
+            desc: "`pop` compares the elements that stay, to find the new smallest one. Two of \
+                   them are objects of different classes, and the heap has no comparator.",
         },
         ErrorDoc {
             error: "RuntimeError",
-            desc: "The heap is empty. It also throws when sorting the other elements meets two \
-                   values with no natural order, or a comparator that returns `NaN`.",
+            desc: "The heap is empty. The error is also thrown when two elements that stay cannot \
+                   be compared, or when the comparator returns `NaN`.",
         },
     ],
 };

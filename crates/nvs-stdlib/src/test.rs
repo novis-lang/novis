@@ -2188,19 +2188,19 @@ const PARTIAL_DOC: MethodDoc = MethodDoc {
 
 /// `Core\Test::assertCalled`'s reference card — `rule:core-api/reference-card`.
 const ASSERT_CALLED_DOC: MethodDoc = MethodDoc {
-    short: "Checks that `$method` was called on `$double`. The check runs after your code, on the \
-            record of calls that the double kept. You do not declare the expected calls in \
-            advance.",
+    short: "Checks that `$method` was called on `$double`. Run your code first, and then call this \
+            check. It reads the list of calls that the double recorded.",
     params: &[
         ParamDoc {
             name: "double",
-            desc: "The double or partial double to check.",
+            desc: "The test double to check. `Core\\Test::double` or `Core\\Test::partial` creates \
+                   one.",
             shape: &[],
         },
         ParamDoc {
             name: "method",
-            desc: "The method, written as `Mailer::send`. The compiler checks this reference, so \
-                   renaming the method updates or breaks the test.",
+            desc: "The method, written as `Mailer::send`. The compiler checks the name. If you \
+                   rename the method and not the test, the test does not compile.",
             shape: &[],
         },
         ParamDoc {
@@ -2234,9 +2234,8 @@ const ASSERT_CALLED_DOC: MethodDoc = MethodDoc {
         },
         ErrorDoc {
             error: "LogicError",
-            desc: "`$double` is an ordinary object. `Core\\Test::double` or \
-                   `Core\\Test::partial` did not create it, so it has no record of calls. The \
-                   error is also thrown when `with` compares two objects of different classes.",
+            desc: "`$double` is an ordinary object, not a test double, so it has no list of calls. \
+                   The error is also thrown when `with` compares two objects of different classes.",
         },
     ],
 };
@@ -2244,17 +2243,17 @@ const ASSERT_CALLED_DOC: MethodDoc = MethodDoc {
 /// `Core\Test::assertNeverCalled`'s reference card — `rule:core-api/reference-card`.
 const ASSERT_NEVER_CALLED_DOC: MethodDoc = MethodDoc {
     short: "Checks that `$method` was never called on `$double`. It is the opposite of \
-            `assertCalled`, and it reads the same record of calls.",
+            `assertCalled`, and it reads the same list of calls.",
     params: &[
         ParamDoc {
             name: "double",
-            desc: "The double or partial double to check.",
+            desc: "The test double to check. `Core\\Test::double` or `Core\\Test::partial` creates \
+                   one.",
             shape: &[],
         },
         ParamDoc {
             name: "method",
-            desc: "The method, written as `Mailer::purge`. It is checked the same way as in \
-                   `assertCalled`.",
+            desc: "The method, written as `Mailer::purge`. The compiler checks the name.",
             shape: &[],
         },
         ParamDoc {
@@ -2264,7 +2263,7 @@ const ASSERT_NEVER_CALLED_DOC: MethodDoc = MethodDoc {
             shape: &[],
         },
     ],
-    ret: "Nothing. One recorded call is enough to throw an error.",
+    ret: "Nothing. The check is recorded as passed.",
     errors: &[
         ErrorDoc {
             error: "Core\\Test\\Failure",
@@ -2274,7 +2273,7 @@ const ASSERT_NEVER_CALLED_DOC: MethodDoc = MethodDoc {
         },
         ErrorDoc {
             error: "LogicError",
-            desc: "`$double` is not a double. This is the same error as in `assertCalled`.",
+            desc: "`$double` is an ordinary object, not a test double, so it has no list of calls.",
         },
     ],
 };
@@ -2378,9 +2377,9 @@ const SENT_BODY_DOC: MethodDoc = MethodDoc {
 
 /// `Core\Test::assertSame`'s reference card — `rule:core-api/reference-card`.
 const ASSERT_SAME_DOC: MethodDoc = MethodDoc {
-    short: "Asserts that `$actual` is identical to `$expected`. Two objects are identical only \
-            when they are the same object. A `secret` value does not compile. Write \
-            `Core\\Test::assertTrue($a == $b)` instead.",
+    short: "Checks that `$actual` is identical to `$expected`. Numbers, strings and arrays are \
+            identical when their values are the same. An object is identical only to itself. A \
+            `secret` value does not compile. Write `Core\\Test::assertTrue($a == $b)` instead.",
     params: &[
         ParamDoc {
             name: "actual",
@@ -2410,9 +2409,9 @@ const ASSERT_SAME_DOC: MethodDoc = MethodDoc {
 
 /// `Core\Test::assertEquals`'s reference card — `rule:core-api/reference-card`.
 const ASSERT_EQUALS_DOC: MethodDoc = MethodDoc {
-    short: "Asserts that `$actual` equals `$expected`. Two objects are compared with \
-            `Comparable::compareTo`, and every other value must be identical. A `secret` value \
-            does not compile. Write `Core\\Test::assertTrue($a == $b)` instead.",
+    short: "Checks that `$actual` equals `$expected`. Two objects are compared with \
+            `Comparable::compareTo`. Every other value is compared as in `assertSame`. A `secret` \
+            value does not compile. Write `Core\\Test::assertTrue($a == $b)` instead.",
     params: &[
         ParamDoc {
             name: "actual",
@@ -2453,9 +2452,10 @@ const ASSERT_EQUALS_DOC: MethodDoc = MethodDoc {
 /// `Core\Test::assertEqualsDeep`'s reference card — `rule:core-api/reference-card`.
 const ASSERT_EQUALS_DEEP_DOC: MethodDoc = MethodDoc {
     short: "Checks that `$actual` and `$expected` have the same structure and values. Arrays are \
-            compared entry by entry, and objects property by property. Other values are compared \
-            by identity. A failure shows where the two values first differ. A `secret` value does \
-            not compile. Write `Core\\Test::assertTrue($a == $b)` instead.",
+            compared entry by entry, and objects property by property. A failure shows where the \
+            two values first differ. A `secret` value does not compile. Write \
+            `Core\\Test::assertTrue($a == $b)` instead. An object with a `secret` property does \
+            compile, and a failure shows `«redacted»` for that property.",
     params: &[
         ParamDoc {
             name: "actual",
@@ -2500,8 +2500,9 @@ const MESSAGE_PARAM: ParamDoc = ParamDoc {
 /// `Core\Test::assertNotSame`'s reference card — `rule:core-api/reference-card`.
 const ASSERT_NOT_SAME_DOC: MethodDoc = MethodDoc {
     short: "Checks that `$actual` is not identical to `$expected`. It fails when `assertSame` \
-            would pass. Two different objects are not identical, even with equal properties. A \
-            `secret` value does not compile. Write `Core\\Test::assertTrue($a != $b)` instead.",
+            would pass. Numbers, strings and arrays are identical when their values are the same. \
+            An object is identical only to itself. A `secret` value does not compile. Write \
+            `Core\\Test::assertTrue($a != $b)` instead.",
     params: &[
         ParamDoc {
             name: "actual",
@@ -2594,8 +2595,8 @@ const ORDERING_ERRORS: &[ErrorDoc] = &[
     },
     ErrorDoc {
         error: "RuntimeError",
-        desc: "Both values are `mixed`, and `<` does not work on them. Two strings are an \
-               example. Without `mixed`, such a call does not compile.",
+        desc: "Both values are in `mixed` variables, and they have no order. Two strings are an \
+               example. With the type `string`, the same call does not compile.",
     },
 ];
 
@@ -2851,8 +2852,8 @@ const ASSERT_COUNT_DOC: MethodDoc = MethodDoc {
 
 /// `Core\Test::assertContains`'s reference card — `rule:core-api/reference-card`.
 const ASSERT_CONTAINS_DOC: MethodDoc = MethodDoc {
-    short: "Asserts that some entry of `$actual` is identical to `$expected`, as \
-            `Core\\Arr::contains` checks. To check for a substring, use `assertContainsText`.",
+    short: "Checks that an entry of `$actual` is the same value as `$expected`. It compares as \
+            `Core\\Arr::contains` does. To check for a substring, use `assertContainsText`.",
     params: &[
         ParamDoc {
             name: "actual",
@@ -2861,9 +2862,9 @@ const ASSERT_CONTAINS_DOC: MethodDoc = MethodDoc {
         },
         ParamDoc {
             name: "expected",
-            desc: "The entry the array must contain. It is compared by identity. `int`, `uint`, \
-                   `float` and `decimal` values compare as numbers, so `1` finds `1.0`. A \
-                   `secret` value does not compile, because a failure prints it.",
+            desc: "The entry the array must contain. Numbers of different types are compared by \
+                   their value, so `1` finds `1.0`. An object matches only itself. A `secret` \
+                   value does not compile, because a failure prints it.",
             shape: &[],
         },
         ParamDoc {
@@ -2876,28 +2877,28 @@ const ASSERT_CONTAINS_DOC: MethodDoc = MethodDoc {
     ret: "Nothing. The check is recorded as passed.",
     errors: &[ErrorDoc {
         error: "Core\\Test\\Failure",
-        desc: "No entry of the array is identical to `$expected`. The failure is recorded before \
+        desc: "No entry of the array is the same value as `$expected`. The failure is recorded before \
                it is thrown, so a `catch` does not remove it from the test's result.",
     }],
 };
 
 /// `Core\Test::assertMatchesInline`'s reference card — `rule:core-api/reference-card`.
 const ASSERT_MATCHES_INLINE_DOC: MethodDoc = MethodDoc {
-    short: "Asserts that `$actual`, rendered as `Core\\Debug::render` renders it, is exactly \
-            `$expected`. This is an inline snapshot: the expected text is a string written in \
-            the test itself, not a file beside it.",
+    short: "Turns `$actual` into text with `Core\\Debug::render`, and checks that the text is \
+            exactly `$expected`. This is an inline snapshot: the expected text is a string in the \
+            test itself, not a separate file.",
     params: &[
         ParamDoc {
             name: "actual",
-            desc: "The value to render. A `secret` property inside it is shown redacted, so a \
-                   snapshot never puts a secret into your source code. Any other `secret` value \
+            desc: "The value to check. A `secret` property inside it is shown as `[redacted]`, so \
+                   a snapshot never puts a secret into your source code. Any other `secret` value \
                    does not compile.",
             shape: &[],
         },
         ParamDoc {
             name: "expected",
-            desc: "The text you expect the rendering to be, written in the test. `nvs test \
-                   --update` writes it here for you. It changes only this string in the file.",
+            desc: "The text you expect. `nvs test --update` writes the current text into your test \
+                   file for you. The command changes only this string in the file.",
             shape: &[],
         },
         ParamDoc {

@@ -1583,7 +1583,7 @@ const COLUMN_DOC: MethodDoc = MethodDoc {
 /// `Core\Arr::sort`'s reference card — `rule:core-api/reference-card`.
 const SORT_DOC: MethodDoc = MethodDoc {
     short: "Returns the entries in order. The sort is stable, so equal entries keep their order. \
-            Four options choose the sort value, the direction, the comparison and the keys.",
+            The options change what is compared, the direction, the comparison and the keys.",
     params: &[
         ParamDoc {
             name: "a",
@@ -1592,20 +1592,21 @@ const SORT_DOC: MethodDoc = MethodDoc {
         },
         ParamDoc {
             name: "by",
-            desc: "Called once per entry as `($value, $key)`, and may declare fewer parameters. \
-                   Its result is compared instead of the entry.",
+            desc: "A function called once per entry as `($value, $key)`. You can leave out \
+                   `$key`. The results of the function are compared, not the entries.",
             shape: &[],
         },
         ParamDoc {
             name: "order",
-            desc: "`Core\\Arr::Order::Asc` (the default) or `Core\\Arr::Order::Desc`. `Desc` \
-                   reverses the comparison, so equal entries keep their relative order.",
+            desc: "`Core\\Arr::Order::Asc` (the default) or `Core\\Arr::Order::Desc`. `Desc` puts \
+                   the largest first. Equal entries still keep their order.",
             shape: &[],
         },
         ParamDoc {
             name: "comparator",
-            desc: "Called as `($a, $b)` on two values, or on two results of `by`. It returns a \
-                   negative number, zero or a positive number. It replaces the natural order.",
+            desc: "A function called as `($a, $b)` on two entries. With `by`, it gets two results \
+                   of `by`. It returns a negative number when `$a` comes first, a positive number \
+                   when `$b` comes first, and zero when they are equal.",
             shape: &[],
         },
         ParamDoc {
@@ -2026,8 +2027,9 @@ const MIN_DOC: MethodDoc = MethodDoc {
         desc: "The array to search.",
         shape: &[],
     }],
-    ret: "The smallest value, the first of equals; `null` for the empty array. Two strings \
-          compare bytewise, so `min([\"1e2\", \"50\"])` is `\"1e2\"`.",
+    ret: "The smallest value. When several entries are equal, the result is the first of them. An \
+          empty array gives `null`. Strings are compared byte by byte, so `min([\"1e2\", \"50\"])` \
+          is `\"1e2\"`.",
     errors: UNORDERED_ERRORS,
 };
 
@@ -2055,8 +2057,9 @@ const MAX_DOC: MethodDoc = MethodDoc {
         desc: "The array to search.",
         shape: &[],
     }],
-    ret: "The largest value, the first of equals; `null` for the empty array. Two strings \
-          compare bytewise, so `max([\"1e2\", \"50\"])` is `\"50\"`.",
+    ret: "The largest value. When several entries are equal, the result is the first of them. An \
+          empty array gives `null`. Strings are compared byte by byte, so `max([\"1e2\", \"50\"])` \
+          is `\"50\"`.",
     errors: UNORDERED_ERRORS,
 };
 

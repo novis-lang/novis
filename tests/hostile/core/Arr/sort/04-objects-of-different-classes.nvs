@@ -14,7 +14,7 @@ class Price implements Comparable
     }
 }
 
-// This class has one more property than its parent class.
+// `SalePrice` has one more property than its parent class `Price`.
 class SalePrice extends Price
 {
     public function constructor(int $cents, public string $reason)
@@ -48,7 +48,7 @@ final class Number implements Comparable
 
 final class Attempt
 {
-    // Sorts one list and prints the error.
+    // `Attempt::sort` sorts one list and prints the error.
     public static function sort(string $name, array<Comparable> $list): void
     {
         try {
@@ -60,17 +60,17 @@ final class Attempt
     }
 }
 
-// Step 1: a number property and a text property are in the same place, in both directions.
+// Step 1: the list has a `Price`, which has a number, and a `Label`, which has a text.
 Attempt::sort('price and label', [new Price(1), new Label('tea')]);
 Attempt::sort('label and price', [new Label('tea'), new Price(1)]);
 
-// Step 2: one class extends the other class.
+// Step 2: the list has a `Price` and a `SalePrice`, which extends `Price`.
 Attempt::sort('price and sale', [new Price(1), new SalePrice(2, 'summer')]);
 
-// Step 3: a class of the program is compared with a built-in class.
+// Step 3: the list has a `Label` and a `Core\Time\Duration`.
 Attempt::sort('label and duration', [new Label('tea'), 5s]);
 
-// Step 4: one label is the last of 20001 entries, so the sort is already running.
+// Step 4: the list has 20000 `Number` objects, and then one `Label` as the last entry.
 array<Comparable> $long = [];
 int $i = 0;
 while ($i < 20000) {
@@ -80,7 +80,7 @@ while ($i < 20000) {
 $long[] = new Label('tea');
 Attempt::sort('one label', $long);
 
-// Step 5: `by` returns the objects of different classes.
+// Step 5: the list has only numbers. The `by` function returns a `Price` and a `Label`.
 try {
     Core\Arr::sort([1, 2], {
         by: fn(int $n): Comparable => ($n == 1) ? new Price(1) : new Label('tea'),

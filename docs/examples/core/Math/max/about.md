@@ -9,8 +9,8 @@ smaller than every other `float`.
 Two objects are compared with `compareTo`, so their class must implement `Comparable`. Two objects of
 different classes throw a `LogicError`.
 
-When the two values cannot be compared, `Core\Math::max` throws a `RuntimeError`. Two arrays, or a
-number and a string in two `mixed` variables, are examples.
+When the two values cannot be compared, `Core\Math::max` throws a `RuntimeError`. An example is two
+arrays. Another is a number and a string, when both variables have the type `mixed`.
 
 **The examples below** show numbers and strings, then `NaN` and values that cannot be compared,
 then a stock level that must never go below zero.

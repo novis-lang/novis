@@ -2061,13 +2061,14 @@ method. It passes when `compareTo` returns `0`. For a class without `compareTo`,
 `RuntimeError`, and the test fails.
 
 `assertEqualsDeep` compares arrays entry by entry and objects property by property. The message
-names the first place where the two differ, such as `$actual->rows["1"]->name`. A `secret`
-property is compared, and the message shows `«redacted»` in place of its value.
+names the first place where the two differ, such as `$actual->rows["1"]->name`. An object may have a
+`secret` property. The property is compared, and the message shows `«redacted»` in place of its value.
 
-Both sides of `assertSame`, `assertEquals` and `assertEqualsDeep` have one type. `assertSame(1, "1")`
-and `assertSame(1, 1.0)` are `E0401`. `assertTrue` takes a `bool`, so `assertTrue(1)` is `E0401`.
+Both sides of `assertSame`, `assertEquals`, `assertEqualsDeep`, `assertNotSame` and `assertNotEquals`
+have one type. `assertSame(1, "1")` and `assertSame(1, 1.0)` are `E0401`. `assertTrue` takes a `bool`,
+so `assertTrue(1)` is `E0401`.
 
-`assertCount` counts every entry, with any keys.
+`assertCount` checks the number of entries in an array.
 
 `assertFalse`, `assertNotNull`, `assertNotSame` and `assertNotEquals` check the opposite of
 `assertTrue`, `assertNull`, `assertSame` and `assertEquals`.
@@ -2082,8 +2083,9 @@ when it does not. For both, `A` and `a` are different characters. An empty searc
 `assertHasText` passes when a string has at least one character that is not whitespace.
 `assertNoText` passes for `null`, for an empty string and for a string of only whitespace.
 
-The four text assertions accept a `tainted` string, which is text from outside the program. A call
-with a `secret` string is the compile error `E0401`. The message of a failed assertion would show it.
+These four text assertions accept a `tainted` string, which is text from outside the program. A
+`secret` string, such as a password, is the compile error `E0401`. The message of a failed assertion
+would show it.
 
 The other assertions that show a value do not take a `secret` value either. This is the compile error
 `E0724`. To compare two secrets, write `Core\Test::assertTrue($a == $b)`. `assertNotNull` and
@@ -2109,7 +2111,8 @@ A failing assertion throws, so the lines after it in the test do not run. If the
 Under `nvs run`, an assertion that fails throws the same `Core\Test\Failure`. If nothing catches it,
 the program ends with exit status `1`.
 
-`Core\Test::advance` is not an assertion. It moves the clock that `#[Test(at:)]` fixed.
+`Core\Test::advance` is not an assertion. `#[Test(at: ...)]` starts a test at a fixed time, and
+`advance` moves that time forward.
 
 ## Example 01: the assertions you reach for first
 

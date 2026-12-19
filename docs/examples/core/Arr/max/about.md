@@ -1,15 +1,14 @@
 Gives you the largest value in an array.
 
-The values are compared the way `Core\Arr::sort` orders them, so the largest value and the last
-value of the sorted array are always the same entry. Numbers compare as numbers. Texts compare byte
-by byte, so `"9"` is larger than `"10"` and a text is never read as a number.
+The values are compared in the order that `Core\Arr::sort` uses. Numbers are compared as numbers.
+Strings are compared byte by byte, so `"9"` is larger than `"10"`.
 
-Two values of different kinds have no order between them. An array that holds the number 0 and the
-text `"a"` throws an error instead of giving an answer.
+Two values of different types, such as the number `0` and the string `"a"`, have no order. An array
+with both throws an error. Objects are compared with their `compareTo` method. Two objects of
+different classes throw a `LogicError`.
 
-When several entries are equally large you get the first of them. The keys are not part of the
-question: only the values are compared, and only a value is returned. Use `Core\Arr::keyOf` when you
-also need the key of the entry you found. An array with no entries gives you `null`.
+When several entries are equally large, the result is the first of them. Only the value is returned.
+Use `Core\Arr::keyOf` when you also need its key. An empty array gives `null`.
 
-The examples show the largest number in a list, the best score together with the name that holds it,
-and the width of a column in a printed table.
+**The examples below** show the largest number in a list, then the best score and the name of its
+player. The last one computes the width of a column in a printed table.

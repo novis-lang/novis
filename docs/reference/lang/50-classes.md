@@ -3695,13 +3695,14 @@ does not compile, and the message names `Comparable` as the fix. `==` does not u
 objects of your own class are equal only when they are the same object. To check whether two values
 have the same contents, check that `compareTo` returns zero.
 
-Each of the five operators on objects of a class that does not implement `Comparable` is the error
-`E0411`. A class that implements `Comparable` and has no `compareTo` method is the error `E0449`.
+The operators `<`, `>`, `<=`, `>=` and `<=>` need a class that implements `Comparable`. For objects of
+any other class, they are the error `E0411`. A class that implements `Comparable` and has no
+`compareTo` method is the error `E0449`.
 
 Both sides must have the same class. Two objects of different classes are the error `E0411`, even
 when both classes implement `Comparable`. This includes a subclass and its parent class. An object
-compared with a number is `E0411` too. So is a value of a type such as `?Version`, which can be
-`null`.
+compared with a number is `E0411` too. A variable that can be `null`, such as one of type `?Version`,
+is also `E0411`. Check that it is not `null` first.
 
 Sometimes the compiler does not know the class of an object, for example when its type is
 `Comparable`. Then Novis checks the two classes when the program runs. If they are different, the

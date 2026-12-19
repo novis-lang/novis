@@ -20,7 +20,7 @@
         "Core\\Test::assertMatchesInline",
         "Core\\Test::assertCalled"
       ],
-      "text": "A `Core\\Test` assertion that shows a value in its message does not take a `secret` value. This is the error `E0724`. Before, a failed assertion printed the secret in the test report.",
+      "text": "A `secret` value, such as a password, does not compile in a `Core\\Test` assertion that shows the value in its message. This is the error `E0724`. Before, a failed assertion printed the secret in the test report.",
       "instead": "To compare two secrets, write `Core\\Test::assertTrue($a == $b)`."
     },
     {
@@ -51,7 +51,7 @@
         "Core\\Test::assertCalled"
       ],
       "text": "`Core\\Arr::sort` and the other methods that call `compareTo` throw a `LogicError` when the two objects have different classes. A class and its subclass are different classes. Before, `compareTo` ran and could read a property of the wrong class.",
-      "instead": "To sort objects of different classes, give `Core\\Arr::sort` a `comparator`. A `Core\\Heap` takes one in `new Core\\Heap`."
+      "instead": "To sort objects of different classes, give `Core\\Arr::sort` a `comparator`. For a `Core\\Heap`, give the `comparator` to `new Core\\Heap`."
     },
     {
       "kind": "fixed",
@@ -60,7 +60,7 @@
         "Core\\Config::set",
         "Core\\Config::restore"
       ],
-      "text": "`Core\\Config::set` changes a setting while your program runs, and `Core\\Config::restore` puts the configured value back. A change to `log.level`, `log.format` or `mode.default`, which sets the default of both, now applies to the next line your program logs. Before, a change after the first logged line had no effect on the log."
+      "text": "`Core\\Config::set` changes a setting while your program runs, and `Core\\Config::restore` puts the configured value back. A change to `log.level`, `log.format` or `mode.default` now applies to the next line your program logs. Before, a change after the first logged line had no effect on the log."
     },
     {
       "kind": "new",
@@ -447,7 +447,7 @@
         "Core\\IO\\File::lock",
         "Core\\IO\\File::close"
       ],
-      "text": "A lock taken with `lock()` is now free as soon as `close()` returns. Before, on Linux and macOS, the lock could stay held for a short time while another request started a program with `Core\\Process::spawn`. A `lock()` call at that time threw an error."
+      "text": "`Core\\IO\\File::close` now always releases the lock of the file before it returns. Before, on Linux and macOS, the lock could stay held for a short time while another request started a program with `Core\\Process::spawn`. A `lock()` call at that time threw an error."
     },
     {
       "kind": "faster",
@@ -494,7 +494,7 @@
       "features": [
         "tools:packages/restrictions-where-a-class-or-method-may-be-used"
       ],
-      "text": "When two programs share a file, Novis now checks the file again if one of them has an additional subclass or restricted class. Before, the second program could reuse the saved compile result of the first one. It could then run the wrong method, not protect a `secret` value, or run a method that `[[restrict]]` does not allow."
+      "text": "When two programs use the same source file, Novis now checks that file again if their subclasses or their `[[restrict]]` rules are different. Before, the second program could reuse the saved compile result of the first one. It could then run the wrong method, not protect a `secret` value, or run a method that `[[restrict]]` does not allow."
     },
     {
       "kind": "new",
