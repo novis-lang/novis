@@ -68,7 +68,7 @@ pub(crate) const MAX_PARTS: usize = 1_000;
 pub(crate) const MAX_HEADERS: usize = 1_000;
 
 /// The most addresses read from one address header, and the most ids from one id header.
-pub(crate) const MAX_LIST: usize = 1_000;
+pub(crate) const MAX_LIST: usize = if cfg!(miri) { 100 } else { 1_000 };
 
 /// The slots, in order. [`parse`] fills each, and each reader returns one.
 const SLOTS: &[&str] = &[

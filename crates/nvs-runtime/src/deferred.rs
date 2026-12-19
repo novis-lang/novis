@@ -475,7 +475,7 @@ pub const OUTPUT_MESSAGE: &str = "after-response output";
 
 /// The most bytes of one registration's output its record's `output` field
 /// has, 64 KiB.
-pub const OUTPUT_CAP: usize = 64 * 1024;
+pub const OUTPUT_CAP: usize = if cfg!(miri) { 4 * 1024 } else { 64 * 1024 };
 
 #[cfg(test)]
 mod tests {

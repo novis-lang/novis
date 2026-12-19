@@ -366,6 +366,10 @@ fn parse_never_panics_on_the_fuzz_corpus() {
     for entry in std::fs::read_dir(&dir).expect("the seed corpus is committed") {
         let path = entry.expect("a directory entry").path();
         let raw = std::fs::read(&path).expect("a seed reads");
+        // The few large seeds are most of the corpus, and Miri takes minutes to parse them.
+        if cfg!(miri) && raw.len() > 4096 {
+            continue;
+        }
         let message = crate::fuzz::mail_parse(&raw);
         crate::fuzz::check_fields(message.get())
             .unwrap_or_else(|why| panic!("{}: {why}", path.display()));

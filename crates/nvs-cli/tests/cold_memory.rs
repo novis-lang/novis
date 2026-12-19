@@ -1090,7 +1090,12 @@ fn the_first_edit_after_an_unload_reads_each_stored_part_at_most_once() {
     let first = tree.edit("'cold'");
     assert_eq!(tree.served.get("/"), "coldokok", "{}", tree.served.said());
     let files = FIRST_EDIT_NAMES.len() + 1;
-    assert_eq!(recorded(&first, "lowered"), 1, "{first}");
+    assert_eq!(
+        recorded(&first, "lowered"),
+        1,
+        "{first}\n{}",
+        tree.served.said()
+    );
     assert!(
         recorded(&first, "store_reads") <= 3 * files + 2,
         "each stored part at most once: {first}\n{}",

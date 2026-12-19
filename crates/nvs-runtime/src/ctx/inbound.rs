@@ -2896,7 +2896,7 @@ mod tests {
     /// after a read is seen by the next one.
     #[test]
     fn many_cookie_reads_compare_each_pair_once() {
-        const COOKIES: usize = 500;
+        const COOKIES: usize = if cfg!(miri) { 100 } else { 500 };
         let line: Vec<String> = (0..COOKIES).map(|n| format!("c{n}=v{n}")).collect();
         let mut inbound = Inbound::new("GET", "/", "");
         inbound.push_header("cookie", line[..COOKIES / 2].join("; ").as_bytes());

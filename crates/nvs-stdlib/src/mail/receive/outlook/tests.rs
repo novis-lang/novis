@@ -518,9 +518,14 @@ fn a_draft_msg_reads_its_recipient_table_and_has_no_date() {
         parsed.classified.kind,
         crate::mail::receive::classify::Kind::Reply
     );
+}
 
-    let mut sent = fixture;
-    sent.props.push((0x0E06, filetime(1_793_711_109)));
+#[test]
+fn the_date_is_the_submit_time_then_the_delivery_time() {
+    let mut sent = Fixture {
+        props: vec![(0x0E06, filetime(1_793_711_109))],
+        ..Fixture::default()
+    };
     let (at, offset) = parsed_of(&sent).date.unwrap();
     assert_eq!((at.year, at.month, at.day, offset), (2026, 11, 3, 0));
     sent.props.push((0x0039, filetime(1_700_000_000)));

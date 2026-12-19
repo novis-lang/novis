@@ -806,9 +806,11 @@ mod tests {
             },
             Settings::Command,
         ];
+        // The messages are built by safe code alone, so Miri reads two kinds of settings.
+        let kinds = if cfg!(miri) { 2 } else { settings.len() };
         let mut found = Vec::new();
         for diagnosis in every_cause() {
-            for settings in settings {
+            for settings in settings.into_iter().take(kinds) {
                 let said = format!(
                     "Core\\Mail::send: {}",
                     failure(&diagnosis, "relay.example.com", 587, settings)

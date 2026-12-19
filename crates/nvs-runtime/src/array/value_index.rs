@@ -571,19 +571,22 @@ mod tests {
         // Under Miri, 500 rounds still pass every wait up to `LONGEST_WAIT`,
         // and 20000 take longer than its time limit.
         let rounds: i64 = if cfg!(miri) { 500 } else { 20_000 };
-        let mut array = ints(100);
+        // Most rounds scan the array, so its length is most of the test's time.
+        let last: usize = if cfg!(miri) { 19 } else { 99 };
+        let needle = |at: usize| Value::int(i64::try_from(at).expect("fits"));
+        let mut array = ints(last + 1);
         let built = builds(|| {
             for round in 0..rounds {
                 array.set_index(0, Value::int(round));
-                let _ = array.find_value(Value::int(50));
-                let _ = array.find_value(Value::int(99));
+                let _ = array.find_value(needle(last / 2));
+                let _ = array.find_value(needle(last));
             }
         });
         assert!(built <= 7, "{rounds} rounds built {built} indexes");
         // A longer run of searches with no write still builds, once.
         let built = builds(|| {
             for _ in 0..super::LONGEST_WAIT {
-                assert_eq!(array.find_value(Value::int(99)), Some(99));
+                assert_eq!(array.find_value(needle(last)), Some(last));
             }
         });
         assert_eq!(built, 1);

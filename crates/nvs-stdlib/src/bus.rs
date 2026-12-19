@@ -107,7 +107,7 @@ use nvs_runtime::budget;
 /// why a core that is running cannot reach this. The bytes have a bound beside
 /// this count: [`hand_off`] refuses an envelope that would take the mailbox
 /// past the publishing request's memory limit.
-const MAILBOX_CAP: usize = 1024;
+const MAILBOX_CAP: usize = if cfg!(miri) { 64 } else { 1024 };
 
 /// One published value on its way to the cores that are not the publisher's.
 ///
