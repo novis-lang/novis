@@ -3162,7 +3162,7 @@ impl ClassTable {
                 .classes
                 .get(parent.0)
                 .expect("a parent class id always belongs to the table defining its child");
-            let ptr: *const ClassDesc = &raw const **desc;
+            let ptr = std::sync::Arc::as_ptr(desc);
             if !conforms.contains(&ptr) {
                 conforms.push(ptr);
             }
@@ -4136,7 +4136,9 @@ impl ClassTable {
 
     /// The descriptor pointer for `id` — the token compiled code holds.
     ///
-    /// Stays valid for as long as this table is alive and not dropped.
+    /// Stays valid for as long as this table is alive and not dropped, across every setter too.
+    /// `Arc::as_ptr` is what makes that so: a setter writes through `Arc::get_mut`, and that
+    /// write ends every pointer made from a `&ClassDesc`, but not one made from the `Arc`.
     ///
     /// # Panics
     ///
@@ -4147,7 +4149,7 @@ impl ClassTable {
             .classes
             .get(id.0)
             .expect("a class id always belongs to the table that handed it out");
-        &raw const **desc
+        std::sync::Arc::as_ptr(desc)
     }
 
     /// Records one declared `enum`'s shape — [`EnumDesc`]'s whole write path.
@@ -8609,6 +8611,25 @@ mod tests {
         let animal = table.define("Animal", &["name"], &[]);
         let dog = table.define("Dog", &["name", "breed"], &[animal, greets]);
         (table, animal, dog, greets)
+    }
+
+    /// A descriptor's address is taken before the setters run: a subclass's
+    /// class set has it, and so does compiled code. Each setter writes through a
+    /// `&mut ClassDesc`, and both copies of the address stay valid to read. Only
+    /// Miri can fail the reads; the values are the same either way.
+    #[test]
+    fn a_descriptor_pointer_stays_readable_after_a_setter_writes_the_descriptor() {
+        let (mut table, animal, dog, _) = hierarchy();
+        let taken = table.desc(animal);
+        table.set_core(animal);
+        table.set_parent(animal, "Being".to_owned());
+
+        #[expect(unsafe_code, reason = "the table owns the descriptor and is live")]
+        let read = unsafe { &*taken };
+        assert!(read.is_core);
+        assert_eq!(read.parent.as_deref(), Some("Being"));
+        let dog = table.desc_by_id(dog).expect("the table defines it");
+        assert!(dog.conforms_to_name("Animal"));
     }
 
     /// One field of a shape's wire contract: the `index`th slot, read under
