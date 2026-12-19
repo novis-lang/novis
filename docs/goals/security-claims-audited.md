@@ -1,0 +1,243 @@
+---
+looper: 1
+title: "every security claim has a list of the paths that could break it, each with a guard"
+summary: "Reached when each claim in SECURITY.md has its surface listed from the source of truth, every path on it names a test or a check that goes red when the claim breaks, every uncovered path got one, and every confirmed finding is fixed or reported with its CVSS 4.0 vector."
+context: [SECURITY.md, docs/agent/user-report.md, docs/rules/security/a-security-fix-carries-a-cvss-4-0-vector.md]
+stages:
+  - id: 1
+    title: "a register has each claim's paths, and a check reads it"
+    status: open
+    context: [tools/nv/cmd/lints.ts]
+  - id: 2
+    title: "no tainted or secret value reaches a place that must refuse it"
+    status: open
+    context: [docs/rules/security/sink-predicate.md, docs/rules/security/secret-sinks-refuse.md, docs/rules/security/unclassified-parameter-refuses-tainted.md]
+  - id: 3
+    title: "no request, isolate or reload reaches another one's data"
+    status: open
+    context: [docs/rules/security/isolate-shares-nothing.md, docs/rules/config/a-request-keeps-the-unit-it-resolved.md]
+  - id: 4
+    title: "no code passes its capabilities, its sandbox or a closed door"
+    status: open
+    context: [docs/rules/security/capability-declaration-is-one-table.md, docs/rules/security/closed-doors.md, docs/rules/packaging/an-extension-is-a-sandboxed-wasm-component.md]
+  - id: 5
+    title: "every unsafe block of the runtime states what it needs, and each caller gives it"
+    status: open
+    context: [crates/nvs-runtime/src/object.rs]
+  - id: 6
+    title: "every unsafe block of the other crates states what it needs, and each caller gives it"
+    status: open
+    context: [crates/nvs-stdlib/src/json.rs, crates/nvs-stdlib/src/reflect.rs]
+  - id: 7
+    title: "no request takes down the process or passes its limits"
+    status: open
+    context: [docs/rules/errors/escalation-ladder.md]
+  - id: 8
+    title: "every protocol and platform default is the safe one"
+    status: open
+    context: [docs/rules/http-server/an-unsafe-or-unbounded-default-is-a-defect.md]
+  - id: 9
+    title: "a build, a release and a package contain only their sources"
+    status: open
+    context: [.github/workflows/release.yml]
+  - id: 10
+    title: "the goal is verified once, and every failure is fixed"
+    status: open
+    gate: true
+checks:
+  - id: register
+    stage: 1
+    name: "every claim of SECURITY.md has rows, and every row's guard exists"
+    run: [bun, nv, security-claims, --check]
+    timeout: 300
+  - id: covered
+    stage: 9
+    name: "no path of any claim is unexamined or without a guard"
+    run: [bun, nv, security-claims, --check, --complete]
+    timeout: 300
+  - id: close
+    stage: 10
+    name: "the goal-end check is green: ci --check's checks of the tree's files, the owners and the goal's proofs"
+    run: [bun, nv, close, --goal, security-claims-audited]
+    timeout: 900
+---
+
+# every security claim has a list of the paths that could break it, each with a guard
+
+## Why
+
+Earlier reviews read what had changed since a release and found real holes. Their reports say what was found.
+Nothing says which paths were examined, so no review can tell what is left, and the next one reads the same
+code again.
+
+[SECURITY.md](../../SECURITY.md) § *What counts as a vulnerability* makes eight claims. This goal takes one at
+a time. It lists every path that could break the claim, from the table the code itself reads. It then gives
+each path a guard: a test or a check that goes red when the claim breaks.
+
+The four goals before this one build the searches. A path that one of them covers names that search as its
+guard, so this goal reads what no search can judge.
+
+## Standing decisions
+
+**A security hole stays out of the tree.** It is handled as [user-report.md](../agent/user-report.md) § *A
+security item* says. Its reproduction, its cause and its CVSS vector go under
+`.agent-tmp/reports/<neutral-slug>/`. They never go into a commit, a test, the register or this file. The
+register's row stays `unexamined` until the fix lands, because any other word would point at the hole.
+
+- The session files it with `looper decision ask --parked`. The text has the slug, the score and two
+  options: fix it in the open now, or hold the fix for a private advisory.
+- The session recommends the open fix only where a program's own source is the one way to reach the hole. It
+  then goes on with other items.
+- `### State` says how many reports are open, and nothing about them. Nobody runs `looper clean` while one
+  is.
+- A report the user holds back keeps its row `unexamined`, so the check `covered` stays red. The session then
+  writes `BLOCKED` with the report's slug, because only the user can decide the timing.
+
+**A failing test is the proof.** A finding is confirmed by the smallest test that shows the claim broken, on a
+server and data of the test's own. No session writes anything that does more with it. A finding nobody
+reproduced is a question in `### Backlog`, and it is never reported as a hole.
+
+**A session that is stopped says so.** Where a model refuses an item or a safeguard stops it, the session does
+not ask again in other words. It writes the item and the stop into `### Backlog`, goes on, and the user
+decides who does the item.
+
+**One reads, another doubts.** A `reader` subagent lists a claim's suspect paths. A second `reader` gets each
+path with the claim and without the first one's reasons, and looks for what makes it safe. The session
+reads every path on which the two differ, and writes the test.
+
+**Every cause is searched for once more.** A confirmed finding is described as a pattern, and an `Explore`
+subagent searches the tree for it before the fix is written.
+
+**The register is data.** `data/security-claims.json` has one row per path: the claim, the path in a few words,
+its `file:line` or table, its state and its guard. A state is `unexamined` or `guarded`. The guard is a test's
+name, a conformance case, a fuzz target or a `bun nv` check. `bun nv security-claims --check` fails on a claim
+with no row and on a guard that does not exist. `--complete` also fails on an `unexamined` row.
+
+**A path is a row of a table the code reads, where there is one.** The check then compares the two, so a new
+sink, capability or sandbox import with no row fails. Where no table exists, the row names the folder.
+
+**`unsafe` is read by function and not by block.** There are about 2,700 uses. A row is one file. It is
+`guarded` when each of its blocks has a `SAFETY` reason that names what the caller gives, each caller was
+read, and a search of the earlier goals or Miri runs the file.
+
+**Lanes.** Stage 1 comes first. Stages 2 to 9 share only the register, and run in order.
+
+**The split in stages 2 to 9.** Two `reader` subagents per part of the surface, as above, on their own model.
+The session keeps the judgment, the tests and the register.
+
+## Stages
+
+### 1. a register has each claim's paths, and a check reads it
+
+- [ ] `tools/nv/cmd/security-claims.ts:1`: the check, with its test `tools/nv/test/security-claims.test.ts:1` over
+  fixed data. The claims are the bullets of `SECURITY.md:65`.
+- [ ] `data/security-claims.json:1`: the rows of every table named in stages 2 to 9, each `unexamined`.
+- [ ] `tools/nv/cmd/verify.ts:1133`, `tools/nv/cmd/ci.ts:337` and the `lint` job of
+  `.github/workflows/ci.yml:1258` run `--check`.
+- [ ] A rule fragment, `docs/rules/security/a-claim-lists-its-paths.md:1`, says what the register is and that a new
+  path owes a row.
+
+### 2. no tainted or secret value reaches a place that must refuse it
+
+- [ ] The qualifier of every parameter in the registry (`crates/nvs-stdlib/src/registry.rs:185`). Each `Neutral` one
+  is read: does its value reach output, a path, a query, a command, a log or a template?
+- [ ] Every result that depends on a tainted argument is tainted, through arrays, objects, callbacks, generators,
+  `match`, exceptions, reflection, serialization and the compiler's own rewrites.
+- [ ] Every way to print, log, dump, throw, store, compare or encode a `secret` value, the test report and the debug
+  viewer's records included.
+- [ ] Every function that makes a value clean checks what its name says, for the place it is used in.
+
+### 3. no request, isolate or reload reaches another one's data
+
+- [ ] Each `core` and `process` row of `data/shared-state.json`, which `requests-stay-apart` writes: its key can
+  never be equal for two users or two programs.
+- [ ] Sessions, the cache, the database and HTTP pools, queues, schedules, topics and channels: who may read an entry,
+  and what a client can choose of its key.
+- [ ] The compile records and the artifact cache: everything a stored fact depends on is in its key
+  (`crates/nvs-types/src/below.rs:1`).
+- [ ] The debug viewer and the reload endpoint: who may connect, and what they may ask.
+
+### 4. no code passes its capabilities, its sandbox or a closed door
+
+- [ ] Each row of `CAPABILITIES` (`crates/nvs-stdlib/src/registry.rs:2172`), and each member with no row that reaches
+  a file, the network, a process or the environment.
+- [ ] Paths: links, `..`, case, short names and device names on Windows, and a file changed between its check and its
+  use (`crates/nvs-runtime/src/beneath.rs:1`).
+- [ ] Network: the checked address is the one that is connected, over redirects, proxies and every client
+  (`rule:http-server/allow-url-pins-the-address`).
+- [ ] Each import an extension gets, and its limits (`crates/nvs-ext/tests/load.rs:1`).
+- [ ] Each of the closed doors has a test that tries it (`crates/nvs-stdlib/tests/capability.rs:507`).
+
+### 5. every unsafe block of the runtime states what it needs, and each caller gives it
+
+- [ ] `crates/nvs-runtime/src/object.rs:1` and `crates/nvs-runtime/src/revoke.rs:1`.
+- [ ] `crates/nvs-runtime/src/string.rs:1`, `crates/nvs-runtime/src/array.rs:1` and
+  `crates/nvs-runtime/src/value.rs:1`.
+- [ ] `crates/nvs-runtime/src/alloc.rs:1`, `crates/nvs-runtime/src/throwable.rs:1`,
+  `crates/nvs-runtime/src/helpers.rs:1` and `crates/nvs-runtime/src/dispatch.rs:1`.
+- [ ] The other files of the crate. An `Explore` subagent lists them with their counts first.
+- [ ] Each `Send` and `Sync` written by hand has a reason that holds for every field.
+
+### 6. every unsafe block of the other crates states what it needs, and each caller gives it
+
+- [ ] `crates/nvs-stdlib/src/json.rs:1`, `crates/nvs-stdlib/src/reflect.rs:1` and `crates/nvs-stdlib/src/arr.rs:1`.
+- [ ] The other files of `nvs-stdlib`. An `Explore` subagent lists them with their counts first.
+- [ ] `crates/nvs-codegen/src/lib.rs:1` and `crates/nvs-ext/src/lib.rs:1`: no byte runs as code before the whole
+  file is verified, and no page is writable and executable at once.
+- [ ] `crates/nvs-host/src/stack.rs:1`, `crates/nvs-host/src/scheduler.rs:1`, `nvs-config` and `nvs-cli`.
+- [ ] `crates/nvs-ir/src/ir.rs:3535`: what each `Helper` is listed to do is what it does: whether it runs a program's
+  code, throws, waits or keeps an argument. A test compares the list with a run where that is possible.
+
+### 7. no request takes down the process or passes its limits
+
+- [ ] Each limit in `crates/nvs-config/src/defaults.rs:534`: every loop and allocation of a `Core` member that grows
+  with its input is counted.
+- [ ] Each `panic`, `unwrap`, index and recursion on input of a request or a program, outside the parts that contain a
+  panic.
+- [ ] Work that grows faster than its input: hashing, regular expressions, sorting, decompression, templates and the
+  compiler itself.
+- [ ] What a client can keep with no login: connections, streams, uploads, sessions and waiting requests.
+
+### 8. every protocol and platform default is the safe one
+
+- [ ] Request heads and bodies: a proxy in front and this server never disagree on where a request ends
+  (`crates/nvs-server/src/heads.rs:1`).
+- [ ] Cookies, sessions, CSRF, CORS, redirects and the response headers of `crates/nvs-server/src/secure.rs:1`.
+- [ ] TLS and SSH: versions, names, host keys and every setting that relaxes a check.
+- [ ] `Core\Jwt`, passkeys, passwords, signatures and random values: the algorithm, the comparison's time and the
+  source of randomness.
+- [ ] `Core\Process`: arguments on Windows, inherited handles and the environment.
+- [ ] Mail and HTTP headers, and log lines: no value adds a line or a header.
+
+### 9. a build, a release and a package contain only their sources
+
+- [ ] `.github/workflows/release.yml:1`, `build.yml`, `image.yml` and `release-promote.yml`: permissions, pinned
+  actions, secrets a pull request can read, and caches a pull request can write.
+- [ ] The registry client: signatures, the log's proofs, an older index, and a name that looks like another one.
+- [ ] `nvs` updates, install scripts, the container image and the editor extension.
+- [ ] `vendor/:1`: each patched crate differs from its release by the named patch only.
+- [ ] `bun nv security-claims --check --complete` is green.
+- [ ] `SECURITY.md:128`, § *How the claims are checked*, names the register and the searches.
+- [ ] Each fix that changes a feature has its `website/src/data/changes.json` entry, with `security: true` and its
+  vector where it is a security fix.
+
+### 10. the goal is verified once, and every failure is fixed
+
+- [ ] The newcomer review of every changed text, so `bun nv site --check review` is green.
+- [ ] Run the check the pack names for this stage. At a full gate it is `looper verify`, and at a close a build and this goal's tests, by name.
+- [ ] Only if it is red: fix every failure it names in one pass, never deleting or loosening a test. Then run it once more, and it is green.
+
+## Handoff
+
+### State
+
+Nothing is built. The anchors were read on 2026-12-19 at `d2fae7dec2`. No report is open.
+
+### Next
+
+- [ ] Stage 1: the check, with the shape of `tools/nv/cmd/lints.ts:240`.
+- [ ] Stage 1: the claims, read from `SECURITY.md:65`.
+
+### Backlog
+
+Nothing.

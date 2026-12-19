@@ -1,0 +1,195 @@
+---
+looper: 1
+title: "a request gets the same reply whatever runs beside it on its worker"
+summary: "Reached when every thread-local and every changeable static of the shipped crates is in a register that says how long it lives and what resets it, a test serves random mixes of requests on one worker with cancels, limits, throws and reloads, each reply equals the reply of the same request served alone, and no reply contains another request's data."
+context: [crates/nvs-cli/tests/zero_growth.rs, docs/rules/security/isolate-shares-nothing.md, docs/rules/concurrency/cross-request-state-is-explicit.md, docs/agent/user-report.md]
+stages:
+  - id: 1
+    title: "a register names every value that outlives a request, and what resets it"
+    status: open
+    context: [tools/nv/cmd/lints.ts, crates/nvs-runtime/src/ctx/limits.rs]
+  - id: 2
+    title: "random mixes of interleaved requests each get their reply alone"
+    status: open
+    context: [crates/nvs-cli/tests/serve_isolation.rs]
+  - id: 3
+    title: "cancels, limits, throws, reloads and broken requests change no other reply"
+    status: open
+    context: [docs/rules/config/a-request-keeps-the-unit-it-resolved.md, docs/rules/security/db-pool-reset-is-a-boundary.md]
+  - id: 4
+    title: "a long search is run, and every failure is fixed or reported"
+    status: open
+  - id: 5
+    title: "the goal is verified once, and every failure is fixed"
+    status: open
+    gate: true
+checks:
+  - id: register
+    stage: 1
+    name: "every thread-local and every changeable static is in the register, and every row names one that exists"
+    run: [bun, nv, shared-state, --check]
+    timeout: 300
+  - id: mixes
+    stage: 2
+    name: "over the fixed seeds, each interleaved request gets the reply it gets alone, and no reply has another request's token"
+    run: [cargo, test, --test, requests_apart]
+    tests: [interleaved_requests_get_the_reply_they_get_alone, no_reply_has_another_requests_token]
+    timeout: 1800
+  - id: disturbed
+    stage: 3
+    name: "over the fixed seeds, a cancelled, limited, thrown, reloaded or broken request changes no reply beside it"
+    run: [cargo, test, --test, requests_apart]
+    tests: [a_cancelled_request_changes_no_other_reply, a_limited_request_changes_no_other_reply, a_thrown_error_changes_no_other_reply, a_reload_changes_no_running_request, a_broken_request_changes_no_other_reply]
+    timeout: 1800
+  - id: close
+    stage: 5
+    name: "the goal-end check is green: ci --check's checks of the tree's files, the owners and the goal's proofs"
+    run: [bun, nv, close, --goal, requests-stay-apart]
+    timeout: 900
+---
+
+# a request gets the same reply whatever runs beside it on its worker
+
+## Why
+
+[SECURITY.md](../../SECURITY.md) says that one request affecting another is a security bug, whatever the
+effect. Many requests share one thread, so every value that stays on the thread or in the process can break
+that claim.
+
+There are 161 `thread_local!` blocks in the eight shipped crates: 56 in `nvs-runtime`, 68 in
+`nvs-stdlib`, 17 in `nvs-host`, 10 in `nvs-cli`, 5 in `nvs-server`, 3 in `nvs-codegen` and one each in
+`nvs-ext` and `nvs-config`. The same crates have about 440 statics. No list says which of them may have a
+request's data, and nothing fails when a new one is added.
+
+The tests beside this claim each check one thing:
+
+- `nvs test --shared-worker` runs each case to its end before the next. It has no interleaving, no
+  cancel, no limit and no reload. A case with a request is left out (`crates/nvs-test/src/run.rs:405`).
+- `a_static_set_by_one_request_is_not_seen_by_the_next` checks one static
+  (`crates/nvs-cli/tests/serve_isolation.rs:393`).
+- `zero_growth` mixes cancels, limits and reloads, and it compares the heap and never a reply
+  (`crates/nvs-cli/tests/zero_growth.rs:554`).
+
+## Standing decisions
+
+**A security hole stays out of the tree.** Any reply changed by another request is one. It is handled as
+[user-report.md](../agent/user-report.md) § *A security item* says. Its requests, its cause and its CVSS
+vector go under `.agent-tmp/reports/<neutral-slug>/`. They never go into a commit, a seed, a test or
+this file. A row of the register that shows a hole is written only when the fix lands.
+
+- The session files it with `looper decision ask --parked`. The text has the slug, the score and two
+  options: fix it in the open now, or hold the fix for a private advisory.
+- The session recommends the private advisory here, because a client can often reach such a hole from
+  outside. It then goes on with other items.
+- `### State` says how many reports are open, and nothing about them. The goal may close with one
+  open. Nobody runs `looper clean` while one is.
+
+**Two changed replies are the proof.** A finding is the shortest list of requests that changes a reply, its
+cause, and the fix.
+
+**The register is one file with a check.** `data/shared-state.json` has one row per site: the file, the
+name, what it has, how long it lives and what resets it. A life is `process`, `core`, `request` or
+`test`. `bun nv shared-state --check` reads the sources and fails on a site with no row, on a row with no
+site, and on a `request` row with no reset. A static that cannot change needs no row. A comment at each
+site was weighed. No check could read it as data.
+
+**A static can change** when its type has an `Atomic*`, `Mutex`, `RwLock`, `OnceLock`, `LazyLock`, `Cell` or
+`RefCell`, or a type of this tree that wraps one. The check has the list of those wrapper types.
+
+**The server is the shipped one.** The test starts the built `nvs serve` with one worker, as `Served` does
+(`crates/nvs-cli/tests/zero_growth.rs:143`). An in-process server would leave out the reload and the
+configuration.
+
+**An event interleaves the requests, never time.** A request waits on a fetch to a peer of the test, and
+the test decides which waiting request gets its answer next. So one seed gives one order on every machine
+(`rule:testing/a-test-holds-at-any-speed`).
+
+**Each request has a token.** Every request sends a random token in its query, its header, its body and its
+session. A reply, a log record or an error page with another request's token fails the test. This finds a
+leak that the comparison alone calls noise.
+
+**What a comparison leaves out is a list.** `Date`, the trace id, the session id and the request's own
+duration are replaced before the comparison. Each has a line that says why, and nothing else is left out.
+
+**The long search is an ignored test.** `NOVIS_APART_SEEDS` gives the number of seeds. `cargo test` runs
+the fixed ones, for at most 60 seconds in all.
+
+**Lanes.** Stage 1 shares no file with stages 2 and 3, which share one test file and run in order.
+
+## Stages
+
+### 1. a register names every value that outlives a request, and what resets it
+
+**Split:** `reader` subagents each take one crate, or a part of `nvs-runtime` and `nvs-stdlib`. Each gives a
+row per site with its `path:line`. The session checks every `request` row itself.
+
+- [ ] `tools/nv/cmd/shared-state.ts:1`: the check, with its test `tools/nv/test/shared-state.test.ts:1` over
+  fixed sources.
+- [ ] `data/shared-state.json:1`: a row for each site of `nvs-runtime`, `nvs-stdlib`, `nvs-host`, `nvs-server`,
+  `nvs-cli`, `nvs-ext`, `nvs-codegen` and `nvs-config`.
+- [ ] Each row with request data names its reset, and the reset is read. It must run on a normal end, a throw, a
+  limit, a cancel and a panic.
+- [ ] Each value that the thread has while a request runs is saved and put back when a task waits, as
+  `Ctx::leave_this_stack` does (`crates/nvs-runtime/src/ctx/limits.rs:375`).
+- [ ] `tools/nv/cmd/verify.ts:1133`, `tools/nv/cmd/ci.ts:337` and the `lint` job of
+  `.github/workflows/ci.yml:1258` run the check.
+- [ ] `docs/rules/concurrency/cross-request-state-is-explicit.md:1` and `docs/agent/coding.md:1` say that a new
+  site owes a row.
+
+### 2. random mixes of interleaved requests each get their reply alone
+
+- [ ] `crates/nvs-cli/tests/requests_apart.rs:1`: the server, the peer that releases one waiting request at a time
+  (`crates/nvs-cli/tests/zero_growth.rs:517`), and the reader that replaces the values left out.
+- [ ] The same file: the program, with a route for each shared part. The routes are statics, sessions of two
+  users, `Core\Cache`, a database transaction, an HTTP client with a pool, templates, JSON, a regex, an
+  upload, a streamed reply, `spawn script`, a task group, work after the reply, log records, dates with a
+  zone and locale, and `Core\Config::set`.
+- [ ] The same file: a seed draws two to eight requests and the order of their releases. Each reply is compared
+  with the reply of a new server to that request alone.
+- [ ] The tests `interleaved_requests_get_the_reply_they_get_alone` and `no_reply_has_another_requests_token`.
+  The second one also reads the log file.
+
+### 3. cancels, limits, throws, reloads and broken requests change no other reply
+
+- [ ] `crates/nvs-cli/tests/requests_apart.rs:1`: the client closes its connection while its request waits, and while
+  its reply is sent.
+- [ ] The same file: one request reaches its memory limit, its time limit and its recursion limit, with `[limits]`
+  as `crates/nvs-cli/tests/zero_growth.rs:69` has it.
+- [ ] The same file: an error is thrown inside a transaction, a template, a callback of a `Core` member and a
+  destructor.
+- [ ] The same file: a body, a signature and a class below a base change on disk while requests wait. A running
+  request ends on the code it started with.
+- [ ] The same file: the broken requests of `crates/nvs-cli/tests/malformed/mod.rs:1` run between the others, on
+  connections that are used again.
+- [ ] One test for each of the five, as the check `disturbed` names them.
+
+### 4. a long search is run, and every failure is fixed or reported
+
+- [ ] `crates/nvs-cli/tests/requests_apart.rs:1`: the ignored test that reads `NOVIS_APART_SEEDS`, run in the
+  background with 5,000 seeds on Windows and, with `bun nv linux-test`, on Linux.
+- [ ] Each failure is cut down to its shortest list of requests, grouped by cause, and fixed or reported.
+- [ ] Each fixed cause gets one search for the same mistake, over the register's rows first.
+- [ ] `docs/rules/security/isolate-shares-nothing.md:1` names the test and the register.
+- [ ] A fix that changes what a server does has its `website/src/data/changes.json` entry. The goal moves no other
+  feature.
+
+### 5. the goal is verified once, and every failure is fixed
+
+- [ ] The newcomer review of every changed text, so `bun nv site --check review` is green.
+- [ ] Run the check the pack names for this stage. At a full gate it is `looper verify`, and at a close a build and this goal's tests, by name.
+- [ ] Only if it is red: fix every failure it names in one pass, never deleting or loosening a test. Then run it once more, and it is green.
+
+## Handoff
+
+### State
+
+Nothing is built. The anchors and the counts were read on 2026-12-19 at `d2fae7dec2`. No report is open.
+
+### Next
+
+- [ ] Stage 1: the check, with the shape of `tools/nv/cmd/lints.ts:240`.
+- [ ] Stage 1: the rows, first the ones beside `crates/nvs-runtime/src/ctx/current.rs:14`.
+
+### Backlog
+
+Nothing.
