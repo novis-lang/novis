@@ -287,7 +287,8 @@ pub fn encode_with(
 /// writes into room an earlier one took.
 ///
 /// **What it spends:** per thread that writes records, the largest record's lists and maps
-/// up to [`SPARE_BYTES`], for as long as the thread lives.
+/// up to [`SPARE_BYTES`], until the thread ends or frees them at its rest
+/// ([`crate::free_thread_spares`]).
 #[derive(Default)]
 struct Spare {
     out: Vec<u8>,

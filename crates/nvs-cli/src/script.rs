@@ -4938,6 +4938,13 @@ impl CompileQuiet {
     /// ([`Self::clock`]). Rests the thread once no compile ran for the short
     /// idle, and says the long idle is due once none ran for the long one.
     /// Each is due once, and again only after the next compile.
+    ///
+    /// Either idle frees the lists this thread's front end and record writers
+    /// keep for their next file (`nvs_lsp::free_thread_spares`). A request's own
+    /// thread or this one makes a compile's store writes, whichever comes first,
+    /// and only this one lives on. Without the free, the heap at rest was about
+    /// 32 KB higher from the first write this thread made. **Cost:** the next
+    /// compile on this thread grows those lists again.
     fn pass(&mut self, compiles: u64, now: std::time::Instant, found: std::time::Instant) -> Rest {
         if self.seen != Some(compiles) {
             self.seen = Some(compiles);
@@ -4948,6 +4955,9 @@ impl CompileQuiet {
         let since = *self.since.get_or_insert(found);
         let short = !self.rested && now >= since + nvs_host::quiet::SHORT_IDLE;
         let long = !self.long_rested && now >= since + nvs_host::quiet::LONG_IDLE;
+        if short || long {
+            nvs_lsp::free_thread_spares();
+        }
         if short {
             nvs_runtime::budget::release_pooled_blocks();
             self.rested = true;
@@ -6142,6 +6152,40 @@ mod tests {
         assert!(!pass(2).short, "a compile starts the quiet clock again");
         nvs_runtime::budget::skip_idle_time(nvs_host::quiet::SHORT_IDLE);
         assert!(pass(2).short);
+    }
+
+    /// A record written on the watch thread leaves its buffer for the next one, and the short
+    /// idle frees it. The thread is the test's own, so no other test's lists are counted.
+    #[test]
+    fn the_watch_threads_rest_frees_the_buffer_of_the_last_record_it_wrote() {
+        const TEXT: usize = 32 << 10;
+        let (kept, rested) = std::thread::spawn(|| {
+            let live = nvs_runtime::budget::thread_live_bytes;
+            let start = std::time::Instant::now();
+            let mut quiet = super::CompileQuiet::new();
+            quiet.pass(1, start, start);
+            let interner = nvs_types::TypeInterner::default();
+            let text = "x".repeat(TEXT);
+            let before = live();
+            drop(nvs_types::record::encode_with(&interner, &[], |w| {
+                nvs_types::record::Codec::put(&text, w);
+            }));
+            let kept = live() - before;
+            let later = start + nvs_host::quiet::SHORT_IDLE;
+            assert!(quiet.pass(1, later, later).short);
+            (kept, live() - before)
+        })
+        .join()
+        .expect("the thread ends");
+        let text = isize::try_from(TEXT).expect("a small size");
+        assert!(
+            kept >= text,
+            "the thread kept {kept} bytes for its next record"
+        );
+        assert!(
+            rested < text,
+            "the thread at rest still holds {rested} bytes"
+        );
     }
 
     /// The long idle is due once no compile ran for it, once, and again only after the next

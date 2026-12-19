@@ -173,8 +173,9 @@ mod workers;
 /// Frees every list a parse, a check, a lowering or an index record keeps
 /// between files on this thread. Their room is whatever the last files needed,
 /// so a caller at rest frees them and its live heap depends on the tree alone:
-/// the server at its long idle, and `nvs test --watch` before it waits for a
-/// change. The next pass grows them again.
+/// the language server at its long idle, `nvs serve`'s compile check at each
+/// idle, and `nvs test --watch` before it waits for a change. The next pass
+/// grows them again.
 pub fn free_thread_spares() {
     nvs_syntax::free_thread_spares();
     nvs_types::free_thread_spares();
