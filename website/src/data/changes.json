@@ -7,7 +7,7 @@
         "Core\\Config::set",
         "Core\\Config::restore"
       ],
-      "text": "A change to `log.level`, `log.format` or `mode.default` with `Core\\Config::set` or `Core\\Config::restore` now applies to the next log line. Before, a change after the first log line had no effect on the log."
+      "text": "`Core\\Config::set` changes a setting while your program runs, and `Core\\Config::restore` puts the configured value back. A change to `log.level`, `log.format` or `mode.default`, which sets the default of both, now applies to the next line your program logs. Before, a change after the first logged line had no effect on the log."
     },
     {
       "kind": "new",
@@ -16,7 +16,7 @@
         "lang:classes/propertychangeobserver",
         "PropertyChangeObserver"
       ],
-      "text": "A class that implements `PropertyChangeObserver` has a method `onPropertyChanged`. Novis calls it after a write only when the new value is different from the old one. A write to one array element compares the old element with the new one."
+      "text": "A class that implements `PropertyChangeObserver` has a method `onPropertyChanged`. Novis calls it after a write to a property, only when the new value is different from the old one. When you write one element of an array property, Novis compares only that element."
     },
     {
       "kind": "changed",
@@ -24,7 +24,7 @@
       "features": [
         "lang:types/parameters"
       ],
-      "text": "A property of a class that implements `PropertyGuard` or `PropertyObserver` cannot be passed to an `inout` parameter. This is the error `E0439`. Before, the call changed the property and did not run the methods of these interfaces.",
+      "text": "A property of a class that implements `PropertyGuard` or `PropertyObserver` cannot be passed to an `inout` parameter: this is the error `E0439`. Novis calls the methods of these interfaces, such as `beforePropertySet`, when a property is written. Before, an `inout` call changed the property and did not call them.",
       "instead": "Read the property into a variable and pass the variable with `inout`. Then assign the variable to the property."
     },
     {
@@ -41,7 +41,7 @@
       "features": [
         "lang:classes/propertyguard"
       ],
-      "text": "Writing or removing one array element now runs the methods of `PropertyGuard` on a variable with a union type too, such as `Page|Post`. Before, they did not run there."
+      "text": "Novis calls `beforePropertySet` and `beforePropertyUnset` of a `PropertyGuard` class when you write or remove one element of an array property. This now also works when the variable has a union type, such as `Page|Post`. Before, the methods were not called there."
     },
     {
       "kind": "new",
@@ -285,7 +285,7 @@
       "features": [
         "tools:cli/nvs-check"
       ],
-      "text": "After you edit a file, `nvs check` now reuses the warnings about copied values of the files you did not edit. It reads them from the compile cache in the data folder. The warnings are the same."
+      "text": "The warnings `W1032` and `W1033` tell you that a function copies a whole value when it changes it. After you edit a file, `nvs check` now reads these warnings from the compile cache for the files you did not edit. The warnings are the same."
     },
     {
       "kind": "faster",
@@ -293,7 +293,7 @@
       "features": [
         "tools:editor/nvs-lsp"
       ],
-      "text": "After you edit a file, the editor now reuses the warnings about copied values of the files you did not edit. It keeps them in memory while the project is open. The warnings are the same."
+      "text": "The warnings `W1032` and `W1033` tell you that a function copies a whole value when it changes it. After you edit a file, the editor now reuses these warnings for the files you did not edit. It keeps them in memory while the project is open."
     },
     {
       "kind": "changed",
@@ -338,7 +338,7 @@
         "Core\\Program::implementing",
         "lang:attributes/core-program-implementing-i-every-class-that-is-an-i"
       ],
-      "text": "`Core\\Program::implementing<T>()` is removed. `Core\\Program::classes<T>()` lists the same classes.",
+      "text": "`Core\\Program::implementing<T>()` is removed. `Core\\Program::classes<T>()` lists the same classes. `T` is the interface or class that they implement or extend.",
       "instead": "Write `foreach (Core\\Program::classes<T>() as var $class)` and call `$class->create()` to get each object."
     },
     {
@@ -349,7 +349,7 @@
         "lang:attributes/core-program-implementingwith-i-t-member-every-implementor-with-one-attribute"
       ],
       "text": "`Core\\Program::implementingWith<I, T>($member)` is removed. `Core\\Program::classes` with the `withAttribute` filter finds the classes that have an attribute.",
-      "instead": "Write `Core\\Program::classes<I>({ withAttribute: T::class })`. Each row's `matches` lists every place the attribute is written, with its values."
+      "instead": "Write `Core\\Program::classes<I>({ withAttribute: T::class })`. `I` is the interface, and `T` is the attribute. In each listed class, `matches` lists every place the attribute is written, with its values."
     },
     {
       "kind": "removed",
@@ -357,7 +357,7 @@
       "features": [
         "Core\\Program::constructors"
       ],
-      "text": "`Core\\Program::constructors<T, C>()` is removed. `Core\\Program::classes<T, C>()` gives each class a `create` method with the parameters of `C`.",
+      "text": "`Core\\Program::constructors<T, C>()` is removed. `Core\\Program::classes<T, C>()` lists the classes that implement or extend `T`. `C` is a callable type with the constructor's parameters, and `create` takes the same parameters.",
       "instead": "Write `Core\\Program::classes<T, C>()`, and call `$class->create(...)` with the arguments of `C`. `$class->name` is the full class name."
     },
     {
@@ -412,7 +412,7 @@
       "features": [
         "directive:server"
       ],
-      "text": "Connections that wait between requests can no longer fill the server's memory. Past the memory limit, the server closes them, first those with an unfinished request and then those that use the most memory. A running request is not closed this way, so a valid request still gets its answer."
+      "text": "Connections that wait between requests can no longer fill the server's memory. Past the memory limit, the server first closes those that sent only a part of a request, and then those that use the most memory. A running request is not closed this way, so a valid request still gets its answer."
     },
     {
       "kind": "fixed",
@@ -441,7 +441,7 @@
       "features": [
         "tools:packages/restrictions-where-a-class-or-method-may-be-used"
       ],
-      "text": "A saved compile result of a file is now checked again when another file adds a subclass or a class that a `[[restrict]]` entry covers. Before, a second program that shares the file could reuse the result of the first program. It could then run the wrong method, lose track of a `secret` value in the new class, or run a restricted method through `mixed`."
+      "text": "When two programs share a file, Novis now checks the file again if one of them has an additional subclass or restricted class. Before, the second program could reuse the saved compile result of the first one. It could then run the wrong method, not protect a `secret` value, or run a method that `[[restrict]]` does not allow."
     },
     {
       "kind": "new",
