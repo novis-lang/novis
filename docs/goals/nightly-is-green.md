@@ -93,7 +93,7 @@ holds on Linux in WSL, and the next nightly confirms it.
 ### State
 
 All three stages are done. At the close, the build, clippy, `bun nv site --check review` and the goal's
-four tests by name are green on Windows. The goal's `close` check is left to its `DONE`, which runs it.
+four tests by name are green on Windows. The goal's `close` check is green too, at `7e4720a63b`.
 Every red of run `50278506105` has a found cause and a fix, and no bound moved.
 
 - **`cold_memory`.** With the buffer fix, the two tests at `crates/nvs-cli/tests/cold_memory.rs:1300`
@@ -116,8 +116,7 @@ run `50432111862` ended on a connection to GitHub that timed out.
 
 ### Next
 
-Nothing is left but the `close` check. If it is red, fix what it names and rerun it alone with
-`looper check --name close`. No test is expected to go red.
+Nothing is left. No test is expected to go red.
 
 ### Backlog
 
