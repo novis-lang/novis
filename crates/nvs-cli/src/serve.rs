@@ -5836,7 +5836,7 @@ mod tests {
 
         let compiler = Arc::new(Compiler::default());
         for entry in [&waits, &probes] {
-            compiler.compiled(entry).expect("the entry compiles");
+            drop(compiler.compiled(entry).expect("the entry compiles"));
         }
         let serving = nvs_server::Serving::new(
             Arc::new(nvs_server::Admission::new(&nvs_server::Ceiling::of(
