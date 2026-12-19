@@ -1,11 +1,11 @@
 <?nvs
-// Shows what `json()` does when the body of the answer is not JSON.
+// Shows what `json()` does when the body of the response is not JSON.
 
 use Core\Http\Method;
 use Core\Test;
 
 if (Core\Env::context() == Core\Env::Context::Request) {
-    // This part runs for each request. It writes plain text.
+    // The code in this `if` runs for each request. It writes plain text.
     echo 'Page not found';
 } else {
     var $response = Test::request(Method::Get, '/api/missing');

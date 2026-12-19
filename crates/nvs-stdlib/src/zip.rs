@@ -305,20 +305,21 @@ pub(crate) const CLASS: CoreClass = CoreClass {
 
 /// `Core\Zip::entries`'s reference card — `rule:core-api/reference-card`.
 const ENTRIES_DOC: MethodDoc = MethodDoc {
-    short: "Returns the names of the entries in an archive, in the order its central directory \
-            lists them. The whole archive is checked first. If one entry uses `..`, an absolute \
-            path or a symlink, it throws an error and lists nothing.",
+    short: "Returns the names of the files and folders in a zip archive, in the order the archive \
+            stores them. The whole archive is checked first. If one name is unsafe, it throws an \
+            error and returns no names.",
     params: &[ParamDoc {
         name: "archive",
         desc: "The archive. It can be `bytes`, an open `Core\\IO\\File`, an uploaded \
-               `Core\\Request\\Part` or a `Core\\Request\\BodyStream`. Only its central directory \
-               is read. So the time to list an archive depends on the number of entries, not on \
-               the size of the archive. A file is read in small pieces and is never held whole.",
+               `Core\\Request\\Part` or a `Core\\Request\\BodyStream`. Only the list of files at \
+               the end of the archive is used. So the time depends on the number of files, not on \
+               their size. An open file is read in small pieces. An uploaded file or a request \
+               body is read into memory as a whole.",
         shape: &[],
     }],
-    ret: "One `tainted string` per entry. A name is always tainted, whatever the type of the \
-          archive was. The name was written by whoever built the archive. An archive written \
-          directly in a test is no safer than a downloaded one.",
+    ret: "One `tainted string` per file or folder. Tainted means that the value came from outside \
+          the program. The names are always tainted, also when the archive is `bytes` that your \
+          program created. Check a name before you use it.",
     errors: &[ErrorDoc {
         error: "ParseError",
         desc: "`$archive` is not a valid zip archive, or one of its entries is unsafe. An entry is \

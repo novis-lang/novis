@@ -1,19 +1,18 @@
 Lists the names of the files and folders in a zip archive, in the order the archive stores them.
 
-The whole archive is checked first. One unsafe name throws a `ParseError`. A name is unsafe when it
-starts at the root, such as `/etc/passwd`, or goes up a folder with `..`. A symbolic link, a repeated
-name and a name inside more than 64 folders are also unsafe. So is a name with an empty folder, a `.`
-folder or a control character, such as `a//b.txt` or `./a.txt`. Bytes that are not a zip archive throw
-a `ParseError` too.
+The whole archive is checked first. One unsafe name throws a `ParseError`. An absolute path, such as
+`/etc/passwd`, and a path with a `..` folder are unsafe. A symbolic link, a repeated name and a name
+inside more than 64 folders are unsafe. Names such as `a//b.txt` and `./a.txt` are unsafe. So is a name
+with a control character. Bytes that are not a zip archive throw a `ParseError` too.
 
 Each name is a `tainted string`. This means it came from outside the program, so check it before you
 use it.
 
 The archive can be `bytes`, an open file, an uploaded file or the request body. An open file is read
-in small pieces, and an uploaded file as a whole.
+in small pieces. An uploaded file or a request body is read into memory as a whole.
 
-**Good to know:** `entries` reads only the list of files at the end of the archive. The time depends
-on the number of files. Their size does not matter.
+**Good to know:** `entries` reads only the list of files, which is at the end of the archive. The time
+depends on the number of files, not their size.
 
 To write an archive, use `Core\Zip::createForFile`.
 

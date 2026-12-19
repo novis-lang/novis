@@ -61798,14 +61798,14 @@
           "options": [],
           "returnType": "array<tainted string>",
           "doc": {
-            "shortHtml": "Returns the names of the entries in an archive, in the order its central directory lists them. The whole archive is checked first. If one entry uses <code>..</code>, an absolute path or a symlink, it throws an error and lists nothing.",
+            "shortHtml": "Returns the names of the files and folders in a zip archive, in the order the archive stores them. The whole archive is checked first. If one name is unsafe, it throws an error and returns no names.",
             "params": [
               {
                 "name": "archive",
-                "descHtml": "The archive. It can be <code>bytes</code>, an open <code>Core\\IO\\File</code>, an uploaded <code>Core\\Request\\Part</code> or a <code>Core\\Request\\BodyStream</code>. Only its central directory is read. So the time to list an archive depends on the number of entries, not on the size of the archive. A file is read in small pieces and is never held whole."
+                "descHtml": "The archive. It can be <code>bytes</code>, an open <code>Core\\IO\\File</code>, an uploaded <code>Core\\Request\\Part</code> or a <code>Core\\Request\\BodyStream</code>. Only the list of files at the end of the archive is used. So the time depends on the number of files, not on their size. An open file is read in small pieces. An uploaded file or a request body is read into memory as a whole."
               }
             ],
-            "returnHtml": "One <code>tainted string</code> per entry. A name is always tainted, whatever the type of the archive was. The name was written by whoever built the archive. An archive written directly in a test is no safer than a downloaded one.",
+            "returnHtml": "One <code>tainted string</code> per file or folder. Tainted means that the value came from outside the program. The names are always tainted, also when the archive is <code>bytes</code> that your program created. Check a name before you use it.",
             "errors": [
               {
                 "error": "ParseError",

@@ -3402,7 +3402,7 @@
     "Core\\Test\\Response::html": "7d6e5c22d58aeed9"
   },
   "docs/examples/core/Test-Response/json/about.md": {
-    "Core\\Test\\Response::json": "6c900bae3e2cc35f"
+    "Core\\Test\\Response::json": "2dafff5f04f984c4"
   },
   "docs/examples/core/Test-Response/jsonAs/about.md": {
     "Core\\Test\\Response::jsonAs": "89afd9f348d27d2c"
@@ -4059,7 +4059,7 @@
     "Core\\Zip::createForFile": "a673cff0f2b93671"
   },
   "docs/examples/core/Zip/entries/about.md": {
-    "Core\\Zip::entries": "74ca53753985b89d"
+    "Core\\Zip::entries": "96bc0e2c0a01ed7e"
   },
   "docs/examples/core/Zip/extract/about.md": {
     "Core\\Zip::extract": "c258ad8058fd9db4"
@@ -8999,7 +8999,7 @@
     "Core\\Test\\Response::html": "3806bc6c471f442b"
   },
   "help:Core\\Test\\Response::json": {
-    "Core\\Test\\Response::json": "418f68b3c3a57f7c"
+    "Core\\Test\\Response::json": "ade4b53be39bb6bc"
   },
   "help:Core\\Test\\Response::jsonAs": {
     "Core\\Test\\Response::jsonAs": "673659a2d4d39234"
@@ -9665,7 +9665,7 @@
     "Core\\Zip::createForFile": "ecca76ed846526b5"
   },
   "help:Core\\Zip::entries": {
-    "Core\\Zip::entries": "1f99cf3cc072f55b"
+    "Core\\Zip::entries": "96830ede4c49143a"
   },
   "help:Core\\Zip::extract": {
     "Core\\Zip::extract": "1403d5976e29bbf7"

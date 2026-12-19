@@ -1505,6 +1505,7 @@
   "docs/examples/core/Test-Response/html/02-a-response-with-an-empty-body.nvs": "b6f052c674896deb",
   "docs/examples/core/Test-Response/html/03-check-several-pages-in-a-loop.nvs": "bddc1b464961b8ec",
   "docs/examples/core/Test-Response/html/about.md": "98044fdaa1a3d007",
+  "docs/examples/core/Test-Response/json/02-a-body-that-is-not-json.nvs": "1d464b5c8425f134",
   "docs/examples/core/Test-Response/json/03-limit-the-nesting.nvs": "66202ef7d71ca1ea",
   "docs/examples/core/Test-Response/json/about.md": "b11a0722577691b0",
   "docs/examples/core/Test-Response/jsonAs/about.md": "2ad6b30433a36867",
@@ -1881,7 +1882,7 @@
   "docs/examples/core/Zip/createForFile/03-a-name-that-throws.nvs": "60543e0e60c61655",
   "docs/examples/core/Zip/createForFile/about.md": "22452ed69a7abf7c",
   "docs/examples/core/Zip/entries/01-list-the-files-in-an-archive.nvs": "8c7b318b0e77df97",
-  "docs/examples/core/Zip/entries/about.md": "2acc41d47044dd99",
+  "docs/examples/core/Zip/entries/about.md": "367353778d8f3d6b",
   "docs/examples/core/Zip/extract/01-unpack-an-archive-into-a-folder.nvs": "f263d07bc2addf89",
   "docs/examples/core/Zip/extract/about.md": "a0f9183489b0bcd0",
   "docs/examples/core/Zip/read/01-read-one-file-from-an-archive.nvs": "a6487b0f4a6f9867",
@@ -2886,6 +2887,7 @@
   "help:Core\\Xml\\Writer::writeText": "06d67cb6f0a3acdd",
   "help:Core\\Zip::createForDownload": "c40fb3548f18cb8e",
   "help:Core\\Zip::createForFile": "2379b9e9d028cd0f",
+  "help:Core\\Zip::entries": "f19761ea699691e4",
   "help:Core\\Zip::extract": "7958b958f59177af",
   "help:Core\\Zip::read": "1c163036ba75e4b7",
   "help:Core\\Zip::stream": "fcd4c75b3cd28d06",
@@ -3715,5 +3717,5 @@
   "website/src/content/docs/tools/editor/index.mdx": "a9c87422c0ae77f2",
   "website/src/content/docs/tools/profiler/index.mdx": "38959b30880db87b",
   "website/src/content/docs/tools/test-runner/index.mdx": "6f32f32c27da2ec7",
-  "website/src/data/changes.json": "7bf504d8ffc45417"
+  "website/src/data/changes.json": "eb0679735a98df7b"
 }

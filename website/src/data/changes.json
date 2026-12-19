@@ -9,7 +9,7 @@
         "Core\\Zip::stream",
         "Core\\Zip::extract"
       ],
-      "text": "`Core\\Zip` throws a `ParseError` for an archive with a name such as `a//b.txt` or `./a.txt`, or one with a control character. Before, `entries` returned such a name. `extract` could then write some files and fail with an `IOError`.",
+      "text": "`Core\\Zip` throws a `ParseError` for an archive with a name such as `a//b.txt` or `./a.txt`, or one with a control character. Before, `entries` returned such a name. If the archive had both `./a.txt` and `a.txt`, `extract` wrote some files and then threw an `IOError`.",
       "instead": "Create the archive again with plain names, such as `a/b.txt`. `Core\\Zip::createForFile` writes only names that `Core\\Zip` can read."
     },
     {
@@ -28,7 +28,7 @@
         "Core\\Xml\\Node::find",
         "Core\\Xml\\Node::findAll"
       ],
-      "text": "The error for a selector with a character that is not allowed shows the character as you wrote it. Before, one `\\` was shown as two."
+      "text": "When a CSS selector has a character that is not allowed, the error of `Core\\Xml\\Node::find` shows the character as you wrote it. Before, one `\\` was shown as two."
     },
     {
       "kind": "changed",
