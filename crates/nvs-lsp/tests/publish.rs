@@ -506,6 +506,35 @@ fn a_settle_republishes_only_the_open_documents_whose_diagnostics_changed() {
     });
 }
 
+/// A watcher event that names a folder checks every open document under it
+/// again, and sends none of them where their diagnostics did not change. macOS
+/// may deliver the event of a folder made just before the server started.
+// covers: tools:editor/nvs-lsp
+#[test]
+fn an_event_about_a_folder_sends_no_open_document_again() {
+    let dir = temp("folder-event");
+    dir.write("lib.nvs", CLEAN);
+    dir.write("other.nvs", HOARD);
+    dir.write("closed.nvs", "<?nvs\nclass Closed {}\n");
+
+    served_with(workspace_scope(&dir), |client| {
+        open(client, &dir.uri("lib.nvs"), 1, CLEAN);
+        open(client, &dir.uri("other.nvs"), 1, HOARD);
+        publishes_until_settled(client, 10);
+
+        let folder = nvs_lsp::uri_of(dir.root()).expect("a temp path is UTF-8");
+        notify(
+            client,
+            Notification::new(
+                "workspace/didChangeWatchedFiles".to_owned(),
+                serde_json::json!({ "changes": [{ "uri": folder, "type": 1 }] }),
+            ),
+        );
+        let (sent, _) = publishes_until_settled(client, 11);
+        assert_eq!(sent, Vec::<Uri>::new(), "nothing in either buffer changed");
+    });
+}
+
 /// Closing a document retracts what it was published, and stops it being
 /// analysed at all.
 #[test]

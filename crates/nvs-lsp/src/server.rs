@@ -1016,7 +1016,10 @@ fn serve_generation(
                         )?;
                     }
                     // Each open document whose analysis read a path a doc tag
-                    // looked for is checked again, once.
+                    // looked for is checked again, once. An event about a
+                    // folder names every document under it, because each one
+                    // looked for a `package.toml` there, so only a document
+                    // whose diagnostics changed is sent.
                     let readers = docs.unwrap_or_default();
                     if !readers.is_empty() {
                         publish_each(
@@ -1027,6 +1030,7 @@ fn serve_generation(
                             (settings.scope, encoding),
                             readers,
                             Vec::new(),
+                            Sends::Moved,
                         )?;
                     }
                     // A source file nobody has open changed on disk. It takes
@@ -5710,16 +5714,32 @@ fn publish(
         (scope, encoding),
         stale,
         refreshed,
+        Sends::All,
     )
+}
+
+/// Which of the documents [`publish_each`] analyses it sends.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Sends {
+    /// Every one. The client waits for the publish of its own edit.
+    All,
+    /// Each one whose version or diagnostics are not the ones last sent
+    /// ([`Documents::sent_moved`]).
+    Moved,
 }
 
 /// [`publish`]'s sends, for each open document in `stale`: each is analysed,
 /// or published from the analysis in `refreshed` that read its version, and
-/// sent its own file's diagnostics, an empty list included.
+/// sent its own file's diagnostics, an empty list included. `sends` says
+/// whether a document whose diagnostics did not change is sent.
 ///
 /// # Errors
 ///
 /// As [`publish`].
+#[expect(
+    clippy::too_many_arguments,
+    reason = "the loop's own state, handed over field by field as `publish` takes it"
+)]
 fn publish_each(
     connection: &Connection,
     documents: &mut Documents,
@@ -5728,6 +5748,7 @@ fn publish_each(
     (scope, encoding): (CheckScope, PositionEncoding),
     stale: Vec<Uri>,
     mut refreshed: Vec<(Uri, Analysed)>,
+    sends: Sends,
 ) -> Result<(), ServerError> {
     for uri in stale {
         let held = refreshed
@@ -5764,9 +5785,10 @@ fn publish_each(
         if documents.is_current(&uri, analysed.version) {
             let version = Some(analysed.version);
             // Recorded, so a settle that changes nothing sends nothing again.
-            // An edit's publish is always sent: it is what the client waits on.
-            documents.sent_moved(&uri, sent_digest(version, &diagnostics));
-            send(connection, &uri, version, diagnostics)?;
+            let moved = documents.sent_moved(&uri, sent_digest(version, &diagnostics));
+            if moved || sends == Sends::All {
+                send(connection, &uri, version, diagnostics)?;
+            }
         }
         // Kept for the requests that follow, which read this version too.
         documents.keep(&uri, analysed);
