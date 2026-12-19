@@ -381,7 +381,11 @@ export function changed(running: Stamp | undefined, last: Stamp | undefined, see
  * opened on a file ends with that file. Each event for the source's name starts a short wait. When
  * the wait ends with no newer event, the source's stamp is read. A stamp that differs from the
  * running one is read once more after another wait, and the watch fires when the two readings
- * agree. So an idle editor reads nothing, and a build is noticed within two waits of its last write.
+ * agree. So a build is noticed within two waits of its last write.
+ *
+ * The stamp is also read once after the watch starts. The running stamp was taken before that, and
+ * macOS may deliver no event for a write that comes just after a watch is made. Without this read, a
+ * build in that gap is missed until the next one. After it, an idle editor reads nothing.
  *
  * Some network and WSL mounts cannot be watched. There, creating the watch throws or the watch
  * reports an error, and this falls back to reading the stamp every `POLL_MS`. `mode` says which of
@@ -393,6 +397,8 @@ export class Watch {
   private watcher: FSWatcher | undefined;
   private timer: NodeJS.Timeout | undefined;
   private reading = false;
+  /** An event came while a read was running, so its stamp may be from before that event. */
+  private again = false;
   private closed = false;
 
   constructor(
@@ -411,6 +417,7 @@ export class Watch {
         }
       });
       this.watcher.on("error", () => this.poll());
+      this.soon();
     } catch {
       this.poll();
     }
@@ -455,9 +462,11 @@ export class Watch {
 
   private async read(): Promise<void> {
     if (this.reading) {
+      this.again = true;
       return;
     }
     this.reading = true;
+    this.again = false;
     try {
       const seen = await stamp(this.source);
       if (this.closed) {
@@ -469,8 +478,9 @@ export class Watch {
         return;
       }
       this.last = seen;
-      // A new build that has not been read twice yet is read again after one more wait.
-      if (seen !== undefined && (this.running === undefined || !same(seen, this.running))) {
+      // A new build that has not been read twice yet is read again after one more wait, and so is
+      // a source that had an event during this read.
+      if (this.again || (seen !== undefined && (this.running === undefined || !same(seen, this.running)))) {
         this.soon();
       }
     } finally {

@@ -402,7 +402,7 @@ describe("a watch on the source", function () {
     return { watch, fired, count: () => count };
   }
 
-  it("watches the directory and reads nothing while the source is unchanged", async () => {
+  it("watches the directory and does not fire while the source is unchanged", async () => {
     const { watch, count } = await watching();
     try {
       assert.equal(watch.mode, "watch");
@@ -418,6 +418,19 @@ describe("a watch on the source", function () {
       build(source, SECOND, 2_000_000);
       await fired;
       assert.equal(count(), 1);
+    } finally {
+      watch.close();
+    }
+  });
+
+  it("fires for a build that came after the running stamp and before the watch", async () => {
+    const running = await stamp(source);
+    build(source, SECOND, 2_000_000);
+    let done: () => void = () => {};
+    const fired = new Promise<void>((resolve) => { done = resolve; });
+    const watch = new Watch(source, running, () => done(), 10);
+    try {
+      await fired;
     } finally {
       watch.close();
     }

@@ -4993,7 +4993,11 @@ directory, not the file, because a build replaces the file and a watch on a file
 event for the binary's name starts a 300 ms wait. When it ends with no newer event, the extension reads
 the binary's size and modification time, and acts when a reading differs from the running build and
 equals the reading before it, taken one wait earlier; the second equal reading keeps it off a
-half-written file. An idle window reads nothing. Where the directory cannot be watched, such as some
+half-written file. It also reads them once, one wait after the watch starts. The running build's
+size and time were taken before that, and macOS may deliver no event for a write that comes just after
+a watch is made, so without this read a build in that gap is missed until the next one. An event that
+comes during a reading is followed by one more. After that an idle window reads nothing. Where the
+directory cannot be watched, such as some
 network mounts and WSL paths, creating the watch throws or the watch reports an error, and the
 extension falls back to one reading a second. The new copy is made and verified while the old
 server is still answering, because that is the slow half. Then the old server is stopped, and the new one
