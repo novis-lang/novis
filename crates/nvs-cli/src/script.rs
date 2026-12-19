@@ -1547,7 +1547,7 @@ pub(crate) struct Compiler {
     /// Rung when a compile gives the graph back to [`Self::fronts`].
     fronts_back: Condvar,
     /// The signal of the [`watch`] thread checking this cache, so that
-    /// [`Self::reconfigure`] can wake it. Empty until [`watch`] runs, and after
+    /// [`Self::wake_watch`] can wake it. Empty until [`watch`] runs, and after
     /// its thread ends.
     watcher: Mutex<Weak<Signal>>,
     /// `rule:packaging/an-artifact-is-one-immutable-content-addressed-file`'s on-disk cache, resolved from the same block and once for
@@ -2329,10 +2329,9 @@ impl Compiler {
     /// new policy. It also replaces the scripts `[[schedule]]` names, which the
     /// next unload skips.
     ///
-    /// A policy that moved wakes [`watch`]'s thread, which runs a pass and then
-    /// waits the new `revalidate_freq`. Without the wake, a server that booted
-    /// with a long interval would wait that interval out once more before the
-    /// shorter one applied.
+    /// It wakes nothing: the reload wakes [`watch`]'s thread once, after this
+    /// call ([`Self::wake_watch`]). That thread runs one pass under the new
+    /// policy and then waits the new `revalidate_freq`.
     pub(crate) fn reconfigure(&self, config: &Config) {
         let scripts = scheduled_scripts(config);
         if *shared(&self.scheduled) != scripts {
@@ -2349,7 +2348,6 @@ impl Compiler {
         if !next.incremental {
             self.drop_analysis();
         }
-        self.wake_watch();
     }
 
     /// Frees the kept code of every path and the kept front-end graph. A lent graph stays lent:
@@ -4596,8 +4594,8 @@ const FLOOR: Duration = Duration::from_millis(10);
 struct Wake {
     /// The [`Watch`] was dropped, and the thread ends.
     stopped: bool,
-    /// [`Compiler::reconfigure`] moved the policy, and the thread runs a pass
-    /// now and then waits the new interval.
+    /// [`Compiler::wake_watch`] asked for a pass, after a reload for one. The
+    /// thread runs it now and then waits the interval the policy names.
     retimed: bool,
     /// The file watcher saw an event that counts, and the thread runs a pass
     /// now ([`watch_with_events`]).

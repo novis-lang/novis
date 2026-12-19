@@ -531,10 +531,20 @@ fn opcache(freq: &str, settle: &str) -> String {
     format!("[opcache]\nrevalidate_freq = \"{freq}\"\nsettle = \"{settle}\"\n")
 }
 
+/// How many checks of the source files a reload can leave to run after it is
+/// reported: the one already running, and the one the reload's wake starts.
+const OWED_CHECKS: usize = 2;
+
 /// `[opcache]` reloads into the unit cache. A long `settle` holds an edit back
 /// until a reload shortens it. A long `revalidate_freq` holds the next edit
 /// back until a reload shortens that too, and the reload does not wait out the
 /// hour the server was already waiting.
+///
+/// The reload leaves checks owed: one that was running, and the one its wake
+/// starts. On a busy host such a check can run after the test's next edit and
+/// serve it. So the test edits again, and one of the first
+/// [`OWED_CHECKS`]` + 1` edits is held back. Checks that still came every 100 ms
+/// would serve all of them.
 #[test]
 fn a_changed_opcache_block_reaches_the_unit_cache() {
     let app = |server: &Server| server.dir.join("app.nvs");
@@ -566,17 +576,25 @@ fn a_changed_opcache_block_reaches_the_unit_cache() {
         answer.status == 200 && answer.body == "two"
     });
 
-    write_file(&app(&server), &saying("three"));
-    thread::sleep(Duration::from_millis(500));
-    let held = server.get("/");
-    assert_eq!(
-        held.body, "two",
-        "an edit was checked inside `revalidate_freq`"
-    );
+    let mut served = "two".to_owned();
+    let held = (0..=OWED_CHECKS).find_map(|edit| {
+        let next = format!("edit {edit}");
+        write_file(&app(&server), &saying(&next));
+        thread::sleep(Duration::from_millis(500));
+        let answer = server.get("/").body;
+        if answer == served {
+            return Some(next);
+        }
+        served = answer;
+        None
+    });
+    let Some(held) = held else {
+        panic!("every edit was checked inside `revalidate_freq`, the last was {served:?}");
+    };
 
     server.reload(&opcache("100ms", "0s"));
     server.awaits("/", "the edit, once `revalidate_freq` is short", |answer| {
-        answer.status == 200 && answer.body == "three"
+        answer.status == 200 && answer.body == held
     });
 }
 
