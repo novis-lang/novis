@@ -23,73 +23,73 @@ marked `~`: it is the machine, not the code.
 
 | Feature | statements | calls | allocations | bytes | Δ allocations | Δ bytes | Declares | Commit |
 |---|---:|---:|---:|---:|---:|---:|---|---|
-| `Core\Arr::all` | 6.00 | 5.00 | 1.00 | 80.0 |  |  | complexity linear | 67a13be4d61a |
-| `Core\Arr::any` | 6.00 | 5.00 | 1.00 | 80.0 |  |  | complexity linear | 67a13be4d61a |
-| `Core\Arr::append` | 4.00 | 2.00 | 5.00 | 416.0 |  |  | complexity linear | 67a13be4d61a |
-| `Core\Arr::appendAll` | 5.00 | 1.00 | 7.00 | 656.0 |  |  | complexity linear, calls 1 | 67a13be4d61a |
-| `Core\Arr::average` | 4.00 | 1.00 | 3.00 | 304.0 |  |  | complexity linear, calls 1 | 67a13be4d61a |
-| `Core\Arr::chunk` | 4.00 | 3.00 | 9.00 | 816.0 |  |  | complexity linear, calls 3 | 67a13be4d61a |
-| `Core\Arr::column` | 4.00 | 2.00 | 2.00 | 160.0 |  |  | complexity linear, calls 2 | 67a13be4d61a |
-| `Core\Arr::contains` | 7.00 | 1.00 | 0.00 | 0.0 |  |  | complexity linear, allocations 0, calls 1 | 67a13be4d61a |
-| `Core\Arr::count` | 5.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant, allocations 0, calls 1 | 67a13be4d61a |
+| `Core\Arr::all` | 6.00 | 5.00 | 1.00 | 80.0 |  |  | complexity linear | ecc7e118b919 |
+| `Core\Arr::any` | 6.00 | 5.00 | 1.00 | 80.0 |  |  | complexity linear | ecc7e118b919 |
+| `Core\Arr::append` | 4.00 | 2.00 | 5.00 | 448.0 |  |  | complexity linear | ecc7e118b919 |
+| `Core\Arr::appendAll` | 5.00 | 1.00 | 7.00 | 704.0 |  |  | complexity linear, calls 1 | ecc7e118b919 |
+| `Core\Arr::average` | 4.00 | 1.00 | 3.00 | 320.0 |  |  | complexity linear, calls 1 | ecc7e118b919 |
+| `Core\Arr::chunk` | 4.00 | 3.00 | 9.00 | 896.0 |  |  | complexity linear, calls 3 | ecc7e118b919 |
+| `Core\Arr::column` | 4.00 | 2.00 | 2.00 | 176.0 |  |  | complexity linear, calls 2 | ecc7e118b919 |
+| `Core\Arr::contains` | 7.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant, allocations 0, calls 1 | ecc7e118b919 |
+| `Core\Arr::count` | 5.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant, allocations 0, calls 1 | ecc7e118b919 |
 | `Core\Arr::countBy` | 5.00 | 2.00 | 8.00 | 659.0 |  |  | complexity linear, calls 2 | c64711704cd9 |
 | `Core\Arr::diff` | 5.00 | 2.00 | 13.27 | 948.6 |  |  | complexity linear, calls 2 | c64711704cd9 |
-| `Core\Arr::difference` | 5.00 | 2.00 | 13.27 | 948.6 |  |  | complexity linear, calls 2 | 67a13be4d61a |
-| `Core\Arr::fill` | 4.00 | 1.00 | 2.00 | 240.0 |  |  | complexity linear, calls 1 | 67a13be4d61a |
-| `Core\Arr::fillKeys` | 4.00 | 1.00 | 11.00 | 919.0 |  |  | complexity linear, calls 1 | 67a13be4d61a |
-| `Core\Arr::filter` | 5.00 | 6.00 | 10.00 | 595.0 |  |  | complexity linear, allocations 10, calls 6 | 67a13be4d61a |
-| `Core\Arr::find` | 7.00 | 4.00 | 1.00 | 80.0 |  |  | complexity linear, allocations 1, calls 4 | 67a13be4d61a |
-| `Core\Arr::findKey` | 7.00 | 4.00 | 1.00 | 80.0 |  |  | complexity linear | 67a13be4d61a |
-| `Core\Arr::first` | 9.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant, calls 1, allocations 0 | 67a13be4d61a |
-| `Core\Arr::firstKey` | 9.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant, calls 1, allocations 0 | 67a13be4d61a |
-| `Core\Arr::flatten` | 4.00 | 2.00 | 3.00 | 304.0 |  |  | complexity linear, calls 2 | 67a13be4d61a |
-| `Core\Arr::flattenDeep` | 3.00 | 2.00 | 4.00 | 256.0 |  |  | complexity linear, calls 2 | 67a13be4d61a |
-| `Core\Arr::flip` | 4.00 | 2.00 | 19.00 | 1347.0 |  |  | complexity linear, calls 2 | 67a13be4d61a |
-| `Core\Arr::from` | 4.00 | 1.00 | 4.00 | 400.0 |  |  | complexity linear, calls 1 | 67a13be4d61a |
-| `Core\Arr::fromKeysAndValues` | 5.00 | 1.00 | 11.00 | 873.0 |  |  | complexity linear, calls 1 | 67a13be4d61a |
-| `Core\Arr::groupBy` | 5.00 | 5.00 | 27.00 | 1793.0 |  |  | complexity linear, calls 5 | 67a13be4d61a |
-| `Core\Arr::groupCounts` | 5.00 | 2.00 | 8.00 | 659.0 |  |  | complexity linear, calls 2 | 67a13be4d61a |
-| `Core\Arr::hasKey` | 7.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant, allocations 0, calls 1 | 67a13be4d61a |
+| `Core\Arr::difference` | 5.00 | 2.00 | 13.27 | 980.6 |  |  | complexity linear, calls 2 | ecc7e118b919 |
+| `Core\Arr::fill` | 4.00 | 1.00 | 2.00 | 256.0 |  |  | complexity linear, calls 1 | ecc7e118b919 |
+| `Core\Arr::fillKeys` | 4.00 | 1.00 | 11.00 | 935.0 |  |  | complexity linear, calls 1 | ecc7e118b919 |
+| `Core\Arr::filter` | 5.00 | 6.00 | 10.00 | 611.0 |  |  | complexity linear, allocations 10, calls 6 | ecc7e118b919 |
+| `Core\Arr::find` | 7.00 | 4.00 | 1.00 | 80.0 |  |  | complexity linear, allocations 1, calls 4 | ecc7e118b919 |
+| `Core\Arr::findKey` | 7.00 | 4.00 | 1.00 | 80.0 |  |  | complexity linear | ecc7e118b919 |
+| `Core\Arr::first` | 9.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant, calls 1, allocations 0 | ecc7e118b919 |
+| `Core\Arr::firstKey` | 9.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant, calls 1, allocations 0 | ecc7e118b919 |
+| `Core\Arr::flatten` | 4.00 | 2.00 | 3.00 | 320.0 |  |  | complexity linear, calls 2 | ecc7e118b919 |
+| `Core\Arr::flattenDeep` | 3.00 | 2.00 | 4.00 | 272.0 |  |  | complexity linear, calls 2 | ecc7e118b919 |
+| `Core\Arr::flip` | 4.00 | 2.00 | 19.00 | 1363.0 |  |  | complexity linear, calls 2 | ecc7e118b919 |
+| `Core\Arr::from` | 4.00 | 1.00 | 4.00 | 416.0 |  |  | complexity linear, calls 1 | ecc7e118b919 |
+| `Core\Arr::fromKeysAndValues` | 5.00 | 1.00 | 11.00 | 905.0 |  |  | complexity linear, calls 1 | ecc7e118b919 |
+| `Core\Arr::groupBy` | 5.00 | 5.00 | 27.00 | 1841.0 |  |  | complexity linear, calls 5 | ecc7e118b919 |
+| `Core\Arr::groupCounts` | 5.00 | 2.00 | 8.00 | 691.0 |  |  | complexity linear, calls 2 | ecc7e118b919 |
+| `Core\Arr::hasKey` | 7.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant, allocations 0, calls 1 | ecc7e118b919 |
 | `Core\Arr::intersect` | 5.00 | 2.00 | 13.75 | 839.8 |  |  | complexity linear, calls 2 | c64711704cd9 |
-| `Core\Arr::intersection` | 5.00 | 2.00 | 13.75 | 839.8 |  |  | complexity linear, calls 2 | 67a13be4d61a |
-| `Core\Arr::isEmpty` | 7.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant, allocations 0, calls 1 | 67a13be4d61a |
-| `Core\Arr::isList` | 7.00 | 1.00 | 0.00 | 0.0 |  |  | complexity linear, allocations 0, calls 1 | 67a13be4d61a |
-| `Core\Arr::keyOf` | 7.00 | 1.00 | 0.00 | 0.0 |  |  | complexity linear, allocations 0, calls 1 | 67a13be4d61a |
-| `Core\Arr::keys` | 5.00 | 1.00 | 2.00 | 160.0 |  |  | complexity linear, allocations 2, calls 1 | 67a13be4d61a |
-| `Core\Arr::last` | 9.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant, calls 1, allocations 0 | 67a13be4d61a |
-| `Core\Arr::lastKey` | 9.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant, calls 1, allocations 0 | 67a13be4d61a |
-| `Core\Arr::map` | 5.00 | 4.00 | 4.00 | 288.0 |  |  | complexity linear, calls 4 | 67a13be4d61a |
-| `Core\Arr::mapKeys` | 5.00 | 5.00 | 14.00 | 848.0 |  |  | complexity linear, calls 5 | 67a13be4d61a |
-| `Core\Arr::max` | 4.00 | 1.00 | 3.00 | 304.0 |  |  | complexity linear, calls 1 | 67a13be4d61a |
-| `Core\Arr::min` | 4.00 | 1.00 | 3.00 | 304.0 |  |  | complexity linear, calls 1 | 67a13be4d61a |
-| `Core\Arr::overlay` | 5.00 | 1.00 | 13.00 | 1468.0 |  |  | complexity linear, calls 1 | 67a13be4d61a |
-| `Core\Arr::overlayDeep` | 5.00 | 1.00 | 21.00 | 1616.0 |  |  | complexity linear, calls 1 | 67a13be4d61a |
-| `Core\Arr::padEnd` | 4.00 | 1.00 | 5.00 | 324.0 |  |  | complexity linear | 67a13be4d61a |
-| `Core\Arr::padStart` | 4.00 | 1.00 | 5.00 | 372.0 |  |  | complexity linear | 67a13be4d61a |
-| `Core\Arr::prepend` | 4.00 | 2.00 | 5.00 | 416.0 |  |  | complexity linear | 67a13be4d61a |
-| `Core\Arr::product` | 4.00 | 1.00 | 3.00 | 304.0 |  |  | complexity linear, calls 1 | 67a13be4d61a |
-| `Core\Arr::range` | 4.00 | 1.00 | 2.00 | 240.0 |  |  | complexity linear, calls 1 | 67a13be4d61a |
-| `Core\Arr::reduce` | 5.00 | 4.00 | 2.00 | 80.0 |  |  | complexity linear, calls 4 | 67a13be4d61a |
-| `Core\Arr::replaceRange` | 4.00 | 2.00 | 3.00 | 192.0 |  |  | complexity linear, calls 2 | 67a13be4d61a |
-| `Core\Arr::reverse` | 4.00 | 2.00 | 4.00 | 304.0 |  |  | complexity linear, calls 2 | 67a13be4d61a |
-| `Core\Arr::shapeAs` | 5.00 | 1.00 | 6.00 | 436.0 |  |  | complexity constant, calls 1 | 67a13be4d61a |
-| `Core\Arr::slice` | 7.00 | 2.00 | 2.00 | 160.0 |  |  | complexity linear, calls 2 | 67a13be4d61a |
-| `Core\Arr::sort` | 4.00 | 1.00 | 6.00 | 496.0 |  |  | complexity nlogn, calls 1 | 67a13be4d61a |
-| `Core\Arr::sortByKey` | 4.00 | 1.00 | 8.00 | 436.0 |  |  | complexity nlogn, calls 1 | 67a13be4d61a |
-| `Core\Arr::sum` | 4.00 | 1.00 | 3.00 | 304.0 |  |  | complexity linear, calls 1 | 67a13be4d61a |
-| `Core\Arr::underlay` | 5.00 | 1.00 | 9.00 | 988.0 |  |  | complexity linear, calls 1 | 67a13be4d61a |
-| `Core\Arr::unique` | 5.00 | 2.00 | 15.00 | 1384.0 |  |  | complexity linear, calls 2 | 67a13be4d61a |
-| `Core\Arr::values` | 5.00 | 1.00 | 2.00 | 160.0 |  |  | complexity linear, calls 1 | 67a13be4d61a |
-| `Core\Arr::withoutFirst` | 5.00 | 1.00 | 8.00 | 511.0 |  |  | complexity linear | 67a13be4d61a |
-| `Core\Arr::withoutLast` | 5.00 | 1.00 | 2.00 | 160.0 |  |  | complexity linear | 67a13be4d61a |
-| `Core\Arr::withoutNull` | 5.00 | 1.00 | 9.00 | 515.0 |  |  | complexity linear | 67a13be4d61a |
-| `Core\Ast::parse` | 4.00 | 3.00 | 31.00 | 5418.0 |  |  | complexity linear | 65da1401ac98 |
-| `Core\Ast\Node::children` | 4.00 | 2.00 | 0.00 | 0.0 |  |  | complexity linear | 65da1401ac98 |
-| `Core\Ast\Node::column` | 4.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant | 65da1401ac98 |
-| `Core\Ast\Node::kind` | 7.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant, allocations 0, calls 1 | 65da1401ac98 |
-| `Core\Ast\Node::line` | 4.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant, allocations 0, calls 1 | 65da1401ac98 |
-| `Core\Ast\Node::nodes` | 4.00 | 2.00 | 2.00 | 176.0 |  |  | complexity linear, calls 2 | 65da1401ac98 |
-| `Core\Ast\Node::offset` | 4.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant, allocations 0, calls 1 | 65da1401ac98 |
+| `Core\Arr::intersection` | 5.00 | 2.00 | 13.75 | 871.8 |  |  | complexity linear, calls 2 | ecc7e118b919 |
+| `Core\Arr::isEmpty` | 7.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant, allocations 0, calls 1 | ecc7e118b919 |
+| `Core\Arr::isList` | 7.00 | 1.00 | 0.00 | 0.0 |  |  | complexity linear, allocations 0, calls 1 | ecc7e118b919 |
+| `Core\Arr::keyOf` | 7.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant, allocations 0, calls 1 | ecc7e118b919 |
+| `Core\Arr::keys` | 5.00 | 1.00 | 2.00 | 176.0 |  |  | complexity linear, allocations 2, calls 1 | ecc7e118b919 |
+| `Core\Arr::last` | 9.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant, calls 1, allocations 0 | ecc7e118b919 |
+| `Core\Arr::lastKey` | 9.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant, calls 1, allocations 0 | ecc7e118b919 |
+| `Core\Arr::map` | 5.00 | 4.00 | 4.00 | 304.0 |  |  | complexity linear, calls 4 | ecc7e118b919 |
+| `Core\Arr::mapKeys` | 5.00 | 5.00 | 14.00 | 864.0 |  |  | complexity linear, calls 5 | ecc7e118b919 |
+| `Core\Arr::max` | 4.00 | 1.00 | 3.00 | 320.0 |  |  | complexity linear, calls 1 | ecc7e118b919 |
+| `Core\Arr::min` | 4.00 | 1.00 | 3.00 | 320.0 |  |  | complexity linear, calls 1 | ecc7e118b919 |
+| `Core\Arr::overlay` | 5.00 | 1.00 | 13.00 | 1516.0 |  |  | complexity linear, calls 1 | ecc7e118b919 |
+| `Core\Arr::overlayDeep` | 5.00 | 1.00 | 21.00 | 1696.0 |  |  | complexity linear, calls 1 | ecc7e118b919 |
+| `Core\Arr::padEnd` | 4.00 | 1.00 | 5.00 | 340.0 |  |  | complexity linear | ecc7e118b919 |
+| `Core\Arr::padStart` | 4.00 | 1.00 | 5.00 | 388.0 |  |  | complexity linear | ecc7e118b919 |
+| `Core\Arr::prepend` | 4.00 | 2.00 | 5.00 | 448.0 |  |  | complexity linear | ecc7e118b919 |
+| `Core\Arr::product` | 4.00 | 1.00 | 3.00 | 320.0 |  |  | complexity linear, calls 1 | ecc7e118b919 |
+| `Core\Arr::range` | 4.00 | 1.00 | 2.00 | 256.0 |  |  | complexity linear, calls 1 | ecc7e118b919 |
+| `Core\Arr::reduce` | 5.00 | 4.00 | 2.00 | 80.0 |  |  | complexity linear, calls 4 | ecc7e118b919 |
+| `Core\Arr::replaceRange` | 4.00 | 2.00 | 3.00 | 208.0 |  |  | complexity linear, calls 2 | ecc7e118b919 |
+| `Core\Arr::reverse` | 4.00 | 2.00 | 4.00 | 320.0 |  |  | complexity linear, calls 2 | ecc7e118b919 |
+| `Core\Arr::shapeAs` | 5.00 | 1.00 | 6.00 | 452.0 |  |  | complexity constant, calls 1 | ecc7e118b919 |
+| `Core\Arr::slice` | 7.00 | 2.00 | 2.00 | 176.0 |  |  | complexity linear, calls 2 | ecc7e118b919 |
+| `Core\Arr::sort` | 4.00 | 1.00 | 5.00 | 416.0 |  |  | complexity nlogn, calls 1 | ecc7e118b919 |
+| `Core\Arr::sortByKey` | 4.00 | 1.00 | 8.00 | 452.0 |  |  | complexity nlogn, calls 1 | ecc7e118b919 |
+| `Core\Arr::sum` | 4.00 | 1.00 | 3.00 | 320.0 |  |  | complexity linear, calls 1 | ecc7e118b919 |
+| `Core\Arr::underlay` | 5.00 | 1.00 | 9.00 | 1020.0 |  |  | complexity linear, calls 1 | ecc7e118b919 |
+| `Core\Arr::unique` | 5.00 | 2.00 | 15.00 | 1400.0 |  |  | complexity linear, calls 2 | ecc7e118b919 |
+| `Core\Arr::values` | 5.00 | 1.00 | 2.00 | 176.0 |  |  | complexity linear, calls 1 | ecc7e118b919 |
+| `Core\Arr::withoutFirst` | 5.00 | 1.00 | 8.00 | 527.0 |  |  | complexity linear | ecc7e118b919 |
+| `Core\Arr::withoutLast` | 5.00 | 1.00 | 2.00 | 176.0 |  |  | complexity linear | ecc7e118b919 |
+| `Core\Arr::withoutNull` | 5.00 | 1.00 | 9.00 | 531.0 |  |  | complexity linear | ecc7e118b919 |
+| `Core\Ast::parse` | 4.00 | 3.00 | 28.00 | 5404.0 | -3.000 | -14.000 | complexity linear | ecc7e118b919 |
+| `Core\Ast\Node::children` | 4.00 | 2.00 | 0.00 | 0.0 |  |  | complexity linear | ecc7e118b919 |
+| `Core\Ast\Node::column` | 4.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant | ecc7e118b919 |
+| `Core\Ast\Node::kind` | 7.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant, allocations 0, calls 1 | ecc7e118b919 |
+| `Core\Ast\Node::line` | 4.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant, allocations 0, calls 1 | ecc7e118b919 |
+| `Core\Ast\Node::nodes` | 4.00 | 2.00 | 2.00 | 192.0 |  | +16.000 | complexity linear, calls 2 | ecc7e118b919 |
+| `Core\Ast\Node::offset` | 4.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant, allocations 0, calls 1 | ecc7e118b919 |
 | `Core\Attributes::all` | 4.00 | 1.00 | 5.00 | 320.0 |  | +16.000 | complexity constant, calls 1, allocations 5 | 374de41b7aef |
 | `Core\Attributes::get` | 6.00 | 1.00 | 1.00 | 48.0 |  |  | complexity constant, calls 1, allocations 1 | 374de41b7aef |
 | `Core\BigInt::abs` | 3.00 | 2.00 | 1.00 | 64.0 |  |  | complexity linear, calls 2 | 43e6141aecd5 |
@@ -129,67 +129,67 @@ marked `~`: it is the machine, not the code.
 | `Core\Budget::memoryHeld` | 3.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant, calls 1, allocations 0, statements 3 | 374de41b7aef |
 | `Core\Budget::memoryLimit` | 3.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant, calls 1, allocations 0, statements 3 | 374de41b7aef |
 | `Core\Budget::memoryPeak` | 3.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant, calls 1, allocations 0, statements 3 | 374de41b7aef |
-| `Core\Bytes::at` | 3.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant, calls 1, allocations 0, statements 3 | 374de41b7aef |
-| `Core\Bytes::compare` | 3.00 | 1.00 | 0.00 | 0.0 |  |  | complexity linear, calls 1, allocations 0, statements 3 | 374de41b7aef |
-| `Core\Bytes::contains` | 3.00 | 1.00 | 0.00 | 0.0 |  |  | complexity linear, calls 1, allocations 0, statements 3 | 374de41b7aef |
-| `Core\Bytes::endsWith` | 3.00 | 1.00 | 0.00 | 0.0 |  |  | complexity linear, calls 1, allocations 0 | 374de41b7aef |
-| `Core\Bytes::fill` | 3.00 | 2.00 | 3.00 | 584.0 |  |  | complexity linear, calls 2 | 374de41b7aef |
-| `Core\Bytes::indexOf` | 3.00 | 1.00 | 0.00 | 0.0 |  |  | complexity linear, calls 1, allocations 0 | 374de41b7aef |
-| `Core\Bytes::join` | 4.00 | 2.00 | 6.50 | 184.5 |  |  | complexity linear, calls 2 | 374de41b7aef |
-| `Core\Bytes::length` | 3.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant, calls 1, allocations 0 | 374de41b7aef |
-| `Core\Bytes::pack` | 3.00 | 2.00 | 7.00 | 349.0 |  |  | complexity linear, calls 2 | 374de41b7aef |
-| `Core\Bytes::repeat` | 3.00 | 2.00 | 1.00 | 144.0 |  |  | complexity linear, calls 2 | 374de41b7aef |
-| `Core\Bytes::slice` | 3.00 | 2.00 | 1.00 | 64.0 |  |  | complexity linear, calls 2 | 374de41b7aef |
-| `Core\Bytes::startsWith` | 3.00 | 1.00 | 0.00 | 0.0 |  |  | complexity linear, calls 1, allocations 0 | 374de41b7aef |
-| `Core\Bytes::unpack` | 5.00 | 1.00 | 3.00 | 272.0 |  |  | complexity linear, calls 1 | 374de41b7aef |
-| `Core\Cache::memory` | 5.00 | 3.00 | 16.00 | 263.0 |  | +16.000 | complexity linear, calls 3 | 1635d6a81a49 |
-| `Core\Cache\SecretEntry::of` | 5.00 | 1.00 | 1.00 | 80.0 |  | +16.000 | complexity constant, calls 1 | 1635d6a81a49 |
-| `Core\Cache\Store::forget` | 5.00 | 2.00 | 14.00 | 163.0 |  |  | complexity linear, calls 2 | 1635d6a81a49 |
-| `Core\Cache\Store::get` | 3.00 | 1.00 | 4.00 | 51.0 |  |  | complexity linear, calls 1 | 1635d6a81a49 |
-| `Core\Cache\Store::getSecret` | 5.00 | 1.00 | 10.00 | 300.0 |  |  | complexity linear, calls 1 | 1635d6a81a49 |
-| `Core\Cache\Store::put` | 4.00 | 1.00 | 10.00 | 90.0 |  |  | complexity linear, calls 1 | 1635d6a81a49 |
-| `Core\Cache\Store::putSecret` | 5.00 | 1.00 | 14.00 | 334.0 |  |  | complexity linear, calls 1 | 1635d6a81a49 |
+| `Core\Bytes::at` | 3.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant, calls 1, allocations 0, statements 3 | 16d161e1abc0 |
+| `Core\Bytes::compare` | 3.00 | 1.00 | 0.00 | 0.0 |  |  | complexity linear, calls 1, allocations 0, statements 3 | 16d161e1abc0 |
+| `Core\Bytes::contains` | 3.00 | 1.00 | 0.00 | 0.0 |  |  | complexity linear, calls 1, allocations 0, statements 3 | 16d161e1abc0 |
+| `Core\Bytes::endsWith` | 3.00 | 1.00 | 0.00 | 0.0 |  |  | complexity linear, calls 1, allocations 0 | 16d161e1abc0 |
+| `Core\Bytes::fill` | 3.00 | 2.00 | 3.00 | 584.0 |  |  | complexity linear, calls 2 | 16d161e1abc0 |
+| `Core\Bytes::indexOf` | 3.00 | 1.00 | 0.00 | 0.0 |  |  | complexity linear, calls 1, allocations 0 | 16d161e1abc0 |
+| `Core\Bytes::join` | 4.00 | 2.00 | 6.50 | 184.5 |  |  | complexity linear, calls 2 | 16d161e1abc0 |
+| `Core\Bytes::length` | 3.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant, calls 1, allocations 0 | 16d161e1abc0 |
+| `Core\Bytes::pack` | 3.00 | 2.00 | 7.00 | 365.0 |  | +16.000 | complexity linear, calls 2 | 16d161e1abc0 |
+| `Core\Bytes::repeat` | 3.00 | 2.00 | 1.00 | 144.0 |  |  | complexity linear, calls 2 | 16d161e1abc0 |
+| `Core\Bytes::slice` | 3.00 | 2.00 | 1.00 | 64.0 |  |  | complexity linear, calls 2 | 16d161e1abc0 |
+| `Core\Bytes::startsWith` | 3.00 | 1.00 | 0.00 | 0.0 |  |  | complexity linear, calls 1, allocations 0 | 16d161e1abc0 |
+| `Core\Bytes::unpack` | 5.00 | 1.00 | 3.00 | 288.0 |  | +16.000 | complexity linear, calls 1 | 16d161e1abc0 |
+| `Core\Cache::memory` | 5.00 | 3.00 | 16.00 | 263.0 |  |  | complexity linear, calls 3 | ecc7e118b919 |
+| `Core\Cache\SecretEntry::of` | 5.00 | 1.00 | 1.00 | 80.0 |  |  | complexity constant, calls 1 | ecc7e118b919 |
+| `Core\Cache\Store::forget` | 5.00 | 2.00 | 14.00 | 163.0 |  |  | complexity linear, calls 2 | ecc7e118b919 |
+| `Core\Cache\Store::get` | 3.00 | 1.00 | 4.00 | 51.0 |  |  | complexity linear, calls 1 | ecc7e118b919 |
+| `Core\Cache\Store::getSecret` | 5.00 | 1.00 | 10.00 | 300.0 |  |  | complexity linear, calls 1 | ecc7e118b919 |
+| `Core\Cache\Store::put` | 4.00 | 1.00 | 10.00 | 90.0 |  |  | complexity linear, calls 1 | ecc7e118b919 |
+| `Core\Cache\Store::putSecret` | 5.00 | 1.00 | 14.00 | 334.0 |  |  | complexity linear, calls 1 | ecc7e118b919 |
 | `Core\Cap::has` | 8.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant, calls 1, allocations 0 | 374de41b7aef |
-| `Core\Cldr::ordinalCategory` | 8.66 | 1.00 | 0.00 | 0.0 |  |  | complexity constant, calls 1, allocations 0 | d37ff0666c71 |
-| `Core\Cldr::pluralCategory` | 8.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant, calls 1, allocations 0 | d37ff0666c71 |
-| `Core\Cli::arguments` | 3.00 | 2.00 | 1.00 | 112.0 |  |  | complexity constant, calls 2, allocations 1 | 15135fb510fa |
-| `Core\Cli::ask` | 4.00 | 2.00 | 1.00 | 5.0 |  |  | complexity linear, calls 2, allocations 1 | 15135fb510fa |
-| `Core\Cli::askSecret` | 6.00 | 4.00 | 6.00 | 341.0 |  |  | complexity linear, calls 4, allocations 6 | 15135fb510fa |
-| `Core\Cli::colorDepth` | 3.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant, calls 1, allocations 0 | 15135fb510fa |
-| `Core\Cli::confirm` | 6.00 | 1.00 | 3.00 | 70.8 |  |  | complexity linear, calls 1, allocations 3 | 15135fb510fa |
-| `Core\Cli::displayWidth` | 4.00 | 1.00 | 0.00 | 0.0 |  |  | complexity linear, calls 1, allocations 0 | 15135fb510fa |
-| `Core\Cli::escape` | 4.00 | 2.00 | 1.00 | 53.0 |  |  | complexity linear, calls 2, allocations 1 | 15135fb510fa |
-| `Core\Cli::height` | 3.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant, calls 1, allocations 0 | 15135fb510fa |
-| `Core\Cli::isTty` | 6.67 | 1.00 | 0.00 | 0.0 |  |  | complexity constant, calls 1, allocations 0 | 15135fb510fa |
+| `Core\Cldr::ordinalCategory` | 8.66 | 1.00 | 0.00 | 0.0 |  |  | complexity constant, calls 1, allocations 0 | b2a68735d79d |
+| `Core\Cldr::pluralCategory` | 8.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant, calls 1, allocations 0 | b2a68735d79d |
+| `Core\Cli::arguments` | 3.00 | 2.00 | 1.00 | 128.0 |  | +16.000 | complexity constant, calls 2, allocations 1 | ecc7e118b919 |
+| `Core\Cli::ask` | 4.00 | 2.00 | 1.00 | 5.0 |  |  | complexity linear, calls 2, allocations 1 | ecc7e118b919 |
+| `Core\Cli::askSecret` | 6.00 | 4.00 | 6.00 | 357.0 |  | +16.000 | complexity linear, calls 4, allocations 6 | ecc7e118b919 |
+| `Core\Cli::colorDepth` | 3.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant, calls 1, allocations 0 | ecc7e118b919 |
+| `Core\Cli::confirm` | 6.00 | 1.00 | 3.00 | 70.8 |  |  | complexity linear, calls 1, allocations 3 | ecc7e118b919 |
+| `Core\Cli::displayWidth` | 4.00 | 1.00 | 0.00 | 0.0 |  |  | complexity linear, calls 1, allocations 0 | ecc7e118b919 |
+| `Core\Cli::escape` | 4.00 | 2.00 | 1.00 | 53.0 |  |  | complexity linear, calls 2, allocations 1 | ecc7e118b919 |
+| `Core\Cli::height` | 3.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant, calls 1, allocations 0 | ecc7e118b919 |
+| `Core\Cli::isTty` | 6.67 | 1.00 | 0.00 | 0.0 |  |  | complexity constant, calls 1, allocations 0 | ecc7e118b919 |
 | `Core\Cli::live` | 5.00 | 4.00 | 10.00 | 686.0 |  | +40.000 | complexity constant, calls 4, allocations 10 | 374de41b7aef |
 | `Core\Cli::multiSelect` | 6.00 | 2.00 | 29.00 | 940.0 |  | +56.000 | complexity linear, calls 2 | 374de41b7aef |
 | `Core\Cli::progress` | 5.00 | 3.00 | 9.00 | 332.0 |  | +8.000 | complexity constant, calls 3, allocations 9 | 374de41b7aef |
 | `Core\Cli::secret` | 6.00 | 4.00 | 6.00 | 341.0 |  | +24.000 | complexity linear, calls 4, allocations 6 | 374de41b7aef |
-| `Core\Cli::select` | 4.00 | 1.00 | 2.00 | 78.0 |  |  | complexity linear, calls 1, allocations 2 | 15135fb510fa |
-| `Core\Cli::selectMany` | 6.00 | 2.00 | 29.00 | 940.0 |  |  | complexity linear, calls 2 | 15135fb510fa |
-| `Core\Cli::showLive` | 5.00 | 4.00 | 10.00 | 686.0 |  |  | complexity constant, calls 4, allocations 10 | 15135fb510fa |
-| `Core\Cli::showProgress` | 5.00 | 3.00 | 9.00 | 332.0 |  |  | complexity constant, calls 3, allocations 9 | 15135fb510fa |
-| `Core\Cli::width` | 3.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant, calls 1, allocations 0 | 15135fb510fa |
-| `Core\Cli::write` | 5.00 | 2.00 | 1.00 | 5.0 |  |  | complexity linear, calls 2, allocations 1 | 15135fb510fa |
-| `Core\Cli\Color::index` | 7.00 | 1.00 | 1.00 | 64.0 |  |  | complexity constant, calls 1, allocations 1 | 15135fb510fa |
-| `Core\Cli\Color::rgb` | 7.00 | 1.00 | 1.00 | 64.0 |  |  | complexity constant, calls 1, allocations 1 | 15135fb510fa |
-| `Core\Cli\Live::set` | 5.00 | 2.00 | 8.00 | 574.0 |  |  | complexity linear, calls 2, allocations 8 | 15135fb510fa |
-| `Core\Cli\Progress::advance` | 5.00 | 1.00 | 3.00 | 62.0 |  |  | complexity constant, calls 1, allocations 3 | 15135fb510fa |
-| `Core\Cli\Style::of` | 5.00 | 1.00 | 1.00 | 80.0 |  |  | complexity constant, calls 1, allocations 1 | 15135fb510fa |
-| `Core\Cli\Text::plain` | 5.00 | 1.00 | 4.00 | 294.5 |  |  | complexity linear, calls 1, allocations 4 | 15135fb510fa |
-| `Core\Cli\Text::styled` | 5.00 | 1.00 | 7.00 | 416.0 |  |  | complexity linear, calls 1, allocations 7 | 15135fb510fa |
-| `Core\Cli\Text::text` | 7.00 | 1.00 | 3.00 | 133.0 |  |  | complexity linear, calls 1, allocations 3 | 15135fb510fa |
-| `Core\Command::completions` | 5.00 | 1.00 | 53.00 | 3021.0 |  |  | complexity linear, calls 1, allocations 53 | 2d46da4a1233 |
-| `Core\Command::help` | 5.00 | 1.00 | 36.00 | 1812.0 |  |  | complexity linear, calls 1, allocations 36 | 2d46da4a1233 |
-| `Core\Command::run` | 3.00 | 1.00 | 17.00 | 561.0 |  |  | complexity linear, calls 1, allocations 17 | 2d46da4a1233 |
-| `Core\Compress::compress` | 4.00 | 2.00 | 130.00 | 288209.0 |  | +8.000 | complexity linear, calls 2 | 374de41b7aef |
-| `Core\Compress::compressor` | 6.00 | 5.00 | 136.00 | 288466.0 |  | +40.000 | complexity linear, calls 5 | 374de41b7aef |
-| `Core\Compress::decompress` | 4.00 | 2.00 | 18.00 | 9249.0 |  | +8.000 | complexity linear, calls 2 | 374de41b7aef |
-| `Core\Compress::decompressor` | 8.00 | 8.00 | 26.00 | 9869.0 |  | +56.000 | complexity linear, calls 8 | 374de41b7aef |
-| `Core\Compress\Compressor::add` | 4.00 | 1.00 | 0.02 | 32.0 |  |  | complexity linear, calls 1, allocations 0 | 374de41b7aef |
-| `Core\Compress\Compressor::finish` | 54.00 | 19.00 | 161.33 | 294948.5 |  | +40.000 | complexity linear, calls 19 | 374de41b7aef |
-| `Core\Compress\Decompressor::add` | 4.00 | 1.00 | 0.02 | 32.0 |  |  | complexity linear, calls 1, allocations 0 | 374de41b7aef |
-| `Core\Compress\Decompressor::finish` | 53.00 | 17.00 | 44.00 | 11712.0 |  | +96.000 | complexity linear, calls 17 | 374de41b7aef |
+| `Core\Cli::select` | 4.00 | 1.00 | 2.00 | 78.0 |  |  | complexity linear, calls 1, allocations 2 | ecc7e118b919 |
+| `Core\Cli::selectMany` | 6.00 | 2.00 | 29.00 | 972.0 |  | +32.000 | complexity linear, calls 2 | ecc7e118b919 |
+| `Core\Cli::showLive` | 5.00 | 4.00 | 10.00 | 750.0 |  | +64.000 | complexity constant, calls 4, allocations 10 | ecc7e118b919 |
+| `Core\Cli::showProgress` | 5.00 | 3.00 | 9.00 | 348.0 |  | +16.000 | complexity constant, calls 3, allocations 9 | ecc7e118b919 |
+| `Core\Cli::width` | 3.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant, calls 1, allocations 0 | ecc7e118b919 |
+| `Core\Cli::write` | 5.00 | 2.00 | 1.00 | 5.0 |  |  | complexity linear, calls 2, allocations 1 | ecc7e118b919 |
+| `Core\Cli\Color::index` | 7.00 | 1.00 | 1.00 | 80.0 |  | +16.000 | complexity constant, calls 1, allocations 1 | ecc7e118b919 |
+| `Core\Cli\Color::rgb` | 7.00 | 1.00 | 1.00 | 80.0 |  | +16.000 | complexity constant, calls 1, allocations 1 | ecc7e118b919 |
+| `Core\Cli\Live::set` | 5.00 | 2.00 | 8.00 | 622.0 |  | +48.000 | complexity linear, calls 2, allocations 8 | ecc7e118b919 |
+| `Core\Cli\Progress::advance` | 5.00 | 1.00 | 3.00 | 62.0 |  |  | complexity constant, calls 1, allocations 3 | ecc7e118b919 |
+| `Core\Cli\Style::of` | 5.00 | 1.00 | 1.00 | 96.0 |  | +16.000 | complexity constant, calls 1, allocations 1 | ecc7e118b919 |
+| `Core\Cli\Text::plain` | 5.00 | 1.00 | 4.00 | 326.5 |  | +32.000 | complexity linear, calls 1, allocations 4 | ecc7e118b919 |
+| `Core\Cli\Text::styled` | 5.00 | 1.00 | 7.00 | 448.0 |  | +32.000 | complexity linear, calls 1, allocations 7 | ecc7e118b919 |
+| `Core\Cli\Text::text` | 7.00 | 1.00 | 3.00 | 133.0 |  |  | complexity linear, calls 1, allocations 3 | ecc7e118b919 |
+| `Core\Command::completions` | 5.00 | 1.00 | 53.00 | 3021.0 |  |  | complexity linear, calls 1, allocations 53 | ecc7e118b919 |
+| `Core\Command::help` | 5.00 | 1.00 | 36.00 | 1844.0 |  | +32.000 | complexity linear, calls 1, allocations 36 | ecc7e118b919 |
+| `Core\Command::run` | 3.00 | 1.00 | 17.00 | 561.0 |  |  | complexity linear, calls 1, allocations 17 | ecc7e118b919 |
+| `Core\Compress::compress` | 4.00 | 2.00 | 130.00 | 288209.0 |  |  | complexity linear, calls 2 | ecc7e118b919 |
+| `Core\Compress::compressor` | 6.00 | 5.00 | 136.00 | 288514.0 |  | +48.000 | complexity linear, calls 5 | ecc7e118b919 |
+| `Core\Compress::decompress` | 4.00 | 2.00 | 18.00 | 9249.0 |  |  | complexity linear, calls 2 | ecc7e118b919 |
+| `Core\Compress::decompressor` | 8.00 | 8.00 | 26.00 | 9917.0 |  | +48.000 | complexity linear, calls 8 | ecc7e118b919 |
+| `Core\Compress\Compressor::add` | 4.00 | 1.00 | 0.02 | 32.0 |  |  | complexity linear, calls 1, allocations 0 | ecc7e118b919 |
+| `Core\Compress\Compressor::finish` | 54.00 | 19.00 | 161.33 | 294996.5 |  | +48.000 | complexity linear, calls 19 | ecc7e118b919 |
+| `Core\Compress\Decompressor::add` | 4.00 | 1.00 | 0.02 | 32.0 |  |  | complexity linear, calls 1, allocations 0 | ecc7e118b919 |
+| `Core\Compress\Decompressor::finish` | 53.00 | 17.00 | 44.00 | 11760.0 |  | +48.000 | complexity linear, calls 17 | ecc7e118b919 |
 | `Core\Config::all` | 4.00 | 2.00 | 1149.00 | 74825.0 | -10.000 | +2505.000 | complexity constant, calls 2 | 374de41b7aef |
 | `Core\Config::get` | 4.00 | 2.00 | 2.00 | 54.0 |  | +8.000 | complexity constant, calls 2 | 374de41b7aef |
 | `Core\Config::restore` | 5.00 | 2.00 | 1.00 | 9.0 |  |  | complexity constant, calls 2 | 374de41b7aef |
@@ -214,83 +214,86 @@ marked `~`: it is the machine, not the code.
 | `Core\Csrf::issue` | 5.00 | 2.00 | 5.00 | 347.0 |  |  | complexity linear, calls 2 | 374de41b7aef |
 | `Core\Csrf::token` | 3.00 | 2.00 | 6.00 | 426.0 |  |  | complexity constant, calls 2 | 374de41b7aef |
 | `Core\Csrf::verify` | 6.00 | 1.00 | 3.00 | 124.0 |  |  | complexity linear, calls 1 | 374de41b7aef |
-| `Core\Csv::format` | 5.00 | 2.00 | 5.00 | 132.0 |  | +8.000 | complexity linear, calls 2 | 374de41b7aef |
-| `Core\Csv::parse` | 5.00 | 2.00 | 20.00 | 1011.8 |  | +96.000 | complexity linear, calls 2, allocations 20 | 374de41b7aef |
-| `Core\Csv::rows` | 10.00 | 9.00 | 51.03 | 11013.0 |  | +80.000 | complexity linear, calls 9 | 374de41b7aef |
-| `Core\Db::connect` | 6.00 | 2.00 | 3.00 | 122.0 |  |  | complexity constant, calls 2 | bba7fb6c9279 |
-| `Core\Db::inList` | 4.00 | 1.00 | 1.00 | 48.0 |  |  | complexity constant, calls 1, allocations 1 | bba7fb6c9279 |
-| `Core\Db::open` | 6.00 | 2.00 | 12.00 | 282.0 |  |  | complexity constant, calls 2, allocations 12 | bba7fb6c9279 |
-| `Core\Db::quoteIdentifier` | 6.00 | 1.00 | 1.00 | 54.5 |  |  | complexity linear, calls 1, allocations 1 | bba7fb6c9279 |
-| `Core\Db\Column::isNullable` | 5.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant, calls 1 | bba7fb6c9279 |
-| `Core\Db\Column::name` | 6.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant, calls 1 | bba7fb6c9279 |
+| `Core\Csv::format` | 5.00 | 2.00 | 5.00 | 132.0 |  |  | complexity linear, calls 2 | ecc7e118b919 |
+| `Core\Csv::parse` | 5.00 | 2.00 | 20.00 | 1059.8 |  | +48.000 | complexity linear, calls 2, allocations 20 | ecc7e118b919 |
+| `Core\Csv::rows` | 10.00 | 9.00 | 51.03 | 11077.0 |  | +64.000 | complexity linear, calls 9 | ecc7e118b919 |
+| `Core\Db::connect` | 6.00 | 2.00 | 3.00 | 138.0 |  |  | complexity constant, calls 2 | 55e16702a76a |
+| `Core\Db::inList` | 4.00 | 1.00 | 1.00 | 64.0 |  |  | complexity constant, calls 1, allocations 1 | 55e16702a76a |
+| `Core\Db::open` | 6.00 | 2.00 | 12.00 | 298.0 |  |  | complexity constant, calls 2, allocations 12 | 55e16702a76a |
+| `Core\Db::quoteIdentifier` | 6.00 | 1.00 | 1.00 | 54.5 |  |  | complexity linear, calls 1, allocations 1 | 55e16702a76a |
+| `Core\Db::statementCount` | 3.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant, calls 1, allocations 0 | 55e16702a76a |
+| `Core\Db\Column::isNullable` | 5.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant, calls 1 | 55e16702a76a |
+| `Core\Db\Column::name` | 6.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant, calls 1 | 55e16702a76a |
 | `Core\Db\Column::nullable` | 5.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant, calls 1 | 374de41b7aef |
-| `Core\Db\Column::type` | 5.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant, calls 1 | bba7fb6c9279 |
-| `Core\Db\Connection::close` | 4.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant, allocations 0 | bba7fb6c9279 |
-| `Core\Db\Connection::driver` | 5.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant, allocations 0 | bba7fb6c9279 |
-| `Core\Db\Connection::execute` | 4.00 | 2.00 | 17.00 | 934.0 |  |  | complexity linear | bba7fb6c9279 |
-| `Core\Db\Connection::executeMany` | 4.00 | 1.00 | 55.00 | 3017.0 |  |  | complexity linear | bba7fb6c9279 |
-| `Core\Db\Connection::isOpen` | 5.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant, allocations 0 | bba7fb6c9279 |
-| `Core\Db\Connection::query` | 4.00 | 2.00 | 91.00 | 4509.0 |  |  | complexity linear | bba7fb6c9279 |
-| `Core\Db\Connection::queryAs` | 34.00 | 2.00 | 122.50 | 6007.0 |  |  | complexity linear | bba7fb6c9279 |
-| `Core\Db\Connection::queryEach` | 18.00 | 25.50 | 91.50 | 11732.5 |  |  | complexity linear | bba7fb6c9279 |
-| `Core\Db\Connection::queryEachAs` | 33.00 | 18.00 | 122.50 | 13086.0 |  |  | complexity linear | bba7fb6c9279 |
-| `Core\Db\Connection::runTransaction` | 5.00 | 3.00 | 31.00 | 1508.0 |  |  | complexity constant, calls 3 | bba7fb6c9279 |
-| `Core\Db\Connection::serverVersion` | 3.00 | 2.00 | 1.00 | 54.0 |  |  | complexity constant, calls 2, allocations 1 | bba7fb6c9279 |
+| `Core\Db\Column::type` | 5.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant, calls 1 | 55e16702a76a |
+| `Core\Db\Connection::close` | 4.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant, allocations 0 | 55e16702a76a |
+| `Core\Db\Connection::driver` | 5.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant, allocations 0 | 55e16702a76a |
+| `Core\Db\Connection::execute` | 4.00 | 2.00 | 17.00 | 974.0 |  |  | complexity linear | 55e16702a76a |
+| `Core\Db\Connection::executeMany` | 4.00 | 1.00 | 49.00 | 2529.0 |  |  | complexity linear | 55e16702a76a |
+| `Core\Db\Connection::isOpen` | 5.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant, allocations 0 | 55e16702a76a |
+| `Core\Db\Connection::query` | 4.00 | 2.00 | 91.00 | 4757.0 |  |  | complexity linear | 55e16702a76a |
+| `Core\Db\Connection::queryAs` | 34.00 | 2.00 | 122.50 | 6247.0 |  |  | complexity linear | 55e16702a76a |
+| `Core\Db\Connection::queryEach` | 18.00 | 25.50 | 91.50 | 12020.5 | -0.078 | -2.266 | complexity linear | 55e16702a76a |
+| `Core\Db\Connection::queryEachAs` | 33.00 | 18.00 | 122.50 | 13254.0 | -0.078 | -2.266 | complexity linear | 55e16702a76a |
+| `Core\Db\Connection::runTransaction` | 5.00 | 3.00 | 34.00 | 5916.0 |  |  | complexity constant, calls 3 | 55e16702a76a |
+| `Core\Db\Connection::serverVersion` | 3.00 | 2.00 | 1.00 | 54.0 |  |  | complexity constant, calls 2, allocations 1 | 55e16702a76a |
 | `Core\Db\Connection::stream` | 18.00 | 25.50 | 91.50 | 11732.5 | -0.078 | +157.734 | complexity linear | 374de41b7aef |
 | `Core\Db\Connection::streamAs` | 33.00 | 18.00 | 122.50 | 13086.0 |  | +168.000 | complexity linear | 374de41b7aef |
 | `Core\Db\Connection::transaction` | 5.00 | 3.00 | 31.00 | 1508.0 |  | +16.000 | complexity constant, calls 3 | 374de41b7aef |
-| `Core\Db\Plan::steps` | 3.00 | 2.00 | 0.00 | 0.0 |  |  | complexity constant, allocations 0 | bba7fb6c9279 |
-| `Core\Db\Plan\Step::grade` | 3.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant, allocations 0 | bba7fb6c9279 |
-| `Core\Db\Plan\Step::isRefused` | 7.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant, allocations 0, calls 1 | bba7fb6c9279 |
-| `Core\Db\Plan\Step::reason` | 3.00 | 2.00 | 0.00 | 0.0 |  |  | complexity constant, allocations 0 | bba7fb6c9279 |
-| `Core\Db\Plan\Step::sql` | 3.00 | 2.00 | 0.00 | 0.0 |  |  | complexity constant, allocations 0 | bba7fb6c9279 |
-| `Core\Db\Row::bool` | 5.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant, calls 1, allocations 0 | bba7fb6c9279 |
-| `Core\Db\Row::bytes` | 4.00 | 2.00 | 0.00 | 0.0 |  |  | complexity constant, calls 2, allocations 0 | bba7fb6c9279 |
-| `Core\Db\Row::date` | 5.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant, calls 1, allocations 0 | bba7fb6c9279 |
-| `Core\Db\Row::decimal` | 5.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant, calls 1, allocations 0 | bba7fb6c9279 |
-| `Core\Db\Row::float` | 5.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant, calls 1, allocations 0 | bba7fb6c9279 |
-| `Core\Db\Row::get` | 5.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant, calls 1, allocations 0 | bba7fb6c9279 |
-| `Core\Db\Row::has` | 5.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant, calls 1, allocations 0 | bba7fb6c9279 |
-| `Core\Db\Row::int` | 5.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant, calls 1, allocations 0 | bba7fb6c9279 |
-| `Core\Db\Row::string` | 5.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant, calls 1, allocations 0 | bba7fb6c9279 |
-| `Core\Db\Row::time` | 5.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant, calls 1, allocations 0 | bba7fb6c9279 |
-| `Core\Db\Row::toArray` | 6.00 | 1.00 | 0.00 | 0.0 |  |  | complexity linear, calls 1, allocations 0 | bba7fb6c9279 |
-| `Core\Db\Row::uint` | 5.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant, calls 1, allocations 0 | bba7fb6c9279 |
-| `Core\Db\Row::uuid` | 5.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant, calls 1, allocations 0 | bba7fb6c9279 |
-| `Core\Db\Rows::all` | 6.00 | 2.00 | 5.00 | 320.0 |  |  | complexity linear, calls 2 | bba7fb6c9279 |
-| `Core\Db\Rows::column` | 6.00 | 1.00 | 2.00 | 176.0 |  |  | complexity linear, calls 1 | bba7fb6c9279 |
-| `Core\Db\Rows::columns` | 6.00 | 2.00 | 0.00 | 0.0 |  |  | complexity constant, calls 2 | bba7fb6c9279 |
-| `Core\Db\Rows::count` | 3.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant, calls 1, allocations 0 | bba7fb6c9279 |
-| `Core\Db\Rows::first` | 6.00 | 2.00 | 1.00 | 48.0 |  |  | complexity constant, calls 2 | bba7fb6c9279 |
-| `Core\Db\Rows::value` | 3.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant, calls 1, allocations 0 | bba7fb6c9279 |
-| `Core\Db\Schema::applyIncludingRisky` | 4.00 | 1.00 | 243.00 | 16778.0 |  |  | complexity linear | bba7fb6c9279 |
-| `Core\Db\Schema::applySafe` | 4.00 | 1.00 | 243.00 | 16778.0 |  |  | complexity linear | bba7fb6c9279 |
-| `Core\Db\Schema::fromArray` | 4.00 | 3.00 | 174.00 | 10027.7 |  |  | complexity linear | bba7fb6c9279 |
-| `Core\Db\Schema::planAgainst` | 3.00 | 3.00 | 244.00 | 16933.0 |  |  | complexity linear | bba7fb6c9279 |
-| `Core\Db\Schema::toArray` | 3.00 | 2.00 | 0.00 | 0.0 |  |  | complexity constant, allocations 0 | bba7fb6c9279 |
-| `Core\Db\Transaction::execute` | 4.00 | 2.00 | 17.00 | 934.0 |  |  | complexity linear | bba7fb6c9279 |
-| `Core\Db\Transaction::executeMany` | 4.00 | 1.00 | 55.00 | 3017.0 |  |  | complexity linear | bba7fb6c9279 |
-| `Core\Db\Transaction::query` | 4.00 | 2.00 | 91.00 | 4509.0 |  |  | complexity linear | bba7fb6c9279 |
-| `Core\Db\Transaction::queryAs` | 34.00 | 2.00 | 122.50 | 6007.0 |  |  | complexity linear | bba7fb6c9279 |
-| `Core\Db\Transaction::queryEach` | 18.00 | 25.50 | 91.50 | 11732.5 |  |  | complexity linear | bba7fb6c9279 |
-| `Core\Db\Transaction::queryEachAs` | 33.00 | 18.00 | 122.50 | 13086.0 |  |  | complexity linear | bba7fb6c9279 |
-| `Core\Db\Transaction::rollBack` | 7.00 | 4.00 | 42.00 | 2285.6 |  |  | complexity constant | bba7fb6c9279 |
-| `Core\Db\Transaction::runTransaction` | 5.00 | 5.00 | 47.00 | 2191.0 |  |  | complexity constant | bba7fb6c9279 |
+| `Core\Db\Plan::steps` | 3.00 | 2.00 | 0.00 | 0.0 |  |  | complexity constant, allocations 0 | 55e16702a76a |
+| `Core\Db\Plan\Step::grade` | 3.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant, allocations 0 | 55e16702a76a |
+| `Core\Db\Plan\Step::isRefused` | 7.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant, allocations 0, calls 1 | 55e16702a76a |
+| `Core\Db\Plan\Step::reason` | 3.00 | 2.00 | 0.00 | 0.0 |  |  | complexity constant, allocations 0 | 55e16702a76a |
+| `Core\Db\Plan\Step::sql` | 3.00 | 2.00 | 0.00 | 0.0 |  |  | complexity constant, allocations 0 | 55e16702a76a |
+| `Core\Db\Row::bool` | 5.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant, calls 1, allocations 0 | 55e16702a76a |
+| `Core\Db\Row::bytes` | 4.00 | 2.00 | 0.00 | 0.0 |  |  | complexity constant, calls 2, allocations 0 | 55e16702a76a |
+| `Core\Db\Row::date` | 5.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant, calls 1, allocations 0 | 55e16702a76a |
+| `Core\Db\Row::decimal` | 5.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant, calls 1, allocations 0 | 55e16702a76a |
+| `Core\Db\Row::float` | 5.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant, calls 1, allocations 0 | 55e16702a76a |
+| `Core\Db\Row::get` | 5.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant, calls 1, allocations 0 | 55e16702a76a |
+| `Core\Db\Row::has` | 5.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant, calls 1, allocations 0 | 55e16702a76a |
+| `Core\Db\Row::instant` | 5.00 | 1.00 | 1.00 | 64.0 |  |  | complexity constant, calls 1, allocations 1 | 55e16702a76a |
+| `Core\Db\Row::int` | 5.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant, calls 1, allocations 0 | 55e16702a76a |
+| `Core\Db\Row::string` | 5.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant, calls 1, allocations 0 | 55e16702a76a |
+| `Core\Db\Row::time` | 5.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant, calls 1, allocations 0 | 55e16702a76a |
+| `Core\Db\Row::toArray` | 6.00 | 1.00 | 0.00 | 0.0 |  |  | complexity linear, calls 1, allocations 0 | 55e16702a76a |
+| `Core\Db\Row::uint` | 5.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant, calls 1, allocations 0 | 55e16702a76a |
+| `Core\Db\Row::uuid` | 5.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant, calls 1, allocations 0 | 55e16702a76a |
+| `Core\Db\Rows::all` | 6.00 | 2.00 | 5.00 | 384.0 |  |  | complexity linear, calls 2 | 55e16702a76a |
+| `Core\Db\Rows::column` | 6.00 | 1.00 | 2.00 | 192.0 |  |  | complexity linear, calls 1 | 55e16702a76a |
+| `Core\Db\Rows::columns` | 6.00 | 2.00 | 0.00 | 0.0 |  |  | complexity constant, calls 2 | 55e16702a76a |
+| `Core\Db\Rows::count` | 3.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant, calls 1, allocations 0 | 55e16702a76a |
+| `Core\Db\Rows::first` | 6.00 | 2.00 | 1.00 | 64.0 |  |  | complexity constant, calls 2 | 55e16702a76a |
+| `Core\Db\Rows::value` | 3.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant, calls 1, allocations 0 | 55e16702a76a |
+| `Core\Db\Schema::applyIncludingRisky` | 4.00 | 1.00 | 244.00 | 17135.0 |  |  | complexity linear | 55e16702a76a |
+| `Core\Db\Schema::applySafe` | 4.00 | 1.00 | 244.00 | 17135.0 |  |  | complexity linear | 55e16702a76a |
+| `Core\Db\Schema::fromArray` | 4.00 | 3.00 | 162.00 | 9203.7 |  |  | complexity linear | 55e16702a76a |
+| `Core\Db\Schema::planAgainst` | 3.00 | 3.00 | 244.00 | 17317.0 |  |  | complexity linear | 55e16702a76a |
+| `Core\Db\Schema::toArray` | 3.00 | 2.00 | 0.00 | 0.0 |  |  | complexity constant, allocations 0 | 55e16702a76a |
+| `Core\Db\Transaction::execute` | 4.00 | 2.00 | 17.03 | 1411.5 |  |  | complexity linear | 55e16702a76a |
+| `Core\Db\Transaction::executeMany` | 4.00 | 1.00 | 49.03 | 3014.5 | -5.969 | -2.500 | complexity linear | 921dafad7254 |
+| `Core\Db\Transaction::query` | 4.00 | 2.00 | 91.03 | 5194.5 |  |  | complexity linear | 55e16702a76a |
+| `Core\Db\Transaction::queryAs` | 34.00 | 2.00 | 122.53 | 6684.5 |  |  | complexity linear | 55e16702a76a |
+| `Core\Db\Transaction::queryEach` | 18.00 | 25.50 | 91.50 | 12020.5 |  |  | complexity linear | 55e16702a76a |
+| `Core\Db\Transaction::queryEachAs` | 33.00 | 18.00 | 122.50 | 13254.0 |  |  | complexity linear | 55e16702a76a |
+| `Core\Db\Transaction::rollBack` | 7.00 | 4.00 | 45.00 | 6709.6 |  |  | complexity constant | 55e16702a76a |
+| `Core\Db\Transaction::runTransaction` | 5.00 | 5.00 | 51.00 | 7356.0 |  |  | complexity constant | 55e16702a76a |
 | `Core\Db\Transaction::stream` | 18.00 | 25.50 | 91.50 | 11732.5 |  | +160.000 | complexity linear | 374de41b7aef |
 | `Core\Db\Transaction::streamAs` | 33.00 | 18.00 | 122.58 | 13088.3 | +0.078 | +170.266 | complexity linear | 374de41b7aef |
 | `Core\Db\Transaction::transaction` | 5.00 | 5.00 | 47.00 | 2191.0 |  | +16.000 | complexity constant | 374de41b7aef |
-| `Core\Db\Write::affected` | 3.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant, calls 1, allocations 0 | bba7fb6c9279 |
-| `Core\Db\Write::changed` | 6.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant, calls 1, allocations 0 | bba7fb6c9279 |
-| `Core\Db\Write::lastId` | 6.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant, calls 1, allocations 0 | bba7fb6c9279 |
-| `Core\Debug::coverage` | 4.00 | 2.00 | 19.00 | 2098.0 |  | +89.000 | complexity constant, calls 2 | 374de41b7aef |
-| `Core\Debug::dump` | 4.00 | 1.00 | 8.00 | 743.0 |  | +17.000 | complexity linear, calls 1 | 374de41b7aef |
-| `Core\Debug::render` | 5.00 | 1.00 | 27.00 | 1717.8 |  | +48.000 | complexity linear, calls 1 | 374de41b7aef |
-| `Core\Debug::startCoverage` | 5.00 | 2.00 | 0.00 | 0.0 |  |  | complexity constant, calls 2 | 374de41b7aef |
-| `Core\Debug::startProfile` | 5.00 | 2.00 | 26.00 | 10066.0 |  |  | complexity constant, calls 2 | 374de41b7aef |
-| `Core\Debug::startTrace` | 5.00 | 2.00 | 14.00 | 8807.0 |  |  | complexity constant, calls 2 | 374de41b7aef |
-| `Core\Debug::stopCoverage` | 5.00 | 2.00 | 0.00 | 0.0 |  |  | complexity constant, calls 2 | 374de41b7aef |
-| `Core\Debug::stopProfile` | 6.00 | 3.00 | 29.00 | 10114.0 |  |  | complexity constant, calls 3 | 374de41b7aef |
-| `Core\Debug::stopTrace` | 6.00 | 3.00 | 14.00 | 8807.0 |  |  | complexity constant, calls 3 | 374de41b7aef |
+| `Core\Db\Write::affected` | 3.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant, calls 1, allocations 0 | 55e16702a76a |
+| `Core\Db\Write::changed` | 6.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant, calls 1, allocations 0 | 55e16702a76a |
+| `Core\Db\Write::lastId` | 6.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant, calls 1, allocations 0 | 55e16702a76a |
+| `Core\Debug::coverage` | 4.00 | 2.00 | 19.00 | 2098.0 |  |  | complexity constant, calls 2 | 333ae22e7535 |
+| `Core\Debug::dump` | 4.00 | 1.00 | 8.00 | 743.0 |  |  | complexity linear, calls 1 | 333ae22e7535 |
+| `Core\Debug::recordIfArmed` | 4.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant, allocations 0, calls 1 | 333ae22e7535 |
+| `Core\Debug::render` | 5.00 | 1.00 | 27.00 | 1733.8 |  |  | complexity linear, calls 1 | 333ae22e7535 |
+| `Core\Debug::startCoverage` | 5.00 | 2.00 | 0.00 | 0.0 |  |  | complexity constant, calls 2 | 333ae22e7535 |
+| `Core\Debug::startProfile` | 5.00 | 2.00 | 31.00 | 10492.0 |  |  | complexity constant, calls 2 | 333ae22e7535 |
+| `Core\Debug::startTrace` | 5.00 | 2.00 | 22.00 | 9531.0 |  |  | complexity constant, calls 2 | 333ae22e7535 |
+| `Core\Debug::stopCoverage` | 5.00 | 2.00 | 0.00 | 0.0 |  |  | complexity constant, calls 2 | 333ae22e7535 |
+| `Core\Debug::stopProfile` | 6.00 | 3.00 | 34.00 | 10538.0 |  |  | complexity constant, calls 3 | 333ae22e7535 |
+| `Core\Debug::stopTrace` | 6.00 | 3.00 | 22.00 | 9529.0 |  |  | complexity constant, calls 3 | 333ae22e7535 |
 | `Core\Decimal::allocate` | 4.00 | 2.00 | 3.00 | 272.0 |  |  | complexity constant | 3dec83e40615 |
 | `Core\Decimal::ceil` | 4.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant | 43e6141aecd5 |
 | `Core\Decimal::divExact` | 4.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant | 374de41b7aef |
@@ -318,162 +321,191 @@ marked `~`: it is the machine, not the code.
 | `Core\Env::get` | 4.00 | 2.00 | 2.50 | 6372.0 |  | +168.000 | complexity constant, calls 2 | 374de41b7aef |
 | `Core\Env::mode` | 3.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant, allocations 0, calls 1 | 374de41b7aef |
 | `Core\Env::secret` | 5.00 | 1.00 | 1.00 | 36.0 |  |  | complexity constant, calls 1 | 374de41b7aef |
-| `Core\Fatal::onLimit` | 4.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant, allocations 0, calls 1 | 374de41b7aef |
-| `Core\Fatal::onUncaughtThrow` | 4.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant, allocations 0, calls 1 | 374de41b7aef |
-| `Core\Hash::equals` | 5.00 | 1.00 | 0.00 | 0.0 |  |  | complexity linear, allocations 0, calls 1 | 374de41b7aef |
-| `Core\Hash::hmac` | 4.00 | 2.00 | 1.00 | 80.0 |  | +8.000 | complexity linear, allocations 1, calls 2 | 374de41b7aef |
-| `Core\Hash::of` | 4.00 | 2.00 | 3.00 | 517.0 |  | +8.000 | complexity linear, allocations 3, calls 2 | 374de41b7aef |
-| `Core\Hash::stream` | 4.00 | 3.00 | 4.00 | 384.0 |  | +40.000 | complexity constant, calls 3 | 374de41b7aef |
-| `Core\Hash\Stream::finish` | 5.00 | 4.00 | 5.00 | 448.0 |  | +40.000 | complexity constant, calls 4 | 374de41b7aef |
-| `Core\Hash\Stream::update` | 3.00 | 1.00 | 0.02 | 32.0 |  |  | complexity linear, calls 1 | 374de41b7aef |
-| `Core\Heap::count` | 3.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant, allocations 0, calls 1 | c64711704cd9 |
-| `Core\Heap::isEmpty` | 5.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant, allocations 0, calls 1 | c64711704cd9 |
-| `Core\Heap::peek` | 3.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant, allocations 0, calls 1 | c64711704cd9 |
-| `Core\Heap::pop` | 5.00 | 2.00 | 0.00 | 0.0 |  |  | complexity constant, allocations 0, calls 2 | c64711704cd9 |
-| `Core\Heap::push` | 5.00 | 1.00 | 0.02 | 32.0 |  |  | complexity constant, allocations 0, calls 1 | c64711704cd9 |
-| `Core\Html::escape` | 3.00 | 3.00 | 2.00 | 111.0 |  | +8.000 | complexity linear, calls 3 | 374de41b7aef |
-| `Core\Html::join` | 3.00 | 3.00 | 2.00 | 130.5 |  | +8.000 | complexity linear, calls 3 | 374de41b7aef |
-| `Core\Html::later` | 4.00 | 3.00 | 149.02 | 25419.0 | +4.000 | +1821.000 | complexity constant | 374de41b7aef |
-| `Core\Html::parse` | 4.00 | 3.00 | 86.00 | 13276.0 | -1.000 | +407.000 | complexity linear | 374de41b7aef |
-| `Core\Html::sanitize` | 3.00 | 3.00 | 51.50 | 9730.0 |  | +8.000 | complexity linear | 374de41b7aef |
-| `Core\Html::toSource` | 3.00 | 2.00 | 0.00 | 0.0 |  |  | complexity constant, calls 2, allocations 0 | 374de41b7aef |
-| `Core\Http::allowUrl` | 5.00 | 2.00 | 11.00 | 540.0 |  |  | complexity linear | b822de3f96f4 |
-| `Core\Http::methodName` | 3.00 | 2.00 | 1.00 | 51.0 |  |  | complexity constant | b822de3f96f4 |
-| `Core\Http\Client::delete` | 5.00 | 2.00 | 12.02 | 736.8 |  |  | complexity linear, calls 2 | b822de3f96f4 |
-| `Core\Http\Client::get` | 5.00 | 2.00 | 13.02 | 748.8 |  |  | complexity linear, calls 2 | b822de3f96f4 |
-| `Core\Http\Client::head` | 5.00 | 2.00 | 12.02 | 736.7 |  |  | complexity linear, calls 2 | b822de3f96f4 |
-| `Core\Http\Client::openSocket` | 7.00 | 5.00 | 9.00 | 558.8 |  |  | complexity linear, calls 5 | b822de3f96f4 |
-| `Core\Http\Client::openStream` | 5.00 | 2.00 | 24.03 | 1753.8 |  |  | complexity constant, calls 2 | b822de3f96f4 |
-| `Core\Http\Client::patch` | 5.00 | 2.00 | 25.02 | 1720.8 |  |  | complexity linear, calls 2 | b822de3f96f4 |
-| `Core\Http\Client::post` | 5.00 | 2.00 | 25.02 | 1742.2 |  |  | complexity linear, calls 2 | b822de3f96f4 |
-| `Core\Http\Client::put` | 5.00 | 2.00 | 26.02 | 1730.8 |  |  | complexity linear, calls 2 | b822de3f96f4 |
-| `Core\Http\Client::request` | 6.00 | 2.00 | 13.02 | 741.7 |  |  | complexity linear, calls 2 | b822de3f96f4 |
+| `Core\Fatal::onLimit` | 4.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant, allocations 0, calls 1 | ecc7e118b919 |
+| `Core\Fatal::onUncaughtThrow` | 4.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant, allocations 0, calls 1 | ecc7e118b919 |
+| `Core\FileTransfer::open` | 4.00 | 1.00 | 53.02 | 2760.0 |  |  | complexity constant | ecc7e118b919 |
+| `Core\FileTransfer\Connection::append` | 3.00 | 1.00 | 45.00 | 1924.0 |  |  | complexity linear | 27499073aa41 |
+| `Core\FileTransfer\Connection::close` | 6.00 | 3.00 | 53.02 | 3158.0 |  |  | complexity constant | 27499073aa41 |
+| `Core\FileTransfer\Connection::exists` | 5.00 | 1.00 | 122.08 | 72067.6 |  |  | complexity constant | 27499073aa41 |
+| `Core\FileTransfer\Connection::list` | 7.00 | 7.00 | 157.05 | 72976.4 |  |  | complexity linear | 27499073aa41 |
+| `Core\FileTransfer\Connection::makeDirectory` | 4.00 | 1.00 | 42.00 | 1934.0 |  |  | complexity constant | 27499073aa41 |
+| `Core\FileTransfer\Connection::metadata` | 6.00 | 2.33 | 139.17 | 72876.8 |  |  | complexity constant | 27499073aa41 |
+| `Core\FileTransfer\Connection::move` | 4.00 | 1.00 | 89.00 | 4470.0 |  |  | complexity constant | 27499073aa41 |
+| `Core\FileTransfer\Connection::readBytes` | 3.00 | 2.00 | 185.00 | 205113.4 |  |  | complexity linear | 27499073aa41 |
+| `Core\FileTransfer\Connection::readStream` | 5.00 | 6.00 | 50.02 | 133425.7 |  |  | complexity linear | 27499073aa41 |
+| `Core\FileTransfer\Connection::remove` | 6.00 | 2.00 | 101.00 | 6448.0 |  |  | complexity constant | 27499073aa41 |
+| `Core\FileTransfer\Connection::removeDirectory` | 6.00 | 2.00 | 99.00 | 6964.0 |  |  | complexity constant | 27499073aa41 |
+| `Core\FileTransfer\Connection::setModifiedAt` | 4.00 | 1.00 | 44.00 | 2032.0 |  |  | complexity constant | 27499073aa41 |
+| `Core\FileTransfer\Connection::setPermissions` | 5.00 | 1.00 | 44.00 | 2060.0 |  |  | complexity constant | 27499073aa41 |
+| `Core\FileTransfer\Connection::walk` | 9.00 | 9.00 | 267.02 | 143494.0 |  |  | complexity linear | 27499073aa41 |
+| `Core\FileTransfer\Connection::write` | 3.00 | 1.00 | 158.00 | 9128.0 |  |  | complexity linear | 27499073aa41 |
+| `Core\FileTransfer\Entry::isDirectory` | 5.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant, allocations 0 | 27499073aa41 |
+| `Core\FileTransfer\Entry::isFile` | 5.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant, allocations 0 | 27499073aa41 |
+| `Core\FileTransfer\Entry::isLink` | 5.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant, allocations 0 | 27499073aa41 |
+| `Core\FileTransfer\Entry::modifiedAt` | 5.00 | 1.00 | 1.00 | 64.0 |  |  | complexity constant | 27499073aa41 |
+| `Core\FileTransfer\Entry::name` | 5.00 | 1.00 | 1.00 | 57.0 |  |  | complexity constant | 27499073aa41 |
+| `Core\FileTransfer\Entry::path` | 5.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant | 27499073aa41 |
+| `Core\FileTransfer\Entry::permissions` | 5.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant | 27499073aa41 |
+| `Core\FileTransfer\Entry::relativePath` | 5.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant | 27499073aa41 |
+| `Core\FileTransfer\Entry::size` | 5.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant | 27499073aa41 |
+| `Core\Hash::equals` | 5.00 | 1.00 | 0.00 | 0.0 |  |  | complexity linear, allocations 0, calls 1 | ecc7e118b919 |
+| `Core\Hash::hmac` | 4.00 | 2.00 | 1.00 | 80.0 |  |  | complexity linear, allocations 1, calls 2 | ecc7e118b919 |
+| `Core\Hash::of` | 4.00 | 2.00 | 3.00 | 517.0 |  |  | complexity linear, allocations 3, calls 2 | ecc7e118b919 |
+| `Core\Hash::stream` | 4.00 | 3.00 | 4.00 | 432.0 |  | +48.000 | complexity constant, calls 3 | ecc7e118b919 |
+| `Core\Hash\Stream::finish` | 5.00 | 4.00 | 5.00 | 496.0 |  | +48.000 | complexity constant, calls 4 | ecc7e118b919 |
+| `Core\Hash\Stream::update` | 3.00 | 1.00 | 0.02 | 32.0 |  |  | complexity linear, calls 1 | ecc7e118b919 |
+| `Core\Heap::count` | 3.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant, allocations 0, calls 1 | ecc7e118b919 |
+| `Core\Heap::isEmpty` | 5.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant, allocations 0, calls 1 | ecc7e118b919 |
+| `Core\Heap::peek` | 3.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant, allocations 0, calls 1 | ecc7e118b919 |
+| `Core\Heap::pop` | 5.00 | 2.00 | 0.00 | 0.0 |  |  | complexity constant, allocations 0, calls 2 | ecc7e118b919 |
+| `Core\Heap::push` | 5.00 | 1.00 | 0.02 | 32.0 |  |  | complexity constant, allocations 0, calls 1 | ecc7e118b919 |
+| `Core\Html::attributes` | 3.00 | 3.00 | 35.00 | 1369.0 |  |  | complexity linear, calls 3 | ecc7e118b919 |
+| `Core\Html::escape` | 3.00 | 3.00 | 2.00 | 111.0 |  |  | complexity linear, calls 3 | ecc7e118b919 |
+| `Core\Html::fromSource` | 4.00 | 3.00 | 1.00 | 48.0 |  |  | complexity constant, calls 3, allocations 1 | ecc7e118b919 |
+| `Core\Html::join` | 3.00 | 3.00 | 2.00 | 130.5 |  |  | complexity linear, calls 3 | ecc7e118b919 |
+| `Core\Html::later` | 4.00 | 3.00 | 149.02 | 27283.0 |  | +488.000 | complexity constant | ecc7e118b919 |
+| `Core\Html::mergeAttributes` | 3.00 | 2.00 | 31.34 | 2069.7 |  |  | complexity linear, calls 2 | ecc7e118b919 |
+| `Core\Html::parse` | 4.00 | 3.00 | 93.75 | 14617.2 |  |  | complexity linear | 8fc0d9e52e05 |
+| `Core\Html::sanitize` | 3.00 | 3.00 | 50.00 | 9702.0 |  |  | complexity linear | ecc7e118b919 |
+| `Core\Html::toSource` | 3.00 | 2.00 | 0.00 | 0.0 |  |  | complexity constant, calls 2, allocations 0 | ecc7e118b919 |
+| `Core\Http::allowUrl` | 5.00 | 2.00 | 11.00 | 556.0 |  |  | complexity linear | ecc7e118b919 |
+| `Core\Http::methodName` | 3.00 | 2.00 | 1.00 | 51.0 |  |  | complexity constant | ecc7e118b919 |
+| `Core\Http\Client::delete` | 5.00 | 2.00 | 12.02 | 752.8 |  |  | complexity linear, calls 2 | ecc7e118b919 |
+| `Core\Http\Client::get` | 5.00 | 2.00 | 13.02 | 764.8 |  |  | complexity linear, calls 2 | ecc7e118b919 |
+| `Core\Http\Client::head` | 5.00 | 2.00 | 12.02 | 752.7 |  |  | complexity linear, calls 2 | ecc7e118b919 |
+| `Core\Http\Client::openSocket` | 7.00 | 5.00 | 9.00 | 558.8 |  |  | complexity linear, calls 5 | ecc7e118b919 |
+| `Core\Http\Client::openStream` | 5.00 | 2.00 | 24.03 | 1785.8 |  |  | complexity constant, calls 2 | ecc7e118b919 |
+| `Core\Http\Client::patch` | 5.00 | 2.00 | 25.02 | 1752.8 |  |  | complexity linear, calls 2 | ecc7e118b919 |
+| `Core\Http\Client::post` | 5.00 | 2.00 | 25.02 | 1774.2 |  |  | complexity linear, calls 2 | ecc7e118b919 |
+| `Core\Http\Client::put` | 5.00 | 2.00 | 26.02 | 1762.8 |  |  | complexity linear, calls 2 | ecc7e118b919 |
+| `Core\Http\Client::request` | 6.00 | 2.00 | 13.02 | 757.7 |  |  | complexity linear, calls 2 | ecc7e118b919 |
 | `Core\Http\Client::stream` | 5.00 | 2.00 | 24.03 | 1733.8 |  |  | complexity constant, calls 2 | 374de41b7aef |
-| `Core\Http\Event::data` | 5.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant, allocations 0 | bba7fb6c9279 |
-| `Core\Http\Event::id` | 5.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant, allocations 0 | bba7fb6c9279 |
-| `Core\Http\Event::name` | 5.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant, allocations 0 | bba7fb6c9279 |
-| `Core\Http\Identity::read` | 5.00 | 1.00 | 38.00 | 21730.0 |  |  | complexity linear, calls 1 | b822de3f96f4 |
-| `Core\Http\Part::bytes` | 5.00 | 1.00 | 4.00 | 308.5 |  |  | complexity linear, calls 1 | b822de3f96f4 |
-| `Core\Http\Part::file` | 5.00 | 2.00 | 38.00 | 1480.0 |  |  | complexity constant, calls 2 | b822de3f96f4 |
-| `Core\Http\Response::bytes` | 3.00 | 2.00 | 0.00 | 0.0 |  |  | complexity constant, allocations 0, calls 2 | b822de3f96f4 |
-| `Core\Http\Response::header` | 4.00 | 2.00 | 1.00 | 4.0 |  |  | complexity linear, calls 2 | b822de3f96f4 |
-| `Core\Http\Response::headers` | 3.00 | 2.00 | 2.50 | 178.0 |  |  | complexity linear, calls 2 | b822de3f96f4 |
-| `Core\Http\Response::jsonAs` | 4.00 | 1.00 | 4.00 | 292.0 |  |  | complexity linear | b822de3f96f4 |
-| `Core\Http\Response::status` | 3.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant, allocations 0, calls 1 | b822de3f96f4 |
-| `Core\Http\Response::text` | 3.00 | 2.00 | 0.00 | 0.0 |  |  | complexity linear, allocations 0 | b822de3f96f4 |
-| `Core\Http\Response::tls` | 5.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant, allocations 0, calls 1 | b822de3f96f4 |
-| `Core\Http\Socket::close` | 4.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant | 1635d6a81a49 |
-| `Core\Http\Socket::protocol` | 5.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant, allocations 0 | 1635d6a81a49 |
-| `Core\Http\Socket::receive` | 9.00 | 1.00 | 3.03 | 264.0 |  | +16.000 | complexity linear | 1635d6a81a49 |
-| `Core\Http\Socket::send` | 5.00 | 2.00 | 1.02 | 67.0 |  |  | complexity linear | 1635d6a81a49 |
-| `Core\Http\Socket::sendBytes` | 5.00 | 2.00 | 1.02 | 65.5 |  |  | complexity linear | 1635d6a81a49 |
-| `Core\Http\Stream::chunks` | 6.00 | 7.00 | 18.03 | 1332.0 |  | +4.000 | complexity linear | bba7fb6c9279 |
-| `Core\Http\Stream::events` | 8.00 | 12.00 | 25.53 | 1510.0 |  | +4.000 | complexity linear | bba7fb6c9279 |
-| `Core\Http\Stream::header` | 3.00 | 2.00 | 0.00 | 0.0 |  |  | complexity linear, allocations 0 | bba7fb6c9279 |
-| `Core\Http\Stream::headers` | 3.00 | 2.00 | 2.00 | 176.0 |  |  | complexity linear | bba7fb6c9279 |
-| `Core\Http\Stream::lines` | 12.00 | 16.00 | 21.03 | 1353.0 |  | +4.000 | complexity linear | bba7fb6c9279 |
-| `Core\Http\Stream::saveTo` | 6.00 | 4.00 | 101.03 | 4745.4 |  | +4.000 | complexity linear | bba7fb6c9279 |
-| `Core\Http\Stream::status` | 5.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant, allocations 0 | bba7fb6c9279 |
-| `Core\Http\TlsInfo::cipher` | 4.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant, allocations 0, calls 1 | b822de3f96f4 |
-| `Core\Http\TlsInfo::expiry` | 4.00 | 2.00 | 14.00 | 1889.1 |  | -3.750 | complexity linear, calls 2 | b822de3f96f4 |
-| `Core\Http\TlsInfo::isVerified` | 4.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant, allocations 0, calls 1 | b822de3f96f4 |
-| `Core\Http\TlsInfo::issuer` | 3.00 | 2.00 | 15.50 | 2172.0 |  |  | complexity linear, calls 2 | b822de3f96f4 |
-| `Core\Http\TlsInfo::peerChain` | 3.00 | 2.00 | 19.00 | 5851.5 |  | -9.000 | complexity linear, calls 2 | b822de3f96f4 |
-| `Core\Http\TlsInfo::subject` | 3.00 | 2.00 | 15.00 | 1929.9 |  | -1.094 | complexity linear, calls 2 | b822de3f96f4 |
+| `Core\Http\Event::data` | 5.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant, allocations 0 | ecc7e118b919 |
+| `Core\Http\Event::id` | 5.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant, allocations 0 | ecc7e118b919 |
+| `Core\Http\Event::name` | 5.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant, allocations 0 | ecc7e118b919 |
+| `Core\Http\Identity::read` | 5.00 | 1.00 | 44.00 | 22210.0 |  |  | complexity linear, calls 1 | ecc7e118b919 |
+| `Core\Http\Part::bytes` | 5.00 | 1.00 | 4.00 | 308.5 |  |  | complexity linear, calls 1 | ecc7e118b919 |
+| `Core\Http\Part::file` | 5.00 | 2.00 | 38.00 | 1480.0 |  |  | complexity constant, calls 2 | ecc7e118b919 |
+| `Core\Http\Response::bytes` | 3.00 | 2.00 | 0.00 | 0.0 |  |  | complexity constant, allocations 0, calls 2 | ecc7e118b919 |
+| `Core\Http\Response::header` | 4.00 | 2.00 | 1.00 | 4.0 |  |  | complexity linear, calls 2 | ecc7e118b919 |
+| `Core\Http\Response::headers` | 3.00 | 2.00 | 2.50 | 194.0 |  |  | complexity linear, calls 2 | ecc7e118b919 |
+| `Core\Http\Response::jsonAs` | 4.00 | 1.00 | 4.00 | 292.0 |  |  | complexity linear | ecc7e118b919 |
+| `Core\Http\Response::retryAfter` | 4.00 | 2.00 | 1.66 | 111.0 |  |  | complexity constant, calls 2 | ecc7e118b919 |
+| `Core\Http\Response::status` | 3.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant, allocations 0, calls 1 | ecc7e118b919 |
+| `Core\Http\Response::text` | 3.00 | 2.00 | 0.00 | 0.0 |  |  | complexity linear, allocations 0 | ecc7e118b919 |
+| `Core\Http\Response::tls` | 5.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant, allocations 0, calls 1 | ecc7e118b919 |
+| `Core\Http\Socket::close` | 4.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant | 63734f6e2140 |
+| `Core\Http\Socket::protocol` | 5.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant, allocations 0 | 63734f6e2140 |
+| `Core\Http\Socket::receive` | 9.00 | 1.00 | 3.03 | 264.0 |  |  | complexity linear | 63734f6e2140 |
+| `Core\Http\Socket::send` | 5.00 | 2.00 | 1.02 | 67.0 |  |  | complexity linear | 63734f6e2140 |
+| `Core\Http\Socket::sendBytes` | 5.00 | 2.00 | 1.02 | 65.5 |  |  | complexity linear | 63734f6e2140 |
+| `Core\Http\Stream::chunks` | 6.00 | 7.00 | 18.03 | 1380.0 |  |  | complexity linear | ecc7e118b919 |
+| `Core\Http\Stream::events` | 8.00 | 12.00 | 25.53 | 1590.0 |  |  | complexity linear | ecc7e118b919 |
+| `Core\Http\Stream::header` | 3.00 | 2.00 | 0.00 | 0.0 |  |  | complexity linear, allocations 0 | ecc7e118b919 |
+| `Core\Http\Stream::headers` | 3.00 | 2.00 | 2.00 | 192.0 |  |  | complexity linear | ecc7e118b919 |
+| `Core\Http\Stream::lines` | 12.00 | 16.00 | 21.03 | 1401.0 |  |  | complexity linear | ecc7e118b919 |
+| `Core\Http\Stream::saveTo` | 6.00 | 4.00 | 101.03 | 4809.4 |  |  | complexity linear | ecc7e118b919 |
+| `Core\Http\Stream::status` | 5.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant, allocations 0 | ecc7e118b919 |
+| `Core\Http\TlsInfo::cipher` | 4.00 | 1.00 | 0.00 | 0.0 |  | +0.023 | complexity constant, allocations 0, calls 1 | ecc7e118b919 |
+| `Core\Http\TlsInfo::expiry` | 4.00 | 2.00 | 14.00 | 1892.9 |  | +0.781 | complexity linear, calls 2 | ecc7e118b919 |
+| `Core\Http\TlsInfo::isVerified` | 4.00 | 1.00 | 0.00 | 0.0 |  | -0.047 | complexity constant, allocations 0, calls 1 | ecc7e118b919 |
+| `Core\Http\TlsInfo::issuer` | 3.00 | 2.00 | 15.50 | 2171.0 |  | +0.547 | complexity linear, calls 2 | ecc7e118b919 |
+| `Core\Http\TlsInfo::peerChain` | 3.00 | 2.00 | 19.00 | 5875.5 |  | -2.672 | complexity linear, calls 2 | ecc7e118b919 |
+| `Core\Http\TlsInfo::subject` | 3.00 | 2.00 | 15.00 | 1930.8 |  | +0.766 | complexity linear, calls 2 | ecc7e118b919 |
 | `Core\Http\TlsInfo::verified` | 4.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant, allocations 0, calls 1 | 374de41b7aef |
-| `Core\Http\TlsInfo::version` | 4.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant, allocations 0, calls 1 | b822de3f96f4 |
-| `Core\IO::append` | 5.00 | 2.00 | 25.00 | 651.0 |  |  | complexity linear, calls 2 | 3867d235425c |
-| `Core\IO::canonicalize` | 3.00 | 2.00 | 15.33 | 1013.3 |  |  | complexity constant, calls 2 | 3867d235425c |
-| `Core\IO::copy` | 4.00 | 2.00 | 72.00 | 1827.0 |  |  | complexity linear, calls 2 | 3867d235425c |
-| `Core\IO::createTemporaryDirectory` | 3.00 | 2.00 | 15.02 | 918.0 |  |  | complexity constant | 3867d235425c |
-| `Core\IO::exists` | 4.00 | 1.00 | 28.50 | 1052.5 |  |  | complexity constant, calls 1 | 3867d235425c |
+| `Core\Http\TlsInfo::version` | 4.00 | 1.00 | 0.00 | 0.0 |  | -0.047 | complexity constant, allocations 0, calls 1 | ecc7e118b919 |
+| `Core\IO::append` | 5.00 | 2.00 | 25.00 | 651.0 |  |  | complexity linear, calls 2 | 318ca8dc4e06 |
+| `Core\IO::canonicalize` | 3.00 | 2.00 | 15.33 | 1013.3 |  |  | complexity constant, calls 2 | 318ca8dc4e06 |
+| `Core\IO::copy` | 4.00 | 2.00 | 72.00 | 1827.0 |  |  | complexity linear, calls 2 | 318ca8dc4e06 |
+| `Core\IO::createTemporaryDirectory` | 3.00 | 2.00 | 15.02 | 918.0 |  |  | complexity constant | 318ca8dc4e06 |
+| `Core\IO::exists` | 4.00 | 1.00 | 28.50 | 1052.5 |  |  | complexity constant, calls 1 | 318ca8dc4e06 |
 | `Core\IO::isDir` | 4.00 | 1.00 | 29.50 | 1067.0 |  |  | complexity constant, calls 1 | 374de41b7aef |
-| `Core\IO::isDirectory` | 4.00 | 1.00 | 29.50 | 1067.0 |  |  | complexity constant, calls 1 | 3867d235425c |
-| `Core\IO::isFile` | 4.00 | 1.00 | 30.00 | 1080.0 |  |  | complexity constant, calls 1 | 3867d235425c |
-| `Core\IO::isReadable` | 4.00 | 1.00 | 15.50 | 954.0 |  |  | complexity constant, calls 1 | 3867d235425c |
-| `Core\IO::isWritable` | 4.00 | 1.00 | 15.50 | 954.0 |  |  | complexity constant, calls 1 | 3867d235425c |
-| `Core\IO::lines` | 9.00 | 9.00 | 32.02 | 66636.0 | -0.984 | +65460.000 | complexity linear | 3867d235425c |
-| `Core\IO::list` | 4.00 | 2.00 | 44.34 | 67145.5 | +4.000 | +476.156 | complexity linear | 3867d235425c |
+| `Core\IO::isDirectory` | 4.00 | 1.00 | 29.50 | 1067.0 |  |  | complexity constant, calls 1 | 318ca8dc4e06 |
+| `Core\IO::isFile` | 4.00 | 1.00 | 30.00 | 1080.0 |  |  | complexity constant, calls 1 | 318ca8dc4e06 |
+| `Core\IO::isReadable` | 4.00 | 1.00 | 15.50 | 954.0 |  |  | complexity constant, calls 1 | 318ca8dc4e06 |
+| `Core\IO::isWritable` | 4.00 | 1.00 | 15.50 | 954.0 |  |  | complexity constant, calls 1 | 318ca8dc4e06 |
+| `Core\IO::lines` | 9.00 | 9.00 | 32.02 | 66636.0 |  |  | complexity linear | 318ca8dc4e06 |
+| `Core\IO::list` | 4.00 | 2.00 | 44.34 | 67161.5 |  |  | complexity linear | 318ca8dc4e06 |
 | `Core\IO::makeDir` | 5.00 | 2.00 | 26.00 | 635.0 |  |  | complexity constant, calls 2 | 374de41b7aef |
-| `Core\IO::makeDirectory` | 5.00 | 2.00 | 26.00 | 635.0 |  |  | complexity constant, calls 2 | 3867d235425c |
-| `Core\IO::metadata` | 7.00 | 3.00 | 27.00 | 828.6 |  |  | complexity constant | 3867d235425c |
-| `Core\IO::modifiedAt` | 4.00 | 2.00 | 26.00 | 722.9 |  |  | complexity constant, calls 2 | 3867d235425c |
-| `Core\IO::move` | 4.00 | 1.00 | 55.00 | 1659.0 |  |  | complexity constant, calls 1 | 3867d235425c |
-| `Core\IO::open` | 5.00 | 3.00 | 25.02 | 807.0 |  |  | complexity constant | 3867d235425c |
-| `Core\IO::read` | 3.00 | 2.00 | 27.00 | 792.0 |  |  | complexity linear | 3867d235425c |
-| `Core\IO::readBytes` | 3.00 | 2.00 | 26.50 | 721.0 |  |  | complexity linear | 3867d235425c |
-| `Core\IO::readText` | 4.00 | 2.00 | 29.00 | 794.5 |  |  | complexity linear | 3867d235425c |
-| `Core\IO::remove` | 6.00 | 2.00 | 61.00 | 2284.0 |  |  | complexity constant | 3867d235425c |
+| `Core\IO::makeDirectory` | 5.00 | 2.00 | 26.00 | 635.0 |  |  | complexity constant, calls 2 | 318ca8dc4e06 |
+| `Core\IO::metadata` | 7.00 | 3.00 | 27.00 | 828.6 |  |  | complexity constant | 318ca8dc4e06 |
+| `Core\IO::modifiedAt` | 4.00 | 2.00 | 26.00 | 723.0 |  | +0.141 | complexity constant, calls 2 | 318ca8dc4e06 |
+| `Core\IO::move` | 4.00 | 1.00 | 55.00 | 1659.0 |  |  | complexity constant, calls 1 | 318ca8dc4e06 |
+| `Core\IO::open` | 5.00 | 3.00 | 25.02 | 823.0 |  | +16.000 | complexity constant | 318ca8dc4e06 |
+| `Core\IO::read` | 3.00 | 2.00 | 27.00 | 792.0 |  |  | complexity linear | 318ca8dc4e06 |
+| `Core\IO::readBytes` | 3.00 | 2.00 | 26.50 | 721.0 |  |  | complexity linear | 318ca8dc4e06 |
+| `Core\IO::readText` | 4.00 | 2.00 | 29.00 | 794.5 |  |  | complexity linear | 318ca8dc4e06 |
+| `Core\IO::remove` | 6.00 | 2.00 | 61.00 | 2284.0 |  |  | complexity constant | 318ca8dc4e06 |
 | `Core\IO::removeDir` | 6.00 | 2.00 | 59.00 | 2244.0 |  |  | complexity constant | 374de41b7aef |
-| `Core\IO::removeDirectory` | 6.00 | 2.00 | 59.00 | 2244.0 |  |  | complexity constant | 3867d235425c |
-| `Core\IO::size` | 3.00 | 1.00 | 25.00 | 652.7 |  |  | complexity constant, calls 1 | 3867d235425c |
+| `Core\IO::removeDirectory` | 6.00 | 2.00 | 59.00 | 2244.0 |  |  | complexity constant | 318ca8dc4e06 |
+| `Core\IO::size` | 3.00 | 1.00 | 25.00 | 652.7 |  |  | complexity constant, calls 1 | 318ca8dc4e06 |
 | `Core\IO::stat` | 7.00 | 3.00 | 27.00 | 812.6 |  |  | complexity constant | 374de41b7aef |
-| `Core\IO::stdin` | 2.00 | 3.00 | 5.00 | 182584.0 |  |  | complexity linear | 3867d235425c |
-| `Core\IO::stdinStream` | 5.00 | 7.00 | 5.00 | 199032.0 |  |  | complexity linear | 3867d235425c |
+| `Core\IO::stdin` | 2.00 | 3.00 | 5.00 | 182584.0 |  |  | complexity linear | 318ca8dc4e06 |
+| `Core\IO::stdinStream` | 5.00 | 7.00 | 5.00 | 199032.0 |  |  | complexity linear | 318ca8dc4e06 |
 | `Core\IO::temporaryDir` | 3.00 | 2.00 | 15.02 | 918.0 |  |  | complexity constant | 374de41b7aef |
-| `Core\IO::walk` | 10.00 | 9.00 | 100.02 | 135223.0 | +9.016 | +1377.000 | complexity linear | 3867d235425c |
-| `Core\IO::within` | 3.00 | 2.00 | 69.00 | 3975.0 |  |  | complexity linear | 3867d235425c |
-| `Core\IO::write` | 5.00 | 2.00 | 25.00 | 700.0 |  |  | complexity linear, calls 2 | 3867d235425c |
-| `Core\IO::writeStream` | 5.00 | 2.00 | 50.00 | 1332.0 |  |  | complexity linear | 3867d235425c |
-| `Core\IO\Entry::isDirectory` | 5.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant, allocations 0 | 3867d235425c |
-| `Core\IO\Entry::isFile` | 5.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant, allocations 0 | 3867d235425c |
-| `Core\IO\Entry::isLink` | 5.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant, allocations 0 | 3867d235425c |
-| `Core\IO\Entry::name` | 5.00 | 1.00 | 1.00 | 55.4 |  |  | complexity constant | 3867d235425c |
-| `Core\IO\Entry::path` | 5.00 | 1.00 | 11.00 | 971.1 |  |  | complexity constant | 3867d235425c |
-| `Core\IO\Entry::relativePath` | 5.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant | 3867d235425c |
-| `Core\IO\File::close` | 5.00 | 2.00 | 25.02 | 807.0 |  |  | complexity constant | 036a93520c85 |
-| `Core\IO\File::flush` | 4.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant | 036a93520c85 |
-| `Core\IO\File::lock` | 6.00 | 3.00 | 25.02 | 811.0 |  |  | complexity constant | 036a93520c85 |
-| `Core\IO\File::read` | 5.00 | 3.00 | 4.00 | 336.0 |  |  | complexity linear | 036a93520c85 |
-| `Core\IO\File::readBytes` | 5.00 | 3.00 | 4.00 | 336.0 |  |  | complexity constant | 036a93520c85 |
-| `Core\IO\File::readLine` | 6.00 | 2.00 | 1.00 | 66.0 |  |  | complexity linear | 036a93520c85 |
-| `Core\IO\File::seek` | 4.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant, allocations 0 | 036a93520c85 |
-| `Core\IO\File::tell` | 3.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant, allocations 0 | 036a93520c85 |
-| `Core\IO\File::truncate` | 4.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant, allocations 0 | 036a93520c85 |
-| `Core\IO\File::write` | 6.00 | 1.00 | 0.00 | 0.0 |  |  | complexity linear | 036a93520c85 |
+| `Core\IO::walk` | 10.00 | 9.00 | 100.02 | 135271.0 |  |  | complexity linear | 318ca8dc4e06 |
+| `Core\IO::within` | 3.00 | 2.00 | 69.00 | 3975.0 |  |  | complexity linear | 318ca8dc4e06 |
+| `Core\IO::write` | 5.00 | 2.00 | 25.00 | 700.0 |  |  | complexity linear, calls 2 | 318ca8dc4e06 |
+| `Core\IO::writeStream` | 5.00 | 2.00 | 50.00 | 1332.0 |  |  | complexity linear | 318ca8dc4e06 |
+| `Core\IO\Entry::isDirectory` | 5.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant, allocations 0 | 318ca8dc4e06 |
+| `Core\IO\Entry::isFile` | 5.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant, allocations 0 | 318ca8dc4e06 |
+| `Core\IO\Entry::isLink` | 5.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant, allocations 0 | 318ca8dc4e06 |
+| `Core\IO\Entry::name` | 5.00 | 1.00 | 1.00 | 55.4 |  |  | complexity constant | 318ca8dc4e06 |
+| `Core\IO\Entry::path` | 5.00 | 1.00 | 11.00 | 971.1 |  |  | complexity constant | 318ca8dc4e06 |
+| `Core\IO\Entry::relativePath` | 5.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant | 318ca8dc4e06 |
+| `Core\IO\File::close` | 5.00 | 2.00 | 25.02 | 823.0 |  | +16.000 | complexity constant | 318ca8dc4e06 |
+| `Core\IO\File::flush` | 4.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant | 318ca8dc4e06 |
+| `Core\IO\File::lock` | 6.00 | 3.00 | 25.02 | 827.0 |  | +16.000 | complexity constant | 318ca8dc4e06 |
+| `Core\IO\File::read` | 5.00 | 3.00 | 4.00 | 336.0 |  |  | complexity linear | 318ca8dc4e06 |
+| `Core\IO\File::readBytes` | 5.00 | 3.00 | 4.00 | 336.0 |  |  | complexity constant | 318ca8dc4e06 |
+| `Core\IO\File::readLine` | 6.00 | 2.00 | 1.00 | 66.0 |  |  | complexity linear | 318ca8dc4e06 |
+| `Core\IO\File::seek` | 4.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant, allocations 0 | 318ca8dc4e06 |
+| `Core\IO\File::tell` | 3.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant, allocations 0 | 318ca8dc4e06 |
+| `Core\IO\File::truncate` | 4.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant, allocations 0 | 318ca8dc4e06 |
+| `Core\IO\File::write` | 6.00 | 1.00 | 0.00 | 0.0 |  |  | complexity linear | 318ca8dc4e06 |
 | `Core\IO\Metadata::isDir` | 5.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant, allocations 0 | 374de41b7aef |
-| `Core\IO\Metadata::isDirectory` | 5.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant, allocations 0 | 036a93520c85 |
-| `Core\IO\Metadata::isFile` | 5.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant, allocations 0 | 036a93520c85 |
-| `Core\IO\Metadata::modifiedAt` | 6.00 | 2.00 | 0.00 | 0.0 |  |  | complexity constant, allocations 0 | 036a93520c85 |
-| `Core\IO\Metadata::size` | 3.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant, allocations 0 | 036a93520c85 |
-| `Core\Imap::open` | 4.00 | 1.00 | 51.02 | 3282.0 | +30.000 | +689.000 | complexity constant | a81a2099d4dd |
-| `Core\Imap\Folder::delete` | 5.00 | 2.00 | 270.00 | 13164.0 | +182.000 | +6533.000 | complexity constant | a81a2099d4dd |
-| `Core\Imap\Folder::fetch` | 5.00 | 3.00 | 234.00 | 11269.7 | +163.000 | +3887.000 | complexity constant | a81a2099d4dd |
-| `Core\Imap\Folder::flag` | 5.00 | 2.00 | 521.00 | 22026.0 | +437.000 | +14393.000 | complexity constant | a81a2099d4dd |
-| `Core\Imap\Folder::markSeen` | 5.00 | 2.00 | 529.00 | 23198.0 | +447.000 | +15157.000 | complexity constant | a81a2099d4dd |
-| `Core\Imap\Folder::markUnseen` | 5.00 | 2.00 | 539.00 | 24114.0 | +457.000 | +15849.000 | complexity constant | a81a2099d4dd |
-| `Core\Imap\Folder::move` | 6.00 | 1.00 | 390.50 | 81548.0 | +340.000 | +75536.000 | complexity constant | a81a2099d4dd |
-| `Core\Imap\Folder::search` | 3.00 | 2.00 | 314.00 | 79522.0 | +274.000 | +75206.000 | complexity constant | a81a2099d4dd |
-| `Core\Imap\Folder::uidValidity` | 3.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant | a81a2099d4dd |
-| `Core\Imap\Folder::unflag` | 5.00 | 2.00 | 531.00 | 22782.0 | +447.000 | +14925.000 | complexity constant | a81a2099d4dd |
-| `Core\Imap\Mailbox::folder` | 4.00 | 1.00 | 47.66 | 1904.0 | +36.656 | +984.438 | complexity constant | a81a2099d4dd |
-| `Core\Imap\Mailbox::folders` | 3.00 | 2.00 | 56.00 | 67493.0 | +39.000 | +66185.000 | complexity constant | a81a2099d4dd |
-| `Core\Json::decode` | 4.00 | 2.00 | 16.03 | 1208.0 |  |  | complexity linear | 2d46da4a1233 |
-| `Core\Json::decodeAs` | 7.00 | 1.00 | 4.00 | 325.0 |  |  | complexity linear, allocations 4 | 2d46da4a1233 |
-| `Core\Json::decodeEach` | 15.92 | 8.97 | 50.88 | 2898.7 |  |  | complexity linear | 2d46da4a1233 |
-| `Core\Json::encode` | 5.00 | 2.00 | 8.00 | 898.0 |  |  | complexity linear | 2d46da4a1233 |
-| `Core\Json::encodeEach` | 5.00 | 6.00 | 13.62 | 1365.9 |  |  | complexity linear | 2d46da4a1233 |
-| `Core\Json::isValid` | 5.00 | 1.00 | 9.00 | 683.5 |  |  | complexity linear | 2d46da4a1233 |
+| `Core\IO\Metadata::isDirectory` | 5.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant, allocations 0 | 318ca8dc4e06 |
+| `Core\IO\Metadata::isFile` | 5.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant, allocations 0 | 318ca8dc4e06 |
+| `Core\IO\Metadata::modifiedAt` | 6.00 | 2.00 | 0.00 | 0.0 |  |  | complexity constant, allocations 0 | 318ca8dc4e06 |
+| `Core\IO\Metadata::size` | 3.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant, allocations 0 | 318ca8dc4e06 |
+| `Core\Imap::open` | 4.00 | 1.00 | 51.02 | 3298.0 |  | +16.000 | complexity constant | 028c79799a85 |
+| `Core\Imap\Folder::delete` | 5.00 | 2.00 | 270.00 | 13164.0 |  |  | complexity constant | 028c79799a85 |
+| `Core\Imap\Folder::fetch` | 5.00 | 3.00 | 192.00 | 10039.7 | -42.000 | -1230.000 | complexity constant | 028c79799a85 |
+| `Core\Imap\Folder::flag` | 5.00 | 2.00 | 521.00 | 22026.0 |  |  | complexity constant | 028c79799a85 |
+| `Core\Imap\Folder::markSeen` | 5.00 | 2.00 | 529.00 | 23198.0 |  |  | complexity constant | 028c79799a85 |
+| `Core\Imap\Folder::markUnseen` | 5.00 | 2.00 | 539.00 | 24114.0 |  |  | complexity constant | 028c79799a85 |
+| `Core\Imap\Folder::move` | 6.00 | 1.00 | 392.00 | 81754.5 | +0.500 | +4.000 | complexity constant | 028c79799a85 |
+| `Core\Imap\Folder::search` | 3.00 | 2.00 | 210.00 | 73631.0 | -112.000 | -7511.000 | complexity constant | 028c79799a85 |
+| `Core\Imap\Folder::uidValidity` | 3.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant | 028c79799a85 |
+| `Core\Imap\Folder::unflag` | 5.00 | 2.00 | 531.00 | 22782.0 |  |  | complexity constant | 028c79799a85 |
+| `Core\Imap\Mailbox::folder` | 4.00 | 1.00 | 47.66 | 1904.0 |  |  | complexity constant | 028c79799a85 |
+| `Core\Imap\Mailbox::folders` | 3.00 | 2.00 | 62.00 | 68618.0 |  |  | complexity constant | 028c79799a85 |
+| `Core\Json::decode` | 4.00 | 2.00 | 16.03 | 1245.5 |  |  | complexity linear | ecc7e118b919 |
+| `Core\Json::decodeAs` | 7.00 | 1.00 | 4.00 | 325.0 |  |  | complexity linear, allocations 4 | ecc7e118b919 |
+| `Core\Json::decodeEach` | 15.92 | 8.97 | 50.88 | 2962.4 |  |  | complexity linear | ecc7e118b919 |
+| `Core\Json::encode` | 5.00 | 2.00 | 6.00 | 722.0 |  |  | complexity linear | ecc7e118b919 |
+| `Core\Json::encodeEach` | 5.00 | 6.00 | 13.62 | 1381.9 |  |  | complexity linear | ecc7e118b919 |
+| `Core\Json::isValid` | 5.00 | 1.00 | 9.00 | 683.5 |  |  | complexity linear | ecc7e118b919 |
 | `Core\Jwe::decrypt` | 3.00 | 2.00 | 14.00 | 1071.0 |  | +8.000 | complexity linear | 374de41b7aef |
 | `Core\Jwe::encrypt` | 4.00 | 2.00 | 10.00 | 497.8 |  | +24.000 | complexity linear | 374de41b7aef |
 | `Core\Jwe\Key::own` | 5.00 | 1.00 | 2.00 | 205.5 |  | +8.000 | complexity constant | 374de41b7aef |
 | `Core\Jwe\Key::password` | 5.00 | 1.00 | 2.00 | 147.3 |  | +8.000 | complexity linear | 374de41b7aef |
 | `Core\Jwe\Key::recipient` | 5.00 | 1.00 | 2.00 | 188.2 |  | +8.000 | complexity constant | 374de41b7aef |
 | `Core\Jwe\Key::shared` | 5.00 | 1.00 | 2.00 | 160.0 |  | +8.000 | complexity constant | 374de41b7aef |
-| `Core\Jwt::sign` | 4.00 | 2.00 | 33.00 | 1407.0 |  | +40.000 | complexity linear | 374de41b7aef |
-| `Core\Jwt::signObject` | 7.00 | 3.00 | 25.00 | 2047.0 |  | +40.000 | complexity linear | 374de41b7aef |
-| `Core\Jwt::verify` | 4.00 | 2.00 | 32.00 | 2392.0 |  | +80.000 | complexity linear | 374de41b7aef |
-| `Core\Jwt::verifyIssued` | 4.00 | 2.00 | 29.00 | 2148.0 |  | +24.000 | complexity linear | 374de41b7aef |
-| `Core\Jwt\KeySet::read` | 5.00 | 2.00 | 65.00 | 5602.0 |  | +8.000 | complexity linear | 374de41b7aef |
-| `Core\Ldap::connect` | 5.00 | 1.00 | 28.00 | 2123.5 |  |  | complexity constant, calls 1 | bba7fb6c9279 |
-| `Core\Ldap::open` | 5.00 | 1.00 | 30.00 | 2228.0 |  |  | complexity constant, calls 1 | bba7fb6c9279 |
-| `Core\Ldap\Ad::bitAnd` | 4.00 | 1.00 | 12.00 | 393.4 |  |  | complexity constant, calls 1 | 287a35b13f32 |
-| `Core\Ldap\Ad::bitOr` | 4.00 | 1.00 | 11.00 | 280.0 |  |  | complexity constant, calls 1 | 287a35b13f32 |
-| `Core\Ldap\Ad::disabled` | 4.00 | 2.00 | 24.00 | 1215.4 |  |  | complexity constant, calls 2 | 287a35b13f32 |
-| `Core\Ldap\Ad::enabled` | 4.00 | 2.00 | 27.00 | 1332.4 |  |  | complexity constant, calls 2 | 287a35b13f32 |
-| `Core\Ldap\Ad::memberOf` | 4.00 | 1.00 | 12.00 | 475.9 |  |  | complexity constant, calls 1 | 287a35b13f32 |
+| `Core\Jwt::sign` | 4.00 | 2.00 | 32.00 | 1410.0 | -1.000 | +3.000 | complexity linear | c83168e8b32d |
+| `Core\Jwt::signObject` | 7.00 | 3.00 | 23.00 | 1871.0 | -2.000 | -176.000 | complexity linear | c83168e8b32d |
+| `Core\Jwt::verify` | 4.00 | 2.00 | 32.00 | 2408.0 |  | +16.000 | complexity linear | c83168e8b32d |
+| `Core\Jwt::verifyIssued` | 4.00 | 2.00 | 29.00 | 2148.0 |  |  | complexity linear | c83168e8b32d |
+| `Core\Jwt\KeySet::read` | 5.00 | 2.00 | 65.00 | 5618.0 |  | +16.000 | complexity linear | c83168e8b32d |
+| `Core\Ldap::connect` | 5.00 | 1.00 | 28.00 | 2123.5 |  |  | complexity constant, calls 1 | f32f3fdcaa86 |
+| `Core\Ldap::open` | 5.00 | 1.00 | 30.00 | 2228.0 |  |  | complexity constant, calls 1 | f32f3fdcaa86 |
+| `Core\Ldap\Ad::bitAnd` | 4.00 | 1.00 | 12.00 | 409.4 |  | +16.000 | complexity constant, calls 1 | f32f3fdcaa86 |
+| `Core\Ldap\Ad::bitOr` | 4.00 | 1.00 | 11.00 | 296.0 |  | +16.000 | complexity constant, calls 1 | f32f3fdcaa86 |
+| `Core\Ldap\Ad::disabled` | 4.00 | 2.00 | 24.00 | 1247.4 |  | +32.000 | complexity constant, calls 2 | f32f3fdcaa86 |
+| `Core\Ldap\Ad::enabled` | 4.00 | 2.00 | 27.00 | 1364.4 |  | +32.000 | complexity constant, calls 2 | f32f3fdcaa86 |
+| `Core\Ldap\Ad::memberOf` | 4.00 | 1.00 | 12.00 | 491.9 |  | +16.000 | complexity constant, calls 1 | f32f3fdcaa86 |
 | `Core\Ldap\Ad\AccountFlags::allowsReversibleEncryption` | 5.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant, calls 1 | 0e3c009d0a94 |
-| `Core\Ldap\Ad\AccountFlags::bits` | 3.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant, calls 1 | 287a35b13f32 |
+| `Core\Ldap\Ad\AccountFlags::bits` | 3.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant, calls 1 | f32f3fdcaa86 |
 | `Core\Ldap\Ad\AccountFlags::disabled` | 5.00 | 0.00 | 0.00 | 0.0 |  |  | complexity constant, calls 0 | e502f1400319 |
 | `Core\Ldap\Ad\AccountFlags::hasLogonScript` | 5.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant, calls 1 | 0e3c009d0a94 |
 | `Core\Ldap\Ad\AccountFlags::hasNonExpiringPassword` | 5.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant, calls 1 | 0e3c009d0a94 |
@@ -498,7 +530,7 @@ marked `~`: it is the machine, not the code.
 | `Core\Ldap\Ad\AccountFlags::isWorkstationTrustAccount` | 5.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant, calls 1 | 0e3c009d0a94 |
 | `Core\Ldap\Ad\AccountFlags::lockedOut` | 5.00 | 0.00 | 0.00 | 0.0 |  |  | complexity constant, calls 0 | e502f1400319 |
 | `Core\Ldap\Ad\AccountFlags::mnsLogonAccount` | 5.00 | 0.00 | 0.00 | 0.0 |  |  | complexity constant, calls 0 | 1dd5ee54b6da |
-| `Core\Ldap\Ad\AccountFlags::mustChangePassword` | 5.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant, calls 1 | 0e3c009d0a94 |
+| `Core\Ldap\Ad\AccountFlags::mustChangePassword` | 5.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant, calls 1 | f32f3fdcaa86 |
 | `Core\Ldap\Ad\AccountFlags::noPreauthRequired` | 5.00 | 0.00 | 0.00 | 0.0 |  |  | complexity constant, calls 0 | 1dd5ee54b6da |
 | `Core\Ldap\Ad\AccountFlags::normalAccount` | 5.00 | 0.00 | 0.00 | 0.0 |  |  | complexity constant, calls 0 | 4f7f2560d755 |
 | `Core\Ldap\Ad\AccountFlags::notDelegated` | 5.00 | 0.00 | 0.00 | 0.0 |  |  | complexity constant, calls 0 | 1dd5ee54b6da |
@@ -515,11 +547,11 @@ marked `~`: it is the machine, not the code.
 | `Core\Ldap\Ad\AccountFlags::trustedToAuthForDelegation` | 5.00 | 0.00 | 0.00 | 0.0 |  |  | complexity constant, calls 0 | 1dd5ee54b6da |
 | `Core\Ldap\Ad\AccountFlags::useDesKeyOnly` | 5.00 | 0.00 | 0.00 | 0.0 |  |  | complexity constant, calls 0 | 1dd5ee54b6da |
 | `Core\Ldap\Ad\AccountFlags::usesDesKeyOnly` | 5.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant, calls 1 | 0e3c009d0a94 |
-| `Core\Ldap\Ad\AccountFlags::with` | 5.00 | 2.00 | 1.00 | 80.0 |  |  | complexity constant, calls 2 | 287a35b13f32 |
+| `Core\Ldap\Ad\AccountFlags::with` | 5.00 | 2.00 | 1.00 | 96.0 |  | +16.000 | complexity constant, calls 2 | f32f3fdcaa86 |
 | `Core\Ldap\Ad\AccountFlags::workstationTrustAccount` | 5.00 | 0.00 | 0.00 | 0.0 |  |  | complexity constant, calls 0 | 1dd5ee54b6da |
 | `Core\Ldap\Ad\GroupType::appBasic` | 5.00 | 0.00 | 0.00 | 0.0 |  |  | complexity constant, calls 0 | 839396deab03 |
 | `Core\Ldap\Ad\GroupType::appQuery` | 5.00 | 0.00 | 0.00 | 0.0 |  |  | complexity constant, calls 0 | 839396deab03 |
-| `Core\Ldap\Ad\GroupType::bits` | 3.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant, calls 1 | 287a35b13f32 |
+| `Core\Ldap\Ad\GroupType::bits` | 3.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant, calls 1 | f32f3fdcaa86 |
 | `Core\Ldap\Ad\GroupType::domainLocal` | 5.00 | 0.00 | 0.00 | 0.0 |  |  | complexity constant, calls 0 | 839396deab03 |
 | `Core\Ldap\Ad\GroupType::global` | 5.00 | 0.00 | 0.00 | 0.0 |  |  | complexity constant, calls 0 | 839396deab03 |
 | `Core\Ldap\Ad\GroupType::isAppBasicGroup` | 5.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant, calls 1 | 0e3c009d0a94 |
@@ -532,55 +564,55 @@ marked `~`: it is the machine, not the code.
 | `Core\Ldap\Ad\GroupType::security` | 5.00 | 0.00 | 0.00 | 0.0 |  |  | complexity constant, calls 0 | 4b581dea2cca |
 | `Core\Ldap\Ad\GroupType::system` | 5.00 | 0.00 | 0.00 | 0.0 |  |  | complexity constant, calls 0 | 839396deab03 |
 | `Core\Ldap\Ad\GroupType::universal` | 5.00 | 0.00 | 0.00 | 0.0 |  |  | complexity constant, calls 0 | 839396deab03 |
-| `Core\Ldap\Ad\GroupType::with` | 5.00 | 2.00 | 1.00 | 48.0 |  |  | complexity constant, calls 2 | 287a35b13f32 |
-| `Core\Ldap\Change::add` | 5.00 | 2.00 | 5.00 | 204.0 |  |  | complexity constant, calls 2 | 287a35b13f32 |
-| `Core\Ldap\Change::remove` | 5.00 | 2.00 | 5.00 | 204.0 |  |  | complexity constant, calls 2 | 287a35b13f32 |
-| `Core\Ldap\Change::removeAll` | 5.00 | 2.00 | 5.00 | 186.0 |  |  | complexity constant, calls 2 | 287a35b13f32 |
-| `Core\Ldap\Change::replace` | 5.00 | 2.00 | 5.00 | 198.0 |  |  | complexity constant, calls 2 | 287a35b13f32 |
-| `Core\Ldap\Changes::cookie` | 3.00 | 2.00 | 0.00 | 0.0 |  |  | complexity constant, calls 2 | 287a35b13f32 |
-| `Core\Ldap\Connection::add` | 6.00 | 2.00 | 54.00 | 1974.6 |  |  | complexity constant, calls 2 | 287a35b13f32 |
-| `Core\Ldap\Connection::authenticate` | 4.00 | 1.00 | 116.00 | 39189.0 |  |  | complexity constant, calls 1 | bba7fb6c9279 |
-| `Core\Ldap\Connection::changePassword` | 5.00 | 3.00 | 74.00 | 2918.6 |  |  | complexity constant, calls 3 | 287a35b13f32 |
+| `Core\Ldap\Ad\GroupType::with` | 5.00 | 2.00 | 1.00 | 64.0 |  | +16.000 | complexity constant, calls 2 | f32f3fdcaa86 |
+| `Core\Ldap\Change::add` | 5.00 | 2.00 | 5.00 | 220.0 |  | +16.000 | complexity constant, calls 2 | f32f3fdcaa86 |
+| `Core\Ldap\Change::remove` | 5.00 | 2.00 | 5.00 | 220.0 |  | +16.000 | complexity constant, calls 2 | f32f3fdcaa86 |
+| `Core\Ldap\Change::removeAll` | 5.00 | 2.00 | 5.00 | 202.0 |  | +16.000 | complexity constant, calls 2 | f32f3fdcaa86 |
+| `Core\Ldap\Change::replace` | 5.00 | 2.00 | 5.00 | 214.0 |  | +16.000 | complexity constant, calls 2 | f32f3fdcaa86 |
+| `Core\Ldap\Changes::cookie` | 3.00 | 2.00 | 0.00 | 0.0 |  |  | complexity constant, calls 2 | f32f3fdcaa86 |
+| `Core\Ldap\Connection::add` | 6.00 | 2.00 | 54.00 | 1974.6 |  |  | complexity constant, calls 2 | f32f3fdcaa86 |
+| `Core\Ldap\Connection::authenticate` | 4.00 | 1.00 | 117.00 | 39211.0 | +1.000 | +22.000 | complexity constant, calls 1 | f32f3fdcaa86 |
+| `Core\Ldap\Connection::changePassword` | 5.00 | 3.00 | 74.00 | 2934.6 |  | +16.000 | complexity constant, calls 3 | f32f3fdcaa86 |
 | `Core\Ldap\Connection::changes` | 6.00 | 5.00 | 52.00 | 3700.4 |  | +31.985 | complexity constant, calls 5 | 374de41b7aef |
 | `Core\Ldap\Connection::compare` | 5.00 | 1.00 | 17.00 | 560.2 |  |  | complexity constant, calls 1 | 374de41b7aef |
-| `Core\Ldap\Connection::delete` | 6.00 | 2.00 | 43.00 | 1601.6 |  |  | complexity constant, calls 2 | 287a35b13f32 |
-| `Core\Ldap\Connection::hasValue` | 5.00 | 1.00 | 17.00 | 560.2 |  |  | complexity constant, calls 1 | 287a35b13f32 |
-| `Core\Ldap\Connection::modify` | 4.00 | 2.00 | 35.44 | 1229.5 |  |  | complexity constant, calls 2 | 287a35b13f32 |
-| `Core\Ldap\Connection::read` | 4.00 | 3.00 | 74.00 | 3998.8 |  |  | complexity constant, calls 3 | bba7fb6c9279 |
-| `Core\Ldap\Connection::rename` | 4.00 | 1.00 | 64.00 | 1688.5 |  |  | complexity constant, calls 1 | 287a35b13f32 |
-| `Core\Ldap\Connection::search` | 7.00 | 8.00 | 81.00 | 4755.3 |  |  | complexity constant, calls 8 | bba7fb6c9279 |
-| `Core\Ldap\Connection::searchChanges` | 6.00 | 5.00 | 52.00 | 3700.4 |  |  | complexity constant, calls 5 | bba7fb6c9279 |
-| `Core\Ldap\Connection::setPassword` | 4.00 | 1.00 | 29.00 | 1198.3 |  |  | complexity constant, calls 1 | 287a35b13f32 |
-| `Core\Ldap\Connection::whoami` | 3.00 | 2.00 | 15.00 | 413.2 |  |  | complexity constant, calls 2 | bba7fb6c9279 |
-| `Core\Ldap\Dn::child` | 3.00 | 3.00 | 45.34 | 1277.5 |  |  | complexity constant, calls 3 | 287a35b13f32 |
-| `Core\Ldap\Dn::isWithin` | 5.00 | 1.00 | 29.00 | 667.0 |  |  | complexity constant, calls 1 | 287a35b13f32 |
-| `Core\Ldap\Dn::of` | 3.00 | 3.00 | 13.34 | 351.5 |  |  | complexity constant, calls 3 | 287a35b13f32 |
-| `Core\Ldap\Dn::parent` | 6.00 | 1.00 | 26.94 | 718.8 |  |  | complexity constant, calls 1 | 287a35b13f32 |
-| `Core\Ldap\Dn::parse` | 4.00 | 1.00 | 18.69 | 563.0 |  |  | complexity constant, calls 1 | 287a35b13f32 |
-| `Core\Ldap\Dn::rdnAttribute` | 3.00 | 2.00 | 12.00 | 346.0 |  |  | complexity constant, calls 2 | 287a35b13f32 |
-| `Core\Ldap\Dn::rdnValue` | 3.00 | 2.00 | 15.00 | 407.5 |  |  | complexity constant, calls 2 | 287a35b13f32 |
-| `Core\Ldap\Dn::toString` | 3.00 | 2.00 | 0.00 | 0.0 |  |  | complexity constant, calls 2 | 287a35b13f32 |
-| `Core\Ldap\Entries::references` | 4.00 | 2.00 | 0.00 | 0.0 |  | -0.004 | complexity constant, calls 2 | 287a35b13f32 |
-| `Core\Ldap\Entries::total` | 3.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant, calls 1 | 287a35b13f32 |
-| `Core\Ldap\Entry::accountFlags` | 6.00 | 2.00 | 13.00 | 482.0 |  |  | complexity constant, calls 2 | 287a35b13f32 |
-| `Core\Ldap\Entry::accountType` | 5.00 | 1.00 | 2.00 | 38.0 |  |  | complexity constant, calls 1 | 287a35b13f32 |
-| `Core\Ldap\Entry::bool` | 5.00 | 1.00 | 2.50 | 57.0 |  |  | complexity constant, calls 1 | 287a35b13f32 |
-| `Core\Ldap\Entry::bytes` | 6.00 | 2.00 | 3.00 | 67.0 |  |  | complexity constant, calls 2 | 287a35b13f32 |
-| `Core\Ldap\Entry::dn` | 3.00 | 3.00 | 37.00 | 1053.0 |  |  | complexity constant, calls 3 | 287a35b13f32 |
-| `Core\Ldap\Entry::duration` | 6.00 | 2.00 | 5.00 | 129.0 |  |  | complexity constant, calls 2 | 287a35b13f32 |
-| `Core\Ldap\Entry::groupType` | 6.00 | 2.00 | 3.00 | 81.0 |  |  | complexity constant, calls 2 | 287a35b13f32 |
-| `Core\Ldap\Entry::has` | 5.00 | 1.00 | 4.00 | 91.0 |  |  | complexity constant, calls 1 | 287a35b13f32 |
-| `Core\Ldap\Entry::instant` | 6.00 | 2.00 | 5.00 | 144.0 |  |  | complexity constant, calls 2 | 287a35b13f32 |
-| `Core\Ldap\Entry::int` | 3.00 | 1.00 | 4.00 | 92.0 |  |  | complexity constant, calls 1 | 287a35b13f32 |
-| `Core\Ldap\Entry::isDeleted` | 5.00 | 1.00 | 9.50 | 291.5 |  |  | complexity constant, calls 1 | 287a35b13f32 |
-| `Core\Ldap\Entry::sid` | 5.00 | 1.00 | 4.50 | 123.5 |  |  | complexity constant, calls 1 | 287a35b13f32 |
-| `Core\Ldap\Entry::sids` | 3.00 | 2.00 | 9.00 | 416.0 |  |  | complexity constant, calls 2 | 287a35b13f32 |
-| `Core\Ldap\Entry::string` | 3.00 | 2.00 | 4.00 | 132.0 |  |  | complexity constant, calls 2 | 287a35b13f32 |
-| `Core\Ldap\Entry::strings` | 3.00 | 2.00 | 10.00 | 783.0 |  |  | complexity constant, calls 2 | 287a35b13f32 |
-| `Core\Ldap\Entry::toArray` | 3.00 | 2.00 | 0.00 | 0.0 |  |  | complexity constant, calls 2 | 287a35b13f32 |
-| `Core\Ldap\Entry::uuid` | 5.00 | 1.00 | 3.00 | 71.0 |  |  | complexity constant, calls 1 | 287a35b13f32 |
-| `Core\Ldap\Filter::all` | 4.00 | 1.00 | 12.00 | 725.9 |  |  | complexity constant, calls 1 | 287a35b13f32 |
-| `Core\Ldap\Filter::any` | 5.00 | 1.00 | 12.00 | 748.5 |  |  | complexity constant, calls 1 | 287a35b13f32 |
+| `Core\Ldap\Connection::delete` | 6.00 | 2.00 | 43.00 | 1601.6 |  |  | complexity constant, calls 2 | f32f3fdcaa86 |
+| `Core\Ldap\Connection::hasValue` | 5.00 | 1.00 | 17.00 | 560.2 |  |  | complexity constant, calls 1 | f32f3fdcaa86 |
+| `Core\Ldap\Connection::modify` | 4.00 | 2.00 | 35.44 | 1245.5 |  | +16.000 | complexity constant, calls 2 | f32f3fdcaa86 |
+| `Core\Ldap\Connection::read` | 4.00 | 3.00 | 74.00 | 4014.8 |  | +16.000 | complexity constant, calls 3 | f32f3fdcaa86 |
+| `Core\Ldap\Connection::rename` | 4.00 | 1.00 | 64.00 | 1688.5 |  |  | complexity constant, calls 1 | f32f3fdcaa86 |
+| `Core\Ldap\Connection::search` | 7.00 | 8.00 | 81.00 | 4803.3 |  | +48.000 | complexity constant, calls 8 | f32f3fdcaa86 |
+| `Core\Ldap\Connection::searchChanges` | 6.00 | 5.00 | 52.00 | 3716.4 |  | +16.000 | complexity constant, calls 5 | f32f3fdcaa86 |
+| `Core\Ldap\Connection::setPassword` | 4.00 | 1.00 | 29.00 | 1198.3 |  |  | complexity constant, calls 1 | f32f3fdcaa86 |
+| `Core\Ldap\Connection::whoami` | 3.00 | 2.00 | 15.00 | 413.2 |  |  | complexity constant, calls 2 | f32f3fdcaa86 |
+| `Core\Ldap\Dn::child` | 3.00 | 3.00 | 45.34 | 1293.5 |  | +16.000 | complexity constant, calls 3 | f32f3fdcaa86 |
+| `Core\Ldap\Dn::isWithin` | 5.00 | 1.00 | 29.00 | 667.0 |  |  | complexity constant, calls 1 | f32f3fdcaa86 |
+| `Core\Ldap\Dn::of` | 3.00 | 3.00 | 13.34 | 367.5 |  | +16.000 | complexity constant, calls 3 | f32f3fdcaa86 |
+| `Core\Ldap\Dn::parent` | 6.00 | 1.00 | 26.94 | 734.8 |  | +16.000 | complexity constant, calls 1 | f32f3fdcaa86 |
+| `Core\Ldap\Dn::parse` | 4.00 | 1.00 | 18.69 | 579.0 |  | +16.000 | complexity constant, calls 1 | f32f3fdcaa86 |
+| `Core\Ldap\Dn::rdnAttribute` | 3.00 | 2.00 | 12.00 | 346.0 |  |  | complexity constant, calls 2 | f32f3fdcaa86 |
+| `Core\Ldap\Dn::rdnValue` | 3.00 | 2.00 | 15.00 | 407.5 |  |  | complexity constant, calls 2 | f32f3fdcaa86 |
+| `Core\Ldap\Dn::toString` | 3.00 | 2.00 | 0.00 | 0.0 |  |  | complexity constant, calls 2 | f32f3fdcaa86 |
+| `Core\Ldap\Entries::references` | 4.00 | 2.00 | 0.00 | 0.0 |  |  | complexity constant, calls 2 | f32f3fdcaa86 |
+| `Core\Ldap\Entries::total` | 3.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant, calls 1 | f32f3fdcaa86 |
+| `Core\Ldap\Entry::accountFlags` | 6.00 | 2.00 | 13.00 | 498.0 |  | +16.000 | complexity constant, calls 2 | f32f3fdcaa86 |
+| `Core\Ldap\Entry::accountType` | 5.00 | 1.00 | 2.00 | 38.0 |  |  | complexity constant, calls 1 | f32f3fdcaa86 |
+| `Core\Ldap\Entry::bool` | 5.00 | 1.00 | 2.50 | 57.0 |  |  | complexity constant, calls 1 | f32f3fdcaa86 |
+| `Core\Ldap\Entry::bytes` | 6.00 | 2.00 | 3.00 | 67.0 |  |  | complexity constant, calls 2 | f32f3fdcaa86 |
+| `Core\Ldap\Entry::dn` | 3.00 | 3.00 | 37.00 | 1069.0 |  | +16.000 | complexity constant, calls 3 | f32f3fdcaa86 |
+| `Core\Ldap\Entry::duration` | 6.00 | 2.00 | 5.00 | 129.0 |  |  | complexity constant, calls 2 | f32f3fdcaa86 |
+| `Core\Ldap\Entry::groupType` | 6.00 | 2.00 | 3.00 | 97.0 |  | +16.000 | complexity constant, calls 2 | f32f3fdcaa86 |
+| `Core\Ldap\Entry::has` | 5.00 | 1.00 | 4.00 | 91.0 |  |  | complexity constant, calls 1 | f32f3fdcaa86 |
+| `Core\Ldap\Entry::instant` | 6.00 | 2.00 | 5.00 | 144.0 |  |  | complexity constant, calls 2 | f32f3fdcaa86 |
+| `Core\Ldap\Entry::int` | 3.00 | 1.00 | 4.00 | 92.0 |  |  | complexity constant, calls 1 | f32f3fdcaa86 |
+| `Core\Ldap\Entry::isDeleted` | 5.00 | 1.00 | 9.50 | 291.5 |  |  | complexity constant, calls 1 | f32f3fdcaa86 |
+| `Core\Ldap\Entry::sid` | 5.00 | 1.00 | 4.50 | 131.5 |  | +8.000 | complexity constant, calls 1 | f32f3fdcaa86 |
+| `Core\Ldap\Entry::sids` | 3.00 | 2.00 | 9.00 | 432.0 |  | +16.000 | complexity constant, calls 2 | f32f3fdcaa86 |
+| `Core\Ldap\Entry::string` | 3.00 | 2.00 | 4.00 | 132.0 |  |  | complexity constant, calls 2 | f32f3fdcaa86 |
+| `Core\Ldap\Entry::strings` | 3.00 | 2.00 | 10.00 | 783.0 |  |  | complexity constant, calls 2 | f32f3fdcaa86 |
+| `Core\Ldap\Entry::toArray` | 3.00 | 2.00 | 0.00 | 0.0 |  |  | complexity constant, calls 2 | f32f3fdcaa86 |
+| `Core\Ldap\Entry::uuid` | 5.00 | 1.00 | 3.00 | 79.0 |  | +8.000 | complexity constant, calls 1 | f32f3fdcaa86 |
+| `Core\Ldap\Filter::all` | 4.00 | 1.00 | 12.00 | 741.9 |  | +16.000 | complexity constant, calls 1 | f32f3fdcaa86 |
+| `Core\Ldap\Filter::any` | 5.00 | 1.00 | 12.00 | 764.5 |  | +16.000 | complexity constant, calls 1 | f32f3fdcaa86 |
 | `Core\Ldap\Filter::approx` | 4.00 | 0.00 | 8.00 | 131.7 |  |  | complexity constant, calls 0 | 329656a00615 |
 | `Core\Ldap\Filter::approximately` | 4.00 | 1.00 | 8.00 | 147.7 |  |  | complexity constant, calls 1 | 0e3c009d0a94 |
 | `Core\Ldap\Filter::atLeast` | 4.00 | 1.00 | 9.00 | 197.0 |  | +15.985 | complexity constant, calls 1 | 0e3c009d0a94 |
@@ -588,22 +620,22 @@ marked `~`: it is the machine, not the code.
 | `Core\Ldap\Filter::contains` | 4.00 | 1.00 | 12.00 | 233.4 |  | +15.984 | complexity constant, calls 1 | 0e3c009d0a94 |
 | `Core\Ldap\Filter::endsWith` | 4.00 | 1.00 | 11.00 | 243.8 |  | +15.985 | complexity constant, calls 1 | 0e3c009d0a94 |
 | `Core\Ldap\Filter::equals` | 4.00 | 1.00 | 9.00 | 206.4 |  | +15.985 | complexity constant, calls 1 | 0e3c009d0a94 |
-| `Core\Ldap\Filter::not` | 4.00 | 1.00 | 7.66 | 280.4 |  |  | complexity constant, calls 1 | 287a35b13f32 |
-| `Core\Ldap\Filter::parse` | 4.00 | 1.00 | 19.69 | 809.4 |  |  | complexity constant, calls 1 | 287a35b13f32 |
-| `Core\Ldap\Filter::present` | 4.00 | 1.00 | 4.67 | 137.1 |  |  | complexity constant, calls 1 | 287a35b13f32 |
+| `Core\Ldap\Filter::not` | 4.00 | 1.00 | 7.66 | 296.4 |  | +16.000 | complexity constant, calls 1 | f32f3fdcaa86 |
+| `Core\Ldap\Filter::parse` | 4.00 | 1.00 | 19.69 | 825.4 |  | +16.000 | complexity constant, calls 1 | f32f3fdcaa86 |
+| `Core\Ldap\Filter::present` | 4.00 | 1.00 | 4.67 | 153.1 |  | +16.000 | complexity constant, calls 1 | f32f3fdcaa86 |
 | `Core\Ldap\Filter::startsWith` | 4.00 | 1.00 | 11.00 | 204.0 |  | +15.985 | complexity constant, calls 1 | 0e3c009d0a94 |
-| `Core\Ldap\Filter::toString` | 3.00 | 2.00 | 7.00 | 167.0 |  |  | complexity constant, calls 2 | 287a35b13f32 |
-| `Core\Ldap\Sid::bytes` | 3.00 | 2.00 | 0.00 | 0.0 |  |  | complexity constant, calls 2 | 287a35b13f32 |
-| `Core\Ldap\Sid::domain` | 6.00 | 1.00 | 3.00 | 68.0 |  |  | complexity constant, calls 1 | 287a35b13f32 |
-| `Core\Ldap\Sid::parse` | 4.00 | 2.00 | 5.00 | 152.0 |  |  | complexity constant, calls 2 | 287a35b13f32 |
-| `Core\Ldap\Sid::rid` | 3.00 | 1.00 | 1.00 | 6.0 |  |  | complexity constant, calls 1 | 287a35b13f32 |
-| `Core\Ldap\Sid::toString` | 3.00 | 2.00 | 6.00 | 97.0 |  |  | complexity constant, calls 2 | 287a35b13f32 |
+| `Core\Ldap\Filter::toString` | 3.00 | 2.00 | 7.00 | 167.0 |  |  | complexity constant, calls 2 | f32f3fdcaa86 |
+| `Core\Ldap\Sid::bytes` | 3.00 | 2.00 | 0.00 | 0.0 |  |  | complexity constant, calls 2 | f32f3fdcaa86 |
+| `Core\Ldap\Sid::domain` | 6.00 | 1.00 | 3.00 | 76.0 |  | +8.000 | complexity constant, calls 1 | f32f3fdcaa86 |
+| `Core\Ldap\Sid::parse` | 4.00 | 2.00 | 5.00 | 168.0 |  | +16.000 | complexity constant, calls 2 | f32f3fdcaa86 |
+| `Core\Ldap\Sid::rid` | 3.00 | 1.00 | 1.00 | 6.0 |  |  | complexity constant, calls 1 | f32f3fdcaa86 |
+| `Core\Ldap\Sid::toString` | 3.00 | 2.00 | 6.00 | 97.0 |  |  | complexity constant, calls 2 | f32f3fdcaa86 |
 | `Core\Log::write` | 5.00 | 2.00 | 21.00 | 1978.0 |  |  | complexity linear | 374de41b7aef |
-| `Core\Mail::preview` | 5.00 | 4.00 | 439.00 | 108131.5 |  | +16.000 | complexity constant | bf21f42e7507 |
-| `Core\Mail::send` | 6.00 | 2.00 | 27.00 | 1927.0 |  |  | complexity linear | bf21f42e7507 |
-| `Core\Mail\Address::address` | 3.00 | 2.00 | 0.00 | 0.0 |  |  | complexity constant | bf21f42e7507 |
-| `Core\Mail\Address::name` | 3.00 | 2.00 | 0.00 | 0.0 |  |  | complexity constant | bf21f42e7507 |
-| `Core\Mail\Address::of` | 5.00 | 1.00 | 8.98 | 331.5 |  | +16.000 | complexity constant | bf21f42e7507 |
+| `Core\Mail::preview` | 5.00 | 4.00 | 439.00 | 108163.5 |  |  | complexity constant | e6ca5488f5c4 |
+| `Core\Mail::send` | 6.00 | 2.00 | 27.00 | 1959.0 |  |  | complexity linear | e6ca5488f5c4 |
+| `Core\Mail\Address::address` | 3.00 | 2.00 | 0.00 | 0.0 |  |  | complexity constant | e6ca5488f5c4 |
+| `Core\Mail\Address::name` | 3.00 | 2.00 | 0.00 | 0.0 |  |  | complexity constant | e6ca5488f5c4 |
+| `Core\Mail\Address::of` | 5.00 | 1.00 | 8.98 | 331.5 |  |  | complexity constant | e6ca5488f5c4 |
 | `Core\Mail\Attachment::bytes` | 3.00 | 2.00 | 0.00 | 0.0 |  |  | complexity constant | 01d41bd71dcb |
 | `Core\Mail\Attachment::fromBytes` | 5.00 | 5.00 | 185.00 | 2100669.0 | +5.000 | +44.000 | complexity linear | bf21f42e7507 |
 | `Core\Mail\Attachment::fromFile` | 4.00 | 3.00 | 47.50 | 2008.5 |  | +16.000 | complexity constant | bf21f42e7507 |
@@ -619,12 +651,12 @@ marked `~`: it is the machine, not the code.
 | `Core\Mail\Message::cc` | 4.00 | 2.00 | 0.00 | 0.0 |  |  | complexity constant | bf21f42e7507 |
 | `Core\Mail\Message::date` | 4.00 | 2.00 | 0.00 | 0.0 |  |  | complexity constant | bf21f42e7507 |
 | `Core\Mail\Message::from` | 3.00 | 3.00 | 0.00 | 0.0 |  |  | complexity constant | bf21f42e7507 |
-| `Core\Mail\Message::header` | 4.00 | 2.00 | 5.00 | 304.0 |  |  | complexity constant | c13646340552 |
+| `Core\Mail\Message::header` | 4.00 | 2.00 | 5.00 | 320.0 |  | +16.000 | complexity constant | b2a68735d79d |
 | `Core\Mail\Message::html` | 3.00 | 2.00 | 0.00 | 0.0 |  |  | complexity constant | bf21f42e7507 |
 | `Core\Mail\Message::inReplyTo` | 3.00 | 2.00 | 0.00 | 0.0 |  |  | complexity constant | bf21f42e7507 |
 | `Core\Mail\Message::kind` | 5.00 | 2.00 | 64.41 | 7163.2 |  |  | complexity constant | bf21f42e7507 |
 | `Core\Mail\Message::messageId` | 3.00 | 2.00 | 0.00 | 0.0 |  |  | complexity constant | bf21f42e7507 |
-| `Core\Mail\Message::parse` | 4.00 | 3.00 | 74.00 | 6448.4 | +4.000 | +120.000 | complexity linear | c13646340552 |
+| `Core\Mail\Message::parse` | 4.00 | 3.00 | 242.33 | 31518.5 | -9.516 | +281.312 | complexity linear | b2a68735d79d |
 | `Core\Mail\Message::raw` | 3.00 | 2.00 | 0.00 | 0.0 |  |  | complexity constant | bf21f42e7507 |
 | `Core\Mail\Message::references` | 3.00 | 2.00 | 0.00 | 0.0 |  |  | complexity constant | bf21f42e7507 |
 | `Core\Mail\Message::replyTo` | 4.00 | 2.00 | 0.00 | 0.0 |  |  | complexity constant | bf21f42e7507 |
@@ -637,7 +669,7 @@ marked `~`: it is the machine, not the code.
 | `Core\Mail\Preview::keptCss` | 3.00 | 2.00 | 0.00 | 0.0 |  |  | complexity constant | 01d41bd71dcb |
 | `Core\Mail\Preview::text` | 3.00 | 2.00 | 0.00 | 0.0 |  |  | complexity constant | 01d41bd71dcb |
 | `Core\Mail\Preview::unusedCss` | 3.00 | 2.00 | 0.00 | 0.0 |  |  | complexity constant | 01d41bd71dcb |
-| `Core\Mail\Report::recipients` | 3.00 | 2.00 | 0.00 | 0.0 |  |  | complexity constant | c13646340552 |
+| `Core\Mail\Report::recipients` | 3.00 | 2.00 | 0.00 | 0.0 |  |  | complexity constant | 2ae960c9c252 |
 | `Core\Mail\ReportRecipient::action` | 4.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant | bf21f42e7507 |
 | `Core\Mail\ReportRecipient::address` | 3.00 | 2.00 | 0.00 | 0.0 |  |  | complexity constant | bf21f42e7507 |
 | `Core\Mail\ReportRecipient::diagnostic` | 5.00 | 1.67 | 0.00 | 0.0 |  |  | complexity constant | bf21f42e7507 |
@@ -651,96 +683,96 @@ marked `~`: it is the machine, not the code.
 | `Core\Markdown\Live::push` | 4.00 | 4.00 | 57.16 | 71987.3 |  | +16.000 | complexity constant, calls 4 | 374de41b7aef |
 | `Core\Markdown\Update::done` | 3.00 | 3.00 | 0.00 | 0.0 |  |  | complexity constant, calls 3, allocations 0 | 374de41b7aef |
 | `Core\Markdown\Update::open` | 3.00 | 3.00 | 0.00 | 0.0 |  |  | complexity constant, calls 3, allocations 0 | 374de41b7aef |
-| `Core\Math::abs` | 3.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant, allocations 0 | 3dec83e40615 |
-| `Core\Math::acos` | 4.00 | 2.00 | 0.00 | 0.0 |  |  | complexity constant, allocations 0 | 3dec83e40615 |
-| `Core\Math::acosh` | 3.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant, allocations 0 | 3dec83e40615 |
-| `Core\Math::asin` | 4.00 | 2.00 | 0.00 | 0.0 |  |  | complexity constant, allocations 0 | 3dec83e40615 |
-| `Core\Math::asinh` | 3.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant, allocations 0 | 3dec83e40615 |
-| `Core\Math::atan` | 3.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant, allocations 0 | 3dec83e40615 |
-| `Core\Math::atan2` | 3.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant, allocations 0 | 3dec83e40615 |
-| `Core\Math::atanh` | 3.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant, allocations 0 | 3dec83e40615 |
-| `Core\Math::cbrt` | 3.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant, allocations 0 | 3dec83e40615 |
-| `Core\Math::ceil` | 3.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant, allocations 0 | 3dec83e40615 |
-| `Core\Math::clamp` | 3.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant, allocations 0 | 3dec83e40615 |
-| `Core\Math::cos` | 3.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant, allocations 0 | 3dec83e40615 |
-| `Core\Math::cosh` | 3.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant, allocations 0 | 3dec83e40615 |
-| `Core\Math::divide` | 3.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant, allocations 0 | 3dec83e40615 |
-| `Core\Math::exp` | 3.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant, allocations 0 | 3dec83e40615 |
+| `Core\Math::abs` | 3.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant, allocations 0 | ecc7e118b919 |
+| `Core\Math::acos` | 4.00 | 2.00 | 0.00 | 0.0 |  |  | complexity constant, allocations 0 | ecc7e118b919 |
+| `Core\Math::acosh` | 3.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant, allocations 0 | ecc7e118b919 |
+| `Core\Math::asin` | 4.00 | 2.00 | 0.00 | 0.0 |  |  | complexity constant, allocations 0 | ecc7e118b919 |
+| `Core\Math::asinh` | 3.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant, allocations 0 | ecc7e118b919 |
+| `Core\Math::atan` | 3.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant, allocations 0 | ecc7e118b919 |
+| `Core\Math::atan2` | 3.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant, allocations 0 | ecc7e118b919 |
+| `Core\Math::atanh` | 3.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant, allocations 0 | ecc7e118b919 |
+| `Core\Math::cbrt` | 3.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant, allocations 0 | ecc7e118b919 |
+| `Core\Math::ceil` | 3.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant, allocations 0 | ecc7e118b919 |
+| `Core\Math::clamp` | 3.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant, allocations 0 | ecc7e118b919 |
+| `Core\Math::cos` | 3.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant, allocations 0 | ecc7e118b919 |
+| `Core\Math::cosh` | 3.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant, allocations 0 | ecc7e118b919 |
+| `Core\Math::divide` | 3.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant, allocations 0 | ecc7e118b919 |
+| `Core\Math::exp` | 3.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant, allocations 0 | ecc7e118b919 |
 | `Core\Math::fdiv` | 3.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant, allocations 0 | 374de41b7aef |
-| `Core\Math::floor` | 3.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant, allocations 0 | 3dec83e40615 |
-| `Core\Math::format` | 5.00 | 2.00 | 5.00 | 79.0 |  |  | complexity constant | 3dec83e40615 |
-| `Core\Math::fromBase` | 3.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant, allocations 0 | 3dec83e40615 |
-| `Core\Math::gcd` | 3.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant, allocations 0 | 3dec83e40615 |
-| `Core\Math::hypot` | 3.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant, allocations 0 | 3dec83e40615 |
+| `Core\Math::floor` | 3.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant, allocations 0 | ecc7e118b919 |
+| `Core\Math::format` | 5.00 | 2.00 | 5.00 | 79.0 |  |  | complexity constant | ecc7e118b919 |
+| `Core\Math::fromBase` | 3.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant, allocations 0 | ecc7e118b919 |
+| `Core\Math::gcd` | 3.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant, allocations 0 | ecc7e118b919 |
+| `Core\Math::hypot` | 3.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant, allocations 0 | ecc7e118b919 |
 | `Core\Math::intDiv` | 3.00 | 0.00 | 0.00 | 0.0 |  |  | complexity constant, allocations 0, calls 0 | 374de41b7aef |
-| `Core\Math::isFinite` | 6.00 | 2.00 | 0.00 | 0.0 |  |  | complexity constant, allocations 0 | 3dec83e40615 |
-| `Core\Math::isNan` | 6.00 | 2.00 | 0.00 | 0.0 |  |  | complexity constant, allocations 0 | 3dec83e40615 |
-| `Core\Math::lcm` | 3.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant, allocations 0 | 3dec83e40615 |
-| `Core\Math::log` | 3.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant, allocations 0 | 3dec83e40615 |
-| `Core\Math::max` | 3.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant, allocations 0 | 3dec83e40615 |
-| `Core\Math::min` | 3.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant, allocations 0 | 3dec83e40615 |
+| `Core\Math::isFinite` | 6.00 | 2.00 | 0.00 | 0.0 |  |  | complexity constant, allocations 0 | ecc7e118b919 |
+| `Core\Math::isNan` | 6.00 | 2.00 | 0.00 | 0.0 |  |  | complexity constant, allocations 0 | ecc7e118b919 |
+| `Core\Math::lcm` | 3.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant, allocations 0 | ecc7e118b919 |
+| `Core\Math::log` | 3.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant, allocations 0 | ecc7e118b919 |
+| `Core\Math::max` | 3.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant, allocations 0 | ecc7e118b919 |
+| `Core\Math::min` | 3.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant, allocations 0 | ecc7e118b919 |
 | `Core\Math::mod` | 3.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant, allocations 0 | 374de41b7aef |
-| `Core\Math::quotient` | 3.00 | 0.00 | 0.00 | 0.0 |  |  | complexity constant, allocations 0, calls 0 | 3dec83e40615 |
-| `Core\Math::remainder` | 3.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant, allocations 0 | 3dec83e40615 |
-| `Core\Math::round` | 3.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant, allocations 0 | 3dec83e40615 |
-| `Core\Math::sign` | 3.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant, allocations 0 | 3dec83e40615 |
-| `Core\Math::sin` | 3.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant, allocations 0 | 3dec83e40615 |
-| `Core\Math::sinh` | 3.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant, allocations 0 | 3dec83e40615 |
-| `Core\Math::sqrt` | 4.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant, allocations 0 | 3dec83e40615 |
-| `Core\Math::tan` | 3.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant, allocations 0 | 3dec83e40615 |
-| `Core\Math::tanh` | 3.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant, allocations 0 | 3dec83e40615 |
-| `Core\Math::toBase` | 4.00 | 2.00 | 2.00 | 61.0 |  |  | complexity constant | 3dec83e40615 |
-| `Core\Math::toDegrees` | 3.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant, allocations 0 | 3dec83e40615 |
-| `Core\Math::toRadians` | 3.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant, allocations 0 | 3dec83e40615 |
-| `Core\Math::truncate` | 4.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant, allocations 0 | 3dec83e40615 |
+| `Core\Math::quotient` | 3.00 | 0.00 | 0.00 | 0.0 |  |  | complexity constant, allocations 0, calls 0 | ecc7e118b919 |
+| `Core\Math::remainder` | 3.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant, allocations 0 | ecc7e118b919 |
+| `Core\Math::round` | 3.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant, allocations 0 | ecc7e118b919 |
+| `Core\Math::sign` | 3.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant, allocations 0 | ecc7e118b919 |
+| `Core\Math::sin` | 3.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant, allocations 0 | ecc7e118b919 |
+| `Core\Math::sinh` | 3.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant, allocations 0 | ecc7e118b919 |
+| `Core\Math::sqrt` | 4.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant, allocations 0 | ecc7e118b919 |
+| `Core\Math::tan` | 3.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant, allocations 0 | ecc7e118b919 |
+| `Core\Math::tanh` | 3.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant, allocations 0 | ecc7e118b919 |
+| `Core\Math::toBase` | 4.00 | 2.00 | 2.00 | 61.0 |  |  | complexity constant | ecc7e118b919 |
+| `Core\Math::toDegrees` | 3.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant, allocations 0 | ecc7e118b919 |
+| `Core\Math::toRadians` | 3.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant, allocations 0 | ecc7e118b919 |
+| `Core\Math::truncate` | 4.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant, allocations 0 | ecc7e118b919 |
 | `Core\Metrics::gauge` | 4.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant, allocations 0 | 374de41b7aef |
 | `Core\Metrics::increment` | 5.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant, allocations 0 | bba7fb6c9279 |
 | `Core\Metrics::observe` | 5.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant, allocations 0 | bba7fb6c9279 |
 | `Core\Metrics::setGauge` | 4.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant, allocations 0 | bba7fb6c9279 |
-| `Core\Mime::detect` | 5.00 | 1.00 | 1.00 | 12.0 |  |  | complexity constant, allocations 1, calls 1 | 01d41bd71dcb |
-| `Core\Mime::mediaType` | 3.00 | 2.00 | 1.00 | 57.0 |  |  | complexity constant | 01d41bd71dcb |
-| `Core\Net::bindDatagram` | 5.00 | 2.00 | 2.02 | 168.0 |  |  | complexity constant | 374de41b7aef |
-| `Core\Net::connect` | 7.00 | 4.00 | 5.02 | 449.0 |  |  | complexity constant | 374de41b7aef |
-| `Core\Net::listen` | 5.00 | 2.00 | 2.02 | 168.0 |  |  | complexity constant | 374de41b7aef |
-| `Core\Net\Datagram::close` | 5.00 | 3.00 | 2.02 | 168.0 |  |  | complexity constant | 374de41b7aef |
-| `Core\Net\Datagram::port` | 3.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant, allocations 0 | 374de41b7aef |
-| `Core\Net\Datagram::receive` | 4.00 | 3.00 | 6.00 | 233.0 |  | +16.000 | complexity linear | 374de41b7aef |
-| `Core\Net\Datagram::send` | 3.00 | 1.00 | 1.00 | 17.0 |  |  | complexity linear | 374de41b7aef |
-| `Core\Net\Datagram\Message::host` | 5.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant | 374de41b7aef |
-| `Core\Net\Datagram\Message::payload` | 5.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant | 374de41b7aef |
-| `Core\Net\Datagram\Message::port` | 3.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant, allocations 0 | 374de41b7aef |
-| `Core\Net\Listener::accept` | 11.00 | 8.00 | 10.02 | 898.0 |  |  | complexity constant | 374de41b7aef |
-| `Core\Net\Listener::close` | 5.00 | 3.00 | 2.02 | 168.0 |  |  | complexity constant | 374de41b7aef |
-| `Core\Net\Listener::port` | 3.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant, allocations 0 | 374de41b7aef |
-| `Core\Net\Stream::close` | 7.00 | 6.00 | 5.02 | 449.0 |  |  | complexity constant | 374de41b7aef |
-| `Core\Net\Stream::read` | 4.00 | 2.00 | 1.00 | 64.0 |  | +8.000 | complexity linear | 374de41b7aef |
-| `Core\Net\Stream::write` | 4.00 | 1.00 | 0.00 | 0.0 |  |  | complexity linear | 374de41b7aef |
-| `Core\ObjectMap::clear` | 5.00 | 3.00 | 10.00 | 746.0 |  |  | complexity linear | c64711704cd9 |
-| `Core\ObjectMap::count` | 3.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant, allocations 0 | c64711704cd9 |
-| `Core\ObjectMap::get` | 3.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant, allocations 0 | c64711704cd9 |
-| `Core\ObjectMap::has` | 3.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant, allocations 0 | c64711704cd9 |
-| `Core\ObjectMap::isEmpty` | 3.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant, allocations 0 | c64711704cd9 |
-| `Core\ObjectMap::keys` | 4.00 | 1.00 | 2.00 | 176.0 |  |  | complexity linear | c64711704cd9 |
-| `Core\ObjectMap::remove` | 4.00 | 2.00 | 0.00 | 0.0 |  |  | complexity constant, allocations 0 | c64711704cd9 |
-| `Core\ObjectMap::set` | 4.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant, allocations 0, calls 1 | c64711704cd9 |
-| `Core\ObjectMap::values` | 4.00 | 1.00 | 2.00 | 176.0 |  |  | complexity linear | c64711704cd9 |
-| `Core\ObjectSet::add` | 4.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant | 2cfa618bdd63 |
-| `Core\ObjectSet::clear` | 5.00 | 2.00 | 5.00 | 373.0 |  |  | complexity linear | 2cfa618bdd63 |
-| `Core\ObjectSet::count` | 3.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant, allocations 0 | 2cfa618bdd63 |
+| `Core\Mime::detect` | 5.00 | 1.00 | 1.00 | 12.0 |  |  | complexity constant, allocations 1, calls 1 | ecc7e118b919 |
+| `Core\Mime::mediaType` | 3.00 | 2.00 | 1.00 | 57.0 |  |  | complexity constant | ecc7e118b919 |
+| `Core\Net::bindDatagram` | 5.00 | 2.00 | 2.02 | 184.0 |  | +16.000 | complexity constant | ecc7e118b919 |
+| `Core\Net::connect` | 7.00 | 4.00 | 5.02 | 481.0 |  | +32.000 | complexity constant | ecc7e118b919 |
+| `Core\Net::listen` | 5.00 | 2.00 | 2.02 | 184.0 |  | +16.000 | complexity constant | ecc7e118b919 |
+| `Core\Net\Datagram::close` | 5.00 | 3.00 | 2.02 | 184.0 |  | +16.000 | complexity constant | ecc7e118b919 |
+| `Core\Net\Datagram::port` | 3.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant, allocations 0 | ecc7e118b919 |
+| `Core\Net\Datagram::receive` | 4.00 | 3.00 | 6.00 | 248.5 |  | +15.500 | complexity linear | ecc7e118b919 |
+| `Core\Net\Datagram::send` | 3.00 | 1.00 | 1.00 | 17.0 |  |  | complexity linear | ecc7e118b919 |
+| `Core\Net\Datagram\Message::host` | 5.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant | ecc7e118b919 |
+| `Core\Net\Datagram\Message::payload` | 5.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant | ecc7e118b919 |
+| `Core\Net\Datagram\Message::port` | 3.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant, allocations 0 | ecc7e118b919 |
+| `Core\Net\Listener::accept` | 11.00 | 8.00 | 10.02 | 962.0 |  | +64.000 | complexity constant | ecc7e118b919 |
+| `Core\Net\Listener::close` | 5.00 | 3.00 | 2.02 | 184.0 |  | +16.000 | complexity constant | ecc7e118b919 |
+| `Core\Net\Listener::port` | 3.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant, allocations 0 | ecc7e118b919 |
+| `Core\Net\Stream::close` | 7.00 | 6.00 | 5.02 | 481.0 |  | +32.000 | complexity constant | ecc7e118b919 |
+| `Core\Net\Stream::read` | 4.00 | 2.00 | 1.00 | 64.0 |  |  | complexity linear | ecc7e118b919 |
+| `Core\Net\Stream::write` | 4.00 | 1.00 | 0.00 | 0.0 |  |  | complexity linear | ecc7e118b919 |
+| `Core\ObjectMap::clear` | 5.00 | 3.00 | 10.00 | 778.0 |  | +32.000 | complexity linear | ecc7e118b919 |
+| `Core\ObjectMap::count` | 3.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant, allocations 0 | ecc7e118b919 |
+| `Core\ObjectMap::get` | 3.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant, allocations 0 | ecc7e118b919 |
+| `Core\ObjectMap::has` | 3.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant, allocations 0 | ecc7e118b919 |
+| `Core\ObjectMap::isEmpty` | 3.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant, allocations 0 | ecc7e118b919 |
+| `Core\ObjectMap::keys` | 4.00 | 1.00 | 2.00 | 192.0 |  | +16.000 | complexity linear | ecc7e118b919 |
+| `Core\ObjectMap::remove` | 4.00 | 2.00 | 0.00 | 0.0 |  |  | complexity constant, allocations 0 | ecc7e118b919 |
+| `Core\ObjectMap::set` | 4.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant, allocations 0, calls 1 | ecc7e118b919 |
+| `Core\ObjectMap::values` | 4.00 | 1.00 | 2.00 | 192.0 |  | +16.000 | complexity linear | ecc7e118b919 |
+| `Core\ObjectSet::add` | 4.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant | ecc7e118b919 |
+| `Core\ObjectSet::clear` | 5.00 | 2.00 | 5.00 | 389.0 |  | +16.000 | complexity linear | ecc7e118b919 |
+| `Core\ObjectSet::count` | 3.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant, allocations 0 | ecc7e118b919 |
 | `Core\ObjectSet::diff` | 5.00 | 2.00 | 6.00 | 437.0 |  |  | complexity linear | c64711704cd9 |
-| `Core\ObjectSet::difference` | 5.00 | 2.00 | 6.00 | 437.0 |  |  | complexity linear | 2cfa618bdd63 |
-| `Core\ObjectSet::has` | 6.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant, allocations 0 | 2cfa618bdd63 |
+| `Core\ObjectSet::difference` | 5.00 | 2.00 | 6.00 | 469.0 |  | +32.000 | complexity linear | ecc7e118b919 |
+| `Core\ObjectSet::has` | 6.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant, allocations 0 | ecc7e118b919 |
 | `Core\ObjectSet::intersect` | 5.00 | 2.00 | 6.00 | 437.0 |  |  | complexity linear | c64711704cd9 |
-| `Core\ObjectSet::intersection` | 5.00 | 2.00 | 6.00 | 437.0 |  |  | complexity linear | 2cfa618bdd63 |
-| `Core\ObjectSet::isEmpty` | 6.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant, allocations 0 | 2cfa618bdd63 |
-| `Core\ObjectSet::remove` | 6.00 | 3.00 | 1.00 | 65.0 |  |  | complexity constant | 2cfa618bdd63 |
-| `Core\ObjectSet::union` | 5.00 | 2.00 | 10.00 | 832.0 |  |  | complexity linear | 2cfa618bdd63 |
+| `Core\ObjectSet::intersection` | 5.00 | 2.00 | 6.00 | 469.0 |  | +32.000 | complexity linear | ecc7e118b919 |
+| `Core\ObjectSet::isEmpty` | 6.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant, allocations 0 | ecc7e118b919 |
+| `Core\ObjectSet::remove` | 6.00 | 3.00 | 1.00 | 65.0 |  |  | complexity constant | ecc7e118b919 |
+| `Core\ObjectSet::union` | 5.00 | 2.00 | 10.00 | 864.0 |  | +32.000 | complexity linear | ecc7e118b919 |
 | `Core\Os::cpuCount` | 3.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant, calls 1, allocations 0, statements 3 | 374de41b7aef |
 | `Core\Os::hostname` | 3.00 | 2.00 | 3.00 | 84.0 |  | +8.000 | complexity constant | 374de41b7aef |
 | `Core\Os::loadAverage` | 5.00 | 1.00 | 15.00 | 1767.0 |  | +41.000 | complexity constant | 374de41b7aef |
 | `Core\Os::pid` | 5.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant, calls 1 | 374de41b7aef |
 | `Core\Os::residentBytes` | 5.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant, calls 1 | 374de41b7aef |
-| `Core\Out::capture` | 4.00 | 3.00 | 9.00 | 389.0 |  |  | complexity linear | 15135fb510fa |
+| `Core\Out::capture` | 4.00 | 3.00 | 9.00 | 421.0 |  |  | complexity linear | ecc7e118b919 |
 | `Core\Passkey::credentialId` | 4.00 | 2.00 | 22.00 | 1870.0 |  |  | complexity linear | 374de41b7aef |
 | `Core\Passkey::registerOptions` | 6.00 | 2.00 | 59.00 | 6069.1 |  |  | complexity linear | 374de41b7aef |
 | `Core\Passkey::signInOptions` | 6.00 | 2.00 | 28.00 | 1624.7 |  |  | complexity linear | 374de41b7aef |
@@ -771,485 +803,524 @@ marked `~`: it is the machine, not the code.
 | `Core\Path::thisDirectory` | 3.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant | cf96a1d6f0ec |
 | `Core\Path::thisFile` | 3.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant | cf96a1d6f0ec |
 | `Core\Path::withExtension` | 3.00 | 2.00 | 9.00 | 368.0 |  |  | complexity linear | cf96a1d6f0ec |
-| `Core\Process::run` | 4.00 | 3.00 | 85.50 | 44159.0 |  | +16.000 | complexity constant, calls 3 | 1635d6a81a49 |
-| `Core\Process::spawn` | 9.00 | 6.00 | 92.53 | 45290.0 |  | +32.000 | complexity constant, calls 6 | 1635d6a81a49 |
-| `Core\Process\Handle::kill` | 5.00 | 4.00 | 87.03 | 45507.0 |  | +32.000 | complexity constant, calls 4 | 1635d6a81a49 |
-| `Core\Process\Handle::readStderr` | 7.00 | 3.00 | 6.00 | 337.0 |  |  | complexity constant, calls 3 | 1635d6a81a49 |
-| `Core\Process\Handle::readStdout` | 7.00 | 3.00 | 6.00 | 337.0 |  |  | complexity constant, calls 3 | 1635d6a81a49 |
-| `Core\Process\Handle::wait` | 4.00 | 4.00 | 86.03 | 45060.0 |  | +32.000 | complexity constant, calls 4 | 1635d6a81a49 |
-| `Core\Process\Handle::writeStdin` | 5.00 | 2.00 | 3.00 | 155.5 |  |  | complexity linear, calls 2 | 1635d6a81a49 |
-| `Core\Process\Result::exitCode` | 3.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant, allocations 0, calls 1 | 1635d6a81a49 |
-| `Core\Process\Result::stderr` | 3.00 | 2.00 | 0.00 | 0.0 |  |  | complexity constant, allocations 0, calls 2 | 1635d6a81a49 |
-| `Core\Process\Result::stdout` | 3.00 | 2.00 | 0.00 | 0.0 |  |  | complexity constant, allocations 0, calls 2 | 1635d6a81a49 |
+| `Core\Process::run` | 4.00 | 3.00 | 85.50 | 42117.0 |  |  | complexity constant, calls 3 | ecc7e118b919 |
+| `Core\Process::spawn` | 9.00 | 6.00 | 92.53 | 43552.0 |  |  | complexity constant, calls 6 | ecc7e118b919 |
+| `Core\Process\Handle::kill` | 5.00 | 4.00 | 87.03 | 43753.0 |  |  | complexity constant, calls 4 | ecc7e118b919 |
+| `Core\Process\Handle::readStderr` | 7.00 | 3.00 | 6.00 | 353.0 |  |  | complexity constant, calls 3 | ecc7e118b919 |
+| `Core\Process\Handle::readStdout` | 7.00 | 3.00 | 6.00 | 353.0 |  |  | complexity constant, calls 3 | ecc7e118b919 |
+| `Core\Process\Handle::wait` | 4.00 | 4.00 | 86.03 | 43306.0 |  |  | complexity constant, calls 4 | ecc7e118b919 |
+| `Core\Process\Handle::writeStdin` | 5.00 | 2.00 | 3.00 | 163.5 |  |  | complexity linear, calls 2 | ecc7e118b919 |
+| `Core\Process\Result::exitCode` | 3.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant, allocations 0, calls 1 | ecc7e118b919 |
+| `Core\Process\Result::stderr` | 3.00 | 2.00 | 0.00 | 0.0 |  |  | complexity constant, allocations 0, calls 2 | ecc7e118b919 |
+| `Core\Process\Result::stdout` | 3.00 | 2.00 | 0.00 | 0.0 |  |  | complexity constant, allocations 0, calls 2 | ecc7e118b919 |
+| `Core\Program::classes` | 3.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant, calls 1, allocations 0 | a4f9e22f3067 |
 | `Core\Program::constructors` | 6.00 | 3.00 | 9.00 | 656.0 |  | +16.000 | complexity constant, calls 3 | 374de41b7aef |
 | `Core\Program::id` | 3.00 | 2.00 | 2.00 | 176.0 |  | +8.000 | complexity constant | 374de41b7aef |
 | `Core\Program::implementing` | 3.00 | 1.00 | 5.00 | 272.0 |  | +16.000 | complexity constant, calls 1 | 374de41b7aef |
 | `Core\Program::implementingWith` | 9.00 | 3.00 | 10.00 | 560.0 |  | +16.000 | complexity constant, calls 3 | 374de41b7aef |
-| `Core\Queue::cancel` | 4.00 | 1.00 | 15.00 | 717.5 |  |  | complexity constant, calls 1 | 1635d6a81a49 |
-| `Core\Queue::delete` | 4.00 | 1.00 | 34.00 | 1566.5 |  |  | complexity constant, calls 1 | 1635d6a81a49 |
-| `Core\Queue::purge` | 3.00 | 1.00 | 17.00 | 1474.0 |  |  | complexity constant, calls 1 | 1635d6a81a49 |
-| `Core\Queue::push` | 4.00 | 1.00 | 40.00 | 3261.1 |  | +16.000 | complexity constant, calls 1 | 1635d6a81a49 |
-| `Core\Queue::stats` | 3.00 | 2.00 | 15.00 | 1229.0 |  | +16.000 | complexity linear, calls 2 | 1635d6a81a49 |
-| `Core\Queue::status` | 4.00 | 1.00 | 18.00 | 1041.0 |  |  | complexity constant, calls 1 | 1635d6a81a49 |
-| `Core\Queue\Id::format` | 3.00 | 2.00 | 8.00 | 237.8 |  |  | complexity constant | 1635d6a81a49 |
-| `Core\Queue\Id::parse` | 4.00 | 1.00 | 6.00 | 290.6 |  | +16.000 | complexity constant | 1635d6a81a49 |
-| `Core\Queue\Id::toString` | 3.00 | 2.00 | 8.00 | 237.8 |  |  | complexity constant | 1635d6a81a49 |
-| `Core\Queue\Id::tryParse` | 7.00 | 1.00 | 4.05 | 247.7 |  | +9.750 | complexity constant | 1635d6a81a49 |
-| `Core\Queue\Stats::attempts` | 3.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant, allocations 0, calls 1 | 1635d6a81a49 |
-| `Core\Queue\Stats::claimed` | 3.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant, allocations 0, calls 1 | 1635d6a81a49 |
-| `Core\Queue\Stats::deadAttempts` | 3.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant, allocations 0, calls 1 | 1635d6a81a49 |
-| `Core\Queue\Stats::deadLettered` | 3.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant, allocations 0, calls 1 | 1635d6a81a49 |
-| `Core\Queue\Stats::nonTransactional` | 3.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant, allocations 0, calls 1 | 1635d6a81a49 |
-| `Core\Queue\Stats::pending` | 3.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant, allocations 0, calls 1 | 1635d6a81a49 |
-| `Core\Random::bytes` | 5.00 | 1.00 | 1.00 | 64.0 |  | +8.000 | complexity linear, calls 1, allocations 1 | 374de41b7aef |
-| `Core\Random::float` | 3.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant, calls 1, allocations 0 | 374de41b7aef |
-| `Core\Random::int` | 3.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant, calls 1, allocations 0 | 374de41b7aef |
-| `Core\Random::pick` | 4.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant, calls 1, allocations 0 | 374de41b7aef |
-| `Core\Random::sample` | 4.00 | 1.00 | 4.00 | 252.0 |  | +16.000 | complexity linear | 374de41b7aef |
-| `Core\Random::shuffle` | 4.00 | 1.00 | 3.00 | 208.0 |  | +16.000 | complexity linear | 374de41b7aef |
-| `Core\Random::token` | 5.00 | 1.00 | 1.00 | 112.0 |  | +8.000 | complexity linear, calls 1, allocations 1 | 374de41b7aef |
-| `Core\Random\Seeded::bytes` | 5.00 | 1.00 | 1.00 | 64.0 |  | +8.000 | complexity linear, calls 1, allocations 1 | 374de41b7aef |
-| `Core\Random\Seeded::float` | 3.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant, calls 1, allocations 0 | 374de41b7aef |
-| `Core\Random\Seeded::int` | 3.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant, calls 1, allocations 0 | 374de41b7aef |
-| `Core\Random\Seeded::pick` | 4.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant, calls 1, allocations 0 | 374de41b7aef |
-| `Core\Random\Seeded::sample` | 4.00 | 1.00 | 4.00 | 252.0 |  | +16.000 | complexity linear | 374de41b7aef |
-| `Core\Random\Seeded::shuffle` | 4.00 | 1.00 | 5.00 | 400.0 |  | +16.000 | complexity linear | 374de41b7aef |
-| `Core\Random\Seeded::token` | 5.00 | 1.00 | 1.00 | 60.0 |  | +8.000 | complexity linear, calls 1, allocations 1 | 374de41b7aef |
-| `Core\RateLimit::consumeLocally` | 4.00 | 2.00 | 10.00 | 246.5 |  |  | complexity constant | bba7fb6c9279 |
+| `Core\Program\FoundClass::create` | 5.00 | 3.00 | 1.00 | 48.0 |  |  | complexity constant, allocations 1 | a4f9e22f3067 |
+| `Core\Queue::cancel` | 4.00 | 1.00 | 16.00 | 1173.5 |  |  | complexity constant, calls 1 | e6ca5488f5c4 |
+| `Core\Queue::delete` | 4.00 | 1.00 | 19.00 | 914.5 |  |  | complexity constant, calls 1 | e6ca5488f5c4 |
+| `Core\Queue::jobs` | 3.00 | 2.00 | 30.00 | 2526.0 |  | -24.000 | complexity linear, calls 2 | e6ca5488f5c4 |
+| `Core\Queue::purge` | 3.00 | 1.00 | 18.00 | 1930.0 |  |  | complexity constant, calls 1 | e6ca5488f5c4 |
+| `Core\Queue::push` | 4.00 | 1.00 | 40.00 | 3838.1 |  | -16.000 | complexity constant, calls 1 | e6ca5488f5c4 |
+| `Core\Queue::retry` | 4.00 | 1.00 | 22.00 | 1077.5 |  |  | complexity constant, calls 1 | e6ca5488f5c4 |
+| `Core\Queue::stats` | 3.00 | 2.00 | 17.00 | 1877.0 |  |  | complexity linear, calls 2 | e6ca5488f5c4 |
+| `Core\Queue::status` | 4.00 | 2.00 | 24.00 | 2284.0 |  | -16.000 | complexity linear, calls 2 | e6ca5488f5c4 |
+| `Core\Queue\AttemptError::errorClass` | 3.00 | 2.00 | 0.00 | 0.0 |  |  | complexity constant, allocations 0, calls 2 | e6ca5488f5c4 |
+| `Core\Queue\AttemptError::message` | 3.00 | 2.00 | 0.00 | 0.0 |  |  | complexity constant, allocations 0, calls 2 | e6ca5488f5c4 |
+| `Core\Queue\AttemptError::retryAfter` | 3.00 | 2.00 | 0.00 | 0.0 |  |  | complexity constant, allocations 0, calls 2 | e6ca5488f5c4 |
+| `Core\Queue\AttemptError::startedAt` | 3.00 | 2.00 | 0.00 | 0.0 |  |  | complexity constant, allocations 0, calls 2 | e6ca5488f5c4 |
+| `Core\Queue\Id::format` | 3.00 | 2.00 | 8.00 | 237.8 |  |  | complexity constant | e6ca5488f5c4 |
+| `Core\Queue\Id::parse` | 4.00 | 1.00 | 6.00 | 274.6 |  | -16.000 | complexity constant | e6ca5488f5c4 |
+| `Core\Queue\Id::toString` | 3.00 | 2.00 | 8.00 | 237.8 |  |  | complexity constant | e6ca5488f5c4 |
+| `Core\Queue\Id::tryParse` | 7.00 | 1.00 | 4.05 | 238.0 |  | -9.750 | complexity constant | e6ca5488f5c4 |
+| `Core\Queue\JobStatus::attempts` | 3.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant, allocations 0, calls 1 | e6ca5488f5c4 |
+| `Core\Queue\JobStatus::failedAt` | 3.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant, allocations 0, calls 1 | e6ca5488f5c4 |
+| `Core\Queue\JobStatus::id` | 3.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant, allocations 0, calls 1 | e6ca5488f5c4 |
+| `Core\Queue\JobStatus::lastError` | 3.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant, allocations 0, calls 1 | e6ca5488f5c4 |
+| `Core\Queue\JobStatus::maximumAttempts` | 3.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant, allocations 0, calls 1 | e6ca5488f5c4 |
+| `Core\Queue\JobStatus::nextRunAt` | 3.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant, allocations 0, calls 1 | e6ca5488f5c4 |
+| `Core\Queue\JobStatus::state` | 3.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant, allocations 0, calls 1 | e6ca5488f5c4 |
+| `Core\Queue\Stats::attempts` | 3.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant, allocations 0, calls 1 | e6ca5488f5c4 |
+| `Core\Queue\Stats::claimed` | 3.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant, allocations 0, calls 1 | e6ca5488f5c4 |
+| `Core\Queue\Stats::deadAttempts` | 3.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant, allocations 0, calls 1 | e6ca5488f5c4 |
+| `Core\Queue\Stats::deadLettered` | 3.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant, allocations 0, calls 1 | e6ca5488f5c4 |
+| `Core\Queue\Stats::nonTransactional` | 3.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant, allocations 0, calls 1 | e6ca5488f5c4 |
+| `Core\Queue\Stats::pending` | 3.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant, allocations 0, calls 1 | e6ca5488f5c4 |
+| `Core\Random::bytes` | 5.00 | 1.00 | 1.00 | 64.0 |  |  | complexity linear, calls 1, allocations 1 | ecc7e118b919 |
+| `Core\Random::float` | 3.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant, calls 1, allocations 0 | ecc7e118b919 |
+| `Core\Random::int` | 3.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant, calls 1, allocations 0 | ecc7e118b919 |
+| `Core\Random::pick` | 4.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant, calls 1, allocations 0 | ecc7e118b919 |
+| `Core\Random::sample` | 4.00 | 1.00 | 4.00 | 268.0 |  | +16.000 | complexity linear | ecc7e118b919 |
+| `Core\Random::shuffle` | 4.00 | 1.00 | 3.00 | 224.0 |  | +16.000 | complexity linear | ecc7e118b919 |
+| `Core\Random::token` | 5.00 | 1.00 | 1.00 | 112.0 |  |  | complexity linear, calls 1, allocations 1 | ecc7e118b919 |
+| `Core\Random\Seeded::bytes` | 5.00 | 1.00 | 1.00 | 64.0 |  |  | complexity linear, calls 1, allocations 1 | ecc7e118b919 |
+| `Core\Random\Seeded::float` | 3.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant, calls 1, allocations 0 | ecc7e118b919 |
+| `Core\Random\Seeded::int` | 3.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant, calls 1, allocations 0 | ecc7e118b919 |
+| `Core\Random\Seeded::pick` | 4.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant, calls 1, allocations 0 | ecc7e118b919 |
+| `Core\Random\Seeded::sample` | 4.00 | 1.00 | 4.00 | 268.0 |  | +16.000 | complexity linear | ecc7e118b919 |
+| `Core\Random\Seeded::shuffle` | 4.00 | 1.00 | 5.00 | 416.0 |  | +16.000 | complexity linear | ecc7e118b919 |
+| `Core\Random\Seeded::token` | 5.00 | 1.00 | 1.00 | 60.0 |  |  | complexity linear, calls 1, allocations 1 | ecc7e118b919 |
+| `Core\RateLimit::consumeLocally` | 4.00 | 2.00 | 10.00 | 262.2 |  | -0.218 | complexity constant | ecc7e118b919 |
 | `Core\RateLimit::shed` | 4.00 | 2.00 | 10.00 | 246.9 |  | -0.250 | complexity constant | 374de41b7aef |
 | `Core\RateLimit\Decision::allowed` | 6.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant, allocations 0 | 374de41b7aef |
-| `Core\RateLimit\Decision::isAllowed` | 6.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant, allocations 0 | bba7fb6c9279 |
-| `Core\RateLimit\Decision::limit` | 4.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant, allocations 0 | bba7fb6c9279 |
-| `Core\RateLimit\Decision::remaining` | 4.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant, allocations 0 | bba7fb6c9279 |
-| `Core\RateLimit\Decision::retryAfter` | 6.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant, allocations 0 | bba7fb6c9279 |
-| `Core\Reflect::forClass` | 6.00 | 3.00 | 0.00 | 0.0 | -13.500 | -1109.000 | complexity constant | 8d6449c72ac4 |
-| `Core\Reflect::forObject` | 4.00 | 3.00 | 0.00 | 0.0 | -9.500 | -831.000 | complexity constant | 8d6449c72ac4 |
-| `Core\Reflect::steps` | 3.00 | 2.00 | 9.00 | 747.0 |  | +64.000 | complexity linear, calls 2 | 8d6449c72ac4 |
-| `Core\Reflect::typeOf` | 6.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant, allocations 0 | 8d6449c72ac4 |
-| `Core\Reflect\AttributeInfo::field` | 6.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant | 8d6449c72ac4 |
-| `Core\Reflect\AttributeInfo::fields` | 4.00 | 2.00 | 0.00 | 0.0 |  |  | complexity constant | 8d6449c72ac4 |
-| `Core\Reflect\AttributeInfo::name` | 4.00 | 2.00 | 0.00 | 0.0 |  |  | complexity constant | 8d6449c72ac4 |
-| `Core\Reflect\AttributeInfo::parameter` | 4.00 | 2.00 | 0.00 | 0.0 |  |  | complexity constant | 8d6449c72ac4 |
-| `Core\Reflect\AttributeInfo::target` | 4.00 | 2.00 | 0.00 | 0.0 |  |  | complexity constant | 8d6449c72ac4 |
-| `Core\Reflect\ClassInfo::attributes` | 3.00 | 2.00 | 0.00 | 0.0 |  |  | complexity constant, allocations 0 | 8d6449c72ac4 |
-| `Core\Reflect\ClassInfo::call` | 4.00 | 1.00 | 2.00 | 176.0 |  |  | complexity constant | 8d6449c72ac4 |
-| `Core\Reflect\ClassInfo::constant` | 3.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant, allocations 0 | 8d6449c72ac4 |
-| `Core\Reflect\ClassInfo::constants` | 3.00 | 2.00 | 0.00 | 0.0 |  |  | complexity constant, allocations 0 | 8d6449c72ac4 |
-| `Core\Reflect\ClassInfo::construct` | 6.00 | 1.00 | 3.00 | 240.0 |  |  | complexity constant | 8d6449c72ac4 |
-| `Core\Reflect\ClassInfo::get` | 3.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant, allocations 0 | 8d6449c72ac4 |
-| `Core\Reflect\ClassInfo::hasMethod` | 5.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant, allocations 0 | 8d6449c72ac4 |
-| `Core\Reflect\ClassInfo::hasProperty` | 5.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant, allocations 0 | 8d6449c72ac4 |
-| `Core\Reflect\ClassInfo::methods` | 5.00 | 2.00 | 0.00 | 0.0 |  |  | complexity constant | 8d6449c72ac4 |
-| `Core\Reflect\ClassInfo::name` | 6.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant, allocations 0 | 8d6449c72ac4 |
-| `Core\Reflect\ClassInfo::parent` | 6.00 | 1.00 | 1.00 | 52.5 |  |  | complexity constant, calls 1, allocations 1 | 8d6449c72ac4 |
-| `Core\Reflect\ClassInfo::properties` | 6.00 | 2.00 | 0.00 | 0.0 |  |  | complexity constant, allocations 0 | 8d6449c72ac4 |
-| `Core\Reflect\ClassInfo::readableProperties` | 6.00 | 1.00 | 4.00 | 281.0 |  |  | complexity constant | 8d6449c72ac4 |
-| `Core\Reflect\ClassInfo::set` | 4.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant | 8d6449c72ac4 |
-| `Core\Reflect\ConstantInfo::hasValue` | 5.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant, allocations 0 | 8d6449c72ac4 |
-| `Core\Reflect\ConstantInfo::isPublic` | 5.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant, allocations 0 | 8d6449c72ac4 |
-| `Core\Reflect\ConstantInfo::name` | 3.00 | 2.00 | 0.00 | 0.0 |  |  | complexity constant, allocations 0 | 8d6449c72ac4 |
-| `Core\Reflect\EnumInfo::cases` | 4.00 | 2.00 | 0.00 | 0.0 |  |  | complexity constant, allocations 0 | 8d6449c72ac4 |
-| `Core\Reflect\EnumInfo::isUnsigned` | 6.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant, allocations 0 | 8d6449c72ac4 |
-| `Core\Reflect\EnumInfo::name` | 4.00 | 2.00 | 0.00 | 0.0 |  |  | complexity constant, allocations 0 | 8d6449c72ac4 |
-| `Core\Reflect\EnumInfo::of` | 7.00 | 3.00 | 0.00 | 0.0 | -8.000 | -615.000 | complexity constant | 8d6449c72ac4 |
-| `Core\Reflect\EnumInfo::valueOf` | 4.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant, allocations 0 | 8d6449c72ac4 |
-| `Core\Reflect\MethodInfo::isPublic` | 5.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant, allocations 0 | 8d6449c72ac4 |
-| `Core\Reflect\MethodInfo::name` | 3.00 | 2.00 | 0.00 | 0.0 |  |  | complexity constant, allocations 0 | 8d6449c72ac4 |
-| `Core\Reflect\MethodInfo::parameterCount` | 3.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant, allocations 0 | 8d6449c72ac4 |
-| `Core\Reflect\MethodInfo::parameters` | 3.00 | 2.00 | 0.00 | 0.0 |  |  | complexity constant, allocations 0 | 8d6449c72ac4 |
-| `Core\Reflect\ParameterInfo::name` | 3.00 | 2.00 | 0.00 | 0.0 |  |  | complexity constant, allocations 0 | 8d6449c72ac4 |
-| `Core\Reflect\ParameterInfo::type` | 3.00 | 2.00 | 0.00 | 0.0 |  |  | complexity constant, allocations 0 | 8d6449c72ac4 |
-| `Core\Reflect\PropertyInfo::isLateInit` | 5.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant, allocations 0 | 8d6449c72ac4 |
-| `Core\Reflect\PropertyInfo::isPublic` | 5.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant, allocations 0 | 8d6449c72ac4 |
-| `Core\Reflect\PropertyInfo::isReadonly` | 5.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant, allocations 0 | 8d6449c72ac4 |
-| `Core\Reflect\PropertyInfo::name` | 3.00 | 2.00 | 0.00 | 0.0 |  |  | complexity constant, allocations 0 | 8d6449c72ac4 |
-| `Core\Reflect\PropertyInfo::type` | 3.00 | 2.00 | 0.00 | 0.0 |  |  | complexity constant, allocations 0 | 8d6449c72ac4 |
-| `Core\Regex::compile` | 5.00 | 1.00 | 2.00 | 122.5 |  | +8.000 | complexity linear | 374de41b7aef |
-| `Core\Regex::match` | 4.00 | 2.00 | 8.00 | 494.0 |  | +32.000 | complexity linear | 374de41b7aef |
-| `Core\Regex::matchAll` | 4.00 | 2.00 | 16.50 | 1039.5 | -1.500 | +6.500 | complexity linear | 374de41b7aef |
-| `Core\Regex::matches` | 5.00 | 1.00 | 0.00 | 0.0 |  |  | complexity linear, allocations 0 | 374de41b7aef |
-| `Core\Regex::quote` | 4.00 | 2.00 | 2.00 | 61.0 |  | +8.000 | complexity linear | 374de41b7aef |
-| `Core\Regex::replace` | 4.00 | 2.00 | 5.50 | 386.0 |  | +4.000 | complexity linear | 374de41b7aef |
-| `Core\Regex::replaceWith` | 4.00 | 2.00 | 3.00 | 144.0 |  |  | complexity linear | 374de41b7aef |
-| `Core\Regex::split` | 4.00 | 2.00 | 4.00 | 284.0 |  | +32.000 | complexity linear | 374de41b7aef |
-| `Core\Regex\Match::group` | 4.00 | 2.00 | 0.00 | 0.0 |  |  | complexity constant | 374de41b7aef |
-| `Core\Regex\Match::groups` | 4.00 | 2.00 | 0.00 | 0.0 |  |  | complexity constant | 374de41b7aef |
-| `Core\Regex\Match::offset` | 3.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant | 374de41b7aef |
-| `Core\Regex\Match::text` | 4.00 | 2.00 | 0.00 | 0.0 |  |  | complexity constant | 374de41b7aef |
-| `Core\Request::body` | 6.00 | 1.00 | 1.00 | 144.0 |  |  | complexity linear, allocations 1, calls 1 | 06dd62dd3f32 |
-| `Core\Request::bodyStream` | 5.00 | 7.00 | 2.00 | 238.0 |  |  | complexity linear, allocations 2 | 06dd62dd3f32 |
-| `Core\Request::bytes` | 4.00 | 2.00 | 1.00 | 158.0 |  |  | complexity linear, allocations 1 | 06dd62dd3f32 |
-| `Core\Request::clientIp` | 4.00 | 2.00 | 3.00 | 83.0 |  |  | complexity constant | 06dd62dd3f32 |
-| `Core\Request::cookie` | 4.00 | 2.00 | 1.00 | 57.0 |  |  | complexity constant | 06dd62dd3f32 |
-| `Core\Request::files` | 15.00 | 28.00 | 50.00 | 2996.0 |  |  | complexity linear | 06dd62dd3f32 |
-| `Core\Request::formField` | 4.00 | 2.00 | 1.00 | 33.0 |  |  | complexity constant, calls 2 | 06dd62dd3f32 |
-| `Core\Request::formFields` | 4.00 | 2.00 | 1.66 | 90.8 |  |  | complexity constant, calls 2 | 06dd62dd3f32 |
-| `Core\Request::formFieldsAs` | 4.00 | 2.00 | 3.00 | 145.0 |  |  | complexity linear, calls 2 | 06dd62dd3f32 |
-| `Core\Request::header` | 4.00 | 2.00 | 2.00 | 87.0 |  |  | complexity constant | 06dd62dd3f32 |
-| `Core\Request::headers` | 4.00 | 2.00 | 62.00 | 4320.0 |  |  | complexity linear | 06dd62dd3f32 |
-| `Core\Request::host` | 4.00 | 2.00 | 3.00 | 101.0 |  |  | complexity constant | 06dd62dd3f32 |
-| `Core\Request::isHead` | 5.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant, allocations 0 | 15135fb510fa |
-| `Core\Request::json` | 4.00 | 2.00 | 47.00 | 3545.0 |  |  | complexity linear | 06dd62dd3f32 |
-| `Core\Request::jsonAs` | 15.00 | 2.00 | 16.00 | 1896.0 |  |  | complexity linear, allocations 16 | 06dd62dd3f32 |
-| `Core\Request::method` | 5.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant, allocations 0 | 15135fb510fa |
-| `Core\Request::mount` | 4.00 | 3.00 | 5.00 | 345.0 |  |  | complexity constant | 06dd62dd3f32 |
-| `Core\Request::path` | 4.00 | 2.00 | 1.00 | 70.0 |  |  | complexity constant, allocations 1, calls 2 | 15135fb510fa |
+| `Core\RateLimit\Decision::isAllowed` | 6.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant, allocations 0 | ecc7e118b919 |
+| `Core\RateLimit\Decision::limit` | 4.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant, allocations 0 | ecc7e118b919 |
+| `Core\RateLimit\Decision::remaining` | 4.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant, allocations 0 | ecc7e118b919 |
+| `Core\RateLimit\Decision::retryAfter` | 6.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant, allocations 0 | ecc7e118b919 |
+| `Core\Reflect::forClass` | 6.00 | 3.00 | 0.00 | 0.0 |  |  | complexity constant | ecc7e118b919 |
+| `Core\Reflect::forObject` | 4.00 | 3.00 | 0.00 | 0.0 |  |  | complexity constant | ecc7e118b919 |
+| `Core\Reflect::steps` | 3.00 | 2.00 | 9.00 | 763.0 |  |  | complexity linear, calls 2 | ecc7e118b919 |
+| `Core\Reflect::thisMethod` | 6.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant | ecc7e118b919 |
+| `Core\Reflect::typeOf` | 6.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant, allocations 0 | ecc7e118b919 |
+| `Core\Reflect\AttributeInfo::field` | 6.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant | ecc7e118b919 |
+| `Core\Reflect\AttributeInfo::fields` | 4.00 | 2.00 | 0.00 | 0.0 |  |  | complexity constant | ecc7e118b919 |
+| `Core\Reflect\AttributeInfo::name` | 4.00 | 2.00 | 0.00 | 0.0 |  |  | complexity constant | ecc7e118b919 |
+| `Core\Reflect\AttributeInfo::parameter` | 4.00 | 2.00 | 0.00 | 0.0 |  |  | complexity constant | ecc7e118b919 |
+| `Core\Reflect\AttributeInfo::target` | 4.00 | 2.00 | 0.00 | 0.0 |  |  | complexity constant | ecc7e118b919 |
+| `Core\Reflect\ClassInfo::attributes` | 3.00 | 2.00 | 0.00 | 0.0 |  |  | complexity constant, allocations 0 | ecc7e118b919 |
+| `Core\Reflect\ClassInfo::call` | 4.00 | 1.00 | 2.00 | 192.0 |  |  | complexity constant | ecc7e118b919 |
+| `Core\Reflect\ClassInfo::constant` | 3.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant, allocations 0 | ecc7e118b919 |
+| `Core\Reflect\ClassInfo::constants` | 3.00 | 2.00 | 0.00 | 0.0 |  |  | complexity constant, allocations 0 | ecc7e118b919 |
+| `Core\Reflect\ClassInfo::construct` | 6.00 | 1.00 | 3.00 | 256.0 |  |  | complexity constant | ecc7e118b919 |
+| `Core\Reflect\ClassInfo::get` | 3.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant, allocations 0 | ecc7e118b919 |
+| `Core\Reflect\ClassInfo::hasMethod` | 5.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant, allocations 0 | ecc7e118b919 |
+| `Core\Reflect\ClassInfo::hasProperty` | 5.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant, allocations 0 | ecc7e118b919 |
+| `Core\Reflect\ClassInfo::methods` | 5.00 | 2.00 | 0.00 | 0.0 |  |  | complexity constant | ecc7e118b919 |
+| `Core\Reflect\ClassInfo::name` | 6.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant, allocations 0 | ecc7e118b919 |
+| `Core\Reflect\ClassInfo::parent` | 6.00 | 1.00 | 1.00 | 52.5 |  |  | complexity constant, calls 1, allocations 1 | ecc7e118b919 |
+| `Core\Reflect\ClassInfo::properties` | 6.00 | 2.00 | 0.00 | 0.0 |  |  | complexity constant, allocations 0 | ecc7e118b919 |
+| `Core\Reflect\ClassInfo::readableProperties` | 6.00 | 1.00 | 4.00 | 297.0 |  |  | complexity constant | ecc7e118b919 |
+| `Core\Reflect\ClassInfo::set` | 4.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant | ecc7e118b919 |
+| `Core\Reflect\ConstantInfo::hasValue` | 5.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant, allocations 0 | ecc7e118b919 |
+| `Core\Reflect\ConstantInfo::isPublic` | 5.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant, allocations 0 | ecc7e118b919 |
+| `Core\Reflect\ConstantInfo::name` | 3.00 | 2.00 | 0.00 | 0.0 |  |  | complexity constant, allocations 0 | ecc7e118b919 |
+| `Core\Reflect\EnumInfo::cases` | 4.00 | 2.00 | 0.00 | 0.0 |  |  | complexity constant, allocations 0 | ecc7e118b919 |
+| `Core\Reflect\EnumInfo::isUnsigned` | 6.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant, allocations 0 | ecc7e118b919 |
+| `Core\Reflect\EnumInfo::name` | 4.00 | 2.00 | 0.00 | 0.0 |  |  | complexity constant, allocations 0 | ecc7e118b919 |
+| `Core\Reflect\EnumInfo::of` | 7.00 | 3.00 | 0.00 | 0.0 |  |  | complexity constant | ecc7e118b919 |
+| `Core\Reflect\EnumInfo::valueOf` | 4.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant, allocations 0 | ecc7e118b919 |
+| `Core\Reflect\MethodInfo::declaringClass` | 3.00 | 2.00 | 0.00 | 0.0 |  |  | complexity constant, allocations 0 | 18d39532fbc7 |
+| `Core\Reflect\MethodInfo::isPublic` | 5.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant, allocations 0 | 18d39532fbc7 |
+| `Core\Reflect\MethodInfo::name` | 3.00 | 2.00 | 0.00 | 0.0 |  |  | complexity constant, allocations 0 | 18d39532fbc7 |
+| `Core\Reflect\MethodInfo::parameterCount` | 3.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant, allocations 0 | 18d39532fbc7 |
+| `Core\Reflect\MethodInfo::parameters` | 3.00 | 2.00 | 0.00 | 0.0 |  |  | complexity constant, allocations 0 | 18d39532fbc7 |
+| `Core\Reflect\ParameterInfo::name` | 3.00 | 2.00 | 0.00 | 0.0 |  |  | complexity constant, allocations 0 | ecc7e118b919 |
+| `Core\Reflect\ParameterInfo::type` | 3.00 | 2.00 | 0.00 | 0.0 |  |  | complexity constant, allocations 0 | ecc7e118b919 |
+| `Core\Reflect\PropertyInfo::hasGetHook` | 5.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant, allocations 0 | 1805c8758055 |
+| `Core\Reflect\PropertyInfo::hasSetHook` | 5.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant, allocations 0 | 1805c8758055 |
+| `Core\Reflect\PropertyInfo::isLateInit` | 5.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant, allocations 0 | 1805c8758055 |
+| `Core\Reflect\PropertyInfo::isPublic` | 5.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant, allocations 0 | 1805c8758055 |
+| `Core\Reflect\PropertyInfo::isReadonly` | 5.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant, allocations 0 | 1805c8758055 |
+| `Core\Reflect\PropertyInfo::name` | 3.00 | 2.00 | 0.00 | 0.0 |  |  | complexity constant, allocations 0 | 1805c8758055 |
+| `Core\Reflect\PropertyInfo::type` | 3.00 | 2.00 | 0.00 | 0.0 |  |  | complexity constant, allocations 0 | 1805c8758055 |
+| `Core\Regex::compile` | 5.00 | 1.00 | 2.00 | 138.5 |  |  | complexity linear | ecc7e118b919 |
+| `Core\Regex::match` | 4.00 | 2.00 | 8.00 | 526.0 |  |  | complexity linear | ecc7e118b919 |
+| `Core\Regex::matchAll` | 4.00 | 2.00 | 16.50 | 1119.5 |  |  | complexity linear | ecc7e118b919 |
+| `Core\Regex::matches` | 5.00 | 1.00 | 0.00 | 0.0 |  |  | complexity linear, allocations 0 | ecc7e118b919 |
+| `Core\Regex::quote` | 4.00 | 2.00 | 2.00 | 61.0 |  |  | complexity linear | ecc7e118b919 |
+| `Core\Regex::replace` | 4.00 | 2.00 | 5.50 | 386.0 |  |  | complexity linear | ecc7e118b919 |
+| `Core\Regex::replaceWith` | 4.00 | 2.00 | 3.00 | 144.0 |  |  | complexity linear | ecc7e118b919 |
+| `Core\Regex::split` | 4.00 | 2.00 | 4.00 | 300.0 |  |  | complexity linear | ecc7e118b919 |
+| `Core\Regex\Match::group` | 4.00 | 2.00 | 0.00 | 0.0 |  |  | complexity constant | ecc7e118b919 |
+| `Core\Regex\Match::groups` | 4.00 | 2.00 | 0.00 | 0.0 |  |  | complexity constant | ecc7e118b919 |
+| `Core\Regex\Match::offset` | 3.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant | ecc7e118b919 |
+| `Core\Regex\Match::text` | 4.00 | 2.00 | 0.00 | 0.0 |  |  | complexity constant | ecc7e118b919 |
+| `Core\Request::body` | 6.00 | 1.00 | 1.00 | 144.0 |  |  | complexity linear, allocations 1, calls 1 | ecc7e118b919 |
+| `Core\Request::bodyStream` | 5.00 | 7.00 | 2.00 | 254.0 |  |  | complexity linear, allocations 2 | ecc7e118b919 |
+| `Core\Request::bytes` | 4.00 | 2.00 | 1.00 | 158.0 |  |  | complexity linear, allocations 1 | ecc7e118b919 |
+| `Core\Request::clientIp` | 4.00 | 2.00 | 3.00 | 83.0 |  |  | complexity constant | ecc7e118b919 |
+| `Core\Request::cookie` | 4.00 | 2.00 | 1.00 | 57.0 |  |  | complexity constant | ecc7e118b919 |
+| `Core\Request::files` | 15.00 | 28.00 | 50.00 | 3116.0 |  | +8.000 | complexity linear | ecc7e118b919 |
+| `Core\Request::formField` | 4.00 | 2.00 | 1.00 | 33.0 |  |  | complexity constant, calls 2 | ecc7e118b919 |
+| `Core\Request::formFields` | 4.00 | 2.00 | 1.66 | 96.0 |  |  | complexity constant, calls 2 | ecc7e118b919 |
+| `Core\Request::formFieldsAs` | 4.00 | 2.00 | 3.00 | 145.0 |  |  | complexity linear, calls 2 | ecc7e118b919 |
+| `Core\Request::header` | 4.00 | 2.00 | 2.00 | 87.0 |  |  | complexity constant | ecc7e118b919 |
+| `Core\Request::headers` | 4.00 | 2.00 | 62.00 | 4448.0 |  |  | complexity linear | ecc7e118b919 |
+| `Core\Request::host` | 4.00 | 2.00 | 3.00 | 101.0 |  |  | complexity constant | ecc7e118b919 |
+| `Core\Request::isHead` | 5.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant, allocations 0 | ecc7e118b919 |
+| `Core\Request::json` | 4.00 | 2.00 | 47.00 | 3625.0 |  |  | complexity linear | ecc7e118b919 |
+| `Core\Request::jsonAs` | 15.00 | 2.00 | 16.00 | 1928.0 |  |  | complexity linear, allocations 16 | ecc7e118b919 |
+| `Core\Request::method` | 5.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant, allocations 0 | ecc7e118b919 |
+| `Core\Request::mount` | 4.00 | 3.00 | 5.00 | 393.0 |  |  | complexity constant | ecc7e118b919 |
+| `Core\Request::path` | 4.00 | 2.00 | 1.00 | 70.0 |  |  | complexity constant, allocations 1, calls 2 | ecc7e118b919 |
 | `Core\Request::post` | 4.00 | 2.00 | 1.00 | 33.0 |  |  | complexity constant, calls 2 | 374de41b7aef |
 | `Core\Request::postArray` | 4.00 | 2.00 | 1.66 | 90.8 |  |  | complexity constant, calls 2 | 374de41b7aef |
 | `Core\Request::postAs` | 4.00 | 2.00 | 3.00 | 145.0 |  |  | complexity linear, calls 2 | 374de41b7aef |
 | `Core\Request::query` | 4.00 | 2.00 | 0.00 | 0.0 |  |  | complexity constant, calls 2 | 374de41b7aef |
 | `Core\Request::queryArray` | 4.00 | 2.00 | 0.67 | 58.8 |  |  | complexity constant, calls 2 | 374de41b7aef |
 | `Core\Request::queryAs` | 4.00 | 2.00 | 2.00 | 112.0 |  |  | complexity linear, calls 2 | 374de41b7aef |
-| `Core\Request::queryParameter` | 4.00 | 2.00 | 0.00 | 0.0 |  |  | complexity constant, calls 2 | 15135fb510fa |
-| `Core\Request::queryParameters` | 4.00 | 2.00 | 0.67 | 58.8 |  |  | complexity constant, calls 2 | 06dd62dd3f32 |
-| `Core\Request::queryParametersAs` | 4.00 | 2.00 | 2.00 | 112.0 |  |  | complexity linear, calls 2 | 06dd62dd3f32 |
-| `Core\Request::route` | 6.00 | 2.00 | 9.00 | 605.0 |  |  | complexity constant, calls 2 | 06dd62dd3f32 |
-| `Core\Request::scheme` | 4.00 | 2.00 | 1.00 | 53.0 |  |  | complexity constant, allocations 1, calls 2 | 06dd62dd3f32 |
-| `Core\Request\BodyStream::peek` | 3.00 | 2.00 | 2.00 | 80.0 |  |  | complexity constant | 06dd62dd3f32 |
-| `Core\Request\Mount::captures` | 3.00 | 2.00 | 0.00 | 0.0 |  |  | complexity constant, allocations 0 | 06dd62dd3f32 |
-| `Core\Request\Mount::prefix` | 3.00 | 2.00 | 0.00 | 0.0 |  |  | complexity constant, allocations 0 | 06dd62dd3f32 |
-| `Core\Request\Part::content` | 7.00 | 12.00 | 20.00 | 1668.0 |  |  | complexity linear | 06dd62dd3f32 |
-| `Core\Request\Part::contentType` | 9.00 | 16.00 | 44.00 | 2430.0 |  |  | complexity constant | 06dd62dd3f32 |
-| `Core\Request\Part::filename` | 9.00 | 16.00 | 44.00 | 2430.0 |  |  | complexity constant | 06dd62dd3f32 |
-| `Core\Request\Part::name` | 9.00 | 16.00 | 44.00 | 2430.0 |  |  | complexity constant | 06dd62dd3f32 |
-| `Core\Request\Part::peek` | 3.00 | 2.00 | 2.00 | 80.0 |  |  | complexity constant, allocations 2, calls 2 | 06dd62dd3f32 |
-| `Core\Request\Part::readAll` | 5.00 | 8.00 | 20.00 | 1929.0 |  |  | complexity linear | 06dd62dd3f32 |
-| `Core\Request\Part::saveTo` | 5.00 | 10.00 | 132.00 | 6899.0 | +11.000 | +664.000 | complexity linear | 06dd62dd3f32 |
-| `Core\Response::addCookie` | 5.00 | 2.00 | 8.00 | 354.3 |  |  | complexity linear | 06dd62dd3f32 |
+| `Core\Request::queryParameter` | 4.00 | 2.00 | 0.00 | 0.0 |  |  | complexity constant, calls 2 | ecc7e118b919 |
+| `Core\Request::queryParameters` | 4.00 | 2.00 | 0.67 | 64.1 |  |  | complexity constant, calls 2 | ecc7e118b919 |
+| `Core\Request::queryParametersAs` | 4.00 | 2.00 | 2.00 | 112.0 |  |  | complexity linear, calls 2 | ecc7e118b919 |
+| `Core\Request::queryString` | 4.00 | 2.00 | 1.00 | 119.0 |  |  | complexity constant, allocations 1, calls 2 | ecc7e118b919 |
+| `Core\Request::route` | 6.00 | 2.00 | 9.00 | 637.0 |  |  | complexity constant, calls 2 | ecc7e118b919 |
+| `Core\Request::scheme` | 4.00 | 2.00 | 1.00 | 53.0 |  |  | complexity constant, allocations 1, calls 2 | ecc7e118b919 |
+| `Core\Request\BodyStream::peek` | 3.00 | 2.00 | 2.00 | 80.0 |  |  | complexity constant | ecc7e118b919 |
+| `Core\Request\Mount::captures` | 3.00 | 2.00 | 0.00 | 0.0 |  |  | complexity constant, allocations 0 | ecc7e118b919 |
+| `Core\Request\Mount::name` | 3.00 | 2.00 | 0.00 | 0.0 |  |  | complexity constant, allocations 0 | ecc7e118b919 |
+| `Core\Request\Mount::prefix` | 3.00 | 2.00 | 0.00 | 0.0 |  |  | complexity constant, allocations 0 | ecc7e118b919 |
+| `Core\Request\Part::content` | 7.00 | 12.00 | 20.00 | 1724.0 |  | +8.000 | complexity linear | ecc7e118b919 |
+| `Core\Request\Part::contentType` | 9.00 | 16.00 | 44.00 | 2502.0 |  | +8.000 | complexity constant | ecc7e118b919 |
+| `Core\Request\Part::filename` | 9.00 | 16.00 | 44.00 | 2502.0 |  | +8.000 | complexity constant | ecc7e118b919 |
+| `Core\Request\Part::name` | 9.00 | 16.00 | 44.00 | 2502.0 |  | +8.000 | complexity constant | ecc7e118b919 |
+| `Core\Request\Part::peek` | 3.00 | 2.00 | 2.00 | 80.0 |  |  | complexity constant, allocations 2, calls 2 | ecc7e118b919 |
+| `Core\Request\Part::readAll` | 5.00 | 8.00 | 20.00 | 1969.0 |  | +8.000 | complexity linear | ecc7e118b919 |
+| `Core\Request\Part::saveTo` | 5.00 | 10.00 | 132.00 | 6987.0 |  | +8.000 | complexity linear | ecc7e118b919 |
+| `Core\Response::addCookie` | 5.00 | 2.00 | 8.00 | 354.3 |  | -0.014 | complexity linear | c83168e8b32d |
 | `Core\Response::bytes` | 5.00 | 1.00 | 1.00 | 16.0 |  |  | complexity linear | 4d9aab936069 |
 | `Core\Response::html` | 5.00 | 1.00 | 1.00 | 24.0 |  |  | complexity linear | 4d9aab936069 |
 | `Core\Response::json` | 5.00 | 1.00 | 5.00 | 464.0 |  |  | complexity linear | 4d9aab936069 |
-| `Core\Response::redirect` | 5.00 | 2.00 | 2.00 | 16.0 |  |  | complexity linear | 06dd62dd3f32 |
-| `Core\Response::sendBytes` | 5.00 | 1.00 | 1.00 | 16.0 |  |  | complexity linear | 06dd62dd3f32 |
-| `Core\Response::sendFile` | 5.00 | 1.00 | 36.00 | 992.4 | +1.000 | +100.006 | complexity constant | 0e3c009d0a94 |
-| `Core\Response::sendHtml` | 5.00 | 1.00 | 1.00 | 24.0 |  |  | complexity linear | 06dd62dd3f32 |
-| `Core\Response::sendJson` | 5.00 | 1.00 | 5.00 | 464.0 |  |  | complexity linear | 06dd62dd3f32 |
-| `Core\Response::sendSlotted` | 4.00 | 3.00 | 149.02 | 25491.0 |  |  | complexity linear | 06dd62dd3f32 |
-| `Core\Response::sendText` | 5.00 | 1.00 | 1.00 | 25.0 |  |  | complexity linear | 06dd62dd3f32 |
-| `Core\Response::setHeader` | 5.00 | 2.00 | 2.00 | 21.0 |  |  | complexity linear | 06dd62dd3f32 |
-| `Core\Response::setStatus` | 5.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant, allocations 0 | 06dd62dd3f32 |
+| `Core\Response::redirect` | 5.00 | 2.00 | 2.00 | 16.0 |  |  | complexity linear | c83168e8b32d |
+| `Core\Response::sendBytes` | 5.00 | 1.00 | 1.00 | 16.0 |  | -0.007 | complexity linear | c83168e8b32d |
+| `Core\Response::sendFile` | 5.00 | 1.00 | 36.00 | 992.4 |  | +0.002 | complexity constant | c83168e8b32d |
+| `Core\Response::sendHtml` | 5.00 | 1.00 | 1.00 | 24.0 |  | +0.002 | complexity linear | c83168e8b32d |
+| `Core\Response::sendJson` | 5.00 | 1.00 | 5.00 | 464.0 |  |  | complexity linear | c83168e8b32d |
+| `Core\Response::sendSlotted` | 4.00 | 3.00 | 149.02 | 26795.0 |  | +1304.000 | complexity linear | c83168e8b32d |
+| `Core\Response::sendText` | 5.00 | 1.00 | 1.00 | 25.0 |  | -0.014 | complexity linear | c83168e8b32d |
+| `Core\Response::setHeader` | 5.00 | 2.00 | 2.00 | 21.0 |  | -0.001 | complexity linear | c83168e8b32d |
+| `Core\Response::setStatus` | 5.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant, allocations 0 | c83168e8b32d |
 | `Core\Response::slotted` | 4.00 | 3.00 | 149.02 | 25491.0 |  | +72.000 | complexity linear | 4d9aab936069 |
-| `Core\Response::startStream` | 5.00 | 1.00 | 2.00 | 48.5 |  |  | complexity linear | 06dd62dd3f32 |
+| `Core\Response::startStream` | 5.00 | 1.00 | 2.00 | 64.5 |  | +15.999 | complexity linear | c83168e8b32d |
 | `Core\Response::stream` | 5.00 | 1.00 | 2.00 | 48.5 |  |  | complexity linear | 4d9aab936069 |
 | `Core\Response::text` | 5.00 | 1.00 | 1.00 | 25.0 |  |  | complexity linear | 4d9aab936069 |
-| `Core\Response\Stream::end` | 4.00 | 1.00 | 0.01 | 1.0 |  |  | complexity constant | 06dd62dd3f32 |
-| `Core\Response\Stream::length` | 3.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant, allocations 0, calls 1 | 06dd62dd3f32 |
-| `Core\Response\Stream::offset` | 3.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant, allocations 0, calls 1 | 06dd62dd3f32 |
-| `Core\Response\Stream::write` | 5.00 | 1.00 | 0.00 | 0.0 |  |  | complexity linear | 06dd62dd3f32 |
-| `Core\Router::dispatch` | 5.00 | 1.00 | 15.00 | 691.0 |  |  | complexity constant | 2d46da4a1233 |
-| `Core\Router::match` | 7.00 | 1.00 | 7.02 | 563.8 |  |  | complexity linear | 2d46da4a1233 |
-| `Core\Router::methodsFor` | 3.00 | 2.00 | 7.00 | 658.0 |  |  | complexity linear | 2d46da4a1233 |
-| `Core\Router::signedRoute` | 4.00 | 2.00 | 67.00 | 3129.0 |  |  | complexity linear | 2d46da4a1233 |
-| `Core\Router::url` | 6.00 | 0.00 | 15.00 | 573.7 |  |  | complexity linear | 2d46da4a1233 |
-| `Core\Router::urlAbsolute` | 6.00 | 0.00 | 18.00 | 709.7 |  |  | complexity linear | 2d46da4a1233 |
-| `Core\Router::urlSigned` | 4.00 | 1.00 | 47.00 | 2178.0 |  |  | complexity linear | 2d46da4a1233 |
-| `Core\Router\Match::access` | 6.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant, allocations 0, calls 1 | 2d46da4a1233 |
-| `Core\Router\Match::accessAs` | 6.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant, allocations 0, calls 1 | 2d46da4a1233 |
-| `Core\Router\Match::attribute` | 7.00 | 1.00 | 6.00 | 420.0 |  |  | complexity constant, calls 1 | 2d46da4a1233 |
-| `Core\Router\Match::is` | 6.00 | 0.00 | 0.00 | 0.0 |  |  | complexity constant, allocations 0, calls 0 | 2d46da4a1233 |
-| `Core\Router\Match::method` | 6.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant, allocations 0, calls 1 | 2d46da4a1233 |
+| `Core\Response\Stream::end` | 4.00 | 1.00 | 0.01 | 1.0 |  | +0.023 | complexity constant | c83168e8b32d |
+| `Core\Response\Stream::length` | 3.00 | 1.00 | 0.00 | 0.1 |  | +0.008 | complexity constant, allocations 0, calls 1 | c83168e8b32d |
+| `Core\Response\Stream::offset` | 3.00 | 1.00 | 0.00 | 0.1 |  | +0.008 | complexity constant, allocations 0, calls 1 | c83168e8b32d |
+| `Core\Response\Stream::write` | 5.00 | 1.00 | 0.00 | 0.0 |  | -0.014 | complexity linear | c83168e8b32d |
+| `Core\Router::dispatch` | 5.00 | 1.00 | 15.00 | 723.0 |  | +16.000 | complexity constant | ecc7e118b919 |
+| `Core\Router::match` | 7.00 | 1.00 | 7.02 | 595.8 |  | +16.000 | complexity linear | ecc7e118b919 |
+| `Core\Router::methodsFor` | 3.00 | 2.00 | 7.00 | 674.0 |  | +16.000 | complexity linear | ecc7e118b919 |
+| `Core\Router::signedRoute` | 4.00 | 2.00 | 67.00 | 3225.0 |  | +80.000 | complexity linear | ecc7e118b919 |
+| `Core\Router::url` | 6.00 | 0.00 | 15.00 | 589.7 |  | +16.000 | complexity linear | ecc7e118b919 |
+| `Core\Router::urlAbsolute` | 6.00 | 0.00 | 18.00 | 725.7 |  | +16.000 | complexity linear | ecc7e118b919 |
+| `Core\Router::urlSigned` | 4.00 | 1.00 | 47.00 | 2226.0 |  | +48.000 | complexity linear | ecc7e118b919 |
+| `Core\Router\Match::access` | 6.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant, allocations 0, calls 1 | ecc7e118b919 |
+| `Core\Router\Match::accessAs` | 6.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant, allocations 0, calls 1 | ecc7e118b919 |
+| `Core\Router\Match::attribute` | 7.00 | 1.00 | 6.00 | 436.0 |  | +16.000 | complexity constant, calls 1 | ecc7e118b919 |
+| `Core\Router\Match::is` | 6.00 | 0.00 | 0.00 | 0.0 |  |  | complexity constant, allocations 0, calls 0 | ecc7e118b919 |
+| `Core\Router\Match::method` | 6.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant, allocations 0, calls 1 | ecc7e118b919 |
 | `Core\Router\Match::name` | 6.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant, allocations 0, calls 1 | b358c465f632 |
 | `Core\Router\Match::param` | 5.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant, allocations 0, calls 1 | 374de41b7aef |
-| `Core\Router\Match::parameter` | 5.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant, allocations 0, calls 1 | 2d46da4a1233 |
-| `Core\Router\Match::parameters` | 5.00 | 2.00 | 0.00 | 0.0 |  |  | complexity constant, allocations 0, calls 2 | 2d46da4a1233 |
+| `Core\Router\Match::parameter` | 5.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant, allocations 0, calls 1 | ecc7e118b919 |
+| `Core\Router\Match::parameters` | 5.00 | 2.00 | 0.00 | 0.0 |  |  | complexity constant, allocations 0, calls 2 | ecc7e118b919 |
 | `Core\Router\Match::params` | 5.00 | 2.00 | 0.00 | 0.0 |  |  | complexity constant, allocations 0, calls 2 | 374de41b7aef |
 | `Core\Router\Responder` | 4.00 | 4.00 | 85.02 | 7774.0 |  |  | complexity linear | f2ed85dbe899 |
 | `Core\Script::args` | 4.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant, allocations 0, calls 1 | 374de41b7aef |
-| `Core\Script::arguments` | 4.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant, allocations 0, calls 1 | 1635d6a81a49 |
-| `Core\Script::onExit` | 5.00 | 2.00 | 1.02 | 112.0 |  |  | complexity constant | 1635d6a81a49 |
-| `Core\Script\ExitReport::error` | 5.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant, allocations 0 | 1635d6a81a49 |
-| `Core\Script\ExitReport::memoryPeak` | 3.00 | 1.00 | 0.00 | 0.0 |  | +0.004 | complexity constant, allocations 0 | 1635d6a81a49 |
-| `Core\Script\ExitReport::reason` | 5.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant, allocations 0 | 1635d6a81a49 |
-| `Core\Script\ExitReport::status` | 3.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant, allocations 0 | 1635d6a81a49 |
-| `Core\Secret::reveal` | 4.00 | 2.00 | 0.00 | 0.0 |  |  | complexity constant, allocations 0 | 374de41b7aef |
-| `Core\Secret::revealBytes` | 4.00 | 2.00 | 0.00 | 0.0 |  |  | complexity constant, allocations 0 | 374de41b7aef |
-| `Core\Serialize::decode` | 4.00 | 1.00 | 20.00 | 857.0 |  | +56.000 | complexity linear | 374de41b7aef |
-| `Core\Serialize::encode` | 4.00 | 2.00 | 14.00 | 613.0 |  | +8.000 | complexity linear | 374de41b7aef |
+| `Core\Script::arguments` | 4.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant, allocations 0, calls 1 | ecc7e118b919 |
+| `Core\Script::onExit` | 5.00 | 2.00 | 1.02 | 112.0 |  |  | complexity constant | ecc7e118b919 |
+| `Core\Script\ExitReport::error` | 5.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant, allocations 0 | ecc7e118b919 |
+| `Core\Script\ExitReport::memoryPeak` | 3.00 | 1.00 | 0.00 | 0.0 |  | -0.004 | complexity constant, allocations 0 | ecc7e118b919 |
+| `Core\Script\ExitReport::reason` | 5.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant, allocations 0 | ecc7e118b919 |
+| `Core\Script\ExitReport::status` | 3.00 | 1.00 | 0.00 | 0.0 |  | -0.004 | complexity constant, allocations 0 | ecc7e118b919 |
+| `Core\Secret::reveal` | 4.00 | 2.00 | 0.00 | 0.0 |  |  | complexity constant, allocations 0 | ecc7e118b919 |
+| `Core\Secret::revealBytes` | 4.00 | 2.00 | 0.00 | 0.0 |  |  | complexity constant, allocations 0 | ecc7e118b919 |
+| `Core\Serialize::decode` | 4.00 | 1.00 | 20.00 | 873.0 |  | +16.000 | complexity linear | ecc7e118b919 |
+| `Core\Serialize::encode` | 4.00 | 2.00 | 14.00 | 613.0 |  |  | complexity linear | ecc7e118b919 |
 | `Core\Server::isDraining` | 5.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant, allocations 0, calls 1 | 374de41b7aef |
 | `Core\Server::traceId` | 4.00 | 2.00 | 1.00 | 80.0 |  | +8.000 | complexity constant, allocations 1, calls 2 | 374de41b7aef |
 | `Core\Session::clear` | 5.00 | 2.00 | 7.00 | 860.0 | -5.000 | +428.000 | complexity constant | 753b22fc3935 |
-| `Core\Session::clearAll` | 5.00 | 2.00 | 59.03 | 2518.0 |  |  | complexity constant | 5010231575d6 |
-| `Core\Session::clearLongLived` | 5.00 | 2.00 | 37.03 | 1395.0 |  |  | complexity constant | 5010231575d6 |
-| `Core\Session::clearShortLived` | 5.00 | 2.00 | 36.03 | 1253.0 |  |  | complexity constant | 5010231575d6 |
+| `Core\Session::clearAll` | 5.00 | 2.00 | 59.03 | 2518.0 |  |  | complexity constant | ecc7e118b919 |
+| `Core\Session::clearLongLived` | 5.00 | 2.00 | 37.03 | 1395.0 |  |  | complexity constant | ecc7e118b919 |
+| `Core\Session::clearShortLived` | 5.00 | 2.00 | 36.03 | 1253.0 |  |  | complexity constant | ecc7e118b919 |
 | `Core\Session::destroy` | 6.00 | 3.00 | 55.03 | 1929.0 | -5.000 | +448.000 | complexity constant | 753b22fc3935 |
-| `Core\Session::get` | 3.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant | 5010231575d6 |
-| `Core\Session::getSecret` | 4.00 | 1.00 | 7.00 | 311.0 |  |  | complexity linear | 5010231575d6 |
-| `Core\Session::openWithIdentifier` | 6.00 | 3.00 | 37.00 | 1806.0 |  |  | complexity constant | 5010231575d6 |
-| `Core\Session::regenerate` | 4.00 | 1.00 | 25.03 | 1062.0 |  |  | complexity linear | 5010231575d6 |
-| `Core\Session::remove` | 5.00 | 2.00 | 15.00 | 182.0 |  |  | complexity constant | 5010231575d6 |
+| `Core\Session::get` | 3.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant | ecc7e118b919 |
+| `Core\Session::getSecret` | 4.00 | 1.00 | 7.00 | 311.0 |  |  | complexity linear | ecc7e118b919 |
+| `Core\Session::openWithIdentifier` | 6.00 | 3.00 | 31.00 | 2198.0 |  |  | complexity constant | ecc7e118b919 |
+| `Core\Session::regenerate` | 4.00 | 1.00 | 25.03 | 1062.0 |  |  | complexity linear | ecc7e118b919 |
+| `Core\Session::remove` | 5.00 | 2.00 | 15.00 | 182.0 |  |  | complexity constant | ecc7e118b919 |
 | `Core\Session::set` | 4.00 | 1.00 | 5.00 | 38.0 | -19.000 | -814.000 | complexity linear | 753b22fc3935 |
-| `Core\Session::setLongLived` | 4.00 | 1.00 | 11.00 | 135.0 |  |  | complexity linear | 5010231575d6 |
-| `Core\Session::setLongLivedSecret` | 4.00 | 1.00 | 16.00 | 412.0 |  |  | complexity linear | 5010231575d6 |
+| `Core\Session::setLongLived` | 4.00 | 1.00 | 11.00 | 135.0 |  |  | complexity linear | ecc7e118b919 |
+| `Core\Session::setLongLivedSecret` | 4.00 | 1.00 | 16.00 | 412.0 |  |  | complexity linear | ecc7e118b919 |
 | `Core\Session::setSecret` | 4.00 | 1.00 | 12.00 | 337.0 | -29.000 | -1872.000 | complexity linear | 753b22fc3935 |
-| `Core\Session::setShortLived` | 4.00 | 1.00 | 10.00 | 130.0 |  |  | complexity linear | 5010231575d6 |
-| `Core\Session::setShortLivedSecret` | 4.00 | 1.00 | 15.00 | 393.0 |  |  | complexity linear | 5010231575d6 |
+| `Core\Session::setShortLived` | 4.00 | 1.00 | 10.00 | 130.0 |  |  | complexity linear | ecc7e118b919 |
+| `Core\Session::setShortLivedSecret` | 4.00 | 1.00 | 15.00 | 393.0 |  |  | complexity linear | ecc7e118b919 |
 | `Core\Session::start` | 5.00 | 2.00 | 13.00 | 161.0 |  |  | complexity constant | 753b22fc3935 |
-| `Core\Signal::onShutdown` | 4.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant, allocations 0, calls 1 | 374de41b7aef |
-| `Core\Signature::sign` | 4.00 | 2.00 | 18.00 | 859.9 |  | +40.000 | complexity linear | 374de41b7aef |
-| `Core\Signature::verify` | 4.00 | 2.00 | 10.00 | 547.5 | -1.000 | -1.000 | complexity linear | 374de41b7aef |
+| `Core\Signal::onShutdown` | 4.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant, allocations 0, calls 1 | ecc7e118b919 |
+| `Core\Signature::sign` | 4.00 | 2.00 | 18.00 | 875.9 |  | +16.000 | complexity linear | ecc7e118b919 |
+| `Core\Signature::verify` | 4.00 | 2.00 | 10.00 | 563.5 |  | +16.000 | complexity linear | ecc7e118b919 |
 | `Core\SignedCookie::open` | 4.00 | 2.00 | 4.00 | 133.0 |  | +8.000 | complexity linear | 374de41b7aef |
 | `Core\SignedCookie::seal` | 4.00 | 2.00 | 7.00 | 372.0 |  | +24.000 | complexity linear | 374de41b7aef |
-| `Core\Socket::current` | 4.00 | 1.00 | 1.00 | 32.0 |  |  | complexity constant | 06dd62dd3f32 |
-| `Core\Socket::receive` | 6.00 | 3.00 | 9.00 | 280.0 |  |  | complexity linear | 06dd62dd3f32 |
-| `Core\Socket::send` | 5.00 | 2.00 | 3.00 | 45.0 |  |  | complexity linear | 06dd62dd3f32 |
-| `Core\Socket::sendBytes` | 5.00 | 2.00 | 5.50 | 77.0 |  |  | complexity linear | 06dd62dd3f32 |
-| `Core\Socket::upgrade` | 1.00 | 1.00 | 48.00 | 5710.0 |  | +8.000 | complexity constant | 06dd62dd3f32 |
-| `Core\Socket\Message::bytes` | 5.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant | 06dd62dd3f32 |
-| `Core\Socket\Message::text` | 5.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant | 06dd62dd3f32 |
-| `Core\Socket\Message::topic` | 5.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant | 06dd62dd3f32 |
-| `Core\Socket\Message::value` | 4.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant | 06dd62dd3f32 |
-| `Core\Sse::current` | 4.00 | 1.00 | 1.00 | 32.0 |  |  | complexity constant | 06dd62dd3f32 |
-| `Core\Sse::receive` | 6.00 | 3.00 | 9.00 | 254.0 |  |  | complexity linear | 06dd62dd3f32 |
+| `Core\Socket::current` | 4.00 | 1.00 | 1.00 | 48.0 |  |  | complexity constant | ecc7e118b919 |
+| `Core\Socket::receive` | 6.00 | 3.00 | 9.00 | 296.0 |  |  | complexity linear | ecc7e118b919 |
+| `Core\Socket::send` | 5.00 | 2.00 | 3.00 | 45.0 |  |  | complexity linear | ecc7e118b919 |
+| `Core\Socket::sendBytes` | 5.00 | 2.00 | 5.50 | 77.0 |  |  | complexity linear | ecc7e118b919 |
+| `Core\Socket::upgrade` | 1.00 | 1.00 | 43.00 | 5682.0 |  | +88.000 | complexity constant | ecc7e118b919 |
+| `Core\Socket\Message::bytes` | 5.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant | ecc7e118b919 |
+| `Core\Socket\Message::text` | 5.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant | ecc7e118b919 |
+| `Core\Socket\Message::topic` | 5.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant | ecc7e118b919 |
+| `Core\Socket\Message::value` | 4.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant | ecc7e118b919 |
+| `Core\Sse::current` | 4.00 | 1.00 | 1.00 | 48.0 |  | +16.000 | complexity constant | 028c79799a85 |
+| `Core\Sse::receive` | 6.00 | 3.00 | 9.00 | 270.0 |  | +16.000 | complexity linear | 028c79799a85 |
 | `Core\Sse::retry` | 4.00 | 2.00 | 3.00 | 75.0 |  |  | complexity constant | 374de41b7aef |
-| `Core\Sse::send` | 4.00 | 1.00 | 2.00 | 66.0 |  |  | complexity linear | 06dd62dd3f32 |
-| `Core\Sse::setRetryDelay` | 4.00 | 2.00 | 3.00 | 75.0 |  |  | complexity constant | 06dd62dd3f32 |
-| `Core\Sse::startStream` | 4.00 | 1.00 | 6.00 | 103.0 |  |  | complexity constant | 06dd62dd3f32 |
+| `Core\Sse::send` | 4.00 | 1.00 | 2.00 | 66.0 |  |  | complexity linear | 028c79799a85 |
+| `Core\Sse::setRetryDelay` | 4.00 | 2.00 | 3.00 | 75.0 |  |  | complexity constant | 028c79799a85 |
+| `Core\Sse::startStream` | 4.00 | 1.00 | 6.00 | 119.0 |  | +16.000 | complexity constant | 028c79799a85 |
 | `Core\Sse::stream` | 4.00 | 1.00 | 6.00 | 103.0 |  |  | complexity constant | 374de41b7aef |
-| `Core\Sse::upgrade` | 1.00 | 1.00 | 43.00 | 5896.0 |  | +8.000 | complexity constant | 06dd62dd3f32 |
-| `Core\Sse\Message::topic` | 5.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant | 06dd62dd3f32 |
-| `Core\Sse\Message::value` | 3.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant | 06dd62dd3f32 |
-| `Core\Storage::delete` | 6.00 | 2.00 | 95.00 | 5517.0 |  | +35.000 | complexity constant | 374de41b7aef |
-| `Core\Storage::get` | 4.00 | 2.00 | 77.00 | 2768.0 |  | +23.000 | complexity linear | 374de41b7aef |
-| `Core\Storage::list` | 3.00 | 2.00 | 57.00 | 67538.0 |  | +47.000 | complexity linear | 374de41b7aef |
-| `Core\Storage::put` | 5.00 | 2.00 | 40.00 | 1624.0 |  | +10.000 | complexity linear | 374de41b7aef |
-| `Core\Str::after` | 6.00 | 1.00 | 1.00 | 54.0 |  |  | complexity linear, calls 1 | 127cd0ee88ee |
-| `Core\Str::afterPrefix` | 6.00 | 1.00 | 0.50 | 24.8 |  |  | complexity linear, calls 1 | 39b00b12093b |
-| `Core\Str::at` | 4.00 | 2.00 | 1.00 | 49.3 |  |  | complexity linear, calls 2 | 127cd0ee88ee |
-| `Core\Str::before` | 6.00 | 1.00 | 1.00 | 52.0 |  |  | complexity linear, calls 1 | 127cd0ee88ee |
-| `Core\Str::beforeSuffix` | 6.00 | 1.00 | 0.50 | 27.0 |  |  | complexity linear, calls 1 | 39b00b12093b |
-| `Core\Str::chunk` | 3.00 | 2.00 | 6.00 | 383.7 |  |  | complexity linear, calls 2 | 127cd0ee88ee |
-| `Core\Str::codePoints` | 3.00 | 2.00 | 3.00 | 304.0 |  |  | complexity linear, calls 2 | 127cd0ee88ee |
-| `Core\Str::compare` | 4.00 | 1.00 | 0.00 | 0.0 |  |  | complexity linear, calls 1, allocations 0 | 127cd0ee88ee |
-| `Core\Str::contains` | 3.66 | 1.00 | 0.00 | 0.0 |  |  | complexity linear, calls 1, allocations 0 | 127cd0ee88ee |
-| `Core\Str::countOf` | 3.00 | 1.00 | 0.00 | 0.0 |  |  | complexity linear, calls 1, allocations 0 | 127cd0ee88ee |
-| `Core\Str::endsWith` | 3.67 | 1.00 | 0.00 | 0.0 |  |  | complexity linear, calls 1, allocations 0 | 127cd0ee88ee |
-| `Core\Str::fold` | 3.00 | 2.00 | 1.00 | 72.0 |  |  | complexity linear, calls 2 | 127cd0ee88ee |
-| `Core\Str::format` | 3.00 | 1.00 | 1.00 | 67.1 |  |  | complexity linear, calls 1, allocations 1 | 127cd0ee88ee |
-| `Core\Str::fromCodePoint` | 3.00 | 2.00 | 1.00 | 51.0 |  |  | complexity constant, calls 2 | 127cd0ee88ee |
-| `Core\Str::fromCodePoints` | 3.00 | 2.00 | 2.00 | 62.0 |  |  | complexity linear, calls 2 | 127cd0ee88ee |
-| `Core\Str::graphemes` | 3.00 | 2.00 | 4.50 | 482.0 |  |  | complexity linear, calls 2 | 127cd0ee88ee |
-| `Core\Str::indexOf` | 3.00 | 1.00 | 0.00 | 0.0 |  |  | complexity linear, calls 1, allocations 0 | 127cd0ee88ee |
-| `Core\Str::isEmpty` | 4.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant, calls 1, allocations 0 | 127cd0ee88ee |
-| `Core\Str::join` | 4.00 | 2.00 | 1.00 | 112.0 |  |  | complexity linear, calls 2 | 127cd0ee88ee |
-| `Core\Str::lastIndexOf` | 3.00 | 1.00 | 0.00 | 0.0 |  |  | complexity linear, calls 1, allocations 0 | 127cd0ee88ee |
-| `Core\Str::length` | 3.00 | 1.00 | 0.00 | 0.0 |  |  | complexity linear, allocations 0 | 127cd0ee88ee |
-| `Core\Str::lines` | 4.00 | 2.00 | 4.00 | 290.0 |  |  | complexity linear, calls 2 | 127cd0ee88ee |
-| `Core\Str::lower` | 4.00 | 2.00 | 1.00 | 60.3 |  |  | complexity linear, calls 2 | 127cd0ee88ee |
-| `Core\Str::lowerFirst` | 4.00 | 2.00 | 1.00 | 59.4 |  |  | complexity linear, calls 2 | 127cd0ee88ee |
-| `Core\Str::normalize` | 4.00 | 2.00 | 2.00 | 75.0 |  |  | complexity linear, calls 2 | 127cd0ee88ee |
-| `Core\Str::padEnd` | 4.00 | 2.00 | 1.00 | 62.0 |  |  | complexity linear, calls 2 | 127cd0ee88ee |
-| `Core\Str::padStart` | 4.00 | 2.00 | 1.00 | 54.0 |  |  | complexity linear, calls 2 | 127cd0ee88ee |
-| `Core\Str::parts` | 4.00 | 3.00 | 10.00 | 599.0 |  |  | complexity linear, calls 3 | 127cd0ee88ee |
-| `Core\Str::repeat` | 4.00 | 2.00 | 1.00 | 56.0 |  |  | complexity linear, calls 2 | 127cd0ee88ee |
-| `Core\Str::replace` | 4.00 | 2.00 | 1.00 | 62.0 |  |  | complexity linear, calls 2 | 127cd0ee88ee |
-| `Core\Str::replaceAll` | 4.00 | 2.00 | 6.00 | 275.0 |  |  | complexity linear, calls 2 | 127cd0ee88ee |
-| `Core\Str::replaceRange` | 4.00 | 2.00 | 1.00 | 56.0 |  |  | complexity linear, calls 2 | 127cd0ee88ee |
-| `Core\Str::reverse` | 3.00 | 2.00 | 1.00 | 53.0 |  |  | complexity linear, calls 2 | 127cd0ee88ee |
-| `Core\Str::slice` | 4.00 | 2.00 | 1.00 | 57.0 |  |  | complexity linear, calls 2 | 127cd0ee88ee |
-| `Core\Str::split` | 3.00 | 2.00 | 5.00 | 332.0 |  |  | complexity linear, calls 2 | 127cd0ee88ee |
-| `Core\Str::startsWith` | 3.67 | 1.00 | 0.00 | 0.0 |  |  | complexity linear, calls 1, allocations 0 | 127cd0ee88ee |
-| `Core\Str::trim` | 3.00 | 2.00 | 0.50 | 32.0 |  |  | complexity linear | 127cd0ee88ee |
-| `Core\Str::trimEnd` | 3.00 | 2.00 | 1.00 | 63.0 |  |  | complexity linear | 127cd0ee88ee |
-| `Core\Str::trimStart` | 4.00 | 2.00 | 1.00 | 51.0 |  |  | complexity linear | 127cd0ee88ee |
-| `Core\Str::upper` | 4.00 | 2.00 | 1.00 | 57.3 |  |  | complexity linear, calls 2 | 127cd0ee88ee |
-| `Core\Str::upperFirst` | 4.00 | 2.00 | 1.00 | 56.7 |  |  | complexity linear, calls 2 | 127cd0ee88ee |
-| `Core\Str::wrap` | 4.00 | 2.00 | 1.00 | 73.3 |  |  | complexity linear, calls 2 | 127cd0ee88ee |
-| `Core\Taint::assertTrusted` | 4.00 | 2.00 | 0.00 | 0.0 |  |  | complexity constant, allocations 0 | 374de41b7aef |
-| `Core\Taint::assertTrustedBytes` | 4.00 | 2.00 | 0.00 | 0.0 |  |  | complexity constant, allocations 0 | 374de41b7aef |
+| `Core\Sse::upgrade` | 1.00 | 1.00 | 43.00 | 6088.0 |  | +192.000 | complexity constant | 028c79799a85 |
+| `Core\Sse\Message::topic` | 5.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant | 028c79799a85 |
+| `Core\Sse\Message::value` | 3.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant | 028c79799a85 |
+| `Core\Storage::delete` | 6.00 | 2.00 | 95.00 | 5517.0 |  |  | complexity constant | ecc7e118b919 |
+| `Core\Storage::get` | 4.00 | 2.00 | 77.00 | 2768.0 |  |  | complexity linear | ecc7e118b919 |
+| `Core\Storage::list` | 3.00 | 2.00 | 65.00 | 68862.0 | +8.000 | +1324.000 | complexity linear | ecc7e118b919 |
+| `Core\Storage::put` | 5.00 | 2.00 | 40.00 | 1624.0 |  |  | complexity linear | ecc7e118b919 |
+| `Core\Str::after` | 6.00 | 1.00 | 1.00 | 54.0 |  |  | complexity linear, calls 1 | 63734f6e2140 |
+| `Core\Str::afterPrefix` | 6.00 | 1.00 | 0.50 | 24.8 |  |  | complexity linear, calls 1 | 63734f6e2140 |
+| `Core\Str::at` | 4.00 | 2.00 | 1.00 | 49.3 |  |  | complexity linear, calls 2 | 63734f6e2140 |
+| `Core\Str::before` | 6.00 | 1.00 | 1.00 | 52.0 |  |  | complexity linear, calls 1 | 63734f6e2140 |
+| `Core\Str::beforeSuffix` | 6.00 | 1.00 | 0.50 | 27.0 |  |  | complexity linear, calls 1 | 63734f6e2140 |
+| `Core\Str::chunk` | 3.00 | 2.00 | 6.00 | 399.7 |  |  | complexity linear, calls 2 | 63734f6e2140 |
+| `Core\Str::codePoints` | 3.00 | 2.00 | 3.00 | 320.0 |  |  | complexity linear, calls 2 | 63734f6e2140 |
+| `Core\Str::compare` | 4.00 | 1.00 | 0.00 | 0.0 |  |  | complexity linear, calls 1, allocations 0 | 63734f6e2140 |
+| `Core\Str::contains` | 3.66 | 1.00 | 0.00 | 0.0 |  |  | complexity linear, calls 1, allocations 0 | 63734f6e2140 |
+| `Core\Str::countOf` | 3.00 | 1.00 | 0.00 | 0.0 |  |  | complexity linear, calls 1, allocations 0 | 63734f6e2140 |
+| `Core\Str::endsWith` | 3.67 | 1.00 | 0.00 | 0.0 |  |  | complexity linear, calls 1, allocations 0 | 63734f6e2140 |
+| `Core\Str::equals` | 5.00 | 1.00 | 0.00 | 0.0 |  |  | complexity linear, calls 1, allocations 0 | 63734f6e2140 |
+| `Core\Str::fold` | 3.00 | 2.00 | 1.00 | 72.0 |  |  | complexity linear, calls 2 | 63734f6e2140 |
+| `Core\Str::format` | 3.00 | 1.00 | 1.00 | 67.1 |  |  | complexity linear, calls 1, allocations 1 | 63734f6e2140 |
+| `Core\Str::fromCodePoint` | 3.00 | 2.00 | 1.00 | 51.0 |  |  | complexity constant, calls 2 | 63734f6e2140 |
+| `Core\Str::fromCodePoints` | 3.00 | 2.00 | 2.00 | 62.0 |  |  | complexity linear, calls 2 | 63734f6e2140 |
+| `Core\Str::graphemes` | 3.00 | 2.00 | 4.50 | 498.0 |  |  | complexity linear, calls 2 | 63734f6e2140 |
+| `Core\Str::indexOf` | 3.00 | 1.00 | 0.00 | 0.0 |  |  | complexity linear, calls 1, allocations 0 | 63734f6e2140 |
+| `Core\Str::isEmpty` | 4.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant, calls 1, allocations 0 | 63734f6e2140 |
+| `Core\Str::join` | 4.00 | 2.00 | 1.00 | 112.0 |  |  | complexity linear, calls 2 | 63734f6e2140 |
+| `Core\Str::lastIndexOf` | 3.00 | 1.00 | 0.00 | 0.0 |  |  | complexity linear, calls 1, allocations 0 | 63734f6e2140 |
+| `Core\Str::length` | 3.00 | 1.00 | 0.00 | 0.0 |  |  | complexity linear, allocations 0 | 63734f6e2140 |
+| `Core\Str::lines` | 4.00 | 2.00 | 4.00 | 306.0 |  |  | complexity linear, calls 2 | 63734f6e2140 |
+| `Core\Str::lower` | 4.00 | 2.00 | 1.00 | 60.3 |  |  | complexity linear, calls 2 | 63734f6e2140 |
+| `Core\Str::lowerFirst` | 4.00 | 2.00 | 1.00 | 59.4 |  |  | complexity linear, calls 2 | 63734f6e2140 |
+| `Core\Str::normalize` | 4.00 | 2.00 | 2.00 | 75.0 |  |  | complexity linear, calls 2 | 63734f6e2140 |
+| `Core\Str::padEnd` | 4.00 | 2.00 | 1.00 | 62.0 |  |  | complexity linear, calls 2 | 63734f6e2140 |
+| `Core\Str::padStart` | 4.00 | 2.00 | 1.00 | 54.0 |  |  | complexity linear, calls 2 | 63734f6e2140 |
+| `Core\Str::parts` | 4.00 | 3.00 | 10.00 | 615.0 |  |  | complexity linear, calls 3 | 63734f6e2140 |
+| `Core\Str::repeat` | 4.00 | 2.00 | 1.00 | 56.0 |  |  | complexity linear, calls 2 | 63734f6e2140 |
+| `Core\Str::replace` | 4.00 | 2.00 | 1.00 | 62.0 |  |  | complexity linear, calls 2 | 63734f6e2140 |
+| `Core\Str::replaceAll` | 4.00 | 2.00 | 6.00 | 371.0 |  |  | complexity linear, calls 2 | 63734f6e2140 |
+| `Core\Str::replaceRange` | 4.00 | 2.00 | 1.00 | 56.0 |  |  | complexity linear, calls 2 | 63734f6e2140 |
+| `Core\Str::reverse` | 3.00 | 2.00 | 1.00 | 53.0 |  |  | complexity linear, calls 2 | 63734f6e2140 |
+| `Core\Str::slice` | 4.00 | 2.00 | 1.00 | 57.0 |  |  | complexity linear, calls 2 | 63734f6e2140 |
+| `Core\Str::split` | 3.00 | 2.00 | 5.00 | 348.0 |  |  | complexity linear, calls 2 | 63734f6e2140 |
+| `Core\Str::startsWith` | 3.67 | 1.00 | 0.00 | 0.0 |  |  | complexity linear, calls 1, allocations 0 | 63734f6e2140 |
+| `Core\Str::trim` | 3.00 | 2.00 | 0.50 | 32.0 |  |  | complexity linear | 63734f6e2140 |
+| `Core\Str::trimEnd` | 3.00 | 2.00 | 1.00 | 63.0 |  |  | complexity linear | 63734f6e2140 |
+| `Core\Str::trimStart` | 4.00 | 2.00 | 1.00 | 51.0 |  |  | complexity linear | 63734f6e2140 |
+| `Core\Str::upper` | 4.00 | 2.00 | 1.00 | 57.3 |  |  | complexity linear, calls 2 | 63734f6e2140 |
+| `Core\Str::upperFirst` | 4.00 | 2.00 | 1.00 | 56.7 |  |  | complexity linear, calls 2 | 63734f6e2140 |
+| `Core\Str::wrap` | 4.00 | 2.00 | 1.00 | 73.3 |  |  | complexity linear, calls 2 | 63734f6e2140 |
+| `Core\Taint::assertTrusted` | 4.00 | 2.00 | 0.00 | 0.0 |  |  | complexity constant, allocations 0 | ecc7e118b919 |
+| `Core\Taint::assertTrustedBytes` | 4.00 | 2.00 | 0.00 | 0.0 |  |  | complexity constant, allocations 0 | ecc7e118b919 |
 | `Core\Task::afterResponse` | 5.00 | 2.00 | 13.03 | 2872.0 |  | +104.000 | complexity constant | 374de41b7aef |
-| `Core\Task::all` | 5.00 | 1.00 | 20.02 | 5632.0 |  | +16.000 | complexity constant | 15135fb510fa |
-| `Core\Task::map` | 5.00 | 1.00 | 24.02 | 8312.0 |  | +24.000 | complexity linear | 15135fb510fa |
-| `Core\Task::runAfterResponse` | 5.00 | 2.00 | 13.03 | 2880.0 |  |  | complexity constant | 15135fb510fa |
-| `Core\Task\Channel::close` | 5.00 | 2.00 | 2.00 | 224.0 |  | +16.000 | complexity constant | 374de41b7aef |
-| `Core\Task\Channel::send` | 4.00 | 1.00 | 2.02 | 101.5 |  | +8.000 | complexity constant | 374de41b7aef |
-| `Core\Test::answerCli` | 4.00 | 3.00 | 6.00 | 333.0 |  |  | complexity linear | 65da1401ac98 |
-| `Core\Test::answerHttp` | 5.00 | 1.00 | 2.02 | 351.5 |  |  | complexity linear | 65da1401ac98 |
-| `Core\Test::answerSocket` | 4.00 | 1.00 | 5.02 | 311.7 |  |  | complexity linear | 65da1401ac98 |
-| `Core\Test::assertCalled` | 4.00 | 1.00 | 3.00 | 180.0 |  |  | complexity linear | 65da1401ac98 |
-| `Core\Test::assertContains` | 4.00 | 1.00 | 0.00 | 0.0 |  |  | complexity linear | 65da1401ac98 |
-| `Core\Test::assertCount` | 5.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant | 65da1401ac98 |
-| `Core\Test::assertDoesNotThrow` | 6.00 | 3.00 | 1.00 | 80.0 |  |  | complexity constant | 65da1401ac98 |
-| `Core\Test::assertEquals` | 5.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant | 65da1401ac98 |
-| `Core\Test::assertEqualsDeep` | 5.00 | 1.00 | 32.43 | 915.7 |  |  | complexity linear | 65da1401ac98 |
-| `Core\Test::assertMatchesInline` | 4.00 | 1.00 | 4.00 | 34.0 |  |  | complexity linear | 65da1401ac98 |
-| `Core\Test::assertNeverCalled` | 4.00 | 1.00 | 1.00 | 6.0 |  |  | complexity constant | 65da1401ac98 |
-| `Core\Test::assertNull` | 4.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant | 65da1401ac98 |
-| `Core\Test::assertSame` | 5.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant | 65da1401ac98 |
-| `Core\Test::assertThrows` | 5.00 | 3.00 | 16.00 | 1568.0 |  |  | complexity constant | 65da1401ac98 |
-| `Core\Test::assertTrue` | 4.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant | 65da1401ac98 |
-| `Core\Test::double` | 4.00 | 3.00 | 21.00 | 1188.0 |  |  | complexity constant | 65da1401ac98 |
-| `Core\Test::expectFailure` | 4.00 | 3.00 | 12.00 | 935.0 |  |  | complexity constant | 65da1401ac98 |
-| `Core\Test::partial` | 4.00 | 3.00 | 28.00 | 1654.0 |  |  | complexity constant | 65da1401ac98 |
-| `Core\Test::request` | 4.00 | 4.00 | 39.02 | 5621.0 |  | +64.000 | complexity linear | 65da1401ac98 |
-| `Core\Test::run` | 5.00 | 4.00 | 42.02 | 4810.9 |  | +64.000 | complexity constant | 65da1401ac98 |
+| `Core\Task::all` | 5.00 | 1.00 | 20.02 | 6032.0 |  | +176.000 | complexity constant | ecc7e118b919 |
+| `Core\Task::map` | 5.00 | 1.00 | 24.02 | 8928.0 |  | +280.000 | complexity linear | ecc7e118b919 |
+| `Core\Task::runAfterResponse` | 5.00 | 2.00 | 13.03 | 3080.0 |  | +88.000 | complexity constant | ecc7e118b919 |
+| `Core\Task\Channel::close` | 5.00 | 2.00 | 2.00 | 256.0 |  | +32.000 | complexity constant | ecc7e118b919 |
+| `Core\Task\Channel::send` | 4.00 | 1.00 | 2.02 | 101.5 |  |  | complexity constant | ecc7e118b919 |
+| `Core\Test::answerCli` | 4.00 | 3.00 | 6.00 | 349.0 |  |  | complexity linear | ecc7e118b919 |
+| `Core\Test::answerHttp` | 5.00 | 1.00 | 2.02 | 351.5 |  |  | complexity linear | ecc7e118b919 |
+| `Core\Test::answerProcess` | 5.00 | 1.00 | 2.02 | 172.4 |  |  | complexity linear | ecc7e118b919 |
+| `Core\Test::answerSocket` | 4.00 | 1.00 | 5.02 | 311.7 |  |  | complexity linear | ecc7e118b919 |
+| `Core\Test::assertCalled` | 4.00 | 1.00 | 3.00 | 196.0 |  |  | complexity linear | ecc7e118b919 |
+| `Core\Test::assertContains` | 4.00 | 1.00 | 0.00 | 0.0 |  |  | complexity linear | ecc7e118b919 |
+| `Core\Test::assertContainsText` | 4.00 | 1.00 | 0.00 | 0.0 |  |  | complexity linear, calls 1 | bc982dc05332 |
+| `Core\Test::assertCount` | 5.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant | ecc7e118b919 |
+| `Core\Test::assertDoesNotThrow` | 6.00 | 3.00 | 1.00 | 80.0 |  |  | complexity constant | ecc7e118b919 |
+| `Core\Test::assertEquals` | 5.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant | ecc7e118b919 |
+| `Core\Test::assertEqualsDeep` | 5.00 | 1.00 | 32.43 | 915.7 |  |  | complexity linear | ecc7e118b919 |
+| `Core\Test::assertFalse` | 4.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant | bc982dc05332 |
+| `Core\Test::assertGreaterThan` | 5.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant | a1c90c937c6d |
+| `Core\Test::assertGreaterThanOrEqual` | 5.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant | a1c90c937c6d |
+| `Core\Test::assertHasText` | 4.00 | 1.00 | 0.00 | 0.0 |  |  | complexity linear, calls 1 | bc982dc05332 |
+| `Core\Test::assertLessThan` | 5.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant | 8fc0d9e52e05 |
+| `Core\Test::assertLessThanOrEqual` | 5.00 | 1.00 | 0.00 | 0.0 |  | +0.004 | complexity constant, allocations 0 | 8fc0d9e52e05 |
+| `Core\Test::assertMatchesInline` | 4.00 | 1.00 | 4.00 | 34.0 |  |  | complexity linear | ecc7e118b919 |
+| `Core\Test::assertNeverCalled` | 4.00 | 1.00 | 1.00 | 6.0 |  |  | complexity constant | ecc7e118b919 |
+| `Core\Test::assertNoText` | 4.00 | 1.00 | 0.00 | 0.0 |  |  | complexity linear, calls 1 | bc982dc05332 |
+| `Core\Test::assertNotContainsText` | 4.00 | 1.00 | 0.00 | 0.0 |  |  | complexity linear, calls 1 | bc982dc05332 |
+| `Core\Test::assertNotEquals` | 5.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant | bc982dc05332 |
+| `Core\Test::assertNotNull` | 4.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant | bc982dc05332 |
+| `Core\Test::assertNotSame` | 5.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant | bc982dc05332 |
+| `Core\Test::assertNull` | 4.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant | ecc7e118b919 |
+| `Core\Test::assertSame` | 5.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant | ecc7e118b919 |
+| `Core\Test::assertThrows` | 5.00 | 3.00 | 16.00 | 1592.0 |  |  | complexity constant | ecc7e118b919 |
+| `Core\Test::assertTrue` | 4.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant | ecc7e118b919 |
+| `Core\Test::double` | 4.00 | 3.00 | 21.00 | 1236.0 |  |  | complexity constant | ecc7e118b919 |
+| `Core\Test::expectFailure` | 4.00 | 3.00 | 12.00 | 952.0 |  |  | complexity constant | ecc7e118b919 |
+| `Core\Test::partial` | 4.00 | 3.00 | 28.00 | 1702.0 |  |  | complexity constant | ecc7e118b919 |
+| `Core\Test::request` | 4.00 | 4.00 | 39.02 | 6133.0 |  |  | complexity linear | ecc7e118b919 |
+| `Core\Test::run` | 5.00 | 4.00 | 42.02 | 5138.9 |  |  | complexity constant | ecc7e118b919 |
 | `Core\Test::scriptAnswers` | 4.00 | 3.00 | 6.00 | 333.0 |  |  | complexity linear | c64711704cd9 |
-| `Core\Test::sentHttp` | 3.00 | 2.00 | 19.00 | 1561.0 |  | +48.000 | complexity linear | 65da1401ac98 |
-| `Core\Test::sentSocket` | 3.00 | 2.00 | 8.00 | 673.0 |  | +48.000 | complexity linear | 65da1401ac98 |
-| `Core\Test::serverUrl` | 4.00 | 2.00 | 0.00 | 0.0 |  |  | complexity constant | 65da1401ac98 |
-| `Core\Test::tlsSession` | 4.00 | 3.00 | 137.00 | 11812.1 |  | +17.344 | complexity constant | 65da1401ac98 |
-| `Core\Test\Response::body` | 3.00 | 2.00 | 0.00 | 0.0 |  |  | complexity constant, allocations 0 | 65da1401ac98 |
-| `Core\Test\Response::bytes` | 3.00 | 2.00 | 0.00 | 0.0 |  |  | complexity constant, allocations 0 | 65da1401ac98 |
-| `Core\Test\Response::cookies` | 3.00 | 2.00 | 8.00 | 532.0 |  |  | complexity linear | 65da1401ac98 |
-| `Core\Test\Response::error` | 5.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant, allocations 0 | 65da1401ac98 |
-| `Core\Test\Response::header` | 3.00 | 2.00 | 0.00 | 0.0 |  |  | complexity constant, allocations 0 | 65da1401ac98 |
-| `Core\Test\Response::headers` | 3.00 | 2.00 | 0.00 | 0.0 |  |  | complexity constant, allocations 0 | 65da1401ac98 |
-| `Core\Test\Response::json` | 4.00 | 2.00 | 11.67 | 814.9 |  |  | complexity linear | 65da1401ac98 |
-| `Core\Test\Response::jsonAs` | 6.00 | 2.00 | 3.67 | 275.9 |  |  | complexity linear | 65da1401ac98 |
-| `Core\Test\Response::status` | 3.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant, allocations 0 | 65da1401ac98 |
+| `Core\Test::sentCli` | 3.00 | 2.00 | 19.00 | 1429.0 |  |  | complexity linear | ecc7e118b919 |
+| `Core\Test::sentHttp` | 3.00 | 2.00 | 19.00 | 1625.0 |  |  | complexity linear | ecc7e118b919 |
+| `Core\Test::sentSocket` | 3.00 | 2.00 | 8.00 | 689.0 |  |  | complexity linear | ecc7e118b919 |
+| `Core\Test::serverUrl` | 4.00 | 2.00 | 0.00 | 0.0 |  |  | complexity constant | ecc7e118b919 |
+| `Core\Test::tlsSession` | 4.00 | 3.00 | 138.00 | 11893.3 |  | +1.547 | complexity constant | ecc7e118b919 |
+| `Core\Test\Response::body` | 3.00 | 2.00 | 0.00 | 0.0 |  |  | complexity constant, allocations 0 | ecc7e118b919 |
+| `Core\Test\Response::bytes` | 3.00 | 2.00 | 0.00 | 0.0 |  |  | complexity constant, allocations 0 | ecc7e118b919 |
+| `Core\Test\Response::cookies` | 3.00 | 2.00 | 8.00 | 548.0 |  |  | complexity linear | ecc7e118b919 |
+| `Core\Test\Response::error` | 5.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant, allocations 0 | ecc7e118b919 |
+| `Core\Test\Response::header` | 3.00 | 2.00 | 0.00 | 0.0 |  |  | complexity constant, allocations 0 | ecc7e118b919 |
+| `Core\Test\Response::headers` | 3.00 | 2.00 | 0.00 | 0.0 |  |  | complexity constant, allocations 0 | ecc7e118b919 |
+| `Core\Test\Response::html` | 4.00 | 3.00 | 159.66 | 25322.0 |  |  | complexity linear | bc982dc05332 |
+| `Core\Test\Response::json` | 4.00 | 2.00 | 11.67 | 846.9 |  |  | complexity linear | ecc7e118b919 |
+| `Core\Test\Response::jsonAs` | 6.00 | 2.00 | 3.67 | 275.9 |  |  | complexity linear | ecc7e118b919 |
+| `Core\Test\Response::status` | 3.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant, allocations 0 | ecc7e118b919 |
 | `Core\Test\RunResult::bytes` | 3.00 | 2.00 | 0.00 | 0.0 |  |  | complexity constant, allocations 0 | e288efe9f4a9 |
 | `Core\Test\RunResult::exitCode` | 3.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant, allocations 0 | e288efe9f4a9 |
 | `Core\Test\RunResult::stderr` | 3.00 | 2.00 | 0.67 | 35.7 |  |  | complexity constant | e288efe9f4a9 |
 | `Core\Test\RunResult::stdout` | 3.00 | 2.00 | 0.67 | 35.7 |  |  | complexity constant | e288efe9f4a9 |
-| `Core\Test\SentRequest::body` | 3.00 | 2.00 | 0.00 | 0.0 |  |  | complexity constant | 65da1401ac98 |
-| `Core\Test\SentRequest::header` | 4.00 | 2.00 | 1.00 | 9.5 |  |  | complexity constant | 65da1401ac98 |
-| `Core\Test\SentRequest::method` | 4.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant | 65da1401ac98 |
-| `Core\Test\SentRequest::url` | 3.00 | 2.00 | 0.00 | 0.0 |  |  | complexity constant | 65da1401ac98 |
+| `Core\Test\SentCommand::argv` | 3.00 | 2.00 | 0.00 | 0.0 |  |  | complexity constant | 686f9d314bbd |
+| `Core\Test\SentCommand::path` | 3.00 | 2.00 | 0.00 | 0.0 |  |  | complexity constant | 686f9d314bbd |
+| `Core\Test\SentRequest::body` | 3.00 | 2.00 | 0.00 | 0.0 |  |  | complexity constant | ecc7e118b919 |
+| `Core\Test\SentRequest::header` | 4.00 | 2.00 | 1.00 | 9.5 |  |  | complexity constant | ecc7e118b919 |
+| `Core\Test\SentRequest::method` | 4.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant | ecc7e118b919 |
+| `Core\Test\SentRequest::url` | 3.00 | 2.00 | 0.00 | 0.0 |  |  | complexity constant | ecc7e118b919 |
 | `Core\Time::at` | 5.00 | 3.00 | 4.00 | 218.0 |  | +8.000 | complexity constant | 3d6e1ab929ed |
 | `Core\Time::fromEpoch` | 3.00 | 2.00 | 1.00 | 64.0 |  |  | complexity constant | 3d6e1ab929ed |
 | `Core\Time::fromIso` | 3.00 | 2.00 | 1.00 | 64.0 |  |  | complexity constant | 3d6e1ab929ed |
-| `Core\Time::monotonic` | 3.00 | 2.00 | 1.00 | 48.0 |  |  | complexity constant, allocations 1, calls 2 | bf21f42e7507 |
-| `Core\Time::now` | 3.00 | 2.00 | 1.00 | 64.0 |  |  | complexity constant, allocations 1, calls 2 | bf21f42e7507 |
+| `Core\Time::monotonic` | 3.00 | 2.00 | 1.00 | 48.0 |  |  | complexity constant, allocations 1, calls 2 | 921dafad7254 |
+| `Core\Time::now` | 3.00 | 2.00 | 1.00 | 64.0 |  |  | complexity constant, allocations 1, calls 2 | 921dafad7254 |
 | `Core\Time::parse` | 3.00 | 3.00 | 4.00 | 218.0 |  | +8.000 | complexity linear | 3d6e1ab929ed |
-| `Core\Time::sleep` | 4.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant, allocations 0 | bf21f42e7507 |
-| `Core\Time\Date::at` | 5.00 | 2.00 | 1.00 | 80.0 |  |  | complexity constant | bf21f42e7507 |
+| `Core\Time::sleep` | 4.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant, allocations 0 | 921dafad7254 |
+| `Core\Time\Date::at` | 5.00 | 2.00 | 1.00 | 80.0 |  |  | complexity constant | 921dafad7254 |
 | `Core\Time\Date::atStartOfDay` | 4.00 | 2.00 | 3.00 | 154.0 |  |  | complexity constant, calls 2, allocations 3 | 3d6e1ab929ed |
-| `Core\Time\Date::compareTo` | 7.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant, allocations 0 | bf21f42e7507 |
-| `Core\Time\Date::day` | 3.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant, calls 1, allocations 0 | bf21f42e7507 |
-| `Core\Time\Date::dayOfYear` | 3.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant, calls 1, allocations 0 | bf21f42e7507 |
-| `Core\Time\Date::daysInMonth` | 3.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant | bf21f42e7507 |
-| `Core\Time\Date::difference` | 3.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant | bf21f42e7507 |
-| `Core\Time\Date::endOf` | 5.00 | 3.00 | 3.00 | 192.0 |  |  | complexity constant | bf21f42e7507 |
-| `Core\Time\Date::format` | 7.00 | 1.00 | 10.66 | 394.4 |  |  | complexity linear | bf21f42e7507 |
-| `Core\Time\Date::fromIso` | 3.00 | 2.00 | 1.00 | 80.0 |  |  | complexity constant | bf21f42e7507 |
-| `Core\Time\Date::isLeapYear` | 4.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant, calls 1, allocations 0 | bf21f42e7507 |
-| `Core\Time\Date::isoWeek` | 3.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant | bf21f42e7507 |
-| `Core\Time\Date::isoWeekYear` | 3.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant | bf21f42e7507 |
-| `Core\Time\Date::minus` | 4.00 | 1.00 | 2.00 | 112.0 |  |  | complexity constant | bf21f42e7507 |
-| `Core\Time\Date::month` | 3.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant, calls 1, allocations 0 | bf21f42e7507 |
-| `Core\Time\Date::next` | 3.00 | 1.00 | 1.00 | 80.0 |  |  | complexity constant | bf21f42e7507 |
-| `Core\Time\Date::parse` | 3.00 | 1.00 | 1.00 | 80.0 |  |  | complexity constant | bf21f42e7507 |
-| `Core\Time\Date::plus` | 4.00 | 1.00 | 2.00 | 112.0 |  |  | complexity constant | bf21f42e7507 |
-| `Core\Time\Date::previous` | 3.00 | 1.00 | 1.00 | 80.0 |  |  | complexity constant | bf21f42e7507 |
-| `Core\Time\Date::quarter` | 3.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant | bf21f42e7507 |
-| `Core\Time\Date::range` | 5.00 | 4.00 | 39.47 | 4205.0 |  |  | complexity linear | bf21f42e7507 |
-| `Core\Time\Date::startOf` | 5.00 | 3.00 | 3.00 | 192.0 |  |  | complexity constant | bf21f42e7507 |
-| `Core\Time\Date::toIso` | 3.00 | 2.00 | 3.00 | 82.0 |  |  | complexity constant | bf21f42e7507 |
-| `Core\Time\Date::weekday` | 3.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant, calls 1, allocations 0 | bf21f42e7507 |
-| `Core\Time\Date::with` | 4.00 | 1.00 | 1.00 | 80.0 |  |  | complexity constant | bf21f42e7507 |
-| `Core\Time\Date::year` | 3.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant, calls 1, allocations 0 | bf21f42e7507 |
-| `Core\Time\DateTime::at` | 4.00 | 3.00 | 5.00 | 267.0 |  |  | complexity constant | bf21f42e7507 |
-| `Core\Time\DateTime::compareTo` | 3.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant, allocations 0 | bf21f42e7507 |
-| `Core\Time\DateTime::date` | 7.00 | 2.00 | 1.00 | 80.0 |  |  | complexity constant, calls 2, allocations 1 | bf21f42e7507 |
-| `Core\Time\DateTime::day` | 3.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant, calls 1, allocations 0 | bf21f42e7507 |
-| `Core\Time\DateTime::dayOfYear` | 3.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant, calls 1, allocations 0 | bf21f42e7507 |
-| `Core\Time\DateTime::daysInMonth` | 3.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant, calls 1, allocations 0 | bf21f42e7507 |
-| `Core\Time\DateTime::difference` | 3.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant, calls 1, allocations 0 | bf21f42e7507 |
-| `Core\Time\DateTime::endOf` | 4.00 | 2.00 | 3.00 | 158.0 |  |  | complexity constant | bf21f42e7507 |
-| `Core\Time\DateTime::format` | 7.00 | 1.00 | 18.41 | 721.6 |  |  | complexity linear | bf21f42e7507 |
-| `Core\Time\DateTime::fromIso` | 3.00 | 3.00 | 4.00 | 218.0 |  |  | complexity constant | bf21f42e7507 |
-| `Core\Time\DateTime::hour` | 3.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant, calls 1, allocations 0 | bf21f42e7507 |
-| `Core\Time\DateTime::isLeapYear` | 4.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant, calls 1, allocations 0 | bf21f42e7507 |
-| `Core\Time\DateTime::isoWeek` | 3.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant, calls 1, allocations 0 | bf21f42e7507 |
-| `Core\Time\DateTime::isoWeekYear` | 3.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant, calls 1, allocations 0 | bf21f42e7507 |
-| `Core\Time\DateTime::minus` | 4.00 | 2.00 | 3.00 | 154.0 |  |  | complexity constant | bf21f42e7507 |
-| `Core\Time\DateTime::minute` | 3.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant, calls 1, allocations 0 | bf21f42e7507 |
-| `Core\Time\DateTime::month` | 3.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant, calls 1, allocations 0 | bf21f42e7507 |
+| `Core\Time\Date::compareTo` | 7.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant, allocations 0 | 921dafad7254 |
+| `Core\Time\Date::day` | 3.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant, calls 1, allocations 0 | 921dafad7254 |
+| `Core\Time\Date::dayOfYear` | 3.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant, calls 1, allocations 0 | 921dafad7254 |
+| `Core\Time\Date::daysInMonth` | 3.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant | 921dafad7254 |
+| `Core\Time\Date::difference` | 3.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant | 921dafad7254 |
+| `Core\Time\Date::endOf` | 5.00 | 3.00 | 3.00 | 192.0 |  |  | complexity constant | 921dafad7254 |
+| `Core\Time\Date::format` | 7.00 | 1.00 | 10.66 | 394.4 |  |  | complexity linear | 921dafad7254 |
+| `Core\Time\Date::fromIso` | 3.00 | 2.00 | 1.00 | 80.0 |  |  | complexity constant | 921dafad7254 |
+| `Core\Time\Date::isLeapYear` | 4.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant, calls 1, allocations 0 | 921dafad7254 |
+| `Core\Time\Date::isoWeek` | 3.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant | 921dafad7254 |
+| `Core\Time\Date::isoWeekYear` | 3.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant | 921dafad7254 |
+| `Core\Time\Date::minus` | 4.00 | 1.00 | 2.00 | 112.0 |  |  | complexity constant | 921dafad7254 |
+| `Core\Time\Date::month` | 3.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant, calls 1, allocations 0 | 921dafad7254 |
+| `Core\Time\Date::next` | 3.00 | 1.00 | 1.00 | 80.0 |  |  | complexity constant | 921dafad7254 |
+| `Core\Time\Date::parse` | 3.00 | 1.00 | 1.00 | 80.0 |  |  | complexity constant | 921dafad7254 |
+| `Core\Time\Date::plus` | 4.00 | 1.00 | 2.00 | 112.0 |  |  | complexity constant | 921dafad7254 |
+| `Core\Time\Date::previous` | 3.00 | 1.00 | 1.00 | 80.0 |  |  | complexity constant | 921dafad7254 |
+| `Core\Time\Date::quarter` | 3.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant | 921dafad7254 |
+| `Core\Time\Date::range` | 5.00 | 4.00 | 39.47 | 4221.0 |  |  | complexity linear | 921dafad7254 |
+| `Core\Time\Date::startOf` | 5.00 | 3.00 | 3.00 | 192.0 |  |  | complexity constant | 921dafad7254 |
+| `Core\Time\Date::toIso` | 3.00 | 2.00 | 3.00 | 82.0 |  |  | complexity constant | 921dafad7254 |
+| `Core\Time\Date::weekday` | 3.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant, calls 1, allocations 0 | 921dafad7254 |
+| `Core\Time\Date::with` | 4.00 | 1.00 | 1.00 | 80.0 |  |  | complexity constant | 921dafad7254 |
+| `Core\Time\Date::year` | 3.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant, calls 1, allocations 0 | 921dafad7254 |
+| `Core\Time\DateTime::at` | 4.00 | 3.00 | 5.00 | 267.0 |  |  | complexity constant | 921dafad7254 |
+| `Core\Time\DateTime::compareTo` | 3.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant, allocations 0 | 921dafad7254 |
+| `Core\Time\DateTime::date` | 7.00 | 2.00 | 1.00 | 80.0 |  |  | complexity constant, calls 2, allocations 1 | 921dafad7254 |
+| `Core\Time\DateTime::day` | 3.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant, calls 1, allocations 0 | 921dafad7254 |
+| `Core\Time\DateTime::dayOfYear` | 3.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant, calls 1, allocations 0 | 921dafad7254 |
+| `Core\Time\DateTime::daysInMonth` | 3.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant, calls 1, allocations 0 | 921dafad7254 |
+| `Core\Time\DateTime::difference` | 3.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant, calls 1, allocations 0 | 921dafad7254 |
+| `Core\Time\DateTime::endOf` | 4.00 | 2.00 | 3.00 | 158.0 |  |  | complexity constant | 921dafad7254 |
+| `Core\Time\DateTime::format` | 7.00 | 1.00 | 18.41 | 721.6 |  |  | complexity linear | 921dafad7254 |
+| `Core\Time\DateTime::fromIso` | 3.00 | 3.00 | 4.00 | 218.0 |  |  | complexity constant | 921dafad7254 |
+| `Core\Time\DateTime::hour` | 3.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant, calls 1, allocations 0 | 921dafad7254 |
+| `Core\Time\DateTime::isLeapYear` | 4.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant, calls 1, allocations 0 | 921dafad7254 |
+| `Core\Time\DateTime::isoWeek` | 3.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant, calls 1, allocations 0 | 921dafad7254 |
+| `Core\Time\DateTime::isoWeekYear` | 3.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant, calls 1, allocations 0 | 921dafad7254 |
+| `Core\Time\DateTime::minus` | 4.00 | 2.00 | 3.00 | 154.0 |  |  | complexity constant | 921dafad7254 |
+| `Core\Time\DateTime::minute` | 3.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant, calls 1, allocations 0 | 921dafad7254 |
+| `Core\Time\DateTime::month` | 3.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant, calls 1, allocations 0 | 921dafad7254 |
 | `Core\Time\DateTime::nanos` | 3.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant, calls 1, allocations 0 | e357e641bd2e |
-| `Core\Time\DateTime::nanoseconds` | 3.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant, calls 1, allocations 0 | bf21f42e7507 |
-| `Core\Time\DateTime::next` | 4.00 | 2.00 | 3.00 | 154.0 |  |  | complexity constant | bf21f42e7507 |
-| `Core\Time\DateTime::parse` | 3.00 | 3.00 | 4.00 | 218.0 |  |  | complexity linear | bf21f42e7507 |
-| `Core\Time\DateTime::plus` | 4.00 | 2.00 | 3.00 | 154.0 |  |  | complexity constant | bf21f42e7507 |
-| `Core\Time\DateTime::previous` | 4.00 | 2.00 | 3.00 | 154.0 |  |  | complexity constant | bf21f42e7507 |
-| `Core\Time\DateTime::quarter` | 3.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant, calls 1, allocations 0 | bf21f42e7507 |
-| `Core\Time\DateTime::second` | 3.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant, calls 1, allocations 0 | bf21f42e7507 |
-| `Core\Time\DateTime::startOf` | 4.00 | 2.00 | 3.00 | 154.0 |  |  | complexity constant | bf21f42e7507 |
-| `Core\Time\DateTime::timeOfDay` | 3.00 | 2.00 | 1.00 | 96.0 |  |  | complexity constant, calls 2, allocations 1 | bf21f42e7507 |
-| `Core\Time\DateTime::toInstant` | 3.00 | 2.00 | 1.00 | 64.0 |  |  | complexity constant, calls 2 | bf21f42e7507 |
-| `Core\Time\DateTime::toIso` | 3.00 | 2.00 | 9.98 | 246.4 |  |  | complexity constant | bf21f42e7507 |
-| `Core\Time\DateTime::weekday` | 3.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant, calls 1, allocations 0 | bf21f42e7507 |
-| `Core\Time\DateTime::with` | 4.00 | 2.00 | 3.00 | 154.0 |  |  | complexity constant | bf21f42e7507 |
-| `Core\Time\DateTime::withTime` | 4.00 | 2.00 | 3.00 | 154.0 |  |  | complexity constant | bf21f42e7507 |
-| `Core\Time\DateTime::year` | 3.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant, calls 1, allocations 0 | bf21f42e7507 |
-| `Core\Time\DateTime::zone` | 4.00 | 3.00 | 3.34 | 157.0 |  |  | complexity constant, calls 3 | bf21f42e7507 |
-| `Core\Time\Duration::compareTo` | 3.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant, allocations 0 | bf21f42e7507 |
-| `Core\Time\Duration::days` | 3.00 | 2.00 | 1.00 | 48.0 |  |  | complexity constant | bf21f42e7507 |
-| `Core\Time\Duration::fromClock` | 4.00 | 2.00 | 1.00 | 48.0 |  |  | complexity constant | bf21f42e7507 |
-| `Core\Time\Duration::hours` | 3.00 | 2.00 | 1.00 | 48.0 |  |  | complexity constant | bf21f42e7507 |
-| `Core\Time\Duration::microseconds` | 3.00 | 2.00 | 1.00 | 48.0 |  |  | complexity constant | bf21f42e7507 |
-| `Core\Time\Duration::milliseconds` | 3.00 | 2.00 | 1.00 | 48.0 |  |  | complexity constant | bf21f42e7507 |
-| `Core\Time\Duration::minus` | 4.00 | 2.00 | 1.00 | 48.0 |  |  | complexity constant | bf21f42e7507 |
-| `Core\Time\Duration::minutes` | 3.00 | 2.00 | 1.00 | 48.0 |  |  | complexity constant | bf21f42e7507 |
-| `Core\Time\Duration::multipliedBy` | 3.00 | 2.00 | 1.00 | 48.0 |  |  | complexity constant | bf21f42e7507 |
-| `Core\Time\Duration::nanoseconds` | 3.00 | 2.00 | 1.00 | 48.0 |  |  | complexity constant | bf21f42e7507 |
-| `Core\Time\Duration::negated` | 3.00 | 3.00 | 2.00 | 96.0 |  |  | complexity constant | bf21f42e7507 |
-| `Core\Time\Duration::parse` | 4.00 | 2.00 | 1.00 | 48.0 |  |  | complexity linear | bf21f42e7507 |
-| `Core\Time\Duration::plus` | 4.00 | 2.00 | 1.00 | 48.0 |  |  | complexity constant | bf21f42e7507 |
-| `Core\Time\Duration::seconds` | 4.00 | 2.00 | 1.00 | 48.0 |  |  | complexity constant | bf21f42e7507 |
-| `Core\Time\Duration::toClock` | 3.00 | 2.00 | 2.00 | 60.0 |  |  | complexity constant | bf21f42e7507 |
-| `Core\Time\Duration::toMicroseconds` | 3.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant, allocations 0 | bf21f42e7507 |
-| `Core\Time\Duration::toMilliseconds` | 3.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant, allocations 0 | bf21f42e7507 |
-| `Core\Time\Duration::toNanoseconds` | 3.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant, allocations 0 | bf21f42e7507 |
-| `Core\Time\Duration::toSeconds` | 3.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant, allocations 0 | bf21f42e7507 |
-| `Core\Time\Duration::toString` | 3.00 | 2.00 | 1.00 | 55.0 |  |  | complexity constant, allocations 1 | bf21f42e7507 |
-| `Core\Time\Duration::weeks` | 3.00 | 2.00 | 1.00 | 48.0 |  |  | complexity constant | bf21f42e7507 |
-| `Core\Time\Instant::compareTo` | 3.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant, allocations 0 | bf21f42e7507 |
-| `Core\Time\Instant::fromEpoch` | 3.00 | 2.00 | 1.00 | 64.0 |  |  | complexity constant | bf21f42e7507 |
-| `Core\Time\Instant::fromIso` | 3.00 | 2.00 | 1.00 | 64.0 |  |  | complexity constant | bf21f42e7507 |
-| `Core\Time\Instant::in` | 4.00 | 2.00 | 3.00 | 149.4 |  |  | complexity constant | bf21f42e7507 |
-| `Core\Time\Instant::minus` | 4.00 | 2.00 | 1.00 | 64.0 |  |  | complexity constant | bf21f42e7507 |
-| `Core\Time\Instant::plus` | 4.00 | 2.00 | 1.00 | 64.0 |  |  | complexity constant | bf21f42e7507 |
-| `Core\Time\Instant::since` | 4.00 | 2.00 | 1.00 | 48.0 |  |  | complexity constant | bf21f42e7507 |
-| `Core\Time\Instant::toEpochMicros` | 3.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant | bf21f42e7507 |
-| `Core\Time\Instant::toEpochMillis` | 3.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant | bf21f42e7507 |
-| `Core\Time\Instant::toEpochSeconds` | 3.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant | bf21f42e7507 |
-| `Core\Time\Instant::toIso` | 3.00 | 2.00 | 2.00 | 96.9 |  |  | complexity constant | bf21f42e7507 |
-| `Core\Time\TimeOfDay::at` | 6.00 | 2.00 | 1.00 | 96.0 |  |  | complexity constant | bf21f42e7507 |
-| `Core\Time\TimeOfDay::compareTo` | 3.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant, allocations 0 | bf21f42e7507 |
-| `Core\Time\TimeOfDay::format` | 3.00 | 2.00 | 6.00 | 161.0 |  |  | complexity linear | bf21f42e7507 |
-| `Core\Time\TimeOfDay::fromIso` | 4.00 | 2.00 | 1.00 | 96.0 |  |  | complexity constant | bf21f42e7507 |
-| `Core\Time\TimeOfDay::hour` | 3.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant, calls 1, allocations 0 | bf21f42e7507 |
-| `Core\Time\TimeOfDay::minus` | 6.00 | 2.00 | 2.00 | 138.0 |  |  | complexity constant | bf21f42e7507 |
-| `Core\Time\TimeOfDay::minute` | 3.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant, calls 1, allocations 0 | bf21f42e7507 |
+| `Core\Time\DateTime::nanoseconds` | 3.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant, calls 1, allocations 0 | 921dafad7254 |
+| `Core\Time\DateTime::next` | 4.00 | 2.00 | 3.00 | 154.0 |  |  | complexity constant | 921dafad7254 |
+| `Core\Time\DateTime::parse` | 3.00 | 3.00 | 4.00 | 218.0 |  |  | complexity linear | 921dafad7254 |
+| `Core\Time\DateTime::plus` | 4.00 | 2.00 | 3.00 | 154.0 |  |  | complexity constant | 921dafad7254 |
+| `Core\Time\DateTime::previous` | 4.00 | 2.00 | 3.00 | 154.0 |  |  | complexity constant | 921dafad7254 |
+| `Core\Time\DateTime::quarter` | 3.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant, calls 1, allocations 0 | 921dafad7254 |
+| `Core\Time\DateTime::second` | 3.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant, calls 1, allocations 0 | 921dafad7254 |
+| `Core\Time\DateTime::startOf` | 4.00 | 2.00 | 3.00 | 154.0 |  |  | complexity constant | 921dafad7254 |
+| `Core\Time\DateTime::timeOfDay` | 3.00 | 2.00 | 1.00 | 96.0 |  |  | complexity constant, calls 2, allocations 1 | 921dafad7254 |
+| `Core\Time\DateTime::toInstant` | 3.00 | 2.00 | 1.00 | 64.0 |  |  | complexity constant, calls 2 | 921dafad7254 |
+| `Core\Time\DateTime::toIso` | 3.00 | 2.00 | 9.98 | 246.4 |  |  | complexity constant | 921dafad7254 |
+| `Core\Time\DateTime::weekday` | 3.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant, calls 1, allocations 0 | 921dafad7254 |
+| `Core\Time\DateTime::with` | 4.00 | 2.00 | 3.00 | 154.0 |  |  | complexity constant | 921dafad7254 |
+| `Core\Time\DateTime::withTime` | 4.00 | 2.00 | 3.00 | 154.0 |  |  | complexity constant | 921dafad7254 |
+| `Core\Time\DateTime::year` | 3.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant, calls 1, allocations 0 | 921dafad7254 |
+| `Core\Time\DateTime::zone` | 4.00 | 3.00 | 3.34 | 157.0 |  |  | complexity constant, calls 3 | 921dafad7254 |
+| `Core\Time\Duration::compareTo` | 3.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant, allocations 0 | 921dafad7254 |
+| `Core\Time\Duration::days` | 3.00 | 2.00 | 1.00 | 48.0 |  |  | complexity constant | 921dafad7254 |
+| `Core\Time\Duration::fromClock` | 4.00 | 2.00 | 1.00 | 48.0 |  |  | complexity constant | 921dafad7254 |
+| `Core\Time\Duration::hours` | 3.00 | 2.00 | 1.00 | 48.0 |  |  | complexity constant | 921dafad7254 |
+| `Core\Time\Duration::microseconds` | 3.00 | 2.00 | 1.00 | 48.0 |  |  | complexity constant | 921dafad7254 |
+| `Core\Time\Duration::milliseconds` | 3.00 | 2.00 | 1.00 | 48.0 |  |  | complexity constant | 921dafad7254 |
+| `Core\Time\Duration::minus` | 4.00 | 2.00 | 1.00 | 48.0 |  |  | complexity constant | 921dafad7254 |
+| `Core\Time\Duration::minutes` | 3.00 | 2.00 | 1.00 | 48.0 |  |  | complexity constant | 921dafad7254 |
+| `Core\Time\Duration::multipliedBy` | 3.00 | 2.00 | 1.00 | 48.0 |  |  | complexity constant | 921dafad7254 |
+| `Core\Time\Duration::nanoseconds` | 3.00 | 2.00 | 1.00 | 48.0 |  |  | complexity constant | 921dafad7254 |
+| `Core\Time\Duration::negated` | 3.00 | 3.00 | 2.00 | 96.0 |  |  | complexity constant | 921dafad7254 |
+| `Core\Time\Duration::parse` | 4.00 | 2.00 | 1.00 | 48.0 |  |  | complexity linear | 921dafad7254 |
+| `Core\Time\Duration::plus` | 4.00 | 2.00 | 1.00 | 48.0 |  |  | complexity constant | 921dafad7254 |
+| `Core\Time\Duration::seconds` | 4.00 | 2.00 | 1.00 | 48.0 |  |  | complexity constant | 921dafad7254 |
+| `Core\Time\Duration::toClock` | 3.00 | 2.00 | 2.00 | 60.0 |  |  | complexity constant | 921dafad7254 |
+| `Core\Time\Duration::toMicroseconds` | 3.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant, allocations 0 | 921dafad7254 |
+| `Core\Time\Duration::toMilliseconds` | 3.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant, allocations 0 | 921dafad7254 |
+| `Core\Time\Duration::toNanoseconds` | 3.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant, allocations 0 | 921dafad7254 |
+| `Core\Time\Duration::toSeconds` | 3.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant, allocations 0 | 921dafad7254 |
+| `Core\Time\Duration::toString` | 3.00 | 2.00 | 1.00 | 55.0 |  |  | complexity constant, allocations 1 | 921dafad7254 |
+| `Core\Time\Duration::weeks` | 3.00 | 2.00 | 1.00 | 48.0 |  |  | complexity constant | 921dafad7254 |
+| `Core\Time\Instant::compareTo` | 3.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant, allocations 0 | 921dafad7254 |
+| `Core\Time\Instant::fromEpoch` | 3.00 | 2.00 | 1.00 | 64.0 |  |  | complexity constant | 921dafad7254 |
+| `Core\Time\Instant::fromIso` | 3.00 | 2.00 | 1.00 | 64.0 |  |  | complexity constant | 921dafad7254 |
+| `Core\Time\Instant::in` | 4.00 | 2.00 | 3.00 | 149.4 |  |  | complexity constant | 921dafad7254 |
+| `Core\Time\Instant::minus` | 4.00 | 2.00 | 1.00 | 64.0 |  |  | complexity constant | 921dafad7254 |
+| `Core\Time\Instant::plus` | 4.00 | 2.00 | 1.00 | 64.0 |  |  | complexity constant | 921dafad7254 |
+| `Core\Time\Instant::since` | 4.00 | 2.00 | 1.00 | 48.0 |  |  | complexity constant | 921dafad7254 |
+| `Core\Time\Instant::toEpochMicros` | 3.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant | 921dafad7254 |
+| `Core\Time\Instant::toEpochMillis` | 3.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant | 921dafad7254 |
+| `Core\Time\Instant::toEpochSeconds` | 3.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant | 921dafad7254 |
+| `Core\Time\Instant::toIso` | 3.00 | 2.00 | 2.00 | 96.9 |  |  | complexity constant | 921dafad7254 |
+| `Core\Time\TimeOfDay::at` | 6.00 | 2.00 | 1.00 | 96.0 |  |  | complexity constant | 921dafad7254 |
+| `Core\Time\TimeOfDay::compareTo` | 3.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant, allocations 0 | 921dafad7254 |
+| `Core\Time\TimeOfDay::format` | 3.00 | 2.00 | 6.00 | 161.0 |  |  | complexity linear | 921dafad7254 |
+| `Core\Time\TimeOfDay::fromIso` | 4.00 | 2.00 | 1.00 | 96.0 |  |  | complexity constant | 921dafad7254 |
+| `Core\Time\TimeOfDay::hour` | 3.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant, calls 1, allocations 0 | 921dafad7254 |
+| `Core\Time\TimeOfDay::minus` | 6.00 | 2.00 | 2.00 | 138.0 |  |  | complexity constant | 921dafad7254 |
+| `Core\Time\TimeOfDay::minute` | 3.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant, calls 1, allocations 0 | 921dafad7254 |
 | `Core\Time\TimeOfDay::nanos` | 3.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant, calls 1, allocations 0 | e357e641bd2e |
-| `Core\Time\TimeOfDay::nanoseconds` | 3.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant, calls 1, allocations 0 | bf21f42e7507 |
-| `Core\Time\TimeOfDay::plus` | 6.00 | 2.00 | 2.00 | 138.0 |  |  | complexity constant | bf21f42e7507 |
-| `Core\Time\TimeOfDay::second` | 3.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant, calls 1, allocations 0 | bf21f42e7507 |
-| `Core\Time\TimeOfDay::toIso` | 3.00 | 2.00 | 2.67 | 73.4 |  |  | complexity constant | bf21f42e7507 |
-| `Core\Time\TimeOfDay::with` | 6.00 | 2.00 | 1.00 | 96.0 |  |  | complexity constant | bf21f42e7507 |
-| `Core\Time\Zone::fixed` | 4.00 | 3.00 | 4.00 | 158.0 |  |  | complexity constant | bf21f42e7507 |
-| `Core\Time\Zone::of` | 4.00 | 3.00 | 4.00 | 173.0 |  |  | complexity constant | bf21f42e7507 |
-| `Core\Time\Zone::offsetAt` | 3.00 | 2.00 | 1.00 | 48.0 |  |  | complexity constant | bf21f42e7507 |
-| `Core\Time\Zone::system` | 4.00 | 3.00 | 3.00 | 157.0 |  |  | complexity constant | bf21f42e7507 |
-| `Core\Topic::publish` | 4.00 | 1.00 | 15.00 | 595.0 |  | +16.000 | complexity linear | 374de41b7aef |
-| `Core\Topic::subscribe` | 4.00 | 1.00 | 1.00 | 23.5 |  |  | complexity constant | 374de41b7aef |
-| `Core\Topic::unsubscribe` | 6.00 | 2.00 | 5.00 | 90.0 |  |  | complexity constant | 374de41b7aef |
+| `Core\Time\TimeOfDay::nanoseconds` | 3.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant, calls 1, allocations 0 | 921dafad7254 |
+| `Core\Time\TimeOfDay::plus` | 6.00 | 2.00 | 2.00 | 138.0 |  |  | complexity constant | 921dafad7254 |
+| `Core\Time\TimeOfDay::second` | 3.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant, calls 1, allocations 0 | 921dafad7254 |
+| `Core\Time\TimeOfDay::toIso` | 3.00 | 2.00 | 2.67 | 73.4 |  |  | complexity constant | 921dafad7254 |
+| `Core\Time\TimeOfDay::with` | 6.00 | 2.00 | 1.00 | 96.0 |  |  | complexity constant | 921dafad7254 |
+| `Core\Time\Zone::fixed` | 4.00 | 3.00 | 4.00 | 158.0 |  |  | complexity constant | 921dafad7254 |
+| `Core\Time\Zone::of` | 4.00 | 3.00 | 4.00 | 173.0 |  |  | complexity constant | 921dafad7254 |
+| `Core\Time\Zone::offsetAt` | 3.00 | 2.00 | 1.00 | 48.0 |  |  | complexity constant | 921dafad7254 |
+| `Core\Time\Zone::system` | 4.00 | 3.00 | 3.00 | 157.0 |  |  | complexity constant | 921dafad7254 |
+| `Core\Topic::publish` | 4.00 | 1.00 | 15.00 | 611.0 |  | +16.000 | complexity linear | ecc7e118b919 |
+| `Core\Topic::subscribe` | 4.00 | 1.00 | 1.00 | 23.5 |  |  | complexity constant | ecc7e118b919 |
+| `Core\Topic::unsubscribe` | 6.00 | 2.00 | 5.00 | 90.0 |  |  | complexity constant | ecc7e118b919 |
 | `Core\Totp::check` | 5.00 | 1.00 | 0.00 | 0.0 |  |  | complexity linear, allocations 0 | 374de41b7aef |
 | `Core\Totp::code` | 3.00 | 2.00 | 1.00 | 54.0 |  | +8.000 | complexity linear | 374de41b7aef |
-| `Core\Uri::buildQuery` | 4.00 | 2.00 | 34.00 | 1159.0 |  |  | complexity linear | 489d7153413a |
-| `Core\Uri::compareTo` | 4.00 | 1.00 | 18.00 | 340.0 |  |  | complexity linear | 489d7153413a |
-| `Core\Uri::decodeComponent` | 3.00 | 2.00 | 2.00 | 70.0 |  |  | complexity linear | 489d7153413a |
-| `Core\Uri::decodeFormValue` | 3.00 | 2.00 | 2.00 | 66.0 |  |  | complexity linear | 489d7153413a |
-| `Core\Uri::encodeComponent` | 3.00 | 2.00 | 1.00 | 64.5 |  |  | complexity linear | 489d7153413a |
-| `Core\Uri::encodeFormValue` | 3.00 | 2.00 | 1.00 | 57.0 |  |  | complexity linear | 489d7153413a |
-| `Core\Uri::fragment` | 4.00 | 2.00 | 0.00 | 0.0 |  |  | complexity constant, allocations 0 | 489d7153413a |
-| `Core\Uri::host` | 4.00 | 2.00 | 0.00 | 0.0 |  |  | complexity constant, allocations 0 | 489d7153413a |
-| `Core\Uri::parse` | 4.00 | 3.00 | 6.50 | 508.0 |  |  | complexity linear | 489d7153413a |
-| `Core\Uri::parseQuery` | 4.00 | 2.00 | 11.30 | 735.9 |  |  | complexity linear | 489d7153413a |
-| `Core\Uri::path` | 3.00 | 2.00 | 0.00 | 0.0 |  |  | complexity constant, allocations 0 | 489d7153413a |
-| `Core\Uri::port` | 4.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant, allocations 0 | 489d7153413a |
-| `Core\Uri::query` | 4.00 | 2.00 | 0.00 | 0.0 |  |  | complexity constant, allocations 0 | 489d7153413a |
-| `Core\Uri::queryParameter` | 4.00 | 2.00 | 10.00 | 649.5 |  |  | complexity linear | 489d7153413a |
+| `Core\Uri::buildQuery` | 4.00 | 2.00 | 32.00 | 999.0 | -2.000 | -160.000 | complexity linear | ecc7e118b919 |
+| `Core\Uri::compareTo` | 4.00 | 1.00 | 18.00 | 340.0 |  |  | complexity linear | ecc7e118b919 |
+| `Core\Uri::decodeComponent` | 3.00 | 2.00 | 2.00 | 70.0 |  |  | complexity linear | ecc7e118b919 |
+| `Core\Uri::decodeFormValue` | 3.00 | 2.00 | 2.00 | 66.0 |  |  | complexity linear | ecc7e118b919 |
+| `Core\Uri::encodeComponent` | 3.00 | 2.00 | 1.00 | 64.5 |  |  | complexity linear | ecc7e118b919 |
+| `Core\Uri::encodeFormValue` | 3.00 | 2.00 | 1.00 | 57.0 |  |  | complexity linear | ecc7e118b919 |
+| `Core\Uri::fragment` | 4.00 | 2.00 | 0.00 | 0.0 |  |  | complexity constant, allocations 0 | ecc7e118b919 |
+| `Core\Uri::host` | 4.00 | 2.00 | 0.00 | 0.0 |  |  | complexity constant, allocations 0 | ecc7e118b919 |
+| `Core\Uri::parse` | 4.00 | 3.00 | 6.50 | 524.0 |  | +16.000 | complexity linear | ecc7e118b919 |
+| `Core\Uri::parseQuery` | 4.00 | 2.00 | 11.35 | 766.8 | +0.055 | +30.938 | complexity linear | ecc7e118b919 |
+| `Core\Uri::path` | 3.00 | 2.00 | 0.00 | 0.0 |  |  | complexity constant, allocations 0 | ecc7e118b919 |
+| `Core\Uri::port` | 4.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant, allocations 0 | ecc7e118b919 |
+| `Core\Uri::query` | 4.00 | 2.00 | 0.00 | 0.0 |  |  | complexity constant, allocations 0 | ecc7e118b919 |
+| `Core\Uri::queryParameter` | 4.00 | 2.00 | 10.00 | 665.5 |  | +16.000 | complexity linear | ecc7e118b919 |
 | `Core\Uri::resolve` | 4.00 | 3.00 | 7.00 | 504.0 |  |  | complexity linear | 374de41b7aef |
-| `Core\Uri::resolved` | 4.00 | 3.00 | 7.00 | 504.0 |  |  | complexity linear | 489d7153413a |
-| `Core\Uri::scheme` | 4.00 | 2.00 | 0.00 | 0.0 |  |  | complexity constant, allocations 0 | 489d7153413a |
+| `Core\Uri::resolved` | 4.00 | 3.00 | 7.00 | 520.0 |  | +16.000 | complexity linear | ecc7e118b919 |
+| `Core\Uri::scheme` | 4.00 | 2.00 | 0.00 | 0.0 |  |  | complexity constant, allocations 0 | ecc7e118b919 |
 | `Core\Uri::sign` | 4.00 | 3.00 | 83.00 | 5506.0 |  |  | complexity linear | 374de41b7aef |
-| `Core\Uri::signed` | 4.00 | 3.00 | 83.00 | 5506.0 |  |  | complexity linear | 489d7153413a |
-| `Core\Uri::toString` | 4.00 | 2.00 | 0.00 | 0.0 |  |  | complexity constant, allocations 0 | 489d7153413a |
-| `Core\Uri::tryParse` | 6.00 | 2.00 | 2.50 | 350.5 |  |  | complexity linear | 489d7153413a |
-| `Core\Uri::userInfo` | 4.00 | 2.00 | 0.00 | 0.0 |  |  | complexity constant, allocations 0 | 489d7153413a |
-| `Core\Uri::verifySignature` | 4.00 | 1.00 | 100.23 | 5093.8 |  |  | complexity linear | 489d7153413a |
-| `Core\Uri::with` | 4.00 | 3.00 | 8.67 | 517.7 |  |  | complexity linear | 489d7153413a |
-| `Core\Uri::withQueryParameter` | 4.00 | 3.00 | 29.51 | 1153.1 |  |  | complexity linear | 489d7153413a |
+| `Core\Uri::signed` | 4.00 | 3.00 | 83.00 | 5570.0 |  | +64.000 | complexity linear | ecc7e118b919 |
+| `Core\Uri::toString` | 4.00 | 2.00 | 0.00 | 0.0 |  |  | complexity constant, allocations 0 | ecc7e118b919 |
+| `Core\Uri::tryParse` | 6.00 | 2.00 | 2.50 | 358.5 |  | +8.000 | complexity linear | ecc7e118b919 |
+| `Core\Uri::userInfo` | 4.00 | 2.00 | 0.00 | 0.0 |  |  | complexity constant, allocations 0 | ecc7e118b919 |
+| `Core\Uri::verifySignature` | 4.00 | 1.00 | 100.23 | 5157.8 |  | +64.000 | complexity linear | ecc7e118b919 |
+| `Core\Uri::with` | 4.00 | 3.00 | 8.67 | 533.7 |  | +16.000 | complexity linear | ecc7e118b919 |
+| `Core\Uri::withQueryParameter` | 4.00 | 3.00 | 29.51 | 1185.1 |  | +32.000 | complexity linear | ecc7e118b919 |
 | `Core\Uuid::format` | 3.00 | 2.00 | 1.00 | 84.0 |  |  | complexity constant | 2d46da4a1233 |
 | `Core\Uuid::fromBytes` | 4.00 | 1.00 | 1.00 | 64.0 |  |  | complexity constant | 2d46da4a1233 |
 | `Core\Uuid::parse` | 4.00 | 1.00 | 1.00 | 64.0 |  |  | complexity constant | 2d46da4a1233 |
@@ -1271,37 +1342,45 @@ marked `~`: it is the machine, not the code.
 | `Core\WebPush\Sent::isGone` | 4.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant, allocations 0, calls 1 | 06dd62dd3f32 |
 | `Core\WebPush\Sent::status` | 3.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant, allocations 0, calls 1 | 06dd62dd3f32 |
 | `Core\WebPush\Subscription::endpoint` | 5.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant | 06dd62dd3f32 |
-| `Core\Xml::parse` | 6.00 | 4.00 | 60.00 | 5609.0 |  |  | complexity linear | 06dd62dd3f32 |
-| `Core\Xml::reader` | 8.00 | 4.00 | 47.00 | 3144.0 |  |  | complexity linear | 06dd62dd3f32 |
-| `Core\Xml::writer` | 11.00 | 10.00 | 22.00 | 1588.0 |  |  | complexity linear, allocations 22 | 06dd62dd3f32 |
-| `Core\Xml\Node::attributes` | 3.00 | 2.00 | 0.00 | 0.0 |  |  | complexity constant | 06dd62dd3f32 |
-| `Core\Xml\Node::children` | 3.00 | 2.00 | 0.00 | 0.0 |  |  | complexity constant | 06dd62dd3f32 |
-| `Core\Xml\Node::kind` | 4.66 | 1.00 | 0.00 | 0.0 |  |  | complexity constant, allocations 0, calls 1 | 06dd62dd3f32 |
-| `Core\Xml\Node::name` | 5.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant, allocations 0, calls 1 | 06dd62dd3f32 |
-| `Core\Xml\Node::namespaceUri` | 4.50 | 1.00 | 0.00 | 0.0 |  |  | complexity constant, allocations 0, calls 1 | 06dd62dd3f32 |
-| `Core\Xml\Node::source` | 5.00 | 1.00 | 17.75 | 508.5 |  |  | complexity linear | 06dd62dd3f32 |
-| `Core\Xml\Node::text` | 3.66 | 1.00 | 0.00 | 0.0 |  |  | complexity constant, allocations 0, calls 1 | 06dd62dd3f32 |
-| `Core\Xml\Reader::depth` | 3.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant, allocations 0, calls 1 | 06dd62dd3f32 |
-| `Core\Xml\Reader::read` | 6.00 | 1.00 | 14.50 | 980.5 |  |  | complexity linear | 06dd62dd3f32 |
+| `Core\Xml::parse` | 6.00 | 4.00 | 60.00 | 5801.0 |  | +192.000 | complexity linear | ecc7e118b919 |
+| `Core\Xml::reader` | 8.00 | 4.00 | 47.00 | 3304.0 |  | +160.000 | complexity linear | ecc7e118b919 |
+| `Core\Xml::writer` | 11.00 | 10.00 | 22.00 | 1668.0 |  | +80.000 | complexity linear, allocations 22 | ecc7e118b919 |
+| `Core\Xml\Node::attributes` | 3.00 | 2.00 | 0.00 | 0.0 |  |  | complexity constant | ecc7e118b919 |
+| `Core\Xml\Node::children` | 3.00 | 2.00 | 0.00 | 0.0 |  |  | complexity constant | ecc7e118b919 |
+| `Core\Xml\Node::find` | 4.50 | 1.00 | 7.25 | 735.0 |  |  | complexity linear, calls 1 | bc982dc05332 |
+| `Core\Xml\Node::findAll` | 4.00 | 2.00 | 9.50 | 1039.0 |  |  | complexity linear, calls 2 | bc982dc05332 |
+| `Core\Xml\Node::kind` | 4.66 | 1.00 | 0.00 | 0.0 |  |  | complexity constant, allocations 0, calls 1 | ecc7e118b919 |
+| `Core\Xml\Node::name` | 5.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant, allocations 0, calls 1 | ecc7e118b919 |
+| `Core\Xml\Node::namespaceUri` | 4.50 | 1.00 | 0.00 | 0.0 |  |  | complexity constant, allocations 0, calls 1 | ecc7e118b919 |
+| `Core\Xml\Node::source` | 5.00 | 1.00 | 17.75 | 508.5 |  |  | complexity linear | ecc7e118b919 |
+| `Core\Xml\Node::text` | 3.66 | 1.00 | 0.00 | 0.0 |  |  | complexity constant, allocations 0, calls 1 | ecc7e118b919 |
+| `Core\Xml\Node::textContent` | 4.50 | 1.00 | 3.50 | 115.2 |  |  | complexity linear, calls 1 | bc982dc05332 |
+| `Core\Xml\Reader::depth` | 3.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant, allocations 0, calls 1 | ecc7e118b919 |
+| `Core\Xml\Reader::read` | 6.00 | 1.00 | 14.50 | 1036.5 |  | +56.000 | complexity linear | ecc7e118b919 |
 | `Core\Xml\Writer::attribute` | 6.06 | 1.03 | 3.25 | 285.1 |  | +8.500 | complexity linear | 374de41b7aef |
 | `Core\Xml\Writer::cdata` | 4.00 | 1.00 | 0.02 | 67.4 |  | +0.125 | complexity linear | 374de41b7aef |
 | `Core\Xml\Writer::comment` | 4.00 | 1.00 | 0.02 | 55.4 |  | +0.125 | complexity linear | 374de41b7aef |
 | `Core\Xml\Writer::content` | 0.50 | 0.13 | 0.22 | 8.7 |  | +0.082 | complexity linear | 374de41b7aef |
 | `Core\Xml\Writer::doctype` | 6.00 | 3.00 | 6.00 | 674.0 |  | +56.000 | complexity linear | 374de41b7aef |
-| `Core\Xml\Writer::endDocument` | 7.00 | 6.00 | 9.00 | 903.5 |  |  | complexity linear | 06dd62dd3f32 |
-| `Core\Xml\Writer::endElement` | 7.50 | 2.00 | 4.52 | 251.7 |  |  | complexity linear | 06dd62dd3f32 |
+| `Core\Xml\Writer::endDocument` | 7.00 | 6.00 | 9.00 | 967.5 |  | +64.000 | complexity linear | ecc7e118b919 |
+| `Core\Xml\Writer::endElement` | 7.50 | 2.00 | 4.52 | 267.7 |  | +16.000 | complexity linear | ecc7e118b919 |
 | `Core\Xml\Writer::instruction` | 4.00 | 1.00 | 0.01 | 33.5 |  | +0.063 | complexity linear | 374de41b7aef |
-| `Core\Xml\Writer::startDocument` | 5.00 | 2.00 | 5.00 | 551.0 |  |  | complexity constant | 06dd62dd3f32 |
-| `Core\Xml\Writer::startElement` | 5.00 | 2.00 | 2.02 | 183.2 |  |  | complexity linear | 06dd62dd3f32 |
-| `Core\Xml\Writer::writeAttribute` | 6.06 | 1.03 | 3.25 | 285.1 |  |  | complexity linear | 06dd62dd3f32 |
-| `Core\Xml\Writer::writeCdata` | 4.00 | 1.00 | 0.02 | 67.4 |  |  | complexity linear | 06dd62dd3f32 |
-| `Core\Xml\Writer::writeComment` | 4.00 | 1.00 | 0.02 | 55.4 |  |  | complexity linear | 06dd62dd3f32 |
-| `Core\Xml\Writer::writeDoctype` | 6.00 | 3.00 | 6.00 | 674.0 |  |  | complexity linear | 06dd62dd3f32 |
-| `Core\Xml\Writer::writeInstruction` | 4.00 | 1.00 | 0.01 | 33.5 |  |  | complexity linear | 06dd62dd3f32 |
-| `Core\Xml\Writer::writeText` | 0.50 | 0.13 | 0.22 | 8.7 |  |  | complexity linear | 06dd62dd3f32 |
-| `Core\Zip::entries` | 3.00 | 2.00 | 32.00 | 4444.5 |  | +56.000 | complexity constant, allocations 32, calls 2 | 374de41b7aef |
-| `Core\Zip::extract` | 4.00 | 2.00 | 305.00 | 231855.9 |  | +48.000 | complexity linear | 374de41b7aef |
-| `Core\Zip::read` | 3.00 | 2.00 | 16.00 | 142547.0 |  | +8.000 | complexity linear | 374de41b7aef |
+| `Core\Xml\Writer::startDocument` | 5.00 | 2.00 | 5.00 | 599.0 |  | +48.000 | complexity constant | ecc7e118b919 |
+| `Core\Xml\Writer::startElement` | 5.00 | 2.00 | 2.02 | 199.2 |  | +16.000 | complexity linear | ecc7e118b919 |
+| `Core\Xml\Writer::writeAttribute` | 6.06 | 1.03 | 3.25 | 285.4 |  | +0.250 | complexity linear | ecc7e118b919 |
+| `Core\Xml\Writer::writeCdata` | 4.00 | 1.00 | 0.02 | 67.4 |  |  | complexity linear | ecc7e118b919 |
+| `Core\Xml\Writer::writeComment` | 4.00 | 1.00 | 0.02 | 55.4 |  |  | complexity linear | ecc7e118b919 |
+| `Core\Xml\Writer::writeDoctype` | 6.00 | 3.00 | 6.00 | 722.0 |  | +48.000 | complexity linear | ecc7e118b919 |
+| `Core\Xml\Writer::writeInstruction` | 4.00 | 1.00 | 0.01 | 33.5 |  |  | complexity linear | ecc7e118b919 |
+| `Core\Xml\Writer::writeText` | 0.50 | 0.13 | 0.22 | 8.6 | -0.002 | -0.110 | complexity linear | ecc7e118b919 |
+| `Core\Zip::createForDownload` | 7.00 | 3.00 | 26.12 | 320700.1 |  |  | complexity constant | 21b9004bcd9f |
+| `Core\Zip::createForFile` | 6.00 | 5.00 | 137.02 | 326113.2 |  |  | complexity linear | 21b9004bcd9f |
+| `Core\Zip::entries` | 3.00 | 2.00 | 32.00 | 4460.5 |  | +16.000 | complexity constant, allocations 32, calls 2 | ecc7e118b919 |
+| `Core\Zip::extract` | 4.00 | 2.00 | 461.00 | 172423.6 | +144.000 | -60735.375 | complexity linear | 7468a3794de7 |
+| `Core\Zip::read` | 3.00 | 2.00 | 16.00 | 142547.0 |  |  | complexity linear | ecc7e118b919 |
+| `Core\Zip::stream` | 5.00 | 6.00 | 17.02 | 110026.0 |  |  | complexity linear | 7468a3794de7 |
+| `Core\Zip\Writer::add` | 5.00 | 2.00 | 5.06 | 621.0 |  |  | complexity linear | 21b9004bcd9f |
+| `Core\Zip\Writer::finish` | 8.00 | 6.00 | 128.06 | 325742.1 |  |  | complexity linear | 21b9004bcd9f |
 | `Novis\Image\Barcode::render` | 10.00 | 1.00 | 81.95 | 105423.5 |  |  | complexity constant | c283504a5d22 |
 | `Novis\Image\Barcode::svg` | 10.00 | 1.00 | 86.00 | 107293.4 |  |  | complexity constant | c283504a5d22 |
 | `Novis\Image\Codec::info` | 4.00 | 0.00 | 100.31 | 12662.5 |  |  | complexity constant | 25c4779f7055 |
@@ -1490,43 +1569,46 @@ marked `~`: it is the machine, not the code.
 | `Novis\Spreadsheet\Workbook::fromRows` | 7802.00 | 934.00 | 12007.38 | 1694989.1 |  |  | complexity linear | 00fb51fccdd9 |
 | `Novis\Spreadsheet\Workbook::sheet` | 148.00 | 20.00 | 594.38 | 141492.1 |  |  | complexity constant | ae24fcfb94a2 |
 | `lang:attributes/an-attribute-is-an-anonymous-object-attached-to-a-declaration` | 10.00 | 2.00 | 2.00 | 128.0 |  |  | complexity constant, allocations 2, calls 2 | 2c26e6f4df83 |
-| `lang:attributes/an-attribute-is-declared-with-the-places-it-may-be-used` | 10.00 | 2.00 | 2.00 | 128.0 |  |  | complexity constant, allocations 2, calls 2 | fa79e401a15b |
-| `lang:attributes/core-command-and-core-option-the-command-table` | 10.00 | 2.00 | 2.00 | 128.0 |  |  | complexity constant, allocations 2, calls 2 | fa79e401a15b |
-| `lang:attributes/core-json-derive-and-core-json-field-a-class-with-a-json-codec` | 6.00 | 3.00 | 5.00 | 525.9 |  |  | complexity linear | fa79e401a15b |
+| `lang:attributes/an-attribute-is-declared-with-the-places-it-may-be-used` | 10.00 | 2.00 | 2.00 | 128.0 |  |  | complexity constant, allocations 2, calls 2 | 7ec33c138d66 |
+| `lang:attributes/core-command-and-core-option-the-command-table` | 10.00 | 2.00 | 2.00 | 128.0 |  |  | complexity constant, allocations 2, calls 2 | 7ec33c138d66 |
+| `lang:attributes/core-json-derive-and-core-json-field-a-class-with-a-json-codec` | 6.00 | 3.00 | 5.00 | 525.9 |  |  | complexity linear | 7ec33c138d66 |
+| `lang:attributes/core-program-classes-t-every-class-that-matches-a-query` | 7.00 | 2.00 | 12.00 | 992.0 |  |  | complexity constant, allocations 12 | 7ec33c138d66 |
 | `lang:attributes/core-program-implementing-i-every-class-implementing-an-interface` | 5.00 | 1.00 | 8.00 | 370.0 |  |  | calls 1 | d50aaafc6446 |
-| `lang:attributes/core-program-implementing-i-every-class-that-is-an-i` | 5.00 | 2.00 | 5.00 | 272.0 |  |  | complexity linear, calls 2 | fa79e401a15b |
-| `lang:attributes/core-program-implementingwith-i-t-member-every-implementor-with-one-attribute` | 5.00 | 2.00 | 10.00 | 560.0 |  |  | complexity linear, calls 2 | fa79e401a15b |
-| `lang:attributes/core-route-and-core-access-the-route-table` | 6.00 | 1.00 | 12.00 | 1039.0 |  | +16.000 | complexity linear, calls 1 | fa79e401a15b |
-| `lang:attributes/core-router-target-and-core-router-params-a-method-that-takes-a-route` | 5.00 | 3.00 | 23.00 | 722.0 |  |  | complexity constant, calls 3 | fa79e401a15b |
-| `lang:attributes/reading-attributes-back-core-attributes-get-and-all` | 11.00 | 2.00 | 7.00 | 416.0 |  |  | complexity constant, calls 2, allocations 7 | fa79e401a15b |
-| `lang:classes/comparable` | 5.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant, calls 1, allocations 0 | 763658d5f7fe |
-| `lang:classes/constants-and-class` | 6.00 | 1.00 | 1.00 | 54.0 |  |  | complexity constant, allocations 1 | 763658d5f7fe |
-| `lang:classes/covariant` | 4.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant, calls 1, allocations 0 | 763658d5f7fe |
-| `lang:classes/declaring-a-class` | 5.00 | 2.00 | 1.00 | 64.0 |  |  | complexity constant, calls 2, allocations 1 | 763658d5f7fe |
-| `lang:classes/extend-blocks` | 4.00 | 2.00 | 0.00 | 0.0 |  |  | complexity constant, allocations 0, calls 2 | 763658d5f7fe |
-| `lang:classes/inheritance` | 7.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant, calls 1, allocations 0 | 763658d5f7fe |
-| `lang:classes/interfaces` | 5.00 | 2.00 | 0.00 | 0.0 |  |  | complexity constant, calls 2, allocations 0 | 763658d5f7fe |
-| `lang:classes/lateinit` | 3.00 | 0.00 | 0.00 | 0.0 |  |  | complexity constant, allocations 0 | 763658d5f7fe |
-| `lang:classes/methods-self-static-and-parent` | 6.00 | 3.00 | 0.00 | 0.0 |  |  | complexity constant, calls 3, allocations 0 | 763658d5f7fe |
-| `lang:classes/nullable-objects-and` | 4.00 | 0.00 | 0.00 | 0.0 |  |  | complexity constant, allocations 0, calls 0 | 763658d5f7fe |
-| `lang:classes/object-the-top-of-every-class-type` | 4.00 | 0.00 | 0.00 | 0.0 |  |  | complexity constant, calls 0 | 763658d5f7fe |
-| `lang:classes/objects-are-handles` | 4.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant, allocations 0, calls 1 | 763658d5f7fe |
-| `lang:classes/parses` | 7.00 | 5.00 | 2.00 | 104.0 |  |  | complexity constant | 763658d5f7fe |
-| `lang:classes/properties` | 5.00 | 0.00 | 0.00 | 0.0 |  |  | complexity constant, allocations 0 | 763658d5f7fe |
-| `lang:classes/property-hooks` | 4.00 | 4.00 | 0.00 | 0.0 |  |  | complexity constant, allocations 0 | 763658d5f7fe |
-| `lang:classes/propertyguard` | 3.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant, allocations 0 | 763658d5f7fe |
-| `lang:classes/propertyobserver` | 3.00 | 2.00 | 0.00 | 0.0 |  |  | complexity constant, allocations 0 | 763658d5f7fe |
-| `lang:classes/revocable-objects` | 7.00 | 4.00 | 3.00 | 120.0 |  |  | complexity constant, allocations 3, calls 4 | 763658d5f7fe |
-| `lang:classes/stringable` | 6.00 | 2.00 | 3.00 | 166.2 |  |  | complexity constant | 763658d5f7fe |
-| `lang:concurrency/a-child-s-failure-is-a-value` | 6.00 | 1.00 | 56.03 | 8561.0 | +1.000 | +857.000 | complexity constant | 0e3c009d0a94 |
-| `lang:concurrency/a-child-s-throw` | 6.00 | 2.00 | 42.02 | 7329.0 | -12.000 | -452.000 | complexity constant | 0e3c009d0a94 |
-| `lang:concurrency/a-child-shares-nothing` | 6.00 | 1.00 | 31.03 | 4902.0 | +2.000 | +831.000 | complexity constant | 0e3c009d0a94 |
-| `lang:concurrency/core-task-all-a-fixed-set-of-tasks` | 5.00 | 1.00 | 25.02 | 8304.0 | -14.000 | -332.000 | complexity constant | 0e3c009d0a94 |
-| `lang:concurrency/core-task-channel-t-a-bounded-queue-between-tasks` | 6.00 | 2.00 | 49.02 | 7543.0 | -16.000 | -355.000 | complexity constant | 0e3c009d0a94 |
-| `lang:concurrency/core-task-map-one-task-per-element` | 5.00 | 1.00 | 31.02 | 11276.0 | -17.000 | -288.000 | complexity linear | 0e3c009d0a94 |
-| `lang:concurrency/isolates-spawn-script-and-await` | 6.00 | 0.00 | 24.03 | 4865.0 | +2.000 | +885.000 | complexity constant | 0e3c009d0a94 |
-| `lang:concurrency/limit-and-deadline` | 5.00 | 1.00 | 48.02 | 21792.0 | -34.000 | -592.000 | complexity constant | 0e3c009d0a94 |
-| `lang:concurrency/no-colouring-i-o-just-waits` | 5.00 | 2.00 | 0.00 | 0.0 |  |  | complexity constant | 0e3c009d0a94 |
+| `lang:attributes/core-program-implementing-i-every-class-that-is-an-i` | 5.00 | 2.00 | 5.00 | 288.0 |  |  | complexity linear, calls 2 | d09eb2a29221 |
+| `lang:attributes/core-program-implementingwith-i-t-member-every-implementor-with-one-attribute` | 5.00 | 2.00 | 10.00 | 576.0 |  |  | complexity linear, calls 2 | b5972d144b57 |
+| `lang:attributes/core-route-and-core-access-the-route-table` | 6.00 | 1.00 | 12.00 | 1055.0 |  |  | complexity linear, calls 1 | 7ec33c138d66 |
+| `lang:attributes/core-route-moved-an-old-path-that-redirects` | 5.00 | 6.00 | 38.27 | 5168.5 |  |  | complexity linear | 7ec33c138d66 |
+| `lang:attributes/core-router-target-and-core-router-params-a-method-that-takes-a-route` | 5.00 | 3.00 | 23.00 | 738.0 |  |  | complexity constant, calls 3 | 7ec33c138d66 |
+| `lang:attributes/reading-attributes-back-core-attributes-get-and-all` | 11.00 | 2.00 | 7.00 | 432.0 |  |  | complexity constant, calls 2, allocations 7 | 7ec33c138d66 |
+| `lang:classes/comparable` | 5.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant, calls 1, allocations 0 | 7ec35fb928e0 |
+| `lang:classes/constants-and-class` | 7.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant, allocations 0, calls 1 | 7ec35fb928e0 |
+| `lang:classes/covariant` | 4.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant, calls 1, allocations 0 | 7ec35fb928e0 |
+| `lang:classes/declaring-a-class` | 5.00 | 2.00 | 1.00 | 64.0 |  |  | complexity constant, calls 2, allocations 1 | 7ec35fb928e0 |
+| `lang:classes/extend-blocks` | 4.00 | 2.00 | 0.00 | 0.0 |  |  | complexity constant, allocations 0, calls 2 | 7ec35fb928e0 |
+| `lang:classes/inheritance` | 7.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant, calls 1, allocations 0 | 7ec35fb928e0 |
+| `lang:classes/interfaces` | 5.00 | 2.00 | 0.00 | 0.0 |  |  | complexity constant, calls 2, allocations 0 | 7ec35fb928e0 |
+| `lang:classes/lateinit` | 3.00 | 0.00 | 0.00 | 0.0 |  |  | complexity constant, allocations 0 | 7ec35fb928e0 |
+| `lang:classes/methods-self-static-and-parent` | 6.00 | 3.00 | 0.00 | 0.0 |  |  | complexity constant, calls 3, allocations 0 | 7ec35fb928e0 |
+| `lang:classes/nullable-objects-and` | 4.00 | 0.00 | 0.00 | 0.0 |  |  | complexity constant, allocations 0, calls 0 | 7ec35fb928e0 |
+| `lang:classes/object-the-top-of-every-class-type` | 4.00 | 0.00 | 0.00 | 0.0 |  |  | complexity constant, calls 0 | 7ec35fb928e0 |
+| `lang:classes/objects-are-handles` | 4.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant, allocations 0, calls 1 | 7ec35fb928e0 |
+| `lang:classes/parses` | 7.00 | 5.00 | 2.00 | 104.0 |  |  | complexity constant | 7ec35fb928e0 |
+| `lang:classes/properties` | 5.00 | 0.00 | 0.00 | 0.0 |  |  | complexity constant, allocations 0 | 7ec35fb928e0 |
+| `lang:classes/property-hooks` | 4.00 | 4.00 | 0.00 | 0.0 |  |  | complexity constant, allocations 0 | 7ec35fb928e0 |
+| `lang:classes/propertychangeobserver` | 4.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant, allocations 0 | 7ec35fb928e0 |
+| `lang:classes/propertyguard` | 3.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant, allocations 0 | 7ec35fb928e0 |
+| `lang:classes/propertyobserver` | 3.00 | 2.00 | 0.00 | 0.0 |  |  | complexity constant, allocations 0 | 7ec35fb928e0 |
+| `lang:classes/revocable-objects` | 7.00 | 4.00 | 3.00 | 120.0 |  |  | complexity constant, allocations 3, calls 4 | 7ec35fb928e0 |
+| `lang:classes/stringable` | 6.00 | 2.00 | 3.00 | 166.2 |  |  | complexity constant | 7ec35fb928e0 |
+| `lang:concurrency/a-child-s-failure-is-a-value` | 6.00 | 1.00 | 61.03 | 9005.0 | +5.000 | +444.000 | complexity constant | b29652d663d0 |
+| `lang:concurrency/a-child-s-throw` | 6.00 | 2.00 | 42.02 | 7617.0 |  | +288.000 | complexity constant | b29652d663d0 |
+| `lang:concurrency/a-child-shares-nothing` | 6.00 | 1.00 | 31.03 | 5238.0 |  | +336.000 | complexity constant | b29652d663d0 |
+| `lang:concurrency/core-task-all-a-fixed-set-of-tasks` | 5.00 | 1.00 | 25.02 | 8712.0 |  | +408.000 | complexity constant | b29652d663d0 |
+| `lang:concurrency/core-task-channel-t-a-bounded-queue-between-tasks` | 6.00 | 2.00 | 49.02 | 7847.0 |  | +304.000 | complexity constant | b29652d663d0 |
+| `lang:concurrency/core-task-map-one-task-per-element` | 5.00 | 1.00 | 31.02 | 11836.0 |  | +560.000 | complexity linear | b29652d663d0 |
+| `lang:concurrency/isolates-spawn-script-and-await` | 6.00 | 0.00 | 24.03 | 5201.0 |  | +336.000 | complexity constant | b29652d663d0 |
+| `lang:concurrency/limit-and-deadline` | 5.00 | 1.00 | 48.02 | 22896.0 |  | +1104.000 | complexity constant | b29652d663d0 |
+| `lang:concurrency/no-colouring-i-o-just-waits` | 5.00 | 2.00 | 0.00 | 0.0 |  |  | complexity constant | b29652d663d0 |
 | `lang:enums/a-case-is-its-integer` | 3.00 | 0.00 | 0.00 | 0.0 |  |  | complexity constant, calls 0, allocations 0 | d5942d10846b |
 | `lang:enums/a-union-of-cases-is-a-narrower-type` | 4.00 | 0.00 | 0.00 | 0.0 |  |  | complexity constant, calls 0, allocations 0 | d5942d10846b |
 | `lang:enums/an-enum-as-a-type` | 6.50 | 1.00 | 0.00 | 0.0 |  |  | complexity constant, allocations 0 | d5942d10846b |
@@ -1570,60 +1652,60 @@ marked `~`: it is the machine, not the code.
 | `lang:iteration/materialising-a-sequence-core-arr-from` | 30.00 | 2.00 | 14.00 | 644.0 |  |  | complexity linear | 73151dc1b83c |
 | `lang:iteration/the-two-interfaces` | 45.00 | 18.00 | 1.00 | 64.0 |  |  | complexity linear | 73151dc1b83c |
 | `lang:iteration/what-foreach-walks` | 19.00 | 0.00 | 0.00 | 0.0 |  |  | complexity linear | 73151dc1b83c |
-| `lang:programs/a-complete-program-annotated` | 11.00 | 1.00 | 5.00 | 267.0 |  |  | complexity nlogn | 2372a86021c8 |
-| `lang:programs/a-program-is-a-file-of-top-level-statements` | 5.00 | 0.00 | 0.00 | 0.0 |  |  | complexity constant, allocations 0 | 2372a86021c8 |
-| `lang:programs/autoload-find-a-class-by-its-namespace` | 4.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant, calls 1, allocations 0 | 2372a86021c8 |
-| `lang:programs/code-mode-and-html-mode` | 5.00 | 0.00 | 0.00 | 0.0 |  |  | complexity constant | 2372a86021c8 |
-| `lang:programs/comments` | 5.00 | 0.00 | 0.00 | 0.0 |  |  | complexity constant, allocations 0 | 2372a86021c8 |
-| `lang:programs/doc-comments` | 3.00 | 0.00 | 0.00 | 0.0 |  |  | complexity constant, allocations 0 | 2372a86021c8 |
-| `lang:programs/file-paths-a-relative-path-starts-at-the-folder-of-its-file` | 9.00 | 1.00 | 39.50 | 2938.0 |  |  | complexity constant | 2372a86021c8 |
-| `lang:programs/names-and-casing` | 4.00 | 0.00 | 0.00 | 0.0 |  |  | complexity constant, allocations 0 | 2372a86021c8 |
-| `lang:programs/namespaces-and-use` | 6.00 | 2.00 | 0.00 | 0.0 |  |  | complexity constant, allocations 0 | 2372a86021c8 |
-| `lang:programs/require-run-another-file-in-this-frame` | 5.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant, calls 1, allocations 0 | 2372a86021c8 |
-| `lang:statements/break-and-continue` | 29.41 | 0.00 | 0.00 | 0.0 |  |  | complexity linear, allocations 0, calls 0 | 73151dc1b83c |
-| `lang:statements/catch-as-an-expression` | 6.33 | 1.33 | 4.33 | 333.6 |  |  | complexity constant | 73151dc1b83c |
-| `lang:statements/echo-print-unset-exit-yield` | 6.00 | 0.00 | 1.00 | 1.0 |  |  | complexity constant, calls 0 | 73151dc1b83c |
-| `lang:statements/expression-statements-blocks-and-declarations` | 5.00 | 0.00 | 0.00 | 0.0 |  |  | complexity constant, calls 0, allocations 0 | 73151dc1b83c |
-| `lang:statements/for` | 2.00 | 0.00 | 0.00 | 0.0 |  |  | complexity constant, calls 0, allocations 0 | 73151dc1b83c |
-| `lang:statements/foreach` | 2.38 | 0.00 | 0.00 | 0.0 |  |  | complexity linear, calls 0, allocations 0 | 73151dc1b83c |
-| `lang:statements/if-elseif-else` | 7.80 | 0.00 | 0.00 | 0.0 |  |  | complexity constant, calls 0, allocations 0 | 73151dc1b83c |
-| `lang:statements/return` | 4.25 | 1.00 | 0.00 | 0.0 |  |  | complexity constant, allocations 0 | 73151dc1b83c |
-| `lang:statements/statement-forms-that-do-not-parse` | 12.51 | 0.00 | 0.00 | 0.0 |  |  | complexity linear, calls 0, allocations 0 | 73151dc1b83c |
-| `lang:statements/switch` | 5.00 | 0.00 | 0.00 | 0.0 |  |  | complexity constant, calls 0, allocations 0 | 73151dc1b83c |
-| `lang:statements/while-and-do-while` | 8.00 | 0.00 | 0.00 | 0.0 |  |  | complexity constant, calls 0, allocations 0 | 73151dc1b83c |
-| `lang:testing/a-test-is-a-method-marked-test` | 4.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant, calls 1, allocations 0 | 0e987b839c1e |
-| `lang:testing/assertions` | 4.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant, calls 1, allocations 0 | 0e987b839c1e |
-| `lang:testing/bench-and-nvs-test-bench` | 7.00 | 2.00 | 3.00 | 153.9 |  |  | complexity constant | 0e987b839c1e |
-| `lang:testing/core-test-fixture-built-once-injected-by-type` | 4.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant, calls 1, allocations 0 | 0e987b839c1e |
-| `lang:testing/core-test-property-generated-inputs` | 9.00 | 4.00 | 1.00 | 32.0 |  |  | complexity constant | 0e987b839c1e |
-| `lang:testing/core-test-testwith-data-rows` | 4.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant, calls 1, allocations 0 | 0e987b839c1e |
-| `lang:testing/every-test-is-its-own-isolate-and-the-constructor-is-setup` | 5.00 | 1.00 | 3.00 | 224.0 |  |  | complexity constant, calls 1 | 0e987b839c1e |
-| `lang:testing/hooks-beforeclass-afterclass-and-aftereachtest` | 6.00 | 2.00 | 0.00 | 0.0 |  |  | complexity constant, calls 2, allocations 0 | 0e987b839c1e |
-| `lang:testing/running-tests-nvs-test` | 7.00 | 3.00 | 1.00 | 48.0 |  |  | complexity constant | 0e987b839c1e |
-| `lang:testing/test-options` | 4.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant, calls 1, allocations 0 | 0e987b839c1e |
-| `lang:testing/testonly-code-that-only-tests-can-use` | 5.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant, calls 1, allocations 0 | 0e987b839c1e |
-| `lang:types/a-member-every-class-of-a-union-declares` | 4.00 | 0.00 | 0.00 | 0.0 |  |  | complexity constant, allocations 0, calls 0 | 763658d5f7fe |
-| `lang:types/array-t` | 5.00 | 0.00 | 0.00 | 0.0 |  |  | complexity constant, allocations 0 | 763658d5f7fe |
-| `lang:types/callable-classes-object-shapes` | 3.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant, allocations 0 | 763658d5f7fe |
-| `lang:types/every-binding-has-a-type` | 10.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant, allocations 0 | 763658d5f7fe |
-| `lang:types/mixed` | 4.00 | 0.00 | 0.00 | 0.0 |  |  | complexity constant, allocations 0 | 763658d5f7fe |
-| `lang:types/narrowing` | 7.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant, allocations 0 | 763658d5f7fe |
-| `lang:types/nullable-union-single-value-and-enum-case-types` | 7.00 | 0.00 | 0.00 | 0.0 |  |  | complexity constant, allocations 0, calls 0 | 763658d5f7fe |
-| `lang:types/numbers-bool-int-uint-float-decimal` | 3.00 | 0.00 | 0.00 | 0.0 |  |  | complexity constant | 763658d5f7fe |
-| `lang:types/parameters` | 4.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant, allocations 0 | 763658d5f7fe |
-| `lang:types/properties-and-constants` | 4.00 | 0.00 | 0.00 | 0.0 |  |  | complexity constant, allocations 0 | 763658d5f7fe |
-| `lang:types/property-keys` | 4.00 | 0.00 | 0.00 | 0.0 |  |  | complexity constant, allocations 0 | 763658d5f7fe |
-| `lang:types/property-paths` | 4.00 | 1.00 | 0.00 | 0.0 |  |  | complexity linear, allocations 0 | 763658d5f7fe |
-| `lang:types/qualifiers-tainted-and-secret` | 7.00 | 1.00 | 1.00 | 61.0 |  |  | complexity linear | 763658d5f7fe |
-| `lang:types/strings-with-holes` | 4.00 | 1.00 | 0.00 | 0.0 |  |  | complexity linear, allocations 0 | 763658d5f7fe |
-| `lang:types/text-string-and-bytes` | 7.00 | 2.00 | 0.00 | 0.0 |  |  | complexity linear, allocations 0 | 763658d5f7fe |
-| `lang:types/the-conversion-operator-as` | 4.00 | 0.00 | 0.00 | 0.0 |  |  | complexity constant, allocations 0 | 763658d5f7fe |
-| `lang:types/truthiness` | 6.00 | 0.00 | 0.00 | 0.0 |  |  | complexity constant, allocations 0 | 763658d5f7fe |
-| `lang:types/type-aliases` | 7.00 | 0.00 | 0.00 | 0.0 |  |  | complexity constant, allocations 0, calls 0 | 763658d5f7fe |
-| `lang:types/values-written-in-the-code` | 6.00 | 2.00 | 2.00 | 149.6 |  |  | complexity constant, calls 2, allocations 2 | 763658d5f7fe |
-| `lang:types/void-never-self-static` | 14.00 | 2.00 | 2.00 | 176.0 | +1.000 | +128.016 | complexity linear, allocations 2, calls 2 | 763658d5f7fe |
-| `lang:types/what-does-not-exist` | 7.31 | 3.00 | 1.00 | 49.0 |  |  | complexity linear | 763658d5f7fe |
-| `lang:types/widening-without-as` | 5.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant, allocations 0 | 763658d5f7fe |
+| `lang:programs/a-complete-program-annotated` | 11.00 | 1.00 | 5.00 | 267.0 |  |  | complexity nlogn | 7ec33c138d66 |
+| `lang:programs/a-program-is-a-file-of-top-level-statements` | 5.00 | 0.00 | 0.00 | 0.0 |  |  | complexity constant, allocations 0 | 7ec33c138d66 |
+| `lang:programs/autoload-find-a-class-by-its-namespace` | 4.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant, calls 1, allocations 0 | 7ec33c138d66 |
+| `lang:programs/code-mode-and-html-mode` | 5.00 | 0.00 | 0.00 | 0.0 |  |  | complexity constant | 7ec33c138d66 |
+| `lang:programs/comments` | 5.00 | 0.00 | 0.00 | 0.0 |  |  | complexity constant, allocations 0 | 7ec33c138d66 |
+| `lang:programs/doc-comments` | 3.00 | 0.00 | 0.00 | 0.0 |  |  | complexity constant, allocations 0 | 7ec33c138d66 |
+| `lang:programs/file-paths-a-relative-path-starts-at-the-folder-of-its-file` | 9.00 | 1.00 | 39.50 | 2938.0 |  |  | complexity constant | 7ec33c138d66 |
+| `lang:programs/names-and-casing` | 4.00 | 0.00 | 0.00 | 0.0 |  |  | complexity constant, allocations 0 | 7ec33c138d66 |
+| `lang:programs/namespaces-and-use` | 6.00 | 2.00 | 0.00 | 0.0 |  |  | complexity constant, allocations 0 | 7ec33c138d66 |
+| `lang:programs/require-run-another-file-in-this-frame` | 5.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant, calls 1, allocations 0 | 7ec33c138d66 |
+| `lang:statements/break-and-continue` | 29.41 | 0.00 | 0.00 | 0.0 |  | -0.002 | complexity linear, allocations 0, calls 0 | 48abae8069d8 |
+| `lang:statements/catch-as-an-expression` | 6.33 | 1.33 | 4.33 | 339.0 |  | +5.333 | complexity constant | 48abae8069d8 |
+| `lang:statements/echo-print-unset-exit-yield` | 6.00 | 0.00 | 1.00 | 1.0 |  |  | complexity constant, calls 0 | 48abae8069d8 |
+| `lang:statements/expression-statements-blocks-and-declarations` | 5.00 | 0.00 | 0.00 | 0.0 |  |  | complexity constant, calls 0, allocations 0 | 48abae8069d8 |
+| `lang:statements/for` | 2.00 | 0.00 | 0.00 | 0.0 |  |  | complexity constant, calls 0, allocations 0 | 48abae8069d8 |
+| `lang:statements/foreach` | 2.38 | 0.00 | 0.00 | 0.0 |  | -0.001 | complexity linear, calls 0, allocations 0 | 48abae8069d8 |
+| `lang:statements/if-elseif-else` | 7.80 | 0.00 | 0.00 | 0.0 |  |  | complexity constant, calls 0, allocations 0 | 48abae8069d8 |
+| `lang:statements/return` | 4.25 | 1.00 | 0.00 | 0.0 |  |  | complexity constant, allocations 0 | 48abae8069d8 |
+| `lang:statements/statement-forms-that-do-not-parse` | 12.51 | 0.00 | 0.00 | 0.0 |  |  | complexity linear, calls 0, allocations 0 | 48abae8069d8 |
+| `lang:statements/switch` | 5.00 | 0.00 | 0.00 | 0.0 |  |  | complexity constant, calls 0, allocations 0 | 48abae8069d8 |
+| `lang:statements/while-and-do-while` | 8.00 | 0.00 | 0.00 | 0.0 |  |  | complexity constant, calls 0, allocations 0 | 48abae8069d8 |
+| `lang:testing/a-test-is-a-method-marked-test` | 4.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant, calls 1, allocations 0 | 7ec35fb928e0 |
+| `lang:testing/assertions` | 4.00 | 1.00 | 0.00 | 0.0 |  | -0.014 | complexity constant, calls 1, allocations 0 | a1c90c937c6d |
+| `lang:testing/bench-and-nvs-test-bench` | 7.00 | 2.00 | 3.00 | 153.9 |  |  | complexity constant | 7ec35fb928e0 |
+| `lang:testing/core-test-fixture-built-once-injected-by-type` | 4.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant, calls 1, allocations 0 | 7ec35fb928e0 |
+| `lang:testing/core-test-property-generated-inputs` | 9.00 | 4.00 | 1.00 | 32.0 |  |  | complexity constant | 7ec35fb928e0 |
+| `lang:testing/core-test-testwith-data-rows` | 4.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant, calls 1, allocations 0 | 7ec35fb928e0 |
+| `lang:testing/every-test-is-its-own-isolate-and-the-constructor-is-setup` | 5.00 | 1.00 | 1.00 | 48.0 |  |  | complexity constant, calls 1 | 7ec35fb928e0 |
+| `lang:testing/hooks-beforeclass-afterclass-and-aftereachtest` | 6.00 | 2.00 | 0.00 | 0.0 |  |  | complexity constant, calls 2, allocations 0 | 7ec35fb928e0 |
+| `lang:testing/running-tests-nvs-test` | 7.00 | 3.00 | 1.00 | 48.0 |  |  | complexity constant | 7ec35fb928e0 |
+| `lang:testing/test-options` | 4.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant, calls 1, allocations 0 | 7ec35fb928e0 |
+| `lang:testing/testonly-code-that-only-tests-can-use` | 5.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant, calls 1, allocations 0 | 7ec35fb928e0 |
+| `lang:types/a-member-every-class-of-a-union-declares` | 4.00 | 0.00 | 0.00 | 0.0 |  |  | complexity constant, allocations 0, calls 0 | 7ec35fb928e0 |
+| `lang:types/array-t` | 5.00 | 0.00 | 0.00 | 0.0 |  |  | complexity constant, allocations 0 | 7ec35fb928e0 |
+| `lang:types/callable-classes-object-shapes` | 3.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant, allocations 0 | 7ec35fb928e0 |
+| `lang:types/every-binding-has-a-type` | 10.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant, allocations 0 | 7ec35fb928e0 |
+| `lang:types/mixed` | 4.00 | 0.00 | 0.00 | 0.0 |  |  | complexity constant, allocations 0 | 7ec35fb928e0 |
+| `lang:types/narrowing` | 7.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant, allocations 0 | 7ec35fb928e0 |
+| `lang:types/nullable-union-single-value-and-enum-case-types` | 7.00 | 0.00 | 0.00 | 0.0 |  |  | complexity constant, allocations 0, calls 0 | 7ec35fb928e0 |
+| `lang:types/numbers-bool-int-uint-float-decimal` | 3.00 | 0.00 | 0.00 | 0.0 |  |  | complexity constant | 7ec35fb928e0 |
+| `lang:types/parameters` | 4.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant, allocations 0 | 7ec35fb928e0 |
+| `lang:types/properties-and-constants` | 4.00 | 0.00 | 0.00 | 0.0 |  |  | complexity constant, allocations 0 | 7ec35fb928e0 |
+| `lang:types/property-keys` | 4.00 | 0.00 | 0.00 | 0.0 |  |  | complexity constant, allocations 0 | 7ec35fb928e0 |
+| `lang:types/property-paths` | 4.00 | 1.00 | 0.00 | 0.0 |  |  | complexity linear, allocations 0 | 7ec35fb928e0 |
+| `lang:types/qualifiers-tainted-and-secret` | 7.00 | 1.00 | 1.00 | 61.0 |  |  | complexity linear | 7ec35fb928e0 |
+| `lang:types/strings-with-holes` | 4.00 | 1.00 | 0.00 | 0.0 |  |  | complexity linear, allocations 0 | 7ec35fb928e0 |
+| `lang:types/text-string-and-bytes` | 7.00 | 2.00 | 0.00 | 0.0 |  |  | complexity linear, allocations 0 | 7ec35fb928e0 |
+| `lang:types/the-conversion-operator-as` | 4.00 | 0.00 | 0.00 | 0.0 |  |  | complexity constant, allocations 0 | 7ec35fb928e0 |
+| `lang:types/truthiness` | 6.00 | 0.00 | 0.00 | 0.0 |  |  | complexity constant, allocations 0 | 7ec35fb928e0 |
+| `lang:types/type-aliases` | 7.00 | 0.00 | 0.00 | 0.0 |  |  | complexity constant, allocations 0, calls 0 | 7ec35fb928e0 |
+| `lang:types/values-written-in-the-code` | 6.00 | 2.00 | 2.00 | 149.6 |  |  | complexity constant, calls 2, allocations 2 | 7ec35fb928e0 |
+| `lang:types/void-never-self-static` | 14.00 | 2.00 | 2.00 | 192.0 |  |  | complexity linear, allocations 2, calls 2 | 7ec35fb928e0 |
+| `lang:types/what-does-not-exist` | 7.31 | 3.00 | 1.00 | 49.0 |  |  | complexity linear | 7ec35fb928e0 |
+| `lang:types/widening-without-as` | 5.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant, allocations 0 | 7ec35fb928e0 |
 | `tools:cli/profiling` | 4.00 | 1.00 | 0.00 | 0.0 |  |  | complexity constant, calls 1, allocations 0 | 31037f4101f1 |
 
 ## Candidates
@@ -1635,10 +1717,8 @@ a person with a profiler looks first; it is not a verdict.
 
 | Feature | Group | Why |
 |---|---|---|
-| `Core\Ast\Node::column` | Core\Ast\Node | 409.6 units against a `constant` ceiling of 100 |
-| `Core\Ast\Node::kind` | Core\Ast\Node | 383.1 units against a `constant` ceiling of 100 |
-| `Core\Ast\Node::line` | Core\Ast\Node | 865.0 units against a `constant` ceiling of 100 |
-| `Core\Ast\Node::offset` | Core\Ast\Node | 210.7 units against a `constant` ceiling of 100 |
+| `Core\Arr::firstKey` | Core\Arr | 117.1 units against a `constant` ceiling of 100 |
+| `Core\Arr::shapeAs` | Core\Arr | 357.6 units against a `constant` ceiling of 100 |
 | `Core\Attributes::all` | Core\Attributes | 101058.6 units against a `constant` ceiling of 100 |
 | `Core\Attributes::get` | Core\Attributes | 44490.6 units against a `constant` ceiling of 100 |
 | `Core\BigInt::gcd` | Core\BigInt | 26.3x its group's median of 3046.0 units |
@@ -1648,21 +1728,18 @@ a person with a profiler looks first; it is not a verdict.
 | `Core\BigInt::toDecimal` | Core\BigInt | 3258.5 units against a `constant` ceiling of 100 |
 | `Core\BigInt::toInt` | Core\BigInt | 3500.7 units against a `constant` ceiling of 100 |
 | `Core\BigInt::toUint` | Core\BigInt | 1241.3 units against a `constant` ceiling of 100 |
-| `Core\Bytes::at` | Core\Bytes | 187.2 units against a `constant` ceiling of 100 |
-| `Core\Cache\SecretEntry::of` | Core\Cache\SecretEntry | 931.7 units against a `constant` ceiling of 100 |
-| `Core\Cache\Store::getSecret` | Core\Cache\Store | 67.4x its group's median of 766.0 units |
-| `Core\Cli::arguments` | Core\Cli | 127.7x its group's median of 1784.7 units — 227834.8 units against a `constant` ceiling of 100 |
-| `Core\Cli::ask` | Core\Cli | 127.2x its group's median of 1784.7 units |
-| `Core\Cli::colorDepth` | Core\Cli | 132.8 units against a `constant` ceiling of 100 |
-| `Core\Cli::isTty` | Core\Cli | 1512.6 units against a `constant` ceiling of 100 |
+| `Core\Cache\SecretEntry::of` | Core\Cache\SecretEntry | 525.2 units against a `constant` ceiling of 100 |
+| `Core\Cldr::ordinalCategory` | Core\Cldr | 345.9 units against a `constant` ceiling of 100 |
+| `Core\Cldr::pluralCategory` | Core\Cldr | 4127.1 units against a `constant` ceiling of 100 |
+| `Core\Cli::colorDepth` | Core\Cli | 1089.3 units against a `constant` ceiling of 100 |
+| `Core\Cli::height` | Core\Cli | 575.5 units against a `constant` ceiling of 100 |
+| `Core\Cli::isTty` | Core\Cli | 14.1x its group's median of 1335.4 units — 18859.8 units against a `constant` ceiling of 100 |
 | `Core\Cli::progress` | Core\Cli | 3216.1 units against a `constant` ceiling of 100 |
-| `Core\Cli::showLive` | Core\Cli | 2394.1 units against a `constant` ceiling of 100 |
-| `Core\Cli::showProgress` | Core\Cli | 2324.3 units against a `constant` ceiling of 100 |
-| `Core\Cli::width` | Core\Cli | 252.0 units against a `constant` ceiling of 100 |
-| `Core\Cli\Color::index` | Core\Cli\Color | 491.1 units against a `constant` ceiling of 100 |
-| `Core\Cli\Color::rgb` | Core\Cli\Color | 1738.1 units against a `constant` ceiling of 100 |
-| `Core\Cli\Progress::advance` | Core\Cli\Progress | 2253.8 units against a `constant` ceiling of 100 |
-| `Core\Cli\Style::of` | Core\Cli\Style | 4449.9 units against a `constant` ceiling of 100 |
+| `Core\Cli::select` | Core\Cli | 31.3x its group's median of 1335.4 units |
+| `Core\Cli::selectMany` | Core\Cli | 5.3x its group's median of 1335.4 units |
+| `Core\Cli::showLive` | Core\Cli | 5.7x its group's median of 1335.4 units — 7596.6 units against a `constant` ceiling of 100 |
+| `Core\Cli::showProgress` | Core\Cli | 1170.1 units against a `constant` ceiling of 100 |
+| `Core\Cli::width` | Core\Cli | 1500.2 units against a `constant` ceiling of 100 |
 | `Core\Config::all` | Core\Config | 16994.9 units against a `constant` ceiling of 100 |
 | `Core\Config::restore` | Core\Config | 1358.2 units against a `constant` ceiling of 100 |
 | `Core\Config::secret` | Core\Config | 3934.1 units against a `constant` ceiling of 100 |
@@ -1674,200 +1751,216 @@ a person with a profiler looks first; it is not a verdict.
 | `Core\Crypto::sign` | Core\Crypto | 8.9x its group's median of 1851.7 units |
 | `Core\Crypto\KeyPair::publicKey` | Core\Crypto\KeyPair | 23630.0 units against a `constant` ceiling of 100 |
 | `Core\Csrf::token` | Core\Csrf | 6769.1 units against a `constant` ceiling of 100 |
-| `Core\Csv::rows` | Core\Csv | 15.4x its group's median of 1959.4 units |
-| `Core\Db::connect` | Core\Db | 6011.6 units against a `constant` ceiling of 100 |
-| `Core\Db::inList` | Core\Db | 14560.4 units against a `constant` ceiling of 100 |
-| `Core\Db::open` | Core\Db | 9100.2 units against a `constant` ceiling of 100 |
-| `Core\Db\Column::isNullable` | Core\Db\Column | 636.7 units against a `constant` ceiling of 100 |
-| `Core\Db\Column::name` | Core\Db\Column | 1355.0 units against a `constant` ceiling of 100 |
+| `Core\Csv::rows` | Core\Csv | 43.2x its group's median of 610.8 units |
+| `Core\Db::statementCount` | Core\Db | 690.0 units against a `constant` ceiling of 100 |
+| `Core\Db\Column::isNullable` | Core\Db\Column | 2000.1 units against a `constant` ceiling of 100 |
+| `Core\Db\Column::name` | Core\Db\Column | 2111.1 units against a `constant` ceiling of 100 |
 | `Core\Db\Column::nullable` | Core\Db\Column | 812.8 units against a `constant` ceiling of 100 |
-| `Core\Db\Column::type` | Core\Db\Column | 1215.7 units against a `constant` ceiling of 100 |
-| `Core\Db\Connection::close` | Core\Db\Connection | 295.1 units against a `constant` ceiling of 100 |
-| `Core\Db\Connection::driver` | Core\Db\Connection | 325.5 units against a `constant` ceiling of 100 |
-| `Core\Db\Connection::isOpen` | Core\Db\Connection | 1122.0 units against a `constant` ceiling of 100 |
-| `Core\Db\Connection::runTransaction` | Core\Db\Connection | 16316.7 units against a `constant` ceiling of 100 |
-| `Core\Db\Connection::serverVersion` | Core\Db\Connection | 2671.3 units against a `constant` ceiling of 100 |
+| `Core\Db\Column::type` | Core\Db\Column | 557.7 units against a `constant` ceiling of 100 |
+| `Core\Db\Connection::close` | Core\Db\Connection | 294.8 units against a `constant` ceiling of 100 |
+| `Core\Db\Connection::driver` | Core\Db\Connection | 332.2 units against a `constant` ceiling of 100 |
+| `Core\Db\Connection::isOpen` | Core\Db\Connection | 747.2 units against a `constant` ceiling of 100 |
+| `Core\Db\Connection::runTransaction` | Core\Db\Connection | 10583.1 units against a `constant` ceiling of 100 |
+| `Core\Db\Connection::serverVersion` | Core\Db\Connection | 2681.4 units against a `constant` ceiling of 100 |
+| `Core\Db\Connection::stream` | Core\Db\Connection | 6.0x its group's median of 8748.4 units |
+| `Core\Db\Connection::streamAs` | Core\Db\Connection | 6.6x its group's median of 8748.4 units |
 | `Core\Db\Connection::transaction` | Core\Db\Connection | 21271.8 units against a `constant` ceiling of 100 |
-| `Core\Db\Plan::steps` | Core\Db\Plan | 1096.3 units against a `constant` ceiling of 100 |
-| `Core\Db\Plan\Step::grade` | Core\Db\Plan\Step | 516.8 units against a `constant` ceiling of 100 |
-| `Core\Db\Plan\Step::isRefused` | Core\Db\Plan\Step | 1709.4 units against a `constant` ceiling of 100 |
-| `Core\Db\Plan\Step::reason` | Core\Db\Plan\Step | 790.5 units against a `constant` ceiling of 100 |
-| `Core\Db\Plan\Step::sql` | Core\Db\Plan\Step | 405.2 units against a `constant` ceiling of 100 |
-| `Core\Db\Row::bool` | Core\Db\Row | 459.5 units against a `constant` ceiling of 100 |
-| `Core\Db\Row::bytes` | Core\Db\Row | 477.5 units against a `constant` ceiling of 100 |
-| `Core\Db\Row::date` | Core\Db\Row | 425.3 units against a `constant` ceiling of 100 |
-| `Core\Db\Row::decimal` | Core\Db\Row | 576.0 units against a `constant` ceiling of 100 |
-| `Core\Db\Row::float` | Core\Db\Row | 509.1 units against a `constant` ceiling of 100 |
-| `Core\Db\Row::get` | Core\Db\Row | 370.2 units against a `constant` ceiling of 100 |
-| `Core\Db\Row::has` | Core\Db\Row | 812.6 units against a `constant` ceiling of 100 |
-| `Core\Db\Row::int` | Core\Db\Row | 443.0 units against a `constant` ceiling of 100 |
-| `Core\Db\Row::string` | Core\Db\Row | 514.8 units against a `constant` ceiling of 100 |
-| `Core\Db\Row::time` | Core\Db\Row | 381.6 units against a `constant` ceiling of 100 |
-| `Core\Db\Row::uint` | Core\Db\Row | 415.6 units against a `constant` ceiling of 100 |
-| `Core\Db\Row::uuid` | Core\Db\Row | 488.8 units against a `constant` ceiling of 100 |
-| `Core\Db\Rows::columns` | Core\Db\Rows | 389.0 units against a `constant` ceiling of 100 |
-| `Core\Db\Rows::count` | Core\Db\Rows | 763.2 units against a `constant` ceiling of 100 |
-| `Core\Db\Rows::first` | Core\Db\Rows | 6942.9 units against a `constant` ceiling of 100 |
-| `Core\Db\Rows::value` | Core\Db\Rows | 931.7 units against a `constant` ceiling of 100 |
-| `Core\Db\Transaction::rollBack` | Core\Db\Transaction | 18537.2 units against a `constant` ceiling of 100 |
-| `Core\Db\Transaction::runTransaction` | Core\Db\Transaction | 20552.0 units against a `constant` ceiling of 100 |
+| `Core\Db\Plan::steps` | Core\Db\Plan | 802.9 units against a `constant` ceiling of 100 |
+| `Core\Db\Plan\Step::grade` | Core\Db\Plan\Step | 381.0 units against a `constant` ceiling of 100 |
+| `Core\Db\Plan\Step::isRefused` | Core\Db\Plan\Step | 1301.4 units against a `constant` ceiling of 100 |
+| `Core\Db\Plan\Step::reason` | Core\Db\Plan\Step | 302.4 units against a `constant` ceiling of 100 |
+| `Core\Db\Plan\Step::sql` | Core\Db\Plan\Step | 356.5 units against a `constant` ceiling of 100 |
+| `Core\Db\Row::bool` | Core\Db\Row | 496.1 units against a `constant` ceiling of 100 |
+| `Core\Db\Row::bytes` | Core\Db\Row | 555.7 units against a `constant` ceiling of 100 |
+| `Core\Db\Row::date` | Core\Db\Row | 575.6 units against a `constant` ceiling of 100 |
+| `Core\Db\Row::decimal` | Core\Db\Row | 531.7 units against a `constant` ceiling of 100 |
+| `Core\Db\Row::float` | Core\Db\Row | 456.8 units against a `constant` ceiling of 100 |
+| `Core\Db\Row::get` | Core\Db\Row | 779.5 units against a `constant` ceiling of 100 |
+| `Core\Db\Row::has` | Core\Db\Row | 1283.7 units against a `constant` ceiling of 100 |
+| `Core\Db\Row::instant` | Core\Db\Row | 805.5 units against a `constant` ceiling of 100 |
+| `Core\Db\Row::int` | Core\Db\Row | 755.6 units against a `constant` ceiling of 100 |
+| `Core\Db\Row::string` | Core\Db\Row | 461.6 units against a `constant` ceiling of 100 |
+| `Core\Db\Row::time` | Core\Db\Row | 527.8 units against a `constant` ceiling of 100 |
+| `Core\Db\Row::uint` | Core\Db\Row | 906.7 units against a `constant` ceiling of 100 |
+| `Core\Db\Row::uuid` | Core\Db\Row | 477.6 units against a `constant` ceiling of 100 |
+| `Core\Db\Schema::toArray` | Core\Db\Schema | 288.0 units against a `constant` ceiling of 100 |
+| `Core\Db\Transaction::rollBack` | Core\Db\Transaction | 31390.4 units against a `constant` ceiling of 100 |
+| `Core\Db\Transaction::runTransaction` | Core\Db\Transaction | 23726.2 units against a `constant` ceiling of 100 |
 | `Core\Db\Transaction::transaction` | Core\Db\Transaction | 21354.1 units against a `constant` ceiling of 100 |
-| `Core\Db\Write::affected` | Core\Db\Write | 881.0 units against a `constant` ceiling of 100 |
-| `Core\Db\Write::changed` | Core\Db\Write | 1002.7 units against a `constant` ceiling of 100 |
-| `Core\Db\Write::lastId` | Core\Db\Write | 419.2 units against a `constant` ceiling of 100 |
-| `Core\Debug::coverage` | Core\Debug | 2363.7 units against a `constant` ceiling of 100 |
-| `Core\Debug::startCoverage` | Core\Debug | 1907.4 units against a `constant` ceiling of 100 |
-| `Core\Debug::startProfile` | Core\Debug | 88889.8 units against a `constant` ceiling of 100 |
-| `Core\Debug::startTrace` | Core\Debug | 125559.7 units against a `constant` ceiling of 100 |
-| `Core\Debug::stopCoverage` | Core\Debug | 6770.0 units against a `constant` ceiling of 100 |
-| `Core\Debug::stopProfile` | Core\Debug | 83204.5 units against a `constant` ceiling of 100 |
-| `Core\Debug::stopTrace` | Core\Debug | 124799.4 units against a `constant` ceiling of 100 |
+| `Core\Db\Write::affected` | Core\Db\Write | 1802.3 units against a `constant` ceiling of 100 |
+| `Core\Db\Write::changed` | Core\Db\Write | 1012.7 units against a `constant` ceiling of 100 |
+| `Core\Db\Write::lastId` | Core\Db\Write | 642.4 units against a `constant` ceiling of 100 |
+| `Core\Debug::coverage` | Core\Debug | 3649.5 units against a `constant` ceiling of 100 |
+| `Core\Debug::recordIfArmed` | Core\Debug | 248.3 units against a `constant` ceiling of 100 |
+| `Core\Debug::startCoverage` | Core\Debug | 314.1 units against a `constant` ceiling of 100 |
+| `Core\Debug::startProfile` | Core\Debug | 5.5x its group's median of 3649.5 units — 20216.9 units against a `constant` ceiling of 100 |
+| `Core\Debug::startTrace` | Core\Debug | 8.2x its group's median of 3649.5 units — 29933.0 units against a `constant` ceiling of 100 |
+| `Core\Debug::stopCoverage` | Core\Debug | 872.3 units against a `constant` ceiling of 100 |
+| `Core\Debug::stopProfile` | Core\Debug | 6.3x its group's median of 3649.5 units — 23153.9 units against a `constant` ceiling of 100 |
+| `Core\Debug::stopTrace` | Core\Debug | 8.5x its group's median of 3649.5 units — 30865.0 units against a `constant` ceiling of 100 |
 | `Core\Decimal::allocate` | Core\Decimal | 299.7x its group's median of 93.8 units — 28098.2 units against a `constant` ceiling of 100 |
 | `Core\Decimal::ceil` | Core\Decimal | 193.9 units against a `constant` ceiling of 100 |
 | `Core\Decimal::divideExact` | Core\Decimal | 23.7x its group's median of 93.8 units — 2218.0 units against a `constant` ceiling of 100 |
 | `Core\Decimal::divideRounded` | Core\Decimal | 90.1x its group's median of 93.8 units — 8448.7 units against a `constant` ceiling of 100 |
 | `Core\Decimal::power` | Core\Decimal | 53.5x its group's median of 93.8 units — 5013.7 units against a `constant` ceiling of 100 |
-| `Core\Hash::stream` | Core\Hash | 13030.1 units against a `constant` ceiling of 100 |
-| `Core\Hash\Stream::finish` | Core\Hash\Stream | 18515.1 units against a `constant` ceiling of 100 |
-| `Core\Heap::count` | Core\Heap | 142.5 units against a `constant` ceiling of 100 |
-| `Core\Heap::pop` | Core\Heap | 315.1 units against a `constant` ceiling of 100 |
-| `Core\Html::later` | Core\Html | 1566.9 units against a `constant` ceiling of 100 |
-| `Core\Html::sanitize` | Core\Html | 7.1x its group's median of 666.1 units |
-| `Core\Html::toSource` | Core\Html | 666.1 units against a `constant` ceiling of 100 |
-| `Core\Http::methodName` | Core\Http | 464.0 units against a `constant` ceiling of 100 |
-| `Core\Http\Client::openSocket` | Core\Http\Client | 5.3x its group's median of 6366.0 units |
-| `Core\Http\Client::openStream` | Core\Http\Client | 5.3x its group's median of 6366.0 units — 33599.8 units against a `constant` ceiling of 100 |
-| `Core\Http\Client::stream` | Core\Http\Client | 4791.9 units against a `constant` ceiling of 100 |
-| `Core\Http\Event::data` | Core\Http\Event | 735.7 units against a `constant` ceiling of 100 |
-| `Core\Http\Event::id` | Core\Http\Event | 449.0 units against a `constant` ceiling of 100 |
-| `Core\Http\Event::name` | Core\Http\Event | 408.4 units against a `constant` ceiling of 100 |
-| `Core\Http\Part::file` | Core\Http\Part | 18760.0 units against a `constant` ceiling of 100 |
-| `Core\Http\Response::bytes` | Core\Http\Response | 3336.5 units against a `constant` ceiling of 100 |
-| `Core\Http\Response::status` | Core\Http\Response | 1303.9 units against a `constant` ceiling of 100 |
-| `Core\Http\Response::tls` | Core\Http\Response | 480.8 units against a `constant` ceiling of 100 |
-| `Core\Http\Socket::close` | Core\Http\Socket | 577.6 units against a `constant` ceiling of 100 |
-| `Core\Http\Socket::protocol` | Core\Http\Socket | 271.8 units against a `constant` ceiling of 100 |
-| `Core\Http\Stream::saveTo` | Core\Http\Stream | 70.9x its group's median of 2016.8 units |
-| `Core\Http\Stream::status` | Core\Http\Stream | 1029.2 units against a `constant` ceiling of 100 |
-| `Core\Http\TlsInfo::cipher` | Core\Http\TlsInfo | 2846.1 units against a `constant` ceiling of 100 |
-| `Core\Http\TlsInfo::isVerified` | Core\Http\TlsInfo | 1561.1 units against a `constant` ceiling of 100 |
+| `Core\FileTransfer::open` | Core\FileTransfer | 24616.8 units against a `constant` ceiling of 100 |
+| `Core\FileTransfer\Connection::close` | Core\FileTransfer\Connection | 26145.7 units against a `constant` ceiling of 100 |
+| `Core\FileTransfer\Connection::exists` | Core\FileTransfer\Connection | 55628.0 units against a `constant` ceiling of 100 |
+| `Core\FileTransfer\Connection::makeDirectory` | Core\FileTransfer\Connection | 25006.8 units against a `constant` ceiling of 100 |
+| `Core\FileTransfer\Connection::metadata` | Core\FileTransfer\Connection | 60885.6 units against a `constant` ceiling of 100 |
+| `Core\FileTransfer\Connection::move` | Core\FileTransfer\Connection | 86357.1 units against a `constant` ceiling of 100 |
+| `Core\FileTransfer\Connection::remove` | Core\FileTransfer\Connection | 149841.4 units against a `constant` ceiling of 100 |
+| `Core\FileTransfer\Connection::removeDirectory` | Core\FileTransfer\Connection | 131290.9 units against a `constant` ceiling of 100 |
+| `Core\FileTransfer\Connection::setModifiedAt` | Core\FileTransfer\Connection | 39640.5 units against a `constant` ceiling of 100 |
+| `Core\FileTransfer\Connection::setPermissions` | Core\FileTransfer\Connection | 39444.7 units against a `constant` ceiling of 100 |
+| `Core\FileTransfer\Entry::isDirectory` | Core\FileTransfer\Entry | 900.3 units against a `constant` ceiling of 100 |
+| `Core\FileTransfer\Entry::isFile` | Core\FileTransfer\Entry | 473.0 units against a `constant` ceiling of 100 |
+| `Core\FileTransfer\Entry::isLink` | Core\FileTransfer\Entry | 859.7 units against a `constant` ceiling of 100 |
+| `Core\FileTransfer\Entry::modifiedAt` | Core\FileTransfer\Entry | 2650.7 units against a `constant` ceiling of 100 |
+| `Core\FileTransfer\Entry::name` | Core\FileTransfer\Entry | 3356.5 units against a `constant` ceiling of 100 |
+| `Core\FileTransfer\Entry::path` | Core\FileTransfer\Entry | 4433.7 units against a `constant` ceiling of 100 |
+| `Core\FileTransfer\Entry::permissions` | Core\FileTransfer\Entry | 3157.4 units against a `constant` ceiling of 100 |
+| `Core\FileTransfer\Entry::relativePath` | Core\FileTransfer\Entry | 3089.6 units against a `constant` ceiling of 100 |
+| `Core\FileTransfer\Entry::size` | Core\FileTransfer\Entry | 3763.2 units against a `constant` ceiling of 100 |
+| `Core\Hash::of` | Core\Hash | 41.2x its group's median of 238.9 units |
+| `Core\Hash::stream` | Core\Hash | 191.6 units against a `constant` ceiling of 100 |
+| `Core\Heap::pop` | Core\Heap | 21.2x its group's median of 15.7 units — 333.3 units against a `constant` ceiling of 100 |
+| `Core\Html::later` | Core\Html | 2696.9 units against a `constant` ceiling of 100 |
+| `Core\Http\Client::openStream` | Core\Http\Client | 406.2 units against a `constant` ceiling of 100 |
+| `Core\Http\Client::stream` | Core\Http\Client | 10.3x its group's median of 467.3 units — 4791.9 units against a `constant` ceiling of 100 |
+| `Core\Http\Event::data` | Core\Http\Event | 479.1 units against a `constant` ceiling of 100 |
+| `Core\Http\Event::id` | Core\Http\Event | 371.5 units against a `constant` ceiling of 100 |
+| `Core\Http\Event::name` | Core\Http\Event | 425.2 units against a `constant` ceiling of 100 |
+| `Core\Http\Part::file` | Core\Http\Part | 13520.0 units against a `constant` ceiling of 100 |
+| `Core\Http\Response::bytes` | Core\Http\Response | 880.1 units against a `constant` ceiling of 100 |
+| `Core\Http\Response::retryAfter` | Core\Http\Response | 7.1x its group's median of 43643.2 units — 307800.4 units against a `constant` ceiling of 100 |
+| `Core\Http\Response::status` | Core\Http\Response | 62693.8 units against a `constant` ceiling of 100 |
+| `Core\Http\Response::tls` | Core\Http\Response | 48895.6 units against a `constant` ceiling of 100 |
+| `Core\Http\Socket::close` | Core\Http\Socket | 792.4 units against a `constant` ceiling of 100 |
+| `Core\Http\Socket::protocol` | Core\Http\Socket | 362.2 units against a `constant` ceiling of 100 |
+| `Core\Http\Stream::chunks` | Core\Http\Stream | 105.1x its group's median of 2895.0 units |
+| `Core\Http\Stream::events` | Core\Http\Stream | 78.1x its group's median of 2895.0 units |
+| `Core\Http\Stream::saveTo` | Core\Http\Stream | 22.8x its group's median of 2895.0 units |
+| `Core\Http\Stream::status` | Core\Http\Stream | 2399.3 units against a `constant` ceiling of 100 |
+| `Core\Http\TlsInfo::cipher` | Core\Http\TlsInfo | 2633.6 units against a `constant` ceiling of 100 |
+| `Core\Http\TlsInfo::isVerified` | Core\Http\TlsInfo | 1712.8 units against a `constant` ceiling of 100 |
 | `Core\Http\TlsInfo::verified` | Core\Http\TlsInfo | 3985.2 units against a `constant` ceiling of 100 |
-| `Core\Http\TlsInfo::version` | Core\Http\TlsInfo | 6374.7 units against a `constant` ceiling of 100 |
-| `Core\IO::canonicalize` | Core\IO | 20221.8 units against a `constant` ceiling of 100 |
-| `Core\IO::createTemporaryDirectory` | Core\IO | 120077.4 units against a `constant` ceiling of 100 |
-| `Core\IO::exists` | Core\IO | 33266.9 units against a `constant` ceiling of 100 |
+| `Core\Http\TlsInfo::version` | Core\Http\TlsInfo | 526.3 units against a `constant` ceiling of 100 |
+| `Core\IO::canonicalize` | Core\IO | 17027.7 units against a `constant` ceiling of 100 |
+| `Core\IO::createTemporaryDirectory` | Core\IO | 38789.0 units against a `constant` ceiling of 100 |
+| `Core\IO::exists` | Core\IO | 30038.5 units against a `constant` ceiling of 100 |
 | `Core\IO::isDir` | Core\IO | 25759.5 units against a `constant` ceiling of 100 |
-| `Core\IO::isDirectory` | Core\IO | 37666.5 units against a `constant` ceiling of 100 |
-| `Core\IO::isFile` | Core\IO | 37256.4 units against a `constant` ceiling of 100 |
-| `Core\IO::isReadable` | Core\IO | 20939.2 units against a `constant` ceiling of 100 |
-| `Core\IO::isWritable` | Core\IO | 22265.4 units against a `constant` ceiling of 100 |
+| `Core\IO::isDirectory` | Core\IO | 31453.1 units against a `constant` ceiling of 100 |
+| `Core\IO::isFile` | Core\IO | 27461.9 units against a `constant` ceiling of 100 |
+| `Core\IO::isReadable` | Core\IO | 22601.1 units against a `constant` ceiling of 100 |
+| `Core\IO::isWritable` | Core\IO | 18409.0 units against a `constant` ceiling of 100 |
 | `Core\IO::makeDir` | Core\IO | 22425.9 units against a `constant` ceiling of 100 |
-| `Core\IO::makeDirectory` | Core\IO | 32851.3 units against a `constant` ceiling of 100 |
-| `Core\IO::metadata` | Core\IO | 31789.5 units against a `constant` ceiling of 100 |
-| `Core\IO::modifiedAt` | Core\IO | 31571.8 units against a `constant` ceiling of 100 |
-| `Core\IO::move` | Core\IO | 104664.7 units against a `constant` ceiling of 100 |
-| `Core\IO::open` | Core\IO | 28653.2 units against a `constant` ceiling of 100 |
-| `Core\IO::remove` | Core\IO | 5.1x its group's median of 37256.4 units — 189579.8 units against a `constant` ceiling of 100 |
-| `Core\IO::removeDir` | Core\IO | 142798.1 units against a `constant` ceiling of 100 |
-| `Core\IO::removeDirectory` | Core\IO | 179763.3 units against a `constant` ceiling of 100 |
-| `Core\IO::size` | Core\IO | 29531.1 units against a `constant` ceiling of 100 |
+| `Core\IO::makeDirectory` | Core\IO | 22850.3 units against a `constant` ceiling of 100 |
+| `Core\IO::metadata` | Core\IO | 21382.7 units against a `constant` ceiling of 100 |
+| `Core\IO::modifiedAt` | Core\IO | 22126.4 units against a `constant` ceiling of 100 |
+| `Core\IO::move` | Core\IO | 46819.5 units against a `constant` ceiling of 100 |
+| `Core\IO::open` | Core\IO | 22931.0 units against a `constant` ceiling of 100 |
+| `Core\IO::remove` | Core\IO | 74883.3 units against a `constant` ceiling of 100 |
+| `Core\IO::removeDir` | Core\IO | 5.2x its group's median of 27461.9 units — 142798.1 units against a `constant` ceiling of 100 |
+| `Core\IO::removeDirectory` | Core\IO | 68313.6 units against a `constant` ceiling of 100 |
+| `Core\IO::size` | Core\IO | 24176.2 units against a `constant` ceiling of 100 |
 | `Core\IO::stat` | Core\IO | 20164.6 units against a `constant` ceiling of 100 |
-| `Core\IO::stdin` | Core\IO | 17.2x its group's median of 37256.4 units |
-| `Core\IO::stdinStream` | Core\IO | 11.3x its group's median of 37256.4 units |
+| `Core\IO::stdin` | Core\IO | 26.0x its group's median of 27461.9 units |
+| `Core\IO::stdinStream` | Core\IO | 159.3x its group's median of 27461.9 units |
 | `Core\IO::temporaryDir` | Core\IO | 91494.9 units against a `constant` ceiling of 100 |
-| `Core\IO\Entry::isDirectory` | Core\IO\Entry | 1909.5 units against a `constant` ceiling of 100 |
-| `Core\IO\Entry::isFile` | Core\IO\Entry | 2112.3 units against a `constant` ceiling of 100 |
-| `Core\IO\Entry::isLink` | Core\IO\Entry | 2549.7 units against a `constant` ceiling of 100 |
-| `Core\IO\Entry::name` | Core\IO\Entry | 10516.8 units against a `constant` ceiling of 100 |
-| `Core\IO\Entry::path` | Core\IO\Entry | 9729.9 units against a `constant` ceiling of 100 |
-| `Core\IO\Entry::relativePath` | Core\IO\Entry | 2778.2 units against a `constant` ceiling of 100 |
-| `Core\IO\File::close` | Core\IO\File | 20285.5 units against a `constant` ceiling of 100 |
-| `Core\IO\File::flush` | Core\IO\File | 3116.3 units against a `constant` ceiling of 100 |
-| `Core\IO\File::lock` | Core\IO\File | 19689.2 units against a `constant` ceiling of 100 |
-| `Core\IO\File::readBytes` | Core\IO\File | 4139.7 units against a `constant` ceiling of 100 |
-| `Core\IO\File::seek` | Core\IO\File | 2767.8 units against a `constant` ceiling of 100 |
-| `Core\IO\File::tell` | Core\IO\File | 257.2 units against a `constant` ceiling of 100 |
-| `Core\IO\File::truncate` | Core\IO\File | 6343.2 units against a `constant` ceiling of 100 |
-| `Core\IO\Metadata::isDirectory` | Core\IO\Metadata | 381.3 units against a `constant` ceiling of 100 |
-| `Core\IO\Metadata::isFile` | Core\IO\Metadata | 344.0 units against a `constant` ceiling of 100 |
-| `Core\IO\Metadata::modifiedAt` | Core\IO\Metadata | 203.3x its group's median of 381.3 units — 77532.4 units against a `constant` ceiling of 100 |
-| `Core\IO\Metadata::size` | Core\IO\Metadata | 24.1x its group's median of 381.3 units — 9174.4 units against a `constant` ceiling of 100 |
-| `Core\Imap::open` | Core\Imap | 23373.2 units against a `constant` ceiling of 100 |
-| `Core\Imap\Folder::delete` | Core\Imap\Folder | 286960.4 units against a `constant` ceiling of 100 |
-| `Core\Imap\Folder::fetch` | Core\Imap\Folder | 101741.9 units against a `constant` ceiling of 100 |
-| `Core\Imap\Folder::flag` | Core\Imap\Folder | 399286.6 units against a `constant` ceiling of 100 |
-| `Core\Imap\Folder::markSeen` | Core\Imap\Folder | 406008.2 units against a `constant` ceiling of 100 |
-| `Core\Imap\Folder::markUnseen` | Core\Imap\Folder | 412477.5 units against a `constant` ceiling of 100 |
-| `Core\Imap\Folder::move` | Core\Imap\Folder | 277727.7 units against a `constant` ceiling of 100 |
-| `Core\Imap\Folder::search` | Core\Imap\Folder | 159008.0 units against a `constant` ceiling of 100 |
-| `Core\Imap\Folder::uidValidity` | Core\Imap\Folder | 335.5 units against a `constant` ceiling of 100 |
-| `Core\Imap\Folder::unflag` | Core\Imap\Folder | 405386.8 units against a `constant` ceiling of 100 |
-| `Core\Imap\Mailbox::folder` | Core\Imap\Mailbox | 21556.7 units against a `constant` ceiling of 100 |
-| `Core\Imap\Mailbox::folders` | Core\Imap\Mailbox | 26075.7 units against a `constant` ceiling of 100 |
-| `Core\Json::decodeEach` | Core\Json | 10.6x its group's median of 3449.7 units |
+| `Core\IO\Entry::isDirectory` | Core\IO\Entry | 8248.8 units against a `constant` ceiling of 100 |
+| `Core\IO\Entry::isFile` | Core\IO\Entry | 4349.0 units against a `constant` ceiling of 100 |
+| `Core\IO\Entry::isLink` | Core\IO\Entry | 1509.8 units against a `constant` ceiling of 100 |
+| `Core\IO\Entry::name` | Core\IO\Entry | 24.2x its group's median of 8248.8 units — 199386.0 units against a `constant` ceiling of 100 |
+| `Core\IO\Entry::path` | Core\IO\Entry | 6.0x its group's median of 8248.8 units — 49703.5 units against a `constant` ceiling of 100 |
+| `Core\IO\Entry::relativePath` | Core\IO\Entry | 1935.0 units against a `constant` ceiling of 100 |
+| `Core\IO\File::close` | Core\IO\File | 27656.1 units against a `constant` ceiling of 100 |
+| `Core\IO\File::flush` | Core\IO\File | 4798.0 units against a `constant` ceiling of 100 |
+| `Core\IO\File::lock` | Core\IO\File | 25400.1 units against a `constant` ceiling of 100 |
+| `Core\IO\File::readBytes` | Core\IO\File | 7737.5 units against a `constant` ceiling of 100 |
+| `Core\IO\File::seek` | Core\IO\File | 4155.7 units against a `constant` ceiling of 100 |
+| `Core\IO\File::tell` | Core\IO\File | 341.4 units against a `constant` ceiling of 100 |
+| `Core\IO\File::truncate` | Core\IO\File | 4944.7 units against a `constant` ceiling of 100 |
+| `Core\IO\Metadata::isDirectory` | Core\IO\Metadata | 1360.5 units against a `constant` ceiling of 100 |
+| `Core\IO\Metadata::isFile` | Core\IO\Metadata | 964.3 units against a `constant` ceiling of 100 |
+| `Core\IO\Metadata::modifiedAt` | Core\IO\Metadata | 4136.2 units against a `constant` ceiling of 100 |
+| `Core\IO\Metadata::size` | Core\IO\Metadata | 2045.2 units against a `constant` ceiling of 100 |
+| `Core\Imap::open` | Core\Imap | 5066.9 units against a `constant` ceiling of 100 |
+| `Core\Imap\Folder::delete` | Core\Imap\Folder | 29416.1 units against a `constant` ceiling of 100 |
+| `Core\Imap\Folder::fetch` | Core\Imap\Folder | 11171.3 units against a `constant` ceiling of 100 |
+| `Core\Imap\Folder::flag` | Core\Imap\Folder | 45245.5 units against a `constant` ceiling of 100 |
+| `Core\Imap\Folder::markSeen` | Core\Imap\Folder | 43105.5 units against a `constant` ceiling of 100 |
+| `Core\Imap\Folder::markUnseen` | Core\Imap\Folder | 47716.9 units against a `constant` ceiling of 100 |
+| `Core\Imap\Folder::move` | Core\Imap\Folder | 31411.4 units against a `constant` ceiling of 100 |
+| `Core\Imap\Folder::search` | Core\Imap\Folder | 18316.9 units against a `constant` ceiling of 100 |
+| `Core\Imap\Folder::unflag` | Core\Imap\Folder | 46310.8 units against a `constant` ceiling of 100 |
+| `Core\Imap\Mailbox::folder` | Core\Imap\Mailbox | 4196.1 units against a `constant` ceiling of 100 |
+| `Core\Imap\Mailbox::folders` | Core\Imap\Mailbox | 4537.6 units against a `constant` ceiling of 100 |
+| `Core\Json::decodeEach` | Core\Json | 26.5x its group's median of 1119.1 units |
 | `Core\Jwe\Key::own` | Core\Jwe\Key | 1098.1 units against a `constant` ceiling of 100 |
 | `Core\Jwe\Key::recipient` | Core\Jwe\Key | 3659.1 units against a `constant` ceiling of 100 |
 | `Core\Jwe\Key::shared` | Core\Jwe\Key | 2345.4 units against a `constant` ceiling of 100 |
-| `Core\Ldap::connect` | Core\Ldap | 228.5 units against a `constant` ceiling of 100 |
-| `Core\Ldap::open` | Core\Ldap | 236.8 units against a `constant` ceiling of 100 |
-| `Core\Ldap\Ad::disabled` | Core\Ldap\Ad | 173.9 units against a `constant` ceiling of 100 |
-| `Core\Ldap\Ad::enabled` | Core\Ldap\Ad | 220.8 units against a `constant` ceiling of 100 |
-| `Core\Ldap\Ad\AccountFlags::disabled` | Core\Ldap\Ad\AccountFlags | 232.2x its group's median of 10.9 units — 2537.4 units against a `constant` ceiling of 100 |
-| `Core\Ldap\Ad\AccountFlags::homeDirectoryRequired` | Core\Ldap\Ad\AccountFlags | 82.6x its group's median of 10.9 units — 902.5 units against a `constant` ceiling of 100 |
-| `Core\Ldap\Ad\AccountFlags::interdomainTrustAccount` | Core\Ldap\Ad\AccountFlags | 83.0x its group's median of 10.9 units — 906.7 units against a `constant` ceiling of 100 |
-| `Core\Ldap\Ad\AccountFlags::lockedOut` | Core\Ldap\Ad\AccountFlags | 243.8x its group's median of 10.9 units — 2663.9 units against a `constant` ceiling of 100 |
-| `Core\Ldap\Ad\AccountFlags::mnsLogonAccount` | Core\Ldap\Ad\AccountFlags | 45.3x its group's median of 10.9 units — 494.6 units against a `constant` ceiling of 100 |
-| `Core\Ldap\Ad\AccountFlags::noPreauthRequired` | Core\Ldap\Ad\AccountFlags | 44.9x its group's median of 10.9 units — 490.1 units against a `constant` ceiling of 100 |
-| `Core\Ldap\Ad\AccountFlags::normalAccount` | Core\Ldap\Ad\AccountFlags | 82.8x its group's median of 10.9 units — 904.7 units against a `constant` ceiling of 100 |
-| `Core\Ldap\Ad\AccountFlags::notDelegated` | Core\Ldap\Ad\AccountFlags | 45.0x its group's median of 10.9 units — 491.6 units against a `constant` ceiling of 100 |
-| `Core\Ldap\Ad\AccountFlags::partialSecretsAccount` | Core\Ldap\Ad\AccountFlags | 45.1x its group's median of 10.9 units — 492.9 units against a `constant` ceiling of 100 |
-| `Core\Ldap\Ad\AccountFlags::passwordExpired` | Core\Ldap\Ad\AccountFlags | 224.9x its group's median of 10.9 units — 2456.8 units against a `constant` ceiling of 100 |
-| `Core\Ldap\Ad\AccountFlags::passwordNeverExpires` | Core\Ldap\Ad\AccountFlags | 225.4x its group's median of 10.9 units — 2463.1 units against a `constant` ceiling of 100 |
-| `Core\Ldap\Ad\AccountFlags::passwordNotRequired` | Core\Ldap\Ad\AccountFlags | 83.2x its group's median of 10.9 units — 909.3 units against a `constant` ceiling of 100 |
-| `Core\Ldap\Ad\AccountFlags::reversibleEncryption` | Core\Ldap\Ad\AccountFlags | 82.1x its group's median of 10.9 units — 896.5 units against a `constant` ceiling of 100 |
-| `Core\Ldap\Ad\AccountFlags::script` | Core\Ldap\Ad\AccountFlags | 82.4x its group's median of 10.9 units — 900.8 units against a `constant` ceiling of 100 |
-| `Core\Ldap\Ad\AccountFlags::serverTrustAccount` | Core\Ldap\Ad\AccountFlags | 45.1x its group's median of 10.9 units — 492.2 units against a `constant` ceiling of 100 |
-| `Core\Ldap\Ad\AccountFlags::smartcardRequired` | Core\Ldap\Ad\AccountFlags | 44.9x its group's median of 10.9 units — 490.1 units against a `constant` ceiling of 100 |
-| `Core\Ldap\Ad\AccountFlags::temporaryDuplicateAccount` | Core\Ldap\Ad\AccountFlags | 83.0x its group's median of 10.9 units — 907.3 units against a `constant` ceiling of 100 |
-| `Core\Ldap\Ad\AccountFlags::trustedForDelegation` | Core\Ldap\Ad\AccountFlags | 45.6x its group's median of 10.9 units — 498.1 units against a `constant` ceiling of 100 |
-| `Core\Ldap\Ad\AccountFlags::trustedToAuthForDelegation` | Core\Ldap\Ad\AccountFlags | 47.3x its group's median of 10.9 units — 517.0 units against a `constant` ceiling of 100 |
-| `Core\Ldap\Ad\AccountFlags::useDesKeyOnly` | Core\Ldap\Ad\AccountFlags | 45.2x its group's median of 10.9 units — 493.4 units against a `constant` ceiling of 100 |
-| `Core\Ldap\Ad\AccountFlags::workstationTrustAccount` | Core\Ldap\Ad\AccountFlags | 45.0x its group's median of 10.9 units — 491.5 units against a `constant` ceiling of 100 |
-| `Core\Ldap\Ad\GroupType::appBasic` | Core\Ldap\Ad\GroupType | 10.7x its group's median of 49.7 units — 532.2 units against a `constant` ceiling of 100 |
-| `Core\Ldap\Ad\GroupType::appQuery` | Core\Ldap\Ad\GroupType | 10.9x its group's median of 49.7 units — 542.4 units against a `constant` ceiling of 100 |
-| `Core\Ldap\Ad\GroupType::domainLocal` | Core\Ldap\Ad\GroupType | 10.8x its group's median of 49.7 units — 536.7 units against a `constant` ceiling of 100 |
-| `Core\Ldap\Ad\GroupType::global` | Core\Ldap\Ad\GroupType | 10.9x its group's median of 49.7 units — 540.2 units against a `constant` ceiling of 100 |
-| `Core\Ldap\Ad\GroupType::security` | Core\Ldap\Ad\GroupType | 11.8x its group's median of 49.7 units — 587.0 units against a `constant` ceiling of 100 |
-| `Core\Ldap\Ad\GroupType::system` | Core\Ldap\Ad\GroupType | 10.9x its group's median of 49.7 units — 539.2 units against a `constant` ceiling of 100 |
-| `Core\Ldap\Ad\GroupType::universal` | Core\Ldap\Ad\GroupType | 10.9x its group's median of 49.7 units — 541.8 units against a `constant` ceiling of 100 |
-| `Core\Ldap\Change::remove` | Core\Ldap\Change | 113.3 units against a `constant` ceiling of 100 |
-| `Core\Ldap\Change::replace` | Core\Ldap\Change | 123.3 units against a `constant` ceiling of 100 |
-| `Core\Ldap\Changes::cookie` | Core\Ldap\Changes | 503.0 units against a `constant` ceiling of 100 |
-| `Core\Ldap\Connection::add` | Core\Ldap\Connection | 6236502.9 units against a `constant` ceiling of 100 |
-| `Core\Ldap\Connection::authenticate` | Core\Ldap\Connection | 4867549.0 units against a `constant` ceiling of 100 |
-| `Core\Ldap\Connection::changePassword` | Core\Ldap\Connection | 14500147.2 units against a `constant` ceiling of 100 |
-| `Core\Ldap\Connection::changes` | Core\Ldap\Connection | 7.7x its group's median of 4867549.0 units — 37564276.8 units against a `constant` ceiling of 100 |
+| `Core\Ldap::connect` | Core\Ldap | 347.5 units against a `constant` ceiling of 100 |
+| `Core\Ldap::open` | Core\Ldap | 358.6 units against a `constant` ceiling of 100 |
+| `Core\Ldap\Ad::disabled` | Core\Ldap\Ad | 206.7 units against a `constant` ceiling of 100 |
+| `Core\Ldap\Ad::enabled` | Core\Ldap\Ad | 239.6 units against a `constant` ceiling of 100 |
+| `Core\Ldap\Ad\AccountFlags::disabled` | Core\Ldap\Ad\AccountFlags | 197.7x its group's median of 12.8 units — 2537.4 units against a `constant` ceiling of 100 |
+| `Core\Ldap\Ad\AccountFlags::homeDirectoryRequired` | Core\Ldap\Ad\AccountFlags | 70.3x its group's median of 12.8 units — 902.5 units against a `constant` ceiling of 100 |
+| `Core\Ldap\Ad\AccountFlags::interdomainTrustAccount` | Core\Ldap\Ad\AccountFlags | 70.6x its group's median of 12.8 units — 906.7 units against a `constant` ceiling of 100 |
+| `Core\Ldap\Ad\AccountFlags::lockedOut` | Core\Ldap\Ad\AccountFlags | 207.5x its group's median of 12.8 units — 2663.9 units against a `constant` ceiling of 100 |
+| `Core\Ldap\Ad\AccountFlags::mnsLogonAccount` | Core\Ldap\Ad\AccountFlags | 38.5x its group's median of 12.8 units — 494.6 units against a `constant` ceiling of 100 |
+| `Core\Ldap\Ad\AccountFlags::noPreauthRequired` | Core\Ldap\Ad\AccountFlags | 38.2x its group's median of 12.8 units — 490.1 units against a `constant` ceiling of 100 |
+| `Core\Ldap\Ad\AccountFlags::normalAccount` | Core\Ldap\Ad\AccountFlags | 70.5x its group's median of 12.8 units — 904.7 units against a `constant` ceiling of 100 |
+| `Core\Ldap\Ad\AccountFlags::notDelegated` | Core\Ldap\Ad\AccountFlags | 38.3x its group's median of 12.8 units — 491.6 units against a `constant` ceiling of 100 |
+| `Core\Ldap\Ad\AccountFlags::partialSecretsAccount` | Core\Ldap\Ad\AccountFlags | 38.4x its group's median of 12.8 units — 492.9 units against a `constant` ceiling of 100 |
+| `Core\Ldap\Ad\AccountFlags::passwordExpired` | Core\Ldap\Ad\AccountFlags | 191.4x its group's median of 12.8 units — 2456.8 units against a `constant` ceiling of 100 |
+| `Core\Ldap\Ad\AccountFlags::passwordNeverExpires` | Core\Ldap\Ad\AccountFlags | 191.9x its group's median of 12.8 units — 2463.1 units against a `constant` ceiling of 100 |
+| `Core\Ldap\Ad\AccountFlags::passwordNotRequired` | Core\Ldap\Ad\AccountFlags | 70.8x its group's median of 12.8 units — 909.3 units against a `constant` ceiling of 100 |
+| `Core\Ldap\Ad\AccountFlags::reversibleEncryption` | Core\Ldap\Ad\AccountFlags | 69.8x its group's median of 12.8 units — 896.5 units against a `constant` ceiling of 100 |
+| `Core\Ldap\Ad\AccountFlags::script` | Core\Ldap\Ad\AccountFlags | 70.2x its group's median of 12.8 units — 900.8 units against a `constant` ceiling of 100 |
+| `Core\Ldap\Ad\AccountFlags::serverTrustAccount` | Core\Ldap\Ad\AccountFlags | 38.3x its group's median of 12.8 units — 492.2 units against a `constant` ceiling of 100 |
+| `Core\Ldap\Ad\AccountFlags::smartcardRequired` | Core\Ldap\Ad\AccountFlags | 38.2x its group's median of 12.8 units — 490.1 units against a `constant` ceiling of 100 |
+| `Core\Ldap\Ad\AccountFlags::temporaryDuplicateAccount` | Core\Ldap\Ad\AccountFlags | 70.7x its group's median of 12.8 units — 907.3 units against a `constant` ceiling of 100 |
+| `Core\Ldap\Ad\AccountFlags::trustedForDelegation` | Core\Ldap\Ad\AccountFlags | 38.8x its group's median of 12.8 units — 498.1 units against a `constant` ceiling of 100 |
+| `Core\Ldap\Ad\AccountFlags::trustedToAuthForDelegation` | Core\Ldap\Ad\AccountFlags | 40.3x its group's median of 12.8 units — 517.0 units against a `constant` ceiling of 100 |
+| `Core\Ldap\Ad\AccountFlags::useDesKeyOnly` | Core\Ldap\Ad\AccountFlags | 38.4x its group's median of 12.8 units — 493.4 units against a `constant` ceiling of 100 |
+| `Core\Ldap\Ad\AccountFlags::workstationTrustAccount` | Core\Ldap\Ad\AccountFlags | 38.3x its group's median of 12.8 units — 491.5 units against a `constant` ceiling of 100 |
+| `Core\Ldap\Ad\GroupType::appBasic` | Core\Ldap\Ad\GroupType | 15.6x its group's median of 34.2 units — 532.2 units against a `constant` ceiling of 100 |
+| `Core\Ldap\Ad\GroupType::appQuery` | Core\Ldap\Ad\GroupType | 15.8x its group's median of 34.2 units — 542.4 units against a `constant` ceiling of 100 |
+| `Core\Ldap\Ad\GroupType::domainLocal` | Core\Ldap\Ad\GroupType | 15.7x its group's median of 34.2 units — 536.7 units against a `constant` ceiling of 100 |
+| `Core\Ldap\Ad\GroupType::global` | Core\Ldap\Ad\GroupType | 15.8x its group's median of 34.2 units — 540.2 units against a `constant` ceiling of 100 |
+| `Core\Ldap\Ad\GroupType::security` | Core\Ldap\Ad\GroupType | 17.2x its group's median of 34.2 units — 587.0 units against a `constant` ceiling of 100 |
+| `Core\Ldap\Ad\GroupType::system` | Core\Ldap\Ad\GroupType | 15.8x its group's median of 34.2 units — 539.2 units against a `constant` ceiling of 100 |
+| `Core\Ldap\Ad\GroupType::universal` | Core\Ldap\Ad\GroupType | 15.8x its group's median of 34.2 units — 541.8 units against a `constant` ceiling of 100 |
+| `Core\Ldap\Changes::cookie` | Core\Ldap\Changes | 230.1 units against a `constant` ceiling of 100 |
+| `Core\Ldap\Connection::add` | Core\Ldap\Connection | 6494577.7 units against a `constant` ceiling of 100 |
+| `Core\Ldap\Connection::authenticate` | Core\Ldap\Connection | 7238863.3 units against a `constant` ceiling of 100 |
+| `Core\Ldap\Connection::changePassword` | Core\Ldap\Connection | 13688003.1 units against a `constant` ceiling of 100 |
+| `Core\Ldap\Connection::changes` | Core\Ldap\Connection | 5.8x its group's median of 6494577.7 units — 37564276.8 units against a `constant` ceiling of 100 |
 | `Core\Ldap\Connection::compare` | Core\Ldap\Connection | 165048.0 units against a `constant` ceiling of 100 |
-| `Core\Ldap\Connection::delete` | Core\Ldap\Connection | 6233514.7 units against a `constant` ceiling of 100 |
-| `Core\Ldap\Connection::hasValue` | Core\Ldap\Connection | 185486.5 units against a `constant` ceiling of 100 |
-| `Core\Ldap\Connection::modify` | Core\Ldap\Connection | 1014128.1 units against a `constant` ceiling of 100 |
-| `Core\Ldap\Connection::read` | Core\Ldap\Connection | 323623.3 units against a `constant` ceiling of 100 |
-| `Core\Ldap\Connection::rename` | Core\Ldap\Connection | 2415624.3 units against a `constant` ceiling of 100 |
-| `Core\Ldap\Connection::search` | Core\Ldap\Connection | 201265.9 units against a `constant` ceiling of 100 |
-| `Core\Ldap\Connection::searchChanges` | Core\Ldap\Connection | 7.0x its group's median of 4867549.0 units — 33914537.1 units against a `constant` ceiling of 100 |
-| `Core\Ldap\Connection::setPassword` | Core\Ldap\Connection | 9498491.9 units against a `constant` ceiling of 100 |
-| `Core\Ldap\Connection::whoami` | Core\Ldap\Connection | 117572.2 units against a `constant` ceiling of 100 |
-| `Core\Ldap\Dn::child` | Core\Ldap\Dn | 244.3 units against a `constant` ceiling of 100 |
-| `Core\Ldap\Dn::isWithin` | Core\Ldap\Dn | 163.9 units against a `constant` ceiling of 100 |
-| `Core\Ldap\Dn::parent` | Core\Ldap\Dn | 124.7 units against a `constant` ceiling of 100 |
-| `Core\Ldap\Dn::parse` | Core\Ldap\Dn | 103.1 units against a `constant` ceiling of 100 |
-| `Core\Ldap\Entries::references` | Core\Ldap\Entries | 1693.6 units against a `constant` ceiling of 100 |
-| `Core\Ldap\Entry::accountFlags` | Core\Ldap\Entry | 123.3 units against a `constant` ceiling of 100 |
-| `Core\Ldap\Entry::dn` | Core\Ldap\Entry | 6.4x its group's median of 56.9 units — 364.6 units against a `constant` ceiling of 100 |
-| `Core\Ldap\Entry::isDeleted` | Core\Ldap\Entry | 104.4x its group's median of 56.9 units — 5940.4 units against a `constant` ceiling of 100 |
-| `Core\Ldap\Entry::strings` | Core\Ldap\Entry | 117.5 units against a `constant` ceiling of 100 |
-| `Core\Ldap\Filter::parse` | Core\Ldap\Filter | 5.2x its group's median of 25.6 units — 132.8 units against a `constant` ceiling of 100 |
-| `Core\Mail::preview` | Core\Mail | 15696.2 units against a `constant` ceiling of 100 |
+| `Core\Ldap\Connection::delete` | Core\Ldap\Connection | 7019868.2 units against a `constant` ceiling of 100 |
+| `Core\Ldap\Connection::hasValue` | Core\Ldap\Connection | 172593.0 units against a `constant` ceiling of 100 |
+| `Core\Ldap\Connection::modify` | Core\Ldap\Connection | 987473.6 units against a `constant` ceiling of 100 |
+| `Core\Ldap\Connection::read` | Core\Ldap\Connection | 439364.4 units against a `constant` ceiling of 100 |
+| `Core\Ldap\Connection::rename` | Core\Ldap\Connection | 2595457.5 units against a `constant` ceiling of 100 |
+| `Core\Ldap\Connection::search` | Core\Ldap\Connection | 279973.6 units against a `constant` ceiling of 100 |
+| `Core\Ldap\Connection::searchChanges` | Core\Ldap\Connection | 8.6x its group's median of 6494577.7 units — 55534441.8 units against a `constant` ceiling of 100 |
+| `Core\Ldap\Connection::setPassword` | Core\Ldap\Connection | 9242740.3 units against a `constant` ceiling of 100 |
+| `Core\Ldap\Connection::whoami` | Core\Ldap\Connection | 137917.3 units against a `constant` ceiling of 100 |
+| `Core\Ldap\Dn::child` | Core\Ldap\Dn | 245.0 units against a `constant` ceiling of 100 |
+| `Core\Ldap\Dn::isWithin` | Core\Ldap\Dn | 161.3 units against a `constant` ceiling of 100 |
+| `Core\Ldap\Dn::parent` | Core\Ldap\Dn | 135.4 units against a `constant` ceiling of 100 |
+| `Core\Ldap\Dn::parse` | Core\Ldap\Dn | 112.2 units against a `constant` ceiling of 100 |
+| `Core\Ldap\Entries::references` | Core\Ldap\Entries | 2111.4 units against a `constant` ceiling of 100 |
+| `Core\Ldap\Entry::accountFlags` | Core\Ldap\Entry | 118.7 units against a `constant` ceiling of 100 |
+| `Core\Ldap\Entry::dn` | Core\Ldap\Entry | 7.1x its group's median of 55.0 units — 391.3 units against a `constant` ceiling of 100 |
+| `Core\Ldap\Entry::isDeleted` | Core\Ldap\Entry | 123.9x its group's median of 55.0 units — 6817.6 units against a `constant` ceiling of 100 |
+| `Core\Ldap\Entry::strings` | Core\Ldap\Entry | 118.7 units against a `constant` ceiling of 100 |
+| `Core\Ldap\Filter::parse` | Core\Ldap\Filter | 151.7 units against a `constant` ceiling of 100 |
+| `Core\Mail::preview` | Core\Mail | 24798.4 units against a `constant` ceiling of 100 |
+| `Core\Mail\Address::address` | Core\Mail\Address | 373.4 units against a `constant` ceiling of 100 |
+| `Core\Mail\Address::name` | Core\Mail\Address | 418.7 units against a `constant` ceiling of 100 |
+| `Core\Mail\Address::of` | Core\Mail\Address | 505.6 units against a `constant` ceiling of 100 |
 | `Core\Mail\Attachment::bytes` | Core\Mail\Attachment | 383.9 units against a `constant` ceiling of 100 |
 | `Core\Mail\Attachment::fromBytes` | Core\Mail\Attachment | 308.3x its group's median of 566.8 units |
 | `Core\Mail\Attachment::fromFile` | Core\Mail\Attachment | 38.2x its group's median of 566.8 units — 21644.6 units against a `constant` ceiling of 100 |
@@ -1877,13 +1970,13 @@ a person with a profiler looks first; it is not a verdict.
 | `Core\Mail\Attachment::name` | Core\Mail\Attachment | 566.8 units against a `constant` ceiling of 100 |
 | `Core\Mail\Attachment::src` | Core\Mail\Attachment | 457.5 units against a `constant` ceiling of 100 |
 | `Core\Mail\Attachment::type` | Core\Mail\Attachment | 494.8 units against a `constant` ceiling of 100 |
-| `Core\Mail\Message::header` | Core\Mail\Message | 132.6 units against a `constant` ceiling of 100 |
+| `Core\Mail\Message::header` | Core\Mail\Message | 3148.0 units against a `constant` ceiling of 100 |
 | `Core\Mail\Message::kind` | Core\Mail\Message | 550.1 units against a `constant` ceiling of 100 |
 | `Core\Mail\Preview::html` | Core\Mail\Preview | 639.8 units against a `constant` ceiling of 100 |
 | `Core\Mail\Preview::keptCss` | Core\Mail\Preview | 374.9 units against a `constant` ceiling of 100 |
 | `Core\Mail\Preview::text` | Core\Mail\Preview | 438.0 units against a `constant` ceiling of 100 |
 | `Core\Mail\Preview::unusedCss` | Core\Mail\Preview | 497.6 units against a `constant` ceiling of 100 |
-| `Core\Mail\Report::recipients` | Core\Mail\Report | 379.8 units against a `constant` ceiling of 100 |
+| `Core\Mail\Report::recipients` | Core\Mail\Report | 475.7 units against a `constant` ceiling of 100 |
 | `Core\Markdown::fromHtml` | Core\Markdown | 2673.8 units against a `constant` ceiling of 100 |
 | `Core\Markdown::live` | Core\Markdown | 2949.3 units against a `constant` ceiling of 100 |
 | `Core\Markdown::toHtmlEach` | Core\Markdown | 6.6x its group's median of 2949.3 units |
@@ -1891,68 +1984,39 @@ a person with a profiler looks first; it is not a verdict.
 | `Core\Markdown\Live::push` | Core\Markdown\Live | 3853.7 units against a `constant` ceiling of 100 |
 | `Core\Markdown\Update::done` | Core\Markdown\Update | 362.5 units against a `constant` ceiling of 100 |
 | `Core\Markdown\Update::open` | Core\Markdown\Update | 1699.0 units against a `constant` ceiling of 100 |
-| `Core\Math::abs` | Core\Math | 779.5 units against a `constant` ceiling of 100 |
-| `Core\Math::acos` | Core\Math | 3947.4 units against a `constant` ceiling of 100 |
-| `Core\Math::acosh` | Core\Math | 10124.9 units against a `constant` ceiling of 100 |
-| `Core\Math::asin` | Core\Math | 10135.0 units against a `constant` ceiling of 100 |
-| `Core\Math::asinh` | Core\Math | 7161.8 units against a `constant` ceiling of 100 |
-| `Core\Math::atan` | Core\Math | 13301.7 units against a `constant` ceiling of 100 |
-| `Core\Math::atan2` | Core\Math | 7451.8 units against a `constant` ceiling of 100 |
-| `Core\Math::atanh` | Core\Math | 4024.9 units against a `constant` ceiling of 100 |
-| `Core\Math::cbrt` | Core\Math | 4429.3 units against a `constant` ceiling of 100 |
-| `Core\Math::ceil` | Core\Math | 852.1 units against a `constant` ceiling of 100 |
-| `Core\Math::clamp` | Core\Math | 7.3x its group's median of 2702.8 units — 19859.9 units against a `constant` ceiling of 100 |
-| `Core\Math::cos` | Core\Math | 2054.2 units against a `constant` ceiling of 100 |
-| `Core\Math::cosh` | Core\Math | 444.5 units against a `constant` ceiling of 100 |
-| `Core\Math::divide` | Core\Math | 3261.2 units against a `constant` ceiling of 100 |
-| `Core\Math::exp` | Core\Math | 3595.3 units against a `constant` ceiling of 100 |
-| `Core\Math::floor` | Core\Math | 2702.8 units against a `constant` ceiling of 100 |
-| `Core\Math::format` | Core\Math | 3200.4 units against a `constant` ceiling of 100 |
-| `Core\Math::fromBase` | Core\Math | 1058.0 units against a `constant` ceiling of 100 |
-| `Core\Math::gcd` | Core\Math | 391.5 units against a `constant` ceiling of 100 |
-| `Core\Math::hypot` | Core\Math | 628.5 units against a `constant` ceiling of 100 |
-| `Core\Math::isFinite` | Core\Math | 523.5 units against a `constant` ceiling of 100 |
-| `Core\Math::isNan` | Core\Math | 693.9 units against a `constant` ceiling of 100 |
-| `Core\Math::lcm` | Core\Math | 1175.7 units against a `constant` ceiling of 100 |
-| `Core\Math::log` | Core\Math | 1698.1 units against a `constant` ceiling of 100 |
-| `Core\Math::max` | Core\Math | 306.9 units against a `constant` ceiling of 100 |
-| `Core\Math::min` | Core\Math | 1210.4 units against a `constant` ceiling of 100 |
-| `Core\Math::quotient` | Core\Math | 587.9 units against a `constant` ceiling of 100 |
-| `Core\Math::remainder` | Core\Math | 7080.6 units against a `constant` ceiling of 100 |
-| `Core\Math::round` | Core\Math | 5722.4 units against a `constant` ceiling of 100 |
-| `Core\Math::sign` | Core\Math | 1192.1 units against a `constant` ceiling of 100 |
-| `Core\Math::sin` | Core\Math | 4689.5 units against a `constant` ceiling of 100 |
-| `Core\Math::sinh` | Core\Math | 275.1 units against a `constant` ceiling of 100 |
-| `Core\Math::sqrt` | Core\Math | 4666.6 units against a `constant` ceiling of 100 |
-| `Core\Math::tan` | Core\Math | 3681.9 units against a `constant` ceiling of 100 |
-| `Core\Math::tanh` | Core\Math | 2937.1 units against a `constant` ceiling of 100 |
-| `Core\Math::toBase` | Core\Math | 3678.2 units against a `constant` ceiling of 100 |
-| `Core\Math::toDegrees` | Core\Math | 4041.5 units against a `constant` ceiling of 100 |
-| `Core\Math::toRadians` | Core\Math | 763.6 units against a `constant` ceiling of 100 |
-| `Core\Math::truncate` | Core\Math | 386.8 units against a `constant` ceiling of 100 |
+| `Core\Math::max` | Core\Math | 104.6 units against a `constant` ceiling of 100 |
 | `Core\Metrics::gauge` | Core\Metrics | 1667.9 units against a `constant` ceiling of 100 |
 | `Core\Metrics::increment` | Core\Metrics | 578.3 units against a `constant` ceiling of 100 |
 | `Core\Metrics::observe` | Core\Metrics | 590.6 units against a `constant` ceiling of 100 |
 | `Core\Metrics::setGauge` | Core\Metrics | 831.7 units against a `constant` ceiling of 100 |
-| `Core\Mime::detect` | Core\Mime | 5458.7 units against a `constant` ceiling of 100 |
-| `Core\Mime::mediaType` | Core\Mime | 5573.7 units against a `constant` ceiling of 100 |
-| `Core\Net::bindDatagram` | Core\Net | 25345.0 units against a `constant` ceiling of 100 |
-| `Core\Net::connect` | Core\Net | 91817.4 units against a `constant` ceiling of 100 |
-| `Core\Net::listen` | Core\Net | 40673.7 units against a `constant` ceiling of 100 |
-| `Core\Net\Datagram::close` | Core\Net\Datagram | 16388.5 units against a `constant` ceiling of 100 |
-| `Core\Net\Datagram\Message::host` | Core\Net\Datagram\Message | 266.5 units against a `constant` ceiling of 100 |
-| `Core\Net\Datagram\Message::payload` | Core\Net\Datagram\Message | 1088.7 units against a `constant` ceiling of 100 |
-| `Core\Net\Datagram\Message::port` | Core\Net\Datagram\Message | 2444.1 units against a `constant` ceiling of 100 |
-| `Core\Net\Listener::accept` | Core\Net\Listener | 189408.3 units against a `constant` ceiling of 100 |
-| `Core\Net\Listener::close` | Core\Net\Listener | 49766.3 units against a `constant` ceiling of 100 |
-| `Core\Net\Listener::port` | Core\Net\Listener | 6182.2 units against a `constant` ceiling of 100 |
-| `Core\Net\Stream::close` | Core\Net\Stream | 8.4x its group's median of 9382.1 units — 78491.5 units against a `constant` ceiling of 100 |
-| `Core\ObjectMap::count` | Core\ObjectMap | 1187.1 units against a `constant` ceiling of 100 |
-| `Core\ObjectMap::get` | Core\ObjectMap | 3765.5 units against a `constant` ceiling of 100 |
-| `Core\ObjectMap::has` | Core\ObjectMap | 2459.0 units against a `constant` ceiling of 100 |
-| `Core\ObjectMap::isEmpty` | Core\ObjectMap | 3033.9 units against a `constant` ceiling of 100 |
-| `Core\ObjectMap::remove` | Core\ObjectMap | 1174.8 units against a `constant` ceiling of 100 |
-| `Core\ObjectMap::set` | Core\ObjectMap | 3443.5 units against a `constant` ceiling of 100 |
+| `Core\Mime::detect` | Core\Mime | 162.4 units against a `constant` ceiling of 100 |
+| `Core\Net::bindDatagram` | Core\Net | 14748.9 units against a `constant` ceiling of 100 |
+| `Core\Net::connect` | Core\Net | 51891.5 units against a `constant` ceiling of 100 |
+| `Core\Net::listen` | Core\Net | 25328.6 units against a `constant` ceiling of 100 |
+| `Core\Net\Datagram::close` | Core\Net\Datagram | 14852.8 units against a `constant` ceiling of 100 |
+| `Core\Net\Datagram::port` | Core\Net\Datagram | 1683.7 units against a `constant` ceiling of 100 |
+| `Core\Net\Datagram\Message::host` | Core\Net\Datagram\Message | 436.2 units against a `constant` ceiling of 100 |
+| `Core\Net\Datagram\Message::payload` | Core\Net\Datagram\Message | 1001.4 units against a `constant` ceiling of 100 |
+| `Core\Net\Datagram\Message::port` | Core\Net\Datagram\Message | 3974.5 units against a `constant` ceiling of 100 |
+| `Core\Net\Listener::accept` | Core\Net\Listener | 120186.7 units against a `constant` ceiling of 100 |
+| `Core\Net\Listener::close` | Core\Net\Listener | 40042.1 units against a `constant` ceiling of 100 |
+| `Core\Net\Listener::port` | Core\Net\Listener | 10649.3 units against a `constant` ceiling of 100 |
+| `Core\Net\Stream::close` | Core\Net\Stream | 12.1x its group's median of 6534.8 units — 79071.7 units against a `constant` ceiling of 100 |
+| `Core\ObjectMap::clear` | Core\ObjectMap | 6.2x its group's median of 2458.9 units |
+| `Core\ObjectMap::count` | Core\ObjectMap | 1772.5 units against a `constant` ceiling of 100 |
+| `Core\ObjectMap::get` | Core\ObjectMap | 2458.9 units against a `constant` ceiling of 100 |
+| `Core\ObjectMap::has` | Core\ObjectMap | 1495.2 units against a `constant` ceiling of 100 |
+| `Core\ObjectMap::isEmpty` | Core\ObjectMap | 2078.6 units against a `constant` ceiling of 100 |
+| `Core\ObjectMap::keys` | Core\ObjectMap | 7.8x its group's median of 2458.9 units |
+| `Core\ObjectMap::remove` | Core\ObjectMap | 386.8 units against a `constant` ceiling of 100 |
+| `Core\ObjectMap::set` | Core\ObjectMap | 11753.7 units against a `constant` ceiling of 100 |
+| `Core\ObjectMap::values` | Core\ObjectMap | 37.5x its group's median of 2458.9 units |
+| `Core\ObjectSet::add` | Core\ObjectSet | 2189.5 units against a `constant` ceiling of 100 |
+| `Core\ObjectSet::count` | Core\ObjectSet | 136.9 units against a `constant` ceiling of 100 |
+| `Core\ObjectSet::has` | Core\ObjectSet | 1164.9 units against a `constant` ceiling of 100 |
+| `Core\ObjectSet::intersection` | Core\ObjectSet | 5.4x its group's median of 3068.3 units |
+| `Core\ObjectSet::isEmpty` | Core\ObjectSet | 5344.0 units against a `constant` ceiling of 100 |
+| `Core\ObjectSet::remove` | Core\ObjectSet | 5.1x its group's median of 3068.3 units — 15778.8 units against a `constant` ceiling of 100 |
 | `Core\Os::hostname` | Core\Os | 13.8x its group's median of 480.4 units — 6613.0 units against a `constant` ceiling of 100 |
 | `Core\Os::loadAverage` | Core\Os | 5.4x its group's median of 480.4 units — 2610.4 units against a `constant` ceiling of 100 |
 | `Core\Os::pid` | Core\Os | 267.9 units against a `constant` ceiling of 100 |
@@ -1972,177 +2036,217 @@ a person with a profiler looks first; it is not a verdict.
 | `Core\Path::matches` | Core\Path | 19.1x its group's median of 1512.9 units |
 | `Core\Path::thisDirectory` | Core\Path | 1512.9 units against a `constant` ceiling of 100 |
 | `Core\Path::thisFile` | Core\Path | 4271.0 units against a `constant` ceiling of 100 |
-| `Core\Process::run` | Core\Process | 12126445.8 units against a `constant` ceiling of 100 |
-| `Core\Process::spawn` | Core\Process | 4797528.6 units against a `constant` ceiling of 100 |
-| `Core\Process\Handle::kill` | Core\Process\Handle | 52.5x its group's median of 60648.4 units — 3185769.1 units against a `constant` ceiling of 100 |
-| `Core\Process\Handle::readStderr` | Core\Process\Handle | 40701.6 units against a `constant` ceiling of 100 |
-| `Core\Process\Handle::readStdout` | Core\Process\Handle | 60648.4 units against a `constant` ceiling of 100 |
-| `Core\Process\Handle::wait` | Core\Process\Handle | 85.9x its group's median of 60648.4 units — 5208230.0 units against a `constant` ceiling of 100 |
-| `Core\Process\Result::exitCode` | Core\Process\Result | 12563.1 units against a `constant` ceiling of 100 |
-| `Core\Process\Result::stderr` | Core\Process\Result | 6029.2 units against a `constant` ceiling of 100 |
-| `Core\Process\Result::stdout` | Core\Process\Result | 3164.4 units against a `constant` ceiling of 100 |
+| `Core\Process::run` | Core\Process | 2318778.0 units against a `constant` ceiling of 100 |
+| `Core\Process::spawn` | Core\Process | 1959285.9 units against a `constant` ceiling of 100 |
+| `Core\Process\Handle::kill` | Core\Process\Handle | 11.5x its group's median of 42113.9 units — 482311.1 units against a `constant` ceiling of 100 |
+| `Core\Process\Handle::readStderr` | Core\Process\Handle | 26221.3 units against a `constant` ceiling of 100 |
+| `Core\Process\Handle::readStdout` | Core\Process\Handle | 42113.9 units against a `constant` ceiling of 100 |
+| `Core\Process\Handle::wait` | Core\Process\Handle | 65.3x its group's median of 42113.9 units — 2748442.2 units against a `constant` ceiling of 100 |
+| `Core\Process\Result::exitCode` | Core\Process\Result | 8178.2 units against a `constant` ceiling of 100 |
+| `Core\Process\Result::stderr` | Core\Process\Result | 3429.9 units against a `constant` ceiling of 100 |
+| `Core\Process\Result::stdout` | Core\Process\Result | 2037.8 units against a `constant` ceiling of 100 |
+| `Core\Program::classes` | Core\Program | 2921.3 units against a `constant` ceiling of 100 |
 | `Core\Program::constructors` | Core\Program | 7721.1 units against a `constant` ceiling of 100 |
 | `Core\Program::implementingWith` | Core\Program | 1985.0 units against a `constant` ceiling of 100 |
-| `Core\Queue::cancel` | Core\Queue | 73451.8 units against a `constant` ceiling of 100 |
-| `Core\Queue::delete` | Core\Queue | 76493.8 units against a `constant` ceiling of 100 |
-| `Core\Queue::purge` | Core\Queue | 74432.6 units against a `constant` ceiling of 100 |
-| `Core\Queue::push` | Core\Queue | 10944.9 units against a `constant` ceiling of 100 |
-| `Core\Queue::status` | Core\Queue | 12165.2 units against a `constant` ceiling of 100 |
-| `Core\Queue\Stats::attempts` | Core\Queue\Stats | 1884.4 units against a `constant` ceiling of 100 |
-| `Core\Queue\Stats::claimed` | Core\Queue\Stats | 1802.9 units against a `constant` ceiling of 100 |
-| `Core\Queue\Stats::deadAttempts` | Core\Queue\Stats | 1377.1 units against a `constant` ceiling of 100 |
-| `Core\Queue\Stats::deadLettered` | Core\Queue\Stats | 1549.8 units against a `constant` ceiling of 100 |
-| `Core\Queue\Stats::nonTransactional` | Core\Queue\Stats | 1415.8 units against a `constant` ceiling of 100 |
-| `Core\Queue\Stats::pending` | Core\Queue\Stats | 1992.7 units against a `constant` ceiling of 100 |
-| `Core\RateLimit::consumeLocally` | Core\RateLimit | 7849.9 units against a `constant` ceiling of 100 |
+| `Core\Program\FoundClass::create` | Core\Program\FoundClass | 10448.8 units against a `constant` ceiling of 100 |
+| `Core\Queue::cancel` | Core\Queue | 41604.2 units against a `constant` ceiling of 100 |
+| `Core\Queue::delete` | Core\Queue | 43879.7 units against a `constant` ceiling of 100 |
+| `Core\Queue::purge` | Core\Queue | 51624.3 units against a `constant` ceiling of 100 |
+| `Core\Queue::push` | Core\Queue | 8349.0 units against a `constant` ceiling of 100 |
+| `Core\Queue::retry` | Core\Queue | 83603.5 units against a `constant` ceiling of 100 |
+| `Core\Queue\AttemptError::errorClass` | Core\Queue\AttemptError | 1489.5 units against a `constant` ceiling of 100 |
+| `Core\Queue\AttemptError::message` | Core\Queue\AttemptError | 1580.9 units against a `constant` ceiling of 100 |
+| `Core\Queue\AttemptError::retryAfter` | Core\Queue\AttemptError | 1639.3 units against a `constant` ceiling of 100 |
+| `Core\Queue\AttemptError::startedAt` | Core\Queue\AttemptError | 1697.7 units against a `constant` ceiling of 100 |
+| `Core\Queue\Id::format` | Core\Queue\Id | 2308.6 units against a `constant` ceiling of 100 |
+| `Core\Queue\Id::parse` | Core\Queue\Id | 2031.6 units against a `constant` ceiling of 100 |
+| `Core\Queue\Id::toString` | Core\Queue\Id | 1915.0 units against a `constant` ceiling of 100 |
+| `Core\Queue\Id::tryParse` | Core\Queue\Id | 2833.9 units against a `constant` ceiling of 100 |
+| `Core\Queue\JobStatus::attempts` | Core\Queue\JobStatus | 1257.1 units against a `constant` ceiling of 100 |
+| `Core\Queue\JobStatus::failedAt` | Core\Queue\JobStatus | 1205.4 units against a `constant` ceiling of 100 |
+| `Core\Queue\JobStatus::id` | Core\Queue\JobStatus | 898.3 units against a `constant` ceiling of 100 |
+| `Core\Queue\JobStatus::lastError` | Core\Queue\JobStatus | 1138.2 units against a `constant` ceiling of 100 |
+| `Core\Queue\JobStatus::maximumAttempts` | Core\Queue\JobStatus | 1005.5 units against a `constant` ceiling of 100 |
+| `Core\Queue\JobStatus::nextRunAt` | Core\Queue\JobStatus | 1158.2 units against a `constant` ceiling of 100 |
+| `Core\Queue\JobStatus::state` | Core\Queue\JobStatus | 1331.7 units against a `constant` ceiling of 100 |
+| `Core\Queue\Stats::attempts` | Core\Queue\Stats | 1399.7 units against a `constant` ceiling of 100 |
+| `Core\Queue\Stats::claimed` | Core\Queue\Stats | 1374.3 units against a `constant` ceiling of 100 |
+| `Core\Queue\Stats::deadAttempts` | Core\Queue\Stats | 1000.2 units against a `constant` ceiling of 100 |
+| `Core\Queue\Stats::deadLettered` | Core\Queue\Stats | 1006.1 units against a `constant` ceiling of 100 |
+| `Core\Queue\Stats::nonTransactional` | Core\Queue\Stats | 912.8 units against a `constant` ceiling of 100 |
+| `Core\Queue\Stats::pending` | Core\Queue\Stats | 1263.4 units against a `constant` ceiling of 100 |
+| `Core\Random::float` | Core\Random | 2364.4 units against a `constant` ceiling of 100 |
+| `Core\Random::int` | Core\Random | 1817.3 units against a `constant` ceiling of 100 |
+| `Core\Random::pick` | Core\Random | 323.6 units against a `constant` ceiling of 100 |
+| `Core\Random\Seeded::float` | Core\Random\Seeded | 1757.7 units against a `constant` ceiling of 100 |
+| `Core\Random\Seeded::int` | Core\Random\Seeded | 600.1 units against a `constant` ceiling of 100 |
+| `Core\Random\Seeded::pick` | Core\Random\Seeded | 894.6 units against a `constant` ceiling of 100 |
+| `Core\RateLimit::consumeLocally` | Core\RateLimit | 1028.4 units against a `constant` ceiling of 100 |
 | `Core\RateLimit::shed` | Core\RateLimit | 9233.0 units against a `constant` ceiling of 100 |
-| `Core\RateLimit\Decision::allowed` | Core\RateLimit\Decision | 1831.1 units against a `constant` ceiling of 100 |
-| `Core\RateLimit\Decision::isAllowed` | Core\RateLimit\Decision | 1875.7 units against a `constant` ceiling of 100 |
-| `Core\RateLimit\Decision::limit` | Core\RateLimit\Decision | 1146.1 units against a `constant` ceiling of 100 |
-| `Core\RateLimit\Decision::remaining` | Core\RateLimit\Decision | 2174.4 units against a `constant` ceiling of 100 |
-| `Core\RateLimit\Decision::retryAfter` | Core\RateLimit\Decision | 1053.4 units against a `constant` ceiling of 100 |
-| `Core\Reflect::forClass` | Core\Reflect | 3077.3 units against a `constant` ceiling of 100 |
-| `Core\Reflect::forObject` | Core\Reflect | 1185.8 units against a `constant` ceiling of 100 |
-| `Core\Reflect::typeOf` | Core\Reflect | 345.5 units against a `constant` ceiling of 100 |
-| `Core\Reflect\AttributeInfo::field` | Core\Reflect\AttributeInfo | 6.5x its group's median of 136.8 units — 887.2 units against a `constant` ceiling of 100 |
-| `Core\Reflect\AttributeInfo::fields` | Core\Reflect\AttributeInfo | 401.6 units against a `constant` ceiling of 100 |
-| `Core\Reflect\AttributeInfo::name` | Core\Reflect\AttributeInfo | 101.9 units against a `constant` ceiling of 100 |
-| `Core\Reflect\AttributeInfo::parameter` | Core\Reflect\AttributeInfo | 108.9 units against a `constant` ceiling of 100 |
-| `Core\Reflect\AttributeInfo::target` | Core\Reflect\AttributeInfo | 136.8 units against a `constant` ceiling of 100 |
-| `Core\Reflect\ClassInfo::attributes` | Core\Reflect\ClassInfo | 203.2 units against a `constant` ceiling of 100 |
-| `Core\Reflect\ClassInfo::call` | Core\Reflect\ClassInfo | 914.3 units against a `constant` ceiling of 100 |
-| `Core\Reflect\ClassInfo::constant` | Core\Reflect\ClassInfo | 396.5 units against a `constant` ceiling of 100 |
-| `Core\Reflect\ClassInfo::constants` | Core\Reflect\ClassInfo | 376.6 units against a `constant` ceiling of 100 |
-| `Core\Reflect\ClassInfo::construct` | Core\Reflect\ClassInfo | 1496.1 units against a `constant` ceiling of 100 |
-| `Core\Reflect\ClassInfo::get` | Core\Reflect\ClassInfo | 355.6 units against a `constant` ceiling of 100 |
-| `Core\Reflect\ClassInfo::hasMethod` | Core\Reflect\ClassInfo | 385.1 units against a `constant` ceiling of 100 |
-| `Core\Reflect\ClassInfo::hasProperty` | Core\Reflect\ClassInfo | 182.6 units against a `constant` ceiling of 100 |
-| `Core\Reflect\ClassInfo::methods` | Core\Reflect\ClassInfo | 159.2 units against a `constant` ceiling of 100 |
-| `Core\Reflect\ClassInfo::name` | Core\Reflect\ClassInfo | 886.6 units against a `constant` ceiling of 100 |
-| `Core\Reflect\ClassInfo::parent` | Core\Reflect\ClassInfo | 185.7 units against a `constant` ceiling of 100 |
-| `Core\Reflect\ClassInfo::properties` | Core\Reflect\ClassInfo | 387.9 units against a `constant` ceiling of 100 |
-| `Core\Reflect\ClassInfo::readableProperties` | Core\Reflect\ClassInfo | 949.6 units against a `constant` ceiling of 100 |
-| `Core\Reflect\ClassInfo::set` | Core\Reflect\ClassInfo | 282.7 units against a `constant` ceiling of 100 |
-| `Core\Reflect\ConstantInfo::hasValue` | Core\Reflect\ConstantInfo | 209.5 units against a `constant` ceiling of 100 |
-| `Core\Reflect\ConstantInfo::name` | Core\Reflect\ConstantInfo | 317.7 units against a `constant` ceiling of 100 |
-| `Core\Reflect\EnumInfo::cases` | Core\Reflect\EnumInfo | 294.5 units against a `constant` ceiling of 100 |
-| `Core\Reflect\EnumInfo::isUnsigned` | Core\Reflect\EnumInfo | 420.4 units against a `constant` ceiling of 100 |
-| `Core\Reflect\EnumInfo::name` | Core\Reflect\EnumInfo | 285.9 units against a `constant` ceiling of 100 |
-| `Core\Reflect\EnumInfo::of` | Core\Reflect\EnumInfo | 1488.6 units against a `constant` ceiling of 100 |
-| `Core\Reflect\EnumInfo::valueOf` | Core\Reflect\EnumInfo | 484.3 units against a `constant` ceiling of 100 |
-| `Core\Reflect\MethodInfo::isPublic` | Core\Reflect\MethodInfo | 103.3 units against a `constant` ceiling of 100 |
-| `Core\Reflect\MethodInfo::name` | Core\Reflect\MethodInfo | 110.7 units against a `constant` ceiling of 100 |
-| `Core\Reflect\MethodInfo::parameterCount` | Core\Reflect\MethodInfo | 295.0 units against a `constant` ceiling of 100 |
-| `Core\Reflect\MethodInfo::parameters` | Core\Reflect\MethodInfo | 171.6 units against a `constant` ceiling of 100 |
-| `Core\Reflect\ParameterInfo::type` | Core\Reflect\ParameterInfo | 224.2 units against a `constant` ceiling of 100 |
-| `Core\Reflect\PropertyInfo::isLateInit` | Core\Reflect\PropertyInfo | 247.7 units against a `constant` ceiling of 100 |
-| `Core\Reflect\PropertyInfo::isPublic` | Core\Reflect\PropertyInfo | 402.4 units against a `constant` ceiling of 100 |
-| `Core\Reflect\PropertyInfo::isReadonly` | Core\Reflect\PropertyInfo | 644.6 units against a `constant` ceiling of 100 |
-| `Core\Reflect\PropertyInfo::name` | Core\Reflect\PropertyInfo | 157.3 units against a `constant` ceiling of 100 |
-| `Core\Reflect\PropertyInfo::type` | Core\Reflect\PropertyInfo | 126.7 units against a `constant` ceiling of 100 |
-| `Core\Request::bodyStream` | Core\Request | 172.5x its group's median of 1722.7 units |
-| `Core\Request::clientIp` | Core\Request | 2058.6 units against a `constant` ceiling of 100 |
-| `Core\Request::cookie` | Core\Request | 1722.7 units against a `constant` ceiling of 100 |
-| `Core\Request::files` | Core\Request | 274.9x its group's median of 1722.7 units |
-| `Core\Request::formField` | Core\Request | 2914.8 units against a `constant` ceiling of 100 |
-| `Core\Request::formFields` | Core\Request | 1710.5 units against a `constant` ceiling of 100 |
-| `Core\Request::header` | Core\Request | 1996.6 units against a `constant` ceiling of 100 |
-| `Core\Request::host` | Core\Request | 815.5 units against a `constant` ceiling of 100 |
-| `Core\Request::isHead` | Core\Request | 363.8 units against a `constant` ceiling of 100 |
-| `Core\Request::mount` | Core\Request | 1818.1 units against a `constant` ceiling of 100 |
-| `Core\Request::path` | Core\Request | 685.0 units against a `constant` ceiling of 100 |
-| `Core\Request::post` | Core\Request | 1749.4 units against a `constant` ceiling of 100 |
-| `Core\Request::queryParameter` | Core\Request | 156.9 units against a `constant` ceiling of 100 |
-| `Core\Request::queryParameters` | Core\Request | 888.6 units against a `constant` ceiling of 100 |
-| `Core\Request::route` | Core\Request | 5.9x its group's median of 1722.7 units — 10113.8 units against a `constant` ceiling of 100 |
-| `Core\Request::scheme` | Core\Request | 1971.4 units against a `constant` ceiling of 100 |
-| `Core\Request\BodyStream::peek` | Core\Request\BodyStream | 1277.1 units against a `constant` ceiling of 100 |
-| `Core\Request\Mount::captures` | Core\Request\Mount | 390.2 units against a `constant` ceiling of 100 |
-| `Core\Request\Part::contentType` | Core\Request\Part | 663304.1 units against a `constant` ceiling of 100 |
-| `Core\Request\Part::filename` | Core\Request\Part | 861004.2 units against a `constant` ceiling of 100 |
-| `Core\Request\Part::name` | Core\Request\Part | 718440.4 units against a `constant` ceiling of 100 |
-| `Core\Request\Part::peek` | Core\Request\Part | 5407.9 units against a `constant` ceiling of 100 |
-| `Core\Response::json` | Core\Response | 6.4x its group's median of 58.1 units |
-| `Core\Response::redirect` | Core\Response | 29.5x its group's median of 58.1 units |
-| `Core\Response::sendFile` | Core\Response | 242.5x its group's median of 58.1 units — 14090.9 units against a `constant` ceiling of 100 |
-| `Core\Response::sendSlotted` | Core\Response | 55.1x its group's median of 58.1 units |
-| `Core\Response::slotted` | Core\Response | 109.4x its group's median of 58.1 units |
-| `Core\Response\Stream::length` | Core\Response\Stream | 222.9 units against a `constant` ceiling of 100 |
-| `Core\Response\Stream::offset` | Core\Response\Stream | 110.0 units against a `constant` ceiling of 100 |
-| `Core\Router::dispatch` | Core\Router | 2330.6 units against a `constant` ceiling of 100 |
-| `Core\Router\Match::access` | Core\Router\Match | 583.4 units against a `constant` ceiling of 100 |
-| `Core\Router\Match::accessAs` | Core\Router\Match | 465.4 units against a `constant` ceiling of 100 |
-| `Core\Router\Match::attribute` | Core\Router\Match | 837.2 units against a `constant` ceiling of 100 |
-| `Core\Router\Match::is` | Core\Router\Match | 589.4 units against a `constant` ceiling of 100 |
-| `Core\Router\Match::method` | Core\Router\Match | 371.5 units against a `constant` ceiling of 100 |
+| `Core\RateLimit\Decision::allowed` | Core\RateLimit\Decision | 5.2x its group's median of 352.5 units — 1831.1 units against a `constant` ceiling of 100 |
+| `Core\RateLimit\Decision::isAllowed` | Core\RateLimit\Decision | 352.5 units against a `constant` ceiling of 100 |
+| `Core\RateLimit\Decision::limit` | Core\RateLimit\Decision | 223.8 units against a `constant` ceiling of 100 |
+| `Core\RateLimit\Decision::remaining` | Core\RateLimit\Decision | 376.8 units against a `constant` ceiling of 100 |
+| `Core\RateLimit\Decision::retryAfter` | Core\RateLimit\Decision | 287.6 units against a `constant` ceiling of 100 |
+| `Core\Reflect::forClass` | Core\Reflect | 1239.2 units against a `constant` ceiling of 100 |
+| `Core\Reflect\AttributeInfo::fields` | Core\Reflect\AttributeInfo | 172.7 units against a `constant` ceiling of 100 |
+| `Core\Reflect\ClassInfo::constant` | Core\Reflect\ClassInfo | 5.5x its group's median of 46.8 units — 256.5 units against a `constant` ceiling of 100 |
+| `Core\Reflect\ClassInfo::construct` | Core\Reflect\ClassInfo | 19.5x its group's median of 46.8 units — 913.7 units against a `constant` ceiling of 100 |
+| `Core\Reflect\EnumInfo::isUnsigned` | Core\Reflect\EnumInfo | 133.4 units against a `constant` ceiling of 100 |
+| `Core\Reflect\EnumInfo::of` | Core\Reflect\EnumInfo | 15.9x its group's median of 133.4 units — 2122.8 units against a `constant` ceiling of 100 |
+| `Core\Reflect\EnumInfo::valueOf` | Core\Reflect\EnumInfo | 8.5x its group's median of 133.4 units — 1132.2 units against a `constant` ceiling of 100 |
+| `Core\Reflect\PropertyInfo::hasGetHook` | Core\Reflect\PropertyInfo | 12.8x its group's median of 521.4 units — 6672.3 units against a `constant` ceiling of 100 |
+| `Core\Reflect\PropertyInfo::hasSetHook` | Core\Reflect\PropertyInfo | 111.9 units against a `constant` ceiling of 100 |
+| `Core\Reflect\PropertyInfo::isLateInit` | Core\Reflect\PropertyInfo | 1087.8 units against a `constant` ceiling of 100 |
+| `Core\Reflect\PropertyInfo::isPublic` | Core\Reflect\PropertyInfo | 410.1 units against a `constant` ceiling of 100 |
+| `Core\Reflect\PropertyInfo::isReadonly` | Core\Reflect\PropertyInfo | 521.4 units against a `constant` ceiling of 100 |
+| `Core\Reflect\PropertyInfo::type` | Core\Reflect\PropertyInfo | 885.4 units against a `constant` ceiling of 100 |
+| `Core\Regex\Match::groups` | Core\Regex\Match | 20.3x its group's median of 99.1 units — 2014.3 units against a `constant` ceiling of 100 |
+| `Core\Request::files` | Core\Request | 447.4x its group's median of 194.3 units |
+| `Core\Request::formField` | Core\Request | 140.1 units against a `constant` ceiling of 100 |
+| `Core\Request::formFields` | Core\Request | 752.4x its group's median of 194.3 units — 146171.1 units against a `constant` ceiling of 100 |
+| `Core\Request::formFieldsAs` | Core\Request | 33.9x its group's median of 194.3 units |
+| `Core\Request::header` | Core\Request | 28.5x its group's median of 194.3 units — 5537.0 units against a `constant` ceiling of 100 |
+| `Core\Request::host` | Core\Request | 268.8 units against a `constant` ceiling of 100 |
+| `Core\Request::isHead` | Core\Request | 194.3 units against a `constant` ceiling of 100 |
+| `Core\Request::json` | Core\Request | 6.2x its group's median of 194.3 units |
+| `Core\Request::jsonAs` | Core\Request | 16.0x its group's median of 194.3 units |
+| `Core\Request::method` | Core\Request | 329.6x its group's median of 194.3 units — 64031.1 units against a `constant` ceiling of 100 |
+| `Core\Request::path` | Core\Request | 505.6 units against a `constant` ceiling of 100 |
+| `Core\Request::post` | Core\Request | 9.0x its group's median of 194.3 units — 1749.4 units against a `constant` ceiling of 100 |
+| `Core\Request::postAs` | Core\Request | 26.2x its group's median of 194.3 units |
+| `Core\Request::queryString` | Core\Request | 5.8x its group's median of 194.3 units — 1128.1 units against a `constant` ceiling of 100 |
+| `Core\Request::route` | Core\Request | 706.0 units against a `constant` ceiling of 100 |
+| `Core\Request\BodyStream::peek` | Core\Request\BodyStream | 156.5 units against a `constant` ceiling of 100 |
+| `Core\Request\Mount::prefix` | Core\Request\Mount | 315.9 units against a `constant` ceiling of 100 |
+| `Core\Request\Part::contentType` | Core\Request\Part | 17128744.5 units against a `constant` ceiling of 100 |
+| `Core\Request\Part::filename` | Core\Request\Part | 145248.9 units against a `constant` ceiling of 100 |
+| `Core\Response::json` | Core\Response | 5.0x its group's median of 74.0 units |
+| `Core\Response::redirect` | Core\Response | 50.7x its group's median of 74.0 units |
+| `Core\Response::sendFile` | Core\Response | 512.1x its group's median of 74.0 units — 37885.4 units against a `constant` ceiling of 100 |
+| `Core\Response::sendSlotted` | Core\Response | 62.5x its group's median of 74.0 units |
+| `Core\Response::slotted` | Core\Response | 86.0x its group's median of 74.0 units |
+| `Core\Router::dispatch` | Core\Router | 1383.3 units against a `constant` ceiling of 100 |
+| `Core\Router\Match::access` | Core\Router\Match | 2055.4 units against a `constant` ceiling of 100 |
+| `Core\Router\Match::accessAs` | Core\Router\Match | 787.0 units against a `constant` ceiling of 100 |
+| `Core\Router\Match::attribute` | Core\Router\Match | 950.4 units against a `constant` ceiling of 100 |
+| `Core\Router\Match::is` | Core\Router\Match | 1125.9 units against a `constant` ceiling of 100 |
+| `Core\Router\Match::method` | Core\Router\Match | 9.9x its group's median of 2523.1 units — 25058.8 units against a `constant` ceiling of 100 |
 | `Core\Router\Match::name` | Core\Router\Match | 271.2 units against a `constant` ceiling of 100 |
 | `Core\Router\Match::param` | Core\Router\Match | 2523.1 units against a `constant` ceiling of 100 |
-| `Core\Router\Match::parameter` | Core\Router\Match | 276.9 units against a `constant` ceiling of 100 |
-| `Core\Router\Match::parameters` | Core\Router\Match | 769.0 units against a `constant` ceiling of 100 |
-| `Core\Router\Match::params` | Core\Router\Match | 6.0x its group's median of 589.4 units — 3538.6 units against a `constant` ceiling of 100 |
-| `Core\Script::onExit` | Core\Script | 35.3x its group's median of 31.2 units — 1098.6 units against a `constant` ceiling of 100 |
+| `Core\Router\Match::parameter` | Core\Router\Match | 3901.0 units against a `constant` ceiling of 100 |
+| `Core\Router\Match::parameters` | Core\Router\Match | 11295.0 units against a `constant` ceiling of 100 |
+| `Core\Router\Match::params` | Core\Router\Match | 3538.6 units against a `constant` ceiling of 100 |
+| `Core\Script::arguments` | Core\Script | 1599.1 units against a `constant` ceiling of 100 |
+| `Core\Script::onExit` | Core\Script | 3559.5 units against a `constant` ceiling of 100 |
+| `Core\Secret::reveal` | Core\Secret | 4326.8 units against a `constant` ceiling of 100 |
+| `Core\Secret::revealBytes` | Core\Secret | 1855.4 units against a `constant` ceiling of 100 |
 | `Core\Session::clear` | Core\Session | 6033.9 units against a `constant` ceiling of 100 |
-| `Core\Session::clearAll` | Core\Session | 12389.9 units against a `constant` ceiling of 100 |
-| `Core\Session::clearLongLived` | Core\Session | 10525.1 units against a `constant` ceiling of 100 |
-| `Core\Session::clearShortLived` | Core\Session | 8339.1 units against a `constant` ceiling of 100 |
-| `Core\Session::destroy` | Core\Session | 11.6x its group's median of 8339.1 units — 96990.2 units against a `constant` ceiling of 100 |
-| `Core\Session::get` | Core\Session | 3818.7 units against a `constant` ceiling of 100 |
-| `Core\Session::openWithIdentifier` | Core\Session | 252.9x its group's median of 8339.1 units — 2109375.5 units against a `constant` ceiling of 100 |
-| `Core\Session::remove` | Core\Session | 8104.6 units against a `constant` ceiling of 100 |
+| `Core\Session::clearAll` | Core\Session | 63.7x its group's median of 4828.9 units — 307532.1 units against a `constant` ceiling of 100 |
+| `Core\Session::clearLongLived` | Core\Session | 61.8x its group's median of 4828.9 units — 298396.6 units against a `constant` ceiling of 100 |
+| `Core\Session::clearShortLived` | Core\Session | 57.3x its group's median of 4828.9 units — 276887.7 units against a `constant` ceiling of 100 |
+| `Core\Session::destroy` | Core\Session | 20.1x its group's median of 4828.9 units — 96990.2 units against a `constant` ceiling of 100 |
+| `Core\Session::get` | Core\Session | 4828.9 units against a `constant` ceiling of 100 |
+| `Core\Session::openWithIdentifier` | Core\Session | 157.0x its group's median of 4828.9 units — 757984.6 units against a `constant` ceiling of 100 |
+| `Core\Session::remove` | Core\Session | 4339.0 units against a `constant` ceiling of 100 |
 | `Core\Session::start` | Core\Session | 1714.8 units against a `constant` ceiling of 100 |
-| `Core\Signal::onShutdown` | Core\Signal | 151.5 units against a `constant` ceiling of 100 |
-| `Core\Socket::upgrade` | Core\Socket | 461.3x its group's median of 1655.7 units — 763848.2 units against a `constant` ceiling of 100 |
-| `Core\Socket\Message::bytes` | Core\Socket\Message | 262.1 units against a `constant` ceiling of 100 |
-| `Core\Socket\Message::text` | Core\Socket\Message | 160.1 units against a `constant` ceiling of 100 |
-| `Core\Socket\Message::topic` | Core\Socket\Message | 243.5 units against a `constant` ceiling of 100 |
-| `Core\Socket\Message::value` | Core\Socket\Message | 147.9 units against a `constant` ceiling of 100 |
-| `Core\Sse::setRetryDelay` | Core\Sse | 2268.3 units against a `constant` ceiling of 100 |
-| `Core\Sse::upgrade` | Core\Sse | 766.2x its group's median of 994.0 units — 761615.1 units against a `constant` ceiling of 100 |
-| `Core\Sse\Message::topic` | Core\Sse\Message | 254597.1 units against a `constant` ceiling of 100 |
-| `Core\Sse\Message::value` | Core\Sse\Message | 256162.1 units against a `constant` ceiling of 100 |
-| `Core\Storage::delete` | Core\Storage | 154004.7 units against a `constant` ceiling of 100 |
-| `Core\Str::beforeSuffix` | Core\Str | 5.6x its group's median of 1084.2 units |
-| `Core\Str::codePoints` | Core\Str | 18.9x its group's median of 1084.2 units |
-| `Core\Str::fromCodePoint` | Core\Str | 807.4 units against a `constant` ceiling of 100 |
-| `Core\Taint::assertTrustedBytes` | Core\Taint | 111.4 units against a `constant` ceiling of 100 |
-| `Core\Task::afterResponse` | Core\Task | 7156.3 units against a `constant` ceiling of 100 |
-| `Core\Task::all` | Core\Task | 3302.1 units against a `constant` ceiling of 100 |
-| `Core\Task::runAfterResponse` | Core\Task | 3815.2 units against a `constant` ceiling of 100 |
-| `Core\Test::assertCount` | Core\Test | 332.1 units against a `constant` ceiling of 100 |
-| `Core\Test::assertDoesNotThrow` | Core\Test | 2687.3 units against a `constant` ceiling of 100 |
-| `Core\Test::assertEquals` | Core\Test | 401.4 units against a `constant` ceiling of 100 |
-| `Core\Test::assertNeverCalled` | Core\Test | 2281.7 units against a `constant` ceiling of 100 |
-| `Core\Test::assertNull` | Core\Test | 289.1 units against a `constant` ceiling of 100 |
-| `Core\Test::assertSame` | Core\Test | 1532.8 units against a `constant` ceiling of 100 |
-| `Core\Test::assertThrows` | Core\Test | 3772.1 units against a `constant` ceiling of 100 |
-| `Core\Test::assertTrue` | Core\Test | 1459.0 units against a `constant` ceiling of 100 |
-| `Core\Test::double` | Core\Test | 3600.7 units against a `constant` ceiling of 100 |
-| `Core\Test::expectFailure` | Core\Test | 2451.4 units against a `constant` ceiling of 100 |
-| `Core\Test::partial` | Core\Test | 4085.3 units against a `constant` ceiling of 100 |
-| `Core\Test::run` | Core\Test | 1459.9 units against a `constant` ceiling of 100 |
-| `Core\Test::serverUrl` | Core\Test | 336.2 units against a `constant` ceiling of 100 |
-| `Core\Test::tlsSession` | Core\Test | 8.0x its group's median of 2596.0 units — 20888.8 units against a `constant` ceiling of 100 |
-| `Core\Test\Response::cookies` | Core\Test\Response | 8.0x its group's median of 10.7 units |
-| `Core\Test\Response::json` | Core\Test\Response | 24.8x its group's median of 10.7 units |
-| `Core\Test\Response::jsonAs` | Core\Test\Response | 13.9x its group's median of 10.7 units |
-| `Core\Test\SentRequest::body` | Core\Test\SentRequest | 1273.1 units against a `constant` ceiling of 100 |
-| `Core\Test\SentRequest::header` | Core\Test\SentRequest | 3427.3 units against a `constant` ceiling of 100 |
-| `Core\Test\SentRequest::method` | Core\Test\SentRequest | 912.4 units against a `constant` ceiling of 100 |
-| `Core\Test\SentRequest::url` | Core\Test\SentRequest | 2068.4 units against a `constant` ceiling of 100 |
+| `Core\Signal::onShutdown` | Core\Signal | 204.4 units against a `constant` ceiling of 100 |
+| `Core\Socket::upgrade` | Core\Socket | 168.3x its group's median of 1033.8 units — 173976.2 units against a `constant` ceiling of 100 |
+| `Core\Socket\Message::bytes` | Core\Socket\Message | 197.4 units against a `constant` ceiling of 100 |
+| `Core\Socket\Message::text` | Core\Socket\Message | 173.3 units against a `constant` ceiling of 100 |
+| `Core\Socket\Message::topic` | Core\Socket\Message | 226.7 units against a `constant` ceiling of 100 |
+| `Core\Socket\Message::value` | Core\Socket\Message | 167.6 units against a `constant` ceiling of 100 |
+| `Core\Sse::current` | Core\Sse | 3385.8 units against a `constant` ceiling of 100 |
+| `Core\Sse::setRetryDelay` | Core\Sse | 794.1 units against a `constant` ceiling of 100 |
+| `Core\Sse::startStream` | Core\Sse | 501.2 units against a `constant` ceiling of 100 |
+| `Core\Sse::upgrade` | Core\Sse | 220.1x its group's median of 794.1 units — 174790.7 units against a `constant` ceiling of 100 |
+| `Core\Sse\Message::topic` | Core\Sse\Message | 48960.6 units against a `constant` ceiling of 100 |
+| `Core\Sse\Message::value` | Core\Sse\Message | 48430.2 units against a `constant` ceiling of 100 |
+| `Core\Storage::delete` | Core\Storage | 61478.6 units against a `constant` ceiling of 100 |
+| `Core\Str::fromCodePoint` | Core\Str | 522.0 units against a `constant` ceiling of 100 |
+| `Core\Task::afterResponse` | Core\Task | 5.7x its group's median of 1244.9 units — 7156.3 units against a `constant` ceiling of 100 |
+| `Core\Task::all` | Core\Task | 947.5 units against a `constant` ceiling of 100 |
+| `Core\Task::runAfterResponse` | Core\Task | 1187.9 units against a `constant` ceiling of 100 |
+| `Core\Test::assertCalled` | Core\Test | 5.3x its group's median of 237.5 units |
+| `Core\Test::assertEqualsDeep` | Core\Test | 8.4x its group's median of 237.5 units |
+| `Core\Test::assertFalse` | Core\Test | 244.9 units against a `constant` ceiling of 100 |
+| `Core\Test::assertGreaterThan` | Core\Test | 584.8 units against a `constant` ceiling of 100 |
+| `Core\Test::assertGreaterThanOrEqual` | Core\Test | 557.5 units against a `constant` ceiling of 100 |
+| `Core\Test::assertLessThan` | Core\Test | 554.1 units against a `constant` ceiling of 100 |
+| `Core\Test::assertLessThanOrEqual` | Core\Test | 611.9 units against a `constant` ceiling of 100 |
+| `Core\Test::assertNeverCalled` | Core\Test | 824.0 units against a `constant` ceiling of 100 |
+| `Core\Test::assertNotEquals` | Core\Test | 351.5 units against a `constant` ceiling of 100 |
+| `Core\Test::assertNotNull` | Core\Test | 371.8 units against a `constant` ceiling of 100 |
+| `Core\Test::assertNotSame` | Core\Test | 237.5 units against a `constant` ceiling of 100 |
+| `Core\Test::assertSame` | Core\Test | 415.2 units against a `constant` ceiling of 100 |
+| `Core\Test::assertThrows` | Core\Test | 275.0 units against a `constant` ceiling of 100 |
+| `Core\Test::run` | Core\Test | 669.9 units against a `constant` ceiling of 100 |
+| `Core\Test::tlsSession` | Core\Test | 72.5x its group's median of 237.5 units — 17226.1 units against a `constant` ceiling of 100 |
+| `Core\Test\Response::html` | Core\Test\Response | 440.0x its group's median of 18.1 units |
+| `Core\Test\Response::json` | Core\Test\Response | 14.1x its group's median of 18.1 units |
+| `Core\Test\Response::jsonAs` | Core\Test\Response | 7.7x its group's median of 18.1 units |
+| `Core\Test\SentCommand::argv` | Core\Test\SentCommand | 1964.7 units against a `constant` ceiling of 100 |
+| `Core\Test\SentCommand::path` | Core\Test\SentCommand | 1417.4 units against a `constant` ceiling of 100 |
+| `Core\Test\SentRequest::header` | Core\Test\SentRequest | 369.1 units against a `constant` ceiling of 100 |
+| `Core\Test\SentRequest::method` | Core\Test\SentRequest | 208.1 units against a `constant` ceiling of 100 |
 | `Core\Time::at` | Core\Time | 2326.4 units against a `constant` ceiling of 100 |
 | `Core\Time::fromEpoch` | Core\Time | 3550.5 units against a `constant` ceiling of 100 |
 | `Core\Time::fromIso` | Core\Time | 312.7 units against a `constant` ceiling of 100 |
+| `Core\Time::monotonic` | Core\Time | 4164.2 units against a `constant` ceiling of 100 |
+| `Core\Time::now` | Core\Time | 1469.5 units against a `constant` ceiling of 100 |
+| `Core\Time::sleep` | Core\Time | 2915.1 units against a `constant` ceiling of 100 |
 | `Core\Time\Date::atStartOfDay` | Core\Time\Date | 766.0 units against a `constant` ceiling of 100 |
-| `Core\Time\DateTime::toInstant` | Core\Time\DateTime | 208.4 units against a `constant` ceiling of 100 |
-| `Core\Time\Instant::plus` | Core\Time\Instant | 886.2 units against a `constant` ceiling of 100 |
-| `Core\Time\Instant::since` | Core\Time\Instant | 535.8 units against a `constant` ceiling of 100 |
-| `Core\Time\Instant::toEpochMicros` | Core\Time\Instant | 375.1 units against a `constant` ceiling of 100 |
-| `Core\Time\Instant::toEpochMillis` | Core\Time\Instant | 2148.3 units against a `constant` ceiling of 100 |
-| `Core\Time\TimeOfDay::at` | Core\Time\TimeOfDay | 189.3 units against a `constant` ceiling of 100 |
-| `Core\Time\TimeOfDay::toIso` | Core\Time\TimeOfDay | 567.3 units against a `constant` ceiling of 100 |
-| `Core\Time\Zone::fixed` | Core\Time\Zone | 1054.3 units against a `constant` ceiling of 100 |
-| `Core\Uri::fragment` | Core\Uri | 2483.3 units against a `constant` ceiling of 100 |
-| `Core\Uri::host` | Core\Uri | 238.5 units against a `constant` ceiling of 100 |
+| `Core\Time\Date::compareTo` | Core\Time\Date | 4190.3 units against a `constant` ceiling of 100 |
+| `Core\Time\Date::minus` | Core\Time\Date | 68850.5 units against a `constant` ceiling of 100 |
+| `Core\Time\Date::month` | Core\Time\Date | 85923.6 units against a `constant` ceiling of 100 |
+| `Core\Time\Date::next` | Core\Time\Date | 15328.2 units against a `constant` ceiling of 100 |
+| `Core\Time\Date::previous` | Core\Time\Date | 2198.1 units against a `constant` ceiling of 100 |
+| `Core\Time\DateTime::month` | Core\Time\DateTime | 2314.5 units against a `constant` ceiling of 100 |
+| `Core\Time\DateTime::timeOfDay` | Core\Time\DateTime | 9567.1 units against a `constant` ceiling of 100 |
+| `Core\Time\DateTime::toInstant` | Core\Time\DateTime | 6923.5 units against a `constant` ceiling of 100 |
+| `Core\Time\DateTime::toIso` | Core\Time\DateTime | 2834.4 units against a `constant` ceiling of 100 |
+| `Core\Time\DateTime::weekday` | Core\Time\DateTime | 2269.8 units against a `constant` ceiling of 100 |
+| `Core\Time\DateTime::with` | Core\Time\DateTime | 14760.3 units against a `constant` ceiling of 100 |
+| `Core\Time\DateTime::withTime` | Core\Time\DateTime | 22645.5 units against a `constant` ceiling of 100 |
+| `Core\Time\DateTime::year` | Core\Time\DateTime | 326.3 units against a `constant` ceiling of 100 |
+| `Core\Time\Duration::days` | Core\Time\Duration | 30.7x its group's median of 2458.6 units — 75475.8 units against a `constant` ceiling of 100 |
+| `Core\Time\Duration::fromClock` | Core\Time\Duration | 8087.4 units against a `constant` ceiling of 100 |
+| `Core\Time\Duration::parse` | Core\Time\Duration | 6.2x its group's median of 2458.6 units |
+| `Core\Time\Duration::plus` | Core\Time\Duration | 11737.2 units against a `constant` ceiling of 100 |
+| `Core\Time\Duration::seconds` | Core\Time\Duration | 10476.6 units against a `constant` ceiling of 100 |
+| `Core\Time\Duration::toClock` | Core\Time\Duration | 11963.9 units against a `constant` ceiling of 100 |
+| `Core\Time\Duration::toMicroseconds` | Core\Time\Duration | 2458.6 units against a `constant` ceiling of 100 |
+| `Core\Time\Duration::toMilliseconds` | Core\Time\Duration | 5672.0 units against a `constant` ceiling of 100 |
+| `Core\Time\Duration::toNanoseconds` | Core\Time\Duration | 5183.8 units against a `constant` ceiling of 100 |
+| `Core\Time\Duration::toSeconds` | Core\Time\Duration | 1366.5 units against a `constant` ceiling of 100 |
+| `Core\Time\Duration::toString` | Core\Time\Duration | 10.4x its group's median of 2458.6 units — 25633.4 units against a `constant` ceiling of 100 |
+| `Core\Time\Duration::weeks` | Core\Time\Duration | 10857.8 units against a `constant` ceiling of 100 |
+| `Core\Time\Instant::compareTo` | Core\Time\Instant | 1153.4 units against a `constant` ceiling of 100 |
+| `Core\Time\Instant::fromEpoch` | Core\Time\Instant | 14626.6 units against a `constant` ceiling of 100 |
+| `Core\Time\Instant::fromIso` | Core\Time\Instant | 10239.4 units against a `constant` ceiling of 100 |
+| `Core\Time\Instant::in` | Core\Time\Instant | 39154.9 units against a `constant` ceiling of 100 |
+| `Core\Time\Instant::minus` | Core\Time\Instant | 8.6x its group's median of 10239.4 units — 88306.3 units against a `constant` ceiling of 100 |
+| `Core\Time\Instant::plus` | Core\Time\Instant | 49.3x its group's median of 10239.4 units — 505057.3 units against a `constant` ceiling of 100 |
+| `Core\Time\Instant::since` | Core\Time\Instant | 17239.6 units against a `constant` ceiling of 100 |
+| `Core\Time\Instant::toEpochMicros` | Core\Time\Instant | 701.2 units against a `constant` ceiling of 100 |
+| `Core\Time\Instant::toEpochSeconds` | Core\Time\Instant | 636.7 units against a `constant` ceiling of 100 |
+| `Core\Time\Instant::toIso` | Core\Time\Instant | 1435.0 units against a `constant` ceiling of 100 |
+| `Core\Time\TimeOfDay::at` | Core\Time\TimeOfDay | 8137.9 units against a `constant` ceiling of 100 |
+| `Core\Time\TimeOfDay::compareTo` | Core\Time\TimeOfDay | 3334.1 units against a `constant` ceiling of 100 |
+| `Core\Time\TimeOfDay::fromIso` | Core\Time\TimeOfDay | 7503.2 units against a `constant` ceiling of 100 |
+| `Core\Time\TimeOfDay::hour` | Core\Time\TimeOfDay | 1028.8 units against a `constant` ceiling of 100 |
+| `Core\Time\TimeOfDay::minus` | Core\Time\TimeOfDay | 5398.9 units against a `constant` ceiling of 100 |
+| `Core\Time\TimeOfDay::minute` | Core\Time\TimeOfDay | 1085.6 units against a `constant` ceiling of 100 |
+| `Core\Time\TimeOfDay::nanoseconds` | Core\Time\TimeOfDay | 486.5 units against a `constant` ceiling of 100 |
+| `Core\Time\TimeOfDay::plus` | Core\Time\TimeOfDay | 2671.9 units against a `constant` ceiling of 100 |
+| `Core\Time\TimeOfDay::second` | Core\Time\TimeOfDay | 193.1 units against a `constant` ceiling of 100 |
+| `Core\Time\TimeOfDay::toIso` | Core\Time\TimeOfDay | 358.2 units against a `constant` ceiling of 100 |
+| `Core\Time\TimeOfDay::with` | Core\Time\TimeOfDay | 2286.0 units against a `constant` ceiling of 100 |
+| `Core\Time\Zone::fixed` | Core\Time\Zone | 1294.0 units against a `constant` ceiling of 100 |
+| `Core\Time\Zone::of` | Core\Time\Zone | 17229.0 units against a `constant` ceiling of 100 |
+| `Core\Time\Zone::offsetAt` | Core\Time\Zone | 14294.5 units against a `constant` ceiling of 100 |
+| `Core\Time\Zone::system` | Core\Time\Zone | 13187.9 units against a `constant` ceiling of 100 |
+| `Core\Uri::toString` | Core\Uri | 482.5 units against a `constant` ceiling of 100 |
 | `Core\Uuid::format` | Core\Uuid | 1018.0 units against a `constant` ceiling of 100 |
 | `Core\Uuid::fromBytes` | Core\Uuid | 1961.4 units against a `constant` ceiling of 100 |
 | `Core\Uuid::parse` | Core\Uuid | 849.4 units against a `constant` ceiling of 100 |
@@ -2157,19 +2261,16 @@ a person with a profiler looks first; it is not a verdict.
 | `Core\WebPush\Sent::isGone` | Core\WebPush\Sent | 1107.2 units against a `constant` ceiling of 100 |
 | `Core\WebPush\Sent::status` | Core\WebPush\Sent | 1303.3 units against a `constant` ceiling of 100 |
 | `Core\WebPush\Subscription::endpoint` | Core\WebPush\Subscription | 136.4 units against a `constant` ceiling of 100 |
-| `Core\Xml\Node::attributes` | Core\Xml\Node | 166.4 units against a `constant` ceiling of 100 |
-| `Core\Xml\Node::kind` | Core\Xml\Node | 915.4 units against a `constant` ceiling of 100 |
-| `Core\Xml\Node::name` | Core\Xml\Node | 161.6 units against a `constant` ceiling of 100 |
-| `Core\Xml\Node::namespaceUri` | Core\Xml\Node | 430.8 units against a `constant` ceiling of 100 |
-| `Core\Xml\Node::source` | Core\Xml\Node | 5.9x its group's median of 430.8 units |
-| `Core\Xml\Node::text` | Core\Xml\Node | 494.1 units against a `constant` ceiling of 100 |
-| `Core\Xml\Reader::depth` | Core\Xml\Reader | 381.0 units against a `constant` ceiling of 100 |
-| `Core\Xml\Writer::endDocument` | Core\Xml\Writer | 20.2x its group's median of 99.0 units |
-| `Core\Xml\Writer::startDocument` | Core\Xml\Writer | 491.8 units against a `constant` ceiling of 100 |
-| `Core\Xml\Writer::startElement` | Core\Xml\Writer | 13.3x its group's median of 99.0 units |
-| `Core\Xml\Writer::writeAttribute` | Core\Xml\Writer | 19.2x its group's median of 99.0 units |
-| `Core\Zip::entries` | Core\Zip | 14750.9 units against a `constant` ceiling of 100 |
-| `Core\Zip::extract` | Core\Zip | 22.3x its group's median of 14750.9 units |
+| `Core\Xml\Node::find` | Core\Xml\Node | 7.6x its group's median of 394.0 units |
+| `Core\Xml\Node::findAll` | Core\Xml\Node | 10.9x its group's median of 394.0 units |
+| `Core\Xml\Node::kind` | Core\Xml\Node | 394.0 units against a `constant` ceiling of 100 |
+| `Core\Xml\Node::namespaceUri` | Core\Xml\Node | 263.1 units against a `constant` ceiling of 100 |
+| `Core\Xml\Node::text` | Core\Xml\Node | 199.1 units against a `constant` ceiling of 100 |
+| `Core\Xml\Node::textContent` | Core\Xml\Node | 9.5x its group's median of 394.0 units |
+| `Core\Zip::createForDownload` | Core\Zip | 20947.2 units against a `constant` ceiling of 100 |
+| `Core\Zip::createForFile` | Core\Zip | 7.4x its group's median of 20947.2 units |
+| `Core\Zip::entries` | Core\Zip | 13709.4 units against a `constant` ceiling of 100 |
+| `Core\Zip::extract` | Core\Zip | 7.8x its group's median of 20947.2 units |
 | `Novis\Image\Barcode::render` | Novis\Image\Barcode | 1960563.0 units against a `constant` ceiling of 100 |
 | `Novis\Image\Barcode::svg` | Novis\Image\Barcode | 1953154.9 units against a `constant` ceiling of 100 |
 | `Novis\Image\Codec::info` | Novis\Image\Codec | 38301.3 units against a `constant` ceiling of 100 |
@@ -2306,27 +2407,38 @@ a person with a profiler looks first; it is not a verdict.
 | `Novis\Spreadsheet\Workbook::createForStream` | Novis\Spreadsheet\Workbook | 920611.7 units against a `constant` ceiling of 100 |
 | `Novis\Spreadsheet\Workbook::defineName` | Novis\Spreadsheet\Workbook | 506293.0 units against a `constant` ceiling of 100 |
 | `lang:attributes/an-attribute-is-an-anonymous-object-attached-to-a-declaration` | lang:attributes | 3178.8 units against a `constant` ceiling of 100 |
-| `lang:attributes/an-attribute-is-declared-with-the-places-it-may-be-used` | lang:attributes | 1812.8 units against a `constant` ceiling of 100 |
-| `lang:attributes/core-command-and-core-option-the-command-table` | lang:attributes | 3912.0 units against a `constant` ceiling of 100 |
-| `lang:attributes/core-router-target-and-core-router-params-a-method-that-takes-a-route` | lang:attributes | 5781.8 units against a `constant` ceiling of 100 |
-| `lang:attributes/reading-attributes-back-core-attributes-get-and-all` | lang:attributes | 5509.5 units against a `constant` ceiling of 100 |
-| `lang:classes/comparable` | lang:classes | 495.4 units against a `constant` ceiling of 100 |
-| `lang:classes/constants-and-class` | lang:classes | 11.1x its group's median of 221.3 units — 2460.5 units against a `constant` ceiling of 100 |
-| `lang:classes/declaring-a-class` | lang:classes | 8.0x its group's median of 221.3 units — 1778.8 units against a `constant` ceiling of 100 |
-| `lang:classes/extend-blocks` | lang:classes | 328.8 units against a `constant` ceiling of 100 |
-| `lang:classes/interfaces` | lang:classes | 850.2 units against a `constant` ceiling of 100 |
-| `lang:classes/methods-self-static-and-parent` | lang:classes | 1019.2 units against a `constant` ceiling of 100 |
-| `lang:classes/nullable-objects-and` | lang:classes | 221.3 units against a `constant` ceiling of 100 |
-| `lang:classes/parses` | lang:classes | 870.8 units against a `constant` ceiling of 100 |
-| `lang:classes/revocable-objects` | lang:classes | 459.6 units against a `constant` ceiling of 100 |
-| `lang:classes/stringable` | lang:classes | 1019.5 units against a `constant` ceiling of 100 |
-| `lang:concurrency/a-child-s-failure-is-a-value` | lang:concurrency | 20333.7 units against a `constant` ceiling of 100 |
-| `lang:concurrency/a-child-s-throw` | lang:concurrency | 4774.6 units against a `constant` ceiling of 100 |
-| `lang:concurrency/a-child-shares-nothing` | lang:concurrency | 21069.9 units against a `constant` ceiling of 100 |
-| `lang:concurrency/core-task-all-a-fixed-set-of-tasks` | lang:concurrency | 7904.5 units against a `constant` ceiling of 100 |
-| `lang:concurrency/core-task-channel-t-a-bounded-queue-between-tasks` | lang:concurrency | 8968.4 units against a `constant` ceiling of 100 |
-| `lang:concurrency/isolates-spawn-script-and-await` | lang:concurrency | 17125.4 units against a `constant` ceiling of 100 |
-| `lang:concurrency/limit-and-deadline` | lang:concurrency | 8214.6 units against a `constant` ceiling of 100 |
+| `lang:attributes/an-attribute-is-declared-with-the-places-it-may-be-used` | lang:attributes | 1714.6 units against a `constant` ceiling of 100 |
+| `lang:attributes/core-command-and-core-option-the-command-table` | lang:attributes | 2024.8 units against a `constant` ceiling of 100 |
+| `lang:attributes/core-program-classes-t-every-class-that-matches-a-query` | lang:attributes | 2842.2 units against a `constant` ceiling of 100 |
+| `lang:attributes/core-router-target-and-core-router-params-a-method-that-takes-a-route` | lang:attributes | 3693.7 units against a `constant` ceiling of 100 |
+| `lang:attributes/reading-attributes-back-core-attributes-get-and-all` | lang:attributes | 6033.8 units against a `constant` ceiling of 100 |
+| `lang:classes/comparable` | lang:classes | 425.6 units against a `constant` ceiling of 100 |
+| `lang:classes/constants-and-class` | lang:classes | 729.4 units against a `constant` ceiling of 100 |
+| `lang:classes/declaring-a-class` | lang:classes | 1880.4 units against a `constant` ceiling of 100 |
+| `lang:classes/extend-blocks` | lang:classes | 1064.9 units against a `constant` ceiling of 100 |
+| `lang:classes/inheritance` | lang:classes | 110.2 units against a `constant` ceiling of 100 |
+| `lang:classes/interfaces` | lang:classes | 2239.1 units against a `constant` ceiling of 100 |
+| `lang:classes/lateinit` | lang:classes | 266.5 units against a `constant` ceiling of 100 |
+| `lang:classes/methods-self-static-and-parent` | lang:classes | 5.6x its group's median of 490.7 units — 2725.3 units against a `constant` ceiling of 100 |
+| `lang:classes/nullable-objects-and` | lang:classes | 530.3 units against a `constant` ceiling of 100 |
+| `lang:classes/object-the-top-of-every-class-type` | lang:classes | 262.3 units against a `constant` ceiling of 100 |
+| `lang:classes/objects-are-handles` | lang:classes | 208.7 units against a `constant` ceiling of 100 |
+| `lang:classes/parses` | lang:classes | 5.3x its group's median of 490.7 units — 2602.1 units against a `constant` ceiling of 100 |
+| `lang:classes/properties` | lang:classes | 490.7 units against a `constant` ceiling of 100 |
+| `lang:classes/property-hooks` | lang:classes | 128.6 units against a `constant` ceiling of 100 |
+| `lang:classes/propertychangeobserver` | lang:classes | 173.7 units against a `constant` ceiling of 100 |
+| `lang:classes/propertyguard` | lang:classes | 196.3 units against a `constant` ceiling of 100 |
+| `lang:classes/propertyobserver` | lang:classes | 224.8 units against a `constant` ceiling of 100 |
+| `lang:classes/revocable-objects` | lang:classes | 665.0 units against a `constant` ceiling of 100 |
+| `lang:classes/stringable` | lang:classes | 2272.8 units against a `constant` ceiling of 100 |
+| `lang:concurrency/a-child-s-failure-is-a-value` | lang:concurrency | 7.9x its group's median of 2136.7 units — 16863.1 units against a `constant` ceiling of 100 |
+| `lang:concurrency/a-child-s-throw` | lang:concurrency | 2120.1 units against a `constant` ceiling of 100 |
+| `lang:concurrency/a-child-shares-nothing` | lang:concurrency | 7.5x its group's median of 2136.7 units — 16026.0 units against a `constant` ceiling of 100 |
+| `lang:concurrency/core-task-all-a-fixed-set-of-tasks` | lang:concurrency | 2124.1 units against a `constant` ceiling of 100 |
+| `lang:concurrency/core-task-channel-t-a-bounded-queue-between-tasks` | lang:concurrency | 2003.6 units against a `constant` ceiling of 100 |
+| `lang:concurrency/isolates-spawn-script-and-await` | lang:concurrency | 7.0x its group's median of 2136.7 units — 15062.6 units against a `constant` ceiling of 100 |
+| `lang:concurrency/limit-and-deadline` | lang:concurrency | 2136.7 units against a `constant` ceiling of 100 |
+| `lang:concurrency/no-colouring-i-o-just-waits` | lang:concurrency | 17.6x its group's median of 2136.7 units — 37655.8 units against a `constant` ceiling of 100 |
 | `lang:enums/a-union-of-cases-is-a-narrower-type` | lang:enums | 426.6 units against a `constant` ceiling of 100 |
 | `lang:enums/an-enum-as-an-array-key` | lang:enums | 1482.1 units against a `constant` ceiling of 100 |
 | `lang:enums/an-enum-inside-a-class` | lang:enums | 29.1x its group's median of 1055.2 units — 30755.6 units against a `constant` ceiling of 100 |
@@ -2357,39 +2469,42 @@ a person with a profiler looks first; it is not a verdict.
 | `lang:expressions/logical-operators-and-truth` | lang:expressions | 131.3 units against a `constant` ceiling of 100 |
 | `lang:expressions/precedence-and-associativity` | lang:expressions | 570.4 units against a `constant` ceiling of 100 |
 | `lang:iteration/core-collections-are-iterable` | lang:iteration | 7152.9 units against a `constant` ceiling of 100 |
-| `lang:programs/a-complete-program-annotated` | lang:programs | 22.1x its group's median of 128.2 units |
-| `lang:programs/autoload-find-a-class-by-its-namespace` | lang:programs | 206.7 units against a `constant` ceiling of 100 |
-| `lang:programs/file-paths-a-relative-path-starts-at-the-folder-of-its-file` | lang:programs | 157.0x its group's median of 128.2 units — 20129.0 units against a `constant` ceiling of 100 |
-| `lang:programs/namespaces-and-use` | lang:programs | 460.1 units against a `constant` ceiling of 100 |
-| `lang:programs/require-run-another-file-in-this-frame` | lang:programs | 128.2 units against a `constant` ceiling of 100 |
-| `lang:statements/echo-print-unset-exit-yield` | lang:statements | 1104.2 units against a `constant` ceiling of 100 |
-| `lang:statements/expression-statements-blocks-and-declarations` | lang:statements | 1962.0 units against a `constant` ceiling of 100 |
-| `lang:statements/for` | lang:statements | 2115.0 units against a `constant` ceiling of 100 |
-| `lang:statements/if-elseif-else` | lang:statements | 220.1 units against a `constant` ceiling of 100 |
-| `lang:statements/return` | lang:statements | 1175.7 units against a `constant` ceiling of 100 |
-| `lang:statements/switch` | lang:statements | 1254.1 units against a `constant` ceiling of 100 |
-| `lang:statements/while-and-do-while` | lang:statements | 2283.5 units against a `constant` ceiling of 100 |
-| `lang:testing/assertions` | lang:testing | 9.5x its group's median of 318.7 units — 3035.1 units against a `constant` ceiling of 100 |
-| `lang:testing/bench-and-nvs-test-bench` | lang:testing | 1504.0 units against a `constant` ceiling of 100 |
-| `lang:testing/core-test-fixture-built-once-injected-by-type` | lang:testing | 199.5 units against a `constant` ceiling of 100 |
-| `lang:testing/core-test-property-generated-inputs` | lang:testing | 468.4 units against a `constant` ceiling of 100 |
-| `lang:testing/core-test-testwith-data-rows` | lang:testing | 227.5 units against a `constant` ceiling of 100 |
-| `lang:testing/every-test-is-its-own-isolate-and-the-constructor-is-setup` | lang:testing | 6.5x its group's median of 318.7 units — 2064.9 units against a `constant` ceiling of 100 |
-| `lang:testing/hooks-beforeclass-afterclass-and-aftereachtest` | lang:testing | 266.7 units against a `constant` ceiling of 100 |
-| `lang:testing/running-tests-nvs-test` | lang:testing | 6.7x its group's median of 318.7 units — 2151.1 units against a `constant` ceiling of 100 |
-| `lang:testing/test-options` | lang:testing | 318.7 units against a `constant` ceiling of 100 |
-| `lang:testing/testonly-code-that-only-tests-can-use` | lang:testing | 299.9 units against a `constant` ceiling of 100 |
-| `lang:types/a-member-every-class-of-a-union-declares` | lang:types | 487.1 units against a `constant` ceiling of 100 |
-| `lang:types/array-t` | lang:types | 145.0 units against a `constant` ceiling of 100 |
-| `lang:types/callable-classes-object-shapes` | lang:types | 201.4 units against a `constant` ceiling of 100 |
-| `lang:types/every-binding-has-a-type` | lang:types | 419.9 units against a `constant` ceiling of 100 |
-| `lang:types/narrowing` | lang:types | 1327.6 units against a `constant` ceiling of 100 |
-| `lang:types/nullable-union-single-value-and-enum-case-types` | lang:types | 321.8 units against a `constant` ceiling of 100 |
-| `lang:types/numbers-bool-int-uint-float-decimal` | lang:types | 109.6 units against a `constant` ceiling of 100 |
-| `lang:types/property-keys` | lang:types | 528.3 units against a `constant` ceiling of 100 |
-| `lang:types/the-conversion-operator-as` | lang:types | 393.8 units against a `constant` ceiling of 100 |
-| `lang:types/truthiness` | lang:types | 292.6 units against a `constant` ceiling of 100 |
-| `lang:types/values-written-in-the-code` | lang:types | 1180.1 units against a `constant` ceiling of 100 |
+| `lang:programs/a-complete-program-annotated` | lang:programs | 39.7x its group's median of 69.7 units |
+| `lang:programs/autoload-find-a-class-by-its-namespace` | lang:programs | 227.6 units against a `constant` ceiling of 100 |
+| `lang:programs/file-paths-a-relative-path-starts-at-the-folder-of-its-file` | lang:programs | 330.2x its group's median of 69.7 units — 23018.9 units against a `constant` ceiling of 100 |
+| `lang:programs/namespaces-and-use` | lang:programs | 301.3 units against a `constant` ceiling of 100 |
+| `lang:statements/echo-print-unset-exit-yield` | lang:statements | 106.3x its group's median of 77.2 units — 8200.3 units against a `constant` ceiling of 100 |
+| `lang:statements/expression-statements-blocks-and-declarations` | lang:statements | 158.1x its group's median of 77.2 units — 12197.7 units against a `constant` ceiling of 100 |
+| `lang:statements/for` | lang:statements | 383.6x its group's median of 77.2 units — 29596.0 units against a `constant` ceiling of 100 |
+| `lang:statements/if-elseif-else` | lang:statements | 24.0x its group's median of 77.2 units — 1854.0 units against a `constant` ceiling of 100 |
+| `lang:statements/return` | lang:statements | 7.4x its group's median of 77.2 units — 569.9 units against a `constant` ceiling of 100 |
+| `lang:testing/a-test-is-a-method-marked-test` | lang:testing | 238.2 units against a `constant` ceiling of 100 |
+| `lang:testing/assertions` | lang:testing | 538.4 units against a `constant` ceiling of 100 |
+| `lang:testing/bench-and-nvs-test-bench` | lang:testing | 13.4x its group's median of 238.2 units — 3202.4 units against a `constant` ceiling of 100 |
+| `lang:testing/core-test-fixture-built-once-injected-by-type` | lang:testing | 147.0 units against a `constant` ceiling of 100 |
+| `lang:testing/core-test-property-generated-inputs` | lang:testing | 245.6 units against a `constant` ceiling of 100 |
+| `lang:testing/core-test-testwith-data-rows` | lang:testing | 171.0 units against a `constant` ceiling of 100 |
+| `lang:testing/every-test-is-its-own-isolate-and-the-constructor-is-setup` | lang:testing | 885.2 units against a `constant` ceiling of 100 |
+| `lang:testing/hooks-beforeclass-afterclass-and-aftereachtest` | lang:testing | 202.6 units against a `constant` ceiling of 100 |
+| `lang:testing/running-tests-nvs-test` | lang:testing | 5.2x its group's median of 238.2 units — 1237.3 units against a `constant` ceiling of 100 |
+| `lang:testing/test-options` | lang:testing | 190.8 units against a `constant` ceiling of 100 |
+| `lang:testing/testonly-code-that-only-tests-can-use` | lang:testing | 237.7 units against a `constant` ceiling of 100 |
+| `lang:types/a-member-every-class-of-a-union-declares` | lang:types | 348.6 units against a `constant` ceiling of 100 |
+| `lang:types/array-t` | lang:types | 199.5 units against a `constant` ceiling of 100 |
+| `lang:types/callable-classes-object-shapes` | lang:types | 1738.8 units against a `constant` ceiling of 100 |
+| `lang:types/every-binding-has-a-type` | lang:types | 2014.5 units against a `constant` ceiling of 100 |
+| `lang:types/mixed` | lang:types | 346.9 units against a `constant` ceiling of 100 |
+| `lang:types/narrowing` | lang:types | 1651.1 units against a `constant` ceiling of 100 |
+| `lang:types/nullable-union-single-value-and-enum-case-types` | lang:types | 349.9 units against a `constant` ceiling of 100 |
+| `lang:types/numbers-bool-int-uint-float-decimal` | lang:types | 115.5 units against a `constant` ceiling of 100 |
+| `lang:types/parameters` | lang:types | 1247.9 units against a `constant` ceiling of 100 |
+| `lang:types/properties-and-constants` | lang:types | 115.9 units against a `constant` ceiling of 100 |
+| `lang:types/property-keys` | lang:types | 524.6 units against a `constant` ceiling of 100 |
+| `lang:types/the-conversion-operator-as` | lang:types | 634.0 units against a `constant` ceiling of 100 |
+| `lang:types/truthiness` | lang:types | 244.4 units against a `constant` ceiling of 100 |
+| `lang:types/type-aliases` | lang:types | 182.1 units against a `constant` ceiling of 100 |
+| `lang:types/values-written-in-the-code` | lang:types | 1831.6 units against a `constant` ceiling of 100 |
+| `lang:types/widening-without-as` | lang:types | 364.7 units against a `constant` ceiling of 100 |
 | `Novis\Rest\AuthorizationCode` | package:Novis\Rest | 10694.8 units against a `constant` ceiling of 100 |
 | `Novis\Rest\Client` | package:Novis\Rest | 12145.3 units against a `constant` ceiling of 100 |
 | `Novis\Rest\ClientCredentials` | package:Novis\Rest | 4716.2 units against a `constant` ceiling of 100 |
@@ -2402,73 +2517,73 @@ a person with a profiler looks first; it is not a verdict.
 
 | Feature | ns/op | median | units | Δ | Scaling | Measured at | Implementation |
 |---|---:|---:|---:|---:|---|---|---|
-| `Core\Arr::all` | 0.0 | 9898.8 | 0.000 | -100.0% | flat, flat | 67a13be4d61a | 1649d25e1e87ccb444ab53ddc921fe12 |
-| `Core\Arr::any` | 18000.8 | 21923.4 | 3528.216 | -64.9% | flat, flat | 67a13be4d61a | 1649d25e1e87ccb444ab53ddc921fe12 |
-| `Core\Arr::append` | 0.0 | 7606.2 | 0.000 | -100.0% | flat, flat | 67a13be4d61a | 1649d25e1e87ccb444ab53ddc921fe12 |
-| `Core\Arr::appendAll` | 63300.8 | 110559.4 | 12407.174 | +15.1% ~ | flat, flat | 67a13be4d61a | 1649d25e1e87ccb444ab53ddc921fe12 |
-| `Core\Arr::average` | 66894.9 | 73068.0 | 13111.638 | +663.3% | flat, flat | 67a13be4d61a | 1649d25e1e87ccb444ab53ddc921fe12 |
-| `Core\Arr::chunk` | 129749.6 | 173160.5 | 25431.376 | +1264.9% | flat, flat | 67a13be4d61a | 1649d25e1e87ccb444ab53ddc921fe12 |
-| `Core\Arr::column` | 3753.1 | 8206.6 | 735.626 | -26.7% ~ | flat, flat | 67a13be4d61a | 1649d25e1e87ccb444ab53ddc921fe12 |
-| `Core\Arr::contains` | 0.0 | 4253.5 | 0.000 | -100.0% | flat, flat | 67a13be4d61a | 1649d25e1e87ccb444ab53ddc921fe12 |
-| `Core\Arr::count` | 0.0 | 137.9 | 0.000 | -100.0% | flat | 67a13be4d61a | 1649d25e1e87ccb444ab53ddc921fe12 |
+| `Core\Arr::all` | 4632.4 | 9228.9 | 1224.262 | -93.9% ~ | flat, flat | ecc7e118b919 | 911e020d1c59f82b02b74a3561293ffc |
+| `Core\Arr::any` | 2435.5 | 3645.3 | 643.669 | -77.0% | flat, flat | ecc7e118b919 | 911e020d1c59f82b02b74a3561293ffc |
+| `Core\Arr::append` | 0.0 | 1538.7 | 0.000 |  | flat, flat | ecc7e118b919 | 911e020d1c59f82b02b74a3561293ffc |
+| `Core\Arr::appendAll` | 4348.0 | 5558.2 | 1149.107 |  | flat, flat | ecc7e118b919 | 911e020d1c59f82b02b74a3561293ffc |
+| `Core\Arr::average` | 0.0 | 1434.0 | 0.000 |  | flat, flat | ecc7e118b919 | 911e020d1c59f82b02b74a3561293ffc |
+| `Core\Arr::chunk` | 0.0 | 5300.0 | 0.000 |  | flat, flat | ecc7e118b919 | 911e020d1c59f82b02b74a3561293ffc |
+| `Core\Arr::column` | 2108.6 | 5193.0 | 557.261 |  | flat, flat | ecc7e118b919 | 911e020d1c59f82b02b74a3561293ffc |
+| `Core\Arr::contains` | 0.0 | 563.3 | 0.000 | -100.0% | flat, flat | ecc7e118b919 | 911e020d1c59f82b02b74a3561293ffc |
+| `Core\Arr::count` | 90.7 | 248.5 | 23.963 |  | flat | ecc7e118b919 | 911e020d1c59f82b02b74a3561293ffc |
 | `Core\Arr::countBy` | 0.0 | 3893.0 | 0.000 | -100.0% | flat, flat | c64711704cd9 | 02ded6f01720cc34ff39e80bf23c383a |
 | `Core\Arr::diff` | 0.0 | 4264.5 | 0.000 | -100.0% | flat, flat | c64711704cd9 | 02ded6f01720cc34ff39e80bf23c383a |
-| `Core\Arr::difference` | 0.0 | 0.0 | 0.000 | -100.0% | flat, flat | 67a13be4d61a | 1649d25e1e87ccb444ab53ddc921fe12 |
-| `Core\Arr::fill` | 0.0 | 0.0 | 0.000 | -100.0% | flat, flat | 67a13be4d61a | 1649d25e1e87ccb444ab53ddc921fe12 |
-| `Core\Arr::fillKeys` | 0.0 | 0.0 | 0.000 | -100.0% | flat, flat | 67a13be4d61a | 1649d25e1e87ccb444ab53ddc921fe12 |
-| `Core\Arr::filter` | 0.0 | 0.0 | 0.000 | -100.0% | flat, flat | 67a13be4d61a | 1649d25e1e87ccb444ab53ddc921fe12 |
-| `Core\Arr::find` | 0.0 | 0.0 | 0.000 | -100.0% | flat, flat | 67a13be4d61a | 1649d25e1e87ccb444ab53ddc921fe12 |
-| `Core\Arr::findKey` | 0.0 | 0.0 | 0.000 | -100.0% | flat, flat | 67a13be4d61a | 1649d25e1e87ccb444ab53ddc921fe12 |
-| `Core\Arr::first` | 0.0 | 0.0 | 0.000 | -100.0% | flat | 67a13be4d61a | 1649d25e1e87ccb444ab53ddc921fe12 |
-| `Core\Arr::firstKey` | 0.0 | 0.0 | 0.000 | -100.0% | flat | 67a13be4d61a | 1649d25e1e87ccb444ab53ddc921fe12 |
-| `Core\Arr::flatten` | 0.0 | 0.0 | 0.000 | -100.0% | flat, flat | 67a13be4d61a | 1649d25e1e87ccb444ab53ddc921fe12 |
-| `Core\Arr::flattenDeep` | 0.0 | 0.0 | 0.000 | -100.0% | flat, flat | 67a13be4d61a | 1649d25e1e87ccb444ab53ddc921fe12 |
-| `Core\Arr::flip` | 0.0 | 0.0 | 0.000 |  | flat, flat | 67a13be4d61a | 1649d25e1e87ccb444ab53ddc921fe12 |
-| `Core\Arr::from` | 0.0 | 0.0 | 0.000 | -100.0% | flat, flat | 67a13be4d61a | 1649d25e1e87ccb444ab53ddc921fe12 |
-| `Core\Arr::fromKeysAndValues` | 0.0 | 0.0 | 0.000 | -100.0% | flat, flat | 67a13be4d61a | 1649d25e1e87ccb444ab53ddc921fe12 |
-| `Core\Arr::groupBy` | 0.0 | 0.0 | 0.000 | -100.0% | flat, flat | 67a13be4d61a | 1649d25e1e87ccb444ab53ddc921fe12 |
-| `Core\Arr::groupCounts` | 0.0 | 0.0 | 0.000 | -100.0% | flat, flat | 67a13be4d61a | 1649d25e1e87ccb444ab53ddc921fe12 |
-| `Core\Arr::hasKey` | 0.0 | 0.0 | 0.000 | -100.0% | flat | 67a13be4d61a | 1649d25e1e87ccb444ab53ddc921fe12 |
+| `Core\Arr::difference` | 659.8 | 2375.8 | 174.364 |  | flat, flat | ecc7e118b919 | 911e020d1c59f82b02b74a3561293ffc |
+| `Core\Arr::fill` | 0.0 | 1796.5 | 0.000 |  | flat, flat | ecc7e118b919 | 911e020d1c59f82b02b74a3561293ffc |
+| `Core\Arr::fillKeys` | 0.0 | 441.0 | 0.000 |  | flat, flat | ecc7e118b919 | 911e020d1c59f82b02b74a3561293ffc |
+| `Core\Arr::filter` | 1662.5 | 3117.6 | 439.367 |  | flat, flat | ecc7e118b919 | 911e020d1c59f82b02b74a3561293ffc |
+| `Core\Arr::find` | 0.0 | 2971.1 | 0.000 |  | flat, flat | ecc7e118b919 | 911e020d1c59f82b02b74a3561293ffc |
+| `Core\Arr::findKey` | 4046.9 | 6506.2 | 1069.513 |  | flat, flat | ecc7e118b919 | 911e020d1c59f82b02b74a3561293ffc |
+| `Core\Arr::first` | 0.0 | 0.0 | 0.000 |  | flat | ecc7e118b919 | 911e020d1c59f82b02b74a3561293ffc |
+| `Core\Arr::firstKey` | 443.1 | 635.0 | 117.094 |  | flat | ecc7e118b919 | 911e020d1c59f82b02b74a3561293ffc |
+| `Core\Arr::flatten` | 0.0 | 599.6 | 0.000 |  | flat, flat | ecc7e118b919 | 911e020d1c59f82b02b74a3561293ffc |
+| `Core\Arr::flattenDeep` | 0.0 | 0.0 | 0.000 |  | flat, flat | ecc7e118b919 | 911e020d1c59f82b02b74a3561293ffc |
+| `Core\Arr::flip` | 0.0 | 2301.2 | 0.000 |  | flat, flat | ecc7e118b919 | 911e020d1c59f82b02b74a3561293ffc |
+| `Core\Arr::from` | 0.0 | 1704.7 | 0.000 | -100.0% | flat, flat | ecc7e118b919 | 911e020d1c59f82b02b74a3561293ffc |
+| `Core\Arr::fromKeysAndValues` | 1019.1 | 1778.9 | 269.340 | -99.8% | flat, flat | ecc7e118b919 | 911e020d1c59f82b02b74a3561293ffc |
+| `Core\Arr::groupBy` | 6162.5 | 7820.7 | 1628.632 | -98.3% | flat, flat | ecc7e118b919 | 911e020d1c59f82b02b74a3561293ffc |
+| `Core\Arr::groupCounts` | 301.2 | 2179.7 | 79.594 | -99.7% ~ | flat, flat | ecc7e118b919 | 911e020d1c59f82b02b74a3561293ffc |
+| `Core\Arr::hasKey` | 91.0 | 364.1 | 24.041 | -98.5% ~ | flat | ecc7e118b919 | 911e020d1c59f82b02b74a3561293ffc |
 | `Core\Arr::intersect` | 0.0 | 0.0 | 0.000 |  | flat, flat | c64711704cd9 | 02ded6f01720cc34ff39e80bf23c383a |
-| `Core\Arr::intersection` | 0.0 | 0.0 | 0.000 | -100.0% | flat, flat | 67a13be4d61a | 1649d25e1e87ccb444ab53ddc921fe12 |
-| `Core\Arr::isEmpty` | 0.0 | 0.0 | 0.000 | -100.0% | flat | 67a13be4d61a | 1649d25e1e87ccb444ab53ddc921fe12 |
-| `Core\Arr::isList` | 0.0 | 0.0 | 0.000 | -100.0% | flat, flat | 67a13be4d61a | 1649d25e1e87ccb444ab53ddc921fe12 |
-| `Core\Arr::keyOf` | 0.0 | 0.0 | 0.000 | -100.0% | flat, flat | 67a13be4d61a | 1649d25e1e87ccb444ab53ddc921fe12 |
-| `Core\Arr::keys` | 0.0 | 0.0 | 0.000 | -100.0% | flat, flat | 67a13be4d61a | 1649d25e1e87ccb444ab53ddc921fe12 |
-| `Core\Arr::last` | 0.0 | 0.0 | 0.000 | -100.0% | flat | 67a13be4d61a | 1649d25e1e87ccb444ab53ddc921fe12 |
-| `Core\Arr::lastKey` | 0.0 | 0.0 | 0.000 | -100.0% | flat | 67a13be4d61a | 1649d25e1e87ccb444ab53ddc921fe12 |
-| `Core\Arr::map` | 0.0 | 0.0 | 0.000 | -100.0% | flat, flat | 67a13be4d61a | 1649d25e1e87ccb444ab53ddc921fe12 |
-| `Core\Arr::mapKeys` | 0.0 | 0.0 | 0.000 | -100.0% | flat, flat | 67a13be4d61a | 1649d25e1e87ccb444ab53ddc921fe12 |
-| `Core\Arr::max` | 0.0 | 0.0 | 0.000 |  | flat, flat | 67a13be4d61a | 1649d25e1e87ccb444ab53ddc921fe12 |
-| `Core\Arr::min` | 0.0 | 0.0 | 0.000 | -100.0% | flat, flat | 67a13be4d61a | 1649d25e1e87ccb444ab53ddc921fe12 |
-| `Core\Arr::overlay` | 0.0 | 0.0 | 0.000 | -100.0% | flat, flat | 67a13be4d61a | 1649d25e1e87ccb444ab53ddc921fe12 |
-| `Core\Arr::overlayDeep` | 0.0 | 0.0 | 0.000 | -100.0% | flat, flat | 67a13be4d61a | 1649d25e1e87ccb444ab53ddc921fe12 |
-| `Core\Arr::padEnd` | 0.0 | 0.0 | 0.000 | -100.0% | flat, flat | 67a13be4d61a | 1649d25e1e87ccb444ab53ddc921fe12 |
-| `Core\Arr::padStart` | 0.0 | 0.0 | 0.000 | -100.0% | flat, flat | 67a13be4d61a | 1649d25e1e87ccb444ab53ddc921fe12 |
-| `Core\Arr::prepend` | 0.0 | 0.0 | 0.000 | -100.0% | flat, flat | 67a13be4d61a | 1649d25e1e87ccb444ab53ddc921fe12 |
-| `Core\Arr::product` | 0.0 | 0.0 | 0.000 | -100.0% | flat, flat | 67a13be4d61a | 1649d25e1e87ccb444ab53ddc921fe12 |
-| `Core\Arr::range` | 0.0 | 0.0 | 0.000 | -100.0% | flat, flat | 67a13be4d61a | 1649d25e1e87ccb444ab53ddc921fe12 |
-| `Core\Arr::reduce` | 0.0 | 0.0 | 0.000 | -100.0% | flat, flat | 67a13be4d61a | 1649d25e1e87ccb444ab53ddc921fe12 |
-| `Core\Arr::replaceRange` | 0.0 | 0.0 | 0.000 | -100.0% | flat, flat | 67a13be4d61a | 1649d25e1e87ccb444ab53ddc921fe12 |
-| `Core\Arr::reverse` | 0.0 | 0.0 | 0.000 | -100.0% | flat, flat | 67a13be4d61a | 1649d25e1e87ccb444ab53ddc921fe12 |
-| `Core\Arr::shapeAs` | 0.0 | 0.0 | 0.000 | -100.0% | flat | 67a13be4d61a | 1649d25e1e87ccb444ab53ddc921fe12 |
-| `Core\Arr::slice` | 0.0 | 0.0 | 0.000 | -100.0% | flat, flat | 67a13be4d61a | 1649d25e1e87ccb444ab53ddc921fe12 |
-| `Core\Arr::sort` | 0.0 | 0.0 | 0.000 | -100.0% | flat, flat | 67a13be4d61a | 1649d25e1e87ccb444ab53ddc921fe12 |
-| `Core\Arr::sortByKey` | 0.0 | 0.0 | 0.000 | -100.0% | flat, unclear | 67a13be4d61a | 1649d25e1e87ccb444ab53ddc921fe12 |
-| `Core\Arr::sum` | 0.0 | 7199.2 | 0.000 | -100.0% | flat, flat | 67a13be4d61a | 1649d25e1e87ccb444ab53ddc921fe12 |
-| `Core\Arr::underlay` | 0.0 | 0.0 | 0.000 | -100.0% | flat, flat | 67a13be4d61a | 1649d25e1e87ccb444ab53ddc921fe12 |
-| `Core\Arr::unique` | 0.0 | 0.0 | 0.000 | -100.0% | flat, flat | 67a13be4d61a | 1649d25e1e87ccb444ab53ddc921fe12 |
-| `Core\Arr::values` | 0.0 | 0.0 | 0.000 | -100.0% | flat, flat | 67a13be4d61a | 1649d25e1e87ccb444ab53ddc921fe12 |
-| `Core\Arr::withoutFirst` | 0.0 | 0.0 | 0.000 | -100.0% | flat, flat | 67a13be4d61a | 1649d25e1e87ccb444ab53ddc921fe12 |
-| `Core\Arr::withoutLast` | 0.0 | 0.0 | 0.000 | -100.0% | flat, flat | 67a13be4d61a | 1649d25e1e87ccb444ab53ddc921fe12 |
-| `Core\Arr::withoutNull` | 0.0 | 0.0 | 0.000 | -100.0% | flat, flat | 67a13be4d61a | 1649d25e1e87ccb444ab53ddc921fe12 |
-| `Core\Ast::parse` | 12341.4 | 16877.3 | 3153.910 | -22.4% ~ | flat, flat | 65da1401ac98 | dc93371a01b29ff5f060b5a6cad98e7f |
-| `Core\Ast\Node::children` | 1414.7 | 3238.9 | 361.533 | -69.7% ~ | flat, flat | 65da1401ac98 | dc93371a01b29ff5f060b5a6cad98e7f |
-| `Core\Ast\Node::column` | 1602.9 | 2068.4 | 409.625 | -30.1% | flat | 65da1401ac98 | dc93371a01b29ff5f060b5a6cad98e7f |
-| `Core\Ast\Node::kind` | 1499.3 | 1793.6 | 383.146 | -29.7% | flat | 65da1401ac98 | dc93371a01b29ff5f060b5a6cad98e7f |
-| `Core\Ast\Node::line` | 3385.0 | 4335.9 | 865.044 | +100.9% | flat | 65da1401ac98 | dc93371a01b29ff5f060b5a6cad98e7f |
-| `Core\Ast\Node::nodes` | 7589.5 | 17980.5 | 1939.524 | -76.8% ~ | flat, flat | 65da1401ac98 | dc93371a01b29ff5f060b5a6cad98e7f |
-| `Core\Ast\Node::offset` | 824.7 | 1308.2 | 210.746 | -56.3% ~ | flat | 65da1401ac98 | dc93371a01b29ff5f060b5a6cad98e7f |
+| `Core\Arr::intersection` | 0.0 | 0.0 | 0.000 | -100.0% | flat, flat | ecc7e118b919 | 911e020d1c59f82b02b74a3561293ffc |
+| `Core\Arr::isEmpty` | 269.9 | 1570.5 | 71.335 | -99.8% ~ | flat | ecc7e118b919 | 911e020d1c59f82b02b74a3561293ffc |
+| `Core\Arr::isList` | 0.0 | 435.3 | 0.000 | -100.0% | flat, flat | ecc7e118b919 | 911e020d1c59f82b02b74a3561293ffc |
+| `Core\Arr::keyOf` | 143.8 | 1099.9 | 37.990 | -92.8% ~ | flat, flat | ecc7e118b919 | 911e020d1c59f82b02b74a3561293ffc |
+| `Core\Arr::keys` | 0.0 | 3773.4 | 0.000 | -100.0% | flat, flat | ecc7e118b919 | 911e020d1c59f82b02b74a3561293ffc |
+| `Core\Arr::last` | 0.0 | 0.0 | 0.000 | -100.0% | flat | ecc7e118b919 | 911e020d1c59f82b02b74a3561293ffc |
+| `Core\Arr::lastKey` | 246.8 | 1305.8 | 65.219 | -99.5% ~ | flat | ecc7e118b919 | 911e020d1c59f82b02b74a3561293ffc |
+| `Core\Arr::map` | 0.0 | 2410.2 | 0.000 | -100.0% | flat, flat | ecc7e118b919 | 911e020d1c59f82b02b74a3561293ffc |
+| `Core\Arr::mapKeys` | 3099.2 | 5778.1 | 819.065 | -99.1% | flat, flat | ecc7e118b919 | 911e020d1c59f82b02b74a3561293ffc |
+| `Core\Arr::max` | 0.0 | 697.3 | 0.000 | -100.0% | flat, flat | ecc7e118b919 | 911e020d1c59f82b02b74a3561293ffc |
+| `Core\Arr::min` | 807.0 | 1462.1 | 213.283 | -99.6% | flat, flat | ecc7e118b919 | 911e020d1c59f82b02b74a3561293ffc |
+| `Core\Arr::overlay` | 0.0 | 1485.2 | 0.000 | -100.0% | flat, flat | ecc7e118b919 | 911e020d1c59f82b02b74a3561293ffc |
+| `Core\Arr::overlayDeep` | 1777.0 | 4010.5 | 469.615 | -98.7% ~ | flat, flat | ecc7e118b919 | 911e020d1c59f82b02b74a3561293ffc |
+| `Core\Arr::padEnd` | 0.0 | 3016.8 | 0.000 | -100.0% | flat, flat | ecc7e118b919 | 911e020d1c59f82b02b74a3561293ffc |
+| `Core\Arr::padStart` | 0.0 | 1093.8 | 0.000 | -100.0% | flat, flat | ecc7e118b919 | 911e020d1c59f82b02b74a3561293ffc |
+| `Core\Arr::prepend` | 974.2 | 4196.1 | 257.468 | -99.3% ~ | flat, flat | ecc7e118b919 | 911e020d1c59f82b02b74a3561293ffc |
+| `Core\Arr::product` | 0.0 | 210.5 | 0.000 | -100.0% | flat, flat | ecc7e118b919 | 911e020d1c59f82b02b74a3561293ffc |
+| `Core\Arr::range` | 0.0 | 5600.4 | 0.000 |  | flat, flat | ecc7e118b919 | 911e020d1c59f82b02b74a3561293ffc |
+| `Core\Arr::reduce` | 5582.0 | 11832.4 | 1475.225 |  | flat, flat | ecc7e118b919 | 911e020d1c59f82b02b74a3561293ffc |
+| `Core\Arr::replaceRange` | 1478.1 | 3211.7 | 390.640 |  | flat, flat | ecc7e118b919 | 911e020d1c59f82b02b74a3561293ffc |
+| `Core\Arr::reverse` | 0.0 | 634.0 | 0.000 |  | flat, flat | ecc7e118b919 | 911e020d1c59f82b02b74a3561293ffc |
+| `Core\Arr::shapeAs` | 1353.1 | 2280.1 | 357.605 |  | flat | ecc7e118b919 | 911e020d1c59f82b02b74a3561293ffc |
+| `Core\Arr::slice` | 0.0 | 0.0 | 0.000 |  | flat, flat | ecc7e118b919 | 911e020d1c59f82b02b74a3561293ffc |
+| `Core\Arr::sort` | 0.0 | 0.0 | 0.000 |  | flat, flat | ecc7e118b919 | 911e020d1c59f82b02b74a3561293ffc |
+| `Core\Arr::sortByKey` | 0.0 | 0.0 | 0.000 |  | flat, unclear | ecc7e118b919 | 911e020d1c59f82b02b74a3561293ffc |
+| `Core\Arr::sum` | 0.0 | 0.0 | 0.000 |  | flat, flat | ecc7e118b919 | 911e020d1c59f82b02b74a3561293ffc |
+| `Core\Arr::underlay` | 0.0 | 1970.7 | 0.000 |  | flat, flat | ecc7e118b919 | 911e020d1c59f82b02b74a3561293ffc |
+| `Core\Arr::unique` | 73.0 | 1919.9 | 19.305 | -99.4% ~ | flat, flat | ecc7e118b919 | 911e020d1c59f82b02b74a3561293ffc |
+| `Core\Arr::values` | 312.1 | 3384.0 | 82.484 |  | flat, flat | ecc7e118b919 | 911e020d1c59f82b02b74a3561293ffc |
+| `Core\Arr::withoutFirst` | 0.0 | 0.0 | 0.000 |  | flat, flat | ecc7e118b919 | 911e020d1c59f82b02b74a3561293ffc |
+| `Core\Arr::withoutLast` | 0.0 | 0.0 | 0.000 |  | flat, flat | ecc7e118b919 | 911e020d1c59f82b02b74a3561293ffc |
+| `Core\Arr::withoutNull` | 0.0 | 0.0 | 0.000 |  | flat, flat | ecc7e118b919 | 911e020d1c59f82b02b74a3561293ffc |
+| `Core\Ast::parse` | 0.0 | 3009.8 | 0.000 | -100.0% | flat, flat | ecc7e118b919 | 5e8ab841edb972b9638388037cf9413d |
+| `Core\Ast\Node::children` | 0.0 | 97.0 | 0.000 | -100.0% | flat, flat | ecc7e118b919 | 5e8ab841edb972b9638388037cf9413d |
+| `Core\Ast\Node::column` | 137.1 | 368.6 | 36.235 | -91.4% ~ | flat | ecc7e118b919 | 5e8ab841edb972b9638388037cf9413d |
+| `Core\Ast\Node::kind` | 0.0 | 59.2 | 0.000 | -100.0% | flat | ecc7e118b919 | 5e8ab841edb972b9638388037cf9413d |
+| `Core\Ast\Node::line` | 0.0 | 0.0 | 0.000 | -100.0% | flat | ecc7e118b919 | 5e8ab841edb972b9638388037cf9413d |
+| `Core\Ast\Node::nodes` | 0.0 | 1090.6 | 0.000 | -100.0% | flat, flat | ecc7e118b919 | 5e8ab841edb972b9638388037cf9413d |
+| `Core\Ast\Node::offset` | 0.0 | 70.4 | 0.000 | -100.0% | flat | ecc7e118b919 | 5e8ab841edb972b9638388037cf9413d |
 | `Core\Attributes::all` | 365948.4 | 896272.3 | 101058.624 | +3207.1% | flat | 374de41b7aef | 3f4ba16a1bc3b542a23d4c5e2370bc85 |
 | `Core\Attributes::get` | 161107.0 | 492792.6 | 44490.571 | +2220.4% | flat | 374de41b7aef | 3f4ba16a1bc3b542a23d4c5e2370bc85 |
 | `Core\BigInt::abs` | 15102.7 | 16564.8 | 3377.403 |  | flat, flat | 43e6141aecd5 | 32e67d44878e9e1bfd1239b290da6c18 |
@@ -2508,67 +2623,67 @@ a person with a profiler looks first; it is not a verdict.
 | `Core\Budget::memoryHeld` | 0.0 | 0.0 | 0.000 | -100.0% | flat | 374de41b7aef | 090b5bc78c158f5153704bf082f3265e |
 | `Core\Budget::memoryLimit` | 0.0 | 426.9 | 0.000 | -100.0% | flat | 374de41b7aef | 090b5bc78c158f5153704bf082f3265e |
 | `Core\Budget::memoryPeak` | 0.0 | 0.0 | 0.000 | -100.0% | flat | 374de41b7aef | 090b5bc78c158f5153704bf082f3265e |
-| `Core\Bytes::at` | 645.3 | 887.2 | 187.153 | -61.9% | flat | 374de41b7aef | b055f76d654b942de8b5021e03bc8716 |
-| `Core\Bytes::compare` | 3848.6 | 6424.3 | 1116.177 | +101.3% | flat, flat | 374de41b7aef | b055f76d654b942de8b5021e03bc8716 |
-| `Core\Bytes::contains` | 1452.4 | 2248.7 | 421.236 | -28.1% ~ | flat, flat | 374de41b7aef | b055f76d654b942de8b5021e03bc8716 |
-| `Core\Bytes::endsWith` | 7006.6 | 7854.2 | 2032.059 | +2.2% ~ | flat, flat | 374de41b7aef | b055f76d654b942de8b5021e03bc8716 |
-| `Core\Bytes::fill` | 28400.8 | 39869.9 | 8236.766 | +112.3% | flat, flat | 374de41b7aef | b055f76d654b942de8b5021e03bc8716 |
-| `Core\Bytes::indexOf` | 0.0 | 327.9 | 0.000 | -100.0% | flat, flat | 374de41b7aef | b055f76d654b942de8b5021e03bc8716 |
-| `Core\Bytes::join` | 0.0 | 0.0 | 0.000 | -100.0% | flat, flat | 374de41b7aef | b055f76d654b942de8b5021e03bc8716 |
-| `Core\Bytes::length` | 0.0 | 0.0 | 0.000 | -100.0% | flat | 374de41b7aef | b055f76d654b942de8b5021e03bc8716 |
-| `Core\Bytes::pack` | 0.0 | 804.7 | 0.000 | -100.0% | flat, flat | 374de41b7aef | b055f76d654b942de8b5021e03bc8716 |
-| `Core\Bytes::repeat` | 0.0 | 4906.2 | 0.000 | -100.0% | flat, flat | 374de41b7aef | b055f76d654b942de8b5021e03bc8716 |
-| `Core\Bytes::slice` | 0.0 | 26883.2 | 0.000 | -100.0% | flat, flat | 374de41b7aef | b055f76d654b942de8b5021e03bc8716 |
-| `Core\Bytes::startsWith` | 0.0 | 322.7 | 0.000 | -100.0% | flat, flat | 374de41b7aef | b055f76d654b942de8b5021e03bc8716 |
-| `Core\Bytes::unpack` | 0.0 | 3738.7 | 0.000 | -100.0% | flat, flat | 374de41b7aef | b055f76d654b942de8b5021e03bc8716 |
-| `Core\Cache::memory` | 0.0 | 5807.8 | 0.000 | -100.0% | flat, flat | 1635d6a81a49 | 965aee85335e8bd8d25a62f46eb8fc32 |
-| `Core\Cache\SecretEntry::of` | 2548.4 | 4588.3 | 931.702 | -93.6% | flat | 1635d6a81a49 | 965aee85335e8bd8d25a62f46eb8fc32 |
-| `Core\Cache\Store::forget` | 710.4 | 1465.6 | 259.738 | -89.0% ~ | flat, flat | 1635d6a81a49 | 965aee85335e8bd8d25a62f46eb8fc32 |
-| `Core\Cache\Store::get` | 9593.4 | 16762.9 | 3507.306 | -65.2% ~ | flat, flat | 1635d6a81a49 | 965aee85335e8bd8d25a62f46eb8fc32 |
-| `Core\Cache\Store::getSecret` | 141206.6 | 213093.8 | 51624.766 | +581.0% | flat, flat | 1635d6a81a49 | 965aee85335e8bd8d25a62f46eb8fc32 |
-| `Core\Cache\Store::put` | 0.0 | 4302.3 | 0.000 |  | flat, flat | 1635d6a81a49 | 965aee85335e8bd8d25a62f46eb8fc32 |
-| `Core\Cache\Store::putSecret` | 2095.3 | 8580.9 | 766.041 | -89.7% ~ | flat, flat | 1635d6a81a49 | 965aee85335e8bd8d25a62f46eb8fc32 |
+| `Core\Bytes::at` | 35.0 | 915.6 | 11.029 | -94.6% ~ | flat | 16d161e1abc0 | 31b8d6b297558add23b1a5f4552720ff |
+| `Core\Bytes::compare` | 1324.9 | 2077.9 | 417.371 | -65.6% | flat, flat | 16d161e1abc0 | 31b8d6b297558add23b1a5f4552720ff |
+| `Core\Bytes::contains` | 678.1 | 1127.3 | 213.608 | -53.3% ~ | flat, flat | 16d161e1abc0 | 31b8d6b297558add23b1a5f4552720ff |
+| `Core\Bytes::endsWith` | 763.8 | 2790.8 | 240.603 | -89.1% ~ | flat, flat | 16d161e1abc0 | 31b8d6b297558add23b1a5f4552720ff |
+| `Core\Bytes::fill` | 4027.3 | 4516.0 | 1268.695 | -85.8% | flat, flat | 16d161e1abc0 | 31b8d6b297558add23b1a5f4552720ff |
+| `Core\Bytes::indexOf` | 882.0 | 1933.2 | 277.858 |  | flat, flat | 16d161e1abc0 | 31b8d6b297558add23b1a5f4552720ff |
+| `Core\Bytes::join` | 0.0 | 0.0 | 0.000 |  | flat, flat | 16d161e1abc0 | 31b8d6b297558add23b1a5f4552720ff |
+| `Core\Bytes::length` | 109.9 | 400.3 | 34.624 |  | flat | 16d161e1abc0 | 31b8d6b297558add23b1a5f4552720ff |
+| `Core\Bytes::pack` | 4737.9 | 5105.5 | 1492.531 |  | flat, flat | 16d161e1abc0 | 31b8d6b297558add23b1a5f4552720ff |
+| `Core\Bytes::repeat` | 1267.6 | 5123.8 | 399.313 |  | flat, flat | 16d161e1abc0 | 31b8d6b297558add23b1a5f4552720ff |
+| `Core\Bytes::slice` | 3920.7 | 5373.0 | 1235.101 |  | flat, flat | 16d161e1abc0 | 31b8d6b297558add23b1a5f4552720ff |
+| `Core\Bytes::startsWith` | 2068.9 | 2447.6 | 651.759 |  | flat, flat | 16d161e1abc0 | 31b8d6b297558add23b1a5f4552720ff |
+| `Core\Bytes::unpack` | 5758.2 | 9109.0 | 1813.950 |  | flat, flat | 16d161e1abc0 | 31b8d6b297558add23b1a5f4552720ff |
+| `Core\Cache::memory` | 0.0 | 0.0 | 0.000 | -100.0% | flat, flat | ecc7e118b919 | fcab5cf05d058b8493fb2853c2929308 |
+| `Core\Cache\SecretEntry::of` | 1987.1 | 6256.2 | 525.155 | -88.6% ~ | flat | ecc7e118b919 | fcab5cf05d058b8493fb2853c2929308 |
+| `Core\Cache\Store::forget` | 0.0 | 964.5 | 0.000 | -100.0% | flat, flat | ecc7e118b919 | fcab5cf05d058b8493fb2853c2929308 |
+| `Core\Cache\Store::get` | 0.0 | 301.2 | 0.000 | -100.0% | flat, flat | ecc7e118b919 | fcab5cf05d058b8493fb2853c2929308 |
+| `Core\Cache\Store::getSecret` | 12096.9 | 14466.0 | 3196.975 | -61.7% | flat, flat | ecc7e118b919 | fcab5cf05d058b8493fb2853c2929308 |
+| `Core\Cache\Store::put` | 3939.8 | 4741.0 | 1041.226 | -80.9% | flat, flat | ecc7e118b919 | fcab5cf05d058b8493fb2853c2929308 |
+| `Core\Cache\Store::putSecret` | 9012.9 | 10161.7 | 2381.937 | -73.4% | flat, flat | ecc7e118b919 | fcab5cf05d058b8493fb2853c2929308 |
 | `Core\Cap::has` | 0.0 | 902.1 | 0.000 |  | flat | 374de41b7aef | 4f742c677139b744dbad5bf81ab0f3eb |
-| `Core\Cldr::ordinalCategory` | 0.0 | 852.5 | 0.000 |  | flat | d37ff0666c71 | dbea6584c361485210c66b270ebef863 |
-| `Core\Cldr::pluralCategory` | 129.8 | 305.8 | 31.525 | -43.2% ~ | flat | d37ff0666c71 | dbea6584c361485210c66b270ebef863 |
-| `Core\Cli::arguments` | 854016.0 | 858320.3 | 227834.814 |  | flat | 15135fb510fa | fbc672774a02bd16547f30ee1acb776e |
-| `Core\Cli::ask` | 850724.2 | 858282.8 | 226956.627 | +17695.8% | flat, flat | 15135fb510fa | fbc672774a02bd16547f30ee1acb776e |
-| `Core\Cli::askSecret` | 7747.3 | 859044.5 | 2066.819 |  | flat, flat | 15135fb510fa | fbc672774a02bd16547f30ee1acb776e |
-| `Core\Cli::colorDepth` | 497.6 | 106717.2 | 132.752 | -86.6% ~ | flat | 15135fb510fa | fbc672774a02bd16547f30ee1acb776e |
-| `Core\Cli::confirm` | 4845.3 | 15712.1 | 1292.635 | -84.5% ~ | flat, flat | 15135fb510fa | fbc672774a02bd16547f30ee1acb776e |
-| `Core\Cli::displayWidth` | 584.6 | 2661.4 | 155.965 | -34.8% ~ | flat, flat | 15135fb510fa | fbc672774a02bd16547f30ee1acb776e |
-| `Core\Cli::escape` | 10429.7 | 862877.3 | 2782.437 | -48.8% ~ | flat, flat | 15135fb510fa | fbc672774a02bd16547f30ee1acb776e |
-| `Core\Cli::height` | 370.9 | 53650.6 | 98.961 | +166.7% ~ | flat | 15135fb510fa | fbc672774a02bd16547f30ee1acb776e |
-| `Core\Cli::isTty` | 5669.9 | 14706.6 | 1512.625 | +152.9% ~ | flat | 15135fb510fa | fbc672774a02bd16547f30ee1acb776e |
+| `Core\Cldr::ordinalCategory` | 878.0 | 3613.4 | 345.945 |  | flat | b2a68735d79d | c696c6bbdb626b907ac4074b4c25d6b8 |
+| `Core\Cldr::pluralCategory` | 10474.8 | 16706.8 | 4127.107 | +7967.8% | flat | b2a68735d79d | c696c6bbdb626b907ac4074b4c25d6b8 |
+| `Core\Cli::arguments` | 0.0 | 3255.1 | 0.000 | -100.0% | flat | ecc7e118b919 | c227b30c85e3c165fd69d8c735db76fe |
+| `Core\Cli::ask` | 4753.9 | 8770.3 | 1256.368 | -99.4% | flat, flat | ecc7e118b919 | c227b30c85e3c165fd69d8c735db76fe |
+| `Core\Cli::askSecret` | 5349.2 | 10404.3 | 1413.697 | -31.0% ~ | flat, flat | ecc7e118b919 | c227b30c85e3c165fd69d8c735db76fe |
+| `Core\Cli::colorDepth` | 4121.7 | 7203.1 | 1089.295 | +728.3% | flat | ecc7e118b919 | c227b30c85e3c165fd69d8c735db76fe |
+| `Core\Cli::confirm` | 21145.3 | 45419.5 | 5588.306 | +336.4% | flat, flat | ecc7e118b919 | c227b30c85e3c165fd69d8c735db76fe |
+| `Core\Cli::displayWidth` | 1341.7 | 2127.1 | 354.592 | +129.5% | flat, flat | ecc7e118b919 | c227b30c85e3c165fd69d8c735db76fe |
+| `Core\Cli::escape` | 5053.1 | 8460.5 | 1335.445 | -51.6% ~ | flat, flat | ecc7e118b919 | c227b30c85e3c165fd69d8c735db76fe |
+| `Core\Cli::height` | 2177.7 | 3846.8 | 575.515 | +487.1% | flat | ecc7e118b919 | c227b30c85e3c165fd69d8c735db76fe |
+| `Core\Cli::isTty` | 71362.5 | 102257.4 | 18859.759 | +1158.6% | flat | ecc7e118b919 | c227b30c85e3c165fd69d8c735db76fe |
 | `Core\Cli::live` | 0.0 | 9036.3 | 0.000 | -100.0% | flat | 374de41b7aef | 15051dd805c047063c16f4b0579fa431 |
 | `Core\Cli::multiSelect` | 8628.5 | 11889.5 | 3076.120 |  | flat, flat | 374de41b7aef | 15051dd805c047063c16f4b0579fa431 |
 | `Core\Cli::progress` | 9021.1 | 13417.6 | 3216.076 |  | flat | 374de41b7aef | 15051dd805c047063c16f4b0579fa431 |
 | `Core\Cli::secret` | 0.0 | 6578.1 | 0.000 |  | flat, flat | 374de41b7aef | 15051dd805c047063c16f4b0579fa431 |
-| `Core\Cli::select` | 6689.8 | 853763.3 | 1784.720 |  | flat, flat | 15135fb510fa | fbc672774a02bd16547f30ee1acb776e |
-| `Core\Cli::selectMany` | 8409.4 | 13303.1 | 2243.457 |  | flat, flat | 15135fb510fa | fbc672774a02bd16547f30ee1acb776e |
-| `Core\Cli::showLive` | 8974.2 | 11382.0 | 2394.147 |  | flat | 15135fb510fa | fbc672774a02bd16547f30ee1acb776e |
-| `Core\Cli::showProgress` | 8712.5 | 11262.9 | 2324.325 |  | flat | 15135fb510fa | fbc672774a02bd16547f30ee1acb776e |
-| `Core\Cli::width` | 944.5 | 2323.4 | 251.982 |  | flat | 15135fb510fa | fbc672774a02bd16547f30ee1acb776e |
-| `Core\Cli::write` | 5260.2 | 8565.2 | 1403.307 | +580.4% | flat, flat | 15135fb510fa | fbc672774a02bd16547f30ee1acb776e |
-| `Core\Cli\Color::index` | 1841.0 | 4720.3 | 491.147 |  | flat | 15135fb510fa | fbc672774a02bd16547f30ee1acb776e |
-| `Core\Cli\Color::rgb` | 6515.2 | 14164.1 | 1738.137 | -6.5% ~ | flat | 15135fb510fa | fbc672774a02bd16547f30ee1acb776e |
-| `Core\Cli\Live::set` | 4572.7 | 9824.2 | 1219.895 | -74.0% ~ | flat, flat | 15135fb510fa | fbc672774a02bd16547f30ee1acb776e |
-| `Core\Cli\Progress::advance` | 8448.0 | 15277.7 | 2253.774 | +15.4% ~ | flat | 15135fb510fa | fbc672774a02bd16547f30ee1acb776e |
-| `Core\Cli\Style::of` | 16680.1 | 24064.1 | 4449.919 | +258.6% | flat | 15135fb510fa | fbc672774a02bd16547f30ee1acb776e |
-| `Core\Cli\Text::plain` | 4693.0 | 7866.0 | 1251.993 |  | flat, flat | 15135fb510fa | fbc672774a02bd16547f30ee1acb776e |
-| `Core\Cli\Text::styled` | 8988.7 | 16924.2 | 2398.002 |  | flat, flat | 15135fb510fa | fbc672774a02bd16547f30ee1acb776e |
-| `Core\Cli\Text::text` | 14530.1 | 26623.4 | 3876.341 | -61.6% ~ | flat, flat | 15135fb510fa | fbc672774a02bd16547f30ee1acb776e |
-| `Core\Command::completions` | 12666.0 | 20069.1 | 3626.114 |  | flat, flat | 2d46da4a1233 | 4e2dd4b44fa96763ced80f2ea97c7756 |
-| `Core\Command::help` | 4733.2 | 10316.0 | 1355.054 | +34.2% ~ | flat, flat | 2d46da4a1233 | 4e2dd4b44fa96763ced80f2ea97c7756 |
-| `Core\Command::run` | 6932.8 | 8878.5 | 1984.773 |  | flat, flat | 2d46da4a1233 | 4e2dd4b44fa96763ced80f2ea97c7756 |
-| `Core\Compress::compress` | 43426.6 | 45925.0 | 5907.854 |  | flat, flat | 374de41b7aef | 2601cd9112bb9c048ddabfbb67430803 |
-| `Core\Compress::compressor` | 25682.8 | 40396.1 | 3493.951 |  | flat, flat | 374de41b7aef | 2601cd9112bb9c048ddabfbb67430803 |
-| `Core\Compress::decompress` | 12238.7 | 17689.8 | 1664.978 |  | flat, unclear | 374de41b7aef | 2601cd9112bb9c048ddabfbb67430803 |
-| `Core\Compress::decompressor` | 0.0 | 1644.9 | 0.000 |  | flat, unclear | 374de41b7aef | 2601cd9112bb9c048ddabfbb67430803 |
-| `Core\Compress\Compressor::add` | 0.0 | 0.0 | 0.000 |  | flat, flat | 374de41b7aef | 2601cd9112bb9c048ddabfbb67430803 |
-| `Core\Compress\Compressor::finish` | 4140.6 | 22295.3 | 563.301 | -21.5% ~ | flat, flat | 374de41b7aef | 2601cd9112bb9c048ddabfbb67430803 |
-| `Core\Compress\Decompressor::add` | 0.0 | 0.0 | 0.000 |  | flat, flat | 374de41b7aef | 2601cd9112bb9c048ddabfbb67430803 |
-| `Core\Compress\Decompressor::finish` | 0.0 | 0.0 | 0.000 | -100.0% | flat, unclear | 374de41b7aef | 2601cd9112bb9c048ddabfbb67430803 |
+| `Core\Cli::select` | 157980.9 | 165383.2 | 41751.353 | +2261.5% | flat, flat | ecc7e118b919 | c227b30c85e3c165fd69d8c735db76fe |
+| `Core\Cli::selectMany` | 26716.8 | 45294.9 | 7060.744 | +217.7% | flat, flat | ecc7e118b919 | c227b30c85e3c165fd69d8c735db76fe |
+| `Core\Cli::showLive` | 28744.5 | 51670.7 | 7596.636 | +220.3% | flat | ecc7e118b919 | c227b30c85e3c165fd69d8c735db76fe |
+| `Core\Cli::showProgress` | 4427.3 | 10499.2 | 1170.063 | -49.2% ~ | flat | ecc7e118b919 | c227b30c85e3c165fd69d8c735db76fe |
+| `Core\Cli::width` | 5676.6 | 7432.4 | 1500.208 | +501.0% | flat | ecc7e118b919 | c227b30c85e3c165fd69d8c735db76fe |
+| `Core\Cli::write` | 2446.9 | 6106.2 | 646.663 | -53.5% ~ | flat, flat | ecc7e118b919 | c227b30c85e3c165fd69d8c735db76fe |
+| `Core\Cli\Color::index` | 0.0 | 1287.9 | 0.000 | -100.0% | flat | ecc7e118b919 | c227b30c85e3c165fd69d8c735db76fe |
+| `Core\Cli\Color::rgb` | 0.0 | 321.1 | 0.000 | -100.0% | flat | ecc7e118b919 | c227b30c85e3c165fd69d8c735db76fe |
+| `Core\Cli\Live::set` | 0.0 | 2931.2 | 0.000 | -100.0% | flat, flat | ecc7e118b919 | c227b30c85e3c165fd69d8c735db76fe |
+| `Core\Cli\Progress::advance` | 0.0 | 0.0 | 0.000 | -100.0% | flat | ecc7e118b919 | c227b30c85e3c165fd69d8c735db76fe |
+| `Core\Cli\Style::of` | 0.0 | 0.0 | 0.000 | -100.0% | flat | ecc7e118b919 | c227b30c85e3c165fd69d8c735db76fe |
+| `Core\Cli\Text::plain` | 0.0 | 1554.7 | 0.000 | -100.0% | flat, flat | ecc7e118b919 | c227b30c85e3c165fd69d8c735db76fe |
+| `Core\Cli\Text::styled` | 2609.8 | 7619.5 | 689.712 | -71.0% ~ | flat, flat | ecc7e118b919 | c227b30c85e3c165fd69d8c735db76fe |
+| `Core\Cli\Text::text` | 5719.9 | 10268.8 | 1511.667 | -60.6% ~ | flat, flat | ecc7e118b919 | c227b30c85e3c165fd69d8c735db76fe |
+| `Core\Command::completions` | 2066.0 | 6673.0 | 546.009 | -83.7% ~ | flat, flat | ecc7e118b919 | 0eec62eef0c88b1f0dc9dffec71fa4e7 |
+| `Core\Command::help` | 3580.1 | 4114.5 | 946.147 | -24.4% | flat, flat | ecc7e118b919 | 0eec62eef0c88b1f0dc9dffec71fa4e7 |
+| `Core\Command::run` | 53.5 | 3203.5 | 14.143 | -99.2% ~ | flat, flat | ecc7e118b919 | 0eec62eef0c88b1f0dc9dffec71fa4e7 |
+| `Core\Compress::compress` | 10150.0 | 14508.6 | 2682.453 | -76.6% | flat, flat | ecc7e118b919 | a6015997b7c6d3dec5a6f40fb030dd34 |
+| `Core\Compress::compressor` | 18451.6 | 29114.1 | 4876.399 | -28.2% ~ | flat, flat | ecc7e118b919 | a6015997b7c6d3dec5a6f40fb030dd34 |
+| `Core\Compress::decompress` | 3493.4 | 7502.7 | 923.229 | -71.5% ~ | flat, unclear | ecc7e118b919 | a6015997b7c6d3dec5a6f40fb030dd34 |
+| `Core\Compress::decompressor` | 13880.5 | 22357.0 | 3668.345 |  | flat, unclear | ecc7e118b919 | a6015997b7c6d3dec5a6f40fb030dd34 |
+| `Core\Compress\Compressor::add` | 4369.5 | 7106.2 | 1154.784 |  | flat, flat | ecc7e118b919 | a6015997b7c6d3dec5a6f40fb030dd34 |
+| `Core\Compress\Compressor::finish` | 25904.7 | 31346.1 | 6846.119 | +525.6% | flat, flat | ecc7e118b919 | a6015997b7c6d3dec5a6f40fb030dd34 |
+| `Core\Compress\Decompressor::add` | 6435.5 | 10509.0 | 1700.793 |  | flat, flat | ecc7e118b919 | a6015997b7c6d3dec5a6f40fb030dd34 |
+| `Core\Compress\Decompressor::finish` | 6641.8 | 9846.1 | 1755.301 |  | flat, unclear | ecc7e118b919 | a6015997b7c6d3dec5a6f40fb030dd34 |
 | `Core\Config::all` | 47670.7 | 67459.4 | 16994.903 | +80.5% | flat | 374de41b7aef | 4224f7d44a262b41b95bcde370e9495e |
 | `Core\Config::get` | 0.0 | 0.0 | 0.000 |  | flat | 374de41b7aef | 4224f7d44a262b41b95bcde370e9495e |
 | `Core\Config::restore` | 3809.8 | 11150.8 | 1358.205 |  | flat | 374de41b7aef | 4224f7d44a262b41b95bcde370e9495e |
@@ -2593,83 +2708,86 @@ a person with a profiler looks first; it is not a verdict.
 | `Core\Csrf::issue` | 11203.9 | 13624.2 | 2300.550 | +16.6% ~ | flat, flat | 374de41b7aef | cea217936dd61b71109f52a5184c92f7 |
 | `Core\Csrf::token` | 32966.0 | 36432.8 | 6769.064 | +2.3% ~ | flat | 374de41b7aef | cea217936dd61b71109f52a5184c92f7 |
 | `Core\Csrf::verify` | 8944.1 | 11412.5 | 1836.542 | -18.8% ~ | flat, flat | 374de41b7aef | cea217936dd61b71109f52a5184c92f7 |
-| `Core\Csv::format` | 6334.0 | 10362.9 | 1959.409 | -98.9% | flat, flat | 374de41b7aef | 499c4a7cb202e72142b12160aa6d18f5 |
-| `Core\Csv::parse` | 6118.8 | 8092.2 | 1892.826 | -71.5% | flat, flat | 374de41b7aef | 499c4a7cb202e72142b12160aa6d18f5 |
-| `Core\Csv::rows` | 97424.6 | 105223.0 | 30138.158 | -7.0% ~ | flat, flat | 374de41b7aef | 499c4a7cb202e72142b12160aa6d18f5 |
-| `Core\Db::connect` | 23007.4 | 28835.9 | 6011.633 | -9.4% ~ | flat | bba7fb6c9279 | 44ab8a4437e5c5375e09fa5f16e0090a |
-| `Core\Db::inList` | 55725.0 | 787309.8 | 14560.443 |  | flat | bba7fb6c9279 | 44ab8a4437e5c5375e09fa5f16e0090a |
-| `Core\Db::open` | 34827.7 | 70278.1 | 9100.175 | -5.9% ~ | flat | bba7fb6c9279 | 44ab8a4437e5c5375e09fa5f16e0090a |
-| `Core\Db::quoteIdentifier` | 1444.1 | 12790.2 | 377.341 | -93.1% ~ | flat, flat | bba7fb6c9279 | 44ab8a4437e5c5375e09fa5f16e0090a |
-| `Core\Db\Column::isNullable` | 2436.6 | 3083.3 | 636.667 |  | flat | bba7fb6c9279 | 44ab8a4437e5c5375e09fa5f16e0090a |
-| `Core\Db\Column::name` | 5185.8 | 6080.9 | 1355.014 | +10.7% ~ | flat | bba7fb6c9279 | 44ab8a4437e5c5375e09fa5f16e0090a |
+| `Core\Csv::format` | 1888.7 | 5526.6 | 499.140 | -70.2% ~ | flat, flat | ecc7e118b919 | c821d9449f5c203ced9955b8c732284a |
+| `Core\Csv::parse` | 2311.3 | 3256.2 | 610.840 | -62.2% | flat, flat | ecc7e118b919 | c821d9449f5c203ced9955b8c732284a |
+| `Core\Csv::rows` | 99777.7 | 101696.9 | 26369.368 | +2.4% | flat, flat | ecc7e118b919 | c821d9449f5c203ced9955b8c732284a |
+| `Core\Db::connect` | 0.0 | 32427.0 | 0.000 | -100.0% | flat | 55e16702a76a | f788275ed0053a656bbd3dcfaa87d792 |
+| `Core\Db::inList` | 0.0 | 0.0 | 0.000 | -100.0% | flat | 55e16702a76a | f788275ed0053a656bbd3dcfaa87d792 |
+| `Core\Db::open` | 0.0 | 0.0 | 0.000 | -100.0% | flat | 55e16702a76a | f788275ed0053a656bbd3dcfaa87d792 |
+| `Core\Db::quoteIdentifier` | 2542.2 | 34177.0 | 648.765 | -76.0% ~ | flat, flat | 55e16702a76a | f788275ed0053a656bbd3dcfaa87d792 |
+| `Core\Db::statementCount` | 2704.0 | 4242.8 | 690.048 | +29.1% ~ | flat | 55e16702a76a | f788275ed0053a656bbd3dcfaa87d792 |
+| `Core\Db\Column::isNullable` | 5503.4 | 9987.9 | 2000.061 | +309.6% | flat | 55e16702a76a | f788275ed0053a656bbd3dcfaa87d792 |
+| `Core\Db\Column::name` | 5808.8 | 7730.1 | 2111.059 | -23.9% ~ | flat | 55e16702a76a | f788275ed0053a656bbd3dcfaa87d792 |
 | `Core\Db\Column::nullable` | 2753.9 | 3271.1 | 812.841 | -46.7% | flat | 374de41b7aef | 36775a855de58d13df018bf91fcc1a09 |
-| `Core\Db\Column::type` | 4652.7 | 5398.1 | 1215.718 | +8.9% ~ | flat | bba7fb6c9279 | 44ab8a4437e5c5375e09fa5f16e0090a |
-| `Core\Db\Connection::close` | 1129.2 | 2501.5 | 295.062 | -53.6% ~ | flat | bba7fb6c9279 | 44ab8a4437e5c5375e09fa5f16e0090a |
-| `Core\Db\Connection::driver` | 1245.6 | 1597.2 | 325.453 | -26.4% ~ | flat | bba7fb6c9279 | 44ab8a4437e5c5375e09fa5f16e0090a |
-| `Core\Db\Connection::execute` | 33647.3 | 38939.1 | 8791.729 | -38.7% | flat, flat | bba7fb6c9279 | 44ab8a4437e5c5375e09fa5f16e0090a |
-| `Core\Db\Connection::executeMany` | 50541.4 | 56094.9 | 13206.016 | -46.3% | flat, flat | bba7fb6c9279 | 44ab8a4437e5c5375e09fa5f16e0090a |
-| `Core\Db\Connection::isOpen` | 4294.0 | 4930.9 | 1121.995 | +5.5% ~ | flat | bba7fb6c9279 | 44ab8a4437e5c5375e09fa5f16e0090a |
-| `Core\Db\Connection::query` | 62462.9 | 73544.5 | 16320.994 | -2.3% ~ | flat, flat | bba7fb6c9279 | 44ab8a4437e5c5375e09fa5f16e0090a |
-| `Core\Db\Connection::queryAs` | 47398.8 | 53949.6 | 12384.889 | -20.0% | flat, flat | bba7fb6c9279 | 44ab8a4437e5c5375e09fa5f16e0090a |
-| `Core\Db\Connection::queryEach` | 157492.6 | 159002.3 | 41151.399 |  | flat, flat | bba7fb6c9279 | 44ab8a4437e5c5375e09fa5f16e0090a |
-| `Core\Db\Connection::queryEachAs` | 147882.0 | 153136.3 | 38640.249 |  | flat, flat | bba7fb6c9279 | 44ab8a4437e5c5375e09fa5f16e0090a |
-| `Core\Db\Connection::runTransaction` | 62446.5 | 70484.0 | 16316.707 |  | flat | bba7fb6c9279 | 44ab8a4437e5c5375e09fa5f16e0090a |
-| `Core\Db\Connection::serverVersion` | 10223.4 | 12682.4 | 2671.293 | -25.7% | flat | bba7fb6c9279 | 44ab8a4437e5c5375e09fa5f16e0090a |
+| `Core\Db\Column::type` | 1534.5 | 2267.2 | 557.666 | -73.1% | flat | 55e16702a76a | f788275ed0053a656bbd3dcfaa87d792 |
+| `Core\Db\Connection::close` | 1241.8 | 1743.6 | 294.807 |  | flat | 55e16702a76a | f788275ed0053a656bbd3dcfaa87d792 |
+| `Core\Db\Connection::driver` | 1399.4 | 2028.5 | 332.201 | +2818.4% | flat | 55e16702a76a | f788275ed0053a656bbd3dcfaa87d792 |
+| `Core\Db\Connection::execute` | 23778.9 | 31357.8 | 5644.978 | +44.7% | flat, flat | 55e16702a76a | f788275ed0053a656bbd3dcfaa87d792 |
+| `Core\Db\Connection::executeMany` | 27904.7 | 32088.7 | 6624.415 | +4.4% ~ | flat, flat | 55e16702a76a | f788275ed0053a656bbd3dcfaa87d792 |
+| `Core\Db\Connection::isOpen` | 3147.4 | 4002.4 | 747.166 | +217.6% | flat | 55e16702a76a | f788275ed0053a656bbd3dcfaa87d792 |
+| `Core\Db\Connection::query` | 33603.1 | 36369.1 | 7977.192 | +86.3% | flat, flat | 55e16702a76a | f788275ed0053a656bbd3dcfaa87d792 |
+| `Core\Db\Connection::queryAs` | 36851.6 | 44974.2 | 8748.353 | +86.4% | flat, flat | 55e16702a76a | f788275ed0053a656bbd3dcfaa87d792 |
+| `Core\Db\Connection::queryEach` | 142125.4 | 148307.4 | 33739.766 | +23.8% | flat, flat | 55e16702a76a | f788275ed0053a656bbd3dcfaa87d792 |
+| `Core\Db\Connection::queryEachAs` | 129710.5 | 137734.4 | 30792.552 | +29.4% | flat, flat | 55e16702a76a | f788275ed0053a656bbd3dcfaa87d792 |
+| `Core\Db\Connection::runTransaction` | 44580.1 | 50984.4 | 10583.059 | +81.2% | flat | 55e16702a76a | f788275ed0053a656bbd3dcfaa87d792 |
+| `Core\Db\Connection::serverVersion` | 11295.3 | 13363.3 | 2681.444 |  | flat | 55e16702a76a | f788275ed0053a656bbd3dcfaa87d792 |
 | `Core\Db\Connection::stream` | 214210.5 | 236885.5 | 52585.071 | +34.7% | flat, flat | 374de41b7aef | 36775a855de58d13df018bf91fcc1a09 |
 | `Core\Db\Connection::streamAs` | 233430.1 | 325713.3 | 57303.142 | +31.4% ~ | flat, flat | 374de41b7aef | 36775a855de58d13df018bf91fcc1a09 |
 | `Core\Db\Connection::transaction` | 72068.8 | 73580.5 | 21271.768 | +8.1% | flat | 374de41b7aef | 36775a855de58d13df018bf91fcc1a09 |
-| `Core\Db\Plan::steps` | 4195.8 | 9136.6 | 1096.325 | -35.1% ~ | flat | bba7fb6c9279 | 44ab8a4437e5c5375e09fa5f16e0090a |
-| `Core\Db\Plan\Step::grade` | 1977.8 | 2611.8 | 516.777 | -20.8% ~ | flat | bba7fb6c9279 | 44ab8a4437e5c5375e09fa5f16e0090a |
-| `Core\Db\Plan\Step::isRefused` | 6542.2 | 7956.4 | 1709.415 | +15.6% ~ | flat | bba7fb6c9279 | 44ab8a4437e5c5375e09fa5f16e0090a |
-| `Core\Db\Plan\Step::reason` | 3025.3 | 4023.1 | 790.482 | +27.5% ~ | flat | bba7fb6c9279 | 44ab8a4437e5c5375e09fa5f16e0090a |
-| `Core\Db\Plan\Step::sql` | 1550.6 | 2223.9 | 405.154 | -50.6% | flat | bba7fb6c9279 | 44ab8a4437e5c5375e09fa5f16e0090a |
-| `Core\Db\Row::bool` | 1758.6 | 2628.8 | 459.518 | -64.3% | flat | bba7fb6c9279 | 44ab8a4437e5c5375e09fa5f16e0090a |
-| `Core\Db\Row::bytes` | 1827.4 | 2958.4 | 477.494 | -52.7% ~ | flat | bba7fb6c9279 | 44ab8a4437e5c5375e09fa5f16e0090a |
-| `Core\Db\Row::date` | 1627.8 | 2040.2 | 425.325 | -71.0% | flat | bba7fb6c9279 | 44ab8a4437e5c5375e09fa5f16e0090a |
-| `Core\Db\Row::decimal` | 2204.5 | 2467.6 | 576.014 | -70.8% | flat | bba7fb6c9279 | 44ab8a4437e5c5375e09fa5f16e0090a |
-| `Core\Db\Row::float` | 1948.5 | 2168.3 | 509.122 | -69.4% | flat | bba7fb6c9279 | 44ab8a4437e5c5375e09fa5f16e0090a |
-| `Core\Db\Row::get` | 1416.9 | 1917.2 | 370.235 | -79.8% | flat | bba7fb6c9279 | 44ab8a4437e5c5375e09fa5f16e0090a |
-| `Core\Db\Row::has` | 3110.1 | 5205.8 | 812.630 | -61.3% ~ | flat | bba7fb6c9279 | 44ab8a4437e5c5375e09fa5f16e0090a |
-| `Core\Db\Row::int` | 1695.6 | 1993.6 | 443.046 | -72.5% | flat | bba7fb6c9279 | 44ab8a4437e5c5375e09fa5f16e0090a |
-| `Core\Db\Row::string` | 1970.2 | 2392.0 | 514.787 | -66.7% | flat | bba7fb6c9279 | 44ab8a4437e5c5375e09fa5f16e0090a |
-| `Core\Db\Row::time` | 1460.4 | 2054.3 | 381.577 | -75.3% | flat | bba7fb6c9279 | 44ab8a4437e5c5375e09fa5f16e0090a |
-| `Core\Db\Row::toArray` | 2071.1 | 2510.7 | 541.158 | -61.3% | flat, flat | bba7fb6c9279 | 44ab8a4437e5c5375e09fa5f16e0090a |
-| `Core\Db\Row::uint` | 1590.6 | 2123.3 | 415.616 | -72.1% | flat | bba7fb6c9279 | 44ab8a4437e5c5375e09fa5f16e0090a |
-| `Core\Db\Row::uuid` | 1870.7 | 2444.0 | 488.785 | -29.1% ~ | flat | bba7fb6c9279 | 44ab8a4437e5c5375e09fa5f16e0090a |
-| `Core\Db\Rows::all` | 13291.0 | 16074.6 | 3472.823 | -67.3% | flat, flat | bba7fb6c9279 | 44ab8a4437e5c5375e09fa5f16e0090a |
-| `Core\Db\Rows::column` | 12672.3 | 18135.5 | 3311.149 | -69.7% | flat, flat | bba7fb6c9279 | 44ab8a4437e5c5375e09fa5f16e0090a |
-| `Core\Db\Rows::columns` | 1488.8 | 1570.6 | 389.002 | -33.3% | flat | bba7fb6c9279 | 44ab8a4437e5c5375e09fa5f16e0090a |
-| `Core\Db\Rows::count` | 2920.8 | 4487.6 | 763.179 | -31.5% ~ | flat | bba7fb6c9279 | 44ab8a4437e5c5375e09fa5f16e0090a |
-| `Core\Db\Rows::first` | 26571.5 | 32788.3 | 6942.891 | +25.5% | flat | bba7fb6c9279 | 44ab8a4437e5c5375e09fa5f16e0090a |
-| `Core\Db\Rows::value` | 3565.6 | 4546.7 | 931.666 | -21.1% ~ | flat | bba7fb6c9279 | 44ab8a4437e5c5375e09fa5f16e0090a |
-| `Core\Db\Schema::applyIncludingRisky` | 89898.4 | 97751.2 | 23489.656 | +1.4% ~ | flat, flat | bba7fb6c9279 | 44ab8a4437e5c5375e09fa5f16e0090a |
-| `Core\Db\Schema::applySafe` | 95318.4 | 101374.2 | 24905.833 | -46.9% | flat, flat | bba7fb6c9279 | 44ab8a4437e5c5375e09fa5f16e0090a |
-| `Core\Db\Schema::fromArray` | 7234.4 | 12546.1 | 1890.277 | -89.8% | flat, flat | bba7fb6c9279 | 44ab8a4437e5c5375e09fa5f16e0090a |
-| `Core\Db\Schema::planAgainst` | 80264.8 | 88127.0 | 20972.484 | -37.3% | flat, flat | bba7fb6c9279 | 44ab8a4437e5c5375e09fa5f16e0090a |
-| `Core\Db\Schema::toArray` | 287.3 | 451.5 | 75.070 | -94.4% | flat | bba7fb6c9279 | 44ab8a4437e5c5375e09fa5f16e0090a |
-| `Core\Db\Transaction::execute` | 35162.5 | 36829.3 | 9187.646 | -60.9% | flat, flat | bba7fb6c9279 | 44ab8a4437e5c5375e09fa5f16e0090a |
-| `Core\Db\Transaction::executeMany` | 42587.9 | 47602.7 | 11127.834 | -61.5% | flat, flat | bba7fb6c9279 | 44ab8a4437e5c5375e09fa5f16e0090a |
-| `Core\Db\Transaction::query` | 73009.0 | 75775.4 | 19076.593 | -24.1% | flat, flat | bba7fb6c9279 | 44ab8a4437e5c5375e09fa5f16e0090a |
-| `Core\Db\Transaction::queryAs` | 55554.3 | 61662.5 | 14515.840 | -49.9% | flat, flat | bba7fb6c9279 | 44ab8a4437e5c5375e09fa5f16e0090a |
-| `Core\Db\Transaction::queryEach` | 166945.7 | 328796.1 | 43621.416 |  | flat, flat | bba7fb6c9279 | 44ab8a4437e5c5375e09fa5f16e0090a |
-| `Core\Db\Transaction::queryEachAs` | 178784.8 | 198034.8 | 46714.857 |  | flat, flat | bba7fb6c9279 | 44ab8a4437e5c5375e09fa5f16e0090a |
-| `Core\Db\Transaction::rollBack` | 70944.5 | 73025.8 | 18537.170 | -30.2% | flat | bba7fb6c9279 | 44ab8a4437e5c5375e09fa5f16e0090a |
-| `Core\Db\Transaction::runTransaction` | 78655.7 | 132771.3 | 20552.020 |  | flat | bba7fb6c9279 | 44ab8a4437e5c5375e09fa5f16e0090a |
+| `Core\Db\Plan::steps` | 2898.9 | 3282.6 | 802.949 |  | flat | 55e16702a76a | f788275ed0053a656bbd3dcfaa87d792 |
+| `Core\Db\Plan\Step::grade` | 1447.8 | 1924.8 | 380.963 |  | flat | 55e16702a76a | f788275ed0053a656bbd3dcfaa87d792 |
+| `Core\Db\Plan\Step::isRefused` | 4945.8 | 6521.5 | 1301.441 |  | flat | 55e16702a76a | f788275ed0053a656bbd3dcfaa87d792 |
+| `Core\Db\Plan\Step::reason` | 1149.0 | 2577.6 | 302.355 |  | flat | 55e16702a76a | f788275ed0053a656bbd3dcfaa87d792 |
+| `Core\Db\Plan\Step::sql` | 1354.9 | 2174.5 | 356.525 |  | flat | 55e16702a76a | f788275ed0053a656bbd3dcfaa87d792 |
+| `Core\Db\Row::bool` | 1962.5 | 2735.1 | 496.088 |  | flat | 55e16702a76a | f788275ed0053a656bbd3dcfaa87d792 |
+| `Core\Db\Row::bytes` | 2198.4 | 2459.7 | 555.717 |  | flat | 55e16702a76a | f788275ed0053a656bbd3dcfaa87d792 |
+| `Core\Db\Row::date` | 2277.0 | 3106.6 | 575.577 |  | flat | 55e16702a76a | f788275ed0053a656bbd3dcfaa87d792 |
+| `Core\Db\Row::decimal` | 2103.6 | 2786.7 | 531.747 |  | flat | 55e16702a76a | f788275ed0053a656bbd3dcfaa87d792 |
+| `Core\Db\Row::float` | 1807.1 | 3326.8 | 456.800 |  | flat | 55e16702a76a | f788275ed0053a656bbd3dcfaa87d792 |
+| `Core\Db\Row::get` | 3083.8 | 3497.3 | 779.532 |  | flat | 55e16702a76a | f788275ed0053a656bbd3dcfaa87d792 |
+| `Core\Db\Row::has` | 5078.3 | 6787.0 | 1283.717 |  | flat | 55e16702a76a | f788275ed0053a656bbd3dcfaa87d792 |
+| `Core\Db\Row::instant` | 3186.6 | 4217.9 | 805.526 | +110.6% | flat | 55e16702a76a | f788275ed0053a656bbd3dcfaa87d792 |
+| `Core\Db\Row::int` | 2989.2 | 3266.6 | 755.624 |  | flat | 55e16702a76a | f788275ed0053a656bbd3dcfaa87d792 |
+| `Core\Db\Row::string` | 1826.2 | 2699.0 | 461.639 |  | flat | 55e16702a76a | f788275ed0053a656bbd3dcfaa87d792 |
+| `Core\Db\Row::time` | 2088.0 | 3145.2 | 527.809 |  | flat | 55e16702a76a | f788275ed0053a656bbd3dcfaa87d792 |
+| `Core\Db\Row::toArray` | 3080.1 | 3633.8 | 778.606 |  | flat, flat | 55e16702a76a | f788275ed0053a656bbd3dcfaa87d792 |
+| `Core\Db\Row::uint` | 3586.8 | 3915.0 | 906.689 |  | flat | 55e16702a76a | f788275ed0053a656bbd3dcfaa87d792 |
+| `Core\Db\Row::uuid` | 1889.5 | 3356.9 | 477.623 |  | flat | 55e16702a76a | f788275ed0053a656bbd3dcfaa87d792 |
+| `Core\Db\Rows::all` | 0.0 | 0.0 | 0.000 |  | flat, flat | 55e16702a76a | f788275ed0053a656bbd3dcfaa87d792 |
+| `Core\Db\Rows::column` | 0.0 | 0.0 | 0.000 |  | flat, flat | 55e16702a76a | f788275ed0053a656bbd3dcfaa87d792 |
+| `Core\Db\Rows::columns` | 0.0 | 0.0 | 0.000 |  | flat | 55e16702a76a | f788275ed0053a656bbd3dcfaa87d792 |
+| `Core\Db\Rows::count` | 0.0 | 0.0 | 0.000 |  | flat | 55e16702a76a | f788275ed0053a656bbd3dcfaa87d792 |
+| `Core\Db\Rows::first` | 0.0 | 0.0 | 0.000 |  | flat | 55e16702a76a | f788275ed0053a656bbd3dcfaa87d792 |
+| `Core\Db\Rows::value` | 0.0 | 0.0 | 0.000 |  | flat | 55e16702a76a | f788275ed0053a656bbd3dcfaa87d792 |
+| `Core\Db\Schema::applyIncludingRisky` | 67148.0 | 70148.4 | 13091.329 | +96.5% | flat, flat | 55e16702a76a | f788275ed0053a656bbd3dcfaa87d792 |
+| `Core\Db\Schema::applySafe` | 73333.6 | 76854.3 | 14297.277 | +82.9% | flat, flat | 55e16702a76a | f788275ed0053a656bbd3dcfaa87d792 |
+| `Core\Db\Schema::fromArray` | 18174.2 | 30370.3 | 3543.285 |  | flat, flat | 55e16702a76a | f788275ed0053a656bbd3dcfaa87d792 |
+| `Core\Db\Schema::planAgainst` | 69378.5 | 87119.5 | 13526.186 | +104.0% | flat, flat | 55e16702a76a | f788275ed0053a656bbd3dcfaa87d792 |
+| `Core\Db\Schema::toArray` | 1477.2 | 1654.3 | 288.007 |  | flat | 55e16702a76a | f788275ed0053a656bbd3dcfaa87d792 |
+| `Core\Db\Transaction::execute` | 78018.8 | 148144.5 | 21880.653 |  | unclear, flat | 55e16702a76a | f788275ed0053a656bbd3dcfaa87d792 |
+| `Core\Db\Transaction::executeMany` | 0.0 | 2487.5 | 0.000 | -100.0% | flat, flat | 921dafad7254 | c9f56032ce7e1f78a19e8c52061b2fd9 |
+| `Core\Db\Transaction::query` | 55504.7 | 88773.4 | 15566.499 | +1083.5% | flat, flat | 55e16702a76a | f788275ed0053a656bbd3dcfaa87d792 |
+| `Core\Db\Transaction::queryAs` | 94878.1 | 138733.2 | 26608.928 | +2094.3% | flat, flat | 55e16702a76a | f788275ed0053a656bbd3dcfaa87d792 |
+| `Core\Db\Transaction::queryEach` | 217929.7 | 239687.9 | 61119.203 | +123.6% | flat, flat | 55e16702a76a | f788275ed0053a656bbd3dcfaa87d792 |
+| `Core\Db\Transaction::queryEachAs` | 225494.5 | 230827.0 | 63240.792 | +113.9% | flat, flat | 55e16702a76a | f788275ed0053a656bbd3dcfaa87d792 |
+| `Core\Db\Transaction::rollBack` | 111927.3 | 116585.9 | 31390.446 | +470.2% | flat | 55e16702a76a | f788275ed0053a656bbd3dcfaa87d792 |
+| `Core\Db\Transaction::runTransaction` | 84599.3 | 98963.1 | 23726.197 | +56.9% | flat | 55e16702a76a | f788275ed0053a656bbd3dcfaa87d792 |
 | `Core\Db\Transaction::stream` | 219907.0 | 226518.8 | 64907.624 | +56.6% | flat, flat | 374de41b7aef | 36775a855de58d13df018bf91fcc1a09 |
 | `Core\Db\Transaction::streamAs` | 176858.6 | 192323.8 | 52201.474 | +21.2% | flat, flat | 374de41b7aef | 36775a855de58d13df018bf91fcc1a09 |
 | `Core\Db\Transaction::transaction` | 72347.7 | 73370.2 | 21354.090 | +9.1% | flat | 374de41b7aef | 36775a855de58d13df018bf91fcc1a09 |
-| `Core\Db\Write::affected` | 3371.9 | 6778.0 | 881.041 | -48.3% ~ | flat | bba7fb6c9279 | 44ab8a4437e5c5375e09fa5f16e0090a |
-| `Core\Db\Write::changed` | 3837.3 | 4507.3 | 1002.653 | -50.9% | flat | bba7fb6c9279 | 44ab8a4437e5c5375e09fa5f16e0090a |
-| `Core\Db\Write::lastId` | 1604.4 | 3040.6 | 419.214 | -68.7% ~ | flat | bba7fb6c9279 | 44ab8a4437e5c5375e09fa5f16e0090a |
-| `Core\Debug::coverage` | 7641.0 | 9296.5 | 2363.737 | +424.7% | flat | 374de41b7aef | bbb8f012c64f089785751f5c0357b838 |
-| `Core\Debug::dump` | 734249.2 | 746125.0 | 227138.903 | +31332.7% | flat, flat | 374de41b7aef | bbb8f012c64f089785751f5c0357b838 |
-| `Core\Debug::render` | 10830.1 | 15393.8 | 3350.269 | +296.4% | flat, flat | 374de41b7aef | bbb8f012c64f089785751f5c0357b838 |
-| `Core\Debug::startCoverage` | 6166.0 | 6430.3 | 1907.448 | +6163.9% | flat | 374de41b7aef | bbb8f012c64f089785751f5c0357b838 |
-| `Core\Debug::startProfile` | 287345.3 | 305399.2 | 88889.845 | +39.9% | flat | 374de41b7aef | bbb8f012c64f089785751f5c0357b838 |
-| `Core\Debug::startTrace` | 405884.4 | 434276.6 | 125559.727 | +99.1% | flat | 374de41b7aef | bbb8f012c64f089785751f5c0357b838 |
-| `Core\Debug::stopCoverage` | 21884.6 | 27881.6 | 6769.959 | +3021.1% | flat | 374de41b7aef | bbb8f012c64f089785751f5c0357b838 |
-| `Core\Debug::stopProfile` | 268966.8 | 288720.3 | 83204.478 | +29.4% | flat | 374de41b7aef | bbb8f012c64f089785751f5c0357b838 |
-| `Core\Debug::stopTrace` | 403426.6 | 423879.7 | 124799.407 | +84.6% | flat | 374de41b7aef | bbb8f012c64f089785751f5c0357b838 |
+| `Core\Db\Write::affected` | 6660.3 | 8905.2 | 1802.285 |  | flat | 55e16702a76a | f788275ed0053a656bbd3dcfaa87d792 |
+| `Core\Db\Write::changed` | 3742.5 | 5023.7 | 1012.726 |  | flat | 55e16702a76a | f788275ed0053a656bbd3dcfaa87d792 |
+| `Core\Db\Write::lastId` | 2373.8 | 2507.0 | 642.365 |  | flat | 55e16702a76a | f788275ed0053a656bbd3dcfaa87d792 |
+| `Core\Debug::coverage` | 11123.4 | 18514.1 | 3649.541 | +81.5% | flat | 333ae22e7535 | 6be6650f3c83456da3e42f17218a8301 |
+| `Core\Debug::dump` | 8584.4 | 15546.9 | 2816.488 | +44.0% ~ | flat, flat | 333ae22e7535 | 6be6650f3c83456da3e42f17218a8301 |
+| `Core\Debug::recordIfArmed` | 756.7 | 1066.3 | 248.282 |  | flat | 333ae22e7535 | 6be6650f3c83456da3e42f17218a8301 |
+| `Core\Debug::render` | 2986.3 | 6519.9 | 979.798 | -63.9% ~ | flat, flat | 333ae22e7535 | 6be6650f3c83456da3e42f17218a8301 |
+| `Core\Debug::startCoverage` | 957.4 | 2536.3 | 314.125 | -53.2% ~ | flat | 333ae22e7535 | 6be6650f3c83456da3e42f17218a8301 |
+| `Core\Debug::startProfile` | 61619.1 | 63350.0 | 20216.917 | -23.1% | flat | 333ae22e7535 | 6be6650f3c83456da3e42f17218a8301 |
+| `Core\Debug::startTrace` | 91232.8 | 95410.9 | 29933.007 | -19.2% | flat | 333ae22e7535 | 6be6650f3c83456da3e42f17218a8301 |
+| `Core\Debug::stopCoverage` | 2658.8 | 3180.3 | 872.335 | -19.8% | flat | 333ae22e7535 | 6be6650f3c83456da3e42f17218a8301 |
+| `Core\Debug::stopProfile` | 70570.7 | 75643.8 | 23153.877 | -14.2% | flat | 333ae22e7535 | 6be6650f3c83456da3e42f17218a8301 |
+| `Core\Debug::stopTrace` | 94073.4 | 98881.2 | 30865.001 | -10.5% | flat | 333ae22e7535 | 6be6650f3c83456da3e42f17218a8301 |
 | `Core\Decimal::allocate` | 137553.5 | 890294.5 | 28098.237 |  | flat | 3dec83e40615 | 1ce00d49fa2b9e924dfecae69396ae08 |
 | `Core\Decimal::ceil` | 867.2 | 1313.9 | 193.939 |  | flat | 43e6141aecd5 | 1ce00d49fa2b9e924dfecae69396ae08 |
 | `Core\Decimal::divExact` | 0.0 | 0.0 | 0.000 |  | flat | 374de41b7aef | 83a87c28dca77a1f474954258ec01195 |
@@ -2697,162 +2815,191 @@ a person with a profiler looks first; it is not a verdict.
 | `Core\Env::get` | 0.0 | 59.0 | 0.000 | -100.0% | flat | 374de41b7aef | 9d5f7d5a66a4a77fa6d9df783795ad7d |
 | `Core\Env::mode` | 0.0 | 0.0 | 0.000 |  | flat | 374de41b7aef | 9d5f7d5a66a4a77fa6d9df783795ad7d |
 | `Core\Env::secret` | 0.0 | 819.9 | 0.000 |  | flat | 374de41b7aef | 9d5f7d5a66a4a77fa6d9df783795ad7d |
-| `Core\Fatal::onLimit` | 0.0 | 0.0 | 0.000 |  | flat | 374de41b7aef | 4a25e6a88c9465acc391a5ca16c10f6e |
-| `Core\Fatal::onUncaughtThrow` | 0.0 | 0.0 | 0.000 |  | flat | 374de41b7aef | 4a25e6a88c9465acc391a5ca16c10f6e |
-| `Core\Hash::equals` | 14343.0 | 18678.7 | 4436.976 |  | flat, flat | 374de41b7aef | 327103b66c1dd0bc8e4e1afbefd7799b |
-| `Core\Hash::hmac` | 71895.3 | 84280.9 | 22240.708 |  | flat, flat | 374de41b7aef | 327103b66c1dd0bc8e4e1afbefd7799b |
-| `Core\Hash::of` | 140616.4 | 167494.5 | 43499.476 |  | flat, flat | 374de41b7aef | 327103b66c1dd0bc8e4e1afbefd7799b |
-| `Core\Hash::stream` | 42121.1 | 69032.8 | 13030.098 |  | flat | 374de41b7aef | 327103b66c1dd0bc8e4e1afbefd7799b |
-| `Core\Hash\Stream::finish` | 59852.0 | 76494.5 | 18515.113 |  | flat | 374de41b7aef | 327103b66c1dd0bc8e4e1afbefd7799b |
-| `Core\Hash\Stream::update` | 48242.2 | 61079.7 | 14923.649 |  | flat, flat | 374de41b7aef | 327103b66c1dd0bc8e4e1afbefd7799b |
-| `Core\Heap::count` | 473.7 | 514.3 | 142.452 | +118.1% | flat | c64711704cd9 | 4658c18582ee5a56bcd07c82028ac0c1 |
-| `Core\Heap::isEmpty` | 212.1 | 1375.5 | 63.767 |  | flat | c64711704cd9 | 4658c18582ee5a56bcd07c82028ac0c1 |
-| `Core\Heap::peek` | 173.8 | 640.3 | 52.270 |  | flat | c64711704cd9 | 4658c18582ee5a56bcd07c82028ac0c1 |
-| `Core\Heap::pop` | 1047.9 | 1340.9 | 315.091 | -6.8% ~ | flat | c64711704cd9 | 4658c18582ee5a56bcd07c82028ac0c1 |
-| `Core\Heap::push` | 0.0 | 1526.2 | 0.000 |  | flat | c64711704cd9 | 4658c18582ee5a56bcd07c82028ac0c1 |
-| `Core\Html::escape` | 0.0 | 0.0 | 0.000 | -100.0% | flat, flat | 374de41b7aef | fbfde8fca7be6d83e39b28cf7b122a8e |
-| `Core\Html::join` | 0.0 | 1377.7 | 0.000 |  | flat, flat | 374de41b7aef | fbfde8fca7be6d83e39b28cf7b122a8e |
-| `Core\Html::later` | 11517.9 | 14210.1 | 1566.923 | -8.7% ~ | flat | 374de41b7aef | fbfde8fca7be6d83e39b28cf7b122a8e |
-| `Core\Html::parse` | 0.0 | 0.0 | 0.000 | -100.0% | flat, flat | 374de41b7aef | fbfde8fca7be6d83e39b28cf7b122a8e |
-| `Core\Html::sanitize` | 34638.7 | 47056.2 | 4712.328 | -30.9% ~ | flat, flat | 374de41b7aef | fbfde8fca7be6d83e39b28cf7b122a8e |
-| `Core\Html::toSource` | 4896.3 | 9505.3 | 666.103 | -16.1% ~ | flat | 374de41b7aef | fbfde8fca7be6d83e39b28cf7b122a8e |
-| `Core\Http::allowUrl` | 7150.8 | 11055.1 | 1952.352 | -79.1% | flat, flat | b822de3f96f4 | 532c59d16749025801b9c98d6ac704c1 |
-| `Core\Http::methodName` | 1699.6 | 5487.1 | 464.038 | -92.1% ~ | flat | b822de3f96f4 | 532c59d16749025801b9c98d6ac704c1 |
-| `Core\Http\Client::delete` | 27684.8 | 32581.2 | 7558.671 | -79.7% | flat, flat | b822de3f96f4 | 532c59d16749025801b9c98d6ac704c1 |
-| `Core\Http\Client::get` | 23316.4 | 33375.8 | 6365.993 | -77.3% | flat, flat | b822de3f96f4 | 532c59d16749025801b9c98d6ac704c1 |
-| `Core\Http\Client::head` | 8847.7 | 14915.2 | 2415.643 | +38.1% ~ | flat, flat | b822de3f96f4 | 532c59d16749025801b9c98d6ac704c1 |
-| `Core\Http\Client::openSocket` | 124374.2 | 136773.8 | 33957.440 | +921.8% | flat, flat | b822de3f96f4 | 532c59d16749025801b9c98d6ac704c1 |
-| `Core\Http\Client::openStream` | 123064.5 | 146933.6 | 33599.840 | +2094.1% | flat | b822de3f96f4 | 532c59d16749025801b9c98d6ac704c1 |
-| `Core\Http\Client::patch` | 106731.2 | 139177.3 | 29140.445 | +1453.2% | flat, flat | b822de3f96f4 | 532c59d16749025801b9c98d6ac704c1 |
-| `Core\Http\Client::post` | 10897.7 | 13272.3 | 2975.347 | +143.8% | flat, flat | b822de3f96f4 | 532c59d16749025801b9c98d6ac704c1 |
-| `Core\Http\Client::put` | 9171.1 | 13830.9 | 2503.950 | +10.7% ~ | flat, flat | b822de3f96f4 | 532c59d16749025801b9c98d6ac704c1 |
-| `Core\Http\Client::request` | 7064.8 | 10977.7 | 1928.889 | -40.3% ~ | flat, flat | b822de3f96f4 | 532c59d16749025801b9c98d6ac704c1 |
+| `Core\Fatal::onLimit` | 217.6 | 411.2 | 57.515 |  | flat | ecc7e118b919 | 87d6bf8105a906e424c2db3abc7090bf |
+| `Core\Fatal::onUncaughtThrow` | 37.7 | 472.4 | 9.975 |  | flat | ecc7e118b919 | 87d6bf8105a906e424c2db3abc7090bf |
+| `Core\FileTransfer::open` | 93146.1 | 100084.0 | 24616.751 | -5.6% ~ | flat | ecc7e118b919 | f47fc371b9657af9897eae2b54a4a677 |
+| `Core\FileTransfer\Connection::append` | 171403.1 | 174725.4 | 52814.989 |  | flat, flat | 27499073aa41 |  |
+| `Core\FileTransfer\Connection::close` | 84852.0 | 91096.5 | 26145.702 |  | flat | 27499073aa41 |  |
+| `Core\FileTransfer\Connection::exists` | 180532.4 | 189410.9 | 55628.028 |  | unclear | 27499073aa41 |  |
+| `Core\FileTransfer\Connection::list` | 231636.3 | 233426.6 | 71374.837 |  | flat, flat | 27499073aa41 |  |
+| `Core\FileTransfer\Connection::makeDirectory` | 81155.9 | 88731.2 | 25006.812 |  | flat | 27499073aa41 |  |
+| `Core\FileTransfer\Connection::metadata` | 197594.9 | 212621.5 | 60885.551 |  | flat | 27499073aa41 |  |
+| `Core\FileTransfer\Connection::move` | 280259.0 | 284577.0 | 86357.091 |  | flat | 27499073aa41 |  |
+| `Core\FileTransfer\Connection::readBytes` | 277222.7 | 279113.3 | 85421.497 |  | flat, flat | 27499073aa41 |  |
+| `Core\FileTransfer\Connection::readStream` | 75882.0 | 81933.2 | 23381.771 |  | flat, flat | 27499073aa41 |  |
+| `Core\FileTransfer\Connection::remove` | 486287.9 | 513489.8 | 149841.432 |  | flat | 27499073aa41 |  |
+| `Core\FileTransfer\Connection::removeDirectory` | 426084.8 | 439071.9 | 131290.852 |  | flat | 27499073aa41 |  |
+| `Core\FileTransfer\Connection::setModifiedAt` | 128647.3 | 132047.7 | 39640.490 |  | flat | 27499073aa41 |  |
+| `Core\FileTransfer\Connection::setPermissions` | 128011.7 | 132270.3 | 39444.657 |  | flat | 27499073aa41 |  |
+| `Core\FileTransfer\Connection::walk` | 380734.4 | 391107.8 | 117316.892 |  | flat, flat | 27499073aa41 |  |
+| `Core\FileTransfer\Connection::write` | 609734.8 | 620865.2 | 187879.509 |  | flat, flat | 27499073aa41 |  |
+| `Core\FileTransfer\Entry::isDirectory` | 2921.8 | 3802.0 | 900.296 |  | flat | 27499073aa41 |  |
+| `Core\FileTransfer\Entry::isFile` | 1535.1 | 3302.0 | 473.003 |  | flat | 27499073aa41 |  |
+| `Core\FileTransfer\Entry::isLink` | 2790.0 | 4365.4 | 859.704 |  | unclear | 27499073aa41 |  |
+| `Core\FileTransfer\Entry::modifiedAt` | 8602.3 | 12150.8 | 2650.668 |  | flat | 27499073aa41 |  |
+| `Core\FileTransfer\Entry::name` | 10893.0 | 13175.0 | 3356.485 |  | flat | 27499073aa41 |  |
+| `Core\FileTransfer\Entry::path` | 14389.1 | 19909.8 | 4433.747 |  | unclear | 27499073aa41 |  |
+| `Core\FileTransfer\Entry::permissions` | 10246.9 | 18396.1 | 3157.402 |  | unclear | 27499073aa41 |  |
+| `Core\FileTransfer\Entry::relativePath` | 10027.0 | 13090.2 | 3089.637 |  | unclear | 27499073aa41 |  |
+| `Core\FileTransfer\Entry::size` | 12212.9 | 13697.3 | 3763.197 |  | unclear | 27499073aa41 |  |
+| `Core\Hash::equals` | 883.3 | 1626.8 | 233.440 | -93.8% | flat, flat | ecc7e118b919 | 37f12bb8f28aa7dd74d85c9afef9cde4 |
+| `Core\Hash::hmac` | 903.9 | 4574.6 | 238.885 | -98.7% ~ | flat, flat | ecc7e118b919 | 37f12bb8f28aa7dd74d85c9afef9cde4 |
+| `Core\Hash::of` | 37261.7 | 38994.5 | 9847.568 | -73.5% | flat, flat | ecc7e118b919 | 37f12bb8f28aa7dd74d85c9afef9cde4 |
+| `Core\Hash::stream` | 725.0 | 2623.4 | 191.604 | -98.3% ~ | flat | ecc7e118b919 | 37f12bb8f28aa7dd74d85c9afef9cde4 |
+| `Core\Hash\Stream::finish` | 0.0 | 1770.3 | 0.000 | -100.0% | flat | ecc7e118b919 | 37f12bb8f28aa7dd74d85c9afef9cde4 |
+| `Core\Hash\Stream::update` | 0.0 | 462.9 | 0.000 | -100.0% | flat, flat | ecc7e118b919 | 37f12bb8f28aa7dd74d85c9afef9cde4 |
+| `Core\Heap::count` | 0.0 | 197.2 | 0.000 | -100.0% | flat | ecc7e118b919 | 443ff73510c4cbb58a2268c4d6450483 |
+| `Core\Heap::isEmpty` | 59.6 | 247.4 | 15.743 | -71.9% ~ | flat | ecc7e118b919 | 443ff73510c4cbb58a2268c4d6450483 |
+| `Core\Heap::peek` | 226.9 | 364.5 | 59.966 | +30.5% ~ | flat | ecc7e118b919 | 443ff73510c4cbb58a2268c4d6450483 |
+| `Core\Heap::pop` | 1261.0 | 2174.5 | 333.268 | +20.3% ~ | flat | ecc7e118b919 | 443ff73510c4cbb58a2268c4d6450483 |
+| `Core\Heap::push` | 0.0 | 6260.5 | 0.000 |  | flat | ecc7e118b919 | 443ff73510c4cbb58a2268c4d6450483 |
+| `Core\Html::attributes` | 0.0 | 2507.4 | 0.000 | -100.0% | flat, flat | ecc7e118b919 | 33fb1b2a4c5078121f4b682211b1953c |
+| `Core\Html::escape` | 0.0 | 1484.8 | 0.000 | -100.0% | flat, flat | ecc7e118b919 | 33fb1b2a4c5078121f4b682211b1953c |
+| `Core\Html::fromSource` | 0.0 | 305.2 | 0.000 | -100.0% | flat | ecc7e118b919 | 33fb1b2a4c5078121f4b682211b1953c |
+| `Core\Html::join` | 0.0 | 1988.3 | 0.000 | -100.0% | flat, flat | ecc7e118b919 | 33fb1b2a4c5078121f4b682211b1953c |
+| `Core\Html::later` | 10204.6 | 10950.3 | 2696.896 | -30.6% | flat | ecc7e118b919 | 33fb1b2a4c5078121f4b682211b1953c |
+| `Core\Html::mergeAttributes` | 0.0 | 1184.0 | 0.000 | -100.0% | flat, flat | ecc7e118b919 | 33fb1b2a4c5078121f4b682211b1953c |
+| `Core\Html::parse` | 9703.9 | 14828.5 | 2661.923 | -95.0% | flat, flat | 8fc0d9e52e05 |  |
+| `Core\Html::sanitize` | 4239.8 | 5062.9 | 1120.511 | -96.5% | flat, flat | ecc7e118b919 | 33fb1b2a4c5078121f4b682211b1953c |
+| `Core\Html::toSource` | 0.0 | 338.8 | 0.000 | -100.0% | flat | ecc7e118b919 | 33fb1b2a4c5078121f4b682211b1953c |
+| `Core\Http::allowUrl` | 1680.1 | 3454.7 | 444.013 | -41.8% ~ | flat, flat | ecc7e118b919 | eed945201e12b7aaf515d4185129222f |
+| `Core\Http::methodName` | 0.0 | 409.8 | 0.000 | -100.0% | flat | ecc7e118b919 | eed945201e12b7aaf515d4185129222f |
+| `Core\Http\Client::delete` | 2121.5 | 3216.0 | 560.668 | -80.3% | flat, flat | ecc7e118b919 | eed945201e12b7aaf515d4185129222f |
+| `Core\Http\Client::get` | 2096.1 | 3039.8 | 553.958 | -77.6% | flat, flat | ecc7e118b919 | eed945201e12b7aaf515d4185129222f |
+| `Core\Http\Client::head` | 0.0 | 1068.8 | 0.000 | -100.0% | flat, flat | ecc7e118b919 | eed945201e12b7aaf515d4185129222f |
+| `Core\Http\Client::openSocket` | 1066.0 | 5808.2 | 281.728 | -95.9% ~ | flat, flat | ecc7e118b919 | eed945201e12b7aaf515d4185129222f |
+| `Core\Http\Client::openStream` | 1537.1 | 6549.2 | 406.229 | -93.9% ~ | flat | ecc7e118b919 | eed945201e12b7aaf515d4185129222f |
+| `Core\Http\Client::patch` | 1132.8 | 2058.6 | 299.381 | -96.3% | flat, flat | ecc7e118b919 | eed945201e12b7aaf515d4185129222f |
+| `Core\Http\Client::post` | 1447.7 | 5416.0 | 382.588 | -91.7% ~ | flat, flat | ecc7e118b919 | eed945201e12b7aaf515d4185129222f |
+| `Core\Http\Client::put` | 1768.4 | 5649.6 | 467.344 | -94.5% ~ | flat, flat | ecc7e118b919 | eed945201e12b7aaf515d4185129222f |
+| `Core\Http\Client::request` | 2883.2 | 7600.4 | 761.976 | -80.4% ~ | flat, flat | ecc7e118b919 | eed945201e12b7aaf515d4185129222f |
 | `Core\Http\Client::stream` | 35223.8 | 50693.0 | 4791.934 | +306.6% | flat | 374de41b7aef | 769811465b8a066a06c1e4f96f8c9b27 |
-| `Core\Http\Event::data` | 2815.5 | 4289.3 | 735.672 | -76.9% | flat | bba7fb6c9279 | f4e2c14444dd89d53bb79e600fe96fdc |
-| `Core\Http\Event::id` | 1718.5 | 4120.0 | 449.017 | -92.4% ~ | flat | bba7fb6c9279 | f4e2c14444dd89d53bb79e600fe96fdc |
-| `Core\Http\Event::name` | 1562.9 | 2944.6 | 408.369 | -83.1% ~ | flat | bba7fb6c9279 | f4e2c14444dd89d53bb79e600fe96fdc |
-| `Core\Http\Identity::read` | 18614.5 | 22790.2 | 5082.236 | +8.6% ~ | flat, flat | b822de3f96f4 | 532c59d16749025801b9c98d6ac704c1 |
-| `Core\Http\Part::bytes` | 3284.8 | 5698.4 | 896.828 |  | flat, flat | b822de3f96f4 | 532c59d16749025801b9c98d6ac704c1 |
-| `Core\Http\Part::file` | 68711.3 | 87856.6 | 18760.004 | +5.6% ~ | flat | b822de3f96f4 | 532c59d16749025801b9c98d6ac704c1 |
-| `Core\Http\Response::bytes` | 12220.3 | 15033.6 | 3336.468 | +177.6% | flat | b822de3f96f4 | 532c59d16749025801b9c98d6ac704c1 |
-| `Core\Http\Response::header` | 5950.4 | 15120.3 | 1624.614 | -26.7% ~ | flat, flat | b822de3f96f4 | 532c59d16749025801b9c98d6ac704c1 |
-| `Core\Http\Response::headers` | 11414.1 | 15935.5 | 3116.340 | -14.8% ~ | flat, flat | b822de3f96f4 | 532c59d16749025801b9c98d6ac704c1 |
-| `Core\Http\Response::jsonAs` | 11381.2 | 16998.4 | 3107.381 | +87.1% | flat, flat | b822de3f96f4 | 532c59d16749025801b9c98d6ac704c1 |
-| `Core\Http\Response::status` | 4775.6 | 9969.8 | 1303.861 | +140.6% | flat | b822de3f96f4 | 532c59d16749025801b9c98d6ac704c1 |
-| `Core\Http\Response::text` | 1804.2 | 2214.8 | 492.607 | +464.1% | flat, flat | b822de3f96f4 | 532c59d16749025801b9c98d6ac704c1 |
-| `Core\Http\Response::tls` | 1760.9 | 2434.7 | 480.769 | -1.1% ~ | flat | b822de3f96f4 | 532c59d16749025801b9c98d6ac704c1 |
-| `Core\Http\Socket::close` | 1579.9 | 2111.3 | 577.601 | -91.0% | flat | 1635d6a81a49 | 3ac604b9d16a9f18b14300051f63cc68 |
-| `Core\Http\Socket::protocol` | 743.6 | 1381.0 | 271.842 | -88.9% | flat | 1635d6a81a49 | 3ac604b9d16a9f18b14300051f63cc68 |
-| `Core\Http\Socket::receive` | 11850.8 | 13267.2 | 4332.614 | -84.2% | flat, flat | 1635d6a81a49 | 3ac604b9d16a9f18b14300051f63cc68 |
-| `Core\Http\Socket::send` | 6550.4 | 17692.2 | 2394.805 | -88.1% ~ | flat, flat | 1635d6a81a49 | 3ac604b9d16a9f18b14300051f63cc68 |
-| `Core\Http\Socket::sendBytes` | 4381.2 | 8053.9 | 1601.773 | -92.3% | flat, flat | 1635d6a81a49 | 3ac604b9d16a9f18b14300051f63cc68 |
-| `Core\Http\Stream::chunks` | 10437.5 | 12019.9 | 2727.225 | -82.5% | flat, flat | bba7fb6c9279 | f4e2c14444dd89d53bb79e600fe96fdc |
-| `Core\Http\Stream::events` | 9134.4 | 10656.6 | 2386.730 | -83.1% | flat, flat | bba7fb6c9279 | f4e2c14444dd89d53bb79e600fe96fdc |
-| `Core\Http\Stream::header` | 1167.3 | 2259.1 | 305.001 |  | flat, flat | bba7fb6c9279 | f4e2c14444dd89d53bb79e600fe96fdc |
-| `Core\Http\Stream::headers` | 4683.6 | 12385.2 | 1223.781 |  | flat, flat | bba7fb6c9279 | f4e2c14444dd89d53bb79e600fe96fdc |
-| `Core\Http\Stream::lines` | 7718.8 | 11860.9 | 2016.840 |  | flat, flat | bba7fb6c9279 | f4e2c14444dd89d53bb79e600fe96fdc |
-| `Core\Http\Stream::saveTo` | 547582.4 | 563037.5 | 143078.380 | -28.9% | flat, flat | bba7fb6c9279 | f4e2c14444dd89d53bb79e600fe96fdc |
-| `Core\Http\Stream::status` | 3938.9 | 5440.2 | 1029.191 |  | flat | bba7fb6c9279 | f4e2c14444dd89d53bb79e600fe96fdc |
-| `Core\Http\TlsInfo::cipher` | 10424.4 | 12544.5 | 2846.140 | -31.9% | flat | b822de3f96f4 | 532c59d16749025801b9c98d6ac704c1 |
-| `Core\Http\TlsInfo::expiry` | 11408.2 | 13058.2 | 3114.740 | +6.8% ~ | flat, flat | b822de3f96f4 | 532c59d16749025801b9c98d6ac704c1 |
-| `Core\Http\TlsInfo::isVerified` | 5717.8 | 6301.4 | 1561.103 |  | unclear | b822de3f96f4 | 532c59d16749025801b9c98d6ac704c1 |
-| `Core\Http\TlsInfo::issuer` | 15843.0 | 16115.2 | 4325.548 |  | flat, flat | b822de3f96f4 | 532c59d16749025801b9c98d6ac704c1 |
-| `Core\Http\TlsInfo::peerChain` | 14473.4 | 27894.1 | 3951.630 | -94.2% | flat, unclear | b822de3f96f4 | 532c59d16749025801b9c98d6ac704c1 |
-| `Core\Http\TlsInfo::subject` | 14216.8 | 16546.5 | 3881.560 | -89.2% | flat, flat | b822de3f96f4 | 532c59d16749025801b9c98d6ac704c1 |
+| `Core\Http\Event::data` | 1812.7 | 3398.7 | 479.061 | -57.3% ~ | flat | ecc7e118b919 | 780e7074f2069fc3481b0acbf6db4c6e |
+| `Core\Http\Event::id` | 1405.7 | 2588.7 | 371.490 | -32.3% ~ | flat | ecc7e118b919 | 780e7074f2069fc3481b0acbf6db4c6e |
+| `Core\Http\Event::name` | 1609.0 | 2412.8 | 425.224 | -40.2% ~ | flat | ecc7e118b919 | 780e7074f2069fc3481b0acbf6db4c6e |
+| `Core\Http\Identity::read` | 16230.5 | 19213.7 | 4289.406 | -34.3% | flat, flat | ecc7e118b919 | eed945201e12b7aaf515d4185129222f |
+| `Core\Http\Part::bytes` | 2187.5 | 5235.5 | 578.115 | -49.3% ~ | flat, flat | ecc7e118b919 | eed945201e12b7aaf515d4185129222f |
+| `Core\Http\Part::file` | 51157.8 | 53501.6 | 13520.042 | -13.7% | flat | ecc7e118b919 | eed945201e12b7aaf515d4185129222f |
+| `Core\Http\Response::bytes` | 3330.1 | 7819.5 | 880.077 | -68.7% ~ | flat | ecc7e118b919 | eed945201e12b7aaf515d4185129222f |
+| `Core\Http\Response::header` | 32241.8 | 58273.8 | 8520.897 | +310.0% | flat, flat | ecc7e118b919 | eed945201e12b7aaf515d4185129222f |
+| `Core\Http\Response::headers` | 18630.9 | 24340.6 | 4923.784 | +66.8% | flat, unclear | ecc7e118b919 | eed945201e12b7aaf515d4185129222f |
+| `Core\Http\Response::jsonAs` | 33376.6 | 52718.8 | 8820.794 | +215.1% | flat, flat | ecc7e118b919 | eed945201e12b7aaf515d4185129222f |
+| `Core\Http\Response::retryAfter` | 1164670.7 | 1331814.8 | 307800.442 | +9283.0% | unclear | ecc7e118b919 | eed945201e12b7aaf515d4185129222f |
+| `Core\Http\Response::status` | 237223.9 | 428822.8 | 62693.798 | +12252.8% | flat | ecc7e118b919 | eed945201e12b7aaf515d4185129222f |
+| `Core\Http\Response::text` | 165139.4 | 180603.6 | 43643.222 | +8932.8% | flat, flat | ecc7e118b919 | eed945201e12b7aaf515d4185129222f |
+| `Core\Http\Response::tls` | 185013.8 | 248151.3 | 48895.641 | +13604.7% | flat | ecc7e118b919 | eed945201e12b7aaf515d4185129222f |
+| `Core\Http\Socket::close` | 2538.1 | 3191.7 | 792.446 | -35.7% | flat | 63734f6e2140 | a971767ee4d2423539b467a1d4301b0a |
+| `Core\Http\Socket::protocol` | 1160.2 | 1750.0 | 362.226 | -27.8% ~ | flat | 63734f6e2140 | a971767ee4d2423539b467a1d4301b0a |
+| `Core\Http\Socket::receive` | 4391.0 | 7971.5 | 1370.972 | -63.9% ~ | flat, flat | 63734f6e2140 | a971767ee4d2423539b467a1d4301b0a |
+| `Core\Http\Socket::send` | 4543.8 | 8600.4 | 1418.658 | -62.1% ~ | flat, flat | 63734f6e2140 | a971767ee4d2423539b467a1d4301b0a |
+| `Core\Http\Socket::sendBytes` | 6734.8 | 12226.2 | 2102.742 | -62.6% ~ | flat, flat | 63734f6e2140 | a971767ee4d2423539b467a1d4301b0a |
+| `Core\Http\Stream::chunks` | 1151274.6 | 1529264.5 | 304260.108 | +8236.2% | flat, flat | ecc7e118b919 | 780e7074f2069fc3481b0acbf6db4c6e |
+| `Core\Http\Stream::events` | 856028.5 | 1290151.6 | 226232.149 | +6339.3% | flat, flat | ecc7e118b919 | 780e7074f2069fc3481b0acbf6db4c6e |
+| `Core\Http\Stream::header` | 5207.0 | 5888.7 | 1376.120 | +62.2% | flat, flat | ecc7e118b919 | 780e7074f2069fc3481b0acbf6db4c6e |
+| `Core\Http\Stream::headers` | 10954.3 | 17036.7 | 2895.014 | -25.8% ~ | flat, flat | ecc7e118b919 | 780e7074f2069fc3481b0acbf6db4c6e |
+| `Core\Http\Stream::lines` | 9262.9 | 16742.6 | 2448.007 | -15.6% ~ | flat, flat | ecc7e118b919 | 780e7074f2069fc3481b0acbf6db4c6e |
+| `Core\Http\Stream::saveTo` | 249341.4 | 266232.0 | 65896.218 | +2.5% ~ | flat, flat | ecc7e118b919 | 780e7074f2069fc3481b0acbf6db4c6e |
+| `Core\Http\Stream::status` | 9078.7 | 10981.6 | 2399.332 | +73.9% | flat | ecc7e118b919 | 780e7074f2069fc3481b0acbf6db4c6e |
+| `Core\Http\TlsInfo::cipher` | 9965.0 | 22986.7 | 2633.571 | +105.7% ~ | unclear | ecc7e118b919 | eed945201e12b7aaf515d4185129222f |
+| `Core\Http\TlsInfo::expiry` | 17817.2 | 25211.3 | 4708.746 | +106.6% | flat, flat | ecc7e118b919 | eed945201e12b7aaf515d4185129222f |
+| `Core\Http\TlsInfo::isVerified` | 6481.1 | 12840.2 | 1712.820 | +55.3% ~ | unclear | ecc7e118b919 | eed945201e12b7aaf515d4185129222f |
+| `Core\Http\TlsInfo::issuer` | 15075.0 | 19571.1 | 3984.037 | +74.7% | flat, flat | ecc7e118b919 | eed945201e12b7aaf515d4185129222f |
+| `Core\Http\TlsInfo::peerChain` | 19473.4 | 25407.4 | 5146.461 | +93.1% | flat, unclear | ecc7e118b919 | eed945201e12b7aaf515d4185129222f |
+| `Core\Http\TlsInfo::subject` | 21814.8 | 22316.0 | 5765.251 | +75.3% | flat, flat | ecc7e118b919 | eed945201e12b7aaf515d4185129222f |
 | `Core\Http\TlsInfo::verified` | 29293.8 | 42121.9 | 3985.192 | +215.3% | unclear | 374de41b7aef | 769811465b8a066a06c1e4f96f8c9b27 |
-| `Core\Http\TlsInfo::version` | 23348.4 | 32213.1 | 6374.739 | +1653.1% | flat | b822de3f96f4 | 532c59d16749025801b9c98d6ac704c1 |
-| `Core\IO::append` | 149611.3 | 153970.3 | 63079.234 | -34.6% | flat, flat | 3867d235425c | f5836f424197fca36efec5d7a63010ba |
-| `Core\IO::canonicalize` | 47962.1 | 49899.2 | 20221.819 | -16.9% | flat | 3867d235425c | f5836f424197fca36efec5d7a63010ba |
-| `Core\IO::copy` | 340277.7 | 356298.0 | 143468.140 | -50.6% | flat, flat | 3867d235425c | f5836f424197fca36efec5d7a63010ba |
-| `Core\IO::createTemporaryDirectory` | 284799.6 | 294311.7 | 120077.413 | -26.1% | flat | 3867d235425c | f5836f424197fca36efec5d7a63010ba |
-| `Core\IO::exists` | 78902.3 | 106880.5 | 33266.862 | -4.3% ~ | flat | 3867d235425c | f5836f424197fca36efec5d7a63010ba |
+| `Core\Http\TlsInfo::version` | 1991.6 | 4004.7 | 526.343 | -59.4% ~ | unclear | ecc7e118b919 | eed945201e12b7aaf515d4185129222f |
+| `Core\IO::append` | 91670.7 | 100762.1 | 27256.988 | +3.3% ~ | flat, flat | 318ca8dc4e06 | f6a1af563c78238456047c166050da21 |
+| `Core\IO::canonicalize` | 57267.6 | 59518.0 | 17027.705 | +5.7% | flat | 318ca8dc4e06 | f6a1af563c78238456047c166050da21 |
+| `Core\IO::copy` | 251419.1 | 266389.5 | 74755.929 | -39.9% | flat, flat | 318ca8dc4e06 | f6a1af563c78238456047c166050da21 |
+| `Core\IO::createTemporaryDirectory` | 130455.1 | 148910.2 | 38788.974 | -55.0% | flat | 318ca8dc4e06 | f6a1af563c78238456047c166050da21 |
+| `Core\IO::exists` | 101025.4 | 105572.3 | 30038.473 | +24.4% | flat | 318ca8dc4e06 | f6a1af563c78238456047c166050da21 |
 | `Core\IO::isDir` | 88819.9 | 93256.6 | 25759.465 | +6.0% | flat | 374de41b7aef | d68809330a135fd61a2d119ad4468af2 |
-| `Core\IO::isDirectory` | 89337.5 | 93837.5 | 37666.540 | -2.0% ~ | flat | 3867d235425c | f5836f424197fca36efec5d7a63010ba |
-| `Core\IO::isFile` | 88364.8 | 93229.7 | 37256.448 | +2.7% ~ | flat | 3867d235425c | f5836f424197fca36efec5d7a63010ba |
-| `Core\IO::isReadable` | 49663.7 | 59705.5 | 20939.233 | -5.2% ~ | flat | 3867d235425c | f5836f424197fca36efec5d7a63010ba |
-| `Core\IO::isWritable` | 52809.0 | 55469.9 | 22265.361 | -5.3% | flat | 3867d235425c | f5836f424197fca36efec5d7a63010ba |
-| `Core\IO::lines` | 85593.4 | 97231.6 | 36087.933 | -57.5% | flat, flat | 3867d235425c | f5836f424197fca36efec5d7a63010ba |
-| `Core\IO::list` | 116099.6 | 121514.1 | 48950.000 | -14.8% | flat, flat | 3867d235425c | f5836f424197fca36efec5d7a63010ba |
+| `Core\IO::isDirectory` | 105783.2 | 118012.1 | 31453.141 | -12.8% | flat | 318ca8dc4e06 | f6a1af563c78238456047c166050da21 |
+| `Core\IO::isFile` | 92359.8 | 103319.9 | 27461.871 | -20.9% | flat | 318ca8dc4e06 | f6a1af563c78238456047c166050da21 |
+| `Core\IO::isReadable` | 76012.1 | 88834.0 | 22601.127 | -32.3% | flat | 318ca8dc4e06 | f6a1af563c78238456047c166050da21 |
+| `Core\IO::isWritable` | 61913.3 | 77890.2 | 18409.039 | -51.7% | flat | 318ca8dc4e06 | f6a1af563c78238456047c166050da21 |
+| `Core\IO::lines` | 88991.4 | 112136.3 | 26460.337 | +1.6% ~ | flat, flat | 318ca8dc4e06 | f6a1af563c78238456047c166050da21 |
+| `Core\IO::list` | 96093.4 | 101817.6 | 28572.003 | -93.0% | flat, flat | 318ca8dc4e06 | f6a1af563c78238456047c166050da21 |
 | `Core\IO::makeDir` | 77325.8 | 78792.6 | 22425.945 | -0.6% ~ | flat | 374de41b7aef | d68809330a135fd61a2d119ad4468af2 |
-| `Core\IO::makeDirectory` | 77916.8 | 79770.7 | 32851.335 | -19.4% | flat | 3867d235425c | f5836f424197fca36efec5d7a63010ba |
-| `Core\IO::metadata` | 75398.4 | 78626.6 | 31789.542 | -23.9% | flat | 3867d235425c | f5836f424197fca36efec5d7a63010ba |
-| `Core\IO::modifiedAt` | 74882.0 | 80162.1 | 31571.815 | -35.7% | flat | 3867d235425c | f5836f424197fca36efec5d7a63010ba |
-| `Core\IO::move` | 248243.8 | 250559.0 | 104664.706 | -58.7% | flat | 3867d235425c | f5836f424197fca36efec5d7a63010ba |
-| `Core\IO::open` | 67959.8 | 75369.9 | 28653.245 | -49.7% | flat | 3867d235425c | f5836f424197fca36efec5d7a63010ba |
-| `Core\IO::read` | 69818.4 | 71768.4 | 29436.866 | -26.0% | flat, flat | 3867d235425c | f5836f424197fca36efec5d7a63010ba |
-| `Core\IO::readBytes` | 74809.4 | 80131.6 | 31541.182 | -83.9% | flat, flat | 3867d235425c | f5836f424197fca36efec5d7a63010ba |
-| `Core\IO::readText` | 80306.2 | 87848.0 | 33858.778 | -38.0% | flat, flat | 3867d235425c | f5836f424197fca36efec5d7a63010ba |
-| `Core\IO::remove` | 449645.3 | 493825.0 | 189579.776 | -36.5% | flat | 3867d235425c | f5836f424197fca36efec5d7a63010ba |
+| `Core\IO::makeDirectory` | 76850.0 | 81387.9 | 22850.262 | -63.2% | flat | 318ca8dc4e06 | f6a1af563c78238456047c166050da21 |
+| `Core\IO::metadata` | 71914.5 | 81770.7 | 21382.747 | -49.2% | flat | 318ca8dc4e06 | f6a1af563c78238456047c166050da21 |
+| `Core\IO::modifiedAt` | 74415.6 | 79763.3 | 22126.435 | -18.1% | flat | 318ca8dc4e06 | f6a1af563c78238456047c166050da21 |
+| `Core\IO::move` | 157463.3 | 166814.1 | 46819.482 | +1.5% ~ | flat | 318ca8dc4e06 | f6a1af563c78238456047c166050da21 |
+| `Core\IO::open` | 77121.5 | 86065.6 | 22930.984 | +7.0% ~ | flat | 318ca8dc4e06 | f6a1af563c78238456047c166050da21 |
+| `Core\IO::read` | 74867.6 | 80816.8 | 22260.817 | +2.5% ~ | flat, flat | 318ca8dc4e06 | f6a1af563c78238456047c166050da21 |
+| `Core\IO::readBytes` | 75166.8 | 82298.8 | 22349.785 | +15.2% | flat, flat | 318ca8dc4e06 | f6a1af563c78238456047c166050da21 |
+| `Core\IO::readText` | 74858.6 | 80276.2 | 22258.145 | +5.5% ~ | flat, flat | 318ca8dc4e06 | f6a1af563c78238456047c166050da21 |
+| `Core\IO::remove` | 251847.7 | 254795.7 | 74883.342 | +9.2% | flat | 318ca8dc4e06 | f6a1af563c78238456047c166050da21 |
 | `Core\IO::removeDir` | 492375.0 | 505162.9 | 142798.103 | +5.7% | flat | 374de41b7aef | d68809330a135fd61a2d119ad4468af2 |
-| `Core\IO::removeDirectory` | 426362.5 | 442531.6 | 179763.260 | -20.4% | flat | 3867d235425c | f5836f424197fca36efec5d7a63010ba |
-| `Core\IO::size` | 70041.8 | 73971.9 | 29531.072 | -26.0% | flat | 3867d235425c | f5836f424197fca36efec5d7a63010ba |
+| `Core\IO::removeDirectory` | 229752.3 | 232789.1 | 68313.613 | +7.0% | flat | 318ca8dc4e06 | f6a1af563c78238456047c166050da21 |
+| `Core\IO::size` | 81309.4 | 92815.6 | 24176.194 | +15.9% | flat | 318ca8dc4e06 | f6a1af563c78238456047c166050da21 |
 | `Core\IO::stat` | 69528.5 | 79075.0 | 20164.590 | -10.3% ~ | flat | 374de41b7aef | d68809330a135fd61a2d119ad4468af2 |
-| `Core\IO::stdin` | 1522100.0 | 2664400.0 | 641748.883 | -44.7% ~ | skipped, flat | 3867d235425c | f5836f424197fca36efec5d7a63010ba |
-| `Core\IO::stdinStream` | 997300.0 | 2708400.0 | 420482.334 | -73.0% ~ | skipped, flat | 3867d235425c | f5836f424197fca36efec5d7a63010ba |
+| `Core\IO::stdin` | 2403400.0 | 2940300.0 | 714617.031 |  | skipped, flat | 318ca8dc4e06 | f6a1af563c78238456047c166050da21 |
+| `Core\IO::stdinStream` | 14714200.0 | 16470800.0 | 4375059.467 |  | skipped, flat | 318ca8dc4e06 | f6a1af563c78238456047c166050da21 |
 | `Core\IO::temporaryDir` | 315478.9 | 325632.4 | 91494.876 | +8.5% | flat | 374de41b7aef | d68809330a135fd61a2d119ad4468af2 |
-| `Core\IO::walk` | 201643.4 | 214270.7 | 85017.016 | -4.4% ~ | flat, flat | 3867d235425c | f5836f424197fca36efec5d7a63010ba |
-| `Core\IO::within` | 181978.5 | 193634.8 | 76725.911 | -7.7% | flat, flat | 3867d235425c | f5836f424197fca36efec5d7a63010ba |
-| `Core\IO::write` | 218485.9 | 225903.1 | 92118.196 | -25.4% | flat, flat | 3867d235425c | f5836f424197fca36efec5d7a63010ba |
-| `Core\IO::writeStream` | 250010.2 | 265627.3 | 105409.459 | -34.1% | flat, flat | 3867d235425c | f5836f424197fca36efec5d7a63010ba |
-| `Core\IO\Entry::isDirectory` | 4528.9 | 5621.0 | 1909.481 |  | flat | 3867d235425c | f5836f424197fca36efec5d7a63010ba |
-| `Core\IO\Entry::isFile` | 5010.0 | 5554.0 | 2112.303 |  | flat | 3867d235425c | f5836f424197fca36efec5d7a63010ba |
-| `Core\IO\Entry::isLink` | 6047.4 | 6383.7 | 2549.693 |  | unclear | 3867d235425c | f5836f424197fca36efec5d7a63010ba |
-| `Core\IO\Entry::name` | 24943.8 | 37098.0 | 10516.802 |  | flat | 3867d235425c | f5836f424197fca36efec5d7a63010ba |
-| `Core\IO\Entry::path` | 23077.3 | 33383.2 | 9729.886 |  | flat | 3867d235425c | f5836f424197fca36efec5d7a63010ba |
-| `Core\IO\Entry::relativePath` | 6589.3 | 8799.1 | 2778.168 |  | unclear | 3867d235425c | f5836f424197fca36efec5d7a63010ba |
-| `Core\IO\File::close` | 84822.7 | 91221.1 | 20285.465 | -7.5% | flat | 036a93520c85 | f5836f424197fca36efec5d7a63010ba |
-| `Core\IO\File::flush` | 13030.9 | 22560.9 | 3116.349 | -9.1% ~ | flat | 036a93520c85 | f5836f424197fca36efec5d7a63010ba |
-| `Core\IO\File::lock` | 82329.3 | 90081.6 | 19689.174 | -11.0% | flat | 036a93520c85 | f5836f424197fca36efec5d7a63010ba |
-| `Core\IO\File::read` | 15932.8 | 18084.4 | 3810.356 | -36.5% | flat, flat | 036a93520c85 | f5836f424197fca36efec5d7a63010ba |
-| `Core\IO\File::readBytes` | 17310.2 | 26071.5 | 4139.750 | -19.3% ~ | flat | 036a93520c85 | f5836f424197fca36efec5d7a63010ba |
-| `Core\IO\File::readLine` | 20244.5 | 24020.3 | 4841.510 | -13.0% ~ | flat, flat | 036a93520c85 | f5836f424197fca36efec5d7a63010ba |
-| `Core\IO\File::seek` | 11573.4 | 14360.2 | 2767.805 | -52.3% | flat | 036a93520c85 | f5836f424197fca36efec5d7a63010ba |
-| `Core\IO\File::tell` | 1075.3 | 1269.1 | 257.152 | -56.3% | flat | 036a93520c85 | f5836f424197fca36efec5d7a63010ba |
-| `Core\IO\File::truncate` | 26523.8 | 34203.5 | 6343.213 | -63.4% | flat | 036a93520c85 | f5836f424197fca36efec5d7a63010ba |
-| `Core\IO\File::write` | 12734.8 | 12962.1 | 3045.538 | -55.5% | flat, flat | 036a93520c85 | f5836f424197fca36efec5d7a63010ba |
+| `Core\IO::walk` | 198222.3 | 212075.8 | 58938.590 | +10.4% | flat, flat | 318ca8dc4e06 | f6a1af563c78238456047c166050da21 |
+| `Core\IO::within` | 265706.2 | 322011.7 | 79003.999 | -53.8% | unclear, flat | 318ca8dc4e06 | f6a1af563c78238456047c166050da21 |
+| `Core\IO::write` | 117248.0 | 122216.0 | 34862.050 | -90.4% | flat, flat | 318ca8dc4e06 | f6a1af563c78238456047c166050da21 |
+| `Core\IO::writeStream` | 169694.5 | 192891.8 | 50456.271 | -83.7% | flat, flat | 318ca8dc4e06 | f6a1af563c78238456047c166050da21 |
+| `Core\IO\Entry::isDirectory` | 27742.4 | 33553.4 | 8248.806 | +300.1% | flat | 318ca8dc4e06 | f6a1af563c78238456047c166050da21 |
+| `Core\IO\Entry::isFile` | 14626.7 | 21951.6 | 4349.031 | -83.1% | flat | 318ca8dc4e06 | f6a1af563c78238456047c166050da21 |
+| `Core\IO\Entry::isLink` | 5077.6 | 6308.9 | 1509.764 | -20.4% ~ | unclear | 318ca8dc4e06 | f6a1af563c78238456047c166050da21 |
+| `Core\IO\Entry::name` | 670575.0 | 859951.6 | 199386.001 | +2706.1% | flat | 318ca8dc4e06 | f6a1af563c78238456047c166050da21 |
+| `Core\IO\Entry::path` | 167162.9 | 190575.4 | 49703.524 | +659.9% | flat | 318ca8dc4e06 | f6a1af563c78238456047c166050da21 |
+| `Core\IO\Entry::relativePath` | 6507.7 | 8861.8 | 1934.977 | +73.4% | unclear | 318ca8dc4e06 | f6a1af563c78238456047c166050da21 |
+| `Core\IO\File::close` | 93012.9 | 107762.1 | 27656.069 | +36.8% | flat | 318ca8dc4e06 | f6a1af563c78238456047c166050da21 |
+| `Core\IO\File::flush` | 16136.7 | 17608.2 | 4798.025 | +409.9% | flat | 318ca8dc4e06 | f6a1af563c78238456047c166050da21 |
+| `Core\IO\File::lock` | 85425.8 | 90261.7 | 25400.149 | +28.8% | flat | 318ca8dc4e06 | f6a1af563c78238456047c166050da21 |
+| `Core\IO\File::read` | 22290.2 | 23501.6 | 6627.686 | +305.4% | flat, flat | 318ca8dc4e06 | f6a1af563c78238456047c166050da21 |
+| `Core\IO\File::readBytes` | 26022.7 | 29844.5 | 7737.469 | +281.0% | flat | 318ca8dc4e06 | f6a1af563c78238456047c166050da21 |
+| `Core\IO\File::readLine` | 20263.7 | 25954.7 | 6025.117 | +109.5% | flat, flat | 318ca8dc4e06 | f6a1af563c78238456047c166050da21 |
+| `Core\IO\File::seek` | 13976.6 | 24120.3 | 4155.733 | -31.8% ~ | flat | 318ca8dc4e06 | f6a1af563c78238456047c166050da21 |
+| `Core\IO\File::tell` | 1148.2 | 1684.8 | 341.392 | +44.1% ~ | flat | 318ca8dc4e06 | f6a1af563c78238456047c166050da21 |
+| `Core\IO\File::truncate` | 16630.1 | 21157.0 | 4944.719 | +190.6% | flat | 318ca8dc4e06 | f6a1af563c78238456047c166050da21 |
+| `Core\IO\File::write` | 14522.7 | 18818.4 | 4318.107 | +102.2% | flat, flat | 318ca8dc4e06 | f6a1af563c78238456047c166050da21 |
 | `Core\IO\Metadata::isDir` | 0.0 | 156.0 | 0.000 | -100.0% | flat | 374de41b7aef | d68809330a135fd61a2d119ad4468af2 |
-| `Core\IO\Metadata::isDirectory` | 1594.3 | 3262.3 | 381.288 | -67.2% ~ | flat | 036a93520c85 | f5836f424197fca36efec5d7a63010ba |
-| `Core\IO\Metadata::isFile` | 1438.4 | 1715.8 | 343.990 | -86.3% | flat | 036a93520c85 | f5836f424197fca36efec5d7a63010ba |
-| `Core\IO\Metadata::modifiedAt` | 324197.7 | 453591.4 | 77532.353 | +1023.0% | unclear | 036a93520c85 | f5836f424197fca36efec5d7a63010ba |
-| `Core\IO\Metadata::size` | 38362.3 | 79813.5 | 9174.402 | +306.5% | flat | 036a93520c85 | f5836f424197fca36efec5d7a63010ba |
-| `Core\Imap::open` | 75438.3 | 78053.1 | 23373.234 | +81.8% | flat | a81a2099d4dd | fe6a4282cef709a8ec8489be25b89dd5 |
-| `Core\Imap\Folder::delete` | 926178.9 | 991501.6 | 286960.359 | +29.5% | flat | a81a2099d4dd | fe6a4282cef709a8ec8489be25b89dd5 |
-| `Core\Imap\Folder::fetch` | 328377.0 | 1373343.0 | 101741.864 | +258.9% ~ | flat | a81a2099d4dd | fe6a4282cef709a8ec8489be25b89dd5 |
-| `Core\Imap\Folder::flag` | 1288717.6 | 1339921.5 | 399286.635 | +50.6% | flat | a81a2099d4dd | fe6a4282cef709a8ec8489be25b89dd5 |
-| `Core\Imap\Folder::markSeen` | 1310411.7 | 1344617.6 | 406008.186 | +113.0% | flat | a81a2099d4dd | fe6a4282cef709a8ec8489be25b89dd5 |
-| `Core\Imap\Folder::markUnseen` | 1331291.8 | 1400907.8 | 412477.513 | +135.6% | flat | a81a2099d4dd | fe6a4282cef709a8ec8489be25b89dd5 |
-| `Core\Imap\Folder::move` | 896380.1 | 934432.0 | 277727.712 | +133.8% | flat | a81a2099d4dd | fe6a4282cef709a8ec8489be25b89dd5 |
-| `Core\Imap\Folder::search` | 513206.2 | 568453.1 | 159007.994 | +1014.9% | flat | a81a2099d4dd | fe6a4282cef709a8ec8489be25b89dd5 |
-| `Core\Imap\Folder::uidValidity` | 1083.0 | 1488.2 | 335.536 | +266.1% | flat | a81a2099d4dd | fe6a4282cef709a8ec8489be25b89dd5 |
-| `Core\Imap\Folder::unflag` | 1308406.2 | 1325019.5 | 405386.826 | +137.7% | flat | a81a2099d4dd | fe6a4282cef709a8ec8489be25b89dd5 |
-| `Core\Imap\Mailbox::folder` | 69575.4 | 74490.6 | 21556.720 | +441.0% | flat | a81a2099d4dd | fe6a4282cef709a8ec8489be25b89dd5 |
-| `Core\Imap\Mailbox::folders` | 84160.5 | 86457.0 | 26075.676 | +277.1% | flat | a81a2099d4dd | fe6a4282cef709a8ec8489be25b89dd5 |
-| `Core\Json::decode` | 7896.1 | 10938.3 | 2456.896 | +228.0% | flat, flat | 2d46da4a1233 | 2a63bb72e27092b821c5d2e2e6b9e3cc |
-| `Core\Json::decodeAs` | 12001.2 | 14731.2 | 3734.204 | +144.6% | flat, flat | 2d46da4a1233 | 2a63bb72e27092b821c5d2e2e6b9e3cc |
-| `Core\Json::decodeEach` | 116991.8 | 120278.5 | 36402.382 | +5.8% | flat, flat | 2d46da4a1233 | 2a63bb72e27092b821c5d2e2e6b9e3cc |
-| `Core\Json::encode` | 11086.7 | 19333.2 | 3449.669 | +202.8% | flat, flat | 2d46da4a1233 | 2a63bb72e27092b821c5d2e2e6b9e3cc |
-| `Core\Json::encodeEach` | 7982.8 | 10701.2 | 2483.878 | +20.8% ~ | flat, flat | 2d46da4a1233 | 2a63bb72e27092b821c5d2e2e6b9e3cc |
-| `Core\Json::isValid` | 8859.8 | 11959.8 | 2756.745 | +40.3% | flat, flat | 2d46da4a1233 | 2a63bb72e27092b821c5d2e2e6b9e3cc |
+| `Core\IO\Metadata::isDirectory` | 4575.7 | 5458.0 | 1360.515 | +264.4% | flat | 318ca8dc4e06 | f6a1af563c78238456047c166050da21 |
+| `Core\IO\Metadata::isFile` | 3243.2 | 4001.7 | 964.309 | +51.3% | flat | 318ca8dc4e06 | f6a1af563c78238456047c166050da21 |
+| `Core\IO\Metadata::modifiedAt` | 13910.9 | 17004.3 | 4136.221 | +607.4% | unclear | 318ca8dc4e06 | f6a1af563c78238456047c166050da21 |
+| `Core\IO\Metadata::size` | 6878.5 | 9032.9 | 2045.229 | +151.4% | flat | 318ca8dc4e06 | f6a1af563c78238456047c166050da21 |
+| `Core\Imap::open` | 104048.4 | 108019.1 | 5066.920 | -22.9% | flat | 028c79799a85 | 5fe553ec4e500ad82884efb58a1d1b6f |
+| `Core\Imap\Folder::delete` | 604055.9 | 657713.3 | 29416.132 | -22.9% | flat | 028c79799a85 | 5fe553ec4e500ad82884efb58a1d1b6f |
+| `Core\Imap\Folder::fetch` | 229400.8 | 259919.5 | 11171.291 | -18.8% | flat | 028c79799a85 | 5fe553ec4e500ad82884efb58a1d1b6f |
+| `Core\Imap\Folder::flag` | 929109.8 | 1097875.4 | 45245.510 | -15.7% ~ | flat | 028c79799a85 | 5fe553ec4e500ad82884efb58a1d1b6f |
+| `Core\Imap\Folder::markSeen` | 885164.5 | 898210.9 | 43105.474 | -20.0% | flat | 028c79799a85 | 5fe553ec4e500ad82884efb58a1d1b6f |
+| `Core\Imap\Folder::markUnseen` | 979859.8 | 1096246.1 | 47716.919 | -14.5% | flat | 028c79799a85 | 5fe553ec4e500ad82884efb58a1d1b6f |
+| `Core\Imap\Folder::move` | 645027.7 | 678830.1 | 31411.368 | -20.0% | flat | 028c79799a85 | 5fe553ec4e500ad82884efb58a1d1b6f |
+| `Core\Imap\Folder::search` | 376134.8 | 395704.7 | 18316.899 | -24.5% | flat | 028c79799a85 | 5fe553ec4e500ad82884efb58a1d1b6f |
+| `Core\Imap\Folder::uidValidity` | 771.7 | 1158.3 | 37.579 |  | flat | 028c79799a85 | 5fe553ec4e500ad82884efb58a1d1b6f |
+| `Core\Imap\Folder::unflag` | 950986.3 | 1016439.5 | 46310.849 | -14.8% | flat | 028c79799a85 | 5fe553ec4e500ad82884efb58a1d1b6f |
+| `Core\Imap\Mailbox::folder` | 86165.6 | 115937.1 | 4196.068 | +8.5% ~ | flat | 028c79799a85 | 5fe553ec4e500ad82884efb58a1d1b6f |
+| `Core\Imap\Mailbox::folders` | 93179.3 | 112674.6 | 4537.618 | +19.6% ~ | flat | 028c79799a85 | 5fe553ec4e500ad82884efb58a1d1b6f |
+| `Core\Json::decode` | 0.0 | 4325.0 | 0.000 | -100.0% | flat, flat | ecc7e118b919 | 5e13491a832c42e3e75a42914deb9c97 |
+| `Core\Json::decodeAs` | 5388.3 | 6214.5 | 1424.021 | -22.1% | flat, flat | ecc7e118b919 | 5e13491a832c42e3e75a42914deb9c97 |
+| `Core\Json::decodeEach` | 112071.9 | 114186.3 | 29618.477 | +2.0% | unclear, flat | ecc7e118b919 | 5e13491a832c42e3e75a42914deb9c97 |
+| `Core\Json::encode` | 4234.4 | 9097.7 | 1119.065 | -58.7% ~ | flat, flat | ecc7e118b919 | 5e13491a832c42e3e75a42914deb9c97 |
+| `Core\Json::encodeEach` | 1737.9 | 5351.6 | 459.292 | -81.5% ~ | unclear, flat | ecc7e118b919 | 5e13491a832c42e3e75a42914deb9c97 |
+| `Core\Json::isValid` | 0.0 | 0.0 | 0.000 |  | flat, flat | ecc7e118b919 | 5e13491a832c42e3e75a42914deb9c97 |
 | `Core\Jwe::decrypt` | 22371.5 | 27354.3 | 3043.470 |  | flat, flat | 374de41b7aef | 2455fdea9f09cee20ba70ebfbf00b30b |
 | `Core\Jwe::encrypt` | 13942.6 | 26688.7 | 1896.782 |  | flat, flat | 374de41b7aef | 2455fdea9f09cee20ba70ebfbf00b30b |
 | `Core\Jwe\Key::own` | 8071.5 | 14399.6 | 1098.064 |  | flat | 374de41b7aef | 2455fdea9f09cee20ba70ebfbf00b30b |
 | `Core\Jwe\Key::password` | 15037.5 | 41541.0 | 2045.737 |  | flat, flat | 374de41b7aef | 2455fdea9f09cee20ba70ebfbf00b30b |
 | `Core\Jwe\Key::recipient` | 26896.9 | 29550.8 | 3659.115 |  | flat | 374de41b7aef | 2455fdea9f09cee20ba70ebfbf00b30b |
 | `Core\Jwe\Key::shared` | 17240.2 | 19973.4 | 2345.403 |  | flat | 374de41b7aef | 2455fdea9f09cee20ba70ebfbf00b30b |
-| `Core\Jwt::sign` | 16680.5 | 23880.9 | 2269.251 |  | flat, flat | 374de41b7aef | d76f0ad730d4505fc1b7e87cb24da501 |
-| `Core\Jwt::signObject` | 122527.3 | 140879.3 | 16668.913 | +123.6% | flat, flat | 374de41b7aef | d76f0ad730d4505fc1b7e87cb24da501 |
-| `Core\Jwt::verify` | 29038.3 | 29947.7 | 3950.437 |  | flat, flat | 374de41b7aef | d76f0ad730d4505fc1b7e87cb24da501 |
-| `Core\Jwt::verifyIssued` | 89810.5 | 97049.6 | 12218.041 | +152.8% | flat, flat | 374de41b7aef | d76f0ad730d4505fc1b7e87cb24da501 |
-| `Core\Jwt\KeySet::read` | 70139.1 | 83257.8 | 9541.886 | +622.1% | flat, flat | 374de41b7aef | d76f0ad730d4505fc1b7e87cb24da501 |
-| `Core\Ldap::connect` | 874.4 | 905.5 | 228.464 | +63.0% | flat | bba7fb6c9279 | 43e136d69cae2756edbfc0912edcf2d9 |
-| `Core\Ldap::open` | 906.4 | 994.8 | 236.843 | +61.9% | flat | bba7fb6c9279 | 43e136d69cae2756edbfc0912edcf2d9 |
-| `Core\Ldap\Ad::bitAnd` | 249.7 | 325.0 | 89.558 | +71.2% | flat | 287a35b13f32 | 43e136d69cae2756edbfc0912edcf2d9 |
-| `Core\Ldap\Ad::bitOr` | 134.9 | 145.6 | 48.364 | -11.6% | flat | 287a35b13f32 | 43e136d69cae2756edbfc0912edcf2d9 |
-| `Core\Ldap\Ad::disabled` | 485.0 | 561.7 | 173.935 | +10.0% ~ | flat | 287a35b13f32 | 43e136d69cae2756edbfc0912edcf2d9 |
-| `Core\Ldap\Ad::enabled` | 615.7 | 746.1 | 220.808 | +28.7% | flat | 287a35b13f32 | 43e136d69cae2756edbfc0912edcf2d9 |
-| `Core\Ldap\Ad::memberOf` | 169.2 | 2088.6 | 60.677 | +26.6% ~ | flat | 287a35b13f32 | 43e136d69cae2756edbfc0912edcf2d9 |
+| `Core\Jwt::sign` | 0.0 | 0.0 | 0.000 | -100.0% | flat, flat | c83168e8b32d | 6dd3fc3f932fa210a1d7c3b75a0d1ef4 |
+| `Core\Jwt::signObject` | 68022.3 | 70848.8 | 27977.159 | -44.5% | flat, flat | c83168e8b32d | 6dd3fc3f932fa210a1d7c3b75a0d1ef4 |
+| `Core\Jwt::verify` | 6533.2 | 77017.2 | 2687.068 | -77.5% ~ | flat, flat | c83168e8b32d | 6dd3fc3f932fa210a1d7c3b75a0d1ef4 |
+| `Core\Jwt::verifyIssued` | 54353.5 | 60318.0 | 22355.283 | -39.5% | flat, flat | c83168e8b32d | 6dd3fc3f932fa210a1d7c3b75a0d1ef4 |
+| `Core\Jwt\KeySet::read` | 2105.5 | 6982.4 | 865.967 | -97.0% ~ | flat, unclear | c83168e8b32d | 6dd3fc3f932fa210a1d7c3b75a0d1ef4 |
+| `Core\Ldap::connect` | 988.7 | 1099.6 | 347.515 | +13.1% | flat | f32f3fdcaa86 | a7f934127dfd8e56caaa06ab2cba0d60 |
+| `Core\Ldap::open` | 1020.2 | 1269.5 | 358.574 | +12.5% ~ | flat | f32f3fdcaa86 | a7f934127dfd8e56caaa06ab2cba0d60 |
+| `Core\Ldap\Ad::bitAnd` | 233.2 | 273.2 | 81.972 | -6.6% ~ | flat | f32f3fdcaa86 | a7f934127dfd8e56caaa06ab2cba0d60 |
+| `Core\Ldap\Ad::bitOr` | 227.4 | 264.3 | 79.922 | +68.6% | flat | f32f3fdcaa86 | a7f934127dfd8e56caaa06ab2cba0d60 |
+| `Core\Ldap\Ad::disabled` | 588.1 | 603.8 | 206.724 | +21.3% | flat | f32f3fdcaa86 | a7f934127dfd8e56caaa06ab2cba0d60 |
+| `Core\Ldap\Ad::enabled` | 681.8 | 727.3 | 239.647 | +10.7% | flat | f32f3fdcaa86 | a7f934127dfd8e56caaa06ab2cba0d60 |
+| `Core\Ldap\Ad::memberOf` | 282.6 | 324.9 | 99.324 | +67.0% | flat | f32f3fdcaa86 | a7f934127dfd8e56caaa06ab2cba0d60 |
 | `Core\Ldap\Ad\AccountFlags::allowsReversibleEncryption` | 36.5 | 42.7 | 4.705 |  | flat | 0e3c009d0a94 |  |
-| `Core\Ldap\Ad\AccountFlags::bits` | 23.2 | 29.0 | 8.318 | +6.4% ~ | flat | 287a35b13f32 | 43e136d69cae2756edbfc0912edcf2d9 |
+| `Core\Ldap\Ad\AccountFlags::bits` | 36.5 | 41.1 | 12.836 | +57.5% | flat | f32f3fdcaa86 | a7f934127dfd8e56caaa06ab2cba0d60 |
 | `Core\Ldap\Ad\AccountFlags::disabled` | 2096.9 | 2277.0 | 2537.435 |  | flat | e502f1400319 |  |
 | `Core\Ldap\Ad\AccountFlags::hasLogonScript` | 32.3 | 48.2 | 4.164 |  | flat | 0e3c009d0a94 |  |
 | `Core\Ldap\Ad\AccountFlags::hasNonExpiringPassword` | 47.1 | 55.2 | 6.069 |  | flat | 0e3c009d0a94 |  |
@@ -2877,7 +3024,7 @@ a person with a profiler looks first; it is not a verdict.
 | `Core\Ldap\Ad\AccountFlags::isWorkstationTrustAccount` | 37.4 | 43.3 | 4.818 |  | flat | 0e3c009d0a94 |  |
 | `Core\Ldap\Ad\AccountFlags::lockedOut` | 2201.4 | 2269.5 | 2663.863 |  | flat | e502f1400319 |  |
 | `Core\Ldap\Ad\AccountFlags::mnsLogonAccount` | 2070.9 | 2071.9 | 494.584 |  | flat | 1dd5ee54b6da |  |
-| `Core\Ldap\Ad\AccountFlags::mustChangePassword` | 38.0 | 45.8 | 10.926 | +76.2% | flat | 0e3c009d0a94 | 43e136d69cae2756edbfc0912edcf2d9 |
+| `Core\Ldap\Ad\AccountFlags::mustChangePassword` | 32.5 | 38.7 | 11.435 | -14.4% ~ | flat | f32f3fdcaa86 | a7f934127dfd8e56caaa06ab2cba0d60 |
 | `Core\Ldap\Ad\AccountFlags::noPreauthRequired` | 2051.9 | 2071.7 | 490.060 |  | flat | 1dd5ee54b6da |  |
 | `Core\Ldap\Ad\AccountFlags::normalAccount` | 2059.8 | 2083.8 | 904.733 |  | flat | 4f7f2560d755 |  |
 | `Core\Ldap\Ad\AccountFlags::notDelegated` | 2058.2 | 2065.0 | 491.553 |  | flat | 1dd5ee54b6da |  |
@@ -2894,11 +3041,11 @@ a person with a profiler looks first; it is not a verdict.
 | `Core\Ldap\Ad\AccountFlags::trustedToAuthForDelegation` | 2164.7 | 2177.1 | 516.993 |  | flat | 1dd5ee54b6da |  |
 | `Core\Ldap\Ad\AccountFlags::useDesKeyOnly` | 2066.1 | 2079.1 | 493.435 |  | flat | 1dd5ee54b6da |  |
 | `Core\Ldap\Ad\AccountFlags::usesDesKeyOnly` | 39.4 | 50.7 | 5.077 |  | flat | 0e3c009d0a94 |  |
-| `Core\Ldap\Ad\AccountFlags::with` | 111.5 | 123.3 | 39.968 | -3.9% ~ | flat | 287a35b13f32 | 43e136d69cae2756edbfc0912edcf2d9 |
+| `Core\Ldap\Ad\AccountFlags::with` | 127.9 | 136.7 | 44.946 | +14.7% | flat | f32f3fdcaa86 | a7f934127dfd8e56caaa06ab2cba0d60 |
 | `Core\Ldap\Ad\AccountFlags::workstationTrustAccount` | 2058.1 | 2069.5 | 491.543 |  | flat | 1dd5ee54b6da |  |
 | `Core\Ldap\Ad\GroupType::appBasic` | 2047.8 | 2078.3 | 532.183 |  | flat | 839396deab03 |  |
 | `Core\Ldap\Ad\GroupType::appQuery` | 2087.0 | 2200.6 | 542.372 |  | flat | 839396deab03 |  |
-| `Core\Ldap\Ad\GroupType::bits` | 24.0 | 26.3 | 8.610 | +22.8% | flat | 287a35b13f32 | 43e136d69cae2756edbfc0912edcf2d9 |
+| `Core\Ldap\Ad\GroupType::bits` | 32.5 | 34.2 | 11.440 | +35.6% | flat | f32f3fdcaa86 | a7f934127dfd8e56caaa06ab2cba0d60 |
 | `Core\Ldap\Ad\GroupType::domainLocal` | 2065.0 | 2071.1 | 536.657 |  | flat | 839396deab03 |  |
 | `Core\Ldap\Ad\GroupType::global` | 2078.7 | 2090.3 | 540.199 |  | flat | 839396deab03 |  |
 | `Core\Ldap\Ad\GroupType::isAppBasicGroup` | 36.2 | 39.9 | 4.668 |  | flat | 0e3c009d0a94 |  |
@@ -2911,55 +3058,55 @@ a person with a profiler looks first; it is not a verdict.
 | `Core\Ldap\Ad\GroupType::security` | 2078.3 | 2103.0 | 587.039 |  | flat | 4b581dea2cca |  |
 | `Core\Ldap\Ad\GroupType::system` | 2074.9 | 2205.0 | 539.230 |  | flat | 839396deab03 |  |
 | `Core\Ldap\Ad\GroupType::universal` | 2085.0 | 2105.4 | 541.844 |  | flat | 839396deab03 |  |
-| `Core\Ldap\Ad\GroupType::with` | 138.5 | 153.9 | 49.683 | +67.1% | flat | 287a35b13f32 | 43e136d69cae2756edbfc0912edcf2d9 |
-| `Core\Ldap\Change::add` | 179.2 | 223.1 | 64.250 | +46.8% | flat | 287a35b13f32 | 43e136d69cae2756edbfc0912edcf2d9 |
-| `Core\Ldap\Change::remove` | 316.1 | 970.4 | 113.346 | +151.7% ~ | flat | 287a35b13f32 | 43e136d69cae2756edbfc0912edcf2d9 |
-| `Core\Ldap\Change::removeAll` | 143.1 | 169.6 | 51.308 | +27.6% | flat | 287a35b13f32 | 43e136d69cae2756edbfc0912edcf2d9 |
-| `Core\Ldap\Change::replace` | 343.9 | 801.4 | 123.332 | +164.0% | flat | 287a35b13f32 | 43e136d69cae2756edbfc0912edcf2d9 |
-| `Core\Ldap\Changes::cookie` | 1402.8 | 1975.9 | 503.034 | +331.2% | flat | 287a35b13f32 | 43e136d69cae2756edbfc0912edcf2d9 |
-| `Core\Ldap\Connection::add` | 17391112.0 | 18620612.0 | 6236502.905 | +14.8% | flat | 287a35b13f32 | 43e136d69cae2756edbfc0912edcf2d9 |
-| `Core\Ldap\Connection::authenticate` | 18628840.0 | 18987680.0 | 4867548.959 | -6.0% | flat | bba7fb6c9279 | 43e136d69cae2756edbfc0912edcf2d9 |
-| `Core\Ldap\Connection::changePassword` | 40435110.5 | 42054479.0 | 14500147.206 | +5.5% | flat | 287a35b13f32 | 43e136d69cae2756edbfc0912edcf2d9 |
+| `Core\Ldap\Ad\GroupType::with` | 97.4 | 113.3 | 34.219 | -29.7% | flat | f32f3fdcaa86 | a7f934127dfd8e56caaa06ab2cba0d60 |
+| `Core\Ldap\Change::add` | 155.7 | 177.9 | 54.713 | -13.1% ~ | flat | f32f3fdcaa86 | a7f934127dfd8e56caaa06ab2cba0d60 |
+| `Core\Ldap\Change::remove` | 153.4 | 163.6 | 53.909 | -51.5% | flat | f32f3fdcaa86 | a7f934127dfd8e56caaa06ab2cba0d60 |
+| `Core\Ldap\Change::removeAll` | 173.9 | 183.6 | 61.124 | +21.5% | flat | f32f3fdcaa86 | a7f934127dfd8e56caaa06ab2cba0d60 |
+| `Core\Ldap\Change::replace` | 157.7 | 169.4 | 55.415 | -54.2% | flat | f32f3fdcaa86 | a7f934127dfd8e56caaa06ab2cba0d60 |
+| `Core\Ldap\Changes::cookie` | 654.7 | 670.7 | 230.101 | -53.3% | flat | f32f3fdcaa86 | a7f934127dfd8e56caaa06ab2cba0d60 |
+| `Core\Ldap\Connection::add` | 18477723.0 | 18772930.0 | 6494577.695 | +6.2% | flat | f32f3fdcaa86 | a7f934127dfd8e56caaa06ab2cba0d60 |
+| `Core\Ldap\Connection::authenticate` | 20595290.0 | 21535500.0 | 7238863.309 | +10.6% | flat | f32f3fdcaa86 | a7f934127dfd8e56caaa06ab2cba0d60 |
+| `Core\Ldap\Connection::changePassword` | 38943737.5 | 39452722.0 | 13688003.058 | -3.7% | flat | f32f3fdcaa86 | a7f934127dfd8e56caaa06ab2cba0d60 |
 | `Core\Ldap\Connection::changes` | 132855456.0 | 144690300.5 | 37564276.808 | +51.6% | flat | 374de41b7aef | 969513f34c3a3b7b39ecd42a77f6ecbd |
 | `Core\Ldap\Connection::compare` | 583733.3 | 606948.2 | 165047.954 | -62.3% | flat | 374de41b7aef | 969513f34c3a3b7b39ecd42a77f6ecbd |
-| `Core\Ldap\Connection::delete` | 17382779.0 | 17577034.0 | 6233514.667 | -24.6% | flat | 287a35b13f32 | 43e136d69cae2756edbfc0912edcf2d9 |
-| `Core\Ldap\Connection::hasValue` | 517247.6 | 526209.8 | 185486.481 |  | flat | 287a35b13f32 | 43e136d69cae2756edbfc0912edcf2d9 |
-| `Core\Ldap\Connection::modify` | 2827997.5 | 3068511.5 | 1014128.057 | -12.8% | flat | 287a35b13f32 | 43e136d69cae2756edbfc0912edcf2d9 |
-| `Core\Ldap\Connection::read` | 1238554.8 | 1246786.2 | 323623.258 | -27.3% | flat | bba7fb6c9279 | 43e136d69cae2756edbfc0912edcf2d9 |
-| `Core\Ldap\Connection::rename` | 6736210.0 | 6931036.0 | 2415624.328 | -15.1% | flat | 287a35b13f32 | 43e136d69cae2756edbfc0912edcf2d9 |
-| `Core\Ldap\Connection::search` | 770274.9 | 800705.4 | 201265.929 | -6.3% | flat | bba7fb6c9279 | 43e136d69cae2756edbfc0912edcf2d9 |
-| `Core\Ldap\Connection::searchChanges` | 129796020.5 | 152026859.5 | 33914537.058 |  | flat | bba7fb6c9279 | 43e136d69cae2756edbfc0912edcf2d9 |
-| `Core\Ldap\Connection::setPassword` | 26487494.5 | 26651264.0 | 9498491.896 | -4.9% | flat | 287a35b13f32 | 43e136d69cae2756edbfc0912edcf2d9 |
-| `Core\Ldap\Connection::whoami` | 449966.5 | 464939.8 | 117572.214 | +14.2% | flat | bba7fb6c9279 | 43e136d69cae2756edbfc0912edcf2d9 |
-| `Core\Ldap\Dn::child` | 681.4 | 700.9 | 244.338 | -0.0% ~ | flat | 287a35b13f32 | 43e136d69cae2756edbfc0912edcf2d9 |
-| `Core\Ldap\Dn::isWithin` | 457.1 | 492.6 | 163.927 | +2.3% ~ | flat | 287a35b13f32 | 43e136d69cae2756edbfc0912edcf2d9 |
-| `Core\Ldap\Dn::of` | 220.4 | 247.4 | 79.035 | +12.4% | flat | 287a35b13f32 | 43e136d69cae2756edbfc0912edcf2d9 |
-| `Core\Ldap\Dn::parent` | 347.6 | 359.7 | 124.666 | -19.3% | flat | 287a35b13f32 | 43e136d69cae2756edbfc0912edcf2d9 |
-| `Core\Ldap\Dn::parse` | 287.6 | 313.0 | 103.140 | -5.9% ~ | flat | 287a35b13f32 | 43e136d69cae2756edbfc0912edcf2d9 |
-| `Core\Ldap\Dn::rdnAttribute` | 159.5 | 164.2 | 57.181 | -12.9% | flat | 287a35b13f32 | 43e136d69cae2756edbfc0912edcf2d9 |
-| `Core\Ldap\Dn::rdnValue` | 217.2 | 250.6 | 77.886 | -5.4% ~ | flat | 287a35b13f32 | 43e136d69cae2756edbfc0912edcf2d9 |
-| `Core\Ldap\Dn::toString` | 0.0 | 3.4 | 0.000 |  | flat | 287a35b13f32 | 43e136d69cae2756edbfc0912edcf2d9 |
-| `Core\Ldap\Entries::references` | 4722.7 | 4856.6 | 1693.576 | +3047.9% | flat | 287a35b13f32 | 43e136d69cae2756edbfc0912edcf2d9 |
-| `Core\Ldap\Entries::total` | 72.2 | 74.1 | 25.878 | -4.0% | flat | 287a35b13f32 | 43e136d69cae2756edbfc0912edcf2d9 |
-| `Core\Ldap\Entry::accountFlags` | 343.8 | 353.2 | 123.283 | -2.4% ~ | flat | 287a35b13f32 | 43e136d69cae2756edbfc0912edcf2d9 |
-| `Core\Ldap\Entry::accountType` | 127.5 | 131.8 | 45.705 | -9.1% | flat | 287a35b13f32 | 43e136d69cae2756edbfc0912edcf2d9 |
-| `Core\Ldap\Entry::bool` | 95.2 | 97.5 | 34.146 | -8.2% | flat | 287a35b13f32 | 43e136d69cae2756edbfc0912edcf2d9 |
-| `Core\Ldap\Entry::bytes` | 124.3 | 127.3 | 44.586 | -11.5% | flat | 287a35b13f32 | 43e136d69cae2756edbfc0912edcf2d9 |
-| `Core\Ldap\Entry::dn` | 1016.6 | 1041.0 | 364.569 | +4.3% | flat | 287a35b13f32 | 43e136d69cae2756edbfc0912edcf2d9 |
-| `Core\Ldap\Entry::duration` | 172.8 | 174.3 | 61.958 | -4.9% | flat | 287a35b13f32 | 43e136d69cae2756edbfc0912edcf2d9 |
-| `Core\Ldap\Entry::groupType` | 158.6 | 160.8 | 56.879 | -3.0% | flat | 287a35b13f32 | 43e136d69cae2756edbfc0912edcf2d9 |
-| `Core\Ldap\Entry::has` | 106.9 | 110.1 | 38.344 | -2.2% ~ | flat | 287a35b13f32 | 43e136d69cae2756edbfc0912edcf2d9 |
-| `Core\Ldap\Entry::instant` | 230.9 | 238.1 | 82.810 | +7.0% | flat | 287a35b13f32 | 43e136d69cae2756edbfc0912edcf2d9 |
-| `Core\Ldap\Entry::int` | 128.4 | 132.0 | 46.047 | -6.2% | flat | 287a35b13f32 | 43e136d69cae2756edbfc0912edcf2d9 |
-| `Core\Ldap\Entry::isDeleted` | 16565.4 | 16974.7 | 5940.393 | -8.2% | flat | 287a35b13f32 | 43e136d69cae2756edbfc0912edcf2d9 |
-| `Core\Ldap\Entry::sid` | 128.0 | 131.9 | 45.914 | -4.4% | flat | 287a35b13f32 | 43e136d69cae2756edbfc0912edcf2d9 |
-| `Core\Ldap\Entry::sids` | 247.4 | 248.5 | 88.733 | -5.3% | flat | 287a35b13f32 | 43e136d69cae2756edbfc0912edcf2d9 |
-| `Core\Ldap\Entry::string` | 152.0 | 155.9 | 54.507 | +3.2% | flat | 287a35b13f32 | 43e136d69cae2756edbfc0912edcf2d9 |
-| `Core\Ldap\Entry::strings` | 327.6 | 348.5 | 117.472 | -5.4% ~ | flat | 287a35b13f32 | 43e136d69cae2756edbfc0912edcf2d9 |
-| `Core\Ldap\Entry::toArray` | 211.4 | 215.1 | 75.800 | +8.6% | flat | 287a35b13f32 | 43e136d69cae2756edbfc0912edcf2d9 |
-| `Core\Ldap\Entry::uuid` | 113.9 | 119.4 | 40.837 | -4.8% ~ | flat | 287a35b13f32 | 43e136d69cae2756edbfc0912edcf2d9 |
-| `Core\Ldap\Filter::all` | 240.8 | 248.1 | 86.361 | -3.9% | flat | 287a35b13f32 | 43e136d69cae2756edbfc0912edcf2d9 |
-| `Core\Ldap\Filter::any` | 267.3 | 281.2 | 95.860 | +5.5% | flat | 287a35b13f32 | 43e136d69cae2756edbfc0912edcf2d9 |
+| `Core\Ldap\Connection::delete` | 19972227.0 | 20093753.0 | 7019868.194 | +14.9% | flat | f32f3fdcaa86 | a7f934127dfd8e56caaa06ab2cba0d60 |
+| `Core\Ldap\Connection::hasValue` | 491044.3 | 501368.3 | 172592.984 | -5.1% | flat | f32f3fdcaa86 | a7f934127dfd8e56caaa06ab2cba0d60 |
+| `Core\Ldap\Connection::modify` | 2809461.0 | 2859815.5 | 987473.551 | -0.7% ~ | unclear | f32f3fdcaa86 | a7f934127dfd8e56caaa06ab2cba0d60 |
+| `Core\Ldap\Connection::read` | 1250035.6 | 1261577.1 | 439364.381 | +0.9% | flat | f32f3fdcaa86 | a7f934127dfd8e56caaa06ab2cba0d60 |
+| `Core\Ldap\Connection::rename` | 7384336.0 | 7457303.0 | 2595457.453 | +9.6% | flat | f32f3fdcaa86 | a7f934127dfd8e56caaa06ab2cba0d60 |
+| `Core\Ldap\Connection::search` | 796552.8 | 808138.0 | 279973.586 | +3.4% | flat | f32f3fdcaa86 | a7f934127dfd8e56caaa06ab2cba0d60 |
+| `Core\Ldap\Connection::searchChanges` | 158001040.5 | 158786108.0 | 55534441.847 | +21.7% | flat | f32f3fdcaa86 | a7f934127dfd8e56caaa06ab2cba0d60 |
+| `Core\Ldap\Connection::setPassword` | 26296520.5 | 26457898.0 | 9242740.326 | -0.7% | flat | f32f3fdcaa86 | a7f934127dfd8e56caaa06ab2cba0d60 |
+| `Core\Ldap\Connection::whoami` | 392388.4 | 513680.4 | 137917.261 | -12.8% ~ | flat | f32f3fdcaa86 | a7f934127dfd8e56caaa06ab2cba0d60 |
+| `Core\Ldap\Dn::child` | 697.1 | 724.9 | 245.025 | +2.3% ~ | flat | f32f3fdcaa86 | a7f934127dfd8e56caaa06ab2cba0d60 |
+| `Core\Ldap\Dn::isWithin` | 459.0 | 483.3 | 161.332 | +0.4% ~ | flat | f32f3fdcaa86 | a7f934127dfd8e56caaa06ab2cba0d60 |
+| `Core\Ldap\Dn::of` | 240.3 | 299.0 | 84.470 | +9.0% ~ | flat | f32f3fdcaa86 | a7f934127dfd8e56caaa06ab2cba0d60 |
+| `Core\Ldap\Dn::parent` | 385.3 | 404.3 | 135.410 | +10.8% | flat | f32f3fdcaa86 | a7f934127dfd8e56caaa06ab2cba0d60 |
+| `Core\Ldap\Dn::parse` | 319.3 | 325.4 | 112.242 | +11.0% | flat | f32f3fdcaa86 | a7f934127dfd8e56caaa06ab2cba0d60 |
+| `Core\Ldap\Dn::rdnAttribute` | 196.9 | 212.7 | 69.204 | +23.5% | flat | f32f3fdcaa86 | a7f934127dfd8e56caaa06ab2cba0d60 |
+| `Core\Ldap\Dn::rdnValue` | 257.6 | 268.2 | 90.531 | +18.6% | flat | f32f3fdcaa86 | a7f934127dfd8e56caaa06ab2cba0d60 |
+| `Core\Ldap\Dn::toString` | 9.6 | 48.1 | 3.368 |  | flat | f32f3fdcaa86 | a7f934127dfd8e56caaa06ab2cba0d60 |
+| `Core\Ldap\Entries::references` | 6007.2 | 6521.6 | 2111.429 | +27.2% | flat | f32f3fdcaa86 | a7f934127dfd8e56caaa06ab2cba0d60 |
+| `Core\Ldap\Entries::total` | 90.5 | 97.1 | 31.807 | +25.4% | flat | f32f3fdcaa86 | a7f934127dfd8e56caaa06ab2cba0d60 |
+| `Core\Ldap\Entry::accountFlags` | 337.6 | 345.7 | 118.653 | -1.8% ~ | flat | f32f3fdcaa86 | a7f934127dfd8e56caaa06ab2cba0d60 |
+| `Core\Ldap\Entry::accountType` | 135.8 | 136.4 | 47.739 | +6.6% | flat | f32f3fdcaa86 | a7f934127dfd8e56caaa06ab2cba0d60 |
+| `Core\Ldap\Entry::bool` | 96.5 | 105.1 | 33.906 | +1.3% ~ | flat | f32f3fdcaa86 | a7f934127dfd8e56caaa06ab2cba0d60 |
+| `Core\Ldap\Entry::bytes` | 132.8 | 136.4 | 46.678 | +6.8% | flat | f32f3fdcaa86 | a7f934127dfd8e56caaa06ab2cba0d60 |
+| `Core\Ldap\Entry::dn` | 1113.2 | 1130.1 | 391.270 | +9.5% | flat | f32f3fdcaa86 | a7f934127dfd8e56caaa06ab2cba0d60 |
+| `Core\Ldap\Entry::duration` | 182.1 | 182.5 | 64.019 | +5.4% | flat | f32f3fdcaa86 | a7f934127dfd8e56caaa06ab2cba0d60 |
+| `Core\Ldap\Entry::groupType` | 156.6 | 166.6 | 55.035 | -1.3% ~ | flat | f32f3fdcaa86 | a7f934127dfd8e56caaa06ab2cba0d60 |
+| `Core\Ldap\Entry::has` | 105.1 | 109.7 | 36.944 | -1.7% ~ | flat | f32f3fdcaa86 | a7f934127dfd8e56caaa06ab2cba0d60 |
+| `Core\Ldap\Entry::instant` | 222.2 | 226.3 | 78.116 | -3.8% | flat | f32f3fdcaa86 | a7f934127dfd8e56caaa06ab2cba0d60 |
+| `Core\Ldap\Entry::int` | 128.0 | 131.4 | 45.007 | -0.3% ~ | flat | f32f3fdcaa86 | a7f934127dfd8e56caaa06ab2cba0d60 |
+| `Core\Ldap\Entry::isDeleted` | 19396.6 | 20136.8 | 6817.557 | +17.1% | flat | f32f3fdcaa86 | a7f934127dfd8e56caaa06ab2cba0d60 |
+| `Core\Ldap\Entry::sid` | 126.5 | 133.1 | 44.469 | -1.2% ~ | flat | f32f3fdcaa86 | a7f934127dfd8e56caaa06ab2cba0d60 |
+| `Core\Ldap\Entry::sids` | 261.8 | 283.6 | 92.031 | +5.8% ~ | flat | f32f3fdcaa86 | a7f934127dfd8e56caaa06ab2cba0d60 |
+| `Core\Ldap\Entry::string` | 142.7 | 147.2 | 50.174 | -6.1% | flat | f32f3fdcaa86 | a7f934127dfd8e56caaa06ab2cba0d60 |
+| `Core\Ldap\Entry::strings` | 337.8 | 347.6 | 118.714 | +3.1% | flat | f32f3fdcaa86 | a7f934127dfd8e56caaa06ab2cba0d60 |
+| `Core\Ldap\Entry::toArray` | 250.1 | 270.6 | 87.914 | +18.3% | flat | f32f3fdcaa86 | a7f934127dfd8e56caaa06ab2cba0d60 |
+| `Core\Ldap\Entry::uuid` | 118.8 | 124.0 | 41.743 | +4.3% ~ | flat | f32f3fdcaa86 | a7f934127dfd8e56caaa06ab2cba0d60 |
+| `Core\Ldap\Filter::all` | 265.3 | 291.7 | 93.251 | +10.2% | flat | f32f3fdcaa86 | a7f934127dfd8e56caaa06ab2cba0d60 |
+| `Core\Ldap\Filter::any` | 282.2 | 295.6 | 99.197 | +5.6% | flat | f32f3fdcaa86 | a7f934127dfd8e56caaa06ab2cba0d60 |
 | `Core\Ldap\Filter::approx` | 254.0 | 264.6 | 73.071 |  | flat | 329656a00615 |  |
 | `Core\Ldap\Filter::approximately` | 114.2 | 148.2 | 14.719 |  | flat | 0e3c009d0a94 |  |
 | `Core\Ldap\Filter::atLeast` | 148.7 | 211.3 | 19.171 | -38.9% ~ | flat | 0e3c009d0a94 |  |
@@ -2967,22 +3114,22 @@ a person with a profiler looks first; it is not a verdict.
 | `Core\Ldap\Filter::contains` | 179.2 | 240.4 | 23.102 | -36.7% | flat | 0e3c009d0a94 |  |
 | `Core\Ldap\Filter::endsWith` | 168.8 | 238.6 | 21.766 | -85.0% | flat | 0e3c009d0a94 |  |
 | `Core\Ldap\Filter::equals` | 172.1 | 230.3 | 22.184 | -73.1% | flat | 0e3c009d0a94 |  |
-| `Core\Ldap\Filter::not` | 110.0 | 124.2 | 39.443 | +10.6% ~ | flat | 287a35b13f32 | 43e136d69cae2756edbfc0912edcf2d9 |
-| `Core\Ldap\Filter::parse` | 370.3 | 396.5 | 132.798 | -9.8% | flat | 287a35b13f32 | 43e136d69cae2756edbfc0912edcf2d9 |
-| `Core\Ldap\Filter::present` | 49.1 | 55.6 | 17.608 | -10.6% ~ | flat | 287a35b13f32 | 43e136d69cae2756edbfc0912edcf2d9 |
+| `Core\Ldap\Filter::not` | 115.2 | 121.9 | 40.500 | +4.8% ~ | flat | f32f3fdcaa86 | a7f934127dfd8e56caaa06ab2cba0d60 |
+| `Core\Ldap\Filter::parse` | 431.7 | 452.3 | 151.719 | +16.6% | flat | f32f3fdcaa86 | a7f934127dfd8e56caaa06ab2cba0d60 |
+| `Core\Ldap\Filter::present` | 97.1 | 127.1 | 34.127 | +97.7% | flat | f32f3fdcaa86 | a7f934127dfd8e56caaa06ab2cba0d60 |
 | `Core\Ldap\Filter::startsWith` | 198.6 | 262.3 | 25.611 | -79.8% | flat | 0e3c009d0a94 |  |
-| `Core\Ldap\Filter::toString` | 117.9 | 129.9 | 42.290 | -9.6% ~ | flat | 287a35b13f32 | 43e136d69cae2756edbfc0912edcf2d9 |
-| `Core\Ldap\Sid::bytes` | 0.0 | 0.0 | 0.000 |  | flat | 287a35b13f32 | 43e136d69cae2756edbfc0912edcf2d9 |
-| `Core\Ldap\Sid::domain` | 28.1 | 44.1 | 10.078 | +79.6% | flat | 287a35b13f32 | 43e136d69cae2756edbfc0912edcf2d9 |
-| `Core\Ldap\Sid::parse` | 73.5 | 77.8 | 26.347 | +7.3% | flat | 287a35b13f32 | 43e136d69cae2756edbfc0912edcf2d9 |
-| `Core\Ldap\Sid::rid` | 0.0 | 0.0 | 0.000 |  | flat | 287a35b13f32 | 43e136d69cae2756edbfc0912edcf2d9 |
-| `Core\Ldap\Sid::toString` | 62.2 | 64.8 | 22.302 | -2.1% ~ | flat | 287a35b13f32 | 43e136d69cae2756edbfc0912edcf2d9 |
+| `Core\Ldap\Filter::toString` | 141.5 | 156.3 | 49.740 | +20.0% | flat | f32f3fdcaa86 | a7f934127dfd8e56caaa06ab2cba0d60 |
+| `Core\Ldap\Sid::bytes` | 11.4 | 29.3 | 4.012 |  | flat | f32f3fdcaa86 | a7f934127dfd8e56caaa06ab2cba0d60 |
+| `Core\Ldap\Sid::domain` | 36.0 | 40.6 | 12.645 | +28.0% | flat | f32f3fdcaa86 | a7f934127dfd8e56caaa06ab2cba0d60 |
+| `Core\Ldap\Sid::parse` | 96.2 | 114.2 | 33.809 | +30.9% | flat | f32f3fdcaa86 | a7f934127dfd8e56caaa06ab2cba0d60 |
+| `Core\Ldap\Sid::rid` | 5.2 | 16.7 | 1.824 |  | flat | f32f3fdcaa86 | a7f934127dfd8e56caaa06ab2cba0d60 |
+| `Core\Ldap\Sid::toString` | 84.9 | 85.7 | 29.855 | +36.6% | flat | f32f3fdcaa86 | a7f934127dfd8e56caaa06ab2cba0d60 |
 | `Core\Log::write` | 0.0 | 0.0 | 0.000 | -100.0% | flat, flat | 374de41b7aef | 112dc7b7b6eb2fbd06d725b82f2470ad |
-| `Core\Mail::preview` | 56132.8 | 58128.1 | 15696.218 | -32.6% | flat | bf21f42e7507 | b4843131deed94463c069e7986e5df73 |
-| `Core\Mail::send` | 0.0 | 4135.2 | 0.000 |  | flat, flat | bf21f42e7507 | b4843131deed94463c069e7986e5df73 |
-| `Core\Mail\Address::address` | 0.0 | 505.9 | 0.000 |  | flat | bf21f42e7507 | b4843131deed94463c069e7986e5df73 |
-| `Core\Mail\Address::name` | 0.0 | 315.6 | 0.000 |  | flat | bf21f42e7507 | b4843131deed94463c069e7986e5df73 |
-| `Core\Mail\Address::of` | 0.0 | 0.0 | 0.000 |  | flat | bf21f42e7507 | b4843131deed94463c069e7986e5df73 |
+| `Core\Mail::preview` | 91764.1 | 104223.4 | 24798.417 | -9.5% ~ | flat | e6ca5488f5c4 | 3d84d386db4b9ee3b9e435a17dc147fc |
+| `Core\Mail::send` | 12885.5 | 19435.9 | 3482.204 | -17.8% ~ | flat, flat | e6ca5488f5c4 | 3d84d386db4b9ee3b9e435a17dc147fc |
+| `Core\Mail\Address::address` | 1381.7 | 1628.7 | 373.402 | -83.5% | flat | e6ca5488f5c4 | 3d84d386db4b9ee3b9e435a17dc147fc |
+| `Core\Mail\Address::name` | 1549.5 | 1925.3 | 418.742 | -82.2% | flat | e6ca5488f5c4 | 3d84d386db4b9ee3b9e435a17dc147fc |
+| `Core\Mail\Address::of` | 1870.9 | 2445.7 | 505.593 | -86.8% | flat | e6ca5488f5c4 | 3d84d386db4b9ee3b9e435a17dc147fc |
 | `Core\Mail\Attachment::bytes` | 1391.9 | 1714.3 | 383.878 |  | flat | 01d41bd71dcb |  |
 | `Core\Mail\Attachment::fromBytes` | 625031.2 | 648881.2 | 174775.250 | -28.0% | flat, flat | bf21f42e7507 | 06ccb9da15bf3e8190d33fe9287e1969 |
 | `Core\Mail\Attachment::fromFile` | 77405.5 | 78140.2 | 21644.614 | -1.7% | flat | bf21f42e7507 | 06ccb9da15bf3e8190d33fe9287e1969 |
@@ -2998,12 +3145,12 @@ a person with a profiler looks first; it is not a verdict.
 | `Core\Mail\Message::cc` | 0.0 | 11.8 | 0.000 |  | flat | bf21f42e7507 |  |
 | `Core\Mail\Message::date` | 0.0 | 0.0 | 0.000 |  | flat | bf21f42e7507 |  |
 | `Core\Mail\Message::from` | 0.0 | 122.5 | 0.000 |  | flat | bf21f42e7507 |  |
-| `Core\Mail\Message::header` | 452.0 | 740.3 | 132.576 |  | flat | c13646340552 | 87e7bf4078c0b2ea3197d60e2d91d346 |
+| `Core\Mail\Message::header` | 7989.9 | 9002.8 | 3148.044 |  | flat | b2a68735d79d | ef477510a7d49d07851e17040fb61ad8 |
 | `Core\Mail\Message::html` | 0.0 | 0.0 | 0.000 |  | flat | bf21f42e7507 |  |
 | `Core\Mail\Message::inReplyTo` | 0.0 | 99.0 | 0.000 |  | flat | bf21f42e7507 |  |
 | `Core\Mail\Message::kind` | 1967.2 | 2231.7 | 550.091 |  | flat | bf21f42e7507 |  |
 | `Core\Mail\Message::messageId` | 0.0 | 0.0 | 0.000 |  | flat | bf21f42e7507 |  |
-| `Core\Mail\Message::parse` | 4288.3 | 10339.1 | 1257.929 |  | flat, flat | c13646340552 | 87e7bf4078c0b2ea3197d60e2d91d346 |
+| `Core\Mail\Message::parse` | 26068.4 | 36718.4 | 10271.019 | +148.0% | unclear, flat | b2a68735d79d | ef477510a7d49d07851e17040fb61ad8 |
 | `Core\Mail\Message::raw` | 0.0 | 0.0 | 0.000 |  | flat | bf21f42e7507 |  |
 | `Core\Mail\Message::references` | 0.0 | 0.0 | 0.000 |  | flat | bf21f42e7507 |  |
 | `Core\Mail\Message::replyTo` | 0.0 | 0.0 | 0.000 |  | flat | bf21f42e7507 |  |
@@ -3016,7 +3163,7 @@ a person with a profiler looks first; it is not a verdict.
 | `Core\Mail\Preview::keptCss` | 1359.5 | 2561.2 | 374.937 |  | flat | 01d41bd71dcb |  |
 | `Core\Mail\Preview::text` | 1588.3 | 6736.0 | 438.026 |  | flat | 01d41bd71dcb |  |
 | `Core\Mail\Preview::unusedCss` | 1804.3 | 3948.7 | 497.613 |  | flat | 01d41bd71dcb |  |
-| `Core\Mail\Report::recipients` | 1294.8 | 1511.6 | 379.825 |  | flat | c13646340552 | 0381cd202848452eb69eb04eeff5d195 |
+| `Core\Mail\Report::recipients` | 1486.3 | 1727.7 | 475.716 | +14.8% ~ | flat | 2ae960c9c252 | 9e62d6c218bb0d132e578aada729e6a5 |
 | `Core\Mail\ReportRecipient::action` | 0.0 | 247.9 | 0.000 |  | flat | bf21f42e7507 |  |
 | `Core\Mail\ReportRecipient::address` | 0.0 | 0.0 | 0.000 |  | flat | bf21f42e7507 |  |
 | `Core\Mail\ReportRecipient::diagnostic` | 0.0 | 0.0 | 0.000 |  | flat | bf21f42e7507 |  |
@@ -3030,96 +3177,96 @@ a person with a profiler looks first; it is not a verdict.
 | `Core\Markdown\Live::push` | 28327.3 | 40585.2 | 3853.720 |  | unclear | 374de41b7aef | b8288ff8ee700e1c01df627df3105a9c |
 | `Core\Markdown\Update::done` | 2664.4 | 8569.0 | 362.465 |  | unclear | 374de41b7aef | b8288ff8ee700e1c01df627df3105a9c |
 | `Core\Markdown\Update::open` | 12488.7 | 15637.5 | 1698.989 |  | flat | 374de41b7aef | b8288ff8ee700e1c01df627df3105a9c |
-| `Core\Math::abs` | 3816.1 | 5076.8 | 779.522 | -71.1% | flat | 3dec83e40615 | bd726bedc191afd09737342d4dfe6665 |
-| `Core\Math::acos` | 19324.2 | 29294.1 | 3947.384 |  | flat | 3dec83e40615 | bd726bedc191afd09737342d4dfe6665 |
-| `Core\Math::acosh` | 49566.0 | 61318.0 | 10124.915 |  | flat | 3dec83e40615 | bd726bedc191afd09737342d4dfe6665 |
-| `Core\Math::asin` | 49615.2 | 69944.9 | 10134.969 |  | flat | 3dec83e40615 | bd726bedc191afd09737342d4dfe6665 |
-| `Core\Math::asinh` | 35060.2 | 50750.4 | 7161.784 |  | flat | 3dec83e40615 | bd726bedc191afd09737342d4dfe6665 |
-| `Core\Math::atan` | 65117.6 | 76173.0 | 13301.653 |  | flat | 3dec83e40615 | bd726bedc191afd09737342d4dfe6665 |
-| `Core\Math::atan2` | 36480.1 | 62882.8 | 7451.833 |  | flat | 3dec83e40615 | bd726bedc191afd09737342d4dfe6665 |
-| `Core\Math::atanh` | 19703.5 | 23518.8 | 4024.863 |  | flat | 3dec83e40615 | bd726bedc191afd09737342d4dfe6665 |
-| `Core\Math::cbrt` | 21683.2 | 30280.9 | 4429.256 |  | flat | 3dec83e40615 | bd726bedc191afd09737342d4dfe6665 |
-| `Core\Math::ceil` | 4171.3 | 4340.6 | 852.075 |  | flat | 3dec83e40615 | bd726bedc191afd09737342d4dfe6665 |
-| `Core\Math::clamp` | 97223.0 | 144123.2 | 19859.879 |  | flat | 3dec83e40615 | bd726bedc191afd09737342d4dfe6665 |
-| `Core\Math::cos` | 10056.2 | 23050.4 | 2054.203 |  | flat | 3dec83e40615 | bd726bedc191afd09737342d4dfe6665 |
-| `Core\Math::cosh` | 2175.9 | 3600.8 | 444.470 |  | flat | 3dec83e40615 | bd726bedc191afd09737342d4dfe6665 |
-| `Core\Math::divide` | 15965.2 | 18887.1 | 3261.239 |  | flat | 3dec83e40615 | bd726bedc191afd09737342d4dfe6665 |
-| `Core\Math::exp` | 17600.4 | 24943.8 | 3595.255 |  | flat | 3dec83e40615 | bd726bedc191afd09737342d4dfe6665 |
+| `Core\Math::abs` | 0.0 | 0.0 | 0.000 | -100.0% | flat | ecc7e118b919 | b0aa6fd7efde4689d2df305a9b5ce951 |
+| `Core\Math::acos` | 0.0 | 1000.4 | 0.000 | -100.0% | flat | ecc7e118b919 | b0aa6fd7efde4689d2df305a9b5ce951 |
+| `Core\Math::acosh` | 0.0 | 0.0 | 0.000 | -100.0% | flat | ecc7e118b919 | b0aa6fd7efde4689d2df305a9b5ce951 |
+| `Core\Math::asin` | 0.0 | 5891.8 | 0.000 | -100.0% | flat | ecc7e118b919 | b0aa6fd7efde4689d2df305a9b5ce951 |
+| `Core\Math::asinh` | 0.0 | 0.0 | 0.000 | -100.0% | flat | ecc7e118b919 | b0aa6fd7efde4689d2df305a9b5ce951 |
+| `Core\Math::atan` | 0.0 | 0.0 | 0.000 | -100.0% | flat | ecc7e118b919 | b0aa6fd7efde4689d2df305a9b5ce951 |
+| `Core\Math::atan2` | 0.0 | 0.0 | 0.000 | -100.0% | flat | ecc7e118b919 | b0aa6fd7efde4689d2df305a9b5ce951 |
+| `Core\Math::atanh` | 0.0 | 350.8 | 0.000 | -100.0% | flat | ecc7e118b919 | b0aa6fd7efde4689d2df305a9b5ce951 |
+| `Core\Math::cbrt` | 0.0 | 0.0 | 0.000 | -100.0% | flat | ecc7e118b919 | b0aa6fd7efde4689d2df305a9b5ce951 |
+| `Core\Math::ceil` | 0.0 | 0.0 | 0.000 | -100.0% | flat | ecc7e118b919 | b0aa6fd7efde4689d2df305a9b5ce951 |
+| `Core\Math::clamp` | 0.0 | 576.0 | 0.000 | -100.0% | flat | ecc7e118b919 | b0aa6fd7efde4689d2df305a9b5ce951 |
+| `Core\Math::cos` | 0.0 | 0.0 | 0.000 | -100.0% | flat | ecc7e118b919 | b0aa6fd7efde4689d2df305a9b5ce951 |
+| `Core\Math::cosh` | 0.0 | 0.0 | 0.000 | -100.0% | flat | ecc7e118b919 | b0aa6fd7efde4689d2df305a9b5ce951 |
+| `Core\Math::divide` | 0.0 | 1341.8 | 0.000 | -100.0% | flat | ecc7e118b919 | b0aa6fd7efde4689d2df305a9b5ce951 |
+| `Core\Math::exp` | 0.0 | 0.0 | 0.000 | -100.0% | flat | ecc7e118b919 | b0aa6fd7efde4689d2df305a9b5ce951 |
 | `Core\Math::fdiv` | 0.0 | 0.0 | 0.000 |  | flat | 374de41b7aef | 3afc0483f727f357408356b92bfa120f |
-| `Core\Math::floor` | 13231.6 | 16144.1 | 2702.845 |  | flat | 3dec83e40615 | bd726bedc191afd09737342d4dfe6665 |
-| `Core\Math::format` | 15667.2 | 24498.4 | 3200.357 |  | flat | 3dec83e40615 | bd726bedc191afd09737342d4dfe6665 |
-| `Core\Math::fromBase` | 5179.6 | 6444.5 | 1058.042 |  | flat | 3dec83e40615 | bd726bedc191afd09737342d4dfe6665 |
-| `Core\Math::gcd` | 1916.5 | 2537.5 | 391.477 |  | flat | 3dec83e40615 | bd726bedc191afd09737342d4dfe6665 |
-| `Core\Math::hypot` | 3076.6 | 5821.7 | 628.454 |  | flat | 3dec83e40615 | bd726bedc191afd09737342d4dfe6665 |
+| `Core\Math::floor` | 0.0 | 0.0 | 0.000 | -100.0% | flat | ecc7e118b919 | b0aa6fd7efde4689d2df305a9b5ce951 |
+| `Core\Math::format` | 0.0 | 0.0 | 0.000 | -100.0% | flat | ecc7e118b919 | b0aa6fd7efde4689d2df305a9b5ce951 |
+| `Core\Math::fromBase` | 0.0 | 0.0 | 0.000 | -100.0% | flat | ecc7e118b919 | b0aa6fd7efde4689d2df305a9b5ce951 |
+| `Core\Math::gcd` | 0.0 | 87.1 | 0.000 | -100.0% | flat | ecc7e118b919 | b0aa6fd7efde4689d2df305a9b5ce951 |
+| `Core\Math::hypot` | 0.0 | 3189.8 | 0.000 | -100.0% | flat | ecc7e118b919 | b0aa6fd7efde4689d2df305a9b5ce951 |
 | `Core\Math::intDiv` | 0.0 | 0.0 | 0.000 |  | flat | 374de41b7aef | 3afc0483f727f357408356b92bfa120f |
-| `Core\Math::isFinite` | 2563.0 | 3002.9 | 523.545 |  | flat | 3dec83e40615 | bd726bedc191afd09737342d4dfe6665 |
-| `Core\Math::isNan` | 3396.7 | 3712.2 | 693.854 |  | flat | 3dec83e40615 | bd726bedc191afd09737342d4dfe6665 |
-| `Core\Math::lcm` | 5755.4 | 7334.4 | 1175.657 |  | flat | 3dec83e40615 | bd726bedc191afd09737342d4dfe6665 |
-| `Core\Math::log` | 8312.9 | 14125.4 | 1698.085 |  | flat | 3dec83e40615 | bd726bedc191afd09737342d4dfe6665 |
-| `Core\Math::max` | 1502.6 | 3239.4 | 306.936 |  | flat | 3dec83e40615 | bd726bedc191afd09737342d4dfe6665 |
-| `Core\Math::min` | 5925.5 | 6956.0 | 1210.407 |  | flat | 3dec83e40615 | bd726bedc191afd09737342d4dfe6665 |
+| `Core\Math::isFinite` | 0.0 | 0.0 | 0.000 | -100.0% | flat | ecc7e118b919 | b0aa6fd7efde4689d2df305a9b5ce951 |
+| `Core\Math::isNan` | 0.0 | 0.0 | 0.000 | -100.0% | flat | ecc7e118b919 | b0aa6fd7efde4689d2df305a9b5ce951 |
+| `Core\Math::lcm` | 0.0 | 0.0 | 0.000 | -100.0% | flat | ecc7e118b919 | b0aa6fd7efde4689d2df305a9b5ce951 |
+| `Core\Math::log` | 0.0 | 0.0 | 0.000 | -100.0% | flat | ecc7e118b919 | b0aa6fd7efde4689d2df305a9b5ce951 |
+| `Core\Math::max` | 395.9 | 1241.7 | 104.616 | -73.7% ~ | flat | ecc7e118b919 | b0aa6fd7efde4689d2df305a9b5ce951 |
+| `Core\Math::min` | 0.0 | 37.2 | 0.000 | -100.0% | flat | ecc7e118b919 | b0aa6fd7efde4689d2df305a9b5ce951 |
 | `Core\Math::mod` | 0.0 | 0.0 | 0.000 |  | flat | 374de41b7aef | 3afc0483f727f357408356b92bfa120f |
-| `Core\Math::quotient` | 2877.9 | 3483.6 | 587.879 |  | flat | 3dec83e40615 | bd726bedc191afd09737342d4dfe6665 |
-| `Core\Math::remainder` | 34662.5 | 48708.6 | 7080.554 |  | flat | 3dec83e40615 | bd726bedc191afd09737342d4dfe6665 |
-| `Core\Math::round` | 28013.7 | 33152.0 | 5722.390 |  | flat | 3dec83e40615 | bd726bedc191afd09737342d4dfe6665 |
-| `Core\Math::sign` | 5835.8 | 7790.9 | 1192.095 |  | flat | 3dec83e40615 | bd726bedc191afd09737342d4dfe6665 |
-| `Core\Math::sin` | 22957.0 | 30315.2 | 4689.463 |  | flat | 3dec83e40615 | bd726bedc191afd09737342d4dfe6665 |
-| `Core\Math::sinh` | 1346.9 | 1882.2 | 275.143 |  | flat | 3dec83e40615 | bd726bedc191afd09737342d4dfe6665 |
-| `Core\Math::sqrt` | 22844.9 | 27016.8 | 4666.562 |  | flat | 3dec83e40615 | bd726bedc191afd09737342d4dfe6665 |
-| `Core\Math::tan` | 18024.6 | 24284.4 | 3681.910 |  | flat | 3dec83e40615 | bd726bedc191afd09737342d4dfe6665 |
-| `Core\Math::tanh` | 14378.5 | 17221.1 | 2937.118 |  | flat | 3dec83e40615 | bd726bedc191afd09737342d4dfe6665 |
-| `Core\Math::toBase` | 18006.2 | 29833.2 | 3678.160 |  | flat | 3dec83e40615 | bd726bedc191afd09737342d4dfe6665 |
-| `Core\Math::toDegrees` | 19785.2 | 35378.5 | 4041.540 |  | flat | 3dec83e40615 | bd726bedc191afd09737342d4dfe6665 |
-| `Core\Math::toRadians` | 3738.2 | 3873.8 | 763.604 |  | flat | 3dec83e40615 | bd726bedc191afd09737342d4dfe6665 |
-| `Core\Math::truncate` | 1893.8 | 2802.9 | 386.839 |  | flat | 3dec83e40615 | bd726bedc191afd09737342d4dfe6665 |
+| `Core\Math::quotient` | 0.0 | 0.0 | 0.000 | -100.0% | flat | ecc7e118b919 | b0aa6fd7efde4689d2df305a9b5ce951 |
+| `Core\Math::remainder` | 0.0 | 0.0 | 0.000 | -100.0% | flat | ecc7e118b919 | b0aa6fd7efde4689d2df305a9b5ce951 |
+| `Core\Math::round` | 0.0 | 0.0 | 0.000 | -100.0% | flat | ecc7e118b919 | b0aa6fd7efde4689d2df305a9b5ce951 |
+| `Core\Math::sign` | 0.0 | 0.0 | 0.000 | -100.0% | flat | ecc7e118b919 | b0aa6fd7efde4689d2df305a9b5ce951 |
+| `Core\Math::sin` | 0.0 | 0.0 | 0.000 | -100.0% | flat | ecc7e118b919 | b0aa6fd7efde4689d2df305a9b5ce951 |
+| `Core\Math::sinh` | 0.0 | 26.4 | 0.000 | -100.0% | flat | ecc7e118b919 | b0aa6fd7efde4689d2df305a9b5ce951 |
+| `Core\Math::sqrt` | 0.0 | 0.0 | 0.000 | -100.0% | flat | ecc7e118b919 | b0aa6fd7efde4689d2df305a9b5ce951 |
+| `Core\Math::tan` | 0.0 | 0.0 | 0.000 | -100.0% | flat | ecc7e118b919 | b0aa6fd7efde4689d2df305a9b5ce951 |
+| `Core\Math::tanh` | 0.0 | 0.0 | 0.000 | -100.0% | flat | ecc7e118b919 | b0aa6fd7efde4689d2df305a9b5ce951 |
+| `Core\Math::toBase` | 0.0 | 0.0 | 0.000 | -100.0% | flat | ecc7e118b919 | b0aa6fd7efde4689d2df305a9b5ce951 |
+| `Core\Math::toDegrees` | 0.0 | 0.0 | 0.000 | -100.0% | flat | ecc7e118b919 | b0aa6fd7efde4689d2df305a9b5ce951 |
+| `Core\Math::toRadians` | 0.0 | 0.0 | 0.000 | -100.0% | flat | ecc7e118b919 | b0aa6fd7efde4689d2df305a9b5ce951 |
+| `Core\Math::truncate` | 0.0 | 0.0 | 0.000 | -100.0% | flat | ecc7e118b919 | b0aa6fd7efde4689d2df305a9b5ce951 |
 | `Core\Metrics::gauge` | 6794.5 | 8589.5 | 1667.943 |  | flat | 374de41b7aef | db4745f50c4a1964cb215cc3f30d204a |
 | `Core\Metrics::increment` | 2213.2 | 3841.2 | 578.298 | -51.5% ~ | flat | bba7fb6c9279 | 5c0dc8c23458c79103af96273d2ebbe6 |
 | `Core\Metrics::observe` | 2260.2 | 4135.3 | 590.558 | -61.8% ~ | flat | bba7fb6c9279 | 5c0dc8c23458c79103af96273d2ebbe6 |
 | `Core\Metrics::setGauge` | 3183.1 | 5642.7 | 831.704 |  | flat | bba7fb6c9279 | 5c0dc8c23458c79103af96273d2ebbe6 |
-| `Core\Mime::detect` | 19793.4 | 39853.1 | 5458.731 | -41.9% ~ | flat, flat | 01d41bd71dcb | becddc37af8df2b5778a616afb656c8c |
-| `Core\Mime::mediaType` | 20210.2 | 54398.4 | 5573.678 | +9.2% ~ | flat | 01d41bd71dcb | becddc37af8df2b5778a616afb656c8c |
-| `Core\Net::bindDatagram` | 103245.3 | 129871.1 | 25344.981 | +75.6% | flat | 374de41b7aef | 4bf7f0c701698030bab0148580a68a93 |
-| `Core\Net::connect` | 374027.5 | 420174.5 | 91817.434 | +57.6% | flat | 374de41b7aef | 4bf7f0c701698030bab0148580a68a93 |
-| `Core\Net::listen` | 165688.3 | 183080.1 | 40673.675 | +55.2% | flat | 374de41b7aef | 4bf7f0c701698030bab0148580a68a93 |
-| `Core\Net\Datagram::close` | 66760.2 | 93649.6 | 16388.491 | -1.4% ~ | flat | 374de41b7aef | 4bf7f0c701698030bab0148580a68a93 |
-| `Core\Net\Datagram::port` | 0.0 | 2964.5 | 0.000 | -100.0% | flat | 374de41b7aef | 4bf7f0c701698030bab0148580a68a93 |
-| `Core\Net\Datagram::receive` | 0.0 | 3930.1 | 0.000 | -100.0% | flat, flat | 374de41b7aef | 4bf7f0c701698030bab0148580a68a93 |
-| `Core\Net\Datagram::send` | 0.0 | 15837.9 | 0.000 | -100.0% | flat, flat | 374de41b7aef | 4bf7f0c701698030bab0148580a68a93 |
-| `Core\Net\Datagram\Message::host` | 1085.7 | 7101.7 | 266.531 | -49.4% ~ | flat | 374de41b7aef | 4bf7f0c701698030bab0148580a68a93 |
-| `Core\Net\Datagram\Message::payload` | 4435.1 | 9883.1 | 1088.732 | -4.4% ~ | flat | 374de41b7aef | 4bf7f0c701698030bab0148580a68a93 |
-| `Core\Net\Datagram\Message::port` | 9956.2 | 24714.5 | 2444.091 | -45.2% ~ | flat | 374de41b7aef | 4bf7f0c701698030bab0148580a68a93 |
-| `Core\Net\Listener::accept` | 771573.5 | 857367.0 | 189408.263 | +72.7% | flat | 374de41b7aef | 4bf7f0c701698030bab0148580a68a93 |
-| `Core\Net\Listener::close` | 202728.1 | 236115.6 | 49766.331 | +69.6% | flat | 374de41b7aef | 4bf7f0c701698030bab0148580a68a93 |
-| `Core\Net\Listener::port` | 25184.0 | 43572.7 | 6182.243 | +131.1% | flat | 374de41b7aef | 4bf7f0c701698030bab0148580a68a93 |
-| `Core\Net\Stream::close` | 319743.0 | 362375.0 | 78491.506 | +52.2% | flat | 374de41b7aef | 4bf7f0c701698030bab0148580a68a93 |
-| `Core\Net\Stream::read` | 15479.3 | 24745.3 | 3799.906 | +62.2% | flat, flat | 374de41b7aef | 4bf7f0c701698030bab0148580a68a93 |
-| `Core\Net\Stream::write` | 38218.8 | 46552.0 | 9382.058 | +181.4% | flat, flat | 374de41b7aef | 4bf7f0c701698030bab0148580a68a93 |
-| `Core\ObjectMap::clear` | 30148.8 | 43424.6 | 9065.817 |  | flat, flat | c64711704cd9 | 594c3e10db84a64e54a3be5eec02337f |
-| `Core\ObjectMap::count` | 3947.9 | 9459.4 | 1187.128 |  | flat | c64711704cd9 | 594c3e10db84a64e54a3be5eec02337f |
-| `Core\ObjectMap::get` | 12522.4 | 14576.0 | 3765.501 |  | flat, flat | c64711704cd9 | 594c3e10db84a64e54a3be5eec02337f |
-| `Core\ObjectMap::has` | 8177.4 | 18275.4 | 2458.960 |  | flat, flat | c64711704cd9 | 594c3e10db84a64e54a3be5eec02337f |
-| `Core\ObjectMap::isEmpty` | 10089.5 | 12345.6 | 3033.920 |  | flat | c64711704cd9 | 594c3e10db84a64e54a3be5eec02337f |
-| `Core\ObjectMap::keys` | 28721.1 | 31296.5 | 8636.494 |  | flat, flat | c64711704cd9 | 594c3e10db84a64e54a3be5eec02337f |
-| `Core\ObjectMap::remove` | 3906.9 | 19131.9 | 1174.823 | +2319.5% | flat | c64711704cd9 | 594c3e10db84a64e54a3be5eec02337f |
-| `Core\ObjectMap::set` | 11451.6 | 15099.6 | 3443.509 | +133.1% | unclear, flat | c64711704cd9 | 594c3e10db84a64e54a3be5eec02337f |
-| `Core\ObjectMap::values` | 3062.9 | 6532.8 | 921.018 |  | flat, flat | c64711704cd9 | 594c3e10db84a64e54a3be5eec02337f |
-| `Core\ObjectSet::add` | 0.0 | 4096.0 | 0.000 | -100.0% | flat | 2cfa618bdd63 | af443974e2cba2d69bc2a63cce6c3794 |
-| `Core\ObjectSet::clear` | 0.0 | 0.0 | 0.000 | -100.0% | flat, flat | 2cfa618bdd63 | af443974e2cba2d69bc2a63cce6c3794 |
-| `Core\ObjectSet::count` | 0.0 | 0.0 | 0.000 | -100.0% | flat | 2cfa618bdd63 | af443974e2cba2d69bc2a63cce6c3794 |
+| `Core\Mime::detect` | 614.5 | 3326.2 | 162.388 | -96.9% ~ | flat, flat | ecc7e118b919 | 46e7f48fd0f48554d2a39cb7867203b2 |
+| `Core\Mime::mediaType` | 0.0 | 949.6 | 0.000 | -100.0% | flat | ecc7e118b919 | 46e7f48fd0f48554d2a39cb7867203b2 |
+| `Core\Net::bindDatagram` | 55807.8 | 57607.4 | 14748.950 | -45.9% | flat | ecc7e118b919 | f5ba3900a8b931dd342fec37382abe4f |
+| `Core\Net::connect` | 196349.5 | 204509.0 | 51891.460 | -47.5% | flat | ecc7e118b919 | f5ba3900a8b931dd342fec37382abe4f |
+| `Core\Net::listen` | 95839.5 | 102472.3 | 25328.555 | -42.2% | flat | ecc7e118b919 | f5ba3900a8b931dd342fec37382abe4f |
+| `Core\Net\Datagram::close` | 56200.8 | 59693.0 | 14852.804 | -15.8% | flat | ecc7e118b919 | f5ba3900a8b931dd342fec37382abe4f |
+| `Core\Net\Datagram::port` | 6370.7 | 12530.9 | 1683.656 |  | flat | ecc7e118b919 | f5ba3900a8b931dd342fec37382abe4f |
+| `Core\Net\Datagram::receive` | 22060.2 | 22762.5 | 5830.082 |  | flat, flat | ecc7e118b919 | f5ba3900a8b931dd342fec37382abe4f |
+| `Core\Net\Datagram::send` | 12699.2 | 14230.9 | 3356.163 |  | flat, flat | ecc7e118b919 | f5ba3900a8b931dd342fec37382abe4f |
+| `Core\Net\Datagram\Message::host` | 1650.4 | 2405.5 | 436.167 | +52.0% | flat | ecc7e118b919 | f5ba3900a8b931dd342fec37382abe4f |
+| `Core\Net\Datagram\Message::payload` | 3789.1 | 4641.4 | 1001.377 | -14.6% ~ | flat | ecc7e118b919 | f5ba3900a8b931dd342fec37382abe4f |
+| `Core\Net\Datagram\Message::port` | 15039.1 | 20298.0 | 3974.540 | +51.1% | flat | ecc7e118b919 | f5ba3900a8b931dd342fec37382abe4f |
+| `Core\Net\Listener::accept` | 454768.5 | 458414.0 | 120186.715 | -41.1% | flat | ecc7e118b919 | f5ba3900a8b931dd342fec37382abe4f |
+| `Core\Net\Listener::close` | 151513.3 | 192578.5 | 40042.095 | -25.3% ~ | flat | ecc7e118b919 | f5ba3900a8b931dd342fec37382abe4f |
+| `Core\Net\Listener::port` | 40295.3 | 48132.8 | 10649.289 | +60.0% | flat | ecc7e118b919 | f5ba3900a8b931dd342fec37382abe4f |
+| `Core\Net\Stream::close` | 299195.5 | 330706.5 | 79071.713 | -6.4% ~ | flat | ecc7e118b919 | f5ba3900a8b931dd342fec37382abe4f |
+| `Core\Net\Stream::read` | 24726.6 | 42788.7 | 6534.763 | +59.7% ~ | flat, flat | ecc7e118b919 | f5ba3900a8b931dd342fec37382abe4f |
+| `Core\Net\Stream::write` | 19448.8 | 43623.4 | 5139.958 | -49.1% ~ | flat, flat | ecc7e118b919 | f5ba3900a8b931dd342fec37382abe4f |
+| `Core\ObjectMap::clear` | 57466.8 | 74337.1 | 15187.388 | +90.6% | flat, flat | ecc7e118b919 | cc4a3ff5af6f5ca0d8b2b2d8cdf1e712 |
+| `Core\ObjectMap::count` | 6706.9 | 7898.7 | 1772.516 | +69.9% | flat | ecc7e118b919 | cc4a3ff5af6f5ca0d8b2b2d8cdf1e712 |
+| `Core\ObjectMap::get` | 9304.2 | 11664.2 | 2458.937 | -25.7% | flat, flat | ecc7e118b919 | cc4a3ff5af6f5ca0d8b2b2d8cdf1e712 |
+| `Core\ObjectMap::has` | 5657.5 | 7239.6 | 1495.163 | -30.8% | flat, flat | ecc7e118b919 | cc4a3ff5af6f5ca0d8b2b2d8cdf1e712 |
+| `Core\ObjectMap::isEmpty` | 7865.3 | 12495.6 | 2078.646 | -22.0% ~ | flat | ecc7e118b919 | cc4a3ff5af6f5ca0d8b2b2d8cdf1e712 |
+| `Core\ObjectMap::keys` | 72719.9 | 77773.8 | 19218.500 | +153.2% | flat, flat | ecc7e118b919 | cc4a3ff5af6f5ca0d8b2b2d8cdf1e712 |
+| `Core\ObjectMap::remove` | 1463.7 | 2912.4 | 386.834 | -62.5% ~ | flat | ecc7e118b919 | cc4a3ff5af6f5ca0d8b2b2d8cdf1e712 |
+| `Core\ObjectMap::set` | 44474.2 | 54490.6 | 11753.695 | +288.4% | unclear, flat | ecc7e118b919 | cc4a3ff5af6f5ca0d8b2b2d8cdf1e712 |
+| `Core\ObjectMap::values` | 348832.0 | 431328.5 | 92189.709 | +11289.0% | flat, flat | ecc7e118b919 | cc4a3ff5af6f5ca0d8b2b2d8cdf1e712 |
+| `Core\ObjectSet::add` | 8284.9 | 12171.9 | 2189.533 |  | flat | ecc7e118b919 | e725597c95987492465d73fe4f93dace |
+| `Core\ObjectSet::clear` | 4347.3 | 6140.2 | 1148.900 |  | flat, flat | ecc7e118b919 | e725597c95987492465d73fe4f93dace |
+| `Core\ObjectSet::count` | 518.1 | 1155.9 | 136.922 |  | flat | ecc7e118b919 | e725597c95987492465d73fe4f93dace |
 | `Core\ObjectSet::diff` | 2443.0 | 4800.0 | 734.606 |  | flat, flat | c64711704cd9 | c7dc446270e69172b9fab3671435c5a2 |
-| `Core\ObjectSet::difference` | 0.0 | 1387.1 | 0.000 |  | flat, flat | 2cfa618bdd63 | af443974e2cba2d69bc2a63cce6c3794 |
-| `Core\ObjectSet::has` | 0.0 | 0.0 | 0.000 | -100.0% | flat, flat | 2cfa618bdd63 | af443974e2cba2d69bc2a63cce6c3794 |
+| `Core\ObjectSet::difference` | 12546.5 | 15961.3 | 3315.798 |  | flat, flat | ecc7e118b919 | e725597c95987492465d73fe4f93dace |
+| `Core\ObjectSet::has` | 4407.8 | 5540.5 | 1164.889 |  | flat, flat | ecc7e118b919 | e725597c95987492465d73fe4f93dace |
 | `Core\ObjectSet::intersect` | 10203.9 | 17431.6 | 3068.336 |  | flat, flat | c64711704cd9 | c7dc446270e69172b9fab3671435c5a2 |
-| `Core\ObjectSet::intersection` | 0.0 | 0.0 | 0.000 |  | flat, flat | 2cfa618bdd63 | af443974e2cba2d69bc2a63cce6c3794 |
-| `Core\ObjectSet::isEmpty` | 0.0 | 0.0 | 0.000 | -100.0% | flat | 2cfa618bdd63 | af443974e2cba2d69bc2a63cce6c3794 |
-| `Core\ObjectSet::remove` | 0.0 | 0.0 | 0.000 | -100.0% | flat | 2cfa618bdd63 | af443974e2cba2d69bc2a63cce6c3794 |
-| `Core\ObjectSet::union` | 28897.3 | 45676.6 | 12001.772 | -80.3% | flat, flat | 2cfa618bdd63 | af443974e2cba2d69bc2a63cce6c3794 |
+| `Core\ObjectSet::intersection` | 62856.6 | 84203.9 | 16611.822 |  | flat, flat | ecc7e118b919 | e725597c95987492465d73fe4f93dace |
+| `Core\ObjectSet::isEmpty` | 20220.9 | 26099.2 | 5344.001 |  | flat | ecc7e118b919 | e725597c95987492465d73fe4f93dace |
+| `Core\ObjectSet::remove` | 59704.7 | 61930.1 | 15778.820 |  | flat | ecc7e118b919 | e725597c95987492465d73fe4f93dace |
+| `Core\ObjectSet::union` | 12914.1 | 24205.9 | 3191.416 | -55.3% ~ | flat, flat | ecc7e118b919 | e725597c95987492465d73fe4f93dace |
 | `Core\Os::cpuCount` | 0.0 | 3188.6 | 0.000 |  | flat | 374de41b7aef | a550f9299d67de496e7c7e6f06bc8f5b |
 | `Core\Os::hostname` | 26938.7 | 43515.2 | 6612.989 |  | flat | 374de41b7aef | a550f9299d67de496e7c7e6f06bc8f5b |
 | `Core\Os::loadAverage` | 10633.6 | 33851.2 | 2610.368 |  | flat | 374de41b7aef | a550f9299d67de496e7c7e6f06bc8f5b |
 | `Core\Os::pid` | 1091.4 | 5629.6 | 267.922 |  | flat | 374de41b7aef | a550f9299d67de496e7c7e6f06bc8f5b |
 | `Core\Os::residentBytes` | 1956.8 | 4822.7 | 480.370 |  | flat | 374de41b7aef | a550f9299d67de496e7c7e6f06bc8f5b |
-| `Core\Out::capture` | 5085.2 | 11462.9 | 1356.620 | -91.6% ~ | flat, flat | 15135fb510fa | b1519cbbd28ddd88c6b784512536f13e |
+| `Core\Out::capture` | 63935.9 | 69399.6 | 16897.059 | +1701.4% | flat, flat | ecc7e118b919 | 15dd6bfe8326284b98f8af0467cacf04 |
 | `Core\Passkey::credentialId` | 874.8 | 939.2 | 179.625 | -14.5% | flat, flat | 374de41b7aef | 6c662aab7fdba883e2333538d0883ab9 |
 | `Core\Passkey::registerOptions` | 59576.6 | 64263.7 | 12233.129 |  | flat, flat | 374de41b7aef | 6c662aab7fdba883e2333538d0883ab9 |
 | `Core\Passkey::signInOptions` | 55908.6 | 69234.8 | 11479.968 | +2065.0% | flat, flat | 374de41b7aef | 6c662aab7fdba883e2333538d0883ab9 |
@@ -3150,485 +3297,524 @@ a person with a profiler looks first; it is not a verdict.
 | `Core\Path::thisDirectory` | 5670.7 | 43503.9 | 1512.893 |  | flat | cf96a1d6f0ec | 5e25b9b4bc36bcad91d6bfb32360e161 |
 | `Core\Path::thisFile` | 16008.6 | 19273.0 | 4270.952 | +1291.6% | flat | cf96a1d6f0ec | 5e25b9b4bc36bcad91d6bfb32360e161 |
 | `Core\Path::withExtension` | 13002.3 | 15339.5 | 3468.911 |  | flat, flat | cf96a1d6f0ec | 5e25b9b4bc36bcad91d6bfb32360e161 |
-| `Core\Process::run` | 33168861.0 | 37897238.0 | 12126445.846 | +137.3% | flat | 1635d6a81a49 | 6dd01b2b620ede4672a0b06d52471c0c |
-| `Core\Process::spawn` | 13122440.0 | 15430380.0 | 4797528.562 | -57.0% | flat | 1635d6a81a49 | 6dd01b2b620ede4672a0b06d52471c0c |
-| `Core\Process\Handle::kill` | 8713875.0 | 8786458.0 | 3185769.125 | -63.5% | flat | 1635d6a81a49 | 6dd01b2b620ede4672a0b06d52471c0c |
-| `Core\Process\Handle::readStderr` | 111329.1 | 117735.0 | 40701.618 | -9.4% | flat | 1635d6a81a49 | 6dd01b2b620ede4672a0b06d52471c0c |
-| `Core\Process\Handle::readStdout` | 165888.7 | 175757.0 | 60648.450 | +0.9% ~ | flat | 1635d6a81a49 | 6dd01b2b620ede4672a0b06d52471c0c |
-| `Core\Process\Handle::wait` | 14245811.0 | 94469220.0 | 5208229.961 | -28.7% ~ | flat | 1635d6a81a49 | 6dd01b2b620ede4672a0b06d52471c0c |
-| `Core\Process\Handle::writeStdin` | 118796.1 | 139357.0 | 43431.531 | +6.4% ~ | flat, flat | 1635d6a81a49 | 6dd01b2b620ede4672a0b06d52471c0c |
-| `Core\Process\Result::exitCode` | 34363.2 | 36961.1 | 12563.087 | -16.4% | flat | 1635d6a81a49 | 6dd01b2b620ede4672a0b06d52471c0c |
-| `Core\Process\Result::stderr` | 16491.3 | 18763.1 | 6029.160 | -19.3% | flat | 1635d6a81a49 | 6dd01b2b620ede4672a0b06d52471c0c |
-| `Core\Process\Result::stdout` | 8655.5 | 9027.1 | 3164.434 | -3.8% ~ | flat | 1635d6a81a49 | 6dd01b2b620ede4672a0b06d52471c0c |
+| `Core\Process::run` | 8773908.0 | 11700053.0 | 2318777.964 | +13.4% ~ | flat | ecc7e118b919 | dbe149f65cc579cdcef389ea4050195b |
+| `Core\Process::spawn` | 7413644.0 | 7496783.0 | 1959285.913 | -3.7% | flat | ecc7e118b919 | dbe149f65cc579cdcef389ea4050195b |
+| `Core\Process\Handle::kill` | 1824993.0 | 1859641.0 | 482311.138 | +3.6% | flat | ecc7e118b919 | dbe149f65cc579cdcef389ea4050195b |
+| `Core\Process\Handle::readStderr` | 99217.6 | 101498.8 | 26221.330 | +1.0% ~ | flat | ecc7e118b919 | dbe149f65cc579cdcef389ea4050195b |
+| `Core\Process\Handle::readStdout` | 159352.7 | 160721.5 | 42113.914 | +28.2% | flat | ecc7e118b919 | dbe149f65cc579cdcef389ea4050195b |
+| `Core\Process\Handle::wait` | 10399693.0 | 10476031.0 | 2748442.195 | +8.7% | flat | ecc7e118b919 | dbe149f65cc579cdcef389ea4050195b |
+| `Core\Process\Handle::writeStdin` | 109007.0 | 120727.3 | 28808.497 | +31.0% | flat, flat | ecc7e118b919 | dbe149f65cc579cdcef389ea4050195b |
+| `Core\Process\Result::exitCode` | 30944.9 | 33162.4 | 8178.158 | -3.1% ~ | flat | ecc7e118b919 | dbe149f65cc579cdcef389ea4050195b |
+| `Core\Process\Result::stderr` | 12978.2 | 13772.3 | 3429.886 | -14.9% | flat | ecc7e118b919 | dbe149f65cc579cdcef389ea4050195b |
+| `Core\Process\Result::stdout` | 7710.9 | 8035.7 | 2037.849 | +4.6% | flat | ecc7e118b919 | dbe149f65cc579cdcef389ea4050195b |
+| `Core\Program::classes` | 13541.0 | 16316.8 | 2921.282 |  | unclear, flat | a4f9e22f3067 |  |
 | `Core\Program::constructors` | 21657.8 | 42543.0 | 7721.145 |  | flat | 374de41b7aef | 90bb9007a4a3b1aa1c812e95c61ae67b |
 | `Core\Program::id` | 0.0 | 3589.8 | 0.000 |  | flat | 374de41b7aef | 90bb9007a4a3b1aa1c812e95c61ae67b |
 | `Core\Program::implementing` | 0.0 | 9520.7 | 0.000 |  | flat | 374de41b7aef | 90bb9007a4a3b1aa1c812e95c61ae67b |
 | `Core\Program::implementingWith` | 5568.0 | 14493.4 | 1985.016 |  | flat | 374de41b7aef | 90bb9007a4a3b1aa1c812e95c61ae67b |
-| `Core\Queue::cancel` | 200909.0 | 216401.6 | 73451.781 | +1.9% ~ | flat | 1635d6a81a49 | 28d36df75dd12a6f8176375672181cf1 |
-| `Core\Queue::delete` | 209229.7 | 213125.0 | 76493.807 | -3.5% | flat | 1635d6a81a49 | 28d36df75dd12a6f8176375672181cf1 |
-| `Core\Queue::purge` | 203591.8 | 215923.0 | 74432.610 | -1.5% ~ | flat | 1635d6a81a49 | 28d36df75dd12a6f8176375672181cf1 |
-| `Core\Queue::push` | 29937.1 | 36873.8 | 10944.926 | -30.6% | flat | 1635d6a81a49 | 28d36df75dd12a6f8176375672181cf1 |
-| `Core\Queue::stats` | 39994.9 | 49560.2 | 14622.035 | +22.8% ~ | flat, flat | 1635d6a81a49 | 28d36df75dd12a6f8176375672181cf1 |
-| `Core\Queue::status` | 33275.0 | 37067.2 | 12165.250 | +4.5% ~ | flat | 1635d6a81a49 | 28d36df75dd12a6f8176375672181cf1 |
-| `Core\Queue\Id::format` | 0.0 | 0.0 | 0.000 | -100.0% | flat | 1635d6a81a49 | 28d36df75dd12a6f8176375672181cf1 |
-| `Core\Queue\Id::parse` | 0.0 | 0.0 | 0.000 | -100.0% | flat, flat | 1635d6a81a49 | 28d36df75dd12a6f8176375672181cf1 |
-| `Core\Queue\Id::toString` | 0.0 | 0.0 | 0.000 | -100.0% | flat | 1635d6a81a49 | 28d36df75dd12a6f8176375672181cf1 |
-| `Core\Queue\Id::tryParse` | 0.0 | 0.0 | 0.000 | -100.0% | flat | 1635d6a81a49 | 28d36df75dd12a6f8176375672181cf1 |
-| `Core\Queue\Stats::attempts` | 5154.3 | 5229.3 | 1884.397 | +46.7% | flat | 1635d6a81a49 | 28d36df75dd12a6f8176375672181cf1 |
-| `Core\Queue\Stats::claimed` | 4931.4 | 5277.0 | 1802.923 | +10.9% | flat | 1635d6a81a49 | 28d36df75dd12a6f8176375672181cf1 |
-| `Core\Queue\Stats::deadAttempts` | 3766.6 | 4166.8 | 1377.060 | -8.6% ~ | flat | 1635d6a81a49 | 28d36df75dd12a6f8176375672181cf1 |
-| `Core\Queue\Stats::deadLettered` | 4239.2 | 4449.2 | 1549.825 | +65.1% | flat | 1635d6a81a49 | 28d36df75dd12a6f8176375672181cf1 |
-| `Core\Queue\Stats::nonTransactional` | 3872.7 | 5351.8 | 1415.833 | +25.0% ~ | flat | 1635d6a81a49 | 28d36df75dd12a6f8176375672181cf1 |
-| `Core\Queue\Stats::pending` | 5450.6 | 7497.7 | 1992.719 | +28.1% ~ | flat | 1635d6a81a49 | 28d36df75dd12a6f8176375672181cf1 |
-| `Core\Random::bytes` | 0.0 | 0.0 | 0.000 |  | flat, flat | 374de41b7aef | 6e601592c9ecbcd5dac22b89e46aef80 |
-| `Core\Random::float` | 0.0 | 0.0 | 0.000 |  | flat | 374de41b7aef | 6e601592c9ecbcd5dac22b89e46aef80 |
-| `Core\Random::int` | 0.0 | 0.0 | 0.000 |  | flat | 374de41b7aef | 6e601592c9ecbcd5dac22b89e46aef80 |
-| `Core\Random::pick` | 0.0 | 0.0 | 0.000 |  | flat | 374de41b7aef | 6e601592c9ecbcd5dac22b89e46aef80 |
-| `Core\Random::sample` | 0.0 | 0.0 | 0.000 |  | flat, flat | 374de41b7aef | 6e601592c9ecbcd5dac22b89e46aef80 |
-| `Core\Random::shuffle` | 0.0 | 0.0 | 0.000 |  | flat, flat | 374de41b7aef | 6e601592c9ecbcd5dac22b89e46aef80 |
-| `Core\Random::token` | 0.0 | 0.0 | 0.000 |  | flat, flat | 374de41b7aef | 6e601592c9ecbcd5dac22b89e46aef80 |
-| `Core\Random\Seeded::bytes` | 0.0 | 0.0 | 0.000 |  | flat, flat | 374de41b7aef | 6e601592c9ecbcd5dac22b89e46aef80 |
-| `Core\Random\Seeded::float` | 0.0 | 0.0 | 0.000 |  | flat | 374de41b7aef | 6e601592c9ecbcd5dac22b89e46aef80 |
-| `Core\Random\Seeded::int` | 0.0 | 0.0 | 0.000 |  | flat | 374de41b7aef | 6e601592c9ecbcd5dac22b89e46aef80 |
-| `Core\Random\Seeded::pick` | 0.0 | 0.0 | 0.000 |  | flat | 374de41b7aef | 6e601592c9ecbcd5dac22b89e46aef80 |
-| `Core\Random\Seeded::sample` | 0.0 | 0.0 | 0.000 |  | flat, flat | 374de41b7aef | 6e601592c9ecbcd5dac22b89e46aef80 |
-| `Core\Random\Seeded::shuffle` | 52096.9 | 62351.6 | 16116.091 |  | flat, flat | 374de41b7aef | 6e601592c9ecbcd5dac22b89e46aef80 |
-| `Core\Random\Seeded::token` | 0.0 | 0.0 | 0.000 |  | flat, flat | 374de41b7aef | 6e601592c9ecbcd5dac22b89e46aef80 |
-| `Core\RateLimit::consumeLocally` | 30042.6 | 98514.1 | 7849.856 |  | flat | bba7fb6c9279 | 7ac92b5a82d7886a4c28c90c21a37919 |
+| `Core\Program\FoundClass::create` | 35336.7 | 76556.6 | 10448.777 |  | flat | a4f9e22f3067 |  |
+| `Core\Queue::cancel` | 153952.3 | 160095.3 | 41604.244 | -33.4% | flat | e6ca5488f5c4 | 240bc87b9a86745e03525276b6f3cb64 |
+| `Core\Queue::delete` | 162372.3 | 166369.1 | 43879.652 | -37.3% | flat | e6ca5488f5c4 | 240bc87b9a86745e03525276b6f3cb64 |
+| `Core\Queue::jobs` | 42427.3 | 44305.1 | 11465.610 | -13.4% | flat, flat | e6ca5488f5c4 | 240bc87b9a86745e03525276b6f3cb64 |
+| `Core\Queue::purge` | 191030.5 | 192695.3 | 51624.276 | -34.6% | flat | e6ca5488f5c4 | 240bc87b9a86745e03525276b6f3cb64 |
+| `Core\Queue::push` | 30894.5 | 33619.9 | 8348.971 | -38.6% | flat | e6ca5488f5c4 | 240bc87b9a86745e03525276b6f3cb64 |
+| `Core\Queue::retry` | 309366.4 | 314762.9 | 83603.504 | -8.9% | flat | e6ca5488f5c4 | 240bc87b9a86745e03525276b6f3cb64 |
+| `Core\Queue::stats` | 30491.8 | 34183.2 | 8240.135 | +0.5% ~ | flat, flat | e6ca5488f5c4 | 240bc87b9a86745e03525276b6f3cb64 |
+| `Core\Queue::status` | 28228.9 | 31325.4 | 7628.609 | -17.5% | flat, flat | e6ca5488f5c4 | 240bc87b9a86745e03525276b6f3cb64 |
+| `Core\Queue\AttemptError::errorClass` | 5511.8 | 6413.7 | 1489.519 | +10.5% ~ | flat | e6ca5488f5c4 | 240bc87b9a86745e03525276b6f3cb64 |
+| `Core\Queue\AttemptError::message` | 5849.8 | 6322.7 | 1580.858 | -22.7% | flat | e6ca5488f5c4 | 240bc87b9a86745e03525276b6f3cb64 |
+| `Core\Queue\AttemptError::retryAfter` | 6066.0 | 6650.9 | 1639.287 | -6.4% ~ | flat | e6ca5488f5c4 | 240bc87b9a86745e03525276b6f3cb64 |
+| `Core\Queue\AttemptError::startedAt` | 6282.2 | 8720.9 | 1697.716 | -29.0% ~ | flat | e6ca5488f5c4 | 240bc87b9a86745e03525276b6f3cb64 |
+| `Core\Queue\Id::format` | 8542.6 | 11524.6 | 2308.555 |  | flat | e6ca5488f5c4 | 240bc87b9a86745e03525276b6f3cb64 |
+| `Core\Queue\Id::parse` | 7517.6 | 10100.0 | 2031.558 |  | flat, flat | e6ca5488f5c4 | 240bc87b9a86745e03525276b6f3cb64 |
+| `Core\Queue\Id::toString` | 7086.3 | 10308.2 | 1915.017 |  | flat | e6ca5488f5c4 | 240bc87b9a86745e03525276b6f3cb64 |
+| `Core\Queue\Id::tryParse` | 10486.7 | 12118.0 | 2833.942 |  | flat | e6ca5488f5c4 | 240bc87b9a86745e03525276b6f3cb64 |
+| `Core\Queue\JobStatus::attempts` | 4651.8 | 4975.7 | 1257.096 | -25.8% | flat | e6ca5488f5c4 | 240bc87b9a86745e03525276b6f3cb64 |
+| `Core\Queue\JobStatus::failedAt` | 4460.4 | 5231.1 | 1205.396 | -45.6% | flat | e6ca5488f5c4 | 240bc87b9a86745e03525276b6f3cb64 |
+| `Core\Queue\JobStatus::id` | 3127.4 | 4330.9 | 898.251 | -41.7% | flat | e6ca5488f5c4 | 240bc87b9a86745e03525276b6f3cb64 |
+| `Core\Queue\JobStatus::lastError` | 4211.8 | 5045.4 | 1138.206 | -21.7% | flat | e6ca5488f5c4 | 240bc87b9a86745e03525276b6f3cb64 |
+| `Core\Queue\JobStatus::maximumAttempts` | 3720.8 | 3922.6 | 1005.513 | -54.7% | flat | e6ca5488f5c4 | 240bc87b9a86745e03525276b6f3cb64 |
+| `Core\Queue\JobStatus::nextRunAt` | 4285.8 | 4988.5 | 1158.210 | -28.7% | flat | e6ca5488f5c4 | 240bc87b9a86745e03525276b6f3cb64 |
+| `Core\Queue\JobStatus::state` | 4927.7 | 5316.2 | 1331.676 | -29.1% | flat | e6ca5488f5c4 | 240bc87b9a86745e03525276b6f3cb64 |
+| `Core\Queue\Stats::attempts` | 5179.5 | 5522.4 | 1399.711 | -93.2% | flat | e6ca5488f5c4 | 240bc87b9a86745e03525276b6f3cb64 |
+| `Core\Queue\Stats::claimed` | 5085.4 | 5792.9 | 1374.297 | -49.7% | flat | e6ca5488f5c4 | 240bc87b9a86745e03525276b6f3cb64 |
+| `Core\Queue\Stats::deadAttempts` | 3701.1 | 4502.7 | 1000.182 | +458.2% | flat | e6ca5488f5c4 | 240bc87b9a86745e03525276b6f3cb64 |
+| `Core\Queue\Stats::deadLettered` | 3722.9 | 4261.9 | 1006.067 | +48.2% | flat | e6ca5488f5c4 | 240bc87b9a86745e03525276b6f3cb64 |
+| `Core\Queue\Stats::nonTransactional` | 3377.8 | 4440.6 | 912.829 | -25.0% ~ | flat | e6ca5488f5c4 | 240bc87b9a86745e03525276b6f3cb64 |
+| `Core\Queue\Stats::pending` | 4675.0 | 5351.5 | 1263.377 | -88.4% | flat | e6ca5488f5c4 | 240bc87b9a86745e03525276b6f3cb64 |
+| `Core\Random::bytes` | 8321.5 | 13633.6 | 2199.211 |  | flat, flat | ecc7e118b919 | 5d61fd95aa76f14cee5bfd110129fff1 |
+| `Core\Random::float` | 8946.5 | 27297.7 | 2364.387 |  | flat | ecc7e118b919 | 5d61fd95aa76f14cee5bfd110129fff1 |
+| `Core\Random::int` | 6876.6 | 12611.7 | 1817.346 |  | flat | ecc7e118b919 | 5d61fd95aa76f14cee5bfd110129fff1 |
+| `Core\Random::pick` | 1224.6 | 7352.1 | 323.641 |  | flat | ecc7e118b919 | 5d61fd95aa76f14cee5bfd110129fff1 |
+| `Core\Random::sample` | 6311.7 | 9256.2 | 1668.068 |  | flat, flat | ecc7e118b919 | 5d61fd95aa76f14cee5bfd110129fff1 |
+| `Core\Random::shuffle` | 2629.3 | 6707.4 | 694.874 |  | flat, flat | ecc7e118b919 | 5d61fd95aa76f14cee5bfd110129fff1 |
+| `Core\Random::token` | 6565.2 | 11452.0 | 1735.067 |  | flat, flat | ecc7e118b919 | 5d61fd95aa76f14cee5bfd110129fff1 |
+| `Core\Random\Seeded::bytes` | 8699.6 | 14047.7 | 2299.142 |  | flat, flat | ecc7e118b919 | 5d61fd95aa76f14cee5bfd110129fff1 |
+| `Core\Random\Seeded::float` | 6650.8 | 10110.5 | 1757.676 |  | flat | ecc7e118b919 | 5d61fd95aa76f14cee5bfd110129fff1 |
+| `Core\Random\Seeded::int` | 2270.7 | 8656.2 | 600.104 |  | flat | ecc7e118b919 | 5d61fd95aa76f14cee5bfd110129fff1 |
+| `Core\Random\Seeded::pick` | 3385.0 | 7724.4 | 894.581 |  | flat | ecc7e118b919 | 5d61fd95aa76f14cee5bfd110129fff1 |
+| `Core\Random\Seeded::sample` | 7598.0 | 11549.6 | 2008.020 |  | flat, flat | ecc7e118b919 | 5d61fd95aa76f14cee5bfd110129fff1 |
+| `Core\Random\Seeded::shuffle` | 8081.6 | 16570.3 | 2135.825 | -84.5% ~ | flat, flat | ecc7e118b919 | 5d61fd95aa76f14cee5bfd110129fff1 |
+| `Core\Random\Seeded::token` | 9413.3 | 14609.0 | 2487.752 |  | flat, flat | ecc7e118b919 | 5d61fd95aa76f14cee5bfd110129fff1 |
+| `Core\RateLimit::consumeLocally` | 3891.4 | 8878.9 | 1028.425 | -90.7% ~ | flat | ecc7e118b919 | 95d032136ef8a92cd32abc3f031eecdb |
 | `Core\RateLimit::shed` | 37611.7 | 39560.2 | 9233.042 | +697.2% | flat | 374de41b7aef | 3e02297b9dd7ace6764852d74cf26b6a |
 | `Core\RateLimit\Decision::allowed` | 7459.3 | 15551.1 | 1831.127 | +203.0% | flat | 374de41b7aef | 3e02297b9dd7ace6764852d74cf26b6a |
-| `Core\RateLimit\Decision::isAllowed` | 7178.6 | 7869.8 | 1875.707 |  | flat | bba7fb6c9279 | 7ac92b5a82d7886a4c28c90c21a37919 |
-| `Core\RateLimit\Decision::limit` | 4386.4 | 5199.4 | 1146.134 | +78.2% | flat | bba7fb6c9279 | 7ac92b5a82d7886a4c28c90c21a37919 |
-| `Core\RateLimit\Decision::remaining` | 8321.9 | 16130.7 | 2174.431 | +165.8% | flat | bba7fb6c9279 | 7ac92b5a82d7886a4c28c90c21a37919 |
-| `Core\RateLimit\Decision::retryAfter` | 4031.3 | 10682.1 | 1053.355 | -43.6% ~ | flat | bba7fb6c9279 | 7ac92b5a82d7886a4c28c90c21a37919 |
-| `Core\Reflect::forClass` | 12441.8 | 16172.3 | 3077.291 | -35.6% | unclear | 8d6449c72ac4 | cda8eef558e9f4e56ec307f3f35e61c1 |
-| `Core\Reflect::forObject` | 4794.1 | 8136.7 | 1185.759 | -73.4% | unclear | 8d6449c72ac4 | cda8eef558e9f4e56ec307f3f35e61c1 |
-| `Core\Reflect::steps` | 10536.7 | 30510.9 | 2606.099 |  | flat, flat | 8d6449c72ac4 | cda8eef558e9f4e56ec307f3f35e61c1 |
-| `Core\Reflect::typeOf` | 1396.9 | 2135.2 | 345.496 |  | flat | 8d6449c72ac4 | cda8eef558e9f4e56ec307f3f35e61c1 |
-| `Core\Reflect\AttributeInfo::field` | 3587.0 | 7621.9 | 887.193 |  | flat | 8d6449c72ac4 | cda8eef558e9f4e56ec307f3f35e61c1 |
-| `Core\Reflect\AttributeInfo::fields` | 1623.6 | 2156.0 | 401.581 |  | flat | 8d6449c72ac4 | cda8eef558e9f4e56ec307f3f35e61c1 |
-| `Core\Reflect\AttributeInfo::name` | 412.2 | 540.3 | 101.947 |  | flat | 8d6449c72ac4 | cda8eef558e9f4e56ec307f3f35e61c1 |
-| `Core\Reflect\AttributeInfo::parameter` | 440.3 | 1362.5 | 108.909 |  | flat | 8d6449c72ac4 | cda8eef558e9f4e56ec307f3f35e61c1 |
-| `Core\Reflect\AttributeInfo::target` | 553.0 | 628.7 | 136.783 |  | flat | 8d6449c72ac4 | cda8eef558e9f4e56ec307f3f35e61c1 |
-| `Core\Reflect\ClassInfo::attributes` | 821.7 | 1583.6 | 203.230 |  | flat | 8d6449c72ac4 | cda8eef558e9f4e56ec307f3f35e61c1 |
-| `Core\Reflect\ClassInfo::call` | 3696.5 | 18741.4 | 914.270 |  | flat | 8d6449c72ac4 | cda8eef558e9f4e56ec307f3f35e61c1 |
-| `Core\Reflect\ClassInfo::constant` | 1603.1 | 3418.2 | 396.509 |  | flat | 8d6449c72ac4 | cda8eef558e9f4e56ec307f3f35e61c1 |
-| `Core\Reflect\ClassInfo::constants` | 1522.7 | 4480.2 | 376.606 |  | flat | 8d6449c72ac4 | cda8eef558e9f4e56ec307f3f35e61c1 |
-| `Core\Reflect\ClassInfo::construct` | 6048.8 | 15419.9 | 1496.087 |  | flat | 8d6449c72ac4 | cda8eef558e9f4e56ec307f3f35e61c1 |
-| `Core\Reflect\ClassInfo::get` | 1437.9 | 2120.7 | 355.641 |  | flat | 8d6449c72ac4 | cda8eef558e9f4e56ec307f3f35e61c1 |
-| `Core\Reflect\ClassInfo::hasMethod` | 1557.1 | 3460.7 | 385.132 |  | flat | 8d6449c72ac4 | cda8eef558e9f4e56ec307f3f35e61c1 |
-| `Core\Reflect\ClassInfo::hasProperty` | 738.1 | 1811.0 | 182.554 |  | flat | 8d6449c72ac4 | cda8eef558e9f4e56ec307f3f35e61c1 |
-| `Core\Reflect\ClassInfo::methods` | 643.8 | 1251.3 | 159.222 |  | flat | 8d6449c72ac4 | cda8eef558e9f4e56ec307f3f35e61c1 |
-| `Core\Reflect\ClassInfo::name` | 3584.4 | 5359.3 | 886.553 |  | flat | 8d6449c72ac4 | cda8eef558e9f4e56ec307f3f35e61c1 |
-| `Core\Reflect\ClassInfo::parent` | 750.8 | 1007.2 | 185.707 |  | flat | 8d6449c72ac4 | cda8eef558e9f4e56ec307f3f35e61c1 |
-| `Core\Reflect\ClassInfo::properties` | 1568.3 | 2756.2 | 387.898 |  | flat | 8d6449c72ac4 | cda8eef558e9f4e56ec307f3f35e61c1 |
-| `Core\Reflect\ClassInfo::readableProperties` | 3839.5 | 11908.6 | 949.631 |  | flat | 8d6449c72ac4 | cda8eef558e9f4e56ec307f3f35e61c1 |
-| `Core\Reflect\ClassInfo::set` | 1142.9 | 4831.1 | 282.672 |  | flat | 8d6449c72ac4 | cda8eef558e9f4e56ec307f3f35e61c1 |
-| `Core\Reflect\ConstantInfo::hasValue` | 846.9 | 899.4 | 209.474 |  | flat | 8d6449c72ac4 | cda8eef558e9f4e56ec307f3f35e61c1 |
-| `Core\Reflect\ConstantInfo::isPublic` | 297.7 | 1647.6 | 73.621 |  | flat | 8d6449c72ac4 | cda8eef558e9f4e56ec307f3f35e61c1 |
-| `Core\Reflect\ConstantInfo::name` | 1284.6 | 2094.7 | 317.719 |  | flat | 8d6449c72ac4 | cda8eef558e9f4e56ec307f3f35e61c1 |
-| `Core\Reflect\EnumInfo::cases` | 1190.7 | 2636.8 | 294.501 |  | flat | 8d6449c72ac4 | cda8eef558e9f4e56ec307f3f35e61c1 |
-| `Core\Reflect\EnumInfo::isUnsigned` | 1699.8 | 1854.5 | 420.421 |  | flat | 8d6449c72ac4 | cda8eef558e9f4e56ec307f3f35e61c1 |
-| `Core\Reflect\EnumInfo::name` | 1156.1 | 1527.5 | 285.945 |  | flat | 8d6449c72ac4 | cda8eef558e9f4e56ec307f3f35e61c1 |
-| `Core\Reflect\EnumInfo::of` | 6018.8 | 10015.2 | 1488.647 |  | flat | 8d6449c72ac4 | cda8eef558e9f4e56ec307f3f35e61c1 |
-| `Core\Reflect\EnumInfo::valueOf` | 1958.1 | 3918.7 | 484.308 |  | flat | 8d6449c72ac4 | cda8eef558e9f4e56ec307f3f35e61c1 |
-| `Core\Reflect\MethodInfo::isPublic` | 417.7 | 1991.3 | 103.306 |  | flat | 8d6449c72ac4 | cda8eef558e9f4e56ec307f3f35e61c1 |
-| `Core\Reflect\MethodInfo::name` | 447.7 | 775.8 | 110.739 |  | flat | 8d6449c72ac4 | cda8eef558e9f4e56ec307f3f35e61c1 |
-| `Core\Reflect\MethodInfo::parameterCount` | 1192.5 | 1330.9 | 294.954 |  | flat | 8d6449c72ac4 | cda8eef558e9f4e56ec307f3f35e61c1 |
-| `Core\Reflect\MethodInfo::parameters` | 693.9 | 1625.0 | 171.637 |  | flat | 8d6449c72ac4 | cda8eef558e9f4e56ec307f3f35e61c1 |
-| `Core\Reflect\ParameterInfo::name` | 376.5 | 501.1 | 93.125 |  | flat | 8d6449c72ac4 | cda8eef558e9f4e56ec307f3f35e61c1 |
-| `Core\Reflect\ParameterInfo::type` | 906.3 | 1411.4 | 224.172 |  | flat | 8d6449c72ac4 | cda8eef558e9f4e56ec307f3f35e61c1 |
-| `Core\Reflect\PropertyInfo::isLateInit` | 1001.6 | 1516.9 | 247.733 |  | flat | 8d6449c72ac4 | cda8eef558e9f4e56ec307f3f35e61c1 |
-| `Core\Reflect\PropertyInfo::isPublic` | 1626.8 | 2012.7 | 402.354 |  | flat | 8d6449c72ac4 | cda8eef558e9f4e56ec307f3f35e61c1 |
-| `Core\Reflect\PropertyInfo::isReadonly` | 2606.3 | 4814.5 | 644.629 |  | flat | 8d6449c72ac4 | cda8eef558e9f4e56ec307f3f35e61c1 |
-| `Core\Reflect\PropertyInfo::name` | 635.9 | 1477.7 | 157.290 |  | flat | 8d6449c72ac4 | cda8eef558e9f4e56ec307f3f35e61c1 |
-| `Core\Reflect\PropertyInfo::type` | 512.2 | 817.7 | 126.693 |  | flat | 8d6449c72ac4 | cda8eef558e9f4e56ec307f3f35e61c1 |
-| `Core\Regex::compile` | 0.0 | 0.0 | 0.000 |  | flat, flat | 374de41b7aef | 8aa111fb4bff365f619395c97726ab95 |
-| `Core\Regex::match` | 0.0 | 0.0 | 0.000 |  | flat, flat | 374de41b7aef | 8aa111fb4bff365f619395c97726ab95 |
-| `Core\Regex::matchAll` | 0.0 | 0.0 | 0.000 |  | flat, flat | 374de41b7aef | 8aa111fb4bff365f619395c97726ab95 |
-| `Core\Regex::matches` | 0.0 | 0.0 | 0.000 |  | unclear, flat | 374de41b7aef | 8aa111fb4bff365f619395c97726ab95 |
-| `Core\Regex::quote` | 0.0 | 0.0 | 0.000 |  | flat, flat | 374de41b7aef | 8aa111fb4bff365f619395c97726ab95 |
-| `Core\Regex::replace` | 0.0 | 0.0 | 0.000 |  | flat, flat | 374de41b7aef | 8aa111fb4bff365f619395c97726ab95 |
-| `Core\Regex::replaceWith` | 0.0 | 0.0 | 0.000 |  | flat, flat | 374de41b7aef | 8aa111fb4bff365f619395c97726ab95 |
-| `Core\Regex::split` | 0.0 | 0.0 | 0.000 |  | flat, flat | 374de41b7aef | 8aa111fb4bff365f619395c97726ab95 |
-| `Core\Regex\Match::group` | 0.0 | 0.0 | 0.000 |  | flat | 374de41b7aef | 8aa111fb4bff365f619395c97726ab95 |
-| `Core\Regex\Match::groups` | 0.0 | 0.0 | 0.000 |  | flat | 374de41b7aef | 8aa111fb4bff365f619395c97726ab95 |
-| `Core\Regex\Match::offset` | 0.0 | 0.0 | 0.000 |  | flat | 374de41b7aef | 8aa111fb4bff365f619395c97726ab95 |
-| `Core\Regex\Match::text` | 0.0 | 0.0 | 0.000 |  | flat | 374de41b7aef | 8aa111fb4bff365f619395c97726ab95 |
-| `Core\Request::body` | 3920.7 | 7961.3 | 1006.392 |  | flat, flat | 06dd62dd3f32 | e4fd768579b9cbf95c5e11dad02da458 |
-| `Core\Request::bodyStream` | 1157500.0 | 2210100.0 | 297114.842 |  | skipped, flat | 06dd62dd3f32 | e4fd768579b9cbf95c5e11dad02da458 |
-| `Core\Request::bytes` | 15773.8 | 16323.0 | 4048.932 |  | flat, flat | 06dd62dd3f32 | e4fd768579b9cbf95c5e11dad02da458 |
-| `Core\Request::clientIp` | 8019.9 | 20693.4 | 2058.607 |  | flat | 06dd62dd3f32 | e4fd768579b9cbf95c5e11dad02da458 |
-| `Core\Request::cookie` | 6711.3 | 9925.8 | 1722.709 |  | flat | 06dd62dd3f32 | e4fd768579b9cbf95c5e11dad02da458 |
-| `Core\Request::files` | 1844800.0 | 2838800.0 | 473535.602 |  | skipped, flat | 06dd62dd3f32 | e4fd768579b9cbf95c5e11dad02da458 |
-| `Core\Request::formField` | 11355.5 | 13048.0 | 2914.798 |  | flat | 06dd62dd3f32 | e4fd768579b9cbf95c5e11dad02da458 |
-| `Core\Request::formFields` | 6663.7 | 23977.0 | 1710.476 |  | unclear | 06dd62dd3f32 | e4fd768579b9cbf95c5e11dad02da458 |
-| `Core\Request::formFieldsAs` | 5405.9 | 9561.7 | 1387.612 |  | flat, flat | 06dd62dd3f32 | e4fd768579b9cbf95c5e11dad02da458 |
-| `Core\Request::header` | 7778.5 | 11421.1 | 1996.641 |  | flat | 06dd62dd3f32 | e4fd768579b9cbf95c5e11dad02da458 |
-| `Core\Request::headers` | 3012.9 | 7782.8 | 773.369 |  | flat, flat | 06dd62dd3f32 | e4fd768579b9cbf95c5e11dad02da458 |
-| `Core\Request::host` | 3177.0 | 4594.5 | 815.481 |  | flat | 06dd62dd3f32 | e4fd768579b9cbf95c5e11dad02da458 |
-| `Core\Request::isHead` | 1363.6 | 2833.8 | 363.775 |  | flat | 15135fb510fa | e4fd768579b9cbf95c5e11dad02da458 |
-| `Core\Request::json` | 7989.8 | 10772.3 | 2050.887 |  | flat, flat | 06dd62dd3f32 | e4fd768579b9cbf95c5e11dad02da458 |
-| `Core\Request::jsonAs` | 9638.3 | 13603.1 | 2474.018 |  | flat, flat | 06dd62dd3f32 | e4fd768579b9cbf95c5e11dad02da458 |
-| `Core\Request::method` | 240.1 | 1811.5 | 64.064 |  | flat | 15135fb510fa | e4fd768579b9cbf95c5e11dad02da458 |
-| `Core\Request::mount` | 7082.8 | 10185.9 | 1818.064 |  | flat | 06dd62dd3f32 | e4fd768579b9cbf95c5e11dad02da458 |
-| `Core\Request::path` | 2567.6 | 5783.2 | 684.980 |  | flat | 15135fb510fa | e4fd768579b9cbf95c5e11dad02da458 |
+| `Core\RateLimit\Decision::isAllowed` | 1334.0 | 2235.0 | 352.547 | -73.3% | flat | ecc7e118b919 | 95d032136ef8a92cd32abc3f031eecdb |
+| `Core\RateLimit\Decision::limit` | 846.7 | 1504.0 | 223.762 | -88.6% | flat | ecc7e118b919 | 95d032136ef8a92cd32abc3f031eecdb |
+| `Core\RateLimit\Decision::remaining` | 1425.7 | 2004.0 | 376.781 | -85.2% | flat | ecc7e118b919 | 95d032136ef8a92cd32abc3f031eecdb |
+| `Core\RateLimit\Decision::retryAfter` | 1088.2 | 2432.8 | 287.587 | -87.8% ~ | flat | ecc7e118b919 | 95d032136ef8a92cd32abc3f031eecdb |
+| `Core\Reflect::forClass` | 4689.1 | 5992.6 | 1239.230 |  | unclear | ecc7e118b919 | c39e5252d66e4a93436b94883735e273 |
+| `Core\Reflect::forObject` | 0.0 | 2709.0 | 0.000 |  | unclear | ecc7e118b919 | c39e5252d66e4a93436b94883735e273 |
+| `Core\Reflect::steps` | 0.0 | 0.0 | 0.000 |  | flat, flat | ecc7e118b919 | c39e5252d66e4a93436b94883735e273 |
+| `Core\Reflect::thisMethod` | 0.0 | 6.8 | 0.000 |  | flat | ecc7e118b919 | c39e5252d66e4a93436b94883735e273 |
+| `Core\Reflect::typeOf` | 0.0 | 73.8 | 0.000 |  | flat | ecc7e118b919 | c39e5252d66e4a93436b94883735e273 |
+| `Core\Reflect\AttributeInfo::field` | 0.0 | 627.2 | 0.000 |  | flat | ecc7e118b919 | c39e5252d66e4a93436b94883735e273 |
+| `Core\Reflect\AttributeInfo::fields` | 653.6 | 1182.7 | 172.738 |  | flat | ecc7e118b919 | c39e5252d66e4a93436b94883735e273 |
+| `Core\Reflect\AttributeInfo::name` | 12.0 | 99.5 | 3.175 |  | flat | ecc7e118b919 | c39e5252d66e4a93436b94883735e273 |
+| `Core\Reflect\AttributeInfo::parameter` | 0.0 | 413.0 | 0.000 |  | flat | ecc7e118b919 | c39e5252d66e4a93436b94883735e273 |
+| `Core\Reflect\AttributeInfo::target` | 0.0 | 401.1 | 0.000 |  | flat | ecc7e118b919 | c39e5252d66e4a93436b94883735e273 |
+| `Core\Reflect\ClassInfo::attributes` | 0.0 | 0.0 | 0.000 |  | flat | ecc7e118b919 | c39e5252d66e4a93436b94883735e273 |
+| `Core\Reflect\ClassInfo::call` | 0.0 | 4072.3 | 0.000 |  | flat | ecc7e118b919 | c39e5252d66e4a93436b94883735e273 |
+| `Core\Reflect\ClassInfo::constant` | 970.5 | 1652.6 | 256.487 |  | flat | ecc7e118b919 | c39e5252d66e4a93436b94883735e273 |
+| `Core\Reflect\ClassInfo::constants` | 231.2 | 487.3 | 61.089 |  | flat | ecc7e118b919 | c39e5252d66e4a93436b94883735e273 |
+| `Core\Reflect\ClassInfo::construct` | 3457.4 | 4173.4 | 913.731 |  | flat | ecc7e118b919 | c39e5252d66e4a93436b94883735e273 |
+| `Core\Reflect\ClassInfo::get` | 272.4 | 1711.6 | 71.980 |  | flat | ecc7e118b919 | c39e5252d66e4a93436b94883735e273 |
+| `Core\Reflect\ClassInfo::hasMethod` | 70.2 | 425.5 | 18.556 |  | flat | ecc7e118b919 | c39e5252d66e4a93436b94883735e273 |
+| `Core\Reflect\ClassInfo::hasProperty` | 177.1 | 406.0 | 46.791 |  | flat | ecc7e118b919 | c39e5252d66e4a93436b94883735e273 |
+| `Core\Reflect\ClassInfo::methods` | 0.0 | 380.8 | 0.000 |  | flat | ecc7e118b919 | c39e5252d66e4a93436b94883735e273 |
+| `Core\Reflect\ClassInfo::name` | 208.4 | 680.6 | 55.076 |  | flat | ecc7e118b919 | c39e5252d66e4a93436b94883735e273 |
+| `Core\Reflect\ClassInfo::parent` | 0.0 | 360.5 | 0.000 |  | flat | ecc7e118b919 | c39e5252d66e4a93436b94883735e273 |
+| `Core\Reflect\ClassInfo::properties` | 294.4 | 482.5 | 77.813 |  | flat | ecc7e118b919 | c39e5252d66e4a93436b94883735e273 |
+| `Core\Reflect\ClassInfo::readableProperties` | 0.0 | 1013.7 | 0.000 |  | flat | ecc7e118b919 | c39e5252d66e4a93436b94883735e273 |
+| `Core\Reflect\ClassInfo::set` | 0.0 | 82.6 | 0.000 |  | flat | ecc7e118b919 | c39e5252d66e4a93436b94883735e273 |
+| `Core\Reflect\ConstantInfo::hasValue` | 108.6 | 325.9 | 28.712 |  | flat | ecc7e118b919 | c39e5252d66e4a93436b94883735e273 |
+| `Core\Reflect\ConstantInfo::isPublic` | 0.0 | 94.5 | 0.000 |  | flat | ecc7e118b919 | c39e5252d66e4a93436b94883735e273 |
+| `Core\Reflect\ConstantInfo::name` | 0.0 | 0.0 | 0.000 |  | flat | ecc7e118b919 | c39e5252d66e4a93436b94883735e273 |
+| `Core\Reflect\EnumInfo::cases` | 188.6 | 286.8 | 49.837 |  | flat | ecc7e118b919 | c39e5252d66e4a93436b94883735e273 |
+| `Core\Reflect\EnumInfo::isUnsigned` | 504.9 | 1053.0 | 133.431 |  | flat | ecc7e118b919 | c39e5252d66e4a93436b94883735e273 |
+| `Core\Reflect\EnumInfo::name` | 64.2 | 585.1 | 16.956 |  | flat | ecc7e118b919 | c39e5252d66e4a93436b94883735e273 |
+| `Core\Reflect\EnumInfo::of` | 8032.4 | 9177.0 | 2122.817 | -31.9% | unclear | ecc7e118b919 | c39e5252d66e4a93436b94883735e273 |
+| `Core\Reflect\EnumInfo::valueOf` | 4284.1 | 5787.8 | 1132.202 | +47.8% | flat | ecc7e118b919 | c39e5252d66e4a93436b94883735e273 |
+| `Core\Reflect\MethodInfo::declaringClass` | 0.0 | 228.2 | 0.000 |  | flat | 18d39532fbc7 | 8c529ed0bb89e0a8770b19da53c23d61 |
+| `Core\Reflect\MethodInfo::isPublic` | 0.0 | 0.0 | 0.000 | -100.0% | flat | 18d39532fbc7 | 8c529ed0bb89e0a8770b19da53c23d61 |
+| `Core\Reflect\MethodInfo::name` | 0.0 | 0.0 | 0.000 | -100.0% | flat | 18d39532fbc7 | 8c529ed0bb89e0a8770b19da53c23d61 |
+| `Core\Reflect\MethodInfo::parameterCount` | 0.0 | 1089.1 | 0.000 | -100.0% | flat | 18d39532fbc7 | 8c529ed0bb89e0a8770b19da53c23d61 |
+| `Core\Reflect\MethodInfo::parameters` | 0.0 | 0.0 | 0.000 | -100.0% | flat | 18d39532fbc7 | 8c529ed0bb89e0a8770b19da53c23d61 |
+| `Core\Reflect\ParameterInfo::name` | 291.9 | 585.9 | 77.155 |  | flat | ecc7e118b919 | c39e5252d66e4a93436b94883735e273 |
+| `Core\Reflect\ParameterInfo::type` | 114.9 | 152.6 | 30.370 |  | flat | ecc7e118b919 | c39e5252d66e4a93436b94883735e273 |
+| `Core\Reflect\PropertyInfo::hasGetHook` | 16622.8 | 26148.2 | 6672.321 |  | flat | 1805c8758055 | 8c529ed0bb89e0a8770b19da53c23d61 |
+| `Core\Reflect\PropertyInfo::hasSetHook` | 278.7 | 615.6 | 111.874 |  | flat | 1805c8758055 | 8c529ed0bb89e0a8770b19da53c23d61 |
+| `Core\Reflect\PropertyInfo::isLateInit` | 2710.1 | 4504.0 | 1087.828 |  | flat | 1805c8758055 | 8c529ed0bb89e0a8770b19da53c23d61 |
+| `Core\Reflect\PropertyInfo::isPublic` | 1021.8 | 1608.5 | 410.138 |  | flat | 1805c8758055 | 8c529ed0bb89e0a8770b19da53c23d61 |
+| `Core\Reflect\PropertyInfo::isReadonly` | 1299.0 | 2576.9 | 521.404 |  | flat | 1805c8758055 | 8c529ed0bb89e0a8770b19da53c23d61 |
+| `Core\Reflect\PropertyInfo::name` | 0.0 | 0.0 | 0.000 |  | flat | 1805c8758055 | 8c529ed0bb89e0a8770b19da53c23d61 |
+| `Core\Reflect\PropertyInfo::type` | 2205.7 | 4628.6 | 885.356 |  | flat | 1805c8758055 | 8c529ed0bb89e0a8770b19da53c23d61 |
+| `Core\Regex::compile` | 3479.7 | 4223.8 | 919.615 | -97.7% | flat, flat | ecc7e118b919 | 2555b140ec41e7e075bf1078be3276b3 |
+| `Core\Regex::match` | 4506.2 | 7307.4 | 1190.917 | -98.7% | flat, flat | ecc7e118b919 | 2555b140ec41e7e075bf1078be3276b3 |
+| `Core\Regex::matchAll` | 2671.9 | 6347.7 | 706.126 | -97.7% ~ | flat, flat | ecc7e118b919 | 2555b140ec41e7e075bf1078be3276b3 |
+| `Core\Regex::matches` | 2913.7 | 4098.4 | 770.028 | -81.0% | unclear, flat | ecc7e118b919 | 2555b140ec41e7e075bf1078be3276b3 |
+| `Core\Regex::quote` | 0.0 | 0.0 | 0.000 | -100.0% | flat, flat | ecc7e118b919 | 2555b140ec41e7e075bf1078be3276b3 |
+| `Core\Regex::replace` | 4263.7 | 6718.0 | 1126.808 | -77.7% | flat, flat | ecc7e118b919 | 2555b140ec41e7e075bf1078be3276b3 |
+| `Core\Regex::replaceWith` | 754.7 | 4009.0 | 199.450 | -97.9% ~ | flat, flat | ecc7e118b919 | 2555b140ec41e7e075bf1078be3276b3 |
+| `Core\Regex::split` | 2907.0 | 3477.3 | 768.273 | -86.5% | flat, flat | ecc7e118b919 | 2555b140ec41e7e075bf1078be3276b3 |
+| `Core\Regex\Match::group` | 219.2 | 340.6 | 57.928 | -86.3% | flat | ecc7e118b919 | 2555b140ec41e7e075bf1078be3276b3 |
+| `Core\Regex\Match::groups` | 7621.9 | 8735.9 | 2014.317 | -67.2% | flat | ecc7e118b919 | 2555b140ec41e7e075bf1078be3276b3 |
+| `Core\Regex\Match::offset` | 86.3 | 322.5 | 22.802 | -92.7% ~ | flat | ecc7e118b919 | 2555b140ec41e7e075bf1078be3276b3 |
+| `Core\Regex\Match::text` | 375.0 | 3005.9 | 99.105 | -98.2% ~ | flat | ecc7e118b919 | 2555b140ec41e7e075bf1078be3276b3 |
+| `Core\Request::body` | 0.0 | 0.0 | 0.000 | -100.0% | flat, flat | ecc7e118b919 | 1de30573bd4857ccd5b3f98d1c98b4b1 |
+| `Core\Request::bodyStream` | 0.0 | 0.0 | 0.000 | -100.0% | skipped, flat | ecc7e118b919 | 1de30573bd4857ccd5b3f98d1c98b4b1 |
+| `Core\Request::bytes` | 0.0 | 3485.9 | 0.000 | -100.0% | flat, flat | ecc7e118b919 | 1de30573bd4857ccd5b3f98d1c98b4b1 |
+| `Core\Request::clientIp` | 0.0 | 2563.7 | 0.000 | -100.0% | flat | ecc7e118b919 | 1de30573bd4857ccd5b3f98d1c98b4b1 |
+| `Core\Request::cookie` | 0.0 | 1899.6 | 0.000 | -100.0% | flat | ecc7e118b919 | 1de30573bd4857ccd5b3f98d1c98b4b1 |
+| `Core\Request::files` | 328900.0 | 787000.0 | 86922.050 | -90.9% ~ | skipped, flat | ecc7e118b919 | 1de30573bd4857ccd5b3f98d1c98b4b1 |
+| `Core\Request::formField` | 530.1 | 728.5 | 140.090 |  | flat | ecc7e118b919 | 1de30573bd4857ccd5b3f98d1c98b4b1 |
+| `Core\Request::formFields` | 553089.5 | 854202.0 | 146171.083 |  | unclear | ecc7e118b919 | 1de30573bd4857ccd5b3f98d1c98b4b1 |
+| `Core\Request::formFieldsAs` | 24911.7 | 30168.0 | 6583.696 | +667.4% | flat, flat | ecc7e118b919 | 1de30573bd4857ccd5b3f98d1c98b4b1 |
+| `Core\Request::header` | 20951.2 | 24182.0 | 5536.999 |  | flat | ecc7e118b919 | 1de30573bd4857ccd5b3f98d1c98b4b1 |
+| `Core\Request::headers` | 3148.4 | 5859.8 | 832.072 | +26.0% ~ | flat, flat | ecc7e118b919 | 1de30573bd4857ccd5b3f98d1c98b4b1 |
+| `Core\Request::host` | 1017.2 | 1925.4 | 268.824 |  | flat | ecc7e118b919 | 1de30573bd4857ccd5b3f98d1c98b4b1 |
+| `Core\Request::isHead` | 735.1 | 1355.8 | 194.262 | +74.0% ~ | flat | ecc7e118b919 | 1de30573bd4857ccd5b3f98d1c98b4b1 |
+| `Core\Request::json` | 4564.1 | 6910.2 | 1206.195 | -45.1% ~ | flat, flat | ecc7e118b919 | 1de30573bd4857ccd5b3f98d1c98b4b1 |
+| `Core\Request::jsonAs` | 11767.6 | 15038.7 | 3109.948 | -22.8% ~ | flat, flat | ecc7e118b919 | 1de30573bd4857ccd5b3f98d1c98b4b1 |
+| `Core\Request::method` | 242284.0 | 300338.4 | 64031.075 | +17156.6% | flat | ecc7e118b919 | 1de30573bd4857ccd5b3f98d1c98b4b1 |
+| `Core\Request::mount` | 0.0 | 5227.7 | 0.000 | -100.0% | flat | ecc7e118b919 | 1de30573bd4857ccd5b3f98d1c98b4b1 |
+| `Core\Request::path` | 1913.3 | 6393.0 | 505.644 | -91.2% ~ | flat | ecc7e118b919 | 1de30573bd4857ccd5b3f98d1c98b4b1 |
 | `Core\Request::post` | 4907.0 | 24465.6 | 1749.387 | -64.0% ~ | flat | 374de41b7aef | c0da3ce6e15aa56092755af826b5fa56 |
 | `Core\Request::postArray` | 0.0 | 0.0 | 0.000 | -100.0% | flat | 374de41b7aef | c0da3ce6e15aa56092755af826b5fa56 |
 | `Core\Request::postAs` | 14271.1 | 21255.5 | 5087.734 | +979.9% | flat, flat | 374de41b7aef | c0da3ce6e15aa56092755af826b5fa56 |
 | `Core\Request::query` | 0.0 | 1541.1 | 0.000 | -100.0% | flat | 374de41b7aef | c0da3ce6e15aa56092755af826b5fa56 |
 | `Core\Request::queryArray` | 0.0 | 380.0 | 0.000 | -100.0% | flat | 374de41b7aef | c0da3ce6e15aa56092755af826b5fa56 |
 | `Core\Request::queryAs` | 0.0 | 4675.8 | 0.000 | -100.0% | flat, flat | 374de41b7aef | c0da3ce6e15aa56092755af826b5fa56 |
-| `Core\Request::queryParameter` | 588.1 | 664.6 | 156.890 |  | flat | 15135fb510fa | e4fd768579b9cbf95c5e11dad02da458 |
-| `Core\Request::queryParameters` | 3461.7 | 4364.6 | 888.565 |  | flat | 06dd62dd3f32 | e4fd768579b9cbf95c5e11dad02da458 |
-| `Core\Request::queryParametersAs` | 18985.9 | 26508.6 | 4873.438 |  | flat, flat | 06dd62dd3f32 | e4fd768579b9cbf95c5e11dad02da458 |
-| `Core\Request::route` | 39401.2 | 71130.9 | 10113.756 |  | flat | 06dd62dd3f32 | e4fd768579b9cbf95c5e11dad02da458 |
-| `Core\Request::scheme` | 7680.1 | 13339.8 | 1971.374 | -45.4% ~ | flat | 06dd62dd3f32 | e4fd768579b9cbf95c5e11dad02da458 |
-| `Core\Request\BodyStream::peek` | 4975.4 | 8418.8 | 1277.117 |  | flat | 06dd62dd3f32 | e4fd768579b9cbf95c5e11dad02da458 |
-| `Core\Request\Mount::captures` | 1520.1 | 4366.7 | 390.194 | +771.6% | flat | 06dd62dd3f32 | e4fd768579b9cbf95c5e11dad02da458 |
-| `Core\Request\Mount::prefix` | 105.9 | 306.0 | 27.179 |  | flat | 06dd62dd3f32 | e4fd768579b9cbf95c5e11dad02da458 |
-| `Core\Request\Part::content` | 2685300.0 | 4117000.0 | 689280.764 | -27.5% ~ | skipped, flat | 06dd62dd3f32 | e4fd768579b9cbf95c5e11dad02da458 |
-| `Core\Request\Part::contentType` | 2584100.0 | 2971900.0 | 663304.071 | +33.7% | skipped | 06dd62dd3f32 | e4fd768579b9cbf95c5e11dad02da458 |
-| `Core\Request\Part::filename` | 3354300.0 | 4368900.0 | 861004.158 | -3.9% ~ | skipped | 06dd62dd3f32 | e4fd768579b9cbf95c5e11dad02da458 |
-| `Core\Request\Part::name` | 2798900.0 | 3259700.0 | 718440.372 | +18.0% | skipped | 06dd62dd3f32 | e4fd768579b9cbf95c5e11dad02da458 |
-| `Core\Request\Part::peek` | 21068.0 | 26807.4 | 5407.867 |  | flat, flat | 06dd62dd3f32 | e4fd768579b9cbf95c5e11dad02da458 |
-| `Core\Request\Part::readAll` | 3260100.0 | 3651200.0 | 836824.272 | +26.8% | skipped, flat | 06dd62dd3f32 | e4fd768579b9cbf95c5e11dad02da458 |
-| `Core\Request\Part::saveTo` | 3564400.0 | 4310200.0 | 914934.032 | +11.5% ~ | skipped, flat | 06dd62dd3f32 | e4fd768579b9cbf95c5e11dad02da458 |
-| `Core\Response::addCookie` | 479.8 | 584.7 | 123.170 | +23.8% | skipped, flat | 06dd62dd3f32 | 27ade17404d674cc38fb4846ff583941 |
+| `Core\Request::queryParameter` | 270.8 | 684.7 | 71.568 | -90.6% ~ | flat | ecc7e118b919 | 1de30573bd4857ccd5b3f98d1c98b4b1 |
+| `Core\Request::queryParameters` | 0.0 | 457.4 | 0.000 | -100.0% | flat | ecc7e118b919 | 1de30573bd4857ccd5b3f98d1c98b4b1 |
+| `Core\Request::queryParametersAs` | 0.0 | 1354.3 | 0.000 | -100.0% | flat, flat | ecc7e118b919 | 1de30573bd4857ccd5b3f98d1c98b4b1 |
+| `Core\Request::queryString` | 4268.8 | 11586.3 | 1128.150 | -83.8% ~ | flat | ecc7e118b919 | 1de30573bd4857ccd5b3f98d1c98b4b1 |
+| `Core\Request::route` | 2671.5 | 9301.2 | 706.023 | -92.2% ~ | flat | ecc7e118b919 | 1de30573bd4857ccd5b3f98d1c98b4b1 |
+| `Core\Request::scheme` | 0.0 | 266.0 | 0.000 | -100.0% | flat | ecc7e118b919 | 1de30573bd4857ccd5b3f98d1c98b4b1 |
+| `Core\Request\BodyStream::peek` | 592.2 | 5026.6 | 156.504 | -94.0% ~ | flat | ecc7e118b919 | 1de30573bd4857ccd5b3f98d1c98b4b1 |
+| `Core\Request\Mount::captures` | 290.4 | 717.3 | 76.755 | -94.9% ~ | flat | ecc7e118b919 | 1de30573bd4857ccd5b3f98d1c98b4b1 |
+| `Core\Request\Mount::name` | 197.5 | 268.3 | 52.185 | -87.0% | flat | ecc7e118b919 | 1de30573bd4857ccd5b3f98d1c98b4b1 |
+| `Core\Request\Mount::prefix` | 1195.4 | 1649.4 | 315.918 | -39.2% | flat | ecc7e118b919 | 1de30573bd4857ccd5b3f98d1c98b4b1 |
+| `Core\Request\Part::content` | 12970700.0 | 98108800.0 | 3427910.726 | +923.7% | skipped, flat | ecc7e118b919 | 1de30573bd4857ccd5b3f98d1c98b4b1 |
+| `Core\Request\Part::contentType` | 64812600.0 | 85869600.0 | 17128744.533 | +2634.4% | skipped | ecc7e118b919 | 1de30573bd4857ccd5b3f98d1c98b4b1 |
+| `Core\Request\Part::filename` | 549600.0 | 1886100.0 | 145248.887 | -81.6% ~ | skipped | ecc7e118b919 | 1de30573bd4857ccd5b3f98d1c98b4b1 |
+| `Core\Request\Part::name` | 0.0 | 72542300.0 | 0.000 | -100.0% | skipped | ecc7e118b919 | 1de30573bd4857ccd5b3f98d1c98b4b1 |
+| `Core\Request\Part::peek` | 0.0 | 0.0 | 0.000 | -100.0% | flat, flat | ecc7e118b919 | 1de30573bd4857ccd5b3f98d1c98b4b1 |
+| `Core\Request\Part::readAll` | 0.0 | 0.0 | 0.000 | -100.0% | skipped, flat | ecc7e118b919 | 1de30573bd4857ccd5b3f98d1c98b4b1 |
+| `Core\Request\Part::saveTo` | 0.0 | 0.0 | 0.000 | -100.0% | skipped, flat | ecc7e118b919 | 1de30573bd4857ccd5b3f98d1c98b4b1 |
+| `Core\Response::addCookie` | 457.8 | 494.6 | 188.286 | -4.6% ~ | skipped, flat | c83168e8b32d | 10d9a96ba6a062bce679ba27f3451fdb |
 | `Core\Response::bytes` | 211.7 | 307.9 | 56.209 | +2.3% ~ | skipped, flat | 4d9aab936069 | c44cc7c53ba5a44e0020fb62a387ff73 |
 | `Core\Response::html` | 278.6 | 304.2 | 73.977 | -21.9% | skipped, flat | 4d9aab936069 | c44cc7c53ba5a44e0020fb62a387ff73 |
 | `Core\Response::json` | 1395.5 | 2217.7 | 370.534 | +126.8% | skipped, flat | 4d9aab936069 | c44cc7c53ba5a44e0020fb62a387ff73 |
-| `Core\Response::redirect` | 6673.8 | 10387.5 | 1713.083 | -87.1% | flat, flat | 06dd62dd3f32 | 27ade17404d674cc38fb4846ff583941 |
-| `Core\Response::sendBytes` | 204.9 | 237.0 | 52.599 |  | skipped, flat | 06dd62dd3f32 | 27ade17404d674cc38fb4846ff583941 |
-| `Core\Response::sendFile` | 109280.6 | 113485.9 | 14090.906 | +13.5% | skipped | 0e3c009d0a94 | 27ade17404d674cc38fb4846ff583941 |
-| `Core\Response::sendHtml` | 226.4 | 306.3 | 58.118 |  | skipped, flat | 06dd62dd3f32 | 27ade17404d674cc38fb4846ff583941 |
-| `Core\Response::sendJson` | 323.4 | 422.6 | 83.001 |  | skipped, flat | 06dd62dd3f32 | 27ade17404d674cc38fb4846ff583941 |
-| `Core\Response::sendSlotted` | 12479.9 | 12938.0 | 3203.424 |  | flat, flat | 06dd62dd3f32 | 27ade17404d674cc38fb4846ff583941 |
-| `Core\Response::sendText` | 175.3 | 214.3 | 44.987 |  | skipped, flat | 06dd62dd3f32 | 27ade17404d674cc38fb4846ff583941 |
-| `Core\Response::setHeader` | 81.5 | 87.4 | 20.908 | -56.5% | skipped, flat | 06dd62dd3f32 | 27ade17404d674cc38fb4846ff583941 |
-| `Core\Response::setStatus` | 11.7 | 12.6 | 3.006 | -76.1% | skipped | 06dd62dd3f32 | 27ade17404d674cc38fb4846ff583941 |
+| `Core\Response::redirect` | 9123.8 | 9920.7 | 3752.577 | +36.7% | flat, flat | c83168e8b32d | 10d9a96ba6a062bce679ba27f3451fdb |
+| `Core\Response::sendBytes` | 216.7 | 285.8 | 89.134 | +5.8% ~ | skipped, flat | c83168e8b32d | 10d9a96ba6a062bce679ba27f3451fdb |
+| `Core\Response::sendFile` | 92112.6 | 92653.6 | 37885.352 | -15.7% | skipped | c83168e8b32d | 10d9a96ba6a062bce679ba27f3451fdb |
+| `Core\Response::sendHtml` | 177.7 | 221.5 | 73.069 | -21.5% ~ | skipped, flat | c83168e8b32d | 10d9a96ba6a062bce679ba27f3451fdb |
+| `Core\Response::sendJson` | 231.3 | 338.7 | 95.134 | -28.5% ~ | skipped, flat | c83168e8b32d | 10d9a96ba6a062bce679ba27f3451fdb |
+| `Core\Response::sendSlotted` | 11250.1 | 11526.5 | 4627.100 | -9.9% | flat, flat | c83168e8b32d | 10d9a96ba6a062bce679ba27f3451fdb |
+| `Core\Response::sendText` | 122.2 | 158.6 | 50.244 | -30.3% | skipped, flat | c83168e8b32d | 10d9a96ba6a062bce679ba27f3451fdb |
+| `Core\Response::setHeader` | 73.5 | 77.2 | 30.232 | -9.8% | skipped, flat | c83168e8b32d | 10d9a96ba6a062bce679ba27f3451fdb |
+| `Core\Response::setStatus` | 10.7 | 11.3 | 4.405 | -8.6% | skipped | c83168e8b32d | 10d9a96ba6a062bce679ba27f3451fdb |
 | `Core\Response::slotted` | 23947.4 | 31429.0 | 6358.673 | +40.5% | flat, flat | 4d9aab936069 | c44cc7c53ba5a44e0020fb62a387ff73 |
-| `Core\Response::startStream` | 59.2 | 70.6 | 15.201 |  | skipped, flat | 06dd62dd3f32 | 27ade17404d674cc38fb4846ff583941 |
+| `Core\Response::startStream` | 60.7 | 61.9 | 24.949 | +2.4% | skipped, flat | c83168e8b32d | 10d9a96ba6a062bce679ba27f3451fdb |
 | `Core\Response::stream` | 62.2 | 66.7 | 16.521 | -28.7% | skipped, flat | 4d9aab936069 | c44cc7c53ba5a44e0020fb62a387ff73 |
 | `Core\Response::text` | 131.8 | 159.9 | 34.998 | -44.5% | skipped, flat | 4d9aab936069 | c44cc7c53ba5a44e0020fb62a387ff73 |
-| `Core\Response\Stream::end` | 189.7 | 372.5 | 48.693 | -83.8% ~ | skipped | 06dd62dd3f32 | 27ade17404d674cc38fb4846ff583941 |
-| `Core\Response\Stream::length` | 868.5 | 1467.8 | 222.921 | -45.1% ~ | skipped | 06dd62dd3f32 | 27ade17404d674cc38fb4846ff583941 |
-| `Core\Response\Stream::offset` | 428.4 | 686.5 | 109.957 | -62.8% | skipped | 06dd62dd3f32 | 27ade17404d674cc38fb4846ff583941 |
-| `Core\Response\Stream::write` | 83.9 | 148.2 | 21.531 | -66.8% ~ | skipped, flat | 06dd62dd3f32 | 27ade17404d674cc38fb4846ff583941 |
-| `Core\Router::dispatch` | 8140.8 | 8633.4 | 2330.610 | +19.4% | flat | 2d46da4a1233 | 07dcade91bca301f7628cdecaad8cd68 |
-| `Core\Router::match` | 7423.8 | 9997.7 | 2125.344 | -7.5% ~ | flat, flat | 2d46da4a1233 | 07dcade91bca301f7628cdecaad8cd68 |
-| `Core\Router::methodsFor` | 10508.6 | 11674.2 | 3008.472 | -14.5% | flat, flat | 2d46da4a1233 | 07dcade91bca301f7628cdecaad8cd68 |
-| `Core\Router::signedRoute` | 11716.0 | 12535.9 | 3354.141 | -18.6% | flat, flat | 2d46da4a1233 | 07dcade91bca301f7628cdecaad8cd68 |
-| `Core\Router::url` | 9294.5 | 10641.8 | 2660.902 | -24.2% | flat, flat | 2d46da4a1233 | 07dcade91bca301f7628cdecaad8cd68 |
-| `Core\Router::urlAbsolute` | 10910.2 | 11948.4 | 3123.434 | +11.4% | flat, flat | 2d46da4a1233 | 07dcade91bca301f7628cdecaad8cd68 |
-| `Core\Router::urlSigned` | 12187.9 | 14378.5 | 3489.233 | -33.1% | flat, flat | 2d46da4a1233 | 07dcade91bca301f7628cdecaad8cd68 |
-| `Core\Router\Match::access` | 2037.8 | 2856.7 | 583.393 | -38.7% ~ | flat | 2d46da4a1233 | 07dcade91bca301f7628cdecaad8cd68 |
-| `Core\Router\Match::accessAs` | 1625.5 | 2242.1 | 465.356 | -37.0% ~ | flat | 2d46da4a1233 | 07dcade91bca301f7628cdecaad8cd68 |
-| `Core\Router\Match::attribute` | 2924.3 | 3655.9 | 837.193 | -48.1% | flat | 2d46da4a1233 | 07dcade91bca301f7628cdecaad8cd68 |
-| `Core\Router\Match::is` | 2058.7 | 2348.7 | 589.376 | +52.1% | flat | 2d46da4a1233 | 07dcade91bca301f7628cdecaad8cd68 |
-| `Core\Router\Match::method` | 1297.8 | 2135.7 | 371.530 | -24.0% ~ | flat | 2d46da4a1233 | 07dcade91bca301f7628cdecaad8cd68 |
+| `Core\Response\Stream::end` | 0.0 | 0.0 | 0.000 | -100.0% | skipped | c83168e8b32d | 10d9a96ba6a062bce679ba27f3451fdb |
+| `Core\Response\Stream::length` | 0.0 | 0.0 | 0.000 | -100.0% | skipped | c83168e8b32d | 10d9a96ba6a062bce679ba27f3451fdb |
+| `Core\Response\Stream::offset` | 0.0 | 0.0 | 0.000 | -100.0% | skipped | c83168e8b32d | 10d9a96ba6a062bce679ba27f3451fdb |
+| `Core\Response\Stream::write` | 0.0 | 0.0 | 0.000 | -100.0% | skipped, flat | c83168e8b32d | 10d9a96ba6a062bce679ba27f3451fdb |
+| `Core\Router::dispatch` | 5234.2 | 7458.4 | 1383.295 | -29.8% ~ | flat | ecc7e118b919 | fa7e9785f2bc418386fb7f2fa3b45d38 |
+| `Core\Router::match` | 8837.1 | 10382.0 | 2335.481 | -15.4% ~ | flat, flat | ecc7e118b919 | fa7e9785f2bc418386fb7f2fa3b45d38 |
+| `Core\Router::methodsFor` | 15202.3 | 21131.6 | 4017.692 | +53.3% | flat, flat | ecc7e118b919 | fa7e9785f2bc418386fb7f2fa3b45d38 |
+| `Core\Router::signedRoute` | 26305.5 | 32459.8 | 6952.038 | +299.6% | flat, flat | ecc7e118b919 | fa7e9785f2bc418386fb7f2fa3b45d38 |
+| `Core\Router::url` | 48852.3 | 55818.0 | 12910.751 | +481.4% | flat, flat | ecc7e118b919 | fa7e9785f2bc418386fb7f2fa3b45d38 |
+| `Core\Router::urlAbsolute` | 44782.8 | 50700.0 | 11835.250 | +363.6% | flat, flat | ecc7e118b919 | fa7e9785f2bc418386fb7f2fa3b45d38 |
+| `Core\Router::urlSigned` | 56526.2 | 59971.1 | 14938.798 | +595.0% | flat, flat | ecc7e118b919 | fa7e9785f2bc418386fb7f2fa3b45d38 |
+| `Core\Router\Match::access` | 7777.2 | 11954.7 | 2055.379 | -9.0% ~ | flat | ecc7e118b919 | fa7e9785f2bc418386fb7f2fa3b45d38 |
+| `Core\Router\Match::accessAs` | 2977.7 | 5278.4 | 786.959 | -68.8% ~ | flat | ecc7e118b919 | fa7e9785f2bc418386fb7f2fa3b45d38 |
+| `Core\Router\Match::attribute` | 3596.2 | 6413.9 | 950.405 | -71.9% ~ | flat | ecc7e118b919 | fa7e9785f2bc418386fb7f2fa3b45d38 |
+| `Core\Router\Match::is` | 4260.2 | 4831.9 | 1125.879 | -56.3% | flat | ecc7e118b919 | fa7e9785f2bc418386fb7f2fa3b45d38 |
+| `Core\Router\Match::method` | 94818.7 | 215463.2 | 25058.777 | +1083.9% | flat | ecc7e118b919 | fa7e9785f2bc418386fb7f2fa3b45d38 |
 | `Core\Router\Match::name` | 1057.4 | 4533.1 | 271.186 |  | flat | b358c465f632 | b0c8c8209978f0bbe6b373fe336b1489 |
 | `Core\Router\Match::param` | 8156.2 | 9276.7 | 2523.124 |  | flat | 374de41b7aef | 910b138924347ec05e859f8b2e247bd3 |
-| `Core\Router\Match::parameter` | 967.1 | 1671.9 | 276.865 | -38.8% ~ | flat | 2d46da4a1233 | 07dcade91bca301f7628cdecaad8cd68 |
-| `Core\Router\Match::parameters` | 2686.1 | 3006.0 | 769.005 | +29.0% | flat | 2d46da4a1233 | 07dcade91bca301f7628cdecaad8cd68 |
+| `Core\Router\Match::parameter` | 14760.8 | 20713.9 | 3900.998 | -82.3% | flat | ecc7e118b919 | fa7e9785f2bc418386fb7f2fa3b45d38 |
+| `Core\Router\Match::parameters` | 42738.8 | 74609.9 | 11295.049 | -53.3% ~ | flat | ecc7e118b919 | fa7e9785f2bc418386fb7f2fa3b45d38 |
 | `Core\Router\Match::params` | 11439.0 | 17090.9 | 3538.627 |  | flat | 374de41b7aef | 910b138924347ec05e859f8b2e247bd3 |
 | `Core\Router\Responder` | 134607.4 | 146628.9 | 25422.330 |  | flat, flat | f2ed85dbe899 |  |
 | `Core\Script::args` | 87.4 | 1326.8 | 31.159 |  | flat | 374de41b7aef | b58353a6dcff3841cdb75993379d2730 |
-| `Core\Script::arguments` | 21.8 | 120077.1 | 7.979 | -45.6% ~ | flat | 1635d6a81a49 | b4ee2515e00743a63f79eb2429967e1e |
-| `Core\Script::onExit` | 3005.1 | 7313.3 | 1098.648 | -55.2% ~ | flat | 1635d6a81a49 | b4ee2515e00743a63f79eb2429967e1e |
-| `Core\Script\ExitReport::error` | 21.7 | 26.1 | 7.917 | -3.5% ~ | flat | 1635d6a81a49 | b4ee2515e00743a63f79eb2429967e1e |
-| `Core\Script\ExitReport::memoryPeak` | 10.7 | 11.8 | 3.921 | -10.3% ~ | flat | 1635d6a81a49 | b4ee2515e00743a63f79eb2429967e1e |
-| `Core\Script\ExitReport::reason` | 9.1 | 12.3 | 3.327 | -23.4% ~ | flat | 1635d6a81a49 | b4ee2515e00743a63f79eb2429967e1e |
-| `Core\Script\ExitReport::status` | 13.5 | 19.9 | 4.922 | +36.9% ~ | flat | 1635d6a81a49 | b4ee2515e00743a63f79eb2429967e1e |
-| `Core\Secret::reveal` | 0.0 | 3452.3 | 0.000 |  | flat | 374de41b7aef | be5c5f62cd54d6470f334b9d844b1e45 |
-| `Core\Secret::revealBytes` | 0.0 | 2139.5 | 0.000 |  | flat | 374de41b7aef | be5c5f62cd54d6470f334b9d844b1e45 |
-| `Core\Serialize::decode` | 60588.7 | 65890.2 | 18743.016 |  | flat, flat | 374de41b7aef | 500e57d0fb6c197f01994697e4be4324 |
-| `Core\Serialize::encode` | 39819.5 | 57974.6 | 12318.113 |  | flat, flat | 374de41b7aef | 500e57d0fb6c197f01994697e4be4324 |
+| `Core\Script::arguments` | 6050.7 | 7611.8 | 1599.081 | +27622.4% | flat | ecc7e118b919 | b8fec7989fa141f66c7367d32e250aeb |
+| `Core\Script::onExit` | 13468.8 | 28050.4 | 3559.536 | +348.2% | flat | ecc7e118b919 | b8fec7989fa141f66c7367d32e250aeb |
+| `Core\Script\ExitReport::error` | 18.2 | 21.5 | 4.821 | -15.8% ~ | flat | ecc7e118b919 | b8fec7989fa141f66c7367d32e250aeb |
+| `Core\Script\ExitReport::memoryPeak` | 15.6 | 18.6 | 4.125 | +45.5% | flat | ecc7e118b919 | b8fec7989fa141f66c7367d32e250aeb |
+| `Core\Script\ExitReport::reason` | 263.2 | 368.0 | 69.561 | +2792.1% | flat | ecc7e118b919 | b8fec7989fa141f66c7367d32e250aeb |
+| `Core\Script\ExitReport::status` | 58.7 | 71.2 | 15.517 | +336.1% | flat | ecc7e118b919 | b8fec7989fa141f66c7367d32e250aeb |
+| `Core\Secret::reveal` | 16371.9 | 24535.2 | 4326.777 |  | flat | ecc7e118b919 | 952b1eacb5c8700260c804cf51ff5ebe |
+| `Core\Secret::revealBytes` | 7020.7 | 8875.0 | 1855.439 |  | flat | ecc7e118b919 | 952b1eacb5c8700260c804cf51ff5ebe |
+| `Core\Serialize::decode` | 6809.4 | 15951.2 | 1799.589 | -88.8% ~ | flat, flat | ecc7e118b919 | 9f597e8a548c2c8c4695bc905c4067d6 |
+| `Core\Serialize::encode` | 855.5 | 6891.0 | 226.084 | -97.9% ~ | flat, flat | ecc7e118b919 | 9f597e8a548c2c8c4695bc905c4067d6 |
 | `Core\Server::isDraining` | 0.0 | 855.6 | 0.000 |  | flat | 374de41b7aef | ef99a32d044d11a23009f20ed7888a39 |
 | `Core\Server::traceId` | 0.0 | 5736.3 | 0.000 |  | flat | 374de41b7aef | ef99a32d044d11a23009f20ed7888a39 |
 | `Core\Session::clear` | 26491.0 | 32420.3 | 6033.850 | +93.0% | flat | 753b22fc3935 | d44bc6a4478330d8d559f1619868fd9b |
-| `Core\Session::clearAll` | 19631.2 | 28899.6 | 12389.946 | +69.9% | flat | 5010231575d6 | 371be71e8e9dd027cc1171a34592964a |
-| `Core\Session::clearLongLived` | 16676.6 | 20865.2 | 10525.142 | -9.1% ~ | flat | 5010231575d6 | 371be71e8e9dd027cc1171a34592964a |
-| `Core\Session::clearShortLived` | 13212.9 | 21717.2 | 8339.103 | -10.5% ~ | flat | 5010231575d6 | 371be71e8e9dd027cc1171a34592964a |
+| `Core\Session::clearAll` | 1163655.5 | 1721482.8 | 307532.135 | +9240.5% | flat | ecc7e118b919 | 19e9123c1fc1bbaf7bfa06784daebfd5 |
+| `Core\Session::clearLongLived` | 1129087.9 | 1721459.8 | 298396.578 | +6147.5% | flat | ecc7e118b919 | 19e9123c1fc1bbaf7bfa06784daebfd5 |
+| `Core\Session::clearShortLived` | 1047701.6 | 1350091.4 | 276887.710 | +7719.1% | flat | ecc7e118b919 | 19e9123c1fc1bbaf7bfa06784daebfd5 |
 | `Core\Session::destroy` | 425825.8 | 433663.7 | 96990.202 | +11.9% | flat | 753b22fc3935 | d44bc6a4478330d8d559f1619868fd9b |
-| `Core\Session::get` | 13151.2 | 22336.3 | 3818.741 | -34.8% ~ | unclear, flat | 5010231575d6 | 371be71e8e9dd027cc1171a34592964a |
-| `Core\Session::getSecret` | 19670.3 | 22260.2 | 12414.599 | -11.0% ~ | flat, flat | 5010231575d6 | 371be71e8e9dd027cc1171a34592964a |
-| `Core\Session::openWithIdentifier` | 3342200.0 | 6987900.0 | 2109375.493 | -21.2% ~ | skipped | 5010231575d6 | 371be71e8e9dd027cc1171a34592964a |
-| `Core\Session::regenerate` | 9680.1 | 14755.1 | 6109.425 | -52.4% | flat, flat | 5010231575d6 | 371be71e8e9dd027cc1171a34592964a |
-| `Core\Session::remove` | 12841.4 | 15491.0 | 8104.646 | +3.2% ~ | flat, flat | 5010231575d6 | 371be71e8e9dd027cc1171a34592964a |
+| `Core\Session::get` | 18271.9 | 23946.9 | 4828.911 | -11.5% ~ | unclear, flat | ecc7e118b919 | 19e9123c1fc1bbaf7bfa06784daebfd5 |
+| `Core\Session::getSecret` | 22645.3 | 27763.3 | 5984.728 | +15.1% ~ | flat, flat | ecc7e118b919 | 19e9123c1fc1bbaf7bfa06784daebfd5 |
+| `Core\Session::openWithIdentifier` | 2868100.0 | 3944800.0 | 757984.592 | -10.5% ~ | skipped | ecc7e118b919 | 19e9123c1fc1bbaf7bfa06784daebfd5 |
+| `Core\Session::regenerate` | 11392.2 | 17221.5 | 3010.740 | -19.1% ~ | flat, flat | ecc7e118b919 | 19e9123c1fc1bbaf7bfa06784daebfd5 |
+| `Core\Session::remove` | 16418.0 | 18140.6 | 4338.959 | +33.6% | flat, flat | ecc7e118b919 | 19e9123c1fc1bbaf7bfa06784daebfd5 |
 | `Core\Session::set` | 10543.8 | 12388.7 | 2401.547 | -34.3% | flat, unclear | 753b22fc3935 | d44bc6a4478330d8d559f1619868fd9b |
-| `Core\Session::setLongLived` | 15308.6 | 15743.0 | 9661.772 | -11.4% | flat, flat | 5010231575d6 | 371be71e8e9dd027cc1171a34592964a |
-| `Core\Session::setLongLivedSecret` | 16041.4 | 18619.5 | 10124.274 | -23.8% | flat, flat | 5010231575d6 | 371be71e8e9dd027cc1171a34592964a |
+| `Core\Session::setLongLived` | 24241.8 | 25750.8 | 6406.649 | +66.0% | flat, flat | ecc7e118b919 | 19e9123c1fc1bbaf7bfa06784daebfd5 |
+| `Core\Session::setLongLivedSecret` | 15237.9 | 20524.2 | 4027.086 | +9.9% ~ | flat, flat | ecc7e118b919 | 19e9123c1fc1bbaf7bfa06784daebfd5 |
 | `Core\Session::setSecret` | 15321.1 | 18905.1 | 3489.681 | -19.9% ~ | flat, flat | 753b22fc3935 | d44bc6a4478330d8d559f1619868fd9b |
-| `Core\Session::setShortLived` | 10707.8 | 12516.8 | 6758.062 | -21.7% | flat, flat | 5010231575d6 | 371be71e8e9dd027cc1171a34592964a |
-| `Core\Session::setShortLivedSecret` | 15443.8 | 18563.7 | 9747.073 | -0.8% ~ | flat, flat | 5010231575d6 | 371be71e8e9dd027cc1171a34592964a |
+| `Core\Session::setShortLived` | 12011.3 | 16552.0 | 3174.367 | -13.1% ~ | flat, flat | ecc7e118b919 | 19e9123c1fc1bbaf7bfa06784daebfd5 |
+| `Core\Session::setShortLivedSecret` | 13835.5 | 17939.8 | 3656.473 | -2.7% ~ | flat, flat | ecc7e118b919 | 19e9123c1fc1bbaf7bfa06784daebfd5 |
 | `Core\Session::start` | 7528.5 | 8628.1 | 1714.768 | -54.2% | flat | 753b22fc3935 | d44bc6a4478330d8d559f1619868fd9b |
-| `Core\Signal::onShutdown` | 424.9 | 1548.0 | 151.480 |  | flat | 374de41b7aef | 1bbf2549a78cc6885354b921c5784067 |
-| `Core\Signature::sign` | 59834.4 | 72391.8 | 8140.011 |  | flat, flat | 374de41b7aef | 952e65ea6d09ea43a388f82a26304928 |
-| `Core\Signature::verify` | 6972.7 | 20589.8 | 948.577 |  | flat, flat | 374de41b7aef | 952e65ea6d09ea43a388f82a26304928 |
+| `Core\Signal::onShutdown` | 773.6 | 987.5 | 204.444 | +82.1% | flat | ecc7e118b919 | 4a1353a41fd4f36de44983626127eed9 |
+| `Core\Signature::sign` | 5161.3 | 7171.5 | 1364.041 | +39.7% | flat, flat | ecc7e118b919 | ffe001ad80a6c77bdf42d4c685566690 |
+| `Core\Signature::verify` | 5950.8 | 8980.5 | 1572.679 | -41.5% ~ | flat, flat | ecc7e118b919 | ffe001ad80a6c77bdf42d4c685566690 |
 | `Core\SignedCookie::open` | 0.0 | 0.0 | 0.000 |  | flat, flat | 374de41b7aef | cd735a125c054f57244e8747bfe6b513 |
 | `Core\SignedCookie::seal` | 0.0 | 0.0 | 0.000 |  | flat, flat | 374de41b7aef | cd735a125c054f57244e8747bfe6b513 |
-| `Core\Socket::current` | 324.6 | 5578.1 | 83.323 |  | flat | 06dd62dd3f32 | 6b3b185e5a84c4809f480758b9a5738f |
-| `Core\Socket::receive` | 6203.1 | 17184.8 | 1592.260 |  | flat, flat | 06dd62dd3f32 | 6b3b185e5a84c4809f480758b9a5738f |
-| `Core\Socket::send` | 8699.6 | 16617.6 | 2233.074 |  | flat, flat | 06dd62dd3f32 | 6b3b185e5a84c4809f480758b9a5738f |
-| `Core\Socket::sendBytes` | 6450.4 | 13224.6 | 1655.729 |  | flat, flat | 06dd62dd3f32 | 6b3b185e5a84c4809f480758b9a5738f |
-| `Core\Socket::upgrade` | 2975800.0 | 4330600.0 | 763848.247 |  | skipped | 06dd62dd3f32 | 6b3b185e5a84c4809f480758b9a5738f |
-| `Core\Socket\Message::bytes` | 1021.2 | 1544.2 | 262.126 |  | flat | 06dd62dd3f32 | 6b3b185e5a84c4809f480758b9a5738f |
-| `Core\Socket\Message::text` | 623.5 | 675.3 | 160.053 |  | flat | 06dd62dd3f32 | 6b3b185e5a84c4809f480758b9a5738f |
-| `Core\Socket\Message::topic` | 948.5 | 1163.5 | 243.464 |  | flat | 06dd62dd3f32 | 6b3b185e5a84c4809f480758b9a5738f |
-| `Core\Socket\Message::value` | 576.3 | 1209.4 | 147.933 |  | flat | 06dd62dd3f32 | 6b3b185e5a84c4809f480758b9a5738f |
-| `Core\Sse::current` | 0.0 | 1567.2 | 0.000 |  | flat | 06dd62dd3f32 | 85756905bc877340012cd76b591cdda0 |
-| `Core\Sse::receive` | 3872.3 | 7477.0 | 993.959 |  | flat, flat | 06dd62dd3f32 | 85756905bc877340012cd76b591cdda0 |
+| `Core\Socket::current` | 0.0 | 2500.4 | 0.000 |  | flat | ecc7e118b919 | ab73d97e1e8b9d434a893deca62fa7cf |
+| `Core\Socket::receive` | 3791.8 | 6067.6 | 1002.100 |  | flat, flat | ecc7e118b919 | ab73d97e1e8b9d434a893deca62fa7cf |
+| `Core\Socket::send` | 3911.7 | 7305.1 | 1033.793 |  | flat, flat | ecc7e118b919 | ab73d97e1e8b9d434a893deca62fa7cf |
+| `Core\Socket::sendBytes` | 5220.3 | 7404.7 | 1379.630 |  | flat, flat | ecc7e118b919 | ab73d97e1e8b9d434a893deca62fa7cf |
+| `Core\Socket::upgrade` | 658300.0 | 1192000.0 | 173976.241 |  | skipped | ecc7e118b919 | ab73d97e1e8b9d434a893deca62fa7cf |
+| `Core\Socket\Message::bytes` | 746.9 | 810.8 | 197.398 |  | flat | ecc7e118b919 | ab73d97e1e8b9d434a893deca62fa7cf |
+| `Core\Socket\Message::text` | 655.6 | 1006.3 | 173.254 |  | flat | ecc7e118b919 | ab73d97e1e8b9d434a893deca62fa7cf |
+| `Core\Socket\Message::topic` | 857.8 | 1482.2 | 226.704 |  | flat | ecc7e118b919 | ab73d97e1e8b9d434a893deca62fa7cf |
+| `Core\Socket\Message::value` | 634.1 | 1244.3 | 167.576 |  | flat | ecc7e118b919 | ab73d97e1e8b9d434a893deca62fa7cf |
+| `Core\Sse::current` | 69527.7 | 81648.8 | 3385.841 |  | flat | 028c79799a85 | bc895737a8b4f9f1d95f3142c8b46da2 |
+| `Core\Sse::receive` | 67816.4 | 78943.0 | 3302.503 | +1651.3% | flat, flat | 028c79799a85 | bc895737a8b4f9f1d95f3142c8b46da2 |
 | `Core\Sse::retry` | 0.0 | 0.0 | 0.000 |  | flat | 374de41b7aef | ee2fbccda22f74ca4cee795033e8a2e4 |
-| `Core\Sse::send` | 4191.4 | 4850.0 | 1075.878 |  | flat, flat | 06dd62dd3f32 | 85756905bc877340012cd76b591cdda0 |
-| `Core\Sse::setRetryDelay` | 8836.7 | 10071.9 | 2268.268 |  | flat | 06dd62dd3f32 | 85756905bc877340012cd76b591cdda0 |
-| `Core\Sse::startStream` | 0.0 | 3668.8 | 0.000 |  | flat | 06dd62dd3f32 | 85756905bc877340012cd76b591cdda0 |
+| `Core\Sse::send` | 9568.0 | 25825.4 | 465.938 | +128.3% ~ | flat, flat | 028c79799a85 | bc895737a8b4f9f1d95f3142c8b46da2 |
+| `Core\Sse::setRetryDelay` | 16307.0 | 29951.2 | 794.115 | +84.5% | flat | 028c79799a85 | bc895737a8b4f9f1d95f3142c8b46da2 |
+| `Core\Sse::startStream` | 10292.2 | 17561.3 | 501.206 |  | flat | 028c79799a85 | bc895737a8b4f9f1d95f3142c8b46da2 |
 | `Core\Sse::stream` | 0.0 | 0.0 | 0.000 |  | flat | 374de41b7aef | ee2fbccda22f74ca4cee795033e8a2e4 |
-| `Core\Sse::upgrade` | 2967100.0 | 5266400.0 | 761615.073 |  | skipped | 06dd62dd3f32 | 85756905bc877340012cd76b591cdda0 |
-| `Core\Sse\Message::topic` | 991859.6 | 1005587.7 | 254597.148 | -0.0% ~ | flat | 06dd62dd3f32 | 85756905bc877340012cd76b591cdda0 |
-| `Core\Sse\Message::value` | 997956.3 | 1006318.2 | 256162.110 | +0.5% ~ | flat | 06dd62dd3f32 | 85756905bc877340012cd76b591cdda0 |
-| `Core\Storage::delete` | 750018.4 | 813799.2 | 154004.714 | +27.0% | flat | 374de41b7aef | 5e281ec37b093078954946d83ae9bbd1 |
-| `Core\Storage::get` | 204769.5 | 220776.6 | 42046.268 | +44.4% | flat, flat | 374de41b7aef | 5e281ec37b093078954946d83ae9bbd1 |
-| `Core\Storage::list` | 113858.6 | 142504.7 | 23379.108 | +29.9% | flat, flat | 374de41b7aef | 5e281ec37b093078954946d83ae9bbd1 |
-| `Core\Storage::put` | 326707.4 | 353495.3 | 67084.335 | +33.8% | flat, flat | 374de41b7aef | 5e281ec37b093078954946d83ae9bbd1 |
-| `Core\Str::after` | 7534.8 | 11454.7 | 2235.272 |  | flat, flat | 127cd0ee88ee | 17fa0b5a33876d4f2dcec4e808d43623 |
-| `Core\Str::afterPrefix` | 9142.6 | 11704.3 | 2934.876 |  | flat, flat | 39b00b12093b | 17fa0b5a33876d4f2dcec4e808d43623 |
-| `Core\Str::at` | 2359.0 | 8342.6 | 699.819 | +27.7% ~ | flat, flat | 127cd0ee88ee | 17fa0b5a33876d4f2dcec4e808d43623 |
-| `Core\Str::before` | 4734.4 | 14569.9 | 1404.505 | +71.7% ~ | flat, flat | 127cd0ee88ee | 17fa0b5a33876d4f2dcec4e808d43623 |
-| `Core\Str::beforeSuffix` | 21160.5 | 43933.2 | 6049.673 |  | flat, flat | 39b00b12093b | 17fa0b5a33876d4f2dcec4e808d43623 |
-| `Core\Str::chunk` | 8366.8 | 8961.3 | 2482.103 | +203.2% | flat, flat | 127cd0ee88ee | 17fa0b5a33876d4f2dcec4e808d43623 |
-| `Core\Str::codePoints` | 68939.8 | 78955.1 | 20451.768 | +2877.2% | flat, flat | 127cd0ee88ee | 17fa0b5a33876d4f2dcec4e808d43623 |
-| `Core\Str::compare` | 8497.5 | 13975.9 | 2520.881 | +222.2% | flat, flat | 127cd0ee88ee | 17fa0b5a33876d4f2dcec4e808d43623 |
-| `Core\Str::contains` | 7726.6 | 28610.4 | 2292.170 | +78.1% ~ | flat, flat | 127cd0ee88ee | 17fa0b5a33876d4f2dcec4e808d43623 |
-| `Core\Str::countOf` | 494.4 | 849.6 | 146.665 | -56.6% ~ | flat, flat | 127cd0ee88ee | 17fa0b5a33876d4f2dcec4e808d43623 |
-| `Core\Str::endsWith` | 1403.1 | 1920.1 | 416.253 | -82.9% | flat, flat | 127cd0ee88ee | 17fa0b5a33876d4f2dcec4e808d43623 |
-| `Core\Str::fold` | 2518.8 | 11805.5 | 747.215 | -75.3% ~ | flat, flat | 127cd0ee88ee | 17fa0b5a33876d4f2dcec4e808d43623 |
-| `Core\Str::format` | 2415.6 | 5221.5 | 716.622 | -92.2% ~ | flat, flat | 127cd0ee88ee | 17fa0b5a33876d4f2dcec4e808d43623 |
-| `Core\Str::fromCodePoint` | 2721.5 | 6908.6 | 807.358 | -89.4% ~ | flat | 127cd0ee88ee | 17fa0b5a33876d4f2dcec4e808d43623 |
-| `Core\Str::fromCodePoints` | 2542.6 | 2886.3 | 754.284 | -85.1% | flat, flat | 127cd0ee88ee | 17fa0b5a33876d4f2dcec4e808d43623 |
-| `Core\Str::graphemes` | 3482.8 | 9796.1 | 1033.215 | -82.9% ~ | flat, flat | 127cd0ee88ee | 17fa0b5a33876d4f2dcec4e808d43623 |
-| `Core\Str::indexOf` | 1404.1 | 4868.9 | 416.542 | -87.5% ~ | flat, flat | 127cd0ee88ee | 17fa0b5a33876d4f2dcec4e808d43623 |
-| `Core\Str::isEmpty` | 237.0 | 306.2 | 70.298 | -82.6% | flat | 127cd0ee88ee | 17fa0b5a33876d4f2dcec4e808d43623 |
-| `Core\Str::join` | 6317.6 | 9859.0 | 1874.179 | -58.7% | flat, flat | 127cd0ee88ee | 17fa0b5a33876d4f2dcec4e808d43623 |
-| `Core\Str::lastIndexOf` | 992.2 | 1989.6 | 294.343 | -80.0% ~ | flat, flat | 127cd0ee88ee | 17fa0b5a33876d4f2dcec4e808d43623 |
-| `Core\Str::length` | 336.9 | 691.0 | 99.949 | -37.2% ~ | flat, flat | 127cd0ee88ee | 17fa0b5a33876d4f2dcec4e808d43623 |
-| `Core\Str::lines` | 2943.8 | 5984.4 | 873.296 | -56.3% ~ | flat, flat | 127cd0ee88ee | 17fa0b5a33876d4f2dcec4e808d43623 |
-| `Core\Str::lower` | 1928.5 | 4847.3 | 572.116 | +532.9% | flat, flat | 127cd0ee88ee | 17fa0b5a33876d4f2dcec4e808d43623 |
-| `Core\Str::lowerFirst` | 6011.3 | 7407.4 | 1783.327 | +6832.0% | flat, flat | 127cd0ee88ee | 17fa0b5a33876d4f2dcec4e808d43623 |
-| `Core\Str::normalize` | 2817.6 | 4684.4 | 835.866 | -32.5% ~ | flat, flat | 127cd0ee88ee | 17fa0b5a33876d4f2dcec4e808d43623 |
-| `Core\Str::padEnd` | 1849.2 | 3020.7 | 548.591 | -55.2% ~ | flat, flat | 127cd0ee88ee | 17fa0b5a33876d4f2dcec4e808d43623 |
-| `Core\Str::padStart` | 3965.2 | 6123.0 | 1176.331 | -42.5% ~ | flat, flat | 127cd0ee88ee | 17fa0b5a33876d4f2dcec4e808d43623 |
-| `Core\Str::parts` | 1039.8 | 8916.4 | 308.481 | -90.2% ~ | flat, flat | 127cd0ee88ee | 17fa0b5a33876d4f2dcec4e808d43623 |
-| `Core\Str::repeat` | 1666.4 | 3614.8 | 494.358 | -68.1% ~ | flat, flat | 127cd0ee88ee | 17fa0b5a33876d4f2dcec4e808d43623 |
-| `Core\Str::replace` | 2015.2 | 3161.3 | 597.841 | -49.0% ~ | flat, flat | 127cd0ee88ee | 17fa0b5a33876d4f2dcec4e808d43623 |
-| `Core\Str::replaceAll` | 1325.4 | 5262.5 | 496.234 | -79.8% ~ | flat, flat | 127cd0ee88ee | 17fa0b5a33876d4f2dcec4e808d43623 |
-| `Core\Str::replaceRange` | 7692.2 | 10109.8 | 2281.972 | +276.2% | flat, flat | 127cd0ee88ee | 17fa0b5a33876d4f2dcec4e808d43623 |
-| `Core\Str::reverse` | 4608.6 | 7308.2 | 1367.190 | +33.0% ~ | flat, flat | 127cd0ee88ee | 17fa0b5a33876d4f2dcec4e808d43623 |
-| `Core\Str::slice` | 3216.8 | 6868.8 | 954.298 | -94.4% ~ | flat, flat | 127cd0ee88ee | 17fa0b5a33876d4f2dcec4e808d43623 |
-| `Core\Str::split` | 5412.5 | 6054.7 | 1605.678 | -91.1% | flat, flat | 127cd0ee88ee | 17fa0b5a33876d4f2dcec4e808d43623 |
-| `Core\Str::startsWith` | 3654.7 | 5170.9 | 1084.203 | -81.2% | flat, flat | 127cd0ee88ee | 17fa0b5a33876d4f2dcec4e808d43623 |
-| `Core\Str::trim` | 4597.3 | 10848.4 | 1363.830 | -87.7% ~ | flat, flat | 127cd0ee88ee | 17fa0b5a33876d4f2dcec4e808d43623 |
-| `Core\Str::trimEnd` | 7390.2 | 9066.4 | 2192.395 | -46.6% | flat, flat | 127cd0ee88ee | 17fa0b5a33876d4f2dcec4e808d43623 |
-| `Core\Str::trimStart` | 6348.8 | 9153.5 | 1883.450 | -83.6% | flat, flat | 127cd0ee88ee | 17fa0b5a33876d4f2dcec4e808d43623 |
-| `Core\Str::upper` | 6088.7 | 9044.1 | 1806.272 | -89.6% | flat, flat | 127cd0ee88ee | 17fa0b5a33876d4f2dcec4e808d43623 |
-| `Core\Str::upperFirst` | 5547.3 | 9133.6 | 1645.658 | -92.7% | flat, flat | 127cd0ee88ee | 17fa0b5a33876d4f2dcec4e808d43623 |
-| `Core\Str::wrap` | 5610.9 | 6094.5 | 1664.547 | -77.5% | flat, flat | 127cd0ee88ee | 17fa0b5a33876d4f2dcec4e808d43623 |
-| `Core\Taint::assertTrusted` | 0.0 | 477.4 | 0.000 |  | flat | 374de41b7aef | e38d3b11b79b7cd03ad728cbdc482bdf |
-| `Core\Taint::assertTrustedBytes` | 542.7 | 1707.0 | 111.440 |  | flat | 374de41b7aef | e38d3b11b79b7cd03ad728cbdc482bdf |
+| `Core\Sse::upgrade` | 3589300.0 | 5765000.0 | 174790.661 | +21.0% ~ | skipped | 028c79799a85 | bc895737a8b4f9f1d95f3142c8b46da2 |
+| `Core\Sse\Message::topic` | 1005398.8 | 1008322.1 | 48960.612 | +1.4% | flat | 028c79799a85 | bc895737a8b4f9f1d95f3142c8b46da2 |
+| `Core\Sse\Message::value` | 994507.5 | 997773.3 | 48430.231 | -0.3% | flat | 028c79799a85 | bc895737a8b4f9f1d95f3142c8b46da2 |
+| `Core\Storage::delete` | 232625.8 | 247198.0 | 61478.595 | -69.0% | flat | ecc7e118b919 | 34cd2f16e0db31b85370012290d9c2c9 |
+| `Core\Storage::get` | 132462.9 | 136266.8 | 35007.437 | -35.3% | flat, flat | ecc7e118b919 | 34cd2f16e0db31b85370012290d9c2c9 |
+| `Core\Storage::list` | 83711.7 | 88311.3 | 22123.424 | -26.5% | flat, flat | ecc7e118b919 | 34cd2f16e0db31b85370012290d9c2c9 |
+| `Core\Storage::put` | 93727.3 | 99648.4 | 24770.365 | -71.3% | flat, flat | ecc7e118b919 | 34cd2f16e0db31b85370012290d9c2c9 |
+| `Core\Str::after` | 586.7 | 5196.5 | 183.186 | -79.5% ~ | flat, flat | 63734f6e2140 | da76f316741d75a93a193e199040c5c3 |
+| `Core\Str::afterPrefix` | 0.0 | 5220.3 | 0.000 | -100.0% | flat, flat | 63734f6e2140 | da76f316741d75a93a193e199040c5c3 |
+| `Core\Str::at` | 1070.3 | 4598.4 | 334.175 | -82.7% ~ | flat, flat | 63734f6e2140 | da76f316741d75a93a193e199040c5c3 |
+| `Core\Str::before` | 2260.9 | 4522.3 | 705.914 | -48.2% ~ | flat, flat | 63734f6e2140 | da76f316741d75a93a193e199040c5c3 |
+| `Core\Str::beforeSuffix` | 4954.3 | 12118.0 | 1546.840 | -23.4% ~ | flat, flat | 63734f6e2140 | da76f316741d75a93a193e199040c5c3 |
+| `Core\Str::chunk` | 6942.6 | 8235.5 | 2167.625 | -90.9% | flat, flat | 63734f6e2140 | da76f316741d75a93a193e199040c5c3 |
+| `Core\Str::codePoints` | 625.0 | 4438.7 | 195.139 | -98.9% ~ | flat, flat | 63734f6e2140 | da76f316741d75a93a193e199040c5c3 |
+| `Core\Str::compare` | 808.8 | 1069.2 | 252.522 | -88.3% | flat, flat | 63734f6e2140 | da76f316741d75a93a193e199040c5c3 |
+| `Core\Str::contains` | 508.0 | 1613.9 | 158.611 | -92.4% ~ | flat, flat | 63734f6e2140 | da76f316741d75a93a193e199040c5c3 |
+| `Core\Str::countOf` | 0.0 | 774.0 | 0.000 | -100.0% | flat, flat | 63734f6e2140 | da76f316741d75a93a193e199040c5c3 |
+| `Core\Str::endsWith` | 1800.8 | 1998.0 | 562.243 | -79.7% | flat, flat | 63734f6e2140 | da76f316741d75a93a193e199040c5c3 |
+| `Core\Str::equals` | 380.3 | 575.3 | 118.730 | -97.8% | flat, flat | 63734f6e2140 | da76f316741d75a93a193e199040c5c3 |
+| `Core\Str::fold` | 129.3 | 3327.7 | 40.369 | -99.6% ~ | flat, flat | 63734f6e2140 | da76f316741d75a93a193e199040c5c3 |
+| `Core\Str::format` | 2499.2 | 7043.8 | 780.311 | -88.2% ~ | flat, flat | 63734f6e2140 | da76f316741d75a93a193e199040c5c3 |
+| `Core\Str::fromCodePoint` | 1671.9 | 6408.2 | 521.996 | -99.8% ~ | flat | 63734f6e2140 | da76f316741d75a93a193e199040c5c3 |
+| `Core\Str::fromCodePoints` | 3760.9 | 6137.1 | 1174.247 | -94.1% | flat, flat | 63734f6e2140 | da76f316741d75a93a193e199040c5c3 |
+| `Core\Str::graphemes` | 7217.6 | 7852.7 | 2253.486 | -62.5% | flat, flat | 63734f6e2140 | da76f316741d75a93a193e199040c5c3 |
+| `Core\Str::indexOf` | 2567.6 | 2836.5 | 801.654 | -58.4% | flat, flat | 63734f6e2140 | da76f316741d75a93a193e199040c5c3 |
+| `Core\Str::isEmpty` | 205.4 | 402.9 | 64.121 | -81.5% ~ | flat | 63734f6e2140 | da76f316741d75a93a193e199040c5c3 |
+| `Core\Str::join` | 4877.7 | 6492.2 | 1522.936 | -88.4% | flat, flat | 63734f6e2140 | da76f316741d75a93a193e199040c5c3 |
+| `Core\Str::lastIndexOf` | 839.4 | 1309.1 | 262.080 | -85.1% | flat, flat | 63734f6e2140 | da76f316741d75a93a193e199040c5c3 |
+| `Core\Str::length` | 1691.0 | 2167.3 | 527.972 | -67.3% | flat, flat | 63734f6e2140 | da76f316741d75a93a193e199040c5c3 |
+| `Core\Str::lines` | 9123.8 | 11491.4 | 2848.659 | -26.4% | flat, flat | 63734f6e2140 | da76f316741d75a93a193e199040c5c3 |
+| `Core\Str::lower` | 8370.3 | 11421.1 | 2613.395 | -65.2% | flat, flat | 63734f6e2140 | da76f316741d75a93a193e199040c5c3 |
+| `Core\Str::lowerFirst` | 14160.9 | 14900.4 | 4421.355 | -15.2% | flat, flat | 63734f6e2140 | da76f316741d75a93a193e199040c5c3 |
+| `Core\Str::normalize` | 11321.1 | 17856.2 | 3534.694 | -19.5% ~ | flat, flat | 63734f6e2140 | da76f316741d75a93a193e199040c5c3 |
+| `Core\Str::padEnd` | 8129.7 | 10343.4 | 2538.267 | -40.5% | flat, flat | 63734f6e2140 | da76f316741d75a93a193e199040c5c3 |
+| `Core\Str::padStart` | 8577.0 | 12146.9 | 2677.913 | -64.0% | flat, flat | 63734f6e2140 | da76f316741d75a93a193e199040c5c3 |
+| `Core\Str::parts` | 8105.5 | 12781.2 | 2530.705 | -84.5% | flat, flat | 63734f6e2140 | da76f316741d75a93a193e199040c5c3 |
+| `Core\Str::repeat` | 3530.1 | 4908.6 | 1102.168 | -95.7% | flat, flat | 63734f6e2140 | da76f316741d75a93a193e199040c5c3 |
+| `Core\Str::replace` | 6237.1 | 9226.6 | 1947.362 | -62.2% | flat, flat | 63734f6e2140 | da76f316741d75a93a193e199040c5c3 |
+| `Core\Str::replaceAll` | 8775.4 | 10292.6 | 2739.869 | -34.2% | flat, flat | 63734f6e2140 | da76f316741d75a93a193e199040c5c3 |
+| `Core\Str::replaceRange` | 2535.9 | 7973.8 | 791.775 | -96.0% ~ | flat, flat | 63734f6e2140 | da76f316741d75a93a193e199040c5c3 |
+| `Core\Str::reverse` | 4020.7 | 9267.6 | 1255.352 | -85.3% ~ | flat, flat | 63734f6e2140 | da76f316741d75a93a193e199040c5c3 |
+| `Core\Str::slice` | 2514.1 | 6008.6 | 784.945 | -90.3% ~ | flat, flat | 63734f6e2140 | da76f316741d75a93a193e199040c5c3 |
+| `Core\Str::split` | 6520.7 | 13052.0 | 2035.907 | -57.3% ~ | flat, flat | 63734f6e2140 | da76f316741d75a93a193e199040c5c3 |
+| `Core\Str::startsWith` | 4186.5 | 4292.8 | 1307.124 | -62.4% | flat, flat | 63734f6e2140 | da76f316741d75a93a193e199040c5c3 |
+| `Core\Str::trim` | 6539.8 | 10669.9 | 2041.883 | -61.5% ~ | flat, flat | 63734f6e2140 | da76f316741d75a93a193e199040c5c3 |
+| `Core\Str::trimEnd` | 8841.8 | 11964.8 | 2760.603 | -66.4% | flat, flat | 63734f6e2140 | da76f316741d75a93a193e199040c5c3 |
+| `Core\Str::trimStart` | 4348.8 | 11754.3 | 1357.800 | -72.2% ~ | flat, flat | 63734f6e2140 | da76f316741d75a93a193e199040c5c3 |
+| `Core\Str::upper` | 6888.3 | 8798.8 | 2150.672 | -48.0% | flat, flat | 63734f6e2140 | da76f316741d75a93a193e199040c5c3 |
+| `Core\Str::upperFirst` | 9472.3 | 17980.5 | 2957.449 | -80.5% ~ | flat, flat | 63734f6e2140 | da76f316741d75a93a193e199040c5c3 |
+| `Core\Str::wrap` | 5674.6 | 9248.0 | 1771.737 | -90.1% | flat, flat | 63734f6e2140 | da76f316741d75a93a193e199040c5c3 |
+| `Core\Taint::assertTrusted` | 0.0 | 565.9 | 0.000 |  | flat | ecc7e118b919 | 4b154d64b5561939847a1b7a6d456950 |
+| `Core\Taint::assertTrustedBytes` | 145.2 | 674.3 | 38.365 | -73.3% ~ | flat | ecc7e118b919 | 4b154d64b5561939847a1b7a6d456950 |
 | `Core\Task::afterResponse` | 20073.4 | 24960.2 | 7156.306 |  | flat | 374de41b7aef | e1132e1207403ec963a14cb99ed96fe5 |
-| `Core\Task::all` | 12377.7 | 26734.0 | 3302.138 | -13.9% ~ | flat | 15135fb510fa | eb5224799cc04ef4f1cb01651d69731c |
-| `Core\Task::map` | 20546.9 | 23212.5 | 5481.505 | -11.6% ~ | flat, flat | 15135fb510fa | eb5224799cc04ef4f1cb01651d69731c |
-| `Core\Task::runAfterResponse` | 14300.8 | 19309.4 | 3815.169 |  | flat | 15135fb510fa | eb5224799cc04ef4f1cb01651d69731c |
-| `Core\Task\Channel::close` | 0.0 | 7659.0 | 0.000 |  | flat | 374de41b7aef | b7aa077b8158f8b12a2297f731c53333 |
-| `Core\Task\Channel::send` | 0.0 | 6266.8 | 0.000 |  | flat | 374de41b7aef | b7aa077b8158f8b12a2297f731c53333 |
-| `Core\Test::answerCli` | 10386.7 | 12961.7 | 2654.379 | +1017.2% | flat, flat | 65da1401ac98 | 4d1058f5e5f53b110c00785a3b86e87f |
-| `Core\Test::answerHttp` | 12864.1 | 14814.1 | 3287.477 | +923.1% | flat, flat | 65da1401ac98 | 4d1058f5e5f53b110c00785a3b86e87f |
-| `Core\Test::answerSocket` | 10634.0 | 23306.2 | 2717.569 | +312.3% | flat, flat | 65da1401ac98 | 4d1058f5e5f53b110c00785a3b86e87f |
-| `Core\Test::assertCalled` | 14838.7 | 21100.8 | 3792.099 | +89.7% | flat, flat | 65da1401ac98 | 4d1058f5e5f53b110c00785a3b86e87f |
-| `Core\Test::assertContains` | 1708.3 | 2657.5 | 436.565 | +1869.9% | flat, flat | 65da1401ac98 | 4d1058f5e5f53b110c00785a3b86e87f |
-| `Core\Test::assertCount` | 1299.7 | 2079.1 | 332.134 | +116.8% | flat | 65da1401ac98 | 4d1058f5e5f53b110c00785a3b86e87f |
-| `Core\Test::assertDoesNotThrow` | 10515.6 | 16480.5 | 2687.322 | +108.0% | flat | 65da1401ac98 | 4d1058f5e5f53b110c00785a3b86e87f |
-| `Core\Test::assertEquals` | 1570.8 | 2072.9 | 401.426 |  | flat | 65da1401ac98 | 4d1058f5e5f53b110c00785a3b86e87f |
-| `Core\Test::assertEqualsDeep` | 10844.3 | 13094.9 | 2771.326 | +68.1% | flat, flat | 65da1401ac98 | 4d1058f5e5f53b110c00785a3b86e87f |
-| `Core\Test::assertMatchesInline` | 12759.4 | 12947.3 | 3260.724 | +402.5% | flat, flat | 65da1401ac98 | 4d1058f5e5f53b110c00785a3b86e87f |
-| `Core\Test::assertNeverCalled` | 8928.5 | 14648.4 | 2281.728 | +111.0% | flat | 65da1401ac98 | 4d1058f5e5f53b110c00785a3b86e87f |
-| `Core\Test::assertNull` | 1131.2 | 1630.3 | 289.084 |  | flat | 65da1401ac98 | 4d1058f5e5f53b110c00785a3b86e87f |
-| `Core\Test::assertSame` | 5998.0 | 8945.7 | 1532.832 |  | unclear | 65da1401ac98 | 4d1058f5e5f53b110c00785a3b86e87f |
-| `Core\Test::assertThrows` | 14760.5 | 19414.8 | 3772.133 | +950.5% | flat | 65da1401ac98 | 4d1058f5e5f53b110c00785a3b86e87f |
-| `Core\Test::assertTrue` | 5709.0 | 14759.4 | 1458.960 | +115.9% ~ | unclear | 65da1401ac98 | 4d1058f5e5f53b110c00785a3b86e87f |
-| `Core\Test::double` | 14089.8 | 17382.4 | 3600.732 | +160.2% | flat | 65da1401ac98 | 4d1058f5e5f53b110c00785a3b86e87f |
-| `Core\Test::expectFailure` | 9592.6 | 14452.3 | 2451.432 | +135.8% | flat | 65da1401ac98 | 4d1058f5e5f53b110c00785a3b86e87f |
-| `Core\Test::partial` | 15985.9 | 18331.2 | 4085.289 | +166.5% | flat | 65da1401ac98 | 4d1058f5e5f53b110c00785a3b86e87f |
-| `Core\Test::request` | 5369.6 | 5821.9 | 1372.216 | +22.6% | flat, flat | 65da1401ac98 | 4d1058f5e5f53b110c00785a3b86e87f |
-| `Core\Test::run` | 5712.8 | 6235.9 | 1459.935 | +53.4% | flat | 65da1401ac98 | 4d1058f5e5f53b110c00785a3b86e87f |
+| `Core\Task::all` | 3585.2 | 9759.4 | 947.489 | -81.0% ~ | flat | ecc7e118b919 | 989a8ee493e257bd3b81e37f79cf96f5 |
+| `Core\Task::map` | 4710.5 | 17233.6 | 1244.909 | -28.2% ~ | flat, flat | ecc7e118b919 | 989a8ee493e257bd3b81e37f79cf96f5 |
+| `Core\Task::runAfterResponse` | 4494.9 | 7252.0 | 1187.923 | -42.5% ~ | flat | ecc7e118b919 | 989a8ee493e257bd3b81e37f79cf96f5 |
+| `Core\Task\Channel::close` | 0.0 | 6534.4 | 0.000 |  | flat | ecc7e118b919 | 12b8b2e7064c809bdee54e481902e1c7 |
+| `Core\Task\Channel::send` | 0.0 | 647.3 | 0.000 |  | flat | ecc7e118b919 | 12b8b2e7064c809bdee54e481902e1c7 |
+| `Core\Test::answerCli` | 0.0 | 7910.2 | 0.000 | -100.0% | flat, flat | ecc7e118b919 | d8fffb0b93112cc340ea1db6f6b765a1 |
+| `Core\Test::answerHttp` | 1457.4 | 3403.9 | 385.169 | -91.5% ~ | flat, flat | ecc7e118b919 | d8fffb0b93112cc340ea1db6f6b765a1 |
+| `Core\Test::answerProcess` | 0.0 | 1215.2 | 0.000 | -100.0% | flat, flat | ecc7e118b919 | d8fffb0b93112cc340ea1db6f6b765a1 |
+| `Core\Test::answerSocket` | 0.0 | 1692.6 | 0.000 | -100.0% | flat, flat | ecc7e118b919 | d8fffb0b93112cc340ea1db6f6b765a1 |
+| `Core\Test::assertCalled` | 4759.8 | 7846.1 | 1257.916 | -72.9% | flat, flat | ecc7e118b919 | d8fffb0b93112cc340ea1db6f6b765a1 |
+| `Core\Test::assertContains` | 0.0 | 1100.0 | 0.000 | -100.0% | flat, flat | ecc7e118b919 | d8fffb0b93112cc340ea1db6f6b765a1 |
+| `Core\Test::assertContainsText` | 156.3 | 912.3 | 49.949 |  | flat, flat | bc982dc05332 |  |
+| `Core\Test::assertCount` | 91.9 | 426.3 | 24.299 | -93.0% ~ | flat | ecc7e118b919 | d8fffb0b93112cc340ea1db6f6b765a1 |
+| `Core\Test::assertDoesNotThrow` | 0.0 | 3907.8 | 0.000 | -100.0% | flat | ecc7e118b919 | d8fffb0b93112cc340ea1db6f6b765a1 |
+| `Core\Test::assertEquals` | 307.4 | 432.3 | 81.246 | -81.6% | flat | ecc7e118b919 | d8fffb0b93112cc340ea1db6f6b765a1 |
+| `Core\Test::assertEqualsDeep` | 7506.4 | 9890.4 | 1983.812 | -42.8% | flat, flat | ecc7e118b919 | d8fffb0b93112cc340ea1db6f6b765a1 |
+| `Core\Test::assertFalse` | 766.6 | 1666.0 | 244.909 |  | flat | bc982dc05332 |  |
+| `Core\Test::assertGreaterThan` | 1569.5 | 3431.7 | 584.831 | +58.4% ~ | flat | a1c90c937c6d |  |
+| `Core\Test::assertGreaterThanOrEqual` | 2010.9 | 3270.3 | 557.504 | +117.8% | flat | a1c90c937c6d |  |
+| `Core\Test::assertHasText` | 1414.4 | 7188.6 | 451.865 |  | flat, flat | bc982dc05332 |  |
+| `Core\Test::assertLessThan` | 2937.7 | 4843.9 | 554.141 | +114.0% | flat | 8fc0d9e52e05 |  |
+| `Core\Test::assertLessThanOrEqual` | 2636.5 | 2983.3 | 611.871 | -88.7% | flat | 8fc0d9e52e05 |  |
+| `Core\Test::assertMatchesInline` | 0.0 | 0.0 | 0.000 | -100.0% | flat, flat | ecc7e118b919 | d8fffb0b93112cc340ea1db6f6b765a1 |
+| `Core\Test::assertNeverCalled` | 3118.0 | 4060.2 | 824.020 | -78.8% | flat | ecc7e118b919 | d8fffb0b93112cc340ea1db6f6b765a1 |
+| `Core\Test::assertNoText` | 832.3 | 978.8 | 265.906 |  | flat, flat | bc982dc05332 |  |
+| `Core\Test::assertNotContainsText` | 1119.9 | 2211.3 | 357.785 |  | flat, flat | bc982dc05332 |  |
+| `Core\Test::assertNotEquals` | 1100.2 | 1875.3 | 351.483 |  | flat | bc982dc05332 |  |
+| `Core\Test::assertNotNull` | 1163.7 | 1679.5 | 371.762 |  | flat | bc982dc05332 |  |
+| `Core\Test::assertNotSame` | 743.4 | 1472.8 | 237.499 |  | flat | bc982dc05332 |  |
+| `Core\Test::assertNull` | 171.6 | 1219.8 | 45.346 | -84.6% ~ | flat | ecc7e118b919 | d8fffb0b93112cc340ea1db6f6b765a1 |
+| `Core\Test::assertSame` | 1571.1 | 2703.1 | 415.210 | -99.9% | unclear | ecc7e118b919 | d8fffb0b93112cc340ea1db6f6b765a1 |
+| `Core\Test::assertThrows` | 1040.6 | 3762.1 | 275.017 | -99.9% ~ | flat | ecc7e118b919 | d8fffb0b93112cc340ea1db6f6b765a1 |
+| `Core\Test::assertTrue` | 0.0 | 0.0 | 0.000 | -100.0% | unclear | ecc7e118b919 | d8fffb0b93112cc340ea1db6f6b765a1 |
+| `Core\Test::double` | 0.0 | 2853.9 | 0.000 | -100.0% | flat | ecc7e118b919 | d8fffb0b93112cc340ea1db6f6b765a1 |
+| `Core\Test::expectFailure` | 0.0 | 0.0 | 0.000 | -100.0% | flat | ecc7e118b919 | d8fffb0b93112cc340ea1db6f6b765a1 |
+| `Core\Test::partial` | 0.0 | 217.2 | 0.000 | -100.0% | flat | ecc7e118b919 | d8fffb0b93112cc340ea1db6f6b765a1 |
+| `Core\Test::request` | 2966.9 | 3073.8 | 784.096 | -73.0% | flat, flat | ecc7e118b919 | d8fffb0b93112cc340ea1db6f6b765a1 |
+| `Core\Test::run` | 2534.8 | 3344.2 | 669.900 | -63.5% | flat | ecc7e118b919 | d8fffb0b93112cc340ea1db6f6b765a1 |
 | `Core\Test::scriptAnswers` | 0.0 | 0.0 | 0.000 | -100.0% | flat, flat | c64711704cd9 | acd90a581620dc4239fa77602ced0cba |
-| `Core\Test::sentHttp` | 15493.4 | 23818.4 | 3959.407 | +55.1% | flat, flat | 65da1401ac98 | 4d1058f5e5f53b110c00785a3b86e87f |
-| `Core\Test::sentSocket` | 10158.2 | 12568.8 | 2595.981 | +17.8% ~ | flat, flat | 65da1401ac98 | 4d1058f5e5f53b110c00785a3b86e87f |
-| `Core\Test::serverUrl` | 1315.5 | 2375.2 | 336.190 | -21.4% ~ | flat | 65da1401ac98 | 4d1058f5e5f53b110c00785a3b86e87f |
-| `Core\Test::tlsSession` | 81739.0 | 89668.5 | 20888.821 | -2.8% ~ | flat | 65da1401ac98 | 4d1058f5e5f53b110c00785a3b86e87f |
-| `Core\Test\Response::body` | 41.9 | 48.4 | 10.711 | -1.4% ~ | flat | 65da1401ac98 | 4d1058f5e5f53b110c00785a3b86e87f |
-| `Core\Test\Response::bytes` | 39.0 | 44.7 | 9.978 | -0.7% ~ | flat | 65da1401ac98 | 4d1058f5e5f53b110c00785a3b86e87f |
-| `Core\Test\Response::cookies` | 335.4 | 340.4 | 85.720 | +6.7% | flat, flat | 65da1401ac98 | 4d1058f5e5f53b110c00785a3b86e87f |
-| `Core\Test\Response::error` | 41.6 | 45.9 | 10.619 | +17.7% | flat | 65da1401ac98 | 4d1058f5e5f53b110c00785a3b86e87f |
-| `Core\Test\Response::header` | 83.4 | 84.9 | 21.305 | -8.4% | flat | 65da1401ac98 | 4d1058f5e5f53b110c00785a3b86e87f |
-| `Core\Test\Response::headers` | 39.5 | 44.5 | 10.100 | +7.2% ~ | flat | 65da1401ac98 | 4d1058f5e5f53b110c00785a3b86e87f |
-| `Core\Test\Response::json` | 1038.9 | 1040.0 | 265.505 | +5.7% | flat, flat | 65da1401ac98 | 4d1058f5e5f53b110c00785a3b86e87f |
-| `Core\Test\Response::jsonAs` | 580.9 | 589.6 | 148.461 | +4.6% | flat, flat | 65da1401ac98 | 4d1058f5e5f53b110c00785a3b86e87f |
-| `Core\Test\Response::status` | 39.5 | 43.4 | 10.100 | +4.2% ~ | flat | 65da1401ac98 | 4d1058f5e5f53b110c00785a3b86e87f |
+| `Core\Test::sentCli` | 0.0 | 635.5 | 0.000 | -100.0% | flat, flat | ecc7e118b919 | d8fffb0b93112cc340ea1db6f6b765a1 |
+| `Core\Test::sentHttp` | 0.0 | 3022.3 | 0.000 | -100.0% | flat, flat | ecc7e118b919 | d8fffb0b93112cc340ea1db6f6b765a1 |
+| `Core\Test::sentSocket` | 0.0 | 998.0 | 0.000 | -100.0% | flat, flat | ecc7e118b919 | d8fffb0b93112cc340ea1db6f6b765a1 |
+| `Core\Test::serverUrl` | 0.0 | 238.1 | 0.000 | -100.0% | flat | ecc7e118b919 | d8fffb0b93112cc340ea1db6f6b765a1 |
+| `Core\Test::tlsSession` | 65181.0 | 69220.0 | 17226.106 | -90.0% | flat | ecc7e118b919 | d8fffb0b93112cc340ea1db6f6b765a1 |
+| `Core\Test\Response::body` | 28.1 | 30.7 | 7.436 | -75.5% | flat | ecc7e118b919 | d8fffb0b93112cc340ea1db6f6b765a1 |
+| `Core\Test\Response::bytes` | 23.6 | 27.5 | 6.249 | -95.9% | flat | ecc7e118b919 | d8fffb0b93112cc340ea1db6f6b765a1 |
+| `Core\Test\Response::cookies` | 305.7 | 313.5 | 80.801 | -63.6% | flat, flat | ecc7e118b919 | d8fffb0b93112cc340ea1db6f6b765a1 |
+| `Core\Test\Response::error` | 32.5 | 34.5 | 8.589 | -86.8% | flat | ecc7e118b919 | d8fffb0b93112cc340ea1db6f6b765a1 |
+| `Core\Test\Response::header` | 68.4 | 70.7 | 18.070 | -65.9% | flat | ecc7e118b919 | d8fffb0b93112cc340ea1db6f6b765a1 |
+| `Core\Test\Response::headers` | 25.5 | 26.4 | 6.752 | -85.4% | flat | ecc7e118b919 | d8fffb0b93112cc340ea1db6f6b765a1 |
+| `Core\Test\Response::html` | 24885.2 | 29032.0 | 7950.148 |  | flat, flat | bc982dc05332 |  |
+| `Core\Test\Response::json` | 960.7 | 970.7 | 253.888 | -51.2% | flat, flat | ecc7e118b919 | d8fffb0b93112cc340ea1db6f6b765a1 |
+| `Core\Test\Response::jsonAs` | 524.1 | 538.3 | 138.508 | -68.8% | flat, flat | ecc7e118b919 | d8fffb0b93112cc340ea1db6f6b765a1 |
+| `Core\Test\Response::status` | 18.5 | 18.9 | 4.879 | -86.2% | flat | ecc7e118b919 | d8fffb0b93112cc340ea1db6f6b765a1 |
 | `Core\Test\RunResult::bytes` | 35.9 | 43.1 | 11.876 |  | flat | e288efe9f4a9 |  |
 | `Core\Test\RunResult::exitCode` | 28.5 | 32.4 | 9.425 |  | flat | e288efe9f4a9 |  |
 | `Core\Test\RunResult::stderr` | 49.4 | 54.6 | 16.340 |  | flat | e288efe9f4a9 |  |
 | `Core\Test\RunResult::stdout` | 50.3 | 55.2 | 16.665 |  | flat | e288efe9f4a9 |  |
-| `Core\Test\SentRequest::body` | 4981.8 | 5801.0 | 1273.134 | +223.2% | flat | 65da1401ac98 | 4d1058f5e5f53b110c00785a3b86e87f |
-| `Core\Test\SentRequest::header` | 13411.3 | 17765.6 | 3427.334 | +67.1% | flat | 65da1401ac98 | 4d1058f5e5f53b110c00785a3b86e87f |
-| `Core\Test\SentRequest::method` | 3570.4 | 5343.8 | 912.437 | +109.5% | flat | 65da1401ac98 | 4d1058f5e5f53b110c00785a3b86e87f |
-| `Core\Test\SentRequest::url` | 8093.9 | 10043.8 | 2068.449 | +105.9% | flat | 65da1401ac98 | 4d1058f5e5f53b110c00785a3b86e87f |
+| `Core\Test\SentCommand::argv` | 6388.1 | 11510.0 | 1964.688 |  | flat | 686f9d314bbd |  |
+| `Core\Test\SentCommand::path` | 4608.6 | 7197.3 | 1417.397 |  | unclear | 686f9d314bbd |  |
+| `Core\Test\SentRequest::body` | 0.0 | 1039.9 | 0.000 | -100.0% | flat | ecc7e118b919 | d8fffb0b93112cc340ea1db6f6b765a1 |
+| `Core\Test\SentRequest::header` | 1396.5 | 2399.6 | 369.064 | -99.6% | flat | ecc7e118b919 | d8fffb0b93112cc340ea1db6f6b765a1 |
+| `Core\Test\SentRequest::method` | 787.5 | 1353.5 | 208.121 | -95.7% | flat | ecc7e118b919 | d8fffb0b93112cc340ea1db6f6b765a1 |
+| `Core\Test\SentRequest::url` | 0.0 | 2423.8 | 0.000 | -100.0% | flat | ecc7e118b919 | d8fffb0b93112cc340ea1db6f6b765a1 |
 | `Core\Time::at` | 8121.5 | 12574.2 | 2326.406 |  | flat | 3d6e1ab929ed | 5f27722246c8ba019ed9e2ba26f87ee7 |
 | `Core\Time::fromEpoch` | 12394.9 | 23170.7 | 3550.536 |  | flat | 3d6e1ab929ed | 5f27722246c8ba019ed9e2ba26f87ee7 |
 | `Core\Time::fromIso` | 1091.8 | 5745.3 | 312.746 |  | flat | 3d6e1ab929ed | 5f27722246c8ba019ed9e2ba26f87ee7 |
-| `Core\Time::monotonic` | 0.0 | 0.0 | 0.000 | -100.0% | flat | bf21f42e7507 | 7f0a3bb810e55d548c2e77160e46bf08 |
-| `Core\Time::now` | 0.0 | 0.0 | 0.000 | -100.0% | flat | bf21f42e7507 | 7f0a3bb810e55d548c2e77160e46bf08 |
+| `Core\Time::monotonic` | 12866.0 | 18607.0 | 4164.231 | +323.4% | flat | 921dafad7254 | f2ef1659fb2d0bb59811abd99342c626 |
+| `Core\Time::now` | 4540.2 | 17771.5 | 1469.498 |  | flat | 921dafad7254 | f2ef1659fb2d0bb59811abd99342c626 |
 | `Core\Time::parse` | 0.0 | 3433.6 | 0.000 |  | flat, flat | 3d6e1ab929ed | 5f27722246c8ba019ed9e2ba26f87ee7 |
-| `Core\Time::sleep` | 0.0 | 0.0 | 0.000 | -100.0% | flat | bf21f42e7507 | 7f0a3bb810e55d548c2e77160e46bf08 |
-| `Core\Time\Date::at` | 0.0 | 0.0 | 0.000 | -100.0% | flat | bf21f42e7507 | 7f0a3bb810e55d548c2e77160e46bf08 |
+| `Core\Time::sleep` | 9006.6 | 13645.7 | 2915.101 | +114.3% | flat | 921dafad7254 | f2ef1659fb2d0bb59811abd99342c626 |
+| `Core\Time\Date::at` | 0.0 | 0.0 | 0.000 | -100.0% | flat | 921dafad7254 | f2ef1659fb2d0bb59811abd99342c626 |
 | `Core\Time\Date::atStartOfDay` | 2674.2 | 3973.4 | 766.032 |  | flat | 3d6e1ab929ed | 5f27722246c8ba019ed9e2ba26f87ee7 |
-| `Core\Time\Date::compareTo` | 0.0 | 0.0 | 0.000 | -100.0% | flat | bf21f42e7507 | 7f0a3bb810e55d548c2e77160e46bf08 |
-| `Core\Time\Date::day` | 0.0 | 0.0 | 0.000 | -100.0% | flat | bf21f42e7507 | 7f0a3bb810e55d548c2e77160e46bf08 |
-| `Core\Time\Date::dayOfYear` | 0.0 | 0.0 | 0.000 | -100.0% | flat | bf21f42e7507 | 7f0a3bb810e55d548c2e77160e46bf08 |
-| `Core\Time\Date::daysInMonth` | 0.0 | 0.0 | 0.000 | -100.0% | flat | bf21f42e7507 | 7f0a3bb810e55d548c2e77160e46bf08 |
-| `Core\Time\Date::difference` | 0.0 | 0.0 | 0.000 | -100.0% | flat | bf21f42e7507 | 7f0a3bb810e55d548c2e77160e46bf08 |
-| `Core\Time\Date::endOf` | 0.0 | 0.0 | 0.000 | -100.0% | flat | bf21f42e7507 | 7f0a3bb810e55d548c2e77160e46bf08 |
-| `Core\Time\Date::format` | 0.0 | 0.0 | 0.000 | -100.0% | flat, flat | bf21f42e7507 | 7f0a3bb810e55d548c2e77160e46bf08 |
-| `Core\Time\Date::fromIso` | 0.0 | 3257.8 | 0.000 | -100.0% | flat | bf21f42e7507 | 7f0a3bb810e55d548c2e77160e46bf08 |
-| `Core\Time\Date::isLeapYear` | 0.0 | 0.0 | 0.000 | -100.0% | flat | bf21f42e7507 | 7f0a3bb810e55d548c2e77160e46bf08 |
-| `Core\Time\Date::isoWeek` | 0.0 | 0.0 | 0.000 | -100.0% | flat | bf21f42e7507 | 7f0a3bb810e55d548c2e77160e46bf08 |
-| `Core\Time\Date::isoWeekYear` | 0.0 | 0.0 | 0.000 | -100.0% | flat | bf21f42e7507 | 7f0a3bb810e55d548c2e77160e46bf08 |
-| `Core\Time\Date::minus` | 0.0 | 0.0 | 0.000 | -100.0% | flat | bf21f42e7507 | 7f0a3bb810e55d548c2e77160e46bf08 |
-| `Core\Time\Date::month` | 0.0 | 0.0 | 0.000 | -100.0% | flat | bf21f42e7507 | 7f0a3bb810e55d548c2e77160e46bf08 |
-| `Core\Time\Date::next` | 0.0 | 0.0 | 0.000 | -100.0% | flat | bf21f42e7507 | 7f0a3bb810e55d548c2e77160e46bf08 |
-| `Core\Time\Date::parse` | 0.0 | 1800.0 | 0.000 | -100.0% | flat | bf21f42e7507 | 7f0a3bb810e55d548c2e77160e46bf08 |
-| `Core\Time\Date::plus` | 0.0 | 0.0 | 0.000 | -100.0% | flat | bf21f42e7507 | 7f0a3bb810e55d548c2e77160e46bf08 |
-| `Core\Time\Date::previous` | 0.0 | 0.0 | 0.000 | -100.0% | flat | bf21f42e7507 | 7f0a3bb810e55d548c2e77160e46bf08 |
-| `Core\Time\Date::quarter` | 0.0 | 243.3 | 0.000 | -100.0% | flat | bf21f42e7507 | 7f0a3bb810e55d548c2e77160e46bf08 |
-| `Core\Time\Date::range` | 0.0 | 0.0 | 0.000 | -100.0% | flat, flat | bf21f42e7507 | 7f0a3bb810e55d548c2e77160e46bf08 |
-| `Core\Time\Date::startOf` | 0.0 | 174.6 | 0.000 | -100.0% | flat | bf21f42e7507 | 7f0a3bb810e55d548c2e77160e46bf08 |
-| `Core\Time\Date::toIso` | 0.0 | 0.0 | 0.000 | -100.0% | flat | bf21f42e7507 | 7f0a3bb810e55d548c2e77160e46bf08 |
-| `Core\Time\Date::weekday` | 0.0 | 0.0 | 0.000 | -100.0% | flat | bf21f42e7507 | 7f0a3bb810e55d548c2e77160e46bf08 |
-| `Core\Time\Date::with` | 0.0 | 271.9 | 0.000 | -100.0% | flat | bf21f42e7507 | 7f0a3bb810e55d548c2e77160e46bf08 |
-| `Core\Time\Date::year` | 0.0 | 0.0 | 0.000 | -100.0% | flat | bf21f42e7507 | 7f0a3bb810e55d548c2e77160e46bf08 |
-| `Core\Time\DateTime::at` | 0.0 | 3312.5 | 0.000 | -100.0% | flat | bf21f42e7507 | 7f0a3bb810e55d548c2e77160e46bf08 |
-| `Core\Time\DateTime::compareTo` | 0.0 | 0.0 | 0.000 | -100.0% | flat | bf21f42e7507 | 7f0a3bb810e55d548c2e77160e46bf08 |
-| `Core\Time\DateTime::date` | 0.0 | 0.0 | 0.000 | -100.0% | flat | bf21f42e7507 | 7f0a3bb810e55d548c2e77160e46bf08 |
-| `Core\Time\DateTime::day` | 0.0 | 0.0 | 0.000 | -100.0% | flat | bf21f42e7507 | 7f0a3bb810e55d548c2e77160e46bf08 |
-| `Core\Time\DateTime::dayOfYear` | 0.0 | 0.0 | 0.000 | -100.0% | flat | bf21f42e7507 | 7f0a3bb810e55d548c2e77160e46bf08 |
-| `Core\Time\DateTime::daysInMonth` | 0.0 | 0.0 | 0.000 | -100.0% | flat | bf21f42e7507 | 7f0a3bb810e55d548c2e77160e46bf08 |
-| `Core\Time\DateTime::difference` | 0.0 | 0.0 | 0.000 | -100.0% | flat | bf21f42e7507 | 7f0a3bb810e55d548c2e77160e46bf08 |
-| `Core\Time\DateTime::endOf` | 75.4 | 3243.8 | 21.081 | -99.4% ~ | flat | bf21f42e7507 | 7f0a3bb810e55d548c2e77160e46bf08 |
-| `Core\Time\DateTime::format` | 0.0 | 3420.7 | 0.000 | -100.0% | flat, flat | bf21f42e7507 | 7f0a3bb810e55d548c2e77160e46bf08 |
-| `Core\Time\DateTime::fromIso` | 0.0 | 0.0 | 0.000 | -100.0% | flat | bf21f42e7507 | 7f0a3bb810e55d548c2e77160e46bf08 |
-| `Core\Time\DateTime::hour` | 0.0 | 0.0 | 0.000 | -100.0% | flat | bf21f42e7507 | 7f0a3bb810e55d548c2e77160e46bf08 |
-| `Core\Time\DateTime::isLeapYear` | 0.0 | 154.2 | 0.000 | -100.0% | flat | bf21f42e7507 | 7f0a3bb810e55d548c2e77160e46bf08 |
-| `Core\Time\DateTime::isoWeek` | 0.0 | 0.0 | 0.000 | -100.0% | flat | bf21f42e7507 | 7f0a3bb810e55d548c2e77160e46bf08 |
-| `Core\Time\DateTime::isoWeekYear` | 0.0 | 71.9 | 0.000 | -100.0% | flat | bf21f42e7507 | 7f0a3bb810e55d548c2e77160e46bf08 |
-| `Core\Time\DateTime::minus` | 0.0 | 0.0 | 0.000 | -100.0% | flat | bf21f42e7507 | 7f0a3bb810e55d548c2e77160e46bf08 |
-| `Core\Time\DateTime::minute` | 0.0 | 0.0 | 0.000 | -100.0% | flat | bf21f42e7507 | 7f0a3bb810e55d548c2e77160e46bf08 |
-| `Core\Time\DateTime::month` | 0.0 | 0.0 | 0.000 | -100.0% | flat | bf21f42e7507 | 7f0a3bb810e55d548c2e77160e46bf08 |
+| `Core\Time\Date::compareTo` | 19269.5 | 37305.8 | 4190.304 | +193.3% | flat | 921dafad7254 | f2ef1659fb2d0bb59811abd99342c626 |
+| `Core\Time\Date::day` | 0.0 | 4266.3 | 0.000 | -100.0% | flat | 921dafad7254 | f2ef1659fb2d0bb59811abd99342c626 |
+| `Core\Time\Date::dayOfYear` | 0.0 | 299.3 | 0.000 | -100.0% | flat | 921dafad7254 | f2ef1659fb2d0bb59811abd99342c626 |
+| `Core\Time\Date::daysInMonth` | 0.0 | 0.0 | 0.000 | -100.0% | flat | 921dafad7254 | f2ef1659fb2d0bb59811abd99342c626 |
+| `Core\Time\Date::difference` | 0.0 | 0.0 | 0.000 | -100.0% | flat | 921dafad7254 | f2ef1659fb2d0bb59811abd99342c626 |
+| `Core\Time\Date::endOf` | 0.0 | 0.0 | 0.000 | -100.0% | flat | 921dafad7254 | f2ef1659fb2d0bb59811abd99342c626 |
+| `Core\Time\Date::format` | 0.0 | 39823.4 | 0.000 | -100.0% | flat, flat | 921dafad7254 | f2ef1659fb2d0bb59811abd99342c626 |
+| `Core\Time\Date::fromIso` | 0.0 | 0.0 | 0.000 | -100.0% | flat | 921dafad7254 | f2ef1659fb2d0bb59811abd99342c626 |
+| `Core\Time\Date::isLeapYear` | 0.0 | 0.0 | 0.000 | -100.0% | flat | 921dafad7254 | f2ef1659fb2d0bb59811abd99342c626 |
+| `Core\Time\Date::isoWeek` | 0.0 | 0.0 | 0.000 | -100.0% | flat | 921dafad7254 | f2ef1659fb2d0bb59811abd99342c626 |
+| `Core\Time\Date::isoWeekYear` | 0.0 | 0.0 | 0.000 | -100.0% | flat | 921dafad7254 | f2ef1659fb2d0bb59811abd99342c626 |
+| `Core\Time\Date::minus` | 316616.0 | 768561.3 | 68850.523 | +6536.1% | flat | 921dafad7254 | f2ef1659fb2d0bb59811abd99342c626 |
+| `Core\Time\Date::month` | 395128.1 | 868668.8 | 85923.569 | +1476.6% | flat | 921dafad7254 | f2ef1659fb2d0bb59811abd99342c626 |
+| `Core\Time\Date::next` | 70488.3 | 271984.4 | 15328.204 | +212.7% ~ | flat | 921dafad7254 | f2ef1659fb2d0bb59811abd99342c626 |
+| `Core\Time\Date::parse` | 0.0 | 0.0 | 0.000 | -100.0% | flat | 921dafad7254 | f2ef1659fb2d0bb59811abd99342c626 |
+| `Core\Time\Date::plus` | 0.0 | 0.0 | 0.000 | -100.0% | flat | 921dafad7254 | f2ef1659fb2d0bb59811abd99342c626 |
+| `Core\Time\Date::previous` | 10108.2 | 23693.4 | 2198.104 | -77.9% ~ | flat | 921dafad7254 | f2ef1659fb2d0bb59811abd99342c626 |
+| `Core\Time\Date::quarter` | 0.0 | 0.0 | 0.000 | -100.0% | flat | 921dafad7254 | f2ef1659fb2d0bb59811abd99342c626 |
+| `Core\Time\Date::range` | 0.0 | 0.0 | 0.000 | -100.0% | flat, flat | 921dafad7254 | f2ef1659fb2d0bb59811abd99342c626 |
+| `Core\Time\Date::startOf` | 0.0 | 0.0 | 0.000 | -100.0% | flat | 921dafad7254 | f2ef1659fb2d0bb59811abd99342c626 |
+| `Core\Time\Date::toIso` | 0.0 | 0.0 | 0.000 | -100.0% | flat | 921dafad7254 | f2ef1659fb2d0bb59811abd99342c626 |
+| `Core\Time\Date::weekday` | 0.0 | 0.0 | 0.000 | -100.0% | flat | 921dafad7254 | f2ef1659fb2d0bb59811abd99342c626 |
+| `Core\Time\Date::with` | 0.0 | 0.0 | 0.000 | -100.0% | flat | 921dafad7254 | f2ef1659fb2d0bb59811abd99342c626 |
+| `Core\Time\Date::year` | 0.0 | 0.0 | 0.000 | -100.0% | flat | 921dafad7254 | f2ef1659fb2d0bb59811abd99342c626 |
+| `Core\Time\DateTime::at` | 0.0 | 0.0 | 0.000 | -100.0% | flat | 921dafad7254 | f2ef1659fb2d0bb59811abd99342c626 |
+| `Core\Time\DateTime::compareTo` | 0.0 | 0.0 | 0.000 | -100.0% | flat | 921dafad7254 | f2ef1659fb2d0bb59811abd99342c626 |
+| `Core\Time\DateTime::date` | 0.0 | 0.0 | 0.000 | -100.0% | flat | 921dafad7254 | f2ef1659fb2d0bb59811abd99342c626 |
+| `Core\Time\DateTime::day` | 0.0 | 0.0 | 0.000 | -100.0% | flat | 921dafad7254 | f2ef1659fb2d0bb59811abd99342c626 |
+| `Core\Time\DateTime::dayOfYear` | 0.0 | 0.0 | 0.000 | -100.0% | flat | 921dafad7254 | f2ef1659fb2d0bb59811abd99342c626 |
+| `Core\Time\DateTime::daysInMonth` | 0.0 | 0.0 | 0.000 | -100.0% | flat | 921dafad7254 | f2ef1659fb2d0bb59811abd99342c626 |
+| `Core\Time\DateTime::difference` | 0.0 | 0.0 | 0.000 | -100.0% | flat | 921dafad7254 | f2ef1659fb2d0bb59811abd99342c626 |
+| `Core\Time\DateTime::endOf` | 0.0 | 0.0 | 0.000 | -100.0% | flat | 921dafad7254 | f2ef1659fb2d0bb59811abd99342c626 |
+| `Core\Time\DateTime::format` | 0.0 | 0.0 | 0.000 | -100.0% | unclear, flat | 921dafad7254 | f2ef1659fb2d0bb59811abd99342c626 |
+| `Core\Time\DateTime::fromIso` | 0.0 | 0.0 | 0.000 | -100.0% | flat | 921dafad7254 | f2ef1659fb2d0bb59811abd99342c626 |
+| `Core\Time\DateTime::hour` | 0.0 | 0.0 | 0.000 | -100.0% | flat | 921dafad7254 | f2ef1659fb2d0bb59811abd99342c626 |
+| `Core\Time\DateTime::isLeapYear` | 0.0 | 0.0 | 0.000 | -100.0% | flat | 921dafad7254 | f2ef1659fb2d0bb59811abd99342c626 |
+| `Core\Time\DateTime::isoWeek` | 0.0 | 0.0 | 0.000 | -100.0% | flat | 921dafad7254 | f2ef1659fb2d0bb59811abd99342c626 |
+| `Core\Time\DateTime::isoWeekYear` | 0.0 | 0.0 | 0.000 | -100.0% | flat | 921dafad7254 | f2ef1659fb2d0bb59811abd99342c626 |
+| `Core\Time\DateTime::minus` | 0.0 | 27.0 | 0.000 | -100.0% | flat | 921dafad7254 | f2ef1659fb2d0bb59811abd99342c626 |
+| `Core\Time\DateTime::minute` | 0.0 | 0.0 | 0.000 | -100.0% | flat | 921dafad7254 | f2ef1659fb2d0bb59811abd99342c626 |
+| `Core\Time\DateTime::month` | 10643.4 | 19557.8 | 2314.478 | +40.5% ~ | flat | 921dafad7254 | f2ef1659fb2d0bb59811abd99342c626 |
 | `Core\Time\DateTime::nanos` | 282.3 | 625.2 | 77.831 |  | flat | e357e641bd2e | cc9275b280e04a15e28a73bfe5b53217 |
-| `Core\Time\DateTime::nanoseconds` | 0.0 | 0.0 | 0.000 | -100.0% | flat | bf21f42e7507 | 7f0a3bb810e55d548c2e77160e46bf08 |
-| `Core\Time\DateTime::next` | 0.0 | 0.0 | 0.000 | -100.0% | flat | bf21f42e7507 | 7f0a3bb810e55d548c2e77160e46bf08 |
-| `Core\Time\DateTime::parse` | 0.0 | 0.0 | 0.000 | -100.0% | flat, flat | bf21f42e7507 | 7f0a3bb810e55d548c2e77160e46bf08 |
-| `Core\Time\DateTime::plus` | 0.0 | 0.0 | 0.000 | -100.0% | flat | bf21f42e7507 | 7f0a3bb810e55d548c2e77160e46bf08 |
-| `Core\Time\DateTime::previous` | 0.0 | 0.0 | 0.000 | -100.0% | flat | bf21f42e7507 | 7f0a3bb810e55d548c2e77160e46bf08 |
-| `Core\Time\DateTime::quarter` | 0.0 | 0.0 | 0.000 | -100.0% | flat | bf21f42e7507 | 7f0a3bb810e55d548c2e77160e46bf08 |
-| `Core\Time\DateTime::second` | 0.0 | 0.0 | 0.000 | -100.0% | flat | bf21f42e7507 | 7f0a3bb810e55d548c2e77160e46bf08 |
-| `Core\Time\DateTime::startOf` | 0.0 | 0.0 | 0.000 | -100.0% | flat | bf21f42e7507 | 7f0a3bb810e55d548c2e77160e46bf08 |
-| `Core\Time\DateTime::timeOfDay` | 0.0 | 0.0 | 0.000 | -100.0% | flat | bf21f42e7507 | 7f0a3bb810e55d548c2e77160e46bf08 |
-| `Core\Time\DateTime::toInstant` | 745.3 | 2150.4 | 208.409 | -97.0% ~ | flat | bf21f42e7507 | 7f0a3bb810e55d548c2e77160e46bf08 |
-| `Core\Time\DateTime::toIso` | 0.0 | 0.0 | 0.000 | -100.0% | flat | bf21f42e7507 | 7f0a3bb810e55d548c2e77160e46bf08 |
-| `Core\Time\DateTime::weekday` | 0.0 | 10.4 | 0.000 | -100.0% | flat | bf21f42e7507 | 7f0a3bb810e55d548c2e77160e46bf08 |
-| `Core\Time\DateTime::with` | 0.0 | 0.0 | 0.000 | -100.0% | flat | bf21f42e7507 | 7f0a3bb810e55d548c2e77160e46bf08 |
-| `Core\Time\DateTime::withTime` | 0.0 | 0.0 | 0.000 | -100.0% | flat | bf21f42e7507 | 7f0a3bb810e55d548c2e77160e46bf08 |
-| `Core\Time\DateTime::year` | 0.0 | 0.0 | 0.000 | -100.0% | flat | bf21f42e7507 | 7f0a3bb810e55d548c2e77160e46bf08 |
-| `Core\Time\DateTime::zone` | 0.0 | 0.0 | 0.000 | -100.0% | flat | bf21f42e7507 | 7f0a3bb810e55d548c2e77160e46bf08 |
-| `Core\Time\Duration::compareTo` | 0.0 | 0.0 | 0.000 | -100.0% | flat | bf21f42e7507 | 7f0a3bb810e55d548c2e77160e46bf08 |
-| `Core\Time\Duration::days` | 0.0 | 0.0 | 0.000 | -100.0% | flat | bf21f42e7507 | 7f0a3bb810e55d548c2e77160e46bf08 |
-| `Core\Time\Duration::fromClock` | 0.0 | 0.0 | 0.000 | -100.0% | flat | bf21f42e7507 | 7f0a3bb810e55d548c2e77160e46bf08 |
-| `Core\Time\Duration::hours` | 0.0 | 0.0 | 0.000 | -100.0% | flat | bf21f42e7507 | 7f0a3bb810e55d548c2e77160e46bf08 |
-| `Core\Time\Duration::microseconds` | 0.0 | 0.0 | 0.000 | -100.0% | flat | bf21f42e7507 | 7f0a3bb810e55d548c2e77160e46bf08 |
-| `Core\Time\Duration::milliseconds` | 0.0 | 0.0 | 0.000 | -100.0% | flat | bf21f42e7507 | 7f0a3bb810e55d548c2e77160e46bf08 |
-| `Core\Time\Duration::minus` | 0.0 | 0.0 | 0.000 | -100.0% | flat | bf21f42e7507 | 7f0a3bb810e55d548c2e77160e46bf08 |
-| `Core\Time\Duration::minutes` | 0.0 | 0.0 | 0.000 | -100.0% | flat | bf21f42e7507 | 7f0a3bb810e55d548c2e77160e46bf08 |
-| `Core\Time\Duration::multipliedBy` | 0.0 | 2434.8 | 0.000 | -100.0% | flat | bf21f42e7507 | 7f0a3bb810e55d548c2e77160e46bf08 |
-| `Core\Time\Duration::nanoseconds` | 0.0 | 0.0 | 0.000 | -100.0% | flat | bf21f42e7507 | 7f0a3bb810e55d548c2e77160e46bf08 |
-| `Core\Time\Duration::negated` | 0.0 | 0.0 | 0.000 | -100.0% | flat | bf21f42e7507 | 7f0a3bb810e55d548c2e77160e46bf08 |
-| `Core\Time\Duration::parse` | 0.0 | 0.0 | 0.000 | -100.0% | flat, flat | bf21f42e7507 | 7f0a3bb810e55d548c2e77160e46bf08 |
-| `Core\Time\Duration::plus` | 0.0 | 0.0 | 0.000 | -100.0% | flat | bf21f42e7507 | 7f0a3bb810e55d548c2e77160e46bf08 |
-| `Core\Time\Duration::seconds` | 0.0 | 0.0 | 0.000 | -100.0% | flat | bf21f42e7507 | 7f0a3bb810e55d548c2e77160e46bf08 |
-| `Core\Time\Duration::toClock` | 0.0 | 0.0 | 0.000 | -100.0% | flat | bf21f42e7507 | 7f0a3bb810e55d548c2e77160e46bf08 |
-| `Core\Time\Duration::toMicroseconds` | 0.0 | 0.0 | 0.000 | -100.0% | flat | bf21f42e7507 | 7f0a3bb810e55d548c2e77160e46bf08 |
-| `Core\Time\Duration::toMilliseconds` | 0.0 | 0.0 | 0.000 | -100.0% | flat | bf21f42e7507 | 7f0a3bb810e55d548c2e77160e46bf08 |
-| `Core\Time\Duration::toNanoseconds` | 0.0 | 0.0 | 0.000 | -100.0% | flat | bf21f42e7507 | 7f0a3bb810e55d548c2e77160e46bf08 |
-| `Core\Time\Duration::toSeconds` | 0.0 | 0.0 | 0.000 | -100.0% | flat | bf21f42e7507 | 7f0a3bb810e55d548c2e77160e46bf08 |
-| `Core\Time\Duration::toString` | 0.0 | 0.0 | 0.000 | -100.0% | flat | bf21f42e7507 | 7f0a3bb810e55d548c2e77160e46bf08 |
-| `Core\Time\Duration::weeks` | 0.0 | 0.0 | 0.000 | -100.0% | flat | bf21f42e7507 | 7f0a3bb810e55d548c2e77160e46bf08 |
-| `Core\Time\Instant::compareTo` | 0.0 | 0.0 | 0.000 | -100.0% | flat | bf21f42e7507 | 7f0a3bb810e55d548c2e77160e46bf08 |
-| `Core\Time\Instant::fromEpoch` | 0.0 | 0.0 | 0.000 | -100.0% | flat | bf21f42e7507 | 7f0a3bb810e55d548c2e77160e46bf08 |
-| `Core\Time\Instant::fromIso` | 0.0 | 0.0 | 0.000 | -100.0% | flat | bf21f42e7507 | 7f0a3bb810e55d548c2e77160e46bf08 |
-| `Core\Time\Instant::in` | 0.0 | 329.7 | 0.000 | -100.0% | flat | bf21f42e7507 | 7f0a3bb810e55d548c2e77160e46bf08 |
-| `Core\Time\Instant::minus` | 0.0 | 1782.8 | 0.000 | -100.0% | flat | bf21f42e7507 | 7f0a3bb810e55d548c2e77160e46bf08 |
-| `Core\Time\Instant::plus` | 3169.1 | 10137.5 | 886.176 | -18.3% ~ | flat | bf21f42e7507 | 7f0a3bb810e55d548c2e77160e46bf08 |
-| `Core\Time\Instant::since` | 1916.0 | 9902.7 | 535.769 | -75.6% ~ | flat | bf21f42e7507 | 7f0a3bb810e55d548c2e77160e46bf08 |
-| `Core\Time\Instant::toEpochMicros` | 1341.5 | 2495.5 | 375.106 | +67.6% ~ | flat | bf21f42e7507 | 7f0a3bb810e55d548c2e77160e46bf08 |
-| `Core\Time\Instant::toEpochMillis` | 7682.7 | 9097.8 | 2148.276 | +806.3% | flat | bf21f42e7507 | 7f0a3bb810e55d548c2e77160e46bf08 |
-| `Core\Time\Instant::toEpochSeconds` | 0.0 | 0.0 | 0.000 | -100.0% | unclear | bf21f42e7507 | 7f0a3bb810e55d548c2e77160e46bf08 |
-| `Core\Time\Instant::toIso` | 0.0 | 1366.4 | 0.000 | -100.0% | flat | bf21f42e7507 | 7f0a3bb810e55d548c2e77160e46bf08 |
-| `Core\Time\TimeOfDay::at` | 677.0 | 7379.7 | 189.294 | -93.8% ~ | flat | bf21f42e7507 | 7f0a3bb810e55d548c2e77160e46bf08 |
-| `Core\Time\TimeOfDay::compareTo` | 0.0 | 570.9 | 0.000 | -100.0% | flat | bf21f42e7507 | 7f0a3bb810e55d548c2e77160e46bf08 |
-| `Core\Time\TimeOfDay::format` | 0.0 | 0.0 | 0.000 | -100.0% | flat, flat | bf21f42e7507 | 7f0a3bb810e55d548c2e77160e46bf08 |
-| `Core\Time\TimeOfDay::fromIso` | 0.0 | 0.0 | 0.000 | -100.0% | flat | bf21f42e7507 | 7f0a3bb810e55d548c2e77160e46bf08 |
-| `Core\Time\TimeOfDay::hour` | 0.0 | 0.0 | 0.000 | -100.0% | flat | bf21f42e7507 | 7f0a3bb810e55d548c2e77160e46bf08 |
-| `Core\Time\TimeOfDay::minus` | 0.0 | 5078.1 | 0.000 | -100.0% | flat | bf21f42e7507 | 7f0a3bb810e55d548c2e77160e46bf08 |
-| `Core\Time\TimeOfDay::minute` | 0.0 | 0.0 | 0.000 | -100.0% | flat | bf21f42e7507 | 7f0a3bb810e55d548c2e77160e46bf08 |
+| `Core\Time\DateTime::nanoseconds` | 0.0 | 0.0 | 0.000 | -100.0% | flat | 921dafad7254 | f2ef1659fb2d0bb59811abd99342c626 |
+| `Core\Time\DateTime::next` | 38.7 | 14443.4 | 8.409 | -99.8% ~ | flat | 921dafad7254 | f2ef1659fb2d0bb59811abd99342c626 |
+| `Core\Time\DateTime::parse` | 0.0 | 7432.8 | 0.000 | -100.0% | flat, flat | 921dafad7254 | f2ef1659fb2d0bb59811abd99342c626 |
+| `Core\Time\DateTime::plus` | 0.0 | 3877.0 | 0.000 | -100.0% | flat | 921dafad7254 | f2ef1659fb2d0bb59811abd99342c626 |
+| `Core\Time\DateTime::previous` | 277.7 | 1558.6 | 60.395 | -95.8% ~ | flat | 921dafad7254 | f2ef1659fb2d0bb59811abd99342c626 |
+| `Core\Time\DateTime::quarter` | 0.0 | 872.2 | 0.000 | -100.0% | flat | 921dafad7254 | f2ef1659fb2d0bb59811abd99342c626 |
+| `Core\Time\DateTime::second` | 0.0 | 1659.4 | 0.000 | -100.0% | flat | 921dafad7254 | f2ef1659fb2d0bb59811abd99342c626 |
+| `Core\Time\DateTime::startOf` | 0.0 | 4755.1 | 0.000 | -100.0% | flat | 921dafad7254 | f2ef1659fb2d0bb59811abd99342c626 |
+| `Core\Time\DateTime::timeOfDay` | 43995.3 | 53393.4 | 9567.110 | +1405.5% | flat | 921dafad7254 | f2ef1659fb2d0bb59811abd99342c626 |
+| `Core\Time\DateTime::toInstant` | 31838.3 | 34638.3 | 6923.473 | +44.6% | flat | 921dafad7254 | f2ef1659fb2d0bb59811abd99342c626 |
+| `Core\Time\DateTime::toIso` | 13034.2 | 13652.8 | 2834.380 | +204.5% | flat | 921dafad7254 | f2ef1659fb2d0bb59811abd99342c626 |
+| `Core\Time\DateTime::weekday` | 10437.9 | 12072.0 | 2269.798 | +15.2% ~ | flat | 921dafad7254 | f2ef1659fb2d0bb59811abd99342c626 |
+| `Core\Time\DateTime::with` | 67876.6 | 229539.1 | 14760.267 | +569.5% | flat | 921dafad7254 | f2ef1659fb2d0bb59811abd99342c626 |
+| `Core\Time\DateTime::withTime` | 104137.5 | 125203.9 | 22645.479 | +403.6% | flat | 921dafad7254 | f2ef1659fb2d0bb59811abd99342c626 |
+| `Core\Time\DateTime::year` | 1500.6 | 4506.7 | 326.314 | -41.0% ~ | flat | 921dafad7254 | f2ef1659fb2d0bb59811abd99342c626 |
+| `Core\Time\DateTime::zone` | 0.0 | 6176.6 | 0.000 | -100.0% | flat | 921dafad7254 | f2ef1659fb2d0bb59811abd99342c626 |
+| `Core\Time\Duration::compareTo` | 0.0 | 1125.1 | 0.000 | -100.0% | flat | 921dafad7254 | f2ef1659fb2d0bb59811abd99342c626 |
+| `Core\Time\Duration::days` | 347082.8 | 448951.6 | 75475.756 | +7208.2% | flat | 921dafad7254 | f2ef1659fb2d0bb59811abd99342c626 |
+| `Core\Time\Duration::fromClock` | 37190.6 | 42482.8 | 8087.380 | +229.0% | flat | 921dafad7254 | f2ef1659fb2d0bb59811abd99342c626 |
+| `Core\Time\Duration::hours` | 0.0 | 0.0 | 0.000 | -100.0% | flat | 921dafad7254 | f2ef1659fb2d0bb59811abd99342c626 |
+| `Core\Time\Duration::microseconds` | 0.0 | 6108.2 | 0.000 | -100.0% | flat | 921dafad7254 | f2ef1659fb2d0bb59811abd99342c626 |
+| `Core\Time\Duration::milliseconds` | 0.0 | 14648.0 | 0.000 | -100.0% | flat | 921dafad7254 | f2ef1659fb2d0bb59811abd99342c626 |
+| `Core\Time\Duration::minus` | 0.0 | 0.0 | 0.000 | -100.0% | flat | 921dafad7254 | f2ef1659fb2d0bb59811abd99342c626 |
+| `Core\Time\Duration::minutes` | 0.0 | 0.0 | 0.000 | -100.0% | flat | 921dafad7254 | f2ef1659fb2d0bb59811abd99342c626 |
+| `Core\Time\Duration::multipliedBy` | 0.0 | 0.0 | 0.000 | -100.0% | flat | 921dafad7254 | f2ef1659fb2d0bb59811abd99342c626 |
+| `Core\Time\Duration::nanoseconds` | 0.0 | 0.0 | 0.000 | -100.0% | flat | 921dafad7254 | f2ef1659fb2d0bb59811abd99342c626 |
+| `Core\Time\Duration::negated` | 0.0 | 0.0 | 0.000 | -100.0% | flat | 921dafad7254 | f2ef1659fb2d0bb59811abd99342c626 |
+| `Core\Time\Duration::parse` | 70089.5 | 78726.6 | 15241.476 | +240.7% | flat, flat | 921dafad7254 | f2ef1659fb2d0bb59811abd99342c626 |
+| `Core\Time\Duration::plus` | 53974.6 | 59204.3 | 11737.183 | +153.2% | flat | 921dafad7254 | f2ef1659fb2d0bb59811abd99342c626 |
+| `Core\Time\Duration::seconds` | 48177.7 | 55059.8 | 10476.609 | +148.3% | flat | 921dafad7254 | f2ef1659fb2d0bb59811abd99342c626 |
+| `Core\Time\Duration::toClock` | 55017.2 | 56018.4 | 11963.899 | +273.6% | flat | 921dafad7254 | f2ef1659fb2d0bb59811abd99342c626 |
+| `Core\Time\Duration::toMicroseconds` | 11305.9 | 12783.2 | 2458.554 | +1220.6% | flat | 921dafad7254 | f2ef1659fb2d0bb59811abd99342c626 |
+| `Core\Time\Duration::toMilliseconds` | 26083.4 | 33686.5 | 5672.030 | +228.9% | flat | 921dafad7254 | f2ef1659fb2d0bb59811abd99342c626 |
+| `Core\Time\Duration::toNanoseconds` | 23838.3 | 27887.9 | 5183.813 | +102.5% | flat | 921dafad7254 | f2ef1659fb2d0bb59811abd99342c626 |
+| `Core\Time\Duration::toSeconds` | 6283.8 | 6666.5 | 1366.457 | +295.9% | flat | 921dafad7254 | f2ef1659fb2d0bb59811abd99342c626 |
+| `Core\Time\Duration::toString` | 117877.7 | 160756.6 | 25633.396 | +947.1% | flat | 921dafad7254 | f2ef1659fb2d0bb59811abd99342c626 |
+| `Core\Time\Duration::weeks` | 49930.9 | 60465.2 | 10857.839 | +3669.5% | flat | 921dafad7254 | f2ef1659fb2d0bb59811abd99342c626 |
+| `Core\Time\Instant::compareTo` | 5304.1 | 10383.7 | 1153.417 | +280.6% | flat | 921dafad7254 | f2ef1659fb2d0bb59811abd99342c626 |
+| `Core\Time\Instant::fromEpoch` | 67262.1 | 81695.3 | 14626.649 | +393.7% | flat | 921dafad7254 | f2ef1659fb2d0bb59811abd99342c626 |
+| `Core\Time\Instant::fromIso` | 47087.1 | 83101.6 | 10239.444 | +139.1% | flat | 921dafad7254 | f2ef1659fb2d0bb59811abd99342c626 |
+| `Core\Time\Instant::in` | 180057.8 | 229601.6 | 39154.920 | +1056.5% | flat | 921dafad7254 | f2ef1659fb2d0bb59811abd99342c626 |
+| `Core\Time\Instant::minus` | 406085.2 | 538310.2 | 88306.258 | +6856.5% | flat | 921dafad7254 | f2ef1659fb2d0bb59811abd99342c626 |
+| `Core\Time\Instant::plus` | 2322556.6 | 3889650.4 | 505057.331 | +17991.4% | flat | 921dafad7254 | f2ef1659fb2d0bb59811abd99342c626 |
+| `Core\Time\Instant::since` | 79278.1 | 122394.1 | 17239.622 | +212.6% | flat | 921dafad7254 | f2ef1659fb2d0bb59811abd99342c626 |
+| `Core\Time\Instant::toEpochMicros` | 3224.7 | 7074.7 | 701.237 | +0.1% ~ | flat | 921dafad7254 | f2ef1659fb2d0bb59811abd99342c626 |
+| `Core\Time\Instant::toEpochMillis` | 0.0 | 16477.7 | 0.000 | -100.0% | flat | 921dafad7254 | f2ef1659fb2d0bb59811abd99342c626 |
+| `Core\Time\Instant::toEpochSeconds` | 2928.0 | 6972.9 | 636.721 | +13.7% ~ | unclear | 921dafad7254 | f2ef1659fb2d0bb59811abd99342c626 |
+| `Core\Time\Instant::toIso` | 6598.8 | 13777.3 | 1434.965 | -62.5% ~ | flat | 921dafad7254 | f2ef1659fb2d0bb59811abd99342c626 |
+| `Core\Time\TimeOfDay::at` | 37423.0 | 270855.5 | 8137.922 | +215.5% ~ | flat | 921dafad7254 | f2ef1659fb2d0bb59811abd99342c626 |
+| `Core\Time\TimeOfDay::compareTo` | 15332.0 | 24563.6 | 3334.065 | +249.7% | flat | 921dafad7254 | f2ef1659fb2d0bb59811abd99342c626 |
+| `Core\Time\TimeOfDay::format` | 39821.5 | 50869.5 | 8659.480 | +980.6% | flat, flat | 921dafad7254 | f2ef1659fb2d0bb59811abd99342c626 |
+| `Core\Time\TimeOfDay::fromIso` | 34504.3 | 39432.8 | 7503.218 | +212.1% | flat | 921dafad7254 | f2ef1659fb2d0bb59811abd99342c626 |
+| `Core\Time\TimeOfDay::hour` | 4731.2 | 7805.3 | 1028.846 | +34.9% ~ | flat | 921dafad7254 | f2ef1659fb2d0bb59811abd99342c626 |
+| `Core\Time\TimeOfDay::minus` | 24827.3 | 30365.6 | 5398.892 | +135.8% | flat | 921dafad7254 | f2ef1659fb2d0bb59811abd99342c626 |
+| `Core\Time\TimeOfDay::minute` | 4992.1 | 6991.9 | 1085.567 | -19.0% ~ | flat | 921dafad7254 | f2ef1659fb2d0bb59811abd99342c626 |
 | `Core\Time\TimeOfDay::nanos` | 0.0 | 0.0 | 0.000 |  | flat | e357e641bd2e | cc9275b280e04a15e28a73bfe5b53217 |
-| `Core\Time\TimeOfDay::nanoseconds` | 0.0 | 504.5 | 0.000 | -100.0% | flat | bf21f42e7507 | 7f0a3bb810e55d548c2e77160e46bf08 |
-| `Core\Time\TimeOfDay::plus` | 0.0 | 3194.5 | 0.000 | -100.0% | flat | bf21f42e7507 | 7f0a3bb810e55d548c2e77160e46bf08 |
-| `Core\Time\TimeOfDay::second` | 0.0 | 899.7 | 0.000 | -100.0% | flat | bf21f42e7507 | 7f0a3bb810e55d548c2e77160e46bf08 |
-| `Core\Time\TimeOfDay::toIso` | 2028.9 | 6471.7 | 567.336 | +51.6% ~ | flat | bf21f42e7507 | 7f0a3bb810e55d548c2e77160e46bf08 |
-| `Core\Time\TimeOfDay::with` | 0.0 | 430.5 | 0.000 | -100.0% | flat | bf21f42e7507 | 7f0a3bb810e55d548c2e77160e46bf08 |
-| `Core\Time\Zone::fixed` | 3770.3 | 4553.5 | 1054.279 | -41.0% | flat | bf21f42e7507 | 7f0a3bb810e55d548c2e77160e46bf08 |
-| `Core\Time\Zone::of` | 0.0 | 3980.9 | 0.000 | -100.0% | flat | bf21f42e7507 | 7f0a3bb810e55d548c2e77160e46bf08 |
-| `Core\Time\Zone::offsetAt` | 0.0 | 0.0 | 0.000 | -100.0% | flat | bf21f42e7507 | 7f0a3bb810e55d548c2e77160e46bf08 |
-| `Core\Time\Zone::system` | 0.0 | 3514.5 | 0.000 | -100.0% | flat | bf21f42e7507 | 7f0a3bb810e55d548c2e77160e46bf08 |
-| `Core\Topic::publish` | 0.0 | 0.0 | 0.000 |  | flat, flat | 374de41b7aef | 66f26ad1a01d49c0b3558e4817ab84b7 |
-| `Core\Topic::subscribe` | 0.0 | 142.5 | 0.000 |  | flat | 374de41b7aef | 66f26ad1a01d49c0b3558e4817ab84b7 |
-| `Core\Topic::unsubscribe` | 0.0 | 8898.8 | 0.000 |  | flat | 374de41b7aef | 66f26ad1a01d49c0b3558e4817ab84b7 |
+| `Core\Time\TimeOfDay::nanoseconds` | 2237.3 | 4785.1 | 486.519 | +42.7% ~ | flat | 921dafad7254 | f2ef1659fb2d0bb59811abd99342c626 |
+| `Core\Time\TimeOfDay::plus` | 12287.1 | 22280.5 | 2671.924 | +54.4% ~ | flat | 921dafad7254 | f2ef1659fb2d0bb59811abd99342c626 |
+| `Core\Time\TimeOfDay::second` | 887.9 | 5146.8 | 193.078 | +638.6% | flat | 921dafad7254 | f2ef1659fb2d0bb59811abd99342c626 |
+| `Core\Time\TimeOfDay::toIso` | 1647.4 | 2781.5 | 358.231 | -42.5% ~ | flat | 921dafad7254 | f2ef1659fb2d0bb59811abd99342c626 |
+| `Core\Time\TimeOfDay::with` | 10512.5 | 18730.5 | 2286.022 | -49.2% ~ | flat | 921dafad7254 | f2ef1659fb2d0bb59811abd99342c626 |
+| `Core\Time\Zone::fixed` | 5950.8 | 20150.8 | 1294.042 | -36.8% ~ | flat | 921dafad7254 | f2ef1659fb2d0bb59811abd99342c626 |
+| `Core\Time\Zone::of` | 79229.3 | 101696.9 | 17229.004 | +1403.1% | flat | 921dafad7254 | f2ef1659fb2d0bb59811abd99342c626 |
+| `Core\Time\Zone::offsetAt` | 65734.8 | 180168.0 | 14294.517 | +2860.6% | flat | 921dafad7254 | f2ef1659fb2d0bb59811abd99342c626 |
+| `Core\Time\Zone::system` | 60645.7 | 153025.4 | 13187.862 | +514.3% | flat | 921dafad7254 | f2ef1659fb2d0bb59811abd99342c626 |
+| `Core\Topic::publish` | 0.0 | 1359.4 | 0.000 | -100.0% | flat, flat | ecc7e118b919 | 9d1bbcf21e6bdaff2f4fbdf086a78ef2 |
+| `Core\Topic::subscribe` | 232.1 | 581.2 | 61.347 | -53.9% ~ | flat | ecc7e118b919 | 9d1bbcf21e6bdaff2f4fbdf086a78ef2 |
+| `Core\Topic::unsubscribe` | 0.0 | 0.0 | 0.000 | -100.0% | flat | ecc7e118b919 | 9d1bbcf21e6bdaff2f4fbdf086a78ef2 |
 | `Core\Totp::check` | 0.0 | 0.0 | 0.000 |  | flat, flat | 374de41b7aef | 5d3e3237b2b33098e225172b3e83cfa9 |
 | `Core\Totp::code` | 0.0 | 4800.4 | 0.000 |  | flat, flat | 374de41b7aef | 5d3e3237b2b33098e225172b3e83cfa9 |
-| `Core\Uri::buildQuery` | 0.0 | 110916.4 | 0.000 | -100.0% | flat, flat | 489d7153413a | 4f1ac16f9031bf3e7b27b10d313dbd1b |
-| `Core\Uri::compareTo` | 0.0 | 0.0 | 0.000 | -100.0% | flat, flat | 489d7153413a | 4f1ac16f9031bf3e7b27b10d313dbd1b |
-| `Core\Uri::decodeComponent` | 0.0 | 0.0 | 0.000 | -100.0% | flat, flat | 489d7153413a | 4f1ac16f9031bf3e7b27b10d313dbd1b |
-| `Core\Uri::decodeFormValue` | 0.0 | 0.0 | 0.000 | -100.0% | flat, flat | 489d7153413a | 4f1ac16f9031bf3e7b27b10d313dbd1b |
-| `Core\Uri::encodeComponent` | 0.0 | 0.0 | 0.000 | -100.0% | flat, flat | 489d7153413a | 4f1ac16f9031bf3e7b27b10d313dbd1b |
-| `Core\Uri::encodeFormValue` | 0.0 | 0.0 | 0.000 |  | flat, flat | 489d7153413a | 4f1ac16f9031bf3e7b27b10d313dbd1b |
-| `Core\Uri::fragment` | 3051.6 | 12451.3 | 2483.267 | +582.6% | flat | 489d7153413a | 4f1ac16f9031bf3e7b27b10d313dbd1b |
-| `Core\Uri::host` | 293.1 | 1685.4 | 238.488 | -45.4% ~ | flat | 489d7153413a | 4f1ac16f9031bf3e7b27b10d313dbd1b |
-| `Core\Uri::parse` | 0.0 | 0.0 | 0.000 | -100.0% | flat, flat | 489d7153413a | 4f1ac16f9031bf3e7b27b10d313dbd1b |
-| `Core\Uri::parseQuery` | 0.0 | 0.0 | 0.000 | -100.0% | flat, flat | 489d7153413a | 4f1ac16f9031bf3e7b27b10d313dbd1b |
-| `Core\Uri::path` | 0.0 | 0.0 | 0.000 | -100.0% | flat | 489d7153413a | 4f1ac16f9031bf3e7b27b10d313dbd1b |
-| `Core\Uri::port` | 0.0 | 0.0 | 0.000 | -100.0% | flat | 489d7153413a | 4f1ac16f9031bf3e7b27b10d313dbd1b |
-| `Core\Uri::query` | 0.0 | 0.0 | 0.000 | -100.0% | flat | 489d7153413a | 4f1ac16f9031bf3e7b27b10d313dbd1b |
-| `Core\Uri::queryParameter` | 0.0 | 0.0 | 0.000 | -100.0% | flat, flat | 489d7153413a | 4f1ac16f9031bf3e7b27b10d313dbd1b |
+| `Core\Uri::buildQuery` | 0.0 | 0.0 | 0.000 |  | flat, flat | ecc7e118b919 | 4b71fd70c4fa95a74cba8054d1eca1b0 |
+| `Core\Uri::compareTo` | 639.1 | 1619.5 | 168.892 |  | flat, flat | ecc7e118b919 | 4b71fd70c4fa95a74cba8054d1eca1b0 |
+| `Core\Uri::decodeComponent` | 0.0 | 0.0 | 0.000 |  | flat, flat | ecc7e118b919 | 4b71fd70c4fa95a74cba8054d1eca1b0 |
+| `Core\Uri::decodeFormValue` | 0.0 | 0.0 | 0.000 |  | flat, flat | ecc7e118b919 | 4b71fd70c4fa95a74cba8054d1eca1b0 |
+| `Core\Uri::encodeComponent` | 0.0 | 0.0 | 0.000 |  | flat, flat | ecc7e118b919 | 4b71fd70c4fa95a74cba8054d1eca1b0 |
+| `Core\Uri::encodeFormValue` | 0.0 | 1605.1 | 0.000 |  | flat, flat | ecc7e118b919 | 4b71fd70c4fa95a74cba8054d1eca1b0 |
+| `Core\Uri::fragment` | 4.3 | 155.4 | 1.136 | -99.9% ~ | flat | ecc7e118b919 | 4b71fd70c4fa95a74cba8054d1eca1b0 |
+| `Core\Uri::host` | 0.0 | 246.8 | 0.000 | -100.0% | flat | ecc7e118b919 | 4b71fd70c4fa95a74cba8054d1eca1b0 |
+| `Core\Uri::parse` | 0.0 | 2982.4 | 0.000 |  | flat, flat | ecc7e118b919 | 4b71fd70c4fa95a74cba8054d1eca1b0 |
+| `Core\Uri::parseQuery` | 0.0 | 0.0 | 0.000 |  | flat, flat | ecc7e118b919 | 4b71fd70c4fa95a74cba8054d1eca1b0 |
+| `Core\Uri::path` | 0.0 | 62.8 | 0.000 |  | flat | ecc7e118b919 | 4b71fd70c4fa95a74cba8054d1eca1b0 |
+| `Core\Uri::port` | 54.4 | 107.5 | 14.376 |  | flat | ecc7e118b919 | 4b71fd70c4fa95a74cba8054d1eca1b0 |
+| `Core\Uri::query` | 16.4 | 123.0 | 4.336 |  | flat | ecc7e118b919 | 4b71fd70c4fa95a74cba8054d1eca1b0 |
+| `Core\Uri::queryParameter` | 0.0 | 0.0 | 0.000 |  | flat, flat | ecc7e118b919 | 4b71fd70c4fa95a74cba8054d1eca1b0 |
 | `Core\Uri::resolve` | 49374.6 | 57584.0 | 15273.962 | +89.6% | flat, flat | 374de41b7aef | 678ecb4e66c5072874f7461d8889a581 |
-| `Core\Uri::resolved` | 0.0 | 0.0 | 0.000 | -100.0% | flat, flat | 489d7153413a | 4f1ac16f9031bf3e7b27b10d313dbd1b |
-| `Core\Uri::scheme` | 0.0 | 0.0 | 0.000 | -100.0% | flat | 489d7153413a | 4f1ac16f9031bf3e7b27b10d313dbd1b |
+| `Core\Uri::resolved` | 0.0 | 1115.6 | 0.000 |  | flat, flat | ecc7e118b919 | 4b71fd70c4fa95a74cba8054d1eca1b0 |
+| `Core\Uri::scheme` | 0.0 | 990.2 | 0.000 |  | flat | ecc7e118b919 | 4b71fd70c4fa95a74cba8054d1eca1b0 |
 | `Core\Uri::sign` | 50277.7 | 73893.4 | 15553.342 | +9.5% ~ | flat, flat | 374de41b7aef | 678ecb4e66c5072874f7461d8889a581 |
-| `Core\Uri::signed` | 0.0 | 0.0 | 0.000 | -100.0% | flat, flat | 489d7153413a | 4f1ac16f9031bf3e7b27b10d313dbd1b |
-| `Core\Uri::toString` | 0.0 | 3977.4 | 0.000 | -100.0% | flat | 489d7153413a | 4f1ac16f9031bf3e7b27b10d313dbd1b |
-| `Core\Uri::tryParse` | 0.0 | 0.0 | 0.000 | -100.0% | flat, flat | 489d7153413a | 4f1ac16f9031bf3e7b27b10d313dbd1b |
-| `Core\Uri::userInfo` | 0.0 | 0.0 | 0.000 | -100.0% | flat | 489d7153413a | 4f1ac16f9031bf3e7b27b10d313dbd1b |
-| `Core\Uri::verifySignature` | 0.0 | 0.0 | 0.000 | -100.0% | flat, flat | 489d7153413a | 4f1ac16f9031bf3e7b27b10d313dbd1b |
-| `Core\Uri::with` | 0.0 | 0.0 | 0.000 | -100.0% | flat, flat | 489d7153413a | 4f1ac16f9031bf3e7b27b10d313dbd1b |
-| `Core\Uri::withQueryParameter` | 0.0 | 0.0 | 0.000 | -100.0% | flat, flat | 489d7153413a | 4f1ac16f9031bf3e7b27b10d313dbd1b |
+| `Core\Uri::signed` | 10634.0 | 14944.5 | 2810.361 |  | flat, flat | ecc7e118b919 | 4b71fd70c4fa95a74cba8054d1eca1b0 |
+| `Core\Uri::toString` | 1825.7 | 3431.4 | 482.494 |  | flat | ecc7e118b919 | 4b71fd70c4fa95a74cba8054d1eca1b0 |
+| `Core\Uri::tryParse` | 0.0 | 2925.4 | 0.000 |  | flat, flat | ecc7e118b919 | 4b71fd70c4fa95a74cba8054d1eca1b0 |
+| `Core\Uri::userInfo` | 75.4 | 219.7 | 19.937 |  | flat | ecc7e118b919 | 4b71fd70c4fa95a74cba8054d1eca1b0 |
+| `Core\Uri::verifySignature` | 8684.0 | 10626.6 | 2295.013 |  | flat, flat | ecc7e118b919 | 4b71fd70c4fa95a74cba8054d1eca1b0 |
+| `Core\Uri::with` | 3041.0 | 8189.1 | 803.683 |  | flat, flat | ecc7e118b919 | 4b71fd70c4fa95a74cba8054d1eca1b0 |
+| `Core\Uri::withQueryParameter` | 923.1 | 1415.9 | 243.957 |  | flat, flat | ecc7e118b919 | 4b71fd70c4fa95a74cba8054d1eca1b0 |
 | `Core\Uuid::format` | 3555.9 | 10995.7 | 1017.996 |  | flat | 2d46da4a1233 | eab06786fed3f92a51cb854a188e5dbd |
 | `Core\Uuid::fromBytes` | 6851.2 | 8550.0 | 1961.400 | -87.5% | flat | 2d46da4a1233 | eab06786fed3f92a51cb854a188e5dbd |
 | `Core\Uuid::parse` | 2966.8 | 6923.4 | 849.355 | -93.9% ~ | flat | 2d46da4a1233 | eab06786fed3f92a51cb854a188e5dbd |
@@ -3650,37 +3836,45 @@ a person with a profiler looks first; it is not a verdict.
 | `Core\WebPush\Sent::isGone` | 4313.4 | 7243.4 | 1107.187 |  | unclear | 06dd62dd3f32 | c6d3dda34586f9e865000acc72645973 |
 | `Core\WebPush\Sent::status` | 5077.5 | 7843.1 | 1303.337 | -37.3% ~ | flat | 06dd62dd3f32 | c6d3dda34586f9e865000acc72645973 |
 | `Core\WebPush\Subscription::endpoint` | 531.5 | 730.9 | 136.434 | -61.6% | flat | 06dd62dd3f32 | c6d3dda34586f9e865000acc72645973 |
-| `Core\Xml::parse` | 14224.2 | 17372.3 | 3651.168 | +89.8% | flat, flat | 06dd62dd3f32 | 79a70e59fcf8066461e4ce0048aebaa3 |
-| `Core\Xml::reader` | 3546.5 | 13459.0 | 910.335 |  | flat, flat | 06dd62dd3f32 | 79a70e59fcf8066461e4ce0048aebaa3 |
-| `Core\Xml::writer` | 9459.0 | 10810.9 | 2427.995 | +96.6% | flat, flat | 06dd62dd3f32 | 79a70e59fcf8066461e4ce0048aebaa3 |
-| `Core\Xml\Node::attributes` | 648.4 | 1039.0 | 166.445 | -89.1% | flat | 06dd62dd3f32 | 79a70e59fcf8066461e4ce0048aebaa3 |
-| `Core\Xml\Node::children` | 349.3 | 836.4 | 89.671 | -60.3% ~ | flat | 06dd62dd3f32 | 79a70e59fcf8066461e4ce0048aebaa3 |
-| `Core\Xml\Node::kind` | 3566.3 | 4390.1 | 915.424 | +54.3% | flat | 06dd62dd3f32 | 79a70e59fcf8066461e4ce0048aebaa3 |
-| `Core\Xml\Node::name` | 629.7 | 728.9 | 161.645 | +279.3% | flat | 06dd62dd3f32 | 79a70e59fcf8066461e4ce0048aebaa3 |
-| `Core\Xml\Node::namespaceUri` | 1678.3 | 1849.1 | 430.802 | -98.9% | flat | 06dd62dd3f32 | 79a70e59fcf8066461e4ce0048aebaa3 |
-| `Core\Xml\Node::source` | 9960.2 | 20730.5 | 2556.640 | -22.8% ~ | flat, flat | 06dd62dd3f32 | 79a70e59fcf8066461e4ce0048aebaa3 |
-| `Core\Xml\Node::text` | 1925.1 | 2222.0 | 494.147 | -50.3% | flat | 06dd62dd3f32 | 79a70e59fcf8066461e4ce0048aebaa3 |
-| `Core\Xml\Reader::depth` | 1484.5 | 3643.4 | 381.045 |  | flat | 06dd62dd3f32 | 79a70e59fcf8066461e4ce0048aebaa3 |
-| `Core\Xml\Reader::read` | 6626.6 | 9353.9 | 1700.950 |  | flat, flat | 06dd62dd3f32 | 79a70e59fcf8066461e4ce0048aebaa3 |
+| `Core\Xml::parse` | 3899.2 | 8764.5 | 1030.490 | -72.6% ~ | flat, flat | ecc7e118b919 | da1377bfb148e0d7944efea41281259c |
+| `Core\Xml::reader` | 3786.3 | 5997.3 | 1000.655 | +6.8% ~ | flat, flat | ecc7e118b919 | da1377bfb148e0d7944efea41281259c |
+| `Core\Xml::writer` | 3018.4 | 6753.9 | 797.695 | -68.1% ~ | flat, flat | ecc7e118b919 | da1377bfb148e0d7944efea41281259c |
+| `Core\Xml\Node::attributes` | 354.2 | 650.0 | 93.621 | -45.4% ~ | flat | ecc7e118b919 | da1377bfb148e0d7944efea41281259c |
+| `Core\Xml\Node::children` | 134.8 | 294.9 | 35.616 | -61.4% ~ | flat | ecc7e118b919 | da1377bfb148e0d7944efea41281259c |
+| `Core\Xml\Node::find` | 9363.7 | 56254.7 | 2991.445 |  | flat, flat | bc982dc05332 |  |
+| `Core\Xml\Node::findAll` | 13473.8 | 20160.9 | 4304.531 |  | flat, flat | bc982dc05332 |  |
+| `Core\Xml\Node::kind` | 1490.9 | 1835.5 | 394.021 | -58.2% | flat | ecc7e118b919 | da1377bfb148e0d7944efea41281259c |
+| `Core\Xml\Node::name` | 13.2 | 369.2 | 3.484 | -97.9% ~ | flat | ecc7e118b919 | da1377bfb148e0d7944efea41281259c |
+| `Core\Xml\Node::namespaceUri` | 995.4 | 1199.9 | 263.068 | -40.7% | flat | ecc7e118b919 | da1377bfb148e0d7944efea41281259c |
+| `Core\Xml\Node::source` | 4778.1 | 8409.4 | 1262.768 | -52.0% ~ | flat, flat | ecc7e118b919 | da1377bfb148e0d7944efea41281259c |
+| `Core\Xml\Node::text` | 753.2 | 2076.8 | 199.063 | -60.9% ~ | flat | ecc7e118b919 | da1377bfb148e0d7944efea41281259c |
+| `Core\Xml\Node::textContent` | 11768.8 | 14465.2 | 3759.804 |  | flat, flat | bc982dc05332 |  |
+| `Core\Xml\Reader::depth` | 7.1 | 997.9 | 1.884 | -99.5% ~ | flat | ecc7e118b919 | da1377bfb148e0d7944efea41281259c |
+| `Core\Xml\Reader::read` | 0.0 | 2139.1 | 0.000 | -100.0% | flat, flat | ecc7e118b919 | da1377bfb148e0d7944efea41281259c |
 | `Core\Xml\Writer::attribute` | 0.0 | 5373.0 | 0.000 |  | unclear, flat | 374de41b7aef | 9c3236f07270d6ed054931bc5308c73f |
 | `Core\Xml\Writer::cdata` | 0.0 | 0.0 | 0.000 |  | flat, flat | 374de41b7aef | 9c3236f07270d6ed054931bc5308c73f |
 | `Core\Xml\Writer::comment` | 0.0 | 4302.7 | 0.000 |  | flat, flat | 374de41b7aef | 9c3236f07270d6ed054931bc5308c73f |
 | `Core\Xml\Writer::content` | 0.0 | 33.8 | 0.000 | -100.0% | skipped, flat | 374de41b7aef | 9c3236f07270d6ed054931bc5308c73f |
 | `Core\Xml\Writer::doctype` | 0.0 | 4714.8 | 0.000 | -100.0% | flat, flat | 374de41b7aef | 9c3236f07270d6ed054931bc5308c73f |
-| `Core\Xml\Writer::endDocument` | 7781.6 | 8744.1 | 1997.444 |  | flat, flat | 06dd62dd3f32 | 79a70e59fcf8066461e4ce0048aebaa3 |
-| `Core\Xml\Writer::endElement` | 1087.1 | 5347.7 | 279.046 |  | flat, flat | 06dd62dd3f32 | 79a70e59fcf8066461e4ce0048aebaa3 |
+| `Core\Xml\Writer::endDocument` | 0.0 | 832.4 | 0.000 | -100.0% | flat, flat | ecc7e118b919 | da1377bfb148e0d7944efea41281259c |
+| `Core\Xml\Writer::endElement` | 1905.1 | 4923.4 | 503.476 | +75.2% ~ | flat, flat | ecc7e118b919 | da1377bfb148e0d7944efea41281259c |
 | `Core\Xml\Writer::instruction` | 0.0 | 757.4 | 0.000 |  | flat, flat | 374de41b7aef | 9c3236f07270d6ed054931bc5308c73f |
-| `Core\Xml\Writer::startDocument` | 1916.0 | 7719.5 | 491.816 |  | flat | 06dd62dd3f32 | 79a70e59fcf8066461e4ce0048aebaa3 |
-| `Core\Xml\Writer::startElement` | 5142.6 | 9678.1 | 1320.031 | -87.3% ~ | unclear, flat | 06dd62dd3f32 | 79a70e59fcf8066461e4ce0048aebaa3 |
-| `Core\Xml\Writer::writeAttribute` | 7421.1 | 8136.3 | 1904.896 |  | unclear, flat | 06dd62dd3f32 | 79a70e59fcf8066461e4ce0048aebaa3 |
-| `Core\Xml\Writer::writeCdata` | 385.5 | 788.3 | 98.965 |  | flat, flat | 06dd62dd3f32 | 79a70e59fcf8066461e4ce0048aebaa3 |
-| `Core\Xml\Writer::writeComment` | 0.0 | 4018.0 | 0.000 |  | flat, flat | 06dd62dd3f32 | 79a70e59fcf8066461e4ce0048aebaa3 |
-| `Core\Xml\Writer::writeDoctype` | 1176.6 | 12096.9 | 302.008 |  | flat, flat | 06dd62dd3f32 | 79a70e59fcf8066461e4ce0048aebaa3 |
-| `Core\Xml\Writer::writeInstruction` | 472.9 | 8723.2 | 121.375 |  | flat, flat | 06dd62dd3f32 | 79a70e59fcf8066461e4ce0048aebaa3 |
-| `Core\Xml\Writer::writeText` | 0.0 | 481.6 | 0.000 |  | skipped, flat | 06dd62dd3f32 | 79a70e59fcf8066461e4ce0048aebaa3 |
-| `Core\Zip::entries` | 108428.9 | 132537.5 | 14750.928 | +117.1% | flat, flat | 374de41b7aef | b1a99ea6bfdb7f4e347bef2a828d8109 |
-| `Core\Zip::extract` | 2416210.9 | 2684355.9 | 328707.113 | +37.3% | flat, flat | 374de41b7aef | b1a99ea6bfdb7f4e347bef2a828d8109 |
-| `Core\Zip::read` | 30162.9 | 35835.9 | 4103.432 | +151.0% | flat, flat | 374de41b7aef | b1a99ea6bfdb7f4e347bef2a828d8109 |
+| `Core\Xml\Writer::startDocument` | 0.0 | 675.4 | 0.000 | -100.0% | flat | ecc7e118b919 | da1377bfb148e0d7944efea41281259c |
+| `Core\Xml\Writer::startElement` | 0.0 | 179.3 | 0.000 | -100.0% | unclear, flat | ecc7e118b919 | da1377bfb148e0d7944efea41281259c |
+| `Core\Xml\Writer::writeAttribute` | 3150.4 | 7578.5 | 832.589 | -57.5% ~ | unclear, flat | ecc7e118b919 | da1377bfb148e0d7944efea41281259c |
+| `Core\Xml\Writer::writeCdata` | 2090.2 | 2962.5 | 552.409 | +442.1% | flat, flat | ecc7e118b919 | da1377bfb148e0d7944efea41281259c |
+| `Core\Xml\Writer::writeComment` | 0.0 | 943.4 | 0.000 |  | flat, flat | ecc7e118b919 | da1377bfb148e0d7944efea41281259c |
+| `Core\Xml\Writer::writeDoctype` | 0.0 | 2011.3 | 0.000 | -100.0% | flat, flat | ecc7e118b919 | da1377bfb148e0d7944efea41281259c |
+| `Core\Xml\Writer::writeInstruction` | 790.2 | 2009.4 | 208.844 | +67.1% ~ | flat, flat | ecc7e118b919 | da1377bfb148e0d7944efea41281259c |
+| `Core\Xml\Writer::writeText` | 1.0 | 307.1 | 0.271 |  | skipped, flat | ecc7e118b919 | da1377bfb148e0d7944efea41281259c |
+| `Core\Zip::createForDownload` | 76646.9 | 120321.9 | 20947.206 |  | flat | 21b9004bcd9f |  |
+| `Core\Zip::createForFile` | 484994.1 | 501054.7 | 156047.021 |  | flat, flat | 21b9004bcd9f |  |
+| `Core\Zip::entries` | 51874.2 | 60614.8 | 13709.375 | -52.2% | flat, flat | ecc7e118b919 | fefe95d0954eaedd05a88c0b345a7f0c |
+| `Core\Zip::extract` | 1321805.9 | 1364634.0 | 162618.750 | +34.4% | flat, flat | 7468a3794de7 |  |
+| `Core\Zip::read` | 20552.3 | 24927.7 | 5431.596 | -31.9% | flat, flat | ecc7e118b919 | fefe95d0954eaedd05a88c0b345a7f0c |
+| `Core\Zip::stream` | 21715.6 | 24837.1 | 5915.936 | +34.3% | flat, flat | 7468a3794de7 |  |
+| `Core\Zip\Writer::add` | 29316.8 | 38212.1 | 9060.979 |  | flat, flat | 21b9004bcd9f |  |
+| `Core\Zip\Writer::finish` | 474217.2 | 561553.1 | 78983.542 |  | flat, flat | 21b9004bcd9f |  |
 | `Novis\Image\Barcode::render` | 7983118.4 | 8030926.6 | 1960562.977 |  | unclear | c283504a5d22 |  |
 | `Novis\Image\Barcode::svg` | 7952953.9 | 7979355.5 | 1953154.931 |  | flat | c283504a5d22 |  |
 | `Novis\Image\Codec::info` | 251339.1 | 532615.6 | 38301.328 |  | unclear | 25c4779f7055 |  |
@@ -3869,43 +4063,46 @@ a person with a profiler looks first; it is not a verdict.
 | `Novis\Spreadsheet\Workbook::fromRows` | 2679340.6 | 2767650.0 | 731071.536 |  | flat, flat | 00fb51fccdd9 |  |
 | `Novis\Spreadsheet\Workbook::sheet` | 0.0 | 0.0 | 0.000 |  | unclear | ae24fcfb94a2 |  |
 | `lang:attributes/an-attribute-is-an-anonymous-object-attached-to-a-declaration` | 27469.9 | 62266.0 | 3178.819 | +860.7% | flat | 2c26e6f4df83 | 2a675d2d211d3f5ac494da900ce9804b |
-| `lang:attributes/an-attribute-is-declared-with-the-places-it-may-be-used` | 6956.6 | 11613.7 | 1812.758 | -98.7% | flat | fa79e401a15b | 16f143ad864aaaf9b31b730455198c00 |
-| `lang:attributes/core-command-and-core-option-the-command-table` | 15012.5 | 17462.1 | 3911.950 | -78.0% | flat | fa79e401a15b | 16f143ad864aaaf9b31b730455198c00 |
-| `lang:attributes/core-json-derive-and-core-json-field-a-class-with-a-json-codec` | 13721.1 | 28431.2 | 3575.436 | +176.4% | flat, flat | fa79e401a15b | 16f143ad864aaaf9b31b730455198c00 |
+| `lang:attributes/an-attribute-is-declared-with-the-places-it-may-be-used` | 5967.6 | 10825.0 | 1714.575 |  | flat | 7ec33c138d66 | a2c9dc7a0b15d2ab77b4a93a7090136c |
+| `lang:attributes/core-command-and-core-option-the-command-table` | 7047.3 | 9780.1 | 2024.785 |  | flat | 7ec33c138d66 | a2c9dc7a0b15d2ab77b4a93a7090136c |
+| `lang:attributes/core-json-derive-and-core-json-field-a-class-with-a-json-codec` | 8433.2 | 9093.8 | 2422.986 | -97.7% | flat, flat | 7ec33c138d66 | a2c9dc7a0b15d2ab77b4a93a7090136c |
+| `lang:attributes/core-program-classes-t-every-class-that-matches-a-query` | 9892.2 | 13289.1 | 2842.174 | -91.7% | flat | 7ec33c138d66 | a2c9dc7a0b15d2ab77b4a93a7090136c |
 | `lang:attributes/core-program-implementing-i-every-class-implementing-an-interface` | 239.2 | 295.3 | 82.314 | +29.8% |  | d50aaafc6446 | 209f3661b6bd511e8746fac4cd47e8b8 |
-| `lang:attributes/core-program-implementing-i-every-class-that-is-an-i` | 22803.5 | 1013577.3 | 5942.130 |  | flat, unclear | fa79e401a15b | 16f143ad864aaaf9b31b730455198c00 |
-| `lang:attributes/core-program-implementingwith-i-t-member-every-implementor-with-one-attribute` | 17895.7 | 18312.9 | 4663.254 |  | flat, unclear | fa79e401a15b | 16f143ad864aaaf9b31b730455198c00 |
-| `lang:attributes/core-route-and-core-access-the-route-table` | 13417.2 | 19843.0 | 3496.244 |  | flat, flat | fa79e401a15b | 16f143ad864aaaf9b31b730455198c00 |
-| `lang:attributes/core-router-target-and-core-router-params-a-method-that-takes-a-route` | 22188.3 | 29613.7 | 5781.812 |  | flat | fa79e401a15b | 16f143ad864aaaf9b31b730455198c00 |
-| `lang:attributes/reading-attributes-back-core-attributes-get-and-all` | 21143.4 | 23881.2 | 5509.526 |  | flat | fa79e401a15b | 16f143ad864aaaf9b31b730455198c00 |
-| `lang:classes/comparable` | 2363.1 | 2861.5 | 495.401 | +1.7% ~ | flat | 763658d5f7fe | fc90c1b6ed84a1e951d70e07490b6c99 |
-| `lang:classes/constants-and-class` | 11736.7 | 14416.8 | 2460.502 | +137.2% | flat | 763658d5f7fe | fc90c1b6ed84a1e951d70e07490b6c99 |
-| `lang:classes/covariant` | 411.6 | 665.8 | 86.293 | -48.3% ~ | flat | 763658d5f7fe | fc90c1b6ed84a1e951d70e07490b6c99 |
-| `lang:classes/declaring-a-class` | 8484.8 | 15223.4 | 1778.758 | -14.4% ~ | flat | 763658d5f7fe | fc90c1b6ed84a1e951d70e07490b6c99 |
-| `lang:classes/extend-blocks` | 1568.3 | 2904.7 | 328.773 | -92.8% | flat | 763658d5f7fe | fc90c1b6ed84a1e951d70e07490b6c99 |
-| `lang:classes/inheritance` | 383.2 | 1135.9 | 80.325 | -93.7% ~ | flat | 763658d5f7fe | fc90c1b6ed84a1e951d70e07490b6c99 |
-| `lang:classes/interfaces` | 4055.5 | 8817.6 | 850.194 | -91.8% ~ | flat | 763658d5f7fe | fc90c1b6ed84a1e951d70e07490b6c99 |
-| `lang:classes/lateinit` | 458.6 | 747.6 | 96.140 | +255.1% | flat | 763658d5f7fe | fc90c1b6ed84a1e951d70e07490b6c99 |
-| `lang:classes/methods-self-static-and-parent` | 4861.7 | 9797.3 | 1019.218 | -3.4% ~ | flat | 763658d5f7fe | fc90c1b6ed84a1e951d70e07490b6c99 |
-| `lang:classes/nullable-objects-and` | 1055.5 | 3202.1 | 221.270 | +304.2% | flat | 763658d5f7fe | fc90c1b6ed84a1e951d70e07490b6c99 |
-| `lang:classes/object-the-top-of-every-class-type` | 468.4 | 1090.7 | 98.187 | -25.5% ~ | flat | 763658d5f7fe | fc90c1b6ed84a1e951d70e07490b6c99 |
-| `lang:classes/objects-are-handles` | 350.4 | 2064.6 | 73.457 | -4.5% ~ | flat | 763658d5f7fe | fc90c1b6ed84a1e951d70e07490b6c99 |
-| `lang:classes/parses` | 4153.9 | 11924.6 | 870.831 | -76.3% ~ | flat | 763658d5f7fe | fc90c1b6ed84a1e951d70e07490b6c99 |
-| `lang:classes/properties` | 214.4 | 2272.3 | 44.938 | -51.4% ~ | flat | 763658d5f7fe | fc90c1b6ed84a1e951d70e07490b6c99 |
-| `lang:classes/property-hooks` | 305.5 | 390.7 | 64.049 | -2.9% ~ | flat | 763658d5f7fe | fc90c1b6ed84a1e951d70e07490b6c99 |
-| `lang:classes/propertyguard` | 74.1 | 578.4 | 15.539 | -72.7% ~ | flat | 763658d5f7fe | fc90c1b6ed84a1e951d70e07490b6c99 |
-| `lang:classes/propertyobserver` | 328.3 | 1208.0 | 68.829 | -41.0% ~ | flat | 763658d5f7fe | fc90c1b6ed84a1e951d70e07490b6c99 |
-| `lang:classes/revocable-objects` | 2192.3 | 3355.2 | 459.604 | +45.5% ~ | flat, flat | 763658d5f7fe | fc90c1b6ed84a1e951d70e07490b6c99 |
-| `lang:classes/stringable` | 4862.9 | 8560.2 | 1019.463 | -59.5% ~ | flat | 763658d5f7fe | fc90c1b6ed84a1e951d70e07490b6c99 |
-| `lang:concurrency/a-child-s-failure-is-a-value` | 42928.5 | 46491.0 | 20333.704 | -98.9% | flat | 0e3c009d0a94 | e33f800d7b057a261099eed268711ddb |
-| `lang:concurrency/a-child-s-throw` | 10080.1 | 12375.8 | 4774.573 | -99.9% | flat | 0e3c009d0a94 | e33f800d7b057a261099eed268711ddb |
-| `lang:concurrency/a-child-shares-nothing` | 44482.8 | 51506.6 | 21069.918 | -98.9% | flat | 0e3c009d0a94 | e33f800d7b057a261099eed268711ddb |
-| `lang:concurrency/core-task-all-a-fixed-set-of-tasks` | 16687.9 | 30470.3 | 7904.458 | -99.8% | flat | 0e3c009d0a94 | e33f800d7b057a261099eed268711ddb |
-| `lang:concurrency/core-task-channel-t-a-bounded-queue-between-tasks` | 18934.0 | 21135.2 | 8968.352 | -99.8% | flat | 0e3c009d0a94 | e33f800d7b057a261099eed268711ddb |
-| `lang:concurrency/core-task-map-one-task-per-element` | 8782.0 | 10577.7 | 4159.734 | -99.9% | flat, flat | 0e3c009d0a94 | e33f800d7b057a261099eed268711ddb |
-| `lang:concurrency/isolates-spawn-script-and-await` | 36155.1 | 41412.3 | 17125.369 | -99.1% | flat | 0e3c009d0a94 | e33f800d7b057a261099eed268711ddb |
-| `lang:concurrency/limit-and-deadline` | 17342.6 | 37459.4 | 8214.559 | -99.8% ~ | flat | 0e3c009d0a94 | e33f800d7b057a261099eed268711ddb |
-| `lang:concurrency/no-colouring-i-o-just-waits` | 0.0 | 0.0 | 0.000 | -100.0% | unclear | 0e3c009d0a94 | e33f800d7b057a261099eed268711ddb |
+| `lang:attributes/core-program-implementing-i-every-class-that-is-an-i` | 10870.3 | 19265.6 | 3236.271 |  | flat, unclear | d09eb2a29221 | 91b6999ca71ced4879571545bf78e454 |
+| `lang:attributes/core-program-implementingwith-i-t-member-every-implementor-with-one-attribute` | 12336.7 | 13757.8 | 3439.526 |  | flat, flat | b5972d144b57 | 91b6999ca71ced4879571545bf78e454 |
+| `lang:attributes/core-route-and-core-access-the-route-table` | 5686.3 | 8979.7 | 1633.768 | -99.4% | flat, flat | 7ec33c138d66 | a2c9dc7a0b15d2ab77b4a93a7090136c |
+| `lang:attributes/core-route-moved-an-old-path-that-redirects` | 4158.9 | 5085.9 | 1194.900 | -78.7% | flat, flat | 7ec33c138d66 | a2c9dc7a0b15d2ab77b4a93a7090136c |
+| `lang:attributes/core-router-target-and-core-router-params-a-method-that-takes-a-route` | 12855.9 | 15848.8 | 3693.682 | -96.7% | flat | 7ec33c138d66 | a2c9dc7a0b15d2ab77b4a93a7090136c |
+| `lang:attributes/reading-attributes-back-core-attributes-get-and-all` | 21000.8 | 25776.2 | 6033.840 |  | flat | 7ec33c138d66 | a2c9dc7a0b15d2ab77b4a93a7090136c |
+| `lang:classes/comparable` | 1841.0 | 2380.6 | 425.555 | -20.5% ~ | flat | 7ec35fb928e0 | dfe25a965b4f012ef0b07e3f21decfa0 |
+| `lang:classes/constants-and-class` | 3155.6 | 3981.8 | 729.417 | +50.2% | flat | 7ec35fb928e0 | dfe25a965b4f012ef0b07e3f21decfa0 |
+| `lang:classes/covariant` | 189.3 | 742.8 | 43.759 | -71.9% ~ | flat | 7ec35fb928e0 | dfe25a965b4f012ef0b07e3f21decfa0 |
+| `lang:classes/declaring-a-class` | 8134.8 | 21594.9 | 1880.371 | +45.2% ~ | flat | 7ec35fb928e0 | dfe25a965b4f012ef0b07e3f21decfa0 |
+| `lang:classes/extend-blocks` | 4607.1 | 7220.2 | 1064.949 | -5.8% ~ | flat | 7ec35fb928e0 | dfe25a965b4f012ef0b07e3f21decfa0 |
+| `lang:classes/inheritance` | 476.6 | 768.9 | 110.170 | +35.6% ~ | flat | 7ec35fb928e0 | dfe25a965b4f012ef0b07e3f21decfa0 |
+| `lang:classes/interfaces` | 9686.7 | 15253.9 | 2239.108 | -10.5% ~ | flat | 7ec35fb928e0 | dfe25a965b4f012ef0b07e3f21decfa0 |
+| `lang:classes/lateinit` | 1152.8 | 1356.5 | 266.469 | +62.8% | flat | 7ec35fb928e0 | dfe25a965b4f012ef0b07e3f21decfa0 |
+| `lang:classes/methods-self-static-and-parent` | 11790.2 | 26228.9 | 2725.341 | -18.3% ~ | flat | 7ec35fb928e0 | dfe25a965b4f012ef0b07e3f21decfa0 |
+| `lang:classes/nullable-objects-and` | 2293.9 | 3769.0 | 530.251 | -43.3% ~ | flat | 7ec35fb928e0 | dfe25a965b4f012ef0b07e3f21decfa0 |
+| `lang:classes/object-the-top-of-every-class-type` | 1134.8 | 2312.7 | 262.304 | -25.1% ~ | flat | 7ec35fb928e0 | dfe25a965b4f012ef0b07e3f21decfa0 |
+| `lang:classes/objects-are-handles` | 902.7 | 3580.9 | 208.669 | -70.0% ~ | flat | 7ec35fb928e0 | dfe25a965b4f012ef0b07e3f21decfa0 |
+| `lang:classes/parses` | 11257.0 | 15717.2 | 2602.090 | -10.7% ~ | flat | 7ec35fb928e0 | dfe25a965b4f012ef0b07e3f21decfa0 |
+| `lang:classes/properties` | 2122.7 | 2921.3 | 490.657 | +232.0% | flat | 7ec35fb928e0 | dfe25a965b4f012ef0b07e3f21decfa0 |
+| `lang:classes/property-hooks` | 556.2 | 869.0 | 128.556 | +13.5% ~ | flat | 7ec35fb928e0 | dfe25a965b4f012ef0b07e3f21decfa0 |
+| `lang:classes/propertychangeobserver` | 751.4 | 1470.4 | 173.680 | +212.9% | flat | 7ec35fb928e0 | dfe25a965b4f012ef0b07e3f21decfa0 |
+| `lang:classes/propertyguard` | 849.0 | 1278.8 | 196.254 | -6.1% ~ | flat | 7ec35fb928e0 | dfe25a965b4f012ef0b07e3f21decfa0 |
+| `lang:classes/propertyobserver` | 972.4 | 1242.5 | 224.775 | -18.8% ~ | flat | 7ec35fb928e0 | dfe25a965b4f012ef0b07e3f21decfa0 |
+| `lang:classes/revocable-objects` | 2876.7 | 3355.2 | 664.958 | +18.9% | flat, flat | 7ec35fb928e0 | dfe25a965b4f012ef0b07e3f21decfa0 |
+| `lang:classes/stringable` | 9832.4 | 13057.0 | 2272.788 | -8.7% ~ | flat | 7ec35fb928e0 | dfe25a965b4f012ef0b07e3f21decfa0 |
+| `lang:concurrency/a-child-s-failure-is-a-value` | 42880.3 | 44693.4 | 16863.076 | -0.1% ~ | flat | b29652d663d0 | d1b14aa9bf1f17158eb9921fbbfde083 |
+| `lang:concurrency/a-child-s-throw` | 5391.0 | 9165.6 | 2120.068 | -46.5% ~ | flat | b29652d663d0 | d1b14aa9bf1f17158eb9921fbbfde083 |
+| `lang:concurrency/a-child-shares-nothing` | 40751.8 | 42933.8 | 16026.017 | -8.4% | flat | b29652d663d0 | d1b14aa9bf1f17158eb9921fbbfde083 |
+| `lang:concurrency/core-task-all-a-fixed-set-of-tasks` | 5401.2 | 9931.2 | 2124.062 | -67.6% ~ | flat | b29652d663d0 | d1b14aa9bf1f17158eb9921fbbfde083 |
+| `lang:concurrency/core-task-channel-t-a-bounded-queue-between-tasks` | 5094.9 | 10430.5 | 2003.627 | -73.1% ~ | flat | b29652d663d0 | d1b14aa9bf1f17158eb9921fbbfde083 |
+| `lang:concurrency/core-task-map-one-task-per-element` | 3593.4 | 5913.7 | 1413.123 | -59.1% ~ | flat, flat | b29652d663d0 | d1b14aa9bf1f17158eb9921fbbfde083 |
+| `lang:concurrency/isolates-spawn-script-and-await` | 38302.0 | 42078.9 | 15062.608 | +5.9% ~ | flat | b29652d663d0 | d1b14aa9bf1f17158eb9921fbbfde083 |
+| `lang:concurrency/limit-and-deadline` | 5433.2 | 8134.0 | 2136.659 | -68.7% | flat | b29652d663d0 | d1b14aa9bf1f17158eb9921fbbfde083 |
+| `lang:concurrency/no-colouring-i-o-just-waits` | 95753.1 | 119814.1 | 37655.829 |  | unclear | b29652d663d0 | d1b14aa9bf1f17158eb9921fbbfde083 |
 | `lang:enums/a-case-is-its-integer` | 0.0 | 266.4 | 0.000 | -100.0% | flat | d5942d10846b | 7680f3b4f21e4b005eabdc310da83c4c |
 | `lang:enums/a-union-of-cases-is-a-narrower-type` | 1438.4 | 5507.2 | 426.559 | +5.4% ~ | flat | d5942d10846b | 7680f3b4f21e4b005eabdc310da83c4c |
 | `lang:enums/an-enum-as-a-type` | 0.0 | 4327.7 | 0.000 | -100.0% | flat | d5942d10846b | 7680f3b4f21e4b005eabdc310da83c4c |
@@ -3949,58 +4146,58 @@ a person with a profiler looks first; it is not a verdict.
 | `lang:iteration/materialising-a-sequence-core-arr-from` | 13166.8 | 14659.8 | 3419.814 |  | flat, flat | 73151dc1b83c | 0d614752b349eca9af1a4ba3cd719f42 |
 | `lang:iteration/the-two-interfaces` | 12871.5 | 14559.4 | 3343.112 |  | flat, flat | 73151dc1b83c | 0d614752b349eca9af1a4ba3cd719f42 |
 | `lang:iteration/what-foreach-walks` | 2898.4 | 3791.0 | 752.812 |  | flat, flat | 73151dc1b83c | 0d614752b349eca9af1a4ba3cd719f42 |
-| `lang:programs/a-complete-program-annotated` | 9761.3 | 10712.5 | 2831.258 | -35.6% | flat, flat | 2372a86021c8 | c7abe976d54f30718f2e88cce1f88d8d |
-| `lang:programs/a-program-is-a-file-of-top-level-statements` | 3.3 | 3.5 | 0.930 | -6.4% ~ | skipped | 2372a86021c8 | c7abe976d54f30718f2e88cce1f88d8d |
-| `lang:programs/autoload-find-a-class-by-its-namespace` | 786.9 | 892.7 | 206.735 | -12.5% ~ | flat | 2372a86021c8 | c7abe976d54f30718f2e88cce1f88d8d |
-| `lang:programs/code-mode-and-html-mode` | 34.3 | 36.3 | 9.630 | -20.7% | skipped | 2372a86021c8 | c7abe976d54f30718f2e88cce1f88d8d |
-| `lang:programs/comments` | 3.3 | 3.3 | 0.906 | -1.6% | skipped | 2372a86021c8 | c7abe976d54f30718f2e88cce1f88d8d |
-| `lang:programs/doc-comments` | 3.0 | 3.1 | 0.852 | -0.1% ~ | skipped | 2372a86021c8 | c7abe976d54f30718f2e88cce1f88d8d |
-| `lang:programs/file-paths-a-relative-path-starts-at-the-folder-of-its-file` | 73622.7 | 75677.0 | 20128.954 | -2.6% ~ | flat | 2372a86021c8 | c7abe976d54f30718f2e88cce1f88d8d |
-| `lang:programs/names-and-casing` | 2.9 | 3.1 | 0.866 | -6.8% | skipped | 2372a86021c8 | c7abe976d54f30718f2e88cce1f88d8d |
-| `lang:programs/namespaces-and-use` | 1188.3 | 1974.6 | 460.137 | +20.8% ~ | flat | 2372a86021c8 | c7abe976d54f30718f2e88cce1f88d8d |
-| `lang:programs/require-run-another-file-in-this-frame` | 422.6 | 768.4 | 128.198 | -52.6% ~ | flat | 2372a86021c8 | c7abe976d54f30718f2e88cce1f88d8d |
-| `lang:statements/break-and-continue` | 45.4 | 46.6 | 11.803 | +960.0% | skipped, flat | 73151dc1b83c | 86d137c40e5c048c122fdda921bff7da |
-| `lang:statements/catch-as-an-expression` | 138.3 | 139.4 | 35.914 | +66.3% | skipped | 73151dc1b83c | 86d137c40e5c048c122fdda921bff7da |
-| `lang:statements/echo-print-unset-exit-yield` | 4251.4 | 4674.0 | 1104.208 |  | flat | 73151dc1b83c | 86d137c40e5c048c122fdda921bff7da |
-| `lang:statements/expression-statements-blocks-and-declarations` | 7553.9 | 11022.7 | 1961.977 |  | flat | 73151dc1b83c | 86d137c40e5c048c122fdda921bff7da |
-| `lang:statements/for` | 8143.0 | 9205.1 | 2114.974 |  | flat | 73151dc1b83c | 86d137c40e5c048c122fdda921bff7da |
-| `lang:statements/foreach` | 10.0 | 11.3 | 2.606 |  | skipped, flat | 73151dc1b83c | 86d137c40e5c048c122fdda921bff7da |
-| `lang:statements/if-elseif-else` | 847.6 | 1400.5 | 220.149 |  | flat | 73151dc1b83c | 86d137c40e5c048c122fdda921bff7da |
-| `lang:statements/return` | 4526.8 | 5614.8 | 1175.736 |  | flat | 73151dc1b83c | 86d137c40e5c048c122fdda921bff7da |
-| `lang:statements/statement-forms-that-do-not-parse` | 909.6 | 1145.9 | 236.256 |  | flat, flat | 73151dc1b83c | 86d137c40e5c048c122fdda921bff7da |
-| `lang:statements/switch` | 4828.3 | 8247.1 | 1254.060 |  | flat | 73151dc1b83c | 86d137c40e5c048c122fdda921bff7da |
-| `lang:statements/while-and-do-while` | 8791.8 | 12216.0 | 2283.495 |  | flat | 73151dc1b83c | 86d137c40e5c048c122fdda921bff7da |
-| `lang:testing/a-test-is-a-method-marked-test` | 0.0 | 762.5 | 0.000 | -100.0% | flat | 0e987b839c1e | 922547e0a34e8602f00edc1bd35d45b6 |
-| `lang:testing/assertions` | 11089.1 | 18187.5 | 3035.064 | -53.8% ~ | unclear | 0e987b839c1e | 922547e0a34e8602f00edc1bd35d45b6 |
-| `lang:testing/bench-and-nvs-test-bench` | 5494.9 | 20632.8 | 1503.954 | -93.0% ~ | flat | 0e987b839c1e | 922547e0a34e8602f00edc1bd35d45b6 |
-| `lang:testing/core-test-fixture-built-once-injected-by-type` | 728.8 | 2687.0 | 199.474 | -91.2% ~ | flat | 0e987b839c1e | 922547e0a34e8602f00edc1bd35d45b6 |
-| `lang:testing/core-test-property-generated-inputs` | 1711.2 | 2488.9 | 468.362 | -23.5% ~ | flat | 0e987b839c1e | 922547e0a34e8602f00edc1bd35d45b6 |
-| `lang:testing/core-test-testwith-data-rows` | 831.3 | 1944.6 | 227.539 | -7.8% ~ | flat | 0e987b839c1e | 922547e0a34e8602f00edc1bd35d45b6 |
-| `lang:testing/every-test-is-its-own-isolate-and-the-constructor-is-setup` | 7544.5 | 8871.5 | 2064.930 | +290.4% | flat | 0e987b839c1e | 922547e0a34e8602f00edc1bd35d45b6 |
-| `lang:testing/hooks-beforeclass-afterclass-and-aftereachtest` | 974.6 | 1413.4 | 266.749 | -74.4% | flat | 0e987b839c1e | 922547e0a34e8602f00edc1bd35d45b6 |
-| `lang:testing/running-tests-nvs-test` | 7859.4 | 11550.8 | 2151.102 | -87.2% | flat | 0e987b839c1e | 922547e0a34e8602f00edc1bd35d45b6 |
-| `lang:testing/test-options` | 1164.5 | 1821.3 | 318.723 | -88.9% | flat | 0e987b839c1e | 922547e0a34e8602f00edc1bd35d45b6 |
-| `lang:testing/testonly-code-that-only-tests-can-use` | 1095.9 | 2487.5 | 299.946 | -66.3% ~ | flat | 0e987b839c1e | 922547e0a34e8602f00edc1bd35d45b6 |
-| `lang:types/a-member-every-class-of-a-union-declares` | 2323.6 | 4317.2 | 487.130 | +652.3% | flat | 763658d5f7fe | d69fad367d36022cdb3c0837753b685f |
-| `lang:types/array-t` | 691.8 | 954.3 | 145.040 |  | flat | 763658d5f7fe | d69fad367d36022cdb3c0837753b685f |
-| `lang:types/callable-classes-object-shapes` | 960.5 | 2125.0 | 201.370 |  | flat | 763658d5f7fe | d69fad367d36022cdb3c0837753b685f |
-| `lang:types/every-binding-has-a-type` | 2003.1 | 6463.7 | 419.938 | -6.0% ~ | flat | 763658d5f7fe | d69fad367d36022cdb3c0837753b685f |
-| `lang:types/mixed` | 322.9 | 1313.0 | 67.683 |  | flat | 763658d5f7fe | d69fad367d36022cdb3c0837753b685f |
-| `lang:types/narrowing` | 6332.8 | 13622.7 | 1327.620 |  | flat | 763658d5f7fe | d69fad367d36022cdb3c0837753b685f |
-| `lang:types/nullable-union-single-value-and-enum-case-types` | 1535.1 | 2787.5 | 321.812 | +212.3% | flat | 763658d5f7fe | d69fad367d36022cdb3c0837753b685f |
-| `lang:types/numbers-bool-int-uint-float-decimal` | 523.0 | 730.3 | 109.642 | +278.2% | flat | 763658d5f7fe | d69fad367d36022cdb3c0837753b685f |
-| `lang:types/parameters` | 0.0 | 2978.1 | 0.000 |  | flat | 763658d5f7fe | d69fad367d36022cdb3c0837753b685f |
-| `lang:types/properties-and-constants` | 126.4 | 425.2 | 26.507 |  | flat | 763658d5f7fe | d69fad367d36022cdb3c0837753b685f |
-| `lang:types/property-keys` | 2520.1 | 3511.5 | 528.321 |  | flat | 763658d5f7fe | d69fad367d36022cdb3c0837753b685f |
-| `lang:types/property-paths` | 4327.7 | 8252.9 | 907.272 | +145.3% | flat, flat | 763658d5f7fe | d69fad367d36022cdb3c0837753b685f |
-| `lang:types/qualifiers-tainted-and-secret` | 4509.4 | 6577.7 | 945.352 | +726.9% | flat, flat | 763658d5f7fe | d69fad367d36022cdb3c0837753b685f |
-| `lang:types/strings-with-holes` | 4377.7 | 5685.5 | 917.754 |  | flat, flat | 763658d5f7fe | d69fad367d36022cdb3c0837753b685f |
-| `lang:types/text-string-and-bytes` | 1250.0 | 2103.8 | 262.052 | +14.3% ~ | flat, flat | 763658d5f7fe | d69fad367d36022cdb3c0837753b685f |
-| `lang:types/the-conversion-operator-as` | 1878.5 | 2586.1 | 393.815 | +562.2% | flat | 763658d5f7fe | d69fad367d36022cdb3c0837753b685f |
-| `lang:types/truthiness` | 1395.7 | 2473.9 | 292.597 |  | flat | 763658d5f7fe | d69fad367d36022cdb3c0837753b685f |
-| `lang:types/type-aliases` | 456.2 | 806.6 | 95.649 |  | flat | 763658d5f7fe | d69fad367d36022cdb3c0837753b685f |
-| `lang:types/values-written-in-the-code` | 5628.9 | 8858.6 | 1180.052 | +821.9% | flat | 763658d5f7fe | d69fad367d36022cdb3c0837753b685f |
-| `lang:types/void-never-self-static` | 9390.2 | 13207.4 | 1968.582 | +83.2% | flat, flat | 763658d5f7fe | d69fad367d36022cdb3c0837753b685f |
-| `lang:types/what-does-not-exist` | 6991.8 | 8433.2 | 1465.770 | +150.7% | flat, flat | 763658d5f7fe | d69fad367d36022cdb3c0837753b685f |
-| `lang:types/widening-without-as` | 204.1 | 1205.2 | 42.788 | -88.0% ~ | flat | 763658d5f7fe | d69fad367d36022cdb3c0837753b685f |
+| `lang:programs/a-complete-program-annotated` | 9626.6 | 10270.7 | 2765.856 |  | flat, flat | 7ec33c138d66 | 85bc2b7aaedff1b7469d654086e8cd0d |
+| `lang:programs/a-program-is-a-file-of-top-level-statements` | 3.1 | 3.4 | 0.884 |  | skipped | 7ec33c138d66 | 85bc2b7aaedff1b7469d654086e8cd0d |
+| `lang:programs/autoload-find-a-class-by-its-namespace` | 792.2 | 1458.1 | 227.621 |  | flat, flat | 7ec33c138d66 | 85bc2b7aaedff1b7469d654086e8cd0d |
+| `lang:programs/code-mode-and-html-mode` | 39.9 | 51.8 | 11.456 |  | skipped | 7ec33c138d66 | 85bc2b7aaedff1b7469d654086e8cd0d |
+| `lang:programs/comments` | 4.0 | 4.7 | 1.143 |  | skipped | 7ec33c138d66 | 85bc2b7aaedff1b7469d654086e8cd0d |
+| `lang:programs/doc-comments` | 3.4 | 3.8 | 0.973 |  | skipped | 7ec33c138d66 | 85bc2b7aaedff1b7469d654086e8cd0d |
+| `lang:programs/file-paths-a-relative-path-starts-at-the-folder-of-its-file` | 80117.2 | 86661.7 | 23018.873 |  | flat | 7ec33c138d66 | 85bc2b7aaedff1b7469d654086e8cd0d |
+| `lang:programs/names-and-casing` | 2.9 | 3.2 | 0.832 |  | skipped | 7ec33c138d66 | 85bc2b7aaedff1b7469d654086e8cd0d |
+| `lang:programs/namespaces-and-use` | 1048.7 | 2093.2 | 301.316 |  | flat | 7ec33c138d66 | 85bc2b7aaedff1b7469d654086e8cd0d |
+| `lang:programs/require-run-another-file-in-this-frame` | 242.6 | 993.9 | 69.710 |  | flat | 7ec33c138d66 | 85bc2b7aaedff1b7469d654086e8cd0d |
+| `lang:statements/break-and-continue` | 40.5 | 47.1 | 12.024 | -11.0% ~ | skipped, flat | 48abae8069d8 | 067f3939669c1334f97e5c8e87493bef |
+| `lang:statements/catch-as-an-expression` | 259.6 | 279.1 | 77.158 | +87.7% | skipped | 48abae8069d8 | 067f3939669c1334f97e5c8e87493bef |
+| `lang:statements/echo-print-unset-exit-yield` | 27586.3 | 31502.9 | 8200.332 | +548.9% | flat | 48abae8069d8 | 067f3939669c1334f97e5c8e87493bef |
+| `lang:statements/expression-statements-blocks-and-declarations` | 41033.6 | 49032.8 | 12197.677 | +443.2% | flat | 48abae8069d8 | 067f3939669c1334f97e5c8e87493bef |
+| `lang:statements/for` | 99562.5 | 147259.0 | 29596.023 | +1122.7% | flat | 48abae8069d8 | 067f3939669c1334f97e5c8e87493bef |
+| `lang:statements/foreach` | 14.0 | 19.0 | 4.157 | +39.4% | skipped, flat | 48abae8069d8 | 067f3939669c1334f97e5c8e87493bef |
+| `lang:statements/if-elseif-else` | 6237.1 | 7965.1 | 1854.033 | +635.8% | flat | 48abae8069d8 | 067f3939669c1334f97e5c8e87493bef |
+| `lang:statements/return` | 1917.2 | 3750.2 | 569.905 | -57.6% ~ | flat | 48abae8069d8 | 067f3939669c1334f97e5c8e87493bef |
+| `lang:statements/statement-forms-that-do-not-parse` | 52.3 | 392.7 | 15.560 | -94.2% ~ | flat, flat | 48abae8069d8 | 067f3939669c1334f97e5c8e87493bef |
+| `lang:statements/switch` | 0.0 | 2126.0 | 0.000 | -100.0% | flat | 48abae8069d8 | 067f3939669c1334f97e5c8e87493bef |
+| `lang:statements/while-and-do-while` | 0.0 | 3800.0 | 0.000 | -100.0% | flat | 48abae8069d8 | 067f3939669c1334f97e5c8e87493bef |
+| `lang:testing/a-test-is-a-method-marked-test` | 1030.4 | 1246.4 | 238.184 | +82.0% | flat | 7ec35fb928e0 | b604ee81de6be329d26f30583895aa1f |
+| `lang:testing/assertions` | 2036.6 | 3929.7 | 538.363 | -67.0% ~ | flat | a1c90c937c6d | b604ee81de6be329d26f30583895aa1f |
+| `lang:testing/bench-and-nvs-test-bench` | 13853.9 | 16217.6 | 3202.364 | +128.3% | flat | 7ec35fb928e0 | b604ee81de6be329d26f30583895aa1f |
+| `lang:testing/core-test-fixture-built-once-injected-by-type` | 635.8 | 1325.6 | 146.965 | -96.7% ~ | flat | 7ec35fb928e0 | b604ee81de6be329d26f30583895aa1f |
+| `lang:testing/core-test-property-generated-inputs` | 1062.5 | 1568.5 | 245.588 | +14.6% ~ | flat | 7ec35fb928e0 | b604ee81de6be329d26f30583895aa1f |
+| `lang:testing/core-test-testwith-data-rows` | 739.9 | 922.9 | 171.028 | -67.2% | flat | 7ec35fb928e0 | b604ee81de6be329d26f30583895aa1f |
+| `lang:testing/every-test-is-its-own-isolate-and-the-constructor-is-setup` | 3829.3 | 9764.5 | 885.151 | -61.7% ~ | flat | 7ec35fb928e0 | b604ee81de6be329d26f30583895aa1f |
+| `lang:testing/hooks-beforeclass-afterclass-and-aftereachtest` | 876.7 | 1445.7 | 202.642 | -12.6% ~ | flat | 7ec35fb928e0 | b604ee81de6be329d26f30583895aa1f |
+| `lang:testing/running-tests-nvs-test` | 5352.7 | 13457.4 | 1237.297 | +47.1% ~ | flat | 7ec35fb928e0 | b604ee81de6be329d26f30583895aa1f |
+| `lang:testing/test-options` | 825.5 | 1348.4 | 190.814 | +28.5% ~ | flat | 7ec35fb928e0 | b604ee81de6be329d26f30583895aa1f |
+| `lang:testing/testonly-code-that-only-tests-can-use` | 1028.5 | 1431.0 | 237.733 | -31.1% ~ | flat | 7ec35fb928e0 | b604ee81de6be329d26f30583895aa1f |
+| `lang:types/a-member-every-class-of-a-union-declares` | 1508.3 | 1960.2 | 348.647 | -39.2% | flat | 7ec35fb928e0 | 44672ec928246175cb0fa2aa1aed6116 |
+| `lang:types/array-t` | 863.2 | 1202.0 | 199.527 | +112.8% | flat | 7ec35fb928e0 | 44672ec928246175cb0fa2aa1aed6116 |
+| `lang:types/callable-classes-object-shapes` | 7522.3 | 9141.4 | 1738.790 | -10.4% ~ | flat | 7ec35fb928e0 | 44672ec928246175cb0fa2aa1aed6116 |
+| `lang:types/every-binding-has-a-type` | 8714.8 | 11377.3 | 2014.457 | +167.8% | flat | 7ec35fb928e0 | 44672ec928246175cb0fa2aa1aed6116 |
+| `lang:types/mixed` | 1500.8 | 1906.0 | 346.909 | +168.9% | flat | 7ec35fb928e0 | 44672ec928246175cb0fa2aa1aed6116 |
+| `lang:types/narrowing` | 7143.0 | 7482.0 | 1651.114 | +57.8% | flat | 7ec35fb928e0 | 44672ec928246175cb0fa2aa1aed6116 |
+| `lang:types/nullable-union-single-value-and-enum-case-types` | 1513.6 | 4050.0 | 349.866 | -48.3% ~ | flat | 7ec35fb928e0 | 44672ec928246175cb0fa2aa1aed6116 |
+| `lang:types/numbers-bool-int-uint-float-decimal` | 499.9 | 1136.2 | 115.543 | -4.9% ~ | flat | 7ec35fb928e0 | 44672ec928246175cb0fa2aa1aed6116 |
+| `lang:types/parameters` | 5398.4 | 7393.4 | 1247.862 | -17.6% ~ | flat | 7ec35fb928e0 | 44672ec928246175cb0fa2aa1aed6116 |
+| `lang:types/properties-and-constants` | 501.4 | 702.2 | 115.892 | +36.4% ~ | flat | 7ec35fb928e0 | 44672ec928246175cb0fa2aa1aed6116 |
+| `lang:types/property-keys` | 2269.5 | 4944.3 | 524.608 | -58.2% ~ | flat | 7ec35fb928e0 | 44672ec928246175cb0fa2aa1aed6116 |
+| `lang:types/property-paths` | 2819.5 | 6675.6 | 651.741 | -38.8% ~ | flat, flat | 7ec35fb928e0 | 44672ec928246175cb0fa2aa1aed6116 |
+| `lang:types/qualifiers-tainted-and-secret` | 5726.6 | 9795.7 | 1323.709 | -24.4% ~ | flat, flat | 7ec35fb928e0 | 44672ec928246175cb0fa2aa1aed6116 |
+| `lang:types/strings-with-holes` | 5337.1 | 7538.5 | 1233.686 | -9.2% ~ | flat, flat | 7ec35fb928e0 | 44672ec928246175cb0fa2aa1aed6116 |
+| `lang:types/text-string-and-bytes` | 3935.4 | 5010.4 | 909.688 | +46.6% | flat, flat | 7ec35fb928e0 | 44672ec928246175cb0fa2aa1aed6116 |
+| `lang:types/the-conversion-operator-as` | 2742.6 | 4496.1 | 633.953 | +306.1% | flat | 7ec35fb928e0 | 44672ec928246175cb0fa2aa1aed6116 |
+| `lang:types/truthiness` | 1057.5 | 3342.8 | 244.448 | -74.1% ~ | flat | 7ec35fb928e0 | 44672ec928246175cb0fa2aa1aed6116 |
+| `lang:types/type-aliases` | 787.7 | 1056.0 | 182.078 | +67.4% | flat | 7ec35fb928e0 | 44672ec928246175cb0fa2aa1aed6116 |
+| `lang:types/values-written-in-the-code` | 7923.8 | 9892.6 | 1831.612 | -3.0% ~ | flat | 7ec35fb928e0 | 44672ec928246175cb0fa2aa1aed6116 |
+| `lang:types/void-never-self-static` | 10443.4 | 15965.6 | 2414.008 | -17.7% ~ | flat, flat | 7ec35fb928e0 | 44672ec928246175cb0fa2aa1aed6116 |
+| `lang:types/what-does-not-exist` | 11155.5 | 16088.3 | 2578.613 | -42.3% ~ | flat, flat | 7ec35fb928e0 | 44672ec928246175cb0fa2aa1aed6116 |
+| `lang:types/widening-without-as` | 1577.5 | 5281.8 | 364.652 | +185.7% ~ | flat | 7ec35fb928e0 | 44672ec928246175cb0fa2aa1aed6116 |
 | `tools:cli/profiling` | 170.8 | 175.7 | 63.713 |  | flat | 31037f4101f1 | 5c2651441f8a9172aa8d2b9465bcfba2 |
