@@ -3993,7 +3993,7 @@
     "Core\\Xml\\Node::children": "72f67b82c0df3455"
   },
   "docs/examples/core/Xml-Node/find/about.md": {
-    "Core\\Xml\\Node::find": "b3c4d63e968f7c7d"
+    "Core\\Xml\\Node::find": "615b094912070793"
   },
   "docs/examples/core/Xml-Node/findAll/about.md": {
     "Core\\Xml\\Node::findAll": "dbb1d381792c2973"
@@ -4014,7 +4014,7 @@
     "Core\\Xml\\Node::text": "a08234e71bad4f8d"
   },
   "docs/examples/core/Xml-Node/textContent/about.md": {
-    "Core\\Xml\\Node::textContent": "5ce92492b0ac1e92"
+    "Core\\Xml\\Node::textContent": "478d0027ac495a62"
   },
   "docs/examples/core/Xml-Reader/depth/about.md": {
     "Core\\Xml\\Reader::depth": "dea96c9f8c064974"
@@ -5115,7 +5115,7 @@
     "tools:editor/nvs-dap": "4b30f2306df7e608"
   },
   "docs/examples/tools/editor/nvs-lsp/about.md": {
-    "tools:editor/nvs-lsp": "786febc6ecd2f58a"
+    "tools:editor/nvs-lsp": "bba3864d8a07f447"
   },
   "docs/examples/tools/editor/nvs-lsp-test/about.md": {
     "tools:editor/nvs-lsp-test": "df416dc062c9527f"
@@ -9596,7 +9596,7 @@
     "Core\\Xml\\Node::children": "9c3ae1c1609e7631"
   },
   "help:Core\\Xml\\Node::find": {
-    "Core\\Xml\\Node::find": "f236e88cfc994bb2"
+    "Core\\Xml\\Node::find": "7f08a2e66249130c"
   },
   "help:Core\\Xml\\Node::findAll": {
     "Core\\Xml\\Node::findAll": "21899b7c03093d0f"
@@ -9620,7 +9620,7 @@
     "Core\\Xml\\Node::text": "67035f27e5039454"
   },
   "help:Core\\Xml\\Node::textContent": {
-    "Core\\Xml\\Node::textContent": "5f11ef016fe3930e"
+    "Core\\Xml\\Node::textContent": "b47f98463fa8ae2c"
   },
   "help:Core\\Xml\\Reader::depth": {
     "Core\\Xml\\Reader::depth": "a1150bc94472a8b9"
@@ -10658,7 +10658,7 @@
     "tools:editor/nvs-dap": "b5dc0d14f31c3914"
   },
   "help:tools:editor/nvs-lsp": {
-    "tools:editor/nvs-lsp": "d5052fc087dbb75f"
+    "tools:editor/nvs-lsp": "8c8b29661a3021c3"
   },
   "help:tools:editor/nvs-lsp-test": {
     "tools:editor/nvs-lsp-test": "cdbb8253b23e08ce"
@@ -11185,7 +11185,7 @@
     "tools:editor/nvs-dap": "e7529dc767e5836e"
   },
   "tools/editor/index.mdx": {
-    "tools:editor/nvs-lsp": "b93d0f19e3f76b53",
+    "tools:editor/nvs-lsp": "263b6dc4d7769069",
     "tools:editor/the-vs-code-extension": "a66b25df974397fe"
   },
   "tools/formatter/index.mdx": {

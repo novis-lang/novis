@@ -427,6 +427,9 @@ queue's crew and the exporters' watch on the core that ticks still look for a re
   when the core is about to wait. Before it, the core frees every constant array set
   ([`classes/a-constant-value-is-folded-when-the-program-compiles`](classes.md#classes-a-constant-value-is-folded-when-the-program-compiles)) whose program version is
   unloaded and that no running request holds: one pass over the core's sets;
+- the lists `nvs serve`'s compile check keeps on its thread between files, such as the buffer of the
+  last record it wrote (`nvs_lsp::free_thread_spares`). A compile's store writes are made by the
+  request's thread or by this one, so a kept buffer made the heap at rest depend on which came first;
 - and then `budget::return_freed_memory`, once.
 
 **The long idle drops the whole analysis state and every program nobody used.** The change graph's
