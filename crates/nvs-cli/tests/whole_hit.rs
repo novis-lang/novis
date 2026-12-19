@@ -19,10 +19,6 @@ use std::io::{BufRead, BufReader};
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Output, Stdio};
 use std::thread;
-use std::time::{Duration, Instant};
-
-/// How long a server has to write its `program loaded` record before the case fails.
-const BOUND: Duration = Duration::from_secs(60);
 
 /// Every case's `nvs.toml`: a development server whose log is JSON, which carries a record's
 /// counts, and whose timed check runs once an hour, so only the start compiles.
@@ -222,21 +218,21 @@ impl Served {
         Self { child, lines }
     }
 
-    /// The `program loaded` record of the server's start.
+    /// The `program loaded` record of the server's start. The wait ends at the record, or when the
+    /// server closes its standard error by exiting, and no clock ends it
+    /// (`rule:testing/a-test-holds-at-any-speed`): a debug build checks the large program for as
+    /// long as the machine's load makes it. The start's work is bounded by the counts in
+    /// `warm_start.rs`, and the test runner ends a server that hangs.
     fn loaded(&self) -> String {
-        let started = Instant::now();
         let mut said = String::new();
-        while let Some(left) = BOUND.checked_sub(started.elapsed()) {
-            match self.lines.recv_timeout(left) {
-                Ok(line) if line.contains("program loaded") => return line,
-                Ok(line) => {
-                    said.push_str(&line);
-                    said.push('\n');
-                }
-                Err(_) => break,
+        for line in &self.lines {
+            if line.contains("program loaded") {
+                return line;
             }
+            said.push_str(&line);
+            said.push('\n');
         }
-        panic!("no `program loaded` record within {BOUND:?}: {said}")
+        panic!("the server ended with no `program loaded` record: {said}")
     }
 }
 
