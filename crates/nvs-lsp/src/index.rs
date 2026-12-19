@@ -5478,7 +5478,7 @@ pub(crate) fn declared_at(analysed: &Analysed, offset: BytePos) -> Option<(Strin
 /// A version is the client's stamp on a buffer and a file read from disk has
 /// none. Nothing compares this one: `Documents::is_current` is asked about
 /// documents, and the index publishes nothing.
-const NO_BUFFER: i32 = 0;
+pub(crate) const NO_BUFFER: i32 = 0;
 
 /// What a loaded entry's file says about the entry.
 enum Freshness {

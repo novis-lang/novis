@@ -66,8 +66,8 @@
 //! between jobs, so the workers together hold about one copy of the checked
 //! output of the files they checked. Each part shares its plan's resolution
 //! through an `Arc`, which the server keeps from the plan's return to the
-//! split and the parts free with their jobs: one resolution per graph that
-//! waits or is in flight, and a copy of the entry's trivia, syntax index and
+//! split and each part frees before it sends its result: one resolution per
+//! graph that waits or is in flight, and a copy of the entry's trivia, syntax index and
 //! resolution diagnostics per part. Measured on `large_program` with 15
 //! workers, a cold `nvs code refs` loads each file 4.52 times, as at one
 //! worker, where each part resolving the graph again loaded it 41.6 times.
@@ -723,10 +723,25 @@ fn run_jobs(jobs: &Receiver<Job>, done: &Sender<Done>) {
             trees = TreeCache::default();
             (Found::Panicked, Made::default(), Carried::default())
         });
+        // What the job read is freed before its result is sent: the copied
+        // buffers, the shared parses and the plan's resolution. The server files
+        // the result at once, so a job freed after it would add its memory to
+        // the peak whenever the system pauses this thread in between.
+        let Job {
+            entry,
+            change,
+            part,
+            snapshot,
+            task,
+            parses: shared,
+            reads: recorded,
+            version: _,
+        } = job;
+        drop((snapshot, task, shared, recorded));
         let sent = done.send(Done {
-            entry: job.entry,
-            change: job.change,
-            part: job.part,
+            entry,
+            change,
+            part,
             found,
             parses,
             reads,
@@ -762,4 +777,49 @@ fn panics_on(entry: &Path) -> bool {
         .lock()
         .as_deref()
         .is_some_and(|name| entry.ends_with(name))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A worker frees what a job read before it sends the result, so the server never files a
+    /// result while the worker still has the plan's resolution. The channel has no room, so the
+    /// worker stays inside its send until the result is taken. A job it still had there would
+    /// never be freed before that.
+    #[test]
+    fn a_job_is_freed_before_its_result_arrives() {
+        let dir = nvs_repo::scratch("lsp-workers-job-freed");
+        let path = dir.join("app.nvs");
+        std::fs::write(&path, "<?nvs\necho 1;\n").expect("the scratch folder is writable");
+        let entry = nvs_diagnostics::canonical_key(&path);
+        let documents = crate::Documents::new();
+        let files = Arc::new(FxHashSet::from_iter([entry.clone()]));
+        let (jobs, taken) = crossbeam_channel::unbounded();
+        let (done, results) = crossbeam_channel::bounded(0);
+        let worker = std::thread::spawn(move || work(&taken, &done));
+        let job = Job {
+            entry: entry.clone(),
+            snapshot: documents.snapshot(),
+            version: crate::index::NO_BUFFER,
+            task: Task::Part(Arc::clone(&files), None),
+            part: 0,
+            change: 0,
+            parses: documents.share_parses([]),
+            reads: Carried::default(),
+        };
+        assert!(jobs.send(job).is_ok(), "the worker runs");
+        let started = std::time::Instant::now();
+        while Arc::strong_count(&files) > 1 {
+            assert!(
+                started.elapsed() < std::time::Duration::from_secs(30),
+                "the worker sends its result with the job still there"
+            );
+            std::thread::yield_now();
+        }
+        let result = results.recv().expect("the worker sends a result");
+        assert!(matches!(result.found, Found::Part(Some(_))));
+        drop(jobs);
+        worker.join().expect("the worker ends");
+    }
 }
