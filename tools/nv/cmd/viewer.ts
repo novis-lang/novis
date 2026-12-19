@@ -43,6 +43,7 @@ import { build, DIST, VIEWER, type Bundle } from "../../../viewer/build.ts";
 import { newestNvs } from "../lib/nvs-binary.ts";
 import { passthrough, run as runProc } from "../lib/proc.ts";
 import { CACHE, ROOT } from "../lib/paths.ts";
+import { viewerLink } from "../lib/shoot.ts";
 
 export const summary = "build the debug viewer into viewer/dist/, --check it is current, --dev serve it, or --demo open it on weeks of demo data";
 
@@ -308,22 +309,30 @@ async function demo(weeksText: string, open: boolean): Promise<number> {
   process.on("SIGINT", onInterrupt);
   const forever = { timeoutMs: DEMO_MAX_MS, hang: false as const, signal: stop.signal, env: { NOVIS_NO_INIT: "1" } };
   let shown = false;
-  const served = runProc([nvs, "--data", data, "serve", "public/index.nvs", "--config", "nvs.toml", "--config", join(DEMO_DIR, "demo.toml")], {
+  const configs = ["--config", "nvs.toml", "--config", join(DEMO_DIR, "demo.toml")];
+  const announce = (link: string, origin: string) => {
+    console.log(
+      `\nnv viewer: the demo runs until Ctrl+C. It uses a copy of ${relative(ROOT, built).replace(/\\/g, "/")}.\n` +
+        `  viewer:  ${link}\n` +
+        `  shop:    http://127.0.0.1:8150/  (requests you make here are recorded too)\n` +
+        `  viewer source, reloaded on save:  bun nv viewer --dev --debug ${origin}\n`,
+    );
+    if (open) openBrowser(link);
+  };
+  const served = runProc([nvs, "--data", data, "serve", "public/index.nvs", ...configs], {
     ...forever,
     cwd: app,
     onLine: (line) => {
       console.log(line);
-      const link = /the debug viewer is at (http:\/\/\S+)/.exec(line)?.[1];
-      if (!link || shown) return;
+      const bare = /the debug viewer is at (http:\/\/\S+)/.exec(line)?.[1];
+      if (!bare || shown) return;
       shown = true;
-      const origin = new URL(link).origin;
-      console.log(
-        `\nnv viewer: the demo runs until Ctrl+C. It uses a copy of ${relative(ROOT, built).replace(/\\/g, "/")}.\n` +
-          `  viewer:  ${link}\n` +
-          `  shop:    http://127.0.0.1:8150/  (requests you make here are recorded too)\n` +
-          `  viewer source, reloaded on save:  bun nv viewer --dev --debug ${origin}\n`,
+      const { host, origin } = new URL(bare);
+      // The line has no token on loopback, so the link that signs the browser in is read apart.
+      viewerLink(nvs, data, configs, app, host).then(
+        (link) => announce(link, origin),
+        (err: Error) => console.error(`nv viewer: ${err.message}`),
       );
-      if (open) openBrowser(link);
     },
   });
   const follower = runProc([writer, "--app", app, "--data", data, "--follow"], { ...forever });

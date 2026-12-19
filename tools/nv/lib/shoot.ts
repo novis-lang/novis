@@ -223,6 +223,16 @@ async function withBrowser<T>(body: (b: Browser) => Promise<T>): Promise<T> {
  * free port. */
 const SHOT_TOML = '[mode]\ndefault = "development"\n\n[debug]\nstore = true\nlisten = "127.0.0.1:0"\n';
 
+/** The debug viewer's link with its token, for the service at `address` that runs with `data` and
+ * `configs` in `cwd`. On loopback the service prints its link without the token, and `nvs debug link`
+ * reads the token from the file the service reads. */
+export async function viewerLink(nvs: string, data: string, configs: string[], cwd: string, address: string): Promise<string> {
+  const said = await runProc([nvs, "--data", data, "debug", "link", "--listen", address, ...configs], { cwd, env: { NOVIS_NO_INIT: "1", NO_COLOR: "1" } });
+  const link = /http:\/\/\S+\?token=\S+/.exec(said.stdout)?.[0];
+  if (said.code !== 0 || !link) throw new Error(`\`nvs debug link\` printed no link with a token: ${said.stderr.trim()}`);
+  return link;
+}
+
 /** A viewer shot: the app served from a copy, its requests sent, and the steps taken in the viewer. */
 async function viewerShot(shot: Extract<Shot, { kind: "viewer" }>, fixture: string, nvs: string, root: string): Promise<{ recording: string; png: Uint8Array }> {
   const hash = assetsHash(join(root, VIEWER_ASSETS));
@@ -233,10 +243,10 @@ async function viewerShot(shot: Extract<Shot, { kind: "viewer" }>, fixture: stri
     const app = join(dir, "app");
     cpSync(source, app, { recursive: true, filter: (p) => !/\.sqlite(-\w+)?$/.test(p) });
     writeFileSync(join(dir, "shot.toml"), SHOT_TOML);
-    const configs = existsSync(join(app, "nvs.toml")) ? ["--config", "nvs.toml"] : [];
+    const configs = [...(existsSync(join(app, "nvs.toml")) ? ["--config", "nvs.toml"] : []), "--config", join(dir, "shot.toml")];
     const stop = new AbortController();
     let printed = "";
-    const served = runProc([nvs, "--data", join(dir, "data"), "serve", "public/index.nvs", "--listen", "127.0.0.1:0", ...configs, "--config", join(dir, "shot.toml")], {
+    const served = runProc([nvs, "--data", join(dir, "data"), "serve", "public/index.nvs", "--listen", "127.0.0.1:0", ...configs], {
       cwd: app,
       signal: stop.signal,
       env: { NOVIS_NO_INIT: "1", NO_COLOR: "1" },
@@ -251,9 +261,10 @@ async function viewerShot(shot: Extract<Shot, { kind: "viewer" }>, fixture: stri
         return re.exec(printed)?.[1] ?? null;
       };
       const server = await until("`nvs serve` printed no address", found(/listening on (http:\/\/\S+)/));
-      // The printed link is `http://ADDR/?token=...`. The token is needed on every request: the link
-      // sets the cookie that carries it, so the API calls send that cookie and the browser opens the link first.
-      const link = new URL(await until("`nvs serve` started no debug viewer", found(/the debug viewer is at (http:\/\/\S+)/)));
+      // The token is needed on every request: the link sets the cookie that carries it, so the API
+      // calls send that cookie and the browser opens the link first.
+      const bare = new URL(await until("`nvs serve` started no debug viewer", found(/the debug viewer is at (http:\/\/\S+)/)));
+      const link = new URL(await viewerLink(nvs, join(dir, "data"), configs, app, bare.host));
       const viewer = link.origin;
       const admitted = await fetch(link, { redirect: "manual" });
       const cookie = (admitted.headers.get("set-cookie") ?? "").split(";")[0];
