@@ -198,7 +198,7 @@ Conventions the whole file uses:
 | [`Core\Compress\Decompressor`](#core-core-compress-decompressor) |  |
 | [`Core\Mime`](#core-core-mime) |  |
 | [`Core\Zip`](#core-core-zip) |  |
-| [`Core\Zip\Chunks`](#core-core-zip-chunks) |  |
+| [`Core\Zip\Chunks`](#core-core-zip-chunks) | one file of a zip archive in chunks of at most 64 KiB, which `Core\Zip::stream` returns. You read the chunks with a `foreach` loop |
 | [`Core\Zip\Writer`](#core-core-zip-writer) |  |
 | [`Core\Http`](#core-core-http) |  |
 | [`Core\Http\Target`](#core-core-http-target) | A URL that `Core\Http::allowUrl` checked, with the addresses it may connect to. Pass it to a `Core\Http\Client` method in place of a URL that came from a user |
@@ -54995,7 +54995,7 @@ Returns the names of the entries in an archive, in the order its central directo
 
 **Returns** `array<tainted string>` — One `tainted string` per entry. A name is always tainted, whatever the type of the archive was. The name was written by whoever built the archive. An archive written directly in a test is no safer than a downloaded one.
 
-**Throws** `ParseError` — `$archive` is not a valid zip archive, or one of its entries is unsafe. An entry is unsafe when it has an absolute path or a `..` part, or is a symlink. It is also unsafe when it is nested in more than 64 folders, or repeats a name. A bad archive never throws an `IOError`. That error is for a failing disk.
+**Throws** `ParseError` — `$archive` is not a valid zip archive, or one of its entries is unsafe. An entry is unsafe when it has an absolute path or a `..` part, or is a symlink. It is also unsafe when it is nested in more than 64 folders, or repeats a name. A name with an empty folder, a `.` folder or a control character is unsafe too, such as `a//b.txt` or `./a.txt`. A bad archive never throws an `IOError`. That error is for a failing disk.
 
 <a id="core-core-zip-read"></a>
 #### `Core\Zip::read`
@@ -55096,7 +55096,51 @@ Starts a zip archive that is sent to the browser as a download. The headers are 
 <a id="core-core-zip-chunks"></a>
 ### `Core\Zip\Chunks`
 
-Keywords:
+Keywords: zip, unzip, stream a file from a zip archive, large file in a zip, decompress in chunks, read zip with low memory, foreach, chunks,
+
+`Core\Zip\Chunks` is the content of one file in a zip archive, in parts. `Core\Zip::stream` returns
+it. The class has no methods. You read it with a `foreach` loop.
+
+Each step of the loop decompresses one chunk. A chunk is a `bytes` value of at most 64 KiB. The value
+is tainted. This means it comes from outside your program, and some methods do not accept it until your
+program checks it. The whole file is never in memory at once.
+
+You can also pass the chunks to a method that takes chunks, such as `Core\IO::writeStream`,
+`Core\Storage::put` or `Core\Hash::of`.
+
+You can read the chunks only once. After the last chunk, a second loop gives no items. Call
+`Core\Zip::stream` again to read the file again.
+
+The loop throws a `ParseError` when the file is larger than a limit of `stream`, or when its checksum
+is wrong. Your loop has then received every earlier chunk. Use `Core\Zip::extract` for a file that must
+be complete before you use it.
+
+```nvs
+<?nvs
+// This creates a zip archive with one file of 150000 bytes.
+string $path = Core\Path::join(Core\IO::createTemporaryDirectory(), 'archive.zip');
+Core\Zip\Writer $writer = Core\Zip::createForFile($path);
+$writer->add('letters.txt', Core\Bytes::repeat('a' as bytes, 150000));
+$writer->finish();
+
+Core\Zip\Chunks $chunks = Core\Zip::stream(Core\IO::readBytes($path), 'letters.txt');
+foreach ($chunks as tainted bytes $chunk) {
+    echo Core\Bytes::length($chunk), "\n";
+}
+
+// The chunks can be read only once, so this loop gives no items.
+uint $again = 0;
+foreach ($chunks as tainted bytes $chunk) {
+    $again = $again + 1;
+}
+echo 'second loop: ', $again, "\n";
+```
+```output
+65536
+65536
+18928
+second loop: 0
+```
 
 | Member | Signature |
 |---|---|

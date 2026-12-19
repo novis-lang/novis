@@ -255,7 +255,7 @@ function declaredNearby(name: string, owner: string | undefined): string | undef
  * a link, because the binary does not list them. A name is added here only
  * when there is nothing to link it to.
  */
-const NO_PAGE = new Set(['Db\\Settings', 'StrongDigest', 'Sink', 'method'])
+const NO_PAGE = new Set(['Db\\Settings', 'StrongDigest', 'Sink', 'Writer', 'method'])
 
 /**
  * One type name in a signature, split out of the text around it with `split`: `int`, `Time\Date`,

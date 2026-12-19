@@ -61809,7 +61809,7 @@
             "errors": [
               {
                 "error": "ParseError",
-                "descHtml": "<code>$archive</code> is not a valid zip archive, or one of its entries is unsafe. An entry is unsafe when it has an absolute path or a <code>..</code> part, or is a symlink. It is also unsafe when it is nested in more than 64 folders, or repeats a name. A bad archive never throws an <code>IOError</code>. That error is for a failing disk."
+                "descHtml": "<code>$archive</code> is not a valid zip archive, or one of its entries is unsafe. An entry is unsafe when it has an absolute path or a <code>..</code> part, or is a symlink. It is also unsafe when it is nested in more than 64 folders, or repeats a name. A name with an empty folder, a <code>.</code> folder or a control character is unsafe too, such as <code>a//b.txt</code> or <code>./a.txt</code>. A bad archive never throws an <code>IOError</code>. That error is for a failing disk."
               }
             ]
           },
@@ -62183,7 +62183,15 @@
       "url": "/reference/core/zip-chunks/",
       "summaryBlocks": [
         {
-          "html": "<p>One entry of a zip archive in chunks of at most 64 KiB, which <code>Core\\Zip::stream</code> returns. Use it in a <code>foreach</code> loop. Each step decompresses one chunk.</p>"
+          "html": "<p>One entry of a zip archive in chunks of at most 64 KiB, which <code>Core\\Zip::stream</code> returns. Use it in a <code>foreach</code> loop. Each step decompresses one chunk.</p>\n<p><code>Core\\Zip\\Chunks</code> is the content of one file in a zip archive, in parts. <code>Core\\Zip::stream</code> returns it. The class has no methods. You read it with a <code>foreach</code> loop.</p>\n<p>Each step of the loop decompresses one chunk. A chunk is a <code>bytes</code> value of at most 64 KiB. The value is tainted. This means it comes from outside your program, and some methods do not accept it until your program checks it. The whole file is never in memory at once.</p>\n<p>You can also pass the chunks to a method that takes chunks, such as <code>Core\\IO::writeStream</code>, <code>Core\\Storage::put</code> or <code>Core\\Hash::of</code>.</p>\n<p>You can read the chunks only once. After the last chunk, a second loop gives no items. Call <code>Core\\Zip::stream</code> again to read the file again.</p>\n<p>The loop throws a <code>ParseError</code> when the file is larger than a limit of <code>stream</code>, or when its checksum is wrong. Your loop has then received every earlier chunk. Use <code>Core\\Zip::extract</code> for a file that must be complete before you use it.</p>"
+        },
+        {
+          "code": "<?nvs\n// This creates a zip archive with one file of 150000 bytes.\nstring $path = Core\\Path::join(Core\\IO::createTemporaryDirectory(), 'archive.zip');\nCore\\Zip\\Writer $writer = Core\\Zip::createForFile($path);\n$writer->add('letters.txt', Core\\Bytes::repeat('a' as bytes, 150000));\n$writer->finish();\n\nCore\\Zip\\Chunks $chunks = Core\\Zip::stream(Core\\IO::readBytes($path), 'letters.txt');\nforeach ($chunks as tainted bytes $chunk) {\n    echo Core\\Bytes::length($chunk), \"\\n\";\n}\n\n// The chunks can be read only once, so this loop gives no items.\nuint $again = 0;\nforeach ($chunks as tainted bytes $chunk) {\n    $again = $again + 1;\n}\necho 'second loop: ', $again, \"\\n\";",
+          "lang": "nvs"
+        },
+        {
+          "code": "65536\n65536\n18928\nsecond loop: 0",
+          "lang": "output"
         }
       ],
       "returnedBy": [
