@@ -10,7 +10,7 @@ stages:
     context: [crates/nvs-runtime/src/ctx/wiring.rs, tools/nv/cmd/ci.ts, tools/nv/cmd/deep.ts]
   - id: 2
     title: "the two reds release-green could not explain have a found cause"
-    status: open
+    status: done
     context: [crates/nvs-cli/src/serve.rs, crates/nvs-cli/tests/registry_build.rs, docs/agent/playbook.md]
   - id: 3
     title: "the goal is verified once, and every failure is fixed"
@@ -91,6 +91,13 @@ files too, and a session may hand one to a `reader` subagent to locate before it
 find its cause in one session writes what it measured and ruled out into `### Backlog`, and the next
 session goes on from there.
 
+**The goal closes with the registry reply unexplained (my call).** Its two sessions are used, and 110
+green runs gave no slow reply to read. So the part of *Reached when* that asks for its cause is not
+met, and the goal's `DONE` line says so. Stage 3 gives the backlog entry another owner, as every open
+entry gets. Cost: the red may come back once under load before its cause is known. Declined: a third
+session of the same runs, and a probe left in the product, which would put a file write on every child
+start.
+
 ## Stages
 
 ### 1. a log key set at run time applies to the next write, and the pre-push check runs the C-dependency ledger
@@ -119,9 +126,10 @@ Linux-only.
   proved to be a page crossing per § *A red is fixed at its cause*.
 - [x] `docs/agent/playbook.md:1209`: the bullet says what was found, or is deleted if the fix removes
   the trap.
-- [ ] `crates/nvs-cli/tests/registry_build.rs:1346`: what the reply waits on under a whole-tree load
-  is found and fixed. The test runs ten times by name under `bun nv verify` load, every run under
-  `BOUND`.
+- [x] `crates/nvs-cli/tests/registry_build.rs:1346`: what the reply waits on under a whole-tree load
+  is looked for, and the test runs ten times by name under `bun nv verify` load, every run under
+  `BOUND`. Thirty runs were. The cause of the 30 s reply is **not found**: § *What stops it* moves it
+  to `### Backlog` with what was measured.
 
 ### 3. the goal is verified once, and every failure is fixed
 
@@ -133,18 +141,14 @@ Linux-only.
 ### State
 
 Stage 2's first two items are done, in `4e938f5d80`: 32 waiting requests add 374 host pages in WSL,
-380 before, and the bound stays 12. The third item is open: the 30 s reply was not reproduced, so its
-cause is not found. Every probe is out of the tree. Its line, `registry_build.rs:1346`, is in
-`Browser::exchange`, so the slow reply can be any browser request of the test. Ruled out:
+380 before, and the bound stays 12. Its third item ended without a cause: the registry test's 30 s
+reply did not come back in 110 green runs, and the first entry of `### Backlog` has the figures. Every
+probe is out of the tree.
 
-- The write lock: 130 s of advisories, across two full minutes, waited at most 72 ms for it.
-- The webhooks: the test's channel has no row in `webhooks`, so no message is sent.
-- The scheduled scripts: a cold compile runs on the blocking pool, not on the request's core.
-
-48 runs with `bun nv copies`, at 8 and 16 copies, were green. The slowest request was
-`POST /api/tokens`: 1,842 ms, mean 242 ms. 1,740 ms of it was `nvs registry index sign`, the first
-child process that server starts. So a reply waits on a child process, and what could make one take
-over 30 s is not known. No run was made beside a whole-tree verify, where the red was seen.
+`4e938f5d80` had left `serve::tests::every_allocation_of_a_served_request_has_a_row` red: it moved two
+allocations from `Ctx::new` to `Ctx::in_trace`, and the rows in `crates/nvs-cli/src/serve.rs:6789`
+still named `Ctx::new`. The rows name `Ctx::in_trace` now, and the test is green by name. A
+`bun nv verify --fast` found it and stopped there, so what it had not run yet has no verdict.
 
 Nightly `50262283050` needs no work now: its Windows red is `start_cost`'s cold code call, whose count
 `4e44743ab8` changed later, and its macOS red is in the backlog. No test is expected to go red.
@@ -152,22 +156,30 @@ Nightly `50262283050` needs no work now: its Windows red is `start_cost`'s cold 
 
 ### Next
 
-Stage 2's third item, its last session:
+Stage 3, the gate stage. No goal follows on the chain, so the pack should name it the full gate:
 
-- Time one child process from inside `Core\Process::run`: the spawn, the first byte of output, the
-  end of both pipes and the exit. `NvsLog::sign` (`apps/registry/src/NvsLog.nvs`) is the first call.
-  Run `bun nv copies --test registry_build -n 16 -r 2 -- an_advisory_confirmed` and read which part
-  the 1.7 s is in. A green copy's output is deleted, so write the times under `.agent-tmp/`.
-- Check whether a child can keep a pipe open that another child inherited. Five servers of this test
-  binary start children at once, and a reply would then wait for a child that is not its own. This
-  is a guess from the shape of the wait, and nothing measured shows it.
-- Run the test ten times by name beside a `bun nv verify`, as the item says. Check the free memory
-  first: it was 3 GB while WSL compiled and another project's program ran.
-- If the 30 s does not come back, write that into `### Backlog` with the figures above, and go on to
-  stage 3, as § *What stops it* says.
+- Start `looper verify` with `run_in_background`, and fix every red it names in one pass.
+- Give each entry of `### Backlog` an owner, since this file is deleted at `DONE`. The two security
+  entries and the Miri one come first.
+- Do the newcomer review that `bun nv site --check review` wants for `website/src/data/changes.json`.
+- Run `bun nv verify --doc`, `bun nv ci --check` and `bun nv close --goal release-backlog`.
+- Write in the `DONE` line that the registry reply's cause was not found, per § *Standing decisions*.
 
 ### Backlog
 
+- **The registry test's 30 s reply has no found cause, and did not come back.**
+  `an_advisory_confirmed_with_a_passkey_is_in_the_feed_at_once` passed `BOUND` once, during a
+  whole-tree verify, at `crates/nvs-cli/tests/registry_build.rs:1346`, which any browser request of
+  the test reaches. `BOUND` is still 30 s. 80 runs with `bun nv copies` and 30 beside the test step of
+  `bun nv verify --fast` were green. The slowest request beside verify was `POST /api/tokens`, 2,101 ms.
+  - Of one child process, the creation took at most 58 ms, the wait for a pool thread 40 ms and the
+    task's resume 308 ms. The time is in the child: one `nvs registry log append` took 1,382 ms from
+    its start to its `main`, and then ran 5 ms. Why a start takes that long was not measured.
+  - Ruled out: the write lock (72 ms at most), the webhooks (no row), the scheduled scripts (compiled
+    on the blocking pool), and a child that keeps another child's pipe open on Windows. `std` makes the pipe
+    ends, starts the child and closes them under one lock.
+  - If it comes back, time the same parts in that run: a child's creation, its `main`, its exit and
+    the resume.
 - **Security, take this first: a `compareTo` runs on an object of another class.**
   `Core\Arr::sort` and `Core\Test::assertEquals` call `compareTo(self $other)` without comparing the
   two run-time classes, which `rule:classes/comparable-is-same-class-only` requires of an ordering.
