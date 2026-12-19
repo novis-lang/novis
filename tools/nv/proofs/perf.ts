@@ -17,7 +17,8 @@
 // The growth is judged by `scaling.ts`'s `growthOf`, the ramp's one home: a bench whose cost per
 // operation rises as its batches double, or whose `.scale.nvs` sibling grows faster than its
 // `// bench: complexity`, misses what it declared. The record keeps each ramp's verdict and clock slope,
-// and the notes of a ramp that stayed unclear. Callgrind runs under the ramp only when `--record-perf`
+// and the notes of a ramp that stayed unclear. A verdict of `flat` means the ramp stayed within what the
+// bench declared, so the size ramp of a `linear` bench is `flat` when its cost doubles with its input. Callgrind runs under the ramp only when `--record-perf`
 // is not given `--no-callgrind`.
 //
 // The measurements run on the release binary, never the proof binary, because a clock taken on a build
