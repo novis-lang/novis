@@ -100,7 +100,7 @@ The chain holds 1 goal(s). `release-backlog` is live.
 
 | # | Goal | Reached when | Stages |
 |---|---|---|---|
-| 1 | [`release-backlog`](release-backlog.md) **live** | Reached when Core\Config::set of a log key applies to the next Core\Log write in the same run, the pre-push check runs gen-attribution --check-c-deps as CI does, the waiting-request host-stack test's growth has a found cause, and the registry advisory test's slow reply under load has a found cause, each fixed at its cause with no bound raised. | **1 a log key set at run time applies to the next write, and the pre-push check runs the C-dependency ledger** · 2 the two reds release-green could not explain have a found cause · 3 the goal is verified once, and every failure is fixed |
+| 1 | [`release-backlog`](release-backlog.md) **live** | Reached when Core\Config::set of a log key applies to the next Core\Log write in the same run, the pre-push check runs gen-attribution --check-c-deps as CI does, the waiting-request host-stack test's growth has a found cause, and the registry advisory test's slow reply under load has a found cause, each fixed at its cause with no bound raised. | 1 ✓ a log key set at run time applies to the next write, and the pre-push check runs the C-dependency ledger · **2 the two reds release-green could not explain have a found cause** · 3 the goal is verified once, and every failure is fixed |
 
 The floor holds 14 check(s) carried from reached goals; every goal keeps them green.
 The format is `docs/goal-format.md`.

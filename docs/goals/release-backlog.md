@@ -6,7 +6,7 @@ context: [crates/nvs-runtime/src/ctx/output.rs, crates/nvs-stdlib/src/config.rs]
 stages:
   - id: 1
     title: "a log key set at run time applies to the next write, and the pre-push check runs the C-dependency ledger"
-    status: open
+    status: done
     context: [crates/nvs-runtime/src/ctx/wiring.rs, tools/nv/cmd/ci.ts, tools/nv/cmd/deep.ts]
   - id: 2
     title: "the two reds release-green could not explain have a found cause"
@@ -69,6 +69,8 @@ the target, the minimum and the format again, exactly as after a new snapshot, a
 target opened is closed as `wiring.rs:763` closes it. Cost: nothing on the write path, which keeps its
 one cached comparison. A set of a log key pays one re-read at the next write. Declined: reading the
 minimum on every write, which puts a config lookup on every `Core\Log` call to serve a rare set.
+A change of `mode.default` drops it too, because a mode flip derives `log.level` and `log.format`.
+`log.target` is not a key a program may set, so the target itself never changes this way.
 
 **The pre-push check runs what CI runs.** `PRE_PUSH` runs `gen-attribution --check --check-c-deps`
 if the tool takes both flags in one run, or a second row for `--check-c-deps` if not. Cost: the
@@ -95,16 +97,16 @@ session goes on from there.
 
 **Split:** none, one session.
 
-- [ ] `crates/nvs-runtime/src/ctx/output.rs:627`: a `Ctx` method that drops the cached log target,
+- [x] `crates/nvs-runtime/src/ctx/output.rs:627`: a `Ctx` method that drops the cached log target,
   with the doc comment of § *A `log.*` key set or restored*.
-- [ ] `crates/nvs-stdlib/src/config.rs:384` `nvs_core_config_set` and `Core\Config::restore` below
+- [x] `crates/nvs-stdlib/src/config.rs:384` `nvs_core_config_set` and `Core\Config::restore` below
   it: an accepted change to a `log.` key calls it.
-- [ ] Rust test in `config.rs`: a write at `Info`, a set of `log.level` to `Debug`, then a `debug`
+- [x] Rust test in `config.rs`: a write at `Info`, a set of `log.level` to `Debug`, then a `debug`
   write is written. The same for a restore back to the configured level.
-- [ ] `tests/conformance/config/a-log-level-set-after-a-write-applies-to-the-next-write.nvst:1`: the
+- [x] `tests/conformance/config/a-log-level-set-after-a-write-applies-to-the-next-write.nvst:1`: the
   check `log-level-at-run-time` runs it, under `nvs run` and `nvs test`.
-- [ ] `tools/nv/cmd/ci.ts:342`: `--check-c-deps` runs in `PRE_PUSH`, per § *The pre-push check*.
-- [ ] `website/src/data/changes.json`: a `fixed` entry for `Core\Config::set` (a log setting changed
+- [x] `tools/nv/cmd/ci.ts:342`: `--check-c-deps` runs in `PRE_PUSH`, per § *The pre-push check*.
+- [x] `website/src/data/changes.json`: a `fixed` entry for `Core\Config::set` (a log setting changed
   while the program runs applies to the next log line).
 
 ### 2. the two reds release-green could not explain have a found cause
@@ -130,12 +132,29 @@ Linux-only.
 
 ### State
 
-Written on 2026-12-17 from `release-green`'s backlog, when that goal was removed. Every anchor above
-was read that day. Nothing is built.
+Stage 1 is done. `Ctx::forget_log_target` (`crates/nvs-runtime/src/ctx/output.rs`) drops the cached
+log target, and `decides_log` (`crates/nvs-stdlib/src/config.rs`) names the keys whose set or restore
+calls it. `PRE_PUSH` has the row `C dependency ledger`. The check `log-level-at-run-time` is green.
+
+The two reds of nightly run `50262283050` need no work now:
+
+- Windows, `a_cold_code_call_on_a_large_program_stays_within_its_counted_work`: `4e44743ab8` fixed it
+  after that nightly's commit, and the same job is green in run `50278506105`.
+- macOS, `every_request_kind_grows_nothing`: the single step the backlog describes below. It has no
+  found cause, and it did not recur in run `50278506105`.
+
+No test is expected to go red. `bun nv site --check review` is red on
+`website/src/data/changes.json` until stage 3 does the newcomer review of its first entry.
 
 ### Next
 
-Stage 1 from its first item.
+Stage 2 from its first item, in WSL with `bun nv linux-test`:
+
+- `crates/nvs-cli/src/serve.rs`, `a_waiting_request_holds_its_connection_and_its_isolate_on_the_heap`
+  and `REQUEST_HOST_STACK_PAGES`: read the host pages of one waiting request frame by frame.
+- `crates/nvs-cli/tests/registry_build.rs`,
+  `an_advisory_confirmed_with_a_passkey_is_in_the_feed_at_once`: find what the reply waits on under
+  load. A `reader` subagent can locate this one while the session works on the first.
 
 ### Backlog
 
