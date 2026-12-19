@@ -1,7 +1,10 @@
 {
   "comment": "The public roadmap. `bun nv site --check roadmap` keeps it in step with the goal chain, and `bun nv site --roadmap` copies it into README.md. `internal` lists the goals that are not public work.",
   "internal": [
-    "release-backlog"
+    "release-backlog",
+    "one-class-ordering-and-secret-reports",
+    "nightly-is-green",
+    "small-bugs-of-release-backlog"
   ],
   "themes": []
 }

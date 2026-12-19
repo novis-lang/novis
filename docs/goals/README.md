@@ -1,6 +1,6 @@
 ---
 looper: 1
-chain: [release-backlog]
+chain: [release-backlog, one-class-ordering-and-secret-reports, nightly-is-green, small-bugs-of-release-backlog]
 floor:
   - id: ci-check
     name: "every check the full gate's push runs is green"
@@ -96,11 +96,14 @@ floor:
 
 # Goals
 
-The chain holds 1 goal(s). `release-backlog` is live.
+The chain holds 4 goal(s). `release-backlog` is live.
 
 | # | Goal | Reached when | Stages |
 |---|---|---|---|
-| 1 | [`release-backlog`](release-backlog.md) **live** | Reached when Core\Config::set of a log key applies to the next Core\Log write in the same run, the pre-push check runs gen-attribution --check-c-deps as CI does, the waiting-request host-stack test's growth has a found cause, and the registry advisory test's slow reply under load has a found cause, each fixed at its cause with no bound raised. | 1 ✓ a log key set at run time applies to the next write, and the pre-push check runs the C-dependency ledger · 2 ✓ the two reds release-green could not explain have a found cause · **3 the goal is verified once, and every failure is fixed** |
+| 1 | [`release-backlog`](release-backlog.md) **live** | Reached when Core\Config::set of a log key applies to the next Core\Log write in the same run, the pre-push check runs gen-attribution --check-c-deps as CI does, the waiting-request host-stack test's growth has a found cause, and the registry advisory test's slow reply under load has a found cause, each fixed at its cause with no bound raised. | 1 ✓ a log key set at run time applies to the next write, and the pre-push check runs the C-dependency ledger · 2 ✓ the two reds release-green could not explain have a found cause · 3 ✓ the goal is verified once, and every failure is fixed |
+| 2 | [`one-class-ordering-and-secret-reports`](one-class-ordering-and-secret-reports.md) | Reached when Core\Arr::sort, every other caller of compare_values and Core\Test::assertEquals throw before compareTo runs on an object of another class, and no Core\Test assertion prints a secret value when it fails. | **1 compareTo never runs on an object of another class** · 2 no Core\Test assertion takes a secret value it would print · 3 the goal is verified once, and every failure is fixed |
+| 3 | [`nightly-is-green`](nightly-is-green.md) | Reached when the Miri, cold_memory, zero_growth, nvs-lsp and proofs reds of nightly run 50278506105 each have a found cause and a fix with no bound raised, and each named test is green on the setup where it was red or on the closest one this machine has. | **1 Miri reports no Undefined Behavior in nvs-stdlib** · 2 the memory, language server and proofs reds have a found cause and a fix · 3 the goal is verified once, and every failure is fixed |
+| 4 | [`small-bugs-of-release-backlog`](small-bugs-of-release-backlog.md) | Reached when a nested unset removes in place, and the zip reader, the E0401 help, the selector message, the bench, example and growth records and the site checks that release-backlog named are each right. | **1 a nested unset removes in place, and three messages say what is wrong** · 2 the bench records, one example and the site checks are right · 3 the goal is verified once, and every failure is fixed |
 
 The floor holds 14 check(s) carried from reached goals; every goal keeps them green.
 The format is `docs/goal-format.md`.
