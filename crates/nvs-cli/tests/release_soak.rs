@@ -26,7 +26,9 @@
 //!
 //! **A response must equal the first one, and a case whose output changes alone is left out.**
 //! Before the first round, every request is sent twice. A request whose two answers differ prints
-//! a time, a random value or an id, and is dropped from the rounds and counted. The answer
+//! a time, a random value or an id, and is dropped from the rounds and counted. Each connection
+//! sends its whole share once and then again, at least [`CLOCK_STEP`] later, so an answer with
+//! the time in it differs: a zip archive has the second it was written in. The answer
 //! compared is the status and the body. The headers carry the date and a trace id.
 //!
 //! **A request the server holds unanswered is a failure, not a retry.** The client opens a new
@@ -66,6 +68,9 @@ const CORES: usize = 4;
 const CONNECTIONS: usize = 8;
 /// The rounds after the first pair of answers.
 const ROUNDS: usize = 20;
+/// The least time between the two answers of a pair. It is over the 2 seconds a zip entry's
+/// time counts in, the coarsest clock a case's output has.
+const CLOCK_STEP: Duration = Duration::from_millis(2100);
 /// How long one response, one rest or the stop may take before the test fails. It is under the
 /// server's keep-alive wait of 75 seconds, so a request the server holds unanswered fails here
 /// before the server closes its connection.
@@ -697,18 +702,26 @@ fn the_release_allocator_serves_the_corpus_while_cores_rest() {
             let addr = server.addr;
             thread::spawn(move || {
                 let mut client = Client::new(addr);
-                (k..corpus.len())
-                    .step_by(CONNECTIONS)
-                    .map(|i| {
-                        let sent = Instant::now();
-                        let first = client.send(&corpus, i).unwrap_or_else(|error| {
-                            panic!("`{}` got no answer: {error}", corpus[i].case.display())
-                        });
-                        let second = client.send(&corpus, i).unwrap_or_else(|error| {
-                            panic!("`{}` got no answer: {error}", corpus[i].case.display())
-                        });
-                        (i, first, second, sent.elapsed())
-                    })
+                let mut pass = || -> Vec<(usize, Answer, Duration)> {
+                    (k..corpus.len())
+                        .step_by(CONNECTIONS)
+                        .map(|i| {
+                            let sent = Instant::now();
+                            let answer = client.send(&corpus, i).unwrap_or_else(|error| {
+                                panic!("`{}` got no answer: {error}", corpus[i].case.display())
+                            });
+                            (i, answer, sent.elapsed())
+                        })
+                        .collect()
+                };
+                let first = pass();
+                // The passing of time is the condition itself here, and nothing is judged by it.
+                thread::sleep(CLOCK_STEP);
+                let second = pass();
+                first
+                    .into_iter()
+                    .zip(second)
+                    .map(|((i, one, took), (_, two, again))| (i, one, two, took + again))
                     .collect()
             })
         })
