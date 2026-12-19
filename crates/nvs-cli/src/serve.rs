@@ -6787,13 +6787,13 @@ mod tests {
             why: "a fresh tree for the connection's context, so no state reaches the next request",
         },
         Row {
-            site: "nvs_runtime::ctx::Ctx::new",
+            site: "nvs_runtime::ctx::Ctx::in_trace",
             file: "crates/nvs-runtime/src/ctx/wiring.rs",
             kept: true,
             why: "the isolate's tree state, which its limits and its safepoint word live in",
         },
         Row {
-            site: "nvs_runtime::ctx::Ctx::new",
+            site: "nvs_runtime::ctx::Ctx::in_trace",
             file: "crates/nvs-runtime/src/ctx/wiring.rs",
             kept: true,
             why: "the isolate's deadline word, which the watchdog reads",
