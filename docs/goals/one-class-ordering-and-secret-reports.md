@@ -14,7 +14,7 @@ stages:
     context: [docs/rules/security/secret-sinks-refuse.md]
   - id: 3
     title: "the goal is verified once, and every failure is fixed"
-    status: open
+    status: done
     gate: true
 checks:
   - id: one-class
@@ -100,19 +100,19 @@ name the assertion writes, because a child interface that widens a parameter to 
 
 ### 3. the goal is verified once, and every failure is fixed
 
-- [ ] The newcomer review of every changed text, so `bun nv site --check review` is green.
-- [ ] Run the check the pack names for this stage. At a full gate it is `looper verify`, and at a close a build and this goal's tests, by name.
-- [ ] Only if it is red: fix every failure it names in one pass, never deleting or loosening a test. Then run it once more, and it is green.
+- [x] The newcomer review of every changed text, so `bun nv site --check review` is green.
+- [x] Run the check the pack names for this stage. At a full gate it is `looper verify`, and at a close a build and this goal's tests, by name.
+- [x] Only if it is red: fix every failure it names in one pass, never deleting or loosening a test. Then run it once more, and it is green.
 
 ## Handoff
 
 ### State
 
-Stages 1 and 2 are done, and no known leak is open. A `secret` argument that a failed assertion would
-print is `E0724`, and a recorded argument of a `secret` parameter prints as `«redacted»`. The build,
-clippy and the new case `core/test-a-call-record-redacts-a-secret-argument` are green. So are
-`bun nv site --check stale` and `changes`, `bun nv render --check`, `rules --check` and `links`. The
-cards, the `about.md` files, both language pages, both rules and `changes.json` say it. No suite ran.
+Every stage is done, and no known leak is open. A `secret` argument that a failed assertion would
+print is `E0724`, and a recorded argument of a `secret` parameter prints as `«redacted»`. The newcomer
+review is stamped, and the perf figures of the types, classes and testing chapters are current. The
+build, clippy, the three `one_class_order` tests, both conformance cases of stage 2 and `bun nv close`
+are green. No whole suite ran: the chain's next full gate does that.
 
 No test is known to go red. Every class descriptor has one more list, and every check walks each
 method's parameters once more, so a red `start_cost` or size bound points at `record_secret_members`
@@ -124,16 +124,7 @@ restated in `4e44743ab8`, after that run's commit. The macOS `zero_growth` step 
 
 ### Next
 
-Stage 3, which closes the goal:
-
-1. The newcomer review of both stages' texts. `bun nv site --review` lists the keys, `--brief KEY...`
-   prints each reader's brief, and `--stamp KEY...` follows once every finding is fixed.
-2. What `bun nv proofs --owed --goal one-class-ordering-and-secret-reports` lists. The classes chapter's
-   perf figures are among it. Record them with nothing else running.
-3. A build, clippy, the check `one-class`, and the two conformance cases of stage 2 by name:
-   `target/debug/nvs.exe test tests/conformance/core/test-an-assertion-refuses-a-secret-it-would-print.nvst`
-   and `test-a-call-record-redacts-a-secret-argument.nvst` beside it.
-4. `bun nv close --goal one-class-ordering-and-secret-reports`, and each red it names fixed.
+Nothing in this goal. The chain goes on with `nightly-is-green`.
 
 ### Backlog
 
