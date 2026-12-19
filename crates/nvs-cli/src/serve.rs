@@ -5746,8 +5746,12 @@ mod tests {
     /// nothing open, with every connection open and idle, and with every request
     /// asleep. The differences, per connection, are the two parts
     /// `nvs_host::stack`'s *What a waiting request holds* records. Each probe runs
-    /// after a warm-up `/wait` and `/probe`, so the compiled units and the caches a
-    /// first request fills are in all three readings.
+    /// after a warm-up `/wait` and `/probe`, so the caches a first request fills
+    /// are in all three readings.
+    ///
+    /// Both programs are compiled before the server starts. A compile leaves
+    /// about 100 pages resident on the stack it runs on. On a connection's stack
+    /// they would count against whichever connection takes that stack next.
     ///
     /// Each probe also reads `nvs_host::counts::StackPages` in a debug build, so
     /// the same differences give the pages each part keeps resident on the
@@ -5831,6 +5835,9 @@ mod tests {
         });
 
         let compiler = Arc::new(Compiler::default());
+        for entry in [&waits, &probes] {
+            compiler.compiled(entry).expect("the entry compiles");
+        }
         let serving = nvs_server::Serving::new(
             Arc::new(nvs_server::Admission::new(&nvs_server::Ceiling::of(
                 &nvs_config::server::Capacity {
