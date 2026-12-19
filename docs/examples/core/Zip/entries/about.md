@@ -2,8 +2,9 @@ Lists the names of the files and folders in a zip archive, in the order the arch
 
 The whole archive is checked first. One unsafe name throws a `ParseError`. A name is unsafe when it
 starts at the root, such as `/etc/passwd`, or goes up a folder with `..`. A symbolic link, a repeated
-name and a name inside more than 64 folders are also unsafe. Bytes that are not a zip archive throw a
-`ParseError` too.
+name and a name inside more than 64 folders are also unsafe. So is a name with an empty folder, a `.`
+folder or a control character, such as `a//b.txt` or `./a.txt`. Bytes that are not a zip archive throw
+a `ParseError` too.
 
 Each name is a `tainted string`. Tainted means that the value came from outside the program, so you
 check it before you use it.
