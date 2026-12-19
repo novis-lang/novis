@@ -44,6 +44,10 @@ Nightly run `50278506105`, at `f4c80d06e7`, is red, and nobody has looked for a 
   `a_settle_republishes_only_the_open_documents_whose_diagnostics_changed` gets one publish too many.
 - **The job `proofs / linux-x86_64`**, whose log is unread.
 
+The push run after it, `50432111862` at `641b2dbf26`, is red in more jobs, and no log of it is read:
+Miri parts 2, 3, 5, 7, 8, 10, 12, 16, 17 and 18, both cost guards (Linux and macOS), the tests on both
+Linux runners, and `proofs / linux-x86_64`.
+
 `release-backlog` also left two reds that came once and have no cause. They are in `### Backlog`.
 
 ## Standing decisions

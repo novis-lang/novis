@@ -6,7 +6,7 @@ context: [docs/rules/classes/comparable-is-same-class-only.md, crates/nvs-stdlib
 stages:
   - id: 1
     title: "compareTo never runs on an object of another class"
-    status: open
+    status: done
     context: [crates/nvs-stdlib/src/ordering.rs, crates/nvs-stdlib/src/instance.rs]
   - id: 2
     title: "no Core\\Test assertion takes a secret value it would print"
@@ -71,12 +71,12 @@ string.
 
 ### 1. compareTo never runs on an object of another class
 
-- [ ] `crates/nvs-stdlib/src/ordering.rs:60` `compare_values`: the object row checks the two classes.
-- [ ] `crates/nvs-stdlib/src/test.rs:5515` `equals`: the same check, for `assertEquals`,
+- [x] `crates/nvs-stdlib/src/ordering.rs:60` `compare_values`: the object row checks the two classes.
+- [x] `crates/nvs-stdlib/src/test.rs:5515` `equals`: the same check, for `assertEquals`,
   `assertNotEquals` and `assertCalled`.
-- [ ] The three Rust tests the check `one-class` names, and a conformance case that sorts two classes
+- [x] The three Rust tests the check `one-class` names, and a conformance case that sorts two classes
   whose properties have different types.
-- [ ] The attack under `tests/hostile/` for a sort over two classes, the reference text of `Comparable`,
+- [x] The attack under `tests/hostile/` for a sort over two classes, the reference text of `Comparable`,
   and a breaking `website/src/data/changes.json` entry.
 
 ### 2. no Core\Test assertion takes a secret value it would print
@@ -96,13 +96,22 @@ string.
 
 ### State
 
-Nothing is built. Both bugs were read in the code, and the first was run.
+Stage 1 is done. `one_class` in `crates/nvs-stdlib/src/ordering.rs` is the one check, and
+`compare_values`, `equals` and `operator_order` call it. The build, clippy, the three `one_class_order`
+tests, nine conformance cases by name and the new attack are green. No suite ran. No test is expected
+to go red.
 
 ### Next
 
-Stage 1, whose slices share `crates/nvs-stdlib/src/ordering.rs:60` and
-`crates/nvs-stdlib/src/test.rs:5515`. It waits on nothing. The model to follow is `operator_order` at
-`crates/nvs-stdlib/src/test.rs:4786`.
+Stage 2. The members are rows of `CLASS` in `crates/nvs-stdlib/src/test.rs`, from `assertSame` at 704
+to `assertCompletes` at 1234, and `shown` at 5775 prints a value. `assertNull`, `assertNotNull` and
+`assertMatchesInline` take a `mixed`. The sink to copy is `E_SECRET_DEBUG_ARGUMENT` at
+`crates/nvs-types/src/expr/quals.rs:1573`, and `crates/nvs-types/src/testing.rs:1641` already judges
+the four ordering members by name.
+
+Stage 3 also owes the newcomer review of stage 1's texts and the classes chapter's perf figures, which
+`bun nv proofs --owed --goal one-class-ordering-and-secret-reports` lists. Record the figures with
+nothing else running.
 
 ### Backlog
 
