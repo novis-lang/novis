@@ -982,7 +982,9 @@ fn a_100_mb_workbook_writes_and_reads_back() {
 fn the_guest_peak_stays_flat_as_rows_grow() {
     let scratch = Scratch::new("flat");
     let mut peaks = Vec::new();
-    for rows in [WARM_BATCHES * WIDE_BATCH, 4 * WARM_BATCHES * WIDE_BATCH] {
+    // Both workbooks go on past the warm batches. One that ends with them can peak a page of guest
+    // memory lower than every longer one.
+    for rows in [2, 8].map(|times| times * WARM_BATCHES * WIDE_BATCH) {
         let path = scratch.at(&format!("orders-{rows}.xlsx"));
         let written = write_wide(&path, |done, _| done >= rows);
         let read = read_wide(&path);
