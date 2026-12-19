@@ -6,7 +6,7 @@ context: []
 stages:
   - id: 1
     title: "a nested unset removes in place, and three messages say what is wrong"
-    status: open
+    status: done
     context: [crates/nvs-ir/src/lower/stmt.rs, crates/nvs-stdlib/src/zip.rs, crates/nvs-stdlib/src/xml/selector.rs]
   - id: 2
     title: "the bench records, one example and the site checks are right"
@@ -56,14 +56,14 @@ work means the ramp's counts miss work, and the tool is fixed first.
 
 ### 1. a nested unset removes in place, and three messages say what is wrong
 
-- [ ] `crates/nvs-ir/src/lower/stmt.rs` `lower_unset`: it retains each row before `ArrayUnset`, so the
+- [x] `crates/nvs-ir/src/lower/stmt.rs` `lower_unset`: it retains each row before `ArrayUnset`, so the
   row has two owners and is copied, in every class. 2,000 removals from one row allocated 153 MB and
   4,000 allocated 610 MB. `an_append_in_a_change_observed_class_copies_no_array` checks only that an
   observed class allocates no more than a plain one there.
-- [ ] `crates/nvs-stdlib/src/zip.rs` `directory`: a `ParseError` for the three kinds of name.
-- [ ] `E0401`'s help for `foreach ([...] as string $path)` says a literal array's items are `mixed`,
+- [x] `crates/nvs-stdlib/src/zip.rs` `directory`: a `ParseError` for the three kinds of name.
+- [x] `E0401`'s help for `foreach ([...] as string $path)` says a literal array's items are `mixed`,
   then suggests `as var $path`, which compiles to `string`. The help says one true thing.
-- [ ] `crates/nvs-stdlib/src/xml/selector.rs` `Reader::part`: a refused backslash prints as `'\\'`,
+- [x] `crates/nvs-stdlib/src/xml/selector.rs` `Reader::part`: a refused backslash prints as `'\\'`,
   because it formats with `{ch:?}`. `xml-a-node-finds-elements-by-a-selector.nvst` pins that text.
 
 ### 2. the bench records, one example and the site checks are right
@@ -73,7 +73,7 @@ work means the ramp's counts miss work, and the tool is fixed first.
   inside `Bench::run`. The `Core\Zip\Writer` benches use the same ramp.
 - [ ] `benches/members/core/Html/parse.nvs` seems never to parse its third input: `$total % 3` is only
   0 or 1. This was read from the code and not run.
-- [ ] `docs/examples/core/Test-Response/json/02-a-body-that-is-not-json.nvs` calls its body an HTML
+- [x] `docs/examples/core/Test-Response/json/02-a-body-that-is-not-json.nvs` calls its body an HTML
   page, and the plain string it echoes is sent escaped. Its output is right.
 - [ ] `assertLessThanOrEqual` on two `Core\Time\Duration` values makes two allocations of 66 bytes in
   all per check, and the members on numbers make none. The cause is not known.
@@ -83,7 +83,7 @@ work means the ramp's counts miss work, and the tool is fixed first.
   `benches/members/novis/Spreadsheet-*`: each runs more statements than its share. No check runs it.
 - [ ] `bun nv site --check`: `reference` wants an introduction for `Core\Zip\Chunks` at
   `docs/reference/core/Zip-Chunks.md`, and names pages that need a `bun nv site --build`.
-- [ ] `website/src/data/changes.json`: an entry for each of stage 1's items that a program sees.
+- [x] `website/src/data/changes.json`: an entry for each of stage 1's items that a program sees.
 
 ### 3. the goal is verified once, and every failure is fixed
 
@@ -95,11 +95,33 @@ work means the ramp's counts miss work, and the tool is fixed first.
 
 ### State
 
-Nothing is built.
+Stage 1 is done. The workspace builds, clippy is clean, and its own tests and the 25 conformance cases
+it touches are green.
+
+- A nested `unset` is one `Helper::ArrayUnsetThrough` call (`NvsArray::unset_through`). One level is
+  still `InstKind::ArrayUnset`. `a_nested_unset_removes_in_place` counts the bytes at two and three
+  levels, in a variable and in a property.
+- `judge_name` in `crates/nvs-stdlib/src/zip.rs` refuses the three kinds of name for the reader and the
+  writer alike. One `/` at the end is a folder and stays allowed.
+- Both reds of nightly run `50262283050` were fixed by commits that its commit, `b0e86ef59c`, does not
+  have. Windows was `start_cost`'s cold code call at a bound of 4.0 allocations per token.
+  `4e44743ab8` sets 4.1, and HEAD measured 4.05, 161,930 allocations. macOS is the second item under
+  *Backlog*.
 
 ### Next
 
-Stage 1, starting with `lower_unset` in `crates/nvs-ir/src/lower/stmt.rs`. It waits on nothing.
+Stage 2, which waits on nothing. Its `changes.json` and example items are done. The `foreach` help has no entry there,
+because the check counts a feature as moved only when its own tests moved.
+
+The `entries` error card of `Core\Zip` changed, so its reference page and `website/src/data/core.json`
+are stale until `bun nv site --build`.
+
+`benches/members/core/Html/parse.nvs` does skip its third input: a run of its loop gave `$total % 3` as
+0 and 1 alone. Without `+ $i % 2` it gives 0, 1 and 2 in turn. Make that edit and take its record again
+with `--record-perf`, on a machine that runs nothing else.
+
+Start with the two zip benches and `tools/nv/proofs/perf.ts`, because the `growth` figures decide
+whether other records are retaken. No test is expected to go red.
 
 ### Backlog
 
