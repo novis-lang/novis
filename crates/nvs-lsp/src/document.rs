@@ -205,8 +205,9 @@ pub struct Documents {
     /// The declarations of its test folder, for each plain file whose analysis
     /// needed them (`nvs_hir::lenders::Lent`). Shared with every [`Snapshot`],
     /// so a worker's analysis keeps what it gathered. It spends one path per
-    /// name and per file of the folder, for each such file, and
-    /// [`resurvey`](Self::resurvey) frees each table the changed file touches.
+    /// name, and one path and 32 bytes per file of the folder, for each such
+    /// file. [`resurvey`](Self::resurvey) frees each table the changed file
+    /// touches.
     siblings: Siblings,
     /// The files a survey parsed through the session's cache since the index
     /// last took the count ([`take_surveyed_parses`](Self::take_surveyed_parses)).
@@ -216,8 +217,113 @@ pub struct Documents {
 }
 
 /// The test-folder tables of [`Documents::siblings`], under each plain file's
-/// `canonical_key`.
-pub(crate) type Siblings = Arc<parking_lot::Mutex<HashMap<PathBuf, Arc<nvs_hir::lenders::Lent>>>>;
+/// `canonical_key`, as one reader sees them. The store and every [`Snapshot`]
+/// share the tables.
+///
+/// Each reader also has the number of changes the tables had seen when it was
+/// taken. A worker that started before a change read the files as they were. Its
+/// table may come after the change freed the older ones, so
+/// [`keep`](Self::keep) drops it, and the file's next analysis gathers again.
+#[derive(Clone, Debug, Default)]
+pub(crate) struct Siblings {
+    shared: Arc<parking_lot::Mutex<SiblingTables>>,
+    seen: u64,
+}
+
+/// The shared half of [`Siblings`]: the tables, and how many changes they have
+/// seen.
+#[derive(Debug, Default)]
+struct SiblingTables {
+    of: HashMap<PathBuf, Arc<SiblingTable>>,
+    changes: u64,
+}
+
+/// The table of a test folder, with the text it read of each file.
+#[derive(Debug)]
+struct SiblingTable {
+    lent: nvs_hir::lenders::Lent,
+    /// The hash of each file's text, in the order of
+    /// [`read`](nvs_hir::lenders::Lent::read). A file the table could not read
+    /// has none.
+    texts: Vec<Option<[u8; 32]>>,
+}
+
+impl SiblingTable {
+    /// The table for the file `entry`, whose project is `root`, read through
+    /// the open buffers of `reads`.
+    fn gather(reads: &impl Reads, root: &Path, entry: &Path) -> Self {
+        let mut map = SourceMap::new();
+        reads.overlay(&mut map);
+        let (lent, map) =
+            nvs_hir::lenders::Lent::gather_in(root, entry, reads.lender_for(entry), map);
+        let mut table = Self {
+            texts: vec![None; lent.read().len()],
+            lent,
+        };
+        for file in map.files() {
+            if let Some(at) = table.place_of(file) {
+                table.texts[at] = Some(file.text_hash());
+            }
+        }
+        table
+    }
+
+    /// Where `file` is in the list of the files this table read.
+    fn place_of(&self, file: &SourceFile) -> Option<usize> {
+        let key = file.canonical()?;
+        self.lent
+            .read()
+            .binary_search_by(|read| read.as_path().cmp(&*key))
+            .ok()
+    }
+
+    /// Whether every file that both `analysed` and this table read had the same
+    /// text each time. A save is a truncate and a write, so a file can be empty
+    /// at one read and whole at the next.
+    fn agrees(&self, analysed: &Analysed) -> bool {
+        analysed.map.files().all(|file| {
+            self.place_of(file)
+                .is_none_or(|at| self.texts[at] == Some(file.text_hash()))
+        })
+    }
+}
+
+impl Siblings {
+    /// The table kept for the file under `key`.
+    fn table_of(&self, key: &Path) -> Option<Arc<SiblingTable>> {
+        self.shared.lock().of.get(key).cloned()
+    }
+
+    /// Keeps `table` for the file under `key`, unless a change came since this
+    /// reader was taken.
+    fn keep(&self, key: &Path, table: &Arc<SiblingTable>) {
+        let mut tables = self.shared.lock();
+        if tables.changes == self.seen {
+            tables.of.insert(key.to_path_buf(), Arc::clone(table));
+        }
+    }
+
+    /// Frees each table `stale` names, and counts one change.
+    fn forget(&mut self, stale: impl Fn(&nvs_hir::lenders::Lent) -> bool) {
+        let mut tables = self.shared.lock();
+        tables.of.retain(|_, table| !stale(&table.lent));
+        tables.changes += 1;
+        self.seen = tables.changes;
+    }
+
+    /// Frees `table`, the one kept for the file under `key`, unless another
+    /// reader kept a newer one since.
+    fn free(&self, key: &Path, table: &Arc<SiblingTable>) {
+        let mut tables = self.shared.lock();
+        if tables
+            .of
+            .get(key)
+            .is_some_and(|kept| Arc::ptr_eq(kept, table))
+        {
+            tables.of.remove(key);
+        }
+    }
+}
 
 /// A file whose record is not written yet: its canonical path, its text
 /// digest and the front-end key it was checked under.
@@ -885,7 +991,7 @@ impl Documents {
         self.lenders = Arc::new(lenders);
         self.walked = walked.map(canonical_key);
         self.around.clear();
-        self.forget_siblings(|_| true);
+        self.siblings.forget(|_| true);
         let open: Vec<PathBuf> = self
             .buffers
             .values()
@@ -911,12 +1017,7 @@ impl Documents {
         self.lenders = Arc::new(lenders);
         self.walked = Some(canonical_key(root));
         self.around.clear();
-        self.forget_siblings(|_| true);
-    }
-
-    /// Frees each test-folder table `stale` names.
-    fn forget_siblings(&self, stale: impl Fn(&nvs_hir::lenders::Lent) -> bool) {
-        self.siblings.lock().retain(|_, lent| !stale(lent));
+        self.siblings.forget(|_| true);
     }
 
     /// The lenders the last survey found, sorted by entry.
@@ -942,7 +1043,7 @@ impl Documents {
         self.kept.get_mut().clear();
         self.raise();
         let key = canonical_key(changed);
-        self.forget_siblings(|lent| lent.touches(&key));
+        self.siblings.forget(|lent| lent.touches(&key));
         let requires = self.holds(&key, "require");
         let mut entries: Vec<PathBuf> = self
             .lenders
@@ -1192,7 +1293,7 @@ impl Documents {
             lenders: Arc::clone(&self.lenders),
             stubs: self.stubs.clone(),
             walked: self.walked.clone(),
-            siblings: Arc::clone(&self.siblings),
+            siblings: self.siblings.clone(),
         }
     }
 
@@ -1821,7 +1922,11 @@ pub(crate) struct Entry<'a> {
 /// does not resolve, the table of its test folder
 /// ([`nvs_hir::lenders::Lent`]) is gathered and the file is analysed again
 /// through it. The table is kept for the file, so the next analysis uses it at
-/// once, until a file it read changes ([`Documents::resurvey`]). Every file it
+/// once, until a file it read changes ([`Documents::resurvey`]). A table is
+/// used only where it read the text the analysis read
+/// ([`SiblingTable::agrees`]). Where a file changed between the two, the
+/// analysis starts again with no table, at most [`MOVED_AGAIN`] times, because
+/// the name it missed may be there now. Every file it
 /// read is a dependency of the analysis, so an edit to one re-analyses the
 /// file. Only a file under the root a survey walked gathers one: the `open`
 /// scope and a session with no workspace read no file beyond the open
@@ -1868,64 +1973,70 @@ pub(crate) fn analyse_through_kept(
     checks_carried: bool,
     mut keep: Option<&mut Option<Resolution>>,
 ) -> Option<Analysed> {
-    let kept = reads
-        .siblings()
-        .and_then(|siblings| siblings.lock().get(entry_at.key).cloned());
-    let first = analyse_lent(
-        reads,
-        session,
-        trees,
-        entry_at,
-        version,
-        entry_text.clone(),
-        absent,
-        checks_carried,
-        kept.as_deref(),
-        keep.as_deref_mut(),
-    )?;
-    if kept.is_some() || !first.wants_siblings() {
-        return Some(first);
-    }
-    // Only a file under the root a survey walked gathers a table. Under the
-    // `open` scope, or with no workspace, nothing beyond the open documents and
-    // their graphs is read, and a folder listing would read the tree.
-    let root = match reads.walked() {
-        Some(root) if entry_at.key.starts_with(root) => {
-            nvs_hir::lenders::project_root(root, entry_at.key)
+    let siblings = reads.siblings();
+    let mut table = siblings.and_then(|siblings| siblings.table_of(entry_at.key));
+    let mut moved = 0_usize;
+    loop {
+        let mut analysed = analyse_lent(
+            reads,
+            session,
+            trees,
+            entry_at,
+            version,
+            entry_text.clone(),
+            absent,
+            checks_carried,
+            table.as_deref().map(|table| &table.lent),
+            keep.as_deref_mut(),
+        )?;
+        if let Some(used) = table.take() {
+            let agrees = used.agrees(&analysed);
+            if let Some(siblings) = siblings {
+                if agrees {
+                    siblings.keep(entry_at.key, &used);
+                } else {
+                    siblings.free(entry_at.key, &used);
+                }
+            }
+            if agrees || moved == MOVED_AGAIN {
+                return Some(analysed);
+            }
+            moved += 1;
+            continue;
         }
-        _ => return Some(first),
-    };
-    let mut map = SourceMap::new();
-    reads.overlay(&mut map);
-    let lent = Arc::new(nvs_hir::lenders::Lent::gather_in(
-        &root,
-        entry_at.key,
-        reads.lender_for(entry_at.key),
-        map,
-    ));
-    if let Some(siblings) = reads.siblings() {
-        siblings
-            .lock()
-            .insert(entry_at.key.to_path_buf(), Arc::clone(&lent));
+        if !analysed.wants_siblings() {
+            return Some(analysed);
+        }
+        // Only a file under the root a survey walked gathers a table. Under the
+        // `open` scope, or with no workspace, nothing beyond the open documents
+        // and their graphs is read, and a folder listing would read the tree.
+        let root = match reads.walked() {
+            Some(root) if entry_at.key.starts_with(root) => {
+                nvs_hir::lenders::project_root(root, entry_at.key)
+            }
+            _ => return Some(analysed),
+        };
+        let gathered = Arc::new(SiblingTable::gather(reads, &root, entry_at.key));
+        if moved < MOVED_AGAIN && !gathered.agrees(&analysed) {
+            moved += 1;
+            continue;
+        }
+        if gathered.lent.is_empty() {
+            if let Some(siblings) = siblings {
+                siblings.keep(entry_at.key, &gathered);
+            }
+            analysed.lent.extend(gathered.lent.read().iter().cloned());
+            return Some(analysed);
+        }
+        table = Some(gathered);
     }
-    if lent.is_empty() {
-        let mut first = first;
-        first.lent.extend(lent.read().iter().cloned());
-        return Some(first);
-    }
-    analyse_lent(
-        reads,
-        session,
-        trees,
-        entry_at,
-        version,
-        entry_text,
-        absent,
-        checks_carried,
-        Some(&lent),
-        keep,
-    )
 }
+
+/// How many times [`analyse_through_kept`] starts again because a file changed
+/// between the analysis and the table of its folder. A file that changes more
+/// often is reported as it was last read, and the event of its last change
+/// analyses it again.
+const MOVED_AGAIN: usize = 3;
 
 /// An entry's graph, resolved and not yet checked: everything an analysis
 /// reads before its type phase. A worker's plan keeps it in an [`Arc`], and
@@ -2865,6 +2976,84 @@ mod tests {
             held(false),
             "the bytes after a resurvey differ when a job shared the lenders"
         );
+    }
+
+    /// A program whose `src/Part.nvs` uses `src/Helper.nvs`, with `Part.nvs`
+    /// open and `helper` on disk as `Helper.nvs`.
+    fn part_and_helper(case: &str, helper: &str) -> (TempDir, Documents, Uri, PathBuf) {
+        let dir = TempDir::new(case);
+        fs::create_dir_all(dir.path.join("public")).expect("make public/");
+        fs::create_dir_all(dir.path.join("src")).expect("make src/");
+        dir.write(
+            "public/index.nvs",
+            "<?nvs\nautoload('../src', {prefix: 'Shop', code: true});\n\nuse Shop\\Part;\n\nnew Part();\n",
+        );
+        dir.write(
+            "src/Part.nvs",
+            "<?nvs\nnamespace Shop;\n\nclass Part\n{\n    public function helper(): Helper\n    {\n        return new Helper();\n    }\n}\n",
+        );
+        dir.write("src/Helper.nvs", helper);
+        let mut documents = Documents::new();
+        documents.survey(crate::CheckScope::Workspace, Some(&dir.path));
+        open_from_disk(&mut documents, &dir, &["src/Part.nvs"]);
+        let (uri, key) = (
+            dir.uri("src/Part.nvs"),
+            canonical_key(&dir.path.join("src/Helper.nvs")),
+        );
+        (dir, documents, uri, key)
+    }
+
+    const HELPER: &str = "<?nvs\nnamespace Shop;\n\nclass Helper {}\n";
+
+    /// A save is a truncate and a write. An analysis between the two finds no
+    /// class in the file and gathers the table of its folder. The next one reads
+    /// the whole file, before the event of the write. It frees the table, and its
+    /// result depends on the files it would depend on with no save at all.
+    #[test]
+    fn an_analysis_frees_a_table_that_read_another_text() {
+        let (dir, documents, uri, helper) = part_and_helper("empty-helper", "");
+        let part = canonical_key(&dir.path.join("src/Part.nvs"));
+        let first = documents.analysed(&uri).expect("the document is open");
+        assert!(
+            first.wants_siblings(),
+            "the empty file declares no `Helper`"
+        );
+        let table = documents
+            .siblings
+            .table_of(&part)
+            .expect("the table of the folder is kept");
+        assert!(table.lent.touches(&helper) && table.agrees(&first));
+
+        dir.write("src/Helper.nvs", HELPER);
+        documents.raise();
+        let second = documents.analysed(&uri).expect("the document is open");
+        assert!(!second.wants_siblings());
+        assert!(!table.agrees(&second));
+        assert!(documents.siblings.table_of(&part).is_none(), "it stayed");
+
+        let (_dir, whole, uri, _) = part_and_helper("whole-helper", HELPER);
+        let never = whole.analysed(&uri).expect("the document is open");
+        assert_eq!(second.lent.len(), never.lent.len());
+    }
+
+    /// A worker that started before a change may gather a table from the files as
+    /// they were. Its table comes after the change freed the older ones, and is
+    /// not kept.
+    #[test]
+    fn a_table_gathered_before_a_change_is_not_kept_after_it() {
+        let (dir, mut documents, _uri, helper) = part_and_helper("late-table", HELPER);
+        let part = canonical_key(&dir.path.join("src/Part.nvs"));
+        let root = canonical_key(&dir.path);
+        let table = Arc::new(SiblingTable::gather(&documents, &root, &part));
+        assert!(table.lent.touches(&helper));
+
+        let before = documents.snapshot();
+        documents.resurvey(&helper);
+        before.siblings.keep(&part, &table);
+        assert!(documents.siblings.table_of(&part).is_none());
+
+        documents.snapshot().siblings.keep(&part, &table);
+        assert!(documents.siblings.table_of(&part).is_some());
     }
 
     /// The rule's last paragraph: editing one document re-analyses every open

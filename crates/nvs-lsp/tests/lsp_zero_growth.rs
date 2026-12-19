@@ -356,8 +356,9 @@ static LAST_DUMP: Mutex<Option<PathBuf>> = Mutex::new(None);
 /// Under the `blocks` feature with `NVS_BLOCKS_DIR` set, writes every live block to the next
 /// `test-blocks-<n>.txt` there, to name the owner of a step between two rests. The server's own
 /// dumps there are `blocks-<n>.txt`. The first dump is before the server starts, so
-/// `NVS_BLOCKS_TRACE` traces from then on, and [`growth`] rests after every run. Otherwise
-/// nothing.
+/// `NVS_BLOCKS_TRACE` traces from then on. With `NVS_BLOCKS_EVERY` set too, [`growth`] rests and
+/// dumps after every run, to name the run that grew. A growth that comes once in many test runs
+/// is found without it, because a run is then many times faster. Otherwise nothing.
 fn dump_blocks() {
     #[cfg(feature = "blocks")]
     if let Some(dir) = std::env::var_os("NVS_BLOCKS_DIR") {
@@ -395,7 +396,7 @@ fn growth(client: &mut Client, mut kind: impl FnMut(&mut Client)) -> Vec<i64> {
             if before.is_none() {
                 before = last_dump();
             }
-        } else if cfg!(feature = "blocks") && std::env::var_os("NVS_BLOCKS_DIR").is_some() {
+        } else if cfg!(feature = "blocks") && std::env::var_os("NVS_BLOCKS_EVERY").is_some() {
             at_rest(client);
         }
     }

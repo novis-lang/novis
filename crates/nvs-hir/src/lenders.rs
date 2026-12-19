@@ -650,13 +650,19 @@ impl Lent {
     /// lends its map to it, if one does.
     #[must_use]
     pub fn gather(root: &Path, path: &Path, lender: Option<&Lender>) -> Self {
-        Self::gather_in(root, path, lender, SourceMap::new())
+        Self::gather_in(root, path, lender, SourceMap::new()).0
     }
 
     /// [`gather`](Self::gather), reading each file through `map`, so a buffer
-    /// overlaid on it replaces the file on disk.
+    /// overlaid on it replaces the file on disk. The map comes back with each
+    /// file as the table read it.
     #[must_use]
-    pub fn gather_in(root: &Path, path: &Path, lender: Option<&Lender>, map: SourceMap) -> Self {
+    pub fn gather_in(
+        root: &Path,
+        path: &Path,
+        lender: Option<&Lender>,
+        map: SourceMap,
+    ) -> (Self, SourceMap) {
         let own = canonical_key(path);
         let folder = test_folder(root, path, lender);
         let mut files: Vec<PathBuf> = folder
@@ -711,11 +717,12 @@ impl Lent {
                 by_name.entry(name).or_insert_with(|| file.clone());
             }
         }
-        Self {
+        let table = Self {
             by_name,
             read: files,
             folder: folder.map(|folder| canonical_key(&folder)),
-        }
+        };
+        (table, survey.map)
     }
 
     /// The file that declares `name`, under `canonical_key`.
@@ -724,8 +731,8 @@ impl Lent {
         self.by_name.get(name).map(PathBuf::as_path)
     }
 
-    /// Every file the table was gathered from, under `canonical_key`. An edit
-    /// to any of them can change what the table declares.
+    /// Every file the table was gathered from, under `canonical_key`, in path
+    /// order. An edit to any of them can change what the table declares.
     #[must_use]
     pub fn read(&self) -> &[PathBuf] {
         &self.read
