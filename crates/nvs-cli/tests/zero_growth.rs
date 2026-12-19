@@ -6,7 +6,8 @@
 //! reading includes the endpoint's own connection. A watched test run has no endpoint, so under `NVS_TEST_HEAP` it prints `heap <N>` to standard
 //! error after each pass, and [`a_watched_test_run_grows_nothing`] reads that line.
 //!
-//! An operation kind runs twice to warm up and 200 times more. The heap is read at rest
+//! An operation kind starts just after a long idle ([`Served::past_the_long_idle`]), with the
+//! program loaded again, and runs twice to warm up and 200 times more. The heap is read at rest
 //! ([`Served::at_rest`]) after each run [`nvs_test::growth::READ_AFTER`] names, and the kind grew
 //! when its last reading is more than [`nvs_test::growth::OFFSET`] bytes above its first. A
 //! smaller step is a fixed offset, such as which thread made a block, and does not grow with the
@@ -337,7 +338,8 @@ impl Served {
     /// The server's live heap, read once every serving core rests. The first `idle 1` line moves
     /// the idle clock by nothing, so a server that already rests is read as it is. Only a core
     /// that ran work since its rest needs the clock moved past the short idle, so the clock moves
-    /// about 30 seconds per reading and the program never reaches the long idle.
+    /// about 30 seconds per reading. The readings of one kind stay below the long idle together,
+    /// and [`growth`] starts each kind with a new one.
     fn rested_heap(&self) -> i64 {
         let start = Instant::now();
         let mut seconds = 0;
@@ -373,6 +375,35 @@ impl Served {
             );
             seconds = 30;
         }
+    }
+
+    /// Moves the idle clock past the long idle and past the hour after which a production server
+    /// unloads an unused program, waits until the compile check did both, and loads the program
+    /// again.
+    ///
+    /// The readings of many kinds move the clock past either time together. Without this, one of
+    /// them came between two readings of one kind, and they differed by what the program and its
+    /// compile keep. The first request loads the program, so there is always one to unload and
+    /// the count of rests moves.
+    fn past_the_long_idle(&self) {
+        let rests = || {
+            self.line("heap 1")["rests"]
+                .as_u64()
+                .unwrap_or_else(|| panic!("the reply has the rests: {}", self.said()))
+        };
+        self.get("/");
+        let before = rests();
+        self.line("idle 1 3630");
+        let start = Instant::now();
+        while rests() == before {
+            assert!(
+                start.elapsed() < BOUND,
+                "the unused program was not unloaded within {BOUND:?}: {}",
+                self.said()
+            );
+            thread::sleep(POLL);
+        }
+        self.get("/");
     }
 
     /// Sends one request on a new connection, reads the whole answer and returns its status.
@@ -448,12 +479,13 @@ impl Drop for Served {
     }
 }
 
-/// Runs `kind` [`LAST_RUN`] times and returns the heap at rest after each run [`READ_AFTER`]
-/// names. In a `blocks` build, a kind that grew prints the threads and sites that differ between
-/// its first and its last reading ([`Served::report`]).
+/// Passes a long idle, runs `kind` [`LAST_RUN`] times and returns the heap at rest after each run
+/// [`READ_AFTER`] names. In a `blocks` build, a kind that grew prints the threads and sites that
+/// differ between its first and its last reading ([`Served::report`]).
 fn growth(served: &Served, mut kind: impl FnMut(&Served)) -> Vec<i64> {
     let mut readings = Vec::with_capacity(READ_AFTER.len());
     let mut before = None;
+    served.past_the_long_idle();
     for run in 1..=LAST_RUN {
         kind(served);
         if READ_AFTER.contains(&run) {
@@ -667,16 +699,17 @@ fn a_cancelled_or_limited_request_grows_nothing() {
             ("a request stopped by its time limit", "/spin", 500),
         ],
     );
-    // The client sends the request and closes the connection before the answer. The request
-    // runs until its wall time stops it, and each run waits for that. So one cancelled request
-    // runs at a time, as in the warm-up, and the readings compare runs, not how many overlapped.
+    // The client sends the request and closes the connection before the answer. The request may
+    // end before the program runs, or run until its wall time stops it. The core replies to the
+    // line once that turn ended, so one cancelled request runs at a time, as in the warm-up. The
+    // line moves the idle clock by nothing, so the 200 runs do not reach the long idle.
     let bytes = growth(&served, |served| {
         let mut stream = TcpStream::connect(served.addr).expect("the server takes a connection");
         stream
             .write_all(b"GET /spin HTTP/1.1\r\nHost: example.com\r\n\r\n")
             .expect("the request is sent");
         let _ = stream.shutdown(Shutdown::Both);
-        served.at_rest();
+        served.line("idle 1 0");
     });
     grown.push(("a cancelled request", bytes));
     assert_flat(&grown);
