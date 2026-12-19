@@ -230,11 +230,23 @@ impl Ctx {
     /// release build arms no ceiling here.
     #[must_use]
     pub fn new(output: OutputSink) -> Self {
+        Self::in_trace(output, crate::trace_context::TraceContext::started())
+    }
+
+    /// [`Self::new`] in a trace the caller already decided.
+    ///
+    /// A served request's trace is decided at the door, so its context is
+    /// made in that trace and draws no ids of its own
+    /// ([`Self::isolate_in_trace`]).
+    pub(super) fn in_trace(
+        output: OutputSink,
+        trace_context: crate::trace_context::TraceContext,
+    ) -> Self {
         // Both are allocated before `memory_base` is read, as they always
         // were, so neither is on the new context's own balance.
         let tree = std::sync::Arc::new(TreeState::default());
         let deadline = std::sync::Arc::new(std::sync::atomic::AtomicU64::new(0));
-        let mut ctx = Self::sharing(output, tree, deadline);
+        let mut ctx = Self::sharing(output, tree, deadline, trace_context);
         let turn = crate::budget::running_turn();
         if !turn.is_null() {
             ctx.made = Some(super::limits::Made {
@@ -250,9 +262,9 @@ impl Ctx {
     /// [`Self::new`] over a tree and a deadline the caller already has.
     ///
     /// [`Ctx::child`] passes its parent's, so a task allocates neither and
-    /// frees neither. Everything else is fresh, the trace ids included, so a
-    /// task's exported spans are its own as before. The context records no
-    /// [`super::limits::Made`]: it made nothing that
+    /// frees neither. Everything else is fresh. The caller passes the trace,
+    /// and a task's is a new one, so its exported spans are its own. The
+    /// context records no [`super::limits::Made`]: it made nothing that
     /// [`Self::hand_over_its_making`] could credit.
     ///
     /// **What it spends:** nothing. It saves two allocations and two frees
@@ -261,6 +273,7 @@ impl Ctx {
         output: OutputSink,
         tree: std::sync::Arc<TreeState>,
         deadline: std::sync::Arc<std::sync::atomic::AtomicU64>,
+        trace_context: crate::trace_context::TraceContext,
     ) -> Self {
         // The stack pointer in *this* frame, which is the closest thing to
         // "where the request starts" that needs no platform call. It
@@ -273,14 +286,14 @@ impl Ctx {
         // and moving the handle into the field below leaves the allocation
         // exactly where it is.
         //
-        // The trace ids are drawn before `memory_base` is read. The draw makes
-        // the thread's random generator on its first use, and that generator is
-        // the thread's for as long as it runs. Charged to the first context
+        // The trace arrives as an argument, so its ids are drawn before
+        // `memory_base` is read. The draw makes the thread's random generator
+        // on its first use, and that generator is the thread's for as long as
+        // it runs. Charged to the first context
         // made on a thread, its bytes would be on one run's balance and not on
         // the next, so a ceiling would be crossed at a point that depends on
         // what this thread did before: a compile draws first, a cache load does
         // not (`rule:testing/bench-counters`).
-        let trace_context = crate::trace_context::TraceContext::started();
         crate::budget::keep_footprint_outside();
         let mut ctx = Self {
             safepoint: std::ptr::from_ref(&tree.word),

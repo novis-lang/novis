@@ -5867,7 +5867,10 @@ mod tests {
                     &waits
                 };
                 let (program, _routes) = compiler.compiled(path).expect("the entry compiles");
-                let inbound = Inbound::new(request.method().as_str(), request.uri().path(), "");
+                let mut inbound = Inbound::new(request.method().as_str(), request.uri().path(), "");
+                // The door decides the trace, as the served handler does, so
+                // the request's context draws none.
+                nvs_server::trace::take(&mut inbound, None);
                 nvs_server::Reply::Run(
                     Isolate::new(program, Value::null(), Output::Capture).answering(inbound),
                     None,
@@ -5965,16 +5968,20 @@ mod tests {
     const CONNECTION_STACK_PAGES: usize = 11;
 
     /// How many more pages a waiting request may keep resident on its
-    /// connection's stack in a debug build: 11.0 measured on a Windows
-    /// workstation and in WSL, and 11.03 on CI's Linux aarch64 runner. A release
-    /// build measured 2.9.
+    /// connection's stack in a debug build: 11.7 measured on Linux x86_64, and
+    /// 2.9 in a release build.
     ///
-    /// The reading moves in whole pages. A debug frame that is live while the
-    /// request waits, such as the task closure in `nvs_host::isolate`, grows
-    /// by a few bytes when a field or a branch is added, and the deepest frame
-    /// then crosses a page boundary: the same tree reads 10.0 or 11.0. So the
-    /// bound is one page over the highest measurement, and a doubling still
-    /// fails it.
+    /// On Linux every one of the stacks has 19 pages once its request waits,
+    /// so the reading is the same in each run. Its deepest code is the making of the
+    /// child context in `nvs_host::isolate`'s start, about 3 KiB short of a
+    /// twentieth page. A start that grows past that adds a page to every
+    /// stack and fails the bound, so look there first when this test is red.
+    ///
+    /// The handler takes the trace at the door, as `nvs serve`'s does. A
+    /// context that draws its own trace ids can refill the thread's random
+    /// generator at that depth. In a debug build that is two pages more on the
+    /// stacks it happens on, and which ones depends on what the thread drew
+    /// before.
     const REQUEST_HOST_STACK_PAGES: usize = 12;
 
     /// How many pages a waiting request's program may keep resident on its own

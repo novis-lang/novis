@@ -814,8 +814,17 @@ impl Isolate {
         // task: by value, the moves into the task cost this frame several
         // copies of a context, and each was resident on a waiting connection's
         // stack (`crate::stack`'s *What a waiting request holds*).
+        //
+        // A request the door decided a trace for is made in that trace.
+        // Drawing a second one for `Ctx::set_inbound` to write over costs a
+        // served request a draw, and where the draw refills the thread's
+        // generator, it is the deepest code the connection's stack runs.
+        let arrived = inbound.as_ref().and_then(|inbound| inbound.trace_context());
         let mut isolate_ctx = Box::new(match (charge, entry) {
-            (Charge::Tree, Form::Path) => ctx.isolate(sink),
+            (Charge::Tree, Form::Path) => match arrived {
+                Some(trace) => ctx.isolate_in_trace(sink, trace),
+                None => ctx.isolate(sink),
+            },
             (Charge::Tree, Form::Method) => ctx.method_isolate(sink),
             (Charge::EngineReserve, _) => ctx.handler_isolate(sink),
         });

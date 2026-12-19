@@ -487,6 +487,7 @@ impl Ctx {
             output,
             std::sync::Arc::clone(&self.tree),
             std::sync::Arc::clone(&self.deadline),
+            crate::trace_context::TraceContext::started(),
         );
         // Request-wide, and therefore shared or copied. The kind of run is
         // copied as the parent reads it, so a task of a request or of a
@@ -667,7 +668,21 @@ impl Ctx {
     /// `rule:programs/memory-priority`.
     #[must_use]
     pub fn isolate(&self, output: OutputSink) -> Self {
-        let mut isolate = Self::new(output);
+        self.isolate_in_trace(output, crate::trace_context::TraceContext::started())
+    }
+
+    /// [`Self::isolate`] in a trace that is already decided, such as the one
+    /// the door read for a served request. The child draws no ids.
+    ///
+    /// **What it spends:** what [`Self::isolate`] does, less three draws from
+    /// the thread's random generator.
+    #[must_use]
+    pub fn isolate_in_trace(
+        &self,
+        output: OutputSink,
+        trace_context: crate::trace_context::TraceContext,
+    ) -> Self {
+        let mut isolate = Self::in_trace(output, trace_context);
         // Whatever the parent is: a `spawn script` child of a request is not
         // that request, and a host that runs this child as something else
         // stores that after.
