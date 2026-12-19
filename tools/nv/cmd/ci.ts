@@ -340,6 +340,7 @@ export const PRE_PUSH: PrePush[] = [
   { name: "rendered files", argv: ["bun", "nv", "render", "--check"], atom: "step:render" },
   { name: "repository layout", argv: ["bun", "nv", "layout", "--check"], atom: "step:layout" },
   { name: "third-party attribution", argv: ["bun", "nv", "gen-attribution", "--check"] },
+  { name: "C dependency ledger", argv: ["bun", "nv", "gen-attribution", "--check-c-deps"] },
   { name: "advisories", argv: ["cargo", "deny", "check", "advisories"] },
   ...[...LOCKFILE_DIRS, ...VENDORED_LOCKFILE_DIRS].map((d): PrePush => ({
     name: `advisories (${d})`,
