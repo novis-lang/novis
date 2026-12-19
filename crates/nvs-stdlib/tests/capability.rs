@@ -561,6 +561,18 @@ const SPAWN_DOORS: &[(&str, &str)] = &[
     ("entry_program(", "socket::entry_program"),
 ];
 
+/// The members that reach a door for a value another member opened: the member, the door's name and
+/// the member that opened the value. The opener's row names what the door asks, so a namespace
+/// without the grant cannot make such a value, and the member's own row says none. A value handed
+/// to another namespace carries its authority, as a `Core\IO\File` opened for writing does.
+/// `Core\Zip\Writer::finish` renames the part file `createForFile` made, and a writer from
+/// `createForDownload` reaches no door.
+const OPENED_BY: &[(&str, &str, (&str, &str))] = &[(
+    r"Core\Zip\Writer::finish",
+    "the `rename` door",
+    (r"Core\Zip", "createForFile"),
+)];
+
 /// The lines of `text` a release build compiles: everything above its inline `#[cfg(test)]`
 /// module, with each line's number. A `#[cfg(test)] mod name;` declaration ends nothing, because
 /// its module is a file of its own. A comment line is left out, because it names a door without calling one.
@@ -770,7 +782,8 @@ fn door_calls(dir: &Path) -> Vec<DoorCall> {
 /// literal or a `const` in its file is checked against that member's row. A call whose member is
 /// forwarded from a caller, such as `http.rs`'s `pin`, has no member on the line, and is checked
 /// where its own member has a row: `every_capability_bearing_member_declares_its_capability` holds
-/// that every member of the class has one.
+/// that every member of the class has one. A call on `OPENED_BY` is checked against the row of the
+/// member that opened the value.
 ///
 /// `DOORS` and `NOT_DOORS` together are every function of `nvs_runtime::capability` that takes a
 /// member, so a door added there fails here until it says what it asks.
@@ -808,7 +821,12 @@ fn every_door_names_the_capability_its_member_declares() {
         let Some((class, member)) = call.label.as_deref().and_then(member_of) else {
             continue;
         };
-        let rows: Vec<Cap> = nvs_stdlib::cap::needs(&class, &member).collect();
+        let opener = OPENED_BY
+            .iter()
+            .find(|(label, door, _)| call.label.as_deref() == Some(*label) && call.door == *door)
+            .map(|(_, _, opener)| *opener);
+        let (holder, held) = opener.unwrap_or((&class, &member));
+        let rows: Vec<Cap> = nvs_stdlib::cap::needs(holder, held).collect();
         for cap in call.asked.iter().filter(|cap| !rows.contains(cap)) {
             let declared = rows
                 .iter()
@@ -816,7 +834,7 @@ fn every_door_names_the_capability_its_member_declares() {
                 .collect::<Vec<_>>()
                 .join(", ");
             disagreeing.push(format!(
-                "{}: {} asks `{}` for `{class}::{member}`, and that member's rows say {}",
+                "{}: {} asks `{}` for `{class}::{member}`, and the rows of `{holder}::{held}` say {}",
                 call.at(),
                 call.door,
                 cap.name(),
@@ -846,7 +864,10 @@ fn every_door_names_the_capability_its_member_declares() {
         r"Core\Db::open",
         r"Core\Socket::upgrade",
         r"Core\Sse::upgrade",
-    ] {
+    ]
+    .into_iter()
+    .chain(OPENED_BY.iter().map(|(label, _, _)| *label))
+    {
         assert!(
             checked.iter().any(|found| found == member),
             "the scan found no door call for `{member}`, so it no longer reads the calls it checks"
