@@ -68,7 +68,7 @@ work means the ramp's counts miss work, and the tool is fixed first.
 
 ### 2. the bench records, one example and the site checks are right
 
-- [ ] `benches/members/core/Zip/stream.scale.nvs` ramps from one chunk to sixteen, and `--record-perf`
+- [x] `benches/members/core/Zip/stream.scale.nvs` ramps from one chunk to sixteen, and `--record-perf`
   reports `growth: flat`. Check in `tools/nv/proofs/perf.ts` whether the counts see the `foreach` steps
   inside `Bench::run`. The `Core\Zip\Writer` benches use the same ramp.
 - [ ] `benches/members/core/Html/parse.nvs` seems never to parse its third input: `$total % 3` is only
@@ -79,9 +79,9 @@ work means the ramp's counts miss work, and the tool is fixed first.
   all per check, and the members on numbers make none. The cause is not known.
 - [ ] The perf record of `lang:testing/assertions` says `growth: unclear`. Its bench has
   `iterations 256`, and `assertFalse` and `assertNotSame` settled only with 2048.
-- [ ] `bun nv scaling --budget` is red on many benches, most of them in
+- [x] `bun nv scaling --budget` is red on many benches, most of them in
   `benches/members/novis/Spreadsheet-*`: each runs more statements than its share. No check runs it.
-- [ ] `bun nv site --check`: `reference` wants an introduction for `Core\Zip\Chunks` at
+- [x] `bun nv site --check`: `reference` wants an introduction for `Core\Zip\Chunks` at
   `docs/reference/core/Zip-Chunks.md`, and names pages that need a `bun nv site --build`.
 - [x] `website/src/data/changes.json`: an entry for each of stage 1's items that a program sees.
 
@@ -95,33 +95,38 @@ work means the ramp's counts miss work, and the tool is fixed first.
 
 ### State
 
-Stage 1 is done. The workspace builds, clippy is clean, and its own tests and the 25 conformance cases
-it touches are green.
+Stage 1 is done. Of stage 2, every item but the perf records is done. The workspace builds and clippy
+is clean.
 
-- A nested `unset` is one `Helper::ArrayUnsetThrough` call (`NvsArray::unset_through`). One level is
-  still `InstKind::ArrayUnset`. `a_nested_unset_removes_in_place` counts the bytes at two and three
-  levels, in a variable and in a property.
-- `judge_name` in `crates/nvs-stdlib/src/zip.rs` refuses the three kinds of name for the reader and the
-  writer alike. One `/` at the end is a folder and stays allowed.
+- `operator_order` in `crates/nvs-stdlib/src/test.rs` built the member's name with `format!` on every
+  check of two objects. That was the two allocations of 66 bytes. The name is now a constant.
+- The `Core\Zip` size ramps count `bytes` with slope 1.00, so their `flat` records are right. `flat`
+  means within the declared complexity, and the header of `tools/nv/proofs/perf.ts` says so.
+- `bun nv scaling --budget` is green. It stores each bench's N, and a share may rise at the same N.
+- `bun nv site --check stale changes reference` is green. `Writer` is in `NO_PAGE` of
+  `website/src/lib/core.ts`, because the spreadsheet extension's `Writer` has no page.
 - Both reds of nightly run `50262283050` were fixed by commits that its commit, `b0e86ef59c`, does not
-  have. Windows was `start_cost`'s cold code call at a bound of 4.0 allocations per token.
-  `4e44743ab8` sets 4.1, and HEAD measured 4.05, 161,930 allocations. macOS is the second item under
-  *Backlog*.
+  have: `4e44743ab8` for Windows and `8675a8bd74` for macOS.
 
 ### Next
 
-Stage 2, which waits on nothing. Its `changes.json` and example items are done. The `foreach` help has no entry there,
-because the check counts a feature as moved only when its own tests moved.
+Stage 2's last group is the perf records. The fixes of its three open items are committed, and no record
+was taken, because the release binary was not built yet.
 
-The `entries` error card of `Core\Zip` changed, so its reference page and `website/src/data/core.json`
-are stale until `bun nv site --build`.
+1. `bun nv relink --build`. `target/release/nvs` is older than the last crate changes, and the build ran
+   over ten minutes without an end.
+2. With nothing else running, `bun nv proofs --record-perf --force --id <feature>` for each of
+   `Core\Html::parse`, `Core\Test::assertLessThan`, `assertLessThanOrEqual`, `assertGreaterThan`,
+   `assertGreaterThanOrEqual` and `lang:testing/assertions`. `--force` is needed, because
+   `bun nv proofs --owed` named no perf record.
+3. Expect 0 allocations for `assertLessThanOrEqual`, which its bench now declares, and a `growth` that is
+   not `unclear` for `lang:testing/assertions`, whose bench now has `iterations 2048`. Neither was measured.
+4. Tick the three items, commit the records and set stage 2 to done.
 
-`benches/members/core/Html/parse.nvs` does skip its third input: a run of its loop gave `$total % 3` as
-0 and 1 alone. Without `+ $i % 2` it gives 0, 1 and 2 in turn. Make that edit and take its record again
-with `--record-perf`, on a machine that runs nothing else.
-
-Start with the two zip benches and `tools/nv/proofs/perf.ts`, because the `growth` figures decide
-whether other records are retaken. No test is expected to go red.
+Then stage 3. It starts with the newcomer review of `docs/examples/core/Zip/entries/about.md` and
+`docs/examples/core/Test-Response/json/about.md`: `bun nv site --review` lists every text that owes one.
+Run `bun nv site --build` first, because the last edit of the `entries` page came after the last build.
+No test is expected to go red.
 
 ### Backlog
 
