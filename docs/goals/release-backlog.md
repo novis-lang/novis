@@ -132,29 +132,51 @@ Linux-only.
 
 ### State
 
-Stage 1 is done. `Ctx::forget_log_target` (`crates/nvs-runtime/src/ctx/output.rs`) drops the cached
-log target, and `decides_log` (`crates/nvs-stdlib/src/config.rs`) names the keys whose set or restore
-calls it. `PRE_PUSH` has the row `C dependency ledger`. The check `log-level-at-run-time` is green.
+Stage 2 is measured, with no code yet. Nightly run `50262283050`'s two reds need no work now.
 
-The two reds of nightly run `50262283050` need no work now:
+**The host-stack red has a found cause, read in WSL with probes since removed.** The test reads
+`(720 - 340) / 32 = 11.875` host pages, so it passes by 4 pages in all. Two things make it:
 
-- Windows, `a_cold_code_call_on_a_large_program_stays_within_its_counted_work`: `4e44743ab8` fixed it
-  after that nightly's commit, and the same job is green in run `50278506105`.
-- macOS, `every_request_kind_grows_nothing`: the single step the backlog describes below. It has no
-  found cause, and it did not recur in run `50278506105`.
+- A connection's deepest byte goes from 28,360 (7 pages) idle to 74,632 (19 pages) waiting. The
+  deepest frames are `Isolate::start` (62,873), `Ctx::new`, `Ctx::sharing`, then `TraceContext::started`
+  and the debug build's `set_memory_limit`. Page 19 starts at 73,728, so it is crossed by 904 bytes.
+- Three of the 32 stacks reach about 82,700, which is 21 pages. Their trace-id draw refilled the
+  thread's ChaCha generator, whose `#[inline]` code is compiled unoptimised into our crate. That is
+  6 pages more, and CI's red reading was `358 = 11 * 32 + 6`. That match is arithmetic, not a CI probe.
+
+The draw is wasted for a served request: `nvs_server::trace::take` decides the trace at the door, and
+`Ctx::set_inbound` writes it over the one `Ctx::isolate` drew.
+
+**The registry reply's cause is narrowed, not proved.** On an idle Windows machine the advisory reply
+takes 69 ms, its child processes included, and the others 4 to 96 ms. `hooks.invalid` fails to resolve
+in 10 to 66 ms, so DNS is not it. With requests sent for 130 s, the advisory reply stayed under 190 ms
+until the second full minute, then took up to 2,017 ms until the run ended. `/api/signup/work` stayed
+under 30 ms. The `webhooks` and `backup` jobs start each full minute and write the same SQLite file.
+The run had left many webhook messages due for `Webhooks::retry` by then. So the suspect is the wait
+for the write lock, which `wall_time = "10m"` lets go past 30 s. The test was not run under load.
 
 No test is expected to go red. `bun nv site --check review` is red on
 `website/src/data/changes.json` until stage 3 does the newcomer review of its first entry.
 
 ### Next
 
-Stage 2 from its first item, in WSL with `bun nv linux-test`:
+Stage 2, in this order:
 
-- `crates/nvs-cli/src/serve.rs`, `a_waiting_request_holds_its_connection_and_its_isolate_on_the_heap`
-  and `REQUEST_HOST_STACK_PAGES`: read the host pages of one waiting request frame by frame.
-- `crates/nvs-cli/tests/registry_build.rs`,
-  `an_advisory_confirmed_with_a_passkey_is_in_the_feed_at_once`: find what the reply waits on under
-  load. A `reader` subagent can locate this one while the session works on the first.
+- Remove the wasted draw. Give `Ctx::sharing` (`crates/nvs-runtime/src/ctx/wiring.rs:260`) the trace
+  as an argument. `Ctx::new` and `Ctx::child` (`ctx/isolate.rs:486`) pass `TraceContext::started()`.
+  Add a form of `Ctx::isolate` (`ctx/isolate.rs:669`) that takes a trace, and call it in
+  `Isolate::start` (`crates/nvs-host/src/isolate.rs:820`) when the `Inbound` has one. Keep the
+  comment's order: the ids are drawn before `memory_base` is read.
+- In the test's handler (`crates/nvs-cli/src/serve.rs:5750`), call `nvs_server::trace::take` on the
+  `Inbound`, as `serve.rs:1495` does. Print the readings once with `bun nv linux-test --bin nvs
+  a_waiting_request_holds_its_connection -- --nocapture` (about 40 s warm). Expect 6 pages fewer.
+- The 904 bytes are still a crossing. Try the debug `set_memory_limit` call outside `sharing`'s frame,
+  read again, then write the cause and the margin in `REQUEST_HOST_STACK_PAGES`' comment. Rewrite or
+  delete the bullet in `docs/agent/playbook.md` that starts "A debug stack-page bound fails".
+- The registry reply: log what one advisory reply waits on while `Webhooks::retry` runs. Start at
+  `set_busy_timeout` (`crates/nvs-db/src/sqlite.rs:2661`), since SQLite's busy handler polls and is
+  not fair, and at `Index::run` (`apps/registry/src/Index.nvs:71`), which keeps the write lock across
+  three child processes. Then fix it, and run the test ten times by name under load.
 
 ### Backlog
 
