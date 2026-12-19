@@ -101,7 +101,7 @@ The chain holds 2 goal(s). `nightly-is-green` is live.
 
 | # | Goal | Reached when | Stages |
 |---|---|---|---|
-| 1 | [`nightly-is-green`](nightly-is-green.md) **live** | Reached when the Miri, cold_memory, zero_growth, nvs-lsp and proofs reds of nightly run 50278506105 each have a found cause and a fix with no bound raised, and each named test is green on the setup where it was red or on the closest one this machine has. | 1 ✓ Miri reports no Undefined Behavior in nvs-stdlib · **2 the memory, language server and proofs reds have a found cause and a fix** · 3 the goal is verified once, and every failure is fixed |
+| 1 | [`nightly-is-green`](nightly-is-green.md) **live** | Reached when the Miri, cold_memory, zero_growth, nvs-lsp and proofs reds of nightly run 50278506105 each have a found cause and a fix with no bound raised, and each named test is green on the setup where it was red or on the closest one this machine has. | 1 ✓ Miri reports no Undefined Behavior in nvs-stdlib · 2 ✓ the memory, language server and proofs reds have a found cause and a fix · **3 the goal is verified once, and every failure is fixed** |
 | 2 | [`small-bugs-of-release-backlog`](small-bugs-of-release-backlog.md) | Reached when a nested unset removes in place, and the zip reader, the E0401 help, the selector message, the bench, example and growth records and the site checks that release-backlog named are each right. | **1 a nested unset removes in place, and three messages say what is wrong** · 2 the bench records, one example and the site checks are right · 3 the goal is verified once, and every failure is fixed |
 
 The floor holds 14 check(s) carried from reached goals; every goal keeps them green.

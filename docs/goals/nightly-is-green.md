@@ -10,7 +10,7 @@ stages:
     context: [crates/nvs-runtime/src/object.rs, .github/workflows/ci.yml]
   - id: 2
     title: "the memory, language server and proofs reds have a found cause and a fix"
-    status: open
+    status: done
     context: [crates/nvs-cli/tests/cold_memory.rs, crates/nvs-cli/tests/zero_growth.rs]
   - id: 3
     title: "the goal is verified once, and every failure is fixed"
@@ -77,10 +77,10 @@ holds on Linux in WSL, and the next nightly confirms it.
 
 ### 2. the memory, language server and proofs reds have a found cause and a fix
 
-- [ ] `crates/nvs-cli/tests/cold_memory.rs`: the two tests are green in WSL with `bun nv linux-test`.
-- [ ] `crates/nvs-cli/tests/zero_growth.rs`: the cancelled request's growth has a found cause and a fix.
+- [x] `crates/nvs-cli/tests/cold_memory.rs`: the two tests are green in WSL with `bun nv linux-test`.
+- [x] `crates/nvs-cli/tests/zero_growth.rs`: the cancelled request's growth has a found cause and a fix.
 - [x] `nvs-lsp`'s settle test: the publish too many has a found cause and a fix.
-- [ ] The log of `proofs / linux-x86_64` is read, and what it names is fixed.
+- [x] The log of `proofs / linux-x86_64` is read, and what it names is fixed.
 
 ### 3. the goal is verified once, and every failure is fixed
 
@@ -92,53 +92,40 @@ holds on Linux in WSL, and the next nightly confirms it.
 
 ### State
 
-Stage 1 is done. In stage 2, `nvs-lsp`'s settle test has its fix and is green here. Only the next
-nightly shows macOS.
+Stages 1 and 2 are done. Every red of run `50278506105` has a found cause and a fix, and no bound moved.
 
-`release_soak`, the cost guards' red on Linux and macOS, is green here in release with its fix: the
-second pass starts `CLOCK_STEP` after the first.
+- **`cold_memory`.** With the buffer fix, the two tests at `crates/nvs-cli/tests/cold_memory.rs:1300`
+  and `:1336` are green in 60 of 60 runs each in WSL. The first failed 4 of 60 before it.
+  The second was never red here, so for it, and for the 39,844 bytes of `every_reload_kind_grows_nothing`,
+  the same cause is likely and not shown.
+- **`zero_growth`, the cancelled request.** The heap does not grow with the requests. Each of the 200
+  runs moved the idle clock 30 s, so the long idle came between two readings. A print per run showed
+  each step beside a move of the `rests` count: +936 bytes at the first long idle, -268,056 when the
+  program was unloaded, and up again when a later request compiled it. A production server unloads
+  a program after an hour with no request, and most cancelled requests end before they run it.
+  - `growth` now starts each kind just after that hour, with the program loaded again, and the
+    cancelled request waits for its end without a move of the clock.
+  - The reload checker's job channel is bounded (`JOBS` in `crates/nvs-cli/src/reload_endpoint.rs`),
+    so its first message allocates nothing.
+  - In WSL the test is green in 16 of 16 runs, and every other case of the file is green once.
+- **`proofs / linux-x86_64`.** `bun nv site --check shots` is green with the viewer link fix.
+- **`nvs-lsp`'s settle test and `release_soak`** are green here with their fixes.
 
-**The 32 to 40 KB step has a found cause and a fix.** A compile's store writes are made by the request's
-thread or by `nvs-revalidate`, whichever comes first. The thread that encodes a record keeps the buffer
-(`SPARE` in `crates/nvs-types/src/record.rs`), and `nvs-revalidate` lives as long as the server.
-`CompileQuiet::pass` in `crates/nvs-cli/src/script.rs` now frees those lists at either idle. In WSL the
-test at `cold_memory.rs:1300` failed 4 of 60 runs before the fix, by 32,308 bytes, and a block trace
-named the buffer. The test at `:1336` was green in all 60, so for it and for `every_reload_kind`'s
-39,844 bytes the same cause is likely and not shown. The new unit test
-`the_watch_threads_rest_frees_the_buffer_of_the_last_record_it_wrote` and clippy are green on Windows.
-No Linux run has the fix yet.
-
-One fix builds and is not proved by a run:
-
-- **`proofs / linux-x86_64` in run `50278506105`.** `site --check shots` got a 401 on 14 viewer shots,
-  because `nvs serve` prints the loopback link without its token since `3fc07dd450`.
-  `tools/nv/lib/shoot.ts`'s `viewerLink` reads the link from `nvs debug link`, and `nv viewer --demo`
-  uses it too. Only `tsc` ran.
-
-Of run `50262283050`'s two reds, macOS is in `### Backlog`. Windows is `start_cost`, which has been green
-since `4e44743ab8` and needs nothing.
+Only the next nightly shows macOS. Of run `50262283050`'s two reds, macOS is in `### Backlog`. Windows
+is `start_cost`, which has been green since `4e44743ab8` and needs nothing. `proofs / linux-x86_64` in
+run `50432111862` ended on a connection to GitHub that timed out.
 
 ### Next
 
-1. Prove the buffer fix in WSL. `bun nv linux-test --test cold_memory --test zero_growth --no-run` builds
-   the plain binaries, since the last build there has the `blocks` feature. Then run the tests at
-   `crates/nvs-cli/tests/cold_memory.rs:1300` and `:1336` 60 times each, one process per run, four at
-   once. One green run proves nothing: the red came in 4 of 60. Tick the first item when all are green.
-2. `crates/nvs-cli/tests/zero_growth.rs:661`, the cancelled request. CI read +2,276 bytes on macOS and on
-   Linux aarch64, and +200,490 on x86_64. It was green once here. A block trace gave two leads, and
-   neither is proved:
-   - **+1,248 bytes is one block of the reload checker's job channel**, `Block<reload_endpoint::Job>`,
-     sent from `collect_everywhere` in `Compiler::rest` through the closure in `Checker::start`
-     (`crates/nvs-cli/src/reload_endpoint.rs:734`, an unbounded channel). An unbounded crossbeam channel
-     allocates a block at its first send and at every 31st. x86_64's second reading is +1,248 too.
-   - **About -268 KB is start-up state of the main thread, freed late.** One traced run's sites add up to
-     -267,717 bytes, and aarch64's fourth reading fell by 268,465. Each run moves the idle clock about
-     30 s, so the 200 runs may reach the long idle, which `Served::rested_heap`'s comment says they never
-     do. Check that first. It may also explain x86_64's one step of 199,242.
-3. `cargo build`, then `bun nv site --check shots --nvs target/debug/nvs.exe` alone, since its waits are
-   sensitive to load. Then tick the proofs item.
+Stage 3, the gate stage. No test is expected to go red.
 
-`proofs / linux-x86_64` in run `50432111862` ended on a connection to GitHub that timed out.
+1. `bun nv site --check review` is green at the end of stage 2, so no text waits for the newcomer
+   review. Run it again and tick the item.
+2. The check the pack names: `looper verify` at a full gate. At a close, `cargo build`, clippy and this
+   goal's tests by name: the two of `cold_memory.rs` above,
+   `a_cancelled_or_limited_request_grows_nothing`, and
+   `the_watch_threads_rest_frees_the_buffer_of_the_last_record_it_wrote`.
+3. `bun nv close --goal nightly-is-green`, and each red it names fixed.
 
 ### Backlog
 
@@ -156,9 +143,8 @@ since `4e44743ab8` and needs nothing.
   - If it comes back, time the same parts in that run: a child's creation, its `main`, its exit and
     the resume.
 - **macOS: `zero_growth`'s `every_request_kind_grows_nothing` stepped 3,283 bytes once** on the HTTP
-  client kind, readings `[2024326, 2024326, 2024326, 2024326, 2027609]`
-  (`crates/nvs-cli/tests/zero_growth.rs:522`, run `50262283050`). Four equal readings and then one step
-  is a single event, not a trend. The peer answers `Connection: close`, so the pool keeps nothing, and
-  `crates/nvs-stdlib/src/http/` makes nothing on first use. It did not recur in run `50278506105`. If it
-  does, take a `blocks` build's report on macOS (`Served::report`), which names the thread and site
-  that grew.
+  client kind, readings `[2024326, 2024326, 2024326, 2024326, 2027609]` (run `50262283050`). The likely
+  cause is the long idle, and it is not shown on macOS. That kind is the case's fourth, so its fifth
+  reading is the 20th, and 20 moves of 30 s are the 600 s of the long idle. Each kind now starts after
+  a long idle of its own, so it should not come back. If it does, take a `blocks` build's report on macOS
+  (`Served::report`), which names the thread and site that grew.
