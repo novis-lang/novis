@@ -143,6 +143,6 @@ Core\Xml\Node::find(): the selector is not valid at character 7: `=` or `]` must
 Core\Xml\Node::find(): the selector is not valid at character 8: this quote is never closed.
 Core\Xml\Node::find(): the selector is not valid at character 2: an id cannot start with a digit. Write the value in quotes, as in `[id="7"]`.
 Core\Xml\Node::find(): the selector is not valid at character 3: a tag name or `*` must come first, as in `h2.note`.
-Core\Xml\Node::find(): the selector is not valid at character 2: '\\' is not allowed here.
+Core\Xml\Node::find(): the selector is not valid at character 2: `\` is not allowed here.
 Core\Xml\Node::find(): the selector is not valid at character 129: a selector may have at most 64 parts.
 64 parts: s

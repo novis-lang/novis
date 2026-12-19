@@ -229,7 +229,9 @@ impl<'a> Reader<'a> {
                 .to_owned(),
             ',' => "a list with `,` is not supported. Make one call for each selector".to_owned(),
             '+' | '~' => format!("`{ch}` is not supported. Only a space and `>` join two elements"),
-            _ => format!("{ch:?} is not allowed here"),
+            // Only a control character is escaped, because it does not print.
+            _ if ch.is_control() => format!("`{}` is not allowed here", ch.escape_default()),
+            _ => format!("`{ch}` is not allowed here"),
         }))
     }
 

@@ -14,12 +14,12 @@ foreach ([1, 2] as int $n) {
 error[E0401]: expected `string`, found `mixed`
   --> case.nvs:2:%d
 %A
-  = help: an array written directly in `foreach` has `mixed` items. Write `as var $x` to use the type of its items, or declare the array first: `array<string> $items = [...];`
+  = help: `as string $x` does not give a type to an array written directly in `foreach`. Write `as var $x` to use the type of its items, or declare the array first: `array<string> $items = [...];`
 %A
 error[E0401]: expected `int`, found `mixed`
   --> case.nvs:5:%d
 %A
-  = help: an array written directly in `foreach` has `mixed` items. Write `as var $n` to use the type of its items, or declare the array first: `array<int> $items = [...];`
+  = help: `as int $n` does not give a type to an array written directly in `foreach`. Write `as var $n` to use the type of its items, or declare the array first: `array<int> $items = [...];`
 %A
 error: aborting due to 2 errors
 To read what a code means and how to fix it, run `nvs agent show <code>`.

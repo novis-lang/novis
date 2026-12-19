@@ -320,7 +320,9 @@ fn report_unchecked_subject(subject_ty: TypeId, span: Span, env: &mut Env<'_>) {
 /// header. A written binding type is no target for it, so it is `array<mixed>`
 /// (`rule:types/arrays`), and a mismatch against its `mixed` element gets a
 /// help line naming the two ways to type the items: `as var $x`
-/// (`rule:types/var-inference`) or a typed local declared first.
+/// (`rule:types/var-inference`) or a typed local declared first. With `as var`
+/// the literal gets its items' own type, so the help says what the written
+/// type does not do, and never that the items are `mixed`.
 pub(crate) fn check_foreach_value(
     source: &ForeachSource,
     declared: TypeId,
@@ -340,8 +342,9 @@ pub(crate) fn check_foreach_value(
         let written = env.interner.describe(declared);
         let name = span_text(env.src, binding.name);
         env.diags.report(diag.with_help(format!(
-            "an array written directly in `foreach` has `mixed` items. Write `as var {name}` \
-             to use the type of its items, or declare the array first: \
+            "`as {written} {name}` does not give a type to an array written directly in \
+             `foreach`. Write `as var {name}` to use the type of its items, or declare the array \
+             first: \
              `array<{written}> $items = [...];`"
         )));
     } else {
