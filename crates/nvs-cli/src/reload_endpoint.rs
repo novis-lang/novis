@@ -706,14 +706,22 @@ fn refused(limit: Option<&str>, message: &str) -> serde_json::Value {
 /// Measured on Windows with `bun nv serve-mem --copies 16 --rest`, rests after the long idle
 /// held up to 307 MB private above a floor of about 85 MB without it.
 ///
-/// Cost: one more thread per process, blocked on its channel between reloads, and one pass over
-/// its heap per long idle.
+/// **The channel has all its room from the start** ([`JOBS`]). An unbounded one allocates a block
+/// of 1248 bytes at its first message and at every 31st after it, so the live heap at rest
+/// stepped at the first long idle.
+///
+/// Cost: one more thread per process, blocked on its channel between reloads, room for [`JOBS`]
+/// messages, and one pass over its heap per long idle.
 struct Checker {
     /// Each check sends the sender of its reply.
     jobs: crossbeam_channel::Sender<Job>,
     /// Sends [`Job::Collect`] while the checker lives.
     _collects: nvs_host::quiet::CollectWatch,
 }
+
+/// How many messages wait for the check thread at most. [`Rounds`] runs one check at a time, and
+/// the long idle sends one collect, so the room is never full outside a test that holds the thread.
+const JOBS: usize = 4;
 
 /// One message to the check thread.
 enum Job {
@@ -731,7 +739,7 @@ enum Job {
 impl Checker {
     /// Starts the thread, which checks `process` once per check it is sent.
     fn start(process: Arc<Process>) -> std::io::Result<Self> {
-        let (jobs, received) = crossbeam_channel::unbounded::<Job>();
+        let (jobs, received) = crossbeam_channel::bounded::<Job>(JOBS);
         std::thread::Builder::new()
             .name("nvs-reload-check".to_owned())
             .spawn(move || {
@@ -760,7 +768,9 @@ impl Checker {
                 });
             })?;
         let collects = jobs.clone();
-        let _collects = nvs_host::quiet::on_collect(move || drop(collects.send(Job::Collect)));
+        // The wake runs under a lock, so it never waits for room. Where there is none, a collect
+        // or a check is already on its way, and each of them collects this thread's heap.
+        let _collects = nvs_host::quiet::on_collect(move || drop(collects.try_send(Job::Collect)));
         Ok(Self { jobs, _collects })
     }
 
