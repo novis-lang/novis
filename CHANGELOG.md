@@ -13,6 +13,368 @@ Before 1.0 the breaking slot moves left: `0.MINOR` carries breaking changes.
 A release is cut by [the release workflow](.github/workflows/release.yml), fired by hand from the
 Actions tab; [docs/release.md](docs/release.md) is the procedure and what it needs configured.
 
+## [0.0.9] - 2026-12-19
+
+### Security fixes
+
+- When two programs use the same source file, Novis now checks that file again if their subclasses or their `[[restrict]]` rules are different. Before, the second program could reuse the saved compile result of the first one. It could then run the wrong method, not protect a `secret` value, or run a method that `[[restrict]]` does not allow. CVSS 4.0: **9.1 Critical** ([`CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:H/VI:H/VA:N/SC:N/SI:N/SA:N`](https://www.first.org/cvss/calculator/4.0#CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:H/VI:H/VA:N/SC:N/SI:N/SA:N))
+- Connections that wait between requests can no longer fill the server's memory. Past the memory limit, the server first closes those that sent only a part of a request, and then those that use the most memory. A running request is not closed this way, so a valid request still gets its answer. CVSS 4.0: **8.2 High** ([`CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:N/VI:N/VA:H/SC:N/SI:N/SA:N`](https://www.first.org/cvss/calculator/4.0#CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:N/VI:N/VA:H/SC:N/SI:N/SA:N))
+- `body_idle_timeout` and `write_idle_timeout` now also close a connection while the server stops or reloads. A client that stops reading a streamed response is closed after `write_idle_timeout`. The program's next send then throws an error. CVSS 4.0: **6.3 Medium** ([`CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:N/VI:N/VA:L/SC:N/SI:N/SA:N`](https://www.first.org/cvss/calculator/4.0#CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:N/VI:N/VA:L/SC:N/SI:N/SA:N))
+
+### Breaking changes
+
+- `Core\Zip` throws a `ParseError` for an archive with a name such as `a//b.txt` or `./a.txt`, or one with a control character. Before, `entries` returned such a name. If the archive had both `./a.txt` and `a.txt`, `extract` wrote some files and then threw an `IOError`. Create the archive again with plain names, such as `a/b.txt`. `Core\Zip::createForFile` writes only names that `Core\Zip` can read.
+- A `secret` value, such as a password, does not compile in a `Core\Test` assertion that shows the value in its message. This is the error `E0724`. Before, a failed assertion printed the secret in the test report. To compare two secrets, write `Core\Test::assertTrue($a == $b)`.
+- `Core\Arr::sort` and the other methods that call `compareTo` throw a `LogicError` when the two objects have different classes. A class and its subclass are different classes. Before, `compareTo` ran and could read a property of the wrong class. To sort objects of different classes, give `Core\Arr::sort` a `comparator`. For a `Core\Heap`, give the `comparator` to `new Core\Heap`.
+- A property of a class that implements `PropertyGuard` or `PropertyObserver` cannot be passed to an `inout` parameter: this is the error `E0439`. Novis calls the methods of these interfaces, such as `beforePropertySet`, when a property is written. Before, an `inout` call changed the property and did not call them. Read the property into a variable and pass the variable with `inout`. Then assign the variable to the property.
+- `Core\Program::implementing<T>()` is removed. `Core\Program::classes<T>()` lists the same classes. `T` is the interface or class that they implement or extend. Write `foreach (Core\Program::classes<T>() as var $class)` and call `$class->create()` to get each object.
+- `Core\Program::implementingWith<I, T>($member)` is removed. `Core\Program::classes` with the `withAttribute` filter finds the classes that have an attribute. Write `Core\Program::classes<I>({ withAttribute: T::class })`. `I` is the interface, and `T` is the attribute. In each listed class, `matches` lists every place the attribute is written, with its values.
+- `Core\Program::constructors<T, C>()` is removed. `Core\Program::classes<T, C>()` lists the classes that implement or extend `T`. `C` is a callable type with the constructor's parameters, and `create` takes the same parameters. Write `Core\Program::classes<T, C>()`, and call `$class->create(...)` with the arguments of `C`. `$class->name` is the full class name.
+- A WebSocket message larger than `[server.connection] max_message`, or a frame larger than `max_frame`, now closes the connection with the close code `1009`. `receive()` then returns `null`. Before, `receive()` threw an error and the client got no close code. Stop the loop when `receive()` returns `null`, as for a client that closes. A `catch` for the size error is no longer reached.
+
+### New
+
+- **Debug** in the status bar opens the debug viewer, also when no Novis file is open. When several `nvs debug` run, a list shows each one. For a viewer in a container, click **Paste the viewer's link** and paste the link that `nvs debug` printed.
+- A class that implements `PropertyChangeObserver` has a method `onPropertyChanged`. Novis calls it after a write to a property, only when the new value is different from the old one. When you write one element of an array property, Novis compares only that element.
+- `Core\Zip::createForFile` starts a zip archive at a path and returns a `Core\Zip\Writer`. The optional level is `0` to `9`, and the default is `6`. The archive is written to a temporary file, and `finish` renames it to your path.
+- `Core\Zip::createForDownload` sends a zip archive to the browser as a download and returns a `Core\Zip\Writer`. It takes the same optional level as `createForFile`. Each file is sent as soon as it is compressed, so the whole archive is never in memory.
+- `Core\Zip\Writer::add` writes one file into the archive from bytes, an open file, an upload or a generator. A name that is not safe to extract, such as `../a.txt`, throws a `RuntimeError`. `Core\Zip\Writer::finish` writes the end of the archive and returns its size in bytes.
+- `Core\Compress::compress` and `Core\Compress::compressor` take a compression level as their last argument. The level is `0` to `9` for `Gzip`, `Zlib` and `Deflate`, `0` to `11` for `Brotli` and `1` for `Zstd`. A level outside the range throws a `RuntimeError`.
+- A download stream that the program does not end writes a line to the error log. The message now names `finish()` as well as `end()`, because a writer's download ends with `finish()`.
+- `Core\Zip::stream` returns one file of a zip archive in chunks of 64 KiB. Only one chunk is in memory at a time, so the file may be larger than the memory limit. Use it in a `foreach` loop, or pass it to `Core\IO::writeStream`.
+- `Core\Zip::extract` writes each file a block at a time, so a file may be larger than the memory limit. The total output is limited by `[limits] max_decompressed_streamed`. When a file fails, for example because it passes a limit or its checksum is wrong, nothing stays under its name.
+- `[limits] max_decompressed_streamed` sets the largest output of one `Core\Zip::stream` or `Core\Zip::extract` call. The default is 1 GiB. It also limits each sheet the spreadsheet reader reads in chunks.
+- `#[Core\Route\Moved(from: '/old/path')]` keeps an old URL of a route working. A request to the old path gets a `308` to the route's current URL, with the same path values and query string. Your program does not run for it.
+- `nvs code fill-paths` writes a `path` into every `#[Core\Route]` that has none, from the `routePath` of its folder or from `/{class}/{method}/{params}`. The editor has the same change for one file, as the source action "Fill every missing route path in this file". A route that has a path does not change.
+- An `autoload` line can set `routePath`, such as `routePath: '/admin/{class}/{method}'`. The editor and `nvs code fill-paths` use it to write the path of a route in that folder. It does not change what your program serves.
+- Renaming or moving a route method or its class also changes a route path that follows the folder's `routePath` pattern. The same edit adds `#[Core\Route\Moved]` with the old path, so the old URL redirects to the new one. A path that you wrote yourself does not change.
+- `nvs debug list` prints each `nvs debug` that runs for your user account, with the link to its viewer and its project folder. It tests each link before it prints it. `--json` prints the same list as JSON.
+- `nvs debug open` opens the debug viewer in your browser and signs the browser in. You do not need to copy a link. `--new-token` creates a new token and signs every browser out.
+- `[debug] url` sets the address that your browser uses for the debug viewer. Set it when `nvs debug` runs in a container that publishes its port as another port, or behind a proxy. `nvs debug` and `nvs debug link` print their link with this address.
+- Novis now creates one debug viewer token for your user account, and every `nvs debug` uses it. Run `nvs debug open` once in each browser. The browser then opens every `nvs debug` on your computer for 400 days.
+- The editor now shows error `E0658`, as `nvs check` does. A call has this error when it needs something, such as `fs.read`, that the `[grants]` table in `package.toml` does not give to its namespace.
+- The `compile:` line of `nvs check --count`, `nvs run --count` and `nvs test --count` now counts `parsed` files, `stat` calls, `store_reads` and `store_writes`. The server's `program loaded` and `program reloaded` log lines have the same counts, and `program loaded` has a `why` field. It says why the server compiled the program again and did not use its compile cache.
+- `nvs code reach` and the editor's "used by" count now follow calls through an interface, a callable and `Core\Reflect`. So every test that runs a method is in the list. The last line says `at least` only when a `Core\Reflect` call gets both its class and method names from variables.
+- `nvs code rename`, `nvs code move` and the other commands that change files now check their changes faster in a project with many scripts. The warning about files with errors now shows the message of each file's first error. The JSON lists it as `message` under `filesWithErrors`.
+- `Core\Program::classes<T>()` returns every class of your program that implements or extends `T`. Filters such as `hasMethod`, `withAttribute` and `inNamespace` keep only the classes you need. `$class->create()` creates a new object of a listed class, and Novis checks every constructor while it compiles.
+- `Core\Reflect\PropertyInfo::hasGetHook()` and `hasSetHook()` tell you whether a property has a `get` or a `set` hook. A hook is code that runs when the property is read or written. The result is also `true` when a parent class declares the hook.
+- `Core\Reflect\MethodInfo::declaringClass()` returns the full name of the class that declares a method. For a method that a class inherits, the result is the name of the parent class.
+- `Core\Test::assertFalse` checks that a `bool` is `false`.
+- `Core\Test::assertNotNull` checks that a value is not `null`. Every other value passes, also `0` and an empty string.
+- `Core\Test::assertNotSame` checks that two values are not identical. It fails when `assertSame` would pass, and the message shows the value.
+- `Core\Test::assertNotEquals` checks that two values are not equal. It fails when `assertEquals` would pass, and the message shows the value.
+- `Core\Test::assertGreaterThan` checks that a value is greater than a limit, as `>` does. The message of a failed check shows both values.
+- `Core\Test::assertGreaterThanOrEqual` checks that a value is greater than a limit or equal to it, as `>=` does. The message of a failed check shows both values.
+- `Core\Test::assertLessThan` checks that a value is less than a limit, as `<` does. The message of a failed check shows both values.
+- `Core\Test::assertLessThanOrEqual` checks that a value is less than a limit or equal to it, as `<=` does. The message of a failed check shows both values.
+- `Core\Test::assertContainsText` checks that a string contains another string. `A` and `a` are different characters, as in `Core\Str::contains`.
+- `Core\Test::assertNotContainsText` checks that a string does not contain another string. The message of a failed check shows the position where it was found.
+- `Core\Test::assertHasText` checks that a string has at least one character that is not whitespace. `null` and a string of only whitespace fail.
+- `Core\Test::assertNoText` checks that a string is `null`, is empty or has only whitespace.
+- `Core\Xml\Node::find` returns the first element inside a node that matches a CSS selector, or `null`. You can use a tag name, `*`, `#id`, `.class`, `[name]` and `[name=value]`. `nav a` finds a link at any depth inside `nav`, and `nav > a` finds only a direct child.
+- `Core\Xml\Node::findAll` returns every element inside a node that matches a CSS selector, in the order of the document. It takes the same selectors as `find`.
+- `Core\Xml\Node::textContent` returns all the text inside a node, at every depth. For `<p>Hello <b>world</b></p>`, the result is `Hello world`.
+- `Core\Test\Response::html` reads the body of a test response as an HTML page. Use `find` on the result to check one element of the page.
+
+### Faster
+
+- `unset($grid["a"]["b"])` removes the element without a copy of the inner array. Before, each call copied the whole inner array, so a loop that removed many elements was slow and used a lot of memory.
+- In development, the server now uses a saved file sooner, most of all in a large program. A change to a comment compiles only the function that contains the comment. When the server already compiles the files you saved, `nvs reload` now waits for that compile and starts no second one.
+- `nvs check`, `nvs run`, `nvs test`, `nvs serve` and the editor now use each other's check results from the compile cache. For example, `nvs run` and `nvs test` after `nvs check` check no file that did not change. When you save a file in the editor, a later `nvs check` does not check that file again.
+- After you edit a file, `nvs test` and `nvs test --watch` now take the files you did not edit from the compile cache in the data folder. A `nvs test` run after `nvs test --watch` compiles no file again. The test results are the same.
+- The warnings `W1032` and `W1033` tell you that a function copies a whole value when it changes it. After you edit a file, `nvs check` now reads these warnings from the compile cache for the files you did not edit. The warnings are the same.
+- The warnings `W1032` and `W1033` tell you that a function copies a whole value when it changes it. After you edit a file, the editor now reuses these warnings for the files you did not edit. It keeps them in memory while the project is open.
+- `Core\Arr::hasKey($a, $k)` is now as fast as `isset($a[$k])`. An `int` key on a list reads the entry directly. The result is the same as before.
+
+### Fixes
+
+- When a CSS selector has a character that is not allowed, the error of `Core\Xml\Node::find` shows the character as you wrote it. Before, one `\` was shown as two.
+- The message of a failed `Core\Test::assertCalled` or `Core\Test::assertNeverCalled` shows `«redacted»` for an argument of a `secret` parameter. Before, the message showed the secret.
+- `Core\Config::set` changes a setting while your program runs, and `Core\Config::restore` puts the configured value back. A change to `log.level`, `log.format` or `mode.default` now applies to the next line your program logs. Before, a change after the first logged line had no effect on the log.
+- Passing a property of a `mixed`, an `object` or an anonymous object to an `inout` parameter is the error `E0439`. Before, the compiler crashed.
+- Novis calls `beforePropertySet` and `beforePropertyUnset` of a `PropertyGuard` class when you write or remove one element of an array property. This now also works when the variable has a union type, such as `Page|Post`. Before, the methods were not called there.
+- The editor no longer reports a link to a route in another file as a link to a method with no route. It also checks the keys and values of that link's `$params`, as `nvs check` does.
+- The debug viewer now shows in its VS Code panel. Before, the panel stayed empty in the desktop editor, because `nvs debug` did not allow the editor's window to show it.
+- After a restart, `nvs serve` takes compiled code from the compile cache. Each `require` in that code now runs the file it names. Before, two required files could run each other's code.
+- Code that runs in a `Core\Html::later` function or in a task now finds the routes of the program. Before, `Core\Router::url` and `Core\Router::urlSigned` threw an error there when the method came in a variable or a parameter. `Core\Router::match` returned `null` there.
+- A call on a value of a union type, such as `Child|Twin`, now gives warning `W1003` when it passes a deprecated parameter. The same call on one class already gave it. With `[errors] deprecated` set to `log` or `throw`, the call now also logs or throws `Core\DeprecatedError` when it runs.
+- The editor now checks a `.nvs` file again when a file that its `@see` or `@example` names changes on disk. For example, when you delete the heading that a `@see` names and save the Markdown file, error `E0323` appears at once. You do not need to edit the `.nvs` file first.
+- A test file can use a helper class that another test file in its folder loads with `require`. The editor, `nvs code` and `nvs check <file>` no longer show an error for it. A test file that loads a helper with `require` can also use the classes of the other files in its folder.
+- `Core\IO\File::close` now always releases the lock of the file before it returns. Before, on Linux and macOS, the lock could stay held for a short time while another request started a program with `Core\Process::spawn`. A `lock()` call at that time threw an error.
+
+### Internal changes
+
+406 further commits: docs (180), chore (150), test (52), refactor (16), wip (8).
+
+### Details
+
+#### Features
+
+- **cache**: a lowered part is keyed on its file's grant lines, and a grant edit checks no file ([`4dad4dfc`](https://github.com/novis-lang/novis/commit/4dad4dfce999d144c51f79c1b3527350be7bb11c))
+- **cache**: a record is kept per read set and a part per placement, so no command replaces another's ([`03a527e3`](https://github.com/novis-lang/novis/commit/03a527e3ffaac180600eae1be4d41c8b57f6bde7))
+- **cache**: one key function keys a file's record for every command and the editor ([`91e7a6e6`](https://github.com/novis-lang/novis/commit/91e7a6e6b944fec4a540c5639155ddc87f90add7))
+- **cache**: the backtracking policy is out of the store's environment and in the manifest's key ([`6da1fe0a`](https://github.com/novis-lang/novis/commit/6da1fe0a73846964e14079bc15c11a63d1eace8e))
+- **cli**: a reload joins a compile of the disk it sees and stops only one of a disk that moved ([`d16b9317`](https://github.com/novis-lang/novis/commit/d16b93179342bc543dc7c8bcf92796ca496574a7))
+- **cli**: a server's body edit splices its file into the kept walk and reads no grants ([`00c6c3ed`](https://github.com/novis-lang/novis/commit/00c6c3edf979f9a52f54c918a50df7e4815ba170))
+- **cli**: a whole-program miss names its cause under --count ([`dd0b32f8`](https://github.com/novis-lang/novis/commit/dd0b32f8451ca0919ae1530a4b180e55ed20cb45))
+- **cli**: nvs check takes its copy and form warnings from its own lowered parts ([`2dc728da`](https://github.com/novis-lang/novis/commit/2dc728da521a2e98802fa0754cb7a2a1cd7abe7e))
+- **cli**: nvs code fill-paths writes every missing route path, with --dry-run and --json ([`9a0da2de`](https://github.com/novis-lang/novis/commit/9a0da2de45fa198d2a352cd78ae0af61a952ac87))
+- **cli**: nvs test --watch opens the store and keeps its code and lowering between passes ([`26fc2810`](https://github.com/novis-lang/novis/commit/26fc2810c6817688190cf7235be66e16145c1312))
+- **cli**: the compile line counts parses, stat calls, store work and files placed ([`d20eba35`](https://github.com/novis-lang/novis/commit/d20eba3545f8c6015c69bf4dbae2bfd50a509c1b))
+- **cli**: the step times name a server compile's rest, the time it spent in no other step ([`ceaef10c`](https://github.com/novis-lang/novis/commit/ceaef10c91e4b75f9c560d8c8aab53ec040e70a2))
+- **cli**: the step times name every reload step, and a server's round prints its own line ([`c9360d7c`](https://github.com/novis-lang/novis/commit/c9360d7c3cf01835dff682c54b6bd168c7b05ca1))
+- **cli**: the step times name the kept pieces a placement builds ([`2673a0f8`](https://github.com/novis-lang/novis/commit/2673a0f84ac9359b106cce64c40ae4f0f35fe9a0))
+- **code**: the error warning prints each file's first error message ([`fe103989`](https://github.com/novis-lang/novis/commit/fe103989066a8c071fb011b42d9bc49a0ebf4115))
+- **compress**: Core\Compress::compress and ::compressor take a level in each codec's range ([`8f4bb856`](https://github.com/novis-lang/novis/commit/8f4bb8563b3241cb5ec55df6b132cf674fcf570c))
+- **config**: a streamed decompression has a ceiling of its own, [limits] max_decompressed_streamed ([`60fb8f65`](https://github.com/novis-lang/novis/commit/60fb8f653954e4d1adcbf4c1e19ad1e6ecbde3e3))
+- **count**: the work counter counts each source text hashed ([`8a494337`](https://github.com/novis-lang/novis/commit/8a49433787a452ad36d48b72119a86e6ed826eea))
+- **count**: the work counter counts the front end's whole-program steps ([`e4399104`](https://github.com/novis-lang/novis/commit/e4399104e9468e774c62be4297786b22b99d1728))
+- **debug**: [debug] url names the address a browser opens, and nvs debug list checks the one the project names ([`b280d3a8`](https://github.com/novis-lang/novis/commit/b280d3a88b7e743a2e7c9dc344b49b62542bd06c))
+- **debug**: every running nvs debug is listed, and nvs debug list names each with a checked link ([`1af106ed`](https://github.com/novis-lang/novis/commit/1af106ed6f5edf7a2a045e7e7a5178cb207e91d7))
+- **debug**: one token per person signs a browser in once, and nvs debug open opens the viewer ([`3fc07dd4`](https://github.com/novis-lang/novis/commit/3fc07dd45087ad19c43f74280f59542e9d5a6f63))
+- **diagnostics**: the work line counts class descriptors built and compiles retried ([`2bad7fcd`](https://github.com/novis-lang/novis/commit/2bad7fcd20b9028cb693fac7d432051a303b5fb8))
+- **hir**: a class query opts the program into the discovery scan ([`6fbbcdf1`](https://github.com/novis-lang/novis/commit/6fbbcdf1a61ba0d5caaeb9960cadb961afaf3744))
+- **hir**: a file's walk shape says whether a kept resolution holds for its edit ([`3e28f549`](https://github.com/novis-lang/novis/commit/3e28f5490abd70f7ddb0bddf81e147c2c4687cf1))
+- **hir**: a kept walk splices a moved file's spans where a fresh walk would build the same tables ([`62f840ab`](https://github.com/novis-lang/novis/commit/62f840ab820dc4c210df58906f9e498ddeae08ba))
+- **hir**: nvs_hir::route_path parses, checks and expands a routePath template ([`e3bbcddf`](https://github.com/novis-lang/novis/commit/e3bbcddfcc088c4e94b00fc777ecb08b67c38bc5))
+- **ir**: a lowered part carries its file's rereads and hand cuts ([`1155bbf5`](https://github.com/novis-lang/novis/commit/1155bbf5d0da2b1875d2d8a5d0c70294129b778e))
+- **ir**: a whole write that changed a property calls onPropertyChanged ([`a6e8931c`](https://github.com/novis-lang/novis/commit/a6e8931c96326b3a829b4d3e9f891b8148be1dd9))
+- **ir**: an element write that changed the element calls onPropertyChanged ([`fba34a0c`](https://github.com/novis-lang/novis/commit/fba34a0cb7eee332d1aa9c9cc2e3eb731497765b))
+- **lsp**: a class query's bag completes its filters, and a row's property hovers its card ([`161d6c0f`](https://github.com/novis-lang/novis/commit/161d6c0f9f2b4ade332a33fd093add342868160e))
+- **lsp**: a rename rewrites every route path its old names derived and redirects the old one ([`d9f046c1`](https://github.com/novis-lang/novis/commit/d9f046c13272bf64950409ba4d29b71c6ce4ae0c))
+- **lsp**: a route in a file another program autoloads is offered its folder's routePath path ([`5b109717`](https://github.com/novis-lang/novis/commit/5b109717ddf33791fa426d134d15be5e54cc5ab7))
+- **lsp**: a source action fills every missing route path of the open file from E0747's own fix ([`937d078a`](https://github.com/novis-lang/novis/commit/937d078a5ce4761a6942944562c8af048e1000d8))
+- **lsp**: an autoload bag offers routePath, and its string offers each placeholder and transform ([`c73a2dad`](https://github.com/novis-lang/novis/commit/c73a2dad601a4915f713b359739a8021d7308978))
+- **lsp**: reach follows a Core\Reflect call to each method it can name ([`2a5da5be`](https://github.com/novis-lang/novis/commit/2a5da5be16f156f2cdd6186d1e6c17ba42b7c9c3))
+- **lsp**: reach follows a method taken as a callable value ([`50fed5d9`](https://github.com/novis-lang/novis/commit/50fed5d949168bf92101777d0441689b5abd4104))
+- **lsp**: reach follows dispatch, mixed receivers and constructors ([`a8b3911a`](https://github.com/novis-lang/novis/commit/a8b3911a38e7c510de0d743292c9c4bf2c88e027))
+- **lsp**: the editor runs the grant pass with the application's grants and shows E0658 ([`94b20fad`](https://github.com/novis-lang/novis/commit/94b20fad8b8e45e3148334a6e272ff939bd354b9))
+- **lsp**: the editor writes a saved file's record as its settle ends ([`515a0b63`](https://github.com/novis-lang/novis/commit/515a0b635fe0415f8f2d395c30ca7755c8244a64))
+- **lsp**: the editor's copy warnings link each file's kept lowered part ([`d06b1558`](https://github.com/novis-lang/novis/commit/d06b15583e10ecc1bbc46a4f313b5ba9034b39bf))
+- **lsp**: the session keeps each entry's last clean walk with its grants and packages ([`9c9000a8`](https://github.com/novis-lang/novis/commit/9c9000a86095b48f49716d88ae4dbab5b6cf3964))
+- **nv**: a security entry carries a CVSS 4.0 vector, and the notes list fixes by score ([`90c420c2`](https://github.com/novis-lang/novis/commit/90c420c26202d16c28bd5f0292ddb601912198f0))
+- **nv**: serve-mem --steps prints each reload step's median from the server's step times ([`ba96e0fe`](https://github.com/novis-lang/novis/commit/ba96e0fea7183a9377435c16032f1b1b2a1ceefd))
+- **nv**: serve-mem times a save to the first request that runs it ([`cd8e96e3`](https://github.com/novis-lang/novis/commit/cd8e96e3558a8b88e0e6d6550283b33fd568c51f))
+- **nv**: work-matrix bounds a new process's store reads by each loaded file's stored files ([`d7ad82aa`](https://github.com/novis-lang/novis/commit/d7ad82aa0f62569b33c0594928151135e5fb03c3))
+- **nv**: work-matrix counts every command's compile work by scenario and size ([`137529d8`](https://github.com/novis-lang/novis/commit/137529d86775b115e2303d214af99d47c3142ed7))
+- **nv**: work-matrix judges its bounds, and the full matrix is recorded ([`5e8a532c`](https://github.com/novis-lang/novis/commit/5e8a532cb3507a655b619c79a749fba19362b29b))
+- **programs**: a class query with withAttribute builds its rows and matches at each evaluation ([`9b56776f`](https://github.com/novis-lang/novis/commit/9b56776f39fc5350e31bbc8c950c0a3d08948e6c))
+- **programs**: a class query without withAttribute is one constant array of immortal rows ([`7b1ceba6`](https://github.com/novis-lang/novis/commit/7b1ceba6481ea1d937814872f5b7f90e90723331))
+- **programs**: create() on a class query row builds its class with C's arguments ([`687d4ebb`](https://github.com/novis-lang/novis/commit/687d4ebb627dbae9267941ae98f7835476384044))
+- **reflect**: PropertyInfo says which hooks a property has, and MethodInfo names its declaring class ([`2b90f0f9`](https://github.com/novis-lang/novis/commit/2b90f0f9fa64afa4167153d8f281a91f481f2e2c))
+- **runtime**: OwnedValue owns a value's reference, and a baseline pins each member's steps ([`2415b16c`](https://github.com/novis-lang/novis/commit/2415b16cb67b2196248134ad52c6a5102c3c9524))
+- **runtime**: a rename that never replaces, beneath a handle, behind fs.write ([`aa21c562`](https://github.com/novis-lang/novis/commit/aa21c56246f9b5814cdab415c081f9726980347b))
+- **serve**: the server's records count parses, stat calls, store work and files placed ([`0a35f08d`](https://github.com/novis-lang/novis/commit/0a35f08da9c4be143a26c0bb29be621375064189))
+- **server**: a request to a moved path gets a 308 to the route's current URL at the door ([`8cb4c5ad`](https://github.com/novis-lang/novis/commit/8cb4c5ad252b69561fc53eb6e14c750f5c4848bc))
+- **server**: connections between requests are shed once the server's memory is full ([`000044a6`](https://github.com/novis-lang/novis/commit/000044a6b1d0f2c6d0610fcb92f44b0db1ea01f0))
+- **spreadsheet**: a streamed sheet stops at [limits] max_decompressed_streamed ([`ddcfbe92`](https://github.com/novis-lang/novis/commit/ddcfbe920ecdb7034223650365315db6162960c3))
+- **stdlib**: Core\Program::classes and its FoundClass row are registered ([`bfe94746`](https://github.com/novis-lang/novis/commit/bfe94746bc67ec8e422677f66e63b646568fa8b9))
+- **steps**: the fold names its surfaces and moved passes, and the check its copy ([`b9fdf9d6`](https://github.com/novis-lang/novis/commit/b9fdf9d676325e51bb7ac8ad7f32fc12e034b1c5))
+- **steps**: the front end and the check name their parts ([`82d73d07`](https://github.com/novis-lang/novis/commit/82d73d07b245786293f6b42fa2e1497796acdea8))
+- **syntax**: an autoload bag's routePath takes a quoted string, and a second one is a key written twice ([`3a40ce03`](https://github.com/novis-lang/novis/commit/3a40ce03be501ec4f3fd6e2849f9ea6a2525892c))
+- **test**: Core\Test checks false, not null, difference and text with one call each ([`627d1b46`](https://github.com/novis-lang/novis/commit/627d1b46f0d4957f35068b12fcf267e0ef718dc6))
+- **test**: Core\Test checks greater and less with one call each, and shows both values ([`3ee0113e`](https://github.com/novis-lang/novis/commit/3ee0113edb7422c9f13c80c83cef550a14172279))
+- **test**: Core\Test::request answers a moved path with the door's 308 and its Location ([`94960372`](https://github.com/novis-lang/novis/commit/949603729e94c3d70dd039c9e4cf5175a5686273))
+- **tools**: nv scaling --budget takes path filters and skips a bench whose service is down ([`53c81d1f`](https://github.com/novis-lang/novis/commit/53c81d1ffb57a14c50c1e7c230fba8d14da5ee89))
+- **types**: #[Core\Route\Moved] compiles into moved rows that join the duplicate-route check ([`bc62a163`](https://github.com/novis-lang/novis/commit/bc62a16379aa6895db1fc1666a41cca96c346747))
+- **types**: Core\Program::classes is checked, its five filters read as literals off the options bag ([`382c17f0`](https://github.com/novis-lang/novis/commit/382c17f0cde73e82abf9d6e4015938aa47f115fa))
+- **types**: PropertyChangeObserver is declared, and a write records its onPropertyChanged call ([`d73df68b`](https://github.com/novis-lang/novis/commit/d73df68beb5ed32185bac0173686773e3cce8fa7))
+- **types**: a file's anonymous functions are numbered within the file, so its record holds in any load order ([`1c8bf04c`](https://github.com/novis-lang/novis/commit/1c8bf04c0db1484c984456bcb38e907b22466f08))
+- **types**: an assertion that would print a secret argument does not compile ([`dfe850df`](https://github.com/novis-lang/novis/commit/dfe850df574f44feac9fb304d7664ce1ad20f416))
+- **types**: create() and matches on a class query's rows are checked ([`b7d14ba4`](https://github.com/novis-lang/novis/commit/b7d14ba4b8478dd07619293687da157b88629a97))
+- **types**: the E0747 fix writes the path of its folder's routePath template ([`a971a41b`](https://github.com/novis-lang/novis/commit/a971a41bb23e6316e91639f8c4f3046de84377be))
+- **types**: the host, queue-name and backtracking verdicts are a pass over the check records ([`59fb62aa`](https://github.com/novis-lang/novis/commit/59fb62aa69baf1e426fd5f1c04630b0564f3233c))
+- **types**: the namespace grants are a pass over the checked result, and a file's record names no grant ([`d717e0eb`](https://github.com/novis-lang/novis/commit/d717e0eb2d65ec1d1391f2e3deb5498f5c54f30e))
+- **vscode**: the debug viewer button and the status bar open a service nvs debug list names ([`e251ade8`](https://github.com/novis-lang/novis/commit/e251ade8c41864f2bebbbe445558ba59392e7fda))
+- **xml**: a node finds elements by a CSS selector, and a test response parses as HTML ([`0d6ad503`](https://github.com/novis-lang/novis/commit/0d6ad503b0480f2a34eb42ce3b1ad400e29b74fe))
+- **zip**: Core\Zip::createForDownload streams an archive to the browser ([`b9d541a0`](https://github.com/novis-lang/novis/commit/b9d541a004e57f2b5fed280f388f5ffe550510a3))
+- **zip**: Core\Zip::createForFile returns a Core\Zip\Writer that streams an archive to a file ([`5a27bcc7`](https://github.com/novis-lang/novis/commit/5a27bcc7b3a365d3e424503b3f88d836d171216b))
+- **zip**: Core\Zip::stream gives one entry as a walk of chunks, on the decoder extract runs ([`fef05d8c`](https://github.com/novis-lang/novis/commit/fef05d8ce451a00d50ea610ddc59812b6633fa39))
+- **zip**: extract writes each entry a block at a time under max_decompressed_streamed, through a part file ([`020abd2a`](https://github.com/novis-lang/novis/commit/020abd2a7bfba5f1d7243ca2a153208fe466cb20))
+- **zip**: nvs-zip-frame frames every zip the tree writes, the spreadsheet's included ([`9d91b928`](https://github.com/novis-lang/novis/commit/9d91b9285c7de55333a9d4b8323098af8a1dcbbf))
+
+#### Fixes
+
+- **benches**: the Html parse bench parses all three pieces, and the assertions bench ramps until it settles ([`cb978926`](https://github.com/novis-lang/novis/commit/cb97892624cc1855541280077544494d3bb4513a))
+- **benches**: the assertLessThanOrEqual bench ramps until its counts settle ([`8fc0d9e5`](https://github.com/novis-lang/novis/commit/8fc0d9e52e05c5f0b8caef6456f58f8a260e8fc2))
+- **cache**: a grant or restriction change reaches every warm start ([`7eb6a9a4`](https://github.com/novis-lang/novis/commit/7eb6a9a46cb3a93424672b2992d78c3483b5484b))
+- **cache**: a start names each configuration file by the path its read resolved ([`a818c93a`](https://github.com/novis-lang/novis/commit/a818c93a245998768fd274ba40f417ba008df5e9))
+- **check**: a file in a test folder sees the program nvs test compiles for it ([`93cc814d`](https://github.com/novis-lang/novis/commit/93cc814d2ab87e7532b8215fda84d669abfb7ea8))
+- **ci**: the pre-push check runs the C-dependency ledger ([`adfa2949`](https://github.com/novis-lang/novis/commit/adfa2949339a245294e2c6ec6cb1c84bb621e32a))
+- **cli**: a program that discovers its packages by a glob writes its manifest ([`18d39532`](https://github.com/novis-lang/novis/commit/18d39532fbc7e14fe15c53fe8663765f3e1f19d6))
+- **cli**: a program using a built-in component's Novis source writes its manifest and parts ([`494bc329`](https://github.com/novis-lang/novis/commit/494bc329470e917ed4c04e039d6d70de1a11a4e9))
+- **cli**: a program whose extension carries Novis source writes its manifest and parts ([`78f4939e`](https://github.com/novis-lang/novis/commit/78f4939ea6710c7c9e7a99bb60231b1341a22af8))
+- **cli**: a start that reuses a doc tag's verdict reads the file the tag names again ([`b5eb25ab`](https://github.com/novis-lang/novis/commit/b5eb25ab19d3db3f189d36a1c5b14bdca2f18498))
+- **cli**: a step time keeps only the time in no nested step ([`add927cc`](https://github.com/novis-lang/novis/commit/add927cc4d8cf7a4d076e7b7bf7896cc8f356ac6))
+- **cli**: nvs test --watch writes its manifest, and nvs test after it starts from it ([`0f5e6fd6`](https://github.com/novis-lang/novis/commit/0f5e6fd6013eef4273d578ee598f26df6af661ab))
+- **cli**: the compile check's thread frees its kept buffers when it rests ([`611f4b63`](https://github.com/novis-lang/novis/commit/611f4b63083d000d74a0201e0650491ec36b6561))
+- **cli**: the compiler's doc links name rekey_to, and the tree is formatted ([`eb8a2ad4`](https://github.com/novis-lang/novis/commit/eb8a2ad4ab3eb8134b4ca82705aca9b8a7670746))
+- **cli**: the reload checker's channel allocates nothing at its first message ([`a175e298`](https://github.com/novis-lang/novis/commit/a175e29882c46b117682748d4bb660ec6966a053))
+- **cli**: warm_start counts a source file's records apart from its check parts, and the roadmap lists route-path-rules ([`33858eb5`](https://github.com/novis-lang/novis/commit/33858eb5bc41aa33e81461f14a8db63abb8c9c05))
+- **config**: a log level or format set at run time applies to the next log write ([`c24e6d83`](https://github.com/novis-lang/novis/commit/c24e6d838c03e2b578c9ee1284479afadc63e5e5))
+- **debug**: the editor's panel shows the debug viewer, because the embed policy admits the desktop editor's window ([`ef50ba70`](https://github.com/novis-lang/novis/commit/ef50ba70d8aa9435e1858a9f5206d22b917c05a8))
+- **diag**: the foreach help and the selector message say what is wrong ([`34b04c5c`](https://github.com/novis-lang/novis/commit/34b04c5c2cb8f1fdf0d92a9ae648fd8ce975b36d))
+- **hir**: a table's reads for a kept walk record like every other read ([`1329e7e2`](https://github.com/novis-lang/novis/commit/1329e7e2a52601a4beba32f12c0ca0563bc21344))
+- **host**: a served request's context is made in its door's trace and draws no ids of its own ([`4e938f5d`](https://github.com/novis-lang/novis/commit/4e938f5d8080804a479b4b610618016555bdfe98))
+- **ir**: a required file's script frame is named by its path, so a stored part calls the right file ([`000f9205`](https://github.com/novis-lang/novis/commit/000f92050cad10b8ce1e0017d941f43d47a9a21d))
+- **ir**: an element write through a union runs the guard of the class that has one ([`c2940526`](https://github.com/novis-lang/novis/commit/c29405262e11b8ea6e17ca7c375c32246839b4b9))
+- **lsp**: a change to a file a doc tag names checks again the files whose tags named it ([`1527542c`](https://github.com/novis-lang/novis/commit/1527542c8142c542f5fb761e0c8d8123b045ce09))
+- **lsp**: a class query keeps every class it can list in use ([`a829db01`](https://github.com/novis-lang/novis/commit/a829db0185f165c7897c16e318871950aa081214))
+- **lsp**: a file's record reads the classes below each class it dispatches through ([`512bc273`](https://github.com/novis-lang/novis/commit/512bc2736d7b2544df29dce8af46e242bb301bd6))
+- **lsp**: a file's record reads the package and features of each class's file it answers from ([`87579dec`](https://github.com/novis-lang/novis/commit/87579dec52789abf70cd0e6c2ae02c2fe8c5f1dc))
+- **lsp**: a file's record reads the restricted classes and routed methods its stored answers list ([`4dfce835`](https://github.com/novis-lang/novis/commit/4dfce835228b4acdd2a48a35e6a54625d87e544d))
+- **lsp**: a link to a route in a left-out file is checked from its declarations ([`ca8d00c9`](https://github.com/novis-lang/novis/commit/ca8d00c9e8b4759bb22af3ae12658db56b6152ad))
+- **lsp**: a property's row says whether its hooks read its own value ([`661eaeb1`](https://github.com/novis-lang/novis/commit/661eaeb1f08fdee6f179549e054dc5c3623f6f1f))
+- **lsp**: a test folder's table is used only where it read the text the analysis read ([`8ba3e330`](https://github.com/novis-lang/novis/commit/8ba3e330fcf85381dd20c1ee87950ff07bbf3ab9))
+- **lsp**: an event about a folder sends only the documents whose diagnostics changed ([`b8ca8797`](https://github.com/novis-lang/novis/commit/b8ca8797061412258aea12621621a00c03335279))
+- **lsp**: editor reads and watched changes share canonical_key, and a missing require target is in the graph ([`48a7f485`](https://github.com/novis-lang/novis/commit/48a7f485c6b983629f0c749d7f68f07cc493ed3c))
+- **lsp**: reach reads a value call's arity off the occurrence ([`6a2fbf35`](https://github.com/novis-lang/novis/commit/6a2fbf35072a792c3e6326723e8dc391f90b9824))
+- **lsp**: reach says at least while a ClassInfo call or construct names a method at run time ([`503fafe3`](https://github.com/novis-lang/novis/commit/503fafe34fb6c5ad3f90aab61ceebe1f8267c4e8))
+- **lsp**: the front parks once at start, so its heap steps at no later rest ([`d4b6bfde`](https://github.com/novis-lang/novis/commit/d4b6bfde9d32a4ef1e8c6ebeacdb0868f2d7b330))
+- **nv**: a server compile with no record is a work-matrix cell, not a stop ([`721dd610`](https://github.com/novis-lang/novis/commit/721dd610996e06fb69b5f7b9c6b5670e5f2ce9c5))
+- **nv**: a test-only module's #[path] names its file, and three tests read through nvs_repo ([`a36b48db`](https://github.com/novis-lang/novis/commit/a36b48db7df189a36ac70eab10e0e0b574f3c1e3))
+- **nv**: serve-mem's raw client names the host it connects to ([`37bcf5a8`](https://github.com/novis-lang/novis/commit/37bcf5a8b6b24b711ea87e3659f6902a14ded4fa))
+- **nv**: the naming check lists compressor and Zip::stream as members that only read ([`62a79e0f`](https://github.com/novis-lang/novis/commit/62a79e0f7460faf75756191b9d613f1a04de2aed))
+- **pdf**: the PDF component's Document source imports nothing it does not use ([`8887a951`](https://github.com/novis-lang/novis/commit/8887a951f7d13e1710f537d1d071a548944d077f))
+- **proofs**: --record-perf refuses a bench that is not above its floor ([`21b9004b`](https://github.com/novis-lang/novis/commit/21b9004bcd9ff18074ecacb86abb2ca8aa1c7f92))
+- **proofs**: --record-perf times a program and its floor in turns ([`fdb3cbfb`](https://github.com/novis-lang/novis/commit/fdb3cbfb0b0e62bec60c944f76051a3e941340dd))
+- **reflect**: Core\EnumInfo::cases checks its stamp against its unit's descriptions ([`fa22a63d`](https://github.com/novis-lang/novis/commit/fa22a63d9bc8bd03c10ca15f257bc272f1cf0766))
+- **reflect**: a property path's array step fills every PropertyInfo slot ([`a4680201`](https://github.com/novis-lang/novis/commit/a46802019835b2519d5815f274d6078c438f9abf))
+- **registry**: a request that writes waits for the database while a publish holds it ([`b7928c10`](https://github.com/novis-lang/novis/commit/b7928c101080eb9acaffad8cb7c01c3c06535ee2))
+- **reload**: a server's round reads and hashes a moved file once, and the compile takes its text ([`c8d829e9`](https://github.com/novis-lang/novis/commit/c8d829e9ea08cdb1bb4d986d3d31390a5fabb7cc))
+- **response**: a cut-off stream's log line names finish() as well as end() ([`8e286c7c`](https://github.com/novis-lang/novis/commit/8e286c7cddbc44d0ca0cc3abb90022abcc86df03))
+- **restrict**: a class query is a use of each listed class's constructor ([`518778e5`](https://github.com/novis-lang/novis/commit/518778e50f2f467f9e1bb06812c17495fc7ba601))
+- **runtime**: a class descriptor's pointer stays valid when a setter writes the descriptor ([`24400704`](https://github.com/novis-lang/novis/commit/24400704e2184f8683de55c644739cf523e3f137))
+- **runtime**: a task reads the program's route and command tables ([`5df544a4`](https://github.com/novis-lang/novis/commit/5df544a44b9629454c6f66b8fbfe282952b34afe))
+- **runtime**: after-response work leaves the connection's buffer idle ([`31c65853`](https://github.com/novis-lang/novis/commit/31c658534e7cbf037ea658813ccefd0009ca4f58))
+- **runtime**: an old path never redirects to another site ([`ab6d8aab`](https://github.com/novis-lang/novis/commit/ab6d8aab92c738aa6acb14503cbe1533db77e15e))
+- **runtime**: the server's limit reads each core's memory with its connections in one atomic ([`01481a58`](https://github.com/novis-lang/novis/commit/01481a586173d3df075c727de49ad95bdcaf1fd4))
+- **server**: a WebSocket frame or message over its cap closes with 1009 ([`a58fefb4`](https://github.com/novis-lang/novis/commit/a58fefb4c9474ccb40709e02b42f45b18d03b7b9))
+- **server**: a body cut before its Content-Length is answered 400 ([`9add20d4`](https://github.com/novis-lang/novis/commit/9add20d4b4727e36f0836ca2592355434a07b3f3))
+- **server**: a connection closed for memory runs before the connections already ready ([`311bbe03`](https://github.com/novis-lang/novis/commit/311bbe03e617490c0df05042d88a374e30aacef3))
+- **server**: a connection that takes a shed waits for the closes before it reads ([`fa6b7d08`](https://github.com/novis-lang/novis/commit/fa6b7d083cb75d113011936a55be8719ad97342f))
+- **server**: a head one byte over MAX_HEAD_BYTES is a 431 however hyper read it ([`440c74af`](https://github.com/novis-lang/novis/commit/440c74af66b3a34e89278df6f76c68cab52bd01b))
+- **server**: a ready server counts every core's tasks ([`543fb962`](https://github.com/novis-lang/novis/commit/543fb96252e57da2e01593ec967a5b09363a16c0))
+- **server**: a refused head is closed after its answer, and the head byte and URI limits are tested one byte over ([`0072ef86`](https://github.com/novis-lang/novis/commit/0072ef864fc03087483e9f916b3dedcdb3562c61))
+- **server**: a stalled body and an unread answer are closed at their own waits ([`25d60c86`](https://github.com/novis-lang/novis/commit/25d60c860e658e0cc191b3ed6f073699cc276d42))
+- **site**: a viewer shot and the viewer demo read the token link from nvs debug link ([`f9b56f25`](https://github.com/novis-lang/novis/commit/f9b56f252f9fe06820c2322fe7939dbb89dc1e33))
+- **site**: code-writes-fast is on the roadmap, and the testing pages and changes are stamped ([`23823159`](https://github.com/novis-lang/novis/commit/238231596ee2afa954ab81292cf40becf82b7bfd))
+- **site**: every committed goal on the chain has a roadmap theme, and the tree is rendered and formatted ([`d208fe45`](https://github.com/novis-lang/novis/commit/d208fe456a6658512934da78ac312e056f486280))
+- **site**: the taint check sends exit only once shutdown is answered ([`58c7d4e4`](https://github.com/novis-lang/novis/commit/58c7d4e459205ad5c313c9acfb75c697c21d66d5))
+- **site**: the testing chapter counts hasKey as no call, and its change entry is faster ([`dacd1909`](https://github.com/novis-lang/novis/commit/dacd190965d8a7cc713838f476083670f16ca1f3))
+- **stdlib**: FoundClass has its added-slot decision, and the call graph names its run-time query ([`9dbeabc8`](https://github.com/novis-lang/novis/commit/9dbeabc8de1ea230933e57e1f4588e08fc5624d2))
+- **stdlib**: FoundClass is in the capability and ext tables, and the thin members have a third case ([`b980cb47`](https://github.com/novis-lang/novis/commit/b980cb4761ea9ede8c39529b6412f4ebf9db1945))
+- **stdlib**: a closed file's lock is free while a starting program still holds a copy ([`76ac260f`](https://github.com/novis-lang/novis/commit/76ac260f0f1ee78b8a48d21eb4f085351f78b4ed))
+- **stdlib**: a multipart part's header limit is the same at every chunking ([`cb566e1e`](https://github.com/novis-lang/novis/commit/cb566e1ee583f535587d0f51353724ee36d0fb35))
+- **stdlib**: a sort, a heap and assertEquals throw before compareTo runs on an object of another class ([`f91906b4`](https://github.com/novis-lang/novis/commit/f91906b4aa048cb312298c18f6d2de0fe426947f))
+- **test**: a conformance case killed at its deadline shows the end of what it printed ([`8289c961`](https://github.com/novis-lang/novis/commit/8289c961b7a9b606ecde4d05a2b16247116476a6))
+- **test**: a failed assertCalled or assertNeverCalled redacts a secret argument ([`18d0b6cf`](https://github.com/novis-lang/novis/commit/18d0b6cf8b42d141c754e78f163c9d80208733c8))
+- **test**: every context nvs test starts has the program's id ([`180c598f`](https://github.com/novis-lang/novis/commit/180c598f4a3335f193fbb92492f4c42f6e22e712))
+- **test**: the error-path gate reads a Fault's message only inside its call's parentheses ([`dd44042d`](https://github.com/novis-lang/novis/commit/dd44042d9ed92b9cee04684b9d7596fcbe9ace0a))
+- **tools**: a bench is over its budget only when its N rose without a reason ([`40b871cc`](https://github.com/novis-lang/novis/commit/40b871ccc9e9192514c5b396c143376f9edef592))
+- **types**: a Core call that needs no capability allocates nothing ([`ef095ead`](https://github.com/novis-lang/novis/commit/ef095ead27d69002bd11e60440653ade6d117edb))
+- **types**: a check that walks the classes above a class records each header it visits ([`1c3a5a63`](https://github.com/novis-lang/novis/commit/1c3a5a63c9499369bb09ea17f6ad9bc008ed6978))
+- **types**: a class query row's matches entries are read with ->, and stage 3's seven tests pass ([`7d1429b8`](https://github.com/novis-lang/novis/commit/7d1429b88ba506f440670190f6cb8f015f814ee5))
+- **types**: a deprecated parameter passed through a union receiver is W1003, and a route fold's call is too ([`4aeaddb5`](https://github.com/novis-lang/novis/commit/4aeaddb54b6cc699d97cd36266dce91c9de607b5))
+- **types**: a deprecation read copies no name, and a cold code call is bounded at its recorded reads ([`4e44743a`](https://github.com/novis-lang/novis/commit/4e44743ab8686e3424833f5c3b3e13e22694bb3b))
+- **types**: a diagnostic that points into another file reads its text, and the index queues those readers on an edit ([`6e3836ad`](https://github.com/novis-lang/novis/commit/6e3836ad13ebc9d0d9bc05e6bbaa14fb7aedd005))
+- **types**: a lookup records each alias its expansion passes through, and every table a walk reads records its rows ([`bf7e8f0a`](https://github.com/novis-lang/novis/commit/bf7e8f0a045de25816b856064026d0ed1d77c835))
+- **types**: a property of a value with no class is refused as an `inout` argument ([`b017f03a`](https://github.com/novis-lang/novis/commit/b017f03af3906437fc5b2ecc5816e45a191b9fc6))
+- **types**: a restriction's digest covers the offsets of its use and replace values ([`3455ca27`](https://github.com/novis-lang/novis/commit/3455ca27d665d6fdf2c9ad1da6ae3fe67a893e2c))
+- **types**: every table a file's check reads records its own reads, and a row read covers its file's use lines ([`de8ac098`](https://github.com/novis-lang/novis/commit/de8ac0986f0ebb194727b430b170c5768e368305))
+- **vscode**: a build that lands as the source watch starts is noticed ([`30b86c7f`](https://github.com/novis-lang/novis/commit/30b86c7f414a352db0092c9696d6b05848a28fbc))
+- **zip**: Writer::add throws for an empty or `.` folder and a control character ([`98a6ed1d`](https://github.com/novis-lang/novis/commit/98a6ed1d1a374339afa93137e44195d812638405))
+- **zip**: an archive with a name that extracts to another name is refused ([`54ea40f2`](https://github.com/novis-lang/novis/commit/54ea40f2cf64bca65d93d0f7bc1aac5735ac9fcb))
+
+#### Performance
+
+- **cache**: a body edit shares the descriptors of classes that reach compiler-written code ([`b12163ac`](https://github.com/novis-lang/novis/commit/b12163ac7f1a66f198c0475cddbbb833b7aafd3f))
+- **cache**: a kept file whose pieces did not move is found by its first piece and hashes nothing ([`01f911c8`](https://github.com/novis-lang/novis/commit/01f911c84238bad60df065ee5a4822560ff3772f))
+- **cache**: a kept file's code is shared after checking only the addresses that can move ([`47a4a9f9`](https://github.com/novis-lang/novis/commit/47a4a9f9b9ed107d4b0b262d91869a4583883dd2))
+- **cache**: a load reads its stored entries on up to eight threads ([`a09ce53e`](https://github.com/novis-lang/novis/commit/a09ce53e02d331f299838db53efef02121e26ce2))
+- **cache**: a reused piece is shared under its name, and copies and placement rows are counted ([`7d7425c8`](https://github.com/novis-lang/novis/commit/7d7425c872127c2bcb3844e9be185404b7fbac8d))
+- **cache**: a version's call table is kept and only a changed file's rows are written ([`e485c1f1`](https://github.com/novis-lang/novis/commit/e485c1f1f28a93dbab3cf2b2ddfbc2de8225c3d4))
+- **cache**: each entry reader pins itself to its own CPU of the process's set ([`e94e43b5`](https://github.com/novis-lang/novis/commit/e94e43b5a9ce6a995d76c0a8aff3efa115628fca))
+- **cache**: each placed file keeps the literals it reaches, so kept code walks no relocation for them ([`9b18a7bf`](https://github.com/novis-lang/novis/commit/9b18a7bfe4d5b1c7df3a42da609e6406c6883209))
+- **cache**: kept entries share a base, and a compile keeps its layouts and descriptions without a copy ([`045abcb6`](https://github.com/novis-lang/novis/commit/045abcb6a05214404dcfc8f95cb893831746e9c3))
+- **cache**: kept pieces are a shared base and an overlay of each edit's pieces ([`e1287a7a`](https://github.com/novis-lang/novis/commit/e1287a7add4cd39000a627162807b3b2e54b5055))
+- **cache**: kept pieces are found by the name each piece has, so keeping them copies no name ([`40abb196`](https://github.com/novis-lang/novis/commit/40abb196dddee31065d4e8c22fa63ad0d9feee71))
+- **cache**: placement builds no address map and only a placed file's line symbols ([`5bc6feea`](https://github.com/novis-lang/novis/commit/5bc6feeaa9a61c228815b8e8c89a9ef3eabe3feb))
+- **cache**: reused= counts only the functions a placement copies, so a kept file counts none ([`f7ac5b2b`](https://github.com/novis-lang/novis/commit/f7ac5b2bf34f0e88b35acd48f0d22fe09090bbc4))
+- **classes**: PropertyChangeObserver has its perf record, and the class and type chapters are measured again ([`c9608fca`](https://github.com/novis-lang/novis/commit/c9608fca8eac02ae48cab9f6b55143dde0fb5426))
+- **cli**: a background compile stats each file it read once, in the compare before the swap ([`bcb16a4d`](https://github.com/novis-lang/novis/commit/bcb16a4dbdca971be35b763303d9d492bba9c619))
+- **cli**: a check stats each file once before its compile, and the settle wait reads its newest stamp ([`72f14270`](https://github.com/novis-lang/novis/commit/72f1427077a635d4aa677495b1913f77f2bd9b67))
+- **cli**: a reload replies at the swap, and a pass takes again a compile the compare threw away ([`b745780b`](https://github.com/novis-lang/novis/commit/b745780b7814c3824eb4049809bd1ab918151bf8))
+- **cli**: a server takes its kept walk after two looks and encodes its manifest after the swap ([`6ea61a8a`](https://github.com/novis-lang/novis/commit/6ea61a8ac45807700b760169cfca98db530f6749))
+- **cli**: a watched round stats only the event's paths before its compile ([`d095bc01`](https://github.com/novis-lang/novis/commit/d095bc01137c6b32e167a3effdf92dce2cf08c30))
+- **cli**: a watcher event stops and checks only the programs that read its paths ([`61049cb1`](https://github.com/novis-lang/novis/commit/61049cb1c0b7141ad8246852bd672441d6cc5124))
+- **cli**: an owed manifest keeps the lowered program's load view and no lowered IR ([`2ed37c84`](https://github.com/novis-lang/novis/commit/2ed37c8461cccc9bc19ed9d42666c874562ec949))
+- **cli**: each way of starting a program keeps its own whole-program manifest ([`cd8d1177`](https://github.com/novis-lang/novis/commit/cd8d117738b9c40091f7a6314b750f6de689c567))
+- **cli**: the steps line splits a server compile's rest into the pieces, bind, manifest, parts and free steps ([`7f14fcd7`](https://github.com/novis-lang/novis/commit/7f14fcd73ab2e64e21b20a0cf76e916bb83ce627))
+- **codegen**: a class digest hashes its parts through Hash, not Debug text ([`7ed4ef29`](https://github.com/novis-lang/novis/commit/7ed4ef2930b216fb5617d3d66617538f3ca264f9))
+- **codegen**: a class's layout digest is one hash update, and kept code is found by name ([`bd9095b4`](https://github.com/novis-lang/novis/commit/bd9095b4d4219d78c111dddaadf834cd76a0eba4))
+- **codegen**: a piece's code and relocations are shared, so a reused piece renamed for a program copies none ([`f56dba21`](https://github.com/novis-lang/novis/commit/f56dba21aeac255a1f09ee65984f42253cf39edc))
+- **codegen**: a placed unit finds a function through its code and builds no entry or shape map ([`a241e7cc`](https://github.com/novis-lang/novis/commit/a241e7cc18996270f81b5522718d35c4810b6e96))
+- **codegen**: a reload shares each class descriptor whose class and files did not move ([`0115ce55`](https://github.com/novis-lang/novis/commit/0115ce553483b5ecc0e5b78920d44c30a624ab31))
+- **codegen**: a reused function's record copies no string, and an object unit names no base ([`d14cf8b3`](https://github.com/novis-lang/novis/commit/d14cf8b3c056586d4568fc6a03b0af6d45e9dece))
+- **codegen**: binding spells a method row's label in one buffer and moves each label into the unit ([`db8f5310`](https://github.com/novis-lang/novis/commit/db8f53102e490e1b6b74084b251989187b5a1fdb))
+- **codegen**: code placed through the call table declares a function only when its body is emitted ([`f2037c5b`](https://github.com/novis-lang/novis/commit/f2037c5bae8c9920d3f0d7d6c3654a3e27372354))
+- **ir**: Core\Arr::hasKey lowers to one ArrayHasKey array read ([`ec000a3f`](https://github.com/novis-lang/novis/commit/ec000a3f39f1d4b94038a38cf7f4e9a62c35bc75))
+- **ir**: a lend whose callee and callers are all lowered now keeps the reuse ([`33614009`](https://github.com/novis-lang/novis/commit/33614009c074705dfbb5575a8438902637be8bdd))
+- **ir**: a nested unset removes its entry where the row is stored ([`0482d88e`](https://github.com/novis-lang/novis/commit/0482d88e4015fb7d236d654731058fa81cd51b8a))
+- **ir**: a reused function shares its stub record, and a reload clones no lowered part ([`82ca2bb6`](https://github.com/novis-lang/novis/commit/82ca2bb66bf6c184a20d3d869116c8a0974f2ac5))
+- **ir**: the copy and query site tables take each file's text hash the read already made ([`1ea91155`](https://github.com/novis-lang/novis/commit/1ea91155211c21eb5d29b450ac4b69c32889aeee))
+- **lsp**: a body edit updates one file's text in the kept surfaces ([`b90ce371`](https://github.com/novis-lang/novis/commit/b90ce371b52c168b4f4b499926ca0f70c43007cc))
+- **lsp**: a check after a refit compares only the files whose reads could move ([`34d8e2bb`](https://github.com/novis-lang/novis/commit/34d8e2bbc3db0bd88fc5e7f79923e2e4ee0f2213))
+- **lsp**: a recorded name is made once per thread, and a lineage read allocates nothing ([`fb1c0e54`](https://github.com/novis-lang/novis/commit/fb1c0e54ea94315b68f02ab7edb9130a687040bf))
+- **lsp**: a refactoring's check analyses each indexing entry once, not every reader ([`1092f079`](https://github.com/novis-lang/novis/commit/1092f07953d9fa4738e2b86fb6048c55f7c6599c))
+- **lsp**: an index worker frees its job before it sends the result ([`d2fae7de`](https://github.com/novis-lang/novis/commit/d2fae7dec2ba3cb4ef620266b60b6d9986a3772e))
+- **lsp**: every member name the check and the index spell is one allocation per thread ([`de705af5`](https://github.com/novis-lang/novis/commit/de705af54a4cf9688b865ed99d7dcec8e3ebe2b2))
+- **placement**: a reload looks up only the call-table symbols whose value moved ([`adf9dd98`](https://github.com/novis-lang/novis/commit/adf9dd98a53378f6667e0a69cff81afd3712cc13))
+- **proofs**: the chapters the close rendered again are measured on the release binary ([`354d0fa2`](https://github.com/novis-lang/novis/commit/354d0fa2e03a570e08d260a5da7716b263a87ddf))
+- **proofs**: the class query's features and its chapters are measured on the release binary ([`a35e2d5c`](https://github.com/novis-lang/novis/commit/a35e2d5ce5bbc144cf89bd9f9f4a178ebd779978))
+- **proofs**: the programs and attributes chapters' 18 figures are recorded again ([`8b8cf927`](https://github.com/novis-lang/novis/commit/8b8cf927eea52aa2d2e81a293cf5fb20d5826472))
+- **proofs**: the programs and attributes chapters' 18 figures are recorded on the formatted blocks ([`eff98477`](https://github.com/novis-lang/novis/commit/eff98477e57a524270ef3150d1825c8290999067))
+- **proofs**: the testing chapter and Core\IO features have current perf figures ([`296ef4c5`](https://github.com/novis-lang/novis/commit/296ef4c547662fd0521ec60d777c1e3051f3702c))
+- **proofs**: the types, classes and testing chapters have current figures ([`4fb10d39`](https://github.com/novis-lang/novis/commit/4fb10d3985deb4b62633254a59353f331e206c02))
+- **reflect**: a new unit shares the description of every class that did not change ([`1a6e8624`](https://github.com/novis-lang/novis/commit/1a6e86248c3ca7f6ac674b3545b9b8bcef9fd658))
+- **reload**: a background compile looks at no path its round confirmed, and a server row is bounded by its trace ([`eaed9f2a`](https://github.com/novis-lang/novis/commit/eaed9f2aeb051d97f9a9935b7c77871ded6c0a9c))
+- **reload**: a reload wakes the source check once ([`624b11fe`](https://github.com/novis-lang/novis/commit/624b11fe4eb28d2ee3b9004fa7740759f271e970))
+- **reload**: a round hashes each file's text once, and a kept text not at all ([`6d771ea2`](https://github.com/novis-lang/novis/commit/6d771ea2166797694b300ebb94381318411996d3))
+- **reload**: a watched edit's settle pass stays narrowed, and a joined swap is logged once ([`47a954f3`](https://github.com/novis-lang/novis/commit/47a954f3365963919adbe003eca2ad35ee12aadb))
+- **reload**: a whole look stats a path two traces share once ([`2d6dc5fd`](https://github.com/novis-lang/novis/commit/2d6dc5fd2c407e7febf0280f1504c9f28cfb9f52))
+- **runtime**: a method row shares its name and parameter lists, so binding a unit copies no string ([`8d8c566f`](https://github.com/novis-lang/novis/commit/8d8c566f4170bdfccf79921b1f5668778dec4a47))
+- **runtime**: a reorder gathers its entries in order and waits on no swap ([`f95cd4ed`](https://github.com/novis-lang/novis/commit/f95cd4ed54281e5bdcf41eed5c50cd68d0416a5b))
+- **runtime**: a reorder of up to 64 entries allocates nothing ([`266f17eb`](https://github.com/novis-lang/novis/commit/266f17eb60f68a248401740d3f31e05a4dce8443))
+- **runtime**: a unit's descriptions are cut from 64 KiB chunks, one allocation per chunk ([`3b9c8e43`](https://github.com/novis-lang/novis/commit/3b9c8e432224df8a50c4e24112045fdfcddca7ba))
+- **runtime**: many cookie reads split the head's cookie pairs once ([`6e27d577`](https://github.com/novis-lang/novis/commit/6e27d5774acc77ca9dcb89f8630f601c30eaa708))
+- **scaling**: the reload ladder adds a comment edit beside the body edit ([`396cba9d`](https://github.com/novis-lang/novis/commit/396cba9dd4ed93dd3f6dee26a2970a60161d7443))
+- **serve**: a load from the store keeps each file's stamp and text, so the first check after it reads no file ([`5cad490f`](https://github.com/novis-lang/novis/commit/5cad490fdca12429afd883f0178c87dda36120a5))
+- **serve**: a load from the store keeps its texts off the first request's path ([`72ba8531`](https://github.com/novis-lang/novis/commit/72ba853178a8ca1a2dd01f7073c68e071914f55e))
+- **serve**: a reload's compile reads and hashes only the files that moved ([`ddc86c28`](https://github.com/novis-lang/novis/commit/ddc86c286050b8ce539f67eed96c4a702d4b0606))
+- **stdlib**: a shared class descriptor takes its description with no key pass ([`04bd231f`](https://github.com/novis-lang/novis/commit/04bd231fd3ede15b52bebc9567161403a919b7a7))
+- **stdlib**: the 568 members OwnedValue's conversion reached are measured again ([`0d93c9b2`](https://github.com/novis-lang/novis/commit/0d93c9b2e2be8546ffdbe91fa9517872e050229f))
+- **steps**: the steps line names the kept lowering and the load view apart ([`2c83a2b4`](https://github.com/novis-lang/novis/commit/2c83a2b498ec771919c3c74803337103a797c51a))
+- **test**: a watched pass reads and parses only the files that moved ([`8daa4e1f`](https://github.com/novis-lang/novis/commit/8daa4e1f21b7728fdc6fb6697f39405585aee319))
+- **test**: an ordering assertion on two objects allocates nothing when it passes ([`40de760b`](https://github.com/novis-lang/novis/commit/40de760b1d21c5f14c96b72e8d4074f10ea917fd))
+- **test**: the benches of the new assertions and the node lookup have their sizes, shares and records ([`2f3fd8b9`](https://github.com/novis-lang/novis/commit/2f3fd8b9a7883aed7074829aa4e93bc5c19ec9f4))
+- **types**: a check's copy of a kept file's output leaves out its reads ([`50333125`](https://github.com/novis-lang/novis/commit/50333125ef4dc0b9d3c9a0863d760d8bb8c4dd96))
+- **types**: a file read from the disk takes its base folder from its kept path ([`98d66900`](https://github.com/novis-lang/novis/commit/98d66900e687114a12b3e017991fd737844c7e74))
+- **types**: a kept session lays out only the classes whose rows or chain moved ([`6a467d77`](https://github.com/novis-lang/novis/commit/6a467d77d39b3f978c023da869d3582de22a4438))
+- **types**: route rows are built only for a left-out file that a link names ([`010ae5d5`](https://github.com/novis-lang/novis/commit/010ae5d5faeda0ef8ad4166426d89dd038643578))
+- **types**: the program's expression table shares each kept file's facts ([`35266fba`](https://github.com/novis-lang/novis/commit/35266fba75e1c907da2b9ff84f030bf168260990))
+- **zip**: every Core\Zip writer member has a perf record ([`5cacd5b6`](https://github.com/novis-lang/novis/commit/5cacd5b68b7f8551670c40756a32906aa3b57228))
+- **zip**: stream's scale bench ramps across chunks, and stream and extract are measured ([`fc1d0047`](https://github.com/novis-lang/novis/commit/fc1d0047a1e63ebeebfa6f7e16226612df7aa2ae))
+- **zip**: the reader's scale benches build their archives with Core\Zip::createForFile ([`81d0340c`](https://github.com/novis-lang/novis/commit/81d0340cd6d3d32e39f4b20648c4293d0e5a6101))
+
+#### Formatter
+
+- **fmt**: the expression table's span readers are rustfmt-clean again ([`369fe3ce`](https://github.com/novis-lang/novis/commit/369fe3ce545c911790993c04ee7738debba7ede5))
+- **fmt**: the parse cache and the source sites are formatted by rustfmt ([`f254d307`](https://github.com/novis-lang/novis/commit/f254d307c1d7c4fb501c3d65de3c31d52ed25b5e))
+- **fmt**: the tree is rustfmt-clean again ([`7a6e4794`](https://github.com/novis-lang/novis/commit/7a6e4794f13ff5511e976a435cc4e7254612ef2a))
+
+[Full changes](https://github.com/novis-lang/novis/compare/v0.0.8...v0.0.9) — 659 commits.
+
 ## [0.0.8] - 2026-12-14
 
 ### Security fixes

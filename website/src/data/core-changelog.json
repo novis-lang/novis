@@ -64,6 +64,26 @@
     {
       "version": "0.0.8",
       "change": "A refactoring that would change a file of a package that `nvs pkg` downloaded into `vendor/` changes nothing, and the error names that file. This is true for `nvs code` and for the rename and the commands in the editor."
+    },
+    {
+      "version": "0.0.9",
+      "change": "`nvs code fill-paths` writes a `path` into every `#[Core\\Route]` that has none, from the `routePath` of its folder or from `/{class}/{method}/{params}`. The editor has the same change for one file, as the source action \"Fill every missing route path in this file\". A route that has a path does not change."
+    },
+    {
+      "version": "0.0.9",
+      "change": "Renaming or moving a route method or its class also changes a route path that follows the folder's `routePath` pattern. The same edit adds `#[Core\\Route\\Moved]` with the old path, so the old URL redirects to the new one. A path that you wrote yourself does not change."
+    },
+    {
+      "version": "0.0.9",
+      "change": "`nvs code reach` and the editor's \"used by\" count now follow calls through an interface, a callable and `Core\\Reflect`. So every test that runs a method is in the list. The last line says `at least` only when a `Core\\Reflect` call gets both its class and method names from variables."
+    },
+    {
+      "version": "0.0.9",
+      "change": "A test file can use a helper class that another test file in its folder loads with `require`. The editor, `nvs code` and `nvs check <file>` no longer show an error for it. A test file that loads a helper with `require` can also use the classes of the other files in its folder."
+    },
+    {
+      "version": "0.0.9",
+      "change": "`nvs code rename`, `nvs code move` and the other commands that change files now check their changes faster in a project with many scripts. The warning about files with errors now shows the message of each file's first error. The JSON lists it as `message` under `filesWithErrors`."
     }
   ],
   "Test.run": [
@@ -312,6 +332,10 @@
     {
       "version": "0.0.6",
       "change": "Each task that `Core\\Task::all` runs has the same capabilities and the same memory limit as the code that calls it. A task that needs more memory than the limit does not get it."
+    },
+    {
+      "version": "0.0.9",
+      "change": "Code that runs in a `Core\\Html::later` function or in a task now finds the routes of the program. Before, `Core\\Router::url` and `Core\\Router::urlSigned` threw an error there when the method came in a variable or a parameter. `Core\\Router::match` returned `null` there."
     }
   ],
   "Cache.memory": [
@@ -324,6 +348,10 @@
     {
       "version": "0.0.5",
       "change": "A callable in `Core\\Html::later` can read the request with `Core\\Request`. The path, the query, a header, a cookie and the route parameters are the same as in the main script. A body read in the callable throws a `LogicError`."
+    },
+    {
+      "version": "0.0.9",
+      "change": "Code that runs in a `Core\\Html::later` function or in a task now finds the routes of the program. Before, `Core\\Router::url` and `Core\\Router::urlSigned` threw an error there when the method came in a variable or a parameter. `Core\\Router::match` returned `null` there."
     }
   ],
   "Core\\Time::fromIso": [
@@ -772,6 +800,13 @@
     {
       "version": "0.0.6",
       "change": "A `[[restrict]]` rule covers every use of a class or method: a union type, `static::NAME`, a default value, an attribute argument and a route link. A package can restrict only its own code and the code in `Core`. A rule for any other code gives the error `E0665`."
+    },
+    {
+      "version": "0.0.9",
+      "change": "When two programs use the same source file, Novis now checks that file again if their subclasses or their `[[restrict]]` rules are different. Before, the second program could reuse the saved compile result of the first one. It could then run the wrong method, not protect a `secret` value, or run a method that `[[restrict]]` does not allow.",
+      "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:H/VI:H/VA:N/SC:N/SI:N/SA:N",
+      "score": 9.1,
+      "severity": "Critical"
     }
   ],
   "lang:types/property-paths": [
@@ -796,6 +831,10 @@
     {
       "version": "0.0.5",
       "change": "A `PropertyGuard` whose `beforePropertyUnset` replaced the array could make `unset($object->property[$key])` use the old, freed array. Now the `unset` removes the key from the array the property has after the guard."
+    },
+    {
+      "version": "0.0.9",
+      "change": "Novis calls `beforePropertySet` and `beforePropertyUnset` of a `PropertyGuard` class when you write or remove one element of an array property. This now also works when the variable has a union type, such as `Page|Post`. Before, the methods were not called there."
     }
   ],
   "tools:cli/nvs-meta-json": [
@@ -1024,6 +1063,14 @@
     {
       "version": "0.0.8",
       "change": "`nvs test` starts an unchanged program without checking or compiling its files again. After an edit, it checks the file you changed and the files that use a class or function from it."
+    },
+    {
+      "version": "0.0.9",
+      "change": "`nvs check`, `nvs run`, `nvs test`, `nvs serve` and the editor now use each other's check results from the compile cache. For example, `nvs run` and `nvs test` after `nvs check` check no file that did not change. When you save a file in the editor, a later `nvs check` does not check that file again."
+    },
+    {
+      "version": "0.0.9",
+      "change": "After you edit a file, `nvs test` and `nvs test --watch` now take the files you did not edit from the compile cache in the data folder. A `nvs test` run after `nvs test --watch` compiles no file again. The test results are the same."
     }
   ],
   "tools:cli/nvs-test-mutate": [
@@ -1168,6 +1215,10 @@
     {
       "version": "0.0.5",
       "change": "`Core\\Attributes::get<Table>` returns only the attributes written as `#[Table(...)]`, so two attributes with the same fields are not mixed up. For a method that a class inherits and does not override, `get` and `all` return the attributes its parent class wrote on it. `Core\\Reflect\\AttributeInfo::name` returns the full name of the declaration."
+    },
+    {
+      "version": "0.0.9",
+      "change": "`Core\\Program::implementingWith<I, T>($member)` is removed. `Core\\Program::classes` with the `withAttribute` filter finds the classes that have an attribute."
     }
   ],
   "lang:attributes/the-names-the-compiler-acts-on": [
@@ -1254,6 +1305,14 @@
     {
       "version": "0.0.8",
       "change": "When 8 reloads already wait on one server, `nvs reload` prints that the server is busy, with the state `busy` under `--json`. The server keeps its other connections free for commands such as `nvs debug`. Before, waiting reloads could use every connection to the server, and `nvs reload` then said that the server did not answer."
+    },
+    {
+      "version": "0.0.9",
+      "change": "In development, the server now uses a saved file sooner, most of all in a large program. A change to a comment compiles only the function that contains the comment. When the server already compiles the files you saved, `nvs reload` now waits for that compile and starts no second one."
+    },
+    {
+      "version": "0.0.9",
+      "change": "The `compile:` line of `nvs check --count`, `nvs run --count` and `nvs test --count` now counts `parsed` files, `stat` calls, `store_reads` and `store_writes`. The server's `program loaded` and `program reloaded` log lines have the same counts, and `program loaded` has a `why` field. It says why the server compiled the program again and did not use its compile cache."
     }
   ],
   "directive:debug.remote": [
@@ -1292,6 +1351,10 @@
     {
       "version": "0.0.6",
       "change": "A running server reads a changed `[debug.remote]` block without a restart. When you remove a key, the open connections with that key end. `[debug.remote] listen` and `[[debug.server]]` need a restart of `nvs debug`."
+    },
+    {
+      "version": "0.0.9",
+      "change": "In development, the server now uses a saved file sooner, most of all in a large program. A change to a comment compiles only the function that contains the comment. When the server already compiles the files you saved, `nvs reload` now waits for that compile and starts no second one."
     }
   ],
   "tools:editor/the-vs-code-extension": [
@@ -1314,6 +1377,10 @@
     {
       "version": "0.0.8",
       "change": "The extension asks the server for the secret values of a file. When that request fails, the extension sends it once more. If the second request fails too, the status item says that the secrets in the file are not hidden."
+    },
+    {
+      "version": "0.0.9",
+      "change": "**Debug** in the status bar opens the debug viewer, also when no Novis file is open. When several `nvs debug` run, a list shows each one. For a viewer in a container, click **Paste the viewer's link** and paste the link that `nvs debug` printed."
     }
   ],
   "tools:cli/nvs-debug": [
@@ -1352,6 +1419,10 @@
     {
       "version": "0.0.6",
       "change": "A production server records no dumped value, only its file and line and the type and size of each value. In development, a recorded JSON or form field named `password`, `secret`, `token` or `api_key` is replaced with `[redacted]`. The **Settings** page of the debug viewer lists the newest 50 sign-ins."
+    },
+    {
+      "version": "0.0.9",
+      "change": "Novis now creates one debug viewer token for your user account, and every `nvs debug` uses it. Run `nvs debug open` once in each browser. The browser then opens every `nvs debug` on your computer for 400 days."
     }
   ],
   "tools:cli/the-debug-viewer": [
@@ -1414,6 +1485,14 @@
     {
       "version": "0.0.6",
       "change": "The debug viewer has a new design, with a dark and a light theme. The request list has filters, summary tiles and the time split of each request, and a request page has tabs. Two new pages show totals for each route and for each query."
+    },
+    {
+      "version": "0.0.9",
+      "change": "Novis now creates one debug viewer token for your user account, and every `nvs debug` uses it. Run `nvs debug open` once in each browser. The browser then opens every `nvs debug` on your computer for 400 days."
+    },
+    {
+      "version": "0.0.9",
+      "change": "The debug viewer now shows in its VS Code panel. Before, the panel stayed empty in the desktop editor, because `nvs debug` did not allow the editor's window to show it."
     }
   ],
   "Debug.dump": [
@@ -1860,6 +1939,10 @@
     {
       "version": "0.0.8",
       "change": "When the compile cache is larger than `opcache.file_cache_max_size`, the entries that no run used for the longest time are removed first. Before, the oldest written entries were removed first, also when a run read them every day."
+    },
+    {
+      "version": "0.0.9",
+      "change": "`nvs check`, `nvs run`, `nvs test`, `nvs serve` and the editor now use each other's check results from the compile cache. For example, `nvs run` and `nvs test` after `nvs check` check no file that did not change. When you save a file in the editor, a later `nvs check` does not check that file again."
     }
   ],
   "tools:cli/nvs-cache": [
@@ -2058,6 +2141,34 @@
     {
       "version": "0.0.8",
       "change": "A refactoring that would change a file of a package that `nvs pkg` downloaded into `vendor/` changes nothing, and the error names that file. This is true for `nvs code` and for the rename and the commands in the editor."
+    },
+    {
+      "version": "0.0.9",
+      "change": "The editor no longer reports a link to a route in another file as a link to a method with no route. It also checks the keys and values of that link's `$params`, as `nvs check` does."
+    },
+    {
+      "version": "0.0.9",
+      "change": "`nvs code fill-paths` writes a `path` into every `#[Core\\Route]` that has none, from the `routePath` of its folder or from `/{class}/{method}/{params}`. The editor has the same change for one file, as the source action \"Fill every missing route path in this file\". A route that has a path does not change."
+    },
+    {
+      "version": "0.0.9",
+      "change": "Renaming or moving a route method or its class also changes a route path that follows the folder's `routePath` pattern. The same edit adds `#[Core\\Route\\Moved]` with the old path, so the old URL redirects to the new one. A path that you wrote yourself does not change."
+    },
+    {
+      "version": "0.0.9",
+      "change": "The editor now checks a `.nvs` file again when a file that its `@see` or `@example` names changes on disk. For example, when you delete the heading that a `@see` names and save the Markdown file, error `E0323` appears at once. You do not need to edit the `.nvs` file first."
+    },
+    {
+      "version": "0.0.9",
+      "change": "The editor now shows error `E0658`, as `nvs check` does. A call has this error when it needs something, such as `fs.read`, that the `[grants]` table in `package.toml` does not give to its namespace."
+    },
+    {
+      "version": "0.0.9",
+      "change": "The warnings `W1032` and `W1033` tell you that a function copies a whole value when it changes it. After you edit a file, the editor now reuses these warnings for the files you did not edit. It keeps them in memory while the project is open."
+    },
+    {
+      "version": "0.0.9",
+      "change": "`nvs code reach` and the editor's \"used by\" count now follow calls through an interface, a callable and `Core\\Reflect`. So every test that runs a method is in the list. The last line says `at least` only when a `Core\\Reflect` call gets both its class and method names from variables."
     }
   ],
   "lang:classes/lateinit": [
@@ -2500,6 +2611,10 @@
     {
       "version": "0.0.6",
       "change": "`nvs debug link` prints the link to the debug viewer and starts nothing. With `--json`, it also prints the link an editor shows and whether `nvs debug` runs."
+    },
+    {
+      "version": "0.0.9",
+      "change": "Novis now creates one debug viewer token for your user account, and every `nvs debug` uses it. Run `nvs debug open` once in each browser. The browser then opens every `nvs debug` on your computer for 400 days."
     }
   ],
   "lang:enums/an-enum-as-an-array-key": [
@@ -2548,6 +2663,10 @@
     {
       "version": "0.0.6",
       "change": "`Core\\Router::url` and `Core\\Uri::buildQuery` write a `Core\\Time` value as its ISO text, and a `Parses` object as the text of its `format` method. `Core\\Router::url` leaves out a query key whose value is `null`. A value in the `$params` array whose type the parameter cannot take, such as a `Date` for a `uint`, does not compile."
+    },
+    {
+      "version": "0.0.9",
+      "change": "Code that runs in a `Core\\Html::later` function or in a task now finds the routes of the program. Before, `Core\\Router::url` and `Core\\Router::urlSigned` threw an error there when the method came in a variable or a parameter. `Core\\Router::match` returned `null` there."
     }
   ],
   "Uri.buildQuery": [
@@ -2978,6 +3097,10 @@
     {
       "version": "0.0.6",
       "change": "The `Core\\Response` methods that send a body now start with `send`: `sendJson`, `sendHtml`, `sendText`, `sendBytes` and `sendSlotted`. `startStream` starts a streamed response. The old names were `json`, `html`, `text`, `bytes`, `slotted` and `stream`."
+    },
+    {
+      "version": "0.0.9",
+      "change": "A download stream that the program does not end writes a line to the error log. The message now names `finish()` as well as `end()`, because a writer's download ends with `finish()`."
     }
   ],
   "Core\\Request::query": [
@@ -4862,12 +4985,20 @@
     {
       "version": "0.0.6",
       "change": "`Core\\Config::set` changes only the settings on one list, and the page of `Core\\Config::set` shows the list. A name you write in the call that is not on the list gives the error `E0667`. A template string that no name on the list fits gives the warning `W1037`."
+    },
+    {
+      "version": "0.0.9",
+      "change": "`Core\\Config::set` changes a setting while your program runs, and `Core\\Config::restore` puts the configured value back. A change to `log.level`, `log.format` or `mode.default` now applies to the next line your program logs. Before, a change after the first logged line had no effect on the log."
     }
   ],
   "Config.restore": [
     {
       "version": "0.0.6",
       "change": "`Core\\Config::set` changes only the settings on one list, and the page of `Core\\Config::set` shows the list. A name you write in the call that is not on the list gives the error `E0667`. A template string that no name on the list fits gives the warning `W1037`."
+    },
+    {
+      "version": "0.0.9",
+      "change": "`Core\\Config::set` changes a setting while your program runs, and `Core\\Config::restore` puts the configured value back. A change to `log.level`, `log.format` or `mode.default` now applies to the next line your program logs. Before, a change after the first logged line had no effect on the log."
     }
   ],
   "tools:config/reading-and-changing-it-from-a-program-core-config": [
@@ -5236,6 +5367,10 @@
     {
       "version": "0.0.6",
       "change": "Text from a `Core` method is `tainted` unless the method says where the text comes from. A `tainted` value passed to a parameter that does not accept `tainted` text does not compile. The error names the method that makes the value safe for that parameter."
+    },
+    {
+      "version": "0.0.9",
+      "change": "A `secret` value, such as a password, does not compile in a `Core\\Test` assertion that shows the value in its message. This is the error `E0724`. Before, a failed assertion printed the secret in the test report."
     }
   ],
   "Serialize.decode": [
@@ -5336,6 +5471,10 @@
     {
       "version": "0.0.6",
       "change": "A `Core\\Arr` function that takes a key, such as `hasKey`, gave a compile error for a `uint` key (an unsigned whole number). It now takes a `uint` key, as `$a[$key]` already did. So `Core\\Arr::fillKeys($ids, true)` works when `$ids` is a list of `uint` values."
+    },
+    {
+      "version": "0.0.9",
+      "change": "`Core\\Arr::hasKey($a, $k)` is now as fast as `isset($a[$k])`. An `int` key on a list reads the entry directly. The result is the same as before."
     }
   ],
   "Arr.column": [
@@ -5594,6 +5733,22 @@
     {
       "version": "0.0.8",
       "change": "`nvs check` checks only the files that changed or that use what changed, also when you check a folder. `nvs check --count` now also prints `lowered=`. It is the number of files that `nvs check` compiled to find more warnings."
+    },
+    {
+      "version": "0.0.9",
+      "change": "`nvs check`, `nvs run`, `nvs test`, `nvs serve` and the editor now use each other's check results from the compile cache. For example, `nvs run` and `nvs test` after `nvs check` check no file that did not change. When you save a file in the editor, a later `nvs check` does not check that file again."
+    },
+    {
+      "version": "0.0.9",
+      "change": "The warnings `W1032` and `W1033` tell you that a function copies a whole value when it changes it. After you edit a file, `nvs check` now reads these warnings from the compile cache for the files you did not edit. The warnings are the same."
+    },
+    {
+      "version": "0.0.9",
+      "change": "The `compile:` line of `nvs check --count`, `nvs run --count` and `nvs test --count` now counts `parsed` files, `stat` calls, `store_reads` and `store_writes`. The server's `program loaded` and `program reloaded` log lines have the same counts, and `program loaded` has a `why` field. It says why the server compiled the program again and did not use its compile cache."
+    },
+    {
+      "version": "0.0.9",
+      "change": "A test file can use a helper class that another test file in its folder loads with `require`. The editor, `nvs code` and `nvs check <file>` no longer show an error for it. A test file that loads a helper with `require` can also use the classes of the other files in its folder."
     }
   ],
   "lang:statements/foreach": [
@@ -5706,6 +5861,14 @@
     {
       "version": "0.0.8",
       "change": "On Linux, `nvs serve` logs once when a program is on a Ceph or AFS file system. These file systems do not tell the server when a file changes, so the server checks the files at a fixed interval. Before, the server did not log this."
+    },
+    {
+      "version": "0.0.9",
+      "change": "After a restart, `nvs serve` takes compiled code from the compile cache. Each `require` in that code now runs the file it names. Before, two required files could run each other's code."
+    },
+    {
+      "version": "0.0.9",
+      "change": "The `compile:` line of `nvs check --count`, `nvs run --count` and `nvs test --count` now counts `parsed` files, `stat` calls, `store_reads` and `store_writes`. The server's `program loaded` and `program reloaded` log lines have the same counts, and `program loaded` has a `why` field. It says why the server compiled the program again and did not use its compile cache."
     }
   ],
   "lang:programs/autoload-find-a-class-by-its-namespace": [
@@ -5716,6 +5879,10 @@
     {
       "version": "0.0.8",
       "change": "An `autoload` line in a package's own files may now add only `code` and `links`. If it adds `routes`, `commands`, `tests` or `discoverable`, the result is the error `E0668`. A `prefix` that starts with `Core` is now the error `E0327`."
+    },
+    {
+      "version": "0.0.9",
+      "change": "An `autoload` line can set `routePath`, such as `routePath: '/admin/{class}/{method}'`. The editor and `nvs code fill-paths` use it to write the path of a route in that folder. It does not change what your program serves."
     }
   ],
   "tools:packages/nvs-pkg-fetch-and-nvs-pkg-vendor": [
@@ -6050,6 +6217,10 @@
     {
       "version": "0.0.8",
       "change": "`nvs run` starts an unchanged program without checking or compiling its files again. After you change the body of one method, `nvs run` checks and compiles only the file with that method."
+    },
+    {
+      "version": "0.0.9",
+      "change": "`nvs check`, `nvs run`, `nvs test`, `nvs serve` and the editor now use each other's check results from the compile cache. For example, `nvs run` and `nvs test` after `nvs check` check no file that did not change. When you save a file in the editor, a later `nvs check` does not check that file again."
     }
   ],
   "tools:cli/nvs-build-compile": [
@@ -6108,6 +6279,532 @@
     {
       "version": "0.0.8",
       "change": "If the real class does not override a default method of the interface, `Core\\Test::partial` runs that method on the partial. A call in it to a replaced method runs your callable. Before, the default method ran on the real object and called the real method."
+    }
+  ],
+  "Zip.entries": [
+    {
+      "version": "0.0.9",
+      "change": "`Core\\Zip` throws a `ParseError` for an archive with a name such as `a//b.txt` or `./a.txt`, or one with a control character. Before, `entries` returned such a name. If the archive had both `./a.txt` and `a.txt`, `extract` wrote some files and then threw an `IOError`."
+    }
+  ],
+  "Zip.read": [
+    {
+      "version": "0.0.9",
+      "change": "`Core\\Zip` throws a `ParseError` for an archive with a name such as `a//b.txt` or `./a.txt`, or one with a control character. Before, `entries` returned such a name. If the archive had both `./a.txt` and `a.txt`, `extract` wrote some files and then threw an `IOError`."
+    }
+  ],
+  "Zip.stream": [
+    {
+      "version": "0.0.9",
+      "change": "`Core\\Zip` throws a `ParseError` for an archive with a name such as `a//b.txt` or `./a.txt`, or one with a control character. Before, `entries` returned such a name. If the archive had both `./a.txt` and `a.txt`, `extract` wrote some files and then threw an `IOError`."
+    },
+    {
+      "version": "0.0.9",
+      "change": "`Core\\Zip::stream` returns one file of a zip archive in chunks of 64 KiB. Only one chunk is in memory at a time, so the file may be larger than the memory limit. Use it in a `foreach` loop, or pass it to `Core\\IO::writeStream`."
+    }
+  ],
+  "Zip.extract": [
+    {
+      "version": "0.0.9",
+      "change": "`Core\\Zip` throws a `ParseError` for an archive with a name such as `a//b.txt` or `./a.txt`, or one with a control character. Before, `entries` returned such a name. If the archive had both `./a.txt` and `a.txt`, `extract` wrote some files and then threw an `IOError`."
+    },
+    {
+      "version": "0.0.9",
+      "change": "`Core\\Zip::extract` writes each file a block at a time, so a file may be larger than the memory limit. The total output is limited by `[limits] max_decompressed_streamed`. When a file fails, for example because it passes a limit or its checksum is wrong, nothing stays under its name."
+    }
+  ],
+  "lang:expressions/arrays-in-expressions": [
+    {
+      "version": "0.0.9",
+      "change": "`unset($grid[\"a\"][\"b\"])` removes the element without a copy of the inner array. Before, each call copied the whole inner array, so a loop that removed many elements was slow and used a lot of memory."
+    }
+  ],
+  "Xml.Node.find": [
+    {
+      "version": "0.0.9",
+      "change": "When a CSS selector has a character that is not allowed, the error of `Core\\Xml\\Node::find` shows the character as you wrote it. Before, one `\\` was shown as two."
+    },
+    {
+      "version": "0.0.9",
+      "change": "`Core\\Xml\\Node::find` returns the first element inside a node that matches a CSS selector, or `null`. You can use a tag name, `*`, `#id`, `.class`, `[name]` and `[name=value]`. `nav a` finds a link at any depth inside `nav`, and `nav > a` finds only a direct child."
+    }
+  ],
+  "Xml.Node.findAll": [
+    {
+      "version": "0.0.9",
+      "change": "When a CSS selector has a character that is not allowed, the error of `Core\\Xml\\Node::find` shows the character as you wrote it. Before, one `\\` was shown as two."
+    },
+    {
+      "version": "0.0.9",
+      "change": "`Core\\Xml\\Node::findAll` returns every element inside a node that matches a CSS selector, in the order of the document. It takes the same selectors as `find`."
+    }
+  ],
+  "lang:testing/assertions": [
+    {
+      "version": "0.0.9",
+      "change": "A `secret` value, such as a password, does not compile in a `Core\\Test` assertion that shows the value in its message. This is the error `E0724`. Before, a failed assertion printed the secret in the test report."
+    }
+  ],
+  "Test.assertSame": [
+    {
+      "version": "0.0.9",
+      "change": "A `secret` value, such as a password, does not compile in a `Core\\Test` assertion that shows the value in its message. This is the error `E0724`. Before, a failed assertion printed the secret in the test report."
+    }
+  ],
+  "Test.assertEquals": [
+    {
+      "version": "0.0.9",
+      "change": "A `secret` value, such as a password, does not compile in a `Core\\Test` assertion that shows the value in its message. This is the error `E0724`. Before, a failed assertion printed the secret in the test report."
+    },
+    {
+      "version": "0.0.9",
+      "change": "`Core\\Arr::sort` and the other methods that call `compareTo` throw a `LogicError` when the two objects have different classes. A class and its subclass are different classes. Before, `compareTo` ran and could read a property of the wrong class."
+    }
+  ],
+  "Test.assertEqualsDeep": [
+    {
+      "version": "0.0.9",
+      "change": "A `secret` value, such as a password, does not compile in a `Core\\Test` assertion that shows the value in its message. This is the error `E0724`. Before, a failed assertion printed the secret in the test report."
+    }
+  ],
+  "Test.assertNotSame": [
+    {
+      "version": "0.0.9",
+      "change": "A `secret` value, such as a password, does not compile in a `Core\\Test` assertion that shows the value in its message. This is the error `E0724`. Before, a failed assertion printed the secret in the test report."
+    },
+    {
+      "version": "0.0.9",
+      "change": "`Core\\Test::assertNotSame` checks that two values are not identical. It fails when `assertSame` would pass, and the message shows the value."
+    }
+  ],
+  "Test.assertNotEquals": [
+    {
+      "version": "0.0.9",
+      "change": "A `secret` value, such as a password, does not compile in a `Core\\Test` assertion that shows the value in its message. This is the error `E0724`. Before, a failed assertion printed the secret in the test report."
+    },
+    {
+      "version": "0.0.9",
+      "change": "`Core\\Arr::sort` and the other methods that call `compareTo` throw a `LogicError` when the two objects have different classes. A class and its subclass are different classes. Before, `compareTo` ran and could read a property of the wrong class."
+    },
+    {
+      "version": "0.0.9",
+      "change": "`Core\\Test::assertNotEquals` checks that two values are not equal. It fails when `assertEquals` would pass, and the message shows the value."
+    }
+  ],
+  "Test.assertGreaterThan": [
+    {
+      "version": "0.0.9",
+      "change": "A `secret` value, such as a password, does not compile in a `Core\\Test` assertion that shows the value in its message. This is the error `E0724`. Before, a failed assertion printed the secret in the test report."
+    },
+    {
+      "version": "0.0.9",
+      "change": "`Core\\Test::assertGreaterThan` checks that a value is greater than a limit, as `>` does. The message of a failed check shows both values."
+    }
+  ],
+  "Test.assertGreaterThanOrEqual": [
+    {
+      "version": "0.0.9",
+      "change": "A `secret` value, such as a password, does not compile in a `Core\\Test` assertion that shows the value in its message. This is the error `E0724`. Before, a failed assertion printed the secret in the test report."
+    },
+    {
+      "version": "0.0.9",
+      "change": "`Core\\Test::assertGreaterThanOrEqual` checks that a value is greater than a limit or equal to it, as `>=` does. The message of a failed check shows both values."
+    }
+  ],
+  "Test.assertLessThan": [
+    {
+      "version": "0.0.9",
+      "change": "A `secret` value, such as a password, does not compile in a `Core\\Test` assertion that shows the value in its message. This is the error `E0724`. Before, a failed assertion printed the secret in the test report."
+    },
+    {
+      "version": "0.0.9",
+      "change": "`Core\\Test::assertLessThan` checks that a value is less than a limit, as `<` does. The message of a failed check shows both values."
+    }
+  ],
+  "Test.assertLessThanOrEqual": [
+    {
+      "version": "0.0.9",
+      "change": "A `secret` value, such as a password, does not compile in a `Core\\Test` assertion that shows the value in its message. This is the error `E0724`. Before, a failed assertion printed the secret in the test report."
+    },
+    {
+      "version": "0.0.9",
+      "change": "`Core\\Test::assertLessThanOrEqual` checks that a value is less than a limit or equal to it, as `<=` does. The message of a failed check shows both values."
+    }
+  ],
+  "Test.assertNull": [
+    {
+      "version": "0.0.9",
+      "change": "A `secret` value, such as a password, does not compile in a `Core\\Test` assertion that shows the value in its message. This is the error `E0724`. Before, a failed assertion printed the secret in the test report."
+    }
+  ],
+  "Test.assertContains": [
+    {
+      "version": "0.0.9",
+      "change": "A `secret` value, such as a password, does not compile in a `Core\\Test` assertion that shows the value in its message. This is the error `E0724`. Before, a failed assertion printed the secret in the test report."
+    }
+  ],
+  "Test.assertMatchesInline": [
+    {
+      "version": "0.0.9",
+      "change": "A `secret` value, such as a password, does not compile in a `Core\\Test` assertion that shows the value in its message. This is the error `E0724`. Before, a failed assertion printed the secret in the test report."
+    }
+  ],
+  "Test.assertCalled": [
+    {
+      "version": "0.0.9",
+      "change": "A `secret` value, such as a password, does not compile in a `Core\\Test` assertion that shows the value in its message. This is the error `E0724`. Before, a failed assertion printed the secret in the test report."
+    },
+    {
+      "version": "0.0.9",
+      "change": "The message of a failed `Core\\Test::assertCalled` or `Core\\Test::assertNeverCalled` shows `«redacted»` for an argument of a `secret` parameter. Before, the message showed the secret."
+    },
+    {
+      "version": "0.0.9",
+      "change": "`Core\\Arr::sort` and the other methods that call `compareTo` throw a `LogicError` when the two objects have different classes. A class and its subclass are different classes. Before, `compareTo` ran and could read a property of the wrong class."
+    }
+  ],
+  "Test.assertNeverCalled": [
+    {
+      "version": "0.0.9",
+      "change": "The message of a failed `Core\\Test::assertCalled` or `Core\\Test::assertNeverCalled` shows `«redacted»` for an argument of a `secret` parameter. Before, the message showed the secret."
+    }
+  ],
+  "lang:classes/comparable": [
+    {
+      "version": "0.0.9",
+      "change": "`Core\\Arr::sort` and the other methods that call `compareTo` throw a `LogicError` when the two objects have different classes. A class and its subclass are different classes. Before, `compareTo` ran and could read a property of the wrong class."
+    }
+  ],
+  "Comparable": [
+    {
+      "version": "0.0.9",
+      "change": "`Core\\Arr::sort` and the other methods that call `compareTo` throw a `LogicError` when the two objects have different classes. A class and its subclass are different classes. Before, `compareTo` ran and could read a property of the wrong class."
+    }
+  ],
+  "Arr.sort": [
+    {
+      "version": "0.0.9",
+      "change": "`Core\\Arr::sort` and the other methods that call `compareTo` throw a `LogicError` when the two objects have different classes. A class and its subclass are different classes. Before, `compareTo` ran and could read a property of the wrong class."
+    }
+  ],
+  "Arr.min": [
+    {
+      "version": "0.0.9",
+      "change": "`Core\\Arr::sort` and the other methods that call `compareTo` throw a `LogicError` when the two objects have different classes. A class and its subclass are different classes. Before, `compareTo` ran and could read a property of the wrong class."
+    }
+  ],
+  "Arr.max": [
+    {
+      "version": "0.0.9",
+      "change": "`Core\\Arr::sort` and the other methods that call `compareTo` throw a `LogicError` when the two objects have different classes. A class and its subclass are different classes. Before, `compareTo` ran and could read a property of the wrong class."
+    }
+  ],
+  "Math.min": [
+    {
+      "version": "0.0.9",
+      "change": "`Core\\Arr::sort` and the other methods that call `compareTo` throw a `LogicError` when the two objects have different classes. A class and its subclass are different classes. Before, `compareTo` ran and could read a property of the wrong class."
+    }
+  ],
+  "Math.max": [
+    {
+      "version": "0.0.9",
+      "change": "`Core\\Arr::sort` and the other methods that call `compareTo` throw a `LogicError` when the two objects have different classes. A class and its subclass are different classes. Before, `compareTo` ran and could read a property of the wrong class."
+    }
+  ],
+  "Math.clamp": [
+    {
+      "version": "0.0.9",
+      "change": "`Core\\Arr::sort` and the other methods that call `compareTo` throw a `LogicError` when the two objects have different classes. A class and its subclass are different classes. Before, `compareTo` ran and could read a property of the wrong class."
+    }
+  ],
+  "Heap.push": [
+    {
+      "version": "0.0.9",
+      "change": "`Core\\Arr::sort` and the other methods that call `compareTo` throw a `LogicError` when the two objects have different classes. A class and its subclass are different classes. Before, `compareTo` ran and could read a property of the wrong class."
+    }
+  ],
+  "Heap.pop": [
+    {
+      "version": "0.0.9",
+      "change": "`Core\\Arr::sort` and the other methods that call `compareTo` throw a `LogicError` when the two objects have different classes. A class and its subclass are different classes. Before, `compareTo` ran and could read a property of the wrong class."
+    }
+  ],
+  "lang:classes/propertychangeobserver": [
+    {
+      "version": "0.0.9",
+      "change": "A class that implements `PropertyChangeObserver` has a method `onPropertyChanged`. Novis calls it after a write to a property, only when the new value is different from the old one. When you write one element of an array property, Novis compares only that element."
+    }
+  ],
+  "PropertyChangeObserver": [
+    {
+      "version": "0.0.9",
+      "change": "A class that implements `PropertyChangeObserver` has a method `onPropertyChanged`. Novis calls it after a write to a property, only when the new value is different from the old one. When you write one element of an array property, Novis compares only that element."
+    }
+  ],
+  "lang:types/parameters": [
+    {
+      "version": "0.0.9",
+      "change": "A property of a class that implements `PropertyGuard` or `PropertyObserver` cannot be passed to an `inout` parameter: this is the error `E0439`. Novis calls the methods of these interfaces, such as `beforePropertySet`, when a property is written. Before, an `inout` call changed the property and did not call them."
+    },
+    {
+      "version": "0.0.9",
+      "change": "Passing a property of a `mixed`, an `object` or an anonymous object to an `inout` parameter is the error `E0439`. Before, the compiler crashed."
+    }
+  ],
+  "Zip.createForFile": [
+    {
+      "version": "0.0.9",
+      "change": "`Core\\Zip::createForFile` starts a zip archive at a path and returns a `Core\\Zip\\Writer`. The optional level is `0` to `9`, and the default is `6`. The archive is written to a temporary file, and `finish` renames it to your path."
+    }
+  ],
+  "Zip.createForDownload": [
+    {
+      "version": "0.0.9",
+      "change": "`Core\\Zip::createForDownload` sends a zip archive to the browser as a download and returns a `Core\\Zip\\Writer`. It takes the same optional level as `createForFile`. Each file is sent as soon as it is compressed, so the whole archive is never in memory."
+    }
+  ],
+  "Zip.Writer.add": [
+    {
+      "version": "0.0.9",
+      "change": "`Core\\Zip\\Writer::add` writes one file into the archive from bytes, an open file, an upload or a generator. A name that is not safe to extract, such as `../a.txt`, throws a `RuntimeError`. `Core\\Zip\\Writer::finish` writes the end of the archive and returns its size in bytes."
+    }
+  ],
+  "Zip.Writer.finish": [
+    {
+      "version": "0.0.9",
+      "change": "`Core\\Zip\\Writer::add` writes one file into the archive from bytes, an open file, an upload or a generator. A name that is not safe to extract, such as `../a.txt`, throws a `RuntimeError`. `Core\\Zip\\Writer::finish` writes the end of the archive and returns its size in bytes."
+    }
+  ],
+  "Compress.compress": [
+    {
+      "version": "0.0.9",
+      "change": "`Core\\Compress::compress` and `Core\\Compress::compressor` take a compression level as their last argument. The level is `0` to `9` for `Gzip`, `Zlib` and `Deflate`, `0` to `11` for `Brotli` and `1` for `Zstd`. A level outside the range throws a `RuntimeError`."
+    }
+  ],
+  "Compress.compressor": [
+    {
+      "version": "0.0.9",
+      "change": "`Core\\Compress::compress` and `Core\\Compress::compressor` take a compression level as their last argument. The level is `0` to `9` for `Gzip`, `Zlib` and `Deflate`, `0` to `11` for `Brotli` and `1` for `Zstd`. A level outside the range throws a `RuntimeError`."
+    }
+  ],
+  "Novis.Spreadsheet.Workbook.createForDownload": [
+    {
+      "version": "0.0.9",
+      "change": "A download stream that the program does not end writes a line to the error log. The message now names `finish()` as well as `end()`, because a writer's download ends with `finish()`."
+    }
+  ],
+  "Novis.Spreadsheet.Workbook.finish": [
+    {
+      "version": "0.0.9",
+      "change": "A download stream that the program does not end writes a line to the error log. The message now names `finish()` as well as `end()`, because a writer's download ends with `finish()`."
+    }
+  ],
+  "directive:limits.max_decompressed_streamed": [
+    {
+      "version": "0.0.9",
+      "change": "`[limits] max_decompressed_streamed` sets the largest output of one `Core\\Zip::stream` or `Core\\Zip::extract` call. The default is 1 GiB. It also limits each sheet the spreadsheet reader reads in chunks."
+    }
+  ],
+  "lang:attributes/core-route-moved-an-old-path-that-redirects": [
+    {
+      "version": "0.0.9",
+      "change": "`#[Core\\Route\\Moved(from: '/old/path')]` keeps an old URL of a route working. A request to the old path gets a `308` to the route's current URL, with the same path values and query string. Your program does not run for it."
+    }
+  ],
+  "tools:cli/nvs-debug-list": [
+    {
+      "version": "0.0.9",
+      "change": "`nvs debug list` prints each `nvs debug` that runs for your user account, with the link to its viewer and its project folder. It tests each link before it prints it. `--json` prints the same list as JSON."
+    }
+  ],
+  "tools:cli/nvs-debug-open": [
+    {
+      "version": "0.0.9",
+      "change": "`nvs debug open` opens the debug viewer in your browser and signs the browser in. You do not need to copy a link. `--new-token` creates a new token and signs every browser out."
+    }
+  ],
+  "directive:debug.url": [
+    {
+      "version": "0.0.9",
+      "change": "`[debug] url` sets the address that your browser uses for the debug viewer. Set it when `nvs debug` runs in a container that publishes its port as another port, or behind a proxy. `nvs debug` and `nvs debug link` print their link with this address."
+    }
+  ],
+  "directive:debug.token_file": [
+    {
+      "version": "0.0.9",
+      "change": "Novis now creates one debug viewer token for your user account, and every `nvs debug` uses it. Run `nvs debug open` once in each browser. The browser then opens every `nvs debug` on your computer for 400 days."
+    }
+  ],
+  "directive:debug.listen": [
+    {
+      "version": "0.0.9",
+      "change": "Novis now creates one debug viewer token for your user account, and every `nvs debug` uses it. Run `nvs debug open` once in each browser. The browser then opens every `nvs debug` on your computer for 400 days."
+    }
+  ],
+  "Router.urlSigned": [
+    {
+      "version": "0.0.9",
+      "change": "Code that runs in a `Core\\Html::later` function or in a task now finds the routes of the program. Before, `Core\\Router::url` and `Core\\Router::urlSigned` threw an error there when the method came in a variable or a parameter. `Core\\Router::match` returned `null` there."
+    }
+  ],
+  "Router.match": [
+    {
+      "version": "0.0.9",
+      "change": "Code that runs in a `Core\\Html::later` function or in a task now finds the routes of the program. Before, `Core\\Router::url` and `Core\\Router::urlSigned` threw an error there when the method came in a variable or a parameter. `Core\\Router::match` returned `null` there."
+    }
+  ],
+  "directive:errors.deprecated": [
+    {
+      "version": "0.0.9",
+      "change": "A call on a value of a union type, such as `Child|Twin`, now gives warning `W1003` when it passes a deprecated parameter. The same call on one class already gave it. With `[errors] deprecated` set to `log` or `throw`, the call now also logs or throws `Core\\DeprecatedError` when it runs."
+    }
+  ],
+  "Core\\DeprecatedError": [
+    {
+      "version": "0.0.9",
+      "change": "A call on a value of a union type, such as `Child|Twin`, now gives warning `W1003` when it passes a deprecated parameter. The same call on one class already gave it. With `[errors] deprecated` set to `log` or `throw`, the call now also logs or throws `Core\\DeprecatedError` when it runs."
+    }
+  ],
+  "Core\\Program::implementing": [
+    {
+      "version": "0.0.9",
+      "change": "`Core\\Program::implementing<T>()` is removed. `Core\\Program::classes<T>()` lists the same classes. `T` is the interface or class that they implement or extend."
+    }
+  ],
+  "lang:attributes/core-program-implementing-i-every-class-that-is-an-i": [
+    {
+      "version": "0.0.9",
+      "change": "`Core\\Program::implementing<T>()` is removed. `Core\\Program::classes<T>()` lists the same classes. `T` is the interface or class that they implement or extend."
+    }
+  ],
+  "Core\\Program::implementingWith": [
+    {
+      "version": "0.0.9",
+      "change": "`Core\\Program::implementingWith<I, T>($member)` is removed. `Core\\Program::classes` with the `withAttribute` filter finds the classes that have an attribute."
+    }
+  ],
+  "Core\\Program::constructors": [
+    {
+      "version": "0.0.9",
+      "change": "`Core\\Program::constructors<T, C>()` is removed. `Core\\Program::classes<T, C>()` lists the classes that implement or extend `T`. `C` is a callable type with the constructor's parameters, and `create` takes the same parameters."
+    }
+  ],
+  "Program.classes": [
+    {
+      "version": "0.0.9",
+      "change": "`Core\\Program::classes<T>()` returns every class of your program that implements or extends `T`. Filters such as `hasMethod`, `withAttribute` and `inNamespace` keep only the classes you need. `$class->create()` creates a new object of a listed class, and Novis checks every constructor while it compiles."
+    }
+  ],
+  "Program.FoundClass.create": [
+    {
+      "version": "0.0.9",
+      "change": "`Core\\Program::classes<T>()` returns every class of your program that implements or extends `T`. Filters such as `hasMethod`, `withAttribute` and `inNamespace` keep only the classes you need. `$class->create()` creates a new object of a listed class, and Novis checks every constructor while it compiles."
+    }
+  ],
+  "lang:attributes/core-program-classes-t-every-class-that-matches-a-query": [
+    {
+      "version": "0.0.9",
+      "change": "`Core\\Program::classes<T>()` returns every class of your program that implements or extends `T`. Filters such as `hasMethod`, `withAttribute` and `inNamespace` keep only the classes you need. `$class->create()` creates a new object of a listed class, and Novis checks every constructor while it compiles."
+    }
+  ],
+  "Reflect.PropertyInfo.hasGetHook": [
+    {
+      "version": "0.0.9",
+      "change": "`Core\\Reflect\\PropertyInfo::hasGetHook()` and `hasSetHook()` tell you whether a property has a `get` or a `set` hook. A hook is code that runs when the property is read or written. The result is also `true` when a parent class declares the hook."
+    }
+  ],
+  "Reflect.PropertyInfo.hasSetHook": [
+    {
+      "version": "0.0.9",
+      "change": "`Core\\Reflect\\PropertyInfo::hasGetHook()` and `hasSetHook()` tell you whether a property has a `get` or a `set` hook. A hook is code that runs when the property is read or written. The result is also `true` when a parent class declares the hook."
+    }
+  ],
+  "Reflect.MethodInfo.declaringClass": [
+    {
+      "version": "0.0.9",
+      "change": "`Core\\Reflect\\MethodInfo::declaringClass()` returns the full name of the class that declares a method. For a method that a class inherits, the result is the name of the parent class."
+    }
+  ],
+  "IO.File.lock": [
+    {
+      "version": "0.0.9",
+      "change": "`Core\\IO\\File::close` now always releases the lock of the file before it returns. Before, on Linux and macOS, the lock could stay held for a short time while another request started a program with `Core\\Process::spawn`. A `lock()` call at that time threw an error."
+    }
+  ],
+  "IO.File.close": [
+    {
+      "version": "0.0.9",
+      "change": "`Core\\IO\\File::close` now always releases the lock of the file before it returns. Before, on Linux and macOS, the lock could stay held for a short time while another request started a program with `Core\\Process::spawn`. A `lock()` call at that time threw an error."
+    }
+  ],
+  "directive:server": [
+    {
+      "version": "0.0.9",
+      "change": "Connections that wait between requests can no longer fill the server's memory. Past the memory limit, the server first closes those that sent only a part of a request, and then those that use the most memory. A running request is not closed this way, so a valid request still gets its answer.",
+      "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:N/VI:N/VA:H/SC:N/SI:N/SA:N",
+      "score": 8.2,
+      "severity": "High"
+    },
+    {
+      "version": "0.0.9",
+      "change": "`body_idle_timeout` and `write_idle_timeout` now also close a connection while the server stops or reloads. A client that stops reading a streamed response is closed after `write_idle_timeout`. The program's next send then throws an error.",
+      "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:N/VI:N/VA:L/SC:N/SI:N/SA:N",
+      "score": 6.3,
+      "severity": "Medium"
+    }
+  ],
+  "Socket.receive": [
+    {
+      "version": "0.0.9",
+      "change": "A WebSocket message larger than `[server.connection] max_message`, or a frame larger than `max_frame`, now closes the connection with the close code `1009`. `receive()` then returns `null`. Before, `receive()` threw an error and the client got no close code."
+    }
+  ],
+  "Test.assertFalse": [
+    {
+      "version": "0.0.9",
+      "change": "`Core\\Test::assertFalse` checks that a `bool` is `false`."
+    }
+  ],
+  "Test.assertNotNull": [
+    {
+      "version": "0.0.9",
+      "change": "`Core\\Test::assertNotNull` checks that a value is not `null`. Every other value passes, also `0` and an empty string."
+    }
+  ],
+  "Test.assertContainsText": [
+    {
+      "version": "0.0.9",
+      "change": "`Core\\Test::assertContainsText` checks that a string contains another string. `A` and `a` are different characters, as in `Core\\Str::contains`."
+    }
+  ],
+  "Test.assertNotContainsText": [
+    {
+      "version": "0.0.9",
+      "change": "`Core\\Test::assertNotContainsText` checks that a string does not contain another string. The message of a failed check shows the position where it was found."
+    }
+  ],
+  "Test.assertHasText": [
+    {
+      "version": "0.0.9",
+      "change": "`Core\\Test::assertHasText` checks that a string has at least one character that is not whitespace. `null` and a string of only whitespace fail."
+    }
+  ],
+  "Test.assertNoText": [
+    {
+      "version": "0.0.9",
+      "change": "`Core\\Test::assertNoText` checks that a string is `null`, is empty or has only whitespace."
+    }
+  ],
+  "Xml.Node.textContent": [
+    {
+      "version": "0.0.9",
+      "change": "`Core\\Xml\\Node::textContent` returns all the text inside a node, at every depth. For `<p>Hello <b>world</b></p>`, the result is `Hello world`."
+    }
+  ],
+  "Test.Response.html": [
+    {
+      "version": "0.0.9",
+      "change": "`Core\\Test\\Response::html` reads the body of a test response as an HTML page. Use `find` on the result to check one element of the page."
     }
   ]
 }
