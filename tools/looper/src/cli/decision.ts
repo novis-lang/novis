@@ -10,7 +10,8 @@
 //   refuses it, and the advisor takes no heavy-job slot.
 //   - Its hidden `--detach` returns once the message is written, and a detached `discuss <id> --reply`
 //     runs the advisor. Looper's service runs it so, and so never waits on an advisor.
-//   - Its hidden `--advisor <script>` runs that script with Bun in place of `claude`, for a test.
+//   - Its hidden `--advisor <script>` runs that script with Bun in place of the project's agent, as
+//     `claude` is run, for a test.
 // - `decision close <id>` drops an answered decision, once a session has recorded the answer under the
 //   goal's `## Standing decisions`.
 // - `decision list` prints every decision that stands.
@@ -30,7 +31,8 @@ import { Refused, SIDE_GOAL_VAR } from "../goal/model.ts";
 import { pack } from "../goal/orient.ts";
 import { looperHome } from "../jobs/slots.ts";
 import { spawnDetached } from "../os/index.ts";
-import { adviceText, adviseLine, account as login } from "../loop/claude.ts";
+import { adapterOf } from "../loop/adapters.ts";
+import { adviceText, adviseLine } from "../loop/claude.ts";
 import { type Advisor, adviceRequest, type Answered, answer, ask, close, type Decision, discuss, post, readDecisions, reply, runAdvisor } from "../loop/decisions.ts";
 import { ADVISOR_PROMPT } from "../loop/driver.ts";
 import { loopRecord, loopsDir } from "../loop/lanes.ts";
@@ -131,15 +133,16 @@ async function discussVerb(dir: string, args: string[]): Promise<Decision> {
   const record = loopRecord(root, dir);
   const tree = record.worktree === "" ? root : record.worktree;
   const cfg = loadConfig(tree);
+  const agent = script === undefined ? adapterOf(cfg.agent) : null;
   // A reply answers a message the wall let through.
-  if (text !== undefined) await wallRefuses(root, (script === undefined ? await login() : null) ?? cfg.agent.adapter);
+  if (text !== undefined) await wallRefuses(root, (await agent?.account()) ?? cfg.agent.adapter);
   // A side loop in the root reads its own goal as the live one, as its sessions do.
   if (record.kind === "side" && record.inRoot === true && record.goal !== null) process.env[SIDE_GOAL_VAR] = record.goal;
   const advise: Advisor = async (d) => {
     const sections = await packExtra(tree, cfg, undefined, false);
     const prompt = `${ADVISOR_PROMPT}\n\n${adviceRequest(d, readDecisions(dir).decisions)}\n${pack(tree, cfg, false, undefined, sections)}`;
-    const program = script === undefined ? ["claude"] : [process.execPath, script];
-    return adviceText(await runAdvisor(adviseLine(program, cfg.agent.model, tree), prompt));
+    if (agent !== null) return agent.advice(await runAdvisor(agent.advise(cfg.agent.model, tree), prompt));
+    return adviceText(await runAdvisor(adviseLine([process.execPath, script as string], cfg.agent.model, tree), prompt));
   };
   if (text === undefined) return reply(dir, id, advise);
   if (!detach) return discuss(dir, id, { text, by: asker() }, advise);

@@ -44,7 +44,7 @@ import { Refused, SIDE_GOAL_VAR } from "../goal/model.ts";
 import { waitOnPurpose } from "../jobs/hang.ts";
 import { looperHome } from "../jobs/slots.ts";
 import type { AgentAdapter } from "../loop/adapter.ts";
-import { Claude } from "../loop/claude.ts";
+import { adapterOf } from "../loop/adapters.ts";
 import { appendControl } from "../loop/controls.ts";
 import { parseSettings } from "../loop/driver.ts";
 import type { Side } from "../loop/catch-up.ts";
@@ -225,14 +225,11 @@ function worktreeOf(root: string, name: string, dir: string): string {
 /** The agent `loop run` gives its worker: the stand-in with a script, or `[agent] adapter`. */
 function adapter(root: string, script: string | undefined): AgentAdapter {
   if (script !== undefined) return new StandIn(script);
-  let name: string;
   try {
-    name = loadConfig(root).agent.adapter;
+    return adapterOf(loadConfig(root).agent);
   } catch (e) {
     throw new Refusal((e as Error).message);
   }
-  if (name !== "claude") throw new Refusal(`the kit has no agent adapter "${name}"`);
-  return new Claude();
 }
 
 /** What side loop `record` of the project at `root` lands with: its goal, the main loop's branch or the root's, and the kit's own verify. */

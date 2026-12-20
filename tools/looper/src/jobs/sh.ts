@@ -3,6 +3,9 @@
 // argument, and it runs `bash -c <invocation>` unchanged, with Git's bash (`shellPath`). Its exit code
 // is bash's.
 //
+// Codex has no shell prefix. The guard rewrites its call to `sh --session` (`../guard/rewrite.ts`), and
+// `runSh` is told by `plainCall` that the whole invocation is the Bash call's command.
+//
 // A Bash call (`bashCall`) made in a project, the nearest directory at or above the cwd that holds a
 // `looper.toml`, runs as a recorded job of kind `bash` in the project's store (`spawn.ts`):
 //
@@ -73,6 +76,7 @@ import { pendingDir, sweep as sweepPending, take as takePending } from "./pendin
 import { type Lease, looperHome, SLOT_VAR, takeSlots } from "./slots.ts";
 import { startJob } from "./spawn.ts";
 import { HUNG_CODE, KILLED, KILLED_CODE, type Killed, storeOf, WINDOWS_VAR } from "./store.ts";
+import { word } from "./words.ts";
 
 /** How often the wrapper reads whether Claude Code still runs. */
 export const CLAUDE_EVERY_MS = 250;
@@ -92,40 +96,7 @@ export function bashCall(invocation: string): Call | null {
   const at = invocation.indexOf(" eval '");
   if (at < 0) return null;
   const command = word(invocation.slice(at + " eval ".length));
-  return command === null ? { raw: true } : { command };
-}
-
-/** The shell word at the head of `text`, unquoted: `'…'`, `"…"` and `\x` joined until a blank. Null when a quote is not closed. */
-function word(text: string): string | null {
-  let out = "";
-  for (let i = 0; i < text.length; i++) {
-    const c = text[i] as string;
-    if (c === " " || c === "\t" || c === "\n") return out;
-    if (c === "'") {
-      const end = text.indexOf("'", i + 1);
-      if (end < 0) return null;
-      out += text.slice(i + 1, end);
-      i = end;
-    } else if (c === '"') {
-      for (i++; ; i++) {
-        if (i >= text.length) return null;
-        const d = text[i] as string;
-        if (d === '"') break;
-        if (d === "\\") {
-          i++;
-          if (i >= text.length) return null;
-          const e = text[i] as string;
-          if (e === '"' || e === "\\" || e === "$" || e === "`") out += e;
-          else if (e !== "\n") out += `\\${e}`;
-        } else out += d;
-      }
-    } else if (c === "\\") {
-      i++;
-      if (i >= text.length) return null;
-      out += text[i];
-    } else out += c;
-  }
-  return out;
+  return command === null ? { raw: true } : { command: command.word };
 }
 
 function isFile(path: string): boolean {
@@ -243,11 +214,14 @@ export function out(bytes: Uint8Array): void {
   } catch {}
 }
 
-/** Runs the shell invocation `args` as the head comment says, in `cwd` with `env`, and gives bash's exit code. */
-export async function runSh(args: readonly string[], env: Env = process.env, cwd = process.cwd()): Promise<number> {
+/**
+ * Runs the shell invocation `args` as the head comment says, in `cwd` with `env`, and gives bash's exit
+ * code. With `plainCall` the invocation is a Bash call's command itself, with no `eval` around it.
+ */
+export async function runSh(args: readonly string[], env: Env = process.env, cwd = process.cwd(), plainCall = false): Promise<number> {
   const bash = shellPath(env);
   const invocation = args[0];
-  const call = args.length > 0 && invocation !== undefined ? bashCall(invocation) : null;
+  const call = invocation === undefined ? null : plainCall ? { command: invocation } : bashCall(invocation);
   if (call === null) {
     const windows = process.platform === "win32" && invocation !== undefined;
     return plain(bash, windows ? [cmdSwitches(invocation), ...args.slice(1)] : args, env, cwd);

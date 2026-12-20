@@ -153,6 +153,14 @@ export class Claude implements AgentAdapter {
   account(): Promise<string | null> {
     return account(this.program);
   }
+
+  advise(model: string, cwd: string): AgentCommand {
+    return adviseLine([this.program], model, cwd);
+  }
+
+  advice(out: string): string {
+    return adviceText(out);
+  }
 }
 
 /** How long one `claude auth status` may run, in ms. */
@@ -193,6 +201,11 @@ export function commandLine(program: string[], opts: LaunchOptions): AgentComman
   argv.push("--tools", opts.tools.join(","), "--strict-mcp-config", "--settings", '{"autoMemoryEnabled":false}');
   if (opts.effort !== undefined) argv.push("--effort", opts.effort);
   if (opts.resume !== undefined) argv.push("--resume", opts.resume);
+  return { argv, cwd: opts.cwd, env: sessionEnv(opts) };
+}
+
+/** The variables every agent's session gets, as the head comment's § *The command line* names them. */
+export function sessionEnv(opts: LaunchOptions): Record<string, string> {
   const env: Record<string, string> = {};
   if (opts.written !== undefined) env.LOOPER_WRITTEN = opts.written;
   if (opts.loop !== undefined) env.LOOPER_LOOP = opts.loop;
@@ -200,7 +213,7 @@ export function commandLine(program: string[], opts: LaunchOptions): AgentComman
   if (opts.goal !== undefined) env.LOOPER_GOAL = opts.goal;
   if (opts.sideGoal !== undefined) env[SIDE_GOAL_VAR] = opts.sideGoal;
   env.LOOPER_AGENT = "1";
-  return { argv, cwd: opts.cwd, env };
+  return env;
 }
 
 /** The tools the advisor may call: reading only. */

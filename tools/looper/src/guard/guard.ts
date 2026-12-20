@@ -2,6 +2,10 @@
 // the hook's JSON and gives the verdict: a call it refuses exits 2 with the reason on stderr, which the
 // harness hands back to the agent. A call it lets through exits 0 and prints nothing.
 //
+// With `codex` set it judges Codex's own `PreToolUse` hook, whose input has the same fields. Its patch
+// tool `apply_patch` is an edit of each file the patch names, and a refusal advises in Codex's words.
+// On Windows a shell call it lets through is rewritten to run in the kit's shell wrapper (`rewrite.ts`).
+//
 // The project is the nearest directory at or above the hook's `cwd` that holds a `looper.toml`. Its
 // `[[guard.deny]]` rules apply to every `Bash` and `PowerShell` command after the built-in ones of
 // `rules.ts`:
@@ -16,7 +20,7 @@
 // | `Bash`, `PowerShell` | in a loop session, whose `LOOPER_LOOP` is set: `looper service stop`, `start` and `uninstall`, and their `cargo run … --` forms, since the service outlives every session. An interactive session runs them |
 // | `Bash`, `PowerShell` | a test run wider than `looper verify` (decision 0011): a `cargo test` without `--test`, `--lib`, `--bin`, `--example`, `--bench`, `--no-run` or a filter, and a `bun test` without a file or `-t` |
 // | `Read` | a read without `limit` of a text file with more than `WHOLE_READ_LINES` lines from its `offset` on |
-// | `Edit`, `Write`, `NotebookEdit` | an edit of a file in a git tree that another live session claims (`claims.ts`) |
+// | `Edit`, `Write`, `NotebookEdit`, `apply_patch` | an edit of a file in a git tree that another live session claims (`claims.ts`) |
 // | `Bash`, `PowerShell` | a `git add` or `git commit` that would stage a file another live session claims. `git add -A`, `git add .`, `git add -u` and `git commit -a` stage every change, so any such claim in the tree refuses them |
 //
 // - The shell rules are judged on the command with the text inside its quotes removed. Every other tool
@@ -58,7 +62,8 @@ import { checkEnv, type Config, defaultConfig, loadConfig, ruleRegex } from "../
 import { liveGoal, loadChain } from "../goal/model.ts";
 import { pendingDir, push } from "../jobs/pending.ts";
 import { killTree, started } from "../os/index.ts";
-import { SEGMENT, inScratch, shell, stem, wholeRead } from "./rules.ts";
+import { rewrite } from "./rewrite.ts";
+import { type Advice, CLAUDE_ADVICE, CODEX_ADVICE, SEGMENT, inScratch, shell, stem, wholeRead } from "./rules.ts";
 
 /** The most bytes of hook input read from stdin. */
 export const MAX_INPUT = 4 << 20;
@@ -98,17 +103,47 @@ function str(v: unknown): string | undefined {
   return typeof v === "string" ? v : undefined;
 }
 
-/** Judges the hook input `input`, with the session's environment `env`. */
-export async function judge(input: string, env: Env = process.env): Promise<Verdict> {
+/** The hook's input, parsed. Throws when it is not a JSON object. */
+function hookOf(input: string): Hook {
+  const parsed: unknown = JSON.parse(input);
+  if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) throw new Error("it is not an object");
+  return parsed as Hook;
+}
+
+/** The kit's entry, which a rewritten call runs. */
+const MAIN = resolve(import.meta.dir, "..", "..", "main.ts");
+
+/**
+ * What the Codex hook prints for the call in `input`, which got the verdict `v`: nothing for a refusal
+ * or an input that does not parse. Otherwise it is the call rewritten for the shell wrapper, with what
+ * was broken beside it. A call outside a project, on another system or of another tool is not rewritten.
+ */
+export function codexAnswer(input: string, v: Verdict): string {
+  if ("deny" in v) return "";
   let hook: Hook;
   try {
-    const parsed: unknown = JSON.parse(input);
-    if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) throw new Error("it is not an object");
-    hook = parsed as Hook;
+    hook = hookOf(input);
+  } catch {
+    return "";
+  }
+  const answer: Record<string, unknown> = "broken" in v ? { systemMessage: outcome(v).said } : {};
+  const cmd = str(hook.tool_name) === "Bash" ? str(hook.tool_input?.command) : undefined;
+  if (cmd !== undefined && process.platform === "win32" && existsSync(join(projectRoot(hookCwd(hook)), "looper.toml"))) {
+    const updatedInput = { command: rewrite(cmd, str(hook.session_id) ?? "", MAIN) };
+    answer.hookSpecificOutput = { hookEventName: "PreToolUse", permissionDecision: "allow", updatedInput };
+  }
+  return Object.keys(answer).length === 0 ? "" : JSON.stringify(answer);
+}
+
+/** Judges the hook input `input`, with the session's environment `env`. `codex` is whether Codex runs the hook. */
+export async function judge(input: string, env: Env = process.env, codex = false): Promise<Verdict> {
+  let hook: Hook;
+  try {
+    hook = hookOf(input);
   } catch (e) {
     return { broken: `the hook's input is not JSON: ${(e as Error).message}` };
   }
-  let verdict = builtIn(hook, Boolean(env.LOOPER_LOOP));
+  let verdict = builtIn(hook, Boolean(env.LOOPER_LOOP), codex ? CODEX_ADVICE : CLAUDE_ADVICE);
   if ("pass" in verdict) verdict = claims(hook, env);
   if ("pass" in verdict) verdict = await rules(hook, input);
   if (!("deny" in verdict)) pend(hook);
@@ -158,14 +193,14 @@ function command(hook: Hook): string | undefined {
 }
 
 /** The built-in rules, unless the project has its own, then the project's `[[guard.deny]]`. `loop` is whether a loop runs the session. */
-function builtIn(hook: Hook, loop: boolean): Verdict {
+function builtIn(hook: Hook, loop: boolean, advice: Advice): Verdict {
   const cwd = hookCwd(hook);
   const root = projectRoot(cwd);
   const cfg = load(root);
   const scratch = join(root, cfg instanceof Error ? defaultConfig().project.scratch : cfg.project.scratch);
   const ownRules = !(cfg instanceof Error) && cfg.gates.guard.length > 0;
   if (!ownRules) {
-    const reason = rule(hook, cwd, scratch, loop);
+    const reason = rule(hook, cwd, scratch, loop, advice);
     if (reason !== undefined) return { deny: reason };
   }
   if (cfg instanceof Error) return { broken: cfg.message };
@@ -175,9 +210,9 @@ function builtIn(hook: Hook, loop: boolean): Verdict {
 }
 
 /** The reason a built-in rule refuses the call made in `cwd`, if one does. A shell write into `scratch` passes. `loop` is whether a loop runs the session. */
-function rule(hook: Hook, cwd: string, scratch: string, loop: boolean): string | undefined {
+function rule(hook: Hook, cwd: string, scratch: string, loop: boolean, advice: Advice): string | undefined {
   const cmd = command(hook);
-  if (cmd !== undefined) return shell(cmd, (target) => inScratch(target, cwd, scratch), loop);
+  if (cmd !== undefined) return shell(cmd, (target) => inScratch(target, cwd, scratch), loop, advice);
   const input = hook.tool_input ?? {};
   const file = str(input.file_path);
   if (hook.tool_name !== "Read" || file === undefined || (input.limit !== undefined && input.limit !== null)) return undefined;
@@ -198,6 +233,18 @@ function projectRule(cfg: Config, cmd: string): string | undefined {
 /** The tools whose call edits a file, with the input key that names it. */
 const EDITS: Record<string, string> = { Edit: "file_path", Write: "file_path", NotebookEdit: "notebook_path" };
 
+/** The files the call edits, as it names them: the one of an edit tool, or each one of a patch. */
+function edited(hook: Hook): string[] {
+  if (hook.tool_name === "apply_patch") {
+    const patch = str(hook.tool_input?.command) ?? "";
+    const named = [...patch.matchAll(/^\*\*\* (?:(?:Add|Update|Delete) File|Move to): (.+?)\r?$/gm)].map((m) => m[1] as string);
+    return [...new Set(named)];
+  }
+  const key = EDITS[str(hook.tool_name) ?? ""];
+  const file = key === undefined ? undefined : str(hook.tool_input?.[key]);
+  return file === undefined ? [] : [file];
+}
+
 /** `path` made absolute, with `/` between its parts and none at its end. */
 function slashed(path: string): string {
   return resolve(path).replaceAll("\\", "/").replace(/\/+$/, "");
@@ -215,16 +262,15 @@ function inside(tree: string, path: string): string | undefined {
 function claims(hook: Hook, env: Env): Verdict {
   const cmd = command(hook);
   if (cmd !== undefined) return stage(hook, cmd);
-  const key = EDITS[str(hook.tool_name) ?? ""];
   const session = str(hook.session_id);
-  const file = key === undefined ? undefined : str(hook.tool_input?.[key]);
-  if (session === undefined || file === undefined) return PASS;
+  const files = edited(hook);
+  if (session === undefined || files.length === 0) return PASS;
   const cwd = hookCwd(hook);
   const root = projectRoot(cwd);
   if (!existsSync(join(root, ".git"))) return PASS;
   const tree = slashed(root);
-  const path = inside(tree, slashed(resolve(cwd, file)));
-  if (path === undefined) return PASS;
+  const paths = files.map((f) => inside(tree, slashed(resolve(cwd, f)))).filter((p) => p !== undefined);
+  if (paths.length === 0) return PASS;
   const cfg = load(root);
   const v = (name: string) => (env[name] ? env[name] : null);
   const pidText = v("CLAUDE_PID");
@@ -245,13 +291,18 @@ function claims(hook: Hook, env: Env): Verdict {
       return null;
     }
   };
-  const edit = { tree, path, agent_id: str(hook.agent_id) ?? null, now: Date.now() };
-  try {
-    const refused = claim(claimsDir(root), me, edit, machine, goal);
-    return refused === null ? PASS : { deny: refused };
-  } catch (e) {
-    return { broken: `cannot record the claim on ${path}: ${(e as Error).message}` };
+  // A patch refused for one file keeps the claims on the files before it, which end as any claim does on
+  // a file that matches `HEAD`.
+  for (const path of paths) {
+    const edit = { tree, path, agent_id: str(hook.agent_id) ?? null, now: Date.now() };
+    try {
+      const refused = claim(claimsDir(root), me, edit, machine, goal);
+      if (refused !== null) return { deny: refused };
+    } catch (e) {
+      return { broken: `cannot record the claim on ${path}: ${(e as Error).message}` };
+    }
   }
+  return PASS;
 }
 
 /** Refuses a `git add` or `git commit` in `cmd` that would stage a file another live session claims. Any other command, and one outside a git tree, passes. */

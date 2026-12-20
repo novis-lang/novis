@@ -4,8 +4,11 @@
 //
 // - `AgentAdapter` is the whole contract. The loop never reads an agent's own JSON. It sees only
 //   `AgentEvent`s, and a `SessionEnd` becomes one `ExitClass`.
-// - `Claude` in `claude.ts` is the only real adapter. Its head comment holds the command line, the stdin
+// - `adapters.ts` gives the adapter `[agent] adapter` names.
+// - `Claude` in `claude.ts` runs Claude Code. Its head comment holds the command line, the stdin
 //   lines, which stream lines become which events, and the classification rules.
+// - `Codex` in `codex.ts` runs Codex behind a bridge that speaks Claude's stream-json, so Claude's parser
+//   and classifier judge it too, and the UI reads one kind of stream.
 // - `StandIn` in `stand-in.ts` runs that file as a program with Claude's command line plus `--script
 //   <file>`. It speaks Claude's stream-json, so it is judged by Claude's own parser and classifier.
 //   No test runs `claude`.
@@ -49,6 +52,10 @@ export interface AgentAdapter {
    * tell. The worker asks before every turn and while it waits, so a switch of login reaches the loop.
    */
   account(): Promise<string | null>;
+  /** The command of a decision's advisor: one read-only run in the tree `cwd`, whose prompt goes in on stdin. */
+  advise(model: string, cwd: string): AgentCommand;
+  /** The advisor's reply in its stdout `out`. Throws why there is none. */
+  advice(out: string): string;
 }
 
 /** One session's command: its words, its working directory, and the variables it adds to the loop's own. */

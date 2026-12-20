@@ -53,8 +53,27 @@ const KILLER = /\b(?:kill|stop-process|spps|taskkill)\b/i;
 const WAITER = /\b(?:wait|while|until)\b|\.waitforexit\b/i;
 const WAIT_PROCESS = /\bwait-process\b/i;
 
-const WRITE =
-  "A shell never carries file content into the tree: create and edit files with Write and Edit, and pass a multi-line argument as a file under the scratch directory.";
+/** The advice a refusal ends on, in the words of the agent it goes to. */
+export interface Advice {
+  /** How to write a file without the shell. */
+  write: string;
+  /** How to wait for a long command, and for another session's job. */
+  wait: string;
+  /** How to stop a command of its own. */
+  stop: string;
+}
+
+export const CLAUDE_ADVICE: Advice = {
+  write: "create and edit files with Write and Edit",
+  wait: "Start a long command with `run_in_background` and end your turn: its report starts your next one. Watch its output with Monitor while you work, and wait for another session's job with `looper exec wait <id>` in the background.",
+  stop: "Stop your own background command with TaskStop",
+};
+
+export const CODEX_ADVICE: Advice = {
+  write: "create and edit files with apply_patch",
+  wait: "Keep waiting on a long command's own session, with a long wait, until it exits, and never end your turn while it runs. Wait for another session's job with `looper exec wait <id>`.",
+  stop: "Stop your own command by interrupting its session",
+};
 
 /** The words of `text`, split at whitespace. */
 function words(text: string): string[] {
@@ -63,9 +82,11 @@ function words(text: string): string[] {
 
 /**
  * The reason a built-in shell rule refuses `cmd`, if one does. A redirect or a `tee` whose every target
- * `scratch` accepts passes. A service stop, start or uninstall is refused only when `loop` is set.
+ * `scratch` accepts passes. A service stop, start or uninstall is refused only when `loop` is set. The
+ * reason advises as `advice` says.
  */
-export function shell(cmd: string, scratch: (target: string) => boolean, loop: boolean): string | undefined {
+export function shell(cmd: string, scratch: (target: string) => boolean, loop: boolean, advice: Advice = CLAUDE_ADVICE): string | undefined {
+  const WRITE = `A shell never carries file content into the tree: ${advice.write}, and pass a multi-line argument as a file under the scratch directory.`;
   const bare = unquoted(cmd);
   if (HEREDOC.test(bare)) return `a heredoc. ${WRITE}`;
   for (const m of bare.matchAll(REDIRECT)) {
@@ -85,10 +106,10 @@ export function shell(cmd: string, scratch: (target: string) => boolean, loop: b
   const pipelines = bare.split(PIPELINE);
   const waitsByName = WAIT_PROCESS.test(bare) || pipelines.some((p) => FINDER.test(p) && WAITER.test(p));
   if (SLEEP.test(bare) || POLL.test(bare) || waitsByName) {
-    return "a sleep, a poll loop or a wait on a process. Start a long command with `run_in_background` and end your turn: its report starts your next one. Watch its output with Monitor while you work, and wait for another session's job with `looper exec wait <id>` in the background.";
+    return `a sleep, a poll loop or a wait on a process. ${advice.wait}`;
   }
   if (KILL_NAME.test(bare) || pipelines.some((p) => FINDER.test(p) && KILLER.test(p))) {
-    return "a kill by process name, which can end another session's process. Stop your own background command with TaskStop, and another job with `looper exec kill <id>`, which `looper exec list` names.";
+    return `a kill by process name, which can end another session's process. ${advice.stop}, and another job with \`looper exec kill <id>\`, which \`looper exec list\` names.`;
   }
   if (INSTALL.test(bare)) {
     return "a session never installs looper or builds it in its own job (docs/findings.md § loop-controls). Run `looper service update --wait`, which the server runs outside the session.";

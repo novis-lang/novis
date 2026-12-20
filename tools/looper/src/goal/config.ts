@@ -170,16 +170,20 @@ export interface Step {
 }
 
 /**
- * How a floor check that only names its tests is judged. `run` runs them. `listed` lists them, for a
- * project whose own forced check runs every test.
+ * How a check that only names its tests is judged. `run` runs them. `listed` lists them, for a project
+ * whose own forced check runs every test.
  */
-export type FloorTests = "run" | "listed";
+export type NamedTests = "run" | "listed";
 
-/** What every check, hook and verify step gets. `hide_windows` is `[jobs] hide_windows`, copied here. */
+/**
+ * What every check, hook and verify step gets. `floor_tests` judges the floor's checks, and
+ * `goal_tests` the live goal's own. `hide_windows` is `[jobs] hide_windows`, copied here.
+ */
 export interface Checks {
   timeout: number;
   env: Record<string, string>;
-  floor_tests: FloorTests;
+  floor_tests: NamedTests;
+  goal_tests: NamedTests;
   hide_windows: boolean;
 }
 
@@ -389,7 +393,7 @@ export function defaultConfig(): Config {
       lanes: 2,
     },
     verify: { run: [], step: [] },
-    checks: { timeout: 600, env: {}, floor_tests: "run", hide_windows: true },
+    checks: { timeout: 600, env: {}, floor_tests: "run", goal_tests: "run", hide_windows: true },
     hooks: { before_run: [], before_session: [], after_session: [], before_sweep: [], after_retire: [], after_gate: [] },
     guard: { deny: [] },
     gates: { links: [], layout: [], prose: [], guard: [], json: [] },
@@ -677,7 +681,8 @@ const step = table<Step>(
 
 const verify = table<Verify>("Verify", { run: argvs, step: list(step) }, () => defaultConfig().verify);
 
-const checks = table<Checks>("Checks", { timeout: u64, env: strMap, floor_tests: variants<FloorTests>(["run", "listed"]) }, () => defaultConfig().checks);
+const namedTests = variants<NamedTests>(["run", "listed"]);
+const checks = table<Checks>("Checks", { timeout: u64, env: strMap, floor_tests: namedTests, goal_tests: namedTests }, () => defaultConfig().checks);
 
 const hookTable = table<Hook>(
   "HookTable",

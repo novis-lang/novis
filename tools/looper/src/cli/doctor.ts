@@ -8,7 +8,8 @@
 // - **The machine.** git, and `core.hooksPath` set to `tools/git-hooks` when the project has that
 //   folder. Bun, at the version `package.json`'s `engines.bun` pins. With the `claude` adapter, Git Bash
 //   where Claude Code looks for it, `[agent] tools` with Monitor and TaskStop and without PowerShell, and
-//   the Claude CLI logged in. With the `rust` stack, rustup and the toolchain `rust-toolchain.toml` pins.
+//   the Claude CLI logged in. With the `codex` adapter, a model Codex can run, Git Bash, and the Codex
+//   CLI logged in. With the `rust` stack, rustup and the toolchain `rust-toolchain.toml` pins.
 // - It never checks for a looper install. So it reads no shell prefix, and an allow entry that runs
 //   `looper` is not judged.
 //
@@ -18,6 +19,7 @@
 import { existsSync, readFileSync, statSync } from "node:fs";
 import { dirname, extname, join, resolve } from "node:path";
 import { ConfigError, type Config, defaultConfig, deprecatedKeys, gatesSet, loadConfig, promptsNamed } from "../goal/config.ts";
+import { modelProblem } from "../loop/codex.ts";
 import { runsGuard } from "../sync/sync.ts";
 import { type Command, Exit, usage } from "./cli.ts";
 
@@ -141,6 +143,15 @@ function shellGaps(cfg: Config, gaps: string[]): void {
   if (wrong.length > 0) gaps.push(`looper.toml: [agent] tools ${wrong.join(" and ")}. Fix: ${fix.join(" and ")}`);
 }
 
+/** The `codex` adapter's gaps: a model Codex can run, Git Bash, which the guard runs its commands in, and the CLI logged in. */
+function codexGaps(cfg: Config, gaps: string[]): void {
+  const problem = modelProblem(cfg.agent.model);
+  if (problem !== null) gaps.push(`looper.toml: ${problem}`);
+  if (process.platform === "win32" && gitBash() === null) gaps.push("Git Bash is not installed, and a Codex session runs its commands in it. Fix: winget install Git.Git");
+  if (output("codex", ["--version"]) === null) gaps.push("codex is not on PATH. Fix: npm install -g @openai/codex");
+  else if (output("codex", ["login", "status"]) === null) gaps.push("codex is not logged in. Fix: codex login");
+}
+
 /** The `rust` stack's gaps: rustup, and the toolchain `rust-toolchain.toml` pins. */
 function rustGaps(root: string, gaps: string[]): void {
   const installed = output("rustup", ["toolchain", "list"]);
@@ -214,6 +225,7 @@ function machine(root: string, cfg: Config): string[] {
       else if (loggedIn !== true) gaps.push("claude cannot report its login through `claude auth status`. Fix: claude update");
     }
   }
+  if (cfg.agent.adapter === "codex") codexGaps(cfg, gaps);
   if (cfg.project.stacks.includes("rust")) rustGaps(root, gaps);
   return gaps;
 }

@@ -58,7 +58,7 @@
 import { appendFileSync, mkdirSync, writeFileSync, writeSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import type { AgentAdapter, AgentCommand, AgentEvent, ExitClass, LaunchOptions, SessionEnd } from "./adapter.ts";
-import { classify, commandLine, interruptLines, parse, userLine } from "./claude.ts";
+import { adviceText, adviseLine, classify, commandLine, interruptLines, parse, userLine } from "./claude.ts";
 
 /** How many stdin lines wait for the script before reading stops. */
 const STDIN_BOUND = 64;
@@ -103,6 +103,14 @@ export class StandIn implements AgentAdapter {
 
   classify(end: SessionEnd): ExitClass {
     return classify(end);
+  }
+
+  advise(model: string, cwd: string): AgentCommand {
+    return adviseLine(this.program, model, cwd);
+  }
+
+  advice(out: string): string {
+    return adviceText(out);
   }
 }
 

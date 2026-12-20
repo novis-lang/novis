@@ -16,10 +16,11 @@
 //   check is judged apart on that one output. Groups run in the order of their first check. A check
 //   with only `file` shares nothing and is judged alone.
 // - With `[checks] floor_tests = "listed"`, `acceptance` lists the tests of a floor check rather than
-//   running them, when the check is a `cargo test` judged by its `tests` alone. Its command runs with
-//   libtest's `--list`, then again with `--list --ignored`. It is green when each named test is listed
-//   and none is ignored. The project's own forced check runs every test, so the floor guards only that
-//   no named test was deleted, renamed or ignored. A goal's checks and a run of named checks always run.
+//   running them, and `[checks] goal_tests = "listed"` does the same for the goal's own checks. Only a
+//   check `listable` takes is listed: a plain `cargo test` judged by its `tests` alone. Its command runs
+//   with libtest's `--list`, then again with `--list --ignored`. It is green when each named test is
+//   listed and none is ignored. The project's own forced check runs every test, so a listed check guards
+//   only that no named test was deleted, renamed or ignored. A run of named checks always runs them.
 // - Each check a command judged gets that run's whole output in its own `<log dir>/<id>.log`. The log
 //   of a shared run names the other checks it judged.
 // - A command's `output_*` matchers read its stdout followed by its stderr as one text. A check with
@@ -69,7 +70,7 @@
 
 import { closeSync, existsSync, mkdirSync, openSync, readSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { type Checks, checkEnv } from "../goal/config.ts";
+import { type Checks, checkEnv, type NamedTests } from "../goal/config.ts";
 import type { Check, Goal } from "../goal/model.ts";
 import { type Lease, looperHome, SLOT_VAR, takeSlots } from "../jobs/slots.ts";
 import { startJob } from "../jobs/spawn.ts";
@@ -159,16 +160,18 @@ export async function acceptance(
   counted: ReadonlyMap<string, boolean> = new Map(),
   withFloor = true,
 ): Promise<Acceptance> {
-  if (project.checks.floor_tests === "listed") floor = floor.map((c) => (listable(c) ? listing(c) : c));
-  const ids = [...floor, ...goal.front.checks].filter((c) => rests(c) !== "whole").map((c) => unitId(c.id));
+  const listed = (cs: Check[], how: NamedTests) => (how === "listed" ? cs.map((c) => (listable(c) ? listing(c) : c)) : cs);
+  floor = listed(floor, project.checks.floor_tests);
+  const own = listed(goal.front.checks, project.checks.goal_tests);
+  const ids = [...floor, ...own].filter((c) => rests(c) !== "whole").map((c) => unitId(c.id));
   if (ids.length > 0 || existsSync(units.store)) Store.open(units.store).retain("check:", ids);
   if (!withFloor) floor = [];
   const open = goal.front.stages.find((s) => s.status !== "done")?.id;
   const due = (c: Check) => open === undefined || c.stage === undefined || c.stage <= open;
   const reach = (c: Check) => c.reach === true;
-  const staged = goal.front.checks.filter((c) => !reach(c) && due(c)).sort((a, b) => (a.stage ?? 0) - (b.stage ?? 0));
+  const staged = own.filter((c) => !reach(c) && due(c)).sort((a, b) => (a.stage ?? 0) - (b.stage ?? 0));
   const ordinary = [...floor.filter((c) => !reach(c)), ...staged];
-  const last = [...floor.filter(reach), ...goal.front.checks.filter((c) => reach(c) || !due(c))];
+  const last = [...floor.filter(reach), ...own.filter((c) => reach(c) || !due(c))];
   const run: Report[] = [];
   const [toRun, verdicts] = count(ordinary, counted);
   verdicts.push(...(await runReported(root, toRun, logDir, units, project, progress, run)));
@@ -392,14 +395,39 @@ function observable(argv: string[]): boolean {
   return selected;
 }
 
-/** The floor checks `listing` made, which list their tests rather than run them. Keyed by the object, so a check it never made is never one. */
+/** The checks `listing` made, which list their tests rather than run them. Keyed by the object, so a check it never made is never one. */
 const LISTINGS = new WeakSet<Check>();
 
-/** Whether the floor check `c` can list its tests: a `cargo test` judged by its `tests` alone. */
+/** The `cargo test` flags a listable check may name that take a value, which pick a package or a target. */
+const PLAIN_VALUED = ["-p", "--package", "--test", "--bin"];
+/** The `cargo test` flags a listable check may name that take no value. */
+const PLAIN_BARE = ["--tests", "--lib", "--bins", "--workspace", "-q", "--quiet", "-v", "--verbose"];
+/** The libtest arguments that run tests a plain `cargo test` skips. */
+const RUNS_IGNORED = ["--ignored", "--include-ignored"];
+
+/**
+ * Whether the check `c` can list its tests: a `cargo test` judged by its `tests` alone, whose tests a
+ * project's own `cargo test --workspace` runs the same way. It names no `cwd`, `env` or toolchain. Its
+ * flags only pick packages and test, lib or bin targets, and its binaries run no ignored test.
+ */
 export function listable(c: Check): boolean {
   if (!isCargoTest(c.run) || (c.tests ?? []).length === 0 || (c.exit ?? "zero") !== "zero" || c.file !== undefined) return false;
+  if (c.cwd !== undefined || Object.keys(c.env ?? {}).length > 0) return false;
   const matchers = [c.stdout_contains, c.stderr_contains, c.stdout_exact, c.stdout_ordered];
-  return matchers.every((m) => m === undefined) && !hasOutputMatcher(c);
+  if (!matchers.every((m) => m === undefined) || hasOutputMatcher(c)) return false;
+  const [cargo, args] = splitCargo(c.run);
+  if (args.some((a) => RUNS_IGNORED.includes(a))) return false;
+  const flags = cargo.slice(cargo.indexOf("test") + 1);
+  if (cargo.slice(1, cargo.indexOf("test")).length > 0) return false;
+  for (let i = 0; i < flags.length; i++) {
+    const a = flags[i] as string;
+    if (!a.startsWith("-")) continue;
+    const flag = a.split("=")[0] as string;
+    if (PLAIN_VALUED.includes(flag)) {
+      if (!a.includes("=")) i++;
+    } else if (!PLAIN_BARE.includes(a)) return false;
+  }
+  return true;
 }
 
 /** The check `c` with libtest's `--list` added to the arguments its binaries run with. */
