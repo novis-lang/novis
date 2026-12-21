@@ -288,7 +288,8 @@ pub use constants::{ConstantArrays, nvs_array_constant};
 /// constant always among them. Where the memory ceiling refuses that copy it
 /// changes nothing and records the breach, so the lending `Core` call stops
 /// before it runs and [`NvsArray::set_lent`] is never reached with a shared
-/// array.
+/// array. `set_lent` checks that in every build, and aborts the process
+/// before it writes a shared array.
 pub(crate) const CONSTANT_OWNER: usize = 1 << (usize::BITS - 2);
 
 /// One key/value pair, owning one reference to each.
@@ -2372,8 +2373,22 @@ impl NvsArray {
     /// read from this array after [`Self::sole`], and nothing ran between.
     /// So the write allocates nothing, and the memory ceiling is not asked: a
     /// refused write would leave the entry naming a value it no longer owns.
+    ///
+    /// The sole owner is checked in every build, before the write. A shared
+    /// array here means a constant array every request reads could be written
+    /// in place, and the member has already taken the entry's reference, so no
+    /// request-level stop can undo it cleanly. It costs one load and one
+    /// compare per lent write, on a header the write reads anyway.
+    ///
+    /// # Panics
+    ///
+    /// Where another holder shares the array. Compiled code reaches this
+    /// through an `extern "C"` entry, so the panic aborts the process.
     pub fn set_lent(&mut self, key: Lent, value: Value) {
-        debug_assert_eq!(self.refcount(), 1, "a lent entry's array is shared");
+        assert!(
+            self.refcount() == 1,
+            "internal error: a lent entry's array is shared"
+        );
         let displaced = match key {
             Lent::Key(key) => self.header().table_mut().set(key, value),
             Lent::Index(index) => self.header().table_mut().set_index(index, value),
@@ -6450,6 +6465,21 @@ mod tests {
             }
         }
         assert_eq!(live_bytes(), before, "every row was freed");
+    }
+
+    /// A lent write into an array another holder shares stops before it
+    /// writes, and the other holder still reads the old value.
+    #[test]
+    fn a_lent_write_into_a_shared_array_stops_before_it_writes() {
+        let mut array = NvsArray::with_capacity(1);
+        array.set(key("k"), Value::int(1));
+        let other = array.clone();
+        let stopped = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            array.set_lent(Lent::Key(key("k")), Value::int(2));
+        }));
+        assert!(stopped.is_err(), "a shared array is not written");
+        assert_eq!(other.get(b"k").and_then(Value::as_int), Some(1));
+        assert_eq!(array.get(b"k").and_then(Value::as_int), Some(1));
     }
 
     #[test]
