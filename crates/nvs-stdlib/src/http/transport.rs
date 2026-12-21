@@ -3360,9 +3360,10 @@ pub(crate) mod tests {
     use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
     use std::time::{Duration, Instant};
 
-    /// How long [`origin_raw`] waits for the requests it was told to expect,
-    /// and how long one of its connections waits for the next request. Miri
-    /// runs a case many times slower, so under Miri both are longer.
+    /// How long a loopback peer here, an origin or a proxy, waits for the
+    /// connections it was told to expect, and how long one of its connections
+    /// waits for the next request. Miri runs a case many times slower, so under
+    /// Miri both are longer.
     const ORIGIN_WAIT: Duration = Duration::from_secs(if cfg!(miri) { 240 } else { 20 });
     const ORIGIN_READ_WAIT: Duration = Duration::from_secs(if cfg!(miri) { 60 } else { 5 });
 
@@ -3492,7 +3493,7 @@ pub(crate) mod tests {
         let served = std::thread::spawn(move || {
             // A case that never opens what it said it would ends here rather
             // than holding the run, for [`origin_raw`]'s reason.
-            let ends = Instant::now() + Duration::from_secs(20);
+            let ends = Instant::now() + ORIGIN_WAIT;
             while Instant::now() < ends {
                 let Ok((stream, _)) = listener.accept() else {
                     std::thread::sleep(Duration::from_millis(1));
@@ -3517,7 +3518,7 @@ pub(crate) mod tests {
             .set_nonblocking(false)
             .expect("a connection that waits for its handshake");
         stream
-            .set_read_timeout(Some(Duration::from_secs(5)))
+            .set_read_timeout(Some(ORIGIN_READ_WAIT))
             .expect("a bound on this origin's own wait");
         handshook(&mut stream, chosen)
     }
@@ -3618,7 +3619,7 @@ pub(crate) mod tests {
         let served = std::thread::spawn(move || {
             // A case that never opens what it said it would ends here rather
             // than holding the run, for [`origin_raw`]'s reason.
-            let ends = Instant::now() + Duration::from_secs(20);
+            let ends = Instant::now() + ORIGIN_WAIT;
             while Instant::now() < ends {
                 let Ok((stream, _)) = listener.accept() else {
                     std::thread::sleep(Duration::from_millis(1));
@@ -3684,7 +3685,7 @@ pub(crate) mod tests {
                     let enough = heard.pinged + pings;
                     listens(
                         &mut peer,
-                        Instant::now() + Duration::from_secs(20),
+                        Instant::now() + ORIGIN_WAIT,
                         Some(enough),
                         &mut heard,
                     )
@@ -3761,7 +3762,7 @@ pub(crate) mod tests {
         // option, so only one that held is given it.
         if held {
             peer.get_mut()
-                .set_read_timeout(Some(Duration::from_secs(5)))
+                .set_read_timeout(Some(PEER_WAIT))
                 .expect("a bound on this origin's own wait");
         }
         held
@@ -3793,7 +3794,7 @@ pub(crate) mod tests {
             url: format!("http://{at}/ok"),
             addresses: vec![at.ip()],
             deadline: Instant::now() + Duration::from_secs(if cfg!(miri) { 3600 } else { 10 }),
-            connect_timeout: Duration::from_secs(5),
+            connect_timeout: Duration::from_secs(if cfg!(miri) { 60 } else { 5 }),
             // Longer than [`ORIGIN_READ_WAIT`], which is how long an origin
             // waits before it closes the connection that ends a body.
             idle: Duration::from_secs(if cfg!(miri) { 120 } else { 30 }),
@@ -3860,7 +3861,7 @@ pub(crate) mod tests {
         let opened = Arc::new(AtomicUsize::new(0));
         let (proxied, counting) = (Arc::clone(&shared), Arc::clone(&opened));
         let accepting = std::thread::spawn(move || {
-            let ends = Instant::now() + Duration::from_secs(20);
+            let ends = Instant::now() + ORIGIN_WAIT;
             while !proxied.done.load(Ordering::SeqCst)
                 && proxied.asked.lock().len() < expects
                 && Instant::now() < ends
@@ -3921,8 +3922,8 @@ pub(crate) mod tests {
     }
 
     impl Tunnels {
-        /// Waits until the proxy has the `CONNECT`s it expects, or for its
-        /// twenty seconds, and returns their heads in arrival order.
+        /// Waits until the proxy has the `CONNECT`s it expects, or for
+        /// [`ORIGIN_WAIT`], and returns their heads in arrival order.
         fn join(mut self) -> std::thread::Result<Vec<String>> {
             if let Some(accepting) = self.accepting.take() {
                 accepting.join()?;
@@ -3967,7 +3968,7 @@ pub(crate) mod tests {
     /// is made on the client's side.
     fn tunnelled(mut stream: std::net::TcpStream, refusal: Option<&'static str>, state: &Proxied) {
         drop(stream.set_nonblocking(false));
-        drop(stream.set_read_timeout(Some(Duration::from_secs(5))));
+        drop(stream.set_read_timeout(Some(ORIGIN_READ_WAIT)));
         let mut head = Vec::new();
         let mut chunk = [0_u8; 512];
         while super::find(&head, b"\r\n\r\n").is_none() {
@@ -5358,7 +5359,7 @@ pub(crate) mod tests {
             let _ = stream.flush();
             // A case that fails before it releases the tail ends here rather
             // than holding the run.
-            told.recv_timeout(Duration::from_secs(20)).ok();
+            told.recv_timeout(ORIGIN_WAIT).ok();
             let _ = stream.write_all(&rest);
             let _ = stream.flush();
         });
@@ -6194,7 +6195,7 @@ pub(crate) mod tests {
         let counting = Arc::clone(&accepted);
         std::thread::spawn(move || {
             let config = serving(cert, key);
-            let ends = Instant::now() + Duration::from_secs(20);
+            let ends = Instant::now() + ORIGIN_WAIT;
             while Instant::now() < ends {
                 let Ok((sock, _)) = listener.accept() else {
                     std::thread::sleep(Duration::from_millis(1));
@@ -6257,7 +6258,7 @@ pub(crate) mod tests {
             let config = serving(cert, key);
             // A case that never opens what it said it would ends here rather
             // than holding the run, for [`origin_raw`]'s reason.
-            let ends = Instant::now() + Duration::from_secs(20);
+            let ends = Instant::now() + ORIGIN_WAIT;
             while Instant::now() < ends {
                 let Ok((mut sock, _)) = listener.accept() else {
                     std::thread::sleep(Duration::from_millis(1));
@@ -6267,7 +6268,7 @@ pub(crate) mod tests {
                 // accepted connection inherits the listener's non-blocking mode
                 // on Windows.
                 drop(sock.set_nonblocking(false));
-                drop(sock.set_read_timeout(Some(Duration::from_secs(5))));
+                drop(sock.set_read_timeout(Some(ORIGIN_READ_WAIT)));
                 let Ok(mut conn) = rustls::ServerConnection::new(Arc::clone(&config)) else {
                     return String::new();
                 };
@@ -6289,7 +6290,7 @@ pub(crate) mod tests {
         // Said rather than assumed, for [`answer`]'s reason: an accepted
         // connection inherits the listener's non-blocking mode on Windows.
         drop(sock.set_nonblocking(false));
-        drop(sock.set_read_timeout(Some(Duration::from_secs(5))));
+        drop(sock.set_read_timeout(Some(ORIGIN_READ_WAIT)));
         let Ok(mut conn) = rustls::ServerConnection::new(config) else {
             return;
         };
