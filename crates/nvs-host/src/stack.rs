@@ -98,6 +98,13 @@
 //! more to trim. A trim is not a scrubbing guarantee: on macOS the old bytes may
 //! stay. Novis code cannot read them, because the language is memory-safe.
 //!
+//! A stack is not cleared when it goes back to the pool, so a busy core gives
+//! the next task the last task's bytes on every platform. Declined: clearing
+//! the used part on each give. It costs latency on every request, and the
+//! allocator's block cache reuses freed heap memory the same way. A read of
+//! old bytes is a memory-safety bug in compiled code, and clearing one of the
+//! two would not close it.
+//!
 //! What it spends: one system call per idle stack per trim on Unix and a few on
 //! Windows, and up to two wakes of a quiet core. It gives back all but 8 KiB of
 //! each trimmed stack.
