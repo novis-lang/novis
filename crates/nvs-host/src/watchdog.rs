@@ -1851,13 +1851,23 @@ mod tests {
         })
     }
 
+    /// A watchdog a case sweeps by hand, at instants it makes up. Its own thread
+    /// sweeps at the real time, where those deadlines are still in the future,
+    /// and would end an episode between two of the case's sweeps. So its interval
+    /// is an hour, and it never sweeps while the case runs.
+    fn swept_by_hand(margin: Duration, sink: crossbeam_channel::Sender<Stall>) -> Watchdog {
+        Watchdog::with(margin, Duration::from_secs(3600), move |stall| {
+            let _ = sink.send(*stall);
+        })
+    }
+
     /// The fault this whole module exists for: a deadline that passed and
     /// stayed passed, because the core that filed it stopped turning.
     #[test]
     fn a_core_past_its_deadline_by_the_margin_is_reported() {
         let (tx, _rx) = crossbeam_channel::unbounded();
         let margin = Duration::from_secs(5);
-        let dog = watchdog_of(margin, tx);
+        let dog = swept_by_hand(margin, tx);
         let mut timers = Timers::default();
         let filed = Instant::now() + Duration::from_secs(1);
         timers.arm(TaskId::from_raw(1), filed);
@@ -1922,7 +1932,7 @@ mod tests {
     fn a_busy_core_is_not_reported() {
         let (tx, _rx) = crossbeam_channel::unbounded();
         let margin = Duration::from_secs(5);
-        let dog = watchdog_of(margin, tx);
+        let dog = swept_by_hand(margin, tx);
         let mut timers = Timers::default();
         let start = Instant::now();
         let _watched = dog.register(a_cpu(), timers.view());
@@ -1958,7 +1968,7 @@ mod tests {
     fn a_process_turns_until_every_core_it_watches_is_wedged_at_once() {
         let (tx, _rx) = crossbeam_channel::unbounded();
         let margin = Duration::from_secs(5);
-        let dog = watchdog_of(margin, tx);
+        let dog = swept_by_hand(margin, tx);
         assert!(
             dog.turning(),
             "a process watching no core is answering every deadline it holds, which is none"
@@ -2004,7 +2014,7 @@ mod tests {
     fn a_second_wedge_on_a_later_deadline_reports_again() {
         let (tx, _rx) = crossbeam_channel::unbounded();
         let margin = Duration::from_secs(5);
-        let dog = watchdog_of(margin, tx);
+        let dog = swept_by_hand(margin, tx);
         let mut timers = Timers::default();
         // Strictly after the instant `timers` fixed as its publishing base, and
         // that is load-bearing rather than tidy: `Timers::publish` keeps a
@@ -2590,7 +2600,7 @@ mod tests {
     #[test]
     fn a_sweep_records_how_late_it_woke_against_the_wait_it_computed() {
         let (tx, _rx) = crossbeam_channel::unbounded();
-        let dog = watchdog_of(Duration::from_secs(5), tx);
+        let dog = swept_by_hand(Duration::from_secs(5), tx);
         let first = Instant::now();
         let wait = dog.shared.sweep_and_wait(first).wait;
         let late = Duration::from_millis(7);
@@ -2611,7 +2621,7 @@ mod tests {
     #[test]
     fn a_sweep_that_wakes_on_time_records_no_lateness() {
         let (tx, _rx) = crossbeam_channel::unbounded();
-        let dog = watchdog_of(Duration::from_secs(5), tx);
+        let dog = swept_by_hand(Duration::from_secs(5), tx);
         let first = Instant::now();
         assert_eq!(dog.shared.state.lock().late, Duration::ZERO);
         let wait = dog.shared.sweep_and_wait(first).wait;
