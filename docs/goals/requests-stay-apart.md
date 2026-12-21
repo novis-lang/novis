@@ -39,8 +39,14 @@ checks:
     stage: 3
     name: "over the fixed seeds, a cancelled, limited, thrown, reloaded or broken request changes no reply beside it"
     run: [cargo, test, --test, requests_apart]
-    tests: [a_cancelled_request_changes_no_other_reply, a_limited_request_changes_no_other_reply, a_thrown_error_changes_no_other_reply, a_reload_changes_no_running_request, a_broken_request_changes_no_other_reply]
+    tests: [a_cancelled_request_changes_no_other_reply, a_limited_request_changes_no_other_reply, a_thrown_error_changes_no_other_reply, a_reload_changes_no_running_request, a_broken_request_changes_no_other_reply, a_request_pipelined_behind_a_fatal_one_gets_its_own_reply]
     timeout: 1800
+  - id: thread-clean
+    stage: 3
+    name: "after every way a request can end, and after contexts dropped out of order, the thread has no pointer into a request and no armed ceiling"
+    run: [cargo, test, --test, thread_clean]
+    tests: [every_end_of_a_request_leaves_the_thread_clean, contexts_dropped_out_of_order_leave_the_thread_clean]
+    timeout: 600
   - id: close
     stage: 5
     name: "the goal-end check is green: ci --check's checks of the tree's files, the owners and the goal's proofs"
@@ -157,12 +163,28 @@ row per site with its `path:line`. The session checks every `request` row itself
 - [ ] The same file: one request reaches its memory limit, its time limit and its recursion limit, with `[limits]`
   as `crates/nvs-cli/tests/zero_growth.rs:69` has it.
 - [ ] The same file: an error is thrown inside a transaction, a template, a callback of a `Core` member and a
-  destructor.
+  `finally` block. Novis has no destructors (`rule:classes/no-destructors`).
 - [ ] The same file: a body, a signature and a class below a base change on disk while requests wait. A running
   request ends on the code it started with.
 - [ ] The same file: the broken requests of `crates/nvs-cli/tests/malformed/mod.rs:1` run between the others, on
   connections that are used again.
+- [ ] The same file: on one keep-alive connection, a request that ends at its memory limit and one that ends in a
+  contained panic each have a second request pipelined behind them, with the first body read whole. The second
+  gets its own reply, and the first reply is whole. This is
+  `a_request_pipelined_behind_a_fatal_one_gets_its_own_reply`.
 - [ ] One test for each of the five, as the check `disturbed` names them.
+- [ ] `crates/nvs-host/tests/thread_clean.rs:1`: one worker thread ends a request each way: a normal end, a throw,
+  the memory limit, the time limit, a cancel by forced unwind (`crates/nvs-host/src/scheduler.rs:1387`), a cancel
+  resumed on a helper frame, and a panic a helper contains (`crates/nvs-runtime/src/abi.rs:1055`). After each, the
+  test reads the thread on the same thread. `CURRENT` and `CURRENT_LIVE` are null
+  (`crates/nvs-runtime/src/ctx/current.rs:21`), the polled word is null and no ceiling is armed
+  (`crates/nvs-runtime/src/budget.rs:522`), and no refusal is left. Then a new request allocates past its own
+  ceiling and is refused against that ceiling alone. This is the class of PHP's CVE-2026-109619, a pointer left
+  on the worker into a request that is gone.
+- [ ] The same file: a parent's `Ctx` and a child isolate's `Ctx` on one thread are dropped in both orders, also
+  across a park. Each order leaves the thread as it was before the parent, because each `Ctx` re-arms what it
+  displaced (`crates/nvs-runtime/src/ctx/mod.rs:1851`). Each order of a thread-local's reset that the register
+  of stage 1 names is added to this test.
 
 ### 4. a long search is run, and every failure is fixed
 

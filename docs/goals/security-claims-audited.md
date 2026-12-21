@@ -153,6 +153,13 @@ The session keeps the judgment, the tests and the register.
   and what a client can choose of its key.
 - [ ] The compile records and the artifact cache: everything a stored fact depends on is in its key
   (`crates/nvs-types/src/below.rs:1`).
+- [ ] Bytes a store gives back that become values or code. Session values and the shared cache tier decode with no
+  MAC (`crates/nvs-runtime/src/graph.rs:1172`), so whoever writes the store can plant a well-typed object of
+  any class the program declares. The artifact cache trusts an unkeyed BLAKE3 sum. Each is safe only while
+  nobody else can write the store or the data folder. So the check of
+  `rule:config/ownership-is-the-trust-boundary` is read in its code, and a test shows that a data folder another
+  user can write is refused before any session, cache entry or artifact is read from it. A plain cache value or
+  session value that a seal would close for a small cost is a finding.
 - [ ] The debug viewer and the reload endpoint: who may connect, and what they may ask.
 
 ### 4. no code passes its capabilities, its sandbox or a closed door
