@@ -114,8 +114,8 @@ use nvs_diagnostics::{Diagnostic, Diagnostics, SourceFile, Span, code};
 use nvs_syntax::ast::{
     Arg, ArrayItem, Block, CallArgs, ClassMember, ClassMemberKind, ClassTarget, DestructureElement,
     DestructureTarget, DocComment, DocTag, DocTagKind, Expr, ExprKind, FnBody, MemberName,
-    MethodMember, Modifier, NamespaceDecl, NewTarget, Param, Stmt, StmtKind, StringPart,
-    TestOperand, Type, TypeKind,
+    MethodMember, Modifier, NamespaceDecl, NewTarget, Param, PropertyHookBody, Stmt, StmtKind,
+    StringPart, TestOperand, Type, TypeKind,
 };
 use rustc_hash::{FxHashMap, FxHashSet};
 
@@ -839,6 +839,20 @@ fn check_members(members: &[ClassMember], src: &SourceFile, ctx: &Ctx<'_>, env: 
                 if let Some(default) = &p.default {
                     walk_expr(default, src, ctx, env);
                 }
+                for hook in p.hooks.iter().flatten() {
+                    match &hook.body {
+                        Some(PropertyHookBody::Expr(expr)) => walk_expr(expr, src, ctx, env),
+                        Some(PropertyHookBody::Block(block)) => check_stmts(
+                            &block.stmts,
+                            src,
+                            ctx.current_class,
+                            ctx.namespace,
+                            ctx.imports,
+                            env,
+                        ),
+                        None => {}
+                    }
+                }
             }
             ClassMemberKind::Enum(decl) => {
                 for case in &decl.cases {
@@ -853,6 +867,14 @@ fn check_members(members: &[ClassMember], src: &SourceFile, ctx: &Ctx<'_>, env: 
                         walk_expr(v, src, ctx, env);
                     }
                 }
+                let qname = ctx
+                    .current_class
+                    .map(|owner| QName::member(owner, name_text(src, &decl.name)));
+                let ctx = Ctx {
+                    current_class: qname.as_ref(),
+                    ..*ctx
+                };
+                check_members(&decl.members, src, &ctx, env);
             }
             ClassMemberKind::Error => {}
             _ => {}

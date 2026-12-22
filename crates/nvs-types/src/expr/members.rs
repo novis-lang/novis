@@ -3143,6 +3143,7 @@ pub(crate) fn check_unset_target(
             property,
             nullsafe,
         } => {
+            let errors_before = env.diags.error_count();
             check_property_access(
                 expr.span,
                 &object.expr(),
@@ -3154,6 +3155,11 @@ pub(crate) fn check_unset_target(
                 ctx,
                 env,
             );
+            // The access refuses a declared property itself. What it accepts is
+            // a field of a shape, which is no array element either.
+            if env.diags.error_count() == errors_before {
+                report_unset_not_an_element(expr, false, env);
+            }
         }
         ExprKind::StaticPropertyAccess { .. } => {
             check_expr(expr, None, live, scope, ctx, env);

@@ -3,6 +3,15 @@
     {
       "kind": "fixed",
       "features": [
+        "lang:classes/property-hooks",
+        "lang:enums/an-enum-inside-a-class",
+        "lang:statements/echo-print-unset-exit-yield"
+      ],
+      "text": "`nvs check` now reports an unknown name in the body of a property hook and in a method of an enum inside a class. It also reports `unset()` on a field of an object shape. Before, each of these stopped the compiler with an internal error."
+    },
+    {
+      "kind": "fixed",
+      "features": [
         "lang:expressions/anonymous-functions"
       ],
       "text": "A method can now use `Core\\Arr::first`, `Core\\Arr::firstKey` or `Core\\Arr::isEmpty` on a `Core\\Arr::filter` result several times in one expression, for example in one array. Before, the compiler could stop with an internal error."

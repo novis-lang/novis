@@ -1,0 +1,22 @@
+--TEST--
+A bare name is `E0319` in the body of a property hook, short or in a block, and in a method of an enum inside a class, never a panic — `rule:classes/no-free-functions-or-constants`
+--FILE--
+<?nvs
+final class Box {
+    private int $kept = 1;
+    public int $short { get => (ONE as int); }
+    public int $block { get { return (TWO as int); } }
+    enum Mode {
+        Read, Write,
+        public function rank(): int { return (THREE as int); }
+    }
+}
+--EXPECTF-ERROR--
+error[E0319]: `ONE` is not a constant that exists
+%A
+error[E0319]: `TWO` is not a constant that exists
+%A
+error[E0319]: `THREE` is not a constant that exists
+%A
+error: aborting due to 3 errors
+To read what a code means and how to fix it, run `nvs agent show <code>`.

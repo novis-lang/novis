@@ -1,0 +1,17 @@
+--TEST--
+`unset()` on a field of a shape is `E0234`, an optional field included, never a panic — `rule:classes/unset-is-refused-on-a-property`
+--FILE--
+<?nvs
+type Point = {x: int, note?: string};
+Point $p = {x: 1, note: "a"};
+unset($p->note);
+--EXPECTF-ERROR--
+error[E0234]: `unset()` takes an array element of a named holder
+  --> %s:4:7
+  |
+4 | unset($p->note);
+  |       ^^^^^^^^ this is not an array element
+  = help: `unset()` removes an array element and nothing else. A variable always has a value. If its type is nullable, assign `null` to it
+
+error: aborting due to 1 error
+To read what a code means and how to fix it, run `nvs agent show <code>`.
