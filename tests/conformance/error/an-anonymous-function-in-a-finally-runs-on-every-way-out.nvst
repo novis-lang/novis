@@ -1,0 +1,46 @@
+--TEST--
+An anonymous function in a `finally` compiles and runs on every way out of the `try`: its end, a `return`, a `break` and a throw — `rule:types/anonymous-function`
+--FILE--
+<?nvs
+final class Scale {
+    public static function run(array<int> $a, int $by): int {
+        try {
+            if ($by == 0) {
+                return 0;
+            }
+            if ($by < 0) {
+                throw new LogicError("negative");
+            }
+        } finally {
+            $a = Core\Arr::map($a, fn(int $v): int => $v * $by);
+            echo Core\Json::encode($a), " ";
+            echo Core\Json::encode(Core\Arr::sort($a, {comparator: fn(int $x, int $y): int => $y * $by <=> $x * $by})), "\n";
+        }
+        return $a[0];
+    }
+}
+echo Scale::run([1, 2], 3), "\n";
+echo Scale::run([1, 2], 0), "\n";
+try {
+    Scale::run([1, 2], -1);
+} catch (LogicError $e) {
+    echo $e->message, "\n";
+}
+for (int $i = 0; $i < 3; $i++) {
+    try {
+        if ($i == 1) {
+            break;
+        }
+    } finally {
+        echo Core\Json::encode(Core\Arr::filter([0, 1, 2], fn(int $v): bool => $v > $i)), "\n";
+    }
+}
+--EXPECT--
+[3,6] [6,3]
+3
+[0,0] [0,0]
+0
+[-1,-2] [-2,-1]
+negative
+{"1":1,"2":2}
+{"2":2}

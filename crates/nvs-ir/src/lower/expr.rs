@@ -3678,7 +3678,7 @@ impl<'a> Lowering<'a> {
                 slots: (0, 0),
                 desc: None,
             });
-            self.anon_fns.push(PendingAnonFn {
+            self.add_anon_fn(PendingAnonFn {
                 class: twin,
                 fn_expr: std::sync::Arc::new(by),
                 captures: captured.clone(),
@@ -3687,7 +3687,7 @@ impl<'a> Lowering<'a> {
                 span: expr.span,
             });
         }
-        self.anon_fns.push(PendingAnonFn {
+        self.add_anon_fn(PendingAnonFn {
             class,
             fn_expr: std::sync::Arc::clone(fn_expr),
             captures: captured,
@@ -3696,6 +3696,29 @@ impl<'a> Lowering<'a> {
             span: expr.span,
         });
         (obj, Ty::Object)
+    }
+
+    /// Adds an anonymous function to the ones awaiting a body, once per label.
+    ///
+    /// One in a `finally` is met again in each copy of the block
+    /// ([`Self::run_pending_finallys`]). The label names the literal, so every
+    /// copy makes an object of the same class and one body serves them all.
+    ///
+    /// # Panics
+    ///
+    /// When two copies capture values of different types. The one class would
+    /// then describe the fields of only one of them. A variable's slot keeps
+    /// its declared type on every path, so no program does this.
+    fn add_anon_fn(&mut self, next: PendingAnonFn) {
+        let Some(met) = self.anon_fns.iter().find(|met| met.class == next.class) else {
+            self.anon_fns.push(next);
+            return;
+        };
+        assert!(
+            met.captures == next.captures && met.ret == next.ret,
+            "nvs-ir: two copies of `{}` capture different types",
+            next.class
+        );
     }
 
     /// `rule:types/callable-values`'s `Class::method` / `$obj->method(...)`, which *names* the
