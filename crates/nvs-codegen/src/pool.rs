@@ -32,7 +32,8 @@
 //! two jobs per thread are in flight, each one function's Cranelift context,
 //! and they are freed with the pool. There is
 //! no setting: [`std::thread::available_parallelism`] already respects a
-//! container's CPU quota. [`with_compile_threads`] fixes the count for a test.
+//! container's CPU quota. [`with_compile_threads`] fixes the count for a test
+//! and a fuzz check.
 
 use std::cell::{Cell, RefCell};
 use std::collections::BTreeMap;
@@ -82,7 +83,8 @@ pub(crate) fn says_stop(stop: Option<&Stop>) -> bool {
 
 /// Runs `f` with every compile it starts on this thread using `threads`
 /// threads for code generation, at least one. A test compares the bytes of
-/// one thread and of many with it; nothing else calls it.
+/// one thread and of many with it, and a fuzz check, whose search already runs
+/// a job per core, compiles on one. No command calls it.
 #[doc(hidden)]
 pub fn with_compile_threads<R>(threads: usize, f: impl FnOnce() -> R) -> R {
     struct Restore(Option<usize>);

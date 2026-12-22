@@ -40,10 +40,22 @@ pub fn compile_source(text: &str) -> Result<Compiled, nvs_codegen::CodegenError>
     match lower_source(text) {
         Err(first) => Ok(Compiled::Diagnosed(first)),
         Ok(program) => {
-            nvs_codegen::compile_object(&program)?;
+            nvs_codegen::with_compile_threads(1, || nvs_codegen::compile_object(&program))?;
             Ok(Compiled::Built)
         }
     }
+}
+
+/// Generates the code of `program` on the calling thread alone.
+///
+/// A search runs one job per core it may use, and a test one seed per thread.
+/// More threads per compile then mostly add CPU: about 2 s instead of 0.7 s for
+/// one generated program in the sanitizer build on 16 cores. The code is the same
+/// for every thread count, which `nvs-codegen`'s `parallel_codegen` test holds.
+pub(crate) fn on_one_thread(
+    program: &nvs_ir::Program,
+) -> Result<nvs_codegen::Unit, nvs_codegen::CodegenError> {
+    nvs_codegen::with_compile_threads(1, || nvs_codegen::compile(program))
 }
 
 /// Runs the front end and the lowering over `text`, and gives the program or

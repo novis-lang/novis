@@ -138,7 +138,7 @@ pub(crate) fn run(text: &str, switches: Switches) -> Ran {
     let program = lowered.unwrap_or_else(|first| {
         panic!("the generator wrote a program that does not check: {first}\n{text}")
     });
-    let unit = nvs_codegen::compile(&program).unwrap_or_else(|error| {
+    let unit = crate::compile::on_one_thread(&program).unwrap_or_else(|error| {
         panic!("a generated program failed code generation: {error}\n{text}")
     });
     let mut ctx = nvs_runtime::Ctx::buffered();
