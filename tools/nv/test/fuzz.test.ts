@@ -6,13 +6,15 @@ import { bash } from "./bash.ts";
 
 describe("bun nv fuzz", () => {
   test("a target and a number of runs or seconds is taken", () => {
-    expect(parsed(["markdown", "--runs", "1000000"])).toEqual({ target: "markdown", limit: "-runs=1000000" });
-    expect(parsed(["xml", "--seconds", "300"])).toEqual({ target: "xml", limit: "-max_total_time=300" });
+    expect(parsed(["markdown", "--runs", "1000000"])).toEqual({ target: "markdown", limit: "-runs=1000000", keepGoing: false });
+    expect(parsed(["xml", "--seconds", "300"])).toEqual({ target: "xml", limit: "-max_total_time=300", keepGoing: false });
+    expect(parsed(["programs", "--runs", "5", "--keep-going"])).toEqual({ target: "programs", limit: "-runs=5", keepGoing: true });
   });
 
   test("a run with no limit, a bad number or a stray word is refused", () => {
     for (const args of [["markdown"], ["markdown", "--runs"], ["markdown", "--runs", "0"], ["markdown", "--runs", "x"],
-      ["markdown", "--runs", "5", "more"], ["markdown", "--for", "5"], ["../x", "--runs", "5"]]) {
+      ["markdown", "--runs", "5", "more"], ["markdown", "--for", "5"], ["markdown", "--keep-going"], ["markdown", "--keep-going", "--runs", "5"],
+      ["../x", "--runs", "5"]]) {
       expect(typeof parsed(args)).toBe("string");
     }
   });

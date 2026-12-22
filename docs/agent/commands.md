@@ -800,7 +800,8 @@ same copy of the tree and runs the target there with its seeds and dictionary, i
 fork mode on half the cores (fewer when memory is short). `--runs` counts inputs over all jobs. The build, the
 corpus and a crash's input stay on the distro's disk, under `/var/tmp/nvs-target-wsl-fuzz`,
 `/var/tmp/nvs-fuzz-corpus/<target>` and `/var/tmp/nvs-fuzz-artifacts/<target>`, because each sync
-cleans the copy. `tools/nv/cmd/fuzz.ts`'s header is the rest.
+cleans the copy. With `--keep-going` last, the search goes on after a crash and lists every input it
+saved at its end. `tools/nv/cmd/fuzz.ts`'s header is the rest.
 
 **`bun nv fuzz --all` searches every target but the hand-run ones, for 120 seconds each.** `--seconds
 <n>` gives each target `<n>` seconds instead, and one target's build and run may take four hours. `--part

@@ -5,6 +5,7 @@
 //
 //     bun nv fuzz markdown --runs 1000000        # a million inputs, then stop
 //     bun nv fuzz markdown_from_html --seconds 300
+//     bun nv fuzz programs --seconds 3600 --keep-going   # one target, and go on after a crash
 //     bun nv fuzz --all                          # every target, and go on after a crash
 //     bun nv fuzz --all --seconds 600            # the same, with ten minutes for each target
 //     bun nv fuzz --all --seconds 600 --part 1/3 # the first of three runs that cover every target
@@ -23,7 +24,8 @@
 // GiB (`JOBS`), so a run takes about its time on one core divided by the jobs. `-runs`
 // and `-max_total_time` bound the whole run, not each job. Fork mode would skip an input that times out
 // or runs out of memory, so `-ignore_timeouts=0 -ignore_ooms=0` stop on one as a single process does.
-// A crash stops every job and prints the failing job's log.
+// A crash stops every job and prints the failing job's log. With `--keep-going` the search of the one
+// target goes on as `--all` does, and lists every input it saved at the end.
 //
 // **`--all` finds every crash it can in one run, so all of them are fixed in one pass.** It fuzzes each
 // file of `fuzz/fuzz_targets/` but the ones `BY_HAND` names, one after another, for `--seconds` each
@@ -53,9 +55,9 @@ import { passthrough, run as runProc } from "../lib/proc.ts";
 import { wslArgv } from "../lib/wsl.ts";
 
 export const summary =
-  "searches one fuzz target for failing inputs in WSL, or every target: nv fuzz <target> --runs <n> | --seconds <n>, or nv fuzz --all [--seconds <n>] [--part <k>/<n>]";
+  "searches one fuzz target for failing inputs in WSL, or every target: nv fuzz <target> --runs <n> | --seconds <n> [--keep-going], or nv fuzz --all [--seconds <n>] [--part <k>/<n>]";
 
-const USAGE = "usage: bun nv fuzz <target> (--runs <n> | --seconds <n>) | bun nv fuzz --all [--seconds <n>] [--part <k>/<n>]";
+const USAGE = "usage: bun nv fuzz <target> (--runs <n> | --seconds <n>) [--keep-going] | bun nv fuzz --all [--seconds <n>] [--part <k>/<n>]";
 
 /** The tree copy `linux-test` syncs, named by its target directory. */
 const WSL_TARGET = "/var/tmp/nvs-target-wsl";
@@ -65,7 +67,7 @@ const FUZZ_TARGET = "/var/tmp/nvs-target-wsl-fuzz";
 const CORPUS = "/var/tmp/nvs-fuzz-corpus";
 /** Each target's crash inputs. */
 const ARTIFACTS = "/var/tmp/nvs-fuzz-artifacts";
-/** Touched when `--all` starts, so the inputs it saved are the ones newer than it. */
+/** Touched when a run that goes on after a crash starts, so the inputs it saved are the ones newer than it. */
 const STAMP = "/var/tmp/nvs-fuzz-all.stamp";
 /** The `cargo-fuzz` version `bun nv wsl --setup` installs in the test distro. CI installs none. */
 export const CARGO_FUZZ = "0.13.2";
@@ -136,15 +138,23 @@ function parsedAll(args: string[]): AllRun | string {
   return asked;
 }
 
+/** One target, libFuzzer's bound on its run, and whether the run goes on after a crash. */
+export interface OneRun {
+  target: string;
+  limit: string;
+  keepGoing: boolean;
+}
+
 /** What a command line asks for, or why it is not one this command takes. */
-export function parsed(args: string[]): { target: string; limit: string } | AllRun | string {
+export function parsed(args: string[]): OneRun | AllRun | string {
   if (args[0] === "--all") return parsedAll(args);
   if (args.includes("--all")) return "--all comes first and takes no target";
-  const [target, flag, value, ...rest] = args;
+  const keepGoing = args.at(-1) === "--keep-going";
+  const [target, flag, value, ...rest] = keepGoing ? args.slice(0, -1) : args;
   if (target === undefined || !/^[a-z_]+$/.test(target)) return "name one target, as `fuzz/Cargo.toml` names it";
   if (rest.length > 0 || value === undefined || !/^[1-9][0-9]*$/.test(value)) return "give --runs <n> or --seconds <n>";
-  if (flag === "--runs") return { target, limit: `-runs=${value}` };
-  if (flag === "--seconds") return { target, limit: `-max_total_time=${value}` };
+  if (flag === "--runs") return { target, limit: `-runs=${value}`, keepGoing };
+  if (flag === "--seconds") return { target, limit: `-max_total_time=${value}`, keepGoing };
   return "give --runs <n> or --seconds <n>";
 }
 
@@ -199,13 +209,9 @@ function inputsOf(target: string): { seeds: string; dict: string } {
 
 const wsl = (line: string): string[] => wslArgv(line);
 
-/** Fuzzes the targets `asked` names in the copy at `mirror`, then lists what the run saved. */
-async function runAll(mirror: string, asked: AllRun): Promise<number> {
-  const targets = partOf(allTargets(readdirSync(join(ROOT, "fuzz", "fuzz_targets"))), asked.part, asked.parts);
-  if (targets.length === 0) {
-    console.error(`nv fuzz: error: part ${asked.part}/${asked.parts} of fuzz/fuzz_targets/ has no target`);
-    return 2;
-  }
+/** Fuzzes each of `targets` in the copy at `mirror` within `limit`, goes on after a crash, and then
+ * lists what the run saved. */
+async function runOn(mirror: string, targets: string[], limit: string): Promise<number> {
   const stamped = await runProc(wsl(`touch ${STAMP}`), { timeoutMs: 60_000, hang: false });
   if (stamped.code !== 0) {
     console.error(`nv fuzz: error: cannot touch ${STAMP} in WSL: ${stamped.stderr.trim()}`);
@@ -214,14 +220,14 @@ async function runAll(mirror: string, asked: AllRun): Promise<number> {
   const failed: string[] = [];
   for (const target of targets) {
     const { seeds, dict } = inputsOf(target);
-    console.log(`fuzz: ${target} for ${asked.seconds}s, going on after a crash`);
-    const line = fuzzLine(mirror, target, `-max_total_time=${asked.seconds}`, seeds, dict, true);
+    console.log(`fuzz: ${target} with ${limit}, going on after a crash`);
+    const line = fuzzLine(mirror, target, limit, seeds, dict, true);
     const code = await passthrough(wsl(line), { timeoutMs: TIMEOUT_MS, hang: false });
     if (code !== 0) failed.push(`${target} (exit ${code})`);
   }
   const listed = await runProc(wsl(savedLine()), { timeoutMs: 5 * 60_000, hang: false });
   const saved = listed.stdout.split("\n").filter((l) => l.startsWith("saved: ")).length;
-  console.log(`\nfuzz --all: ${targets.length} target(s), ${saved} saved input(s), ${failed.length} failed run(s)`);
+  console.log(`\nfuzz: ${targets.length} target(s), ${saved} saved input(s), ${failed.length} failed run(s)`);
   if (listed.stdout.trim() !== "") console.log(listed.stdout.trimEnd());
   for (const f of failed) console.log(`failed: ${f}`);
   return saved === 0 && failed.length === 0 && listed.code === 0 ? 0 : 1;
@@ -252,7 +258,15 @@ export async function run(args: string[]): Promise<number> {
     console.error(`nv fuzz: the WSL copy of the tree could not be synced: ${synced}`);
     return 2;
   }
-  if ("all" in asked) return runAll(mirror, asked);
+  if ("all" in asked) {
+    const targets = partOf(allTargets(readdirSync(join(ROOT, "fuzz", "fuzz_targets"))), asked.part, asked.parts);
+    if (targets.length === 0) {
+      console.error(`nv fuzz: error: part ${asked.part}/${asked.parts} of fuzz/fuzz_targets/ has no target`);
+      return 2;
+    }
+    return runOn(mirror, targets, `-max_total_time=${asked.seconds}`);
+  }
+  if (asked.keepGoing) return runOn(mirror, [asked.target], asked.limit);
   // `wsl.exe` hides the distro's CPU from the hang watch, and libFuzzer prints only at each new
   // coverage point, so the watch is off and the timeout bounds the run.
   const { seeds, dict } = inputsOf(asked.target);
