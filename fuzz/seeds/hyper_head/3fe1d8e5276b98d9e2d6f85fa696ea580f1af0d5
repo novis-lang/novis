@@ -1,0 +1,7 @@
+POST / HTTP/1.0
+Host: localhost
+Transfer-Enco$ing: chunk-Encoding: chunkåd
+
+10000000000o
+0
+

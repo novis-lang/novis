@@ -84,6 +84,14 @@ export const BY_HAND: Record<string, string> = {
   in_place: "a differential of in-place changes, started by hand",
 };
 /**
+ * The targets whose check runs tasks on stacks of their own, through `nvs_host`. AddressSanitizer
+ * gives each such stack a fake stack, about 640 KB, and `corosensei` never tells it that a task's last
+ * switch is the last. So each input keeps one, and a job is out of memory after a few seconds. These
+ * targets run without fake stacks. That loses the report of a use of a local after its function
+ * returned, and keeps every heap report.
+ */
+export const RUNS_TASKS = ["hyper_head"];
+/**
  * The `bash` that sets `j` to the fork mode's job count: half the cores, at most one per GiB the
  * distro has free, and at least one.
  */
@@ -162,9 +170,10 @@ export function fuzzLine(mirror: string, target: string, limit: string, seeds: s
     : ["-ignore_timeouts=0", "-ignore_ooms=0"];
   const fixed = [limit, ...ignore, `-artifact_prefix=${artifacts}`];
   const flags = [...fixed, ...(dict === "" ? [] : [`-dict=${dict}`])].map(q).join(" ");
+  const env = RUNS_TASKS.includes(target) ? "ASAN_OPTIONS=detect_stack_use_after_return=0 " : "";
   return (
     `${JOBS}mkdir -p ${q(corpus)} ${q(artifacts)} && cd ${q(mirror)} && ` +
-    `cargo +nightly fuzz run --target-dir ${q(FUZZ_TARGET)} ${q(target)} ${dirs} -- -fork="$j" ${flags}`
+    `${env}cargo +nightly fuzz run --target-dir ${q(FUZZ_TARGET)} ${q(target)} ${dirs} -- -fork="$j" ${flags}`
   );
 }
 

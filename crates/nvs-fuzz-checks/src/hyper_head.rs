@@ -44,7 +44,8 @@ const WAITS: Waits = Waits {
 /// server's [`WAITS`] end it.
 ///
 /// Each input is answered or closed. What comes back is nothing, or starts
-/// with an HTTP/1.1 status line. A first answer of `2xx` means the first head
+/// with a status line: `HTTP/1.0` for a request of that version, `HTTP/1.1`
+/// for any other. A first answer of `2xx` means the first head
 /// was one the wire limits let through: `httparse`, the reader `hyper` uses,
 /// reads it whole, inside [`MAX_HEAD_BYTES`], with at most
 /// [`MAX_HEADER_LINES`] headers and a target of at most [`MAX_URI_BYTES`],
@@ -101,7 +102,9 @@ pub fn hyper_head(data: &[u8]) {
 /// The three digits of the first status line in `answer`, or `None` where it
 /// does not start with one.
 fn status_of(answer: &[u8]) -> Option<u16> {
-    let rest = answer.strip_prefix(b"HTTP/1.1 ")?;
+    let rest = answer
+        .strip_prefix(b"HTTP/1.1 ")
+        .or_else(|| answer.strip_prefix(b"HTTP/1.0 "))?;
     let digits = rest.get(..3)?;
     if rest.get(3) != Some(&b' ') || !digits.iter().all(u8::is_ascii_digit) {
         return None;

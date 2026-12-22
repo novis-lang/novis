@@ -809,7 +809,9 @@ parts one after another, each in the background.
 
 **A fuzz build shows AddressSanitizer every free.** `fuzz/Cargo.toml` turns on `nvs-runtime/sanitizer`,
 which keeps the runtime on the platform heap, and `nvs-host/asan`, which reports each switch of a
-task's stack. `tools/nv/test/fuzz-targets.test.ts` fails when either is missing.
+task's stack. `tools/nv/test/fuzz-targets.test.ts` fails when either is missing. A target whose check
+runs tasks runs without the sanitizer's fake stacks, because one per finished task is never freed
+(`RUNS_TASKS` in `tools/nv/cmd/fuzz.ts`).
 
 Inside the distro, from the repo root (not `fuzz/` itself — cargo-fuzz expects the parent directory):
 `cargo +nightly fuzz run lex -- -max_total_time=300`, and `parse` likewise.

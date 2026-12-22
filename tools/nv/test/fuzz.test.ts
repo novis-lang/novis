@@ -33,6 +33,12 @@ describe("bun nv fuzz", () => {
     expect(line).toContain("-ignore_timeouts=0 -ignore_ooms=0");
   });
 
+  test("a target that runs tasks runs without fake stacks, and no other target does", () => {
+    const off = "ASAN_OPTIONS=detect_stack_use_after_return=0 cargo +nightly fuzz run";
+    expect(fuzzLine("/c", "hyper_head", "-runs=1", "", "")).toContain(off);
+    expect(fuzzLine("/c", "markdown", "-runs=1", "", "")).not.toContain("ASAN_OPTIONS");
+  });
+
   test("--all takes a time per target and a part of the targets, and nothing else", () => {
     expect(parsed(["--all"])).toEqual({ all: true, seconds: ALL_SECONDS, part: 1, parts: 1 });
     expect(parsed(["--all", "--seconds", "600"])).toEqual({ all: true, seconds: 600, part: 1, parts: 1 });

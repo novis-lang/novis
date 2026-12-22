@@ -17,7 +17,10 @@ unchanged code mostly repeats work done before.
 **The build shows AddressSanitizer every free.** The fuzz workspace turns on `nvs-runtime/sanitizer`
 and `nvs-host/asan`. The first keeps the runtime on the platform heap, because the sanitizer never sees
 a recycled block freed and a use after free of one reads as valid memory. The second reports each switch
-of a task's stack, so a report names a real fault and not poison an earlier task left.
+of a task's stack, so a report names a real fault and not poison an earlier task left. A target whose
+check runs tasks runs without the sanitizer's fake stacks: `corosensei` never frees a finished task's,
+about 640 KB each, so a job would be out of memory after a few seconds. That gives up the report of a
+use of a local after its function returned, in those targets alone.
 
 **A target checks safety, not fidelity.** A target asserts what must hold for every input and what an
 attacker could use: no panic, a bound on output and work, sanitized output that sanitizing again does

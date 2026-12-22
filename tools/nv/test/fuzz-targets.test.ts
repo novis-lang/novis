@@ -7,9 +7,9 @@
 // search still runs, and a use after free that AddressSanitizer cannot see passes as a clean one.
 
 import { expect, test } from "bun:test";
-import { readFileSync, readdirSync } from "node:fs";
+import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
-import { BY_HAND, allTargets } from "../cmd/fuzz.ts";
+import { BY_HAND, RUNS_TASKS, allTargets } from "../cmd/fuzz.ts";
 import { ROOT } from "../lib/paths.ts";
 
 const DIR = join(ROOT, "fuzz/fuzz_targets");
@@ -27,6 +27,15 @@ test("every fuzz target but the hand-run ones calls its check in nvs_fuzz_checks
     expect(code).toContain(`nvs_fuzz_checks::${target}(data)`);
     expect(code.split("\n").length).toBeLessThanOrEqual(4);
   }
+});
+
+test("the targets that run without fake stacks are the ones whose check runs tasks", () => {
+  const checks = join(ROOT, "crates/nvs-fuzz-checks/src");
+  const running = readdirSync(DIR)
+    .map((name) => name.slice(0, -".rs".length))
+    .filter((name) => existsSync(join(checks, `${name}.rs`)))
+    .filter((name) => readFileSync(join(checks, `${name}.rs`), "utf8").includes("nvs_host::"));
+  expect(running.sort()).toEqual(RUNS_TASKS);
 });
 
 test("the fuzz workspace builds the runtime and the host with their sanitizer features", () => {
