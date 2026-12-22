@@ -40,7 +40,9 @@ does not type-check fails the check too, because the generator wrote it wrong.
 so the few minutes `bun nv fuzz --all` gives a target replay its corpus and search almost nothing.
 `bun nv fuzz programs --seconds <n> --keep-going` searches it after a change to lowering, code generation
 or the runtime's ownership, and saves every failure, so failures are grouped by cause before any fix.
-`cargo test` runs its fixed seeds, and `crates/nvs-cli/tests/generated_projects.rs` runs the same generator
+Each byte of an input is one choice, and a used-up input gives 0 for each later one. So the search of this
+target and of `in_place` starts from new random inputs of a whole program's length (`DRAWS` in
+`tools/nv/cmd/fuzz.ts`). `cargo test` runs its fixed seeds, and `crates/nvs-cli/tests/generated_projects.rs` runs the same generator
 over the compile cache, which the target never reads.
 
 **The targets that read outside bytes keep their corpus as seeds.** `cookie`, `decompress`, `json`,

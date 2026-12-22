@@ -1,7 +1,7 @@
 // `bun nv fuzz`: which argument lists it takes, and the `bash` line it runs in the WSL copy.
 
 import { describe, expect, test } from "bun:test";
-import { ALL_SECONDS, allTargets, fuzzLine, parsed, partOf, savedLine } from "../cmd/fuzz.ts";
+import { ALL_SECONDS, allTargets, DRAWS, fuzzLine, parsed, partOf, savedLine } from "../cmd/fuzz.ts";
 import { bash } from "./bash.ts";
 
 describe("bun nv fuzz", () => {
@@ -39,6 +39,15 @@ describe("bun nv fuzz", () => {
     const off = "ASAN_OPTIONS=detect_stack_use_after_return=0 cargo +nightly fuzz run";
     expect(fuzzLine("/c", "hyper_head", "-runs=1", "", "")).toContain(off);
     expect(fuzzLine("/c", "markdown", "-runs=1", "", "")).not.toContain("ASAN_OPTIONS");
+  });
+
+  test("a target that draws a program starts from random inputs of a whole program's length", () => {
+    expect(Object.keys(DRAWS)).toEqual(["in_place", "programs"]);
+    const line = fuzzLine("/c", "programs", "-runs=1", "", "");
+    expect(line).toContain('head -c 1024 /dev/urandom > "$s/$i"');
+    expect(line).toContain('programs /var/tmp/nvs-fuzz-corpus/programs "$s" -- -fork="$j" -runs=1');
+    expect(line).toContain("-len_control=0 -max_len=1024");
+    expect(fuzzLine("/c", "markdown", "-runs=1", "", "")).not.toMatch(/len_control|urandom/);
   });
 
   test("--all takes a time per target and a part of the targets, and nothing else", () => {

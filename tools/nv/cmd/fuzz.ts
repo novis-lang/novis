@@ -97,6 +97,18 @@ export const BY_HAND: Record<string, string> = {
  */
 export const RUNS_TASKS = ["hyper_head", "programs"];
 /**
+ * The targets that draw a program from their input, one byte for each choice, with the bytes a whole
+ * program takes: the length their `cargo test` seeds have. A used-up input gives 0 for every later
+ * choice, and libFuzzer starts at 4 bytes and allows more only after many runs, which a target this slow
+ * never makes. So these start from `STARTS` random inputs of that length, new ones for each run, and
+ * libFuzzer may use the whole length at once.
+ */
+export const DRAWS: Record<string, number> = { in_place: 512, programs: 1024 };
+/** How many random inputs a search of a `DRAWS` target starts from. One process runs them all first. */
+export const STARTS = 32;
+/** Seconds after which an input of a `DRAWS` target is saved as slow. Two sanitized compiles take many. */
+const SLOW_DRAW = 120;
+/**
  * The `bash` that sets `j` to the fork mode's job count: half the cores, at most one per GiB the
  * distro has free, and at least one.
  */
@@ -177,15 +189,21 @@ export function partOf(targets: string[], part: number, parts: number): string[]
 export function fuzzLine(mirror: string, target: string, limit: string, seeds: string, dict: string, keepGoing = false): string {
   const corpus = `${CORPUS}/${target}`;
   const artifacts = `${ARTIFACTS}/${target}/`;
-  const dirs = [corpus, ...(seeds === "" ? [] : [seeds])].map(q).join(" ");
+  const drawn = DRAWS[target];
+  const dirs = [corpus, ...(seeds === "" ? [] : [seeds])].map(q).join(" ") + (drawn === undefined ? "" : ' "$s"');
+  const long = drawn === undefined ? [] : ["-len_control=0", `-max_len=${drawn}`, `-report_slow_units=${SLOW_DRAW}`];
+  const starts =
+    drawn === undefined
+      ? ""
+      : `s=$(mktemp -d) && trap 'rm -r "$s"' EXIT && for i in $(seq ${STARTS}); do head -c ${drawn} /dev/urandom > "$s/$i"; done && `;
   const ignore = keepGoing
     ? ["-ignore_crashes=1", "-ignore_timeouts=1", "-ignore_ooms=1"]
     : ["-ignore_timeouts=0", "-ignore_ooms=0"];
-  const fixed = [limit, ...ignore, `-artifact_prefix=${artifacts}`];
+  const fixed = [limit, ...ignore, ...long, `-artifact_prefix=${artifacts}`];
   const flags = [...fixed, ...(dict === "" ? [] : [`-dict=${dict}`])].map(q).join(" ");
   const env = RUNS_TASKS.includes(target) ? "ASAN_OPTIONS=detect_stack_use_after_return=0 " : "";
   return (
-    `${JOBS}mkdir -p ${q(corpus)} ${q(artifacts)} && cd ${q(mirror)} && ` +
+    `${JOBS}${starts}mkdir -p ${q(corpus)} ${q(artifacts)} && cd ${q(mirror)} && ` +
     `${env}cargo +nightly fuzz run --target-dir ${q(FUZZ_TARGET)} ${q(target)} ${dirs} -- -fork="$j" ${flags}`
   );
 }
