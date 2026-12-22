@@ -1420,6 +1420,7 @@ impl<'a> Lowering<'a> {
         if !nullsafe {
             let (v, ty) = match proof {
                 ReceiverProof::Proven => self.untag_receiver(object_v, object_ty, *cur),
+                ReceiverProof::Case(repr) => self.untag_case(object_v, repr, *cur),
                 ReceiverProof::Erased => (object_v, object_ty),
             };
             return (v, ty, None);
@@ -1453,6 +1454,7 @@ impl<'a> Lowering<'a> {
                 .0,
                 Ty::Object,
             ),
+            ReceiverProof::Case(repr) => self.untag_case(object_v, repr, member_block),
             ReceiverProof::Erased => (object_v, Ty::Tagged),
         };
         (
@@ -1489,6 +1491,25 @@ impl<'a> Lowering<'a> {
             self.emit(cur, Ty::Object, InstKind::Untag { operand: v }).0,
             Ty::Object,
         )
+    }
+
+    /// [`Self::untag_receiver`] for an enum's case: the payload is the case's
+    /// number, so the receiver is an [`Ty::Enum`] and nothing retains it.
+    fn untag_case(&mut self, v: ValueId, repr: EnumRepr, cur: BlockId) -> (ValueId, Ty) {
+        self.emit(cur, Ty::Enum(repr), InstKind::Untag { operand: v })
+    }
+
+    /// What `nvs_types` proved about the receiver of `call`: a case where the
+    /// receiver's type is an enum, and an object for every other type.
+    fn receiver_proof(&self, call: &ResolvedCall) -> ReceiverProof {
+        match self
+            .enums
+            .get(call.receiver_class())
+            .map(|info| enum_repr(info.backing))
+        {
+            Some(Ty::Enum(repr)) => ReceiverProof::Case(repr),
+            _ => ReceiverProof::Proven,
+        }
     }
 
     /// Narrows a read of a `?T` local a dominating `!= null` test proved
@@ -3733,12 +3754,11 @@ impl<'a> Lowering<'a> {
     /// `invoke` is the forwarding thunk `lower_callable` builds, which owns
     /// the representation and the one divergence it carries.
     ///
-    /// `receiver` is the written receiver for the `$obj->method(...)`
-    /// spelling and `None` for the `Class::method` one — but *which*
-    /// spelling was written does not decide whether a receiver is stored:
-    /// `ResolvedCall::is_static` does, exactly as it does for a call, so
-    /// `self::helper` over a non-`static` member captures this frame's
-    /// own `$this`.
+    /// `receiver` is the receiver to store, its representation and whether a
+    /// local or a field still owns it. *Which* spelling was written does not
+    /// decide whether one is stored: `ResolvedCall::is_static` does, exactly
+    /// as it does for a call, so `self::helper` over a non-`static` member
+    /// captures this frame's own `$this`, and a `static` one gives `None`.
     ///
     /// The arity written into the object is the target's **whole** parameter
     /// list. A member with a trailing default is therefore reachable through
@@ -3746,16 +3766,10 @@ impl<'a> Lowering<'a> {
     /// `callable` carries no parameter list for a call site to read (`rule:types/callable-is-the-only-function-type`), so the defaults a caller would materialize are ones no caller
     /// can see. That is a refusal at run time by `nvs_runtime::call_callable`,
     /// where every other arity mismatch through a `callable` is reported.
-    ///
-    /// # Panics
-    ///
-    /// Panics naming the shape for a non-`static` target reached from a frame
-    /// with no `$this` — which the checker refuses where it is written, as it
-    /// does for the call spelling.
     fn lower_method_ref(
         &mut self,
         call: &ResolvedCall,
-        receiver: Option<&Expr>,
+        receiver: Option<(ValueId, Ty, bool)>,
         expr: &Expr,
         env: &mut Env,
         cur: &mut BlockId,
@@ -3767,27 +3781,10 @@ impl<'a> Lowering<'a> {
         let (params, names) = self.forwarded_params(call);
         let obj = self.emit_thunk_object(&class, &params, names, env, cur);
         let takes_receiver = !call.is_static;
-        if takes_receiver {
+        if let Some((recv, ty, aliasing)) = receiver {
             // `rule:types/implicit-capture`'s "by value at the point the anonymous function is
             // evaluated", which for a method reference is the receiver —
             // and the answer PHP's own `(...)` gives.
-            let (recv, ty, aliasing) = match receiver {
-                Some(object) => {
-                    let (v, ty) = self.lower_expr(object, None, env, cur);
-                    (v, ty, self.sole_operand_borrowed(object))
-                }
-                None => {
-                    let &(v, ty) = env.get("this").unwrap_or_else(|| {
-                        panic!(
-                            "nvs-ir: `{}::{}` is named as a callable at {:?} and is not \
-                             static, from a frame with no `$this` — nvs_types is expected \
-                             to have refused that, as it does for the call spelling",
-                            call.class, call.method, expr.span
-                        )
-                    });
-                    (v, ty, true)
-                }
-            };
             // The object owns one reference for as long as it lives. A
             // receiver read out of a local or a field is that binding's, so
             // this is a second one; a freshly built one has no other owner
@@ -3808,6 +3805,43 @@ impl<'a> Lowering<'a> {
             span: expr.span,
         });
         (obj, Ty::Object)
+    }
+
+    /// `$obj->method(...)`, and `$obj?->method(...)`, which is `null` where the
+    /// receiver is (`rule:expressions/method-reference`).
+    ///
+    /// The receiver is lowered before the callable is made, inside the guard,
+    /// so no callable ever stores a `null` the method would run on. One that is
+    /// a temporary is staged until the callable owns it, because making the
+    /// callable can throw. A `static` target stores no receiver, and a
+    /// temporary one is then released here.
+    fn lower_object_method_ref(
+        &mut self,
+        call: &ResolvedCall,
+        (object, nullsafe): (&Expr, bool),
+        expr: &Expr,
+        env: &mut Env,
+        cur: &mut BlockId,
+    ) -> (ValueId, Ty) {
+        let mark = self.temporaries_mark();
+        let (object_v, receiver_ty, guard) =
+            self.open_nullsafe(object, nullsafe, self.receiver_proof(call), env, cur);
+        let aliasing = self.sole_operand_borrowed(object);
+        if receiver_ty.is_refcounted() && !aliasing {
+            if call.is_static {
+                self.own_temporary(object_v);
+            } else {
+                self.own_transferred_temporary(object_v);
+            }
+        }
+        let receiver = (!call.is_static).then_some((object_v, receiver_ty, aliasing));
+        let (v, ty) = self.lower_method_ref(call, receiver, expr, env, cur);
+        if call.is_static {
+            self.release_temporaries_since(mark, *cur);
+        } else {
+            self.forget_transferred_since(mark);
+        }
+        self.close_nullsafe(guard, v, ty, env, cur)
     }
 
     /// `rule:expressions/method-reference`'s `$cls::f` over a `class<T>`
@@ -5006,7 +5040,7 @@ impl<'a> Lowering<'a> {
         // same `ResolvedCall`.
         if let Some(ExprInfo::CallableRef(call)) = self.member_record(expr.span) {
             let call = call.clone();
-            return self.lower_method_ref(&call, Some(object), expr, env, cur);
+            return self.lower_object_method_ref(&call, (object, nullsafe), expr, env, cur);
         }
         // `rule:programs/classes`' `create()`, which calls the `create` method
         // of the class the row holds.
@@ -5226,7 +5260,7 @@ impl<'a> Lowering<'a> {
         // `?->` guards everything below on the receiver not being
         // `null`; `->` opens no guard at all.
         let (object_v, receiver_ty, guard) =
-            self.open_nullsafe(object, nullsafe, ReceiverProof::Proven, env, cur);
+            self.open_nullsafe(object, nullsafe, self.receiver_proof(call), env, cur);
         // A `static` method reached through an instance
         // (`$obj->staticMethod()`, which PHP allows) takes no
         // receiver: its parameter 0 is the *called* class, which here
@@ -5422,7 +5456,18 @@ impl<'a> Lowering<'a> {
                 let desc = self.lsb();
                 return self.lower_method_ref_on_a_class_reference(&call, desc, expr, env, cur);
             }
-            return self.lower_method_ref(&call, None, expr, env, cur);
+            let receiver = (!call.is_static).then(|| {
+                let &(v, ty) = env.get("this").unwrap_or_else(|| {
+                    panic!(
+                        "nvs-ir: `{}::{}` is named as a callable at {:?} and is not \
+                         static, from a frame with no `$this` — nvs_types is expected \
+                         to have refused that, as it does for the call spelling",
+                        call.class, call.method, expr.span
+                    )
+                });
+                (v, ty, true)
+            });
+            return self.lower_method_ref(&call, receiver, expr, env, cur);
         }
         // `rule:types/class-reference-sites`'s `$cls::f`, which is the same resolved call
         // reached through a value rather than a name — see
@@ -9158,6 +9203,10 @@ pub(crate) enum ReceiverProof {
     /// The tagged slot is one [`InstKind::Untag`] away from the object, and
     /// that untag is unchecked on purpose — see [`Lowering::untag_receiver`].
     Proven,
+    /// `nvs_types` proved the tag, and the receiver is an enum's case. Its
+    /// payload is a number and not a pointer, so untagging it to an object
+    /// would make the call's retain write through that number.
+    Case(EnumRepr),
     /// Nothing proved it: the receiver is a `mixed`, `rule:types/conversion`'s one
     /// unchecked position, so the value reaching the member may hold any tag
     /// at all. No `Untag` is emitted — an unchecked one over an `int` payload

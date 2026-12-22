@@ -1452,7 +1452,9 @@ runs, it produces one node and the checker decides by the casing and the class's
 drops the `(...)`, so a reader meets one form per receiver.
 
 **An object keeps `(...)`**, because a property and a method may share a name and `$obj->name` is the
-property. `$obj->method` without `(...)` stays a property read.
+property. `$obj->method` without `(...)` stays a property read. `$obj?->method(...)` is `null` where
+`$obj` is `null`, as a call through `?->` is, so its type is the nullable callable. A callable never
+stores a `null` receiver.
 
 **A reference that is created and dropped is a compile error.** `Cache::flush;` as a statement is the
 one trap the bare form opens — a forgotten call — and it is refused with a fix to `Cache::flush()`. A

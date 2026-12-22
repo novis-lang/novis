@@ -1,0 +1,24 @@
+--TEST--
+`$obj?->method(...)` is `null` where `$obj` is `null`, and keeps the receiver otherwise — `rule:expressions/method-reference`
+--FILE--
+<?nvs
+// covers: lang:classes/nullable-objects-and
+final class Counter {
+    private int $n = 4;
+    public function next(): int { $this->n = $this->n + 1; return $this->n; }
+    public static function zero(): int { return 0; }
+    public static function make(bool $give): ?Counter { return $give ? new Counter() : null; }
+}
+// The receiver is a temporary, and the callable is its only holder.
+?callable(): int $some = Counter::make(true)?->next(...);
+if ($some != null) { echo $some(), " ", $some(), "\n"; }
+?callable(): int $none = Counter::make(false)?->next(...);
+echo $none == null ? "null" : "a callable", "\n";
+// The receiver is a variable, which still has the object afterwards.
+?Counter $kept = Counter::make(true);
+?callable(): int $shared = $kept?->next(...);
+if ($shared != null) { echo $shared(), " ", $kept?->next() ?? 0, "\n"; }
+--EXPECT--
+5 6
+null
+5 6

@@ -1,0 +1,41 @@
+--TEST--
+`?->` calls a method of a nullable enum's case, and a method reference through it is `null` for a `null` receiver — `rule:enums/an-enum-body-takes-methods-and-constants`
+--FILE--
+<?nvs
+// covers: lang:enums/declaring-an-enum
+enum Level: uint {
+    Low = 1, High = 2,
+
+    public function number(): int { return $this as uint as int; }
+    public function same(Level $other): bool { return $this == $other; }
+    public static function count(): int { return 2; }
+}
+final class Shop {
+    public readonly ?Level $first;
+    public ?Level $level = null;
+    public function constructor() { $this->first = Level::Low; }
+    public static function find(uint $n): ?Level { return $n as ?Level; }
+}
+Shop $shop = new Shop();
+echo $shop->level?->number() ?? 0, "\n";
+$shop->level = Level::High;
+echo $shop->level?->number() ?? 0, "\n";
+echo Shop::find(1)?->number() ?? 0, "\n";
+echo Shop::find(9)?->number() ?? 0, "\n";
+echo Shop::find(2)?->same(Level::High) ?? false, "\n";
+echo $shop->level?->count() ?? 0, "\n";
+if ($shop->first != null) { echo $shop->first->number(), "\n"; }
+?callable(): int $found = $shop->level?->number(...);
+echo $found == null ? "null" : $found() as string, "\n";
+?callable(): int $missing = Shop::find(9)?->number(...);
+echo $missing == null ? "null" : $missing() as string, "\n";
+--EXPECT--
+0
+2
+1
+0
+1
+2
+1
+2
+null

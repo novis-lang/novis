@@ -324,9 +324,10 @@ pub(crate) fn infer_method_call(
                 .record(expr.span, ExprInfo::CallableRef(Box::new(call)));
             let held = method_ref_type(sig, env);
             env.exprs.record_callable_value(expr.span, held);
-            return held;
+            return nullsafe_result(nullsafe, object_ty, held, env);
         }
-        return env.interner.callable();
+        let callable = env.interner.callable();
+        return nullsafe_result(nullsafe, object_ty, callable, env);
     }
     // `nvs-ir` needs this call's resolved target (not just its return type) to
     // lower an eventual instance-call instruction — see `crate::expr_table`'s
