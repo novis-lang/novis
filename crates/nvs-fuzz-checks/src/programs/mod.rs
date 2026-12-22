@@ -9,6 +9,11 @@
 //! (`nvs_ir::lower::without_cheaper_forms`). Only when the two differ are the
 //! mixed runs made, which name the switch.
 //!
+//! **No run leaks.** Each compiled program runs twice, and the second run must
+//! end with the thread's live bytes where it started. The first run makes what
+//! a thread makes once. A program with tasks is left to the sanitizer, because
+//! a scheduler keeps its stacks for the next one.
+//!
 //! **The generator is typed.** A [`Program`] has each variable in scope with its
 //! [`Ty`], and `values.rs` draws an expression for a wanted type. `flow.rs`
 //! draws the statements and the functions. So every program type-checks, and
@@ -52,8 +57,12 @@ const CALLS: usize = 200;
 /// The check: draws a program from `data`, runs it with every lowering switch
 /// on and with every one off, and panics when the two runs differ.
 pub fn programs(data: &[u8]) {
-    let text = program(data);
-    let reference = run(&text, Switches::OFF);
+    agrees(&program(data));
+}
+
+/// [`programs`] over the program `text`, for a program cut down by hand.
+pub fn agrees(text: &str) {
+    let reference = run(text, Switches::OFF);
     // An uncaught throw and an `exit` are results like any other. A `FATAL` is
     // a limit reached or a fault contained, and no generated program has a
     // cause for one.
@@ -61,7 +70,7 @@ pub fn programs(data: &[u8]) {
         [nvs_runtime::OK, nvs_runtime::THROWN, nvs_runtime::EXITED].contains(&reference.status),
         "this program did not end normally:\n{text}\n{reference:#?}"
     );
-    let second = run(&text, Switches::ON);
+    let second = run(text, Switches::ON);
     if second == reference {
         return;
     }
@@ -82,7 +91,7 @@ pub fn programs(data: &[u8]) {
             },
         ),
     ] {
-        if run(&text, switches) != reference {
+        if run(text, switches) != reference {
             differs.push(name);
         }
     }
@@ -135,7 +144,7 @@ pub(crate) struct Ran {
 /// # Panics
 ///
 /// When `text` does not type-check or fails code generation. The caller's
-/// generator wrote it, so either is a bug.
+/// generator wrote it, so either is a bug. And when its second run leaks.
 pub(crate) fn run(text: &str, switches: Switches) -> Ran {
     let lower = || crate::compile::lower_source(text);
     let lowered = match (switches.in_place, switches.cheaper_forms) {
@@ -156,6 +165,18 @@ pub(crate) fn run(text: &str, switches: Switches) -> Ran {
     let (status, mut ctx) = if text.contains("Core\\Task") {
         on_a_scheduler(&unit)
     } else {
+        let once = || {
+            let mut ctx = nvs_runtime::Ctx::buffered();
+            script(&unit, &mut ctx);
+        };
+        once();
+        let before = nvs_runtime::budget::thread_live_bytes();
+        once();
+        let leaked = nvs_runtime::budget::thread_live_bytes() - before;
+        assert!(
+            leaked == 0,
+            "this program leaks {leaked} bytes in each run, with {switches:?}:\n{text}"
+        );
         let mut ctx = nvs_runtime::Ctx::buffered();
         (script(&unit, &mut ctx), Box::new(ctx))
     };
@@ -533,7 +554,7 @@ impl Parts {
 /// The program `data` draws, as one file: the fixed classes, the generated
 /// functions, and the script.
 #[must_use]
-fn program(data: &[u8]) -> String {
+pub fn program(data: &[u8]) -> String {
     Program::new(data).parts().text()
 }
 
