@@ -2,6 +2,7 @@
 An anonymous function in a `finally` compiles and runs on every way out of the `try`: its end, a `return`, a `break` and a throw — `rule:types/anonymous-function`
 --FILE--
 <?nvs
+// covers: lang:expressions/anonymous-functions
 final class Scale {
     public static function run(array<int> $a, int $by): int {
         try {

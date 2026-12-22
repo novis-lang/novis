@@ -1,0 +1,156 @@
+--TEST--
+A method that passes its own `inout` parameter on as an `inout` argument writes to its caller's variable, for every type and in every construct that makes the call on one path only
+--FILE--
+<?nvs
+// covers: lang:types/parameters
+
+class Box {
+    public function constructor(public int $n) {}
+}
+
+class Set {
+    public static function int(inout int $p): int { $p = $p + 5; return $p; }
+    public static function maybe(inout ?int $p): int { $p = $p == null ? 1 : null; return 0; }
+    public static function string(inout string $p): string { $p = $p . "!"; return "s"; }
+    public static function array(inout array<int> $p): int { $p[] = 9; return 0; }
+    public static function box(inout Box $p): int { $p = new Box($p->n + 1); return 0; }
+    public static function yes(inout string $p): bool { $p = $p . "y"; return true; }
+    public static function fail(inout string $p): void {
+        $p = $p . "lost";
+        throw new LogicError("failed");
+    }
+}
+
+class Pass {
+    public static function int(inout int $p): void { Set::int(inout $p); }
+    public static function maybe(inout ?int $p): void { Set::maybe(inout $p); }
+    public static function string(inout string $p): void { Set::string(inout $p); }
+    public static function array(inout array<int> $p): void { Set::array(inout $p); }
+    public static function box(inout Box $p): void { Set::box(inout $p); }
+
+    public static function ternary(inout string $p, int $d): string {
+        string $r = $d == 0 ? Set::string(inout $p) : "n";
+        return "$p$r";
+    }
+    public static function ternaryMaybe(inout ?int $p, int $d): string {
+        int $r = $d == 0 ? Set::maybe(inout $p) : 1;
+        return ($p == null ? "null" : "int") . $r;
+    }
+    public static function matched(inout array<int> $p, int $d): int {
+        int $r = match ($d) { 0 => Set::array(inout $p), default => 7 };
+        return (Core\Arr::count($p) as int) + $r;
+    }
+    public static function both(inout string $p, bool $first): string {
+        bool $r = $first && Set::yes(inout $p);
+        return $p . ($r ? "+" : "-");
+    }
+    public static function branch(inout Box $p, int $d): int {
+        if ($d == 0) {
+            Set::box(inout $p);
+        }
+        return $p->n;
+    }
+    public static function loop(inout string $p, int $n): string {
+        for (int $i = 0; $i < $n; $i++) {
+            if ($i % 2 == 0) {
+                Set::string(inout $p);
+            }
+        }
+        return $p;
+    }
+    public static function caught(inout string $p): string {
+        try {
+            Set::string(inout $p);
+            Set::fail(inout $p);
+        } catch (LogicError $e) {
+            $p = $p . "c";
+        } finally {
+            Set::string(inout $p);
+        }
+        return $p;
+    }
+    public static function deep(inout string $p, int $depth): void {
+        if ($depth > 0) {
+            Pass::deep(inout $p, $depth - 1);
+            $p = $p . $depth;
+        }
+    }
+    public static function elements(inout array<string> $p): void {
+        foreach ($p as inout string $v) {
+            Pass::string(inout $v);
+        }
+    }
+}
+
+int $int = 1;
+Pass::int(inout $int);
+echo $int, "\n";
+
+?int $maybe = null;
+Pass::maybe(inout $maybe);
+echo $maybe == null ? "null" : "int", "\n";
+Pass::maybe(inout $maybe);
+echo $maybe == null ? "null" : "int", "\n";
+
+string $string = "a" . $int;
+Pass::string(inout $string);
+echo $string, "\n";
+
+array<int> $array = [1];
+array<int> $copy = $array;
+Pass::array(inout $array);
+echo Core\Json::encode($array), Core\Json::encode($copy), "\n";
+
+Box $box = new Box(1);
+Box $old = $box;
+Pass::box(inout $box);
+echo $box->n, $old->n, "\n";
+
+// The call runs on one path, and the parameter is read after both.
+for (int $d = 0; $d < 2; $d++) {
+    string $s = "t" . $d;
+    echo Pass::ternary(inout $s, $d), " ", $s, "\n";
+    ?int $m = null;
+    echo Pass::ternaryMaybe(inout $m, $d), " ", $m == null ? "null" : "int", "\n";
+    array<int> $a = [$d];
+    echo Pass::matched(inout $a, $d), " ", Core\Json::encode($a), "\n";
+    string $b = "b" . $d;
+    echo Pass::both(inout $b, $d == 0), " ", $b, "\n";
+    Box $o = new Box($d);
+    echo Pass::branch(inout $o, $d), " ", $o->n, "\n";
+}
+
+string $looped = "l" . $int;
+echo Pass::loop(inout $looped, 5), " ", $looped, "\n";
+
+string $caught = "x" . $int;
+echo Pass::caught(inout $caught), " ", $caught, "\n";
+
+string $deep = "d" . $int;
+Pass::deep(inout $deep, 3);
+echo $deep, "\n";
+
+array<string> $elements = ["p" . $int, "q" . $int];
+Pass::elements(inout $elements);
+echo Core\Json::encode($elements), "\n";
+--EXPECT--
+6
+int
+null
+a6!
+[1,9][1]
+21
+t0!s t0!
+int0 int
+2 [0,9]
+b0y+ b0y
+1 1
+t1n t1
+null1 null
+8 [1]
+b1- b1
+1 1
+l6!!! l6!!!
+x6!c! x6!c!
+d6123
+["p6!","q6!"]

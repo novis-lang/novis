@@ -4281,7 +4281,7 @@
     "lang:expressions/and-the-ternary": "3211bb3e7c5e9df2"
   },
   "docs/examples/lang/expressions/anonymous-functions/about.md": {
-    "lang:expressions/anonymous-functions": "ab2b84c601dd5781"
+    "lang:expressions/anonymous-functions": "ffc042650c9579a2"
   },
   "docs/examples/lang/expressions/anonymous-objects/about.md": {
     "lang:expressions/anonymous-objects": "fee1646d562fa002"
@@ -4470,7 +4470,7 @@
     "lang:types/numbers-bool-int-uint-float-decimal": "f9899e548f4da0bf"
   },
   "docs/examples/lang/types/parameters/about.md": {
-    "lang:types/parameters": "a26c201ff2fc50d3"
+    "lang:types/parameters": "36e365f7805008fd"
   },
   "docs/examples/lang/types/properties-and-constants/about.md": {
     "lang:types/properties-and-constants": "978c779bc4b5b015"
@@ -10976,7 +10976,7 @@
     "lang:errors/try-catch-finally": "3dded1d540d73c1e"
   },
   "syntax/functions/anonymous-functions.mdx": {
-    "lang:expressions/anonymous-functions": "85d5c0fbe117c2d4"
+    "lang:expressions/anonymous-functions": "d117a1d7c19316da"
   },
   "syntax/functions/calls.mdx": {
     "lang:expressions/calls": "52c9e75ff8e8f32d"
@@ -10985,7 +10985,7 @@
     "lang:types/void-never-self-static": "5f5ba6cea296491a"
   },
   "syntax/functions/parameters.mdx": {
-    "lang:types/parameters": "c40c58e0ffc2424f"
+    "lang:types/parameters": "22a3b96e08820bb3"
   },
   "syntax/operators/arithmetic.mdx": {
     "lang:expressions/arithmetic": "3c9d3b430ce3d78b",

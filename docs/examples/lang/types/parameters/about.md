@@ -7,7 +7,8 @@ with its parameter's name in front of it, as in `book(day: "Friday")`. Then you 
 defaults you do not need. Arguments without a name come first.
 
 A parameter written `inout` changes the caller's own variable when the method returns. The call
-writes `inout` in front of that argument too, so you can see the change at the call.
+writes `inout` in front of that argument too, so you can see the change at the call. A method can
+pass its own `inout` parameter to another method in the same way.
 
 **Good to know:** parameter names are part of what a method promises, so a caller may rely on them.
 

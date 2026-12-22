@@ -261,8 +261,9 @@ pub enum Ty {
     /// ([`crate::ir::InstKind::RefSlot`]), copies the holder's current value
     /// into it, passes its address, and copies whatever is in it back to the
     /// holder after the call ([`crate::ir::InstKind::RefLoad`] plus
-    /// `crate::lower::Lowering::write_back_ref`). Inside the callee the
-    /// parameter is that address: every read is a
+    /// `crate::lower::Lowering::write_back_holder`). A holder that is itself a
+    /// by-reference parameter is written through its own cell. Inside the callee
+    /// the parameter is that address: every read is a
     /// [`crate::ir::InstKind::RefLoad`] and every write a
     /// [`crate::ir::InstKind::RefStore`].
     ///

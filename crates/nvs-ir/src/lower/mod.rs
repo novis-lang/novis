@@ -5937,6 +5937,29 @@ impl<'a> Lowering<'a> {
     ) {
         match holder {
             RefHolder::Local(name) => {
+                // `f(inout $p)` where `$p` is this function's own `inout`
+                // parameter: the holder is the caller's cell, so the value is
+                // stored there and the binding stays the cell's address.
+                // Stored first and released last, as `Self::lower_store` does.
+                if let Some(&(slot, Ty::Ref)) = env.get(name.as_str()) {
+                    let pointee = self.pointee_of(name);
+                    let written = self.coerce(*cur, written, ty, pointee, env);
+                    let old_v = pointee
+                        .is_refcounted()
+                        .then(|| self.emit(*cur, pointee, InstKind::RefLoad { slot }).0);
+                    self.emit_ref_store(*cur, slot, written);
+                    if let Some(old_v) = old_v {
+                        self.emit_release(*cur, old_v);
+                    }
+                    return;
+                }
+                // The binding's representation wins, as in `Self::lower_store`:
+                // a `?T` local a guard narrowed is passed at `T`, and the next
+                // join reads it at the one type its declaration gave it.
+                let (written, ty) = match env.get(name.as_str()) {
+                    Some(&(_, held)) => (self.coerce(*cur, written, ty, held, env), held),
+                    None => (written, ty),
+                };
                 if let Some(&(old_v, old_ty)) = env.get(name.as_str())
                     && old_ty.is_refcounted()
                 {

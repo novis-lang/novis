@@ -1,0 +1,102 @@
+--TEST--
+A nullable variable or parameter that a `null` guard narrowed can be passed as an `inout` argument of the narrow type, on one path only, and it still reads as its declared type afterwards
+--FILE--
+<?nvs
+// covers: lang:types/parameters
+
+class Box {
+    public ?int $n = null;
+}
+
+class Set {
+    public static function int(inout int $p): int { $p = $p + 5; return 1; }
+    public static function string(inout string $p): int { $p = $p . "!"; return 1; }
+    public static function array(inout array<int> $p): int { $p[] = 9; return 1; }
+    public static function box(inout Box $p): int { $p = new Box(); $p->n = 7; return 1; }
+}
+
+class Pass {
+    public static function int(inout ?int $p, int $d): string {
+        if ($p != null) {
+            int $r = $d == 0 ? Set::int(inout $p) : 1;
+        }
+        return $p == null ? "null" : "int " . $p;
+    }
+    public static function string(inout ?string $p, int $d): string {
+        if ($p != null) {
+            int $r = $d == 0 ? Set::string(inout $p) : 1;
+        }
+        return $p ?? "null";
+    }
+    public static function local(?string $p, int $d): string {
+        if ($p != null) {
+            int $r = $d == 0 ? Set::string(inout $p) : 1;
+        }
+        return $p ?? "null";
+    }
+    public static function number(?int $p, int $d): string {
+        if ($p != null) {
+            int $r = $d == 0 ? Set::int(inout $p) : 1;
+        }
+        return $p == null ? "null" : "int " . $p;
+    }
+    public static function array(?array<int> $p, int $d): string {
+        if ($p != null) {
+            int $r = $d == 0 ? Set::array(inout $p) : 1;
+        }
+        return Core\Json::encode($p);
+    }
+    public static function box(?Box $p, int $d): string {
+        if ($p != null) {
+            int $r = $d == 0 ? Set::box(inout $p) : 1;
+        }
+        return $p == null ? "null" : "box " . ($p->n ?? 0);
+    }
+    public static function loop(?string $p, int $n): string {
+        for (int $i = 0; $i < $n; $i++) {
+            if ($p != null) {
+                Set::string(inout $p);
+            }
+            if ($i == 2) {
+                $p = null;
+            }
+        }
+        return $p ?? "null";
+    }
+}
+
+for (int $d = 0; $d < 2; $d++) {
+    ?int $i = 1 + $d;
+    echo Pass::int(inout $i, $d), ", ", $i ?? 0, "\n";
+    ?string $s = "s" . $d;
+    echo Pass::string(inout $s, $d), ", ", $s ?? "null", "\n";
+    echo Pass::local("l" . $d, $d), ", ", Pass::local(null, $d), "\n";
+    echo Pass::number(1 + $d, $d), ", ", Pass::number(null, $d), "\n";
+    echo Pass::array([$d], $d), ", ", Pass::array(null, $d), "\n";
+    echo Pass::box(new Box(), $d), ", ", Pass::box(null, $d), "\n";
+}
+echo Pass::loop("a" . 1, 2), ", ", Pass::loop("a" . 1, 4), "\n";
+
+// The variable of an `inout` loop.
+array<?string> $names = ["a" . 1, null, "b" . 1];
+foreach ($names as inout ?string $name) {
+    if ($name != null) {
+        Set::string(inout $name);
+    }
+}
+echo Core\Json::encode($names), "\n";
+--EXPECT--
+int 6, 6
+s0!, s0!
+l0!, null
+int 6, null
+[0,9], null
+box 7, null
+int 2, 2
+s1, s1
+l1, null
+int 2, null
+[1], null
+box 0, null
+a1!!, null
+["a1!",null,"b1!"]

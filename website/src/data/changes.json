@@ -1,6 +1,22 @@
 {
   "entries": [
     {
+      "kind": "fixed",
+      "security": true,
+      "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:H/VI:H/VA:H/SC:N/SI:N/SA:N",
+      "features": [
+        "lang:types/parameters"
+      ],
+      "text": "A method can pass its own `inout` parameter to another method as an `inout` argument, and the new value reaches the first caller. Before, the new value was lost, and the program could read or write the wrong memory if only one branch made the call. A nullable variable now also compiles as an `inout` argument after a `null` check."
+    },
+    {
+      "kind": "fixed",
+      "features": [
+        "lang:expressions/anonymous-functions"
+      ],
+      "text": "An anonymous function in a `finally` block now compiles when the `try` can end in more than one way. An example is a `try` with a `return` in one branch. Before, the compiler stopped with an internal error."
+    },
+    {
       "kind": "changed",
       "breaking": true,
       "features": [
