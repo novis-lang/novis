@@ -40,6 +40,7 @@ mod enums;
 mod flow;
 mod forms;
 mod generators;
+mod observers;
 mod project;
 mod tasks;
 mod values;
@@ -477,7 +478,7 @@ trait Family {
 const CLASSES: usize = 1;
 
 /// A new state of every family, in the order they declare.
-fn families() -> [Box<dyn Family>; 6] {
+fn families() -> [Box<dyn Family>; 7] {
     [
         Box::new(enums::Enums::default()),
         Box::new(classes::Classes::default()),
@@ -485,6 +486,7 @@ fn families() -> [Box<dyn Family>; 6] {
         Box::new(generators::Generators::default()),
         Box::new(tasks::Tasks::default()),
         Box::new(forms::Forms::default()),
+        Box::new(observers::Observers),
     ]
 }
 
