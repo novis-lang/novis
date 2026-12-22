@@ -816,7 +816,7 @@ impl<'a> Lowering<'a> {
         let mut keys = Vec::with_capacity(key_exprs.len());
         for (i, key) in key_exprs.iter().enumerate() {
             let (key_v, key_ty, key_aliasing) = self.lower_array_key(key, env, cur);
-            self.hold_store_key(
+            let key_aliasing = self.hold_store_key(
                 key,
                 (key_v, key_ty, key_aliasing),
                 Later::exprs(&later[i + 1..]),
@@ -2353,7 +2353,7 @@ impl<'a> Lowering<'a> {
                         Some(key) => {
                             keys_lowered += 1;
                             let (key_v, key_ty, key_aliasing) = self.lower_array_key(key, env, cur);
-                            self.hold_store_key(
+                            let key_aliasing = self.hold_store_key(
                                 key,
                                 (key_v, key_ty, key_aliasing),
                                 Later::exprs(&later[keys_lowered..]),
@@ -2373,7 +2373,7 @@ impl<'a> Lowering<'a> {
                     Some(index) => {
                         keys_lowered += 1;
                         let (key_v, key_ty, key_aliasing) = self.lower_array_key(index, env, cur);
-                        self.hold_store_key(
+                        let key_aliasing = self.hold_store_key(
                             index,
                             (key_v, key_ty, key_aliasing),
                             Later::exprs(&later[keys_lowered..]),

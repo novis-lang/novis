@@ -40,7 +40,7 @@ const TARGETS: [Target; 24] = [
 
 /// Every file under `fuzz/seeds/<dir>/`, sorted. A directory that does not
 /// exist holds no inputs.
-fn seeds(dir: &str) -> Vec<PathBuf> {
+pub(crate) fn seeds(dir: &str) -> Vec<PathBuf> {
     let dir = nvs_repo::path(&format!("fuzz/seeds/{dir}"));
     let Ok(entries) = std::fs::read_dir(&dir) else {
         return Vec::new();

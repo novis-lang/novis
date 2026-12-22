@@ -872,6 +872,22 @@ pub(crate) mod tests {
         every_seed(SEEDS, |seed| super::programs(&input(seed, 1024)));
     }
 
+    /// Every input a search of `programs` saved. They stay out of the table in
+    /// `crate::tests`, because each runs the whole compiler twice.
+    #[test]
+    #[cfg_attr(miri, ignore = "compiles and runs machine code, which Miri cannot")]
+    fn generated_programs_of_saved_inputs_pass() {
+        let saved = crate::tests::seeds("programs").len();
+        assert!(saved > 0, "no seed was found under fuzz/seeds/programs/");
+        every_seed(saved as u64, |at| {
+            let at = usize::try_from(at).expect("far fewer seeds than usize::MAX");
+            let seed = &crate::tests::seeds("programs")[at];
+            let data = std::fs::read(seed)
+                .unwrap_or_else(|why| panic!("{} is readable: {why}", seed.display()));
+            super::programs(&data);
+        });
+    }
+
     /// The front end alone, so it draws more programs than the test above runs.
     #[test]
     #[cfg_attr(

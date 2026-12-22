@@ -1929,8 +1929,9 @@ impl<'a> Lowering<'a> {
     /// result) — the same [`is_aliasing_read`]-keyed retain
     /// [`Self::bind_local`]/[`Self::lower_call_args`] already apply at their
     /// own ownership-transfer boundaries. A fresh, non-aliasing `cond`
-    /// reused by elvis needs neither: it already has exactly one owner,
-    /// which simply becomes the ternary's result.
+    /// reused by elvis already has exactly one owner, which becomes the
+    /// ternary's result on the truthy edge. The falsy edge has no use for it,
+    /// so it is released there before `else` runs.
     ///
     /// The same retain question applies to every `then`/`else` branch, not
     /// just elvis's reused `cond`: every consumer of this method's own result
@@ -2016,6 +2017,9 @@ impl<'a> Lowering<'a> {
 
         let mut else_env = self.fork_env(env);
         let mut else_cur = else_block;
+        if then.is_none() && cond_ty.is_refcounted() && !cond_is_alias {
+            self.emit_release(else_cur, cond_v);
+        }
         let (else_v, else_ty) = self.lower_expr(else_, expected, &mut else_env, &mut else_cur);
         if else_ty.is_refcounted() && self.sole_operand_borrowed(else_) {
             self.emit_retain(else_cur, else_v);
@@ -7592,6 +7596,10 @@ impl<'a> Lowering<'a> {
             },
             env,
         );
+        // The object owns the fields stored so far, and no local names it, so it
+        // is staged while a later field's value runs and can throw.
+        let slot = self.temporaries_mark();
+        self.own_temporary(obj);
         // What each field stores, keyed by name so the
         // list handed to `record_shape_class` is in the class's own sorted
         // slot order rather than the literal's written one. This is the only
@@ -7619,6 +7627,7 @@ impl<'a> Lowering<'a> {
             reprs.insert(name.as_str(), ty);
             self.emit_field_set(*cur, obj, class.as_str().into(), name.as_str().into(), v);
         }
+        self.forget_temporary(slot);
         let reprs = sorted
             .iter()
             .map(|name| reprs[name.as_str()])
@@ -7832,7 +7841,8 @@ impl<'a> Lowering<'a> {
             && !staged
         {
             let aliasing = self.sole_operand_borrowed(name);
-            self.hold_store_key(
+            // `KeySet` only reads the key, so the answer has no reader here.
+            let _ = self.hold_store_key(
                 name,
                 (key_v, Ty::Str, aliasing),
                 Later::exprs(value.later()),
@@ -8061,11 +8071,17 @@ impl<'a> Lowering<'a> {
                     self.release_temporaries_since(mark, *cur);
                     continue;
                 }
-                // A positional element has no key and appends.
+                // A positional element has no key and appends. The key is this
+                // frame's until the store takes it, so it is staged while the
+                // value runs.
+                let key_slot = self.temporaries_mark();
                 let key_v = item.key.as_ref().map(|key| {
-                    let (key_v, _key_ty, key_aliasing) = self.lower_array_key(key, env, cur);
+                    let (key_v, key_ty, key_aliasing) = self.lower_array_key(key, env, cur);
                     if key_aliasing {
                         self.emit_retain(*cur, key_v);
+                    }
+                    if key_ty.is_refcounted() {
+                        self.own_temporary(key_v);
                     }
                     key_v
                 });
@@ -8073,6 +8089,7 @@ impl<'a> Lowering<'a> {
                 if ty.is_refcounted() && self.sole_operand_borrowed(&item.value) {
                     self.emit_retain(*cur, v);
                 }
+                self.forget_temporaries_since(key_slot);
                 array_v = match key_v {
                     Some(key_v) => self.emit_array_set(*cur, array_v, key_v, v),
                     None => self.emit_array_append(*cur, array_v, v, env),
@@ -8405,7 +8422,13 @@ impl<'a> Lowering<'a> {
                         expr.span
                     );
                 };
+                // A fresh subject is staged while the class side runs.
+                let mark = self.temporaries_mark();
+                if !self.sole_operand_borrowed(inner) && subject.is_refcounted() {
+                    self.own_temporary(value);
+                }
                 let (desc, _) = self.lower_expr(operand, Some(Ty::ClassDesc), env, cur);
+                self.forget_temporaries_since(mark);
                 self.emit(
                     *cur,
                     Ty::Bool,
@@ -9110,8 +9133,14 @@ impl<'a> Lowering<'a> {
         let object = self.guard_cloneable(v, ty, borrowed, inner.span, env, cur);
         // A generator is an object, and `rule:iteration/generator-stays-in-one-isolate`
         // still refuses to copy it. Asked of every operand, because a generator
-        // types as `Iterator<T>` and a program's own classes do too.
+        // types as `Iterator<T>` and a program's own classes do too. A fresh
+        // operand is staged for the guard's error edge.
+        let mark = self.temporaries_mark();
+        if !borrowed {
+            self.own_temporary(object);
+        }
         let landing = self.landing_block(env);
+        self.forget_temporaries_since(mark);
         self.blocks[cur.index() as usize].insts.push(Inst {
             result: None,
             ty: None,

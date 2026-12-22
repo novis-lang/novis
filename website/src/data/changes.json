@@ -2,6 +2,18 @@
   "entries": [
     {
       "kind": "fixed",
+      "security": true,
+      "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:N/VI:N/VA:H/SC:N/SI:N/SA:N",
+      "features": [
+        "lang:expressions/comparison-and-equality",
+        "lang:expressions/arrays-in-expressions",
+        "lang:expressions/anonymous-objects",
+        "lang:expressions/and-the-ternary"
+      ],
+      "text": "An error thrown in the middle of an expression no longer leaks memory. This applies to a comparison, an array key, an anonymous object and an empty array before `?:`. Before, a server that ran such code for many requests could use all its memory."
+    },
+    {
+      "kind": "fixed",
       "features": [
         "lang:enums/declaring-an-enum"
       ],

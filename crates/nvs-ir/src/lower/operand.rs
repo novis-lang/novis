@@ -455,23 +455,39 @@ impl Lowering<'_> {
 
     /// Holds the key `e` of an element store, lowered to `(v, ty)` with its
     /// `aliasing` answer, while `later` runs: the later keys and the value.
+    /// Gives the `aliasing` answer the store uses from then on.
     ///
     /// A held key becomes this frame's temporary and is released with the
-    /// store's other temporaries. Its `aliasing` answer stays `true`, so the
-    /// store still retains the reference the array keeps.
+    /// store's other temporaries, on the edge a throw in `later` takes too.
+    /// Its answer is `true`, so the store still retains the reference the array
+    /// keeps.
+    ///
+    /// A fresh key is held only where `later` runs code that can throw. A
+    /// string literal is not: it has no reference to lose.
+    ///
+    /// **What it spends:** one retain and one release for a fresh key beside a
+    /// value that runs code, and no memory.
+    #[must_use]
     pub(crate) fn hold_store_key(
         &mut self,
         e: &Expr,
         (v, ty, aliasing): (ValueId, Ty, bool),
         later: Later<'_>,
         cur: BlockId,
-    ) {
-        if aliasing
-            && ty.is_refcounted()
-            && !self.hold_borrowed(OperandSite::StoreKey, e, v, later, cur)
-        {
+    ) -> bool {
+        if !ty.is_refcounted() {
+            return aliasing;
+        }
+        let held = if aliasing {
+            !self.hold_borrowed(OperandSite::StoreKey, e, v, later, cur)
+        } else {
+            !matches!(e.unparenthesized().kind, ExprKind::Str(_))
+                && later.iter().any(|x| !self.is_inert(x))
+        };
+        if held {
             self.own_temporary(v);
         }
+        aliasing || held
     }
 
     /// Whether the borrowed base of `base[key]` is held while `key` runs.

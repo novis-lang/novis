@@ -211,9 +211,9 @@ impl<'a> Lowering<'a> {
         let core = nvs_types::core_symbol_of(&call.class, &call.method);
         let mark = self.temporaries_mark();
         // The left operand is judged against the right one, exactly as
-        // `Self::lower_binary` judges its first operand: a held one is staged
-        // while the right one runs, and is fresh from then on. `lb`/`rb` are
-        // `true` while the slot owns the operand.
+        // `Self::lower_binary` judges its first operand: one this frame owns is
+        // staged while the right one runs. `lb`/`rb` are `true` while the slot
+        // owns the operand.
         let (lv, lty) = self.lower_expr(lhs, None, env, cur);
         let l_owner = self.borrowed_operand(
             OperandSite::Ordering,
@@ -222,16 +222,15 @@ impl<'a> Lowering<'a> {
             Later::exprs(&[rhs]),
             *cur,
         );
-        let l_held = l_owner == OperandOwner::Held;
+        let lb = l_owner == OperandOwner::Slot;
         let slot = self.temporaries_mark();
-        if l_held {
+        if !lb {
             self.own_temporary(lv);
         }
         let (rv, rty) = self.lower_expr(rhs, None, env, cur);
-        if l_held {
+        if !lb {
             self.forget_temporary(slot);
         }
-        let lb = l_owner == OperandOwner::Slot;
         let rb = self.sole_operand_borrowed(rhs);
         assert!(
             matches!(lty, Ty::Object) && matches!(rty, Ty::Object),
@@ -1062,9 +1061,10 @@ impl<'a> Lowering<'a> {
         // The operand lowered first is judged by `Self::hold_borrowed` against
         // the second, which can replace the slot it was read from
         // (`rule:expressions/an-operand-keeps-its-value-while-later-operands-run`).
-        // A held operand is staged while the second one runs, so a throw there
-        // releases it, and from then on every arm below treats it as fresh.
-        // `lb`/`rb` are each side's answer: `true` while the slot owns it.
+        // An operand this frame owns, fresh or held, is staged while the second
+        // one runs, so a throw there releases it. From then on every arm below
+        // treats a held one as fresh. `lb`/`rb` are each side's answer: `true`
+        // while the slot owns it.
         let swapped = matches!(lhs.kind, ExprKind::Int(_)) && !matches!(rhs.kind, ExprKind::Int(_));
         let (first, second) = if swapped { (rhs, lhs) } else { (lhs, rhs) };
         let (fv, fty) = self.lower_expr(first, expected, env, cur);
@@ -1075,14 +1075,14 @@ impl<'a> Lowering<'a> {
             Later::exprs(&[second]),
             *cur,
         );
-        let held = first_owner == OperandOwner::Held;
         let first_borrowed = first_owner == OperandOwner::Slot;
+        let staged = fty.is_refcounted() && !first_borrowed;
         let slot = self.temporaries_mark();
-        if held {
+        if staged {
             self.own_temporary(fv);
         }
         let (sv, sty) = self.lower_expr(second, Some(fty), env, cur);
-        if held {
+        if staged {
             self.forget_temporary(slot);
         }
         let second_borrowed = self.sole_operand_borrowed(second);
@@ -1264,6 +1264,13 @@ impl<'a> Lowering<'a> {
                 Some(ExprInfo::SecretEquality)
             )
         {
+            // Both operands are only *read*, the same rule the `BinOp` table
+            // below applies to its own. Each is staged on its own, because only
+            // one side may alias a durable slot.
+            let mark = self.temporaries_mark();
+            for (borrowed, value, ty) in [(lb, lv, lty), (rb, rv, rty)] {
+                self.account_for_arg(value, ty, ArgOwnership::Borrowed, borrowed, *cur);
+            }
             let (equal, _) = self.emit_fallible(
                 *cur,
                 Ty::Bool,
@@ -1273,16 +1280,7 @@ impl<'a> Lowering<'a> {
                 },
                 env,
             );
-            // Every representation this arm admits is refcounted — `Ty::Str`,
-            // `Ty::Bytes` and `Ty::Tagged` alike — and both operands are only
-            // *read*, the same rule the `BinOp` table below applies to its
-            // own. Written per operand because only one side may alias a
-            // durable slot.
-            for (borrowed, value) in [(lb, lv), (rb, rv)] {
-                if !borrowed {
-                    self.emit_release(*cur, value);
-                }
-            }
+            self.release_temporaries_since(mark, *cur);
             if op == BinaryOp::Eq {
                 return (equal, Ty::Bool);
             }
@@ -1305,17 +1303,17 @@ impl<'a> Lowering<'a> {
         // Ownership stays on this side, which is the only one that knows
         // whether an operand aliases a slot. A comparison only *reads* its
         // operands, so a refcounted one no durable slot owns — the string
-        // literal in `$key == "bad"` is the shape this exists for — is
-        // released right after the comparison reads it, per operand rather
-        // than per pair: the two sides may hold two representations, which is
-        // what the rows above the `BinOp` are for.
+        // literal in `$key == "bad"` is the shape this exists for — is staged
+        // while the comparison runs and released right after it, per operand
+        // rather than per pair: the two sides may hold two representations,
+        // which is what the rows above the `BinOp` are for.
         if matches!(op, BinaryOp::Eq | BinaryOp::NotEq) {
-            let answer = self.emit_equality(op, (lv, lty), (rv, rty), whole.span, env, cur);
+            let mark = self.temporaries_mark();
             for (borrowed, value, ty) in [(lb, lv, lty), (rb, rv, rty)] {
-                if ty.is_refcounted() && !borrowed {
-                    self.emit_release(*cur, value);
-                }
+                self.account_for_arg(value, ty, ArgOwnership::Borrowed, borrowed, *cur);
             }
+            let answer = self.emit_equality(op, (lv, lty), (rv, rty), whole.span, env, cur);
+            self.release_temporaries_since(mark, *cur);
             return (answer, Ty::Bool);
         }
         // `rule:types/arithmetic`'s ordering rows, which are *not* its arithmetic ones:

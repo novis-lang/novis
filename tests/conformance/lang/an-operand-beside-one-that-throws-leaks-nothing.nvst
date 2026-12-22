@@ -1,0 +1,119 @@
+--TEST--
+A new value whose neighbour throws is freed on the throw edge: the left operand of an operator, a key, a field of an anonymous object, the subject of `is` and the operand of `clone`. A falsy left side of `?:` is freed too. So a hundred caught throws of each form stay under a 4M ceiling — `rule:expressions/an-operand-keeps-its-value-while-later-operands-run`, `rule:programs/memory-priority`
+--FILE--
+<?nvs
+final class Box implements Comparable {
+    public string $text = "";
+
+    public function compareTo(self $other): int {
+        return 0;
+    }
+
+    public function failClass(): class<Box> {
+        throw new LogicError('no');
+    }
+}
+
+final class Maker {
+    // A new string of 64 KiB.
+    public static function text(): string {
+        return Core\Str::repeat('w', 65536);
+    }
+
+    public static function mixedText(): mixed {
+        return Maker::text();
+    }
+
+    public static function box(): Box {
+        Box $box = new Box();
+        $box->text = Maker::text();
+        return $box;
+    }
+
+    public static function lines(string $text): Iterator<string> {
+        yield $text;
+    }
+
+    public static function generator(): mixed {
+        return Maker::lines(Maker::text());
+    }
+
+    // An array with no elements. It is falsy.
+    public static function none(string $text): array<string> {
+        return Core\Arr::filter([$text], fn(string $s): bool => $s == "q");
+    }
+
+    public static function failText(): string {
+        throw new LogicError('no');
+    }
+
+    public static function failMixed(): mixed {
+        throw new LogicError('no');
+    }
+
+    public static function failBox(): Box {
+        throw new LogicError('no');
+    }
+}
+
+final class Forms {
+    public static function run(int $form, Box $kept): void {
+        array<string> $row = [];
+        array<array<string>> $rows = [];
+        switch ($form) {
+            case 0: echo Maker::text() == Maker::failText(); break;
+            case 1: echo Maker::text() != Maker::failText(); break;
+            case 2: echo Maker::mixedText() == Maker::failMixed(); break;
+            case 3: echo Maker::mixedText() < Maker::failMixed(); break;
+            case 4: echo Maker::box() < Maker::failBox(); break;
+            case 5: $row = [Maker::text() => Maker::failText()]; break;
+            case 6: var $o = { a: Maker::text(), b: Maker::failText() }; echo $o->a; break;
+            case 7: $row[Maker::text()] = Maker::failText(); break;
+            case 8: $rows[Maker::text()][Maker::failText()] = "q"; break;
+            case 9: $row[Maker::text()] .= Maker::failText(); break;
+            case 10: echo Maker::box() is $kept->failClass(); break;
+            case 11: mixed $copy = clone Maker::generator(); break;
+            default: break;
+        }
+    }
+}
+
+// A hundred strings of 64 KiB is more than the ceiling, so a form that loses
+// its new value stops the run before its loop ends.
+Box $kept = new Box();
+for (int $form = 0; $form < 12; $form++) {
+    int $threw = 0;
+    for (int $round = 0; $round < 100; $round++) {
+        try {
+            Forms::run($form, $kept);
+        } catch (LogicError $e) {
+            $threw = $threw + 1;
+        }
+    }
+    echo $form, ": threw ", $threw, "\n";
+}
+
+// Each empty array is small, so this loop needs more rounds to pass the ceiling.
+int $used = 0;
+for (int $again = 0; $again < 50000; $again++) {
+    array<string> $rows = Maker::none("a") ?: ["b"];
+    $used = $used + (Core\Arr::count($rows) as int);
+}
+echo "used ", $used, "\n";
+--FILE nvs.toml--
+[limits]
+memory = "4M"
+--EXPECT--
+0: threw 100
+1: threw 100
+2: threw 100
+3: threw 100
+4: threw 100
+5: threw 100
+6: threw 100
+7: threw 100
+8: threw 100
+9: threw 100
+10: threw 100
+11: threw 100
+used 50000
