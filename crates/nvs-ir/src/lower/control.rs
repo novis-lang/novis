@@ -2747,53 +2747,44 @@ impl<'a> Lowering<'a> {
     /// call somewhere inside `e` re-points by handing it to an `inout $x`
     /// parameter.
     ///
-    /// Separate from the assignment scan because the two read different
-    /// things. An assignment says so in its own syntax; a by-reference
-    /// argument does not — the `&` lives on the *callee's* declaration, so
-    /// `Adder::bump($n)` is indistinguishable from a by-value call until the
-    /// resolved signature is consulted. That is what
-    /// `nvs_types::expr_table::ResolvedCall::inout` is recorded for, and
-    /// missing this scan leaves a loop body writing back into the value the
-    /// loop was *entered* with on every iteration — the exact failure
-    /// [`Self::rebound_local`]'s own doc comment describes for an array
-    /// element.
+    /// The call writes `inout` before such an argument
+    /// (`rule:statements/inout-is-written-at-the-call`), and `nvs_types` has
+    /// checked each mark against the signature. So the argument's own mark is
+    /// read, and never the signature's flag at the argument's place in the list:
+    /// a named argument stands at another place than its parameter. A holder
+    /// missed here leaves a loop body reading the value the loop was *entered*
+    /// with on every iteration, which the first write-back has freed.
     ///
     /// Node-local: it asks only about `e`'s *own* argument list, because
     /// [`Self::collect_reassigned_in_children`] is what descends. A nested
-    /// call (`Foo::a(Bar::b($n))`) is therefore still found — each call writes
-    /// its own staging back at its own site ([`Self::flush_ref_writebacks`]),
-    /// so both owe a header phi — but it is found once rather than once per
-    /// level.
+    /// call (`Foo::a(Bar::b(inout $n))`) is therefore still found — each call
+    /// writes its own staging back at its own site
+    /// ([`Self::flush_ref_writebacks`]), so both owe a header phi — but it is
+    /// found once rather than once per level.
     pub(crate) fn collect_inout_holders(
         &self,
         e: &Expr,
         seen: &mut FxHashSet<String>,
         out: &mut Vec<String>,
     ) {
-        let args = match &e.kind {
-            ExprKind::MethodCall { args, .. }
-            | ExprKind::StaticCall { args, .. }
-            | ExprKind::New { args, .. } => args,
-            _ => return,
-        };
-        let inout: &[bool] = match self.exprs.lookup(e.span) {
-            Some(ExprInfo::Call(call)) => &call.inout,
-            Some(ExprInfo::New {
-                ctor: Some(call), ..
-            }) => &call.inout,
-            _ => &[],
+        let (ExprKind::MethodCall { args, .. }
+        | ExprKind::StaticCall { args, .. }
+        | ExprKind::New { args, .. }) = &e.kind
+        else {
+            return;
         };
         let CallArgs::List(list) = args else {
             return;
         };
-        for (index, arg) in list.iter().enumerate() {
-            if inout.get(index).copied().unwrap_or(false)
+        for arg in list {
+            if arg.inout
                 && let Some(name) = self.rebound_local(&arg.value)
             {
                 self.carry_rebound(name, seen, out);
             }
         }
     }
+
     /// Adds `name` to a loop's carried set, and with it the subject of every
     /// open `foreach (… as inout $v)` loop that a write to `name` writes
     /// through to.

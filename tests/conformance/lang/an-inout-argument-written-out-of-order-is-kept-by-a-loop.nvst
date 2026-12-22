@@ -1,0 +1,52 @@
+--TEST--
+A loop keeps the new value of an `inout` argument when named arguments are written in another order than the parameters — `rule:statements/inout-is-written-at-the-call`
+--FILE--
+<?nvs
+final class Lists {
+    public int $size = 0;
+
+    public function constructor(uint $by, inout array<string> $rows) {
+        $rows[] = Core\Str::repeat("c", $by);
+        $this->size = Core\Arr::count($rows) as int;
+    }
+
+    public static function add(uint $by, inout array<string> $rows): int {
+        $rows[] = Core\Str::repeat("a", $by);
+        return Core\Arr::count($rows) as int;
+    }
+
+    public function extend(uint $by, inout string $text): int {
+        $text = $text . Core\Str::repeat("m", $by);
+        return Core\Str::length($text) as int;
+    }
+}
+
+array<string> $rows = [Core\Str::repeat("s", 3)];
+string $text = Core\Str::repeat("t", 2);
+for (int $i = 0; $i < 3; $i++) {
+    echo Lists::add(inout rows: $rows, by: 2), " ";
+}
+echo Core\Json::encode($rows), "\n";
+
+int $round = 0;
+while ($round < 3) {
+    Lists $lists = new Lists(inout rows: $rows, by: 1);
+    echo $lists->size, " ", $lists->extend(inout text: $text, by: 1), " ";
+    $round++;
+}
+echo Core\Json::encode($rows), " ", $text, "\n";
+
+for (uint $by = 1; $by < 3; $by++) {
+    try {
+        Lists::add(inout rows: $rows, by: $by);
+        if ($by == 2) {
+            throw new RuntimeError("stop");
+        }
+    } catch (RuntimeError) {
+        echo Core\Json::encode($rows), "\n";
+    }
+}
+--EXPECT--
+2 3 4 ["sss","aa","aa","aa"]
+5 3 6 4 7 5 ["sss","aa","aa","aa","c","c","c"] ttmmm
+["sss","aa","aa","aa","c","c","c","a","aa"]
