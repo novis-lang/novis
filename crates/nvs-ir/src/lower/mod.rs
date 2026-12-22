@@ -3809,6 +3809,12 @@ struct StagedRef {
     /// `nvs_types`' `check_inout_arg` has already proven is exactly the
     /// holder's own.
     ty: Ty,
+    /// The property's object, where this frame has a reference of its own to
+    /// it until the copy-back: one that nothing else owns, or a borrow the
+    /// callee or an earlier copy-back can free. `None` for a local and for
+    /// `$this`. **What it spends:** one retain and one release per borrowed
+    /// object of an `inout` property.
+    held: Option<ValueId>,
 }
 
 /// The storage a by-reference argument names, resolved at staging time rather
@@ -5003,8 +5009,10 @@ impl<'a> Lowering<'a> {
         let refs = self
             .pending_refs
             .iter()
-            .filter(|staged| staged.ty.is_refcounted())
-            .count();
+            .map(|staged| {
+                2 * usize::from(staged.ty.is_refcounted()) + usize::from(staged.held.is_some())
+            })
+            .sum::<usize>();
         // With no handler in reach, this block also releases every local, so its room
         // counts them too, and `release_all_locals` finds the room already there.
         let caught = self.try_stack.iter().any(|frame| frame.handler.is_some());
@@ -5014,7 +5022,7 @@ impl<'a> Lowering<'a> {
         };
         self.blocks[b.index() as usize]
             .insts
-            .reserve(self.owned_temporaries.len() + 2 * refs + locals);
+            .reserve(self.owned_temporaries.len() + refs + locals);
         for at in 0..self.owned_temporaries.len() {
             let (v, _) = self.owned_temporaries[at];
             self.emit_release(b, v);
@@ -5028,6 +5036,11 @@ impl<'a> Lowering<'a> {
         for (slot, ty) in staged {
             let (v, _) = self.emit(b, ty, InstKind::RefLoad { slot });
             self.emit_release(b, v);
+        }
+        for at in 0..self.pending_refs.len() {
+            if let Some(object) = self.pending_refs[at].held {
+                self.emit_release(b, object);
+            }
         }
         // The innermost frame that actually has a handler — not simply the
         // innermost frame. See [`TryFrame::handler`] for the one shape that
@@ -5848,11 +5861,33 @@ impl<'a> Lowering<'a> {
     /// statement. See [`Self::pending_refs`] for why `mark` is what keeps a
     /// nested call from flushing its caller's staging, and [`Ty::Ref`] for the
     /// whole representation.
-    pub(crate) fn flush_ref_writebacks(&mut self, mark: usize, env: &mut Env, cur: &mut BlockId) {
-        for staged in self.pending_refs.split_off(mark) {
+    ///
+    /// A copy-back into a revoked object throws. The entries after it are
+    /// still staged then, and `result`, the call's own value, and the entry's
+    /// object are this frame's temporaries, so the landing block releases all
+    /// of them.
+    pub(crate) fn flush_ref_writebacks(
+        &mut self,
+        mark: usize,
+        (result, result_ty): (ValueId, Ty),
+        env: &mut Env,
+        cur: &mut BlockId,
+    ) {
+        let temporaries = self.temporaries_mark();
+        if result_ty.is_refcounted() {
+            self.own_temporary(result);
+        }
+        while self.pending_refs.len() > mark {
+            let staged = self.pending_refs.remove(mark);
+            let object = self.temporaries_mark();
+            if let Some(held) = staged.held {
+                self.own_temporary(held);
+            }
             let (v, _) = self.emit(*cur, staged.ty, InstKind::RefLoad { slot: staged.slot });
             self.write_back_holder(&staged.holder, v, staged.ty, env, cur);
+            self.release_temporaries_since(object, *cur);
         }
+        self.forget_temporaries_since(temporaries);
     }
     /// One branch per class of a union for an access that touches no local:
     /// the read and the copy-back of an `inout` property argument. `arms` is
@@ -7217,12 +7252,6 @@ impl<'a> Stored<'a> {
             Stored::Value(..) => &[],
         }
     }
-}
-
-/// Whether a property record reads through a `get` hook, which makes the read
-/// a call and its result a fresh producer.
-pub(crate) fn is_get_hook(record: &ExprInfo) -> bool {
-    matches!(record, ExprInfo::HookedProperty { get: Some(_), .. })
 }
 
 pub(crate) fn is_aliasing_read(kind: &ExprKind) -> bool {

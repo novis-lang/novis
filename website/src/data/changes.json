@@ -7,6 +7,31 @@
       "features": [
         "PropertyObserver",
         "lang:classes/propertyobserver",
+        "lang:classes/lateinit",
+        "lang:types/parameters"
+      ],
+      "text": "A value you read from a property now stays usable when `onPropertyGet` or `initProperty` replaces a property during the same expression. The object of an `inout` property also stays usable when the called function replaces it. Before, the program used memory that was already freed, and could stop or read other data."
+    },
+    {
+      "kind": "fixed",
+      "security": true,
+      "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:N/VI:N/VA:H/SC:N/SI:N/SA:N",
+      "features": [
+        "PropertyGuard",
+        "lang:classes/property-hooks",
+        "lang:classes/propertyguard",
+        "lang:classes/revocable-objects",
+        "lang:expressions/arrays-in-expressions"
+      ],
+      "text": "A write to a property or an array element that throws an error no longer leaks memory. In `$a->b->c += 1`, a `get` hook of `$b` now runs once. Before, a server that ran such code for many requests could use all its memory."
+    },
+    {
+      "kind": "fixed",
+      "security": true,
+      "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:H/VI:H/VA:H/SC:N/SI:N/SA:N",
+      "features": [
+        "PropertyObserver",
+        "lang:classes/propertyobserver",
         "lang:classes/property-hooks",
         "lang:classes/methods-self-static-and-parent"
       ],

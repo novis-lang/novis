@@ -1,0 +1,170 @@
+--TEST--
+A write to a property or an element that throws frees the new object, the new key and the new value it was given. This applies to a revoked object, a `set` hook, a `PropertyGuard`, an observer, a full array, an assignment used as a value, and an `inout` property. So a hundred rounds of each form stay under a 4M ceiling — `rule:classes/property-observer-pipeline`, `rule:classes/revocable-objects`, `rule:programs/memory-priority`
+--FILE--
+<?nvs
+// covers: PropertyGuard
+final class Part implements Revocable {
+    public string $text = "";
+    public string $plain = "";
+    public array<string> $rows = [];
+
+    public string $hooked {
+        set(string $v) { $this->hooked = $v; }
+    }
+
+    public function constructor() {
+        $this->hooked = "";
+        $this->text = Maker::text();
+    }
+}
+
+final class Refuses {
+    public string $hooked {
+        set(string $v) { if ($v != "") { throw new LogicError('no'); } $this->hooked = $v; }
+    }
+
+    public function constructor() {
+        $this->hooked = "";
+    }
+}
+
+final class Watched implements PropertyObserver {
+    public string $text = "";
+
+    public function onPropertyGet(string $name, mixed $value): void {}
+
+    public function onPropertySet(string $name, mixed $value): void {
+        throw new LogicError($name);
+    }
+}
+
+final class Guarded implements PropertyGuard {
+    public array<string> $rows = [];
+
+    public function beforePropertySet(string $name, mixed $value, array<string> $keys): void {
+        throw new LogicError($name);
+    }
+
+    public function beforePropertyUnset(string $name, array<string> $keys): void {}
+}
+
+// The guard allows the write, and revokes the object.
+final class Revokes implements PropertyGuard, Revocable {
+    public array<string> $rows = [];
+
+    public function beforePropertySet(string $name, mixed $value, array<string> $keys): void {
+        $this->revoke();
+    }
+
+    public function beforePropertyUnset(string $name, array<string> $keys): void {}
+}
+
+final class Maker {
+    // A new string of 64 KiB.
+    public static function text(): string {
+        return Core\Str::repeat('w', 65536);
+    }
+
+    public static function part(): Part {
+        return new Part();
+    }
+
+    public static function revoked(): Part {
+        Part $part = new Part();
+        $part->revoke();
+        return $part;
+    }
+
+    // An append to this array throws, because it has no next key.
+    public static function full(): array<string> {
+        return ["9223372036854775807" => "a"];
+    }
+
+    public static function one(inout string $a): void {
+        $a = Maker::text();
+    }
+
+    public static function two(Part $part, inout string $a, inout string $b): string {
+        $a = Maker::text();
+        $b = Maker::text();
+        $part->revoke();
+        return Maker::text();
+    }
+}
+
+final class Forms {
+    public static function run(int $form): void {
+        array<string> $full = Maker::full();
+        array<string> $rows = [];
+        string $other = "";
+        switch ($form) {
+            case 0: Maker::part()->hooked = Maker::text(); break;
+            case 1: Maker::revoked()->hooked = Maker::text(); break;
+            case 2: string $a = ((new Refuses())->hooked = Maker::text()); break;
+            case 3: string $b = ((new Watched())->text = Maker::text()); break;
+            case 4: string $c = ($full[] = Maker::text()); break;
+            case 5:
+                array<array<string>> $nested = ["k" => $full];
+                string $d = ($nested["k"][] = Maker::text());
+                break;
+            case 6:
+                Guarded $guarded = new Guarded();
+                $guarded->rows[Maker::text()] = "literal";
+                break;
+            case 7:
+                Revokes $revokes = new Revokes();
+                $revokes->rows[Maker::text()] = Maker::text();
+                break;
+            case 8:
+                Part $gone = Maker::revoked();
+                $gone->rows[Maker::text()] = "literal";
+                break;
+            case 9:
+                Part $read = Maker::revoked();
+                $rows[Maker::text()] = $read->plain;
+                break;
+            case 10: $rows[Maker::text()] = $rows["absent"]; break;
+            case 11: Maker::one(inout Maker::part()->text); break;
+            case 12: Maker::one(inout Maker::revoked()->text); break;
+            case 13:
+                Part $first = Maker::part();
+                string $e = Maker::two($first, inout $first->text, inout $other);
+                break;
+            default:
+                Part $last = Maker::part();
+                string $f = Maker::two($last, inout $other, inout $last->text);
+                break;
+        }
+    }
+}
+
+for (int $form = 0; $form < 15; $form++) {
+    int $threw = 0;
+    for (int $round = 0; $round < 100; $round++) {
+        try {
+            Forms::run($form);
+        } catch (Throwable $e) {
+            $threw = $threw + 1;
+        }
+    }
+    echo $form, ": threw ", $threw, "\n";
+}
+--FILE nvs.toml--
+[limits]
+memory = "4M"
+--EXPECT--
+0: threw 0
+1: threw 100
+2: threw 100
+3: threw 100
+4: threw 100
+5: threw 100
+6: threw 100
+7: threw 100
+8: threw 100
+9: threw 100
+10: threw 100
+11: threw 0
+12: threw 100
+13: threw 100
+14: threw 100

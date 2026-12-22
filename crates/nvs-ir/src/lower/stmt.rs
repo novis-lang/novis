@@ -1054,16 +1054,17 @@ impl<'a> Lowering<'a> {
         // store below reports the whole array once (`Self::silenced_gets`).
         let silenced = self.silence_root_get(target);
         let (old, old_ty) = self.lower_expr(target, None, env, cur);
-        self.silenced_gets.truncate(silenced);
         self.reading_guarded_target = outer;
-        // A read through a `get` hook is a fresh producer, and the staged
-        // entry below is a borrow, so this frame owns the value and releases
-        // it with the other temporaries. A `??=` that keeps the old value
-        // gives it to its caller, so that one is left alone.
+        // A read through a `get` hook or past an observer is a fresh producer,
+        // and the staged entry below is a borrow, so this frame owns the value
+        // and releases it with the other temporaries. A value position takes
+        // its own reference to a kept one (`Self::close_kept_value`). Judged
+        // while the root is still silenced, as it was read.
         let kept_old = op == BinaryOp::Coalesce && !defaults;
-        if !kept_old && old_ty.is_refcounted() && !self.sole_operand_borrowed(target) {
+        if old_ty.is_refcounted() && !self.sole_operand_borrowed(target) {
             self.own_temporary(old);
         }
+        self.silenced_gets.truncate(silenced);
         self.stage(target.span, old, old_ty);
         let kept = kept_old
             .then(|| self.open_kept_value(old, old_ty, target.span, env, cur))
@@ -1327,7 +1328,15 @@ impl<'a> Lowering<'a> {
     fn stage_target_address(&mut self, target: &Expr, env: &mut Env, cur: &mut BlockId) {
         match &target.kind {
             ExprKind::PropertyAccess { object, .. } => {
-                self.stage_address_of(&object.expr(), env, cur)
+                let object = object.expr();
+                self.stage_address_of(&object, env, cur);
+                // A receiver that a `get` hook, an observed read or an erased
+                // read gives is this frame's own, so it is read once and
+                // staged. A later level would otherwise read it again, and
+                // nothing would release either one.
+                if !self.sole_operand_borrowed(&object) {
+                    self.stage_value_of(&object, env, cur);
+                }
             }
             ExprKind::Index { base, index } => {
                 self.stage_address_of(base, env, cur);
@@ -1875,12 +1884,15 @@ impl<'a> Lowering<'a> {
                     // `Lowering::untag_receiver`, which the read side reaches
                     // through `open_nullsafe`.
                     let (object_v, receiver_ty) = self.untag_receiver(object_v, receiver_ty, *cur);
-                    // The hook takes over the receiver's reference, so one
-                    // retained here belongs to this frame until the hook is
-                    // called, and a throw before that releases it.
+                    // The hook takes over the receiver's reference. A fresh
+                    // receiver has one, and a borrowed one takes it here. It
+                    // belongs to this frame until the hook is called, and a
+                    // throw before that releases it.
                     let receiver_mark = self.temporaries_mark();
-                    if receiver_ty.is_refcounted() && self.sole_operand_borrowed(&object.expr()) {
-                        self.emit_retain(*cur, object_v);
+                    if receiver_ty.is_refcounted() {
+                        if self.sole_operand_borrowed(&object.expr()) {
+                            self.emit_retain(*cur, object_v);
+                        }
                         self.own_temporary(object_v);
                     }
                     // `rule:classes/revocable-objects`: checked once the
@@ -1939,6 +1951,15 @@ impl<'a> Lowering<'a> {
                         );
                     }
                     self.forget_temporaries_since(receiver_mark);
+                    // The second reference, which a value position takes. It is
+                    // taken before the call, because the hook takes over the
+                    // first one, and is this frame's until the write is done:
+                    // a throw out of the hook or the observer releases it.
+                    if field_ty.is_refcounted() && extra_owner {
+                        self.emit_retain(*cur, v);
+                        self.own_temporary(v);
+                    }
+                    let hook_mark = self.temporaries_mark();
                     // The hook takes over the receiver's reference, and it may
                     // be the last one, so a step after the hook needs its own.
                     let after_hook = observer.is_some() || change.is_some();
@@ -1965,12 +1986,6 @@ impl<'a> Lowering<'a> {
                         before
                     });
                     if field_ty.is_refcounted() && aliasing {
-                        self.emit_retain(*cur, v);
-                    }
-                    // Before the call, not after it: the argument convention
-                    // transfers this reference to the hook, so once the call
-                    // has run there is no value here left to retain.
-                    if field_ty.is_refcounted() && extra_owner {
                         self.emit_retain(*cur, v);
                     }
                     self.emit_fallible(
@@ -2032,7 +2047,8 @@ impl<'a> Lowering<'a> {
                             cur,
                         );
                     }
-                    self.release_temporaries_since(receiver_mark, *cur);
+                    self.release_temporaries_since(hook_mark, *cur);
+                    self.forget_temporaries_since(receiver_mark);
                     // The plain write takes the value as the hook call would,
                     // and releases the receiver reference the hook would have
                     // taken over. The slot had no value, so nothing old is
@@ -2157,8 +2173,12 @@ impl<'a> Lowering<'a> {
                     if field_ty.is_refcounted() && aliasing {
                         self.emit_retain(*cur, v);
                     }
+                    // The second reference, which a value position takes, is this
+                    // frame's until the observers have run.
+                    let extra_mark = self.temporaries_mark();
                     if field_ty.is_refcounted() && extra_owner {
                         self.emit_retain(*cur, v);
+                        self.own_temporary(v);
                     }
                     let old_v = field_ty.is_refcounted().then(|| {
                         self.emit(
@@ -2197,6 +2217,7 @@ impl<'a> Lowering<'a> {
                             self.close_unless_plain(open, env, cur);
                         }
                     }
+                    self.forget_temporaries_since(extra_mark);
                     if fresh_receiver {
                         self.forget_temporaries_since(receiver_mark);
                         self.emit_release(*cur, object_v);
@@ -2387,12 +2408,11 @@ impl<'a> Lowering<'a> {
                     guard_keys.push(None);
                 }
                 let (v, vty, aliasing) = self.lower_stored(stored, Some(elem_ty), env, cur);
-                // A fresh value is this frame's while the array is read, so a
-                // read that throws releases it.
+                // A fresh key and a fresh value are this frame's while the array
+                // is read, so a read that throws releases them.
                 let value_mark = self.temporaries_mark();
-                if vty.is_refcounted() && !aliasing {
-                    self.own_temporary(v);
-                }
+                self.own_fresh(inner_keys.iter().chain([&outer_key]).flatten());
+                self.own_fresh([&(v, vty, aliasing)]);
                 let silenced = self.silence_root_get(target);
                 let (root_v, _) = self.lower_expr(root, None, env, cur);
                 self.silenced_gets.truncate(silenced);
@@ -2415,10 +2435,10 @@ impl<'a> Lowering<'a> {
                     for (key_v, _, key_aliasing) in keys.flatten() {
                         if *key_aliasing {
                             self.emit_retain(*cur, *key_v);
-                            self.own_temporary(*key_v);
                             *key_aliasing = false;
                         }
                     }
+                    self.own_fresh(inner_keys.iter().chain([&outer_key]).flatten());
                 }
                 // `PropertyGuard` runs before any row is touched, with the
                 // new element and its key path.
@@ -2431,10 +2451,12 @@ impl<'a> Lowering<'a> {
                     cur,
                 );
                 // The store writes the array the property has once the guard
-                // has run, so the root is read again. The held reference is
+                // has run, so the root is read again. The guard may have revoked
+                // the object, so a fresh value is staged for that read too. The held reference is
                 // released after that read, so an unchanged array is not
                 // shared when `ArraySet` writes it and is not copied.
                 let root_v = if guarded {
+                    self.own_fresh([&(v, elem_ty, aliasing)]);
                     let silenced = self.silence_root_get(target);
                     let (current, _) = self.lower_expr(root, None, env, cur);
                     self.silenced_gets.truncate(silenced);
@@ -2468,9 +2490,13 @@ impl<'a> Lowering<'a> {
                                 env,
                                 cur,
                             );
+                            let mark = self.temporaries_mark();
+                            self.own_fresh(&keys);
+                            self.own_fresh([&(v, elem_ty, aliasing)]);
                             let silenced = self.silence_root_get(target);
                             (root_v, _) = self.lower_expr(root, None, env, cur);
                             self.silenced_gets.truncate(silenced);
+                            self.forget_temporaries_since(mark);
                             answer
                         }
                         // An append adds a key, so it is always a change.
@@ -2480,8 +2506,14 @@ impl<'a> Lowering<'a> {
                 if elem_ty.is_refcounted() && aliasing {
                     self.emit_retain(*cur, v);
                 }
-                if elem_ty.is_refcounted() && extra_owner {
+                // The second reference, which a value position takes, is this
+                // frame's until the write is done: a refused append, a failed
+                // nested write and a throw out of an observer release it.
+                let extra = self.temporaries_mark();
+                let extra_owner = elem_ty.is_refcounted() && extra_owner;
+                if extra_owner {
                     self.emit_retain(*cur, v);
+                    self.own_temporary(v);
                 }
                 // A write into a plain slot: the array is the slot's, so the
                 // write takes a reference of its own, and the ownership pass
@@ -2525,6 +2557,9 @@ impl<'a> Lowering<'a> {
                     )
                 };
                 self.write_back_array(root, written, retained, changed, env, cur);
+                if extra_owner {
+                    self.forget_temporary(extra);
+                }
                 self.unstage_to(addresses);
                 self.release_temporaries_since(temporaries, *cur);
                 (v, elem_ty)
@@ -2926,6 +2961,17 @@ impl<'a> Lowering<'a> {
             return None;
         };
         Some((object.expr(), name, calls))
+    }
+
+    /// Stages each fresh refcounted value of `parts`, a store's keys or its
+    /// value with their representations and `aliasing` answers, while a step
+    /// that can throw runs before the store takes them over.
+    fn own_fresh<'p>(&mut self, parts: impl IntoIterator<Item = &'p (ValueId, Ty, bool)>) {
+        for (v, ty, aliasing) in parts {
+            if ty.is_refcounted() && !aliasing {
+                self.own_temporary(*v);
+            }
+        }
     }
 
     /// Takes this frame's own reference to a borrowed value a store is about

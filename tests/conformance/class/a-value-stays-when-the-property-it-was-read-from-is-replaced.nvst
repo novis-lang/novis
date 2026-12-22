@@ -1,0 +1,164 @@
+--TEST--
+A value read from a property stays usable when `onPropertyGet`, `initProperty` or the callee of an `inout` argument replaces that property. This applies to the value itself, to an object read on the way to another property, and to the object an `inout` property is written back to — `rule:classes/property-observer-pipeline`, `rule:classes/late-init-initializes-on-the-first-read`, `rule:expressions/an-operand-keeps-its-value-while-later-operands-run`
+--FILE--
+<?nvs
+// covers: PropertyObserver
+final class Leaf {
+    public string $text = "leaf";
+    public int $count = 1;
+    public array<string> $rows = ["k" => "row"];
+}
+
+// Each read of a property replaces the property.
+final class Replaces implements PropertyObserver {
+    public string $text = "";
+    public array<string> $rows = [];
+    public Leaf $leaf;
+    public array<Leaf> $leaves = [];
+    public static int $reads = 0;
+
+    public function constructor() {
+        $this->text = Maker::text("t");
+        $this->rows = ["k" => Maker::text("r")];
+        $this->leaf = Maker::leaf();
+        $this->leaves = [Maker::leaf()];
+    }
+
+    public function text(): string {
+        return $this->text;
+    }
+
+    public function onPropertyGet(string $name, mixed $value): void {
+        Replaces::$reads = Replaces::$reads + 1;
+        switch ($name) {
+            case "text": $this->text = Maker::text("x"); break;
+            case "rows": $this->rows = ["k" => Maker::text("x")]; break;
+            case "leaf": $this->leaf = new Leaf(); break;
+            default: $this->leaves = []; break;
+        }
+    }
+
+    public function onPropertySet(string $name, mixed $value): void {}
+}
+
+final class Plain {
+    public string $text = "plain";
+}
+
+final class Late implements LateInit {
+    public static string $kept = "";
+    public lateinit string $text;
+
+    public function initProperty(string $name): void {
+        Late::$kept = "";
+        $this->text = Maker::text("i");
+    }
+}
+
+final class Box {
+    public Leaf $leaf;
+
+    public function constructor() {
+        $this->leaf = Maker::leaf();
+    }
+}
+
+final class Maker {
+    public static function text(string $c): string {
+        return Core\Str::repeat($c, 6);
+    }
+
+    public static function leaf(): Leaf {
+        Leaf $leaf = new Leaf();
+        $leaf->text = Maker::text("l");
+        return $leaf;
+    }
+
+    public static function swapLeaf(inout string $text, Box $box): void {
+        $box->leaf = new Leaf();
+        $text = Maker::text("s");
+    }
+
+    public static function swapLocal(inout Leaf $leaf, inout string $text): void {
+        $leaf = new Leaf();
+        $text = Maker::text("s");
+    }
+}
+
+final class Forms {
+    public static function run(int $form): string {
+        Replaces $r = new Replaces();
+        switch ($form) {
+            case 0: return $r->text . Maker::text("-");
+            case 1: return $r->text() . Maker::text("-");
+            case 2:
+                Replaces|Plain $u = $r;
+                return $u->text . Maker::text("-");
+            case 3: return $r->rows["k"] . Maker::text("-");
+            case 4: return (new Replaces())->rows["k"] . Maker::text("-");
+            case 5:
+                string $all = "";
+                foreach ($r->rows as string $k => string $row) {
+                    $all .= $k . $row;
+                }
+                return $all;
+            case 6: return $r->leaf->text . Maker::text("-");
+            case 7:
+                $r->text .= Maker::text("-");
+                return $r->text;
+            case 8:
+                $r->leaf->text .= Maker::text("-");
+                return "written";
+            case 9:
+                $r->leaf->rows["k"] = Maker::text("-");
+                return "written";
+            case 10:
+                unset($r->leaf->rows["k"]);
+                return "written";
+            case 11:
+                $r->leaves["0"]->count++;
+                return "written";
+            case 12:
+                Late::$kept = Maker::text("k");
+                Late $late = new Late();
+                return Late::$kept . $late->text;
+            case 13:
+                Box $box = new Box();
+                Maker::swapLeaf(inout $box->leaf->text, $box);
+                return $box->leaf->text;
+            default:
+                Leaf $leaf = Maker::leaf();
+                Maker::swapLocal(inout $leaf, inout $leaf->text);
+                return $leaf->text;
+        }
+    }
+}
+
+for (int $form = 0; $form < 15; $form++) {
+    int $before = Replaces::$reads;
+    string $first = Forms::run($form);
+    int $reads = Replaces::$reads - $before;
+    int $same = 0;
+    for (int $round = 0; $round < 100; $round++) {
+        if (Forms::run($form) == $first) {
+            $same++;
+        }
+    }
+    echo $form, ": ", $first, " ", $same, " reads ", $reads, "\n";
+}
+--EXPECT--
+0: tttttt------ 100 reads 1
+1: tttttt------ 100 reads 1
+2: tttttt------ 100 reads 1
+3: rrrrrr------ 100 reads 1
+4: rrrrrr------ 100 reads 1
+5: krrrrrr 100 reads 1
+6: llllll------ 100 reads 1
+7: tttttt------ 100 reads 2
+8: written 100 reads 1
+9: written 100 reads 1
+10: written 100 reads 1
+11: written 100 reads 1
+12: kkkkkkiiiiii 100 reads 0
+13: leaf 100 reads 0
+14: leaf 100 reads 0

@@ -234,6 +234,10 @@ impl Lowering<'_> {
     /// it retains the element and releases the base, exactly as it does for a
     /// fresh base ([`Lowering::index_base_held`]).
     ///
+    /// A read that reports to `onPropertyGet` is the fourth: the observer can
+    /// replace the property, so the read takes a reference of its own before
+    /// the observer runs ([`Self::owned_property_read`]).
+    ///
     /// Private to this module, so no consumer judges a read without naming
     /// what follows it: [`Self::sole_operand_borrowed`] is the read with
     /// nothing lowered after it, and [`Self::borrowed_operand`] and
@@ -274,17 +278,10 @@ impl Lowering<'_> {
         if !super::is_aliasing_read(&e.kind) {
             return false;
         }
-        if matches!(
-            self.exprs.lookup(e.span),
-            Some(nvs_types::expr_table::ExprInfo::HookedProperty { get: Some(_), .. })
-        ) {
-            return false;
-        }
-        // A read through a union where one class has a `get` hook is a fresh
-        // producer on every arm (`Self::lower_union_member`).
-        if let Some(nvs_types::expr_table::ExprInfo::UnionMember { arms }) =
-            self.exprs.lookup(e.span)
-            && arms.iter().any(|(_, arm)| super::is_get_hook(arm))
+        if self
+            .exprs
+            .lookup(e.span)
+            .is_some_and(|record| self.owned_property_read(record, e.span))
         {
             return false;
         }
@@ -309,6 +306,31 @@ impl Lowering<'_> {
                         .is_none_or(|key| !self.index_base_held(base, key))
             }
             _ => true,
+        }
+    }
+
+    /// Whether the property read at `span`, recorded as `record`, gives a
+    /// reference its consumer owns: a `get` hook's result, or a value whose
+    /// read reports to `onPropertyGet`. A union's read is one on every arm
+    /// where it is one on any ([`Lowering::lower_union_member`]).
+    ///
+    /// A silenced read ([`Lowering::silenced_gets`]) reports nothing, so it is
+    /// asked about while it is still silenced, as the read was lowered.
+    pub(crate) fn owned_property_read(
+        &self,
+        record: &nvs_types::expr_table::ExprInfo,
+        span: nvs_diagnostics::Span,
+    ) -> bool {
+        use nvs_types::expr_table::ExprInfo;
+        match record {
+            ExprInfo::HookedProperty { get: Some(_), .. } => true,
+            ExprInfo::HookedProperty { observer, .. } | ExprInfo::Property { observer, .. } => {
+                observer.is_some() && !self.silenced_gets.contains(&span)
+            }
+            ExprInfo::UnionMember { arms } => arms
+                .iter()
+                .any(|(_, arm)| self.owned_property_read(arm, span)),
+            _ => false,
         }
     }
 
@@ -484,7 +506,7 @@ impl Lowering<'_> {
     /// Its answer is `true`, so the store still retains the reference the array
     /// keeps.
     ///
-    /// A fresh key is held only where `later` runs code that can throw. A
+    /// A fresh key is held only where `later` can throw ([`Self::can_throw`]). A
     /// string literal is not: it has no reference to lose.
     ///
     /// **What it spends:** one retain and one release for a fresh key beside a
@@ -504,7 +526,7 @@ impl Lowering<'_> {
             !self.hold_borrowed(OperandSite::StoreKey, e, v, later, cur)
         } else {
             !matches!(e.unparenthesized().kind, ExprKind::Str(_))
-                && later.iter().any(|x| !self.is_inert(x))
+                && later.iter().any(|x| self.can_throw(x))
         };
         if held {
             self.own_temporary(v);
@@ -646,13 +668,52 @@ impl Lowering<'_> {
         out.iter().any(|n| n == name)
     }
 
+    /// Whether `test` holds for the declaring class and the name of the
+    /// property `x` reads, or for one class of the union it reads through.
+    fn any_property_record(&self, x: &Expr, test: &dyn Fn(&str, &str) -> bool) -> bool {
+        use nvs_types::expr_table::ExprInfo;
+        let of = |record: &ExprInfo| match record {
+            ExprInfo::Property { class, name, .. }
+            | ExprInfo::HookedProperty { class, name, .. } => test(&class.shared(), name),
+            _ => false,
+        };
+        match self.exprs.lookup(x.span) {
+            Some(ExprInfo::UnionMember { arms }) => arms.iter().any(|(_, arm)| of(arm)),
+            Some(record) => of(record),
+            None => false,
+        }
+    }
+
+    /// Whether lowering `x` can throw. That is every expression that is not
+    /// inert ([`Self::is_inert`]), and of the inert ones an element read, whose
+    /// key may be absent, and a property read through an object that may be
+    /// revoked (`rule:classes/revocable-objects`).
+    fn can_throw(&self, x: &Expr) -> bool {
+        if self.staged(x.span).is_some() {
+            return false;
+        }
+        match &x.kind {
+            ExprKind::Paren(inner) => self.can_throw(inner),
+            ExprKind::Index { .. } => true,
+            ExprKind::PropertyAccess { object, .. } => {
+                !self.is_inert(x)
+                    || self.can_throw(&object.expr())
+                    || self.any_property_record(x, &|class, _| {
+                        self.exprs.may_be_revocable_class(class)
+                    })
+            }
+            _ => !self.is_inert(x),
+        }
+    }
+
     /// Whether lowering `x` can run no program code and write no storage, so
     /// that no borrowed read before it can be freed while it runs.
     ///
     /// A staged expression, a literal, a local, and a plain read of a property, a static property
     /// or an element whose base and key are themselves inert. A property with
-    /// a `get` hook is a call, which [`Self::aliasing_read`] already tells
-    /// apart. Every other kind is listed with the answer `false`, and the
+    /// a `get` hook or an observer runs a call, which [`Self::aliasing_read`]
+    /// already tells apart, and a slot with no value yet runs `initProperty`
+    /// (`rule:classes/late-init-initializes-on-the-first-read`). Every other kind is listed with the answer `false`, and the
     /// last arm is the `#[non_exhaustive]` tax: a kind added to `nvs-syntax`
     /// is judged able to run code until somebody lists it here.
     pub(crate) fn is_inert(&self, x: &Expr) -> bool {
@@ -671,7 +732,11 @@ impl Lowering<'_> {
             | ExprKind::Variable(_) => true,
             ExprKind::Paren(inner) => self.is_inert(inner),
             ExprKind::PropertyAccess { object, .. } => {
-                self.aliasing_read(x) && self.is_inert(&object.expr())
+                self.aliasing_read(x)
+                    && self.is_inert(&object.expr())
+                    && !self.any_property_record(x, &|class, name| {
+                        self.exprs.read_may_find_unset(class, name)
+                    })
             }
             ExprKind::StaticPropertyAccess { .. } => self.aliasing_read(x),
             ExprKind::Index {

@@ -4097,7 +4097,7 @@ impl<'a> Lowering<'a> {
         // instruction that evaluated them.
         self.forget_transferred_since(mark);
         let built = self.emit_fallible(*cur, Ty::Object, kind, env);
-        self.flush_ref_writebacks(staged_refs, env, cur);
+        self.flush_ref_writebacks(staged_refs, built, env, cur);
         built
     }
 
@@ -4179,7 +4179,7 @@ impl<'a> Lowering<'a> {
             },
             env,
         );
-        self.flush_ref_writebacks(staged_refs, env, cur);
+        self.flush_ref_writebacks(staged_refs, built, env, cur);
         built
     }
 
@@ -5100,8 +5100,8 @@ impl<'a> Lowering<'a> {
         // body keeps its statement probe. A call is a fresh producer, so no
         // consumer retains its result: where the receiver is durable the slot
         // read borrows, and it takes the reference the body's `return` would
-        // have taken. A receiver that is itself a temporary already makes the
-        // read its own (`Self::lower_class_property_read`).
+        // have taken. A receiver that is itself a temporary, and an observer,
+        // already make the read its own (`Self::lower_class_property_read`).
         if cheaper_forms_on()
             && self.debug.is_none()
             && !self.exprs.makes_classes_at_run_time()
@@ -5115,7 +5115,7 @@ impl<'a> Lowering<'a> {
                 observer: read.observer.clone(),
                 narrowed: None,
             };
-            let borrowed = self.sole_operand_borrowed(object);
+            let borrowed = read.observer.is_none() && self.sole_operand_borrowed(object);
             let (v, ty) =
                 self.lower_class_property_read(object, nullsafe, facts, expr.span, env, cur);
             if borrowed && ty.is_refcounted() {
@@ -5369,7 +5369,7 @@ impl<'a> Lowering<'a> {
                 self.emit(*cur, Ty::Bool, InstKind::IsRevoked { object: object_v })
             };
             self.emit_release(*cur, object_v);
-            self.flush_ref_writebacks(staged_refs, env, cur);
+            self.flush_ref_writebacks(staged_refs, (v, ty), env, cur);
             return self.close_nullsafe(guard, v, ty, env, cur);
         }
         // `rule:classes/comparable-is-same-class-only`: a call that resolved to
@@ -5436,7 +5436,7 @@ impl<'a> Lowering<'a> {
         // instruction that evaluated them.
         self.forget_transferred_since(mark);
         let (v, ty) = self.emit_fallible(*cur, return_ty, kind, env);
-        self.flush_ref_writebacks(staged_refs, env, cur);
+        self.flush_ref_writebacks(staged_refs, (v, ty), env, cur);
         self.close_nullsafe(guard, v, ty, env, cur)
     }
 
@@ -5826,7 +5826,7 @@ impl<'a> Lowering<'a> {
         // instruction that evaluated them.
         self.forget_transferred_since(mark);
         let result = self.emit_fallible(*cur, return_ty, kind, env);
-        self.flush_ref_writebacks(staged_refs, env, cur);
+        self.flush_ref_writebacks(staged_refs, result, env, cur);
         result
     }
 
@@ -6370,7 +6370,7 @@ impl<'a> Lowering<'a> {
             },
             env,
         );
-        self.flush_ref_writebacks(staged_refs, env, cur);
+        self.flush_ref_writebacks(staged_refs, result, env, cur);
         result
     }
 
@@ -6969,8 +6969,11 @@ impl<'a> Lowering<'a> {
         if base_is_temporary {
             self.own_temporary(object_v);
         }
-        let own_plain_reads =
-            read && (base_is_temporary || arms.iter().any(|(_, arm)| super::is_get_hook(arm)));
+        let own_plain_reads = read
+            && (base_is_temporary
+                || arms
+                    .iter()
+                    .any(|(_, arm)| self.owned_property_read(arm, expr.span)));
         let staged = self.staged_mark();
         self.stage(object.span, object_v, receiver_ty);
         let outer = self.union_arm;
@@ -7012,7 +7015,8 @@ impl<'a> Lowering<'a> {
             self.union_arm = Some((expr.span, record));
             let (v, ty) = lower_arm(self, &mut arm_env, &mut block);
             self.union_arm = outer;
-            if own_plain_reads && ty.is_refcounted() && !super::is_get_hook(record) {
+            if own_plain_reads && ty.is_refcounted() && !self.owned_property_read(record, expr.span)
+            {
                 self.emit_retain(block, v);
             }
             self.seal(block, Terminator::Jump(done));
@@ -7278,10 +7282,17 @@ impl<'a> Lowering<'a> {
         if let Some(calls) = observer
             && reports
         {
-            // The hook's answer is this frame's own, so a throw out of the
-            // observer releases it.
+            // A hook's answer is this frame's own. A slot's value takes a
+            // reference here, because the observer can replace the property
+            // and free it. So a throw out of the observer releases it, and
+            // the consumer owns it (`Self::owned_property_read`). **What it
+            // spends:** one retain and one release per observed read of a
+            // refcounted slot.
             let answer_mark = self.temporaries_mark();
-            if hooked && ty.is_refcounted() {
+            if ty.is_refcounted() {
+                if !hooked {
+                    self.emit_retain(*cur, v);
+                }
                 self.own_temporary(v);
             }
             self.emit_observer_call(
@@ -7309,7 +7320,8 @@ impl<'a> Lowering<'a> {
             // `Lowering::sole_operand_borrowed` reports a property read off a
             // temporary as non-aliasing: the consumer must not retain it a
             // second time.
-            if ty.is_refcounted() {
+            // An observed read already took it.
+            if ty.is_refcounted() && !reports {
                 self.emit_retain(*cur, v);
             }
             self.release_temporaries_since(mark, *cur);

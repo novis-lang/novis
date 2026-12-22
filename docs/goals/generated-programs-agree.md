@@ -243,55 +243,42 @@ the session builds once they all end.
 
 ### State
 
-Stage 5 has one open hole and six open leaks, all found by the sweep after the second leak. None of the three
-searches is complete, and no run before this goal's 1024-byte start inputs counts.
+Stage 5 has no open hole and no known leak. None of the three searches is complete, and no run before this
+goal's 1024-byte start inputs counts.
 
-- Fixed: a conversion frees the new operand it reads (`emit_reading`, `crates/nvs-ir/src/lower/operand.rs`),
-  with a `mixed` array key and `as class<T>`. The case is
-  `tests/conformance/lang/a-conversion-that-throws-frees-its-new-operand.nvst`, and seed 23 is
-  `fuzz/seeds/programs/a-conversion-that-throws`.
-- Fixed: an observed read of a hooked property used its object after it was freed. A static method and
-  `::class` on a new object leaked it. The case is
-  `tests/conformance/class/a-new-object-read-through-its-class-or-a-hook-is-freed-once.nvst`.
-- The build and clippy are green, and so are both cases. The five `generated_programs` tests were green after
-  the first fix and did not run after the second. An expected-IR snapshot of a conversion, a static call on an
-  object, `::class` or a hooked read may be red in stage 6.
-- `bun .agent-tmp/lk/sweep.ts` runs 41 forms with `.agent-tmp/gen/generated.exe`, a copy to refresh from
-  `target/debug/examples/`. It prints only the forms that fail. `conv.ts` beside it does the same for 61
-  conversions, and none leaks.
-- The search over new projects is done: seeds 2000 to 2120 gave one result each.
+- Fixed: every hole and leak the last sweep listed, and three holes found beside them. An observed read takes a
+  reference of its own (`owned_property_read`, `crates/nvs-ir/src/lower/operand.rs`). A `lateinit` read counts as
+  code that runs. The object of an `inout` property is held until the write-back (`hold_ref_object`,
+  `crates/nvs-ir/src/lower/call.rs`).
+- The cases are `a-value-stays-when-the-property-it-was-read-from-is-replaced.nvst` and
+  `a-write-that-throws-frees-its-object-its-key-and-its-value.nvst` under `tests/conformance/class/`. Both pass,
+  and an `nvs` built before the fixes fails both.
+- The build and clippy are green, and so are the five `generated_programs` tests.
+- Not run, and may be red in stage 6: the expected-IR snapshots of an observed read, a `set` hook write, a chained
+  assignment, a guarded element write, an `inout` property, and the earlier conversion and static call ones. A
+  case that counts the calls of a `get` hook or `onPropertyGet` on a receiver may be red too: such a receiver is
+  now read once for a compound or element write.
+- In `.agent-tmp/lk/`, `sweep.ts` (41 forms), `more.ts` (72) and `conv.ts` (61) print only the forms that fail, and
+  none does but `mixedForeach` of `conv.ts`, which does not type-check. Each takes the path of a `generated.exe`.
 
 ### Next
 
-- [ ] Stage 5, the hole: `crates/nvs-ir/src/lower/operand.rs:241`: an observer that replaces the property being
-  read frees the value the reader uses (`observerRewritesCat`: `echo $r->p . M::text()` stops in the
-  runtime). Proposed fix: a read that reports to `onPropertyGet` gives its consumer a reference of its own.
-  `aliasing_read` then says `false` for it, and the slot arm at `crates/nvs-ir/src/lower/expr.rs:7200`
-  retains and stages `v` before `emit_observer_call`. Leave out a read in `silenced_gets`, and read
-  `lower_union_member`, which has observed arms too. The entry has `security: true` and the vector of the
-  hooked read's.
-- [ ] Stage 5: `crates/nvs-ir/src/lower/stmt.rs:1882`: a new receiver of a hooked write is not staged
-  (`setFreshGone`, `setFreshHooked`). Stage it without a retain. The hook takes the reference over.
-- [ ] Stage 5: `crates/nvs-ir/src/lower/stmt.rs:1973`, `:2160` and `:2483`: the second reference of a chained
-  assignment (`extra_owner`) is not staged while the hook, the observer or the append runs (`chainBadSet`,
-  `chainSetSpy`, `chainAppend`, `chainNested`).
-- [ ] Stage 5: `crates/nvs-ir/src/lower/stmt.rs:2411`: a new key is not staged while the guard runs, and a new
-  value is not staged while the root is read again after it (`guardKey`, `guardRevokes`, `guardRevokesKey`).
-- [ ] Stage 5: `crates/nvs-ir/src/lower/call.rs:1571` and `:1515`: the new object of an `inout` property is
-  never released (`inoutFresh`, `inoutFreshGone`). The write-back uses it, so it is released after that.
-- [ ] Stage 5: `crates/nvs-ir/src/lower/mod.rs:5852`: `split_off` hides the later write-backs from the landing
-  block of an earlier one (`inoutRevoked`, `inoutRevokedBoth`).
-- [ ] Stage 5: `website/src/data/changes.json:1`: one entry for these leaks, with `security: true`, and their
-  forms in a conformance case. Run the `generated_programs` tests once.
-- [ ] Stage 5: `tools/nv/cmd/fuzz.ts:1`: start search 1 after the fixes, in the background:
-  `bun nv fuzz programs --seconds 3600 --keep-going`, two runs for each search.
+- [ ] Stage 5: `tools/nv/cmd/fuzz.ts:1`: start search 1 in the background:
+  `bun nv fuzz programs --seconds 3600 --keep-going`, two runs for each search. Start it first, and do the items
+  below while it runs.
+- [ ] Stage 5: `crates/nvs-ir/src/lower/operand.rs:1`: one `Explore` search for the two patterns of this fix: a
+  borrowed value used after a step that runs program code, and a `mark` whose fresh value is not staged across an
+  `emit_fallible`. The unread code is in `### Backlog`.
+- [ ] Stage 5: `crates/nvs-fuzz-checks/src/programs/mod.rs:1`: the generator missed these holes. Check that it draws
+  an observer that replaces the property being read, an `initProperty` that writes another property, and an
+  `inout` property whose object the callee replaces, and add what it does not draw.
 
 ### Backlog
 
 - The sweep left these unread or unproved. `call.rs:929` and the loop at `:870` build a constant object or
   array that is not staged while a later part is built. Most of `call.rs`'s argument lowering and the capture
   code in `expr.rs` were not read. `isWalk` and `enumKeys` in `sweep.ts` did not leak.
-- `.agent-tmp/lk/` is scratch, and is deleted with `.agent-tmp/gen/` once the leaks of `### Next` are fixed.
+- `.agent-tmp/lk/` is scratch, and is deleted with `.agent-tmp/gen/` once the searches are done.
 - A search of `programs` first runs its saved corpus and the 32 new inputs on one process, about three
   minutes.
 - The 27 `slow-unit-*` files under `/var/tmp/nvs-fuzz-artifacts/programs/` are no failures. 16 of them ran

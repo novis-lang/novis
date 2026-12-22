@@ -1479,6 +1479,8 @@ impl<'a> Lowering<'a> {
         env: &mut Env,
         cur: &mut BlockId,
     ) -> ValueId {
+        let mut held = None;
+        let object_mark = self.temporaries_mark();
         let (holder, init) = match &arg.kind {
             ExprKind::Variable(name_span) => {
                 let name = strip_sigil(span_text(self.src, *name_span)).to_owned();
@@ -1512,7 +1514,8 @@ impl<'a> Lowering<'a> {
                         (tested.to_string(), class.to_string())
                     })
                     .collect();
-                let (object_v, object_ty) = self.lower_expr(&object.expr(), None, env, cur);
+                let (object_v, object_ty) =
+                    self.hold_ref_object(&object.expr(), &mut held, env, cur);
                 // `rule:classes/revocable-objects`: checked once, before the
                 // read, when one arm's class may be revocable.
                 if let Some(tested) = arms
@@ -1568,7 +1571,8 @@ impl<'a> Lowering<'a> {
                 };
                 let class = class.shared();
                 let field = name.clone();
-                let (object_v, object_ty) = self.lower_expr(&object.expr(), None, env, cur);
+                let (object_v, object_ty) =
+                    self.hold_ref_object(&object.expr(), &mut held, env, cur);
                 // `rule:classes/revocable-objects`: an `inout` property is read
                 // here and written back after the call, and both check.
                 self.emit_revoked_check(*cur, object_v, object_ty, &class, env);
@@ -1606,8 +1610,43 @@ impl<'a> Lowering<'a> {
             self.emit_retain(*cur, init);
         }
         let (slot, _) = self.emit(*cur, Ty::Ref, InstKind::RefSlot { init });
-        self.pending_refs.push(StagedRef { holder, slot, ty });
+        // From here the staged entry owns the object: every landing block
+        // releases it, and `Self::flush_ref_writebacks` after the copy-back.
+        self.forget_temporaries_since(object_mark);
+        self.pending_refs.push(StagedRef {
+            holder,
+            slot,
+            ty,
+            held,
+        });
         slot
+    }
+    /// Lowers the object of an `inout` property argument and takes this
+    /// frame's reference to it, in `held` and on [`Self::owned_temporaries`].
+    ///
+    /// The copy-back uses the object after the call, and a later argument, the
+    /// callee or an earlier copy-back can replace the variable or property it
+    /// was read from. `$this` is the one object nothing can replace, so it is
+    /// used as it is.
+    fn hold_ref_object(
+        &mut self,
+        object: &Expr,
+        held: &mut Option<ValueId>,
+        env: &mut Env,
+        cur: &mut BlockId,
+    ) -> (ValueId, Ty) {
+        let (v, ty) = self.lower_expr(object, None, env, cur);
+        let (v, ty) = self.untag_receiver(v, ty, *cur);
+        let is_this = matches!(&object.unparenthesized().kind, ExprKind::Variable(name)
+            if span_text(self.src, *name) == "$this");
+        if ty.is_refcounted() && !is_this {
+            if self.sole_operand_borrowed(object) {
+                self.emit_retain(*cur, v);
+            }
+            self.own_temporary(v);
+            *held = Some(v);
+        }
+        (v, ty)
     }
 }
 
