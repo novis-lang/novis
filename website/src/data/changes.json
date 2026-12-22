@@ -3,6 +3,18 @@
     {
       "kind": "fixed",
       "security": true,
+      "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:H/VI:H/VA:H/SC:N/SI:N/SA:N",
+      "features": [
+        "PropertyObserver",
+        "lang:classes/propertyobserver",
+        "lang:classes/property-hooks",
+        "lang:classes/methods-self-static-and-parent"
+      ],
+      "text": "A program can now read a property that has a `get` hook from a new object whose class implements `PropertyObserver`. Before, the program used the object after its memory was freed, and usually the whole process stopped. A static method call and `::class` on a new object also no longer leak memory."
+    },
+    {
+      "kind": "fixed",
+      "security": true,
       "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:N/VI:N/VA:H/SC:N/SI:N/SA:N",
       "features": [
         "lang:types/the-conversion-operator-as",

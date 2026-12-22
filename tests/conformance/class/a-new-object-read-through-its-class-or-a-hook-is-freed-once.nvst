@@ -1,0 +1,121 @@
+--TEST--
+A new object is freed once when a static method, `::class` or a property with a `get` hook reads it. An observer of a hooked property still has the object after the hook, and an observer that throws leaks nothing. So a hundred rounds of each form stay under a 4M ceiling — `rule:classes/property-observer-pipeline`, `rule:classes/revocable-objects`, `rule:programs/memory-priority`
+--FILE--
+<?nvs
+// covers: PropertyObserver
+final class Part implements Revocable {
+    public string $text = "";
+
+    public string $hooked {
+        get { return Maker::text(); }
+    }
+
+    public static function one(): int {
+        return 1;
+    }
+
+    public static function fail(): int {
+        throw new LogicError('no');
+    }
+}
+
+final class Watched implements PropertyObserver {
+    public static ?Watched $kept = null;
+    public static int $seen = 0;
+    public static bool $throws = false;
+    public string $text = "";
+
+    // The hook removes the only other reference to its object.
+    public string $hooked {
+        get { Watched::$kept = null; return Maker::text(); }
+    }
+
+    public function onPropertyGet(string $name, mixed $value): void {
+        Watched::$seen = Watched::$seen + 1;
+        if (Watched::$throws) {
+            throw new LogicError($name);
+        }
+    }
+
+    public function onPropertySet(string $name, mixed $value): void {}
+}
+
+final class Maker {
+    // A new string of 64 KiB.
+    public static function text(): string {
+        return Core\Str::repeat('w', 65536);
+    }
+
+    public static function part(): Part {
+        Part $part = new Part();
+        $part->text = Maker::text();
+        return $part;
+    }
+
+    public static function revoked(): Part {
+        Part $part = Maker::part();
+        $part->revoke();
+        return $part;
+    }
+
+    public static function watched(): Watched {
+        Watched $watched = new Watched();
+        $watched->text = Maker::text();
+        return $watched;
+    }
+}
+
+final class Forms {
+    public static function run(int $form): void {
+        switch ($form) {
+            case 0: int $a = Maker::part()->one(); break;
+            case 1: int $b = Maker::part()->fail(); break;
+            case 2: int $c = Maker::revoked()->one(); break;
+            case 3: string $d = Maker::part()::class; break;
+            case 4: string $e = Maker::part()->hooked; break;
+            case 5: string $f = Maker::revoked()->hooked; break;
+            case 6: string $g = Maker::watched()->hooked; break;
+            case 7:
+                Watched::$kept = Maker::watched();
+                ?string $h = Watched::$kept?->hooked;
+                break;
+            case 8:
+                Watched $own = Maker::watched();
+                string $i = $own->hooked;
+                break;
+            default: break;
+        }
+    }
+}
+
+for (int $form = 0; $form < 12; $form++) {
+    // The last three forms are 6, 7 and 8 again, with an observer that throws.
+    Watched::$throws = $form > 8;
+    int $threw = 0;
+    for (int $round = 0; $round < 100; $round++) {
+        try {
+            Forms::run($form > 8 ? $form - 3 : $form);
+        } catch (Throwable $e) {
+            $threw = $threw + 1;
+        }
+    }
+    echo $form, ": threw ", $threw, "\n";
+}
+echo "observed ", Watched::$seen, "\n";
+--FILE nvs.toml--
+[limits]
+memory = "4M"
+--EXPECT--
+0: threw 0
+1: threw 100
+2: threw 100
+3: threw 0
+4: threw 0
+5: threw 100
+6: threw 0
+7: threw 0
+8: threw 0
+9: threw 100
+10: threw 100
+11: threw 100
+observed 600

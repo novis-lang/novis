@@ -613,16 +613,18 @@ impl<'a> Lowering<'a> {
                         // answers the class the receiver *is* rather than the
                         // one its variable was declared as — the reason this
                         // is not folded even where the declared type resolved.
-                        // The receiver needs no lifecycle of its own: it is
-                        // read through and not kept, exactly as
-                        // [`Self::lower_type_test`]'s subject is. Its
+                        // The receiver is read through and not kept, so a fresh
+                        // one is released once its class is read. Its
                         // representation is a [`Ty::Object`] by construction —
                         // the checker records `ClassNameOf` for no other — so
                         // this asserts nothing, the way every other
                         // [`InstKind::ClassDescOf`] emitter does not.
-                        let (object, _) = self.lower_expr(&class.expr(), None, env, cur);
+                        let (object, object_ty) = self.lower_expr(&class.expr(), None, env, cur);
                         let (desc, _) =
                             self.emit(*cur, Ty::ClassDesc, InstKind::ClassDescOf { object });
+                        if object_ty.is_refcounted() && !self.sole_operand_borrowed(&class.expr()) {
+                            self.emit_release(*cur, object);
+                        }
                         desc
                     };
                     self.emit_fallible(
@@ -5272,7 +5274,19 @@ impl<'a> Lowering<'a> {
         // receiver: its parameter 0 is the *called* class, which here
         // is the receiver's own — see `nvs_runtime::object`'s module
         // docs. Nothing is retained for it; a descriptor is not
-        // refcounted.
+        // refcounted. A fresh receiver has no other reader, so it is released
+        // once its class is read, or on the edge the check throws on.
+        let class_mark = self.temporaries_mark();
+        if is_static {
+            let borrowed = self.sole_operand_borrowed(object);
+            self.account_for_arg(
+                object_v,
+                receiver_ty,
+                ArgOwnership::Borrowed,
+                borrowed,
+                *cur,
+            );
+        }
         // An enum's static method and a static method an `extend` block adds
         // take a `0` in slot 0 (`super::lower_method_of`).
         let receiver_v =
@@ -5308,6 +5322,9 @@ impl<'a> Lowering<'a> {
                 );
                 object_v
             };
+        if is_static {
+            self.release_temporaries_since(class_mark, *cur);
+        }
         // `rule:classes/revocable-objects`: a call of a revoked object throws
         // before its arguments run. `revoke()` and `isRevoked()` compile no
         // check, and the receiver is staged above, so a throw releases it.
@@ -7173,16 +7190,16 @@ impl<'a> Lowering<'a> {
         let (object_v, receiver_ty, guard) =
             self.open_nullsafe(object, nullsafe, ReceiverProof::Proven, env, cur);
         // A base that is itself a fresh producer — `$m->make()->name` — has
-        // no other owner, so this frame owes its release. Only the slot read
-        // stages it: a `get` hook's receiver is parameter 0 and the callee's
-        // own exit sweep releases it, which is what the retain below is
-        // deliberately skipped for. Staged before the read so a throw on the
-        // way drops it too, exactly like the `Core`-call arm's receiver.
-        let base_is_temporary =
-            get.is_none() && receiver_ty.is_refcounted() && !self.sole_operand_borrowed(object);
-        if base_is_temporary {
+        // no other owner, so this frame owes its release. Staged before the
+        // read so a throw on the way drops it too, exactly like the
+        // `Core`-call arm's receiver.
+        let reports = observer.is_some() && !self.silenced_gets.contains(&span);
+        let base_is_fresh = receiver_ty.is_refcounted() && !self.sole_operand_borrowed(object);
+        if base_is_fresh {
             self.own_temporary(object_v);
         }
+        let hooked = get.is_some();
+        let base_is_temporary = !hooked && base_is_fresh;
         self.emit_revoked_check(*cur, object_v, receiver_ty, &class_label, env);
         let (v, ty) = match get {
             Some(label) => {
@@ -7190,9 +7207,24 @@ impl<'a> Lowering<'a> {
                 // argument for ownership purposes — the same retain
                 // an explicit `$obj->m()` inserts, for the same reason
                 // (the callee releases every refcounted parameter at
-                // scope exit).
-                if receiver_ty.is_refcounted() && self.sole_operand_borrowed(object) {
-                    self.emit_retain(*cur, object_v);
+                // scope exit). A fresh receiver transfers the reference it
+                // has. The observer below reads the receiver after the hook,
+                // which can release every other reference to it, so an
+                // observed read keeps one of its own until then. **What it
+                // spends:** one retain and one release per observed read of a
+                // hooked property.
+                if receiver_ty.is_refcounted() {
+                    if reports {
+                        if !base_is_fresh {
+                            self.emit_retain(*cur, object_v);
+                            self.own_temporary(object_v);
+                        }
+                        self.emit_retain(*cur, object_v);
+                    } else if base_is_fresh {
+                        self.forget_temporaries_since(mark);
+                    } else {
+                        self.emit_retain(*cur, object_v);
+                    }
                 }
                 self.emit_fallible(
                     *cur,
@@ -7244,8 +7276,14 @@ impl<'a> Lowering<'a> {
         // element write reports nothing here: its write-back reports the
         // whole array instead (`Self::silenced_gets`).
         if let Some(calls) = observer
-            && !self.silenced_gets.contains(&span)
+            && reports
         {
+            // The hook's answer is this frame's own, so a throw out of the
+            // observer releases it.
+            let answer_mark = self.temporaries_mark();
+            if hooked && ty.is_refcounted() {
+                self.own_temporary(v);
+            }
             self.emit_observer_call(
                 *cur,
                 object_v,
@@ -7257,6 +7295,10 @@ impl<'a> Lowering<'a> {
                 calls.get.as_deref(),
                 env,
             );
+            self.forget_temporaries_since(answer_mark);
+            if hooked {
+                self.release_temporaries_since(mark, *cur);
+            }
         }
         if base_is_temporary {
             // The slot's reference dies with the base, so the value read out
