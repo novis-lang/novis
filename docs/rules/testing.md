@@ -5638,6 +5638,19 @@ it fails on a new input every few minutes, and each failure is fidelity, not saf
 `markdown_from_html` therefore checks no panic and that Markdown written from its own HTML comes back
 the same, and `markdown_to_html_to_markdown_keeps_the_meaning` holds the round trip.
 
+**`programs` checks that a program gives one result however it is lowered.** It draws a typed program from
+its input and runs it with the ownership pass and the cheaper forms on, and with both off. The status, the
+output and the uncaught error must be equal, no run may reach a `FATAL`, and the sanitizer must report
+nothing. That property has a written end: a lowering switch never changes what a program does. A program that
+does not type-check fails the check too, because the generator wrote it wrong.
+
+**`programs` runs by hand, for hours, and goes on after a crash.** An input is two compiles and two runs,
+so the few minutes `bun nv fuzz --all` gives a target replay its corpus and search almost nothing.
+`bun nv fuzz programs --seconds <n> --keep-going` searches it after a change to lowering, code generation
+or the runtime's ownership, and saves every failure, so failures are grouped by cause before any fix.
+`cargo test` runs its fixed seeds, and `crates/nvs-cli/tests/generated_projects.rs` runs the same generator
+over the compile cache, which the target never reads.
+
 **The targets that read outside bytes keep their corpus as seeds.** `cookie`, `decompress`, `json`,
 `multipart`, `reply_head`, `request_head`, `uri`, `xml`, `markdown` and `markdown_from_html` each have
 the minimized corpus of the earlier searches (`cargo fuzz cmin`) under `fuzz/seeds/<target>/`. So the
