@@ -221,11 +221,14 @@ the session builds once they all end.
 
 - [ ] `bun nv fuzz programs --seconds 7200` runs three times, started in the background. Each failure is cut
   down to its smallest program and grouped by cause before any fix.
+  - [ ] search 1, as two runs of `--seconds 3600 --keep-going`
+  - [ ] search 2, the same
+  - [ ] search 3, the same
 - [ ] Each cause is fixed, security holes first. Its program becomes a conformance case beside the ones for
   that construct, and its input a seed under `fuzz/seeds/programs/`.
 - [ ] Each fixed cause gets one search of the code for the same mistake, by an `Explore` subagent that is
   given the pattern.
-- [ ] `docs/rules/testing/a-fuzz-search-gates-nothing.md:1` says what `programs` checks and why it runs by
+- [x] `docs/rules/testing/a-fuzz-search-gates-nothing.md:1` says what `programs` checks and why it runs by
   hand.
 - [ ] A fix that changes what a program prints has its `website/src/data/changes.json` entry. The goal moves
   no other feature.
@@ -240,31 +243,46 @@ the session builds once they all end.
 
 ### State
 
-Stage 4 is done. `Project` (`crates/nvs-fuzz-checks/src/programs/project.rs`) splits a drawn program over two
-to five files, with one of four edits and a second program over the same library files. The four tests of
-`crates/nvs-cli/tests/generated_projects.rs` are green on their 12 fixed seeds. No test is expected to go red.
+Stage 5 has its tools and one open cause. None of the three searches is complete.
 
-- By hand, seeds 0 to 127 gave one result each. No compiler or cache error was found. The one failure, seed
-  73, was an error of the generator and is fixed.
-- `NVS_PROJECT_SEEDS=1000..1060 cargo test --test generated_projects` draws other seeds. 44 seeds took 35
-  seconds, and about 60 took 217 seconds while the machine was busy.
+- **`generated_programs_agree_across_the_lowering_switches` is red on fixed seed 23**, until the first item
+  of `### Next` is fixed. The other 47 seeds passed with the new leak check.
+- **Every earlier search of `programs` drew programs from at most 4 bytes**, because libFuzzer starts there
+  and this target is too slow to grow. It now starts from 32 random inputs of 1024 bytes. In its first
+  minutes its coverage was 86758, and the old hour of 6380 inputs ended at 60544. Such an old run does not count.
+- The new search was stopped by hand at 960 seconds. It saved one leak. It also saved a `crash-da39a3ee…`
+  of 0 bytes, a job that ended before it wrote its input. Its log was not read.
+- `agrees` (`crates/nvs-fuzz-checks/src/programs/mod.rs`) runs each compiled program again and fails when
+  the second run leaves live bytes. So `cargo test` finds a leak on every platform. A program with tasks is
+  left to the sanitizer.
+- `cargo run --example generated -- <input>` prints the program an input draws, and `-- --check <file.nvs>`
+  runs the check over a text.
+- A method call on a value narrowed to enum cases compiles.
+- Generated projects of seeds 2000 to 2060 gave one result each, and so did 2060 to 2120 with
+  `NOVIS_PLACE_PER_FILE=1`. The search over new projects is done.
 
 ### Next
 
-- [ ] Stage 5: `fuzz/fuzz_targets/programs.rs:1`: start the first of the three searches in the background, as
-  the stage's first item says. Work on the backlog's enum error while it runs.
-- [ ] Stage 5: `crates/nvs-cli/tests/generated_projects.rs:1`: one search by hand over new seeds, in parts of
-  about 60, because `programs` runs no project and never reads the cache.
+- [ ] Stage 5: `crates/nvs-ir/src/lower/expr.rs:341`: fix the leak. `($a . $b) == f()` leaks the left string
+  when `f()` throws. The arm calls `lower_binary`, whose body was not read yet. The likely cause is that the
+  left operand is not staged with `own_temporary` (`crates/nvs-ir/src/lower/call.rs:1334`) while the right one
+  is lowered. `$a . $b . f()` and a call's arguments do not leak. `bun .agent-tmp/lk/variants.ts` checks 13
+  small variants at once with `.agent-tmp/gen/generated.exe`, a copy to refresh from `target/debug/examples/`.
+  Check `<`, `<=>`, `??` and `match` for the same mistake.
+- [ ] Stage 5: `crates/nvs-fuzz-checks/src/tests.rs:7`: the fix's test and entry. Add the target to this table
+  and copy `.agent-tmp/leak1.in` to `fuzz/seeds/programs/`. A request that throws there makes the worker's
+  memory grow, so decide by `SECURITY.md:88` whether the entry has `security: true` and a vector.
+- [ ] Stage 5: `tools/nv/cmd/fuzz.ts:1`: start search 1 after the fix, in the background:
+  `bun nv fuzz programs --seconds 3600 --keep-going`, two runs for each search.
 
 ### Backlog
 
-- `generated_projects` does not run with `NOVIS_PLACE_PER_FILE`, the layout a development server uses after an
-  edit. `Home::run` takes the variable as it is.
-- A method call on a variable narrowed to one enum case is E0477 (`if ($m == Mode::Write) { $m->label(); }`). The help
-  says to test for a class, which is wrong for an enum. See
-  `.agent-tmp/fam/findings/method-on-a-case-narrowed-enum.nvs`.
-- A search of `programs` first runs its saved corpus on one process. With 164 inputs that took about
-  130 seconds, so `--seconds 60` searched nothing. Stage 5's two hours are long enough.
+- A search of `programs` first runs its saved corpus and the 32 new inputs on one process, about three
+  minutes.
+- The 27 `slow-unit-*` files under `/var/tmp/nvs-fuzz-artifacts/programs/` are no failures. 16 of them ran
+  again, eight at once, in 4 to 13 seconds each. The limit for these targets is now 120 seconds.
+- The sweep of old searches has one more gap: `in_place` never passed 3 bytes. It has the same fix, and no
+  search has run since.
 - Most of an input is the two compiles in the sanitizer build, about 0.7 seconds of CPU for each input before
   the new files. Which phase spends it is not measured: the test distro has no `perf`.
 - Two scratch tools for stage 5, each to become a `bun nv` command or be deleted with `.agent-tmp/gen/` and
@@ -272,7 +290,8 @@ to five files, with one of four edits and a second program over the same library
   names each value used where its definition does not reach. It found the cause of nine seeds in one
   call, where cutting the text down gave 16 KB after 90 seconds.
   `bun .agent-tmp/gen/reduce.ts <in> <out> re:<regex>` cuts a program down with the copy of `nvs` at
-  `.agent-tmp/gen/nvs.exe`, which has to be fresh. Its `diff` mode has not been used.
+  `.agent-tmp/gen/nvs.exe`, which has to be fresh. Its `diff` mode has not been used. `reduce2.ts` beside it
+  is the same over `generated --check`, and `re:leaks \d+ bytes` cut 524 lines to about 70 in 90 seconds.
 - `bun nv site --check stale` names the pages, cards and help of `Core\Regex::compile`, `Core\Regex::match`
   and `regex.backtracking`. An earlier change moved them, and stage 6 rereads and stamps them, with those of
   generators, nullable objects and enums that this goal moved.
