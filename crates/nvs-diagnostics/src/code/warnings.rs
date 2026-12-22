@@ -305,10 +305,10 @@ codes! {
     /// `[regex] backtracking = "warn"` (`rule:core-classes/regex-compile-time-tiering`). The
     /// pattern compiles and runs under `[limits] max_regex_steps`.
     pub const W_REGEX_BACKTRACKING: Code = Code::new("W1029").card(
-        "This pattern needs the backtracking regex engine. Lookaround and backreferences need \
-         it. `[regex] backtracking` is `warn` in `nvs.toml`. The pattern compiles, and \
-         `[limits] max_regex_steps` limits the work of each match. Write the pattern without \
-         lookaround and without backreferences to remove the warning.",
+        "This pattern needs the backtracking regex engine. Lookaround, backreferences and \
+         possessive quantifiers such as `a*+` need it. `[regex] backtracking` is `warn` in \
+         `nvs.toml`. The pattern compiles, and `[limits] max_regex_steps` limits the work of \
+         each match. Write the pattern without them to remove the warning.",
     );
     /// A parameter with no `@param` line in a doc comment that already has an
     /// `@param` for another parameter

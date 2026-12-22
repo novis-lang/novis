@@ -1155,6 +1155,13 @@ mod tests {
     }
 
     #[test]
+    fn invalid_condition_on_a_group_that_does_not_exist() {
+        assert_invalid_backref(r"(?(7))", false, 7);
+        assert_invalid_backref(r"(a)(?(2)b|c)", false, 2);
+        assert_invalid_backref(r"(a)(?(1999999999)b)", false, 1999999999);
+    }
+
+    #[test]
     fn invalid_backref_with_captures() {
         assert_invalid_backref(r"a(a)\2", false, 2);
         assert_invalid_backref(r"a(a)\2\1", false, 2);

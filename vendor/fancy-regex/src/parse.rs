@@ -1414,7 +1414,14 @@ impl<'a> Parser<'a> {
                         None => return Ok(self.re.len()),
                     }
                 }
-                b' ' | b'\r' | b'\n' | b'\t' if self.flag(FLAG_IGNORE_SPACE) => ix += 1,
+                b'\t'..=b'\r' | b' ' if self.flag(FLAG_IGNORE_SPACE) => ix += 1,
+                // The rest of Unicode's Pattern_White_Space, which `regex` skips too.
+                0x80.. if self.flag(FLAG_IGNORE_SPACE) => match self.re[ix..].chars().next() {
+                    Some(
+                        c @ ('\u{85}' | '\u{200E}' | '\u{200F}' | '\u{2028}' | '\u{2029}'),
+                    ) => ix += c.len_utf8(),
+                    _ => return Ok(ix),
+                },
                 b'(' if bytes[ix..].starts_with(b"(?#") => {
                     ix += 3;
                     loop {
@@ -1626,6 +1633,10 @@ impl Resolver {
                     relative_recursion_level,
                 } => {
                     if let Some(resolved_group) = self.resolve_target(target, None) {
+                        if resolved_group > self.total_groups {
+                            // The analyzer reports it, as it does for a backref.
+                            self.out_of_range_backref.get_or_insert(resolved_group);
+                        }
                         *expr = Expr::BackrefExistsCondition {
                             group: resolved_group,
                             relative_recursion_level: *relative_recursion_level,
@@ -3063,6 +3074,11 @@ mod tests {
         assert_eq!(p("(?x: a | b )"), p("a|b"));
         assert_eq!(p("(?x: ( a b ) )"), p("(ab)"));
         assert_eq!(p("(?x: a + )"), p("a+"));
+        assert_eq!(
+            p("(?x:\u{B}a\u{C}b\u{85}\u{200E}\u{200F}+\u{2028}\u{2029})"),
+            p("ab+")
+        );
+        assert_eq!(p("(?x: \u{E9} )"), p("\u{E9}"));
         assert_eq!(p("(?x: a {2} )"), p("a{2}"));
         assert_eq!(p("(?x: a { 2 } )"), p("a{2}"));
         assert_eq!(p("(?x: a { 2 , } )"), p("a{2,}"));

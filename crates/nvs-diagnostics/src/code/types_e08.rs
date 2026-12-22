@@ -1190,9 +1190,9 @@ codes! {
     /// A pattern literal that only the backtracking regex engine accepts, under
     /// `[regex] backtracking = "deny"` (`rule:core-classes/regex-compile-time-tiering`).
     pub const E_REGEX_BACKTRACKING_DENIED: Code = Code::new("E0893").card(
-        "This pattern needs the backtracking regex engine. Lookaround and backreferences need \
-         it. `[regex] backtracking` is `deny` in `nvs.toml`, so the pattern does not compile. \
-         Write the pattern without lookaround and without backreferences. Or set \
+        "This pattern needs the backtracking regex engine. Lookaround, backreferences and \
+         possessive quantifiers such as `a*+` need it. `[regex] backtracking` is `deny` in \
+         `nvs.toml`, so the pattern does not compile. Write the pattern without them. Or set \
          `backtracking` to `warn` or `allow`.",
     );
 

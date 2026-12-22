@@ -1,7 +1,7 @@
 A pattern argument given as a string literal is validated and compiled while checking, under
 `rule:expressions/intrinsic-constant-arguments`, and the tier it landed in is written down where later stages
 read it back. The tier is settleable there because it is a property of the pattern text alone —
-decided by which engine's parser refused a construct — so a checking run and a request cannot
+decided by whether the linear engine expresses every construct in it — so a checking run and a request cannot
 disagree about it.
 
 Three consequences follow, none of which costs anything at run time. **A malformed pattern is a

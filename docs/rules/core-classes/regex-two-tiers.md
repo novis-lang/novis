@@ -1,6 +1,10 @@
 Every pattern compiles to the **linear tier** if the linear engine can express it, and to the
 **backtracking tier** otherwise. The choice is made by the engine, never by the developer and never
 by a modifier: there is no way to ask for backtracking, only to write a pattern that requires it.
+Lookaround, a backreference and a possessive quantifier require it. The linear engine accepts `a*+`
+but reads it as `(?:a*)+`, which gives back what it took, so `a*+a` would match `aa` there and not in
+PCRE. Such a pattern therefore goes to the backtracking tier, and it pays the step budget and slower
+search for that. A pattern with a `+` in it is parsed once more when it is compiled, to find one.
 
 The backtracking tier runs under a bounded step count. Exhausting it throws an ordinary catchable
 `Throwable` naming the pattern and the budget. It never returns "no match", never returns a falsy
@@ -16,10 +20,12 @@ backtracking engine also counts its work, one unit per instruction and one per 6
 sub-search is given, and polls the request's deadline every 4,096 units
 (`rule:http-server/time-is-bounded-inside-a-helper`). A passed deadline is the CPU or wall-time
 fatal, never this throw, and a search that spent its steps after its deadline passed is the fatal too.
-The engine is the vendored `fancy-regex` with that one patch. On this tier a lookahead is atomic and
+The engine is the vendored `fancy-regex` with that patch and two in its parser: `(?x)` skips the same
+white space on both tiers, and a condition on a group that does not exist, as `(?(7))`, is a malformed
+pattern. On this tier a lookahead is atomic and
 a lookbehind is not: `(?<=x|(x))\1` matches `xx`, because the search goes back into the lookbehind and
-takes `(x)` once `\1` fails after `x`. That is the engine's own behaviour, kept so the patch stays
-one. The patch costs one add and one compare per
+takes `(x)` once `\1` fails after `x`. That is the engine's own behaviour, kept so the patches stay
+few. The poll costs one add and one compare per
 instruction, one relaxed load per poll, and one reference count per backtracking call, and no
 memory. The linear tier reads each byte a bounded number of times, so one search needs no poll
 inside it, and the members that search many times poll between two matches.

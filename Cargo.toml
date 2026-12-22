@@ -684,7 +684,8 @@ unicode-width = { version = "0.2", default-features = false }
 # `regex` is the linear-time default: a finite-automata engine that cannot be
 # made to backtrack exponentially, which is the whole point of that rule.
 # `fancy-regex` is the budgeted opt-in tier, reached only by a pattern the
-# linear engine cannot express (lookaround, backreferences); it wraps `regex`
+# linear engine cannot express (lookaround, backreferences, possessive
+# quantifiers); it wraps `regex`
 # itself, so the two share one syntax and one Unicode table set rather than
 # disagreeing about what a pattern means. Both pure Rust, no C, no build
 # script. `crates/nvs-stdlib/src/regex.rs` owns why these two and not others.
@@ -697,6 +698,10 @@ unicode-width = { version = "0.2", default-features = false }
 # `regex` picks from do not change.
 regex = "1"
 regex-automata = { version = "0.4", default-features = false, features = ["syntax", "nfa-thompson"] }
+# The parser inside `regex`, at the version `regex` pins. It is named directly
+# to read a pattern's syntax tree, where `a*+` still shows as one repetition
+# straight on another. `regex` turns on every feature this row leaves off.
+regex-syntax = { version = "0.8", default-features = false }
 # HOLD (revisit 2027-01-07): 0.21 is out, and `jsonschema` 0.65.0, the latest, needs ^0.20.2, so 0.21 would build a second copy.
 fancy-regex = "0.20"
 
@@ -1508,7 +1513,10 @@ html5ever = { path = "vendor/html5ever" }
 # `pulldown-cmark` row above resolves to this copy unchanged, and upgrading
 # means carrying the patches onto the new release.
 pulldown-cmark = { path = "vendor/pulldown-cmark" }
-# The published 0.20.2 with one patch, for
+# The published 0.20.2 with three patches. Two are in its parser: `(?x)` skips
+# every character `regex` skips there, a vertical tab and a form feed among
+# them, and a condition on a group the pattern does not have, as `(?(7))`, is
+# an error, where upstream's search panics. The third is for
 # `rule:http-server/time-is-bounded-inside-a-helper`: the backtracking VM counts
 # its work, one unit per instruction and one per 64 bytes of a delegated
 # search's span or a hard lookbehind's reverse scan, and calls a poll function
@@ -1517,7 +1525,7 @@ pulldown-cmark = { path = "vendor/pulldown-cmark" }
 # it to read the request's deadline, so a backtracking search stops at the CPU
 # limit. No release has it. The version stays 0.20.2, so the `fancy-regex` row above and
 # `jsonschema`'s own resolve to this copy unchanged, and upgrading means
-# carrying the patch onto the new release. Upstream's unit tests run over the
+# carrying the patches onto the new release. Upstream's unit tests run over the
 # patched copy in CI's `test` job. This workspace does not resolve a path
 # crate's dev-dependencies, so the copy's `Cargo.toml` names them and its own
 # `Cargo.lock` pins them, at the versions this lockfile holds for the crates both

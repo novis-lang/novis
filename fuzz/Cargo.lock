@@ -2635,6 +2635,7 @@ dependencies = [
  "rand",
  "regex",
  "regex-automata",
+ "regex-syntax",
  "ring",
  "rustc-hash",
  "ruzstd",

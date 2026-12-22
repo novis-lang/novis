@@ -1262,8 +1262,9 @@ fn compiled_prepared(
 ///
 /// # The routing rule
 ///
-/// **A pattern changes tier for one reason only: the linear engine's parser
-/// refused a construct.** That is the whole of `rule:core-classes/regex-two-tiers`'s "if the linear
+/// **A pattern changes tier for one reason only: the linear engine does not
+/// express a construct.** Its parser refuses every such construct but one, the
+/// possessive quantifier, which [`possessive`] finds. That is the whole of `rule:core-classes/regex-two-tiers`'s "if the linear
 /// engine can express it", and stating it as *which error* rather than *any
 /// error* is what makes the tier a semantic property of the pattern instead of
 /// a performance heuristic. `regex` refuses for two kinds of reason and only
@@ -1312,7 +1313,7 @@ fn build(
     budget: Backtrack,
 ) -> Result<Compiled, String> {
     let spelled = effective(pattern, flags);
-    if prepared == Some(Tier::Backtracking) {
+    if prepared == Some(Tier::Backtracking) || possessive(&spelled) {
         return backtracking(pattern, &spelled, budget);
     }
     match regex::RegexBuilder::new(&spelled)
@@ -1326,6 +1327,50 @@ fn build(
              to build: {limit}"
         )),
     }
+}
+
+/// Whether `pattern` has a possessive quantifier, such as `a*+`, which takes
+/// all it can and gives nothing back.
+///
+/// The linear engine's parser accepts one and reads it as `(?:a*)+`, so
+/// `a*+a` matches `aa` there, where PCRE and the backtracking engine find no
+/// match (`rule:core-classes/regex-syntax`). In its syntax tree that is a
+/// greedy `+` straight on another quantifier, and `(a*)+` has a group
+/// between the two. A third quantifier below them, as in `a{2}{3}+`, is
+/// nothing the backtracking engine reads, so such a pattern stays linear.
+///
+/// **What it spends:** one more parse of a pattern that has a `+`, once per
+/// pattern per core on a cache miss.
+fn possessive(pattern: &str) -> bool {
+    use regex_syntax::ast::{self, Ast, RepetitionKind};
+
+    struct Find;
+    impl ast::Visitor for Find {
+        type Output = ();
+        /// Ends the walk at the first possessive quantifier.
+        type Err = ();
+        fn finish(self) -> Result<(), ()> {
+            Ok(())
+        }
+        fn visit_pre(&mut self, node: &Ast) -> Result<(), ()> {
+            if let Ast::Repetition(outer) = node
+                && outer.greedy
+                && matches!(outer.op.kind, RepetitionKind::OneOrMore)
+                && let Ast::Repetition(inner) = &*outer.ast
+                && !matches!(&*inner.ast, Ast::Repetition(_))
+            {
+                return Err(());
+            }
+            Ok(())
+        }
+    }
+
+    pattern.contains('+')
+        && ast::parse::ParserBuilder::new()
+            .nest_limit(NEST_LIMIT)
+            .build()
+            .parse(pattern)
+            .is_ok_and(|tree| ast::visit(&tree, Find).is_err())
 }
 
 /// How deeply [`build`]'s linear engine lets a pattern nest groups and
@@ -1487,7 +1532,8 @@ enum Backtrack {
 fn denied(pattern: &str) -> String {
     format!(
         "`{pattern}` needs the backtracking regex engine. `[regex] backtracking` is `deny` \
-         in `nvs.toml`. Write the pattern without lookaround and without backreferences."
+         in `nvs.toml`. Write the pattern without lookaround, backreferences and possessive \
+         quantifiers."
     )
 }
 
@@ -1549,7 +1595,8 @@ pub struct EachTier {
 /// it, so a pattern both accept is searched here alone on the second. The
 /// fuzz check compares the two spans there, and searches a pattern only the
 /// second accepts to find a panic or a hang. Each engine is built the way
-/// [`build`] builds it, so a subroutine call is refused here too.
+/// [`build`] builds it, so a subroutine call is refused here too, and the
+/// linear engine is not given a possessive quantifier.
 ///
 /// **What it spends:** nothing on any request's path. Only the fuzz check and
 /// its replay under `cargo test` call it.
@@ -1557,10 +1604,14 @@ pub struct EachTier {
 #[must_use]
 pub fn search_each_tier(pattern: &str, subject: &str) -> EachTier {
     let spelled = effective(pattern, NO_FLAGS);
-    let linear = regex::RegexBuilder::new(&spelled)
-        .nest_limit(NEST_LIMIT)
-        .build()
-        .ok()
+    let linear = (!possessive(&spelled))
+        .then(|| {
+            regex::RegexBuilder::new(&spelled)
+                .nest_limit(NEST_LIMIT)
+                .build()
+                .ok()
+        })
+        .flatten()
         .map(|re| re.find(subject).map(|m| (m.start(), m.end())));
     let backtracking = match backtracking(pattern, &spelled, Backtrack::Within(BACKTRACK_BUDGET)) {
         Ok(Compiled::Backtracking(engine)) => Some(
@@ -1583,7 +1634,7 @@ pub fn search_each_tier(pattern: &str, subject: &str) -> EachTier {
 ///
 /// A tier is a property of the **pattern**, not of the call, which is the
 /// whole reason this can be answered while checking: `build` changes tier only
-/// when the linear engine's *parser* refuses a construct, so the same text
+/// when the linear engine does not express a construct, so the same text
 /// routes the same way however many times it is offered and whatever budget
 /// the machine has that day. [`validate`]'s own doc says why the flags do not
 /// disturb it either.
@@ -1593,8 +1644,9 @@ pub enum Tier {
     /// backtracking, no budget, no pattern-dependent blow-up.
     Linear,
     /// That rule's budgeted backtracking tier, reached only because the linear
-    /// engine could not express this pattern — a lookaround or a
-    /// backreference — and never because a program was large.
+    /// engine could not express this pattern — a lookaround, a
+    /// backreference or a possessive quantifier — and never because a program
+    /// was large.
     Backtracking,
 }
 
@@ -2893,6 +2945,9 @@ mod tests {
             r"\p{Greek}+",
             r"[[:alpha:]]+",
             r"a{2,5}?",
+            r"(a*)+b",
+            r"(?:a+)+?",
+            r"[*+]+\++",
             r"[^\x00-\x1f]+",
             r"\s*,\s*",
             r"\Aabc\z",
@@ -2900,9 +2955,9 @@ mod tests {
             r"(?s).+",
             r"(?m)^$",
         ];
-        // The four lookarounds and the two backreference spellings — the
-        // whole of what a finite automaton cannot do, and so the whole of
-        // what may legitimately move.
+        // The four lookarounds, the two backreference spellings and the
+        // possessive quantifiers — the whole of what the linear engine does
+        // not express, and so the whole of what may legitimately move.
         const REQUIRES_BACKTRACKING: &[&str] = &[
             r"foo(?=bar)",
             r"foo(?!bar)",
@@ -2910,6 +2965,11 @@ mod tests {
             r"(?<!foo)bar",
             r"^([a-z]+) +\1$",
             r"(?<word>[a-z]+) +\k<word>",
+            r"a*+a",
+            r"a++",
+            r"a?+",
+            r"a{2,3}+b",
+            r"(?x)a* +a",
         ];
 
         // Under every combination of the four flags: `effective` wraps the
@@ -3010,6 +3070,29 @@ mod tests {
         ));
     }
 
+    /// A possessive quantifier gives back nothing it took. The linear engine
+    /// reads `a*+` as `(?:a*)+`, which does, and the `regex` fuzz target found
+    /// the difference.
+    #[test]
+    fn a_possessive_quantifier_gives_nothing_back() {
+        for (pattern, subject, want) in [
+            ("a*+a", "aaa", None),
+            ("a*+b", "aab", Some((0, 3))),
+            ("a?+a", "a", None),
+            ("(?:a*)+a", "aaa", Some((0, 3))),
+        ] {
+            let each = search_each_tier(pattern, subject);
+            let found = match each.linear {
+                Some(found) => found,
+                None => each
+                    .backtracking
+                    .expect("one engine compiles the pattern")
+                    .expect("the search ends in its budget"),
+            };
+            assert_eq!(found, want, "{pattern}");
+        }
+    }
+
     /// A pattern neither engine can compile throws rather than matching
     /// nothing — `rule:core-classes/regex-syntax`'s "never silently ignored".
     #[test]
@@ -3017,6 +3100,10 @@ mod tests {
         let err = built("(unclosed", NO_FLAGS, "matches")
             .expect_err("an unclosed group is not a pattern");
         assert!(format!("{err:?}").contains("(unclosed"), "{err:?}");
+        // A condition on a group that does not exist. The `regex` fuzz target
+        // found that its search panicked.
+        let err = built("(?(7))", NO_FLAGS, "matches").expect_err("there is no group 7");
+        assert!(format!("{err:?}").contains("group 7"), "{err:?}");
     }
 
     /// A subroutine call is refused before `fancy-regex` builds it, in every

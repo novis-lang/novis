@@ -1334,15 +1334,21 @@ fn report_backtracking(
             code::W_REGEX_BACKTRACKING,
             format!("{NEEDS} `[regex] backtracking` is `warn` in `nvs.toml`."),
         )
-        .with_primary(span, "this pattern has lookaround or a backreference"),
+        .with_primary(
+            span,
+            "this pattern has lookaround, a backreference or a possessive quantifier",
+        ),
         Backtracking::Deny => Diagnostic::error(
             code::E_REGEX_BACKTRACKING_DENIED,
             format!("{NEEDS} `[regex] backtracking` is `deny` in `nvs.toml`."),
         )
-        .with_primary(span, "this pattern has lookaround or a backreference")
+        .with_primary(
+            span,
+            "this pattern has lookaround, a backreference or a possessive quantifier",
+        )
         .with_help(
-            "Write the pattern without lookaround and without backreferences, or set \
-             `backtracking` to `warn` or `allow`.",
+            "Write the pattern without lookaround, backreferences and possessive quantifiers, \
+             or set `backtracking` to `warn` or `allow`.",
         ),
     };
     diags.report(diagnostic);

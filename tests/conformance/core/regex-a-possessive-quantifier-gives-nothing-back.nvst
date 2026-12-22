@@ -1,0 +1,13 @@
+--TEST--
+A possessive quantifier such as `a*+` gives nothing back, and a repeated group does — `rule:core-classes/regex-two-tiers`
+--FILE--
+<?nvs
+// covers: Core\Regex::match
+// `a*+` takes every `a`, so no `a` is left for the end of the pattern.
+echo Core\Regex::match("aaa", "a*+a")?->text() ?? "none", "\n";
+echo Core\Regex::match("aaa", "(?:a*)+a")?->text() ?? "none", "\n";
+echo Core\Regex::match("say \"hi\"", "\"[^\"]*+\"")?->text() ?? "none", "\n";
+--EXPECT--
+none
+aaa
+"hi"
