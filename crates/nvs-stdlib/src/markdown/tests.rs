@@ -1712,6 +1712,13 @@ fn from_html_keeps_a_carriage_return_in_a_code_block() {
     assert_written_from_its_own_html(
         "<pre>\n\na&#13;</pre><pre><code class=\"language-x\">&#13;`</code></pre>",
     );
+    // The parse drops the first line feed of a `pre` and no other. The fuzz
+    // target found that each conversion lost one more.
+    assert_eq!(
+        crate::fuzz::from_html("<pre>\n\n\na&#13;</pre>"),
+        "<pre>&#10;&#10;&#10;a&#13;</pre>\n"
+    );
+    assert_written_from_its_own_html("<pre>\n\n\na&#13;</pre>");
 }
 
 #[test]

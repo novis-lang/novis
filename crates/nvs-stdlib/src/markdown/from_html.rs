@@ -1218,6 +1218,17 @@ fn tags(node: &Parsed) -> (String, Option<String>) {
 fn html_block(node: &Parsed) -> Result<String, Fault> {
     let (open, end) = tags(node);
     let mut out = open;
+    // A parse drops a line feed right after `<pre>`, so text that starts with
+    // one gets another in front of it, as [`source`] writes a `pre` under a
+    // node.
+    if node.name == "pre"
+        && node
+            .children
+            .first()
+            .is_some_and(|first| first.kind == Kind::Text && first.text.starts_with('\n'))
+    {
+        out.push('\n');
+    }
     out.push_str(&source(node));
     if let Some(end) = end {
         out.push_str(&end);

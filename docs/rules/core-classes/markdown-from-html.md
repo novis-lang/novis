@@ -22,7 +22,8 @@ its tags, because `*` there is not read as emphasis.
 **What Markdown cannot write** — a table outside GFM's shape, `dl`, `figure`, an `ol` whose start
 has more than nine digits, and a `pre` whose text holds a carriage return, which Markdown reads as a
 line ending — is written as its sanitized HTML on one line, with each line feed as `&#10;`, so
-CommonMark reads it as one HTML block that no blank line ends early. That HTML is the sanitizer's
+CommonMark reads it as one HTML block that no blank line ends early. A `pre` whose text starts with a
+line feed gets one more in front of it, since a parse drops the first. That HTML is the sanitizer's
 answer for the element, which the renderer writes unchanged: the input is parsed in quirks mode, where
 `<table>` does not close a `<p>`, and the sanitizer is not, so a `p` around a `table` written as it
 was would come back as two paragraphs and a table. Each such block costs a second parse. An inline element
