@@ -2,6 +2,13 @@
   "entries": [
     {
       "kind": "fixed",
+      "features": [
+        "lang:expressions/anonymous-functions"
+      ],
+      "text": "A method can now use `Core\\Arr::first`, `Core\\Arr::firstKey` or `Core\\Arr::isEmpty` on a `Core\\Arr::filter` result several times in one expression, for example in one array. Before, the compiler could stop with an internal error."
+    },
+    {
+      "kind": "fixed",
       "security": true,
       "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:H/VI:H/VA:H/SC:N/SI:N/SA:N",
       "features": [

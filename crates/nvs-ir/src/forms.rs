@@ -1605,11 +1605,20 @@ impl Decided {
     /// Applies each rewrite to `f`, the function the decision was made from, and gives the
     /// rows.
     pub(crate) fn apply(self, f: &mut Function) -> Vec<Recorded> {
-        for rewrite in self.fast {
-            rewrite.apply(f);
-        }
+        // Every place was found in the function as it was, so nothing is
+        // removed before the last rewrite is made.
+        let filtered: Vec<ValueId> = self
+            .fast
+            .into_iter()
+            .map(|rewrite| rewrite.apply(f))
+            .collect();
         for retarget in self.retargets {
             retarget.apply(f);
+        }
+        if !filtered.is_empty() {
+            f.retain_insts(|inst| {
+                !matches!(inst.kind, InstKind::Release { operand } if filtered.contains(&operand))
+            });
         }
         self.rows
     }
@@ -1794,8 +1803,10 @@ impl Rewrite {
         })
     }
 
-    /// Compiles the fast form in place of the written one.
-    fn apply(self, f: &mut Function) {
+    /// Compiles the fast form in place of the written one, and gives the
+    /// filter's result, whose releases the caller removes. It moves no
+    /// instruction, so the places of the other rewrites stay true.
+    fn apply(self, f: &mut Function) -> ValueId {
         let (fast, operands) = (self.fast, self.operands);
         f.edit_inst(self.filter, |filter| {
             filter.kind = InstKind::CoreCall {
@@ -1820,9 +1831,7 @@ impl Rewrite {
             };
             outer.on_error = None;
         });
-        f.retain_insts(
-            |inst| !matches!(inst.kind, InstKind::Release { operand } if operand == filtered),
-        );
+        filtered
     }
 }
 

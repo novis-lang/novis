@@ -1,0 +1,19 @@
+--TEST--
+Two `first` or `firstKey` calls of a `filter` in one array literal, beside a `sort` with a comparator, each give their own result — `rule:expressions/a-cheaper-form-with-the-same-result-is-compiled-or-named`
+--FILE--
+<?nvs
+array<int> $n = [3, 1, 2];
+array<?string> $keys = [
+    Core\Arr::firstKey(Core\Arr::filter($n, fn(int $v): bool => $v == 1)),
+    Core\Arr::firstKey(Core\Arr::filter($n, fn(int $w): bool => $w == 2)),
+    Core\Arr::firstKey(Core\Arr::sort(Core\Arr::filter($n, fn(int $x): bool => $x > 1), {comparator: fn(int $a, int $b): int => $a * 2 <=> $b * 2})),
+];
+echo Core\Json::encode($keys), "\n";
+array<?int> $values = [
+    Core\Arr::first(Core\Arr::filter($n, fn(int $v): bool => $v < 3)),
+    Core\Arr::first(Core\Arr::filter($n, fn(int $w): bool => $w > 9)),
+];
+echo Core\Json::encode($values), "\n";
+--EXPECT--
+["1","2","0"]
+[1,null]
