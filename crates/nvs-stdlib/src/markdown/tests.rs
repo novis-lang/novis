@@ -1336,6 +1336,15 @@ fn from_html_twice_gives_the_same_markdown() {
             // the end of a block. The fuzz target found the first.
             "#  <input type=\"checkbox\" disabled checked>     \u{0}\u{0}\u{0}\u{0}\u{0} ",
             "<p>a <input type=\"checkbox\"> </p>",
+            // Paragraphs of one break each, which show as one run of breaks.
+            // The fuzz target found the first.
+            "a<p><br></p><p><br></p><h6>b</h6>",
+            "<br><p><br></p><p><br></p><p><br></p>",
+            "<ul><li><p><br></p><p><br></p></li><li>b</li></ul>",
+            // A checkbox after a break is not a task marker. The fuzz target
+            // found the first.
+            "<ol><li><br><input type=\"checkbox\" disabled checked>a</li></ol>",
+            "<ul><li><b><br></b><input type=\"checkbox\" disabled>a</li></ul>",
         ]
         .map(str::to_owned),
     );
@@ -1373,6 +1382,41 @@ fn a_table_markdown_cannot_hold_is_written_as_sanitized_html() {
             meaning(&crate::fuzz::markdown(&written)),
             meaning(html),
             "{html:?} wrote {written:?}"
+        );
+    }
+}
+
+/// The parser builds a cell inside a cell, and a link inside a link, where
+/// an `svg` is between them, and the sanitizer unwraps the `svg`. The
+/// `markdown_from_html` fuzz target found both.
+#[test]
+fn what_an_svg_nested_is_written_as_markdown_reads_it() {
+    // Each input is several HTML parses and renders, which Miri takes about
+    // twenty seconds each for, so under Miri the first input runs.
+    let inputs = if cfg!(miri) { 1 } else { usize::MAX };
+    for (html, want) in [
+        (
+            "<table><th>a<svg><th>b</table>",
+            "| a | b |\n| --- | --- |\n",
+        ),
+        (
+            "<a href=\"/a\">a<svg><a href=\"/b\">b</a></svg></a>",
+            "[ab](/a)\n",
+        ),
+        (
+            "<a href=\"/a\"><table><tr><td><a href=\"/b\">b</a></table></a>",
+            "[b](/a)\n",
+        ),
+    ]
+    .into_iter()
+    .take(inputs)
+    {
+        let written = crate::fuzz::from_html(html);
+        assert_eq!(written, want, "{html:?}");
+        assert_eq!(
+            crate::fuzz::from_html(&crate::fuzz::markdown(&written)),
+            written,
+            "{html:?}"
         );
     }
 }

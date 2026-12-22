@@ -1859,7 +1859,10 @@ answer for the element, which the renderer writes unchanged: the input is parsed
 was would come back as two paragraphs and a table. Each such block costs a second parse. An inline element
 with no Markdown syntax, such as `sup`, is its tags around Markdown content. An `<a>` nested in an
 `<a>`, which the parser closes into links with no text, is written as `[](/x)`, where any other empty
-element writes nothing. A link that starts a paragraph and whose text has a `]` with a `:` after it in
+element writes nothing. The parser keeps the two nested where an `svg` or a table cell is between
+them, and there the inner link is written as its text, since Markdown has no link inside a link. A
+table with a cell inside a cell, which an `svg` between them leaves, is written from the tree its
+sanitized HTML parses to, where the cells are side by side. Only such a table pays for that parse. A link that starts a paragraph and whose text has a `]` with a `:` after it in
 a code span, where no backslash can go, is written as its tags, since `[text]:` there starts a link
 reference definition.
 
@@ -1875,7 +1878,9 @@ bounds both the native stack and the copy each level makes of its content, which
   all written, so the result is the same when it is read and written again. A break between two pieces of text is a backslash at the end of the
   line. Markdown has no syntax for a break with no text before or after it in its block, so that one
   is `<br />`, inline HTML. A paragraph that is one such `<br />` alone is a line CommonMark reads as
-  an HTML block, which runs on to the next blank line, so it is placed as an HTML block. A link with
+  an HTML block, which runs on to the next blank line, so it is placed as an HTML block. Two such
+  paragraphs in a row are written as one of two breaks, since two such blocks render to two `<br>` with
+  no paragraph around them, which is one run of breaks. A link with
   no text shows nothing, so the breaks in it are written in front of it.
 - A list item's blocks share lines where the next block cannot be read as part of the one before,
   since a blank line between two of them makes the list loose. After a paragraph, a block that
@@ -1910,7 +1915,8 @@ bounds both the native stack and the copy each level makes of its content, which
   straight inside one of its items writes a block. A `p` that writes nothing does not count, since
   no paragraph shows for it loose or tight.
 - A task list item's checkbox is written `[ ]` or `[x]`, with a space before a break after it: the
-  renderer reads the marker only when white space follows it.
+  renderer reads the marker only when white space follows it. A checkbox after a break is not at the
+  start of its paragraph, where a marker is read, so it writes nothing.
 - A code block's fence is one backtick longer than the longest run of backticks inside it, and so is
   a code span's. A code span right after another gets an empty comment between them, since
   `` `a``b` `` is one span.

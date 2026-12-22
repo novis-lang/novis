@@ -53,7 +53,7 @@ use std::rc::Rc;
 
 use nvs_runtime::Fault;
 
-use crate::html::{rebuilt, settled, source};
+use crate::html::{parse, rebuilt, settled, source};
 use crate::xml::{Kind, Parsed};
 
 /// The member every fault names.
@@ -66,6 +66,9 @@ const DEPTH: usize = 128;
 
 /// The empty comment that ends a run of text the autolink scan reads.
 const CUT: &str = "<!-- -->";
+
+/// A break Markdown has no syntax for, as inline HTML.
+const BREAK: &str = "<br />";
 
 #[cfg(test)]
 thread_local! {
@@ -588,8 +591,17 @@ impl Writer {
         let text = inline.whole();
         // A line that is one tag alone starts an HTML block, which runs on
         // to the next blank line. A paragraph that is one break alone is
-        // that line, so it is an HTML block here.
-        let part = if text == "<br />" {
+        // that line, so it is an HTML block here. Two such blocks in a row
+        // show as one run of breaks, so the second joins the first and the
+        // two are a paragraph.
+        let part = if text == BREAK {
+            if let Some((part @ Part::Html, before)) = parts.last_mut()
+                && before == BREAK
+            {
+                *part = Part::Paragraph;
+                before.push_str(BREAK);
+                return;
+            }
             Part::Html
         } else {
             Part::Paragraph
@@ -658,6 +670,15 @@ impl Writer {
             "hr" => self.push(parts, Part::Rule, "***".to_owned()),
             "table" => match gfm_table(node, depth, self.notes.as_ref())? {
                 Some(text) => self.push(parts, Part::Table, text),
+                None if cell_in_cell(node) => {
+                    // The sanitizer's answer has no cell inside a cell, so
+                    // this goes one level down at most.
+                    let kept = rebuilt(&parse(&html_block(node)?));
+                    let children: Vec<&Parsed> = kept.children.iter().collect();
+                    let para = self.para;
+                    self.collect(&children, depth, parts)?;
+                    self.para = para;
+                }
                 None => self.push(parts, Part::Html, html_block(node)?),
             },
             "dl" | "figure" => self.push(parts, Part::Html, html_block(node)?),
@@ -971,6 +992,32 @@ fn cells<'a>(row: &'a Parsed, name: &str) -> Option<Vec<&'a Parsed>> {
         out.push(cell);
     }
     Some(out)
+}
+
+/// Whether `table` has a part of a table straight inside one of its cells or
+/// its caption, with no table of its own around it. The parser builds that only
+/// inside an `svg` or a `math`, which the sanitizer unwraps: the `th` of
+/// `<th><svg><th>` ends up inside the first one. Read again, the two are
+/// cells side by side, so such a table is written from that second reading.
+fn cell_in_cell(table: &Parsed) -> bool {
+    let mut stack: Vec<(&Parsed, bool)> =
+        table.children.iter().map(|child| (child, false)).collect();
+    while let Some((node, in_cell)) = stack.pop() {
+        if node.kind != Kind::Element || node.name == "table" {
+            continue;
+        }
+        let cell = matches!(node.name.as_str(), "td" | "th" | "caption");
+        let part = cell
+            || matches!(
+                node.name.as_str(),
+                "tr" | "thead" | "tbody" | "tfoot" | "colgroup" | "col"
+            );
+        if in_cell && part {
+            return true;
+        }
+        stack.extend(node.children.iter().map(|child| (child, in_cell || cell)));
+    }
+    false
 }
 
 /// Whether a GFM table cell can hold `cell`: no `colspan` or `rowspan`, no
@@ -1295,7 +1342,9 @@ impl Inline {
                     self.out.push_str(one);
                 }
             } else {
+                // A marker is read only at the start of the paragraph.
                 self.lead_break += breaks;
+                self.task = false;
             }
         } else if self.space {
             self.space = false;
@@ -1472,7 +1521,7 @@ impl Inline {
             // An input that is not a task marker writes nothing, so it leaves
             // the space held before it for the text after it.
             "input" => {
-                if self.task && !self.started() {
+                if self.task && !self.started() && self.brk == 0 {
                     self.settle();
                     self.task = false;
                     let mark = if attribute(node, "checked").is_some() {
@@ -1591,9 +1640,12 @@ impl Inline {
     }
 
     /// A link, or its text alone when it has no `href`: the sanitizer
-    /// removed an `href` it does not allow.
+    /// removed an `href` it does not allow. A link inside a link's text is its
+    /// text alone too, since Markdown reads `[a [b](/b)](/a)` as the inner
+    /// link with text around it.
     fn link(&mut self, node: &Parsed, depth: usize) {
-        let Some(href) = attribute(node, "href") else {
+        let href = attribute(node, "href").filter(|_| !self.link);
+        let Some(href) = href else {
             self.nodes(&node.children, depth);
             return;
         };
