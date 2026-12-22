@@ -123,6 +123,8 @@ pub(super) struct Classes {
     methods: Vec<(Owner, Function)>,
     /// Each class constant as a program reads it.
     constants: Vec<(String, Ty)>,
+    /// The constant `CShape` and each class below it have a value for.
+    path: String,
     /// The default method of `CShape`. It takes and returns a string.
     greet: String,
     /// Whether the program has `CLow`.
@@ -203,7 +205,10 @@ impl Family for Classes {
         if self.tools {
             text.push_str(&tools(program));
         }
-        text.push_str(&self.library());
+        text.push_str(&self.library(program.kin.is_some()));
+        if let Some(data) = program.kin {
+            program.kin_text = program.aside(data, |program| self.kin(program));
+        }
         for (class, has) in [
             (&MID, true),
             (&BASE, true),
@@ -343,6 +348,7 @@ impl Classes {
         let shape = header(&made);
         let greet = &self.greet;
         let path = program.fresh("K");
+        self.path.clone_from(&path);
         self.constants.push((format!("CShape::{path}"), Ty::Str));
         self.constants.push((format!("CMid::{path}"), Ty::Str));
         let mut text = format!(
@@ -448,7 +454,7 @@ public static function cOf(): CMid {{ return new CMid({kept}, {start}); }}
             .methods
             .iter()
             .find(|(owner, _)| *owner == Owner::Base)
-            .map(|(_, function)| function.clone())
+            .map(|(_, function)| program.declared(function))
             .expect("`base` drew it");
         let limit = program.fresh("K");
         self.constants.push((format!("CLow::{limit}"), Ty::Int));
@@ -571,9 +577,52 @@ public function cShown(): string {{
         )
     }
 
-    /// `CLib`, whose functions need the names of this program.
-    fn library(&self) -> String {
+    /// `CKin`, the class a project adds below `CMid`: another constant, and an
+    /// override of each kind of method, two of them with drawn bodies.
+    ///
+    /// No file but an entry names it. So the files of the classes above it are the
+    /// same with it and without it, and a call the compiler bound to a method of
+    /// `CMid` there has to be compiled again.
+    fn kin(&self, program: &mut Program<'_>) -> String {
+        let own = self.own();
+        let mut methods = String::new();
+        for (owner, function) in &self.methods {
+            if matches!(owner, Owner::Shape | Owner::Base) {
+                let function = program.declared(function);
+                methods.push_str(&program.write_method(&function, "public", &own));
+            }
+        }
+        format!(
+            r#"
+final class CKin extends CMid {{
+public const string {path} = "kin";
+public static function cKin(): CKin {{ return new CKin({kept}, {start}); }}
+{methods}public function {greet}(string $a): string {{ return "kin" . parent::{greet}($a); }}
+public function cShown(): string {{ return "K" . parent::cShown(); }}
+}}
+"#,
+            path = self.path,
+            kept = initial(self.constructor[0].ty),
+            start = initial(self.constructor[1].ty),
+            greet = self.greet,
+        )
+    }
+
+    /// `CLib`, whose functions need the names of this program. In a project,
+    /// `CLib::base` gives a copy of `CLib::$kin` where an entry has set it.
+    fn library(&self, project: bool) -> String {
         let first = &self.props[0];
+        let (kin, base) = if project {
+            (
+                "public static ?CBase $kin = null;\n",
+                format!(
+                    "CLib::$kin?->cWith({})?->cLink($a) ?? $a",
+                    initial(first.ty)
+                ),
+            )
+        } else {
+            ("", "$a".to_owned())
+        };
         let tally = if self.tools {
             r#"public static function tally(CBase $a, CBase $b, string $c): string {
     Core\ObjectMap<CBase, string> $map = new Core\ObjectMap<CBase, string>();
@@ -587,7 +636,7 @@ public function cShown(): string {{
             r#"
 final class CLib {{
 public static ?CBase $held = null;
-public static function base(CBase $a): CBase {{ return $a; }}
+{kin}public static function base(CBase $a): CBase {{ return {base}; }}
 public static function shape(CShape $a): CShape {{ return $a; }}
 public static function hold(CBase $a): string {{
     CLib::$held = $a;

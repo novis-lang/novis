@@ -4907,6 +4907,7 @@ dependencies = [
  "nvs-ext",
  "nvs-fmt",
  "nvs-footprint",
+ "nvs-fuzz-checks",
  "nvs-hir",
  "nvs-host",
  "nvs-ir",

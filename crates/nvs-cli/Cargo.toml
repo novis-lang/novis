@@ -183,6 +183,8 @@ crossbeam-channel.workspace = true
 [dev-dependencies]
 # How this crate's tests reach files outside the package.
 nvs-repo.workspace = true
+# `tests/generated_projects.rs`'s projects, which the program generator draws.
+nvs-fuzz-checks.workspace = true
 # `tests/live_config.rs`'s test extensions: component text compiled by `wat`,
 # with its two custom sections added by the packer.
 nvs-ext = { workspace = true, features = ["engine", "pack"] }

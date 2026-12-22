@@ -93,6 +93,27 @@ impl Program<'_> {
     /// It replaces the scope and the text being written, so a [`super::Family`]
     /// calls it only while it declares.
     pub(super) fn method(&mut self, function: &Function, modifiers: &str, own: &[Var]) -> String {
+        let text = self.write_method(function, modifiers, own);
+        self.written.push(function.clone());
+        match &self.redrawn {
+            Some(redrawn) if redrawn.name == function.name => {
+                let data = redrawn.data;
+                let edited = self.declared(function);
+                self.aside(data, |program| {
+                    program.write_method(&edited, modifiers, own)
+                })
+            }
+            _ => text,
+        }
+    }
+
+    /// [`Program::method`], for a function no edit changes.
+    pub(super) fn write_method(
+        &mut self,
+        function: &Function,
+        modifiers: &str,
+        own: &[Var],
+    ) -> String {
         let returns = function.returns;
         let recursive = function.recursive;
         let count = 1 + self.draw.pick(5);
@@ -127,6 +148,13 @@ impl Program<'_> {
             "if ({early}) {{ return {}; }}",
             returns.constant()
         ));
+        // So a run shows which body it has, whatever the drawn statements print.
+        if let Some(redrawn) = &self.redrawn
+            && redrawn.name == function.name
+        {
+            let added = if redrawn.longer { "$pAdded, " } else { "" };
+            self.line(&format!("echo \"edited \", {added}\"\\n\";"));
+        }
         self.body(NESTED - 1);
         if self.draw.pick(2) == 1 {
             self.print_scope();

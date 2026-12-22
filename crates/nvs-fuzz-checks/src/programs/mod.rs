@@ -35,12 +35,15 @@ mod enums;
 mod flow;
 mod forms;
 mod generators;
+mod project;
 mod tasks;
 mod values;
 
 use std::cell::Cell;
 use std::fmt::Write as _;
 use std::rc::Rc;
+
+pub use project::{Edit, Project};
 
 /// How many calls of generated functions one program makes before each further
 /// one returns at once.
@@ -449,6 +452,9 @@ trait Family {
     fn expr(&self, program: &mut Program<'_>, ty: Ty, depth: usize) -> Option<String>;
 }
 
+/// Where [`families`] has the classes.
+const CLASSES: usize = 1;
+
 /// A new state of every family, in the order they declare.
 fn families() -> [Box<dyn Family>; 6] {
     [
@@ -486,40 +492,128 @@ struct Program<'a> {
     /// Statements the body being written may still have.
     statements: usize,
     out: String,
+    /// Every function [`Program::method`] wrote, in order.
+    written: Vec<Function>,
+    /// The bytes that draw `CKin`, the class a project adds. `None` in a
+    /// program of one file, which has no such class.
+    kin: Option<&'a [u8]>,
+    /// The text of `CKin`, once `classes.rs` declared.
+    kin_text: String,
+    /// The function this program has another body for.
+    redrawn: Option<Redrawn<'a>>,
 }
 
-/// The program `data` draws: the fixed classes, the generated functions, and
-/// the script.
+/// A function an edit of a project changes.
+#[derive(Clone, Debug)]
+struct Redrawn<'a> {
+    name: String,
+    /// Whether the edit also adds a parameter with a default, which no call
+    /// passes.
+    longer: bool,
+    /// The bytes that draw the new body.
+    data: &'a [u8],
+}
+
+/// The parts of a drawn program.
+struct Parts {
+    /// The prelude, from its `<?nvs`, and the declarations of the families.
+    declared: String,
+    /// The class `Fns`.
+    functions: String,
+    script: String,
+}
+
+impl Parts {
+    /// The program as one file.
+    fn text(&self) -> String {
+        format!("{}\n{}\n{}", self.declared, self.functions, self.script)
+    }
+}
+
+/// The program `data` draws, as one file: the fixed classes, the generated
+/// functions, and the script.
 #[must_use]
 fn program(data: &[u8]) -> String {
-    let mut drawn = Program {
-        draw: Draw::new(data),
-        families: Vec::new(),
-        added: Vec::new(),
-        vars: Vec::new(),
-        functions: Vec::new(),
-        current: None,
-        next: 0,
-        loops: 0,
-        repeated: 0,
-        in_finally: false,
-        closures: 0,
-        statements: 0,
-        out: String::new(),
-    };
-    let mut declared = String::new();
-    for mut family in families() {
-        if drawn.draw.pick(2) == 1 {
-            declared.push_str(&family.declare(&mut drawn));
-            drawn.families.push(Rc::from(family));
+    Program::new(data).parts().text()
+}
+
+impl<'a> Program<'a> {
+    const fn new(data: &'a [u8]) -> Self {
+        Self {
+            draw: Draw::new(data),
+            families: Vec::new(),
+            added: Vec::new(),
+            vars: Vec::new(),
+            functions: Vec::new(),
+            current: None,
+            next: 0,
+            loops: 0,
+            repeated: 0,
+            in_finally: false,
+            closures: 0,
+            statements: 0,
+            out: String::new(),
+            written: Vec::new(),
+            kin: None,
+            kin_text: String::new(),
+            redrawn: None,
         }
     }
-    let functions = drawn.functions();
-    let script = drawn.script();
-    let mut text = prelude();
-    text.push_str(&declared);
-    let _ = write!(text, "\nfinal class Fns {{\n{functions}}}\n\n{script}");
-    text
+
+    /// Draws the declarations, the functions and the script. A project always
+    /// has the classes.
+    fn parts(&mut self) -> Parts {
+        let mut declared = prelude();
+        for (at, mut family) in families().into_iter().enumerate() {
+            let drawn = self.draw.pick(2) == 1;
+            if drawn || (self.kin.is_some() && at == CLASSES) {
+                declared.push_str(&family.declare(self));
+                self.families.push(Rc::from(family));
+            }
+        }
+        let functions = self.fns();
+        let script = self.script();
+        Parts {
+            declared,
+            functions,
+            script,
+        }
+    }
+
+    /// The class `Fns`, with new functions.
+    fn fns(&mut self) -> String {
+        self.functions.clear();
+        let functions = self.functions();
+        format!("final class Fns {{\n{functions}}}\n")
+    }
+
+    /// What `draw` gives when it draws from `data`. The program draws on
+    /// afterwards as if nothing had been drawn, so all that follows is the same.
+    fn aside<T>(&mut self, data: &'a [u8], draw: impl FnOnce(&mut Self) -> T) -> T {
+        let outer = std::mem::replace(&mut self.draw, Draw::new(data));
+        let next = self.next;
+        let given = draw(self);
+        self.next = next;
+        self.draw = outer;
+        given
+    }
+
+    /// `function` as this program declares it: with the parameter an edit adds.
+    fn declared(&self, function: &Function) -> Function {
+        let mut function = function.clone();
+        if self
+            .redrawn
+            .as_ref()
+            .is_some_and(|redrawn| redrawn.longer && redrawn.name == function.name)
+        {
+            function.params.push(Param {
+                name: "pAdded".to_owned(),
+                ty: Ty::Str,
+                mode: Mode::Default,
+            });
+        }
+        function
+    }
 }
 
 /// The static properties every body of a program can read and write, so a
@@ -689,30 +783,31 @@ impl Program<'_> {
     }
 }
 
+/// The input bytes of the fixed seed `seed`: a SplitMix64 stream, so every
+/// run of a test draws the same programs.
+pub(crate) fn input(seed: u64, bytes: usize) -> Vec<u8> {
+    let mut state = seed;
+    (0..bytes.div_ceil(8))
+        .flat_map(|_| {
+            state = state.wrapping_add(0x9E37_79B9_7F4A_7C15);
+            let mut z = state;
+            z = (z ^ (z >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
+            z = (z ^ (z >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
+            (z ^ (z >> 31)).to_le_bytes()
+        })
+        .collect()
+}
+
 #[cfg(test)]
 pub(crate) mod tests {
     use super::Switches;
+    use super::input;
 
     /// How many fixed seeds a test compiles and runs a program from.
     const SEEDS: u64 = 48;
 
     /// How many fixed seeds the tests of the front end alone draw from.
     const DRAWN: u64 = 384;
-
-    /// The input bytes of the fixed seed `seed`: a SplitMix64 stream, so every
-    /// run of a test draws the same programs.
-    pub(crate) fn input(seed: u64, bytes: usize) -> Vec<u8> {
-        let mut state = seed;
-        (0..bytes.div_ceil(8))
-            .flat_map(|_| {
-                state = state.wrapping_add(0x9E37_79B9_7F4A_7C15);
-                let mut z = state;
-                z = (z ^ (z >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
-                z = (z ^ (z >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
-                (z ^ (z >> 31)).to_le_bytes()
-            })
-            .collect()
-    }
 
     /// Runs `check` over the seeds `0..seeds` on four threads, and fails with
     /// every seed that panicked and its message.

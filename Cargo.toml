@@ -85,6 +85,8 @@ nvs-zip-frame = { path = "crates/nvs-zip-frame", version = "0.0.9" }
 nvs-test = { path = "crates/nvs-test", version = "0.0.9" }
 # Dev-only: how a test reaches a file outside its own package, recorded for `bun nv verify`.
 nvs-repo = { path = "crates/nvs-repo", version = "0.0.9" }
+# Dev-only: the program generator, whose projects `nvs-cli`'s `generated_projects` test runs.
+nvs-fuzz-checks = { path = "crates/nvs-fuzz-checks", version = "0.0.9" }
 # Dev-only: the image component's codec core built for the host, the native arm `nvs-ext`'s
 # `image_guest` test and bench hold the guest against. It is outside the workspace (`exclude`
 # above) and keeps its own version, which `bun nv release` leaves alone; `cargo deny` needs it named.

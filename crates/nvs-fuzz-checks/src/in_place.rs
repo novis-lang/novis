@@ -406,7 +406,7 @@ fn generator_step(
 
 #[cfg(test)]
 mod tests {
-    use crate::programs::tests::input;
+    use crate::programs::input;
 
     #[test]
     fn replacement_programs_print_the_same_without_in_place() {

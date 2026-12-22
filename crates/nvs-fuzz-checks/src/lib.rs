@@ -64,7 +64,7 @@ pub use markdown_from_html::markdown_from_html;
 pub use multipart::multipart;
 pub use parse::parse;
 pub use prefix::prefix;
-pub use programs::programs;
+pub use programs::{Edit, Project, programs};
 pub use regex::regex;
 pub use reply_head::reply_head;
 pub use request_head::request_head;
