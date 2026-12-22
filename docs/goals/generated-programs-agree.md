@@ -154,18 +154,18 @@ already takes half the cores. So `bun nv fuzz --all --seconds 600` runs as `--pa
 
 **Does:** the core of the generator over scalars, strings, arrays, functions, loops and exceptions.
 
-- [ ] `crates/nvs-fuzz-checks/src/programs/mod.rs:1`: `Draw` moves out of `in_place.rs` and both use it. A
+- [x] `crates/nvs-fuzz-checks/src/programs/mod.rs:1`: `Draw` moves out of `in_place.rs` and both use it. A
   scope has each variable's type, and an expression is drawn for a wanted type.
-- [ ] `crates/nvs-fuzz-checks/src/programs/values.rs:1`: `int`, `float`, `bool`, `string`, `?T`, unions,
+- [x] `crates/nvs-fuzz-checks/src/programs/values.rs:1`: `int`, `float`, `bool`, `string`, `?T`, unions,
   arrays by type, array literals, element and nested writes, spreads, concatenation, interpolation and the
   owning `Core\Arr` and `Core\Str` members.
-- [ ] `crates/nvs-fuzz-checks/src/programs/flow.rs:1`: conditions, `match`, loops, `try` with `catch` and
+- [x] `crates/nvs-fuzz-checks/src/programs/flow.rs:1`: conditions, `match`, loops, `try` with `catch` and
   `finally`, functions with `inout`, default, named and variadic parameters, and recursion.
-- [ ] One operand borrows a part of a value while a later operand changes, moves or frees the value.
+- [x] One operand borrows a part of a value while a later operand changes, moves or frees the value.
   This is the shape of the earlier hole, so the generator draws it often.
-- [ ] `crates/nvs-fuzz-checks/src/programs/mod.rs:1`: the check `programs`, with the reference run and the
+- [x] `crates/nvs-fuzz-checks/src/programs/mod.rs:1`: the check `programs`, with the reference run and the
   second run, and the mixed runs on a difference. Its failure prints the program and both results.
-- [ ] `fuzz/fuzz_targets/programs.rs:1`, its `[[bin]]` in `fuzz/Cargo.toml:1`, and its entry in `BY_HAND`.
+- [x] `fuzz/fuzz_targets/programs.rs:1`, its `[[bin]]` in `fuzz/Cargo.toml:1`, and its entry in `BY_HAND`.
 - [ ] The tests `generated_programs_agree_across_the_lowering_switches` and
   `generated_programs_all_type_check`.
 
@@ -226,35 +226,49 @@ the session builds once they all end.
 
 ### State
 
-Stage 1 is done. Every target of `--all` had its ten minutes on the sanitizer build, and no failure is open.
+Stage 2 has its generator, its check and its fuzz target, and the check found two compiler bugs.
 
-- `markdown_from_html`, `mail_parse`, `regex` and `ssh_packet` found bugs in the product. Each is fixed
-  and its inputs are seeds. `markdown_from_html` was not searched again after its last fix, `672a6bbb14`.
-- `hyper_head` found none. Its search ran out of memory and then out of ports, and its check refused an
-  `HTTP/1.0` answer. `f1bbc45456` and `8c785e86d3` fix the three, all 133 inputs it saved pass, and a
-  whole run of ten minutes is clean.
-- `json_reader` saved one slow input, which replays in 0 ms.
+- An anonymous function in a `finally` with two ways out did not compile. It is fixed in
+  `Lowering::add_anon_fn` (`crates/nvs-ir/src/lower/expr.rs`), with a conformance case.
+- **Open, and a security hole:** a function that passes its own `inout` parameter on as an `inout`
+  argument loses the write. With that call in one branch, the join mixes a cell's address with a value,
+  so a later read is of the wrong memory. The first item of `### Next` has the cause as far as read.
 
-Both cancelled Miri jobs of nightly run 51025626100 ran as 18 shards. `db6e557a43` makes them 24. It is
-not pushed, so no nightly run has shown it yet.
+All 384 type-check seeds pass. Of the 96 seeds the switches test runs, 94 agree. The test takes about 10
+seconds on four threads, for two compiles and two runs of each program.
 
-No test is expected to go red.
+Red until the `inout` fix: `generated_programs_agree_across_the_lowering_switches` (seeds 27 and 79, a
+Cranelift verifier error) and `most_generated_programs_run_to_their_end` (seed 27's error).
+No sanitizer search of `programs` has run.
 
 ### Next
 
-Stage 2, as one group. Its first four items share the new directory `crates/nvs-fuzz-checks/src/programs/`.
+Fix the hole first, then close stage 2.
 
-- [ ] Stage 2: `crates/nvs-fuzz-checks/src/in_place.rs:94`: `Draw` moves to `programs/mod.rs`, and `in_place`
-  uses it from there. The scope of typed variables and the expression for a wanted type go beside it.
-- [ ] Stage 2: `crates/nvs-fuzz-checks/src/in_place.rs:64`: `run` is the shape of the check's two runs. The
-  reference wraps `without_in_place` and `without_cheaper_forms`
-  (`crates/nvs-ir/src/lower/mod.rs:1445`, `:1479`).
-- [ ] Stage 2: `crates/nvs-fuzz-checks/src/lib.rs:1`: `programs/values.rs`, `programs/flow.rs` and the operand
-  that borrows a part of a value, as the stage lists them.
-- [ ] Stage 2: `tools/nv/cmd/fuzz.ts:75`: `programs` joins `BY_HAND`. When its check names `nvs_host::`, it
-  joins `RUNS_TASKS` too, or `fuzz-targets.test.ts` fails.
+- [ ] Stage 2: `crates/nvs-ir/src/lower/mod.rs:5930`, `write_back_holder`: for `RefHolder::Local` it binds the
+  name to the written value. When the binding is a `Ty::Ref`, that replaces the cell, so nothing reaches
+  the caller. It should store into the cell, as an assignment to an `inout` parameter does
+  (`InstKind::RefStore`), and keep the binding. `stage_ref_arg` is in `crates/nvs-ir/src/lower/call.rs:1457`, and
+  `merge_envs` (`crates/nvs-ir/src/lower/control.rs:2090`) makes the mixed phi. This is read, not yet tried.
+  - `static function g(inout int $p): void { $p = $p + 5; }` and
+    `static function f(inout int $p): void { A::g(inout $p); }`: from `$x = 1`, `A::f(inout $x)` leaves 1. It must
+    leave 6.
+  - `int $r = $d == 0 ? A::s(inout $p) : 1; return "$p$r";` with `inout string $p` and `$d` of 1 asks for
+    4 TB of memory. With `inout ?int $p` it does not compile.
+  - Cover `string`, `array`, `?int`, `int` and an object, straight, in `?:`, `match`, `&&`, a loop, a `try` and
+    recursion, and an `inout` loop variable.
+- [ ] Stage 2: `website/src/data/changes.json:2`: the same commit has an entry with `security: true` and its
+  CVSS 4.0 vector, and a conformance case beside `tests/conformance/array/`'s `inout` ones.
+- [ ] Stage 2: `website/src/data/changes.json:2`: an entry for the `finally` fix, which has none yet.
+- [ ] Stage 2: `crates/nvs-fuzz-checks/src/programs/mod.rs:1`: run the three tests by name until they are green,
+  fixing each further cause. Then a search of `bun nv fuzz programs --seconds 300` measures its rate.
 
 ### Backlog
 
 - `in_place` ran about one input a second in a 45-second run. Stage 5 plans three searches of two hours
   of a target like it, so stage 2 measures its generator's rate and finds what each input spends.
+- `.agent-tmp/gen/reduce.ts` cuts a failing program down with a copy of `nvs` at `.agent-tmp/gen/nvs.exe`:
+  `bun .agent-tmp/gen/reduce.ts <in> <out> re:<regex>`, or `diff` for two results. Its `diff` mode has not
+  been used. Stage 5 needs it, so make it a `bun nv` command, and delete the scratch copy.
+- Both cancelled Miri jobs of nightly run 51025626100 ran as 18 shards. `db6e557a43` makes them 24, and it
+  is not pushed.

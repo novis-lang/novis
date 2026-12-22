@@ -26,6 +26,9 @@ works goes in that crate's own module doc comment. The *shape* of something you 
 session the bullets it ranks highest for the live goal, and names how many more there are.
 
 ## Tooling
+- **A seed of the program generator draws another program after any change to the generator.** In `generated-programs-agree` stage 2, each change to
+  `crates/nvs-fuzz-checks/src/programs/` changed what every seed draws. Save the failing program's text
+  before the generator changes, and reduce that text. See `crates/nvs-fuzz-checks/src/programs/mod.rs`.
 - **A `--record-perf` figure of 0 ns is a floor taken under load, so check the machine before you read
   the code.** In `zip-writer` stage 6, `Writer::finish` recorded 0 ns. Timed by hand, it ran 47 ms
   above its 22 ms floor. The next sweep's floor read 239 ms while other sessions' cargo builds ran.
