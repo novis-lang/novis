@@ -243,41 +243,54 @@ the session builds once they all end.
 
 ### State
 
-Stage 5 has no open hole and no known leak. None of the three searches is complete, and no run before this
-goal's 1024-byte start inputs counts.
+Stage 5 has **one open hole**, the first item of `### Next`. None of the three searches is complete: the last
+session stopped search 1 before its hour ended, with no failure printed until then.
 
-- Fixed: every hole and leak the last sweep listed, and three holes found beside them. An observed read takes a
-  reference of its own (`owned_property_read`, `crates/nvs-ir/src/lower/operand.rs`). A `lateinit` read counts as
-  code that runs. The object of an `inout` property is held until the write-back (`hold_ref_object`,
-  `crates/nvs-ir/src/lower/call.rs`).
-- The cases are `a-value-stays-when-the-property-it-was-read-from-is-replaced.nvst` and
-  `a-write-that-throws-frees-its-object-its-key-and-its-value.nvst` under `tests/conformance/class/`. Both pass,
-  and an `nvs` built before the fixes fails both.
-- The build and clippy are green, and so are the five `generated_programs` tests.
+- Fixed: a loop lost the new value of an `inout` argument written out of order, as in `f(inout p5: $l, p4: [])`,
+  and read freed memory. `collect_inout_holders` (`crates/nvs-ir/src/lower/control.rs`) now reads the argument's own
+  mark. The case is `tests/conformance/lang/an-inout-argument-written-out-of-order-is-kept-by-a-loop.nvst`. It
+  passes, and an older `nvs` fails it.
+- The generator has a new family, `crates/nvs-fuzz-checks/src/programs/observers.rs`: an observer that replaces the
+  property being read, or throws, an `initProperty` that writes other properties, and an `inout` property whose
+  object the callee replaces. So every seed draws another program than before.
+- Of the seeds 0 to 172, only 161 fails, and its cause is the open hole. The build and clippy are green, and so are
+  `generated_programs_all_type_check` and `generated_programs_write_every_construct`.
+- Not run since the new family, and may be red: `most_generated_programs_run_to_their_end` and the four tests of
+  `crates/nvs-cli/tests/generated_projects.rs`.
 - Not run, and may be red in stage 6: the expected-IR snapshots of an observed read, a `set` hook write, a chained
   assignment, a guarded element write, an `inout` property, and the earlier conversion and static call ones. A
   case that counts the calls of a `get` hook or `onPropertyGet` on a receiver may be red too: such a receiver is
   now read once for a compound or element write.
-- In `.agent-tmp/lk/`, `sweep.ts` (41 forms), `more.ts` (72) and `conv.ts` (61) print only the forms that fail, and
-  none does but `mixedForeach` of `conv.ts`, which does not type-check. Each takes the path of a `generated.exe`.
 
 ### Next
 
-- [ ] Stage 5: `tools/nv/cmd/fuzz.ts:1`: start search 1 in the background:
-  `bun nv fuzz programs --seconds 3600 --keep-going`, two runs for each search. Start it first, and do the items
-  below while it runs.
-- [ ] Stage 5: `crates/nvs-ir/src/lower/operand.rs:1`: one `Explore` search for the two patterns of this fix: a
-  borrowed value used after a step that runs program code, and a `mark` whose fresh value is not staged across an
-  `emit_fallible`. The unread code is in `### Backlog`.
+- [ ] Stage 5: `crates/nvs-ir/src/lower/exception.rs:921`: a `catch` expression inside an argument uses freed
+  memory. `Core\Arr::padEnd(S::$ints, 4, ((($l = $l) as int) catch (RuntimeError) => 5))` in a loop, with a `$l`
+  that is no number, crashes. In its IR, the edge to the `catch` releases the first argument, which was made before
+  the guarded expression, and the call after the `catch` uses it. The likely cause is `owned_temporaries`
+  (`crates/nvs-ir/src/lower/mod.rs:3576`, `:4988`): a value staged before the guarded expression must be released
+  only on the edge that leaves the frame. Check `match` and every other operand position too. The fix needs a case, a
+  `security: true` entry in `website/src/data/changes.json`, and one search for the same mistake.
+- [ ] Stage 5: `crates/nvs-types/src/expr/calls.rs:1890`: finish the search for a flag of a parameter that is looked
+  up by the place of a written argument. It was stopped before its report. `static_at` and this line were left.
+- [ ] Stage 5: `tools/nv/cmd/fuzz.ts:1`: once the hole is fixed, start search 1 in the background:
+  `bun nv fuzz programs --seconds 3600 --keep-going`, two runs for each search. While it runs,
+  `bun .agent-tmp/gen/seeds.ts 173 400 6` checks further fixed seeds.
+
+### Backlog`.
 - [ ] Stage 5: `crates/nvs-fuzz-checks/src/programs/mod.rs:1`: the generator missed these holes. Check that it draws
   an observer that replaces the property being read, an `initProperty` that writes another property, and an
   `inout` property whose object the callee replaces, and add what it does not draw.
 
 ### Backlog
 
-- The sweep left these unread or unproved. `call.rs:929` and the loop at `:870` build a constant object or
-  array that is not staged while a later part is built. Most of `call.rs`'s argument lowering and the capture
-  code in `expr.rs` were not read. `isWalk` and `enumKeys` in `sweep.ts` did not leak.
+- A search for unstaged values found nothing that leaks. The keyed array literal (`expr.rs:8151`) and the refused
+  `class<T>` conversion (`convert.rs:1219`) were run and are fine. `call.rs:870` and `:929` hold only constants. Not
+  read: most of `expr.rs`, `stmt.rs`, `control.rs`, `exception.rs`, `anon_fn.rs` and `generator.rs`.
+- `bun .agent-tmp/gen/seeds.ts <first> <last> <workers>` checks fixed seeds for 55 seconds, one process each, with
+  `.agent-tmp/gen/generated.exe`. Copy a fresh `target/debug/examples/generated.exe` there first, built with
+  `cargo build --example generated`. `reduce3.ts` is `reduce2.ts` with a mode for a crash, `re:CRASH`. A program
+  that names `Core\Task` has no leak check, so remove its tasks first: the fault then shows sooner.
 - `.agent-tmp/lk/` is scratch, and is deleted with `.agent-tmp/gen/` once the searches are done.
 - A search of `programs` first runs its saved corpus and the 32 new inputs on one process, about three
   minutes.
