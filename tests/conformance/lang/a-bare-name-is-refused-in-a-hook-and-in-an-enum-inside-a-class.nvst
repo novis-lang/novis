@@ -2,6 +2,7 @@
 A bare name is `E0319` in the body of a property hook, short or in a block, and in a method of an enum inside a class, never a panic — `rule:classes/no-free-functions-or-constants`
 --FILE--
 <?nvs
+// covers: lang:classes/property-hooks, lang:enums/an-enum-inside-a-class
 final class Box {
     private int $kept = 1;
     public int $short { get => (ONE as int); }
