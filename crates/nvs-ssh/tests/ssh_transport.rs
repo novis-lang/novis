@@ -437,6 +437,16 @@ fn a_packet_past_the_bound_is_refused_from_its_length_alone() {
 }
 
 #[test]
+fn a_packet_of_padding_alone_is_refused() {
+    let mut client = Transport::client(Config::default(), HostKeys::default());
+    let mut bytes = b"SSH-2.0-Peer\r\n".to_vec();
+    bytes.extend_from_slice(&clear_packet(b""));
+    let error = client.feed(&bytes).unwrap_err();
+    assert!(matches!(error, Error::Protocol(_)), "{error}");
+    assert_eq!(client.feed(b""), Err(Error::Closed));
+}
+
+#[test]
 fn a_peer_that_is_not_ssh_2_is_refused() {
     let mut client = Transport::client(Config::default(), HostKeys::default());
     let error = client

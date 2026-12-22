@@ -167,10 +167,16 @@ impl Sealer {
 }
 
 /// The payload of a decrypted packet body: its padding length, the payload, the padding.
+///
+/// A payload starts with its message number, so it is never empty, and every reader of one takes
+/// its first byte without a check. A packet of padding alone is refused here, for every cipher.
 fn payload_of(body: &[u8]) -> Result<Vec<u8>, Error> {
     let padding = usize::from(*body.first().ok_or_else(|| bad("an empty packet"))?);
     if padding < 4 || padding + 1 > body.len() {
         return Err(bad("a packet's padding length does not fit the packet"));
+    }
+    if padding + 1 == body.len() {
+        return Err(bad("a packet has no message"));
     }
     Ok(body[1..body.len() - padding].to_vec())
 }
