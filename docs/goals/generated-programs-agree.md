@@ -14,7 +14,7 @@ stages:
     context: [crates/nvs-fuzz-checks/src/compile.rs, crates/nvs-fuzz-checks/src/tests.rs]
   - id: 3
     title: "the generator writes every construct, and a test names the one it misses"
-    status: open
+    status: done
     context: [crates/nvs-syntax/src/walk.rs]
   - id: 4
     title: "a generated project gives one result from the cache, without optimisation and with checked types"
@@ -133,6 +133,14 @@ already takes half the cores. So `bun nv fuzz --all --seconds 600` runs as `--pa
 
 **Lanes.** Stages 2, 3 and 4 share the generator and run in order. Stage 1 shares no file with them.
 
+**An abandoned generator's `finally` has a window, not a point.** For a variable it runs after the last use
+and by the end of the function (`rule:iteration/generators`). One fixed point would forbid every move of
+an object or an array, because each may hold a generator. So no generated program passes a variable with a
+loud generator as its last use.
+
+**`$x?->m(...)` is `null` for a `null` receiver** (`rule:expressions/method-reference`), as every other
+`?->` is.
+
 ## Stages
 
 ### 1. a fuzz build shows AddressSanitizer every free, and a search can run for hours
@@ -190,7 +198,7 @@ the session builds once they all end.
 - [x] `crates/nvs-fuzz-checks/src/tests.rs:1`: `generated_programs_write_every_construct` collects the kind of
   each node over the fixed seeds and compares them with `KINDS` (`crates/nvs-syntax/src/walk.rs:299`).
   It names each missing one, but the ones its list leaves out with a reason.
-- [ ] `crates/nvs-ir/src/lower/generator.rs:1`: the fixed seeds are green. Each code generation failure
+- [x] `crates/nvs-ir/src/lower/generator.rs:1`: the fixed seeds are green. Each code generation failure
   they show is fixed in the compiler, with a conformance case for each cause.
 
 ### 4. a generated project gives one result from the cache, without optimisation and with checked types
@@ -228,41 +236,24 @@ the session builds once they all end.
 
 ### State
 
-Stage 3 has its trait, `Family` (`crates/nvs-fuzz-checks/src/programs/mod.rs`), and six files that implement
-it: `enums`, `classes`, `callables`, `generators`, `tasks` and `forms`. Build and clippy are green.
+Stage 3 is done. All fixed seeds type-check, compile and give one result with every lowering switch, and the
+four tests `generated_programs` names are green in 15 seconds. No test is expected to go red.
 
-- All 384 fixed seeds type-check, and they write every production but the ones `LEFT_OUT` names.
-- **Two tests are red:** `generated_programs_agree_across_the_lowering_switches` and
-  `most_generated_programs_run_to_their_end`. Eleven of 96 seeds (1, 28, 31, 34, 39, 57, 67, 78, 92, 93, 95) do
-  not compile, by two compiler errors that `### Next` names. No seed gave two results.
-- The generator found four faults that are fixed, each with a case: a bare name in a hook body and in a method
-  of an enum inside a class (`crates/nvs-hir/src/members.rs`, `check_members`), `unset` on a shape's field
-  (`check_unset_target`), and two rewritten `filter` calls in one block (`crates/nvs-ir/src/forms.rs`,
-  `Decided::apply`).
-- A program whose text has `Core\Task` runs on a scheduler, so `programs` is in `RUNS_TASKS` now.
-- The agents that wrote `enums`, `generators` and `tasks` were stopped before their report. Their files compile and
-  their programs type-check, and nobody has read them through.
+- Four compiler errors are fixed, each with a case. Two were memory errors: `?->` on a nullable enum, and a
+  method reference through `?->` on a `null` receiver. Both have a security entry in `changes.json`.
+- The other two were one cause: a `switch` over a string and a `foreach` released the value from before a
+  `yield` (`Lowering::release_held`, `crates/nvs-ir/src/lower/control.rs`).
+- `tasks.rs`, `generators.rs` and `enums.rs` are read through. A test runs 48 seeds (`SEEDS`), and the
+  tests of the front end alone draw 384 (`DRAWN`).
 
 ### Next
 
-- [ ] Stage 3: `crates/nvs-ir/src/lower/expr.rs:1`: **a memory error, so it comes first and is fixed as a security
-  fix.** `$m?->num() ?? 0` on a `?M` variable, where `M` is an enum with a method, ends `nvs run` with a
-  segmentation fault. The program is `enum M { A, B, public function num(): int { return 5; } }`,
-  `?M $m = 1 as ?M;` and `echo $m?->num() ?? 0;`. The cause is not known. The fix needs a case and a
-  `changes.json` entry with `security: true` and its CVSS 4.0 vector.
-- [ ] Stage 3: `crates/nvs-ir/src/lower/generator.rs:1`: a `yield` in a `switch` over a string fails with E0901,
-  "uses value from non-dominating inst". Seeds 34 and 57 fail so. The smallest program is
-  `switch ($s) { case "a": yield 1; break; }` in a generator with `string $s`. An `int` subject works.
-- [ ] Stage 3: `crates/nvs-codegen/src/emit.rs:1`: "an operand used before it is defined", in the other nine seeds.
-  The cause is not known. Reduce `.agent-tmp/fam/findings/seed-39.nvs` with `.agent-tmp/gen/reduce.ts`.
-- [ ] Stage 3: `crates/nvs-ir/src/ownership.rs:1`: a generator passed as the last use of its variable runs its
-  `finally` inside the call, and with in-place changes off it runs when the caller ends. The program is
-  `.agent-tmp/fam/findings/a-moved-generator-runs-its-finally-early.nvs`. Decide which one the language
-  promises, then fix the other one or keep the shape out of the generator with the reason.
-- [ ] Stage 3: `crates/nvs-fuzz-checks/src/programs/tasks.rs:1`: read `tasks.rs`, `generators.rs` and `enums.rs`
-  through, for output that depends on an order and for shapes that are never drawn.
-- [ ] Stage 3: `crates/nvs-fuzz-checks/src/programs/mod.rs:1`: the tests of the generator took 27 seconds, and the bound is
-  20. Lower `SEEDS` once the seeds are green.
+- [ ] Stage 4: `crates/nvs-fuzz-checks/src/programs/project.rs:1`: a new file. It draws a project of two to
+  five files and an edit of it, as the stage's first item says. `Family` and `Program` are in
+  `crates/nvs-fuzz-checks/src/programs/mod.rs`, and `classes.rs` beside it draws the classes.
+- [ ] Stage 4: `crates/nvs-cli/tests/generated_projects.rs:1`: a new file with the four tests the check
+  `projects` names. `crates/nvs-cli/tests/compile_cache.rs:1` shows how a test runs the built `nvs` on a cache
+  of its own, and `nvs-fuzz-checks` becomes a dev-dependency of `nvs-cli`.
 
 ### Backlog
 
@@ -273,11 +264,14 @@ it: `enums`, `classes`, `callables`, `generators`, `tasks` and `forms`. Build an
   130 seconds, so `--seconds 60` searched nothing. Stage 5's two hours are long enough.
 - Most of an input is the two compiles in the sanitizer build, about 0.7 seconds of CPU for each input before
   the new files. Which phase spends it is not measured: the test distro has no `perf`.
-- `.agent-tmp/gen/reduce.ts` cuts a failing program down with a copy of `nvs` at `.agent-tmp/gen/nvs.exe`,
-  which has to be copied there again: `bun .agent-tmp/gen/reduce.ts <in> <out> re:<regex>`, or `diff` for
-  two results. Its `diff` mode has not been used. Stage 5 needs it, so make it a `bun nv` command, and
-  delete the scratch copy and `.agent-tmp/fam/`.
+- Two scratch tools for stage 5, each to become a `bun nv` command or be deleted with `.agent-tmp/gen/` and
+  `.agent-tmp/fam/`. `bun .agent-tmp/gen/undef.ts <dump>` reads the output of `nvs run <file> --dump-ir` and
+  names each value used where its definition does not reach. It found the cause of nine seeds in one
+  call, where cutting the text down gave 16 KB after 90 seconds.
+  `bun .agent-tmp/gen/reduce.ts <in> <out> re:<regex>` cuts a program down with the copy of `nvs` at
+  `.agent-tmp/gen/nvs.exe`, which has to be fresh. Its `diff` mode has not been used.
 - `bun nv site --check stale` names the pages, cards and help of `Core\Regex::compile`, `Core\Regex::match`
-  and `regex.backtracking`. An earlier change moved them, and stage 6 rereads and stamps them.
+  and `regex.backtracking`. An earlier change moved them, and stage 6 rereads and stamps them, with those of
+  generators, nullable objects and enums that this goal moved.
 - Both cancelled Miri jobs of nightly run 51025626100 ran as 18 shards. `db6e557a43` makes them 24, and it
   is not pushed.
