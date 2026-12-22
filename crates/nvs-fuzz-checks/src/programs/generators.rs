@@ -12,10 +12,11 @@
 //!
 //! **A loud generator is never in the scope of a program.** A generator is loud
 //! when it has a `finally`, which prints at the moment the last reference to a
-//! suspended generator ends. The iterator types have quiet ones alone, and a
-//! loud one is written where its loop or its statement ends with it.
-//! [`Generators::moved`] is the one statement that passes a variable with a loud
-//! generator to a function.
+//! suspended generator ends. For a variable, the language promises that moment
+//! only between its last use and the end of its function
+//! (`rule:iteration/generators`). So the iterator types have quiet ones alone,
+//! and a loud one is written where its loop, its call or an assignment to its
+//! variable ends it.
 //!
 //! No program has `yield from` or a `yield` with a key, because neither
 //! compiles (`rule:iteration/one-way-only`). A loop that yields each value of
@@ -665,26 +666,32 @@ impl Generators {
         program.declare(&name, held.ty, true);
     }
 
-    /// A variable with a suspended generator that gets a new one.
+    /// A variable with a suspended generator that gets a new one, twice. The
+    /// last one never starts, so its end prints nothing.
     fn replaced(&self, program: &mut Program<'_>) {
         let Some(made) = self.made(program, |made| made.loud) else {
             return self.last_reference(program);
         };
         let elem = made.function.returns;
-        let (Some(one), Some(two)) = (call_of(program, made, 1), call_of(program, made, 1)) else {
+        let (Some(one), Some(two), Some(last)) = (
+            call_of(program, made, 1),
+            call_of(program, made, 1),
+            call_of(program, made, 1),
+        ) else {
             return;
         };
         let name = program.fresh("$g");
         let shown = elem.shown(&format!("{name}->current()"));
         let step = format!("if ({name}->advance()) {{ echo {shown}, \"\\n\"; }}");
         program.line(&format!(
-            "Iterator<{}> {name} = {one};\n{step}\n{name} = {two};\necho \"new\\n\";\n{step}\n{step}",
+            "Iterator<{}> {name} = {one};\n{step}\n{name} = {two};\necho \"new\\n\";\n{step}\n{step}\n\
+             {name} = {last};\necho \"last\\n\";",
             elem.name()
         ));
     }
 
-    /// Two generators of one method, one step of each in turn. The second is
-    /// behind the first.
+    /// Two iterators of one type, one step of each in turn. The second is behind
+    /// the first, unless both variables have one object.
     fn side_by_side(&self, program: &mut Program<'_>) {
         let held = self.held(program);
         let one = self.iterator(program, held, DEPTH);
@@ -705,8 +712,8 @@ impl Generators {
         program.declare(&right, held.ty, true);
     }
 
-    /// A variable with a loud generator, passed to a function and not read
-    /// again. The `finally` runs when the last reference ends.
+    /// A loud generator passed straight to a function, which has the only
+    /// reference. So the `finally` runs before the function returns.
     fn moved(&self, program: &mut Program<'_>) {
         let made = self.made(program, |made| {
             made.loud
@@ -721,10 +728,8 @@ impl Generators {
             return self.side_by_side(program);
         };
         let elem = made.function.returns;
-        let name = program.fresh("$g");
         program.line(&format!(
-            "Iterator<{}> {name} = {call};\necho GLib::peek{elem:?}({name}), \"\\n\";\necho \"moved\\n\";",
-            elem.name()
+            "echo GLib::peek{elem:?}({call}), \"\\n\";\necho \"moved\\n\";"
         ));
     }
 

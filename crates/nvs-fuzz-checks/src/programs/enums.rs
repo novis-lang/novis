@@ -652,7 +652,7 @@ impl Enums {
 /// The statements.
 impl Enums {
     /// A local variable of `ty` that a statement may write. It declares one where
-    /// none is in scope.
+    /// none is in scope, and sometimes beside one that is.
     fn local(program: &mut Program<'_>, ty: Ty) -> String {
         if program.draw.pick(4) != 0
             && let Some(var) = program.var(|var| var.ty == ty && var.writable && var.is_local())

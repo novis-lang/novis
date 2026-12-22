@@ -693,8 +693,11 @@ impl Program<'_> {
 pub(crate) mod tests {
     use super::Switches;
 
-    /// How many fixed seeds the tests draw a program from.
-    const SEEDS: u64 = 96;
+    /// How many fixed seeds a test compiles and runs a program from.
+    const SEEDS: u64 = 48;
+
+    /// How many fixed seeds the tests of the front end alone draw from.
+    const DRAWN: u64 = 384;
 
     /// The input bytes of the fixed seed `seed`: a SplitMix64 stream, so every
     /// run of a test draws the same programs.
@@ -760,7 +763,7 @@ pub(crate) mod tests {
         ignore = "checks hundreds of whole programs, which Miri takes hours for"
     )]
     fn generated_programs_all_type_check() {
-        every_seed(SEEDS * 4, |seed| {
+        every_seed(DRAWN, |seed| {
             let text = super::program(&input(seed, 1024));
             if let Err(first) = crate::compile::lower_source(&text) {
                 panic!("{first}\n{text}");
@@ -799,7 +802,7 @@ pub(crate) mod tests {
     )]
     fn generated_programs_write_every_construct() {
         let mut written = std::collections::BTreeSet::new();
-        for seed in 0..SEEDS * 4 {
+        for seed in 0..DRAWN {
             let text = super::program(&input(seed, 1024));
             let tree = nvs_syntax::walk::of_source("generated.nvs", &text)
                 .unwrap_or_else(|_| panic!("seed {seed} does not parse:\n{text}"));

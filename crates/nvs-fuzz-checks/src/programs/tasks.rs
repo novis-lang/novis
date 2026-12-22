@@ -411,7 +411,7 @@ fn buffered(program: &mut Program<'_>, nested: usize) {
 }
 
 /// A group that ends through a throw or a deadline, in a `try`. The other child
-/// waits on a channel by then, with a value of its own.
+/// of a `Core\Task::all` waits on a channel by then, with a value of its own.
 fn failed(program: &mut Program<'_>) {
     let kind = program.draw.pick(5);
     let message = plain(program, Ty::Str);
@@ -616,7 +616,8 @@ impl Tasks {
     }
 
     /// A group whose two results become variables. The functions are written in
-    /// the call, or in variables that have the last copy of what they read.
+    /// the call or in variables. One variable of the program may be emptied
+    /// between those and the group, so a function may have its last copy.
     fn gathered(&self, program: &mut Program<'_>) {
         let one = self.result(program);
         let two = self.result(program);
