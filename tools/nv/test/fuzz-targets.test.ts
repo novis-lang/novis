@@ -33,8 +33,12 @@ test("the targets that run without fake stacks are the ones whose check runs tas
   const checks = join(ROOT, "crates/nvs-fuzz-checks/src");
   const running = readdirSync(DIR)
     .map((name) => name.slice(0, -".rs".length))
-    .filter((name) => existsSync(join(checks, `${name}.rs`)))
-    .filter((name) => readFileSync(join(checks, `${name}.rs`), "utf8").includes("nvs_host::"));
+    // A check is one file, or a folder with a `mod.rs`.
+    .filter((name) =>
+      [`${name}.rs`, `${name}/mod.rs`]
+        .map((file) => join(checks, file))
+        .some((file) => existsSync(file) && readFileSync(file, "utf8").includes("nvs_host::")),
+    );
   expect(running.sort()).toEqual(RUNS_TASKS);
 });
 

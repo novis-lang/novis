@@ -29,10 +29,18 @@
 //! **Memory:** both compiled units of one program, one after the other, and the
 //! output of each run.
 
+mod callables;
+mod classes;
+mod enums;
 mod flow;
+mod forms;
+mod generators;
+mod tasks;
 mod values;
 
+use std::cell::Cell;
 use std::fmt::Write as _;
+use std::rc::Rc;
 
 /// How many calls of generated functions one program makes before each further
 /// one returns at once.
@@ -43,11 +51,11 @@ const CALLS: usize = 200;
 pub fn programs(data: &[u8]) {
     let text = program(data);
     let reference = run(&text, Switches::OFF);
-    // An uncaught throw is a result like any other. A `FATAL` is a limit
-    // reached or a fault contained, and no generated program has a cause for
-    // one.
+    // An uncaught throw and an `exit` are results like any other. A `FATAL` is
+    // a limit reached or a fault contained, and no generated program has a
+    // cause for one.
     assert!(
-        reference.status == nvs_runtime::OK || reference.status == nvs_runtime::THROWN,
+        [nvs_runtime::OK, nvs_runtime::THROWN, nvs_runtime::EXITED].contains(&reference.status),
         "this program did not end normally:\n{text}\n{reference:#?}"
     );
     let second = run(&text, Switches::ON);
@@ -141,14 +149,14 @@ pub(crate) fn run(text: &str, switches: Switches) -> Ran {
     let unit = crate::compile::on_one_thread(&program).unwrap_or_else(|error| {
         panic!("a generated program failed code generation: {error}\n{text}")
     });
-    let mut ctx = nvs_runtime::Ctx::buffered();
-    unit.install_in(&mut ctx);
-    let entry = unit.script().expect("the script frame was compiled");
-    let status = match entry.call(&mut ctx) {
-        Ok(_) => nvs_runtime::OK,
-        Err(status) => status,
+    let unit = Rc::new(unit);
+    let (status, mut ctx) = if text.contains("Core\\Task") {
+        on_a_scheduler(&unit)
+    } else {
+        let mut ctx = nvs_runtime::Ctx::buffered();
+        (script(&unit, &mut ctx), Box::new(ctx))
     };
-    let uncaught = (status != nvs_runtime::OK).then(|| {
+    let uncaught = (status != nvs_runtime::OK && status != nvs_runtime::EXITED).then(|| {
         let thrown = ctx.take_thrown();
         format!("{:?}", nvs_runtime::floor::uncaught(&thrown))
     });
@@ -160,6 +168,44 @@ pub(crate) fn run(text: &str, switches: Switches) -> Ran {
         output: String::from_utf8_lossy(&output).into_owned(),
         uncaught,
     }
+}
+
+/// Runs the script of `unit` on `ctx`, and gives its status.
+fn script(unit: &nvs_codegen::Unit, ctx: &mut nvs_runtime::Ctx) -> i32 {
+    unit.install_in(ctx);
+    let entry = unit.script().expect("the script frame was compiled");
+    match entry.call(ctx) {
+        Ok(_) => nvs_runtime::OK,
+        Err(status) => status,
+    }
+}
+
+/// [`script`] as the root task of a scheduler of its own, for a program that
+/// starts tasks. Every other program runs without one, which needs no reactor.
+fn on_a_scheduler(unit: &Rc<nvs_codegen::Unit>) -> (i32, Box<nvs_runtime::Ctx>) {
+    let mut sched = nvs_host::Scheduler::new();
+    let _installed =
+        nvs_host::reactor::install(nvs_host::Reactor::new().expect("the OS refused a poll"));
+    let status = Rc::new(Cell::new(None));
+    let root = {
+        let (unit, status) = (Rc::clone(unit), Rc::clone(&status));
+        sched.spawn(
+            nvs_runtime::Ctx::buffered(),
+            nvs_runtime::TaskRoot::Request,
+            move |ctx| status.set(Some(script(&unit, ctx))),
+        )
+    };
+    nvs_host::run_until_idle(&mut sched).expect("the loop failed");
+    let finished = sched
+        .take_finished()
+        .into_iter()
+        .find(|finished| finished.id == root)
+        .expect("every task of a generated program ends");
+    if let Err(panic) = finished.outcome {
+        panic!("a generated program's task panicked: {panic:?}");
+    }
+    let status = status.get().expect("the script ran to its end");
+    (status, finished.ctx)
 }
 
 /// Reads choices from the input, one byte each. An input that is used up
@@ -209,6 +255,30 @@ enum Ty {
     MaybeStrs,
     Rows,
     TextRows,
+    /// A type a [`Family`] adds.
+    Added(&'static Added),
+}
+
+/// A type a [`Family`] adds, as a `static` of its file. The name is fixed and
+/// what the type declares is drawn, so a file has one `static` for each class it
+/// may write.
+#[derive(Debug, PartialEq, Eq)]
+struct Added {
+    /// The type as a program writes it.
+    name: &'static str,
+    /// An expression whose own type is exactly this one, and which reads no
+    /// variable. It must not throw.
+    constant: &'static str,
+    /// The element type of an array with `string` and `int` keys. The generator
+    /// then reads and writes its elements and loops over it. `None` for every
+    /// other type, an array with other keys included.
+    elem: Option<Ty>,
+    /// An expression that gives a value for `echo`, with `@` for the value. It
+    /// evaluates `@` once, and prints no identity and no address.
+    shown: &'static str,
+    /// Whether a value can become longer each time a statement writes it. The
+    /// generator then measures `shown` and cuts the value back.
+    grows: bool,
 }
 
 impl Ty {
@@ -253,6 +323,7 @@ impl Ty {
             Self::MaybeStrs => "array<?string>",
             Self::Rows => "array<array<int>>",
             Self::TextRows => "array<array<string>>",
+            Self::Added(added) => added.name,
         }
     }
 
@@ -265,6 +336,7 @@ impl Ty {
             Self::MaybeStrs => Some(Self::MaybeStr),
             Self::Rows => Some(Self::Ints),
             Self::TextRows => Some(Self::Strs),
+            Self::Added(added) => added.elem,
             _ => None,
         }
     }
@@ -281,6 +353,24 @@ impl Ty {
             Self::Strs | Self::MaybeStrs => "[\"r\"]",
             Self::Rows => "[\"k\" => [4]]",
             Self::TextRows => "[\"k\" => [\"r\"]]",
+            Self::Added(added) => added.constant,
+        }
+    }
+
+    /// The text that prints `value`, an expression of the type.
+    fn shown(self, value: &str) -> String {
+        match self {
+            Self::Added(added) => added.shown.replace('@', value),
+            _ => format!("Core\\Json::encode({value})"),
+        }
+    }
+
+    /// Whether a value can become longer each time a statement writes it.
+    const fn grows(self) -> bool {
+        match self {
+            Self::Added(added) => added.grows,
+            Self::Str | Self::MaybeStr | Self::IntOrStr => true,
+            _ => self.elem().is_some(),
         }
     }
 }
@@ -294,6 +384,14 @@ struct Var {
     /// Whether a statement may write it. A loop's counter and a `depth`
     /// argument may not be, since each bounds something.
     writable: bool,
+}
+
+impl Var {
+    /// Whether an `inout` parameter and an `inout` loop take it: a variable, and
+    /// no static property and no property.
+    fn is_local(&self) -> bool {
+        self.name.starts_with('$') && !self.name.contains("->")
+    }
 }
 
 /// How a parameter takes its argument.
@@ -315,7 +413,8 @@ struct Param {
     mode: Mode,
 }
 
-/// A generated function, as a call of it needs it.
+/// A generated function, as a call of it needs it. [`Program::functions`] has
+/// those of the class `Fns` alone. A [`Family`] keeps its own.
 #[derive(Clone, Debug)]
 struct Function {
     name: String,
@@ -325,9 +424,50 @@ struct Function {
     recursive: bool,
 }
 
+/// One file's constructs: what it declares, and the statements and expressions
+/// it adds to every body.
+///
+/// Each program has about half of the families. Their declarations are drawn
+/// first, in the order of [`families`], so a family may use the types of an
+/// earlier one through [`Program::ty`], and no body it declares calls a function
+/// of `Fns`. **A declared body calls only what was declared before it**, itself
+/// excepted where a depth bounds it. So every program ends.
+trait Family {
+    /// Draws the declarations, and gives their text. It adds each type with
+    /// [`Program::add_type`], once a body may use it.
+    ///
+    /// [`Program::method`] writes a method with a drawn body.
+    fn declare(&mut self, program: &mut Program<'_>) -> String;
+
+    /// Writes one statement with [`Program::line`]. It writes a block, with
+    /// [`Program::block`] and `nested - 1`, only where `nested` is above 0.
+    fn statement(&self, program: &mut Program<'_>, nested: usize);
+
+    /// An expression whose own type is exactly `ty`, or `None` where the family
+    /// has none. It is in parentheses unless it is a call, a read or a literal.
+    /// Where [`Program::closures`] is above 0 it writes no variable.
+    fn expr(&self, program: &mut Program<'_>, ty: Ty, depth: usize) -> Option<String>;
+}
+
+/// A new state of every family, in the order they declare.
+fn families() -> [Box<dyn Family>; 6] {
+    [
+        Box::new(enums::Enums::default()),
+        Box::new(classes::Classes::default()),
+        Box::new(callables::Callables::default()),
+        Box::new(generators::Generators::default()),
+        Box::new(tasks::Tasks::default()),
+        Box::new(forms::Forms::default()),
+    ]
+}
+
 /// The program being drawn.
 struct Program<'a> {
     draw: Draw<'a>,
+    /// The families this program has, each after its declarations.
+    families: Vec<Rc<dyn Family>>,
+    /// The types those families added.
+    added: Vec<Ty>,
     vars: Vec<Var>,
     functions: Vec<Function>,
     /// The function being written, or `None` in the script.
@@ -354,6 +494,8 @@ struct Program<'a> {
 fn program(data: &[u8]) -> String {
     let mut drawn = Program {
         draw: Draw::new(data),
+        families: Vec::new(),
+        added: Vec::new(),
         vars: Vec::new(),
         functions: Vec::new(),
         current: None,
@@ -365,9 +507,17 @@ fn program(data: &[u8]) -> String {
         statements: 0,
         out: String::new(),
     };
+    let mut declared = String::new();
+    for mut family in families() {
+        if drawn.draw.pick(2) == 1 {
+            declared.push_str(&family.declare(&mut drawn));
+            drawn.families.push(Rc::from(family));
+        }
+    }
     let functions = drawn.functions();
     let script = drawn.script();
     let mut text = prelude();
+    text.push_str(&declared);
     let _ = write!(text, "\nfinal class Fns {{\n{functions}}}\n\n{script}");
     text
 }
@@ -415,6 +565,11 @@ final class Lib {
         array<string> $fill = [];
         for (int $i = 0; $i < 6; $i++) { $fill[] = Core\Str::repeat($c, 24); }
         return Core\Arr::count($fill) as int;
+    }
+
+    public static function bump(inout int $a): int {
+        $a = $a ^ 5;
+        return $a;
     }
 
     public static function pairStr(string $a, string $b): string {
@@ -476,6 +631,21 @@ impl Program<'_> {
         name
     }
 
+    /// Adds a type of a family, which every later declaration, function and
+    /// statement may then draw.
+    fn add_type(&mut self, added: &'static Added) {
+        self.added.push(Ty::Added(added));
+    }
+
+    /// One of the program's families.
+    fn family(&mut self) -> Option<Rc<dyn Family>> {
+        if self.families.is_empty() {
+            return None;
+        }
+        let at = self.draw.pick(self.families.len());
+        Some(Rc::clone(&self.families[at]))
+    }
+
     /// Adds a variable to the scope.
     fn declare(&mut self, name: &str, ty: Ty, writable: bool) {
         self.vars.push(Var {
@@ -512,10 +682,9 @@ impl Program<'_> {
     /// Prints every variable in scope.
     fn print_scope(&mut self) {
         for at in 0..self.vars.len() {
-            let name = self.vars[at].name.clone();
-            self.line(&format!(
-                "echo '{name}=', Core\\Json::encode({name}), \"\\n\";"
-            ));
+            let Var { name, ty, .. } = self.vars[at].clone();
+            let shown = ty.shown(&name);
+            self.line(&format!("echo '{name}=', {shown}, \"\\n\";"));
         }
     }
 }
@@ -597,6 +766,60 @@ pub(crate) mod tests {
                 panic!("{first}\n{text}");
             }
         });
+    }
+
+    /// The productions no generated program writes, each with its reason.
+    const LEFT_OUT: [(&str, &str); 10] = [
+        (
+            "Await",
+            "takes the handle of a `spawn script`, which needs a second file",
+        ),
+        (
+            "Error",
+            "the parser writes it only beside an error it reports",
+        ),
+        ("Function", "E0215: every function is a method"),
+        ("Global", "E0204: not in the language"),
+        ("Goto", "E0203: not in the language"),
+        (
+            "NamespaceDecl",
+            "each bare `Throwable` of the other files would need a `use`",
+        ),
+        ("Require", "needs a second file"),
+        ("SpawnScript", "needs a second file"),
+        ("StaticLocal", "E0209: not in the language"),
+        ("YieldFrom", "E0448: not in the language"),
+    ];
+
+    /// The parser alone, over the programs of the test above.
+    #[test]
+    #[cfg_attr(
+        miri,
+        ignore = "parses hundreds of whole programs, which Miri takes hours for"
+    )]
+    fn generated_programs_write_every_construct() {
+        let mut written = std::collections::BTreeSet::new();
+        for seed in 0..SEEDS * 4 {
+            let text = super::program(&input(seed, 1024));
+            let tree = nvs_syntax::walk::of_source("generated.nvs", &text)
+                .unwrap_or_else(|_| panic!("seed {seed} does not parse:\n{text}"));
+            written.insert(tree.kind);
+            written.extend(tree.descendants().iter().map(|node| node.kind));
+        }
+        let left_out = |kind: &str| LEFT_OUT.iter().any(|(name, _)| *name == kind);
+        let missing: Vec<_> = nvs_syntax::walk::KINDS
+            .iter()
+            .filter(|kind| !written.contains(*kind) && !left_out(kind))
+            .collect();
+        assert!(missing.is_empty(), "no seed writes {missing:?}");
+        let stale: Vec<_> = LEFT_OUT
+            .iter()
+            .filter(|(kind, _)| written.contains(kind) || !nvs_syntax::walk::KINDS.contains(kind))
+            .collect();
+        assert!(
+            stale.is_empty(),
+            "left out, and written or unknown: {stale:?}"
+        );
     }
 
     /// A program that throws at its start checks little, so most must reach

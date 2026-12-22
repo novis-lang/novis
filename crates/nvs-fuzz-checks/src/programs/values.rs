@@ -11,11 +11,14 @@
 
 use super::{Function, Mode, Program, Ty, Var};
 
-/// A call that frees the value of `var`: through an `inout` parameter, or, for
-/// a static property, which no `inout` parameter takes, by writing it.
+/// An expression that frees the value of `var`: through an `inout` parameter, or,
+/// for a property, which no `inout` parameter takes, by writing it.
 fn wiped(var: &Var) -> String {
-    if var.name.starts_with('$') {
+    if var.is_local() {
         format!("Lib::wipe{:?}(inout {})", var.ty, var.name)
+    } else if var.name.starts_with('$') {
+        let empty = if var.ty == Ty::Str { "\"\"" } else { "[]" };
+        format!("Core\\Json::encode({} = {empty})", var.name)
     } else {
         format!("Lib::free{:?}()", var.ty)
     }
@@ -50,6 +53,9 @@ impl Program<'_> {
             5 => Some(self.ternary(ty, below)),
             6 => Some(self.matched(ty, below)),
             7 => self.assignment(ty, below),
+            8..=10 => self
+                .family()
+                .and_then(|family| family.expr(self, ty, below)),
             _ => None,
         };
         if let Some(text) = shared {
@@ -71,12 +77,19 @@ impl Program<'_> {
             Ty::Ints | Ty::Floats | Ty::Strs | Ty::MaybeStrs | Ty::Rows | Ty::TextRows => {
                 self.array(ty, below)
             }
+            Ty::Added(_) => {
+                let families = self.families.clone();
+                families
+                    .iter()
+                    .find_map(|family| family.expr(self, ty, below))
+                    .unwrap_or_else(|| self.leaf(ty))
+            }
         }
     }
 
     /// A variable of `ty`, or a constant when the draw says so or none is in
     /// scope.
-    fn leaf(&mut self, ty: Ty) -> String {
+    pub(super) fn leaf(&mut self, ty: Ty) -> String {
         if self.draw.pick(4) != 0
             && let Some(var) = self.var(|var| var.ty == ty)
         {
@@ -106,6 +119,7 @@ impl Program<'_> {
             Ty::Ints | Ty::Floats | Ty::Strs | Ty::MaybeStrs | Ty::Rows | Ty::TextRows => {
                 return format!("Lib::of{ty:?}({})", ty.constant());
             }
+            Ty::Added(added) => added.constant,
         }
         .to_owned()
     }
@@ -185,6 +199,13 @@ impl Program<'_> {
     /// A call of `function`, or `None` where an `inout` parameter has no
     /// variable to take.
     pub(super) fn call_of(&mut self, function: &Function, depth: usize) -> Option<String> {
+        let args = self.args_of(function, depth)?;
+        Some(format!("Fns::{}({args})", function.name))
+    }
+
+    /// The arguments of a call of `function`, without the parentheses. `None` as
+    /// in [`Self::call_of`].
+    pub(super) fn args_of(&mut self, function: &Function, depth: usize) -> Option<String> {
         let named = self.draw.rarely(3);
         let mut args = Vec::new();
         if function.recursive {
@@ -222,7 +243,7 @@ impl Program<'_> {
                     let var = self.var(|var| {
                         var.ty == param.ty
                             && var.writable
-                            && var.name.starts_with('$')
+                            && var.is_local()
                             && !taken.contains(&var.name)
                     })?;
                     args.push(format!("inout {label}{}", var.name));
@@ -263,7 +284,7 @@ impl Program<'_> {
         if named && self.draw.pick(2) == 1 {
             args.reverse();
         }
-        Some(format!("Fns::{}({})", function.name, args.join(", ")))
+        Some(args.join(", "))
     }
 
     fn int(&mut self, depth: usize) -> String {
@@ -599,7 +620,7 @@ impl Program<'_> {
         }
     }
 
-    fn any_array(&mut self, depth: usize) -> String {
+    pub(super) fn any_array(&mut self, depth: usize) -> String {
         let ty = Ty::ARRAYS[self.draw.pick(Ty::ARRAYS.len())];
         self.expr(ty, depth)
     }
@@ -632,7 +653,7 @@ impl Program<'_> {
 
     /// `(callback, array)`: an anonymous function over the entries of an array
     /// of type `of`, whose parameters are `params` and whose result is `returns`.
-    fn closure(
+    pub(super) fn closure(
         &mut self,
         params: &[(&str, Ty)],
         returns: Ty,
@@ -809,7 +830,7 @@ impl Program<'_> {
             return self.leaf(Ty::Str);
         }
         let Some(var) =
-            self.var(|var| var.writable && (var.ty.elem().is_some() || var.ty == Ty::Str))
+            self.var(|var| var.writable && (Ty::ARRAYS.contains(&var.ty) || var.ty == Ty::Str))
         else {
             return self.leaf(Ty::Str);
         };

@@ -93,7 +93,7 @@ export const BY_HAND: Record<string, string> = {
  * targets run without fake stacks. That loses the report of a use of a local after its function
  * returned, and keeps every heap report.
  */
-export const RUNS_TASKS = ["hyper_head"];
+export const RUNS_TASKS = ["hyper_head", "programs"];
 /**
  * The `bash` that sets `j` to the fork mode's job count: half the cores, at most one per GiB the
  * distro has free, and at least one.

@@ -4,7 +4,7 @@
 //! path did not assign. Each statement that writes a variable in a loop or in a
 //! function is followed by [`Program::cut`], which bounds the value.
 
-use super::{Function, Mode, Param, Program, STATICS, Ty};
+use super::{Function, Mode, Param, Program, STATICS, Ty, Var};
 
 /// How deep one expression goes.
 const DEPTH: usize = 3;
@@ -33,12 +33,30 @@ impl Program<'_> {
         self.out.clear();
     }
 
-    fn ty(&mut self) -> Ty {
+    /// One of the types, those the families added included.
+    pub(super) fn ty(&mut self) -> Ty {
+        if !self.added.is_empty() && self.draw.rarely(3) {
+            return self.added[self.draw.pick(self.added.len())];
+        }
         Ty::ALL[self.draw.pick(Ty::ALL.len())]
     }
 
     fn function(&mut self) -> String {
-        let name = self.fresh("f");
+        let function = self.signature("f");
+        if function.recursive {
+            self.functions.push(function.clone());
+        }
+        let text = self.method(&function, "public static", &[]);
+        if !function.recursive {
+            self.functions.push(function);
+        }
+        text
+    }
+
+    /// The parameters and the result type of a new function, whose name starts
+    /// with `prefix`.
+    pub(super) fn signature(&mut self, prefix: &str) -> Function {
+        let name = self.fresh(prefix);
         let returns = self.ty();
         let recursive = self.draw.rarely(3);
         let mut params = Vec::new();
@@ -60,15 +78,26 @@ impl Program<'_> {
             let ty = [Ty::Strs, Ty::Ints, Ty::Rows][self.draw.pick(3)];
             params.push(self.param(ty, Mode::Variadic));
         }
-        let function = Function {
+        Function {
             name,
             params,
             returns,
             recursive,
-        };
+        }
+    }
 
+    /// The text of `function` with a drawn body, after `modifiers`. The body has
+    /// `own` in scope beside the parameters and the static properties: the
+    /// properties of `$this`, for an instance method.
+    ///
+    /// It replaces the scope and the text being written, so a [`super::Family`]
+    /// calls it only while it declares.
+    pub(super) fn method(&mut self, function: &Function, modifiers: &str, own: &[Var]) -> String {
+        let returns = function.returns;
+        let recursive = function.recursive;
         let count = 1 + self.draw.pick(5);
         self.enter(count);
+        self.vars.extend_from_slice(own);
         let mut written = Vec::new();
         if recursive {
             written.push("int $depth".to_owned());
@@ -89,7 +118,6 @@ impl Program<'_> {
             self.declare(&var, param.ty, true);
         }
         let early = if recursive {
-            self.functions.push(function.clone());
             "Lib::spent() || $depth <= 0"
         } else {
             "Lib::spent()"
@@ -106,16 +134,66 @@ impl Program<'_> {
         let result = self.placed(returns, DEPTH);
         self.line(&format!("return {result};"));
         self.current = None;
-        if !recursive {
-            self.functions.push(function.clone());
-        }
         format!(
-            "public static function {}({}): {} {{\n{}}}\n\n",
+            "{modifiers} function {}({}): {} {{\n{}}}\n\n",
             function.name,
             written.join(", "),
             returns.name(),
             self.out
         )
+    }
+
+    /// The body of an anonymous function with `params` in scope, from its `{` to
+    /// its `}`. It returns `returns`, or nothing where that is `None`.
+    ///
+    /// It reads the variables around it and writes none of them, because a write
+    /// would change its own copy. It has the static properties only where
+    /// `statics`.
+    pub(super) fn closure_body(
+        &mut self,
+        params: &[Var],
+        returns: Option<Ty>,
+        statements: usize,
+        statics: bool,
+    ) -> String {
+        let vars = self.vars.clone();
+        self.vars.retain(|var| statics || var.name.starts_with('$'));
+        for var in &mut self.vars {
+            var.writable &= !var.name.starts_with('$');
+        }
+        self.vars.extend_from_slice(params);
+        let out = std::mem::take(&mut self.out);
+        // The outer function's name stays, so a recursive call in the body still
+        // counts the depth down.
+        let outer = self.current.clone();
+        self.current = Some(Function {
+            name: outer
+                .as_ref()
+                .map_or_else(String::new, |of| of.name.clone()),
+            params: Vec::new(),
+            returns: returns.unwrap_or(Ty::Int),
+            recursive: outer.as_ref().is_some_and(|of| of.recursive),
+        });
+        let closures = std::mem::take(&mut self.closures);
+        let loops = std::mem::take(&mut self.loops);
+        // A body that returns nothing has no `return` with a value.
+        let in_finally = std::mem::replace(&mut self.in_finally, returns.is_none());
+        let left = std::mem::replace(&mut self.statements, statements);
+        if statements > 0 {
+            self.body(1);
+        }
+        if let Some(ty) = returns {
+            let result = self.placed(ty, DEPTH - 1);
+            self.line(&format!("return {result};"));
+        }
+        self.statements = left;
+        self.in_finally = in_finally;
+        self.loops = loops;
+        self.closures = closures;
+        self.current = outer;
+        self.vars = vars;
+        let body = std::mem::replace(&mut self.out, out);
+        format!("{{\n{body}}}")
     }
 
     fn param(&mut self, ty: Ty, mode: Mode) -> Param {
@@ -146,6 +224,12 @@ impl Program<'_> {
             }
         }
         self.print_scope();
+        // Nothing follows it, so it hides no output.
+        if self.draw.rarely(4) {
+            let when = self.expr(Ty::Bool, 2);
+            let text = self.expr(Ty::Str, 2);
+            self.line(&format!("if ({when}) {{ exit({text}); }}"));
+        }
         std::mem::take(&mut self.out)
     }
 
@@ -160,7 +244,7 @@ impl Program<'_> {
     }
 
     /// The statements of one block, whose variables end with it.
-    fn block(&mut self, nested: usize) {
+    pub(super) fn block(&mut self, nested: usize) {
         let scope = self.vars.len();
         self.body(nested);
         if self.draw.rarely(3) {
@@ -170,7 +254,7 @@ impl Program<'_> {
     }
 
     /// `} catch (class $e) {`, a print of the error and of the scope.
-    fn catch(&mut self, class: &str) {
+    pub(super) fn catch(&mut self, class: &str) {
         let error = self.fresh("$e");
         self.line(&format!(
             "}} catch ({class} {error}) {{\necho {error}->message, \"\\n\";"
@@ -179,7 +263,7 @@ impl Program<'_> {
     }
 
     /// A new variable of `ty`.
-    fn local(&mut self, ty: Ty, depth: usize) {
+    pub(super) fn local(&mut self, ty: Ty, depth: usize) {
         let value = self.placed(ty, depth);
         let name = self.fresh("$l");
         self.line(&format!("{} {name} = {value};", ty.name()));
@@ -188,11 +272,14 @@ impl Program<'_> {
 
     /// Bounds the value a statement just wrote to `name`, where the statement
     /// can run again.
-    fn cut(&mut self, name: &str, ty: Ty) {
-        let grows = ty.elem().is_some() || matches!(ty, Ty::Str | Ty::MaybeStr | Ty::IntOrStr);
-        if grows && (self.repeated > 0 || self.current.is_some()) {
+    pub(super) fn cut(&mut self, name: &str, ty: Ty) {
+        let measured = match ty {
+            Ty::Added(_) => ty.shown(name),
+            _ => name.to_owned(),
+        };
+        if ty.grows() && (self.repeated > 0 || self.current.is_some()) {
             self.line(&format!(
-                "if (Lib::long({name})) {{ {name} = {}; }}",
+                "if (Lib::long({measured})) {{ {name} = {}; }}",
                 ty.constant()
             ));
         }
@@ -201,7 +288,7 @@ impl Program<'_> {
     fn statement(&mut self, nested: usize) {
         self.statements = self.statements.saturating_sub(1);
         let simple = nested == 0;
-        match self.draw.pick(if simple { 12 } else { 24 }) {
+        match self.draw.pick(if simple { 15 } else { 30 }) {
             0 | 1 => {
                 let ty = self.ty();
                 self.local(ty, DEPTH);
@@ -216,11 +303,15 @@ impl Program<'_> {
             }
             10 => self.call_statement(),
             11 => self.leave(),
-            12 | 13 => self.condition(nested),
-            14..=16 => self.counted(nested),
-            17..=19 => self.foreach(nested),
-            20 | 21 => self.guarded(nested),
-            22 => self.switch(nested),
+            12..=14 => match self.family() {
+                Some(family) => family.statement(self, nested),
+                None => self.assign(),
+            },
+            15..=17 => self.condition(nested),
+            18..=20 => self.counted(nested),
+            21..=24 => self.foreach(nested),
+            25 | 26 => self.guarded(nested),
+            27 => self.switch(nested),
             _ => self.converted(),
         }
     }
@@ -307,7 +398,8 @@ impl Program<'_> {
         let at = self.draw.pick(self.functions.len());
         let function = self.functions[at].clone();
         if let Some(call) = self.call_of(&function, DEPTH - 1) {
-            self.line(&format!("echo Core\\Json::encode({call}), \"\\n\";"));
+            let shown = function.returns.shown(&call);
+            self.line(&format!("echo {shown}, \"\\n\";"));
         }
     }
 
@@ -342,6 +434,15 @@ impl Program<'_> {
             } else {
                 Ty::Str
             };
+            // The narrowed variable is an `inout` argument of the narrower type.
+            if var.writable && var.is_local() && self.draw.pick(2) == 1 {
+                let member = if ty == Ty::Int { "bump" } else { "wipeStr" };
+                self.line(&format!(
+                    "if ({name} != null) {{\necho Lib::{member}(inout {name}), \"\\n\";\n}}",
+                    name = var.name
+                ));
+                return;
+            }
             let name = self.fresh("$l");
             self.line(&format!(
                 "if ({} != null) {{\n{} {name} = {};",
@@ -376,7 +477,7 @@ impl Program<'_> {
     }
 
     /// The body of a loop.
-    fn repeat(&mut self, nested: usize) {
+    pub(super) fn repeat(&mut self, nested: usize) {
         self.loops += 1;
         self.repeated += 1;
         self.block(nested - 1);
@@ -424,9 +525,9 @@ impl Program<'_> {
         match self.draw.pick(7) {
             // The loop writes each entry back.
             0 | 1 => {
-                let Some(var) = self.var(|var| {
-                    var.writable && var.name.starts_with('$') && var.ty.elem().is_some()
-                }) else {
+                let Some(var) =
+                    self.var(|var| var.writable && var.is_local() && var.ty.elem().is_some())
+                else {
                     return;
                 };
                 let elem = var.ty.elem().expect("an array type");
