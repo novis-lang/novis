@@ -243,47 +243,36 @@ the session builds once they all end.
 
 ### State
 
-Stage 5 has **one open hole**, the first item of `### Next`. None of the three searches is complete: the last
-session stopped search 1 before its hour ended, with no failure printed until then.
+Stage 5 has **no open hole**. Search 1 is half done: its first run of 3600 seconds checked 3,570 inputs and
+found no failure.
 
-- Fixed: a loop lost the new value of an `inout` argument written out of order, as in `f(inout p5: $l, p4: [])`,
-  and read freed memory. `collect_inout_holders` (`crates/nvs-ir/src/lower/control.rs`) now reads the argument's own
-  mark. The case is `tests/conformance/lang/an-inout-argument-written-out-of-order-is-kept-by-a-loop.nvst`. It
-  passes, and an older `nvs` fails it.
-- The generator has a new family, `crates/nvs-fuzz-checks/src/programs/observers.rs`: an observer that replaces the
-  property being read, or throws, an `initProperty` that writes other properties, and an `inout` property whose
-  object the callee replaces. So every seed draws another program than before.
-- Of the seeds 0 to 172, only 161 fails, and its cause is the open hole. The build and clippy are green, and so are
-  `generated_programs_all_type_check` and `generated_programs_write_every_construct`.
-- Not run since the new family, and may be red: `most_generated_programs_run_to_their_end` and the four tests of
+- Fixed: a `catch` expression in an argument freed the arguments made before it. `landing_block`
+  (`crates/nvs-ir/src/lower/mod.rs`) now releases only what came after the region was entered
+  (`TryFrame::entered`) on the edge into a handler. The case is
+  `tests/conformance/lang/a-caught-argument-keeps-the-values-made-before-it.nvst`. It passes, and an older `nvs`
+  crashes on it. An `Explore` search for the same mistake found no other place, and did not read each candidate.
+- The search for a parameter's flag looked up by a written place is finished and found no memory error.
+- The seeds 161 to 399 pass, 161 among them. The build and clippy are green.
+- The generator draws the three shapes it once missed, in `crates/nvs-fuzz-checks/src/programs/observers.rs`.
+- Not run since that family, and may be red: `most_generated_programs_run_to_their_end` and the four tests of
   `crates/nvs-cli/tests/generated_projects.rs`.
 - Not run, and may be red in stage 6: the expected-IR snapshots of an observed read, a `set` hook write, a chained
-  assignment, a guarded element write, an `inout` property, and the earlier conversion and static call ones. A
-  case that counts the calls of a `get` hook or `onPropertyGet` on a receiver may be red too: such a receiver is
-  now read once for a compound or element write.
+  assignment, a guarded element write, an `inout` property, a `catch` expression inside another expression, and
+  the earlier conversion and static call ones. A case that counts the calls of a `get` hook or `onPropertyGet` on
+  a receiver may be red too: such a receiver is now read once for a compound or element write.
 
 ### Next
 
-- [ ] Stage 5: `crates/nvs-ir/src/lower/exception.rs:921`: a `catch` expression inside an argument uses freed
-  memory. `Core\Arr::padEnd(S::$ints, 4, ((($l = $l) as int) catch (RuntimeError) => 5))` in a loop, with a `$l`
-  that is no number, crashes. In its IR, the edge to the `catch` releases the first argument, which was made before
-  the guarded expression, and the call after the `catch` uses it. The likely cause is `owned_temporaries`
-  (`crates/nvs-ir/src/lower/mod.rs:3576`, `:4988`): a value staged before the guarded expression must be released
-  only on the edge that leaves the frame. Check `match` and every other operand position too. The fix needs a case, a
-  `security: true` entry in `website/src/data/changes.json`, and one search for the same mistake.
-- [ ] Stage 5: `crates/nvs-types/src/expr/calls.rs:1890`: finish the search for a flag of a parameter that is looked
-  up by the place of a written argument. It was stopped before its report. `static_at` and this line were left.
-- [ ] Stage 5: `tools/nv/cmd/fuzz.ts:1`: once the hole is fixed, start search 1 in the background:
-  `bun nv fuzz programs --seconds 3600 --keep-going`, two runs for each search. While it runs,
-  `bun .agent-tmp/gen/seeds.ts 173 400 6` checks further fixed seeds.
-
-### Backlog`.
-- [ ] Stage 5: `crates/nvs-fuzz-checks/src/programs/mod.rs:1`: the generator missed these holes. Check that it draws
-  an observer that replaces the property being read, an `initProperty` that writes another property, and an
-  `inout` property whose object the callee replaces, and add what it does not draw.
+- [ ] Stage 5: `tools/nv/cmd/fuzz.ts:1`: run the second half of search 1, then searches 2 and 3, each as two runs
+  of `bun nv fuzz programs --seconds 3600 --keep-going` in the background, one after another. One run takes about
+  65 minutes and half the cores, so two never run at once.
+- [ ] Stage 5: `crates/nvs-fuzz-checks/src/programs/mod.rs:1`: fix each failure found, as the stage's items say, and
+  delete `.agent-tmp/gen/`, `.agent-tmp/fam/` and `.agent-tmp/lk/` once the searches are done.
 
 ### Backlog
 
+- `crates/nvs-types/src/expr/calls.rs:1881`: a `string` passed by name to a method-reference parameter skips the
+  refusal a positional one gets. It is a missing diagnostic and no memory error. Read in the code, not run.
 - A search for unstaged values found nothing that leaks. The keyed array literal (`expr.rs:8151`) and the refused
   `class<T>` conversion (`convert.rs:1219`) were run and are fine. `call.rs:870` and `:929` hold only constants. Not
   read: most of `expr.rs`, `stmt.rs`, `control.rs`, `exception.rs`, `anon_fn.rs` and `generator.rs`.
