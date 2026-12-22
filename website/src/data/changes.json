@@ -8,7 +8,7 @@
         "Core\\Regex::match",
         "directive:regex.backtracking"
       ],
-      "text": "A possessive quantifier such as `a*+` takes all it can and gives nothing back, as in PCRE. `Core\\Regex::match(\"aaa\", \"a*+a\")` returns `null`. Before, most patterns read `a*+` as `(?:a*)+`, and this call found `aaa`. Such a pattern now needs the backtracking engine, so it does not compile when `[regex] backtracking` is `deny`.",
+      "text": "A possessive quantifier such as `a*+` takes all it can and gives nothing back, as in PCRE. Before, `Core\\Regex::match(\"aaa\", \"a*+a\")` found `aaa`, and now it returns `null`. Such a pattern now needs the backtracking engine, so it does not compile when `[regex] backtracking` is `deny`.",
       "instead": "Write `(?:a*)+`, or `a*` alone, if the pattern may give characters back."
     }
   ],
