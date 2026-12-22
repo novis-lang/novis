@@ -6,7 +6,7 @@ context: [crates/nvs-fuzz-checks/src/in_place.rs, docs/rules/testing/a-fuzz-sear
 stages:
   - id: 1
     title: "a fuzz build shows AddressSanitizer every free, and a search can run for hours"
-    status: open
+    status: done
     context: [fuzz/Cargo.toml, tools/nv/cmd/fuzz.ts, tools/nv/test/fuzz-targets.test.ts]
   - id: 2
     title: "a generator writes typed programs, and each gives one result with every lowering switch"
@@ -145,7 +145,7 @@ already takes half the cores. So `bun nv fuzz --all --seconds 600` runs as `--pa
   reports. The plant never enters this tree.
 - [x] `tools/nv/cmd/fuzz.ts:91`: `--all --seconds <n>` gives each target `<n>` seconds in place of
   `ALL_SECONDS`, and the four-hour timeout covers one target (`:91`, `:164`).
-- [ ] `bun nv fuzz --all --seconds 600` runs once with the new build. Each failure is fixed and its input
+- [x] `bun nv fuzz --all --seconds 600` runs once with the new build. Each failure is fixed and its input
   copied into `fuzz/seeds/<target>/`.
 - [x] `docs/agent/commands.md:798` and `docs/rules/testing/a-fuzz-search-gates-nothing.md:1` say what the
   build enables and what `--seconds` does.
@@ -226,50 +226,33 @@ the session builds once they all end.
 
 ### State
 
-Stage 1 is done but for its search. `b5bb7a0f70` has the sanitizer features, their test,
-`--all --seconds <n>` and `--part <k>/<n>`. A read of a freed string planted in the WSL copy stopped
-`in_place` with `heap-use-after-free`, and the copy is clean again.
+Stage 1 is done. Every target of `--all` had its ten minutes on the sanitizer build, and no failure is open.
 
-The search with `--seconds 600`:
+- `markdown_from_html`, `mail_parse`, `regex` and `ssh_packet` found bugs in the product. Each is fixed
+  and its inputs are seeds. `markdown_from_html` was not searched again after its last fix, `672a6bbb14`.
+- `hyper_head` found none. Its search ran out of memory and then out of ports, and its check refused an
+  `HTTP/1.0` answer. `f1bbc45456` and `8c785e86d3` fix the three, all 133 inputs it saved pass, and a
+  whole run of ten minutes is clean.
+- `json_reader` saved one slow input, which replays in 0 ms.
 
-- Part 1/3 ran whole. `ast`, `ftp_listing`, `image_path`, `lex`, `prefix` and `request_head` saved nothing.
-  `ssh_packet` saved 69 inputs of one panic, fixed in `f7d1410d58`, and all 69 are seeds. Its run ended
-  with exit 1, and it crashed so often that it searched little. `markdown_from_html` saved five inputs,
-  which are open.
-- Part 2/3 was stopped in its second target. `cookie` ran whole and saved nothing.
-- Part 3/3 has not run.
-
-The SSH fix has no `changes.json` entry: `site --check changes` refuses one, since the behaviour hash of
-`Core\FileTransfer::open` did not move. It is not a security fix, since the panic ends one request alone.
-
-Both failures of nightly run 50262283050 were fixed before this session, in `4e44743ab8` and
-`8675a8bd74`. The push run of `7d05d59a4c` is green.
+Both cancelled Miri jobs of nightly run 51025626100 ran as 18 shards. `db6e557a43` makes them 24. It is
+not pushed, so no nightly run has shown it yet.
 
 No test is expected to go red.
 
 ### Next
 
-- [ ] Stage 1: `crates/nvs-stdlib/src/markdown/from_html.rs:580`: the five open inputs, each a second `fromHtml` that differs from the
-  first. Write each input's bytes to `fuzz/seeds/markdown_from_html/`, fix its cause in
-  that file, and state the new writing rule in
-  `docs/rules/core-classes/markdown-from-html.md`. The replay is
-  `cargo test --lib every_saved_fuzz_input_passes_its_targets_check`. The bytes are in base64:
-  - `YDxwPjxicj48PHA+PGJyPjxwPjxicj48aDY+PDxwPjw=`: two paragraphs of one break each come back as one
-    paragraph of two. `Writer::paragraph`, `:580`, and `Inline::whole`, `:1409`.
-  - `PGJybHJhPGJybHJhcgAKPjxicj48ZHQ+PHIACj48YnI+PGR0Pjw=`: the same difference, at the start of the
-    document.
-  - `PHRhYmxlPiA8dGg+PDw+PDxzdmc+PHMhWz48IT4+IDx0aD48PD48`: a table is written as HTML at first and as a
-    GFM table the second time. `gfm_table`, `:858`, and `cells`, `:959`.
-  - `ETw9PG9sPjxicj48aW5wdXQgdHlwZT0iY2hlY2tib3giIGRpc2FibGVkIGNoZWNrZWQ+AD4=`: a task marker after a
-    leading break comes back as the text `[x]`. `Inline::settle`, `:1283`, clears `task` only once text
-    has started, and a leading break does not count as a start.
-  - `PGEgaHJlZj08YnI+Ii/Dkzxzdmc+AAAAPGEgaHJlZj0iL3UiPgAA`: a link inside a link's text comes back with
-    the outer link as text. `Inline::link`, `:1595`.
-- [ ] Stage 1: `crates/nvs-fuzz-checks/src/ssh_packet.rs:13`: `bun nv fuzz ssh_packet --seconds 600`
-  runs, which now searches past the fixed panic.
-- [ ] Stage 1: `tools/nv/cmd/fuzz.ts:191`: `bun nv fuzz --all --seconds 600 --part 2/3` and then `--part 3/3`, each in the background
-  with a two-hour timeout, about 85 minutes each. Commit first, since each part copies the tree as it
-  starts. A build beside a part takes over ten minutes.
+Stage 2, as one group. Its first four items share the new directory `crates/nvs-fuzz-checks/src/programs/`.
+
+- [ ] Stage 2: `crates/nvs-fuzz-checks/src/in_place.rs:94`: `Draw` moves to `programs/mod.rs`, and `in_place`
+  uses it from there. The scope of typed variables and the expression for a wanted type go beside it.
+- [ ] Stage 2: `crates/nvs-fuzz-checks/src/in_place.rs:64`: `run` is the shape of the check's two runs. The
+  reference wraps `without_in_place` and `without_cheaper_forms`
+  (`crates/nvs-ir/src/lower/mod.rs:1445`, `:1479`).
+- [ ] Stage 2: `crates/nvs-fuzz-checks/src/lib.rs:1`: `programs/values.rs`, `programs/flow.rs` and the operand
+  that borrows a part of a value, as the stage lists them.
+- [ ] Stage 2: `tools/nv/cmd/fuzz.ts:75`: `programs` joins `BY_HAND`. When its check names `nvs_host::`, it
+  joins `RUNS_TASKS` too, or `fuzz-targets.test.ts` fails.
 
 ### Backlog
 
