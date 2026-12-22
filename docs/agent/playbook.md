@@ -1487,6 +1487,10 @@ session the bullets it ranks highest for the live goal, and names how many more 
 
 ## Writing a test case
 
+- **Before you trust a green comparison of generated programs, count how often the change you test shows in the
+  output.** In `generated-programs-agree` stage 4, 80 projects agreed after an edit, and no edit of a function had
+  changed any output, so a stale cache would have passed. The test now asserts that each edit changes the output.
+  See `crates/nvs-cli/tests/generated_projects.rs`.
 - **A host test that opens a webview with a frame greps the editor's log for
   `ERR_BLOCKED_BY_RESPONSE`, because the extension host cannot see inside the frame.** In
   `viewer-finds-services` stage 6, the debug viewer panel had opened empty in the desktop editor

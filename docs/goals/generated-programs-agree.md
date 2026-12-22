@@ -18,7 +18,7 @@ stages:
     context: [crates/nvs-syntax/src/walk.rs]
   - id: 4
     title: "a generated project gives one result from the cache, without optimisation and with checked types"
-    status: open
+    status: done
     context: [crates/nvs-cli/tests/compile_cache.rs]
   - id: 5
     title: "three long searches are run, and every failure is fixed"
@@ -117,6 +117,10 @@ to disk and runs the built `nvs` with `nvs test --opt-level none` and with `NOVI
 (`crates/nvs-cli/src/cache.rs:783`), which no other crate can import. The test takes
 `nvs-fuzz-checks` as a dev-dependency and draws from a fixed list of seeds.
 
+**A project's tour makes its edit visible.** A drawn script calls few functions, so at first no edit of a
+function changed any output, and a stale cached file would have passed. So each entry starts with calls of the
+changed function and of the methods `CKin` overrides, and the test fails where an edit changes no output.
+
 **A search ends by count, not when it is green.** A young target finds an input in nearly every run
 (`rule:testing/a-fuzz-search-gates-nothing`). Stage 5 runs three searches of two hours. It fixes every
 failure of all three, and then it ends.
@@ -203,14 +207,14 @@ the session builds once they all end.
 
 ### 4. a generated project gives one result from the cache, without optimisation and with checked types
 
-- [ ] `crates/nvs-fuzz-checks/src/programs/project.rs:1`: a project of two to five files, a base class with
+- [x] `crates/nvs-fuzz-checks/src/programs/project.rs:1`: a project of two to five files, a base class with
   subclasses in other files, and an edit: a changed body, a changed signature, a class added below a base,
   a file removed.
-- [ ] `crates/nvs-cli/tests/generated_projects.rs:1`: each project runs fresh, again from its cache, and after
+- [x] `crates/nvs-cli/tests/generated_projects.rs:1`: each project runs fresh, again from its cache, and after
   its edit on the old cache. Each result equals a run of the same files on an empty cache.
-- [ ] The same file: two programs that share a file run in both orders on one cache, and each equals its
+- [x] The same file: two programs that share a file run in both orders on one cache, and each equals its
   run alone.
-- [ ] The same file: `nvs test --opt-level none` over the programs written as `.nvst` cases, and a run with
+- [x] The same file: `nvs test --opt-level none` over the programs written as `.nvst` cases, and a run with
   `NOVIS_CHECK_TYPES=1`.
 
 ### 5. three long searches are run, and every failure is fixed
@@ -236,27 +240,26 @@ the session builds once they all end.
 
 ### State
 
-Stage 3 is done. All fixed seeds type-check, compile and give one result with every lowering switch, and the
-four tests `generated_programs` names are green in 15 seconds. No test is expected to go red.
+Stage 4 is done. `Project` (`crates/nvs-fuzz-checks/src/programs/project.rs`) splits a drawn program over two
+to five files, with one of four edits and a second program over the same library files. The four tests of
+`crates/nvs-cli/tests/generated_projects.rs` are green on their 12 fixed seeds. No test is expected to go red.
 
-- Four compiler errors are fixed, each with a case. Two were memory errors: `?->` on a nullable enum, and a
-  method reference through `?->` on a `null` receiver. Both have a security entry in `changes.json`.
-- The other two were one cause: a `switch` over a string and a `foreach` released the value from before a
-  `yield` (`Lowering::release_held`, `crates/nvs-ir/src/lower/control.rs`).
-- `tasks.rs`, `generators.rs` and `enums.rs` are read through. A test runs 48 seeds (`SEEDS`), and the
-  tests of the front end alone draw 384 (`DRAWN`).
+- By hand, seeds 0 to 127 gave one result each. No compiler or cache error was found. The one failure, seed
+  73, was an error of the generator and is fixed.
+- `NVS_PROJECT_SEEDS=1000..1060 cargo test --test generated_projects` draws other seeds. 44 seeds took 35
+  seconds, and about 60 took 217 seconds while the machine was busy.
 
 ### Next
 
-- [ ] Stage 4: `crates/nvs-fuzz-checks/src/programs/project.rs:1`: a new file. It draws a project of two to
-  five files and an edit of it, as the stage's first item says. `Family` and `Program` are in
-  `crates/nvs-fuzz-checks/src/programs/mod.rs`, and `classes.rs` beside it draws the classes.
-- [ ] Stage 4: `crates/nvs-cli/tests/generated_projects.rs:1`: a new file with the four tests the check
-  `projects` names. `crates/nvs-cli/tests/compile_cache.rs:1` shows how a test runs the built `nvs` on a cache
-  of its own, and `nvs-fuzz-checks` becomes a dev-dependency of `nvs-cli`.
+- [ ] Stage 5: `fuzz/fuzz_targets/programs.rs:1`: start the first of the three searches in the background, as
+  the stage's first item says. Work on the backlog's enum error while it runs.
+- [ ] Stage 5: `crates/nvs-cli/tests/generated_projects.rs:1`: one search by hand over new seeds, in parts of
+  about 60, because `programs` runs no project and never reads the cache.
 
 ### Backlog
 
+- `generated_projects` does not run with `NOVIS_PLACE_PER_FILE`, the layout a development server uses after an
+  edit. `Home::run` takes the variable as it is.
 - A method call on a variable narrowed to one enum case is E0477 (`if ($m == Mode::Write) { $m->label(); }`). The help
   says to test for a class, which is wrong for an enum. See
   `.agent-tmp/fam/findings/method-on-a-case-narrowed-enum.nvs`.
