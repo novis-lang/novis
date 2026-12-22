@@ -54,7 +54,7 @@ fn seeds(dir: &str) -> Vec<PathBuf> {
 }
 
 /// The text a caught panic carries.
-fn message(cause: &(dyn std::any::Any + Send)) -> &str {
+pub(crate) fn message(cause: &(dyn std::any::Any + Send)) -> &str {
     cause
         .downcast_ref::<String>()
         .map(String::as_str)

@@ -32,82 +32,31 @@
 
 use std::fmt::Write as _;
 
-/// What one run of a program gave: its status and what it printed.
-#[derive(Debug, PartialEq, Eq)]
-struct Ran {
-    status: i32,
-    output: String,
-}
+use crate::programs::{Draw, Switches, run};
 
 /// The check: draws a program from `data`, runs it with and without the
 /// ownership pass, and panics when the two runs differ.
 pub fn in_place(data: &[u8]) {
     let text = program(data);
-    let with = run(&text, false);
-    let without = run(&text, true);
+    let with = run(&text, Switches::ON);
+    let without = run(
+        &text,
+        Switches {
+            in_place: false,
+            cheaper_forms: true,
+        },
+    );
     // A function that can fail fails only inside a `try`, so every program
     // ends normally, and a run that stopped early is a bug of its own.
     assert_eq!(
         with.status,
         nvs_runtime::OK,
-        "this program did not finish:\n{text}\n{}",
-        with.output
+        "this program did not finish:\n{text}\n{with:#?}"
     );
     assert_eq!(
         with, without,
         "this program runs differently with in-place changes switched off:\n{text}"
     );
-}
-
-/// Compiles `text`, with the ownership pass unless `off`, runs its script on a
-/// buffered context, and gives the status and the output.
-fn run(text: &str, off: bool) -> Ran {
-    let lowered = if off {
-        nvs_ir::lower::without_in_place(|| crate::compile::lower_source(text))
-    } else {
-        crate::compile::lower_source(text)
-    };
-    let program = lowered.unwrap_or_else(|first| {
-        panic!("the generator wrote a program that does not check: {first}\n{text}")
-    });
-    let unit = nvs_codegen::compile(&program).unwrap_or_else(|error| {
-        panic!("a generated program failed code generation: {error}\n{text}")
-    });
-    let mut ctx = nvs_runtime::Ctx::buffered();
-    unit.install_in(&mut ctx);
-    let entry = unit.script().expect("the script frame was compiled");
-    let status = match entry.call(&mut ctx) {
-        Ok(_) => nvs_runtime::OK,
-        Err(status) => status,
-    };
-    let output = ctx.take_buffered_output().unwrap_or_default();
-    drop(ctx);
-    drop(unit);
-    Ran {
-        status,
-        output: String::from_utf8_lossy(&output).into_owned(),
-    }
-}
-
-/// Reads choices from the input, one byte each. An input that is used up
-/// gives 0 for every later choice, so every input is a program.
-struct Draw<'a> {
-    data: &'a [u8],
-    at: usize,
-}
-
-impl Draw<'_> {
-    /// A number below `n`.
-    fn pick(&mut self, n: usize) -> usize {
-        let byte = self.data.get(self.at).copied().unwrap_or(0);
-        self.at += 1;
-        usize::from(byte) % n
-    }
-
-    /// One of `options`.
-    fn one<'s>(&mut self, options: &[&'s str]) -> &'s str {
-        options[self.pick(options.len())]
-    }
 }
 
 /// The value kind a step replaces.
@@ -250,7 +199,7 @@ const STRING_TARGETS: [&str; 4] = ["$s", "$box->s", "$texts[\"k\"]", "Store::$s"
 /// that run in a generator, and the script.
 #[must_use]
 fn program(data: &[u8]) -> String {
-    let mut draw = Draw { data, at: 0 };
+    let mut draw = Draw::new(data);
     let steps = 1 + draw.pick(5);
     let mut script = String::from(SETUP);
     let mut generators = String::new();
@@ -457,25 +406,12 @@ fn generator_step(
 
 #[cfg(test)]
 mod tests {
-    /// The input bytes of the fixed seed `seed`: a SplitMix64 stream, so every
-    /// run of the test draws the same programs.
-    fn input(seed: u64) -> Vec<u8> {
-        let mut state = seed;
-        (0..64)
-            .flat_map(|_| {
-                state = state.wrapping_add(0x9E37_79B9_7F4A_7C15);
-                let mut z = state;
-                z = (z ^ (z >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
-                z = (z ^ (z >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
-                (z ^ (z >> 31)).to_le_bytes()
-            })
-            .collect()
-    }
+    use crate::programs::tests::input;
 
     #[test]
     fn replacement_programs_print_the_same_without_in_place() {
         for seed in 0..128 {
-            super::in_place(&input(seed));
+            super::in_place(&input(seed, 512));
         }
     }
 

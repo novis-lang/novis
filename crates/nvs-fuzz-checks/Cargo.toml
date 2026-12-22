@@ -20,7 +20,7 @@ doctest = false
 # The `compile` check runs the whole compiler, and code generation writes an
 # object file, so nothing it builds is mapped or run. The `in_place` check
 # compiles each program in memory and runs it twice, with the ownership pass
-# and without it.
+# and without it, and `programs` does so with every lowering switch.
 nvs-codegen.workspace = true
 nvs-diagnostics.workspace = true
 nvs-hir.workspace = true

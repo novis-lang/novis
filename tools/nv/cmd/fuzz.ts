@@ -82,6 +82,9 @@ export const BY_HAND: Record<string, string> = {
   // Two compiles and two runs per input. Every `cargo test` runs its fixed seed set
   // (`crates/nvs-fuzz-checks/src/in_place.rs`).
   in_place: "a differential of in-place changes, started by hand",
+  // Two compiles and two runs per input. Every `cargo test` runs its fixed seed set
+  // (`crates/nvs-fuzz-checks/src/programs/mod.rs`).
+  programs: "a differential of the lowering switches over whole programs, started by hand",
 };
 /**
  * The targets whose check runs tasks on stacks of their own, through `nvs_host`. AddressSanitizer
