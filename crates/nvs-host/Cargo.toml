@@ -28,7 +28,8 @@ tsan = []
 # finished task's stack before the pool hands it to the next task. Without it, a
 # panic that unwinds on a task's stack leaves stale poison behind, and a later
 # task on that stack reports a stack-buffer-overflow that is not there. Off, and
-# turned on by CI's `asan` job alone, for the same link reason as `tsan`.
+# turned on by CI's `asan` job and the fuzz workspace alone, for the same link
+# reason as `tsan`.
 asan = ["corosensei/sanitizer"]
 
 [dependencies]

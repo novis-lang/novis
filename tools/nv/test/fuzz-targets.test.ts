@@ -2,6 +2,9 @@
 // over `fuzz/seeds/<target>/`. So a target whose file runs a check of its own would be fuzzed and never
 // replayed. A target in `BY_HAND` is the one exception: it is a differential that runs only under
 // `bun nv fuzz <target>`, and the list says why.
+//
+// The workspace's one build turns on the sanitizer features of the runtime and the host. Without them a
+// search still runs, and a use after free that AddressSanitizer cannot see passes as a clean one.
 
 import { expect, test } from "bun:test";
 import { readFileSync, readdirSync } from "node:fs";
@@ -24,4 +27,12 @@ test("every fuzz target but the hand-run ones calls its check in nvs_fuzz_checks
     expect(code).toContain(`nvs_fuzz_checks::${target}(data)`);
     expect(code.split("\n").length).toBeLessThanOrEqual(4);
   }
+});
+
+test("the fuzz workspace builds the runtime and the host with their sanitizer features", () => {
+  const manifest = Bun.TOML.parse(readFileSync(join(ROOT, "fuzz/Cargo.toml"), "utf8")) as {
+    dependencies: Record<string, { features?: string[] }>;
+  };
+  expect(manifest.dependencies["nvs-runtime"]?.features).toContain("sanitizer");
+  expect(manifest.dependencies["nvs-host"]?.features).toContain("asan");
 });

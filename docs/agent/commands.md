@@ -802,6 +802,15 @@ corpus and a crash's input stay on the distro's disk, under `/var/tmp/nvs-target
 `/var/tmp/nvs-fuzz-corpus/<target>` and `/var/tmp/nvs-fuzz-artifacts/<target>`, because each sync
 cleans the copy. `tools/nv/cmd/fuzz.ts`'s header is the rest.
 
+**`bun nv fuzz --all` searches every target but the hand-run ones, for 120 seconds each.** `--seconds
+<n>` gives each target `<n>` seconds instead, and one target's build and run may take four hours. `--part
+<k>/<n>` runs one of `<n>` parts. At `--seconds 600` the search takes about four hours, so run three
+parts one after another, each in the background.
+
+**A fuzz build shows AddressSanitizer every free.** `fuzz/Cargo.toml` turns on `nvs-runtime/sanitizer`,
+which keeps the runtime on the platform heap, and `nvs-host/asan`, which reports each switch of a
+task's stack. `tools/nv/test/fuzz-targets.test.ts` fails when either is missing.
+
 Inside the distro, from the repo root (not `fuzz/` itself — cargo-fuzz expects the parent directory):
 `cargo +nightly fuzz run lex -- -max_total_time=300`, and `parse` likewise.
 

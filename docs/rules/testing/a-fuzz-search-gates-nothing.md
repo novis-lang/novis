@@ -9,10 +9,15 @@ verdict on every run. The `clippy-workspaces` job compiles and lints the fuzz wo
 never drifts from its check.
 
 **A search runs after a change to the code a target reaches.** `bun nv fuzz <target>` runs it, and
-`bun nv fuzz --all` runs every target and goes on after a crash. A goal that changes a parser of
-untrusted input runs it until a run finds nothing, copies each input found into
-`fuzz/seeds/<target>/`, and fixes each cause. A search of unchanged code mostly repeats work done
-before.
+`bun nv fuzz --all` runs every target and goes on after a crash, for 120 seconds each or for the time
+`--seconds <n>` gives. A goal that changes a parser of untrusted input runs it until a run finds
+nothing, copies each input found into `fuzz/seeds/<target>/`, and fixes each cause. A search of
+unchanged code mostly repeats work done before.
+
+**The build shows AddressSanitizer every free.** The fuzz workspace turns on `nvs-runtime/sanitizer`
+and `nvs-host/asan`. The first keeps the runtime on the platform heap, because the sanitizer never sees
+a recycled block freed and a use after free of one reads as valid memory. The second reports each switch
+of a task's stack, so a report names a real fault and not poison an earlier task left.
 
 **A target checks safety, not fidelity.** A target asserts what must hold for every input and what an
 attacker could use: no panic, a bound on output and work, sanitized output that sanitizing again does

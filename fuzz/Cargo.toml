@@ -21,6 +21,13 @@ libfuzzer-sys = "0.4"
 # Every target's check but `markdown_comrak`'s, one function per target, which
 # the root workspace's `cargo test` also replays over `fuzz/seeds/`.
 nvs-fuzz-checks = { path = "../crates/nvs-fuzz-checks" }
+# No target names these two. They are here for their features, which reach
+# every target through the one build. `sanitizer` keeps the runtime on the
+# platform heap, so AddressSanitizer sees every free. `asan` tells it each time
+# a task's stack is switched, so a panic on one task's stack leaves no stale
+# poison for the next. `tools/nv/test/fuzz-targets.test.ts` holds both.
+nvs-host = { path = "../crates/nvs-host", features = ["asan"] }
+nvs-runtime = { path = "../crates/nvs-runtime", features = ["sanitizer"] }
 # `markdown_comrak`'s own seam into `Core\Markdown`.
 nvs-stdlib = { path = "../crates/nvs-stdlib" }
 

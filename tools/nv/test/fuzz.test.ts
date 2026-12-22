@@ -1,7 +1,7 @@
 // `bun nv fuzz`: which argument lists it takes, and the `bash` line it runs in the WSL copy.
 
 import { describe, expect, test } from "bun:test";
-import { ALL_SECONDS, allTargets, fuzzLine, parsed, savedLine } from "../cmd/fuzz.ts";
+import { ALL_SECONDS, allTargets, fuzzLine, parsed, partOf, savedLine } from "../cmd/fuzz.ts";
 import { bash } from "./bash.ts";
 
 describe("bun nv fuzz", () => {
@@ -33,16 +33,31 @@ describe("bun nv fuzz", () => {
     expect(line).toContain("-ignore_timeouts=0 -ignore_ooms=0");
   });
 
-  test("--all is taken alone, and keeps going after a crash, a timeout or an out-of-memory input", () => {
-    expect(parsed(["--all"])).toEqual({ all: true });
-    expect(typeof parsed(["--all", "--seconds", "5"])).toBe("string");
-    expect(typeof parsed(["markdown", "--all"])).toBe("string");
+  test("--all takes a time per target and a part of the targets, and nothing else", () => {
+    expect(parsed(["--all"])).toEqual({ all: true, seconds: ALL_SECONDS, part: 1, parts: 1 });
+    expect(parsed(["--all", "--seconds", "600"])).toEqual({ all: true, seconds: 600, part: 1, parts: 1 });
+    expect(parsed(["--all", "--part", "2/3", "--seconds", "5"])).toEqual({ all: true, seconds: 5, part: 2, parts: 3 });
+    for (const args of [["markdown", "--all"], ["--all", "markdown"], ["--all", "--runs", "5"], ["--all", "--seconds"],
+      ["--all", "--seconds", "0"], ["--all", "--seconds", "5", "--seconds", "6"], ["--all", "--part", "3"],
+      ["--all", "--part", "0/3"], ["--all", "--part", "4/3"]]) {
+      expect(typeof parsed(args)).toBe("string");
+    }
+  });
+
+  test("the parts of --all cover every target once", () => {
+    const targets = ["a", "b", "c", "d", "e"];
+    expect(partOf(targets, 1, 1)).toEqual(targets);
+    expect([1, 2, 3].map((part) => partOf(targets, part, 3))).toEqual([["a", "d"], ["b", "e"], ["c"]]);
+    expect(partOf(targets, 6, 6)).toEqual([]);
+  });
+
+  test("--all keeps going after a crash, a timeout or an out-of-memory input", () => {
     const line = fuzzLine("/c", "json", "-max_total_time=120", "", "", true);
     expect(line).toContain("-max_total_time=120 -ignore_crashes=1 -ignore_timeouts=1 -ignore_ooms=1 -artifact_prefix=");
     expect(line).not.toContain("-ignore_ooms=0");
   });
 
-  test("--all fuzzes every target file, sorted, but the hand-run ones, each for 120 seconds", () => {
+  test("--all fuzzes every target file, sorted, but the hand-run ones, for 120 seconds unless told", () => {
     expect(allTargets(["xml.rs", "ast.rs", "markdown_comrak.rs", "README.md", "json.rs"])).toEqual(["ast", "json", "xml"]);
     expect(allTargets([])).toEqual([]);
     expect(ALL_SECONDS).toBe(120);

@@ -6,6 +6,8 @@
 //     bun nv fuzz markdown --runs 1000000        # a million inputs, then stop
 //     bun nv fuzz markdown_from_html --seconds 300
 //     bun nv fuzz --all                          # every target, and go on after a crash
+//     bun nv fuzz --all --seconds 600            # the same, with ten minutes for each target
+//     bun nv fuzz --all --seconds 600 --part 1/3 # the first of three runs that cover every target
 //
 // Each target is a wrapper around its check in `crates/nvs-fuzz-checks`, and `cargo test` replays
 // every input under `fuzz/seeds/<target>/` through that check. So a failing input this command finds is
@@ -24,10 +26,12 @@
 // A crash stops every job and prints the failing job's log.
 //
 // **`--all` finds every crash it can in one run, so all of them are fixed in one pass.** It fuzzes each
-// file of `fuzz/fuzz_targets/` but the ones `BY_HAND` names, one after another, for `ALL_SECONDS`, with
-// `-ignore_crashes=1 -ignore_timeouts=1 -ignore_ooms=1`: a job that crashes is replaced and the run goes
+// file of `fuzz/fuzz_targets/` but the ones `BY_HAND` names, one after another, for `--seconds` each
+// (`ALL_SECONDS` without it), with `-ignore_crashes=1 -ignore_timeouts=1 -ignore_ooms=1`: a job that crashes is replaced and the run goes
 // on, and each input that crashed, hung or ran out of memory is saved. At the end it lists every input
 // the run saved, each with its bytes in base64, and exits 1 when it saved one or a target's run failed.
+// `--part <k>/<n>` takes every n-th target from the k-th, so a long search splits into runs that each
+// fit a bound. Run the parts one after another: each target already takes half the cores.
 //
 // The sync runs `git clean -ffdx` in the copy, so nothing the run keeps lives there. The build goes to
 // `FUZZ_TARGET`, the corpus a run grows to `CORPUS/<target>/`, and a crash's input to
@@ -39,7 +43,7 @@
 // when the copy cannot be synced. What it spends: the first run builds the fuzz workspace into
 // `FUZZ_TARGET`, which takes minutes cold, the corpus grows with each run, and each job holds up to
 // libFuzzer's 2 GiB `-rss_limit_mb`, which is why the free memory caps the jobs. `--all` takes
-// `ALL_SECONDS` per target, about half an hour in all.
+// `ALL_SECONDS` per target, about 50 minutes in all, and four hours with `--seconds 600`.
 
 import { existsSync, readdirSync } from "node:fs";
 import { join } from "node:path";
@@ -49,9 +53,9 @@ import { passthrough, run as runProc } from "../lib/proc.ts";
 import { wslArgv } from "../lib/wsl.ts";
 
 export const summary =
-  "searches one fuzz target for failing inputs in WSL, or every target: nv fuzz <target> --runs <n> | --seconds <n>, or nv fuzz --all";
+  "searches one fuzz target for failing inputs in WSL, or every target: nv fuzz <target> --runs <n> | --seconds <n>, or nv fuzz --all [--seconds <n>] [--part <k>/<n>]";
 
-const USAGE = "usage: bun nv fuzz <target> (--runs <n> | --seconds <n>) | bun nv fuzz --all";
+const USAGE = "usage: bun nv fuzz <target> (--runs <n> | --seconds <n>) | bun nv fuzz --all [--seconds <n>] [--part <k>/<n>]";
 
 /** The tree copy `linux-test` syncs, named by its target directory. */
 const WSL_TARGET = "/var/tmp/nvs-target-wsl";
@@ -65,7 +69,7 @@ const ARTIFACTS = "/var/tmp/nvs-fuzz-artifacts";
 const STAMP = "/var/tmp/nvs-fuzz-all.stamp";
 /** The `cargo-fuzz` version `bun nv wsl --setup` installs in the test distro. CI installs none. */
 export const CARGO_FUZZ = "0.13.2";
-/** Seconds each target runs under `--all`. */
+/** Seconds each target runs under `--all` with no `--seconds`. */
 export const ALL_SECONDS = 120;
 /** The targets `--all` leaves out, each with its reason. Each runs under `bun nv fuzz <target>` alone. */
 export const BY_HAND: Record<string, string> = {
@@ -86,13 +90,45 @@ export const BY_HAND: Record<string, string> = {
 const JOBS =
   "j=$(( $(nproc) / 2 )); m=$(( $(awk '/^MemAvailable:/ {print $2}' /proc/meminfo) / 1048576 )); " +
   "[ \"$m\" -lt \"$j\" ] && j=$m; [ \"$j\" -lt 1 ] && j=1; echo \"fuzz: $j job(s)\"; ";
-/** A cold build and the longest run asked for. */
+/** One target's cold build and its longest run. Under `--all` each target has this bound of its own. */
 const TIMEOUT_MS = 4 * 60 * 60 * 1000;
 
+/** What `--all` was given: the seconds of each target, and which part of the targets it fuzzes. */
+export interface AllRun {
+  all: true;
+  seconds: number;
+  part: number;
+  parts: number;
+}
+
+/** The `--all` command line, or why it is not one. */
+function parsedAll(args: string[]): AllRun | string {
+  const asked: AllRun = { all: true, seconds: ALL_SECONDS, part: 1, parts: 1 };
+  const seen = new Set<string>();
+  for (let i = 1; i < args.length; i += 2) {
+    const flag = args[i]!;
+    const value = args[i + 1] ?? "";
+    if (seen.has(flag)) return `${flag} is given twice`;
+    seen.add(flag);
+    if (flag === "--seconds") {
+      if (!/^[1-9][0-9]*$/.test(value)) return "give --seconds <n>";
+      asked.seconds = Number(value);
+    } else if (flag === "--part") {
+      const m = /^([1-9][0-9]*)\/([1-9][0-9]*)$/.exec(value);
+      if (m === null || Number(m[1]) > Number(m[2])) return "give --part <k>/<n>, with k from 1 to n";
+      asked.part = Number(m[1]);
+      asked.parts = Number(m[2]);
+    } else {
+      return "--all takes only --seconds <n> and --part <k>/<n>";
+    }
+  }
+  return asked;
+}
+
 /** What a command line asks for, or why it is not one this command takes. */
-export function parsed(args: string[]): { target: string; limit: string } | { all: true } | string {
-  if (args.length === 1 && args[0] === "--all") return { all: true };
-  if (args.includes("--all")) return "--all takes no other argument";
+export function parsed(args: string[]): { target: string; limit: string } | AllRun | string {
+  if (args[0] === "--all") return parsedAll(args);
+  if (args.includes("--all")) return "--all comes first and takes no target";
   const [target, flag, value, ...rest] = args;
   if (target === undefined || !/^[a-z_]+$/.test(target)) return "name one target, as `fuzz/Cargo.toml` names it";
   if (rest.length > 0 || value === undefined || !/^[1-9][0-9]*$/.test(value)) return "give --runs <n> or --seconds <n>";
@@ -108,6 +144,11 @@ export function allTargets(files: string[]): string[] {
     .map((name) => name.slice(0, -".rs".length))
     .filter((name) => !(name in BY_HAND))
     .sort();
+}
+
+/** The targets of part `part` of `parts`: every `parts`-th one, from the `part`-th. */
+export function partOf(targets: string[], part: number, parts: number): string[] {
+  return targets.filter((_, i) => i % parts === part - 1);
 }
 
 /** The `bash` line that runs `target` in the copy at `mirror`, with `seeds` and `dict` when given. With
@@ -146,11 +187,11 @@ function inputsOf(target: string): { seeds: string; dict: string } {
 
 const wsl = (line: string): string[] => wslArgv(line);
 
-/** Fuzzes every target in the copy at `mirror`, then lists what the run saved. */
-async function runAll(mirror: string): Promise<number> {
-  const targets = allTargets(readdirSync(join(ROOT, "fuzz", "fuzz_targets")));
+/** Fuzzes the targets `asked` names in the copy at `mirror`, then lists what the run saved. */
+async function runAll(mirror: string, asked: AllRun): Promise<number> {
+  const targets = partOf(allTargets(readdirSync(join(ROOT, "fuzz", "fuzz_targets"))), asked.part, asked.parts);
   if (targets.length === 0) {
-    console.error("nv fuzz: error: fuzz/fuzz_targets/ holds no target");
+    console.error(`nv fuzz: error: part ${asked.part}/${asked.parts} of fuzz/fuzz_targets/ has no target`);
     return 2;
   }
   const stamped = await runProc(wsl(`touch ${STAMP}`), { timeoutMs: 60_000, hang: false });
@@ -161,8 +202,8 @@ async function runAll(mirror: string): Promise<number> {
   const failed: string[] = [];
   for (const target of targets) {
     const { seeds, dict } = inputsOf(target);
-    console.log(`fuzz: ${target} for ${ALL_SECONDS}s, going on after a crash`);
-    const line = fuzzLine(mirror, target, `-max_total_time=${ALL_SECONDS}`, seeds, dict, true);
+    console.log(`fuzz: ${target} for ${asked.seconds}s, going on after a crash`);
+    const line = fuzzLine(mirror, target, `-max_total_time=${asked.seconds}`, seeds, dict, true);
     const code = await passthrough(wsl(line), { timeoutMs: TIMEOUT_MS, hang: false });
     if (code !== 0) failed.push(`${target} (exit ${code})`);
   }
@@ -199,7 +240,7 @@ export async function run(args: string[]): Promise<number> {
     console.error(`nv fuzz: the WSL copy of the tree could not be synced: ${synced}`);
     return 2;
   }
-  if ("all" in asked) return runAll(mirror);
+  if ("all" in asked) return runAll(mirror, asked);
   // `wsl.exe` hides the distro's CPU from the hang watch, and libFuzzer prints only at each new
   // coverage point, so the watch is off and the timeout bounds the run.
   const { seeds, dict } = inputsOf(asked.target);
