@@ -69,6 +69,7 @@ pub(crate) fn infer_method_call(
     // method is resolved against the receiver's non-`null` half and the call's
     // own type gains the `null` that arm yields — see [`nullsafe_result`].
     let receiver_ty = strip_nullsafe_receiver(nullsafe, object_ty, object, env);
+    let receiver_ty = enum_of_cases(receiver_ty, env);
     check_member_name(method, live, scope, ctx, env);
     // `rule:types/property-key-access`'s first neighbour: a computed name is admitted at a property
     // access and nowhere else, so this is `E0235` whatever the operand's type
@@ -155,7 +156,10 @@ pub(crate) fn infer_method_call(
         // A nullable receiver whose non-`null` half *is* a class already took
         // `E_NULLABLE_RECEIVER` on the way in ([`strip_nullsafe_receiver`]),
         // and is one mistake rather than two.
-        && class_qname_of(env.interner.without_null(receiver_ty), env.interner).is_none()
+        && {
+            let non_null = env.interner.without_null(receiver_ty);
+            class_qname_of(enum_of_cases(non_null, env), env.interner).is_none()
+        }
     {
         let name = span_text(env.src, *name_span).to_owned();
         report_method_on_erased_receiver(object.span.to(*name_span), &name, receiver_ty, env);
@@ -2597,6 +2601,19 @@ fn infer_callable_rebind(
     } else {
         receiver_ty
     })
+}
+
+/// The enum of a receiver typed as one of its cases, or as a union of its
+/// cases, and every other type unchanged. A method resolves on a case as it
+/// does on the enum (`rule:enums/an-enum-body-takes-methods-and-constants`),
+/// and the value is the same integer either way.
+fn enum_of_cases(ty: TypeId, env: &mut Env<'_>) -> TypeId {
+    let base = env.interner.single_value_base(ty);
+    if matches!(env.interner.get(base), Ty::Enum(..)) {
+        base
+    } else {
+        ty
+    }
 }
 
 /// `mixed` is deliberately **not** here: `rule:types/conversion` makes it the one

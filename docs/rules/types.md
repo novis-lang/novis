@@ -878,10 +878,11 @@ free; going the other way is checked and throws unless the value's case is one o
 further-restricted form of the existing enum conversion, not a new kind
 ([`types/conversion`](types.md#types-conversion)). `E0470` names the accepted cases.
 
-A binding is narrowed to a case-subset type **through `as` and nowhere else**: `$m == Mode::Read` does
-not narrow `$m` in the branch it guards ([`types/narrowing`](types.md#types-narrowing)). Like a single-value type, this costs
-nothing at runtime — it shares the enum's existing zero-byte representation
-([`enums/representation`](enums.md#enums-representation)).
+A binding is narrowed to one case by a comparison with it, `$m == Mode::Read`, on the edge where the
+comparison proves it ([`types/narrowing`](types.md#types-narrowing)), and to a set of cases through `as`. Like a single-value
+type, this costs nothing at runtime — it shares the enum's existing zero-byte representation
+([`enums/representation`](enums.md#enums-representation)). A method call on such a value resolves on the enum
+([`enums/an-enum-body-takes-methods-and-constants`](enums.md#enums-an-enum-body-takes-methods-and-constants)).
 
 <sub>See also [`types/single-value-types`](types.md#types-single-value-types), [`types/conversion`](types.md#types-conversion), [`types/narrowing`](types.md#types-narrowing).</sub>
 
@@ -2157,11 +2158,9 @@ their true edge, `$x == null` and `$x != 1` on their false edge, and a `!` in fr
 Subtracting a union member on the other edge is deliberately not done by any of the four: it is a
 separable improvement, and one that has to be taken for all of them at once or not at all.
 
-Nothing else narrows. In particular an equality against an enum case does not — `$m == Mode::Read`
-leaves `$m` at its declared type in the branch it guards, and `$m as Mode::Read|Mode::Write` is how a
-case-subset type is reached ([`types/enum-case-type`](types.md#types-enum-case-type)). Adding equality-driven narrowing would
-have to be stated again for `!=`, `&&`, `||` and negation, where `as` says the same thing in one
-place.
+Nothing else narrows. An enum case written in a comparison is a value of a single-value type, so
+`$m == Mode::Read` narrows `$m` to `Mode::Read`. A set of several cases is reached through
+`$m as Mode::Read|Mode::Write` ([`types/enum-case-type`](types.md#types-enum-case-type)).
 
 The subject of every spelling is a **binding**, named, or a **path of `readonly` properties** from
 one — `$this->node`, `$app->config->parent` — where every property on the path is `readonly`. A

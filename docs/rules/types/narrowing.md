@@ -23,11 +23,9 @@ their true edge, `$x == null` and `$x != 1` on their false edge, and a `!` in fr
 Subtracting a union member on the other edge is deliberately not done by any of the four: it is a
 separable improvement, and one that has to be taken for all of them at once or not at all.
 
-Nothing else narrows. In particular an equality against an enum case does not — `$m == Mode::Read`
-leaves `$m` at its declared type in the branch it guards, and `$m as Mode::Read|Mode::Write` is how a
-case-subset type is reached (`rule:types/enum-case-type`). Adding equality-driven narrowing would
-have to be stated again for `!=`, `&&`, `||` and negation, where `as` says the same thing in one
-place.
+Nothing else narrows. An enum case written in a comparison is a value of a single-value type, so
+`$m == Mode::Read` narrows `$m` to `Mode::Read`. A set of several cases is reached through
+`$m as Mode::Read|Mode::Write` (`rule:types/enum-case-type`).
 
 The subject of every spelling is a **binding**, named, or a **path of `readonly` properties** from
 one — `$this->node`, `$app->config->parent` — where every property on the path is `readonly`. A

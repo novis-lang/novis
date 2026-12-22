@@ -2,6 +2,13 @@
   "entries": [
     {
       "kind": "fixed",
+      "features": [
+        "lang:enums/declaring-an-enum"
+      ],
+      "text": "You can now call a method of an enum on a variable that a test narrowed to one case, for example inside `if ($mode == Mode::Write)`. It also works for a type that lists several cases of one enum. Before, the call did not compile."
+    },
+    {
+      "kind": "fixed",
       "security": true,
       "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:H/VI:H/VA:H/SC:N/SI:N/SA:N",
       "features": [
@@ -70,5 +77,10 @@
       "instead": "Write `(?:a*)+`, or `a*` alone, if the pattern may give characters back."
     }
   ],
-  "unseen": {}
+  "unseen": {
+    "tools:cli/the-compile-cache": {
+      "hash": "45800185138f44ed",
+      "why": "A new test runs generated projects from the cache. The cache itself did not change."
+    }
+  }
 }

@@ -1,0 +1,31 @@
+--TEST--
+A method call and a method reference on a value typed as one case, or as a union of cases of one enum, use the enum's method — `rule:enums/an-enum-body-takes-methods-and-constants`
+--FILE--
+<?nvs
+// covers: lang:enums/declaring-an-enum
+enum Mode {
+    Read, Write, Admin,
+
+    public function label(): string { return "m" . ($this as int as string); }
+    public static function count(): int { return 3; }
+}
+final class Show {
+    public static function one(Mode::Write $m): string { return $m->label(); }
+    public static function two(Mode::Read|Mode::Write $m): string { return $m->label(); }
+    public static function maybe(?Mode::Read $m): string { return $m?->label() ?? "none"; }
+    public static function maybeTwo(Mode::Read|Mode::Admin|null $m): string { return $m?->label() ?? "none"; }
+}
+Mode $m = 1 as Mode;
+if ($m == Mode::Write) { echo $m->label(), " ", $m->count(), "\n"; }
+echo Show::one(Mode::Write), " ", Show::two(Mode::Read), "\n";
+echo Show::maybe(null), " ", Show::maybe(Mode::Read), "\n";
+echo Show::maybeTwo(null), " ", Show::maybeTwo(Mode::Admin), "\n";
+var $c = Mode::Read as Mode::Read|Mode::Write;
+var $label = $c->label(...);
+echo $label(), "\n";
+--EXPECT--
+m1 3
+m1 m0
+none m0
+none m2
+m0

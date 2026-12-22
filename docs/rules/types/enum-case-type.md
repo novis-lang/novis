@@ -19,7 +19,8 @@ free; going the other way is checked and throws unless the value's case is one o
 further-restricted form of the existing enum conversion, not a new kind
 (`rule:types/conversion`). `E0470` names the accepted cases.
 
-A binding is narrowed to a case-subset type **through `as` and nowhere else**: `$m == Mode::Read` does
-not narrow `$m` in the branch it guards (`rule:types/narrowing`). Like a single-value type, this costs
-nothing at runtime — it shares the enum's existing zero-byte representation
-(`rule:enums/representation`).
+A binding is narrowed to one case by a comparison with it, `$m == Mode::Read`, on the edge where the
+comparison proves it (`rule:types/narrowing`), and to a set of cases through `as`. Like a single-value
+type, this costs nothing at runtime — it shares the enum's existing zero-byte representation
+(`rule:enums/representation`). A method call on such a value resolves on the enum
+(`rule:enums/an-enum-body-takes-methods-and-constants`).
