@@ -1,8 +1,9 @@
 use std::io::{Read as _, Write as _};
-use std::net::{Shutdown, SocketAddr, TcpStream};
+use std::net::{Ipv4Addr, Shutdown, SocketAddr, TcpStream};
 use std::ops::ControlFlow;
 use std::rc::Rc;
 use std::sync::Arc;
+use std::sync::atomic::{AtomicU32, Ordering};
 use std::time::Duration;
 
 use nvs_config::{Capacity, Waits};
@@ -112,11 +113,27 @@ fn status_of(answer: &[u8]) -> Option<u16> {
     std::str::from_utf8(digits).ok()?.parse().ok()
 }
 
+/// The loopback address of the next input's server. A closed connection keeps
+/// its server's port for a minute, and a search serves more inputs in that time
+/// than one address has free ports. On Linux all of `127.0.0.0/8` is loopback
+/// and each address has ports of its own, so the inputs of one process take
+/// turns on 254 addresses, and the process id chooses which. Elsewhere only
+/// `127.0.0.1` is sure to exist, and no search runs there.
+fn loopback() -> Ipv4Addr {
+    static NEXT: AtomicU32 = AtomicU32::new(0);
+    if !cfg!(target_os = "linux") {
+        return Ipv4Addr::LOCALHOST;
+    }
+    let [_, _, high, low] = std::process::id().to_be_bytes();
+    let turn = NEXT.fetch_add(1, Ordering::Relaxed) % 254 + 1;
+    Ipv4Addr::new(127, high, low, turn.to_be_bytes()[3])
+}
+
 /// What a client that writes `data`, ends its writing where `half_close`, and
 /// reads to the close reads back from one connection the server accepts.
 fn served(data: &[u8], half_close: bool) -> Vec<u8> {
     let mut listener =
-        NvsListener::bind(SocketAddr::from(([127, 0, 0, 1], 0))).expect("the OS refused a port");
+        NvsListener::bind(SocketAddr::from((loopback(), 0))).expect("the OS refused a port");
     let addr = listener
         .local_addr()
         .expect("a bound listener had no address");
