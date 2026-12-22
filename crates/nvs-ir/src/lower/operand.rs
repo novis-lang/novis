@@ -22,9 +22,10 @@ use nvs_syntax::ast::{Arg, CallArgs, Expr, ExprKind, StringPart};
 use nvs_types::expr_table::FormatPiece;
 use rustc_hash::FxHashSet;
 
-use super::{ArgOwnership, Lowering};
+use super::{ArgOwnership, Env, Lowering};
 use crate::Ty;
 use crate::ids::{BlockId, ValueId};
+use crate::ir::InstKind;
 use crate::{span_text, strip_sigil};
 
 /// The expressions lowered after an operand and before its consumer reads it:
@@ -451,6 +452,27 @@ impl Lowering<'_> {
             self.own_temporary(v);
         }
         self.stage(object.span, v, ty);
+    }
+
+    /// [`Self::emit_fallible`] for a call that only reads `operand`, lowered to
+    /// `(v, from)`, and gives a value with a reference of its own. An operand no
+    /// slot owns is staged while the call is emitted, so it is released on the
+    /// edge a throw takes and on the normal one.
+    pub(crate) fn emit_reading(
+        &mut self,
+        operand: &Expr,
+        (v, from): (ValueId, Ty),
+        b: BlockId,
+        ty: Ty,
+        kind: InstKind,
+        env: &Env,
+    ) -> (ValueId, Ty) {
+        let mark = self.temporaries_mark();
+        let borrowed = self.sole_operand_borrowed(operand);
+        self.account_for_arg(v, from, ArgOwnership::Borrowed, borrowed, b);
+        let out = self.emit_fallible(b, ty, kind, env);
+        self.release_temporaries_since(mark, b);
+        out
     }
 
     /// Holds the key `e` of an element store, lowered to `(v, ty)` with its

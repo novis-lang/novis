@@ -1184,7 +1184,9 @@ impl<'a> Lowering<'a> {
             // is refcounted: it is released once the helper has read it,
             // unless a durable slot still owns it.
             Ty::Tagged => {
-                let (sv, _) = self.emit_fallible(
+                let (sv, _) = self.emit_reading(
+                    expr,
+                    (v, ty),
                     *cur,
                     Ty::Str,
                     InstKind::HelperCall {
@@ -1193,9 +1195,6 @@ impl<'a> Lowering<'a> {
                     },
                     env,
                 );
-                if !self.sole_operand_borrowed(expr) {
-                    self.emit_release(*cur, v);
-                }
                 (sv, false)
             }
             // `rule:classes/stringable`'s implicit stringification. The call's own result
@@ -1212,7 +1211,9 @@ impl<'a> Lowering<'a> {
                 // where it has one, renders a carrier where it is one, and
                 // throws otherwise.
                 None => {
-                    let (sv, _) = self.emit_fallible(
+                    let (sv, _) = self.emit_reading(
+                        expr,
+                        (v, ty),
                         *cur,
                         Ty::Str,
                         InstKind::HelperCall {
@@ -1221,9 +1222,6 @@ impl<'a> Lowering<'a> {
                         },
                         env,
                     );
-                    if !self.sole_operand_borrowed(expr) {
-                        self.emit_release(*cur, v);
-                    }
                     (sv, false)
                 }
             },
@@ -3186,7 +3184,11 @@ impl<'a> Lowering<'a> {
                 (sv, Ty::Str, false)
             }
             Ty::Tagged => {
-                let (sv, _) = self.emit_fallible(
+                // The helper gives the key a reference of its own, so a fresh
+                // operand is released on both edges.
+                let (sv, _) = self.emit_reading(
+                    expr,
+                    (v, ty),
                     *cur,
                     Ty::Str,
                     InstKind::HelperCall {

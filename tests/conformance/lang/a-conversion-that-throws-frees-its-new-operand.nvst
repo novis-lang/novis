@@ -1,0 +1,113 @@
+--TEST--
+A new value that a conversion only reads is freed, whether the conversion throws, gives `null` or gives a value: `as` into a number, `string`, `bytes`, an array, a closed set, a class, a property name and a property path, an implicit `string`, and a `mixed` array key. So a hundred rounds of each form stay under a 4M ceiling — `rule:types/conversion`, `rule:types/class-reference`, `rule:types/arrays`, `rule:programs/memory-priority`
+--FILE--
+<?nvs
+enum Level { Low = 1 }
+
+final class Loud implements Stringable {
+    public string $text = "";
+
+    public function toString(): string {
+        throw new LogicError('no');
+    }
+}
+
+final class Maker {
+    // A new string of 64 KiB. It is no number, no class and no property.
+    public static function text(): string {
+        return Core\Str::repeat('w', 65536);
+    }
+
+    public static function mixedText(): mixed {
+        return Maker::text();
+    }
+
+    public static function mixedRow(): mixed {
+        return [Maker::text()];
+    }
+
+    // The keys of this array are no cases of `Level`.
+    public static function mixedKeyed(): mixed {
+        return ["9" => Maker::text()];
+    }
+
+    public static function mixedLoud(): mixed {
+        Loud $loud = new Loud();
+        $loud->text = Maker::text();
+        return $loud;
+    }
+}
+
+final class Forms {
+    public static function run(int $form): void {
+        array<string> $row = [];
+        switch ($form) {
+            case 0: var $a = Maker::text() as int; break;
+            case 1: var $b = Maker::text() as uint; break;
+            case 2: var $c = Maker::text() as float; break;
+            case 3: var $d = Maker::text() as decimal; break;
+            case 4: var $e = Maker::mixedText() as int; break;
+            case 5: var $f = Maker::mixedText() as decimal; break;
+            case 6: var $g = Maker::mixedRow() as string; break;
+            case 7: var $h = Maker::mixedRow() as bytes; break;
+            case 8: var $i = Maker::mixedRow() as array<int>; break;
+            case 9: var $j = Maker::mixedKeyed() as array<Level, string>; break;
+            case 10: var $k = Maker::text() as "a"|"b"; break;
+            case 11: var $l = Maker::mixedText() as "a"|"b"; break;
+            case 12: var $m = Maker::text() as class<Loud>; break;
+            case 13: var $n = Maker::mixedText() as class<Loud>; break;
+            case 14: var $o = Maker::text() as property<Loud>; break;
+            case 15: var $p = Maker::text() as propertyPath<Loud>; break;
+            case 16: var $q = Maker::mixedLoud() as string; break;
+            case 17: var $r = "a" . Maker::mixedLoud(); break;
+            case 18: $row[Maker::mixedRow()] = "q"; break;
+            case 19: echo $row[Maker::mixedRow()]; break;
+            // These forms do not throw.
+            case 20: var $s = Maker::text() as ?class<Loud>; break;
+            case 21: var $t = Maker::text() as ?int; break;
+            case 22: $row[Maker::mixedText()] = "q"; break;
+            default: break;
+        }
+    }
+}
+
+// A hundred strings of 64 KiB is more than the ceiling, so a form that loses
+// its new value stops the run before its loop ends.
+for (int $form = 0; $form < 23; $form++) {
+    int $threw = 0;
+    for (int $round = 0; $round < 100; $round++) {
+        try {
+            Forms::run($form);
+        } catch (Throwable $e) {
+            $threw = $threw + 1;
+        }
+    }
+    echo $form, ": threw ", $threw, "\n";
+}
+--FILE nvs.toml--
+[limits]
+memory = "4M"
+--EXPECT--
+0: threw 100
+1: threw 100
+2: threw 100
+3: threw 100
+4: threw 100
+5: threw 100
+6: threw 100
+7: threw 100
+8: threw 100
+9: threw 100
+10: threw 100
+11: threw 100
+12: threw 100
+13: threw 100
+14: threw 100
+15: threw 100
+16: threw 100
+17: threw 100
+18: threw 100
+19: threw 100
+20: threw 0
+21: threw 0
+22: threw 0

@@ -5,6 +5,17 @@
       "security": true,
       "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:N/VI:N/VA:H/SC:N/SI:N/SA:N",
       "features": [
+        "lang:types/the-conversion-operator-as",
+        "lang:types/property-paths",
+        "lang:expressions/arrays-in-expressions"
+      ],
+      "text": "A conversion with `as` that throws an error no longer leaks memory. This also applies to a `mixed` array key, and to every conversion of a new string to `class<T>`. Before, a server that converted request data this way for many requests could use all its memory."
+    },
+    {
+      "kind": "fixed",
+      "security": true,
+      "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:N/VI:N/VA:H/SC:N/SI:N/SA:N",
+      "features": [
         "lang:expressions/comparison-and-equality",
         "lang:expressions/arrays-in-expressions",
         "lang:expressions/anonymous-objects",

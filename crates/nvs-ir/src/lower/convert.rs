@@ -216,19 +216,14 @@ impl<'a> Lowering<'a> {
             (Ty::Object, Ty::Str) => match self.lower_to_string_call(operand, v, env, cur) {
                 Some(s) => (s, Ty::Str),
                 None => {
-                    let out = self.emit_fallible(
+                    self.emit_reading(operand, (v, from),
                         cur,
                         Ty::Str,
                         InstKind::HelperCall {
                             helper: Helper::TaggedToString,
                             args: crate::ir::Args::from([v]),
                         },
-                        env,
-                    );
-                    if !self.sole_operand_borrowed(operand) {
-                        self.emit_release(cur, v);
-                    }
-                    out
+                        env)
                 }
             },
             // The same rows again, from a union operand — one fallible helper
@@ -236,19 +231,14 @@ impl<'a> Lowering<'a> {
             // (`Self::concat_operand`): a `bytes` tag converts here, checked,
             // and is refused there. See `Helper::TaggedAsString`.
             (Ty::Tagged, Ty::Str) => {
-                let out = self.emit_fallible(
+                self.emit_reading(operand, (v, from),
                     cur,
                     Ty::Str,
                     InstKind::HelperCall {
                         helper: Helper::TaggedAsString,
                         args: crate::ir::Args::from([v]),
                     },
-                    env,
-                );
-                if !self.sole_operand_borrowed(operand) {
-                    self.emit_release(cur, v);
-                }
-                out
+                    env)
             }
             // `rule:types/conversion`'s checked rows. Each either produces the value or
             // throws, so each is a fallible helper carrying `rule:errors/propagation`'s error
@@ -293,19 +283,14 @@ impl<'a> Lowering<'a> {
                     (_, Ty::Uint) => Helper::StrToUint,
                     _ => Helper::StrToFloat,
                 };
-                let out = self.emit_fallible(
+                self.emit_reading(operand, (v, from),
                     cur,
                     to,
                     InstKind::HelperCall {
                         helper,
                         args: crate::ir::Args::from([v]),
                     },
-                    env,
-                );
-                if from.is_refcounted() && !self.sole_operand_borrowed(operand) {
-                    self.emit_release(cur, v);
-                }
-                out
+                    env)
             }
             // `rule:types/conversion`'s checked row, and the half of that pair that runs
             // anything: the buffer is validated as well-formed UTF-8 and
@@ -318,19 +303,14 @@ impl<'a> Lowering<'a> {
             // policy exactly: released once the helper has read it unless a
             // durable slot still owns it.
             (Ty::Bytes, Ty::Str) => {
-                let out = self.emit_fallible(
+                self.emit_reading(operand, (v, from),
                     cur,
                     Ty::Str,
                     InstKind::HelperCall {
                         helper: Helper::BytesToString,
                         args: crate::ir::Args::from([v]),
                     },
-                    env,
-                );
-                if !self.sole_operand_borrowed(operand) {
-                    self.emit_release(cur, v);
-                }
-                out
+                    env)
             }
             // `rule:types/conversion`'s row the other way, from an operand whose static
             // type names no row — a `mixed`, a `?T`, any other union. The
@@ -345,19 +325,14 @@ impl<'a> Lowering<'a> {
             // hold a refcounted payload, so it is released once the helper has
             // read it unless a durable slot still owns it.
             (Ty::Tagged, Ty::Bytes) => {
-                let out = self.emit_fallible(
+                self.emit_reading(operand, (v, from),
                     cur,
                     Ty::Bytes,
                     InstKind::HelperCall {
                         helper: Helper::TaggedToBytes,
                         args: crate::ir::Args::from([v]),
                     },
-                    env,
-                );
-                if !self.sole_operand_borrowed(operand) {
-                    self.emit_release(cur, v);
-                }
-                out
+                    env)
             }
             // Nothing reaches here: `nvs_types`' `reject_unconvertible` refuses
             // every pair `rule:types/conversion`'s closed table has no row for
@@ -461,11 +436,7 @@ impl<'a> Lowering<'a> {
         // cannot fault at all, and still take the same edge, because every
         // helper returns a status and an uncatchable one has to leave the
         // frame swept (`Inst::on_error`).
-        let out = self.emit_fallible(cur, Ty::Tagged, call, env);
-        if from.is_refcounted() && !self.sole_operand_borrowed(operand) {
-            self.emit_release(cur, v);
-        }
-        out
+        self.emit_reading(operand, (v, from), cur, Ty::Tagged, call, env)
     }
     /// Converts an already-lowered `(v, ty)` pair through `rule:expressions/truthy-positions`'s truthy
     /// table, with no ownership decision attached — see [`Self::truthy_value`]
@@ -877,9 +848,16 @@ impl<'a> Lowering<'a> {
                 // `Self::lower_single_value_membership` moves `*cur` to the block
                 // the hit arm lands in, which is the one block the value leaves
                 // through.
+                //
+                // A fresh operand is staged while the test runs, so the throw of
+                // a miss releases it. The path and literal arms below do the same.
+                let borrowed = self.sole_operand_borrowed(inner);
                 if let Some(accepted) = self.property_key_set(ty) {
+                    let mark = self.temporaries_mark();
+                    self.account_for_arg(v, from, ArgOwnership::Borrowed, borrowed, *cur);
                     self.lower_single_value_membership(v, from, &accepted, ty.span, env, cur, None);
-                    if Ty::Str.is_refcounted() && self.sole_operand_borrowed(inner) {
+                    self.forget_temporaries_since(mark);
+                    if borrowed {
                         self.emit_retain(*cur, v);
                     }
                     return (v, Ty::Str);
@@ -890,11 +868,14 @@ impl<'a> Lowering<'a> {
                 // a string is not a path, and then converted the way `as
                 // string` converts it.
                 if let Some(graph) = self.property_path_graph(ty) {
+                    let mark = self.temporaries_mark();
+                    self.account_for_arg(v, from, ArgOwnership::Borrowed, borrowed, *cur);
                     self.lower_property_path_check(v, &graph, ty.span, env, cur, None);
+                    self.forget_temporaries_since(mark);
                     if from != Ty::Str {
                         return self.convert(v, from, Ty::Str, inner, env, *cur);
                     }
-                    if self.sole_operand_borrowed(inner) {
+                    if borrowed {
                         self.emit_retain(*cur, v);
                     }
                     return (v, Ty::Str);
@@ -987,7 +968,10 @@ impl<'a> Lowering<'a> {
                 // hazard above cannot arise: an enum's base is never
                 // `string`.
                 if from == Ty::Tagged && !matches!(to, Ty::Enum(_)) {
+                    let mark = self.temporaries_mark();
+                    self.account_for_arg(v, from, ArgOwnership::Borrowed, borrowed, *cur);
                     self.lower_single_value_membership(v, from, &accepted, ty.span, env, cur, None);
+                    self.forget_temporaries_since(mark);
                     // A `bool` set is the one target with no conversion left
                     // to run. Every other base is reached by a row that
                     // happens to be an identity once the test above has
@@ -1015,7 +999,10 @@ impl<'a> Lowering<'a> {
                     }
                     return self.convert(v, from, to, inner, env, *cur);
                 }
+                // The converted value is this frame's own on every row.
                 let (converted, converted_ty) = self.convert(v, from, to, inner, env, *cur);
+                let mark = self.temporaries_mark();
+                self.account_for_arg(converted, converted_ty, ArgOwnership::Borrowed, false, *cur);
                 self.lower_single_value_membership(
                     converted,
                     converted_ty,
@@ -1025,6 +1012,7 @@ impl<'a> Lowering<'a> {
                     cur,
                     None,
                 );
+                self.forget_temporaries_since(mark);
                 (converted, converted_ty)
             }
         }
@@ -1052,12 +1040,11 @@ impl<'a> Lowering<'a> {
     /// instruction for why this is a relabelling rather than a fourth
     /// instruction.
     ///
-    /// Nothing here touches a reference count. The operand is *read* rather
-    /// than consumed — the value that leaves is a descriptor, which is immortal
-    /// and outside the refcount discipline entirely ([`Ty::ClassDesc`]) — so a
-    /// fresh `string` operand stays the statement's own temporary and is
-    /// released by [`Self::release_temporaries_since`] on the normal edge and
-    /// by [`Self::landing_block`] on the throwing one, with no arm of its own.
+    /// The operand is *read* rather than consumed: the value that leaves is a
+    /// descriptor, which is immortal and has no reference count
+    /// ([`Ty::ClassDesc`]). [`InstKind::ClassDescIn`] is the one read of a
+    /// `string` or tagged operand and cannot throw, so a fresh one is released
+    /// right after it, before the hit and the refused edge part.
     ///
     /// **`nullable` is `rule:expressions/nullable-conversion`'s `as ?class<T>`, and it is the same lowering
     /// with the refused edge deleted.** `rule:types/conversion` says the sugar "yields `null`
@@ -1128,6 +1115,9 @@ impl<'a> Lowering<'a> {
                 base: base.clone(),
             },
         );
+        if subject_ty.is_refcounted() && !self.sole_operand_borrowed(inner) {
+            self.emit_release(*cur, subject);
+        }
         // `rule:expressions/nullable-conversion-availability` over `rule:types/class-reference`'s
         // rows: the miss `ClassDescIn` just answered
         // *is* the `null`, so the sugar's whole content is stopping here.
@@ -1191,9 +1181,8 @@ impl<'a> Lowering<'a> {
     /// the narrowed descriptor's class name. A `string` operand is named as
     /// "a `string`" and never quoted (`rule:types/conversion`).
     ///
-    /// The operand is only read. A `string` operand stays the statement's
-    /// temporary, which the landing block releases, and a descriptor is not
-    /// reference counted. The name a descriptor gives and the closing text are
+    /// A `string` or tagged operand is not read here, because its caller has
+    /// released it, and a descriptor is not reference counted. The name a descriptor gives and the closing text are
     /// fresh, so each is released once [`InstKind::Concat`] has read it.
     fn class_reference_refusal(
         &mut self,
@@ -1656,7 +1645,9 @@ impl<'a> Lowering<'a> {
         env: &mut Env,
         cur: &mut BlockId,
     ) -> (ValueId, Ty) {
-        let out = self.emit_fallible(
+        self.emit_reading(
+            operand,
+            (v, Ty::Str),
             *cur,
             Ty::Object,
             InstKind::CoreCall {
@@ -1667,11 +1658,7 @@ impl<'a> Lowering<'a> {
                 plain: 0,
             },
             env,
-        );
-        if !self.sole_operand_borrowed(operand) {
-            self.emit_release(*cur, v);
-        }
-        out
+        )
     }
 
     /// `rule:types/conversion`'s
@@ -1748,14 +1735,8 @@ impl<'a> Lowering<'a> {
         // The `null`-answering walk cannot fault, and still takes the error
         // edge its checked twin does: every helper returns a status and an
         // uncatchable one has to leave the frame swept (`Inst::on_error`).
-        let out = if or_null {
-            self.emit_fallible(*cur, Ty::Tagged, call, env)
-        } else {
-            self.emit_fallible(*cur, Ty::Array, call, env)
-        };
-        if !self.sole_operand_borrowed(operand) {
-            self.emit_release(*cur, v);
-        }
+        let ty = if or_null { Ty::Tagged } else { Ty::Array };
+        let out = self.emit_reading(operand, (v, from), *cur, ty, call, env);
         match cases {
             Some(cases) => self.lower_enum_key_check(out, &cases, or_null, env, cur),
             None => out,
@@ -1766,7 +1747,8 @@ impl<'a> Lowering<'a> {
     /// element walk gave, is a case of `E` (`rule:types/arrays`). It builds the
     /// list of `cases` and calls [`Helper::ToEnumKeyed`], or
     /// [`Helper::ToEnumKeyedOrNull`] when `or_null`. Both give the array under a
-    /// reference of its own, so `walked` and the list are released after.
+    /// reference of its own, so `walked` and the list are released after, and on
+    /// the edge a key that is no case throws on.
     /// **What it spends:** one list of the enum's cases per conversion, freed
     /// at once, and a scan of the cases per key.
     fn lower_enum_key_check(
@@ -1794,9 +1776,11 @@ impl<'a> Lowering<'a> {
             },
             args: crate::ir::Args::from([walked.0, list]),
         };
+        let mark = self.temporaries_mark();
+        self.own_temporary(walked.0);
+        self.own_temporary(list);
         let out = self.emit_fallible(*cur, walked.1, call, env);
-        self.emit_release(*cur, walked.0);
-        self.emit_release(*cur, list);
+        self.release_temporaries_since(mark, *cur);
         out
     }
 
