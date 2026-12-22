@@ -766,7 +766,7 @@ pub(crate) fn by_value(props: &Props, encoding: &'static Encoding) -> Option<sup
     });
     let media_type = props
         .text(ATTACH_TYPE, encoding)
-        .and_then(|written| super::super::parts::type_of(written.trim(), "").ok())
+        .and_then(|written| super::super::parts::type_name(written.trim()))
         .unwrap_or_else(|| crate::mime::detect_media(&data).media_type().to_owned());
     let content_id = props
         .text(ATTACH_CONTENT_ID, encoding)

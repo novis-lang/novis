@@ -493,6 +493,16 @@ pub(super) fn name_of(name: &str, member: &str) -> Result<String, Fault> {
 ///
 /// A catchable `RuntimeError` for anything else, such as a parameter after a `;`.
 pub(super) fn type_of(written: &str, member: &str) -> Result<String, Fault> {
+    type_name(written).ok_or_else(|| {
+        Fault::thrown(format!(
+            "{member}: {written:?} is not a media type. Write one such as `image/png`."
+        ))
+    })
+}
+
+/// `written` as [`type_of`] reads it, or `None`. A received message's type is
+/// read with this, because its sender wrote it and no error is thrown for it.
+pub(super) fn type_name(written: &str) -> Option<String> {
     let name = |part: &str| {
         !part.is_empty()
             && part
@@ -501,11 +511,9 @@ pub(super) fn type_of(written: &str, member: &str) -> Result<String, Fault> {
     };
     match written.split_once('/') {
         Some((kind, sub)) if written.len() <= LONGEST_TYPE && name(kind) && name(sub) => {
-            Ok(written.to_ascii_lowercase())
+            Some(written.to_ascii_lowercase())
         }
-        _ => Err(Fault::thrown(format!(
-            "{member}: {written:?} is not a media type. Write one such as `image/png`."
-        ))),
+        _ => None,
     }
 }
 

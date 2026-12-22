@@ -821,7 +821,7 @@ fn received(part: &MessagePart<'_>) -> Received {
         .content_type()
         .and_then(|kind| {
             let written = format!("{}/{}", kind.ctype(), kind.subtype()?);
-            super::parts::type_of(&written, "").ok()
+            super::parts::type_name(&written)
         })
         .unwrap_or_else(|| "application/octet-stream".to_owned());
     let mut name = part.attachment_name().and_then(file_name);
