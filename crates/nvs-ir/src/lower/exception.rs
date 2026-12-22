@@ -402,6 +402,7 @@ impl<'a> Lowering<'a> {
             edges: Vec::new(),
             finally,
             catches: caught_classes,
+            entered: self.in_flight(),
         });
         let mut body_env = self.fork_env(env);
         let mut body_cur = *cur;
@@ -613,6 +614,7 @@ impl<'a> Lowering<'a> {
                 edges: Vec::new(),
                 finally,
                 catches: Vec::new(),
+                entered: self.in_flight(),
             });
             self.lower_stmts(&clause.body.stmts, &mut handler_cur, &mut handler_env);
             let clause_frame = self
@@ -748,6 +750,7 @@ impl<'a> Lowering<'a> {
             edges: Vec::new(),
             finally: None,
             catches: Vec::new(),
+            entered: self.in_flight(),
         });
         self.lower_stmts(&finally.stmts, cur, env);
         let frame = self
@@ -942,6 +945,7 @@ impl<'a> Lowering<'a> {
             edges: Vec::new(),
             finally: None,
             catches: caught_classes,
+            entered: self.in_flight(),
         });
         let mut guard_env = self.fork_env(&pre_env);
         let mut guard_cur = *cur;

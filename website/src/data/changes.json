@@ -5,9 +5,18 @@
       "security": true,
       "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:H/VI:H/VA:H/SC:N/SI:N/SA:N",
       "features": [
+        "lang:statements/catch-as-an-expression"
+      ],
+      "text": "A `catch` expression can now be one argument of a call, as in `f(g(), (h() catch (RuntimeError) => 5))`, or one part of a larger expression. Before, the result of `g()` was freed when `h()` threw an error. The call then used that memory, so the program could stop or read other data."
+    },
+    {
+      "kind": "fixed",
+      "security": true,
+      "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:H/VI:H/VA:H/SC:N/SI:N/SA:N",
+      "features": [
         "lang:types/parameters"
       ],
-      "text": "A loop now keeps the new value of an `inout` argument when you write named arguments in another order than the parameters. An example is `add(inout rows: $rows, by: 2)`, where `$by` is the first parameter. Before, each round of the loop used the old value. Its memory was already freed, so the program could stop or read other data."
+      "text": "A loop now keeps the new value of an `inout` argument when you write named arguments in another order than the parameters. An example is `add(inout rows: $rows, by: 2)`, where `$by` is the first parameter. Before, each round of the loop used the old value after its memory was freed, so the program could stop or read other data."
     },
     {
       "kind": "fixed",

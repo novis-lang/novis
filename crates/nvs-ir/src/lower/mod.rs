@@ -741,6 +741,23 @@ struct TryFrame<'a> {
     /// name. Empty without the switch, and for a frame around a clause body
     /// or a `finally`, which catch nothing.
     catches: Vec<String>,
+    /// How much was in flight when this region was entered.
+    entered: InFlight,
+}
+
+/// The heights of the two stacks of values an expression holds while it is
+/// being lowered: [`Lowering::owned_temporaries`] and
+/// [`Lowering::pending_refs`].
+///
+/// A region records them as it is entered ([`TryFrame::entered`]). An entry
+/// below them was staged by an expression *around* the region, such as an
+/// earlier argument of the call a `catch` expression is an argument of. That
+/// expression goes on after the handler, so the edge into the handler must
+/// leave the entry alone, and only an edge that leaves the frame releases it.
+#[derive(Clone, Copy, Default)]
+struct InFlight {
+    temporaries: usize,
+    refs: usize,
 }
 
 /// The class labelled `label`'s armed field slots, resolved against its own
@@ -3553,10 +3570,11 @@ pub(crate) struct Lowering<'a> {
     /// has no name: a `Core` member's freshly materialized `string` argument
     /// lives here between [`Self::account_for_arg`] and
     /// [`Self::release_temporaries_since`], and nothing else can find it.
-    /// [`Self::landing_block`] releases the whole stack on the error path,
-    /// which is what makes the two edges agree — a throw abandons the
-    /// expression, so every temporary it was holding is this frame's to drop
-    /// whether control leaves the frame or lands in a `catch` inside it.
+    /// [`Self::landing_block`] releases it on the error path, which is what
+    /// makes the two edges agree — a throw abandons the expression, so every
+    /// temporary it was holding is this frame's to drop. An edge into a
+    /// `catch` of this frame abandons only what was staged inside the guarded
+    /// region, so it stops at [`TryFrame::entered`].
     ///
     /// Strictly stack-disciplined: a nested call completes, and drops its own
     /// entries, before the call around it accounts for its result. So a
@@ -3887,8 +3905,8 @@ struct InoutElement {
 ///
 /// The two differ on the **normal** edge only: both are this frame's to drop
 /// while the expression is still in flight, and
-/// [`Lowering::landing_block`] therefore sweeps the whole stack without
-/// reading this at all.
+/// [`Lowering::landing_block`] therefore sweeps the stack without reading
+/// this at all.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub(crate) enum TemporaryKind {
     /// Released on both edges — a value this frame built and no callee took:
@@ -4985,19 +5003,21 @@ impl<'a> Lowering<'a> {
     /// the one place a failure raised with no site of its own — a helper's
     /// fault — would be caught naming nowhere.
     ///
-    /// [`Self::owned_temporaries`] is released on **both** exits, ahead of
-    /// either, and that is the one thing the asymmetry does not reach: a
-    /// temporary has no `Env` entry for a handler to find it through, so the
-    /// exception path is the last place anything can drop it. The values it
-    /// holds are defined in the block that raised, which dominates this one,
-    /// so the releases need no phi of their own.
+    /// [`Self::owned_temporaries`] has no `Env` entry for a handler to find a
+    /// value through, so the entries the abandoned expression staged are
+    /// released ahead of **both** exits. Those are the ones above
+    /// [`TryFrame::entered`]. An entry below it belongs to an expression
+    /// around the region — `f(g(), h() catch (E) => 5)` still passes `g()`'s
+    /// result after the arm — so only the `onward` exit releases it. Every
+    /// value is defined in a block that dominates this one, so the releases
+    /// need no phi of their own.
     ///
     /// The sweep covers what a producer actually **staged**, and reads no
     /// [`TemporaryKind`]: a transferred argument is as much this frame's to
     /// drop on the way to a call it never reached as an owned one is.
     ///
     /// Every by-reference argument still on [`Self::pending_refs`] is released
-    /// beside them, out of its slot: the slot owns one reference
+    /// beside them, split at the same point, out of its slot: the slot owns one reference
     /// ([`Ty::Ref`]'s refcounting section), and the copy-back that would have
     /// moved it into the holder sits on the normal edge only. The holder keeps
     /// its pre-call value, so a callee's write before it threw is dropped, as
@@ -5023,25 +5043,6 @@ impl<'a> Lowering<'a> {
         self.blocks[b.index() as usize]
             .insts
             .reserve(self.owned_temporaries.len() + refs + locals);
-        for at in 0..self.owned_temporaries.len() {
-            let (v, _) = self.owned_temporaries[at];
-            self.emit_release(b, v);
-        }
-        let staged: Vec<(ValueId, Ty)> = self
-            .pending_refs
-            .iter()
-            .filter(|staged| staged.ty.is_refcounted())
-            .map(|staged| (staged.slot, staged.ty))
-            .collect();
-        for (slot, ty) in staged {
-            let (v, _) = self.emit(b, ty, InstKind::RefLoad { slot });
-            self.emit_release(b, v);
-        }
-        for at in 0..self.pending_refs.len() {
-            if let Some(object) = self.pending_refs[at].held {
-                self.emit_release(b, object);
-            }
-        }
         // The innermost frame that actually has a handler — not simply the
         // innermost frame. See [`TryFrame::handler`] for the one shape that
         // sits on the stack without being a destination.
@@ -5049,6 +5050,9 @@ impl<'a> Lowering<'a> {
             .try_stack
             .iter()
             .rposition(|frame| frame.handler.is_some());
+        let entered = innermost.map_or(InFlight::default(), |at| self.try_stack[at].entered);
+        let staged = self.in_flight();
+        self.release_in_flight(b, entered, staged);
         match innermost.map(|at| (at, self.try_stack[at].handler)) {
             Some((at, Some(handler))) => {
                 // The catchable exit gets a block of its own, and it is that
@@ -5087,8 +5091,11 @@ impl<'a> Lowering<'a> {
                 self.try_stack[at].edges.push((caught, shared));
                 // The uncatchable-status exit, and the one place this frame's
                 // locals are dropped on a path that neither returns nor enters
-                // a handler — see `Terminator::Catch`'s own doc comment.
+                // a handler — see `Terminator::Catch`'s own doc comment. What
+                // was staged around the region is dropped here too, because no
+                // expression goes on after this exit.
                 let onward = self.new_block();
+                self.release_in_flight(onward, InFlight::default(), entered);
                 self.release_all_locals(onward, env, None);
                 let frame = self.frame_label();
                 self.seal(onward, Terminator::Propagate { frame });
@@ -5108,6 +5115,34 @@ impl<'a> Lowering<'a> {
             }
         }
         b
+    }
+    /// The heights of the two in-flight stacks now, which a region records
+    /// as it is entered.
+    fn in_flight(&self) -> InFlight {
+        InFlight {
+            temporaries: self.owned_temporaries.len(),
+            refs: self.pending_refs.len(),
+        }
+    }
+    /// Releases into `b` every value staged from `from` up to `to`, and takes
+    /// none off its stack: the normal edge still has them.
+    fn release_in_flight(&mut self, b: BlockId, from: InFlight, to: InFlight) {
+        for at in from.temporaries..to.temporaries {
+            let (v, _) = self.owned_temporaries[at];
+            self.emit_release(b, v);
+        }
+        for at in from.refs..to.refs {
+            let (slot, ty) = (self.pending_refs[at].slot, self.pending_refs[at].ty);
+            if ty.is_refcounted() {
+                let (v, _) = self.emit(b, ty, InstKind::RefLoad { slot });
+                self.emit_release(b, v);
+            }
+        }
+        for at in from.refs..to.refs {
+            if let Some(object) = self.pending_refs[at].held {
+                self.emit_release(b, object);
+            }
+        }
     }
     /// This frame's backtrace label, `Class::method() at <file>:<line>`.
     ///

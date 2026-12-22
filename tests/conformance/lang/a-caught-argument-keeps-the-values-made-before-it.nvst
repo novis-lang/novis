@@ -1,0 +1,112 @@
+--TEST--
+A `catch` expression inside a larger expression leaves the values made before it alone — `rule:expressions/catch-lowers-to-block-form`
+--FILE--
+<?nvs
+final class Item {
+    public function constructor(public string $name) {}
+
+    public function join(string $a, int $n, string $b): string {
+        return $this->name . $a . ($n as string) . $b;
+    }
+}
+
+final class Work {
+    public static array<int> $ints = [1, 2];
+
+    public static function text(uint $n): string {
+        return Core\Str::repeat("x", $n);
+    }
+
+    public static function fail(string $text): int {
+        throw new RuntimeError($text . "!");
+    }
+
+    public static function failSize(string $text): uint {
+        throw new RuntimeError($text . "?");
+    }
+
+    public static function list(string $a, int $n, string $b): string {
+        return Core\Json::encode([$a, $n, $b]);
+    }
+
+    public static function push(inout array<string> $rows, uint $n): int {
+        $rows[] = Core\Str::repeat("p", $n);
+        return Core\Arr::count($rows) as int;
+    }
+
+    // The arm throws too, so the values made before it are freed once.
+    public static function both(uint $n): string {
+        return self::list(self::text($n), (self::fail("a") catch (RuntimeError) => throw new LogicError("arm")), "z");
+    }
+
+    // No arm matches, so the error leaves the method with values in flight.
+    public static function unmatched(uint $n): string {
+        return self::list(self::text($n), (self::fail("b") catch (LogicError) => 1), "z");
+    }
+}
+
+string $word = Core\Str::repeat("no", 2);
+array<string> $rows = [Core\Str::repeat("r", 2)];
+array<string> $parts = [Core\Str::repeat("k", 2)];
+for (uint $i = 1; $i < 4; $i++) {
+    echo Core\Json::encode(Core\Arr::padEnd(Work::$ints, 4, (($word as int) catch (RuntimeError) => 5))), "\n";
+    echo Work::list(Work::text($i), (Work::fail("c") catch (RuntimeError $e) => Core\Str::length($e->message) as int), Work::text(2)), "\n";
+    echo new Item(Work::text($i))->join(Work::text(1), (Work::fail("d") catch (RuntimeError) => 6), "."), "\n";
+    echo Core\Json::encode([Work::text($i), (Work::fail("e") catch (RuntimeError) => 7) as string, Work::text(1)]), "\n";
+    Item $item = new Item(Work::text($i));
+    echo "{$item->join('a', 1, 'b')} {$item->join(Work::text(1), (Work::fail('f') catch (RuntimeError) => 8), 'c')} {$item->join('d', 2, 'e')}", "\n";
+    echo Work::text($i) . ((Work::fail("g") catch (RuntimeError) => 9) as string) . Work::text(1), "\n";
+    echo Work::push(inout $rows, (Work::failSize("h") catch (RuntimeError) => $i)), "\n";
+    echo match (Work::text($i)) {
+        Work::text((Work::failSize("i") catch (RuntimeError) => $i)) => "same",
+        default => "other",
+    }, "\n";
+    $parts[Work::text($i)] ??= Work::text((Work::failSize("j") catch (RuntimeError) => $i));
+    echo Work::list(Work::text($i), (Work::push(inout $rows, (Work::failSize("k") catch (RuntimeError) => $i)) catch (RuntimeError) => 0), "n"), "\n";
+    try {
+        echo Work::list(Work::text($i), (Work::both($i) catch (RuntimeError) => "x") as int, "z"), "\n";
+    } catch (LogicError $arm) {
+        echo $arm->message, "\n";
+    }
+    try {
+        echo Work::unmatched($i), "\n";
+    } catch (RuntimeError $left) {
+        echo $left->message, "\n";
+    }
+}
+echo Core\Json::encode($rows), " ", Core\Json::encode($parts), " ", Core\Json::encode(Work::$ints), "\n";
+--EXPECT--
+[1,2,5,5]
+["x",2,"xx"]
+xx6.
+["x","7","x"]
+xa1b xx8c xd2e
+x9x
+2
+same
+["x",3,"n"]
+arm
+b!
+[1,2,5,5]
+["xx",2,"xx"]
+xxx6.
+["xx","7","x"]
+xxa1b xxx8c xxd2e
+xx9x
+4
+same
+["xx",5,"n"]
+arm
+b!
+[1,2,5,5]
+["xxx",2,"xx"]
+xxxx6.
+["xxx","7","x"]
+xxxa1b xxxx8c xxxd2e
+xxx9x
+6
+same
+["xxx",7,"n"]
+arm
+b!
+["rr","p","p","pp","pp","ppp","ppp"] {"0":"kk","x":"x","xx":"xx","xxx":"xxx"} [1,2]
