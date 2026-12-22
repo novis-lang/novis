@@ -243,35 +243,41 @@ the session builds once they all end.
 
 ### State
 
-Stage 5 has its tools and one open cause. None of the three searches is complete.
+Stage 5 has one open cause. None of the three searches is complete, and no run before this goal's 1024-byte
+start inputs counts.
 
-- **`generated_programs_agree_across_the_lowering_switches` is red on fixed seed 23**, until the first item
-  of `### Next` is fixed. The other 47 seeds passed with the new leak check.
-- **Every earlier search of `programs` drew programs from at most 4 bytes**, because libFuzzer starts there
-  and this target is too slow to grow. It now starts from 32 random inputs of 1024 bytes. In its first
-  minutes its coverage was 86758, and the old hour of 6380 inputs ended at 60544. Such an old run does not count.
-- The new search was stopped by hand at 960 seconds. It saved one leak. It also saved a `crash-da39a3ee…`
-  of 0 bytes, a job that ended before it wrote its input. Its log was not read.
-- `agrees` (`crates/nvs-fuzz-checks/src/programs/mod.rs`) runs each compiled program again and fails when
-  the second run leaves live bytes. So `cargo test` finds a leak on every platform. A program with tasks is
-  left to the sanitizer.
-- `cargo run --example generated -- <input>` prints the program an input draws, and `-- --check <file.nvs>`
-  runs the check over a text.
-- A method call on a value narrowed to enum cases compiles.
-- Generated projects of seeds 2000 to 2060 gave one result each, and so did 2060 to 2120 with
-  `NOVIS_PLACE_PER_FILE=1`. The search over new projects is done.
+- The leak of a new value whose neighbour throws is fixed, in each place a sweep of
+  `crates/nvs-ir/src/lower/` named. The sweep did not read `call.rs`, `anon_fn.rs` or `lower_new`. The case
+  is `tests/conformance/lang/an-operand-beside-one-that-throws-leaks-nothing.nvst`, and
+  `generated_programs_of_saved_inputs_pass` replays `fuzz/seeds/programs/`.
+- **Two tests are red until the first item of `### Next` is fixed**, both with a leak of 52 bytes:
+  `generated_programs_agree_across_the_lowering_switches` on seed 23, and
+  `most_generated_programs_run_to_their_end`, whose seed was not read.
+- The build and clippy are green. Only the new case and the `generated_programs` tests were run, so an
+  expected-IR snapshot of these forms may be red in stage 6.
+- `agrees` (`crates/nvs-fuzz-checks/src/programs/mod.rs`) finds a leak on every platform. A program with
+  tasks is left to the sanitizer. `cargo run --example generated -- <input>` prints a drawn program, and
+  `-- --check <file.nvs>` checks a text.
+- The search over new projects is done: seeds 2000 to 2120 gave one result each.
 
 ### Next
 
-- [ ] Stage 5: `crates/nvs-ir/src/lower/expr.rs:341`: fix the leak. `($a . $b) == f()` leaks the left string
-  when `f()` throws. The arm calls `lower_binary`, whose body was not read yet. The likely cause is that the
-  left operand is not staged with `own_temporary` (`crates/nvs-ir/src/lower/call.rs:1334`) while the right one
-  is lowered. `$a . $b . f()` and a call's arguments do not leak. `bun .agent-tmp/lk/variants.ts` checks 13
-  small variants at once with `.agent-tmp/gen/generated.exe`, a copy to refresh from `target/debug/examples/`.
-  Check `<`, `<=>`, `??` and `match` for the same mistake.
-- [ ] Stage 5: `crates/nvs-fuzz-checks/src/tests.rs:7`: the fix's test and entry. Add the target to this table
-  and copy `.agent-tmp/leak1.in` to `fuzz/seeds/programs/`. A request that throws there makes the worker's
-  memory grow, so decide by `SECURITY.md:88` whether the entry has `security: true` and a vector.
+- [ ] Stage 5: `crates/nvs-ir/src/lower/convert.rs:259`: fix the second leak. `($a . "-") as int` leaks its
+  new operand when the conversion throws. Each row calls `emit_fallible` and releases the operand on the
+  normal edge alone. One helper that stages a new operand, emits and releases it fits the rows at lines 219,
+  239, 296, 321, 348, 464, 1659 and 1751, and `lower_enum_key_check` at 1797 for its two values.
+  `bun .agent-tmp/lk/conv.ts` runs 43 forms at once with `.agent-tmp/gen/generated.exe`, a copy to refresh
+  from `target/debug/examples/`. It shows a leak for `string` and `mixed` into each number type, for
+  `mixed` and an array into `array<int>`, and for a string into `"a"|"b"`. 12 of its forms do not
+  type-check yet, most because a `mixed` read is `tainted`, so they prove nothing until corrected.
+- [ ] Stage 5: `crates/nvs-ir/src/lower/convert.rs:2465`: a closed set's mismatch throws with the new operand
+  not staged (`M::text() as "a"|"b"`). Read who owns `value` there and at line 2024, the property path's.
+- [ ] Stage 5: `crates/nvs-ir/src/lower/expr.rs:3184`: a new `mixed` key that is no key leaks, in a read and in
+  a write (`mixedKey`, `mixedKeyRead`). Read whether `ValueToArrayKey` frees its operand when it succeeds.
+- [ ] Stage 5: `crates/nvs-ir/src/lower/expr.rs:1187` and `:1215`: the same shape in `concat_operand`, which a
+  `toString` that throws reaches. The forms `loudCat`, `loudEcho` and `mixedLoudEcho` did not leak.
+- [ ] Stage 5: `website/src/data/changes.json:1`: the entry of that fix, with `security: true` as the first
+  leak's. Add its forms to a conformance case, and draw seed 23 again.
 - [ ] Stage 5: `tools/nv/cmd/fuzz.ts:1`: start search 1 after the fix, in the background:
   `bun nv fuzz programs --seconds 3600 --keep-going`, two runs for each search.
 
