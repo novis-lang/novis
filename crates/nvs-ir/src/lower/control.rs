@@ -638,10 +638,9 @@ impl<'a> Lowering<'a> {
     /// [`Self::lower_foreach`] holds the array it walks: retained if it
     /// [`is_aliasing_read`]s a slot, parked in the [`Env`] under a reserved
     /// `switch#N` name so a `return` or a throw out of a case body sweeps it
-    /// ([`Self::release_all_locals`]), hidden from everything after the switch
-    /// by [`LoopFrame::loop_private`], and released once in the after-block —
-    /// which every path out of the switch reaches, so that release runs
-    /// exactly once. It costs one refcount pair per `switch` over a
+    /// ([`Self::release_all_locals`]), and released once in the after-block by
+    /// [`Self::release_held`] — which every path out of the switch reaches, so
+    /// that release runs exactly once. It costs one refcount pair per `switch` over a
     /// refcounted subject, and nothing at all over an `int`/`bool` one.
     ///
     /// Every label is compared through [`Self::emit_equality`], the one
@@ -761,11 +760,9 @@ impl<'a> Lowering<'a> {
             test_cur = next;
         }
         // Nothing matched: the `default` body if there is one, otherwise past
-        // the whole statement. The reserved subject name is dropped from the
-        // latter edge for the same reason `Self::lower_break` drops it —
-        // nothing after the switch may see it, and the after-block releases it.
-        let mut exit_env = self.fork_env(&entry_env);
-        exit_env.remove(subject_name.as_str());
+        // the whole statement. Every edge out of the switch keeps the reserved
+        // subject name, and `Self::release_held` takes it at the join.
+        let exit_env = self.fork_env(&entry_env);
         let mut after_incoming: Vec<(BlockId, Env)> = Vec::new();
         match default_index {
             Some(i) => {
@@ -785,11 +782,7 @@ impl<'a> Lowering<'a> {
             break_edges: Vec::new(),
             iteration_owned: Vec::new(),
             carried: entry_env.keys().cloned().collect(),
-            loop_private: if owns_subject {
-                vec![subject_name.clone()]
-            } else {
-                Vec::new()
-            },
+            loop_private: Vec::new(),
             try_depth: self.try_stack.len(),
         });
 
@@ -811,9 +804,8 @@ impl<'a> Lowering<'a> {
             } else {
                 // Running off the end of the last body leaves the switch, so
                 // it owes exactly what a `break` owes: this case's own locals
-                // released, and the reserved subject name hidden.
+                // released.
                 self.end_iteration(body_cur, &mut body_env);
-                body_env.remove(subject_name.as_str());
                 self.seal(body_cur, Terminator::Jump(after_block));
                 after_incoming.push((body_cur, body_env));
             }
@@ -826,9 +818,23 @@ impl<'a> Lowering<'a> {
         after_incoming.extend(frame.break_edges);
         self.merge_into(after_block, after_incoming, &exit_env, env);
         if owns_subject {
-            self.emit_release(after_block, subj_v);
+            self.release_held(after_block, &subject_name, env);
         }
         *cur = after_block;
+    }
+
+    /// Releases the reference a `switch` or a `foreach` holds under the
+    /// reserved name `name`, at the join every path out of it reaches, and
+    /// takes the name out of `env` so nothing after the statement sees it.
+    ///
+    /// The value is the join's and never the one the statement began with. In
+    /// a generator a `yield` in the body parks each binding and reloads it as
+    /// a new value, so the first one does not reach a path that resumed there.
+    fn release_held(&mut self, after_block: BlockId, name: &str, env: &mut Env) {
+        let (held, _) = env.remove(name).unwrap_or_else(|| {
+            panic!("nvs-ir: an edge out of a statement lost the `Env` binding `{name}` it holds")
+        });
+        self.emit_release(after_block, held);
     }
     /// `foreach ($subject as $k => $v) body` over an `array<T>` — `rule:types/arrays`'s insertion order, walked by the cursor
     /// [`InstKind::ArrayNextSlot`] steps.
@@ -852,8 +858,8 @@ impl<'a> Lowering<'a> {
     ///   its loop-header phi through the same seeding
     ///   [`Self::lower_while`] gives any reassigned local, and both are swept
     ///   by [`Self::release_all_locals`] on a `return` or a throw out of the
-    ///   body. [`LoopFrame::loop_private`] then hides them from everything
-    ///   after the loop.
+    ///   body. [`LoopFrame::loop_private`] then hides the cursor from everything
+    ///   after the loop, and [`Self::release_held`] the array.
     /// * **The key and value bindings are owned for one iteration each**, and
     ///   released at every point an iteration ends — see
     ///   [`LoopFrame::iteration_owned`]. The cursor is advanced at the *top*
@@ -1157,7 +1163,7 @@ impl<'a> Lowering<'a> {
             break_edges: Vec::new(),
             iteration_owned,
             carried: header_env.keys().cloned().collect(),
-            loop_private: vec![array_name.clone(), cursor_name.clone(), slot_name.clone()],
+            loop_private: vec![cursor_name.clone(), slot_name.clone()],
             try_depth: self.try_stack.len(),
         });
 
@@ -1280,13 +1286,12 @@ impl<'a> Lowering<'a> {
         let mut exit_env = header_env;
         exit_env.remove(cursor_name.as_str());
         exit_env.remove(slot_name.as_str());
-        exit_env.remove(array_name.as_str());
         // The join has at least this edge, so it never reads its fallback, and the exit's map
         // moves into the edge with no copy.
         let mut after_incoming: Vec<(BlockId, Env)> = vec![(header_block, exit_env)];
         after_incoming.extend(frame.break_edges);
         self.merge_into(after_block, after_incoming, &Env::default(), env);
-        self.emit_release(after_block, array_v);
+        self.release_held(after_block, &array_name, env);
         *cur = after_block;
     }
     /// Row `foreach-range` of [`crate::forms`]: `foreach (Core\Arr::range(a,
@@ -1639,8 +1644,8 @@ impl<'a> Lowering<'a> {
     ///   not retain first would consume the loop's own. It lives in the
     ///   [`Env`] under a reserved `foreach#N$iter` name for
     ///   [`Self::lower_foreach`]'s reason: that is what gets it swept by
-    ///   [`Self::release_all_locals`] on a throw out of the body, and hidden
-    ///   from everything after the loop by [`LoopFrame::loop_private`].
+    ///   [`Self::release_all_locals`] on a throw out of the body, and released
+    ///   after the loop by [`Self::release_held`].
     /// * **`iterate()` consumes the subject reference this frame is holding**
     ///   rather than retaining a second one — the loop has no further use for
     ///   the subject once it has a cursor. For an aliasing subject that is
@@ -1763,7 +1768,7 @@ impl<'a> Lowering<'a> {
                 .chain([value_name.clone()])
                 .collect(),
             carried: header_env.keys().cloned().collect(),
-            loop_private: vec![cursor_name.clone()],
+            loop_private: Vec::new(),
             try_depth: self.try_stack.len(),
         });
 
@@ -1782,14 +1787,12 @@ impl<'a> Lowering<'a> {
         self.lower_stmt(body, &mut body_cur, &mut body_env);
         let frame = self.close_foreach_body(body_cur, body_env, header_block, &phi_slots);
 
-        let mut exit_env = header_env;
-        exit_env.remove(cursor_name.as_str());
         // The join has at least this edge, so it never reads its fallback, and the exit's map
         // moves into the edge with no copy.
-        let mut after_incoming: Vec<(BlockId, Env)> = vec![(header_block, exit_env)];
+        let mut after_incoming: Vec<(BlockId, Env)> = vec![(header_block, header_env)];
         after_incoming.extend(frame.break_edges);
         self.merge_into(after_block, after_incoming, &Env::default(), env);
-        self.emit_release(after_block, cursor_v);
+        self.release_held(after_block, &cursor_name, env);
         *cur = after_block;
     }
     /// One `rule:iteration/two-interfaces` member call on `receiver`, emitted directly rather

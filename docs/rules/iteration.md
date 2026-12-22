@@ -407,8 +407,12 @@ live ones cost ten thousand small objects, not ten thousand stacks, and suspensi
 of I/O rather than of ordinary control flow. A generator body builds and reads shapes as any method
 body does, and the unit declares each shape's class.
 
-A `finally` the generator is suspended inside still runs when the consumer abandons it, and
-definite assignment reasons across resumption edges exactly as it does across a linear body.
+A `finally` the generator is suspended inside still runs when the consumer abandons it. It runs when the
+last reference to the generator is released. For a variable that is after its last use and no later than
+the end of its function, and the point between the two is not promised, because the compiler moves a
+value into the call that uses it last ([`types/a-replaced-value-is-changed-in-place`](types.md#types-a-replaced-value-is-changed-in-place)). So
+`take($it); echo "x";` may run the `finally` inside `take`. A program that needs the point sets the
+variable to another value or drains the generator. Definite assignment reasons across resumption edges exactly as it does across a linear body.
 Every write that drops a generator stores the new value first and releases the old one after, so a
 `finally` that reads the property, static or reference its generator was cleared from reads the new
 value. A `finally` that keeps a reference to its own generator keeps it alive: the generator is
@@ -433,6 +437,9 @@ lowering is this one.
 `yield`, for as long as the generator object lives.
 
 **Declined:**
+- **One promised point for an abandoned variable's `finally`.** The end of the scope is what PHP gives, but
+  an object or an array may hold a generator, so no value of such a type could move into a call, and each
+  one would pay a retain, a release and often a copy.
 - **Generators on the coroutine substrate.** One suspension mechanism instead of two, and `yield`
   from any call depth, but a stack per live generator and suspension no longer a property of I/O
   alone, to buy yielding from a helper, which is rare and always rewritable as a loop

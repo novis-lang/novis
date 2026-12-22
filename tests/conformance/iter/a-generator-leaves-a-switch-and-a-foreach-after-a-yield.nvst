@@ -1,0 +1,41 @@
+--TEST--
+A generator that resumes inside a `switch` over a string or a `foreach` leaves it by `break`, by falling out and by `return` — `rule:iteration/generators`
+--FILE--
+<?nvs
+// covers: lang:iteration/generators
+final class Walk {
+    public static function each(array<string> $items): Iterator<string> {
+        foreach ($items as string $v) { yield $v; if ($v == "b") { break; } }
+        yield "after";
+    }
+    public static function nested(array<string> $items): Iterator<string> {
+        foreach (Walk::each($items) as string $v) {
+            switch ($v . "!") {
+                case "a!": yield "first"; break;
+                case "b!": yield "second";
+                default: yield $v; if ($v == "after") { break 2; }
+            }
+        }
+        yield "end";
+    }
+    public static function pick(string $s): Iterator<int> {
+        switch ($s . $s) {
+            case "aa": yield 1; break;
+            case "bb": yield 2; return;
+        }
+        yield 3;
+    }
+}
+array<string> $items = ["a", "b", "c"];
+foreach (Walk::each($items) as string $v) { echo $v, " "; }
+echo "\n";
+foreach (Walk::nested($items) as string $v) { echo $v, " "; }
+echo "\n";
+foreach ($items as string $s) {
+    foreach (Walk::pick($s) as int $n) { echo $n, " "; }
+}
+echo "\n";
+--EXPECT--
+a b after
+first second b after end
+1 3 2 3

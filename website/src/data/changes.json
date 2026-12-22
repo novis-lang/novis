@@ -22,6 +22,15 @@
     {
       "kind": "fixed",
       "features": [
+        "lang:iteration/generators",
+        "lang:statements/switch",
+        "lang:statements/foreach"
+      ],
+      "text": "A generator can now use `yield` inside a `switch` over a string, and it can leave a `foreach` with `break` after a `yield`. Before, the compiler stopped with an internal error."
+    },
+    {
+      "kind": "fixed",
+      "features": [
         "lang:classes/property-hooks",
         "lang:enums/an-enum-inside-a-class",
         "lang:statements/echo-print-unset-exit-yield"

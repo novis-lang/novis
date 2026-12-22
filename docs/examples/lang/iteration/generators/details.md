@@ -39,8 +39,9 @@ copy boundary`.
 
 A `finally` block around a `yield` runs when the body reaches its end. It also runs when the loop
 stops early with `break`, before the code after the loop. A generator that was advanced and then
-freed runs its `finally` too. This happens when its last variable gets a new value. A generator that
-was never advanced runs nothing.
+freed runs its `finally` too. This happens when its last variable gets a new value. A variable that is
+not used again can free its generator before the function ends. A generator that was never advanced
+runs nothing.
 
 A `throw` in the body reaches the `foreach` loop or the `advance()` call that resumed the generator.
 The values yielded before it have already been given to the loop. A `try` and `catch` inside the body

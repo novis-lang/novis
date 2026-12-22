@@ -646,12 +646,13 @@ struct LoopFrame {
     /// header's key and value, arrived at from the other direction — see
     /// [`Lowering::end_iteration`], which discharges both.
     carried: FxHashSet<Rc<str>>,
-    /// The reserved `Env` names a `foreach` keeps its own bookkeeping under —
-    /// its retained reference to the array being walked, and its cursor. They
-    /// are dropped from a `break` edge's recorded environment so nothing after
-    /// the loop can see them; see [`Lowering::lower_foreach`] for why they
-    /// live in the `Env` at all. A `switch` uses the same slot for the one
-    /// reference it holds to its subject ([`Lowering::lower_switch`]).
+    /// The reserved `Env` names a `foreach` keeps its own bookkeeping under
+    /// that own no reference, such as its position. They are dropped from a
+    /// `break` edge's recorded environment so nothing after the loop can see
+    /// them; see [`Lowering::lower_foreach`] for why they live in the `Env`
+    /// at all. The one name that does own a reference, the array, the cursor
+    /// object or a `switch`'s subject, stays on every edge, and the join
+    /// releases it ([`Lowering::release_held`]).
     loop_private: Vec<String>,
     /// How deep [`Lowering::try_stack`] was when this loop's body started
     /// lowering — the boundary a `break`/`continue` unwinds down to.
