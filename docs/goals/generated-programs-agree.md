@@ -248,40 +248,38 @@ the session builds once they all end.
 
 ### State
 
-**The `Core` argument suspects are confirmed as one class and fixed.** On the build before the fix, the sanitizer
-reported a use after free for `Core\Arr::map`, `mapKeys`, `groupBy` and `sort` with `by`, `Core\Regex::replaceWith`
-and `Core\Task::map`, each with a callback read from a property the callback replaces. What a `Core` member runs is
-now a later operand of its own arguments and receiver (`ArgSig::runs_code`, `crates/nvs-ir/src/lower/mod.rs`).
-Only the members on `PLAIN_MEMBERS` (`crates/nvs-stdlib/src/registry.rs`) are left out. `spawn script`, a route link
-and an extension's method are judged the same way, so every suspect of the old list is covered.
+**The `Core` argument fix is clean under the sanitizer:** all 11 programs of its class pass.
 
-With the fix, on Windows: the programs print the right values, the new conformance case and the registry test
-pass, the 200 seeds pass with the new shape drawn, and the build and clippy are green.
+**The code search found one more cause, and it is fixed.** A store evaluated a part of its target again after later
+code had run. So `$a[$h->k] += $h->num()` read one element and wrote another, and a `get` hook, an observer, a
+later key or a `PropertyGuard` could move the write to another object. `$a[($h->k)] += $h->num()` was a use after
+free, which the sanitizer reported on the build before the fix. `stage_key`, `stage_target_address` and
+`stage_value_of` (`crates/nvs-ir/src/lower/stmt.rs`) now stage and hold each part that later code can change.
 
-**The sanitizer has not run on the fix.** Its build was stopped while it compiled `nvs-fuzz-checks`, so the
+On Windows the new conformance case, the 200 seeds (12 draw the new shape), the build and clippy are green.
+**The sanitizer has not run on this second fix.** Its build was stopped while it compiled `nvs-fuzz-checks`, so the
 binary in WSL is from before the fix.
 
-- The code search for the same mistake was started and stopped with no result.
-- `bun nv site --check stale review` was red before this session and has one more entry in
-  `website/src/data/changes.json` to cover. Do that review once, after the last fix.
+- The search is not complete. The `Explore` agent judged about 30 of the call sites. The session read most of the
+  others in `stmt.rs`, `exception.rs`, `control.rs`, `convert.rs` and `expr.rs` and found no other hole.
+- `bun nv site --check stale review` was red before and has two more entries in `website/src/data/changes.json` to
+  cover. Do that review once, after the last fix.
 - Not run, and may be red in stage 6: `most_generated_programs_run_to_their_end`,
   `generated_programs_write_every_construct` and `generated_projects.rs`, because the family changes what every
-  seed draws; a case that counts `get` hook or `onPropertyGet` calls on a receiver; the in-place cases, although
-  a replaced property was still fast in one probe; and expected-IR snapshots. Those are of every `Core` call with
-  an argument or receiver read from a property, route links, `spawn script`, observed and `lateinit` reads,
-  hooked, chained and guarded writes, `inout` properties, `catch` expressions, `return` with `finally`,
-  `::class`, type tests, conversions, static calls, and a `.=` of an object or a union.
+  seed draws; a case that counts `get` hook or `onPropertyGet` calls on a receiver or a key; the in-place cases; the
+  `borrowed_stores` matrix; and expected-IR snapshots. Those are of every compound store, element store and
+  `unset` with a key or receiver read from a property, and of the forms the earlier fixes changed: `Core` calls,
+  route links, `spawn script`, observed and `lateinit` reads, hooked, chained and guarded writes, `inout`
+  properties, `catch` expressions, `return` with `finally`, `::class`, type tests, conversions and static calls.
 
 ### Next
 
-- [ ] Stage 5: `.agent-tmp/asan.sh:1`: build the sanitizer binary and run the fix through it: `call_map`,
-  `call_maprows`, `call_regexsubject`, `call_taskmap` and every `call2_*` under `.agent-tmp/gen/c/`, then about 40
-  seeds of `.agent-tmp/gen/s/`. § *Backlog* says how. The other `call_*` files do not compile and are leftovers.
-- [ ] Stage 5: `crates/nvs-ir/src/lower/operand.rs:396`: one `Explore` search for the same mistake. The pattern is a
-  borrowed operand (`sole_operand_borrowed`, `aliasing_read`, or a `Later` with no `then_code`) whose consumer, a
-  `HelperCall`, a `CoreCall` or `emit_reading`, runs program code or suspends. `lower_call_args`,
-  `lower_options_arg`, `lower_spawn_script`, `lower_route_link` and `lower_await` are done. A plain call through a
-  `callable` was clean under the sanitizer. Fix what it confirms.
+- [ ] Stage 5: `.agent-tmp/asan.sh:1`: build the sanitizer binary and run the second fix through it: every program
+  of `.agent-tmp/gen/k/` but `n_paren_target`, then about 40 seeds of `.agent-tmp/gen/s/`, the 12 with
+  `XReg::swapped` as the value of a store among them. § *Backlog* says how. Fix what it reports.
+- [ ] Stage 5: `crates/nvs-ir/src/lower/expr.rs:3843`: finish the search over the sites nobody read: `expr.rs` 1143,
+  1980, 2011, 2030, 2380 and 3175, `mod.rs` 3254, 3280 and 3304, and `anon_fn.rs:274`. For the second cause, look for
+  an operand lowered twice with code between: `write_back_array`, `emit_element_guard` and the `inout` write-back.
 - [ ] Stage 5: `docs/goals/generated-programs-agree.md:220`: tick the stage's last items and set it to `done`.
 - [ ] Stage 5: `.agent-tmp/gen/c/all.ts:1`: once the items above are done, delete `.agent-tmp/gen/`,
   `.agent-tmp/asan.sh` and the older scratch files beside them.
@@ -293,6 +291,8 @@ binary in WSL is from before the fix.
   stop that task once the output says `fuzzing in separate process(s)`. Then `.agent-tmp/asan.sh <file>...` runs it
   in WSL, with each path as `/mnt/e/...` and LF line ends. It takes about 60 programs in five minutes, so give it
   20 at a time.
+- `bun .agent-tmp/gen/k/both.ts` runs each program of `.agent-tmp/gen/k/` with `.agent-tmp/gen/nvs-before.exe`, the
+  build before the second fix, and with `target/debug/nvs.exe`, and prints where they differ.
 - `.agent-tmp/gen/calls.ts` and `.agent-tmp/gen/calls2.ts` write the programs of this class. A `Core\Regex` pattern
   has no delimiters: `"/[0-9]/"` matches nothing, and the callback never runs.
 - `bun .agent-tmp/gen/c/all.ts <names>` runs the older programs with the leak check, and `.agent-tmp/gen/forms.ts`
