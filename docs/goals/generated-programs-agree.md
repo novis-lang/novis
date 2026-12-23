@@ -248,49 +248,45 @@ the session builds once they all end.
 
 ### State
 
-**The store target fix is clean under the sanitizer:** all 50 programs of `.agent-tmp/gen/k/` pass. Of the 40 seeds,
-3 ran and are clean, and the session ended before the rest: run them again after the next fix.
+**Two of the three causes of the open hole are fixed.** The release of an old value can run an abandoned
+generator's `finally`, and that `finally` can replace the object or the static property being written. The probes are
+`.agent-tmp/gen/r/q_*.nvs`, which `.agent-tmp/gen/r/make.ts` writes.
 
-**The code search is complete, and it found a new open hole.** The unread sites are sound as written. But the release
-of an old value can run an abandoned generator's `finally`, and no store counts that as later code. The probes are
-`.agent-tmp/gen/r/q_*.nvs`, which `.agent-tmp/gen/r/make.ts` writes. In each, the `finally` replaces the object or
-the static property that is being written. No code is changed yet. There are three causes:
-
-1. **A lent slot is freed by its own write.** `$w->o->rows["a"] = null`, the same `unset`, and both on a static
-   property are a use after free under the sanitizer (`q_plain_elem`, `q_plain_elem_unset`, `q_plain_nested_unset`,
-   `q_plain_st_elem`, `q_plain_st_unset`, `q_plain_value`). `Lend::quiet` (`crates/nvs-ir/src/ownership.rs:1960`)
-   judges the instructions around the lent call, and nothing judges the releases inside it.
-2. **An observer runs on a freed receiver.** `q_see_prop` and `q_change_prop` panic in the debug build with "a
-   released array holds the caller's reference", and pass under the sanitizer. `q_plain_prop`, with no observer, passes
-   in both. The `q_change_elem*`, `q_change_nested*` and `q_change_value` probes are a use after free, by this cause,
-   cause 1 or both.
-3. **A nested write releases with its table borrowed.** `q_plain_nested` panics with "RefCell already borrowed":
-   `write_checked_path` (`crates/nvs-runtime/src/array.rs:2541`) releases while each outer level is borrowed.
+- **Fixed:** a nested write releases the old entry once no table is borrowed (`write_checked_path`).
+- **Fixed:** an observed write holds its receiver and its value until the observers have run
+  (`hold_observed_write`, `crates/nvs-ir/src/lower/expr.rs`). Every `q_*_prop` and `q_*_whole` probe passes in the
+  debug build. Those, every `q_see_*` and `q_both_*` probe and both new cases are clean under the sanitizer.
+- **Open, a use after free:** a lent slot is freed by its own write. `$w->o->rows["a"] = null`, the same `unset`, the
+  nested forms and both on a static property still fail in the debug build: `q_plain_elem*`, `q_plain_nested*`,
+  `q_plain_value`, `q_plain_st_elem`, `q_plain_st_unset`, `q_plain_st_append`, `q_change_elem*`, `q_change_nested*` and
+  `q_change_value`. `Lend::quiet` (`crates/nvs-ir/src/ownership.rs:1960`) judges the instructions around the lent
+  call, and nothing judges the releases inside it.
 
 ### Next
 
-- [ ] Stage 5: `crates/nvs-ir/src/lower/stmt.rs:2284`: fix cause 2. Hold a borrowed receiver from the store until
-  `emit_after_write` ends, where the class has an observer or a change observer and the old value can be an object, an
-  array or a tag. The element store (`:2432`) and the `unset` (`:3224`) need `element_change_of(root)` in their
-  `then_code`, and `write_back_array` passes `written` to the observer after the old array is released.
-- [ ] Stage 5: `crates/nvs-runtime/src/array.rs:2541`: fix cause 3. `write_checked_path` gives back the replaced value,
-  as `unset_checked_path` (`:2764`) does, and `write_through` releases it once no table is borrowed.
-- [ ] Stage 5: `crates/nvs-ir/src/ownership.rs:1357`: fix cause 1. § *Backlog* has the design. Then run every
-  `q_*.nvs` in the debug build and through the sanitizer, write the conformance cases beside
-  `tests/conformance/iter/a-finally-reads-the-property-its-generator-is-cleared-from.nvst`, a seed, and the
-  `changes.json` entry with `security: true` and its vector.
+- [ ] Stage 5: `crates/nvs-runtime/src/object.rs:5804`: add the hold of cause 1. While it is on, `dismantle` keeps a
+  suspended generator with one reference on a list of the context. § *Backlog* has the design.
+- [ ] Stage 5: `crates/nvs-ir/src/ownership.rs:1357`: place the hold before each lent call, and its end where
+  `old_release` removed the release of the old value. That is after `hold_observed_write`'s retains.
+- [ ] Stage 5: `crates/nvs-ir/src/lower/stmt.rs:3003`: an element write whose root `lendable_root` refuses, such as a
+  union receiver or a narrowed `?array` property, consumes the slot's reference with no retain. The lowering places
+  the same hold there. Write a probe of each first, and one of an `inout` parameter bound to `$w->o->rows`.
+- [ ] Stage 5: `.agent-tmp/gen/r/make.ts:1`: run every `q_*.nvs` in the debug build and through the sanitizer. Write the
+  conformance cases beside `tests/conformance/iter/a-finally-uses-the-nested-array-its-generator-is-replaced-in.nvst`,
+  a seed, and the `changes.json` entry with `security: true` and its vector.
+- [ ] Stage 5: `.agent-tmp/asan.sh:1`: run the 37 of the 40 seeds the last sanitizer run did not reach, 20 at a time.
 - [ ] Stage 5: `docs/goals/generated-programs-agree.md:232`: tick the stage's last items and set it to `done`.
 - [ ] Stage 5: `.agent-tmp/gen/c/all.ts:1`: once the items above are done, delete `.agent-tmp/gen/`,
   `.agent-tmp/asan.sh` and the older scratch files beside them.
 
 ### Backlog
 
-- `bun nv site --check stale review` was red before and has two more entries in `website/src/data/changes.json` to
+- `bun nv site --check stale review` was red before and has four more entries in `website/src/data/changes.json` to
   cover. Do that review once, after the last fix.
 - Not run, and may be red in stage 6: `most_generated_programs_run_to_their_end`,
   `generated_programs_write_every_construct` and `generated_projects.rs`, because the family changes what every
   seed draws; a case that counts `get` hook or `onPropertyGet` calls on a receiver or a key; the in-place cases; the
-  `borrowed_stores` matrix; and expected-IR snapshots. Those are of every compound store, element store and
+  `borrowed_stores` matrix; and expected-IR snapshots. Those are of every observed write, compound store, element store and
   `unset` with a key or receiver read from a property, and of the forms the earlier fixes changed: `Core` calls,
   route links, `spawn script`, observed and `lateinit` reads, hooked, chained and guarded writes, `inout`
   properties, `catch` expressions, `return` with `finally`, `::class`, type tests, conversions and static calls.
