@@ -15,16 +15,37 @@
 //! **Memory:** a few small values and their models at a time, for one input.
 
 mod arrays;
+mod strings;
+
+use std::hash::Hasher;
 
 use nvs_runtime::budget::{detached_bytes, live_bytes};
 
 use crate::programs::Draw;
 
 pub use arrays::runtime_arrays;
+pub use strings::runtime_strings;
 
 /// The most steps one input makes. A search may grow an input past this, and
 /// more steps of the same few values reach nothing new.
 const STEPS: usize = 512;
+
+/// Keeps the one number a string's hash is made of.
+struct Digest(u64);
+
+impl Hasher for Digest {
+    fn write(&mut self, _: &[u8]) {
+        unreachable!("a string hashes as its digest")
+    }
+
+    fn write_u64(&mut self, digest: u64) {
+        self.0 = digest;
+    }
+
+    fn finish(&self) -> u64 {
+        self.0
+    }
+}
 
 /// The bytes, the process's share included, that `run` over `data` allocated
 /// and did not free.

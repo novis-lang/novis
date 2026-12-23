@@ -23,6 +23,7 @@ use std::sync::{Arc, LazyLock};
 use nvs_runtime::array::{AppendThroughFault, Lent, PathKey, UnsetThroughFault, WriteThroughFault};
 use nvs_runtime::{ConstantArrays, FieldDefault, NvsArray, NvsStr, OwnedValue, Tag, Value};
 
+use super::Digest;
 use crate::programs::Draw;
 
 /// The check: runs the array operations `data` names, compares every variable
@@ -562,23 +563,6 @@ fn modelled(recipe: &FieldDefault) -> Model {
         };
         (key.clone().into_bytes(), value)
     }))
-}
-
-/// Keeps the one number a key's hash is made of.
-struct Digest(u64);
-
-impl Hasher for Digest {
-    fn write(&mut self, _: &[u8]) {
-        unreachable!("a string hashes as its digest")
-    }
-
-    fn write_u64(&mut self, digest: u64) {
-        self.0 = digest;
-    }
-
-    fn finish(&self) -> u64 {
-        self.0
-    }
 }
 
 /// Long keys that an index of up to 64 buckets files in one bucket. The digest

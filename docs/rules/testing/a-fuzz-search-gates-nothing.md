@@ -50,6 +50,10 @@ array operations. After each one, every array must equal a plain list of keys an
 must free every byte it took. An input takes milliseconds, so `--all` runs this target too. It calls only
 safe methods, which must hold for any order of calls.
 
+**`runtime_strings` does the same with a vector of bytes.** After each string operation, every variable must
+equal its bytes, a grapheme count it has must equal a fresh scan, and its reference count must be the number
+of variables that share the allocation. A call past a memory limit must give the string its method names.
+
 **The targets that read outside bytes keep their corpus as seeds.** `cookie`, `decompress`, `json`,
 `multipart`, `reply_head`, `request_head`, `uri`, `xml`, `markdown` and `markdown_from_html` each have
 the minimized corpus of the earlier searches (`cargo fuzz cmin`) under `fuzz/seeds/<target>/`. So the

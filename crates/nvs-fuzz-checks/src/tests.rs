@@ -7,7 +7,7 @@ type Target = (&'static str, &'static str, fn(&[u8]));
 /// Each target with a check, the directory under `fuzz/seeds/` its inputs are
 /// in, and the check. `ast` reads `parse`'s seeds, since both take one source
 /// text, and `json_reader` reads `json`'s, since both take one JSON text.
-const TARGETS: [Target; 25] = [
+const TARGETS: [Target; 26] = [
     ("ast", "parse", crate::ast),
     ("cookie", "cookie", crate::cookie),
     ("decompress", "decompress", crate::decompress),
@@ -32,6 +32,7 @@ const TARGETS: [Target; 25] = [
     ("reply_head", "reply_head", crate::reply_head),
     ("request_head", "request_head", crate::request_head),
     ("runtime_arrays", "runtime_arrays", crate::runtime_arrays),
+    ("runtime_strings", "runtime_strings", crate::runtime_strings),
     ("serialize", "serialize", crate::serialize),
     ("sftp_message", "sftp_message", crate::sftp_message),
     ("ssh_packet", "ssh_packet", crate::ssh_packet),
