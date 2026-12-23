@@ -248,20 +248,43 @@ the session builds once they all end.
 
 ### State
 
-**The `Core` argument fix is clean under the sanitizer:** all 11 programs of its class pass.
+**The store target fix is clean under the sanitizer:** all 50 programs of `.agent-tmp/gen/k/` pass. Of the 40 seeds,
+3 ran and are clean, and the session ended before the rest: run them again after the next fix.
 
-**The code search found one more cause, and it is fixed.** A store evaluated a part of its target again after later
-code had run. So `$a[$h->k] += $h->num()` read one element and wrote another, and a `get` hook, an observer, a
-later key or a `PropertyGuard` could move the write to another object. `$a[($h->k)] += $h->num()` was a use after
-free, which the sanitizer reported on the build before the fix. `stage_key`, `stage_target_address` and
-`stage_value_of` (`crates/nvs-ir/src/lower/stmt.rs`) now stage and hold each part that later code can change.
+**The code search is complete, and it found a new open hole.** The unread sites are sound as written. But the release
+of an old value can run an abandoned generator's `finally`, and no store counts that as later code. The probes are
+`.agent-tmp/gen/r/q_*.nvs`, which `.agent-tmp/gen/r/make.ts` writes. In each, the `finally` replaces the object or
+the static property that is being written. No code is changed yet. There are three causes:
 
-On Windows the new conformance case, the 200 seeds (12 draw the new shape), the build and clippy are green.
-**The sanitizer has not run on this second fix.** Its build was stopped while it compiled `nvs-fuzz-checks`, so the
-binary in WSL is from before the fix.
+1. **A lent slot is freed by its own write.** `$w->o->rows["a"] = null`, the same `unset`, and both on a static
+   property are a use after free under the sanitizer (`q_plain_elem`, `q_plain_elem_unset`, `q_plain_nested_unset`,
+   `q_plain_st_elem`, `q_plain_st_unset`, `q_plain_value`). `Lend::quiet` (`crates/nvs-ir/src/ownership.rs:1960`)
+   judges the instructions around the lent call, and nothing judges the releases inside it.
+2. **An observer runs on a freed receiver.** `q_see_prop` and `q_change_prop` panic in the debug build with "a
+   released array holds the caller's reference", and pass under the sanitizer. `q_plain_prop`, with no observer, passes
+   in both. The `q_change_elem*`, `q_change_nested*` and `q_change_value` probes are a use after free, by this cause,
+   cause 1 or both.
+3. **A nested write releases with its table borrowed.** `q_plain_nested` panics with "RefCell already borrowed":
+   `write_checked_path` (`crates/nvs-runtime/src/array.rs:2541`) releases while each outer level is borrowed.
 
-- The search is not complete. The `Explore` agent judged about 30 of the call sites. The session read most of the
-  others in `stmt.rs`, `exception.rs`, `control.rs`, `convert.rs` and `expr.rs` and found no other hole.
+### Next
+
+- [ ] Stage 5: `crates/nvs-ir/src/lower/stmt.rs:2284`: fix cause 2. Hold a borrowed receiver from the store until
+  `emit_after_write` ends, where the class has an observer or a change observer and the old value can be an object, an
+  array or a tag. The element store (`:2432`) and the `unset` (`:3224`) need `element_change_of(root)` in their
+  `then_code`, and `write_back_array` passes `written` to the observer after the old array is released.
+- [ ] Stage 5: `crates/nvs-runtime/src/array.rs:2541`: fix cause 3. `write_checked_path` gives back the replaced value,
+  as `unset_checked_path` (`:2764`) does, and `write_through` releases it once no table is borrowed.
+- [ ] Stage 5: `crates/nvs-ir/src/ownership.rs:1357`: fix cause 1. § *Backlog* has the design. Then run every
+  `q_*.nvs` in the debug build and through the sanitizer, write the conformance cases beside
+  `tests/conformance/iter/a-finally-reads-the-property-its-generator-is-cleared-from.nvst`, a seed, and the
+  `changes.json` entry with `security: true` and its vector.
+- [ ] Stage 5: `docs/goals/generated-programs-agree.md:232`: tick the stage's last items and set it to `done`.
+- [ ] Stage 5: `.agent-tmp/gen/c/all.ts:1`: once the items above are done, delete `.agent-tmp/gen/`,
+  `.agent-tmp/asan.sh` and the older scratch files beside them.
+
+### Backlog
+
 - `bun nv site --check stale review` was red before and has two more entries in `website/src/data/changes.json` to
   cover. Do that review once, after the last fix.
 - Not run, and may be red in stage 6: `most_generated_programs_run_to_their_end`,
@@ -271,21 +294,16 @@ binary in WSL is from before the fix.
   `unset` with a key or receiver read from a property, and of the forms the earlier fixes changed: `Core` calls,
   route links, `spawn script`, observed and `lateinit` reads, hooked, chained and guarded writes, `inout`
   properties, `catch` expressions, `return` with `finally`, `::class`, type tests, conversions and static calls.
-
-### Next
-
-- [ ] Stage 5: `.agent-tmp/asan.sh:1`: build the sanitizer binary and run the second fix through it: every program
-  of `.agent-tmp/gen/k/` but `n_paren_target`, then about 40 seeds of `.agent-tmp/gen/s/`, the 12 with
-  `XReg::swapped` as the value of a store among them. § *Backlog* says how. Fix what it reports.
-- [ ] Stage 5: `crates/nvs-ir/src/lower/expr.rs:3843`: finish the search over the sites nobody read: `expr.rs` 1143,
-  1980, 2011, 2030, 2380 and 3175, `mod.rs` 3254, 3280 and 3304, and `anon_fn.rs:274`. For the second cause, look for
-  an operand lowered twice with code between: `write_back_array`, `emit_element_guard` and the `inout` write-back.
-- [ ] Stage 5: `docs/goals/generated-programs-agree.md:220`: tick the stage's last items and set it to `done`.
-- [ ] Stage 5: `.agent-tmp/gen/c/all.ts:1`: once the items above are done, delete `.agent-tmp/gen/`,
-  `.agent-tmp/asan.sh` and the older scratch files beside them.
-
-### Backlog
-
+- **A design for cause 1, read in the code and not built.** The runtime holds back each `finally` while a slot is lent.
+  `dismantle` (`crates/nvs-runtime/src/object.rs:5804`) then keeps the generator with one reference on a list of the
+  context, and the list is released once the store is done. The pass puts the hold before the lent call and its end
+  after the store, as `place_poison` (`ownership.rs:902`) places its instructions. The end must also run on the call's
+  error edge, and a nested hold must restore the outer one. A value of a scalar or `string` type needs no hold.
+- A Novis callee's lent body (`crates/nvs-ir/src/ownership/lent.rs:238`) cannot hold for its whole run, because it may
+  suspend. There, a change that can free an object, and a later release of one, count as a read of the slot, so the
+  change copies. No probe covers this or an owning `Core` member on a lent slot yet: write both first.
+- Not lending wherever an element may be an object is declined: each `$this->cache[$key] = $object` would copy the array.
+- `wsl.exe` from Git Bash needs `MSYS_NO_PATHCONV=1` before it, or `/mnt/e/...` becomes a Windows path.
 - **How to test a hole.** The sanitizer decides, because a use after free often stays invisible elsewhere.
   `bun nv fuzz programs --seconds 60`, started in the background, builds it. Its search does not end by itself, so
   stop that task once the output says `fuzzing in separate process(s)`. Then `.agent-tmp/asan.sh <file>...` runs it
