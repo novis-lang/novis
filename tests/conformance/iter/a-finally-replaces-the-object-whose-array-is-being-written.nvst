@@ -1,0 +1,110 @@
+--TEST--
+An element write or an `unset` that drops a generator finishes first, also when the generator's `finally` replaces the object or the static property that has the array — `rule:iteration/generators`
+--FILE--
+<?nvs
+class First {
+    public array<?Iterator<int>> $rows = [];
+    public array<array<?Iterator<int>>> $grid = [];
+    public string $name = "first";
+}
+
+class Second {
+    public array<?Iterator<int>> $rows = [];
+    public array<array<?Iterator<int>>> $grid = [];
+    public string $name = "second";
+}
+
+class Owner {
+    public First $plain;
+    public First|Second $either;
+    public static array<?Iterator<int>> $shared = [];
+
+    public function constructor() {
+        $this->plain = new First();
+        $this->either = new First();
+    }
+
+    // The `finally` replaces every object and the static property.
+    public function numbers(): Iterator<int> {
+        try {
+            yield 1;
+            yield 2;
+        } finally {
+            First $plain = new First();
+            $plain->name = "new";
+            $this->plain = $plain;
+            $this->either = new Second();
+            Owner::$shared = ["z" => null];
+            echo "finally\n";
+        }
+    }
+
+    public function rows(): array<?Iterator<int>> {
+        Iterator<int> $g = $this->numbers();
+        $g->advance();
+        array<?Iterator<int>> $rows = ["b" => null];
+        $rows["a"] = $g;
+        return $rows;
+    }
+
+    public function show(string $what): void {
+        echo $what, ": ", $this->plain->name, " ", $this->either->name, " ", Core\Arr::count(Owner::$shared), "\n";
+    }
+}
+
+Owner $o = new Owner();
+$o->plain->rows = $o->rows();
+$o->plain->rows["a"] = null;
+$o->show("element");
+
+$o = new Owner();
+$o->plain->rows = $o->rows();
+unset($o->plain->rows["a"]);
+$o->show("unset");
+
+$o = new Owner();
+$o->plain->grid = ["x" => $o->rows()];
+$o->plain->grid["x"]["a"] = null;
+$o->show("nested element");
+
+$o = new Owner();
+$o->plain->grid = ["x" => $o->rows()];
+unset($o->plain->grid["x"]["a"]);
+$o->show("nested unset");
+
+$o = new Owner();
+Owner::$shared = $o->rows();
+Owner::$shared["a"] = null;
+$o->show("static element");
+
+$o = new Owner();
+Owner::$shared = $o->rows();
+unset(Owner::$shared["a"]);
+$o->show("static unset");
+
+$o = new Owner();
+$o->either->rows = $o->rows();
+$o->either->rows["a"] = null;
+$o->show("union element");
+
+$o = new Owner();
+$o->either->grid = ["x" => $o->rows()];
+unset($o->either->grid["x"]["a"]);
+$o->show("union nested unset");
+--EXPECT--
+finally
+element: new second 1
+finally
+unset: new second 1
+finally
+nested element: new second 1
+finally
+nested unset: new second 1
+finally
+static element: new second 1
+finally
+static unset: new second 1
+finally
+union element: new second 1
+finally
+union nested unset: new second 1

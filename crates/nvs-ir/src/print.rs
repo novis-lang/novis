@@ -123,6 +123,11 @@ fn print_inst(out: &mut String, inst: &Inst, f: &Function, src: &SourceFile) {
         };
         return;
     }
+    if let InstKind::ReleaseHold { on } = inst.kind {
+        let what = if on { "release.hold" } else { "release.held" };
+        let _ = writeln!(out, "    {what}");
+        return;
+    }
     if let InstKind::CopyCount {
         site,
         before,
@@ -485,6 +490,7 @@ fn print_inst(out: &mut String, inst: &Inst, f: &Function, src: &SourceFile) {
         | InstKind::Release { .. }
         | InstKind::RefStore { .. }
         | InstKind::CopyCount { .. }
+        | InstKind::ReleaseHold { .. }
         | InstKind::Revoke { .. }
         | InstKind::CheckRevoked { .. }
         | InstKind::FieldSet { .. }

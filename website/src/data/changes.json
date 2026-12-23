@@ -5,6 +5,16 @@
       "security": true,
       "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:H/VI:H/VA:H/SC:N/SI:N/SA:N",
       "features": [
+        "lang:iteration/generators",
+        "lang:expressions/arrays-in-expressions"
+      ],
+      "text": "A write to an array element, or an `unset`, now always finishes before the `finally` block of a generator it frees runs. That `finally` block can replace the property that has the array. Before, the program then used freed memory, so it could stop or read unrelated data."
+    },
+    {
+      "kind": "fixed",
+      "security": true,
+      "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:H/VI:H/VA:H/SC:N/SI:N/SA:N",
+      "features": [
         "lang:classes/propertyobserver",
         "lang:classes/propertychangeobserver"
       ],

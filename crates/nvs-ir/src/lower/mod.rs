@@ -666,6 +666,21 @@ struct LoopFrame {
     try_depth: usize,
 }
 
+/// The reference an element write or `unset` consumes of the array it is
+/// given, and so what [`Lowering::write_back_array`] owes after the store.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub(crate) enum RootRef {
+    /// A reference of the write's own, retained before it. The store releases
+    /// the slot's old value, unless the ownership pass lends the slot.
+    Retained,
+    /// The slot's own reference, with an [`InstKind::ReleaseHold`] on until
+    /// the slot has the new array.
+    Held,
+    /// The holder's own reference, where no old element can run program code
+    /// or no program code can reach the holder.
+    Taken,
+}
+
 /// Who owns a call argument's reference once the call runs.
 ///
 /// The two conventions Novis has, and the one thing that differs between
@@ -5518,6 +5533,16 @@ impl<'a> Lowering<'a> {
             raise_site: None,
         });
     }
+    /// Appends an [`InstKind::ReleaseHold`] to `b`.
+    pub(crate) fn emit_release_hold(&mut self, b: BlockId, on: bool) {
+        self.blocks[b.index() as usize].insts.push(Inst {
+            result: None,
+            ty: None,
+            kind: InstKind::ReleaseHold { on },
+            on_error: None,
+            raise_site: None,
+        });
+    }
     /// Appends an [`InstKind::ArraySet`] to `b`, yielding the array that now
     /// holds the entry — see that variant's own doc comment for the
     /// consume-one-reference-yield-one protocol, and
@@ -5637,7 +5662,10 @@ impl<'a> Lowering<'a> {
     /// Re-points whatever holds `base` at `written`, the array an
     /// [`InstKind::ArraySet`]/[`InstKind::ArrayAppend`] just yielded.
     ///
-    /// With `retained`, the write took a reference of its own to a plain
+    /// With [`RootRef::Held`], the write took the slot's own reference with a
+    /// hold on, and the hold ends here once the slot has the new array.
+    ///
+    /// With [`RootRef::Retained`], the write took a reference of its own to a plain
     /// property's or static property's array (`Lowering::lendable_root`), so
     /// the store reads the slot's old value before it and releases it after,
     /// as every replacement of a slot does. The ownership pass lends the slot
@@ -5686,7 +5714,7 @@ impl<'a> Lowering<'a> {
         &mut self,
         base: &Expr,
         written: ValueId,
-        retained: bool,
+        root_ref: RootRef,
         changed: Option<ValueId>,
         env: &mut Env,
         cur: &mut BlockId,
@@ -5695,6 +5723,7 @@ impl<'a> Lowering<'a> {
         // is whatever the parentheses wrap. Every caller flattens through them
         // as well, so this is the belt to that braces.
         let base = base.unparenthesized();
+        let retained = root_ref == RootRef::Retained;
         match &base.kind {
             ExprKind::Variable(name_span) => {
                 let name = strip_sigil(span_text(self.src, *name_span)).to_owned();
@@ -5714,6 +5743,9 @@ impl<'a> Lowering<'a> {
                     let pointee = self.pointee_of(&name);
                     let written = self.coerce(*cur, written, Ty::Array, pointee, env);
                     self.emit_ref_store(*cur, slot, written);
+                    if root_ref == RootRef::Held {
+                        self.emit_release_hold(*cur, false);
+                    }
                     return;
                 }
                 // A narrowed `?array<T>` root was *read* at `Ty::Array`
@@ -5751,7 +5783,7 @@ impl<'a> Lowering<'a> {
                         env,
                         cur,
                         |this, env, cur| {
-                            this.write_back_array(base, written, retained, changed, env, cur);
+                            this.write_back_array(base, written, root_ref, changed, env, cur);
                             (written, Ty::Void)
                         },
                     );
@@ -5816,6 +5848,9 @@ impl<'a> Lowering<'a> {
                 if let Some(old) = old {
                     self.emit_release(*cur, old);
                 }
+                if root_ref == RootRef::Held {
+                    self.emit_release_hold(*cur, false);
+                }
                 // `rule:classes/property-observer-pipeline`: an element write
                 // and an element `unset` report the whole array once it is
                 // stored: to `onPropertySet`, and then to `onPropertyChanged`
@@ -5854,6 +5889,9 @@ impl<'a> Lowering<'a> {
                 self.emit_static_set(*cur, class, name, written);
                 if let Some(old) = old {
                     self.emit_release(*cur, old);
+                }
+                if root_ref == RootRef::Held {
+                    self.emit_release_hold(*cur, false);
                 }
             }
             other => guarded_by!(

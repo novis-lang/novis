@@ -423,6 +423,23 @@ pub struct Ctx {
     /// otherwise. Compiled code loads it at the offset [`DEBUG_STEP_OFFSET`]
     /// names, at every stop site and every return. Cold, like `frames`.
     stepping: u8,
+    /// Whether a release holds back an abandoned generator's `finally`: zero
+    /// for no, one while a hold is on, and two once [`Self::held_generators`]
+    /// has an entry. Compiled code stores one before an element write that
+    /// took a slot's own reference, and loads and clears the word after the
+    /// slot has its new array (`nvs_ir::ir::InstKind::ReleaseHold`), at the
+    /// offset [`RELEASE_HOLD_OFFSET`] names. No program code runs in between,
+    /// so no hold is ever inside another.
+    pub(crate) release_hold: u64,
+    /// The generators whose last reference went while the hold was on, each
+    /// with one reference this list owns, in the order they were released.
+    /// The end of the hold releases them ([`crate::object::end_release_hold`]).
+    /// A context that ends with a hold on drops the list and runs nothing:
+    /// each generator is still on its live list, and the sweep frees it.
+    ///
+    /// **What it spends:** four words per context, and one heap block while a
+    /// hold that met a suspended generator is on.
+    pub(crate) held_generators: Vec<*mut crate::object::ObjHeader>,
     /// This context's step in progress ([`Ctx::set_step`]).
     step: Option<Step>,
     /// The value the step's frame returned, until the next stop takes it.
@@ -2005,6 +2022,10 @@ pub const DEBUG_FRAMES_OFFSET: usize = std::mem::offset_of!(Ctx, frames);
 /// Byte offset of the byte a stop site and a return read to see whether this
 /// context steps — see `frames`'s module docs.
 pub const DEBUG_STEP_OFFSET: usize = std::mem::offset_of!(Ctx, stepping);
+
+/// Byte offset of the word that holds back a released generator's `finally`
+/// within [`Ctx`] (`nvs_ir::ir::InstKind::ReleaseHold`).
+pub const RELEASE_HOLD_OFFSET: usize = std::mem::offset_of!(Ctx, release_hold);
 
 /// Byte offset of the soft call-stack limit within [`Ctx`] — see the module
 /// docs.

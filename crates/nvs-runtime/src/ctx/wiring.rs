@@ -307,6 +307,8 @@ impl Ctx {
             deprecated_logged: std::collections::HashSet::new(),
             frames: std::ptr::null(),
             stepping: 0,
+            release_hold: 0,
+            held_generators: Vec::new(),
             step: None,
             returned: None,
             debug_stopping: false,

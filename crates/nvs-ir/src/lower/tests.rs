@@ -2457,6 +2457,80 @@ fn an_element_write_into_a_plain_slot_is_lent() {
     }
 }
 
+/// The lines of `printed` that start or end a hold, or store into `slot`, in
+/// order: `+` for a start, `-` for an end and `=` for a store.
+fn hold_order(printed: &str, slot: &str) -> String {
+    printed
+        .lines()
+        .filter_map(|line| match line.trim_start() {
+            "release.hold" => Some('+'),
+            "release.held" => Some('-'),
+            line if line.contains(".set ") && line.contains(slot) => Some('='),
+            _ => None,
+        })
+        .collect()
+}
+
+/// A write that owns its slot's array holds back the `finally` of a generator
+/// it releases until the slot has the new array. An element that can hold no
+/// generator, an append and a local's array need no hold.
+#[test]
+fn an_element_write_that_owns_its_slot_holds_a_released_generator() {
+    let method = |body: &str| {
+        let src = format!(
+            "<?nvs\nfinal class O {{\n  public array<?object> $e = [];\n  \
+             public array<array<?object>> $g = [];\n  public array<int> $i = [];\n}}\n\
+             final class P {{\n  public array<?object> $e = [];\n}}\n\
+             final class T {{\n  public static array<?object> $s = [];\n  \
+             public function m(O $o, O|P $u, inout array<?object> $r): void {{\n{body}\n  }}\n}}\n"
+        );
+        let (program, map, file) = lower_whole_file_with_src(&src);
+        program
+            .functions
+            .iter()
+            .filter(|f| &*f.name == "T::m")
+            .map(|f| print_function(f, map.file(file)))
+            .collect::<String>()
+    };
+    for (body, slot, order) in [
+        ("    $o->e['a'] = null;", "O::e", "+=-"),
+        ("    unset($o->e['a']);", "O::e", "+=-"),
+        ("    $o->g['a']['b'] = null;", "O::g", "+=-"),
+        ("    unset($o->g['a']['b']);", "O::g", "+=-"),
+        ("    T::$s['a'] = null;", "T::$s", "+=-"),
+        ("    $u->e['a'] = null;", "::e", "+=-=-"),
+        ("    $r['a'] = null;", "no slot", "+-"),
+        ("    unset($r['a']);", "no slot", "+-"),
+        ("    $o->i['a'] = 1;", "O::i", "="),
+        ("    $o->e[] = null;", "O::e", "="),
+        (
+            "    array<?object> $l = [];\n    $l['a'] = null;",
+            "no slot",
+            "",
+        ),
+    ] {
+        let printed = method(body);
+        assert_eq!(hold_order(&printed, slot), order, "{body}\n{printed}");
+    }
+}
+
+/// The callback of a member is released before the store. One that captured no
+/// value with a `finally` to run, or only the object the slot is on, keeps the
+/// lend. One that captured another object does not.
+#[test]
+fn a_release_that_can_run_a_finally_refuses_the_lend() {
+    for body in [
+        "    int $k = 2;\n    $this->p = Core\\Arr::map($this->p, fn(int $v): int => $v * $k);",
+        "    $this->p = Core\\Arr::filter($this->p, fn(int $v): bool => Core\\Arr::count($this->u) == 1);",
+    ] {
+        assert_lent(body, "T::p");
+    }
+    assert_kept(
+        "    N $o = new N();\n    $this->p = Core\\Arr::filter($this->p, fn(int $v): bool => Core\\Arr::count($o->q) == 1);",
+        "T::p",
+    );
+}
+
 /// A nested write and a `.=` on a `string` element are one helper call that
 /// consumes the root, and a failure leaves the root with the caller. So a
 /// plain property or static property is lent to that call as it is to a

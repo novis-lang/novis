@@ -73,8 +73,8 @@ use nvs_ir::ir::{
 use nvs_runtime::{
     DEBUG_FLAGS_OFFSET, DEBUG_FRAMES_OFFSET, DEBUG_STEP_OFFSET, DEPRECATED_OFFSET,
     Decimal as NvsDecimal, FRAME_CALLER_OFFSET, FRAME_FUNCTION_OFFSET, FRAME_RECORD_SIZE,
-    FRAME_SITE_OFFSET, FRAME_SLOT_COUNT_OFFSET, FRAME_SLOTS_OFFSET, OK, SAFEPOINT_OFFSET,
-    STACK_LIMIT_OFFSET, StrPart, THROWN, Tag, Value as NvsValue,
+    FRAME_SITE_OFFSET, FRAME_SLOT_COUNT_OFFSET, FRAME_SLOTS_OFFSET, OK, RELEASE_HOLD_OFFSET,
+    SAFEPOINT_OFFSET, STACK_LIMIT_OFFSET, StrPart, THROWN, Tag, Value as NvsValue,
 };
 use rustc_hash::{FxHashMap, FxHashSet};
 
@@ -1517,6 +1517,7 @@ impl Emitter<'_, '_> {
             } => {
                 self.emit_lend_poison(*object, class, name, *ty, *on)?;
             }
+            InstKind::ReleaseHold { on } => return self.emit_release_hold(*on),
             InstKind::CopyCount {
                 site,
                 ty,
@@ -4825,6 +4826,36 @@ impl Emitter<'_, '_> {
         let value = self.b.ins().iconst(types::I8, i64::from(byte));
         self.b.ins().store(trusted(), value, base, tag_offset);
         Ok(())
+    }
+
+    /// The start or the end of a hold on released generators
+    /// ([`nvs_ir::ir::InstKind::ReleaseHold`]). The start is one store. The
+    /// end is one load, one store and one branch, and a cold call where the
+    /// hold kept a generator.
+    fn emit_release_hold(&mut self, on: bool) -> Result<Block, CodegenError> {
+        let offset = offset_i32(RELEASE_HOLD_OFFSET)?;
+        if on {
+            let one = self.b.ins().iconst(types::I64, 1);
+            self.b.ins().store(ctx_word(), one, self.ctx_p, offset);
+            return self.current_block();
+        }
+        let word = self
+            .b
+            .ins()
+            .load(types::I64, ctx_word(), self.ctx_p, offset);
+        let zero = self.b.ins().iconst(types::I64, 0);
+        self.b.ins().store(ctx_word(), zero, self.ctx_p, offset);
+        let kept = self.b.ins().icmp_imm_u(IntCC::UnsignedGreaterThan, word, 1);
+        let release = self.b.create_block();
+        let cont = self.b.create_block();
+        self.b.ins().brif(kept, release, &[], cont, &[]);
+        self.b.set_cold_block(release);
+        self.b.switch_to_block(release);
+        let callee = self.runtime_ref("nvs_release_held", RuntimeSig::Refcount)?;
+        self.b.ins().call(callee, &[self.ctx_p]);
+        self.b.ins().jump(cont, &[]);
+        self.b.switch_to_block(cont);
+        Ok(cont)
     }
 
     /// A generator's resume reads a parked local: one load out of the field

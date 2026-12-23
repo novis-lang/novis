@@ -867,7 +867,13 @@ impl<'a> Lowering<'a> {
             env,
             cur,
         );
-        self.write_back_array(root, written, retained, None, env, cur);
+        // An append to a `string` element releases no value that runs code.
+        let root_ref = if retained {
+            RootRef::Retained
+        } else {
+            RootRef::Taken
+        };
+        self.write_back_array(root, written, root_ref, None, env, cur);
         self.unstage_to(addresses);
         self.release_temporaries_since(temporaries, *cur);
         true
@@ -2619,10 +2625,16 @@ impl<'a> Lowering<'a> {
                 // lends it the slot's instead when nothing can see the slot
                 // in between. A refused append or a failed nested write
                 // leaves the array with the caller, so its error edge
-                // releases that reference.
-                let retained = self.lendable_root(root);
-                if retained {
-                    self.emit_retain(*cur, root_v);
+                // releases that reference. Any other slot gives the write its
+                // own reference, with a hold on where the write can release a
+                // generator. An append releases no element.
+                let replaces = outer_key.is_some() && elem_ty.release_runs_code();
+                let root_ref = self.root_ref(root, replaces, env);
+                let retained = root_ref == RootRef::Retained;
+                match root_ref {
+                    RootRef::Retained => self.emit_retain(*cur, root_v),
+                    RootRef::Held => self.emit_release_hold(*cur, true),
+                    RootRef::Taken => {}
                 }
                 let written = if inner_keys.is_empty() {
                     // One level: the array instruction consumes its key, so a
@@ -2655,7 +2667,7 @@ impl<'a> Lowering<'a> {
                         cur,
                     )
                 };
-                self.write_back_array(root, written, retained, changed, env, cur);
+                self.write_back_array(root, written, root_ref, changed, env, cur);
                 if extra_owner {
                     self.forget_temporary(extra);
                 }
@@ -3010,6 +3022,10 @@ impl<'a> Lowering<'a> {
     /// only a read and a store in one block. Nothing between that read and
     /// the store runs program code, so the slot is never read or replaced
     /// while the write has its reference.
+    ///
+    /// The release of the old element is the one exception: it can run the
+    /// `finally` of a generator, so [`Self::root_ref`] puts a hold around the
+    /// write.
     fn lendable_root(&self, root: &Expr) -> bool {
         let root = root.unparenthesized();
         match &root.kind {
@@ -3023,6 +3039,27 @@ impl<'a> Lowering<'a> {
             }
             ExprKind::StaticPropertyAccess { .. } => self.static_property_of(root).2 == Ty::Array,
             _ => false,
+        }
+    }
+    /// Which reference an element write or `unset` into `root` consumes.
+    /// `replaces` says it may release an old element that is or holds a
+    /// generator, whose `finally` could replace the slot in the middle of the
+    /// write. A plain local needs no hold, because no other code reaches it.
+    fn root_ref(&self, root: &Expr, replaces: bool, env: &Env) -> RootRef {
+        if self.lendable_root(root) {
+            return RootRef::Retained;
+        }
+        let local = match &root.unparenthesized().kind {
+            ExprKind::Variable(name) => !matches!(
+                env.get(strip_sigil(span_text(self.src, *name))),
+                Some(&(_, Ty::Ref))
+            ),
+            _ => false,
+        };
+        if replaces && !local {
+            RootRef::Held
+        } else {
+            RootRef::Taken
         }
     }
     /// Whether an element write or an element `unset` whose root is `root`
@@ -3360,10 +3397,14 @@ impl<'a> Lowering<'a> {
             self.silenced_gets.truncate(silenced);
         }
         // A plain slot's array takes a reference of its own for the removal,
-        // and the ownership pass lends it the slot's instead.
-        let retained = self.lendable_root(root);
-        if retained {
-            self.emit_retain(*cur, root_v);
+        // and the ownership pass lends it the slot's instead. Any other slot
+        // gives the removal its own reference, with a hold on.
+        let root_ref = self.root_ref(root, true, env);
+        let retained = root_ref == RootRef::Retained;
+        match root_ref {
+            RootRef::Retained => self.emit_retain(*cur, root_v),
+            RootRef::Held => self.emit_release_hold(*cur, true),
+            RootRef::Taken => {}
         }
         // A one-level removal cannot throw, so its key leaves the stack and is
         // released by hand. The nested call can, and `Self::emit_write_through`
@@ -3393,7 +3434,7 @@ impl<'a> Lowering<'a> {
                 cur,
             )
         };
-        self.write_back_array(root, written, retained, changed, env, cur);
+        self.write_back_array(root, written, root_ref, changed, env, cur);
         self.unstage_to(addresses);
         self.release_temporaries_since(temporaries, *cur);
     }

@@ -248,68 +248,46 @@ the session builds once they all end.
 
 ### State
 
-**Two of the three causes of the open hole are fixed.** The release of an old value can run an abandoned
-generator's `finally`, and that `finally` can replace the object or the static property being written. The probes are
-`.agent-tmp/gen/r/q_*.nvs`, which `.agent-tmp/gen/r/make.ts` writes.
+**The lent slot no longer frees its array under its own write, but the sanitizer has not run on the fix.** The
+release of an old element can run an abandoned generator's `finally`, and that can replace the slot.
 
-- **Fixed:** a nested write releases the old entry once no table is borrowed (`write_checked_path`).
-- **Fixed:** an observed write holds its receiver and its value until the observers have run
-  (`hold_observed_write`, `crates/nvs-ir/src/lower/expr.rs`). Every `q_*_prop` and `q_*_whole` probe passes in the
-  debug build. Those, every `q_see_*` and `q_both_*` probe and both new cases are clean under the sanitizer.
-- **Open, a use after free:** a lent slot is freed by its own write. `$w->o->rows["a"] = null`, the same `unset`, the
-  nested forms and both on a static property still fail in the debug build: `q_plain_elem*`, `q_plain_nested*`,
-  `q_plain_value`, `q_plain_st_elem`, `q_plain_st_unset`, `q_plain_st_append`, `q_change_elem*`, `q_change_nested*` and
-  `q_change_value`. `Lend::quiet` (`crates/nvs-ir/src/ownership.rs:1960`) judges the instructions around the lent
-  call, and nothing judges the releases inside it.
-- **The red nightly job, `proofs / macos-aarch64`, has its fix.** The attack `Core\Arr::sort` 03 ran 130 ms past its
-  CPU-time limit. It sorts a shared array, and only a sole one had the fast reorder. A shared one now has it too
-  (`apply_permutation`, `crates/nvs-stdlib/src/arr.rs`). The next nightly run shows whether the runner agrees.
+- **Fixed:** `InstKind::ReleaseHold` holds that `finally` back until the slot has its new array.
+  `rule:types/a-replaced-value-is-changed-in-place` says how. The ownership pass places it around a lent element
+  write, and `Lowering::root_ref` around one into a union receiver or an `inout` reference. The union receiver was
+  a hole too. A failing `nvs_array_write_through` or `nvs_array_unset_through` ends the hold, so no landing does.
+- **Fixed:** `Lend::quiet` refuses a lend where a release between the slot's read and its store can run a `finally`.
+- **Green in the debug build:** 47 of the 50 `.agent-tmp/gen/r/q_*.nvs` probes, the new conformance case and two new
+  IR tests. The other three, `q_x_narrowed*`, do not compile (`E0482`), so a narrowed `?array` property has no hole.
+- **Open:** a lent Novis callee. `q_x_callee2` and `q_x_callee3` are its probes. Both pass in the debug build, where
+  a use after free can stay invisible.
+- **The red nightly job, `proofs / macos-aarch64`, needs no more work here.** Run 51297830430 ran on `7d05d59a4c`. Its
+  one failure is `Core\Arr::sort` 03, 380 ms against 250 ms, which `7925f9ec9c` fixes. That commit is not pushed.
 
 ### Next
 
-- [ ] Stage 5: `crates/nvs-runtime/src/object.rs:5804`: add the hold of cause 1. While it is on, `dismantle` keeps a
-  suspended generator with one reference on a list of the context. § *Backlog* has the design.
-- [ ] Stage 5: `crates/nvs-ir/src/ownership.rs:1357`: place the hold before each lent call that can release an
-  element, and its end where `old_release` removed the release of the old value. That is after
-  `hold_observed_write`'s retains. `of_element` (`:1505`) needs the same.
-- [ ] Stage 5: `crates/nvs-ir/src/ownership.rs:1960`: `quiet` lets every `Release` pass. One of a type whose
-  `release_runs_code()` is true, between the slot's read and its store, can run a `finally` too. Write a probe with
-  such a temporary in the key or the value. Refuse that lend, because a hold would move the `finally` after the store.
+- [ ] Stage 5: `.agent-tmp/asan.sh:1`: build the sanitizer target again, then run the new conformance case and every
+  `q_*.nvs` through it, 20 at a time. The last build was stopped before it ended. Start with `q_x_callee2`,
+  `q_x_callee3`, `q_x_union*`, `q_x_inout*` and `q_plain_*`. Then run the 37 seeds the last run did not reach.
 - [ ] Stage 5: `crates/nvs-ir/src/effects.rs:616`: a lent Novis callee. § *Backlog* has the design.
-- [ ] Stage 5: `crates/nvs-ir/src/lower/stmt.rs:3003`: an element write whose root `lendable_root` refuses, such as a
-  union receiver or a narrowed `?array` property, consumes the slot's reference with no retain. The lowering places
-  the same hold there. Write a probe of each first, and one of an `inout` parameter bound to `$w->o->rows`.
-- [ ] Stage 5: `.agent-tmp/gen/r/make.ts:1`: run every `q_*.nvs` in the debug build and through the sanitizer. Write the
-  conformance cases beside `tests/conformance/iter/a-finally-uses-the-nested-array-its-generator-is-replaced-in.nvst`,
-  a seed, and the `changes.json` entry with `security: true` and its vector.
-- [ ] Stage 5: `.agent-tmp/asan.sh:1`: run the 37 of the 40 seeds the last sanitizer run did not reach, 20 at a time.
+- [ ] Stage 5: `crates/nvs-ir/src/lower/control.rs:1572`: `write_through_element` writes the entry of a
+  `foreach (... as inout $v)`. Check that no slot program code can reach names the array during that write. The probe
+  `q_x_loop` covers a local alone.
+- [ ] Stage 5: `fuzz/seeds/programs/a-conversion-that-throws:1`: beside it, add a seed of an element write that drops a loud generator.
 - [ ] Stage 5: `docs/goals/generated-programs-agree.md:232`: tick the stage's last items and set it to `done`.
 - [ ] Stage 5: `.agent-tmp/gen/c/all.ts:1`: once the items above are done, delete `.agent-tmp/gen/`,
   `.agent-tmp/asan.sh` and the older scratch files beside them.
 
 ### Backlog
 
-- `bun nv site --check stale review` was red before and has four more entries in `website/src/data/changes.json` to
+- `bun nv site --check stale review` was red before and has five more entries in `website/src/data/changes.json` to
   cover. Do that review once, after the last fix.
 - Not run, and may be red in stage 6: `most_generated_programs_run_to_their_end`,
   `generated_programs_write_every_construct` and `generated_projects.rs`, because the family changes what every
   seed draws; a case that counts `get` hook or `onPropertyGet` calls on a receiver or a key; the in-place cases; the
   `borrowed_stores` matrix; and expected-IR snapshots. Those are of every observed write, compound store, element store and
-  `unset` with a key or receiver read from a property, and of the forms the earlier fixes changed: `Core` calls,
+  `unset` with a key or receiver read from a property, of every element write that has a hold, and of the forms the earlier fixes changed: `Core` calls,
   route links, `spawn script`, observed and `lateinit` reads, hooked, chained and guarded writes, `inout`
   properties, `catch` expressions, `return` with `finally`, `::class`, type tests, conversions and static calls.
-- **A design for cause 1, read in the code and not built.** The runtime holds back each `finally` while a slot is lent.
-  - `dismantle` keeps the generator with one reference on a list of the context. The end of the hold takes the list
-    and releases each entry in order. That is the order of the run without the pass, which releases the old array
-    after the store.
-  - Only `ArraySet`, `ArrayUnset`, `ArrayWriteThrough` and `ArrayUnsetThrough` need it. An append and a string
-    change release no element, and a `Core` member is never lent an array that may hold an object
-    (`callbacks_are_quiet`). So no program code runs inside a hold, and no hold is inside another.
-  - The end is then safe to run with no hold on, so it also goes at the start of the landing of a lent call that can
-    fail, after its phis, even where other instructions share that landing.
-  - The cost is one store before the call, and one store, one load and one branch after it. The test in
-    `dismantle` is only on the path of a class with an unwind entry.
-  - A context that ends with a hold on drops the list and runs nothing. Its live list still has each object.
 - **A design for a lent Novis callee, not built.** A hold does not fit, because the callee may suspend, and a held
   `finally` would print after the callee's own output. The effect table says that a release runs no program code
   (`InstKind::effects`), so no summary counts a `finally`. Add one summary with a reserved name, the join of every
@@ -317,13 +295,14 @@ generator's `finally`, and that `finally` can replace the object or the static p
   write, that can free an object. The caller's `writes.reaches` test then sees it, and `reads_a_slot`
   (`ownership/lent.rs`) must read it too. A program with no `finally` in a generator loses no lend. Check that a
   reuse from the cache lowers a file again when that summary changes. No probe covers this yet: write one first.
-- Not lending wherever an element may be an object is declined: each `$this->cache[$key] = $object` would copy the array.
 - `wsl.exe` from Git Bash needs `MSYS_NO_PATHCONV=1` before it, or `/mnt/e/...` becomes a Windows path.
 - **How to test a hole.** The sanitizer decides, because a use after free often stays invisible elsewhere.
   `bun nv fuzz programs --seconds 60`, started in the background, builds it. Its search does not end by itself, so
   stop that task once the output says `fuzzing in separate process(s)`. Then `.agent-tmp/asan.sh <file>...` runs it
   in WSL, with each path as `/mnt/e/...` and LF line ends. It takes about 60 programs in five minutes, so give it
   20 at a time.
+- `bun .agent-tmp/gen/r/run.ts` runs every `q_*.nvs` on the build before the hold, `.agent-tmp/gen/nvs-nohold.exe`,
+  and on `target/debug/nvs.exe`, eight at a time. `make.ts` and `make2.ts` beside it write them.
 - `bun .agent-tmp/gen/k/both.ts` runs each program of `.agent-tmp/gen/k/` with `.agent-tmp/gen/nvs-before.exe`, the
   build before the second fix, and with `target/debug/nvs.exe`, and prints where they differ.
 - `.agent-tmp/gen/calls.ts` and `.agent-tmp/gen/calls2.ts` write the programs of this class. A `Core\Regex` pattern

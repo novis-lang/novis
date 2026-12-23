@@ -113,6 +113,14 @@
 //! with no retain, the releases on its normal paths go, and the error edge
 //! keeps the local's value and its releases.
 //!
+//! An element write or `unset` that is lent its slot releases the old element
+//! while the slot names an array the write owns. That release can run the
+//! `finally` of a generator, which could replace the slot. So the pass puts an
+//! [`InstKind::ReleaseHold`] around such a write, and the `finally` runs where
+//! the old array's release was, after the store. A release of any other value
+//! between the slot's read and its store refuses the lend where it can run a
+//! `finally`, because holding that one back would change the program's order.
+//!
 //! A lent property is poisoned in a debug build ([`InstKind::LendPoison`]):
 //! from just after its read to just before the call, where nothing in that
 //! window can fail, and from the call's normal exit to the store. A compiled
@@ -139,7 +147,7 @@ use crate::effects::{
     OwnedSlot, Summaries, Summary, callback, may_park, object_operands, own, takes_an_object, types,
 };
 use crate::ids::ValueId;
-use crate::ir::{Function, Inst, InstKind, Slot, Terminator, UserCode};
+use crate::ir::{Function, Helper, Inst, InstKind, Slot, Terminator, UserCode};
 use crate::ty::Ty;
 
 #[cfg(any(test, debug_assertions))]
@@ -692,6 +700,8 @@ fn lend_local(
         gone,
         element: None,
         poison: None,
+        // No `finally` can replace a local.
+        hold: None,
         chain: Vec::new(),
     })
 }
@@ -770,6 +780,10 @@ fn run_function(
                 removed.extend(lent.gone);
                 if let Some(poison) = lent.poison {
                     place_poison(f, (b, c), &poison, &mut before, &mut after);
+                }
+                if let Some(end) = lent.hold {
+                    before.entry((b, c)).or_default().push(release_hold(true));
+                    after.entry(end).or_default().push(release_hold(false));
                 }
                 if let Some(owned) = lent.symbol {
                     f.edit_inst((b, c), |inst| {
@@ -861,6 +875,37 @@ fn run_function(
     }
     rebuild(f, &removed, before, after, &released_before);
     kept
+}
+
+/// The start or the end of a hold ([`InstKind::ReleaseHold`]).
+fn release_hold(on: bool) -> Inst {
+    Inst {
+        result: None,
+        ty: None,
+        kind: InstKind::ReleaseHold { on },
+        on_error: None,
+        raise_site: None,
+    }
+}
+
+/// Whether the write or `unset` `kind` may release an old element that is or
+/// holds a generator. The value a write stores has the element's own type, so
+/// a value whose release runs no code says the same of the old one.
+fn releases_an_element(kind: &InstKind, tys: &FxHashMap<ValueId, Ty>) -> bool {
+    let runs = |v: &ValueId| tys.get(v).is_none_or(|ty| ty.release_runs_code());
+    match kind {
+        InstKind::ArraySet { value, .. } => runs(value),
+        InstKind::ArrayUnset { .. }
+        | InstKind::HelperCall {
+            helper: Helper::ArrayUnsetThrough,
+            ..
+        } => true,
+        InstKind::HelperCall {
+            helper: Helper::ArrayWriteThrough,
+            args,
+        } => args.last().is_none_or(runs),
+        _ => false,
+    }
 }
 
 /// The copy the call at `call` keeps of `value`, whose move it refused: a
@@ -1209,6 +1254,9 @@ struct Lent {
     gone: Vec<At>,
     element: Option<Element>,
     poison: Option<Poison>,
+    /// The instruction after which the hold on released generators ends, where
+    /// the lent write needs one ([`InstKind::ReleaseHold`]).
+    hold: Option<At>,
     /// The slots on the lent slot's chain, the lent slot first. A lent body
     /// copies at a change after which one of them may be read.
     chain: Vec<OwnedSlot>,
@@ -1384,19 +1432,21 @@ impl Lend<'_> {
             if callee.is_some() {
                 return None;
             }
-            let (gone, element) = self.of_element((b, c), subject, result, read, args)?;
+            let (gone, element, end) = self.of_element((b, c), subject, result, read, args)?;
             // An element has no tag of its own to poison yet.
             return Some(Lent {
                 symbol,
                 gone,
                 element: Some(element),
                 poison: None,
+                hold: end.filter(|_| releases_an_element(&call.kind, self.tys)),
                 chain: Vec::new(),
             });
         }
         let (slot, object) = slot_of(&insts[read].kind)?;
         // The containers on the chain, and where the first of them is read.
         let (chain, mut start) = self.chain(b, slot, object, read)?;
+        let alive = self.root_object(object);
         // The store, and the second read of the old value between.
         let mut gone = Vec::new();
         let mut old = None;
@@ -1429,15 +1479,16 @@ impl Lend<'_> {
             if matches!(inst.kind, InstKind::Release { operand } if operand == subject) {
                 continue;
             }
-            if reads(&inst.kind, subject) || !self.quiet(&inst.kind, &chain, true) {
+            if reads(&inst.kind, subject) || !self.quiet(&inst.kind, &chain, true, alive) {
                 return None;
             }
         }
         let store = store?;
         let (old_at, old) = old?;
         gone.push((b, old_at));
-        gone.push(self.old_release(b, old_at, old, store)?);
-        self.window_is_quiet(b, start, c, &[read], subject, &chain)?;
+        let released = self.old_release(b, old_at, old, store)?;
+        gone.push(released);
+        self.window_is_quiet((b, c), start, &[read], subject, &chain, alive)?;
         gone.extend(self.subject_counts((b, c), subject)?);
         self.callbacks_are_quiet(&self.f.blocks[b].insts[c].kind, args, subject, &chain)?;
         if let Some(callee) = callee
@@ -1451,6 +1502,7 @@ impl Lend<'_> {
         Some(Lent {
             symbol,
             gone,
+            hold: releases_an_element(&call.kind, self.tys).then_some(released),
             element: None,
             chain: chain.iter().map(|&s| own(s)).collect(),
             poison: Some(Poison {
@@ -1502,6 +1554,10 @@ impl Lend<'_> {
     /// local's array, and each landing between them must be reached from its
     /// one instruction and release the array, so it releases the sole array
     /// instead ([`Self::landing_releases`]).
+    ///
+    /// The last part of the answer is where a slot's array is stored for good:
+    /// the release of its old value, or the store itself. It is `None` for a
+    /// local, which no `finally` can replace.
     fn of_element(
         &self,
         (b, c): At,
@@ -1509,7 +1565,7 @@ impl Lend<'_> {
         result: ValueId,
         get: usize,
         args: &[ValueId],
-    ) -> Option<(Vec<At>, Element)> {
+    ) -> Option<(Vec<At>, Element, Option<At>)> {
         let insts = &self.f.blocks[b].insts;
         let InstKind::ArrayGet {
             array: container,
@@ -1548,6 +1604,7 @@ impl Lend<'_> {
                 (None, Vec::new(), get)
             }
         };
+        let alive = from_slot.and_then(|(_, _, object)| self.root_object(object));
         // For a slot: the second read of the array, the write into it, and
         // the store. The lowering retains the second read for the write and
         // reads the slot's old value again around the store
@@ -1642,12 +1699,13 @@ impl Lend<'_> {
             }
             if reads(&inst.kind, subject)
                 || (from_slot.is_none() && reads(&inst.kind, container))
-                || !self.quiet(&inst.kind, &chain, true)
+                || !self.quiet(&inst.kind, &chain, true, alive)
             {
                 return None;
             }
         }
         let (set, _) = set?;
+        let end = from_slot.and(store.map(|store| (b, store)));
         let (mut gone, container, landings) = match from_slot {
             Some((ci, ..)) => {
                 let store = store?;
@@ -1674,9 +1732,15 @@ impl Lend<'_> {
             Container::Slot((_, ci)) => vec![ci, get],
             Container::Local(_) => vec![get],
         };
-        self.window_is_quiet(b, start, c, &skip, subject, &chain)?;
+        self.window_is_quiet((b, c), start, &skip, subject, &chain, alive)?;
         gone.extend(self.subject_counts((b, c), subject)?);
         self.callbacks_are_quiet(&self.f.blocks[b].insts[c].kind, args, subject, &chain)?;
+        let end = match (end, old) {
+            (Some((_, store)), Some((old_at, old))) => {
+                Some(self.old_release(b, old_at, old, store)?)
+            }
+            (end, _) => end,
+        };
         Some((
             gone,
             Element {
@@ -1685,6 +1749,7 @@ impl Lend<'_> {
                 set: (b, set),
                 landings,
             },
+            end,
         ))
     }
 
@@ -1785,12 +1850,12 @@ impl Lend<'_> {
     /// before the call, such as a nested `unset`'s descent.
     fn window_is_quiet(
         &self,
-        b: usize,
+        (b, c): At,
         start: usize,
-        c: usize,
         skip: &[usize],
         subject: ValueId,
         chain: &[Slot<'_>],
+        alive: Option<ValueId>,
     ) -> Option<()> {
         let insts = &self.f.blocks[b].insts;
         let read = *skip.last()?;
@@ -1809,7 +1874,7 @@ impl Lend<'_> {
                 }
                 continue;
             }
-            if !self.quiet(&inst.kind, chain, true) {
+            if !self.quiet(&inst.kind, chain, true, alive) {
                 return None;
             }
         }
@@ -1955,11 +2020,64 @@ impl Lend<'_> {
         }
     }
 
-    /// Whether `kind` runs no user code, writes no slot on `chain`, and, with
-    /// `reading`, does not read the lent slot.
-    fn quiet(&self, kind: &InstKind, chain: &[Slot<'_>], reading: bool) -> bool {
+    /// The object the outermost slot of a chain is on, where `object` is the
+    /// one the lent slot is on. `None` for a chain that starts at a static
+    /// property.
+    fn root_object(&self, mut object: Option<ValueId>) -> Option<ValueId> {
+        while let Some(o) = object {
+            let outer = self
+                .defs
+                .get(&o)
+                .and_then(|&(b, i)| slot_of(&self.f.blocks[b].insts[i].kind));
+            match outer {
+                Some((_, on)) => object = on,
+                None => return Some(o),
+            }
+        }
+        None
+    }
+
+    /// Whether the release of `operand` runs no program code: its type holds no
+    /// generator, or it is an anonymous function that captured none. The object
+    /// `alive` may be captured as well, because the store after the release
+    /// writes through it, so the release never drops its last reference.
+    fn release_is_quiet(&self, operand: ValueId, alive: Option<ValueId>) -> bool {
+        let quiet = |v: ValueId| {
+            alive == Some(v) || self.tys.get(&v).is_some_and(|ty| !ty.release_runs_code())
+        };
+        if quiet(operand) {
+            return true;
+        }
+        let closure = self
+            .defs
+            .get(&operand)
+            .is_some_and(|&(b, i)| callback(&self.f.blocks[b].insts[i].kind).is_some());
+        closure
+            && self.f.blocks.iter().flat_map(|b| &b.insts).all(|inst| {
+                !matches!(inst.kind, InstKind::FieldSet { object, value, .. }
+                    if object == operand && !quiet(value))
+            })
+    }
+
+    /// Whether `kind` runs no user code, a `finally` its release runs included,
+    /// writes no slot on `chain`, and, with `reading`, does not read the lent
+    /// slot. `alive` is the object the chain starts at ([`Self::root_object`]).
+    fn quiet(
+        &self,
+        kind: &InstKind,
+        chain: &[Slot<'_>],
+        reading: bool,
+        alive: Option<ValueId>,
+    ) -> bool {
         if self.ignore {
             return true;
+        }
+        match kind {
+            InstKind::Release { operand } if !self.release_is_quiet(*operand, alive) => {
+                return false;
+            }
+            InstKind::ReleaseHold { .. } => return false,
+            _ => {}
         }
         let effects = kind.effects();
         let user_code = match effects.user_code {

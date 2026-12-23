@@ -459,8 +459,10 @@ crate::nvs_helper! {
     /// On a failure the root is exactly as it arrived and still owned by the
     /// caller, the value is released, and nothing was inserted. An append whose
     /// next key is taken throws a `LogicError`, as `$a[] = $v` does
-    /// (`rule:errors/propagation`).
-    fn nvs_array_write_through(_ctx, args: [4]) {
+    /// (`rule:errors/propagation`). A failure also ends the hold compiled code
+    /// put before the call (`nvs_ir::ir::InstKind::ReleaseHold`), so no
+    /// landing has to: the slot still has the root, and every table is whole.
+    fn nvs_array_write_through(ctx, args: [4]) {
         let root = args[0]
             .array_ptr()
             .ok_or_else(|| wrong_tag("nvs_array_write_through", Tag::Array, args[0]))?;
@@ -486,6 +488,7 @@ crate::nvs_helper! {
             Err(fault) => {
                 // The root's reference stays the caller's.
                 let _ = handle.into_raw();
+                crate::object::end_release_hold(ctx);
                 Err(match fault {
                     crate::array::WriteThroughFault::Occupied => Fault::thrown_as(
                         crate::ThrownClass::Logic,
@@ -593,8 +596,9 @@ crate::nvs_helper! {
     ///
     /// On a failure the root is exactly as it arrived and still owned by the
     /// caller. An inner key that names no entry throws what a read of it
-    /// throws (`rule:types/absent-storage-is-never-a-zero-value`).
-    fn nvs_array_unset_through(_ctx, args: [3]) {
+    /// throws (`rule:types/absent-storage-is-never-a-zero-value`), and the hold
+    /// before the call ends, as in [`nvs_array_write_through()`].
+    fn nvs_array_unset_through(ctx, args: [3]) {
         let root = args[0]
             .array_ptr()
             .ok_or_else(|| wrong_tag("nvs_array_unset_through", Tag::Array, args[0]))?;
@@ -620,6 +624,7 @@ crate::nvs_helper! {
             Err(fault) => {
                 // The root's reference stays the caller's.
                 let _ = handle.into_raw();
+                crate::object::end_release_hold(ctx);
                 Err(match fault {
                     crate::array::UnsetThroughFault::Absent(at) => undefined_key(
                         args[1]
@@ -4296,6 +4301,10 @@ pub fn symbols() -> Vec<(&'static str, *const u8)> {
         (
             "nvs_raise_new",
             (crate::throwable::nvs_raise_new as *const ()).cast::<u8>(),
+        ),
+        (
+            "nvs_release_held",
+            (crate::object::nvs_release_held as *const ()).cast::<u8>(),
         ),
         (
             "nvs_lend_trap",

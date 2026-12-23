@@ -2116,6 +2116,27 @@ pub enum InstKind {
         /// `true` writes the poison tag, `false` the slot's own tag.
         on: bool,
     },
+    /// Holds back the `finally` of each generator an element write releases,
+    /// from just before the write (`on: true`) until its slot has the new
+    /// array (`on: false`), where the ones held back run in order
+    /// (`rule:types/a-replaced-value-is-changed-in-place`).
+    ///
+    /// A write that takes the slot's own reference leaves the slot naming an
+    /// array it does not own until the store. A `finally` run by the release
+    /// of the old element could replace that slot, or the object it is on, and
+    /// free the array under the write. Its producers are the ownership pass,
+    /// around each element write or `unset` it lends a slot, and the lowering,
+    /// around each one into a slot the pass does not lend
+    /// (`crate::lower::RootRef::Held`). Nothing between the two runs program
+    /// code, so a hold is never inside another. A helper that fails ends the
+    /// hold itself, so no landing block has one.
+    ///
+    /// **What it spends:** one store before the write, and one load, one store
+    /// and one branch after it.
+    ReleaseHold {
+        /// `true` starts the hold, `false` ends it.
+        on: bool,
+    },
     /// Counts one kept copy at its site, for a recorded request: one call of
     /// `nvs_runtime`'s `nvs_copy_count` with both values' pointers.
     ///
@@ -5001,6 +5022,7 @@ impl InstKind {
             | InstKind::FieldSlot { .. }
             | InstKind::StaticGet { .. }
             | InstKind::TakeThrown
+            | InstKind::ReleaseHold { .. }
             | InstKind::SeedRaiseSite => {}
             InstKind::DebugLocals(locals) => {
                 for &(_, value) in locals {
@@ -5349,6 +5371,8 @@ impl InstKind {
             | InstKind::SeedRaiseSite
             | InstKind::Retain { .. }
             | InstKind::Release { .. }
+            // The end releases what the hold kept, and counts as a release does.
+            | InstKind::ReleaseHold { .. }
             | InstKind::RefSlot { .. }
             | InstKind::Reinterpret { .. }
             | InstKind::Tag { .. }

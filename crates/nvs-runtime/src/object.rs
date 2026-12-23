@@ -5778,6 +5778,17 @@ pub unsafe fn release_graph(root: *mut ObjHeader) {
 /// `finally` left to run. The object is unlinked only after that read, which
 /// is why the list never loses a member something still holds.
 ///
+/// # A write that took a slot's own reference holds the `finally` back
+///
+/// An element write into a property's array may own the property's one
+/// reference (`rule:types/a-replaced-value-is-changed-in-place`). Until the
+/// store, the slot then names an array it does not own, and a `finally` that
+/// replaces the slot would free that array while the write uses it. So
+/// compiled code turns a hold on before such a write
+/// (`nvs_ir::ir::InstKind::ReleaseHold`), and [`hold_back`] keeps the
+/// generator until the slot has its new array. Its `finally` then runs where
+/// the release of a separate old array would have run it.
+///
 /// # A `Core` object frees the state filed for it
 ///
 /// A class with a [`ClassDesc::free`] hook runs it before the field sweep,
@@ -5813,7 +5824,7 @@ pub(crate) unsafe fn dismantle(ptr: *mut ObjHeader, work: &mut crate::release::W
     unsafe {
         let class = NvsObj::class_of(ptr);
         if let Some(target) = (*class).unwind_entry()
-            && unwind_abandoned(ptr, target)
+            && (hold_back(ptr) || unwind_abandoned(ptr, target))
         {
             return;
         }
@@ -5841,6 +5852,67 @@ pub(crate) unsafe fn dismantle(ptr: *mut ObjHeader, work: &mut crate::release::W
         }
         dealloc(ptr.cast::<u8>(), obj_layout(field_count));
     }
+}
+
+/// Keeps the dying generator at `ptr` for the end of the hold, and returns
+/// whether a hold was on. The generator gets back the one reference it lost,
+/// and [`crate::Ctx`]'s list owns it. With no compiled frame running there is
+/// no hold.
+fn hold_back(ptr: *mut ObjHeader) -> bool {
+    crate::ctx::with_current(|ctx| {
+        if ctx.release_hold == 0 {
+            return false;
+        }
+        bump(ptr);
+        ctx.held_generators.push(ptr);
+        ctx.release_hold = 2;
+        true
+    })
+    .unwrap_or(false)
+}
+
+/// Ends the hold on `ctx` and releases each generator it kept, in the order
+/// the write released them. With no hold on it does nothing.
+///
+/// The hold is off and the list is empty before the first release, because a
+/// `finally` is program code and may write an element with a hold of its own.
+pub(crate) fn end_release_hold(ctx: &mut crate::Ctx) {
+    ctx.release_hold = 0;
+    for ptr in std::mem::take(&mut ctx.held_generators) {
+        #[expect(
+            unsafe_code,
+            reason = "`hold_back` gave the list one reference to each entry, and the \
+                      list was taken, so each is released exactly once"
+        )]
+        unsafe {
+            crate::release::release_value(Value::from_obj_ptr(ptr));
+        }
+    }
+}
+
+/// The cold call at the end of a hold that kept a generator: compiled code
+/// makes it only where the word it cleared was two
+/// (`nvs_ir::ir::InstKind::ReleaseHold`).
+///
+/// # Safety
+///
+/// `ctx` must point to the running context, with no other live reference to it.
+#[expect(
+    unsafe_code,
+    reason = "compiled code passes the context pointer it was called with"
+)]
+#[deny(
+    clippy::expect_used,
+    clippy::unwrap_used,
+    clippy::panic,
+    clippy::unreachable,
+    clippy::indexing_slicing,
+    clippy::arithmetic_side_effects
+)]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn nvs_release_held(ctx: *mut crate::Ctx) {
+    #[expect(unsafe_code, reason = "the caller guarantees the context is live")]
+    end_release_hold(unsafe { &mut *ctx });
 }
 
 /// Runs the unwind entry point at `target` on the dying generator at `ptr` —

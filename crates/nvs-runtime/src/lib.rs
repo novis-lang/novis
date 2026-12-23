@@ -321,16 +321,17 @@ pub use ctx::{
     HeldChild, HeldConnection, HeldReader, HeldSocket, HeldValue, HttpAnswer, HttpSent, Inbound,
     InboundSpec, LateInit, LateInitCall, Limit, LogWriter, NATIVE_STEP_ROOM, OnDeprecated,
     OpenSpawn, OutputSink, POLL_GAP, PlacedIsolate, ProcessAnswer, ProcessSent, ProfileFormat,
-    ProfileTrack, Profiler, QuerySites, ReadAhead, RequestBody, Returned, RosterKey, RunKind,
-    SAFEPOINT_OFFSET, SPAN_EVENT_CEILING, SPEEDSCOPE_SCHEMA, STACK_CEILING, STACK_LIMIT_OFFSET,
-    STACK_RESERVE, STATICS_OFFSET, SWEEP_LINES_ENV, SafepointFlags, SafepointView, Scheme, Session,
-    Settled, SiteTable, SnapshotMismatch, SocketAnswer, SocketFrame, SpawnForm, SpecBody, SpecPart,
-    SseSlot, Step, StepKind, StmtHits, StmtLines, StopCause, TaskSlot, TraceEvent, TraceKind,
-    TraceSink, TreeReplaced, TreeState, Upgrade, UpgradeSlot, WeakSafepointView, cpu_clock_tick,
-    every_site_probed, install_cpu_lowered, install_cpu_spent, install_tree_replaced, is_carrier,
-    nvs_copy_count, nvs_debug_return, nvs_debug_site, nvs_debug_throw, nvs_deprecated_use,
-    nvs_probe_call_enter, nvs_probe_call_exit, nvs_probe_edge, nvs_probe_stmt, nvs_safepoint,
-    nvs_stack_check, probe_every_site, stack_pointer, trace_clock, unix_nanos, write_sweep_line,
+    ProfileTrack, Profiler, QuerySites, RELEASE_HOLD_OFFSET, ReadAhead, RequestBody, Returned,
+    RosterKey, RunKind, SAFEPOINT_OFFSET, SPAN_EVENT_CEILING, SPEEDSCOPE_SCHEMA, STACK_CEILING,
+    STACK_LIMIT_OFFSET, STACK_RESERVE, STATICS_OFFSET, SWEEP_LINES_ENV, SafepointFlags,
+    SafepointView, Scheme, Session, Settled, SiteTable, SnapshotMismatch, SocketAnswer,
+    SocketFrame, SpawnForm, SpecBody, SpecPart, SseSlot, Step, StepKind, StmtHits, StmtLines,
+    StopCause, TaskSlot, TraceEvent, TraceKind, TraceSink, TreeReplaced, TreeState, Upgrade,
+    UpgradeSlot, WeakSafepointView, cpu_clock_tick, every_site_probed, install_cpu_lowered,
+    install_cpu_spent, install_tree_replaced, is_carrier, nvs_copy_count, nvs_debug_return,
+    nvs_debug_site, nvs_debug_throw, nvs_deprecated_use, nvs_probe_call_enter, nvs_probe_call_exit,
+    nvs_probe_edge, nvs_probe_stmt, nvs_safepoint, nvs_stack_check, probe_every_site,
+    stack_pointer, trace_clock, unix_nanos, write_sweep_line,
 };
 pub use decimal::{Decimal, NotDecimal};
 pub use dispatch::{
@@ -363,7 +364,7 @@ pub use object::{
     nvs_object_class_name, nvs_object_field_get, nvs_object_field_set, nvs_object_is_class,
     nvs_object_key_get, nvs_object_key_set, nvs_object_new, nvs_object_release, nvs_object_retain,
     nvs_object_slot_get, nvs_object_slot_optional_get, nvs_object_slot_probe, nvs_object_slot_set,
-    nvs_value_is_class, read_erased_property_owned, write_erased_property,
+    nvs_release_held, nvs_value_is_class, read_erased_property_owned, write_erased_property,
 };
 pub use owned::{Entry, Owned, OwnedSubject, nvs_lend_trap, run_borrowed, run_owned};
 pub use peer::{
