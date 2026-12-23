@@ -240,7 +240,7 @@ the session builds once they all end.
 
 ### 6. the goal is verified once, and every failure is fixed
 
-- [ ] The newcomer review of every changed text, so `bun nv site --check review` is green.
+- [x] The newcomer review of every changed text, so `bun nv site --check review` is green.
 - [ ] Run the check the pack names for this stage. At a full gate it is `looper verify`, and at a close a build and this goal's tests, by name.
 - [ ] Only if it is red: fix every failure it names in one pass, never deleting or loosening a test. Then run it once more, and it is green.
 
@@ -248,9 +248,15 @@ the session builds once they all end.
 
 ### State
 
-**Stage 5 is done: every failure the three searches found is fixed, and the sanitizer is clean on the last fixes.
-Only the close is left.**
+**The review is done, and every red the first close named is fixed. Only a second `bun nv close` is left.**
 
+- **The first close had four reds:** the rendered reference, two rulebook pages, three `about.md` files over 200
+  words, and the questions of four pages. Each check was run alone after its fix and is green, except the word
+  count, which was counted by hand: 179, 199 and 194 words.
+- **Two lends were lost and are back.** `held_until` and `holds_no_generator` in `crates/nvs-ir/src/ownership.rs`
+  let a write past a `PropertyGuard`, and an `append` of plain values, change the array in place again.
+- **The sanitizer is clean** on the new case `a-finally-replaces-the-guarded-object-whose-array-is-being-written`
+  and on four cases beside it. A one-minute search with the fix found nothing.
 - **Clean under the sanitizer:** the five conformance cases about a `finally`, every probe of the hold and of the
   callee fix that compiles, 40 drawn programs, both new seeds, and 51 new probes of what the search for the same mistake named.
 - **The search found no new hole.** `InstKind::effects` takes an element write as harmless in the lend window, and
@@ -264,23 +270,17 @@ Only the close is left.**
 
 ### Next
 
-- [ ] Stage 6: `website/src/data/changes.json:1`: `bun nv site --check stale` and `review` were red before this
-  goal's last fixes. Do the newcomer review once, over every entry and page they name.
-- [ ] Stage 6: `crates/nvs-ir/src/lower/tests.rs:2462`: build, clippy, then this goal's tests by name: the ones each
-  check in the front matter names, and the conformance cases this goal added. The backlog names what may be red.
+
 - [ ] Stage 6: `docs/goals/generated-programs-agree.md:241`: `bun nv close --goal generated-programs-agree`, and
   each red it names fixed. This goal's gate stage is a close and no full gate.
 
 ### Backlog
 
-- Not run, and may be red in stage 6: `most_generated_programs_run_to_their_end`,
-  `generated_programs_write_every_construct` and `generated_projects.rs`, because the replacer family and the new
-  form change what the seeds draw; a case that counts `get` hook or `onPropertyGet` calls on a receiver or a key;
-  the in-place cases; the `borrowed_stores` matrix; and expected-IR snapshots. Those are of every observed write,
-  compound store, element store and `unset` with a key or receiver read from a property, of every element write that
-  has a hold, and of the forms the earlier fixes changed: `Core` calls, route links, `spawn script`, observed and
-  `lateinit` reads, hooked, chained and guarded writes, `inout` properties, `catch` expressions, `return` with
-  `finally`, `::class`, type tests, conversions and static calls.
+- **Green on `676cf93088`, and no test is expected to go red:** build, clippy, `lower::tests` with its snapshots,
+  `generated_programs`, `generated_projects`, `borrowed_reads`, `in_place`, the 28 conformance cases this goal added,
+  and the conformance folders `in-place`, `iter`, `class` and `soundness`. The other folders wait for the full gate.
+- `$this->rows = Core\Arr::append($this->rows, $row)` copies `rows` when `$row` is an array or an object, because
+  the release of the argument list may run a `finally`. `$this->rows[] = $row` does not copy.
 - **How to test a hole.** The sanitizer decides, because a use after free often stays invisible elsewhere.
   `bun nv fuzz programs --seconds 60`, started in the background, builds it. Its search does not end by itself, so
   stop that task once the output says `fuzzing in separate process(s)`. Then, in WSL, run
