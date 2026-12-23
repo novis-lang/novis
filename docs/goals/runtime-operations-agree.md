@@ -14,7 +14,7 @@ stages:
     context: [crates/nvs-runtime/src/string.rs]
   - id: 3
     title: "a random run of object and value operations matches a model of owners"
-    status: open
+    status: done
     context: [crates/nvs-runtime/src/object.rs, crates/nvs-runtime/src/value.rs]
   - id: 4
     title: "the seeds are clean under Miri, the searches are run, and every failure is fixed"
@@ -140,13 +140,13 @@ free stays hidden.
 
 ### 3. a random run of object and value operations matches a model of owners
 
-- [ ] `crates/nvs-fuzz-checks/src/runtime_ops/objects.rs:1`: objects of three fixed classes, property reads,
+- [x] `crates/nvs-fuzz-checks/src/runtime_ops/objects.rs:1`: objects of three fixed classes, property reads,
   writes and moves, clones, revoked objects, weak references, cycles, and destructors that change the
   graph (`crates/nvs-runtime/src/object.rs:5095`, `crates/nvs-runtime/src/revoke.rs:146`).
-- [ ] The same file: `OwnedValue` made, cloned, moved into an array or object and dropped in any order
+- [x] The same file: `OwnedValue` made, cloned, moved into an array or object and dropped in any order
   (`crates/nvs-runtime/src/value.rs:1119`).
-- [ ] Each destructor runs once, and at the time the model names.
-- [ ] `fuzz/fuzz_targets/runtime_objects.rs:1`, its `[[bin]]`, its seeds, its row in
+- [x] Each destructor runs once, and at the time the model names.
+- [x] `fuzz/fuzz_targets/runtime_objects.rs:1`, its `[[bin]]`, its seeds, its row in
   `crates/nvs-fuzz-checks/src/tests.rs:10`, and the two tests.
 
 ### 4. the seeds are clean under Miri, the searches are run, and every failure is fixed
@@ -171,46 +171,40 @@ free stays hidden.
 
 ### State
 
-Stages 1 and 2 are built, and their four tests passed: `cargo test --lib runtime_ops`. No search has run on any
-target yet: stage 4 does that. The fuzz workspace itself was not built.
+Stages 1, 2 and 3 are built. The two tests of stage 3 pass with the seeds, and clippy is clean. No search has run on
+any target yet, and the fuzz workspace itself was not built: stage 4 does both.
 
-Stage 3 is written and not finished. `crates/nvs-fuzz-checks/src/runtime_ops/objects.rs` has 19 operations over five
-variables, and the target `runtime_objects` is registered. It builds and clippy is clean. It has no seeds yet.
+Stage 3 found two failures, and both have a seed under `fuzz/seeds/runtime_objects/`:
 
-**Both tests of stage 3 are red, and the cause of neither is known.** They stop at the first failure, so more may
-follow. Each is either a mistake in the check or a bug in the runtime:
-
-1. `runtime_ops_objects_match_the_model`: `a living object was collected`. The in-flight collector
-   (`crates/nvs-runtime/src/object.rs:4687`) ran the hook of an object that is not in the model's `expected` set.
-   If the runtime is wrong here, it is a use after free, so this one is first.
-2. `runtime_ops_objects_free_everything`: sequence 23, which is `input(23, 1024)`, left 456 bytes behind. A guess
-   from reading, not tested: a cycle through an array that two slots share is never freed. `reclaim` skips the
-   elements of an array with a count above one, and the teardown sweep then leaves those objects alive.
+1. `a living object was collected` was a mistake in the check. A refused graph copy leaves cycles of its own copies,
+   which the collector frees later. The model now knows about them.
+2. The bytes left behind were a leak in the runtime. A cycle through an array with several owners was never freed,
+   even at the end of its request. `reclaim` (`crates/nvs-runtime/src/object.rs:4693`) now counts the owners of a
+   shared array. It has its `security: true` entry, for the advisory.
 
 Novis has no destructors and no weak references (`rule:classes/no-destructors`). So the stage's destructors are the
 `free` hooks of a class, a hook that drops a filed value is the one that changes the graph, and weak references are
-left out.
+left out. A clone is `copy_graph_to`, because no safe method clones an object.
+
+The entry of the grapheme fix is in `website/src/data/changes.json`, and `bun nv site --check changes` and
+`--check stale` are green.
 
 The red nightly job, `proofs / macos-aarch64`, ran on `7d05d59a4c`, which is older than its fix, `7925f9ec9c`. The
 fix is not pushed yet, so only a nightly after the push can show it green.
 
-Expected red: `runtime_ops_objects_match_the_model` and `runtime_ops_objects_free_everything`.
+Expected red: nothing known. The wider suites have not run since `reclaim` changed.
 
 ### Next
 
-- [ ] Stage 3: `crates/nvs-runtime/src/object.rs:4687`, the first failure above. Print the seed, the model and the
-  addresses in `collect` of `objects.rs`, cut the sequence down, and decide whether the model or `reclaim` is wrong. A hole in the runtime is fixed before anything else, with its `security: true` entry.
-- [ ] Stage 3: `crates/nvs-runtime/src/object.rs:4927`, the second failure above, cut down the same way. A cycle that
-  outlives its request grows with traffic.
-- [ ] Stage 3: `crates/nvs-fuzz-checks/src/runtime_ops/objects.rs:1` needs four seeds under `fuzz/seeds/runtime_objects/`, named as those of `runtime_strings`, and the shortest
-  sequence of each failure. Then tick the stage's items.
-- [ ] `website/src/data/changes.json:3`: the entry of the grapheme fix, which is owed. `bun nv site --check changes` accepts a `fixed`
-  entry only for a feature whose proof tests moved (`tools/nv/lib/changes.ts:132`). So first add the joiner case to
-  the tests of `Core\Str::length`, which `bun nv proofs --id 'Core\Str::length'` names. The text to write:
-  `Core\Str::length` now returns the correct number of characters for a string built with `.` or `.=` from parts that
-  were already measured. Before, the result could be too large when an emoji was followed by a joiner and another emoji.
-- [ ] Stage 5: `website/src/data/changes.json:3`: reread and stamp the pages of the `$rows[]["name"]` entry, and of
-  the grapheme entry, with `bun nv site --check stale`.
+- [ ] Stage 4: `crates/nvs-runtime/src/object.rs:4693`, one `Explore` search for the mistake of the leak: a walk that
+  frees or counts what an array has, and skips an array with a count above one.
+- [ ] Stage 4: `.github/workflows/ci.yml:1790`, the flags of `miri-units`. Run the `runtime_ops` tests once under Miri
+  in WSL with them.
+- [ ] Stage 4: `fuzz/Cargo.toml:203`, build the fuzz workspace. Then run `runtime_arrays`, `runtime_strings` and
+  `runtime_objects` for 3600 seconds three times each, one target after another, in the background.
+- [ ] Stage 4: `docs/rules/testing/a-fuzz-search-gates-nothing.md:1` says what the three targets check.
+- [ ] Stage 5: `website/src/data/changes.json:3`: the newcomer review of the three new entries, with
+  `bun nv site --check review`.
 
 ### Backlog
 
