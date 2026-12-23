@@ -151,14 +151,18 @@ free stays hidden.
 
 ### 4. the seeds are clean under Miri, the searches are run, and every failure is fixed
 
-- [ ] The tests named `runtime_ops` run once under Miri in WSL, with the flags of the `miri-units` job
+- [x] The tests named `runtime_ops` run once under Miri in WSL, with the flags of the `miri-units` job
   (`.github/workflows/ci.yml:1790`). Every report has a cause and a fix.
 - [ ] Each of the three targets runs for 3600 seconds three times, one target after another.
+  - [ ] `runtime_objects`, search 1
+  - [ ] `runtime_objects`, searches 2 and 3
+  - [ ] `runtime_arrays`, three searches
+  - [ ] `runtime_strings`, three searches
 - [ ] Each failure is cut down, grouped by cause, and fixed. Its shortest sequence becomes a seed.
-- [ ] Each fixed cause gets one search for the same mistake, by an `Explore` subagent that is given the
+- [x] Each fixed cause gets one search for the same mistake, by an `Explore` subagent that is given the
   pattern.
-- [ ] `docs/rules/testing/a-fuzz-search-gates-nothing.md:1` says what the three targets check.
-- [ ] A fix that changes what a program prints has its `website/src/data/changes.json` entry. The goal moves
+- [x] `docs/rules/testing/a-fuzz-search-gates-nothing.md:1` says what the three targets check.
+- [x] A fix that changes what a program prints has its `website/src/data/changes.json` entry. The goal moves
   no other feature.
 
 ### 5. the goal is verified once, and every failure is fixed
@@ -171,39 +175,28 @@ free stays hidden.
 
 ### State
 
-Stages 1, 2 and 3 are built. The two tests of stage 3 pass with the seeds, and clippy is clean. No search has run on
-any target yet, and the fuzz workspace itself was not built: stage 4 does both.
+Stages 1, 2 and 3 are built. In stage 4, the fuzz workspace builds, and a search of 120 seconds on each target found
+nothing. The searches of 3600 seconds are the open item of the stage.
 
-Stage 3 found two failures, and both have a seed under `fuzz/seeds/runtime_objects/`:
+Miri found one failure, and it is fixed. A release changed the context while a helper above it had a `&mut Ctx`. `Ctx`
+is now not `Unpin` (`crates/nvs-runtime/src/ctx/current.rs:49`), with a test and a `security: true` entry. All six
+`runtime_ops` tests then passed under Miri. The array tests take 27 minutes there, so they ran without
+`--profile miri`, which stops a test after five.
 
-1. `a living object was collected` was a mistake in the check. A refused graph copy leaves cycles of its own copies,
-   which the collector frees later. The model now knows about them.
-2. The bytes left behind were a leak in the runtime. A cycle through an array with several owners was never freed,
-   even at the end of its request. `reclaim` (`crates/nvs-runtime/src/object.rs:4693`) now counts the owners of a
-   shared array. It has its `security: true` entry, for the advisory.
+The searches for the same mistake, and for the leak's in `reclaim`, found no place that is still open.
 
-Novis has no destructors and no weak references (`rule:classes/no-destructors`). So the stage's destructors are the
-`free` hooks of a class, a hook that drops a filed value is the one that changes the graph, and weak references are
-left out. A clone is `copy_graph_to`, because no safe method clones an object.
-
-The entry of the grapheme fix is in `website/src/data/changes.json`, and `bun nv site --check changes` and
-`--check stale` are green.
+`bun nv site --check changes` and `--check stale` are green.
 
 The red nightly job, `proofs / macos-aarch64`, ran on `7d05d59a4c`, which is older than its fix, `7925f9ec9c`. The
 fix is not pushed yet, so only a nightly after the push can show it green.
 
-Expected red: nothing known. The wider suites have not run since `reclaim` changed.
+Expected red: nothing known. The wider suites have not run since `reclaim` and `Ctx` changed.
 
 ### Next
 
-- [ ] Stage 4: `crates/nvs-runtime/src/object.rs:4693`, one `Explore` search for the mistake of the leak: a walk that
-  frees or counts what an array has, and skips an array with a count above one.
-- [ ] Stage 4: `.github/workflows/ci.yml:1790`, the flags of `miri-units`. Run the `runtime_ops` tests once under Miri
-  in WSL with them.
-- [ ] Stage 4: `fuzz/Cargo.toml:203`, build the fuzz workspace. Then run `runtime_arrays`, `runtime_strings` and
-  `runtime_objects` for 3600 seconds three times each, one target after another, in the background.
-- [ ] Stage 4: `docs/rules/testing/a-fuzz-search-gates-nothing.md:1` says what the three targets check.
-- [ ] Stage 5: `website/src/data/changes.json:3`: the newcomer review of the three new entries, with
+- [ ] Stage 4: `fuzz/Cargo.toml:195`, the searches the stage's checkpoints still name. Run each as
+  `bun nv fuzz <target> --seconds 3600 --keep-going`, in the background, one after another.
+- [ ] Stage 5: `website/src/data/changes.json:3`: the newcomer review of the four new entries, with
   `bun nv site --check review`.
 
 ### Backlog

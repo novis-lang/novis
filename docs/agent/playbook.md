@@ -1277,6 +1277,11 @@ session the bullets it ranks highest for the live goal, and names how many more 
   `layout --check` in turn. After a red doc step, run the rest of `DOC_CHECKS` by hand before the
   next run: `bun nv render --check`, `rules --render --check`, `links`, `layout --check`,
   `release --check`. See `tools/nv/cmd/verify.ts` `DOC_CHECKS`.
+- **A second copy of the tree that shares a `CARGO_TARGET_DIR` runs the first copy's tests.** In
+  `runtime-operations-agree`'s stage 4, a copy in WSL with one field changed passed a test that had to
+  fail. Cargo printed `Finished` with no `Compiling` line, and a `touch` did not help. Give each copy
+  a target directory of its own, and look for `Compiling nvs-runtime` before you believe the result. See
+  `crates/nvs-runtime/src/ctx/current.rs`.
 - **A local Miri run judges only the test it runs first.** With the installed nightlies, Miri on
   Windows and in WSL reports Stacked Borrows UB inside libtest's own name formatting. It appears after
   the first two tests of an nvs-runtime run, or while nextest lists the tests, so its stack names no Novis
