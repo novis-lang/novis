@@ -53,11 +53,27 @@ pub(crate) fn current_live_list() -> *const crate::object::LiveList {
 /// in ten thousand that frees a suspended generator, which would spend latency
 /// on every program for a rare case.
 ///
-/// **A release performs no other context access**, which is what makes this
-/// sound: the `&mut Ctx` frames above a release are dormant for the length of
-/// it, so the reborrow [`with_current`] hands out is the only live one.
 /// **Cost:** two thread-local word stores per Rust-to-compiled call boundary —
 /// not per compiled call, which passes the context in a register.
+///
+/// # Decision: a `&mut Ctx` is not exclusive
+///
+/// A helper that releases a value has a `&mut Ctx`, and uses that reference
+/// again after the release. The release can run a class's `free` hook or a
+/// generator's `finally`, which change the context through [`with_current`].
+/// For an ordinary type that is undefined behaviour: the compiler may assume
+/// that nothing else changes what a `&mut` names, and may keep a field it read
+/// before the release. So [`Ctx`] has a `PhantomPinned` field. The compiler
+/// makes no such assumption for a `&mut` to a type that is not `Unpin`, and
+/// Miri checks by the same rule.
+///
+/// The marker covers the whole context and not a borrow of one field. A frame
+/// that keeps a reference *into* a field across a release is still wrong when
+/// a hook changes that field.
+///
+/// **Cost:** the compiler reads a field again after a call it cannot see into.
+/// Installing a new pointer before each release needs no marker, but every
+/// helper that drops a value would have to remember it.
 pub(crate) struct CurrentCtx(*mut Ctx, *const crate::object::LiveList);
 
 impl CurrentCtx {
@@ -159,8 +175,8 @@ pub(crate) fn with_current<R>(body: impl FnOnce(&mut Ctx) -> R) -> Option<R> {
         unsafe_code,
         reason = "the pointer was installed by `CurrentCtx::install` from a \
                   live `&mut Ctx` whose guard is still on this thread's stack, \
-                  and every frame holding one is dormant for the length of a \
-                  release"
+                  and a `&mut Ctx` above this one claims no exclusive access, \
+                  because `Ctx` is not `Unpin`"
     )]
     Some(body(unsafe { &mut *ptr }))
 }
@@ -204,6 +220,23 @@ mod tests {
 
         drop(installed);
         assert!(CURRENT.get().is_null(), "and the guard still clears it");
+    }
+
+    /// A helper uses its `&mut Ctx` again after a release whose hook changed
+    /// the context. Miri fails this when [`Ctx`] is `Unpin` — see
+    /// [`CurrentCtx`] § *a `&mut Ctx` is not exclusive*.
+    #[test]
+    fn a_context_is_used_again_after_a_release_reached_it() {
+        fn helper(ctx: &mut Ctx) -> u64 {
+            ctx.statements += 1;
+            assert!(with_current(|ctx| ctx.statements += 1).is_some());
+            ctx.statements += 1;
+            assert!(with_current(|ctx| ctx.statements += 1).is_some());
+            ctx.statements
+        }
+        let mut ctx = Ctx::new(OutputSink::Sink);
+        let _installed = CurrentCtx::install(&mut ctx);
+        assert_eq!(helper(&mut ctx), 4);
     }
 
     /// A stack that was running nothing carries nothing across the switch —

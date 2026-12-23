@@ -452,6 +452,7 @@ impl Ctx {
             late_inits: Vec::new(),
             late_table: std::cell::OnceCell::new(),
             live: std::rc::Rc::new(crate::object::LiveList::default()),
+            shared: std::marker::PhantomPinned,
         };
         ctx.arm_stack_limit(base, STACK_CEILING);
         // A debug build starts every context under the shipped default memory

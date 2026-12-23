@@ -1829,6 +1829,9 @@ pub struct Ctx {
     /// and the one write per object allocation reaches it through
     /// [`current_live_list`] rather than through the context at all.
     live: std::rc::Rc<crate::object::LiveList>,
+    /// Makes this type not `Unpin`, so a `&mut Ctx` does not claim to be the
+    /// only way to the context. [`CurrentCtx`] owns why. It has no size.
+    shared: std::marker::PhantomPinned,
 }
 
 /// The request ends here, and so does everything its static properties held.

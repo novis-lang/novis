@@ -32,6 +32,16 @@
       "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:H/VI:H/VA:H/SC:N/SI:N/SA:N",
       "features": [
         "lang:iteration/generators",
+        "lang:classes/objects-are-handles"
+      ],
+      "text": "Novis can now safely delete an unfinished generator or an object while a built-in function runs. Before, the function could then continue with old data of the same request. A memory check found this error, and no program is known to show it."
+    },
+    {
+      "kind": "fixed",
+      "security": true,
+      "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:H/VI:H/VA:H/SC:N/SI:N/SA:N",
+      "features": [
+        "lang:iteration/generators",
         "lang:classes/methods-self-static-and-parent"
       ],
       "text": "A function can now safely change an array from a property, as in `$this->rows = clear($this->rows)`. The change can delete an unfinished generator, and the `finally` block of the generator can then replace the property. Before, the program then used freed memory, so it could crash or read unrelated data."
