@@ -2557,16 +2557,19 @@ impl<'a> Lowering<'a> {
                 );
                 // The store writes the array the property has once the guard
                 // has run, so the root is read again. The guard may have revoked
-                // the object, so a fresh value is staged for that read too. The held reference is
-                // released after that read, so an unchanged array is not
-                // shared when `ArraySet` writes it and is not copied.
+                // the object, so a fresh value is staged for that read too. The
+                // held reference is released before that read: an unchanged array
+                // is then not shared when `ArraySet` writes it, and a `finally`
+                // the release runs is no part of the window between the read and
+                // the store, so the ownership pass can lend the slot.
                 let root_v = if guarded {
+                    self.forget_temporary(held);
+                    self.emit_release(*cur, root_v);
                     self.own_fresh([&(v, elem_ty, aliasing)]);
                     let silenced = self.silence_root_get(target);
                     let (current, _) = self.lower_expr(root, None, env, cur);
                     self.silenced_gets.truncate(silenced);
                     self.forget_temporaries_since(held);
-                    self.emit_release(*cur, root_v);
                     current
                 } else {
                     root_v
@@ -3340,8 +3343,8 @@ impl<'a> Lowering<'a> {
         // key is still on the stack a throw releases. The guard runs program
         // code, which can replace the property the root and a borrowed key
         // were read from, so each is held while it runs and the root is read
-        // again after it. A key held here is released or stored as a fresh
-        // one would be.
+        // again once its held reference is released. A key held here is
+        // released or stored as a fresh one would be.
         let guarded = self.element_is_guarded(root);
         let root_v = if guarded {
             self.emit_retain(*cur, root_v);
@@ -3360,11 +3363,11 @@ impl<'a> Lowering<'a> {
                 }
             }
             self.emit_element_guard(root, root_v, &guard_keys, None, env, cur);
+            self.forget_temporary(held);
+            self.emit_release(*cur, root_v);
             let silenced = self.silence_root_get(target);
             let (current, _) = self.lower_expr(root, None, env, cur);
             self.silenced_gets.truncate(silenced);
-            self.forget_temporary(held);
-            self.emit_release(*cur, root_v);
             current
         } else {
             root_v

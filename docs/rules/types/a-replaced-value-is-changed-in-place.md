@@ -68,7 +68,8 @@ chain. Three things make a call not quiet, and each keeps the retain:
 - **A release that can run a `finally`.** The last reference to a suspended generator runs its
   `finally`. So a release of an object, an array or a tagged value between the slot's read and its
   store refuses the lend. An anonymous function that captured none of those, or only the object the
-  slot is on, does not.
+  slot is on, does not. A constant array does not, and neither does an array literal made of plain
+  values, such as the arguments of `Core\Arr::append($this->rows, 1)`.
 - **A `Core` member given an object.** A callable argument is judged by the anonymous function's own
   summary. An array argument counts as an object unless the checker proved it holds no object at any
   depth, because a member may run an element's `toString`, `compareTo` or encode hook.

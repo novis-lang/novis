@@ -2516,9 +2516,16 @@ fn an_element_write_that_owns_its_slot_holds_a_released_generator() {
 
 /// The callback of a member is released before the store. One that captured no
 /// value with a `finally` to run, or only the object the slot is on, keeps the
-/// lend. One that captured another object does not.
+/// lend. One that captured another object does not. The array of a member's
+/// variadic arguments is released there too, and is judged by its entries.
 #[test]
 fn a_release_that_can_run_a_finally_refuses_the_lend() {
+    assert_lent("    $this->p = Core\\Arr::append($this->p, 1, 2);", "T::p");
+    assert_kept(
+        "    array<int> $row = Core\\Arr::reverse($this->p);\n    \
+         $this->g = Core\\Arr::append($this->g, $row);",
+        "T::g",
+    );
     for body in [
         "    int $k = 2;\n    $this->p = Core\\Arr::map($this->p, fn(int $v): int => $v * $k);",
         "    $this->p = Core\\Arr::filter($this->p, fn(int $v): bool => Core\\Arr::count($this->u) == 1);",
@@ -3606,7 +3613,8 @@ fn elvis_retains_an_aliased_refcounted_condition() {
 /// `string` (a call's own result) — the opposite corner from
 /// `elvis_retains_an_aliased_refcounted_condition`: reusing it needs
 /// neither a retain nor a release, since it already has exactly one
-/// owner, which simply transfers to become the ternary's result.
+/// owner, which transfers to become the ternary's result. The falsy path
+/// does not use it, so that path alone releases it.
 #[test]
 fn elvis_transfers_a_fresh_refcounted_condition_with_no_retain_or_release() {
     let (f, map, file) = lower_first_method(

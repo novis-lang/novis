@@ -1,0 +1,126 @@
+--TEST--
+An element write or an `unset` past a `PropertyGuard` writes the array the property has after the guard, also when the guard or the write drops a generator whose `finally` replaces the object or the array — `rule:iteration/generators`, `rule:expressions/an-operand-keeps-its-value-while-later-operands-run`
+--FILE--
+<?nvs
+final class Box implements PropertyGuard {
+    public array<?Iterator<int>> $rows = [];
+    public array<array<int>> $lists = [];
+    public string $name = "first";
+    public static bool $replaces = false;
+
+    // Replaces the array, so the old one has no owner left but the write.
+    public function clear(): void {
+        if (Box::$replaces) {
+            Box::$replaces = false;
+            $this->rows = ["a" => null, "from guard" => null];
+        }
+    }
+
+    public function beforePropertySet(string $name, mixed $value, array<string> $keys): void {
+        if (Core\Arr::count($keys) > 0) {
+            $this->clear();
+        }
+    }
+
+    public function beforePropertyUnset(string $name, array<string> $keys): void {
+        $this->clear();
+    }
+}
+
+final class Owner {
+    public Box $box;
+    public string $action = "";
+
+    public function constructor(string $action) {
+        $this->action = $action;
+        $this->box = new Box();
+    }
+
+    public function numbers(): Iterator<int> {
+        try {
+            yield 1;
+            yield 2;
+        } finally {
+            if ($this->action == "object") {
+                Box $box = new Box();
+                $box->name = "new";
+                $this->box = $box;
+            } else {
+                $this->box->rows = ["from finally" => null];
+            }
+            echo "finally\n";
+        }
+    }
+
+    public function fill(): void {
+        Iterator<int> $g = $this->numbers();
+        $g->advance();
+        array<?Iterator<int>> $rows = ["b" => null];
+        $rows["a"] = $g;
+        $this->box->rows = $rows;
+    }
+
+    public function show(string $what, Box $old): void {
+        echo $what, ": ", $this->box->name;
+        foreach ($old->rows as var $key => var $row) {
+            echo " [", $key, "]";
+        }
+        echo "\n";
+    }
+}
+
+foreach (["object", "array"] as var $action) {
+    foreach ([false, true] as var $replaces) {
+        Owner $o = new Owner($action);
+        $o->fill();
+        Box $old = $o->box;
+        Box::$replaces = $replaces;
+        $o->box->rows["c"] = null;
+        $o->show("new element", $old);
+
+        $o = new Owner($action);
+        $o->fill();
+        $old = $o->box;
+        Box::$replaces = $replaces;
+        $o->box->rows["a"] = null;
+        $o->show("element", $old);
+
+        $o = new Owner($action);
+        $o->fill();
+        $old = $o->box;
+        Box::$replaces = $replaces;
+        unset($o->box->rows["a"]);
+        $o->show("unset", $old);
+    }
+}
+
+// The arguments of `append` hold plain values here, and an array here.
+Box $box = new Box();
+$box->lists = [[1]];
+$box->lists[0] = Core\Arr::append($box->lists[0], 2, 3);
+$box->lists = Core\Arr::append($box->lists, $box->lists[0]);
+echo Core\Json::encode($box->lists), "\n";
+--EXPECT--
+new element: first [b] [a] [c]
+finally
+element: new [b] [a]
+finally
+unset: new [b]
+finally
+new element: new [a] [from guard] [c]
+finally
+element: new [a] [from guard]
+finally
+unset: new [from guard]
+new element: first [b] [a] [c]
+finally
+element: first [from finally]
+finally
+unset: first [from finally]
+finally
+new element: first [from finally] [c]
+finally
+element: first [from finally] [a]
+finally
+unset: first [from finally]
+[[1,2,3],[1,2,3]]

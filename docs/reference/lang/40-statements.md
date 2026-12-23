@@ -1746,7 +1746,7 @@ One `unset` can remove several entries: `unset($a["k"], $a["j"]);`. Removing a k
 the array does nothing. The entries after a removed one keep their keys.
 
 `unset($x)` on a variable does not compile: it is the error `E0234`. `unset($o->p)` on a property
-does not compile either: that is the error `E0413`.
+does not compile either: that is the error `E0413`. On a field of an object shape, it is `E0234`.
 
 `exit("bye")` writes the text to standard output. `exit` is also an expression, so
 `int $n = $value ?? exit(4);` ends the program with status 4 when `$value` is `null`.

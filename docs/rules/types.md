@@ -1168,8 +1168,13 @@ chain. Three things make a call not quiet, and each keeps the retain:
 
 - **A helper that runs program code.** A helper's row is `true` unless its runtime body was read and
   runs none. A body that converts, compares, encodes or clones a value that can be an object runs
-  program code: `as ?string` runs a `toString`. A release is not program code, as a plain release
-  is not.
+  program code: `as ?string` runs a `toString`. A release inside a helper is not counted here: the
+  hold below covers it.
+- **A release that can run a `finally`.** The last reference to a suspended generator runs its
+  `finally`. So a release of an object, an array or a tagged value between the slot's read and its
+  store refuses the lend. An anonymous function that captured none of those, or only the object the
+  slot is on, does not. A constant array does not, and neither does an array literal made of plain
+  values, such as the arguments of `Core\Arr::append($this->rows, 1)`.
 - **A `Core` member given an object.** A callable argument is judged by the anonymous function's own
   summary. An array argument counts as an object unless the checker proved it holds no object at any
   depth, because a member may run an element's `toString`, `compareTo` or encode hook.
@@ -1179,6 +1184,27 @@ chain. Three things make a call not quiet, and each keeps the retain:
   objects and static properties. A member of any class but `Core\Str`, `Core\Math`, `Core\Arr` and
   `Core\Regex` may park, so it counts as writing anything, and so does a Novis callee that calls one.
   It costs the lend on a call whose callee does I/O; the call copies at its change instead.
+
+**An element write that owns its slot's array holds a released `finally` back.** The write releases
+the old element while the slot names an array the write owns, and a `finally` run there could replace
+the slot and free that array. So `InstKind::ReleaseHold` is on from just before the write until the
+slot has the new array. A generator whose last reference goes in between waits on the context, and its
+`finally` runs at the end of the hold, where the release of a separate old array would have run it. The
+pass places the hold around each lent element write and `unset`. The lowering places it around the
+writes no pass lends: into a union receiver and through an `inout` reference. A helper that fails ends
+the hold itself. An append, and an element whose type holds no object, need none. **What it spends:** one
+store before the write, one load, one store and one branch after it, and four words per context.
+Declined: no lend where an element may be an object, because `$this->cache[$key] = $object` would then
+copy the array each time.
+
+**A callee that releases may run any `finally` of the program.** No type says which generator a value
+holds. So the summaries have one join of what the `finally` of every abandoned generator may do, and it
+is part of the summary of each function that may release a value. What such a `finally` reads counts as
+written, because a lent slot names a value it does not own. A Novis callee or a callback is then not lent
+a slot that some `finally` writes or reads. A `finally` that may park or runs unknown code may touch any
+slot. **What it spends:** in a program with such a generator, one copy per call that loses its lend, and
+nothing in any other program. Declined: a hold around the call, because the callee may suspend, and its
+own output would come before the `finally`'s.
 
 **Four forms the pass covers beyond a call.**
 

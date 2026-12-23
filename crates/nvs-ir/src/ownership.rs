@@ -1444,8 +1444,18 @@ impl Lend<'_> {
             });
         }
         let (slot, object) = slot_of(&insts[read].kind)?;
-        // The containers on the chain, and where the first of them is read.
-        let (chain, mut start) = self.chain(b, slot, object, read)?;
+        // The containers on the chain, and where the first of them is read. An
+        // object the frame holds until after the store needs no container: what
+        // replaces the slot it was read from changes neither the object nor the
+        // slot written. A write past a `PropertyGuard` holds its receiver so.
+        // A Novis callee is judged with the whole chain.
+        let held = object
+            .filter(|_| callee.is_none())
+            .and_then(|o| self.held_until(b, o, read));
+        let (chain, mut start) = match held {
+            Some(_) => (vec![slot], read),
+            None => self.chain(b, slot, object, read)?,
+        };
         let alive = self.root_object(object);
         // The store, and the second read of the old value between.
         let mut gone = Vec::new();
@@ -1484,6 +1494,9 @@ impl Lend<'_> {
             }
         }
         let store = store?;
+        if held.is_some_and(|end| end <= store) {
+            return None;
+        }
         let (old_at, old) = old?;
         gone.push((b, old_at));
         let released = self.old_release(b, old_at, old, store)?;
@@ -1844,6 +1857,23 @@ impl Lend<'_> {
         Some((chain, start))
     }
 
+    /// Where in block `b` the frame releases a reference to `object` that it
+    /// already has at `read`. A release frees a reference the frame owns, and no
+    /// retain between the two gives it one, so it owns that one all the way.
+    fn held_until(&self, b: usize, object: ValueId, read: usize) -> Option<usize> {
+        self.f.blocks[b]
+            .insts
+            .iter()
+            .enumerate()
+            .skip(read + 1)
+            .filter(|&(i, _)| !self.removed.contains(&(b, i)))
+            .find_map(|(i, inst)| match inst.kind {
+                InstKind::Release { operand } if operand == object => Some(Some(i)),
+                InstKind::Retain { operand } if operand == object => Some(None),
+                _ => None,
+            })?
+    }
+
     /// Whether nothing from `start` to the call at `c` touches the slots on
     /// `chain`, other than the reads at `skip`, and the subject is read only
     /// by its retain, its releases and element reads whose rows are read only
@@ -2037,14 +2067,34 @@ impl Lend<'_> {
         None
     }
 
-    /// Whether the release of `operand` runs no program code: its type holds no
+    /// Whether `v` is or holds no generator: its type cannot, it is a constant
+    /// array, or it is an array literal or a tagged value made of such values
+    /// alone. A write into a literal gives a new value, so the literal's own
+    /// release frees the entries it was made with. The object `alive` counts
+    /// too, for the reason [`Self::release_is_quiet`] gives.
+    fn holds_no_generator(&self, v: ValueId, alive: Option<ValueId>) -> bool {
+        if alive == Some(v) || self.tys.get(&v).is_some_and(|ty| !ty.release_runs_code()) {
+            return true;
+        }
+        let Some(&(b, i)) = self.defs.get(&v) else {
+            return false;
+        };
+        match &self.f.blocks[b].insts[i].kind {
+            InstKind::ConstArray { .. } => true,
+            InstKind::Tag { operand } => self.holds_no_generator(*operand, alive),
+            InstKind::ArrayNew { entries } => entries
+                .iter()
+                .all(|&(_, value)| self.holds_no_generator(value, alive)),
+            _ => false,
+        }
+    }
+
+    /// Whether the release of `operand` runs no program code: it holds no
     /// generator, or it is an anonymous function that captured none. The object
     /// `alive` may be captured as well, because the store after the release
     /// writes through it, so the release never drops its last reference.
     fn release_is_quiet(&self, operand: ValueId, alive: Option<ValueId>) -> bool {
-        let quiet = |v: ValueId| {
-            alive == Some(v) || self.tys.get(&v).is_some_and(|ty| !ty.release_runs_code())
-        };
+        let quiet = |v: ValueId| self.holds_no_generator(v, alive);
         if quiet(operand) {
             return true;
         }
