@@ -6,7 +6,7 @@ context: [docs/rules/testing/a-fuzz-search-gates-nothing.md, docs/rules/security
 stages:
   - id: 1
     title: "a random run of array operations matches a list of keys and values"
-    status: open
+    status: done
     context: [crates/nvs-runtime/src/array.rs]
   - id: 2
     title: "a random run of string operations matches a byte vector"
@@ -115,18 +115,18 @@ free stays hidden.
 
 ### 1. a random run of array operations matches a list of keys and values
 
-- [ ] `crates/nvs-fuzz-checks/src/runtime_ops/mod.rs:1`: the loop that draws operations over a few live
+- [x] `crates/nvs-fuzz-checks/src/runtime_ops/mod.rs:1`: the loop that draws operations over a few live
   variables, with the shared reader of `crates/nvs-fuzz-checks/src/programs/mod.rs`. It also has the
   balance at the start and the end.
-- [ ] `crates/nvs-fuzz-checks/src/runtime_ops/arrays.rs:1`: `new`, `get`, `set`, `append`, unset, nested writes
+- [x] `crates/nvs-fuzz-checks/src/runtime_ops/arrays.rs:1`: `new`, `get`, `set`, `append`, unset, nested writes
   through a path, copies that share, spreads, slices, iteration with a change during it, and a lent array
   (`crates/nvs-runtime/src/array.rs:2031`, `:2152`, `:2249`, `:2421`, `:3942`).
-- [ ] The keys include the largest and smallest `int`, number-like strings, empty strings and long strings
+- [x] The keys include the largest and smallest `int`, number-like strings, empty strings and long strings
   with one hash bucket.
-- [ ] The index built at a repeated search (`crates/nvs-runtime/src/array/value_index.rs:75`) and the
+- [x] The index built at a repeated search (`crates/nvs-runtime/src/array/value_index.rs:75`) and the
   immortal constants (`crates/nvs-runtime/src/array/constants.rs:56`) take part. An index must never
   answer for an array that has changed.
-- [ ] `fuzz/fuzz_targets/runtime_arrays.rs:1`, its `[[bin]]`, its seeds under `fuzz/seeds/runtime_arrays/`, its
+- [x] `fuzz/fuzz_targets/runtime_arrays.rs:1`, its `[[bin]]`, its seeds under `fuzz/seeds/runtime_arrays/`, its
   row in `crates/nvs-fuzz-checks/src/tests.rs:10`, and the two tests.
 
 ### 2. a random run of string operations matches a byte vector
@@ -171,15 +171,35 @@ free stays hidden.
 
 ### State
 
-Nothing is built. The anchors were read on 2026-12-19 at `d2fae7dec2`.
+Stage 1 is built, and its two tests passed: `cargo test --lib runtime_ops` runs 256 fixed sequences of 1,024 bytes
+and the seeds. The target is `runtime_arrays`, and `crates/nvs-fuzz-checks/src/runtime_ops/arrays.rs` has 27
+operations over four variables, shared strings and constant arrays. No search has run on it yet: stage 4 does that.
+
+It found one bug, which is fixed. `$a[][$k] = $v` lost the value with no error when `$a` had the largest `int` key.
+The cause was `check_write_through` (`crates/nvs-runtime/src/array.rs:2512`), which judged only the last key. It was
+no memory error, so its `changes.json` entry has no vector. Its unit test and its conformance case passed.
+
+The red nightly job, `proofs / macos-aarch64`, is the attack `Core\Arr::sort` 03 again. It ran on `7d05d59a4c`, which
+is older than its fix, `7925f9ec9c`. The fix is not pushed yet, so only a nightly after the push can show it green.
+
+No test is expected to go red.
 
 ### Next
 
-- [ ] Stage 1: the operation loop and the array model, beside `crates/nvs-fuzz-checks/src/in_place.rs:94`.
-- [ ] Stage 1: the safe array methods the loop calls, `crates/nvs-runtime/src/array.rs:2031`.
+- [ ] Stage 2: `crates/nvs-fuzz-checks/src/runtime_ops/strings.rs:1`, in the shape of `arrays.rs` beside it. The safe
+  string methods start at `crates/nvs-runtime/src/string.rs:970`: `append`, `keep`, `prepend`, `extend`, `repeated`,
+  `rewrite` and `replace_with`. `left_over` and `STEPS` in `runtime_ops/mod.rs` are shared.
+- [ ] Stage 2: the target's registration, in the same five places: `fuzz/Cargo.toml:200`, `fuzz/fuzz_targets/`,
+  `fuzz/seeds/`, `crates/nvs-fuzz-checks/src/lib.rs` and the `TARGETS` table of `tests.rs:10`.
+- [ ] Stage 5: reread and stamp the pages of the entry at `website/src/data/changes.json:3`, with `bun nv site --check stale`.
 
 ### Backlog
 
+- A spread has no safe method. `nvs_array_spread` and `nvs_array_spread_owned`
+  (`crates/nvs-runtime/src/array.rs:4220`) are raw entries, so `runtime_arrays` makes the writes a spread is defined
+  as and never calls them.
+- After a build, `cargo test --lib --no-run` prints the test binary of `nvs-fuzz-checks`. Running that binary with
+  `runtime_ops` takes 7 seconds, where the whole command also starts every other crate's.
 - `crates/nvs-types/src/expr/calls.rs:1881`: a `string` passed by name to a method-reference parameter skips the
   refusal a positional one gets. It is a missing diagnostic and no memory error. Read in the code, not run.
 - `in_place` never passed 3 bytes in its old searches. It has the same fix as `programs`, and no search has run
