@@ -29,7 +29,9 @@ compile until it is judged.
 written and every key are evaluated first, left to right, and held while the later keys and `e` run
 when one of them can free them. Then `e` runs, and only then is the slot read and written. So a
 property store writes the object its receiver named before `e` ran, and a compound store reads and
-writes that same object. An element store reads the array after `e`, so it writes into the array the
+writes that same object. A compound store evaluates its target's receiver and keys once: `$a[$o->key] += f()`
+reads and writes the element that `$o->key` named before `f()` ran. A part of the target that is a plain read is
+lowered a second time for the write only where no code that ran since can change it. An element store reads the array after `e`, so it writes into the array the
 property holds when the store runs, as PHP does. The order of side effects does not change. A
 `.=` or self-concatenation that hands a string local's buffer on takes the general store whenever
 `e` writes that local.
@@ -59,7 +61,8 @@ it owes a borrowed value before the guard instead of after it, which costs nothi
 element store retains and stages its root array and each borrowed key before the guard; a key's
 retain is the reference the array keeps, so it is not made twice. After the guard the store reads
 the root property again and releases the held array, so it writes into the array the property has
-once the guard returns, and an unchanged array is not copied. A covariant check runs no program
+once the guard returns, and an unchanged array is not copied. The object that has the property is the one
+the target named, so its receiver is held across the guard. A covariant check runs no program
 code and needs no hold.
 
 **A read that runs code after it has its value takes a reference of its own.** `onPropertyGet` can replace
@@ -88,7 +91,8 @@ way the scan cannot see, the local is judged as shared storage, at one more pair
 
 **What it spends:** one non-atomic increment and one decrement per held operand, per evaluation, on
 the request path. Nothing in memory: the reference lives on the frame's temporaries stack, which
-every normal exit and every landing block already releases. A call of a `Core` member that is not on
+every normal exit and every landing block already releases. A compound store pays one pair per `string` key, and
+an element store one per receiver, that later code can replace; an `int` key costs nothing. A call of a `Core` member that is not on
 `PLAIN_MEMBERS` pays one pair per argument, and one for its receiver, that it reads from shared storage. A
 literal, a local and a new value pay nothing. A join pays one pair per
 borrowed piece before an `object` or union piece. A rendered format pays one pair per borrowed

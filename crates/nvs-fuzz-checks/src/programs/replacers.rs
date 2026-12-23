@@ -3,7 +3,8 @@
 //! replaces the array it indexes, a `toString` that replaces the receiver of a
 //! `.=`, a hook that replaces its value's source, the class side of `is`, and
 //! a callback that replaces the arguments of the `Core` member that calls it,
-//! the callback itself included.
+//! the callback itself included, and a store whose value replaces its target's
+//! key or the object that holds its array.
 //! And `::class` of a new object at a `class<T>` place, which no variable owns.
 //!
 //! The code that replaces is `XReg::swap`, drawn from [`HOLES`]. Each form uses
@@ -169,8 +170,9 @@ impl Family for Replacers {
         let scope = program.vars.len();
         // Every place has a value of its own when the form reads it.
         program.line("XReg::fill();");
-        match program.draw.pick(7) {
+        match program.draw.pick(9) {
             0 => destructure(program),
+            7 | 8 => store(program),
             1 | 2 => append(program),
             3 => hooked_write(program),
             4 => {
@@ -257,6 +259,36 @@ fn called_back(program: &mut Program<'_>) -> String {
               fn (Core\\Regex\\Match $m): string => XReg::swapped(\"m\"))"
             .to_owned(),
     }
+}
+
+/// A store into an element whose value, or whose key, replaces what the target's
+/// key and object were read from.
+fn store(program: &mut Program<'_>) {
+    let key = program.draw.one(&[
+        "XReg::$text",
+        "(XReg::$text)",
+        "XReg::$rows[\"k\"]",
+        "(XReg::$rows[\"k\"])",
+        "XReg::key()",
+    ]);
+    let op = program.draw.one(&["??=", "??.=", "="]);
+    let text = program.expr(Ty::Str, DEPTH);
+    let value = format!("XReg::swapped({text})");
+    if program.draw.pick(2) == 0 {
+        let name = program.fresh("$x");
+        program.line(&format!(
+            "array<string> {name} = [\"k\" => \"v\"];\n\
+             {name}[{key}] {op} {value};\n\
+             echo Core\\Json::encode({name}), \"\\n\";"
+        ));
+        return;
+    }
+    let held = program.fresh("$x");
+    program.line(&format!(
+        "XLeaf {held} = XReg::$leaves[0];\n\
+         XReg::$leaves[0]->rows[{key}] {op} {value};\n\
+         echo Core\\Json::encode({held}->rows), \"\\n\";"
+    ));
 }
 
 /// A destructuring whose key replaces the array it takes apart.

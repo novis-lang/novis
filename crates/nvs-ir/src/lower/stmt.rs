@@ -824,12 +824,12 @@ impl<'a> Lowering<'a> {
         }
         let temporaries = self.temporaries_mark();
         let addresses = self.staged_mark();
-        self.stage_target_address(root, env, cur);
         let mut later = key_exprs.clone();
         later.push(value);
         let converts = self.suffix_runs_code(value, env);
         // The keys are read after the root too, whose read may initialize it.
         let runs_code = converts || self.finds_unset(root);
+        self.stage_target_address(root, Later::exprs(&later).then_code(runs_code), env, cur);
         self.hold_store_receiver(
             OperandSite::StoreBase,
             root,
@@ -1043,19 +1043,30 @@ impl<'a> Lowering<'a> {
     ) -> (ValueId, Ty, ValueId, Ty) {
         let temporaries = self.temporaries_mark();
         let addresses = self.staged_mark();
-        self.stage_target_address(target, env, cur);
-        // A receiver the right-hand side can replace is held, so the target is
-        // read from and written to the same object.
-        let later: Vec<&Expr> = rhs.into_iter().collect();
-        let converts =
-            op == BinaryOp::Concat && rhs.is_some_and(|rhs| self.suffix_runs_code(rhs, env));
-        self.hold_store_receiver(
-            OperandSite::StoreBase,
-            target,
-            Later::exprs(&later).then_code(converts),
-            env,
-            cur,
-        );
+        // The target's own order: the root's receiver, every key left to right,
+        // then the right-hand side. Each part a later one can replace is held,
+        // so the target is read from and written to the same slot. What the
+        // root's own read runs is later code too, and for the receiver of an
+        // element so is the guard the store calls.
+        let mut later: Vec<&Expr> = Vec::new();
+        let mut root = target.unparenthesized();
+        while let ExprKind::Index { base, index } = &root.kind {
+            later.extend(index.as_deref());
+            root = base.unparenthesized();
+        }
+        later.reverse();
+        let keys = later.len();
+        later.extend(rhs);
+        let runs_code = self.root_read_runs_code(root)
+            || (op == BinaryOp::Concat && rhs.is_some_and(|rhs| self.suffix_runs_code(rhs, env)));
+        let guarded = keys > 0 && self.element_is_guarded(root);
+        let all = Later::exprs(&later).then_code(runs_code || guarded);
+        self.stage_target_address(root, all, env, cur);
+        self.hold_store_receiver(OperandSite::StoreBase, target, all, env, cur);
+        for i in 0..keys {
+            let after = Later::exprs(&later[i + 1..]).then_code(runs_code);
+            self.stage_key(later[i], after, env, cur);
+        }
         assert!(
             self.reevaluable_target(target),
             "nvs-ir stages a compound assignment's target address before rewriting it to \
@@ -1345,31 +1356,39 @@ impl<'a> Lowering<'a> {
     /// rewrite would otherwise evaluate twice, and stages the results — see
     /// [`Self::staged_targets`].
     ///
-    /// Only what [`Self::reevaluable_target`] refuses is staged, so a
-    /// re-readable target emits exactly the instructions it would with no
-    /// staging at all. A refcounted one goes on [`Self::owned_temporaries`]:
-    /// it is a fresh producer with no other owner — that is precisely why it
-    /// could not be re-read — so this frame owes its release, on the throwing
-    /// edge as much as the normal one.
-    fn stage_target_address(&mut self, target: &Expr, env: &mut Env, cur: &mut BlockId) {
+    /// Only what [`Self::reevaluable_target`] refuses, and a key an expression
+    /// in `later` can change ([`Self::stage_key`]), is staged, so every other
+    /// target emits exactly the instructions it would with no staging at all.
+    /// A refcounted value no slot owns goes on [`Self::owned_temporaries`], and
+    /// so does a borrow `later` can free, once retained: this frame owes its
+    /// release, on the throwing edge as much as the normal one.
+    ///
+    /// `later` is what runs after `target`'s own address and before the store.
+    fn stage_target_address(
+        &mut self,
+        target: &Expr,
+        later: Later<'_>,
+        env: &mut Env,
+        cur: &mut BlockId,
+    ) {
         match &target.kind {
             ExprKind::PropertyAccess { object, .. } => {
                 let object = object.expr();
-                self.stage_address_of(&object, env, cur);
+                self.stage_address_of(&object, later, env, cur);
                 // A receiver that a `get` hook, an observed read or an erased
                 // read gives is this frame's own, so it is read once and
                 // staged. A later level would otherwise read it again, and
                 // nothing would release either one.
                 if !self.sole_operand_borrowed(&object) {
-                    self.stage_value_of(&object, env, cur);
+                    self.stage_value_of(OperandSite::StoreBase, &object, later, env, cur);
                 }
             }
             ExprKind::Index { base, index } => {
-                self.stage_address_of(base, env, cur);
-                if let Some(index) = index
-                    && !self.pure_key(index)
-                {
-                    self.stage_value_of(index, env, cur);
+                let after: Vec<&Expr> = index.as_deref().into_iter().chain(later.iter()).collect();
+                let after = Later::exprs(&after).then_code(later.runs_code());
+                self.stage_address_of(base, after, env, cur);
+                if let Some(index) = index {
+                    self.stage_key(index, later, env, cur);
                 }
             }
             _ => {}
@@ -1386,22 +1405,59 @@ impl<'a> Lowering<'a> {
     /// receiver again. Staging the read instead of the receiver would make
     /// `$b->self()->rows["k"] .= "x"` call `self()` twice — once for the read
     /// and once for the write-back — where PHP calls it once.
-    fn stage_address_of(&mut self, e: &Expr, env: &mut Env, cur: &mut BlockId) {
+    fn stage_address_of(&mut self, e: &Expr, later: Later<'_>, env: &mut Env, cur: &mut BlockId) {
+        let e = e.unparenthesized();
+        if self.staged(e.span).is_some() {
+            return;
+        }
         match &e.kind {
             ExprKind::PropertyAccess {
                 nullsafe: false, ..
             }
             | ExprKind::Index { .. } => {
-                self.stage_target_address(e, env, cur);
+                self.stage_target_address(e, later, env, cur);
             }
-            _ if self.reevaluable_target(e) => self.stage_target_address(e, env, cur),
-            _ => self.stage_value_of(e, env, cur),
+            _ if self.reevaluable_target(e) => self.stage_target_address(e, later, env, cur),
+            _ => self.stage_value_of(OperandSite::StoreBase, e, later, env, cur),
         }
     }
-    fn stage_value_of(&mut self, e: &Expr, env: &mut Env, cur: &mut BlockId) {
-        let aliasing = self.sole_operand_borrowed(e);
+    /// Whether reading `root`, the slot a store's path begins at, runs program
+    /// code: a `get` hook, an observer, or `initProperty`.
+    fn root_read_runs_code(&self, root: &Expr) -> bool {
+        self.finds_unset(root)
+            || self
+                .exprs
+                .lookup(root.span)
+                .is_some_and(|record| self.owned_property_read(record, root.span))
+    }
+    /// One key of a target. It is staged when a second lowering could give
+    /// another value: it is no plain read, its read runs a `get` hook or an
+    /// observer, or an expression in `later` can replace what it reads
+    /// ([`Self::reread_can_differ`]).
+    fn stage_key(&mut self, key: &Expr, later: Later<'_>, env: &mut Env, cur: &mut BlockId) {
+        if matches!(key.kind, ExprKind::Int(_) | ExprKind::Str(_))
+            || self.staged(key.span).is_some()
+            || (self.pure_key(key)
+                && self.sole_operand_borrowed(key)
+                && !self.reread_can_differ(key, later))
+        {
+            return;
+        }
+        self.stage_value_of(OperandSite::StoreKey, key, later, env, cur);
+    }
+    /// Lowers `e` once and stages its value. A borrow that `later` can free is
+    /// retained first, and this frame then owns it as it owns a fresh value.
+    fn stage_value_of(
+        &mut self,
+        site: OperandSite,
+        e: &Expr,
+        later: Later<'_>,
+        env: &mut Env,
+        cur: &mut BlockId,
+    ) {
         let (v, ty) = self.lower_expr(e, None, env, cur);
-        if ty.is_refcounted() && !aliasing {
+        let owner = self.borrowed_operand(site, e, (v, ty), later, *cur);
+        if ty.is_refcounted() && owner != OperandOwner::Slot {
             self.own_temporary(v);
         }
         self.stage(e.span, v, ty);
@@ -2357,7 +2413,6 @@ impl<'a> Lowering<'a> {
                 // puts around the whole rewrite, one scope in.
                 let temporaries = self.temporaries_mark();
                 let addresses = self.staged_mark();
-                self.stage_target_address(root, env, cur);
                 // What runs after the root's receiver, in order: every key,
                 // then the value. A borrowed receiver or key one of them can
                 // free is held until the store
@@ -2371,13 +2426,13 @@ impl<'a> Lowering<'a> {
                     .chain(index.as_deref())
                     .collect();
                 later.extend_from_slice(stored.later());
-                self.hold_store_receiver(
-                    OperandSite::StoreBase,
-                    root,
-                    Later::exprs(&later),
-                    env,
-                    cur,
-                );
+                let initializes = self.finds_unset(root);
+                // The guard and the root's own read run before the write-back
+                // lowers the receiver again.
+                let all = Later::exprs(&later)
+                    .then_code(self.root_read_runs_code(root) || self.element_is_guarded(root));
+                self.stage_target_address(root, all, env, cur);
+                self.hold_store_receiver(OperandSite::StoreBase, root, all, env, cur);
                 // Every key, then the value, then the array: left to right,
                 // each exactly once, and every retain deferred until nothing
                 // that can throw is left to lower. The array is read last, so
@@ -2386,7 +2441,6 @@ impl<'a> Lowering<'a> {
                 // *append* (`$g[][0] = 1;`) has no key, and is a `None` below.
                 // The array's read may call `initProperty`, so a borrowed key
                 // and a borrowed value are held across it.
-                let initializes = self.finds_unset(root);
                 let mut keys_lowered = 0;
                 let mut inner_keys: Vec<Option<(ValueId, Ty, bool)>> =
                     Vec::with_capacity(levels.len());
@@ -3158,7 +3212,6 @@ impl<'a> Lowering<'a> {
         // the later keys and the read of a root that may have no value yet.
         let temporaries = self.temporaries_mark();
         let addresses = self.staged_mark();
-        self.stage_target_address(root, env, cur);
         let later: Vec<&Expr> = levels
             .iter()
             .filter_map(|level| match &level.kind {
@@ -3168,7 +3221,10 @@ impl<'a> Lowering<'a> {
             .chain([&**index])
             .collect();
         let initializes = self.finds_unset(root);
-        self.hold_store_receiver(OperandSite::StoreBase, root, Later::exprs(&later), env, cur);
+        let all = Later::exprs(&later)
+            .then_code(self.root_read_runs_code(root) || self.element_is_guarded(root));
+        self.stage_target_address(root, all, env, cur);
+        self.hold_store_receiver(OperandSite::StoreBase, root, all, env, cur);
         // Every key, left to right and each exactly once, before the root is
         // read, as an element write lowers them: a key's expression may run
         // program code that replaces the root. A freshly built key — a
@@ -3525,6 +3581,7 @@ impl<'a> Lowering<'a> {
     /// anything else that can run user code where staging did not reach it, is
     /// refused rather than silently duplicated.
     fn reevaluable_target(&self, e: &Expr) -> bool {
+        let e = e.unparenthesized();
         if self.staged(e.span).is_some() {
             return true;
         }

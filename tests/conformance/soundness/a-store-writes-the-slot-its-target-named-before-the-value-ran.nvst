@@ -1,0 +1,146 @@
+--TEST--
+A store evaluates its target's object and keys once, left to right, before its value. So a compound assignment reads and writes one element, whatever its value, a later key, a `get` hook or a guard replaces, and a key read from a property stays alive until the store is done — `rule:expressions/an-operand-keeps-its-value-while-later-operands-run`
+--FILE--
+<?nvs
+final class Box {
+    public array<int> $rows = ['a' => 1, 'b' => 10];
+    public int $n = 1;
+}
+
+final class Guarded implements PropertyGuard {
+    public array<int> $rows = ['a' => 1];
+
+    public function beforePropertySet(string $name, mixed $value, array<string> $keys): void {
+        State::$guarded = [new Guarded()];
+    }
+
+    public function beforePropertyUnset(string $name, array<string> $keys): void {
+        State::$guarded = [new Guarded()];
+    }
+}
+
+final class Hooked {
+    public int $v = 1;
+    public int $n {
+        get { State::$hooked = [new Hooked()]; return $this->v; }
+        set(int $x) { $this->v = $x; }
+    }
+}
+
+final class State {
+    public static array<Box> $box = [];
+    public static string $key = '';
+    public static array<string> $filler = [];
+    public static array<Guarded> $guarded = [];
+    public static array<Hooked> $hooked = [];
+
+    public static function reset(): Box {
+        State::$key = Core\Str::repeat('a', 1);
+        State::$box = [new Box()];
+        return State::$box[0];
+    }
+
+    // Replaces the key and the object, and writes over the memory that gets free.
+    public static function swap(): void {
+        State::$key = Core\Str::repeat('b', 1);
+        State::$box = [new Box()];
+        State::$filler = [];
+        for (uint $i = 0; $i < 16; $i++) {
+            State::$filler[] = Core\Str::repeat('j', 1 + $i * 8);
+        }
+    }
+
+    public static function value(): int { State::swap(); return 100; }
+
+    public static function show(string $what, array<int> $rows): void {
+        echo $what, ': ', Core\Json::encode($rows), "\n";
+    }
+
+    public static function name(): string { State::swap(); return 'a'; }
+}
+
+array<int> $a = ['a' => 1, 'b' => 10];
+State::reset();
+$a[State::$key] += State::value();
+State::show('a key', $a);
+
+$a = ['a' => 1, 'b' => 10];
+State::reset();
+$a[(State::$key)] += State::value();
+State::show('a key in parentheses', $a);
+
+$a = [];
+State::reset();
+$a[(State::$key)] ??= State::value();
+State::show('a new key', $a);
+
+array<string> $names = ['a' => 'a', 'b' => 'b'];
+$a = ['a' => 1, 'b' => 10];
+State::reset();
+$a[$names[State::$key]] += State::value();
+State::show('a key inside a key', $a);
+
+int $i = 0;
+array<int> $list = [5, 50];
+$list[$i] += ($i = 1);
+State::show('a local key', $list);
+
+array<array<int>> $grid = ['a' => ['a' => 1], 'b' => ['a' => 10]];
+State::reset();
+$grid[State::$key][State::name()] += 5;
+State::show('two keys, the first row', $grid['a']);
+State::show('two keys, the second row', $grid['b']);
+
+Box $first = State::reset();
+State::$box[0]->rows[State::name()] += 5;
+State::show('an object replaced by a key', $first->rows);
+
+$first = State::reset();
+State::$box[0]->rows[State::name()]++;
+State::show('an increment', $first->rows);
+
+Box $one = new Box();
+Box $two = new Box();
+array<Box> $boxes = ['a' => $one, 'b' => $two];
+State::reset();
+$boxes[State::$key]->rows['a'] = State::value();
+State::reset();
+$boxes[State::$key]->rows['b'] += State::value();
+State::reset();
+$boxes[State::$key]->n += State::value();
+State::show('an object found by a key', $one->rows);
+State::show('the other object', $two->rows);
+echo $one->n, ' ', $two->n, "\n";
+
+Guarded $guarded = new Guarded();
+State::$guarded = [$guarded];
+State::$guarded[0]->rows['a'] = 7;
+State::show('an object replaced by a guard', $guarded->rows);
+State::$guarded = [$guarded];
+State::$guarded[0]->rows['a'] += 7;
+State::show('a compound assignment with a guard', $guarded->rows);
+State::$guarded = [$guarded];
+unset(State::$guarded[0]->rows['a']);
+State::show('an unset with a guard', $guarded->rows);
+
+Hooked $hooked = new Hooked();
+State::$hooked = [$hooked];
+State::$hooked[0]->n += 5;
+echo 'an object replaced by a hook: ', $hooked->v, "\n";
+--EXPECT--
+a key: {"a":101,"b":10}
+a key in parentheses: {"a":101,"b":10}
+a new key: {"a":100}
+a key inside a key: {"a":101,"b":10}
+a local key: [6,50]
+two keys, the first row: {"a":6}
+two keys, the second row: {"a":10}
+an object replaced by a key: {"a":6,"b":10}
+an increment: {"a":2,"b":10}
+an object found by a key: {"a":100,"b":110}
+the other object: {"a":1,"b":10}
+101 1
+an object replaced by a guard: {"a":7}
+a compound assignment with a guard: {"a":14}
+an unset with a guard: []
+an object replaced by a hook: 6

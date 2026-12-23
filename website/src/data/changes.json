@@ -5,6 +5,18 @@
       "security": true,
       "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:H/VI:H/VA:H/SC:N/SI:N/SA:N",
       "features": [
+        "lang:expressions/assignment",
+        "lang:classes/property-hooks",
+        "lang:classes/propertyguard",
+        "lang:classes/propertyobserver"
+      ],
+      "text": "An assignment now always writes to the array element and the object that its left side named at the start. In `$rows[$this->key] += $this->next()`, the method `next` can change `$this->key`, and so can a later key, a `get` hook or `PropertyGuard`. Before, the program could read one element and write another, and with `($this->key)` in parentheses it used freed memory."
+    },
+    {
+      "kind": "fixed",
+      "security": true,
+      "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:H/VI:H/VA:H/SC:N/SI:N/SA:N",
+      "features": [
         "Core\\Arr::map",
         "Core\\Arr::mapKeys",
         "Core\\Arr::groupBy",

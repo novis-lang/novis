@@ -467,6 +467,30 @@ impl Lowering<'_> {
         }
     }
 
+    /// Whether lowering the plain read `e` again after `later` has run can give
+    /// another value: `later` can write a slot on its path, an inner key's
+    /// included. `$names[$o->k]` is rooted at a local, and `later` can still
+    /// replace `$o->k`.
+    pub(crate) fn reread_can_differ(&self, e: &Expr, later: Later<'_>) -> bool {
+        if later.is_empty() || self.staged(e.span).is_some() {
+            return false;
+        }
+        let e = e.unparenthesized();
+        self.site_can_free(OperandSite::StoreBase, e, later)
+            || match &e.kind {
+                ExprKind::Index { base, index } => {
+                    self.reread_can_differ(base, later)
+                        || index
+                            .as_deref()
+                            .is_some_and(|key| self.reread_can_differ(key, later))
+                }
+                ExprKind::PropertyAccess { object, .. } => {
+                    self.reread_can_differ(&object.expr(), later)
+                }
+                _ => false,
+            }
+    }
+
     /// The `aliasing` answer [`Self::account_for_arg`] takes for the argument
     /// `e`, lowered to `(v, ty)` and followed by the arguments in `later`.
     ///
