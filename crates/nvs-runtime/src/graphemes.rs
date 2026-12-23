@@ -95,8 +95,20 @@ pub fn count(subject: &str) -> usize {
 /// # Why one seam is not always one correction
 ///
 /// Every UAX #29 rule looks at the pair of code points around a position plus
-/// bounded context inside the cluster it is in — except GB12/GB13, which break
-/// a run of `Regional_Indicator`s into *pairs*, so how that run groups depends
+/// the context before it inside the cluster it is in. Two kinds of seam change
+/// more than the one boundary at the seam.
+///
+/// **The left side can give the right side's first cluster its context.**
+/// GB9c and GB11 join a consonant after a linker, and an emoji after a
+/// zero-width joiner, only where the cluster began with a consonant or an
+/// emoji. So `💻` is one cluster and a joiner followed by `👩` is two, and the
+/// two strings joined are one cluster and not two. A seam that joins therefore
+/// also asks whether the first cluster to its right still ends where it ended
+/// alone, and answers `None` where it does not. Past a boundary no rule reads
+/// what is before it, so that one question covers everything to the right.
+///
+/// **GB12/GB13 break a run of `Regional_Indicator`s into *pairs*,** so how that
+/// run groups depends
 /// on how many of them precede it rather than on any one adjacency. A join
 /// landing inside such a run re-groups the whole of it: `🇩` is one cluster and
 /// `🇩🇪` is one, but `🇩` . `🇩🇪` is **two** — neither the sum nor the sum less
@@ -118,9 +130,18 @@ pub fn seam_joins(text: &str, offset: usize) -> Option<bool> {
     if inside_a_regional_indicator_run(text, offset) {
         return None;
     }
-    let mut cursor = GraphemeCursor::new(offset, text.len(), true);
-    match cursor.is_boundary(text, 0) {
-        Ok(boundary) => Some(!boundary),
+    if is_boundary(text, offset) {
+        return Some(false);
+    }
+    let right = &text[offset..];
+    let first = right.graphemes(true).next().map_or(0, str::len);
+    is_boundary(text, offset + first).then_some(true)
+}
+
+/// Whether a cluster ends at byte `offset` of `text`.
+fn is_boundary(text: &str, offset: usize) -> bool {
+    match GraphemeCursor::new(offset, text.len(), true).is_boundary(text, 0) {
+        Ok(boundary) => boundary,
         // `is_boundary` asks only for context it has not been given, and it has
         // been given all of it. Every other variant belongs to the
         // `next_boundary`/`prev_boundary` half of the cursor's API.
@@ -128,8 +149,8 @@ pub fn seam_joins(text: &str, offset: usize) -> Option<bool> {
     }
 }
 
-/// Whether `offset` falls inside a run of regional indicators — [`seam_joins`]'s
-/// one `None`, and two range checks rather than a walk.
+/// Whether `offset` falls inside a run of regional indicators, which is two
+/// range checks rather than a walk.
 fn inside_a_regional_indicator_run(text: &str, offset: usize) -> bool {
     /// The Regional_Indicator block, U+1F1E6 REGIONAL INDICATOR SYMBOL LETTER
     /// A through U+1F1FF — a contiguous range, so this needs no table.
@@ -210,5 +231,19 @@ mod tests {
         // One side is enough to make it an ordinary seam again.
         assert_eq!(seam_joins("\u{1F1E9}ab", 4), Some(false));
         assert_eq!(seam_joins("ab\u{1F1E9}", 2), Some(false));
+    }
+
+    #[test]
+    fn a_seam_that_merges_more_than_two_clusters_has_no_correction() {
+        // An emoji, and then a joiner with another emoji behind it.
+        assert_eq!(seam_joins("\u{1F4BB}\u{200D}\u{1F469}", 4), None);
+        assert_eq!(seam_joins("\u{1F4BB}\u{301}\u{200D}\u{1F469}a", 4), None);
+        // A consonant, and then a linker with another consonant behind it.
+        assert_eq!(seam_joins("\u{915}\u{94D}\u{937}", 3), None);
+        // The same right sides after a letter merge one cluster only.
+        assert_eq!(seam_joins("a\u{200D}\u{1F469}", 1), Some(true));
+        assert_eq!(seam_joins("a\u{94D}\u{937}", 1), Some(true));
+        // A seam behind the joiner is the one place the two emoji meet.
+        assert_eq!(seam_joins("\u{1F4BB}\u{200D}\u{1F469}", 7), Some(true));
     }
 }

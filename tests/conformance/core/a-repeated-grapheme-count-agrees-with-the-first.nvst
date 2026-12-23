@@ -33,13 +33,16 @@ class Seam {
     }
 }
 
-// A left half, a right half, and a seam. Five of the nine rows join into one
+// A left half, a right half, and a seam. Six of the ten rows join into one
 // cluster across that seam and four do not, which is the whole reason a count
 // is not additive: UAX #29 decides the boundary from both sides of it.
 //
-// The last row is the one that keeps the rule honest — each half is a `\r\n`
+// The `\r\n` row is the one that keeps the rule honest — each half is a `\r\n`
 // that GB3 already holds whole, and joining them puts `\n` before `\r`, which
 // is a boundary rather than another merge.
+//
+// The last row merges three clusters into one. The joiner and the emoji behind
+// it are two clusters alone, and one with an emoji in front of them.
 array<array<string>> $pairs = [
     ["a", "\u{0301}"],                  // base + combining mark
     ["e\u{0301}", "\u{0301}"],          // a cluster that already has one takes a second
@@ -50,6 +53,7 @@ array<array<string>> $pairs = [
     ["", "abc"],                        // an empty half contributes no seam at all
     ["héllo", "!"],
     ["\r\n", "\r\n"],                   // LF before CR: a boundary, not a merge
+    ["\u{1F469}", "\u{200D}\u{1F4BB}"], // emoji + joiner and emoji: GB11 merges all three
 ];
 
 int $total = 0;
@@ -57,9 +61,9 @@ int $leftStable = 0;        // asked three times, and a fresh scan agrees
 int $rightStable = 0;
 int $joinedStable = 0;
 int $leftUnchanged = 0;     // the operand's own count survives being concatenated
-int $withinOne = 0;         // a seam removes one cluster or none, never more
+int $withinOne = 0;         // a seam removes one cluster or none in every row but the last
 int $merged = 0;            // ...and these are the rows where it removed one
-int $joined = 0;            // total clusters over the nine joined subjects
+int $joined = 0;            // total clusters over the ten joined subjects
 int $summed = 0;            // total had the counts simply been added
 
 foreach ($pairs as array<string> $pair) {
@@ -104,14 +108,15 @@ foreach ($pairs as array<string> $pair) {
 echo $total, " ", $leftStable, " ", $rightStable, " ", $joinedStable, "\n";
 
 // Concatenating never disturbs the half's own count, and a seam is worth at
-// most one cluster.
+// most one cluster in nine of the ten rows.
 echo $leftUnchanged, " ", $withinOne, "\n";
 
-// Five seams merge, so the corrected total is five below the additive one.
+// Five seams merge two clusters and one merges three, so the corrected total is
+// seven below the additive one.
 // Without this line every count above would hold for a `length` that had
 // quietly become additive across `.`.
 echo $merged, " ", $joined, " ", $summed, "\n";
 --EXPECT--
-9 9 9 9
-9 9
-5 22 27
+10 10 10 10
+10 9
+5 23 30

@@ -90,14 +90,14 @@
 //! A concatenation does **not** sum the two counts: a cluster can span the
 //! join — a base letter in one buffer and a combining mark in the next — so
 //! [`nvs_str_concat`], [`nvs_str_concat_n`] and [`nvs_str_append`] subtract
-//! one for every seam [`crate::graphemes::joins_at`] answers for, which is
+//! one for every seam [`crate::graphemes::seam_joins`] answers for, which is
 //! bounded by the clusters touching the seam rather than by either length.
 //! They propagate a count **only when every operand already has one**: forcing
 //! an uncached operand would make concatenation O(n) in segmentation, which is
 //! exactly the cost being removed. They also leave it unknown where the seam
-//! *re-groups* what follows it, which a run of regional indicators can do and
-//! nothing else does — [`crate::graphemes::seam_joins`] is the one home for
-//! that case. The result is otherwise left [`COUNT_UNKNOWN`], and the first
+//! *re-groups* what follows it, as in a run of regional indicators or before a
+//! joiner with an emoji behind it — [`crate::graphemes::seam_joins`] is the one
+//! home for those cases. The result is otherwise left [`COUNT_UNKNOWN`], and the first
 //! ask pays the ordinary scan.
 //!
 //! That rule is also what keeps the propagation sound over a `bytes`: the two
@@ -929,7 +929,7 @@ pub(crate) unsafe fn cached_count(ptr: *const StrHeader) -> Option<usize> {
 /// `text` is the **joined** payload and `seams` its cumulative interior byte
 /// offsets, in order — which is what makes the correction exact rather than a
 /// window heuristic, per [`crate::graphemes::seam_joins`], which also owns the
-/// one case answering `None`. A repeated offset is an empty piece and is
+/// cases answering `None`. A repeated offset is an empty piece and is
 /// tested once, not twice: two seams at one byte are one join.
 #[deny(
     clippy::expect_used,
@@ -4276,6 +4276,9 @@ mod tests {
         "\u{1F1E9}\u{1F1EA}",
         "\u{1F468}\u{200D}\u{1F469}",
         "\u{200D}",
+        "\u{200D}\u{1F469}",
+        "\u{915}",
+        "\u{94D}\u{937}",
         "héllo",
     ];
 
