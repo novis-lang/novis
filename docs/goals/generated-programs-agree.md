@@ -22,7 +22,7 @@ stages:
     context: [crates/nvs-cli/tests/compile_cache.rs]
   - id: 5
     title: "three long searches are run, and every failure is fixed"
-    status: open
+    status: done
   - id: 6
     title: "the goal is verified once, and every failure is fixed"
     status: open
@@ -229,13 +229,13 @@ the session builds once they all end.
   - [x] search 1, as two runs of `--seconds 3600 --keep-going`
   - [x] search 2, the same
   - [x] search 3, the same
-- [ ] Each cause is fixed, security holes first. Its program becomes a conformance case beside the ones for
+- [x] Each cause is fixed, security holes first. Its program becomes a conformance case beside the ones for
   that construct, and its input a seed under `fuzz/seeds/programs/`.
-- [ ] Each fixed cause gets one search of the code for the same mistake, by an `Explore` subagent that is
+- [x] Each fixed cause gets one search of the code for the same mistake, by an `Explore` subagent that is
   given the pattern.
 - [x] `docs/rules/testing/a-fuzz-search-gates-nothing.md:1` says what `programs` checks and why it runs by
   hand.
-- [ ] A fix that changes what a program prints has its `website/src/data/changes.json` entry. The goal moves
+- [x] A fix that changes what a program prints has its `website/src/data/changes.json` entry. The goal moves
   no other feature.
 
 ### 6. the goal is verified once, and every failure is fixed
@@ -248,75 +248,51 @@ the session builds once they all end.
 
 ### State
 
-**A slot is no longer lent to a function that can run a `finally` which reaches the slot. The sanitizer has
-not run on this fix, nor on the hold before it.**
+**Stage 5 is done: every failure the three searches found is fixed, and the sanitizer is clean on the last fixes.
+Only the close is left.**
 
-- **Fixed:** a lent Novis callee, a real hole: six of twelve new probes stopped on a freed array.
-  `Summaries::finallys` joins what every abandoned generator's `finally` may do, and each function that may
-  release has it in its summary. `rule:types/a-replaced-value-is-changed-in-place` says how. The cache sees it
-  too: `still_holds` and `assumed` compare it, and `PART_FORMAT` is 8.
-- **Green in the debug build:** the conformance case `a-finally-replaces-the-array-a-function-is-changing`, two new
-  IR tests, the stub tests beside them, clippy, and the twelve `q_y_*.nvs` probes.
-- **No hole:** `write_through_element`. An `inout` argument's cell owns a reference of its own, so no slot
-  program code can reach loses its array in that write. The six `q_z_*.nvs` probes that compile agree. The three
-  `q_z_stat_*` do not compile (`E0439`).
-- **Stopped before they ended:** the sanitizer build, in `nvs-fuzz-checks`, its last crate, and the `Explore`
-  search for the same mistake. Neither gave a result.
-- **The red nightly job, `proofs / macos-aarch64`, needs no more work here.** Run 51297830430 ran on `7d05d59a4c`. Its
-  one failure is `Core\Arr::sort` 03, 380 ms against 250 ms, which `7925f9ec9c` fixes. That commit is not pushed.
+- **Clean under the sanitizer:** the five conformance cases about a `finally`, every probe of the hold and of the
+  callee fix that compiles, 40 drawn programs, both new seeds, and 51 new probes of what the search for the same mistake named.
+- **The search found no new hole.** `InstKind::effects` takes an element write as harmless in the lend window, and
+  that is right: the comment of `Lend::quiet` in `crates/nvs-ir/src/ownership.rs` says why. A check that refuses
+  such a write copies the whole array at each `$o->rows["b"] = $other["a"] = null`, so it is not in the tree.
+- **The generator draws the shape now** (`dropped` in `crates/nvs-fuzz-checks/src/programs/replacers.rs`). The seeds
+  `an-element-write-that-drops-a-generator` and `a-function-that-drops-a-generator-of-its-array` each stop the
+  build from before its fix.
+- **The red nightly job, `proofs / macos-aarch64`, needs no more work here.** Run 51297830430 ran on `7d05d59a4c`.
+  Its one failure is `Core\Arr::sort` 03, which `7925f9ec9c` fixes. That commit is not pushed.
 
 ### Next
 
-- [ ] Stage 5: `.agent-tmp/asan.sh:1`: start the sanitizer build first, in the background, and change no file
-  under `crates/` until it has ended. Then run both new conformance cases and every `q_*.nvs` through it, 20 at a
-  time. Start with `q_y_*`, `q_x_callee*`, `q_x_union*`, `q_x_inout*`, `q_z_*` and `q_plain_*`. Then run the 37
-  seeds the last run did not reach.
-- [ ] Stage 5: `crates/nvs-ir/src/effects.rs:257`: one `Explore` search for the same mistake. Ask for each place that
-  omits the retain of a value read from a slot, each reader of `InstKind::effects` that takes a `Release` as
-  harmless, and each instruction that can release an object in its helper and is not in `may_release`.
-- [ ] Stage 5: `fuzz/seeds/programs/a-conversion-that-throws:1`: beside it, add a seed of an element write that drops
-  a loud generator, and one of a function that changes a lent array and drops one.
-- [ ] Stage 5: `docs/goals/generated-programs-agree.md:232`: tick the stage's last items and set it to `done`.
-- [ ] Stage 5: `.agent-tmp/gen/c/all.ts:1`: once the items above are done, delete `.agent-tmp/gen/`,
-  `.agent-tmp/asan.sh` and the older scratch files beside them.
+- [ ] Stage 6: `website/src/data/changes.json:1`: `bun nv site --check stale` and `review` were red before this
+  goal's last fixes. Do the newcomer review once, over every entry and page they name.
+- [ ] Stage 6: `crates/nvs-ir/src/lower/tests.rs:2462`: build, clippy, then this goal's tests by name: the ones each
+  check in the front matter names, and the conformance cases this goal added. The backlog names what may be red.
+- [ ] Stage 6: `docs/goals/generated-programs-agree.md:241`: `bun nv close --goal generated-programs-agree`, and
+  each red it names fixed. This goal's gate stage is a close and no full gate.
 
 ### Backlog
 
-- `bun nv site --check stale review` was red before and has six more entries in `website/src/data/changes.json` to
-  cover. Do that review once, after the last fix.
 - Not run, and may be red in stage 6: `most_generated_programs_run_to_their_end`,
-  `generated_programs_write_every_construct` and `generated_projects.rs`, because the family changes what every
-  seed draws; a case that counts `get` hook or `onPropertyGet` calls on a receiver or a key; the in-place cases; the
-  `borrowed_stores` matrix; and expected-IR snapshots. Those are of every observed write, compound store, element store and
-  `unset` with a key or receiver read from a property, of every element write that has a hold, and of the forms the earlier fixes changed: `Core` calls,
-  route links, `spawn script`, observed and `lateinit` reads, hooked, chained and guarded writes, `inout`
-  properties, `catch` expressions, `return` with `finally`, `::class`, type tests, conversions and static calls.
-- `wsl.exe` from Git Bash needs `MSYS_NO_PATHCONV=1` before it, or `/mnt/e/...` becomes a Windows path.
+  `generated_programs_write_every_construct` and `generated_projects.rs`, because the replacer family and the new
+  form change what the seeds draw; a case that counts `get` hook or `onPropertyGet` calls on a receiver or a key;
+  the in-place cases; the `borrowed_stores` matrix; and expected-IR snapshots. Those are of every observed write,
+  compound store, element store and `unset` with a key or receiver read from a property, of every element write that
+  has a hold, and of the forms the earlier fixes changed: `Core` calls, route links, `spawn script`, observed and
+  `lateinit` reads, hooked, chained and guarded writes, `inout` properties, `catch` expressions, `return` with
+  `finally`, `::class`, type tests, conversions and static calls.
 - **How to test a hole.** The sanitizer decides, because a use after free often stays invisible elsewhere.
   `bun nv fuzz programs --seconds 60`, started in the background, builds it. Its search does not end by itself, so
-  stop that task once the output says `fuzzing in separate process(s)`. Then `.agent-tmp/asan.sh <file>...` runs it
-  in WSL, with each path as `/mnt/e/...` and LF line ends. It takes about 60 programs in five minutes, so give it
-  20 at a time.
-- `bun .agent-tmp/gen/r/run.ts` runs every `q_*.nvs` on the build before the hold, `.agent-tmp/gen/nvs-nohold.exe`,
-  and on `target/debug/nvs.exe`, eight at a time. `make.ts` and `make2.ts` beside it write them.
-- `.agent-tmp/gen/nvs-nocallee.exe` is the build before the callee fix. `make3.ts` in `.agent-tmp/gen/r/` writes the
-  `q_y_*` probes and `make4.ts` the `q_z_*` ones.
-- `bun .agent-tmp/gen/k/both.ts` runs each program of `.agent-tmp/gen/k/` with `.agent-tmp/gen/nvs-before.exe`, the
-  build before the second fix, and with `target/debug/nvs.exe`, and prints where they differ.
-- `.agent-tmp/gen/calls.ts` and `.agent-tmp/gen/calls2.ts` write the programs of this class. A `Core\Regex` pattern
-  has no delimiters: `"/[0-9]/"` matches nothing, and the callback never runs.
-- `bun .agent-tmp/gen/c/all.ts <names>` runs the older programs with the leak check, and `.agent-tmp/gen/forms.ts`
-  the forms of the new family. Both need `cargo build --example generated --bin nvs`. `forms.ts` and
-  `.agent-tmp/gen/seeds.ts <first> <last> <workers>` read a copy, `.agent-tmp/gen/generated.exe`.
+  stop that task once the output says `fuzzing in separate process(s)`. Then, in WSL, run
+  `NVS_PROGRAM_TEXT=1 /var/tmp/nvs-target-wsl-fuzz/x86_64-unknown-linux-gnu/release/programs <file.nvs>`, with LF
+  line ends. Exit 0 is clean. `cargo run --example generated -- --check <file.nvs>` is the same check without it.
+- A program that passes a variable with a suspended generator as its last use may give two results, and that is no
+  failure (`## Standing decisions`). Make the array inside the function that is tested.
+- `wsl.exe` from Git Bash needs `MSYS_NO_PATHCONV=1` before it, or `/mnt/e/...` becomes a Windows path.
 - Both cancelled Miri jobs of nightly run 51025626100 ran as 18 shards. `db6e557a43` makes them 24, and it
   is not pushed.
-- Read as a hole but clean under the sanitizer as written: a `PropertyGuard` that replaces the receiver
-  (`stmt.rs`, the property arm of `lower_store`, `s2`).
-- `unset($o->rows[k()])` now removes from the object `$o` named before `k()` ran, as an element store writes it.
 - `crates/nvs-types/src/expr/calls.rs:1881`: a `string` passed by name to a method-reference parameter skips the
   refusal a positional one gets. It is a missing diagnostic and no memory error. Read in the code, not run.
-- `.agent-tmp/gen/reduce3.ts <in> <out> re:<regex>` cuts a failing program down. `re:CRASH` is its mode for a
-  crash. A program that names `Core\Task` has no leak check, so remove its tasks first.
 - The 27 `slow-unit-*` files under `/var/tmp/nvs-fuzz-artifacts/programs/` are no failures, and its one `leak-*`
   file is the seed `a-fresh-operand-beside-a-call-that-throws`.
 - `in_place` never passed 3 bytes in the old searches. It has the same fix as `programs`, and no search has run
