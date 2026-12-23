@@ -5188,29 +5188,20 @@ nvs_runtime::nvs_helper! {
 /// each entry keeps its key, and the result keeps the subject's append
 /// counter.
 ///
-/// A sole subject is reordered in O(n) moves and keeps its storage
-/// ([`NvsArray::permute`]). A shared one builds the result in the new order.
+/// The subject is reordered in O(n) moves ([`NvsArray::permute`]). A shared
+/// one is copied in its own order first, and the copy is reordered. Nothing
+/// here polls the request's deadline, so it has to be short, and two passes
+/// that each write in order are shorter than one that reads and appends in
+/// the new order.
+///
+/// **What it spends:** the copy of a shared subject, and beside it the second
+/// table `permute` gathers into while it runs, 16 bytes for each entry of a
+/// list.
 fn apply_permutation(plan: &[usize], renumber: bool, subject: NvsArray) -> Value {
     let mut subject = subject;
-    if subject.is_sole() && subject.permute(plan, renumber) {
-        return Value::array(subject);
-    }
-    let mut slots = Vec::with_capacity(subject.count());
-    let mut at = subject.next_slot(0);
-    while let Some(slot) = at {
-        slots.push(slot);
-        at = subject.next_slot(slot + 1);
-    }
-    let mut out = NvsArray::with_capacity(plan.len());
-    for from in plan {
-        if let Some(slot) = slots.get(*from) {
-            carry_entry(&subject, *slot, &mut out, !renumber);
-        }
-    }
-    if !renumber {
-        out.keep_append_index_of(&subject);
-    }
-    Value::array(out)
+    let ordered = subject.permute(plan, renumber);
+    debug_assert!(ordered, "a check's plan is a permutation of the positions");
+    Value::array(subject)
 }
 
 nvs_runtime::nvs_helper! {
