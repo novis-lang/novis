@@ -291,10 +291,12 @@
 
 use std::alloc::{Layout, alloc, dealloc, handle_alloc_error};
 use std::cell::Cell;
+use std::collections::HashMap;
 use std::fmt;
 use std::ptr::NonNull;
 
 use crate::abi::Fault;
+use crate::array::ArrayHeader;
 use crate::ctx::Ctx;
 use crate::value::{Tag, Value};
 
@@ -4631,13 +4633,14 @@ pub(crate) fn collect(list: &LiveList, room: Option<usize>) -> usize {
 ///
 /// 1. **Snapshot the list and sort it by address**, so the tallies below are
 ///    indexed by a member's position, found by binary search.
-/// 2. **Tally, per member, how many of its references come from another
-///    member's field slot or from an array that member solely owns.** A
-///    member whose count that tally does not
+/// 2. **Tally, per member and per shared array, how many of its references
+///    come from a member's field slot or from an element of an array the walk
+///    reached.** A member or an array whose count that tally does not
 ///    *exactly* account for is reachable from something outside the list — or
 ///    is held in a way this walk does not model, which is the same answer.
-/// 3. **Mark** those members live, and everything reachable from them: an
-///    object a live member points at is live however its own tally reads.
+/// 3. **Mark** those members and arrays live, and everything reachable from
+///    them: an object a live member points at is live however its own tally
+///    reads.
 /// 4. **Every unmarked member gains one reference**, the sweep's own, so that
 ///    walk 5's decrements cannot free a member out from under the walk
 ///    standing on it — and then drops every reference it holds, through
@@ -4648,23 +4651,23 @@ pub(crate) fn collect(list: &LiveList, room: Option<usize>) -> usize {
 ///    reference. Its slots are already null, so each dismantle is the header
 ///    alone — but it is a dismantle, so a member's own teardown runs.
 ///
-/// **A reference held through a uniquely owned array is tallied too.** An
-/// array a member's field slot holds at a reference count of one has that
-/// member as its only owner, so an object in one of its elements is held by
-/// that member exactly as a field slot's reference would be — and the same
-/// reading carries down into a nested array the outer one is the sole owner
-/// of. An array at a higher count is *shared* — with another member, with a
-/// copy-on-write sibling, with a Rust caller — and this walk cannot show with
-/// whom, so its elements are not tallied at all: the objects behind them read
-/// as externally held and are left exactly where they were. That is the only
-/// direction this widening is allowed to move anything, and a
-/// `debug_assertions` assertion pins it, because a tally that came out *above*
-/// an object's reference count would be claiming holds that are not there and
-/// would free something somebody still has.
+/// **A reference held through an array is tallied too.** An array at a count
+/// of one has the slot or the element the walk found it in as its only owner,
+/// so its elements are read there and nothing is recorded for it. An array at
+/// a higher count is *shared*, and gets a tally of its own ([`SharedArray`]).
+/// Its elements are read once, however many owners the walk finds. Where the
+/// tally equals its count, every owner is inside the walk. Where it does not, a
+/// Rust caller, a frame or another context has the array too, so walk 3 starts
+/// from its elements as it starts from a live member.
+///
+/// A tally may only come out at or below the count it is compared with, and a
+/// `debug_assertions` assertion pins that for both. A tally above it would be
+/// claiming holds that are not there and would free something somebody still
+/// has.
 ///
 /// Both walks read the same edges: an object reachable from a *live* member
-/// only through that member's array is marked live by walk 3, or widening the
-/// tally would have turned a survivor into garbage rather than the reverse.
+/// only through that member's array is marked live by walk 3, or the tally
+/// would have turned a survivor into garbage.
 ///
 /// **At teardown no user code runs**, which is what makes the order within a
 /// dead cycle unobservable there: a suspended generator's
@@ -4683,7 +4686,10 @@ pub(crate) fn collect(list: &LiveList, room: Option<usize>) -> usize {
 /// alternative was a `FATAL`. A request inside its ceiling pays nothing, per
 /// `rule:programs/memory-priority`. A `HashMap` from address to position cost
 /// about twice the bytes per object, and at a million live objects that put a
-/// 64 MiB request at 1.78 times its ceiling. `room` is [`collect`]'s.
+/// 64 MiB request at 1.78 times its ceiling. Each shared array that may name an
+/// object costs up to [`SCRATCH_PER_SHARED_ARRAY`] bytes more. `room` is
+/// [`collect`]'s, and it bounds both: an array past it gets no tally and its
+/// elements are not read, so what they name counts as held from outside.
 fn reclaim(list: &LiveList, room: Option<usize>) -> usize {
     if list.walking.replace(true) {
         // Reached from inside walk 5's own dismantling — see
@@ -4696,9 +4702,13 @@ fn reclaim(list: &LiveList, room: Option<usize>) -> usize {
     if len == 0 {
         return 0;
     }
-    if room.is_some_and(|room| len.saturating_mul(SCRATCH_PER_MEMBER) > room) {
-        return 0;
-    }
+    let most_shared = match room {
+        None => usize::MAX,
+        Some(room) => match room.checked_sub(len.saturating_mul(SCRATCH_PER_MEMBER)) {
+            None => return 0,
+            Some(left) => left / SCRATCH_PER_SHARED_ARRAY,
+        },
+    };
     let mut members = list.members(len);
     #[cfg(debug_assertions)]
     for &member in &members {
@@ -4721,47 +4731,107 @@ fn reclaim(list: &LiveList, room: Option<usize>) -> usize {
     let seat = |target: *mut ObjHeader| members.binary_search(&target).ok();
 
     let mut held = vec![0_usize; members.len()];
-    for &member in &members {
-        for target in member_targets(member) {
+    let mut shared: HashMap<*mut ArrayHeader, SharedArray> = HashMap::new();
+    let mut arrays = Vec::new();
+    let mut tally = |value: Value, arrays: &mut Vec<*mut ArrayHeader>| match edge(value) {
+        Some(Edge::Object(target)) => {
             if let Some(at) = seat(target) {
                 held[at] += 1;
             }
         }
+        Some(Edge::Sole(array)) => arrays.push(array),
+        Some(Edge::Shared(array)) => {
+            if let Some(known) = shared.get_mut(&array) {
+                known.held += 1;
+            } else if shared.len() < most_shared {
+                let first = SharedArray {
+                    held: 1,
+                    live: false,
+                };
+                shared.insert(array, first);
+                arrays.push(array);
+            }
+        }
+        None => {}
+    };
+    for &member in &members {
+        each_slot(member, |value| tally(value, &mut arrays));
+        while let Some(array) = arrays.pop() {
+            each_element(array, |value| tally(value, &mut arrays));
+        }
     }
 
-    // The widening's one bound, per this function's docs: every reference the
-    // tally counts is a reference that is really there, so a tally can only
-    // ever come out at or below the count it is compared against. A tally
-    // above it would be double-counting an edge — an array reached from two
-    // members, say — and the member it overshot would read as fully internal
-    // while something outside the list still held it.
+    // The tally's one bound, per this function's docs: every reference it
+    // counts is a reference that is really there, so it can only ever come out
+    // at or below the count it is compared against. A tally above it would be
+    // double-counting an edge, and what it overshot would read as fully
+    // internal while something outside the list still held it.
     #[cfg(debug_assertions)]
-    for (at, &member) in members.iter().enumerate() {
-        assert!(
-            held[at] <= refcount(member),
-            "the walk's tally counted more references to an object than it \
-             has — see `reclaim`'s docs in `crates/nvs-runtime/src/object.rs`"
-        );
+    {
+        for (at, &member) in members.iter().enumerate() {
+            assert!(
+                held[at] <= refcount(member),
+                "the walk's tally counted more references to an object than it \
+                 has — see `reclaim`'s docs in `crates/nvs-runtime/src/object.rs`"
+            );
+        }
+        for (&array, known) in &shared {
+            assert!(
+                known.held <= array_refcount(array),
+                "the walk's tally counted more references to an array than it \
+                 has — see `reclaim`'s docs in `crates/nvs-runtime/src/object.rs`"
+            );
+        }
     }
 
     // A member is marked as it is pushed, so each is pushed at most once and
-    // the stack never outgrows the tally it replaces.
+    // the stack never outgrows the tally it replaces. So is a shared array.
     let mut live: Vec<bool> = (0..members.len())
         .map(|at| refcount(members[at]) != held[at])
         .collect();
     drop(held);
     let mut reachable = Vec::with_capacity(members.len());
     reachable.extend((0..members.len()).filter(|&at| live[at]));
-    while let Some(at) = reachable.pop() {
-        for target in member_targets(members[at]) {
+    for (&array, known) in &mut shared {
+        if array_refcount(array) != known.held {
+            known.live = true;
+            arrays.push(array);
+        }
+    }
+    let mut mark = |value: Value,
+                    reachable: &mut Vec<usize>,
+                    arrays: &mut Vec<*mut ArrayHeader>| match edge(value) {
+        Some(Edge::Object(target)) => {
             if let Some(next) = seat(target)
                 && !std::mem::replace(&mut live[next], true)
             {
                 reachable.push(next);
             }
         }
+        Some(Edge::Sole(array)) => arrays.push(array),
+        // An array with no tally had no room for one. The references its
+        // elements have were not counted, so what they name is marked already.
+        Some(Edge::Shared(array)) => {
+            if let Some(known) = shared.get_mut(&array)
+                && !std::mem::replace(&mut known.live, true)
+            {
+                arrays.push(array);
+            }
+        }
+        None => {}
+    };
+    loop {
+        if let Some(array) = arrays.pop() {
+            each_element(array, |value| mark(value, &mut reachable, &mut arrays));
+        } else if let Some(at) = reachable.pop() {
+            each_slot(members[at], |value| {
+                mark(value, &mut reachable, &mut arrays);
+            });
+        } else {
+            break;
+        }
     }
-    drop(reachable);
+    drop((reachable, arrays, shared));
 
     // Taken in list order, not address order: walk 5 runs Novis code in
     // flight, so the order it dismantles in is observable.
@@ -4825,6 +4895,21 @@ fn reclaim(list: &LiveList, room: Option<usize>) -> usize {
 /// The list of garbage is taken after the tally and the stack are freed, and
 /// is never larger than either.
 const SCRATCH_PER_MEMBER: usize = 2 * size_of::<usize>() + size_of::<bool>();
+
+/// The most [`reclaim`]'s scratch holds per shared array: an entry of its map,
+/// which has two buckets per entry just after it grew and the old half beside
+/// them while it grows, and a place on the stack of arrays to read, which grows
+/// the same way.
+const SCRATCH_PER_SHARED_ARRAY: usize =
+    4 * (size_of::<(*mut ArrayHeader, SharedArray)>() + 1) + 3 * size_of::<usize>();
+
+/// What [`reclaim`] knows of one array that has more than one owner.
+struct SharedArray {
+    /// How many of its owners the walk found.
+    held: usize,
+    /// Whether something outside the walk can reach it.
+    live: bool,
+}
 
 /// Lowers [`LiveList::walking`] however the walk it brackets leaves, so that a
 /// panic out of a dismantle does not leave a context unable to collect again.
@@ -4907,77 +4992,89 @@ fn refcount(ptr: *mut ObjHeader) -> usize {
     }
 }
 
-/// Every object `ptr` holds a reference to: one per field slot that names an
-/// object, plus one per element of an array it is the sole owner of, in slot
-/// order and then in element order.
-///
-/// This is [`sweep`]'s one reader of the object graph, used by both its tally
-/// and its mark walk so that the two agree on what an edge is. Collected
-/// rather than borrowed so that the tally may be written while this is read;
-/// a class's slot count is small, an array's walk is one pass, and this runs
-/// at teardown alone.
-///
-/// **A reference count of one is what makes an array's elements countable**,
-/// and the check is exact rather than conservative in the other direction: the
-/// reference this walk just found *is* that one owner, so nothing else can be
-/// holding the array and no other member's walk can reach it. That also bounds
-/// the descent — a uniquely owned array cannot contain itself, since being its
-/// own element would be a second reference — so the arrays reached from one
-/// object form a tree and the worklist below drains.
-fn member_targets(ptr: *mut ObjHeader) -> Vec<*mut ObjHeader> {
-    /// Files one value under whichever walk can use it: an object is an edge,
-    /// a solely owned array is more edges to go and read, and anything else
-    /// holds no object reference at all.
-    fn file(
-        value: Value,
-        targets: &mut Vec<*mut ObjHeader>,
-        arrays: &mut Vec<*mut crate::array::ArrayHeader>,
-    ) {
-        match value.tag() {
-            Some(Tag::Object) => {
-                if let Some(target) = value.obj_ptr().filter(|target| !target.is_null()) {
-                    targets.push(target);
-                }
-            }
-            Some(Tag::Array) => {
-                #[expect(
-                    unsafe_code,
-                    reason = "the value was read out of a live object's slot or \
-                              a live array's element, so its allocation is live"
-                )]
-                if let Some(array) = value.array_ptr().filter(|array| !array.is_null())
-                    && unsafe { crate::array::NvsArray::refcount_of(array) } == 1
-                {
-                    arrays.push(array);
-                }
-            }
-            _ => {}
-        }
+/// This array's current reference count.
+fn array_refcount(ptr: *mut ArrayHeader) -> usize {
+    #[expect(
+        unsafe_code,
+        reason = "every caller read `ptr` out of a live object's slot or a live \
+                  array's element, and nothing was released since"
+    )]
+    unsafe {
+        crate::array::NvsArray::refcount_of(ptr)
     }
+}
 
-    let mut targets = Vec::new();
-    let mut arrays = Vec::new();
+/// What one value says about who holds what, as [`reclaim`] reads it.
+enum Edge {
+    /// One reference to an object.
+    Object(*mut ObjHeader),
+    /// An array with no owner but the place the value was read from. It cannot
+    /// contain itself, since being its own element would be a second reference.
+    Sole(*mut ArrayHeader),
+    /// One of the several references to an array.
+    Shared(*mut ArrayHeader),
+}
+
+/// The edge `value` is, read out of a live object's slot or a live array's
+/// element. It is the one reader of the graph, so [`reclaim`]'s tally and its
+/// mark walk agree on what an edge is. An array that never had an object or an
+/// array written into it is no edge, and neither is an immortal one, whose
+/// elements are constants.
+fn edge(value: Value) -> Option<Edge> {
+    const HOLDERS: u64 = crate::array::written_bit(Tag::Object as u8)
+        | crate::array::written_bit(Tag::Array as u8)
+        | crate::array::WRITTEN_UNKNOWN;
+    match value.tag()? {
+        Tag::Object => (value.obj_ptr())
+            .filter(|target| !target.is_null())
+            .map(Edge::Object),
+        Tag::Array => {
+            let array = value.array_ptr().filter(|array| !array.is_null())?;
+            let count = array_refcount(array);
+            if count == crate::IMMORTAL_REFCOUNT
+                || borrowed_array(array).written_tags() & HOLDERS == 0
+            {
+                return None;
+            }
+            Some(if count == 1 {
+                Edge::Sole(array)
+            } else {
+                Edge::Shared(array)
+            })
+        }
+        _ => None,
+    }
+}
+
+/// The array at `ptr` with no reference of its own, for a read.
+fn borrowed_array(ptr: *mut ArrayHeader) -> std::mem::ManuallyDrop<crate::array::NvsArray> {
+    #[expect(
+        unsafe_code,
+        reason = "every caller read `ptr` out of a live object's slot or a live \
+                  array's element, and the handle is never dropped, so it \
+                  releases nothing"
+    )]
+    std::mem::ManuallyDrop::new(unsafe { crate::array::NvsArray::from_raw(ptr) })
+}
+
+/// Gives `read` every field slot of the object at `ptr`, borrowed.
+fn each_slot(ptr: *mut ObjHeader, mut read: impl FnMut(Value)) {
     for index in 0..field_count(ptr) {
         #[expect(
             unsafe_code,
             reason = "every caller in this module holds a live reference to \
                       `ptr`, and every slot was initialized by `new`"
         )]
-        let value = unsafe { *field_ptr(ptr, index) };
-        file(value, &mut targets, &mut arrays);
+        read(unsafe { *field_ptr(ptr, index) });
     }
-    while let Some(array) = arrays.pop() {
-        #[expect(
-            unsafe_code,
-            reason = "the array is live — a slot or element this walk read \
-                      holds the one reference to it — and nothing here \
-                      releases a borrowed value"
-        )]
-        for value in unsafe { crate::array::borrowed_values(array) } {
-            file(value, &mut targets, &mut arrays);
-        }
-    }
-    targets
+}
+
+/// Gives `read` every element of the array at `ptr`, borrowed.
+fn each_element(ptr: *mut ArrayHeader, mut read: impl FnMut(Value)) {
+    borrowed_array(ptr).every_value(|value| {
+        read(value);
+        true
+    });
 }
 
 /// Byte offset of the reference count within [`ObjHeader`].
@@ -9727,6 +9824,67 @@ mod tests {
             drop(current);
         }
         assert_eq!(counting_alloc::live_bytes(), before);
+    }
+
+    #[test]
+    fn a_cycle_closed_through_an_array_two_slots_share_is_swept_too() {
+        // Every owner of `ring` is inside the cycle: a slot of each object, and
+        // an element of the array in another slot.
+        let (table, animal, dog, _greets) = hierarchy();
+        drop(Ctx::new(crate::ctx::OutputSink::Sink));
+        let before = counting_alloc::live_bytes();
+        {
+            let mut ctx = Ctx::new(crate::ctx::OutputSink::Sink);
+            let current = crate::ctx::CurrentCtx::install(&mut ctx);
+            #[expect(unsafe_code, reason = "the table outlives the objects")]
+            unsafe {
+                let left = NvsObj::new(table.desc(animal));
+                let right = NvsObj::new(table.desc(dog));
+                let mut ring = NvsArray::new();
+                ring.append(Value::object(left.clone()));
+                ring.append(Value::object(right.clone()));
+                let mut outer = NvsArray::new();
+                outer.append(Value::array(ring.clone()));
+                right.set_field(0, Value::array(outer));
+                right.set_field(1, Value::array(ring.clone()));
+                left.set_field(0, Value::array(ring));
+            }
+            assert_eq!(ctx.live_objects(), 2);
+            drop(current);
+        }
+        assert_eq!(counting_alloc::live_bytes(), before);
+    }
+
+    #[test]
+    fn a_shared_array_somebody_else_holds_keeps_what_it_names() {
+        // The direction that would be a use after free: every owner of the
+        // array but one is inside the cycle, and that one is a Rust caller.
+        let (table, animal, dog, _greets) = hierarchy();
+        let mut ctx = Ctx::new(crate::ctx::OutputSink::Sink);
+        let current = crate::ctx::CurrentCtx::install(&mut ctx);
+        #[expect(unsafe_code, reason = "the table outlives the objects")]
+        let kept = unsafe {
+            let left = NvsObj::new(table.desc(animal));
+            let right = NvsObj::new(table.desc(dog));
+            let mut ring = NvsArray::new();
+            ring.append(Value::object(right.clone()));
+            left.set_field(0, Value::array(ring.clone()));
+            right.set_field(0, Value::object(left.clone()));
+            right.set_field(1, Value::array(ring.clone()));
+            ring
+        };
+        #[expect(unsafe_code, reason = "the context outlives every read of its list")]
+        let list = unsafe { &*crate::ctx::current_live_list() };
+        assert_eq!(super::collect(list, None), 0);
+        assert_eq!(ctx.live_objects(), 2);
+        drop(kept);
+        // With room for the members and for no array, the walk cannot count
+        // the owners of `ring`, and frees nothing.
+        let members_only = Some(2 * super::SCRATCH_PER_MEMBER);
+        assert_eq!(super::collect(list, members_only), 0);
+        assert_eq!(super::collect(list, None), 2);
+        assert_eq!(ctx.live_objects(), 0);
+        drop(current);
     }
 
     #[test]

@@ -191,6 +191,10 @@ struct Model {
     variables: Vec<Held>,
     objects: BTreeMap<usize, Object>,
     next: usize,
+    /// Whether a refused graph copy may have left a cycle of its own copies
+    /// behind. Nothing names them, so only a collection or the teardown frees
+    /// them, and the model has no number for them.
+    strays: bool,
 }
 
 impl Model {
@@ -434,6 +438,7 @@ fn run(draw: &mut Draw<'_>) -> Made {
             variables: vec![Held::Null; VARIABLES],
             objects: BTreeMap::new(),
             next: 0,
+            strays: false,
         },
         ctx,
     };
@@ -483,9 +488,8 @@ fn run(draw: &mut Draw<'_>) -> Made {
 
 /// Makes `home` collect, and gives how many objects that freed.
 ///
-/// Only garbage may be freed. All of it must be, unless an array of a slot has
-/// an object: another owner may share that array, and the collector then keeps
-/// what it names.
+/// Exactly the garbage must be freed, an object behind an array that several
+/// slots share included.
 fn collect(home: &mut Ctx, model: &mut Model, trace: &[&str]) -> usize {
     home.set_memory_limit(1);
     let past = home.memory_breach().is_some();
@@ -505,24 +509,17 @@ fn collect(home: &mut Ctx, model: &mut Model, trace: &[&str]) -> usize {
     // A dead `Keeper`'s hook drops its filed value, which may free more.
     expected.extend(after.settle());
     expected.sort_unstable();
-    let ran = hooks();
-    let in_a_list = model
-        .objects
-        .values()
-        .flat_map(|object| &object.slots)
-        .any(|slot| {
-            let mut names = Vec::new();
-            slot.names(&mut names);
-            matches!(slot, Held::List(_)) && !names.is_empty()
-        });
-    if past && !in_a_list {
-        assert_eq!(ran, expected, "the objects collected after {trace:?}");
+    let mut ran = hooks();
+    if model.strays {
+        // An address the model does not have is a copy a refusal left.
+        let known: BTreeSet<usize> = model.objects.values().filter_map(|o| o.at).collect();
+        ran.retain(|at| known.contains(at));
+        model.strays = !past;
     }
-    for at in &ran {
-        assert!(
-            expected.contains(at),
-            "a living object was collected after {trace:?}"
-        );
+    if past {
+        assert_eq!(ran, expected, "the objects collected after {trace:?}");
+    } else {
+        assert!(ran.is_empty(), "no limit was passed after {trace:?}");
     }
     let before = model.objects.len();
     model
@@ -700,6 +697,7 @@ fn copy_graph(world: &mut World, draw: &mut Draw<'_>) {
             hooks().iter().all(|at| !living.contains(at)),
             "a refused copy freed its source"
         );
+        world.model.strays = true;
         return;
     };
     let copied = Cell(copied_array(copied));

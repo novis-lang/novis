@@ -12,6 +12,16 @@
     {
       "kind": "fixed",
       "security": true,
+      "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:N/VI:N/VA:H/SC:N/SI:N/SA:N",
+      "features": [
+        "lang:classes/objects-are-handles",
+        "lang:expressions/arrays-in-expressions"
+      ],
+      "text": "Objects that contain each other through one array in two properties no longer leak memory, as after `$a->left = [$a]` and `$a->right = $a->left`. Before, a server never freed these objects, so each request that created them used more memory until the process ended."
+    },
+    {
+      "kind": "fixed",
+      "security": true,
       "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:H/VI:H/VA:H/SC:N/SI:N/SA:N",
       "features": [
         "lang:iteration/generators",
