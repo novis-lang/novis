@@ -2495,7 +2495,15 @@ impl NvsArray {
             }
             return Err(fault);
         }
-        self.write_checked_path(inner, last, value);
+        if let Some(replaced) = self.write_checked_path(inner, last, value) {
+            #[expect(
+                unsafe_code,
+                reason = "the table no longer holds this value, and owned its one reference"
+            )]
+            unsafe {
+                crate::release::release_value(replaced);
+            }
+        }
         Ok(())
     }
 
@@ -2537,8 +2545,16 @@ impl NvsArray {
         }
     }
 
-    /// The write [`Self::check_write_through`] has already approved.
-    fn write_checked_path(&mut self, inner: &[PathKey<'_>], last: PathKey<'_>, value: Value) {
+    /// The write [`Self::check_write_through`] has already approved. Gives
+    /// back the value it replaced, so it is released once no level's table is
+    /// borrowed: a release can run a generator's `finally`, which may read or
+    /// write any of these arrays.
+    fn write_checked_path(
+        &mut self,
+        inner: &[PathKey<'_>],
+        last: PathKey<'_>,
+        value: Value,
+    ) -> Option<Value> {
         self.make_unique();
         let mut table = self.header().table_mut();
         let stored = match inner.split_first() {
@@ -2553,27 +2569,21 @@ impl NvsArray {
                                   handle takes it over until it is stored back below"
                     )]
                     let mut row = unsafe { Self::from_raw(ptr) };
-                    row.write_checked_path(rest, last, value);
+                    let replaced = row.write_checked_path(rest, last, value);
                     *slot = Value::from_array_ptr(row.into_raw());
-                    return;
+                    return replaced;
                 }
+                // A new row has no entry to replace.
                 let mut row = Self::new();
-                row.write_checked_path(rest, last, value);
+                let _none = row.write_checked_path(rest, last, value);
                 table.store(*step, Value::array(row))
             }
         };
-        drop(table);
         // The check ruled out a refused append, and a displaced value is the
         // table's reference to an entry this write replaced.
-        let (Ok(Some(released)) | Err(released)) = stored else {
-            return;
-        };
-        #[expect(
-            unsafe_code,
-            reason = "the table no longer holds this value, and owned its one reference"
-        )]
-        unsafe {
-            crate::release::release_value(released);
+        match stored {
+            Ok(replaced) => replaced,
+            Err(refused) => Some(refused),
         }
     }
 

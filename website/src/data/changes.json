@@ -3,6 +3,16 @@
     {
       "kind": "fixed",
       "security": true,
+      "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:N/VI:N/VA:H/SC:N/SI:N/SA:N",
+      "features": [
+        "lang:expressions/arrays-in-expressions",
+        "lang:iteration/generators"
+      ],
+      "text": "The `finally` block of a generator can now read a nested array when a write such as `$this->grid[\"x\"][\"a\"] = null` frees the generator. Before, the whole process stopped."
+    },
+    {
+      "kind": "fixed",
+      "security": true,
       "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:H/VI:H/VA:H/SC:N/SI:N/SA:N",
       "features": [
         "lang:expressions/assignment",

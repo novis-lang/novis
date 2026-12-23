@@ -1,0 +1,49 @@
+--TEST--
+A write to an element of a nested array that drops a generator runs its `finally` once the array has the new value, so the `finally` can read the whole array — `rule:iteration/generators`
+--FILE--
+<?nvs
+class Table {
+    public array<array<?Iterator<int>>> $grid = [];
+    public array<array<array<?Iterator<int>>>> $deep = [];
+
+    public function numbers(): Iterator<int> {
+        try {
+            yield 1;
+            yield 2;
+        } finally {
+            int $set = 0;
+            foreach ($this->grid as var $row) {
+                foreach ($row as var $cell) {
+                    if ($cell != null) {
+                        $set++;
+                    }
+                }
+            }
+            echo "finally: ", Core\Arr::count($this->grid), " rows, ", $set, " set\n";
+        }
+    }
+
+    public function begin(): Iterator<int> {
+        Iterator<int> $g = $this->numbers();
+        $g->advance();
+        return $g;
+    }
+
+    public function fill(): void {
+        $this->grid["x"]["a"] = $this->begin();
+        $this->grid["x"]["b"] = null;
+        $this->deep["p"]["q"]["r"] = $this->begin();
+    }
+}
+
+Table $t = new Table();
+$t->fill();
+$t->grid["x"]["a"] = null;
+echo Core\Arr::count($t->grid["x"]), "\n";
+$t->deep["p"]["q"]["r"] = null;
+echo Core\Arr::count($t->deep["p"]["q"]), "\n";
+--EXPECT--
+finally: 1 rows, 0 set
+2
+finally: 1 rows, 0 set
+1
