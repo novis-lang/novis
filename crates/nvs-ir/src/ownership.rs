@@ -2062,6 +2062,15 @@ impl Lend<'_> {
     /// Whether `kind` runs no user code, a `finally` its release runs included,
     /// writes no slot on `chain`, and, with `reading`, does not read the lent
     /// slot. `alive` is the object the chain starts at ([`Self::root_object`]).
+    ///
+    /// An element write counts as quiet, although it can release a generator:
+    /// `$o->rows['b'] = $other['a'] = null` has one in its window, and a refusal
+    /// would copy `rows` at each such statement. Before the slot's read the
+    /// `finally` can do no harm, because the target's object is retained and the
+    /// read and the store both use it. After the read, the write is an operand,
+    /// and its value has the element's type. A release of that value, or of an
+    /// array it is put in, is in the window and refuses the lend. A Novis callee
+    /// that takes the value has a release of its own, so its summary refuses it.
     fn quiet(
         &self,
         kind: &InstKind,
