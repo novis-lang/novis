@@ -649,8 +649,14 @@ impl<'a> Lowering<'a> {
                     if matches!(class, nvs_syntax::ast::ClassTarget::StaticTy(_)) {
                         (self.lsb(), Ty::ClassDesc)
                     } else {
-                        let (object, _) = self.lower_expr(&class.expr(), None, env, cur);
-                        self.emit(*cur, Ty::ClassDesc, InstKind::ClassDescOf { object })
+                        // The object is only read, so a fresh one is released
+                        // once its class is known, as under `ClassNameOf`.
+                        let (object, object_ty) = self.lower_expr(&class.expr(), None, env, cur);
+                        let desc = self.emit(*cur, Ty::ClassDesc, InstKind::ClassDescOf { object });
+                        if object_ty.is_refcounted() && !self.sole_operand_borrowed(&class.expr()) {
+                            self.emit_release(*cur, object);
+                        }
+                        desc
                     }
                 }
                 // Only reachable in a compilation that has already aborted:

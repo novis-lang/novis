@@ -1,5 +1,5 @@
 --TEST--
-A new object is freed once when a static method, `::class` or a property with a `get` hook reads it. An observer of a hooked property still has the object after the hook, and an observer that throws leaks nothing. So a hundred rounds of each form stay under a 4M ceiling — `rule:classes/property-observer-pipeline`, `rule:classes/revocable-objects`, `rule:programs/memory-priority`
+A new object is freed once when a static method, `::class` as a `string` or as a `class<T>`, or a property with a `get` hook reads it. An observer of a hooked property still has the object after the hook, and an observer that throws leaks nothing. So a hundred rounds of each form stay under a 4M ceiling — `rule:classes/property-observer-pipeline`, `rule:classes/revocable-objects`, `rule:programs/memory-priority`
 --FILE--
 <?nvs
 // covers: PropertyObserver
@@ -83,18 +83,19 @@ final class Forms {
                 Watched $own = Maker::watched();
                 string $i = $own->hooked;
                 break;
+            case 9: class<Part> $j = Maker::part()::class; break;
             default: break;
         }
     }
 }
 
-for (int $form = 0; $form < 12; $form++) {
+for (int $form = 0; $form < 13; $form++) {
     // The last three forms are 6, 7 and 8 again, with an observer that throws.
-    Watched::$throws = $form > 8;
+    Watched::$throws = $form > 9;
     int $threw = 0;
     for (int $round = 0; $round < 100; $round++) {
         try {
-            Forms::run($form > 8 ? $form - 3 : $form);
+            Forms::run($form > 9 ? $form - 4 : $form);
         } catch (Throwable $e) {
             $threw = $threw + 1;
         }
@@ -115,7 +116,8 @@ memory = "4M"
 6: threw 0
 7: threw 0
 8: threw 0
-9: threw 100
+9: threw 0
 10: threw 100
 11: threw 100
+12: threw 100
 observed 600
