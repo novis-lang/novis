@@ -6,7 +6,7 @@
       "features": [
         "lang:expressions/arrays-in-expressions"
       ],
-      "text": "A write such as `$rows[][\"name\"] = $name` now throws a `LogicError` when `$rows` already uses the largest `int` as a key. There is no next key for the new row. Before, the program continued and the value was lost.",
+      "text": "`$rows[][\"name\"] = $name` adds a new row to `$rows`. This write now throws a `LogicError` when `$rows` already uses the largest `int` as a key, because no next key exists. Before, the program continued and the value was lost.",
       "instead": "To add the row, give it a key that is not in use, as in `$rows[\"last\"][\"name\"] = $name`."
     },
     {
@@ -14,7 +14,7 @@
       "features": [
         "Core\\Str::length"
       ],
-      "text": "`Core\\Str::length` now returns the correct number of characters for a string built with `.` or `.=` from parts that were already measured. Before, the result could be too large when an emoji was followed by a joiner and another emoji."
+      "text": "`Core\\Str::length` now always counts a combined emoji as one character. A combined emoji is several emoji with an invisible character, U+200D, between them. Before, the result could be too large when `.` or `.=` joined two strings in the middle of such an emoji."
     },
     {
       "kind": "fixed",
@@ -24,7 +24,7 @@
         "lang:classes/objects-are-handles",
         "lang:expressions/arrays-in-expressions"
       ],
-      "text": "Objects that contain each other through one array in two properties no longer leak memory, as after `$a->left = [$a]` and `$a->right = $a->left`. Before, a server never freed these objects, so each request that created them used more memory until the process ended."
+      "text": "An object no longer leaks memory when two of its properties have the same array and that array contains the object. An example is `$a->left = [$a]` and then `$a->right = $a->left`. Before, a server never freed such objects, so its memory use grew with each request that created them."
     },
     {
       "kind": "fixed",
@@ -34,7 +34,7 @@
         "lang:iteration/generators",
         "lang:classes/objects-are-handles"
       ],
-      "text": "Novis can now safely delete an unfinished generator or an object while a built-in function runs. Before, the function could then continue with old data of the same request. A memory check found this error, and no program is known to show it."
+      "text": "A built-in function can now safely delete an object or an unfinished generator while it runs. Before, the function could then continue with values from before the deletion. A test tool found this error, and no program is known to be affected."
     },
     {
       "kind": "fixed",
