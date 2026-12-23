@@ -17,6 +17,11 @@ flight is dropped, because one error has one `previous` and the program set it. 
 inside the block catches first, so an error it handles changes nothing. A `finally` that completes
 re-raises the error in flight unchanged.
 
+**A `return` gives the value from before the block.** `try { return $s; } finally { $s = "b"; }` returns
+what `$s` was at the `return`. The frame keeps its own reference to the value while the block runs, so a
+write to `$s` frees nothing the caller gets, and a block that throws releases it. It costs one retain and
+one release, only on a `return` of a variable with a `finally` still to run.
+
 Whether an override was a bug (usually) or intent is the author's call, so the diagnostic names both
 rewrites and picks neither.
 

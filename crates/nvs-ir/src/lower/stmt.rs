@@ -173,7 +173,13 @@ impl<'a> Lowering<'a> {
                 // exempting it would only lose the retain the read below owes,
                 // handing the caller a value with no owner at all. See
                 // `Ty::Ref` and `Lowering::pending_refs`.
-                let except = value.as_ref().and_then(|v| {
+                //
+                // Nor does a local with a `finally` still to run: the body may
+                // write the local, and the function returns the value from
+                // before. So the value takes a reference of its own, which
+                // costs one retain and one release on such a return alone.
+                let finally_pending = self.try_stack.iter().any(|frame| frame.finally.is_some());
+                let except = value.as_ref().filter(|_| !finally_pending).and_then(|v| {
                     if let ExprKind::Variable(span) = &v.kind {
                         let name = strip_sigil(span_text(self.src, *span)).to_owned();
                         match env.get(name.as_str()) {
@@ -199,8 +205,17 @@ impl<'a> Lowering<'a> {
                 };
                 // Every enclosing `finally` runs before the frame is left —
                 // see `run_pending_finallys` for why each exit lowers its own
-                // copy of the body.
+                // copy of the body. The value is this frame's temporary while
+                // they run, so one that throws releases it.
+                let mark = self.temporaries_mark();
+                if let Some(v) = v
+                    && finally_pending
+                    && ret_ty.is_refcounted()
+                {
+                    self.own_temporary(v);
+                }
                 self.run_pending_finallys(cur, env);
+                self.forget_temporaries_since(mark);
                 if !self.is_terminated(*cur) {
                     self.release_all_locals(*cur, env, except.as_deref());
                     self.seal(*cur, Terminator::Return(v));

@@ -1560,6 +1560,15 @@ the root property again and releases the held array, so it writes into the array
 once the guard returns, and an unchanged array is not copied. A covariant check runs no program
 code and needs no hold.
 
+**A read that runs code after it has its value takes a reference of its own.** `onPropertyGet` can replace
+the property it is told about, so an observed read retains the value before the observer runs, and its
+consumer owns it as it owns a call's result. A read of a slot that may have no value yet can run
+`initProperty`, so it is a later operand that runs code. A receiver on the way to a written slot that a
+`get` hook or an observed read gives is read once and held until the write is done.
+
+**The object of an `inout` property is held until the value is written back.** A later argument, the callee
+or an earlier write-back can replace the variable or property it was read from. `$this` needs no hold.
+
 So `$this->a . $this->b` and `$s[0] . f($x)` cost nothing more. Where a form might write a local in a
 way the scan cannot see, the local is judged as shared storage, at one more pair per operand.
 
@@ -1569,7 +1578,8 @@ every normal exit and every landing block already releases. A `Core` member that
 by the same hold, because the caller's hold lasts until the member returns. A join pays one pair per
 borrowed piece before an `object` or union piece. A rendered format pays one pair per borrowed
 argument where a later one can free it. A guarded element store pays one pair on its root and one
-field load. An element read pays one pair when a later operand passes its local on.
+field load. An element read pays one pair when a later operand passes its local on. An observed read of a refcounted
+property pays one pair, and so does each `inout` property whose object is not `$this`.
 
 **Declined:**
 - **Retaining every property read.** It pays the pair on every `$this->x` operand, the most common

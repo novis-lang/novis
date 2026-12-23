@@ -5,6 +5,16 @@
       "security": true,
       "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:H/VI:H/VA:H/SC:N/SI:N/SA:N",
       "features": [
+        "lang:errors/try-catch-finally",
+        "lang:statements/return"
+      ],
+      "text": "A `return` of a variable now gives the value from before the `finally` block, also when the block changes the variable. Before, the program returned freed memory, so it could stop or read unrelated data. A `finally` block that throws an error also no longer leaks the memory of the returned value."
+    },
+    {
+      "kind": "fixed",
+      "security": true,
+      "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:H/VI:H/VA:H/SC:N/SI:N/SA:N",
+      "features": [
         "lang:statements/catch-as-an-expression"
       ],
       "text": "A `catch` expression can now be one argument of a call, as in `f(g(), (h() catch (RuntimeError) => 5))`, or one part of a larger expression. Before, the result of `g()` was freed when `h()` threw an error. The program then read the freed memory, so it could stop or read unrelated data."

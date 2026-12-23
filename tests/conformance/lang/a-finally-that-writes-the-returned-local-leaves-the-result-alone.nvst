@@ -1,0 +1,120 @@
+--TEST--
+A `return` gives the value from before the `finally`, also when the `finally` writes the returned variable or throws. The value is freed once in each form, so a hundred rounds stay under a 4M ceiling — `rule:statements/no-return-leaves-a-finally`, `rule:programs/memory-priority`
+--FILE--
+<?nvs
+final class Maker {
+    public static array<string> $kept = [];
+
+    // A new string of 64 KiB.
+    public static function text(string $of): string {
+        return Core\Str::repeat($of, 65536);
+    }
+
+    public static function fail(): void {
+        throw new LogicError('no');
+    }
+}
+
+final class Forms {
+    public static function replaced(): string {
+        string $s = Maker::text('a');
+        try {
+            return $s;
+        } finally {
+            $s = Maker::text('b');
+            Maker::$kept = [Maker::text('c'), Maker::text('d')];
+        }
+    }
+
+    public static function appended(): string {
+        string $s = Maker::text('a');
+        try {
+            return $s;
+        } finally {
+            $s .= 'b';
+        }
+    }
+
+    public static function row(): array<string> {
+        array<string> $row = [Maker::text('a')];
+        try {
+            return $row;
+        } finally {
+            $row[] = Maker::text('b');
+        }
+    }
+
+    public static function nested(string $s): ?string {
+        try {
+            try {
+                return $s;
+            } finally {
+                $s = Maker::text('b');
+            }
+        } finally {
+            $s = Maker::text('c');
+        }
+    }
+
+    public static function throwsNew(): string {
+        try {
+            return Maker::text('a');
+        } finally {
+            Maker::fail();
+        }
+    }
+
+    public static function throwsLocal(): string {
+        string $s = Maker::text('a');
+        try {
+            return $s;
+        } finally {
+            Maker::fail();
+        }
+    }
+
+    // The `catch` around the inner `finally` gives the result.
+    public static function caught(): string {
+        string $s = Maker::text('a');
+        try {
+            try {
+                return $s;
+            } finally {
+                Maker::fail();
+            }
+        } catch (LogicError $e) {
+            return Maker::text('z');
+        }
+    }
+}
+
+final class Show {
+    public static function first(string $text): string {
+        return Core\Str::slice($text, 0, 1) . ' ' . Core\Str::length($text);
+    }
+}
+
+for (int $round = 0; $round < 100; $round++) {
+    string $replaced = Show::first(Forms::replaced());
+    string $appended = Show::first(Forms::appended());
+    array<string> $row = Forms::row();
+    string $nested = Show::first(Forms::nested(Maker::text('a')) ?? 'none');
+    string $caught = Show::first(Forms::caught());
+    int $threw = 0;
+    try { string $x = Forms::throwsNew(); } catch (LogicError $e) { $threw = $threw + 1; }
+    try { string $y = Forms::throwsLocal(); } catch (LogicError $e) { $threw = $threw + 1; }
+    if ($round == 99) {
+        echo $replaced, "\n", $appended, "\n", Core\Arr::count($row), ' ', Show::first($row[0]), "\n";
+        echo $nested, "\n", $caught, "\n", $threw, "\n";
+    }
+}
+--FILE nvs.toml--
+[limits]
+memory = "4M"
+--EXPECT--
+a 65536
+a 65536
+1 a 65536
+a 65536
+z 65536
+2
