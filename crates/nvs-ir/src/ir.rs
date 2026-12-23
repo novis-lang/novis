@@ -5329,8 +5329,10 @@ impl InstKind {
     /// One exhaustive `match` with no catch-all arm, so a new instruction does
     /// not compile until it states its row. A row that is not sure says more:
     /// a wrong "may" only keeps a copy, and a wrong "may not" corrupts memory.
-    /// Freeing a value runs no user code, because no class has a destructor
-    /// (`rule:classes/no-destructors`).
+    /// A release says nothing here, although the last reference to a suspended
+    /// generator runs its `finally`: `crate::effects::Summaries` adds that for
+    /// each function that may release, and the ownership pass checks the
+    /// releases around a lend itself.
     #[must_use]
     pub fn effects(&self) -> Effects<'_> {
         match self {

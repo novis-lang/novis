@@ -248,38 +248,41 @@ the session builds once they all end.
 
 ### State
 
-**The lent slot no longer frees its array under its own write, but the sanitizer has not run on the fix.** The
-release of an old element can run an abandoned generator's `finally`, and that can replace the slot.
+**A slot is no longer lent to a function that can run a `finally` which reaches the slot. The sanitizer has
+not run on this fix, nor on the hold before it.**
 
-- **Fixed:** `InstKind::ReleaseHold` holds that `finally` back until the slot has its new array.
-  `rule:types/a-replaced-value-is-changed-in-place` says how. The ownership pass places it around a lent element
-  write, and `Lowering::root_ref` around one into a union receiver or an `inout` reference. The union receiver was
-  a hole too. A failing `nvs_array_write_through` or `nvs_array_unset_through` ends the hold, so no landing does.
-- **Fixed:** `Lend::quiet` refuses a lend where a release between the slot's read and its store can run a `finally`.
-- **Green in the debug build:** 47 of the 50 `.agent-tmp/gen/r/q_*.nvs` probes, the new conformance case and two new
-  IR tests. The other three, `q_x_narrowed*`, do not compile (`E0482`), so a narrowed `?array` property has no hole.
-- **Open:** a lent Novis callee. `q_x_callee2` and `q_x_callee3` are its probes. Both pass in the debug build, where
-  a use after free can stay invisible.
+- **Fixed:** a lent Novis callee, a real hole: six of twelve new probes stopped on a freed array.
+  `Summaries::finallys` joins what every abandoned generator's `finally` may do, and each function that may
+  release has it in its summary. `rule:types/a-replaced-value-is-changed-in-place` says how. The cache sees it
+  too: `still_holds` and `assumed` compare it, and `PART_FORMAT` is 8.
+- **Green in the debug build:** the conformance case `a-finally-replaces-the-array-a-function-is-changing`, two new
+  IR tests, the stub tests beside them, clippy, and the twelve `q_y_*.nvs` probes.
+- **No hole:** `write_through_element`. An `inout` argument's cell owns a reference of its own, so no slot
+  program code can reach loses its array in that write. The six `q_z_*.nvs` probes that compile agree. The three
+  `q_z_stat_*` do not compile (`E0439`).
+- **Stopped before they ended:** the sanitizer build, in `nvs-fuzz-checks`, its last crate, and the `Explore`
+  search for the same mistake. Neither gave a result.
 - **The red nightly job, `proofs / macos-aarch64`, needs no more work here.** Run 51297830430 ran on `7d05d59a4c`. Its
   one failure is `Core\Arr::sort` 03, 380 ms against 250 ms, which `7925f9ec9c` fixes. That commit is not pushed.
 
 ### Next
 
-- [ ] Stage 5: `.agent-tmp/asan.sh:1`: build the sanitizer target again, then run the new conformance case and every
-  `q_*.nvs` through it, 20 at a time. The last build was stopped before it ended. Start with `q_x_callee2`,
-  `q_x_callee3`, `q_x_union*`, `q_x_inout*` and `q_plain_*`. Then run the 37 seeds the last run did not reach.
-- [ ] Stage 5: `crates/nvs-ir/src/effects.rs:616`: a lent Novis callee. § *Backlog* has the design.
-- [ ] Stage 5: `crates/nvs-ir/src/lower/control.rs:1572`: `write_through_element` writes the entry of a
-  `foreach (... as inout $v)`. Check that no slot program code can reach names the array during that write. The probe
-  `q_x_loop` covers a local alone.
-- [ ] Stage 5: `fuzz/seeds/programs/a-conversion-that-throws:1`: beside it, add a seed of an element write that drops a loud generator.
+- [ ] Stage 5: `.agent-tmp/asan.sh:1`: start the sanitizer build first, in the background, and change no file
+  under `crates/` until it has ended. Then run both new conformance cases and every `q_*.nvs` through it, 20 at a
+  time. Start with `q_y_*`, `q_x_callee*`, `q_x_union*`, `q_x_inout*`, `q_z_*` and `q_plain_*`. Then run the 37
+  seeds the last run did not reach.
+- [ ] Stage 5: `crates/nvs-ir/src/effects.rs:257`: one `Explore` search for the same mistake. Ask for each place that
+  omits the retain of a value read from a slot, each reader of `InstKind::effects` that takes a `Release` as
+  harmless, and each instruction that can release an object in its helper and is not in `may_release`.
+- [ ] Stage 5: `fuzz/seeds/programs/a-conversion-that-throws:1`: beside it, add a seed of an element write that drops
+  a loud generator, and one of a function that changes a lent array and drops one.
 - [ ] Stage 5: `docs/goals/generated-programs-agree.md:232`: tick the stage's last items and set it to `done`.
 - [ ] Stage 5: `.agent-tmp/gen/c/all.ts:1`: once the items above are done, delete `.agent-tmp/gen/`,
   `.agent-tmp/asan.sh` and the older scratch files beside them.
 
 ### Backlog
 
-- `bun nv site --check stale review` was red before and has five more entries in `website/src/data/changes.json` to
+- `bun nv site --check stale review` was red before and has six more entries in `website/src/data/changes.json` to
   cover. Do that review once, after the last fix.
 - Not run, and may be red in stage 6: `most_generated_programs_run_to_their_end`,
   `generated_programs_write_every_construct` and `generated_projects.rs`, because the family changes what every
@@ -288,13 +291,6 @@ release of an old element can run an abandoned generator's `finally`, and that c
   `unset` with a key or receiver read from a property, of every element write that has a hold, and of the forms the earlier fixes changed: `Core` calls,
   route links, `spawn script`, observed and `lateinit` reads, hooked, chained and guarded writes, `inout`
   properties, `catch` expressions, `return` with `finally`, `::class`, type tests, conversions and static calls.
-- **A design for a lent Novis callee, not built.** A hold does not fit, because the callee may suspend, and a held
-  `finally` would print after the callee's own output. The effect table says that a release runs no program code
-  (`InstKind::effects`), so no summary counts a `finally`. Add one summary with a reserved name, the join of every
-  `gen#unwind` body of the program. `Own::of` names it as a callee of each function with a release, or an element
-  write, that can free an object. The caller's `writes.reaches` test then sees it, and `reads_a_slot`
-  (`ownership/lent.rs`) must read it too. A program with no `finally` in a generator loses no lend. Check that a
-  reuse from the cache lowers a file again when that summary changes. No probe covers this yet: write one first.
 - `wsl.exe` from Git Bash needs `MSYS_NO_PATHCONV=1` before it, or `/mnt/e/...` becomes a Windows path.
 - **How to test a hole.** The sanitizer decides, because a use after free often stays invisible elsewhere.
   `bun nv fuzz programs --seconds 60`, started in the background, builds it. Its search does not end by itself, so
@@ -303,6 +299,8 @@ release of an old element can run an abandoned generator's `finally`, and that c
   20 at a time.
 - `bun .agent-tmp/gen/r/run.ts` runs every `q_*.nvs` on the build before the hold, `.agent-tmp/gen/nvs-nohold.exe`,
   and on `target/debug/nvs.exe`, eight at a time. `make.ts` and `make2.ts` beside it write them.
+- `.agent-tmp/gen/nvs-nocallee.exe` is the build before the callee fix. `make3.ts` in `.agent-tmp/gen/r/` writes the
+  `q_y_*` probes and `make4.ts` the `q_z_*` ones.
 - `bun .agent-tmp/gen/k/both.ts` runs each program of `.agent-tmp/gen/k/` with `.agent-tmp/gen/nvs-before.exe`, the
   build before the second fix, and with `target/debug/nvs.exe`, and prints where they differ.
 - `.agent-tmp/gen/calls.ts` and `.agent-tmp/gen/calls2.ts` write the programs of this class. A `Core\Regex` pattern

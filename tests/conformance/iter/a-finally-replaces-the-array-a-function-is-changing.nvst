@@ -1,0 +1,131 @@
+--TEST--
+A function that changes the array of a property finishes with that array, also when it drops a generator whose `finally` replaces the property, replaces its object or reads it — `rule:iteration/generators`
+--FILE--
+<?nvs
+class Box {
+    public array<?Iterator<int>> $rows = [];
+    public static array<?Iterator<int>> $shared = [];
+    public string $name = "first";
+}
+
+class Owner {
+    public Box $box;
+    public string $action = "";
+    public static ?Iterator<int> $kept = null;
+
+    public function constructor(string $action) {
+        $this->box = new Box();
+        $this->action = $action;
+    }
+
+    public function numbers(): Iterator<int> {
+        try {
+            yield 1;
+            yield 2;
+        } finally {
+            if ($this->action == "property") {
+                $this->box->rows = ["x" => null, "y" => null, "z" => null];
+                Box::$shared = ["x" => null, "y" => null, "z" => null];
+            } elseif ($this->action == "object") {
+                Box $box = new Box();
+                $box->name = "new";
+                $this->box = $box;
+            } else {
+                echo "sees ", Core\Arr::count($this->box->rows), "\n";
+            }
+            echo "finally\n";
+        }
+    }
+
+    public function started(): Iterator<int> {
+        Iterator<int> $g = $this->numbers();
+        $g->advance();
+        return $g;
+    }
+
+    public function rows(): array<?Iterator<int>> {
+        array<?Iterator<int>> $rows = ["b" => null];
+        $rows["a"] = $this->started();
+        return $rows;
+    }
+
+    public static function set(array<?Iterator<int>> $rows): array<?Iterator<int>> {
+        $rows["a"] = null;
+        $rows["c"] = null;
+        return $rows;
+    }
+
+    public static function cut(array<?Iterator<int>> $rows): array<?Iterator<int>> {
+        unset($rows["a"]);
+        $rows["c"] = null;
+        return $rows;
+    }
+
+    public static function forget(array<?Iterator<int>> $rows): array<?Iterator<int>> {
+        Owner::$kept = null;
+        $rows["c"] = null;
+        return $rows;
+    }
+
+    public function show(string $what): void {
+        echo $what, ": ", $this->box->name;
+        foreach ($this->box->rows as string $key => ?Iterator<int> $row) {
+            echo " ", $key;
+        }
+        echo "\n";
+    }
+}
+
+foreach (["property", "object", "read"] as var $action) {
+    echo "-- ", $action, "\n";
+
+    Owner $o = new Owner($action);
+    $o->box->rows = $o->rows();
+    $o->box->rows = Owner::set($o->box->rows);
+    $o->show("set");
+
+    $o = new Owner($action);
+    $o->box->rows = $o->rows();
+    $o->box->rows = Owner::cut($o->box->rows);
+    $o->show("cut");
+
+    $o = new Owner($action);
+    $o->box->rows = ["b" => null];
+    Owner::$kept = $o->started();
+    $o->box->rows = Owner::forget($o->box->rows);
+    $o->show("forget");
+}
+
+echo "-- static\n";
+Owner $last = new Owner("property");
+Box::$shared = $last->rows();
+Box::$shared = Owner::set(Box::$shared);
+echo Core\Arr::count(Box::$shared), "\n";
+--EXPECT--
+-- property
+finally
+set: first x y z
+finally
+cut: first x y z
+finally
+forget: first b c
+-- object
+finally
+set: new
+finally
+cut: new
+finally
+forget: new
+-- read
+sees 3
+finally
+set: first b a c
+sees 2
+finally
+cut: first b c
+sees 1
+finally
+forget: first b c
+-- static
+finally
+3

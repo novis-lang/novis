@@ -91,6 +91,15 @@ store before the write, one load, one store and one branch after it, and four wo
 Declined: no lend where an element may be an object, because `$this->cache[$key] = $object` would then
 copy the array each time.
 
+**A callee that releases may run any `finally` of the program.** No type says which generator a value
+holds. So the summaries have one join of what the `finally` of every abandoned generator may do, and it
+is part of the summary of each function that may release a value. What such a `finally` reads counts as
+written, because a lent slot names a value it does not own. A Novis callee or a callback is then not lent
+a slot that some `finally` writes or reads. A `finally` that may park or runs unknown code may touch any
+slot. **What it spends:** in a program with such a generator, one copy per call that loses its lend, and
+nothing in any other program. Declined: a hold around the call, because the callee may suspend, and its
+own output would come before the `finally`'s.
+
 **Four forms the pass covers beyond a call.**
 
 - A literal that opens with a spread of its own target, `$list = [...$list, $x]`, takes that source as

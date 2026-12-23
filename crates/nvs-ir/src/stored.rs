@@ -79,7 +79,11 @@ codec_struct!(OwnedSlot {
     name
 });
 codec_struct!(Summary { reads, writes });
-codec_struct!(Own { own, callees });
+codec_struct!(Own {
+    own,
+    callees,
+    releases
+});
 
 /// Written as a `Vec<String>` is, so a record's bytes do not depend on how the names are kept.
 impl Codec for Callees {

@@ -2531,6 +2531,34 @@ fn a_release_that_can_run_a_finally_refuses_the_lend() {
     );
 }
 
+/// A callee that releases a value may run the `finally` of any generator the
+/// program abandons. So a slot such a `finally` writes or reads is not lent to
+/// it, and a `finally` that touches another slot refuses nothing.
+#[test]
+fn a_finally_that_reaches_the_slot_refuses_the_lend_to_a_callee() {
+    let lends = |finally: &str| {
+        let src = format!(
+            "<?nvs\nfinal class T {{\n  public array<?Iterator<int>> $rows = [];\n  \
+             public int $n = 0;\n  \
+             public function numbers(): Iterator<int> {{\n    \
+             try {{ yield 1; }} finally {{ {finally} }}\n  }}\n  \
+             public static function clear(array<?Iterator<int>> $r): array<?Iterator<int>> {{\n    \
+             $r['a'] = null;\n    return $r;\n  }}\n  \
+             public function own(): void {{ $this->rows = T::clear($this->rows); }}\n}}\n"
+        );
+        let (program, _, _) = lower_whole_file_with_src(&src);
+        program
+            .functions
+            .iter()
+            .any(|f| f.name.starts_with("T::clear#lent"))
+    };
+    assert!(lends("$this->n = 1;"));
+    assert!(!lends("$this->rows = [];"));
+    assert!(!lends(
+        "if (Core\\Arr::count($this->rows) == 1) { echo 'one'; }"
+    ));
+}
+
 /// A nested write and a `.=` on a `string` element are one helper call that
 /// consumes the root, and a failure leaves the root with the caller. So a
 /// plain property or static property is lent to that call as it is to a
@@ -8204,6 +8232,89 @@ fn a_stub_keeps_every_functions_effect_summary() {
             );
         }
     }
+}
+
+/// A kept file decided its lends against what the `finally` of every generator may do. An edit
+/// of another file that changes that lowers the whole program again, and one that does not links
+/// the kept file from its stubs.
+#[test]
+fn an_edited_finally_lowers_a_kept_file_that_releases_again() {
+    let boxed = concat!(
+        "<?nvs\n",
+        "final class Box {\n",
+        "  public array<?Iterator<int>> $rows = [];\n",
+        "  public int $n = 0;\n",
+        "  public static function clear(array<?Iterator<int>> $r): array<?Iterator<int>> {\n",
+        "    $r['a'] = null;\n",
+        "    return $r;\n",
+        "  }\n",
+        "  public function own(): void { $this->rows = Box::clear($this->rows); }\n",
+        "}\n",
+    );
+    let dir = nvs_repo::scratch("an_edited_finally_lowers_a_kept_file");
+    std::fs::write(dir.join("box.nvs"), boxed).expect("write box.nvs");
+    std::fs::write(
+        dir.join("main.nvs"),
+        "<?nvs\nrequire 'box.nvs';\nrequire 'source.nvs';\n",
+    )
+    .expect("write main.nvs");
+    let with = |finally: &str, kept: Option<&super::Reusable>| {
+        let source = format!(
+            "<?nvs\nfinal class Source {{\n  \
+             public static function numbers(Box $b): Iterator<int> {{\n    \
+             try {{ yield 1; }} finally {{ {finally} }}\n  }}\n}}\n"
+        );
+        std::fs::write(dir.join("source.nvs"), source).expect("write source.nvs");
+        let mut map = SourceMap::new();
+        let mut diags = Diagnostics::new();
+        let entry = map.load(dir.join("main.nvs")).expect("load the entry");
+        let stmts = parse_file(map.file(entry), &mut diags);
+        let (module, loaded, _) = nvs_hir::resolve_program(
+            entry,
+            stmts,
+            &mut map,
+            nvs_hir::CoreRoster::Trusted,
+            &mut diags,
+        );
+        let mut exprs = ExprTypeTable::new();
+        for file in &loaded {
+            for &(span, target) in &file.requires {
+                exprs.record_require_target(span, map.file(target));
+            }
+        }
+        let files: Vec<_> = loaded
+            .iter()
+            .map(|file| nvs_types::ProgramFile {
+                src: map.file(file.id),
+                stmts: &file.stmts,
+            })
+            .collect();
+        let mut checked_types = TypeInterner::new();
+        let enums =
+            nvs_types::check_program(&files, &module, &mut checked_types, &mut exprs, &mut diags);
+        assert!(!diags.has_errors(), "fixture failed to check: {diags:?}");
+        let layouts = nvs_types::layout::build_class_layouts(&files, &module.graph);
+        // A file's key moves with its text.
+        let keys: Vec<[u8; 32]> = files
+            .iter()
+            .map(|file| *blake3::hash(file.src.text().as_bytes()).as_bytes())
+            .collect();
+        super::lower_program_reusing(
+            "<script>",
+            &files,
+            &exprs,
+            &checked_types,
+            &enums,
+            &layouts,
+            Tests::Omit,
+            kept.map(|kept| (&keys[..], kept)),
+        )
+        .map(|(program, lowered)| (program.reusable(&keys, |_| Some([7; 32])), lowered))
+    };
+    let (kept, _) = with("$b->n = 1;", None).expect("a whole lowering always links");
+    let (_, lowered) = with("$b->n = 2;", Some(&kept)).expect("the `finally` writes what it did");
+    assert_eq!(lowered, 1, "only the edited file");
+    assert!(with("$b->rows = [];", Some(&kept)).is_none());
 }
 
 /// A file whose key did not move is linked from its stubs, and the program the link gives has

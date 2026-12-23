@@ -69,7 +69,7 @@ use nvs_types::ty::TypeInterner;
 use rustc_hash::{FxHashMap, FxHashSet};
 
 use super::{FilePart, Tests, in_place_on, link, lower_part, lower_program_as};
-use crate::effects::Summary;
+use crate::effects::{Summary, finallys_of, runs_a_finally};
 use crate::ir::{Function, Linked, Program};
 
 /// Where each source file's functions and synthesized classes are in a linked program, and its
@@ -115,27 +115,41 @@ pub struct Reusable {
     stored: bool,
 }
 
-/// Each stub's effect summary and IR digest, by its function's name.
-type Known<'a> = FxHashMap<&'a str, (&'a Summary, [u8; 32])>;
+/// What a set of stubs says of the functions they are for.
+struct Known<'a> {
+    /// Each stub's effect summary and IR digest, by its function's name.
+    by_name: FxHashMap<&'a str, (&'a Summary, [u8; 32])>,
+    /// What a release may do ([`finallys_of`]).
+    finallys: Summary,
+}
 
 /// The summary and the IR digest of each of `stubs`. A later stub of one name replaces an
 /// earlier one.
 fn known<'a>(stubs: impl IntoIterator<Item = &'a Function>) -> Known<'a> {
-    stubs
+    let by_name: FxHashMap<&'a str, (&'a Summary, [u8; 32])> = stubs
         .into_iter()
         .filter_map(|f| {
             let stub = f.stub.as_ref()?;
             Some((&*f.name, (&stub.linked.summary, stub.ir)))
         })
-        .collect()
+        .collect();
+    let finallys = finallys_of(
+        by_name
+            .iter()
+            .filter(|(name, _)| runs_a_finally(name))
+            .map(|(_, (summary, _))| *summary),
+    );
+    Known { by_name, finallys }
 }
 
 /// The digest of what `part`'s functions assumed of the functions they reach: the summary of
-/// each callee and the IR digest of each function a form read, by name, as `known` gives them.
-/// A name `known` lacks is hashed as missing.
+/// each callee and the IR digest of each function a form read, by name, as `known` gives them,
+/// and what a release may do, where one of them releases. A name `known` lacks is hashed as
+/// missing.
 fn assumed(part: &FilePart, known: &Known<'_>) -> [u8; 32] {
     let mut callees = std::collections::BTreeSet::new();
     let mut read = std::collections::BTreeSet::new();
+    let mut releases = false;
     for stub in part
         .methods
         .iter()
@@ -143,6 +157,7 @@ fn assumed(part: &FilePart, known: &Known<'_>) -> [u8; 32] {
         .filter_map(|f| f.stub.as_ref())
     {
         callees.extend(stub.effects.callees.iter());
+        releases |= stub.effects.releases;
         read.extend(stub.linked.form_reads.iter().map(String::as_str));
     }
     let mut hasher = blake3::Hasher::new();
@@ -152,7 +167,7 @@ fn assumed(part: &FilePart, known: &Known<'_>) -> [u8; 32] {
     };
     for callee in callees {
         name(&mut hasher, callee);
-        match known.get(callee) {
+        match known.by_name.get(callee) {
             Some((summary, _)) => {
                 hasher.update(&[1]);
                 touches(&mut hasher, &summary.reads);
@@ -166,10 +181,15 @@ fn assumed(part: &FilePart, known: &Known<'_>) -> [u8; 32] {
     hasher.update(&[2]);
     for body in read {
         name(&mut hasher, body);
-        match known.get(body) {
+        match known.by_name.get(body) {
             Some((_, ir)) => hasher.update(&[1]).update(ir),
             None => hasher.update(&[0]),
         };
+    }
+    if releases {
+        hasher.update(&[3]);
+        touches(&mut hasher, &known.finallys.reads);
+        touches(&mut hasher, &known.finallys.writes);
     }
     *hasher.finalize().as_bytes()
 }
@@ -285,7 +305,7 @@ impl Program {
 
 /// The version of a lowered part's format. It moves with every change to a type a stub holds,
 /// and with every change to what a part's record holds beside its stubs.
-const PART_FORMAT: u32 = 7;
+const PART_FORMAT: u32 = 8;
 
 codec_struct!(FilePart {
     methods,
@@ -550,9 +570,9 @@ pub fn lower_program_reusing(
 }
 
 /// Whether every stub's record still holds against the functions lowered now: each function of
-/// a lowered file a stub calls has the summary it had in the last link, no stub's forms read a
-/// function of a lowered file, and the callee of no lent body the last link kept, `kept_lent`,
-/// is in one.
+/// a lowered file a stub calls has the summary it had in the last link, a release may do what it
+/// could do there where a stub releases, no stub's forms read a function of a lowered file, and
+/// the callee of no lent body the last link kept, `kept_lent`, is in one.
 pub(crate) fn still_holds(
     functions: &[Function],
     linked: &[Linked],
@@ -578,11 +598,32 @@ pub(crate) fn still_holds(
                 .is_some_and(|summary| linked.get(at).is_some_and(|now| now.summary == *summary))
         })
     };
+    // A stub's record holds the summary of the last link, and `linked` the one of this link.
+    let finallys_now = finallys_of(
+        functions
+            .iter()
+            .zip(linked)
+            .filter(|(f, _)| runs_a_finally(&f.name))
+            .map(|(_, now)| &now.summary),
+    );
+    let finallys_then = finallys_of(
+        functions
+            .iter()
+            .filter(|f| runs_a_finally(&f.name))
+            .filter_map(|f| Some(&f.stub.as_ref()?.linked.summary))
+            .chain(
+                old.iter()
+                    .filter(|(name, _)| runs_a_finally(name))
+                    .map(|(_, summary)| summary),
+            ),
+    );
+    let finallys_hold = finallys_now == finallys_then;
     let stubs_hold = functions
         .iter()
         .filter_map(|f| f.stub.as_ref())
         .all(|stub| {
-            stub.effects.callees.iter().all(summary_holds)
+            (finallys_hold || !stub.effects.releases)
+                && stub.effects.callees.iter().all(summary_holds)
                 && stub
                     .linked
                     .form_reads

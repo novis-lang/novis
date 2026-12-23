@@ -22,6 +22,16 @@
 //! member runs is resolved where the argument is an anonymous function made in
 //! the same function: its body is `Class::invoke` ([`callback`]).
 //!
+//! # A release
+//!
+//! The last reference to a suspended generator runs its `finally`, and no type
+//! says which generator a value holds. So [`Summaries::finallys`] joins what
+//! every such `finally` of the program may do, and a function that may release
+//! a value ([`may_release`]) has it in its summary. What a `finally` reads
+//! counts there as written too: a lent slot names a value it does not own, so
+//! a `finally` may not even read it. A program with no such generator has an
+//! empty join, and loses no lend.
+//!
 //! # The fixed point
 //!
 //! Every summary starts as its function's own instructions. A call with a
@@ -224,10 +234,46 @@ impl Summary {
     }
 }
 
+/// Whether `name` is the body that runs an abandoned generator's `finally`.
+pub(crate) fn runs_a_finally(name: &str) -> bool {
+    name.strip_suffix(crate::lower::generator::GEN_UNWIND_METHOD)
+        .is_some_and(|class| class.ends_with("::"))
+}
+
+/// What a release may do, from the summary of each body [`runs_a_finally`] names.
+pub(crate) fn finallys_of<'s>(bodies: impl IntoIterator<Item = &'s Summary>) -> Summary {
+    let mut all = Summary::default();
+    for body in bodies {
+        all.join(body);
+        all.writes.join(&body.reads);
+    }
+    all
+}
+
+/// Whether `kind` may release a value, itself or in the helper or `Core` member it calls. A
+/// call of a Novis body does not count: that body's own releases do. The type of the value is
+/// not asked, so a release of a `string` counts too: a walk then builds no map of types, and
+/// only a program with a `finally` in a generator can lose a lend by it.
+fn may_release(kind: &InstKind) -> bool {
+    matches!(
+        kind,
+        InstKind::Release { .. }
+            | InstKind::ReleaseHold { .. }
+            | InstKind::ArraySet { .. }
+            | InstKind::ArrayUnset { .. }
+            | InstKind::ArraySpread { .. }
+            | InstKind::HelperCall { .. }
+            | InstKind::CoreCall { .. }
+    )
+}
+
 /// Every function's [`Summary`], by name. Each name is the function's own, so a solve copies
 /// none.
 pub(crate) struct Summaries<'a> {
     by_name: FxHashMap<&'a str, Summary>,
+    /// What a release may do: the join of every abandoned generator's `finally`
+    /// ([`finallys_of`]).
+    finallys: Summary,
     /// Whether [`Self::get`] has run.
     read: Cell<bool>,
 }
@@ -255,8 +301,14 @@ impl<'a> Summaries<'a> {
         }
         let mut summaries = Self {
             by_name,
+            finallys: Summary::default(),
             read: Cell::new(false),
         };
+        let unwinds: Vec<&'a str> = bodies
+            .iter()
+            .map(|&(name, _)| name)
+            .filter(|name| runs_a_finally(name))
+            .collect();
         // Every summary starts empty and only grows, so joining into it in place reaches the
         // same least fixed point a fresh summary per round does, and copies no slot twice.
         loop {
@@ -272,6 +324,15 @@ impl<'a> Summaries<'a> {
                     .by_name
                     .get_mut(name)
                     .expect("every function has a summary") = summary;
+            }
+            if !unwinds.is_empty() {
+                let finallys = finallys_of(
+                    unwinds
+                        .iter()
+                        .filter_map(|name| summaries.by_name.get(name)),
+                );
+                grew |= finallys != summaries.finallys;
+                summaries.finallys = finallys;
             }
             if !grew {
                 return summaries;
@@ -291,6 +352,7 @@ impl<'a> Summaries<'a> {
     pub(crate) fn none() -> Self {
         Self {
             by_name: FxHashMap::default(),
+            finallys: Summary::default(),
             read: Cell::new(false),
         }
     }
@@ -316,6 +378,10 @@ impl<'a> Summaries<'a> {
         let mut summary = Summary::default();
         summary.reads.add(effects.reads);
         summary.writes.add(effects.writes);
+        if may_release(kind) {
+            self.read.set(true);
+            summary.join(&self.finallys);
+        }
         match effects.user_code {
             UserCode::No => {}
             UserCode::Yes => match callee(kind).and_then(|name| self.get(name)) {
@@ -479,8 +545,9 @@ pub(crate) fn may_be_an_object(ty: Option<&Ty>, plain: bool) -> bool {
 /// One function's summary taken apart: what its own instructions read and write, and the name
 /// of each body it calls, whose summary the fixed point joins in.
 ///
-/// A function's summary is `own` joined with each callee's summary, and [`Summary::ANYTHING`]
-/// when a callee is not in the program. That is the same summary [`Summaries::of_inst`] gives
+/// A function's summary is `own` joined with each callee's summary, and with
+/// [`Summaries::finallys`] where it releases. It is [`Summary::ANYTHING`] when a callee is not
+/// in the program. That is the same summary [`Summaries::of_inst`] gives
 /// instruction by instruction. A stub ([`crate::ir::Stub`]) carries the one its function had, so
 /// it takes part in the fixed point with no instruction held.
 ///
@@ -493,6 +560,8 @@ pub(crate) struct Own {
     pub(crate) own: Summary,
     /// The name of each body a call or a callback reaches, each once, in first-use order.
     pub(crate) callees: Callees,
+    /// Whether one of its instructions may release a value ([`may_release`]).
+    pub(crate) releases: bool,
 }
 
 /// The names of a function's callees, each ended by a NUL, in one string of exactly their
@@ -563,6 +632,11 @@ impl Own {
             let parts = Self {
                 own,
                 callees: Callees(Box::from(names.as_str())),
+                releases: f
+                    .blocks
+                    .iter()
+                    .flat_map(|block| &block.insts)
+                    .any(|inst| may_release(&inst.kind)),
             };
             names.clear();
             *scratch.borrow_mut() = names;
@@ -615,6 +689,9 @@ impl Own {
     /// empty, so a function that calls itself reads nothing it does not already have.
     fn grow(&self, summary: &mut Summary, summaries: &Summaries<'_>) -> bool {
         let mut grew = summary.join(&self.own);
+        if self.releases {
+            grew |= summary.join(&summaries.finallys);
+        }
         for name in self.callees.iter() {
             if *summary == Summary::ANYTHING {
                 break;
