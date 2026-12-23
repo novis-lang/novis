@@ -7378,22 +7378,23 @@ none
 
 ### Parameters
 
-A method lists the values it needs as parameters, and the call says which value goes to which.
+A method lists the values it needs as parameters. A value that a call gives for a parameter is an
+argument.
 
 Each parameter has a type and a name. A parameter with a default can be left out by the caller. The
 default can be a value, a class constant, or an enum case. The last parameter can be
 variadic: it collects the remaining arguments into a list. At the call, you can write an argument
-with its parameter's name in front of it, as in `book(day: "Friday")`. Then you can skip the
-defaults you do not need. Arguments without a name come first.
+with its parameter's name in front of it, as in `book(day: "Friday")`. This way you can leave out
+any parameter with a default. Arguments without a name come first.
 
-A parameter written `inout` changes the caller's own variable when the method returns. The call
-writes `inout` in front of that argument too, so you can see the change at the call.
+When a method returns, the caller's variable gets the last value of an `inout` parameter. You also
+write `inout` in front of the argument, so you can see at the call what can change. A method can
+pass its own `inout` parameter to another method in the same way.
 
-**Good to know:** parameter names are part of what a method promises, so a caller may rely on them.
+**Good to know:** a call can use the name of a parameter. If you rename the parameter, a call with the
+old name no longer compiles.
 
-**The examples below** show defaults and a variadic parameter, then named arguments with an enum
-case as a default, then an `inout` stock count. The last one leaves out `inout` at the call, so it
-does not compile.
+**The last example** leaves out `inout` at the call, so it does not compile.
 
 A default must be a constant of the parameter's type: a value written in the code, a class constant,
 an enum case or `null`. A call such as `Core\Math::abs(-1)` is not allowed (`E0451`). Only the last
@@ -14156,7 +14157,7 @@ One `unset` can remove several entries: `unset($a["k"], $a["j"]);`. Removing a k
 the array does nothing. The entries after a removed one keep their keys.
 
 `unset($x)` on a variable does not compile: it is the error `E0234`. `unset($o->p)` on a property
-does not compile either: that is the error `E0413`.
+does not compile either: that is the error `E0413`. On a field of an object shape, it is `E0234`.
 
 `exit("bye")` writes the text to standard output. `exit` is also an expression, so
 `int $n = $value ?? exit(4);` ends the program with status 4 when `$value` is `null`.
@@ -19583,6 +19584,9 @@ Each `?->` covers one step of a chain. In `$box?->inner()->label`, the result of
 `$box?->save();` can call a `void` method as a statement. When `$box` is `null`, nothing runs.
 `isset($box?->count)` is `false` when `$box` is `null`.
 
+`$box?->save(...)`, with three dots, does not call the method. It gives a function that you can call
+later. When `$box` is `null`, the result is `null`.
+
 #### Example 01: reading a value that may be missing
 
 ```nvs
@@ -22896,7 +22900,7 @@ generators reading one report together. Then they show separate cursors and `ret
 block, an error thrown in a generator, and two code examples that do not compile.
 
 A method with `yield` in its body must return `Iterator<T>`. Any other return type is the error
-`E0446`. This is true for `Iterable<T>`, `array<T>` and `void`. `Generator` is not declared, so it is
+`E0446`, for example `Iterable<T>`, `array<T>` or `void`. There is no type `Generator`, so that name is
 the error `E0303`. A method that returns `Iterator<T>` but has no `yield` is an ordinary method. It
 must return a value, or it is the error `E0739`.
 
@@ -22905,7 +22909,7 @@ an anonymous function, is the error `E0445`. This is also true for an anonymous 
 generator.
 
 A static method, an instance method and `iterate()` may each be a generator. An `iterate()` that
-yields gives a new generator for each loop, so the object can be walked many times.
+yields gives a new generator for each loop, so you can use the object in many loops.
 
 `yield` is a statement and has no value. These forms are the error `E0448`:
 
@@ -22930,22 +22934,21 @@ generator.
 A loop over a generator cannot have a key. `foreach (G::g() as string $k => int $v)` is the error
 `E0444`.
 
-`clone G::g()` is the error `E0858`. `clone` of a generator in a variable throws a `LogicError` with
-the message `clone(): a generator is a suspended frame, so it has no meaning on the other side of a
-copy boundary`.
+`clone G::g()` is the error `E0858`. `clone` of a generator in a variable throws a `LogicError`.
 
 A `finally` block around a `yield` runs when the body reaches its end. It also runs when the loop
-stops early with `break`, before the code after the loop. A generator that was advanced and then
-freed runs its `finally` too. This happens when its last variable gets a new value. A generator that
-was never advanced runs nothing.
+stops early with `break`, before the code after the loop. The block also runs when Novis frees a
+generator that has started. Novis frees a generator when its last variable gets a new value. When no
+later line uses the variable, Novis can free the generator before the function ends. A generator that
+never started runs nothing.
 
-A `throw` in the body reaches the `foreach` loop or the `advance()` call that resumed the generator.
+An error thrown in the body is thrown again at the `foreach` loop or the `advance()` call.
 The values yielded before it have already been given to the loop. A `try` and `catch` inside the body
 can catch the error, and the body can then go on yielding.
 
 A generator can read another generator with `foreach`, and a generator can call itself in the same
-way. A generator stored in a `mixed` variable is an `Iterator<T>` for `is`. A `foreach` over the
-`mixed` variable is the error `E0443`.
+way. When a `mixed` variable `$m` has an `Iterator<int>` generator, `$m is Iterator<int>` is `true`. A
+`foreach` over the `mixed` variable is the error `E0443`.
 
 #### Example 01: a method that yields its values
 
