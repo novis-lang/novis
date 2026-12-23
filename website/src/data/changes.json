@@ -7,7 +7,7 @@
       "features": [
         "lang:statements/catch-as-an-expression"
       ],
-      "text": "A `catch` expression can now be one argument of a call, as in `f(g(), (h() catch (RuntimeError) => 5))`, or one part of a larger expression. Before, the result of `g()` was freed when `h()` threw an error. The call then used that memory, so the program could stop or read other data."
+      "text": "A `catch` expression can now be one argument of a call, as in `f(g(), (h() catch (RuntimeError) => 5))`, or one part of a larger expression. Before, the result of `g()` was freed when `h()` threw an error. The program then read the freed memory, so it could stop or read unrelated data."
     },
     {
       "kind": "fixed",
@@ -16,7 +16,7 @@
       "features": [
         "lang:types/parameters"
       ],
-      "text": "A loop now keeps the new value of an `inout` argument when you write named arguments in another order than the parameters. An example is `add(inout rows: $rows, by: 2)`, where `$by` is the first parameter. Before, each round of the loop used the old value after its memory was freed, so the program could stop or read other data."
+      "text": "A loop now keeps the new value of an `inout` argument when the named arguments are in another order than the parameters. An example is `add(inout rows: $rows, by: 2)` when the method declares `$by` first and `$rows` second. Before, each round of the loop read the old value from freed memory, so the program could stop or read unrelated data."
     },
     {
       "kind": "fixed",
@@ -28,7 +28,7 @@
         "lang:classes/lateinit",
         "lang:types/parameters"
       ],
-      "text": "A value you read from a property now stays usable when `onPropertyGet` or `initProperty` replaces a property during the same expression. The object of an `inout` property also stays usable when the called function replaces it. Before, the program used memory that was already freed, and could stop or read other data."
+      "text": "The method `onPropertyGet` of `PropertyObserver` and the method `initProperty` of `LateInit` can now replace a property while an expression still uses its old value. When you pass a property as an `inout` argument, the called method can now also replace the object that has the property. Before, the program used freed memory, and could stop or read unrelated data."
     },
     {
       "kind": "fixed",
@@ -41,7 +41,7 @@
         "lang:classes/revocable-objects",
         "lang:expressions/arrays-in-expressions"
       ],
-      "text": "A write to a property or an array element that throws an error no longer leaks memory. In `$a->b->c += 1`, a `get` hook of `$b` now runs once. Before, a server that ran such code for many requests could use all its memory."
+      "text": "A write to a property or an array element that throws an error no longer leaks memory. Before, a server that ran such code for many requests could use all its memory. Also, `$a->b->c += 1` now runs the `get` hook of `$b` only once."
     },
     {
       "kind": "fixed",
@@ -53,7 +53,7 @@
         "lang:classes/property-hooks",
         "lang:classes/methods-self-static-and-parent"
       ],
-      "text": "A program can now read a property that has a `get` hook from a new object whose class implements `PropertyObserver`. Before, the program used the object after its memory was freed, and usually the whole process stopped. A static method call and `::class` on a new object also no longer leak memory."
+      "text": "A program can now read a property that has a `get` hook from a new object whose class implements `PropertyObserver`. Before, the program used the object after its memory was freed, and usually the whole process stopped. The memory of a new object is now also freed when an expression only reads its `::class` or calls a static method through it."
     },
     {
       "kind": "fixed",
@@ -64,7 +64,7 @@
         "lang:types/property-paths",
         "lang:expressions/arrays-in-expressions"
       ],
-      "text": "A conversion with `as` that throws an error no longer leaks memory. This also applies to a `mixed` array key, and to every conversion of a new string to `class<T>`. Before, a server that converted request data this way for many requests could use all its memory."
+      "text": "A conversion with `as` that throws an error no longer leaks memory. The same is true for a `mixed` array key, and for every conversion of a string to `class<T>`, even without an error. Before, a server that converted request data this way for many requests could use all its memory."
     },
     {
       "kind": "fixed",
@@ -76,14 +76,14 @@
         "lang:expressions/anonymous-objects",
         "lang:expressions/and-the-ternary"
       ],
-      "text": "An error thrown in the middle of an expression no longer leaks memory. This applies to a comparison, an array key, an anonymous object and an empty array before `?:`. Before, a server that ran such code for many requests could use all its memory."
+      "text": "An error thrown in the middle of an expression no longer leaks memory. Examples are an error in one side of a comparison, in an array key or in a property of an anonymous object. Before, a server that ran such code for many requests could use all its memory."
     },
     {
       "kind": "fixed",
       "features": [
         "lang:enums/declaring-an-enum"
       ],
-      "text": "You can now call a method of an enum on a variable that a test narrowed to one case, for example inside `if ($mode == Mode::Write)`. It also works for a type that lists several cases of one enum. Before, the call did not compile."
+      "text": "You can now call a method of an enum on a variable after a test shows which case it has, for example inside `if ($mode == Mode::Write)`. It also works for a type that lists several cases of one enum. Before, the call did not compile."
     },
     {
       "kind": "fixed",
@@ -102,7 +102,7 @@
       "features": [
         "lang:classes/nullable-objects-and"
       ],
-      "text": "`$object?->method(...)` is now `null` when `$object` is `null`, and its type is nullable. Before, the result was a callable without an object, and a call of it stopped the whole process."
+      "text": "`$object?->method(...)`, with three dots, gives a function that you can call later. It is now `null` when `$object` is `null`, so its type is nullable. Before, the result was a function without an object, and a call of it stopped the whole process."
     },
     {
       "kind": "fixed",
@@ -125,7 +125,7 @@
       "features": [
         "lang:expressions/anonymous-functions"
       ],
-      "text": "A method can now use `Core\\Arr::first`, `Core\\Arr::firstKey` or `Core\\Arr::isEmpty` on a `Core\\Arr::filter` result several times in one expression, for example in one array. Before, the compiler could stop with an internal error."
+      "text": "A method can now use `Core\\Arr::first`, `Core\\Arr::firstKey` or `Core\\Arr::isEmpty` on a `Core\\Arr::filter` result several times in one expression. Before, the compiler could stop with an internal error."
     },
     {
       "kind": "fixed",
@@ -134,7 +134,7 @@
       "features": [
         "lang:types/parameters"
       ],
-      "text": "A method can pass its own `inout` parameter to another method as an `inout` argument, and the new value reaches the first caller. Before, the new value was lost, and the program could read or write the wrong memory if only one branch made the call. A nullable variable now also compiles as an `inout` argument after a `null` check."
+      "text": "A method can pass its own `inout` parameter to another method as an `inout` argument, and the new value reaches the first caller. Before, the new value was lost, and in some programs the call read or wrote the wrong memory. A nullable variable now also compiles as an `inout` argument after a `null` check."
     },
     {
       "kind": "fixed",
@@ -151,8 +151,8 @@
         "Core\\Regex::match",
         "directive:regex.backtracking"
       ],
-      "text": "A possessive quantifier such as `a*+` takes all it can and gives nothing back, as in PCRE. Before, `Core\\Regex::match(\"aaa\", \"a*+a\")` found `aaa`, and now it returns `null`. Such a pattern now needs the backtracking engine, so it does not compile when `[regex] backtracking` is `deny`.",
-      "instead": "Write `(?:a*)+`, or `a*` alone, if the pattern may give characters back."
+      "text": "A possessive quantifier such as `a*+` now matches as many characters as possible and never tries a shorter match, as in PHP. Before, `Core\\Regex::match(\"aaa\", \"a*+a\")` found `aaa`, and now it returns `null`. Such a pattern now needs the backtracking engine, so it does not compile when `[regex] backtracking` is `deny`.",
+      "instead": "Write `(?:a*)+`, or `a*` alone, if a shorter match is allowed too."
     }
   ],
   "unseen": {

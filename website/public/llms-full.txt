@@ -38203,7 +38203,7 @@ A `Core\Regex` pattern is a plain string — no `/…/` delimiters and no traili
 flags are options to `Core\Regex::compile`, which answers a `Core\Regex\Pattern` every other
 member also takes in place of the string. A single-quoted string is the cheap spelling — `'\d+'`
 has no escapes to double, where `"\\d+"` does. A pattern runs on a linear-time engine; one that needs
-a lookaround or a backreference runs on a backtracking engine under a step budget, and exhausting
+a lookaround, a backreference or a possessive quantifier (`a*+`) runs on a backtracking engine under a step budget, and exhausting
 that budget throws rather than answering `false`. A pattern neither engine can compile throws too.
 `match` answers `?Core\Regex\Match` — `null` when nothing matched — and `matchAll` a list of them;
 in `replace`'s template `$1` and `${name}` are group references and `$$` a plain `$`, while
@@ -68824,13 +68824,13 @@ with no setting in it gives the warning `W1024`, and Novis ignores the block.
 | `[file_transfer.<name>.pool]` | `max`, `idle`, `lifetime`, `acquire`: the limits for the connections that Novis keeps open between requests, as in `[mail.<name>.pool]`. `pool = false` opens a new connection for every `open` |
 | `[ldap.<name>]` | a directory that `Core\Ldap::connect` opens: `url` (one URL or a list), `base`, `user`, `password`, `password_file`, `tls` (`"required"`, the default, or `"none"`), `timeout` and `pool` |
 | `[log]` | `handler`, `handler_reserve_memory`, `handler_reserve_time`, `target`, `max_size`, `keep`, `format`, `level`, `access`, `client_ip` |
-| `[regex]` | `backtracking`: `"allow"` (the default), `"warn"` or `"deny"`. It sets what happens to a pattern with lookaround or a backreference. Under `"warn"`, such a `Core\Regex::compile` literal compiles with a warning. Under `"deny"`, such a literal does not compile. A pattern built at run time throws a `RuntimeError`. A program cannot change this setting |
+| `[regex]` | `backtracking`: `"allow"` (the default), `"warn"` or `"deny"`. It sets what happens to a pattern with lookaround, a backreference or a possessive quantifier. With `"warn"`, such a pattern written directly in `Core\Regex::compile` gives a warning. With `"deny"`, it does not compile, and a pattern built while the program runs throws a `RuntimeError`. A program cannot change this setting |
 | `[http]` | `[http.errors] detail`; `[http.headers]`; `[http.cors]`; `[http.cookies]`; `[http.client]` |
 | `[tls.client]` | `roots`, `min_version`: the certificates every TLS client trusts, and the lowest TLS version. [TLS connection errors](/guides/how-to-use/tls-connections/) says what each failed connection means, and which setting fixes it |
 | `[server]`, `[[server.mount]]` | the web server's listen addresses, timeouts and mounts |
 | `[debug]`, `[metrics]`, `[trace]`, `[opcache]`, `[deferred]` | the settings of each, on their own pages. [`[debug] mode`](/reference/config/debug/#debug-mode) lists the probes that are on, such as `"profile"` and `"coverage"`. `[debug] tls_cert_file` and `tls_key_file` name the certificate of the debug viewer. [TLS connection errors](/guides/how-to-use/tls-connections/) says what the viewer prints when a browser does not trust it. [`[debug.remote]`](/reference/config/debug/#debug-remote) lists the developers who may read a server's debug records, and [`[[debug.server]]`](/reference/config/debug/#debug-server) lists the servers a developer's viewer connects to. [The debug viewer](/tools/debug-viewer/#debug-a-server) shows both |
 | `[[extension]]`, `[[schedule]]` | extension paths; scheduled scripts |
-| `[ext.<name>]` | the settings of one extension. The extension's manifest lists the keys and their types. A key it does not list, or a block no loaded extension uses, stops the server from starting |
+| `[ext.<name>]` | the settings of one extension. The extension's manifest lists the keys and their types. The server does not start when the block has a key that the manifest does not list. It also does not start when no loaded extension uses the block |
 
 A `[mail.<name>]` block has these keys:
 
@@ -68858,7 +68858,7 @@ A `[file_transfer.<name>]` block has these keys:
 - `tls` is for `ftps` only. It is `explicit`, the default, or `implicit`. With `explicit`, the connection starts without encryption and is encrypted before the sign-in.
 - An `ftps` block also takes the TLS keys below this list: `tls_ca_file`, `tls_pin`, `tls_verify_host`, `tls_verify` and `tls_min_version`. An `sftp` or `ftp` block takes no TLS key.
 - For `sftp` only: `key_file` is a private key in the OpenSSH or PKCS#8 format. `key_passphrase` or `key_passphrase_file` unlocks an encrypted key.
-- For `sftp` only: `host_key` is the `SHA256:` fingerprint of the server's host key, or a list of them. `known_hosts_file` is an OpenSSH `known_hosts` file, used instead. An `sftp` block must have one of the two. `nvs config host-key <host>` prints the fingerprints of a server.
+- For `sftp` only: `host_key` is the `SHA256:` fingerprint of the server's host key, or a list of them. `known_hosts_file` is the path of an OpenSSH `known_hosts` file. An `sftp` block must have one of the two. `nvs config host-key <host>` prints the fingerprints of a server.
 - `directory` reads and writes a folder on disk, and no server is used. A block with `directory` has only this key. Any other key, also `pool`, is not valid.
 - `pool` sets the limits for the connections that Novis keeps open between requests, as `[file_transfer.<name>.pool]` in the table above. It is for `sftp`, `ftps` and `ftp` blocks.
 

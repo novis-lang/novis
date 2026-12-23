@@ -189,7 +189,7 @@
     "directive:queue.workers": "bca4169e0fa72376"
   },
   "docs/examples/config/regex-backtracking/about.md": {
-    "directive:regex.backtracking": "6baef0ab4e57f509"
+    "directive:regex.backtracking": "4509b3cbdd3f20ca"
   },
   "docs/examples/config/schedule/about.md": {
     "directive:schedule": "fcd75346d250e817"
@@ -2673,10 +2673,10 @@
     "Core\\Reflect\\PropertyInfo::type": "cd2af3529aa727aa"
   },
   "docs/examples/core/Regex/compile/about.md": {
-    "Core\\Regex::compile": "640859df9796565e"
+    "Core\\Regex::compile": "08cf8c67babc6bd4"
   },
   "docs/examples/core/Regex/match/about.md": {
-    "Core\\Regex::match": "659c76bbc7a34abd"
+    "Core\\Regex::match": "022028f451a8a8f4"
   },
   "docs/examples/core/Regex/matchAll/about.md": {
     "Core\\Regex::matchAll": "9a98a0e545238ada"
@@ -4143,7 +4143,7 @@
     "lang:classes/methods-self-static-and-parent": "c2551918f0848c7c"
   },
   "docs/examples/lang/classes/nullable-objects-and/about.md": {
-    "lang:classes/nullable-objects-and": "3d00be520cdd56ec"
+    "lang:classes/nullable-objects-and": "7dcdab74691bdc80"
   },
   "docs/examples/lang/classes/object-the-top-of-every-class-type/about.md": {
     "lang:classes/object-the-top-of-every-class-type": "649f60b23c1624e9"
@@ -4158,7 +4158,7 @@
     "lang:classes/properties": "77f98a389e344932"
   },
   "docs/examples/lang/classes/property-hooks/about.md": {
-    "lang:classes/property-hooks": "01ba13a2c2d66bca"
+    "lang:classes/property-hooks": "16e9f85ef718ac9b"
   },
   "docs/examples/lang/classes/propertychangeobserver/about.md": {
     "lang:classes/propertychangeobserver": "09631795197a5bc5"
@@ -4221,7 +4221,7 @@
     "lang:enums/an-enum-as-an-array-key": "7a738880959ad155"
   },
   "docs/examples/lang/enums/an-enum-inside-a-class/about.md": {
-    "lang:enums/an-enum-inside-a-class": "5139e4ea9bafa16f"
+    "lang:enums/an-enum-inside-a-class": "1fbcf74102d5eaff"
   },
   "docs/examples/lang/enums/comparing-cases/about.md": {
     "lang:enums/comparing-cases": "ca427f92e1b36f2e"
@@ -4230,7 +4230,7 @@
     "lang:enums/core-enums": "a7e6b3c9d9ca2221"
   },
   "docs/examples/lang/enums/declaring-an-enum/about.md": {
-    "lang:enums/declaring-an-enum": "8e43620e0b6d3211"
+    "lang:enums/declaring-an-enum": "428dbff425cdf28f"
   },
   "docs/examples/lang/enums/from-an-integer-back-to-a-case/about.md": {
     "lang:enums/from-an-integer-back-to-a-case": "772932669c1c14ec"
@@ -4329,7 +4329,7 @@
     "lang:iteration/core-collections-are-iterable": "bbe404794854c585"
   },
   "docs/examples/lang/iteration/generators/about.md": {
-    "lang:iteration/generators": "310a00dc4c17f723"
+    "lang:iteration/generators": "40b2e0bb1ff3e611"
   },
   "docs/examples/lang/iteration/keys-and-values-from-a-map/about.md": {
     "lang:iteration/keys-and-values-from-a-map": "ddac68095c362c47"
@@ -4386,7 +4386,7 @@
     "lang:statements/catch-as-an-expression": "3ccb7ab66922f723"
   },
   "docs/examples/lang/statements/echo-print-unset-exit-yield/about.md": {
-    "lang:statements/echo-print-unset-exit-yield": "8e39491b02b2fb63"
+    "lang:statements/echo-print-unset-exit-yield": "122e7434749b5ff4"
   },
   "docs/examples/lang/statements/expression-statements-blocks-and-declarations/about.md": {
     "lang:statements/expression-statements-blocks-and-declarations": "d9df381d5393cdb1"
@@ -5064,7 +5064,7 @@
     "tools:cli/profiling": "d23d75ada2ab8a34"
   },
   "docs/examples/tools/cli/the-compile-cache/about.md": {
-    "tools:cli/the-compile-cache": "620cf694491e19ba"
+    "tools:cli/the-compile-cache": "7c3ea1a9fa620505"
   },
   "docs/examples/tools/cli/the-debug-viewer/about.md": {
     "tools:cli/the-debug-viewer": "e8d226e2bf1bc53a"
@@ -5100,7 +5100,7 @@
     "tools:config/secrets-from-files": "ba07a5bdf0f7d347"
   },
   "docs/examples/tools/config/the-blocks-the-binary-accepts/about.md": {
-    "tools:config/the-blocks-the-binary-accepts": "175e5c5bac74066e"
+    "tools:config/the-blocks-the-binary-accepts": "1ded7f377fbbf7dd"
   },
   "docs/examples/tools/config/the-file-and-where-it-is-read-from/about.md": {
     "tools:config/the-file-and-where-it-is-read-from": "2838332d8fda1e13"
@@ -5496,10 +5496,10 @@
     "PropertyChangeObserver": "7568461c808996c9"
   },
   "docs/examples/types/PropertyGuard/about.md": {
-    "PropertyGuard": "8e4f5d735e75f672"
+    "PropertyGuard": "fba93849d7d5e86b"
   },
   "docs/examples/types/PropertyObserver/about.md": {
-    "PropertyObserver": "b9853c76f2b66efa"
+    "PropertyObserver": "7e055055fce1bd75"
   },
   "docs/examples/types/Queue-GiveUp/about.md": {
     "Core\\Queue\\GiveUp": "ca3468a53e09cd57"
@@ -8240,10 +8240,10 @@
     "Core\\Reflect\\PropertyInfo::type": "a4df4dff50073149"
   },
   "help:Core\\Regex::compile": {
-    "Core\\Regex::compile": "7f2fe757a210dd73"
+    "Core\\Regex::compile": "000171e909d66ae4"
   },
   "help:Core\\Regex::match": {
-    "Core\\Regex::match": "b88e61e766bf2bdd"
+    "Core\\Regex::match": "75f2708c8ee7b3f2"
   },
   "help:Core\\Regex::matchAll": {
     "Core\\Regex::matchAll": "cce8de013552b998"
@@ -9872,7 +9872,7 @@
     "directive:queue.workers": "e973ad4e33f09d37"
   },
   "help:directive:regex.backtracking": {
-    "directive:regex.backtracking": "6c0dad1787a07eb4"
+    "directive:regex.backtracking": "5754d28ce78e4de2"
   },
   "help:directive:schedule": {
     "directive:schedule": "91c85bc6f100a144"
@@ -10484,10 +10484,10 @@
     "PropertyChangeObserver": "5079c18cd0257e10"
   },
   "help:PropertyGuard": {
-    "PropertyGuard": "03a066850e39f20a"
+    "PropertyGuard": "78593ad79c5e3552"
   },
   "help:PropertyObserver": {
-    "PropertyObserver": "96b72666a6ba9999"
+    "PropertyObserver": "5638dff01c790495"
   },
   "help:RecursionError": {
     "RecursionError": "ae0c181e7809b0b7"
@@ -10607,7 +10607,7 @@
     "tools:cli/profiling": "aad68f5d427f2991"
   },
   "help:tools:cli/the-compile-cache": {
-    "tools:cli/the-compile-cache": "474b97bcbe2cd439"
+    "tools:cli/the-compile-cache": "e6e038b516d54402"
   },
   "help:tools:cli/the-debug-viewer": {
     "tools:cli/the-debug-viewer": "cb4cd4cfc2371f12"
@@ -10834,7 +10834,7 @@
     "lang:classes/methods-self-static-and-parent": "3f8175a89515e365"
   },
   "syntax/classes/objects.mdx": {
-    "lang:classes/nullable-objects-and": "33f2b2b1930580fe",
+    "lang:classes/nullable-objects-and": "456d0d7856835013",
     "lang:classes/object-the-top-of-every-class-type": "31838345f5d25b32",
     "lang:classes/objects-are-handles": "e7dc8c7c96b9f243",
     "lang:classes/what-a-class-cannot-declare": "01e5f31f2f8f17b1",
@@ -10848,13 +10848,13 @@
     "LateInit": "abd3d12df45afda8"
   },
   "syntax/classes/property-hooks.mdx": {
-    "lang:classes/property-hooks": "52d68dd1bee28f39",
+    "lang:classes/property-hooks": "7342e2c8ebe38a4d",
     "lang:classes/propertychangeobserver": "d01db381482f8f69",
     "lang:classes/propertyguard": "93326afd6f234130",
     "lang:classes/propertyobserver": "207092479d9b74e5",
     "PropertyChangeObserver": "921576b7d006d1b0",
-    "PropertyGuard": "4be736db34dc5bef",
-    "PropertyObserver": "8a1a5f9738d8f0d9"
+    "PropertyGuard": "787ddb51ae822636",
+    "PropertyObserver": "29bb5c440c731bdc"
   },
   "syntax/classes/property-names.mdx": {
     "lang:types/property-keys": "3a37f106138a3cc5",
@@ -10911,7 +10911,7 @@
     "Iterator": "b80b1aa216263d07",
     "KeyedIterable": "108b76fc17c8e0a1",
     "KeyedIterator": "2b7e70ee4d9181d0",
-    "lang:iteration/generators": "9a688972d0c6e55f",
+    "lang:iteration/generators": "dc88b3ac25c92f3e",
     "lang:iteration/the-two-interfaces": "647e10035874c6e5",
     "lang:iteration/what-does-not-exist": "67aaa5e6ba19edd2"
   },
@@ -10923,7 +10923,7 @@
     "lang:expressions/match": "f30c7b482de20940"
   },
   "syntax/control-flow/other-statements.mdx": {
-    "lang:statements/echo-print-unset-exit-yield": "996ed4ed6714b5a3",
+    "lang:statements/echo-print-unset-exit-yield": "a2deaff3a34d58a3",
     "lang:statements/statement-forms-that-do-not-parse": "e8de90747c243157"
   },
   "syntax/control-flow/switch.mdx": {
@@ -10985,7 +10985,7 @@
     "lang:types/void-never-self-static": "5f5ba6cea296491a"
   },
   "syntax/functions/parameters.mdx": {
-    "lang:types/parameters": "22a3b96e08820bb3"
+    "lang:types/parameters": "6f6435415f451520"
   },
   "syntax/operators/arithmetic.mdx": {
     "lang:expressions/arithmetic": "3c9d3b430ce3d78b",
@@ -11100,10 +11100,10 @@
     "lang:enums/a-union-of-cases-is-a-narrower-type": "9c37687a05c2f300",
     "lang:enums/an-enum-as-a-type": "ed42b1b65aa03db8",
     "lang:enums/an-enum-as-an-array-key": "7f3a8837ba26c5e4",
-    "lang:enums/an-enum-inside-a-class": "1fc16276688bcd47",
+    "lang:enums/an-enum-inside-a-class": "4a8dbf6c659d49d4",
     "lang:enums/comparing-cases": "a0a08f99c81ee55d",
     "lang:enums/core-enums": "3ff9afa2f2237811",
-    "lang:enums/declaring-an-enum": "8ed2e392822c8b07",
+    "lang:enums/declaring-an-enum": "2056c4f6c5f9a626",
     "lang:enums/from-an-integer-back-to-a-case": "93fa43fd89189064",
     "lang:enums/match-and-switch-over-an-enum": "e35f3d9e718cb46f",
     "lang:enums/what-an-enum-does-not-have": "b6d2cc8af41fa5e0",
@@ -11171,7 +11171,7 @@
     "tools:cli/nvs-code": "b991241fd3d8c1c7",
     "tools:cli/nvs-update-check": "971af16ea694d7c2",
     "tools:cli/one-binary": "0df39375b753ae9c",
-    "tools:cli/the-compile-cache": "46bb6390b139cac9"
+    "tools:cli/the-compile-cache": "65ca046bb641906a"
   },
   "tools/debug-viewer/index.mdx": {
     "tools:cli/nvs-debug": "aed43a51cef2f9d2",

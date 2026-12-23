@@ -7,7 +7,7 @@ A `Core\Regex` pattern is a plain string — no `/…/` delimiters and no traili
 flags are options to `Core\Regex::compile`, which answers a `Core\Regex\Pattern` every other
 member also takes in place of the string. A single-quoted string is the cheap spelling — `'\d+'`
 has no escapes to double, where `"\\d+"` does. A pattern runs on a linear-time engine; one that needs
-a lookaround or a backreference runs on a backtracking engine under a step budget, and exhausting
+a lookaround, a backreference or a possessive quantifier (`a*+`) runs on a backtracking engine under a step budget, and exhausting
 that budget throws rather than answering `false`. A pattern neither engine can compile throws too.
 `match` answers `?Core\Regex\Match` — `null` when nothing matched — and `matchAll` a list of them;
 in `replace`'s template `$1` and `${name}` are group references and `$$` a plain `$`, while

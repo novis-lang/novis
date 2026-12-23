@@ -1,12 +1,16 @@
-A class that implements `PropertyObserver` is told about every read and every write of its own
-properties.
+`PropertyObserver` is an interface. A class implements it to run code after every read and every write
+of its own properties.
 
-You write the two members `onPropertyGet` and `onPropertySet` once, and they are called for every
-property the class declares. Each is handed the property's name and the value that has just settled:
-the value the reader received, or the value that was stored. Both return nothing, so an observer
-reports a change and never changes it. Novis does not recognize the methods `__get` and `__set`.
+The class writes two methods:
 
-**Good to know:** the report always comes second. A property with a `set` block of its own runs that
-block first, so the observer is told what was really stored and not what the caller passed. A class
-that does not implement the interface pays nothing for one. And an observer that writes a property
-of its own class is called again for that write, so its body has to be the thing that stops.
+- `onPropertyGet(string $name, mixed $value): void` runs after a read. `$value` is the value that the
+  read returns.
+- `onPropertySet(string $name, mixed $value): void` runs after a write. `$value` is the value that is
+  stored now. If the property has a `set` hook, the hook runs first.
+
+Both methods return `void`, so they cannot change the value. To check a write before the value is
+stored, implement `PropertyGuard`.
+
+**Good to know:** a write to a property inside `onPropertySet` calls `onPropertySet` again. Test
+`$name` first, so that the calls end. A class that does not implement `PropertyObserver` does no extra
+work on a read or a write.

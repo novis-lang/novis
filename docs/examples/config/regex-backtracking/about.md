@@ -1,11 +1,16 @@
 Decides whether a regular expression may use the backtracking engine. You set it in `nvs.toml` as
 the key `backtracking` in the block `[regex]`.
 
-Most patterns run on a linear engine. Its time grows only with the length of the text. Lookaround
-checks the text before or after a position, such as `(?<=a)`. A backreference matches the same text
-as an earlier group, such as `\1`. A possessive quantifier, such as `a*+`, takes all it can and
-gives nothing back. All three need the backtracking engine. On some input, that engine can take a
-very long time.
+Novis has two engines that run patterns. Most patterns run on the linear engine. Its time grows only
+with the length of the text. The backtracking engine tries one possible match after another. On some
+input, it can take a very long time.
+
+Three kinds of patterns need the backtracking engine:
+
+- Lookaround checks the text before or after a position, such as `(?<=a)`.
+- A backreference matches the same text as an earlier group, such as `\1`.
+- A possessive quantifier, such as `a*+`, matches as many characters as possible. It never tries a
+  shorter match.
 
 There are three values:
 
@@ -18,6 +23,6 @@ while the program runs throws a `RuntimeError` at the call that uses it. All oth
 usual with every value.
 
 A program cannot change this setting. `Core\Config::set('regex.backtracking', 'allow')` does not
-compile. When the name is in a variable, `set` returns `false`.
+compile. When the name of the setting is in a variable, `set` changes nothing and returns `false`.
 
 The example runs a simple pattern, then catches the error from a pattern with lookaround.

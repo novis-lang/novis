@@ -1,5 +1,5 @@
 A method with `yield` in its body must return `Iterator<T>`. Any other return type is the error
-`E0446`. This is true for `Iterable<T>`, `array<T>` and `void`. `Generator` is not declared, so it is
+`E0446`, for example `Iterable<T>`, `array<T>` or `void`. There is no type `Generator`, so that name is
 the error `E0303`. A method that returns `Iterator<T>` but has no `yield` is an ordinary method. It
 must return a value, or it is the error `E0739`.
 
@@ -8,7 +8,7 @@ an anonymous function, is the error `E0445`. This is also true for an anonymous 
 generator.
 
 A static method, an instance method and `iterate()` may each be a generator. An `iterate()` that
-yields gives a new generator for each loop, so the object can be walked many times.
+yields gives a new generator for each loop, so you can use the object in many loops.
 
 `yield` is a statement and has no value. These forms are the error `E0448`:
 
@@ -33,20 +33,18 @@ generator.
 A loop over a generator cannot have a key. `foreach (G::g() as string $k => int $v)` is the error
 `E0444`.
 
-`clone G::g()` is the error `E0858`. `clone` of a generator in a variable throws a `LogicError` with
-the message `clone(): a generator is a suspended frame, so it has no meaning on the other side of a
-copy boundary`.
+`clone G::g()` is the error `E0858`. `clone` of a generator in a variable throws a `LogicError`.
 
 A `finally` block around a `yield` runs when the body reaches its end. It also runs when the loop
-stops early with `break`, before the code after the loop. A generator that was advanced and then
-freed runs its `finally` too. This happens when its last variable gets a new value. A variable that is
-not used again can free its generator before the function ends. A generator that was never advanced
-runs nothing.
+stops early with `break`, before the code after the loop. The block also runs when Novis frees a
+generator that has started. Novis frees a generator when its last variable gets a new value. When no
+later line uses the variable, Novis can free the generator before the function ends. A generator that
+never started runs nothing.
 
-A `throw` in the body reaches the `foreach` loop or the `advance()` call that resumed the generator.
+An error thrown in the body is thrown again at the `foreach` loop or the `advance()` call.
 The values yielded before it have already been given to the loop. A `try` and `catch` inside the body
 can catch the error, and the body can then go on yielding.
 
 A generator can read another generator with `foreach`, and a generator can call itself in the same
-way. A generator stored in a `mixed` variable is an `Iterator<T>` for `is`. A `foreach` over the
-`mixed` variable is the error `E0443`.
+way. When a `mixed` variable `$m` has an `Iterator<int>` generator, `$m is Iterator<int>` is `true`. A
+`foreach` over the `mixed` variable is the error `E0443`.

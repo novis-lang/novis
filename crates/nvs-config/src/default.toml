@@ -384,10 +384,11 @@
 
 [regex]
 # Only `nvs.toml` sets this. A request may not change it.
-# A pattern with lookaround or a backreference needs the backtracking engine.
-# `allow` compiles such a pattern. `warn` compiles a pattern literal with a warning.
-# `deny` stops a pattern literal from compiling, and a pattern built while the program runs throws a
-# `RuntimeError`. The default is the same in `production` and in `development`.
+# A pattern with lookaround, a backreference or a possessive quantifier such as `a*+` needs the
+# backtracking engine.
+# `allow` compiles such a pattern. With `warn`, a pattern written directly in `Core\Regex::compile`
+# gives a warning. With `deny`, it does not compile, and a pattern built while the program runs throws
+# a `RuntimeError`. The default is the same in `production` and in `development`.
 #backtracking = "allow"              # default
 
 
