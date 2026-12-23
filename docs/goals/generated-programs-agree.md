@@ -221,8 +221,8 @@ the session builds once they all end.
 
 - [ ] `bun nv fuzz programs --seconds 7200` runs three times, started in the background. Each failure is cut
   down to its smallest program and grouped by cause before any fix.
-  - [ ] search 1, as two runs of `--seconds 3600 --keep-going`
-  - [ ] search 2, the same
+  - [x] search 1, as two runs of `--seconds 3600 --keep-going`
+  - [x] search 2, the same
   - [ ] search 3, the same
 - [ ] Each cause is fixed, security holes first. Its program becomes a conformance case beside the ones for
   that construct, and its input a seed under `fuzz/seeds/programs/`.
@@ -243,8 +243,8 @@ the session builds once they all end.
 
 ### State
 
-Stage 5 has **no open hole**. Search 1 is half done: its first run of 3600 seconds checked 3,570 inputs and
-found no failure.
+Stage 5 has **no open hole**. Search 1 is done: its two runs of 3600 seconds checked 3,570 and 5,231 inputs
+and found no failure.
 
 - Fixed: a `catch` expression in an argument freed the arguments made before it. `landing_block`
   (`crates/nvs-ir/src/lower/mod.rs`) now releases only what came after the region was entered
@@ -263,7 +263,7 @@ found no failure.
 
 ### Next
 
-- [ ] Stage 5: `tools/nv/cmd/fuzz.ts:1`: run the second half of search 1, then searches 2 and 3, each as two runs
+- [ ] Stage 5: `tools/nv/cmd/fuzz.ts:1`: run searches 2 and 3, each as two runs
   of `bun nv fuzz programs --seconds 3600 --keep-going` in the background, one after another. One run takes about
   65 minutes and half the cores, so two never run at once.
 - [ ] Stage 5: `crates/nvs-fuzz-checks/src/programs/mod.rs:1`: fix each failure found, as the stage's items say, and
