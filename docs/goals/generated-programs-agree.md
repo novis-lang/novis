@@ -235,7 +235,7 @@ the session builds once they all end.
 
 ### 6. the goal is verified once, and every failure is fixed
 
-- [ ] The newcomer review of every changed text, so `bun nv site --check review` is green.
+- [x] The newcomer review of every changed text, so `bun nv site --check review` is green.
 - [ ] Run the check the pack names for this stage. At a full gate it is `looper verify`, and at a close a build and this goal's tests, by name.
 - [ ] Only if it is red: fix every failure it names in one pass, never deleting or loosening a test. Then run it once more, and it is green.
 
@@ -244,8 +244,10 @@ the session builds once they all end.
 ### State
 
 Stage 5 has **no open hole**. Search 1 is done: its two runs of 3600 seconds checked 3,570 and 5,231 inputs
-and found no failure.
+and found no failure. Search 2 is done: 4,801 and 4,932 inputs, and no failure.
 
+- The newcomer review of stage 6 is done. `bun nv site --check stale changes review` is green. A new fix
+  with a change entry makes `website/src/data/changes.json` owe one more review.
 - Fixed: a `catch` expression in an argument freed the arguments made before it. `landing_block`
   (`crates/nvs-ir/src/lower/mod.rs`) now releases only what came after the region was entered
   (`TryFrame::entered`) on the edge into a handler. The case is
@@ -263,7 +265,7 @@ and found no failure.
 
 ### Next
 
-- [ ] Stage 5: `tools/nv/cmd/fuzz.ts:1`: run searches 2 and 3, each as two runs
+- [ ] Stage 5: `tools/nv/cmd/fuzz.ts:1`: run search 3, as two runs
   of `bun nv fuzz programs --seconds 3600 --keep-going` in the background, one after another. One run takes about
   65 minutes and half the cores, so two never run at once.
 - [ ] Stage 5: `crates/nvs-fuzz-checks/src/programs/mod.rs:1`: fix each failure found, as the stage's items say, and
@@ -296,8 +298,6 @@ and found no failure.
   `bun .agent-tmp/gen/reduce.ts <in> <out> re:<regex>` cuts a program down with the copy of `nvs` at
   `.agent-tmp/gen/nvs.exe`, which has to be fresh. Its `diff` mode has not been used. `reduce2.ts` beside it
   is the same over `generated --check`, and `re:leaks \d+ bytes` cut 524 lines to about 70 in 90 seconds.
-- `bun nv site --check stale` names the pages, cards and help of `Core\Regex::compile`, `Core\Regex::match`
-  and `regex.backtracking`. An earlier change moved them, and stage 6 rereads and stamps them, with those of
-  generators, nullable objects and enums that this goal moved.
+
 - Both cancelled Miri jobs of nightly run 51025626100 ran as 18 shards. `db6e557a43` makes them 24, and it
   is not pushed.
