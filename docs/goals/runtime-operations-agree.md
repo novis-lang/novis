@@ -180,4 +180,9 @@ Nothing is built. The anchors were read on 2026-12-19 at `d2fae7dec2`.
 
 ### Backlog
 
-Nothing.
+- `crates/nvs-types/src/expr/calls.rs:1881`: a `string` passed by name to a method-reference parameter skips the
+  refusal a positional one gets. It is a missing diagnostic and no memory error. Read in the code, not run.
+- `in_place` never passed 3 bytes in its old searches. It has the same fix as `programs`, and no search has run
+  since. `bun nv fuzz in_place` runs one.
+- `$this->rows = Core\Arr::append($this->rows, $row)` copies `rows` when `$row` is an array or an object, because
+  the release of the argument list may run a `finally`. `$this->rows[] = $row` does not copy.

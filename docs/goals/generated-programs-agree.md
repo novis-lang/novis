@@ -25,7 +25,7 @@ stages:
     status: done
   - id: 6
     title: "the goal is verified once, and every failure is fixed"
-    status: open
+    status: done
     gate: true
 checks:
   - id: fuzz-build
@@ -241,59 +241,25 @@ the session builds once they all end.
 ### 6. the goal is verified once, and every failure is fixed
 
 - [x] The newcomer review of every changed text, so `bun nv site --check review` is green.
-- [ ] Run the check the pack names for this stage. At a full gate it is `looper verify`, and at a close a build and this goal's tests, by name.
-- [ ] Only if it is red: fix every failure it names in one pass, never deleting or loosening a test. Then run it once more, and it is green.
+- [x] Run the check the pack names for this stage. At a full gate it is `looper verify`, and at a close a build and this goal's tests, by name.
+- [x] Only if it is red: fix every failure it names in one pass, never deleting or loosening a test. Then run it once more, and it is green.
 
 ## Handoff
 
 ### State
 
-**The review is done, and every red the first close named is fixed. Only a second `bun nv close` is left.**
+**The goal is reached. `bun nv close --goal generated-programs-agree` is green.**
 
-- **The first close had four reds:** the rendered reference, two rulebook pages, three `about.md` files over 200
-  words, and the questions of four pages. Each check was run alone after its fix and is green, except the word
-  count, which was counted by hand: 179, 199 and 194 words.
-- **Two lends were lost and are back.** `held_until` and `holds_no_generator` in `crates/nvs-ir/src/ownership.rs`
-  let a write past a `PropertyGuard`, and an `append` of plain values, change the array in place again.
-- **The sanitizer is clean** on the new case `a-finally-replaces-the-guarded-object-whose-array-is-being-written`
-  and on four cases beside it. A one-minute search with the fix found nothing.
-- **Clean under the sanitizer:** the five conformance cases about a `finally`, every probe of the hold and of the
-  callee fix that compiles, 40 drawn programs, both new seeds, and 51 new probes of what the search for the same mistake named.
-- **The search found no new hole.** `InstKind::effects` takes an element write as harmless in the lend window, and
-  that is right: the comment of `Lend::quiet` in `crates/nvs-ir/src/ownership.rs` says why. A check that refuses
-  such a write copies the whole array at each `$o->rows["b"] = $other["a"] = null`, so it is not in the tree.
-- **The generator draws the shape now** (`dropped` in `crates/nvs-fuzz-checks/src/programs/replacers.rs`). The seeds
-  `an-element-write-that-drops-a-generator` and `a-function-that-drops-a-generator-of-its-array` each stop the
-  build from before its fix.
-- **The red nightly job, `proofs / macos-aarch64`, needs no more work here.** Run 51297830430 ran on `7d05d59a4c`.
-  Its one failure is `Core\Arr::sort` 03, which `7925f9ec9c` fixes. That commit is not pushed.
+- **The close before it had two reds:** `website/public/llms-full.txt` was not rendered, and 59 `lang:` figures
+  were stale after the reworded chapters. The file is rendered and the figures are measured again.
+- **No code changed since `676cf93088`,** where the build, clippy and this goal's tests are green.
+- **The red nightly job, `proofs / macos-aarch64`, needs no work.** Run 51297830430 ran on `7d05d59a4c`. Its one
+  failure is `Core\Arr::sort` 03, which `7925f9ec9c` fixes. That commit is not pushed.
 
 ### Next
 
-
-- [ ] Stage 6: `docs/goals/generated-programs-agree.md:241`: `bun nv close --goal generated-programs-agree`, and
-  each red it names fixed. This goal's gate stage is a close and no full gate.
+Nothing. Every stage is done.
 
 ### Backlog
 
-- **Green on `676cf93088`, and no test is expected to go red:** build, clippy, `lower::tests` with its snapshots,
-  `generated_programs`, `generated_projects`, `borrowed_reads`, `in_place`, the 28 conformance cases this goal added,
-  and the conformance folders `in-place`, `iter`, `class` and `soundness`. The other folders wait for the full gate.
-- `$this->rows = Core\Arr::append($this->rows, $row)` copies `rows` when `$row` is an array or an object, because
-  the release of the argument list may run a `finally`. `$this->rows[] = $row` does not copy.
-- **How to test a hole.** The sanitizer decides, because a use after free often stays invisible elsewhere.
-  `bun nv fuzz programs --seconds 60`, started in the background, builds it. Its search does not end by itself, so
-  stop that task once the output says `fuzzing in separate process(s)`. Then, in WSL, run
-  `NVS_PROGRAM_TEXT=1 /var/tmp/nvs-target-wsl-fuzz/x86_64-unknown-linux-gnu/release/programs <file.nvs>`, with LF
-  line ends. Exit 0 is clean. `cargo run --example generated -- --check <file.nvs>` is the same check without it.
-- A program that passes a variable with a suspended generator as its last use may give two results, and that is no
-  failure (`## Standing decisions`). Make the array inside the function that is tested.
-- `wsl.exe` from Git Bash needs `MSYS_NO_PATHCONV=1` before it, or `/mnt/e/...` becomes a Windows path.
-- Both cancelled Miri jobs of nightly run 51025626100 ran as 18 shards. `db6e557a43` makes them 24, and it
-  is not pushed.
-- `crates/nvs-types/src/expr/calls.rs:1881`: a `string` passed by name to a method-reference parameter skips the
-  refusal a positional one gets. It is a missing diagnostic and no memory error. Read in the code, not run.
-- The 27 `slow-unit-*` files under `/var/tmp/nvs-fuzz-artifacts/programs/` are no failures, and its one `leak-*`
-  file is the seed `a-fresh-operand-beside-a-call-that-throws`.
-- `in_place` never passed 3 bytes in the old searches. It has the same fix as `programs`, and no search has run
-  since.
+The open findings are in the backlog of `docs/goals/runtime-operations-agree.md`. No test is expected to go red.
