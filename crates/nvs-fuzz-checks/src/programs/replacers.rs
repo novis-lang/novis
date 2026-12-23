@@ -5,6 +5,8 @@
 //! a callback that replaces the arguments of the `Core` member that calls it,
 //! the callback itself included, and a store whose value replaces its target's
 //! key or the object that holds its array.
+//! A change of a property's array drops a suspended generator, whose `finally`
+//! replaces that property or its object ([`dropped`]).
 //! And `::class` of a new object at a `class<T>` place, which no variable owns.
 //!
 //! The code that replaces is `XReg::swap`, drawn from [`HOLES`]. Each form uses
@@ -50,6 +52,56 @@ final class XHook {
 
 final class XTag implements Stringable {
     public function toString(): string { XReg::swap(); return "t"; }
+}
+
+final class XKeep {
+    public array<?Iterator<int>> $loud = [];
+    public string $name = "first";
+}
+
+final class XOwner {
+    public XKeep $keep;
+
+    public function constructor() { $this->keep = new XKeep(); }
+
+    public function numbers(int $how): Iterator<int> {
+        try { yield 1; yield 2; } finally {
+            if ($how == 0) {
+                $this->keep->loud = ["x" => null, "y" => null, "z" => null];
+            } elseif ($how == 1) {
+                XKeep $new = new XKeep();
+                $new->name = "second";
+                $this->keep = $new;
+            }
+            echo "finally ", Core\Arr::count($this->keep->loud), "\n";
+        }
+    }
+
+    public function fill(int $how): void {
+        Iterator<int> $g = $this->numbers($how);
+        $g->advance();
+        array<?Iterator<int>> $rows = ["b" => null];
+        $rows["a"] = $g;
+        $this->keep->loud = $rows;
+    }
+
+    public static function change(array<?Iterator<int>> $rows): array<?Iterator<int>> {
+        $rows["a"] = null;
+        $rows["c"] = null;
+        return $rows;
+    }
+
+    public static function cut(array<?Iterator<int>> $rows): array<?Iterator<int>> {
+        unset($rows["a"]);
+        $rows["c"] = null;
+        return $rows;
+    }
+
+    public function shown(): string {
+        string $all = $this->keep->name;
+        foreach ($this->keep->loud as string $k => ?Iterator<int> $v) { $all .= $k . ($v == null ? "-" : "+"); }
+        return $all;
+    }
 }
 
 final class XReg {
@@ -175,6 +227,7 @@ impl Family for Replacers {
             7 | 8 => store(program),
             1 | 2 => append(program),
             3 => hooked_write(program),
+            4 if program.draw.pick(3) != 0 => dropped(program),
             4 => {
                 let name = program.fresh("$x");
                 program.line(&format!(
@@ -288,6 +341,25 @@ fn store(program: &mut Program<'_>) {
         "XLeaf {held} = XReg::$leaves[0];\n\
          XReg::$leaves[0]->rows[{key}] {op} {value};\n\
          echo Core\\Json::encode({held}->rows), \"\\n\";"
+    ));
+}
+
+/// A change of a property's array that drops a suspended generator, whose
+/// `finally` replaces the property, replaces its object or only reads it: an
+/// element write, an `unset`, or a function that gets the array and returns it.
+fn dropped(program: &mut Program<'_>) {
+    let owner = program.fresh("$x");
+    let how = program.draw.pick(3);
+    let place = format!("{owner}->keep->loud");
+    let change = match program.draw.pick(4) {
+        0 => format!("{place}[\"a\"] = null;"),
+        1 => format!("unset({place}[\"a\"]);"),
+        2 => format!("{place} = XOwner::change({place});"),
+        _ => format!("{place} = XOwner::cut({place});"),
+    };
+    program.line(&format!(
+        "XOwner {owner} = new XOwner();\n{owner}->fill({how});\n{change}\n\
+         echo {owner}->shown(), \"\\n\";"
     ));
 }
 
