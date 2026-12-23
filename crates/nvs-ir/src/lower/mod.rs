@@ -3995,6 +3995,13 @@ pub(crate) struct ArgSig {
     ///
     /// The asymmetry is only in *parameter* position.
     helper: bool,
+    /// Whether the callee can run program code or suspend while it still reads
+    /// a borrowed argument. The call is then a later operand of each of its
+    /// own arguments and of its receiver (`Later::then_code`), so a shared one
+    /// is held. A transferred argument has a reference of its own and never
+    /// reads this. `nvs_stdlib::registry::PLAIN_MEMBERS` lists the callees for
+    /// which it is `false`.
+    runs_code: bool,
 }
 
 impl ArgSig {
@@ -4008,6 +4015,7 @@ impl ArgSig {
             defaults: call.defaults.clone(),
             arg_slots: call.arg_slots.clone(),
             helper: false,
+            runs_code: true,
         }
     }
 
@@ -4023,6 +4031,7 @@ impl ArgSig {
             defaults: std::iter::repeat_n(None, len).collect(),
             arg_slots: (0..len).map(ArgSlot::Param).collect(),
             helper: false,
+            runs_code: true,
         }
     }
 
@@ -4031,6 +4040,7 @@ impl ArgSig {
     fn of_helper(call: &nvs_types::expr_table::ResolvedCall) -> Self {
         Self {
             helper: true,
+            runs_code: nvs_types::core_runs_code(call.class.as_str(), &call.method),
             ..Self::of(call)
         }
     }

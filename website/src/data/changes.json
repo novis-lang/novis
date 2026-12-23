@@ -5,6 +5,20 @@
       "security": true,
       "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:H/VI:H/VA:H/SC:N/SI:N/SA:N",
       "features": [
+        "Core\\Arr::map",
+        "Core\\Arr::mapKeys",
+        "Core\\Arr::groupBy",
+        "Core\\Arr::sort",
+        "Core\\Regex::replaceWith",
+        "Core\\Task::map"
+      ],
+      "text": "A callback can now replace the property it was read from while a `Core` method still calls it, as in `Core\\Arr::map($rows, $this->fn)`. The method uses the values it was called with until it returns. Before, the program used freed memory, so it could stop or read unrelated data."
+    },
+    {
+      "kind": "fixed",
+      "security": true,
+      "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:H/VI:H/VA:H/SC:N/SI:N/SA:N",
+      "features": [
         "lang:classes/lateinit",
         "lang:classes/property-hooks",
         "lang:expressions/assignment",

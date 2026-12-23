@@ -56,14 +56,20 @@ impl<'a> Later<'a> {
 
     /// The same expressions, and with `runs_code` also program code that no
     /// expression among them shows: the `toString` a conversion calls, the
-    /// `initProperty` a store's own root read calls, or the `get` hooks a shape
-    /// test calls. It can replace shared storage and it can throw. It can
-    /// never write a local of this frame.
+    /// `initProperty` a store's own root read calls, the `get` hooks a shape
+    /// test calls, or what a `Core` member runs while it still reads its
+    /// arguments ([`super::ArgSig::runs_code`]). It can replace shared storage
+    /// and it can throw. It can never write a local of this frame.
     pub(crate) fn then_code(self, runs_code: bool) -> Self {
         Self {
             runs_code: self.runs_code || runs_code,
             ..self
         }
+    }
+
+    /// Whether [`Self::then_code`] named code after the expressions.
+    pub(crate) fn runs_code(self) -> bool {
+        self.runs_code
     }
 
     /// The expressions of `exprs`.

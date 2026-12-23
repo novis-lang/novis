@@ -71,6 +71,15 @@ value is read, and the value takes a reference of its own. An element store or `
 value yet holds its receiver, its borrowed keys and its borrowed value across that read. A receiver on the way to a written slot that a
 `get` hook or an observed read gives is read once and held until the write is done.
 
+**What a `Core` member runs is a later operand of its own arguments.** A `Core` member borrows its receiver
+and its arguments. A callback it calls, a `toString`, or another task that runs while it waits can replace
+the property one was read from, and the callback itself is one of them. So each argument read from shared
+storage is held until the member returns, the last one and a sole one too. `spawn script`, a route link and
+an extension's method are judged the same way. `PLAIN_MEMBERS` in `crates/nvs-stdlib/src/registry.rs` is the
+closed list of members that run no program code and never suspend, and their arguments are judged against
+the later arguments alone. A new member is held until somebody reads its implementation and adds it. A
+missing row costs one pair, and a wrong row is a use after free.
+
 **The object of an `inout` property is held until the value is written back.** A later argument, the callee
 or an earlier write-back can replace the variable or property it was read from. `$this` needs no hold.
 
@@ -79,8 +88,9 @@ way the scan cannot see, the local is judged as shared storage, at one more pair
 
 **What it spends:** one non-atomic increment and one decrement per held operand, per evaluation, on
 the request path. Nothing in memory: the reference lives on the frame's temporaries stack, which
-every normal exit and every landing block already releases. A `Core` member that suspends is covered
-by the same hold, because the caller's hold lasts until the member returns. A join pays one pair per
+every normal exit and every landing block already releases. A call of a `Core` member that is not on
+`PLAIN_MEMBERS` pays one pair per argument, and one for its receiver, that it reads from shared storage. A
+literal, a local and a new value pay nothing. A join pays one pair per
 borrowed piece before an `object` or union piece. A rendered format pays one pair per borrowed
 argument where a later one can free it. A guarded element store pays one pair on its root and one
 field load. An element read pays one pair when a later operand passes its local on. An observed read of a refcounted
@@ -97,5 +107,9 @@ shape pays one pair.
   Every instruction added later would have to be listed there, and a missing row is a use after
   free. The lowering already asks one question at every operand site, so the moved local is judged
   there.
+- **A retain inside each `Core` helper that calls back.** About 60 helpers need it, and the next one written
+  without it is a use after free that no check finds.
+- **A list of the members that do run code.** A new member that is not on it is a use after free. Missing
+  from `PLAIN_MEMBERS`, it only pays a pair it does not need.
 - **Holding a guarded element store's root alone,** which writes into an array the guard replaced,
   and **keeping the hold through the write,** which copies the array on every guarded store.

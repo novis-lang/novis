@@ -4378,6 +4378,102 @@ pub fn takes_prepared(class: &str, method: &str) -> bool {
         .any(|(owner, name)| *owner == class && *name == method)
 }
 
+/// The members that run no program code and never suspend, by class.
+///
+/// A `Core` member borrows its arguments. Program code a member runs, and
+/// another task that runs while it waits, can replace the property an argument
+/// was read from. So `nvs-ir` gives each shared argument of a member that is
+/// **not** here a reference of its own for the length of the call
+/// (`rule:expressions/an-operand-keeps-its-value-while-later-operands-run`).
+///
+/// **A missing row costs one retain and one release, and a wrong row is a use
+/// after free.** So a new member is not here until somebody reads its whole
+/// implementation and finds no callback, no conversion of an object, no
+/// release of an element and no wait. The list has only members cheap enough
+/// for that pair to matter. A member that takes only numbers needs no row: a
+/// number has no reference to hold.
+///
+/// **What it spends:** nothing at run time. A call that lowers scans it once.
+pub const PLAIN_MEMBERS: &[(&str, &[&str])] = &[
+    (
+        r"Core\Str",
+        &[
+            "after",
+            "afterPrefix",
+            "at",
+            "before",
+            "beforeSuffix",
+            "chunk",
+            "codePoints",
+            "compare",
+            "contains",
+            "countOf",
+            "endsWith",
+            "equals",
+            "fold",
+            "fromCodePoints",
+            "graphemes",
+            "indexOf",
+            "isEmpty",
+            "join",
+            "lastIndexOf",
+            "length",
+            "lines",
+            "lower",
+            "lowerFirst",
+            "normalize",
+            "padEnd",
+            "padStart",
+            "parts",
+            "repeat",
+            "replace",
+            "replaceAll",
+            "replaceRange",
+            "reverse",
+            "slice",
+            "split",
+            "startsWith",
+            "trim",
+            "trimEnd",
+            "trimStart",
+            "upper",
+            "upperFirst",
+            "wrap",
+        ],
+    ),
+    (
+        r"Core\Arr",
+        &[
+            "count", "first", "firstKey", "hasKey", "isEmpty", "isList", "last", "lastKey",
+        ],
+    ),
+    (
+        crate::bytes::NAME,
+        &[
+            "at",
+            "compare",
+            "contains",
+            "endsWith",
+            "indexOf",
+            "join",
+            "length",
+            "repeat",
+            "slice",
+            "startsWith",
+        ],
+    ),
+    (r"Core\Html", &["escape"]),
+];
+
+/// Whether `class::method` can run program code or suspend while it still
+/// reads its arguments: every member that is not one of [`PLAIN_MEMBERS`].
+#[must_use]
+pub fn runs_code(class: &str, method: &str) -> bool {
+    !PLAIN_MEMBERS
+        .iter()
+        .any(|(owner, names)| *owner == class && names.contains(&method))
+}
+
 /// The members handed the classes their `propertyPath<T>` argument can reach,
 /// as their **last** argument — `Core\Reflect::steps` is the one.
 ///
@@ -5184,6 +5280,51 @@ mod tests {
     use std::collections::BTreeSet;
 
     use super::*;
+
+    /// A row of [`PLAIN_MEMBERS`] is a promise that the member runs no program code. No member
+    /// that takes a callable, an object or a value of any type can make it.
+    #[test]
+    fn every_plain_member_exists_and_takes_nothing_that_runs_code() {
+        fn may_run_code(ty: &CoreTy) -> bool {
+            match ty {
+                CoreTy::Callable
+                | CoreTy::MethodRef
+                | CoreTy::ShapeOfCallables(_)
+                | CoreTy::CallableSig(..)
+                | CoreTy::Mixed
+                | CoreTy::Object
+                | CoreTy::Instance(_)
+                | CoreTy::InstanceAt(..)
+                | CoreTy::Iterated(_)
+                | CoreTy::Var(_) => true,
+                // The array readers give an element back and never look into it.
+                CoreTy::Array(elem) => !matches!(elem, CoreTy::Var(_)) && may_run_code(elem),
+                CoreTy::Nullable(inner)
+                | CoreTy::Variadic(inner)
+                | CoreTy::Alias(_, inner)
+                | CoreTy::Dispatched(inner)
+                | CoreTy::Keys(_, inner)
+                | CoreTy::Bounded(_, inner) => may_run_code(inner),
+                CoreTy::Union(arms) => arms.iter().any(may_run_code),
+                CoreTy::Options(options) => options.iter().any(|option| may_run_code(&option.ty)),
+                _ => false,
+            }
+        }
+        let mut wrong = Vec::new();
+        for (owner, names) in PLAIN_MEMBERS {
+            let class = class(owner).expect("a plain member's class is in the registry");
+            for name in *names {
+                let Some(member) = class.members().find(|member| member.name == *name) else {
+                    wrong.push(format!("{owner}::{name} does not exist"));
+                    continue;
+                };
+                if member.params.iter().any(may_run_code) {
+                    wrong.push(format!("{owner}::{name} takes a value that can run code"));
+                }
+            }
+        }
+        assert!(wrong.is_empty(), "{wrong:#?}");
+    }
 
     /// The checker runs its `Core` member hooks only for a class under `Core`, so a row outside
     /// that namespace would lose every hook its members are matched by.

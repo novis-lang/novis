@@ -1,0 +1,76 @@
+--TEST--
+A callback can replace the property it was read from, and every other argument read from a property, while the `Core` member that calls it still runs. The member uses the values it was given, and frees each once, so a hundred rounds stay under a 4M ceiling — `rule:expressions/an-operand-keeps-its-value-while-later-operands-run`, `rule:programs/memory-priority`
+--FILE--
+<?nvs
+final class Holder {
+    public callable(string, string): string $fn;
+    public callable(string, string): int $by;
+    public callable(Core\Regex\Match): string $found;
+    public string $text = '';
+    public array<string> $rows = [];
+    public array<string> $filler = [];
+
+    public function constructor() {
+        $this->fn = fn (string $v, string $k): string => 'new';
+        $this->by = fn (string $v, string $k): int => 0;
+        $this->found = fn (Core\Regex\Match $m): string => 'new';
+    }
+
+    public function fill(): void {
+        // 16 KiB that only the callbacks below keep alive.
+        string $big = Core\Str::repeat('c', 16384);
+        $this->fn = fn (string $v, string $k): string => $v . Core\Str::length($this->swap($big));
+        $this->by = fn (string $v, string $k): int => Core\Str::compare($this->swap($v), 'b');
+        $this->found = fn (Core\Regex\Match $m): string => '<' . Core\Str::length($this->swap($big)) . '>';
+        $this->text = Core\Str::repeat('a1', 2);
+        $this->rows = ['x' => 'c', 'y' => 'a', 'z' => 'b'];
+    }
+
+    // Replaces every property, and writes over the memory that gets free.
+    public function swap(string $given): string {
+        $this->fn = fn (string $v, string $k): string => 'new';
+        $this->by = fn (string $v, string $k): int => 0;
+        $this->found = fn (Core\Regex\Match $m): string => 'new';
+        $this->text = '';
+        $this->rows = [];
+        $this->filler = [];
+        for (uint $i = 0; $i < 8; $i++) {
+            $this->filler[] = Core\Str::repeat('j', 40 + $i * 8);
+        }
+        return $given;
+    }
+
+    public function run(int $form): string {
+        $this->fill();
+        return match ($form) {
+            0 => Core\Json::encode(Core\Arr::map(['a', 'b', 'c'], $this->fn)),
+            1 => Core\Json::encode(Core\Arr::map($this->rows, $this->fn)),
+            2 => Core\Json::encode(Core\Arr::mapKeys(['a', 'b', 'c'], $this->fn)),
+            3 => Core\Json::encode(Core\Arr::groupBy(['a', 'b', 'c'], $this->fn)),
+            4 => Core\Json::encode(Core\Arr::values(Core\Arr::sort($this->rows, { by: $this->by }))),
+            5 => Core\Regex::replaceWith($this->text, '[0-9]', $this->found),
+            // Each task has a stack of 1 MiB, so two fit under the ceiling.
+            default => Core\Json::encode(Core\Task::map(['a', 'b'], $this->fn)),
+        };
+    }
+}
+
+Holder $holder = new Holder();
+for (int $form = 0; $form < 7; $form++) {
+    string $last = '';
+    for (int $round = 0; $round < 100; $round++) {
+        $last = $holder->run($form);
+    }
+    echo $form, ': ', $last, "\n";
+}
+--FILE nvs.toml--
+[limits]
+memory = "4M"
+--EXPECT--
+0: ["a16384","b16384","c16384"]
+1: {"x":"c16384","y":"a16384","z":"b16384"}
+2: {"a16384":"a","b16384":"b","c16384":"c"}
+3: {"a16384":["a"],"b16384":{"1":"b"},"c16384":{"2":"c"}}
+4: ["a","b","c"]
+5: a<16384>a<16384>
+6: ["a16384","b16384"]

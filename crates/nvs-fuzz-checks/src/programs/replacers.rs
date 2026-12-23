@@ -1,7 +1,9 @@
 //! Statements that still use a value while program code replaces the place it
 //! was read from: a `finally` that writes the returned variable, a key that
 //! replaces the array it indexes, a `toString` that replaces the receiver of a
-//! `.=`, a hook that replaces its value's source, and the class side of `is`.
+//! `.=`, a hook that replaces its value's source, the class side of `is`, and
+//! a callback that replaces the arguments of the `Core` member that calls it,
+//! the callback itself included.
 //! And `::class` of a new object at a `class<T>` place, which no variable owns.
 //!
 //! The code that replaces is `XReg::swap`, drawn from [`HOLES`]. Each form uses
@@ -22,10 +24,13 @@ const DECLARED: &str = r#"
 final class XLeaf {
     public string $text = "";
     public array<string> $rows = [];
+    public callable(string, string): string $fn;
 
     public function constructor(string $c) {
-        $this->text = XReg::text($c);
+        string $text = XReg::text($c);
+        $this->text = $text;
         $this->rows = XReg::rows($c);
+        $this->fn = fn (string $v, string $k): string => XReg::swapped($text);
     }
 
     public static function mine(): string { return "leaf"; }
@@ -75,6 +80,8 @@ final class XReg {
     }
 
     public static function key(): string { XReg::swap(); return "k"; }
+
+    public static function swapped(string $s): string { XReg::swap(); return $s; }
 
     public function leafClass(): class<XLeaf> { XReg::swap(); return XLeaf::class; }
 
@@ -209,8 +216,9 @@ impl Family for Replacers {
 
 /// A string read from a place its own expression replaces.
 fn str(program: &mut Program<'_>, depth: usize) -> String {
-    match program.draw.pick(7) {
+    match program.draw.pick(9) {
         0 => "XReg::lateLeaf()".to_owned(),
+        7 | 8 => called_back(program),
         1 | 2 => {
             let text = program.expr(Ty::Str, depth);
             format!("XReg::late({text})")
@@ -227,6 +235,27 @@ fn str(program: &mut Program<'_>, depth: usize) -> String {
             format!("({text} . XReg::$rows[XReg::key()])")
         }
         _ => "XLeaf::named((new XLeaf(\"d\"))::class)".to_owned(),
+    }
+}
+
+/// A `Core` member whose callback replaces the arguments the member still reads:
+/// the array, the text, and the callback it calls again.
+fn called_back(program: &mut Program<'_>) -> String {
+    let callback = program.draw.one(&[
+        "XReg::$leaves[0]->fn",
+        "fn (string $v, string $k): string => XReg::swapped($v)",
+    ]);
+    let rows = program.draw.one(&[
+        "[\"a\", \"b\", \"c\"]",
+        "XReg::$rows",
+        "XReg::$leaves[0]->rows",
+    ]);
+    match program.draw.pick(4) {
+        0 | 1 => format!("Core\\Str::join(Core\\Arr::map({rows}, {callback}))"),
+        2 => format!("Core\\Json::encode(Core\\Arr::mapKeys({rows}, {callback}))"),
+        _ => "Core\\Regex::replaceWith(XReg::$text, \"^.\", \
+              fn (Core\\Regex\\Match $m): string => XReg::swapped(\"m\"))"
+            .to_owned(),
     }
 }
 

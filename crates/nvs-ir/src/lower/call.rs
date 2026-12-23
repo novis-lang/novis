@@ -133,7 +133,7 @@ impl<'a> Lowering<'a> {
             for (i, arg) in list.iter().enumerate() {
                 let before = out.values.len();
                 self.lower_fixed_arg(
-                    (arg, Later::args(&list[i + 1..])),
+                    (arg, Later::args(&list[i + 1..]).then_code(sig.runs_code)),
                     i,
                     sig,
                     checked_types,
@@ -180,7 +180,7 @@ impl<'a> Lowering<'a> {
             }
             let mut one = LoweredArgs::default();
             self.lower_fixed_arg(
-                (arg, Later::args(&list[i + 1..])),
+                (arg, Later::args(&list[i + 1..]).then_code(sig.runs_code)),
                 index,
                 sig,
                 checked_types,
@@ -239,7 +239,8 @@ impl<'a> Lowering<'a> {
     /// which is the parameter its `ArgSlot` named, not its own place in the
     /// list. Everything it produces goes into `out`, which is that parameter's
     /// own slice of the ABI argument list and nothing else's. `later` is every
-    /// argument written after it, which [`Self::borrowed_arg`] judges it by.
+    /// argument written after it and the code the callee runs, which
+    /// [`Self::borrowed_arg`] judges it by.
     #[expect(
         clippy::too_many_arguments,
         reason = "the same context `lower_call_args` itself threads; splitting it into a struct \
@@ -676,7 +677,7 @@ impl<'a> Lowering<'a> {
             if let Some((_, value)) = fields.iter().find(|(field, _)| field == name) {
                 let (v, ty) = self.lower_expr(value, Some(expected), env, cur);
                 next += 1;
-                let later = Later::exprs(&lowered[next..]);
+                let later = Later::exprs(&lowered[next..]).then_code(later_args.runs_code());
                 let site = OperandSite::Argument;
                 let aliasing = self.borrowed_arg(site, value, (v, ty), ownership, later, *cur);
                 self.account_for_arg(v, ty, ownership, aliasing, *cur);

@@ -4401,6 +4401,8 @@ impl<'a> Lowering<'a> {
         env: &mut Env,
         cur: &mut BlockId,
     ) -> (ValueId, Ty) {
+        // Starting the child is code that runs after every operand, so each
+        // borrowed one is held until the start returns: `Later::then_code`.
         let mark = self.temporaries_mark();
         // `rule:security/isolate-shares-nothing`'s two entry forms, told apart by the operand's
         // own shape exactly as `nvs_types`' `check_entry` tells them apart —
@@ -4446,7 +4448,7 @@ impl<'a> Lowering<'a> {
                 path,
                 (path_v, path_ty),
                 ArgOwnership::Borrowed,
-                Later::exprs(&lowered_options),
+                Later::exprs(&lowered_options).then_code(true),
                 *cur,
             );
         self.account_for_arg(path_v, path_ty, ArgOwnership::Borrowed, aliasing, *cur);
@@ -4488,7 +4490,7 @@ impl<'a> Lowering<'a> {
                     &opt.value,
                     (v, ty),
                     ArgOwnership::Borrowed,
-                    Later::exprs(&later),
+                    Later::exprs(&later).then_code(true),
                     *cur,
                 );
                 self.account_for_arg(v, ty, ArgOwnership::Borrowed, aliasing, *cur);
@@ -4517,7 +4519,7 @@ impl<'a> Lowering<'a> {
                     &opt.value,
                     (v, ty),
                     ArgOwnership::Borrowed,
-                    Later::exprs(&later),
+                    Later::exprs(&later).then_code(true),
                     *cur,
                 );
                 self.account_for_arg(v, ty, ArgOwnership::Borrowed, aliasing, *cur);
@@ -4542,12 +4544,16 @@ impl<'a> Lowering<'a> {
         let limits_later = after(SpawnOptionKey::Limits);
         let limits_v = self.lower_spawn_narrowing(
             written(SpawnOptionKey::Limits),
-            Later::exprs(&limits_later),
+            Later::exprs(&limits_later).then_code(true),
             env,
             cur,
         );
-        let grants_v =
-            self.lower_spawn_narrowing(written(SpawnOptionKey::Grants), Later::NONE, env, cur);
+        let grants_v = self.lower_spawn_narrowing(
+            written(SpawnOptionKey::Grants),
+            Later::NONE.then_code(true),
+            env,
+            cur,
+        );
 
         // `rule:security/isolate-shares-nothing` binds `arguments:`'s entries to the entry's own
         // parameters **by name**, which is a question only the declaration
@@ -4764,6 +4770,8 @@ impl<'a> Lowering<'a> {
             self.account_for_arg(name, Ty::Str, ArgOwnership::Borrowed, false, *cur);
             lowered.push(name);
         }
+        // Building the link reads the parameters after everything here is
+        // lowered, and an object among them can run code: `Later::then_code`.
         let mut settings = Vec::new();
         // An omitted `$params` is `[]`, evaluated after everything written, so
         // the settings, if any, come first.
@@ -4774,7 +4782,7 @@ impl<'a> Lowering<'a> {
             let after: Vec<&Expr> = params_expr.into_iter().collect();
             self.lower_signing_settings(
                 &list[at].value,
-                Later::exprs(&after),
+                Later::exprs(&after).then_code(true),
                 env,
                 cur,
                 &mut settings,
@@ -4791,7 +4799,7 @@ impl<'a> Lowering<'a> {
                     written,
                     (params, params_ty),
                     ArgOwnership::Borrowed,
-                    Later::exprs(&later),
+                    Later::exprs(&later).then_code(true),
                     *cur,
                 );
                 self.account_for_arg(params, params_ty, ArgOwnership::Borrowed, aliasing, *cur);
@@ -4813,7 +4821,8 @@ impl<'a> Lowering<'a> {
         };
         lowered.push(params);
         if let Some(at) = settings_last {
-            self.lower_signing_settings(&list[at].value, Later::NONE, env, cur, &mut settings);
+            let after = Later::NONE.then_code(true);
+            self.lower_signing_settings(&list[at].value, after, env, cur, &mut settings);
         }
         lowered.extend(settings);
         let symbol = match (signed.is_some(), handler.is_some(), absolute) {
@@ -4869,7 +4878,8 @@ impl<'a> Lowering<'a> {
         // Each field is read after the fields that follow it and after the
         // arguments lowered once the settings are done.
         let keys_later: Vec<&Expr> = std::iter::once(until).chain(after.iter()).collect();
-        for (value, later) in [(keys, Later::exprs(&keys_later)), (until, after)] {
+        let keys_later = Later::exprs(&keys_later).then_code(after.runs_code());
+        for (value, later) in [(keys, keys_later), (until, after)] {
             let (v, ty) = self.lower_expr(value, None, env, cur);
             let aliasing = self.borrowed_arg(
                 OperandSite::Argument,
@@ -5191,12 +5201,12 @@ impl<'a> Lowering<'a> {
             // `Core` member, so a *freshly built* one — a nested
             // call's own result — has no other owner and this frame
             // owes its release. A receiver read out of a local or a
-            // field is that binding's to release, unless an argument can
-            // free it: `Self::borrowed_arg` then retains it and it is staged
-            // as a fresh one. Staged *before* the arguments, since it is
-            // already in flight while they are evaluated and an argument
-            // that throws has to drop it.
-            let later = Self::call_arg_exprs(args);
+            // field is that binding's to release, unless an argument or the
+            // member's own run can free it: `Self::borrowed_arg` then retains
+            // it and it is staged as a fresh one. Staged *before* the
+            // arguments, since it is already in flight while they are
+            // evaluated and an argument that throws has to drop it.
+            let later = Self::call_arg_exprs(args).then_code(sig.runs_code);
             if receiver_ty.is_refcounted()
                 && !self.borrowed_arg(
                     OperandSite::Receiver,
@@ -6148,6 +6158,8 @@ impl<'a> Lowering<'a> {
             ]
             .into(),
             helper: true,
+            // The symbol is `Core\Str::equals`, which is a plain member.
+            runs_code: false,
         };
         let arg = |value: &Expr| nvs_syntax::ast::Arg {
             name: None,
@@ -6284,6 +6296,7 @@ impl<'a> Lowering<'a> {
             ]
             .into(),
             helper: true,
+            runs_code: nvs_types::core_runs_code(call.class.as_str(), form.method),
         };
         let args = CallArgs::List(vec![
             form.a.clone(),

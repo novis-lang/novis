@@ -299,6 +299,7 @@ pub use nvs_stdlib::regex::{
 pub use nvs_stdlib::registry::Keying as CoreKeying;
 pub use nvs_stdlib::registry::constructor_symbol as core_constructor_symbol;
 pub use nvs_stdlib::registry::records_site as core_records_site;
+pub use nvs_stdlib::registry::runs_code as core_runs_code;
 pub use nvs_stdlib::registry::takes_call_site as core_takes_call_site;
 pub use nvs_stdlib::registry::takes_path_graph as core_takes_path_graph;
 pub use nvs_stdlib::registry::takes_prepared as core_takes_prepared;
