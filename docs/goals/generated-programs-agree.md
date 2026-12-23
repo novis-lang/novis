@@ -145,6 +145,11 @@ loud generator as its last use.
 **`$x?->m(...)` is `null` for a `null` receiver** (`rule:expressions/method-reference`), as every other
 `?->` is.
 
+**A `Core` call is a later operand of its own arguments, unless the member is on a closed list.**
+`PLAIN_MEMBERS` names the members that run no program code and never suspend. A missing row costs one retain and
+one release per shared argument, and a wrong row is a use after free, so a new member is not on it. The other
+choice, a retain inside each helper that calls back, leaves the next helper open.
+
 ## Stages
 
 ### 1. a fuzz build shows AddressSanitizer every free, and a search can run for hours
@@ -243,72 +248,55 @@ the session builds once they all end.
 
 ### State
 
-The eight holes of the last session are fixed, and the sanitizer is clean on all 13 of their programs. The parts
-of the lowering that search left out are read, with no hole found. `await` reads its handle only before it waits.
+**The `Core` argument suspects are confirmed as one class and fixed.** On the build before the fix, the sanitizer
+reported a use after free for `Core\Arr::map`, `mapKeys`, `groupBy` and `sort` with `by`, `Core\Regex::replaceWith`
+and `Core\Task::map`, each with a callback read from a property the callback replaces. What a `Core` member runs is
+now a later operand of its own arguments and receiver (`ArgSig::runs_code`, `crates/nvs-ir/src/lower/mod.rs`).
+Only the members on `PLAIN_MEMBERS` (`crates/nvs-stdlib/src/registry.rs`) are left out. `spawn script`, a route link
+and an extension's method are judged the same way. So every helper the old list of suspects named is covered,
+and so are those nobody read.
 
-The generator has an eighth family, `crates/nvs-fuzz-checks/src/programs/replacers.rs`, which draws the shapes
-fixed here. The 200 seeds pass, and its 23 forms and 40 seeds are clean under the sanitizer. Clippy is green.
+With the fix, on Windows: the programs print the right values, the new conformance case and the new registry
+test pass, the 200 seeds pass with the family that draws the new shape, and the build and clippy are green. The
+older build crashes on the new case.
 
-**One new class of suspects is open, and none of it is confirmed.** A `Core` member borrows its arguments. The
-lowering holds a shared one only when a *later argument* can free it, never because the member itself runs program
-code or suspends. So `Core\Arr::map($rows, $this->fn)` calls `$this->fn` again after the callback may have replaced
-it. A read-only subagent listed about 60 such helpers from the code alone. The programs that would prove it did
-not type-check, so nothing about it has run.
+**The sanitizer has not run on the fix.** Its build was stopped while it compiled `nvs-fuzz-checks`, so the
+binary in WSL is from before the fix.
 
-- `docs/rules/expressions/an-operand-keeps-its-value-while-later-operands-run.md` says a member that suspends "is
-  covered by the same hold". For a last or sole argument there is no hold, so that sentence is wrong if a
-  suspect is confirmed.
-- `bun nv site --check stale review` is red, because the fixes added entries to `website/src/data/changes.json`.
-  Do that review once, after the last fix.
+- The code search for the same mistake was started and stopped with no result.
+- `bun nv site --check stale review` was red before this session and has one more entry in
+  `website/src/data/changes.json` to cover. Do that review once, after the last fix.
 - Not run, and may be red in stage 6: `most_generated_programs_run_to_their_end`,
-  `generated_programs_write_every_construct` and `generated_projects.rs`, because the new family changes what
-  every seed draws; a case that counts `get` hook or `onPropertyGet` calls on a receiver; and expected-IR
-  snapshots. Those are of observed and `lateinit` reads, hooked, chained and guarded writes, `inout` properties,
-  `catch` expressions, `return` with `finally`, `::class`, type tests, conversions, static calls, and a `.=` of
-  an object or a union.
+  `generated_programs_write_every_construct` and `generated_projects.rs`, because the family changes what every
+  seed draws; a case that counts `get` hook or `onPropertyGet` calls on a receiver; the in-place cases, although
+  a replaced property was still fast in one probe; and expected-IR snapshots. Those are of every `Core` call with
+  an argument or receiver read from a property, route links, `spawn script`, observed and `lateinit` reads,
+  hooked, chained and guarded writes, `inout` properties, `catch` expressions, `return` with `finally`,
+  `::class`, type tests, conversions, static calls, and a `.=` of an object or a union.
 
 ### Next
 
-- [ ] Stage 5: `crates/nvs-stdlib/src/arr.rs:2671`: confirm or clear the suspects. Fix the programs of
-  `.agent-tmp/gen/calls.ts`: a static `callable` property needs an initializer (`E0409`), and an anonymous function
-  is written `fn`, never `function` (`E0222`). Then `bun .agent-tmp/gen/calls.ts` writes them, and § *Backlog* says
-  how the sanitizer runs them.
-- [ ] Stage 5: `crates/nvs-ir/src/lower/call.rs:304`: if one is confirmed, fix the class and not each helper. The
-  call's own code is a later operand, so `Later::then_code` is the judgment to use, for the receiver too. Which
-  members run no program code and never suspend must be a closed list that a new member is not on by default,
-  because a hold costs one pair per shared argument on the request path. Record the choice, correct the rule, and
-  add the conformance case and a `changes.json` entry with `security: true` and its CVSS vector.
-- [ ] Stage 5: `crates/nvs-fuzz-checks/src/programs/replacers.rs:1`: if one is confirmed, the family also draws a
-  `Core` member whose callback replaces the member's own argument, and the 200 seeds are green again.
+- [ ] Stage 5: `.agent-tmp/asan.sh:1`: build the sanitizer binary and run the fix through it: `call_map`,
+  `call_maprows`, `call_regexsubject`, `call_taskmap` and every `call2_*` under `.agent-tmp/gen/c/`, then about 40
+  seeds of `.agent-tmp/gen/s/`. § *Backlog* says how. The other `call_*` files do not compile and are leftovers.
+- [ ] Stage 5: `crates/nvs-ir/src/lower/operand.rs:396`: one `Explore` search for the same mistake. The pattern is a
+  borrowed operand (`sole_operand_borrowed`, `aliasing_read`, or a `Later` with no `then_code`) whose consumer, a
+  `HelperCall`, a `CoreCall` or `emit_reading`, runs program code or suspends. `lower_call_args`,
+  `lower_options_arg`, `lower_spawn_script`, `lower_route_link` and `lower_await` are done. A plain call through a
+  `callable` was clean under the sanitizer. Fix what it confirms.
+- [ ] Stage 5: `docs/goals/generated-programs-agree.md:220`: tick the stage's last items and set it to `done`.
 - [ ] Stage 5: `.agent-tmp/gen/c/all.ts:1`: once the items above are done, delete `.agent-tmp/gen/`,
   `.agent-tmp/asan.sh` and the older scratch files beside them.
 
 ### Backlog
 
-- **The suspects, by file under `crates/nvs-stdlib/src/`.** Each reads an argument after program code ran or after
-  it suspended.
-  - The callback itself, called again: `arr.rs` (`filter` 2600, `map` 2671, `mapKeys` 2773, `groupBy` 2871,
-    `groupCounts` 4799, `reduce` 4889, `sort` 5049, `sortByKey` 5267, `find_slot` 5715, `unique` 5953,
-    `set_member` 6428), `regex.rs:2546`, `out.rs:141`, `cli.rs:1620`, `router.rs:3099`, `task.rs:476` and `:535`,
-    `db/transaction.rs:404`.
-  - The receiver: `heap.rs:834`, `:871`, `:886`, `markdown/live.rs:167`, `channel.rs:445`, `uri.rs:3061`,
-    `process.rs:1697`, `:1721`, `:1757`, `:1803`, and `file_transfer/mod.rs:1297` and `imap/mod.rs:1014` where the
-    request is traced.
-  - Another argument, after program code: `markdown.rs:1716`, `router.rs:1547` and `:1951`, `uri.rs:3609`,
-    `cli.rs:1708` and `:1821`, `sse.rs:765`, `queue.rs:4789`, `io.rs:4185`, `test.rs:3069`, `:3341`, `:4659`,
-    `:4726`, `:4781`, `:5265`, `:5341`.
-  - Another argument, after a wait: `db/execute.rs:434`, `:1702`, `:1782`, `db/stream.rs:544`, `db/schema.rs:573`,
-    `net.rs:1706` and `:1874`, `process.rs:991`, `file_transfer/mod.rs:1399`, `mail/mod.rs:1195`, `cache.rs:3073`,
-    `http.rs:4258`.
-  - Read as safe, because each retains or copies: the arrays `Core\Arr` walks (`arr.rs:3042`), JSON encoding
-    (`json.rs:1599`), byte sources (`byte_source.rs:262`), socket sends, `onExit` and `runAfterResponse`.
-  - Not read: LDAP, mail and WebPush internals, `Core\Db` connect, the in-process test server, stdin, process and
-    script spawn, socket upgrade, decoding, sessions, rate limits, JWT verify, most of IMAP, and `Core\Log`.
 - **How to test a hole.** The sanitizer decides, because a use after free often stays invisible elsewhere.
   `bun nv fuzz programs --seconds 60`, started in the background, builds it. Its search does not end by itself, so
-  stop that task once the output says `fuzzing in separate process(s)`. The binary in WSL is current with the
-  lowering of this commit. Then `.agent-tmp/asan.sh <file>...` runs it in WSL, with each path as `/mnt/e/...`
-  and LF line ends. It takes about 60 programs in five minutes, so give it 20 at a time.
+  stop that task once the output says `fuzzing in separate process(s)`. Then `.agent-tmp/asan.sh <file>...` runs it
+  in WSL, with each path as `/mnt/e/...` and LF line ends. It takes about 60 programs in five minutes, so give it
+  20 at a time.
+- `.agent-tmp/gen/calls.ts` and `.agent-tmp/gen/calls2.ts` write the programs of this class. A `Core\Regex` pattern
+  has no delimiters: `"/[0-9]/"` matches nothing, and the callback never runs.
 - `bun .agent-tmp/gen/c/all.ts <names>` runs the older programs with the leak check, and `.agent-tmp/gen/forms.ts`
   the forms of the new family. Both need `cargo build --example generated --bin nvs`. `forms.ts` and
   `.agent-tmp/gen/seeds.ts <first> <last> <workers>` read a copy, `.agent-tmp/gen/generated.exe`.
