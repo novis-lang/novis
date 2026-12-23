@@ -193,6 +193,13 @@ doc = false
 bench = false
 
 [[bin]]
+name = "runtime_arrays"
+path = "fuzz_targets/runtime_arrays.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
 name = "serialize"
 path = "fuzz_targets/serialize.rs"
 test = false

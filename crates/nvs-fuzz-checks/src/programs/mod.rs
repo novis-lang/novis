@@ -247,6 +247,11 @@ impl<'a> Draw<'a> {
         Self { data, at: 0 }
     }
 
+    /// Whether every byte of the input was read.
+    pub(crate) const fn is_used_up(&self) -> bool {
+        self.at >= self.data.len()
+    }
+
     /// A number below `n`.
     pub(crate) fn pick(&mut self, n: usize) -> usize {
         let byte = self.data.get(self.at).copied().unwrap_or(0);
