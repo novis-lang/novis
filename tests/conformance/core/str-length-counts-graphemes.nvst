@@ -2,14 +2,26 @@
 Core\Str::length counts extended grapheme clusters, not code points (`rule:types/string-is-utf8`)
 --FILE--
 <?nvs
+// covers: Core\Str::length
 echo Core\Str::length(""), "\n";
 echo Core\Str::length("abc"), "\n";
 echo Core\Str::length("héllo"), "\n";
 echo Core\Str::length("e\u{0301}"), "\n";
 echo Core\Str::length("👍🏽"), "\n";
+// Both parts are measured before they are joined. The joiner makes one
+// grapheme of the two emoji.
+string $laptop = "\u{1F4BB}";
+string $joiner = "\u{200D}\u{1F469}";
+echo Core\Str::length($laptop), " ", Core\Str::length($joiner), "\n";
+echo Core\Str::length($laptop . $joiner), "\n";
+$laptop .= $joiner;
+echo Core\Str::length($laptop), "\n";
 --EXPECT--
 0
 3
 5
+1
+1
+1 2
 1
 1

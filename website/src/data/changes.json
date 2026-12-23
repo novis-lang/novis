@@ -11,6 +11,13 @@
     },
     {
       "kind": "fixed",
+      "features": [
+        "Core\\Str::length"
+      ],
+      "text": "`Core\\Str::length` now returns the correct number of characters for a string built with `.` or `.=` from parts that were already measured. Before, the result could be too large when an emoji was followed by a joiner and another emoji."
+    },
+    {
+      "kind": "fixed",
       "security": true,
       "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:N/VI:N/VA:H/SC:N/SI:N/SA:N",
       "features": [

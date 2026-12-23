@@ -3117,7 +3117,7 @@
     "Core\\Str::lastIndexOf": "97649be5db39c824"
   },
   "docs/examples/core/Str/length/about.md": {
-    "Core\\Str::length": "316107b28ed5851a"
+    "Core\\Str::length": "9af4526b0005584f"
   },
   "docs/examples/core/Str/lines/about.md": {
     "Core\\Str::lines": "cc31b0bb989cabab"
@@ -8708,7 +8708,7 @@
     "Core\\Str::lastIndexOf": "cd6d1299177767f4"
   },
   "help:Core\\Str::length": {
-    "Core\\Str::length": "df855cb6b9cdf7fd"
+    "Core\\Str::length": "4ed076ebf4a6171a"
   },
   "help:Core\\Str::lines": {
     "Core\\Str::lines": "419c9c27580c69a2"
