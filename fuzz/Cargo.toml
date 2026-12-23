@@ -200,6 +200,13 @@ doc = false
 bench = false
 
 [[bin]]
+name = "runtime_objects"
+path = "fuzz_targets/runtime_objects.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
 name = "runtime_strings"
 path = "fuzz_targets/runtime_strings.rs"
 test = false

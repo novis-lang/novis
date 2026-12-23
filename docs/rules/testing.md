@@ -5662,6 +5662,11 @@ safe methods, which must hold for any order of calls.
 equal its bytes, a grapheme count it has must equal a fresh scan, and its reference count must be the number
 of variables that share the allocation. A call past a memory limit must give the string its method names.
 
+**`runtime_objects` does the same with a map of owners.** After each object operation, the graph the variables
+reach must equal the map, and the `free` hooks that ran must be those of the objects that lost their last
+owner, each once. A collection may free only what no variable reaches. `NvsObj::new` and `clone` are unsafe
+entries, so the target makes objects by class name and copies them with a graph copy.
+
 **The targets that read outside bytes keep their corpus as seeds.** `cookie`, `decompress`, `json`,
 `multipart`, `reply_head`, `request_head`, `uri`, `xml`, `markdown` and `markdown_from_html` each have
 the minimized corpus of the earlier searches (`cargo fuzz cmin`) under `fuzz/seeds/<target>/`. So the

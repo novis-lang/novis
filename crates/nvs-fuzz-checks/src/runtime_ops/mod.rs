@@ -15,6 +15,7 @@
 //! **Memory:** a few small values and their models at a time, for one input.
 
 mod arrays;
+mod objects;
 mod strings;
 
 use std::hash::Hasher;
@@ -24,6 +25,7 @@ use nvs_runtime::budget::{detached_bytes, live_bytes};
 use crate::programs::Draw;
 
 pub use arrays::runtime_arrays;
+pub use objects::runtime_objects;
 pub use strings::runtime_strings;
 
 /// The most steps one input makes. A search may grow an input past this, and

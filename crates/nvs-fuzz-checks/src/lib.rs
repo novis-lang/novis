@@ -69,7 +69,7 @@ pub use programs::{Edit, Project, agrees, program, programs};
 pub use regex::regex;
 pub use reply_head::reply_head;
 pub use request_head::request_head;
-pub use runtime_ops::{runtime_arrays, runtime_strings};
+pub use runtime_ops::{runtime_arrays, runtime_objects, runtime_strings};
 pub use serialize::serialize;
 pub use sftp_message::sftp_message;
 pub use ssh_packet::ssh_packet;
