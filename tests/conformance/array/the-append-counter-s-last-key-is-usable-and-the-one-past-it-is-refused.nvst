@@ -58,6 +58,17 @@ unset($atBound[9223372036854775807]);
 $atBound[] = 2;
 echo "after unset: ", Core\Json::encode(Core\Arr::keys($atBound)), "\n";
 echo "count: ", Core\Arr::count($atBound), "\n";
+
+// The same refusal where the append is not the last key of the write.
+array<array<int>> $rows = [];
+$rows[9223372036854775807] = [1];
+try {
+    $rows[]["k"] = 2;
+    echo "appended a row past the bound\n";
+} catch (LogicError $row) {
+    echo "row refused: ", $row->message, "\n";
+}
+echo "rows: ", Core\Arr::count($rows), "\n";
 --EXPECT--
 landed at: ["9223372036854775806","9223372036854775807"]
 refused: Cannot add element to the array as the next element is already occupied
@@ -67,3 +78,5 @@ class: LogicError
 refused: Cannot add element to the array as the next element is already occupied
 after unset: ["9223372036854775807"]
 count: 1
+row refused: Cannot add element to the array as the next element is already occupied
+rows: 1

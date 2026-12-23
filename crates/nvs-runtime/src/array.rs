@@ -2475,8 +2475,8 @@ impl NvsArray {
     ///
     /// # Errors
     ///
-    /// [`WriteThroughFault::Occupied`] where the final append finds its next
-    /// key live, [`WriteThroughFault::Refused`] where the memory limit refuses
+    /// [`WriteThroughFault::Occupied`] where an append, inner or last, finds its
+    /// next key live, [`WriteThroughFault::Refused`] where the memory limit refuses
     /// a level, and [`WriteThroughFault::NotAnArray`] where a level is not an
     /// array.
     pub fn write_through(
@@ -2518,10 +2518,11 @@ impl NvsArray {
             return Err(WriteThroughFault::Refused);
         }
         let table = self.header().table.borrow();
+        let here = inner.first().copied().unwrap_or(last);
+        if matches!(here, PathKey::Append) && table.next_is_occupied() {
+            return Err(WriteThroughFault::Occupied);
+        }
         let Some((step, rest)) = inner.split_first() else {
-            if matches!(last, PathKey::Append) && table.next_is_occupied() {
-                return Err(WriteThroughFault::Occupied);
-            }
             return Ok(());
         };
         let row = table
@@ -6572,6 +6573,15 @@ mod tests {
             assert_eq!(root.ptr.as_ptr(), root_before);
             assert_eq!(row_ptr(&root, 0), row_before);
             assert_eq!(other.refcount(), 2);
+        }
+
+        // An inner append whose next key is live is refused too.
+        {
+            let mut root = NvsArray::new();
+            root.set_index(i64::MAX, Value::int(1));
+            let refused = root.write_through(&[PathKey::Append], PathKey::Index(0), Value::int(2));
+            assert_eq!(refused, Err(WriteThroughFault::Occupied));
+            assert_eq!(root.count(), 1);
         }
 
         // A level that is not an array is refused before anything is written.

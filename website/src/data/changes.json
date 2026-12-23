@@ -2,6 +2,15 @@
   "entries": [
     {
       "kind": "fixed",
+      "breaking": true,
+      "features": [
+        "lang:expressions/arrays-in-expressions"
+      ],
+      "text": "A write such as `$rows[][\"name\"] = $name` now throws a `LogicError` when `$rows` already uses the largest `int` as a key. There is no next key for the new row. Before, the program continued and the value was lost.",
+      "instead": "To add the row, give it a key that is not in use, as in `$rows[\"last\"][\"name\"] = $name`."
+    },
+    {
+      "kind": "fixed",
       "security": true,
       "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:H/VI:H/VA:H/SC:N/SI:N/SA:N",
       "features": [
