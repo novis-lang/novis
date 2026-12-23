@@ -8240,7 +8240,7 @@
     "Core\\Reflect\\PropertyInfo::type": "a4df4dff50073149"
   },
   "help:Core\\Regex::compile": {
-    "Core\\Regex::compile": "000171e909d66ae4"
+    "Core\\Regex::compile": "36e61232635f68f2"
   },
   "help:Core\\Regex::match": {
     "Core\\Regex::match": "75f2708c8ee7b3f2"
@@ -9872,7 +9872,7 @@
     "directive:queue.workers": "e973ad4e33f09d37"
   },
   "help:directive:regex.backtracking": {
-    "directive:regex.backtracking": "5754d28ce78e4de2"
+    "directive:regex.backtracking": "0cb6db4e2bb67dea"
   },
   "help:directive:schedule": {
     "directive:schedule": "91c85bc6f100a144"
@@ -10985,7 +10985,7 @@
     "lang:types/void-never-self-static": "5f5ba6cea296491a"
   },
   "syntax/functions/parameters.mdx": {
-    "lang:types/parameters": "6f6435415f451520"
+    "lang:types/parameters": "953fbe1036692108"
   },
   "syntax/operators/arithmetic.mdx": {
     "lang:expressions/arithmetic": "3c9d3b430ce3d78b",

@@ -1937,13 +1937,14 @@
   },
   "/reference/config/regex/": {
     "feature": "directive:regex.backtracking",
-    "hash": "74e090bb30a2bdc9",
+    "hash": "89703e103ac0a510",
     "questions": [
       "How do I stop slow regular expressions on my server?",
       "Forbid lookaround and backreferences in regex patterns",
       "Warn about regex patterns that use the backtracking engine",
       "Why does my regex with a backreference throw a RuntimeError?",
-      "Protect my server against ReDoS attacks"
+      "Protect my server against ReDoS attacks",
+      "Why does a possessive quantifier not compile?"
     ]
   },
   "/reference/config/schedule/": {
@@ -1996,7 +1997,7 @@
   },
   "/reference/config/the-blocks-the-binary-accepts/": {
     "feature": "tools:config/the-blocks-the-binary-accepts",
-    "hash": "a8f5ed9a11ca0ee4",
+    "hash": "2efff93637433a7c",
     "questions": [
       "Which sections can I write in the configuration file?",
       "Which keys does a mail server section accept?",
@@ -14110,7 +14111,7 @@
   },
   "/reference/core/regex/compile/": {
     "feature": "Core\\Regex::compile",
-    "hash": "cfb26ce2e1ae9356",
+    "hash": "958fe4190ad6d287",
     "questions": [
       "How do I reuse one regex pattern many times?",
       "Make a pattern ignore upper and lower case",
@@ -20665,7 +20666,7 @@
   },
   "/reference/types/propertyobserver/": {
     "feature": "PropertyObserver",
-    "hash": "57b18fb5b6b6d5d5",
+    "hash": "99645be13faebfef",
     "questions": [
       "How do I get notified when a property is read or changed?",
       "Track every change to the properties of an object",
