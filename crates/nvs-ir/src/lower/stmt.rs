@@ -678,7 +678,7 @@ impl<'a> Lowering<'a> {
                     OperandSite::StoreReceiver,
                     &object.expr(),
                     (object_v, receiver_ty),
-                    Later::exprs(&[value]),
+                    Later::exprs(&[value]).then_code(self.suffix_runs_code(value, env)),
                     *cur,
                 );
                 if receiver_ty.is_refcounted() && owner != OperandOwner::Slot {
@@ -827,14 +827,23 @@ impl<'a> Lowering<'a> {
         self.stage_target_address(root, env, cur);
         let mut later = key_exprs.clone();
         later.push(value);
-        self.hold_store_receiver(OperandSite::StoreBase, root, Later::exprs(&later), env, cur);
+        let converts = self.suffix_runs_code(value, env);
+        // The keys are read after the root too, whose read may initialize it.
+        let runs_code = converts || self.finds_unset(root);
+        self.hold_store_receiver(
+            OperandSite::StoreBase,
+            root,
+            Later::exprs(&later).then_code(converts),
+            env,
+            cur,
+        );
         let mut keys = Vec::with_capacity(key_exprs.len());
         for (i, key) in key_exprs.iter().enumerate() {
             let (key_v, key_ty, key_aliasing) = self.lower_array_key(key, env, cur);
             let key_aliasing = self.hold_store_key(
                 key,
                 (key_v, key_ty, key_aliasing),
-                Later::exprs(&later[i + 1..]),
+                Later::exprs(&later[i + 1..]).then_code(runs_code),
                 *cur,
             );
             keys.push((key_v, key_ty, key_aliasing));
@@ -1038,10 +1047,12 @@ impl<'a> Lowering<'a> {
         // A receiver the right-hand side can replace is held, so the target is
         // read from and written to the same object.
         let later: Vec<&Expr> = rhs.into_iter().collect();
+        let converts =
+            op == BinaryOp::Concat && rhs.is_some_and(|rhs| self.suffix_runs_code(rhs, env));
         self.hold_store_receiver(
             OperandSite::StoreBase,
             target,
-            Later::exprs(&later),
+            Later::exprs(&later).then_code(converts),
             env,
             cur,
         );
@@ -2373,6 +2384,9 @@ impl<'a> Lowering<'a> {
                 // a value that replaces it is written into the array that is
                 // there when the store runs. An intermediate level that is an
                 // *append* (`$g[][0] = 1;`) has no key, and is a `None` below.
+                // The array's read may call `initProperty`, so a borrowed key
+                // and a borrowed value are held across it.
+                let initializes = self.finds_unset(root);
                 let mut keys_lowered = 0;
                 let mut inner_keys: Vec<Option<(ValueId, Ty, bool)>> =
                     Vec::with_capacity(levels.len());
@@ -2392,7 +2406,7 @@ impl<'a> Lowering<'a> {
                             let key_aliasing = self.hold_store_key(
                                 key,
                                 (key_v, key_ty, key_aliasing),
-                                Later::exprs(&later[keys_lowered..]),
+                                Later::exprs(&later[keys_lowered..]).then_code(initializes),
                                 *cur,
                             );
                             guard_keys.push(Some((key_v, key_ty)));
@@ -2412,7 +2426,7 @@ impl<'a> Lowering<'a> {
                         let key_aliasing = self.hold_store_key(
                             index,
                             (key_v, key_ty, key_aliasing),
-                            Later::exprs(&later[keys_lowered..]),
+                            Later::exprs(&later[keys_lowered..]).then_code(initializes),
                             *cur,
                         );
                         guard_keys.push(Some((key_v, key_ty)));
@@ -2422,7 +2436,13 @@ impl<'a> Lowering<'a> {
                 if outer_key.is_none() {
                     guard_keys.push(None);
                 }
-                let (v, vty, aliasing) = self.lower_stored(stored, Some(elem_ty), env, cur);
+                let (v, vty, mut aliasing) = self.lower_stored(stored, Some(elem_ty), env, cur);
+                // The reference the array keeps, taken early, so it costs
+                // nothing more.
+                if initializes && aliasing && vty.is_refcounted() {
+                    self.emit_retain(*cur, v);
+                    aliasing = false;
+                }
                 // A fresh key and a fresh value are this frame's while the array
                 // is read, so a read that throws releases them.
                 let value_mark = self.temporaries_mark();
@@ -3134,9 +3154,21 @@ impl<'a> Lowering<'a> {
         // The root's receiver is staged, as [`Self::lower_store`]'s `Index`
         // arm stages it: the guard and [`Self::write_back_array`] each lower
         // it again, and `unset($b->self()->rows["k"])` calls `self()` once.
+        // It and every borrowed key are held as that arm holds them, across
+        // the later keys and the read of a root that may have no value yet.
         let temporaries = self.temporaries_mark();
         let addresses = self.staged_mark();
         self.stage_target_address(root, env, cur);
+        let later: Vec<&Expr> = levels
+            .iter()
+            .filter_map(|level| match &level.kind {
+                ExprKind::Index { index, .. } => index.as_deref(),
+                _ => None,
+            })
+            .chain([&**index])
+            .collect();
+        let initializes = self.finds_unset(root);
+        self.hold_store_receiver(OperandSite::StoreBase, root, Later::exprs(&later), env, cur);
         // Every key, left to right and each exactly once, before the root is
         // read, as an element write lowers them: a key's expression may run
         // program code that replaces the root. A freshly built key — a
@@ -3147,7 +3179,7 @@ impl<'a> Lowering<'a> {
         let keys_mark = self.temporaries_mark();
         let mut inner_keys: Vec<Option<(ValueId, Ty, bool)>> = Vec::with_capacity(levels.len());
         let mut guard_keys: Vec<Option<(ValueId, Ty)>> = Vec::with_capacity(levels.len() + 1);
-        for level in &levels {
+        for (i, level) in levels.iter().enumerate() {
             let ExprKind::Index {
                 index: Some(key), ..
             } = &level.kind
@@ -3160,6 +3192,16 @@ impl<'a> Lowering<'a> {
                 );
             };
             let (key_v, key_ty, key_aliasing) = self.lower_array_key(key, env, cur);
+            // A held key is this frame's from here on, as a fresh one is.
+            let key_aliasing = key_aliasing
+                && (!key_ty.is_refcounted()
+                    || self.hold_borrowed(
+                        OperandSite::StoreKey,
+                        key,
+                        key_v,
+                        Later::exprs(&later[i + 1..]).then_code(initializes),
+                        *cur,
+                    ));
             if key_ty.is_refcounted() && !key_aliasing {
                 self.own_temporary(key_v);
             }
@@ -3174,6 +3216,10 @@ impl<'a> Lowering<'a> {
         } else {
             self.lower_array_key(index, env, cur)
         };
+        if key_aliasing && key_ty.is_refcounted() {
+            let read = Later::NONE.then_code(initializes);
+            key_aliasing = self.hold_borrowed(OperandSite::StoreKey, index, key_v, read, *cur);
+        }
         if key_ty.is_refcounted() && !key_aliasing {
             self.own_temporary(key_v);
         }
@@ -3306,7 +3352,9 @@ impl<'a> Lowering<'a> {
     /// owned-temporaries stack for the whole statement, so a throw out of
     /// any element read drops it on the way — [`Self::lower_index`]'s rule,
     /// one statement wider — and so is a rendered key, which is why the
-    /// mark is taken before the subject and released only at the end.
+    /// mark is taken before the subject and released only at the end. A
+    /// borrowed subject that a key can replace is held the same way, once for
+    /// every depth of the pattern: a held array keeps its nested rows.
     ///
     /// A leaf's *position* is its index in the pattern, `[, int $b]`'s
     /// skipped slot included, and a `k =>` element occupies one like any
@@ -3327,11 +3375,33 @@ impl<'a> Lowering<'a> {
             "nvs-ir destructures only an `array<T>` — got {subject_ty:?}; a value that names no \
              element type is `E0482` at `nvs_types::locals`, so this body was not checked"
         );
-        if !self.sole_operand_borrowed(value) {
+        let mut keys = Vec::new();
+        Self::destructure_keys(target, &mut keys);
+        let owner = self.borrowed_operand(
+            OperandSite::Destructure,
+            value,
+            (subject_v, subject_ty),
+            Later::exprs(&keys),
+            *cur,
+        );
+        if owner != OperandOwner::Slot {
             self.own_temporary(subject_v);
         }
         self.lower_destructure_target(target, subject_v, cur, env);
         self.release_temporaries_since(mark, *cur);
+    }
+    /// Every key `target` writes, at every depth, in the order they lower.
+    fn destructure_keys<'e>(target: &'e DestructureTarget, keys: &mut Vec<&'e Expr>) {
+        for element in &target.elements {
+            match element {
+                DestructureElement::Leaf { key, .. } => keys.extend(key),
+                DestructureElement::Nested { key, target, .. } => {
+                    keys.extend(key);
+                    Self::destructure_keys(target, keys);
+                }
+                _ => {}
+            }
+        }
     }
     /// One level of [`Self::lower_destructure`]'s pattern, against the array
     /// that level takes apart. Recurses for a nested target, whose own

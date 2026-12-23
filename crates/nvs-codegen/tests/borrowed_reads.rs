@@ -81,6 +81,11 @@ class Holder {
         return 0;
     }
 
+    public function versionClass(): class<Version> {
+        $this->replace();
+        return Version::class;
+    }
+
     public function sameVersion(): Version {
         $this->replace();
         return new Version("old-1-abcdefghijklmnop");
@@ -146,6 +151,15 @@ fn statement(site: OperandSite, read: &str) -> Option<String> {
             Some("echo $h->v->{$h->tagKey()} . \"!\";\n".to_owned())
         }
         OperandSite::KeyedReceiver => None,
+        // `versionClass()` replaces the object before its class is tested.
+        OperandSite::TypeTest if read == READS[0] => Some(format!(
+            "echo ($h->v is $h->versionClass()) ? \"{OLD}!\" : \"lost\";\n"
+        )),
+        OperandSite::TypeTest => None,
+        // The key replaces the array before the element is read.
+        OperandSite::Destructure => read.strip_suffix("[0]").map(|array| {
+            format!("[$h->zero() => string $first] = {array};\necho $first . \"!\";\n")
+        }),
         // `borrowed_stores.rs` runs the store sites.
         site if site.is_store() => None,
         other => panic!("borrowed_reads has no program for {other:?}; add one"),

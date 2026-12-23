@@ -243,53 +243,33 @@ the session builds once they all end.
 
 ### State
 
-The three searches of stage 5 are **done, and none found a failure**: 3,570 and 5,231 inputs, then 4,801 and
-4,932, then 5,457 and 4,159. But a read of the whole lowering by three `reader` subagents, for the same mistakes
-as the fixed ones, found holes the generator never draws. **Eight confirmed holes are open**, below in `### Next`.
+The three searches of stage 5 found no failure. A read of the lowering found eight holes, and **all eight are fixed**
+in one commit, because they share one judgment: `Later::then_code` (`crates/nvs-ir/src/lower/operand.rs`). The case is
+`tests/conformance/lang/a-value-in-use-is-kept-while-program-code-replaces-it.nvst`.
 
-- Fixed: `$new::class` at a `class<T>` place leaked the object (`expr.rs`, the `ClassRefOf` arm). The case is
-  `tests/conformance/class/a-new-object-read-through-its-class-or-a-hook-is-freed-once.nvst`.
-- Fixed: `return $s;` with a `finally` that writes `$s` returned freed memory, and one that throws leaked the
-  value (`stmt.rs`, `StmtKind::Return`). The case is
-  `tests/conformance/lang/a-finally-that-writes-the-returned-local-leaves-the-result-alone.nvst`, and the rule is
-  `rule:statements/no-return-leaves-a-finally`.
-- The newcomer review of stage 6 was done and green, and the `return` fix then added an entry. So
-  `bun nv site --check stale review` is red for `website/src/data/changes.json` and the texts of `try` and
-  `return`. Do that review once, after the last fix.
-- Not run, and may be red in stage 6: `most_generated_programs_run_to_their_end`, the four tests of
-  `crates/nvs-cli/tests/generated_projects.rs`, and the expected-IR snapshots of an observed read, a `set` hook
-  write, a chained assignment, a guarded element write, an `inout` property, a `catch` expression inside another
-  expression, a `return` with a `finally`, `::class` on a new object, and the earlier conversion and static call
-  ones. A case that counts the calls of a `get` hook or `onPropertyGet` on a receiver may be red too: such a
-  receiver is now read once for a compound or element write.
+- Green: the build, clippy, that case, the `borrowed_reads` site test, each program of `.agent-tmp/gen/c/all.ts`
+  with the leak check, and the 200 fixed seeds. **Not run: the sanitizer** on the eight programs.
+- Held by the same change, with no test: the receiver and keys of an `unset`, the keys and value of a store whose
+  root calls `initProperty`, and a `covariant inout` parameter tested against a shape.
+- `bun nv site --check stale review` is red, because the fixes added entries to `website/src/data/changes.json`. Do
+  that review once, after the last fix.
+- Not run, and may be red in stage 6: `most_generated_programs_run_to_their_end`, `generated_projects.rs`, a case
+  that counts `get` hook or `onPropertyGet` calls on a receiver, and expected-IR snapshots. Those are of observed
+  and `lateinit` reads, hooked, chained and guarded writes, `inout` properties, `catch` expressions, `return` with
+  `finally`, `::class`, type tests, conversions, static calls, and a `.=` of an object or a union.
 
 ### Next
 
-- [ ] Stage 5: `crates/nvs-ir/src/lower/stmt.rs:3309`: `s3`, use after free. `[M::k() => string $a] = M::$m;` reads
-  the borrowed array after the key expression replaced `M::$m`. Hold the subject when a key can free it, nested
-  rows too.
-- [ ] Stage 5: `crates/nvs-ir/src/lower/expr.rs:7245`: `e1`, use after free. A `lateinit` read of `$h->item->name`
-  uses `$h->item` after `initProperty` replaced it. The short path at `:5105` goes the same way.
-- [ ] Stage 5: `crates/nvs-ir/src/lower/expr.rs:7923`: `e5`, use after free. `$y = $o->name = R::$text` on a
-  `mixed` `$o` retains the value only after the `set` hook ran. `:7996` and the keyed form `:7923` are the two
-  places.
-- [ ] Stage 5: `crates/nvs-ir/src/lower/expr.rs:8482`: `e2`, use after free. `R::$item is $r->cls()` holds only a
-  new subject while the class side runs, and `cls` replaces `R::$item`.
-- [ ] Stage 5: `crates/nvs-ir/src/lower/expr.rs:8464`: `e3`, use after free. A shape test of a borrowed object reads
-  the next field after a `get` hook freed the object. `as` shares the walk (`convert.rs:1370`, `:1398`).
-- [ ] Stage 5: `crates/nvs-ir/src/lower/stmt.rs:662`: `s5`, a crash and a leak. `$b->leaf->s .= $t` does not hold
-  `$b->leaf` while `toString` of `$t` replaces it. `Later` judges a bare `$t` inert, so ask
-  `conversion_runs_code` (`operand.rs:555`) too.
-- [ ] Stage 5: `crates/nvs-ir/src/lower/stmt.rs:818`: `s6b`, a leak. `$rows[<new key>] .= $t` loses the key when
-  `toString` throws. It is the same judgment as `s5`.
-- [ ] Stage 5: `crates/nvs-ir/src/lower/expr.rs:8510`: `e4`, a leak. `M::make() is tainted {a: string}` loses the new
-  object when a `get` hook throws.
+- [ ] Stage 5: `tests/conformance/lang/a-value-in-use-is-kept-while-program-code-replaces-it.nvst:1`: run the
+  `e*` and `s*` programs of `.agent-tmp/gen/c/` through the sanitizer, as § *Backlog* says, and fix what it names.
+- [ ] Stage 5: `crates/nvs-ir/src/lower/expr.rs:4686`: read the parts the search left out, which § *Backlog* lists,
+  for a borrowed value that program code can free.
 - [ ] Stage 5: `crates/nvs-fuzz-checks/src/programs/observers.rs:1`: the generator draws each shape fixed here: a
   `finally` that writes the returned variable, a key that replaces the array it reads, a `toString` that
   replaces a receiver, a hook that replaces its value's source, and `::class` at a `class<T>` place. Then
   `bun .agent-tmp/gen/seeds.ts 0 200 6` is green. No fourth search is owed.
-- [ ] Stage 5: `website/src/data/changes.json:1`: each fix has its case, its `security: true` entry and its own
-  commit. Then delete `.agent-tmp/gen/`, `.agent-tmp/asan.sh` and the older scratch files beside them.
+- [ ] Stage 5: `.agent-tmp/gen/c/all.ts:1`: once the three items above are done, delete `.agent-tmp/gen/`,
+  `.agent-tmp/asan.sh` and the older scratch files beside them.
 
 ### Backlog
 
@@ -302,10 +282,9 @@ as the fixed ones, found holes the generator never draws. **Eight confirmed hole
   drive path, once its line ends are LF. The target takes a program's text when `NVS_PROGRAM_TEXT` is set.
 - Both cancelled Miri jobs of nightly run 51025626100 ran as 18 shards. `db6e557a43` makes them 24, and it
   is not pushed.
-- Read as holes but clean under the sanitizer as written: a `PropertyGuard` that replaces the receiver
-  (`stmt.rs:2079`, `s2`), an `unset` whose later key replaces an earlier one (`stmt.rs:3147`, `s4`), and `.=` on an
-  element whose key `toString` replaces (`stmt.rs:818`, `s6`). In `s4` and `s6` the array itself still has the key,
-  so a program that also empties the array may show one.
+- Read as a hole but clean under the sanitizer as written: a `PropertyGuard` that replaces the receiver
+  (`stmt.rs`, the property arm of `lower_store`, `s2`).
+- `unset($o->rows[k()])` now removes from the object `$o` named before `k()` ran, as an element store writes it.
 - Not read in that search: `expr.rs:9520` to its end, `control.rs:2111-2229` and `:2361` on, `exception.rs:1086` on,
   `generator.rs:366-478`, parts of `anon_fn.rs`, and `lower_await` (`expr.rs:4686`), which gives a borrowed handle
   to a helper that suspends.

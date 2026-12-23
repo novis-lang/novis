@@ -34,12 +34,15 @@ use crate::{span_text, strip_sigil};
 ///
 /// It borrows each from the tree it came from, so a call's arguments or a
 /// string's holes are judged with no list of their own. **Cost:** none; it is
-/// six words on the stack.
+/// seven words on the stack.
 #[derive(Clone, Copy, Default)]
 pub(crate) struct Later<'a> {
     exprs: &'a [&'a Expr],
     args: &'a [Arg],
     holes: &'a [StringPart],
+    /// Program code runs after the expressions and is none of them
+    /// ([`Self::then_code`]).
+    runs_code: bool,
 }
 
 impl<'a> Later<'a> {
@@ -48,7 +51,20 @@ impl<'a> Later<'a> {
         exprs: &[],
         args: &[],
         holes: &[],
+        runs_code: false,
     };
+
+    /// The same expressions, and with `runs_code` also program code that no
+    /// expression among them shows: the `toString` a conversion calls, the
+    /// `initProperty` a store's own root read calls, or the `get` hooks a shape
+    /// test calls. It can replace shared storage and it can throw. It can
+    /// never write a local of this frame.
+    pub(crate) fn then_code(self, runs_code: bool) -> Self {
+        Self {
+            runs_code: self.runs_code || runs_code,
+            ..self
+        }
+    }
 
     /// The expressions of `exprs`.
     pub(crate) fn exprs(exprs: &'a [&'a Expr]) -> Self {
@@ -74,9 +90,9 @@ impl<'a> Later<'a> {
         }
     }
 
-    /// Whether nothing is lowered after the operand.
+    /// Whether nothing runs after the operand.
     pub(crate) fn is_empty(self) -> bool {
-        self.iter().next().is_none()
+        !self.runs_code && self.iter().next().is_none()
     }
 
     /// Each expression, in the order it lowers.
@@ -145,6 +161,11 @@ pub enum OperandSite {
     /// A key of an element store, `$m[$o->key] = e`, or the name of a keyed
     /// property store, stored after the later keys and the value run.
     StoreKey,
+    /// The subject of `is` and of a shape conversion, read by the test after
+    /// the class side of `$x is $cls` or an earlier field's `get` hook ran.
+    TypeTest,
+    /// The array a destructuring takes apart, read again after each key.
+    Destructure,
 }
 
 impl OperandSite {
@@ -163,6 +184,8 @@ impl OperandSite {
         OperandSite::StoreReceiver,
         OperandSite::StoreBase,
         OperandSite::StoreKey,
+        OperandSite::TypeTest,
+        OperandSite::Destructure,
     ];
 
     /// Whether the site is a store's, which `nvs-codegen`'s `borrowed_stores`
@@ -238,6 +261,10 @@ impl Lowering<'_> {
     /// replace the property, so the read takes a reference of its own before
     /// the observer runs ([`Self::owned_property_read`]).
     ///
+    /// A read that may call `initProperty` through a receiver it can replace
+    /// is the fifth: the read holds that receiver and gives its value a
+    /// reference of its own ([`Self::init_can_free`]).
+    ///
     /// Private to this module, so no consumer judges a read without naming
     /// what follows it: [`Self::sole_operand_borrowed`] is the read with
     /// nothing lowered after it, and [`Self::borrowed_operand`] and
@@ -298,7 +325,10 @@ impl Lowering<'_> {
             return false;
         }
         match &e.kind {
-            ExprKind::PropertyAccess { object, .. } => self.aliasing_read(&object.expr()),
+            ExprKind::PropertyAccess { object, .. } => {
+                let object = object.expr();
+                self.aliasing_read(&object) && !(self.finds_unset(e) && self.init_can_free(&object))
+            }
             ExprKind::Index { base, index } => {
                 self.aliasing_read(base)
                     && index
@@ -332,6 +362,30 @@ impl Lowering<'_> {
                 .any(|(_, arm)| self.owned_property_read(arm, span)),
             _ => false,
         }
+    }
+
+    /// Whether reading the property `x` can call `initProperty` first: its slot
+    /// may have no value yet
+    /// (`rule:classes/late-init-initializes-on-the-first-read`), in one class
+    /// of the union it reads through at least.
+    pub(crate) fn finds_unset(&self, x: &Expr) -> bool {
+        self.any_property_record(x, &|class, name| {
+            self.exprs.read_may_find_unset(class, name)
+        })
+    }
+
+    /// Whether the `initProperty` a read through `object` calls can free
+    /// `object`: it is a borrow of storage outside this frame.
+    ///
+    /// The read then holds it until it has its value, and gives the value a
+    /// reference of its own. A staged receiver needs no hold here, because
+    /// [`Self::hold_store_receiver`] and [`Lowering::lower_union_member`] held
+    /// it when they staged it.
+    pub(crate) fn init_can_free(&self, object: &Expr) -> bool {
+        self.staged(object.span).is_none()
+            && self.staged(object.unparenthesized().span).is_none()
+            && self.aliasing_read(object)
+            && matches!(self.read_root(object), ReadRoot::Shared)
     }
 
     /// Whether `e`, the one operand its consumer reads, is a borrow of a
@@ -440,6 +494,9 @@ impl Lowering<'_> {
     /// temporary: the caller's `temporaries_mark` and `staged_mark` bracket
     /// releases and unstages it. Every other receiver is left to be lowered
     /// where the store reads it, which costs nothing.
+    ///
+    /// A root property that may have no value yet is read by the store itself,
+    /// and that read can call `initProperty`, so it counts as later code.
     pub(crate) fn hold_store_receiver(
         &mut self,
         site: OperandSite,
@@ -462,6 +519,7 @@ impl Lowering<'_> {
         };
         let object = object.expr();
         let object: &Expr = &object;
+        let later = later.then_code(self.finds_unset(root));
         if later.is_empty()
             || self.staged(object.span).is_some()
             || !self.aliasing_read(object)
@@ -506,8 +564,9 @@ impl Lowering<'_> {
     /// Its answer is `true`, so the store still retains the reference the array
     /// keeps.
     ///
-    /// A fresh key is held only where `later` can throw ([`Self::can_throw`]). A
-    /// string literal is not: it has no reference to lose.
+    /// A fresh key is held only where `later` can throw ([`Self::can_throw`]),
+    /// as any code [`Later::then_code`] names can. A string literal is not: it
+    /// has no reference to lose.
     ///
     /// **What it spends:** one retain and one release for a fresh key beside a
     /// value that runs code, and no memory.
@@ -526,7 +585,7 @@ impl Lowering<'_> {
             !self.hold_borrowed(OperandSite::StoreKey, e, v, later, cur)
         } else {
             !matches!(e.unparenthesized().kind, ExprKind::Str(_))
-                && later.iter().any(|x| self.can_throw(x))
+                && (later.runs_code || later.iter().any(|x| self.can_throw(x)))
         };
         if held {
             self.own_temporary(v);
@@ -561,6 +620,41 @@ impl Lowering<'_> {
                 .is_none_or(|call| nvs_types::core_symbol_of(&call.class, &call.method).is_none()),
             _ => false,
         }
+    }
+
+    /// [`Self::conversion_runs_code`] for the right side `e` of a `.=`, asked
+    /// before it is lowered: the target's receiver and keys are held before it
+    /// runs. A form whose representation is not known here gives `true`, and
+    /// each of those runs code as an expression already.
+    pub(crate) fn suffix_runs_code(&self, e: &Expr, env: &Env) -> bool {
+        use nvs_types::expr_table::ExprInfo;
+        let read = e.unparenthesized();
+        let ty = match &read.kind {
+            ExprKind::Null
+            | ExprKind::Bool(_)
+            | ExprKind::Int(_)
+            | ExprKind::Float(_)
+            | ExprKind::Duration(_)
+            | ExprKind::Str(_) => return false,
+            // An `inout` variable is bound to a slot, whose value's
+            // representation is not the binding's.
+            ExprKind::Variable(span) => env
+                .get(strip_sigil(span_text(self.src, *span)))
+                .map(|&(_, ty)| ty)
+                .filter(|ty| *ty != Ty::Ref),
+            ExprKind::PropertyAccess { .. }
+            | ExprKind::StaticPropertyAccess { .. }
+            | ExprKind::Index { .. } => match self.exprs.lookup(read.span) {
+                Some(
+                    ExprInfo::Property { ty, .. }
+                    | ExprInfo::StaticProperty { ty, .. }
+                    | ExprInfo::Index { elem_ty: ty, .. },
+                ) => Some(super::erase_checked_ty(*ty, self.checked_types)),
+                _ => None,
+            },
+            _ => None,
+        };
+        ty.is_none_or(|ty| self.conversion_runs_code(e, ty))
     }
 
     /// Holds every borrowed `string` piece a join has already read, before a
@@ -604,7 +698,7 @@ impl Lowering<'_> {
     /// may free the array the earlier read borrowed from.
     fn later_can_free(&self, e: &Expr, later: Later<'_>) -> bool {
         match self.read_root(e) {
-            ReadRoot::Shared => later.iter().any(|x| !self.is_inert(x)),
+            ReadRoot::Shared => later.runs_code || later.iter().any(|x| !self.is_inert(x)),
             ReadRoot::Local(name) => later.iter().any(|x| {
                 self.writes_local(x, name) || (!self.is_inert(x) && self.names_local(x, name))
             }),
@@ -732,11 +826,7 @@ impl Lowering<'_> {
             | ExprKind::Variable(_) => true,
             ExprKind::Paren(inner) => self.is_inert(inner),
             ExprKind::PropertyAccess { object, .. } => {
-                self.aliasing_read(x)
-                    && self.is_inert(&object.expr())
-                    && !self.any_property_record(x, &|class, name| {
-                        self.exprs.read_may_find_unset(class, name)
-                    })
+                self.aliasing_read(x) && self.is_inert(&object.expr()) && !self.finds_unset(x)
             }
             ExprKind::StaticPropertyAccess { .. } => self.aliasing_read(x),
             ExprKind::Index {

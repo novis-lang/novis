@@ -43,7 +43,15 @@ borrowed piece read before it is retained and staged. An html template hole is h
 holes after it, as an interpolated hole is. A rendered `Core\Str::format` judges each argument
 against the arguments after it, and when any argument's rendering can run code, every argument
 still borrowed is retained and staged before the first rendering. The compiled `toString` call
-already retains its own receiver for the callee.
+already retains its own receiver for the callee. A `.=` asks it of its right side before that side is
+lowered, and then holds the target's receiver and every key, a new key included, because `toString` can
+throw.
+
+**A type test and a destructuring are consumers too.** The subject of `$x is $cls` is held while the class
+side runs. A test against a shape reads each field through its `get` hook, so its subject, and the operand of
+a shape conversion, is held for the whole walk, and a new one is released when a hook throws. The array a
+destructuring takes apart is held when a key at any depth can replace it. An erased property store holds
+the value it stores when the assignment's own value is used, because a `set` hook can free it.
 
 **A guarded store holds what it borrowed before the guard runs.** A property guard is program code,
 so it can free the value being stored or the array being written. A property store makes the retain
@@ -57,7 +65,10 @@ code and needs no hold.
 **A read that runs code after it has its value takes a reference of its own.** `onPropertyGet` can replace
 the property it is told about, so an observed read retains the value before the observer runs, and its
 consumer owns it as it owns a call's result. A read of a slot that may have no value yet can run
-`initProperty`, so it is a later operand that runs code. A receiver on the way to a written slot that a
+`initProperty`, so it is a later operand that runs code. That call can also replace the read's own
+receiver. So a receiver read from a property, a static property or an element of one is held until the
+value is read, and the value takes a reference of its own. An element store or `unset` whose root may have no
+value yet holds its receiver, its borrowed keys and its borrowed value across that read. A receiver on the way to a written slot that a
 `get` hook or an observed read gives is read once and held until the write is done.
 
 **The object of an `inout` property is held until the value is written back.** A later argument, the callee
@@ -73,7 +84,9 @@ by the same hold, because the caller's hold lasts until the member returns. A jo
 borrowed piece before an `object` or union piece. A rendered format pays one pair per borrowed
 argument where a later one can free it. A guarded element store pays one pair on its root and one
 field load. An element read pays one pair when a later operand passes its local on. An observed read of a refcounted
-property pays one pair, and so does each `inout` property whose object is not `$this`.
+property pays one pair, and so does each `inout` property whose object is not `$this`. A read of a slot that may
+have no value yet pays one pair on a shared receiver and one on its value. A test of a shared value against a
+shape pays one pair.
 
 **Declined:**
 - **Retaining every property read.** It pays the pair on every `$this->x` operand, the most common

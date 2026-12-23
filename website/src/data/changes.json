@@ -5,6 +5,30 @@
       "security": true,
       "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:H/VI:H/VA:H/SC:N/SI:N/SA:N",
       "features": [
+        "lang:classes/lateinit",
+        "lang:classes/property-hooks",
+        "lang:expressions/assignment",
+        "lang:expressions/string-operators",
+        "lang:types/callable-classes-object-shapes",
+        "lang:types/the-conversion-operator-as"
+      ],
+      "text": "The methods `initProperty` and `toString`, a `get` or `set` hook, and a call after `is` can now replace a value that a statement still uses. A call that gives a key can too, as in `[key() => string $a] = $rows`. Before, the program used freed memory, so it could stop or read unrelated data."
+    },
+    {
+      "kind": "fixed",
+      "security": true,
+      "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:N/VI:N/VA:H/SC:N/SI:N/SA:N",
+      "features": [
+        "lang:expressions/string-operators",
+        "lang:types/callable-classes-object-shapes"
+      ],
+      "text": "`$rows[$key . \"x\"] .= $object` no longer leaks the memory of the key when `toString` throws an error. A test of a new object against an object shape no longer leaks the object when a `get` hook throws an error. Before, a server that ran such code for many requests could use all its memory."
+    },
+    {
+      "kind": "fixed",
+      "security": true,
+      "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:H/VI:H/VA:H/SC:N/SI:N/SA:N",
+      "features": [
         "lang:errors/try-catch-finally",
         "lang:statements/return"
       ],

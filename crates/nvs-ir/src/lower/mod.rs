@@ -2971,6 +2971,7 @@ impl Lowering<'_> {
                 )
             });
         let span = check.span;
+        let mark = self.temporaries_mark();
         let (holds, got, lead) = match check.kind {
             CovariantKind::Plain => {
                 let (holds, _) =
@@ -2980,6 +2981,11 @@ impl Lowering<'_> {
             CovariantKind::Inout => {
                 let (loaded, _) =
                     self.emit(*cur, Ty::Tagged, InstKind::RefLoad { slot: check.value });
+                // A field's `get` hook can replace what the caller's slot has.
+                if shape.reads_fields() {
+                    self.emit_retain(*cur, loaded);
+                    self.own_temporary(loaded);
+                }
                 let (holds, _) = self.emit_test_shape(shape, loaded, Ty::Tagged, span, env, cur);
                 (holds, loaded, "The variable passed is")
             }
@@ -3030,6 +3036,7 @@ impl Lowering<'_> {
         // block the way every block is sealed.
         self.seal(failed, Terminator::Jump(passed));
         *cur = passed;
+        self.release_temporaries_since(mark, passed);
         if matches!(check.kind, CovariantKind::Plain) && check.narrow != Ty::Tagged {
             let (narrowed, _) = self.emit(
                 passed,

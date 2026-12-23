@@ -1367,9 +1367,21 @@ impl<'a> Lowering<'a> {
         env: &mut Env,
         cur: &mut BlockId,
     ) -> (ValueId, Ty) {
+        // A field's `get` hook can throw, or free a borrowed operand. A fresh
+        // operand is the conversion's again after the walk. A held one stays
+        // staged until the conversion took its own reference.
+        let mark = self.temporaries_mark();
+        let later = Later::NONE.then_code(true);
+        let owner = self.stage_test_subject(operand, (value, from), later, *cur);
         let holds = self.emit_shape_walk(shape, value, from, span, env, cur);
+        if owner == OperandOwner::Fresh {
+            self.forget_temporaries_since(mark);
+        }
         let described = self.checked_types.describe(shape);
-        self.lower_tested_conversion(holds, value, from, &described, operand, span, env, cur)
+        let out =
+            self.lower_tested_conversion(holds, value, from, &described, operand, span, env, cur);
+        self.release_temporaries_since(mark, *cur);
+        out
     }
 
     /// `$x as ?Shape`, the non-throwing twin of [`Self::lower_shape_conversion`]:
@@ -1395,8 +1407,14 @@ impl<'a> Lowering<'a> {
         env: &mut Env,
         cur: &mut BlockId,
     ) -> (ValueId, Ty) {
+        // Staged across the walk as [`Self::lower_shape_conversion`] stages
+        // it. A held operand's reference is the one the answer takes.
+        let mark = self.temporaries_mark();
+        let later = Later::NONE.then_code(true);
+        let owner = self.stage_test_subject(operand, (value, from), later, *cur);
         let holds = self.emit_shape_walk(shape, value, from, span, env, cur);
-        if self.sole_operand_borrowed(operand) {
+        self.forget_temporaries_since(mark);
+        if owner == OperandOwner::Slot {
             self.emit_retain(*cur, value);
         }
         let answer = if from == Ty::Tagged {

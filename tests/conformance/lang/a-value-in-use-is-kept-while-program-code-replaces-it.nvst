@@ -1,0 +1,164 @@
+--TEST--
+A key of a destructuring, `initProperty`, a `set` hook, the class side of `is`, a `get` hook of a shape test and a `toString` can each replace the value a statement still uses. Each statement uses the value it read, and frees it once, so a hundred rounds stay under a 4M ceiling — `rule:expressions/an-operand-keeps-its-value-while-later-operands-run`, `rule:programs/memory-priority`
+--FILE--
+<?nvs
+final class Maker {
+    // A new string of 64 KiB.
+    public static function text(string $of): string {
+        return Core\Str::repeat($of, 65536);
+    }
+}
+
+final class Leaf {
+    public string $s = '';
+}
+
+final class Other {
+    public int $a = 1;
+    public int $b = 2;
+}
+
+final class Late implements LateInit {
+    public lateinit string $name;
+    public string $pad = '';
+
+    public function constructor() { $this->pad = Maker::text('p'); }
+
+    public function initProperty(string $name): void {
+        $this->name = Maker::text('n');
+        Reg::$late = [new Late()];
+    }
+}
+
+final class Hooked {
+    public string $pad = '';
+    public string $a {
+        get {
+            if (Reg::$throws) { throw new LogicError('no'); }
+            Reg::$items = [];
+            Reg::$others = [new Other(), new Other()];
+            return 'a';
+        }
+    }
+    public string $b = 'b';
+
+    public function constructor() { $this->pad = Maker::text('p'); }
+
+    public static function make(): mixed { return new Hooked(); }
+}
+
+final class Sink {
+    public string $name {
+        get => 'n';
+        set(string $value) { Reg::$text = Maker::text('o'); }
+    }
+}
+
+final class Box {
+    public Leaf $leaf;
+
+    public function constructor() { $this->leaf = new Leaf(); }
+}
+
+final class Tag implements Stringable {
+    public function toString(): string {
+        if (Reg::$throws) { throw new LogicError('no'); }
+        Reg::$box[0]->leaf = new Leaf();
+        return 't';
+    }
+}
+
+final class Reg {
+    public static array<string> $row = [];
+    public static ?Leaf $leaf = null;
+    public static array<Late> $late = [];
+    public static array<mixed> $items = [];
+    public static array<Other> $others = [];
+    public static string $text = '';
+    public static array<Box> $box = [];
+    public static bool $throws = false;
+
+    public static function key(): string {
+        Reg::$row = ['k' => Maker::text('o')];
+        return 'k';
+    }
+
+    public function leafClass(): class<Leaf> {
+        Reg::$leaf = null;
+        Reg::$others = [new Other(), new Other()];
+        return Leaf::class;
+    }
+}
+
+final class Show {
+    public static function first(string $text): string {
+        return Core\Str::slice($text, 0, 1) . ' ' . Core\Str::length($text);
+    }
+}
+
+final class Forms {
+    public static function run(int $form): string {
+        switch ($form) {
+            case 0:
+                Reg::$row = ['k' => Maker::text('v')];
+                [Reg::key() => string $value] = Reg::$row;
+                return Show::first($value);
+            case 1:
+                Reg::$late = [new Late()];
+                return Show::first(Reg::$late[0]->name);
+            case 2:
+                Reg::$text = Maker::text('v');
+                mixed $sink = new Sink();
+                mixed $given = $sink->name = Reg::$text;
+                return $given == Maker::text('v') ? 'kept' : 'lost';
+            case 3:
+                Reg $reg = new Reg();
+                Reg::$leaf = new Leaf();
+                return Reg::$leaf is $reg->leafClass() ? 'yes' : 'no';
+            case 4:
+                Reg::$items = [new Hooked()];
+                return Reg::$items[0] is tainted { a: string, b: string } ? 'yes' : 'no';
+            case 5:
+                Tag $tag = new Tag();
+                Reg::$box = [new Box()];
+                Leaf $before = Reg::$box[0]->leaf;
+                Reg::$box[0]->leaf->s .= $tag;
+                return $before->s . ',' . Reg::$box[0]->leaf->s;
+            case 6:
+                array<string> $rows = [Maker::text('k') => 'a'];
+                Tag $late = new Tag();
+                $rows[Maker::text('k')] .= $late;
+                return 'stored';
+            default:
+                return Hooked::make() is tainted { a: string } ? 'yes' : 'no';
+        }
+    }
+}
+
+for (int $form = 0; $form < 10; $form++) {
+    // The last two forms are 6 and 7 again, with code that throws.
+    Reg::$throws = $form > 7;
+    string $last = '';
+    for (int $round = 0; $round < 100; $round++) {
+        try {
+            $last = Forms::run($form > 7 ? $form - 2 : $form);
+        } catch (LogicError $e) {
+            $last = 'threw';
+        }
+    }
+    echo $form, ': ', $last, "\n";
+}
+--FILE nvs.toml--
+[limits]
+memory = "4M"
+--EXPECT--
+0: v 65536
+1: n 65536
+2: kept
+3: yes
+4: yes
+5: t,
+6: stored
+7: yes
+8: threw
+9: threw

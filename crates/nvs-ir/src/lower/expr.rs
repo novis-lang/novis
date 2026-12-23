@@ -5121,7 +5121,12 @@ impl<'a> Lowering<'a> {
                 observer: read.observer.clone(),
                 narrowed: None,
             };
-            let borrowed = read.observer.is_none() && self.sole_operand_borrowed(object);
+            // A read that holds its receiver across `initProperty` gives its
+            // own reference too.
+            let initializes = self.exprs.read_may_find_unset(&facts.class, &read.name)
+                && self.init_can_free(object);
+            let borrowed =
+                read.observer.is_none() && !initializes && self.sole_operand_borrowed(object);
             let (v, ty) =
                 self.lower_class_property_read(object, nullsafe, facts, expr.span, env, cur);
             if borrowed && ty.is_refcounted() {
@@ -6971,7 +6976,17 @@ impl<'a> Lowering<'a> {
         let mark = self.temporaries_mark();
         let (object_v, receiver_ty, guard) =
             self.open_nullsafe(object, nullsafe, ReceiverProof::Proven, env, cur);
-        let base_is_temporary = receiver_ty.is_refcounted() && !self.sole_operand_borrowed(object);
+        // `initProperty` on one arm can free the receiver every arm reads
+        // from the stage, so it is held here for all of them.
+        let init_frees = read
+            && receiver_ty.is_refcounted()
+            && self.finds_unset(expr)
+            && self.init_can_free(object);
+        if init_frees {
+            self.emit_retain(*cur, object_v);
+        }
+        let base_is_temporary =
+            init_frees || (receiver_ty.is_refcounted() && !self.sole_operand_borrowed(object));
         if base_is_temporary {
             self.own_temporary(object_v);
         }
@@ -7204,7 +7219,17 @@ impl<'a> Lowering<'a> {
         // read so a throw on the way drops it too, exactly like the
         // `Core`-call arm's receiver.
         let reports = observer.is_some() && !self.silenced_gets.contains(&span);
-        let base_is_fresh = receiver_ty.is_refcounted() && !self.sole_operand_borrowed(object);
+        // A receiver `initProperty` can replace is held as a fresh one is, so
+        // the slot is still there when its value is read. **What it spends:**
+        // one retain and one release per read of a slot that may be unset
+        // through a property, a static property or an element of one, and the
+        // same for its value.
+        let init_frees = never_written && receiver_ty.is_refcounted() && self.init_can_free(object);
+        if init_frees {
+            self.emit_retain(*cur, object_v);
+        }
+        let base_is_fresh =
+            init_frees || (receiver_ty.is_refcounted() && !self.sole_operand_borrowed(object));
         if base_is_fresh {
             self.own_temporary(object_v);
         }
@@ -7913,9 +7938,7 @@ impl<'a> Lowering<'a> {
         }
         let (v, vty, aliasing) = self.lower_stored(value, Some(field_ty), env, cur);
         let v = self.coerce(*cur, v, vty, field_ty, env);
-        if field_ty.is_refcounted() && !aliasing {
-            self.own_temporary(v);
-        }
+        self.own_erased_value((v, field_ty, aliasing), extra_owner, *cur);
         self.emit_fallible(
             *cur,
             Ty::Void,
@@ -7931,6 +7954,27 @@ impl<'a> Lowering<'a> {
         }
         self.release_temporaries_since(mark, *cur);
         (v, field_ty)
+    }
+
+    /// Stages the value `v` of an erased store while the store runs.
+    ///
+    /// The store borrows its value, so a fresh one is this frame's to release.
+    /// With `extra_owner` the assignment's own value is read after the store,
+    /// and the store may run a `set` hook that frees a borrowed one, so that
+    /// one is held too: one retain and one release per such assignment.
+    fn own_erased_value(
+        &mut self,
+        (v, ty, aliasing): (ValueId, Ty, bool),
+        extra_owner: bool,
+        cur: BlockId,
+    ) {
+        if !ty.is_refcounted() || (aliasing && !extra_owner) {
+            return;
+        }
+        if aliasing {
+            self.emit_retain(cur, v);
+        }
+        self.own_temporary(v);
     }
 
     /// `$issue->path = "x";` — [`Self::lower_shape_property_access`]'s write
@@ -7982,9 +8026,7 @@ impl<'a> Lowering<'a> {
         self.restricted_erased_act(*cur, field.span, object_v, &field.name, 1, env);
         let (v, vty, aliasing) = self.lower_stored(value, Some(field_ty), env, cur);
         let v = self.coerce(*cur, v, vty, field_ty, env);
-        if field_ty.is_refcounted() && !aliasing {
-            self.own_temporary(v);
-        }
+        self.own_erased_value((v, field_ty, aliasing), extra_owner, *cur);
         self.emit_fallible(
             *cur,
             Ty::Void,
@@ -8437,7 +8479,10 @@ impl<'a> Lowering<'a> {
     /// `(new Dog()) is Animal`, a call's return, a field read off a temporary —
     /// is released once the test has read it. Same rule
     /// [`Self::lower_clone_expr`] applies to its own operand, and the result
-    /// being a [`Ty::Bool`] is what makes "right after" safe.
+    /// being a [`Ty::Bool`] is what makes "right after" safe. It is staged
+    /// until then, so a throw out of the class side or of a field's `get` hook
+    /// releases it, and a borrowed subject either can replace is held the same
+    /// way ([`Self::stage_test_subject`]).
     fn lower_type_test(
         &mut self,
         inner: &Expr,
@@ -8467,9 +8512,13 @@ impl<'a> Lowering<'a> {
         {
             return found;
         }
+        let mark = self.temporaries_mark();
         let (value, subject) = self.lower_expr(inner, None, env, cur);
         let result = match plan {
-            TypeTestPlan::Settled(answer) => self.emit(*cur, Ty::Bool, InstKind::ConstBool(answer)),
+            TypeTestPlan::Settled(answer) => {
+                self.stage_test_subject(inner, (value, subject), Later::NONE, *cur);
+                self.emit(*cur, Ty::Bool, InstKind::ConstBool(answer))
+            }
             // The subject is written first and evaluated first; the class side
             // is second, and needs no lifecycle of its own — [`Ty::ClassDesc`]
             // is not refcounted, the same reason
@@ -8484,13 +8533,10 @@ impl<'a> Lowering<'a> {
                         expr.span
                     );
                 };
-                // A fresh subject is staged while the class side runs.
-                let mark = self.temporaries_mark();
-                if !self.sole_operand_borrowed(inner) && subject.is_refcounted() {
-                    self.own_temporary(value);
-                }
+                let later: [&Expr; 1] = [operand];
+                let later = Later::exprs(&later);
+                self.stage_test_subject(inner, (value, subject), later, *cur);
                 let (desc, _) = self.lower_expr(operand, Some(Ty::ClassDesc), env, cur);
-                self.forget_temporaries_since(mark);
                 self.emit(
                     *cur,
                     Ty::Bool,
@@ -8513,6 +8559,8 @@ impl<'a> Lowering<'a> {
                         self.checked_types.get(tested)
                     );
                 };
+                let later = Later::NONE.then_code(shape.reads_fields());
+                self.stage_test_subject(inner, (value, subject), later, *cur);
                 self.emit_test_shape(shape, value, subject, expr.span, env, cur)
             }
             TypeTestPlan::AgainstCalledClass(nullable) => {
@@ -8520,13 +8568,30 @@ impl<'a> Lowering<'a> {
                     true => TestShape::Any(vec![TestShape::Tag(Ty::Null), TestShape::CalledClass]),
                     false => TestShape::CalledClass,
                 };
+                self.stage_test_subject(inner, (value, subject), Later::NONE, *cur);
                 self.emit_test_shape(shape, value, subject, expr.span, env, cur)
             }
         };
-        if !self.sole_operand_borrowed(inner) && subject.is_refcounted() {
-            self.emit_release(*cur, value);
-        }
+        self.release_temporaries_since(mark, *cur);
         result
+    }
+
+    /// Stages the subject `e` of a type test, lowered to `(v, ty)`, while the
+    /// code in `later` runs, and says who owns it: a fresh one, and a borrowed
+    /// one that code can free. The caller releases what is staged once the
+    /// test is done.
+    pub(super) fn stage_test_subject(
+        &mut self,
+        e: &Expr,
+        (v, ty): (ValueId, Ty),
+        later: Later<'_>,
+        cur: BlockId,
+    ) -> OperandOwner {
+        let owner = self.borrowed_operand(OperandSite::TypeTest, e, (v, ty), later, cur);
+        if ty.is_refcounted() && owner != OperandOwner::Slot {
+            self.own_temporary(v);
+        }
+        owner
     }
 
     /// `$x is Shape`'s field walk for a caller that is not an `is`:
@@ -8557,6 +8622,10 @@ impl<'a> Lowering<'a> {
     /// One [`TestShape`]'s comparison, over a subject already lowered and read
     /// by nobody else — [`Self::lower_type_test`]'s arms, reachable a second
     /// time because a union's and an intersection's rows are their members'.
+    ///
+    /// A shape's field is read through its `get` hook, which is program code.
+    /// So where [`TestShape::reads_fields`] holds, the caller keeps the subject
+    /// alive for the whole walk and stages a fresh one.
     ///
     /// The subject is only read here and released by the caller once, however
     /// many members read it, so nothing in this walk retains it. A row that
@@ -9479,6 +9548,25 @@ pub(super) enum TestShape {
         /// The value that payload has to hold.
         atom: SingleValueAtom,
     },
+}
+
+impl TestShape {
+    /// Whether the test reads a property of its subject, at any depth, and so
+    /// can run a `get` hook.
+    pub(super) fn reads_fields(&self) -> bool {
+        match self {
+            Self::Field { .. } => true,
+            Self::Every(element) => element.reads_fields(),
+            Self::Any(members) | Self::All(members) => members.iter().any(Self::reads_fields),
+            Self::Tag(_)
+            | Self::Class(_)
+            | Self::IfDeclared(_)
+            | Self::CalledClass
+            | Self::Never
+            | Self::ArrayOf(_)
+            | Self::Literal { .. } => false,
+        }
+    }
 }
 
 /// Which shape `$x is T` takes, or `None` for a row that has none.
