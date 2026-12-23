@@ -253,12 +253,10 @@ reported a use after free for `Core\Arr::map`, `mapKeys`, `groupBy` and `sort` w
 and `Core\Task::map`, each with a callback read from a property the callback replaces. What a `Core` member runs is
 now a later operand of its own arguments and receiver (`ArgSig::runs_code`, `crates/nvs-ir/src/lower/mod.rs`).
 Only the members on `PLAIN_MEMBERS` (`crates/nvs-stdlib/src/registry.rs`) are left out. `spawn script`, a route link
-and an extension's method are judged the same way. So every helper the old list of suspects named is covered,
-and so are those nobody read.
+and an extension's method are judged the same way, so every suspect of the old list is covered.
 
-With the fix, on Windows: the programs print the right values, the new conformance case and the new registry
-test pass, the 200 seeds pass with the family that draws the new shape, and the build and clippy are green. The
-older build crashes on the new case.
+With the fix, on Windows: the programs print the right values, the new conformance case and the registry test
+pass, the 200 seeds pass with the new shape drawn, and the build and clippy are green.
 
 **The sanitizer has not run on the fix.** Its build was stopped while it compiled `nvs-fuzz-checks`, so the
 binary in WSL is from before the fix.
