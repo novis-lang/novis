@@ -261,13 +261,21 @@ generator's `finally`, and that `finally` can replace the object or the static p
   `q_plain_value`, `q_plain_st_elem`, `q_plain_st_unset`, `q_plain_st_append`, `q_change_elem*`, `q_change_nested*` and
   `q_change_value`. `Lend::quiet` (`crates/nvs-ir/src/ownership.rs:1960`) judges the instructions around the lent
   call, and nothing judges the releases inside it.
+- **The red nightly job, `proofs / macos-aarch64`, has its fix.** The attack `Core\Arr::sort` 03 ran 130 ms past its
+  CPU-time limit. It sorts a shared array, and only a sole one had the fast reorder. A shared one now has it too
+  (`apply_permutation`, `crates/nvs-stdlib/src/arr.rs`). The next nightly run shows whether the runner agrees.
 
 ### Next
 
 - [ ] Stage 5: `crates/nvs-runtime/src/object.rs:5804`: add the hold of cause 1. While it is on, `dismantle` keeps a
   suspended generator with one reference on a list of the context. § *Backlog* has the design.
-- [ ] Stage 5: `crates/nvs-ir/src/ownership.rs:1357`: place the hold before each lent call, and its end where
-  `old_release` removed the release of the old value. That is after `hold_observed_write`'s retains.
+- [ ] Stage 5: `crates/nvs-ir/src/ownership.rs:1357`: place the hold before each lent call that can release an
+  element, and its end where `old_release` removed the release of the old value. That is after
+  `hold_observed_write`'s retains. `of_element` (`:1505`) needs the same.
+- [ ] Stage 5: `crates/nvs-ir/src/ownership.rs:1960`: `quiet` lets every `Release` pass. One of a type whose
+  `release_runs_code()` is true, between the slot's read and its store, can run a `finally` too. Write a probe with
+  such a temporary in the key or the value. Refuse that lend, because a hold would move the `finally` after the store.
+- [ ] Stage 5: `crates/nvs-ir/src/effects.rs:616`: a lent Novis callee. § *Backlog* has the design.
 - [ ] Stage 5: `crates/nvs-ir/src/lower/stmt.rs:3003`: an element write whose root `lendable_root` refuses, such as a
   union receiver or a narrowed `?array` property, consumes the slot's reference with no retain. The lowering places
   the same hold there. Write a probe of each first, and one of an `inout` parameter bound to `$w->o->rows`.
@@ -291,13 +299,24 @@ generator's `finally`, and that `finally` can replace the object or the static p
   route links, `spawn script`, observed and `lateinit` reads, hooked, chained and guarded writes, `inout`
   properties, `catch` expressions, `return` with `finally`, `::class`, type tests, conversions and static calls.
 - **A design for cause 1, read in the code and not built.** The runtime holds back each `finally` while a slot is lent.
-  `dismantle` (`crates/nvs-runtime/src/object.rs:5804`) then keeps the generator with one reference on a list of the
-  context, and the list is released once the store is done. The pass puts the hold before the lent call and its end
-  after the store, as `place_poison` (`ownership.rs:902`) places its instructions. The end must also run on the call's
-  error edge, and a nested hold must restore the outer one. A value of a scalar or `string` type needs no hold.
-- A Novis callee's lent body (`crates/nvs-ir/src/ownership/lent.rs:238`) cannot hold for its whole run, because it may
-  suspend. There, a change that can free an object, and a later release of one, count as a read of the slot, so the
-  change copies. No probe covers this or an owning `Core` member on a lent slot yet: write both first.
+  - `dismantle` keeps the generator with one reference on a list of the context. The end of the hold takes the list
+    and releases each entry in order. That is the order of the run without the pass, which releases the old array
+    after the store.
+  - Only `ArraySet`, `ArrayUnset`, `ArrayWriteThrough` and `ArrayUnsetThrough` need it. An append and a string
+    change release no element, and a `Core` member is never lent an array that may hold an object
+    (`callbacks_are_quiet`). So no program code runs inside a hold, and no hold is inside another.
+  - The end is then safe to run with no hold on, so it also goes at the start of the landing of a lent call that can
+    fail, after its phis, even where other instructions share that landing.
+  - The cost is one store before the call, and one store, one load and one branch after it. The test in
+    `dismantle` is only on the path of a class with an unwind entry.
+  - A context that ends with a hold on drops the list and runs nothing. Its live list still has each object.
+- **A design for a lent Novis callee, not built.** A hold does not fit, because the callee may suspend, and a held
+  `finally` would print after the callee's own output. The effect table says that a release runs no program code
+  (`InstKind::effects`), so no summary counts a `finally`. Add one summary with a reserved name, the join of every
+  `gen#unwind` body of the program. `Own::of` names it as a callee of each function with a release, or an element
+  write, that can free an object. The caller's `writes.reaches` test then sees it, and `reads_a_slot`
+  (`ownership/lent.rs`) must read it too. A program with no `finally` in a generator loses no lend. Check that a
+  reuse from the cache lowers a file again when that summary changes. No probe covers this yet: write one first.
 - Not lending wherever an element may be an object is declined: each `$this->cache[$key] = $object` would copy the array.
 - `wsl.exe` from Git Bash needs `MSYS_NO_PATHCONV=1` before it, or `/mnt/e/...` becomes a Windows path.
 - **How to test a hole.** The sanitizer decides, because a use after free often stays invisible elsewhere.
