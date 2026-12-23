@@ -219,11 +219,11 @@ the session builds once they all end.
 
 ### 5. three long searches are run, and every failure is fixed
 
-- [ ] `bun nv fuzz programs --seconds 7200` runs three times, started in the background. Each failure is cut
+- [x] `bun nv fuzz programs --seconds 7200` runs three times, started in the background. Each failure is cut
   down to its smallest program and grouped by cause before any fix.
   - [x] search 1, as two runs of `--seconds 3600 --keep-going`
   - [x] search 2, the same
-  - [ ] search 3, the same
+  - [x] search 3, the same
 - [ ] Each cause is fixed, security holes first. Its program becomes a conformance case beside the ones for
   that construct, and its input a seed under `fuzz/seeds/programs/`.
 - [ ] Each fixed cause gets one search of the code for the same mistake, by an `Explore` subagent that is
@@ -235,7 +235,7 @@ the session builds once they all end.
 
 ### 6. the goal is verified once, and every failure is fixed
 
-- [x] The newcomer review of every changed text, so `bun nv site --check review` is green.
+- [ ] The newcomer review of every changed text, so `bun nv site --check review` is green.
 - [ ] Run the check the pack names for this stage. At a full gate it is `looper verify`, and at a close a build and this goal's tests, by name.
 - [ ] Only if it is red: fix every failure it names in one pass, never deleting or loosening a test. Then run it once more, and it is green.
 
@@ -243,61 +243,80 @@ the session builds once they all end.
 
 ### State
 
-Stage 5 has **no open hole**. Search 1 is done: its two runs of 3600 seconds checked 3,570 and 5,231 inputs
-and found no failure. Search 2 is done: 4,801 and 4,932 inputs, and no failure.
+The three searches of stage 5 are **done, and none found a failure**: 3,570 and 5,231 inputs, then 4,801 and
+4,932, then 5,457 and 4,159. But a read of the whole lowering by three `reader` subagents, for the same mistakes
+as the fixed ones, found holes the generator never draws. **Eight confirmed holes are open**, below in `### Next`.
 
-- The newcomer review of stage 6 is done. `bun nv site --check stale changes review` is green. A new fix
-  with a change entry makes `website/src/data/changes.json` owe one more review.
-- Fixed: a `catch` expression in an argument freed the arguments made before it. `landing_block`
-  (`crates/nvs-ir/src/lower/mod.rs`) now releases only what came after the region was entered
-  (`TryFrame::entered`) on the edge into a handler. The case is
-  `tests/conformance/lang/a-caught-argument-keeps-the-values-made-before-it.nvst`. It passes, and an older `nvs`
-  crashes on it. An `Explore` search for the same mistake found no other place, and did not read each candidate.
-- The search for a parameter's flag looked up by a written place is finished and found no memory error.
-- The seeds 161 to 399 pass, 161 among them. The build and clippy are green.
-- The generator draws the three shapes it once missed, in `crates/nvs-fuzz-checks/src/programs/observers.rs`.
-- Not run since that family, and may be red: `most_generated_programs_run_to_their_end` and the four tests of
-  `crates/nvs-cli/tests/generated_projects.rs`.
-- Not run, and may be red in stage 6: the expected-IR snapshots of an observed read, a `set` hook write, a chained
-  assignment, a guarded element write, an `inout` property, a `catch` expression inside another expression, and
-  the earlier conversion and static call ones. A case that counts the calls of a `get` hook or `onPropertyGet` on
-  a receiver may be red too: such a receiver is now read once for a compound or element write.
+- Fixed: `$new::class` at a `class<T>` place leaked the object (`expr.rs`, the `ClassRefOf` arm). The case is
+  `tests/conformance/class/a-new-object-read-through-its-class-or-a-hook-is-freed-once.nvst`.
+- Fixed: `return $s;` with a `finally` that writes `$s` returned freed memory, and one that throws leaked the
+  value (`stmt.rs`, `StmtKind::Return`). The case is
+  `tests/conformance/lang/a-finally-that-writes-the-returned-local-leaves-the-result-alone.nvst`, and the rule is
+  `rule:statements/no-return-leaves-a-finally`.
+- The newcomer review of stage 6 was done and green, and the `return` fix then added an entry. So
+  `bun nv site --check stale review` is red for `website/src/data/changes.json` and the texts of `try` and
+  `return`. Do that review once, after the last fix.
+- Not run, and may be red in stage 6: `most_generated_programs_run_to_their_end`, the four tests of
+  `crates/nvs-cli/tests/generated_projects.rs`, and the expected-IR snapshots of an observed read, a `set` hook
+  write, a chained assignment, a guarded element write, an `inout` property, a `catch` expression inside another
+  expression, a `return` with a `finally`, `::class` on a new object, and the earlier conversion and static call
+  ones. A case that counts the calls of a `get` hook or `onPropertyGet` on a receiver may be red too: such a
+  receiver is now read once for a compound or element write.
 
 ### Next
 
-- [ ] Stage 5: `tools/nv/cmd/fuzz.ts:1`: run search 3, as two runs
-  of `bun nv fuzz programs --seconds 3600 --keep-going` in the background, one after another. One run takes about
-  65 minutes and half the cores, so two never run at once.
-- [ ] Stage 5: `crates/nvs-fuzz-checks/src/programs/mod.rs:1`: fix each failure found, as the stage's items say, and
-  delete `.agent-tmp/gen/`, `.agent-tmp/fam/` and `.agent-tmp/lk/` once the searches are done.
+- [ ] Stage 5: `crates/nvs-ir/src/lower/stmt.rs:3309`: `s3`, use after free. `[M::k() => string $a] = M::$m;` reads
+  the borrowed array after the key expression replaced `M::$m`. Hold the subject when a key can free it, nested
+  rows too.
+- [ ] Stage 5: `crates/nvs-ir/src/lower/expr.rs:7245`: `e1`, use after free. A `lateinit` read of `$h->item->name`
+  uses `$h->item` after `initProperty` replaced it. The short path at `:5105` goes the same way.
+- [ ] Stage 5: `crates/nvs-ir/src/lower/expr.rs:7923`: `e5`, use after free. `$y = $o->name = R::$text` on a
+  `mixed` `$o` retains the value only after the `set` hook ran. `:7996` and the keyed form `:7923` are the two
+  places.
+- [ ] Stage 5: `crates/nvs-ir/src/lower/expr.rs:8482`: `e2`, use after free. `R::$item is $r->cls()` holds only a
+  new subject while the class side runs, and `cls` replaces `R::$item`.
+- [ ] Stage 5: `crates/nvs-ir/src/lower/expr.rs:8464`: `e3`, use after free. A shape test of a borrowed object reads
+  the next field after a `get` hook freed the object. `as` shares the walk (`convert.rs:1370`, `:1398`).
+- [ ] Stage 5: `crates/nvs-ir/src/lower/stmt.rs:662`: `s5`, a crash and a leak. `$b->leaf->s .= $t` does not hold
+  `$b->leaf` while `toString` of `$t` replaces it. `Later` judges a bare `$t` inert, so ask
+  `conversion_runs_code` (`operand.rs:555`) too.
+- [ ] Stage 5: `crates/nvs-ir/src/lower/stmt.rs:818`: `s6b`, a leak. `$rows[<new key>] .= $t` loses the key when
+  `toString` throws. It is the same judgment as `s5`.
+- [ ] Stage 5: `crates/nvs-ir/src/lower/expr.rs:8510`: `e4`, a leak. `M::make() is tainted {a: string}` loses the new
+  object when a `get` hook throws.
+- [ ] Stage 5: `crates/nvs-fuzz-checks/src/programs/observers.rs:1`: the generator draws each shape fixed here: a
+  `finally` that writes the returned variable, a key that replaces the array it reads, a `toString` that
+  replaces a receiver, a hook that replaces its value's source, and `::class` at a `class<T>` place. Then
+  `bun .agent-tmp/gen/seeds.ts 0 200 6` is green. No fourth search is owed.
+- [ ] Stage 5: `website/src/data/changes.json:1`: each fix has its case, its `security: true` entry and its own
+  commit. Then delete `.agent-tmp/gen/`, `.agent-tmp/asan.sh` and the older scratch files beside them.
 
 ### Backlog
 
-- `crates/nvs-types/src/expr/calls.rs:1881`: a `string` passed by name to a method-reference parameter skips the
-  refusal a positional one gets. It is a missing diagnostic and no memory error. Read in the code, not run.
-- A search for unstaged values found nothing that leaks. The keyed array literal (`expr.rs:8151`) and the refused
-  `class<T>` conversion (`convert.rs:1219`) were run and are fine. `call.rs:870` and `:929` hold only constants. Not
-  read: most of `expr.rs`, `stmt.rs`, `control.rs`, `exception.rs`, `anon_fn.rs` and `generator.rs`.
-- `bun .agent-tmp/gen/seeds.ts <first> <last> <workers>` checks fixed seeds for 55 seconds, one process each, with
-  `.agent-tmp/gen/generated.exe`. Copy a fresh `target/debug/examples/generated.exe` there first, built with
-  `cargo build --example generated`. `reduce3.ts` is `reduce2.ts` with a mode for a crash, `re:CRASH`. A program
-  that names `Core\Task` has no leak check, so remove its tasks first: the fault then shows sooner.
-- `.agent-tmp/lk/` is scratch, and is deleted with `.agent-tmp/gen/` once the searches are done.
-- A search of `programs` first runs its saved corpus and the 32 new inputs on one process, about three
-  minutes.
-- The 27 `slow-unit-*` files under `/var/tmp/nvs-fuzz-artifacts/programs/` are no failures. 16 of them ran
-  again, eight at once, in 4 to 13 seconds each. The limit for these targets is now 120 seconds.
-- The sweep of old searches has one more gap: `in_place` never passed 3 bytes. It has the same fix, and no
-  search has run since.
-- Most of an input is the two compiles in the sanitizer build, about 0.7 seconds of CPU for each input before
-  the new files. Which phase spends it is not measured: the test distro has no `perf`.
-- Two scratch tools for stage 5, each to become a `bun nv` command or be deleted with `.agent-tmp/gen/` and
-  `.agent-tmp/fam/`. `bun .agent-tmp/gen/undef.ts <dump>` reads the output of `nvs run <file> --dump-ir` and
-  names each value used where its definition does not reach. It found the cause of nine seeds in one
-  call, where cutting the text down gave 16 KB after 90 seconds.
-  `bun .agent-tmp/gen/reduce.ts <in> <out> re:<regex>` cuts a program down with the copy of `nvs` at
-  `.agent-tmp/gen/nvs.exe`, which has to be fresh. Its `diff` mode has not been used. `reduce2.ts` beside it
-  is the same over `generated --check`, and `re:leaks \d+ bytes` cut 524 lines to about 70 in 90 seconds.
-
+- **How to test a hole.** `bun .agent-tmp/gen/c/all.ts <names>` writes each program below as
+  `.agent-tmp/gen/c/<name>.nvs` and runs it with the leak check and `nvs run`. It needs a fresh
+  `cargo build --example generated --bin nvs`. A use after free often stays invisible there, so the sanitizer
+  decides: `bun nv fuzz programs --seconds 60`, started in the
+  background, builds it in about two minutes. Its search does not end by itself, so stop that task once the output
+  says `fuzzing in separate process(s)`. Then `.agent-tmp/asan.sh <file>...` runs it in WSL from the
+  drive path, once its line ends are LF. The target takes a program's text when `NVS_PROGRAM_TEXT` is set.
 - Both cancelled Miri jobs of nightly run 51025626100 ran as 18 shards. `db6e557a43` makes them 24, and it
   is not pushed.
+- Read as holes but clean under the sanitizer as written: a `PropertyGuard` that replaces the receiver
+  (`stmt.rs:2079`, `s2`), an `unset` whose later key replaces an earlier one (`stmt.rs:3147`, `s4`), and `.=` on an
+  element whose key `toString` replaces (`stmt.rs:818`, `s6`). In `s4` and `s6` the array itself still has the key,
+  so a program that also empties the array may show one.
+- Not read in that search: `expr.rs:9520` to its end, `control.rs:2111-2229` and `:2361` on, `exception.rs:1086` on,
+  `generator.rs:366-478`, parts of `anon_fn.rs`, and `lower_await` (`expr.rs:4686`), which gives a borrowed handle
+  to a helper that suspends.
+- `crates/nvs-types/src/expr/calls.rs:1881`: a `string` passed by name to a method-reference parameter skips the
+  refusal a positional one gets. It is a missing diagnostic and no memory error. Read in the code, not run.
+- `.agent-tmp/gen/reduce3.ts <in> <out> re:<regex>` cuts a failing program down with `.agent-tmp/gen/generated.exe`,
+  which has to be a fresh copy. `re:CRASH` is its mode for a crash. A program that names `Core\Task` has no leak
+  check, so remove its tasks first.
+- The 27 `slow-unit-*` files under `/var/tmp/nvs-fuzz-artifacts/programs/` are no failures, and its one `leak-*`
+  file is the seed `a-fresh-operand-beside-a-call-that-throws`.
+- `in_place` never passed 3 bytes in the old searches. It has the same fix as `programs`, and no search has run
+  since.
+- Most of an input is the two compiles in the sanitizer build, about 0.7 seconds of CPU. Which phase spends it
+  is not measured: the test distro has no `perf`.
