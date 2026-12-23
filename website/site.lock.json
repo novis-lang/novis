@@ -5499,7 +5499,7 @@
     "PropertyGuard": "fba93849d7d5e86b"
   },
   "docs/examples/types/PropertyObserver/about.md": {
-    "PropertyObserver": "7e055055fce1bd75"
+    "PropertyObserver": "16cb790b3903589c"
   },
   "docs/examples/types/Queue-GiveUp/about.md": {
     "Core\\Queue\\GiveUp": "ca3468a53e09cd57"
@@ -10487,7 +10487,7 @@
     "PropertyGuard": "78593ad79c5e3552"
   },
   "help:PropertyObserver": {
-    "PropertyObserver": "5638dff01c790495"
+    "PropertyObserver": "16de104c7861ab0f"
   },
   "help:RecursionError": {
     "RecursionError": "ae0c181e7809b0b7"
@@ -10854,7 +10854,7 @@
     "lang:classes/propertyobserver": "207092479d9b74e5",
     "PropertyChangeObserver": "921576b7d006d1b0",
     "PropertyGuard": "787ddb51ae822636",
-    "PropertyObserver": "29bb5c440c731bdc"
+    "PropertyObserver": "44a7a579c5ab14bb"
   },
   "syntax/classes/property-names.mdx": {
     "lang:types/property-keys": "3a37f106138a3cc5",

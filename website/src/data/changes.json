@@ -8,7 +8,7 @@
         "lang:iteration/generators",
         "lang:classes/methods-self-static-and-parent"
       ],
-      "text": "A function can now safely change an array that it got from a property, as in `$this->rows = clear($this->rows)`, when the change frees a generator. The `finally` block of that generator can replace the property. Before, the program then used freed memory, so it could stop or read unrelated data."
+      "text": "A function can now safely change an array from a property, as in `$this->rows = clear($this->rows)`. The change can delete an unfinished generator, and the `finally` block of the generator can then replace the property. Before, the program then used freed memory, so it could crash or read unrelated data."
     },
     {
       "kind": "fixed",
@@ -18,7 +18,7 @@
         "lang:iteration/generators",
         "lang:expressions/arrays-in-expressions"
       ],
-      "text": "A write to an array element, or an `unset`, now always finishes before the `finally` block of a generator it frees runs. That `finally` block can replace the property that has the array. Before, the program then used freed memory, so it could stop or read unrelated data."
+      "text": "A write to an array element, or an `unset`, now always finishes before the `finally` block of a deleted generator runs. The write can delete an unfinished generator, and that `finally` block can replace the property that contains the array. Before, the program then used freed memory, so it could crash or read unrelated data."
     },
     {
       "kind": "fixed",
@@ -28,7 +28,7 @@
         "lang:classes/propertyobserver",
         "lang:classes/propertychangeobserver"
       ],
-      "text": "`onPropertySet` and `onPropertyChanged` now always run on the object that was written. A write can free a generator, and the `finally` block of that generator can replace the object. Before, the program then used freed memory, so it could stop or read unrelated data."
+      "text": "The observer methods `onPropertySet` and `onPropertyChanged` now always run on the object whose property was written. The write can delete an unfinished generator, and the `finally` block of the generator can replace that object. Before, the program then used freed memory, so it could crash or read unrelated data."
     },
     {
       "kind": "fixed",
@@ -38,7 +38,7 @@
         "lang:expressions/arrays-in-expressions",
         "lang:iteration/generators"
       ],
-      "text": "The `finally` block of a generator can now read a nested array when a write such as `$this->grid[\"x\"][\"a\"] = null` frees the generator. Before, the whole process stopped."
+      "text": "The `finally` block of a generator can now read a nested array when a write such as `$this->grid[\"x\"][\"a\"] = null` deletes the generator. Before, the whole process crashed."
     },
     {
       "kind": "fixed",
@@ -50,7 +50,7 @@
         "lang:classes/propertyguard",
         "lang:classes/propertyobserver"
       ],
-      "text": "An assignment now always writes to the array element and the object that its left side named at the start. In `$rows[$this->key] += $this->next()`, the method `next` can change `$this->key`, and so can a later key, a `get` hook or `PropertyGuard`. Before, the program could read one element and write another, and with `($this->key)` in parentheses it used freed memory."
+      "text": "An assignment now chooses its array element and its object before the right side runs, so `$rows[$this->key] += $this->next()` uses one key. The method `next`, a `get` hook or a `PropertyGuard` method can change `$this->key` during the assignment. Before, the program could read one element and write another, or use freed memory."
     },
     {
       "kind": "fixed",
@@ -64,7 +64,7 @@
         "Core\\Regex::replaceWith",
         "Core\\Task::map"
       ],
-      "text": "A callback can now replace the property it was read from while a `Core` method still calls it, as in `Core\\Arr::map($rows, $this->fn)`. The method uses the values it was called with until it returns. Before, the program used freed memory, so it could stop or read unrelated data."
+      "text": "A callback in a property can now replace that property while a `Core` method runs the callback, as in `Core\\Arr::map($rows, $this->fn)`. The `Core` method uses the old callback until it returns. Before, the program used freed memory, so it could crash or read unrelated data."
     },
     {
       "kind": "fixed",
@@ -78,7 +78,7 @@
         "lang:types/callable-classes-object-shapes",
         "lang:types/the-conversion-operator-as"
       ],
-      "text": "The methods `initProperty` and `toString`, a `get` or `set` hook, and a call after `is` can now replace a value that a statement still uses. A call that gives a key can too, as in `[key() => string $a] = $rows`. Before, the program used freed memory, so it could stop or read unrelated data."
+      "text": "Methods that run inside a statement can now safely replace a property whose old value the statement still uses. Examples are `initProperty`, `toString`, a `get` or `set` hook, `type` in `$a is $this->type()`, and `key` in `[key() => string $a] = $rows`. Before, the program used freed memory, so it could crash or read unrelated data."
     },
     {
       "kind": "fixed",
@@ -88,7 +88,7 @@
         "lang:expressions/string-operators",
         "lang:types/callable-classes-object-shapes"
       ],
-      "text": "`$rows[$key . \"x\"] .= $object` no longer leaks the memory of the key when `toString` throws an error. A test of a new object against an object shape no longer leaks the object when a `get` hook throws an error. Before, a server that ran such code for many requests could use all its memory."
+      "text": "`$rows[$key . \"x\"] .= $object` no longer leaks the memory of the key when `toString` throws an error. When a `get` hook throws an error, an `is` check against an object shape (a type that lists properties) no longer leaks a new object. Before, a server that ran such code for many requests could use all its memory."
     },
     {
       "kind": "fixed",
@@ -98,7 +98,7 @@
         "lang:errors/try-catch-finally",
         "lang:statements/return"
       ],
-      "text": "A `return` of a variable now gives the value from before the `finally` block, also when the block changes the variable. Before, the program returned freed memory, so it could stop or read unrelated data. A `finally` block that throws an error also no longer leaks the memory of the returned value."
+      "text": "A `return` of a variable now gives the value from before the `finally` block, even when the block changes the variable. Before, the program returned freed memory, so it could crash or read unrelated data. A `finally` block that throws an error also no longer leaks the memory of the returned value."
     },
     {
       "kind": "fixed",
@@ -107,7 +107,7 @@
       "features": [
         "lang:statements/catch-as-an-expression"
       ],
-      "text": "A `catch` expression can now be one argument of a call, as in `f(g(), (h() catch (RuntimeError) => 5))`, or one part of a larger expression. Before, the result of `g()` was freed when `h()` threw an error. The program then read the freed memory, so it could stop or read unrelated data."
+      "text": "A `catch` expression is now safe inside a call or a larger expression, as in `f(g(), (h() catch (RuntimeError) => 5))`. Before, the result of `g()` was freed when `h()` threw an error. The program then read the freed memory, so it could crash or read unrelated data."
     },
     {
       "kind": "fixed",
@@ -116,7 +116,7 @@
       "features": [
         "lang:types/parameters"
       ],
-      "text": "A loop now keeps the new value of an `inout` argument when the named arguments are in another order than the parameters. An example is `add(inout rows: $rows, by: 2)` when the method declares `$by` first and `$rows` second. Before, each round of the loop read the old value from freed memory, so the program could stop or read unrelated data."
+      "text": "A loop now keeps the new value of an `inout` argument when the named arguments are in another order than the parameters. An example is `add(inout rows: $rows, by: 2)` when the method declares `$by` first and `$rows` second. Before, each round of the loop read the old value from freed memory, so the program could crash or read unrelated data."
     },
     {
       "kind": "fixed",
@@ -128,7 +128,7 @@
         "lang:classes/lateinit",
         "lang:types/parameters"
       ],
-      "text": "The method `onPropertyGet` of `PropertyObserver` and the method `initProperty` of `LateInit` can now replace a property while an expression still uses its old value. When you pass a property as an `inout` argument, the called method can now also replace the object that has the property. Before, the program used freed memory, and could stop or read unrelated data."
+      "text": "The method `onPropertyGet` of `PropertyObserver` and the method `initProperty` of `LateInit` can now safely replace a property while an expression still uses its old value. When you pass a property as an `inout` argument, the called method can now also replace the object of that property. Before, the program used freed memory, so it could crash or read unrelated data."
     },
     {
       "kind": "fixed",
@@ -141,7 +141,7 @@
         "lang:classes/revocable-objects",
         "lang:expressions/arrays-in-expressions"
       ],
-      "text": "A write to a property or an array element that throws an error no longer leaks memory. Before, a server that ran such code for many requests could use all its memory. Also, `$a->b->c += 1` now runs the `get` hook of `$b` only once."
+      "text": "A write to a property or an array element no longer leaks memory when the write throws an error, for example in a `set` hook. Before, a server that ran such code for many requests could use all its memory. This version also fixes `$a->b->c += 1`: it now runs the `get` hook of `$b` only once."
     },
     {
       "kind": "fixed",
@@ -153,7 +153,7 @@
         "lang:classes/property-hooks",
         "lang:classes/methods-self-static-and-parent"
       ],
-      "text": "A program can now read a property that has a `get` hook from a new object whose class implements `PropertyObserver`. Before, the program used the object after its memory was freed, and usually the whole process stopped. The memory of a new object is now also freed when an expression only reads its `::class` or calls a static method through it."
+      "text": "You can now read a property with a `get` hook directly from a new object, also when its class implements `PropertyObserver`. Before, the program used the object after its memory was freed, and usually the whole process crashed. An expression that only reads `::class` of a new object, or calls a static method through it, now also frees the object."
     },
     {
       "kind": "fixed",
@@ -164,7 +164,7 @@
         "lang:types/property-paths",
         "lang:expressions/arrays-in-expressions"
       ],
-      "text": "A conversion with `as` that throws an error no longer leaks memory. The same is true for a `mixed` array key, and for every conversion of a string to `class<T>`, even without an error. Before, a server that converted request data this way for many requests could use all its memory."
+      "text": "A conversion with `as` that throws an error no longer leaks memory. A `mixed` array key and a conversion of a string to `class<T>` also no longer leak memory, with or without an error. Before, a server that ran such code for many requests could use all its memory."
     },
     {
       "kind": "fixed",
@@ -183,7 +183,7 @@
       "features": [
         "lang:enums/declaring-an-enum"
       ],
-      "text": "You can now call a method of an enum on a variable after a test shows which case it has, for example inside `if ($mode == Mode::Write)`. It also works for a type that lists several cases of one enum. Before, the call did not compile."
+      "text": "You can now call an enum method on a variable after a test of its case, for example inside `if ($mode == Mode::Write)`. The call also works when the variable can have one of several cases of the enum. Before, the call did not compile."
     },
     {
       "kind": "fixed",
@@ -193,7 +193,7 @@
         "lang:enums/declaring-an-enum",
         "lang:classes/nullable-objects-and"
       ],
-      "text": "A method call with `?->` on a nullable enum now runs the method of the case. Before, the program wrote to a wrong memory address, and usually the whole process stopped."
+      "text": "A method call with `?->` on a nullable enum now runs the method of the enum. Before, the program wrote to a wrong memory address, and usually the whole process crashed."
     },
     {
       "kind": "fixed",
@@ -202,7 +202,7 @@
       "features": [
         "lang:classes/nullable-objects-and"
       ],
-      "text": "`$object?->method(...)`, with three dots, gives a function that you can call later. It is now `null` when `$object` is `null`, so its type is nullable. Before, the result was a function without an object, and a call of it stopped the whole process."
+      "text": "`$object?->method(...)`, with three dots, gives a function that you can call later. The result is now `null` when `$object` is `null`, so its type is nullable. Before, the result was a function without an object, and a call of that function crashed the whole process."
     },
     {
       "kind": "fixed",
@@ -225,7 +225,7 @@
       "features": [
         "lang:expressions/anonymous-functions"
       ],
-      "text": "A method can now use `Core\\Arr::first`, `Core\\Arr::firstKey` or `Core\\Arr::isEmpty` on a `Core\\Arr::filter` result several times in one expression. Before, the compiler could stop with an internal error."
+      "text": "Code that uses `Core\\Arr::first`, `Core\\Arr::firstKey` or `Core\\Arr::isEmpty` on a `Core\\Arr::filter` result several times in one expression now always compiles. Before, the compiler could stop with an internal error."
     },
     {
       "kind": "fixed",
@@ -234,7 +234,7 @@
       "features": [
         "lang:types/parameters"
       ],
-      "text": "A method can pass its own `inout` parameter to another method as an `inout` argument, and the new value reaches the first caller. Before, the new value was lost, and in some programs the call read or wrote the wrong memory. A nullable variable now also compiles as an `inout` argument after a `null` check."
+      "text": "A method can pass its `inout` parameter on as an `inout` argument, and a change now reaches the variable of the original caller. Before, that change was lost, and in some programs the call read or wrote the wrong memory. A nullable variable now also compiles as an `inout` argument after a `null` check."
     },
     {
       "kind": "fixed",
@@ -251,8 +251,8 @@
         "Core\\Regex::match",
         "directive:regex.backtracking"
       ],
-      "text": "A possessive quantifier such as `a*+` now matches as many characters as possible and never tries a shorter match, as in PHP. Before, `Core\\Regex::match(\"aaa\", \"a*+a\")` found `aaa`, and now it returns `null`. Such a pattern now needs the backtracking engine, so it does not compile when `[regex] backtracking` is `deny`.",
-      "instead": "Write `(?:a*)+`, or `a*` alone, if a shorter match is allowed too."
+      "text": "A possessive quantifier has an extra `+`, as in `a*+`, and it now never tries a shorter match, as in PHP. Before, `Core\\Regex::match(\"aaa\", \"a*+a\")` found `aaa`, and now the call returns `null`. This pattern now needs the backtracking engine, so it is an error when the setting `[regex] backtracking` is `deny`.",
+      "instead": "To allow a shorter match, write `a*` in place of `a*+`."
     }
   ],
   "unseen": {
