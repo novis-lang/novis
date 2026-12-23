@@ -6616,6 +6616,34 @@ impl<'a> Lowering<'a> {
         self.forget_temporaries_since(mark);
     }
 
+    /// Holds the receiver and the value of an observed write, each as this
+    /// frame's temporary, from the store until its observers have run. The
+    /// caller releases both after [`Self::emit_after_write`].
+    ///
+    /// The old value is released between the two. That release can run the
+    /// `finally` of a generator nothing reads any more, and the `finally` can
+    /// replace the variable the receiver was read from or the property itself.
+    /// The observers would then read freed memory. `None` is an operand this
+    /// frame already owns.
+    ///
+    /// **What it spends:** one retain and one release of each, in an observed
+    /// element write and in an observed property write whose old value can hold
+    /// an object. An observer that writes the same array by element copies it
+    /// once, because this frame still has it.
+    pub(crate) fn hold_observed_write(
+        &mut self,
+        receiver: Option<(ValueId, Ty)>,
+        value: Option<(ValueId, Ty)>,
+        cur: BlockId,
+    ) {
+        for (held, ty) in [receiver, value].into_iter().flatten() {
+            if ty.is_refcounted() {
+                self.emit_retain(cur, held);
+                self.own_temporary(held);
+            }
+        }
+    }
+
     /// The steps after a committed write: `onPropertySet`, then
     /// `onPropertyChanged` where the [`Ty::Bool`] beside its call is `true`
     /// (`rule:classes/property-observer-pipeline`).

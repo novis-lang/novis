@@ -1,0 +1,123 @@
+--TEST--
+A property write that drops a generator tells its observers about the object it wrote, also when the generator's `finally` replaces that object or writes the property again — `rule:classes/property-observer-pipeline`
+--FILE--
+<?nvs
+class Seen implements PropertyObserver {
+    public ?Iterator<int> $gen = null;
+    public string $name = "first";
+    public array<string> $tags = [];
+
+    public function onPropertyGet(string $name, mixed $value): void {}
+    public function onPropertySet(string $name, mixed $value): void {
+        if ($name == "gen") {
+            echo "set on ", $this->name, " with ", Core\Arr::count($this->tags), " tags", "\n";
+        }
+    }
+}
+
+class Changed implements PropertyChangeObserver {
+    public ?Iterator<int> $gen = null;
+    public string $name = "first";
+    public array<string> $tags = [];
+
+    public function onPropertyChanged(string $name, mixed $value): void {
+        if ($name == "gen") {
+            echo "changed on ", $this->name, " with ", Core\Arr::count($this->tags), " tags", "\n";
+        }
+    }
+}
+
+class Both implements PropertyObserver, PropertyChangeObserver {
+    public Iterator<int>|string|null $slot = null;
+    public string $name = "first";
+    public array<string> $tags = [];
+
+    public function onPropertyGet(string $name, mixed $value): void {}
+    public function onPropertySet(string $name, mixed $value): void {
+        if ($name == "slot") {
+            echo "set on ", $this->name, " with ", Core\Arr::count($this->tags), " tags", " to ", $value is string ? $value : "other", "\n";
+        }
+    }
+    public function onPropertyChanged(string $name, mixed $value): void {
+        if ($name == "slot") {
+            echo "changed on ", $this->name, " with ", Core\Arr::count($this->tags), " tags", " to ", $value is string ? $value : "other", "\n";
+        }
+    }
+}
+
+class Owner {
+    public Seen $seen;
+    public Changed $changed;
+    public Both $both;
+
+    public function constructor() {
+        $this->seen = new Seen();
+        $this->changed = new Changed();
+        $this->both = new Both();
+    }
+
+    // The `finally` replaces every object, and so frees the one being written.
+    public function numbers(): Iterator<int> {
+        try {
+            yield 1;
+            yield 2;
+        } finally {
+            echo "finally\n";
+            Seen $seen = new Seen();
+            $seen->name = "second";
+            $this->seen = $seen;
+            Changed $changed = new Changed();
+            $changed->name = "second";
+            $this->changed = $changed;
+            Both $both = new Both();
+            $both->name = "second";
+            $this->both = $both;
+        }
+    }
+
+    public function begin(): Iterator<int> {
+        Iterator<int> $g = $this->numbers();
+        $g->advance();
+        return $g;
+    }
+
+    // Each object gets an array that is freed with it.
+    public function tag(): void {
+        $this->seen->tags = [Core\Str::repeat("a", 2), "b"];
+        $this->changed->tags = [Core\Str::repeat("a", 2), "b"];
+        $this->both->tags = [Core\Str::repeat("a", 2), "b"];
+    }
+}
+
+Owner $a = new Owner();
+$a->tag();
+$a->seen->gen = $a->begin();
+$a->seen->gen = null;
+echo $a->seen->name, "\n";
+
+Owner $b = new Owner();
+$b->tag();
+$b->changed->gen = $b->begin();
+$b->changed->gen = null;
+echo $b->changed->name, "\n";
+
+Owner $c = new Owner();
+$c->tag();
+$c->both->slot = $c->begin();
+$c->both->slot = Core\Str::repeat("x", 3);
+echo $c->both->name, "\n";
+--EXPECT--
+set on first with 2 tags
+finally
+set on first with 2 tags
+second
+changed on first with 2 tags
+finally
+changed on first with 2 tags
+second
+set on first with 2 tags to other
+changed on first with 2 tags to other
+finally
+set on first with 2 tags to xxx
+changed on first with 2 tags to xxx
+second

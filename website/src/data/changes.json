@@ -3,6 +3,16 @@
     {
       "kind": "fixed",
       "security": true,
+      "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:H/VI:H/VA:H/SC:N/SI:N/SA:N",
+      "features": [
+        "lang:classes/propertyobserver",
+        "lang:classes/propertychangeobserver"
+      ],
+      "text": "`onPropertySet` and `onPropertyChanged` now always run on the object that was written. A write can free a generator, and the `finally` block of that generator can replace the object. Before, the program then used freed memory, so it could stop or read unrelated data."
+    },
+    {
+      "kind": "fixed",
+      "security": true,
       "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:N/VI:N/VA:H/SC:N/SI:N/SA:N",
       "features": [
         "lang:expressions/arrays-in-expressions",

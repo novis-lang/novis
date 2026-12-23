@@ -409,4 +409,12 @@ impl Ty {
             Ty::Str | Ty::Bytes | Ty::Array | Ty::Object | Ty::Tagged
         )
     }
+
+    /// Whether the release of a value of this type can run program code: the
+    /// `finally` of a suspended generator it is or holds. A `string` and
+    /// `bytes` hold no value, so their release never does.
+    #[must_use]
+    pub fn release_runs_code(self) -> bool {
+        matches!(self, Ty::Array | Ty::Object | Ty::Tagged)
+    }
 }

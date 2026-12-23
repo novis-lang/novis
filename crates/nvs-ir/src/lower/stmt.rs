@@ -2275,13 +2275,22 @@ impl<'a> Lowering<'a> {
                         .0
                     });
                     self.emit_field_set(*cur, object_v, class_label, field_name, v);
+                    let observed = observer.is_some() || changed.is_some();
+                    let held = self.temporaries_mark();
+                    if observed && field_ty.release_runs_code() {
+                        self.hold_observed_write(
+                            (!fresh_receiver).then_some((object_v, receiver_ty)),
+                            (!extra_owner).then_some((v, field_ty)),
+                            *cur,
+                        );
+                    }
                     if let Some(old_v) = old_v {
                         self.emit_release(*cur, old_v);
                     }
                     // `rule:classes/property-observer-pipeline`'s steps after the store. With no `set` hook the slot
                     // store *is* the commit, so `v` is exactly the committed
                     // value and no read-back is owed.
-                    if observer.is_some() || changed.is_some() {
+                    if observed {
                         let unless_plain = was_init.map(|was_init| {
                             self.open_unless_plain(was_init, target.span, env, cur)
                         });
@@ -2299,6 +2308,7 @@ impl<'a> Lowering<'a> {
                             self.close_unless_plain(open, env, cur);
                         }
                     }
+                    self.release_temporaries_since(held, *cur);
                     self.forget_temporaries_since(extra_mark);
                     if fresh_receiver {
                         self.forget_temporaries_since(receiver_mark);

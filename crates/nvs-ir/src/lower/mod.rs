@@ -5805,6 +5805,14 @@ impl<'a> Lowering<'a> {
                     .0
                 });
                 self.emit_field_set(*cur, object_v, class_label, field_name.clone(), written);
+                let held = self.temporaries_mark();
+                if observer.is_some() || change.is_some() {
+                    self.hold_observed_write(
+                        Some((object_v, receiver_ty)),
+                        Some((written, Ty::Array)),
+                        *cur,
+                    );
+                }
                 if let Some(old) = old {
                     self.emit_release(*cur, old);
                 }
@@ -5823,6 +5831,7 @@ impl<'a> Lowering<'a> {
                     env,
                     cur,
                 );
+                self.release_temporaries_since(held, *cur);
             }
             // `Class::$prop[k] = v` — `Self::static_property_of` answers the
             // slot's whole identity out of the typed-expression table, so
