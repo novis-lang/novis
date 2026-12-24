@@ -29,7 +29,9 @@
 //! `PidTagInternetCodepage`, else `PidTagMessageCodepage`, else windows-1252.
 //!
 //! **Bounds.** A stream is read no further than the input's length, whatever size its directory
-//! entry declares, and a stream that would need more is skipped. A property stream gives at most
+//! entry declares, and a stream that would need more is skipped. All reads of one file together
+//! give at most [`MAX_REREAD`] times the input's length, however often its entries name one
+//! stream, and a stream past that is skipped too. A property stream gives at most
 //! [`MAX_PROPERTIES`] entries, and a message at most [`super::MAX_LIST`] recipients and
 //! [`super::MAX_PARTS`] attachments. The root message is level 1 of [`super::MAX_DEPTH`], each
 //! embedded message one more, and a message past the last level is left out of the attachment
@@ -299,11 +301,20 @@ const NAMEID: &str = "__nameid_version1.0";
 /// embedded message, so this bound is met only by a file written to exhaust the stack.
 const MAX_NESTING: usize = 3 * super::MAX_DEPTH;
 
+/// How many times the input's length all stream reads of one compound file may add up to. A
+/// normal file reads each stream at most three times, and its small name mapping once more per
+/// embedded message. A property list can name one stream 10,000 times, and streams can share
+/// sectors, so without this bound a file of a few megabytes costs many gigabytes of copies.
+const MAX_REREAD: u64 = 16;
+
 /// An open compound file over the bytes `parse` was given.
 pub(crate) struct Compound<'a> {
     file: cfb::CompoundFile<Cursor<&'a [u8]>>,
     /// The input's length: no stream is read past it.
     limit: u64,
+    /// How many more bytes the streams of this file may give, [`MAX_REREAD`] times the input at
+    /// first.
+    left: u64,
 }
 
 impl<'a> Compound<'a> {
@@ -316,11 +327,12 @@ impl<'a> Compound<'a> {
         Some(Self {
             file,
             limit: raw.len() as u64,
+            left: (raw.len() as u64).saturating_mul(MAX_REREAD),
         })
     }
 
     /// The whole stream at `path`, or `None` when it is missing, unreadable, or declares more
-    /// bytes than the input has.
+    /// bytes than the input has or than all reads of this file have left.
     pub(crate) fn stream(&mut self, path: &Path) -> Option<Vec<u8>> {
         let declared = self
             .file
@@ -328,9 +340,10 @@ impl<'a> Compound<'a> {
             .ok()
             .filter(cfb::Entry::is_stream)?
             .len();
-        if declared > self.limit {
+        if declared > self.limit || declared > self.left {
             return None;
         }
+        self.left -= declared;
         let stream = self.file.open_stream(path).ok()?;
         let mut bytes = Vec::with_capacity(usize::try_from(declared).ok()?);
         stream.take(self.limit).read_to_end(&mut bytes).ok()?;

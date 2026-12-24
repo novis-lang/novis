@@ -262,6 +262,35 @@ fn a_property_larger_than_eight_bytes_is_read_from_its_own_stream() {
     assert_eq!(message.props.len(), 5);
 }
 
+/// A property list may name one stream many times. All reads of one file together give at most
+/// [`MAX_REREAD`] times the input, and a normal message is far below that.
+#[test]
+fn a_stream_named_many_times_is_read_within_a_bound() {
+    let mut fixture = sample(false);
+    fixture
+        .props
+        .push((0x1013, Written::Binary(vec![b'a'; 64 << 10])));
+    let raw = fixture.build();
+    let bound = u64::try_from(raw.len()).unwrap() * MAX_REREAD;
+
+    let mut file = Compound::open(&raw).unwrap();
+    let message = file.message_at(Path::new("/"), 32);
+    assert_eq!(message.recipients.len(), 1);
+    assert_eq!(message.attachments.len(), 1);
+    assert!(file.left > bound / 2, "{} of {bound} left", file.left);
+
+    let mut file = Compound::open(&raw).unwrap();
+    let read: usize = (0..1_000)
+        .filter_map(|_| file.stream(Path::new("/__substg1.0_10130102")))
+        .map(|bytes| bytes.len())
+        .sum();
+    let read = u64::try_from(read).unwrap();
+    assert!(
+        read > 0 && read <= bound,
+        "{read} bytes for a bound of {bound}"
+    );
+}
+
 #[test]
 fn a_declared_stream_size_past_the_input_reads_no_further_than_the_input() {
     let subject = "Shop ".repeat(1_000);

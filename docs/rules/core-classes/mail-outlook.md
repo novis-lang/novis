@@ -11,7 +11,8 @@ broken property, stream or attachment is skipped while the message keeps the res
 **The compound file.** The `cfb` crate (MIT) reads the [MS-CFB] container from memory and writes the
 rebuilt embedded message below. A declared stream size is never trusted: every read stops at the
 input's length, and a sector chain is followed at most (input length ÷ sector size) steps, so a loop
-stops.
+stops. A property list can name one stream thousands of times, so all reads of one file together give at
+most 16 times the input's length, and a stream past that is skipped.
 
 **Property values.** Property ids are [MS-OXPROPS]. One code path reads both string forms.
 `PT_UNICODE` (`0x001F`) is UTF-16LE. `PT_STRING8` (`0x001E`) is decoded through `encoding_rs` with

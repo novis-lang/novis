@@ -449,6 +449,25 @@
         "Core\\Jwt::verifyIssued"
       ],
       "text": "`Core\\Jwt::verifyIssued` now throws a `RuntimeError` when the start time `nbf` of a token is not a whole number of seconds. Before, it ignored such an `nbf`, for example `4102444800.5` or a text. It then accepted a token with a valid signature before its start time."
+    },
+    {
+      "kind": "fixed",
+      "security": true,
+      "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:N/VI:N/VA:H/SC:N/SI:N/SA:N",
+      "features": [
+        "Core\\Mail\\Message::parse"
+      ],
+      "text": "`Core\\Mail\\Message::parse` now limits how much data it reads from an Outlook `.msg` file. The limit is 16 times the size of the file. Before, a small `.msg` file could name the same data many times. The server then copied that data each time, and one message could keep a worker busy for a long time."
+    },
+    {
+      "kind": "changed",
+      "features": [
+        "Core\\Zip::entries",
+        "Core\\Zip::read",
+        "Core\\Zip::extract",
+        "Core\\Zip::stream"
+      ],
+      "text": "`Core\\Zip` now throws a `ParseError` for a zip archive in which two files use the same bytes. A zip bomb can be made this way. Before, only the limit on the total output stopped such an archive. A name with a drive and no slash after it, such as `C:a.txt`, throws a `ParseError` too. Before, `entries` returned such a name."
     }
   ],
   "unseen": {
