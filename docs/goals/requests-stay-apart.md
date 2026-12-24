@@ -10,7 +10,7 @@ stages:
     context: [tools/nv/cmd/lints.ts, crates/nvs-runtime/src/ctx/limits.rs]
   - id: 2
     title: "random mixes of interleaved requests each get their reply alone"
-    status: open
+    status: done
     context: [crates/nvs-cli/tests/serve_isolation.rs]
   - id: 3
     title: "cancels, limits, throws, reloads and broken requests change no other reply"
@@ -149,15 +149,15 @@ row per site with its `path:line`. The session checks every `request` row itself
 
 ### 2. random mixes of interleaved requests each get their reply alone
 
-- [ ] `crates/nvs-cli/tests/requests_apart.rs:1`: the server, the peer that releases one waiting request at a time
+- [x] `crates/nvs-cli/tests/requests_apart.rs:1`: the server, the peer that releases one waiting request at a time
   (`crates/nvs-cli/tests/zero_growth.rs:517`), and the reader that replaces the values left out.
-- [ ] The same file: the program, with a route for each shared part. The routes are statics, sessions of two
+- [x] The same file: the program, with a route for each shared part. The routes are statics, sessions of two
   users, `Core\Cache`, a database transaction, an HTTP client with a pool, templates, JSON, a regex, an
   upload, a streamed reply, `spawn script`, a task group, work after the reply, log records, dates with a
   zone and locale, and `Core\Config::set`.
-- [ ] The same file: a seed draws two to eight requests and the order of their releases. Each reply is compared
+- [x] The same file: a seed draws two to eight requests and the order of their releases. Each reply is compared
   with the reply of a new server to that request alone.
-- [ ] The tests `interleaved_requests_get_the_reply_they_get_alone` and `no_reply_has_another_requests_token`.
+- [x] The tests `interleaved_requests_get_the_reply_they_get_alone` and `no_reply_has_another_requests_token`.
   The second one also reads the log file.
 
 ### 3. cancels, limits, throws, reloads and broken requests change no other reply
@@ -210,46 +210,49 @@ row per site with its `path:line`. The session checks every `request` row itself
 
 ### State
 
-Stage 1 is done. The register has 277 rows, `bun nv shared-state --check` is green, and every hole the register's
-readers named is fixed. The last five were fixed in four commits:
+Stages 1 and 2 are done. Stage 2 is one file, `crates/nvs-cli/tests/requests_apart.rs`. Its two tests are green on
+Windows over 24 seeds, in 7 seconds together, and clippy over the whole tree is green. No interleaved reply differed
+from its reply alone. With the cache route changed to one key for every request, both tests went red.
 
-- `d00e885302`: the HTTP pool key has the digest of the proxy's credential (`pool_key` in
-  `crates/nvs-stdlib/src/http/transport.rs`).
-- `b2123493b2`: `Core\Net` and `Core\Process` share one buffer per thread, charged to no request
-  (`crates/nvs-stdlib/src/scratch.rs`). `NvsStream::read_by` and `recv_by` in `crates/nvs-host/src/net.rs` take the
-  syscall as a closure, so a waiting task has no buffer.
-- `8f82b8b531`: the spool writer's file and lists are charged to no request (`Writer` in
-  `crates/nvs-runtime/src/spool.rs`).
-- `16bf809de2`: the spool line of a log record is written before the repeat bound. `Ctx::write_bounded_record` in
-  `crates/nvs-runtime/src/ctx/output.rs` is the writer for `Core\Log::write` and an extension's line. The engine floor
-  (`report` in `crates/nvs-runtime/src/floor.rs`) had the same hole and has the same fix.
+How the file works:
 
-Clippy over the whole tree is green on Windows, and so are the five new tests, by name. No test was run with its
-cause put back, so none was seen red before its fix. Unix builds of `Connected::read` were not compiled here.
+- `KINDS` has the 16 routes of `PROGRAM`. `follows` says which fetches arrive after each answered fetch.
+- `Mix::run` starts or releases one request, and `Mix::settle` waits until it is at its next fetch or has its reply.
+- `Alone` asks a new server once for each route and variant. The token is the only difference between two requests
+  of one route, so `comparable` writes `<token>` on both sides.
+- Each request signs in first, so each has a session of its own. The database is in memory, one for each connection.
+- The first test fails when the fixed seeds do not draw every route in each variant.
 
-The red nightly job `proofs / macos-aarch64` is the attack `Core\Arr::sort` 03. Its fix is `7925f9ec9c`. The run
-tested `7d05d59a4c`, which is still `origin/main`, so the fix is not pushed. The next nightly on a pushed tree shows it.
+The red nightly job `proofs / macos-aarch64` ran on `7d05d59a4c`, which is still `origin/main`. Its fix
+`7925f9ec9c` is not pushed. The next nightly on a pushed tree shows it.
 
-Expected red: none known. The existing shared-store tests of `cache.rs`, `session.rs`, `ratelimit.rs` and
-`mail/shared.rs` did not run after the shared-store change, and a reply with bytes after it is now an error. The
-existing tests of `log.rs`, `floor.rs`, `spool.rs`, `net.rs` and `process.rs` did not run after this session's changes.
-A test that counts spool `log` lines of a repeated record now finds one for each write.
+Expected red: none known in `requests_apart`. The existing shared-store tests of `cache.rs`, `session.rs`,
+`ratelimit.rs` and `mail/shared.rs` did not run after stage 1's shared-store change, and a reply with bytes after it
+is now an error. The existing tests of `log.rs`, `floor.rs`, `spool.rs`, `net.rs` and `process.rs` did not run
+after stage 1's last changes. A test that counts spool `log` lines of a repeated record now finds one for each write.
+The new file did not run on Linux or macOS.
 
 ### Next
 
-All of it is stage 2 and goes into one new file, `crates/nvs-cli/tests/requests_apart.rs`. Nothing of it is written.
+The first item is a bug this stage found, and it is a commit of its own. The rest is stage 3.
 
-- [ ] Stage 2: `crates/nvs-cli/tests/zero_growth.rs:143`: start with the server. `Served` (its `start` is line 155, its
-  configuration line 61) starts the built `nvs serve` with one worker. Take the parts that a reply comparison needs:
-  the start, the exchange that returns the whole reply (line 419), and the drop. The heap readings stay out.
-- [ ] Stage 2: `crates/nvs-cli/tests/zero_growth.rs:517`: `Peer` is the start for the peer of the test. The new one keeps
-  each fetch open with its request's token, and answers the one the test names next. The test waits until the peer
-  has each fetch it expects, so no step waits on time. `LOOPBACK` (line 543) is the grant such a fetch needs.
-- [ ] Stage 2: `crates/nvs-cli/tests/zero_growth.rs:74`: `app` shows how a case writes its program. The new program has a
-  route for each shared part the stage's second item lists, and each route waits on the peer between its write to
-  the shared part and its read of it.
-- [ ] Stage 2: `crates/nvs-cli/tests/requests_apart.rs:1`: the seeded draw, the comparison with a new server's reply to the request alone, and the two tests the
-  `mixes` check names. Begin with one seed and three routes, and add routes once that is green.
+- [ ] `crates/nvs-host/src/isolate.rs:1525`: an uncaught throw in a served request writes no record of the error.
+  With no `[log] handler`, the log has only the line `GET / 500`, on `stderr` and in a file, so the operator never
+  sees the message. `finish` drops the answer of `ladder::escalate`, because a parent program gets the throw as a
+  value. A served request has no parent program, and `rule:errors/escalation-ladder` promises tier 4. Write the floor
+  record there when `isolate_ctx.inbound().is_some()` and `escalate` returned `false`. First check that a
+  `spawn script` child has no `inbound`, and that a tier 2 handler that ran leaves no second report. It owes a test
+  in `crates/nvs-cli/tests/serve_isolation.rs` and a `website/src/data/changes.json` entry. A test that counts a
+  failed request's log records may go red.
+- [ ] Stage 3: `crates/nvs-cli/tests/requests_apart.rs:240`: routes that end early: a throw inside a transaction, a
+  template, a callback and a `finally`, and one for each limit. Each waits on the peer first, and the limits need a
+  configuration of their own, because a wall time also counts a wait.
+- [ ] Stage 3: `crates/nvs-cli/tests/requests_apart.rs:695`: `Mix::run` compares every reply today. A request that ends
+  early is one more `Kind`, whose own reply alone is a `500`, so `Alone::reply` needs the expected status from the
+  `Kind`. A cancelled one has no reply, so its thread closes the connection and the test waits for the next event.
+- [ ] Stage 3: `crates/nvs-cli/tests/malformed/mod.rs:1`: the broken requests, sent between two steps of a mix.
+- [ ] Stage 3: `crates/nvs-host/tests/thread_clean.rs:1`: a new file that shares nothing with the others, so a
+  subagent can write it.
 
 ### Backlog
 
