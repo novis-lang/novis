@@ -247,6 +247,10 @@ use crate::registry::{
     Qual, TextOrigin,
 };
 
+/// [`crate::fuzz`]'s door to the private readers of this module.
+#[path = "fuzz/jwt.rs"]
+pub(crate) mod fuzz_door;
+
 /// The class name, once, for the messages that all name it.
 const NAME: &str = r"Core\Jwt";
 

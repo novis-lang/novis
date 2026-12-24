@@ -53,6 +53,10 @@ use crate::registry::{
     ClassDoc, Const, CoreClass, CoreMethod, CoreTy, ErrorDoc, MethodDoc, ParamDoc, Qual, TextOrigin,
 };
 
+/// [`crate::fuzz`]'s door to the private reader of this module.
+#[path = "fuzz/webpush.rs"]
+pub(crate) mod fuzz_door;
+
 /// The class name, once, for the messages that all name it.
 pub(crate) const NAME: &str = r"Core\WebPush";
 

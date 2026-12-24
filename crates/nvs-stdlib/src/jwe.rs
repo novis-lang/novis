@@ -86,6 +86,10 @@ use crate::registry::{
     ClassDoc, CoreClass, CoreMethod, CoreTy, ErrorDoc, MethodDoc, ParamDoc, Qual, TextOrigin,
 };
 
+/// [`crate::fuzz`]'s door to the private reader of this module.
+#[path = "fuzz/jwe.rs"]
+pub(crate) mod fuzz_door;
+
 /// `Core\Jwe`'s fully-qualified name.
 const NAME: &str = r"Core\Jwe";
 

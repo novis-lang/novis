@@ -6,12 +6,90 @@
 //! **One hidden module rather than a wider visibility on each parser.** The
 //! query, multipart, cookie, reply-head, XML, decompression, FTP reply and FTP
 //! listing readers stay `pub(crate)` where they live, so nothing outside this
-//! crate builds on them, and the fuzz crate reaches all of them through the one door here. Each
+//! crate builds on them, and the fuzz crate reaches all of them through the one door here. The
+//! readers of tokens, passkeys and push subscriptions are private to their modules, so their
+//! doors are child modules of those, in `fuzz/`, and are named again here. Each
 //! wrapper takes plain bytes and answers plain data, so a target needs no
 //! knowledge of `Ctx`, `Fault` or a module's internal types. Nothing here is
 //! called on a request path, and it spends nothing until a target calls it.
 
-use nvs_runtime::{Ctx, Helper, Inbound, OwnedValue, RequestBody, Scheme, Value};
+use nvs_runtime::{Ctx, Fault, Helper, Inbound, OwnedValue, RequestBody, Scheme, Value};
+use p256::pkcs8::EncodePrivateKey as _;
+
+pub use crate::jwe::fuzz_door::*;
+pub use crate::jwt::fuzz_door::*;
+pub use crate::passkey::fuzz_door::*;
+pub use crate::webpush::fuzz_door::*;
+
+/// The PKCS#8 of the one fixed private key of `kind` the doors sign and agree
+/// with. It protects nothing, so it is written here.
+///
+/// # Panics
+///
+/// For an RSA kind, which has no fixed key.
+pub(crate) fn fixed_pkcs8(kind: crate::crypto::KeyKind) -> Vec<u8> {
+    use crate::crypto::KeyKind;
+
+    const SCALAR: [u8; 32] = [7; 32];
+    // RFC 8410's PKCS#8 around a 32-octet key. The last octet of the algorithm
+    // identifier names the curve.
+    let rfc8410 = |curve: u8| {
+        let mut der = vec![
+            0x30, 0x2e, 0x02, 0x01, 0x00, 0x30, 0x05, 0x06, 0x03, 0x2b, 0x65, curve, 0x04, 0x22,
+            0x04, 0x20,
+        ];
+        der.extend_from_slice(&SCALAR);
+        der
+    };
+    match kind {
+        KeyKind::P256 => p256::SecretKey::from_slice(&SCALAR)
+            .expect("the scalar is on the curve")
+            .to_pkcs8_der()
+            .expect("the key writes")
+            .as_bytes()
+            .to_vec(),
+        KeyKind::X25519 => rfc8410(0x6e),
+        KeyKind::Ed25519 => rfc8410(0x70),
+        KeyKind::RsaPkcs1 | KeyKind::RsaPss => panic!("no fixed RSA key"),
+    }
+}
+
+/// What a reader gave, or `None` where it refused the bytes.
+///
+/// # Panics
+///
+/// On a `FATAL`. No limit stops a check, so one is a state the reader says no
+/// input reaches.
+pub(crate) fn verdict<T>(read: Result<T, Fault>) -> Option<T> {
+    match read {
+        Ok(read) => Some(read),
+        Err(Fault::Fatal(message)) => panic!("outside bytes reached a FATAL: {message}"),
+        Err(_) => None,
+    }
+}
+
+/// Whether `Core\Jwt::verify` accepts `token` with the shared `key`, by the
+/// real clock.
+///
+/// # Panics
+///
+/// On a `FATAL`, which is a bug.
+#[must_use]
+pub fn jwt_verified(token: &str, key: &[u8]) -> bool {
+    let token = Owned::text(token);
+    let key = Owned::adopt(Value::bytes(nvs_runtime::NvsStr::new(key)));
+    let read = nvs_runtime::call(
+        crate::jwt::nvs_core_jwt_verify::HELPER,
+        &mut Ctx::buffered(),
+        &[token.get(), key.get()],
+    );
+    assert_ne!(
+        read.as_ref().err(),
+        Some(&nvs_runtime::FATAL),
+        "outside bytes reached a FATAL"
+    );
+    read.map(Owned::adopt).is_ok()
+}
 
 /// One multipart body read to its end: the file parts it yielded and the
 /// fields it buffered, or the refusal.
