@@ -320,6 +320,16 @@
         "Core\\Cli\\Progress::advance"
       ],
       "text": "Two requests can now use `Core\\Cli::showLive` or `Core\\Cli::showProgress` at the same time. Before, an update in one request could throw a `LogicError` because of the other request."
+    },
+    {
+      "kind": "fixed",
+      "security": true,
+      "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:H/VI:H/VA:N/SC:N/SI:N/SA:N",
+      "features": [
+        "Core\\Db\\Connection::executeMany",
+        "Core\\Db\\Transaction::executeMany"
+      ],
+      "text": "With PostgreSQL, a request no longer receives database replies of an earlier request. This could happen after `executeMany` in the earlier request reached its `timeout` or the request was canceled. The connection is now closed if replies for more than one set are missing."
     }
   ],
   "unseen": {

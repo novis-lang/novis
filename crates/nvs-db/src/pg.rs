@@ -3411,7 +3411,10 @@ fn start_statement<'a, S: Read + Write>(
 /// `rule:core-classes/db-one-api`'s cache is keyed on beside the SQL.
 /// Otherwise the **first** error any execution drew, reported only once every
 /// `Sync` has been accounted for so that the connection is left idle and
-/// poolable, or a wire failure, which poisons it.
+/// poolable, or a wire failure, which poisons it. A read the deadline stopped
+/// before the last set's answer leaves a wire that cannot settle, so the
+/// connection is closed: a drain to one `ReadyForQuery` would hand the later
+/// sets' answers to the next request that takes the connection.
 fn execute_many<S: Read + Write>(
     wire: &mut Wire<S>,
     state: &Cell<State>,
@@ -3495,9 +3498,21 @@ fn execute_many<S: Read + Write>(
     // One `ReadyForQuery` per `Sync`, which is one per execution: reading them
     // by count is what keeps the answers from skewing against the requests
     // after the server has skipped an execution it refused.
-    for _ in sets {
+    let last = sets.len() - 1;
+    for at in 0..sets.len() {
         loop {
-            match read_or_poison(wire, state)? {
+            let message = match read_or_poison(wire, state) {
+                Ok(message) => message,
+                Err(e) => {
+                    if at < last {
+                        // The later sets each owe a `ReadyForQuery` of their
+                        // own, and a settle reads to the first one only.
+                        wire.stalled = false;
+                    }
+                    return Err(e);
+                }
+            };
+            match message {
                 backend::Message::ReadyForQuery(_) => break,
                 backend::Message::ParseComplete => parsed = true,
                 // `CloseComplete` is the evicted statement's, `BindComplete`
@@ -8189,6 +8204,43 @@ mod tests {
         assert!(closed.stalled);
         drop(read_or_poison(&mut closed, &state));
         assert!(!closed.stalled, "a peer that closed leaves no boundary");
+    }
+
+    /// `executeMany` sends one `Sync` per set, and `PgConn::settle` reads to
+    /// one `ReadyForQuery`. So a batch the deadline stopped settles only while
+    /// its last set is the one being read. Settled earlier, the connection
+    /// would give the later sets' answers to the next request that takes it.
+    #[test]
+    fn a_batch_the_deadline_stopped_settles_only_at_its_last_set() {
+        let sets: [&[Option<&[u8]>]; 2] = [&[Some(b"1")], &[Some(b"2")]];
+        let settles_after = |mut chunks: Vec<Option<Vec<u8>>>| {
+            chunks.push(None);
+            let mut wire = Wire::new(Stalling {
+                chunks: chunks.into(),
+            });
+            let state = Cell::new(State::Idle);
+            let mut cache = StatementCache::new(0);
+            let stopped = execute_many(
+                &mut wire,
+                &state,
+                &mut cache,
+                "INSERT INTO t VALUES ($1)",
+                &sets,
+            )
+            .expect_err("the deadline stopped the batch");
+            assert_eq!(stopped.kind(), io::ErrorKind::TimedOut);
+            assert_eq!(state.get(), State::Poisoned);
+            wire.stalled
+        };
+
+        assert!(
+            !settles_after(vec![]),
+            "the second set's answer is owed too, so one boundary is not the end"
+        );
+        assert!(
+            settles_after(vec![Some(message(b'Z', b"I"))]),
+            "only the last set's answer is owed, so the wire settles"
+        );
     }
 
     /// A parking stream that reads at most 64 bytes a call and counts the
