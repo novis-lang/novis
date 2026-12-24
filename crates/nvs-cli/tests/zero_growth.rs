@@ -780,8 +780,21 @@ fn every_reload_kind_grows_nothing() {
     });
     grown.push(("a failing edit", bytes));
     // A stopped compile: a second reload arrives while the first one compiles, which stops it.
+    // The first run also compiles one edit to its end. The compile thread keeps the lists of a
+    // front end and a lowering for its next file, and the program keeps what a finished compile
+    // built. A stop before the lowering makes neither, so where the stops of the warm-up land
+    // would otherwise decide whether a later run adds that fixed amount.
+    let mut warm = false;
     let bytes = growth(&served, |served| {
         served.write("app.nvs", &body.replacen("\"v0\"", "\"v1\"", 1));
+        if !std::mem::replace(&mut warm, true) {
+            served.line("reload 1");
+            assert_eq!(served.version(), "v1", "{}", served.said());
+            served.write("app.nvs", &body);
+            served.line("reload 1");
+            assert_eq!(served.version(), "v0", "{}", served.said());
+            served.write("app.nvs", &body.replacen("\"v0\"", "\"v1\"", 1));
+        }
         thread::scope(|scope| {
             let first = scope.spawn(|| served.line("reload 1"));
             served.write("app.nvs", &body);
