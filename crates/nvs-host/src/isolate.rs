@@ -1166,6 +1166,10 @@ pub(crate) fn close_spawn(open: Option<OpenSpawn>, completion: &Completion, ctx:
 
 /// Gives an [`Output::Inherit`] child's bytes to the parent's own stream, at the
 /// await and nowhere else, and adds the child's coverage table into the run's.
+///
+/// A parent that was cancelled during the join is stopped here with [`Ctx::cancel`]. The
+/// join had to wait for the child's end, so it read the notice and could not return at it.
+/// The caller that runs program code next checks [`Ctx::pending`] first.
 pub(crate) fn hand_over(mut completion: Completion, output: Output, ctx: &mut Ctx) -> Completion {
     if let Some(table) = &completion.coverage {
         ctx.join_coverage(table);
@@ -1173,6 +1177,9 @@ pub(crate) fn hand_over(mut completion: Completion, output: Output, ctx: &mut Ct
     if output == Output::Inherit {
         let bytes = std::mem::take(&mut completion.output);
         let _ = ctx.write_output(&bytes.into_bytes());
+    }
+    if crate::scheduler::current_is_cancelled() {
+        let _stopped = ctx.cancel();
     }
     completion
 }

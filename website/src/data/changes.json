@@ -411,6 +411,13 @@
         "Core\\Db\\Connection::runTransaction"
       ],
       "text": "On Linux, two open SQLite transactions no longer stop the other requests on the same worker of `nvs serve`. Before, a request that used a file or a database then waited until one of the transactions ended."
+    },
+    {
+      "kind": "fixed",
+      "features": [
+        "lang:concurrency/isolates-spawn-script-and-await"
+      ],
+      "text": "When the client leaves and `cancel_on_disconnect` lists the method, a request that waits at `await` for a `spawn script` now ends there. Before, the script stopped, but the request continued with the line after the `await`."
     }
   ],
   "unseen": {

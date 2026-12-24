@@ -1158,6 +1158,11 @@ nvs_runtime::nvs_helper! {
             ));
         };
         let completion = running.join(ctx);
+        // This request was stopped while it waited, so no line after the `await` runs
+        // (`rule:concurrency/cancellation-runs-no-user-code`).
+        if ctx.pending().is_some() {
+            return Err(Fault::Pending(nvs_runtime::FATAL));
+        }
         result_of(ctx, completion)
     }
 }

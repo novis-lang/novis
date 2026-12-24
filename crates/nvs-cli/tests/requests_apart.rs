@@ -1374,9 +1374,17 @@ impl Mix {
                 .copied()
                 .find(|(index, _)| self.requests[*index].token == *token)
             else {
+                let other = self
+                    .requests
+                    .iter()
+                    .position(|request| request.token == *token);
+                let did = match &event {
+                    Event::Fetch { step, .. } => format!("fetched {step:?}"),
+                    Event::Reply { reply, .. } => format!("got its reply: {reply}"),
+                    Event::Closed { .. } => "had a fetch closed".to_owned(),
+                };
                 self.fail(&format!(
-                    "request {names:?} was the only one to run, and a request with the token \
-                     {token} went on"
+                    "request {names:?} was the only one to run, and request {other:?} {did}"
                 ));
             };
             match event {
@@ -1709,18 +1717,22 @@ fn assert_beside(ended: &BTreeSet<&str>, kinds: &[Kind]) {
     }
 }
 
-/// Runs one request of each kind of `disturbers` beside four drawn ones and one of [`LIMITS`], for
-/// each seed, and checks every reply. Returns the log files.
+/// Runs one request of each kind of `disturbers` beside four drawn ones and one of [`LIMITS`].
+fn disturbed(seed: u64, disturbers: &'static [Kind]) -> Ran {
+    let mut draw = Draw(seed);
+    let mut requests: Vec<Drawn> = (0..4).map(|_| draw.request()).collect();
+    requests.push(draw.request_of(LIMITS));
+    requests.extend(disturbers.iter().map(|kind| draw.request_of(kind)));
+    Mix::start(Setup::default(), requests).run(&mut draw)
+}
+
+/// Runs [`disturbed`] for each seed, and checks every reply. Returns the log files.
 fn beside(disturbers: &'static [Kind], seeds: std::ops::Range<u64>) -> Vec<String> {
     let mut changed = String::new();
     let mut logs = Vec::new();
     let mut ended = BTreeSet::new();
     for seed in seeds {
-        let mut draw = Draw(seed);
-        let mut requests: Vec<Drawn> = (0..4).map(|_| draw.request()).collect();
-        requests.push(draw.request_of(LIMITS));
-        requests.extend(disturbers.iter().map(|kind| draw.request_of(kind)));
-        let ran = Mix::start(Setup::default(), requests).run(&mut draw);
+        let ran = disturbed(seed, disturbers);
         assert_apart(seed, &ran);
         compare(seed, &ran, &mut changed);
         ended.extend(ran.ended_beside);
@@ -1731,43 +1743,59 @@ fn beside(disturbers: &'static [Kind], seeds: std::ops::Range<u64>) -> Vec<Strin
     logs
 }
 
+/// The configuration of a server that stops a request whose client left.
+const STOPS: &str = "\n[limits]\ncancel_on_disconnect = [\"POST\"]\n";
+
+/// The configuration of a server that runs such a request on to its end.
+const RUNS_ON: &str = "\n[limits]\ndisconnect_grace = \"10m\"\n";
+
+/// The route `name` of [`KINDS`].
+fn route(name: &str) -> &'static Kind {
+    KINDS
+        .iter()
+        .find(|kind| kind.name == name)
+        .expect("KINDS has the route")
+}
+
+/// Runs four drawn requests beside four to six whose clients leave. `config` is [`STOPS`] or
+/// [`RUNS_ON`]. A stopped `/script` waits for its child, and must not go on once the child ended.
+fn cancelled(seed: u64, config: &'static str) -> Ran {
+    let setup = Setup {
+        config,
+        ..Setup::default()
+    };
+    let mut draw = Draw(seed);
+    let mut requests: Vec<Drawn> = (0..7).map(|_| draw.request()).collect();
+    requests.push(draw.request_of(route("stream")));
+    if config == STOPS {
+        requests.push(draw.request_of(POUR));
+        requests.push(draw.request_of(route("script")));
+    }
+    let leaves = (4..requests.len()).collect();
+    let mut mix = Mix::start(setup, requests);
+    mix.leaves = leaves;
+    mix.run(&mut draw)
+}
+
 /// The client leaves while its request waits on a fetch, and while its reply is sent. A server
 /// that lists the method in `cancel_on_disconnect` stops the request, and the peer sees its fetch
 /// closed. Without the list the request runs on to its end.
 #[test]
 fn a_cancelled_request_changes_no_other_reply() {
-    const STOPS: &str = "\n[limits]\ncancel_on_disconnect = [\"POST\"]\n";
-    const RUNS_ON: &str = "\n[limits]\ndisconnect_grace = \"10m\"\n";
-    let stream = KINDS
-        .iter()
-        .find(|kind| kind.name == "stream")
-        .expect("KINDS has the route");
     for (config, seeds) in [(STOPS, 0..5), (RUNS_ON, 5..8)] {
-        let setup = Setup {
-            config,
-            ..Setup::default()
-        };
         let mut changed = String::new();
         let mut ended = BTreeSet::new();
         for seed in seeds {
-            let mut draw = Draw(seed);
-            let mut requests: Vec<Drawn> = (0..7).map(|_| draw.request()).collect();
-            requests.push(draw.request_of(stream));
-            if config == STOPS {
-                requests.push(draw.request_of(POUR));
-            }
-            let leaves = (4..requests.len()).collect();
-            let mut mix = Mix::start(setup, requests);
-            mix.leaves = leaves;
-            let ran = mix.run(&mut draw);
+            let ran = cancelled(seed, config);
             assert_apart(seed, &ran);
             compare(seed, &ran, &mut changed);
             ended.extend(ran.ended_beside);
         }
         assert!(changed.is_empty(), "{changed}");
-        assert_beside(&ended, std::slice::from_ref(stream));
+        assert_beside(&ended, std::slice::from_ref(route("stream")));
         if config == STOPS {
             assert_beside(&ended, std::slice::from_ref(POUR));
+            assert_beside(&ended, std::slice::from_ref(route("script")));
         }
     }
 }
@@ -1787,30 +1815,35 @@ fn a_thrown_error_changes_no_other_reply() {
     beside(THROWN, 0..4);
 }
 
-/// The program changes on disk while requests wait. Each request gets the reply of a server that
-/// has only the code of the request's start.
-#[test]
-fn a_reload_changes_no_running_request() {
+/// Runs eight requests of [`PARTS`] beside three drawn ones, and makes the [`EDITS`] while they
+/// wait.
+fn reloaded(seed: u64) -> Ran {
     let setup = Setup {
         config: "\n[opcache]\nvalidate = \"hash\"\nrevalidate_freq = \"100ms\"\nsettle = \"0s\"\n",
         ..Setup::default()
     };
+    let mut draw = Draw(seed);
+    let mut requests: Vec<Drawn> = (0..3).map(|_| draw.request()).collect();
+    requests.extend((0..8).map(|_| draw.request_of(PARTS)));
+    Mix::start(setup, requests).run_with(&mut draw, &mut |mix| {
+        // An edit needs a request that started since the last one and still waits.
+        let running = mix.open.iter().any(|(index, ..)| {
+            let request = &mix.requests[*index];
+            request.kind.name == PARTS.name && request.version == mix.edits
+        });
+        if running && mix.edits < EDITS.len() {
+            mix.edit();
+        }
+    })
+}
+
+/// The program changes on disk while requests wait. Each request gets the reply of a server that
+/// has only the code of the request's start.
+#[test]
+fn a_reload_changes_no_running_request() {
     let mut changed = String::new();
     for seed in 0..3 {
-        let mut draw = Draw(seed);
-        let mut requests: Vec<Drawn> = (0..3).map(|_| draw.request()).collect();
-        requests.extend((0..8).map(|_| draw.request_of(PARTS)));
-        let mix = Mix::start(setup, requests);
-        let ran = mix.run_with(&mut draw, &mut |mix| {
-            // An edit needs a request that started since the last one and still waits.
-            let running = mix.open.iter().any(|(index, ..)| {
-                let request = &mix.requests[*index];
-                request.kind.name == PARTS.name && request.version == mix.edits
-            });
-            if running && mix.edits < EDITS.len() {
-                mix.edit();
-            }
-        });
+        let ran = reloaded(seed);
         let versions: BTreeSet<usize> = ran
             .replies
             .iter()
@@ -1829,46 +1862,89 @@ fn a_reload_changes_no_running_request() {
     assert!(changed.is_empty(), "{changed}");
 }
 
-/// A broken request runs before each step of the others, in turn on a new connection and on one
-/// that had a whole request before. The others share connections too.
-#[test]
-fn a_broken_request_changes_no_other_reply() {
-    let setup = Setup {
-        keep: true,
-        ..Setup::default()
-    };
-    let broken = malformed::kinds("/json");
-    let mut changed = String::new();
-    let mut fresh = 0;
-    let mut used = 0;
-    let mut reused = 0;
-    for seed in 0..4 {
+/// The broken requests, sent in turn on a new connection and on one that had a whole request
+/// before.
+struct Broken {
+    kinds: Vec<malformed::Kind>,
+    /// The number of the last one on a new connection, which picks its kind.
+    fresh: usize,
+    /// The number of the last one on a used connection, which picks its kind.
+    used: usize,
+    /// The most whole requests of one mix that were sent on a used connection.
+    reused: usize,
+}
+
+impl Broken {
+    /// Both turns start behind the kind `turn`.
+    fn from(turn: usize) -> Self {
+        Self {
+            kinds: malformed::kinds("/json"),
+            fresh: turn,
+            used: turn,
+            reused: 0,
+        }
+    }
+
+    /// Runs eight drawn requests, which share connections, and a broken one before each step.
+    fn mix(&mut self, seed: u64) -> Ran {
+        let setup = Setup {
+            keep: true,
+            ..Setup::default()
+        };
         let mut draw = Draw(seed);
         let requests = (0..8).map(|_| draw.request()).collect();
-        let ran = Mix::start(setup, requests).run_with(&mut draw, &mut |mix| {
+        Mix::start(setup, requests).run_with(&mut draw, &mut |mix| {
             // One idle connection stays for the next whole request.
-            let checked = if mix.idle.len() > 1 && used <= fresh {
-                used += 1;
+            let checked = if mix.idle.len() > 1 && self.used <= self.fresh {
+                self.used += 1;
                 let connection = mix.idle.remove(0).into_inner();
-                broken[used % broken.len()].checked_on(connection)
+                self.kinds[self.used % self.kinds.len()].checked_on(connection)
             } else {
-                fresh += 1;
-                broken[fresh % broken.len()].checked(mix.served.addr, None)
+                self.fresh += 1;
+                self.kinds[self.fresh % self.kinds.len()].checked(mix.served.addr, None)
             };
             if let Err(error) = checked {
                 mix.fail(&error);
             }
-            reused = reused.max(mix.reused);
-        });
+            self.reused = self.reused.max(mix.reused);
+        })
+    }
+}
+
+/// A broken request runs before each step of the others, in turn on a new connection and on one
+/// that had a whole request before. The others share connections too.
+#[test]
+fn a_broken_request_changes_no_other_reply() {
+    let mut broken = Broken::from(0);
+    let mut changed = String::new();
+    for seed in 0..4 {
+        let ran = broken.mix(seed);
         assert_apart(seed, &ran);
         compare(seed, &ran, &mut changed);
     }
     assert!(changed.is_empty(), "{changed}");
+    let Broken {
+        kinds,
+        fresh,
+        used,
+        reused,
+    } = broken;
     assert!(
-        fresh >= broken.len() && used >= broken.len() && reused > 0,
+        fresh >= kinds.len() && used >= kinds.len() && reused > 0,
         "{fresh} broken requests on new connections, {used} on used ones, {reused} requests on \
          used connections"
     );
+}
+
+/// Writes a request that ends at its memory limit and a drawn one at once on one connection,
+/// beside three drawn ones.
+fn pipelined(seed: u64) -> Ran {
+    let mut draw = Draw(seed);
+    let mut requests = vec![draw.request_of(&LIMITED[0])];
+    requests.extend((0..4).map(|_| draw.request()));
+    let mut mix = Mix::start(Setup::default(), requests);
+    mix.behind.insert(0, 1);
+    mix.run(&mut draw)
 }
 
 /// Two requests are written at once on one connection, and the first ends at its memory limit once
@@ -1878,12 +1954,7 @@ fn a_request_pipelined_behind_a_fatal_one_gets_its_own_reply() {
     let mut changed = String::new();
     let mut ended = BTreeSet::new();
     for seed in 0..6 {
-        let mut draw = Draw(seed);
-        let mut requests = vec![draw.request_of(&LIMITED[0])];
-        requests.extend((0..4).map(|_| draw.request()));
-        let mut mix = Mix::start(Setup::default(), requests);
-        mix.behind.insert(0, 1);
-        let ran = mix.run(&mut draw);
+        let ran = pipelined(seed);
         assert_apart(seed, &ran);
         assert!(ran.log.contains(LIMIT_RECORDS[0]), "{}", ran.log);
         compare(seed, &ran, &mut changed);
@@ -1891,4 +1962,53 @@ fn a_request_pipelined_behind_a_fatal_one_gets_its_own_reply() {
     }
     assert!(changed.is_empty(), "{changed}");
     assert_beside(&ended, &LIMITED[..1]);
+}
+
+/// The variable that names the seeds of the long search: `NOVIS_APART_SEEDS=1000..1400`.
+const SEARCHED: &str = "NOVIS_APART_SEEDS";
+
+/// Runs one mix for each seed [`SEARCHED`] names, or for [`SEEDS`] without it. The seed picks a
+/// plain mix or one of the disturbed ones. A failed seed prints its message, and the search goes on.
+///
+/// Each server pins its worker to the first CPU its process may use. So searches that run side by
+/// side are quick when each has CPUs of its own, with `taskset` or `start /affinity`.
+#[test]
+#[ignore = "a search by hand, over the seeds that NOVIS_APART_SEEDS names"]
+#[expect(
+    clippy::print_stderr,
+    reason = "a search runs for minutes, and names each failed seed as it finds it"
+)]
+fn a_long_search_finds_no_changed_reply() {
+    let seeds = std::env::var(SEARCHED).map_or(SEEDS, |range| {
+        range
+            .split_once("..")
+            .and_then(|(from, to)| Some(from.parse().ok()?..to.parse().ok()?))
+            .unwrap_or_else(|| panic!("`{SEARCHED}` is `<from>..<to>`, not `{range}`"))
+    });
+    let failed: Vec<u64> = seeds
+        .clone()
+        .filter(|&seed| {
+            let run = std::panic::catch_unwind(|| {
+                let ran = match seed % 8 {
+                    0 => interleaved(seed),
+                    1 => disturbed(seed, LIMITED),
+                    2 => disturbed(seed, THROWN),
+                    3 => cancelled(seed, STOPS),
+                    4 => cancelled(seed, RUNS_ON),
+                    5 => reloaded(seed),
+                    6 => Broken::from(usize::try_from(seed).expect("a seed fits")).mix(seed),
+                    _ => pipelined(seed),
+                };
+                assert_apart(seed, &ran);
+                let mut changed = String::new();
+                compare(seed, &ran, &mut changed);
+                assert!(changed.is_empty(), "{changed}");
+            });
+            if run.is_err() {
+                eprintln!("seed {seed} failed");
+            }
+            run.is_err()
+        })
+        .collect();
+    assert!(failed.is_empty(), "of {seeds:?}, these failed: {failed:?}");
 }

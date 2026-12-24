@@ -1,0 +1,35 @@
+--TEST--
+A task of `Core\Task::all` that is stopped while it waits at `await` for a `spawn script` child runs no line after the `await`, and the child is stopped too — `rule:concurrency/cancellation-runs-no-user-code`
+--FILE nvs.toml--
+[capabilities.script]
+spawn = true
+--FILE slow.nvs--
+<?nvs
+Core\Time::sleep(20s);
+echo "the script ended";
+--FILE--
+<?nvs
+// covers: lang:concurrency/isolates-spawn-script-and-await
+// One task waits for a script, and the other task throws an error.
+// The first task ends at its `await`, so it does not write to the cache.
+
+try {
+    var $both = Core\Task::all({
+        waits: fn(): string => {
+            var $child = spawn script "slow.nvs" with(output: "capture");
+            var $done = await $child;
+            Core\Cache::memory()->put("after the await", $done->output);
+            return "done";
+        },
+        fails: fn(): string => {
+            Core\Time::sleep(300ms);
+            throw new RuntimeError("this task fails");
+        },
+    });
+} catch (RuntimeError $e) {
+    echo $e->message, "\n";
+}
+echo Core\Cache::memory()->get("after the await") == null ? "nothing ran after the await" : "a line ran after the await", "\n";
+--EXPECT--
+this task fails
+nothing ran after the await

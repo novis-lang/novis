@@ -568,7 +568,10 @@ and its fields unescaped. So `Core\Out::capture` never captures a record either
 (`crates/nvs-cli/tests/serve_isolation.rs`'s
 `a_record_written_with_no_log_target_stays_out_of_the_response_body`).
 
-It fires when `[log] handler` is unset or [`errors/handler-script`](errors.md#errors-handler-script) failed for any reason. **If
+It fires when `[log] handler` is unset or [`errors/handler-script`](errors.md#errors-handler-script) failed for any reason, at the root
+of a CLI program and of a served request. A `spawn script` child and a request a test makes write no
+floor record, because the parent program gets the failure as a value
+([`security/isolate-shares-nothing`](security.md#security-isolate-shares-nothing)). **If
 even this write fails — a full disk, a broken pipe — the failure is swallowed**, and the request
 tears down normally regardless. That is deliberately boring: an undefined "what then" at the true
 floor is worse than a defined "give up".
@@ -1056,7 +1059,10 @@ is what each sink is protecting. The diagnostic log's bound is a finite disk, an
 to protect one is before the bytes exist. The debug stream's bound is an index that holds a million
 rows without complaint, so merging occurrences before storing them would spend the developer's
 information to save nothing scarce — its ingester already computes a per-record hash, and the viewer
-collapses a run into one row saying how many it stands for, which expands.
+collapses a run into one row saying how many it stands for, which expands. So a record is written to
+the debug spool before the log target's window is asked, from `Core\Log::write` and from the engine
+floor alike. The windows are per core, and a record held back because of another request's would
+otherwise be missing from the request that made it.
 
 **The log target's window is a small fixed table, not the floor's single slot.** The floor keeps one
 because a fault loop repeats one record; application code interleaves, and a single slot coalesces

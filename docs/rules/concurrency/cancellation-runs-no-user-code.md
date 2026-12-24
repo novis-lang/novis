@@ -12,6 +12,10 @@ already failing. Running arbitrary user cleanup there means running unbudgeted c
 inside a failure, which is how a timeout becomes a hang, and a `catch (Throwable)` that swallowed a
 cancellation would do exactly that.
 
+**A cancelled parent runs nothing after its `await`.** A task that waits for a `spawn script` child
+stops the child first and waits until it has ended. The request then ends at the `await` itself, on
+the same core and across cores.
+
 The consequence to learn: **work that must happen does not go in a cancellable task's cleanup.** It
 goes inside the transaction that made it necessary, in
 `rule:concurrency/after-response-outlives-the-connection`'s deferred work, or in a durable queue.

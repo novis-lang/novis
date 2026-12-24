@@ -1858,6 +1858,15 @@ pub fn cancel_task(id: TaskId) -> usize {
     current_tree().map_or(0, |tree| tree.borrow_mut().cancel(id))
 }
 
+/// Whether the running task has been cancelled. `false` outside a task.
+///
+/// For a wait that goes on through its own cancellation, as a join does until its child
+/// has ended. The notice is the answer of one resume, and this still says it afterwards.
+pub(crate) fn current_is_cancelled() -> bool {
+    current_task()
+        .is_some_and(|id| current_tree().is_some_and(|tree| tree.borrow().is_cancelled(id)))
+}
+
 /// Makes the running task a root, so that the task which spawned it no longer
 /// cancels it by ending — the module doc's *task tree* section owns why this is
 /// the one shape that gets to do it.
