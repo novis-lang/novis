@@ -14,7 +14,7 @@ stages:
     context: [crates/nvs-cli/tests/serve_isolation.rs]
   - id: 3
     title: "cancels, limits, throws, reloads and broken requests change no other reply"
-    status: open
+    status: done
     context: [docs/rules/config/a-request-keeps-the-unit-it-resolved.md, docs/rules/security/db-pool-reset-is-a-boundary.md]
   - id: 4
     title: "a long search is run, and every failure is fixed"
@@ -172,7 +172,7 @@ row per site with its `path:line`. The session checks every `request` row itself
   request ends on the code it started with.
 - [x] The same file: the broken requests of `crates/nvs-cli/tests/malformed/mod.rs:1` run between the others, on
   connections that are used again.
-- [ ] The same file: on one keep-alive connection, a request that ends at its memory limit and one that ends in a
+- [x] The same file: on one keep-alive connection, a request that ends at its memory limit and one that ends in a
   contained panic each have a second request pipelined behind them, with the first body read whole. The second
   gets its own reply, and the first reply is whole. This is
   `a_request_pipelined_behind_a_fatal_one_gets_its_own_reply`.
@@ -185,7 +185,7 @@ row per site with its `path:line`. The session checks every `request` row itself
   (`crates/nvs-runtime/src/budget.rs:522`), and no refusal is left. Then a new request allocates past its own
   ceiling and is refused against that ceiling alone. This is the class of PHP's CVE-2026-109619, a pointer left
   on the worker into a request that is gone.
-- [ ] The same file: a parent's `Ctx` and a child isolate's `Ctx` on one thread are dropped in both orders, also
+- [x] The same file: a parent's `Ctx` and a child isolate's `Ctx` on one thread are dropped in both orders, also
   across a park. Each order leaves the thread as it was before the parent, because each `Ctx` re-arms what it
   displaced (`crates/nvs-runtime/src/ctx/mod.rs:1851`). Each order of a thread-local's reset that the register
   of stage 1 names is added to this test.
@@ -210,67 +210,37 @@ row per site with its `path:line`. The session checks every `request` row itself
 
 ### State
 
-Stages 1 and 2 are done. Stage 3 has all of its tests, and parts of two of its items are not proven. The two items
-are the first of `### Next`. The last session changed no code. It read the code for `### Next` and settled how each item is
-written.
+Stages 1, 2 and 3 are done. Stage 4 has one fix and no search yet: `crates/nvs-host/src/worker.rs` counts the CPUs of
+the process, not of the pinned thread. No reply changed and no token leaked in any mix.
 
-What landed:
+`thread_clean.rs` compares the host's thread-locals too, with `nvs_host::thread_state()`. It found a fault, now fixed: a
+task that ran a scheduler of its own was no running task afterwards, so its next wait blocked the thread. `OuterTask`
+in `crates/nvs-host/src/scheduler.rs` puts it back. Whether a shipped program nests schedulers was not searched.
 
-- The log has the uncaught error of a served request, one record for each (`54bad62bc3`). A `spawn script` child
-  and a request that a test makes write none, because the parent gets the error as a value.
-- The blocking pool of a worker has twice the core count of the process. On Linux it had two threads, because the
-  count came from the pinned worker. Two open SQLite transactions then stopped each request on that worker that
-  needed the pool. `a_limited_request_changes_no_other_reply` found it.
-- `requests_apart.rs` has six more tests. All eight were green on Windows, 14 seconds together. On Linux all eight
-  were green with the pool fix in a trial. After the fix landed, only the limited one ran there again.
-- `thread_clean.rs` has its two tests, green on Windows. They read the thread with `budget::thread_state`.
+The red nightly job `proofs / macos-aarch64` ran on `7d05d59a4c`, still `origin/main`. Its fix `7925f9ec9c` is not pushed.
 
-No reply changed and no token leaked in any mix.
+Green on Windows, by name: `thread_clean`, and the new tests of `worker.rs`, `blocking.rs` and
+`crates/nvs-codegen/src/pool.rs`. `a_request_pipelined_behind_a_contained_panic_gets_its_own_reply` was green before the
+scheduler's fix and did not run after it. Clippy is green.
 
-The red nightly job `proofs / macos-aarch64` ran on `7d05d59a4c`, which is still `origin/main`. Its one failure is the
-attack `Arr/sort/03`. The fix `7925f9ec9c` is not pushed. The next nightly on a pushed tree shows it.
-
-Not run: `thread_clean` on Linux, and both files on macOS and aarch64. Expected red: a test that counts the log
-records of a failed request, because there is one more now. The existing shared-store tests of `cache.rs`,
-`session.rs`, `ratelimit.rs` and `mail/shared.rs`, and the tests of `log.rs`, `floor.rs`, `spool.rs`, `net.rs`
-and `process.rs`, did not run after stage 1's changes. `bun nv site --check stale` names 14 stamps for stage 5.
+Not run: any of these on Linux, macOS and aarch64, and the other tests of `scheduler.rs`, `blocking.rs`, `worker.rs`
+and `crates/nvs-db/src/sqlite.rs`. Since stage 1: the shared-store tests of `cache.rs`, `session.rs`, `ratelimit.rs` and
+`mail/shared.rs`, and the tests of `log.rs`, `floor.rs`, `spool.rs`, `net.rs` and `process.rs`. Expected red: a test that
+counts the log records of a failed request, because there is one more. `bun nv site --check stale` names 14 stamps for
+stage 5.
 
 ### Next
 
-- [ ] Stage 3: `crates/nvs-server/src/serve.rs:13569`: the panic half of the pipelined item, as a server test in this
-  file after `a_request_that_fails_is_a_response_and_not_a_dropped_connection`. This crate forbids `unsafe`, so it can
-  define no `Helper`. Use a `NativeBody` whose `run` panics, called through `nvs_runtime::call_callable` on
-  `native_callable::<B>()` (`crates/nvs-runtime/src/callable.rs:1160`). Its containment ends in the same
-  `contained_panic` as `run_helper`'s. Make the callable inside `Ctx::enter`, because the program has no safe way to
-  release it. Whether the context's end then frees it is not checked. The handler takes the body with `carrying`
-  (`:10109`) and records what it read. The client writes a `POST` of about 40,000 bytes and a `GET` in one write. The
-  first reply is a `500` with `content-length: 0`, and the rest is the whole second reply. `served_by` (`:10774`) runs it.
-- [ ] Stage 3: `crates/nvs-host/tests/thread_clean.rs:35`: the resets that depend on an order. Add a `#[doc(hidden)]`
-  `nvs_host::thread_state()` and compare it in `assert_at_rest`. It has the address of `TREE`
-  (`crates/nvs-host/src/scheduler.rs:557`), of `SEAT` with its turn (`crates/nvs-host/src/slice.rs:321`) and of `METER`
-  with its running tree and its count of publications (`crates/nvs-host/src/watchdog.rs:511`). It also says whether
-  `RUNNING` (`crates/nvs-host/src/ladder.rs:91`) and `JOB_STARTED` (`crates/nvs-host/src/blocking.rs:425`) are set.
-  - Register the thread first with `Watchdog::slice_with` and `register_requests`, and take the state at rest after it.
-  - Each request publishes its tree with a guard, as `Published` does (`crates/nvs-host/src/isolate.rs:1009`).
-  - New orders: a scheduler run inside a task of another one, two registrations dropped in reverse, a blocking job
-    inside a job that panics, and a `[log] handler` that panics (`crates/nvs-host/tests/limits.rs:927` has the setup).
-  - Tests that exist: `REGIONS` has `a_live_region_of_one_request_leaves_another_requests_region_open`
-    (`crates/nvs-stdlib/src/cli.rs:3927`) and the two after it. `DEADLINE` has
-    `a_backtracking_search_stops_at_an_expired_deadline` (`crates/nvs-stdlib/src/regex.rs:3993`).
-  - `STOP` (`crates/nvs-codegen/src/pool.rs:54`) has no test of its reset. Add one in that file, with a nested
-    `stopping` and a panic.
-- [ ] Stage 3: `crates/nvs-host/src/blocking.rs:1036`: `pin` submits its walk with no reset, so `JOB_STARTED` stays set on
-  the pool thread after the walk. Run `serve` inside `inline` (`:517`), at one more clock read for each walk. Both
-  callers in `crates/nvs-db/src/sqlite.rs` ask for a question before they use SQLite, so no request reads the old value.
-  Test it with `bound_this_core(1)`, a walk, and then a job sent with `submit` that reads `job_cpu()`. Then change the
-  row in `data/shared-state.json:450`.
-- [ ] Stage 4: `crates/nvs-host/src/worker.rs:179`: `bound` and `start_one` (`:752`) call `cpus()`, which on Linux lists one
-  CPU on a pinned thread. Change both to `process_cpus()`, and the test at `:1614` too. Add a test on a pinned thread
-  like `a_pinned_worker_has_the_bound_of_the_whole_process` (`crates/nvs-host/src/blocking.rs:1071`). Read in the code:
-  a serving process starts no such core, and `nvs run` pins no thread, so no program shows it today. The one other
-  caller of `cpus()` found outside tests is `crates/nvs-cli/src/serve.rs:929`, which runs before the workers start.
 - [ ] Stage 4: `crates/nvs-cli/tests/requests_apart.rs:1506`: the ignored test that reads `NOVIS_APART_SEEDS`, with
-  the disturbing kinds in its mixes too.
+  the disturbing kinds in its mixes too. `interleaved` draws a plain mix, `beside` (`:1714`) adds `LIMITED` or `THROWN`,
+  and the cancelled, reloaded, broken and pipelined mixes are written out in their tests (`:1738`, `:1793`, `:1835`,
+  `:1877`). Let the seed pick one of them. Leave out the checks that a fixed seed range draws every kind.
+  - Let the test take a first seed too, so parts of the search run side by side as separate processes. Each server pins
+    its one worker to the first CPU, so measure a short run first to see whether more parts are faster.
+  - Then run 5,000 seeds in the background on Windows, and on Linux with `bun nv linux-test`.
+- [ ] Stage 4: `crates/nvs-host/tests/thread_clean.rs:1`: run it on Linux with `bun nv linux-test`, with the tests of
+  `worker.rs` and `blocking.rs` named above.
+- [ ] Stage 4: `docs/rules/security/isolate-shares-nothing.md:1` names the test and the register.
 
 ### Backlog
 
