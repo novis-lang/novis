@@ -26,7 +26,7 @@ stages:
     context: [crates/nvs-ldap/src/proto.rs, crates/nvs-db/src/tds/framing.rs]
   - id: 6
     title: "packages, the registry's files and stored records take changed bytes without harm"
-    status: open
+    status: done
     context: [crates/nvs-cli/src/package/fetch.rs, crates/nvs-cli/src/package/note.rs]
   - id: 7
     title: "the built-in extensions' file readers are fuzzed"
@@ -190,14 +190,14 @@ once they all end.
 
 ### 6. packages, the registry's files and stored records take changed bytes without harm
 
-- [ ] `crates/nvs-cli/src/package/fetch.rs:507`: a changed archive writes nothing outside its folder, and no link
+- [x] `crates/nvs-cli/src/package/fetch.rs:507`: a changed archive writes nothing outside its folder, and no link
   leads out of it.
-- [ ] `crates/nvs-cli/src/package/note.rs:521`: a note with any changed byte of its text or signatures never verifies.
-- [ ] `crates/nvs-cli/src/package/index.rs:359`, `crates/nvs-cli/src/package/manifest.rs:357` and
+- [x] `crates/nvs-cli/src/package/note.rs:521`: a note with any changed byte of its text or signatures never verifies.
+- [x] `crates/nvs-cli/src/package/index.rs:359`, `crates/nvs-cli/src/package/manifest.rs:357` and
   `crates/nvs-cli/src/package/lock.rs:247`.
-- [ ] `crates/nvs-cli/src/cache.rs:783`: a stored record with a changed byte is never loaded as machine code
+- [x] `crates/nvs-cli/src/cache.rs:783`: a stored record with a changed byte is never loaded as machine code
   (`rule:packaging/an-artifact-is-verified-whole-before-a-page-is-executable`).
-- [ ] `crates/nvs-cli/src/debug/ingest.rs:267`, `crates/nvs-cli/src/dap/protocol.rs:136` and
+- [x] `crates/nvs-cli/src/debug/ingest.rs:267`, `crates/nvs-cli/src/dap/protocol.rs:136` and
   `crates/nvs-lsp/src/front/wire.rs:40`.
 
 ### 7. the built-in extensions' file readers are fuzzed
@@ -222,18 +222,21 @@ once they all end.
 
 ### State
 
-Stages 1 to 4 are done. The first search of `reply_body`, `event_stream`, `mail_replies`, `imap` and
-`socket_handshake` ran for 60 seconds each and found nothing. Stage 5's targets `ldap`, `postgres`, `mysql` and `tds`
-exist with their doors and seeds. **No search has run on these four**: only their seeds ran, on Windows without the
-sanitizer. The faults their code had were found by reading, and each is fixed.
+Stages 1 to 4 and 6 are done. The first search of `ldap`, `postgres`, `mysql` and `tds` ran for 60 seconds each. Only
+`postgres` found something: 94 inputs, all out of memory, because the driver reserved a message's declared length when no
+memory limit is set. The cause is fixed in `grow_inbox` and `read_message` (`crates/nvs-db/src/pg.rs`), and the three
+smallest inputs are seeds. **No search has run on `postgres` since the fix**, and the other 91 inputs were not run again.
+They are in WSL under `/var/tmp/nvs-fuzz-artifacts/postgres/`.
 
-Clippy is clean, the replay of every seed passes, and so do the 16 unit tests written for the fixes. The other tests of
+Clippy is clean, the replay of every seed passes, and so do the tests this session wrote. The other tests of
 `nvs-db` and `nvs-ldap` did not run after the changes, and neither did those the previous handoffs owe:
 `transport.rs`, `socket.rs`, `smtp.rs`, `oauth.rs`, `redis.rs`, `zip.rs`, `outlook.rs`, `csv.rs`, `cldr.rs`, `time.rs`,
 Markdown and the PDF component. No test is expected to be red.
 
-A sync of changed code rebuilds for about 9 minutes, so land every edit before it and name all targets in one call.
-Owed to stage 5: two searches of 30 minutes per target of stages 1 to 5. Owed to stage 8: the newcomer review of the
+A sync of changed code rebuilds for several minutes, so land every edit before it and name the targets in one call.
+Owed to stage 5: two searches of 30 minutes for each of its 21 targets, and none has run. The targets run one after
+another, so that is about 21 hours of search in all. A background command ends after 2 hours at most, which fits three
+targets. Owed to stage 8: the newcomer review of the
 `changes.json` entries and of the `about.md` of `Core\Jwt::verifyIssued` and `Core\Zip::entries`, the pages of
 `Core\Db` and `Core\Ldap` that `bun nv site --check stale` names, and new perf figures where
 `bun nv proofs --owed` names them.
@@ -245,12 +248,15 @@ sessions and queues, and `crates/nvs-stdlib/src/validate.rs`, so the nearest sta
 ### Next
 
 - [ ] `fuzz/Cargo.toml:34`: from the start of the session, in the background, run
-  `bun nv fuzz ldap postgres mysql tds --seconds 60`. Edit no source it needs until it has synced. Fix each saved input.
-- [ ] The searches of 30 minutes (`fuzz/Cargo.toml:34`): `bun nv fuzz <target>... --seconds 1800`, in the background while
-  stage 6 is written. They end stage 5.
-- [ ] Stage 6: `crates/nvs-cli/src/package/fetch.rs:507`, `crates/nvs-cli/src/package/note.rs:521` and
-  `crates/nvs-cli/src/package/index.rs:359`: the tests of changed bytes that the check `changed-bytes` names. They share
-  no file with the searches' targets, so a search and this work run side by side.
+  `bun nv fuzz postgres ldap mysql --seconds 1800`. Edit no source it needs until it has synced. Fix each saved input.
+- [ ] The other searches of 30 minutes (`fuzz/Cargo.toml:34`), three targets in one call, while stage 7 is written: `tds`,
+  `redis`, `reply_body`, `event_stream`, `mail_replies`, `imap`, `socket_handshake`, `conditional`, `form_fields`,
+  `hyper_head`, `proxy_headers`, `jwt`, `jwe`, `browser_keys`, `zip_read`, `csv`, `html` and `texts`. Then each target once
+  more. They end stage 5.
+- [ ] Stage 7: `extensions/spreadsheet/src/read/xls.rs:358`, `extensions/spreadsheet/src/read/binary.rs:233` and
+  `extensions/pdf/src/read.rs:138`. Both crates build an `rlib` for the host, so the fuzz workspace can perhaps take them by
+  path. That build was not tried. `extensions/pdf/Cargo.toml` patches `html5ever` and `hayro-syntax`, and the fuzz
+  workspace needs the same rows. A change to `fuzz/Cargo.toml` makes the next sync build again.
 
 ### Backlog
 
