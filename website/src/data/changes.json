@@ -489,6 +489,16 @@
         "Core\\Csv::rows"
       ],
       "text": "`Core\\Csv::rows` now removes one byte order mark (an invisible character at the start of some files). A second one is part of the first field, as in `Core\\Csv::parse`. Before, the second one was sometimes removed too. That depended on the size of the pieces in which the file was read."
+    },
+    {
+      "kind": "fixed",
+      "features": [
+        "Core\\Time\\Date::format",
+        "Core\\Time\\Date::parse",
+        "Core\\Time\\DateTime::format",
+        "Core\\Time\\DateTime::parse"
+      ],
+      "text": "Text in quotes in a date pattern can now have letters such as `é`. The pattern `d 'février' yyyy` writes `1 février 2024`. Before, it wrote `1 fÃ©vrier 2024`, and `parse` did not accept the correct text."
     }
   ],
   "unseen": {

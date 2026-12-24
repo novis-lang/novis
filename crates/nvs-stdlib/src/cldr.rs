@@ -755,14 +755,11 @@ pub(crate) fn compile(pattern: &str) -> Result<Vec<Piece>, String> {
             }
             let mut literal = String::new();
             loop {
-                let Some(&byte) = bytes.get(at) else {
+                let Some(length) = pattern[at..].find('\'') else {
                     return Err("a `'` opens a literal that nothing closes".to_owned());
                 };
-                at += 1;
-                if byte != b'\'' {
-                    literal.push(char::from(byte));
-                    continue;
-                }
+                literal.push_str(&pattern[at..at + length]);
+                at += length + 1;
                 if bytes.get(at) == Some(&b'\'') {
                     literal.push('\'');
                     at += 1;
@@ -3375,12 +3372,13 @@ mod tests {
         assert!(compile("V").unwrap_err().contains("`VV`"));
     }
 
-    /// A non-ASCII literal survives, which is the one place [`compile`]'s
-    /// byte-wise scan could have split a character.
+    /// A non-ASCII literal survives, in quotes and without them, which is where
+    /// [`compile`]'s byte-wise scan could split a character.
     #[test]
     fn a_non_ascii_literal_survives() {
         let value = at(2024, 3, 1, 14, 0, 0, 0);
         assert_eq!(render(&compile("d–M–yyyy").unwrap(), &value), "1–3–2024");
+        assert_eq!(render(&compile("'é''–'d").unwrap(), &value), "é'–1");
     }
 
     /// Reading is the inverse of rendering for the patterns a program writes.
