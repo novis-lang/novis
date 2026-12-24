@@ -418,6 +418,13 @@
         "lang:concurrency/isolates-spawn-script-and-await"
       ],
       "text": "When the client leaves and `cancel_on_disconnect` lists the method, a request that waits at `await` for a `spawn script` now ends there. Before, the script stopped, but the request continued with the line after the `await`."
+    },
+    {
+      "kind": "fixed",
+      "features": [
+        "Core\\Task::all"
+      ],
+      "text": "A task that is stopped while it reads a file, runs a SQLite statement or waits for a process now ends at that call. Before, the task continued with the next line and ended at its next wait. The same is true for a request whose client leaves, when `cancel_on_disconnect` lists the method."
     }
   ],
   "unseen": {

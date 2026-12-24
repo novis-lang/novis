@@ -686,15 +686,21 @@ impl Ctx {
     /// child from a failed one. A poll that answered `OK` all the same, a raise
     /// lowered inside a handler's slice, is a cancellation after all.
     pub fn cancel(&mut self) -> crate::Fault {
-        if !self.safepoint_flags().contains(SafepointFlags::WALL_TIME) {
-            self.cancelled = true;
-        }
+        self.record_cancellation();
         let mut status = self.poll_now();
         if status == crate::OK {
             self.cancelled = true;
             status = self.poll_now();
         }
         crate::Fault::Pending(status)
+    }
+
+    /// Sets the flag [`Ctx::cancelled`] reads, unless the wall time stopped this
+    /// request first ([`Ctx::cancel`] says why).
+    pub(super) fn record_cancellation(&mut self) {
+        if !self.safepoint_flags().contains(SafepointFlags::WALL_TIME) {
+            self.cancelled = true;
+        }
     }
 
     /// One run of the safepoint poll on this context.

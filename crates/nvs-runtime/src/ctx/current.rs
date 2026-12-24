@@ -171,6 +171,18 @@ impl CurrentStack {
     }
 }
 
+/// Records on this thread's current context that its task was cancelled, as the
+/// host resumes the task with that notice.
+///
+/// The notice is the result of one wait, and many waits cannot return at it: a
+/// blocking job runs to its end, and a socket read gives its driver an I/O
+/// error. So the context keeps it, and [`crate::run_helper`] ends the request at
+/// the member that waited (`rule:concurrency/cancellation-runs-no-user-code`).
+/// A stack that runs no compiled frame has no context here, and nothing happens.
+pub fn current_was_cancelled() {
+    let _ = with_current(Ctx::record_cancellation);
+}
+
 /// Runs `body` against this thread's current context, or answers `None` when
 /// no compiled frame is running — see [`CurrentCtx`].
 pub(crate) fn with_current<R>(body: impl FnOnce(&mut Ctx) -> R) -> Option<R> {

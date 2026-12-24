@@ -974,6 +974,13 @@ where
                 },
             )
         };
+        // A request whose cancellation was noticed runs no other member. A
+        // member that waited and then calls program code is the way here: the
+        // code's first member call ends it. What this and the question after the
+        // body cost: one load each per member call.
+        if ctx.cancelled() {
+            return Err(stopped_by_cancellation(ctx, Err(OK)));
+        }
         // Inside `catch_unwind`, so an injected fault is contained exactly the
         // way a real helper bug would be — which is the only thing this hook
         // exists to demonstrate. See `crate::ctx::FaultSite`.
@@ -990,7 +997,7 @@ where
         if !matches!(result, Err(Fault::Pending(_))) {
             overshoot_backstop::<F>(ctx, peak_before);
         }
-        result.map_err(|fault| match ctx.memory_breach() {
+        let result = result.map_err(|fault| match ctx.memory_breach() {
             // A member that failed *while* the request crossed its ceiling
             // reports the ceiling and not its own error. A refused allocation
             // is what a fallible producer reads as "no room", and one that
@@ -1014,7 +1021,15 @@ where
                 record_fault(ctx, breach)
             }
             None => record_fault(ctx, fault),
-        })
+        });
+        // The task was cancelled while the body waited, and the body may have
+        // ignored it, as a wait for a blocking job must. Neither its result nor
+        // its throw reaches the program
+        // (`rule:concurrency/cancellation-runs-no-user-code`).
+        if ctx.cancelled() {
+            return Err(stopped_by_cancellation(ctx, result));
+        }
+        result
     }));
 
     match outcome {
@@ -1039,6 +1054,25 @@ where
             contained_panic(ctx, payload)
         }
     }
+}
+
+/// Ends a member of a cancelled request: releases the value it returned or drops
+/// the error it threw, and gives the status that stops the request. A member that
+/// already stopped the request, or exited, keeps its own status.
+#[cold]
+fn stopped_by_cancellation(ctx: &mut Ctx, result: Result<Value, i32>) -> i32 {
+    match result {
+        #[expect(
+            unsafe_code,
+            reason = "a member's result is one reference that its caller owns, and \
+                      this frame does not pass it on"
+        )]
+        Ok(value) => drop(unsafe { crate::OwnedValue::from_raw(value) }),
+        Err(status @ (FATAL | EXITED)) => return status,
+        Err(_) => {}
+    }
+    let stop = ctx.cancel();
+    record_fault(ctx, stop)
 }
 
 /// Runs `slow` inside `catch_unwind`, and turns a panic into the request's

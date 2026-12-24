@@ -2239,7 +2239,12 @@ fn yield_on(raw: *const (), waiting: Waiting, tree: Option<usize>) -> Resumed {
             Resumed::Cancelled
         }
         Resume::Run => Resumed::Woken,
-        Resume::Cancelled => Resumed::Cancelled,
+        Resume::Cancelled => {
+            // The caller may have to go on waiting, so the context keeps the
+            // notice and the member ends the request when it returns.
+            nvs_runtime::current_was_cancelled();
+            Resumed::Cancelled
+        }
     }
 }
 

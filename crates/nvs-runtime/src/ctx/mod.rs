@@ -206,7 +206,7 @@ pub(crate) use self::current::*;
 // The one item of that module a host needs: `nvs_host`'s stack switch is what
 // carries the pair off the thread and back — see [`CurrentStack`].
 pub use self::answers::*;
-pub use self::current::CurrentStack;
+pub use self::current::{CurrentStack, current_was_cancelled};
 pub use self::deprecated::{OnDeprecated, nvs_deprecated_use};
 pub use self::error::*;
 pub use self::frames::*;

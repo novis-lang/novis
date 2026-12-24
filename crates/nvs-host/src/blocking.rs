@@ -869,10 +869,11 @@ where
                 return None;
             }
         }
-        // A cancellation is not a way out of this wait: a cancelled task dies
-        // at its next safepoint once the call it is inside returns, and a
-        // caller of `run` has no way to read an early end. Only the deadline
-        // ends it early.
+        // A cancellation is not a way out of this wait, because a caller of
+        // `run` has no way to read an early end. The request's context keeps the
+        // notice, and the request ends when the member that called `run`
+        // returns ([`nvs_runtime::current_was_cancelled`]). Only the deadline
+        // ends the wait early.
         if let Some(at) = deadline {
             reactor::with_current(|reactor| reactor.timers().arm(me, at));
         }
@@ -1153,6 +1154,88 @@ mod tests {
         .join()
         .expect("the pinned thread ends");
         assert_eq!(pinned, whole);
+    }
+
+    thread_local! {
+        /// What the job of [`nvs_blocking_test_wait`] waits for.
+        static JOB_ENDS: std::cell::RefCell<Option<crossbeam_channel::Receiver<()>>> =
+            const { std::cell::RefCell::new(None) };
+        /// How often the body of [`nvs_blocking_test_effect`] ran.
+        static EFFECTS: Cell<usize> = const { Cell::new(0) };
+    }
+
+    nvs_runtime::nvs_helper! {
+        /// A member that waits for the pool and ignores how the wait ended. `0` waits with
+        /// [`run`] and returns, `1` throws after that wait, `2` waits with [`Pinned::ask`],
+        /// and `3` calls another member after the wait.
+        fn nvs_blocking_test_wait(ctx, args: [1]) {
+            let job = JOB_ENDS.take().expect("the test set the channel");
+            let kind = args[0].as_int();
+            if kind == Some(2) {
+                let walk = pin(move |mut asked: Asked<(), ()>| {
+                    let request = asked.next_question().expect("the member asks once");
+                    let _ = job.recv();
+                    request.answer(());
+                });
+                walk.ask(()).expect("the walk ended before its answer");
+            } else {
+                run(move || job.recv().ok());
+            }
+            match kind {
+                Some(1) => Err(nvs_runtime::Fault::thrown("the wait failed")),
+                Some(3) => nvs_runtime::call(nvs_blocking_test_effect::HELPER, ctx, &[])
+                    .map_err(nvs_runtime::Fault::Pending),
+                _ => Ok(nvs_runtime::Value::int(7)),
+            }
+        }
+    }
+
+    nvs_runtime::nvs_helper! {
+        /// A member with an effect.
+        fn nvs_blocking_test_effect(_ctx, _args: [0]) {
+            EFFECTS.set(EFFECTS.get() + 1);
+            Ok(nvs_runtime::Value::null())
+        }
+    }
+
+    /// `rule:concurrency/cancellation-runs-no-user-code`: a request cancelled while a member
+    /// waits for the pool ends at that member. The member returns a value, throws or calls
+    /// on, and none of the three reaches the program.
+    #[test]
+    fn a_request_cancelled_while_a_job_runs_ends_at_the_member_that_waited() {
+        for kind in 0..4 {
+            let mut sched = Scheduler::new();
+            let _installed = install(Reactor::new().expect("the OS refused a poll"));
+            let (end, ends) = crossbeam_channel::unbounded();
+            JOB_ENDS.set(Some(ends));
+            EFFECTS.set(0);
+
+            let status = Rc::new(Cell::new(None));
+            let into = Rc::clone(&status);
+            let id = sched.spawn(ctx(), TaskRoot::Request, move |ctx| {
+                let args = [nvs_runtime::Value::int(kind)];
+                let waited = nvs_runtime::call(nvs_blocking_test_wait::HELPER, ctx, &args);
+                into.set(Some((waited.err(), ctx.cancelled())));
+            });
+            sched.spawn(ctx(), TaskRoot::Worker, move |_ctx| {
+                assert_eq!(crate::scheduler::cancel_task(id), 1);
+                // The request reads its notice before the job ends.
+                suspend_current(Waiting::Yielded);
+                suspend_current(Waiting::Yielded);
+                end.send(()).expect("the job went away");
+            });
+            run_until_idle(&mut sched).expect("the loop failed");
+            assert_eq!(
+                status.get(),
+                Some((Some(nvs_runtime::FATAL), true)),
+                "kind {kind}: the program went on after the wait"
+            );
+            assert_eq!(
+                EFFECTS.get(),
+                0,
+                "kind {kind}: a member ran after the notice"
+            );
+        }
     }
 
     /// Waits until every pin of this core's pool has returned.
