@@ -800,10 +800,17 @@ impl Task {
     /// requires. Unwinding keeps its semantics: every native `Drop` on the
     /// stack runs once, and the stack goes back to the pool.
     /// `tests/forced_unwind.rs` crashes on the `proof` profile without it.
+    ///
+    /// The scheduler's own arming is off the thread meanwhile, as it is around
+    /// [`Self::resume`], because the unwind puts the task's own back
+    /// ([`ParkedArming`]).
     fn force_unwind(&mut self) {
         let Self { coro, fiber, .. } = self;
         if coro.started() && !coro.done() {
+            let outside = nvs_runtime::budget::ArmedStack::take();
             fiber.around(|| coro.force_unwind());
+            drop(nvs_runtime::budget::ArmedStack::take());
+            outside.restore();
         } else {
             coro.force_unwind();
         }
@@ -1384,7 +1391,11 @@ impl Scheduler {
     /// [`nvs_runtime::run_task`]'s containment boundary, which is what
     /// [`nvs_runtime::Teardown`] is for — the same window `Drop for Scheduler`
     /// opens for the same reason.
+    ///
+    /// The unwind's CPU time is charged to the task's own request, as each of
+    /// its turns is.
     fn tear_down(&mut self, mut task: Task, report: &mut RunReport) {
+        crate::watchdog::switch_to(task.tree);
         {
             let _teardown = nvs_runtime::Teardown::enter();
             task.force_unwind();
@@ -2177,12 +2188,13 @@ fn yield_on(raw: *const (), waiting: Waiting, tree: Option<usize>) -> Resumed {
         }
         site = me.and_then(|me| merge_bound(me, bound));
     }
+    let armed = ParkedArming(Some(armed));
     let resume = yielder.suspend(Suspended {
         waiting,
         unwindable: frames == 0,
         tree,
     });
-    armed.resume();
+    drop(armed);
     current.restore();
     nvs_runtime::HelperFrame::restore(frames);
     RUNNING.set(running);
@@ -2199,6 +2211,21 @@ fn yield_on(raw: *const (), waiting: Waiting, tree: Option<usize>) -> Resumed {
         }
         Resume::Run => Resumed::Woken,
         Resume::Cancelled => Resumed::Cancelled,
+    }
+}
+
+/// A parked stack's arming, which goes back on the thread as this drops: when
+/// the task is resumed, and when a cancelled task's stack is unwound from the
+/// park. In the unwind, the native drops then free the task's bytes on a turn of
+/// its own tree, so the request that spawned it is no longer charged for them.
+/// [`Task::force_unwind`] takes the arming off the thread again.
+struct ParkedArming(Option<nvs_runtime::budget::ArmedStack>);
+
+impl Drop for ParkedArming {
+    fn drop(&mut self) {
+        if let Some(armed) = self.0.take() {
+            armed.resume();
+        }
     }
 }
 
@@ -2448,6 +2475,115 @@ mod tests {
                 "only the request past its own limit stops: {seen:?}"
             );
         }
+    }
+
+    #[test]
+    fn a_request_is_not_charged_for_the_output_of_its_neighbour() {
+        // Both requests write 6 bytes under a `max_output` of 10 and yield.
+        // Counted per thread, each would read 12 after its neighbour's turn
+        // and stop.
+        let seen = Rc::new(RefCell::new(Vec::new()));
+        let mut sched = Scheduler::new();
+        for _ in 0..2 {
+            let seen = Rc::clone(&seen);
+            let mut ctx = ctx();
+            ctx.set_output_limit(10);
+            sched.spawn(ctx, TaskRoot::Request, move |ctx| {
+                ctx.write_output(b"123456").expect("a sink takes it");
+                suspend(ctx, Waiting::Yielded);
+                let mut part = ctx.isolate(OutputSink::Sink);
+                part.write_output(b"789").expect("a sink takes it");
+                seen.borrow_mut().push((
+                    part.output_used(),
+                    ctx.output_used(),
+                    ctx.over_output_limit(),
+                ));
+            });
+        }
+        sched.run();
+
+        assert_eq!(
+            *seen.borrow(),
+            [(3, 9, false), (3, 9, false)],
+            "a request reads its own output and its isolate's, and no other request's"
+        );
+    }
+
+    #[test]
+    fn the_bytes_a_cancelled_child_frees_leave_its_requests_balance() {
+        // The unwind of a cancelled task frees what its stack has. Those bytes
+        // were charged to the request, so the request must get them back.
+        const HELD: usize = 1 << 20;
+        let seen = Rc::new(Cell::new((0, 0)));
+        let out = Rc::clone(&seen);
+        let mut sched = Scheduler::new();
+        sched.spawn(ctx(), TaskRoot::Request, move |ctx| {
+            let child = ctx.isolate(OutputSink::Sink);
+            let id = spawn_child(child, TaskRoot::Request, move |child| {
+                let held = std::hint::black_box(vec![1_u8; HELD]);
+                loop {
+                    suspend(child, Waiting::Yielded);
+                    std::hint::black_box(&held);
+                }
+            })
+            .expect("a task is running");
+            for _ in 0..2 {
+                suspend(ctx, Waiting::Yielded);
+            }
+            let with_child = ctx.memory_used();
+            cancel_task(id);
+            for _ in 0..2 {
+                suspend(ctx, Waiting::Yielded);
+            }
+            out.set((with_child, ctx.memory_used()));
+        });
+        let report = sched.run();
+
+        let (with_child, after) = seen.get();
+        assert_eq!(report.cancelled, 1, "the child was unwound");
+        assert!(with_child >= HELD, "the request is charged for its child");
+        assert!(
+            after < HELD / 2,
+            "the request still reads {after} bytes after its child freed {HELD}"
+        );
+    }
+
+    #[test]
+    fn a_cancelled_task_unwinds_on_its_own_requests_cpu_time() {
+        // The cleanup of a cancelled task runs while the thread is charged to
+        // the task's own request, and not to the request that ran last.
+        struct Charged(Rc<Cell<usize>>);
+        impl Drop for Charged {
+            fn drop(&mut self) {
+                self.0.set(crate::watchdog::running_tree());
+            }
+        }
+        if crate::ThreadClock::current().is_none() {
+            // No per-thread clock, so nothing is charged on this platform.
+            return;
+        }
+        let hour = std::time::Duration::from_secs(3600);
+        let dog = crate::Watchdog::with(hour, hour, |_| {});
+        let _registered = dog.register_requests();
+        let charged = Rc::new(Cell::new(0));
+        let mut sched = Scheduler::new();
+        let doomed = ctx();
+        let own = doomed.tree_key();
+        let guard = Charged(Rc::clone(&charged));
+        let id = sched.spawn(doomed, TaskRoot::Request, move |ctx| {
+            let _guard = guard;
+            suspend(ctx, Waiting::Parked);
+        });
+        sched.spawn(ctx(), TaskRoot::Request, |_| {});
+        sched.run();
+        sched.cancel(id);
+        sched.run();
+
+        assert_eq!(
+            charged.get(),
+            own,
+            "the cleanup was charged to another request"
+        );
     }
 
     #[test]

@@ -1,6 +1,6 @@
-//! The per-request resource budget: a live-byte counter and an output-byte
-//! counter the runtime keeps in every build, and the `[limits] memory` and
-//! `[limits] max_output` ceilings a request is measured against.
+//! The per-request resource budget: the live-byte counter the runtime keeps in
+//! every build, and the `[limits] memory` ceiling a request is measured
+//! against. The output count of `[limits] max_output` is the request tree's.
 //!
 //! `rule:errors/on-limit` names
 //! memory among the resource limits whose breach is a `FATAL`,
@@ -82,16 +82,15 @@
 //! threads on purpose — the answer of a job on the blocking pool — is moved
 //! from one balance to the other with [`carry`].
 //!
-//! [`written_bytes`] is that same arrangement for `[limits] max_output`, and it
-//! is here rather than as a field on [`Ctx`](crate::Ctx) for the one property a
-//! per-context field could not have. An isolate writes on the thread that
-//! spawned it, so a thread-local count puts a child's bytes on the root's
-//! reading as well as on the child's own — which is what
-//! `rule:security/isolate-shares-nothing` already says
-//! the directive means, and what makes the tree's output budget a budget for
-//! the tree rather than one per isolate. Monotonic where [`live_bytes`] is a
-//! balance, because bytes written to a response are never given back, so it
-//! needs no sign.
+//! **The output count is the tree's, and no thread has one.** `[limits]
+//! max_output` counts what a request and every isolate under it wrote
+//! (`rule:security/isolate-shares-nothing`), so the count is one word of
+//! [`TreeState`](crate::TreeState), and each context subtracts what the tree
+//! had written when the context was made. A write names its context, so the
+//! right tree is charged whatever else the core ran, and a switch saves
+//! nothing. A child placed on another core has a count of its own, which the
+//! contexts it makes there share. The count only grows, because bytes written
+//! to a response are never given back.
 //!
 //! # The part a thread cannot hold
 //!
@@ -510,9 +509,7 @@ thread_local! {
     /// the view the child published to the watchdog was declined: that view is
     /// `nvs-host`'s, and the `Ctx` already has the same tree.
     static BOUND: Cell<Option<std::sync::Arc<crate::TreeState>>> = const { Cell::new(None) };
-    /// Monotonic: how many bytes this thread has written to a request's output
-    /// sink — the module doc's second counter.
-    static WRITTEN: Cell<usize> = const { Cell::new(0) };
+
     /// The safepoint word the request that armed the ceiling polls, or null
     /// where nothing is armed.
     ///
@@ -676,9 +673,8 @@ pub struct OffCore {
     /// releases what it was handed drives its own share below zero, and the
     /// reading that adds it floors rather than wrapping.
     memory: std::sync::atomic::AtomicIsize,
-    /// Monotonic, as [`written_bytes`] is: bytes written to a response are never
-    /// given back, so a member's share stays on the tree's count after that
-    /// member has ended.
+    /// Monotonic: bytes written to a response are never given back, so a
+    /// member's share stays on the tree's count after that member has ended.
     output: std::sync::atomic::AtomicUsize,
 }
 
@@ -714,8 +710,8 @@ impl OffCore {
 
     /// Charges `bytes` to the written count.
     ///
-    /// Saturating for [`wrote`]'s reason: a count that wrapped would answer
-    /// "under the ceiling" for the one tree that most certainly is not.
+    /// Saturating, because a count that wrapped would answer "under the
+    /// ceiling" for the one tree that most certainly is not.
     pub fn charge_output(&self, bytes: usize) {
         let _ = self.output.try_update(
             std::sync::atomic::Ordering::Relaxed,
@@ -862,16 +858,16 @@ pub(crate) fn displace(next: Armed) -> Armed {
 ///
 /// `nvs_host`'s `yield_on` is the one caller, beside `CurrentStack`:
 /// [`take`](ArmedStack::take) on the way out of a stack, and
-/// [`restore`](ArmedStack::restore) on the way back in. A task that never comes
-/// back simply drops this, and its contexts' own drops put back what they
-/// displaced on that stack, which is nothing.
+/// [`restore`](ArmedStack::restore) on the way back in. A cancelled task whose
+/// stack is unwound where it parked takes this back first, so what the unwind
+/// frees leaves the balance of the tree it was charged to. Its contexts' own
+/// drops then put back what they displaced on that stack, which is nothing.
 ///
 /// It also carries the stack's share of the balance: the tree whose turn it
 /// is ([`TURN`]), its [`FOREIGN`] offset and its high-water mark. The module
 /// doc's *per request tree across switches* is what they are for. The live
 /// balance itself stays the thread's, because the core's gauge publishes it.
-/// [`WRITTEN`] stays on the thread too: output is the tree's budget, and a
-/// tree's tasks share one core.
+/// The output count is no thread's, so nothing here saves it.
 ///
 /// It carries [`BOUND`] too: the tree whose wall deadline bounds the parks of
 /// a stack that runs no turn of its tree, a child placed on another core.
@@ -1858,30 +1854,6 @@ pub fn pooled_blocks(layout: std::alloc::Layout) -> u32 {
         0
     };
     blocks
-}
-
-/// How many bytes this thread has written to a request's output, never
-/// decreasing.
-///
-/// The absolute count, not a request's share:
-/// [`Ctx::output_used`](crate::Ctx::output_used) is the per-request reading and
-/// relates to this exactly as [`Ctx::memory_used`](crate::Ctx::memory_used)
-/// relates to [`live_bytes`]. The module doc says why the counter is per
-/// *thread* and what that buys an isolate.
-#[must_use]
-pub fn written_bytes() -> usize {
-    WRITTEN.with(Cell::get)
-}
-
-/// Charges `bytes` to this thread's output count.
-///
-/// Called from [`Ctx::write_output`](crate::Ctx::write_output), at the point
-/// the bytes reach the sink rather than at the point a program hands them over,
-/// which is the distinction that doc comment owns. Saturating, because a count
-/// that wrapped would answer "under the ceiling" for the one request that most
-/// certainly is not.
-pub(crate) fn wrote(bytes: usize) {
-    WRITTEN.with(|written| written.set(written.get().saturating_add(bytes)));
 }
 
 /// The [`live_bytes`] balance the running request may not pass, or `0` for one

@@ -558,11 +558,17 @@ pub struct Ctx {
     ///
     /// **What it spends:** four words per context.
     made: Option<limits::Made>,
-    /// The thread's output-byte count when this context was made — the zero
-    /// point [`Self::output_used`] measures this request's own writing from.
-    /// [`Self::memory_base`]'s twin in every respect, the reason it sits below
-    /// `statics` included.
+    /// The tree's output count when this context joined it — the zero point
+    /// [`Self::output_used`] measures this context's own writing from.
     output_base: usize,
+    /// The output count of a member placed on a core other than its root's,
+    /// shared with every context it makes there, or `None` on the root's core,
+    /// where [`TreeState::written`] is the count. The far core cannot add to
+    /// that one without a race, so [`TreeShare`] publishes this one.
+    ///
+    /// **What it spends:** one word per context, and one allocation per member
+    /// placed on another core.
+    placed_output: Option<std::rc::Rc<std::cell::Cell<usize>>>,
     /// Whether this context runs on the core its request tree's root runs on,
     /// which is every context of a tree that has placed no child elsewhere.
     ///

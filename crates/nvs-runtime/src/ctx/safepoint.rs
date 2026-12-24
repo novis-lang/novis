@@ -94,6 +94,8 @@ impl Ctx {
         self.tree = std::sync::Arc::clone(&parent.tree);
         self.safepoint = std::ptr::from_ref(&self.tree.word);
         self.on_root_core = parent.on_root_core;
+        self.placed_output.clone_from(&parent.placed_output);
+        self.output_base = self.written();
         self.tree_root = false;
     }
 
@@ -295,7 +297,12 @@ impl Ctx {
         // old one is dropped at the end of this block, so what that frees is
         // gone before the fresh tree's base is read below.
         {
-            let old = std::mem::replace(&mut self.tree, std::sync::Arc::new(TreeState::default()));
+            let fresh = TreeState::default();
+            // The count goes on where it was, so `output_base` still fits it.
+            fresh
+                .written
+                .store(self.written(), std::sync::atomic::Ordering::Relaxed);
+            let old = std::mem::replace(&mut self.tree, std::sync::Arc::new(fresh));
             // The running turn is the fresh tree's from here, in the units it
             // was read in, so bytes the old request allocated and the new one
             // frees are given back where they were charged.
@@ -444,6 +451,8 @@ impl Ctx {
         // base moves down by what the swap freed, so the share stays the same.
         let before = crate::budget::live_bytes();
         self.tree = tree;
+        self.placed_output = Some(std::rc::Rc::default());
+        self.output_base = 0;
         let freed = before.saturating_sub(crate::budget::live_bytes());
         self.memory_base = self.memory_base.saturating_sub(freed);
         self.safepoint = std::ptr::from_ref(&self.tree.word);
@@ -999,6 +1008,12 @@ pub struct TreeState {
     /// What this tree holds, and has written, on cores other than its root's —
     /// [`crate::budget::OffCore`] owns what the pair means and what it costs.
     pub(super) off_core: crate::budget::OffCore,
+    /// How many bytes this tree has written from its root's core, which every
+    /// context there charges and reads ([`Ctx::output_used`]). Only the root
+    /// core's thread reads or writes it, so `Relaxed`.
+    ///
+    /// **What it spends:** one word per tree, and nothing at a switch.
+    pub(super) written: std::sync::atomic::AtomicUsize,
     /// This tree's memory balance on its root core, as its last turn there
     /// left it: [`crate::budget`]'s *per request tree across switches*. A
     /// task stores it as it parks and reads it back as it resumes, so the

@@ -289,6 +289,22 @@
       ],
       "text": "A possessive quantifier has an extra `+`, as in `a*+`, and it now never tries a shorter match, as in PHP. Before, `Core\\Regex::match(\"aaa\", \"a*+a\")` found `aaa`, and now the call returns `null`. This pattern now needs the backtracking engine, so it is an error when the setting `[regex] backtracking` is `deny`.",
       "instead": "To allow a shorter match, write `a*` in place of `a*+`."
+    },
+    {
+      "kind": "fixed",
+      "security": true,
+      "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:N/VI:N/VA:H/SC:N/SI:N/SA:N",
+      "features": [
+        "directive:limits"
+      ],
+      "text": "The output of a request now counts only against its own `[limits] max_output`. Before, the server also counted the output of other requests that ran at the same time. A large response could then stop another request."
+    },
+    {
+      "kind": "fixed",
+      "features": [
+        "directive:limits"
+      ],
+      "text": "The memory that a canceled task frees no longer counts against the `[limits] memory` of its request. The CPU time to clean up a canceled request now counts only for that request. Before, it could count for another request on the same core."
     }
   ],
   "unseen": {

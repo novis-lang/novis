@@ -105,7 +105,7 @@ impl Ctx {
             self.tree.off_core.charge_memory(moved);
             share.memory.set(memory);
         }
-        let written = crate::budget::written_bytes().saturating_sub(self.output_base);
+        let written = self.written().saturating_sub(self.output_base);
         let wrote = written.saturating_sub(share.output.get());
         if wrote != 0 {
             self.tree.off_core.charge_output(wrote);
@@ -131,7 +131,7 @@ impl Ctx {
         let Some(share) = self.tree_share.take() else {
             return;
         };
-        let written = crate::budget::written_bytes().saturating_sub(self.output_base);
+        let written = self.written().saturating_sub(self.output_base);
         self.tree
             .off_core
             .charge_output(written.saturating_sub(share.output.get()));
@@ -534,10 +534,34 @@ impl Ctx {
         crate::budget::refused() || self.memory_used() > self.memory_limit
     }
 
+    /// The output count this context reads and charges: its tree's, or on a
+    /// core other than the root's the one of the member placed there
+    /// ([`Self::placed_output`]). It only grows.
+    pub(super) fn written(&self) -> usize {
+        match &self.placed_output {
+            Some(count) => count.get(),
+            None => self.tree.written.load(std::sync::atomic::Ordering::Relaxed),
+        }
+    }
+
+    /// Adds `bytes` to [`Self::written`]. Saturating, because a count that
+    /// wrapped would read as under the ceiling. A load and a store, because
+    /// only the root's core writes the tree's count.
+    pub(super) fn count_written(&self, bytes: usize) {
+        let written = self.written().saturating_add(bytes);
+        match &self.placed_output {
+            Some(count) => count.set(written),
+            None => self
+                .tree
+                .written
+                .store(written, std::sync::atomic::Ordering::Relaxed),
+        }
+    }
+
     /// How many bytes this request has written to its response, in the sense
     /// `[limits] max_output` means.
     ///
-    /// This request's share of the thread's count, taken against
+    /// This request's share of its tree's count, taken against
     /// [`Self::output_base`] — so a root's reading holds every isolate spawned
     /// beneath it and each isolate's holds only its own, which is
     /// `rule:security/isolate-shares-nothing`'s
@@ -548,7 +572,8 @@ impl Ctx {
     /// ([`Self::declare_file_body`]).
     #[must_use]
     pub fn output_used(&self) -> usize {
-        let own = crate::budget::written_bytes()
+        let own = self
+            .written()
             .saturating_sub(self.output_base)
             .saturating_add(self.file_body_bytes);
         if self.on_root_core {

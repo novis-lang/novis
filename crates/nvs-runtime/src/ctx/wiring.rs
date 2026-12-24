@@ -330,7 +330,8 @@ impl Ctx {
             memory_refused_saved: crate::budget::take_refusal(),
             memory_off_stack: false,
             made: None,
-            output_base: crate::budget::written_bytes(),
+            output_base: 0,
+            placed_output: None,
             // A context is on its tree's root core until something says
             // otherwise, and the only thing that can is `Ctx::join_tree` on the
             // core the child was placed on.

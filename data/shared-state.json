@@ -955,13 +955,7 @@
       "life": "core",
       "reset": "keep_footprint_outside (crates/nvs-runtime/src/budget.rs) sets it back after the write; not a drop guard."
     },
-    {
-      "file": "crates/nvs-runtime/src/budget.rs",
-      "name": "WRITTEN",
-      "has": "Monotonic count of output bytes all requests on this thread wrote; each context subtracts its starting value.",
-      "life": "request",
-      "reset": "Never reset, not in ArmedStack; output_used (crates/nvs-runtime/src/ctx/limits.rs) subtracts only output_base, so interleaved requests' bytes count."
-    },
+
     {
       "file": "crates/nvs-runtime/src/budget/gauge.rs",
       "name": "FIRST",

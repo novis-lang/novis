@@ -297,7 +297,7 @@ impl Ctx {
     /// Headers, diagnostics and log records are not the body and are never
     /// charged. Cost: one add and one compare per write.
     pub fn charge_output(&mut self, bytes: usize) {
-        crate::budget::wrote(bytes);
+        self.count_written(bytes);
         if self.over_output_limit() {
             self.request_safepoint(SafepointFlags::OUTPUT_LIMIT);
         }
@@ -1579,7 +1579,6 @@ mod tests {
     #[test]
     fn an_owned_body_is_taken_whole_into_an_empty_body_and_appended_otherwise() {
         let mut request = Ctx::new(OutputSink::Body(Vec::new()));
-        let before = crate::budget::written_bytes();
         let document = b"{\"a\":1}".to_vec();
         let at = document.as_ptr();
         request
@@ -1592,7 +1591,7 @@ mod tests {
         request
             .write_body_owned(b"<b>".to_vec())
             .expect("a body sink never fails");
-        assert_eq!(crate::budget::written_bytes() - before, 10);
+        assert_eq!(request.output_used(), 10);
         assert_eq!(
             request.take_buffered_output().as_deref(),
             Some(&b"{\"a\":1}<b>"[..]),
@@ -1616,14 +1615,13 @@ mod tests {
     #[test]
     fn chunks_become_the_body_unjoined_and_a_later_write_follows_them() {
         let mut request = Ctx::new(OutputSink::Body(Vec::new()));
-        let before = crate::budget::written_bytes();
         let first = b"[1,".to_vec();
         let at = first.as_ptr();
         request
             .write_body_chunks(vec![first, b"2]".to_vec()])
             .expect("a body sink never fails");
         request.write_output(b"!").expect("a body sink never fails");
-        assert_eq!(crate::budget::written_bytes() - before, 6);
+        assert_eq!(request.output_used(), 6);
         let (head, rest) = request
             .take_buffered_body()
             .expect("a body sink buffers")
