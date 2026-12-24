@@ -83,7 +83,7 @@ use std::sync::Arc;
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
-use crate::affinity::cpus;
+use crate::affinity::process_cpus;
 use crate::cpuclock::ThreadClock;
 use crate::reactor;
 use crate::scheduler::{PastWallTime, Waiting, current_task, suspend_current};
@@ -97,11 +97,15 @@ type Job = Box<dyn FnOnce(&Release<'_>) + Send + 'static>;
 /// blocking work is waiting rather than computing, so a core may have several
 /// calls outstanding at once, and the factor is what lets it — while the *bound*
 /// is what keeps a workload's blocking fan-out from turning into a thread count
-/// nothing accounts for. One when the platform will not say how many CPUs there
-/// are, matching [`cpus`]'s own answer for that case.
+/// nothing accounts for. One core when the platform will not say how many CPUs there
+/// are, matching [`process_cpus`]'s own answer for that case.
+///
+/// The count is the process's and not the calling thread's. On Linux a pinned worker
+/// can run on one CPU only, and a pool of two threads would be full with two waiting
+/// SQLite transactions. Every other request on that worker would then wait for them.
 #[must_use]
 pub fn bound() -> usize {
-    cpus().len().max(1) * 2
+    process_cpus().len().max(1) * 2
 }
 
 /// What the pool's threads and their feeder share.
@@ -1052,13 +1056,29 @@ mod tests {
     fn the_bound_is_twice_the_core_count() {
         assert_eq!(
             bound(),
-            cpus().len().max(1) * 2,
+            process_cpus().len().max(1) * 2,
             "`rule:http-server/a-core-is-never-blocked-on-a-syscall`'s number"
         );
         assert!(
             bound() >= 2,
             "a pool that can start no threads drains nothing"
         );
+    }
+
+    /// On Linux a pinned thread lists its own CPU alone, and its pool still has twice the
+    /// core count of the process.
+    #[test]
+    fn a_pinned_worker_has_the_bound_of_the_whole_process() {
+        let whole = bound();
+        let pinned = std::thread::spawn(|| {
+            if let Some(&cpu) = process_cpus().first() {
+                crate::affinity::pin_current_thread(cpu);
+            }
+            bound()
+        })
+        .join()
+        .expect("the pinned thread ends");
+        assert_eq!(pinned, whole);
     }
 
     #[test]
@@ -1475,7 +1495,7 @@ mod tests {
         let (threads, limit) = pool_size();
         assert_eq!(
             limit,
-            cpus().len().max(1) * 2,
+            process_cpus().len().max(1) * 2,
             "`rule:http-server/a-core-is-never-blocked-on-a-syscall`'s number"
         );
         assert!(

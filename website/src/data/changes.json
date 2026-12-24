@@ -402,6 +402,15 @@
         "lang:errors/an-uncaught-throw"
       ],
       "text": "When no `catch` handles an error in a request to `nvs serve`, the log now contains its class, its message and its stack trace. Before, a server without a `[log] handler` wrote only the line of the request with the status `500`."
+    },
+    {
+      "kind": "fixed",
+      "security": true,
+      "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:N/VI:N/VA:L/SC:N/SI:N/SA:N",
+      "features": [
+        "Core\\Db\\Connection::runTransaction"
+      ],
+      "text": "On Linux, two open SQLite transactions no longer stop the other requests on the same worker of `nvs serve`. Before, a request that used a file or a database then waited until one of the transactions ended."
     }
   ],
   "unseen": {
