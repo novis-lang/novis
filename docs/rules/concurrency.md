@@ -384,6 +384,13 @@ cancellation would do exactly that.
 stops the child first and waits until it has ended. The request then ends at the `await` itself, on
 the same core and across cores.
 
+**A cancelled request ends at the member that waited.** Many waits cannot return at the notice: a file
+read or a SQLite statement on the blocking pool runs to its end, and a socket read gives its driver an
+I/O error. So the scheduler records the notice on the request's context as it resumes the task. When the
+member returns, its value is released or its error is dropped, and the request stops. A member that calls
+a callback after such a wait is stopped at the callback's first member call. It costs two loads per
+member call.
+
 The consequence to learn: **work that must happen does not go in a cancellable task's cleanup.** It
 goes inside the transaction that made it necessary, in
 [`concurrency/after-response-outlives-the-connection`](concurrency.md#concurrency-after-response-outlives-the-connection)'s deferred work, or in a durable queue.
