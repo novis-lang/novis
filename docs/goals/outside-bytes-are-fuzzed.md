@@ -155,14 +155,14 @@ once they all end.
 
 ### 3. uploaded files and texts are fuzzed
 
-- [ ] `crates/nvs-stdlib/src/zip.rs:1031` and `:1477`: the target `zip_read`. No name leaves the folder, two entries
+- [x] `crates/nvs-stdlib/src/zip.rs:1031` and `:1477`: the target `zip_read`. No name leaves the folder, two entries
   never overlap, and the output stays inside the ratio and the limit.
 - [ ] `crates/nvs-stdlib/src/csv.rs:811`: the target `csv`.
 - [ ] `crates/nvs-stdlib/src/html.rs:1813` and `:2609`: the target `html`. Sanitized HTML has no script, event handler
   or unsafe address, and a second run changes nothing.
 - [ ] `crates/nvs-stdlib/src/time.rs:6291` and `:6786`, and `crates/nvs-stdlib/src/mime.rs:595`: the target
   `texts`.
-- [ ] `fuzz/seeds/mail_parse/:1`: seeds with a real body for `winmail.dat`, `.msg`, S/MIME and uuencode. A count of
+- [x] `fuzz/seeds/mail_parse/:1`: seeds with a real body for `winmail.dat`, `.msg`, S/MIME and uuencode. A count of
   the parts read proves that each seed reaches its reader (`crates/nvs-stdlib/src/mail/receive/tnef.rs:88`).
 
 ### 4. replies of remote servers are fuzzed
@@ -222,27 +222,20 @@ once they all end.
 
 ### State
 
-Stages 1 and 2 are done. The targets of stage 1 are `form_fields`, `conditional`, `proxy_headers` and
-`socket_handshake`, and those of stage 2 are `jwt`, `jwe` and `browser_keys`. Each has a check in
-`crates/nvs-fuzz-checks/src/`, a wrapper, seeds and rows in the rule's table.
+Stages 1 and 2 are done. In stage 3 the targets `zip_read`, `csv`, `html` and `texts` are written and every seed passes,
+but three items stay open for the bugs in `### Next`. **No search of these four has run**, the fuzz workspace was not
+built with them, and `bun test tools/nv/test/fuzz-targets.test.ts` was not run.
 
-Stage 2 found one hole, and it is fixed: `Core\Jwt::verifyIssued` ignored an `nbf` that was not whole seconds. The
-`changes.json` entry has its vector. The newcomer review of it and of the member's `about.md` is owed to stage 8.
-`what_the_fixed_keys_signed_is_accepted` in `crates/nvs-fuzz-checks/src/tests.rs` proves that the readers of stage 2
-accept valid input. A check alone does not, because a reader that refuses everything passes it.
+Stage 3 fixed one hole: a `.msg` file could name one stream many times, and each time was a copy. `Core\Zip` now
+refuses entries that overlap and a name with a drive. The other tests of `zip.rs` and `outlook.rs` did not run after
+these changes. No test is expected to be red.
 
-Each of the seven targets has had one search of about 60 seconds. The three searches of stage 2 found nothing. **The
-two searches of 30 minutes per target are still owed** (stage 5). `jwt` ran only about 10,000 inputs in its minute,
-`jwe` 30,000 and `browser_keys` 219,000. The cause is not measured.
+Owed to stage 5: two searches of 30 minutes per target. Owed to stage 8: the newcomer review of the `changes.json`
+entries and of the `about.md` of `Core\Jwt::verifyIssued` and `Core\Zip::entries`, and perhaps new perf figures for the
+members in `jwt.rs`, `jwe.rs`, `passkey.rs`, `webpush.rs`, `zip.rs`, `csv.rs` and `outlook.rs`.
 
-Stage 2 changed `jwt.rs`, and the doors changed the `impl_hash` of `jwt.rs`, `jwe.rs`, `passkey.rs` and
-`webpush.rs`. Stage 8 may have to measure the perf figures of their members again (`rule:testing/member-perf-ledger`).
-
-The macOS nightly is red in `every_reload_kind_grows_nothing`, with 39,844 bytes in `a stopped compile`. Run
-51558259401 was built from 7d05d59a4c, which is older than the fix b22e87896e. That fix is not pushed yet, so every
-nightly stays red until the next push.
-
-No test is expected to be red.
+The macOS nightly 51558259401 is red in `every_reload_kind_grows_nothing`. It was built from 7d05d59a4c, which is older
+than the fix b22e87896e. The nightly stays red until the next push.
 
 The survey did not read these, so the stage that is nearest does: the TLS and ACME code of `nvs-host`,
 `crates/nvs-server/src/otlp.rs`, `crates/nvs-server/src/secure.rs`, the storage of sessions and queues, and
@@ -250,25 +243,36 @@ The survey did not read these, so the stage that is nearest does: the TLS and AC
 
 ### Next
 
-- [ ] Stage 3: the doors of `crates/nvs-stdlib/src/zip.rs:1031` and `:1477`, `crates/nvs-stdlib/src/csv.rs:811`,
-  `crates/nvs-stdlib/src/html.rs:1813` and `:2609`, `crates/nvs-stdlib/src/time.rs:6291` and `:6786`, and
-  `crates/nvs-stdlib/src/mime.rs:595`. A private reader gets a child module in `crates/nvs-stdlib/src/fuzz/`, as
-  `crates/nvs-stdlib/src/fuzz/jwt.rs:1` is one, and `crates/nvs-stdlib/src/fuzz.rs:18` names it again.
-- [ ] Stage 3: the targets `zip_read`, `csv`, `html` and `texts` go into `crates/nvs-fuzz-checks/src/lib.rs:18`,
-  `crates/nvs-fuzz-checks/src/tests.rs:10`, `fuzz/Cargo.toml:34` and the table in
-  `docs/rules/testing/a-fuzz-search-gates-nothing.md:66`. The crate does not build until the check files exist.
-- [ ] Stage 3: the checks, on the model of `crates/nvs-fuzz-checks/src/browser_keys.rs:1`. One writing subagent takes
-  each check, with its wrapper and its seeds. The session then builds and runs
-  `cargo test --lib every_saved_fuzz_input_passes_its_targets_check`, and searches each target for 60 seconds.
-- [ ] Stage 3: `crates/nvs-stdlib/src/mail/receive/tnef.rs:88`: the seeds of `mail_parse` with a real body, and a count
-  of the parts read.
-- [ ] `crates/nvs-fuzz-checks/src/jwt.rs:1`: find why a run is slow, and make the key sets of the fixed pairs
-  once, before its search of 30 minutes.
+Each bug below was found by reading or by a run of an older binary, and the check of its target fails on it. Each
+input becomes a seed with its fix.
+
+- [ ] Stage 3: `crates/nvs-stdlib/src/html.rs:2609`: sanitizing `<p><b><i></p>`, 509 times `<div>` and `x` again
+  changes the output (reproduced). The likely cause is `reconstruct_active_formatting_elements`
+  (`vendor/html5ever/src/tree_builder/mod.rs:1053`), which opens elements past the cap of 512. `settled_with` sees no
+  move and stops after one pass.
+- [ ] Stage 3: `crates/nvs-stdlib/src/html.rs:2598` says that an answer is no larger than its document. 4,023 bytes gave
+  6,024,030, because each block opens a formatting element again with its attributes. Decide whether growth with the
+  square of the input is a hole (`rule:core-classes/html-sanitize`), and bound it if so. The check has the bound
+  `8n² + 16n` until then.
+- [ ] Stage 3: `crates/nvs-stdlib/src/csv.rs:811`: `RowReader::feed` drops a byte order mark, and `csv-core` drops a second
+  one if its first input has it whole. So the rows depend on the cut. The input is `30 04 EF BB BF EF BB BF 61 0A`.
+- [ ] Stage 3: `crates/nvs-stdlib/src/cldr.rs:763`: a quoted literal that is not ASCII is read one byte at a time, so `'é'`
+  becomes `Ã©`. The input of `texts` is `31 C3 A9`.
+- [ ] Stage 3: search `zip_read`, `csv`, `html`, `texts` and `mail_parse` (`fuzz/Cargo.toml:34`) for 60 seconds each, and run
+  `bun test tools/nv/test/fuzz-targets.test.ts`.
+- [ ] `crates/nvs-fuzz-checks/src/jwt.rs:1`: find why a run is slow (10,000 inputs a minute), and make the key sets
+  of the fixed pairs once, before its search of 30 minutes.
 - [ ] The searches of the seven targets (`fuzz/Cargo.toml:34`): `bun nv fuzz <target> --seconds 1800 --keep-going`,
   one at a time, in the background while the next stage is written.
 
 ### Backlog
 
+- `directory` (`crates/nvs-stdlib/src/zip.rs:1031`) accepts `notes/one.txt` beside `notes\one.txt`, which `extract` writes
+  to one path. The extraction then throws. A name such as `a.txt:b`, a stream of a file on Windows, is not judged.
+- `zip_read` reads only an archive in `bytes`. The windows of a file or an upload are not searched.
+- `.5` read with the pattern `SSS` gives 5 ms (`crates/nvs-stdlib/src/cldr.rs:1532`), and `B` writes 23:00 as `at night`
+  but reads it as morning (`crates/nvs-stdlib/src/cldr.rs:588`). Read in the code, not run.
+- `crates/nvs-stdlib/src/mail/receive/outlook/rtf.rs:1` has no seed in `mail_parse`.
 - `{"$serde_json::private::RawValue":"<JSON text>"}` reads as the JSON inside that text, because the workspace turns on
   serde_json's `raw_value`. `header_of` (`crates/nvs-stdlib/src/jwe.rs:642`) therefore takes such a header where the
   inner members are allowed. It still needs a right tag. Every reader that parses to `serde_json::Value` has the same
