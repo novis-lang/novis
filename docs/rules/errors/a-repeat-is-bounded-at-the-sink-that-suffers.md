@@ -8,7 +8,10 @@ is what each sink is protecting. The diagnostic log's bound is a finite disk, an
 to protect one is before the bytes exist. The debug stream's bound is an index that holds a million
 rows without complaint, so merging occurrences before storing them would spend the developer's
 information to save nothing scarce — its ingester already computes a per-record hash, and the viewer
-collapses a run into one row saying how many it stands for, which expands.
+collapses a run into one row saying how many it stands for, which expands. So a record is written to
+the debug spool before the log target's window is asked, from `Core\Log::write` and from the engine
+floor alike. The windows are per core, and a record held back because of another request's would
+otherwise be missing from the request that made it.
 
 **The log target's window is a small fixed table, not the floor's single slot.** The floor keeps one
 because a fault loop repeats one record; application code interleaves, and a single slot coalesces

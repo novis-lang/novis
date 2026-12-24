@@ -511,8 +511,8 @@ impl Ctx {
     /// store` is in force
     /// (`rule:testing/the-debug-stream-reaches-the-service-through-the-disk`),
     /// because a development server logs to its terminal and the viewer has no
-    /// file to read. A dump is written with [`Self::write_dump_record`] instead,
-    /// so it is one `dump` line and not a `log` line too.
+    /// file to read. A dump is written with [`Self::write_unspooled_record`]
+    /// instead, so it is one `dump` line and not a `log` line too.
     pub fn write_log_record(&mut self, record: &Record) -> io::Result<()> {
         if !self.log_writes(record.envelope.level) {
             return Ok(());
@@ -521,14 +521,39 @@ impl Ctx {
         self.emit_log_record(record)
     }
 
-    /// Writes a `Core\Debug::dump` record as [`Self::write_log_record`] does,
-    /// without the spool's `log` line: the dump's routine writes its `dump`
-    /// line with [`Self::spool_dump`], inside a request and outside one.
+    /// Writes `record` as [`Self::write_log_record`] does, unless the log target
+    /// already has an identical one from this core's last second
+    /// ([`crate::floor::admit_log_record`]). The writer of a program's own
+    /// records: `Core\Log::write` and an extension's log line.
+    ///
+    /// The bound is the log target's alone. The debug spool gets every record
+    /// first, because the earlier record may be another request's, and the
+    /// viewer shows each request its own
+    /// (`rule:errors/a-repeat-is-bounded-at-the-sink-that-suffers`).
     ///
     /// # Errors
     ///
     /// As [`Self::write_log_record`].
-    pub fn write_dump_record(&mut self, record: &Record) -> io::Result<()> {
+    pub fn write_bounded_record(&mut self, record: &mut Record) -> io::Result<()> {
+        if !self.log_writes(record.envelope.level) {
+            return Ok(());
+        }
+        self.spool_log(record);
+        if !crate::floor::admit_log_record(record) {
+            return Ok(());
+        }
+        self.emit_log_record(record)
+    }
+
+    /// Writes `record` as [`Self::write_log_record`] does, without the spool's
+    /// `log` line, for a caller that wrote its spool line itself:
+    /// `Core\Debug::dump`, whose line is [`Self::spool_dump`]'s, and
+    /// [`crate::floor::report`].
+    ///
+    /// # Errors
+    ///
+    /// As [`Self::write_log_record`].
+    pub fn write_unspooled_record(&mut self, record: &Record) -> io::Result<()> {
         if !self.log_writes(record.envelope.level) {
             return Ok(());
         }
@@ -539,7 +564,7 @@ impl Ctx {
     /// message and its fields as the JSON rendering spells them. A `secret`
     /// never reaches the fields, because `rule:security/secret-sinks-refuse`
     /// refuses one at every producer.
-    fn spool_log(&self, record: &Record) {
+    pub(crate) fn spool_log(&self, record: &Record) {
         let Some(config) = self.config() else {
             return;
         };

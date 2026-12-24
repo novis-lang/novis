@@ -386,6 +386,15 @@
         "directive:debug.store"
       ],
       "text": "With `[debug] store = true`, the memory limit of a request no longer counts the open file of the debug data. Before, it counted this file for the request that opened it."
+    },
+    {
+      "kind": "fixed",
+      "security": true,
+      "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:N/VI:L/VA:N/SC:N/SI:N/SA:N",
+      "features": [
+        "Core\\Log::write"
+      ],
+      "text": "With `[debug] store = true`, the debug data of a request now contains every log record of that request. Before, a record was missing when another request wrote the same record less than one second earlier. The log itself still has one line for such repeated records."
     }
   ],
   "unseen": {

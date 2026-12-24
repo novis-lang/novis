@@ -42,7 +42,7 @@
 //!
 //! **With `[debug] store` on, a dump is also one debug spool `dump` line**, in
 //! both rows, written through `nvs_runtime::Ctx::spool_dump`. Its log record
-//! then goes through `nvs_runtime::Ctx::write_dump_record`, which writes no
+//! then goes through `nvs_runtime::Ctx::write_unspooled_record`, which writes no
 //! spool `log` line, so the viewer shows a dump once.
 //!
 //! **`[debug] inline` adds the block, and changes nothing else.** With the
@@ -479,7 +479,7 @@ nvs_runtime::nvs_helper! {
         // answer for every record write: a log target that could not be written
         // is not a reason to fail the program that was being debugged, and
         // `Core\Log::write` beside it makes the same call.
-        drop(ctx.write_dump_record(&record));
+        drop(ctx.write_unspooled_record(&record));
         Ok(Value::null())
     }
 }

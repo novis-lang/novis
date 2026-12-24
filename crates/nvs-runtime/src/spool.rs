@@ -3924,6 +3924,38 @@ mod tests {
         assert!(!log.elided);
     }
 
+    /// `rule:errors/a-repeat-is-bounded-at-the-sink-that-suffers`: a repeat is one line in the log
+    /// target and one spool line for each occurrence, from a program's write and from the engine
+    /// floor. So a request finds its own record whatever another request wrote just before it.
+    #[test]
+    fn a_repeat_the_log_target_holds_back_is_still_a_spool_line() {
+        let (mut ctx, dir) = storing("spool-repeat", "[debug]\nstore = true\n");
+        let mut written = crate::floor::note(nvs_render::Level::Warn, "the queue is full");
+        let failed = crate::floor::note(nvs_render::Level::Error, "the store said no");
+        for _ in 0..2 {
+            ctx.write_bounded_record(&mut written)
+                .expect("a buffer never fails");
+            crate::floor::report(&mut ctx, &failed);
+        }
+
+        let messages: Vec<_> = sealed_lines(&dir)
+            .into_iter()
+            .map(|line| match line.record {
+                Record::Log(log) => log.message,
+                other => panic!("not a log line: {other:?}"),
+            })
+            .collect();
+        assert_eq!(
+            messages,
+            [
+                "the queue is full",
+                "the store said no",
+                "the queue is full",
+                "the store said no"
+            ]
+        );
+    }
+
     /// `rule:testing/the-debug-stream-reaches-the-service-through-the-disk`: a filed `query`
     /// event is one `event` line whose `query` has the driver, the SQL and the rows the span
     /// recorded, under the request's trace id.

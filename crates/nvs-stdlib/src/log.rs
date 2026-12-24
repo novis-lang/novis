@@ -250,24 +250,17 @@ nvs_runtime::nvs_helper! {
         if let Some(records) = ctx.test_records() {
             records.log(kept(level, message, &record));
         }
-        // `rule:errors/a-repeat-is-bounded-at-the-sink-that-suffers`: this
-        // target's bound is a finite disk, and the cheapest place to protect
-        // one is before the bytes exist. A run of identical records is one line
-        // carrying the count `nvs_runtime::floor` stamps on, and the writes it
-        // stands for do not happen — over that module's table rather than a
-        // window of this member's own, because what makes two records the same
-        // record has to be one answer for both of the writers
-        // `rule:errors/log-write` keeps identical.
-        if !nvs_runtime::floor::admit_log_record(&mut record) {
-            return Ok(Value::null());
-        }
-        // Unreachable from source. Absent a `[log] target` the destination is
+        // `rule:errors/a-repeat-is-bounded-at-the-sink-that-suffers`: a run of
+        // identical records is one line in the log target, with the count
+        // `nvs_runtime::floor` stamps on, and one debug spool line for each.
+        //
+        // The failure is unreachable from source. Absent a `[log] target` the destination is
         // the process's standard error, which nothing in the language moves or
         // closes, the reason `Core\Debug::dump`'s own write gives. With one
         // configured it is the operator's file, which a full disk can fail:
         // that is a `FATAL` and not a throw, because a `catch` around a log
         // write is not where a deployment's unwritable log gets handled.
-        ctx.write_log_record(&record)
+        ctx.write_bounded_record(&mut record)
             .map_err(|why| Fault::fatal(format!("Core\\Log::write could not write: {why}")))?;
         Ok(Value::null())
     }
@@ -354,7 +347,7 @@ fn record(ctx: &Ctx, source: Option<Source>, level: Level, message: &str, fields
 ///
 /// # Errors
 ///
-/// Whatever [`Ctx::write_log_record`] returns for a configured target that fails.
+/// Whatever [`Ctx::write_bounded_record`] returns for a configured target that fails.
 pub fn extension_line(
     ctx: &mut Ctx,
     level: Level,
@@ -374,10 +367,7 @@ pub fn extension_line(
         }),
     )];
     ctx.stamp_envelope(&mut record.envelope);
-    if !nvs_runtime::floor::admit_log_record(&mut record) {
-        return Ok(());
-    }
-    ctx.write_log_record(&record)
+    ctx.write_bounded_record(&mut record)
 }
 
 /// The `fields` bag as the envelope's named nodes.

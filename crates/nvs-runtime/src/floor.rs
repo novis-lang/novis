@@ -275,9 +275,16 @@ pub fn text(value: &str) -> Node {
 /// floor line and an application's are the same shape in whichever one the
 /// deployment configured.
 ///
+/// **The debug spool gets every record, before the window.** The window bounds a
+/// disk-bounded log, and the record it already wrote may be another request's
+/// (`rule:errors/a-repeat-is-bounded-at-the-sink-that-suffers`).
+///
 /// Infallible by construction: nothing here can fail, and a sink that has
 /// already gone is ignored for the reason this module's docs give.
 pub fn report(ctx: &mut Ctx, record: &Record) {
+    if ctx.log_writes(record.envelope.level) {
+        ctx.spool_log(record);
+    }
     let Some(count) = admit(key(record), Instant::now()) else {
         return;
     };
@@ -290,7 +297,7 @@ pub fn report(ctx: &mut Ctx, record: &Record) {
         carried.envelope.count = Some(count);
     }
     ctx.stamp_envelope(&mut carried.envelope);
-    let _ = ctx.write_log_record(&carried);
+    let _ = ctx.write_unspooled_record(&carried);
 }
 
 /// How a record reaches `rule:errors/escalation-ladder`'s **tier 3** from a
