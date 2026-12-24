@@ -59,6 +59,7 @@ impl Pdf {
         let xref = Arc::new(xref);
 
         let pages = CachedPages::new(xref.clone()).ok_or(LoadPdfError::Invalid)?;
+        xref.settle();
 
         Ok(Self {
             xref,

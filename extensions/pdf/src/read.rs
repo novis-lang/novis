@@ -29,6 +29,9 @@
 //! naming the half that stopped it, even where the interpreter went on without that stream. The
 //! attachments [`read`] returns are held together, so their total counts against the ceiling too.
 //! An image's pixels are not counted, because its own dimensions bound them.
+//! A page's decodes also share one allowance of the ceiling, because a page decodes a form again
+//! each time it draws it, and forms that draw each other double that at every level. The page's own
+//! content streams together have the same allowance.
 //!
 //! [`text`] interprets each page asked for with a device that keeps only glyphs, and writes each
 //! glyph's Unicode value in the order the content stream draws it. A glyph whose baseline moves by
@@ -118,6 +121,7 @@ pub fn under<T>(bound: Bound, job: impl FnOnce() -> Result<T, Error>) -> Result<
         None => result,
         Some(Breach::Ratio) => Err(over_ratio(bound.max_ratio)),
         Some(Breach::Ceiling) => Err(over_bytes(bound.max_bytes)),
+        Some(Breach::Page) => Err(over_page(bound.max_bytes)),
     }
 }
 
@@ -133,6 +137,14 @@ fn over_bytes(bytes: u64) -> Error {
     Error::Parse(format!(
         "The PDF decompresses to more than {bytes} bytes. To allow more, raise \
          `[limits] max_decompressed` in the server's configuration."
+    ))
+}
+
+fn over_page(bytes: u64) -> Error {
+    Error::Parse(format!(
+        "One page of the PDF decompresses to more than {bytes} bytes in total. A form counts each \
+         time the page draws it. To allow more, raise `[limits] max_decompressed` in the server's \
+         configuration."
     ))
 }
 
@@ -327,6 +339,7 @@ fn page_text(pdf: &Pdf, pages: &[u64]) -> Result<Vec<String>, Error> {
             let bbox = Rect::new(0.0, 0.0, f64::from(width), f64::from(height));
             let mut context = Context::new(Affine::IDENTITY, bbox, &cache, pdf.xref(), settings());
             let mut device = TextDevice::default();
+            hayro_interpret::hayro_syntax::bound::start_page();
             interpret_page(page, &mut context, &mut device);
             device.out
         })

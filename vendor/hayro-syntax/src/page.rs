@@ -1,5 +1,6 @@
 //! Reading the pages of a PDF document.
 
+use crate::bound::{self, Breach};
 use crate::content::{TypedIter, UntypedIter};
 use crate::object::Array;
 use crate::object::Dict;
@@ -190,7 +191,8 @@ pub struct Page<'a> {
     media_box: Rect,
     crop_box: Rect,
     rotation: Rotation,
-    page_streams: OnceLock<Option<Vec<u8>>>,
+    // Novis: with what stopped their decode, which every read records again.
+    page_streams: OnceLock<(Option<Vec<u8>>, Option<Breach>)>,
     resources: Resources<'a>,
     ctx: ReaderContext<'a>,
 }
@@ -259,30 +261,31 @@ impl<'a> Page<'a> {
             Some(data.to_vec())
         };
 
-        self.page_streams
-            .get_or_init(|| {
-                if let Some(stream) = self.inner.get::<Stream<'_>>(CONTENTS) {
-                    convert_single(stream)
-                } else if let Some(array) = self.inner.get::<Array<'_>>(CONTENTS) {
-                    let streams = array.iter::<Stream<'_>>().flat_map(convert_single);
+        // Novis: the streams share one allowance, since an array may list one stream many times.
+        let read = || {
+            if let Some(stream) = self.inner.get::<Stream<'_>>(CONTENTS) {
+                convert_single(stream)
+            } else if let Some(array) = self.inner.get::<Array<'_>>(CONTENTS) {
+                let streams = array.iter::<Stream<'_>>().flat_map(convert_single);
 
-                    let mut collected = vec![];
+                let mut collected = vec![];
 
-                    for stream in streams {
-                        collected.extend(stream);
-                        // Streams must have at least one whitespace in-between.
-                        collected.push(b' ');
-                    }
-
-                    Some(collected)
-                } else {
-                    warn!("contents entry of page was neither stream nor array of streams");
-
-                    None
+                for stream in streams {
+                    collected.extend(stream);
+                    // Streams must have at least one whitespace in-between.
+                    collected.push(b' ');
                 }
-            })
-            .as_ref()
-            .map(|d| d.as_slice())
+
+                Some(collected)
+            } else {
+                warn!("contents entry of page was neither stream nor array of streams");
+
+                None
+            }
+        };
+        let (data, breach) = self.page_streams.get_or_init(|| bound::apart(true, read));
+        bound::replay(*breach);
+        data.as_deref()
     }
 
     /// Get the resources of the page.

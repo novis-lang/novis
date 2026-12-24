@@ -3,8 +3,17 @@ use alloc::vec;
 use alloc::vec::Vec;
 
 pub(crate) fn decode(data: &[u8]) -> Option<Vec<u8>> {
-    let mut reader = Reader::new(data);
+    // Novis: what a broken stream produced before its error counts too.
     let mut decoded = vec![];
+    let whole = decode_impl(data, &mut decoded);
+    if !crate::bound::produced(decoded.len()) {
+        return None;
+    }
+    whole.map(|()| decoded)
+}
+
+fn decode_impl(data: &[u8], decoded: &mut Vec<u8>) -> Option<()> {
+    let mut reader = Reader::new(data);
     let limit = crate::bound::cap(data.len()).0;
 
     loop {
@@ -31,7 +40,7 @@ pub(crate) fn decode(data: &[u8]) -> Option<Vec<u8>> {
         }
     }
 
-    Some(decoded)
+    Some(())
 }
 
 #[cfg(test)]

@@ -1,6 +1,6 @@
+use crate::bound::{self, Breach};
 use crate::object::ObjectIdentifier;
 use crate::object::Stream;
-use crate::reader::ReaderContext;
 use crate::sync::HashMap;
 use crate::sync::{Arc, Mutex, MutexExt};
 use crate::util::SegmentList;
@@ -65,7 +65,8 @@ impl From<Vec<u8>> for PdfData {
 pub(crate) struct Data {
     data: PdfData,
     // 32 segments are more than enough as we can't have more objects than this.
-    decoded: SegmentList<Option<Vec<u8>>, 32>,
+    // Novis: each with what stopped its decode, which every read records again.
+    decoded: SegmentList<(Option<Vec<u8>>, Option<Breach>), 32>,
     map: Mutex<HashMap<ObjectIdentifier, usize>>,
 }
 
@@ -90,10 +91,11 @@ impl Data {
         &self.data
     }
 
-    /// Get access to the data of a decoded object stream.
-    pub(crate) fn get_with(&self, id: ObjectIdentifier, ctx: &ReaderContext<'_>) -> Option<&[u8]> {
-        if let Some(&idx) = self.map.get().get(&id) {
-            self.decoded.get(idx)?.as_deref()
+    /// Get access to the decoded data of `stream`, the object stream `id`.
+    pub(crate) fn get_with(&self, id: ObjectIdentifier, stream: &Stream<'_>) -> Option<&[u8]> {
+        let known = self.map.get().get(&id).copied();
+        let (data, breach) = if let Some(idx) = known {
+            self.decoded.get(idx)?
         } else {
             // Block scope to keep the lock short-lived.
             let idx = {
@@ -102,12 +104,11 @@ impl Data {
                 locked.insert(id, idx);
                 idx
             };
-            self.decoded
-                .get_or_init(idx, || {
-                    let stream = ctx.xref().get_with::<Stream<'_>>(id, ctx)?;
-                    stream.decoded().ok().map(Cow::into_owned)
-                })
-                .as_deref()
-        }
+            self.decoded.get_or_init(idx, || {
+                bound::apart(false, || stream.decoded().ok().map(Cow::into_owned))
+            })
+        };
+        bound::replay(*breach);
+        data.as_deref()
     }
 }

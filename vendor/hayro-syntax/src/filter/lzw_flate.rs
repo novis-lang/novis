@@ -18,11 +18,12 @@ pub(crate) mod flate {
         fn bounded(data: &[u8], decoder: impl Read) -> Option<Vec<u8>> {
             let limit = crate::bound::cap(data.len()).0 as u64;
             let mut result = Vec::new();
-            decoder
+            let read = decoder
                 .take(limit.saturating_add(1))
-                .read_to_end(&mut result)
-                .ok()?;
-            (!crate::bound::passed(result.len(), data.len())).then_some(result)
+                .read_to_end(&mut result);
+            let fits = crate::bound::produced(result.len());
+            read.ok()?;
+            (fits && !crate::bound::passed(result.len(), data.len())).then_some(result)
         }
 
         fn zlib_stream(data: &[u8]) -> Option<Vec<u8>> {
@@ -112,7 +113,9 @@ pub(crate) mod flate {
                     self.read_block();
                 }
 
-                if crate::bound::passed(self.output.len(), self.data.len()) {
+                if !crate::bound::produced(self.output.len())
+                    || crate::bound::passed(self.output.len(), self.data.len())
+                {
                     return None;
                 }
                 Some(core::mem::take(&mut self.output))
@@ -593,7 +596,13 @@ pub(crate) mod lzw {
     pub(crate) fn decode(data: &[u8], params: &Dict<'_>) -> Option<Vec<u8>> {
         let params = PredictorParams::from_params(params);
 
-        let decoded = decode_impl(data, params.early_change)?;
+        // Novis: what a broken stream produced before its error counts too.
+        let mut decoded = vec![];
+        let whole = decode_impl(data, params.early_change, &mut decoded);
+        if !crate::bound::produced(decoded.len()) {
+            return None;
+        }
+        whole?;
 
         apply_predictor(decoded, &params)
     }
@@ -603,11 +612,10 @@ pub(crate) mod lzw {
     const MAX_ENTRIES: usize = 4096;
     const INITIAL_SIZE: u16 = 258;
 
-    fn decode_impl(data: &[u8], early_change: bool) -> Option<Vec<u8>> {
+    fn decode_impl(data: &[u8], early_change: bool, decoded: &mut Vec<u8>) -> Option<()> {
         let mut table = Table::new(early_change);
         let mut bit_size = table.code_length();
         let mut reader = BitReader::new(data);
-        let mut decoded = vec![];
         let mut prev = None;
         let limit = crate::bound::cap(data.len()).0;
 
@@ -620,7 +628,7 @@ pub(crate) mod lzw {
                 Some(code) => code as usize,
                 None => {
                     warn!("premature EOF in LZW stream, EOD code missing");
-                    return Some(decoded);
+                    return Some(());
                 }
             };
 
@@ -630,7 +638,7 @@ pub(crate) mod lzw {
                     prev = None;
                     bit_size = table.code_length();
                 }
-                EOD => return Some(decoded),
+                EOD => return Some(()),
                 new => {
                     if new > table.size() {
                         warn!("invalid LZW code: {} (table size: {})", new, table.size());

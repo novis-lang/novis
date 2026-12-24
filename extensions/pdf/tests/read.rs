@@ -325,6 +325,111 @@ fn a_tree_whose_nodes_share_their_kids_is_walked_once() {
     );
 }
 
+/// A page that draws the first of `levels` forms, each of which draws the next one twice. The last
+/// one draws nothing.
+fn doubling_forms(levels: usize) -> Vec<u8> {
+    let stream = |entries: &str, content: &str| {
+        format!(
+            "<< {entries} /Length {} >>\nstream\n{content}\nendstream",
+            content.len()
+        )
+    };
+    let mut objects = vec![
+        "<< /Type /Catalog /Pages 2 0 R >>".to_owned(),
+        "<< /Type /Pages /Kids [3 0 R] /Count 1 >>".to_owned(),
+        "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 4 0 R \
+         /Resources << /XObject << /X 5 0 R >> >> >>"
+            .to_owned(),
+        stream("", "/X Do"),
+    ];
+    for level in 0..levels {
+        let entries = format!(
+            "/Type /XObject /Subtype /Form /BBox [0 0 9 9] \
+             /Resources << /XObject << /X {} 0 R >> >>",
+            level + 6
+        );
+        objects.push(stream(&entries, "/X Do /X Do"));
+    }
+    objects.push(stream("/Type /XObject /Subtype /Form /BBox [0 0 9 9]", "n"));
+    pdf_of(&objects)
+}
+
+/// Forms that each draw the next one twice are 2^40 draws at 40 levels. The page's allowance ends
+/// them, a second read gives the same error, and a page of few draws is read.
+#[test]
+fn forms_that_double_their_draws_end_at_the_page_allowance() {
+    let bound = Bound {
+        max_bytes: 1 << 20,
+        max_ratio: 1000,
+    };
+    let (file, _) = nvs_pdf::read::read(doubling_forms(40), bound).unwrap();
+    for _ in 0..2 {
+        match nvs_pdf::read::text(&file, &[1], bound) {
+            Err(Error::Parse(message)) => {
+                assert!(message.contains("One page of the PDF"), "{message}");
+                assert!(message.contains("`[limits] max_decompressed`"), "{message}");
+            }
+            other => panic!("the doubling forms gave {other:?}"),
+        }
+    }
+    let (file, _) = nvs_pdf::read::read(doubling_forms(4), bound).unwrap();
+    nvs_pdf::read::text(&file, &[1], bound).unwrap();
+}
+
+/// Each page of one call has its own allowance, and one whose content is past the bound gives the
+/// error again at the next read, where the decoded content is already kept.
+#[test]
+fn a_page_past_the_bound_throws_at_each_read() {
+    let data = rendered(&"<p>Shop invoice line</p>".repeat(200), Options::default());
+    let file = open(data).unwrap();
+    let bound = Bound {
+        max_bytes: 2000,
+        max_ratio: 1000,
+    };
+    let read = || nvs_pdf::read::text(&file, &[1], bound);
+    assert!(matches!(read(), Err(Error::Parse(_))));
+    assert_eq!(read(), read());
+}
+
+/// A broken entry of the cross-reference table changes nothing about the entries read before it.
+#[test]
+fn a_broken_table_entry_leaves_the_other_pages_as_they_were() {
+    let page = |content: usize| {
+        format!(
+            "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents {content} 0 R \
+             /Resources << /Font << /F << /Type /Font /Subtype /Type1 /BaseFont /Helvetica >> >> >> >>"
+        )
+    };
+    let shows = |text: &str| {
+        let content = format!("BT /F 12 Tf 10 10 Td ({text}) Tj ET");
+        format!(
+            "<< /Length {} >>\nstream\n{content}\nendstream",
+            content.len()
+        )
+    };
+    let mut data = pdf_of(&[
+        "<< /Type /Catalog /Pages 2 0 R >>".to_owned(),
+        "<< /Type /Pages /Kids [3 0 R 4 0 R] /Count 2 >>".to_owned(),
+        page(5),
+        page(6),
+        shows("Shop"),
+        shows("Blog"),
+    ]);
+    // The entry of object 6, the second page's content, leads to the file's header.
+    let table = data.windows(5).position(|at| at == b"xref\n").unwrap();
+    let entry = table + b"xref\n0 7\n".len() + 6 * 20;
+    data[entry..entry + 10].copy_from_slice(b"0000000000");
+    // An older copy of object 5 at the end of the file, which only a scan of the file finds.
+    let old = format!("5 0 obj\n{}\nendobj\n", shows("Old"));
+    data.extend_from_slice(old.as_bytes());
+    let file = open(data).unwrap();
+    let read = |page| nvs_pdf::read::text(&file, &[page], Bound::default()).unwrap();
+    let first = read(1);
+    assert_eq!(first[0], "Shop");
+    assert_eq!(read(2)[0], "Blog");
+    assert_eq!(read(1), first);
+}
+
 /// A page tree far deeper than any writer makes ends at the depth bound and not at the stack's end.
 #[test]
 fn a_page_tree_of_many_levels_ends_at_its_bound() {

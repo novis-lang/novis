@@ -1,5 +1,6 @@
 //! Reading and querying the xref table of a PDF file.
 
+use crate::bound::{self, Breach};
 use crate::crypto::{DecryptionError, DecryptionTarget, Decryptor, get};
 use crate::data::Data;
 use crate::metadata::Metadata;
@@ -18,7 +19,7 @@ use crate::object::{Object, ObjectLike};
 use crate::pdf::PdfVersion;
 use crate::reader::Reader;
 use crate::reader::{Readable, ReaderContext, ReaderExt};
-use crate::sync::{Arc, FxHashMap, RwLock, RwLockExt};
+use crate::sync::{Arc, FxHashMap, OnceLock};
 use crate::trivia::is_white_space_character;
 use crate::util::findr_needle;
 use crate::{PdfData, object};
@@ -288,7 +289,12 @@ impl XRef {
 
         let mut xref = Self(Inner::Some(Arc::new(SomeRepr {
             data: Arc::new(Data::new(data)),
-            map: Arc::new(RwLock::new(MapRepr { xref_map, repaired })),
+            map: Arc::new(MapRepr {
+                xref_map,
+                repaired,
+                rebuilt: OnceLock::new(),
+                fills_gaps: OnceLock::new(),
+            }),
             decryptor: Arc::new(Decryptor::None),
             has_ocgs: false,
             metadata: Arc::new(Metadata::default()),
@@ -381,13 +387,14 @@ impl XRef {
         Ok(xref)
     }
 
-    fn is_repaired(&self) -> bool {
-        match &self.0 {
-            Inner::Dummy => false,
-            Inner::Some(r) => {
-                let locked = r.map.get();
-                locked.repaired
-            }
+    /// Novis: fixes whether an object the table does not list is looked up in the rebuilt table. It
+    /// is where opening the document already needed that table. So what a later read finds does not
+    /// depend on the reads before it.
+    pub(crate) fn settle(&self) {
+        if let Inner::Some(r) = &self.0 {
+            r.map
+                .fills_gaps
+                .get_or_init(|| r.map.rebuilt.get().is_some());
         }
     }
 
@@ -398,7 +405,7 @@ impl XRef {
     pub(crate) fn len(&self) -> usize {
         match &self.0 {
             Inner::Dummy => 0,
-            Inner::Some(r) => r.map.get().xref_map.len(),
+            Inner::Some(r) => r.entries().len(),
         }
     }
 
@@ -433,16 +440,15 @@ impl XRef {
         match &self.0 {
             Inner::Dummy => unimplemented!(),
             Inner::Some(r) => {
-                let locked = r.map.get();
-                let mut elements = locked
-                    .xref_map
+                let entries = r.entries();
+                let mut elements = entries
                     .iter()
                     .map(|(id, e)| {
                         let offset = match e {
                             EntryType::Normal(o) => (*o, 0),
                             EntryType::ObjStream(id, index) => {
                                 if let Some(EntryType::Normal(offset)) =
-                                    locked.xref_map.get(&ObjectIdentifier::new(*id as i32, 0))
+                                    entries.get(&ObjectIdentifier::new(*id as i32, 0))
                                 {
                                     (*offset, *index)
                                 } else {
@@ -475,19 +481,6 @@ impl XRef {
                 })
             }
         }
-    }
-
-    pub(crate) fn repair(&self) {
-        let Inner::Some(r) = &self.0 else {
-            unreachable!();
-        };
-
-        let mut locked = r.map.try_put().unwrap();
-        assert!(!locked.repaired);
-
-        let (xref_map, _) = fallback_xref_map(r.data.get(), &r.password);
-        locked.xref_map = xref_map;
-        locked.repaired = true;
     }
 
     #[inline]
@@ -537,20 +530,55 @@ impl XRef {
     where
         T: ObjectLike<'a>,
     {
+        self.find(id, ctx, false)
+    }
+
+    /// Novis: the object with the given identifier, read at its entry of the table, or at its entry
+    /// of the rebuilt table where the first one is broken. Neither table ever changes, so an object
+    /// reads the same each time. `container` is whether an object stream is looked up. One that is
+    /// itself inside an object stream gives `None`, since two could each be inside the other.
+    fn find<'a, T>(
+        &'a self,
+        id: ObjectIdentifier,
+        ctx: &ReaderContext<'a>,
+        container: bool,
+    ) -> Option<T>
+    where
+        T: ObjectLike<'a>,
+    {
         let Inner::Some(repr) = &self.0 else {
             return None;
         };
 
-        let locked = repr.map.try_get().unwrap();
-
-        let mut r = Reader::new(repr.data.get().as_ref());
-
-        let entry = *locked.xref_map.get(&id).or({
+        if let Some(entry) = repr.map.xref_map.get(&id) {
+            if let Ok(object) = self.read_entry(repr, id, *entry, ctx, container) {
+                return object;
+            }
+            warn!("broken xref, looking object {id:?} up in the rebuilt one");
+            let entry = repr.rebuilt()?.get(&id)?;
+            self.read_entry(repr, id, *entry, ctx, container).ok()?
+        } else {
             // An indirect reference to an undefined object shall not be considered an error by a PDF processor; it
             // shall be treated as a reference to the null object.
-            None
-        })?;
-        drop(locked);
+            let entry = repr.gaps()?.get(&id)?;
+            self.read_entry(repr, id, *entry, ctx, container).ok()?
+        }
+    }
+
+    /// The object at `entry`, or `None` where it is not a `T`. An error is an entry that does not
+    /// lead to the object `id`.
+    fn read_entry<'a, T>(
+        &'a self,
+        repr: &'a SomeRepr,
+        id: ObjectIdentifier,
+        entry: EntryType,
+        ctx: &ReaderContext<'a>,
+        container: bool,
+    ) -> Result<Option<T>, BrokenEntry>
+    where
+        T: ObjectLike<'a>,
+    {
+        let mut r = Reader::new(repr.data.get().as_ref());
 
         let mut ctx = ctx.clone();
         ctx.set_obj_number(id);
@@ -563,46 +591,34 @@ impl XRef {
 
                 if let Some(object) = r.read_with_context::<IndirectObject<T>>(&ctx) {
                     if object.id() == &id {
-                        return Some(object.get());
+                        return Ok(Some(object.get()));
                     }
                 } else {
                     // There is a valid object at the offset, it's just not of the type the caller
                     // expected, which is fine.
                     if r.skip::<IndirectObject<Object<'_>>>(false).is_some() {
-                        return None;
+                        return Ok(None);
                     }
                 };
 
-                // The xref table is broken, try to repair if not already repaired.
-                if self.is_repaired() {
-                    error!(
-                        "attempt was made at repairing xref, but object {id:?} still couldn't be read"
-                    );
-
-                    None
-                } else {
-                    warn!("broken xref, attempting to repair");
-
-                    self.repair();
-
-                    // Now try reading again.
-                    self.get_with::<T>(id, &ctx)
-                }
+                Err(BrokenEntry)
             }
             EntryType::ObjStream(obj_stram_gen_num, index) => {
+                if container {
+                    warn!("an object stream is inside an object stream");
+
+                    return Ok(None);
+                }
+
                 // Generation number is implicitly 0.
                 let obj_stream_id = ObjectIdentifier::new(obj_stram_gen_num as i32, 0);
 
-                if obj_stream_id == id {
-                    warn!("cycle detected in object stream");
-
-                    return None;
-                }
-
-                let stream = self.get_with::<Stream<'_>>(obj_stream_id, &ctx)?;
-                let data = repr.data.get_with(obj_stream_id, &ctx)?;
-                let object_stream = ObjectStream::new(stream, data, &ctx)?;
-                object_stream.get(index)
+                Ok(self
+                    .find::<Stream<'_>>(obj_stream_id, &ctx, true)
+                    .and_then(|stream| {
+                        let data = repr.data.get_with(obj_stream_id, &stream)?;
+                        ObjectStream::new(stream, data, &ctx)?.get(index)
+                    }))
             }
         }
     }
@@ -648,11 +664,55 @@ enum EntryType {
 
 type XrefMap = FxHashMap<ObjectIdentifier, EntryType>;
 
+/// Novis: an entry that does not lead to its object.
+struct BrokenEntry;
+
 /// Representation of a proper xref table.
 #[derive(Debug)]
 struct MapRepr {
     xref_map: XrefMap,
+    /// Whether `xref_map` was itself built by a scan of the file, so that no other is.
     repaired: bool,
+    /// Novis: the table a scan of the file gives, built at the first broken entry of `xref_map`,
+    /// and what stopped a decode of that scan. Memory: one more entry per object of a broken file.
+    rebuilt: OnceLock<(XrefMap, Option<Breach>)>,
+    /// Novis: what [`XRef::settle`] fixed.
+    fills_gaps: OnceLock<bool>,
+}
+
+impl SomeRepr {
+    /// The rebuilt table, built at the first call. `None` where the table was built by a scan.
+    fn rebuilt(&self) -> Option<&XrefMap> {
+        if self.map.repaired {
+            return None;
+        }
+        let (map, breach) = self.map.rebuilt.get_or_init(|| {
+            bound::apart(false, || {
+                fallback_xref_map(self.data.get(), &self.password).0
+            })
+        });
+        bound::replay(*breach);
+        Some(map)
+    }
+
+    /// The table for an object that `xref_map` does not list.
+    fn gaps(&self) -> Option<&XrefMap> {
+        // While the document opens, its reads have one fixed order.
+        let fills = self.map.fills_gaps.get().copied().unwrap_or(true);
+        if !fills || self.map.rebuilt.get().is_none() {
+            return None;
+        }
+        self.rebuilt()
+    }
+
+    /// Every object's entry: the rebuilt one where [`Self::gaps`] has one, or else the table's own.
+    fn entries(&self) -> XrefMap {
+        let mut entries = self.map.xref_map.clone();
+        if let Some(rebuilt) = self.gaps() {
+            entries.extend(rebuilt);
+        }
+        entries
+    }
 }
 
 #[derive(Debug, Copy, Clone)]
@@ -675,7 +735,7 @@ impl TrailerData {
 #[derive(Debug, Clone)]
 struct SomeRepr {
     data: Arc<Data>,
-    map: Arc<RwLock<MapRepr>>,
+    map: Arc<MapRepr>,
     metadata: Arc<Metadata>,
     decryptor: Arc<Decryptor>,
     has_ocgs: bool,

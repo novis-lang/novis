@@ -167,6 +167,10 @@ impl<'a> Stream<'a> {
         &self,
         image_params: &ImageDecodeParams,
     ) -> Result<FilterResult<'a>, DecodeFailure> {
+        // Novis: a page whose decodes used up its allowance decodes nothing more.
+        if !crate::bound::start(self.data.len()) {
+            return Err(DecodeFailure::StreamDecode);
+        }
         let data = self.raw_data();
         let filters_and_params = self.filters_and_params();
 
