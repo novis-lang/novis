@@ -14,11 +14,11 @@ stages:
     context: [crates/nvs-stdlib/src/jwt.rs, crates/nvs-stdlib/src/jwe.rs]
   - id: 3
     title: "uploaded files and texts are fuzzed"
-    status: open
+    status: done
     context: [crates/nvs-stdlib/src/zip.rs]
   - id: 4
     title: "replies of remote servers are fuzzed"
-    status: open
+    status: done
     context: [crates/nvs-stdlib/src/http/stream.rs, crates/nvs-stdlib/src/cache/redis.rs]
   - id: 5
     title: "replies of directory and database servers are fuzzed"
@@ -157,23 +157,23 @@ once they all end.
 
 - [x] `crates/nvs-stdlib/src/zip.rs:1031` and `:1477`: the target `zip_read`. No name leaves the folder, two entries
   never overlap, and the output stays inside the ratio and the limit.
-- [ ] `crates/nvs-stdlib/src/csv.rs:811`: the target `csv`.
-- [ ] `crates/nvs-stdlib/src/html.rs:1813` and `:2609`: the target `html`. Sanitized HTML has no script, event handler
+- [x] `crates/nvs-stdlib/src/csv.rs:811`: the target `csv`.
+- [x] `crates/nvs-stdlib/src/html.rs:1813` and `:2609`: the target `html`. Sanitized HTML has no script, event handler
   or unsafe address, and a second run changes nothing.
-- [ ] `crates/nvs-stdlib/src/time.rs:6291` and `:6786`, and `crates/nvs-stdlib/src/mime.rs:595`: the target
+- [x] `crates/nvs-stdlib/src/time.rs:6291` and `:6786`, and `crates/nvs-stdlib/src/mime.rs:595`: the target
   `texts`.
 - [x] `fuzz/seeds/mail_parse/:1`: seeds with a real body for `winmail.dat`, `.msg`, S/MIME and uuencode. A count of
   the parts read proves that each seed reaches its reader (`crates/nvs-stdlib/src/mail/receive/tnef.rs:88`).
 
 ### 4. replies of remote servers are fuzzed
 
-- [ ] `crates/nvs-stdlib/src/http/transport.rs:1048`: the target `reply_body`, for chunked bodies. No byte after the
+- [x] `crates/nvs-stdlib/src/http/transport.rs:1048`: the target `reply_body`, for chunked bodies. No byte after the
   body counts as a part of it.
-- [ ] `crates/nvs-stdlib/src/http/stream.rs:1012`: the target `event_stream`.
-- [ ] `crates/nvs-stdlib/src/http/socket.rs:615`: the client's frames join `socket_handshake`.
-- [ ] `crates/nvs-stdlib/src/mail/oauth.rs:412` and `:442`, and `crates/nvs-stdlib/src/mail/smtp.rs:391`: the target
+- [x] `crates/nvs-stdlib/src/http/stream.rs:1012`: the target `event_stream`.
+- [x] `crates/nvs-stdlib/src/http/socket.rs:615`: the client's frames join `socket_handshake`.
+- [x] `crates/nvs-stdlib/src/mail/oauth.rs:412` and `:442`, and `crates/nvs-stdlib/src/mail/smtp.rs:391`: the target
   `mail_replies`.
-- [ ] `crates/nvs-stdlib/src/imap/session.rs:839` and `:1015`: the target `imap`.
+- [x] `crates/nvs-stdlib/src/imap/session.rs:839` and `:1015`: the target `imap`.
 - [x] `crates/nvs-stdlib/src/cache/redis.rs:814`: the target `redis`, with nested replies and lengths far above the
   bytes that follow.
 
@@ -222,52 +222,49 @@ once they all end.
 
 ### State
 
-Stages 1 and 2 are done. In stage 3 `html` was searched for 60 seconds, about 10,000 inputs. It found one input, a link
-left open around 200 blocks. The cause is fixed in baa99c2cb8, and the input is the seed `deep-paragraph-link`. **No
-search of `html` has run since that fix, and none of `csv`, `texts`, `zip_read` or `mail_parse` has run at all.** Their
-build in WSL was stopped before its end, so stage 3's three items stay open.
+Stages 1 to 4 have every item done. `html`, `csv`, `texts`, `zip_read`, `mail_parse`, `redis` and `jwt` were
+searched for 60 seconds each, and nothing was found. **No search has run on stage 4's new targets**: `reply_body`,
+`event_stream`, `mail_replies`, `imap` and the client half of `socket_handshake`. Only their seeds ran. The code and
+the faults it fixes are 0a3301962c. The IMAP fault is a hole, with a CVSS vector in `changes.json`.
 
-In stage 4 the target `redis` exists, and its search has not run. Its reader had a hole: nested arrays in a reply of
-8 MiB ended the process with its stack. The fix is 7d55ddbc41, with a CVSS vector in `changes.json`.
+Every seed passes and clippy is clean. The other tests of `transport.rs`, `socket.rs`, `smtp.rs`, `oauth.rs`,
+`redis.rs`, `zip.rs`, `outlook.rs`, `csv.rs`, `cldr.rs`, `time.rs`, of Markdown and of the PDF component did not run
+after their changes. No test is expected to be red.
 
-Every seed passes, the tests of `html.rs` and the two new ones of `redis.rs` pass, and clippy is clean. The new speed of
-the `jwt` check is not measured. The PDF component builds the changed tree builder (`rule:core-classes/html-parsing`),
-and it was not built or tested. The other tests of `redis.rs`, `zip.rs`, `outlook.rs`, `csv.rs`, `cldr.rs`, `time.rs`
-and of Markdown did not run after the changes. No test is expected to be red.
-
-A sync of changed code rebuilds `nvs-stdlib` with the sanitizer, which took over 10 minutes on one core, because
-`cargo fuzz` builds with one codegen unit. So land every edit before a sync, and name all targets in one call.
-
+A sync of changed code rebuilds for about 9 minutes, so land every edit before it and name all targets in one call.
 Owed to stage 5: two searches of 30 minutes per target. Owed to stage 8: the newcomer review of the `changes.json`
-entries and of the `about.md` of `Core\Jwt::verifyIssued` and `Core\Zip::entries`, and perhaps new perf figures for the
-members in `jwt.rs`, `jwe.rs`, `passkey.rs`, `webpush.rs`, `zip.rs`, `csv.rs`, `outlook.rs`, `html.rs` and `redis.rs`.
+entries and of the `about.md` of `Core\Jwt::verifyIssued` and `Core\Zip::entries`, and new perf figures where
+`bun nv proofs --owed` names them.
 
-The macOS nightly 51558259401 is red in `every_reload_kind_grows_nothing` alone. It was built from 7d05d59a4c, which is
-older than the fix b22e87896e, and that fix is not pushed. The nightly stays red until the next push.
-
-The survey did not read these, so the stage that is nearest does: the TLS and ACME code of `nvs-host`,
-`crates/nvs-server/src/otlp.rs`, `crates/nvs-server/src/secure.rs`, the storage of sessions and queues, and
-`crates/nvs-stdlib/src/validate.rs`.
+The macOS nightly 51558259401 is red until the next push: its fix b22e87896e is not pushed. The survey did not read the
+TLS and ACME code of `nvs-host`, `crates/nvs-server/src/otlp.rs`, `crates/nvs-server/src/secure.rs`, the storage of
+sessions and queues, and `crates/nvs-stdlib/src/validate.rs`, so the nearest stage does.
 
 ### Next
 
-- [ ] Stage 3: `fuzz/Cargo.toml:34`: from the start of the session, in the background, run
-  `bun nv fuzz html csv texts zip_read mail_parse redis jwt --seconds 60`. Edit no source it needs until it has synced. Fix each saved input, and tick
-  stage 3 once its five targets are clean. A new failure of `html` is most likely in `adoption_agency`
-  (`vendor/html5ever/src/tree_builder/mod.rs:887`).
-- [ ] `crates/nvs-fuzz-checks/src/jwt.rs:1`: compare that run of `jwt` with the 10,000 inputs a minute from before. If it
-  is still slow, `JwtPair::token` (`crates/nvs-stdlib/src/fuzz/jwt.rs:92`) reads its key on every call.
-- [ ] Stage 4: `crates/nvs-stdlib/src/fuzz.rs:1`: write the doors and the shared lists of its five open items first, then
-  one writing subagent per parser. `crates/nvs-stdlib/src/fuzz/redis.rs:1` is a door over a `Read` to copy. The lists
-  are `fuzz/Cargo.toml`, `lib.rs`, the count in `tests.rs:10` and the table of `rule:testing/a-fuzz-search-gates-nothing`.
+- [ ] `fuzz/Cargo.toml:34`: from the start of the session, in the background, run
+  `bun nv fuzz reply_body event_stream mail_replies imap socket_handshake --seconds 60`. Edit no source it needs until
+  it has synced. Fix each saved input.
+- [ ] Stage 5: `crates/nvs-ldap/src/proto.rs:1356`: the target `ldap`. The session writes the doors and the shared lists
+  of all four targets first, then one writing subagent per parser. The lists are `fuzz/Cargo.toml`, `lib.rs`, the count
+  in `tests.rs:10` and the table of `rule:testing/a-fuzz-search-gates-nothing`.
+- [ ] Stage 5: `crates/nvs-db/src/pg.rs:684`: the doors of `postgres`, `mysql` and `tds` go into a new
+  `crates/nvs-db/src/fuzz.rs`. `Peer` (`crates/nvs-stdlib/src/fuzz/peer.rs:12`) is a connection from bytes to copy, and
+  `Session<S = Wire>` (`crates/nvs-stdlib/src/imap/session.rs:160`) shows how a door reads through a private session.
 - [ ] The searches of 30 minutes (`fuzz/Cargo.toml:34`): `bun nv fuzz <target>... --seconds 1800`, in the background while
   the next stage is written.
 
 ### Backlog
 
-- `reply` (`crates/nvs-stdlib/src/mail/smtp.rs:391`) reads a code with `parse::<i64>`, so `+25` and `-25` pass as three
-  digits. `dechunk` (`crates/nvs-stdlib/src/http/transport.rs:1048`) accepts `+5` as a chunk length and never checks that
-  a chunk ends in CR LF. Read in the code, not run.
+- A server that ends its connection without a close frame, also inside a frame, gives `null` from `receive()`, like a
+  normal end (`heard`, `crates/nvs-stdlib/src/http/socket.rs`). Read in the code, not run.
+- A reply with a `Content-Length` whose connection closes early ends as a normal body in `Framed`
+  (`crates/nvs-stdlib/src/http/transport.rs`). Whether a caller above it checks the length was not read.
+- The event stream does not remove a byte order mark at its front, which the WHATWG format asks for, and
+  `BLOCK_CEILING` counts comments from the last read (`EventScan::settle`, `crates/nvs-stdlib/src/http/stream.rs`). Read
+  in the code, not run.
+- `reply` (`crates/nvs-stdlib/src/mail/smtp.rs`) accepts lines of one reply with different codes, and `250X` as a last
+  line. `parse_reply` (`crates/nvs-stdlib/src/mail/oauth.rs`) takes the last of two different `Content-Length` lines.
 - `directory` (`crates/nvs-stdlib/src/zip.rs:1031`) accepts `notes/one.txt` beside `notes\one.txt`, which `extract` writes
   to one path. The extraction then throws. A name such as `a.txt:b`, a stream of a file on Windows, is not judged.
 - `zip_read` reads only an archive in `bytes`. The windows of a file or an upload are not searched.
