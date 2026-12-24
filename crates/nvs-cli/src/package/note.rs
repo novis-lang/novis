@@ -1064,6 +1064,41 @@ mod tests {
         );
     }
 
+    /// A note with one changed byte never opens. One with more changes opens only with the text
+    /// that was signed: a repeated signature line, for example, changes no text.
+    #[test]
+    fn changed_bytes_of_a_signed_note_never_verify() {
+        let vector = peter();
+        let (signer, _) = Signer::generate("example.com/log").unwrap();
+        let hybrid = sign("one\n\ntwo\n", &signer).unwrap();
+        let mut changed = nvs_repo::Changed::new(2);
+        for (note, text, key) in [
+            (&vector.note, vector.text.as_str(), verifier(&vector)),
+            (&hybrid, "one\n\ntwo\n", signer.verifier()),
+        ] {
+            let key = std::slice::from_ref(&key);
+            assert_eq!(open(note.as_bytes(), key).unwrap().text, text);
+            for round in 0..500 {
+                let mut bytes = note.clone().into_bytes();
+                // The first rounds take each byte in turn, and the text is in front.
+                let at = if round < 250 {
+                    round % bytes.len()
+                } else {
+                    changed.below(bytes.len())
+                };
+                bytes[at] ^= 1 << changed.below(8);
+                assert!(open(&bytes, key).is_err(), "byte {at} changed");
+            }
+            for _ in 0..500 {
+                let bytes = changed.of(note.as_bytes());
+                if let Ok(opened) = open(&bytes, key) {
+                    assert_eq!(opened.text, text);
+                    assert_eq!(opened.signed_by, key);
+                }
+            }
+        }
+    }
+
     #[test]
     fn a_signature_from_an_unknown_key_id_is_ignored() {
         // Go's wrongHash: the first base64 characters, and so the key id, changed.

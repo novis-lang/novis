@@ -1049,6 +1049,28 @@ mod tests {
         assert_eq!((offset, end), (8, false));
     }
 
+    /// A spool file with changed bytes is read to its end and deleted, and each of its lines is a
+    /// record or an unparseable one. A line the index failed on would keep the file for ever.
+    #[test]
+    fn changed_bytes_of_a_spool_file_are_read_to_the_end() {
+        let scratch = nvs_repo::scratch("ingest-changed-bytes");
+        let mut index = Index::open(&scratch.join("index.sqlite")).unwrap();
+        let path = scratch.join("4242-1700000000000-0.0.spool");
+        let fixture = "crates/nvs-cli/tests/fixtures/debug/one-of-each.spool";
+        let valid = std::fs::read(nvs_repo::path(fixture)).unwrap();
+        let mut changed = nvs_repo::Changed::new(5);
+        for round in 0..400 {
+            let bytes = changed.of(&valid);
+            std::fs::write(&path, &bytes).unwrap();
+            let read = file(&mut index, &path, 0, u64::MAX, 1)
+                .unwrap_or_else(|failed| panic!("round {round}: {failed:?}"));
+            assert_eq!((read.bytes, read.next), (len(bytes.len()), None));
+            let (lines, _, _) = lines_of(&bytes, u64::MAX, true);
+            assert_eq!(read.lines + read.unparseable, len(lines.len()));
+            assert!(!path.exists(), "round {round}");
+        }
+    }
+
     #[test]
     fn a_backoff_doubles_from_one_second_to_five_minutes() {
         let now = Instant::now();

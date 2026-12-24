@@ -780,4 +780,147 @@ mod tests {
             );
         }
     }
+
+    /// Where each header of `archive` starts, up to the first block that is not one.
+    fn headers(archive: &[u8]) -> Vec<usize> {
+        let mut found = Vec::new();
+        let mut at = 0_usize;
+        while let Some(block) = archive.get(at..at.saturating_add(512)) {
+            let Ok(size) = tar::Header::from_byte_slice(block).entry_size() else {
+                break;
+            };
+            if block.iter().all(|&byte| byte == 0) {
+                break;
+            }
+            found.push(at);
+            let size = usize::try_from(size).unwrap_or(usize::MAX);
+            at = at.saturating_add(512).saturating_add(size);
+            at = at.checked_next_multiple_of(512).unwrap_or(usize::MAX);
+        }
+        found
+    }
+
+    /// Three valid archives: plain headers, a path in a pax header, and a path in a GNU long name.
+    fn archives() -> [Vec<u8>; 3] {
+        let long = format!("src/{}.nvs", "n".repeat(110));
+        [None, Some(true), Some(false)].map(|pax| {
+            let mut builder = tar::Builder::new(Vec::new());
+            for (path, text) in [("LICENSE", "MIT\n"), ("src/Main.nvs", "<?nvs\n")] {
+                let mut header = tar::Header::new_ustar();
+                header.set_path(path).expect("a short path");
+                header.set_size(text.len() as u64);
+                header.set_cksum();
+                builder
+                    .append(&header, text.as_bytes())
+                    .expect("the entry writes");
+            }
+            let mut header = tar::Header::new_gnu();
+            header.set_size(1);
+            match pax {
+                None => {}
+                Some(true) => {
+                    builder
+                        .append_pax_extensions([("path", long.as_bytes())])
+                        .expect("the extension writes");
+                    header.set_path("src/short.nvs").expect("a short path");
+                    header.set_cksum();
+                    builder.append(&header, &b"x"[..]).expect("it writes");
+                }
+                Some(false) => builder
+                    .append_data(&mut header, &long, &b"x"[..])
+                    .expect("the long name writes"),
+            }
+            builder.into_inner().expect("the archive ends")
+        })
+    }
+
+    /// An archive with changed bytes writes nothing outside its folder, makes no link, and leaves
+    /// nothing behind where it is refused. Half of the copies get right checksums again, because a
+    /// reader stops at a wrong one before it reads the changed field.
+    #[test]
+    fn changed_bytes_of_an_archive_stay_inside_the_folder() {
+        const NAMES: &[&str] = &[
+            "../out.nvs",
+            "src/../../out.nvs",
+            "/out.nvs",
+            "..\\out.nvs",
+            "C:out.nvs",
+            "src",
+            "LICENSE/a.nvs",
+            "src/nvs.toml",
+            "",
+        ];
+        let scratch = nvs_repo::scratch("fetch-changed-bytes");
+        fs::write(scratch.join("keep"), "kept").expect("the test writes it");
+        let dir = scratch.join("pkg");
+        let mut changed = nvs_repo::Changed::new(1);
+        let (mut unpacked, mut refused) = (0, 0);
+        for valid in archives() {
+            unpack(&valid, &dir).expect("the archive is valid before it is changed");
+            fs::remove_dir_all(&dir).expect("the test removes it");
+            for round in 0..400 {
+                let mut bytes = valid.clone();
+                if round % 4 == 0 {
+                    // One header's name, link or type, which chance rarely gives a telling value.
+                    let at = *changed.one_of(&headers(&valid));
+                    let name = changed.one_of(NAMES).as_bytes();
+                    let field = at + *changed.one_of(&[0, 157]);
+                    bytes[field..field + 100].fill(0);
+                    bytes[field..field + name.len()].copy_from_slice(name);
+                    if changed.below(2) == 0 {
+                        bytes[at + 156] = *changed.one_of(b"01234567xgLKS\0");
+                    }
+                } else {
+                    bytes = changed.of(&valid);
+                }
+                if round % 2 == 0 {
+                    for at in headers(&bytes) {
+                        let mut header = tar::Header::from_byte_slice(&bytes[at..at + 512]).clone();
+                        header.set_cksum();
+                        bytes[at..at + 512].copy_from_slice(header.as_bytes());
+                    }
+                }
+                let result = unpack(&bytes, &dir);
+                let mut beside: Vec<_> = fs::read_dir(&*scratch)
+                    .expect("the scratch folder lists")
+                    .map(|entry| entry.expect("an entry").file_name())
+                    .collect();
+                beside.sort();
+                if result.is_err() {
+                    refused += 1;
+                    assert_eq!(beside, ["keep"], "round {round}");
+                    continue;
+                }
+                unpacked += 1;
+                assert_eq!(beside, ["keep", "pkg"], "round {round}");
+                let (mut folders, mut size) = (vec![dir.clone()], 0);
+                while let Some(folder) = folders.pop() {
+                    for entry in fs::read_dir(folder).expect("a folder of the package lists") {
+                        let path = entry.expect("an entry").path();
+                        let meta = fs::symlink_metadata(&path).expect("it exists");
+                        assert!(
+                            meta.is_dir() || meta.is_file(),
+                            "round {round}: {}",
+                            path.display()
+                        );
+                        if meta.is_dir() {
+                            folders.push(path);
+                        } else {
+                            size += meta.len();
+                        }
+                    }
+                }
+                assert!(size <= bytes.len() as u64, "round {round}: {size} bytes");
+                fs::remove_dir_all(&dir).expect("the test removes it");
+            }
+        }
+        assert_eq!(
+            fs::read(scratch.join("keep")).expect("the file beside the package"),
+            b"kept"
+        );
+        assert!(
+            unpacked > 20 && refused > 20,
+            "{unpacked} unpacked, {refused} refused"
+        );
+    }
 }

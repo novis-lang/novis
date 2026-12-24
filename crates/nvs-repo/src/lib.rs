@@ -36,6 +36,12 @@
 //!
 //! [`turn`] limits how many tests on this machine use a shared service at once, across every
 //! process and worktree. Its lock files are under the main checkout's `target/test-turns/`.
+//!
+//! [`Changed`] gives a parser's test changed copies of a valid file.
+
+mod changed;
+
+pub use changed::Changed;
 
 use std::ffi::OsStr;
 use std::fs::{File, OpenOptions, TryLockError};

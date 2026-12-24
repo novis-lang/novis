@@ -111,6 +111,13 @@ that no target reads yet.
 | a MySQL server's reply | `crates/nvs-db/src/mysql.rs` | `mysql` |
 | an SQL Server's reply | `crates/nvs-db/src/tds/framing.rs` | `tds` |
 
+**The `nvs` binary's own parsers take changed bytes in `cargo test`.** `nvs-cli` has no library, so no
+target can import it. A test gives each parser some thousand copies of a valid file, and each copy has a
+few changed bytes from a fixed random source (`nvs_repo::Changed`). `cargo test changed_bytes` runs them
+all: a package's archive, a signed note, an index file, `package.lock`, `package.toml`, a stored record
+of the compile cache, a debug spool file and the frames of the debug adapter and the language server. No
+coverage leads these copies, so they reach less than a search does.
+
 **The targets that read outside bytes keep their corpus as seeds.** `cookie`, `decompress`, `json`,
 `multipart`, `reply_head`, `request_head`, `uri`, `xml`, `markdown` and `markdown_from_html` each have
 the minimized corpus of the earlier searches (`cargo fuzz cmin`) under `fuzz/seeds/<target>/`. So the

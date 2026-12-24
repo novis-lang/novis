@@ -2400,6 +2400,37 @@ mod tests {
         drop(fs::remove_dir_all(&dir));
     }
 
+    /// `rule:packaging/an-artifact-is-verified-whole-before-a-page-is-executable`: a stored record
+    /// with any byte changed, and one with bytes added, removed or repeated, is never loaded.
+    #[test]
+    fn changed_bytes_of_a_stored_record_are_never_loaded() {
+        let dir = scratch("changed-bytes");
+        let cache = Cache::new(dir.path(), env()).expect("a scratch directory of this test's own");
+        let payload = b"; a compiled unit's payload, long enough to have a middle".as_slice();
+        let key = artifact_key(content_hash(payload), cache.env());
+        cache.store(key, payload).expect("writable");
+        let path = cache.path(key);
+        let good = fs::read(&path).expect("readable");
+
+        let mut changed = nvs_repo::Changed::new(4);
+        let one_byte: Vec<Vec<u8>> = (0..good.len())
+            .map(|at| {
+                let mut bytes = good.clone();
+                bytes[at] ^= 1 << changed.below(8);
+                bytes
+            })
+            .collect();
+        let more = (0..1000).map(|_| changed.of(&good));
+        for (round, bytes) in one_byte.into_iter().chain(more).enumerate() {
+            fs::write(&path, &bytes).expect("writable");
+            assert!(cache.load(key).is_none(), "round {round}: {bytes:?}");
+        }
+
+        fs::write(&path, &good).expect("writable");
+        let hit = cache.load(key).expect("the original verifies");
+        assert_eq!(hit.payload(), payload);
+    }
+
     /// `rule:packaging/an-artifact-is-a-relocatable-object-behind-a-self-describing-header`: what a writer publishes is the object `nvs_codegen::compile_object` wrote,
     /// and the name the loader will resolve a descriptor against is derived on *this* side of
     /// the crate boundary, from the class's label alone.

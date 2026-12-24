@@ -7,10 +7,11 @@
 //!
 //! A frame is refused past [`MAX_FRAME`] bytes before its body is read, so a client that names a
 //! huge length cannot make the adapter allocate it. The largest request a client sends is a
-//! `setBreakpoints` for one file, far below the bound.
+//! `setBreakpoints` for one file, far below the bound. A header line has a bound of its own,
+//! [`LONGEST_HEADER`].
 
 use std::collections::BTreeMap;
-use std::io::{self, BufRead, Write};
+use std::io::{self, BufRead, Read as _, Write};
 use std::path::PathBuf;
 
 use serde::{Deserialize, Serialize};
@@ -21,6 +22,9 @@ use super::paths::PathMapping;
 /// The largest body the adapter reads. Spends at most this much per frame in flight, and one
 /// frame is in flight at a time.
 pub(crate) const MAX_FRAME: usize = 16 << 20;
+
+/// The longest header line the adapter reads. A real header is under 40 bytes.
+const LONGEST_HEADER: usize = 1024;
 
 /// One message a client sent. A client sends only requests, because the adapter sends no
 /// reverse request for it to answer, so a message of another `type` is read and ignored.
@@ -131,15 +135,18 @@ pub(crate) enum Mode {
 ///
 /// # Errors
 ///
-/// A header block with no `Content-Length`, a length past [`MAX_FRAME`], a stream that ends inside
-/// a frame, or the read's own error.
+/// A header block with no `Content-Length`, a header line past [`LONGEST_HEADER`], a length past
+/// [`MAX_FRAME`], a stream that ends inside a frame, or the read's own error.
 pub(crate) fn read_frame(input: &mut impl BufRead) -> io::Result<Option<Vec<u8>>> {
     let mut length = None;
     let mut line = String::new();
     let mut first = true;
     loop {
         line.clear();
-        if input.read_line(&mut line)? == 0 {
+        let read = (&mut *input)
+            .take(LONGEST_HEADER as u64)
+            .read_line(&mut line)?;
+        if read == 0 {
             return if first {
                 Ok(None)
             } else {
@@ -147,6 +154,9 @@ pub(crate) fn read_frame(input: &mut impl BufRead) -> io::Result<Option<Vec<u8>>
             };
         }
         first = false;
+        if !line.ends_with('\n') {
+            return Err(invalid("a header line that is cut off or too long"));
+        }
         let header = line.trim_end_matches(['\r', '\n']);
         if header.is_empty() {
             break;
@@ -209,5 +219,46 @@ mod tests {
         let header = format!("Content-Length: {}\r\n\r\n", MAX_FRAME + 1);
         let error = read_frame(&mut io::Cursor::new(header.into_bytes())).unwrap_err();
         assert_eq!(error.kind(), io::ErrorKind::InvalidData);
+    }
+
+    /// A header line with no end is refused once the bound is read, and not collected.
+    #[test]
+    fn a_header_line_past_the_bound_is_refused() {
+        let mut input = io::Cursor::new(vec![b'x'; 1 << 20]);
+        let error = read_frame(&mut input).unwrap_err();
+        assert_eq!(error.kind(), io::ErrorKind::InvalidData);
+        assert_eq!(input.position(), LONGEST_HEADER as u64);
+    }
+
+    /// Every frame `input` gives, and the kind of the error that ended it.
+    fn frames(mut input: impl BufRead) -> (Vec<Vec<u8>>, Option<io::ErrorKind>) {
+        let mut found = Vec::new();
+        loop {
+            match read_frame(&mut input) {
+                Ok(Some(body)) => found.push(body),
+                Ok(None) => return (found, None),
+                Err(err) => return (found, Some(err.kind())),
+            }
+        }
+    }
+
+    /// Frames with changed bytes give no more than the bytes that arrived, and the same frames
+    /// where each byte arrives alone.
+    #[test]
+    fn changed_bytes_of_a_frame_read_the_same_in_any_pieces() {
+        let mut valid = Vec::new();
+        for body in [
+            &br#"{"seq":1,"type":"request","command":"threads"}"#[..],
+            b"{}",
+        ] {
+            write_frame(&mut valid, body).unwrap();
+        }
+        let mut changed = nvs_repo::Changed::new(6);
+        for _ in 0..4000 {
+            let bytes = changed.of(&valid);
+            let whole = frames(&bytes[..]);
+            assert!(whole.0.iter().map(Vec::len).sum::<usize>() <= bytes.len());
+            assert_eq!(whole, frames(io::BufReader::with_capacity(1, &bytes[..])));
+        }
     }
 }

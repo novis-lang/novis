@@ -269,6 +269,41 @@ mod tests {
         );
     }
 
+    /// Every message `input` gives, and the kind of the error that ended it.
+    fn messages(mut input: impl BufRead) -> (Vec<Vec<u8>>, Option<io::ErrorKind>) {
+        let mut found = Vec::new();
+        loop {
+            match read(&mut input) {
+                Ok(Some(body)) => found.push(body),
+                Ok(None) => return (found, None),
+                Err(err) => return (found, Some(err.kind())),
+            }
+        }
+    }
+
+    /// Messages with changed bytes give no more than the bytes that arrived, and the same messages
+    /// where each byte arrives alone. The header of each is read or refused.
+    #[test]
+    fn changed_bytes_of_a_message_read_the_same_in_any_pieces() {
+        let mut valid = Vec::new();
+        for body in [
+            &br#"{"jsonrpc":"2.0","id":1,"method":"x","params":{"a":[1,2]}}"#[..],
+            br#"{"params":{"value":{"kind":"end"},"token":"t"},"method":"$/progress"}"#,
+        ] {
+            write(&mut valid, body).expect("a vector takes every byte");
+        }
+        let mut changed = nvs_repo::Changed::new(7);
+        for _ in 0..4000 {
+            let bytes = changed.of(&valid);
+            let whole = messages(&bytes[..]);
+            assert!(whole.0.iter().map(Vec::len).sum::<usize>() <= bytes.len());
+            for body in &whole.0 {
+                let _ = Header::of(body);
+            }
+            assert_eq!(whole, messages(io::BufReader::with_capacity(1, &bytes[..])));
+        }
+    }
+
     #[test]
     fn the_header_reads_the_id_the_method_and_a_progress_token() {
         let body = br#"{"params":{"value":{"kind":"end","x":[1]},"token":"t/1.2"},"method":"$/progress","jsonrpc":"2.0"}"#;

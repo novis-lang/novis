@@ -962,6 +962,107 @@ mod tests {
         assert_eq!(second.capabilities.optional, ["fs.read"]);
     }
 
+    /// An index file's text, a `package.lock` and a `package.toml` with changed bytes are read or
+    /// refused, and never panic. What is read keeps what the reader promises. The signature is
+    /// left out, because it refuses every changed index file before this text is read.
+    #[test]
+    fn changed_bytes_of_an_index_or_lock_never_panic() {
+        use super::super::{lock::Lock, manifest, resolve};
+        use nvs_diagnostics::{Renderer, SourceMap};
+
+        let mut changed = nvs_repo::Changed::new(3);
+        let host = Place::new("https://files.example.com", Path::new(".")).expect("a URL");
+        let line = |version: &str, state: serde_json::Value| {
+            serde_json::json!({
+                "version": version,
+                "digest": "a".repeat(64),
+                "state": state,
+                "dependencies": { "Acme\\Log": "1.2.0" },
+                "capabilities": { "required": ["net.connect"], "optional": ["fs.read"] },
+                "repository": "https://git.example.com/acme/http.git",
+                "commit": "1".repeat(40),
+                "log": 3,
+            })
+        };
+        let index = serde_json::json!({
+            "schema": SCHEMA,
+            "name": "Acme\\Http",
+            "owners": ["owner"],
+            "versions": [
+                line("1.0.0", "released".into()),
+                line("1.1.0", "unlisted".into()),
+                line("1.2.0", serde_json::json!({ "pending": { "selectable_at": 1_800_000_000 } })),
+                line("1.3.0", serde_json::json!({ "retracted": { "reason": "x", "fixed_in": "1.4.0" } })),
+                line("1.4.0", serde_json::json!({ "withheld": { "reason": "x" } })),
+            ],
+            "signed_at": 1_700_000_000,
+            "checkpoint": { "size": 5, "root": BASE64.encode([7; 32]) },
+        })
+        .to_string();
+        let read_index = |bytes: &[u8]| {
+            let file: IndexFile = serde_json::from_slice(bytes).ok()?;
+            let stamp = Stamp::read(file.signed_at, &file.checkpoint, now());
+            if let Ok(stamp) = stamp {
+                assert!(!time(stamp.signed_at).is_empty());
+            }
+            parse_index(file, &http(), &host).ok()
+        };
+        assert!(read_index(index.as_bytes()).is_some(), "it is valid");
+        for _ in 0..4000 {
+            if let Some(read) = read_index(&changed.of(index.as_bytes())) {
+                assert_eq!(read.name.slug(), "acme/http");
+                assert!(read.releases.is_sorted_by(|a, b| a.version < b.version));
+            }
+        }
+
+        let fixture = Fixture::new("index-changed-bytes");
+        fixture.publish("Acme\\Log", "1.0.0", &[], "\"released\"");
+        fixture.publish(
+            "Acme\\Http",
+            "1.0.0",
+            &[("Acme\\Log", "1.0.0")],
+            "\"released\"",
+        );
+        let app = resolve::tests::application(&fixture, &[("Acme\\Http", "1.0.0")]);
+        let graph = resolve::resolve(&app, &mut resolve::Registries::new(&app, None), None)
+            .expect("it resolves");
+        let path = Path::new("package.lock");
+        let lock = Lock::of(&graph).render();
+        assert!(Lock::parse(path, &lock).is_ok(), "it is valid");
+        for _ in 0..4000 {
+            let bytes = changed.of(lock.as_bytes());
+            let text = String::from_utf8_lossy(&bytes);
+            if let Ok(read) = Lock::parse(path, &text) {
+                let again = Lock::parse(path, &read.render());
+                assert_eq!(again, Ok(read), "{text}");
+            }
+        }
+
+        let package = format!(
+            "[package]\nname = 'Acme\\HttpKit'\nversion = \"1.4.0\"\nfiles = [\"a.html\"]\n\
+             [dependencies]\n'Acme\\Log' = \"2.1.0\"\n'Beta\\Fork' = {{ git = \"https://git.example.com/f.git\", rev = \"{}\" }}\n\
+             [registries]\nAcme = {{ url = \"file:registry/\" }}\n\
+             [capabilities]\nrequired = [\"net.connect\"]\n[grants]\n'Acme\\Log' = []\n\
+             [[download]]\npath = \"fonts/Big.otf\"\nurls = [\"https://example.com/Big.otf\"]\nsha256 = \"00\"\nsize = 3\n",
+            "a".repeat(40)
+        );
+        let path = Path::new("pkg/package.toml");
+        assert!(manifest::parse(&mut SourceMap::new(), path, &package).is_ok());
+        for _ in 0..4000 {
+            let bytes = changed.of(package.as_bytes());
+            let text = String::from_utf8_lossy(&bytes);
+            let mut sources = SourceMap::new();
+            if let Err(diagnostic) = manifest::parse(&mut sources, path, &text) {
+                // The report slices the text at the diagnostic's spans.
+                let mut report = Vec::new();
+                Renderer::new()
+                    .render(&diagnostic, &sources, &mut report)
+                    .expect("a vector takes every byte");
+                assert!(!report.is_empty());
+            }
+        }
+    }
+
     /// A first file host that does not exist is skipped, and the second one answers.
     #[test]
     fn a_missing_first_file_host_reads_from_the_second() {
