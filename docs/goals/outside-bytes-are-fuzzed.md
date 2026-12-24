@@ -206,9 +206,9 @@ once they all end.
   XML and CFB readers beside them: the target `spreadsheet`. The fuzz workspace takes the crate by path.
   Where it does not build for the host, a test of changed bytes inside the extension replaces the target.
 - [ ] `extensions/pdf/src/read.rs:138`: the target `pdf_read`, under the same condition.
-- [ ] The images' decoders are crates that are fuzzed upstream. They run in the sandbox under the request's limits, so
+- [x] The images' decoders are crates that are fuzzed upstream. They run in the sandbox under the request's limits, so
   they get no target, and the rule's table says so.
-- [ ] `docs/agent/coding.md:1`: a new parser of outside bytes owes a target and a row in the table.
+- [x] `docs/agent/coding.md:1`: a new parser of outside bytes owes a target and a row in the table.
 - [ ] A fix that changes what a program prints has its `website/src/data/changes.json` entry. The goal moves no other
   feature.
 
@@ -222,24 +222,23 @@ once they all end.
 
 ### State
 
-Stages 1 to 4 and 6 are done. The first search of `ldap`, `postgres`, `mysql` and `tds` ran for 60 seconds each. Only
-`postgres` found something: 94 inputs, all out of memory, because the driver reserved a message's declared length when no
-memory limit is set. The cause is fixed in `grow_inbox` and `read_message` (`crates/nvs-db/src/pg.rs`), and the three
-smallest inputs are seeds. **No search has run on `postgres` since the fix**, and the other 91 inputs were not run again.
-They are in WSL under `/var/tmp/nvs-fuzz-artifacts/postgres/`.
+Stages 1 to 4 and 6 are done. Stage 5 owes two searches of 30 minutes for each of its 21 targets, about 21 hours, and none
+has ended. `postgres` ran for 983 of 1,800 seconds after its fix and saved nothing, then the session ended. The 91 older
+inputs in WSL under `/var/tmp/nvs-fuzz-artifacts/postgres/` were not run again. One background command fits three targets.
 
-Clippy is clean, the replay of every seed passes, and so do the tests this session wrote. The other tests of
-`nvs-db` and `nvs-ldap` did not run after the changes, and neither did those the previous handoffs owe:
-`transport.rs`, `socket.rs`, `smtp.rs`, `oauth.rs`, `redis.rs`, `zip.rs`, `outlook.rs`, `csv.rs`, `cldr.rs`, `time.rs`,
-Markdown and the PDF component. No test is expected to be red.
+Stage 7 has the targets `spreadsheet` and `pdf_read`, wired and compiled. **Neither has a seed, so neither check has met a
+valid file yet**, and the first seeds can show that a check is wrong. `spreadsheet` never calls `Reader::evaluate`, and
+`pdf_read` never calls `merge`. The PDF tree walks doubled their work at each level of shared nodes. That is fixed in
+`vendor/hayro-syntax/src/page.rs` and `extensions/pdf/src/read.rs`.
 
-A sync of changed code rebuilds for several minutes, so land every edit before it and name the targets in one call.
-Owed to stage 5: two searches of 30 minutes for each of its 21 targets, and none has run. The targets run one after
-another, so that is about 21 hours of search in all. A background command ends after 2 hours at most, which fits three
-targets. Owed to stage 8: the newcomer review of the
-`changes.json` entries and of the `about.md` of `Core\Jwt::verifyIssued` and `Core\Zip::entries`, the pages of
-`Core\Db` and `Core\Ldap` that `bun nv site --check stale` names, and new perf figures where
-`bun nv proofs --owed` names them.
+Clippy is clean at the root, in `extensions/pdf` and in `fuzz`. The replay and `extensions/pdf/tests/read.rs` pass. Not run
+since their code changed: the PDF component's other tests, `nvs-db`, `nvs-ldap`, `transport.rs`, `socket.rs`, `smtp.rs`,
+`oauth.rs`, `redis.rs`, `zip.rs`, `outlook.rs`, `csv.rs`, `cldr.rs`, `time.rs` and Markdown. None is expected to be red.
+
+Owed to stage 8: a `changes.json` entry for the PDF fix, which `site --check changes` refused because it sees no moved
+behaviour in `Novis\Pdf\Reader::open`; the newcomer review of the other entries and of the `about.md` of
+`Core\Jwt::verifyIssued` and `Core\Zip::entries`; the `Core\Db` and `Core\Ldap` pages `site --check stale` names; and the
+perf figures `bun nv proofs --owed` names.
 
 The macOS nightly 51558259401 is red until the next push: its fix b22e87896e is not pushed. The survey did not read the
 TLS and ACME code of `nvs-host`, `crates/nvs-server/src/otlp.rs`, `crates/nvs-server/src/secure.rs`, the storage of
@@ -248,18 +247,29 @@ sessions and queues, and `crates/nvs-stdlib/src/validate.rs`, so the nearest sta
 ### Next
 
 - [ ] `fuzz/Cargo.toml:34`: from the start of the session, in the background, run
-  `bun nv fuzz postgres ldap mysql --seconds 1800`. Edit no source it needs until it has synced. Fix each saved input.
+  `bun nv fuzz postgres ldap mysql --seconds 1800`. Its first build takes about 9 minutes or more, because the workspace
+  has new crates. Edit no source it needs until it prints `Compiling`. Fix each saved input.
+- [ ] Seeds for `crates/nvs-fuzz-checks/src/spreadsheet.rs:55` in `fuzz/seeds/spreadsheet/`. The builders `xlsx`, `xlsb`,
+  `xls_of` and `ods` of `crates/nvs-ext/tests/spreadsheet_read.rs:111` make a file of each format, also with links, notes,
+  pictures, names and macros. Store the zip entries uncompressed: the reader checks no CRC-32, so the search then changes
+  the XML and the records directly.
+- [ ] Seeds for `crates/nvs-fuzz-checks/src/pdf_read.rs:27` in `fuzz/seeds/pdf_read/`. `pdf_of` and `cid_pdf` in
+  `extensions/pdf/tests/read.rs:240` make small files with plain streams. Take one with text, one with attachments, one
+  with an object stream, one with a form, and the two of the tree tests. Then add a test that each format's seed opens,
+  and search both targets twice for 30 minutes.
 - [ ] The other searches of 30 minutes (`fuzz/Cargo.toml:34`), three targets in one call, while stage 7 is written: `tds`,
   `redis`, `reply_body`, `event_stream`, `mail_replies`, `imap`, `socket_handshake`, `conditional`, `form_fields`,
   `hyper_head`, `proxy_headers`, `jwt`, `jwe`, `browser_keys`, `zip_read`, `csv`, `html` and `texts`. Then each target once
   more. They end stage 5.
-- [ ] Stage 7: `extensions/spreadsheet/src/read/xls.rs:358`, `extensions/spreadsheet/src/read/binary.rs:233` and
-  `extensions/pdf/src/read.rs:138`. Both crates build an `rlib` for the host, so the fuzz workspace can perhaps take them by
-  path. That build was not tried. `extensions/pdf/Cargo.toml` patches `html5ever` and `hayro-syntax`, and the fuzz
-  workspace needs the same rows. A change to `fuzz/Cargo.toml` makes the next sync build again.
 
 ### Backlog
 
+- The image component reads a PDF page through `hayro` 0.9 (`extensions/image/Cargo.toml:27`), which is not patched.
+  Whether its page tree has the same doubling was not read.
+- `hayro-interpret` 0.7 limits nested forms to 50 levels and seems to have no limit on their number, so forms that each
+  draw the next one twice can keep `text` busy until the request's limit. Read in the code, not run.
+- An ods cell with a repeat count is copied once per column (`extensions/spreadsheet/src/read/ods.rs:718`), so a small
+  file can fill the request's memory limit. Read in the code, not run.
 - `drain_result` (`crates/nvs-db/src/mysql.rs`) and `read_message` (`crates/nvs-db/src/tds/wire.rs`) end an endless
   result or endless empty packets only at the statement's deadline. Read in the code, not run.
 - `next_message` (`crates/nvs-ldap/src/conn.rs`) keeps the inbox's capacity after a large message, perhaps also while
