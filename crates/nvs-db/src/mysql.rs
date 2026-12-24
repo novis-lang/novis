@@ -1692,6 +1692,10 @@ pub enum Answer {
 /// definitions are not followed by one, and a driver that accepted both would
 /// have no way to know how many packets a result set is.
 ///
+/// A status that says another result follows is `InvalidData` too. No server sends one: a `CALL`
+/// flags its result sets, and the status after them ends it. A caller that took it as the end
+/// would leave that result on the wire, and the next statement would read it as its own.
+///
 /// # The `LOCAL INFILE` refusal
 ///
 /// The refusal writes the empty packet that terminates a transfer — so the
@@ -1719,6 +1723,16 @@ pub(crate) fn read_answer<S: Read + Write>(
                 &mut ParseBuf(&packet),
             )?
             .into_inner();
+            if ok
+                .status_flags()
+                .contains(StatusFlags::SERVER_MORE_RESULTS_EXISTS)
+            {
+                return Err(io::Error::new(
+                    io::ErrorKind::InvalidData,
+                    "the server has a result after the status of this statement, and a \
+                     statement can return only one result",
+                ));
+            }
             Ok(Answer::Done {
                 affected: ok.affected_rows(),
                 last_id: ok.last_insert_id(),
@@ -8619,6 +8633,55 @@ mod tests {
             State::Idle,
             "every answer was read, so the connection is at a boundary"
         );
+    }
+
+    /// A status that says another result follows ends no statement and no batch.
+    /// Taken as the end, it would leave that result on an idle connection, and
+    /// the next statement would read it as its own answer.
+    #[test]
+    fn a_status_with_a_result_after_it_poisons_the_connection() {
+        const MORE_RESULTS: u8 = 0x08;
+        let sent = || {
+            let mut flagged = ok_packet(1, 0);
+            flagged[3] |= MORE_RESULTS;
+            let mut out = packet(1, &flagged);
+            out.extend_from_slice(&packet(2, &ok_packet(7, 0)));
+            out
+        };
+        let peer = || {
+            Wire::new(Peer::new(move |asked: &[u8]| match asked.get(4) {
+                Some(0x16) => packet(1, &prepare_ok(5, 0, 0)),
+                Some(0x17) => sent(),
+                other => panic!("the driver sent command {other:?}"),
+            }))
+        };
+
+        let (mut wire, state) = (peer(), Cell::new(State::Idle));
+        let statement = start_statement(
+            &mut wire,
+            &state,
+            CLIENT_CAPABILITIES,
+            &mut sized_cache(2),
+            "DELETE FROM t",
+            &[],
+        )
+        .map(drop)
+        .expect_err("another result follows the status");
+        assert_eq!(statement.kind(), io::ErrorKind::InvalidData, "{statement}");
+        assert_eq!(state.get(), State::Poisoned);
+
+        let (mut wire, state) = (peer(), Cell::new(State::Idle));
+        let batch = execute_many(
+            &mut wire,
+            &state,
+            CLIENT_CAPABILITIES,
+            &mut sized_cache(2),
+            "DELETE FROM t",
+            &[&[]],
+        )
+        .expect_err("another result follows the status");
+        assert_eq!(batch.kind(), io::ErrorKind::InvalidData, "{batch}");
+        assert_eq!(state.get(), State::Poisoned);
     }
 
     /// `rule:core-classes/db-statement-members`'s batch is not a transaction,
