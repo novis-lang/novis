@@ -4,7 +4,7 @@ use nvs_spreadsheet::read::{ReadOptions, ReadRow, Reader, SheetKind, Source};
 
 /// The decompression bound each input is read under. It is far below the shipped one, so a small
 /// input can reach each part of it.
-const BOUND: Bound = Bound {
+pub(crate) const BOUND: Bound = Bound {
     bytes: 1 << 20,
     ratio: 100,
     streamed: 4 << 20,
@@ -23,7 +23,7 @@ const MOST_ROWS: u64 = 1_048_576;
 const MOST_COLUMNS: u64 = 16_384;
 
 /// The bytes of a file as the source a program lends the reader.
-struct File<'a>(&'a [u8]);
+pub(crate) struct File<'a>(pub(crate) &'a [u8]);
 
 impl Source for File<'_> {
     fn size(&self) -> Result<u64, Error> {

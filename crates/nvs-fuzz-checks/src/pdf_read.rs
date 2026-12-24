@@ -2,7 +2,7 @@ use nvs_pdf::read::{Bound, read, text};
 
 /// The decompression bound each input is read under. It is far below the shipped one, so a small
 /// input can reach both halves of it.
-const BOUND: Bound = Bound {
+pub(crate) const BOUND: Bound = Bound {
     max_bytes: 1 << 20,
     max_ratio: 100,
 };

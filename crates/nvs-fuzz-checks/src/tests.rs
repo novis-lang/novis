@@ -226,6 +226,99 @@ fn each_mail_seed_reaches_its_reader() {
     }
 }
 
+/// Each seed of the `spreadsheet` target opens under the check's bound, and a sheet of it
+/// gives a row. The seeds named after links, notes, names, pictures, tables or macros give
+/// each of them. A check over refused files proves nothing.
+#[test]
+#[cfg_attr(
+    miri,
+    ignore = "decompresses and parses every workbook seed, which Miri takes minutes for"
+)]
+fn each_workbook_seed_reaches_its_reader() {
+    use nvs_spreadsheet::read::{ReadOptions, Reader, SheetKind};
+
+    for path in seeds("spreadsheet") {
+        let name = path.file_name().unwrap().to_str().unwrap();
+        // Two workbooks of the extras alone. No sheet of theirs has a cell.
+        let no_rows = ["xlsb_external_link", "xlsb_links_notes_names_images_tables"];
+        let raw = std::fs::read(&path).unwrap();
+        let file = crate::spreadsheet::File(&raw);
+        let mut reader = Reader::open(&file, crate::spreadsheet::BOUND)
+            .unwrap_or_else(|why| panic!("{name} opens: {why:?}"));
+        let sheets = reader
+            .sheets(&file)
+            .unwrap_or_else(|why| panic!("{name} lists its sheets: {why:?}"));
+        let rows = sheets
+            .iter()
+            .filter(|sheet| sheet.kind != SheetKind::Chartsheet)
+            .any(|sheet| {
+                let options = ReadOptions {
+                    sheet: sheet.name.clone(),
+                    ..ReadOptions::default()
+                };
+                reader
+                    .rows(&file, &options, 12)
+                    .is_ok_and(|batch| !batch.rows.is_empty())
+            });
+        assert_eq!(rows, !no_rows.contains(&name), "{name} gives rows");
+        if name.contains("macros") {
+            assert!(!reader.macros(&file).unwrap().is_empty(), "{name}'s macros");
+        }
+        if name.contains("names") && !name.contains("namespaces") {
+            assert!(!reader.names(&file).unwrap().is_empty(), "{name}'s names");
+        }
+        let any = |count: &dyn Fn(&str) -> usize| sheets.iter().any(|sheet| count(&sheet.name) > 0);
+        if name.contains("links") {
+            let links = |sheet: &str| reader.links(&file, sheet).unwrap().len();
+            assert!(any(&links), "{name}'s links");
+        }
+        if name.contains("notes") {
+            let notes = |sheet: &str| reader.notes(&file, sheet).unwrap().len();
+            assert!(any(&notes), "{name}'s notes");
+        }
+        if name.contains("images") {
+            let images = |sheet: &str| reader.images(&file, sheet).unwrap().len();
+            assert!(any(&images), "{name}'s pictures");
+        }
+        if name.contains("tables") {
+            let tables = |sheet: &str| reader.tables(&file, sheet).unwrap().len();
+            assert!(any(&tables), "{name}'s tables");
+        }
+    }
+}
+
+/// Each named seed of the `pdf_read` target gives its pages, its files and the text of its first
+/// page under the check's bound.
+#[test]
+#[cfg_attr(
+    miri,
+    ignore = "decompresses and parses every PDF seed, which Miri takes minutes for"
+)]
+fn each_pdf_seed_reaches_its_reader() {
+    use nvs_pdf::read::{read, text};
+
+    for (name, pages, files, first) in [
+        ("text", 1, 0, "Shop invoice\nTotal: 42"),
+        ("to_unicode", 1, 0, "Shopabc"),
+        ("attachments", 1, 2, ""),
+        ("form", 1, 0, "Letterhead\nLetterhead"),
+        ("filters", 1, 0, "Hex\nRow\nRun"),
+        ("object_stream", 1, 0, "Shop invoice\nTotal: 42"),
+        ("shared_tree", 1, 1, ""),
+        ("rendered_invoice", 1, 1, "Invoice"),
+        ("rendered_letterhead", 2, 0, "Shop letterhead\nOne"),
+    ] {
+        let path = nvs_repo::path(&format!("fuzz/seeds/pdf_read/{name}"));
+        let raw = std::fs::read(&path)
+            .unwrap_or_else(|why| panic!("{} is readable: {why}", path.display()));
+        let bound = crate::pdf_read::BOUND;
+        let (file, info) = read(raw, bound).unwrap_or_else(|why| panic!("{name} opens: {why:?}"));
+        assert_eq!(info.page_count, pages, "{name}'s pages");
+        assert_eq!(info.attachments.len(), files, "{name}'s files");
+        assert_eq!(text(&file, &[1], bound).unwrap(), [first], "{name}'s text");
+    }
+}
+
 /// Every saved input of the `compile` target. They stay out of [`TARGETS`],
 /// because each runs the whole compiler and the matrix below is this
 /// target's other half.
