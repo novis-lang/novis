@@ -14,8 +14,7 @@ repository.workspace = true
 # not run rustdoc over it. A crate that gains one deletes this table.
 doctest = false
 
-# The crates whose readers the checks call, and nothing else: every one is
-# a crate of this workspace, so this crate adds no package to the lock file.
+# The crates whose readers the checks call, and nothing else.
 [dependencies]
 # The `compile` check runs the whole compiler, and code generation writes an
 # object file, so nothing it builds is mapped or run. The `in_place` check
@@ -39,6 +38,11 @@ nvs-ldap.workspace = true
 # The `ssh_packet` and `sftp_message` checks read the SSH transport and the
 # SFTP session.
 nvs-ssh.workspace = true
+# The `spreadsheet` and `pdf_read` checks read a workbook and a PDF through the
+# built-in components' own crates, built for the host. Their packages are in the
+# lock file for this crate alone, and none of them reaches the `nvs` binary.
+nvs-spreadsheet.workspace = true
+nvs-pdf.workspace = true
 nvs-stdlib.workspace = true
 nvs-syntax.workspace = true
 # The `request_head` check's oracle: the head reader `hyper` uses.

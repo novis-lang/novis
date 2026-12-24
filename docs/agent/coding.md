@@ -37,6 +37,11 @@ How a test is written is [testing.md](testing.md) § *A test holds on every CI r
 - **A new check that refuses a setup is tried against every setup that runs it**: the dev checkout,
   CI's runners, a container, a read-only mount. Name them in the commit. The ownership check refused
   every test tree on CI's Windows runner, whose drive grants `BUILTIN\Users` the right to create files.
+- **A new parser of outside bytes owes a fuzz target and a row in the table of
+  `rule:testing/a-fuzz-search-gates-nothing`, in the same goal.** Outside bytes come from a client, an
+  upload, a remote server or another party's file. The target's check says what an attacker could use.
+  A walk over nodes that name each other visits each node once. A depth bound alone does not limit it:
+  PDF nodes that each list the next one twice double the work at every level, up to 2^32 steps.
 - **A change to paths, permissions, sockets, processes or signals runs its tests on Linux before its
   commit:** `bun nv linux-test --test <name> <filter>`, minutes once its build is warm. macOS has no
   local run, so a macOS difference is CI's.

@@ -60,8 +60,11 @@ owner, each once. A collection may free only what no variable reaches. `NvsObj::
 entries, so the target makes objects by class name and copies them with a graph copy.
 
 **Every parser of outside bytes has a row here.** A new parser gets its row and its target in the same goal.
-`tools/nv/test/fuzz-targets.test.ts` fails on a row whose file or target does not exist. `none` is a parser
-that no target reads yet.
+`tools/nv/test/fuzz-targets.test.ts` fails on a row whose file or target does not exist.
+
+**The image decoders have no row.** They are crates that are fuzzed upstream, and they run in the image
+component's sandbox under the request's limits. The spreadsheet and the PDF reader run in a sandbox too. They
+have a target because the spreadsheet reader is ours, and the PDF reader reads through a patched crate.
 
 | What it reads | Where | Target |
 |---|---|---|
@@ -110,6 +113,9 @@ that no target reads yet.
 | a PostgreSQL server's reply | `crates/nvs-db/src/pg.rs` | `postgres` |
 | a MySQL server's reply | `crates/nvs-db/src/mysql.rs` | `mysql` |
 | an SQL Server's reply | `crates/nvs-db/src/tds/framing.rs` | `tds` |
+| an xlsx, xlsm, xlsb or ods file | `extensions/spreadsheet/src/read/mod.rs` | `spreadsheet` |
+| an xls file | `extensions/spreadsheet/src/read/xls.rs` | `spreadsheet` |
+| an existing PDF | `extensions/pdf/src/read.rs` | `pdf_read` |
 
 **The `nvs` binary's own parsers take changed bytes in `cargo test`.** `nvs-cli` has no library, so no
 target can import it. A test gives each parser some thousand copies of a valid file, and each copy has a

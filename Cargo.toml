@@ -91,6 +91,10 @@ nvs-fuzz-checks = { path = "crates/nvs-fuzz-checks", version = "0.0.9" }
 # `image_guest` test and bench hold the guest against. It is outside the workspace (`exclude`
 # above) and keeps its own version, which `bun nv release` leaves alone; `cargo deny` needs it named.
 nvs-image = { path = "extensions/image", version = "0.1.0" }
+# Dev-only: the PDF and the spreadsheet component's cores built for the host, whose readers
+# `nvs-fuzz-checks` checks over random input. Outside the workspace as `nvs-image` is.
+nvs-pdf = { path = "extensions/pdf", version = "0.1.0" }
+nvs-spreadsheet = { path = "extensions/spreadsheet", version = "0.1.0" }
 # Dev-only: reads a QR code the image component drew back to its data, in `nvs-ext`'s
 # `image_analysis` test. Its `image` feature is off: the test hands it grey pixels.
 rqrr = { version = "0.11", default-features = false }
@@ -1551,3 +1555,6 @@ crossbeam-channel = { path = "vendor/crossbeam-channel" }
 # at the next (`rule:programs/memory-comes-back-to-its-baseline`). The version
 # stays 0.9.12, and upgrading means carrying the patch onto the new release.
 parking_lot_core = { path = "vendor/parking_lot_core" }
+# The published 0.7.2 with the patches `extensions/pdf/Cargo.toml` names, for `nvs-pdf`, which the
+# fuzz checks build for the host. The 0.9 row above is another version and stays upstream's.
+hayro-syntax = { path = "vendor/hayro-syntax" }
