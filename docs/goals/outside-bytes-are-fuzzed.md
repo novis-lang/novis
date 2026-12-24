@@ -179,13 +179,13 @@ once they all end.
 
 ### 5. replies of directory and database servers are fuzzed
 
-- [ ] `crates/nvs-ldap/src/proto.rs:1356`, `crates/nvs-ldap/src/ber.rs:154` and `crates/nvs-ldap/src/dn.rs:200`: the
+- [x] `crates/nvs-ldap/src/proto.rs:1356`, `crates/nvs-ldap/src/ber.rs:154` and `crates/nvs-ldap/src/dn.rs:200`: the
   target `ldap`. `nvs-ldap` becomes a dependency of `nvs-fuzz-checks`.
-- [ ] `crates/nvs-db/src/pg.rs:684`: the target `postgres`.
-- [ ] `crates/nvs-db/src/mysql.rs:959` and `:3668`: the target `mysql`.
-- [ ] `crates/nvs-db/src/tds/framing.rs:293` and `crates/nvs-db/src/tds/rows.rs:941`: the target `tds`.
+- [x] `crates/nvs-db/src/pg.rs:684`: the target `postgres`.
+- [x] `crates/nvs-db/src/mysql.rs:959` and `:3668`: the target `mysql`.
+- [x] `crates/nvs-db/src/tds/framing.rs:293` and `crates/nvs-db/src/tds/rows.rs:941`: the target `tds`.
 - [ ] The search of every target of stages 1 to 5 has ended, and each failure is fixed.
-- [ ] `tools/nv/test/fuzz-targets.test.ts:61`: the test takes `none` as a target no longer, and the rule's table has
+- [x] `tools/nv/test/fuzz-targets.test.ts:61`: the test takes `none` as a target no longer, and the rule's table has
   no such row.
 
 ### 6. packages, the registry's files and stored records take changed bytes without harm
@@ -222,18 +222,20 @@ once they all end.
 
 ### State
 
-Stages 1 to 4 have every item done. `html`, `csv`, `texts`, `zip_read`, `mail_parse`, `redis` and `jwt` were
-searched for 60 seconds each, and nothing was found. **No search has run on stage 4's new targets**: `reply_body`,
-`event_stream`, `mail_replies`, `imap` and the client half of `socket_handshake`. Only their seeds ran. The code and
-the faults it fixes are 0a3301962c. The IMAP fault is a hole, with a CVSS vector in `changes.json`.
+Stages 1 to 4 are done. The first search of `reply_body`, `event_stream`, `mail_replies`, `imap` and
+`socket_handshake` ran for 60 seconds each and found nothing. Stage 5's targets `ldap`, `postgres`, `mysql` and `tds`
+exist with their doors and seeds. **No search has run on these four**: only their seeds ran, on Windows without the
+sanitizer. The faults their code had were found by reading, and each is fixed.
 
-Every seed passes and clippy is clean. The other tests of `transport.rs`, `socket.rs`, `smtp.rs`, `oauth.rs`,
-`redis.rs`, `zip.rs`, `outlook.rs`, `csv.rs`, `cldr.rs`, `time.rs`, of Markdown and of the PDF component did not run
-after their changes. No test is expected to be red.
+Clippy is clean, the replay of every seed passes, and so do the 16 unit tests written for the fixes. The other tests of
+`nvs-db` and `nvs-ldap` did not run after the changes, and neither did those the previous handoffs owe:
+`transport.rs`, `socket.rs`, `smtp.rs`, `oauth.rs`, `redis.rs`, `zip.rs`, `outlook.rs`, `csv.rs`, `cldr.rs`, `time.rs`,
+Markdown and the PDF component. No test is expected to be red.
 
 A sync of changed code rebuilds for about 9 minutes, so land every edit before it and name all targets in one call.
-Owed to stage 5: two searches of 30 minutes per target. Owed to stage 8: the newcomer review of the `changes.json`
-entries and of the `about.md` of `Core\Jwt::verifyIssued` and `Core\Zip::entries`, and new perf figures where
+Owed to stage 5: two searches of 30 minutes per target of stages 1 to 5. Owed to stage 8: the newcomer review of the
+`changes.json` entries and of the `about.md` of `Core\Jwt::verifyIssued` and `Core\Zip::entries`, the pages of
+`Core\Db` and `Core\Ldap` that `bun nv site --check stale` names, and new perf figures where
 `bun nv proofs --owed` names them.
 
 The macOS nightly 51558259401 is red until the next push: its fix b22e87896e is not pushed. The survey did not read the
@@ -243,19 +245,21 @@ sessions and queues, and `crates/nvs-stdlib/src/validate.rs`, so the nearest sta
 ### Next
 
 - [ ] `fuzz/Cargo.toml:34`: from the start of the session, in the background, run
-  `bun nv fuzz reply_body event_stream mail_replies imap socket_handshake --seconds 60`. Edit no source it needs until
-  it has synced. Fix each saved input.
-- [ ] Stage 5: `crates/nvs-ldap/src/proto.rs:1356`: the target `ldap`. The session writes the doors and the shared lists
-  of all four targets first, then one writing subagent per parser. The lists are `fuzz/Cargo.toml`, `lib.rs`, the count
-  in `tests.rs:10` and the table of `rule:testing/a-fuzz-search-gates-nothing`.
-- [ ] Stage 5: `crates/nvs-db/src/pg.rs:684`: the doors of `postgres`, `mysql` and `tds` go into a new
-  `crates/nvs-db/src/fuzz.rs`. `Peer` (`crates/nvs-stdlib/src/fuzz/peer.rs:12`) is a connection from bytes to copy, and
-  `Session<S = Wire>` (`crates/nvs-stdlib/src/imap/session.rs:160`) shows how a door reads through a private session.
+  `bun nv fuzz ldap postgres mysql tds --seconds 60`. Edit no source it needs until it has synced. Fix each saved input.
 - [ ] The searches of 30 minutes (`fuzz/Cargo.toml:34`): `bun nv fuzz <target>... --seconds 1800`, in the background while
-  the next stage is written.
+  stage 6 is written. They end stage 5.
+- [ ] Stage 6: `crates/nvs-cli/src/package/fetch.rs:507`, `crates/nvs-cli/src/package/note.rs:521` and
+  `crates/nvs-cli/src/package/index.rs:359`: the tests of changed bytes that the check `changed-bytes` names. They share
+  no file with the searches' targets, so a search and this work run side by side.
 
 ### Backlog
 
+- `drain_result` (`crates/nvs-db/src/mysql.rs`) and `read_message` (`crates/nvs-db/src/tds/wire.rs`) end an endless
+  result or endless empty packets only at the statement's deadline. Read in the code, not run.
+- `next_message` (`crates/nvs-ldap/src/conn.rs`) keeps the inbox's capacity after a large message, perhaps also while
+  the connection is pooled. `Rdn::same` (`crates/nvs-ldap/src/dn.rs`) is quadratic in the pairs of one level. Read in
+  the code, not run.
+- No test holds the cost of the LDAP schema reader or of the merge of ranged attributes, which both were quadratic.
 - A server that ends its connection without a close frame, also inside a frame, gives `null` from `receive()`, like a
   normal end (`heard`, `crates/nvs-stdlib/src/http/socket.rs`). Read in the code, not run.
 - A reply with a `Content-Length` whose connection closes early ends as a normal body in `Framed`
