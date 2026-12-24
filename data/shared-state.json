@@ -1601,9 +1601,9 @@
     {
       "file": "crates/nvs-stdlib/src/cli.rs",
       "name": "REGIONS",
-      "has": "Stack of open live terminal regions, shared by every task on this core; a handle is a stack depth.",
+      "has": "The open live terminal regions of this core, each with the key of its request tree; a handle is a depth among the regions of its own tree.",
       "life": "request",
-      "reset": "Open::drop (crates/nvs-stdlib/src/cli.rs) truncates to its own depth when showLive ends by any path; not saved across a park."
+      "reset": "Open::drop (crates/nvs-stdlib/src/cli.rs) closes its own region and the ones inside it of the same tree, on every path. It stays while the body waits, and no other tree reads it."
     },
     {
       "file": "crates/nvs-stdlib/src/csv.rs",

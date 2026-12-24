@@ -787,7 +787,7 @@ const LIVE_DOC: MethodDoc = MethodDoc {
 /// `Core\Cli\Live`'s fully-qualified name — see [`STREAM_NAME`].
 pub(crate) const LIVE_NAME: &str = r"Core\Cli\Live";
 
-/// [`LIVE`]'s one slot, by index: which region on this core's stack the handle
+/// [`LIVE`]'s one slot, by index: which region on its request's stack the handle
 /// names. See [`REGIONS`].
 const LIVE_DEPTH: usize = 0;
 
@@ -3144,18 +3144,18 @@ nvs_runtime::nvs_helper! {
 // ------------------------------------------------------------- the live region
 
 thread_local! {
-    /// The live regions open on this core, innermost last.
+    /// The live regions open on this core, each with the [`nvs_runtime::Ctx::tree_key`] of the
+    /// request tree that opened it, innermost last.
     ///
-    /// A stack rather than one region, because `rule:tooling/in-place-output-is-a-scoped-live-region`'s shape is a scoped
-    /// callable and calls nest — and a stack is what makes a
-    /// [`Core\Cli\Live`](LIVE) handle a plain `int`: the handle names a depth,
-    /// so a handle that outlived its region names a depth that is no longer
-    /// there instead of a pointer that is no longer valid.
+    /// The regions of one tree are its stack, because
+    /// `rule:tooling/in-place-output-is-a-scoped-live-region`'s shape is a scoped
+    /// callable and calls nest. A [`Core\Cli\Live`](LIVE) handle is a depth in that stack, so a
+    /// handle that outlived its region names a depth that is no longer there instead of a pointer
+    /// that is no longer valid.
     ///
-    /// Per core and never shared: `rule:tooling/the-tty-belongs-to-the-main-task` gives the terminal to the main task of a
-    /// CLI program, so a second core with a region open is a program that has
-    /// already broken that rule.
-    static REGIONS: std::cell::RefCell<Vec<nvs_runtime::terminal::Region>> =
+    /// The body of a region may wait, and another request then runs on this core. The key keeps
+    /// the two apart: no request closes, paints or covers a region of another one.
+    static REGIONS: std::cell::RefCell<Vec<(usize, nvs_runtime::terminal::Region)>> =
         const { std::cell::RefCell::new(Vec::new()) };
 }
 
@@ -3169,30 +3169,40 @@ thread_local! {
 /// [`nvs_runtime::terminal::Region`] both — this one ends the *scope*, that one
 /// puts the *terminal* back.
 ///
-/// It truncates rather than pops: an inner region whose own guard was somehow
+/// It closes every region of its tree from its own depth up: an inner region whose own guard was somehow
 /// skipped is closed by the outer one, so the stack can never keep a region
 /// nobody can reach.
 struct Open {
-    /// The stack depth this guard restores the stack to.
+    /// The request tree the region belongs to.
+    tree: usize,
+    /// The depth of the tree's own stack this guard restores it to.
     depth: usize,
 }
 
 impl Open {
-    /// Opens a region and answers the guard that closes it.
-    fn region() -> Self {
+    /// Opens a region of `tree` and answers the guard that closes it.
+    fn region(tree: usize) -> Self {
         REGIONS.with(|regions| {
             let mut regions = regions.borrow_mut();
-            regions.push(nvs_runtime::terminal::Region::open());
-            Self {
-                depth: regions.len() - 1,
-            }
+            let depth = regions.iter().filter(|(of, _)| *of == tree).count();
+            regions.push((tree, nvs_runtime::terminal::Region::open()));
+            Self { tree, depth }
         })
     }
 }
 
 impl Drop for Open {
     fn drop(&mut self) {
-        REGIONS.with(|regions| regions.borrow_mut().truncate(self.depth));
+        REGIONS.with(|regions| {
+            let mut own = 0;
+            regions.borrow_mut().retain(|(of, _)| {
+                if *of != self.tree {
+                    return true;
+                }
+                own += 1;
+                own <= self.depth
+            });
+        });
     }
 }
 
@@ -3212,7 +3222,7 @@ nvs_runtime::nvs_helper! {
     /// piped run must do it. What throws is *claiming* the terminal, and an
     /// inert region claims nothing.
     fn nvs_core_cli_show_live(ctx, args: [1]) {
-        let open = Open::region();
+        let open = Open::region(ctx.tree_key());
         #[expect(
             unsafe_code,
             reason = "`build` answers a fresh reference, and `call_callable` takes its \
@@ -3247,7 +3257,7 @@ nvs_runtime::nvs_helper! {
     /// outer handle painted while an inner region is open. Painting the second
     /// would interleave two regions' rows on one cursor, which is the state
     /// `rule:tooling/in-place-output-is-a-scoped-live-region` exists to make unreachable.
-    fn nvs_core_cli_live_set(_ctx, args: [2]) {
+    fn nvs_core_cli_live_set(ctx, args: [2]) {
         let receiver = crate::instance::receiver(args[0], &LIVE, "set")?;
         let depth = crate::instance::slot(receiver, LIVE_DEPTH)
             .as_int()
@@ -3278,7 +3288,7 @@ nvs_runtime::nvs_helper! {
             frame.push(text.to_owned());
         }
 
-        if !innermost(depth) {
+        if !innermost(ctx.tree_key(), depth) {
             // A literal rather than a `format!` over the name constants,
             // because `conformance_coverage`'s error-path gate finds a site by
             // the stem *before* its first hole — a message that opens with one
@@ -3291,25 +3301,29 @@ nvs_runtime::nvs_helper! {
                  made it, and only the innermost open region paints",
             ));
         }
-        paint(depth, frame);
+        paint(ctx.tree_key(), depth, frame);
         Ok(Value::null())
     }
 }
 
-/// Whether the region at `depth` is the one holding the terminal.
+/// Whether the region at `depth` is the innermost one `tree` has open.
 ///
 /// Two handles ask this and both refuse in their own words: only one region
 /// owns the cursor, so painting an outer one — or one whose `Core\Cli::showLive`
 /// call has returned — would interleave two regions' rows on one cursor.
-fn innermost(depth: usize) -> bool {
-    REGIONS.with(|regions| depth + 1 == regions.borrow().len())
+fn innermost(tree: usize, depth: usize) -> bool {
+    REGIONS.with(|regions| {
+        let regions = regions.borrow();
+        depth + 1 == regions.iter().filter(|(of, _)| *of == tree).count()
+    })
 }
 
-/// Hands `frame` to the region at `depth`, which [`innermost`] has just said is
+/// Hands `frame` to the region of `tree` at `depth`, which [`innermost`] has just said is
 /// there.
-fn paint(depth: usize, frame: Vec<String>) {
+fn paint(tree: usize, depth: usize, frame: Vec<String>) {
     REGIONS.with(|regions| {
-        if let Some(region) = regions.borrow_mut().get_mut(depth) {
+        let mut regions = regions.borrow_mut();
+        if let Some((_, region)) = regions.iter_mut().filter(|(of, _)| *of == tree).nth(depth) {
             region.set(frame);
         }
     });
@@ -3367,7 +3381,7 @@ nvs_runtime::nvs_helper! {
             ))
         })?;
 
-        let open = Open::region();
+        let open = Open::region(ctx.tree_key());
         #[expect(
             unsafe_code,
             reason = "`build` answers a fresh reference, and `call_callable` takes its \
@@ -3387,7 +3401,7 @@ nvs_runtime::nvs_helper! {
         };
         // The empty bar is drawn before the body runs, so a program that takes
         // a second to reach its first `advance` is on screen for it.
-        paint(open.depth, vec![bar(0, total, "")]);
+        paint(open.tree, open.depth, vec![bar(0, total, "")]);
         let outcome = nvs_runtime::call_callable(ctx, args[1], &[handle.get()]);
         drop(handle);
         drop(open);
@@ -3404,7 +3418,7 @@ nvs_runtime::nvs_helper! {
     /// A thrown `LogicError` for a handle that is not the region holding the
     /// terminal, which is [`nvs_core_cli_live_set`]'s refusal for its reason —
     /// the two are one rule and each says it in its own member's words.
-    fn nvs_core_cli_progress_advance(_ctx, args: [3]) {
+    fn nvs_core_cli_progress_advance(ctx, args: [3]) {
         let receiver = crate::instance::receiver(args[0], &PROGRESS, "advance")?;
         // Unreachable from source: every slot here is one this module wrote
         // when it built the handle, and `by` is `uint` in `ADVANCE_OPTIONS`.
@@ -3441,7 +3455,7 @@ nvs_runtime::nvs_helper! {
                 .to_owned(),
         };
 
-        if !innermost(depth) {
+        if !innermost(ctx.tree_key(), depth) {
             // A literal for [`nvs_core_cli_live_set`]'s reason.
             return Err(Fault::thrown_as(
                 nvs_runtime::ThrownClass::Logic,
@@ -3450,7 +3464,7 @@ nvs_runtime::nvs_helper! {
                  call that made it, and only the innermost open region paints",
             ));
         }
-        paint(depth, vec![bar(done, total, &label)]);
+        paint(ctx.tree_key(), depth, vec![bar(done, total, &label)]);
         Ok(Value::null())
     }
 }
@@ -3905,6 +3919,25 @@ mod tests {
         drop(question);
     }
 
+    /// Two requests of one core that wait inside a region each: neither covers the region of the
+    /// other, and the one that ends first closes only its own.
+    // covers: Core\Cli::showLive
+    // covers: Core\Cli::showProgress
+    #[test]
+    fn a_live_region_of_one_request_leaves_another_requests_region_open() {
+        let (first, second) = (nvs_runtime::Ctx::buffered(), nvs_runtime::Ctx::buffered());
+        let ended_first = Open::region(first.tree_key());
+        let other = Open::region(second.tree_key());
+        assert!(innermost(ended_first.tree, ended_first.depth));
+        assert!(innermost(other.tree, other.depth));
+
+        drop(ended_first);
+        assert!(!innermost(first.tree_key(), 0));
+        assert!(innermost(other.tree, other.depth));
+        drop(other);
+        assert!(REGIONS.with(|regions| regions.borrow().is_empty()));
+    }
+
     /// `rule:tooling/the-terminal-is-restored-on-every-exit-path` over the
     /// structure that discharges it. A region's end is [`Open`]'s `Drop` rather
     /// than a statement after the call, so the paths that never reach a
@@ -3927,18 +3960,18 @@ mod tests {
         );
 
         {
-            let outer = Open::region();
+            let outer = Open::region(0);
             assert_eq!(depth_now(), 1);
             assert!(
-                innermost(outer.depth),
+                innermost(outer.tree, outer.depth),
                 "the one open region is not the one allowed to paint"
             );
 
-            let inner = Open::region();
+            let inner = Open::region(0);
             assert_eq!(depth_now(), 2);
-            assert!(innermost(inner.depth));
+            assert!(innermost(inner.tree, inner.depth));
             assert!(
-                !innermost(outer.depth),
+                !innermost(outer.tree, outer.depth),
                 "the outer handle paints while an inner region is open, which is \
                  two regions' rows interleaved on one cursor"
             );
@@ -3965,7 +3998,8 @@ mod tests {
     // covers: Core\Cli::showProgress
     #[test]
     fn a_progress_bar_saturates_and_keeps_the_caption_nobody_replaced() {
-        let open = Open::region();
+        let mut ctx = nvs_runtime::Ctx::buffered();
+        let open = Open::region(ctx.tree_key());
         let handle = owned(crate::instance::build(
             &PROGRESS,
             [
@@ -3977,7 +4011,6 @@ mod tests {
         ));
         let receiver = crate::instance::receiver(handle.get(), &PROGRESS, "advance")
             .expect("a handle this built");
-        let mut ctx = nvs_runtime::Ctx::buffered();
         let counted = |receiver| crate::instance::slot(receiver, PROGRESS_DONE).as_uint();
         let said = |receiver| {
             crate::instance::slot(receiver, PROGRESS_LABEL)
@@ -4046,9 +4079,10 @@ mod tests {
         }
 
         let screen = Arc::new(Mutex::new(Vec::new()));
-        let open = Open::region();
+        let mut ctx = nvs_runtime::Ctx::buffered();
+        let open = Open::region(ctx.tree_key());
         REGIONS.with(|regions| {
-            regions.borrow_mut()[open.depth] =
+            regions.borrow_mut()[open.depth].1 =
                 nvs_runtime::terminal::Region::painting_on(Box::new(Screen(Arc::clone(&screen))));
         });
         let handle = owned(crate::instance::build(
@@ -4060,7 +4094,6 @@ mod tests {
                 Value::text(""),
             ],
         ));
-        let mut ctx = nvs_runtime::Ctx::buffered();
 
         // One unit of four. This frame lands at once, and every frame after it
         // is coalesced into the last — which is why the clamp is asserted from
@@ -4586,7 +4619,7 @@ mod tests {
         let told = std::panic::take_hook();
         std::panic::set_hook(Box::new(|_| {}));
         let fell = std::panic::catch_unwind(|| {
-            let open = Open::region();
+            let open = Open::region(0);
             assert_eq!(
                 REGIONS.with(|regions| regions.borrow().len()),
                 open.depth + 1
@@ -5870,9 +5903,9 @@ mod tests {
         let wide = "w".repeat(width + 40);
         let screen = Arc::new(Mutex::new(Vec::new()));
 
-        let open = Open::region();
+        let open = Open::region(ctx.tree_key());
         REGIONS.with(|regions| {
-            regions.borrow_mut()[open.depth] =
+            regions.borrow_mut()[open.depth].1 =
                 nvs_runtime::terminal::Region::painting_on(Box::new(Screen(Arc::clone(&screen))));
         });
         let handle = owned(crate::instance::build(
@@ -5899,7 +5932,7 @@ mod tests {
 
         // An inner region owns the cursor from here, so the outer handle paints
         // nothing at all.
-        let inner = Open::region();
+        let inner = Open::region(ctx.tree_key());
         nvs_runtime::call(
             nvs_core_cli_live_set::HELPER,
             &mut ctx,

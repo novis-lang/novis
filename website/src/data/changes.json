@@ -308,6 +308,18 @@
         "Core\\RateLimit::consume"
       ],
       "text": "Requests that use the server in `[cache.shared]` at the same time no longer affect each other. Before, a request could fail while another one waited for that server, or receive the data of a canceled request. During a reload of the configuration, a request could also use the server of the other configuration."
+    },
+    {
+      "kind": "fixed",
+      "security": true,
+      "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:N/VI:N/VA:L/SC:N/SI:N/SA:N",
+      "features": [
+        "Core\\Cli::showLive",
+        "Core\\Cli::showProgress",
+        "Core\\Cli\\Live::set",
+        "Core\\Cli\\Progress::advance"
+      ],
+      "text": "Two requests can now use `Core\\Cli::showLive` or `Core\\Cli::showProgress` at the same time. Before, an update in one request could throw a `LogicError` because of the other request."
     }
   ],
   "unseen": {
