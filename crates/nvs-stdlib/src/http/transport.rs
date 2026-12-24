@@ -2409,7 +2409,10 @@ fn tunnel_head(stream: &mut NvsTcp) -> Result<Vec<u8>, String> {
 /// reloads has said that nothing the old value made is to carry a request. A
 /// call that leaves directly — no block, or a `bypass` entry naming this host —
 /// writes the empty field, so the two are two keys rather than one key that is a
-/// prefix of the other.
+/// prefix of the other. The credential the tunnel was opened with is a field of
+/// its own, because a reload can change it and leave `url` as it is. It is the
+/// digest and never the text, so no key contains a password. It costs one hash
+/// per call through a proxy with a credential, and nothing on any other call.
 ///
 /// **And so is the process's client** ([`nvs_host::tls::generation`]): a
 /// reload that replaced `[tls.client]` has said which anchors the next
@@ -2432,12 +2435,16 @@ fn pool_key(
 ) -> String {
     let scheme = if parts.tls { "https" } else { "http" };
     format!(
-        "{scheme}|{host}|{socket}|{identity}|{policy}|{proxy}|{client}",
+        "{scheme}|{host}|{socket}|{identity}|{policy}|{proxy}|{credential}|{client}",
         host = parts.host,
         socket = reached_at(parts, at),
         identity = identity.unwrap_or_default(),
         policy = policy_key(policy),
         proxy = through.map_or("", |proxy| proxy.url.as_str()),
+        credential = through
+            .and_then(|proxy| proxy.authorization.as_deref())
+            .map(|credential| super::fingerprint_of(credential.as_bytes()))
+            .unwrap_or_default(),
         client = nvs_host::tls::generation()
     )
 }
@@ -6749,6 +6756,46 @@ pub(crate) mod tests {
         assert!(
             super::pool::take(&relaxed, Instant::now()).is_some(),
             "the relaxed connection was still in the store, so nothing strict drew it"
+        );
+    }
+
+    /// A call never draws a tunnel that another proxy credential opened: a
+    /// reload can change the credential and leave the proxy's `url` as it is.
+    /// The connection is still in the store afterwards, so it was never drawn,
+    /// and its key does not contain the credential.
+    #[test]
+    fn a_tunnel_of_another_proxy_credential_is_never_drawn_from_the_pool() {
+        let (at, _served) = origin(vec!["HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\nok"]);
+        let (proxying, _, asked) = proxy(1, None);
+        let with = |credential: &str| {
+            let mut through = through(proxying);
+            through.authorization = Some(credential.to_owned());
+            through
+        };
+        let mut asking = call(at, "test");
+        asking.proxy = Some(with("Basic bmV3"));
+
+        let parts = super::parts(&asking.url, "test").expect("the URL this case wrote");
+        let old = super::pool_key(
+            &parts,
+            Some(SocketAddr::new(at.ip(), parts.port)),
+            None,
+            &CallPolicy::default(),
+            Some(&with("Basic b2xk")),
+        );
+        assert!(!old.contains("b2xk"), "a key has no credential: {old}");
+        super::pool::release(old.clone(), Box::new(Retired), asking.pool, Instant::now());
+
+        let reply = send(&asking, &mut never).expect("the answer from behind a new tunnel");
+        assert_eq!(reply.status, 200);
+        assert_eq!(
+            asked.join().expect("the proxy thread").len(),
+            1,
+            "the call opened a tunnel of its own"
+        );
+        assert!(
+            super::pool::take(&old, Instant::now()).is_some(),
+            "the old credential's tunnel was still in the store"
         );
     }
 

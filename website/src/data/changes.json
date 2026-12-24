@@ -356,6 +356,15 @@
         "Core\\Db::connect"
       ],
       "text": "With PostgreSQL, the SQL statements `DEALLOCATE` and `PREPARE` in one request no longer change the queries of a later request. Before, a later query on the same connection could throw an error or run the SQL of the earlier request."
+    },
+    {
+      "kind": "fixed",
+      "security": true,
+      "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:N/VI:N/VA:N/SC:N/SI:L/SA:N",
+      "features": [
+        "directive:http.client.proxy"
+      ],
+      "text": "After a reload changes the proxy user or password, requests open new connections to the proxy. Before, a request could use an open connection that logged in with the old values."
     }
   ],
   "unseen": {
