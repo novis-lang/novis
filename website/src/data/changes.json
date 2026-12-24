@@ -395,6 +395,13 @@
         "Core\\Log::write"
       ],
       "text": "With `[debug] store = true`, the debug data of a request now contains every log record of that request. Before, a record was missing when another request wrote the same record less than one second earlier. The log itself still has one line for such repeated records."
+    },
+    {
+      "kind": "fixed",
+      "features": [
+        "lang:errors/an-uncaught-throw"
+      ],
+      "text": "When no `catch` handles an error in a request to `nvs serve`, the log now contains its class, its message and its stack trace. Before, a server without a `[log] handler` wrote only the line of the request with the status `500`."
     }
   ],
   "unseen": {

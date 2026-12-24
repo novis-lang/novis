@@ -15,7 +15,10 @@ and its fields unescaped. So `Core\Out::capture` never captures a record either
 (`crates/nvs-cli/tests/serve_isolation.rs`'s
 `a_record_written_with_no_log_target_stays_out_of_the_response_body`).
 
-It fires when `[log] handler` is unset or `rule:errors/handler-script` failed for any reason. **If
+It fires when `[log] handler` is unset or `rule:errors/handler-script` failed for any reason, at the root
+of a CLI program and of a served request. A `spawn script` child and a request a test makes write no
+floor record, because the parent program gets the failure as a value
+(`rule:security/isolate-shares-nothing`). **If
 even this write fails — a full disk, a broken pipe — the failure is swallowed**, and the request
 tears down normally regardless. That is deliberately boring: an undefined "what then" at the true
 floor is worse than a defined "give up".

@@ -1506,13 +1506,13 @@ fn finish(isolate_ctx: &mut Ctx, answer: Value, receiving: Option<&ErrorClass>) 
         // byte the child wrote. Server work does not join it
         // (`crate::ladder`'s *Server work does not wait for its handler*).
         //
-        // **Tier 4 is deliberately not reached from here.** `rule:security/isolate-shares-nothing`'s
-        // failure-is-a-value already carries this throw back to the parent,
-        // which is a reporter the CLI's own root task does not have, so a line
-        // on `stderr` beside it would be a second report of one failure rather
-        // than the floor beneath a missing one. What the operator asked for is
-        // the handler; what the parent asked for is the value; neither is the
-        // floor.
+        // **Tier 4 is the floor of a served request alone.** The parent of a
+        // `spawn script` child gets this throw as a value
+        // (`rule:security/isolate-shares-nothing`), so a line beside it would
+        // report one failure twice. The same holds for a request a test makes:
+        // `Core\Test\Response::error` is its value. A served request has no
+        // parent program, so with no handler that reported it, the floor
+        // writes the record (`rule:errors/escalation-ladder`).
         // `rule:errors/on-uncaught-throw`'s tier 2, at the *isolate* root that section names
         // beside the request one: this child's own registration, fired before
         // the tier below it and before the buffer is taken, so its output
@@ -1522,7 +1522,10 @@ fn finish(isolate_ctx: &mut Ctx, answer: Value, receiving: Option<&ErrorClass>) 
         // how this throw reaches the parent at all.
         isolate_ctx.run_uncaught_handler(thrown);
         let record = nvs_runtime::floor::uncaught(thrown);
-        crate::ladder::escalate(isolate_ctx, &record);
+        let handled = crate::ladder::escalate(isolate_ctx, &record);
+        if !handled && isolate_ctx.inbound().is_some() && isolate_ctx.test_records().is_none() {
+            nvs_runtime::floor::report(isolate_ctx, &record);
+        }
     }
     // `rule:observability/exit-hooks-run-after-the-ladder-before-teardown`'s order, at the isolate root, which is
     // where a served request ends: every `finally` has run, tiers 2 and 3 have

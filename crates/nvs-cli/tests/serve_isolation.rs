@@ -1068,6 +1068,78 @@ fn an_idle_connection_holds_no_instance_once_its_after_response_work_ends() {
     }
 }
 
+/// A program with one route that throws an error, one that has a handler for it, and one whose
+/// `spawn script` child throws.
+const THROWS: &str = "<?nvs\n\
+var $path = Core\\Request::path();\n\
+if ($path == '/child') {\n\
+    var $child = spawn script 'child.nvs' with(output: 'capture');\n\
+    var $result = await $child;\n\
+    echo 'the parent goes on';\n\
+    exit;\n\
+}\n\
+if ($path == '/watched') {\n\
+    Core\\Fatal::onUncaughtThrow(fn(Throwable $error): void => {\n\
+        Core\\Log::write(Core\\Log::Level::Warn, 'the handler ran');\n\
+    });\n\
+    throw new RuntimeError('the watched order fails');\n\
+}\n\
+throw new RuntimeError('the plain order fails');\n";
+
+/// `rule:errors/escalation-ladder`: with no `[log] handler`, the floor writes one record for each
+/// request that ends with an uncaught error, also when the program's own handler ran first. The
+/// parent of a `spawn script` child gets the child's error as a value, so that one writes none.
+// covers: lang:errors/an-uncaught-throw
+#[test]
+fn an_uncaught_error_of_a_served_request_is_in_the_log_once() {
+    let child = b"<?nvs\nthrow new RuntimeError('the child fails');\n";
+    let server = Server::serving("uncaught-in-log", 1, THROWS, "", &[("child.nvs", child)]);
+    let status = |path: &str| {
+        let mut stream = TcpStream::connect(server.addr).expect("the server accepts");
+        stream
+            .set_read_timeout(Some(BOUND))
+            .expect("a read timeout is set");
+        write!(
+            stream,
+            "GET {path} HTTP/1.1\r\nHost: example.com\r\nConnection: close\r\n\r\n"
+        )
+        .expect("the request is sent");
+        let mut reply = String::new();
+        stream
+            .read_to_string(&mut reply)
+            .expect("the reply is read");
+        reply.split(' ').nth(1).unwrap_or_default().to_owned()
+    };
+    assert_eq!(status("/child"), "200", "{}", server.said());
+    assert_eq!(status("/watched"), "500", "{}", server.said());
+    assert_eq!(status("/plain"), "500", "{}", server.said());
+
+    // One worker writes its records in order, so the last one shows that the others are written.
+    let started = Instant::now();
+    while !server.said().contains("the plain order fails") {
+        assert!(
+            started.elapsed() <= BOUND,
+            "the error never reached the log; the server wrote: {}",
+            server.said()
+        );
+        thread::sleep(Duration::from_millis(20));
+    }
+    let said = server.said();
+    let lines = |text: &str| said.lines().filter(|line| line.contains(text)).count();
+    assert_eq!(lines("the plain order fails"), 1, "{said}");
+    assert_eq!(lines("the handler ran"), 1, "{said}");
+    assert_eq!(lines("the watched order fails"), 1, "{said}");
+    assert_eq!(lines("the child fails"), 0, "{said}");
+    let record = said
+        .lines()
+        .find(|line| line.contains("the plain order fails"))
+        .expect("counted above");
+    assert!(
+        record.contains("RuntimeError") && record.contains("\"request_id\""),
+        "the record has no class or no request id: {record}"
+    );
+}
+
 /// A program that logs the request's path and a query value, then prints a page.
 const LOGS_THEN_PRINTS: &str = "<?nvs\n\
 Core\\Log::write(Core\\Log::Level::Warn, 'not found: ' . Core\\Request::path(), \
