@@ -864,7 +864,8 @@ const WAL_RETRY: std::time::Duration = std::time::Duration::from_millis(5);
 /// would deadlock. That one waits here, on the blocking pool [`open`] runs on,
 /// and finds the file in WAL once the other has switched it. What it spends:
 /// one blocking-pool thread for at most [`LOCK_WAIT`], only while two opens of
-/// one file race.
+/// one file race, and outside the pool's bound
+/// ([`nvs_host::blocking::outside_the_bound`]).
 fn into_wal(
     connection: &rusqlite::Connection,
     deadline: Option<std::time::Instant>,
@@ -879,6 +880,7 @@ fn into_wal(
                 if error.code == rusqlite::ErrorCode::DatabaseBusy
                     && std::time::Instant::now() < until =>
             {
+                nvs_host::blocking::outside_the_bound();
                 std::thread::sleep(WAL_RETRY);
             }
             switched => return switched.map(drop),
@@ -1674,6 +1676,7 @@ impl SqliteConn {
         let inserted = Arc::clone(&self.inserted);
         let headroom = nvs_runtime::budget::headroom();
         let ran = nvs_host::blocking::run(move || {
+            nvs_host::blocking::outside_the_bound();
             one_job(&lock(&handle), &inserted, headroom, immediate, steps)
         });
 
@@ -1718,6 +1721,11 @@ impl SqliteConn {
     /// Runs `work` off the core: on the open transaction's thread where there is one, and as one
     /// [`nvs_host::blocking::run`] job otherwise.
     ///
+    /// A statement can wait for the write lock of another request, for as long as its busy
+    /// timeout. So the job is [`nvs_host::blocking::outside_the_bound`], and a few waiting
+    /// writers never stop another request's file read. The connections of the pool cap the
+    /// threads this adds.
+    ///
     /// A panic in `work` is resumed on the caller's stack in both cases.
     ///
     /// # Errors
@@ -1730,7 +1738,10 @@ impl SqliteConn {
     {
         let holding = self.holding.borrow();
         let Some(holder) = holding.as_ref() else {
-            return nvs_host::blocking::run(work);
+            return nvs_host::blocking::run(move || {
+                nvs_host::blocking::outside_the_bound();
+                work()
+            });
         };
         let boxed: Box<dyn FnOnce() -> Box<dyn Any + Send> + Send> =
             Box::new(move || Box::new(work()));

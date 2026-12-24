@@ -40,6 +40,14 @@
 //! thread, the pool may start one more, so open transactions never stop another
 //! request's file read. [`pin`]'s own docs say what that spends.
 //!
+//! # A job that waits for something else
+//!
+//! A job of [`run`] can also wait for something that is not this machine's disk: a
+//! child process, a name server, or the lock another request has on a database.
+//! Such a job calls [`outside_the_bound`] first, and its thread then counts as a
+//! pinned one until the job ends. So a few slow child processes never stop another
+//! request's file read either.
+//!
 //! # The bound, and what the pool spends
 //!
 //! [`bound`] threads, lazily: a thread is started only when work arrives and
@@ -49,9 +57,9 @@
 //! and resident only in what a job touches, plus one boxed Rust closure per job in
 //! flight. That is O(cores) and O(in-flight); nothing here grows with requests
 //! served, which is the property that makes an unbounded pool the wrong default
-//! rather than a generous one. Each [`pin`] adds one thread to the most the pool
-//! may have, for the life of one walk or transaction. That is O(walks open at
-//! once) and so still O(in-flight).
+//! rather than a generous one. Each [`pin`] and each job that called
+//! [`outside_the_bound`] adds one thread to the most the pool may have, until it
+//! ends. That is O(walks and waits open at once) and so still O(in-flight).
 //! A pool with nothing to do ends at its core's rest, threads and all
 //! ([`collect_idle_threads`]). A pool that runs a job at the rest ends when it
 //! has nothing to do, and its last job's thread wakes the core to end it
@@ -150,9 +158,11 @@ struct Queue {
     /// How many threads the pool has. It is at most the bound and [`Self::pinned`]
     /// together.
     threads: usize,
-    /// How many [`pin`]s are queued or running. Each allows the pool one thread
-    /// above its bound. It goes up as the pin is queued and down when its job
-    /// returns, and the thread that ran it ends if the pool then has too many.
+    /// How many [`pin`]s are queued or running, and how many running jobs called
+    /// [`outside_the_bound`]. Each allows the pool one thread above its bound. It
+    /// goes up as the pin is queued or the job makes that call, and down when the
+    /// job frees its thread. A thread that then looks for work ends if the pool has
+    /// too many.
     pinned: usize,
     /// How many threads are running a job. A thread that is not busy is free:
     /// parked on [`Shared::work`], or about to look at the queue again. A job
@@ -180,6 +190,26 @@ struct Queue {
     /// do clears it and pokes the core ([`Shared::core`]), and the core ends the
     /// pool at its next wait.
     end_when_idle: bool,
+}
+
+impl Queue {
+    /// Whether a job waits that no free thread will take, and the pool may have
+    /// one thread more than it has.
+    fn needs_a_thread(&self, bound: usize) -> bool {
+        let free = self.threads.saturating_sub(self.busy);
+        self.jobs.len() > free && self.threads < bound.saturating_add(self.pinned)
+    }
+
+    /// Counts a job's thread as free, and gives back the extra thread of a job
+    /// that was outside the bound. Returns whether the pool's core is to be
+    /// poked, as [`Shared::ends_now`] says.
+    fn job_ended(&mut self, outside: bool) -> bool {
+        self.busy -= 1;
+        if outside {
+            self.pinned -= 1;
+        }
+        Shared::ends_now(self)
+    }
 }
 
 /// One worker's supply of threads for calls that cannot be waited on.
@@ -291,16 +321,14 @@ impl BlockingPool {
             queue.pinned += 1;
         }
         queue.jobs.push_back(job);
-        let free = queue.threads.saturating_sub(queue.busy);
-        let start_one =
-            queue.jobs.len() > free && queue.threads < self.bound.saturating_add(queue.pinned);
+        let start_one = queue.needs_a_thread(self.bound);
         if start_one {
             queue.threads += 1;
         }
         drop(queue);
 
         if start_one {
-            self.start_thread();
+            start_thread(&self.shared, self.bound);
         } else {
             // One job, one wake: `notify_all` here would wake every idle thread
             // to have all but one of them find the queue empty and park again.
@@ -314,7 +342,8 @@ impl BlockingPool {
         self.shared.queue.lock().threads
     }
 
-    /// The most threads this pool may have while no [`pin`] is open.
+    /// The most threads this pool may have while no [`pin`] is open and no job is
+    /// [`outside_the_bound`].
     #[must_use]
     pub fn bound(&self) -> usize {
         self.bound
@@ -325,29 +354,33 @@ impl BlockingPool {
     pub fn queued(&self) -> usize {
         self.shared.queue.lock().jobs.len()
     }
+}
 
-    /// Starts one thread, which [`Self::push`] has already counted.
-    ///
-    /// A thread that the OS refuses is not an error the caller can do anything
-    /// with — the job is already queued and whatever threads exist will reach
-    /// it — so a refusal leaves the pool one thread smaller and the queue
-    /// draining more slowly, which is the same shape as being at the bound.
-    fn start_thread(&mut self) {
-        let shared = Arc::clone(&self.shared);
-        let bound = self.bound;
-        let started = std::thread::Builder::new()
-            .name("nvs-blocking".to_owned())
-            // A pool ends at a core's rest, so a thread ends before the process
-            // does, and hands its cached blocks back as it ends.
-            .spawn(move || {
-                nvs_runtime::budget::run_then_release_pooled_blocks(|| run_jobs(&shared, bound));
+/// Starts one thread of the pool, which the caller has already counted in
+/// [`Queue::threads`].
+///
+/// A thread that the OS refuses is not an error the caller can do anything
+/// with — the job is already queued and whatever threads exist will reach
+/// it — so a refusal leaves the pool one thread smaller and the queue
+/// draining more slowly, which is the same shape as being at the bound.
+fn start_thread(shared: &Arc<Shared>, bound: usize) {
+    let of_pool = Arc::clone(shared);
+    let started = std::thread::Builder::new()
+        .name("nvs-blocking".to_owned())
+        // A pool ends at a core's rest, so a thread ends before the process
+        // does, and hands its cached blocks back as it ends.
+        .spawn(move || {
+            nvs_runtime::budget::run_then_release_pooled_blocks(|| {
+                MINE.set(Some((Arc::clone(&of_pool), bound)));
+                run_jobs(&of_pool, bound);
+                MINE.set(None);
             });
-        if started.is_err() {
-            self.shared.queue.lock().threads -= 1;
-            // Nothing is idle by construction here, so this only matters if a
-            // thread is about to become idle; the wake costs a syscall at most.
-            self.shared.work.notify_one();
-        }
+        });
+    if started.is_err() {
+        shared.queue.lock().threads -= 1;
+        // Nothing is idle by construction here, so this only matters if a
+        // thread is about to become idle; the wake costs a syscall at most.
+        shared.work.notify_one();
     }
 }
 
@@ -389,11 +422,7 @@ impl Release<'_> {
     /// Counts this thread as free. A second call does nothing.
     fn release(&self) {
         if !self.released.replace(true) {
-            let ends = {
-                let mut queue = self.shared.queue.lock();
-                queue.busy -= 1;
-                Shared::ends_now(&mut queue)
-            };
+            let ends = self.shared.queue.lock().job_ended(OUTSIDE.take());
             if ends {
                 self.shared.poke_core();
             }
@@ -403,38 +432,29 @@ impl Release<'_> {
 
 /// One pool thread's whole life: take a job, run it, wait for the next.
 ///
-/// A thread that ends a [`pin`] returns when the pool then has more threads than
-/// `bound` and the pins still open allow. The other threads take the queued jobs.
+/// A thread that looks for work returns when the pool has more threads than
+/// `bound` and the jobs outside it allow. The other threads take the queued jobs.
 fn run_jobs(shared: &Shared, bound: usize) {
     // Whether the last job returned without releasing its thread, so the
     // count comes down under the lock the next look at the queue takes anyway.
     let mut owed = false;
-    // Whether that job was a pin, so its extra thread is given back there too.
-    let mut pinned = false;
     let mut collected = 0;
     loop {
         let mut queue = shared.queue.lock();
-        if std::mem::take(&mut owed) {
-            queue.busy -= 1;
-            let mut retires = false;
-            if std::mem::take(&mut pinned) {
-                queue.pinned -= 1;
-                retires = queue.threads > bound.saturating_add(queue.pinned);
-                if retires {
-                    queue.threads -= 1;
-                }
+        let ends = std::mem::take(&mut owed) && queue.job_ended(OUTSIDE.take());
+        let retires = queue.threads > bound.saturating_add(queue.pinned);
+        if retires {
+            queue.threads -= 1;
+        }
+        if ends || retires {
+            drop(queue);
+            if ends {
+                shared.poke_core();
             }
-            let ends = Shared::ends_now(&mut queue);
-            if ends || retires {
-                drop(queue);
-                if ends {
-                    shared.poke_core();
-                }
-                if retires {
-                    return;
-                }
-                queue = shared.queue.lock();
+            if retires {
+                return;
             }
+            queue = shared.queue.lock();
         }
         let job = loop {
             if let Some(job) = queue.jobs.pop_front() {
@@ -455,6 +475,7 @@ fn run_jobs(shared: &Shared, bound: usize) {
         queue.busy += 1;
         drop(queue);
         let Job { run, pins } = job;
+        OUTSIDE.set(pins);
         let release = Release {
             shared,
             released: std::cell::Cell::new(false),
@@ -467,8 +488,6 @@ fn run_jobs(shared: &Shared, bound: usize) {
         // catches is a job submitted directly.
         let _ = std::panic::catch_unwind(AssertUnwindSafe(|| run(&release)));
         owed = !release.released.get();
-        // A pin never releases its thread early, so `owed` is set with it.
-        pinned = pins;
     }
 }
 
@@ -487,6 +506,58 @@ thread_local! {
     /// outside a job. [`run`] sets it for the length of its job, and
     /// [`Asked::next_question`] for each question of a walk. [`job_cpu`] reads it.
     static JOB_STARTED: std::cell::Cell<Option<Duration>> = const { std::cell::Cell::new(None) };
+
+    /// The pool this thread works for and that pool's bound, or `None` on a thread
+    /// of no pool. [`outside_the_bound`] reads it.
+    static MINE: std::cell::RefCell<Option<(Arc<Shared>, usize)>> =
+        const { std::cell::RefCell::new(None) };
+
+    /// Whether [`Queue::pinned`] counts the job this pool thread runs. It is set as
+    /// a [`pin`] starts and by [`outside_the_bound`], and cleared as the job frees
+    /// its thread.
+    static OUTSIDE: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+/// Takes the running job out of its pool's [`bound`], until the job ends.
+///
+/// A job calls this before it waits for something that is not this machine's disk:
+/// a child process, a name server, or a lock another request has. Such a wait can
+/// take as long as the other side likes. Inside the bound, a few of them would keep
+/// every thread, and every other request of the worker that reads a file would wait
+/// for them (`rule:http-server/a-core-is-never-blocked-on-a-syscall`).
+///
+/// The pool may then have one thread more. One is started here, on the pool thread,
+/// when a job is already queued with no free thread to take it. A thread above the
+/// bound ends once the job is done.
+///
+/// A second call in one job does nothing, and neither does a call on a thread that
+/// belongs to no pool, where [`run`] runs its job in place.
+///
+/// **What it spends**: one uncontended lock per call, and one thread stack for each
+/// job that waits while the pool is full. The caller's own limit caps how many
+/// there are: a child process is started before anything waits for it, and
+/// `[db.<name>.pool] max` caps the statements.
+pub fn outside_the_bound() {
+    MINE.with_borrow(|mine| {
+        let Some((shared, bound)) = mine else {
+            return;
+        };
+        if OUTSIDE.replace(true) {
+            return;
+        }
+        let start_one = {
+            let mut queue = shared.queue.lock();
+            queue.pinned += 1;
+            let start_one = queue.needs_a_thread(*bound);
+            if start_one {
+                queue.threads += 1;
+            }
+            start_one
+        };
+        if start_one {
+            start_thread(shared, *bound);
+        }
+    });
 }
 
 /// Ends the calling core's pool when no thread of it runs a job and no job
@@ -503,7 +574,7 @@ thread_local! {
 /// busiest moment since the process started, so the resting live heap would
 /// depend on what ran before (`rule:programs/memory-comes-back-to-its-baseline`).
 /// An ended thread releases its allocator's cached blocks as it ends
-/// ([`start_thread`](BlockingPool::start_thread)). Cost: the first blocking
+/// ([`start_thread`]). Cost: the first blocking
 /// call after a rest starts a thread again, at most once per short idle.
 pub(crate) fn collect_idle_threads() -> bool {
     end_pool(true)
@@ -1245,6 +1316,96 @@ mod tests {
             assert!(Instant::now() < give_up, "a pin did not end");
             std::thread::yield_now();
         }
+    }
+
+    /// Waits until this core's pool has nothing to do and at most `most` threads.
+    fn the_pool_is_idle_with_at_most(most: usize) {
+        let give_up = Instant::now() + Duration::from_secs(60);
+        while with_pool(|pool| {
+            let queue = pool.shared.queue.lock();
+            queue.busy != 0 || !queue.jobs.is_empty() || queue.threads > most
+        }) {
+            assert!(Instant::now() < give_up, "a job or a thread did not end");
+            std::thread::yield_now();
+        }
+    }
+
+    /// `rule:http-server/a-core-is-never-blocked-on-a-syscall`: a job that waits for
+    /// something outside the program keeps no thread of the bound. The pool has one
+    /// thread, and two jobs wait until the third one ran. The third is queued before
+    /// or after they call [`outside_the_bound`], and it runs in both orders. Once all
+    /// ended, the pool has one thread again.
+    #[test]
+    fn a_job_runs_beside_waits_outside_the_bound_on_a_pool_of_one_thread() {
+        for queued_first in [true, false] {
+            end_pool(false);
+            bound_this_core(1);
+            let mut sched = Scheduler::new();
+            let _installed = install(Reactor::new().expect("the OS refused a poll"));
+            let (end, ends) = crossbeam_channel::unbounded::<()>();
+            let (go, gone) = crossbeam_channel::unbounded::<()>();
+            let ended = Rc::new(Cell::new(0));
+            for _ in 0..2 {
+                let (ends, gone, ended) = (ends.clone(), gone.clone(), Rc::clone(&ended));
+                sched.spawn(ctx(), TaskRoot::Worker, move |_ctx| {
+                    run(move || {
+                        gone.recv().expect("the test lets each wait start");
+                        outside_the_bound();
+                        outside_the_bound();
+                        let _ = ends.recv_timeout(Duration::from_secs(60));
+                    });
+                    ended.set(ended.get() + 1);
+                });
+            }
+            let start = move || {
+                for _ in 0..2 {
+                    go.send(()).expect("the waits are alive");
+                }
+            };
+            let answer = Rc::new(Cell::new(None));
+            let into = Rc::clone(&answer);
+            let mut early = None;
+            let mut late = Some(start);
+            if queued_first {
+                early = late.take();
+            }
+            sched.spawn(ctx(), TaskRoot::Worker, move |_ctx| {
+                if let Some(start) = late {
+                    start();
+                    while with_pool(|pool| pool.shared.queue.lock().pinned) != 2 {
+                        suspend_current(Waiting::Yielded);
+                    }
+                }
+                into.set(run_until(Instant::now() + Duration::from_secs(50), || {
+                    3_u32
+                }));
+                drop(end);
+            });
+            // Runs once the task above has queued its job and parked.
+            sched.spawn(ctx(), TaskRoot::Worker, move |_ctx| {
+                if let Some(start) = early {
+                    start();
+                }
+            });
+            run_until_idle(&mut sched).expect("the loop failed");
+            assert_eq!(answer.get(), Some(3), "the waits kept every thread");
+            assert_eq!(ended.get(), 2);
+            the_pool_is_idle_with_at_most(1);
+        }
+    }
+
+    /// A wait outside the bound that panics gives back its extra thread too.
+    #[test]
+    fn a_wait_outside_the_bound_that_panics_is_no_longer_counted() {
+        bound_this_core(1);
+        with_pool(|pool| {
+            pool.submit(|| {
+                outside_the_bound();
+                panic!("a wait went wrong");
+            });
+        });
+        the_pool_is_idle_with_at_most(1);
+        assert_eq!(with_pool(|pool| pool.shared.queue.lock().pinned), 0);
     }
 
     /// `rule:http-server/a-core-is-never-blocked-on-a-syscall`: an open pin keeps no

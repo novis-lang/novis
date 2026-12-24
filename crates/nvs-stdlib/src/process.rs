@@ -1046,9 +1046,10 @@ nvs_runtime::nvs_helper! {
 /// The child's standard input is closed first, so a child that reads its input
 /// to the end sees that end rather than waiting for input `run` never sends.
 ///
-/// **What it spends:** one pool thread for the child's lifetime, out of
-/// [`nvs_host::blocking::bound`]'s per-worker bound — and off a core, where
-/// `run` calls the Rust closure on this thread, nothing at all.
+/// **What it spends:** one pool thread for the child's lifetime, outside
+/// [`nvs_host::blocking::bound`]'s per-worker bound, so a slow child never stops
+/// another request's file read ([`nvs_host::blocking::outside_the_bound`]). Off a
+/// core, where `run` calls the Rust closure on this thread, it spends nothing.
 ///
 /// # Errors
 ///
@@ -1062,6 +1063,7 @@ fn wait_off_core(
 ) -> std::io::Result<Option<Output>> {
     drop(child.stdin.take());
     nvs_host::blocking::run(move || {
+        nvs_host::blocking::outside_the_bound();
         let out = child.stdout.take();
         let err = child.stderr.take();
         drain(&mut child, out, err, capture, until)
@@ -1620,6 +1622,9 @@ fn live_child<'a>(ctx: &'a mut Ctx, key: u64, member: &str) -> Result<&'a mut He
 /// write `job` is blocked in, and the `TimeoutError` comes back without waiting
 /// for `job`.
 ///
+/// The child decides when its pipe is ready, so the pool thread is outside the
+/// pool's bound in both cases ([`nvs_host::blocking::outside_the_bound`]).
+///
 /// # Errors
 ///
 /// [`live_child`]'s, and [`timed_out`]'s when the deadline passes while `job`
@@ -1631,12 +1636,16 @@ fn off_core<T: Send + 'static>(
     job: impl FnOnce() -> T + Send + 'static,
 ) -> Result<T, Fault> {
     let Some(at) = live_child(ctx, key, member)?.deadline else {
-        return Ok(nvs_host::blocking::run(job));
+        return Ok(nvs_host::blocking::run(move || {
+            nvs_host::blocking::outside_the_bound();
+            job()
+        }));
     };
     let Some(held) = ctx.take_spawned_child(key) else {
         return Err(not_this_tasks(member));
     };
     let (held, done) = nvs_host::blocking::run(move || {
+        nvs_host::blocking::outside_the_bound();
         let mut held = held;
         let (tell, heard) = crossbeam_channel::unbounded();
         std::thread::spawn(move || {
@@ -1815,6 +1824,7 @@ nvs_runtime::nvs_helper! {
         held.settled = true;
         let open = held.spawn_event.take();
         let (held, drained) = nvs_host::blocking::run(move || {
+            nvs_host::blocking::outside_the_bound();
             let mut held = held;
             drop(held.stdin.take());
             let out = held.stdout.take();
@@ -3023,6 +3033,72 @@ mod tests {
         assert!(
             pool_size().0 >= 1,
             "the wait ran on the worker: this thread's blocking pool never started a thread"
+        );
+    }
+
+    /// Not a case. It is the **child** of the case below, and it ends once the file that its
+    /// `--skip` argument names exists. The bound only ends a child whose case failed.
+    #[test]
+    #[ignore = "started by name as the child of the case below, never run alone"]
+    fn a_child_that_waits_for_a_file() {
+        let path = std::env::args()
+            .skip_while(|arg| arg != "--skip")
+            .nth(1)
+            .expect("the case names the file");
+        let give_up = Instant::now() + Duration::from_secs(60);
+        while !Path::new(&path).exists() && Instant::now() < give_up {
+            std::thread::sleep(Duration::from_millis(5));
+        }
+    }
+
+    /// `rule:http-server/a-core-is-never-blocked-on-a-syscall`: a waiting child keeps no thread
+    /// of the pool's bound, so another request's job runs beside it. The pool has one thread, and
+    /// the child ends only once that job wrote its file.
+    #[cfg_attr(
+        miri,
+        ignore = "a guard page needs `mprotect`, which Miri does not emulate"
+    )]
+    #[test]
+    fn a_waiting_child_keeps_no_thread_from_another_requests_job() {
+        nvs_host::blocking::bound_this_core(1);
+        let scratch = nvs_repo::scratch("process-waits-outside-the-bound");
+        let file = scratch.join("written");
+        let named = file.to_string_lossy().into_owned();
+        let mut sched = Scheduler::new();
+        let _installed = install(Reactor::new().expect("the OS refused a poll"));
+
+        let order = Rc::new(RefCell::new(Vec::new()));
+        let waiter = Rc::clone(&order);
+        let mut granted = Ctx::buffered();
+        granted.set_config(granting("[capabilities.process]\nexec = true\n"));
+        sched.spawn(granted, TaskRoot::Worker, move |ctx| {
+            let me = std::env::current_exe().expect("a test binary knows its own path");
+            let argv = [
+                "--exact",
+                "process::tests::a_child_that_waits_for_a_file",
+                "--ignored",
+                "--skip",
+                named.as_str(),
+            ];
+            let child = nvs_runtime::capability::exec(ctx, &me, &argv, RUN_MEMBER)
+                .expect("`exec = true` admits an ordinary executable");
+            let output = wait_off_core(child, Capture::UNBOUNDED, None)
+                .expect("the child never ended")
+                .expect("a wait with no timeout is never stopped by one");
+            assert!(output.status.success(), "the child failed");
+            waiter.borrow_mut().push("waited");
+        });
+        let neighbour = Rc::clone(&order);
+        sched.spawn(Ctx::buffered(), TaskRoot::Worker, move |_ctx| {
+            nvs_host::blocking::run(move || std::fs::write(file, "")).expect("the file is written");
+            neighbour.borrow_mut().push("wrote");
+        });
+
+        run_until_idle(&mut sched).expect("the loop failed");
+        assert_eq!(
+            *order.borrow(),
+            ["wrote", "waited"],
+            "the waiting child kept the pool's only thread"
         );
     }
 

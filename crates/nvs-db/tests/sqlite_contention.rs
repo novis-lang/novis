@@ -6,12 +6,17 @@
 //! connection files its wait through `Connection::set_statement_deadline`, as `Core\Db`'s
 //! statement path does with the request's remaining `wall_time`.
 
+use std::cell::RefCell;
 use std::path::Path;
+use std::rc::Rc;
 use std::sync::{Arc, Barrier};
 use std::time::{Duration, Instant};
 
 use nvs_config::tree::Database;
 use nvs_db::{Connection, DbErrorKind, ServerError, SqliteTarget, SqliteValue};
+use nvs_host::reactor::{Reactor, install, run_until_idle};
+use nvs_host::scheduler::Scheduler;
+use nvs_runtime::{Ctx, OutputSink, TaskRoot};
 
 /// How many connections insert at once.
 const WRITERS: usize = 50;
@@ -142,6 +147,76 @@ fn fifty_writers_at_once_all_insert() {
     let counted =
         run(&connect(&block), "select count(*) from notes", Vec::new()).expect("the count reads");
     assert_eq!(counted, vec![vec![SqliteValue::Int(WRITTEN)]]);
+}
+
+/// `rule:http-server/a-core-is-never-blocked-on-a-syscall`: a statement that waits for the write
+/// lock of another request keeps no thread of the pool's bound. The pool has one thread, and the
+/// lock is given back only once another request's job ran on it.
+#[test]
+fn a_writer_that_waits_keeps_no_thread_from_another_requests_job() {
+    nvs_host::blocking::bound_this_core(1);
+    let scratch = nvs_repo::scratch("sqlite-waits-outside-the-bound");
+    let block = block(&scratch.join("app.sqlite"), None);
+    run(
+        &connect(&block),
+        "create table notes (id integer primary key, body text not null)",
+        Vec::new(),
+    )
+    .expect("the table is created");
+
+    let locked = Arc::new(Barrier::new(2));
+    let unlocked = Arc::new(Barrier::new(2));
+    let (has_lock, may_end) = (Arc::clone(&locked), Arc::clone(&unlocked));
+    let locks = block.clone();
+    let holder = std::thread::spawn(move || {
+        let Connection::Sqlite(sqlite) = &connect(&locks) else {
+            unreachable!("every connection here is SQLite");
+        };
+        sqlite
+            .in_one_job(true, move |_| {
+                has_lock.wait();
+                may_end.wait();
+                Ok((true, ()))
+            })
+            .map(drop)
+    });
+    locked.wait();
+
+    // The wait only ends a test that failed: without a free thread, the job below never runs.
+    let mut waiting = connect(&block);
+    waiting
+        .set_statement_deadline(None, Some(Instant::now() + Duration::from_secs(60)), None)
+        .expect("the lock wait files");
+    let order = Rc::new(RefCell::new(Vec::new()));
+    let mut sched = Scheduler::new();
+    let _installed = install(Reactor::new().expect("the OS refused a poll"));
+    let writer = Rc::clone(&order);
+    sched.spawn(Ctx::new(OutputSink::Sink), TaskRoot::Worker, move |_ctx| {
+        run(
+            &waiting,
+            "insert into notes (body) values (?)",
+            vec![SqliteValue::Text(String::from("late"))],
+        )
+        .expect("the insert gets the lock in the end");
+        writer.borrow_mut().push("inserted");
+    });
+    let neighbour = Rc::clone(&order);
+    sched.spawn(Ctx::new(OutputSink::Sink), TaskRoot::Worker, move |_ctx| {
+        nvs_host::blocking::run(|| ());
+        neighbour.borrow_mut().push("ran");
+        unlocked.wait();
+    });
+    run_until_idle(&mut sched).expect("the loop failed");
+
+    holder
+        .join()
+        .expect("the holder panicked")
+        .expect("the holder's transaction commits");
+    assert_eq!(
+        *order.borrow(),
+        ["ran", "inserted"],
+        "the waiting writer kept the pool's only thread"
+    );
 }
 
 #[test]

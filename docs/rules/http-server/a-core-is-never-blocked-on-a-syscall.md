@@ -1,6 +1,6 @@
 The runtime is one single-threaded scheduler pinned per core, and a request never migrates. A blocking syscall on that thread stalls every coroutine pinned to the same core — the requests that lose are the neighbours, and they did nothing. A socket read is *not* one of those syscalls: the stream parks the coroutine and hands the core back (`rule:concurrency/the-reactor-reports-readiness`, `rule:concurrency/the-parking-contract`), which is the cheaper mechanism and the one to reach for whenever the kernel can report the wait.
 
-**Filesystem calls, name resolution, and waiting on a child process go to the blocking pool**; the reactor thread issues no call that can block on external state. The pool is **bounded at twice the core count**, per worker, and never grows with requests served. A thread that an open SQLite transaction or a `queryEach` keeps is outside that bound, as the last paragraph before *Declined* says. The handoff costs microseconds against operations that cost milliseconds, and what it avoids is an entire core idle for the same interval.
+**Filesystem calls, name resolution, and waiting on a child process go to the blocking pool**; the reactor thread issues no call that can block on external state. The pool is **bounded at twice the core count**, per worker, and never grows with requests served. A thread that an open SQLite transaction or a `queryEach` keeps, and a thread that waits for something outside the program, are outside that bound, as the last two paragraphs before *Declined* say. The handoff costs microseconds against operations that cost milliseconds, and what it avoids is an entire core idle for the same interval.
 
 **Static serving is one of them.** The server's file lookup and open (`OnDisk`) each hand their whole body to the pool as one job: the `stat`, the canonical path and a link's walk for a path a mount selects, and the `stat`, the open and the `fstat` for the file it sends. A file body reads each 64 KiB chunk as one job, with the file moved in and back, and its first job seeks to the range's start. That covers a static mount, the default document, a miss that reaches the entry and the file a `Core\Response::sendFile` names. What it spends: one hand-off per path asked and one per chunk sent. A request under `static = true` pays one to three hand-offs before its program runs.
 
@@ -24,9 +24,20 @@ other request of the worker that reads a file would wait for them. So the pool m
 for each one that is open, and a thread above the bound ends when one of them does. What it spends: one
 thread stack for each open transaction or walk, and `[db.<name>.pool] max` caps those.
 
+**So is a wait for something outside the program.** A child process, a pipe of one, the program's
+standard input, a name lookup and a SQLite statement each wait for as long as another side likes. The
+statement waits for the write lock of another request. Such a job calls
+`nvs_host::blocking::outside_the_bound` before it waits, and its thread is outside the bound until the
+job ends. A job that reads or writes a file stays inside it. What it spends: one uncontended lock per
+such job, and one thread stack for each one that waits while the pool is full. A child process costs far
+more than the thread that waits for it, and it runs before the wait starts.
+
 **Declined:**
 - **A larger fixed bound for the kept threads.** It moves the point where they fill the pool. It does
   not remove it.
+- **A SQLite statement leaves the bound only once it meets a lock.** SQLite calls a busy handler at that
+  moment, but a handler of our own replaces the busy timeout, and every deadline would need a second
+  mechanism. A statement that meets no lock costs one uncontended lock of the pool instead.
 - **`io_uring` for the blocking paths.** It is faster and would remove the handoff rather than bound it,
   but it is a second I/O model on one platform only, in a workspace that keeps its runtime dependency
   surface narrow. Simplicity outweighs it until a measurement says otherwise.

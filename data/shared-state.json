@@ -454,6 +454,19 @@
     },
     {
       "file": "crates/nvs-host/src/blocking.rs",
+      "name": "MINE",
+      "has": "On a pool thread, the pool it works for and that pool's bound. No request's data of its own.",
+      "life": "core"
+    },
+    {
+      "file": "crates/nvs-host/src/blocking.rs",
+      "name": "OUTSIDE",
+      "has": "On a pool thread, whether the running job is outside the pool's bound.",
+      "life": "request",
+      "reset": "`Release::release` or the next turn of `run_jobs` (blocking.rs) takes it, also after a panic, and `run_jobs` sets it as each job starts."
+    },
+    {
+      "file": "crates/nvs-host/src/blocking.rs",
       "name": "POOL",
       "has": "This core's blocking-thread pool; its queue holds jobs that carry requests' data.",
       "life": "request",

@@ -3126,6 +3126,7 @@ impl std::io::Read for StdinUntil {
     fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
         let want = buf.len().min(STDIN_CHUNK);
         let chunk = nvs_host::blocking::run_until(self.deadline, move || {
+            nvs_host::blocking::outside_the_bound();
             let mut chunk = vec![0; want];
             let got = std::io::Read::read(&mut std::io::stdin().lock(), &mut chunk)?;
             chunk.truncate(got);

@@ -410,7 +410,22 @@
       "features": [
         "Core\\Db\\Connection::runTransaction"
       ],
-      "text": "Open SQLite transactions and open `queryEach` calls no longer stop the other requests on the same worker of `nvs serve`. Before, a request that used a file or a database waited until one of them ended. On Linux, two were enough. On other systems, it took two for each CPU."
+      "text": "Open SQLite transactions and open `queryEach` calls no longer stop the other requests on the same worker of `nvs serve`. Before, a request that used a file or a database waited until one of them ended. On Linux, two were enough, and on other systems it took two for each CPU."
+    },
+    {
+      "kind": "fixed",
+      "security": true,
+      "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:N/VI:N/VA:L/SC:N/SI:N/SA:N",
+      "features": [
+        "Core\\Process::run",
+        "Core\\Process\\Handle::wait",
+        "Core\\Process\\Handle::readStdout",
+        "Core\\Process\\Handle::readStderr",
+        "Core\\Process\\Handle::writeStdin",
+        "Core\\Db\\Connection::query",
+        "Core\\Db\\Connection::execute"
+      ],
+      "text": "A few slow child processes no longer stop the other requests on the same worker of `nvs serve`. The same is true for slow name lookups and for SQLite statements that wait for a lock. Before, a request that used a file or a database waited until one of them ended."
     },
     {
       "kind": "fixed",

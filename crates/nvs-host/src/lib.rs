@@ -224,13 +224,17 @@ impl<T> std::fmt::Debug for Worker<T> {
 /// allocation per lookup against a call that costs a network round trip.
 ///
 /// A lookup still running at `deadline` is left to finish on its pool thread,
-/// and the caller reads a `TimedOut` error ([`blocking::run_until`]).
+/// and the caller reads a `TimedOut` error ([`blocking::run_until`]). The lookup
+/// waits for a name server, so it runs [`blocking::outside_the_bound`].
 fn resolve_off_core(
     host: &str,
     deadline: Option<std::time::Instant>,
 ) -> std::io::Result<Vec<std::net::IpAddr>> {
     let named = host.to_owned();
-    let lookup = move || nvs_runtime::capability::lookup_on_this_thread(&named);
+    let lookup = move || {
+        blocking::outside_the_bound();
+        nvs_runtime::capability::lookup_on_this_thread(&named)
+    };
     match deadline {
         None => blocking::run(lookup),
         Some(at) => blocking::run_until(at, lookup)
