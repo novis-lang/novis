@@ -525,6 +525,11 @@ fn inline<T>(f: impl FnOnce() -> T) -> T {
     f()
 }
 
+/// Whether this thread is inside a job, for [`crate::thread_state`].
+pub(crate) fn runs_a_job() -> bool {
+    JOB_STARTED.get().is_some()
+}
+
 /// Runs `f` against this thread's pool, building one if this is its first job.
 ///
 /// # Panics
@@ -1024,6 +1029,9 @@ impl<Q, A> Pinned<Q, A> {
 /// rejects. What keeps the queue draining is that a walk is bounded by the
 /// request that opened it: the handle dies with the task, so the longest a
 /// thread can be pinned is the life of one request.
+///
+/// The walk runs as one job, so [`job_cpu`] measures nothing of it once it ends.
+/// That costs one clock read per walk.
 pub fn pin<Q, A, F>(serve: F) -> Pinned<Q, A>
 where
     Q: Send + 'static,
@@ -1033,7 +1041,7 @@ where
     #[cfg(debug_assertions)]
     crate::counts::pinned_thread();
     let (asking, asked) = crossbeam_channel::unbounded();
-    with_pool(|pool| pool.submit(move || serve(Asked { asked })));
+    with_pool(|pool| pool.submit(move || inline(|| serve(Asked { asked }))));
     Pinned { asking }
 }
 
@@ -1079,6 +1087,37 @@ mod tests {
         .join()
         .expect("the pinned thread ends");
         assert_eq!(pinned, whole);
+    }
+
+    /// A walk that ended leaves its pool thread outside any job, so the next job there
+    /// reads no CPU time of the walk.
+    #[test]
+    fn a_walk_that_ended_leaves_no_job_on_its_thread() {
+        bound_this_core(1);
+        let walk = pin(|mut asked: Asked<(), Option<Duration>>| {
+            while let Some(request) = asked.next_question() {
+                request.answer(job_cpu());
+            }
+        });
+        let during = walk.ask(()).expect("the walk ended before its answer");
+        assert_eq!(
+            during.is_some(),
+            cpu_now().is_some(),
+            "a question of a walk is measured wherever the thread has a clock"
+        );
+        drop(walk);
+
+        let (tell, told) = crossbeam_channel::unbounded();
+        with_pool(|pool| {
+            pool.submit(move || {
+                let _ = tell.send(job_cpu());
+            });
+        });
+        let after = told
+            .recv_timeout(Duration::from_secs(60))
+            .expect("the job after the walk never ran");
+        assert_eq!(after, None, "the walk's job is still on its thread");
+        assert_eq!(pool_size().0, 1, "the job ran on another thread");
     }
 
     #[test]

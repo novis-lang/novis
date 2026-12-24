@@ -321,6 +321,12 @@ thread_local! {
     static SEAT: RefCell<Option<Rc<Seated>>> = const { RefCell::new(None) };
 }
 
+/// The address of the seat installed on this thread, or `0` for none, for
+/// [`crate::thread_state`].
+pub(crate) fn installed_seat() -> usize {
+    SEAT.with_borrow(|seat| seat.as_ref().map_or(0, |seat| Rc::as_ptr(seat).addr()))
+}
+
 /// The turn this thread's slot holds now, which [`end_turn`] puts back when a
 /// scheduler's turn ends. `0` on a thread with no seat or in no turn.
 pub(crate) fn current_turn() -> u64 {

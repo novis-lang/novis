@@ -153,6 +153,7 @@ pub mod reactor;
 pub mod scheduler;
 pub mod slice;
 pub mod stack;
+mod thread_state;
 pub mod timer;
 pub mod tls;
 mod tsan;
@@ -182,6 +183,8 @@ pub use scheduler::{
 };
 pub use slice::SliceClock;
 pub use stack::{Suspendable, TASK_STACK_SIZE, suspendable};
+#[doc(hidden)]
+pub use thread_state::{ThreadState, thread_state};
 pub use timer::{DeadlineView, Timers, park_until, park_until_past, sleep, wait_until_past};
 pub use watchdog::{Registration, RunningRequest, Shed, Stall, Watchdog, this_core_is_wedged};
 

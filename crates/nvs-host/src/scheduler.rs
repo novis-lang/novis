@@ -577,6 +577,12 @@ fn current_tree() -> Option<Rc<RefCell<TaskTree>>> {
     TREE.with(|slot| slot.borrow().clone())
 }
 
+/// The address of the tree installed on this thread, or `0` for none, for
+/// [`crate::thread_state`].
+pub(crate) fn installed_tree() -> usize {
+    TREE.with_borrow(|tree| tree.as_ref().map_or(0, |tree| Rc::as_ptr(tree).addr()))
+}
+
 /// A permission to wake one task on this core, taken while that task is
 /// running.
 ///
@@ -1194,6 +1200,7 @@ impl Scheduler {
         // and `cancel_task` reach, and outside a turn there is nothing running
         // for either of them to be a child of or to cancel from.
         let _installed = install_tree(&self.tree);
+        let _outer = OuterTask(RUNNING.take());
         // Beside the tree and for the same length, so a `Core` member can reach
         // a host exactly when it can reach a tree to put children in.
         // [`crate::group`] is the implementor and the home of what a child gets
@@ -1916,18 +1923,31 @@ pub fn suspend(ctx: &Ctx, waiting: Waiting) -> Resumed {
 thread_local! {
     /// The task running on this thread right now, and `None` between tasks.
     ///
-    /// **Maintained by the tasks themselves, never by [`Scheduler::run`].** The
+    /// **Maintained by the tasks themselves.** The
     /// coroutine body publishes on entry and clears on exit, and [`yield_on`]
     /// takes the entry off the thread on the way out of a switch and puts it
     /// back when control returns to that stack. The scheduler could not do it:
     /// the yielder half lives on the task's own stack, and the only code that
-    /// can reach it is the code standing on that stack.
+    /// can reach it is the code standing on that stack. [`Scheduler::run`] only
+    /// sets aside the task it is called from ([`OuterTask`]).
     ///
     /// Clearing rather than leaving the last runner in place is deliberate. A
     /// read from outside a task then answers "there is no task here", which is
     /// a refusal the caller already has to handle, instead of a stranger's
     /// [`TaskId`] that would register one task's interest against another's.
     static RUNNING: Cell<Option<Running>> = const { Cell::new(None) };
+}
+
+/// The task that called [`Scheduler::run`], or `None` outside one. It is the
+/// running task again when this drops, because each task of the inner run
+/// clears [`RUNNING`] as it ends or waits. It costs two thread-local writes per
+/// run.
+struct OuterTask(Option<Running>);
+
+impl Drop for OuterTask {
+    fn drop(&mut self) {
+        RUNNING.set(self.0);
+    }
 }
 
 thread_local! {

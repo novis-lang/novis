@@ -100,6 +100,12 @@ impl Drop for Guard {
     }
 }
 
+/// Whether [`escalate`] waits for a handler on this thread, for
+/// [`crate::thread_state`].
+pub(crate) fn waits_for_a_handler() -> bool {
+    RUNNING.with(Cell::get)
+}
+
 /// Runs the `[log] handler` script for `record`, and says whether it reported.
 ///
 /// `false` means the floor still owes the line — the module doc lists every way

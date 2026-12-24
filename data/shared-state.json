@@ -450,7 +450,7 @@
       "name": "JOB_STARTED",
       "has": "Pool or calling thread's CPU clock at the start of the running job; read only by `job_cpu`.",
       "life": "request",
-      "reset": "`handed_off` (blocking.rs) after `catch_unwind`; `inline`'s `Restore` drop. `Asked::next_question` sets it again per question; a pinned walk never clears it."
+      "reset": "`handed_off` (blocking.rs) after `catch_unwind`; `inline`'s `Restore` drop, which `pin` runs its walk inside. `Asked::next_question` sets it again per question."
     },
     {
       "file": "crates/nvs-host/src/blocking.rs",
@@ -579,7 +579,7 @@
       "name": "RUNNING",
       "has": "Running task's id, yielder pointer, charged request tree and stack role.",
       "life": "request",
-      "reset": "`yield_on` (scheduler.rs) takes it off and puts it back around each wait, so a forced unwind finds it empty; the task body clears it after `run_task` contained a panic."
+      "reset": "`yield_on` (scheduler.rs) takes it off and puts it back around each wait, so a forced unwind finds it empty; the task body clears it after `run_task` contained a panic; `OuterTask::drop` puts back the task that called `Scheduler::run`."
     },
     {
       "file": "crates/nvs-host/src/scheduler.rs",

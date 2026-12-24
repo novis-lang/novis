@@ -515,6 +515,22 @@ thread_local! {
     static WEDGED: RefCell<Option<Arc<AtomicBool>>> = const { RefCell::new(None) };
 }
 
+/// What [`METER`] and [`WEDGED`] have on this thread, for
+/// [`crate::thread_state`]: the address of the meter, the tree it charges, how
+/// many publications stand in it, and the address of the wedged flag.
+pub(crate) fn installed_here() -> (usize, usize, usize, usize) {
+    let (meter, running, publications) = METER.with_borrow(|local| {
+        local.as_ref().map_or((0, NO_TREE, 0), |local| {
+            let meter = local.meter.borrow();
+            let publications = meter.charges.values().map(|tree| tree.publications).sum();
+            (Rc::as_ptr(local).addr(), meter.running, publications)
+        })
+    });
+    let wedged =
+        WEDGED.with_borrow(|flag| flag.as_ref().map_or(0, |flag| Arc::as_ptr(flag).addr()));
+    (meter, running, publications, wedged)
+}
+
 /// Whether the core this thread runs is reported as wedged now.
 ///
 /// The flag lags the core by up to one interval: only a sweep clears it, so a
