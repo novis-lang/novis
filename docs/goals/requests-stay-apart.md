@@ -210,49 +210,61 @@ row per site with its `path:line`. The session checks every `request` row itself
 
 ### State
 
-The register has 278 rows, and `bun nv shared-state --check` is green. Six holes are fixed, three of them in
-`7155c8c86e` and three in the last two code commits:
+The register has 278 rows, and `bun nv shared-state --check` is green. Every `request` row has now been read: the
+session read the scheduler, budget, TLS flag, channel, regex, log handler and fill rows itself, and two readers read
+the rest. A row the readers called good was not read a second time. `yield_on` moves every value a task owns, and no
+`core` row in the register's text is one a waiting request leaves set. The readers found new holes. Two are fixed:
 
-- Each command on the shared store takes its own connection out of `IDLE` (`crates/nvs-stdlib/src/cache.rs`,
-  `draw`, `file`, `commanded`), and gives it back after a complete reply. Three tests failed before the fix and
-  pass now: two waiting requests, a cancelled request's reply, and two configurations during a reload.
-- The live regions of `Core\Cli` are kept per request tree (`REGIONS` in `crates/nvs-stdlib/src/cli.rs`). The
-  hole was read in the code, and the new test covers the fixed stack alone.
-- `bus.rs` and `topic.rs` have no `Detached` bracket open across a wait. The session read every one.
+- `d2beaf7ec8`: a PostgreSQL `executeMany` stopped before its last set went back to the pool with replies unread
+  (`execute_many` in `crates/nvs-db/src/pg.rs`). It is now closed, as on MySQL. The test covers the wire's flag, and
+  no test ran two requests against a real server.
+- The commit after it: two doubles of one interface with other parameters are two classes
+  (`crates/nvs-stdlib/src/test.rs`, `Key`).
 
-The build and clippy are green on Windows, and so are the four new tests by name. No other test ran on these changes.
-Not compiled: the Unix-socket arm of `Transport::has_waiting` (`crates/nvs-stdlib/src/cache/redis.rs`), because
-no Linux build ran.
+The build, clippy and the new tests by name are green on Windows. `two_requests_wait_on_the_shared_store_at_once` is
+green on Linux, which also compiled the Unix arm of `Transport::has_waiting`.
 
 The red nightly job `proofs / macos-aarch64` is the attack `Core\Arr::sort` 03. Its fix is `7925f9ec9c`. The run
 tested `7d05d59a4c`, which is still `origin/main`, so the fix is not pushed. The next nightly on a pushed tree shows it.
 
 Expected red: none known. The existing shared-store tests of `cache.rs`, `session.rs`, `ratelimit.rs` and
-`mail/shared.rs` did not run after the change, and a reply with bytes after it is now an error.
+`mail/shared.rs` did not run after the shared-store change, and a reply with bytes after it is now an error.
 
 ### Next
 
-Each hole is reproduced first with two interleaved requests, then fixed with its test in one commit.
+Each hole is reproduced first with two interleaved requests, then fixed with its test in one commit. The first is
+confirmed in the code. The others come from a reader, so check each before the fix.
 
-- [ ] Stage 1: `crates/nvs-stdlib/src/cache/redis.rs:1`: run the socket tests on Linux, which AGENTS.md asks for a
-  change to sockets: `bun nv linux-test --lib two_requests_wait_on_the_shared`. It also compiles the Unix arm.
-- [ ] Stage 1: `data/shared-state.json:1`: read the reset of each other `request` row, those of `nvs-stdlib` and
-  `crates/nvs-runtime/src/budget.rs` first. The rows of the scheduler, context, TLS, `IDLE` and `REGIONS` are read.
-- [ ] Stage 1: `crates/nvs-runtime/src/ctx/limits.rs:375`: each value the thread has while a request runs is saved
-  and put back around a wait. Check the `request` rows against `leave_this_stack`.
+- [ ] Stage 1: `crates/nvs-runtime/src/pool.rs:597`: `Idle` keeps the key and not the `Arc<Snapshot>` whose address
+  is in it (`key_for`, line 227), so a later snapshot at that address can take a connection with the old login. Its
+  doc says the snapshot stays alive. Keep the ticket's `generation` in `Idle`. It covers the database, mail, file
+  transfer and LDAP pools.
+- [ ] Stage 1: `crates/nvs-db/src/pg.rs:3567`: the PostgreSQL reset does not undo `DEALLOCATE` or `PREPARE` in a
+  program's SQL. The next request's cached `s0` then fails or runs another statement.
+- [ ] Stage 1: `crates/nvs-stdlib/src/http/transport.rs:2426`: `pool_key` leaves out the proxy's credentials. After a
+  reload that changes them, a request takes a tunnel the old ones opened.
+- [ ] Stage 1: `crates/nvs-stdlib/src/net.rs:214`: `with_scratch` keeps the buffer across the park of a read, so a
+  second reader is charged up to 256 KiB for its own. The code is read, not run. Take the buffer only after the
+  socket is ready, and make it under `Detached`, as `CORE_SCRATCH` in `crates/nvs-server/src/io.rs:503` is. A bare
+  `Detached` around it would let many waiting reads pass the request's memory limit.
+- [ ] Stage 1: `crates/nvs-stdlib/src/process.rs:174`: `READ_BUFFER` is charged to the first request that reads on a
+  pool thread. Make it under `Detached`. `WRITER` in `crates/nvs-runtime/src/spool.rs:1988` may have the same fault.
+- [ ] Stage 1: `crates/nvs-stdlib/src/log.rs:261`: a repeat of another request's log line returns before the debug
+  store gets it. `rule:errors/a-repeat-is-bounded-at-the-sink-that-suffers` says an indexed store has every one.
+- [ ] Stage 1: `data/shared-state.json:1`: the row of `CORE` in `array/constants.rs` says a search builds an index
+  later. `index_now` builds it with the array. Correct the row, then tick the stage's two open items.
 
 ### Backlog
 
 - Weaker suspects of the register's readers, none reproduced:
-  - `find_value` (`crates/nvs-runtime/src/array.rs:2171`) stores an index in a constant array that later requests
-    share, and charges it to the request that searched second.
   - `SHARES` (`crates/nvs-runtime/src/budget/gauge.rs:220`): a large request can give back the share of another.
   - `drain` (`crates/nvs-stdlib/src/mail/shared.rs:420`) sends the core's closed mail leases to the store of the
     next send. During a reload that can be the other configuration's store. The lease then ends by its own expiry.
-  - `pool_key` (`crates/nvs-stdlib/src/http/transport.rs:2426`) leaves out the proxy's credentials.
   - `Core\Test::double` (`crates/nvs-stdlib/src/test.rs:6089`) has no check that it runs outside a server.
   - `settings_key` (`crates/nvs-stdlib/src/db/open.rs:675`) is a 64-bit hash with fixed keys, and it is the pool's
     key. Only a collision shares a connection.
+  - `is_poolable` (`crates/nvs-db/src/conn.rs:487`) does not check for an open transaction. After a `BEGIN` in a
+    program's SQL, the idle connection has its locks until its next use resets it.
   - `REFUSED` (`crates/nvs-host/src/scheduler.rs:1137`) stays set when the dropped body panics.
 
 - No safe method makes an object, takes a second reference to one or clones one. `NvsObj::new`
