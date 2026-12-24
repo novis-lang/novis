@@ -210,19 +210,17 @@ row per site with its `path:line`. The session checks every `request` row itself
 
 ### State
 
-The register has 278 rows, and `bun nv shared-state --check` is green. Every `request` row has now been read: the
-session read the scheduler, budget, TLS flag, channel, regex, log handler and fill rows itself, and two readers read
-the rest. A row the readers called good was not read a second time. `yield_on` moves every value a task owns, and no
-`core` row in the register's text is one a waiting request leaves set. The readers found new holes. Two are fixed:
+The register has 278 rows, and `bun nv shared-state --check` is green. Every `request` row has been read. The readers
+named seven holes, and two of them are now fixed:
 
-- `d2beaf7ec8`: a PostgreSQL `executeMany` stopped before its last set went back to the pool with replies unread
-  (`execute_many` in `crates/nvs-db/src/pg.rs`). It is now closed, as on MySQL. The test covers the wire's flag, and
-  no test ran two requests against a real server.
-- The commit after it: two doubles of one interface with other parameters are two classes
-  (`crates/nvs-stdlib/src/test.rs`, `Key`).
+- `1e1beadc85`: an idle connection keeps the configuration its pool key names by address
+  (`Idle` in `crates/nvs-runtime/src/pool.rs`).
+- The commit after it: the PostgreSQL reset lists the session's prepared statements, and deallocates all of them when
+  the list is not the statement cache's (`reset_session` in `crates/nvs-db/src/pg.rs`). The whole of
+  `pool_reuse.rs` is green against a real PostgreSQL 19 server, the new live test included.
 
-The build, clippy and the new tests by name are green on Windows. `two_requests_wait_on_the_shared_store_at_once` is
-green on Linux, which also compiled the Unix arm of `Transport::has_waiting`.
+Clippy over the whole tree and the new tests by name are green on Windows. Neither fix was run with its cause put
+back, so no test was seen red before its fix.
 
 The red nightly job `proofs / macos-aarch64` is the attack `Core\Arr::sort` 03. Its fix is `7925f9ec9c`. The run
 tested `7d05d59a4c`, which is still `origin/main`, so the fix is not pushed. The next nightly on a pushed tree shows it.
@@ -232,27 +230,30 @@ Expected red: none known. The existing shared-store tests of `cache.rs`, `sessio
 
 ### Next
 
-Each hole is reproduced first with two interleaved requests, then fixed with its test in one commit. The first is
-confirmed in the code. The others come from a reader, so check each before the fix.
+The code of each item was read this session, and the fix named is the settled one. Nothing of them is written yet.
 
-- [ ] Stage 1: `crates/nvs-runtime/src/pool.rs:597`: `Idle` keeps the key and not the `Arc<Snapshot>` whose address
-  is in it (`key_for`, line 227), so a later snapshot at that address can take a connection with the old login. Its
-  doc says the snapshot stays alive. Keep the ticket's `generation` in `Idle`. It covers the database, mail, file
-  transfer and LDAP pools.
-- [ ] Stage 1: `crates/nvs-db/src/pg.rs:3567`: the PostgreSQL reset does not undo `DEALLOCATE` or `PREPARE` in a
-  program's SQL. The next request's cached `s0` then fails or runs another statement.
 - [ ] Stage 1: `crates/nvs-stdlib/src/http/transport.rs:2426`: `pool_key` leaves out the proxy's credentials. After a
-  reload that changes them, a request takes a tunnel the old ones opened.
+  reload that changes them, a request takes a tunnel the old ones opened. Add `super::fingerprint_of` of
+  `Proxy::authorization` as a field, never the text itself. The test is
+  `a_relaxed_connection_never_serves_a_strict_call_from_the_pool` (line 6715) with two credentials.
 - [ ] Stage 1: `crates/nvs-stdlib/src/net.rs:214`: `with_scratch` keeps the buffer across the park of a read, so a
-  second reader is charged up to 256 KiB for its own. The code is read, not run. Take the buffer only after the
-  socket is ready, and make it under `Detached`, as `CORE_SCRATCH` in `crates/nvs-server/src/io.rs:503` is. A bare
-  `Detached` around it would let many waiting reads pass the request's memory limit.
+  second reader is charged up to 256 KiB for its own. In `crates/nvs-host/src/net.rs:1958`, move the loop of `read`
+  into a method that takes the attempt as a closure, and do the same for `recv_from` (line 1004). `Core\Net` then
+  takes the buffer inside each attempt, which never parks. Only the buffer's `resize` and its drop run under
+  `Detached`, so the answer is still charged to the request.
 - [ ] Stage 1: `crates/nvs-stdlib/src/process.rs:174`: `READ_BUFFER` is charged to the first request that reads on a
-  pool thread. Make it under `Detached`. `WRITER` in `crates/nvs-runtime/src/spool.rs:1988` may have the same fault.
-- [ ] Stage 1: `crates/nvs-stdlib/src/log.rs:261`: a repeat of another request's log line returns before the debug
-  store gets it. `rule:errors/a-repeat-is-bounded-at-the-sink-that-suffers` says an indexed store has every one.
+  thread. Move `with_scratch` to a module of its own and use it in `chunk_of` (line 1673) too, so one buffer and one
+  register row are left.
+- [ ] Stage 1: `crates/nvs-runtime/src/spool.rs:2419`: `with_writer` makes the writer, its open file and its list of
+  sealed files inside the request that records. No line of the file uses `Detached`. A bracket around the whole call
+  is wrong, because `append` frees a `Record` the request made. Bracket what the writer keeps, and its release.
+- [ ] Stage 1: `crates/nvs-stdlib/src/log.rs:261` and `:377`: a repeat of another request's log line returns before the
+  debug store gets it. `rule:errors/a-repeat-is-bounded-at-the-sink-that-suffers` says an indexed store has every one.
+  Write the spool line before `admit_log_record`, and take `spool_log` out of `write_log_record`
+  (`crates/nvs-runtime/src/ctx/output.rs:516`). Check its other callers first.
 - [ ] Stage 1: `data/shared-state.json:1`: the row of `CORE` in `array/constants.rs` says a search builds an index
-  later. `index_now` builds it with the array. Correct the row, then tick the stage's two open items.
+  later. `index_now` builds it with the array. Correct the row, and the rows of `SCRATCH` and `READ_BUFFER` with
+  their fixes. Then tick the stage's two open items.
 
 ### Backlog
 
