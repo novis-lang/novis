@@ -222,47 +222,30 @@ once they all end.
 
 ### State
 
-Stages 1 to 4 and 6 are done. Stage 5 owes the searches named below. `postgres`, `ldap` and `mysql` have had their first.
-The first search of `spreadsheet`, `pdf_read` and `checked_texts` has run. The command was stopped at its two-hour limit, 4
-seconds before the end of `checked_texts`, which found nothing. The search of `certificate` was stopped by hand after a few
-minutes, with over 1,000 inputs saved. `tds` did not start.
+Stages 1 to 4 and 6 are done. Stage 5 owes the searches named below. The first searches of `postgres`, `ldap`, `mysql`,
+`spreadsheet`, `pdf_read` and `checked_texts` are done, and every cause they found is fixed. The search of `certificate` ran a few
+minutes, and its two causes are fixed. All its 1,290 saved inputs and the 5 of `pdf_read` pass. The 1,198 of `spreadsheet`
+were not run again. They are in WSL under `/var/tmp/nvs-fuzz-artifacts/<target>/`.
 
-- `spreadsheet` saved 1,198 inputs with three causes, and all are fixed: a column number past the grid, a read after a part
-  that is cut short, and a row without a value that an ods file repeats a million times. Four seeds hold them. The replay
-  passes. The other saved inputs were not run again on the fixed code.
-- `pdf_read` saved 5 inputs with two causes known so far, and neither is fixed.
-- `certificate` has one cause in the reader and one in the check, and neither is fixed.
-- The saved inputs are in WSL under `/var/tmp/nvs-fuzz-artifacts/<target>/`.
+Clippy is clean at the root and in `extensions/pdf`, not run in `fuzz/` since. The seed replay and `extensions/pdf/tests/read.rs`
+pass. Not run since their code changed: the tests of `crates/nvs-host/src/tls.rs` and `tls/diagnosis.rs`, the PDF component's
+others, the spreadsheet component's own and `spreadsheet_hostile.rs`, the rest of `nvs-db`, `nvs-ldap`, `transport.rs`,
+`socket.rs`, `smtp.rs`, `oauth.rs`, `redis.rs`, `zip.rs`, `outlook.rs`, `csv.rs`, `cldr.rs`, `time.rs` and Markdown. None is
+expected to be red.
 
-Clippy is clean at the root and in `fuzz/`. Not run since their code changed: the spreadsheet component's own tests
-(`extensions/spreadsheet/tests/`) and `crates/nvs-ext/tests/spreadsheet_hostile.rs`, the PDF component's tests besides
-`read.rs`, the rest of `nvs-db`, `nvs-ldap`, `transport.rs`, `socket.rs`, `smtp.rs`, `oauth.rs`, `redis.rs`, `zip.rs`,
-`outlook.rs`, `csv.rs`, `cldr.rs`, `time.rs` and Markdown. None is expected to be red.
-
-Owed to stage 8: a `changes.json` entry for the PDF fix and one for the MySQL fix, which `site --check changes` refused
-because it sees no moved behaviour in `Novis\Pdf\Reader::open` or `Core\Db\Connection::query` and `executeMany`; one for the
-spreadsheet fixes, which was not tried; the newcomer review of the other entries and of the `about.md` of
-`Core\Jwt::verifyIssued` and `Core\Zip::entries`; the `Core\Db` and `Core\Ldap` pages `site --check stale` names; and the perf
-figures `bun nv proofs --owed` names.
+Owed to stage 8: `changes.json` entries for the PDF fixes and the MySQL fix, which `site --check changes` refused for
+`Reader::open`, `Connection::query` and `executeMany` because it sees no moved behaviour, and for the spreadsheet fixes, the page
+bound of `Reader::text` and `Core\Http\TlsInfo`, which were not tried; the newcomer review of the other entries and of the
+`about.md` of `Core\Jwt::verifyIssued` and `Core\Zip::entries`; the `Core\Db` and `Core\Ldap` pages `site --check stale`
+names; and the perf figures `bun nv proofs --owed` names.
 
 The macOS nightly 51558259401 (`a stopped compile: 39844 bytes`) is red until b22e87896e, which fixes it, is pushed.
 
 ### Next
 
-- [ ] `vendor/hayro-syntax/src/xref.rs:480`: `repair` replaces the whole table at the first entry that does not read. That is
-  the likely reason a page reads differently the second time (`crash-db2f2c72…`, `crash-1aff8475…`), read in the code and not
-  proved. Keep the table, build the repaired one once, and use it only for an entry that fails. `objects` then needs the
-  objects of both. In `get_with` (`vendor/hayro-syntax/src/xref.rs:592`), two object streams that each say they are inside the
-  other seem to recurse with no end, also only read. An object stream inside an object stream should give `None`.
-- [ ] `vendor/hayro-syntax/src/object/stream.rs:159` and `extensions/pdf/src/read.rs:315`: forms that draw the next one twice
-  double the work at each level. The stack of `timeout-14b5e2e6…` shows it, and the other two timeouts are not explained.
-  Every draw decodes its form again, so count the decoded bytes of one page, with a fixed charge for each stream, in
-  `vendor/hayro-syntax/src/bound.rs`, and stop past `max_bytes`. The error needs a message of its own, and
-  `rule:core-classes/decompression-bound` a sentence. Then run all 5 inputs and make seeds of them.
-- [ ] `crates/nvs-host/src/tls.rs:574`: an attribute whose type is an empty object identifier is written as `=#…`, with no
-  key. `leaf` should give `None` for such a certificate. `crates/nvs-fuzz-checks/src/certificate.rs:77`: the check is wrong
-  about `-`, which short names such as `signing-time` have.
-- [ ] `fuzz/Cargo.toml:48`: the first searches of `certificate`, `tds`, `redis`, `reply_body`, `event_stream`, `mail_replies`,
+- [ ] `vendor/hayro-syntax/src/xref.rs:540`: an object stream that is itself inside an object stream gives `None`. No test
+  holds it. Add one to `extensions/pdf/tests/read.rs`, with two streams that are each inside the other.
+- [ ] `fuzz/Cargo.toml:48`: the first searches of `certificate` (only a few minutes so far), `tds`, `redis`, `reply_body`, `event_stream`, `mail_replies`,
   `imap`, `socket_handshake`, `conditional`, `form_fields`, `hyper_head`, `proxy_headers`, `jwt`, `jwe`, `browser_keys`,
   `zip_read`, `csv`, `html` and `texts`: `bun nv fuzz <a> <b> --seconds 1800` in the background. Give two targets to one
   call, because three do not fit its two hours. Searches never run side by side. The command searches a copy in WSL, so once
