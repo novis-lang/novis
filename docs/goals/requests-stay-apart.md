@@ -210,50 +210,36 @@ row per site with its `path:line`. The session checks every `request` row itself
 
 ### State
 
-The register has 277 rows, and `bun nv shared-state --check` is green and wired in. Five readers wrote the rows.
-The session read the reset of the scheduler, context and TLS rows itself, and not yet the rest.
+The register has 278 rows, and `bun nv shared-state --check` is green. Six holes are fixed, three of them in
+`7155c8c86e` and three in the last two code commits:
 
-Three holes are reproduced and fixed in `7155c8c86e`. Their tests are in `crates/nvs-host/src/scheduler.rs`:
+- Each command on the shared store takes its own connection out of `IDLE` (`crates/nvs-stdlib/src/cache.rs`,
+  `draw`, `file`, `commanded`), and gives it back after a complete reply. Three tests failed before the fix and
+  pass now: two waiting requests, a cancelled request's reply, and two configurations during a reload.
+- The live regions of `Core\Cli` are kept per request tree (`REGIONS` in `crates/nvs-stdlib/src/cli.rs`). The
+  hole was read in the code, and the new test covers the fixed stack alone.
+- `bus.rs` and `topic.rs` have no `Detached` bracket open across a wait. The session read every one.
 
-- The output count is a word of the request tree (`TreeState::written`), and no thread has one. A child placed on
-  another core has its own count (`Ctx::placed_output`). No test covers that second part with neighbours on the
-  far core.
-- `tear_down` charges the unwind's CPU time to the task's own tree.
-- The bytes a cancelled task frees leave its tree's balance (`ParkedArming`).
+The build and clippy are green on Windows, and so are the four new tests by name. No other test ran on these changes.
+Not compiled: the Unix-socket arm of `Transport::has_waiting` (`crates/nvs-stdlib/src/cache/redis.rs`), because
+no Linux build ran.
 
-After the fix, the build and clippy are green, and so are the three new tests and three edited ones. No other test ran on it.
-The changelog has one entry for all three, with `security: true`.
+The red nightly job `proofs / macos-aarch64` is the attack `Core\Arr::sort` 03. Its fix is `7925f9ec9c`. The run
+tested `7d05d59a4c`, which is still `origin/main`, so the fix is not pushed. The next nightly on a pushed tree shows it.
 
-The suspects below are not reproduced. The session read the code of the first two and found no guard against either.
-
-The red nightly job `proofs / macos-aarch64` is the attack `Core\Arr::sort` 03. Its fix is `7925f9ec9c`, which is
-newer than the commit that run tested (`7d05d59a4c`) and is not pushed. The next nightly on a pushed tree shows it.
-
-Expected red: none.
+Expected red: none known. The existing shared-store tests of `cache.rs`, `session.rs`, `ratelimit.rs` and
+`mail/shared.rs` did not run after the change, and a reply with bytes after it is now an error.
 
 ### Next
 
 Each hole is reproduced first with two interleaved requests, then fixed with its test in one commit.
 
-- [ ] Stage 1: `on_shared` and `open_shared` (`crates/nvs-stdlib/src/cache.rs:2613`, `:2472`) keep `SHARED` borrowed
-  while the command or the dial waits on the network (`crates/nvs-stdlib/src/cache/redis.rs:565`). A second request
-  on the core that uses the shared tier then panics on the borrow. Sessions, `RateLimit::consume` and mail limits
-  use the same connection. The planned fix:
-  - A command takes a connection out of the slot, and puts it back only after a complete reply. So an
-    unwind in the middle of a command never leaves a reply for the next request.
-  - The slot has a small capped list of idle connections. A command that finds none dials its own, because
-    `Connection::command` already calls `ensure`.
-  - `on_shared` has no `Ctx`, so it uses the store that was opened last. During a reload that can be the store of
-    the other configuration. Give it the `Ctx`, and pick the connections by the request's own settings, the
-    `timeout` too. The callers are in `cache.rs`, `session.rs`, `ratelimit.rs` and `mail/mod.rs`. This also closes
-    the `open_shared` suspect in the backlog.
-- [ ] Stage 1: `REGIONS` (`crates/nvs-stdlib/src/cli.rs:3158`) is one stack per core, and `call_callable` (`:3228`)
-  can wait inside it. `Open` drops by depth with `truncate` (`:3195`), so two requests with `Cli::showLive` or
-  `showProgress` can close each other's region.
+- [ ] Stage 1: `crates/nvs-stdlib/src/cache/redis.rs:1`: run the socket tests on Linux, which AGENTS.md asks for a
+  change to sockets: `bun nv linux-test --lib two_requests_wait_on_the_shared`. It also compiles the Unix arm.
 - [ ] Stage 1: `data/shared-state.json:1`: read the reset of each other `request` row, those of `nvs-stdlib` and
-  `crates/nvs-runtime/src/budget.rs` first. Correct each row whose text a fix above changes.
-- [ ] Stage 1: `crates/nvs-stdlib/src/bus.rs:1` and `crates/nvs-stdlib/src/topic.rs:1`: the `Detached` brackets. The
-  flag is per thread and `ArmedStack` does not save it, so none may be open across a wait.
+  `crates/nvs-runtime/src/budget.rs` first. The rows of the scheduler, context, TLS, `IDLE` and `REGIONS` are read.
+- [ ] Stage 1: `crates/nvs-runtime/src/ctx/limits.rs:375`: each value the thread has while a request runs is saved
+  and put back around a wait. Check the `request` rows against `leave_this_stack`.
 
 ### Backlog
 
@@ -261,8 +247,8 @@ Each hole is reproduced first with two interleaved requests, then fixed with its
   - `find_value` (`crates/nvs-runtime/src/array.rs:2171`) stores an index in a constant array that later requests
     share, and charges it to the request that searched second.
   - `SHARES` (`crates/nvs-runtime/src/budget/gauge.rs:220`): a large request can give back the share of another.
-  - `open_shared` (`crates/nvs-stdlib/src/cache.rs:2473`) compares no `timeout`, and a request that runs during a
-    reload can use the store of the other configuration.
+  - `drain` (`crates/nvs-stdlib/src/mail/shared.rs:420`) sends the core's closed mail leases to the store of the
+    next send. During a reload that can be the other configuration's store. The lease then ends by its own expiry.
   - `pool_key` (`crates/nvs-stdlib/src/http/transport.rs:2426`) leaves out the proxy's credentials.
   - `Core\Test::double` (`crates/nvs-stdlib/src/test.rs:6089`) has no check that it runs outside a server.
   - `settings_key` (`crates/nvs-stdlib/src/db/open.rs:675`) is a 64-bit hash with fixed keys, and it is the pool's
