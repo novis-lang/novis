@@ -211,7 +211,8 @@ row per site with its `path:line`. The session checks every `request` row itself
 ### State
 
 Stages 1 and 2 are done. Stage 3 has all of its tests, and parts of two of its items are not proven. The two items
-are the first of `### Next`.
+are the first of `### Next`. The last session changed no code. It read the code for `### Next` and settled how each item is
+written.
 
 What landed:
 
@@ -236,18 +237,40 @@ and `process.rs`, did not run after stage 1's changes. `bun nv site --check stal
 
 ### Next
 
-- [ ] Stage 3: `crates/nvs-server/src/serve.rs:13569`: the panic half of the pipelined item. No program was found that
-  causes a contained panic in `nvs serve`, and `crates/nvs-runtime/src/ctx/trace.rs:75` keeps the injected one out of
-  a server. So write it as an in-process server test, with a helper that panics inside `run_helper`, and a second
-  request pipelined behind it. Add no hook to shipped code.
-- [ ] Stage 3: `crates/nvs-host/tests/thread_clean.rs:1`: the resets that depend on an order and that the test does not
-  read: `TREE` of the scheduler, `SEAT`, `METER`, `RUNNING` of the ladder and `JOB_STARTED`. They are private to
-  `nvs-host`, so they need a reader like `budget::thread_state`. `STOP`, `DEADLINE` and `REGIONS` are in other
-  crates. Give each a test in its own crate, or name the test that has it.
+- [ ] Stage 3: `crates/nvs-server/src/serve.rs:13569`: the panic half of the pipelined item, as a server test in this
+  file after `a_request_that_fails_is_a_response_and_not_a_dropped_connection`. This crate forbids `unsafe`, so it can
+  define no `Helper`. Use a `NativeBody` whose `run` panics, called through `nvs_runtime::call_callable` on
+  `native_callable::<B>()` (`crates/nvs-runtime/src/callable.rs:1160`). Its containment ends in the same
+  `contained_panic` as `run_helper`'s. Make the callable inside `Ctx::enter`, because the program has no safe way to
+  release it. Whether the context's end then frees it is not checked. The handler takes the body with `carrying`
+  (`:10109`) and records what it read. The client writes a `POST` of about 40,000 bytes and a `GET` in one write. The
+  first reply is a `500` with `content-length: 0`, and the rest is the whole second reply. `served_by` (`:10774`) runs it.
+- [ ] Stage 3: `crates/nvs-host/tests/thread_clean.rs:35`: the resets that depend on an order. Add a `#[doc(hidden)]`
+  `nvs_host::thread_state()` and compare it in `assert_at_rest`. It has the address of `TREE`
+  (`crates/nvs-host/src/scheduler.rs:557`), of `SEAT` with its turn (`crates/nvs-host/src/slice.rs:321`) and of `METER`
+  with its running tree and its count of publications (`crates/nvs-host/src/watchdog.rs:511`). It also says whether
+  `RUNNING` (`crates/nvs-host/src/ladder.rs:91`) and `JOB_STARTED` (`crates/nvs-host/src/blocking.rs:425`) are set.
+  - Register the thread first with `Watchdog::slice_with` and `register_requests`, and take the state at rest after it.
+  - Each request publishes its tree with a guard, as `Published` does (`crates/nvs-host/src/isolate.rs:1009`).
+  - New orders: a scheduler run inside a task of another one, two registrations dropped in reverse, a blocking job
+    inside a job that panics, and a `[log] handler` that panics (`crates/nvs-host/tests/limits.rs:927` has the setup).
+  - Tests that exist: `REGIONS` has `a_live_region_of_one_request_leaves_another_requests_region_open`
+    (`crates/nvs-stdlib/src/cli.rs:3927`) and the two after it. `DEADLINE` has
+    `a_backtracking_search_stops_at_an_expired_deadline` (`crates/nvs-stdlib/src/regex.rs:3993`).
+  - `STOP` (`crates/nvs-codegen/src/pool.rs:54`) has no test of its reset. Add one in that file, with a nested
+    `stopping` and a panic.
+- [ ] Stage 3: `crates/nvs-host/src/blocking.rs:1036`: `pin` submits its walk with no reset, so `JOB_STARTED` stays set on
+  the pool thread after the walk. Run `serve` inside `inline` (`:517`), at one more clock read for each walk. Both
+  callers in `crates/nvs-db/src/sqlite.rs` ask for a question before they use SQLite, so no request reads the old value.
+  Test it with `bound_this_core(1)`, a walk, and then a job sent with `submit` that reads `job_cpu()`. Then change the
+  row in `data/shared-state.json:450`.
+- [ ] Stage 4: `crates/nvs-host/src/worker.rs:179`: `bound` and `start_one` (`:752`) call `cpus()`, which on Linux lists one
+  CPU on a pinned thread. Change both to `process_cpus()`, and the test at `:1614` too. Add a test on a pinned thread
+  like `a_pinned_worker_has_the_bound_of_the_whole_process` (`crates/nvs-host/src/blocking.rs:1071`). Read in the code:
+  a serving process starts no such core, and `nvs run` pins no thread, so no program shows it today. The one other
+  caller of `cpus()` found outside tests is `crates/nvs-cli/src/serve.rs:929`, which runs before the workers start.
 - [ ] Stage 4: `crates/nvs-cli/tests/requests_apart.rs:1506`: the ignored test that reads `NOVIS_APART_SEEDS`, with
   the disturbing kinds in its mixes too.
-- [ ] Stage 4: `crates/nvs-host/src/worker.rs:179`: the search for the pool's mistake elsewhere. This `bound` also
-  calls `cpus()`. Check that no pinned thread calls it, and check each other caller of `cpus()` outside tests.
 
 ### Backlog
 
@@ -262,6 +285,8 @@ and `process.rs`, did not run after stage 1's changes. `bun nv site --check stal
 - Two contexts on one stack must be dropped in reverse order. The other order re-arms a word of a freed tree
   (`crates/nvs-runtime/src/ctx/mod.rs:1878`). Shipped code hands each context to a spawn or keeps it as a local, so
   nothing reaches it. That was a search and no proof.
+- Two registrations on one thread must be dropped in reverse order too. The other order puts the dropped one back into
+  `METER` and `SEAT` (`crates/nvs-host/src/watchdog.rs:1405`). Read in the code, not run.
 - Weaker suspects of the register's readers, none reproduced:
   - `SHARES` (`crates/nvs-runtime/src/budget/gauge.rs:220`): a large request can give back the share of another.
   - `drain` (`crates/nvs-stdlib/src/mail/shared.rs:420`) sends the core's closed mail leases to the store of the
