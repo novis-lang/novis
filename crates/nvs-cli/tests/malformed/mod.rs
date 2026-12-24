@@ -152,8 +152,14 @@ impl Kind {
     ///
     /// When the server does not accept the connection.
     pub(crate) fn send(&self, addr: SocketAddr) -> Option<u16> {
-        let mut stream = TcpStream::connect(addr)
-            .unwrap_or_else(|error| panic!("{addr} does not answer: {error}"));
+        self.send_on(
+            TcpStream::connect(addr)
+                .unwrap_or_else(|error| panic!("{addr} does not answer: {error}")),
+        )
+    }
+
+    /// Sends this request on the open connection `stream`, and returns what [`Kind::send`] does.
+    pub(crate) fn send_on(&self, mut stream: TcpStream) -> Option<u16> {
         stream
             .set_read_timeout(Some(ANSWER))
             .expect("a read timeout is set");
@@ -181,7 +187,15 @@ impl Kind {
     /// Sends this request as [`Kind::send`] does, and returns a message where the status is not
     /// one of [`Kind::answers`], or `also`.
     pub(crate) fn checked(&self, addr: SocketAddr, also: Option<u16>) -> Result<(), String> {
-        let status = self.send(addr);
+        self.judged(self.send(addr), also)
+    }
+
+    /// [`Kind::checked`] on the open connection `stream`.
+    pub(crate) fn checked_on(&self, stream: TcpStream) -> Result<(), String> {
+        self.judged(self.send_on(stream), None)
+    }
+
+    fn judged(&self, status: Option<u16>, also: Option<u16>) -> Result<(), String> {
         if self.answers.contains(&status) || (status.is_some() && status == also) {
             Ok(())
         } else {
