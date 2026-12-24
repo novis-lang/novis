@@ -377,6 +377,15 @@
         "Core\\Process\\Handle::readStderr"
       ],
       "text": "The memory limit of a request now counts only the data that a read returns. Before, it could also count an internal buffer of up to 256 KiB, depending on the other requests that ran at the same time."
+    },
+    {
+      "kind": "fixed",
+      "security": true,
+      "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:N/VI:N/VA:L/SC:N/SI:N/SA:N",
+      "features": [
+        "directive:debug.store"
+      ],
+      "text": "With `[debug] store = true`, the memory limit of a request no longer counts the open file of the debug data. Before, it counted this file for the request that opened it."
     }
   ],
   "unseen": {

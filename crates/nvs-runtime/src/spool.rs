@@ -78,6 +78,7 @@ use nvs_config::data::SpoolUnusable;
 use serde::{Deserialize, Serialize};
 
 use crate::Ctx;
+use crate::budget::Detached;
 
 mod connection;
 pub mod credentials;
@@ -1757,6 +1758,10 @@ pub fn unix_micros(at: SystemTime) -> u64 {
 }
 
 /// One thread's spool files. See the module doc.
+///
+/// A writer outlives the requests that record through it, so its open file, its buffer and its list
+/// of sealed files are allocated and freed under [`Detached`]. A request is charged for the record it
+/// makes and for the line's text, and both are freed before [`Writer::append`] returns.
 #[derive(Debug)]
 pub struct Writer {
     dir: PathBuf,
@@ -1888,6 +1893,7 @@ impl Writer {
         let Some(open) = self.open.take() else {
             return Ok(());
         };
+        let _process = Detached::begin();
         let OpenFile {
             path,
             out,
@@ -1914,6 +1920,7 @@ impl Writer {
 
     /// Deletes this writer's oldest files until `need` more bytes fit in its share.
     fn make_room(&mut self, need: u64) -> std::io::Result<()> {
+        let _process = Detached::begin();
         while self.used().saturating_add(need) > self.share {
             if let Some(oldest) = self.sealed.pop_front() {
                 self.held -= oldest.bytes;
@@ -1974,6 +1981,7 @@ impl Writer {
     }
 
     fn create(&mut self, now: Instant) -> std::io::Result<OpenFile> {
+        let _process = Detached::begin();
         let path = self
             .dir
             .join(format!("{}.{}.{OPEN}", self.id, self.next_file));
@@ -2356,6 +2364,7 @@ pub fn record_under(store: Store, trace: &crate::TraceContext, mut record: Recor
 fn working_dirs() -> &'static [PathBuf] {
     static DIRS: OnceLock<Vec<PathBuf>> = OnceLock::new();
     DIRS.get_or_init(|| {
+        let _process = Detached::begin();
         let Ok(read) = std::env::current_dir() else {
             return Vec::new();
         };
@@ -2419,6 +2428,7 @@ pub fn seal_now() {
 fn with_writer(write: impl FnOnce(&mut Writer) -> std::io::Result<()>) {
     let opened = WRITER.with_borrow_mut(|slot| {
         if slot.is_none() {
+            let _process = Detached::begin();
             let Some(dir) = spool_dir() else {
                 return false;
             };
@@ -3006,6 +3016,30 @@ mod tests {
         super::record(&ctx, log("store on"));
         super::seal_now();
         assert_eq!(files(&dir).len(), 1);
+        drop(super::WRITER.with_borrow_mut(Option::take));
+    }
+
+    /// The writer's open file, its buffer and its list of sealed files outlive the request that
+    /// records, so none of their bytes is charged to it, and an eviction credits it with none.
+    #[test]
+    fn a_request_is_charged_for_nothing_the_writer_keeps() {
+        let dir = nvs_repo::scratch("spool-charge");
+        super::install(Writer::new(dir.to_path_buf(), "1-2-0".to_owned(), u64::MAX));
+        let mut ctx = crate::Ctx::buffered();
+        ctx.set_config(snapshot_of("[debug]\nstore = true\n"));
+
+        let before = crate::budget::live_bytes();
+        super::record(&ctx, log("opens the file"));
+        assert_eq!(crate::budget::live_bytes(), before, "a file is open");
+        super::seal_now();
+        assert_eq!(crate::budget::live_bytes(), before, "a file is sealed");
+        super::WRITER.with_borrow_mut(|slot| {
+            let writer = slot.as_mut().expect("the writer this case installed");
+            writer.set_share(0);
+            writer.make_room(1).expect("the sealed file is deleted");
+            assert!(writer.sealed.is_empty(), "{:?}", writer.sealed);
+        });
+        assert_eq!(crate::budget::live_bytes(), before, "a file is evicted");
         drop(super::WRITER.with_borrow_mut(Option::take));
     }
 
