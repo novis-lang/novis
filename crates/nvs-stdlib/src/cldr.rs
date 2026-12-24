@@ -3374,6 +3374,8 @@ mod tests {
 
     /// A non-ASCII literal survives, in quotes and without them, which is where
     /// [`compile`]'s byte-wise scan could split a character.
+    // covers: Core\Time\Date::format, Core\Time\Date::parse
+    // covers: Core\Time\DateTime::format, Core\Time\DateTime::parse
     #[test]
     fn a_non_ascii_literal_survives() {
         let value = at(2024, 3, 1, 14, 0, 0, 0);

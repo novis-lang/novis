@@ -2502,6 +2502,7 @@ mod tests {
     /// Two entries over the same octets are refused, whether both name one local
     /// header or the second one begins inside the data of the first. Two entries
     /// that only touch are read, in either order of the directory.
+    // covers: Core\Zip::entries, Core\Zip::read, Core\Zip::extract, Core\Zip::stream
     #[test]
     fn an_archive_whose_entries_overlap_is_refused() {
         let entry = |name: &str, at: u64, compressed: usize| Entry {

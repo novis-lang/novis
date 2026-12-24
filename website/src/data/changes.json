@@ -457,7 +457,7 @@
       "features": [
         "Core\\Mail\\Message::parse"
       ],
-      "text": "`Core\\Mail\\Message::parse` now limits how much data it reads from an Outlook `.msg` file. The limit is 16 times the size of the file. Before, a small `.msg` file could name the same data many times. The server then copied that data each time, and one message could keep a worker busy for a long time."
+      "text": "`Core\\Mail\\Message::parse` now limits how much data it reads from an Outlook `.msg` file to 16 times the size of the file. Before, a small `.msg` file could name the same data many times, and the server copied it each time. One such message could keep a worker busy for a long time."
     },
     {
       "kind": "changed",
@@ -467,14 +467,14 @@
         "Core\\Zip::extract",
         "Core\\Zip::stream"
       ],
-      "text": "`Core\\Zip` now throws a `ParseError` for a zip archive in which two files use the same bytes. A zip bomb can be made this way. Before, only the limit on the total output stopped such an archive. A name with a drive and no slash after it, such as `C:a.txt`, throws a `ParseError` too. Before, `entries` returned such a name."
+      "text": "`Core\\Zip` now throws a `ParseError` for a zip archive in which two files use the same bytes, as in a zip bomb. A name with a drive and no slash after it, such as `C:a.txt`, throws a `ParseError` too. Before, only the limit on the total output stopped such a zip bomb, and `entries` returned such a name."
     },
     {
       "kind": "fixed",
       "features": [
         "Core\\Html::sanitize"
       ],
-      "text": "`Core\\Html::sanitize` no longer gives a very large result for a small text. A tag such as `<b title=\"...\">` that is never closed continues in every paragraph after it, and the result repeats the tag there. Now there is a limit on how often it is repeated. No text is lost. Before, 4 KB of HTML could give 6 MB."
+      "text": "`Core\\Html::sanitize` now limits how often it repeats a tag that is never closed, such as `<b title=\"...\">`. The result has this tag again in every paragraph after it. Before, 4 KB of HTML could give a result of 6 MB."
     },
     {
       "kind": "fixed",
@@ -488,7 +488,7 @@
       "features": [
         "Core\\Csv::rows"
       ],
-      "text": "`Core\\Csv::rows` now removes one byte order mark (an invisible character at the start of some files). A second one is part of the first field, as in `Core\\Csv::parse`. Before, the second one was sometimes removed too. That depended on the size of the pieces in which the file was read."
+      "text": "`Core\\Csv::rows` now removes one byte order mark (an invisible character at the start of some files). A second one is part of the first field, as in `Core\\Csv::parse`. Before, the second one was removed too when the first piece of the file contained all of it."
     },
     {
       "kind": "fixed",

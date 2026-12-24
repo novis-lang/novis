@@ -4449,6 +4449,7 @@ mod tests {
     /// again, for each way an element opens with no start tag of its own: a
     /// formatting element opened again, a `</p>` or `</br>` alone, and the parts
     /// a table's tags leave out.
+    // covers: Core\Html::sanitize
     #[test]
     fn a_tree_at_the_cap_is_unchanged_when_it_is_sanitized_again() {
         for open in OPEN_ELEMENTS_CAP - 8..OPEN_ELEMENTS_CAP + 2 {
@@ -4476,6 +4477,7 @@ mod tests {
     /// A formatting element left open is copied into later blocks only up to
     /// [`most_copied`], and so is one that a misnested end tag closes. The text
     /// of every block is still in the answer.
+    // covers: Core\Html::sanitize
     #[test]
     fn copies_of_a_formatting_element_grow_with_the_document_and_not_its_square() {
         const BLOCKS: usize = if cfg!(miri) { 60 } else { 2_000 };
