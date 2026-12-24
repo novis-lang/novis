@@ -223,9 +223,12 @@ once they all end.
 ### State
 
 Stages 1 to 4 and 6 are done. Stage 5 owes the searches named below. The first searches of `postgres`, `ldap`, `mysql`,
-`spreadsheet`, `pdf_read` and `checked_texts` are done, and every cause they found is fixed. The search of `certificate` ran a few
-minutes, and its two causes are fixed. All its 1,290 saved inputs and the 5 of `pdf_read` pass. The 1,198 of `spreadsheet`
-were not run again. They are in WSL under `/var/tmp/nvs-fuzz-artifacts/<target>/`.
+`spreadsheet`, `pdf_read` and `checked_texts` are done, and every cause they found is fixed. `certificate`, `tds`, `redis`,
+`reply_body`, `event_stream`, `mail_replies` and `imap` were searched for 30 minutes each after that, and no input was saved.
+That is read from the times of their corpus and the empty artifact folders, because the session that ran them ended early.
+`event_stream` was searched at about 16 inputs per second and job, before ab5fc8fc47 made its check faster. The 1,290 saved
+inputs of `certificate` and the 5 of `pdf_read` pass. The 1,198 of `spreadsheet` were not run again. They are in WSL under
+`/var/tmp/nvs-fuzz-artifacts/<target>/`.
 
 Clippy is clean at the root and in `extensions/pdf`, not run in `fuzz/` since. The seed replay and `extensions/pdf/tests/read.rs`
 pass. Not run since their code changed: the tests of `crates/nvs-host/src/tls.rs` and `tls/diagnosis.rs`, the PDF component's
@@ -243,15 +246,17 @@ The macOS nightly 51558259401 (`a stopped compile: 39844 bytes`) is red until b2
 
 ### Next
 
-- [ ] `vendor/hayro-syntax/src/xref.rs:540`: an object stream that is itself inside an object stream gives `None`. No test
-  holds it. Add one to `extensions/pdf/tests/read.rs`, with two streams that are each inside the other.
-- [ ] `fuzz/Cargo.toml:48`: the first searches of `certificate` (only a few minutes so far), `tds`, `redis`, `reply_body`, `event_stream`, `mail_replies`,
-  `imap`, `socket_handshake`, `conditional`, `form_fields`, `hyper_head`, `proxy_headers`, `jwt`, `jwe`, `browser_keys`,
-  `zip_read`, `csv`, `html` and `texts`: `bun nv fuzz <a> <b> --seconds 1800` in the background. Give two targets to one
-  call, because three do not fit its two hours. Searches never run side by side. The command searches a copy in WSL, so once
-  it prints `Compiling`, the tree can be edited.
-- [ ] `fuzz/Cargo.toml:34`: each target once more for 30 minutes, `postgres`, `ldap`, `mysql`, `spreadsheet`, `pdf_read` and
-  `checked_texts` included. They end stages 5 and 7.
+- [ ] `fuzz/Cargo.toml:48`: the first searches: `bun nv fuzz <a> <b> --seconds 1800` in the background. Give two targets
+  to one call, because three do not fit its two hours. Searches never run side by side. The command searches a copy in WSL,
+  so once it prints `Compiling`, the tree can be edited. Move a target from owed to done here when its search ends.
+  - Done, nothing saved: `certificate`, `tds`, `redis`, `reply_body`, `event_stream`, `mail_replies`, `imap`.
+  - Owed: `socket_handshake`, `conditional`, `form_fields`, `hyper_head`, `proxy_headers`, `jwt`, `jwe`,
+    `browser_keys`, `zip_read`, `csv`, `html`, `texts`.
+- [ ] `fuzz/Cargo.toml:34`: the second searches, in the same way. They end stages 5 and 7.
+  - Done: none.
+  - Owed: `postgres`, `ldap`, `mysql`, `spreadsheet`, `pdf_read`, `checked_texts`, `certificate`, `tds`, `redis`,
+    `reply_body`, `event_stream`, `mail_replies`, `imap`, `socket_handshake`, `conditional`, `form_fields`, `hyper_head`,
+    `proxy_headers`, `jwt`, `jwe`, `browser_keys`, `zip_read`, `csv`, `html`, `texts`.
 
 ### Backlog
 
