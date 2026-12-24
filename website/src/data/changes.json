@@ -330,6 +330,13 @@
         "Core\\Db\\Transaction::executeMany"
       ],
       "text": "With PostgreSQL, a request no longer receives database replies of an earlier request. This could happen after `executeMany` in the earlier request reached its `timeout` or the request was canceled. The connection is now closed if replies for more than one set are missing."
+    },
+    {
+      "kind": "fixed",
+      "features": [
+        "Core\\Test::double"
+      ],
+      "text": "Two test doubles of one interface can now have functions with different parameters for the same method. Before, a call to the second double could stop the program with a `FATAL` error, because the number of arguments came from the first double."
     }
   ],
   "unseen": {

@@ -235,7 +235,7 @@
 //! roster symbols release slot 0, and the row reads to every caller as the
 //! compiled method it stands in for.
 //!
-//! **One descriptor per `(interface, real class, overridden names)`**, in a
+//! **One descriptor per `(interface, real class, overridden names, parameter shapes)`**, in a
 //! table this module leaks on [`crate::instance`]'s terms and for its reasons.
 //! That triple is decided by what a call site *wrote*, so the table is
 //! O(call sites) and not O(doubles made), and two doubles from one call site
@@ -5896,7 +5896,7 @@ pub(crate) struct Answer {
 }
 
 /// The class a double of `interface` belongs to, defined on first use — one
-/// per `(interface, real class, overridden names)`, which is this module's
+/// per `(interface, real class, overridden names, parameter shapes)`, which is this module's
 /// *one descriptor per …* decision and what makes the table O(call sites).
 ///
 /// `real` is the class a `partial` delegates to and `None` for a plain double.
@@ -5973,6 +5973,10 @@ pub(crate) fn descriptor_for(
         inherited,
         label,
         overridden,
+        shapes: ordered
+            .iter()
+            .map(|answer| (answer.arity, answer.params))
+            .collect(),
     };
     if let Some(id) = doubles.id_of(&key) {
         return Ok(doubles.table.desc(id));
@@ -6661,9 +6665,9 @@ impl Doubles {
     }
 }
 
-/// What makes two doubles one class — the triple this module's *one descriptor
-/// per `(interface, real class, overridden names)`* names, plus what the class
-/// read off the interface when it was defined.
+/// What makes two doubles one class — the four parts this module's *one
+/// descriptor per …* decision names, plus what the class read off the interface
+/// when it was defined.
 ///
 /// Each descriptor is held as the **address** it is rather than as a pointer,
 /// which is the same identity and is plain `Send` data, so nothing has to be
@@ -6690,6 +6694,10 @@ struct Key {
     label: String,
     /// The names the shape answered itself.
     overridden: Vec<String>,
+    /// Each row's arity and parameter tags, in row order. A call passes the
+    /// arguments its row counts, so two shapes whose functions declare
+    /// different parameters are two classes.
+    shapes: Vec<(u32, u64)>,
 }
 
 /// One native entry per slot: row *i* of a double's method table is entry *i*
@@ -7798,6 +7806,7 @@ mod tests {
                     inherited: vec![usize::MAX],
                     label: format!("{SIGIL}double{{Pager}}"),
                     overridden: vec!["page".to_owned()],
+                    shapes: vec![(answers[0].arity, answers[0].params)],
                 },
                 stale,
             ));
@@ -7832,6 +7841,32 @@ mod tests {
             ),
             "a key the live interface matches is reused"
         );
+    }
+
+    /// Two shapes that name one method and declare different parameters are two
+    /// classes, because a call passes the arguments the class's row counts.
+    // covers: Core\Test::double
+    #[test]
+    fn a_double_class_is_reused_only_for_the_parameters_its_functions_declare() {
+        let mut unit = nvs_runtime::ClassTable::new();
+        let id = unit.define("Greeter", &[] as &[&str], &[]);
+        let interface = unit.desc(id);
+        let class = |arity: u32, params: u64| {
+            let answers = [Answer {
+                name: "greet".to_owned(),
+                arity,
+                params,
+                delegated: false,
+            }];
+            descriptor_for("double", interface, None, &answers)
+                .expect("one method is well under the ceiling")
+        };
+
+        let any = u64::from(nvs_runtime::CALLABLE_PARAM_TAG_ANY);
+        let without = class(0, 0);
+        let with = class(1, any);
+        assert!(!std::ptr::eq(without, with), "the parameters differ");
+        assert!(std::ptr::eq(with, class(1, any)), "one shape is one class");
     }
 
     /// `rule:testing/interaction-after-the-fact`'s record, over the trampoline
