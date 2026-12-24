@@ -48,20 +48,24 @@ pub enum JwtPair {
 }
 
 impl JwtPair {
-    /// The private half, read as a program's own key is.
-    fn private(self) -> (PrivateKey, KeyKind) {
-        let kind = match self {
+    /// The key kind of both halves.
+    const fn kind(self) -> KeyKind {
+        match self {
             Self::P256 => KeyKind::P256,
             Self::Ed25519 => KeyKind::Ed25519,
-        };
-        let pair = PrivateKey::read(&fixed_pkcs8(kind), kind).expect("the fixed key reads");
-        (pair, kind)
+        }
+    }
+
+    /// The private half, read as a program's own key is.
+    fn private(self) -> PrivateKey {
+        let kind = self.kind();
+        PrivateKey::read(&fixed_pkcs8(kind), kind).expect("the fixed key reads")
     }
 
     /// The JWS algorithm this pair's kind carries.
     #[must_use]
     pub fn alg(self) -> &'static str {
-        pair_alg(self.private().1).expect("both kinds sign")
+        pair_alg(self.kind()).expect("both kinds sign")
     }
 
     /// The public half as a JWK, the text of one entry of a key set.
@@ -71,11 +75,7 @@ impl JwtPair {
     /// Never: the fixed key writes.
     #[must_use]
     pub fn jwk(self) -> String {
-        let public = self
-            .private()
-            .0
-            .public()
-            .expect("the pair has a public half");
+        let public = self.private().public().expect("the pair has a public half");
         let written = public.write(KeyFormat::Jwk).expect("the key writes");
         String::from_utf8(written).expect("a JWK is text")
     }
@@ -88,8 +88,8 @@ impl JwtPair {
     #[must_use]
     pub fn token(self, header: &[u8], payload: &[u8]) -> String {
         let input = signing_input(header, payload);
-        let signature = pair_signature(self.private().0, input.as_bytes(), "fuzz")
-            .expect("the fixed key signs");
+        let signature =
+            pair_signature(self.private(), input.as_bytes(), "fuzz").expect("the fixed key signs");
         format!("{input}.{signature}")
     }
 }

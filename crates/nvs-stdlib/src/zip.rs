@@ -328,8 +328,8 @@ const ENTRIES_DOC: MethodDoc = MethodDoc {
     errors: &[ErrorDoc {
         error: "ParseError",
         desc: "`$archive` is not a valid zip archive, or one of its entries is unsafe. An entry is \
-               unsafe when it has an absolute path or a `..` part, or is a symlink. It is also \
-               unsafe when it is nested in more than 64 folders, or repeats a name. A name with \
+               unsafe when it has an absolute path, a drive such as `C:` or a `..` part, or is a \
+               symlink. It is also unsafe when it is nested in more than 64 folders, or repeats a name. A name with \
                an empty folder, a `.` folder or a control character is unsafe too, such as \
                `a//b.txt` or `./a.txt`. Two entries that use the same bytes of the archive are \
                unsafe. A bad archive never throws an `IOError`. That error is for a failing disk.",

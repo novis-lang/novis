@@ -750,7 +750,7 @@
     "Core\\Csv::parse": "641903c15320235a"
   },
   "docs/examples/core/Csv/rows/about.md": {
-    "Core\\Csv::rows": "0f56316454553bd2"
+    "Core\\Csv::rows": "f005e7af381257b9"
   },
   "docs/examples/core/Db/connect/about.md": {
     "Core\\Db::connect": "de06dbd87348e607"
@@ -1170,7 +1170,7 @@
     "Core\\Html::parse": "b5c4ed747c1396e9"
   },
   "docs/examples/core/Html/sanitize/about.md": {
-    "Core\\Html::sanitize": "8a754c287d404fa5"
+    "Core\\Html::sanitize": "0e47b3425c0b0e61"
   },
   "docs/examples/core/Html/toSource/about.md": {
     "Core\\Html::toSource": "4a1f691c4ff2e184"
@@ -3537,7 +3537,7 @@
     "Core\\Time\\Date::endOf": "0b62646c73366b7a"
   },
   "docs/examples/core/Time-Date/format/about.md": {
-    "Core\\Time\\Date::format": "e42059e19f1bf0ea"
+    "Core\\Time\\Date::format": "54980d90809711a0"
   },
   "docs/examples/core/Time-Date/fromIso/about.md": {
     "Core\\Time\\Date::fromIso": "c3a5bb607d757bac"
@@ -3561,7 +3561,7 @@
     "Core\\Time\\Date::next": "1b660655bd886ee2"
   },
   "docs/examples/core/Time-Date/parse/about.md": {
-    "Core\\Time\\Date::parse": "4de235d9598026ef"
+    "Core\\Time\\Date::parse": "22d4a5acd2b62d18"
   },
   "docs/examples/core/Time-Date/plus/about.md": {
     "Core\\Time\\Date::plus": "8cf02d9e2570de95"
@@ -3615,7 +3615,7 @@
     "Core\\Time\\DateTime::endOf": "1c4789f7de013bd3"
   },
   "docs/examples/core/Time-DateTime/format/about.md": {
-    "Core\\Time\\DateTime::format": "3bef74e018a5e5d1"
+    "Core\\Time\\DateTime::format": "9914e3b8080a8e9a"
   },
   "docs/examples/core/Time-DateTime/fromIso/about.md": {
     "Core\\Time\\DateTime::fromIso": "4f99a61be2221fcc"
@@ -3648,7 +3648,7 @@
     "Core\\Time\\DateTime::next": "b52fddb167fd3fab"
   },
   "docs/examples/core/Time-DateTime/parse/about.md": {
-    "Core\\Time\\DateTime::parse": "667a8dce6a9ef30d"
+    "Core\\Time\\DateTime::parse": "c558749156d91761"
   },
   "docs/examples/core/Time-DateTime/plus/about.md": {
     "Core\\Time\\DateTime::plus": "70a7a6e4d84721e2"
@@ -4059,16 +4059,16 @@
     "Core\\Zip::createForFile": "a673cff0f2b93671"
   },
   "docs/examples/core/Zip/entries/about.md": {
-    "Core\\Zip::entries": "96bc0e2c0a01ed7e"
+    "Core\\Zip::entries": "67749fae3ccb31e3"
   },
   "docs/examples/core/Zip/extract/about.md": {
-    "Core\\Zip::extract": "c258ad8058fd9db4"
+    "Core\\Zip::extract": "b9fb15c27961b899"
   },
   "docs/examples/core/Zip/read/about.md": {
-    "Core\\Zip::read": "501f4e64a1996b88"
+    "Core\\Zip::read": "0620b119ad213507"
   },
   "docs/examples/core/Zip/stream/about.md": {
-    "Core\\Zip::stream": "9c35baf93045c4b2"
+    "Core\\Zip::stream": "a1ff9f515d35f04e"
   },
   "docs/examples/core/Zip-Writer/add/about.md": {
     "Core\\Zip\\Writer::add": "a2517300bc2879cc"
@@ -6224,7 +6224,7 @@
     "Core\\Csv::parse": "7e4a04b06cb48702"
   },
   "help:Core\\Csv::rows": {
-    "Core\\Csv::rows": "08d432d82bb058b2"
+    "Core\\Csv::rows": "14e47f71ee9ea5b2"
   },
   "help:Core\\Db::connect": {
     "Core\\Db::connect": "4eef99d865d5ae68"
@@ -6683,7 +6683,7 @@
     "Core\\Html::parse": "ac4b83bb707c0fa4"
   },
   "help:Core\\Html::sanitize": {
-    "Core\\Html::sanitize": "e5f504be799652dc"
+    "Core\\Html::sanitize": "b7516c5f6d8b50d1"
   },
   "help:Core\\Html::toSource": {
     "Core\\Html::toSource": "b64b3ed3eec21176"
@@ -9134,7 +9134,7 @@
     "Core\\Time\\Date::endOf": "eed3a499b3732d64"
   },
   "help:Core\\Time\\Date::format": {
-    "Core\\Time\\Date::format": "52ef60ec06e2314c"
+    "Core\\Time\\Date::format": "2a6acbc9810dc5f7"
   },
   "help:Core\\Time\\Date::fromIso": {
     "Core\\Time\\Date::fromIso": "c3fc4dfbc2db14a8"
@@ -9158,7 +9158,7 @@
     "Core\\Time\\Date::next": "90332a5afc569312"
   },
   "help:Core\\Time\\Date::parse": {
-    "Core\\Time\\Date::parse": "7a58a8ca903d20ab"
+    "Core\\Time\\Date::parse": "60a5483d2d6f84b6"
   },
   "help:Core\\Time\\Date::plus": {
     "Core\\Time\\Date::plus": "192a6a5f7843a7d8"
@@ -9212,7 +9212,7 @@
     "Core\\Time\\DateTime::endOf": "c17622e104a32cdd"
   },
   "help:Core\\Time\\DateTime::format": {
-    "Core\\Time\\DateTime::format": "f183f9b054624e5b"
+    "Core\\Time\\DateTime::format": "6b47b2c0e13f724e"
   },
   "help:Core\\Time\\DateTime::fromIso": {
     "Core\\Time\\DateTime::fromIso": "e589e9845c8e96a0"
@@ -9245,7 +9245,7 @@
     "Core\\Time\\DateTime::next": "d454fa4be72c830b"
   },
   "help:Core\\Time\\DateTime::parse": {
-    "Core\\Time\\DateTime::parse": "21743f3a46465ed4"
+    "Core\\Time\\DateTime::parse": "fb258d6e4e2bc8ed"
   },
   "help:Core\\Time\\DateTime::plus": {
     "Core\\Time\\DateTime::plus": "688e010879b604d0"
@@ -9665,16 +9665,16 @@
     "Core\\Zip::createForFile": "ecca76ed846526b5"
   },
   "help:Core\\Zip::entries": {
-    "Core\\Zip::entries": "96830ede4c49143a"
+    "Core\\Zip::entries": "e4491e26229ac2ae"
   },
   "help:Core\\Zip::extract": {
-    "Core\\Zip::extract": "1403d5976e29bbf7"
+    "Core\\Zip::extract": "f695589b934c4977"
   },
   "help:Core\\Zip::read": {
-    "Core\\Zip::read": "36f78b0d53ea06d6"
+    "Core\\Zip::read": "e96fbee8befeaf6a"
   },
   "help:Core\\Zip::stream": {
-    "Core\\Zip::stream": "81b3708c81ddb193"
+    "Core\\Zip::stream": "da4120c3ce7e7fe5"
   },
   "help:Core\\Zip\\Writer::add": {
     "Core\\Zip\\Writer::add": "058b32f332b51170"
