@@ -1,0 +1,39 @@
+--TEST--
+A task of `Core\Task::all` that is stopped while `Core\Process::run` waits for its child ends at that call: no line after it runs — `rule:concurrency/cancellation-runs-no-user-code`
+--FILE--
+<?nvs
+// covers: Core\Task::all
+// One task waits for a process, and the other task throws an error.
+// The first task ends at its call, so it does not write to the cache.
+
+try {
+    Core\Task::all({
+        waits: fn(): string => {
+            string $path = "/bin/sleep";
+            array<string> $arguments = ["3"];
+            if (Core\Env::OS == Core\Env::Platform::Windows) {
+                $path = "C:\\Windows\\System32\\ping.exe";
+                $arguments = ["-n", "4", "127.0.0.1"];
+            }
+            Core\Cache::memory()->put("before the call", "yes");
+            Core\Process::run($path, $arguments);
+            Core\Cache::memory()->put("after the call", "yes");
+            return "done";
+        },
+        fails: fn(): string => {
+            Core\Time::sleep(300ms);
+            throw new RuntimeError("this task fails");
+        },
+    });
+} catch (RuntimeError $e) {
+    echo $e->message, "\n";
+}
+echo Core\Cache::memory()->get("before the call") == null ? "the task did not start" : "the task started", "\n";
+echo Core\Cache::memory()->get("after the call") == null ? "nothing ran after the call" : "a line ran after the call", "\n";
+--FILE nvs.toml--
+[capabilities.process]
+exec = true
+--EXPECT--
+this task fails
+the task started
+nothing ran after the call

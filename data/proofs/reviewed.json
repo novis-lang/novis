@@ -2011,6 +2011,7 @@
   "docs/examples/lang/enums/what-an-enum-does-not-have/05-an-enum-has-no-cases-method.nvs": "d707ee643ab58677",
   "docs/examples/lang/enums/what-an-enum-does-not-have/about.md": "f3c24320f040177d",
   "docs/examples/lang/enums/what-an-enum-does-not-have/details.md": "dc1a92528d3f3030",
+  "docs/examples/lang/errors/an-uncaught-throw/about.md": "5c15237b054fbf39",
   "docs/examples/lang/errors/properties-not-accessors/03-one-log-line-for-a-failure.nvs": "c28d7f1278e460ee",
   "docs/examples/lang/expressions/anonymous-objects/about.md": "7b759db1fda861c1",
   "docs/examples/lang/expressions/anonymous-objects/details.md": "607b32a15d4dc37c",
@@ -3723,5 +3724,5 @@
   "website/src/content/docs/tools/editor/index.mdx": "a9c87422c0ae77f2",
   "website/src/content/docs/tools/profiler/index.mdx": "38959b30880db87b",
   "website/src/content/docs/tools/test-runner/index.mdx": "6f32f32c27da2ec7",
-  "website/src/data/changes.json": "b652bd5bf52af664"
+  "website/src/data/changes.json": "4848f918e7bf09f3"
 }

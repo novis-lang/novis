@@ -297,7 +297,7 @@
       "features": [
         "directive:limits"
       ],
-      "text": "The output of a request, and the CPU time to clean up a canceled request, now count only against the `[limits]` of that request. Before, they could count against another request that ran at the same time and stop it. The memory that a canceled task frees no longer counts against the request that started it."
+      "text": "A request now counts only its own output and CPU time against its `[limits]`. Before, the output of another request, or the CPU time to clean up a canceled one, could stop it. When a canceled task frees its memory, the memory limit of its request now sees that too."
     },
     {
       "kind": "fixed",
@@ -307,7 +307,7 @@
         "Core\\Cache::shared",
         "Core\\RateLimit::consume"
       ],
-      "text": "Requests that use the server in `[cache.shared]` at the same time no longer affect each other. Before, a request could fail while another one waited for that server, or receive the data of a canceled request. During a reload of the configuration, a request could also use the server of the other configuration."
+      "text": "Requests that use the cache server in `[cache.shared]` at the same time no longer affect each other. Before, a request could fail while another one waited for the cache server, or receive the data of a canceled request. During a reload that changed the cache server, a request could also use the wrong one."
     },
     {
       "kind": "fixed",
@@ -329,14 +329,14 @@
         "Core\\Db\\Connection::executeMany",
         "Core\\Db\\Transaction::executeMany"
       ],
-      "text": "With PostgreSQL, a request no longer receives database replies of an earlier request. This could happen after `executeMany` in the earlier request reached its `timeout` or the request was canceled. The connection is now closed if replies for more than one set are missing."
+      "text": "With PostgreSQL, a request no longer receives database replies of an earlier request. This could happen after `executeMany` in the earlier request reached its `timeout` or the request was canceled. The connection is now closed when `executeMany` ends before several of its replies arrived."
     },
     {
       "kind": "fixed",
       "features": [
         "Core\\Test::double"
       ],
-      "text": "Two test doubles of one interface can now have functions with different parameters for the same method. Before, a call to the second double could stop the program with a `FATAL` error, because the number of arguments came from the first double."
+      "text": "You can now make two test doubles of one interface whose functions for a method have different parameters. Before, a call to the second double could stop the program with a `FATAL` error, because the number of arguments came from the first double."
     },
     {
       "kind": "fixed",
@@ -376,7 +376,7 @@
         "Core\\Process\\Handle::readStdout",
         "Core\\Process\\Handle::readStderr"
       ],
-      "text": "The memory limit of a request now counts only the data that a read returns. Before, it could also count an internal buffer of up to 256 KiB, depending on the other requests that ran at the same time."
+      "text": "The memory limit of a request now counts only the data that a read returns. Before, it could also count an internal buffer of up to 256 KiB. Whether this happened depended on the other requests that ran at the same time."
     },
     {
       "kind": "fixed",
@@ -385,7 +385,7 @@
       "features": [
         "directive:debug.store"
       ],
-      "text": "With `[debug] store = true`, the memory limit of a request no longer counts the open file of the debug data. Before, it counted this file for the request that opened it."
+      "text": "With `[debug] store = true`, the server keeps a file with debug data open for all requests. The memory limit of a request no longer counts that open file. Before, it counted for the one request that opened the file."
     },
     {
       "kind": "fixed",
@@ -401,7 +401,7 @@
       "features": [
         "lang:errors/an-uncaught-throw"
       ],
-      "text": "When no `catch` handles an error in a request to `nvs serve`, the log now contains its class, its message and its stack trace. Before, a server without a `[log] handler` wrote only the line of the request with the status `500`."
+      "text": "When no `catch` handles an error in a request to `nvs serve`, the log now contains its class, its message and its stack trace. Before, a server without a `[log] handler` did not log the error. The log had only the status `500` of the request."
     },
     {
       "kind": "fixed",
@@ -410,7 +410,7 @@
       "features": [
         "Core\\Db\\Connection::runTransaction"
       ],
-      "text": "Open SQLite transactions and open `queryEach` calls no longer stop the other requests on the same worker of `nvs serve`. Before, a request that used a file or a database waited until one of them ended. On Linux, two were enough, and on other systems it took two for each CPU."
+      "text": "Open SQLite transactions and open `queryEach` calls no longer stop the other requests on the same worker of `nvs serve`. Before, a request that used a file or a database waited until an open transaction or call ended. This happened with two of them on Linux, and with two for each CPU on other systems."
     },
     {
       "kind": "fixed",
@@ -425,21 +425,21 @@
         "Core\\Db\\Connection::query",
         "Core\\Db\\Connection::execute"
       ],
-      "text": "A few slow child processes no longer stop the other requests on the same worker of `nvs serve`. The same is true for slow name lookups and for SQLite statements that wait for a lock. Before, a request that used a file or a database waited until one of them ended."
+      "text": "A few slow child processes no longer stop the other requests on the same worker of `nvs serve`. The same is true for slow name lookups and for SQLite statements that wait for a lock. Before, a request that used a file or a database had to wait for such a process, lookup or statement."
     },
     {
       "kind": "fixed",
       "features": [
         "lang:concurrency/isolates-spawn-script-and-await"
       ],
-      "text": "When the client leaves and `cancel_on_disconnect` lists the method, a request that waits at `await` for a `spawn script` now ends there. Before, the script stopped, but the request continued with the line after the `await`."
+      "text": "When its client leaves, a request that waits for a `spawn script` now ends at its `await`. This needs the setting `cancel_on_disconnect` with the HTTP method of the request. Before, the started script stopped, but the request continued with the line after the `await`."
     },
     {
       "kind": "fixed",
       "features": [
         "Core\\Task::all"
       ],
-      "text": "A task that is stopped while it reads a file, runs a SQLite statement or waits for a process now ends at that call. Before, the task continued with the next line and ended at its next wait. The same is true for a request whose client leaves, when `cancel_on_disconnect` lists the method."
+      "text": "A task that is stopped while it reads a file, runs a SQLite statement or waits for a process now ends at that call. Before, the task continued with the next line and ended at its next wait. The same is true for a request whose client leaves, when `cancel_on_disconnect` lists its HTTP method."
     }
   ],
   "unseen": {

@@ -5758,7 +5758,6 @@
   "docs/examples/lang/errors/an-uncaught-throw/02-print-your-own-message.nvs": "0e9fb17d97a2e57f",
   "docs/examples/lang/errors/an-uncaught-throw/03-write-a-summary-at-every-ending.nvs": "d2b8ffb877be6748",
   "docs/examples/lang/errors/an-uncaught-throw/04-finally-runs-before-the-end.nvs": "b243a47438bb6eb7",
-  "docs/examples/lang/errors/an-uncaught-throw/about.md": "44752cc90d5ef119",
   "docs/examples/lang/errors/an-uncaught-throw/details.md": "5f874785ca3c4425",
   "docs/examples/lang/errors/assertion-failures/01-what-a-failure-says.nvs": "3833a41808a7629c",
   "docs/examples/lang/errors/assertion-failures/02-only-a-throwable-arm-catches-it.nvs": "5894b3220d3c5577",

@@ -603,10 +603,10 @@
     "Core\\Cli::selectMany": "20eac4f362d189fd"
   },
   "docs/examples/core/Cli/showLive/about.md": {
-    "Core\\Cli::showLive": "6dd3ea13b8ef40e0"
+    "Core\\Cli::showLive": "fd87f3fe32f7d4e9"
   },
   "docs/examples/core/Cli/showProgress/about.md": {
-    "Core\\Cli::showProgress": "ba83bbe353097297"
+    "Core\\Cli::showProgress": "be3d41130d37244d"
   },
   "docs/examples/core/Cli/width/about.md": {
     "Core\\Cli::width": "817e3b9ed8e60cbd"
@@ -621,10 +621,10 @@
     "Core\\Cli\\Color::rgb": "69fe69bfe03bf72d"
   },
   "docs/examples/core/Cli-Live/set/about.md": {
-    "Core\\Cli\\Live::set": "8bdca9ea04d39e34"
+    "Core\\Cli\\Live::set": "ab29f3d6fb2e20b3"
   },
   "docs/examples/core/Cli-Progress/advance/about.md": {
-    "Core\\Cli\\Progress::advance": "d4043393447c1534"
+    "Core\\Cli\\Progress::advance": "80a8b4f36f4ecacb"
   },
   "docs/examples/core/Cli-Style/of/about.md": {
     "Core\\Cli\\Style::of": "893189aebfac0e27"
@@ -2184,7 +2184,7 @@
     "Core\\Net\\Stream::close": "ead144b420ea5845"
   },
   "docs/examples/core/Net-Stream/read/about.md": {
-    "Core\\Net\\Stream::read": "86b1af010e0290e4"
+    "Core\\Net\\Stream::read": "7ea882870293af2b"
   },
   "docs/examples/core/Net-Stream/write/about.md": {
     "Core\\Net\\Stream::write": "c2b0a0cd805fd4fd"
@@ -3189,7 +3189,7 @@
     "Core\\Taint::assertTrustedBytes": "d94f27b05a080b28"
   },
   "docs/examples/core/Task/all/about.md": {
-    "Core\\Task::all": "725ebd65918ee560"
+    "Core\\Task::all": "c7f01ba3a7b081c6"
   },
   "docs/examples/core/Task/map/about.md": {
     "Core\\Task::map": "77aa21a645bbae7f"
@@ -3297,7 +3297,7 @@
     "Core\\Test::assertTrue": "eb9ded63817d223f"
   },
   "docs/examples/core/Test/double/about.md": {
-    "Core\\Test::double": "93d1ee90edb2d851"
+    "Core\\Test::double": "cee6f25d52ab47e6"
   },
   "docs/examples/core/Test/expectFailure/about.md": {
     "Core\\Test::expectFailure": "9b304e9c81cb92af"
@@ -4197,7 +4197,7 @@
     "lang:concurrency/core-task-map-one-task-per-element": "08815d6d3525158f"
   },
   "docs/examples/lang/concurrency/isolates-spawn-script-and-await/about.md": {
-    "lang:concurrency/isolates-spawn-script-and-await": "7c331cffe31569af"
+    "lang:concurrency/isolates-spawn-script-and-await": "12ddb9586df49e3e"
   },
   "docs/examples/lang/concurrency/limit-and-deadline/about.md": {
     "lang:concurrency/limit-and-deadline": "2f579a00620aee0c"
@@ -4242,7 +4242,7 @@
     "lang:enums/what-an-enum-does-not-have": "d98e64f7c8dd405c"
   },
   "docs/examples/lang/errors/an-uncaught-throw/about.md": {
-    "lang:errors/an-uncaught-throw": "efb65fd4bf4d89fd"
+    "lang:errors/an-uncaught-throw": "63447bf6a7c90bd9"
   },
   "docs/examples/lang/errors/assertion-failures/about.md": {
     "lang:errors/assertion-failures": "2b9ab78ccba5ffaf"
@@ -6056,10 +6056,10 @@
     "Core\\Cli::selectMany": "e515ad1cd1941514"
   },
   "help:Core\\Cli::showLive": {
-    "Core\\Cli::showLive": "b61b05b417dc079d"
+    "Core\\Cli::showLive": "21738b239ab1e4ca"
   },
   "help:Core\\Cli::showProgress": {
-    "Core\\Cli::showProgress": "49ad3380a00b4305"
+    "Core\\Cli::showProgress": "914ce1118d0d64de"
   },
   "help:Core\\Cli::Stream": {
     "Core\\Cli::Stream": "06dec3e7aaf51a24"
@@ -6077,13 +6077,13 @@
     "Core\\Cli\\Color::rgb": "e0d5e0199f72b629"
   },
   "help:Core\\Cli\\Live::set": {
-    "Core\\Cli\\Live::set": "192de9ee16d66290"
+    "Core\\Cli\\Live::set": "3aec3cdc9844e6bf"
   },
   "help:Core\\Cli\\NotInteractive": {
     "Core\\Cli\\NotInteractive": "dce70c778c4bcd74"
   },
   "help:Core\\Cli\\Progress::advance": {
-    "Core\\Cli\\Progress::advance": "5f038209cd2b61ee"
+    "Core\\Cli\\Progress::advance": "2081bca1277cd1f8"
   },
   "help:Core\\Cli\\Style::of": {
     "Core\\Cli\\Style::of": "16fb323f4df96568"
@@ -7736,7 +7736,7 @@
     "Core\\Net\\Stream::close": "4a42361978221dcc"
   },
   "help:Core\\Net\\Stream::read": {
-    "Core\\Net\\Stream::read": "a6385cd0d1a5cc56"
+    "Core\\Net\\Stream::read": "3fe104c7847bae41"
   },
   "help:Core\\Net\\Stream::write": {
     "Core\\Net\\Stream::write": "9d2a47ddbb50ea01"
@@ -8783,7 +8783,7 @@
     "Core\\Taint::assertTrustedBytes": "e0266db1b83deade"
   },
   "help:Core\\Task::all": {
-    "Core\\Task::all": "247109f22f9ee349"
+    "Core\\Task::all": "32e74510a407319d"
   },
   "help:Core\\Task::map": {
     "Core\\Task::map": "350091e6231502e0"
@@ -8891,7 +8891,7 @@
     "Core\\Test::assertTrue": "830436c2096f0b18"
   },
   "help:Core\\Test::double": {
-    "Core\\Test::double": "6053be8b444979ff"
+    "Core\\Test::double": "a6b18725d7865dc1"
   },
   "help:Core\\Test::expectFailure": {
     "Core\\Test::expectFailure": "22aa93a565b57ce2"
@@ -10879,7 +10879,7 @@
   "syntax/concurrency/isolates.mdx": {
     "lang:concurrency/a-child-s-failure-is-a-value": "acfc9fd38f2e660b",
     "lang:concurrency/a-child-shares-nothing": "ee1f2f1855389835",
-    "lang:concurrency/isolates-spawn-script-and-await": "fa86a6f7bfb4071f"
+    "lang:concurrency/isolates-spawn-script-and-await": "458c6f97c3fbf259"
   },
   "syntax/concurrency/limits-and-errors.mdx": {
     "lang:concurrency/a-child-s-throw": "fe2485872de426d7",
@@ -10968,7 +10968,7 @@
     "lang:errors/recursion-depth": "ded0050c79327f42"
   },
   "syntax/errors/rethrowing.mdx": {
-    "lang:errors/an-uncaught-throw": "b8e14c2437e5a34c",
+    "lang:errors/an-uncaught-throw": "8246bca43c1f2edb",
     "lang:errors/rethrowing": "304029a1178c9563"
   },
   "syntax/errors/throw-and-catch.mdx": {
