@@ -103,6 +103,7 @@ pub fn csv_rows(
             .quote(dialect.quote)
             .escape(dialect.escape)
             .build(),
+        begun: false,
         pending: Vec::new(),
         head: Some(Vec::new()),
         asked: utf8(),

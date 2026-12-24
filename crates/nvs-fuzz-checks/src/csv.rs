@@ -15,9 +15,6 @@ const COMMON: [(u8, u8, Option<u8>); 7] = [
 /// The escape byte of an input's own dialect that means there is none.
 const NO_ESCAPE: u8 = 0xFF;
 
-/// The byte order mark of UTF-8.
-const UTF8_MARK: &[u8] = b"\xEF\xBB\xBF";
-
 /// The two byte order marks of UTF-16.
 const UTF16_MARKS: [&[u8]; 2] = [b"\xFF\xFE", b"\xFE\xFF"];
 
@@ -36,7 +33,7 @@ const UTF16_MARKS: [&[u8]; 2] = [b"\xFF\xFE", b"\xFE\xFF"];
 ///   one field more than the document has bytes;
 /// - a document read in pieces gives the rows and the end of the document read
 ///   whole;
-/// - text with no byte order mark gives the same rows from both readers.
+/// - text gives the same rows from both readers.
 ///
 /// The first byte picks the dialect, by its remainder of 8, so the digits `0`
 /// to `7` are the eight choices. The first seven are `COMMON`. For the last
@@ -108,10 +105,8 @@ pub fn csv(data: &[u8]) {
     };
     let parsed = csv_parse(text, dialect, header).expect("the dialect is allowed");
     assert_bounded(&parsed, text.len(), text.len());
-    if !document.starts_with(UTF8_MARK) {
-        assert!(ended, "text is read to its end");
-        assert_eq!(whole, parsed, "`rows` and `parse`");
-    }
+    assert!(ended, "text is read to its end");
+    assert_eq!(whole, parsed, "`rows` and `parse`");
     if header {
         assert_header(
             &parsed,

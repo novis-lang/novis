@@ -482,6 +482,13 @@
         "Core\\Html::sanitize"
       ],
       "text": "Cleaning a result of `Core\\Html::sanitize` a second time now gives the same result for HTML with 500 or more elements inside each other. Before, the second result could be different when a tag such as `<b>` was not closed, or when a table was that deep."
+    },
+    {
+      "kind": "fixed",
+      "features": [
+        "Core\\Csv::rows"
+      ],
+      "text": "`Core\\Csv::rows` now removes one byte order mark (an invisible character at the start of some files). A second one is part of the first field, as in `Core\\Csv::parse`. Before, the second one was sometimes removed too. That depended on the size of the pieces in which the file was read."
     }
   ],
   "unseen": {

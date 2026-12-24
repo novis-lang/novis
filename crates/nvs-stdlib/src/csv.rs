@@ -1179,6 +1179,12 @@ struct RowReader {
     origin: String,
     /// `csv-core`'s DFA, left mid-document between two `advance()` calls.
     reader: csv_core::Reader,
+    /// Whether [`RowReader::reader`] has been given its first byte.
+    ///
+    /// `csv-core` drops a byte order mark that its first input has whole.
+    /// [`RowReader::feed`] has dropped the source's one by then, and a second
+    /// one is text. So the first input is one byte, wherever the source is cut.
+    begun: bool,
     /// The chunk last read off the source, as UTF-8. The source lends a chunk
     /// only until its next read, and a record can end part way through one.
     pending: Vec<u8>,
@@ -1261,7 +1267,9 @@ impl RowReader {
             if self.at >= self.pending.len() && !self.eof {
                 return Step::NeedInput;
             }
-            let input = &self.pending[self.at..self.pending.len().min(self.at + DFA_INPUT)];
+            let most = if self.begun { DFA_INPUT } else { 1 };
+            let input = &self.pending[self.at..self.pending.len().min(self.at + most)];
+            self.begun = true;
             let (result, taken, written) = self.reader.read_field(input, &mut self.cell);
             self.at += taken;
             self.field.extend_from_slice(&self.cell[..written]);
@@ -1619,6 +1627,7 @@ nvs_runtime::nvs_helper! {
                 .quote(quote)
                 .escape(escape)
                 .build(),
+            begun: false,
             pending: Vec::new(),
             head: Some(Vec::new()),
             asked: args[5],
@@ -2456,6 +2465,17 @@ mod tests {
             walked_in(Value::bytes(NvsStr::new(&utf16)), true, UTF8),
             expected
         );
+        // A second mark is text of the first field, wherever the source is cut.
+        let twice = "\u{FEFF}\u{FEFF}a\n".as_bytes();
+        let expected = parse("\u{FEFF}\u{FEFF}a\n", false);
+        for piece in 1..=twice.len() {
+            let pieces: Vec<&[u8]> = twice.chunks(piece).collect();
+            assert_eq!(
+                walked_in(chunked(&pieces), false, UTF8),
+                expected,
+                "in pieces of {piece}"
+            );
+        }
         assert_eq!(
             walked_in(Value::bytes(NvsStr::new(b"a")), false, UTF8),
             parse("a", false)
