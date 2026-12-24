@@ -91,6 +91,10 @@ this goal finds is fixed like a bug, and the private handling in
   one is open.
 - No hole waits for the user, and nobody asks a decision about its disclosure.
 
+**Test code owes no row.** The register covers what ships, so an item under `#[cfg(test)]` is left out. The life
+`test` is for shipped code that only `nvs test` or a test sets. A `static` whose type no list of the check names
+is an error, so a new wrapper of a cell cannot pass unseen.
+
 **Two changed replies are the proof.** A finding is the shortest list of requests that changes a reply, its
 cause, and the fix.
 
@@ -130,17 +134,17 @@ the fixed ones, for at most 60 seconds in all.
 **Split:** `reader` subagents each take one crate, or a part of `nvs-runtime` and `nvs-stdlib`. Each gives a
 row per site with its `path:line`. The session checks every `request` row itself.
 
-- [ ] `tools/nv/cmd/shared-state.ts:1`: the check, with its test `tools/nv/test/shared-state.test.ts:1` over
+- [x] `tools/nv/cmd/shared-state.ts:1`: the check, with its test `tools/nv/test/shared-state.test.ts:1` over
   fixed sources.
-- [ ] `data/shared-state.json:1`: a row for each site of `nvs-runtime`, `nvs-stdlib`, `nvs-host`, `nvs-server`,
+- [x] `data/shared-state.json:1`: a row for each site of `nvs-runtime`, `nvs-stdlib`, `nvs-host`, `nvs-server`,
   `nvs-cli`, `nvs-ext`, `nvs-codegen` and `nvs-config`.
 - [ ] Each row with request data names its reset, and the reset is read. It must run on a normal end, a throw, a
   limit, a cancel and a panic.
 - [ ] Each value that the thread has while a request runs is saved and put back when a task waits, as
   `Ctx::leave_this_stack` does (`crates/nvs-runtime/src/ctx/limits.rs:375`).
-- [ ] `tools/nv/cmd/verify.ts:1133`, `tools/nv/cmd/ci.ts:337` and the `lint` job of
+- [x] `tools/nv/cmd/verify.ts:1133`, `tools/nv/cmd/ci.ts:337` and the `lint` job of
   `.github/workflows/ci.yml:1258` run the check.
-- [ ] `docs/rules/concurrency/cross-request-state-is-explicit.md:1` and `docs/agent/coding.md:1` say that a new
+- [x] `docs/rules/concurrency/cross-request-state-is-explicit.md:1` and `docs/agent/coding.md:1` say that a new
   site owes a row.
 
 ### 2. random mixes of interleaved requests each get their reply alone
@@ -206,14 +210,49 @@ row per site with its `path:line`. The session checks every `request` row itself
 
 ### State
 
-Nothing is built. The anchors and the counts were read on 2026-12-19 at `d2fae7dec2`.
+The register has 278 rows, 66 of them `request`, and `bun nv shared-state --check` is green and wired in. Five
+readers wrote the rows. The session read the reset of the scheduler, context and TLS rows itself, and not yet the
+rest. The readers found the suspects below. None is reproduced, and no fix is written.
+
+The red nightly job `proofs / macos-aarch64` is the attack `Core\Arr::sort` 03. Its fix is `7925f9ec9c`, which is
+newer than the commit that run tested (`7d05d59a4c`) and is not pushed. The next nightly on a pushed tree shows it.
+
+Expected red: none.
 
 ### Next
 
-- [ ] Stage 1: the check, with the shape of `tools/nv/cmd/lints.ts:240`.
-- [ ] Stage 1: the rows, first the ones beside `crates/nvs-runtime/src/ctx/current.rs:14`.
+Each hole is reproduced first with two interleaved requests, then fixed with its test in one commit.
+
+- [ ] Stage 1: `crates/nvs-runtime/src/budget.rs:515`: another request's output counts against `[limits]
+  max_output`. `WRITTEN` is one count per thread, `ArmedStack` leaves it there (`:873`), and
+  `output_used` (`crates/nvs-runtime/src/ctx/limits.rs:551`) subtracts only the value at the request's start. The
+  session read this in the code. The same subtraction is at `limits.rs:108` and `:134`.
+- [ ] Stage 1: `on_shared` and `open_shared` (`crates/nvs-stdlib/src/cache.rs:2613`, `:2472`) are reported to keep
+  `SHARED` borrowed while the command waits on the network. A second request on the core that uses the shared
+  tier then panics on the borrow. One reader read it, and the session did not.
+- [ ] Stage 1: `tear_down` (`crates/nvs-host/src/scheduler.rs:1387`) unwinds a cancelled task with no
+  `crate::watchdog::switch_to(task.tree)`, so its cleanup's CPU time is charged to the tree that ran last. The
+  session read this in the code. The resume at `:1237` has the call.
+- [ ] Stage 1: `REGIONS` (`crates/nvs-stdlib/src/cli.rs:3158`) is one stack per core, and `call_callable` (`:3228`)
+  can wait inside it. Two requests with `Cli::showLive` or `showProgress` can close each other's region.
+- [ ] Stage 1: `data/shared-state.json:1`: read the reset of each other `request` row, those of `nvs-stdlib` and
+  `crates/nvs-runtime/src/budget.rs` first. Correct each row whose text a fix above changes.
+- [ ] Stage 1: `crates/nvs-stdlib/src/bus.rs:1` and `crates/nvs-stdlib/src/topic.rs:1`: the `Detached` brackets. The
+  flag is per thread and `ArmedStack` does not save it, so none may be open across a wait.
 
 ### Backlog
+
+- Weaker suspects of the register's readers, none reproduced:
+  - `find_value` (`crates/nvs-runtime/src/array.rs:2171`) stores an index in a constant array that later requests
+    share, and charges it to the request that searched second.
+  - `SHARES` (`crates/nvs-runtime/src/budget/gauge.rs:220`): a large request can give back the share of another.
+  - `open_shared` (`crates/nvs-stdlib/src/cache.rs:2473`) compares no `timeout`, and a request that runs during a
+    reload can use the store of the other configuration.
+  - `pool_key` (`crates/nvs-stdlib/src/http/transport.rs:2426`) leaves out the proxy's credentials.
+  - `Core\Test::double` (`crates/nvs-stdlib/src/test.rs:6089`) has no check that it runs outside a server.
+  - `settings_key` (`crates/nvs-stdlib/src/db/open.rs:675`) is a 64-bit hash with fixed keys, and it is the pool's
+    key. Only a collision shares a connection.
+  - `REFUSED` (`crates/nvs-host/src/scheduler.rs:1137`) stays set when the dropped body panics.
 
 - No safe method makes an object, takes a second reference to one or clones one. `NvsObj::new`
   (`crates/nvs-runtime/src/object.rs:5133`), `OwnedValue::retained`, `OwnedValue::from_raw` and `nvs_object_clone`
