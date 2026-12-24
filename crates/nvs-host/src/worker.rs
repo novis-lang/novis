@@ -139,7 +139,7 @@ use std::time::{Duration, Instant};
 use nvs_runtime::{Ctx, Drain, OutputSink, TaskPanic, TaskRoot};
 
 use crate::Worker;
-use crate::affinity::cpus;
+use crate::affinity::process_cpus;
 use crate::reactor::{self, Reactor, RemoteWake, run_until_idle};
 use crate::scheduler::{
     PastWallTime, Scheduler, TaskId, Waiting, cancel_task, current_task, spawn_child,
@@ -172,11 +172,13 @@ pub enum Answer<T> {
 /// placement runs compute rather than waiting on something, so a second thread
 /// per core would oversubscribe exactly the cores the work is trying to use —
 /// which is the whole difference from [`crate::blocking::bound`]'s factor of
-/// two. One when the platform will not say how many CPUs there are, matching
-/// [`cpus`]'s own answer for that case.
+/// two. One when the platform will not say how many CPUs there are.
+///
+/// Counted from [`process_cpus`], because on Linux a pinned worker lists only
+/// its own CPU.
 #[must_use]
 pub fn bound() -> usize {
-    cpus().len().max(1)
+    process_cpus().len().max(1)
 }
 
 /// One placement, as both cores see it.
@@ -749,7 +751,7 @@ impl WorkerCores {
     /// itself would be paid by every run. Two such sets in one process would
     /// also pin their cores to the same first CPUs.
     fn start_one(&mut self) -> bool {
-        let Some(cpu) = cpus().get(self.cores.len()).copied() else {
+        let Some(cpu) = process_cpus().get(self.cores.len()).copied() else {
             return false;
         };
         let inbox = Inbox::new();
@@ -1611,10 +1613,29 @@ mod tests {
     fn the_bound_is_the_core_count() {
         assert_eq!(
             bound(),
-            cpus().len().max(1),
+            process_cpus().len().max(1),
             "`rule:concurrency/on-worker-runs-the-child-on-another-core`'s number"
         );
         assert!(bound() >= 1, "a set that can start no core drains nothing");
+    }
+
+    /// On Linux a pinned thread lists its own CPU alone. It still counts and starts a core
+    /// for each CPU of the process.
+    #[test]
+    fn a_pinned_worker_starts_the_cores_of_the_whole_process() {
+        let whole = bound();
+        let (pinned, started) = std::thread::spawn(|| {
+            if let Some(&cpu) = process_cpus().first() {
+                crate::affinity::pin_current_thread(cpu);
+            }
+            let mut set = WorkerCores::new(2);
+            let started = (0..2).filter(|_| set.start_one()).count();
+            (bound(), started)
+        })
+        .join()
+        .expect("the pinned thread ends");
+        assert_eq!(pinned, whole);
+        assert_eq!(started, process_cpus().len().min(2));
     }
 
     #[test]
