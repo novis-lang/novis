@@ -16,10 +16,12 @@
 use nvs_runtime::{Ctx, Fault, Helper, Inbound, OwnedValue, RequestBody, Scheme, Value};
 use p256::pkcs8::EncodePrivateKey as _;
 
+pub use crate::csv::fuzz_door::*;
 pub use crate::jwe::fuzz_door::*;
 pub use crate::jwt::fuzz_door::*;
 pub use crate::passkey::fuzz_door::*;
 pub use crate::webpush::fuzz_door::*;
+pub use crate::zip::fuzz_door::*;
 
 /// The PKCS#8 of the one fixed private key of `kind` the doors sign and agree
 /// with. It protects nothing, so it is written here.
@@ -525,6 +527,63 @@ pub fn mail_parse(raw: &[u8]) -> Owned {
     Owned::adopt(crate::mail::receive::message_of(raw))
 }
 
+/// What the bodies of a received mail came to.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct MailParts {
+    /// The text body.
+    pub text: Option<String>,
+    /// The HTML body.
+    pub html: Option<String>,
+    /// Each attachment's name and bytes, in order.
+    pub files: Vec<(Option<String>, Vec<u8>)>,
+}
+
+/// The bodies and attachments `Core\Mail\Message::parse` reads out of `raw`.
+#[must_use]
+pub fn mail_parts(raw: &[u8]) -> MailParts {
+    let mut parsed = crate::mail::receive::parse(raw);
+    MailParts {
+        text: parsed.text.take(),
+        html: parsed.html.take(),
+        files: std::mem::take(&mut parsed.attachments)
+            .into_iter()
+            .map(|file| (file.name, file.data))
+            .collect(),
+    }
+}
+
+/// `text` read by `pattern` as `Core\Time\DateTime::parse` reads it in UTC:
+/// the time written again by the same pattern, and in full. `None` where the
+/// pattern or the text is refused.
+#[must_use]
+pub fn datetime_read(text: &str, pattern: &str) -> Option<(String, String)> {
+    let pieces = crate::cldr::compiled(pattern, false).ok()?;
+    crate::cldr::civil_fields_only(&pieces).ok()?;
+    let at = crate::cldr::read(&pieces, text, &jiff::tz::TimeZone::UTC).ok()?;
+    Some((crate::cldr::render(&pieces, &at), at.to_string()))
+}
+
+/// `text` read by `pattern` as `Core\Time\Date::parse` reads it: the date
+/// written again by the same pattern, and in full. `None` where the pattern or
+/// the text is refused.
+#[must_use]
+pub fn date_read(text: &str, pattern: &str) -> Option<(String, String)> {
+    let pieces = crate::cldr::compiled(pattern, false).ok()?;
+    crate::cldr::date_parse_fields_only(&pieces).ok()?;
+    let date = crate::cldr::read_date(&pieces, text).ok()?;
+    let midnight = date.to_datetime(jiff::civil::Time::midnight());
+    Some((crate::cldr::render_utc(&pieces, midnight), date.to_string()))
+}
+
+/// The media type `Core\Mime::detect` finds for `data`.
+#[must_use]
+pub fn mime_detected(data: &[u8]) -> &'static str {
+    crate::mime::detect_media(data).media_type()
+}
+
+/// How many octets from the start of its source `Core\Mime::detect` reads.
+pub const MIME_DETECT_PREFIX: usize = crate::mime::DETECT_PREFIX;
+
 /// The bounds `Core\Mail\Message::parse` reads within: nesting, parts, and header lines per
 /// part.
 pub const MAIL_PARSE_BOUNDS: (usize, usize, usize) = (
@@ -850,6 +909,28 @@ pub fn markdown_counting_steps(text: &str) -> (String, Option<u64>) {
 pub fn html_sanitized(html: &str) -> String {
     crate::html::settled(html, None, "html_sanitized").expect("no memory limit outside a request")
 }
+
+/// One element of a parsed page: its tag name, and each attribute's name and
+/// decoded value.
+pub type HtmlElement = (String, Vec<(String, String)>);
+
+/// Every element a browser builds from `html`, in document order.
+#[must_use]
+pub fn html_elements(html: &str) -> Vec<HtmlElement> {
+    let tree = crate::html::parse(html);
+    let mut out = Vec::new();
+    let mut work = vec![&tree];
+    while let Some(node) = work.pop() {
+        if node.kind == crate::xml::Kind::Element {
+            out.push((node.name.clone(), node.attributes.clone()));
+        }
+        work.extend(node.children.iter().rev());
+    }
+    out
+}
+
+/// How many elements may be open at once while a page is parsed.
+pub const HTML_MAX_OPEN: usize = crate::html::OPEN_ELEMENTS_CAP;
 
 /// `html` parsed and written out with every text node removed, so only its
 /// tags and their attributes are left. A search of it finds markup and never

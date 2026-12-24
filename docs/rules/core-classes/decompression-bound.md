@@ -29,7 +29,11 @@ header claims.
 
 `Core\Compress` and `Core\Zip` share this one rule, and `Core\Zip` applies it per entry *and* across
 the archive — an archive whose entries are each within the bound and whose total is not is the same
-attack one level up. This is why both classes are Tier 0 rather than sandboxed components
+attack one level up. The ceiling is what the archive's entries share. The ratio is each entry's own, so
+`Core\Zip` refuses an archive that gives the same octets to two entries: the compressed sizes then add
+up to no more than the archive, and its whole output is at most its size times the ratio. The check is
+one sort of the central directory's own numbers and reads no local header.
+This is why both classes are Tier 0 rather than sandboxed components
 (`rule:core-api/tier-roster`): a sandboxed decoder gets a memory cap for free and this rule not at
 all.
 

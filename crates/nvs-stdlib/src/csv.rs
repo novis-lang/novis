@@ -207,6 +207,10 @@
 //! file, `tainted string` for a part, a body stream or tainted chunks
 //! (`nvs_stdlib::registry::CELL_CLASSES`).
 
+/// [`crate::fuzz`]'s door to the private readers of this module.
+#[path = "fuzz/csv.rs"]
+pub(crate) mod fuzz_door;
+
 use std::cell::RefCell;
 
 use nvs_runtime::budget::ByteWriter;

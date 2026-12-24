@@ -129,7 +129,8 @@
 //! count, and then a set of the names borrowed from those entries — one pointer
 //! and length per entry, dropped when the check ends — which is what keeps the
 //! repeated-name refusal one lookup per entry rather than a scan of every entry
-//! before it. Nothing holds the
+//! before it. [`refuse_overlap`] then holds 16 bytes per entry while it sorts
+//! where each one lies. Nothing holds the
 //! decompressed archive. Zip64 adds no allocation to that — the wide values land in the
 //! fields the narrow ones would have, and what a zip64 archive costs over a
 //! narrow one is a bounded walk of one record's extra area per entry — and the
@@ -149,6 +150,10 @@ use crate::registry::{
 };
 
 pub(crate) mod write;
+
+/// [`crate::fuzz`]'s door to the private reader of this module.
+#[path = "fuzz/zip.rs"]
+pub(crate) mod fuzz_door;
 
 pub(crate) use write::{WRITER, WRITER_NAME, free_writer};
 
@@ -326,8 +331,8 @@ const ENTRIES_DOC: MethodDoc = MethodDoc {
                unsafe when it has an absolute path or a `..` part, or is a symlink. It is also \
                unsafe when it is nested in more than 64 folders, or repeats a name. A name with \
                an empty folder, a `.` folder or a control character is unsafe too, such as \
-               `a//b.txt` or `./a.txt`. A bad archive never throws an `IOError`. That error is \
-               for a failing disk.",
+               `a//b.txt` or `./a.txt`. Two entries that use the same bytes of the archive are \
+               unsafe. A bad archive never throws an `IOError`. That error is for a failing disk.",
     }],
 };
 
@@ -1103,7 +1108,50 @@ pub(crate) fn directory(ctx: &mut Ctx, archive: &mut Archive<'_>) -> Result<Vec<
             &twice.name,
         ));
     }
+    refuse_overlap(&out)?;
     Ok(out)
+}
+
+/// Refuses an archive that gives the same octets to two entries, which is how a
+/// small archive decompresses to far more than its own size times the ratio.
+///
+/// Each entry covers at least its local header, its name and its compressed
+/// octets, so no local header is read here. The compressed sizes then add up to
+/// no more than the archive, except for a last entry that runs past its end,
+/// which [`frame`] refuses. What it spends: 16 bytes per entry for the length of
+/// the call, and one sort.
+///
+/// # Errors
+///
+/// A `ParseError` naming the entry that begins inside another one.
+fn refuse_overlap(entries: &[Entry]) -> Result<(), Fault> {
+    let mut spans: Vec<(u64, u64)> = entries
+        .iter()
+        .map(|entry| {
+            let covers = LOCAL_WIDTH + entry.name.len() as u64;
+            let end = entry
+                .at
+                .saturating_add(covers)
+                .saturating_add(entry.compressed as u64);
+            (entry.at, end)
+        })
+        .collect();
+    spans.sort_unstable();
+    let Some(inside) = spans
+        .windows(2)
+        .find(|pair| pair[1].0 < pair[0].1)
+        .map(|pair| pair[1].0)
+    else {
+        return Ok(());
+    };
+    let name = entries
+        .iter()
+        .rfind(|entry| entry.at == inside)
+        .map_or("", |entry| &entry.name);
+    Err(refuses_entry(
+        "it begins inside another entry, so the archive gives the same octets to both",
+        name,
+    ))
 }
 
 /// Why a name is one the reader refuses whatever else the archive says.
@@ -1143,7 +1191,15 @@ pub(crate) fn judge_name(name: &str) -> Result<(), BadName> {
     // in both directions, which is what makes this refusal the same on the
     // Windows leg and the WSL one.
     let parts = crate::path::parse(name);
-    if parts.absolute || !matches!(parts.root, crate::path::Root::Unnamed) {
+    // A part such as `C:one.txt` has no separator after its drive, so the grammar
+    // reads it as a plain name. Windows reads it as a file on that drive, in any
+    // position once it is joined to a folder.
+    let on_a_drive =
+        |part: &&str| matches!(part.as_bytes(), [drive, b':', ..] if drive.is_ascii_alphabetic());
+    if parts.absolute
+        || !matches!(parts.root, crate::path::Root::Unnamed)
+        || parts.components.iter().any(on_a_drive)
+    {
         return Err(BadName::Absolute);
     }
     if parts.components.contains(&"..") {
@@ -2443,6 +2499,48 @@ mod tests {
         );
     }
 
+    /// Two entries over the same octets are refused, whether both name one local
+    /// header or the second one begins inside the data of the first. Two entries
+    /// that only touch are read, in either order of the directory.
+    #[test]
+    fn an_archive_whose_entries_overlap_is_refused() {
+        let entry = |name: &str, at: u64, compressed: usize| Entry {
+            name: name.to_owned(),
+            method: STORED,
+            crc: 0,
+            compressed,
+            at,
+        };
+        // `a.txt` covers 30 + 5 + 10 octets.
+        let first = entry("a.txt", 0, 10);
+        for at in [0, 1, 44] {
+            let read = refuse_overlap(&[first.clone(), entry("b.txt", at, 10)]);
+            let message = refusal(read.expect_err("the entries overlap"));
+            assert!(message.contains("begins inside another entry"), "{message}");
+        }
+        for pair in [
+            [first.clone(), entry("b.txt", 45, 10)],
+            [entry("b.txt", 45, usize::MAX), first],
+        ] {
+            assert!(refuse_overlap(&pair).is_ok(), "{pair:?}");
+        }
+
+        // The same through the reader: the second central record is pointed at
+        // the first entry's local header.
+        let mut raw = archive(&[
+            Written::plain("a.txt", "one"),
+            Written::plain("b.txt", "one"),
+        ]);
+        assert!(directory(&raw).is_ok());
+        let second = raw
+            .windows(4)
+            .rposition(|four| four == CENTRAL_SIGNATURE.to_le_bytes())
+            .expect("the archive has a directory");
+        raw[second + 42..second + 46].fill(0);
+        let message = refusal(directory(&raw).expect_err("both entries are the first one"));
+        assert!(message.contains("begins inside another entry"), "{message}");
+    }
+
     /// What `entries` returns for `written`, called the way a program calls it:
     /// the names in order, or `None` where the member threw.
     fn listed(ctx: &mut Ctx, written: &[Written<'_>]) -> Option<Vec<String>> {
@@ -2851,6 +2949,8 @@ mod tests {
             "/etc/passwd",
             r"\windows\system32\drivers\etc\hosts",
             r"C:\hosts",
+            "C:hosts",
+            "notes/E:hosts",
         ] {
             let message = refused(&[
                 Written::plain("notes/one.txt", "first"),
