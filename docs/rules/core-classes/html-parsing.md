@@ -33,7 +33,16 @@ current element's own name, a token the algorithm already has a rule for, so the
 fails. The builder only ever sees a token stream a document could have held, so a `table`,
 `template` or `select` closed this way resets the insertion mode as its own end tag always does. An
 end tag for an element the cap closed is ignored or closes an open ancestor of the same name. If a
-rule ignores the closing end tag and the stack does not shrink, the start tag is dropped. The cap is a constant and not a setting, because it is what bounds the work one token costs:
+rule ignores the closing end tag and the stack does not shrink, the start tag is dropped.
+
+A tree at the cap must parse again to the same tree once it is written out, so an element that opens
+with no start tag of its own follows the cap too. A `</br>`, and a `</p>` with no `p` to close, make
+room as a start tag does. An active formatting element is opened again only where the token's own
+element still fits, and the ones that do not fit are forgotten. The parts of a table make no room,
+because `<td>` alone opens a section and a row around itself. So a table at the cap adds up to three
+elements to the stack.
+
+The cap is a constant and not a setting, because it is what bounds the work one token costs:
 every scope check the algorithm makes walks that stack, and without the cap a document costs time in
 the square of its depth. A setting could only buy that path back, and no document a person writes
 comes near the cap. It is part of the parse, so the PDF renderer holds it too. The two other

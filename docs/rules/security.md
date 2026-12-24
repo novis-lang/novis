@@ -4105,9 +4105,9 @@ header member we refuse is one we would have had to act on; a JWS header member 
 anything, the key having already decided the algorithm. The token is length-capped before it is parsed.
 
 **The clock and the claims are reached only under a signature that held.** `exp` is required and `nbf` is
-checked when present, both under a `leeway` that is `60s` by default and a `LogicError` when negative or
-above `5m`, because a leeway large enough to matter is an expiry policy the caller did not mean to
-write. `iss` equals the issuer asked for; `aud` is the audience asked for or a list holding it, and
+checked when present, and either one that is not a whole number of seconds is refused. Both are under a
+`leeway` that is `60s` by default and a `LogicError` when negative or above `5m`, because a leeway large
+enough to matter is an expiry policy the caller did not mean to write. `iss` equals the issuer asked for; `aud` is the audience asked for or a list holding it, and
 a list of more than one requires `azp` equal to that audience, which is OpenID Connect's own rule and
 stops a token minted for another client being replayed at this one. A `nonce` asked for is compared in
 constant time and an absent one is refused; `typ` is compared case-insensitively with any `application/`

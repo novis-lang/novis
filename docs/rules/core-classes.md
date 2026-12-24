@@ -1208,8 +1208,18 @@ a block's children: `<h1><em><h2></em></h1>` puts an `h2` inside the `h1`. Unwra
 list does not hold, such as an `applet` between two `li`, does too. So when the parse fostered a node
 or the adoption agency moved a block's children, or the rebuild unwrapped an element other than
 `html`, `head` and `body`, the answer is parsed and rebuilt once more, up to three passes in all. A
-document with none of these costs one pass. One with any costs a second parse of an answer no larger
-than itself, and the extra latency is spent on the mutation-XSS property below.
+document with none of these costs one pass. One with any costs a second parse of its answer, and the
+extra latency is spent on the mutation-XSS property below.
+
+**The answer grows in proportion to the document.** The algorithm copies a formatting element left open
+into every block after it, with its attributes, and a misnested end tag copies one too. So a `<b>` with
+a long `title` and many `<p>` give an answer that grows with the square of the document: 4,023 bytes
+gave 6 MB. The memory limit and the deadline stop such a request alone, but a program stores an answer
+and sends it to every visitor. So each parse for the sanitizer copies at most 8 bytes per byte of the
+document, plus 16 KiB. Past that, a formatting element ends where its block ends, and a misnested end
+tag closes nothing. No text is lost. This parse then differs from a browser's, which is safe because a
+browser reads the answer and never the document. `Core\Html::parse` has no such limit, since its tree is
+the browser's, and its memory is under the request's limit. The cost is one addition per copy.
 
 **The answer starts with neither whitespace nor a byte order mark.** A parse ignores whitespace before
 a document's first tag and drops a U+FEFF that is its first character, so text the rebuild leaves in
@@ -1391,7 +1401,16 @@ current element's own name, a token the algorithm already has a rule for, so the
 fails. The builder only ever sees a token stream a document could have held, so a `table`,
 `template` or `select` closed this way resets the insertion mode as its own end tag always does. An
 end tag for an element the cap closed is ignored or closes an open ancestor of the same name. If a
-rule ignores the closing end tag and the stack does not shrink, the start tag is dropped. The cap is a constant and not a setting, because it is what bounds the work one token costs:
+rule ignores the closing end tag and the stack does not shrink, the start tag is dropped.
+
+A tree at the cap must parse again to the same tree once it is written out, so an element that opens
+with no start tag of its own follows the cap too. A `</br>`, and a `</p>` with no `p` to close, make
+room as a start tag does. An active formatting element is opened again only where the token's own
+element still fits, and the ones that do not fit are forgotten. The parts of a table make no room,
+because `<td>` alone opens a section and a row around itself. So a table at the cap adds up to three
+elements to the stack.
+
+The cap is a constant and not a setting, because it is what bounds the work one token costs:
 every scope check the algorithm makes walks that stack, and without the cap a document costs time in
 the square of its depth. A setting could only buy that path back, and no document a person writes
 comes near the cap. It is part of the parse, so the PDF renderer holds it too. The two other
@@ -4846,7 +4865,8 @@ broken property, stream or attachment is skipped while the message keeps the res
 **The compound file.** The `cfb` crate (MIT) reads the [MS-CFB] container from memory and writes the
 rebuilt embedded message below. A declared stream size is never trusted: every read stops at the
 input's length, and a sector chain is followed at most (input length ÷ sector size) steps, so a loop
-stops.
+stops. A property list can name one stream thousands of times, so all reads of one file together give at
+most 16 times the input's length, and a stream past that is skipped.
 
 **Property values.** Property ids are [MS-OXPROPS]. One code path reads both string forms.
 `PT_UNICODE` (`0x001F`) is UTF-16LE. `PT_STRING8` (`0x001E`) is decoded through `encoding_rs` with
@@ -5974,7 +5994,11 @@ header claims.
 
 `Core\Compress` and `Core\Zip` share this one rule, and `Core\Zip` applies it per entry *and* across
 the archive — an archive whose entries are each within the bound and whose total is not is the same
-attack one level up. This is why both classes are Tier 0 rather than sandboxed components
+attack one level up. The ceiling is what the archive's entries share. The ratio is each entry's own, so
+`Core\Zip` refuses an archive that gives the same octets to two entries: the compressed sizes then add
+up to no more than the archive, and its whole output is at most its size times the ratio. The check is
+one sort of the central directory's own numbers and reads no local header.
+This is why both classes are Tier 0 rather than sandboxed components
 ([`core-api/tier-roster`](core-api.md#core-api-tier-roster)): a sandboxed decoder gets a memory cap for free and this rule not at
 all.
 

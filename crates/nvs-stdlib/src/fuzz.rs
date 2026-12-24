@@ -910,6 +910,13 @@ pub fn html_sanitized(html: &str) -> String {
     crate::html::settled(html, None, "html_sanitized").expect("no memory limit outside a request")
 }
 
+/// The most bytes of formatting elements one parse of [`html_sanitized`] copies
+/// for a document of `len` bytes.
+#[must_use]
+pub const fn html_most_copied(len: usize) -> usize {
+    crate::html::most_copied(len)
+}
+
 /// One element of a parsed page: its tag name, and each attribute's name and
 /// decoded value.
 pub type HtmlElement = (String, Vec<(String, String)>);

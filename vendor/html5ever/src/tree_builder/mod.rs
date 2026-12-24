@@ -74,10 +74,24 @@ pub struct TreeBuilderOpts {
     /// tag first closes the current node. Default: `None`, no cap.
     ///
     /// This is WebKit's rule: at the cap, the current node is closed and the
-    /// new element becomes its sibling, so the stack never grows past the cap.
-    /// Every scope check walks that stack, so a cap bounds the work any one
-    /// token can cost.
+    /// new element becomes its sibling. Every scope check walks that stack, so
+    /// a cap bounds the work any one token can cost.
+    ///
+    /// The parts of a table close nothing at the cap, because a cell's tag may
+    /// open a section and a row around itself. So the stack holds at most three
+    /// elements more than the cap. A formatting element is opened again only
+    /// where the element of the current token still fits under the cap.
     pub max_open_elements: Option<usize>,
+
+    // Novis: the limit on copies of formatting elements.
+    /// How many bytes of formatting elements the parse may copy, or `None` for
+    /// no limit, which is the default and what a browser does.
+    ///
+    /// A formatting element left open is copied, with its attributes, into each
+    /// block after it, and by each misnested end tag. Without a limit the tree
+    /// grows with the square of the document. Past it, a formatting element
+    /// ends where its block ends, and a misnested end tag closes nothing.
+    pub max_copied_bytes: Option<usize>,
 
     // Novis: a document that never leaves no-quirks mode.
     /// Keep the document in no-quirks mode whatever its doctype says, or when
@@ -100,6 +114,7 @@ impl Default for TreeBuilderOpts {
             drop_doctype: false,
             quirks_mode: NoQuirks,
             max_open_elements: None,
+            max_copied_bytes: None,
             never_quirks: false,
         }
     }
@@ -164,6 +179,10 @@ pub struct TreeBuilder<Handle, Sink> {
     /// A random key for each parse, so a document cannot be written to make
     /// different attribute sets share a fingerprint.
     format_hasher: RandomState,
+
+    // Novis: what `max_copied_bytes` limits.
+    /// The bytes of formatting elements copied so far.
+    copied_bytes: Cell<usize>,
     // WARNING: If you add new fields that contain Handles, you
     // must add them to trace_handles() below to preserve memory
     // safety!
@@ -198,6 +217,7 @@ where
             ignore_lf: Default::default(),
             foster_parenting: Default::default(),
             context_elem: Default::default(),
+            copied_bytes: Cell::new(0),
             current_line: Cell::new(1),
             format_hasher: RandomState::new(),
         }
@@ -239,6 +259,7 @@ where
             ignore_lf: Default::default(),
             foster_parenting: Default::default(),
             context_elem: RefCell::new(Some(context_elem)),
+            copied_bytes: Cell::new(0),
             current_line: Cell::new(1),
             format_hasher: RandomState::new(),
         };
@@ -556,9 +577,10 @@ where
                 }
             },
 
-            // Novis: a start tag first makes room under `max_open_elements`.
+            // Novis: a tag that opens an element first makes room under
+            // `max_open_elements`.
             tokenizer::TagToken(x) => {
-                if x.kind == StartTag && !self.make_room_for_start_tag() {
+                if self.needs_room(&x) && !self.make_room_for_start_tag() {
                     return tokenizer::TokenSinkResult::Continue;
                 }
                 Token::Tag(x)
@@ -719,6 +741,69 @@ where
     }
     //§ END
 
+    // Novis: which tags `make_room_for_start_tag` runs before.
+    /// Whether `tag` opens an element that has no room under
+    /// `max_open_elements`.
+    ///
+    /// `</br>` and a `</p>` with no `p` to close open an element, as a start tag
+    /// does. The parts of a table are not counted. Their tags open the parts
+    /// that are missing around them, so a tree written out has more of these
+    /// tags than its source. If they were counted, a second parse would close a
+    /// table the first one built. A part in foreign content is an element like
+    /// any other, so it is counted.
+    fn needs_room(&self, tag: &Tag) -> bool {
+        let Some(max) = self.opts.max_open_elements else {
+            return false;
+        };
+        if self.open_elems.borrow().len() < max {
+            return false;
+        }
+        match tag.kind {
+            StartTag => {
+                !matches!(
+                    tag.name,
+                    local_name!("caption")
+                        | local_name!("col")
+                        | local_name!("colgroup")
+                        | local_name!("tbody")
+                        | local_name!("td")
+                        | local_name!("tfoot")
+                        | local_name!("th")
+                        | local_name!("thead")
+                        | local_name!("tr")
+                ) || self.adjusted_current_node_present_but_not_in_html_namespace()
+            },
+            EndTag => {
+                tag.name == local_name!("br")
+                    || (tag.name == local_name!("p")
+                        && !self.in_scope_named(button_scope, local_name!("p")))
+            },
+        }
+    }
+
+    // Novis: the check `TreeBuilderOpts::max_copied_bytes` adds.
+    /// Counts one copy of the formatting element `tag` opened, and reports
+    /// whether it fits. The count is the length of its two tags as text.
+    fn may_copy(&self, tag: &Tag) -> bool {
+        let Some(max) = self.opts.max_copied_bytes else {
+            return true;
+        };
+        let attributes: usize = tag
+            .attrs
+            .iter()
+            .map(|attr| attr.name.local.len() + attr.value.len() + 4)
+            .sum();
+        let copied = self
+            .copied_bytes
+            .get()
+            .saturating_add(2 * tag.name.len() + 5 + attributes);
+        if copied > max {
+            return false;
+        }
+        self.copied_bytes.set(copied);
+        true
+    }
+
     // Novis: the step `TreeBuilderOpts::max_open_elements` adds.
     /// Closes the current node until the stack of open elements is under
     /// `max_open_elements`, and reports whether the start tag about to be
@@ -872,6 +957,13 @@ where
                 return;
             };
 
+            // Novis: past `max_copied_bytes`, the element stays open around the
+            // block, and no later end tag looks for it here.
+            if !self.may_copy(&fmt_elem_tag) {
+                self.active_formatting.borrow_mut().remove(fmt_elem_index);
+                return;
+            }
+
             // 11.
             let common_ancestor = self.open_elems.borrow()[fmt_elem_stack_index - 1].clone();
 
@@ -920,6 +1012,15 @@ where
                     },
                     FormatEntry::Marker => panic!("Found marker during adoption agency"),
                 };
+                // Novis: past `max_copied_bytes`, as step 13.5 does.
+                if !self.may_copy(&tag) {
+                    self.active_formatting
+                        .borrow_mut()
+                        .remove(node_formatting_index);
+                    self.open_elems.borrow_mut().remove(node_index);
+                    continue;
+                }
+
                 // FIXME: Is there a way to avoid cloning the attributes twice here (once on their
                 // own, once as part of t.clone() above)?
                 let new_element = create_element_with_flags(
@@ -1100,6 +1201,18 @@ where
                     panic!("Found marker during formatting element reconstruction")
                 },
             };
+
+            // Novis: an element is opened again only where one more still fits
+            // under `max_open_elements`, and within `max_copied_bytes`. The rest
+            // of the list is dropped, so no later token tries them again.
+            let fits = self
+                .opts
+                .max_open_elements
+                .is_none_or(|max| self.open_elems.borrow().len() + 1 < max);
+            if !fits || !self.may_copy(&tag) {
+                self.active_formatting.borrow_mut().truncate(entry_index);
+                return;
+            }
 
             // FIXME: Is there a way to avoid cloning the attributes twice here (once on their own,
             // once as part of t.clone() above)?

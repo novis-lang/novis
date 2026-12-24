@@ -1846,15 +1846,36 @@ fn options() -> html5ever::ParseOpts {
 /// does not close an open `<p>`. The sanitizer's answer is then a `p` inside a
 /// `p`, and sanitizing it again changes it.
 pub(crate) fn parse_in_page(document: &str) -> Parsed {
-    parsed_in_page_noting(None, document).0
+    parsed_in_page_noting(None, document, most_copied(document.len())).0
+}
+
+/// How many bytes of formatting elements a parse for the sanitizer may copy for
+/// a document of `len` bytes.
+///
+/// The algorithm copies a formatting element left open, such as
+/// `<b title="...">`, into every block after it, so four kilobytes of blocks
+/// could give six megabytes. This keeps the answer in proportion to the
+/// document. The fixed part is for a short document in which one unclosed
+/// `font` tag is longer than all the text after it.
+pub(crate) const fn most_copied(len: usize) -> usize {
+    len.saturating_mul(8).saturating_add(16 << 10)
 }
 
 /// [`parse_in_page`]'s tree, and whether the parse foster-parented a node or
 /// the adoption agency moved a block's children ([`Sink::moved`]). The parse
 /// polls `ctx`'s deadline where there is one ([`Sink::tick`]).
-fn parsed_in_page_noting(ctx: Option<&nvs_runtime::Ctx>, document: &str) -> (Parsed, bool) {
+///
+/// The parse copies at most `copies` bytes of formatting elements
+/// ([`most_copied`]). A browser has no such limit, but it reads the sanitizer's
+/// answer and never its input, so the two still build one tree.
+fn parsed_in_page_noting(
+    ctx: Option<&nvs_runtime::Ctx>,
+    document: &str,
+    copies: usize,
+) -> (Parsed, bool) {
     let mut opts = options();
     opts.tree_builder.never_quirks = true;
+    opts.tree_builder.max_copied_bytes = Some(copies);
     let sink = Sink::polled(ctx);
     let moved = Rc::clone(&sink.moved);
     let tree = html5ever::parse_document(sink, opts).one(document);
@@ -2596,7 +2617,10 @@ const SETTLING_PASSES: usize = 3;
 /// parse that fostered a node or moved a block's children into a formatting
 /// element, or a rebuild that unwrapped one, has its answer parsed and rebuilt
 /// again. A document with none of these pays for one pass. One that has any
-/// pays for a second parse of its answer, which is no larger than the document.
+/// pays for a second parse of its answer. An answer can be longer than its
+/// document, because escaping makes text longer and a formatting element left
+/// open is copied into each block. [`most_copied`] bounds the copies of each
+/// pass by the length of `document`, so the answer grows in proportion to it.
 ///
 /// With `head`, `document` continues one written before it: each pass parses
 /// `head`, `<body>` and the text, and the whitespace the text starts with is
@@ -2626,9 +2650,10 @@ fn settled_with(
         Some(head) => format!("{head}<body>{document}"),
         None => document.to_owned(),
     };
+    let copies = most_copied(text.len());
     let mut pass = 1;
     loop {
-        let (tree, moved) = caught(ctx, || parsed_in_page_noting(ctx, &text), member)?;
+        let (tree, moved) = caught(ctx, || parsed_in_page_noting(ctx, &text, copies), member)?;
         let (mut built, unwrapped) = rebuilt_noting(&tree);
         drop(tree);
         if head.is_none() {
@@ -4387,8 +4412,8 @@ mod tests {
     /// every `div` checks the whole stack for an open `p`, every unmatched end
     /// tag searches the whole stack for its element, and every `form` searches
     /// it for a `template`. With the cap, no walk is longer than
-    /// [`OPEN_ELEMENTS_CAP`] and a few elements a formatting element reopens,
-    /// so the steps per tag stay under a small multiple of the cap.
+    /// [`OPEN_ELEMENTS_CAP`] and the three parts a table may add to it, so the
+    /// steps per tag stay under a small multiple of the cap.
     #[test]
     fn every_walk_over_the_stack_of_open_elements_is_bounded_by_the_cap() {
         // Natively, forty times the cap. A walk the cap did not bound would
@@ -4418,6 +4443,60 @@ mod tests {
                 &document[..24]
             );
         }
+    }
+
+    /// A document whose tree reaches the cap is unchanged when it is sanitized
+    /// again, for each way an element opens with no start tag of its own: a
+    /// formatting element opened again, a `</p>` or `</br>` alone, and the parts
+    /// a table's tags leave out.
+    #[test]
+    fn a_tree_at_the_cap_is_unchanged_when_it_is_sanitized_again() {
+        for open in OPEN_ELEMENTS_CAP - 8..OPEN_ELEMENTS_CAP + 2 {
+            let divs = "<div>".repeat(open);
+            for document in [
+                format!("<p><b><i></p>{divs}x"),
+                format!("<p><b><i></p>{divs}x<img><u>y"),
+                format!("{divs}</p>x"),
+                format!("{divs}</br>x"),
+                format!("{divs}<table><td>x<td>y<tr><td>z"),
+                format!("{divs}<table><td><table><td>x"),
+                format!("{divs}<table><caption>x<col><tr><th>y"),
+            ] {
+                let once = settled(&document, None, "a test").expect("no memory limit");
+                let again = settled(&once, None, "a test").expect("no memory limit");
+                assert!(
+                    once == again,
+                    "{open} open and then {}",
+                    document.replace("<div>", "")
+                );
+            }
+        }
+    }
+
+    /// A formatting element left open is copied into later blocks only up to
+    /// [`most_copied`], and so is one that a misnested end tag closes. The text
+    /// of every block is still in the answer.
+    #[test]
+    fn copies_of_a_formatting_element_grow_with_the_document_and_not_its_square() {
+        const BLOCKS: usize = if cfg!(miri) { 60 } else { 2_000 };
+        let title = "t".repeat(4 * BLOCKS);
+        for block in ["<p>x", "<p>x</b>", "<p><i>x</b>"] {
+            let document = format!("<b title={title}>{}", block.repeat(BLOCKS));
+            let clean = settled(&document, None, "a test").expect("no memory limit");
+            // A block's own tags are at most 14 bytes, and the copies are bounded.
+            let most = document.len() + 14 * BLOCKS + 3 * most_copied(document.len());
+            assert!(
+                clean.len() <= most,
+                "{block}: {} bytes for {}",
+                clean.len(),
+                document.len()
+            );
+            assert_eq!(clean.matches('x').count(), BLOCKS, "{block}");
+        }
+        // A short document is far from the limit: each paragraph keeps the title.
+        let short = format!("<p><b title=a>x</p>{}", "<p>x</p>".repeat(20));
+        let clean = settled(&short, None, "a test").expect("no memory limit");
+        assert_eq!(clean, "<p><b title=\"a\">x</b></p>".repeat(21));
     }
 
     /// The special elements the cap can close still parse. Each is closed by

@@ -468,6 +468,20 @@
         "Core\\Zip::stream"
       ],
       "text": "`Core\\Zip` now throws a `ParseError` for a zip archive in which two files use the same bytes. A zip bomb can be made this way. Before, only the limit on the total output stopped such an archive. A name with a drive and no slash after it, such as `C:a.txt`, throws a `ParseError` too. Before, `entries` returned such a name."
+    },
+    {
+      "kind": "fixed",
+      "features": [
+        "Core\\Html::sanitize"
+      ],
+      "text": "`Core\\Html::sanitize` no longer gives a very large result for a small text. A tag such as `<b title=\"...\">` that is never closed continues in every paragraph after it, and the result repeats the tag there. Now there is a limit on how often it is repeated. No text is lost. Before, 4 KB of HTML could give 6 MB."
+    },
+    {
+      "kind": "fixed",
+      "features": [
+        "Core\\Html::sanitize"
+      ],
+      "text": "Cleaning a result of `Core\\Html::sanitize` a second time now gives the same result for HTML with 500 or more elements inside each other. Before, the second result could be different when a tag such as `<b>` was not closed, or when a table was that deep."
     }
   ],
   "unseen": {

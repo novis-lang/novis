@@ -5667,14 +5667,66 @@ reach must equal the map, and the `free` hooks that ran must be those of the obj
 owner, each once. A collection may free only what no variable reaches. `NvsObj::new` and `clone` are unsafe
 entries, so the target makes objects by class name and copies them with a graph copy.
 
+**Every parser of outside bytes has a row here.** A new parser gets its row and its target in the same goal.
+`tools/nv/test/fuzz-targets.test.ts` fails on a row whose file or target does not exist. `none` is a parser
+that no target reads yet.
+
+| What it reads | Where | Target |
+|---|---|---|
+| a request's head | `crates/nvs-server/src/heads.rs` | `request_head` |
+| a request's head and body, through `hyper` | `crates/nvs-server/src/serve.rs` | `hyper_head` |
+| a query string and an urlencoded body | `crates/nvs-stdlib/src/uri.rs` | `form_fields` |
+| the CSRF token of a query string or a body | `crates/nvs-server/src/route.rs` | `form_fields` |
+| a multipart body | `crates/nvs-stdlib/src/multipart.rs` | `multipart` |
+| a cookie | `crates/nvs-stdlib/src/request.rs` | `cookie` |
+| `Range`, `If-Range` and `If-None-Match` | `crates/nvs-runtime/src/conditional.rs` | `conditional` |
+| `traceparent` | `crates/nvs-runtime/src/trace_context.rs` | `proxy_headers` |
+| `X-Forwarded-For` and `X-Forwarded-Proto` | `crates/nvs-server/src/forwarded.rs` | `proxy_headers` |
+| a WebSocket's opening | `crates/nvs-server/src/serve.rs` | `socket_handshake` |
+| a WebSocket client's frames | `crates/nvs-server/src/socket.rs` | `socket_handshake` |
+| a URI | `crates/nvs-stdlib/src/uri.rs` | `uri` |
+| JSON | `crates/nvs-stdlib/src/json.rs` | `json` |
+| XML | `crates/nvs-stdlib/src/xml.rs` | `xml` |
+| serialized values | `crates/nvs-stdlib/src/serialize.rs` | `serialize` |
+| compressed data | `crates/nvs-stdlib/src/compress.rs` | `decompress` |
+| Markdown | `crates/nvs-stdlib/src/markdown.rs` | `markdown` |
+| HTML that becomes Markdown | `crates/nvs-stdlib/src/markdown.rs` | `markdown_from_html` |
+| a pattern and the text it searches | `crates/nvs-stdlib/src/regex.rs` | `regex` |
+| a received mail | `crates/nvs-stdlib/src/mail/receive.rs` | `mail_parse` |
+| the head of an HTTP reply | `crates/nvs-stdlib/src/http/transport.rs` | `reply_head` |
+| an FTP reply | `crates/nvs-stdlib/src/file_transfer/ftp.rs` | `ftp_reply` |
+| an FTP listing | `crates/nvs-stdlib/src/file_transfer/ftp.rs` | `ftp_listing` |
+| an SSH server's version line and packets | `crates/nvs-ssh/src/transport.rs` | `ssh_packet` |
+| an SFTP server's messages | `crates/nvs-ssh/src/sftp.rs` | `sftp_message` |
+| a signed token and a remote key set | `crates/nvs-stdlib/src/jwt.rs` | `jwt` |
+| an encrypted token | `crates/nvs-stdlib/src/jwe.rs` | `jwe` |
+| a passkey's reply | `crates/nvs-stdlib/src/passkey.rs` | `browser_keys` |
+| the keys of a push subscription | `crates/nvs-stdlib/src/webpush.rs` | `browser_keys` |
+| a zip archive | `crates/nvs-stdlib/src/zip.rs` | `zip_read` |
+| CSV | `crates/nvs-stdlib/src/csv.rs` | `csv` |
+| HTML that is sanitized | `crates/nvs-stdlib/src/html.rs` | `html` |
+| a date's text | `crates/nvs-stdlib/src/time.rs` | `texts` |
+| a media type | `crates/nvs-stdlib/src/mime.rs` | `texts` |
+| the body of an HTTP reply | `crates/nvs-stdlib/src/http/transport.rs` | none |
+| an event stream | `crates/nvs-stdlib/src/http/stream.rs` | none |
+| a WebSocket server's frames | `crates/nvs-stdlib/src/http/socket.rs` | none |
+| an OAuth server's reply | `crates/nvs-stdlib/src/mail/oauth.rs` | none |
+| an SMTP server's reply | `crates/nvs-stdlib/src/mail/smtp.rs` | none |
+| an IMAP server's reply | `crates/nvs-stdlib/src/imap/session.rs` | none |
+| a Redis server's reply | `crates/nvs-stdlib/src/cache/redis.rs` | none |
+| an LDAP server's reply | `crates/nvs-ldap/src/proto.rs` | none |
+| a PostgreSQL server's reply | `crates/nvs-db/src/pg.rs` | none |
+| a MySQL server's reply | `crates/nvs-db/src/mysql.rs` | none |
+| an SQL Server's reply | `crates/nvs-db/src/tds/framing.rs` | none |
+
 **The targets that read outside bytes keep their corpus as seeds.** `cookie`, `decompress`, `json`,
 `multipart`, `reply_head`, `request_head`, `uri`, `xml`, `markdown` and `markdown_from_html` each have
 the minimized corpus of the earlier searches (`cargo fuzz cmin`) under `fuzz/seeds/<target>/`. So the
 replay covers what those searches reached, not only the inputs that failed. A later search adds its
 new corpus the same way. A target over the compiler's own input keeps only its hand-written seeds.
-`ssh_packet`, `sftp_message`, `ftp_reply`, `ftp_listing` and `hyper_head` start from hand-written
-seeds, and the first search of each adds its corpus. `hyper_head`'s seeds are one input per wire limit
-of the server's request head and body.
+`ssh_packet`, `sftp_message`, `ftp_reply`, `ftp_listing`, `hyper_head`, `form_fields`, `conditional`,
+`proxy_headers`, `socket_handshake`, `jwt`, `jwe`, `browser_keys`, `zip_read`, `csv`, `html` and `texts`
+start from hand-written seeds, and the first search of each adds its corpus. `hyper_head`'s seeds are one input per wire limit of the server's request head and body.
 
 What it spends: a parser bug that no search has found yet waits for the next change to that parser
 or the next search a person runs, where a search in every run might have found it sooner. The seeds

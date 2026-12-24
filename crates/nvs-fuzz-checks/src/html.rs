@@ -91,8 +91,7 @@ const SAFE_SCHEMES: &[&str] = &["http", "https", "mailto", "tel"];
 /// - every address in it names no scheme or a safe one, and no address without
 ///   a scheme names a host;
 /// - sanitizing the output again changes nothing;
-/// - the output is at most eight times the square of the input's length, plus 16
-///   bytes per input byte.
+/// - the output grows in proportion to the input, up to `longest_output`.
 ///
 /// The output is judged by the elements a parse of it builds, against the lists
 /// in this file and never the sanitizer's own. Parsing the raw input must not
@@ -130,22 +129,13 @@ pub fn html(data: &[u8]) {
 
 /// The most bytes the sanitizer writes for an input of `len` bytes.
 ///
-/// The bound is quadratic because the HTML parsing algorithm opens a formatting
-/// element, such as `<b title="...">`, again with all its attributes in each
-/// block after the one it was left open in, so `len / 4` blocks can each repeat
-/// a title of about `len` bytes.
-///
-/// The factor is for one parse, rounded up. One tag opens a formatting element
-/// again at most nine times: eight rounds of the adoption agency, and one
-/// reopening. A tag is at least three bytes long, and escaping writes at most
-/// six bytes for one. With `a` bytes of attributes and `len - a` bytes of tags,
-/// that is `9 * (len - a) / 3 * 6 * a`, which is at most `4.5 * len * len`. The
-/// sanitizer may parse its output again, up to three parses in all. No parse
-/// repeats a block, so a later one adds copies and does not multiply them.
-/// Everything else grows by a constant factor: `<col>` alone writes a `colgroup`
-/// around itself.
+/// The HTML parsing algorithm copies a formatting element left open, such as
+/// `<b title="...">`, into each block after it. The sanitizer limits the bytes
+/// each of its parses copies to `html_most_copied`, and it parses at most three
+/// times. Escaping writes at most six bytes for one. Everything else grows by a
+/// constant factor: `<col>` alone writes a `colgroup` around itself.
 fn longest_output(len: usize) -> usize {
-    8 * len * len + 16 * len
+    6 * (len + 3 * fuzz::html_most_copied(len)) + 16 * len
 }
 
 /// Fails if `element`, which the output put into a page, can do harm there.
