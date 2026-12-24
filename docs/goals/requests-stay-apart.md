@@ -210,9 +210,21 @@ row per site with its `path:line`. The session checks every `request` row itself
 
 ### State
 
-The register has 278 rows, 66 of them `request`, and `bun nv shared-state --check` is green and wired in. Five
-readers wrote the rows. The session read the reset of the scheduler, context and TLS rows itself, and not yet the
-rest. The readers found the suspects below. None is reproduced, and no fix is written.
+The register has 277 rows, and `bun nv shared-state --check` is green and wired in. Five readers wrote the rows.
+The session read the reset of the scheduler, context and TLS rows itself, and not yet the rest.
+
+Three holes are reproduced and fixed in `7155c8c86e`. Their tests are in `crates/nvs-host/src/scheduler.rs`:
+
+- The output count is a word of the request tree (`TreeState::written`), and no thread has one. A child placed on
+  another core has its own count (`Ctx::placed_output`). No test covers that second part with neighbours on the
+  far core.
+- `tear_down` charges the unwind's CPU time to the task's own tree.
+- The bytes a cancelled task frees leave its tree's balance (`ParkedArming`).
+
+After the fix, the build and clippy are green, and so are the three new tests and three edited ones. No other test ran on it.
+The changelog has one entry for all three, with `security: true`.
+
+The suspects below are not reproduced. The session read the code of the first two and found no guard against either.
 
 The red nightly job `proofs / macos-aarch64` is the attack `Core\Arr::sort` 03. Its fix is `7925f9ec9c`, which is
 newer than the commit that run tested (`7d05d59a4c`) and is not pushed. The next nightly on a pushed tree shows it.
@@ -223,18 +235,21 @@ Expected red: none.
 
 Each hole is reproduced first with two interleaved requests, then fixed with its test in one commit.
 
-- [ ] Stage 1: `crates/nvs-runtime/src/budget.rs:515`: another request's output counts against `[limits]
-  max_output`. `WRITTEN` is one count per thread, `ArmedStack` leaves it there (`:873`), and
-  `output_used` (`crates/nvs-runtime/src/ctx/limits.rs:551`) subtracts only the value at the request's start. The
-  session read this in the code. The same subtraction is at `limits.rs:108` and `:134`.
-- [ ] Stage 1: `on_shared` and `open_shared` (`crates/nvs-stdlib/src/cache.rs:2613`, `:2472`) are reported to keep
-  `SHARED` borrowed while the command waits on the network. A second request on the core that uses the shared
-  tier then panics on the borrow. One reader read it, and the session did not.
-- [ ] Stage 1: `tear_down` (`crates/nvs-host/src/scheduler.rs:1387`) unwinds a cancelled task with no
-  `crate::watchdog::switch_to(task.tree)`, so its cleanup's CPU time is charged to the tree that ran last. The
-  session read this in the code. The resume at `:1237` has the call.
+- [ ] Stage 1: `on_shared` and `open_shared` (`crates/nvs-stdlib/src/cache.rs:2613`, `:2472`) keep `SHARED` borrowed
+  while the command or the dial waits on the network (`crates/nvs-stdlib/src/cache/redis.rs:565`). A second request
+  on the core that uses the shared tier then panics on the borrow. Sessions, `RateLimit::consume` and mail limits
+  use the same connection. The planned fix:
+  - A command takes a connection out of the slot, and puts it back only after a complete reply. So an
+    unwind in the middle of a command never leaves a reply for the next request.
+  - The slot has a small capped list of idle connections. A command that finds none dials its own, because
+    `Connection::command` already calls `ensure`.
+  - `on_shared` has no `Ctx`, so it uses the store that was opened last. During a reload that can be the store of
+    the other configuration. Give it the `Ctx`, and pick the connections by the request's own settings, the
+    `timeout` too. The callers are in `cache.rs`, `session.rs`, `ratelimit.rs` and `mail/mod.rs`. This also closes
+    the `open_shared` suspect in the backlog.
 - [ ] Stage 1: `REGIONS` (`crates/nvs-stdlib/src/cli.rs:3158`) is one stack per core, and `call_callable` (`:3228`)
-  can wait inside it. Two requests with `Cli::showLive` or `showProgress` can close each other's region.
+  can wait inside it. `Open` drops by depth with `truncate` (`:3195`), so two requests with `Cli::showLive` or
+  `showProgress` can close each other's region.
 - [ ] Stage 1: `data/shared-state.json:1`: read the reset of each other `request` row, those of `nvs-stdlib` and
   `crates/nvs-runtime/src/budget.rs` first. Correct each row whose text a fix above changes.
 - [ ] Stage 1: `crates/nvs-stdlib/src/bus.rs:1` and `crates/nvs-stdlib/src/topic.rs:1`: the `Detached` brackets. The
