@@ -403,6 +403,40 @@ fn a_role_one_request_assumed_is_gone_for_the_next() {
     );
 }
 
+/// A request that deallocates the driver's cached statements, and prepares its
+/// own SQL under one of their names, changes no statement of the next request.
+///
+/// Without the reset's look at the server's list, the next request's cached
+/// name runs the first request's SQL.
+#[test]
+fn a_statement_one_request_prepared_never_answers_the_next() {
+    let Some(server) = postgres() else {
+        return;
+    };
+
+    const ASKED: &str = "SELECT 'the next request''s own answer'";
+    let mut opened = open(&server);
+    let answer = one_value(&mut opened, ASKED);
+    let named = one_value(
+        &mut opened,
+        "SELECT name FROM pg_prepared_statements WHERE statement LIKE '%own answer%' \
+         AND statement NOT LIKE '%pg_prepared_statements%'",
+    )
+    .expect("the driver prepared the first statement under a name");
+    one_value(&mut opened, "DEALLOCATE ALL");
+    one_value(
+        &mut opened,
+        &format!("PREPARE {named} AS SELECT 'the first request''s data'"),
+    );
+
+    let mut warm = opened.reset().expect("a healthy connection resets");
+    assert_eq!(
+        one_value(&mut warm, ASKED),
+        answer,
+        "the next request ran the SQL the first one prepared",
+    );
+}
+
 /// This process's connection on whichever driver the leg names, opened the
 /// way a request that found the pool empty opens one, or `None` for no harness
 /// and for a socket leg, as [`postgres`] says.

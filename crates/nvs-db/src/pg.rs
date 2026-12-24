@@ -1059,7 +1059,7 @@ impl PgConn {
     /// the batch. Either way the connection is gone by the time the caller sees
     /// it.
     pub fn reset(mut self) -> io::Result<PgConn> {
-        reset_session(&mut self.wire, &self.state)?;
+        reset_session(&mut self.wire, &self.state, &mut self.cache)?;
         // The reset's first command is `ROLLBACK`, so every transaction level
         // is closed by the time this returns — including the savepoints inside
         // one, which do not outlive the transaction that held them.
@@ -3579,7 +3579,11 @@ fn execute_many<S: Read + Write>(
 /// `DISCARD SEQUENCES` forgets what `currval` and `lastval` return, the
 /// generated id a request's `nextval` left on the session. It needs PostgreSQL
 /// 9.4, and it rides the same batch, so it adds no round trip.
-const RESET_COMMANDS: [&str; 9] = [
+///
+/// [`PREPARED_STATEMENTS`] is last and removes nothing. Its rows say whether
+/// the statement cache still describes the session, which is what
+/// [`reset_session`] reads them for.
+const RESET_COMMANDS: [&str; 10] = [
     "ROLLBACK",
     "SET SESSION AUTHORIZATION DEFAULT",
     "RESET ROLE",
@@ -3589,24 +3593,77 @@ const RESET_COMMANDS: [&str; 9] = [
     "SELECT pg_advisory_unlock_all()",
     "DISCARD TEMP",
     "DISCARD SEQUENCES",
+    PREPARED_STATEMENTS,
 ];
 
-/// Runs [`RESET_COMMANDS`] as one pipelined batch and reports the first refusal.
+/// The session's prepared statements: each name, and whether SQL prepared it
+/// (`PREPARE`) or the protocol did (this driver's `Parse`). The unnamed
+/// statement is never among them.
+const PREPARED_STATEMENTS: &str = "SELECT name, from_sql FROM pg_catalog.pg_prepared_statements";
+
+/// `rule:security/db-pool-reset-is-a-boundary`'s reset: [`RESET_COMMANDS`] in
+/// one batch, and then the statement cache is made to match the server.
 ///
-/// **One round trip for nine commands**, which is what makes the pool's reset cheap
+/// A request's own SQL can run `DEALLOCATE` and `PREPARE`, also inside a
+/// function, where no command tag shows it. The next request would then bind a
+/// cached name the server no longer has, or one that now runs other SQL. So the
+/// server's list is compared with the cache by name. When the two differ,
+/// `DEALLOCATE ALL` runs and the cache is emptied, and each statement is parsed
+/// again at its next use. Names are never minted twice, so an old name cannot
+/// come back.
+///
+/// **What it spends:** one row per cached statement in the reset's own round
+/// trip. A connection whose list differs pays one more round trip. A statement
+/// the server parsed and then refused to bind makes the list differ too, and
+/// that is how it is freed.
+///
+/// # Errors
+///
+/// As [`run_batch`].
+fn reset_session<S: Read + Write>(
+    wire: &mut Wire<S>,
+    state: &Cell<State>,
+    cache: &mut StatementCache,
+) -> io::Result<()> {
+    let mut accounted = 0usize;
+    let mut foreign = false;
+    run_batch(wire, state, &RESET_COMMANDS, |command, row| {
+        if command != PREPARED_STATEMENTS {
+            return;
+        }
+        let ours = matches!(row.column(1), Ok(Some(b"f")))
+            && matches!(row.column(0), Ok(Some(name))
+                if std::str::from_utf8(name).is_ok_and(|name| cache.has_name(name)));
+        if ours {
+            accounted += 1;
+        } else {
+            foreign = true;
+        }
+    })?;
+    if foreign || accounted != cache.len() {
+        run_batch(wire, state, &["DEALLOCATE ALL"], |_, _| {})?;
+        cache.clear();
+    }
+    Ok(())
+}
+
+/// Runs `commands` as one pipelined batch, hands `on_row` each row with the
+/// command that returned it, and reports the first refusal.
+///
+/// **One round trip for every command**, which is what makes the pool's reset cheap
 /// enough to be unconditional. These go out as *simple* `Query` messages rather
 /// than through the extended path, and that is the whole reason the batch is
 /// safe to pipeline: a simple `Query` carries its own implicit `Sync`, so each
-/// of the nine ends in a `ReadyForQuery` whether it succeeded or not and the
+/// command ends in a `ReadyForQuery` whether it succeeded or not and the
 /// answers cannot skew against the requests. `RESET ALL` is not a statement
-/// worth preparing anyway, and none of the nine takes a parameter.
+/// worth preparing anyway, and no command here takes a parameter.
 ///
 /// Every command runs even after one has failed — they are independent, and
 /// stopping early would leave the connection *less* clean than continuing.
 /// The **first** refusal is the one reported, because that is the one with a
 /// cause; the ones after it may only be consequences.
 ///
-/// A message that is not an error or a boundary is discarded, and unlike the
+/// A message that is not a row, an error or a boundary is discarded, and unlike the
 /// extended path that is not poison: this batch is a fixed list carrying no
 /// caller's SQL, so there is nothing a peer can answer with that changes what
 /// happens next, and the boundary after each command is the protocol's promise
@@ -3617,7 +3674,12 @@ const RESET_COMMANDS: [&str; 9] = [
 /// `InvalidInput` for a connection that is not [`State::Idle`], the first
 /// command's own error, or the wire failure that stopped the batch — which
 /// poisons the connection, as any failed read does.
-fn reset_session<S: Read + Write>(wire: &mut Wire<S>, state: &Cell<State>) -> io::Result<()> {
+fn run_batch<S: Read + Write>(
+    wire: &mut Wire<S>,
+    state: &Cell<State>,
+    commands: &[&str],
+    mut on_row: impl FnMut(&str, &PgRow),
+) -> io::Result<()> {
     if !state.get().may_start_statement() {
         return Err(io::Error::new(
             io::ErrorKind::InvalidInput,
@@ -3630,7 +3692,7 @@ fn reset_session<S: Read + Write>(wire: &mut Wire<S>, state: &Cell<State>) -> io
     }
 
     let mut out = BytesMut::new();
-    for command in RESET_COMMANDS {
+    for command in commands {
         frontend::query(command, &mut out)?;
     }
 
@@ -3641,10 +3703,11 @@ fn reset_session<S: Read + Write>(wire: &mut Wire<S>, state: &Cell<State>) -> io
     }
 
     let mut refused: Option<io::Error> = None;
-    for _ in RESET_COMMANDS {
+    for command in commands {
         loop {
             match read_or_poison(wire, state)? {
                 backend::Message::ReadyForQuery(_) => break,
+                backend::Message::DataRow(body) => on_row(command, &PgRow { body }),
                 backend::Message::ErrorResponse(body) => {
                     let error = server_error(&body);
                     if refused.is_none() {
@@ -6199,7 +6262,20 @@ mod tests {
         message(b'Z', b"I")
     }
 
-    /// `rule:security/db-pool-reset-is-a-boundary`'s list, in its order, in **one** flush — nine commands for
+    /// The answer to one reset batch: a boundary per command, and a row for
+    /// each of `statements`, a name and whether SQL prepared it, before the
+    /// last one.
+    fn reset_answer(statements: &[(&str, bool)]) -> Vec<u8> {
+        let mut out = ready().repeat(super::RESET_COMMANDS.len() - 1);
+        for (name, from_sql) in statements {
+            let from_sql: &[u8] = if *from_sql { b"t" } else { b"f" };
+            out.extend_from_slice(&data_row(&[Some(name.as_bytes()), Some(from_sql)]));
+        }
+        out.extend_from_slice(&ready());
+        out
+    }
+
+    /// `rule:security/db-pool-reset-is-a-boundary`'s list, in its order, in **one** flush — ten commands for
     /// one round trip, which is what makes an unconditional reset affordable.
     /// The two exclusions are asserted by name because they are the section's
     /// own: `DISCARD ALL` would run `DEALLOCATE ALL` and throw away the
@@ -6207,9 +6283,9 @@ mod tests {
     #[test]
     fn a_reset_is_its_rules_commands_in_one_flush_and_not_discard_all() {
         let state = Cell::new(State::Idle);
-        let mut wire = Wire::new(Peer::new(|_: &[u8]| ready().repeat(9)));
+        let mut wire = Wire::new(Peer::new(|_: &[u8]| reset_answer(&[])));
 
-        super::reset_session(&mut wire, &state).expect("the reset ran");
+        super::reset_session(&mut wire, &state, &mut no_cache()).expect("the reset ran");
 
         assert_eq!(
             wire.peer().sent.len(),
@@ -6229,6 +6305,7 @@ mod tests {
                 "SELECT pg_advisory_unlock_all()",
                 "DISCARD TEMP",
                 "DISCARD SEQUENCES",
+                "SELECT name, from_sql FROM pg_catalog.pg_prepared_statements",
             ]
         );
         for command in &sent {
@@ -6246,8 +6323,8 @@ mod tests {
     /// The case above asserts the command list, which only implies the
     /// property; this one asserts the property itself — a statement parsed
     /// before the reset is still the server's after it, so the batch after the
-    /// reset carries no `Parse`. `reset_session` takes no cache and touches
-    /// none, so a driver that started deallocating would fail here first. The
+    /// reset carries no `Parse`. The server lists the one statement the cache
+    /// has, so a reset that deallocated anyway would fail here first. The
     /// scripted server answers only what each batch actually asked for, so a
     /// re-parse would stall on a `ParseComplete` that never comes rather than
     /// pass quietly.
@@ -6260,7 +6337,7 @@ mod tests {
             flushed += 1;
             match flushed {
                 1 => statement_answer(false, true),
-                2 => ready().repeat(super::RESET_COMMANDS.len()),
+                2 => reset_answer(&[("s0", false)]),
                 _ => statement_answer(false, false),
             }
         }));
@@ -6271,7 +6348,7 @@ mod tests {
             while rows.next_row().expect("the stream drained").is_some() {}
         }
 
-        super::reset_session(&mut wire, &state).expect("the reset ran");
+        super::reset_session(&mut wire, &state, &mut cache).expect("the reset ran");
 
         {
             let mut rows = start_statement(&mut wire, &state, &mut cache, "select greeting", &[])
@@ -6292,12 +6369,60 @@ mod tests {
         assert_eq!(cache.len(), 1, "the reset emptied the cache");
     }
 
+    /// A request's own SQL can deallocate a cached statement, prepare another
+    /// under its name, or leave one of its own. Each makes the server's list
+    /// differ from the cache, so the reset deallocates every statement, and the
+    /// next request's statement is parsed again under a name never used before.
+    #[test]
+    fn a_reset_that_finds_other_prepared_statements_parses_them_again() {
+        let lists: [&[(&str, bool)]; 4] = [
+            &[],
+            &[("s0", true)],
+            &[("s0", false), ("mine", true)],
+            &[("s7", false)],
+        ];
+        for list in lists {
+            let state = Cell::new(State::Idle);
+            let mut cache = StatementCache::new(2);
+            let mut flushed = 0usize;
+            let mut wire = Wire::new(Peer::new(move |_: &[u8]| {
+                flushed += 1;
+                match flushed {
+                    2 => reset_answer(list),
+                    3 => ready(),
+                    _ => statement_answer(false, true),
+                }
+            }));
+
+            for reset in [true, false] {
+                let mut rows =
+                    start_statement(&mut wire, &state, &mut cache, "select greeting", &[])
+                        .expect("the portal described itself");
+                while rows.next_row().expect("the stream drained").is_some() {}
+                drop(rows);
+                if reset {
+                    super::reset_session(&mut wire, &state, &mut cache).expect("the reset ran");
+                    assert!(cache.is_empty(), "{list:?}: the cache kept a statement");
+                }
+            }
+
+            let sent = &wire.peer().sent;
+            assert_eq!(queries(&sent[2]), ["DEALLOCATE ALL"], "{list:?}");
+            assert_eq!(tags(&sent[3]), b"PBDES".to_vec(), "{list:?}");
+            assert_ne!(
+                binds(&sent[3]),
+                binds(&sent[0]),
+                "{list:?}: the new statement has the old one's name"
+            );
+        }
+    }
+
     /// `rule:security/db-pool-reset-is-a-boundary` states what a reset must
     /// remove as a **property list**, not as a
     /// command list, because "a backend added later satisfies that property or
     /// is not pooled". This sweeps the list.
     ///
-    /// The case above compares the flush against nine literals, which fails
+    /// The first case compares the flush against ten literals, which fails
     /// loudly but says only that two lists differ. Here a property whose
     /// command went missing fails **by name**, and the second loop closes the
     /// other direction: a command in the reset that no property asks for
@@ -6306,7 +6431,7 @@ mod tests {
     fn no_session_state_survives_a_return_to_the_pool() {
         /// Each of the reset's properties against the command that removes it. An
         /// assumed role takes two, because `RESET ALL` skips both settings.
-        const REMOVED: [(&str, &str); 9] = [
+        const REMOVED: [(&str, &str); 10] = [
             ("an open transaction", "ROLLBACK"),
             (
                 "a `SET SESSION AUTHORIZATION`",
@@ -6319,14 +6444,16 @@ mod tests {
             ("an advisory lock", "SELECT pg_advisory_unlock_all()"),
             ("a temporary table", "DISCARD TEMP"),
             ("a generated id `currval` returns", "DISCARD SEQUENCES"),
+            (
+                "a prepared statement the cache does not account for",
+                super::PREPARED_STATEMENTS,
+            ),
         ];
 
         let state = Cell::new(State::Idle);
-        let mut wire = Wire::new(Peer::new(|_: &[u8]| {
-            ready().repeat(super::RESET_COMMANDS.len())
-        }));
+        let mut wire = Wire::new(Peer::new(|_: &[u8]| reset_answer(&[])));
 
-        super::reset_session(&mut wire, &state).expect("the reset ran");
+        super::reset_session(&mut wire, &state, &mut no_cache()).expect("the reset ran");
 
         let sent = queries(&wire.peer().sent[0]);
         for (property, command) in REMOVED {
@@ -6341,8 +6468,8 @@ mod tests {
                 "`{command}` is in the reset and no property of the reset asks for it"
             );
         }
-        // The one property the list *keeps* — "no prepared statement the cache
-        // does not still account for" — is asserted by
+        // The last command only reads. What the reset does with its rows is
+        // `a_reset_that_finds_other_prepared_statements_parses_them_again` and
         // `postgres_resets_without_losing_its_statement_cache` above.
         assert_eq!(sent.len(), super::RESET_COMMANDS.len());
     }
@@ -6354,11 +6481,9 @@ mod tests {
     #[test]
     fn the_postgres_reset_discards_sequence_state() {
         let state = Cell::new(State::Idle);
-        let mut wire = Wire::new(Peer::new(|_: &[u8]| {
-            ready().repeat(super::RESET_COMMANDS.len())
-        }));
+        let mut wire = Wire::new(Peer::new(|_: &[u8]| reset_answer(&[])));
 
-        super::reset_session(&mut wire, &state).expect("the reset ran");
+        super::reset_session(&mut wire, &state, &mut no_cache()).expect("the reset ran");
 
         assert_eq!(wire.peer().sent.len(), 1, "the discard cost a round trip");
         let sent = queries(&wire.peer().sent[0]);
@@ -6387,10 +6512,12 @@ mod tests {
             out.extend_from_slice(&error_response("55000", "object not in prerequisite state"));
             out.extend_from_slice(&ready()); // DISCARD TEMP, refused
             out.extend_from_slice(&ready()); // DISCARD SEQUENCES
+            out.extend_from_slice(&ready()); // PREPARED_STATEMENTS
             out
         }));
 
-        let failed = super::reset_session(&mut wire, &state).expect_err("a refused reset passed");
+        let failed = super::reset_session(&mut wire, &state, &mut no_cache())
+            .expect_err("a refused reset passed");
 
         let said = failed.to_string();
         assert!(said.contains("42501"), "the later error won: {said}");
@@ -6398,7 +6525,7 @@ mod tests {
             said.contains(crate::DbErrorKind::Permission.sentence()),
             "{said}"
         );
-        // The wire is still at a boundary — that is what nine `ReadyForQuery`
+        // The wire is still at a boundary — that is what ten `ReadyForQuery`
         // means — so the pool destroys this connection through `PgConn::reset`
         // taking `self`, not by claiming the stream is unreadable.
         assert_eq!(state.get(), State::Idle);
@@ -6421,8 +6548,8 @@ mod tests {
     ///
     /// The write: what dropping it does is [`super::say_goodbye`], driven here
     /// over the same refused batch, and the assertion is that the connection's
-    /// last flush is one `Terminate` and that no tenth command went out after
-    /// the nine. A driver that answered a failed reset by carrying on would
+    /// last flush is one `Terminate` and that no eleventh command went out after
+    /// the ten. A driver that answered a failed reset by carrying on would
     /// write one here.
     ///
     /// The two are asserted apart because `PgConn`'s `wire` is a
@@ -6439,11 +6566,12 @@ mod tests {
             let mut out = ready(); // ROLLBACK
             out.extend_from_slice(&error_response("42501", "permission denied"));
             out.extend_from_slice(&ready()); // SET SESSION AUTHORIZATION DEFAULT, refused
-            out.extend_from_slice(&ready().repeat(7));
+            out.extend_from_slice(&ready().repeat(8));
             out
         }));
 
-        super::reset_session(&mut wire, &state).expect_err("a refused reset passed");
+        super::reset_session(&mut wire, &state, &mut no_cache())
+            .expect_err("a refused reset passed");
         // The `?` in `reset` is reached, which drops `self` — and this is the
         // whole of what dropping it does.
         super::say_goodbye(&mut wire);
@@ -6455,7 +6583,7 @@ mod tests {
         assert_eq!(sent[1].as_slice(), b"X\x00\x00\x00\x04");
     }
 
-    /// A wire that fails part way through the batch poisons the connection: nine
+    /// A wire that fails part way through the batch poisons the connection: ten
     /// boundaries were promised and fewer arrived, so where the next message
     /// starts is not known.
     #[test]
@@ -6463,7 +6591,8 @@ mod tests {
         let state = Cell::new(State::Idle);
         let mut wire = Wire::new(Peer::new(|_: &[u8]| ready().repeat(2)));
 
-        let failed = super::reset_session(&mut wire, &state).expect_err("a short reset passed");
+        let failed = super::reset_session(&mut wire, &state, &mut no_cache())
+            .expect_err("a short reset passed");
 
         assert_eq!(failed.kind(), io::ErrorKind::UnexpectedEof);
         assert_eq!(state.get(), State::Poisoned);
@@ -6478,7 +6607,7 @@ mod tests {
             let state = Cell::new(busy);
             let mut wire = Wire::new(Peer::new(|_: &[u8]| Vec::new()));
 
-            let refused = super::reset_session(&mut wire, &state)
+            let refused = super::reset_session(&mut wire, &state, &mut no_cache())
                 .expect_err("a busy connection was reset in place");
 
             assert_eq!(refused.kind(), io::ErrorKind::InvalidInput, "{busy:?}");

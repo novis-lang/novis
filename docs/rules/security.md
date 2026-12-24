@@ -2612,8 +2612,11 @@ The pool is **per core and never shared between cores**: a task never migrates, 
 takes no lock, which is the reason to prefer it over one process-wide pool. Per backend, PostgreSQL
 rolls back, then runs `SET SESSION AUTHORIZATION DEFAULT`, `RESET ROLE`, `RESET ALL`, `CLOSE ALL`,
 `UNLISTEN *` and `pg_advisory_unlock_all()`, drops the session's temporary schema, and runs
-`DISCARD SEQUENCES` so `currval` and `lastval` return nothing. The nine go out in one pipelined batch,
-one round trip. `RESET ALL` skips the role and the session authorization, so each has its own
+`DISCARD SEQUENCES` so `currval` and `lastval` return nothing. The tenth command lists the session's
+prepared statements, because a request's own SQL can run `DEALLOCATE` or `PREPARE`. When the list is
+not the statement cache's, the reset runs `DEALLOCATE ALL` and empties the cache. The ten go out in one
+pipelined batch, one round trip, and a list that differs costs a second one. `RESET ALL` skips the role
+and the session authorization, so each has its own
 command. The database and the charset are startup parameters, which a reset does not move. MySQL,
 MariaDB and SQL Server use their atomic reset command, which also drops prepared statements, so the
 statement cache goes with it. `COM_RESET_CONNECTION` keeps a schema a request's `USE` chose and sets

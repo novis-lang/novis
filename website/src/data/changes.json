@@ -347,6 +347,15 @@
         "Core\\Ldap::connect"
       ],
       "text": "After a reload of the configuration, a request no longer uses an open connection that logged in with the old user and password. Before, this could happen in rare cases, for database, LDAP, mail and file transfer connections."
+    },
+    {
+      "kind": "fixed",
+      "security": true,
+      "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:H/VI:H/VA:N/SC:N/SI:N/SA:N",
+      "features": [
+        "Core\\Db::connect"
+      ],
+      "text": "With PostgreSQL, the SQL statements `DEALLOCATE` and `PREPARE` in one request no longer change the queries of a later request. Before, a later query on the same connection could throw an error or run the SQL of the earlier request."
     }
   ],
   "unseen": {

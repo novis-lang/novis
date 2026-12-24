@@ -572,14 +572,22 @@ impl<H: Clone> StatementCache<H> {
     /// The asymmetry `rule:security/db-pool-reset-is-a-boundary` records, and it
     /// is the protocol's rather than a choice: `COM_RESET_CONNECTION` and
     /// `sp_reset_connection` drop prepared statements along with everything
-    /// else, so their drivers call this and PostgreSQL's — whose reset is
-    /// deliberately not `DISCARD ALL` — never does.
+    /// else, so their drivers call this at every reset. PostgreSQL's reset is
+    /// deliberately not `DISCARD ALL`, and calls this only when the server's
+    /// statements are not the ones recorded here.
     pub fn clear(&mut self) {
         self.entries.clear();
     }
 }
 
 impl StatementCache<String> {
+    /// Whether `name` is a statement recorded here. A scan, as
+    /// [`Self::lookup`] is.
+    #[must_use]
+    pub fn has_name(&self, name: &str) -> bool {
+        self.entries.iter().any(|entry| entry.handle == name)
+    }
+
     /// Answers what the batch for this statement has to carry, promoting a hit
     /// to most-recently-used and minting a name for a miss.
     ///
