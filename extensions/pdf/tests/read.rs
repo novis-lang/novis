@@ -430,6 +430,59 @@ fn a_broken_table_entry_leaves_the_other_pages_as_they_were() {
     assert_eq!(read(1), first);
 }
 
+/// Two object streams that the table puts inside each other give no object, and the read ends. An
+/// object in an ordinary object stream of the same file is read.
+#[test]
+fn object_streams_inside_each_other_give_no_object() {
+    let page = "3 0 << /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 6 0 R \
+                /Resources << /Font << /F << /Type /Font /Subtype /Type1 /BaseFont /Helvetica >> >> >> >>";
+    let content = "BT /F 12 Tf 10 10 Td (Shop) Tj ET";
+    let mut data = b"%PDF-1.7\n".to_vec();
+    let mut add = |number: u32, object: String| {
+        let offset = data.len();
+        data.extend_from_slice(format!("{number} 0 obj\n{object}\nendobj\n").as_bytes());
+        // A row of the table: kind 1, the offset in the file, and generation 0.
+        format!("01{offset:04x}00")
+    };
+    let catalog = add(1, "<< /Type /Catalog /Pages 2 0 R >>".to_owned());
+    let pages = add(
+        2,
+        "<< /Type /Pages /Kids [3 0 R 4 0 R] /Count 2 >>".to_owned(),
+    );
+    let holder = add(
+        5,
+        format!(
+            "<< /Type /ObjStm /N 1 /First 4 /Length {} >>\nstream\n{page}\nendstream",
+            page.len()
+        ),
+    );
+    let shows = add(
+        6,
+        format!(
+            "<< /Length {} >>\nstream\n{content}\nendstream",
+            content.len()
+        ),
+    );
+    // A row of kind 2 names the object stream and the index in it. Object 3 is in stream 5, and
+    // object 4 is in stream 7. Stream 7 is in stream 8, and stream 8 is in stream 7.
+    let rows = [
+        "00000000", &catalog, &pages, "02000500", "02000700", &holder, &shows, "02000800",
+        "02000700",
+    ]
+    .concat();
+    let table = data.len();
+    data.extend_from_slice(
+        format!(
+            "9 0 obj\n<< /Type /XRef /Size 9 /W [1 2 1] /Root 1 0 R /Filter /ASCIIHexDecode \
+             /Length {} >>\nstream\n{rows}>\nendstream\nendobj\nstartxref\n{table}\n%%EOF\n",
+            rows.len() + 1
+        )
+        .as_bytes(),
+    );
+    assert_eq!(read(data.clone()).unwrap().page_count, 1);
+    assert_eq!(text(data, &[1]).unwrap(), ["Shop"]);
+}
+
 /// A page tree far deeper than any writer makes ends at the depth bound and not at the stack's end.
 #[test]
 fn a_page_tree_of_many_levels_ends_at_its_bound() {
