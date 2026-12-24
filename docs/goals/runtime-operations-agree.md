@@ -18,7 +18,7 @@ stages:
     context: [crates/nvs-runtime/src/object.rs, crates/nvs-runtime/src/value.rs]
   - id: 4
     title: "the seeds are clean under Miri, the searches are run, and every failure is fixed"
-    status: open
+    status: done
   - id: 5
     title: "the goal is verified once, and every failure is fixed"
     status: open
@@ -153,15 +153,15 @@ free stays hidden.
 
 - [x] The tests named `runtime_ops` run once under Miri in WSL, with the flags of the `miri-units` job
   (`.github/workflows/ci.yml:1790`). Every report has a cause and a fix.
-- [ ] Each of the three targets runs for 3600 seconds three times, one target after another.
+- [x] Each of the three targets runs for 3600 seconds three times, one target after another.
   - [x] `runtime_objects`, search 1
   - [x] `runtime_objects`, searches 2 and 3
   - [x] `runtime_arrays`, search 1
   - [x] `runtime_arrays`, search 2
   - [x] `runtime_arrays`, search 3
-  - [ ] `runtime_strings`, search 1
-  - [ ] `runtime_strings`, searches 2 and 3
-- [ ] Each failure is cut down, grouped by cause, and fixed. Its shortest sequence becomes a seed.
+  - [x] `runtime_strings`, search 1
+  - [x] `runtime_strings`, searches 2 and 3
+- [x] Each failure is cut down, grouped by cause, and fixed. Its shortest sequence becomes a seed.
 - [x] Each fixed cause gets one search for the same mistake, by an `Explore` subagent that is given the
   pattern.
 - [x] `docs/rules/testing/a-fuzz-search-gates-nothing.md:1` says what the three targets check.
@@ -178,9 +178,8 @@ free stays hidden.
 
 ### State
 
-Stages 1, 2 and 3 are built. In stage 4, the fuzz workspace builds, and a search of 120 seconds on each target found
-nothing. The three searches of 3600 seconds on `runtime_objects` and the three on `runtime_arrays` found no failure. The
-three on `runtime_strings` are the open item of the stage. A session of 240 minutes has time for all three.
+Stages 1 to 4 are done. The three searches of 3600 seconds on each of `runtime_objects`, `runtime_arrays` and
+`runtime_strings` found no failure. Stage 5, the close, is what is left.
 
 The first search on `runtime_arrays` saved one input as slow, `slow-unit-53b081ef...`, and ended with exit status 1. No
 fix is owed: alone, 400 runs of it took 26 seconds, and none took a second. The likely cause is a stall of the machine.
@@ -204,11 +203,8 @@ Expected red: nothing known. The wider suites have not run since `reclaim` and `
 
 ### Next
 
-- [ ] Stage 4: `fuzz/fuzz_targets/runtime_strings.rs:1`, its three searches. Run each as
-  `bun nv fuzz runtime_strings --seconds 3600 --keep-going`, in the background with a timeout of 7200000, one after
-  another. Start the first one before anything else, and tick each checkpoint when its search ends. Then tick the item
-  about failures, and the stage is done.
-- [ ] Stage 5: `website/src/data/changes.json:3`: `bun nv site --check review` once more, then the items of the stage.
+- [ ] Stage 5: `website/src/data/changes.json:3`: `bun nv site --check review` once more, then the items of the stage:
+  the build, clippy, `cargo test --lib runtime_ops` and `bun nv close --goal runtime-operations-agree`.
 
 ### Backlog
 
