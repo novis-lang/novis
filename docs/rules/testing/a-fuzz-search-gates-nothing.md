@@ -99,12 +99,12 @@ that no target reads yet.
 | HTML that is sanitized | `crates/nvs-stdlib/src/html.rs` | `html` |
 | a date's text | `crates/nvs-stdlib/src/time.rs` | `texts` |
 | a media type | `crates/nvs-stdlib/src/mime.rs` | `texts` |
-| the body of an HTTP reply | `crates/nvs-stdlib/src/http/transport.rs` | none |
-| an event stream | `crates/nvs-stdlib/src/http/stream.rs` | none |
-| a WebSocket server's frames | `crates/nvs-stdlib/src/http/socket.rs` | none |
-| an OAuth server's reply | `crates/nvs-stdlib/src/mail/oauth.rs` | none |
-| an SMTP server's reply | `crates/nvs-stdlib/src/mail/smtp.rs` | none |
-| an IMAP server's reply | `crates/nvs-stdlib/src/imap/session.rs` | none |
+| the body of an HTTP reply | `crates/nvs-stdlib/src/http/transport.rs` | `reply_body` |
+| an event stream | `crates/nvs-stdlib/src/http/stream.rs` | `event_stream` |
+| a WebSocket server's frames | `crates/nvs-stdlib/src/http/socket.rs` | `socket_handshake` |
+| an OAuth server's reply | `crates/nvs-stdlib/src/mail/oauth.rs` | `mail_replies` |
+| an SMTP server's reply | `crates/nvs-stdlib/src/mail/smtp.rs` | `mail_replies` |
+| an IMAP server's reply | `crates/nvs-stdlib/src/imap/session.rs` | `imap` |
 | a Redis server's reply | `crates/nvs-stdlib/src/cache/redis.rs` | `redis` |
 | an LDAP server's reply | `crates/nvs-ldap/src/proto.rs` | none |
 | a PostgreSQL server's reply | `crates/nvs-db/src/pg.rs` | none |
@@ -117,8 +117,8 @@ the minimized corpus of the earlier searches (`cargo fuzz cmin`) under `fuzz/see
 replay covers what those searches reached, not only the inputs that failed. A later search adds its
 new corpus the same way. A target over the compiler's own input keeps only its hand-written seeds.
 `ssh_packet`, `sftp_message`, `ftp_reply`, `ftp_listing`, `hyper_head`, `form_fields`, `conditional`,
-`proxy_headers`, `socket_handshake`, `jwt`, `jwe`, `browser_keys`, `zip_read`, `csv`, `html`, `texts` and `redis`
-start from hand-written seeds, and the first search of each adds its corpus. `hyper_head`'s seeds are one input per wire limit of the server's request head and body.
+`proxy_headers`, `socket_handshake`, `jwt`, `jwe`, `browser_keys`, `zip_read`, `csv`, `html`, `texts`, `redis`,
+`reply_body`, `event_stream`, `mail_replies` and `imap` start from hand-written seeds, and the first search of each adds its corpus. `hyper_head`'s seeds are one input per wire limit of the server's request head and body.
 
 What it spends: a parser bug that no search has found yet waits for the next change to that parser
 or the next search a person runs, where a search in every run might have found it sooner. The seeds

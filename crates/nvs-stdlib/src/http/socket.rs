@@ -52,6 +52,10 @@ use super::*;
 use tungstenite::protocol::CloseFrame;
 use tungstenite::protocol::frame::coding::CloseCode;
 
+/// [`crate::fuzz`]'s door to the private reader of this module.
+#[path = "../fuzz/socket_client.rs"]
+pub(crate) mod fuzz_door;
+
 /// `Core\Http\Client::openSocket`, as its refusals spell it.
 const MEMBER: &str = r"Core\Http\Client::openSocket";
 
@@ -612,8 +616,7 @@ fn connected(ctx: &mut Ctx, args: &[Value]) -> Result<(Option<String>, Value), F
         "http.client.socket.max_message",
         super::DEFAULT_MAX_MESSAGE,
     )?;
-    let framing = tungstenite::protocol::WebSocketConfig::default()
-        .max_message_size(Some(usize::try_from(cap).unwrap_or(usize::MAX)));
+    let framing = framing_of(usize::try_from(cap).unwrap_or(usize::MAX));
     let upgraded = transport::upgrade(&call, &offers(args)?, framing)?;
     super::traced(ctx, &call, 0, None);
     let protocol = upgraded.protocol.clone();
@@ -640,6 +643,17 @@ fn connected(ctx: &mut Ctx, args: &[Value]) -> Result<(Option<String>, Value), F
         reading: std::rc::Rc::new(std::cell::Cell::new(false)),
     };
     Ok((protocol, Value::uint(ctx.hold_open_socket(Box::new(open)))))
+}
+
+/// The framing of a socket whose messages may have at most `cap` bytes.
+///
+/// One frame has the same limit, up to the codec's own 16 MiB. The codec holds a
+/// whole frame before it counts the message, so without this a peer could make
+/// it hold 16 MiB under a smaller `maximumMessage`.
+fn framing_of(cap: usize) -> tungstenite::protocol::WebSocketConfig {
+    let framing = tungstenite::protocol::WebSocketConfig::default().max_message_size(Some(cap));
+    let frame = framing.max_frame_size.map_or(cap, |frame| frame.min(cap));
+    framing.max_frame_size(Some(frame))
 }
 
 /// The subprotocols this call offered, in the order the array wrote them.

@@ -953,6 +953,69 @@ fn a_flag_is_set_and_cleared() {
     miri,
     ignore = "`ring` runs C and assembly, which Miri cannot interpret"
 )]
+/// The limit on a message counts every literal of the response together, wherever the server
+/// cuts its bytes. Several literals that each fit would otherwise choose how much is held.
+#[test]
+fn the_literals_of_a_response_share_one_ceiling() {
+    use super::fuzz_door::{ImapCommand, ImapReply, imap_reply};
+    let fetched = |parts: usize, size: usize, chunk: usize| {
+        let part = format!("BODY[] {{{size}}}\r\n{}", "x".repeat(size));
+        let sent = format!(
+            "* 1 FETCH (UID 7 RFC822.SIZE 10)\r\nN1 OK done\r\n\
+             * 1 FETCH (UID 7 {})\r\nN2 OK done\r\n",
+            vec![part; parts].join(" ")
+        );
+        let command = ImapCommand::Fetch {
+            uid: 7,
+            ceiling: 1000,
+        };
+        imap_reply(sent.as_bytes(), chunk, command)
+    };
+    for chunk in [1, 7, 100, usize::MAX] {
+        assert_eq!(
+            fetched(1, 1000, chunk),
+            Ok(ImapReply::Message(vec![b'x'; 1000])),
+            "pieces of {chunk}"
+        );
+        for (parts, size) in [(1, 1001), (3, 900)] {
+            let refused = fetched(parts, size, chunk);
+            assert!(
+                refused
+                    .as_ref()
+                    .is_err_and(|why| why.contains("can hold 1000 more")),
+                "{parts} parts of {size} in pieces of {chunk}: {refused:?}"
+            );
+        }
+    }
+}
+
+/// A status text that ends like a literal's header is text, and nothing waits for a literal.
+#[test]
+fn a_status_text_that_ends_in_braces_is_no_literal() {
+    use super::fuzz_door::{ImapCommand, ImapReply, imap_reply};
+    let sent = b"* OK [UIDVALIDITY 3] see {500}\r\nN1 OK done {9}\r\n";
+    for chunk in [1, 7, usize::MAX] {
+        assert_eq!(
+            imap_reply(sent, chunk, ImapCommand::Select),
+            Ok(ImapReply::Validity(3)),
+            "pieces of {chunk}"
+        );
+    }
+}
+
+/// A server that repeats its search response does not choose how many UIDs are held.
+#[test]
+fn a_repeated_search_response_is_limited() {
+    use super::fuzz_door::{ImapCommand, imap_reply};
+    let line = format!("* SEARCH{}\r\n", " 1".repeat(super::LINE_CEILING / 16));
+    let sent = format!("{}N1 OK done\r\n", line.repeat(9));
+    let refused = imap_reply(sent.as_bytes(), usize::MAX, ImapCommand::Search);
+    assert!(
+        refused.as_ref().is_err_and(|why| why.contains("UIDs")),
+        "{refused:?}"
+    );
+}
+
 #[test]
 fn delete_expunges_only_its_own_uid() {
     let (mut session, thread, _dir) = signed_in(Fake {

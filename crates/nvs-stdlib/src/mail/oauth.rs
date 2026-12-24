@@ -37,6 +37,10 @@ use super::send_error::{Kind, SendError};
 
 use super::configured_in;
 
+/// [`crate::fuzz`]'s door to the private reply reader of this module.
+#[path = "../fuzz/oauth.rs"]
+pub(crate) mod fuzz_door;
+
 /// How long before its `expires_in` a token is fetched again, so a token never expires between
 /// the fetch and the relay's check.
 const MARGIN: Duration = Duration::from_secs(60);
@@ -337,7 +341,26 @@ fn fetch(
         .and_then(|()| tls.flush())
         .map_err(|why| failed(&why.to_string()))?;
     let raw = read_reply(&mut tls).map_err(|why| failed(&why))?;
-    let (status, body) = parse_reply(&raw).ok_or_else(|| failed("its reply is not HTTP"))?;
+    token_of(&raw, block, server, member)
+}
+
+/// The token in the reply `raw` of the token server `server`, and how long it lasts.
+///
+/// # Errors
+///
+/// [`fetch`]'s, for a reply that is not a 200 with a usable `access_token`.
+fn token_of(
+    raw: &[u8],
+    block: &str,
+    server: &str,
+    member: &str,
+) -> Result<(String, Option<Duration>), Fault> {
+    let failed = |why: &str| {
+        SendError::of(Kind::TryLater).fault(&format!(
+            "{member}: `[{block}]` could not fetch its token from {server}: {why}."
+        ))
+    };
+    let (status, body) = parse_reply(raw).ok_or_else(|| failed("its reply is not HTTP"))?;
     let json: Option<serde_json::Value> = serde_json::from_slice(&body).ok();
     if status != 200 {
         let code = json
@@ -414,18 +437,22 @@ fn parse_reply(raw: &[u8]) -> Option<(u16, Vec<u8>)> {
     let head = std::str::from_utf8(&raw[..end]).ok()?;
     let rest = &raw[end + 4..];
     let mut lines = head.split("\r\n");
-    let status = lines
-        .next()?
-        .strip_prefix("HTTP/1.")?
-        .get(2..5)?
-        .parse::<u16>()
-        .ok()?;
+    // `HTTP/1.`, a digit, a space, and three digits that end there.
+    let (version, status) = lines.next()?.strip_prefix("HTTP/1.")?.split_once(' ')?;
+    let status = status.split(' ').next()?;
+    if version.len() != 1 || !digits(version) || status.len() != 3 || !digits(status) {
+        return None;
+    }
+    let status = status.parse::<u16>().ok()?;
     let mut length = None;
     let mut chunked = false;
     for line in lines {
         let (name, value) = line.split_once(':')?;
         let value = value.trim();
         if name.eq_ignore_ascii_case("content-length") {
+            if !digits(value) {
+                return None;
+            }
             length = Some(value.parse::<usize>().ok()?);
         } else if name.eq_ignore_ascii_case("transfer-encoding") {
             chunked = value.eq_ignore_ascii_case("chunked");
@@ -438,6 +465,11 @@ fn parse_reply(raw: &[u8]) -> Option<(u16, Vec<u8>)> {
     rest.get(..length).map(|body| (status, body.to_vec()))
 }
 
+/// Whether `text` has only digits. `parse` also reads a sign.
+fn digits(text: &str) -> bool {
+    text.bytes().all(|byte| byte.is_ascii_digit())
+}
+
 /// A chunked body's content, or `None` until its last chunk has arrived.
 fn dechunk(mut rest: &[u8]) -> Option<Vec<u8>> {
     let mut body = Vec::new();
@@ -445,13 +477,17 @@ fn dechunk(mut rest: &[u8]) -> Option<Vec<u8>> {
         let line = rest.windows(2).position(|window| window == b"\r\n")?;
         let size = std::str::from_utf8(&rest[..line]).ok()?;
         let size = size.split(';').next()?.trim();
+        // `from_str_radix` also reads a sign, which no chunk header has.
+        if size.starts_with('+') {
+            return None;
+        }
         let size = usize::from_str_radix(size, 16).ok()?;
         rest = &rest[line + 2..];
         if size == 0 {
             return Some(body);
         }
         body.extend_from_slice(rest.get(..size)?);
-        rest = rest.get(size + 2..)?;
+        rest = rest.get(size..)?.strip_prefix(b"\r\n")?;
     }
 }
 

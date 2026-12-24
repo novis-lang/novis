@@ -16,10 +16,19 @@
 use nvs_runtime::{Ctx, Fault, Helper, Inbound, OwnedValue, RequestBody, Scheme, Value};
 use p256::pkcs8::EncodePrivateKey as _;
 
+mod peer;
+
+pub(crate) use peer::Peer;
+
 pub use crate::cache::redis::fuzz_door::*;
 pub use crate::csv::fuzz_door::*;
+pub use crate::http::socket::fuzz_door::*;
+pub use crate::http::stream::fuzz_door::*;
+pub use crate::http::transport::fuzz_door::*;
+pub use crate::imap::session::fuzz_door::*;
 pub use crate::jwe::fuzz_door::*;
 pub use crate::jwt::fuzz_door::*;
+pub use crate::mail::fuzz_doors::*;
 pub use crate::passkey::fuzz_door::*;
 pub use crate::webpush::fuzz_door::*;
 pub use crate::zip::fuzz_door::*;
@@ -335,7 +344,7 @@ impl Owned {
     }
 
     /// Takes over the one reference a fresh `value` owns.
-    fn adopt(value: Value) -> Self {
+    pub(crate) fn adopt(value: Value) -> Self {
         #[expect(
             unsafe_code,
             reason = "`call` and `mail_parse` pass only a fresh value, which owns \

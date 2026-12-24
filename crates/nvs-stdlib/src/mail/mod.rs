@@ -116,6 +116,11 @@ mod capture;
 mod compose;
 pub(crate) mod css;
 mod dkim;
+/// [`crate::fuzz`]'s doors to the private reply readers under this module.
+pub(crate) mod fuzz_doors {
+    pub use super::oauth::fuzz_door::*;
+    pub use super::smtp::fuzz_door::*;
+}
 pub(crate) mod oauth;
 pub(crate) mod parts;
 mod pool;

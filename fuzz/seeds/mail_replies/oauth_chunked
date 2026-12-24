@@ -1,0 +1,9 @@
+HTTP/1.1 200 OK
+Transfer-Encoding: chunked
+
+14
+{"access_token":"abc
+32
+.def-123","token_type":"Bearer","expires_in":3600}
+0
+

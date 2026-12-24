@@ -1,0 +1,4 @@
+HTTP/1.1 200 OK
+Content-Length: 71
+
+{"access_token":"abc.def-123","token_type":"Bearer","expires_in":3600}

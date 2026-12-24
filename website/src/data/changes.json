@@ -5,6 +5,17 @@
       "security": true,
       "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:N/VI:N/VA:H/SC:N/SI:N/SA:N",
       "features": [
+        "Core\\Imap\\Folder::fetch",
+        "Core\\Imap\\Folder::search",
+        "Core\\Imap\\Mailbox::folders"
+      ],
+      "text": "A wrong or hostile IMAP server can no longer make your program use more memory than the request may use. Before, a reply with many parts, or a search result that never ended, had no limit in total. Such a reply now throws an `IOError`."
+    },
+    {
+      "kind": "fixed",
+      "security": true,
+      "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:N/VI:N/VA:H/SC:N/SI:N/SA:N",
+      "features": [
         "Core\\Cache::shared"
       ],
       "text": "A wrong reply from the cache server in `[cache.shared]` can no longer stop the whole program. Before, a reply with very many lists inside each other used all of the stack, and the server process ended. Such a reply is now an error of the one call that reads it."
@@ -511,6 +522,10 @@
     }
   ],
   "unseen": {
+    "Core\\Imap\\Folder::delete": {
+      "hash": "fffb10c271302447",
+      "why": "New tests cover how a server's responses are read. Deleting a message did not change."
+    },
     "tools:cli/the-compile-cache": {
       "hash": "45800185138f44ed",
       "why": "A new test runs generated projects from the cache. The cache itself did not change."

@@ -10,6 +10,7 @@ use nvs_host::NvsConnection;
 use nvs_runtime::{PeerError, PeerFrame, PeerSocket as _};
 use nvs_server::bounds::Connection;
 use nvs_server::{Draining, Framed, Request, accept_key};
+use nvs_stdlib::fuzz::{ServerEnd, ServerMessage, server_frames};
 
 /// How long the server waits for its peer. A hang guard: the client always ends
 /// its writing and always reads, so no input comes near it.
@@ -18,12 +19,15 @@ const PATIENCE: Duration = Duration::from_secs(60);
 /// The largest frame the server accepts here. Small, so a search reaches it.
 const FRAME: usize = 64;
 
-/// The largest message the server accepts here: two full frames.
+/// The largest message either end accepts here: two full frames of the server.
 const MESSAGE: usize = 2 * FRAME;
 
 /// The shortest frame a client may send: two bytes of header and the four of
 /// the mask.
 const SHORTEST: usize = 6;
+
+/// The shortest frame a server may send: two bytes of header and no mask.
+const SHORTEST_UNMASKED: usize = 2;
 
 /// The first flag bit: the opening has no `Sec-WebSocket-Version`.
 const NO_VERSION: u8 = 1;
@@ -31,7 +35,8 @@ const NO_VERSION: u8 = 1;
 /// The second flag bit: the opening has no `Sec-WebSocket-Key`.
 const NO_KEY: u8 = 2;
 
-/// The WebSocket opening and the frames after it must not panic on any bytes.
+/// The WebSocket opening and the frames after it must not panic on any bytes,
+/// in our server and in our client.
 ///
 /// The input is, in this order:
 ///
@@ -41,7 +46,7 @@ const NO_KEY: u8 = 2;
 ///    read.
 /// 3. The value of `Sec-WebSocket-Version`, up to the first newline.
 /// 4. The value of `Sec-WebSocket-Key`, up to the next newline.
-/// 5. The bytes the client sends after the opening, which are its frames.
+/// 5. The frames, which are the bytes the other end sends after the opening.
 ///
 /// A header value never contains a newline, so the two ends cost no value. The
 /// frames are read whatever the opening gives.
@@ -50,15 +55,21 @@ const NO_KEY: u8 = 2;
 /// there, and in no other case. The answer is the 28 bytes of base64 that
 /// `nvs_server::accept_key` gives for that key.
 ///
-/// The frames go through [`Framed`], under [`FRAME`] and [`MESSAGE`]. No
-/// message is over the limit, and the messages with their shortest headers fit
-/// in the bytes sent. `PeerFrame::Text` is a `String`, so its type already says
-/// that a text is UTF-8.
+/// Our server and our client both read the frames. The server accepts only
+/// masked frames and the client only unmasked ones. For each of them, no
+/// message is over [`MESSAGE`], and the messages with their shortest headers
+/// fit in the bytes sent. A text message is a `String` on both sides, so its
+/// type already says that it is UTF-8.
 ///
+/// The client reads the frames through [`server_frames`], whole and in small
+/// pieces. The pieces must not change the messages or the end. This costs no
+/// connection and no thread.
+///
+/// The server reads the frames through [`Framed`], also under [`FRAME`].
 /// `hyper` may read any part of the frames with the opening, so the cut must
 /// not change anything: the frames read whole and the frames that arrive partly
-/// over the socket give the same messages and the same end. Each input costs at
-/// most two local connections and two threads.
+/// over the socket give the same messages and the same end. This costs at most
+/// two local connections and two threads.
 pub fn socket_handshake(data: &[u8]) {
     let [cut, flags, rest @ ..] = data else {
         return;
@@ -69,6 +80,7 @@ pub fn socket_handshake(data: &[u8]) {
         (flags & NO_VERSION == 0).then_some(version),
         (flags & NO_KEY == 0).then_some(key),
     );
+    client(frames);
 
     let whole = received(frames, &[]);
     let (already_read, over_the_socket) =
@@ -126,6 +138,49 @@ fn opening(version: Option<&[u8]>, key: Option<&[u8]>) {
             "the accept value is not the base64 of 20 bytes: {accept:?}"
         );
     }
+}
+
+/// Checks what the client reads when a server sends `frames`.
+///
+/// The client refuses a frame for its own bytes and the frames before it, never
+/// for how many bytes one read gives. The connection ends after the same byte
+/// each time, and no write to it fails. So the end is compared exactly, like
+/// the messages.
+fn client(frames: &[u8]) {
+    let whole = from_the_server(frames, usize::MAX);
+    for chunk in [1, 7] {
+        assert_eq!(
+            whole,
+            from_the_server(frames, chunk),
+            "pieces of {chunk} bytes changed what the client received"
+        );
+    }
+}
+
+/// Every message the client receives when `frames` arrive in pieces of at most
+/// `chunk` bytes, and how the conversation ends. Checks each message against
+/// the limit and all of them against the bytes sent.
+fn from_the_server(frames: &[u8], chunk: usize) -> (Vec<ServerMessage>, ServerEnd) {
+    let (messages, end) = server_frames(frames, chunk, MESSAGE);
+    let mut accounted = 0;
+    for message in &messages {
+        let length = match message {
+            ServerMessage::Text(text) => text.len(),
+            ServerMessage::Binary(bytes) => bytes.len(),
+        };
+        assert!(
+            length <= MESSAGE,
+            "the client received a message of {length} bytes, over the limit of {MESSAGE}"
+        );
+        accounted += SHORTEST_UNMASKED + length;
+    }
+    assert!(
+        accounted <= frames.len(),
+        "{} messages need {accounted} bytes, and the server sent {}",
+        messages.len(),
+        frames.len()
+    );
+    (messages, end)
 }
 
 /// Every message the server receives from a client, and how the connection

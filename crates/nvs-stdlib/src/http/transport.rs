@@ -95,6 +95,10 @@ use super::pool;
 use super::span::HttpSpan;
 use crate::compress;
 
+/// [`crate::fuzz`]'s door to the private body framing of this module.
+#[path = "../fuzz/reply_body.rs"]
+pub(crate) mod fuzz_door;
+
 /// The most reply a single call will hold, headers and body together.
 ///
 /// A cap and not a configuration: a reply is bytes another host chose, so
@@ -1043,8 +1047,8 @@ impl Framed {
     /// # Errors
     ///
     /// A `RuntimeError` for a chunk header that is not text, not a length, or
-    /// longer than [`LINE_CEILING`] without a line end, and for a trailer line
-    /// longer than [`LINE_CEILING`].
+    /// longer than [`LINE_CEILING`] without a line end, for a chunk with no
+    /// `\r\n` after it, and for a trailer line longer than [`LINE_CEILING`].
     fn dechunk(&mut self) -> Result<bool, Fault> {
         let mut from = 0_usize;
         let ended = loop {
@@ -1064,11 +1068,26 @@ impl Framed {
             if self.chunk_left > 0 {
                 let rest = self.raw.len() - from;
                 let take = usize::try_from(self.chunk_left).map_or(rest, |left| left.min(rest));
-                // The last two octets of a chunk are its `\r\n`, which is not body.
-                let body = usize::try_from(self.chunk_left - 2).map_or(take, |data| data.min(take));
+                // The last two octets of a chunk are its `\r\n`, which is not
+                // body. A read may end between the two, and then one is left.
+                let data = self.chunk_left.saturating_sub(2);
+                let body = usize::try_from(data).map_or(take, |data| data.min(take));
                 self.held.extend_from_slice(&self.raw[from..from + body]);
-                from += take;
+                let line_end = &self.raw[from + body..from + take];
                 self.chunk_left -= u64::try_from(take).unwrap_or(u64::MAX);
+                let expected: &[u8] = match (line_end.len(), self.chunk_left) {
+                    (0, _) => b"",
+                    (1, 1) => b"\r",
+                    (1, _) => b"\n",
+                    _ => b"\r\n",
+                };
+                if line_end != expected {
+                    return Err(malformed(
+                        &self.member,
+                        "a chunk is longer than its own header said",
+                    ));
+                }
+                from += take;
                 if self.chunk_left > 0 {
                     break false;
                 }
@@ -1082,8 +1101,12 @@ impl Framed {
             };
             let header = std::str::from_utf8(&self.raw[from..from + end])
                 .map_err(|_| malformed(&self.member, "a chunk header is not text"))?;
-            let size = u64::from_str_radix(header.split(';').next().unwrap_or_default().trim(), 16)
-                .map_err(|_| {
+            // `from_str_radix` also reads a sign, which no chunk header has.
+            let size = header.split(';').next().unwrap_or_default().trim();
+            let size = u64::from_str_radix(size, 16)
+                .ok()
+                .filter(|_| !size.starts_with('+'))
+                .ok_or_else(|| {
                     malformed(&self.member, "a chunk header is not a hexadecimal length")
                 })?;
             from += end + 2;
@@ -5068,8 +5091,26 @@ pub(crate) mod tests {
     /// so it fails rather than being guessed at.
     #[test]
     fn a_chunk_header_that_is_not_a_length_fails() {
-        let raw = b"HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\nzz\r\nok\r\n0\r\n\r\n";
-        assert!(parsed(raw).is_err());
+        for body in ["zz\r\nok\r\n0\r\n\r\n", "+2\r\nok\r\n0\r\n\r\n"] {
+            let raw = format!("HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n{body}");
+            assert!(parsed(raw.as_bytes()).is_err(), "{body:?}");
+        }
+    }
+
+    /// A chunk whose data goes on past its stated length fails, wherever the
+    /// bytes are cut. Reading on would take the origin's data for framing.
+    #[test]
+    fn a_chunk_longer_than_its_header_fails() {
+        use super::fuzz_door::{ReplyFrame, reply_body};
+        for sent in [
+            &b"2\r\nokay\r\n0\r\n\r\n"[..],
+            b"2\r\nok\rx0\r\n\r\n",
+            b"2\r\nokx\n0\r\n\r\n",
+        ] {
+            for chunk in [1, 2, 3, usize::MAX] {
+                assert_eq!(reply_body(sent, ReplyFrame::Chunked, 0, chunk), None);
+            }
+        }
     }
 
     /// A chunk header as large as a length can be written fails as a reply
@@ -5101,6 +5142,27 @@ pub(crate) mod tests {
             framed.raw.is_empty(),
             "nothing waits for the rest of the chunk"
         );
+    }
+
+    /// A body is the same wherever its bytes are cut, also between the two
+    /// octets that end a chunk.
+    #[test]
+    fn a_chunked_body_cut_at_every_byte_reads_as_the_whole_one() {
+        use super::fuzz_door::{ReplyBody, ReplyFrame, reply_body};
+        let sent = b"2\r\nok\r\n3;name=value\r\nend\r\n0\r\nTrailer: x\r\n\r\nnext";
+        let whole = ReplyBody {
+            body: b"okend".to_vec(),
+            after: 4,
+        };
+        for beside in 0..=sent.len() {
+            for chunk in [1, 2, 3, usize::MAX] {
+                assert_eq!(
+                    reply_body(sent, ReplyFrame::Chunked, beside, chunk).as_ref(),
+                    Some(&whole),
+                    "{beside} bytes beside the head, then pieces of {chunk}"
+                );
+            }
+        }
     }
 
     /// The header lookup is case-insensitive because HTTP field names are.

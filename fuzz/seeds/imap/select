@@ -1,0 +1,6 @@
+* 3 EXISTS
+* 0 RECENT
+* FLAGS (\Answered \Seen)
+* OK [PERMANENTFLAGS (\Seen \*)] Limited
+* OK [UIDVALIDITY 42] UIDs valid
+N1 OK [READ-WRITE] done

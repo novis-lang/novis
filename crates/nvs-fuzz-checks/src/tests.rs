@@ -7,25 +7,28 @@ type Target = (&'static str, &'static str, fn(&[u8]));
 /// Each target with a check, the directory under `fuzz/seeds/` its inputs are
 /// in, and the check. `ast` reads `parse`'s seeds, since both take one source
 /// text, and `json_reader` reads `json`'s, since both take one JSON text.
-const TARGETS: [Target; 39] = [
+const TARGETS: [Target; 43] = [
     ("ast", "parse", crate::ast),
     ("browser_keys", "browser_keys", crate::browser_keys),
     ("conditional", "conditional", crate::conditional),
     ("cookie", "cookie", crate::cookie),
     ("csv", "csv", crate::csv),
     ("decompress", "decompress", crate::decompress),
+    ("event_stream", "event_stream", crate::event_stream),
     ("form_fields", "form_fields", crate::form_fields),
     ("ftp_listing", "ftp_listing", crate::ftp_listing),
     ("ftp_reply", "ftp_reply", crate::ftp_reply),
     ("html", "html", crate::html),
     ("hyper_head", "hyper_head", crate::hyper_head),
     ("image_path", "image_path", crate::image_path),
+    ("imap", "imap", crate::imap),
     ("json", "json", crate::json),
     ("json_reader", "json", crate::json_reader),
     ("jwe", "jwe", crate::jwe),
     ("jwt", "jwt", crate::jwt),
     ("lex", "lex", crate::lex),
     ("mail_parse", "mail_parse", crate::mail_parse),
+    ("mail_replies", "mail_replies", crate::mail_replies),
     ("markdown", "markdown", crate::markdown),
     (
         "markdown_from_html",
@@ -38,6 +41,7 @@ const TARGETS: [Target; 39] = [
     ("proxy_headers", "proxy_headers", crate::proxy_headers),
     ("redis", "redis", crate::redis),
     ("regex", "regex", crate::regex),
+    ("reply_body", "reply_body", crate::reply_body),
     ("reply_head", "reply_head", crate::reply_head),
     ("request_head", "request_head", crate::request_head),
     ("runtime_arrays", "runtime_arrays", crate::runtime_arrays),

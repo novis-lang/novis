@@ -1,0 +1,5 @@
+* LIST (\HasNoChildren) "/" inbox
+* LIST (\HasNoChildren) "/" "Sent Mail"
+* LIST (\Noselect \HasChildren) "/" Archive
+* LIST () NIL Entw&APw-rfe
+N1 OK done

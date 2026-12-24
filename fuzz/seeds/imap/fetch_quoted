@@ -1,0 +1,4 @@
+* 1 FETCH (UID 7 RFC822.SIZE 5)
+N1 OK done
+* 1 FETCH (BODY[] "a\"b\\c" UID 7)
+N2 OK done

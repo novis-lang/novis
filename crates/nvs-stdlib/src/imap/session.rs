@@ -8,10 +8,13 @@
 //! UTF-7 on the wire (RFC 3501 § 5.1.3), and [`utf7`] converts both ways.
 //!
 //! **Every response is read by `imap-codec` too, within bounds.** A response's lines may take at
-//! most [`LINE_CEILING`] bytes beside its literals, and a literal is checked against the ceiling
-//! the caller passes before its bytes are read. `fetch` passes the request's remaining memory, so
-//! a message that does not fit is an `IOError` before its body arrives. The decoder runs again
-//! only once a new line has arrived, so a long response is parsed a bounded number of times.
+//! most [`LINE_CEILING`] bytes beside its literals, and its literals together are checked against
+//! the ceiling the caller passes, each before its bytes are read. `fetch` passes the request's
+//! remaining memory, so a message that does not fit is an `IOError` before its body arrives.
+//! [`Session::next_response`] finds the end of a response itself, by its line ends and the lengths
+//! its literals state. So the decoder reads a response at most twice, and reads the same bytes
+//! however they arrived. What a command collects from many responses has a limit too:
+//! [`MAX_FOLDERS`], [`MAX_UIDS`] and [`MAX_CAPABILITIES`].
 //!
 //! This module knows nothing about configuration or the program. [`super`] reads the block and
 //! fetches an `xoauth2` token, and passes the result as a [`Server`] and a [`SignIn`]. Memory: one
@@ -41,6 +44,10 @@ use nvs_host::net::NvsTcp;
 use nvs_host::tls::{CallPolicy, NvsTls};
 use nvs_runtime::{Fault, ThrownClass};
 
+/// [`crate::fuzz`]'s door to the private response reader of this module.
+#[path = "../fuzz/imap.rs"]
+pub(crate) mod fuzz_door;
+
 /// The most bytes a response's lines may take, beside its literals: 8 MiB.
 ///
 /// A `UID SEARCH` of a large folder is the longest line a server writes, at about eight bytes
@@ -55,8 +62,16 @@ const SMALL_LITERAL: u64 = 64 << 10;
 /// [`SMALL_LITERAL`] as a length.
 const GREETING_CEILING: usize = 64 << 10;
 
-/// The most folders [`Session::folders`] keeps.
+/// The most folders [`Session::folders`] keeps. Their names together have at most
+/// [`LINE_CEILING`] bytes.
 pub(super) const MAX_FOLDERS: usize = 10_000;
+
+/// The most UIDs one search may find: about four million, which take 16 MiB. One response of
+/// [`LINE_CEILING`] never has more, because a UID takes a digit and a space.
+const MAX_UIDS: usize = LINE_CEILING / 2;
+
+/// The most capabilities [`Session::capability`] keeps.
+const MAX_CAPABILITIES: usize = 1024;
 
 /// What the block said about the server, once [`super`] has checked it.
 pub(super) struct Server {
@@ -104,7 +119,7 @@ pub(super) struct Filter {
 /// byte. The upgrade consumes the socket, so no plaintext stream is left to a secured server.
 /// `Secured` is about a kilobyte wider, once per open mailbox, for `smtp`'s reason.
 #[allow(clippy::large_enum_variant)]
-enum Wire {
+pub(super) enum Wire {
     Plain(NvsTcp),
     Secured(NvsTls),
 }
@@ -135,8 +150,10 @@ impl Write for Wire {
 }
 
 /// An open, signed-in IMAP session.
-pub(super) struct Session {
-    stream: Wire,
+///
+/// `S` is [`Wire`] in every program. The fuzz door reads responses from bytes.
+pub(super) struct Session<S = Wire> {
+    stream: S,
     /// Bytes read past the last response.
     held: Vec<u8>,
     /// The number of the next command's tag, `N1`, `N2` and so on.
@@ -264,7 +281,9 @@ impl Session {
             Wire::Secured(stream) => stream.set_deadline(Some(until)),
         }
     }
+}
 
+impl<S: Read + Write> Session<S> {
     /// Ends the session with `LOGOUT`. Its reply is not read.
     pub(super) fn logout(&mut self) {
         let tag = self.tag();
@@ -279,12 +298,17 @@ impl Session {
     pub(super) fn folders(&mut self, member: &str) -> Result<Vec<String>, Fault> {
         let body = CommandBody::list("", "*").map_err(|_| io(format!("{member}: `LIST`")))?;
         let mut names = Vec::new();
+        let mut room = LINE_CEILING;
         self.command(body, "the folder list", member, &mut |response| {
             if let Response::Data(Data::List { items, mailbox, .. }) = response
                 && names.len() < MAX_FOLDERS
                 && !items.contains(&FlagNameAttribute::Noselect)
             {
-                names.push(name_of(mailbox));
+                let name = name_of(mailbox);
+                if let Some(left) = room.checked_sub(name.len()) {
+                    room = left;
+                    names.push(name);
+                }
             }
         })?;
         Ok(names)
@@ -328,7 +352,8 @@ impl Session {
     ///
     /// # Errors
     ///
-    /// A catchable `IOError` when the server refuses the search.
+    /// A catchable `IOError` when the server refuses the search, and when it sends more than
+    /// [`MAX_UIDS`].
     pub(super) fn search(&mut self, filter: &Filter, member: &str) -> Result<Vec<u32>, Fault> {
         let mut keys = Vec::new();
         if filter.unseen {
@@ -370,16 +395,26 @@ impl Session {
             None
         };
         let mut uids = Vec::new();
+        let mut over = false;
         self.command(
             CommandBody::search(charset, criteria, true),
             "the search",
             member,
             &mut |response| {
                 if let Response::Data(Data::Search(found)) = response {
-                    uids.extend(found.iter().map(|uid| uid.get()));
+                    over |= uids.len() + found.len() > MAX_UIDS;
+                    if !over {
+                        uids.extend(found.iter().map(|uid| uid.get()));
+                    }
                 }
             },
         )?;
+        if over {
+            return Err(io(format!(
+                "{member}: {} sent more than {MAX_UIDS} UIDs for one search",
+                self.host
+            )));
+        }
         uids.sort_unstable();
         uids.dedup();
         if let Some(limit) = filter.limit {
@@ -449,11 +484,20 @@ impl Session {
                 }
             }
         })?;
-        raw.ok_or_else(|| {
+        let raw = raw.ok_or_else(|| {
             io(format!(
                 "{member}: the folder has no message with the UID {uid}"
             ))
-        })
+        })?;
+        // A server may send the body as a quoted string, which states no length.
+        if raw.len() as u64 > ceiling {
+            return Err(io(format!(
+                "{member}: the message with the UID {uid} is {} bytes, and the request can hold \
+                 {ceiling} more",
+                raw.len()
+            )));
+        }
+        Ok(raw)
     }
 
     /// Adds `flag` to message `uid` of the selected folder with `UID STORE`, or removes it when
@@ -608,7 +652,8 @@ impl Session {
             member,
             &mut |response| {
                 if let Response::Data(Data::Capability(list)) = response {
-                    found.extend(list.as_ref().iter().map(capability_word));
+                    let room = MAX_CAPABILITIES - found.len();
+                    found.extend(list.as_ref().iter().take(room).map(capability_word));
                 }
             },
         )?;
@@ -835,7 +880,17 @@ impl Session {
         Ok(read)
     }
 
-    /// The next response, decoded once enough bytes arrived. An untagged one is given to `take`.
+    /// The next response, decoded once all of it arrived. An untagged one is given to `take`.
+    ///
+    /// A response ends at a line end, unless the line states a literal's length. Then the literal
+    /// and one more line follow. Text at the end of a status response may look like such a length,
+    /// so the decoder decides it for the first line. A response with a second line has a literal,
+    /// and none of those ends in free text.
+    ///
+    /// # Errors
+    ///
+    /// A catchable `IOError` for a response that is not IMAP, for lines over [`LINE_CEILING`], and
+    /// for literals that together are over `ceiling`.
     fn next_response(
         &mut self,
         tag: &str,
@@ -844,60 +899,75 @@ impl Session {
         member: &str,
         take: &mut dyn FnMut(&Response<'_>),
     ) -> Result<Seen, Fault> {
-        // The bytes the decoder needs before it runs again, and the most the response may take.
-        let mut want = 0;
-        let mut allowed = LINE_CEILING;
+        // Where the line being read starts, where the search for its end goes on, and how many
+        // bytes the literals before it have.
+        let mut line = 0;
+        let mut searched = 0;
+        let mut literals = 0_usize;
         loop {
-            if self.held.len() >= want {
-                let decoded = ResponseCodec::default().decode(&self.held);
-                let (seen, used) = match decoded {
-                    Ok((rest, response)) => {
-                        let used = self.held.len() - rest.len();
-                        (Some(seen_of(&response, tag, take)), used)
-                    }
-                    Err(ResponseDecodeError::Incomplete) => (None, 0),
-                    Err(ResponseDecodeError::LiteralFound { length }) => {
-                        if u64::from(length) > ceiling {
+            while let Some(at) = self
+                .held
+                .get(searched..)
+                .and_then(|rest| rest.iter().position(|byte| *byte == b'\n'))
+            {
+                let end = searched + at + 1;
+                let literal = literal_length(&self.held[line..end]);
+                if literal.is_none() || line == 0 {
+                    match ResponseCodec::default().decode(&self.held[..end]) {
+                        Ok((rest, response)) => {
+                            let used = end - rest.len();
+                            let seen = seen_of(&response, tag, take);
+                            self.held.drain(..used);
+                            return Ok(seen);
+                        }
+                        Err(
+                            ResponseDecodeError::Incomplete
+                            | ResponseDecodeError::LiteralFound { .. },
+                        ) if literal.is_some() => {}
+                        Err(_) => {
                             return Err(io(format!(
-                                "{member}: {} sent {length} bytes during {what}, and the request \
-                                 can hold {ceiling} more",
+                                "{member}: {} sent a response during {what} that is not IMAP",
                                 self.host
                             )));
                         }
-                        let length = length as usize;
-                        allowed = allowed.saturating_add(length);
-                        want = self.held.len().saturating_add(length);
-                        (None, 0)
                     }
-                    Err(ResponseDecodeError::Failed) => {
-                        return Err(io(format!(
-                            "{member}: {} sent a response during {what} that is not IMAP",
-                            self.host
-                        )));
-                    }
-                };
-                if let Some(seen) = seen {
-                    self.held.drain(..used);
-                    return Ok(seen);
                 }
+                let length = literal.unwrap_or_default();
+                literals = literals.saturating_add(length);
+                if literals as u64 > ceiling {
+                    return Err(io(format!(
+                        "{member}: {} sent {literals} bytes during {what}, and the request can \
+                         hold {ceiling} more",
+                        self.host
+                    )));
+                }
+                line = end.saturating_add(length);
+                searched = line;
             }
-            if self.held.len() > allowed {
+            searched = searched.max(self.held.len());
+            if self.held.len().saturating_sub(literals) > LINE_CEILING {
                 return Err(io(format!(
                     "{member}: a response from {} during {what} is longer than {LINE_CEILING} \
                      bytes",
                     self.host
                 )));
             }
-            // The decoder runs again only once a new line or the whole literal has arrived.
-            let before = self.held.len();
             self.fill(what, member)?;
-            if want <= before && !self.held[before..].contains(&b'\n') {
-                want = self.held.len() + 1;
-            } else if want <= before {
-                want = 0;
-            }
         }
     }
+}
+
+/// The length of the literal that follows `line`, where the line ends by stating one, such as
+/// `{12}` or `{12+}` before its line end.
+fn literal_length(line: &[u8]) -> Option<usize> {
+    let stated = line.strip_suffix(b"}\r\n")?;
+    let stated = stated.strip_suffix(b"+").unwrap_or(stated);
+    let open = stated.iter().rposition(|byte| !byte.is_ascii_digit())?;
+    if stated[open] != b'{' {
+        return None;
+    }
+    let digits = std::str::from_utf8(&stated[open + 1..]).ok()?;
+    digits.parse::<u32>().ok()?.try_into().ok()
 }
 
 /// What `response` is, for a command tagged `tag`.

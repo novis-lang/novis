@@ -1,0 +1,4 @@
+* 1 FETCH (UID 7 RFC822.SIZE 30)
+N1 OK done
+* 1 FETCH (UID 7 BODY[] {30}
+Hello

@@ -69,6 +69,10 @@
 
 use super::*;
 
+/// [`crate::fuzz`]'s door to the private walks of this module.
+#[path = "../fuzz/event_stream.rs"]
+pub(crate) mod fuzz_door;
+
 /// `Core\Http\Client::openStream`, as its refusals spell it.
 const STREAM_MEMBER: &str = r"Core\Http\Client::openStream";
 
@@ -825,7 +829,9 @@ fn line_from<'a>(
         // what an origin that never sends one runs into.
         None => {
             if !ended {
-                capped(octets.len(), member)?;
+                // A `\r` at the end may belong to the line end, and is no part of
+                // the line then.
+                capped(octets.strip_suffix(b"\r").unwrap_or(octets).len(), member)?;
                 *searched = octets.len();
                 return Ok(None);
             }
@@ -1025,6 +1031,13 @@ impl EventScan {
                 )));
             }
             if line.is_empty() {
+                // `settle` checks this id where a read ends after the block, so
+                // it is checked here too, and no cut decides whether it throws.
+                if self.open_id
+                    && let Id::Set(id) = &self.id
+                {
+                    checked(id, "events")?;
+                }
                 self.open_id = false;
                 if self.written {
                     // All three are checked before any is allocated, so a

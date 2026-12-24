@@ -319,6 +319,34 @@ doc = false
 bench = false
 
 [[bin]]
+name = "event_stream"
+path = "fuzz_targets/event_stream.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "imap"
+path = "fuzz_targets/imap.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "mail_replies"
+path = "fuzz_targets/mail_replies.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "reply_body"
+path = "fuzz_targets/reply_body.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
 name = "zip_read"
 path = "fuzz_targets/zip_read.rs"
 test = false

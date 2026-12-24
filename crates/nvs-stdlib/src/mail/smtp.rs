@@ -33,6 +33,10 @@ use nvs_runtime::Fault;
 use super::Endpoint;
 use super::send_error::{Kind, SendError};
 
+/// [`crate::fuzz`]'s door to the private reply reader of this module.
+#[path = "../fuzz/smtp.rs"]
+pub(crate) mod fuzz_door;
+
 /// Who the message is from and to, as the server sees it: `MAIL FROM` and every `RCPT TO`.
 pub(super) struct Envelope<'a> {
     /// The envelope sender — the block's `return_path`, with the call's bounce tag when it has one.
@@ -89,10 +93,12 @@ pub(super) fn bounce_sender(
 /// reader that did not keep what it over-read would lose the head of the next
 /// reply. It also keeps the extensions of its last `EHLO`, which every message
 /// sent over it reads.
-pub(super) struct Session {
+///
+/// `S` is [`Wire`] in every program. The fuzz door reads replies from bytes.
+pub(super) struct Session<S = Wire> {
     /// The socket, or the TLS session `STARTTLS` replaced it with — either way
     /// it hands the core back rather than blocking it.
-    stream: Wire,
+    stream: S,
     /// Whatever the last read took past the end of the reply it was completing.
     held: Vec<u8>,
     /// The lines of the last `EHLO` reply, which [`advertised`] reads.
@@ -131,7 +137,7 @@ impl std::fmt::Debug for Session {
 /// allocation and an indirection on every record read to save a kilobyte
 /// of memory footprint, which the ordering says not to chase.
 #[allow(clippy::large_enum_variant)]
-enum Wire {
+pub(super) enum Wire {
     /// Before `STARTTLS`, and for the whole of a session with `tls = "none"`.
     Plain(NvsTcp),
     /// After it. Every wait inside is still [`nvs_host::net`]'s park, which
@@ -302,7 +308,9 @@ impl Session {
             refused: None,
         })
     }
+}
 
+impl<S: Read + Write> Session<S> {
     /// One command, and the lines of the reply it was answered with.
     ///
     /// `line` never reaches a diagnostic — `what` names the step instead —
@@ -398,7 +406,11 @@ impl Session {
                 )));
             }
             let line = self.line(what, member)?;
-            let Some(code) = line.get(..3).and_then(|digits| digits.parse::<i64>().ok()) else {
+            let Some(code) = line
+                .get(..3)
+                .filter(|digits| digits.bytes().all(|byte| byte.is_ascii_digit()))
+                .and_then(|digits| digits.parse::<i64>().ok())
+            else {
                 return Err(self.lost(&format!(
                     "{member}: the endpoint answered {what} with `{line}`, which is not an SMTP \
                      reply."
