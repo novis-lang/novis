@@ -10,7 +10,7 @@ stages:
     context: [crates/nvs-runtime/src/conditional.rs, crates/nvs-server/src/forwarded.rs]
   - id: 2
     title: "tokens and keys a client sends are fuzzed"
-    status: open
+    status: done
     context: [crates/nvs-stdlib/src/jwt.rs, crates/nvs-stdlib/src/jwe.rs]
   - id: 3
     title: "uploaded files and texts are fuzzed"
@@ -146,11 +146,11 @@ once they all end.
 
 ### 2. tokens and keys a client sends are fuzzed
 
-- [ ] `crates/nvs-stdlib/src/jwt.rs:1647` and `:1994`: the target `jwt`. A token that differs from the signed one is
+- [x] `crates/nvs-stdlib/src/jwt.rs:1647` and `:1994`: the target `jwt`. A token that differs from the signed one is
   never accepted, and the algorithm is always the key's.
-- [ ] `crates/nvs-stdlib/src/jwt.rs:2370`: key sets of a remote server, in the same target.
-- [ ] `crates/nvs-stdlib/src/jwe.rs:620` and `:638`: the target `jwe`. A changed token never decrypts.
-- [ ] `crates/nvs-stdlib/src/passkey.rs:885`, `:915` and `:988`, and `crates/nvs-stdlib/src/webpush.rs:419`: the target
+- [x] `crates/nvs-stdlib/src/jwt.rs:2370`: key sets of a remote server, in the same target.
+- [x] `crates/nvs-stdlib/src/jwe.rs:620` and `:638`: the target `jwe`. A changed token never decrypts.
+- [x] `crates/nvs-stdlib/src/passkey.rs:885`, `:915` and `:988`, and `crates/nvs-stdlib/src/webpush.rs:419`: the target
   `browser_keys`.
 
 ### 3. uploaded files and texts are fuzzed
@@ -222,27 +222,25 @@ once they all end.
 
 ### State
 
-Stage 1 is done. The targets `form_fields`, `conditional`, `proxy_headers` and `socket_handshake` have a check in
-`crates/nvs-fuzz-checks/src/`, a wrapper, seeds and rows in the rule's table. `crates/nvs-server/src/fuzz.rs` is
-that crate's door. No parser had a bug. The one failure was in the check of `proxy_headers`, and its 7 inputs are seeds.
+Stages 1 and 2 are done. The targets of stage 1 are `form_fields`, `conditional`, `proxy_headers` and
+`socket_handshake`, and those of stage 2 are `jwt`, `jwe` and `browser_keys`. Each has a check in
+`crates/nvs-fuzz-checks/src/`, a wrapper, seeds and rows in the rule's table.
 
-Each of the four targets has had one search of 60 seconds. **The two searches of 30 minutes per target are still
-owed**, and stage 5 has the item for them.
+Stage 2 found one hole, and it is fixed: `Core\Jwt::verifyIssued` ignored an `nbf` that was not whole seconds. The
+`changes.json` entry has its vector. The newcomer review of it and of the member's `about.md` is owed to stage 8.
+`what_the_fixed_keys_signed_is_accepted` in `crates/nvs-fuzz-checks/src/tests.rs` proves that the readers of stage 2
+accept valid input. A check alone does not, because a reader that refuses everything passes it.
 
-Stage 2 has its doors and no check yet. They are `crates/nvs-stdlib/src/fuzz/jwt.rs`, `jwe.rs`, `passkey.rs` and
-`webpush.rs`. Each is a child module of the parser it opens, so no parser got wider visibility.
-`crates/nvs-stdlib/src/fuzz.rs` names them again and has `jwt_verified`. They build and pass clippy, and **nothing has
-called them yet**, so their fixed keys and signatures are untested. The doors sign with fixed keys, so a check can
-reach the code behind a signature with plain seeds. A door panics on a `FATAL`.
+Each of the seven targets has had one search of about 60 seconds. The three searches of stage 2 found nothing. **The
+two searches of 30 minutes per target are still owed** (stage 5). `jwt` ran only about 10,000 inputs in its minute,
+`jwe` 30,000 and `browser_keys` 219,000. The cause is not measured.
 
-`jwe_password_opens` returns `None` for a token with an iteration count in the accepted range. Such a token costs up
-to two million iterations.
+Stage 2 changed `jwt.rs`, and the doors changed the `impl_hash` of `jwt.rs`, `jwe.rs`, `passkey.rs` and
+`webpush.rs`. Stage 8 may have to measure the perf figures of their members again (`rule:testing/member-perf-ledger`).
 
-The new `mod fuzz_door` line changes the `impl_hash` of `jwt.rs`, `jwe.rs`, `passkey.rs` and `webpush.rs`. Stage 8
-may have to measure the perf figures of their members again (`rule:testing/member-perf-ledger`).
-
-The macOS nightly was red in `every_reload_kind_grows_nothing`, with 39,844 bytes in `a stopped compile`. Commit
-b22e87896e describes that same step and fixes it, and the failed run was built before it. No nightly has run on it yet.
+The macOS nightly is red in `every_reload_kind_grows_nothing`, with 39,844 bytes in `a stopped compile`. Run
+51558259401 was built from 7d05d59a4c, which is older than the fix b22e87896e. That fix is not pushed yet, so every
+nightly stays red until the next push.
 
 No test is expected to be red.
 
@@ -252,20 +250,33 @@ The survey did not read these, so the stage that is nearest does: the TLS and AC
 
 ### Next
 
-- [ ] Stage 2: the check `jwt` over `crates/nvs-stdlib/src/fuzz/jwt.rs:1`, its wrapper and its seeds. A signed token
-  is accepted with its own key alone, and a changed one never. A key set has at most 16 keys and no name twice.
-- [ ] Stage 2: the check `jwe` over `crates/nvs-stdlib/src/fuzz/jwe.rs:1`. A token opens to its payload, a changed one
-  never opens, and a header member outside the list never opens under a right tag.
-- [ ] Stage 2: the check `browser_keys` over `crates/nvs-stdlib/src/fuzz/passkey.rs:1` and
-  `crates/nvs-stdlib/src/fuzz/webpush.rs:1`. One writing subagent takes each of the three checks.
-- [ ] A new target is registered in `crates/nvs-fuzz-checks/src/lib.rs:18`, `crates/nvs-fuzz-checks/src/tests.rs:10`,
-  `fuzz/Cargo.toml:34` and the table in `docs/rules/testing/a-fuzz-search-gates-nothing.md:66`. The three
-  registrations go in with the check files, because the crate does not build without them.
-- [ ] The searches of stage 1's four targets (`fuzz/Cargo.toml:34`): `bun nv fuzz <target> --seconds 1800 --keep-going`, one at a time,
-  in the background while the next stage is written.
+- [ ] Stage 3: the doors of `crates/nvs-stdlib/src/zip.rs:1031` and `:1477`, `crates/nvs-stdlib/src/csv.rs:811`,
+  `crates/nvs-stdlib/src/html.rs:1813` and `:2609`, `crates/nvs-stdlib/src/time.rs:6291` and `:6786`, and
+  `crates/nvs-stdlib/src/mime.rs:595`. A private reader gets a child module in `crates/nvs-stdlib/src/fuzz/`, as
+  `crates/nvs-stdlib/src/fuzz/jwt.rs:1` is one, and `crates/nvs-stdlib/src/fuzz.rs:18` names it again.
+- [ ] Stage 3: the targets `zip_read`, `csv`, `html` and `texts` go into `crates/nvs-fuzz-checks/src/lib.rs:18`,
+  `crates/nvs-fuzz-checks/src/tests.rs:10`, `fuzz/Cargo.toml:34` and the table in
+  `docs/rules/testing/a-fuzz-search-gates-nothing.md:66`. The crate does not build until the check files exist.
+- [ ] Stage 3: the checks, on the model of `crates/nvs-fuzz-checks/src/browser_keys.rs:1`. One writing subagent takes
+  each check, with its wrapper and its seeds. The session then builds and runs
+  `cargo test --lib every_saved_fuzz_input_passes_its_targets_check`, and searches each target for 60 seconds.
+- [ ] Stage 3: `crates/nvs-stdlib/src/mail/receive/tnef.rs:88`: the seeds of `mail_parse` with a real body, and a count
+  of the parts read.
+- [ ] `crates/nvs-fuzz-checks/src/jwt.rs:1`: find why a run is slow, and make the key sets of the fixed pairs
+  once, before its search of 30 minutes.
+- [ ] The searches of the seven targets (`fuzz/Cargo.toml:34`): `bun nv fuzz <target> --seconds 1800 --keep-going`,
+  one at a time, in the background while the next stage is written.
 
 ### Backlog
 
+- `{"$serde_json::private::RawValue":"<JSON text>"}` reads as the JSON inside that text, because the workspace turns on
+  serde_json's `raw_value`. `header_of` (`crates/nvs-stdlib/src/jwe.rs:642`) therefore takes such a header where the
+  inner members are allowed. It still needs a right tag. Every reader that parses to `serde_json::Value` has the same
+  behaviour. Read in the code, not run.
+- `read_subscription` (`crates/nvs-stdlib/src/webpush.rs:437`) seems to accept an endpoint with no host, such as
+  `https:///x`. `send` then throws, because the HTTP client needs a host. Read in the code, not run.
+- `jwe_password_opens` (`crates/nvs-stdlib/src/fuzz/jwe.rs:121`) skips a token with an iteration count in the accepted
+  range, also where a short `p2s` is refused first. No door seals a token for an `epk` the input chose.
 - `websocket_opening` (`crates/nvs-server/src/serve.rs:3756`) accepts any `Sec-WebSocket-Key`, also an empty one.
   RFC 6455 § 4.2.1 wants base64 of 16 bytes. No security effect is known. A stricter reader changes `opening` in
   `crates/nvs-fuzz-checks/src/socket_handshake.rs` too.
