@@ -229,6 +229,21 @@ that crate's door. No parser had a bug. The one failure was in the check of `pro
 Each of the four targets has had one search of 60 seconds. **The two searches of 30 minutes per target are still
 owed**, and stage 5 has the item for them.
 
+Stage 2 has its doors and no check yet. They are `crates/nvs-stdlib/src/fuzz/jwt.rs`, `jwe.rs`, `passkey.rs` and
+`webpush.rs`. Each is a child module of the parser it opens, so no parser got wider visibility.
+`crates/nvs-stdlib/src/fuzz.rs` names them again and has `jwt_verified`. They build and pass clippy, and **nothing has
+called them yet**, so their fixed keys and signatures are untested. The doors sign with fixed keys, so a check can
+reach the code behind a signature with plain seeds. A door panics on a `FATAL`.
+
+`jwe_password_opens` returns `None` for a token with an iteration count in the accepted range. Such a token costs up
+to two million iterations.
+
+The new `mod fuzz_door` line changes the `impl_hash` of `jwt.rs`, `jwe.rs`, `passkey.rs` and `webpush.rs`. Stage 8
+may have to measure the perf figures of their members again (`rule:testing/member-perf-ledger`).
+
+The macOS nightly was red in `every_reload_kind_grows_nothing`, with 39,844 bytes in `a stopped compile`. Commit
+b22e87896e describes that same step and fixes it, and the failed run was built before it. No nightly has run on it yet.
+
 No test is expected to be red.
 
 The survey did not read these, so the stage that is nearest does: the TLS and ACME code of `nvs-host`,
@@ -237,12 +252,15 @@ The survey did not read these, so the stage that is nearest does: the TLS and AC
 
 ### Next
 
-- [ ] Stage 2: the doors for `crates/nvs-stdlib/src/jwt.rs:1647`, `:1994` and `:2370`, and
-  `crates/nvs-stdlib/src/jwe.rs:620` and `:638`, in `crates/nvs-stdlib/src/fuzz.rs:1`. Then the targets `jwt` and
-  `jwe`, one writing subagent each.
-- [ ] Stage 2: `crates/nvs-stdlib/src/passkey.rs:885`, `:915` and `:988`, and `crates/nvs-stdlib/src/webpush.rs:419`.
+- [ ] Stage 2: the check `jwt` over `crates/nvs-stdlib/src/fuzz/jwt.rs:1`, its wrapper and its seeds. A signed token
+  is accepted with its own key alone, and a changed one never. A key set has at most 16 keys and no name twice.
+- [ ] Stage 2: the check `jwe` over `crates/nvs-stdlib/src/fuzz/jwe.rs:1`. A token opens to its payload, a changed one
+  never opens, and a header member outside the list never opens under a right tag.
+- [ ] Stage 2: the check `browser_keys` over `crates/nvs-stdlib/src/fuzz/passkey.rs:1` and
+  `crates/nvs-stdlib/src/fuzz/webpush.rs:1`. One writing subagent takes each of the three checks.
 - [ ] A new target is registered in `crates/nvs-fuzz-checks/src/lib.rs:18`, `crates/nvs-fuzz-checks/src/tests.rs:10`,
-  `fuzz/Cargo.toml:34` and the table in `docs/rules/testing/a-fuzz-search-gates-nothing.md:66`.
+  `fuzz/Cargo.toml:34` and the table in `docs/rules/testing/a-fuzz-search-gates-nothing.md:66`. The three
+  registrations go in with the check files, because the crate does not build without them.
 - [ ] The searches of stage 1's four targets (`fuzz/Cargo.toml:34`): `bun nv fuzz <target> --seconds 1800 --keep-going`, one at a time,
   in the background while the next stage is written.
 
