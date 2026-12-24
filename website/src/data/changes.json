@@ -297,14 +297,7 @@
       "features": [
         "directive:limits"
       ],
-      "text": "The output of a request now counts only against its own `[limits] max_output`. Before, the server also counted the output of other requests that ran at the same time. A large response could then stop another request."
-    },
-    {
-      "kind": "fixed",
-      "features": [
-        "directive:limits"
-      ],
-      "text": "The memory that a canceled task frees no longer counts against the `[limits] memory` of its request. The CPU time to clean up a canceled request now counts only for that request. Before, it could count for another request on the same core."
+      "text": "The output of a request, and the CPU time to clean up a canceled request, now count only against the `[limits]` of that request. Before, they could count against another request that ran at the same time and stop it. The memory that a canceled task frees no longer counts against the request that started it."
     }
   ],
   "unseen": {
