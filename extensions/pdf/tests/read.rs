@@ -239,7 +239,7 @@ fn a_pdf_letterhead_is_under_every_page() {
 /// hexadecimal codes `codes`.
 fn cid_pdf(encoding: &str, ordering: &str, codes: &str) -> Vec<u8> {
     let content = format!("BT /F1 24 Tf 72 700 Td <{codes}> Tj ET");
-    let objects = [
+    pdf_of(&[
         "<< /Type /Catalog /Pages 2 0 R >>".to_owned(),
         "<< /Type /Pages /Kids [3 0 R] /Count 1 >>".to_owned(),
         "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] \
@@ -261,7 +261,11 @@ fn cid_pdf(encoding: &str, ordering: &str, codes: &str) -> Vec<u8> {
         "<< /Type /FontDescriptor /FontName /ShopSans /Flags 4 /FontBBox [0 0 1000 1000] \
          /ItalicAngle 0 /Ascent 880 /Descent -120 /CapHeight 700 /StemV 80 >>"
             .to_owned(),
-    ];
+    ])
+}
+
+/// A PDF of `objects`, numbered from 1. The first is the catalog.
+fn pdf_of(objects: &[String]) -> Vec<u8> {
     let mut out = b"%PDF-1.7\n".to_vec();
     let mut offsets = Vec::new();
     for (at, object) in objects.iter().enumerate() {
@@ -283,6 +287,57 @@ fn cid_pdf(encoding: &str, ordering: &str, codes: &str) -> Vec<u8> {
         .as_bytes(),
     );
     out
+}
+
+/// Nodes of the page tree and of the `EmbeddedFiles` tree that each list the next node twice are
+/// walked once each. Walked at every mention, 10 levels give 1,024 pages and 1,024 files.
+#[test]
+fn a_tree_whose_nodes_share_their_kids_is_walked_once() {
+    let levels = 10;
+    let (pages, files) = (2, 2 + levels + 1);
+    let mut objects = vec![format!(
+        "<< /Type /Catalog /Pages {pages} 0 R /Names << /EmbeddedFiles {files} 0 R >> >>"
+    )];
+    for next in pages + 1..=pages + levels {
+        objects.push(format!(
+            "<< /Type /Pages /Kids [{next} 0 R {next} 0 R] /Count 1 >>"
+        ));
+    }
+    // The last node lists its page once.
+    let leaf = files + levels + 3;
+    objects.push(format!("<< /Type /Pages /Kids [{leaf} 0 R] /Count 1 >>"));
+    for next in files + 1..=files + levels {
+        objects.push(format!("<< /Kids [{next} 0 R {next} 0 R] >>"));
+    }
+    let spec = files + levels + 1;
+    objects.push(format!("<< /Names [(terms.txt) {spec} 0 R] >>"));
+    objects.push(format!(
+        "<< /Type /Filespec /F (terms.txt) /EF << /F {} 0 R >> >>",
+        spec + 1
+    ));
+    objects.push("<< /Type /EmbeddedFile /Length 5 >>\nstream\nterms\nendstream".to_owned());
+    objects.push("<< /Type /Page /MediaBox [0 0 612 792] >>".to_owned());
+    let info = read(pdf_of(&objects)).unwrap();
+    assert_eq!(info.page_count, 1);
+    assert_eq!(
+        info.attachments,
+        [("terms.txt".to_owned(), b"terms".to_vec())]
+    );
+}
+
+/// A page tree far deeper than any writer makes ends at the depth bound and not at the stack's end.
+#[test]
+fn a_page_tree_of_many_levels_ends_at_its_bound() {
+    let levels = 20_000;
+    let mut objects = vec!["<< /Type /Catalog /Pages 2 0 R >>".to_owned()];
+    for level in 0..levels {
+        objects.push(format!(
+            "<< /Type /Pages /Kids [{} 0 R] /Count 1 >>",
+            level + 3
+        ));
+    }
+    objects.push("<< /Type /Page /MediaBox [0 0 612 792] >>".to_owned());
+    assert_eq!(read(pdf_of(&objects)).unwrap().page_count, 0);
 }
 
 #[test]

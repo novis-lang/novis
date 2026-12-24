@@ -13,7 +13,8 @@
 //! marks. The invoice XML is the attachment named `factur-x.xml`, `zugferd-invoice.xml` or
 //! `xrechnung.xml`, in any case. One that is not UTF-8 returns `Parse`, and so does one that
 //! parses and nests deeper than `factur_x`'s bound (`factur_x`'s module doc). The name tree is walked
-//! at most [`MAX_DEPTH`] levels deep, so a cycle in it ends.
+//! at most [`MAX_DEPTH`] levels deep and each of its nodes once, so its work is at most the file's
+//! size, also where nodes share their kids. The patched `hayro-syntax` walks the page tree the same way.
 //!
 //! [`read`] also returns the parsed document as a [`Reading`], which the guest returns as the WIT
 //! `reading` resource. [`text`] reads that, so a reader's file crosses into the component once,
@@ -43,6 +44,7 @@
 //! all, once per instance, so only a request that reads such a file spends that time and memory.
 //! The interpreter reads no clock and no file.
 
+use std::collections::HashSet;
 use std::sync::Arc;
 
 use hayro_interpret::font::{FontData, FontQuery, Glyph, StandardFont};
@@ -200,7 +202,8 @@ fn read_info(pdf: &Pdf, bound: Bound) -> Result<Info, Error> {
         .and_then(|names| names.get::<Dict<'_>>(b"EmbeddedFiles"));
     if let Some(tree) = tree {
         let mut room = bound.max_bytes;
-        walk(&tree, 0, &mut attachments, &mut room).ok_or_else(|| over_bytes(bound.max_bytes))?;
+        walk(&tree, 0, &mut HashSet::new(), &mut attachments, &mut room)
+            .ok_or_else(|| over_bytes(bound.max_bytes))?;
     }
     let invoice_xml = attachments
         .iter()
@@ -227,19 +230,22 @@ fn read_info(pdf: &Pdf, bound: Bound) -> Result<Info, Error> {
 }
 
 /// Adds each file of the name tree node `node` to `out`, in the tree's order, and takes its
-/// size from `room`. `None` once the files together are larger than `room` was.
+/// size from `room`. `None` once the files together are larger than `room` was. `visited` has where
+/// the bytes of each node walked so far are, and a node in it is skipped. Without it, nodes that
+/// each list the next one twice would double the walks at every level.
 fn walk(
     node: &Dict<'_>,
     depth: usize,
+    visited: &mut HashSet<*const u8>,
     out: &mut Vec<(String, Vec<u8>)>,
     room: &mut u64,
 ) -> Option<()> {
-    if depth >= MAX_DEPTH {
+    if depth >= MAX_DEPTH || !visited.insert(node.data().as_ptr()) {
         return Some(());
     }
     if let Some(kids) = node.get::<Array<'_>>(b"Kids") {
         for kid in kids.iter::<Dict<'_>>() {
-            walk(&kid, depth + 1, out, room)?;
+            walk(&kid, depth + 1, visited, out, room)?;
         }
     }
     let Some(names) = node.get::<Array<'_>>(b"Names") else {

@@ -9,7 +9,7 @@ use crate::object::Stream;
 use crate::object::dict::keys::*;
 use crate::object::{Object, ObjectLike};
 use crate::reader::ReaderContext;
-use crate::sync::OnceLock;
+use crate::sync::{FxHashMap, OnceLock};
 use crate::transform::Transform;
 use crate::util::FloatExt;
 use crate::xref::XRef;
@@ -17,6 +17,10 @@ use alloc::boxed::Box;
 use alloc::vec;
 use alloc::vec::Vec;
 use core::ops::Deref;
+
+/// Novis: how many levels of `/Kids` the page tree is followed. A deeper node is skipped, so a
+/// long chain of nodes does not end the stack.
+const MAX_PAGE_TREE_DEPTH: usize = 256;
 
 /// Attributes that can be inherited.
 #[derive(Debug, Clone)]
@@ -56,6 +60,8 @@ impl<'a> Pages<'a> {
             &mut pages,
             pages_ctx,
             Resources::new(Dict::empty(), None, ctx),
+            0,
+            &mut FxHashMap::default(),
         )?;
 
         Some(Self { pages, xref })
@@ -107,7 +113,20 @@ fn resolve_pages<'a>(
     entries: &mut Vec<Page<'a>>,
     mut ctx: PagesContext,
     resources: Resources<'a>,
+    depth: usize,
+    visited: &mut FxHashMap<usize, ()>,
 ) -> Option<()> {
+    // Novis: each node is followed once, by where its bytes are. The reader already stops at a
+    // node that is its own ancestor, but a node that lists the next one twice is no cycle, and
+    // would double the pages at every level.
+    if depth >= MAX_PAGE_TREE_DEPTH
+        || visited
+            .insert(pages_dict.data().as_ptr() as usize, ())
+            .is_some()
+    {
+        return None;
+    }
+
     if let Some(media_box) = pages_dict.get::<Rect>(MEDIA_BOX) {
         ctx.media_box = Some(media_box);
     }
@@ -130,7 +149,14 @@ fn resolve_pages<'a>(
     for dict in kids.iter::<Dict<'_>>() {
         match dict.get::<Name<'_>>(TYPE).as_deref() {
             Some(PAGES) => {
-                resolve_pages(&dict, entries, ctx.clone(), resources.clone());
+                resolve_pages(
+                    &dict,
+                    entries,
+                    ctx.clone(),
+                    resources.clone(),
+                    depth + 1,
+                    visited,
+                );
             }
             // Let's be lenient and assume it's a `Page` in case it's `None` or something else
             // (see corpus test case 0083781).
