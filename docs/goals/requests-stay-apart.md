@@ -162,22 +162,22 @@ row per site with its `path:line`. The session checks every `request` row itself
 
 ### 3. cancels, limits, throws, reloads and broken requests change no other reply
 
-- [ ] `crates/nvs-cli/tests/requests_apart.rs:1`: the client closes its connection while its request waits, and while
+- [x] `crates/nvs-cli/tests/requests_apart.rs:1`: the client closes its connection while its request waits, and while
   its reply is sent.
-- [ ] The same file: one request reaches its memory limit, its time limit and its recursion limit, with `[limits]`
+- [x] The same file: one request reaches its memory limit, its time limit and its recursion limit, with `[limits]`
   as `crates/nvs-cli/tests/zero_growth.rs:69` has it.
-- [ ] The same file: an error is thrown inside a transaction, a template, a callback of a `Core` member and a
+- [x] The same file: an error is thrown inside a transaction, a template, a callback of a `Core` member and a
   `finally` block. Novis has no destructors (`rule:classes/no-destructors`).
-- [ ] The same file: a body, a signature and a class below a base change on disk while requests wait. A running
+- [x] The same file: a body, a signature and a class below a base change on disk while requests wait. A running
   request ends on the code it started with.
-- [ ] The same file: the broken requests of `crates/nvs-cli/tests/malformed/mod.rs:1` run between the others, on
+- [x] The same file: the broken requests of `crates/nvs-cli/tests/malformed/mod.rs:1` run between the others, on
   connections that are used again.
 - [ ] The same file: on one keep-alive connection, a request that ends at its memory limit and one that ends in a
   contained panic each have a second request pipelined behind them, with the first body read whole. The second
   gets its own reply, and the first reply is whole. This is
   `a_request_pipelined_behind_a_fatal_one_gets_its_own_reply`.
-- [ ] One test for each of the five, as the check `disturbed` names them.
-- [ ] `crates/nvs-host/tests/thread_clean.rs:1`: one worker thread ends a request each way: a normal end, a throw,
+- [x] One test for each of the five, as the check `disturbed` names them.
+- [x] `crates/nvs-host/tests/thread_clean.rs:1`: one worker thread ends a request each way: a normal end, a throw,
   the memory limit, the time limit, a cancel by forced unwind (`crates/nvs-host/src/scheduler.rs:1387`), a cancel
   resumed on a helper frame, and a panic a helper contains (`crates/nvs-runtime/src/abi.rs:1055`). After each, the
   test reads the thread on the same thread. `CURRENT` and `CURRENT_LIVE` are null
@@ -210,52 +210,58 @@ row per site with its `path:line`. The session checks every `request` row itself
 
 ### State
 
-Stages 1 and 2 are done. Stage 2 is one file, `crates/nvs-cli/tests/requests_apart.rs`. Its two tests are green on
-Windows over 24 seeds, in 7 seconds together, and clippy over the whole tree is green. No interleaved reply differed
-from its reply alone. With the cache route changed to one key for every request, both tests went red.
+Stages 1 and 2 are done. Stage 3 has all of its tests, and parts of two of its items are not proven. The two items
+are the first of `### Next`.
 
-How the file works:
+What landed:
 
-- `KINDS` has the 16 routes of `PROGRAM`. `follows` says which fetches arrive after each answered fetch.
-- `Mix::run` starts or releases one request, and `Mix::settle` waits until it is at its next fetch or has its reply.
-- `Alone` asks a new server once for each route and variant. The token is the only difference between two requests
-  of one route, so `comparable` writes `<token>` on both sides.
-- Each request signs in first, so each has a session of its own. The database is in memory, one for each connection.
-- The first test fails when the fixed seeds do not draw every route in each variant.
+- The log has the uncaught error of a served request, one record for each (`54bad62bc3`). A `spawn script` child
+  and a request that a test makes write none, because the parent gets the error as a value.
+- The blocking pool of a worker has twice the core count of the process. On Linux it had two threads, because the
+  count came from the pinned worker. Two open SQLite transactions then stopped each request on that worker that
+  needed the pool. `a_limited_request_changes_no_other_reply` found it.
+- `requests_apart.rs` has six more tests. All eight were green on Windows, 14 seconds together. On Linux all eight
+  were green with the pool fix in a trial. After the fix landed, only the limited one ran there again.
+- `thread_clean.rs` has its two tests, green on Windows. They read the thread with `budget::thread_state`.
 
-The red nightly job `proofs / macos-aarch64` ran on `7d05d59a4c`, which is still `origin/main`. Its fix
-`7925f9ec9c` is not pushed. The next nightly on a pushed tree shows it.
+No reply changed and no token leaked in any mix.
 
-Expected red: none known in `requests_apart`. The existing shared-store tests of `cache.rs`, `session.rs`,
-`ratelimit.rs` and `mail/shared.rs` did not run after stage 1's shared-store change, and a reply with bytes after it
-is now an error. The existing tests of `log.rs`, `floor.rs`, `spool.rs`, `net.rs` and `process.rs` did not run
-after stage 1's last changes. A test that counts spool `log` lines of a repeated record now finds one for each write.
-The new file did not run on Linux or macOS.
+The red nightly job `proofs / macos-aarch64` ran on `7d05d59a4c`, which is still `origin/main`. Its one failure is the
+attack `Arr/sort/03`. The fix `7925f9ec9c` is not pushed. The next nightly on a pushed tree shows it.
+
+Not run: `thread_clean` on Linux, and both files on macOS and aarch64. Expected red: a test that counts the log
+records of a failed request, because there is one more now. The existing shared-store tests of `cache.rs`,
+`session.rs`, `ratelimit.rs` and `mail/shared.rs`, and the tests of `log.rs`, `floor.rs`, `spool.rs`, `net.rs`
+and `process.rs`, did not run after stage 1's changes. `bun nv site --check stale` names 14 stamps for stage 5.
 
 ### Next
 
-The first item is a bug this stage found, and it is a commit of its own. The rest is stage 3.
-
-- [ ] `crates/nvs-host/src/isolate.rs:1525`: an uncaught throw in a served request writes no record of the error.
-  With no `[log] handler`, the log has only the line `GET / 500`, on `stderr` and in a file, so the operator never
-  sees the message. `finish` drops the answer of `ladder::escalate`, because a parent program gets the throw as a
-  value. A served request has no parent program, and `rule:errors/escalation-ladder` promises tier 4. Write the floor
-  record there when `isolate_ctx.inbound().is_some()` and `escalate` returned `false`. First check that a
-  `spawn script` child has no `inbound`, and that a tier 2 handler that ran leaves no second report. It owes a test
-  in `crates/nvs-cli/tests/serve_isolation.rs` and a `website/src/data/changes.json` entry. A test that counts a
-  failed request's log records may go red.
-- [ ] Stage 3: `crates/nvs-cli/tests/requests_apart.rs:240`: routes that end early: a throw inside a transaction, a
-  template, a callback and a `finally`, and one for each limit. Each waits on the peer first, and the limits need a
-  configuration of their own, because a wall time also counts a wait.
-- [ ] Stage 3: `crates/nvs-cli/tests/requests_apart.rs:695`: `Mix::run` compares every reply today. A request that ends
-  early is one more `Kind`, whose own reply alone is a `500`, so `Alone::reply` needs the expected status from the
-  `Kind`. A cancelled one has no reply, so its thread closes the connection and the test waits for the next event.
-- [ ] Stage 3: `crates/nvs-cli/tests/malformed/mod.rs:1`: the broken requests, sent between two steps of a mix.
-- [ ] Stage 3: `crates/nvs-host/tests/thread_clean.rs:1`: a new file that shares nothing with the others, so a
-  subagent can write it.
+- [ ] Stage 3: `crates/nvs-server/src/serve.rs:13569`: the panic half of the pipelined item. No program was found that
+  causes a contained panic in `nvs serve`, and `crates/nvs-runtime/src/ctx/trace.rs:75` keeps the injected one out of
+  a server. So write it as an in-process server test, with a helper that panics inside `run_helper`, and a second
+  request pipelined behind it. Add no hook to shipped code.
+- [ ] Stage 3: `crates/nvs-host/tests/thread_clean.rs:1`: the resets that depend on an order and that the test does not
+  read: `TREE` of the scheduler, `SEAT`, `METER`, `RUNNING` of the ladder and `JOB_STARTED`. They are private to
+  `nvs-host`, so they need a reader like `budget::thread_state`. `STOP`, `DEADLINE` and `REGIONS` are in other
+  crates. Give each a test in its own crate, or name the test that has it.
+- [ ] Stage 4: `crates/nvs-cli/tests/requests_apart.rs:1506`: the ignored test that reads `NOVIS_APART_SEEDS`, with
+  the disturbing kinds in its mixes too.
+- [ ] Stage 4: `crates/nvs-host/src/worker.rs:179`: the search for the pool's mistake elsewhere. This `bound` also
+  calls `cpus()`. Check that no pinned thread calls it, and check each other caller of `cpus()` outside tests.
 
 ### Backlog
 
+- A worker with `blocking::bound` open SQLite transactions still stops each request that needs its pool, because each
+  open transaction keeps a thread (`crates/nvs-host/src/blocking.rs:107`). Read in the code, not run.
+- A connection that ends with an uncaught error under `nvs serve` writes no record. The floor in
+  `crates/nvs-host/src/isolate.rs:1524` is for requests alone. `nvs run` prints the error itself
+  (`crates/nvs-cli/src/peer.rs:184`), so a fix must not report it twice there.
+- `Stream::write` in a task of `Core\Task::all` returns normally and the client gets no bytes
+  (`crates/nvs-stdlib/src/response.rs:2528`). Its documentation says that it throws. Found by a test's author, and not
+  checked again.
+- Two contexts on one stack must be dropped in reverse order. The other order re-arms a word of a freed tree
+  (`crates/nvs-runtime/src/ctx/mod.rs:1878`). Shipped code hands each context to a spawn or keeps it as a local, so
+  nothing reaches it. That was a search and no proof.
 - Weaker suspects of the register's readers, none reproduced:
   - `SHARES` (`crates/nvs-runtime/src/budget/gauge.rs:220`): a large request can give back the share of another.
   - `drain` (`crates/nvs-stdlib/src/mail/shared.rs:420`) sends the core's closed mail leases to the store of the
