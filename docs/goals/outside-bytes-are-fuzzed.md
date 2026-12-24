@@ -222,48 +222,48 @@ once they all end.
 
 ### State
 
-Stages 1 to 4 and 6 are done. Stage 5 owes two searches of 30 minutes for each of its 21 targets, about 21 hours, and none
-has ended. `postgres` ran for 983 of 1,800 seconds after its fix and saved nothing, then the session ended. The 91 older
-inputs in WSL under `/var/tmp/nvs-fuzz-artifacts/postgres/` were not run again. One background command fits three targets.
+Stages 1 to 4 and 6 are done. Stage 5 owes two searches of 30 minutes for each of its 21 targets. The first search of
+`postgres` runs and has saved nothing yet, and `ldap` and `mysql` follow it in the same command. The 94 inputs that older
+builds saved for `postgres` all pass now. One background command fits three targets, and searches never run side by side.
 
-Stage 7 has the targets `spreadsheet` and `pdf_read`, wired and compiled. **Neither has a seed, so neither check has met a
-valid file yet**, and the first seeds can show that a check is wrong. `spreadsheet` never calls `Reader::evaluate`, and
-`pdf_read` never calls `merge`. The PDF tree walks doubled their work at each level of shared nodes. That is fixed in
-`vendor/hayro-syntax/src/page.rs` and `extensions/pdf/src/read.rs`.
+Stage 7's targets `spreadsheet` and `pdf_read` have 43 and 14 seeds. Every seed passes its check, and a test for each target
+asserts that the seeds open and give rows or text. No search of them has run.
 
-Clippy is clean at the root, in `extensions/pdf` and in `fuzz`. The replay and `extensions/pdf/tests/read.rs` pass. Not run
-since their code changed: the PDF component's other tests, `nvs-db`, `nvs-ldap`, `transport.rs`, `socket.rs`, `smtp.rs`,
-`oauth.rs`, `redis.rs`, `zip.rs`, `outlook.rs`, `csv.rs`, `cldr.rs`, `time.rs` and Markdown. None is expected to be red.
+The survey is complete. It found three readers with no check, which now have the targets `checked_texts` (a queue job's id and
+`Core\Validate`) and `certificate` (the names of a server's certificate). No code was wrong. No search of them has run. A
+session's or a job's own stored record is not outside bytes, because only the program writes it, and `serialize` checks the
+decoder of a session's values. `secure.rs` reads only the operator's settings, and `otlp.rs` uses only a reply's status.
+
+Clippy is clean at the root, and the replay passes. Not run since their code changed: the PDF component's tests besides
+`read.rs`, `nvs-db`, `nvs-ldap`, `transport.rs`, `socket.rs`, `smtp.rs`, `oauth.rs`, `redis.rs`, `zip.rs`, `outlook.rs`,
+`csv.rs`, `cldr.rs`, `time.rs` and Markdown. None is expected to be red.
 
 Owed to stage 8: a `changes.json` entry for the PDF fix, which `site --check changes` refused because it sees no moved
 behaviour in `Novis\Pdf\Reader::open`; the newcomer review of the other entries and of the `about.md` of
 `Core\Jwt::verifyIssued` and `Core\Zip::entries`; the `Core\Db` and `Core\Ldap` pages `site --check stale` names; and the
 perf figures `bun nv proofs --owed` names.
 
-The macOS nightly 51558259401 is red until the next push: its fix b22e87896e is not pushed. The survey did not read the
-TLS and ACME code of `nvs-host`, `crates/nvs-server/src/otlp.rs`, `crates/nvs-server/src/secure.rs`, the storage of
-sessions and queues, and `crates/nvs-stdlib/src/validate.rs`, so the nearest stage does.
+The macOS nightly 51558259401 is red until the next push. Its log shows `a stopped compile: 39844 bytes`, which b22e87896e
+fixes, and that commit is not pushed.
 
 ### Next
 
 - [ ] `fuzz/Cargo.toml:34`: from the start of the session, in the background, run
-  `bun nv fuzz postgres ldap mysql --seconds 1800`. Its first build takes about 9 minutes or more, because the workspace
-  has new crates. Edit no source it needs until it prints `Compiling`. Fix each saved input.
-- [ ] Seeds for `crates/nvs-fuzz-checks/src/spreadsheet.rs:55` in `fuzz/seeds/spreadsheet/`. The builders `xlsx`, `xlsb`,
-  `xls_of` and `ods` of `crates/nvs-ext/tests/spreadsheet_read.rs:111` make a file of each format, also with links, notes,
-  pictures, names and macros. Store the zip entries uncompressed: the reader checks no CRC-32, so the search then changes
-  the XML and the records directly.
-- [ ] Seeds for `crates/nvs-fuzz-checks/src/pdf_read.rs:27` in `fuzz/seeds/pdf_read/`. `pdf_of` and `cid_pdf` in
-  `extensions/pdf/tests/read.rs:240` make small files with plain streams. Take one with text, one with attachments, one
-  with an object stream, one with a form, and the two of the tree tests. Then add a test that each format's seed opens,
-  and search both targets twice for 30 minutes.
-- [ ] The other searches of 30 minutes (`fuzz/Cargo.toml:34`), three targets in one call, while stage 7 is written: `tds`,
-  `redis`, `reply_body`, `event_stream`, `mail_replies`, `imap`, `socket_handshake`, `conditional`, `form_fields`,
-  `hyper_head`, `proxy_headers`, `jwt`, `jwe`, `browser_keys`, `zip_read`, `csv`, `html` and `texts`. Then each target once
-  more. They end stage 5.
+  `bun nv fuzz postgres ldap mysql --seconds 1800`. Fix each saved input.
+- [ ] `crates/nvs-fuzz-checks/src/spreadsheet.rs:52`: the first search of the stage 7 targets and the two new ones, `bun nv fuzz spreadsheet pdf_read checked_texts --seconds
+  1800`, then `certificate` with the next batch. A failure is in `crates/nvs-fuzz-checks/src/spreadsheet.rs:52` or in the reader
+  behind it, so read the check first.
+- [ ] The other searches of 30 minutes (`fuzz/Cargo.toml:34`), three targets in one call: `tds`, `redis`, `reply_body`,
+  `event_stream`, `mail_replies`, `imap`, `socket_handshake`, `conditional`, `form_fields`, `hyper_head`,
+  `proxy_headers`, `jwt`, `jwe`, `browser_keys`, `zip_read`, `csv`, `html` and `texts`. Then each target once more. They end
+  stages 5 and 7.
 
 ### Backlog
 
+- No seed of `spreadsheet` is an xls file with macros. The VBA reader behind it is the one the xlsm seed reaches
+  (`extensions/spreadsheet/src/read/mod.rs:860`).
+- `attempt_errors` (`crates/nvs-stdlib/src/queue.rs:1352`) reads and writes a job's whole list of errors at each failure, so
+  the work grows with the square of the attempts. Reported by a survey, not run.
 - The image component reads a PDF page through `hayro` 0.9 (`extensions/image/Cargo.toml:27`), which is not patched.
   Whether its page tree has the same doubling was not read.
 - `hayro-interpret` 0.7 limits nested forms to 50 levels and seems to have no limit on their number, so forms that each
