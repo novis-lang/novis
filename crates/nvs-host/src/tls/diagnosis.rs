@@ -467,16 +467,14 @@ fn unknown_issuer(
     let (_, leaf) = X509Certificate::from_der(end_entity.as_ref()).ok()?;
     let Some(top) = intermediates.last() else {
         return Some(Diagnosis::MissingIntermediate {
-            issuer: super::written(leaf.issuer()),
+            issuer: super::written(leaf.issuer())?,
         });
     };
     let issuer = X509Certificate::from_der(top.as_ref()).map_or_else(
         |_| super::written(leaf.issuer()),
         |(_, top)| super::written(top.issuer()),
     );
-    Some(Diagnosis::UntrustedCa {
-        issuer: Some(issuer),
-    })
+    Some(Diagnosis::UntrustedCa { issuer })
 }
 
 /// [`Diagnosis::SelfSigned`] for a leaf that is its own issuer, or `None`.
@@ -487,9 +485,10 @@ fn unknown_issuer(
 /// same name.
 fn self_signed(end_entity: &CertificateDer<'_>) -> Option<Diagnosis> {
     let (_, leaf) = X509Certificate::from_der(end_entity.as_ref()).ok()?;
-    (leaf.subject().as_raw() == leaf.issuer().as_raw()).then(|| Diagnosis::SelfSigned {
-        subject: super::written(leaf.subject()),
-    })
+    if leaf.subject().as_raw() != leaf.issuer().as_raw() {
+        return None;
+    }
+    super::written(leaf.subject()).map(|subject| Diagnosis::SelfSigned { subject })
 }
 
 /// `inner`, wrapped so a chain no anchor vouches for comes back with its cause.

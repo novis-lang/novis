@@ -12,8 +12,8 @@ const LONGEST_PER_BYTE: usize = 16;
 /// what stands between two attributes, a certificate for `x, O=Shop` would read
 /// like one that says it is from `Shop`. So:
 ///
-/// - each attribute of a name starts with its key, which is letters, digits and
-///   dots, and nothing in a value can start another attribute;
+/// - each attribute of a name starts with its key, which is letters, digits,
+///   dots and hyphens, and nothing in a value can start another attribute;
 /// - a name's text has no zero byte, and is at most `LONGEST_PER_BYTE` times as
 ///   long as the certificate;
 /// - a second read gives the same text.
@@ -74,7 +74,7 @@ fn assert_key(attribute: &str, name: &str) {
             !key.is_empty()
                 && key
                     .bytes()
-                    .all(|byte| byte.is_ascii_alphanumeric() || byte == b'.')
+                    .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'.' | b'-'))
         }),
         "{attribute:?} of {name:?} has no key"
     );

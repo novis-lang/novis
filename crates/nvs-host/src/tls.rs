@@ -546,8 +546,8 @@ pub fn leaf(der: &[u8]) -> Option<Leaf> {
         UNIX_EPOCH.checked_add(since)?
     };
     Some(Leaf {
-        subject: written(parsed.subject()),
-        issuer: written(parsed.issuer()),
+        subject: written(parsed.subject())?,
+        issuer: written(parsed.issuer())?,
         expiry,
     })
 }
@@ -560,20 +560,28 @@ pub fn leaf(der: &[u8]) -> Option<Leaf> {
 /// `x + O=y` reads back as the same text as a name with two attributes. A key
 /// the registry has no short name for is its dotted OID, and a value that is
 /// not a string is `#` and its content octets in hex.
-fn written(name: &x509_parser::x509::X509Name<'_>) -> String {
+///
+/// `None` for a name DER does not allow: a RDN with no attribute, or a key that is
+/// an empty OID. Neither has a text that could not be read as something else.
+fn written(name: &x509_parser::x509::X509Name<'_>) -> Option<String> {
     let registry = x509_parser::objects::oid_registry();
     let mut out = String::new();
     for (index, rdn) in name.iter().enumerate() {
         if index > 0 {
             out.push_str(", ");
         }
+        rdn.iter().next()?;
         for (position, attribute) in rdn.iter().enumerate() {
             if position > 0 {
                 out.push_str(" + ");
             }
+            if attribute.attr_type().as_bytes().is_empty() {
+                return None;
+            }
             match x509_parser::objects::oid2abbrev(attribute.attr_type(), registry) {
                 Ok(short) => out.push_str(short),
-                Err(_) => out.push_str(&attribute.attr_type().to_id_string()),
+                // An OID with a number past 64 bits comes as hex with spaces between its bytes.
+                Err(_) => out.push_str(&attribute.attr_type().to_id_string().replace(' ', "")),
             }
             out.push('=');
             match attribute.as_str() {
@@ -587,7 +595,7 @@ fn written(name: &x509_parser::x509::X509Name<'_>) -> String {
             }
         }
     }
-    out
+    Some(out)
 }
 
 /// Appends `value` escaped per RFC 4514 § 2.4: a backslash before each of
