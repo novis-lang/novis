@@ -40,6 +40,14 @@ and run on its task's: `Ctx::leave_this_stack` gives the creator back what it ha
 `Ctx::arm_on_this_stack` arms the context's own on the stack that runs it. The live balance is still
 the thread's, and a request is charged its difference since its context was made.
 
+**What proves it.** `data/shared-state.json` names every value of the implementation that can outlive a
+request, and what resets it (`rule:concurrency/cross-request-state-is-explicit`).
+`crates/nvs-host/tests/thread_clean.rs` reads the thread after every way a request can end.
+`crates/nvs-cli/tests/requests_apart.rs` serves random mixes of requests on one worker, with clients that
+leave, limits, errors, reloads and broken requests between them. Each reply must equal the reply of the
+same request served alone, and no reply or log record may have another request's token. A search over
+more seeds is its ignored test, with `NOVIS_APART_SEEDS=<from>..<to>`.
+
 **A `Core\Task` child is its request for every limit.** `Ctx::child` copies the `grants:` narrowing
 and arms the request's memory ceiling as it is made, so the task's stack is armed with it and an
 allocation past it is refused before it is made. A narrowing or a ceiling a task escapes is not one.
