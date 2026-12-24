@@ -6,7 +6,7 @@ context: [docs/rules/testing/a-fuzz-search-gates-nothing.md, crates/nvs-stdlib/s
 stages:
   - id: 1
     title: "what a client sends with a request is fuzzed"
-    status: open
+    status: done
     context: [crates/nvs-runtime/src/conditional.rs, crates/nvs-server/src/forwarded.rs]
   - id: 2
     title: "tokens and keys a client sends are fuzzed"
@@ -110,6 +110,9 @@ search led by coverage, and the rule says so.
 **A crate's parser is checked through our wrapper.** Where tungstenite, imap-codec, postgres-protocol or
 `csv-core` reads the bytes, the check is about our limits and our use of the result.
 
+**The parser table has a row for a parser with no target yet.** Its target is `none`, so the table shows what is
+owed, and the test accepts it until stage 5. The stage that writes a target puts its name in the row.
+
 **Two searches per target.** Each new target runs for 30 minutes once its seeds exist. Every failure is
 fixed. It runs for 30 minutes once more, every failure of that run is fixed too, and the work on it ends.
 
@@ -130,15 +133,15 @@ once they all end.
 
 ### 1. what a client sends with a request is fuzzed
 
-- [ ] `crates/nvs-stdlib/src/request.rs:2073` and `:2207`, and `crates/nvs-server/src/route.rs:473`: the target
+- [x] `crates/nvs-stdlib/src/request.rs:2073` and `:2207`, and `crates/nvs-server/src/route.rs:473`: the target
   `form_fields`. The two query readers agree on every field both read.
-- [ ] `crates/nvs-runtime/src/conditional.rs:136` and `:174`: the target `conditional`. A range is never outside the
+- [x] `crates/nvs-runtime/src/conditional.rs:136` and `:174`: the target `conditional`. A range is never outside the
   body, and the ranges together never send more than the rule allows.
-- [ ] `crates/nvs-runtime/src/trace_context.rs:144` and `crates/nvs-server/src/forwarded.rs:350`: the target
+- [x] `crates/nvs-runtime/src/trace_context.rs:144` and `crates/nvs-server/src/forwarded.rs:350`: the target
   `proxy_headers`. With no trusted proxy, no header changes the client's address.
-- [ ] `crates/nvs-server/src/serve.rs:3746`: the target `socket_handshake`, for the upgrade check, the frame limits
+- [x] `crates/nvs-server/src/serve.rs:3746`: the target `socket_handshake`, for the upgrade check, the frame limits
   and the size of a message.
-- [ ] `docs/rules/testing/a-fuzz-search-gates-nothing.md:1`: a table of every parser of outside bytes and its target.
+- [x] `docs/rules/testing/a-fuzz-search-gates-nothing.md:1`: a table of every parser of outside bytes and its target.
   `tools/nv/test/fuzz-targets.test.ts:1` fails on a row whose target does not exist.
 
 ### 2. tokens and keys a client sends are fuzzed
@@ -182,6 +185,8 @@ once they all end.
 - [ ] `crates/nvs-db/src/mysql.rs:959` and `:3668`: the target `mysql`.
 - [ ] `crates/nvs-db/src/tds/framing.rs:293` and `crates/nvs-db/src/tds/rows.rs:941`: the target `tds`.
 - [ ] The search of every target of stages 1 to 5 has ended, and each failure is fixed.
+- [ ] `tools/nv/test/fuzz-targets.test.ts:61`: the test takes `none` as a target no longer, and the rule's table has
+  no such row.
 
 ### 6. packages, the registry's files and stored records take changed bytes without harm
 
@@ -217,7 +222,14 @@ once they all end.
 
 ### State
 
-Nothing is built. The survey and the anchors are of 2026-12-19 at `d2fae7dec2`.
+Stage 1 is done. The targets `form_fields`, `conditional`, `proxy_headers` and `socket_handshake` have a check in
+`crates/nvs-fuzz-checks/src/`, a wrapper, seeds and rows in the rule's table. `crates/nvs-server/src/fuzz.rs` is
+that crate's door. No parser had a bug. The one failure was in the check of `proxy_headers`, and its 7 inputs are seeds.
+
+Each of the four targets has had one search of 60 seconds. **The two searches of 30 minutes per target are still
+owed**, and stage 5 has the item for them.
+
+No test is expected to be red.
 
 The survey did not read these, so the stage that is nearest does: the TLS and ACME code of `nvs-host`,
 `crates/nvs-server/src/otlp.rs`, `crates/nvs-server/src/secure.rs`, the storage of sessions and queues, and
@@ -225,12 +237,21 @@ The survey did not read these, so the stage that is nearest does: the TLS and AC
 
 ### Next
 
-- [ ] Stage 1: the three public functions, which need no door: `crates/nvs-runtime/src/conditional.rs:136`,
-  `crates/nvs-runtime/src/trace_context.rs:144` and `crates/nvs-server/src/forwarded.rs:350`.
-- [ ] Stage 1: the doors for the query and form readers, `crates/nvs-stdlib/src/fuzz.rs:61`.
+- [ ] Stage 2: the doors for `crates/nvs-stdlib/src/jwt.rs:1647`, `:1994` and `:2370`, and
+  `crates/nvs-stdlib/src/jwe.rs:620` and `:638`, in `crates/nvs-stdlib/src/fuzz.rs:1`. Then the targets `jwt` and
+  `jwe`, one writing subagent each.
+- [ ] Stage 2: `crates/nvs-stdlib/src/passkey.rs:885`, `:915` and `:988`, and `crates/nvs-stdlib/src/webpush.rs:419`.
+- [ ] A new target is registered in `crates/nvs-fuzz-checks/src/lib.rs:18`, `crates/nvs-fuzz-checks/src/tests.rs:10`,
+  `fuzz/Cargo.toml:34` and the table in `docs/rules/testing/a-fuzz-search-gates-nothing.md:66`.
+- [ ] The searches of stage 1's four targets (`fuzz/Cargo.toml:34`): `bun nv fuzz <target> --seconds 1800 --keep-going`, one at a time,
+  in the background while the next stage is written.
 
 ### Backlog
 
+- `websocket_opening` (`crates/nvs-server/src/serve.rs:3756`) accepts any `Sec-WebSocket-Key`, also an empty one.
+  RFC 6455 § 4.2.1 wants base64 of 16 bytes. No security effect is known. A stricter reader changes `opening` in
+  `crates/nvs-fuzz-checks/src/socket_handshake.rs` too.
+- `socket_handshake` runs `Framed` outside a scheduler, so its parked wait on a core is not searched.
 - No safe method makes an object, takes a second reference to one or clones one. `NvsObj::new`
   (`crates/nvs-runtime/src/object.rs:5133`), `OwnedValue::retained`, `OwnedValue::from_raw` and `nvs_object_clone`
   are unsafe or raw. The fuzz target `runtime_objects` makes objects with `InputValues::object`, keeps each in a
