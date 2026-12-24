@@ -1002,8 +1002,22 @@ impl NvsStream<mio::net::UdpSocket> {
     /// a datagram socket has no connection to reset, so the error is genuinely
     /// about a send and belongs to the caller that made it.
     pub fn recv_from(&mut self, buf: &mut [u8]) -> io::Result<(usize, SocketAddr)> {
+        self.recv_by(|socket| socket.recv_from(buf))
+    }
+
+    /// [`Self::recv_from`] with the syscall as `attempt`, which runs again after
+    /// each wait. `attempt` never waits, so a buffer it takes from the thread is
+    /// back before the task parks.
+    ///
+    /// # Errors
+    ///
+    /// As [`Self::recv_from`].
+    pub fn recv_by<T>(
+        &mut self,
+        mut attempt: impl FnMut(&mio::net::UdpSocket) -> io::Result<T>,
+    ) -> io::Result<T> {
         loop {
-            match self.inner.recv_from(buf) {
+            match attempt(&self.inner) {
                 Ok(arrived) => return Ok(arrived),
                 Err(err) if err.kind() == io::ErrorKind::Interrupted => {}
                 Err(err) if err.kind() == io::ErrorKind::WouldBlock => {
@@ -1956,17 +1970,36 @@ impl<S: Source> Drop for NvsStream<S> {
 }
 
 impl<S: Source + Read> Read for NvsStream<S> {
-    /// `rule:concurrency/try-the-syscall-then-park`, in order: try, return, and only then park.
     fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
+        self.read_by(|inner| inner.read(buf).map(|read| (read, read)))
+    }
+}
+
+impl<S: Source + Read> NvsStream<S> {
+    /// [`Read::read`] with the syscall as `attempt`, which returns how many
+    /// bytes it read and what the caller makes of them. It runs again after each
+    /// wait and never waits itself, so a buffer it takes from the thread is back
+    /// before the task parks.
+    ///
+    /// `rule:concurrency/try-the-syscall-then-park`, in order: try, return, and only then park.
+    ///
+    /// # Errors
+    ///
+    /// As [`Read::read`]: the socket's own, or `TimedOut` once this stream's
+    /// deadline has passed.
+    pub fn read_by<T>(
+        &mut self,
+        mut attempt: impl FnMut(&mut S) -> io::Result<(usize, T)>,
+    ) -> io::Result<T> {
         // This path parks rather than answering `Pending`, so it keeps no
         // readiness bit, and a read here makes the bit stale.
         self.quiet = None;
         self.before_a_busy_call()?;
         loop {
-            match self.inner.read(buf) {
-                Ok(read) => {
+            match attempt(&mut self.inner) {
+                Ok((read, made)) => {
                     self.count_busy(read);
-                    return Ok(read);
+                    return Ok(made);
                 }
                 Err(err) if err.kind() == io::ErrorKind::WouldBlock => {
                     #[cfg(debug_assertions)]

@@ -156,24 +156,10 @@ const SPAWN_MEMBER: &str = "Core\\Process::spawn";
 ///
 /// A syscall-count choice and not a footprint one: what comes back is a
 /// `bytes` the size of what was actually read, and the buffer the read lands in
-/// is [`READ_BUFFER`], so a bigger number costs nothing a child that writes
-/// little ever pays. Larger than a pipe's own buffer on every platform this
-/// runs on, so a chunk is one read rather than a loop.
+/// is the thread's ([`crate::scratch`]), so a bigger number costs nothing a
+/// child that writes little ever pays. Larger than a pipe's own buffer on every
+/// platform this runs on, so a chunk is one read rather than a loop.
 const CHUNK: usize = 64 * 1024;
-
-std::thread_local! {
-    /// The [`CHUNK`]-byte buffer [`chunk_of`] reads into, one per thread that
-    /// reads a child's pipe.
-    ///
-    /// **Spends `CHUNK` bytes per such thread**, held for the thread's life and
-    /// not per request, to buy a read that neither allocates nor zeroes `CHUNK`
-    /// bytes on every call: a child that writes a line at a time is read a line
-    /// at a time, and the zeroing was most of what such a read cost. Only the
-    /// bytes the read just wrote are ever copied out, so what an earlier read
-    /// left in the rest of the buffer is never seen by any caller.
-    static READ_BUFFER: std::cell::RefCell<Box<[u8]>> =
-        std::cell::RefCell::new(vec![0u8; CHUNK].into_boxed_slice());
-}
 
 /// The registry row. See [`crate::registry::CLASSES`].
 ///
@@ -1668,11 +1654,14 @@ fn off_core<T: Send + 'static>(
     done.ok_or_else(|| timed_out(&format!("{HANDLE_NAME}::{member}")))
 }
 
-/// One chunk off a child's pipe, read where [`off_core`] runs it, into this
-/// thread's [`READ_BUFFER`] and copied out at the size the read returned.
+/// One chunk off a child's pipe, read where [`off_core`] runs it, into the
+/// buffer of the thread that runs it ([`crate::scratch::with_scratch`]) and
+/// copied out at the size the read returned. The read blocks that thread and
+/// parks no task.
 fn chunk_of<R: Read>(mut pipe: R) -> (R, std::io::Result<Vec<u8>>) {
-    let read =
-        READ_BUFFER.with_borrow_mut(|buffer| pipe.read(buffer).map(|read| buffer[..read].to_vec()));
+    let read = crate::scratch::with_scratch(CHUNK, |buffer| {
+        pipe.read(buffer).map(|read| buffer[..read].to_vec())
+    });
     (pipe, read)
 }
 

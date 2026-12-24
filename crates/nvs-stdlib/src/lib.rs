@@ -219,6 +219,7 @@ pub mod registry;
 pub mod request;
 mod response;
 pub mod router;
+mod scratch;
 pub mod script;
 mod secret;
 mod serialize;

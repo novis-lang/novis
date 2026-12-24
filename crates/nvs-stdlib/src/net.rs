@@ -12,7 +12,7 @@
 //! A connection is a `Core\Net\Stream` whether it was dialled over TCP or over
 //! a socket path, and a listener is a `Core\Net\Listener` the same way:
 //! `rule:core-classes/net-one-api-three-transports` gives the connected
-//! transports one `Read` and one `Write`, so [`Connected`] and [`Bound`] carry
+//! transports one read and one write, so [`Connected`] and [`Bound`] carry
 //! a variant per transport rather than the surface carrying a class per
 //! transport. What a program picked is decided at the door and never read back
 //! out of an argument.
@@ -125,6 +125,8 @@ use nvs_host::{NvsListener, NvsTcp, NvsUdp};
 use nvs_host::{NvsUnix, NvsUnixListener};
 use nvs_runtime::{Ctx, Fault, HeldSocket, NvsStr, Tag, ThrownClass, Value};
 
+use crate::scratch::with_scratch;
+
 use crate::registry::{
     ClassDoc, CoreClass, CoreMethod, CoreTy, ErrorDoc, MethodDoc, ParamDoc, Qual, TextOrigin,
 };
@@ -191,34 +193,13 @@ const READ_CEILING: u64 = 256 * 1024;
 /// length before it is a bound on an argument.
 const DATAGRAM_CEILING: usize = 64 * 1024;
 
-thread_local! {
-    /// The buffer [`nvs_core_net_stream_read`] and
-    /// [`nvs_core_net_datagram_receive`] read into, zeroed once per thread
-    /// rather than once per call. See [`with_scratch`].
-    static SCRATCH: std::cell::Cell<Vec<u8>> = const { std::cell::Cell::new(Vec::new()) };
-}
-
-/// Runs `read` over the first `len` octets of this thread's [`SCRATCH`]
-/// buffer, and returns what it returns.
-///
-/// The buffer is taken out of the thread for the length of the call and put
-/// back after it. A read parks its task, and another task on this thread that
-/// reads meanwhile finds no buffer and makes its own, so two reads never share
-/// one. Only the octets a read wrote are ever copied out, so what an earlier
-/// read left in the buffer never reaches a program.
-///
-/// **What it spends:** one buffer per thread, as long as the longest read it
-/// served: at most [`READ_CEILING`], and [`DATAGRAM_CEILING`] on a thread that
-/// received a datagram. It lives as long as the thread. In return, a read
-/// allocates only its answer.
-fn with_scratch<T>(len: usize, read: impl FnOnce(&mut [u8]) -> T) -> T {
-    let mut buffer = SCRATCH.take();
-    if buffer.len() < len {
-        buffer.resize(len, 0);
-    }
-    let answer = read(&mut buffer[..len]);
-    SCRATCH.set(buffer);
-    answer
+/// One attempt to read up to `len` octets off `socket` through this thread's
+/// buffer ([`with_scratch`]): how many arrived, and a `bytes` of exactly those.
+fn arrived(socket: &mut impl Read, len: usize) -> std::io::Result<(usize, Value)> {
+    with_scratch(len, |buffer| {
+        let read = socket.read(buffer)?;
+        Ok((read, Value::bytes(NvsStr::new(&buffer[..read]))))
+    })
 }
 
 /// `Core\Time\Duration` as this module's parameter type, since every waiting
@@ -1138,14 +1119,15 @@ impl Connected {
             Self::Local(stream) => stream.set_deadline(at),
         }
     }
-}
 
-impl Read for Connected {
-    fn read(&mut self, buffer: &mut [u8]) -> std::io::Result<usize> {
+    /// Waits until octets arrive, and returns up to `len` of them as `bytes`.
+    /// Each attempt takes the thread's buffer and gives it back, so a waiting
+    /// task has none.
+    fn read(&mut self, len: usize) -> std::io::Result<Value> {
         match self {
-            Self::Tcp(stream) => stream.read(buffer),
+            Self::Tcp(stream) => stream.read_by(|socket| arrived(socket, len)),
             #[cfg(unix)]
-            Self::Local(stream) => stream.read(buffer),
+            Self::Local(stream) => stream.read_by(|socket| arrived(socket, len)),
         }
     }
 }
@@ -1683,11 +1665,7 @@ nvs_runtime::nvs_helper! {
         let wanted = usize::try_from(max.min(READ_CEILING)).unwrap_or(0);
         let stream = stream_of(ctx, key, "read")?;
         stream.set_deadline(Some(Instant::now() + bound));
-        let outcome = with_scratch(wanted, |buffer| {
-            stream
-                .read(buffer)
-                .map(|read| Value::bytes(NvsStr::new(&buffer[..read])))
-        });
+        let outcome = stream.read(wanted);
         stream.set_deadline(None);
         outcome.map_err(|err| failed(MEMBER, &err))
     }
@@ -1939,10 +1917,12 @@ nvs_runtime::nvs_helper! {
             .min(DATAGRAM_CEILING);
         let socket = datagram_of(ctx, key, "receive")?;
         socket.set_deadline(Some(Instant::now() + bound));
-        let outcome = with_scratch(DATAGRAM_CEILING, |buffer| {
-            socket
-                .recv_from(buffer)
-                .map(|(read, from)| (NvsStr::new(&buffer[..read.min(wanted)]), from))
+        let outcome = socket.recv_by(|socket| {
+            with_scratch(DATAGRAM_CEILING, |buffer| {
+                socket
+                    .recv_from(buffer)
+                    .map(|(read, from)| (NvsStr::new(&buffer[..read.min(wanted)]), from))
+            })
         });
         socket.set_deadline(None);
         let (octets, from) = outcome.map_err(|err| failed(MEMBER, &err))?;
@@ -2283,6 +2263,88 @@ mod tests {
 
         released([within, loopback, ping, pong, heard, from, echoed]);
         released([message, back, alpha, beta]);
+    }
+
+    /// Two tasks of one core wait in `Core\Net\Stream::read` at the same time,
+    /// each for up to 256 KiB. Each request is charged for the two octets it
+    /// receives and for no read buffer.
+    // covers: Core\Net\Stream::read
+    #[cfg_attr(miri, ignore = "opens a TCP socket, which Miri does not emulate")]
+    #[test]
+    fn two_waiting_reads_charge_no_buffer_to_their_requests() {
+        use std::cell::{Cell, RefCell};
+        use std::io::Write as _;
+        use std::rc::Rc;
+
+        use nvs_host::reactor::{Reactor, install, run_until_idle, with_current};
+        use nvs_runtime::budget::live_bytes;
+
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("a loopback port");
+        let port = listener.local_addr().expect("its own address").port();
+        let (release, permitted) = crossbeam_channel::unbounded::<()>();
+        let peer = std::thread::spawn(move || {
+            let mut open = [(); 2].map(|()| listener.accept().expect("a connection").0);
+            permitted.recv().expect("the test releases the octets");
+            for stream in &mut open {
+                stream.write_all(b"hi").expect("two octets");
+            }
+        });
+
+        let mut sched = nvs_host::scheduler::Scheduler::new();
+        let _installed = install(Reactor::new().expect("the OS refused a poll"));
+        let reading = Rc::new(Cell::new(0));
+        let charged = Rc::new(RefCell::new(Vec::new()));
+        for _ in 0..2 {
+            let (reading, charged) = (Rc::clone(&reading), Rc::clone(&charged));
+            let mut ctx = Ctx::buffered();
+            ctx.set_config(crate::tests::granting(
+                "[capabilities.net]\nconnect = [\"127.0.0.1\"]\ninternal = [\"127.0.0.1\"]\n",
+            ));
+            sched.spawn(ctx, nvs_runtime::TaskRoot::Worker, move |ctx| {
+                let within = crate::time::duration_of(30_000_000_000);
+                let host = Value::text("127.0.0.1");
+                let port = Value::uint(u64::from(port));
+                let stream =
+                    nvs_runtime::call(nvs_core_net_connect::HELPER, ctx, &[host, port, within])
+                        .expect("a granted connect");
+                reading.set(reading.get() + 1);
+                let before = live_bytes();
+                let read = nvs_runtime::call(
+                    nvs_core_net_stream_read::HELPER,
+                    ctx,
+                    &[stream, Value::uint(super::READ_CEILING), within],
+                )
+                .expect("the octets the peer sent");
+                let spent = live_bytes() - before;
+                charged
+                    .borrow_mut()
+                    .push((read.as_bytes().map(<[u8]>::to_vec), spent));
+                released([host, within, stream, read]);
+            });
+        }
+
+        // The peer sends nothing yet, so once both tasks reached their read,
+        // both wait in it.
+        sched.run();
+        let mut turns = 0;
+        while reading.get() < 2 {
+            with_current(|reactor| reactor.turn(&mut sched))
+                .expect("no reactor is installed on this thread")
+                .expect("the poll failed");
+            sched.run();
+            turns += 1;
+            assert!(turns < 64, "a task never reached its read");
+        }
+        release.send(()).expect("the peer waits");
+        run_until_idle(&mut sched).expect("the loop failed");
+        peer.join().expect("the peer thread");
+
+        let charged = charged.borrow();
+        assert_eq!(charged.len(), 2, "both reads returned");
+        for (octets, spent) in charged.iter() {
+            assert_eq!(octets.as_deref(), Some(&b"hi"[..]));
+            assert!(*spent < 16 * 1024, "a read was charged {spent} bytes");
+        }
     }
 
     /// `Core\Net\Listener`'s three members over one socket, end to end: an

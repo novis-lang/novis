@@ -756,9 +756,9 @@
     {
       "file": "crates/nvs-runtime/src/array/constants.rs",
       "name": "CORE",
-      "has": "Constant arrays per program version; a request searching one builds a lazy search index inside it, which stays.",
-      "life": "request",
-      "reset": "ConstantArrays::free_unheld (crates/nvs-runtime/src/array/constants.rs) drops a set once its unit is gone; search state is never reset per request."
+      "has": "Constant arrays per program version, each with its search index, both built when the core takes the version. No request writes to one.",
+      "life": "core",
+      "reset": "ConstantArrays::free_unheld (crates/nvs-runtime/src/array/constants.rs) drops a set once its unit is gone."
     },
     {
       "file": "crates/nvs-runtime/src/array/value_index.rs",
@@ -1716,20 +1716,6 @@
       "reset": "drain (crates/nvs-stdlib/src/mail/shared.rs) takes them at the next store call; a lease also expires in the store."
     },
     {
-      "file": "crates/nvs-stdlib/src/net.rs",
-      "name": "SCRATCH",
-      "has": "Reused socket read buffer that keeps earlier reads' bytes; only newly written bytes are copied out.",
-      "life": "request",
-      "reset": "with_scratch (crates/nvs-stdlib/src/net.rs) takes it for one call; not zeroed, callers copy only the read length."
-    },
-    {
-      "file": "crates/nvs-stdlib/src/process.rs",
-      "name": "READ_BUFFER",
-      "has": "Reused child-pipe read buffer that keeps earlier reads' bytes; only newly read bytes are copied out.",
-      "life": "request",
-      "reset": "chunk_of (crates/nvs-stdlib/src/process.rs) copies only the read length; the buffer is not zeroed."
-    },
-    {
       "file": "crates/nvs-stdlib/src/queue/bell.rs",
       "name": "PROCESS",
       "has": "The process's queue bell, which wakes waiting workers.",
@@ -1755,6 +1741,13 @@
       "name": "LABELS",
       "has": "Map from Core symbol to Class::method label, built from the registry.",
       "life": "process"
+    },
+    {
+      "file": "crates/nvs-stdlib/src/scratch.rs",
+      "name": "SCRATCH",
+      "has": "The thread's read buffer for sockets and child pipes. It keeps earlier reads' bytes, and only the bytes a read wrote are copied out.",
+      "life": "request",
+      "reset": "The drop of `Taken` (crates/nvs-stdlib/src/scratch.rs) puts it back after each read, also on a panic. No task waits with it. It is not zeroed."
     },
     {
       "file": "crates/nvs-stdlib/src/session/sqlite.rs",

@@ -365,6 +365,18 @@
         "directive:http.client.proxy"
       ],
       "text": "After a reload changes the proxy user or password, requests open new connections to the proxy. Before, a request could use an open connection that logged in with the old values."
+    },
+    {
+      "kind": "fixed",
+      "security": true,
+      "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:N/VI:N/VA:L/SC:N/SI:N/SA:N",
+      "features": [
+        "Core\\Net\\Stream::read",
+        "Core\\Net\\Datagram::receive",
+        "Core\\Process\\Handle::readStdout",
+        "Core\\Process\\Handle::readStderr"
+      ],
+      "text": "The memory limit of a request now counts only the data that a read returns. Before, it could also count an internal buffer of up to 256 KiB, depending on the other requests that ran at the same time."
     }
   ],
   "unseen": {
