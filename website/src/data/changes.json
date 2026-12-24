@@ -337,6 +337,16 @@
         "Core\\Test::double"
       ],
       "text": "Two test doubles of one interface can now have functions with different parameters for the same method. Before, a call to the second double could stop the program with a `FATAL` error, because the number of arguments came from the first double."
+    },
+    {
+      "kind": "fixed",
+      "security": true,
+      "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:H/VI:H/VA:N/SC:N/SI:N/SA:N",
+      "features": [
+        "Core\\Db::connect",
+        "Core\\Ldap::connect"
+      ],
+      "text": "After a reload of the configuration, a request no longer uses an open connection that logged in with the old user and password. Before, this could happen in rare cases, for database, LDAP, mail and file transfer connections."
     }
   ],
   "unseen": {

@@ -151,17 +151,14 @@ pub struct Ticket {
     /// long as a connection opened under it may still be pooled — and `None`
     /// for a key that names no generation at all.
     ///
-    /// Nothing reads it. It is here so that the generation's address, which is
-    /// what makes a [`Ticket::for_block`] key unique, cannot be reused by a
-    /// later generation while a connection is still keyed on it — the alias
-    /// [`Ticket::key_for`] would otherwise have. A settings hash carries no
-    /// address, so there is nothing for a [`Ticket::for_settings`] key to hold
-    /// alive; that constructor's own doc owns why that is not the same hole.
-    #[expect(
-        dead_code,
-        reason = "held for its address, which the key already carries — a read \
-                  would be the bug, not the silence"
-    )]
+    /// It is here so that the generation's address, which is what makes a
+    /// [`Ticket::for_block`] key unique, cannot be reused by a later generation
+    /// while a connection is still keyed on it — the alias [`Ticket::key_for`]
+    /// would otherwise have. [`release`] copies it into the idle store, because
+    /// the ticket ends with the request and the pooled connection does not. A
+    /// settings hash carries no address, so there is nothing for a
+    /// [`Ticket::for_settings`] key to hold alive; that constructor's own doc
+    /// owns why that is not the same hole.
     generation: Option<Arc<Snapshot>>,
 }
 
@@ -241,6 +238,10 @@ struct Idle {
     /// [`PoolBounds::lifetime`], stored as the deadline so that a scan compares
     /// rather than adds.
     retire: Instant,
+    /// The [`Ticket::generation`] whose address `key` names. While this entry
+    /// has it, no later generation can be made at that address, so no other
+    /// configuration's key can match this one.
+    _generation: Option<Arc<Snapshot>>,
 }
 
 thread_local! {
@@ -598,6 +599,7 @@ pub fn release(lease: Lease, now: Instant, connection: Box<dyn HeldConnection>) 
             key: ticket.key.clone(),
             connection,
             retire,
+            _generation: ticket.generation.clone(),
         });
         (None, retired)
     });
@@ -852,6 +854,31 @@ mod tests {
 
         let reloaded = admit(Ticket::for_settings(key, PoolBounds::DEFAULT)).unwrap();
         assert_eq!(id_of(take(&reloaded, now)), Some(1));
+    }
+
+    /// A block's key names its generation by address, so an idle connection
+    /// keeps that generation alive. If it did not, a reload could make the next
+    /// configuration at the same address, and a request under it would draw a
+    /// connection logged in with the old credentials.
+    #[test]
+    fn an_idle_connection_keeps_the_generation_its_key_names() {
+        let now = std::time::Instant::now();
+        let generation = generation();
+        let alive = Arc::downgrade(&generation);
+        release(lease(&generation, "main", 2), now, fake(1));
+        drop(generation);
+        assert_eq!(
+            alive.strong_count(),
+            1,
+            "the address in the idle connection's key is free for the next configuration"
+        );
+
+        super::close_idle(now, true);
+        assert_eq!(
+            alive.strong_count(),
+            0,
+            "the closed connection still keeps its configuration"
+        );
     }
 
     #[test]
