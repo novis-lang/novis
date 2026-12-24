@@ -1,0 +1,13 @@
+From: Shop <shop@example.com>
+To: ada@example.com
+Subject: Order 42
+MIME-Version: 1.0
+Content-Type: application/pkcs7-mime; smime-type=signed-data; name="smime.p7m"
+Content-Transfer-Encoding: base64
+
+MIIBMQYJKoZIhvcNAQcCoIIBIjCCAR4CAQExDTALBglghkgBZQMEAgEwggEGBgkqhkiG9w0BBwGg
+gfgEgfVDb250ZW50LVR5cGU6IG11bHRpcGFydC9taXhlZDsgYm91bmRhcnk9ImluIg0KDQotLWlu
+DQpDb250ZW50LVR5cGU6IHRleHQvcGxhaW47IGNoYXJzZXQ9dXRmLTgNCg0KWW91ciBvcmRlciBz
+aGlwcyB0b2RheS4NCi0taW4NCkNvbnRlbnQtVHlwZTogdGV4dC9jc3Y7IG5hbWU9Imxpc3QuY3N2
+Ig0KQ29udGVudC1EaXNwb3NpdGlvbjogYXR0YWNobWVudDsgZmlsZW5hbWU9Imxpc3QuY3N2Ig0K
+DQppdGVtLGNvdW50DQotLWluLS0NCjEA

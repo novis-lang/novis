@@ -1,0 +1,1 @@
+<a href="//example.com/x">1</a><a href="\\example.com">2</a><a href="/\example.com">3</a><a href="\/example.com">4</a><a href=" /	/example.com">5</a><img src="//example.com/a:b"><a href="/a//b">6</a><a href="https:/\example.com">7</a><a href="/&#9;&#10;/example.com">8</a>

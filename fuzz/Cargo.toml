@@ -67,6 +67,13 @@ doc = false
 bench = false
 
 [[bin]]
+name = "csv"
+path = "fuzz_targets/csv.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
 name = "decompress"
 path = "fuzz_targets/decompress.rs"
 test = false
@@ -221,6 +228,13 @@ doc = false
 bench = false
 
 [[bin]]
+name = "html"
+path = "fuzz_targets/html.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
 name = "hyper_head"
 path = "fuzz_targets/hyper_head.rs"
 test = false
@@ -284,8 +298,22 @@ doc = false
 bench = false
 
 [[bin]]
+name = "texts"
+path = "fuzz_targets/texts.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
 name = "uri"
 path = "fuzz_targets/uri.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "zip_read"
+path = "fuzz_targets/zip_read.rs"
 test = false
 doc = false
 bench = false

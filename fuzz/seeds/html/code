@@ -1,0 +1,6 @@
+<pre>
+
+<code class="language-c++">if (a &lt; b &amp;&amp; b > c) { }</code></pre>
+<p><code class="modal">x</code> <kbd>Ctrl</kbd> <samp>out</samp> <var>n</var><sub>1</sub><sup>2</sup> <s>old</s> <u>u</u> <small>s</small> <mark>m</mark> <abbr title="a &quot;b&quot;">ab</abbr> <cite>c</cite></p>
+<del cite="/why" datetime="2024-01-01">gone</del> <ins cite="javascript:alert(1)">new</ins><pre>a&#13;
+b&nbsp;c</pre>

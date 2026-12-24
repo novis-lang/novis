@@ -1,0 +1,1 @@
+<frameset cols="50%,50%"><frame src="javascript:alert(1)"><noframes><p>x</noframes></frameset><p>y

@@ -1,0 +1,21 @@
+From: Shop <shop@example.com>
+To: ada@example.com
+Subject: Order 42
+MIME-Version: 1.0
+Content-Type: multipart/mixed; boundary="b"
+
+--b
+Content-Type: text/plain
+
+The list is attached.
+--b
+Content-Type: text/csv
+Content-Disposition: attachment
+Content-Transfer-Encoding: x-uuencode
+
+begin 644 list.csv
+M:71E;2QC;W5N=`IT96$L,@IC;V9F964L,0IS=6=A<BPT"F-U<',L,3(*<W!O
+';VYS+#$R"@``
+`
+end
+--b--

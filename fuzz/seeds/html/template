@@ -1,0 +1,1 @@
+<template><script>alert(1)</script><p>in</p></template><ul><li>a<table><tr><template>x</template><li>b</table></ul><div><template shadowrootmode="open"><a href="javascript:alert(1)">x</a></template></div>

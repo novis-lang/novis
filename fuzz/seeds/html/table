@@ -1,0 +1,4 @@
+<table><caption>Prices</caption><colgroup span="1"><col span="2"></colgroup>
+<thead><tr><th scope="col" align="left">Item<th align="justify">Price</thead>
+<tbody><tr><td colspan="2" rowspan="1" align="right" background="javascript:alert(1)">Tea</td></tr></tbody>
+<tfoot><tr><td>Sum<td>12</tfoot></table>

@@ -1,0 +1,1 @@
+<p onclick="alert(1)" style="color:red" ONMOUSEOVER=alert(1)>a</p><img src=x onerror=alert(1)><img/src=x/onerror=alert(1)><b title=a title=b onfocus=x autofocus tabindex=1>c</b><body onload=alert(1)><html onclick=x lang="en"><a href="/x" "onclick"=x =y ping="//example.com">d</a>

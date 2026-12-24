@@ -7,15 +7,17 @@ type Target = (&'static str, &'static str, fn(&[u8]));
 /// Each target with a check, the directory under `fuzz/seeds/` its inputs are
 /// in, and the check. `ast` reads `parse`'s seeds, since both take one source
 /// text, and `json_reader` reads `json`'s, since both take one JSON text.
-const TARGETS: [Target; 34] = [
+const TARGETS: [Target; 38] = [
     ("ast", "parse", crate::ast),
     ("browser_keys", "browser_keys", crate::browser_keys),
     ("conditional", "conditional", crate::conditional),
     ("cookie", "cookie", crate::cookie),
+    ("csv", "csv", crate::csv),
     ("decompress", "decompress", crate::decompress),
     ("form_fields", "form_fields", crate::form_fields),
     ("ftp_listing", "ftp_listing", crate::ftp_listing),
     ("ftp_reply", "ftp_reply", crate::ftp_reply),
+    ("html", "html", crate::html),
     ("hyper_head", "hyper_head", crate::hyper_head),
     ("image_path", "image_path", crate::image_path),
     ("json", "json", crate::json),
@@ -48,8 +50,10 @@ const TARGETS: [Target; 34] = [
         crate::socket_handshake,
     ),
     ("ssh_packet", "ssh_packet", crate::ssh_packet),
+    ("texts", "texts", crate::texts),
     ("uri", "uri", crate::uri),
     ("xml", "xml", crate::xml),
+    ("zip_read", "zip_read", crate::zip_read),
 ];
 
 /// Every file under `fuzz/seeds/<dir>/`, sorted. A directory that does not
@@ -153,6 +157,61 @@ fn what_the_fixed_keys_signed_is_accepted() {
         let signature = algorithm.sign(&passkey_signed_bytes(client.as_bytes(), &auth));
         let reply = passkey_sign_in_reply(PASSKEY_ID, client.as_bytes(), &auth, &signature);
         assert_eq!(passkey_sign_in(&reply, algorithm, 1), Some(2));
+    }
+}
+
+/// Each named seed of the `mail_parse` target gives the bodies and the file that
+/// its reader takes out: `winmail.dat`, an Outlook `.msg`, S/MIME signed content
+/// and uuencoded files. A reader that refuses a seed gives the message without
+/// them, and a check over refused input proves nothing.
+#[test]
+fn each_mail_seed_reaches_its_reader() {
+    /// What one seed gives: its number of files, whether it has a text and an
+    /// HTML body, and the name of one file with the start of its bytes.
+    struct Expected {
+        seed: &'static str,
+        files: usize,
+        text: bool,
+        html: bool,
+        name: &'static str,
+        start: &'static [u8],
+    }
+    let row = |seed, files, (text, html), name, start| Expected {
+        seed,
+        files,
+        text,
+        html,
+        name,
+        start,
+    };
+    let (both, text) = ((true, true), (true, false));
+    let pdf = b"%PDF-1.7".as_slice();
+    let list = b"item,count".as_slice();
+
+    for expected in [
+        row("winmail_dat", 2, both, "Order 42.pdf", pdf),
+        row("winmail_dat_props", 1, both, "list.csv", list),
+        row("outlook_msg", 1, both, "invoice.pdf", pdf),
+        row("smime_signed", 1, text, "list.csv", list),
+        row("smime_signed_ber", 1, text, "list.csv", list),
+        row("uuencoded_text", 1, text, "list.csv", list),
+        row("uuencoded_part", 1, text, "list.csv", list),
+    ] {
+        let name = expected.seed;
+        let path = nvs_repo::path(&format!("fuzz/seeds/mail_parse/{name}"));
+        let raw = std::fs::read(&path)
+            .unwrap_or_else(|why| panic!("{} is readable: {why}", path.display()));
+        let parts = nvs_stdlib::fuzz::mail_parts(&raw);
+        assert_eq!(parts.files.len(), expected.files, "{name}'s files");
+        assert_eq!(parts.text.is_some(), expected.text, "{name}'s text");
+        assert_eq!(parts.html.is_some(), expected.html, "{name}'s HTML");
+        assert!(
+            parts.files.iter().any(|(file, data)| {
+                file.as_deref() == Some(expected.name) && data.starts_with(expected.start)
+            }),
+            "{name} gives {} with its bytes",
+            expected.name
+        );
     }
 }
 
