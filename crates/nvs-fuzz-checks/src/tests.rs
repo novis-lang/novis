@@ -7,8 +7,9 @@ type Target = (&'static str, &'static str, fn(&[u8]));
 /// Each target with a check, the directory under `fuzz/seeds/` its inputs are
 /// in, and the check. `ast` reads `parse`'s seeds, since both take one source
 /// text, and `json_reader` reads `json`'s, since both take one JSON text.
-const TARGETS: [Target; 31] = [
+const TARGETS: [Target; 34] = [
     ("ast", "parse", crate::ast),
+    ("browser_keys", "browser_keys", crate::browser_keys),
     ("conditional", "conditional", crate::conditional),
     ("cookie", "cookie", crate::cookie),
     ("decompress", "decompress", crate::decompress),
@@ -19,6 +20,8 @@ const TARGETS: [Target; 31] = [
     ("image_path", "image_path", crate::image_path),
     ("json", "json", crate::json),
     ("json_reader", "json", crate::json_reader),
+    ("jwe", "jwe", crate::jwe),
+    ("jwt", "jwt", crate::jwt),
     ("lex", "lex", crate::lex),
     ("mail_parse", "mail_parse", crate::mail_parse),
     ("markdown", "markdown", crate::markdown),
@@ -98,6 +101,59 @@ fn every_saved_fuzz_input_passes_its_targets_check() {
     assert!(failed.is_empty(), "{}", failed.join("\n"));
     // `fuzz/seeds/` is committed, so finding none means the path is wrong.
     assert!(checked > 0, "no seed was found under fuzz/seeds/");
+}
+
+/// The readers of tokens, passkeys and push subscriptions accept what the fixed
+/// keys signed. Without this, a reader that refused every input would pass each
+/// check, because a check states only what must never be accepted.
+#[test]
+#[cfg_attr(
+    miri,
+    ignore = "`ring` runs C and assembly, which Miri cannot interpret"
+)]
+fn what_the_fixed_keys_signed_is_accepted() {
+    use nvs_stdlib::fuzz::{
+        JWT_AUDIENCE, JWT_ISSUER, JWT_NOW, JwtPair, PASSKEY_ID, PasskeyAlgorithm, jwt_issued,
+        jwt_key_set, jwt_shared_token, jwt_verified, passkey_attestation_object, passkey_auth_data,
+        passkey_client_data, passkey_registration, passkey_registration_reply, passkey_sign_in,
+        passkey_sign_in_reply, passkey_signed_bytes,
+    };
+
+    let key = [7; 32];
+    let shared = jwt_shared_token(br#"{"alg":"HS256"}"#, br#"{"exp":4102444800}"#, &key);
+    assert!(jwt_verified(&shared, &key), "a shared key's token");
+
+    for pair in [JwtPair::P256, JwtPair::Ed25519] {
+        let set = jwt_key_set(&format!(r#"{{"keys":[{}]}}"#, pair.jwk()), None)
+            .expect("the fixed key is a set");
+        let header = format!(r#"{{"alg":"{}"}}"#, pair.alg());
+        let claims = format!(
+            r#"{{"iss":"{JWT_ISSUER}","aud":"{JWT_AUDIENCE}","exp":{}}}"#,
+            JWT_NOW + 600
+        );
+        let token = pair.token(header.as_bytes(), claims.as_bytes());
+        assert_eq!(jwt_issued(&token, &set), Some(claims), "{pair:?}'s token");
+    }
+
+    for algorithm in [PasskeyAlgorithm::Es256, PasskeyAlgorithm::Ed25519] {
+        let client = passkey_client_data("webauthn.create");
+        let length = u16::try_from(PASSKEY_ID.len()).expect("the id is short");
+        let mut attested = vec![0; 16];
+        attested.extend_from_slice(&length.to_be_bytes());
+        attested.extend_from_slice(PASSKEY_ID);
+        attested.extend_from_slice(&algorithm.cose());
+        // The flags: present, verified, and a new passkey.
+        let object = passkey_attestation_object(&passkey_auth_data(0x45, 1, &attested));
+        let reply = passkey_registration_reply(PASSKEY_ID, client.as_bytes(), &object);
+        let new = passkey_registration(&reply).expect("a registration is accepted");
+        assert_eq!((new.algorithm, new.sign_count), (algorithm, 1));
+
+        let client = passkey_client_data("webauthn.get");
+        let auth = passkey_auth_data(0x05, 2, &[]);
+        let signature = algorithm.sign(&passkey_signed_bytes(client.as_bytes(), &auth));
+        let reply = passkey_sign_in_reply(PASSKEY_ID, client.as_bytes(), &auth, &signature);
+        assert_eq!(passkey_sign_in(&reply, algorithm, 1), Some(2));
+    }
 }
 
 /// Every saved input of the `compile` target. They stay out of [`TARGETS`],

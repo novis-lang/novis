@@ -39,6 +39,10 @@ nvs-stdlib.workspace = true
 nvs-syntax.workspace = true
 # The `request_head` check's oracle: the head reader `hyper` uses.
 httparse.workspace = true
+# The `jwt`, `jwe` and `browser_keys` checks read a token's or a reply's own parts
+# with these, to compare them with what the reader gave.
+base64.workspace = true
+serde_json.workspace = true
 
 [dev-dependencies]
 # The replay reads `fuzz/seeds/` through it.

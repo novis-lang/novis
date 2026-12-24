@@ -2448,6 +2448,7 @@ dependencies = [
 name = "nvs-fuzz-checks"
 version = "0.0.9"
 dependencies = [
+ "base64 0.23.1",
  "httparse",
  "nvs-codegen",
  "nvs-config",
@@ -2461,6 +2462,7 @@ dependencies = [
  "nvs-stdlib",
  "nvs-syntax",
  "nvs-types",
+ "serde_json",
 ]
 
 [[package]]

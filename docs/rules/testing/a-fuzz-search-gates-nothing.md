@@ -90,10 +90,10 @@ that no target reads yet.
 | an FTP listing | `crates/nvs-stdlib/src/file_transfer/ftp.rs` | `ftp_listing` |
 | an SSH server's version line and packets | `crates/nvs-ssh/src/transport.rs` | `ssh_packet` |
 | an SFTP server's messages | `crates/nvs-ssh/src/sftp.rs` | `sftp_message` |
-| a signed token and a remote key set | `crates/nvs-stdlib/src/jwt.rs` | none |
-| an encrypted token | `crates/nvs-stdlib/src/jwe.rs` | none |
-| a passkey's reply | `crates/nvs-stdlib/src/passkey.rs` | none |
-| the keys of a push subscription | `crates/nvs-stdlib/src/webpush.rs` | none |
+| a signed token and a remote key set | `crates/nvs-stdlib/src/jwt.rs` | `jwt` |
+| an encrypted token | `crates/nvs-stdlib/src/jwe.rs` | `jwe` |
+| a passkey's reply | `crates/nvs-stdlib/src/passkey.rs` | `browser_keys` |
+| the keys of a push subscription | `crates/nvs-stdlib/src/webpush.rs` | `browser_keys` |
 | a zip archive | `crates/nvs-stdlib/src/zip.rs` | none |
 | CSV | `crates/nvs-stdlib/src/csv.rs` | none |
 | HTML that is sanitized | `crates/nvs-stdlib/src/html.rs` | none |
@@ -117,8 +117,8 @@ the minimized corpus of the earlier searches (`cargo fuzz cmin`) under `fuzz/see
 replay covers what those searches reached, not only the inputs that failed. A later search adds its
 new corpus the same way. A target over the compiler's own input keeps only its hand-written seeds.
 `ssh_packet`, `sftp_message`, `ftp_reply`, `ftp_listing`, `hyper_head`, `form_fields`, `conditional`,
-`proxy_headers` and `socket_handshake` start from hand-written seeds, and the first search of each adds
-its corpus. `hyper_head`'s seeds are one input per wire limit of the server's request head and body.
+`proxy_headers`, `socket_handshake`, `jwt`, `jwe` and `browser_keys` start from hand-written seeds, and
+the first search of each adds its corpus. `hyper_head`'s seeds are one input per wire limit of the server's request head and body.
 
 What it spends: a parser bug that no search has found yet waits for the next change to that parser
 or the next search a person runs, where a search in every run might have found it sooner. The seeds

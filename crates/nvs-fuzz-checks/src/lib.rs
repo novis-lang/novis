@@ -16,6 +16,7 @@
 //! value the call returns through `nvs_stdlib::fuzz::Owned`, which releases it.
 
 mod ast;
+mod browser_keys;
 mod compile;
 mod conditional;
 mod cookie;
@@ -28,6 +29,8 @@ mod image_path;
 mod in_place;
 mod json;
 mod json_reader;
+mod jwe;
+mod jwt;
 mod lex;
 mod mail_parse;
 mod markdown;
@@ -52,6 +55,7 @@ mod xml;
 mod tests;
 
 pub use ast::ast;
+pub use browser_keys::browser_keys;
 pub use compile::{Compiled, compile, compile_source};
 pub use conditional::conditional;
 pub use cookie::cookie;
@@ -64,6 +68,8 @@ pub use image_path::image_path;
 pub use in_place::in_place;
 pub use json::json;
 pub use json_reader::json_reader;
+pub use jwe::jwe;
+pub use jwt::jwt;
 pub use lex::lex;
 pub use mail_parse::mail_parse;
 pub use markdown::markdown;

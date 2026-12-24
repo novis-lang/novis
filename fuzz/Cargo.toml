@@ -39,6 +39,13 @@ doc = false
 bench = false
 
 [[bin]]
+name = "browser_keys"
+path = "fuzz_targets/browser_keys.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
 name = "compile"
 path = "fuzz_targets/compile.rs"
 test = false
@@ -111,6 +118,20 @@ bench = false
 [[bin]]
 name = "json_reader"
 path = "fuzz_targets/json_reader.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "jwe"
+path = "fuzz_targets/jwe.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "jwt"
+path = "fuzz_targets/jwt.rs"
 test = false
 doc = false
 bench = false
