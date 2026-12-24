@@ -1311,7 +1311,7 @@
     "Core\\Imap::open": "664528f7fab901fb"
   },
   "docs/examples/core/Imap-Folder/delete/about.md": {
-    "Core\\Imap\\Folder::delete": "b99c1d73bfd6ee4a"
+    "Core\\Imap\\Folder::delete": "2f8c523aa5dc5556"
   },
   "docs/examples/core/Imap-Folder/fetch/about.md": {
     "Core\\Imap\\Folder::fetch": "e2ecd444ca4889cb"
@@ -1713,7 +1713,7 @@
     "Core\\Ldap\\Dn::child": "d7a6766ad5322a90"
   },
   "docs/examples/core/Ldap-Dn/isWithin/about.md": {
-    "Core\\Ldap\\Dn::isWithin": "b8b8c57c37cfdd57"
+    "Core\\Ldap\\Dn::isWithin": "d6c456bbb5bbd89b"
   },
   "docs/examples/core/Ldap-Dn/of/about.md": {
     "Core\\Ldap\\Dn::of": "e5671a772a2dd757"
@@ -4059,7 +4059,7 @@
     "Core\\Zip::createForFile": "a673cff0f2b93671"
   },
   "docs/examples/core/Zip/entries/about.md": {
-    "Core\\Zip::entries": "67749fae3ccb31e3"
+    "Core\\Zip::entries": "a66d51ab5a06f4dc"
   },
   "docs/examples/core/Zip/extract/about.md": {
     "Core\\Zip::extract": "b9fb15c27961b899"
@@ -5575,7 +5575,7 @@
   },
   "guides/how-to-use/receiving-mail.mdx": {
     "Core\\Imap::open": "4b0772bcd0e545a9",
-    "Core\\Imap\\Folder::delete": "9936d33eac887cba",
+    "Core\\Imap\\Folder::delete": "630933ed844d1f16",
     "Core\\Imap\\Folder::fetch": "3bd2681c3390d6de",
     "Core\\Imap\\Folder::flag": "6d7e95f87cd220ba",
     "Core\\Imap\\Folder::markSeen": "31f54cf7d083895e",
@@ -6827,7 +6827,7 @@
     "Core\\Imap::open": "a9d7d61d49673a6f"
   },
   "help:Core\\Imap\\Folder::delete": {
-    "Core\\Imap\\Folder::delete": "c75af193c07fc166"
+    "Core\\Imap\\Folder::delete": "1502e7f6aeaab108"
   },
   "help:Core\\Imap\\Folder::fetch": {
     "Core\\Imap\\Folder::fetch": "8ee96d0d9cda52c5"
@@ -7052,7 +7052,7 @@
     "Core\\Jwt::verify": "ac82f3701efec298"
   },
   "help:Core\\Jwt::verifyIssued": {
-    "Core\\Jwt::verifyIssued": "9dcc81d4b1f064bc"
+    "Core\\Jwt::verifyIssued": "2f5fbd97c4b4b727"
   },
   "help:Core\\Jwt\\KeySet::read": {
     "Core\\Jwt\\KeySet::read": "90e732bc2713fb20"
@@ -7238,7 +7238,7 @@
     "Core\\Ldap\\Dn::child": "59f427e86f290a2c"
   },
   "help:Core\\Ldap\\Dn::isWithin": {
-    "Core\\Ldap\\Dn::isWithin": "49502f6124716c17"
+    "Core\\Ldap\\Dn::isWithin": "4345f5cf2403ac19"
   },
   "help:Core\\Ldap\\Dn::of": {
     "Core\\Ldap\\Dn::of": "88a57e84d687c0bb"
@@ -9665,7 +9665,7 @@
     "Core\\Zip::createForFile": "ecca76ed846526b5"
   },
   "help:Core\\Zip::entries": {
-    "Core\\Zip::entries": "e4491e26229ac2ae"
+    "Core\\Zip::entries": "47c4e18dfe1ca4a4"
   },
   "help:Core\\Zip::extract": {
     "Core\\Zip::extract": "f695589b934c4977"
@@ -10235,7 +10235,7 @@
     "Novis\\Pdf\\Reader::open": "2eadd745386f9919"
   },
   "help:Novis\\Pdf\\Reader::text": {
-    "Novis\\Pdf\\Reader::text": "d84e0606bf51dc28"
+    "Novis\\Pdf\\Reader::text": "1b1b702563e1ecb6"
   },
   "help:Novis\\Pdf\\Rendered::constructor": {
     "Novis\\Pdf\\Rendered::constructor": "68494a315d4ef717"

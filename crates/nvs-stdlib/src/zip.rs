@@ -311,15 +311,15 @@ pub(crate) const CLASS: CoreClass = CoreClass {
 /// `Core\Zip::entries`'s reference card — `rule:core-api/reference-card`.
 const ENTRIES_DOC: MethodDoc = MethodDoc {
     short: "Returns the names of the files and folders in a zip archive, in the order the archive \
-            stores them. The whole archive is checked first. If one name is unsafe, it throws an \
-            error and returns no names.",
+            stores them. The whole list of files is checked first. If one file or folder is \
+            unsafe, it throws an error and returns no names.",
     params: &[ParamDoc {
         name: "archive",
         desc: "The archive. It can be `bytes`, an open `Core\\IO\\File`, an uploaded \
-               `Core\\Request\\Part` or a `Core\\Request\\BodyStream`. Only the list of files at \
-               the end of the archive is used. So the time depends on the number of files, not on \
-               their size. An open file is read in small pieces. An uploaded file or a request \
-               body is read into memory as a whole.",
+               `Core\\Request\\Part` or a `Core\\Request\\BodyStream`. No file in \
+               it is unpacked. Only the list of files at the end of the archive is used. An open \
+               file is read in small pieces. An uploaded file or a request body is read into \
+               memory as a whole.",
         shape: &[],
     }],
     ret: "One `tainted string` per file or folder. Tainted means that the value came from outside \
@@ -327,12 +327,13 @@ const ENTRIES_DOC: MethodDoc = MethodDoc {
           program created. Check a name before you use it.",
     errors: &[ErrorDoc {
         error: "ParseError",
-        desc: "`$archive` is not a valid zip archive, or one of its entries is unsafe. An entry is \
-               unsafe when it has an absolute path, a drive such as `C:` or a `..` part, or is a \
-               symlink. It is also unsafe when it is nested in more than 64 folders, or repeats a name. A name with \
-               an empty folder, a `.` folder or a control character is unsafe too, such as \
-               `a//b.txt` or `./a.txt`. Two entries that use the same bytes of the archive are \
-               unsafe. A bad archive never throws an `IOError`. That error is for a failing disk.",
+        desc: "`$archive` is not a valid zip archive, or a file or folder in it is unsafe. An \
+               absolute path, a drive such as `C:` and a `..` folder are unsafe. So are a `.` \
+               folder, as in `./a.txt`, and two slashes in a row, as in `a//b.txt`. A path with \
+               more than 64 folders is unsafe, and so is a name with a control character. A \
+               symbolic link (a file that points to another file) is unsafe. Two files with the \
+               same name are unsafe. So are two files whose content is stored in the same place \
+               in the archive.",
     }],
 };
 

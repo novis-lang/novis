@@ -89,6 +89,11 @@ private handling in [user-report.md](../agent/user-report.md) § *A security ite
   one is open.
 - No hole waits for the user, and nobody asks a decision about its disclosure.
 
+**A fix that only a damaged file or a broken server shows has no `changes.json` entry.** The PDF, spreadsheet, MySQL
+status and certificate name fixes move no `.nvs` test, so `site --check changes` refuses a `fixed` entry for their
+features. None of them is a security hole: the PDF and spreadsheet readers run in the sandbox under the request's
+limits, and the other two change one connection's or one certificate's own result. Their commits and seeds are the record.
+
 **The input is the proof.** A finding is the smallest input that breaks the check, its cause, and the fix.
 
 **A check states what an attacker could use** (`rule:testing/a-fuzz-search-gates-nothing`). Every check has
@@ -236,11 +241,9 @@ others, the spreadsheet component's own and `spreadsheet_hostile.rs`, the rest o
 `socket.rs`, `smtp.rs`, `oauth.rs`, `redis.rs`, `zip.rs`, `outlook.rs`, `csv.rs`, `cldr.rs`, `time.rs` and Markdown. None is
 expected to be red.
 
-Owed to stage 8: `changes.json` entries for the PDF fixes and the MySQL fix, which `site --check changes` refused for
-`Reader::open`, `Connection::query` and `executeMany` because it sees no moved behaviour, and for the spreadsheet fixes, the page
-bound of `Reader::text` and `Core\Http\TlsInfo`, which were not tried; the newcomer review of the other entries and of the
-`about.md` of `Core\Jwt::verifyIssued` and `Core\Zip::entries`; the `Core\Db` and `Core\Ldap` pages `site --check stale`
-names; and the perf figures `bun nv proofs --owed` names.
+Owed to stage 8: the newcomer review of `website/src/data/changes.json`, after the last search, and the perf figures
+`bun nv proofs --owed` names. `site --check` of `stale`, `questions`, `changes` and `prose` is green, and `review` names
+that one file.
 
 The macOS nightly 51558259401 (`a stopped compile: 39844 bytes`) is red until b22e87896e, which fixes it, is pushed.
 
