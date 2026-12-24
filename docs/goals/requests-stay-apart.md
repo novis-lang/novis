@@ -122,8 +122,13 @@ leak that the comparison alone calls noise.
 **What a comparison leaves out is a list.** `Date`, the trace id, the session id and the request's own
 duration are replaced before the comparison. Each has a line that says why, and nothing else is left out.
 
-**The long search is an ignored test.** `NOVIS_APART_SEEDS` gives the number of seeds. `cargo test` runs
+**The long search is an ignored test.** `NOVIS_APART_SEEDS=<from>..<to>` names its seeds. `cargo test` runs
 the fixed ones, for at most 60 seconds in all.
+
+**A pinned thread is outside the bound of the blocking pool.** While a transaction or a walk keeps a thread, the
+pool may start one more, and a thread above the bound ends when the pin does. It spends one thread stack for each
+open transaction or walk, and `[db.<name>.pool] max` caps those. It buys request isolation and latency. A larger
+fixed bound only moves the point where the pool is full.
 
 **Lanes.** Stage 1 shares no file with stages 2 and 3, which share one test file and run in order.
 
@@ -196,7 +201,7 @@ row per site with its `path:line`. The session checks every `request` row itself
   background with 5,000 seeds on Windows and, with `bun nv linux-test`, on Linux.
 - [ ] Each failure is cut down to its shortest list of requests, grouped by cause, and fixed.
 - [ ] Each fixed cause gets one search for the same mistake, over the register's rows first.
-- [ ] `docs/rules/security/isolate-shares-nothing.md:1` names the test and the register.
+- [x] `docs/rules/security/isolate-shares-nothing.md:1` names the test and the register.
 - [ ] A fix that changes what a server does has its `website/src/data/changes.json` entry. The goal moves no other
   feature.
 
@@ -210,42 +215,56 @@ row per site with its `path:line`. The session checks every `request` row itself
 
 ### State
 
-Stages 1, 2 and 3 are done. Stage 4 has one fix and no search yet: `crates/nvs-host/src/worker.rs` counts the CPUs of
-the process, not of the pinned thread. No reply changed and no token leaked in any mix.
+Stages 1, 2 and 3 are done. Stage 4 has its search, `a_long_search_finds_no_changed_reply` in
+`crates/nvs-cli/tests/requests_apart.rs`, and the 5,000 seeds have not run. 168 seeds ran on Windows and 16 or 24 on
+Linux, before the fix of cause A. The failures had two causes. No failure was a changed reply or a leaked token.
 
-`thread_clean.rs` compares the host's thread-locals too, with `nvs_host::thread_state()`. It found a fault, now fixed: a
-task that ran a scheduler of its own was no running task afterwards, so its next wait blocked the thread. `OuterTask`
-in `crates/nvs-host/src/scheduler.rs` puts it back. Whether a shipped program nests schedulers was not searched.
+- **Cause A, fixed in `1f29e023cc`:** a request whose client left while it awaited a `spawn script` went on after the
+  `await` (seeds 139 and 155). `hand_over` in `crates/nvs-host/src/isolate.rs` stops it now.
+  `a_cancelled_request_changes_no_other_reply` was red before the fix and is green after it, on Windows.
+- **Cause B, open:** open SQLite transactions fill the blocking pool, and every other request that needs the pool
+  stops (seeds 1, 17 and 129, each with 2 CPUs). Each `LIMITED` mix has four or more such transactions, and 2 CPUs give
+  4 threads. That the pool is the cause is read in the code and fits the runs, but no run has shown the queue.
+  An 8-CPU server has 16 threads, and `[db.<name>.pool] max` is 16.
 
 The red nightly job `proofs / macos-aarch64` ran on `7d05d59a4c`, still `origin/main`. Its fix `7925f9ec9c` is not pushed.
 
-Green on Windows, by name: `thread_clean`, and the new tests of `worker.rs`, `blocking.rs` and
-`crates/nvs-codegen/src/pool.rs`. `a_request_pipelined_behind_a_contained_panic_gets_its_own_reply` was green before the
-scheduler's fix and did not run after it. Clippy is green.
+Clippy is green. The conformance case `isolate/a-task-stopped-while-it-awaits-a-script-runs-no-line-after-the-await`
+is green, and it was green without the fix too, so only the served test shows cause A.
 
-Not run: any of these on Linux, macOS and aarch64, and the other tests of `scheduler.rs`, `blocking.rs`, `worker.rs`
-and `crates/nvs-db/src/sqlite.rs`. Since stage 1: the shared-store tests of `cache.rs`, `session.rs`, `ratelimit.rs` and
-`mail/shared.rs`, and the tests of `log.rs`, `floor.rs`, `spool.rs`, `net.rs` and `process.rs`. Expected red: a test that
-counts the log records of a failed request, because there is one more. `bun nv site --check stale` names 14 stamps for
-stage 5.
+Not run: `thread_clean` and the pinned-worker tests on Linux, because two `bun nv linux-test` runs at once collided on
+the git lock of the WSL copy. Since the refactor of its mixes, `requests_apart.rs` ran only its cancelled test and the
+search. Also not run: the other tests of `isolate.rs`, `placed.rs`, `scheduler.rs`, `blocking.rs`, `worker.rs`,
+`crates/nvs-server/src/serve.rs` and `crates/nvs-db/src/sqlite.rs`. Since stage 1: the shared-store tests of `cache.rs`,
+`session.rs`, `ratelimit.rs` and `mail/shared.rs`, and the tests of `log.rs`, `floor.rs`, `spool.rs`, `net.rs` and
+`process.rs`. Expected red: a test that counts the log records of a failed request, because there is one more.
+`bun nv site --check stale` named 14 stamps for stage 5 before this session.
 
 ### Next
 
-- [ ] Stage 4: `crates/nvs-cli/tests/requests_apart.rs:1506`: the ignored test that reads `NOVIS_APART_SEEDS`, with
-  the disturbing kinds in its mixes too. `interleaved` draws a plain mix, `beside` (`:1714`) adds `LIMITED` or `THROWN`,
-  and the cancelled, reloaded, broken and pipelined mixes are written out in their tests (`:1738`, `:1793`, `:1835`,
-  `:1877`). Let the seed pick one of them. Leave out the checks that a fixed seed range draws every kind.
-  - Let the test take a first seed too, so parts of the search run side by side as separate processes. Each server pins
-    its one worker to the first CPU, so measure a short run first to see whether more parts are faster.
-  - Then run 5,000 seeds in the background on Windows, and on Linux with `bun nv linux-test`.
-- [ ] Stage 4: `crates/nvs-host/tests/thread_clean.rs:1`: run it on Linux with `bun nv linux-test`, with the tests of
-  `worker.rs` and `blocking.rs` named above.
-- [ ] Stage 4: `docs/rules/security/isolate-shares-nothing.md:1` names the test and the register.
+- [ ] Stage 4: `crates/nvs-host/src/blocking.rs:1035`: fix cause B as *Standing decisions* says.
+  - `Queue` (`:145`) gets the count of threads and of pinned jobs. `pin` adds one under the lock as it submits, and
+    `run_jobs` (`:363`) takes it off when that job returns, also after a panic.
+  - `submit_releasing` (`:249`) starts a thread below `bound + pinned`. A thread that ends a pin returns when there are
+    more threads than that.
+  - A test with `bound_this_core(1)`: one open pin, and a `run` beside it that ends.
+  - The texts that say a pin is one of the bound: the module doc, `pin`'s doc, `crates/nvs-db/src/sqlite.rs:49`,
+    `crates/nvs-db/src/conn.rs:1186`, `docs/rules/http-server/a-core-is-never-blocked-on-a-syscall.md:1` and
+    `docs/rules/core-classes/a-sqlite-transaction-holds-one-pool-thread.md:1`. The `changes.json` entry of
+    `6d40b8a77f` is the same fault on Linux, with its CVSS vector.
+- [ ] Stage 4: `crates/nvs-host/src/blocking.rs:808`: the same mistake as cause A, read in the code and not run. A task
+  cancelled while a blocking job runs gets its notice there, and `handed_off` drops it. Its comment says that the task
+  dies at its next safepoint, and cause A showed that program code runs on to its next wait. `Pinned::ask` (`:1007`) does
+  the same. `current_is_cancelled` in `crates/nvs-host/src/scheduler.rs` still says it after the job.
+- [ ] Stage 4: `crates/nvs-cli/tests/requests_apart.rs:1980`: run 5,000 seeds on Windows and on Linux. `.agent-tmp/apart.sh <exe> <log prefix> <from> <to> <parts>
+  <first cpu> <cpus per part>` runs parts side by side, each on its own CPUs, and works in WSL too. Delete it after the
+  search. Six parts of 2 CPUs took about 1 second for each seed of a part, as one part did. Two CPUs also show cause B.
+  `bun nv linux-test` builds the Linux test, one call at a time.
+- [ ] Stage 4: `crates/nvs-host/tests/thread_clean.rs:1`: run it on Linux with `bun nv linux-test`, then `--lib
+  pinned_worker`.
 
 ### Backlog
 
-- A worker with `blocking::bound` open SQLite transactions still stops each request that needs its pool, because each
-  open transaction keeps a thread (`crates/nvs-host/src/blocking.rs:107`). Read in the code, not run.
 - A connection that ends with an uncaught error under `nvs serve` writes no record. The floor in
   `crates/nvs-host/src/isolate.rs:1524` is for requests alone. `nvs run` prints the error itself
   (`crates/nvs-cli/src/peer.rs:184`), so a fix must not report it twice there.
