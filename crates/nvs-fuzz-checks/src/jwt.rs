@@ -1,4 +1,5 @@
 use std::collections::BTreeSet;
+use std::sync::LazyLock;
 
 use base64::Engine as _;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
@@ -17,6 +18,48 @@ const OTHER_KEY: &[u8] = &[8; 32];
 
 /// Both pairs that sign a token here.
 const PAIRS: [JwtPair; 2] = [JwtPair::P256, JwtPair::Ed25519];
+
+/// What a check reads of one of the [`PAIRS`].
+struct PairKeys {
+    /// The members of its public JWK, without the braces around them.
+    members: String,
+    /// The set of its public key alone, under its name.
+    named: JwtKeySet,
+    /// The same set with no name.
+    nameless: JwtKeySet,
+    /// Its public key, as a set stores it.
+    public: Vec<u8>,
+}
+
+/// The keys of [`PAIRS`], in that order, and the set of both under their names.
+/// They never change, so a search makes them once and not for each input.
+static KEYS: LazyLock<([PairKeys; 2], JwtKeySet)> = LazyLock::new(|| {
+    let read = |entries: &str| {
+        jwt_key_set(&format!(r#"{{"keys":[{entries}]}}"#), None).expect("the fixed keys are a set")
+    };
+    let named = |pair, members: &str| format!(r#"{{"kid":"{}",{members}}}"#, kid(pair));
+    let pairs = PAIRS.map(|pair| {
+        let members = pair.jwk().trim_matches(['{', '}']).to_owned();
+        let nameless = read(&format!("{{{members}}}"));
+        PairKeys {
+            named: read(&named(pair, &members)),
+            public: nameless.keys().remove(0).spki,
+            nameless,
+            members,
+        }
+    });
+    let both = [0, 1].map(|at| named(PAIRS[at], &pairs[at].members));
+    let both = read(&both.join(","));
+    (pairs, both)
+});
+
+/// `pair`'s row of [`KEYS`].
+fn keys(pair: JwtPair) -> &'static PairKeys {
+    match pair {
+        JwtPair::P256 => &KEYS.0[0],
+        JwtPair::Ed25519 => &KEYS.0[1],
+    }
+}
 
 /// A second the real clock is already past, so a token that expires at it is
 /// expired on every run.
@@ -74,7 +117,8 @@ pub fn jwt(data: &[u8]) {
             let set =
                 set_text(part()).and_then(|text| jwt_key_set(&text, Some(JwtRsaScheme::Pkcs1)));
             if let Some(set) = set {
-                issued(pair, change, header, payload, &set);
+                let token = pair.token(header, payload);
+                issued(pair, &token, change, header, payload, &set);
             }
         }
     }
@@ -103,11 +147,13 @@ fn unsigned(token: &[u8]) {
             "a token the shared key did not sign"
         );
     }
-    let both = set_of(&PAIRS.map(|pair| (pair, Some(kid(pair)))));
-    assert_eq!(jwt_issued(token, &both), None, "a token no pair signed");
+    assert_eq!(jwt_issued(token, &KEYS.1), None, "a token no pair signed");
     for pair in PAIRS {
-        let one = set_of(&[(pair, None)]);
-        assert_eq!(jwt_issued(token, &one), None, "a token no pair signed");
+        assert_eq!(
+            jwt_issued(token, &keys(pair).nameless),
+            None,
+            "a token no pair signed"
+        );
     }
 }
 
@@ -143,12 +189,13 @@ fn shared(change: &[u8], header: &[u8], payload: &[u8]) {
     // A public key is known to everyone, so a token signed with its bytes as a
     // shared key is a forgery.
     for pair in PAIRS {
-        let set = set_of(&[(pair, None)]);
-        let public = public(pair);
+        let PairKeys {
+            nameless, public, ..
+        } = keys(pair);
         for key in [KEY, public.as_slice()] {
             let forged = jwt_shared_token(header, payload, key);
             assert_eq!(
-                jwt_issued(&forged, &set),
+                jwt_issued(&forged, nameless),
                 None,
                 "a shared key's token under a public key"
             );
@@ -158,38 +205,44 @@ fn shared(change: &[u8], header: &[u8], payload: &[u8]) {
 
 /// A token signed by `pair`, read with every set of the fixed keys.
 fn paired(pair: JwtPair, change: &[u8], header: &[u8], payload: &[u8]) {
-    let name = kid(pair);
-    let both = set_of(&PAIRS.map(|pair| (pair, Some(kid(pair)))));
-    let named = set_of(&[(pair, Some(name))]);
-    let nameless = set_of(&[(pair, None)]);
-    for set in [&both, &named, &nameless] {
-        issued(pair, change, header, payload, set);
+    let token = pair.token(header, payload);
+    let own = keys(pair);
+    for set in [&KEYS.1, &own.named, &own.nameless] {
+        issued(pair, &token, change, header, payload, set);
     }
 
     let [first, second] = PAIRS;
     let other = if pair == first { second } else { first };
-    let token = pair.token(header, payload);
-    for name in [Some(name), None] {
-        let set = set_of(&[(other, name)]);
+    // The other pair's key under this pair's name.
+    let entry = format!(r#"{{"kid":"{}",{}}}"#, kid(pair), keys(other).members);
+    let renamed = jwt_key_set(&format!(r#"{{"keys":[{entry}]}}"#), None);
+    let renamed = renamed.expect("the fixed keys are a set");
+    for set in [&renamed, &keys(other).nameless] {
         assert_eq!(
-            jwt_issued(&token, &set),
+            jwt_issued(&token, set),
             None,
             "a token of a key the set does not have"
         );
     }
 }
 
-/// A token signed by `pair`, read with `set`.
-fn issued(pair: JwtPair, change: &[u8], header: &[u8], payload: &[u8], set: &JwtKeySet) {
-    let token = pair.token(header, payload);
-    for changed in changed(&token, change) {
+/// `token`, which `pair` signed over `header` and `payload`, read with `set`.
+fn issued(
+    pair: JwtPair,
+    token: &str,
+    change: &[u8],
+    header: &[u8],
+    payload: &[u8],
+    set: &JwtKeySet,
+) {
+    for changed in changed(token, change) {
         assert_eq!(
             jwt_issued(&changed, set),
             None,
             "a changed token: {changed}"
         );
     }
-    let Some(claims) = jwt_issued(&token, set) else {
+    let Some(claims) = jwt_issued(token, set) else {
         return;
     };
     assert_eq!(claims.as_bytes(), payload, "claims nobody signed");
@@ -199,13 +252,14 @@ fn issued(pair: JwtPair, change: &[u8], header: &[u8], payload: &[u8], set: &Jwt
     for name in JWT_REFUSED_HEADER {
         assert!(!header.contains_key(*name), "a header with `{name}`");
     }
+    let own = keys(pair);
     let keys = set.keys();
     let found = match header.get("kid").and_then(Value::as_str) {
         Some(kid) => keys.iter().find(|key| key.kid.as_deref() == Some(kid)),
         None => keys.first().filter(|_| keys.len() == 1),
     };
     let found = found.expect("an accepted token names one key of the set");
-    assert_eq!(found.spki, public(pair), "a key that did not sign this");
+    assert_eq!(found.spki, own.public, "a key that did not sign this");
     assert_eq!(found.alg, pair.alg(), "a key under another algorithm");
     assert_eq!(
         header.get("alg").and_then(Value::as_str),
@@ -348,36 +402,13 @@ fn changed(token: &str, change: &[u8]) -> Vec<String> {
 fn set_text(part: &[u8]) -> Option<String> {
     let text = std::str::from_utf8(part).ok()?;
     let text = text
-        .replace("@P256@", &members(JwtPair::P256))
-        .replace("@ED25519@", &members(JwtPair::Ed25519));
+        .replace("@P256@", &keys(JwtPair::P256).members)
+        .replace("@ED25519@", &keys(JwtPair::Ed25519).members);
     Some(if text.contains("@LONG@") {
         text.replacen("@LONG@", &" ".repeat(JWT_MAX_KEY_SET), 1)
     } else {
         text
     })
-}
-
-/// The set of these pairs' public keys, each under its name.
-fn set_of(keys: &[(JwtPair, Option<&str>)]) -> JwtKeySet {
-    let entries: Vec<String> = keys
-        .iter()
-        .map(|&(pair, kid)| {
-            let name = kid.map_or_else(String::new, |kid| format!(r#""kid":"{kid}","#));
-            format!("{{{name}{}}}", members(pair))
-        })
-        .collect();
-    let text = format!(r#"{{"keys":[{}]}}"#, entries.join(","));
-    jwt_key_set(&text, None).expect("the fixed keys are a set")
-}
-
-/// The members of `pair`'s public JWK, without the braces around them.
-fn members(pair: JwtPair) -> String {
-    pair.jwk().trim_matches(['{', '}']).to_owned()
-}
-
-/// `pair`'s public key, as a set stores it.
-fn public(pair: JwtPair) -> Vec<u8> {
-    set_of(&[(pair, None)]).keys().remove(0).spki
 }
 
 /// The name `pair`'s key has in a set.
