@@ -1,14 +1,15 @@
 use nvs_stdlib::fuzz::{EVENT_DATA_MAX, STREAM_LINE_MAX, StreamEvent, stream_events, stream_lines};
 
-/// The most bytes of a body that is also read in small pieces. A debug build
-/// takes too long to read a larger one byte by byte.
-const CUT_MAX: usize = 4 * 1024;
+/// The most bytes of a body that is also read in small pieces. Each read clears
+/// 64 KiB of the reader's buffer, so a longer body read byte by byte leaves a
+/// search only a few inputs per second.
+const CUT_MAX: usize = 1024;
 
 /// The two walks over a streamed reply, `events()` and `lines()`, must not
 /// panic on any body.
 ///
 /// Both give the same elements and the same end for any cut of the body. This
-/// is checked for bodies of at most 4 KiB.
+/// is checked for bodies of at most 1 KiB.
 pub fn event_stream(data: &[u8]) {
     let events = stream_events(data, usize::MAX);
     let lines = stream_lines(data, usize::MAX);
