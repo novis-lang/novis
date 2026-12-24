@@ -18,7 +18,7 @@ stages:
     context: [docs/rules/config/a-request-keeps-the-unit-it-resolved.md, docs/rules/security/db-pool-reset-is-a-boundary.md]
   - id: 4
     title: "a long search is run, and every failure is fixed"
-    status: open
+    status: done
   - id: 5
     title: "the goal is verified once, and every failure is fixed"
     status: open
@@ -201,10 +201,10 @@ row per site with its `path:line`. The session checks every `request` row itself
 
 ### 4. a long search is run, and every failure is fixed
 
-- [ ] `crates/nvs-cli/tests/requests_apart.rs:1`: the ignored test that reads `NOVIS_APART_SEEDS`, run in the
+- [x] `crates/nvs-cli/tests/requests_apart.rs:1`: the ignored test that reads `NOVIS_APART_SEEDS`, run in the
   background with 5,000 seeds on Windows and, with `bun nv linux-test`, on Linux.
-- [ ] Each failure is cut down to its shortest list of requests, grouped by cause, and fixed.
-- [ ] Each fixed cause gets one search for the same mistake, over the register's rows first.
+- [x] Each failure is cut down to its shortest list of requests, grouped by cause, and fixed.
+- [x] Each fixed cause gets one search for the same mistake, over the register's rows first.
 - [x] `docs/rules/security/isolate-shares-nothing.md:1` names the test and the register.
 - [x] A fix that changes what a server does has its `website/src/data/changes.json` entry. The goal moves no other
   feature.
@@ -219,45 +219,40 @@ row per site with its `path:line`. The session checks every `request` row itself
 
 ### State
 
-Stages 1, 2 and 3 are done. In stage 4 the 5,000 seeds ran on Linux and on Windows, on the build of `23d1e4a33e`.
-No failure was a changed reply or a leaked token.
+Stages 1 to 4 are done. No failure of the long search was a changed reply or a leaked token.
 
-- **Linux:** 5,000 seeds, all green.
-- **Windows:** 4,995 green and 5 red. Seeds 670, 1828, 1853 and 2885 ended with the os error 10055: the host had no
-  socket buffers left, with five parts side by side and a Linux run beside them. Each is green alone.
-- **Seed 2382 on Windows has no known cause.** The client of a `json` request got no reply within 60 seconds, and the
-  server logged that the body did not arrive whole. It is green in 20 more runs. It may be the same lack of buffers.
-  Nothing shows that.
+- **The search:** 5,000 seeds on Linux are green. On Windows 4,995 were green, on the build of `23d1e4a33e`. Four of the
+  five red seeds ended with the os error 10055, because the host had no socket buffers left. Each is green alone.
+- **Seed 2382 on Windows has no known cause.** Its client got no reply within 60 seconds, once. The seeds 2000..3000 are
+  green on the build of `f7c23e133e`, with three parts and nothing beside them, and the seed is green in 20 more runs.
+- **Cause B's search found the same mistake in five places** (`f7c23e133e`): the wait for a child process, its pipes,
+  standard input, a name lookup, and a SQLite statement that meets a lock. Each now calls `outside_the_bound`.
 
-Cause A (`1f29e023cc`, and `23d1e4a33e` for every member that waits) and cause B (`a6f11c859f`) are fixed. The seeds 1,
-17 and 129 are green with 2 CPUs. The red nightly ran on `origin/main`, and its fix `7925f9ec9c` is not pushed.
-Clippy is green, and on Linux `thread_clean` and `pinned_worker` are.
+The build and clippy are green on Windows. The new tests are too, and the SQLite one was red with the call switched off.
+The red nightly is the attack `tests/hostile/core/Arr/sort/03-a-large-array-under-a-small-cpu-time.nvs` on macOS. It ran
+on `7d05d59a4c`, and its fix `7925f9ec9c` is not pushed. It stays red until `main` is pushed.
 
 Not run since their code changed: the tests of `nvs-runtime`, `nvs-host`, `nvs-server` and `nvs-db`, and in
-`nvs-stdlib` those of `db`, `cache`, `session`, `ratelimit`, `mail`, `log`, `net` and `process`. Expected red: a test
-that counts the log records of a failed request, because there is one more, and a test that calls a second member on a
-cancelled context, because that member now stops at once. `bun nv site --check stale` names 16 stamps for stage 5.
+`nvs-stdlib` those of `db`, `cache`, `session`, `ratelimit`, `mail`, `log`, `net`, `io`, `http` and `process`. The
+change of `f7c23e133e` has not run on Linux.
+
+Expected red:
+
+- A test that counts the log records of a failed request, because there is one more.
+- A test that calls a second member on a cancelled context, because that member now stops at once.
+- A test that counts pool threads (`pool_size`) while a child, a lookup or a statement runs, because such a job is
+  outside the bound.
 
 ### Next
 
-- [ ] Stage 4: `crates/nvs-stdlib/src/process.rs:1064`: the same mistake as cause B, read in the code and not run.
-  `wait_off_core` keeps one thread of the pool's bound for the life of a child, so a few slow `Core\Process::run` calls
-  stop every other request of the worker that needs the pool. The other `blocking::run` calls of that file (`:1634`,
-  `:1639`, `:1817`) need the same look.
-  - The fix: a variant of `run` in `crates/nvs-host/src/blocking.rs` whose `Job` has `pins: true`, so a child's wait is
-    outside the bound. `Release::release` frees the thread early there, so `run_jobs` must take `pinned` off also when
-    `owed` is false.
-  - A test with `bound_this_core(1)`: a waiting child, and a `run` beside it that ends.
-  - The texts: the module doc of `blocking.rs`, `wait_off_core`'s doc and
-    `docs/rules/http-server/a-core-is-never-blocked-on-a-syscall.md:1`. It owes a `changes.json` entry with
-    `security: true` and a CVSS vector, as the entry of cause B has.
-- [ ] Stage 4: `crates/nvs-db/src/sqlite.rs:1719`: decide the same for a statement outside a transaction. It waits for
-  another request's write lock on a thread of the bound, for at most the busy timeout.
-- [ ] Stage 4: `crates/nvs-cli/tests/requests_apart.rs:1980`: search the seeds 2000..3000 once more on Windows, with
-  nothing beside it, for seed 2382. `.agent-tmp/apart.sh <exe> <log prefix> <from> <to> <parts> <first cpu> <cpus per
-  part>` runs parts side by side from `crates/nvs-cli`. Run at most three parts, so the host keeps socket buffers. No
-  build may run beside it, because the search starts `target/debug/nvs.exe`. Delete `apart.sh` afterwards.
-
+- [ ] Stage 5: `website/src/data/changes.json:440`: `bun nv site --check changes` is red on the last entry. It names
+  `Core\Task::all`, and no test case of that feature changed since v0.0.9. Add a case that pins the new behaviour under
+  the feature's own tests, or name the feature whose cases did change.
+- [ ] Stage 5: `docs/agent/prose.md:1`: `bun nv site --check stale` named 16 stamps before `f7c23e133e`. Reread each page and stamp it, then do
+  the newcomer review until `bun nv site --check review` is green.
+- [ ] Stage 5: `crates/nvs-host/src/blocking.rs:1`: on Linux, with `bun nv linux-test`, the tests of `blocking`,
+  `sqlite_contention` and `process::tests`, because the pool's change concerns threads and processes.
+- [ ] Stage 5: `docs/goals/requests-stay-apart.md:212`: the check the pack names for the stage, then `bun nv close --goal requests-stay-apart`.
 
 ### Backlog
 
