@@ -36,8 +36,9 @@ A `queryEach` inside the transaction still takes a second thread for its walk.
 
 **Memory:** nothing beyond the job itself: one boxed closure and its owned parameters per transaction
 in flight, O(in-flight). It does less work than one handoff per statement
-(`rule:programs/less-work-is-taken`). A pinned transaction holds one pool thread of the core's bound
-for as long as it is open, which ends with its request: O(in-flight) too.
+(`rule:programs/less-work-is-taken`). A pinned transaction holds one pool thread above the core's bound
+for as long as it is open, which ends with its request: O(in-flight) too
+(`rule:http-server/a-core-is-never-blocked-on-a-syscall`).
 
 **Declined:**
 - **A larger pool bound.** It moves the point where writers fill the pool. It does not remove it.

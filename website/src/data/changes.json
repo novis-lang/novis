@@ -410,7 +410,7 @@
       "features": [
         "Core\\Db\\Connection::runTransaction"
       ],
-      "text": "On Linux, two open SQLite transactions no longer stop the other requests on the same worker of `nvs serve`. Before, a request that used a file or a database then waited until one of the transactions ended."
+      "text": "Open SQLite transactions and open `queryEach` calls no longer stop the other requests on the same worker of `nvs serve`. Before, a request that used a file or a database waited until one of them ended. On Linux, two were enough. On other systems, it took two for each CPU."
     },
     {
       "kind": "fixed",

@@ -1182,7 +1182,7 @@ pub struct SqliteConn {
     /// (`rule:core-classes/a-sqlite-transaction-holds-one-pool-thread`).
     ///
     /// Every statement and the end of the transaction run on it, so the writer that holds the
-    /// file's lock never waits for a pool thread. **What it spends**: one pool thread of
+    /// file's lock never waits for a pool thread. **What it spends**: one pool thread above
     /// [`nvs_host::blocking::bound`] per transaction open on a core, for as long as it is open.
     /// That is O(in-flight): the transaction ends with its request at the latest.
     pub(crate) holding: std::cell::RefCell<Option<crate::sqlite::Holder>>,

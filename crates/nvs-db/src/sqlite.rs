@@ -46,8 +46,8 @@
 //! stepping it, and answers one owned row per [`SqliteConn::stream_next_row`].
 //! Constant memory, on the one backend whose cursor cannot be parked in a field.
 //!
-//! What that costs is a thread of [`nvs_host::blocking::bound`]'s pool per open
-//! walk — `pin`'s own docs own what an exhausted pool does with the next one —
+//! What that costs is one thread above [`nvs_host::blocking::bound`] per open
+//! walk — `pin`'s own docs own what a full pool does with the next one —
 //! and it is released when the last row is read, when the walk is ended, or when
 //! the task holding the connection dies. The lock on the connection is held for
 //! the same span, which is why filing a deadline mid-walk goes through the
