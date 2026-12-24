@@ -222,20 +222,21 @@ once they all end.
 
 ### State
 
-Stages 1 and 2 are done. In stage 3 the targets `zip_read`, `csv`, `html` and `texts` are written and every seed passes,
-but three items stay open for the bugs in `### Next`. **No search of these four has run**, the fuzz workspace was not
-built with them, and `bun test tools/nv/test/fuzz-targets.test.ts` was not run.
+Stages 1 and 2 are done. In stage 3 the four known bugs of `html`, `csv` and `texts` are fixed, each with a test and a
+seed. Every seed passes and clippy is clean. **No search of the stage's five targets has run**, because the first build
+in WSL did not end in the session. So its three items stay open. The PDF component builds the changed tree builder
+(`rule:core-classes/html-parsing`), and it was not built or tested. The new speed of the `jwt` check is not measured.
 
-Stage 3 fixed one hole: a `.msg` file could name one stream many times, and each time was a copy. `Core\Zip` now
-refuses entries that overlap and a name with a drive. The other tests of `zip.rs` and `outlook.rs` did not run after
-these changes. No test is expected to be red.
+The other tests of `zip.rs`, `outlook.rs`, `html.rs`, `csv.rs`, `cldr.rs`, `time.rs` and of Markdown did not run after
+the stage's changes. No test is expected to be red. `bun nv site --check stale` is red for ten members. Their `about.md`
+were reread and are still true, and their help cards were not.
 
 Owed to stage 5: two searches of 30 minutes per target. Owed to stage 8: the newcomer review of the `changes.json`
 entries and of the `about.md` of `Core\Jwt::verifyIssued` and `Core\Zip::entries`, and perhaps new perf figures for the
 members in `jwt.rs`, `jwe.rs`, `passkey.rs`, `webpush.rs`, `zip.rs`, `csv.rs` and `outlook.rs`.
 
 The macOS nightly 51558259401 is red in `every_reload_kind_grows_nothing`. It was built from 7d05d59a4c, which is older
-than the fix b22e87896e. The nightly stays red until the next push.
+than the fix b22e87896e, and that fix is not pushed. The nightly stays red until the next push.
 
 The survey did not read these, so the stage that is nearest does: the TLS and ACME code of `nvs-host`,
 `crates/nvs-server/src/otlp.rs`, `crates/nvs-server/src/secure.rs`, the storage of sessions and queues, and
@@ -243,25 +244,15 @@ The survey did not read these, so the stage that is nearest does: the TLS and AC
 
 ### Next
 
-Each bug below was found by reading or by a run of an older binary, and the check of its target fails on it. Each
-input becomes a seed with its fix.
-
-- [ ] Stage 3: `crates/nvs-stdlib/src/html.rs:2609`: sanitizing `<p><b><i></p>`, 509 times `<div>` and `x` again
-  changes the output (reproduced). The likely cause is `reconstruct_active_formatting_elements`
-  (`vendor/html5ever/src/tree_builder/mod.rs:1053`), which opens elements past the cap of 512. `settled_with` sees no
-  move and stops after one pass.
-- [ ] Stage 3: `crates/nvs-stdlib/src/html.rs:2598` says that an answer is no larger than its document. 4,023 bytes gave
-  6,024,030, because each block opens a formatting element again with its attributes. Decide whether growth with the
-  square of the input is a hole (`rule:core-classes/html-sanitize`), and bound it if so. The check has the bound
-  `8n² + 16n` until then.
-- [ ] Stage 3: `crates/nvs-stdlib/src/csv.rs:811`: `RowReader::feed` drops a byte order mark, and `csv-core` drops a second
-  one if its first input has it whole. So the rows depend on the cut. The input is `30 04 EF BB BF EF BB BF 61 0A`.
-- [ ] Stage 3: `crates/nvs-stdlib/src/cldr.rs:763`: a quoted literal that is not ASCII is read one byte at a time, so `'é'`
-  becomes `Ã©`. The input of `texts` is `31 C3 A9`.
-- [ ] Stage 3: search `zip_read`, `csv`, `html`, `texts` and `mail_parse` (`fuzz/Cargo.toml:34`) for 60 seconds each, and run
-  `bun test tools/nv/test/fuzz-targets.test.ts`.
-- [ ] `crates/nvs-fuzz-checks/src/jwt.rs:1`: find why a run is slow (10,000 inputs a minute), and make the key sets
-  of the fixed pairs once, before its search of 30 minutes.
+- [ ] Stage 3: search `html`, `csv`, `texts`, `zip_read` and `mail_parse` (`fuzz/Cargo.toml:34`) for 60 seconds each, in
+  the background from the start of the session, because the first build is slow. A failure of `html` near the cap of
+  512 is most likely in `needs_room` (`vendor/html5ever/src/tree_builder/mod.rs:754`). Tick stage 3 once they are clean.
+- [ ] Stage 3: `crates/nvs-stdlib/src/html.rs:696`: reread the ten help cards with `target/debug/nvs agent show
+  '<member>'`, then `bun nv site --stamp <key>...` for each key that `bun nv site --check stale` lists.
+- [ ] `crates/nvs-fuzz-checks/src/jwt.rs:1`: measure a run of 60 seconds against the 10,000 inputs a minute from before. If it
+  is still slow, `JwtPair::private` (`crates/nvs-stdlib/src/fuzz/jwt.rs:52`) reads its key on every call.
+- [ ] Stage 4: `crates/nvs-stdlib/src/fuzz.rs:1`: write the doors and the shared lists of its items first, then one
+  writing subagent per parser.
 - [ ] The searches of the seven targets (`fuzz/Cargo.toml:34`): `bun nv fuzz <target> --seconds 1800 --keep-going`,
   one at a time, in the background while the next stage is written.
 
