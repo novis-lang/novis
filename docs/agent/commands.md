@@ -691,7 +691,7 @@ bun nv close --goal <slug>                            # the goal-end check, abou
 
 bun nv valgrind --nvs <binary> [<file>...]            # every examples/ program under memcheck, on Linux: CI's nightly `valgrind` job
 bun nv linux-test --test <name> [<filter>]            # one filtered cargo test on a Linux build, inside WSL
-bun nv fuzz <target> --runs <n> | --seconds <n>       # one fuzz target on a Linux build, inside WSL
+bun nv fuzz <target>... --runs <n> | --seconds <n>    # fuzz targets on a Linux build, inside WSL
 bun nv services --up [--goal <slug>]                  # Docker preflight, then the goal's services up and healthy
 bun nv suite <tree>... [--case <path>]... [--min-passing <n>] [--full]   # judge one case tree, with a pass floor
 bun nv benches [--owed]                               # the bench turn by hand
@@ -801,7 +801,8 @@ fork mode on half the cores (fewer when memory is short). `--runs` counts inputs
 corpus and a crash's input stay on the distro's disk, under `/var/tmp/nvs-target-wsl-fuzz`,
 `/var/tmp/nvs-fuzz-corpus/<target>` and `/var/tmp/nvs-fuzz-artifacts/<target>`, because each sync
 cleans the copy. With `--keep-going` last, the search goes on after a crash and lists every input it
-saved at its end. `tools/nv/cmd/fuzz.ts`'s header is the rest.
+saved at its end. Several targets in one call run one after another after one sync, and go on after a
+crash. `tools/nv/cmd/fuzz.ts`'s header is the rest.
 
 **`bun nv fuzz --all` searches every target but the hand-run ones, for 120 seconds each.** `--seconds
 <n>` gives each target `<n>` seconds instead, and one target's build and run may take four hours. `--part

@@ -6,6 +6,7 @@
 //     bun nv fuzz markdown --runs 1000000        # a million inputs, then stop
 //     bun nv fuzz markdown_from_html --seconds 300
 //     bun nv fuzz programs --seconds 3600 --keep-going   # one target, and go on after a crash
+//     bun nv fuzz csv texts --seconds 60         # one after another, and go on after a crash
 //     bun nv fuzz --all                          # every target, and go on after a crash
 //     bun nv fuzz --all --seconds 600            # the same, with ten minutes for each target
 //     bun nv fuzz --all --seconds 600 --part 1/3 # the first of three runs that cover every target
@@ -57,7 +58,7 @@ import { wslArgv } from "../lib/wsl.ts";
 export const summary =
   "searches one fuzz target for failing inputs in WSL, or every target: nv fuzz <target> --runs <n> | --seconds <n> [--keep-going], or nv fuzz --all [--seconds <n>] [--part <k>/<n>]";
 
-const USAGE = "usage: bun nv fuzz <target> (--runs <n> | --seconds <n>) [--keep-going] | bun nv fuzz --all [--seconds <n>] [--part <k>/<n>]";
+const USAGE = "usage: bun nv fuzz <target>... (--runs <n> | --seconds <n>) [--keep-going] | bun nv fuzz --all [--seconds <n>] [--part <k>/<n>]";
 
 /** The tree copy `linux-test` syncs, named by its target directory. */
 const WSL_TARGET = "/var/tmp/nvs-target-wsl";
@@ -157,17 +158,28 @@ export interface OneRun {
   keepGoing: boolean;
 }
 
+/** Several targets, one after another, and libFuzzer's bound on the run of each. */
+export interface SomeRun {
+  targets: string[];
+  limit: string;
+}
+
 /** What a command line asks for, or why it is not one this command takes. */
-export function parsed(args: string[]): OneRun | AllRun | string {
+export function parsed(args: string[]): OneRun | SomeRun | AllRun | string {
   if (args[0] === "--all") return parsedAll(args);
   if (args.includes("--all")) return "--all comes first and takes no target";
   const keepGoing = args.at(-1) === "--keep-going";
-  const [target, flag, value, ...rest] = keepGoing ? args.slice(0, -1) : args;
-  if (target === undefined || !/^[a-z_]+$/.test(target)) return "name one target, as `fuzz/Cargo.toml` names it";
+  const given = keepGoing ? args.slice(0, -1) : args;
+  const end = given.findIndex((arg) => arg.startsWith("-"));
+  const targets = end < 0 ? given : given.slice(0, end);
+  const [target] = targets;
+  if (target === undefined || !targets.every((name) => /^[a-z_]+$/.test(name))) return "name each target as `fuzz/Cargo.toml` names it";
+  if (new Set(targets).size !== targets.length) return "a target is given twice";
+  const [flag, value, ...rest] = given.slice(targets.length);
   if (rest.length > 0 || value === undefined || !/^[1-9][0-9]*$/.test(value)) return "give --runs <n> or --seconds <n>";
-  if (flag === "--runs") return { target, limit: `-runs=${value}`, keepGoing };
-  if (flag === "--seconds") return { target, limit: `-max_total_time=${value}`, keepGoing };
-  return "give --runs <n> or --seconds <n>";
+  if (flag !== "--runs" && flag !== "--seconds") return "give --runs <n> or --seconds <n>";
+  const limit = flag === "--runs" ? `-runs=${value}` : `-max_total_time=${value}`;
+  return targets.length === 1 ? { target, limit, keepGoing } : { targets, limit };
 }
 
 /** The targets `--all` fuzzes: each of the file names in `fuzz/fuzz_targets/`, sorted, but `BY_HAND`'s. */
@@ -261,8 +273,10 @@ export async function run(args: string[]): Promise<number> {
     console.error(`${USAGE}\nnv fuzz: error: ${asked}`);
     return 2;
   }
-  if ("target" in asked && !existsSync(join(ROOT, "fuzz", "fuzz_targets", `${asked.target}.rs`))) {
-    console.error(`nv fuzz: error: fuzz/fuzz_targets/${asked.target}.rs does not exist`);
+  const named = "target" in asked ? [asked.target] : "targets" in asked ? asked.targets : [];
+  const missing = named.find((target) => !existsSync(join(ROOT, "fuzz", "fuzz_targets", `${target}.rs`)));
+  if (missing !== undefined) {
+    console.error(`nv fuzz: error: fuzz/fuzz_targets/${missing}.rs does not exist`);
     return 2;
   }
   if (process.platform !== "win32") {
@@ -284,6 +298,7 @@ export async function run(args: string[]): Promise<number> {
     }
     return runOn(mirror, targets, `-max_total_time=${asked.seconds}`);
   }
+  if ("targets" in asked) return runOn(mirror, asked.targets, asked.limit);
   if (asked.keepGoing) return runOn(mirror, [asked.target], asked.limit);
   // `wsl.exe` hides the distro's CPU from the hang watch, and libFuzzer prints only at each new
   // coverage point, so the watch is off and the timeout bounds the run.

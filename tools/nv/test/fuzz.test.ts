@@ -11,6 +11,15 @@ describe("bun nv fuzz", () => {
     expect(parsed(["programs", "--runs", "5", "--keep-going"])).toEqual({ target: "programs", limit: "-runs=5", keepGoing: true });
   });
 
+  test("several targets take one limit, and none is named twice", () => {
+    const both = { targets: ["csv", "texts"], limit: "-max_total_time=60" };
+    expect(parsed(["csv", "texts", "--seconds", "60"])).toEqual(both);
+    expect(parsed(["csv", "texts", "--seconds", "60", "--keep-going"])).toEqual(both);
+    for (const args of [["csv", "texts"], ["csv", "csv", "--runs", "5"], ["csv", "../x", "--runs", "5"], ["csv", "--runs", "5", "texts"]]) {
+      expect(typeof parsed(args)).toBe("string");
+    }
+  });
+
   test("a run with no limit, a bad number or a stray word is refused", () => {
     for (const args of [["markdown"], ["markdown", "--runs"], ["markdown", "--runs", "0"], ["markdown", "--runs", "x"],
       ["markdown", "--runs", "5", "more"], ["markdown", "--for", "5"], ["markdown", "--keep-going"], ["markdown", "--keep-going", "--runs", "5"],
