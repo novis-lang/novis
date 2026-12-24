@@ -1256,6 +1256,11 @@ jobs:
         run: bun install --frozen-lockfile
       - name: Lint tables match the workspace
         run: bun nv lints --check
+      # Every thread-local and every changeable static of the shipped crates has a row in
+      # `data/shared-state.json` that says how long it lives and what resets it
+      # (`rule:concurrency/cross-request-state-is-explicit`).
+      - name: Shared state is in its register
+        run: bun nv shared-state --check
       - name: clippy
         run: cargo clippy --workspace --all-targets -- -D warnings
       # Every `[`Foo::bar`]` in a doc comment resolves. This crate set states its

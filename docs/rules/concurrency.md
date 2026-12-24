@@ -622,6 +622,18 @@ read and nothing decides on. Both are capped and neither grows with the requests
 store's bytes stay off every request's reading by the balance
 [`concurrency/a-cross-request-stores-bytes-are-its-own-balance`](concurrency.md#concurrency-a-cross-request-stores-bytes-are-its-own-balance) describes.
 
+**Every value of the implementation that can outlive a request is in one register.** Many requests
+share one thread, so a value left on the thread or in the process can change the next reply.
+`data/shared-state.json` has one row for each `thread_local!` value and each changeable `static` of
+the shipped crates: what it has, how long it lives and what resets it. A new one owes a row, and a row
+with the life `request` names its reset. That reset runs on a normal end, a thrown error, a limit, a
+cancel and a panic, so it is a guard's `Drop` or the end of the request itself. A value that is set
+while a task waits is saved and put back around the wait.
+`bun nv shared-state --check` holds the register to the sources, and `tools/nv/cmd/shared-state.ts`
+says what counts as a site.
+
+Declined: a comment at each site in place of the register, because no check can read it as data.
+
 <sub>See also [`security/no-cross-request-state`](security.md#security-no-cross-request-state), [`security/closed-doors`](security.md#security-closed-doors), [`core-api/two-cache-tiers`](core-api.md#core-api-two-cache-tiers), [`statements/storage-that-outlives-a-call`](statements.md#statements-storage-that-outlives-a-call).</sub>
 
 <a id="concurrency-the-memory-tier-is-one-store-per-process"></a>

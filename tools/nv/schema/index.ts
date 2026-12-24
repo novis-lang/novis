@@ -11,6 +11,7 @@ import { gap } from "./gap.ts";
 import { helpBacklog, introBacklog, proofPolicy, proofSkip, released, reviewBaseline, reviewed } from "./proofs.ts";
 import { referenceChapter } from "./reference.ts";
 import { rule } from "./rule.ts";
+import { sharedState } from "./shared-state.ts";
 import { topic } from "./topic.ts";
 
 export const RECORDS: RecordType<any>[] = [
@@ -25,4 +26,5 @@ export const RECORDS: RecordType<any>[] = [
   released,
   reviewed,
   reviewBaseline,
+  sharedState,
 ];

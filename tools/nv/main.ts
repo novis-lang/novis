@@ -80,6 +80,7 @@ const COMMANDS: Record<string, () => Promise<Command>> = {
   "serve-mem": () => import("./cmd/serve-mem.ts"),
   "work-matrix": () => import("./cmd/work-matrix.ts"),
   selftest: () => import("./cmd/selftest.ts"),
+  "shared-state": () => import("./cmd/shared-state.ts"),
   side: () => import("./cmd/side.ts"),
   site: () => import("./cmd/site.ts"),
   services: () => import("./cmd/services.ts"),

@@ -633,7 +633,7 @@ mod platform {
     pub(super) const HINT: &[u8] = b"To find a source line, subtract the load address and run: llvm-symbolizer --obj nvs.exe <result>";
 
     /// The filter that was there before, or zero.
-    static PREVIOUS: AtomicUsize = AtomicUsize::new(0);
+    static PREVIOUS_FILTER: AtomicUsize = AtomicUsize::new(0);
 
     pub(super) fn load_address() -> usize {
         #[expect(
@@ -657,7 +657,7 @@ mod platform {
                 on_exception as unsafe extern "system" fn(*const EXCEPTION_POINTERS) -> i32,
             ))
         };
-        PREVIOUS.store(
+        PREVIOUS_FILTER.store(
             previous.map_or(0, |filter| filter as usize),
             Ordering::Release,
         );
@@ -686,7 +686,7 @@ mod platform {
                     report(name, what, address, record.ExceptionAddress as usize);
                 }
             }
-            let previous = PREVIOUS.load(Ordering::Acquire);
+            let previous = PREVIOUS_FILTER.load(Ordering::Acquire);
             if previous == 0 {
                 return EXCEPTION_CONTINUE_SEARCH;
             }

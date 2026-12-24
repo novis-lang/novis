@@ -1,0 +1,1806 @@
+{
+  "rows": [
+    {
+      "file": "crates/nvs-cli/src/agent.rs",
+      "name": "REPORT",
+      "has": "The diagnostics report of one `nvs agent hook` check in a one-shot CLI command; no server or running program reaches it.",
+      "life": "core",
+      "reset": "`hook` takes it (crates/nvs-cli/src/agent.rs and 2825)."
+    },
+    {
+      "file": "crates/nvs-cli/src/bundle.rs",
+      "name": "EMBEDDED",
+      "has": "The application files bundled into this executable, set at start.",
+      "life": "process"
+    },
+    {
+      "file": "crates/nvs-cli/src/cache.rs",
+      "name": "PLACE_PER_FILE",
+      "has": "Process-wide switch from `NOVIS_PLACE_PER_FILE` to place every compiled unit per source file.",
+      "life": "process"
+    },
+    {
+      "file": "crates/nvs-cli/src/cache.rs",
+      "name": "REPORTED",
+      "has": "Latch so the refused `file_cache_dir` warning prints once per process.",
+      "life": "process"
+    },
+    {
+      "file": "crates/nvs-cli/src/cache/per_file.rs",
+      "name": "GENERATIONS",
+      "has": "Sequence number that gives each new code placement a distinct generation.",
+      "life": "process"
+    },
+    {
+      "file": "crates/nvs-cli/src/cache/per_file.rs",
+      "name": "MAPPINGS",
+      "has": "Count of per-file code mappings the process holds.",
+      "life": "process",
+      "reset": "Decremented when a mapping is dropped (crates/nvs-cli/src/cache/per_file.rs)."
+    },
+    {
+      "file": "crates/nvs-cli/src/check.rs",
+      "name": "FOUND",
+      "has": "What the last `nvs check` front end found, such as edits; a CLI command only.",
+      "life": "core",
+      "reset": "`take` empties it (crates/nvs-cli/src/check.rs)."
+    },
+    {
+      "file": "crates/nvs-cli/src/config.rs",
+      "name": "IN_DEVELOPMENT",
+      "has": "Switch set under `nvs dap` so every served application starts in development mode.",
+      "life": "process"
+    },
+    {
+      "file": "crates/nvs-cli/src/config.rs",
+      "name": "TREES_READ",
+      "has": "Debug-build count of configuration trees read.",
+      "life": "process"
+    },
+    {
+      "file": "crates/nvs-cli/src/dap/stdio.rs",
+      "name": "NULL",
+      "has": "A cached open handle to the null device for the debug adapter.",
+      "life": "process"
+    },
+    {
+      "file": "crates/nvs-cli/src/debug/secure.rs",
+      "name": "PRESENTED",
+      "has": "Public key from one remote debug connection's refused TLS handshake, on that connection's thread.",
+      "life": "request",
+      "reset": "`presented` (crates/nvs-cli/src/debug/secure.rs) takes it when `remote_handshake` sees the failed handshake (crates/nvs-cli/src/debug/listen.rs)."
+    },
+    {
+      "file": "crates/nvs-cli/src/dispatch.rs",
+      "name": "MACHINE",
+      "has": "The Windows service state machine the control handler reports through.",
+      "life": "process"
+    },
+    {
+      "file": "crates/nvs-cli/src/dispatch.rs",
+      "name": "NAME",
+      "has": "The Windows service name, used for the event log.",
+      "life": "process"
+    },
+    {
+      "file": "crates/nvs-cli/src/dispatch.rs",
+      "name": "OUTCOME",
+      "has": "The exit code of the server run under the Windows service manager.",
+      "life": "process",
+      "reset": "Taken at crates/nvs-cli/src/dispatch.rs."
+    },
+    {
+      "file": "crates/nvs-cli/src/dispatch.rs",
+      "name": "RUN",
+      "has": "The server closure parked until the Windows service entry point takes it.",
+      "life": "process",
+      "reset": "Taken by `service_main` (crates/nvs-cli/src/dispatch.rs)."
+    },
+    {
+      "file": "crates/nvs-cli/src/elevate.rs",
+      "name": "OPTIONS",
+      "has": "This process's elevation command-line options.",
+      "life": "process"
+    },
+    {
+      "file": "crates/nvs-cli/src/extensions.rs",
+      "name": "BUILT_IN",
+      "has": "The compiled built-in components, or the engine or compile error, kept from the first call.",
+      "life": "process"
+    },
+    {
+      "file": "crates/nvs-cli/src/extensions.rs",
+      "name": "BUILT_IN_MANIFESTS",
+      "has": "Manifests of the built-in components, read from the binary.",
+      "life": "process"
+    },
+    {
+      "file": "crates/nvs-cli/src/extensions.rs",
+      "name": "HOST",
+      "has": "The process's one WebAssembly engine host.",
+      "life": "process"
+    },
+    {
+      "file": "crates/nvs-cli/src/extensions.rs",
+      "name": "LIVE",
+      "has": "The extension set loaded by the serving configuration; a program names a class in it.",
+      "life": "process",
+      "reset": "`install` replaces it whole on boot and reload (crates/nvs-cli/src/extensions.rs)."
+    },
+    {
+      "file": "crates/nvs-cli/src/extensions.rs",
+      "name": "LOADER",
+      "has": "The process's one extension loader.",
+      "life": "process"
+    },
+    {
+      "file": "crates/nvs-cli/src/extensions.rs",
+      "name": "SLOTS",
+      "has": "Size of the WebAssembly instance pool, taken from server configuration before the host is made.",
+      "life": "process"
+    },
+    {
+      "file": "crates/nvs-cli/src/in_place.rs",
+      "name": "FORMS_OFF",
+      "has": "Command-line or environment switch that turns the cheaper code forms off.",
+      "life": "process"
+    },
+    {
+      "file": "crates/nvs-cli/src/in_place.rs",
+      "name": "OFF",
+      "has": "Command-line or environment switch that turns in-place changes off.",
+      "life": "process"
+    },
+    {
+      "file": "crates/nvs-cli/src/main.rs",
+      "name": "FIRST_ERROR",
+      "has": "Location and message of the first error of the compile on this thread, possibly one a request started.",
+      "life": "request",
+      "reset": "`take_first_error` clears it before the compile (crates/nvs-cli/src/script.rs) and takes it after (script.rs)."
+    },
+    {
+      "file": "crates/nvs-cli/src/package/git.rs",
+      "name": "NEXT",
+      "has": "Sequence number for unique temporary names in package git fetches.",
+      "life": "process"
+    },
+    {
+      "file": "crates/nvs-cli/src/phases.rs",
+      "name": "TOTALS",
+      "has": "Debug-build allocation and file-work counters per compile phase, printed by `--count`.",
+      "life": "core"
+    },
+    {
+      "file": "crates/nvs-cli/src/reload.rs",
+      "name": "NUDGE",
+      "has": "Flag and condition variable that wake the configuration check early.",
+      "life": "process",
+      "reset": "`rest` takes the flag (crates/nvs-cli/src/reload.rs)."
+    },
+    {
+      "file": "crates/nvs-cli/src/reload.rs",
+      "name": "PROCESS",
+      "has": "The process's reload handle, set once.",
+      "life": "process"
+    },
+    {
+      "file": "crates/nvs-cli/src/reload.rs",
+      "name": "REFUSED_AT",
+      "has": "Source location of the last configuration refusal a reload rendered on this thread.",
+      "life": "core",
+      "reset": "`reload_now` clears it before and takes it after `reread` (crates/nvs-cli/src/reload.rs and 617)."
+    },
+    {
+      "file": "crates/nvs-cli/src/reload_endpoint.rs",
+      "name": "NEXT",
+      "has": "Sequence number for block dump file names, in builds with the `blocks` feature.",
+      "life": "process"
+    },
+    {
+      "file": "crates/nvs-cli/src/reload_endpoint.rs",
+      "name": "PROBES",
+      "has": "Switch from `nvs serve --probe` to answer probe lines on the reload endpoint.",
+      "life": "process"
+    },
+    {
+      "file": "crates/nvs-cli/src/script.rs",
+      "name": "AFTER",
+      "has": "A lock that runs post-reload store writes one at a time; it has no data.",
+      "life": "process"
+    },
+    {
+      "file": "crates/nvs-cli/src/script.rs",
+      "name": "COMPILES_IN_FLIGHT",
+      "has": "Count of compiles running now.",
+      "life": "process",
+      "reset": "`ReturnFreed`'s Drop decrements it (crates/nvs-cli/src/script.rs)."
+    },
+    {
+      "file": "crates/nvs-cli/src/script.rs",
+      "name": "IDLE_PASSES",
+      "has": "Count of idle memory-freeing passes, read by probes.",
+      "life": "process"
+    },
+    {
+      "file": "crates/nvs-cli/src/service.rs",
+      "name": "PROCESS",
+      "has": "The service manager notifier, set once at boot.",
+      "life": "process"
+    },
+    {
+      "file": "crates/nvs-cli/src/steps.rs",
+      "name": "CURRENT",
+      "has": "The compile step this thread is timing under `NOVIS_STEP_TIMES`.",
+      "life": "core",
+      "reset": "`Timer`'s Drop restores the outer step (crates/nvs-cli/src/steps.rs)."
+    },
+    {
+      "file": "crates/nvs-cli/src/steps.rs",
+      "name": "ON",
+      "has": "Cached answer to whether `NOVIS_STEP_TIMES` is set.",
+      "life": "process"
+    },
+    {
+      "file": "crates/nvs-cli/src/steps.rs",
+      "name": "PARTS",
+      "has": "Stack of open step timers for compiler parts, under `NOVIS_STEP_TIMES` only.",
+      "life": "core",
+      "reset": "Popped by `part_hook` when the part's `Mark` drops (crates/nvs-cli/src/steps.rs)."
+    },
+    {
+      "file": "crates/nvs-cli/src/steps.rs",
+      "name": "ROUND_CURRENT",
+      "has": "The check-round step being timed on this thread.",
+      "life": "core",
+      "reset": "`RoundTimer`'s Drop restores the outer step (crates/nvs-cli/src/steps.rs)."
+    },
+    {
+      "file": "crates/nvs-cli/src/steps.rs",
+      "name": "ROUND_SPENT",
+      "has": "Per-step times of a server check round, for the `round:` line only.",
+      "life": "core",
+      "reset": "`print_round` zeroes it (crates/nvs-cli/src/steps.rs)."
+    },
+    {
+      "file": "crates/nvs-cli/src/steps.rs",
+      "name": "SPENT",
+      "has": "Per-step compile times on this thread, kept only under `NOVIS_STEP_TIMES` for standard error.",
+      "life": "core",
+      "reset": "`reset` and `print` zero it (crates/nvs-cli/src/steps.rs and 356)."
+    },
+    {
+      "file": "crates/nvs-cli/src/stop.rs",
+      "name": "INSTALLED",
+      "has": "Result of installing the stop signal handlers once.",
+      "life": "process"
+    },
+    {
+      "file": "crates/nvs-cli/src/stop.rs",
+      "name": "WAKE",
+      "has": "Write end of the pipe the signal handler pokes.",
+      "life": "process"
+    },
+    {
+      "file": "crates/nvs-cli/src/watcher.rs",
+      "name": "IGNORED",
+      "has": "Debug-build cache of `NVS_TEST_WATCH_IGNORES`, a file name a test makes the watcher ignore.",
+      "life": "test"
+    },
+    {
+      "file": "crates/nvs-cli/src/watcher.rs",
+      "name": "SAID",
+      "has": "Latch so the file watch fallback warning is logged once.",
+      "life": "process"
+    },
+    {
+      "file": "crates/nvs-cli/src/worker/snapshot.rs",
+      "name": "REGISTERED",
+      "has": "Latch that registers `free_watches` once.",
+      "life": "process"
+    },
+    {
+      "file": "crates/nvs-cli/src/worker/snapshot.rs",
+      "name": "WATCHES",
+      "has": "Last queue counts per `[db.<name>]` connection, used to write debug viewer snapshots only on change.",
+      "life": "process",
+      "reset": "`free_watches` empties it on long idle (crates/nvs-cli/src/worker/snapshot.rs)."
+    },
+    {
+      "file": "crates/nvs-codegen/src/lib.rs",
+      "name": "BUFFER",
+      "has": "Reused string with the last mangled function name looked up, a name from one loaded program.",
+      "life": "request",
+      "reset": "`with_table_function_symbol` calls `buffer.clear` before each reuse (crates/nvs-codegen/src/lib.rs); it is not cleared after use."
+    },
+    {
+      "file": "crates/nvs-codegen/src/lib.rs",
+      "name": "MAPPED_JIT_BYTES",
+      "has": "Bytes of mapped JIT code in the process.",
+      "life": "process",
+      "reset": "Decremented when code is freed (crates/nvs-codegen/src/lib.rs)."
+    },
+    {
+      "file": "crates/nvs-codegen/src/lib.rs",
+      "name": "MAPPED_JIT_UNITS",
+      "has": "Count of JIT units mapped in the process.",
+      "life": "process",
+      "reset": "Decremented when a unit is dropped (crates/nvs-codegen/src/lib.rs)."
+    },
+    {
+      "file": "crates/nvs-codegen/src/lib.rs",
+      "name": "UNOPTIMISED",
+      "has": "Process-wide optimisation level, set by an environment variable or `nvs test` before any compile.",
+      "life": "process"
+    },
+    {
+      "file": "crates/nvs-codegen/src/pool.rs",
+      "name": "FIXED_THREADS",
+      "has": "Compile thread count that only tests and fuzz checks fix.",
+      "life": "test",
+      "reset": "`Restore`'s Drop puts the old value back (crates/nvs-codegen/src/pool.rs)."
+    },
+    {
+      "file": "crates/nvs-codegen/src/pool.rs",
+      "name": "STOP",
+      "has": "The outdated-compile test of the one compile running on this thread.",
+      "life": "request",
+      "reset": "`Restore`'s Drop in `stopping` puts the previous value back (crates/nvs-codegen/src/pool.rs), on return and on unwind."
+    },
+    {
+      "file": "crates/nvs-config/src/cache.rs",
+      "name": "BUILT_IN",
+      "has": "Digest of the built-in components folded into every cache key.",
+      "life": "process"
+    },
+    {
+      "file": "crates/nvs-config/src/cache.rs",
+      "name": "LOWERING",
+      "has": "The two lowering switches folded into every cache key, set once at start.",
+      "life": "process"
+    },
+    {
+      "file": "crates/nvs-config/src/cache.rs",
+      "name": "STAMP",
+      "has": "Digest identifying the running executable.",
+      "life": "process"
+    },
+    {
+      "file": "crates/nvs-config/src/capture.rs",
+      "name": "GENERATION",
+      "has": "Change number of the armed debug capture list.",
+      "life": "process"
+    },
+    {
+      "file": "crates/nvs-config/src/capture.rs",
+      "name": "SEEN",
+      "has": "This thread's copy of the armed capture list, including any session id or header scope.",
+      "life": "request",
+      "reset": "`current` reads the list again when `GENERATION` changed (crates/nvs-config/src/capture.rs); an idle thread keeps the old list until then."
+    },
+    {
+      "file": "crates/nvs-config/src/capture.rs",
+      "name": "TABLE",
+      "has": "Armed and ended remote debug captures; a scope can name a route, session id or header value.",
+      "life": "request",
+      "reset": "`end_where` removes a capture on disarm, key removal or a passed window (crates/nvs-config/src/capture.rs); `take_ended` drains the ended list."
+    },
+    {
+      "file": "crates/nvs-config/src/data.rs",
+      "name": "CURRENT",
+      "has": "The process's data folder, set once.",
+      "life": "process"
+    },
+    {
+      "file": "crates/nvs-config/src/data.rs",
+      "name": "READ",
+      "has": "Text of the data folder's `nvs.toml` from its first read, taken once by the boot.",
+      "life": "process",
+      "reset": "`take_read` empties it (crates/nvs-config/src/data.rs)."
+    },
+    {
+      "file": "crates/nvs-config/src/data.rs",
+      "name": "REFRESHED",
+      "has": "Latch so the data folder configuration file is refreshed once.",
+      "life": "process"
+    },
+    {
+      "file": "crates/nvs-config/src/data.rs",
+      "name": "WITHDRAWN",
+      "has": "Flag that the data folder failed preparation and must not be used.",
+      "life": "process"
+    },
+    {
+      "file": "crates/nvs-config/src/defaults.rs",
+      "name": "RENDERED",
+      "has": "Fixed default configuration values rendered once from the binary.",
+      "life": "process"
+    },
+    {
+      "file": "crates/nvs-config/src/log.rs",
+      "name": "SERVICE_TARGET",
+      "has": "Default log target for a process started by the service manager.",
+      "life": "process"
+    },
+    {
+      "file": "crates/nvs-config/src/request.rs",
+      "name": "KEYS",
+      "has": "The set of configuration keys in the shipped default file.",
+      "life": "process"
+    },
+    {
+      "file": "crates/nvs-config/src/snapshot.rs",
+      "name": "NEXT_GENERATION",
+      "has": "Sequence number for configuration snapshots.",
+      "life": "process"
+    },
+    {
+      "file": "crates/nvs-ext/src/builtin.rs",
+      "name": "EXPANSIONS",
+      "has": "Debug-build count of built-in component expansions on this thread.",
+      "life": "core"
+    },
+    {
+      "file": "crates/nvs-host/src/affinity.rs",
+      "name": "FIRST",
+      "has": "The CPU list of the process as first read, a fact about the machine and OS mask.",
+      "life": "process"
+    },
+    {
+      "file": "crates/nvs-host/src/blocking.rs",
+      "name": "JOB_STARTED",
+      "has": "Pool or calling thread's CPU clock at the start of the running job; read only by `job_cpu`.",
+      "life": "request",
+      "reset": "`handed_off` (blocking.rs) after `catch_unwind`; `inline`'s `Restore` drop. `Asked::next_question` sets it again per question; a pinned walk never clears it."
+    },
+    {
+      "file": "crates/nvs-host/src/blocking.rs",
+      "name": "POOL",
+      "has": "This core's blocking-thread pool; its queue holds jobs that carry requests' data.",
+      "life": "request",
+      "reset": "Pool threads pop jobs; `handed_off` (blocking.rs) drops an abandoned one unrun. `end_pool` drops an idle pool."
+    },
+    {
+      "file": "crates/nvs-host/src/counts.rs",
+      "name": "BLOCKING_JOBS",
+      "has": "Debug counter of blocking jobs, seen only by Rust tests.",
+      "life": "core"
+    },
+    {
+      "file": "crates/nvs-host/src/counts.rs",
+      "name": "PINNED_THREADS",
+      "has": "Debug counter of pinned pool threads, seen only by Rust tests.",
+      "life": "core"
+    },
+    {
+      "file": "crates/nvs-host/src/counts.rs",
+      "name": "STREAK_CHECKS",
+      "has": "Debug counter of streak checks, seen only by Rust tests.",
+      "life": "core"
+    },
+    {
+      "file": "crates/nvs-host/src/counts.rs",
+      "name": "WAKE_POKES",
+      "has": "Debug counter of reactor wake pokes, seen only by Rust tests.",
+      "life": "core"
+    },
+    {
+      "file": "crates/nvs-host/src/counts.rs",
+      "name": "WOULD_BLOCK_READS",
+      "has": "Debug counter of reads that would block, seen only by Rust tests.",
+      "life": "core"
+    },
+    {
+      "file": "crates/nvs-host/src/cpuclock.rs",
+      "name": "READS",
+      "has": "Debug counter of thread-clock reads, seen only by Rust tests.",
+      "life": "core"
+    },
+    {
+      "file": "crates/nvs-host/src/cpuclock.rs",
+      "name": "SUSPENDING",
+      "has": "macOS lock with no data, held across one suspended thread-clock read.",
+      "life": "process"
+    },
+    {
+      "file": "crates/nvs-host/src/ladder.rs",
+      "name": "HANDLERS",
+      "has": "Task ids of the `[log]` handlers running on this core, at most four.",
+      "life": "request",
+      "reset": "`Slot::drop` (ladder.rs), when the handler task drops its copy, run or unrun."
+    },
+    {
+      "file": "crates/nvs-host/src/ladder.rs",
+      "name": "RUNNING",
+      "has": "Flag that a `[log] handler` runs on this thread outside serving; stops a handler escalating again.",
+      "life": "request",
+      "reset": "`Guard::drop` (ladder.rs), on return and unwind. It stays set while `escalate` waits for the handler."
+    },
+    {
+      "file": "crates/nvs-host/src/net.rs",
+      "name": "ACCEPTING",
+      "has": "Windows lock with no data, held around one accept call.",
+      "life": "process"
+    },
+    {
+      "file": "crates/nvs-host/src/quiet.rs",
+      "name": "COLLECTOR",
+      "has": "Lock and condvar with no data that wake the main thread to collect.",
+      "life": "process"
+    },
+    {
+      "file": "crates/nvs-host/src/quiet.rs",
+      "name": "COLLECTORS",
+      "has": "How many threads wait in `collect_until`.",
+      "life": "process",
+      "reset": "`collect_until` decrements it when it returns."
+    },
+    {
+      "file": "crates/nvs-host/src/quiet.rs",
+      "name": "COLLECTS",
+      "has": "Count of requests to all cores to return freed memory.",
+      "life": "process"
+    },
+    {
+      "file": "crates/nvs-host/src/quiet.rs",
+      "name": "DONE",
+      "has": "Current collect number and how many threads finished it, with its condvar.",
+      "life": "process",
+      "reset": "`collect_everywhere` resets the pair for each collect."
+    },
+    {
+      "file": "crates/nvs-host/src/quiet.rs",
+      "name": "NEXT_WATCH",
+      "has": "Next id for a collect watcher.",
+      "life": "process"
+    },
+    {
+      "file": "crates/nvs-host/src/quiet.rs",
+      "name": "WATCHERS",
+      "has": "Wake closures of host threads that collect their heap on request, such as the reload check thread.",
+      "life": "process",
+      "reset": "`CollectWatch::drop` removes its entry."
+    },
+    {
+      "file": "crates/nvs-host/src/reactor.rs",
+      "name": "INSTALLED",
+      "has": "This core's reactor: I/O registrations, timers and wakes, keyed by task id.",
+      "life": "request",
+      "reset": "`Reactor::retire` (reactor.rs), called by `run_until_idle` for each ended task; `Installed::drop` removes the reactor."
+    },
+    {
+      "file": "crates/nvs-host/src/scheduler.rs",
+      "name": "REFUSED",
+      "has": "Error message of a task refused a stack, set while its unrun body is dropped.",
+      "life": "request",
+      "reset": "`Scheduler::refuse` (scheduler.rs), a plain set after `drop(body)`; no wait can happen between."
+    },
+    {
+      "file": "crates/nvs-host/src/scheduler.rs",
+      "name": "RUNNING",
+      "has": "Running task's id, yielder pointer, charged request tree and stack role.",
+      "life": "request",
+      "reset": "`yield_on` (scheduler.rs) takes it off and puts it back around each wait, so a forced unwind finds it empty; the task body clears it after `run_task` contained a panic."
+    },
+    {
+      "file": "crates/nvs-host/src/scheduler.rs",
+      "name": "SUSPENSIONS",
+      "has": "Count of task suspensions on this thread; only differences are used.",
+      "life": "core"
+    },
+    {
+      "file": "crates/nvs-host/src/scheduler.rs",
+      "name": "TREE",
+      "has": "The running scheduler's task tree, with pending children's contexts and bodies.",
+      "life": "request",
+      "reset": "`TreeGuard::drop` (scheduler.rs) restores the previous tree when `Scheduler::run` ends, unwind included."
+    },
+    {
+      "file": "crates/nvs-host/src/slice.rs",
+      "name": "SEAT",
+      "has": "This thread's slice-clock slot, holding the start epoch of the running task's turn.",
+      "life": "request",
+      "reset": "`begin_turn` overwrites it before each resume; `end_turn` restores it after the run; `Seat::drop` (slice.rs) removes the seat."
+    },
+    {
+      "file": "crates/nvs-host/src/stack.rs",
+      "name": "LIVE",
+      "has": "Debug-only list of the base addresses of stacks tasks run on, read for page counts.",
+      "life": "request",
+      "reset": "`Stacks::give` (stack.rs) removes an entry. A task dropped with its scheduler stays listed."
+    },
+    {
+      "file": "crates/nvs-host/src/tls.rs",
+      "name": "BUNDLES",
+      "has": "Parsed CA bundles and their TLS configurations, with session tickets, keyed by configured file path.",
+      "life": "request",
+      "reset": "No reset per request: `rustls` resumes a session only under the configuration that stored it. The long idle empties the map (`anchors_from`, tls.rs)."
+    },
+    {
+      "file": "crates/nvs-host/src/tls.rs",
+      "name": "FALLBACK",
+      "has": "Default TLS client when nothing is configured; its session store keeps tickets from requests' handshakes, keyed by server name.",
+      "life": "request",
+      "reset": "No reset per request: `rustls` resumes a session only under the configuration that stored it, and bounds the store."
+    },
+    {
+      "file": "crates/nvs-host/src/tls.rs",
+      "name": "INSTALLED",
+      "has": "The configured outbound TLS client; its session store keeps tickets from requests' handshakes, keyed by server name.",
+      "life": "request",
+      "reset": "No reset per request: `rustls` resumes a session only under the configuration that stored it, and bounds the store. `install` (tls.rs) replaces it on a changed reload."
+    },
+    {
+      "file": "crates/nvs-host/src/tls.rs",
+      "name": "ROOTS",
+      "has": "The parsed compiled-in root certificates, immutable.",
+      "life": "process"
+    },
+    {
+      "file": "crates/nvs-host/src/tls/diagnosis.rs",
+      "name": "ASKED",
+      "has": "Flag that the server asked for a client certificate in the last `rustls` call.",
+      "life": "request",
+      "reset": "`Watching::new` (diagnosis.rs) clears it; `around` clears it after each inner call, which may wait; `collect` takes it."
+    },
+    {
+      "file": "crates/nvs-host/src/tls/diagnosis.rs",
+      "name": "ONE",
+      "has": "The single stateless client-certificate resolver shared by TLS configurations.",
+      "life": "process"
+    },
+    {
+      "file": "crates/nvs-host/src/watchdog.rs",
+      "name": "METER",
+      "has": "This thread's CPU meter: published request trees, their charges and the tree now running.",
+      "life": "request",
+      "reset": "`switch_to` (watchdog.rs) moves the running tree before each resume, and not before `tear_down`; `PublishedHere::drop` withdraws a tree; `Registration::drop` restores the outer meter."
+    },
+    {
+      "file": "crates/nvs-host/src/watchdog.rs",
+      "name": "WEDGED",
+      "has": "This core's flag that the watchdog sees it as wedged.",
+      "life": "core",
+      "reset": "The watchdog sweep clears it; `Registration::drop` restores the outer flag."
+    },
+    {
+      "file": "crates/nvs-host/src/worker.rs",
+      "name": "CORES",
+      "has": "The placement cores and their inboxes, which queue child jobs carrying requests' data.",
+      "life": "request",
+      "reset": "`receive` (worker.rs) drains each inbox; `Registered::drop` deregisters a core; a closing inbox drops its queued jobs."
+    },
+    {
+      "file": "crates/nvs-host/src/worker.rs",
+      "name": "EXPECTED_SERVING",
+      "has": "Number of serving cores `nvs serve` starts.",
+      "life": "process"
+    },
+    {
+      "file": "crates/nvs-host/src/worker.rs",
+      "name": "MINE",
+      "has": "This core's own inbox, which queues child jobs carrying other requests' data.",
+      "life": "request",
+      "reset": "`receive` (worker.rs) drains the inbox; `Registered::drop` clears the thread-local."
+    },
+    {
+      "file": "crates/nvs-host/src/worker.rs",
+      "name": "OWNED_BOUND",
+      "has": "Sum of the core bounds of live private `Cores` sets, which only `nvs test` makes.",
+      "life": "test",
+      "reset": "`Cores::drop` (worker.rs)."
+    },
+    {
+      "file": "crates/nvs-host/src/worker.rs",
+      "name": "PLACEMENT_BOUND",
+      "has": "Cached bound on placement cores, from the CPU count.",
+      "life": "process"
+    },
+    {
+      "file": "crates/nvs-host/src/worker.rs",
+      "name": "QUIET_CHANGED",
+      "has": "Lock and condvar with no data for waits on the cores' quiet clocks.",
+      "life": "process"
+    },
+    {
+      "file": "crates/nvs-host/src/worker.rs",
+      "name": "SKIPS",
+      "has": "Count of `skip_idle` calls, an idle-clock test and reload-endpoint hook.",
+      "life": "process"
+    },
+    {
+      "file": "crates/nvs-host/src/worker.rs",
+      "name": "WAITING",
+      "has": "How many `skip_idle` or collect calls wait for cores to answer.",
+      "life": "process",
+      "reset": "Each waiter decrements it."
+    },
+    {
+      "file": "crates/nvs-runtime/src/abi.rs",
+      "name": "HELPER_FRAMES",
+      "has": "Count of native helper frames on the running stack; decides whether a task may be force-unwound.",
+      "life": "request",
+      "reset": "HelperFrame::drop (crates/nvs-runtime/src/abi.rs); yield_on (crates/nvs-host/src/scheduler.rs) takes it before suspend and restores it after."
+    },
+    {
+      "file": "crates/nvs-runtime/src/abi.rs",
+      "name": "TEARDOWN_DEPTH",
+      "has": "Count of task teardowns in progress on this thread; tells run_task to let the forced unwind through.",
+      "life": "request",
+      "reset": "Teardown::drop (crates/nvs-runtime/src/abi.rs) decrements; guard held across force_unwind (crates/nvs-host/src/scheduler.rs) and Drop for Scheduler."
+    },
+    {
+      "file": "crates/nvs-runtime/src/alloc.rs",
+      "name": "CALLS",
+      "has": "Counter mixed into the fallback allocator key when the OS random source fails.",
+      "life": "process"
+    },
+    {
+      "file": "crates/nvs-runtime/src/alloc.rs",
+      "name": "COLLECT",
+      "has": "Empty lock that lets one forced mimalloc collect run at a time.",
+      "life": "process"
+    },
+    {
+      "file": "crates/nvs-runtime/src/array.rs",
+      "name": "EMPTY",
+      "has": "Per-thread shared empty array; copy-on-write means no program changes it in place.",
+      "life": "core",
+      "reset": "release_empty_array (crates/nvs-runtime/src/array.rs) at rest, and EmptySlot::drop at thread end."
+    },
+    {
+      "file": "crates/nvs-runtime/src/array.rs",
+      "name": "KEY_PARSES",
+      "has": "Debug-build counter of array keys read as integers; only tests read it.",
+      "life": "core"
+    },
+    {
+      "file": "crates/nvs-runtime/src/array/constants.rs",
+      "name": "CORE",
+      "has": "Constant arrays per program version; a request searching one builds a lazy search index inside it, which stays.",
+      "life": "request",
+      "reset": "ConstantArrays::free_unheld (crates/nvs-runtime/src/array/constants.rs) drops a set once its unit is gone; search state is never reset per request."
+    },
+    {
+      "file": "crates/nvs-runtime/src/array/value_index.rs",
+      "name": "SEED",
+      "has": "Random hash seed for array value indexes, drawn once per thread.",
+      "life": "core"
+    },
+    {
+      "file": "crates/nvs-runtime/src/blocks.rs",
+      "name": "ARMED",
+      "has": "Once flag for reading NVS_BLOCKS_TRACE.",
+      "life": "process"
+    },
+    {
+      "file": "crates/nvs-runtime/src/blocks.rs",
+      "name": "BUSY",
+      "has": "Re-entry flag so the block table does not record its own allocations.",
+      "life": "core",
+      "reset": "guarded and dump set it back after their body; not a drop guard."
+    },
+    {
+      "file": "crates/nvs-runtime/src/blocks.rs",
+      "name": "ENDS",
+      "has": "Destructor that removes this thread from THREADS.",
+      "life": "core"
+    },
+    {
+      "file": "crates/nvs-runtime/src/blocks.rs",
+      "name": "NEXT_THREAD",
+      "has": "Next thread number for block dumps.",
+      "life": "process"
+    },
+    {
+      "file": "crates/nvs-runtime/src/blocks.rs",
+      "name": "TABLE",
+      "has": "Diagnostic table (blocks feature only) of live heap addresses, sizes and threads; no program reads it.",
+      "life": "request",
+      "reset": "blocks::freed (crates/nvs-runtime/src/blocks.rs) removes a block's slot when it is deallocated."
+    },
+    {
+      "file": "crates/nvs-runtime/src/blocks.rs",
+      "name": "TEXTS",
+      "has": "Deduplicated resolved backtrace texts for block dumps; code locations only.",
+      "life": "process"
+    },
+    {
+      "file": "crates/nvs-runtime/src/blocks.rs",
+      "name": "THREAD",
+      "has": "This thread's number in block dumps.",
+      "life": "core"
+    },
+    {
+      "file": "crates/nvs-runtime/src/blocks.rs",
+      "name": "THREADS",
+      "has": "Start backtrace and handle of each live thread that recorded a block.",
+      "life": "process",
+      "reset": "Ends::drop (crates/nvs-runtime/src/blocks.rs) removes a thread's record."
+    },
+    {
+      "file": "crates/nvs-runtime/src/blocks.rs",
+      "name": "TRACES",
+      "has": "Diagnostic backtraces (code locations only) of live traced blocks, keyed by heap address.",
+      "life": "request",
+      "reset": "blocks::freed (crates/nvs-runtime/src/blocks.rs) removes an entry when its block is deallocated."
+    },
+    {
+      "file": "crates/nvs-runtime/src/blocks.rs",
+      "name": "TRACE_ALL",
+      "has": "Whether NVS_BLOCKS_TRACE=all, read once from the environment.",
+      "life": "process"
+    },
+    {
+      "file": "crates/nvs-runtime/src/blocks.rs",
+      "name": "TRACE_SIZES",
+      "has": "Block sizes named by NVS_BLOCKS_TRACE, read once from the environment.",
+      "life": "process"
+    },
+    {
+      "file": "crates/nvs-runtime/src/budget.rs",
+      "name": "ALLOCATIONS",
+      "has": "Debug-build process-wide allocation count.",
+      "life": "process"
+    },
+    {
+      "file": "crates/nvs-runtime/src/budget.rs",
+      "name": "BOUND",
+      "has": "Handle on the tree whose wall deadline bounds parks of a child placed on another core.",
+      "life": "request",
+      "reset": "ArmedStack::take (crates/nvs-runtime/src/budget.rs) takes it at each switch; resume (crates/nvs-runtime/src/budget.rs) puts it back."
+    },
+    {
+      "file": "crates/nvs-runtime/src/budget.rs",
+      "name": "FOREIGN",
+      "has": "Offset between the thread's byte balance and the running request tree's balance.",
+      "life": "request",
+      "reset": "ArmedStack::take (crates/nvs-runtime/src/budget.rs) zeroes it at each switch; ArmedStack::resume (crates/nvs-runtime/src/budget.rs) recomputes it from the tree."
+    },
+    {
+      "file": "crates/nvs-runtime/src/budget.rs",
+      "name": "IDLE_SKIPPED_MS",
+      "has": "How far the idle clock was moved forward, by the reload endpoint's idle line, an LSP notification or tests.",
+      "life": "process",
+      "reset": "Never reset; capped at IDLE_SKIP_CEILING_MS."
+    },
+    {
+      "file": "crates/nvs-runtime/src/budget.rs",
+      "name": "INSTALLED",
+      "has": "Once flag for installing the footprint log bracket.",
+      "life": "process"
+    },
+    {
+      "file": "crates/nvs-runtime/src/budget.rs",
+      "name": "LIVE",
+      "has": "Debug-build process-wide live heap bytes.",
+      "life": "process"
+    },
+    {
+      "file": "crates/nvs-runtime/src/budget.rs",
+      "name": "MEMBERSHIP_WALKS",
+      "has": "Debug-build counter of membership walks, read by tests.",
+      "life": "core"
+    },
+    {
+      "file": "crates/nvs-runtime/src/budget.rs",
+      "name": "PEAK",
+      "has": "Debug-build process-wide heap peak.",
+      "life": "process"
+    },
+    {
+      "file": "crates/nvs-runtime/src/budget.rs",
+      "name": "POLLED",
+      "has": "Pointer to the safepoint word of the request that armed the memory ceiling.",
+      "life": "request",
+      "reset": "Ctx::drop arm (crates/nvs-runtime/src/ctx/mod.rs) restores it; ArmedStack::take removes it at each switch and resume re-arms."
+    },
+    {
+      "file": "crates/nvs-runtime/src/budget.rs",
+      "name": "RECORDING",
+      "has": "Debug-build flag keeping footprint log writes out of process counts.",
+      "life": "core",
+      "reset": "while_recording restores the outer value after the write; not a drop guard."
+    },
+    {
+      "file": "crates/nvs-runtime/src/budget.rs",
+      "name": "REFCOUNT_CALLS",
+      "has": "Debug-build counter of refcount calls, read by tests.",
+      "life": "core"
+    },
+    {
+      "file": "crates/nvs-runtime/src/budget.rs",
+      "name": "REFUSED",
+      "has": "The running request's first refused allocation.",
+      "life": "request",
+      "reset": "Ctx::drop restore_refusal (crates/nvs-runtime/src/ctx/mod.rs); ArmedStack::take/resume (crates/nvs-runtime/src/budget.rs) carry it across switches."
+    },
+    {
+      "file": "crates/nvs-runtime/src/budget.rs",
+      "name": "REPORTING",
+      "has": "Whether the limit handler's reserve is open, which skips the allocation pre-check.",
+      "life": "request",
+      "reset": "Reporting::drop (crates/nvs-runtime/src/budget.rs); ArmedStack::take/resume (crates/nvs-runtime/src/budget.rs) carry it across switches."
+    },
+    {
+      "file": "crates/nvs-runtime/src/budget.rs",
+      "name": "RETAIN_CALLS",
+      "has": "Debug-build counter of retain calls, read by tests.",
+      "life": "core"
+    },
+    {
+      "file": "crates/nvs-runtime/src/budget.rs",
+      "name": "THREAD",
+      "has": "Allocator counters, armed ceiling, detaching flag, and the cache of freed blocks that keep old bytes until reused.",
+      "life": "request",
+      "reset": "Ctx::drop (crates/nvs-runtime/src/ctx/mod.rs) rearms saved ceiling; ArmedStack::take/resume swap per switch; Detached::drop clears detaching; release_pooled_blocks empties the cache."
+    },
+    {
+      "file": "crates/nvs-runtime/src/budget.rs",
+      "name": "TURN",
+      "has": "Handle on the request tree whose turn the running stack is.",
+      "life": "request",
+      "reset": "ArmedStack::take (crates/nvs-runtime/src/budget.rs) takes it at each park and task end; resume (crates/nvs-runtime/src/budget.rs) puts it back."
+    },
+    {
+      "file": "crates/nvs-runtime/src/budget.rs",
+      "name": "WATCH",
+      "has": "Debug-build allocation hook that only a measuring test installs.",
+      "life": "test",
+      "reset": "watch_allocations(None) removes it."
+    },
+    {
+      "file": "crates/nvs-runtime/src/budget.rs",
+      "name": "WRITING",
+      "has": "Re-entry flag for footprint log writes.",
+      "life": "core",
+      "reset": "keep_footprint_outside (crates/nvs-runtime/src/budget.rs) sets it back after the write; not a drop guard."
+    },
+    {
+      "file": "crates/nvs-runtime/src/budget.rs",
+      "name": "WRITTEN",
+      "has": "Monotonic count of output bytes all requests on this thread wrote; each context subtracts its starting value.",
+      "life": "request",
+      "reset": "Never reset, not in ArmedStack; output_used (crates/nvs-runtime/src/ctx/limits.rs) subtracts only output_base, so interleaved requests' bytes count."
+    },
+    {
+      "file": "crates/nvs-runtime/src/budget/gauge.rs",
+      "name": "FIRST",
+      "has": "First block of per-core memory gauges, into which each core publishes its byte totals.",
+      "life": "process",
+      "reset": "CoreGauge::drop zeroes a core's gauge."
+    },
+    {
+      "file": "crates/nvs-runtime/src/budget/gauge.rs",
+      "name": "FOLDED",
+      "has": "What a non-core thread last added to OUTSIDE.",
+      "life": "core",
+      "reset": "CoreGauge::claim zeroes it."
+    },
+    {
+      "file": "crates/nvs-runtime/src/budget/gauge.rs",
+      "name": "GAUGE",
+      "has": "This core's claimed gauge, if the thread is a core.",
+      "life": "core",
+      "reset": "CoreGauge::drop clears it."
+    },
+    {
+      "file": "crates/nvs-runtime/src/budget/gauge.rs",
+      "name": "IDLE",
+      "has": "Sum of bytes held by this core's connections between requests.",
+      "life": "request",
+      "reset": "end_idle (crates/nvs-runtime/src/budget.rs) subtracts a tree's share at its next request or in Ctx::drop (crates/nvs-runtime/src/ctx/mod.rs)."
+    },
+    {
+      "file": "crates/nvs-runtime/src/budget/gauge.rs",
+      "name": "IDLE_MARK",
+      "has": "IDLE as of the last publish.",
+      "life": "core",
+      "reset": "gauge::report overwrites it at each publish."
+    },
+    {
+      "file": "crates/nvs-runtime/src/budget/gauge.rs",
+      "name": "LIMIT",
+      "has": "Server-wide memory limit set from configuration.",
+      "life": "process",
+      "reset": "set_process_limit replaces it."
+    },
+    {
+      "file": "crates/nvs-runtime/src/budget/gauge.rs",
+      "name": "OUTSIDE",
+      "has": "Sum of bytes held by threads that are not cores.",
+      "life": "process"
+    },
+    {
+      "file": "crates/nvs-runtime/src/budget/gauge.rs",
+      "name": "SHARES",
+      "has": "Count of admitted requests on this core not yet grown one step, each counted as one step.",
+      "life": "request",
+      "reset": "give_share_back from InFlight::drop (crates/nvs-server/src/admit.rs); report also takes one back when a request grows (crates/nvs-runtime/src/budget/gauge.rs)."
+    },
+    {
+      "file": "crates/nvs-runtime/src/budget/gauge.rs",
+      "name": "SHED",
+      "has": "Bytes this core's idle connections should free because the server is past its memory limit.",
+      "life": "request",
+      "reset": "take_shed (crates/nvs-runtime/src/budget/gauge.rs) zeroes it when the server reads it."
+    },
+    {
+      "file": "crates/nvs-runtime/src/budget/gauge.rs",
+      "name": "SPAN",
+      "has": "Highest number of gauges ever claimed.",
+      "life": "process"
+    },
+    {
+      "file": "crates/nvs-runtime/src/budget/registry.rs",
+      "name": "DEPARTED",
+      "has": "Bytes still held by ended threads.",
+      "life": "process"
+    },
+    {
+      "file": "crates/nvs-runtime/src/budget/registry.rs",
+      "name": "KEPT_OUT",
+      "has": "Bytes the footprint log keeps, left out of the process total.",
+      "life": "process"
+    },
+    {
+      "file": "crates/nvs-runtime/src/budget/registry.rs",
+      "name": "LEAVE",
+      "has": "Destructor that unlinks this thread from LIST.",
+      "life": "core"
+    },
+    {
+      "file": "crates/nvs-runtime/src/budget/registry.rs",
+      "name": "LIST",
+      "has": "Linked list of live threads' allocation counters.",
+      "life": "process",
+      "reset": "leave unlinks a thread at its end."
+    },
+    {
+      "file": "crates/nvs-runtime/src/callable.rs",
+      "name": "TABLES",
+      "has": "Leaked class tables for Rust-written callables, keyed by the Rust body type.",
+      "life": "core"
+    },
+    {
+      "file": "crates/nvs-runtime/src/capability.rs",
+      "name": "FOLDERS",
+      "has": "Resolved data-folder cache and run paths that no program may use, computed once from startup configuration.",
+      "life": "process"
+    },
+    {
+      "file": "crates/nvs-runtime/src/capability.rs",
+      "name": "NEXT",
+      "has": "Counter for unique temporary directory names.",
+      "life": "process"
+    },
+    {
+      "file": "crates/nvs-runtime/src/capability.rs",
+      "name": "RESOLVER",
+      "has": "Name-lookup function installed for this worker thread at boot.",
+      "life": "core",
+      "reset": "install_resolver replaces it."
+    },
+    {
+      "file": "crates/nvs-runtime/src/child_start.rs",
+      "name": "JOB",
+      "has": "Windows job object that ends child processes when this process ends.",
+      "life": "process"
+    },
+    {
+      "file": "crates/nvs-runtime/src/child_watch.rs",
+      "name": "ENABLED",
+      "has": "Whether main turned child watching on.",
+      "life": "process"
+    },
+    {
+      "file": "crates/nvs-runtime/src/child_watch.rs",
+      "name": "LINK",
+      "has": "Socket and process of the child watcher shared by all children; programs cannot read it.",
+      "life": "process",
+      "reset": "track replaces it when the watcher is gone."
+    },
+    {
+      "file": "crates/nvs-runtime/src/crash.rs",
+      "name": "BASE",
+      "has": "Load address of the binary, printed in a crash report.",
+      "life": "process"
+    },
+    {
+      "file": "crates/nvs-runtime/src/crash.rs",
+      "name": "INSTALLED",
+      "has": "Once flag: the crash handlers are installed.",
+      "life": "process"
+    },
+    {
+      "file": "crates/nvs-runtime/src/crash.rs",
+      "name": "PREVIOUS",
+      "has": "Signal handlers installed before the crash handlers, one per signal.",
+      "life": "process"
+    },
+    {
+      "file": "crates/nvs-runtime/src/crash.rs",
+      "name": "PREVIOUS_FILTER",
+      "has": "Windows exception filter installed before the crash filter.",
+      "life": "process"
+    },
+    {
+      "file": "crates/nvs-runtime/src/crash.rs",
+      "name": "PREVIOUS_FLAGS",
+      "has": "Flags of those earlier signal handlers.",
+      "life": "process"
+    },
+    {
+      "file": "crates/nvs-runtime/src/crash.rs",
+      "name": "REPORTING",
+      "has": "Flag claimed by the first thread that writes a crash report, so a second crash does not report again.",
+      "life": "process"
+    },
+    {
+      "file": "crates/nvs-runtime/src/ctx/current.rs",
+      "name": "CURRENT",
+      "has": "Pointer to the context whose compiled frames run on this thread.",
+      "life": "request",
+      "reset": "`CurrentCtx::drop` (crates/nvs-runtime/src/ctx/current.rs) restores; `yield_on` takes and restores it around waits (crates/nvs-host/src/scheduler.rs)."
+    },
+    {
+      "file": "crates/nvs-runtime/src/ctx/current.rs",
+      "name": "CURRENT_LIVE",
+      "has": "Pointer to that context's live object list.",
+      "life": "request",
+      "reset": "`CurrentCtx::drop` (crates/nvs-runtime/src/ctx/current.rs) restores; `yield_on` takes and restores it around waits (crates/nvs-host/src/scheduler.rs)."
+    },
+    {
+      "file": "crates/nvs-runtime/src/ctx/held.rs",
+      "name": "NEXT_HANDLE_KEY",
+      "has": "Counter that gives each held handle a process-unique key.",
+      "life": "process"
+    },
+    {
+      "file": "crates/nvs-runtime/src/ctx/safepoint.rs",
+      "name": "CPU_LOWERED",
+      "has": "Function hook that wakes on a lowered CPU limit, registered once.",
+      "life": "process"
+    },
+    {
+      "file": "crates/nvs-runtime/src/ctx/safepoint.rs",
+      "name": "CPU_SPENT",
+      "has": "Function hook returning a tree's CPU time, registered once by the host.",
+      "life": "process"
+    },
+    {
+      "file": "crates/nvs-runtime/src/ctx/safepoint.rs",
+      "name": "ON",
+      "has": "Cached read of an environment variable that turns on the line sweep.",
+      "life": "process"
+    },
+    {
+      "file": "crates/nvs-runtime/src/ctx/safepoint.rs",
+      "name": "TREE_REPLACED",
+      "has": "Function hook for a replaced request tree, registered once.",
+      "life": "process"
+    },
+    {
+      "file": "crates/nvs-runtime/src/ctx/trace.rs",
+      "name": "EPOCH",
+      "has": "Process start reading of the monotonic and wall clocks for traces.",
+      "life": "process"
+    },
+    {
+      "file": "crates/nvs-runtime/src/ctx/trace.rs",
+      "name": "EVERY_SITE",
+      "has": "Switch that starts every context with probe sites on, set by `nvs test --probes` or the test suite's environment variable.",
+      "life": "test"
+    },
+    {
+      "file": "crates/nvs-runtime/src/deferred.rs",
+      "name": "LOGGED",
+      "has": "Count of logged after-response drains on this thread, read by tests.",
+      "life": "core"
+    },
+    {
+      "file": "crates/nvs-runtime/src/deferred.rs",
+      "name": "TREES",
+      "has": "Count of request trees this core holds open for after-response work, compared with `[deferred] max_concurrent`.",
+      "life": "core",
+      "reset": "`Ctx::release_deferred_slot`, from `drain` and `Ctx::drop`, gives each slot back."
+    },
+    {
+      "file": "crates/nvs-runtime/src/descriptions.rs",
+      "name": "LAST_STAMP",
+      "has": "Counter that stamps descriptions.",
+      "life": "process"
+    },
+    {
+      "file": "crates/nvs-runtime/src/drain.rs",
+      "name": "PROCESS",
+      "has": "The process's drain state and wake list, set by server shutdown.",
+      "life": "process",
+      "reset": "A `DrainWake` drop removes its wake; the begun flag is never cleared."
+    },
+    {
+      "file": "crates/nvs-runtime/src/extension.rs",
+      "name": "CURRENT",
+      "has": "The extension host that compiled calls on this thread reach, installed around a thread's run.",
+      "life": "core",
+      "reset": "`Installed::drop` (crates/nvs-runtime/src/extension.rs) restores the previous one."
+    },
+    {
+      "file": "crates/nvs-runtime/src/floor.rs",
+      "name": "LADDER",
+      "has": "The `[log] handler` function installed once by the entry point.",
+      "life": "process"
+    },
+    {
+      "file": "crates/nvs-runtime/src/floor.rs",
+      "name": "LOG_WINDOWS",
+      "has": "Hashes, deadlines and repeat counts of up to 16 recent log records, shared by all requests on the core.",
+      "life": "request",
+      "reset": "`admit_to_table` (crates/nvs-runtime/src/floor.rs) reopens a window after 1 second or evicts the oldest. No per-request reset."
+    },
+    {
+      "file": "crates/nvs-runtime/src/floor.rs",
+      "name": "WINDOW",
+      "has": "Hash, deadline and count of the last error record written by the floor, shared by all requests on the core.",
+      "life": "request",
+      "reset": "`admit` (crates/nvs-runtime/src/floor.rs) replaces it on a different record, or on the same one after 1 second. No per-request reset."
+    },
+    {
+      "file": "crates/nvs-runtime/src/host.rs",
+      "name": "CURRENT",
+      "has": "The scheduler host of this thread, installed around its loop.",
+      "life": "core",
+      "reset": "`Installed::drop` (crates/nvs-runtime/src/host.rs) restores the previous one."
+    },
+    {
+      "file": "crates/nvs-runtime/src/inproc.rs",
+      "name": "CURRENT",
+      "has": "The unit under test that in-process requests reach, installed around a thread's run by `nvs run` or `nvs test`.",
+      "life": "core",
+      "reset": "`Installed::drop` (crates/nvs-runtime/src/inproc.rs) restores the previous one."
+    },
+    {
+      "file": "crates/nvs-runtime/src/logfile.rs",
+      "name": "OPEN",
+      "has": "Open log files shared by path; the path and bounds come from operator configuration.",
+      "life": "process",
+      "reset": "`LogFile::with_bounds` drops dead entries; the newest handle's bounds replace the old."
+    },
+    {
+      "file": "crates/nvs-runtime/src/logfile.rs",
+      "name": "REPORTED",
+      "has": "Once flag: a failed log rotation was printed.",
+      "life": "process"
+    },
+    {
+      "file": "crates/nvs-runtime/src/long_idle.rs",
+      "name": "FREES",
+      "has": "Functions that empty process caches at long idle.",
+      "life": "process"
+    },
+    {
+      "file": "crates/nvs-runtime/src/metrics.rs",
+      "name": "CACHE_BYTES",
+      "has": "Function that reads the memory cache's size, registered once.",
+      "life": "process"
+    },
+    {
+      "file": "crates/nvs-runtime/src/metrics.rs",
+      "name": "CORE",
+      "has": "This core's metrics registry, a cross-request store that `Core\\Metrics` writes by series name and labels.",
+      "life": "core",
+      "reset": "`max_series` bounds it."
+    },
+    {
+      "file": "crates/nvs-runtime/src/metrics.rs",
+      "name": "CORES",
+      "has": "Weak handles to every core's metrics meter.",
+      "life": "process",
+      "reset": "A thread's meter dies with the thread."
+    },
+    {
+      "file": "crates/nvs-runtime/src/metrics.rs",
+      "name": "LIVE_TASKS",
+      "has": "Number of tasks this core's scheduler holds.",
+      "life": "core",
+      "reset": "`publish_tasks` overwrites it on each task start and end."
+    },
+    {
+      "file": "crates/nvs-runtime/src/peer.rs",
+      "name": "SLOW_SUBSCRIBERS_CLOSED",
+      "has": "Count of subscribers this core closed for overflow.",
+      "life": "core"
+    },
+    {
+      "file": "crates/nvs-runtime/src/pool.rs",
+      "name": "IDLE",
+      "has": "Idle pooled connections, keyed by configuration block and generation or by settings hash, keeping the last request's session state.",
+      "life": "request",
+      "reset": "The acquirer resets: `warm_connection` (crates/nvs-stdlib/src/db/pool.rs), `transport.reset` (crates/nvs-stdlib/src/file_transfer/pool.rs), `smtp::reset` (crates/nvs-stdlib/src/mail/pool.rs). `release`, `take`, `close_idle` retire."
+    },
+    {
+      "file": "crates/nvs-runtime/src/pool.rs",
+      "name": "LIVE",
+      "has": "Count of connections leased per pool key.",
+      "life": "request",
+      "reset": "`Lease::drop` (crates/nvs-runtime/src/pool.rs), run by `release` from `Ctx::drop` or when the holder unwinds."
+    },
+    {
+      "file": "crates/nvs-runtime/src/pool.rs",
+      "name": "STORES",
+      "has": "Idle-connection sweep functions registered by other crates.",
+      "life": "process"
+    },
+    {
+      "file": "crates/nvs-runtime/src/pool.rs",
+      "name": "TICKETS",
+      "has": "Counter for pool waiter ids.",
+      "life": "core"
+    },
+    {
+      "file": "crates/nvs-runtime/src/pool.rs",
+      "name": "WAITING",
+      "has": "Tasks queued for a pool slot, with their wakers.",
+      "life": "request",
+      "reset": "`Waiting::slot` and `Waiting::drop` (crates/nvs-runtime/src/pool.rs) remove the entry and pass on a granted slot."
+    },
+    {
+      "file": "crates/nvs-runtime/src/revoke.rs",
+      "name": "IN_USE",
+      "has": "Flag: the process has defined a revocable class.",
+      "life": "process"
+    },
+    {
+      "file": "crates/nvs-runtime/src/revoke.rs",
+      "name": "REVOKES",
+      "has": "Count of objects revoked on this thread, only compared for change.",
+      "life": "core"
+    },
+    {
+      "file": "crates/nvs-runtime/src/script.rs",
+      "name": "CURRENT",
+      "has": "The script resolver of this thread, installed around its loop.",
+      "life": "core",
+      "reset": "`Installed::drop` (crates/nvs-runtime/src/script.rs) restores the previous one."
+    },
+    {
+      "file": "crates/nvs-runtime/src/script.rs",
+      "name": "PUBLISHED",
+      "has": "The resolver handle that newly started cores pick up.",
+      "life": "process",
+      "reset": "`Published::drop` restores the previous one."
+    },
+    {
+      "file": "crates/nvs-runtime/src/spool.rs",
+      "name": "DIRS",
+      "has": "The process working directory, read once to shorten recorded file paths.",
+      "life": "process"
+    },
+    {
+      "file": "crates/nvs-runtime/src/spool.rs",
+      "name": "NEXT_THREAD",
+      "has": "Index for the next thread's spool writer.",
+      "life": "process"
+    },
+    {
+      "file": "crates/nvs-runtime/src/spool.rs",
+      "name": "ON_OPEN",
+      "has": "Wake of this thread's sealing task.",
+      "life": "core",
+      "reset": "`on_open` replaces it."
+    },
+    {
+      "file": "crates/nvs-runtime/src/spool.rs",
+      "name": "OUTPUT",
+      "has": "The newest terminal output bytes of an `nvs run` or `nvs test` run.",
+      "life": "request",
+      "reset": "`take_output` (crates/nvs-runtime/src/spool.rs) takes it when `run_in` records the run; bounded by `OUTPUT_MAX`."
+    },
+    {
+      "file": "crates/nvs-runtime/src/spool.rs",
+      "name": "OUTPUT_ARMED",
+      "has": "Switch set for one `nvs run` or `nvs test` run to keep its terminal output.",
+      "life": "request",
+      "reset": "`take_output` (crates/nvs-runtime/src/spool.rs) swaps it off when `run_in` records the run."
+    },
+    {
+      "file": "crates/nvs-runtime/src/spool.rs",
+      "name": "PREPARED",
+      "has": "The prepared spool directory or the reason it is unusable.",
+      "life": "process"
+    },
+    {
+      "file": "crates/nvs-runtime/src/spool.rs",
+      "name": "REPORTED",
+      "has": "Once flag: a spool write failure was printed.",
+      "life": "process"
+    },
+    {
+      "file": "crates/nvs-runtime/src/spool.rs",
+      "name": "SERVER_LOG",
+      "has": "The server's own log lines: a waiting buffer, then a writer, or off.",
+      "life": "process",
+      "reset": "`open_server_log` sets the state at start and reload; the buffer is capped at 256."
+    },
+    {
+      "file": "crates/nvs-runtime/src/spool.rs",
+      "name": "STARTED",
+      "has": "Process start time used in spool writer ids.",
+      "life": "process"
+    },
+    {
+      "file": "crates/nvs-runtime/src/spool.rs",
+      "name": "TOLD",
+      "has": "Once flag: the unusable spool was reported.",
+      "life": "process"
+    },
+    {
+      "file": "crates/nvs-runtime/src/spool.rs",
+      "name": "WRITER",
+      "has": "This thread's debug spool writer, holding the open file with records of recent requests; programs cannot read it.",
+      "life": "request",
+      "reset": "`seal_due` and `seal_now` (crates/nvs-runtime/src/spool.rs) seal the file; `record_under` sets the share before each append."
+    },
+    {
+      "file": "crates/nvs-runtime/src/spool.rs",
+      "name": "WRITERS",
+      "has": "Number of writers that split `[debug] spool_max`.",
+      "life": "process",
+      "reset": "`set_writers` sets it at server start."
+    },
+    {
+      "file": "crates/nvs-runtime/src/string.rs",
+      "name": "ASCII_IMMORTAL",
+      "has": "Immortal one-byte ASCII strings.",
+      "life": "process"
+    },
+    {
+      "file": "crates/nvs-runtime/src/string.rs",
+      "name": "DIGEST_KEYS",
+      "has": "Random hash keys for array indexes.",
+      "life": "process"
+    },
+    {
+      "file": "crates/nvs-runtime/src/string.rs",
+      "name": "EMPTY_IMMORTAL",
+      "has": "Immortal empty string.",
+      "life": "process"
+    },
+    {
+      "file": "crates/nvs-runtime/src/syslog.rs",
+      "name": "SOCKET",
+      "has": "Unbound datagram socket for syslog.",
+      "life": "process"
+    },
+    {
+      "file": "crates/nvs-runtime/src/terminal.rs",
+      "name": "PROFILE",
+      "has": "The terminal profile of the process's standard streams.",
+      "life": "process"
+    },
+    {
+      "file": "crates/nvs-runtime/src/test_clock.rs",
+      "name": "WAITING",
+      "has": "Weak handles to test clocks with a filed deadline, used only under a test's fake clock.",
+      "life": "test",
+      "reset": "`advance_idle` drops dead and empty clocks; `Filed::drop` removes a deadline."
+    },
+    {
+      "file": "crates/nvs-server/src/body.rs",
+      "name": "PARKS",
+      "has": "Debug counter of body pulls that parked, seen only by Rust tests.",
+      "life": "core"
+    },
+    {
+      "file": "crates/nvs-server/src/bounds.rs",
+      "name": "OPEN",
+      "has": "Count of open WebSocket and event-stream connections, checked against a server ceiling.",
+      "life": "process",
+      "reset": "`Slot::drop` (bounds.rs) decrements."
+    },
+    {
+      "file": "crates/nvs-server/src/io.rs",
+      "name": "CORE_SCRATCH",
+      "has": "Per-core read buffer keeping the last connection's bytes; only bytes just read are copied out.",
+      "life": "request",
+      "reset": "Not cleared: `poll_read` (io.rs) overwrites it and copies only the bytes it just read, without a wait while it is borrowed."
+    },
+    {
+      "file": "crates/nvs-server/src/otlp.rs",
+      "name": "QUEUE",
+      "has": "Sampled requests' trace spans waiting to be sent to the collector; no program reads it.",
+      "life": "request",
+      "reset": "`Pending::take` (otlp.rs) removes spans for the drain task; a ceiling drops the oldest."
+    },
+    {
+      "file": "crates/nvs-server/src/schedule.rs",
+      "name": "PASSES",
+      "has": "Count of scheduler ticker passes, read by tests.",
+      "life": "process"
+    },
+    {
+      "file": "crates/nvs-server/src/share.rs",
+      "name": "TAKEN",
+      "has": "This core's slot index in the server's load share, with a weak pointer to it.",
+      "life": "core"
+    },
+    {
+      "file": "crates/nvs-server/src/shed.rs",
+      "name": "CLOSING",
+      "has": "Bytes that connections chosen for shedding will free when they close.",
+      "life": "request",
+      "reset": "`Listed::drop` (shed.rs) subtracts the connection's figure."
+    },
+    {
+      "file": "crates/nvs-server/src/shed.rs",
+      "name": "WAITING",
+      "has": "This core's open connections: bytes held, head state and task wake.",
+      "life": "request",
+      "reset": "`Listed::drop` (shed.rs) calls `leave_the_list` when a connection ends."
+    },
+    {
+      "file": "crates/nvs-server/src/trace.rs",
+      "name": "WARNED",
+      "has": "Client-sent `Host` names the guard refused in the last minute, used only to limit Warn log lines.",
+      "life": "request",
+      "reset": "`first_this_minute` (trace.rs) expires entries after 60 s and clears at 64 entries."
+    },
+    {
+      "file": "crates/nvs-stdlib/src/bus.rs",
+      "name": "CORES",
+      "has": "Cross-core topic mailboxes holding published values in transit, addressed by application-prefixed topic name.",
+      "life": "process",
+      "reset": "Registration::drop (crates/nvs-stdlib/src/bus.rs) removes a mailbox at thread end; hand_off caps queued envelopes."
+    },
+    {
+      "file": "crates/nvs-stdlib/src/bus.rs",
+      "name": "MINE",
+      "has": "This core's topic mailbox, part of the cross-request topic store, keyed by application and topic.",
+      "life": "core",
+      "reset": "Registration::drop (crates/nvs-stdlib/src/bus.rs) unregisters it at thread end."
+    },
+    {
+      "file": "crates/nvs-stdlib/src/cache.rs",
+      "name": "FILLS",
+      "has": "Keys being filled now, scoped by application and generation, each with the filling request context's address.",
+      "life": "request",
+      "reset": "Filling::drop (crates/nvs-stdlib/src/cache.rs) removes the entry when the filling call ends by any path."
+    },
+    {
+      "file": "crates/nvs-stdlib/src/cache.rs",
+      "name": "MEMORY",
+      "has": "Cross-request Core\\Cache memory store, keyed by application, configuration generation and the program's key.",
+      "life": "process",
+      "reset": "Entry lifetimes and the size cap bound it."
+    },
+    {
+      "file": "crates/nvs-stdlib/src/cache.rs",
+      "name": "SHARED",
+      "has": "This core's one connection to the shared cache store, reused by all requests; replaced when the configured dial differs.",
+      "life": "request",
+      "reset": "command (crates/nvs-stdlib/src/cache/redis.rs,551) drops the stream after a failed exchange; open_shared (cache.rs) replaces it on a changed dial."
+    },
+    {
+      "file": "crates/nvs-stdlib/src/channel.rs",
+      "name": "TICKETS",
+      "has": "Counter that numbers channel waiters; no program sees it.",
+      "life": "core"
+    },
+    {
+      "file": "crates/nvs-stdlib/src/channel.rs",
+      "name": "WAITERS",
+      "has": "Wakers of tasks parked on channels on this core, keyed by channel address and ticket number.",
+      "life": "request",
+      "reset": "deregister (crates/nvs-stdlib/src/channel.rs) runs after the park in wait; notify (channel.rs) drains a channel."
+    },
+    {
+      "file": "crates/nvs-stdlib/src/cldr.rs",
+      "name": "CACHE",
+      "has": "Compiled date patterns keyed by pattern text; only compiler-prepared patterns are stored.",
+      "life": "core",
+      "reset": "compiled (crates/nvs-stdlib/src/cldr.rs) clears it at 64 entries."
+    },
+    {
+      "file": "crates/nvs-stdlib/src/cli.rs",
+      "name": "REGIONS",
+      "has": "Stack of open live terminal regions, shared by every task on this core; a handle is a stack depth.",
+      "life": "request",
+      "reset": "Open::drop (crates/nvs-stdlib/src/cli.rs) truncates to its own depth when showLive ends by any path; not saved across a park."
+    },
+    {
+      "file": "crates/nvs-stdlib/src/csv.rs",
+      "name": "READER",
+      "has": "The last CSV parser and its dialect (separator, quote, escape); it keeps parser state but no document text.",
+      "life": "request",
+      "reset": "reader_for (crates/nvs-stdlib/src/csv.rs) takes it and calls reset() before the next use."
+    },
+    {
+      "file": "crates/nvs-stdlib/src/db/span.rs",
+      "name": "TRACE_UNGRANTED_SAID",
+      "has": "Flag that the warning about an ungranted query trace was already logged once in this process.",
+      "life": "process"
+    },
+    {
+      "file": "crates/nvs-stdlib/src/ext_record.rs",
+      "name": "RESOURCES",
+      "has": "Extension resource class names and their descriptor addresses, one per declared name.",
+      "life": "process",
+      "reset": "RESOURCES_MAX bounds it."
+    },
+    {
+      "file": "crates/nvs-stdlib/src/http/pool.rs",
+      "name": "IDLE",
+      "has": "Idle outbound HTTP connections, keyed by scheme, host, address, client certificate, TLS policy, proxy URL and TLS generation.",
+      "life": "request",
+      "reset": "finished (crates/nvs-stdlib/src/http/transport.rs) drops one with leftover bytes; take (http/pool.rs) drops expired or readable ones; close_idle (pool.rs)."
+    },
+    {
+      "file": "crates/nvs-stdlib/src/http/pool.rs",
+      "name": "SWEPT",
+      "has": "Once flag that registers the HTTP idle pool's closing function.",
+      "life": "process"
+    },
+    {
+      "file": "crates/nvs-stdlib/src/identity_store.rs",
+      "name": "SEED",
+      "has": "Random hash seed for identity collections, drawn once per thread.",
+      "life": "core"
+    },
+    {
+      "file": "crates/nvs-stdlib/src/instance.rs",
+      "name": "DESCRIPTORS",
+      "has": "Class descriptors for Core classes, built once from the registry.",
+      "life": "process"
+    },
+    {
+      "file": "crates/nvs-stdlib/src/instance.rs",
+      "name": "FOUND",
+      "has": "Per-thread lookup cache from a Core class's static address to its descriptor.",
+      "life": "core"
+    },
+    {
+      "file": "crates/nvs-stdlib/src/instance.rs",
+      "name": "RECEIVERS",
+      "has": "Table of Core class descriptor addresses and names, built once from the registry.",
+      "life": "process"
+    },
+    {
+      "file": "crates/nvs-stdlib/src/instance.rs",
+      "name": "SHAPES",
+      "has": "Descriptors for the shapes Core methods return, built once.",
+      "life": "process"
+    },
+    {
+      "file": "crates/nvs-stdlib/src/ldap/mod.rs",
+      "name": "SCHEMAS",
+      "has": "LDAP server schema per block, stored with the pool key it was read under and checked against it.",
+      "life": "core",
+      "reset": "schema (crates/nvs-stdlib/src/ldap/mod.rs) ignores an entry with another pool key and overwrites it."
+    },
+    {
+      "file": "crates/nvs-stdlib/src/mail/account.rs",
+      "name": "PROCESS",
+      "has": "Cross-request mail rate counts, open connection counts and pauses, keyed by host and user or sender.",
+      "life": "process",
+      "reset": "Windows expire; a Connection's drop frees its place."
+    },
+    {
+      "file": "crates/nvs-stdlib/src/mail/dkim.rs",
+      "name": "KEYS",
+      "has": "Parsed DKIM private keys, keyed by operator-configured file path, rechecked against file time and length.",
+      "life": "process",
+      "reset": "free_keys (crates/nvs-stdlib/src/mail/dkim.rs) at long idle."
+    },
+    {
+      "file": "crates/nvs-stdlib/src/mail/dkim.rs",
+      "name": "REGISTERED",
+      "has": "Once flag that registers the DKIM key cache's free function.",
+      "life": "process"
+    },
+    {
+      "file": "crates/nvs-stdlib/src/mail/oauth.rs",
+      "name": "CACHE",
+      "has": "OAuth bearer tokens per mail or imap block, checked against a hash of every grant value.",
+      "life": "process",
+      "reset": "free_tokens (crates/nvs-stdlib/src/mail/oauth.rs) at long idle; forget removes a refused token."
+    },
+    {
+      "file": "crates/nvs-stdlib/src/mail/oauth.rs",
+      "name": "REGISTERED",
+      "has": "Once flag that registers the token cache's free function.",
+      "life": "process"
+    },
+    {
+      "file": "crates/nvs-stdlib/src/mail/shared.rs",
+      "name": "RELEASED",
+      "has": "Mail connection leases closed on this core, not yet ended in the shared store: hashed account key and lease id.",
+      "life": "request",
+      "reset": "drain (crates/nvs-stdlib/src/mail/shared.rs) takes them at the next store call; a lease also expires in the store."
+    },
+    {
+      "file": "crates/nvs-stdlib/src/net.rs",
+      "name": "SCRATCH",
+      "has": "Reused socket read buffer that keeps earlier reads' bytes; only newly written bytes are copied out.",
+      "life": "request",
+      "reset": "with_scratch (crates/nvs-stdlib/src/net.rs) takes it for one call; not zeroed, callers copy only the read length."
+    },
+    {
+      "file": "crates/nvs-stdlib/src/process.rs",
+      "name": "READ_BUFFER",
+      "has": "Reused child-pipe read buffer that keeps earlier reads' bytes; only newly read bytes are copied out.",
+      "life": "request",
+      "reset": "chunk_of (crates/nvs-stdlib/src/process.rs) copies only the read length; the buffer is not zeroed."
+    },
+    {
+      "file": "crates/nvs-stdlib/src/queue/bell.rs",
+      "name": "PROCESS",
+      "has": "The process's queue bell, which wakes waiting workers.",
+      "life": "process",
+      "reset": "BellWake::drop (crates/nvs-stdlib/src/queue/bell.rs) deregisters a waiter."
+    },
+    {
+      "file": "crates/nvs-stdlib/src/regex.rs",
+      "name": "CACHE",
+      "has": "Compiled regular expressions keyed by pattern, flags, backtracking step budget and engine choice.",
+      "life": "core",
+      "reset": "Entry and pattern-byte limits evict the least recently used."
+    },
+    {
+      "file": "crates/nvs-stdlib/src/regex.rs",
+      "name": "DEADLINE",
+      "has": "The running request's deadline word, read by the backtracking regex engine during one search.",
+      "life": "request",
+      "reset": "Restore::drop in Backtracker::under (crates/nvs-stdlib/src/regex.rs) restores the earlier value after the search; no wait inside."
+    },
+    {
+      "file": "crates/nvs-stdlib/src/registry.rs",
+      "name": "LABELS",
+      "has": "Map from Core symbol to Class::method label, built from the registry.",
+      "life": "process"
+    },
+    {
+      "file": "crates/nvs-stdlib/src/session/sqlite.rs",
+      "name": "HELD",
+      "has": "This core's SQLite session store connection, with its file path and last sweep time.",
+      "life": "request",
+      "reset": "with (crates/nvs-stdlib/src/session/sqlite.rs) takes it and puts it back only after success, so errors and panics drop it."
+    },
+    {
+      "file": "crates/nvs-stdlib/src/sort.rs",
+      "name": "OFF",
+      "has": "Once flag that turns off the sort library's block cache.",
+      "life": "process"
+    },
+    {
+      "file": "crates/nvs-stdlib/src/test.rs",
+      "name": "DOUBLES",
+      "has": "Test double classes keyed by compiled-unit descriptor addresses; Core\\Test::double and partial have no server guard.",
+      "life": "request",
+      "reset": "Never removed. A stale key is passed over when its parents differ from the live interface's."
+    },
+    {
+      "file": "crates/nvs-stdlib/src/time.rs",
+      "name": "MONOTONIC_ORIGIN",
+      "has": "The instant monotonic time is counted from, set on first use.",
+      "life": "process"
+    },
+    {
+      "file": "crates/nvs-stdlib/src/time.rs",
+      "name": "NAMES",
+      "has": "Sorted list of time zone names from the built-in database.",
+      "life": "process"
+    },
+    {
+      "file": "crates/nvs-stdlib/src/topic.rs",
+      "name": "NEXT_SWEEP",
+      "has": "Table size at which the topic table is next swept.",
+      "life": "core"
+    },
+    {
+      "file": "crates/nvs-stdlib/src/topic.rs",
+      "name": "SUBSCRIBERS",
+      "has": "Cross-request topic store: weak handles to connection inboxes, keyed by application and topic name.",
+      "life": "core",
+      "reset": "sweep, leave and subscribers_of (crates/nvs-stdlib/src/topic.rs,630,667) drop dead handles."
+    }
+  ]
+}

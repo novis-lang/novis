@@ -9,6 +9,10 @@ How a test is written is [testing.md](testing.md) § *A test holds on every CI r
   or one task is made with it and ends with it, never at worker, core or process scope. A shared
   worker kept one extension-call host for its whole life, so every case after the first read its CPU
   budget from a request tree that was gone. This is *Security and request isolation*, not a detail.
+- **A new `thread_local!` value or changeable `static` owes a row in `data/shared-state.json`.** The row
+  says what it has, how long it lives and what resets it, and `bun nv shared-state --check` fails
+  without it (`rule:concurrency/cross-request-state-is-explicit`). Prefer a field of the request's own
+  context, which needs no reset and no row.
 - **Every way out releases what the normal way out releases.** An error edge, a limit or cancel stop,
   an early return and a safepoint are ways out of a frame or a request. A loop's back-edge poll
   returned without releasing the frame's locals, so each request stopped by its memory limit kept its
