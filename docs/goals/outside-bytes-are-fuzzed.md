@@ -235,14 +235,14 @@ That is read from the times of their corpus and the empty artifact folders, beca
 inputs of `certificate` and the 5 of `pdf_read` pass. The 1,198 of `spreadsheet` were not run again. They are in WSL under
 `/var/tmp/nvs-fuzz-artifacts/<target>/`.
 
-Clippy is clean at the root and in `extensions/pdf`, not run in `fuzz/` since. The seed replay and `extensions/pdf/tests/read.rs`
+Clippy is clean at the root, in `fuzz/` and in `extensions/pdf`. The seed replay and `extensions/pdf/tests/read.rs`
 pass. Not run since their code changed: the tests of `crates/nvs-host/src/tls.rs` and `tls/diagnosis.rs`, the PDF component's
 others, the spreadsheet component's own and `spreadsheet_hostile.rs`, the rest of `nvs-db`, `nvs-ldap`, `transport.rs`,
 `socket.rs`, `smtp.rs`, `oauth.rs`, `redis.rs`, `zip.rs`, `outlook.rs`, `csv.rs`, `cldr.rs`, `time.rs` and Markdown. None is
 expected to be red.
 
-Owed to stage 8: the newcomer review of `website/src/data/changes.json`, after the last search, and the perf figures
-`bun nv proofs --owed` names. `site --check` of `stale`, `questions`, `changes` and `prose` is green, and `review` names
+Owed to stage 8: the newcomer review of `website/src/data/changes.json`, after the last search.
+`bun nv proofs --owed` names no feature of this goal. `site --check` of `stale`, `questions`, `changes` and `prose` is green, and `review` names
 that one file.
 
 The macOS nightly 51558259401 (`a stopped compile: 39844 bytes`) is red until b22e87896e, which fixes it, is pushed.

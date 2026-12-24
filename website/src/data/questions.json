@@ -7660,7 +7660,7 @@
   },
   "/reference/core/jwt/verifyissued/": {
     "feature": "Core\\Jwt::verifyIssued",
-    "hash": "ec6f9fda578a32c4",
+    "hash": "4d95a1f1f88e154e",
     "questions": [
       "How do I check a token from a login provider?",
       "Validate an access token from another service",
@@ -11315,7 +11315,7 @@
   },
   "/reference/core/novis-pdf-reader/text/": {
     "feature": "Novis\\Pdf\\Reader::text",
-    "hash": "84d0d55f4f3335cc",
+    "hash": "358370e7bccb52c5",
     "questions": [
       "Extract text from a PDF page",
       "Find the total line on an invoice PDF",
@@ -19626,7 +19626,7 @@
   },
   "/reference/core/zip/entries/": {
     "feature": "Core\\Zip::entries",
-    "hash": "592c325f34a26c91",
+    "hash": "405f0db43e2b2b0a",
     "questions": [
       "How do I list the files in a zip archive?",
       "See what is inside a zip without unpacking it",
