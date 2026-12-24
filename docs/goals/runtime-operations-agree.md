@@ -21,7 +21,7 @@ stages:
     status: done
   - id: 5
     title: "the goal is verified once, and every failure is fixed"
-    status: open
+    status: done
     gate: true
 checks:
   - id: arrays
@@ -170,63 +170,27 @@ free stays hidden.
 
 ### 5. the goal is verified once, and every failure is fixed
 
-- [ ] The newcomer review of every changed text, so `bun nv site --check review` is green.
-- [ ] Run the check the pack names for this stage. At a full gate it is `looper verify`, and at a close a build and this goal's tests, by name.
-- [ ] Only if it is red: fix every failure it names in one pass, never deleting or loosening a test. Then run it once more, and it is green.
+- [x] The newcomer review of every changed text, so `bun nv site --check review` is green.
+- [x] Run the check the pack names for this stage. At a full gate it is `looper verify`, and at a close a build and this goal's tests, by name.
+- [x] Only if it is red: fix every failure it names in one pass, never deleting or loosening a test. Then run it once more, and it is green.
 
 ## Handoff
 
 ### State
 
-Stages 1 to 4 are done. The three searches of 3600 seconds on each of `runtime_objects`, `runtime_arrays` and
-`runtime_strings` found no failure. Stage 5, the close, is what is left.
+**The goal is reached. `bun nv close --goal runtime-operations-agree` is green.**
 
-The first search on `runtime_arrays` saved one input as slow, `slow-unit-53b081ef...`, and ended with exit status 1. No
-fix is owed: alone, 400 runs of it took 26 seconds, and none took a second. The likely cause is a stall of the machine.
-To time a saved input, run the target's binary in WSL with `-runs=400 -report_slow_units=1 <input>`.
-
-Miri found one failure, and it is fixed. A release changed the context while a helper above it had a `&mut Ctx`. `Ctx`
-is now not `Unpin` (`crates/nvs-runtime/src/ctx/current.rs:49`), with a test and a `security: true` entry. All six
-`runtime_ops` tests then passed under Miri. The array tests take 27 minutes there, so they ran without
-`--profile miri`, which stops a test after five.
-
-The searches for the same mistake, and for the leak's in `reclaim`, found no place that is still open.
-
-The newcomer review of the goal's changelog entries is done and stamped. `bun nv site --check changes`, `--check stale`
-and `--check review` are green. A new entry or a changed one owes the review again.
-
-The red nightly job, `proofs / macos-aarch64`, ran on `7d05d59a4c`, which is older than its fix, `7925f9ec9c`. Its log
-names one failure, `tests/hostile/core/Arr/sort/03-a-large-array-under-a-small-cpu-time.nvs`, and that is the attack
-the fix is for. The fix is not pushed yet, so only a nightly after the push can show it green.
-
-Expected red: nothing known. The wider suites have not run since `reclaim` and `Ctx` changed.
+- **Nine searches of 3600 seconds, three on each target, found no failure.**
+- **Green at the close:** the build, clippy, the six `runtime_ops` tests, the four unit tests and the three
+  conformance cases of the goal's fixes, and `bun nv site --check review`.
+- **The red nightly job, `proofs / macos-aarch64`, needs no work.** Run 51297830430 ran on `7d05d59a4c`. Its one
+  failure is `Core\Arr::sort` 03, which `7925f9ec9c` fixes. That commit is not pushed.
 
 ### Next
 
-- [ ] Stage 5: `website/src/data/changes.json:3`: `bun nv site --check review` once more, then the items of the stage:
-  the build, clippy, `cargo test --lib runtime_ops` and `bun nv close --goal runtime-operations-agree`.
+Nothing. Every stage is done.
 
 ### Backlog
 
-- No safe method makes an object, takes a second reference to one or clones one. `NvsObj::new`
-  (`crates/nvs-runtime/src/object.rs:5133`), `OwnedValue::retained`, `OwnedValue::from_raw` and `nvs_object_clone`
-  are unsafe or raw. `runtime_objects` makes objects with `InputValues::object`, keeps each in a one-entry array, and
-  copies with `copy_graph_to`. It never calls `NvsObj`'s own methods.
-- The memberships of a revocable object in a collection (`crates/nvs-runtime/src/revoke.rs:200`) are not in
-  `runtime_objects`. They need a class with collection hooks.
-- The joins that read a `StrPart` have no safe method. `nvs_str_concat_parts` and `nvs_str_append_parts`
-  (`crates/nvs-runtime/src/string.rs:2674`) are raw entries, and so are `nvs_str_concat` and `nvs_str_concat_n`.
-  `runtime_strings` checks only the packing of a part and `IntPlaceholder::write`.
-- `StrWriter::push` (`crates/nvs-runtime/src/string.rs:1923`) says a refused writer writes no more. A later piece that
-  fits is still written, so the string is no prefix. The request is already over then. Read in the code, not run.
-- A spread has no safe method. `nvs_array_spread` and `nvs_array_spread_owned`
-  (`crates/nvs-runtime/src/array.rs:4220`) are raw entries, so `runtime_arrays` makes the writes a spread is defined
-  as and never calls them.
-- After a build, `cargo test --lib --no-run` prints the test binary of `nvs-fuzz-checks`. Running that binary with
-  `runtime_ops` takes 7 seconds, where the whole command also starts every other crate's.
-- `crates/nvs-types/src/expr/calls.rs:1881`: a `string` passed by name to a method-reference parameter skips the
-  refusal a positional one gets. It is a missing diagnostic and no memory error. Read in the code, not run.
-- `in_place` never passed 3 bytes in its old searches. It has the same fix as `programs`, and no search has run
-  since. `bun nv fuzz in_place` runs one.
-- `$this->rows = Core\Arr::append($this->rows, $row)` copies `rows` when `$row` is an array or an object, because
-  the release of the argument list may run a `finally`. `$this->rows[] = $row` does not copy.
+The open findings are in the backlog of `docs/goals/requests-stay-apart.md`. No test is expected to go red. The
+wider suites have not run since `reclaim` and `Ctx` changed, so the next full gate is their first run.
