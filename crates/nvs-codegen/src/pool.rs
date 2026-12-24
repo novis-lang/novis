@@ -417,3 +417,38 @@ mod platform {
         0
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Whether this thread's stop test says stop, or `None` where none is set.
+    fn says() -> Option<bool> {
+        current_stop().map(|stop| stop())
+    }
+
+    /// Each [`stopping`] puts back the stop test it replaced, on return and on a panic, so
+    /// the next compile on the thread does not ask the test of an ended one.
+    #[test]
+    fn a_stop_test_ends_with_its_call() {
+        assert_eq!(says(), None);
+        stopping(Arc::new(|| false), || {
+            assert_eq!(says(), Some(false));
+            stopping(Arc::new(|| true), || assert_eq!(says(), Some(true)));
+            assert_eq!(says(), Some(false), "after an inner call that returned");
+
+            let ended = panic::catch_unwind(|| {
+                stopping(Arc::new(|| true), || panic!("the compile panics"));
+            });
+            assert!(ended.is_err());
+            assert_eq!(says(), Some(false), "after an inner call that panicked");
+        });
+        assert_eq!(says(), None, "after the outer call");
+
+        let ended = panic::catch_unwind(|| {
+            stopping(Arc::new(|| true), || panic!("the compile panics"));
+        });
+        assert!(ended.is_err());
+        assert_eq!(says(), None, "after an outer call that panicked");
+    }
+}
