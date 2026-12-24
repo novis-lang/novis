@@ -222,55 +222,62 @@ once they all end.
 
 ### State
 
-Stages 1 to 4 and 6 are done. Stage 5 owes two searches of 30 minutes for each of its 21 targets. The first search of
-`postgres`, `ldap` and `mysql` has ended. `postgres` and `ldap` found nothing, and the 94 inputs that older builds saved for
-`postgres` all pass. `mysql` saved 8 inputs with one cause, which is fixed: `read_answer` took a status that announces
-another result as the end of the statement. All 8 pass, and one is a seed. Each of the three owes its second search.
+Stages 1 to 4 and 6 are done. Stage 5 owes the searches named below. `postgres`, `ldap` and `mysql` have had their first.
+The first search of `spreadsheet`, `pdf_read` and `checked_texts` has run. The command was stopped at its two-hour limit, 4
+seconds before the end of `checked_texts`, which found nothing. The search of `certificate` was stopped by hand after a few
+minutes, with over 1,000 inputs saved. `tds` did not start.
 
-Stage 7's targets `spreadsheet` and `pdf_read` have 43 and 14 seeds. Every seed passes its check, and a test for each target
-asserts that seeds open and give rows or text. Their first search was stopped while it compiled, so none has run.
+- `spreadsheet` saved 1,198 inputs with three causes, and all are fixed: a column number past the grid, a read after a part
+  that is cut short, and a row without a value that an ods file repeats a million times. Four seeds hold them. The replay
+  passes. The other saved inputs were not run again on the fixed code.
+- `pdf_read` saved 5 inputs with two causes known so far, and neither is fixed.
+- `certificate` has one cause in the reader and one in the check, and neither is fixed.
+- The saved inputs are in WSL under `/var/tmp/nvs-fuzz-artifacts/<target>/`.
 
-The survey is complete. It found three readers with no check, which now have the targets `checked_texts` (a queue job's id and
-`Core\Validate`) and `certificate` (the names of a server's certificate). No code was wrong. No search of them has run. A
-session's or a job's own stored record is not outside bytes, because only the program writes it, and `serialize` checks the
-decoder of a session's values. `secure.rs` reads only the operator's settings, and `otlp.rs` uses only a reply's status.
-
-Clippy is clean at the root. The replay passes, and so do the unit tests of `nvs-db` with `mysql` in their name. The `fuzz`
-workspace's own clippy did not run over the two new wrappers. Not run since their code changed: the PDF component's tests
-besides `read.rs`, the rest of `nvs-db`, `nvs-ldap`, `transport.rs`, `socket.rs`, `smtp.rs`, `oauth.rs`, `redis.rs`,
-`zip.rs`, `outlook.rs`, `csv.rs`, `cldr.rs`, `time.rs` and Markdown. None is expected to be red.
+Clippy is clean at the root and in `fuzz/`. Not run since their code changed: the spreadsheet component's own tests
+(`extensions/spreadsheet/tests/`) and `crates/nvs-ext/tests/spreadsheet_hostile.rs`, the PDF component's tests besides
+`read.rs`, the rest of `nvs-db`, `nvs-ldap`, `transport.rs`, `socket.rs`, `smtp.rs`, `oauth.rs`, `redis.rs`, `zip.rs`,
+`outlook.rs`, `csv.rs`, `cldr.rs`, `time.rs` and Markdown. None is expected to be red.
 
 Owed to stage 8: a `changes.json` entry for the PDF fix and one for the MySQL fix, which `site --check changes` refused
-because it sees no moved behaviour in `Novis\Pdf\Reader::open` or `Core\Db\Connection::query` and `executeMany`; the newcomer
-review of the other entries and of the `about.md` of `Core\Jwt::verifyIssued` and `Core\Zip::entries`; the `Core\Db` and
-`Core\Ldap` pages `site --check stale` names; and the perf figures `bun nv proofs --owed` names.
+because it sees no moved behaviour in `Novis\Pdf\Reader::open` or `Core\Db\Connection::query` and `executeMany`; one for the
+spreadsheet fixes, which was not tried; the newcomer review of the other entries and of the `about.md` of
+`Core\Jwt::verifyIssued` and `Core\Zip::entries`; the `Core\Db` and `Core\Ldap` pages `site --check stale` names; and the perf
+figures `bun nv proofs --owed` names.
 
-The macOS nightly 51558259401 is red until the next push. Its log shows `a stopped compile: 39844 bytes`, which b22e87896e
-fixes, and that commit is not pushed.
+The macOS nightly 51558259401 (`a stopped compile: 39844 bytes`) is red until b22e87896e, which fixes it, is pushed.
 
 ### Next
 
-- [ ] `crates/nvs-fuzz-checks/src/spreadsheet.rs:52`: from the start of the session, in the background, run
-  `bun nv fuzz spreadsheet pdf_read checked_texts --seconds 1800`. The build takes about 10 minutes and the searches 90. One
-  command fits three targets, and searches never run side by side. Edit no source it needs until it prints `Compiling`. The
-  first inputs can show that a check is wrong and not the reader, so read the check first.
-- [ ] `fuzz/Cargo.toml:48`: `cargo clippy` in `fuzz/` over the new wrappers, then the first searches of the rest, three targets
-  in one call: `certificate`, `tds`, `redis`, `reply_body`, `event_stream`, `mail_replies`, `imap`, `socket_handshake`,
-  `conditional`, `form_fields`, `hyper_head`, `proxy_headers`, `jwt`, `jwe`, `browser_keys`, `zip_read`, `csv`, `html` and
-  `texts`.
-- [ ] `fuzz/Cargo.toml:34`: each target once more for 30 minutes, `postgres`, `ldap` and `mysql` included. They end stages 5
-  and 7.
+- [ ] `vendor/hayro-syntax/src/xref.rs:480`: `repair` replaces the whole table at the first entry that does not read. That is
+  the likely reason a page reads differently the second time (`crash-db2f2c72…`, `crash-1aff8475…`), read in the code and not
+  proved. Keep the table, build the repaired one once, and use it only for an entry that fails. `objects` then needs the
+  objects of both. In `get_with` (`vendor/hayro-syntax/src/xref.rs:592`), two object streams that each say they are inside the
+  other seem to recurse with no end, also only read. An object stream inside an object stream should give `None`.
+- [ ] `vendor/hayro-syntax/src/object/stream.rs:159` and `extensions/pdf/src/read.rs:315`: forms that draw the next one twice
+  double the work at each level. The stack of `timeout-14b5e2e6…` shows it, and the other two timeouts are not explained.
+  Every draw decodes its form again, so count the decoded bytes of one page, with a fixed charge for each stream, in
+  `vendor/hayro-syntax/src/bound.rs`, and stop past `max_bytes`. The error needs a message of its own, and
+  `rule:core-classes/decompression-bound` a sentence. Then run all 5 inputs and make seeds of them.
+- [ ] `crates/nvs-host/src/tls.rs:574`: an attribute whose type is an empty object identifier is written as `=#…`, with no
+  key. `leaf` should give `None` for such a certificate. `crates/nvs-fuzz-checks/src/certificate.rs:77`: the check is wrong
+  about `-`, which short names such as `signing-time` have.
+- [ ] `fuzz/Cargo.toml:48`: the first searches of `certificate`, `tds`, `redis`, `reply_body`, `event_stream`, `mail_replies`,
+  `imap`, `socket_handshake`, `conditional`, `form_fields`, `hyper_head`, `proxy_headers`, `jwt`, `jwe`, `browser_keys`,
+  `zip_read`, `csv`, `html` and `texts`: `bun nv fuzz <a> <b> --seconds 1800` in the background. Give two targets to one
+  call, because three do not fit its two hours. Searches never run side by side. The command searches a copy in WSL, so once
+  it prints `Compiling`, the tree can be edited.
+- [ ] `fuzz/Cargo.toml:34`: each target once more for 30 minutes, `postgres`, `ldap`, `mysql`, `spreadsheet`, `pdf_read` and
+  `checked_texts` included. They end stages 5 and 7.
 
 ### Backlog
 
+- The image component draws a PDF page through `hayro` 0.9, which is not patched. Its page tree walk follows each reference
+  once, so it does not double. Whether its forms double like those of `pdf_read` was not run. The sandbox's limits end it.
 - No seed of `spreadsheet` is an xls file with macros. The VBA reader behind it is the one the xlsm seed reaches
   (`extensions/spreadsheet/src/read/mod.rs:860`).
 - `attempt_errors` (`crates/nvs-stdlib/src/queue.rs:1352`) reads and writes a job's whole list of errors at each failure, so
   the work grows with the square of the attempts. Reported by a survey, not run.
-- The image component reads a PDF page through `hayro` 0.9 (`extensions/image/Cargo.toml:27`), which is not patched.
-  Whether its page tree has the same doubling was not read.
-- `hayro-interpret` 0.7 limits nested forms to 50 levels and seems to have no limit on their number, so forms that each
-  draw the next one twice can keep `text` busy until the request's limit. Read in the code, not run.
 - An ods cell with a repeat count is copied once per column (`extensions/spreadsheet/src/read/ods.rs:718`), so a small
   file can fill the request's memory limit. Read in the code, not run.
 - `drain_result` (`crates/nvs-db/src/mysql.rs`) and `read_message` (`crates/nvs-db/src/tds/wire.rs`) end an endless
