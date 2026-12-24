@@ -69,8 +69,8 @@
 //! second caller: `Core\RateLimit::consume` limits over the same store — a
 //! deployment has one — and `rule:core-classes/ratelimit-two-members` and `rule:core-classes/ratelimit-unreachable-store-throws` both write that member standing
 //! alone, so it opens the store itself instead of requiring `shared()` to have
-//! been called first. Both callers ask for the same grant and reuse the same
-//! per-core socket; what differs is the sentence each appends to the refusal,
+//! been called first. Both callers ask for the same grant and use the same
+//! per-core list of connections; what differs is the sentence each appends to the refusal,
 //! since what to do instead is the caller's own contract.
 //!
 //! Which store, and how long a command may take, are `[cache.shared] url` and
@@ -1822,7 +1822,7 @@ struct Sealing<'a> {
     key: &'a [u8],
     /// The ring, newest first.
     ring: &'a nvs_runtime::NvsArray,
-    /// The member as the registry names it, for [`on_shared`]'s refusals.
+    /// The member as the registry names it, for [`on_configured`]'s refusals.
     member: &'a str,
     /// The member as a refusal spells it, which is `Class::member`.
     who: &'a str,
@@ -1878,7 +1878,7 @@ fn seal_and_store(ctx: &mut Ctx, at: &Sealing<'_>, value: &[u8], nanos: i64) -> 
         // [`nvs_core_cache_put`]'s three commands, unchanged: the store keeps
         // its own clock, so it is told a length of time, and a lifetime already
         // over leaves it in the state the memory tier is left in.
-        Tier::Shared => on_shared(STORE_NAME, member, |open| {
+        Tier::Shared => on_configured(ctx, member, |open| {
             if lifetime.elapsed() {
                 return open.del(&stored).map(drop);
             }
@@ -1922,7 +1922,7 @@ fn opened(ctx: &Ctx, at: &Sealing<'_>) -> Result<Option<Held<Value>>, Fault> {
     let stored = sealed_key(key);
     let held = match tier {
         Tier::Memory => memory_get(&scoped(ctx, &stored), member, ctx.fixed_clock())?,
-        Tier::Shared => on_shared(STORE_NAME, member, |open| open.get(&stored))?,
+        Tier::Shared => on_configured(ctx, member, |open| open.get(&stored))?,
     };
     let Some(sealed) = held else {
         return Ok(None);
@@ -2137,15 +2137,88 @@ fn tier_of(args: &[Value], member: &str) -> Result<Tier, Fault> {
     }
 }
 
+/// The most idle connections to the shared store one core keeps.
+///
+/// A core opens one connection for each command that waits at the same time, and this many of them
+/// stay open for the next ones. What it spends is one socket each, and a TLS session where the
+/// store has one: O(cores), and never O(requests served).
+const IDLE_CAP: usize = 16;
+
+/// How long a connection to the shared store stays open unused.
+const IDLE_TIMEOUT: Duration = Duration::from_secs(300);
+
+/// One connection to the shared store that no command uses.
+struct Idle {
+    /// The store it was made for.
+    store: SharedStore,
+    /// The connection, with every reply on it read to its end.
+    connection: redis::Connection,
+    /// When it is closed unused.
+    expires: Instant,
+}
+
 thread_local! {
-    /// This core's connection to the shared store, opened by
-    /// [`nvs_core_cache_shared`] and reused by every request that runs here.
+    /// This core's idle connections to the shared store, most recently used last.
     ///
-    /// Per core rather than per request for the reason a socket is expensive and
-    /// a round trip is not: a request that had to hand-shake before its first
-    /// `get` would pay the handshake on the request path, every request. What it
-    /// spends is one socket per core — O(cores), released when the core ends.
-    static SHARED: RefCell<Option<redis::Connection>> = const { RefCell::new(None) };
+    /// Per core and kept between requests, so a command costs a round trip and no handshake. A
+    /// command takes its connection out ([`draw`]) and gives it back after a complete reply
+    /// ([`file`]). So no borrow of this list lasts over a wait, two requests never write to one
+    /// socket at once, and a command that is cancelled or that panics closes its connection with
+    /// the reply another request must not read.
+    static IDLE: RefCell<Vec<Idle>> = const { RefCell::new(Vec::new()) };
+}
+
+/// The connection of this core to a store that `fits`, most recently used first, or `None`.
+///
+/// One with bytes waiting, or one the store closed, is closed here and the next is tried. An idle
+/// connection has nothing to read, so a byte there would be read as the start of this command's
+/// reply. It costs one peek per command.
+fn draw(fits: impl Fn(&SharedStore) -> bool) -> Option<(SharedStore, redis::Connection)> {
+    loop {
+        let mut held = IDLE.with_borrow_mut(|idle| {
+            let at = idle.iter().rposition(|held| fits(&held.store))?;
+            Some(idle.remove(at))
+        })?;
+        if held.expires > Instant::now() && !held.connection.has_waiting() {
+            return Some((held.store, held.connection));
+        }
+    }
+}
+
+/// Keeps `connection` for the next command on `store`, unless it is closed. The one unused for
+/// longest is closed when the core has [`IDLE_CAP`] already.
+fn file(store: SharedStore, connection: redis::Connection) {
+    if !connection.is_open() {
+        return;
+    }
+    static SWEPT: std::sync::Once = std::sync::Once::new();
+    SWEPT.call_once(|| nvs_runtime::pool::register_idle_store(close_idle));
+    let closed = IDLE.with_borrow_mut(|idle| {
+        let closed = (idle.len() >= IDLE_CAP).then(|| idle.remove(0));
+        idle.push(Idle {
+            store,
+            connection,
+            expires: Instant::now() + IDLE_TIMEOUT,
+        });
+        closed
+    });
+    drop(closed);
+}
+
+/// Closes every connection of this core that expired by `now`, or every one when `all` is true.
+/// It returns the earliest deadline of the ones left, and whether it closed any.
+/// [`nvs_runtime::pool::close_idle`] calls it before the core waits.
+fn close_idle(now: Instant, all: bool) -> (Option<Instant>, bool) {
+    let (expired, next) = IDLE.with_borrow_mut(|idle| {
+        let expired: Vec<Idle> = idle
+            .extract_if(.., |held| all || held.expires <= now)
+            .collect();
+        if idle.is_empty() {
+            *idle = Vec::new();
+        }
+        (expired, idle.iter().map(|held| held.expires).min())
+    });
+    (next, !expired.is_empty())
 }
 
 /// The directive `key`'s value, with an empty one read as absent.
@@ -2321,8 +2394,7 @@ fn socket(_path: &str) -> Result<Target, &'static str> {
 
 /// Where this core's connection to the shared store goes.
 ///
-/// The transport half of the [`Dial`] [`open_shared`] compares to decide
-/// reuse-or-replace, and the half a URL settles on its own. It is not a
+/// The transport half of the [`Dial`], and the half a URL settles on its own. It is not a
 /// [`SocketAddr`] because
 /// `rule:config/unix-scheme-in-a-url-and-a-bare-path-in-a-host`'s second
 /// spelling has no address for one to hold, and it lives here rather than beside
@@ -2387,13 +2459,10 @@ impl std::fmt::Display for Target {
 /// for a request's connection and [`Lease::open`] for the fleet's — and the wire
 /// applies the whole of it every time it dials.
 ///
-/// It is also the key [`open_shared`] compares to decide reuse-or-replace, which
-/// is what a reloaded configuration looks like from there: a store whose
-/// credential changed is one to reach again, not the same connection kept.
+/// [`SharedStore::connection`] is what makes one for a request, out of the whole block.
 ///
 /// What it holds is one `String` per process for a store behind a credential and
-/// nothing per entry, which is `rule:programs/memory-priority`'s accounting for
-/// the tier that is one socket per core.
+/// nothing per entry (`rule:programs/memory-priority`).
 #[derive(PartialEq, Eq)]
 pub(crate) struct Dial {
     /// Which socket, which is the whole of what a URL says.
@@ -2410,9 +2479,9 @@ pub(crate) struct Dial {
     database: Option<u32>,
     /// Whose certificates a `rediss://` session believes: `[cache.shared]`'s
     /// relaxation keys, which boot checked against their `[capabilities.tls]`
-    /// grants, or the default, which verifies. Part of the comparison
-    /// [`open_shared`] makes, so a connection opened under a relaxation is
-    /// replaced rather than kept for a dial that verifies
+    /// grants, or the default, which verifies. [`Written`] has it too, so a
+    /// connection opened under a relaxation is never used for a request that
+    /// verifies
     /// (`rule:security/tls-trust-is-relaxed-only-under-a-host-grant`).
     trust: nvs_host::tls::CallPolicy,
 }
@@ -2455,35 +2524,103 @@ fn shared_trust(shared: Option<&nvs_config::tree::CacheShared>) -> nvs_host::tls
         .unwrap_or_default()
 }
 
-/// Makes this core's connection the one `dial` describes, and dials it.
-///
-/// A connection already open on an equal dial is kept — the ordinary case, since
-/// every request on this core asks for the same configured store. One open on
-/// any different dial is replaced, which is what a reloaded configuration looks
-/// like from here, and it is the whole reason [`Target`] carries the address or
-/// the path rather than only what one of the two transports can say.
-///
-/// # Errors
-///
-/// A thrown `IOError` for a store that cannot be reached, which is the second
-/// half of [`SHARED_DOC`]'s card: an unreachable store throws at the door rather
-/// than answering a handle whose every operation would fail.
-fn open_shared(dial: Dial, timeout: Duration, member: &str) -> Result<(), Fault> {
-    SHARED.with_borrow_mut(|held| {
-        if held.as_ref().is_none_or(|open| open.dial() != &dial) {
-            *held = Some(redis::Connection::new(dial, timeout));
-        }
-        held.as_mut()
-            .expect("the connection was just written")
-            .ensure()
-            .map_err(|why| Fault::thrown_as(ThrownClass::Io, format!("{member}: {why}")))
-    })
+/// `[cache.shared]` as one request's configuration has it, which is what a kept connection is
+/// found by. During a reload two configurations run side by side, so a request may only use a
+/// connection made from its own settings, the `timeout` included.
+#[derive(Clone, PartialEq, Eq)]
+struct Written {
+    url: String,
+    password: Option<String>,
+    database: Option<u32>,
+    trust: nvs_host::tls::CallPolicy,
+    timeout: Duration,
 }
 
-/// Opens this core's connection to the configured shared store — the **door**,
+impl Written {
+    /// The block `ctx`'s configuration has, or `None` where it sets no `url`.
+    ///
+    /// An index that is not a number is the one the store opens on rather than a
+    /// refusal, which is [`timeout_of`]'s reasoning: `[cache.shared] database`
+    /// parses as an integer where `nvs.toml` is loaded, so a request throwing over
+    /// it would be a request failing over a file the operator can no longer see.
+    fn of(ctx: &Ctx) -> Option<Self> {
+        Some(Self {
+            url: configured(ctx, URL)?,
+            password: credential(ctx),
+            database: configured(ctx, DATABASE).and_then(|index| index.parse().ok()),
+            trust: shared_trust(
+                ctx.config()
+                    .and_then(|config| config.snapshot().config.cache.as_ref())
+                    .and_then(|cache| cache.shared.as_ref()),
+            ),
+            timeout: timeout_of(ctx),
+        })
+    }
+}
+
+/// The shared store one request reaches: its settings, and the place its `url` resolved to.
+///
+/// [`open_configured`] returns it, and [`on_shared`] sends a command to it. It has no connection,
+/// so a request may keep it over any wait.
+#[derive(Clone, PartialEq, Eq)]
+pub(crate) struct SharedStore {
+    written: Written,
+    target: Target,
+}
+
+impl std::fmt::Debug for SharedStore {
+    /// The place alone, because the settings have the credential.
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("SharedStore")
+            .field("target", &self.target)
+            .finish_non_exhaustive()
+    }
+}
+
+impl SharedStore {
+    /// The store `written` names, with its host resolved now.
+    ///
+    /// # Errors
+    ///
+    /// [`endpoint`]'s.
+    fn resolved(written: Written, ctx: &Ctx, member: &str) -> Result<Self, Fault> {
+        let target = endpoint(&written.url, member, ctx.off_core_deadline())?;
+        Ok(Self { written, target })
+    }
+
+    /// A new connection to this store, not yet dialled.
+    fn connection(&self) -> redis::Connection {
+        redis::Connection::new(
+            dial_of(&self.written, self.target.clone()),
+            self.written.timeout,
+        )
+    }
+
+    /// Makes sure this core has a connection to this store, and dials one if not.
+    ///
+    /// A host that resolves to another place now closes the kept connections to the old one.
+    ///
+    /// # Errors
+    ///
+    /// A thrown `IOError` for a store that cannot be reached, which is the second
+    /// half of [`SHARED_DOC`]'s card: an unreachable store throws at the door rather
+    /// than answering a handle whose every operation would fail.
+    fn open(&self, member: &str) -> Result<(), Fault> {
+        while draw(|held| held.written == self.written && held.target != self.target).is_some() {}
+        let (_, mut connection) =
+            draw(|held| held == self).unwrap_or_else(|| (self.clone(), self.connection()));
+        connection
+            .ensure()
+            .map_err(|why| Fault::thrown_as(ThrownClass::Io, format!("{member}: {why}")))?;
+        file(self.clone(), connection);
+        Ok(())
+    }
+}
+
+/// Opens the configured shared store and returns it — the **door**,
 /// as the module doc's third decision defines one: the directives are read here,
-/// the grant is asked for here, the whole block becomes the [`Dial`] here, and
-/// the connection is made to that and to nothing the store answers with later.
+/// the grant is asked for here, the whole block becomes the [`SharedStore`] here,
+/// and the connection is made to that and to nothing the store answers with later.
 ///
 /// `remedy` is the clause a caller appends to the unconfigured refusal, because
 /// what to do instead is the caller's own contract: `Core\Cache::shared()` can
@@ -2496,8 +2633,8 @@ fn open_shared(dial: Dial, timeout: Duration, member: &str) -> Result<(), Fault>
 /// each a deployment that has not been configured rather than the world saying
 /// no. A thrown `IOError` for a store that is configured and cannot be reached,
 /// which is the class `rule:core-classes/ratelimit-unreachable-store-throws`'s fail-open `catch` holds.
-pub(crate) fn open_configured(ctx: &Ctx, member: &str, remedy: &str) -> Result<(), Fault> {
-    let Some(url) = configured(ctx, URL) else {
+pub(crate) fn open_configured(ctx: &Ctx, member: &str, remedy: &str) -> Result<SharedStore, Fault> {
+    let Some(written) = Written::of(ctx) else {
         return Err(Fault::thrown(format!(
             "{member}: no shared store is configured, so there is nothing coherent to answer \
              with — set `[cache.shared] url`{remedy}"
@@ -2510,16 +2647,13 @@ pub(crate) fn open_configured(ctx: &Ctx, member: &str, remedy: &str) -> Result<(
     // question is put beside the effect it authorizes.
     nvs_runtime::capability::require(ctx, Cap::CacheShared, Scope::Unscoped, member)?;
 
-    open_shared(
-        dial_of(ctx, endpoint(&url, member, ctx.off_core_deadline())?),
-        timeout_of(ctx),
-        member,
-    )
+    let store = SharedStore::resolved(written, ctx, member)?;
+    store.open(member)?;
+    Ok(store)
 }
 
-/// Opens this core's connection to the configured shared store for a count the runtime keeps
-/// for the operator, and answers whether a store is configured: `Ok(false)` where no
-/// `[cache.shared] url` is set.
+/// Opens the configured shared store for a count the runtime keeps for the operator, and returns
+/// it, or `Ok(None)` where no `[cache.shared] url` is set.
 ///
 /// **No grant is asked.** `cache.shared` says that a *program* may reach the coherent tier. The
 /// caller here is `Core\Mail::send`'s count of `[mail.<name>.limits]`, which the operator wrote
@@ -2531,16 +2665,13 @@ pub(crate) fn open_configured(ctx: &Ctx, member: &str, remedy: &str) -> Result<(
 ///
 /// As [`open_configured`] for a URL this client cannot read and for a store that cannot be
 /// reached.
-pub(crate) fn open_for_runtime(ctx: &Ctx, member: &str) -> Result<bool, Fault> {
-    let Some(url) = configured(ctx, URL) else {
-        return Ok(false);
+pub(crate) fn open_for_runtime(ctx: &Ctx, member: &str) -> Result<Option<SharedStore>, Fault> {
+    let Some(written) = Written::of(ctx) else {
+        return Ok(None);
     };
-    open_shared(
-        dial_of(ctx, endpoint(&url, member, ctx.off_core_deadline())?),
-        timeout_of(ctx),
-        member,
-    )?;
-    Ok(true)
+    let store = SharedStore::resolved(written, ctx, member)?;
+    store.open(member)?;
+    Ok(Some(store))
 }
 
 /// The whole of what this deployment configured for the store at `target`.
@@ -2550,22 +2681,12 @@ pub(crate) fn open_for_runtime(ctx: &Ctx, member: &str) -> Result<bool, Fault> {
 /// opens, including the one it opens again after a dropped socket, so a
 /// credential or an index picked up anywhere else would be a reconnect the store
 /// answers as somebody else.
-///
-/// An index that is not a number is the one the store opens on rather than a
-/// refusal, which is [`timeout_of`]'s reasoning: `[cache.shared] database`
-/// parses as an integer where `nvs.toml` is loaded, so a request throwing over
-/// it would be a request failing over a file the operator can no longer see.
-fn dial_of(ctx: &Ctx, target: Target) -> Dial {
-    let trust = shared_trust(
-        ctx.config()
-            .and_then(|config| config.snapshot().config.cache.as_ref())
-            .and_then(|cache| cache.shared.as_ref()),
-    );
+fn dial_of(written: &Written, target: Target) -> Dial {
     Dial::configured(
         target,
-        credential(ctx),
-        configured(ctx, DATABASE).and_then(|index| index.parse().ok()),
-        trust,
+        written.password.clone(),
+        written.database,
+        written.trust.clone(),
     )
 }
 
@@ -2585,18 +2706,19 @@ fn credential(ctx: &Ctx) -> Option<String> {
         .filter(|written| !written.trim().is_empty())
 }
 
-/// One command on this core's connection to the shared store, for `owner`'s
-/// `member`.
+/// One command on `store`, for `owner`'s `member`.
 ///
-/// Two names rather than one because the connection now has two owners: the
-/// store's own operations, and `Core\RateLimit::consume`, which reaches the
-/// same socket because a deployment has one shared store and a limiter that
-/// named a second would be a second thing to configure.
+/// The command has its connection for itself: one this core keeps, or a new one when every kept
+/// one is in use. So requests that wait at the same time each have their own, and the number is
+/// bounded by the requests in flight.
+///
+/// Two names, because the store has several owners: its own operations, `Core\RateLimit::consume`,
+/// the sessions and the mail limits.
 ///
 /// # Errors
 ///
-/// A thrown `IOError` for a store this core never opened, for one that cannot
-/// be reached, and for one that refuses the command. Never an answer that looks
+/// A thrown `IOError` for a store that cannot be reached, and for one that
+/// refuses the command. Never an answer that looks
 /// like absence: `rule:core-classes/ratelimit-unreachable-store-throws`'s standing rule is that an unreachable store
 /// throws, because the failure mode belongs to the application that knows
 /// whether the entry was a cache or a lock.
@@ -2606,23 +2728,54 @@ fn credential(ctx: &Ctx) -> Option<String> {
 /// request past that deadline stops with the wall-time `FATAL`
 /// (`rule:errors/on-limit`).
 pub(crate) fn on_shared<T>(
+    store: &SharedStore,
     owner: &str,
     member: &str,
     command: impl FnOnce(&mut redis::Connection) -> Result<T, String>,
 ) -> Result<T, Fault> {
-    SHARED.with_borrow_mut(|held| {
-        let open = held.as_mut().ok_or_else(|| {
-            Fault::thrown_as(
-                ThrownClass::Io,
-                format!(
-                    "{owner}::{member}: this core has no connection to the shared store, and \
-                     `{NAME}::shared()` is the only thing that opens one"
-                ),
-            )
-        })?;
-        command(open)
-            .map_err(|why| Fault::thrown_as(ThrownClass::Io, format!("{owner}::{member}: {why}")))
-    })
+    let drawn = draw(|held| held == store).unwrap_or_else(|| (store.clone(), store.connection()));
+    commanded(drawn, owner, member, command)
+}
+
+/// [`on_shared`] for an operation of `Core\Cache\Store`, on the store `ctx`'s own configuration
+/// names. The host is resolved again only when this core keeps no connection for these settings.
+///
+/// # Errors
+///
+/// [`on_shared`]'s, [`endpoint`]'s, and a thrown `IOError` where `ctx` configures no store.
+fn on_configured<T>(
+    ctx: &Ctx,
+    member: &str,
+    command: impl FnOnce(&mut redis::Connection) -> Result<T, String>,
+) -> Result<T, Fault> {
+    let written = Written::of(ctx).ok_or_else(|| {
+        Fault::thrown_as(
+            ThrownClass::Io,
+            format!("{STORE_NAME}::{member}: no `{URL}` is set, so there is no shared store"),
+        )
+    })?;
+    let drawn = match draw(|held| held.written == written) {
+        Some(drawn) => drawn,
+        None => {
+            let store = SharedStore::resolved(written, ctx, &format!("{STORE_NAME}::{member}"))?;
+            let connection = store.connection();
+            (store, connection)
+        }
+    };
+    commanded(drawn, STORE_NAME, member, command)
+}
+
+/// Runs `command` on a connection taken out of [`IDLE`], and gives it back once the command
+/// returned. An unwind drops it, which closes it.
+fn commanded<T>(
+    (store, mut connection): (SharedStore, redis::Connection),
+    owner: &str,
+    member: &str,
+    command: impl FnOnce(&mut redis::Connection) -> Result<T, String>,
+) -> Result<T, Fault> {
+    let answer = command(&mut connection);
+    file(store, connection);
+    answer.map_err(|why| Fault::thrown_as(ThrownClass::Io, format!("{owner}::{member}: {why}")))
 }
 
 /// Where a fleet lease's keys live, away from every entry a program wrote.
@@ -2648,9 +2801,8 @@ const LEASE_MEMBER: &str = "the fleet lease";
 /// and a key held longer. [`redis::Connection`] stays internal, and so does
 /// every other command on it.
 ///
-/// **Its own connection, not this core's.** [`SHARED`] is a request's socket and
-/// the ticker is a task beside the accept loop: one socket between them would
-/// put a scheduled fire's reply in front of a request that parked mid-exchange.
+/// **Its own connection, not one of this core's.** [`IDLE`] has the requests' sockets, and
+/// the ticker is a task beside the accept loop with one lease for as long as it runs.
 /// What this spends is one socket per process for as long as the server runs
 /// (`rule:programs/memory-priority`), which is O(1) and not O(requests served).
 ///
@@ -2783,8 +2935,8 @@ nvs_runtime::nvs_helper! {
     ///
     /// This is the **door**, and the module doc's third decision is why: the
     /// grant is asked for here, the address is pinned here, and the connection
-    /// is dialled here, so the two operations on the store it answers ask
-    /// nothing and re-resolve nothing.
+    /// is dialled here, so the operations on the store it answers ask
+    /// nothing.
     ///
     /// A deployment that configured no store gets a refusal rather than a store
     /// that would silently behave like the memory one: the two tiers make
@@ -2883,7 +3035,7 @@ nvs_runtime::nvs_helper! {
                 Tier::Memory => {
                     memory_put_at(&scoped(ctx, &key), payload, lifetime, cap, ctx.fixed_clock());
                 }
-                Tier::Shared => on_shared(STORE_NAME, "put", |open| {
+                Tier::Shared => on_configured(ctx, "put", |open| {
                     // The store keeps its own clock, so it is told a length of
                     // time rather than an instant — and a lifetime already over
                     // is not a write here either, which is the one command that
@@ -2933,7 +3085,7 @@ nvs_runtime::nvs_helper! {
                 Tier::Memory => {
                     memory_get(&scoped(ctx, &key), r"Core\Cache\Store::get", ctx.fixed_clock())?
                 }
-                Tier::Shared => on_shared(STORE_NAME, "get", |open| open.get(&key))?,
+                Tier::Shared => on_configured(ctx, "get", |open| open.get(&key))?,
             };
             let Some(payload) = held else {
                 return Ok(Value::null());
@@ -2977,7 +3129,7 @@ nvs_runtime::nvs_helper! {
 
             match tier {
                 Tier::Memory => memory_forget(&scoped(ctx, &key)),
-                Tier::Shared => on_shared(STORE_NAME, "forget", |open| open.del(&key).map(drop))?,
+                Tier::Shared => on_configured(ctx, "forget", |open| open.del(&key).map(drop))?,
             }
             Ok(Value::null())
         }, |_| outcome_of(args, None))
@@ -3174,8 +3326,12 @@ nvs_runtime::nvs_helper! {
 
 #[cfg(test)]
 pub(crate) mod tests {
+    use crossbeam_channel::{Receiver, Sender, unbounded};
     use parking_lot::Mutex;
-    use std::net::TcpListener;
+    use std::cell::RefCell;
+    use std::io::{BufRead, BufReader, Write};
+    use std::net::{SocketAddr, TcpListener, TcpStream};
+    use std::rc::Rc;
     use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
     use std::sync::{Arc, Barrier};
     use std::time::{Duration, Instant};
@@ -3202,10 +3358,10 @@ pub(crate) mod tests {
         scoped, sealed_key, sealed_plaintext, sealed_value, shard_cap, shard_of, wait_of, waited,
     };
 
-    /// Closes this thread's connection to the shared store, so a test's fake store sees the end
+    /// Closes this thread's connections to the shared store, so a test's fake store sees the end
     /// of its input before the test's thread exits.
     pub(crate) fn close_shared() {
-        drop(super::SHARED.with(|shared| shared.borrow_mut().take()));
+        super::close_idle(Instant::now(), true);
     }
 
     /// Taken by every case that touches the memory tier, first thing — here
@@ -4468,7 +4624,7 @@ pub(crate) mod tests {
         );
 
         let dial = dial_of(
-            &ctx,
+            &super::Written::of(&ctx).expect("a configured store"),
             super::Target::Tcp("127.0.0.1:6379".parse().expect("a literal")),
         );
         assert_eq!(dial.password.as_deref(), Some("hunter2 "));
@@ -4487,7 +4643,7 @@ pub(crate) mod tests {
     fn a_store_configured_with_neither_dials_exactly_as_it_did() {
         let bare = deployed("[cache.shared]\nurl = \"redis://127.0.0.1:6379\"\n");
         let plain = dial_of(
-            &bare,
+            &super::Written::of(&bare).expect("a configured store"),
             super::Target::Tcp("127.0.0.1:6379".parse().expect("a literal")),
         );
         assert_eq!(
@@ -4992,5 +5148,204 @@ pub(crate) mod tests {
             drop(nvs_runtime::OwnedValue::from_raw(store));
             drop(nvs_runtime::OwnedValue::from_raw(key));
         }
+    }
+
+    /// A store that replies to `GET <key>` with `greeting` and the key. On its first connection it
+    /// sends a message on `asked` when it reads `GET slow`, and sends the rest of its reply once `release` has a
+    /// message or no sender. Every connection has its own thread, so one that waits stops no other.
+    struct Echo {
+        address: SocketAddr,
+        url: String,
+        stop: Arc<AtomicBool>,
+        accepted: Arc<AtomicUsize>,
+        accepting: Option<std::thread::JoinHandle<()>>,
+    }
+
+    impl Echo {
+        fn start(greeting: &'static str, asked: Sender<()>, release: Receiver<()>) -> Self {
+            let (listener, url) = listening();
+            let address = listener.local_addr().expect("the bound port");
+            let stop = Arc::new(AtomicBool::new(false));
+            let accepted = Arc::new(AtomicUsize::new(0));
+            let (stopping, counting) = (Arc::clone(&stop), Arc::clone(&accepted));
+            let accepting = std::thread::spawn(move || {
+                let mut gate = Some((asked, release));
+                std::thread::scope(|scope| {
+                    for stream in listener.incoming() {
+                        if stopping.load(Ordering::SeqCst) {
+                            return;
+                        }
+                        let stream = stream.expect("a connection");
+                        let gate = gate.take();
+                        counting.fetch_add(1, Ordering::SeqCst);
+                        scope.spawn(move || Self::reply(stream, greeting, gate));
+                    }
+                });
+            });
+            Self {
+                address,
+                url,
+                stop,
+                accepted,
+                accepting: Some(accepting),
+            }
+        }
+
+        fn reply(stream: TcpStream, greeting: &str, gate: Option<(Sender<()>, Receiver<()>)>) {
+            let mut writing = stream.try_clone().expect("a second handle");
+            let mut lines = BufReader::new(stream).lines();
+            // `*2`, `$3`, `GET`, `$n` and the key.
+            while let Some(Ok(key)) = lines.nth(4) {
+                if key == "slow"
+                    && let Some((asked, release)) = &gate
+                {
+                    let _ = asked.send(());
+                    // The reply's first byte ends the wait of a loop that missed the message.
+                    let _ = writing.write_all(b"$");
+                    let _ = release.recv();
+                } else if writing.write_all(b"$").is_err() {
+                    return;
+                }
+                let said = format!("{greeting}{key}");
+                if write!(writing, "{}\r\n{said}\r\n", said.len()).is_err() {
+                    return;
+                }
+            }
+        }
+
+        /// A context of a request configured with this store.
+        fn ctx(&self) -> Ctx {
+            deployed(&format!(
+                "[capabilities]\ncache.shared = true\n\n[cache.shared]\nurl = \"{}\"\n",
+                self.url
+            ))
+        }
+    }
+
+    impl Drop for Echo {
+        fn drop(&mut self) {
+            close_shared();
+            self.stop.store(true, Ordering::SeqCst);
+            // The accept loop waits in `accept`, so one connection wakes it to see `stop`.
+            drop(TcpStream::connect(self.address));
+            if let Some(accepting) = self.accepting.take() {
+                let _ = accepting.join();
+            }
+        }
+    }
+
+    /// `GET key` as a request with `ctx` makes it, as text.
+    fn asked_of(ctx: &Ctx, key: &str) -> String {
+        match super::on_configured(ctx, "get", |open| open.get(key.as_bytes())) {
+            Ok(Some(bytes)) => String::from_utf8_lossy(&bytes).into_owned(),
+            other => format!("{other:?}"),
+        }
+    }
+
+    /// [`asked_of`] after the door, which is a request's first use of the store.
+    fn opened_and_asked(ctx: &Ctx, key: &str) -> String {
+        open_configured(ctx, MEMBER, "").expect("the store is there");
+        asked_of(ctx, key)
+    }
+
+    /// Runs `sched` until the store has read the slow command, whose task then waits.
+    fn until_asked(sched: &mut nvs_host::Scheduler, asked: &Receiver<()>) {
+        sched.run();
+        while asked.try_recv().is_err() {
+            nvs_host::reactor::with_current(|reactor| reactor.turn(sched))
+                .expect("a reactor is installed on this thread")
+                .expect("the poll failed");
+            sched.run();
+        }
+    }
+
+    /// A request that waits for the shared store leaves the store to every other request of its
+    /// core, and each gets its own reply.
+    #[cfg_attr(
+        miri,
+        ignore = "a guard page needs `mprotect`, which Miri does not emulate"
+    )]
+    #[test]
+    fn two_requests_wait_on_the_shared_store_at_once() {
+        let (asked, has_asked) = unbounded();
+        let (release, released) = unbounded::<()>();
+        let store = Echo::start("", asked, released);
+        let mut sched = nvs_host::Scheduler::new();
+        let _reactor = nvs_host::reactor::install(
+            nvs_host::reactor::Reactor::new().expect("the OS refused a poll"),
+        );
+        let replies = Rc::new(RefCell::new(Vec::new()));
+
+        let slow = Rc::clone(&replies);
+        sched.spawn(store.ctx(), nvs_runtime::TaskRoot::Request, move |ctx| {
+            let reply = opened_and_asked(ctx, "slow");
+            slow.borrow_mut().push(reply);
+        });
+        until_asked(&mut sched, &has_asked);
+
+        let quick = Rc::clone(&replies);
+        sched.spawn(store.ctx(), nvs_runtime::TaskRoot::Request, move |ctx| {
+            // Dropped at the task's end, so the slow reply also comes when this task panics.
+            let _release = release;
+            let reply = opened_and_asked(ctx, "quick");
+            quick.borrow_mut().push(reply);
+        });
+        nvs_host::run_until_idle(&mut sched).expect("the loop failed");
+
+        assert_eq!(*replies.borrow(), ["quick", "slow"]);
+    }
+
+    /// A request cancelled while it waits for its reply closes its connection, so the next request
+    /// never reads that reply.
+    #[cfg_attr(
+        miri,
+        ignore = "a guard page needs `mprotect`, which Miri does not emulate"
+    )]
+    #[test]
+    fn a_cancelled_requests_reply_reaches_no_other_request() {
+        let (asked, has_asked) = unbounded();
+        let (release, released) = unbounded::<()>();
+        let store = Echo::start("", asked, released);
+        let mut sched = nvs_host::Scheduler::new();
+        let _reactor = nvs_host::reactor::install(
+            nvs_host::reactor::Reactor::new().expect("the OS refused a poll"),
+        );
+
+        let cancelled = sched.spawn(store.ctx(), nvs_runtime::TaskRoot::Request, |ctx| {
+            drop(opened_and_asked(ctx, "slow"));
+        });
+        until_asked(&mut sched, &has_asked);
+        sched.cancel(cancelled);
+        nvs_host::run_until_idle(&mut sched).expect("the loop failed");
+        drop(release);
+
+        let reply = Rc::new(RefCell::new(String::new()));
+        let next = Rc::clone(&reply);
+        sched.spawn(store.ctx(), nvs_runtime::TaskRoot::Request, move |ctx| {
+            *next.borrow_mut() = opened_and_asked(ctx, "own");
+        });
+        nvs_host::run_until_idle(&mut sched).expect("the loop failed");
+        assert_eq!(*reply.borrow(), "own");
+    }
+
+    /// During a reload two configurations run side by side, and each request reaches the store of
+    /// its own one, also after a request of the other one opened its store.
+    #[test]
+    fn a_request_reaches_the_store_of_its_own_configuration() {
+        let old = Echo::start("old ", unbounded().0, unbounded().1);
+        let new = Echo::start("new ", unbounded().0, unbounded().1);
+        let (before, after) = (old.ctx(), new.ctx());
+
+        assert_eq!(opened_and_asked(&before, "key"), "old key");
+        assert_eq!(opened_and_asked(&after, "key"), "new key");
+        assert_eq!(asked_of(&before, "key"), "old key");
+        assert_eq!(
+            (
+                old.accepted.load(Ordering::SeqCst),
+                new.accepted.load(Ordering::SeqCst)
+            ),
+            (1, 1),
+            "requests that do not overlap use one connection to each store"
+        );
     }
 }

@@ -955,7 +955,6 @@
       "life": "core",
       "reset": "keep_footprint_outside (crates/nvs-runtime/src/budget.rs) sets it back after the write; not a drop guard."
     },
-
     {
       "file": "crates/nvs-runtime/src/budget/gauge.rs",
       "name": "FIRST",
@@ -1561,6 +1560,13 @@
     },
     {
       "file": "crates/nvs-stdlib/src/cache.rs",
+      "name": "IDLE",
+      "has": "This core's idle connections to the shared store, each with the settings it was made from. A command takes its connection out and gives it back.",
+      "life": "request",
+      "reset": "draw (crates/nvs-stdlib/src/cache.rs) gives a request only a connection of its own settings with nothing to read. commanded puts it back after a complete reply, and an unwind closes it. close_idle closes an expired one."
+    },
+    {
+      "file": "crates/nvs-stdlib/src/cache.rs",
       "name": "MEMORY",
       "has": "Cross-request Core\\Cache memory store, keyed by application, configuration generation and the program's key.",
       "life": "process",
@@ -1568,10 +1574,9 @@
     },
     {
       "file": "crates/nvs-stdlib/src/cache.rs",
-      "name": "SHARED",
-      "has": "This core's one connection to the shared cache store, reused by all requests; replaced when the configured dial differs.",
-      "life": "request",
-      "reset": "command (crates/nvs-stdlib/src/cache/redis.rs,551) drops the stream after a failed exchange; open_shared (cache.rs) replaces it on a changed dial."
+      "name": "SWEPT",
+      "has": "Once flag that registers the closing function of the shared store's idle connections.",
+      "life": "process"
     },
     {
       "file": "crates/nvs-stdlib/src/channel.rs",

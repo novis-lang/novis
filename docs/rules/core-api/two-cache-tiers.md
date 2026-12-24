@@ -21,7 +21,18 @@ only a graph copy and a read lock on one shard. That is what the parsed-configur
 compiled-template cases, most of what a cache is used for, need, and none of them needs coherence beyond
 one process.
 
+**A command on the shared store has its connection for itself.** Many requests share a core, and each may
+wait for the store at the same time. A command takes a connection out of its core's idle list, or opens one
+when the list has none for it, and gives it back after a complete reply. A request that is cancelled or
+that panics in the middle of a command closes its connection, so no later request reads that reply. An idle
+connection is used only by a request whose own `[cache.shared]` settings made it, so a reload never
+sends a request to the store of the other configuration. Sessions, `Core\RateLimit::consume` and the mail
+limits use the same list. A core keeps at most 16 idle connections, each a socket and its TLS session, and
+closes one unused for five minutes. A command spends one peek at its socket for this.
+
 **Declined:**
+- **One connection per core, with the other requests waiting in line for it.** It has the fewest sockets,
+  but one slow reply would then delay every request of the core.
 - **One member with a `coherent: true` flag, or a `store(tier: Cache\Tier)` argument.** The default would
   be chosen once and copied from then on, and choosing wrong fails silently; once a variable can carry the
   tier, the choice stops being visible in review. A name per tier costs a few characters and makes the

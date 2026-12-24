@@ -796,7 +796,7 @@ nvs_runtime::nvs_helper! {
             nvs_runtime::TraceKind::Redis,
             &member,
             |ctx| {
-                crate::cache::open_configured(
+                let store = crate::cache::open_configured(
                     ctx,
                     &member,
                     "; a limit enforced across every machine has no in-process store to fall back to",
@@ -808,7 +808,7 @@ nvs_runtime::nvs_helper! {
                     window.tau.to_string(),
                     cost.to_string(),
                 ];
-                let reply = crate::cache::on_shared(NAME, "consume", |open| {
+                let reply = crate::cache::on_shared(&store, NAME, "consume", |open| {
                     let argv: Vec<&[u8]> =
                         arguments.iter().map(|text| text.as_bytes()).collect();
                     open.eval(

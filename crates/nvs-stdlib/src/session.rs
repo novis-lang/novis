@@ -136,7 +136,9 @@ use nvs_runtime::{Ctx, Fault, NvsArray, NvsStr, OwnedValue, ThrownClass, TraceKi
 use nvs_syntax::duration;
 
 use crate::cache::redis::{Connection, Renamed, Replay};
-use crate::cache::{application, bound, configured, on_shared, open_configured, sealed_key};
+use crate::cache::{
+    SharedStore, application, bound, configured, on_shared, open_configured, sealed_key,
+};
 use crate::registry::{
     ClassDoc, CoreClass, CoreMethod, CoreTy, ErrorDoc, MethodDoc, ParamDoc, Qual, TextOrigin,
 };
@@ -1047,8 +1049,8 @@ pub(crate) fn backend(ctx: &Ctx, member: &str) -> Result<Backend, Fault> {
 /// Where this request's record lives, once the store has been checked.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum Store {
-    /// The shared tier, over this core's connection, which [`open_configured`] has opened.
-    Shared,
+    /// The shared tier, as [`open_configured`] opened it for this request.
+    Shared(Box<SharedStore>),
     /// The SQLite file at this path, [`sqlite`]'s store.
     File(std::path::PathBuf),
 }
@@ -1066,8 +1068,8 @@ pub(crate) enum Store {
 pub(crate) fn opened(ctx: &Ctx, member: &str, remedy: &str) -> Result<Store, Fault> {
     match backend(ctx, member)? {
         Backend::Shared => {
-            open_configured(ctx, member, remedy)?;
-            Ok(Store::Shared)
+            let shared = open_configured(ctx, member, remedy)?;
+            Ok(Store::Shared(Box::new(shared)))
         }
         Backend::Db => nvs_config::data::current()
             .map(|folder| Store::File(folder.sessions()))
@@ -1089,7 +1091,7 @@ pub(crate) fn opened(ctx: &Ctx, member: &str, remedy: &str) -> Result<Store, Fau
 /// [`load`]'s doc says why.
 fn fetched(store: &Store, app: &[u8], member: &str, id: &str) -> Result<Option<Record>, Fault> {
     match store {
-        Store::Shared => on_shared(NAME, member, |open| load(open, app, id)),
+        Store::Shared(shared) => on_shared(shared, NAME, member, |open| load(open, app, id)),
         Store::File(path) => on_file(member, sqlite::load(path, app, id)),
     }
 }
@@ -1108,12 +1110,14 @@ fn issued(
     whole: &Whole<'_>,
 ) -> Result<bool, Fault> {
     match store {
-        Store::Shared => {
+        Store::Shared(shared) => {
             let size = counted(whole.entries);
             if size > SIZE_CEILING || whole.entries.len() > KEY_CEILING {
                 return Err(too_large(member, size));
             }
-            on_shared(NAME, member, |open| issue(open, app, id, whole, size))
+            on_shared(shared, NAME, member, |open| {
+                issue(open, app, id, whole, size)
+            })
         }
         Store::File(path) => on_file(member, sqlite::issue(path, app, id, whole)),
     }
@@ -1132,7 +1136,9 @@ fn saved(
     changes: &Changes<'_>,
 ) -> Result<Saved, Fault> {
     match store {
-        Store::Shared => on_shared(NAME, member, |open| save(open, app, id, changes)),
+        Store::Shared(shared) => {
+            on_shared(shared, NAME, member, |open| save(open, app, id, changes))
+        }
         Store::File(path) => on_file(member, sqlite::save(path, app, id, changes))
             .map(|done| if done { Saved::Done } else { Saved::Gone }),
     }
@@ -1146,7 +1152,9 @@ fn saved(
 /// As [`fetched`].
 fn moved(store: &Store, app: &[u8], member: &str, old: &str, new: &str) -> Result<Renamed, Fault> {
     match store {
-        Store::Shared => on_shared(NAME, member, |open| relocate(open, app, old, new)),
+        Store::Shared(shared) => {
+            on_shared(shared, NAME, member, |open| relocate(open, app, old, new))
+        }
         Store::File(path) => on_file(member, sqlite::relocate(path, app, old, new)),
     }
 }
@@ -1175,7 +1183,7 @@ fn too_large(member: &str, size: impl std::fmt::Display) -> Fault {
 /// As [`fetched`].
 fn forgot(store: &Store, app: &[u8], member: &str, id: &str) -> Result<bool, Fault> {
     match store {
-        Store::Shared => on_shared(NAME, member, |open| destroy(open, app, id)),
+        Store::Shared(shared) => on_shared(shared, NAME, member, |open| destroy(open, app, id)),
         Store::File(path) => on_file(member, sqlite::destroy(path, app, id)),
     }
 }
@@ -1194,7 +1202,9 @@ fn took(
     (key, value): (&[u8], &[u8]),
 ) -> Result<bool, Fault> {
     match store {
-        Store::Shared => on_shared(NAME, member, |open| take(open, app, id, key, value)),
+        Store::Shared(shared) => {
+            on_shared(shared, NAME, member, |open| take(open, app, id, key, value))
+        }
         Store::File(path) => on_file(member, sqlite::take(path, app, id, key, value)),
     }
 }

@@ -61,10 +61,10 @@
 //! any other shape, arrives here as "a reply this client does not read" rather
 //! than as a variant nothing constructs.
 //!
-//! # One connection per core, and one reconnection behind a command that can take one
+//! # One connection per command in flight, and one reconnection behind a command that can take one
 //!
-//! [`super`] holds one [`Connection`] per core and hands it to every request
-//! that runs there, so a `put` costs a round trip and not a handshake. The
+//! [`super`] keeps a few idle [`Connection`]s per core and gives each command one
+//! for itself, so a `put` costs a round trip and not a handshake. The
 //! server closes an idle connection eventually, and it closes it silently: the
 //! failure arrives as an I/O error on the *next* command rather than as an
 //! event. So [`Connection::command`] dials again and replays once. A failure on
@@ -84,8 +84,8 @@
 //!
 //! What a command spends, per `rule:programs/memory-priority`:
 //! the request text and one buffer holding the whole reply, both released with
-//! the call and capped at [`REPLY_CEILING`]; plus one socket per core, which is
-//! O(cores) and deliberately not O(requests served).
+//! the call and capped at [`REPLY_CEILING`]; plus one socket for each command in
+//! flight and at most [`super::IDLE_CAP`] idle ones per core, never O(requests served).
 
 use std::io::{Read, Write};
 use std::time::{Duration, Instant};
@@ -144,7 +144,7 @@ end
 return {0}
 ";
 
-/// One core's connection to the shared store.
+/// One connection to the shared store.
 ///
 /// The dial is the one [`super`]'s door settled out of the configuration, and
 /// its address is never resolved again here —
@@ -180,8 +180,18 @@ impl Connection {
         Instant::now() + self.timeout
     }
 
-    /// What this one is made with — what [`super`] compares a later approval
-    /// against before reusing it.
+    /// Whether this one has a socket, which it does until a command on it fails.
+    pub(super) const fn is_open(&self) -> bool {
+        self.stream.is_some()
+    }
+
+    /// Whether a read now would not wait: bytes are there, the store closed the socket, or it
+    /// failed. A connection no command uses must have nothing to read.
+    pub(super) fn has_waiting(&mut self) -> bool {
+        self.stream.as_mut().is_some_and(Transport::has_waiting)
+    }
+
+    /// What this one is made with.
     pub(crate) const fn dial(&self) -> &Dial {
         &self.dial
     }
@@ -653,6 +663,21 @@ impl Transport {
         }
     }
 
+    /// [`Connection::has_waiting`] on whichever socket this is.
+    fn has_waiting(&mut self) -> bool {
+        match self {
+            Self::Tcp(stream) => stream.has_waiting(),
+            Self::Tls(stream) => stream.has_waiting(),
+            // A Unix socket has no peek here. Reading the byte is the same, because a connection
+            // with one is closed. The deadline of the last command would count as ready.
+            #[cfg(unix)]
+            Self::Unix(stream) => {
+                stream.set_deadline(None);
+                stream.poll_read(&mut [0_u8; 1]).is_ready()
+            }
+        }
+    }
+
     /// Ends every wait on this connection by `at`.
     fn set_deadline(&mut self, at: Option<Instant>) {
         match self {
@@ -799,9 +824,15 @@ impl Wire<'_> {
     /// # Errors
     ///
     /// A read failure, a reply past [`REPLY_CEILING`], or a first byte naming a
-    /// RESP shape none of this client's three commands answers with.
+    /// RESP shape none of this client's three commands answers with. Bytes after
+    /// the reply are an error too, because the next command on this connection
+    /// would read them as its own reply.
     fn reply(mut self) -> Result<Reply, String> {
-        self.one()
+        let reply = self.one()?;
+        if self.at < self.buf.len() {
+            return Err(format!("{} sent more than one reply", self.target));
+        }
+        Ok(reply)
     }
 
     /// One reply, from wherever the parse has reached — [`Wire::reply`] with the

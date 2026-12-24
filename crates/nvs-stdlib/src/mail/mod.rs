@@ -1448,7 +1448,7 @@ fn send(
         recipients: u64::try_from(envelope.len()).unwrap_or(u64::MAX),
         acquire: pool.acquire,
         until,
-        store: store.as_deref(),
+        store: store.as_ref(),
         lease: pool.lifetime + configured.timeout,
         unlimited,
     };
@@ -1509,9 +1509,9 @@ fn pause(ctx: &mut Ctx, slots: &Slots<'_>, said: &str, member: &str) {
     } else {
         None
     };
-    let key = slots.store.or(opened.as_deref());
-    let shared = key.and_then(|key| {
-        crate::cache::on_shared(NAME, "send", |open| {
+    let counted = slots.store.or(opened.as_ref());
+    let shared = counted.and_then(|Counted { store, key }| {
+        crate::cache::on_shared(store, NAME, "send", |open| {
             shared::drain(open);
             shared::pause(open, key, wait)
         })
@@ -1579,8 +1579,7 @@ fn pool_of(ctx: &Ctx, endpoint: &str) -> nvs_config::db::PoolBounds {
         .unwrap_or(nvs_config::mail::POOL_DEFAULTS)
 }
 
-/// The account's key in `[cache.shared]`, with this core's connection to the store open, or
-/// `None` where no store is configured and this process counts alone.
+/// The shared store of `[cache.shared]`, opened, and the account's key in it, or `None` where no store is configured and this process counts alone.
 ///
 /// # Errors
 ///
@@ -1590,12 +1589,15 @@ fn shared_key(
     account: &str,
     endpoint: &str,
     member: &str,
-) -> Result<Option<Vec<u8>>, Fault> {
+) -> Result<Option<Counted>, Fault> {
     #[cfg(test)]
     STORE_OPENS.with(|opens| opens.set(opens.get() + 1));
     match crate::cache::open_for_runtime(ctx, member) {
-        Ok(false) => Ok(None),
-        Ok(true) => Ok(Some(shared::key(crate::cache::application(ctx), account))),
+        Ok(None) => Ok(None),
+        Ok(Some(store)) => Ok(Some(Counted {
+            store,
+            key: shared::key(crate::cache::application(ctx), account),
+        })),
         Err(fault) => match fault.text() {
             Some(why) if !matches!(fault, Fault::Fatal(_)) => {
                 Err(unreachable_store(member, endpoint, why))
@@ -1657,6 +1659,12 @@ fn unreachable_store(member: &str, endpoint: &str, why: &str) -> Fault {
     ))
 }
 
+/// Where the shared store counts an account: the store, and the account's key in it.
+struct Counted {
+    store: crate::cache::SharedStore,
+    key: Vec<u8>,
+}
+
 /// What one send is counted against: its account, the block's limits, its recipients, how long
 /// it may wait, and the store that counts it.
 struct Slots<'a> {
@@ -1666,8 +1674,8 @@ struct Slots<'a> {
     recipients: u64,
     acquire: Duration,
     until: Instant,
-    /// The account's key in `[cache.shared]`, or `None` where this process counts alone.
-    store: Option<&'a [u8]>,
+    /// Where `[cache.shared]` counts the account, or `None` where this process counts alone.
+    store: Option<&'a Counted>,
     /// How long a connection lease in the store lasts: the pool's `lifetime` and the `timeout`.
     lease: Duration,
     /// Whether the block writes no limit and the account has no pause this process knows of, so
@@ -1679,10 +1687,10 @@ impl Slots<'_> {
     /// Takes the send's places in this process's table, or in the store, and ends first every
     /// lease this core closed since its last store call.
     fn take(&self, member: &str, now: Instant) -> Result<account::Take, Fault> {
-        let Some(key) = self.store else {
+        let Some(Counted { store, key }) = self.store else {
             return Ok(account::process().take(self.account, self.limits, self.recipients, now));
         };
-        let taken = crate::cache::on_shared(NAME, "send", |open| {
+        let taken = crate::cache::on_shared(store, NAME, "send", |open| {
             shared::drain(open);
             shared::take(open, key, self.limits, self.recipients)
         })
@@ -1706,16 +1714,17 @@ impl Slots<'_> {
     /// this process's table for the default cap. `None` when the account has its cap open.
     fn connect(&self, member: &str) -> Result<Option<account::Connection>, Fault> {
         let cap = self.limits.connections;
-        let Some(key) = self.store.filter(|_| self.limits.connections_written) else {
+        let Some(Counted { store, key }) = self.store.filter(|_| self.limits.connections_written)
+        else {
             return Ok(account::process().connect(self.account, cap));
         };
         let id = shared::lease_id();
-        let taken = crate::cache::on_shared(NAME, "send", |open| {
+        let taken = crate::cache::on_shared(store, NAME, "send", |open| {
             shared::drain(open);
             shared::connect(open, key, cap, &id, self.lease)
         })
         .map_err(|fault| self.unreachable(member, &fault))?;
-        Ok(taken.then(|| account::Connection::leased(key.to_vec(), id)))
+        Ok(taken.then(|| account::Connection::leased(key.clone(), id)))
     }
 
     fn unreachable(&self, member: &str, fault: &Fault) -> Fault {

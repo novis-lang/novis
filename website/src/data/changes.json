@@ -298,6 +298,16 @@
         "directive:limits"
       ],
       "text": "The output of a request, and the CPU time to clean up a canceled request, now count only against the `[limits]` of that request. Before, they could count against another request that ran at the same time and stop it. The memory that a canceled task frees no longer counts against the request that started it."
+    },
+    {
+      "kind": "fixed",
+      "security": true,
+      "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:H/VI:H/VA:L/SC:N/SI:N/SA:N",
+      "features": [
+        "Core\\Cache::shared",
+        "Core\\RateLimit::consume"
+      ],
+      "text": "Requests that use the server in `[cache.shared]` at the same time no longer affect each other. Before, a request could fail while another one waited for that server, or receive the data of a canceled request. During a reload of the configuration, a request could also use the server of the other configuration."
     }
   ],
   "unseen": {
