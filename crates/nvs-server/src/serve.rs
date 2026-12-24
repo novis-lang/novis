@@ -13598,6 +13598,106 @@ pub(crate) mod tests {
         );
     }
 
+    /// Two requests are written at once on one connection, and a member panics in the
+    /// first one after its body is read whole. The first reply is a `500` that ends
+    /// where its own headers say, and the rest is the whole second reply.
+    ///
+    /// The panic runs in a callable written in Rust. `nvs_runtime` contains it with the
+    /// function that contains a panic in a helper.
+    #[test]
+    fn a_request_pipelined_behind_a_contained_panic_gets_its_own_reply() {
+        const BODY: usize = 40_000;
+        struct Panics;
+        impl nvs_runtime::NativeBody for Panics {
+            fn run(_ctx: &mut Ctx) {
+                panic!("the member panics");
+            }
+        }
+
+        let listener = NvsListener::bind("127.0.0.1:0".parse().expect("a literal address"))
+            .expect("the OS refused a port");
+        let addr = listener
+            .local_addr()
+            .expect("a bound listener had no address");
+
+        // Once connected, nothing here panics: that would end this thread before it
+        // ends the loop, and the test would never return.
+        let client = std::thread::spawn(move || {
+            let mut socket = TcpStream::connect(addr).expect("the loopback refused a connection");
+            let both = format!(
+                "POST /panics HTTP/1.1\r\nHost: localhost\r\nContent-Length: {BODY}\r\n\r\n{}\
+                 GET /second HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n",
+                "b".repeat(BODY)
+            );
+            let mut answer = String::new();
+            let read = socket
+                .set_read_timeout(Some(CLIENT_PATIENCE))
+                .and_then(|()| socket.write_all(both.as_bytes()))
+                .and_then(|()| socket.read_to_string(&mut answer));
+            if let Err(error) = read {
+                answer.push_str(&format!("\nthe client failed: {error}"));
+            }
+            end_the_loop(addr);
+            answer
+        });
+
+        let seen = Rc::new(RefCell::new(Vec::new()));
+        let handler_seen = Rc::clone(&seen);
+        let handler = Rc::new(
+            move |request: Request<Incoming>, _origin: Origin, _: &Record| {
+                let panics = request.uri().path() == "/panics";
+                let (inbound, supply) = carrying(request);
+                let seen = Rc::clone(&handler_seen);
+                let program: Program = Box::new(move |child: &mut Ctx, _args| {
+                    let mut read = 0_usize;
+                    if let Some(body) = child.inbound_mut().and_then(|inbound| inbound.body()) {
+                        while let Ok(Some(chunk)) = body.next_chunk() {
+                            read += chunk.len();
+                        }
+                    }
+                    let failed = if panics {
+                        // Made on the request's own live list, because nothing here
+                        // may release it.
+                        let member = child.enter(nvs_runtime::native_callable::<Panics>);
+                        nvs_runtime::call_callable(child, member, &[]).is_err()
+                    } else {
+                        child
+                            .write_output(b"the second reply")
+                            .expect("a captured body refused a write");
+                        false
+                    };
+                    seen.borrow_mut().push((read, failed));
+                    Value::null()
+                });
+                Reply::Run(
+                    Isolate::new(program, Value::null(), Output::Capture).answering(inbound),
+                    supply,
+                    None,
+                )
+            },
+        );
+        let answer = served_across_requests(listener, &handler, client, wide_open());
+
+        assert_eq!(
+            *seen.borrow(),
+            [(BODY, true), (0, false)],
+            "the requests did not each run once with their own body: {answer}"
+        );
+        let (first, second) = answer
+            .split_once("\r\n\r\n")
+            .unwrap_or_else(|| panic!("the first reply has no end: {answer}"));
+        assert!(
+            first.starts_with("HTTP/1.1 500 Internal Server Error\r\n")
+                && first.to_ascii_lowercase().contains("content-length: 0"),
+            "the request that panicked did not get an empty 500: {answer}"
+        );
+        assert!(
+            second.starts_with("HTTP/1.1 200 OK\r\n")
+                && second.ends_with("\r\n\r\nthe second reply"),
+            "the second request did not get its own reply: {answer}"
+        );
+    }
+
     /// `rule:http-server/four-idle-waits-all-finite`'s wait before a first
     /// byte, as the connection it ends: a peer that opens a socket and says
     /// nothing holds a coroutine to hear nothing, and the clock is the only
