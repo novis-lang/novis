@@ -24,6 +24,15 @@
       "security": true,
       "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:N/VI:N/VA:H/SC:N/SI:N/SA:N",
       "features": [
+        "Core\\Db::connect"
+      ],
+      "text": "A wrong or hostile PostgreSQL server can no longer make a program without a memory limit reserve 4 GB with a few bytes. Such a reservation could stop the whole program. Memory now grows only as the bytes arrive."
+    },
+    {
+      "kind": "fixed",
+      "security": true,
+      "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:N/VI:N/VA:H/SC:N/SI:N/SA:N",
+      "features": [
         "Core\\Ldap::connect"
       ],
       "text": "A wrong or hostile LDAP server can no longer make your program use more memory than the request may use. Before, a search with endless references, or an entry with many empty values, had no limit in total."

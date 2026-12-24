@@ -188,6 +188,10 @@ fn check_scram_iterations(server_first: &[u8]) -> io::Result<()> {
 /// much smaller one costs a syscall per row on a wide result set.
 const READ_CHUNK: usize = 16 * 1024;
 
+/// The most room a frame's declared length gets before its bytes arrive, where
+/// no memory limit is set. A frame up to this size is never copied as it grows.
+const UNCAPPED_ROOM: usize = 16 << 20;
+
 /// Where one PostgreSQL server is, and who to be there.
 ///
 /// The *resolved* form of a `[db.<name>]` block and not the block itself:
@@ -648,11 +652,15 @@ impl<S: Read + Write> Wire<S> {
     /// and makes that room.
     ///
     /// [`Self::read_message`] asks for a whole frame once its header has
-    /// arrived, before `Message::parse` reserves it. So a frame that declares
-    /// more than the request can hold is refused before any of it is read, and
-    /// a large one is not copied at each doubling. The ask is for the whole
-    /// new block, at least twice the old capacity, because the old block is
-    /// held while it is copied. Cost: one comparison per read that fits.
+    /// arrived. So a frame that declares more than the request can hold is
+    /// refused before any of it is read, and a large one is not copied at each
+    /// doubling. The ask is for the whole new block, at least twice the old
+    /// capacity, because the old block is held while it is copied. Cost: one
+    /// comparison per read that fits.
+    ///
+    /// Without a memory limit nothing bounds the declared length, which is up
+    /// to 4 GiB in five bytes, and an allocation that fails ends the process.
+    /// The room is then [`UNCAPPED_ROOM`], and doubles as the bytes arrive.
     ///
     /// # Errors
     ///
@@ -672,7 +680,12 @@ impl<S: Read + Write> Wire<S> {
                 format!("a message of {wanted} bytes is larger than the request's memory limit"),
             ));
         }
-        self.inbox.reserve(wanted - filled);
+        let room = if nvs_runtime::budget::armed_ceiling() == 0 {
+            wanted.min(filled.saturating_mul(2).max(UNCAPPED_ROOM))
+        } else {
+            wanted
+        };
+        self.inbox.reserve(room - filled);
         Ok(())
     }
 
@@ -687,16 +700,17 @@ impl<S: Read + Write> Wire<S> {
     /// frame that does not decode, and whatever the stream reported.
     pub(crate) fn read_message(&mut self) -> io::Result<backend::Message> {
         loop {
-            // Asked before the parse, because `Message::parse` reserves the
-            // whole frame its header declares.
             let frame = self.frame_len();
             if let Some(total) = frame {
                 self.grow_inbox(total)?;
-            }
-            if let Some(message) = backend::Message::parse(&mut self.inbox).inspect_err(|_| {
-                self.stalled = false;
-            })? {
-                return Ok(message);
+                // Parsed only when whole, because `Message::parse` reserves all
+                // that a frame's header declares and that has not arrived.
+                if self.inbox.len() >= total
+                    && let Some(message) = backend::Message::parse(&mut self.inbox)
+                        .inspect_err(|_| self.stalled = false)?
+                {
+                    return Ok(message);
+                }
             }
 
             let filled = self.inbox.len();
@@ -4883,6 +4897,31 @@ mod tests {
             .expect_err("a second exchange was accepted");
         assert_eq!(refused.kind(), io::ErrorKind::InvalidData);
         assert!(refused.to_string().contains("second SASL"), "{refused}");
+    }
+
+    /// With no memory limit, a header that declares 2.4 GB takes no room for
+    /// bytes that do not arrive, and a frame past the first room still arrives
+    /// whole.
+    #[test]
+    fn a_declared_length_reserves_only_what_arrives_without_a_memory_limit() {
+        assert_eq!(nvs_runtime::budget::armed_ceiling(), 0);
+        let most = 2 * super::UNCAPPED_ROOM;
+        let mut out = bytes::BytesMut::from(&b"x"[..]);
+        let mut wire = Wire::new(Peer::new(|_: &[u8]| vec![b'C', 0x91, 3, 0, 0]));
+        wire.send(&mut out).expect("the peer takes it");
+        assert!(wire.read_message().is_err(), "the server sent no more");
+        let room = wire.inbox.capacity();
+        assert!(room <= most, "{room} bytes reserved");
+
+        let body = vec![7; most + 5];
+        let frame = message(b'd', &body);
+        let mut wire = Wire::new(Peer::new(move |_: &[u8]| frame.clone()));
+        out.extend_from_slice(b"x");
+        wire.send(&mut out).expect("the peer takes it");
+        let Ok(super::backend::Message::CopyData(data)) = wire.read_message() else {
+            panic!("the frame did not arrive");
+        };
+        assert!(data.data()[..] == body[..], "the bytes changed");
     }
 
     /// A row's columns are read in order from where the last one ended, and
