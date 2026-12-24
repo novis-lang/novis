@@ -176,6 +176,8 @@ pub mod catalog;
 pub mod conn;
 pub mod ddl;
 pub mod direct;
+#[doc(hidden)]
+pub mod fuzz;
 pub mod maria;
 pub mod matrix;
 pub mod mysql;

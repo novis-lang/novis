@@ -15,7 +15,7 @@
 
 use std::collections::HashMap;
 
-use crate::conn::{Connection, Cursor};
+use crate::conn::{Connection, Cursor, beyond_memory, out_of_memory};
 use crate::error::Error;
 use crate::proto::{Filter, Scope, SearchRequest};
 
@@ -55,16 +55,19 @@ pub struct Schema {
     syntaxes: HashMap<String, Syntax>,
 }
 
-/// One attribute type description, before `SUP` is followed.
+/// One attribute type description, before `SUP` is followed. Its keys and its
+/// `SUP` are in lower case.
 struct Described {
     keys: Vec<String>,
-    syntax: Option<String>,
+    syntax: Option<Syntax>,
     sup: Option<String>,
 }
 
 impl Schema {
     /// The schema the `attributeTypes` values in `descriptions` declare. A
-    /// value that does not read as a description is skipped.
+    /// value that does not read as a description is skipped. The names take
+    /// many times their bytes in the descriptions, so a request past its
+    /// memory limit stops the read, and [`read`] reports it.
     #[must_use]
     pub fn parse<'a>(descriptions: impl IntoIterator<Item = &'a [u8]>) -> Self {
         let described: Vec<Described> = descriptions
@@ -74,30 +77,39 @@ impl Schema {
         let mut by_key = HashMap::new();
         for (at, one) in described.iter().enumerate() {
             for key in &one.keys {
-                by_key.insert(key.clone(), at);
+                if out_of_memory() {
+                    return Self::default();
+                }
+                by_key.insert(key.as_str(), at);
             }
         }
+        // Each `SUP` is looked up once. A name has any length, so a lookup per
+        // step of a chain would read one long name again for every type whose
+        // chain passes it.
+        let sups: Vec<Option<usize>> = described
+            .iter()
+            .map(|one| by_key.get(one.sup.as_deref()?).copied())
+            .collect();
         let mut syntaxes = HashMap::new();
-        for one in &described {
+        for (at, one) in described.iter().enumerate() {
             // A `SUP` chain is followed a bounded number of steps, so a
             // schema whose types name each other in a loop still parses.
-            let mut current = one;
+            let mut current = at;
             let mut syntax = Syntax::Other;
             for _ in 0..16 {
-                if let Some(oid) = &current.syntax {
-                    syntax = Syntax::of_oid(oid);
+                if let Some(known) = described[current].syntax {
+                    syntax = known;
                     break;
                 }
-                let Some(sup) = current
-                    .sup
-                    .as_ref()
-                    .and_then(|sup| by_key.get(&sup.to_ascii_lowercase()))
-                else {
+                let Some(sup) = sups[current] else {
                     break;
                 };
-                current = &described[*sup];
+                current = sup;
             }
             for key in &one.keys {
+                if out_of_memory() {
+                    return Self::default();
+                }
                 syntaxes.insert(key.clone(), syntax);
             }
         }
@@ -129,71 +141,59 @@ impl Schema {
 
 /// The tokens of one description: `(`, `)`, a quoted string without its
 /// quotes, or a bare word.
-fn tokens(text: &str) -> Vec<&str> {
-    let mut out = Vec::new();
+fn tokens(text: &str) -> impl Iterator<Item = &str> {
     let mut rest = text;
-    loop {
+    std::iter::from_fn(move || {
         rest = rest.trim_start();
-        let Some(first) = rest.chars().next() else {
-            return out;
-        };
-        let taken = match first {
-            '(' | ')' => {
-                out.push(&rest[..1]);
-                1
-            }
+        let (token, taken) = match rest.chars().next()? {
+            '(' | ')' => (&rest[..1], 1),
             '\'' => {
                 let end = rest[1..].find('\'').map_or(rest.len(), |at| at + 1);
-                out.push(&rest[1..end]);
-                (end + 1).min(rest.len())
+                (&rest[1..end], (end + 1).min(rest.len()))
             }
             _ => {
                 let end = rest
                     .find(|c: char| c.is_whitespace() || c == '(' || c == ')')
                     .unwrap_or(rest.len());
-                out.push(&rest[..end]);
-                end
+                (&rest[..end], end)
             }
         };
         rest = &rest[taken..];
-    }
+        Some(token)
+    })
 }
 
-/// The OID, names, `SYNTAX` and `SUP` of one attribute type description.
+/// The OID, names, `SYNTAX` and `SUP` of one attribute type description, or
+/// `None` for other text and for a request past its memory limit.
 fn describe(text: &str) -> Option<Described> {
-    let tokens = tokens(text);
-    if tokens.first() != Some(&"(") {
+    let mut tokens = tokens(text);
+    if tokens.next() != Some("(") {
         return None;
     }
-    let mut keys = vec![tokens.get(1)?.to_ascii_lowercase()];
+    let mut keys = vec![tokens.next()?.to_ascii_lowercase()];
     let mut syntax = None;
     let mut sup = None;
-    let mut at = 2;
-    while at < tokens.len() {
-        match tokens[at] {
-            "NAME" => {
-                at += 1;
-                if tokens.get(at) == Some(&"(") {
-                    at += 1;
-                    while let Some(&name) = tokens.get(at).filter(|&&token| token != ")") {
+    while let Some(token) = tokens.next() {
+        match token {
+            "NAME" => match tokens.next() {
+                Some("(") => {
+                    while let Some(name) = tokens.next().filter(|&token| token != ")") {
+                        if out_of_memory() {
+                            return None;
+                        }
                         keys.push(name.to_ascii_lowercase());
-                        at += 1;
                     }
-                } else if let Some(name) = tokens.get(at) {
-                    keys.push(name.to_ascii_lowercase());
                 }
-            }
-            "SYNTAX" => {
-                at += 1;
-                syntax = tokens.get(at).map(|&oid| oid.to_owned());
-            }
-            "SUP" => {
-                at += 1;
-                sup = tokens.get(at).map(|&name| name.to_owned());
-            }
+                Some(name) => keys.push(name.to_ascii_lowercase()),
+                None => {}
+            },
+            "SYNTAX" => syntax = tokens.next().map(Syntax::of_oid),
+            "SUP" => sup = tokens.next().map(str::to_ascii_lowercase),
             _ => {}
         }
-        at += 1;
+    }
+    if out_of_memory() {
+        return None;
     }
     Some(Described { keys, syntax, sup })
 }
@@ -202,7 +202,9 @@ fn describe(text: &str) -> Option<Described> {
 ///
 /// # Errors
 ///
-/// Every failure the two searches report.
+/// Every failure the two searches report, and
+/// [`crate::Kind::SizeLimitExceeded`] for a schema larger than the request's
+/// memory limit.
 pub fn read(connection: &mut Connection) -> Result<Schema, Error> {
     let every = Filter::Present("objectClass".to_owned());
     let Some(subentry) = base_values(connection, "", &every, "subschemaSubentry")?
@@ -213,7 +215,11 @@ pub fn read(connection: &mut Connection) -> Result<Schema, Error> {
     };
     let subentry = String::from_utf8_lossy(&subentry).into_owned();
     let descriptions = base_values(connection, &subentry, &every, "attributeTypes")?;
-    Ok(Schema::parse(descriptions.iter().map(Vec::as_slice)))
+    let schema = Schema::parse(descriptions.iter().map(Vec::as_slice));
+    if out_of_memory() {
+        return Err(beyond_memory("the schema"));
+    }
+    Ok(schema)
 }
 
 /// The values of `attribute` on the entry at `dn`, or none when it has no such entry.
@@ -274,5 +280,23 @@ mod tests {
         assert_eq!(schema.syntax("cn"), Syntax::Other);
         assert_eq!(schema.syntax("loopA"), Syntax::Other);
         assert_eq!(schema.syntax("undeclared"), Syntax::Other);
+    }
+
+    #[test]
+    fn a_description_cut_off_anywhere_reads_as_far_as_it_goes() {
+        let whole = "( 1.2 NAME ( 'a' 'b' ) SUP c SYNTAX '1.3.6.1.4.1.1466.115.121.1.7' )";
+        for end in 0..=whole.len() {
+            let schema = Schema::parse([&whole.as_bytes()[..end]]);
+            assert!(schema.len() <= 3, "{end}");
+        }
+        let long = "x".repeat(10_000);
+        let shared = format!("( 1.1 NAME 'base' SUP {long} )");
+        let named = format!("( 1.2 NAME '{long}' SYNTAX 1.3.6.1.4.1.1466.115.121.1.27 )");
+        let schema = Schema::parse([
+            shared.as_bytes(),
+            named.as_bytes(),
+            b"( 1.3 NAME 'leaf' SUP BASE )",
+        ]);
+        assert_eq!(schema.syntax("leaf"), Syntax::Integer);
     }
 }

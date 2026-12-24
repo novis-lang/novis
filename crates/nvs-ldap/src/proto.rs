@@ -14,6 +14,7 @@
 use std::fmt;
 
 use crate::ber::{self, Reader, Writer, tag};
+use crate::conn::beyond_memory;
 use crate::error::{Error, Kind};
 
 /// The StartTLS extended operation (RFC 4511 § 4.14).
@@ -1348,11 +1349,32 @@ pub struct Incoming {
     pub controls: Vec<Control>,
 }
 
+/// How many items a list of a message has before its growth asks the request's
+/// budget. A shorter list is a few kilobytes at most.
+const LIST_ASKS_FROM: usize = 64;
+
+/// Adds `item` to `list`. An item of two bytes in the message takes 24 or more
+/// in the list, so a list that grows asks the request's budget first.
+fn push<T>(list: &mut Vec<T>, item: T) -> Result<(), Error> {
+    let held = list.len();
+    if held >= LIST_ASKS_FROM && held == list.capacity() {
+        let block = held.saturating_mul(2).saturating_mul(size_of::<T>());
+        if !nvs_runtime::budget::affords(block) {
+            return Err(beyond_memory("the server's message"));
+        }
+        list.reserve_exact(held);
+    }
+    list.push(item);
+    Ok(())
+}
+
 /// Decodes one whole `LDAPMessage`, header included.
 ///
 /// # Errors
 ///
-/// [`Kind::Protocol`] for anything that is not a well-formed message.
+/// [`Kind::Protocol`] for anything that is not a well-formed message, and
+/// [`Kind::SizeLimitExceeded`] for one whose decoded lists are larger than the
+/// request's memory limit.
 pub fn decode(bytes: &[u8]) -> Result<Incoming, Error> {
     let mut outer = Reader::new(bytes);
     let mut msg = Reader::new(outer.expect(tag::SEQUENCE)?);
@@ -1365,7 +1387,7 @@ pub fn decode(bytes: &[u8]) -> Result<Incoming, Error> {
             let mut urls = Reader::new(op.body);
             let mut list = Vec::new();
             while !urls.is_empty() {
-                list.push(text(urls.expect(tag::OCTET_STRING)?)?);
+                push(&mut list, text(urls.expect(tag::OCTET_STRING)?)?)?;
             }
             Op::SearchReference(list)
         }
@@ -1399,11 +1421,12 @@ pub fn decode(bytes: &[u8]) -> Result<Incoming, Error> {
                 .transpose()?
                 .unwrap_or(false);
             let value = one.optional(tag::OCTET_STRING)?.map(<[u8]>::to_vec);
-            controls.push(Control {
+            let control = Control {
                 oid,
                 critical,
                 value,
-            });
+            };
+            push(&mut controls, control)?;
         }
     }
     Ok(Incoming { id, op, controls })
@@ -1419,7 +1442,7 @@ fn result(body: &mut Reader<'_>) -> Result<LdapResult, Error> {
     if let Some(list) = body.optional(REFERRAL)? {
         let mut list = Reader::new(list);
         while !list.is_empty() {
-            referrals.push(text(list.expect(tag::OCTET_STRING)?)?);
+            push(&mut referrals, text(list.expect(tag::OCTET_STRING)?)?)?;
         }
     }
     Ok(LdapResult {
@@ -1440,9 +1463,9 @@ fn entry(body: &[u8]) -> Result<Entry, Error> {
         let mut set = Reader::new(one.expect(tag::SET)?);
         let mut values = Vec::new();
         while !set.is_empty() {
-            values.push(set.expect(tag::OCTET_STRING)?.to_vec());
+            push(&mut values, set.expect(tag::OCTET_STRING)?.to_vec())?;
         }
-        attributes.push(Attribute { name, values });
+        push(&mut attributes, Attribute { name, values })?;
     }
     Ok(Entry { dn, attributes })
 }
@@ -1456,6 +1479,33 @@ fn text(bytes: &[u8]) -> Result<String, Error> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_message_of_empty_values_stops_at_the_memory_ceiling() {
+        const CEILING: usize = 8 << 20;
+        // Two bytes in the message for each value, and 24 in the list.
+        let values = [tag::OCTET_STRING, 0].repeat(1 << 20);
+        let mut out = Writer::new();
+        out.constructed(tag::SEQUENCE, |msg| {
+            msg.integer(tag::INTEGER, 1);
+            msg.constructed(SEARCH_ENTRY, |entry| {
+                entry.octets(tag::OCTET_STRING, b"DC=test");
+                entry.constructed(tag::SEQUENCE, |attributes| {
+                    attributes.constructed(tag::SEQUENCE, |attribute| {
+                        attribute.octets(tag::OCTET_STRING, b"member");
+                        attribute.octets(tag::SET, &values);
+                    });
+                });
+            });
+        });
+        let message = out.into_bytes();
+        assert!(decode(&message).is_ok(), "with no ceiling it decodes");
+
+        let mut ctx = nvs_runtime::Ctx::new(nvs_runtime::OutputSink::Buffer(Vec::new()));
+        ctx.set_memory_limit(CEILING);
+        let error = decode(&message).expect_err("the list does not fit");
+        assert_eq!(error.kind(), Kind::SizeLimitExceeded, "{error}");
+    }
 
     #[test]
     fn a_filter_value_stays_inside_its_element_whatever_bytes_it_holds() {

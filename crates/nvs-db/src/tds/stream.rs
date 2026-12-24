@@ -10,6 +10,10 @@
 
 use super::*;
 
+/// The most columns a result set may have, which is SQL Server's own limit for
+/// a `SELECT`.
+pub(super) const MAX_COLUMNS: usize = 4096;
+
 /// A reader over one message's tokens.
 ///
 /// Sans-IO like the rest of this module: it borrows a payload and never touches
@@ -264,10 +268,11 @@ impl<'a> Tokens<'a> {
             }
             other => EnvChange::Other(other),
         };
-        // Deliberately unconditional: an unread type is skipped by the token's
-        // own length rather than by walking value halves this driver has no
-        // parser for.
-        self.at = end;
+        // An unread type is skipped by the token's own length, because this
+        // driver has no parser for its two values. A value that reads past that
+        // length is an error: going back to the declared end would read the
+        // same bytes again as the next tokens.
+        self.finish(end, "ENVCHANGE")?;
         Ok(change)
     }
 
@@ -331,10 +336,15 @@ impl<'a> Tokens<'a> {
         if count == NO_LENGTH {
             return Ok(Vec::new());
         }
-        // Capped, because the count is the server's word and the columns are
-        // not on the wire yet: SQL Server's own ceiling on a `SELECT` is 4,096,
-        // and a claim past it grows the vector instead of preallocating for it.
-        let mut columns = Vec::with_capacity(usize::from(count).min(4096));
+        // A row of `NULLTYPE` columns is one byte on the wire and one slot per
+        // column here, so the column count is the cost of a one-byte row.
+        if usize::from(count) > MAX_COLUMNS {
+            return Err(malformed(format!(
+                "a TDS COLMETADATA described {count} columns, past the {MAX_COLUMNS} a SQL Server \
+                 result set has"
+            )));
+        }
+        let mut columns = Vec::with_capacity(usize::from(count));
         for _ in 0..count {
             let user_type = self.long("COLMETADATA")?;
             let flags = self.short("COLMETADATA")?;
@@ -846,6 +856,27 @@ mod tests {
 
         assert_eq!(ack.server_version(), "16.0.4035");
         assert_eq!(ack.program, "Microsoft SQL Server");
+    }
+
+    /// No token gives its reader the bytes of the next one, so the work and the
+    /// memory of a message stay in proportion to its length.
+    #[test]
+    fn an_env_change_whose_values_pass_its_length_is_refused() {
+        let refused = tokens(&[TOKEN_ENV_CHANGE, 1, 0, ENV_DATABASE, 0, 0])
+            .expect_err("one byte was declared and three were read");
+        assert_eq!(refused.kind(), io::ErrorKind::InvalidData);
+        assert!(refused.to_string().contains("past the length"), "{refused}");
+    }
+
+    #[test]
+    fn a_result_set_past_sql_servers_column_limit_is_refused() {
+        let columns = |count: usize| vec![column(&[TY_NULL], "", 0); count];
+        let read = tokens(&col_metadata(&columns(MAX_COLUMNS))).expect("the widest result set");
+        assert!(matches!(&read[..], [Token::Columns(read)] if read.len() == MAX_COLUMNS));
+
+        let refused = tokens(&col_metadata(&columns(MAX_COLUMNS + 1)))
+            .expect_err("SQL Server has no such result set");
+        assert!(refused.to_string().contains("4097 columns"), "{refused}");
     }
 
     /// The answers that are neither an acceptance nor a refusal.

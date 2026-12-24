@@ -7,7 +7,7 @@ type Target = (&'static str, &'static str, fn(&[u8]));
 /// Each target with a check, the directory under `fuzz/seeds/` its inputs are
 /// in, and the check. `ast` reads `parse`'s seeds, since both take one source
 /// text, and `json_reader` reads `json`'s, since both take one JSON text.
-const TARGETS: [Target; 43] = [
+const TARGETS: [Target; 47] = [
     ("ast", "parse", crate::ast),
     ("browser_keys", "browser_keys", crate::browser_keys),
     ("conditional", "conditional", crate::conditional),
@@ -26,6 +26,7 @@ const TARGETS: [Target; 43] = [
     ("json_reader", "json", crate::json_reader),
     ("jwe", "jwe", crate::jwe),
     ("jwt", "jwt", crate::jwt),
+    ("ldap", "ldap", crate::ldap),
     ("lex", "lex", crate::lex),
     ("mail_parse", "mail_parse", crate::mail_parse),
     ("mail_replies", "mail_replies", crate::mail_replies),
@@ -36,7 +37,9 @@ const TARGETS: [Target; 43] = [
         crate::markdown_from_html,
     ),
     ("multipart", "multipart", crate::multipart),
+    ("mysql", "mysql", crate::mysql),
     ("parse", "parse", crate::parse),
+    ("postgres", "postgres", crate::postgres),
     ("prefix", "prefix", crate::prefix),
     ("proxy_headers", "proxy_headers", crate::proxy_headers),
     ("redis", "redis", crate::redis),
@@ -55,6 +58,7 @@ const TARGETS: [Target; 43] = [
         crate::socket_handshake,
     ),
     ("ssh_packet", "ssh_packet", crate::ssh_packet),
+    ("tds", "tds", crate::tds),
     ("texts", "texts", crate::texts),
     ("uri", "uri", crate::uri),
     ("xml", "xml", crate::xml),

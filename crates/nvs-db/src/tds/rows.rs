@@ -548,16 +548,26 @@ impl<S: Read + Write> Walk<'_, S> {
     /// and cannot say whether it ran out of bytes or ran into a bad one, and
     /// telling the two apart from the outside would mean a second table of
     /// every token's extent — `COLMETADATA`, which is the one a result set
-    /// opens with, does not carry one at all. Retrying costs a re-parse of a
-    /// token that is at most tens of kilobytes and only while it is incomplete;
-    /// a malformed token is refused with the same message one packet later, and
-    /// [`MAX_MESSAGE`] in [`TdsRows::fill`] is what stops a stream that never
-    /// parses from growing without one.
+    /// opens with, does not carry one at all. A malformed token is refused with
+    /// the same message once the last packet is here, and [`MAX_MESSAGE`] in
+    /// [`TdsRows::fill`] is what stops a stream that never parses from growing
+    /// without one.
+    ///
+    /// **A retry waits until the bytes have grown by an eighth**
+    /// ([`retry_length`]). The server chooses how small its packets are, so a
+    /// retry per packet would read a large token again for each byte of it. The
+    /// wait never delays a token of fewer than eight packets.
     ///
     /// Rows never reach here: [`TdsRows::step`] reads the type byte first, and
     /// a row is the one token whose extent needs the column list.
     fn token(&mut self) -> io::Result<Option<Token>> {
+        let mut wanted = 1;
         loop {
+            let unread = self.reading.buffer.len() - self.reading.at;
+            if unread < wanted && !self.reading.last {
+                self.fill()?;
+                continue;
+            }
             let (parsed, consumed) = {
                 let mut tokens = Tokens::over(&self.reading.buffer[self.reading.at..]);
                 let parsed = tokens.next_token();
@@ -570,7 +580,7 @@ impl<S: Read + Write> Walk<'_, S> {
                 }
                 Ok(None) if self.reading.last => return Ok(None),
                 Err(e) if self.reading.last => return Err(e),
-                _ => self.fill()?,
+                _ => wanted = retry_length(unread),
             }
         }
     }
@@ -877,6 +887,15 @@ impl<S: Read + Write> Walk<'_, S> {
     }
 }
 
+/// How many unread bytes the next parse of a token waits for, after a parse of
+/// `tried` bytes ran out.
+///
+/// An eighth more each time keeps all the parses of one token together under
+/// ten times its length, however small the packets are.
+fn retry_length(tried: usize) -> usize {
+    tried + (tried / 8).max(1)
+}
+
 /// Reads a statement's answer as far as its shape: the tokens in front of the
 /// first row, and the `COLMETADATA` that says what a row is.
 ///
@@ -1032,6 +1051,29 @@ mod tests {
         // number `crate::MySqlRows::affected` answers for the same statement.
         assert_eq!(rows.affected(), Some(1));
         assert_eq!(rows.span().rows(), 1);
+        assert_eq!(state.get(), State::Idle);
+    }
+
+    /// A server that sends a large token in packets of one byte cannot make this
+    /// driver read the token again for each of them.
+    #[test]
+    fn a_token_in_tiny_packets_is_parsed_a_bounded_number_of_times() {
+        let whole = 1 << 20;
+        let mut tried = 1;
+        let mut parsed = 0;
+        while tried < whole {
+            parsed += tried;
+            tried = retry_length(tried);
+        }
+        assert!(parsed < whole * 10, "{parsed} bytes parsed for {whole}");
+
+        // A token much longer than a packet still comes back whole.
+        let mut payload = message_token(TOKEN_INFO, 5701, 0, &"n".repeat(400));
+        payload.extend_from_slice(&done_token(DONE_COUNT, 3));
+        let mut wire = answering(&chunked(&payload, 4));
+        let state = Cell::new(State::Executing);
+        let rows = read_rows(&mut wire, &state, span()).expect("a statement with no result set");
+        assert_eq!(rows.affected(), Some(3));
         assert_eq!(state.get(), State::Idle);
     }
 

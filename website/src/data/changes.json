@@ -3,6 +3,41 @@
     {
       "kind": "fixed",
       "security": true,
+      "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:N/VI:H/VA:N/SC:N/SI:N/SA:N",
+      "features": [
+        "Core\\Db::connect"
+      ],
+      "text": "Nobody on the network can add replies to an encrypted connection to MySQL, MariaDB or SQL Server any more. Before, bytes sent before the encryption started were read as the database server's own replies. Such bytes now stop the connection with an error."
+    },
+    {
+      "kind": "fixed",
+      "security": true,
+      "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:N/VI:N/VA:H/SC:N/SI:N/SA:N",
+      "features": [
+        "Core\\Db::connect",
+        "Core\\Db\\Connection::query"
+      ],
+      "text": "A wrong or hostile database server can no longer keep your program busy without end. Before, a server could repeat its login steps, or send very wide rows that took seconds to read. The login steps now have a limit, and each row is read once."
+    },
+    {
+      "kind": "fixed",
+      "security": true,
+      "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:N/VI:N/VA:H/SC:N/SI:N/SA:N",
+      "features": [
+        "Core\\Ldap::connect"
+      ],
+      "text": "A wrong or hostile LDAP server can no longer make your program use more memory than the request may use. Before, a search with endless references, or an entry with many empty values, had no limit in total."
+    },
+    {
+      "kind": "fixed",
+      "features": [
+        "Core\\Ldap\\Dn::isWithin"
+      ],
+      "text": "`isWithin` no longer returns `true` for two different names when one of them has the same part twice. For example, `A=1+A=1` is not the same name as `A=1+B=2`."
+    },
+    {
+      "kind": "fixed",
+      "security": true,
       "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:N/VI:N/VA:H/SC:N/SI:N/SA:N",
       "features": [
         "Core\\Imap\\Folder::fetch",

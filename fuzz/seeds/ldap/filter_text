@@ -1,0 +1,1 @@
+(&(objectClass=user)(|(cn=a*b*c)(sn=*x)(mail=*))(!(age>=5))(n<=3)(o~=x\2a\00))

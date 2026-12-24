@@ -86,13 +86,16 @@ impl Rdn {
         }
     }
 
-    /// Whether both have the same pairs, in any order.
+    /// Whether both have the same pairs, in any order. Each side's pairs are
+    /// looked for in the other, so a pair written twice does not hide one that
+    /// only the other side has.
     fn same(&self, other: &Self) -> bool {
-        self.0.len() == other.0.len()
-            && self
-                .0
+        let covers = |these: &[Ava], those: &[Ava]| {
+            these
                 .iter()
-                .all(|ava| other.0.iter().any(|theirs| ava.same(theirs)))
+                .all(|ava| those.iter().any(|theirs| ava.same(theirs)))
+        };
+        self.0.len() == other.0.len() && covers(&self.0, &other.0) && covers(&other.0, &self.0)
     }
 }
 
@@ -421,5 +424,14 @@ mod tests {
             Some(Dn::parse("DC=Example,DC=test").expect("parses"))
         );
         assert_eq!(Dn::of("DC", "test").expect("builds").parent(), None);
+    }
+
+    #[test]
+    fn a_pair_written_twice_does_not_match_two_different_pairs() {
+        let twice = Dn::parse("A=1+A=1").expect("parses");
+        let both = Dn::parse("A=1+B=2").expect("parses");
+        assert!(!twice.is_within(&both));
+        assert!(!both.is_within(&twice));
+        assert!(both.same(&Dn::parse("B=2+A=1").expect("parses")));
     }
 }

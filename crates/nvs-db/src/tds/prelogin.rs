@@ -418,9 +418,8 @@ impl<S: Read + Write> Write for Tunnel<S> {
 /// encrypted wire.
 ///
 /// The whole of `rule:core-classes/db-safe-connection-defaults` on this backend, and it takes the wire by value
-/// for [`Wire::upgrade`]'s reason: the codec and anything still buffered survive
-/// the upgrade, because here the encryption starts *between two messages of one
-/// conversation* rather than between two conversations.
+/// because [`Wire::upgrade`] builds the session from this wire's own socket. A
+/// byte that arrived in plaintext after the PRELOGIN answer is an error there.
 ///
 /// A free function generic in the stream rather than a method, so that a test
 /// can reach it without a socket and a certificate — the shape `crate::pg`'s
@@ -531,6 +530,23 @@ mod tests {
                 ))
             );
         }
+    }
+
+    /// Someone on the network path adds a forged answer to the login behind the
+    /// server's PRELOGIN answer. It arrives in plaintext, so the encrypted
+    /// session must never read it.
+    #[test]
+    fn plaintext_behind_the_prelogin_answer_never_enters_the_encrypted_session() {
+        let mut inbound = prelogin_answer(Encryption::On.byte());
+        inbound.extend_from_slice(&answer(&login_ack_token()));
+        let mut wire = Wire::new(Script::answering(inbound, READ_CHUNK));
+        prelogin(&mut wire).expect("the answer itself is a good one");
+
+        let refused = wire
+            .upgrade(|_| Ok(Script::silent()))
+            .expect_err("bytes of the plaintext are still buffered");
+        assert_eq!(refused.kind(), io::ErrorKind::InvalidData);
+        assert!(refused.to_string().contains("in plaintext"), "{refused}");
     }
 
     #[test]

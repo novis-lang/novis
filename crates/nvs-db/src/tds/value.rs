@@ -81,11 +81,13 @@ impl TdsRow {
 /// `nvs-stdlib` can, which is why [`TdsScalar::into_value`] answers `None` for
 /// every row that is one.
 ///
-/// Every field is in range by construction: the wire carries a day count and
-/// [`civil_from_days`] is the only thing that writes one of these.
+/// The month and the day are in range by construction: the wire carries a day
+/// count and [`civil_from_days`] is the only thing that writes one of these.
+/// The year is not, and the reader of this type checks it.
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub struct TdsDate {
-    /// The year, `1` to `9999` — the range SQL Server's `date` spans.
+    /// The year. SQL Server's `date` spans `1` to `9999`, and a server that
+    /// breaks the protocol can send any other.
     pub year: i32,
     /// The month, 1 to 12.
     pub month: u8,

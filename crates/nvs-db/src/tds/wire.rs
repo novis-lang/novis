@@ -74,24 +74,35 @@ impl<S: Read + Write> Wire<S> {
 
     /// The same conversation over an encrypted stream.
     ///
-    /// [`crate::mysql`]'s `upgrade` exactly, and for a sharper version of its
-    /// reason: on this protocol the TLS handshake is itself carried in
-    /// [`PacketType::PreLogin`] packets, so the codec and the inbox must
-    /// survive an upgrade that happens *between* two messages of one
-    /// conversation. `wrap` receives the plaintext stream and answers the
-    /// encrypted one, which is the only shape that works — the session is built
-    /// from this wire's own socket.
+    /// `wrap` receives the plaintext stream and gives the encrypted one, which
+    /// is built from this wire's own socket. The codec and the descriptor stay
+    /// as they are.
+    ///
+    /// **The inbox must be empty.** Its bytes arrived in plaintext, and the
+    /// first read after the upgrade would take them as bytes of the encrypted
+    /// session. So anyone on the network path could forge the answer to the
+    /// login or to a statement. A server sends nothing between its PRELOGIN
+    /// answer and the client's first TLS record, so an honest one never meets
+    /// this error.
     ///
     /// # Errors
     ///
-    /// Whatever `wrap` reported.
+    /// `InvalidData` for bytes that arrived before the upgrade and were not
+    /// read, and whatever `wrap` reported.
     pub fn upgrade<T: Read + Write>(
         self,
         wrap: impl FnOnce(S) -> io::Result<T>,
     ) -> io::Result<Wire<T>> {
+        if !self.inbox.is_empty() {
+            return Err(malformed(format!(
+                "the server sent {} byte(s) in plaintext after its PRELOGIN answer, where only \
+                 the TLS handshake may follow",
+                self.inbox.len()
+            )));
+        }
         Ok(Wire {
             stream: wrap(self.stream)?,
-            inbox: self.inbox,
+            inbox: Vec::new(),
             codec: self.codec,
             descriptor: self.descriptor,
             stalled: self.stalled,

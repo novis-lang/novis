@@ -16,6 +16,10 @@ while (true) {
 }
 var $other = Core\Ldap\Dn::of("DC", "other")->child("DC", "example");
 echo "other domain: ", Core\Ldap\Dn::parse("CN=Ann,DC=example,DC=test")->isWithin($other) ? "yes" : "no", "\n";
+var $two = Core\Ldap\Dn::parse("CN=1+OU=2,DC=test");
+echo "same pair twice: ", Core\Ldap\Dn::parse("CN=1+CN=1,DC=test")->isWithin($two) ? "yes" : "no", "\n";
+echo "pairs in the other order: ", Core\Ldap\Dn::parse("OU=2+CN=1,DC=test")->isWithin($two) ? "yes" : "no", "\n";
+// covers: Core\Ldap\Dn::isWithin
 --EXPECT--
 domain: dc=EXAMPLE,dc=Test
 CN=Ann within the domain: yes
@@ -23,3 +27,5 @@ OU=Staff within the domain: yes
 DC=example within the domain: yes
 DC=test within the domain: no
 other domain: no
+same pair twice: no
+pairs in the other order: yes

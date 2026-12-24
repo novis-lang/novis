@@ -185,6 +185,10 @@ use crate::conn::{
 use crate::span::QuerySpan;
 use crate::sql::{StatementCache, statement_cache_for, time_zone_for};
 
+/// [`crate::fuzz`]'s door to the private readers of this module.
+#[path = "fuzz/mysql.rs"]
+pub(crate) mod fuzz_door;
+
 /// MySQL's own port, which an absent `port` in a `[db.<name>]` block means.
 ///
 /// Not a field of [`MySqlTarget`], for the reason it is not one on
@@ -334,9 +338,9 @@ pub(crate) fn open_tcp(
     }
     request_tls(&mut plain, &greeting)?;
 
-    // Whatever is still buffered arrived in the clear and is carried
-    // across with the codec: the greeting is the only thing a server
-    // may say before the upgrade, and `read_greeting` took it.
+    // The buffer that is carried across with the codec is empty:
+    // `request_tls` refused a server that said more than its greeting, and
+    // nothing has read from the socket since.
     let wire = plain.upgrade(|tcp| NvsTls::over_policy(tcp, host, tls, None).map(MyStream::Tls))?;
     Ok((wire, greeting))
 }
@@ -1108,6 +1112,27 @@ fn capability_words(flags: CapabilityFlags) -> Vec<&'static str> {
     .collect()
 }
 
+/// Whether the challenge length in a greeting `packet` is one `mysql_common`
+/// can read. A packet too short to have the field is left to the deserializer,
+/// which refuses it.
+///
+/// The deserializer reads the byte as an `i8` and subtracts 8, which overflows
+/// and panics for the values 128 to 135. Every server sends 21 for a challenge
+/// of 20 bytes, and 33 for one of 32, so a length past 127 is refused.
+fn challenge_length_fits(packet: &[u8]) -> bool {
+    /// The connection id, the challenge's first half and its filler, the lower
+    /// capabilities, the collation, the status and the upper capabilities.
+    const BEFORE_LENGTH: usize = 4 + 8 + 1 + 2 + 1 + 2 + 2;
+
+    // The protocol version, and then the server's version up to its NUL.
+    let Some(end) = packet.iter().skip(1).position(|&byte| byte == 0) else {
+        return true;
+    };
+    packet
+        .get(1 + end + 1 + BEFORE_LENGTH)
+        .is_none_or(|&length| length <= 127)
+}
+
 /// Reads the server's greeting off a plaintext socket, requiring `required` of
 /// it.
 ///
@@ -1135,6 +1160,12 @@ pub(crate) fn read_greeting<S: Read + Write>(
         ));
     }
 
+    if !challenge_length_fits(&packet) {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidData,
+            "the server's greeting gives its challenge a length no challenge has",
+        ));
+    }
     let handshake = HandshakePacket::deserialize((), &mut ParseBuf(&packet))?;
     let capabilities = handshake.capabilities();
     let missing = required.difference(capabilities);
@@ -1162,7 +1193,12 @@ pub(crate) fn read_greeting<S: Read + Write>(
             .auth_plugin_name_ref()
             .unwrap_or_default()
             .to_vec(),
-        server_version: handshake.server_version_parsed().unwrap_or((5, 5, 3)),
+        // `mysql_common` panics on a version with digits outside ASCII: its
+        // pattern matches every Unicode digit, and its number reader does not.
+        server_version: Some(&handshake)
+            .filter(|handshake| handshake.server_version_ref().is_ascii())
+            .and_then(HandshakePacket::server_version_parsed)
+            .unwrap_or((5, 5, 3)),
         banner: String::from_utf8_lossy(handshake.server_version_ref()).into_owned(),
         connection_id: handshake.connection_id(),
     })
@@ -1203,13 +1239,27 @@ pub(crate) fn agreed_extended(backend: &Backend, greeting: &Greeting) -> Mariadb
 /// It is a capability word and nothing else — no user, no database, no
 /// credential — because everything identifying is owed to the encrypted half.
 ///
+/// The server says nothing between its greeting and the upgrade, so a byte
+/// buffered here is refused. [`Wire::upgrade`] carries the buffer into the
+/// encrypted half, where a packet somebody on the network added to the
+/// greeting would read as the verified server's: an `OK` for the login, and
+/// then the rows of the first statement.
+///
 /// # Errors
 ///
-/// Whatever the stream reported.
+/// `InvalidData` for bytes after the greeting, and whatever the stream
+/// reported.
 pub(crate) fn request_tls<S: Read + Write>(
     wire: &mut Wire<S>,
     greeting: &Greeting,
 ) -> io::Result<()> {
+    if !wire.inbox.is_empty() {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidData,
+            "the server sent more than its greeting before the connection was encrypted, so \
+             the connection is closed",
+        ));
+    }
     let mut payload = Vec::new();
     SslRequest::new(
         CLIENT_CAPABILITIES.intersection(greeting.capabilities),
@@ -1354,7 +1404,7 @@ pub(crate) fn authenticate<S: Read + Write>(
     .serialize(&mut payload);
     wire.send(&payload)?;
 
-    loop {
+    for _ in 0..MAX_AUTH_PACKETS {
         let packet = wire.read_packet()?;
         match packet.first() {
             // `OK`, and the only way out of this loop that is a connection.
@@ -1388,7 +1438,24 @@ pub(crate) fn authenticate<S: Read + Write>(
             }
         }
     }
+    Err(io::Error::new(
+        io::ErrorKind::InvalidData,
+        format!(
+            "the server sent {MAX_AUTH_PACKETS} authentication packets and neither accepted nor \
+             refused the login"
+        ),
+    ))
 }
+
+/// The most packets a server may send between the handshake response and its
+/// verdict, the verdict included.
+///
+/// Each one costs this end a hash or a signature, and `parsec` derives its key
+/// with up to 8192 rounds of PBKDF2 for about 60 bytes of the server's. A login
+/// needs three at most: a switch, and two packets of the plugin's own. The rest
+/// leave room for a MariaDB account with several plugins, which the server
+/// tries one after another.
+const MAX_AUTH_PACKETS: usize = 16;
 
 /// Writes a plugin step's packet, where it has one.
 ///
@@ -1715,7 +1782,9 @@ pub(crate) fn read_columns<S: Read + Write>(
     wire: &mut Wire<S>,
     count: u16,
 ) -> io::Result<Vec<Column>> {
-    let mut columns = Vec::with_capacity(usize::from(count));
+    // The count is the server's claim, so the room for it is reserved up to the
+    // 4096 columns a table can have, and past that it grows with what arrives.
+    let mut columns = Vec::with_capacity(usize::from(count).min(4096));
     for _ in 0..count {
         let packet = wire.read_packet()?;
         columns.push(Column::deserialize((), &mut ParseBuf(&packet))?);
@@ -5395,6 +5464,88 @@ mod tests {
                 "the driver spent a round trip on a version the greeting already carried"
             );
         }
+    }
+
+    /// A greeting whose challenge length is 128 to 135 is an error. The
+    /// deserializer behind [`read_greeting`] panics on exactly those.
+    #[test]
+    fn a_greeting_with_a_challenge_length_no_challenge_has_is_refused() {
+        // The header, the protocol, the version and its NUL, and 20 octets.
+        const LENGTH_AT: usize = 4 + 1 + 6 + 1 + 20;
+
+        for length in 128..=u8::MAX {
+            let mut greeting = greeting_bytes(super::CACHING_SHA2_PASSWORD, server_capabilities());
+            assert_eq!(greeting[LENGTH_AT], 21, "the challenge length's place");
+            greeting[LENGTH_AT] = length;
+            let mut wire = Wire::new(Peer::new(|_sent: &[u8]| Vec::new()));
+            wire.inbox.extend_from_slice(&greeting);
+
+            let refused = read_greeting(&mut wire, REQUIRED_CAPABILITIES)
+                .expect_err("no challenge has this length");
+            assert_eq!(refused.kind(), io::ErrorKind::InvalidData, "{length}");
+        }
+    }
+
+    /// A version whose digits are not ASCII is a version nobody can parse. The
+    /// parser behind [`read_greeting`] panics on one.
+    #[test]
+    fn a_greeting_whose_version_has_other_digits_is_read_as_an_unknown_version() {
+        let version = "8.\u{663}.1";
+        let mut wire = Wire::new(Peer::new(|_sent: &[u8]| Vec::new()));
+        wire.inbox.extend_from_slice(&greeting_versioned(
+            version,
+            super::CACHING_SHA2_PASSWORD,
+            server_capabilities(),
+            MariadbCapabilities::empty(),
+        ));
+
+        let greeting =
+            read_greeting(&mut wire, REQUIRED_CAPABILITIES).expect("the greeting decodes");
+        assert_eq!(greeting.server_version, (5, 5, 3));
+        assert_eq!(greeting.banner, version);
+    }
+
+    /// A packet somebody on the network adds to the cleartext greeting never
+    /// reaches the encrypted half, where it would read as the server's own
+    /// `OK` for the login. The upgrade is refused before anything is sent.
+    #[test]
+    fn bytes_after_the_greeting_are_refused_before_the_upgrade() {
+        let mut wire = Wire::new(Peer::new(|_sent: &[u8]| Vec::new()));
+        wire.inbox.extend_from_slice(&greeting_bytes(
+            super::CACHING_SHA2_PASSWORD,
+            server_capabilities(),
+        ));
+        wire.inbox.extend_from_slice(&packet(3, &ok_packet(0, 0)));
+
+        let greeting =
+            read_greeting(&mut wire, REQUIRED_CAPABILITIES).expect("the greeting decodes");
+        let refused = request_tls(&mut wire, &greeting).expect_err("the server spoke out of turn");
+        assert_eq!(refused.kind(), io::ErrorKind::InvalidData);
+        assert!(wire.peer().sent.is_empty(), "nothing was sent");
+    }
+
+    /// A server that never gives its verdict costs a bounded number of
+    /// challenge responses.
+    #[test]
+    fn a_login_the_server_never_decides_ends() {
+        let mut wire = Wire::new(Peer::new(|sent: &[u8]| {
+            let mut body = vec![0xFE];
+            body.extend_from_slice(b"mysql_native_password\0");
+            body.extend_from_slice(NONCE);
+            body.push(0);
+            packet(sent[3].wrapping_add(1), &body)
+        }));
+        wire.inbox.extend_from_slice(&greeting_bytes(
+            super::MYSQL_NATIVE_PASSWORD,
+            server_capabilities(),
+        ));
+
+        let greeting =
+            read_greeting(&mut wire, REQUIRED_CAPABILITIES).expect("the greeting decodes");
+        let refused = authenticate(&mut wire, &login(), &greeting)
+            .expect_err("the server never accepts the login");
+        assert_eq!(refused.kind(), io::ErrorKind::InvalidData);
+        assert_eq!(wire.peer().sent.len(), 1 + super::MAX_AUTH_PACKETS);
     }
 
     /// The `AuthSwitchRequest` gate: a server that asks for a

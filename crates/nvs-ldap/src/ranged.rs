@@ -11,10 +11,20 @@
 //! Each step is one base search, run on the connection the entry came from
 //! while the search that found it waits between pages. The merged list is the
 //! whole attribute, held in the entry for as long as the entry is.
+//!
+//! The server chooses how many attributes an entry has and how many of them
+//! are ranged, so the merge finds an attribute's place in a map, and its work
+//! grows with the entry and not with its square.
+
+use std::collections::HashMap;
 
 use crate::conn::{Connection, Cursor, beyond_memory, out_of_memory};
 use crate::error::{Error, Kind};
-use crate::proto::{Entry, Filter, Scope, SearchRequest};
+use crate::proto::{Attribute, Entry, Filter, Scope, SearchRequest};
+
+/// [`crate::fuzz`]'s door to the private merge of this module.
+#[path = "fuzz/ranged.rs"]
+pub(crate) mod fuzz_door;
 
 /// An attribute description with a `range=<first>-<last>` option, split into
 /// the description without that option, the first index and the last one,
@@ -62,25 +72,57 @@ pub fn parse(name: &str) -> Option<Range> {
 }
 
 /// `entry` with every ranged attribute fetched to its end over `connection`
-/// and named by its plain description. A plain attribute of the same name
-/// the server sent beside the ranged one is folded into it.
+/// and named by its plain description. The attributes of that name the server
+/// sent, ranged or plain, become one, with the values of the plain ones first.
 ///
 /// # Errors
 ///
 /// Every failure the follow-up searches report, and [`Kind::Protocol`] for an
 /// answer whose range does not start where the last one ended.
-pub fn complete(connection: &mut Connection, mut entry: Entry) -> Result<Entry, Error> {
-    let mut at = 0;
-    while at < entry.attributes.len() {
-        let Some(range) = parse(&entry.attributes[at].name) else {
-            at += 1;
+pub fn complete(connection: &mut Connection, entry: Entry) -> Result<Entry, Error> {
+    complete_with(entry, |dn, plain, from| fetch(connection, dn, plain, from))
+}
+
+/// The attribute that ranged attributes of one name become.
+#[derive(Default)]
+struct Merged {
+    /// Where it is in the entry, once it has a place.
+    home: Option<usize>,
+    /// The values of the ranges.
+    values: Vec<Vec<u8>>,
+}
+
+/// Adds `more` after `list`, and copies nothing when `list` is empty.
+fn join(list: &mut Vec<Vec<u8>>, mut more: Vec<Vec<u8>>) {
+    if list.is_empty() {
+        *list = more;
+    } else {
+        list.append(&mut more);
+    }
+}
+
+/// [`complete`], with `follow_up` giving the values of an entry's attribute
+/// from an index on.
+fn complete_with(
+    mut entry: Entry,
+    mut follow_up: impl FnMut(&str, &str, u64) -> Result<Option<Slice>, Error>,
+) -> Result<Entry, Error> {
+    let mut ranged: HashMap<String, Merged> = HashMap::new();
+    for attribute in &mut entry.attributes {
+        let Some(range) = parse(&attribute.name) else {
             continue;
         };
-        let mut values = std::mem::take(&mut entry.attributes[at].values);
+        let mut values = std::mem::take(&mut attribute.values);
         let mut last = range.last;
         while let Some(ended) = last {
-            let next = ended + 1;
-            match fetch(connection, &entry.dn, &range.plain, next)? {
+            // An attribute with an index past `u64::MAX` does not exist.
+            let Some(next) = ended.checked_add(1) else {
+                return Err(Error::new(
+                    Kind::Protocol,
+                    "the server sent a range that ends at the largest index there is",
+                ));
+            };
+            match follow_up(&entry.dn, &range.plain, next)? {
                 Some(slice) => {
                     // The merged list asks the request's budget for each new
                     // block, old and new held at once, and the loop stops once
@@ -103,24 +145,33 @@ pub fn complete(connection: &mut Connection, mut entry: Entry) -> Result<Entry, 
                 None => break,
             }
         }
-        entry.attributes[at].name.clone_from(&range.plain);
-        entry.attributes[at].values = values;
-        if let Some(twin) = (0..entry.attributes.len()).find(|&other| {
-            other != at
-                && entry.attributes[other]
-                    .name
-                    .eq_ignore_ascii_case(&range.plain)
-        }) {
-            let mut before = entry.attributes.remove(twin).values;
-            if twin < at {
-                at -= 1;
-            }
-            before.append(&mut entry.attributes[at].values);
-            entry.attributes[at].values = before;
-        }
-        at += 1;
+        let merged = ranged.entry(range.plain.to_ascii_lowercase()).or_default();
+        join(&mut merged.values, values);
+        attribute.name = range.plain;
     }
-    Ok(entry)
+    if ranged.is_empty() {
+        return Ok(entry);
+    }
+    let mut attributes: Vec<Attribute> = Vec::with_capacity(entry.attributes.len());
+    for attribute in entry.attributes {
+        if let Some(merged) = ranged.get_mut(&attribute.name.to_ascii_lowercase()) {
+            if let Some(home) = merged.home {
+                join(&mut attributes[home].values, attribute.values);
+                continue;
+            }
+            merged.home = Some(attributes.len());
+        }
+        attributes.push(attribute);
+    }
+    for merged in ranged.into_values() {
+        if let Some(home) = merged.home {
+            join(&mut attributes[home].values, merged.values);
+        }
+    }
+    Ok(Entry {
+        dn: entry.dn,
+        attributes,
+    })
 }
 
 /// One answer of a follow-up: its values, and the last index it carries, or
@@ -156,34 +207,43 @@ fn fetch(
     // A base search has one entry at most, and the loop runs to the end so
     // the connection is settled when it returns.
     while let Some(next) = cursor.next(connection) {
-        let answer = next?;
-        for attribute in answer.attributes {
-            let Some(range) = parse(&attribute.name) else {
-                continue;
-            };
-            if !range.plain.eq_ignore_ascii_case(plain) {
-                continue;
-            }
-            // A range that ends before it starts, or one that carries no
-            // value but asks for more, would never reach its end.
-            if range.first != from
-                || range.last.is_some_and(|last| last < from)
-                || (range.last.is_some() && attribute.values.is_empty())
-            {
-                return Err(Error::new(
-                    Kind::Protocol,
-                    format!(
-                        "the server answered `{asked}` with `{}`, which does not continue \
-                         the range",
-                        attribute.name
-                    ),
-                ));
-            }
-            found = Some(Slice {
-                values: attribute.values,
-                last: range.last,
-            });
+        if let Some(slice) = slice_of(next?, plain, from)? {
+            found = Some(slice);
         }
+    }
+    Ok(found)
+}
+
+/// The values of `plain` from index `from` on that `answer` carries, or
+/// `None` when it carries no range of it.
+fn slice_of(answer: Entry, plain: &str, from: u64) -> Result<Option<Slice>, Error> {
+    let mut found = None;
+    for attribute in answer.attributes {
+        let Some(range) = parse(&attribute.name) else {
+            continue;
+        };
+        if !range.plain.eq_ignore_ascii_case(plain) {
+            continue;
+        }
+        // A range that ends before it starts, or one that carries no
+        // value but asks for more, would never reach its end.
+        if range.first != from
+            || range.last.is_some_and(|last| last < from)
+            || (range.last.is_some() && attribute.values.is_empty())
+        {
+            return Err(Error::new(
+                Kind::Protocol,
+                format!(
+                    "the server answered `{plain};range={from}-*` with `{}`, which does not \
+                     continue the range",
+                    attribute.name
+                ),
+            ));
+        }
+        found = Some(Slice {
+            values: attribute.values,
+            last: range.last,
+        });
     }
     Ok(found)
 }
@@ -191,6 +251,43 @@ fn fetch(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// An entry with one value for each name, and the value is its position.
+    fn entry(names: &[&str]) -> Entry {
+        let attributes = names.iter().zip(b'0'..).map(|(name, value)| Attribute {
+            name: (*name).to_owned(),
+            values: vec![vec![value]],
+        });
+        Entry {
+            dn: "CN=Staff,DC=example,DC=test".to_owned(),
+            attributes: attributes.collect(),
+        }
+    }
+
+    #[test]
+    fn a_range_that_ends_at_the_largest_index_is_a_protocol_error() {
+        let sent = entry(&["a;range=0-18446744073709551615"]);
+        let error = complete_with(sent, |_, _, from| panic!("asked from {from}"))
+            .expect_err("no index follows the largest one");
+        assert_eq!(error.kind(), Kind::Protocol);
+    }
+
+    #[test]
+    fn every_attribute_of_a_ranged_name_becomes_one() {
+        let sent = entry(&["a;range=0-*", "cn", "A", "A;range=0-0", "b", "b"]);
+        let merged = complete_with(sent, |_, plain, from| {
+            assert_eq!((plain, from), ("A", 1));
+            Ok(Some(Slice {
+                values: vec![b"last".to_vec()],
+                last: None,
+            }))
+        })
+        .expect("the ranges end");
+        let names: Vec<&str> = merged.attributes.iter().map(|a| a.name.as_str()).collect();
+        assert_eq!(names, ["a", "cn", "b", "b"]);
+        let expected: [&[u8]; 4] = [b"2", b"0", b"3", b"last"];
+        assert_eq!(merged.attributes[0].values, expected);
+    }
 
     #[test]
     fn a_range_option_splits_from_its_description() {

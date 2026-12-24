@@ -30,6 +30,8 @@ pub mod ber;
 pub mod conn;
 pub mod dn;
 pub mod error;
+#[doc(hidden)]
+pub mod fuzz;
 pub mod proto;
 pub mod ranged;
 pub mod schema;

@@ -58,7 +58,7 @@ test("each parser in the rule's table is in a file that exists and names a targe
   const wrong = rows
     .filter(([, , file, target]) => {
       const named = /^`([a-z_]+)`$/.exec(target!)?.[1];
-      return !existsSync(join(ROOT, file!)) || (target !== "none" && !targets.includes(named ?? ""));
+      return !existsSync(join(ROOT, file!)) || !targets.includes(named ?? "");
     })
     .map(([row]) => row);
   expect(wrong).toEqual([]);

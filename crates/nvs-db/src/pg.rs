@@ -143,6 +143,10 @@ use crate::conn::{
 use crate::span::QuerySpan;
 use crate::sql::{Prepared, StatementCache, statement_cache_for, time_zone_for};
 
+/// [`crate::fuzz`]'s door to the private readers of this module.
+#[path = "fuzz/pg.rs"]
+pub(crate) mod fuzz_door;
+
 /// The one mechanism this driver authenticates with.
 const SCRAM_SHA_256: &str = "SCRAM-SHA-256";
 
@@ -1343,6 +1347,15 @@ fn authenticate<S: Read + Write>(wire: &mut Wire<S>, target: &PgTarget<'_>) -> i
 
     loop {
         match wire.read_message()? {
+            // One exchange per login. Each may cost
+            // [`MAX_SCRAM_ITERATIONS`], and that bound holds only while the
+            // server cannot start another.
+            backend::Message::AuthenticationSasl(_) if scram.is_some() => {
+                return Err(io::Error::new(
+                    io::ErrorKind::InvalidData,
+                    "the server started a second SASL exchange in one login",
+                ));
+            }
             backend::Message::AuthenticationSasl(body) => {
                 let mut offered = Vec::new();
                 let mut mechanisms = body.mechanisms();
@@ -1618,8 +1631,16 @@ pub struct PgColumn {
 /// slice of the message body, which the row owns. `rule:core-classes/db-column-types`'s decoders are
 /// what read them, one column at a time, in whatever order the caller's target
 /// type asks for.
+///
+/// A column has no fixed place: each one starts where the one before it ends.
+/// So the row keeps where the last column read ended, and reading all columns
+/// in order is one walk over the body. Without that, a server that describes
+/// 65,535 columns gets two billion steps out of one row of 262 KB. It spends
+/// two words per row in flight.
 pub struct PgRow {
     body: backend::DataRowBody,
+    /// The column after the last one read, and the offset it starts at.
+    next: Cell<(usize, usize)>,
 }
 
 impl std::fmt::Debug for PgRow {
@@ -1633,6 +1654,13 @@ impl std::fmt::Debug for PgRow {
 }
 
 impl PgRow {
+    fn new(body: backend::DataRowBody) -> PgRow {
+        PgRow {
+            body,
+            next: Cell::new((0, 0)),
+        }
+    }
+
     /// The bytes of column `index`, or `None` where the column is SQL `NULL`.
     ///
     /// # Errors
@@ -1640,19 +1668,50 @@ impl PgRow {
     /// `InvalidInput` when the row has no such column, and `InvalidData` when
     /// its length prefixes do not add up.
     pub fn column(&self, index: usize) -> io::Result<Option<&[u8]>> {
-        let mut ranges = self.body.ranges();
-        let mut at = 0;
-        while let Some(range) = ranges.next()? {
-            if at == index {
-                return Ok(range.map(|range| &self.body.buffer()[range]));
-            }
-            at += 1;
+        let (count, _) = self.body.ranges().size_hint();
+        if index >= count {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidInput,
+                format!("column {index} was asked for in a row that has {count}"),
+            ));
         }
-        Err(io::Error::new(
-            io::ErrorKind::InvalidInput,
-            format!("column {index} was asked for in a row that has {at}"),
-        ))
+
+        let (mut at, mut from) = self.next.get();
+        if index < at {
+            (at, from) = (0, 0);
+        }
+        loop {
+            let (value, end) = column_at(self.body.buffer(), from)?;
+            if at == index {
+                self.next.set((at + 1, end));
+                return Ok(value);
+            }
+            (at, from) = (at + 1, end);
+        }
     }
+}
+
+/// The column that starts at `from` in a row's `body`, `None` for SQL `NULL`,
+/// and the offset it ends at.
+///
+/// # Errors
+///
+/// `InvalidData` for a length the body does not hold.
+fn column_at(body: &[u8], from: usize) -> io::Result<(Option<&[u8]>, usize)> {
+    let short = || {
+        io::Error::new(
+            io::ErrorKind::InvalidData,
+            "a row ends inside one of its columns",
+        )
+    };
+    let rest = body.get(from..).ok_or_else(short)?;
+    let (length, rest) = rest.split_first_chunk::<4>().ok_or_else(short)?;
+    // A negative length is SQL `NULL`, which has no bytes.
+    let Ok(length) = usize::try_from(i32::from_be_bytes(*length)) else {
+        return Ok((None, from + 4));
+    };
+    let value = rest.get(..length).ok_or_else(short)?;
+    Ok((Some(value), from + 4 + length))
 }
 
 /// The `pg_type` OIDs `rule:core-classes/db-column-types`'s table
@@ -3141,7 +3200,7 @@ fn next_row_of<S: Read + Write>(
     loop {
         match read_or_poison(wire, state)? {
             backend::Message::DataRow(body) => {
-                let row = PgRow { body };
+                let row = PgRow::new(body);
                 // The `Db\Write`'s `lastId`, taken as the row goes past: the last row
                 // is the answer, and a row borrows the wire's buffer, so
                 // once the next one has arrived there is nothing left to
@@ -3707,7 +3766,7 @@ fn run_batch<S: Read + Write>(
         loop {
             match read_or_poison(wire, state)? {
                 backend::Message::ReadyForQuery(_) => break,
-                backend::Message::DataRow(body) => on_row(command, &PgRow { body }),
+                backend::Message::DataRow(body) => on_row(command, &PgRow::new(body)),
                 backend::Message::ErrorResponse(body) => {
                     let error = server_error(&body);
                     if refused.is_none() {
@@ -4808,6 +4867,46 @@ mod tests {
         assert!(refused.to_string().contains("2000001"), "{refused}");
         assert!(super::check_scram_iterations(&first("4294967295")).is_err());
         assert!(super::check_scram_iterations(b"r=clientserver,s=c2FsdA==").is_ok());
+    }
+
+    /// Each exchange may cost the whole iteration ceiling, so a server that
+    /// could start them without end would hold a core without end.
+    #[test]
+    fn a_second_sasl_exchange_in_one_login_is_refused() {
+        let mut asked = 0;
+        let mut wire = Wire::new(Peer::new(|_: &[u8]| {
+            asked += 1;
+            assert!(asked < 4, "the driver ran exchange after exchange");
+            auth(10, b"SCRAM-SHA-256\0\0")
+        }));
+        let refused = authenticate(&mut wire, &target("Novis-Test-Pw1"))
+            .expect_err("a second exchange was accepted");
+        assert_eq!(refused.kind(), io::ErrorKind::InvalidData);
+        assert!(refused.to_string().contains("second SASL"), "{refused}");
+    }
+
+    /// A row's columns are read in order from where the last one ended, and
+    /// in any other order from the start. The two agree.
+    #[test]
+    fn a_row_gives_each_column_in_any_order_and_walks_once_in_order() {
+        use postgres_protocol::message::backend;
+
+        let sent = data_row(&[Some(b"a"), None, Some(b""), Some(b"last")]);
+        let mut inbox = bytes::BytesMut::from(&sent[..]);
+        let Ok(Some(backend::Message::DataRow(body))) = backend::Message::parse(&mut inbox) else {
+            panic!("the row did not parse");
+        };
+        let row = super::PgRow::new(body);
+        let expected: [Option<&[u8]>; 4] = [Some(b"a"), None, Some(b""), Some(b"last")];
+        for (index, value) in expected.iter().enumerate() {
+            assert_eq!(row.column(index).expect("a column"), *value);
+            assert_eq!(row.next.get().0, index + 1, "the walk started again");
+        }
+        for index in [3, 0, 2, 2, 1] {
+            assert_eq!(row.column(index).expect("a column"), expected[index]);
+        }
+        let past = row.column(4).expect_err("the row has four columns");
+        assert_eq!(past.kind(), io::ErrorKind::InvalidInput);
     }
 
     /// The whole exchange, against a server that checks what it is sent: the

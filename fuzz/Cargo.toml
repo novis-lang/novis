@@ -144,6 +144,13 @@ doc = false
 bench = false
 
 [[bin]]
+name = "ldap"
+path = "fuzz_targets/ldap.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
 name = "lex"
 path = "fuzz_targets/lex.rs"
 test = false
@@ -186,8 +193,22 @@ doc = false
 bench = false
 
 [[bin]]
+name = "mysql"
+path = "fuzz_targets/mysql.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
 name = "parse"
 path = "fuzz_targets/parse.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "postgres"
+path = "fuzz_targets/postgres.rs"
 test = false
 doc = false
 bench = false
@@ -300,6 +321,13 @@ bench = false
 [[bin]]
 name = "ssh_packet"
 path = "fuzz_targets/ssh_packet.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "tds"
+path = "fuzz_targets/tds.rs"
 test = false
 doc = false
 bench = false

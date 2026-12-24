@@ -112,6 +112,9 @@ use crate::span::QuerySpan;
 use crate::sql::{Dialect, StatementCache, statement_cache_for, time_zone_for};
 
 mod framing;
+/// [`crate::fuzz`]'s door to the private readers of these modules.
+#[path = "../fuzz/tds.rs"]
+pub(crate) mod fuzz_door;
 mod login;
 mod plan;
 mod prelogin;

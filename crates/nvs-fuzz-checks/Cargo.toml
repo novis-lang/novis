@@ -32,6 +32,10 @@ nvs-server.workspace = true
 # own, under a configuration that grants nothing.
 nvs-host.workspace = true
 nvs-config.workspace = true
+# The `postgres`, `mysql` and `tds` checks read a database server's replies,
+# and `ldap` a directory server's.
+nvs-db.workspace = true
+nvs-ldap.workspace = true
 # The `ssh_packet` and `sftp_message` checks read the SSH transport and the
 # SFTP session.
 nvs-ssh.workspace = true

@@ -74,6 +74,11 @@ use crate::dn::Dn;
 use crate::error::{Error, Kind};
 use crate::proto::{self, Control, Entry, Incoming, LdapResult, Op, SearchRequest};
 
+/// [`crate::fuzz`]'s door to the private message reader and cursor of this
+/// module.
+#[path = "fuzz/conn.rs"]
+pub(crate) mod fuzz_door;
+
 /// Whether a URL is `ldap://` or `ldaps://`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Scheme {
@@ -639,85 +644,106 @@ impl Connection {
         Ok(answer)
     }
 
-    /// Reads the next message, which must answer request `id`.
-    ///
-    /// The inbox asks the request's budget before it grows. Once a message's
-    /// header has arrived the ask is for the whole message, so a message
-    /// larger than the request can hold is refused before it is read. The ask
-    /// is the whole new block, because the old one is held while it is copied.
+    /// Reads the next message, which must answer request `id`. A caller marks
+    /// the connection unsettled before it calls, so a failed read, which can
+    /// leave the rest of a message on the wire, keeps it out of the pool.
     fn receive(&mut self, id: i32, operation: &str) -> Result<Incoming, Error> {
-        loop {
-            let mut wanted = self.inbox.len() + READ_CHUNK;
-            if let Some((head, length)) = ber::header(&self.inbox)? {
-                let total = head + length;
-                if self.inbox.len() >= total {
-                    let incoming = proto::decode(&self.inbox[..total])?;
-                    self.inbox.drain(..total);
-                    if abandoned(incoming.id, id) {
-                        continue;
-                    }
-                    return self.answer(incoming, id, operation);
-                }
-                wanted = wanted.max(total);
-            }
-            let capacity = self.inbox.capacity();
-            if wanted > capacity {
-                if !nvs_runtime::budget::affords(wanted.max(capacity.saturating_mul(2))) {
-                    // The rest of the message is still on the wire, so the
-                    // connection is not reused.
-                    self.settled = false;
-                    return Err(beyond_memory(operation));
-                }
-                self.inbox.reserve(wanted - self.inbox.len());
-            }
-            let start = self.inbox.len();
-            self.inbox.resize(start + READ_CHUNK, 0);
-            let read = self.wire.read(&mut self.inbox[start..]);
-            let read = match read {
-                Ok(read) => read,
-                Err(why) => {
-                    self.inbox.truncate(start);
-                    return Err(Error::from_io(operation, &why));
-                }
-            };
-            self.inbox.truncate(start + read);
-            if read == 0 {
-                return Err(Error::new(
-                    Kind::Unavailable,
-                    format!("{operation}: the server closed the connection"),
-                ));
-            }
+        answer_to(&mut self.wire, &mut self.inbox, id, operation)
+    }
+}
+
+/// Reads the next message from `wire` that answers request `id`, with `inbox`
+/// holding the bytes read past the last message.
+fn answer_to(
+    wire: &mut impl Read,
+    inbox: &mut Vec<u8>,
+    id: i32,
+    operation: &str,
+) -> Result<Incoming, Error> {
+    loop {
+        let incoming = next_message(wire, inbox, operation)?;
+        if !abandoned(incoming.id, id) {
+            return answering(incoming, id, operation);
         }
     }
+}
 
-    fn answer(&self, incoming: Incoming, id: i32, operation: &str) -> Result<Incoming, Error> {
-        if incoming.id == 0 {
-            let reason = match &incoming.op {
-                Op::Extended { result, .. } => result.diagnostic.clone(),
-                _ => String::new(),
-            };
+/// Reads one whole message, whatever request it answers.
+///
+/// The inbox asks the request's budget before it grows. Once a message's
+/// header has arrived the ask is for the whole message, so a message
+/// larger than the request can hold is refused before it is read. The ask
+/// is the whole new block, because the old one is held while it is copied.
+fn next_message(
+    wire: &mut impl Read,
+    inbox: &mut Vec<u8>,
+    operation: &str,
+) -> Result<Incoming, Error> {
+    loop {
+        let mut wanted = inbox.len() + READ_CHUNK;
+        if let Some((head, length)) = ber::header(inbox)? {
+            let total = head + length;
+            if inbox.len() >= total {
+                let incoming = proto::decode(&inbox[..total])?;
+                inbox.drain(..total);
+                return Ok(incoming);
+            }
+            wanted = wanted.max(total);
+        }
+        let capacity = inbox.capacity();
+        if wanted > capacity {
+            if !nvs_runtime::budget::affords(wanted.max(capacity.saturating_mul(2))) {
+                return Err(beyond_memory(operation));
+            }
+            inbox.reserve(wanted - inbox.len());
+        }
+        let start = inbox.len();
+        inbox.resize(start + READ_CHUNK, 0);
+        let read = match wire.read(&mut inbox[start..]) {
+            Ok(read) => read,
+            Err(why) => {
+                inbox.truncate(start);
+                return Err(Error::from_io(operation, &why));
+            }
+        };
+        inbox.truncate(start + read);
+        if read == 0 {
             return Err(Error::new(
                 Kind::Unavailable,
-                format!("{operation}: the server is closing the connection: {reason}"),
+                format!("{operation}: the server closed the connection"),
             ));
         }
-        if incoming.id != i64::from(id) {
-            return Err(Error::new(
-                Kind::Protocol,
-                format!(
-                    "{operation}: the server answered request {} while {id} was outstanding",
-                    incoming.id
-                ),
-            ));
-        }
-        if let Op::Other(tag) = incoming.op {
-            return Err(Error::new(
-                Kind::Protocol,
-                format!("{operation}: the server sent an operation with tag 0x{tag:02x}"),
-            ));
-        }
-        Ok(incoming)
     }
+}
+
+/// `incoming`, when it is an answer to request `id` that this client reads.
+fn answering(incoming: Incoming, id: i32, operation: &str) -> Result<Incoming, Error> {
+    if incoming.id == 0 {
+        let reason = match &incoming.op {
+            Op::Extended { result, .. } => result.diagnostic.clone(),
+            _ => String::new(),
+        };
+        return Err(Error::new(
+            Kind::Unavailable,
+            format!("{operation}: the server is closing the connection: {reason}"),
+        ));
+    }
+    if incoming.id != i64::from(id) {
+        return Err(Error::new(
+            Kind::Protocol,
+            format!(
+                "{operation}: the server answered request {} while {id} was outstanding",
+                incoming.id
+            ),
+        ));
+    }
+    if let Op::Other(tag) = incoming.op {
+        return Err(Error::new(
+            Kind::Protocol,
+            format!("{operation}: the server sent an operation with tag 0x{tag:02x}"),
+        ));
+    }
+    Ok(incoming)
 }
 
 /// Whether `answer` is the ID of a request sent before `outstanding` on this
@@ -760,6 +786,16 @@ pub(crate) fn beyond_memory(operation: &str) -> Error {
 /// loop that builds entries with no poll inside asks this once per entry.
 pub(crate) fn out_of_memory() -> bool {
     nvs_runtime::budget::over_ceiling() || nvs_runtime::budget::refused()
+}
+
+/// `None`, or the memory error once the request is past its limit. A page is
+/// many messages read in one call, so the read asks after each message whose
+/// content it keeps.
+fn within_memory() -> Result<Option<Paging>, Error> {
+    if out_of_memory() {
+        return Err(beyond_memory("the search"));
+    }
+    Ok(None)
 }
 
 /// `password` as AD stores it in `unicodePwd`: the text between double
@@ -996,73 +1032,70 @@ impl Cursor {
         connection.settled = false;
         loop {
             let incoming = connection.receive(id, "the search")?;
-            match incoming.op {
-                Op::SearchEntry(entry) => {
-                    // A page is many entries read in one call, so it asks
-                    // once per entry whether the request still fits.
-                    self.page.push_back(entry);
-                    if out_of_memory() {
-                        connection.settled = false;
-                        return Err(beyond_memory("the search"));
-                    }
-                }
-                Op::SearchReference(urls) => self.references.extend(urls),
-                Op::SearchDone(result) => {
-                    connection.settled = true;
-                    self.pages += 1;
-                    succeeded("the search", &result)?;
-                    if self.mode == Mode::Sync {
-                        let (more, cookie) = incoming
-                            .controls
-                            .iter()
-                            .find(|control| control.oid == proto::DIR_SYNC)
-                            .ok_or_else(|| unexpected("the search"))?
-                            .dir_sync_answer()?;
-                        self.resume = std::mem::replace(&mut self.cookie, cookie);
-                        let next = if more { Paging::More } else { Paging::Done };
-                        self.move_to(connection, next);
-                        return Ok(());
-                    }
-                    if self.mode == Mode::Window {
-                        let (total, code) = incoming
-                            .controls
-                            .iter()
-                            .find(|control| control.oid == proto::VLV_RESPONSE)
-                            .ok_or_else(|| unexpected("the search"))?
-                            .window_total()?;
-                        // The window's own result code, which a server may
-                        // send beside a search that otherwise succeeded.
-                        succeeded(
-                            "the search",
-                            &LdapResult {
-                                code,
-                                diagnostic: String::new(),
-                                referrals: Vec::new(),
-                            },
-                        )?;
-                        self.total = Some(total);
-                        self.move_to(connection, Paging::Done);
-                        return Ok(());
-                    }
-                    let cookie = incoming
-                        .controls
-                        .iter()
-                        .find(|control| control.oid == proto::PAGED_RESULTS)
-                        .map(Control::paged_cookie)
-                        .transpose()?
-                        .unwrap_or_default();
-                    let next = if cookie.is_empty() {
-                        Paging::Done
-                    } else {
-                        Paging::More
-                    };
-                    self.move_to(connection, next);
-                    self.cookie = cookie;
-                    return Ok(());
-                }
-                _ => return Err(unexpected("the search")),
+            // The answer ends with its `SearchDone`, whatever result that has.
+            connection.settled = matches!(incoming.op, Op::SearchDone(_));
+            if let Some(next) = self.take(incoming)? {
+                self.move_to(connection, next);
+                return Ok(());
             }
         }
+    }
+
+    /// Keeps what one message of a page carries, and gives where the search
+    /// goes next when it is the page's last message.
+    fn take(&mut self, incoming: Incoming) -> Result<Option<Paging>, Error> {
+        let result = match incoming.op {
+            Op::SearchDone(result) => result,
+            Op::SearchEntry(entry) => {
+                self.page.push_back(entry);
+                return within_memory();
+            }
+            Op::SearchReference(urls) => {
+                self.references.extend(urls);
+                return within_memory();
+            }
+            _ => return Err(unexpected("the search")),
+        };
+        self.pages += 1;
+        succeeded("the search", &result)?;
+        let sent = |oid: &str| incoming.controls.iter().find(|control| control.oid == oid);
+        Ok(Some(match self.mode {
+            Mode::Sync => {
+                let (more, cookie) = sent(proto::DIR_SYNC)
+                    .ok_or_else(|| unexpected("the search"))?
+                    .dir_sync_answer()?;
+                self.resume = std::mem::replace(&mut self.cookie, cookie);
+                if more { Paging::More } else { Paging::Done }
+            }
+            Mode::Window => {
+                let (total, code) = sent(proto::VLV_RESPONSE)
+                    .ok_or_else(|| unexpected("the search"))?
+                    .window_total()?;
+                // The window's own result code, which a server may
+                // send beside a search that otherwise succeeded.
+                succeeded(
+                    "the search",
+                    &LdapResult {
+                        code,
+                        diagnostic: String::new(),
+                        referrals: Vec::new(),
+                    },
+                )?;
+                self.total = Some(total);
+                Paging::Done
+            }
+            Mode::Paged => {
+                self.cookie = sent(proto::PAGED_RESULTS)
+                    .map(Control::paged_cookie)
+                    .transpose()?
+                    .unwrap_or_default();
+                if self.cookie.is_empty() {
+                    Paging::Done
+                } else {
+                    Paging::More
+                }
+            }
+        }))
     }
 
     /// Moves to `next`, counting the search on `connection` while the server
@@ -1115,6 +1148,39 @@ impl Iterator for Search<'_> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn references_that_never_end_stop_at_the_memory_ceiling() {
+        const CEILING: usize = 4 << 20;
+        const SENT: usize = 100_000;
+        let every = proto::Filter::Present("objectClass".to_owned());
+        let mut cursor = Cursor::new(&SearchRequest {
+            base: "DC=example,DC=test",
+            scope: proto::Scope::Subtree,
+            filter: &every,
+            attributes: &[],
+            page_size: 1,
+            size_limit: 0,
+            time_limit: 0,
+            sort: None,
+            window: None,
+            show_deleted: false,
+        });
+        let mut ctx = nvs_runtime::Ctx::new(nvs_runtime::OutputSink::Buffer(Vec::new()));
+        ctx.set_memory_limit(CEILING);
+        let error = (0..SENT)
+            .find_map(|_| {
+                let message = Incoming {
+                    id: 1,
+                    op: Op::SearchReference(vec!["x".repeat(1000)]),
+                    controls: Vec::new(),
+                };
+                cursor.take(message).err()
+            })
+            .expect("the references do not fit under the ceiling");
+        assert_eq!(error.kind(), Kind::SizeLimitExceeded, "{error}");
+        assert!(cursor.references().len() < SENT / 10);
+    }
 
     #[test]
     fn a_password_is_quoted_and_utf16le() {
