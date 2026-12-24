@@ -223,40 +223,43 @@ once they all end.
 ### State
 
 Stages 1 to 4 and 6 are done. Stage 5 owes two searches of 30 minutes for each of its 21 targets. The first search of
-`postgres` runs and has saved nothing yet, and `ldap` and `mysql` follow it in the same command. The 94 inputs that older
-builds saved for `postgres` all pass now. One background command fits three targets, and searches never run side by side.
+`postgres`, `ldap` and `mysql` has ended. `postgres` and `ldap` found nothing, and the 94 inputs that older builds saved for
+`postgres` all pass. `mysql` saved 8 inputs with one cause, which is fixed: `read_answer` took a status that announces
+another result as the end of the statement. All 8 pass, and one is a seed. Each of the three owes its second search.
 
 Stage 7's targets `spreadsheet` and `pdf_read` have 43 and 14 seeds. Every seed passes its check, and a test for each target
-asserts that the seeds open and give rows or text. No search of them has run.
+asserts that seeds open and give rows or text. Their first search was stopped while it compiled, so none has run.
 
 The survey is complete. It found three readers with no check, which now have the targets `checked_texts` (a queue job's id and
 `Core\Validate`) and `certificate` (the names of a server's certificate). No code was wrong. No search of them has run. A
 session's or a job's own stored record is not outside bytes, because only the program writes it, and `serialize` checks the
 decoder of a session's values. `secure.rs` reads only the operator's settings, and `otlp.rs` uses only a reply's status.
 
-Clippy is clean at the root, and the replay passes. Not run since their code changed: the PDF component's tests besides
-`read.rs`, `nvs-db`, `nvs-ldap`, `transport.rs`, `socket.rs`, `smtp.rs`, `oauth.rs`, `redis.rs`, `zip.rs`, `outlook.rs`,
-`csv.rs`, `cldr.rs`, `time.rs` and Markdown. None is expected to be red.
+Clippy is clean at the root. The replay passes, and so do the unit tests of `nvs-db` with `mysql` in their name. The `fuzz`
+workspace's own clippy did not run over the two new wrappers. Not run since their code changed: the PDF component's tests
+besides `read.rs`, the rest of `nvs-db`, `nvs-ldap`, `transport.rs`, `socket.rs`, `smtp.rs`, `oauth.rs`, `redis.rs`,
+`zip.rs`, `outlook.rs`, `csv.rs`, `cldr.rs`, `time.rs` and Markdown. None is expected to be red.
 
-Owed to stage 8: a `changes.json` entry for the PDF fix, which `site --check changes` refused because it sees no moved
-behaviour in `Novis\Pdf\Reader::open`; the newcomer review of the other entries and of the `about.md` of
-`Core\Jwt::verifyIssued` and `Core\Zip::entries`; the `Core\Db` and `Core\Ldap` pages `site --check stale` names; and the
-perf figures `bun nv proofs --owed` names.
+Owed to stage 8: a `changes.json` entry for the PDF fix and one for the MySQL fix, which `site --check changes` refused
+because it sees no moved behaviour in `Novis\Pdf\Reader::open` or `Core\Db\Connection::query` and `executeMany`; the newcomer
+review of the other entries and of the `about.md` of `Core\Jwt::verifyIssued` and `Core\Zip::entries`; the `Core\Db` and
+`Core\Ldap` pages `site --check stale` names; and the perf figures `bun nv proofs --owed` names.
 
 The macOS nightly 51558259401 is red until the next push. Its log shows `a stopped compile: 39844 bytes`, which b22e87896e
 fixes, and that commit is not pushed.
 
 ### Next
 
-- [ ] `fuzz/Cargo.toml:34`: from the start of the session, in the background, run
-  `bun nv fuzz postgres ldap mysql --seconds 1800`. Fix each saved input.
-- [ ] `crates/nvs-fuzz-checks/src/spreadsheet.rs:52`: the first search of the stage 7 targets and the two new ones, `bun nv fuzz spreadsheet pdf_read checked_texts --seconds
-  1800`, then `certificate` with the next batch. A failure is in `crates/nvs-fuzz-checks/src/spreadsheet.rs:52` or in the reader
-  behind it, so read the check first.
-- [ ] The other searches of 30 minutes (`fuzz/Cargo.toml:34`), three targets in one call: `tds`, `redis`, `reply_body`,
-  `event_stream`, `mail_replies`, `imap`, `socket_handshake`, `conditional`, `form_fields`, `hyper_head`,
-  `proxy_headers`, `jwt`, `jwe`, `browser_keys`, `zip_read`, `csv`, `html` and `texts`. Then each target once more. They end
-  stages 5 and 7.
+- [ ] `crates/nvs-fuzz-checks/src/spreadsheet.rs:52`: from the start of the session, in the background, run
+  `bun nv fuzz spreadsheet pdf_read checked_texts --seconds 1800`. The build takes about 10 minutes and the searches 90. One
+  command fits three targets, and searches never run side by side. Edit no source it needs until it prints `Compiling`. The
+  first inputs can show that a check is wrong and not the reader, so read the check first.
+- [ ] `fuzz/Cargo.toml:48`: `cargo clippy` in `fuzz/` over the new wrappers, then the first searches of the rest, three targets
+  in one call: `certificate`, `tds`, `redis`, `reply_body`, `event_stream`, `mail_replies`, `imap`, `socket_handshake`,
+  `conditional`, `form_fields`, `hyper_head`, `proxy_headers`, `jwt`, `jwe`, `browser_keys`, `zip_read`, `csv`, `html` and
+  `texts`.
+- [ ] `fuzz/Cargo.toml:34`: each target once more for 30 minutes, `postgres`, `ldap` and `mysql` included. They end stages 5
+  and 7.
 
 ### Backlog
 
