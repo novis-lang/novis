@@ -38,6 +38,13 @@ pub(crate) fn current_live_list() -> *const crate::object::LiveList {
     CURRENT_LIVE.get()
 }
 
+/// The address of this thread's current context, or `0` when no compiled frame
+/// is running. It reads the word and never what the word points to, for
+/// [`crate::budget::thread_state`].
+pub(crate) fn current_address() -> usize {
+    CURRENT.get().addr()
+}
+
 /// Installs a context as this thread's current one for as long as the guard
 /// lives, restoring whatever was there before when it drops.
 ///

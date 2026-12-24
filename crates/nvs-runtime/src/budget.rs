@@ -1875,6 +1875,68 @@ pub fn armed_ceiling() -> isize {
     }
 }
 
+/// What the calling thread has of the request that runs on it.
+///
+/// Each pointer is an address, and `0` is a null pointer. A thread with no
+/// request running equals [`ThreadState::default`].
+#[doc(hidden)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct ThreadState {
+    /// The context whose compiled frames are running.
+    pub current: usize,
+    /// The live list of that context.
+    pub current_live: usize,
+    /// The safepoint word a crossing of the ceiling is written into.
+    pub polled: usize,
+    /// The armed ceiling, as [`armed_ceiling`] reads it.
+    pub ceiling: isize,
+    /// The balance past which an allocation asks for a collect, in the
+    /// thread's own units.
+    pub collect_at: isize,
+    /// Whether an allocation was refused.
+    pub refused: bool,
+    /// Whether the limit report's reserve is open.
+    pub reporting: bool,
+    /// Whether allocations count as the process's own.
+    pub detaching: bool,
+    /// The request tree whose turn the thread runs.
+    pub turn: usize,
+    /// The request tree that bounds the parks of a child placed on this core.
+    pub bound: usize,
+    /// The offset between the thread's balance and the running tree's.
+    pub foreign: isize,
+}
+
+/// Reads [`ThreadState`] for the calling thread and changes nothing.
+///
+/// Only a test calls it. It reads cells that are there already, so it costs
+/// nothing where nobody calls it.
+#[doc(hidden)]
+#[must_use]
+pub fn thread_state() -> ThreadState {
+    let (collect_at, detaching) = with_counters(|c| (c.collect_at.get(), c.detaching.get()));
+    ThreadState {
+        current: crate::ctx::current_address(),
+        current_live: crate::ctx::current_live_list().addr(),
+        polled: POLLED.with(Cell::get).addr(),
+        ceiling: armed_ceiling(),
+        collect_at,
+        refused: refused(),
+        reporting: REPORTING.with(Cell::get),
+        detaching,
+        turn: running_turn().addr(),
+        bound: BOUND.with(|cell| {
+            let bound = cell.take();
+            let at = bound
+                .as_ref()
+                .map_or(0, |tree| std::sync::Arc::as_ptr(tree).addr());
+            cell.set(bound);
+            at
+        }),
+        foreign: FOREIGN.with(Cell::get),
+    }
+}
+
 /// Whether the running request can still afford `bytes` — and the refusal
 /// itself where it cannot.
 ///
