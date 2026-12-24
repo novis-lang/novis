@@ -440,6 +440,15 @@
         "Core\\Task::all"
       ],
       "text": "A task that is stopped while it reads a file, runs a SQLite statement or waits for a process now ends at that call. Before, the task continued with the next line and ended at its next wait. The same is true for a request whose client leaves, when `cancel_on_disconnect` lists its HTTP method."
+    },
+    {
+      "kind": "fixed",
+      "security": true,
+      "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:L/UI:N/VC:L/VI:L/VA:N/SC:N/SI:N/SA:N",
+      "features": [
+        "Core\\Jwt::verifyIssued"
+      ],
+      "text": "`Core\\Jwt::verifyIssued` now throws a `RuntimeError` when the start time `nbf` of a token is not a whole number of seconds. Before, it ignored such an `nbf`, for example `4102444800.5` or a text. It then accepted a token with a valid signature before its start time."
     }
   ],
   "unseen": {

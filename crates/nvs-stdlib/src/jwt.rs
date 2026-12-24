@@ -2056,12 +2056,17 @@ fn issued_claims(
             "expired at {exp}, and it is now {now} with {leeway}s of leeway"
         )));
     }
-    if let Some(nbf) = claims.get("nbf").and_then(serde_json::Value::as_i64)
-        && now < nbf.saturating_sub(leeway)
-    {
-        return Err(outside_the_window(&format!(
-            "is not valid before {nbf}, and it is now {now} with {leeway}s of leeway"
-        )));
+    // An `nbf` that does not read as whole seconds is refused, as such an `exp`
+    // is. Ignoring it would accept the token before its start.
+    if let Some(nbf) = claims.get("nbf") {
+        let nbf = nbf.as_i64().ok_or_else(|| {
+            outside_the_window("carries an `nbf` that is not a whole number of seconds")
+        })?;
+        if now < nbf.saturating_sub(leeway) {
+            return Err(outside_the_window(&format!(
+                "is not valid before {nbf}, and it is now {now} with {leeway}s of leeway"
+            )));
+        }
     }
 
     let (issuer, audience) = (asked.issuer, asked.audience);
@@ -3051,6 +3056,48 @@ mod tests {
                 ),
                 other => panic!("{name} records a kind this test has no rule for: {other}"),
             }
+        }
+    }
+
+    /// An `nbf` is checked whatever its JSON type is. One that is not a whole
+    /// number of seconds is refused, so no form of it turns the check off.
+    #[cfg_attr(
+        miri,
+        ignore = "`ring` runs C and assembly, which Miri cannot interpret"
+    )]
+    #[test]
+    fn an_nbf_of_any_json_type_is_checked() {
+        use super::fuzz_door::{
+            JWT_AUDIENCE, JWT_ISSUER, JWT_NOW, JwtPair, jwt_issued, jwt_key_set,
+        };
+
+        let pair = JwtPair::P256;
+        let set = jwt_key_set(&format!(r#"{{"keys":[{}]}}"#, pair.jwk()), None)
+            .expect("the fixed key is a set");
+        let accepted = |nbf: &str| {
+            let claims = format!(
+                r#"{{"iss":"{JWT_ISSUER}","aud":"{JWT_AUDIENCE}","exp":{}{nbf}}}"#,
+                JWT_NOW + 600
+            );
+            let token = pair.token(br#"{"alg":"ES256"}"#, claims.as_bytes());
+            jwt_issued(&token, &set).is_some()
+        };
+
+        assert!(accepted(""), "a token with no `nbf`");
+        assert!(
+            accepted(&format!(r#","nbf":{JWT_NOW}"#)),
+            "a token that is valid now"
+        );
+        for nbf in [
+            "4102444800",
+            "4102444800.5",
+            r#""4102444800""#,
+            "1e300",
+            "18446744073709551615",
+            "null",
+            "[4102444800]",
+        ] {
+            assert!(!accepted(&format!(r#","nbf":{nbf}"#)), "an `nbf` of {nbf}");
         }
     }
 
