@@ -142,6 +142,8 @@ pub mod cors;
 pub mod csp;
 pub mod debug_style;
 pub mod forwarded;
+#[doc(hidden)]
+pub mod fuzz;
 pub mod heads;
 pub mod io;
 pub mod metrics;

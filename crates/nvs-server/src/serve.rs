@@ -3753,7 +3753,7 @@ fn closing_refusal(status: StatusCode) -> Response<Answer> {
 /// framing an upgrade *is* that question, already answered by the code that
 /// parses the request line, and a second reading is a second parser to keep in
 /// step.
-fn websocket_opening(headers: &header::HeaderMap) -> Option<String> {
+pub(crate) fn websocket_opening(headers: &header::HeaderMap) -> Option<String> {
     let thirteen = headers
         .get("sec-websocket-version")
         .is_some_and(|version| version.as_bytes() == b"13");

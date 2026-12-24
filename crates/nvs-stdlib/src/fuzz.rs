@@ -4,7 +4,7 @@
 //! (`rule:testing/a-fuzz-search-gates-nothing`).
 //!
 //! **One hidden module rather than a wider visibility on each parser.** The
-//! multipart, cookie, reply-head, XML, decompression, FTP reply and FTP
+//! query, multipart, cookie, reply-head, XML, decompression, FTP reply and FTP
 //! listing readers stay `pub(crate)` where they live, so nothing outside this
 //! crate builds on them, and the fuzz crate reaches all of them through the one door here. Each
 //! wrapper takes plain bytes and answers plain data, so a target needs no
@@ -124,6 +124,77 @@ pub fn multipart(
         fields: parse.fields().to_vec(),
     });
     (form, Held { wire, fields })
+}
+
+/// The parameters of one urlencoded text, as `Core\Request` gives them for a
+/// query string and for a form body.
+#[derive(Debug)]
+pub struct QueryFields {
+    /// Each top-level parameter's name, and its text or `None` where the name's
+    /// brackets made it an array.
+    pub fields: Vec<(Vec<u8>, Option<Vec<u8>>)>,
+    /// How many values the arrays at every depth have, without the arrays
+    /// themselves.
+    pub values: usize,
+    /// How many arrays the names opened, at every depth.
+    pub arrays: usize,
+    /// How many bytes the values have together.
+    pub bytes: usize,
+}
+
+/// `encoded` read as a query string or a form body, or `None` where the reader
+/// throws.
+#[must_use]
+pub fn query_fields(encoded: &str) -> Option<QueryFields> {
+    let read = crate::uri::parse_query(
+        encoded,
+        "Core\\Request",
+        "queryParameters",
+        crate::uri::Values::Text,
+    )
+    .ok()?;
+    let mut found = QueryFields {
+        fields: Vec::new(),
+        values: 0,
+        arrays: 0,
+        bytes: 0,
+    };
+    let mut nested = Vec::new();
+    let mut top = true;
+    // A stack and no recursion: the names in the input choose the depth.
+    let mut array = std::mem::ManuallyDrop::new(read.clone());
+    loop {
+        let mut slot = 0;
+        while let Some(live) = array.next_slot(slot) {
+            slot = live + 1;
+            let value = array.value_at(live).expect("a live slot has a value");
+            let inner = value.array_ptr();
+            let text = value.as_str_bytes();
+            if let Some(inner) = inner {
+                found.arrays += 1;
+                nested.push(inner);
+            } else {
+                found.values += 1;
+                found.bytes += text.map_or(0, <[u8]>::len);
+            }
+            if top {
+                let name = array.key_at(live).expect("a live slot has a key");
+                found
+                    .fields
+                    .push((name.as_bytes().to_vec(), text.map(<[u8]>::to_vec)));
+            }
+        }
+        if top {
+            // The clone above is a reference of its own. Every later array is
+            // borrowed from `read`, which lives to the end of this function.
+            drop(std::mem::ManuallyDrop::into_inner(array));
+            top = false;
+        }
+        let Some(next) = nested.pop() else {
+            return Some(found);
+        };
+        array = crate::arr::borrowed(next);
+    }
 }
 
 /// The cookie `name` a request carrying `cookie` as its one `Cookie` field

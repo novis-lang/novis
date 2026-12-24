@@ -7,10 +7,12 @@ type Target = (&'static str, &'static str, fn(&[u8]));
 /// Each target with a check, the directory under `fuzz/seeds/` its inputs are
 /// in, and the check. `ast` reads `parse`'s seeds, since both take one source
 /// text, and `json_reader` reads `json`'s, since both take one JSON text.
-const TARGETS: [Target; 27] = [
+const TARGETS: [Target; 31] = [
     ("ast", "parse", crate::ast),
+    ("conditional", "conditional", crate::conditional),
     ("cookie", "cookie", crate::cookie),
     ("decompress", "decompress", crate::decompress),
+    ("form_fields", "form_fields", crate::form_fields),
     ("ftp_listing", "ftp_listing", crate::ftp_listing),
     ("ftp_reply", "ftp_reply", crate::ftp_reply),
     ("hyper_head", "hyper_head", crate::hyper_head),
@@ -28,6 +30,7 @@ const TARGETS: [Target; 27] = [
     ("multipart", "multipart", crate::multipart),
     ("parse", "parse", crate::parse),
     ("prefix", "prefix", crate::prefix),
+    ("proxy_headers", "proxy_headers", crate::proxy_headers),
     ("regex", "regex", crate::regex),
     ("reply_head", "reply_head", crate::reply_head),
     ("request_head", "request_head", crate::request_head),
@@ -36,6 +39,11 @@ const TARGETS: [Target; 27] = [
     ("runtime_strings", "runtime_strings", crate::runtime_strings),
     ("serialize", "serialize", crate::serialize),
     ("sftp_message", "sftp_message", crate::sftp_message),
+    (
+        "socket_handshake",
+        "socket_handshake",
+        crate::socket_handshake,
+    ),
     ("ssh_packet", "ssh_packet", crate::ssh_packet),
     ("uri", "uri", crate::uri),
     ("xml", "xml", crate::xml),

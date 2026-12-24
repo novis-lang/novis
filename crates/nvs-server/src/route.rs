@@ -470,7 +470,7 @@ fn urlencoded(inbound: &Inbound) -> bool {
 ///
 /// A query and a form body are the same format. A pair whose name or value
 /// does not decode to UTF-8 is passed over.
-fn field(encoded: &[u8], name: &str) -> Option<String> {
+pub(crate) fn field(encoded: &[u8], name: &str) -> Option<String> {
     encoded.split(|byte| *byte == b'&').find_map(|pair| {
         let (found, value) = match pair.iter().position(|byte| *byte == b'=') {
             Some(at) => (&pair[..at], &pair[at + 1..]),

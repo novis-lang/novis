@@ -37,7 +37,7 @@ test("the targets that run without fake stacks are the ones whose check runs tas
     .filter((name) =>
       [`${name}.rs`, `${name}/mod.rs`]
         .map((file) => join(checks, file))
-        .some((file) => existsSync(file) && readFileSync(file, "utf8").includes("nvs_host::")),
+        .some((file) => existsSync(file) && readFileSync(file, "utf8").includes("nvs_host::Scheduler")),
     );
   expect(running.sort()).toEqual(RUNS_TASKS);
 });
@@ -48,4 +48,18 @@ test("the fuzz workspace builds the runtime and the host with their sanitizer fe
   };
   expect(manifest.dependencies["nvs-runtime"]?.features).toContain("sanitizer");
   expect(manifest.dependencies["nvs-host"]?.features).toContain("asan");
+});
+
+test("each parser in the rule's table is in a file that exists and names a target that exists", () => {
+  const rule = readFileSync(join(ROOT, "docs/rules/testing/a-fuzz-search-gates-nothing.md"), "utf8");
+  const rows = [...rule.matchAll(/^\| (.+) \| `([^`]+)` \| (.+) \|\r?$/gm)];
+  expect(rows.length).toBeGreaterThan(0);
+  const targets = allTargets(readdirSync(DIR));
+  const wrong = rows
+    .filter(([, , file, target]) => {
+      const named = /^`([a-z_]+)`$/.exec(target!)?.[1];
+      return !existsSync(join(ROOT, file!)) || (target !== "none" && !targets.includes(named ?? ""));
+    })
+    .map(([row]) => row);
+  expect(wrong).toEqual([]);
 });

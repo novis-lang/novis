@@ -46,6 +46,13 @@ doc = false
 bench = false
 
 [[bin]]
+name = "conditional"
+path = "fuzz_targets/conditional.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
 name = "cookie"
 path = "fuzz_targets/cookie.rs"
 test = false
@@ -55,6 +62,13 @@ bench = false
 [[bin]]
 name = "decompress"
 path = "fuzz_targets/decompress.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "form_fields"
+path = "fuzz_targets/form_fields.rs"
 test = false
 doc = false
 bench = false
@@ -165,6 +179,13 @@ doc = false
 bench = false
 
 [[bin]]
+name = "proxy_headers"
+path = "fuzz_targets/proxy_headers.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
 name = "regex"
 path = "fuzz_targets/regex.rs"
 test = false
@@ -223,6 +244,13 @@ bench = false
 [[bin]]
 name = "sftp_message"
 path = "fuzz_targets/sftp_message.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "socket_handshake"
+path = "fuzz_targets/socket_handshake.rs"
 test = false
 doc = false
 bench = false
