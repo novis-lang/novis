@@ -16,6 +16,7 @@
 use nvs_runtime::{Ctx, Fault, Helper, Inbound, OwnedValue, RequestBody, Scheme, Value};
 use p256::pkcs8::EncodePrivateKey as _;
 
+pub use crate::cache::redis::fuzz_door::*;
 pub use crate::csv::fuzz_door::*;
 pub use crate::jwe::fuzz_door::*;
 pub use crate::jwt::fuzz_door::*;

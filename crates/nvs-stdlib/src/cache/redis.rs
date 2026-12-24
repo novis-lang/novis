@@ -97,6 +97,10 @@ use nvs_host::tls::{CallPolicy, NvsTls};
 
 use super::{Dial, Target};
 
+/// [`crate::fuzz`]'s door to the private reply reader of this module.
+#[path = "../fuzz/redis.rs"]
+pub(crate) mod fuzz_door;
+
 /// The port a `redis://host` with no `:port` on it names.
 pub(super) const DEFAULT_PORT: u16 = 6379;
 
@@ -808,7 +812,7 @@ impl Reply {
 /// been consumed.
 struct Wire<'a> {
     /// The stream the rest of the reply is still coming down.
-    stream: &'a mut Transport,
+    stream: &'a mut dyn Read,
     /// Named by every failure, since a reply that will not frame is a fact
     /// about the peer.
     target: &'a Target,
@@ -835,15 +839,70 @@ impl Wire<'_> {
         Ok(reply)
     }
 
-    /// One reply, from wherever the parse has reached — [`Wire::reply`] with the
-    /// receiver borrowed, so that an array can read its own elements.
+    /// One reply, from wherever the parse has reached: a single value, or an
+    /// array of them. An array inside an array is refused at its first byte, so
+    /// the store never chooses how deep this end recurses.
     ///
     /// # Errors
     ///
-    /// As [`Wire::reply`], plus an array element that is not an integer and an
-    /// array of more than [`ELEMENT_CEILING`] elements.
+    /// As [`Wire::reply`], plus an array element that is neither an integer nor
+    /// a bulk string, and an array of more elements than its shape may have.
     fn one(&mut self) -> Result<Reply, String> {
         let head = self.line()?;
+        let Some(rest) = head.strip_prefix('*') else {
+            return self.single(&head);
+        };
+        let count: i64 = rest.parse().map_err(|_| {
+            format!(
+                "{} sent an array length that is not a number: {rest}",
+                self.target
+            )
+        })?;
+        if count < 0 {
+            return Ok(Reply::Nil);
+        }
+        if count > STRING_ELEMENT_CEILING {
+            return Err(format!(
+                "{} answered {count} elements, past this client's {STRING_ELEMENT_CEILING}",
+                self.target
+            ));
+        }
+        // The first element says which of the two arrays this is, and every
+        // later one must be the same shape.
+        let mut numbers = Vec::new();
+        let mut strings = Vec::new();
+        for _ in 0..count {
+            let head = self.line()?;
+            if head.starts_with('*') {
+                return Err(format!("{} sent an array inside an array", self.target));
+            }
+            match self.single(&head)? {
+                Reply::Number(n) if strings.is_empty() => {
+                    if numbers.len() >= usize::try_from(ELEMENT_CEILING).unwrap_or(0) {
+                        return Err(format!(
+                            "{} answered {count} integers, past this client's {ELEMENT_CEILING}",
+                            self.target
+                        ));
+                    }
+                    numbers.push(n);
+                }
+                Reply::Bulk(bytes) if numbers.is_empty() => strings.push(bytes),
+                other => return Err(other.unexpected("an array element")),
+            }
+        }
+        if strings.is_empty() {
+            Ok(Reply::Array(numbers))
+        } else {
+            Ok(Reply::Strings(strings))
+        }
+    }
+
+    /// The reply `head` starts, where it is not an array.
+    ///
+    /// # Errors
+    ///
+    /// As [`Wire::reply`].
+    fn single(&mut self, head: &str) -> Result<Reply, String> {
         let (marker, rest) = head.split_at(head.chars().next().map_or(0, char::len_utf8));
         match marker {
             "+" => Ok(Reply::Simple(rest.to_owned())),
@@ -852,49 +911,6 @@ impl Wire<'_> {
                 .parse()
                 .map(Reply::Number)
                 .map_err(|_| format!("{} sent an integer that is not one: {rest}", self.target)),
-            "*" => {
-                let count: i64 = rest.parse().map_err(|_| {
-                    format!(
-                        "{} sent an array length that is not a number: {rest}",
-                        self.target
-                    )
-                })?;
-                if count < 0 {
-                    return Ok(Reply::Nil);
-                }
-                if count > STRING_ELEMENT_CEILING {
-                    return Err(format!(
-                        "{} answered {count} elements, past this client's \
-                         {STRING_ELEMENT_CEILING}",
-                        self.target
-                    ));
-                }
-                // The first element says which of the two arrays this is, and
-                // every later one must be the same shape.
-                let mut numbers = Vec::new();
-                let mut strings = Vec::new();
-                for _ in 0..count {
-                    match self.one()? {
-                        Reply::Number(n) if strings.is_empty() => {
-                            if numbers.len() >= usize::try_from(ELEMENT_CEILING).unwrap_or(0) {
-                                return Err(format!(
-                                    "{} answered {count} integers, past this client's \
-                                     {ELEMENT_CEILING}",
-                                    self.target
-                                ));
-                            }
-                            numbers.push(n);
-                        }
-                        Reply::Bulk(bytes) if numbers.is_empty() => strings.push(bytes),
-                        other => return Err(other.unexpected("an array element")),
-                    }
-                }
-                if strings.is_empty() {
-                    Ok(Reply::Array(numbers))
-                } else {
-                    Ok(Reply::Strings(strings))
-                }
-            }
             "$" => {
                 let len: i64 = rest.parse().map_err(|_| {
                     format!(
@@ -956,16 +972,19 @@ impl Wire<'_> {
     /// [`Wire::fill`]'s, or a line that is not text — every line this client
     /// reads is a marker and a number or a word.
     fn line(&mut self) -> Result<String, String> {
+        let start = self.at;
+        // Every byte before this one was searched already, so a long line that
+        // arrives in many pieces is searched once and not once per piece.
+        let mut from = start;
         loop {
-            if let Some(offset) = self.buf[self.at..]
-                .windows(2)
-                .position(|pair| pair == b"\r\n")
-            {
-                let start = self.at;
-                self.at = start + offset + 2;
-                return String::from_utf8(self.buf[start..start + offset].to_vec())
+            if let Some(offset) = self.buf[from..].windows(2).position(|pair| pair == b"\r\n") {
+                let end = from + offset;
+                self.at = end + 2;
+                return String::from_utf8(self.buf[start..end].to_vec())
                     .map_err(|_| format!("{} sent a reply line that is not text", self.target));
             }
+            // The last byte may be the `\r` of an end whose `\n` is still coming.
+            from = self.buf.len().saturating_sub(1).max(start);
             self.fill()?;
         }
     }
@@ -1340,6 +1359,40 @@ pub(crate) mod tests {
             "the store's own text is what an operator acts on: {refused}"
         );
         server.join().expect("the fake store runs to completion");
+    }
+
+    /// An array inside an array is refused at the inner one's first line. Two
+    /// million of them fit under `REPLY_CEILING`, and a call for each would end
+    /// the process with its stack.
+    #[test]
+    fn a_nested_array_reply_is_refused_and_never_recursed_into() {
+        let nested = b"*1\r\n".repeat(super::REPLY_CEILING / 4);
+        let refused = super::fuzz_door::redis_reply(&nested, usize::MAX)
+            .expect_err("no command answers a nested array");
+        assert!(
+            refused.contains("an array inside an array"),
+            "the refusal names the shape: {refused}"
+        );
+    }
+
+    /// A reply that arrives one byte at a time is the reply that arrives whole,
+    /// also where a line's `\r` and `\n` come apart. The long line is searched
+    /// once: a search from its start for each byte would be 2^35 compares.
+    #[test]
+    fn a_reply_cut_at_every_byte_reads_as_the_whole_one() {
+        use super::fuzz_door::{RedisReply, redis_reply};
+
+        let hash = b"*2\r\n$5\r\na\r\nb\r\r\n$0\r\n\r\n";
+        let read = Ok(RedisReply::Strings(vec![b"a\r\nb\r".to_vec(), Vec::new()]));
+        assert_eq!(redis_reply(hash, usize::MAX), read);
+        assert_eq!(redis_reply(hash, 1), read);
+
+        let word = "a".repeat(1 << 18);
+        let line = format!("+{word}\r\n");
+        assert_eq!(
+            redis_reply(line.as_bytes(), 1),
+            Ok(RedisReply::Simple(word))
+        );
     }
 
     /// A dial carrying both halves a handshake applies, which the two cases

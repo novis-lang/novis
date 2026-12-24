@@ -5713,7 +5713,7 @@ that no target reads yet.
 | an OAuth server's reply | `crates/nvs-stdlib/src/mail/oauth.rs` | none |
 | an SMTP server's reply | `crates/nvs-stdlib/src/mail/smtp.rs` | none |
 | an IMAP server's reply | `crates/nvs-stdlib/src/imap/session.rs` | none |
-| a Redis server's reply | `crates/nvs-stdlib/src/cache/redis.rs` | none |
+| a Redis server's reply | `crates/nvs-stdlib/src/cache/redis.rs` | `redis` |
 | an LDAP server's reply | `crates/nvs-ldap/src/proto.rs` | none |
 | a PostgreSQL server's reply | `crates/nvs-db/src/pg.rs` | none |
 | a MySQL server's reply | `crates/nvs-db/src/mysql.rs` | none |
@@ -5725,7 +5725,7 @@ the minimized corpus of the earlier searches (`cargo fuzz cmin`) under `fuzz/see
 replay covers what those searches reached, not only the inputs that failed. A later search adds its
 new corpus the same way. A target over the compiler's own input keeps only its hand-written seeds.
 `ssh_packet`, `sftp_message`, `ftp_reply`, `ftp_listing`, `hyper_head`, `form_fields`, `conditional`,
-`proxy_headers`, `socket_handshake`, `jwt`, `jwe`, `browser_keys`, `zip_read`, `csv`, `html` and `texts`
+`proxy_headers`, `socket_handshake`, `jwt`, `jwe`, `browser_keys`, `zip_read`, `csv`, `html`, `texts` and `redis`
 start from hand-written seeds, and the first search of each adds its corpus. `hyper_head`'s seeds are one input per wire limit of the server's request head and body.
 
 What it spends: a parser bug that no search has found yet waits for the next change to that parser

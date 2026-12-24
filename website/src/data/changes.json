@@ -2,6 +2,15 @@
   "entries": [
     {
       "kind": "fixed",
+      "security": true,
+      "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:N/VI:N/VA:H/SC:N/SI:N/SA:N",
+      "features": [
+        "Core\\Cache::shared"
+      ],
+      "text": "A wrong reply from the cache server in `[cache.shared]` can no longer stop the whole program. Before, a reply with very many lists inside each other used all of the stack, and the server process ended. Such a reply is now an error of the one call that reads it."
+    },
+    {
+      "kind": "fixed",
       "breaking": true,
       "features": [
         "lang:expressions/arrays-in-expressions"

@@ -214,6 +214,13 @@ doc = false
 bench = false
 
 [[bin]]
+name = "redis"
+path = "fuzz_targets/redis.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
 name = "regex"
 path = "fuzz_targets/regex.rs"
 test = false
