@@ -21,7 +21,7 @@ stages:
     status: done
   - id: 5
     title: "the goal is verified once, and every failure is fixed"
-    status: open
+    status: done
     gate: true
 checks:
   - id: register
@@ -211,90 +211,26 @@ row per site with its `path:line`. The session checks every `request` row itself
 
 ### 5. the goal is verified once, and every failure is fixed
 
-- [ ] The newcomer review of every changed text, so `bun nv site --check review` is green.
-- [ ] Run the check the pack names for this stage. At a full gate it is `looper verify`, and at a close a build and this goal's tests, by name.
-- [ ] Only if it is red: fix every failure it names in one pass, never deleting or loosening a test. Then run it once more, and it is green.
+- [x] The newcomer review of every changed text, so `bun nv site --check review` is green.
+- [x] Run the check the pack names for this stage. At a full gate it is `looper verify`, and at a close a build and this goal's tests, by name.
+- [x] Only if it is red: fix every failure it names in one pass, never deleting or loosening a test. Then run it once more, and it is green.
 
 ## Handoff
 
 ### State
 
-Stages 1 to 4 are done. No failure of the long search was a changed reply or a leaked token.
+All five stages are done, and `bun nv close --goal requests-stay-apart` is green.
 
-- **The search:** 5,000 seeds on Linux are green. On Windows 4,995 were green, on the build of `23d1e4a33e`. Four of the
-  five red seeds ended with the os error 10055, because the host had no socket buffers left. Each is green alone.
-- **Seed 2382 on Windows has no known cause.** Its client got no reply within 60 seconds, once. The seeds 2000..3000 are
-  green on the build of `f7c23e133e`, with three parts and nothing beside them, and the seed is green in 20 more runs.
-- **Cause B's search found the same mistake in five places** (`f7c23e133e`): the wait for a child process, its pipes,
-  standard input, a name lookup, and a SQLite statement that meets a lock. Each now calls `outside_the_bound`.
-
-The build and clippy are green on Windows. The new tests are too, and the SQLite one was red with the call switched off.
-The red nightly is the attack `tests/hostile/core/Arr/sort/03-a-large-array-under-a-small-cpu-time.nvs` on macOS. It ran
-on `7d05d59a4c`, and its fix `7925f9ec9c` is not pushed. It stays red until `main` is pushed.
-
-Not run since their code changed: the tests of `nvs-runtime`, `nvs-host`, `nvs-server` and `nvs-db`, and in
-`nvs-stdlib` those of `db`, `cache`, `session`, `ratelimit`, `mail`, `log`, `net`, `io`, `http` and `process`. The
-change of `f7c23e133e` has not run on Linux.
-
-Expected red:
-
-- A test that counts the log records of a failed request, because there is one more.
-- A test that calls a second member on a cancelled context, because that member now stops at once.
-- A test that counts pool threads (`pool_size`) while a child, a lookup or a statement runs, because such a job is
-  outside the bound.
+- **The red nightly is fixed.** Its one failure was `every_reload_kind_grows_nothing` on macOS, in the kind "a stopped
+  compile". The compile thread keeps its lists for the next file. When both warm-up runs were stopped before the
+  lowering, a later run made those lists. The kind now compiles one edit to its end first. After that, 480 stops at
+  different points moved the heap by 0 bytes. The nightly has not run on this commit, because `main` is not pushed.
+- **The pool's change is green on Linux:** `blocking`, `sqlite_contention` and `process::tests`.
 
 ### Next
 
-- [ ] Stage 5: `website/src/data/changes.json:440`: `bun nv site --check changes` is red on the last entry. It names
-  `Core\Task::all`, and no test case of that feature changed since v0.0.9. Add a case that pins the new behaviour under
-  the feature's own tests, or name the feature whose cases did change.
-- [ ] Stage 5: `docs/agent/prose.md:1`: `bun nv site --check stale` named 16 stamps before `f7c23e133e`. Reread each page and stamp it, then do
-  the newcomer review until `bun nv site --check review` is green.
-- [ ] Stage 5: `crates/nvs-host/src/blocking.rs:1`: on Linux, with `bun nv linux-test`, the tests of `blocking`,
-  `sqlite_contention` and `process::tests`, because the pool's change concerns threads and processes.
-- [ ] Stage 5: `docs/goals/requests-stay-apart.md:212`: the check the pack names for the stage, then `bun nv close --goal requests-stay-apart`.
+Nothing.
 
 ### Backlog
 
-- A connection that ends with an uncaught error under `nvs serve` writes no record. The floor in
-  `crates/nvs-host/src/isolate.rs:1524` is for requests alone. `nvs run` prints the error itself
-  (`crates/nvs-cli/src/peer.rs:184`), so a fix must not report it twice there.
-- `Stream::write` in a task of `Core\Task::all` returns normally and the client gets no bytes
-  (`crates/nvs-stdlib/src/response.rs:2528`). Its documentation says that it throws. Found by a test's author, and not
-  checked again.
-- Two contexts on one stack must be dropped in reverse order. The other order re-arms a word of a freed tree
-  (`crates/nvs-runtime/src/ctx/mod.rs:1878`). Shipped code hands each context to a spawn or keeps it as a local, so
-  nothing reaches it. That was a search and no proof.
-- Two registrations on one thread must be dropped in reverse order too. The other order puts the dropped one back into
-  `METER` and `SEAT` (`crates/nvs-host/src/watchdog.rs:1405`). Read in the code, not run.
-- Weaker suspects of the register's readers, none reproduced:
-  - `SHARES` (`crates/nvs-runtime/src/budget/gauge.rs:220`): a large request can give back the share of another.
-  - `drain` (`crates/nvs-stdlib/src/mail/shared.rs:420`) sends the core's closed mail leases to the store of the
-    next send. During a reload that can be the other configuration's store. The lease then ends by its own expiry.
-  - `Core\Test::double` (`crates/nvs-stdlib/src/test.rs:6089`) has no check that it runs outside a server.
-  - `settings_key` (`crates/nvs-stdlib/src/db/open.rs:675`) is a 64-bit hash with fixed keys, and it is the pool's
-    key. Only a collision shares a connection.
-  - `is_poolable` (`crates/nvs-db/src/conn.rs:487`) does not check for an open transaction. After a `BEGIN` in a
-    program's SQL, the idle connection has its locks until its next use resets it.
-  - `REFUSED` (`crates/nvs-host/src/scheduler.rs:1137`) stays set when the dropped body panics.
-
-- No safe method makes an object, takes a second reference to one or clones one. `NvsObj::new`
-  (`crates/nvs-runtime/src/object.rs:5133`), `OwnedValue::retained`, `OwnedValue::from_raw` and `nvs_object_clone`
-  are unsafe or raw. The fuzz target `runtime_objects` makes objects with `InputValues::object`, keeps each in a
-  one-entry array, and copies with `copy_graph_to`. It never calls `NvsObj`'s own methods.
-- The memberships of a revocable object in a collection (`crates/nvs-runtime/src/revoke.rs:200`) are not in
-  `runtime_objects`. They need a class with collection hooks.
-- The joins that read a `StrPart` have no safe method. `nvs_str_concat_parts` and `nvs_str_append_parts`
-  (`crates/nvs-runtime/src/string.rs:2674`) are raw entries, and so are `nvs_str_concat` and `nvs_str_concat_n`.
-  The fuzz target `runtime_strings` checks only the packing of a part and `IntPlaceholder::write`.
-- `StrWriter::push` (`crates/nvs-runtime/src/string.rs:1923`) says a refused writer writes no more. A later piece that
-  fits is still written, so the string is no prefix. The request is already over then. Read in the code, not run.
-- A spread has no safe method. `nvs_array_spread` and `nvs_array_spread_owned`
-  (`crates/nvs-runtime/src/array.rs:4220`) are raw entries, so the fuzz target `runtime_arrays` makes the writes a
-  spread is defined as and never calls them.
-- `crates/nvs-types/src/expr/calls.rs:1881`: a `string` passed by name to a method-reference parameter skips the
-  refusal a positional one gets. It is a missing diagnostic and no memory error. Read in the code, not run.
-- `in_place` never passed 3 bytes in its old searches. It has the same fix as `programs`, and no search has run
-  since. `bun nv fuzz in_place` runs one.
-- `$this->rows = Core\Arr::append($this->rows, $row)` copies `rows` when `$row` is an array or an object, because
-  the release of the argument list may run a `finally`. `$this->rows[] = $row` does not copy.
+Moved to `outside-bytes-are-fuzzed` and `security-claims-audited`.

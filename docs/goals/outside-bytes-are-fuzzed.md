@@ -231,4 +231,19 @@ The survey did not read these, so the stage that is nearest does: the TLS and AC
 
 ### Backlog
 
-Nothing.
+- No safe method makes an object, takes a second reference to one or clones one. `NvsObj::new`
+  (`crates/nvs-runtime/src/object.rs:5133`), `OwnedValue::retained`, `OwnedValue::from_raw` and `nvs_object_clone`
+  are unsafe or raw. The fuzz target `runtime_objects` makes objects with `InputValues::object`, keeps each in a
+  one-entry array, and copies with `copy_graph_to`. It never calls `NvsObj`'s own methods.
+- The memberships of a revocable object in a collection (`crates/nvs-runtime/src/revoke.rs:200`) are not in
+  `runtime_objects`. They need a class with collection hooks.
+- The joins that read a `StrPart` have no safe method. `nvs_str_concat_parts` and `nvs_str_append_parts`
+  (`crates/nvs-runtime/src/string.rs:2674`) are raw entries, and so are `nvs_str_concat` and `nvs_str_concat_n`.
+  The fuzz target `runtime_strings` checks only the packing of a part and `IntPlaceholder::write`.
+- `StrWriter::push` (`crates/nvs-runtime/src/string.rs:1923`) says a refused writer writes no more. A later piece that
+  fits is still written, so the string is no prefix. The request is already over then. Read in the code, not run.
+- A spread has no safe method. `nvs_array_spread` and `nvs_array_spread_owned`
+  (`crates/nvs-runtime/src/array.rs:4220`) are raw entries, so the fuzz target `runtime_arrays` makes the writes a
+  spread is defined as and never calls them.
+- `in_place` never passed 3 bytes in its old searches. It has the same fix as `programs`, and no search has run
+  since. `bun nv fuzz in_place` runs one.

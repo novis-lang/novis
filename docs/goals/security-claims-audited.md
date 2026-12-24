@@ -245,4 +245,36 @@ Nothing is built. The anchors were read on 2026-12-19 at `d2fae7dec2`.
 
 ### Backlog
 
-Nothing.
+- **For the full gate:** the goal `requests-stay-apart` closed with its own tests only. Not run since their code
+  changed: the other tests of `nvs-runtime`, `nvs-host`, `nvs-server`, `nvs-db` and `nvs-stdlib`. These may be red:
+  - A test that counts the log records of a failed request, because there is one more.
+  - A test that calls a second member on a cancelled context, because that member now stops at once.
+  - A test that counts pool threads (`pool_size`) while a child, a lookup or a statement runs, because such a job is
+    outside the bound.
+- Seed 2382 of `crates/nvs-cli/tests/requests_apart.rs` got no reply within 60 seconds once on Windows. The cause is not
+  known. It was green in 20 more runs.
+- A connection that ends with an uncaught error under `nvs serve` writes no record. The floor in
+  `crates/nvs-host/src/isolate.rs:1524` is for requests alone. `nvs run` prints the error itself
+  (`crates/nvs-cli/src/peer.rs:184`), so a fix must not report it twice there.
+- `Stream::write` in a task of `Core\Task::all` returns normally and the client gets no bytes
+  (`crates/nvs-stdlib/src/response.rs:2528`). Its documentation says that it throws. Found by a test's author, and not
+  checked again.
+- Two contexts on one stack must be dropped in reverse order. The other order re-arms a word of a freed tree
+  (`crates/nvs-runtime/src/ctx/mod.rs:1878`). Shipped code hands each context to a spawn or keeps it as a local, so
+  nothing reaches it. That was a search and no proof.
+- Two registrations on one thread must be dropped in reverse order too. The other order puts the dropped one back into
+  `METER` and `SEAT` (`crates/nvs-host/src/watchdog.rs:1405`). Read in the code, not run.
+- Weaker suspects of the register's readers, none reproduced:
+  - `SHARES` (`crates/nvs-runtime/src/budget/gauge.rs:220`): a large request can give back the share of another.
+  - `drain` (`crates/nvs-stdlib/src/mail/shared.rs:420`) sends the core's closed mail leases to the store of the
+    next send. During a reload that can be the other configuration's store. The lease then ends by its own expiry.
+  - `Core\Test::double` (`crates/nvs-stdlib/src/test.rs:6089`) has no check that it runs outside a server.
+  - `settings_key` (`crates/nvs-stdlib/src/db/open.rs:675`) is a 64-bit hash with fixed keys, and it is the pool's
+    key. Only a collision shares a connection.
+  - `is_poolable` (`crates/nvs-db/src/conn.rs:487`) does not check for an open transaction. After a `BEGIN` in a
+    program's SQL, the idle connection has its locks until its next use resets it.
+  - `REFUSED` (`crates/nvs-host/src/scheduler.rs:1137`) stays set when the dropped body panics.
+- `crates/nvs-types/src/expr/calls.rs:1881`: a `string` passed by name to a method-reference parameter skips the
+  refusal a positional one gets. It is a missing diagnostic and no memory error. Read in the code, not run.
+- `$this->rows = Core\Arr::append($this->rows, $row)` copies `rows` when `$row` is an array or an object, because
+  the release of the argument list may run a `finally`. `$this->rows[] = $row` does not copy.
