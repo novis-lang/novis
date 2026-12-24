@@ -90,7 +90,11 @@ pub struct TreeBuilderOpts {
     /// A formatting element left open is copied, with its attributes, into each
     /// block after it, and by each misnested end tag. Without a limit the tree
     /// grows with the square of the document. Past it, a formatting element
-    /// ends where its block ends, and a misnested end tag closes nothing.
+    /// ends where its block ends, and a misnested end tag closes the element
+    /// with every block in it.
+    ///
+    /// With a limit, an end tag that has moved its element past eight blocks,
+    /// the most the algorithm allows, closes what is left of it the same way.
     pub max_copied_bytes: Option<usize>,
 
     // Novis: a document that never leaves no-quirks mode.
@@ -957,9 +961,12 @@ where
                 return;
             };
 
-            // Novis: past `max_copied_bytes`, the element stays open around the
-            // block, and no later end tag looks for it here.
+            // Novis: past `max_copied_bytes`, the element is closed with every
+            // block in it, as step 10 closes one with no block. Left open, it
+            // would get what follows, such as an `a` inside this `a`, and a
+            // parse of that tree written out would move it again.
             if !self.may_copy(&fmt_elem_tag) {
+                self.open_elems.borrow_mut().truncate(fmt_elem_stack_index);
                 self.active_formatting.borrow_mut().remove(fmt_elem_index);
                 return;
             }
@@ -1108,6 +1115,33 @@ where
                 .insert(new_furthest_block_index + 1, new_element);
 
             // 20.
+        }
+
+        // Novis: the element is still open below the eighth block. With
+        // `max_copied_bytes` it is closed here with every block in it. Left
+        // open, each parse of the tree written out would move it only eight
+        // blocks further.
+        if self.opts.max_copied_bytes.is_none() {
+            return;
+        }
+        let left = self
+            .active_formatting_end_to_marker()
+            .iter()
+            .find(|&(_, _, tag)| tag.name == subject)
+            .map(|(i, h, _)| (i, h.clone()));
+        let Some((in_list, left)) = left else {
+            return;
+        };
+        let on_stack = self
+            .open_elems
+            .borrow()
+            .iter()
+            .rposition(|n| self.sink.same_node(n, &left));
+        if let Some(on_stack) = on_stack {
+            if self.in_scope(default_scope, |n| self.sink.same_node(&n, &left)) {
+                self.open_elems.borrow_mut().truncate(on_stack);
+                self.active_formatting.borrow_mut().remove(in_list);
+            }
         }
     }
 

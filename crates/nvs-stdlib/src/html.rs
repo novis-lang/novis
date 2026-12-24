@@ -4501,6 +4501,24 @@ mod tests {
         assert_eq!(clean, "<p><b title=\"a\">x</b></p>".repeat(21));
     }
 
+    /// A link left open around many blocks settles in one call, also when more
+    /// links follow. Each end tag moves a link past at most eight blocks, so
+    /// what is left of the link is closed there with its blocks.
+    // covers: Core\Html::sanitize
+    #[test]
+    fn a_link_left_open_around_many_blocks_is_sanitized_to_a_fixed_point() {
+        for blocks in [7, 8, 9, 40, 200] {
+            let document = format!(
+                "<a href=\"/a\">{}x<a href=\"/b\">y</a> <a href=\"/c\">z</a>",
+                "<div>".repeat(blocks)
+            );
+            let clean = settled(&document, None, "a test").expect("no memory limit");
+            let again = settled(&clean, None, "a test").expect("no memory limit");
+            assert_eq!(again, clean, "{blocks} blocks");
+            assert!(clean.contains("<a href=\"/b\">y</a>"), "{clean}");
+        }
+    }
+
     /// The special elements the cap can close still parse. Each is closed by
     /// an end tag for its own name, which is a token the WHATWG algorithm
     /// already has a rule for, so no input reaches a panic.

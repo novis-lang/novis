@@ -490,7 +490,7 @@
       "features": [
         "Core\\Html::sanitize"
       ],
-      "text": "Cleaning a result of `Core\\Html::sanitize` a second time now gives the same result for HTML with 500 or more elements inside each other. Before, the second result could be different when a tag such as `<b>` was not closed, or when a table was that deep."
+      "text": "Cleaning a result of `Core\\Html::sanitize` a second time now gives the same result for HTML with 500 or more elements inside each other. Before, the second result could be different when a tag such as `<b>` was not closed, or when a table was that deep. The same is now true for an `<a>` that is not closed before many blocks."
     },
     {
       "kind": "fixed",

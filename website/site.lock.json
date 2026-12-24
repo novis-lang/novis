@@ -1170,7 +1170,7 @@
     "Core\\Html::parse": "b5c4ed747c1396e9"
   },
   "docs/examples/core/Html/sanitize/about.md": {
-    "Core\\Html::sanitize": "0e47b3425c0b0e61"
+    "Core\\Html::sanitize": "f28e773ac4fd7352"
   },
   "docs/examples/core/Html/toSource/about.md": {
     "Core\\Html::toSource": "4a1f691c4ff2e184"
@@ -6683,7 +6683,7 @@
     "Core\\Html::parse": "ac4b83bb707c0fa4"
   },
   "help:Core\\Html::sanitize": {
-    "Core\\Html::sanitize": "b7516c5f6d8b50d1"
+    "Core\\Html::sanitize": "d10cbb7bdbf2de3c"
   },
   "help:Core\\Html::toSource": {
     "Core\\Html::toSource": "b64b3ed3eec21176"

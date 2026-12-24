@@ -45,7 +45,9 @@ a long `title` and many `<p>` give an answer that grows with the square of the d
 gave 6 MB. The memory limit and the deadline stop such a request alone, but a program stores an answer
 and sends it to every visitor. So each parse for the sanitizer copies at most 8 bytes per byte of the
 document, plus 16 KiB. Past that, a formatting element ends where its block ends, and a misnested end
-tag closes nothing. No text is lost. This parse then differs from a browser's, which is safe because a
+tag closes its element with every block in it. The same happens where one end tag has moved its element
+past eight blocks, the most the algorithm allows. Left open, a link around 200 blocks moved eight blocks
+further on each parse, so sanitizing the answer again changed it. No text is lost. This parse then differs from a browser's, which is safe because a
 browser reads the answer and never the document. `Core\Html::parse` has no such limit, since its tree is
 the browser's, and its memory is under the request's limit. The cost is one addition per copy.
 
