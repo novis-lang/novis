@@ -511,6 +511,30 @@ impl Cursor {
             }
         }
     }
+
+    /// Moves past the copies of the row [`Self::next`] gave last. They have the same cells, so a
+    /// read that found nothing in that row finds nothing in them.
+    fn skip_copies(&mut self) {
+        if let Self::Whole { at, copy, .. } = self
+            && *copy > 0
+        {
+            (*at, *copy) = (*at + 1, 0);
+        }
+    }
+
+    /// Moves past the copies of the row [`Self::next`] gave last whose number is below `number`.
+    fn skip_below(&mut self, number: u64) {
+        if let Self::Whole { rows, at, copy } = self
+            && *copy > 0
+            && let Some(kept) = rows.get(*at)
+        {
+            if kept.last() < number {
+                (*at, *copy) = (*at + 1, 0);
+            } else {
+                *copy = (*copy).max(number.saturating_sub(kept.row.number));
+            }
+        }
+    }
 }
 
 fn broken(what: &str) -> Error {
@@ -1003,13 +1027,15 @@ impl Reader {
                 Some(header) => raw.number == header,
                 None => raw.number >= from,
             };
-            if wanted {
-                let row = self.row(source, raw, options, &[], Locale::EN)?;
-                if options.header_row.is_some() || row.cells.iter().any(|cell| cell.value.is_some())
-                {
-                    break row;
-                }
+            if !wanted {
+                cursor.skip_below(options.header_row.unwrap_or(from));
+                continue;
             }
+            let row = self.row(source, raw, options, &[], Locale::EN)?;
+            if options.header_row.is_some() || row.cells.iter().any(|cell| cell.value.is_some()) {
+                break row;
+            }
+            cursor.skip_copies();
         };
         let last = row.cells.iter().map(|cell| cell.column).max().unwrap_or(0);
         let values: HashMap<u64, &Read> = row
@@ -1135,7 +1161,16 @@ impl Reader {
             open.next = raw.number + 1;
             self.overlay(&options.sheet, &mut raw);
             self.reach(source, &raw, locale)?;
-            if raw.number < from || (options.skip_hidden && raw.hidden) {
+            let hidden = options.skip_hidden && raw.hidden;
+            if raw.number < from || hidden {
+                // A fill needs each row on the way, because a range can start in it.
+                if let Some(open) = self.open.as_mut().filter(|open| open.fill.is_none()) {
+                    if raw.number < from {
+                        open.cursor.skip_below(from);
+                    } else if !options.keep_empty_rows {
+                        open.cursor.skip_copies();
+                    }
+                }
                 continue;
             }
             let mut row = self.row(source, raw, options, &shown, locale)?;
@@ -1149,6 +1184,9 @@ impl Reader {
                         .any(|&(first, last)| (first..=last).contains(&cell.column))
             });
             if row.cells.is_empty() && !options.keep_empty_rows {
+                if let Some(open) = self.open.as_mut().filter(|open| open.fill.is_none()) {
+                    open.cursor.skip_copies();
+                }
                 continue;
             }
             rows.push(row);

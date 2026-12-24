@@ -29,11 +29,12 @@ pub fn units(text: &str) -> usize {
     text.encode_utf16().count()
 }
 
-/// Appends the letters of the column at `index`, counted from 0.
+/// Appends the letters of the column at `index`, counted from 0. A file can write any number, also
+/// one past the last column of a sheet, and the largest has seven letters.
 pub fn column_letters(out: &mut String, index: u32) {
-    let mut letters = [0u8; 4];
+    let mut letters = [0u8; 7];
     let mut len = 0;
-    let mut n = index + 1;
+    let mut n = u64::from(index) + 1;
     while n > 0 {
         n -= 1;
         letters[len] = b'A' + (n % 26) as u8;

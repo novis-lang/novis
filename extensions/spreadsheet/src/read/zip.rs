@@ -317,11 +317,12 @@ impl Part {
         if self.used == self.input.len() && self.next < self.end {
             let take = BLOCK.min(self.end - self.next);
             self.input = source.range(self.next, take)?;
+            // Set before the check, so a call after this error finds an empty block and fails again.
+            self.used = 0;
             if self.input.is_empty() {
                 return Err(broken("a part is cut short"));
             }
             self.next += self.input.len() as u64;
-            self.used = 0;
         }
         let drained = self.used == self.input.len() && self.next >= self.end;
         let before = out.len();
