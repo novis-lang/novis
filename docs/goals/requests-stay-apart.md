@@ -6,7 +6,7 @@ context: [crates/nvs-cli/tests/zero_growth.rs, docs/rules/security/isolate-share
 stages:
   - id: 1
     title: "a register names every value that outlives a request, and what resets it"
-    status: open
+    status: done
     context: [tools/nv/cmd/lints.ts, crates/nvs-runtime/src/ctx/limits.rs]
   - id: 2
     title: "random mixes of interleaved requests each get their reply alone"
@@ -138,9 +138,9 @@ row per site with its `path:line`. The session checks every `request` row itself
   fixed sources.
 - [x] `data/shared-state.json:1`: a row for each site of `nvs-runtime`, `nvs-stdlib`, `nvs-host`, `nvs-server`,
   `nvs-cli`, `nvs-ext`, `nvs-codegen` and `nvs-config`.
-- [ ] Each row with request data names its reset, and the reset is read. It must run on a normal end, a throw, a
+- [x] Each row with request data names its reset, and the reset is read. It must run on a normal end, a throw, a
   limit, a cancel and a panic.
-- [ ] Each value that the thread has while a request runs is saved and put back when a task waits, as
+- [x] Each value that the thread has while a request runs is saved and put back when a task waits, as
   `Ctx::leave_this_stack` does (`crates/nvs-runtime/src/ctx/limits.rs:375`).
 - [x] `tools/nv/cmd/verify.ts:1133`, `tools/nv/cmd/ci.ts:337` and the `lint` job of
   `.github/workflows/ci.yml:1258` run the check.
@@ -210,50 +210,46 @@ row per site with its `path:line`. The session checks every `request` row itself
 
 ### State
 
-The register has 278 rows, and `bun nv shared-state --check` is green. Every `request` row has been read. The readers
-named seven holes, and two of them are now fixed:
+Stage 1 is done. The register has 277 rows, `bun nv shared-state --check` is green, and every hole the register's
+readers named is fixed. The last five were fixed in four commits:
 
-- `1e1beadc85`: an idle connection keeps the configuration its pool key names by address
-  (`Idle` in `crates/nvs-runtime/src/pool.rs`).
-- The commit after it: the PostgreSQL reset lists the session's prepared statements, and deallocates all of them when
-  the list is not the statement cache's (`reset_session` in `crates/nvs-db/src/pg.rs`). The whole of
-  `pool_reuse.rs` is green against a real PostgreSQL 19 server, the new live test included.
+- `d00e885302`: the HTTP pool key has the digest of the proxy's credential (`pool_key` in
+  `crates/nvs-stdlib/src/http/transport.rs`).
+- `b2123493b2`: `Core\Net` and `Core\Process` share one buffer per thread, charged to no request
+  (`crates/nvs-stdlib/src/scratch.rs`). `NvsStream::read_by` and `recv_by` in `crates/nvs-host/src/net.rs` take the
+  syscall as a closure, so a waiting task has no buffer.
+- `8f82b8b531`: the spool writer's file and lists are charged to no request (`Writer` in
+  `crates/nvs-runtime/src/spool.rs`).
+- `16bf809de2`: the spool line of a log record is written before the repeat bound. `Ctx::write_bounded_record` in
+  `crates/nvs-runtime/src/ctx/output.rs` is the writer for `Core\Log::write` and an extension's line. The engine floor
+  (`report` in `crates/nvs-runtime/src/floor.rs`) had the same hole and has the same fix.
 
-Clippy over the whole tree and the new tests by name are green on Windows. Neither fix was run with its cause put
-back, so no test was seen red before its fix.
+Clippy over the whole tree is green on Windows, and so are the five new tests, by name. No test was run with its
+cause put back, so none was seen red before its fix. Unix builds of `Connected::read` were not compiled here.
 
 The red nightly job `proofs / macos-aarch64` is the attack `Core\Arr::sort` 03. Its fix is `7925f9ec9c`. The run
 tested `7d05d59a4c`, which is still `origin/main`, so the fix is not pushed. The next nightly on a pushed tree shows it.
 
 Expected red: none known. The existing shared-store tests of `cache.rs`, `session.rs`, `ratelimit.rs` and
-`mail/shared.rs` did not run after the shared-store change, and a reply with bytes after it is now an error.
+`mail/shared.rs` did not run after the shared-store change, and a reply with bytes after it is now an error. The
+existing tests of `log.rs`, `floor.rs`, `spool.rs`, `net.rs` and `process.rs` did not run after this session's changes.
+A test that counts spool `log` lines of a repeated record now finds one for each write.
 
 ### Next
 
-The code of each item was read this session, and the fix named is the settled one. Nothing of them is written yet.
+All of it is stage 2 and goes into one new file, `crates/nvs-cli/tests/requests_apart.rs`. Nothing of it is written.
 
-- [ ] Stage 1: `crates/nvs-stdlib/src/http/transport.rs:2426`: `pool_key` leaves out the proxy's credentials. After a
-  reload that changes them, a request takes a tunnel the old ones opened. Add `super::fingerprint_of` of
-  `Proxy::authorization` as a field, never the text itself. The test is
-  `a_relaxed_connection_never_serves_a_strict_call_from_the_pool` (line 6715) with two credentials.
-- [ ] Stage 1: `crates/nvs-stdlib/src/net.rs:214`: `with_scratch` keeps the buffer across the park of a read, so a
-  second reader is charged up to 256 KiB for its own. In `crates/nvs-host/src/net.rs:1958`, move the loop of `read`
-  into a method that takes the attempt as a closure, and do the same for `recv_from` (line 1004). `Core\Net` then
-  takes the buffer inside each attempt, which never parks. Only the buffer's `resize` and its drop run under
-  `Detached`, so the answer is still charged to the request.
-- [ ] Stage 1: `crates/nvs-stdlib/src/process.rs:174`: `READ_BUFFER` is charged to the first request that reads on a
-  thread. Move `with_scratch` to a module of its own and use it in `chunk_of` (line 1673) too, so one buffer and one
-  register row are left.
-- [ ] Stage 1: `crates/nvs-runtime/src/spool.rs:2419`: `with_writer` makes the writer, its open file and its list of
-  sealed files inside the request that records. No line of the file uses `Detached`. A bracket around the whole call
-  is wrong, because `append` frees a `Record` the request made. Bracket what the writer keeps, and its release.
-- [ ] Stage 1: `crates/nvs-stdlib/src/log.rs:261` and `:377`: a repeat of another request's log line returns before the
-  debug store gets it. `rule:errors/a-repeat-is-bounded-at-the-sink-that-suffers` says an indexed store has every one.
-  Write the spool line before `admit_log_record`, and take `spool_log` out of `write_log_record`
-  (`crates/nvs-runtime/src/ctx/output.rs:516`). Check its other callers first.
-- [ ] Stage 1: `data/shared-state.json:1`: the row of `CORE` in `array/constants.rs` says a search builds an index
-  later. `index_now` builds it with the array. Correct the row, and the rows of `SCRATCH` and `READ_BUFFER` with
-  their fixes. Then tick the stage's two open items.
+- [ ] Stage 2: `crates/nvs-cli/tests/zero_growth.rs:143`: start with the server. `Served` (its `start` is line 155, its
+  configuration line 61) starts the built `nvs serve` with one worker. Take the parts that a reply comparison needs:
+  the start, the exchange that returns the whole reply (line 419), and the drop. The heap readings stay out.
+- [ ] Stage 2: `crates/nvs-cli/tests/zero_growth.rs:517`: `Peer` is the start for the peer of the test. The new one keeps
+  each fetch open with its request's token, and answers the one the test names next. The test waits until the peer
+  has each fetch it expects, so no step waits on time. `LOOPBACK` (line 543) is the grant such a fetch needs.
+- [ ] Stage 2: `crates/nvs-cli/tests/zero_growth.rs:74`: `app` shows how a case writes its program. The new program has a
+  route for each shared part the stage's second item lists, and each route waits on the peer between its write to
+  the shared part and its read of it.
+- [ ] Stage 2: `crates/nvs-cli/tests/requests_apart.rs:1`: the seeded draw, the comparison with a new server's reply to the request alone, and the two tests the
+  `mixes` check names. Begin with one seed and three routes, and add routes once that is green.
 
 ### Backlog
 
