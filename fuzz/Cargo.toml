@@ -46,6 +46,20 @@ doc = false
 bench = false
 
 [[bin]]
+name = "certificate"
+path = "fuzz_targets/certificate.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "checked_texts"
+path = "fuzz_targets/checked_texts.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
 name = "compile"
 path = "fuzz_targets/compile.rs"
 test = false

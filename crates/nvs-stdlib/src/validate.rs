@@ -164,6 +164,10 @@ use crate::registry::{
     TextOrigin,
 };
 
+/// [`crate::fuzz`]'s door to the private reader of this module.
+#[path = "fuzz/validate.rs"]
+pub(crate) mod fuzz_door;
+
 // ============================================================================
 // Registration — this class's rows, and where its symbols live
 // ============================================================================

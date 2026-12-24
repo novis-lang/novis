@@ -30,6 +30,8 @@ pub use crate::jwe::fuzz_door::*;
 pub use crate::jwt::fuzz_door::*;
 pub use crate::mail::fuzz_doors::*;
 pub use crate::passkey::fuzz_door::*;
+pub use crate::queue::fuzz_door::*;
+pub use crate::validate::fuzz_door::*;
 pub use crate::webpush::fuzz_door::*;
 pub use crate::zip::fuzz_door::*;
 

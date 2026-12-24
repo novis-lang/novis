@@ -17,6 +17,8 @@
 
 mod ast;
 mod browser_keys;
+mod certificate;
+mod checked_texts;
 mod compile;
 mod conditional;
 mod cookie;
@@ -71,6 +73,8 @@ mod tests;
 
 pub use ast::ast;
 pub use browser_keys::browser_keys;
+pub use certificate::certificate;
+pub use checked_texts::checked_texts;
 pub use compile::{Compiled, compile, compile_source};
 pub use conditional::conditional;
 pub use cookie::cookie;

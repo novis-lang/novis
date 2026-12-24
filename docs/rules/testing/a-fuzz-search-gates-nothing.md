@@ -102,6 +102,9 @@ have a target because the spreadsheet reader is ours, and the PDF reader reads t
 | HTML that is sanitized | `crates/nvs-stdlib/src/html.rs` | `html` |
 | a date's text | `crates/nvs-stdlib/src/time.rs` | `texts` |
 | a media type | `crates/nvs-stdlib/src/mime.rs` | `texts` |
+| the text of a queue job's id | `crates/nvs-stdlib/src/queue.rs` | `checked_texts` |
+| an email address, a domain and a MAC address | `crates/nvs-stdlib/src/validate.rs` | `checked_texts` |
+| a TLS server's certificate | `crates/nvs-host/src/tls.rs` | `certificate` |
 | the body of an HTTP reply | `crates/nvs-stdlib/src/http/transport.rs` | `reply_body` |
 | an event stream | `crates/nvs-stdlib/src/http/stream.rs` | `event_stream` |
 | a WebSocket server's frames | `crates/nvs-stdlib/src/http/socket.rs` | `socket_handshake` |
@@ -130,7 +133,7 @@ the minimized corpus of the earlier searches (`cargo fuzz cmin`) under `fuzz/see
 replay covers what those searches reached, not only the inputs that failed. A later search adds its
 new corpus the same way. A target over the compiler's own input keeps only its hand-written seeds.
 `ssh_packet`, `sftp_message`, `ftp_reply`, `ftp_listing`, `hyper_head`, `form_fields`, `conditional`,
-`proxy_headers`, `socket_handshake`, `jwt`, `jwe`, `browser_keys`, `zip_read`, `csv`, `html`, `texts`, `redis`,
+`proxy_headers`, `socket_handshake`, `jwt`, `jwe`, `browser_keys`, `zip_read`, `csv`, `html`, `texts`, `checked_texts`, `certificate`, `redis`,
 `reply_body`, `event_stream`, `mail_replies`, `imap`, `ldap`, `postgres`, `mysql` and `tds` start from hand-written seeds, and the first search of each adds its corpus. `hyper_head`'s seeds are one input per wire limit of the server's request head and body.
 
 What it spends: a parser bug that no search has found yet waits for the next change to that parser

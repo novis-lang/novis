@@ -88,6 +88,10 @@ use crate::registry::{
     ErrorDoc, MethodDoc, ParamDoc, Qual, TextOrigin,
 };
 
+/// [`crate::fuzz`]'s door to the private reader of this module.
+#[path = "fuzz/queue.rs"]
+pub(crate) mod fuzz_door;
+
 pub(crate) mod bell;
 
 pub use bell::{Bell, BellWake};
