@@ -253,10 +253,11 @@ Owed to stage 8: the newcomer review of `website/src/data/changes.json` and of
 - [ ] `fuzz/Cargo.toml:34`: the second searches: `bun nv fuzz <a> <b> --seconds 1800` in the background. Give two targets
   to one call, because three do not fit its two hours. Searches never run side by side, because each takes eight jobs. The
   command searches a copy in WSL, so once it prints `Compiling`, the tree can be edited. Move a target from owed to done here
-  when its search ends. They end stage 5. Start with `hyper_head` and `proxy_headers`.
+  when its search ends. They end stage 5. Start with `csv` and `html`.
   - Done: `postgres`, `ldap`, `mysql`, `spreadsheet`, `pdf_read`, `checked_texts`, `certificate`, `tds`, `redis`, `formulas`,
-    `reply_body`, `event_stream`, `mail_replies`, `imap`, `socket_handshake`, `conditional`, `form_fields`.
-  - Owed: `hyper_head`, `proxy_headers`, `jwt`, `jwe`, `browser_keys`, `zip_read`, `csv`, `html`, `texts`.
+    `reply_body`, `event_stream`, `mail_replies`, `imap`, `socket_handshake`, `conditional`, `form_fields`, `hyper_head`,
+    `proxy_headers`, `jwt`, `jwe`, `browser_keys`, `zip_read`.
+  - Owed: `csv`, `html`, `texts`.
   - A `slow-unit-` input counts only when it is slow alone. `conditional` saved eight in two instants, when every job stood
     still at once. Each runs in under 2 ms.
 
