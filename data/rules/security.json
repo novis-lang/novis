@@ -102,6 +102,7 @@
     "security/bcrypt-truncation",
     "security/an-unreadable-stored-hash-throws",
     "security/a-session-id-the-store-did-not-issue-is-rejected",
+    "security/a-claim-lists-its-paths",
     "security/a-security-fix-carries-a-cvss-4-0-vector"
   ]
 }

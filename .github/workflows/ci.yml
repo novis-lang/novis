@@ -1261,6 +1261,11 @@ jobs:
       # (`rule:concurrency/cross-request-state-is-explicit`).
       - name: Shared state is in its register
         run: bun nv shared-state --check
+      # Every path that could break a claim of `SECURITY.md` has a row in
+      # `data/security-claims.json`, and every guard a row names exists
+      # (`rule:security/a-claim-lists-its-paths`).
+      - name: Every security claim lists its paths
+        run: bun nv security-claims --check
       - name: clippy
         run: cargo clippy --workspace --all-targets -- -D warnings
       # Every `[`Foo::bar`]` in a doc comment resolves. This crate set states its

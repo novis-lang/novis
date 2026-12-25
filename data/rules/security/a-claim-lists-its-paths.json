@@ -1,0 +1,14 @@
+{
+  "title": "Every security claim has a register of the paths that could break it, and a new path owes a row",
+  "status": "shipped",
+  "seeAlso": [
+    "security/a-security-fix-carries-a-cvss-4-0-vector",
+    "security/capability-declaration-is-one-table",
+    "concurrency/cross-request-state-is-explicit"
+  ],
+  "guardedBy": [
+    "tools/nv/cmd/security-claims.ts",
+    "tools/nv/test/security-claims.test.ts",
+    "crates/nvs-stdlib/tests/security_claims.rs"
+  ]
+}

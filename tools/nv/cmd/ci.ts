@@ -336,6 +336,7 @@ export const PRE_PUSH: PrePush[] = [
   { name: "rustfmt", argv: ["cargo", "fmt", "--all", "--check"], atom: "step:fmt" },
   { name: "lint tables", argv: ["bun", "nv", "lints", "--check"], atom: "step:lints" },
   { name: "shared state", argv: ["bun", "nv", "shared-state", "--check"], atom: "step:shared-state" },
+  { name: "security claims", argv: ["bun", "nv", "security-claims", "--check"], atom: "step:security-claims" },
   { name: "rules", argv: ["bun", "nv", "rules", "--check"], atom: "step:rules" },
   { name: "rulebook pages", argv: ["bun", "nv", "rules", "--render", "--check"], atom: "step:rules-render" },
   { name: "rendered files", argv: ["bun", "nv", "render", "--check"], atom: "step:render" },

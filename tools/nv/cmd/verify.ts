@@ -11,7 +11,7 @@
 //     bun nv verify --list           the steps in order, running none of them
 //
 // The steps, in order, stopping at the first failure: `cargo fmt`, `bun nv lints --check`,
-// `bun nv shared-state --check`,
+// `bun nv shared-state --check`, `bun nv security-claims --check`,
 // `bun nv directives --check` and `--check-template`, `bun nv owners --check`, the checks of CI's `docs`
 // job (`DOC_CHECKS`: `nv check`, `nv render --check`, `nv rules --check` and `--render --check`,
 // `nv links`, `nv layout --check` and `nv release --check`), `bun nv selftest`,
@@ -199,7 +199,7 @@ const DOC_CHECKS: [string, string[]][] = [
   ["release", ["release", "--check"]],
 ];
 /** The script steps, which run at the same time as `build` when they are listed before it. */
-const BESIDE_BUILD = new Set(["lints", "shared-state", "directives", "template", "owners", ...DOC_CHECKS.map(([n]) => n), "nv", "viewer", "fuzz-lock"]);
+const BESIDE_BUILD = new Set(["lints", "shared-state", "security-claims", "directives", "template", "owners", ...DOC_CHECKS.map(([n]) => n), "nv", "viewer", "fuzz-lock"]);
 const EXTENSION = join(ROOT, "editors", "vscode");
 const VIEWER = join(ROOT, "viewer");
 const FUZZ = join(ROOT, "fuzz");
@@ -209,7 +209,7 @@ const EXE = process.platform === "win32" ? ".exe" : "";
 /** The doc-tests, one atom: rustdoc builds and runs each in a directory it deletes. */
 const DOC_TESTS = "step:doc-tests";
 /** Every step's atom, whether or not this run's options walk it. */
-const STEP_ATOMS = ["fmt", "lints", "shared-state", "directives", "template", "owners", ...DOC_CHECKS.map(([n]) => n), "nv", "viewer", "fuzz-lock", "build", "reference", "soundness", "clippy", "extension", "doc"].map((n) => `step:${n}`).concat(DOC_TESTS);
+const STEP_ATOMS = ["fmt", "lints", "shared-state", "security-claims", "directives", "template", "owners", ...DOC_CHECKS.map(([n]) => n), "nv", "viewer", "fuzz-lock", "build", "reference", "soundness", "clippy", "extension", "doc"].map((n) => `step:${n}`).concat(DOC_TESTS);
 
 const RESULT_RE = /test result: \w+\. (\d+) passed; (\d+) failed/g;
 const CASES_RE = /(\d+) passed, (\d+) failed, (\d+) skipped/g;
@@ -1028,6 +1028,12 @@ export const summaries: Record<string, (out: string) => string> = {
     m = /shared-state: (\d+) problem\(s\)/.exec(out);
     return m ? `${m[1]} problem(s) in the register of shared state -- run \`bun nv shared-state --check\`` : NO_SUMMARY;
   },
+  "security-claims"(out) {
+    let m = /security-claims: (\d+) rows current, (\d+) unexamined/.exec(out);
+    if (m) return `${m[1]} paths of the security claims current, ${m[2]} unexamined`;
+    m = /security-claims: (\d+) problem\(s\)/.exec(out);
+    return m ? `${m[1]} problem(s) in the register of security claims -- run \`bun nv security-claims --check\`` : NO_SUMMARY;
+  },
   template(out) {
     let m = /spells all (\d+) leaf keys/.exec(out);
     if (m) return `the default file spells all ${m[1]} leaf keys, each once`;
@@ -1139,6 +1145,7 @@ function stepsFor(opts: Opts, r: () => Run, built = existsSync(covwsNvs())): Ste
     // doc comments or the tools, so `-p` narrows none of them.
     steps.push(bunStep(r, "lints", ["nv", "lints", "--check"]));
     steps.push(bunStep(r, "shared-state", ["nv", "shared-state", "--check"]));
+    steps.push(bunStep(r, "security-claims", ["nv", "security-claims", "--check"]));
     steps.push(bunStep(r, "directives", ["nv", "directives", "--check"]));
     steps.push(bunStep(r, "template", ["nv", "directives", "--check-template"]));
     steps.push(bunStep(r, "owners", ["nv", "owners", "--check"]));

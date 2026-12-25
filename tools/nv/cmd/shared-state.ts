@@ -201,6 +201,17 @@ function enclosing(code: string, at: number): string | undefined {
   return name;
 }
 
+/** Each file of `sources` a shipped binary can have: its text with comments and literals blanked, and the
+ * spans of it that only a test build has. */
+export function shipped(sources: ReadonlyMap<string, string>): Map<string, { code: string; spans: [number, number][] }> {
+  const code = new Map([...sources].map(([file, text]) => [file, blank(text)] as const));
+  const parts = new Map([...code].map(([file, c]) => [file, testParts(file, sources.get(file)!, c)] as const));
+  const testFiles = [...new Set([...parts.values()].flatMap((p) => p.files))];
+  // A module below a test-only one is test-only too.
+  const inTests = (file: string) => testFiles.some((t) => file === t || file.startsWith(`${t.replace(/(\/mod)?\.rs$/, "")}/`));
+  return new Map([...code].filter(([file]) => !inTests(file)).map(([file, c]) => [file, { code: c, spans: parts.get(file)!.spans }] as const));
+}
+
 /** Every site of `sources` (path to text), and a problem for each `static` whose type no list names. */
 export function sites(
   sources: ReadonlyMap<string, string>,
@@ -209,15 +220,7 @@ export function sites(
 ): { sites: Site[]; problems: string[] } {
   const found: Site[] = [];
   const problems: string[] = [];
-  const code = new Map([...sources].map(([file, text]) => [file, blank(text)] as const));
-  const parts = new Map([...code].map(([file, c]) => [file, testParts(file, sources.get(file)!, c)] as const));
-  const testFiles = [...new Set([...parts.values()].flatMap((p) => p.files))];
-  // A module below a test-only one is test-only too.
-  const inTests = (file: string) => testFiles.some((t) => file === t || file.startsWith(`${t.replace(/(\/mod)?\.rs$/, "")}/`));
-
-  for (const [file, c] of code) {
-    if (inTests(file)) continue;
-    const { spans } = parts.get(file)!;
+  for (const [file, { code: c, spans }] of shipped(sources)) {
     const locals = [...c.matchAll(/\bthread_local!\s*[({[]/g)].map((m) => [m.index, closing(c, m.index + m[0].length - 1)] as const);
     const here: { site: Site; at: number }[] = [];
     for (const m of c.matchAll(/(?<!')\bstatic\s+(mut\s+)?(\$?\w+)\s*:(?!:)/g)) {
@@ -285,10 +288,10 @@ export function compare(found: readonly Site[], rows: readonly Row[]): string[] 
   return problems;
 }
 
-/** Every `.rs` file under the `src/` of each crate of `CRATES`. */
-function readSources(root: string): Map<string, string> {
+/** Every `.rs` file under the `src/` of each of `crates`. */
+export function readSources(root: string, crates: readonly string[] = CRATES): Map<string, string> {
   const out = new Map<string, string>();
-  for (const crate of CRATES) {
+  for (const crate of crates) {
     const src = `crates/${crate}/src`;
     const files = (readdirSync(join(root, src), { recursive: true }) as string[]).map((f) => f.replaceAll("\\", "/"));
     for (const f of files.filter((f) => f.endsWith(".rs")).sort()) out.set(`${src}/${f}`, readFileSync(join(root, src, f), "utf8"));

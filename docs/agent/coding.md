@@ -13,6 +13,10 @@ How a test is written is [testing.md](testing.md) § *A test holds on every CI r
   says what it has, how long it lives and what resets it, and `bun nv shared-state --check` fails
   without it (`rule:concurrency/cross-request-state-is-explicit`). Prefer a field of the request's own
   context, which needs no reset and no row.
+- **A new way to break a security claim owes a row in `data/security-claims.json`.** A classified `Core`
+  parameter, a capability, a guest import, a built-in default, a file with its first `unsafe`, a workflow
+  and a vendored crate are each one. `bun nv security-claims --write` adds the row, and the test
+  `security_claims` prints it for the registry's (`rule:security/a-claim-lists-its-paths`).
 - **Every way out releases what the normal way out releases.** An error edge, a limit or cancel stop,
   an early return and a safepoint are ways out of a frame or a request. A loop's back-edge poll
   returned without releasing the frame's locals, so each request stopped by its memory limit kept its
