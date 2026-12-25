@@ -4818,7 +4818,7 @@
     "Novis\\Spreadsheet\\Formula::of": "e3e345aaf5d3cf85"
   },
   "docs/examples/novis/Spreadsheet-Reader/evaluate/about.md": {
-    "Novis\\Spreadsheet\\Reader::evaluate": "4c6b437791caf689"
+    "Novis\\Spreadsheet\\Reader::evaluate": "f63d33e0cd7abc8f"
   },
   "docs/examples/novis/Spreadsheet-Reader/images/about.md": {
     "Novis\\Spreadsheet\\Reader::images": "45466a3ce52178da"
@@ -10328,7 +10328,7 @@
     "Novis\\Spreadsheet\\Formula::of": "a9bcaf4c3c4c0760"
   },
   "help:Novis\\Spreadsheet\\Reader::evaluate": {
-    "Novis\\Spreadsheet\\Reader::evaluate": "47e705b68f9a4482"
+    "Novis\\Spreadsheet\\Reader::evaluate": "d8f96b6ef9d14730"
   },
   "help:Novis\\Spreadsheet\\Reader::images": {
     "Novis\\Spreadsheet\\Reader::images": "ec7440af1c07aad5"

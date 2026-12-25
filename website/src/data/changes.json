@@ -7,7 +7,7 @@
       "features": [
         "Core\\Db::connect"
       ],
-      "text": "Nobody on the network can add replies to an encrypted connection to MySQL, MariaDB or SQL Server any more. Before, bytes sent before the encryption started were read as the database server's own replies. Such bytes now stop the connection with an error."
+      "text": "An attacker on the network can no longer forge replies of a MySQL, MariaDB or SQL Server database on an encrypted connection. Before, bytes sent before the encryption started were read as the server's own replies. Such bytes now stop the connection with an error."
     },
     {
       "kind": "fixed",
@@ -35,14 +35,14 @@
       "features": [
         "Core\\Ldap::connect"
       ],
-      "text": "A wrong or hostile LDAP server can no longer make your program use more memory than the request may use. Before, a search with endless references, or an entry with many empty values, had no limit in total."
+      "text": "A wrong or hostile LDAP server can no longer make your program use more memory than the request may use. Before, the memory for a search result with endless links to other servers, or for an entry with many empty values, had no limit."
     },
     {
       "kind": "fixed",
       "features": [
         "Core\\Ldap\\Dn::isWithin"
       ],
-      "text": "`isWithin` no longer returns `true` for two different names when one of them has the same part twice. For example, `A=1+A=1` is not the same name as `A=1+B=2`."
+      "text": "`Core\\Ldap\\Dn::isWithin` no longer returns `true` for two different DNs when one of them has the same part twice. A DN is the name of an entry in a directory. For example, the result for `A=1+A=1` and `A=1+B=2` is now `false`."
     },
     {
       "kind": "fixed",
@@ -178,7 +178,7 @@
         "lang:types/callable-classes-object-shapes",
         "lang:types/the-conversion-operator-as"
       ],
-      "text": "Methods that run inside a statement can now safely replace a property whose old value the statement still uses. Examples are `initProperty`, `toString`, a `get` or `set` hook, `type` in `$a is $this->type()`, and `key` in `[key() => string $a] = $rows`. Before, the program used freed memory, so it could crash or read unrelated data."
+      "text": "A method that runs in the middle of a statement can now safely replace a property that the statement still uses. Examples are `initProperty`, `toString`, a `get` or `set` hook, and a method in an `is` check, as in `$a is $this->type()`. Before, the program used freed memory, so it could crash or read unrelated data."
     },
     {
       "kind": "fixed",
@@ -318,7 +318,7 @@
         "lang:enums/an-enum-inside-a-class",
         "lang:statements/echo-print-unset-exit-yield"
       ],
-      "text": "`nvs check` now reports an unknown name in the body of a property hook and in a method of an enum inside a class. It also reports `unset()` on a field of an object shape. Before, each of these stopped the compiler with an internal error."
+      "text": "`nvs check` now reports an unknown name in the body of a property hook and in a method of an enum inside a class. It also reports `unset()` on a field of an object shape (a type that lists properties). Before, each of these stopped the compiler with an internal error."
     },
     {
       "kind": "fixed",
@@ -351,7 +351,7 @@
         "Core\\Regex::match",
         "directive:regex.backtracking"
       ],
-      "text": "A possessive quantifier has an extra `+`, as in `a*+`, and it now never tries a shorter match, as in PHP. Before, `Core\\Regex::match(\"aaa\", \"a*+a\")` found `aaa`, and now the call returns `null`. This pattern now needs the backtracking engine, so it is an error when the setting `[regex] backtracking` is `deny`.",
+      "text": "A possessive quantifier in a regular expression, such as `a*+`, now never tries a shorter match. Before, `Core\\Regex::match(\"aaa\", \"a*+a\")` found `aaa`, and now the call returns `null`. Such a pattern is now an error when the setting `[regex] backtracking` is `deny`.",
       "instead": "To allow a shorter match, write `a*` in place of `a*+`."
     },
     {
@@ -474,7 +474,7 @@
       "features": [
         "Core\\Db\\Connection::runTransaction"
       ],
-      "text": "Open SQLite transactions and open `queryEach` calls no longer stop the other requests on the same worker of `nvs serve`. Before, a request that used a file or a database waited until an open transaction or call ended. This happened with two of them on Linux, and with two for each CPU on other systems."
+      "text": "Open SQLite transactions and open `queryEach` calls no longer stop the other requests on the same worker of `nvs serve`. Before, a request that used a file or a database could wait until one of them ended. On Linux, this happened with two open transactions or calls, and on other systems with two for each CPU."
     },
     {
       "kind": "fixed",
@@ -496,7 +496,7 @@
       "features": [
         "lang:concurrency/isolates-spawn-script-and-await"
       ],
-      "text": "When its client leaves, a request that waits for a `spawn script` now ends at its `await`. This needs the setting `cancel_on_disconnect` with the HTTP method of the request. Before, the started script stopped, but the request continued with the line after the `await`."
+      "text": "When its client leaves, a request that waits for a `spawn script` now ends at its `await`. This happens only when the setting `cancel_on_disconnect` lists the HTTP method of the request. Before, the started script stopped, but the request continued with the line after the `await`."
     },
     {
       "kind": "fixed",
@@ -531,28 +531,28 @@
         "Core\\Zip::extract",
         "Core\\Zip::stream"
       ],
-      "text": "`Core\\Zip` now throws a `ParseError` for a zip archive in which two files use the same bytes, as in a zip bomb. A name with a drive and no slash after it, such as `C:a.txt`, throws a `ParseError` too. Before, only the limit on the total output stopped such a zip bomb, and `entries` returned such a name."
+      "text": "`Core\\Zip` now throws a `ParseError` when two files in a zip archive use the same bytes. A name with a drive and no slash after it, such as `C:a.txt`, throws a `ParseError` too. Before, a small archive could have huge content this way until the limit on the total output stopped it, and `entries` returned such a name."
     },
     {
       "kind": "fixed",
       "features": [
         "Core\\Html::sanitize"
       ],
-      "text": "`Core\\Html::sanitize` now limits how often it repeats a tag that is never closed, such as `<b title=\"...\">`. The result has this tag again in every paragraph after it. Before, 4 KB of HTML could give a result of 6 MB."
+      "text": "When a tag such as `<b title=\"...\">` is never closed, an HTML parser adds it again to each paragraph that follows. `Core\\Html::sanitize` now limits how often this happens. Before, 4 KB of HTML could give a result of 6 MB."
     },
     {
       "kind": "fixed",
       "features": [
         "Core\\Html::sanitize"
       ],
-      "text": "Cleaning a result of `Core\\Html::sanitize` a second time now gives the same result for HTML with 500 or more elements inside each other. Before, the second result could be different when a tag such as `<b>` was not closed, or when a table was that deep. The same is now true for an `<a>` that is not closed before many blocks."
+      "text": "Cleaning a result of `Core\\Html::sanitize` a second time now gives the same result for HTML with 500 or more elements inside each other. It also gives the same result for an `<a>` that is not closed and has many paragraphs or other block elements after it. Before, the second result could be different."
     },
     {
       "kind": "fixed",
       "features": [
         "Core\\Csv::rows"
       ],
-      "text": "`Core\\Csv::rows` now removes one byte order mark (an invisible character at the start of some files). A second one is part of the first field, as in `Core\\Csv::parse`. Before, the second one was removed too when the first piece of the file contained all of it."
+      "text": "`Core\\Csv::rows` now removes one byte order mark (an invisible character at the start of some files). A second one is part of the first field, as in `Core\\Csv::parse`. Before, the second one was sometimes removed too."
     },
     {
       "kind": "fixed",
@@ -569,7 +569,7 @@
       "features": [
         "Novis\\Spreadsheet\\Reader::evaluate"
       ],
-      "text": "`evaluate` now gives `#VALUE!` when `&` makes a text of more than 32,767 characters, as Excel does. Before, a chain of formulas that each doubled a text used all the memory of the request."
+      "text": "`Novis\\Spreadsheet\\Reader::evaluate` now gives `#VALUE!` when `&` in a formula makes a text of more than 32,767 characters, as Excel does. Before, a chain of formulas that each doubled a text used all the memory of the request."
     }
   ],
   "unseen": {

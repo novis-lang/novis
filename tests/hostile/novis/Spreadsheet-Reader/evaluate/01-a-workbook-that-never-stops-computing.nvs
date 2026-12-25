@@ -7,7 +7,7 @@ use Novis\Spreadsheet\Workbook;
 
 class Attack
 {
-    // This method prints how many cells `evaluate` lists for `$file`, or the class of the error.
+    // `evaluate` returns a list of the cells it could not compute. `attempt` prints how many there are, or the class of the error.
     public static function attempt(int $step, bytes $file): void
     {
         try {

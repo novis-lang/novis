@@ -9507,7 +9507,6 @@
   "tests/hostile/novis/Spreadsheet-Export/save/01-paths-without-a-write-grant.nvs": "0c091ce1a45e93ab",
   "tests/hostile/novis/Spreadsheet-Export/to/01-files-closed-or-read-only.nvs": "84d18d64e0ab4395",
   "tests/hostile/novis/Spreadsheet-Formula/of/01-formula-text-from-a-user.nvs": "1c67d21538ed441e",
-  "tests/hostile/novis/Spreadsheet-Reader/evaluate/01-a-workbook-that-never-stops-computing.nvs": "5e1f5bdd83a00208",
   "tests/hostile/novis/Spreadsheet-Reader/images/01-hostile-and-many-pictures.nvs": "b34eb8fd9b675218",
   "tests/hostile/novis/Spreadsheet-Reader/links/01-hostile-link-targets.nvs": "679e3bdf4340b612",
   "tests/hostile/novis/Spreadsheet-Reader/macros/01-files-that-look-like-macro-files.nvs": "5df54a412f29a308",

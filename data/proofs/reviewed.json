@@ -3570,6 +3570,7 @@
   "tests/hostile/novis/Image-Image/withFormat/01-options-out-of-range.nvs": "2dae4ba091e1c09b",
   "tests/hostile/novis/Pdf-Document/withHeader/01-headers-that-throw-load-and-render-again.nvs": "68e76dd7abac0863",
   "tests/hostile/novis/Pdf-Rendered/constructor/01-a-forged-result.nvs": "7b4389028619b601",
+  "tests/hostile/novis/Spreadsheet-Reader/evaluate/01-a-workbook-that-never-stops-computing.nvs": "daa62e98db98edbe",
   "tests/hostile/novis/Spreadsheet-Sheet/addChart/01-hostile-titles-ranges-and-sizes.nvs": "5fefc6d058e03c01",
   "tests/hostile/novis/Spreadsheet-Sheet/addConditionalFormat/01-hostile-rules-values-and-colours.nvs": "e01d69ff8bdce4f2",
   "tests/hostile/novis/Spreadsheet-Sheet/addImage/01-files-that-pretend-to-be-images.nvs": "2ebe9aa89bd21f4c",
@@ -3726,5 +3727,5 @@
   "website/src/content/docs/tools/editor/index.mdx": "a9c87422c0ae77f2",
   "website/src/content/docs/tools/profiler/index.mdx": "38959b30880db87b",
   "website/src/content/docs/tools/test-runner/index.mdx": "6f32f32c27da2ec7",
-  "website/src/data/changes.json": "4848f918e7bf09f3"
+  "website/src/data/changes.json": "f4c9af347d2b1221"
 }
