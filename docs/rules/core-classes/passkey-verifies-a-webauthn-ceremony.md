@@ -27,7 +27,9 @@ session (`rule:core-classes/a-session-opens-on-its-first-use`). Verification tak
 before it checks anything, so a second verification of one challenge, a replayed response, throws.
 The origin and relying-party id are the values the application passes, never anything the browser sent.
 
-**What the browser sent is `tainted`**, and the credential a successful verification returns is not.
+**What the browser sent is `tainted`**, and so are the `id()` and the `publicKey()` of a credential. The
+browser chose those bytes, and a verification does not change that
+(`rule:security/verification-does-not-launder`).
 The CBOR and COSE parsing comes from an existing crate
 (`rule:packaging/somebody-elses-specification-is-a-crate`).
 

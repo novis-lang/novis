@@ -4,7 +4,7 @@ catches it. Its properties, in this order, are `kind`, a `Core\Mail\SendError::K
 branches on (`TryLater`, `Rejected` or `Unknown`); `retryAfter`, a `?Core\Time\Duration` that is five
 minutes for `TryLater` and `null` for the other two; `code`, the reply code, or `0` where no reply
 came; `status`, the enhanced status such as `4.7.1`, or `null` where the server sent none; and
-`rejected`, an `array<string>` of the recipient addresses the server refused. The enum lives in the
+`rejected`, an `array<tainted string>` of the recipient addresses the server refused. The enum lives in the
 class (`rule:enums/an-enum-lives-in-the-class-that-uses-it`), and the properties are registered the
 way `Core\Db\DbError`'s are (`rule:core-classes/db-error`).
 

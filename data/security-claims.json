@@ -82,7 +82,10 @@
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Arr::hasKey key: neutral",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/tests/taint_signatures.rs::a_member_that_only_computes_over_neutral_text_has_no_way_out_for_it"
+      ]
     },
     {
       "claim": "Qualifier bypass",
@@ -112,61 +115,91 @@
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Bytes::at b: neutral",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/tests/taint_signatures.rs::a_member_that_only_computes_over_neutral_text_has_no_way_out_for_it"
+      ]
     },
     {
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Bytes::compare a: neutral",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/tests/taint_signatures.rs::a_member_that_only_computes_over_neutral_text_has_no_way_out_for_it"
+      ]
     },
     {
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Bytes::compare b: neutral",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/tests/taint_signatures.rs::a_member_that_only_computes_over_neutral_text_has_no_way_out_for_it"
+      ]
     },
     {
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Bytes::contains haystack: neutral",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/tests/taint_signatures.rs::a_member_that_only_computes_over_neutral_text_has_no_way_out_for_it"
+      ]
     },
     {
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Bytes::contains needle: neutral",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/tests/taint_signatures.rs::a_member_that_only_computes_over_neutral_text_has_no_way_out_for_it"
+      ]
     },
     {
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Bytes::endsWith b: neutral",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/tests/taint_signatures.rs::a_member_that_only_computes_over_neutral_text_has_no_way_out_for_it"
+      ]
     },
     {
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Bytes::endsWith suffix: neutral",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/tests/taint_signatures.rs::a_member_that_only_computes_over_neutral_text_has_no_way_out_for_it"
+      ]
     },
     {
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Bytes::indexOf haystack: neutral",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/tests/taint_signatures.rs::a_member_that_only_computes_over_neutral_text_has_no_way_out_for_it"
+      ]
     },
     {
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Bytes::indexOf needle: neutral",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/tests/taint_signatures.rs::a_member_that_only_computes_over_neutral_text_has_no_way_out_for_it"
+      ]
     },
     {
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Bytes::length b: neutral",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/tests/taint_signatures.rs::a_member_that_only_computes_over_neutral_text_has_no_way_out_for_it"
+      ]
     },
     {
       "claim": "Qualifier bypass",
@@ -178,13 +211,19 @@
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Bytes::startsWith b: neutral",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/tests/taint_signatures.rs::a_member_that_only_computes_over_neutral_text_has_no_way_out_for_it"
+      ]
     },
     {
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Bytes::startsWith prefix: neutral",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/tests/taint_signatures.rs::a_member_that_only_computes_over_neutral_text_has_no_way_out_for_it"
+      ]
     },
     {
       "claim": "Qualifier bypass",
@@ -286,7 +325,10 @@
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Cli::displayWidth value: neutral",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/tests/taint_signatures.rs::a_member_that_only_computes_over_neutral_text_has_no_way_out_for_it"
+      ]
     },
     {
       "claim": "Qualifier bypass",
@@ -310,7 +352,10 @@
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Cli::write value: neutral",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/src/cli.rs::write_escapes_its_text_when_the_output_is_a_page"
+      ]
     },
     {
       "claim": "Qualifier bypass",
@@ -466,13 +511,19 @@
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Csrf::verify session: neutral",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/tests/taint_signatures.rs::a_member_that_only_computes_over_neutral_text_has_no_way_out_for_it"
+      ]
     },
     {
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Csrf::verify token: neutral",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/tests/taint_signatures.rs::a_member_that_only_computes_over_neutral_text_has_no_way_out_for_it"
+      ]
     },
     {
       "claim": "Qualifier bypass",
@@ -531,7 +582,7 @@
     {
       "claim": "Qualifier bypass",
       "table": "parameters",
-      "path": "Core\\Db::open settings.tlsCa: neutral",
+      "path": "Core\\Db::open settings.tlsCa: sink",
       "state": "unexamined"
     },
     {
@@ -543,7 +594,7 @@
     {
       "claim": "Qualifier bypass",
       "table": "parameters",
-      "path": "Core\\Db::open settings.tlsPin: neutral",
+      "path": "Core\\Db::open settings.tlsPin: sink",
       "state": "unexamined"
     },
     {
@@ -628,13 +679,19 @@
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Db\\Row::bool name: neutral",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/tests/taint_signatures.rs::a_member_that_only_computes_over_neutral_text_has_no_way_out_for_it"
+      ]
     },
     {
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Db\\Row::bytes name: neutral",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "case:tests/conformance/reject/db-row-text-readers-answer-tainted-text.nvst"
+      ]
     },
     {
       "claim": "Qualifier bypass",
@@ -652,19 +709,28 @@
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Db\\Row::float name: neutral",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/tests/taint_signatures.rs::a_member_that_only_computes_over_neutral_text_has_no_way_out_for_it"
+      ]
     },
     {
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Db\\Row::get name: neutral",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "case:tests/conformance/reject/db-row-text-readers-answer-tainted-text.nvst"
+      ]
     },
     {
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Db\\Row::has name: neutral",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/tests/taint_signatures.rs::a_member_that_only_computes_over_neutral_text_has_no_way_out_for_it"
+      ]
     },
     {
       "claim": "Qualifier bypass",
@@ -676,13 +742,19 @@
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Db\\Row::int name: neutral",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/tests/taint_signatures.rs::a_member_that_only_computes_over_neutral_text_has_no_way_out_for_it"
+      ]
     },
     {
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Db\\Row::string name: neutral",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "case:tests/conformance/reject/db-row-text-readers-answer-tainted-text.nvst"
+      ]
     },
     {
       "claim": "Qualifier bypass",
@@ -694,7 +766,10 @@
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Db\\Row::uint name: neutral",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/tests/taint_signatures.rs::a_member_that_only_computes_over_neutral_text_has_no_way_out_for_it"
+      ]
     },
     {
       "claim": "Qualifier bypass",
@@ -748,7 +823,10 @@
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Db\\Transaction::rollBack reason: neutral",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "case:tests/conformance/reject/an-object-made-from-outside-text-gives-it-back-tainted.nvst"
+      ]
     },
     {
       "claim": "Qualifier bypass",
@@ -772,7 +850,10 @@
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Encoding::isValidText b: neutral",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/tests/taint_signatures.rs::a_member_that_only_computes_over_neutral_text_has_no_way_out_for_it"
+      ]
     },
     {
       "claim": "Qualifier bypass",
@@ -898,13 +979,19 @@
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Hash::equals a: neutral",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/tests/taint_signatures.rs::a_member_that_only_computes_over_neutral_text_has_no_way_out_for_it"
+      ]
     },
     {
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Hash::equals b: neutral",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/tests/taint_signatures.rs::a_member_that_only_computes_over_neutral_text_has_no_way_out_for_it"
+      ]
     },
     {
       "claim": "Qualifier bypass",
@@ -958,7 +1045,10 @@
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Html::parse document: neutral",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/src/xml.rs::every_string_read_out_of_a_parsed_tree_is_tainted"
+      ]
     },
     {
       "claim": "Qualifier bypass",
@@ -1138,7 +1228,10 @@
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Http\\Client::openSocket options.protocols: neutral",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "case:tests/conformance/reject/an-object-made-from-outside-text-gives-it-back-tainted.nvst"
+      ]
     },
     {
       "claim": "Qualifier bypass",
@@ -1444,13 +1537,19 @@
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Http\\Response::header name: neutral",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "case:tests/conformance/reject/http-response-a-header-is-tainted-at-both-readers.nvst"
+      ]
     },
     {
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Http\\Response::headers name: neutral",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "case:tests/conformance/reject/http-response-a-header-is-tainted-at-both-readers.nvst"
+      ]
     },
     {
       "claim": "Qualifier bypass",
@@ -1738,13 +1837,19 @@
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Json::isValid json: neutral",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/tests/taint_signatures.rs::a_member_that_only_computes_over_neutral_text_has_no_way_out_for_it"
+      ]
     },
     {
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Jwe::decrypt token: neutral",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "case:tests/conformance/core/jwe-opens-a-token-that-arrived-tainted.nvst"
+      ]
     },
     {
       "claim": "Qualifier bypass",
@@ -1774,7 +1879,10 @@
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Jwt::sign options.kid: neutral",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/src/jwt.rs::a_header_is_sorted_and_its_members_are_escaped"
+      ]
     },
     {
       "claim": "Qualifier bypass",
@@ -1786,7 +1894,10 @@
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Jwt::signObject options.kid: neutral",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/src/jwt.rs::a_header_is_sorted_and_its_members_are_escaped"
+      ]
     },
     {
       "claim": "Qualifier bypass",
@@ -1834,7 +1945,10 @@
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Jwt::verifyIssued token: neutral",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "case:tests/conformance/reject/verify-issued-holds-its-written-type-to-the-tainted-qualifier.nvst"
+      ]
     },
     {
       "claim": "Qualifier bypass",
@@ -1857,7 +1971,7 @@
     {
       "claim": "Qualifier bypass",
       "table": "parameters",
-      "path": "Core\\Ldap::open settings.tlsCa: neutral",
+      "path": "Core\\Ldap::open settings.tlsCa: sink",
       "state": "unexamined"
     },
     {
@@ -1869,7 +1983,7 @@
     {
       "claim": "Qualifier bypass",
       "table": "parameters",
-      "path": "Core\\Ldap::open settings.tlsPin: neutral",
+      "path": "Core\\Ldap::open settings.tlsPin: sink",
       "state": "unexamined"
     },
     {
@@ -2038,7 +2152,10 @@
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Ldap\\Entry::bool name: neutral",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/tests/taint_signatures.rs::a_member_that_only_computes_over_neutral_text_has_no_way_out_for_it"
+      ]
     },
     {
       "claim": "Qualifier bypass",
@@ -2056,7 +2173,10 @@
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Ldap\\Entry::has name: neutral",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/tests/taint_signatures.rs::a_member_that_only_computes_over_neutral_text_has_no_way_out_for_it"
+      ]
     },
     {
       "claim": "Qualifier bypass",
@@ -2068,7 +2188,10 @@
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Ldap\\Entry::int name: neutral",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/tests/taint_signatures.rs::a_member_that_only_computes_over_neutral_text_has_no_way_out_for_it"
+      ]
     },
     {
       "claim": "Qualifier bypass",
@@ -2110,7 +2233,10 @@
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Ldap\\Filter::approximately value: neutral",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "case:tests/conformance/core/ldap-filter-a-tainted-value-stays-one-value.nvst"
+      ]
     },
     {
       "claim": "Qualifier bypass",
@@ -2122,7 +2248,10 @@
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Ldap\\Filter::atLeast value: neutral",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "case:tests/conformance/core/ldap-filter-a-tainted-value-stays-one-value.nvst"
+      ]
     },
     {
       "claim": "Qualifier bypass",
@@ -2134,7 +2263,10 @@
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Ldap\\Filter::atMost value: neutral",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "case:tests/conformance/core/ldap-filter-a-tainted-value-stays-one-value.nvst"
+      ]
     },
     {
       "claim": "Qualifier bypass",
@@ -2146,7 +2278,10 @@
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Ldap\\Filter::contains value: neutral",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "case:tests/conformance/core/ldap-filter-a-tainted-value-stays-one-value.nvst"
+      ]
     },
     {
       "claim": "Qualifier bypass",
@@ -2158,7 +2293,10 @@
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Ldap\\Filter::endsWith value: neutral",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "case:tests/conformance/core/ldap-filter-a-tainted-value-stays-one-value.nvst"
+      ]
     },
     {
       "claim": "Qualifier bypass",
@@ -2170,7 +2308,10 @@
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Ldap\\Filter::equals value: neutral",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "case:tests/conformance/core/ldap-filter-a-tainted-value-stays-one-value.nvst"
+      ]
     },
     {
       "claim": "Qualifier bypass",
@@ -2194,13 +2335,19 @@
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Ldap\\Filter::startsWith value: neutral",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "case:tests/conformance/core/ldap-filter-a-tainted-value-stays-one-value.nvst"
+      ]
     },
     {
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Ldap\\Sid::parse text: neutral",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "case:tests/conformance/reject/an-object-made-from-outside-text-gives-it-back-tainted.nvst"
+      ]
     },
     {
       "claim": "Qualifier bypass",
@@ -2236,25 +2383,37 @@
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Mail::send options.bcc: neutral",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "case:tests/conformance/core/mail-a-line-break-in-any-address-field-throws.nvst"
+      ]
     },
     {
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Mail::send options.bounceTag: neutral",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/src/mail/smtp.rs::a_bounce_tag_with_another_character_throws"
+      ]
     },
     {
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Mail::send options.cc: neutral",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "case:tests/conformance/core/mail-a-line-break-in-any-address-field-throws.nvst"
+      ]
     },
     {
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Mail::send options.fromName: neutral",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/src/mail/compose.rs::the_from_name_is_encoded_and_the_address_is_the_blocks"
+      ]
     },
     {
       "claim": "Qualifier bypass",
@@ -2272,7 +2431,10 @@
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Mail::send options.replyTo: neutral",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "case:tests/conformance/core/mail-a-line-break-in-any-address-field-throws.nvst"
+      ]
     },
     {
       "claim": "Qualifier bypass",
@@ -2290,25 +2452,37 @@
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Mail::send subject: neutral",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/src/mail/compose.rs::a_header_value_cannot_carry_a_line_break_through"
+      ]
     },
     {
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Mail::send to: neutral",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/src/mail/compose.rs::an_address_is_refused_rather_than_repaired"
+      ]
     },
     {
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Mail\\Address::of address: neutral",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "case:tests/conformance/core/mail-address-of-throws-for-an-address-with-a-name-in-it.nvst"
+      ]
     },
     {
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Mail\\Address::of name: neutral",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/src/mail/compose.rs::a_recipient_name_is_encoded_and_cannot_add_a_header"
+      ]
     },
     {
       "claim": "Qualifier bypass",
@@ -2386,13 +2560,19 @@
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Mail\\Message::parse raw: neutral",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "case:tests/conformance/reject/an-object-made-from-outside-text-gives-it-back-tainted.nvst"
+      ]
     },
     {
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Markdown::fromHtml html: neutral",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/src/xml.rs::a_parsed_tree_has_no_path_back_into_execution"
+      ]
     },
     {
       "claim": "Qualifier bypass",
@@ -2410,7 +2590,10 @@
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Math::fromBase s: neutral",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/tests/taint_signatures.rs::a_member_that_only_computes_over_neutral_text_has_no_way_out_for_it"
+      ]
     },
     {
       "claim": "Qualifier bypass",
@@ -2512,7 +2695,10 @@
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Passkey::verifyRegistration response: neutral",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "case:tests/conformance/reject/an-object-made-from-outside-text-gives-it-back-tainted.nvst"
+      ]
     },
     {
       "claim": "Qualifier bypass",
@@ -2542,13 +2728,19 @@
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Passkey\\Credential::of id: neutral",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "case:tests/conformance/reject/an-object-made-from-outside-text-gives-it-back-tainted.nvst"
+      ]
     },
     {
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Passkey\\Credential::of publicKey: neutral",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "case:tests/conformance/reject/an-object-made-from-outside-text-gives-it-back-tainted.nvst"
+      ]
     },
     {
       "claim": "Qualifier bypass",
@@ -2560,13 +2752,19 @@
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Password::needsRehash hash: neutral",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/tests/taint_signatures.rs::a_member_that_only_computes_over_neutral_text_has_no_way_out_for_it"
+      ]
     },
     {
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Password::verify hash: neutral",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/tests/taint_signatures.rs::a_member_that_only_computes_over_neutral_text_has_no_way_out_for_it"
+      ]
     },
     {
       "claim": "Qualifier bypass",
@@ -2584,25 +2782,37 @@
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Path::isAbsolute path: neutral",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/tests/taint_signatures.rs::a_member_that_only_computes_over_neutral_text_has_no_way_out_for_it"
+      ]
     },
     {
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Path::matches path: neutral",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/tests/taint_signatures.rs::a_member_that_only_computes_over_neutral_text_has_no_way_out_for_it"
+      ]
     },
     {
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Path::matches pattern: neutral",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/tests/taint_signatures.rs::a_member_that_only_computes_over_neutral_text_has_no_way_out_for_it"
+      ]
     },
     {
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Path::thisDirectory join: neutral",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "case:tests/conformance/reject/path-this-directory-joins-only-a-written-relative-path.nvst"
+      ]
     },
     {
       "claim": "Qualifier bypass",
@@ -2824,13 +3034,19 @@
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Reflect\\ClassInfo::hasMethod name: neutral",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/tests/taint_signatures.rs::a_member_that_only_computes_over_neutral_text_has_no_way_out_for_it"
+      ]
     },
     {
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Reflect\\ClassInfo::hasProperty name: neutral",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/tests/taint_signatures.rs::a_member_that_only_computes_over_neutral_text_has_no_way_out_for_it"
+      ]
     },
     {
       "claim": "Qualifier bypass",
@@ -2878,7 +3094,10 @@
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Regex::matches subject: neutral",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/tests/taint_signatures.rs::a_member_that_only_computes_over_neutral_text_has_no_way_out_for_it"
+      ]
     },
     {
       "claim": "Qualifier bypass",
@@ -2907,6 +3126,12 @@
     {
       "claim": "Qualifier bypass",
       "table": "parameters",
+      "path": "Core\\Regex::replaceWith subject: sink",
+      "state": "unexamined"
+    },
+    {
+      "claim": "Qualifier bypass",
+      "table": "parameters",
       "path": "Core\\Regex::split pattern: sink",
       "state": "unexamined"
     },
@@ -2926,13 +3151,19 @@
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Request::formField name: neutral",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "case:tests/conformance/reject/request-field-text-into-a-query-is-refused.nvst"
+      ]
     },
     {
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Request::formFields name: neutral",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "case:tests/conformance/reject/request-field-text-into-a-query-is-refused.nvst"
+      ]
     },
     {
       "claim": "Qualifier bypass",
@@ -2950,13 +3181,19 @@
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Request::queryParameter name: neutral",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "case:tests/conformance/reject/request-field-text-into-a-query-is-refused.nvst"
+      ]
     },
     {
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Request::queryParameters name: neutral",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "case:tests/conformance/reject/request-field-text-into-a-query-is-refused.nvst"
+      ]
     },
     {
       "claim": "Qualifier bypass",
@@ -3226,7 +3463,10 @@
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\SignedCookie::open cookie: neutral",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "case:tests/conformance/reject/a-sealed-visitor-value-opens-tainted.nvst"
+      ]
     },
     {
       "claim": "Qualifier bypass",
@@ -3238,7 +3478,10 @@
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\SignedCookie::open name: neutral",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/src/signed_cookie.rs::a_cookie_opens_only_under_the_name_it_was_sealed_for"
+      ]
     },
     {
       "claim": "Qualifier bypass",
@@ -3250,7 +3493,10 @@
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\SignedCookie::seal name: neutral",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/src/signed_cookie.rs::a_cookie_opens_only_under_the_name_it_was_sealed_for"
+      ]
     },
     {
       "claim": "Qualifier bypass",
@@ -3322,7 +3568,10 @@
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Storage::delete key: neutral",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/src/storage.rs::a_key_names_an_object_and_never_a_path"
+      ]
     },
     {
       "claim": "Qualifier bypass",
@@ -3334,7 +3583,10 @@
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Storage::get key: neutral",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/src/storage.rs::a_key_names_an_object_and_never_a_path"
+      ]
     },
     {
       "claim": "Qualifier bypass",
@@ -3346,13 +3598,19 @@
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Storage::list options.prefix: neutral",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/src/storage.rs::list_gives_sorted_keys_of_regular_files_and_filters_by_prefix"
+      ]
     },
     {
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Storage::put contents: neutral",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "case:tests/conformance/reject/an-object-read-from-storage-is-tainted-and-its-keys-are-not.nvst"
+      ]
     },
     {
       "claim": "Qualifier bypass",
@@ -3364,73 +3622,109 @@
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Storage::put key: neutral",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/src/storage.rs::a_key_names_an_object_and_never_a_path"
+      ]
     },
     {
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Str::codePoints s: neutral",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/tests/taint_signatures.rs::a_member_that_only_computes_over_neutral_text_has_no_way_out_for_it"
+      ]
     },
     {
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Str::compare a: neutral",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/tests/taint_signatures.rs::a_member_that_only_computes_over_neutral_text_has_no_way_out_for_it"
+      ]
     },
     {
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Str::compare b: neutral",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/tests/taint_signatures.rs::a_member_that_only_computes_over_neutral_text_has_no_way_out_for_it"
+      ]
     },
     {
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Str::contains haystack: neutral",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/tests/taint_signatures.rs::a_member_that_only_computes_over_neutral_text_has_no_way_out_for_it"
+      ]
     },
     {
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Str::contains needle: neutral",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/tests/taint_signatures.rs::a_member_that_only_computes_over_neutral_text_has_no_way_out_for_it"
+      ]
     },
     {
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Str::countOf haystack: neutral",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/tests/taint_signatures.rs::a_member_that_only_computes_over_neutral_text_has_no_way_out_for_it"
+      ]
     },
     {
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Str::countOf needle: neutral",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/tests/taint_signatures.rs::a_member_that_only_computes_over_neutral_text_has_no_way_out_for_it"
+      ]
     },
     {
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Str::endsWith s: neutral",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/tests/taint_signatures.rs::a_member_that_only_computes_over_neutral_text_has_no_way_out_for_it"
+      ]
     },
     {
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Str::endsWith suffix: neutral",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/tests/taint_signatures.rs::a_member_that_only_computes_over_neutral_text_has_no_way_out_for_it"
+      ]
     },
     {
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Str::equals a: neutral",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/tests/taint_signatures.rs::a_member_that_only_computes_over_neutral_text_has_no_way_out_for_it"
+      ]
     },
     {
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Str::equals b: neutral",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/tests/taint_signatures.rs::a_member_that_only_computes_over_neutral_text_has_no_way_out_for_it"
+      ]
     },
     {
       "claim": "Qualifier bypass",
@@ -3442,49 +3736,73 @@
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Str::indexOf haystack: neutral",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/tests/taint_signatures.rs::a_member_that_only_computes_over_neutral_text_has_no_way_out_for_it"
+      ]
     },
     {
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Str::indexOf needle: neutral",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/tests/taint_signatures.rs::a_member_that_only_computes_over_neutral_text_has_no_way_out_for_it"
+      ]
     },
     {
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Str::isEmpty s: neutral",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/tests/taint_signatures.rs::a_member_that_only_computes_over_neutral_text_has_no_way_out_for_it"
+      ]
     },
     {
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Str::lastIndexOf haystack: neutral",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/tests/taint_signatures.rs::a_member_that_only_computes_over_neutral_text_has_no_way_out_for_it"
+      ]
     },
     {
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Str::lastIndexOf needle: neutral",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/tests/taint_signatures.rs::a_member_that_only_computes_over_neutral_text_has_no_way_out_for_it"
+      ]
     },
     {
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Str::length s: neutral",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/tests/taint_signatures.rs::a_member_that_only_computes_over_neutral_text_has_no_way_out_for_it"
+      ]
     },
     {
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Str::startsWith prefix: neutral",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/tests/taint_signatures.rs::a_member_that_only_computes_over_neutral_text_has_no_way_out_for_it"
+      ]
     },
     {
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Str::startsWith s: neutral",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/tests/taint_signatures.rs::a_member_that_only_computes_over_neutral_text_has_no_way_out_for_it"
+      ]
     },
     {
       "claim": "Qualifier bypass",
@@ -4000,7 +4318,10 @@
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Totp::check code: neutral",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/tests/taint_signatures.rs::a_member_that_only_computes_over_neutral_text_has_no_way_out_for_it"
+      ]
     },
     {
       "claim": "Qualifier bypass",
@@ -4066,37 +4387,55 @@
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Validate::isAscii s: neutral",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/tests/taint_signatures.rs::a_member_that_only_computes_over_neutral_text_has_no_way_out_for_it"
+      ]
     },
     {
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Validate::isDomain s: neutral",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/tests/taint_signatures.rs::a_member_that_only_computes_over_neutral_text_has_no_way_out_for_it"
+      ]
     },
     {
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Validate::isEmail s: neutral",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/tests/taint_signatures.rs::a_member_that_only_computes_over_neutral_text_has_no_way_out_for_it"
+      ]
     },
     {
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Validate::isIp s: neutral",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/tests/taint_signatures.rs::a_member_that_only_computes_over_neutral_text_has_no_way_out_for_it"
+      ]
     },
     {
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Validate::isMac s: neutral",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/tests/taint_signatures.rs::a_member_that_only_computes_over_neutral_text_has_no_way_out_for_it"
+      ]
     },
     {
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Validate::isPrintable s: neutral",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/tests/taint_signatures.rs::a_member_that_only_computes_over_neutral_text_has_no_way_out_for_it"
+      ]
     },
     {
       "claim": "Qualifier bypass",
@@ -4120,13 +4459,19 @@
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Xml::parse document: neutral",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/src/xml.rs::every_string_read_out_of_a_parsed_tree_is_tainted"
+      ]
     },
     {
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Xml::reader document: neutral",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/src/xml.rs::every_string_read_out_of_a_parsed_tree_is_tainted"
+      ]
     },
     {
       "claim": "Qualifier bypass",
@@ -4204,7 +4549,10 @@
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Zip::createForDownload name: neutral",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/src/response.rs::content_disposition_matches_the_workbook_s"
+      ]
     },
     {
       "claim": "Qualifier bypass",
@@ -4216,13 +4564,19 @@
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Zip::entries archive: neutral",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/src/zip.rs::a_traversing_entry_is_refused_at_read_time_by_the_diagnostic_that_names_the_rule"
+      ]
     },
     {
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Zip::extract archive: neutral",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/src/zip.rs::a_traversing_entry_is_refused_at_read_time_by_the_diagnostic_that_names_the_rule"
+      ]
     },
     {
       "claim": "Qualifier bypass",
@@ -4234,7 +4588,10 @@
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Zip::read archive: neutral",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/src/zip.rs::a_traversing_entry_is_refused_at_read_time_by_the_diagnostic_that_names_the_rule"
+      ]
     },
     {
       "claim": "Qualifier bypass",
@@ -4246,7 +4603,10 @@
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Zip::stream archive: neutral",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/src/zip.rs::a_traversing_entry_is_refused_at_read_time_by_the_diagnostic_that_names_the_rule"
+      ]
     },
     {
       "claim": "Qualifier bypass",
@@ -4264,7 +4624,10 @@
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Zip\\Writer::add name: neutral",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/src/zip/write.rs::a_refused_name_throws_before_a_byte_and_the_writer_stays_open"
+      ]
     },
     {
       "claim": "Request or isolate boundary escape",

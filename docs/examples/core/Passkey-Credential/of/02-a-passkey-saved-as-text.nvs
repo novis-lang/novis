@@ -13,7 +13,7 @@ class Saved
     }
 
     // Any other name in the row throws an error.
-    public static function algorithm(string $name): Core\Passkey\Credential::Algorithm
+    public static function algorithm(tainted string $name): Core\Passkey\Credential::Algorithm
     {
         return match ($name) {
             'ES256' => Core\Passkey\Credential::Algorithm::ES256,
@@ -37,7 +37,7 @@ Core\Passkey\Credential $registered = Core\Passkey\Credential::of(
 );
 
 // Each value becomes text. The bytes are saved in base64url.
-array<string> $row = [
+array<tainted string> $row = [
     'id' => Core\Encoding::toBase64Url($registered->id()),
     'public_key' => Core\Encoding::toBase64Url($registered->publicKey()),
     'algorithm' => Saved::algorithmName($registered->algorithm()),

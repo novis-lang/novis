@@ -241,34 +241,70 @@ The session keeps the judgment, the tests and the register.
 
 ### State
 
-Stage 1 is done. `data/security-claims.json` has 1,722 rows, all `unexamined`, and `bun nv security-claims` prints
-them by claim and table. The check, its tests, the Rust test, clippy and the document checks were green.
+Stage 1 is done. Stage 2 has started: two readers read all 382 `neutral` parameter rows, and each row where they
+differ, or where one found something, is fixed or listed below. `data/security-claims.json` has 1,723 rows, and 119
+of them are `guarded`.
 
-The last nightly was red three times, and each cause was fixed on `main` after the nightly's commit. Both Linux
-jobs failed `a_watched_edit_stats_each_loaded_file_and_listed_directory_once` (dc97f8bab8), and a Miri shard ended
-at its 45 minutes (db6e557a43). The next push shows whether both hold.
+Fixed, with tests and entries in `website/src/data/changes.json`:
 
-No test is expected to go red from stage 1.
+- `Core\Cli::write` wrote its text to a request's page with no HTML escape. It escapes now, as `echo` does.
+- Seven readers gave outside text back without `tainted`: a passkey's `id()` and `publicKey()`, a mail attachment's
+  `src()`, `Core\Http\Socket::protocol()`, `Core\Ldap\Sid::bytes()`, `SendError::$rejected` and `RolledBack::$reason`.
+- `Core\Regex::replaceWith` gave its function the text of a `tainted` subject without the mark. Its subject is a sink now.
+
+`crates/nvs-stdlib/tests/taint_signatures.rs` has two new tests over whole classes of neutral rows.
+
+The three red jobs of the last nightly are explained: both Linux jobs failed only
+`a_watched_edit_stats_each_loaded_file_and_listed_directory_once`, which dc97f8bab8 fixes, and the Miri shard ended at
+its 45 minutes, which db6e557a43 fixes. Both commits are after the nightly's. The next push shows whether both hold.
+
+Checked: the build, clippy, `taint_signatures`, `security_claims`, the new unit test, and the 8 conformance cases that
+changed. 287 programs that use a changed reader were compiled, and the 25 that no longer compiled were corrected. The
+corrected examples, benches and attacks were compiled and not run. The search for more readers of this pattern was
+stopped before it reported.
 
 ### Next
 
-Stage 2, its first item: the 698 rows of the table `parameters`. The 382 `neutral` ones come first, because a wrong
-one is a hole and a wrong `sink` is only a refusal too many.
+The open holes first, in this order. Two readers found the first one, and `nvs check` accepts the second. None of the
+others was reproduced, so each starts with its smallest failing test.
 
-- [ ] `crates/nvs-stdlib/src/registry.rs:185` is `Qual`, the mark of each row. Split the neutral rows by class and
-  give each part to two `reader` subagents, as § *Standing decisions* says:
-  `Core\Test` (58), then `Core\Mail` and `Core\Ldap` (48), `Core\Http` and `Core\Db` (40), `Core\Str`, `Core\Bytes`,
-  `Core\Queue` and `Core\Jwt` (56), and the rest (180) in three parts. The question for each row: does the value
-  reach output, a path, a query, a command, a log or a template?
-- [ ] `crates/nvs-stdlib/tests/launderer_matrix.rs:1` and `crates/nvs-stdlib/tests/taint_signatures.rs:1`: are they
-  guards of a neutral row? Neither was read for it. Find the guard of each row that is right. One test over a
-  whole class is better than one per row.
-- [ ] `tools/nv/lib/store.ts:107` is `write`. A script under `.agent-tmp/` writes `guarded` and `guards` into the
-  rows with it. Then run `bun nv security-claims --write` and `--check`.
-- [ ] `crates/nvs-stdlib/src/taint.rs:1`: then the 27 `launder` and 4 `reveal` rows, with the stage's fourth item.
+- [ ] `crates/nvs-stdlib/src/cache.rs:434` and `crates/nvs-stdlib/src/session.rs:317` are the `getSecret` rows. The setters
+  take a `tainted` secret, and `getSecret` returns it without the mark. Return `?secret tainted string`, as
+  `Core\Cli::askSecret` does, because `get` returns `mixed`, whose text is tainted too.
+- [ ] `crates/nvs-stdlib/src/response.rs:404` is `sendBytes`. `sendBytes($tainted as bytes, "text/html")` compiles and writes
+  the page raw. `docs/rules/security/response-body-is-one-typed-member.md` accepts the body today. Refuse a `tainted` body in
+  the checker where the type is a constant that a browser runs, such as HTML, SVG and XML. Decide what a type that is no
+  constant does.
+- [ ] `crates/nvs-stdlib/src/config.rs:136` is `Core\Config::set`. Its value goes into the session cookie's `Path`
+  (`crates/nvs-stdlib/src/session.rs:1858`) with no check, into the policy headers, and back out of `Config::get` as plain
+  text. Its name lets outside text pick the setting. Making both parameters sinks closes all four.
+- [ ] `crates/nvs-stdlib/src/cache.rs:3047` sends a program's key raw to the store that also has `nvs:ratelimit:`,
+  `nvs:lease:` and `nvs:session-lives:`. So `forget` with a visitor's key can reset a rate limit. A key that starts with `nvs:`
+  or a NUL byte must throw. `crates/nvs-stdlib/src/session.rs:2065` needs the NUL half, for `"\0secret\0" + key`.
+- [ ] `crates/nvs-render/src/plain.rs:147` writes a log message's line feeds raw in the format `text`, so a message can
+  forge a line. `docs/rules/errors/record-transformations.md` says that it cannot.
+- [ ] `crates/nvs-stdlib/src/uuid.rs:234`, `crates/nvs-stdlib/src/crypto.rs:1199` and
+  `crates/nvs-stdlib/src/test.rs:616` (`mount` and `mountName`) give outside bytes or text back as `Clean`. `Core\Test::run` and
+  `request` do it through the program's own output. Decide each one.
+- [ ] `crates/nvs-types/src/error_lib.rs:115` types the errors' properties. Search its plain ones, and every `instance:`
+  row marked `Derived` or `Clean`, for more readers like the seven.
+- [ ] `data/security-claims.json:1` has the other neutral rows as `unexamined`, because no test guards them or because they
+  are above. The readers found these right and without a guard: the prompts of `Core\Cli`, the frames of both sockets, `Core\Mail::send`'s `text`,
+  `Core\Ldap\Connection::authenticate`, `Core\Queue`'s `queue`, `key` and `tag`, `Core\Jwt`'s `typ` and the messages of
+  `Core\Test`. A case under `tests/hostile/` is no guard, because it has no expected output.
+- [ ] Then the 288 `sink`, 27 `launder` and 4 `reveal` rows, with `crates/nvs-stdlib/tests/launderer_matrix.rs:1`.
+
+These may be red in the full gate: a doc or website check over the changed examples, and a conformance case that uses a
+changed reader in a form the search of 287 programs did not match.
 
 ### Backlog
 
+- The help of a refused `Core\Regex::replaceWith` subject suggests `Core\Regex::quote`, which is wrong for a subject.
+- `Core\Queue`'s `key`, `queue` and `tag` columns have no collation (`crates/nvs-stdlib/src/queue.rs:443`), so MySQL and SQL
+  Server may take `A` and `a` as one key. Read in the code, not run.
+- The JUnit report writes U+FFFE and U+FFFF raw (`crates/nvs-cli/src/runner.rs:6133`), which XML forbids. Read in the code, not
+  run.
+- `Core\Storage` keys differ only by case on a file system that ignores it (`crates/nvs-stdlib/src/storage.rs:426`).
 - **For the full gate:** the goal `outside-bytes-are-fuzzed` closed with its own tests only too. The conformance corpus,
   the attacks and the 1,205 saved inputs of the fuzz target `spreadsheet` were not run on its last code. Its CI fixes
   db6e557a43 (Miri shards) and dc97f8bab8 (the watched edit on Linux) have run on no push.

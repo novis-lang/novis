@@ -312,7 +312,8 @@ pub(crate) const CREDENTIAL: CoreClass = CoreClass {
             params: &[],
             defaults: &[],
             return_ty: CoreTy::Bytes,
-            text: TextOrigin::Derived,
+            // The browser chose these bytes, and a verification does not change that.
+            text: TextOrigin::Source,
             symbol: "nvs_core_passkey_credential_id",
             doc: Some(&ID_DOC),
         },
@@ -322,7 +323,8 @@ pub(crate) const CREDENTIAL: CoreClass = CoreClass {
             params: &[],
             defaults: &[],
             return_ty: CoreTy::Bytes,
-            text: TextOrigin::Derived,
+            // A key may have more labels than the ones that are checked, with any bytes in them.
+            text: TextOrigin::Source,
             symbol: "nvs_core_passkey_credential_public_key",
             doc: Some(&PUBLIC_KEY_DOC),
         },

@@ -13,7 +13,7 @@ Core\Passkey\Credential $passkey = Core\Passkey\Credential::of(
 
 // `toBase64Url` converts the bytes to text. This prints `ax8MmiTTXneBpMLw6TtdFg`.
 // The browser sends the same text in the `id` field of its answer.
-string $text = Core\Encoding::toBase64Url($passkey->id());
+tainted string $text = Core\Encoding::toBase64Url($passkey->id());
 echo $text, "\n";
 
 // `fromBase64Url` converts the text back to bytes.

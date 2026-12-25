@@ -504,7 +504,8 @@ const ARGUMENTS_DOC: MethodDoc = MethodDoc {
 const WRITE_DOC: MethodDoc = MethodDoc {
     short: "Writes `$value` to a standard stream. In a `string`, every control byte is replaced by \
             the visible symbol that `Core\\Cli::escape` gives it. A `Core\\Cli\\Text` is written \
-            unchanged, because its control bytes were already made safe.",
+            unchanged, because its control bytes were already made safe. In a request, the text \
+            goes to the page and is escaped as HTML, as `echo` does it.",
     params: &[
         ParamDoc {
             name: "value",
@@ -1258,6 +1259,10 @@ nvs_runtime::nvs_helper! {
             ));
         }
         let newline = args[2].as_bool() == Some(true);
+        // The sink picks the transform, as it does for `echo`: text for a page is escaped as HTML,
+        // a `Core\Cli\Text` included, whose class is not that sink's carrier.
+        let page =
+            matches!(stream, Stream::Out) && ctx.carrier() == nvs_runtime::CARRIER_HTML_MARKUP;
         let mut bytes = match args[0].tag() {
             Some(Tag::Object) => {
                 let receiver = crate::instance::receiver(args[0], &TEXT, "write")?;
@@ -1267,8 +1272,13 @@ nvs_runtime::nvs_helper! {
                 // redirected standard error in the same run. The carrier slot
                 // holds standard output's own rendering, which `echo` takes
                 // and this member never reads.
-                rendered_at(crate::instance::slot(receiver, TEXT_RUNS), depth_of(stream))?
-                    .into_bytes()
+                let rendered =
+                    rendered_at(crate::instance::slot(receiver, TEXT_RUNS), depth_of(stream))?;
+                if page {
+                    nvs_render::html::escape(&rendered).into_owned().into_bytes()
+                } else {
+                    rendered.into_bytes()
+                }
             }
             // Every other tag, and not just `Tag::Str`.
             // Unreachable from source: the row's parameter is a `CoreTy::Union`
@@ -1286,7 +1296,11 @@ nvs_runtime::nvs_helper! {
                 // for the newline before it is filled. An `into_owned`
                 // followed by a `push` allocates a second time, because a
                 // `String` built from a borrow has no room left in it.
-                let rendered = nvs_render::text::substitute(text);
+                let rendered = if page {
+                    nvs_render::html::escape(text)
+                } else {
+                    nvs_render::text::substitute(text)
+                };
                 let mut bytes = Vec::with_capacity(rendered.len() + usize::from(newline));
                 bytes.extend_from_slice(rendered.as_bytes());
                 bytes
@@ -3482,6 +3496,29 @@ mod tests {
         assert_eq!(TEXT.slot("text"), nvs_runtime::CARRIER_TEXT_SLOT);
         assert_eq!(TEXT.slot("runs"), TEXT_RUNS);
         assert!(nvs_runtime::is_carrier(NAME));
+    }
+
+    /// In a request the output is a page, so `Core\Cli::write` escapes its text as `echo` does. A
+    /// `tainted` value compiles here, so the escape is all that is between it and the page.
+    // covers: Core\Cli::write
+    #[test]
+    fn write_escapes_its_text_when_the_output_is_a_page() {
+        let mut ctx = nvs_runtime::Ctx::new(nvs_runtime::OutputSink::Body(Vec::new()));
+        // `Core\Cli::Stream::Out` arrives as its ordinal.
+        const OUT: i64 = 1;
+        let hostile = OwnedValue::text("<script>alert(1)</script>");
+        nvs_runtime::call(
+            nvs_core_cli_write::HELPER,
+            &mut ctx,
+            &[hostile.get(), Value::int(OUT), Value::bool(false)],
+        )
+        .expect("the write reaches the page");
+        let page = ctx.take_buffered_output().expect("the context has a page");
+        let page = String::from_utf8(page).expect("the page is text");
+        assert!(
+            !page.contains('<') && page.contains("&lt;script&gt;"),
+            "the page got {page}"
+        );
     }
 
     /// The text of every element of an `array<string>`.

@@ -40,7 +40,7 @@ final class Abandoned {
     // `RolledBack`'s own property (`rule:core-classes/db-transactions`), and the one string it is: the reason the caller gave
     // is readable under both names, so a log line and a branch never disagree
     // about why the work was abandoned.
-    public static function reason(): string {
+    public static function reason(): tainted string {
         try {
             throw new RolledBack("the stock would have gone negative");
         } catch (RolledBack $abandoned) {
@@ -54,7 +54,7 @@ final class Abandoned {
     // A frame between the throw and the caller that re-raises the same value
     // hands on the same reason — the property travels with the value rather
     // than being read off the frame that built it.
-    public static function rethrown(): string {
+    public static function rethrown(): tainted string {
         try {
             try {
                 throw new RolledBack("the import was not good enough");

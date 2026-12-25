@@ -196,7 +196,9 @@ pub const CLASS: CoreClass = CoreClass {
             name: "replaceWith",
             names: &["subject", "pattern", "fn"],
             params: &[
-                CoreTy::Text(Qual::Contagious),
+                // The function reads the subject back through a `Core\Regex\Match`, whose text has
+                // no mark. So a `tainted` subject does not compile, as in `match` and `matchAll`.
+                CoreTy::Text(Qual::Sink),
                 CoreTy::Union(PATTERN_OR_STRING),
                 CoreTy::CallableSig(&[CoreTy::Instance(MATCH_NAME)], &CoreTy::Str),
                 CoreTy::Options(REPLACE_OPTIONS),
@@ -388,7 +390,8 @@ const REPLACE_WITH_DOC: MethodDoc = MethodDoc {
     params: &[
         ParamDoc {
             name: "subject",
-            desc: "The text to search.",
+            desc: "The text to search. A `tainted` string does not compile here, because the \
+                   function would get its text without `tainted`. `Core\\Regex::replace` takes one.",
             shape: &[],
         },
         ParamDoc {

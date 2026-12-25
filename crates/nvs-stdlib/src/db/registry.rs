@@ -45,9 +45,9 @@ use super::*;
 /// **The five TLS keys are `Core\Http\Client`'s, in its order and with its
 /// types**, so `crate::http::judge_trust_at` and `crate::http::trusted_policy`
 /// read them as one run from [`TLS_CA_ARG`]
-/// (`rule:security/tls-trust-is-relaxed-only-under-a-host-grant`). `tlsCa` is
-/// unqualified, which refuses a `tainted` value: trust anchors chosen by
-/// whoever is being verified are what this key must not admit.
+/// (`rule:security/tls-trust-is-relaxed-only-under-a-host-grant`). `tlsCa` and
+/// `tlsPin` are sinks, which refuse a `tainted` value: trust chosen by whoever
+/// is being verified is what these keys must not admit.
 pub(super) const SETTINGS: &[&[CoreField]] = &[
     &[
         CoreField {
@@ -95,14 +95,14 @@ pub(super) const SETTINGS: &[&[CoreField]] = &[
         },
         CoreField {
             name: crate::http::TLS_CA_OPTION,
-            ty: CoreTy::Text(Qual::Neutral),
+            ty: CoreTy::Text(Qual::Sink),
             default: Some(Const::Null),
         },
         CoreField {
             name: crate::http::TLS_PIN_OPTION,
             ty: CoreTy::Union(&[
-                CoreTy::Text(Qual::Neutral),
-                CoreTy::Array(&CoreTy::Text(Qual::Neutral)),
+                CoreTy::Text(Qual::Sink),
+                CoreTy::Array(&CoreTy::Text(Qual::Sink)),
             ]),
             default: Some(Const::Null),
         },

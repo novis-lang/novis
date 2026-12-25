@@ -17,7 +17,7 @@ final class InlineTest {
         Attachment $invoice = Attachment::fromFile('files/invoice.pdf');
 
         // `src()` is `cid:`, 32 hex digits and `@inline`, the same on every read.
-        string $src = $logo->src();
+        tainted string $src = $logo->src();
         Test::assertSame(Str::length($src), 43);
         Test::assertTrue(Str::startsWith($src, 'cid:'));
         Test::assertTrue(Str::endsWith($src, '@inline'));

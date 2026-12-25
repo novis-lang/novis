@@ -11,7 +11,7 @@
 //! the list. A member it names either carries the mark, or is written in [`ALLOWED`] with the rule
 //! that says why its plain answer is right.
 
-use nvs_stdlib::registry::{CLASSES, CoreMethod, CoreTy, Qual, TextOrigin};
+use nvs_stdlib::registry::{CAPABILITIES, CLASSES, CoreMethod, CoreTy, Qual, TextOrigin};
 
 /// The members that answer plain text from a parameter that can carry outside text, each with the
 /// rule that says why. Two kinds stand here. A launderer encodes what it is handed for one sink
@@ -452,4 +452,307 @@ fn every_reflection_member_that_picks_by_name_refuses_tainted_text() {
          return a `bool` that runs nothing:\n{}",
         open.join("\n")
     );
+}
+
+/// Whether a parameter of this type has a [`Qual::Neutral`] mark at any depth, an option and a
+/// field of a shape included.
+fn takes_neutral_text(ty: &CoreTy) -> bool {
+    match ty {
+        CoreTy::Array(inner)
+        | CoreTy::Iterated(inner)
+        | CoreTy::Nullable(inner)
+        | CoreTy::Variadic(inner)
+        | CoreTy::Alias(_, inner)
+        | CoreTy::Dispatched(inner)
+        | CoreTy::PropertyPath(inner)
+        | CoreTy::Bounded(_, inner)
+        | CoreTy::WrittenReturning(_, inner)
+        | CoreTy::Keys(_, inner) => takes_neutral_text(inner),
+        CoreTy::Union(arms) | CoreTy::InstanceAt(_, arms) => arms.iter().any(takes_neutral_text),
+        CoreTy::Options(options) => options.iter().any(|option| takes_neutral_text(&option.ty)),
+        CoreTy::Shape(arms) => arms
+            .iter()
+            .any(|fields| fields.iter().any(|field| takes_neutral_text(&field.ty))),
+        _ => matches!(ty.classification(), Some(Qual::Neutral)),
+    }
+}
+
+/// Whether this return type gives the caller text with no `tainted` on it. A return written as a
+/// parameter type, such as [`CoreTy::Text`], is plain text too, and no [`TextOrigin`] says so.
+fn returns_unmarked_text(member: &CoreMethod) -> bool {
+    fn written_plain(ty: &CoreTy) -> bool {
+        match ty {
+            CoreTy::Text(_)
+            | CoreTy::Path(_)
+            | CoreTy::Blob(_)
+            | CoreTy::SecretText(_)
+            | CoreTy::SecretBlob(_) => true,
+            CoreTy::Array(inner)
+            | CoreTy::Iterated(inner)
+            | CoreTy::Nullable(inner)
+            | CoreTy::Alias(_, inner)
+            | CoreTy::Dispatched(inner) => written_plain(inner),
+            CoreTy::Union(arms) | CoreTy::InstanceAt(_, arms) => arms.iter().any(written_plain),
+            CoreTy::Shape(arms) => arms
+                .iter()
+                .any(|fields| fields.iter().any(|field| written_plain(&field.ty))),
+            _ => false,
+        }
+    }
+    written_plain(&member.return_ty)
+        || (member.return_ty.has_plain_text() && !member.text.always_tainted())
+}
+
+/// The members that take neutral text and return text without `tainted`, each with the reason that
+/// no free-form part of the neutral argument is in the answer.
+const NEUTRAL_BESIDE_PLAIN_TEXT: &[(&str, &str, &str)] = &[
+    (r"Core\Regex\Match", "group", "the name only picks a group"),
+    (
+        r"Core\Path",
+        "thisDirectory",
+        "a join with a `..` or a root throws",
+    ),
+    (r"Core\Hash", "of", "a digest has no text of its input"),
+    (r"Core\Hash", "hmac", "a digest has no text of its input"),
+    (
+        r"Core\Csv",
+        "parse",
+        "the options only say where a field ends",
+    ),
+    (
+        r"Core\Csv",
+        "rows",
+        "the options only say where a field ends",
+    ),
+    (
+        r"Core\Test\Response",
+        "header",
+        "the name only picks a header",
+    ),
+    (
+        r"Core\Test\SentRequest",
+        "header",
+        "the name only picks a header",
+    ),
+    (r"Core\Config", "get", "the name only picks a variable"),
+    (r"Core\Config", "setting", "the name only picks a setting"),
+    (r"Core\Session", "getSecret", "the key only picks an entry"),
+    (
+        r"Core\Cache\Store",
+        "getSecret",
+        "the key only picks an entry",
+    ),
+    (
+        r"Core\Taint",
+        "assertTrusted",
+        "the reason is for the reader of the code",
+    ),
+    (
+        r"Core\Taint",
+        "assertTrustedBytes",
+        "the reason is for the reader of the code",
+    ),
+    (
+        r"Core\Secret",
+        "reveal",
+        "the reason is for the reader of the code",
+    ),
+    (
+        r"Core\Secret",
+        "revealBytes",
+        "the reason is for the reader of the code",
+    ),
+    (
+        r"Core\Html",
+        "toSource",
+        "the reason is for the reader of the code",
+    ),
+    (
+        r"Core\Mail",
+        "send",
+        "the message id has no text of an argument",
+    ),
+    (
+        r"Core\Storage",
+        "list",
+        "a key has only letters, digits, `.`, `-` and `_`",
+    ),
+    (
+        r"Core\Crypto",
+        "deriveKey",
+        "a derived key has no text of its input",
+    ),
+    (
+        r"Core\Crypto",
+        "expandKey",
+        "a derived key has no text of its input",
+    ),
+    (
+        r"Core\Crypto",
+        "sign",
+        "a signature has no text of its input",
+    ),
+    (
+        r"Core\SignedCookie",
+        "seal",
+        "the name is only in the signature",
+    ),
+    (
+        r"Core\Csrf",
+        "issue",
+        "the session is only in the signature",
+    ),
+    (
+        r"Core\Jwt",
+        "sign",
+        "a token has only base64url letters and dots",
+    ),
+    (
+        r"Core\Jwt",
+        "signObject",
+        "a token has only base64url letters and dots",
+    ),
+    (
+        r"Core\Signature",
+        "sign",
+        "a token has only base64url letters and dots",
+    ),
+];
+
+/// `rule:security/sink-predicate` read from the return side: a neutral argument does not make the
+/// answer `tainted`, so a member that takes one and returns unmarked text says why the argument is
+/// not in it. This test is the list, so a new member cannot skip the question.
+#[test]
+fn no_neutral_argument_comes_back_as_unmarked_text() {
+    let mut open = Vec::new();
+    let mut found = Vec::new();
+    for class in CLASSES {
+        for member in class.members() {
+            if !member.params.iter().any(takes_neutral_text) || !returns_unmarked_text(member) {
+                continue;
+            }
+            found.push((class.name, member.name));
+            if !NEUTRAL_BESIDE_PLAIN_TEXT
+                .iter()
+                .any(|(name, listed, _)| *name == class.name && *listed == member.name)
+            {
+                open.push(format!("{}::{}", class.name, member.name));
+            }
+        }
+    }
+    assert!(
+        open.is_empty(),
+        "each member below takes neutral text and returns text without `tainted`. Make the \
+         parameter contagious, or name the member in `NEUTRAL_BESIDE_PLAIN_TEXT` with the reason \
+         that the argument is not in the answer:\n{}",
+        open.join("\n")
+    );
+    for (class, member, _) in NEUTRAL_BESIDE_PLAIN_TEXT {
+        assert!(
+            found.contains(&(*class, *member)),
+            "`{class}::{member}` in `NEUTRAL_BESIDE_PLAIN_TEXT` no longer needs its row"
+        );
+    }
+}
+
+/// The members whose neutral text is only computed over: compared, counted, checked or looked up.
+const ONLY_COMPUTES: &[(&str, &[&str])] = &[
+    (
+        r"Core\Str",
+        &[
+            "length",
+            "isEmpty",
+            "contains",
+            "startsWith",
+            "endsWith",
+            "indexOf",
+            "lastIndexOf",
+            "countOf",
+            "compare",
+            "equals",
+            "codePoints",
+        ],
+    ),
+    (
+        r"Core\Bytes",
+        &[
+            "length",
+            "at",
+            "indexOf",
+            "compare",
+            "contains",
+            "startsWith",
+            "endsWith",
+        ],
+    ),
+    (r"Core\Arr", &["hasKey"]),
+    (r"Core\Math", &["fromBase"]),
+    (r"Core\Regex", &["matches"]),
+    (r"Core\Json", &["isValid"]),
+    (r"Core\Encoding", &["isValidText"]),
+    (r"Core\Path", &["isAbsolute", "matches"]),
+    (r"Core\Hash", &["equals"]),
+    (
+        r"Core\Validate",
+        &[
+            "isEmail",
+            "isDomain",
+            "isIp",
+            "isMac",
+            "isAscii",
+            "isPrintable",
+        ],
+    ),
+    (r"Core\Cli", &["displayWidth"]),
+    (r"Core\Password", &["verify", "needsRehash"]),
+    (r"Core\Csrf", &["verify"]),
+    (r"Core\Totp", &["check"]),
+    (r"Core\Reflect\ClassInfo", &["hasProperty", "hasMethod"]),
+    (r"Core\Db\Row", &["has", "int", "uint", "float", "bool"]),
+    (r"Core\Ldap\Entry", &["has", "int", "bool"]),
+];
+
+/// A member that only computes over its neutral text returns a `bool` or a number and needs no
+/// capability, so the text has no way out of it. A member that starts to return text, or that
+/// starts to open something, fails here.
+#[test]
+fn a_member_that_only_computes_over_neutral_text_has_no_way_out_for_it() {
+    fn is_number(ty: &CoreTy) -> bool {
+        match ty {
+            CoreTy::Bool | CoreTy::Int | CoreTy::Uint | CoreTy::Float => true,
+            CoreTy::Nullable(inner) | CoreTy::Array(inner) => is_number(inner),
+            _ => false,
+        }
+    }
+    for (class_name, members) in ONLY_COMPUTES {
+        let class = CLASSES
+            .iter()
+            .find(|class| class.name == *class_name)
+            .unwrap_or_else(|| panic!("`{class_name}` is not a Core class"));
+        for name in *members {
+            let member = class
+                .members()
+                .find(|member| member.name == *name)
+                .unwrap_or_else(|| panic!("`{class_name}::{name}` is not a member of that class"));
+            assert!(
+                member.params.iter().any(takes_neutral_text),
+                "`{class_name}::{name}` takes no neutral text now, so its row is stale"
+            );
+            assert!(
+                is_number(&member.return_ty),
+                "`{class_name}::{name}` returns {}, so its neutral text may be in the answer. Read \
+                 it, and give its row in `data/security-claims.json` another guard",
+                member.return_ty.spelled()
+            );
+            assert!(
+                !CAPABILITIES
+                    .iter()
+                    .any(|(class, found, cap)| class == class_name
+                        && found == name
+                        && cap.is_some()),
+                "`{class_name}::{name}` needs a capability, so its neutral text may leave through \
+                 it. Read it, and give its row in `data/security-claims.json` another guard"
+            );
+        }
+    }
 }

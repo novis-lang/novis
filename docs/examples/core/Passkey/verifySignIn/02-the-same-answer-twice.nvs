@@ -6,7 +6,7 @@
 // It follows the WebAuthn standard, and you do not write this code yourself.
 final class Device
 {
-    public static function signIn(string $options, Core\Crypto\KeyPair $key, bytes $id, int $count): tainted string
+    public static function signIn(string $options, Core\Crypto\KeyPair $key, tainted bytes $id, int $count): tainted string
     {
         var $read = Core\Json::decode($options) as array<mixed>;
         string $challenge = Core\Taint::assertTrusted($read['challenge'] as string, 'this program wrote the options');

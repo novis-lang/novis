@@ -570,12 +570,81 @@
         "Novis\\Spreadsheet\\Reader::evaluate"
       ],
       "text": "`Novis\\Spreadsheet\\Reader::evaluate` now gives `#VALUE!` when `&` in a formula makes a text of more than 32,767 characters, as Excel does. Before, a chain of formulas that each doubled a text used all the memory of the request."
+    },
+    {
+      "kind": "fixed",
+      "security": true,
+      "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:P/VC:N/VI:N/VA:N/SC:L/SI:L/SA:N",
+      "features": [
+        "Core\\Cli::write"
+      ],
+      "text": "`Core\\Cli::write` now escapes its text as HTML when it writes to the page of a request, as `echo` does. Before, it wrote the text unchanged. A program that passed text from a visitor to it could send a script to the browser."
+    },
+    {
+      "kind": "fixed",
+      "security": true,
+      "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:P/VC:N/VI:N/VA:N/SC:L/SI:L/SA:N",
+      "features": [
+        "Core\\Regex::replaceWith",
+        "Core\\Passkey\\Credential::id",
+        "Core\\Passkey\\Credential::publicKey",
+        "Core\\Mail\\Attachment::src",
+        "Core\\Http\\Socket::protocol",
+        "Core\\Ldap\\Sid::bytes",
+        "Core\\Db\\RolledBack",
+        "Core\\Mail\\SendError"
+      ],
+      "text": "Outside text now stays `tainted` when you read it from a passkey, an attachment's `src()`, a WebSocket's `protocol()`, an LDAP SID, `SendError::$rejected` or `RolledBack::$reason`. `Core\\Regex::replaceWith` no longer compiles with a `tainted` subject. Before, a program could write such text into a page or a path with no check."
     }
   ],
   "unseen": {
     "Core\\Imap\\Folder::delete": {
       "hash": "fffb10c271302447",
       "why": "New tests cover how a server's responses are read. Deleting a message did not change."
+    },
+    "Core\\Mail\\Attachment::fromFile": {
+      "hash": "f1c8ab138ebe5074",
+      "why": "Only the declared type in its examples and tests changed: they now say tainted."
+    },
+    "Core\\Mail\\Attachment::inlineBytes": {
+      "hash": "7ef557872b6cb666",
+      "why": "Only the declared type in its examples and tests changed: they now say tainted."
+    },
+    "Core\\Mail\\Attachment::inlineFile": {
+      "hash": "cd6a6d20c9cd8b34",
+      "why": "Only the declared type in its examples and tests changed: they now say tainted."
+    },
+    "Core\\Passkey::credentialId": {
+      "hash": "8b28fa7d15367f1b",
+      "why": "Only the declared type in its examples and tests changed: they now say tainted."
+    },
+    "Core\\Passkey::registerOptions": {
+      "hash": "118e858771feeb85",
+      "why": "Only the declared type in its examples and tests changed: they now say tainted."
+    },
+    "Core\\Passkey::signInOptions": {
+      "hash": "fb52bd5e7d01ab34",
+      "why": "Only the declared type in its examples and tests changed: they now say tainted."
+    },
+    "Core\\Passkey::verifyRegistration": {
+      "hash": "118e858771feeb85",
+      "why": "Only the declared type in its examples and tests changed: they now say tainted."
+    },
+    "Core\\Passkey::verifySignIn": {
+      "hash": "fb52bd5e7d01ab34",
+      "why": "Only the declared type in its examples and tests changed: they now say tainted."
+    },
+    "Core\\Passkey\\Credential::algorithm": {
+      "hash": "69addb2142d16aad",
+      "why": "Only the declared type in its examples and tests changed: they now say tainted."
+    },
+    "Core\\Passkey\\Credential::of": {
+      "hash": "39055fc292bf4b23",
+      "why": "Only the declared type in its examples and tests changed: they now say tainted."
+    },
+    "Core\\Passkey\\Credential::signCount": {
+      "hash": "69addb2142d16aad",
+      "why": "Only the declared type in its examples and tests changed: they now say tainted."
     },
     "tools:cli/the-compile-cache": {
       "hash": "45800185138f44ed",

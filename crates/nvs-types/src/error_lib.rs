@@ -123,8 +123,9 @@ fn own_properties(name: &str, interner: &mut TypeInterner) -> FxHashMap<Arc<str>
                 // `Core\Db\RolledBack::$reason` is a plain
                 // `string`, not a `?string`: a rollback always has the reason
                 // its caller passed, and the synthesized constructor writes
-                // the message into it (`nvs_ir::lower::exception`).
-                "reason" => interner.string(),
+                // the message into it (`nvs_ir::lower::exception`). It is
+                // `tainted` because the message is.
+                "reason" => interner.tainted_string(),
                 // `Core\Ldap\LdapError::$kind` — `rule:core-classes/ldap-error`'s `ErrorKind`,
                 // registered by `nvs_stdlib::ldap::ERROR_KIND`. The one property
                 // name two classes type differently, so it is matched on the
@@ -150,8 +151,9 @@ fn own_properties(name: &str, interner: &mut TypeInterner) -> FxHashMap<Arc<str>
                     let null = interner.null();
                     interner.make_union([text, null])
                 }
+                // The addresses are the ones the program was given, often by a visitor.
                 "rejected" => {
-                    let text = interner.string();
+                    let text = interner.tainted_string();
                     interner.array(text)
                 }
                 // `Core\Ldap\LdapError::$code` — the LDAP result code, `?int`

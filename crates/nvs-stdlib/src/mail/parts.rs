@@ -138,7 +138,8 @@ pub(crate) const ATTACHMENT: CoreClass = CoreClass {
             params: &[],
             defaults: &[],
             return_ty: CoreTy::Str,
-            text: TextOrigin::Clean("A `cid:` URL with random hex digits."),
+            // An attachment of a received message has the id its sender wrote.
+            text: TextOrigin::Source,
             symbol: "nvs_core_mail_attachment_src",
             doc: Some(&SRC_DOC),
         },

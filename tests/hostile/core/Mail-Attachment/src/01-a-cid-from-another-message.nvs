@@ -33,7 +33,7 @@ try {
 }
 
 // 3. The logo's URL in capital letters, with a space before it, in CSS, and in a link. Each must throw.
-string $id = Core\Str::slice($logo->src(), 4);
+tainted string $id = Core\Str::slice($logo->src(), 4);
 array<Core\Html\Markup> $bodies = [
     html`<img src="CID:{$id}">`,
     html`<img src=" cid:{$id}">`,

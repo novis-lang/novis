@@ -10,7 +10,7 @@ use Core\Db\Transaction;
 
 final class Checkout
 {
-    public static function place(Connection $db, string $sku, int $wanted): string
+    public static function place(Connection $db, string $sku, int $wanted): tainted string
     {
         try {
             $db->runTransaction(fn(Transaction $tx): void => {

@@ -5,7 +5,7 @@
 class Chat
 {
     // Returns one chat message in the format that `$protocol` names.
-    public static function message(?string $protocol, string $text): string
+    public static function message(?tainted string $protocol, string $text): string
     {
         if ($protocol == 'chat.v2') {
             return Core\Json::encode({ type: 'say', text: $text });
@@ -23,7 +23,7 @@ Core\Test::answerSocket('wss://old.example.com/chat', [], { protocol: 'chat.v1' 
 array<string> $servers = ['wss://new.example.com/chat', 'wss://old.example.com/chat'];
 foreach ($servers as string $url) {
     Core\Http\Socket $socket = Core\Http\Client::openSocket($url, { protocols: ['chat.v1', 'chat.v2'] });
-    string $line = Chat::message($socket->protocol(), 'hello');
+    tainted string $line = Chat::message($socket->protocol(), 'hello');
     $socket->send($line);
     echo $socket->protocol() ?? 'none', ': ', $line, "\n";
     $socket->close();

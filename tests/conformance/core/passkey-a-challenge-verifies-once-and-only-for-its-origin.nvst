@@ -133,7 +133,7 @@ $sent = Device::signIn($options, $key, $id, $rpId, $origin, 1) as tainted string
 tainted bytes $claimed = Core\Passkey::credentialId($sent);
 echo "claimed id matches: ", Core\Bytes::compare($claimed, $stored->id()) == 0 ? "yes" : "no", "\n";
 Core\Passkey\Credential $signedIn = Core\Passkey::verifySignIn($sent, $stored, $rpId, $origin);
-bytes $plain = $signedIn->id();
+tainted bytes $plain = $signedIn->id();
 echo "signed in, counter ", $signedIn->signCount(), ", id of ", Core\Bytes::length($plain), " bytes\n";
 
 try {

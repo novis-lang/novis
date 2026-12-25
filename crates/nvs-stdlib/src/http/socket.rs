@@ -287,10 +287,8 @@ pub(crate) const SOCKET: CoreClass = CoreClass {
             params: &[],
             defaults: &[],
             return_ty: CoreTy::Nullable(&CoreTy::Str),
-            text: TextOrigin::Clean(
-                "The handshake refuses a subprotocol the call did not offer, so the name is one the \
-                 program wrote.",
-            ),
+            // The name is one the call offered, and an offer may be text from outside.
+            text: TextOrigin::Source,
             symbol: PROTOCOL_SYMBOL,
             doc: Some(&PROTOCOL_DOC),
         },

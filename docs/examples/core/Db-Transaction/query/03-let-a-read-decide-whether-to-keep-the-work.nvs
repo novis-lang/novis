@@ -6,7 +6,7 @@ var $db = Core\Db::connect('notes');
 $db->execute('create table stock (item text primary key, left int not null)', []);
 $db->execute('insert into stock (item, left) values (?, ?)', ['lamp', 2]);
 
-var $order = fn(string $item, int $count): string => {
+var $order = fn(string $item, int $count): tainted string => {
     try {
         $db->runTransaction(fn(Core\Db\Transaction $tx): void => {
             $tx->execute('update stock set left = left - ? where item = ?', [$count, $item]);

@@ -8,7 +8,7 @@
 class Bench
 {
     // Builds the answer a device sends for these options. One key signs every answer.
-    public static function answer(string $options, Core\Crypto\KeyPair $key, bytes $id, int $count): tainted string
+    public static function answer(string $options, Core\Crypto\KeyPair $key, tainted bytes $id, int $count): tainted string
     {
         var $read = Core\Json::decode($options) as array<mixed>;
         string $challenge = Core\Taint::assertTrusted($read['challenge'] as string, 'this program wrote the options');

@@ -7,13 +7,13 @@ use Core\Mail;
 use Core\Mail\Attachment;
 
 // 1. The same image is read 10000 times. Every `src()` must be different.
-array<bool> $seen = [];
+array<tainted string> $seen = [];
 int $i = 0;
 while ($i < 10000) {
-    $seen[Attachment::inlineFile('files/logo.png')->src()] = true;
+    $seen[] = Attachment::inlineFile('files/logo.png')->src();
     $i = $i + 1;
 }
-echo '1 ', Core\Arr::count($seen), "\n";
+echo '1 ', Core\Arr::count(Core\Arr::unique($seen)), "\n";
 
 // 2. Two reads of the same image. The mail attaches the second one and uses the URL of the first. It must throw.
 Attachment $first = Attachment::inlineFile('files/logo.png');

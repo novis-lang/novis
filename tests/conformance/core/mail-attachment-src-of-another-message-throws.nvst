@@ -29,7 +29,7 @@ try {
 }
 
 // Capital letters, a leading space, CSS and a link are each read as a use of the URL.
-string $id = Core\Str::slice($logo->src(), 4);
+tainted string $id = Core\Str::slice($logo->src(), 4);
 array<Core\Html\Markup> $bodies = [
     html`<img src="CID:{$id}">`,
     html`<img src=" cid:{$id}">`,

@@ -112,8 +112,8 @@ pub(super) const FLAGS_MUST_CHANGE_AT: usize = 2;
 /// **The five TLS keys are `Core\Http\Client`'s, in its order and with its
 /// types**, as `Core\Db\Settings` has them, so `crate::http::judge_trust_at`
 /// and `crate::http::trusted_policy` read them as one run from [`TLS_CA_ARG`]
-/// (`rule:security/tls-trust-is-relaxed-only-under-a-host-grant`). `tlsCa` is
-/// unqualified, which refuses a `tainted` value.
+/// (`rule:security/tls-trust-is-relaxed-only-under-a-host-grant`). `tlsCa` and
+/// `tlsPin` are sinks, which refuse a `tainted` value.
 pub(super) const SETTINGS: &[&[CoreField]] = &[&[
     CoreField {
         name: "url",
@@ -139,14 +139,14 @@ pub(super) const SETTINGS: &[&[CoreField]] = &[&[
     },
     CoreField {
         name: crate::http::TLS_CA_OPTION,
-        ty: CoreTy::Text(Qual::Neutral),
+        ty: CoreTy::Text(Qual::Sink),
         default: Some(Const::Null),
     },
     CoreField {
         name: crate::http::TLS_PIN_OPTION,
         ty: CoreTy::Union(&[
-            CoreTy::Text(Qual::Neutral),
-            CoreTy::Array(&CoreTy::Text(Qual::Neutral)),
+            CoreTy::Text(Qual::Sink),
+            CoreTy::Array(&CoreTy::Text(Qual::Sink)),
         ]),
         default: Some(Const::Null),
     },
@@ -2260,7 +2260,8 @@ pub(crate) const SID: CoreClass = CoreClass {
             params: &[],
             defaults: &[],
             return_ty: CoreTy::Bytes,
-            text: TextOrigin::Clean("The bytes are written again from the SID's parsed numbers."),
+            // The numbers of a SID can spell any bytes, so its binary form is outside text.
+            text: TextOrigin::Source,
             symbol: "nvs_core_ldap_sid_bytes",
             doc: Some(&SID_BYTES_DOC),
         },

@@ -1,0 +1,67 @@
+--TEST--
+an object made from outside text never gives that text back as plain text, and a callback never gets it from one — `rule:security/taint-propagation`
+--FILE--
+<?nvs
+class Readers {
+    public static function sid(tainted string $text): bytes {
+        return Core\Ldap\Sid::parse($text)->bytes();
+    }
+
+    public static function passkey(Core\Passkey\Credential $credential): bytes {
+        return $credential->id();
+    }
+
+    public static function passkeyKey(Core\Passkey\Credential $credential): bytes {
+        return $credential->publicKey();
+    }
+
+    public static function contentId(tainted string $raw): string {
+        return Core\Mail\Message::parse($raw)->attachments()[0]->src();
+    }
+
+    public static function refused(Core\Mail\SendError $error): string {
+        return $error->rejected[0] ?? "";
+    }
+
+    public static function rolledBack(Core\Db\RolledBack $error): string {
+        return $error->reason;
+    }
+
+    public static function protocol(Core\Http\Socket $socket): ?string {
+        return $socket->protocol();
+    }
+
+    public static function matched(tainted string $text): tainted string {
+        return Core\Regex::replaceWith($text, ".+", fn (Core\Regex\Match $match): string => $match->text());
+    }
+}
+echo "unreachable\n";
+--EXPECT--
+
+--EXPECTF-ERROR--
+error[E0403]: this method declares `bytes` but returns `tainted bytes`
+  --> case.nvs:4:16
+%A
+error[E0403]: this method declares `bytes` but returns `tainted bytes`
+  --> case.nvs:8:16
+%A
+error[E0403]: this method declares `bytes` but returns `tainted bytes`
+   --> case.nvs:12:16
+%A
+error[E0403]: this method declares `string` but returns `tainted string`
+   --> case.nvs:16:16
+%A
+error[E0403]: this method declares `string` but returns `string|tainted string`
+   --> case.nvs:20:16
+%A
+error[E0403]: this method declares `string` but returns `tainted string`
+   --> case.nvs:24:16
+%A
+error[E0403]: this method declares `string|null` but returns `null|tainted string`
+   --> case.nvs:28:16
+%A
+error[E0401]: expected `string`, found `tainted string`
+   --> case.nvs:32:40
+%A
+error: aborting due to 8 errors
+To read what a code means and how to fix it, run `nvs agent show <code>`.
