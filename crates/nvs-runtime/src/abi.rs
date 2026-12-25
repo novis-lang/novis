@@ -359,25 +359,37 @@ impl Fault {
     }
 }
 
-/// Whether `message` names a rule id: `rule:`, an area, a `/` and a name, the
-/// shape every id under `docs/rules/` has, such as `rule:types/decimal`.
+/// Whether `message` names a rule id in its own words: `rule:`, an area, a `/`
+/// and a name, the shape every id under `docs/rules/` has, such as
+/// `rule:types/decimal`.
 ///
-/// The shape and not the bare `rule:`, because a message may quote a
-/// program's own text, and English has words like "the firewall rule:" that
-/// are no id at all.
+/// The shape and not the bare `rule:`, because English has words like "the
+/// firewall rule:" that are no id at all.
+///
+/// Its own words are what stands before the first `"` and after the last one.
+/// A message quotes a program's or a client's text between those, such as the
+/// name of an archive's entry, and that text may have any shape. The outermost
+/// quotes count and not each pair, because the quoted text may have a `"` of
+/// its own. An id written between two quoted texts is therefore not found.
 #[must_use]
 pub(crate) fn names_a_rule_id(message: &str) -> bool {
     fn is_id_char(c: char) -> bool {
         c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-'
     }
-    message.match_indices("rule:").any(|(at, prefix)| {
-        let rest = &message[at + prefix.len()..];
-        let area = rest.find(|c: char| !is_id_char(c)).unwrap_or(rest.len());
-        area > 0
-            && rest[area..]
-                .strip_prefix('/')
-                .is_some_and(|name| name.starts_with(is_id_char))
-    })
+    fn has_id(words: &str) -> bool {
+        words.match_indices("rule:").any(|(at, prefix)| {
+            let rest = &words[at + prefix.len()..];
+            let area = rest.find(|c: char| !is_id_char(c)).unwrap_or(rest.len());
+            area > 0
+                && rest[area..]
+                    .strip_prefix('/')
+                    .is_some_and(|name| name.starts_with(is_id_char))
+        })
+    }
+    match (message.find('"'), message.rfind('"')) {
+        (Some(first), Some(last)) => has_id(&message[..first]) || has_id(&message[last..]),
+        _ => has_id(message),
+    }
 }
 
 /// `message` as a [`Message`], checked in a debug build to name no rule id.
@@ -1965,6 +1977,21 @@ mod tests {
         assert!(!names_a_rule_id(
             "a rule:/ with no area, and rule:area with no name"
         ));
+    }
+
+    /// Text a message quotes is not the message's own words, also where that
+    /// text has quotes in it. An id beside the quoted text is still found.
+    #[test]
+    fn a_quoted_text_in_the_shape_of_a_rule_id_is_no_rule_id() {
+        let name = "a\"rule:b/c\"rule:d/e";
+        let said = format!("the archive has no entry named \"{name}\"");
+        let Fault::Thrown(_, message) = Fault::thrown(said.clone()) else {
+            panic!("`thrown` builds a `Fault::Thrown`");
+        };
+        assert_eq!(message, said);
+
+        assert!(names_a_rule_id("rule:types/decimal refuses \"1.5\""));
+        assert!(names_a_rule_id("\"1.5\" is refused (rule:types/decimal)"));
     }
 
     /// A message naming a rule id stops a debug build at the line that built
