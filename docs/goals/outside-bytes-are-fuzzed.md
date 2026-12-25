@@ -207,10 +207,11 @@ once they all end.
 
 ### 7. the built-in extensions' file readers are fuzzed
 
-- [ ] `extensions/spreadsheet/src/read/xls.rs:358` and `extensions/spreadsheet/src/read/binary.rs:233`, with the zip,
+- [x] `extensions/spreadsheet/src/read/xls.rs:358` and `extensions/spreadsheet/src/read/binary.rs:233`, with the zip,
   XML and CFB readers beside them: the target `spreadsheet`. The fuzz workspace takes the crate by path.
   Where it does not build for the host, a test of changed bytes inside the extension replaces the target.
-- [ ] `extensions/pdf/src/read.rs:138`: the target `pdf_read`, under the same condition.
+- [x] `extensions/pdf/src/read.rs:138`: the target `pdf_read`, under the same condition.
+- [ ] `extensions/spreadsheet/src/eval/parse.rs:182`: the target `formulas`, over the formulas of a workbook.
 - [x] The images' decoders are crates that are fuzzed upstream. They run in the sandbox under the request's limits, so
   they get no target, and the rule's table says so.
 - [x] `docs/agent/coding.md:1`: a new parser of outside bytes owes a target and a row in the table.
@@ -227,38 +228,45 @@ once they all end.
 
 ### State
 
-Stages 1 to 4 and 6 are done. The first search of every target has ended, and every cause it found is fixed. Stages 5 and 7
-owe the second searches named below. `event_stream` was first searched at about 16 inputs per second and job, before
-ab5fc8fc47 made its check faster. The 1,290 saved inputs of `certificate`, the 5 of `pdf_read` and the 51 of `zip_read`
-pass. The 1,198 of `spreadsheet` were not run again. They are in WSL under `/var/tmp/nvs-fuzz-artifacts/<target>/`.
+Stages 1 to 4 and 6 are done. Stage 5 owes the second searches named below. Stage 7 owes the rest of the new target
+`formulas`, which parses and computes a workbook's formulas (`crates/nvs-fuzz-checks/src/formulas.rs`). `event_stream` was
+first searched at about 16 inputs per second and job, before ab5fc8fc47 made its check faster.
 
-The 51 of `zip_read` had one cause, fixed in 51638c73ab: the debug check that an error message names no rule id
-(`names_a_rule_id`, `crates/nvs-runtime/src/abi.rs`) also read the text a message quotes. It now skips what is between the
-first and the last `"`. A message that shows outside text without those quotes can still stop a search, and the fix is to
-quote that text.
+The first search of `formulas` saved 846 inputs. The 60 smallest have one cause: a formula that ends after a colon, such as
+`=SUM(A1:`, was read past its end by `sheet` (`extensions/spreadsheet/src/template/shift.rs:93`). That is fixed, and
+`fuzz/seeds/formulas/a_range_cut_after_its_colon` holds it. The other 786 were not sorted by cause and not run after the fix.
+They are in WSL under `/var/tmp/nvs-fuzz-artifacts/formulas/`. All 1,205 saved inputs of `spreadsheet` pass.
 
-Clippy is clean at the root, in `fuzz/` and in `extensions/pdf`. The seed replay and `extensions/pdf/tests/read.rs`
-pass. Not run since their code changed: the tests of `crates/nvs-host/src/tls.rs` and `tls/diagnosis.rs`, the PDF component's
-others, the spreadsheet component's own and `spreadsheet_hostile.rs`, the rest of `nvs-db`, `nvs-ldap`, `transport.rs`,
-`socket.rs`, `smtp.rs`, `oauth.rs`, `redis.rs`, `zip.rs`, `outlook.rs`, `csv.rs`, `cldr.rs`, `time.rs` and Markdown. None is
-expected to be red.
+cd97850834 gave the evaluator its bounds: `&` and `SUBSTITUTE` stop at 32,767 characters, a name is computed once per
+formula, and a chain of names has the height of one tree.
 
-Owed to stage 8: the newcomer review of `website/src/data/changes.json`, after the last search.
-`bun nv proofs --owed` names no feature of this goal. `site --check` of `stale`, `questions`, `changes` and `prose` is green, and `review` names
-that one file.
+Clippy is clean at the root, in `fuzz/` and in `extensions/spreadsheet`. The seed replay, `extensions/spreadsheet/tests/evaluate.rs`
+and the new case `spreadsheet-evaluate-gives-an-error-for-a-text-past-excels-limit.nvst` pass. Not run since their code
+changed: the spreadsheet component's other tests, `spreadsheet_hostile.rs`, `spreadsheet_reader.rs`, the tests of
+`crates/nvs-host/src/tls.rs` and `tls/diagnosis.rs`, the PDF component's others, the rest of `nvs-db`, `nvs-ldap`,
+`transport.rs`, `socket.rs`, `smtp.rs`, `oauth.rs`, `redis.rs`, `zip.rs`, `outlook.rs`, `csv.rs`, `cldr.rs`, `time.rs` and
+Markdown. None is expected to be red.
 
-The macOS nightly 51558259401 (`a stopped compile: 39844 bytes`) is red until b22e87896e, which fixes it, is pushed.
+Owed to stage 8: the newcomer review of `website/src/data/changes.json` and of
+`tests/hostile/novis/Spreadsheet-Reader/evaluate/01-a-workbook-that-never-stops-computing.nvs`, after the last search.
+
+The macOS nightly 51558259401 (`a stopped compile: 39844 bytes`) is red until b22e87896e, which fixes it, is pushed. The run
+51765271013 is on a commit without it too.
 
 ### Next
 
+- [ ] `crates/nvs-fuzz-checks/src/formulas.rs:27`: the 846 saved inputs of `formulas`, run again on a build with the fix. Build
+  with `cargo +nightly fuzz build --target-dir /var/tmp/nvs-target-wsl-fuzz formulas` in the WSL copy, after a `bun nv fuzz`
+  synced it. Run them with `ASAN_OPTIONS=symbolize=0`, five at once: 60 took 4 seconds, and with symbols they took minutes.
+  Fix each cause left. Then `bun nv fuzz formulas` once more for 1800 seconds.
 - [ ] `fuzz/Cargo.toml:34`: the second searches: `bun nv fuzz <a> <b> --seconds 1800` in the background. Give two targets
   to one call, because three do not fit its two hours. Searches never run side by side, because each takes eight jobs. The
   command searches a copy in WSL, so once it prints `Compiling`, the tree can be edited. Move a target from owed to done here
-  when its search ends. They end stages 5 and 7.
-  - Done: `postgres`, `ldap`, `mysql`, `spreadsheet`, `pdf_read`, `checked_texts`.
-  - Owed: `certificate`, `tds`, `redis`,
-    `reply_body`, `event_stream`, `mail_replies`, `imap`, `socket_handshake`, `conditional`, `form_fields`, `hyper_head`,
-    `proxy_headers`, `jwt`, `jwe`, `browser_keys`, `zip_read`, `csv`, `html`, `texts`.
+  when its search ends. They end stage 5.
+  - Done: `postgres`, `ldap`, `mysql`, `spreadsheet`, `pdf_read`, `checked_texts`, `certificate`, `tds`, `redis`.
+  - Owed: `reply_body`, `event_stream`, `mail_replies`, `imap`, `socket_handshake`, `conditional`, `form_fields`, `hyper_head`,
+    `proxy_headers`, `jwt`, `jwe`, `browser_keys`, `zip_read`, `csv`, `html`, `texts`. A search of `reply_body` was stopped
+    in its first minute, at about 15 inputs per second. Look at that rate first.
 
 ### Backlog
 
@@ -266,9 +274,8 @@ The macOS nightly 51558259401 (`a stopped compile: 39844 bytes`) is red until b2
   patch of `vendor/hayro-interpret` is for 0.7. Not run. The sandbox's limits end it.
 - The image component draws a PDF page through `hayro` 0.9, which is not patched. Its page tree walk follows each reference
   once, so it does not double. Whether its forms double like those of `pdf_read` was not run. The sandbox's limits end it.
-- The target `spreadsheet` never calls `Reader::evaluate`, so no search reaches the formula parser
-  (`extensions/spreadsheet/src/eval/parse.rs`). A formula with `#N/é` panicked there until the second search of `spreadsheet`
-  found the same slice in `openformula.rs`.
+- `precedents` (`extensions/spreadsheet/src/eval/mod.rs`) collects each formula cell once per reference before it removes the
+  copies, so 4,096 references to a large column take a list of their product. Read in the code, not run.
 - No seed of `spreadsheet` is an xls file with macros. The VBA reader behind it is the one the xlsm seed reaches
   (`extensions/spreadsheet/src/read/mod.rs:860`).
 - `attempt_errors` (`crates/nvs-stdlib/src/queue.rs:1352`) reads and writes a job's whole list of errors at each failure, so
