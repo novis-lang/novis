@@ -7,7 +7,8 @@
 //! directory a discovery query listed, never a whole tree, and [`Events::set`] replaces that set
 //! after each check. Only `nvs serve` started in `development` mode makes one.
 //!
-//! **An event is a hint, never a fact.** Its kind is never read. A path counts when a loaded
+//! **An event is a hint, never a fact.** Its kind is read for one thing alone: the event that only
+//! repeats a rename is left out ([`repeats`]). A path counts when a loaded
 //! program read or probed it, or when it is a new `.nvs` or `package.toml` in a listed directory,
 //! and a rescan counts always. An event names the programs that read or listed its paths
 //! ([`Woke::named`]), and a rescan names every program. The hit stops those programs' compiles
@@ -43,7 +44,8 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
-use notify::{EventKindMask, RecursiveMode, Watcher as _};
+use notify::event::{ModifyKind, RenameMode};
+use notify::{EventKind, EventKindMask, RecursiveMode, Watcher as _};
 use parking_lot::{Mutex, RwLock};
 
 /// What an event that counts does: for a program's file, stops the compiles of the programs it
@@ -312,6 +314,8 @@ impl Events {
             };
             let woke = if event.need_rescan() {
                 Woke::both()
+            } else if repeats(event.kind) {
+                return;
             } else {
                 let filter = reading.read();
                 let mut woke = Woke::default();
@@ -507,9 +511,59 @@ fn folded(path: &Path) -> PathBuf {
     }
 }
 
+/// Whether an event of `kind` names only paths that events before it named. `notify` reports a
+/// rename on Linux as one event for the old path, one for the new path and then one for both.
+/// Most editors save with a rename, so without this the third event stops the compile the second
+/// one started, and the check looks at every file of the program again. No other platform's
+/// watcher sends it.
+fn repeats(kind: EventKind) -> bool {
+    kind == EventKind::Modify(ModifyKind::Name(RenameMode::Both))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A save that renames a file into place is one hit, so nothing stops the compile it starts.
+    #[test]
+    fn a_rename_into_place_hits_once() {
+        let dir = nvs_repo::scratch("watcher-rename");
+        let (file, temp) = (dir.join("read.nvs"), dir.join(".read.nvs.tmp"));
+        let last = dir.join("last.nvs");
+        std::fs::write(&file, "one").expect("the file is written");
+        std::fs::write(&temp, "two").expect("the temporary file is written");
+        let filter = Filter {
+            programs: vec![file.clone()],
+            files: by_key(&[(file.clone(), 0), (last.clone(), 0)], key),
+            ..Filter::default()
+        };
+        let (sent, hits) = crossbeam_channel::unbounded();
+        let hit: Hit = Box::new(move |woke| drop(sent.send(woke.paths)));
+        let mut watcher = Events::watcher(&Arc::new(RwLock::new(filter)), &Arc::new(hit))
+            .expect("the watcher starts");
+        watcher
+            .watch(&dir, RecursiveMode::NonRecursive)
+            .expect("the directory is watched");
+        std::fs::rename(&temp, &file).expect("the file is replaced");
+        // The events of one directory come in order, so every event of the rename is before this
+        // file's first one.
+        std::fs::write(&last, "end").expect("the last file is written");
+        let mut renamed = 0;
+        loop {
+            let paths = hits
+                .recv_timeout(Duration::from_secs(60))
+                .expect("the last file's event arrives");
+            if paths.contains(&last) {
+                break;
+            }
+            renamed += usize::from(paths.contains(&file));
+        }
+        // Another platform may name a file more than once for one rename, or a write from before
+        // the watch.
+        if cfg!(target_os = "linux") {
+            assert_eq!(renamed, 1, "one hit for one rename");
+        }
+    }
 
     #[test]
     fn an_event_counts_for_a_read_file_and_a_new_source_in_a_listed_directory() {

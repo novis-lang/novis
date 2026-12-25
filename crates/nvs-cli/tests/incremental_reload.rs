@@ -815,12 +815,20 @@ fn first_compile_after(served: &Served, before: usize) -> String {
 
 /// The `stat` count of the round a watched save of `c7.nvs` starts, in a program of `size` files
 /// and its entry.
+///
+/// The first request wakes a check of every file, which can find a save made right after it and
+/// then takes one more `stat` per file. So a first save is served before the measured one: the
+/// check that serves it takes that wake too, and only an event starts a check from then on.
 fn watched_edit_stats(case: &str, size: usize) -> usize {
     let served = Served::start_over(case, &watching("1h"), &generated_program(size));
     let _ = served.get();
-    let before = served.records().len();
-    write_file(&served.dir.join("c7.nvs"), &generated_class(7, 9));
-    count(&first_compile_after(&served, before), "stat")
+    let mut record = String::new();
+    for value in [8, 9] {
+        let before = served.records().len();
+        write_file(&served.dir.join("c7.nvs"), &generated_class(7, value));
+        record = first_compile_after(&served, before);
+    }
+    count(&record, "stat")
 }
 
 /// A watched edit takes one `stat` of each file the program read, in the compare before the swap,
