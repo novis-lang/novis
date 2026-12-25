@@ -253,12 +253,11 @@ Owed to stage 8: the newcomer review of `website/src/data/changes.json` and of
 - [ ] `fuzz/Cargo.toml:34`: the second searches: `bun nv fuzz <a> <b> --seconds 1800` in the background. Give two targets
   to one call, because three do not fit its two hours. Searches never run side by side, because each takes eight jobs. The
   command searches a copy in WSL, so once it prints `Compiling`, the tree can be edited. Move a target from owed to done here
-  when its search ends. They end stage 5. Start with `event_stream` and `mail_replies`.
+  when its search ends. They end stage 5. Start with `imap` and `socket_handshake`.
   - Done: `postgres`, `ldap`, `mysql`, `spreadsheet`, `pdf_read`, `checked_texts`, `certificate`, `tds`, `redis`, `formulas`,
-    `reply_body`.
-  - Owed: `event_stream`, `mail_replies`, `imap`, `socket_handshake`, `conditional`, `form_fields`, `hyper_head`,
-    `proxy_headers`, `jwt`, `jwe`, `browser_keys`, `zip_read`, `csv`, `html`, `texts`. The first search of `event_stream`
-    ran at about 16 inputs per second and job, before ab5fc8fc47 made its check faster.
+    `reply_body`, `event_stream`, `mail_replies`.
+  - Owed: `imap`, `socket_handshake`, `conditional`, `form_fields`, `hyper_head`, `proxy_headers`, `jwt`, `jwe`,
+    `browser_keys`, `zip_read`, `csv`, `html`, `texts`.
 
 ### Backlog
 
