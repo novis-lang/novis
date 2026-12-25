@@ -55,9 +55,9 @@ use std::fmt::Write as _;
 use crate::read::Source;
 use crate::read::xml::{self, Token};
 use crate::read::zip::{Bound, Directory, Part};
-use nvs_zip_frame::{Archive, DEFAULT_LEVEL, Options};
 use crate::{Error, Finished, SheetRows, Value};
 use formats::Formats;
+use nvs_zip_frame::{Archive, DEFAULT_LEVEL, Options};
 use sheet::{Cell, Row, Sheet, placeholders};
 use shift::{RowRef, Shift};
 

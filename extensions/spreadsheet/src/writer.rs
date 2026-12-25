@@ -76,11 +76,11 @@ use crate::reference::{self, Reference};
 use crate::styles::{Implicit, Styles, argb};
 use crate::table::{Placed, Table, expand};
 use crate::tail::{Groups, Part, Tail, area};
-use nvs_zip_frame::{Archive, DEFAULT_LEVEL, Options};
 use crate::{
     Cell, Clock, Error, Finished, Row, SheetOptions, SheetRows, Style, Value, Visibility,
     WorkbookOptions, width, xml,
 };
+use nvs_zip_frame::{Archive, DEFAULT_LEVEL, Options};
 
 /// The declaration every part begins with.
 pub const XML_HEAD: &str = "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\n";

@@ -84,7 +84,9 @@ impl From<nvs_zip_frame::Error> for Error {
     fn from(error: nvs_zip_frame::Error) -> Self {
         use nvs_zip_frame::Error as Zip;
         match error {
-            Zip::NameTooLong => Self::Invalid("A part name is longer than 65,535 bytes.".to_owned()),
+            Zip::NameTooLong => {
+                Self::Invalid("A part name is longer than 65,535 bytes.".to_owned())
+            }
             Zip::TooManyEntries => Self::Runtime(
                 "The workbook has more than 65,535 parts. This writer cannot write that many."
                     .to_owned(),

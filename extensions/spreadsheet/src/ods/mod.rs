@@ -91,11 +91,11 @@ use crate::writer::{
     MAX_COLUMNS, MAX_ROWS, check_name, check_name_sheets, check_options, check_sheet_name,
     clock_text, continued, fold_column_formats, header_layer,
 };
-use nvs_zip_frame::{Archive, DEFAULT_LEVEL, Options};
 use crate::{
     Error, Finished, Row, SheetOptions, SheetRows, Style, Value, Visibility, WorkbookOptions,
     openformula, width, xml,
 };
+use nvs_zip_frame::{Archive, DEFAULT_LEVEL, Options};
 
 const HEAD: &str = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n";
 const MIME: &str = "application/vnd.oasis.opendocument.spreadsheet";
