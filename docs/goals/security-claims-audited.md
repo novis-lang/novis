@@ -6,7 +6,7 @@ context: [SECURITY.md, docs/rules/security/a-security-fix-carries-a-cvss-4-0-vec
 stages:
   - id: 1
     title: "a register has each claim's paths, and a check reads it"
-    status: open
+    status: done
     context: [tools/nv/cmd/lints.ts]
   - id: 2
     title: "no tainted or secret value reaches a place that must refuse it"
@@ -114,6 +114,11 @@ with no row and on a guard that does not exist. `--complete` also fails on an `u
 **A path is a row of a table the code reads, where there is one.** The check then compares the two, so a new
 sink, capability or sandbox import with no row fails. Where no table exists, the row names the folder.
 
+**The registry's four tables are compared by a Rust test.** Macros and functions build many members of the
+registry, so a parser of its text would miss some and pass. `crates/nvs-stdlib/tests/security_claims.rs` reads
+the registry itself. `bun nv security-claims --check` reads every other table from text, so CI's `lint` job needs
+no built `nvs`. The row forms are in `rule:security/a-claim-lists-its-paths`.
+
 **`unsafe` is read by function and not by block.** There are about 2,700 uses. A row is one file. It is
 `guarded` when each of its blocks has a `SAFETY` reason that names what the caller gives, each caller was
 read, and a search of the earlier goals or Miri runs the file.
@@ -127,12 +132,12 @@ The session keeps the judgment, the tests and the register.
 
 ### 1. a register has each claim's paths, and a check reads it
 
-- [ ] `tools/nv/cmd/security-claims.ts:1`: the check, with its test `tools/nv/test/security-claims.test.ts:1` over
+- [x] `tools/nv/cmd/security-claims.ts:1`: the check, with its test `tools/nv/test/security-claims.test.ts:1` over
   fixed data. The claims are the bullets of `SECURITY.md:65`.
-- [ ] `data/security-claims.json:1`: the rows of every table named in stages 2 to 9, each `unexamined`.
-- [ ] `tools/nv/cmd/verify.ts:1133`, `tools/nv/cmd/ci.ts:337` and the `lint` job of
+- [x] `data/security-claims.json:1`: the rows of every table named in stages 2 to 9, each `unexamined`.
+- [x] `tools/nv/cmd/verify.ts:1133`, `tools/nv/cmd/ci.ts:337` and the `lint` job of
   `.github/workflows/ci.yml:1258` run `--check`.
-- [ ] A rule fragment, `docs/rules/security/a-claim-lists-its-paths.md:1`, says what the register is and that a new
+- [x] A rule fragment, `docs/rules/security/a-claim-lists-its-paths.md:1`, says what the register is and that a new
   path owes a row.
 
 ### 2. no tainted or secret value reaches a place that must refuse it
@@ -236,18 +241,39 @@ The session keeps the judgment, the tests and the register.
 
 ### State
 
-Nothing is built. The anchors were read on 2026-12-19 at `d2fae7dec2`.
+Stage 1 is done. `data/security-claims.json` has 1,722 rows, all `unexamined`, and `bun nv security-claims` prints
+them by claim and table. The check, its tests, the Rust test, clippy and the document checks were green.
+
+The last nightly was red three times, and each cause was fixed on `main` after the nightly's commit. Both Linux
+jobs failed `a_watched_edit_stats_each_loaded_file_and_listed_directory_once` (dc97f8bab8), and a Miri shard ended
+at its 45 minutes (db6e557a43). The next push shows whether both hold.
+
+No test is expected to go red from stage 1.
 
 ### Next
 
-- [ ] Stage 1: the check, with the shape of `tools/nv/cmd/lints.ts:240`.
-- [ ] Stage 1: the claims, read from `SECURITY.md:65`.
+Stage 2, its first item: the 698 rows of the table `parameters`. The 382 `neutral` ones come first, because a wrong
+one is a hole and a wrong `sink` is only a refusal too many.
+
+- [ ] `crates/nvs-stdlib/src/registry.rs:185` is `Qual`, the mark of each row. Split the neutral rows by class and
+  give each part to two `reader` subagents, as § *Standing decisions* says:
+  `Core\Test` (58), then `Core\Mail` and `Core\Ldap` (48), `Core\Http` and `Core\Db` (40), `Core\Str`, `Core\Bytes`,
+  `Core\Queue` and `Core\Jwt` (56), and the rest (180) in three parts. The question for each row: does the value
+  reach output, a path, a query, a command, a log or a template?
+- [ ] `crates/nvs-stdlib/tests/launderer_matrix.rs:1` and `crates/nvs-stdlib/tests/taint_signatures.rs:1`: are they
+  guards of a neutral row? Neither was read for it. Find the guard of each row that is right. One test over a
+  whole class is better than one per row.
+- [ ] `tools/nv/lib/store.ts:107` is `write`. A script under `.agent-tmp/` writes `guarded` and `guards` into the
+  rows with it. Then run `bun nv security-claims --write` and `--check`.
+- [ ] `crates/nvs-stdlib/src/taint.rs:1`: then the 27 `launder` and 4 `reveal` rows, with the stage's fourth item.
 
 ### Backlog
 
 - **For the full gate:** the goal `outside-bytes-are-fuzzed` closed with its own tests only too. The conformance corpus,
   the attacks and the 1,205 saved inputs of the fuzz target `spreadsheet` were not run on its last code. Its CI fixes
   db6e557a43 (Miri shards) and dc97f8bab8 (the watched edit on Linux) have run on no push.
+- **For the full gate:** stage 1 changed `tools/nv` and added a `verify` step. Only the tests of the two registers
+  and the step order ran, and the rest of `bun nv selftest` did not.
 - **For the full gate:** the goal `requests-stay-apart` closed with its own tests only. Not run since their code
   changed: the other tests of `nvs-runtime`, `nvs-host`, `nvs-server`, `nvs-db` and `nvs-stdlib`. These may be red:
   - A test that counts the log records of a failed request, because there is one more.
