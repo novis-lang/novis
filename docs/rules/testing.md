@@ -5668,8 +5668,11 @@ owner, each once. A collection may free only what no variable reaches. `NvsObj::
 entries, so the target makes objects by class name and copies them with a graph copy.
 
 **Every parser of outside bytes has a row here.** A new parser gets its row and its target in the same goal.
-`tools/nv/test/fuzz-targets.test.ts` fails on a row whose file or target does not exist. `none` is a parser
-that no target reads yet.
+`tools/nv/test/fuzz-targets.test.ts` fails on a row whose file or target does not exist.
+
+**The image decoders have no row.** They are crates that are fuzzed upstream, and they run in the image
+component's sandbox under the request's limits. The spreadsheet and the PDF reader run in a sandbox too. They
+have a target because the spreadsheet reader is ours, and the PDF reader reads through a patched crate.
 
 | What it reads | Where | Target |
 |---|---|---|
@@ -5707,17 +5710,30 @@ that no target reads yet.
 | HTML that is sanitized | `crates/nvs-stdlib/src/html.rs` | `html` |
 | a date's text | `crates/nvs-stdlib/src/time.rs` | `texts` |
 | a media type | `crates/nvs-stdlib/src/mime.rs` | `texts` |
-| the body of an HTTP reply | `crates/nvs-stdlib/src/http/transport.rs` | none |
-| an event stream | `crates/nvs-stdlib/src/http/stream.rs` | none |
-| a WebSocket server's frames | `crates/nvs-stdlib/src/http/socket.rs` | none |
-| an OAuth server's reply | `crates/nvs-stdlib/src/mail/oauth.rs` | none |
-| an SMTP server's reply | `crates/nvs-stdlib/src/mail/smtp.rs` | none |
-| an IMAP server's reply | `crates/nvs-stdlib/src/imap/session.rs` | none |
+| the text of a queue job's id | `crates/nvs-stdlib/src/queue.rs` | `checked_texts` |
+| an email address, a domain and a MAC address | `crates/nvs-stdlib/src/validate.rs` | `checked_texts` |
+| a TLS server's certificate | `crates/nvs-host/src/tls.rs` | `certificate` |
+| the body of an HTTP reply | `crates/nvs-stdlib/src/http/transport.rs` | `reply_body` |
+| an event stream | `crates/nvs-stdlib/src/http/stream.rs` | `event_stream` |
+| a WebSocket server's frames | `crates/nvs-stdlib/src/http/socket.rs` | `socket_handshake` |
+| an OAuth server's reply | `crates/nvs-stdlib/src/mail/oauth.rs` | `mail_replies` |
+| an SMTP server's reply | `crates/nvs-stdlib/src/mail/smtp.rs` | `mail_replies` |
+| an IMAP server's reply | `crates/nvs-stdlib/src/imap/session.rs` | `imap` |
 | a Redis server's reply | `crates/nvs-stdlib/src/cache/redis.rs` | `redis` |
-| an LDAP server's reply | `crates/nvs-ldap/src/proto.rs` | none |
-| a PostgreSQL server's reply | `crates/nvs-db/src/pg.rs` | none |
-| a MySQL server's reply | `crates/nvs-db/src/mysql.rs` | none |
-| an SQL Server's reply | `crates/nvs-db/src/tds/framing.rs` | none |
+| an LDAP server's reply | `crates/nvs-ldap/src/proto.rs` | `ldap` |
+| a PostgreSQL server's reply | `crates/nvs-db/src/pg.rs` | `postgres` |
+| a MySQL server's reply | `crates/nvs-db/src/mysql.rs` | `mysql` |
+| an SQL Server's reply | `crates/nvs-db/src/tds/framing.rs` | `tds` |
+| an xlsx, xlsm, xlsb or ods file | `extensions/spreadsheet/src/read/mod.rs` | `spreadsheet` |
+| an xls file | `extensions/spreadsheet/src/read/xls.rs` | `spreadsheet` |
+| an existing PDF | `extensions/pdf/src/read.rs` | `pdf_read` |
+
+**The `nvs` binary's own parsers take changed bytes in `cargo test`.** `nvs-cli` has no library, so no
+target can import it. A test gives each parser some thousand copies of a valid file, and each copy has a
+few changed bytes from a fixed random source (`nvs_repo::Changed`). `cargo test changed_bytes` runs them
+all: a package's archive, a signed note, an index file, `package.lock`, `package.toml`, a stored record
+of the compile cache, a debug spool file and the frames of the debug adapter and the language server. No
+coverage leads these copies, so they reach less than a search does.
 
 **The targets that read outside bytes keep their corpus as seeds.** `cookie`, `decompress`, `json`,
 `multipart`, `reply_head`, `request_head`, `uri`, `xml`, `markdown` and `markdown_from_html` each have
@@ -5725,8 +5741,8 @@ the minimized corpus of the earlier searches (`cargo fuzz cmin`) under `fuzz/see
 replay covers what those searches reached, not only the inputs that failed. A later search adds its
 new corpus the same way. A target over the compiler's own input keeps only its hand-written seeds.
 `ssh_packet`, `sftp_message`, `ftp_reply`, `ftp_listing`, `hyper_head`, `form_fields`, `conditional`,
-`proxy_headers`, `socket_handshake`, `jwt`, `jwe`, `browser_keys`, `zip_read`, `csv`, `html`, `texts` and `redis`
-start from hand-written seeds, and the first search of each adds its corpus. `hyper_head`'s seeds are one input per wire limit of the server's request head and body.
+`proxy_headers`, `socket_handshake`, `jwt`, `jwe`, `browser_keys`, `zip_read`, `csv`, `html`, `texts`, `checked_texts`, `certificate`, `redis`,
+`reply_body`, `event_stream`, `mail_replies`, `imap`, `ldap`, `postgres`, `mysql` and `tds` start from hand-written seeds, and the first search of each adds its corpus. `hyper_head`'s seeds are one input per wire limit of the server's request head and body.
 
 What it spends: a parser bug that no search has found yet waits for the next change to that parser
 or the next search a person runs, where a search in every run might have found it sooner. The seeds

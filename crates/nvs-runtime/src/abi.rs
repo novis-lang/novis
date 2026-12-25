@@ -1983,7 +1983,7 @@ mod tests {
     /// text has quotes in it. An id beside the quoted text is still found.
     #[test]
     fn a_quoted_text_in_the_shape_of_a_rule_id_is_no_rule_id() {
-        let name = "a\"rule:b/c\"rule:d/e";
+        let name = "a\"rule:types/decimal\"rule:types/conversion";
         let said = format!("the archive has no entry named \"{name}\"");
         let Fault::Thrown(_, message) = Fault::thrown(said.clone()) else {
             panic!("`thrown` builds a `Fault::Thrown`");
