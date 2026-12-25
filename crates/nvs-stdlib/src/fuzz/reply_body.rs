@@ -93,13 +93,17 @@ pub fn reply_body(
     })
 }
 
-/// A streamed body that ends with its connection, for the door to the event
-/// stream.
+/// A streamed body of a known length, for the door to the event stream.
+///
+/// Each read clears the buffer it reads into, and the build of a search does
+/// that one byte at a time. A read of a body with a length asks for no more
+/// than is left. A read of a body that ends with its connection asks for
+/// 64 KiB, which leaves a search about 14 inputs per second.
 pub(in crate::http) fn streamed(sent: &[u8], chunk: usize) -> Option<Incoming> {
     verdict(Incoming::over(
         Box::new(Peer::sending(sent, chunk).0),
         Vec::new(),
-        Frame::UntilClose,
+        Frame::Sized(u64::try_from(sent.len()).expect("a length fits")),
         PATIENCE,
         Instant::now() + PATIENCE,
         "a fuzz check",
