@@ -26,6 +26,11 @@ works goes in that crate's own module doc comment. The *shape* of something you 
 session the bullets it ranks highest for the live goal, and names how many more there are.
 
 ## Tooling
+- **A test that fails only on a CI runner is run under load before its cause is guessed.** In
+  `outside-bytes-are-fuzzed` stage 5, a reload test passed 120 times on an idle WSL, and a fix made from
+  reading the code changed nothing. Six copies at once on four cores (`taskset -c 0-3 xargs -P 6`) failed one run in
+  ten. A temporary print in the check loop then named the cause in one run. See `crates/nvs-cli/src/watcher.rs`,
+  `repeats`.
 - **A seed of the program generator draws another program after any change to the generator.** In `generated-programs-agree` stage 2, each change to
   `crates/nvs-fuzz-checks/src/programs/` changed what every seed draws. Save the failing program's text
   before the generator changes, and reduce that text. See `crates/nvs-fuzz-checks/src/programs/mod.rs`.

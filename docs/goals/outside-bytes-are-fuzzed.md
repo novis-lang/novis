@@ -30,7 +30,7 @@ stages:
     context: [crates/nvs-cli/src/package/fetch.rs, crates/nvs-cli/src/package/note.rs]
   - id: 7
     title: "the built-in extensions' file readers are fuzzed"
-    status: open
+    status: done
     context: [extensions/spreadsheet/src/read/xls.rs]
   - id: 8
     title: "the goal is verified once, and every failure is fixed"
@@ -211,11 +211,11 @@ once they all end.
   XML and CFB readers beside them: the target `spreadsheet`. The fuzz workspace takes the crate by path.
   Where it does not build for the host, a test of changed bytes inside the extension replaces the target.
 - [x] `extensions/pdf/src/read.rs:138`: the target `pdf_read`, under the same condition.
-- [ ] `extensions/spreadsheet/src/eval/parse.rs:182`: the target `formulas`, over the formulas of a workbook.
+- [x] `extensions/spreadsheet/src/eval/parse.rs:182`: the target `formulas`, over the formulas of a workbook.
 - [x] The images' decoders are crates that are fuzzed upstream. They run in the sandbox under the request's limits, so
   they get no target, and the rule's table says so.
 - [x] `docs/agent/coding.md:1`: a new parser of outside bytes owes a target and a row in the table.
-- [ ] A fix that changes what a program prints has its `website/src/data/changes.json` entry. The goal moves no other
+- [x] A fix that changes what a program prints has its `website/src/data/changes.json` entry. The goal moves no other
   feature.
 
 ### 8. the goal is verified once, and every failure is fixed
@@ -228,21 +228,19 @@ once they all end.
 
 ### State
 
-Stages 1 to 4 and 6 are done. Stage 5 owes the second searches named below. Stage 7 owes the rest of the new target
-`formulas`, which parses and computes a workbook's formulas (`crates/nvs-fuzz-checks/src/formulas.rs`). `event_stream` was
-first searched at about 16 inputs per second and job, before ab5fc8fc47 made its check faster.
+Only stage 5, which owes the second searches named below, and stage 8 are open.
 
-The first search of `formulas` saved 846 inputs. The 60 smallest have one cause: a formula that ends after a colon, such as
-`=SUM(A1:`, was read past its end by `sheet` (`extensions/spreadsheet/src/template/shift.rs:93`). That is fixed, and
-`fuzz/seeds/formulas/a_range_cut_after_its_colon` holds it. The other 786 were not sorted by cause and not run after the fix.
-They are in WSL under `/var/tmp/nvs-fuzz-artifacts/formulas/`. All 1,205 saved inputs of `spreadsheet` pass.
+eedb4576fb: no number that is infinite or NaN is read from a workbook, and the `spreadsheet` check asserts it. The corpus of
+`spreadsheet` and its 1,205 saved inputs were not run on that check, only its seeds.
 
-cd97850834 gave the evaluator its bounds: `&` and `SUBSTITUTE` stop at 32,767 characters, a name is computed once per
-formula, and a chain of names has the height of one tree.
+The red jobs of the run 51765271013 are fixed here, but no push has run them: db6e557a43 gives Miri 24 shards, and dc97f8bab8
+ends the second look that failed `a_watched_edit_stats_each_loaded_file_and_listed_directory_once` on Linux. The macOS nightly
+51558259401 (`a stopped compile: 39844 bytes`) is red until b22e87896e, which fixes it, is pushed.
 
-Clippy is clean at the root, in `fuzz/` and in `extensions/spreadsheet`. The seed replay, `extensions/spreadsheet/tests/evaluate.rs`
-and the new case `spreadsheet-evaluate-gives-an-error-for-a-text-past-excels-limit.nvst` pass. Not run since their code
-changed: the spreadsheet component's other tests, `spreadsheet_hostile.rs`, `spreadsheet_reader.rs`, the tests of
+Clippy is clean at the root and in `extensions/spreadsheet`, and the tree is rustfmt-clean. The seed replay, the watcher's
+new test on Windows and Linux, and `a_number_past_the_largest_float_is_listed_and_never_infinite` pass. Not run since their
+code changed: the rest of `incremental_reload.rs` and of `watcher.rs`, the spreadsheet component's other tests,
+`spreadsheet_hostile.rs`, `spreadsheet_reader.rs`, `crates/nvs-ext/tests/spreadsheet_read.rs`, the tests of
 `crates/nvs-host/src/tls.rs` and `tls/diagnosis.rs`, the PDF component's others, the rest of `nvs-db`, `nvs-ldap`,
 `transport.rs`, `socket.rs`, `smtp.rs`, `oauth.rs`, `redis.rs`, `zip.rs`, `outlook.rs`, `csv.rs`, `cldr.rs`, `time.rs` and
 Markdown. None is expected to be red.
@@ -250,23 +248,17 @@ Markdown. None is expected to be red.
 Owed to stage 8: the newcomer review of `website/src/data/changes.json` and of
 `tests/hostile/novis/Spreadsheet-Reader/evaluate/01-a-workbook-that-never-stops-computing.nvs`, after the last search.
 
-The macOS nightly 51558259401 (`a stopped compile: 39844 bytes`) is red until b22e87896e, which fixes it, is pushed. The run
-51765271013 is on a commit without it too.
-
 ### Next
 
-- [ ] `crates/nvs-fuzz-checks/src/formulas.rs:27`: the 846 saved inputs of `formulas`, run again on a build with the fix. Build
-  with `cargo +nightly fuzz build --target-dir /var/tmp/nvs-target-wsl-fuzz formulas` in the WSL copy, after a `bun nv fuzz`
-  synced it. Run them with `ASAN_OPTIONS=symbolize=0`, five at once: 60 took 4 seconds, and with symbols they took minutes.
-  Fix each cause left. Then `bun nv fuzz formulas` once more for 1800 seconds.
 - [ ] `fuzz/Cargo.toml:34`: the second searches: `bun nv fuzz <a> <b> --seconds 1800` in the background. Give two targets
   to one call, because three do not fit its two hours. Searches never run side by side, because each takes eight jobs. The
   command searches a copy in WSL, so once it prints `Compiling`, the tree can be edited. Move a target from owed to done here
-  when its search ends. They end stage 5.
-  - Done: `postgres`, `ldap`, `mysql`, `spreadsheet`, `pdf_read`, `checked_texts`, `certificate`, `tds`, `redis`.
-  - Owed: `reply_body`, `event_stream`, `mail_replies`, `imap`, `socket_handshake`, `conditional`, `form_fields`, `hyper_head`,
-    `proxy_headers`, `jwt`, `jwe`, `browser_keys`, `zip_read`, `csv`, `html`, `texts`. A search of `reply_body` was stopped
-    in its first minute, at about 15 inputs per second. Look at that rate first.
+  when its search ends. They end stage 5. Start with `event_stream` and `mail_replies`.
+  - Done: `postgres`, `ldap`, `mysql`, `spreadsheet`, `pdf_read`, `checked_texts`, `certificate`, `tds`, `redis`, `formulas`,
+    `reply_body`.
+  - Owed: `event_stream`, `mail_replies`, `imap`, `socket_handshake`, `conditional`, `form_fields`, `hyper_head`,
+    `proxy_headers`, `jwt`, `jwe`, `browser_keys`, `zip_read`, `csv`, `html`, `texts`. The first search of `event_stream`
+    ran at about 16 inputs per second and job, before ab5fc8fc47 made its check faster.
 
 ### Backlog
 
