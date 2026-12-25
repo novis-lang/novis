@@ -750,12 +750,14 @@ struct PredictorParams {
 }
 
 impl PredictorParams {
-    fn bits_per_pixel(&self) -> u8 {
-        self.bits_per_component * self.colors
+    // Novis: both in `usize`, and `None` where a row's length does not fit. Upstream multiplies in
+    // `u8`, which wraps to a row of no bytes and then divides by it.
+    fn bits_per_pixel(&self) -> usize {
+        self.bits_per_component as usize * self.colors as usize
     }
 
-    fn row_length_in_bytes(&self) -> usize {
-        (self.columns * self.bits_per_pixel() as usize).div_ceil(8)
+    fn row_length_in_bytes(&self) -> Option<usize> {
+        Some(self.columns.checked_mul(self.bits_per_pixel())?.div_ceil(8))
     }
 }
 
@@ -789,16 +791,17 @@ fn apply_predictor(data: Vec<u8>, params: &PredictorParams) -> Option<Vec<u8>> {
         i => {
             let is_png_predictor = i >= 10;
 
-            let row_len = params.row_length_in_bytes();
+            let row_len = params.row_length_in_bytes()?;
 
             let total_row_len = if is_png_predictor {
                 // + 1 Because each row must start with the predictor that is used for PNG predictors.
-                row_len + 1
+                row_len.checked_add(1)?
             } else {
                 row_len
             };
 
-            let num_rows = data.len() / total_row_len;
+            // Novis: `None` for a row of no bytes, which upstream divides by.
+            let num_rows = data.len().checked_div(total_row_len)?;
 
             if !matches!(params.bits_per_component, 1 | 2 | 4 | 8 | 16) {
                 warn!("invalid bits per component {}", params.bits_per_component);
@@ -806,11 +809,14 @@ fn apply_predictor(data: Vec<u8>, params: &PredictorParams) -> Option<Vec<u8>> {
                 return None;
             }
 
+            // Novis: data shorter than one row has no row. Upstream first makes a row of the
+            // length the file states.
+            if num_rows == 0 {
+                return Some(Vec::new());
+            }
+
             let (bit_size, chunk_len) = if is_png_predictor {
-                (
-                    8,
-                    (params.colors * params.bits_per_component).div_ceil(8) as usize,
-                )
+                (8, params.bits_per_pixel().div_ceil(8))
             } else {
                 (params.bits_per_component, params.colors as usize)
             };

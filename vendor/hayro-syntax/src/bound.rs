@@ -11,6 +11,9 @@
 //! decodes that follow one shared allowance of `ceiling` bytes. Each decode takes its input, its
 //! output and [`STREAM`] bytes from it, and none starts once it is used up.
 //!
+//! A table a font states as ranges, such as the widths of its characters, grows the same way from a
+//! few bytes. [`expanded`] takes its entries from the same allowance.
+//!
 //! A result the document keeps, such as a decoded object stream, is made once and read often. It is
 //! made in [`apart`], outside a page's allowance, and what stopped it is kept beside it and
 //! recorded again with [`replay`] at each read. So a second read of a page ends like the first.
@@ -100,6 +103,12 @@ pub(crate) fn start(input: usize) -> bool {
 /// then failed. `false` where that is more than is left.
 pub(crate) fn produced(output: usize) -> bool {
     take_left(output as u64)
+}
+
+/// Takes the `bytes` of a table written out from ranges in the file from the page's allowance.
+/// `false` where that is more than is left.
+pub fn expanded(bytes: u64) -> bool {
+    take_left(bytes)
 }
 
 fn take_left(bytes: u64) -> bool {

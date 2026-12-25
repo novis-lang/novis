@@ -1558,3 +1558,6 @@ parking_lot_core = { path = "vendor/parking_lot_core" }
 # The published 0.7.2 with the patches `extensions/pdf/Cargo.toml` names, for `nvs-pdf`, which the
 # fuzz checks build for the host. The 0.9 row above is another version and stays upstream's.
 hayro-syntax = { path = "vendor/hayro-syntax" }
+# The published 0.7.0 with the patch `extensions/pdf/Cargo.toml` names, for `nvs-pdf` too. The 0.9
+# that `hayro` 0.9 takes stays upstream's.
+hayro-interpret = { path = "vendor/hayro-interpret" }

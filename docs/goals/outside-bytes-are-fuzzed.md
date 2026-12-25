@@ -255,13 +255,15 @@ The macOS nightly 51558259401 (`a stopped compile: 39844 bytes`) is red until b2
   to one call, because three do not fit its two hours. Searches never run side by side, because each takes eight jobs. The
   command searches a copy in WSL, so once it prints `Compiling`, the tree can be edited. Move a target from owed to done here
   when its search ends. They end stages 5 and 7.
-  - Done: `postgres`, `ldap`, `mysql`, `spreadsheet`.
-  - Owed: `pdf_read`, `checked_texts`, `certificate`, `tds`, `redis`,
+  - Done: `postgres`, `ldap`, `mysql`, `spreadsheet`, `pdf_read`, `checked_texts`.
+  - Owed: `certificate`, `tds`, `redis`,
     `reply_body`, `event_stream`, `mail_replies`, `imap`, `socket_handshake`, `conditional`, `form_fields`, `hyper_head`,
     `proxy_headers`, `jwt`, `jwe`, `browser_keys`, `zip_read`, `csv`, `html`, `texts`.
 
 ### Backlog
 
+- The image component reads a font's width ranges through `hayro-interpret` 0.9, which has no limit on them either. The
+  patch of `vendor/hayro-interpret` is for 0.7. Not run. The sandbox's limits end it.
 - The image component draws a PDF page through `hayro` 0.9, which is not patched. Its page tree walk follows each reference
   once, so it does not double. Whether its forms double like those of `pdf_read` was not run. The sandbox's limits end it.
 - The target `spreadsheet` never calls `Reader::evaluate`, so no search reaches the formula parser

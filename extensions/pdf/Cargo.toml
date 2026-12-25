@@ -67,3 +67,9 @@ html5ever = { path = "../../vendor/html5ever" }
 # 0.7.2, so every crate that names 0.7 resolves to this copy, and upgrading means
 # carrying the patch onto the new release. Each patched line says `Novis:`.
 hayro-syntax = { path = "../../vendor/hayro-syntax" }
+# The published hayro-interpret 0.7.0, which reads a page's text. Its patch bounds the width
+# tables of a font: a range ends at the largest CID, 65,535, and the entries come out of the
+# page's allowance in `hayro_syntax::bound`. Upstream writes an entry for each character a range
+# states, up to 2^32 of them from a few bytes. The fonts of its `embed-fonts` feature are not
+# copied, and nothing here turns that feature on.
+hayro-interpret = { path = "../../vendor/hayro-interpret" }

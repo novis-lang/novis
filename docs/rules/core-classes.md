@@ -6040,6 +6040,13 @@ of the file, since the writer decodes the placed page's content to copy it. The 
 bound in the render's options, as it does a reader's. Their message has the spreadsheet reader's
 shape. A stream's decode stops as its output grows, in the repository's patched
 `hayro-syntax` (`vendor/hayro-syntax`), and an image's pixels are bounded by its dimensions instead.
+`Reader::text` also gives the decodes of each page one shared allowance of `max_decompressed` bytes,
+and each decode takes 1 KiB from it besides its bytes. A page decodes a form again each time it draws
+it, so forms that each draw the next one twice would double the work at every level. The page's own
+content streams share a second allowance of the same size. The width tables of a page's fonts take
+their entries from the first one, in the patched `hayro-interpret` (`vendor/hayro-interpret`). A font
+states them as ranges, so a few bytes would otherwise make billions of entries, and a range ends at
+the largest character number the format has, 65,535.
 
 A handler that needs a 200 MB archive entry streams it with `Core\Zip::stream` or writes it with
 `extract`, under the streamed ceiling. `read` and `Core\Compress::decompress` refuse it until the

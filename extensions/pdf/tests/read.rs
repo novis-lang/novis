@@ -289,6 +289,120 @@ fn pdf_of(objects: &[String]) -> Vec<u8> {
     out
 }
 
+/// A one-page PDF whose page shows one text in each of `fonts` CID fonts, which all state the widths
+/// `widths`.
+fn wide_pdf(fonts: usize, widths: &str) -> Vec<u8> {
+    let content: String = (0..fonts)
+        .map(|at| format!("BT /F{at} 12 Tf 10 10 Td <0041> Tj ET "))
+        .collect();
+    let named: String = (0..fonts)
+        .map(|at| format!("/F{at} {} 0 R ", at + 7))
+        .collect();
+    let mut objects = vec![
+        "<< /Type /Catalog /Pages 2 0 R >>".to_owned(),
+        "<< /Type /Pages /Kids [3 0 R] /Count 1 >>".to_owned(),
+        format!(
+            "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] \
+             /Resources << /Font << {named}>> >> /Contents 4 0 R >>"
+        ),
+        format!(
+            "<< /Length {} >>\nstream\n{content}\nendstream",
+            content.len()
+        ),
+        format!(
+            "<< /Type /Font /Subtype /CIDFontType0 /BaseFont /ShopSans \
+             /CIDSystemInfo << /Registry (Adobe) /Ordering (Japan1) /Supplement 0 >> \
+             /FontDescriptor 6 0 R {widths} >>"
+        ),
+        "<< /Type /FontDescriptor /FontName /ShopSans /Flags 4 /FontBBox [0 0 1000 1000] \
+         /ItalicAngle 0 /Ascent 880 /Descent -120 /CapHeight 700 /StemV 80 >>"
+            .to_owned(),
+    ];
+    // Each has its own name, because the interpreter keeps fonts of the same bytes as one.
+    objects.extend((0..fonts).map(|at| {
+        format!(
+            "<< /Type /Font /Subtype /Type0 /BaseFont /ShopSans{at} /Encoding /UniJIS-UTF16-H \
+             /DescendantFonts [5 0 R] >>"
+        )
+    }));
+    pdf_of(&objects)
+}
+
+/// A range of widths past the largest CID ends there, and the widths of all fonts of a page come
+/// out of the page's allowance.
+#[test]
+fn a_fonts_width_ranges_end_at_the_page_allowance() {
+    let bound = Bound {
+        max_bytes: 4 << 20,
+        max_ratio: 1000,
+    };
+    let read = |data: Vec<u8>| {
+        let (file, _) = nvs_pdf::read::read(data, bound).unwrap();
+        nvs_pdf::read::text(&file, &[1], bound)
+    };
+    for widths in ["/W [0 2147483647 500]", "/W2 [0 2147483647 -500 250 800]"] {
+        assert_eq!(read(wide_pdf(1, widths)).unwrap(), ["A"], "{widths}");
+        match read(wide_pdf(40, widths)) {
+            Err(Error::Parse(message)) => {
+                assert!(message.contains("One page of the PDF"), "{message}");
+            }
+            other => panic!("40 fonts with {widths} gave {other:?}"),
+        }
+    }
+}
+
+/// A predictor whose row has no bytes, or more than memory has, fails the stream and not the read.
+#[test]
+fn a_predictor_with_an_impossible_row_ends_no_read() {
+    let plain = b"BT /F 12 Tf 10 10 Td (Shop) Tj ET";
+    // One stored deflate block in a zlib stream, in hexadecimal.
+    let (mut a, mut b) = (1u32, 0u32);
+    for &byte in plain {
+        a = (a + u32::from(byte)) % 65_521;
+        b = (b + a) % 65_521;
+    }
+    let len = u16::try_from(plain.len()).unwrap();
+    let mut packed = vec![0x78, 0x01, 0x01];
+    packed.extend(len.to_le_bytes());
+    packed.extend((!len).to_le_bytes());
+    packed.extend(plain);
+    packed.extend((b << 16 | a).to_be_bytes());
+    let hex: String = packed.iter().map(|byte| format!("{byte:02x}")).collect();
+    let read = |params: &str| {
+        text(
+            pdf_of(&[
+                "<< /Type /Catalog /Pages 2 0 R >>".to_owned(),
+                "<< /Type /Pages /Kids [3 0 R] /Count 1 >>".to_owned(),
+                "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 4 0 R \
+                 /Resources << /Font << /F << /Type /Font /Subtype /Type1 \
+                 /BaseFont /Helvetica >> >> >> >>"
+                    .to_owned(),
+                format!(
+                    "<< /Length {} /Filter [/ASCIIHexDecode /FlateDecode] \
+                     /DecodeParms [null << {params} >>] >>\nstream\n{hex}>\nendstream",
+                    hex.len() + 1
+                ),
+            ]),
+            &[1],
+        )
+        .unwrap()
+    };
+    assert_eq!(read(""), ["Shop"]);
+    // A row of 32 bytes. Its 256 bits do not fit a `u8`, where they were a row of none.
+    assert_eq!(
+        read("/Predictor 2 /Colors 32 /BitsPerComponent 8"),
+        ["Shop"]
+    );
+    for params in [
+        "/Predictor 2 /Colors 0",
+        "/Predictor 2 /Columns 0",
+        "/Predictor 12 /Colors 0",
+        "/Predictor 12 /Colors 255 /BitsPerComponent 16 /Columns 2147483647",
+    ] {
+        assert_eq!(read(params), [""], "{params}");
+    }
+}
+
 /// Nodes of the page tree and of the `EmbeddedFiles` tree that each list the next node twice are
 /// walked once each. Walked at every mention, 10 levels give 1,024 pages and 1,024 files.
 #[test]
