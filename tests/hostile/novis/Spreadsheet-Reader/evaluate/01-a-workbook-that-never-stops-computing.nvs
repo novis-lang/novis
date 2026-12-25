@@ -1,6 +1,6 @@
 <?nvs
-// Attack: an upload has formulas that read each other in a circle, and a very long chain of formulas.
-// `evaluate` should list each circle, compute the chain, and finish.
+// Attack: an upload has formulas that read each other in a circle, a very long chain of formulas, and
+// a text that doubles in each cell. `evaluate` should list each circle, compute the rest, and finish.
 use Novis\Spreadsheet\Formula;
 use Novis\Spreadsheet\Reader;
 use Novis\Spreadsheet\Workbook;
@@ -50,3 +50,14 @@ Attack::attempt(3, $book->finish()->bytes ?? Core\Bytes::fill(0, 0));
 $book = Workbook::createInMemory();
 $book->addSheet('Deep')->addRow(['a' => Formula::of('=' . Core\Str::repeat('(', 1000) . '1' . Core\Str::repeat(')', 1000))]);
 Attack::attempt(4, $book->finish()->bytes ?? Core\Bytes::fill(0, 0));
+
+// 5. A chain of 40 cells: each one joins the text above it with itself. A text that is too long gives `#VALUE!`.
+$book = Workbook::createInMemory();
+$sheet = $book->addSheet('Double');
+$sheet->addRow(['a' => 'x']);
+$row = 3;
+while ($row <= 42) {
+    $sheet->addRow(['a' => Formula::of('=A' . ($row - 1) . '&A' . ($row - 1))]);
+    $row = $row + 1;
+}
+Attack::attempt(5, $book->finish()->bytes ?? Core\Bytes::fill(0, 0));

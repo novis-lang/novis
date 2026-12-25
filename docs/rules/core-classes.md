@@ -9086,7 +9086,9 @@ no formulas and returns `[]`.
   resolve, and a sheet-qualified name reads only that sheet's names.
 - **Bounds.** Parentheses and calls more than 64 deep, a tree more than 512 nodes deep, or more
   than 4,096 operators and calls in one formula are `token`. A name chain more than 64 deep is
-  `circular`. `ROW`, `COLUMN`, `ROWS` and `COLUMNS` read no cells, so `=ROWS(A1:A9)` in `A1` is not
+  `circular`, and one whose trees together are more than 512 nodes deep is `token`. A name a formula
+  reads twice is computed once for it. A text of more than 32,767 UTF-16 units is `#VALUE!`, also from
+  `&`, so a chain of cells that each double a text stops there. `ROW`, `COLUMN`, `ROWS` and `COLUMNS` read no cells, so `=ROWS(A1:A9)` in `A1` is not
   circular. `IF`, `IFERROR`, `IFNA`, `IFS` and `SWITCH` evaluate only what they take, so a function
   outside the set in a branch not taken is not listed. `SUBTOTAL` with a code from 1 to 11 over a
   range with a hidden row is listed, because the file does not say whether a filter hid it.

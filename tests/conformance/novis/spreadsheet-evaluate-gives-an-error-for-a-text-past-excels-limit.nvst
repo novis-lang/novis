@@ -1,0 +1,39 @@
+--TEST--
+`Reader::evaluate` gives `#VALUE!` for a text of more than 32,767 characters, from `&` and from `SUBSTITUTE`, so formulas that each double a text end: rule:core-classes/spreadsheet-evaluation-and-roster
+--FILE--
+<?nvs
+// covers: Novis\Spreadsheet\Reader::evaluate
+use Novis\Spreadsheet\Formula;
+use Novis\Spreadsheet\Reader;
+use Novis\Spreadsheet\Workbook;
+
+var $book = Workbook::createInMemory();
+var $sheet = $book->addSheet("Texts");
+$sheet->addRow([
+    "text" => Formula::of("=REPT(\"x\",32767)"),
+    "kept" => Formula::of("=LEN(A2&\"\")"),
+    "joined" => Formula::of("=IFERROR(A2&\"x\",\"too long\")"),
+    "replaced" => Formula::of("=IFERROR(SUBSTITUTE(A2,\"x\",A2),\"too long\")"),
+]);
+var $double = $book->addSheet("Double");
+$double->addRow(["a" => "x"]);
+int $line = 3;
+while ($line <= 42) {
+    $double->addRow(["a" => Formula::of("=A" . ($line - 1) . "&A" . ($line - 1))]);
+    $line = $line + 1;
+}
+$book->addSheet("Last")->addRow(["a" => Formula::of("=IFERROR(LEN(Double!A42),\"too long\")"), "b" => Formula::of("=LEN(Double!A16)")]);
+bytes $file = $book->finish()->bytes ?? Core\Bytes::fill(0, 0);
+
+var $reader = Reader::open($file);
+echo "missed: ", Core\Arr::count($reader->evaluate()), "\n";
+foreach ($reader->rows("Texts", { header: true }) as var $row) {
+    echo $row->values['kept'], ", ", $row->values['joined'], ", ", $row->values['replaced'], "\n";
+}
+foreach ($reader->rows("Last", { header: true }) as var $row) {
+    echo $row->values['a'], ", ", $row->values['b'], "\n";
+}
+--EXPECT--
+missed: 0
+32767, too long, too long
+too long, 16384

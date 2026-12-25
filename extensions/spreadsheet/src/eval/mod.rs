@@ -255,11 +255,13 @@ struct Formula {
     computed: bool,
 }
 
-/// A name ready to evaluate: the sheet it is local to, its name in lower case, and its tree.
+/// A name ready to evaluate: the sheet it is local to, its name in lower case, its tree, and how
+/// deep that tree is.
 struct Parsed {
     scope: Option<usize>,
     name: String,
     expr: Result<Expr, Unreadable>,
+    height: usize,
 }
 
 /// The deepest chain of names one formula may follow.
@@ -384,10 +386,14 @@ impl Book {
         let names: Vec<Parsed> = self
             .names
             .iter()
-            .map(|n| Parsed {
-                scope: n.sheet.as_ref().map(|s| self.find(s).unwrap_or(usize::MAX)),
-                name: n.name.to_lowercase(),
-                expr: parse::parse(&n.text),
+            .map(|n| {
+                let expr = parse::parse(&n.text);
+                Parsed {
+                    scope: n.sheet.as_ref().map(|s| self.find(s).unwrap_or(usize::MAX)),
+                    name: n.name.to_lowercase(),
+                    height: expr.as_ref().map_or(0, parse::height),
+                    expr,
+                }
             })
             .collect();
         let exprs: Vec<Option<Result<Expr, Unreadable>>> = self
@@ -429,7 +435,9 @@ impl Book {
                             sheet,
                             row,
                             col,
-                            depth: 0,
+                            open: Vec::new(),
+                            tall: 0,
+                            given: BTreeMap::new(),
                         }
                         .result(expr);
                         match result {
@@ -713,7 +721,14 @@ pub struct Ctx<'a> {
     pub sheet: usize,
     pub row: u32,
     pub col: u32,
-    depth: usize,
+    /// The names being computed, each one read by the one before it.
+    open: Vec<usize>,
+    /// The heights of the trees of `open`, added.
+    tall: usize,
+    /// What each name gave this formula. A name that is read twice is computed once, so names
+    /// that each read the next one twice cost their number and not a power of two. It costs one
+    /// value per name the formula reads, until the formula is computed.
+    given: BTreeMap<usize, Operand>,
 }
 
 impl<'a> Ctx<'a> {
@@ -902,15 +917,31 @@ impl<'a> Ctx<'a> {
                 text: name.to_owned(),
             });
         };
-        if self.depth >= NAME_DEPTH {
+        if let Some(given) = self.given.get(&at) {
+            return Ok(given.clone());
+        }
+        if self.open.contains(&at) || self.open.len() >= NAME_DEPTH {
             return Err(Miss {
                 kind: Kind::Circular,
                 text: name.to_owned(),
             });
         }
-        self.depth += 1;
+        // The trees of a chain are walked one inside another, so the chain has one tree's bound.
+        let height = names[at].height;
+        if self.tall + height > parse::HEIGHT {
+            return Err(Miss {
+                kind: Kind::Token,
+                text: name.to_owned(),
+            });
+        }
+        self.open.push(at);
+        self.tall += height;
         let result = self.eval(expr);
-        self.depth -= 1;
+        self.tall -= height;
+        self.open.pop();
+        if let Ok(given) = &result {
+            self.given.insert(at, given.clone());
+        }
         result
     }
 }
@@ -925,6 +956,9 @@ fn binary(op: parse::Binary, a: &Value, b: &Value) -> Value {
     };
     match op {
         B::Concat => match (a.text(), b.text()) {
+            (Ok(x), Ok(y)) if text::len16(&x) + text::len16(&y) > text::LIMIT => {
+                Value::Error(CellError::Value)
+            }
             (Ok(x), Ok(y)) => Value::Text(x + &y),
             (Err(e), _) | (_, Err(e)) => Value::Error(e),
         },

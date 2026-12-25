@@ -563,6 +563,13 @@
         "Core\\Time\\DateTime::parse"
       ],
       "text": "Text in quotes in a date pattern can now have letters such as `é`. The pattern `d 'février' yyyy` writes `1 février 2024`. Before, it wrote `1 fÃ©vrier 2024`, and `parse` did not accept the correct text."
+    },
+    {
+      "kind": "fixed",
+      "features": [
+        "Novis\\Spreadsheet\\Reader::evaluate"
+      ],
+      "text": "`evaluate` now gives `#VALUE!` when `&` makes a text of more than 32,767 characters, as Excel does. Before, a chain of formulas that each doubled a text used all the memory of the request."
     }
   ],
   "unseen": {

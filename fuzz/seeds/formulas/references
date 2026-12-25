@@ -1,0 +1,20 @@
+Name
+Price
+Count
+Total
+Pen
+2.5
+10
+=B2*C2
+Ink
+12
+3
+=[@Price]*[@Count]
+='Q1 sales'!A1+Sheet1!B2
+=SUM(B:B)
+=SUM(2:3)
+=SUM(Sales[Price])
+=Sales[[#Headers],[Count]]
+=SUM(Sales[[#All],[Price]:[Count]])
+=SUM($B$2:C3)
+=SUM(B2:C3:B2)

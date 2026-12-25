@@ -22,7 +22,7 @@ use crate::format::{self, Locale, Options, Section};
 use crate::read::CellError;
 
 /// Excel's longest text, in UTF-16 units.
-const LIMIT: usize = 32_767;
+pub(super) const LIMIT: usize = 32_767;
 
 /// The most cells `TEXTJOIN` walks one by one when it keeps the blanks.
 const WALK: u64 = 1_000_000;
@@ -77,7 +77,7 @@ fn units(t: &str) -> Vec<u16> {
     t.encode_utf16().collect()
 }
 
-fn len16(t: &str) -> usize {
+pub(super) fn len16(t: &str) -> usize {
     t.encode_utf16().count()
 }
 
@@ -579,7 +579,15 @@ pub(super) fn substitute(ctx: &mut Ctx<'_>, args: &[Expr]) -> Result<Operand, Mi
         return value(Value::Text(t));
     }
     let out = match instance {
-        None => t.replace(&old, &new),
+        None => {
+            // Counted before it is built, because the result may be the product of two texts.
+            let matches = t.matches(old.as_str()).count();
+            let kept = len16(&t) - matches * len16(&old);
+            if kept.saturating_add(matches.saturating_mul(len16(&new))) > LIMIT {
+                return error(CellError::Value);
+            }
+            t.replace(&old, &new)
+        }
         Some(n) => {
             let found = t.match_indices(old.as_str()).nth(n - 1).map(|(at, _)| at);
             match found {

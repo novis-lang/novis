@@ -1,0 +1,19 @@
+@rate='Q1 sales'!$A$1
+@twice=rate*2
+@own=own+1
+Name
+Price
+Count
+Total
+Pen
+2.5
+10
+=B2*C2
+Ink
+12
+3
+=[@Price]*[@Count]
+=twice+1
+=rate%
+=own
+=missing

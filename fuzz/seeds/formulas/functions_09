@@ -1,0 +1,36 @@
+Name
+Price
+Count
+Total
+Pen
+2.5
+10
+=B2*C2
+Ink
+12
+3
+=[@Price]*[@Count]
+=CODE("A")
+=CODE("")
+=CLEAN("a"&CHAR(9)&"b"&CHAR(10))
+=CONCAT(A1:B2,"!")
+=CONCAT("x",1.5,TRUE)
+=CONCATENATE("a","b",1)
+=CONCATENATE("a",#N/A)
+=EXACT("abc","abc")
+=EXACT("a","A")
+=FIND("b","abcb",3)
+=FIND("B","abc")
+=FIND("","abc",2)
+=FIND("a","abc",0)
+=LEFT("abc",2)
+=LEFT("abc")
+=LEFT("abc",9)
+=LEFT("abc",-1)
+=LEN("abc")
+=LEN(123.5)
+=LOWER("AbC D")
+=MID("abcdef",2,3)
+=MID("abc",5,2)
+=MID("abc",0,2)
+=PROPER("2nd hello-world")

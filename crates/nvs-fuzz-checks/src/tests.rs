@@ -7,7 +7,7 @@ type Target = (&'static str, &'static str, fn(&[u8]));
 /// Each target with a check, the directory under `fuzz/seeds/` its inputs are
 /// in, and the check. `ast` reads `parse`'s seeds, since both take one source
 /// text, and `json_reader` reads `json`'s, since both take one JSON text.
-const TARGETS: [Target; 51] = [
+const TARGETS: [Target; 52] = [
     ("ast", "parse", crate::ast),
     ("browser_keys", "browser_keys", crate::browser_keys),
     ("certificate", "certificate", crate::certificate),
@@ -18,6 +18,7 @@ const TARGETS: [Target; 51] = [
     ("decompress", "decompress", crate::decompress),
     ("event_stream", "event_stream", crate::event_stream),
     ("form_fields", "form_fields", crate::form_fields),
+    ("formulas", "formulas", crate::formulas),
     ("ftp_listing", "ftp_listing", crate::ftp_listing),
     ("ftp_reply", "ftp_reply", crate::ftp_reply),
     ("html", "html", crate::html),
@@ -297,6 +298,30 @@ fn each_workbook_seed_reaches_its_reader() {
             assert!(any(&tables), "{name}'s tables");
         }
     }
+}
+
+/// Each seed of the `formulas` target computes most of its formulas, except the ones named after
+/// a limit. A check over text the parser refuses proves nothing.
+#[test]
+fn each_formula_seed_reaches_the_evaluator() {
+    let mut checked = 0;
+    for path in seeds("formulas") {
+        let name = path.file_name().unwrap().to_str().unwrap();
+        if !name.starts_with("functions") {
+            continue;
+        }
+        let text = std::fs::read_to_string(&path).unwrap();
+        let (mut book, cells) = crate::formulas::book(&text);
+        let missed = book.evaluate().len();
+        assert!(
+            missed * 2 < cells.len(),
+            "{name} computes {} of its {} formulas",
+            cells.len() - missed,
+            cells.len()
+        );
+        checked += 1;
+    }
+    assert!(checked > 0, "no seed of functions was found");
 }
 
 /// Each named seed of the `pdf_read` target gives its pages, its files and the text of its first

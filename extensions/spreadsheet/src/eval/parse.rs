@@ -191,7 +191,7 @@ pub fn parse(text: &str) -> Parsed {
 }
 
 /// How deep `expr` is, walked with a stack of its own.
-fn height(expr: &Expr) -> usize {
+pub(super) fn height(expr: &Expr) -> usize {
     let mut most = 0;
     let mut stack = vec![(expr, 1)];
     while let Some((node, depth)) = stack.pop() {
@@ -422,7 +422,9 @@ impl Parser<'_> {
 
     fn intersection(&mut self) -> Parsed {
         let start = self.at;
-        let mut expr = self.range()?;
+        let expr = self.range()?;
+        // The text is copied once, at the end, so a long run of references costs its length.
+        let mut listed = false;
         loop {
             let save = self.at;
             let spaced = self.spaces();
@@ -430,12 +432,16 @@ impl Parser<'_> {
             let begins = next.is_some_and(|b| {
                 matches!(b, b'$' | b'\'' | b'(' | b'[') || b.is_ascii_alphabetic() || b == b'_'
             });
-            if !(spaced && begins && refers(&expr)) {
+            if !(spaced && begins && (listed || refers(&expr))) {
                 self.at = save;
-                return Ok(expr);
+                return Ok(if listed {
+                    Expr::Listed(self.text[start..save].trim().to_owned())
+                } else {
+                    expr
+                });
             }
             self.range()?;
-            expr = Expr::Listed(self.text[start..self.at].trim().to_owned());
+            listed = true;
         }
     }
 

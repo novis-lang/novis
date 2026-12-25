@@ -436,6 +436,98 @@ fn a_circular_reference_is_listed_and_not_computed() {
     assert_eq!(get(&book, "C1"), n(10.0));
 }
 
+/// Each cell reads the one above it twice, so without a limit the last text has 2^40 characters.
+#[test]
+fn a_text_that_doubles_in_each_cell_stops_at_excels_longest_text() {
+    let mut book = Book::new();
+    put(&mut book, "Sheet1", "A1", text("x"));
+    for row in 2..=41 {
+        let formula = format!("=A{0}&A{0}", row - 1);
+        put_formula(&mut book, "Sheet1", &format!("A{row}"), &formula, n(0.0));
+    }
+    assert_eq!(book.evaluate(), []);
+    assert_eq!(get(&book, "A15"), text(&"x".repeat(1 << 14)));
+    assert_eq!(get(&book, "A16"), Value::Error(CellError::Value));
+    assert_eq!(get(&book, "A41"), Value::Error(CellError::Value));
+}
+
+/// The result would have 32,767 times 32,767 characters. A result at the limit is kept.
+#[test]
+fn a_substitution_past_excels_longest_text_is_an_error() {
+    let mut book = book(
+        &["Sheet1"],
+        &[
+            (
+                "Sheet1",
+                "A1",
+                "=SUBSTITUTE(REPT(\"a\",32767),\"a\",REPT(\"b\",32767))",
+            ),
+            (
+                "Sheet1",
+                "A2",
+                "=LEN(SUBSTITUTE(REPT(\"ab\",10922),\"b\",\"cc\"))",
+            ),
+        ],
+    );
+    assert_eq!(book.evaluate(), []);
+    assert_eq!(get(&book, "A1"), Value::Error(CellError::Value));
+    assert_eq!(get(&book, "A2"), n(32_766.0));
+}
+
+/// Each name reads the next one twice. Computed at each read, the first one takes 2^50 steps.
+#[test]
+fn a_name_that_is_read_twice_is_computed_once() {
+    let mut book = book(&["Sheet1"], &[("Sheet1", "A1", "=n_0")]);
+    for at in 0..50 {
+        book.define(Name {
+            name: format!("n_{at}"),
+            sheet: None,
+            text: format!("n_{0}+n_{0}", at + 1),
+        });
+    }
+    book.define(Name {
+        name: "n_50".into(),
+        sheet: None,
+        text: "1".into(),
+    });
+    assert_eq!(book.evaluate(), []);
+    assert_eq!(get(&book, "A1"), n((1u64 << 50) as f64));
+}
+
+/// The evaluator walks the trees of a chain of names one inside another, so together they have
+/// the bound of one tree. A name that reads itself is circular.
+#[test]
+fn a_chain_of_names_with_deep_trees_is_listed() {
+    let mut book = book(
+        &["Sheet1"],
+        &[("Sheet1", "A1", "=deep0"), ("Sheet1", "A2", "=own")],
+    );
+    for at in 0..4 {
+        book.define(Name {
+            name: format!("deep{at}"),
+            sheet: None,
+            text: format!("deep{}{}", at + 1, "+1".repeat(200)),
+        });
+    }
+    book.define(Name {
+        name: "deep4".into(),
+        sheet: None,
+        text: "1".into(),
+    });
+    book.define(Name {
+        name: "own".into(),
+        sheet: None,
+        text: "own+1".into(),
+    });
+    assert_eq!(
+        book.evaluate(),
+        [
+            missed("Sheet1!A1", Kind::Token, "deep2"),
+            missed("Sheet1!A2", Kind::Circular, "own"),
+        ]
+    );
+}
+
 #[test]
 fn an_external_reference_is_listed_and_never_followed() {
     let mut book = book(&["Shop"], &[]);

@@ -1,0 +1,20 @@
+Name
+Price
+Count
+Total
+Pen
+2.5
+10
+=B2*C2
+Ink
+12
+3
+=[@Price]*[@Count]
+=[1]Shop!A1
+='[Book.xlsx]Shop'!A1
+=Jan:Mar!A1
+=SUM((A1,B2))
+=A1:B2 B2:C3
+={1,2;3,4}
+=A1:C1
+=INDIRECT("A1")

@@ -118,6 +118,7 @@ have a target because the spreadsheet reader is ours, and the PDF reader reads t
 | an SQL Server's reply | `crates/nvs-db/src/tds/framing.rs` | `tds` |
 | an xlsx, xlsm, xlsb or ods file | `extensions/spreadsheet/src/read/mod.rs` | `spreadsheet` |
 | an xls file | `extensions/spreadsheet/src/read/xls.rs` | `spreadsheet` |
+| the formulas of a workbook | `extensions/spreadsheet/src/eval/parse.rs` | `formulas` |
 | an existing PDF | `extensions/pdf/src/read.rs` | `pdf_read` |
 
 **The `nvs` binary's own parsers take changed bytes in `cargo test`.** `nvs-cli` has no library, so no

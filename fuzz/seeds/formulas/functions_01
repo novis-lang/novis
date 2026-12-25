@@ -1,0 +1,36 @@
+Name
+Price
+Count
+Total
+Pen
+2.5
+10
+=B2*C2
+Ink
+12
+3
+=[@Price]*[@Count]
+=SUM(A1:B2, 'Q1 sales'!$C$3)
+=IF(A1,,2)
+=SUM((A1,B1))
+=SUM(A1:B2 B1:C3)
+=SUM(1
+=SUM(Data!B1:B3)
+=SUM(Data!B:B)+Data!B3
+=IF(Data!B3>11,"big","small")
+=IF(FALSE,1)
+=ROW()*100+COLUMN()
+=ROW(Data!C7)+COLUMN(Data!C7)+ROWS(A1:A5)+COLUMNS(A:C)
+=ROWS(A7:A9)
+=SUM(Sales[Total])
+=ROWS(Sales[#Data])+ROWS(Sales[#All])
+=SUM(Sales[[#Data],[Qty]:[Price]])
+=SUM(E:E)
+=SUBSTITUTE(REPT("a",32767),"a",REPT("b",32767))
+=LEN(SUBSTITUTE(REPT("ab",10922),"b","cc"))
+=SUM(Jan:Mar!B2)
+=NPV(0.1,C:D)
+=IF(TRUE,1,NOPE())
+=IF(1)
+=TODAY()
+=NOW()
