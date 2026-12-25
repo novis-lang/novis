@@ -558,6 +558,7 @@ impl Parser<'_> {
         Err(Unreadable)
     }
 
+    /// A number. One past the largest `f64` is not read, as Excel takes no such formula.
     fn number(&mut self) -> Parsed {
         let start = self.at;
         let digits = |p: &mut Self| {
@@ -583,8 +584,10 @@ impl Parser<'_> {
         }
         self.text[start..self.at]
             .parse::<f64>()
+            .ok()
+            .filter(|n| n.is_finite())
             .map(Expr::Number)
-            .map_err(|_| Unreadable)
+            .ok_or(Unreadable)
     }
 
     /// Whether the `[` here begins another workbook's reference: `[1]Shop!A1` or `[Book.xlsx]Shop!A1`.

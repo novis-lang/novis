@@ -1,6 +1,6 @@
 use nvs_spreadsheet::Error;
 use nvs_spreadsheet::read::zip::Bound;
-use nvs_spreadsheet::read::{ReadOptions, ReadRow, Reader, SheetKind, Source};
+use nvs_spreadsheet::read::{Read, ReadOptions, ReadRow, Reader, SheetKind, Source};
 
 /// The decompression bound each input is read under. It is far below the shipped one, so a small
 /// input can reach each part of it.
@@ -45,6 +45,7 @@ impl Source for File<'_> {
 ///   comes again keeps a program's loop running.
 /// - No cell is outside the grid. A program that makes one array slot per column would take as much
 ///   memory as the file says.
+/// - Every number is finite. A NaN is neither above nor below any limit a program compares it with.
 /// - Rows read in batches of any size are the rows of one large batch, with every option. Otherwise
 ///   a check that reads a sheet and an import that reads it again could see different cells.
 ///
@@ -137,15 +138,20 @@ fn assert_batches(reader: &mut Reader, file: &File<'_>, options: &ReadOptions) {
                     row.number,
                     cell.column
                 );
+                if let Some(Read::Number(number)) = &cell.value {
+                    assert!(
+                        number.is_finite(),
+                        "row {} has a cell of {number}",
+                        row.number
+                    );
+                }
             }
         }
     }
     for max in [1, 5] {
         let parts = rows(reader, file, options, max);
-        // Text and not `==`, because a cell may be a NaN.
         assert_eq!(
-            format!("{parts:?}"),
-            format!("{whole:?}"),
+            parts, whole,
             "batches of {max} give other rows than one batch"
         );
     }

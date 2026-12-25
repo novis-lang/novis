@@ -653,6 +653,19 @@ fn every_function_of_the_set_has_a_case() {
 }
 
 #[test]
+fn a_number_past_the_largest_float_is_listed_and_never_infinite() {
+    let mut book = book(
+        &["Sheet1"],
+        &[("Sheet1", "A1", "=1E+400"), ("Sheet1", "A2", "=1E+308")],
+    );
+    assert_eq!(
+        book.evaluate(),
+        [missed("Sheet1!A1", Kind::Token, "=1E+400")]
+    );
+    assert_eq!(get(&book, "A2"), n(1e308));
+}
+
+#[test]
 fn a_volatile_or_dynamic_function_is_listed() {
     let mut book = Book::new();
     book.sheet("Sheet1");

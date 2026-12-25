@@ -1377,7 +1377,13 @@ impl Reader {
                     None | Some("") => return Ok(None),
                     Some(raw) => raw,
                 };
-                let number: f64 = raw.parse().map_err(|_| not_a(raw, "a number"))?;
+                // `parse` also reads `inf`, `NaN` and a number past the largest `f64`. A program that
+                // compares one with a limit gets a wrong answer, so none of them is a number here.
+                let number = raw
+                    .parse()
+                    .ok()
+                    .filter(|number: &f64| number.is_finite())
+                    .ok_or_else(|| not_a(raw, "a number"))?;
                 let kind = self
                     .styles
                     .get(cell.style as usize)
