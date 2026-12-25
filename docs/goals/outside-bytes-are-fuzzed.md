@@ -252,8 +252,9 @@ The macOS nightly 51558259401 (`a stopped compile: 39844 bytes`) is red until b2
 - [ ] `fuzz/Cargo.toml:48`: the first searches: `bun nv fuzz <a> <b> --seconds 1800` in the background. Give two targets
   to one call, because three do not fit its two hours. Searches never run side by side. The command searches a copy in WSL,
   so once it prints `Compiling`, the tree can be edited. Move a target from owed to done here when its search ends.
-  - Done, nothing saved: `certificate`, `tds`, `redis`, `reply_body`, `event_stream`, `mail_replies`, `imap`.
-  - Owed: `socket_handshake`, `conditional`, `form_fields`, `hyper_head`, `proxy_headers`, `jwt`, `jwe`,
+  - Done, nothing saved: `certificate`, `tds`, `redis`, `reply_body`, `event_stream`, `mail_replies`, `imap`,
+    `socket_handshake`, `conditional`, `form_fields`, `hyper_head`.
+  - Owed: `proxy_headers`, `jwt`, `jwe`,
     `browser_keys`, `zip_read`, `csv`, `html`, `texts`.
 - [ ] `fuzz/Cargo.toml:34`: the second searches, in the same way. They end stages 5 and 7.
   - Done: none.
