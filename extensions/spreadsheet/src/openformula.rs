@@ -53,7 +53,10 @@ const ERRORS: &[&str] = &[
 fn error_at(text: &str) -> Option<&'static str> {
     ERRORS
         .iter()
-        .find(|error| text.len() >= error.len() && text[..error.len()].eq_ignore_ascii_case(error))
+        .find(|error| {
+            text.get(..error.len())
+                .is_some_and(|start| start.eq_ignore_ascii_case(error))
+        })
         .copied()
 }
 

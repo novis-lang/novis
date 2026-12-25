@@ -259,6 +259,11 @@ fn openformula_and_a1_text_translate_both_ways() {
         openformula::to_a1("of:=[Sheet 1.A1]").as_deref(),
         Some("'Sheet 1'!A1")
     );
+    // An error value's length may end inside a character of the text after a `#`.
+    assert_eq!(
+        openformula::to_a1("of:=#N/\u{e9}").as_deref(),
+        Some("#N/\u{e9}")
+    );
     // Text with no end cannot be read.
     assert_eq!(openformula::to_a1("of:=[.A1"), None);
     assert_eq!(openformula::to_a1("of:=\"open"), None);

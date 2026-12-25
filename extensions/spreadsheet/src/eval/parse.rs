@@ -528,7 +528,10 @@ impl Parser<'_> {
         ];
         let rest = &self.text[self.at..];
         for text in TEXTS {
-            if rest.len() >= text.len() && rest[..text.len()].eq_ignore_ascii_case(text) {
+            if rest
+                .get(..text.len())
+                .is_some_and(|start| start.eq_ignore_ascii_case(text))
+            {
                 self.at += text.len();
                 return CellError::of(text).map(Expr::Error).ok_or(Unreadable);
             }

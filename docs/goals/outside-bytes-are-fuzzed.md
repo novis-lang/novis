@@ -255,8 +255,8 @@ The macOS nightly 51558259401 (`a stopped compile: 39844 bytes`) is red until b2
   to one call, because three do not fit its two hours. Searches never run side by side, because each takes eight jobs. The
   command searches a copy in WSL, so once it prints `Compiling`, the tree can be edited. Move a target from owed to done here
   when its search ends. They end stages 5 and 7.
-  - Done: `postgres`, `ldap`.
-  - Owed: `mysql`, `spreadsheet`, `pdf_read`, `checked_texts`, `certificate`, `tds`, `redis`,
+  - Done: `postgres`, `ldap`, `mysql`, `spreadsheet`.
+  - Owed: `pdf_read`, `checked_texts`, `certificate`, `tds`, `redis`,
     `reply_body`, `event_stream`, `mail_replies`, `imap`, `socket_handshake`, `conditional`, `form_fields`, `hyper_head`,
     `proxy_headers`, `jwt`, `jwe`, `browser_keys`, `zip_read`, `csv`, `html`, `texts`.
 
@@ -264,6 +264,9 @@ The macOS nightly 51558259401 (`a stopped compile: 39844 bytes`) is red until b2
 
 - The image component draws a PDF page through `hayro` 0.9, which is not patched. Its page tree walk follows each reference
   once, so it does not double. Whether its forms double like those of `pdf_read` was not run. The sandbox's limits end it.
+- The target `spreadsheet` never calls `Reader::evaluate`, so no search reaches the formula parser
+  (`extensions/spreadsheet/src/eval/parse.rs`). A formula with `#N/é` panicked there until the second search of `spreadsheet`
+  found the same slice in `openformula.rs`.
 - No seed of `spreadsheet` is an xls file with macros. The VBA reader behind it is the one the xlsm seed reaches
   (`extensions/spreadsheet/src/read/mod.rs:860`).
 - `attempt_errors` (`crates/nvs-stdlib/src/queue.rs:1352`) reads and writes a job's whole list of errors at each failure, so

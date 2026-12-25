@@ -188,7 +188,16 @@ fn formula_text_parses_into_references_operators_and_calls() {
         Expr::Call("SUM".into(), vec![Expr::Listed("A1:B2 B1:C3".into())])
     );
     assert_eq!(p("={1,2;3,4}"), Expr::Listed("{1,2;3,4}".into()));
-    for bad in ["=1+", "=SUM(1", "=\"open", "=Sales[#Nothing]", "=)", "=$"] {
+    for bad in [
+        "=1+",
+        "=SUM(1",
+        "=\"open",
+        "=Sales[#Nothing]",
+        "=)",
+        "=$",
+        // The length of `#N/A` ends inside the last character.
+        "=#N/\u{e9}",
+    ] {
         assert!(parse::parse(bad).is_err(), "{bad}");
     }
     let deep = format!("={}1{}", "(".repeat(1_000), ")".repeat(1_000));

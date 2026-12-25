@@ -674,7 +674,9 @@ impl Decoder<'_> {
         Some(())
     }
 
-    /// An array constant: its token's unused bytes, and its values in the extra data.
+    /// An array constant: its token's unused bytes, and its values in the extra data. One with no
+    /// row or no column is not valid. Each value takes at least one byte of the extra data, so the
+    /// work follows the file's length and not the size the file states.
     fn array(&mut self) -> Option<()> {
         let (rows, columns) = match self.biff {
             Biff::Eight => {
@@ -690,6 +692,9 @@ impl Decoder<'_> {
                 (rows, columns)
             }
         };
+        if rows == 0 || columns == 0 {
+            return None;
+        }
         let start = self.out.text.len();
         self.out.text.push('{');
         for row in 0..rows {
@@ -1033,6 +1038,22 @@ mod tests {
         assert_eq!(text.len(), 1 + 3 * 5_000);
         assert!(text.starts_with("(-(-("));
         assert!(text.ends_with(&format!("(-1{}", ")".repeat(5_000))));
+    }
+
+    #[test]
+    fn an_array_with_no_row_or_no_column_has_no_text() {
+        let mut tokens = vec![0x60];
+        tokens.extend([0; 14]);
+        let decoded = |rows: u32, columns: u32| {
+            let mut extra = rows.to_le_bytes().to_vec();
+            extra.extend(columns.to_le_bytes());
+            extra.extend([0x02, 1]);
+            decode(Biff::Twelve, &tokens, &extra, own(), &book())
+        };
+        assert_eq!(decoded(1, 1).as_deref(), Some("{TRUE}"));
+        // Without the check, each row the file states adds a `;`, 4 GiB of them here.
+        assert_eq!(decoded(u32::MAX, 0), None);
+        assert_eq!(decoded(0, u32::MAX), None);
     }
 
     #[test]

@@ -243,8 +243,9 @@ fn each_workbook_seed_reaches_its_reader() {
         let name = path.file_name().unwrap().to_str().unwrap();
         // Two workbooks of the extras alone. No sheet of theirs has a cell.
         let no_rows = ["xlsb_external_link", "xlsb_links_notes_names_images_tables"];
-        // Three damaged workbooks a search found. A read of their sheets gives an error.
+        // Four damaged workbooks a search found. A read of their sheets gives an error.
         let damaged = [
+            "xlsb_array_without_columns",
             "xlsb_column_past_the_grid",
             "xlsb_largest_column",
             "xlsb_part_cut_short",
