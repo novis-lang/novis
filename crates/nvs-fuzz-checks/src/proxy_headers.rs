@@ -159,8 +159,10 @@ fn trace(text: &str) {
     assert_ne!(context.span_id(), [0; 8], "zero means that no id is there");
     assert!(!context.unrecorded().sampled());
     if context.continued() {
-        assert_eq!(text.len(), TRACEPARENT_LEN, "a value of another length");
-        assert_eq!(text.get(3..35), Some(context.trace_id_hex().as_str()));
+        // Whitespace around a header's value is no part of the value.
+        let value = text.trim();
+        assert_eq!(value.len(), TRACEPARENT_LEN, "a value of another length");
+        assert_eq!(value.get(3..35), Some(context.trace_id_hex().as_str()));
         assert_ne!(
             context.request_id(),
             context.trace_id(),
