@@ -227,13 +227,15 @@ once they all end.
 
 ### State
 
-Stages 1 to 4 and 6 are done. Stage 5 owes the searches named below. The first searches of `postgres`, `ldap`, `mysql`,
-`spreadsheet`, `pdf_read` and `checked_texts` are done, and every cause they found is fixed. `certificate`, `tds`, `redis`,
-`reply_body`, `event_stream`, `mail_replies` and `imap` were searched for 30 minutes each after that, and no input was saved.
-That is read from the times of their corpus and the empty artifact folders, because the session that ran them ended early.
-`event_stream` was searched at about 16 inputs per second and job, before ab5fc8fc47 made its check faster. The 1,290 saved
-inputs of `certificate` and the 5 of `pdf_read` pass. The 1,198 of `spreadsheet` were not run again. They are in WSL under
-`/var/tmp/nvs-fuzz-artifacts/<target>/`.
+Stages 1 to 4 and 6 are done. The first search of every target has ended, and every cause it found is fixed. Stages 5 and 7
+owe the second searches named below. `event_stream` was first searched at about 16 inputs per second and job, before
+ab5fc8fc47 made its check faster. The 1,290 saved inputs of `certificate`, the 5 of `pdf_read` and the 51 of `zip_read`
+pass. The 1,198 of `spreadsheet` were not run again. They are in WSL under `/var/tmp/nvs-fuzz-artifacts/<target>/`.
+
+The 51 of `zip_read` had one cause, fixed in 51638c73ab: the debug check that an error message names no rule id
+(`names_a_rule_id`, `crates/nvs-runtime/src/abi.rs`) also read the text a message quotes. It now skips what is between the
+first and the last `"`. A message that shows outside text without those quotes can still stop a search, and the fix is to
+quote that text.
 
 Clippy is clean at the root, in `fuzz/` and in `extensions/pdf`. The seed replay and `extensions/pdf/tests/read.rs`
 pass. Not run since their code changed: the tests of `crates/nvs-host/src/tls.rs` and `tls/diagnosis.rs`, the PDF component's
@@ -249,14 +251,10 @@ The macOS nightly 51558259401 (`a stopped compile: 39844 bytes`) is red until b2
 
 ### Next
 
-- [ ] `fuzz/Cargo.toml:48`: the first searches: `bun nv fuzz <a> <b> --seconds 1800` in the background. Give two targets
-  to one call, because three do not fit its two hours. Searches never run side by side. The command searches a copy in WSL,
-  so once it prints `Compiling`, the tree can be edited. Move a target from owed to done here when its search ends.
-  - Done, and only `proxy_headers` and `zip_read` saved inputs. Each had one cause, which is fixed, and its seed passes: `certificate`, `tds`, `redis`, `reply_body`, `event_stream`, `mail_replies`, `imap`,
-    `socket_handshake`, `conditional`, `form_fields`, `hyper_head`,
-    `proxy_headers`, `jwt`, `jwe`, `browser_keys`, `zip_read`, `csv`.
-  - Owed: `html`, `texts`.
-- [ ] `fuzz/Cargo.toml:34`: the second searches, in the same way. They end stages 5 and 7.
+- [ ] `fuzz/Cargo.toml:34`: the second searches: `bun nv fuzz <a> <b> --seconds 1800` in the background. Give two targets
+  to one call, because three do not fit its two hours. Searches never run side by side, because each takes eight jobs. The
+  command searches a copy in WSL, so once it prints `Compiling`, the tree can be edited. Move a target from owed to done here
+  when its search ends. They end stages 5 and 7.
   - Done: none.
   - Owed: `postgres`, `ldap`, `mysql`, `spreadsheet`, `pdf_read`, `checked_texts`, `certificate`, `tds`, `redis`,
     `reply_body`, `event_stream`, `mail_replies`, `imap`, `socket_handshake`, `conditional`, `form_fields`, `hyper_head`,
