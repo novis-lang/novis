@@ -245,6 +245,9 @@ Nothing is built. The anchors were read on 2026-12-19 at `d2fae7dec2`.
 
 ### Backlog
 
+- **For the full gate:** the goal `outside-bytes-are-fuzzed` closed with its own tests only too. The conformance corpus,
+  the attacks and the 1,205 saved inputs of the fuzz target `spreadsheet` were not run on its last code. Its CI fixes
+  db6e557a43 (Miri shards) and dc97f8bab8 (the watched edit on Linux) have run on no push.
 - **For the full gate:** the goal `requests-stay-apart` closed with its own tests only. Not run since their code
   changed: the other tests of `nvs-runtime`, `nvs-host`, `nvs-server`, `nvs-db` and `nvs-stdlib`. These may be red:
   - A test that counts the log records of a failed request, because there is one more.
@@ -278,3 +281,65 @@ Nothing is built. The anchors were read on 2026-12-19 at `d2fae7dec2`.
   refusal a positional one gets. It is a missing diagnostic and no memory error. Read in the code, not run.
 - `$this->rows = Core\Arr::append($this->rows, $row)` copies `rows` when `$row` is an array or an object, because
   the release of the argument list may run a `finally`. `$this->rows[] = $row` does not copy.
+- From `outside-bytes-are-fuzzed`:
+  - The image component reads a font's width ranges through `hayro-interpret` 0.9, which has no limit on them either. The
+    patch of `vendor/hayro-interpret` is for 0.7. Not run. The sandbox's limits end it.
+  - The image component draws a PDF page through `hayro` 0.9, which is not patched. Its page tree walk follows each reference
+    once, so it does not double. Whether its forms double like those of `pdf_read` was not run. The sandbox's limits end it.
+  - `precedents` (`extensions/spreadsheet/src/eval/mod.rs`) collects each formula cell once per reference before it removes the
+    copies, so 4,096 references to a large column take a list of their product. Read in the code, not run.
+  - No seed of `spreadsheet` is an xls file with macros. The VBA reader behind it is the one the xlsm seed reaches
+    (`extensions/spreadsheet/src/read/mod.rs:860`).
+  - `attempt_errors` (`crates/nvs-stdlib/src/queue.rs:1352`) reads and writes a job's whole list of errors at each failure, so
+    the work grows with the square of the attempts. Reported by a survey, not run.
+  - An ods cell with a repeat count is copied once per column (`extensions/spreadsheet/src/read/ods.rs:718`), so a small
+    file can fill the request's memory limit. Read in the code, not run.
+  - `drain_result` (`crates/nvs-db/src/mysql.rs`) and `read_message` (`crates/nvs-db/src/tds/wire.rs`) end an endless
+    result or endless empty packets only at the statement's deadline. Read in the code, not run.
+  - `next_message` (`crates/nvs-ldap/src/conn.rs`) keeps the inbox's capacity after a large message, perhaps also while
+    the connection is pooled. `Rdn::same` (`crates/nvs-ldap/src/dn.rs`) is quadratic in the pairs of one level. Read in
+    the code, not run.
+  - No test holds the cost of the LDAP schema reader or of the merge of ranged attributes, which both were quadratic.
+  - A server that ends its connection without a close frame, also inside a frame, gives `null` from `receive()`, like a
+    normal end (`heard`, `crates/nvs-stdlib/src/http/socket.rs`). Read in the code, not run.
+  - A reply with a `Content-Length` whose connection closes early ends as a normal body in `Framed`
+    (`crates/nvs-stdlib/src/http/transport.rs`). Whether a caller above it checks the length was not read.
+  - The event stream does not remove a byte order mark at its front, which the WHATWG format asks for, and
+    `BLOCK_CEILING` counts comments from the last read (`EventScan::settle`, `crates/nvs-stdlib/src/http/stream.rs`). Read
+    in the code, not run.
+  - `reply` (`crates/nvs-stdlib/src/mail/smtp.rs`) accepts lines of one reply with different codes, and `250X` as a last
+    line. `parse_reply` (`crates/nvs-stdlib/src/mail/oauth.rs`) takes the last of two different `Content-Length` lines.
+  - `directory` (`crates/nvs-stdlib/src/zip.rs:1031`) accepts `notes/one.txt` beside `notes\one.txt`, which `extract` writes
+    to one path. The extraction then throws. A name such as `a.txt:b`, a stream of a file on Windows, is not judged.
+  - `zip_read` reads only an archive in `bytes`. The windows of a file or an upload are not searched.
+  - `.5` read with the pattern `SSS` gives 5 ms (`crates/nvs-stdlib/src/cldr.rs:1532`), and `B` writes 23:00 as `at night`
+    but reads it as morning (`crates/nvs-stdlib/src/cldr.rs:588`). Read in the code, not run.
+  - `crates/nvs-stdlib/src/mail/receive/outlook/rtf.rs:1` has no seed in `mail_parse`.
+  - `{"$serde_json::private::RawValue":"<JSON text>"}` reads as the JSON inside that text, because the workspace turns on
+    serde_json's `raw_value`. `header_of` (`crates/nvs-stdlib/src/jwe.rs:642`) therefore takes such a header where the
+    inner members are allowed. It still needs a right tag. Every reader that parses to `serde_json::Value` has the same
+    behaviour. Read in the code, not run.
+  - `read_subscription` (`crates/nvs-stdlib/src/webpush.rs:437`) seems to accept an endpoint with no host, such as
+    `https:///x`. `send` then throws, because the HTTP client needs a host. Read in the code, not run.
+  - `jwe_password_opens` (`crates/nvs-stdlib/src/fuzz/jwe.rs:121`) skips a token with an iteration count in the accepted
+    range, also where a short `p2s` is refused first. No door seals a token for an `epk` the input chose.
+  - `websocket_opening` (`crates/nvs-server/src/serve.rs:3756`) accepts any `Sec-WebSocket-Key`, also an empty one.
+    RFC 6455 § 4.2.1 wants base64 of 16 bytes. No security effect is known. A stricter reader changes `opening` in
+    `crates/nvs-fuzz-checks/src/socket_handshake.rs` too.
+  - `socket_handshake` runs `Framed` outside a scheduler, so its parked wait on a core is not searched.
+  - No safe method makes an object, takes a second reference to one or clones one. `NvsObj::new`
+    (`crates/nvs-runtime/src/object.rs:5133`), `OwnedValue::retained`, `OwnedValue::from_raw` and `nvs_object_clone`
+    are unsafe or raw. The fuzz target `runtime_objects` makes objects with `InputValues::object`, keeps each in a
+    one-entry array, and copies with `copy_graph_to`. It never calls `NvsObj`'s own methods.
+  - The memberships of a revocable object in a collection (`crates/nvs-runtime/src/revoke.rs:200`) are not in
+    `runtime_objects`. They need a class with collection hooks.
+  - The joins that read a `StrPart` have no safe method. `nvs_str_concat_parts` and `nvs_str_append_parts`
+    (`crates/nvs-runtime/src/string.rs:2674`) are raw entries, and so are `nvs_str_concat` and `nvs_str_concat_n`.
+    The fuzz target `runtime_strings` checks only the packing of a part and `IntPlaceholder::write`.
+  - `StrWriter::push` (`crates/nvs-runtime/src/string.rs:1923`) says a refused writer writes no more. A later piece that
+    fits is still written, so the string is no prefix. The request is already over then. Read in the code, not run.
+  - A spread has no safe method. `nvs_array_spread` and `nvs_array_spread_owned`
+    (`crates/nvs-runtime/src/array.rs:4220`) are raw entries, so the fuzz target `runtime_arrays` makes the writes a
+    spread is defined as and never calls them.
+  - `in_place` never passed 3 bytes in its old searches. It has the same fix as `programs`, and no search has run
+    since. `bun nv fuzz in_place` runs one.

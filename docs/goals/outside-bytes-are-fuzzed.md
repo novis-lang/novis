@@ -22,7 +22,7 @@ stages:
     context: [crates/nvs-stdlib/src/http/stream.rs, crates/nvs-stdlib/src/cache/redis.rs]
   - id: 5
     title: "replies of directory and database servers are fuzzed"
-    status: open
+    status: done
     context: [crates/nvs-ldap/src/proto.rs, crates/nvs-db/src/tds/framing.rs]
   - id: 6
     title: "packages, the registry's files and stored records take changed bytes without harm"
@@ -34,7 +34,7 @@ stages:
     context: [extensions/spreadsheet/src/read/xls.rs]
   - id: 8
     title: "the goal is verified once, and every failure is fixed"
-    status: open
+    status: done
     gate: true
 checks:
   - id: replay
@@ -189,7 +189,7 @@ once they all end.
 - [x] `crates/nvs-db/src/pg.rs:684`: the target `postgres`.
 - [x] `crates/nvs-db/src/mysql.rs:959` and `:3668`: the target `mysql`.
 - [x] `crates/nvs-db/src/tds/framing.rs:293` and `crates/nvs-db/src/tds/rows.rs:941`: the target `tds`.
-- [ ] The search of every target of stages 1 to 5 has ended, and each failure is fixed.
+- [x] The search of every target of stages 1 to 5 has ended, and each failure is fixed.
 - [x] `tools/nv/test/fuzz-targets.test.ts:61`: the test takes `none` as a target no longer, and the rule's table has
   no such row.
 
@@ -220,107 +220,26 @@ once they all end.
 
 ### 8. the goal is verified once, and every failure is fixed
 
-- [ ] The newcomer review of every changed text, so `bun nv site --check review` is green.
-- [ ] Run the check the pack names for this stage. At a full gate it is `looper verify`, and at a close a build and this goal's tests, by name.
-- [ ] Only if it is red: fix every failure it names in one pass, never deleting or loosening a test. Then run it once more, and it is green.
+- [x] The newcomer review of every changed text, so `bun nv site --check review` is green.
+- [x] Run the check the pack names for this stage. At a full gate it is `looper verify`, and at a close a build and this goal's tests, by name.
+- [x] Only if it is red: fix every failure it names in one pass, never deleting or loosening a test. Then run it once more, and it is green.
 
 ## Handoff
 
 ### State
 
-Only stage 5, which owes the second searches named below, and stage 8 are open.
+All eight stages are done, and `bun nv close --goal outside-bytes-are-fuzzed` is green.
 
-eedb4576fb: no number that is infinite or NaN is read from a workbook, and the `spreadsheet` check asserts it. The corpus of
-`spreadsheet` and its 1,205 saved inputs were not run on that check, only its seeds.
-
-The red jobs of the run 51765271013 are fixed here, but no push has run them: db6e557a43 gives Miri 24 shards, and dc97f8bab8
-ends the second look that failed `a_watched_edit_stats_each_loaded_file_and_listed_directory_once` on Linux. The macOS nightly
-51558259401 (`a stopped compile: 39844 bytes`) is red until b22e87896e, which fixes it, is pushed.
-
-Clippy is clean at the root and in `extensions/spreadsheet`, and the tree is rustfmt-clean. The seed replay, the watcher's
-new test on Windows and Linux, and `a_number_past_the_largest_float_is_listed_and_never_infinite` pass. Not run since their
-code changed: the rest of `incremental_reload.rs` and of `watcher.rs`, the spreadsheet component's other tests,
-`spreadsheet_hostile.rs`, `spreadsheet_reader.rs`, `crates/nvs-ext/tests/spreadsheet_read.rs`, the tests of
-`crates/nvs-host/src/tls.rs` and `tls/diagnosis.rs`, the PDF component's others, the rest of `nvs-db`, `nvs-ldap`,
-`transport.rs`, `socket.rs`, `smtp.rs`, `oauth.rs`, `redis.rs`, `zip.rs`, `outlook.rs`, `csv.rs`, `cldr.rs`, `time.rs` and
-Markdown. None is expected to be red.
-
-Owed to stage 8: the newcomer review of `website/src/data/changes.json` and of
-`tests/hostile/novis/Spreadsheet-Reader/evaluate/01-a-workbook-that-never-stops-computing.nvs`, after the last search.
+- **Every second search has ended.** The last three, `csv`, `html` and `texts`, ran 30 minutes each and saved nothing.
+- **The tests of this goal are green:** the seed replay, `fuzz-targets.test.ts`, `changed_bytes`, `incremental_reload.rs`,
+  the watcher's, the spreadsheet and PDF readers', and those of each parser that changed.
+- **The red jobs of the run 51765271013 are fixed here, and no push has run them:** db6e557a43 gives Miri 24 shards, and
+  dc97f8bab8 ends the second look of the watched edit. The run's commit has neither.
 
 ### Next
 
-- [ ] `fuzz/Cargo.toml:34`: the second searches: `bun nv fuzz <a> <b> --seconds 1800` in the background. Give two targets
-  to one call, because three do not fit its two hours. Searches never run side by side, because each takes eight jobs. The
-  command searches a copy in WSL, so once it prints `Compiling`, the tree can be edited. Move a target from owed to done here
-  when its search ends. They end stage 5. Start with `csv` and `html`.
-  - Done: `postgres`, `ldap`, `mysql`, `spreadsheet`, `pdf_read`, `checked_texts`, `certificate`, `tds`, `redis`, `formulas`,
-    `reply_body`, `event_stream`, `mail_replies`, `imap`, `socket_handshake`, `conditional`, `form_fields`, `hyper_head`,
-    `proxy_headers`, `jwt`, `jwe`, `browser_keys`, `zip_read`.
-  - Owed: `csv`, `html`, `texts`.
-  - A `slow-unit-` input counts only when it is slow alone. `conditional` saved eight in two instants, when every job stood
-    still at once. Each runs in under 2 ms.
+Nothing.
 
 ### Backlog
 
-- The image component reads a font's width ranges through `hayro-interpret` 0.9, which has no limit on them either. The
-  patch of `vendor/hayro-interpret` is for 0.7. Not run. The sandbox's limits end it.
-- The image component draws a PDF page through `hayro` 0.9, which is not patched. Its page tree walk follows each reference
-  once, so it does not double. Whether its forms double like those of `pdf_read` was not run. The sandbox's limits end it.
-- `precedents` (`extensions/spreadsheet/src/eval/mod.rs`) collects each formula cell once per reference before it removes the
-  copies, so 4,096 references to a large column take a list of their product. Read in the code, not run.
-- No seed of `spreadsheet` is an xls file with macros. The VBA reader behind it is the one the xlsm seed reaches
-  (`extensions/spreadsheet/src/read/mod.rs:860`).
-- `attempt_errors` (`crates/nvs-stdlib/src/queue.rs:1352`) reads and writes a job's whole list of errors at each failure, so
-  the work grows with the square of the attempts. Reported by a survey, not run.
-- An ods cell with a repeat count is copied once per column (`extensions/spreadsheet/src/read/ods.rs:718`), so a small
-  file can fill the request's memory limit. Read in the code, not run.
-- `drain_result` (`crates/nvs-db/src/mysql.rs`) and `read_message` (`crates/nvs-db/src/tds/wire.rs`) end an endless
-  result or endless empty packets only at the statement's deadline. Read in the code, not run.
-- `next_message` (`crates/nvs-ldap/src/conn.rs`) keeps the inbox's capacity after a large message, perhaps also while
-  the connection is pooled. `Rdn::same` (`crates/nvs-ldap/src/dn.rs`) is quadratic in the pairs of one level. Read in
-  the code, not run.
-- No test holds the cost of the LDAP schema reader or of the merge of ranged attributes, which both were quadratic.
-- A server that ends its connection without a close frame, also inside a frame, gives `null` from `receive()`, like a
-  normal end (`heard`, `crates/nvs-stdlib/src/http/socket.rs`). Read in the code, not run.
-- A reply with a `Content-Length` whose connection closes early ends as a normal body in `Framed`
-  (`crates/nvs-stdlib/src/http/transport.rs`). Whether a caller above it checks the length was not read.
-- The event stream does not remove a byte order mark at its front, which the WHATWG format asks for, and
-  `BLOCK_CEILING` counts comments from the last read (`EventScan::settle`, `crates/nvs-stdlib/src/http/stream.rs`). Read
-  in the code, not run.
-- `reply` (`crates/nvs-stdlib/src/mail/smtp.rs`) accepts lines of one reply with different codes, and `250X` as a last
-  line. `parse_reply` (`crates/nvs-stdlib/src/mail/oauth.rs`) takes the last of two different `Content-Length` lines.
-- `directory` (`crates/nvs-stdlib/src/zip.rs:1031`) accepts `notes/one.txt` beside `notes\one.txt`, which `extract` writes
-  to one path. The extraction then throws. A name such as `a.txt:b`, a stream of a file on Windows, is not judged.
-- `zip_read` reads only an archive in `bytes`. The windows of a file or an upload are not searched.
-- `.5` read with the pattern `SSS` gives 5 ms (`crates/nvs-stdlib/src/cldr.rs:1532`), and `B` writes 23:00 as `at night`
-  but reads it as morning (`crates/nvs-stdlib/src/cldr.rs:588`). Read in the code, not run.
-- `crates/nvs-stdlib/src/mail/receive/outlook/rtf.rs:1` has no seed in `mail_parse`.
-- `{"$serde_json::private::RawValue":"<JSON text>"}` reads as the JSON inside that text, because the workspace turns on
-  serde_json's `raw_value`. `header_of` (`crates/nvs-stdlib/src/jwe.rs:642`) therefore takes such a header where the
-  inner members are allowed. It still needs a right tag. Every reader that parses to `serde_json::Value` has the same
-  behaviour. Read in the code, not run.
-- `read_subscription` (`crates/nvs-stdlib/src/webpush.rs:437`) seems to accept an endpoint with no host, such as
-  `https:///x`. `send` then throws, because the HTTP client needs a host. Read in the code, not run.
-- `jwe_password_opens` (`crates/nvs-stdlib/src/fuzz/jwe.rs:121`) skips a token with an iteration count in the accepted
-  range, also where a short `p2s` is refused first. No door seals a token for an `epk` the input chose.
-- `websocket_opening` (`crates/nvs-server/src/serve.rs:3756`) accepts any `Sec-WebSocket-Key`, also an empty one.
-  RFC 6455 § 4.2.1 wants base64 of 16 bytes. No security effect is known. A stricter reader changes `opening` in
-  `crates/nvs-fuzz-checks/src/socket_handshake.rs` too.
-- `socket_handshake` runs `Framed` outside a scheduler, so its parked wait on a core is not searched.
-- No safe method makes an object, takes a second reference to one or clones one. `NvsObj::new`
-  (`crates/nvs-runtime/src/object.rs:5133`), `OwnedValue::retained`, `OwnedValue::from_raw` and `nvs_object_clone`
-  are unsafe or raw. The fuzz target `runtime_objects` makes objects with `InputValues::object`, keeps each in a
-  one-entry array, and copies with `copy_graph_to`. It never calls `NvsObj`'s own methods.
-- The memberships of a revocable object in a collection (`crates/nvs-runtime/src/revoke.rs:200`) are not in
-  `runtime_objects`. They need a class with collection hooks.
-- The joins that read a `StrPart` have no safe method. `nvs_str_concat_parts` and `nvs_str_append_parts`
-  (`crates/nvs-runtime/src/string.rs:2674`) are raw entries, and so are `nvs_str_concat` and `nvs_str_concat_n`.
-  The fuzz target `runtime_strings` checks only the packing of a part and `IntPlaceholder::write`.
-- `StrWriter::push` (`crates/nvs-runtime/src/string.rs:1923`) says a refused writer writes no more. A later piece that
-  fits is still written, so the string is no prefix. The request is already over then. Read in the code, not run.
-- A spread has no safe method. `nvs_array_spread` and `nvs_array_spread_owned`
-  (`crates/nvs-runtime/src/array.rs:4220`) are raw entries, so the fuzz target `runtime_arrays` makes the writes a
-  spread is defined as and never calls them.
-- `in_place` never passed 3 bytes in its old searches. It has the same fix as `programs`, and no search has run
-  since. `bun nv fuzz in_place` runs one.
+Moved to `security-claims-audited`.
