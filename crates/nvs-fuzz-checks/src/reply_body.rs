@@ -37,9 +37,10 @@ pub fn reply_body(data: &[u8]) {
         _ => (ReplyFrame::UntilClose, rest, Some(split(rest, rest.len()))),
     };
     let beside = sent.len() * usize::from(*share) / 255;
-    // Each read costs the reader a cleared buffer and a new search for the line
-    // end, so a long input is cut into larger pieces.
-    let piece = 1 + sent.len() / 8192;
+    // Each read clears 64 KiB of the reader's buffer and searches for the line
+    // end again, so an input over 512 bytes is cut into larger pieces. Smaller
+    // ones would leave a search only a few inputs per second.
+    let piece = 1 + sent.len() / 512;
     for (beside, chunk) in [
         (0, usize::MAX),
         (beside, usize::MAX),
