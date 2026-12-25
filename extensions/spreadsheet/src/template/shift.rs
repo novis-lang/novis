@@ -92,7 +92,8 @@ pub(crate) fn ends(text: &[u8], end: usize) -> bool {
 /// A sheet prefix at `at`: its name and where the reference after `!` begins.
 pub(crate) fn sheet(text: &str, at: usize) -> Option<(String, usize)> {
     let bytes = text.as_bytes();
-    if bytes[at] == b'\'' {
+    // A formula may end where a reference would begin, as `A1:` does.
+    if bytes.get(at) == Some(&b'\'') {
         let mut name = String::new();
         let mut i = at + 1;
         loop {
