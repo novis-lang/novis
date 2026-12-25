@@ -254,9 +254,8 @@ The macOS nightly 51558259401 (`a stopped compile: 39844 bytes`) is red until b2
   so once it prints `Compiling`, the tree can be edited. Move a target from owed to done here when its search ends.
   - Done, and only `proxy_headers` saved an input, which its corrected check passes: `certificate`, `tds`, `redis`, `reply_body`, `event_stream`, `mail_replies`, `imap`,
     `socket_handshake`, `conditional`, `form_fields`, `hyper_head`,
-    `proxy_headers`, `jwt`.
-  - Owed: `jwe`,
-    `browser_keys`, `zip_read`, `csv`, `html`, `texts`.
+    `proxy_headers`, `jwt`, `jwe`, `browser_keys`.
+  - Owed: `zip_read`, `csv`, `html`, `texts`.
 - [ ] `fuzz/Cargo.toml:34`: the second searches, in the same way. They end stages 5 and 7.
   - Done: none.
   - Owed: `postgres`, `ldap`, `mysql`, `spreadsheet`, `pdf_read`, `checked_texts`, `certificate`, `tds`, `redis`,
