@@ -2,6 +2,15 @@
   "entries": [
     {
       "kind": "fixed",
+      "security": true,
+      "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:H/VI:H/VA:H/SC:N/SI:N/SA:N",
+      "features": [
+        "lang:types/array-t"
+      ],
+      "text": "An array literal such as `[...$rows]` that passes the memory limit no longer damages the memory of the server. Before, it freed an empty array that later requests still used, and the server could crash."
+    },
+    {
+      "kind": "fixed",
       "breaking": true,
       "security": true,
       "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:H/VI:H/VA:H/SC:N/SI:N/SA:N",

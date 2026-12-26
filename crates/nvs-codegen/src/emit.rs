@@ -5763,16 +5763,11 @@ impl Emitter<'_, '_> {
     ///
     /// [`Self::emit_array_append`] with an array pointer where that one builds
     /// a 16-byte value slot — the subject is borrowed, so nothing about it is
-    /// stored or read back. The error edge is **not** that one's, though, and
-    /// the difference is worth stating: a spread can have written before it
-    /// refuses, so a destination that separated would come back re-pointed and
-    /// this edge would drop the copy. Not loading `out_p` there is sound only
-    /// because a literal under construction is solely owned unless it is still
-    /// the empty singleton, which has no next integer key to be occupied —
-    /// `nvs_runtime`'s `a_refused_spread_hands_back_the_separation_it_had_already_made`
-    /// builds the state by hand and holds the runtime's half of the bargain.
-    /// A literal that could arrive here shared would make this a leak and a
-    /// double release together. Which entry of it is renumbered and which keeps
+    /// stored or read back. The error edge does not load `out_p`: on a failure
+    /// the runtime frees any copy it made and leaves this frame its reference
+    /// to `array`, which the landing block releases. `nvs_runtime`'s
+    /// `a_spread_the_memory_limit_stops_leaves_the_caller_its_reference` holds
+    /// that for the shared empty array. Which entry is renumbered and which keeps
     /// its key is `nvs_runtime::nvs_array_spread`'s, not this crate's: the
     /// whole point of one instruction here is that no key crosses this
     /// boundary at all.

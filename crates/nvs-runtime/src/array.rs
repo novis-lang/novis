@@ -4151,18 +4151,21 @@ pub unsafe extern "C" fn nvs_array_append(
 /// hashed array is, so a hashed `"5"` takes the same renumbering by way of
 /// [`integer_key`].
 ///
-/// Answers [`crate::OK`], or [`crate::THROWN`] with `array` written to `out`
-/// holding whatever it had copied so far — the append it stopped at is an
-/// ordinary [`nvs_array_append`] refusal, and this shares that whole fault
-/// channel because it shares the write. See this module's *the append is the
-/// one array write with a fault channel*.
+/// Answers [`crate::OK`], or [`crate::THROWN`] where an append is refused as
+/// [`nvs_array_append`]'s is. See this module's *the append is the one array
+/// write with a fault channel*.
+///
+/// **On a failure the caller still owns its reference to `array`**, and `out`
+/// is `array`. A shared `array` is unchanged, and the copy this made is freed.
+/// One with no other holder has the entries copied so far. The compiled error
+/// path releases `array`, which is the thread's shared empty array where a
+/// literal opens with a spread. **What it spends:** one retain and one release
+/// where `array` is shared.
 ///
 /// Or [`crate::FATAL`] where [`NvsArray::affords_write`] refuses an entry, which
 /// is asked per entry rather than for the spread as a whole: a subject large
 /// enough to cross a ceiling crosses it partway through, and stopping there is
-/// what bounds the copy instead of the loop around it. The entries already
-/// copied stay in the array written to `out`, which the error path this status
-/// branches to is the only reader of.
+/// what bounds the copy instead of the loop around it.
 ///
 /// # Safety
 ///
@@ -4197,6 +4200,10 @@ pub unsafe extern "C" fn nvs_array_spread(
     )]
     unsafe {
         let mut handle = NvsArray::from_raw(array);
+        // The first write copies a shared target and gives up its reference.
+        // The caller releases `array` itself when this fails, so a second
+        // reference is kept for it. A sole owner is written in place.
+        let kept = (handle.refcount() > 1).then(|| handle.clone());
         // The subject's reference belongs to whoever lowered it — the
         // literal's element list borrows it, exactly as a call argument
         // borrows a receiver — so this handle must not run its own drop.
@@ -4215,9 +4222,7 @@ pub unsafe extern "C" fn nvs_array_spread(
             from = slot.saturating_add(1);
             // Asked once per entry and ahead of the retain, so a spread of a
             // large subject is bounded entry by entry rather than as the one
-            // operation a program wrote. What the destination already took is
-            // left in it: the literal under construction is reached by nothing
-            // but the error path this `FATAL` branches to.
+            // operation a program wrote.
             if !handle.affords_write() {
                 over_ceiling = true;
                 break;
@@ -4240,7 +4245,11 @@ pub unsafe extern "C" fn nvs_array_spread(
                 }
             }
         }
-        out.write(handle.into_raw());
+        let left = match kept {
+            Some(kept) if over_ceiling || refused.is_some() => kept,
+            _ => handle,
+        };
+        out.write(left.into_raw());
         if over_ceiling {
             return crate::abi::report_refusal(&mut *ctx);
         }
@@ -6189,13 +6198,11 @@ mod tests {
     }
 
     #[test]
-    fn a_refused_spread_hands_back_the_separation_it_had_already_made() {
-        // The spread is the one faulting write that *can* re-point, because it
-        // writes before it refuses — so it writes the handle back through `out`
-        // ahead of deciding on the fault, and the clone is never dropped. No
-        // program reaches this state (a literal under construction is solely
-        // owned unless it is still the empty singleton, which has no next index
-        // to occupy), so the state is built here directly.
+    fn a_refused_spread_frees_its_copy_and_leaves_the_caller_its_reference() {
+        // The first write copies the shared target, and a later append is
+        // refused. No program reaches this state (a literal under construction
+        // is solely owned unless it is still the empty singleton, which has no
+        // next index to occupy), so the state is built here directly.
         let mut ctx = crate::Ctx::buffered();
         let before = live_bytes();
         {
@@ -6219,20 +6226,63 @@ mod tests {
             let status = unsafe { nvs_array_spread(&raw mut ctx, given, borrowed, &raw mut out) };
 
             assert_eq!(status, crate::THROWN, "the next integer key is occupied");
-            assert_ne!(
-                out, given,
-                "the copy the string key's write installed is what comes back"
-            );
+            assert_eq!(out, given, "the caller has the array it gave");
+            assert_eq!(alias.count(), 1, "which is unchanged");
             #[expect(unsafe_code, reason = "this test owns every reference it releases")]
             unsafe {
-                assert_eq!(NvsArray::refcount_of(out), 1, "the copy is solely owned");
-                nvs_array_release(out);
+                assert_eq!(
+                    NvsArray::refcount_of(given),
+                    2,
+                    "the caller's and the alias's"
+                );
+                nvs_array_release(given);
                 nvs_array_release(borrowed);
             }
             drop(alias);
         }
         drop(ctx.take_pending());
         assert_eq!(live_bytes(), before);
+    }
+
+    /// The memory limit may stop a spread after its first write copied the
+    /// shared target. The caller releases its own array on that path, so the
+    /// reference it gave must still be there at every limit.
+    #[test]
+    fn a_spread_the_memory_limit_stops_leaves_the_caller_its_reference() {
+        let mut refused = 0;
+        for room in (0..8192).step_by(16) {
+            let mut ctx = crate::Ctx::buffered();
+            let current = crate::ctx::CurrentCtx::install(&mut ctx);
+            let alias = NvsArray::new();
+            let given = alias.clone().into_raw();
+            let mut subject = NvsArray::new();
+            for at in 0..20 {
+                subject.set(key(&format!("name{at}")), Value::int(at));
+            }
+            let borrowed = subject.into_raw();
+            ctx.set_memory_limit(ctx.memory_used().saturating_add(room));
+
+            let mut out: *mut ArrayHeader = std::ptr::null_mut();
+            #[expect(unsafe_code, reason = "this test owns every reference it hands over")]
+            let status = unsafe { nvs_array_spread(&raw mut ctx, given, borrowed, &raw mut out) };
+
+            #[expect(unsafe_code, reason = "this test owns every reference it releases")]
+            unsafe {
+                if status == crate::OK {
+                    assert_eq!(alias.refcount(), 1, "the spread took the reference");
+                    nvs_array_release(out);
+                } else {
+                    refused += 1;
+                    assert_eq!(out, given, "the caller has the array it gave");
+                    assert_eq!(alias.refcount(), 2, "and still owns a reference to it");
+                    nvs_array_release(given);
+                }
+                nvs_array_release(borrowed);
+            }
+            drop(alias);
+            drop(current);
+        }
+        assert!(refused > 1, "some limits stopped the spread");
     }
 
     /// `$a = [...$a, 9]`: an owned spread of a list with no other holder is
