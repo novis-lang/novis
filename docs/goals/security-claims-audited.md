@@ -337,21 +337,20 @@ The session keeps the judgment, the tests and the register.
 ### State
 
 Stages 1 to 4 are done. In stage 5 the rows of `object.rs`, `revoke.rs`, `string.rs`, `value.rs` and `array.rs` are `guarded`. The build and
-clippy were green at the last commit. No confirmed hole is open.
+clippy were green at the last commit. **Four holes are confirmed and open.** They are the first four items of `### Next`, and nothing of their fixes is written.
 
-- **The last session** confirmed the suspect of `gen#unwind` and found a worse one beside it. A function that found itself in an object could write its own
-  captured variables and `fn#params` through `Core\Reflect\ClassInfo::set`. Text in a captured `int` then read as a memory address. `reaches`
-  (`ctx/visibility.rs`) refuses every member of a function value or a generator that is not `public`, and `gen#unwind` is not `public` now. The new case is green.
-- It also wrote the incomplete reasons of `throwable.rs`, `ctx/error.rs` and `dispatch.rs`. No row of the register changed.
-- **Five readers were stopped before they reported**, so their questions are open. They are the five open items of `### Next`.
+- **The last session** settled `call_row`. Each kind of parameter that a tag does not tell apart is refused by name, and the new case
+  `a-call-through-a-mixed-receiver-checks-the-types-a-tag-does-not-tell-apart` pins it. It is green. An `A&B` parameter has no check. Its body can
+  use no member of the value and assign it to neither type, and `as` and `is` test the class. A variadic function value does not compile (E0877, E0793).
+  `create#` methods are `static`, and a call by name of an object's method refuses those.
+- `helpers.rs:960` to 2250 has no `unsafe` block, and its reader found no fault. The `# Safety` text of the borrowed helpers in `abi.rs` names live values now.
 - Checked by running: `invoke` by name compares its arguments, for an anonymous function and a method reference, over `int`, a class and `array<int>`.
   An `extend` block on a `Core` class does not reach that class's own slots. The callers of the by-name write are `Core\Reflect` and compiled code alone.
 - **An earlier session read these files once and found no fault:** `arith.rs`, `array/constants.rs`, `sweep.rs`, `ctx/current.rs`, `ctx/deprecated.rs`, and the
   `unsafe` blocks of `capability.rs`, `ctx/held.rs`, `ctx/inbound.rs`, `ctx/visibility.rs`, `extension.rs`, `inproc.rs`, `script.rs`, `later.rs`, `host.rs`,
   `stream.rs`, `blocks.rs` and `budget/registry.rs`. Their callers were not read, and no second reader looked. Their rows stay `unexamined`.
 - **The reasons of the hand-written `Send` and `Sync` fit the fields that were read:** `Table`, `Head`, `ClassDescription`, `ImmortalRow`, `ClassTable` and
-  `SharedString`. Not read: `SlotCheck`, `FreeState`, `Rekey`, `KeysPrivate`, `CollectionHooks`, `ClassAddr` and `FoundRow`, which are fields of a `ClassDesc` or its defaults.
-
+  `SharedString`. A reader found the types of the other fields safe to share too.
 - Readers of the sessions before found no hole in `alloc.rs`, `dispatch.rs`, `helpers.rs` and `throwable.rs`. Not settled: whether a `class<T>` value may
   cross into an isolate of another unit, and whether the children of a task group share the parent's class table.
 - No test covers the heap's guard in `objmap.rs` and `objset.rs`, the order in `ctx/error.rs` (the old error is
@@ -361,22 +360,45 @@ clippy were green at the last commit. No confirmed hole is open.
 
 ### Next
 
-Stage 5, the runtime's `unsafe` code. Each open item is one reader's question, and the readers may run side by side.
+Stage 5, the runtime's `unsafe` code. The holes come first. Each needs its search for the same cause, its test, its fix, and an entry with a CVSS 4.0 vector.
 
-- [ ] `crates/nvs-runtime/src/dispatch.rs:203`, `call_row`: does each kind of `MethodRow` have its `param_tags`, `param_classes` and `param_checks`?
-  `check_param_types` skips a parameter that has none. List the parameter types that give no tag and no check, and try each one by name.
-- [ ] `crates/nvs-runtime/src/helpers.rs:960` to 2250, which nobody read: each block, its reason and its callers.
-- [ ] `crates/nvs-runtime/src/dispatch.rs:125`, `call_typed_method`, and `call_static`: which check compares each member they name with its interface. Then
-  `guard_throwable` (`crates/nvs-ir/src/lower/exception.rs:140`) and the callers of `Thrown::from_raw`: can a value that is no `Throwable` be thrown?
-  After these three, the rows of `alloc.rs`, `throwable.rs`, `helpers.rs` and `dispatch.rs` get their guards.
+- [ ] `crates/nvs-stdlib/src/command.rs:649`.
+  **Hole: a `#[Core\Command]` parameter of type `1|2` gets text.** `go(1|2 $n)`, run as `go 1`, printed a memory address. `conversion_of`
+  (`crates/nvs-types/src/commands.rs:341`) makes it `ArgConv::OneOf` (`crates/nvs-types/src/routes.rs:3367`), and
+  `crates/nvs-stdlib/src/command.rs:649` passes `Value::text`. `call_static` compares the count alone. Beside it: a parameter of type `5`
+  took `6` (run, `commands.rs:320`). A route capture of type `1|2` seems to throw at every request (`crates/nvs-runtime/src/routes.rs:275`, read only).
+- [ ] `crates/nvs-types/src/conformance.rs:447`.
+  **Hole: a default body of an unrelated interface is compared with nothing.** `class C implements Loose, I { }`, where `Loose::m(int $n): int` has a
+  body and `I::m(string $s): int` has none, compiles. `$i->m("text")` through `I` printed a memory address. With `I` first in the list it is E0449. The same
+  with `static function parse(int $n): static` before `Parses` compiles too, and its call was not run. `crates/nvs-types/src/conformance.rs:447` asks only
+  that a body exists, and `:999` compares only what a superclass gives. The fix there also covers `Core\Router\Gate` and the other callers of `call_typed_method`.
+- [ ] `crates/nvs-ir/src/lower/exception.rs:149`.
+  **Hole: `throw` of an `object` value is not tested.** `f(object $o): never { throw $o; }` with a plain class of five properties wrote a text
+  into its fourth one, a `?A`. The process then ended with a panic in `crates/nvs-stdlib/src/instance.rs:1830`. `may_be_thrown`
+  (`crates/nvs-types/src/expr/members.rs:702`) admits `object`, and `guard_throwable` (`crates/nvs-ir/src/lower/exception.rs:149`) tests a `Ty::Tagged` value alone.
+  A union such as `object|RuntimeError` erases to the same type.
+- [ ] `crates/nvs-ir/src/lower/exception.rs:765`.
+  **Hole: `Core\Script::finish()` beside a `finally`.** `try { try { Core\Script::finish(); } finally { throw new RuntimeError("x"); } } catch (RuntimeError $e) { ... }`
+  that reads `$e->previous->message` ended the process with exit code 5. The end marker has no slot and becomes `previous` (`lower_finally_in_flight`,
+  `crates/nvs-ir/src/lower/exception.rs:765`). `try { throw new LogicError("a"); } finally { Core\Script::finish(); }` ended with code 0. By reading, it reads
+  past the marker too. The catch also stops the `finish()`.
+- [ ] `crates/nvs-runtime/src/ctx/trace.rs:1157`, `nvs_copy_count`: a reader traced a read of a freed array with `[debug] store` on, for
+  `$r = $this->swap($this->items)` where `swap` empties `items` and returns another array. `crates/nvs-ir/src/ownership.rs:373` has the false premise. One run
+  printed `ok`, but without `[debug] store`, so it proves nothing.
+- [ ] `crates/nvs-ir/src/lower/mod.rs:1247`.
+  A key of an `array<C, int>` with an enum `C` is not compared by a write by name. `foreach` then gave the case 7, which `C` does not have (run). It is no
+  memory error by reading. `slot_check` (`crates/nvs-ir/src/lower/mod.rs:1247`) drops the key's type. Decide whether it breaks a claim.
+- [ ] A double whose `v(): float` is answered by `fn(): int => 3` (`crates/nvs-types/src/conformance.rs:2279`). The program needs `use Core\Test;`, so it did not run.
+  A double of an interface that extends a generic one (`:2269`) did not run either, because the program's syntax was wrong.
+- [ ] `crates/nvs-runtime/src/alloc.rs:1`: the rows of `alloc.rs`, `throwable.rs`, `helpers.rs` and `dispatch.rs` get their guards once the holes above are fixed.
+- [ ] The other files. Reasons to write: `child_watch.rs:879` (the process id still names the child), `ctx/trace.rs:1125`, `ctx/current.rs:194` (a second `&mut Ctx`
+  from a `free` hook), `inproc.rs:327` and `script.rs:327` (never in a task that parks), and `budget/registry.rs:250` (only the atomics of another thread).
+  On macOS, more than about 510 waiting exits may leave ended ids in `live`, which `child_watch.rs:875` then kills. That is read, not run.
+  The second reader did not read every caller of these files.
 - For stage 6: `build_fixture` compares no count of `needs`, so a short list makes the callee read past the slots. The test runner's lists come from the checker.
 - For stage 6, in `crates/nvs-codegen/src/lib.rs`: `call_on_new_instance` (`:1181`), `call_static` (`:1243`), `call_static_as` (`:1267`) and
   `build_fixture` (`:1328`) are safe, and they compare the number of arguments at most.
-- [ ] `crates/nvs-runtime/src/array.rs:4354`: the search for a value read as a type nobody compared did not read enum conformance, `Core\Test` doubles,
-  router gates, `fromRow`, JSON decode and `parse`.
-- [ ] `crates/nvs-runtime/src/ctx/trace.rs:1157` and the other files: a second reader gets each path without the first one's reasons. Then the rows get their guards.
-  Not settled: `nvs_copy_count` (`ctx/trace.rs:1157`), and on macOS more than 256 exits in one turn of `child_watch.rs:874`.
-  The callers of `budget::affords` in `beneath.rs`, `ctx/`, `html.rs`, `math.rs` and `xml.rs` were only searched by grep.
+- The callers of `budget::affords` in `beneath.rs`, `ctx/`, `html.rs`, `math.rs` and `xml.rs` were only searched by grep.
 
 The full gate of the refused state of a function value may be red in these:
 
@@ -800,6 +822,8 @@ These may be red in the full gate:
 
 ### Backlog
 
+- `converted` of a list column (`crates/nvs-stdlib/src/db/row.rs:380`) drops each converted element, so an `array<Role>` seems to keep `int` tags. The bits are
+  the same. `Core\Arr::contains` may then miss a case. Reported by a reader, not run.
 - `parse_each` (`crates/nvs-stdlib/src/command.rs:787`) turns every pending fault of a `parse` into a usage error, a `FATAL` or an exit included. A repeated
   string option (`:502`, `:509`) overwrites its slot and leaks the old string. Both reported by a reader, not run.
 - `Core\ObjectMap::set` (`crates/nvs-stdlib/src/objmap.rs:564`) could link a key that the map does not keep, if the write of the key were refused and the write
