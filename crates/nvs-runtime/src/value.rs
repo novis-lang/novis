@@ -239,12 +239,23 @@ impl Tag {
 /// makes a `Value` or gives up its reference owes it: after a release, and
 /// after a call that may release or replace the slot a copy came from, the copy
 /// is not read again unless the reader took a reference of its own before.
+///
+/// # A value stays on its thread
+///
+/// The count behind a payload is a plain `Cell`, so two threads that retain or
+/// release one payload lose a count. The payload here is a number, from which
+/// the compiler would derive `Send` and `Sync`. The marker field takes both
+/// away, and so from every type that contains a `Value`, [`OwnedValue`]
+/// included. A type whose values are immortal says so in an `unsafe impl` of
+/// its own, as [`crate::descriptions::ClassDescription`] does. The marker has
+/// no size and costs nothing at run time.
 #[repr(C)]
 #[derive(Clone, Copy)]
 pub struct Value {
     tag: u8,
     pad: [u8; 7],
     bits: u64,
+    thread: std::marker::PhantomData<*const ()>,
 }
 
 const _: () = assert!(std::mem::size_of::<Value>() == 16);
@@ -262,6 +273,7 @@ impl Value {
             tag: tag as u8,
             pad: [0; 7],
             bits,
+            thread: std::marker::PhantomData,
         }
     }
 
@@ -346,6 +358,7 @@ impl Value {
             tag: bytes[0],
             pad,
             bits: u64::from_le_bytes(bits),
+            thread: std::marker::PhantomData,
         }
     }
 
@@ -1465,6 +1478,29 @@ mod tests {
         assert_eq!(std::mem::size_of::<Value>(), 16);
         assert_eq!(Value::TAG_OFFSET, 0);
         assert_eq!(Value::BITS_OFFSET, 8);
+    }
+
+    /// `rule:security/isolate-shares-nothing`: a reference count is a plain
+    /// `Cell`, so no type that contains a value may leave its thread. Each
+    /// call below names a method of two traits as soon as its type is `Send`
+    /// or `Sync`, and then this test does not compile.
+    #[test]
+    fn no_value_crosses_threads() {
+        struct IsSend;
+        struct IsSync;
+        trait Stays<Marker> {
+            fn on_its_thread() {}
+        }
+        impl<T: ?Sized> Stays<()> for T {}
+        impl<T: ?Sized + Send> Stays<IsSend> for T {}
+        impl<T: ?Sized + Sync> Stays<IsSync> for T {}
+
+        <Value as Stays<_>>::on_its_thread();
+        <OwnedValue as Stays<_>>::on_its_thread();
+        <crate::Fault as Stays<_>>::on_its_thread();
+        <NvsStr as Stays<_>>::on_its_thread();
+        <NvsArray as Stays<_>>::on_its_thread();
+        <crate::NvsObj as Stays<_>>::on_its_thread();
     }
 
     #[test]

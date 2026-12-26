@@ -2217,9 +2217,15 @@ pub fn build_descriptions_sharing(
             .collect();
         (classes, enums)
     };
-    table.set_descriptions(nvs_runtime::descriptions::Descriptions::new(
-        stamp, arena, classes, enums,
-    ));
+    #[expect(
+        unsafe_code,
+        reason = "`enum_rows` makes every string and object of `enums` through `Immortal` over \
+                  `arena`, and every other value is a scalar"
+    )]
+    // SAFETY: as the reason says.
+    let descriptions =
+        unsafe { nvs_runtime::descriptions::Descriptions::new(stamp, arena, classes, enums) };
+    table.set_descriptions(descriptions);
 }
 
 /// The digest of everything [`class_rows`] reads of `desc` at `index`, with

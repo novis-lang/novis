@@ -10,7 +10,7 @@ use std::time::{Duration, Instant};
 use nvs_config::mail::{Counted, Limit, Limits, Period};
 
 use super::super::account::{Accounts, Take};
-use super::super::send_error::tests::seen;
+use super::super::send_error::tests::{Seen, seen};
 use super::super::smtp::tests::{Fake, serve, serve_many};
 use super::*;
 
@@ -297,7 +297,8 @@ fn a_limit_holds_under_sends_from_several_cores() {
     let many = serve_many(Fake::default());
     let port = many.address.port();
     let start = std::sync::Barrier::new(8);
-    let results: Vec<Result<(), Fault>> = std::thread::scope(|scope| {
+    // A fault has values, which stay on their thread, so each thread reads its own.
+    let results: Vec<Result<(), Seen>> = std::thread::scope(|scope| {
         let threads: Vec<_> = (0..8)
             .map(|_| {
                 scope.spawn(|| {
@@ -309,7 +310,7 @@ fn a_limit_holds_under_sends_from_several_cores() {
                         false,
                     );
                     start.wait();
-                    [send_once(&mut ctx), send_once(&mut ctx)]
+                    [(); 2].map(|()| send_once(&mut ctx).map_err(|fault| seen(&fault)))
                 })
             })
             .collect();
@@ -327,8 +328,7 @@ fn a_limit_holds_under_sends_from_several_cores() {
         .filter(|line| line.as_str() == "<body>")
         .count();
     assert_eq!(delivered, 5, "{sessions:?}");
-    for fault in results.iter().filter_map(|sent| sent.as_ref().err()) {
-        let error = seen(fault);
+    for error in results.iter().filter_map(|sent| sent.as_ref().err()) {
         assert_eq!(error.kind, Kind::TryLater);
         assert!(
             error.message.contains("messages_per_minute = 5"),

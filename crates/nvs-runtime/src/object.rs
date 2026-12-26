@@ -10646,6 +10646,132 @@ mod tests {
         crosses::<std::sync::Arc<[Option<FieldDefault>]>>();
     }
 
+    /// The two `unsafe impl`s of [`ClassTable`] hide from the compiler what
+    /// each field is. This names every field, so a new one does not compile
+    /// here until its line says what it is: something that crosses threads on
+    /// its own, or an address whose owner the impls' comment names. A `Cell`
+    /// is neither.
+    #[test]
+    fn every_field_of_a_class_table_crosses_threads() {
+        const fn crosses<T: Send + Sync>(_: &T) {}
+        const fn classes_at(_: &[*const ClassDesc]) {}
+        const fn shapes_at(_: &[*const ShapeCodec]) {}
+        const fn code_at(_: *const u8) {}
+
+        let _: fn(&ClassTable) = |table| {
+            let ClassTable {
+                classes,
+                shape_codecs,
+                enums,
+                descriptions,
+                code,
+            } = table;
+            let _: &Vec<std::sync::Arc<ClassDesc>> = classes;
+            let _: &Vec<Box<ShapeCodec>> = shape_codecs;
+            crosses(enums);
+            // `every_field_of_a_description_crosses_threads` has its fields.
+            let _: &Option<crate::descriptions::Descriptions> = descriptions;
+            crosses(code);
+        };
+        let _: fn(&ShapeCodec) = |codec| {
+            let ShapeCodec {
+                fields,
+                classes,
+                shapes,
+            } = codec;
+            crosses(fields);
+            classes_at(classes);
+            shapes_at(shapes);
+        };
+        let _: fn(&MethodRow) = |row| {
+            let MethodRow {
+                name,
+                code,
+                arity,
+                param_tags,
+                param_names,
+                param_types,
+                declaring,
+                public,
+                protected,
+                native,
+                param_classes,
+                param_checks,
+                is_static,
+                by_reference,
+            } = row;
+            code_at(*code);
+            crosses(&(name, arity, param_tags, param_names, param_types));
+            crosses(&(declaring, public, protected, native));
+            crosses(&(param_classes, param_checks, is_static, by_reference));
+        };
+        let _: fn(&HookRow) = |row| {
+            let HookRow {
+                property,
+                set,
+                code,
+            } = row;
+            code_at(*code);
+            crosses(&(property, set));
+        };
+        let _: fn(&ClassDesc) = |desc| {
+            let ClassDesc {
+                layout,
+                conforms,
+                methods,
+                hooks,
+                codec,
+                codec_classes,
+                codec_shapes,
+                db_codec,
+                db_codec_classes,
+                ctor_arity,
+                defaults,
+                render,
+                compare,
+                format,
+                unwind,
+                is_callable,
+                is_responder,
+                holds_host_handle,
+                compiler_made,
+                is_core,
+                is_generic,
+                value_slots,
+                description,
+                no_instances,
+                revocable,
+                added_slot,
+                states_slot_types,
+                bytes_refusal,
+                free,
+                keyed_stores,
+                keys_private,
+                collection,
+                #[cfg(debug_assertions)]
+                mark,
+            } = desc;
+            classes_at(conforms);
+            classes_at(codec_classes);
+            classes_at(db_codec_classes);
+            shapes_at(codec_shapes);
+            for address in [render, compare, format, unwind] {
+                code_at(*address);
+            }
+            let _: &Vec<MethodRow> = methods;
+            let _: &Vec<HookRow> = hooks;
+            // The class's own description, which `descriptions` keeps.
+            let _: &Value = description;
+            crosses(&(layout, codec, db_codec, ctor_arity, defaults));
+            crosses(&(is_callable, is_responder, holds_host_handle, compiler_made));
+            crosses(&(is_core, is_generic, value_slots, no_instances, revocable));
+            crosses(&(added_slot, states_slot_types, bytes_refusal));
+            crosses(&(free, keyed_stores, keys_private, collection));
+            #[cfg(debug_assertions)]
+            crosses(mark);
+        };
+    }
+
     /// `rule:enums/representation`: an enum default materializes under the
     /// enum tag, so a new object, a static slot and a decoder's absent field
     /// all start as the case. A plain `int` default keeps `Tag::Int`.

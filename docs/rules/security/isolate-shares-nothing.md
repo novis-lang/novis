@@ -48,6 +48,11 @@ leave, limits, errors, reloads and broken requests between them. Each reply must
 same request served alone, and no reply or log record may have another request's token. A search over
 more seeds is its ignored test, with `NOVIS_APART_SEEDS=<from>..<to>`.
 
+**The Rust compiler refuses a value on another thread.** `Value` is neither `Send` nor `Sync`, and so is
+every type that contains one (`no_value_crosses_threads`, `crates/nvs-runtime/src/value.rs`). A type whose
+values are immortal crosses by an `unsafe impl` that says why, and a test beside it names each of its
+fields. It costs nothing at run time.
+
 **A `Core\Task` child is its request for every limit.** `Ctx::child` copies the `grants:` narrowing
 and arms the request's memory ceiling as it is made, so the task's stack is armed with it and an
 allocation past it is refused before it is made. A narrowing or a ceiling a task escapes is not one.

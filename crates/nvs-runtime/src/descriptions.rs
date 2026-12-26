@@ -432,8 +432,20 @@ pub struct Descriptions {
 impl Descriptions {
     /// The descriptions of one unit: `classes` by class index and `enums` by
     /// enum index, every enum's value in `arena` and built under `stamp`.
+    ///
+    /// # Safety
+    ///
+    /// Every value in `enums` must be a scalar, or an immortal string or
+    /// object that `arena` made. The table these go into
+    /// ([`crate::ClassTable::set_descriptions`]) is read by every core, and
+    /// nothing releases one.
     #[must_use]
-    pub const fn new(
+    #[expect(
+        unsafe_code,
+        reason = "that the enums' values are `arena`'s own immortal ones is the caller's \
+                  obligation and cannot be expressed in the signature"
+    )]
+    pub const unsafe fn new(
         stamp: u64,
         arena: ImmortalArena,
         classes: Vec<Arc<ClassDescription>>,
@@ -571,6 +583,85 @@ mod tests {
     fn object_bytes(value: Value, slots: usize) -> Vec<u8> {
         let ptr = value.obj_ptr().expect("an object").cast::<u8>();
         unsafe { std::slice::from_raw_parts(ptr, field_offset(slots)) }.to_vec()
+    }
+
+    /// The `unsafe impl`s of this module and of [`crate::ClassTable`] hide
+    /// from the compiler what each field is. This names every field, so a new
+    /// one does not compile here until its line says what it is: something
+    /// that crosses threads on its own, a [`Value`] that an arena made, or the
+    /// arena.
+    #[test]
+    fn every_field_of_a_description_crosses_threads() {
+        const fn crosses<T: Send + Sync>(_: &T) {}
+        const fn immortal(_: &Value) {}
+        const fn owner(_: &ImmortalArena) {}
+
+        let _: fn(&Descriptions) = |all| {
+            let Descriptions {
+                stamp,
+                classes,
+                enums,
+                arena,
+            } = all;
+            crosses(stamp);
+            crosses(classes);
+            for EnumRows { info, cases } in enums {
+                immortal(info);
+                for (name, value) in cases {
+                    immortal(name);
+                    immortal(value);
+                }
+            }
+            owner(arena);
+        };
+        let _: fn(&ClassDescription) = |class| {
+            let ClassDescription {
+                stamp,
+                key,
+                rows,
+                arena,
+            } = class;
+            crosses(stamp);
+            crosses(key);
+            owner(arena);
+            let ClassRows {
+                info,
+                properties,
+                methods,
+                constants,
+                attributes,
+            } = rows;
+            immortal(info);
+            properties.iter().chain(constants).for_each(immortal);
+            for MethodRows { info, parameters } in methods {
+                immortal(info);
+                parameters.iter().for_each(immortal);
+            }
+            for AttributeRows { info, fields } in attributes {
+                immortal(info);
+                for (name, value) in fields {
+                    immortal(name);
+                    crosses(value);
+                }
+            }
+        };
+        let _: fn(&ImmortalRow) = |found| {
+            let ImmortalRow { row, arena } = found;
+            immortal(row);
+            owner(arena);
+        };
+        let _: fn(&ImmortalArena) = |arena| {
+            let ImmortalArena {
+                chunks,
+                used,
+                bytes,
+            } = arena;
+            // A chunk is plain memory, written only through `&mut` and freed
+            // by the arena's drop, on whichever thread that is.
+            let _: &Vec<(NonNull<u8>, Layout)> = chunks;
+            crosses(used);
+            crosses(bytes);
+        };
     }
 
     #[test]
