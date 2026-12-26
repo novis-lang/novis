@@ -337,10 +337,13 @@ The session keeps the judgment, the tests and the register.
 ### State
 
 Stages 1 to 4 are done. In stage 5 the rows of `object.rs`, `revoke.rs`, `string.rs`, `value.rs` and `array.rs` are `guarded`. The build and
-clippy were green at 4010f27f86, and no code changed since. No confirmed hole is open.
+clippy were green at dd5c55e320. No confirmed hole is open, and one suspect is the first item of `### Next`.
 
-- **The last session only read, and changed no code, rule or row.** Its three readers were stopped before they reported, so their questions
-  are open in `### Next`. It decided that a safe function may take a borrowed `Value` (`## Standing decisions`).
+- **The last session** wrote the rule on borrowed `Value`s and the reasons of `helpers.rs`, `dispatch.rs`, `throwable.rs` and `alloc.rs`. `Fixtures` keeps
+  its class table now. Two tests in `dispatch.rs` cover that and the table of `InputValues`, and both ran green. No row of the register changed.
+- **Its three readers reported.** No refused write is followed by a use of its value, in every crate and in the files of `nvs-stdlib` not read before.
+  A refused level in `xml.rs` gives a parse error. No `Ok(args[n])` releases twice: `iterate()` hands on the reference it was given, and the lowering
+  retains by the source expression after `nvs_tagged_widen_to_float`. The three callers of `raise_with_slots` forward slots that match their class.
 - **It read these files once and found no fault:** `arith.rs`, `array/constants.rs`, `sweep.rs`, `ctx/current.rs`, `ctx/deprecated.rs`, and the
   `unsafe` blocks of `capability.rs`, `ctx/held.rs`, `ctx/inbound.rs`, `ctx/visibility.rs`, `extension.rs`, `inproc.rs`, `script.rs`, `later.rs`, `host.rs`,
   `stream.rs`, `blocks.rs` and `budget/registry.rs`. Their callers were not read, and no second reader looked. Their rows stay `unexamined`.
@@ -351,35 +354,28 @@ clippy were green at 4010f27f86, and no code changed since. No confirmed hole is
 - Readers of the sessions before found no hole in `alloc.rs`, `dispatch.rs`, `helpers.rs` and `throwable.rs`. Not settled: whether a `class<T>` value may
   cross into an isolate of another unit, and whether the children of a task group share the parent's class table.
 - The callers of `budget::affords` in `beneath.rs`, `ctx/`, `html.rs`, `math.rs` and `xml.rs` were only searched by grep.
-- No test covers the class table that `InputValues` keeps, the heap's guard in `objmap.rs` and `objset.rs`, the order in `ctx/error.rs` (the old error is
+- No test covers the heap's guard in `objmap.rs` and `objset.rs`, the order in `ctx/error.rs` (the old error is
   freed last), or `Core\Markdown::toHtmlEach` with an object that is no `Iterator`.
 - The red test of the nightly run 51927159047 is `every_malformed_wire_request_kind_grows_nothing`. 8f5b2cbd63 fixes it on the local
   `main` and is not in `origin/main`, checked again, so a nightly run there stays red until a push.
 
 ### Next
 
-Stage 5, the runtime's `unsafe` code. The first two items share `helpers.rs` and `dispatch.rs`.
+Stage 5, the runtime's `unsafe` code. The first two items share `dispatch.rs`.
 
-- [ ] `crates/nvs-runtime/src/array.rs:2268`: a refused `set`, `append` or `set_index` releases its value and returns normally. The search for a caller
-  that uses the value afterwards, as `branch` did, is not complete. It read parts of `json.rs`, `xml.rs`, `regex.rs`, `identity_store.rs`,
-  `objmap.rs`, `router.rs`, `request.rs`, `db/row.rs` and `arr.rs`, and found none.
-  - Not searched: `nvs-server`, `nvs-db`, `nvs-ext`, and in `nvs-stdlib` the files `csv.rs`, `html.rs`, `http.rs`, `cli.rs`, `str.rs`, `zip.rs`,
-    `signature.rs` and `mail/`.
-  - `Lists` (`crates/nvs-stdlib/src/json.rs:2919`) keeps the address of an array that a refused write frees. It is compared and never read, and the
-    parse ends there. Read, not run.
-  - `Open::push` (`crates/nvs-stdlib/src/xml.rs:1561`) counts a level that a refused write did not store. Whether a later read then takes a
-    wrong slot was not checked.
-- [ ] `crates/nvs-runtime/src/dispatch.rs:1944`: safe functions that need a promise of the caller.
-  - It is decided (`## Standing decisions`) and not written yet. Add it to `docs/rules/security/a-rust-caller-owns-a-value-through-its-handle.md` with its
-    declined ways. The reasons of the seven functions of `helpers.rs` (`:2241`, `:2404`, `:2457`, `:2491`, `:2526`, `:3426`, `:4010`) and of the safe calls of
-    `dispatch.rs` then name the *Ownership* section, as those of `value.rs` do.
-  - About 25 members return `Ok(args[0])`, such as `crates/nvs-stdlib/src/math.rs:1772`, `channel.rs:507` and `helpers.rs:2948`. Whether each takes a
-    reference first was not checked.
-  - Reasons to complete: `dispatch.rs` at `construct_erased_from` (the class outlives the instance, and "unreachable" is false),
-    `Fixtures::build`, `construct_and_call`, `with_array_entries` (`body` does not write the array) and `call_static_bound`. `throwable.rs:1325`
-    (`nvs_raise`), `:633` and `:617` (`new_as`). `helpers.rs:450` (the early returns do not release). `alloc.rs:680` (`block` is from `Backing`).
-  - Not checked by the readers: the callers of `raise_with_slots`, whether each row has its `param_checks`, and `helpers.rs` 960-2250.
-  - Then the rows of `alloc.rs`, `throwable.rs`, `helpers.rs` and `dispatch.rs` get their guards.
+- [ ] `crates/nvs-runtime/src/dispatch.rs:635`, `call_erased_unchecked`: a program may be able to call a compiler-made method by name. **A suspect, not run.**
+  - The path is `Core\Reflect\ClassInfo::forObject($gen)` and then `->call($gen, 'gen#unwind', [])`, for a generator that has a `finally` to run. The checks of
+    `call_erased_unchecked` that were read do not test for a `#`. Not read: `subject_of` (`crates/nvs-stdlib/src/reflect.rs:1043`) and `refuse_restricted` (`:1131`).
+  - The body of `gen#unwind` borrows its receiver, and `call_slots` retains it. So a call would leak one reference and run the `finally` early. The other
+    names with a `#` were not listed: search `crates/nvs-ir/src` for them.
+  - Run it first. If the call is made, refuse a name with a `#` in `call_erased_unchecked` and in `call_row`, with a case under `tests/conformance`.
+- [ ] `crates/nvs-runtime/src/throwable.rs:620` and `dispatch.rs`: the last incomplete reasons, then the rows of `alloc.rs`, `throwable.rs`, `helpers.rs` and `dispatch.rs`.
+  - `new_as`: "every property that is not `?T` is written on every path" is false for `DbError`, `LdapError` and `SendError`, whose caller must give the slots.
+    `raise_with_slots` must say so too, and that each value has its slot's type. `from_raw` must say that the object is a `Throwable`.
+  - `nvs_raise_new` says that its one caller is `%`. Every checked arithmetic operator calls it.
+  - `call_static_on` and `call_typed_method` do not say that the arguments and the receiver are live. `Fixtures::build` does not say that no parameter is `inout`.
+  - Not read: whether each row has its `param_checks`, `helpers.rs` 960-2250, `guard_throwable`, and the conformance check that `call_typed_method` relies on.
+- For stage 6: `build_fixture` compares no count of `needs`, so a short list makes the callee read past the slots. The test runner's lists come from the checker.
 - For stage 6, in `crates/nvs-codegen/src/lib.rs`: `call_on_new_instance` (`:1181`), `call_static` (`:1243`), `call_static_as` (`:1267`) and
   `build_fixture` (`:1328`) are safe, and they compare the number of arguments at most.
 - [ ] `crates/nvs-runtime/src/array.rs:4354`: the search for a value read as a type nobody compared did not read enum conformance, `Core\Test` doubles,
@@ -803,6 +799,10 @@ These may be red in the full gate:
 
 ### Backlog
 
+- `parse_each` (`crates/nvs-stdlib/src/command.rs:787`) turns every pending fault of a `parse` into a usage error, a `FATAL` or an exit included. A repeated
+  string option (`:502`, `:509`) overwrites its slot and leaks the old string. Both reported by a reader, not run.
+- `Core\ObjectMap::set` (`crates/nvs-stdlib/src/objmap.rs:564`) could link a key that the map does not keep, if the write of the key were refused and the write
+  of the value were not. The reader found no way to reach that.
 - A `#[Core\Route]` handler with an `inout` parameter compiles, and each of its requests then fails with a `LogicError`. The calls are checked at run time
   (`crates/nvs-stdlib/src/router.rs`), so it is no hole. `crates/nvs-types/src/routes.rs` should refuse it. Read in the code, not run.
 - Not run, from the older fixes of stage 5: the last six of them on a new release build, `Ctx::runs_an_abandoned_finally` with a
