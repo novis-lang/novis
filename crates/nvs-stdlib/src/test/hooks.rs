@@ -275,10 +275,15 @@ fn count(value: usize) -> Value {
     Value::int(i64::try_from(value).unwrap_or(i64::MAX))
 }
 
-/// A new `Core\Test\Outcome` for one attempt, owned by the caller.
+/// A new `Core\Test\Outcome` for one attempt.
 #[must_use]
-pub fn outcome(class: &str, name: &str, attempt: usize, failures: &[String]) -> Value {
-    crate::instance::build(
+pub fn outcome(
+    class: &str,
+    name: &str,
+    attempt: usize,
+    failures: &[String],
+) -> nvs_runtime::OwnedValue {
+    let built = crate::instance::build(
         &OUTCOME,
         [
             text(class),
@@ -287,7 +292,14 @@ pub fn outcome(class: &str, name: &str, attempt: usize, failures: &[String]) -> 
             Value::bool(failures.is_empty()),
             texts(failures),
         ],
-    )
+    );
+    #[expect(
+        unsafe_code,
+        reason = "`build` gives the one reference of a new object, and nothing else has it"
+    )]
+    unsafe {
+        nvs_runtime::OwnedValue::from_raw(built)
+    }
 }
 
 /// The counts of one test class, in the order `Core\Test\Summary` reads them.
@@ -434,7 +446,8 @@ mod tests {
     fn each_reader_returns_its_slot_and_a_receiver_of_another_class_throws() {
         let mut ctx = nvs_runtime::Ctx::buffered();
         let failures = ["the queue is empty".to_owned()];
-        let failed = outcome(r"Shop\CartTest", "itAdds#1", 2, &failures);
+        let failed_run = outcome(r"Shop\CartTest", "itAdds#1", 2, &failures);
+        let failed = failed_run.get();
         assert_eq!(
             text_of(&mut ctx, nvs_core_test_outcome_class::HELPER, failed),
             r"Shop\CartTest"
@@ -463,7 +476,8 @@ mod tests {
             "releasing a reading leaves the outcome whole"
         );
 
-        let clean = outcome(r"Shop\CartTest", "itAdds", 1, &[]);
+        let clean_run = outcome(r"Shop\CartTest", "itAdds", 1, &[]);
+        let clean = clean_run.get();
         let passed = read(&mut ctx, nvs_core_test_outcome_has_passed::HELPER, clean);
         assert_eq!(passed.as_bool(), Some(true), "a run with no failure passed");
         assert!(texts_of(&mut ctx, nvs_core_test_outcome_failures::HELPER, clean).is_empty());
@@ -522,9 +536,6 @@ mod tests {
             "an integer is not an outcome"
         );
         let _ = ctx.take_pending();
-
-        dropped(failed);
-        dropped(clean);
         dropped(class);
     }
 }

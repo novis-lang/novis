@@ -364,28 +364,35 @@ fn callable_desc(invoke: nvs_runtime::NvsFn) -> *const nvs_runtime::ClassDesc {
         let (_, desc) = tables.entry(invoke as usize).or_insert_with(|| {
             let mut table = nvs_runtime::ClassTable::new();
             let id = table.define("{callable}", &["arity", "params"], &[]);
-            table.set_methods(
-                id,
-                vec![nvs_runtime::MethodRow {
-                    name: nvs_runtime::CALLABLE_INVOKE.into(),
-                    code: invoke as *const u8,
-                    // A callable is called through `call_callable`, which reads the
-                    // arity and the tags off the *object*'s own two slots rather
-                    // than off this row — see `nvs_runtime::MethodRow`.
-                    arity: 0,
-                    param_tags: 0,
-                    param_names: Default::default(),
-                    param_types: Default::default(),
-                    public: true,
-                    protected: false,
-                    native: false,
-                    param_classes: Default::default(),
-                    param_checks: Default::default(),
-                    is_static: false,
-                    by_reference: false,
-                    declaring: None,
-                }],
-            );
+            #[expect(
+                unsafe_code,
+                reason = "each row's address is a function of this test that reads the slots \
+                          the row declares, or one nothing here calls"
+            )]
+            unsafe {
+                table.set_methods(
+                    id,
+                    vec![nvs_runtime::MethodRow {
+                        name: nvs_runtime::CALLABLE_INVOKE.into(),
+                        code: invoke as *const u8,
+                        // A callable is called through `call_callable`, which reads the
+                        // arity and the tags off the *object*'s own two slots rather
+                        // than off this row — see `nvs_runtime::MethodRow`.
+                        arity: 0,
+                        param_tags: 0,
+                        param_names: Default::default(),
+                        param_types: Default::default(),
+                        public: true,
+                        protected: false,
+                        native: false,
+                        param_classes: Default::default(),
+                        param_checks: Default::default(),
+                        is_static: false,
+                        by_reference: false,
+                        declaring: None,
+                    }],
+                );
+            }
             table.set_callable(id);
             let table = Box::new(table);
             let desc = table.desc(id);
@@ -714,7 +721,14 @@ fn a_successful_call_by_name_allocates_nothing() {
     };
     let mut classes = ClassTable::new();
     let id = classes.define("Counter", &[] as &[&str], &[]);
-    classes.set_methods(id, vec![row("one", 1), row("sixteen", 16)]);
+    #[expect(
+        unsafe_code,
+        reason = "each row's address is a function of this test that reads the slots \
+                  the row declares, or one nothing here calls"
+    )]
+    unsafe {
+        classes.set_methods(id, vec![row("one", 1), row("sixteen", 16)]);
+    }
     nvs_stdlib::build_descriptions(&mut classes);
     let classes = std::sync::Arc::new(classes);
     let desc = classes.desc(id);

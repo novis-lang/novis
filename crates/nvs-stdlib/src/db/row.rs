@@ -3122,29 +3122,36 @@ mod tests {
     fn query_as_calls_a_hand_written_from_row() {
         let mut table = Box::new(nvs_runtime::ClassTable::new());
         let id = table.define("Account", &["id"], &[]);
-        table.set_methods(
-            id,
-            vec![nvs_runtime::MethodRow {
-                name: FROM_ROW.into(),
-                code: from_row_stub as nvs_runtime::NvsFn as *const u8,
-                arity: 1,
-                // Nothing on this route reads either of the two: an argument
-                // list a native member built is checked where it is built, and
-                // `nvs_runtime::call_static_bound`'s tag comparison is for the
-                // other caller, whose list came out of a program's own map.
-                param_tags: 0,
-                param_names: Default::default(),
-                param_types: Default::default(),
-                public: true,
-                protected: false,
-                native: false,
-                param_classes: Default::default(),
-                param_checks: Default::default(),
-                is_static: true,
-                by_reference: false,
-                declaring: None,
-            }],
-        );
+        #[expect(
+            unsafe_code,
+            reason = "each row's address is a function of this test that reads the slots \
+                      the row declares, or one nothing here calls"
+        )]
+        unsafe {
+            table.set_methods(
+                id,
+                vec![nvs_runtime::MethodRow {
+                    name: FROM_ROW.into(),
+                    code: from_row_stub as nvs_runtime::NvsFn as *const u8,
+                    arity: 1,
+                    // Nothing on this route reads either of the two: an argument
+                    // list a native member built is checked where it is built, and
+                    // `nvs_runtime::call_static_bound`'s tag comparison is for the
+                    // other caller, whose list came out of a program's own map.
+                    param_tags: 0,
+                    param_names: Default::default(),
+                    param_types: Default::default(),
+                    public: true,
+                    protected: false,
+                    native: false,
+                    param_classes: Default::default(),
+                    param_checks: Default::default(),
+                    is_static: true,
+                    by_reference: false,
+                    declaring: None,
+                }],
+            );
+        }
         let class = table.desc(id);
 
         let mut row = NvsArray::new();

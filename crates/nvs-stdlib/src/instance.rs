@@ -1457,7 +1457,15 @@ fn descriptors() -> &'static Descriptors {
             // `registry::class_renders` — the check the compiler makes at
             // `echo $uri` — did not see.
             if let Some(symbol) = registry::render_member(class) {
-                table.set_render(id, crate::address_of(symbol));
+                #[expect(
+                    unsafe_code,
+                    reason = "each address is this crate's own helper for the member the \
+                              registry row declares, so it reads exactly the slots the call \
+                              passes"
+                )]
+                unsafe {
+                    table.set_render(id, crate::address_of(symbol));
+                }
             }
             // `rule:classes/comparable`'s one ordering member, on its own
             // descriptor field for the reason directly above and derived from
@@ -1466,7 +1474,15 @@ fn descriptors() -> &'static Descriptors {
             // question asked once, so a class the checker will let a program
             // order cannot be a class a `Core\Heap` finds no ordering for.
             if let Some(symbol) = registry::compare_member(class) {
-                table.set_compare(id, crate::address_of(symbol));
+                #[expect(
+                    unsafe_code,
+                    reason = "each address is this crate's own helper for the member the \
+                              registry row declares, so it reads exactly the slots the call \
+                              passes"
+                )]
+                unsafe {
+                    table.set_compare(id, crate::address_of(symbol));
+                }
             }
             // `Parses`'s one instance member, on its own descriptor field for
             // the reason above and derived from the registry for the same one:
@@ -1474,7 +1490,15 @@ fn descriptors() -> &'static Descriptors {
             // pass this class as a `Parses`, and a call of `format` through
             // that type reaches this address.
             if let Some(symbol) = registry::format_member(class) {
-                table.set_format(id, crate::address_of(symbol));
+                #[expect(
+                    unsafe_code,
+                    reason = "each address is this crate's own helper for the member the \
+                              registry row declares, so it reads exactly the slots the call \
+                              passes"
+                )]
+                unsafe {
+                    table.set_format(id, crate::address_of(symbol));
+                }
             }
         }
         // Filled in definition order, so each name keeps the id defined first.
@@ -1492,7 +1516,15 @@ fn descriptors() -> &'static Descriptors {
         for (name, _) in DISPATCH_ROSTER {
             let ids: Vec<_> = found.ids_named(name).collect();
             for id in ids {
-                found.table.set_methods(id, dispatch_table(name));
+                #[expect(
+                    unsafe_code,
+                    reason = "each address is this crate's own helper for the member the \
+                              registry row declares, so it reads exactly the slots the call \
+                              passes"
+                )]
+                unsafe {
+                    found.table.set_methods(id, dispatch_table(name));
+                }
             }
         }
         // `rule:security/isolate-values-cross-by-copy`'s third refusal,

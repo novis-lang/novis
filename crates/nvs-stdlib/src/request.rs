@@ -8226,25 +8226,32 @@ pub(crate) mod tests {
         let mut table = ClassTable::new();
         let id = table.define("Reading", &["n"], &[]);
         let constructor: NvsFn = fill_reading;
-        table.set_methods(
-            id,
-            vec![MethodRow {
-                name: CONSTRUCTOR.into(),
-                code: constructor as *const u8,
-                arity: 1,
-                param_tags: 0,
-                param_names: Default::default(),
-                param_types: Default::default(),
-                public: true,
-                protected: false,
-                native: false,
-                param_classes: Default::default(),
-                param_checks: Default::default(),
-                is_static: false,
-                by_reference: false,
-                declaring: None,
-            }],
-        );
+        #[expect(
+            unsafe_code,
+            reason = "each row's address is a function of this test that reads the slots \
+                      the row declares, or one nothing here calls"
+        )]
+        unsafe {
+            table.set_methods(
+                id,
+                vec![MethodRow {
+                    name: CONSTRUCTOR.into(),
+                    code: constructor as *const u8,
+                    arity: 1,
+                    param_tags: 0,
+                    param_names: Default::default(),
+                    param_types: Default::default(),
+                    public: true,
+                    protected: false,
+                    native: false,
+                    param_classes: Default::default(),
+                    param_checks: Default::default(),
+                    is_static: false,
+                    by_reference: false,
+                    declaring: None,
+                }],
+            );
+        }
         table.set_codec(
             id,
             vec![CodecField {

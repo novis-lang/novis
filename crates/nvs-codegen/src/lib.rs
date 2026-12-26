@@ -2238,7 +2238,15 @@ impl Descriptors {
                     },
                 )
                 .collect();
-            self.classes.table.set_methods(entry.id, methods);
+            #[expect(
+                unsafe_code,
+                reason = "each address is a function this unit compiled from the declaration \
+                          the row describes, and the unit owns the code and the table \
+                          together"
+            )]
+            unsafe {
+                self.classes.table.set_methods(entry.id, methods);
+            }
             // The accessors, joined the same way and skipped on the same
             // terms. No `{declaring}::{method}` is assembled here: a hook's
             // label *is* its symbol's name, spelled once by
@@ -2258,7 +2266,15 @@ impl Descriptors {
                     })
                 })
                 .collect();
-            self.classes.table.set_hooks(entry.id, hooks);
+            #[expect(
+                unsafe_code,
+                reason = "each address is a function this unit compiled from the declaration \
+                          the row describes, and the unit owns the code and the table \
+                          together"
+            )]
+            unsafe {
+                self.classes.table.set_hooks(entry.id, hooks);
+            }
             if record {
                 reached.sort_unstable();
                 reached.dedup();
@@ -5153,7 +5169,15 @@ impl UnitBuilder<JitPages> {
                     },
                 )
                 .collect();
-            self.classes.table.set_methods(entry.id, methods);
+            #[expect(
+                unsafe_code,
+                reason = "each address is a function this unit compiled from the declaration \
+                          the row describes, and the unit owns the code and the table \
+                          together"
+            )]
+            unsafe {
+                self.classes.table.set_methods(entry.id, methods);
+            }
             // The accessors, on the AOT binder's terms exactly — the label a
             // hook's function was compiled under is the label the roster
             // carries, so nothing is assembled here.
@@ -5169,7 +5193,15 @@ impl UnitBuilder<JitPages> {
                     })
                 })
                 .collect();
-            self.classes.table.set_hooks(entry.id, hooks);
+            #[expect(
+                unsafe_code,
+                reason = "each address is a function this unit compiled from the declaration \
+                          the row describes, and the unit owns the code and the table \
+                          together"
+            )]
+            unsafe {
+                self.classes.table.set_hooks(entry.id, hooks);
+            }
         }
     }
 }

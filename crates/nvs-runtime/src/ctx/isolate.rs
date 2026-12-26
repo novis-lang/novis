@@ -1582,25 +1582,32 @@ mod tests {
     fn a_method_isolate_reaches_the_class_its_entry_is_declared_in() {
         let mut classes = crate::ClassTable::new();
         let id = classes.define("Reports", &[] as &[&str], &[]);
-        classes.set_methods(
-            id,
-            vec![crate::MethodRow {
-                name: "monthly".into(),
-                code: (monthly as crate::NvsFn) as *const u8,
-                arity: 0,
-                param_tags: 0,
-                param_names: Default::default(),
-                param_types: Default::default(),
-                public: true,
-                protected: false,
-                native: false,
-                param_classes: Default::default(),
-                param_checks: Default::default(),
-                is_static: true,
-                by_reference: false,
-                declaring: None,
-            }],
-        );
+        #[expect(
+            unsafe_code,
+            reason = "each row's address is a function of this test that reads the slots \
+                      the row declares, or one nothing here calls"
+        )]
+        unsafe {
+            classes.set_methods(
+                id,
+                vec![crate::MethodRow {
+                    name: "monthly".into(),
+                    code: (monthly as crate::NvsFn) as *const u8,
+                    arity: 0,
+                    param_tags: 0,
+                    param_names: Default::default(),
+                    param_types: Default::default(),
+                    public: true,
+                    protected: false,
+                    native: false,
+                    param_classes: Default::default(),
+                    param_checks: Default::default(),
+                    is_static: true,
+                    by_reference: false,
+                    declaring: None,
+                }],
+            );
+        }
 
         let mut parent = Ctx::new(OutputSink::Buffer(Vec::new()));
         parent.set_runtime_error_class(crate::ErrorClass::new(std::sync::Arc::new(classes), id));

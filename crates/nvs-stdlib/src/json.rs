@@ -7153,25 +7153,32 @@ pub(crate) mod tests {
         let id = table.define("Node", &[""], &[]);
         let desc = table.desc(id);
         table.set_codec(id, vec![field], 1, vec![desc], vec![std::ptr::null()]);
-        table.set_methods(
-            id,
-            vec![nvs_runtime::MethodRow {
-                name: nvs_runtime::CONSTRUCTOR.into(),
-                code: (drops_its_argument as *const ()).cast::<u8>(),
-                arity: 1,
-                param_tags: 0,
-                param_names: vec![String::new()].into(),
-                param_types: Default::default(),
-                public: true,
-                protected: false,
-                native: false,
-                param_classes: Default::default(),
-                param_checks: Default::default(),
-                is_static: false,
-                by_reference: false,
-                declaring: None,
-            }],
-        );
+        #[expect(
+            unsafe_code,
+            reason = "each row's address is a function of this test that reads the slots \
+                      the row declares, or one nothing here calls"
+        )]
+        unsafe {
+            table.set_methods(
+                id,
+                vec![nvs_runtime::MethodRow {
+                    name: nvs_runtime::CONSTRUCTOR.into(),
+                    code: (drops_its_argument as *const ()).cast::<u8>(),
+                    arity: 1,
+                    param_tags: 0,
+                    param_names: vec![String::new()].into(),
+                    param_types: Default::default(),
+                    public: true,
+                    protected: false,
+                    native: false,
+                    param_classes: Default::default(),
+                    param_checks: Default::default(),
+                    is_static: false,
+                    by_reference: false,
+                    declaring: None,
+                }],
+            );
+        }
         let table = kept(table);
         table.desc(id)
     }
@@ -7647,25 +7654,32 @@ pub(crate) mod tests {
             vec![std::ptr::null(); 3],
             vec![std::ptr::null(); 3],
         );
-        table.set_methods(
-            id,
-            vec![nvs_runtime::MethodRow {
-                name: nvs_runtime::CONSTRUCTOR.into(),
-                code: (drops_three as *const ()).cast::<u8>(),
-                arity: 3,
-                param_tags: 0,
-                param_names: vec!["a".to_owned(), "b".to_owned(), "c".to_owned()].into(),
-                param_types: Default::default(),
-                public: true,
-                protected: false,
-                native: false,
-                param_classes: Default::default(),
-                param_checks: Default::default(),
-                is_static: false,
-                by_reference: false,
-                declaring: None,
-            }],
-        );
+        #[expect(
+            unsafe_code,
+            reason = "each row's address is a function of this test that reads the slots \
+                      the row declares, or one nothing here calls"
+        )]
+        unsafe {
+            table.set_methods(
+                id,
+                vec![nvs_runtime::MethodRow {
+                    name: nvs_runtime::CONSTRUCTOR.into(),
+                    code: (drops_three as *const ()).cast::<u8>(),
+                    arity: 3,
+                    param_tags: 0,
+                    param_names: vec!["a".to_owned(), "b".to_owned(), "c".to_owned()].into(),
+                    param_types: Default::default(),
+                    public: true,
+                    protected: false,
+                    native: false,
+                    param_classes: Default::default(),
+                    param_checks: Default::default(),
+                    is_static: false,
+                    by_reference: false,
+                    declaring: None,
+                }],
+            );
+        }
         let table = kept(table);
         table.desc(id)
     }
@@ -9012,7 +9026,14 @@ pub(crate) mod tests {
         let classes = vec![std::ptr::null(); codec.len()];
         let shapes = vec![std::ptr::null(); codec.len()];
         table.set_codec(id, codec, fields.len(), classes, shapes);
-        table.set_methods(id, methods);
+        #[expect(
+            unsafe_code,
+            reason = "each row's address is a function of this test that reads the slots \
+                      the row declares, or one nothing here calls"
+        )]
+        unsafe {
+            table.set_methods(id, methods);
+        }
         let table = kept(table);
         table.desc(id)
     }

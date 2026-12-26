@@ -8,7 +8,7 @@
         "Core\\Request::queryParameters",
         "Core\\Uri::parseQuery"
       ],
-      "text": "A query string or a form with nested names such as `a[b][c]` no longer writes to freed memory when the request reaches its memory limit at a new nested array. The request now stops with the memory error."
+      "text": "A request that reaches its memory limit while it reads nested names such as `a[b][c]` now stops with the memory error. Before, it could write to freed memory."
     },
     {
       "kind": "fixed",

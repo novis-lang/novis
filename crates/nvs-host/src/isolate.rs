@@ -2036,25 +2036,32 @@ mod tests {
     fn callable_value() -> Value {
         let mut table = ClassTable::new();
         let id = table.define("Callable", &["arity"], &[]);
-        table.set_methods(
-            id,
-            vec![MethodRow {
-                name: nvs_runtime::callable::CALLABLE_INVOKE.into(),
-                code: std::ptr::dangling(),
-                arity: 0,
-                param_tags: 0,
-                param_names: Default::default(),
-                param_types: Default::default(),
-                public: true,
-                protected: false,
-                native: false,
-                param_classes: Default::default(),
-                param_checks: Default::default(),
-                is_static: false,
-                by_reference: false,
-                declaring: None,
-            }],
-        );
+        #[expect(
+            unsafe_code,
+            reason = "each row's address is a function of this test that reads the slots \
+                      the row declares, or one nothing here calls"
+        )]
+        unsafe {
+            table.set_methods(
+                id,
+                vec![MethodRow {
+                    name: nvs_runtime::callable::CALLABLE_INVOKE.into(),
+                    code: std::ptr::dangling(),
+                    arity: 0,
+                    param_tags: 0,
+                    param_names: Default::default(),
+                    param_types: Default::default(),
+                    public: true,
+                    protected: false,
+                    native: false,
+                    param_classes: Default::default(),
+                    param_checks: Default::default(),
+                    is_static: false,
+                    by_reference: false,
+                    declaring: None,
+                }],
+            );
+        }
         table.set_callable(id);
         let table: &'static ClassTable = Box::leak(Box::new(table));
         #[expect(unsafe_code, reason = "the leaked table outlives the object")]

@@ -1752,25 +1752,32 @@ mod tests {
         // the `invoke`.
         let mut callables = ClassTable::new();
         let id = callables.define("{callable}", &["arity"], &[]);
-        callables.set_methods(
-            id,
-            vec![MethodRow {
-                name: crate::callable::CALLABLE_INVOKE.into(),
-                code: std::ptr::dangling(),
-                arity: 0,
-                param_tags: 0,
-                param_names: Default::default(),
-                param_types: Default::default(),
-                public: true,
-                protected: false,
-                native: false,
-                param_classes: Default::default(),
-                param_checks: Default::default(),
-                is_static: false,
-                by_reference: false,
-                declaring: None,
-            }],
-        );
+        #[expect(
+            unsafe_code,
+            reason = "each row's address is a function of this test that reads the slots \
+                      the row declares, or one nothing here calls"
+        )]
+        unsafe {
+            callables.set_methods(
+                id,
+                vec![MethodRow {
+                    name: crate::callable::CALLABLE_INVOKE.into(),
+                    code: std::ptr::dangling(),
+                    arity: 0,
+                    param_tags: 0,
+                    param_names: Default::default(),
+                    param_types: Default::default(),
+                    public: true,
+                    protected: false,
+                    native: false,
+                    param_classes: Default::default(),
+                    param_checks: Default::default(),
+                    is_static: false,
+                    by_reference: false,
+                    declaring: None,
+                }],
+            );
+        }
         callables.set_callable(id);
         #[expect(unsafe_code, reason = "the table outlives the object")]
         let callable = Value::object(unsafe { NvsObj::new(callables.desc(id)) });
@@ -1819,25 +1826,32 @@ mod tests {
     fn a_class_declaring_invoke_is_not_a_callable() {
         let mut table = ClassTable::new();
         let id = table.define("Command", &["code"], &[]);
-        table.set_methods(
-            id,
-            vec![MethodRow {
-                name: crate::callable::CALLABLE_INVOKE.into(),
-                code: std::ptr::dangling(),
-                arity: 0,
-                param_tags: 0,
-                param_names: Default::default(),
-                param_types: Default::default(),
-                public: true,
-                protected: false,
-                native: false,
-                param_classes: Default::default(),
-                param_checks: Default::default(),
-                is_static: false,
-                by_reference: false,
-                declaring: None,
-            }],
-        );
+        #[expect(
+            unsafe_code,
+            reason = "each row's address is a function of this test that reads the slots \
+                      the row declares, or one nothing here calls"
+        )]
+        unsafe {
+            table.set_methods(
+                id,
+                vec![MethodRow {
+                    name: crate::callable::CALLABLE_INVOKE.into(),
+                    code: std::ptr::dangling(),
+                    arity: 0,
+                    param_tags: 0,
+                    param_names: Default::default(),
+                    param_types: Default::default(),
+                    public: true,
+                    protected: false,
+                    native: false,
+                    param_classes: Default::default(),
+                    param_checks: Default::default(),
+                    is_static: false,
+                    by_reference: false,
+                    declaring: None,
+                }],
+            );
+        }
         #[expect(unsafe_code, reason = "the table outlives the object")]
         let command = Value::object(unsafe { NvsObj::new(table.desc(id)) });
         borrow_object(command).set_field(0, Value::int(7));

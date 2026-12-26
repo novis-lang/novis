@@ -28,7 +28,7 @@
 use crate::abi::{Fault, NvsFn, OK};
 use crate::ctx::Ctx;
 use crate::object::{ClassDesc, NvsObj, TypeArguments};
-use crate::value::Value;
+use crate::value::{OwnedValue, Value};
 
 /// `receiver`'s class descriptor, never null.
 ///
@@ -1446,10 +1446,14 @@ impl Drop for RowValues {
 /// time and erased (`rule:security/tainted-qualifier`), so no value carries it.
 ///
 /// **Memory:** one [`Value`] per generated value of the call in flight, plus a `Vec` slot each,
-/// all freed when the call has returned. `nvs_types::property::generate` bounds the count.
+/// all freed when the call has returned. `nvs_types::property::generate` bounds the count. An
+/// instance also has one handle on its class table, 16 bytes, freed with the set.
 #[derive(Debug, Default)]
 pub struct InputValues {
     built: Vec<Value>,
+    /// The class tables of the instances in `built`. An instance points at its class, and the
+    /// context that made it may be dropped before this set.
+    classes: Vec<crate::ErrorClass>,
 }
 
 /// One value an [`InputValues`] built, by its place in that set.
@@ -1543,6 +1547,7 @@ impl InputValues {
             .map(|(name, input)| ((*name).to_owned(), self.retained(*input)))
             .collect();
         let shape = ctx.new_shape(label, fields)?;
+        self.classes.extend(ctx.class_table());
         Some(self.keep(shape))
     }
 
@@ -1568,7 +1573,10 @@ impl InputValues {
         )]
         let built = unsafe { construct_erased_from(ctx, desc, &args, None) };
         match built {
-            Ok(object) => Ok(self.keep(object)),
+            Ok(object) => {
+                self.classes.extend(ctx.class_table());
+                Ok(self.keep(object))
+            }
             Err(fault) => Err(Some(crate::abi::record_fault(ctx, fault))),
         }
     }
@@ -1599,8 +1607,9 @@ impl Drop for InputValues {
     fn drop(&mut self) {
         #[expect(
             unsafe_code,
-            reason = "this set holds exactly one reference per value it built, and the call \
-                      that borrowed them has returned"
+            reason = "this set holds exactly one reference per value it built, the call \
+                      that borrowed them has returned, and `classes` keeps each \
+                      instance's class until after this"
         )]
         unsafe {
             for value in self.built.drain(..) {
@@ -1932,10 +1941,9 @@ fn test_status(
 /// `rule:testing/after-each-test`'s call, made from inside
 /// [`construct_and_call`]'s `after`.
 ///
-/// `receiver` is borrowed and `argument` is owned: this releases it, and the
-/// value the hook returned, so a caller with no `unsafe` of its own can make
-/// the call. [`call_method`] compares the hook's declaration with `argument`,
-/// so nothing about the types is the caller's to promise.
+/// `receiver` is borrowed, and `argument` is released when this returns.
+/// [`call_method`] compares the hook's declaration with `argument`, so nothing
+/// about the types is the caller's to promise.
 ///
 /// # Errors
 ///
@@ -1945,21 +1953,11 @@ pub fn call_hook(
     ctx: &mut Ctx,
     receiver: Value,
     method: &str,
-    argument: Option<Value>,
+    argument: Option<OwnedValue>,
 ) -> Result<(), i32> {
-    let args: Vec<Value> = argument.into_iter().collect();
+    let args: Vec<Value> = argument.iter().map(OwnedValue::get).collect();
     let outcome = call_method(ctx, receiver, method, &args, "the test runner");
-    #[expect(
-        unsafe_code,
-        reason = "the argument was handed to this frame with its reference, and \
-                  `call_method` retained its own for the callee, so this one is \
-                  released here and nowhere else"
-    )]
-    unsafe {
-        for arg in &args {
-            arg.release();
-        }
-    }
+    drop(argument);
     match outcome {
         Ok(Some(value)) => {
             #[expect(

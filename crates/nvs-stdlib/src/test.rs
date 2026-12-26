@@ -6148,7 +6148,14 @@ pub(crate) fn descriptor_for(
             .table
             .define_conforming(key.label.clone(), &fields, &[interface])
     };
-    doubles.table.set_methods(id, rows);
+    #[expect(
+        unsafe_code,
+        reason = "each row's address is the entry of `TRAMPOLINES` for the slot the \
+                  row's answer is in, and it reads the receiver and the row's arity"
+    )]
+    unsafe {
+        doubles.table.set_methods(id, rows);
+    }
     doubles.table.set_secret_returns(id, secret_returns);
     doubles.keys.push((key, id));
     Ok(doubles.table.desc(id))
@@ -7927,25 +7934,32 @@ mod tests {
     fn answering_table() -> (Box<nvs_runtime::ClassTable>, nvs_runtime::ClassId) {
         let mut table = nvs_runtime::ClassTable::new();
         let id = table.define("{callable}", &["arity", "params"], &[]);
-        table.set_methods(
-            id,
-            vec![nvs_runtime::MethodRow {
-                name: nvs_runtime::CALLABLE_INVOKE.into(),
-                code: (answering as *const ()).cast(),
-                arity: 1,
-                param_tags: u64::from(nvs_runtime::CALLABLE_PARAM_TAG_ANY),
-                param_names: Default::default(),
-                param_types: Default::default(),
-                public: true,
-                protected: false,
-                native: false,
-                param_classes: Default::default(),
-                param_checks: Default::default(),
-                is_static: false,
-                by_reference: false,
-                declaring: None,
-            }],
-        );
+        #[expect(
+            unsafe_code,
+            reason = "each row's address is a function of this test that reads the slots \
+                      the row declares, or one nothing here calls"
+        )]
+        unsafe {
+            table.set_methods(
+                id,
+                vec![nvs_runtime::MethodRow {
+                    name: nvs_runtime::CALLABLE_INVOKE.into(),
+                    code: (answering as *const ()).cast(),
+                    arity: 1,
+                    param_tags: u64::from(nvs_runtime::CALLABLE_PARAM_TAG_ANY),
+                    param_names: Default::default(),
+                    param_types: Default::default(),
+                    public: true,
+                    protected: false,
+                    native: false,
+                    param_classes: Default::default(),
+                    param_checks: Default::default(),
+                    is_static: false,
+                    by_reference: false,
+                    declaring: None,
+                }],
+            );
+        }
         table.set_callable(id);
         (Box::new(table), id)
     }
@@ -8152,17 +8166,31 @@ mod tests {
         let real = table.define("Table", &["base"], &[interface]);
         // `label` is a default of the interface that `Table` does not
         // override: both rows hold the same code, so no row delegates it.
-        table.set_methods(interface, vec![row("label", 0)]);
-        table.set_methods(
-            real,
-            vec![
-                row(nvs_runtime::CONSTRUCTOR, 1),
-                row("rate", 1),
-                row("total", 1),
-                row("currency", 0),
-                row("label", 0),
-            ],
-        );
+        #[expect(
+            unsafe_code,
+            reason = "each row's address is a function of this test that reads the slots \
+                      the row declares, or one nothing here calls"
+        )]
+        unsafe {
+            table.set_methods(interface, vec![row("label", 0)]);
+        }
+        #[expect(
+            unsafe_code,
+            reason = "each row's address is a function of this test that reads the slots \
+                      the row declares, or one nothing here calls"
+        )]
+        unsafe {
+            table.set_methods(
+                real,
+                vec![
+                    row(nvs_runtime::CONSTRUCTOR, 1),
+                    row("rate", 1),
+                    row("total", 1),
+                    row("currency", 0),
+                    row("label", 0),
+                ],
+            );
+        }
         #[expect(
             unsafe_code,
             reason = "the table above lives until the test returns, and so do \
@@ -10574,25 +10602,32 @@ mod tests {
     ) -> (Box<nvs_runtime::ClassTable>, nvs_runtime::ClassId) {
         let mut table = nvs_runtime::ClassTable::new();
         let id = table.define("{callable}", &["arity", "params"], &[]);
-        table.set_methods(
-            id,
-            vec![nvs_runtime::MethodRow {
-                name: nvs_runtime::CALLABLE_INVOKE.into(),
-                code: (invoke as *const ()).cast(),
-                arity: 0,
-                param_tags: 0,
-                param_names: Default::default(),
-                param_types: Default::default(),
-                public: true,
-                protected: false,
-                native: false,
-                param_classes: Default::default(),
-                param_checks: Default::default(),
-                is_static: false,
-                by_reference: false,
-                declaring: None,
-            }],
-        );
+        #[expect(
+            unsafe_code,
+            reason = "each row's address is a function of this test that reads the slots \
+                      the row declares, or one nothing here calls"
+        )]
+        unsafe {
+            table.set_methods(
+                id,
+                vec![nvs_runtime::MethodRow {
+                    name: nvs_runtime::CALLABLE_INVOKE.into(),
+                    code: (invoke as *const ()).cast(),
+                    arity: 0,
+                    param_tags: 0,
+                    param_names: Default::default(),
+                    param_types: Default::default(),
+                    public: true,
+                    protected: false,
+                    native: false,
+                    param_classes: Default::default(),
+                    param_checks: Default::default(),
+                    is_static: false,
+                    by_reference: false,
+                    declaring: None,
+                }],
+            );
+        }
         table.set_callable(id);
         (Box::new(table), id)
     }

@@ -328,25 +328,32 @@ pub(crate) mod tests {
             let sale = table.define("SalePrice", &["cents"], &[price]);
             let label = table.define("Label", &["size"], &[]);
             for id in [price, sale, label] {
-                table.set_methods(
-                    id,
-                    vec![MethodRow {
-                        name: "compareTo".into(),
-                        code: (counted as *const ()).cast(),
-                        arity: 1,
-                        param_tags: u64::from(nvs_runtime::CALLABLE_PARAM_TAG_ANY),
-                        param_names: Default::default(),
-                        param_types: Default::default(),
-                        public: true,
-                        protected: false,
-                        native: false,
-                        param_classes: Default::default(),
-                        param_checks: Default::default(),
-                        is_static: false,
-                        by_reference: false,
-                        declaring: None,
-                    }],
-                );
+                #[expect(
+                    unsafe_code,
+                    reason = "each row's address is a function of this test that reads the slots \
+                              the row declares, or one nothing here calls"
+                )]
+                unsafe {
+                    table.set_methods(
+                        id,
+                        vec![MethodRow {
+                            name: "compareTo".into(),
+                            code: (counted as *const ()).cast(),
+                            arity: 1,
+                            param_tags: u64::from(nvs_runtime::CALLABLE_PARAM_TAG_ANY),
+                            param_names: Default::default(),
+                            param_types: Default::default(),
+                            public: true,
+                            protected: false,
+                            native: false,
+                            param_classes: Default::default(),
+                            param_checks: Default::default(),
+                            is_static: false,
+                            by_reference: false,
+                            declaring: None,
+                        }],
+                    );
+                }
             }
             Self {
                 table,

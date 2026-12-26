@@ -2076,7 +2076,14 @@ mod tests {
     fn dispatching(line: &[&str], declares: Vec<MethodRow>) -> Ctx {
         let mut classes = ClassTable::new();
         let id = classes.define("Deployer", &[] as &[&str], &[]);
-        classes.set_methods(id, declares);
+        #[expect(
+            unsafe_code,
+            reason = "each row's address is a function of this test that reads the slots \
+                      the row declares, or one nothing here calls"
+        )]
+        unsafe {
+            classes.set_methods(id, declares);
+        }
         let mut ctx = Ctx::new(OutputSink::Sink);
         ctx.set_runtime_error_class(ErrorClass::new(std::sync::Arc::new(classes), id));
         ctx.set_commands(std::sync::Arc::new(CommandTable::new(vec![deploy()])));

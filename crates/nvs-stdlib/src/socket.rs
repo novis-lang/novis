@@ -2067,28 +2067,35 @@ mod tests {
             &["fn#arity", "fn#params", nvs_runtime::CALLABLE_PARAM_NAMES],
             &[],
         );
-        table.set_methods(
-            id,
-            vec![nvs_runtime::MethodRow {
-                name: nvs_runtime::CALLABLE_INVOKE.into(),
-                code: invoke as *const u8,
-                // `call_callable` reads the arity and the tags off the object's
-                // own slots below rather than off this row — see
-                // `nvs_runtime::MethodRow`.
-                arity: 0,
-                param_tags: 0,
-                param_names: Default::default(),
-                param_types: Default::default(),
-                public: true,
-                protected: false,
-                native: false,
-                param_classes: Default::default(),
-                param_checks: Default::default(),
-                is_static: false,
-                by_reference: false,
-                declaring: None,
-            }],
-        );
+        #[expect(
+            unsafe_code,
+            reason = "each row's address is a function of this test that reads the slots \
+                      the row declares, or one nothing here calls"
+        )]
+        unsafe {
+            table.set_methods(
+                id,
+                vec![nvs_runtime::MethodRow {
+                    name: nvs_runtime::CALLABLE_INVOKE.into(),
+                    code: invoke as *const u8,
+                    // `call_callable` reads the arity and the tags off the object's
+                    // own slots below rather than off this row — see
+                    // `nvs_runtime::MethodRow`.
+                    arity: 0,
+                    param_tags: 0,
+                    param_names: Default::default(),
+                    param_types: Default::default(),
+                    public: true,
+                    protected: false,
+                    native: false,
+                    param_classes: Default::default(),
+                    param_checks: Default::default(),
+                    is_static: false,
+                    by_reference: false,
+                    declaring: None,
+                }],
+            );
+        }
         table.set_callable(id);
         (Box::new(table), id)
     }

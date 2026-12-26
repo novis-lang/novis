@@ -4208,25 +4208,32 @@ mod tests {
     fn parsing(code: NvsFn) -> Ctx {
         let mut classes = ClassTable::new();
         let id = classes.define("App\\Slug", &[] as &[&str], &[]);
-        classes.set_methods(
-            id,
-            vec![MethodRow {
-                name: "parse".into(),
-                code: code as *const u8,
-                arity: 1,
-                param_tags: 0,
-                param_names: Default::default(),
-                param_types: Default::default(),
-                public: true,
-                protected: false,
-                native: false,
-                param_classes: Default::default(),
-                param_checks: Default::default(),
-                is_static: true,
-                by_reference: false,
-                declaring: None,
-            }],
-        );
+        #[expect(
+            unsafe_code,
+            reason = "each row's address is a function of this test that reads the slots \
+                      the row declares, or one nothing here calls"
+        )]
+        unsafe {
+            classes.set_methods(
+                id,
+                vec![MethodRow {
+                    name: "parse".into(),
+                    code: code as *const u8,
+                    arity: 1,
+                    param_tags: 0,
+                    param_names: Default::default(),
+                    param_types: Default::default(),
+                    public: true,
+                    protected: false,
+                    native: false,
+                    param_classes: Default::default(),
+                    param_checks: Default::default(),
+                    is_static: true,
+                    by_reference: false,
+                    declaring: None,
+                }],
+            );
+        }
         let mut ctx = Ctx::new(OutputSink::Sink);
         ctx.set_runtime_error_class(ErrorClass::new(std::sync::Arc::new(classes), id));
         ctx
@@ -5259,30 +5266,58 @@ mod tests {
             let shop = classes.define("App\\Shop", &[] as &[&str], &[]);
             let slug = classes.define("App\\Slug", &[] as &[&str], &[]);
             let tag = classes.define("App\\Tag", &[] as &[&str], &[]);
-            classes.set_methods(
-                gate,
-                vec![
-                    row("allows", gate_allows, &["route"]),
-                    row("refused", gate_refused, &["reason", "route"]),
-                    row("failed", gate_failed, &["route", "error"]),
-                    row("respond", gate_respond, &["route", "value"]),
-                ],
-            );
+            #[expect(
+                unsafe_code,
+                reason = "each row's address is a function of this test that reads the slots \
+                          the row declares, or one nothing here calls"
+            )]
+            unsafe {
+                classes.set_methods(
+                    gate,
+                    vec![
+                        row("allows", gate_allows, &["route"]),
+                        row("refused", gate_refused, &["reason", "route"]),
+                        row("failed", gate_failed, &["route", "error"]),
+                        row("respond", gate_respond, &["route", "value"]),
+                    ],
+                );
+            }
             if responder {
                 classes.set_responder(gate);
             }
-            classes.set_methods(
-                shop,
-                vec![
-                    row("show", shop_show, &["id"]),
-                    row("edit", shop_edit, &["id"]),
-                    row("list", shop_show, &["page"]),
-                    row("search", shop_search, &["page", "mode"]),
-                    row("tagged", shop_tagged, &["tag"]),
-                ],
-            );
-            classes.set_methods(slug, vec![row("parse", slug_parse, &["s"])]);
-            classes.set_methods(tag, vec![row("parse", tag_parse, &["s"])]);
+            #[expect(
+                unsafe_code,
+                reason = "each row's address is a function of this test that reads the slots \
+                          the row declares, or one nothing here calls"
+            )]
+            unsafe {
+                classes.set_methods(
+                    shop,
+                    vec![
+                        row("show", shop_show, &["id"]),
+                        row("edit", shop_edit, &["id"]),
+                        row("list", shop_show, &["page"]),
+                        row("search", shop_search, &["page", "mode"]),
+                        row("tagged", shop_tagged, &["tag"]),
+                    ],
+                );
+            }
+            #[expect(
+                unsafe_code,
+                reason = "each row's address is a function of this test that reads the slots \
+                          the row declares, or one nothing here calls"
+            )]
+            unsafe {
+                classes.set_methods(slug, vec![row("parse", slug_parse, &["s"])]);
+            }
+            #[expect(
+                unsafe_code,
+                reason = "each row's address is a function of this test that reads the slots \
+                          the row declares, or one nothing here calls"
+            )]
+            unsafe {
+                classes.set_methods(tag, vec![row("parse", tag_parse, &["s"])]);
+            }
             let routes = table();
             let mut inbound = Inbound::new(verb, path, query);
             if let Some(matched) = routes.match_request(verb, path) {

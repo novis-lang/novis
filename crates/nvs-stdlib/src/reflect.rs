@@ -4540,7 +4540,14 @@ mod tests {
             by_reference: false,
             declaring: None,
         };
-        classes.set_methods(id, vec![row("open", true), row("sealed", false)]);
+        #[expect(
+            unsafe_code,
+            reason = "each row's address is a function of this test that reads the slots \
+                      the row declares, or one nothing here calls"
+        )]
+        unsafe {
+            classes.set_methods(id, vec![row("open", true), row("sealed", false)]);
+        }
         let classes = described(classes);
         let desc = classes.desc(id);
         let mut ctx = Ctx::new(OutputSink::Sink);
@@ -4708,8 +4715,22 @@ mod tests {
         // A row's owner is its code address, so `sealed` takes one reified
         // pointer: Miri gives each `vault_open as NvsFn` an address of its own.
         let open: NvsFn = vault_open;
-        classes.set_methods(base, vec![row("again", open), row("sealed", open)]);
-        classes.set_methods(heir, vec![row("again", heir_again), row("sealed", open)]);
+        #[expect(
+            unsafe_code,
+            reason = "each row's address is a function of this test that reads the slots \
+                      the row declares, or one nothing here calls"
+        )]
+        unsafe {
+            classes.set_methods(base, vec![row("again", open), row("sealed", open)]);
+        }
+        #[expect(
+            unsafe_code,
+            reason = "each row's address is a function of this test that reads the slots \
+                      the row declares, or one nothing here calls"
+        )]
+        unsafe {
+            classes.set_methods(heir, vec![row("again", heir_again), row("sealed", open)]);
+        }
         for id in [base, heir] {
             classes.set_class_constants(
                 id,
@@ -4900,25 +4921,32 @@ mod tests {
     fn a_reflective_construct_of_a_private_constructor_fails_like_the_ordinary_construct() {
         let mut classes = ClassTable::new();
         let id = classes.define("Singleton", &[] as &[&str], &[]);
-        classes.set_methods(
-            id,
-            vec![MethodRow {
-                name: nvs_runtime::object::CONSTRUCTOR.into(),
-                code: (singleton_constructor as NvsFn) as *const u8,
-                arity: 0,
-                param_tags: 0,
-                param_names: Default::default(),
-                param_types: Default::default(),
-                public: false,
-                protected: false,
-                native: false,
-                param_classes: Default::default(),
-                param_checks: Default::default(),
-                is_static: false,
-                by_reference: false,
-                declaring: None,
-            }],
-        );
+        #[expect(
+            unsafe_code,
+            reason = "each row's address is a function of this test that reads the slots \
+                      the row declares, or one nothing here calls"
+        )]
+        unsafe {
+            classes.set_methods(
+                id,
+                vec![MethodRow {
+                    name: nvs_runtime::object::CONSTRUCTOR.into(),
+                    code: (singleton_constructor as NvsFn) as *const u8,
+                    arity: 0,
+                    param_tags: 0,
+                    param_names: Default::default(),
+                    param_types: Default::default(),
+                    public: false,
+                    protected: false,
+                    native: false,
+                    param_classes: Default::default(),
+                    param_checks: Default::default(),
+                    is_static: false,
+                    by_reference: false,
+                    declaring: None,
+                }],
+            );
+        }
         let classes = described(classes);
         let desc = classes.desc(id);
         let mut ctx = Ctx::new(OutputSink::Sink);
@@ -5061,29 +5089,36 @@ mod tests {
         classes.set_public_fields(id, vec![true]);
         classes.set_field_tags(id, vec![Some(Tag::Uint)]);
         if observes {
-            classes.set_methods(
-                id,
-                vec![MethodRow {
-                    name: "onPropertySet".into(),
-                    code: (ledger_observed as NvsFn) as *const u8,
-                    arity: 2,
-                    // Both nibbles are `CALLABLE_PARAM_TAG_ANY`: the callee
-                    // above reads its own two arguments and says what it
-                    // expected, so a tag rule written here would be a second
-                    // opinion about a signature this test declares.
-                    param_tags: 0xff,
-                    param_names: Default::default(),
-                    param_types: Default::default(),
-                    public: true,
-                    protected: false,
-                    native: false,
-                    param_classes: Default::default(),
-                    param_checks: Default::default(),
-                    is_static: false,
-                    by_reference: false,
-                    declaring: None,
-                }],
-            );
+            #[expect(
+                unsafe_code,
+                reason = "each row's address is a function of this test that reads the slots \
+                          the row declares, or one nothing here calls"
+            )]
+            unsafe {
+                classes.set_methods(
+                    id,
+                    vec![MethodRow {
+                        name: "onPropertySet".into(),
+                        code: (ledger_observed as NvsFn) as *const u8,
+                        arity: 2,
+                        // Both nibbles are `CALLABLE_PARAM_TAG_ANY`: the callee
+                        // above reads its own two arguments and says what it
+                        // expected, so a tag rule written here would be a second
+                        // opinion about a signature this test declares.
+                        param_tags: 0xff,
+                        param_names: Default::default(),
+                        param_types: Default::default(),
+                        public: true,
+                        protected: false,
+                        native: false,
+                        param_classes: Default::default(),
+                        param_checks: Default::default(),
+                        is_static: false,
+                        by_reference: false,
+                        declaring: None,
+                    }],
+                );
+            }
         }
         let classes = described(classes);
         let desc = classes.desc(id);
@@ -5266,14 +5301,21 @@ mod tests {
         let id = classes.define("Gauge", &["tags", "reading", "late"], &[]);
         classes.set_public_fields(id, vec![true, true, true]);
         classes.set_defaults(id, vec![(2, nvs_runtime::FieldDefault::Unset)]);
-        classes.set_hooks(
-            id,
-            vec![nvs_runtime::HookRow {
-                property: "reading".to_owned(),
-                set: false,
-                code: (gauge_reading as NvsFn) as *const u8,
-            }],
-        );
+        #[expect(
+            unsafe_code,
+            reason = "each row's address is a function of this test that reads the slots \
+                      the row declares, or one nothing here calls"
+        )]
+        unsafe {
+            classes.set_hooks(
+                id,
+                vec![nvs_runtime::HookRow {
+                    property: "reading".to_owned(),
+                    set: false,
+                    code: (gauge_reading as NvsFn) as *const u8,
+                }],
+            );
+        }
         let classes = described(classes);
         let desc = classes.desc(id);
         let mut ctx = Ctx::new(OutputSink::Sink);
@@ -6244,15 +6286,22 @@ mod tests {
             by_reference: false,
             declaring: None,
         };
-        classes.set_methods(
-            router,
-            vec![
-                row("route", true, 2),
-                row("lambda#0", true, 1),
-                row(nvs_runtime::object::CONSTRUCTOR, true, 0),
-                row("audit", false, 1),
-            ],
-        );
+        #[expect(
+            unsafe_code,
+            reason = "each row's address is a function of this test that reads the slots \
+                      the row declares, or one nothing here calls"
+        )]
+        unsafe {
+            classes.set_methods(
+                router,
+                vec![
+                    row("route", true, 2),
+                    row("lambda#0", true, 1),
+                    row(nvs_runtime::object::CONSTRUCTOR, true, 0),
+                    row("audit", false, 1),
+                ],
+            );
+        }
         let mut ctx = Ctx::buffered();
         let classes = described(classes);
         ctx.set_runtime_error_class(ErrorClass::new(std::sync::Arc::clone(&classes), router));
@@ -7713,22 +7762,29 @@ mod tests {
             by_reference: false,
             declaring: None,
         };
-        classes.set_methods(
-            mailer,
-            vec![
-                row(
-                    "send",
-                    (true, false),
-                    3,
-                    &["to", "subject", "retries"],
-                    &["string", "string", "int"],
-                ),
-                row("share", (false, true), 0, &[], &[]),
-                row(nvs_runtime::object::CONSTRUCTOR, (true, false), 2, &[], &[]),
-                row("notify", (true, false), 1, &["channel"], &[]),
-                row("audit", (false, false), 1, &["who"], &["?string"]),
-            ],
-        );
+        #[expect(
+            unsafe_code,
+            reason = "each row's address is a function of this test that reads the slots \
+                      the row declares, or one nothing here calls"
+        )]
+        unsafe {
+            classes.set_methods(
+                mailer,
+                vec![
+                    row(
+                        "send",
+                        (true, false),
+                        3,
+                        &["to", "subject", "retries"],
+                        &["string", "string", "int"],
+                    ),
+                    row("share", (false, true), 0, &[], &[]),
+                    row(nvs_runtime::object::CONSTRUCTOR, (true, false), 2, &[], &[]),
+                    row("notify", (true, false), 1, &["channel"], &[]),
+                    row("audit", (false, false), 1, &["who"], &["?string"]),
+                ],
+            );
+        }
         let classes = described(classes);
         let mut ctx = Ctx::buffered();
         ctx.set_runtime_error_class(ErrorClass::new(std::sync::Arc::clone(&classes), mailer));
@@ -8510,23 +8566,37 @@ mod tests {
             set,
             code: (vault_open as NvsFn) as *const u8,
         };
-        classes.set_hooks(
-            post,
-            vec![
-                hook("title", false),
-                hook("body", false),
-                hook("body", true),
-            ],
-        );
-        classes.set_hooks(
-            article,
-            vec![
-                hook("title", false),
-                hook("body", false),
-                hook("body", true),
-                hook("summary", true),
-            ],
-        );
+        #[expect(
+            unsafe_code,
+            reason = "each row's address is a function of this test that reads the slots \
+                      the row declares, or one nothing here calls"
+        )]
+        unsafe {
+            classes.set_hooks(
+                post,
+                vec![
+                    hook("title", false),
+                    hook("body", false),
+                    hook("body", true),
+                ],
+            );
+        }
+        #[expect(
+            unsafe_code,
+            reason = "each row's address is a function of this test that reads the slots \
+                      the row declares, or one nothing here calls"
+        )]
+        unsafe {
+            classes.set_hooks(
+                article,
+                vec![
+                    hook("title", false),
+                    hook("body", false),
+                    hook("body", true),
+                    hook("summary", true),
+                ],
+            );
+        }
         let method = |name: &str, declaring| MethodRow {
             name: name.into(),
             code: (vault_open as NvsFn) as *const u8,
@@ -8543,18 +8613,32 @@ mod tests {
             by_reference: false,
             declaring,
         };
-        classes.set_methods(
-            post,
-            vec![method("publish", Some(post)), method("archive", Some(post))],
-        );
-        classes.set_methods(
-            article,
-            vec![
-                method("publish", Some(article)),
-                method("archive", Some(post)),
-                method("summarize", Some(article)),
-            ],
-        );
+        #[expect(
+            unsafe_code,
+            reason = "each row's address is a function of this test that reads the slots \
+                      the row declares, or one nothing here calls"
+        )]
+        unsafe {
+            classes.set_methods(
+                post,
+                vec![method("publish", Some(post)), method("archive", Some(post))],
+            );
+        }
+        #[expect(
+            unsafe_code,
+            reason = "each row's address is a function of this test that reads the slots \
+                      the row declares, or one nothing here calls"
+        )]
+        unsafe {
+            classes.set_methods(
+                article,
+                vec![
+                    method("publish", Some(article)),
+                    method("archive", Some(post)),
+                    method("summarize", Some(article)),
+                ],
+            );
+        }
         let classes = described(classes);
         #[expect(
             unsafe_code,

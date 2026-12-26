@@ -4116,10 +4116,22 @@ impl ClassTable {
     /// address until its module is finalized, which is long after every class
     /// is defined. `nvs-codegen` calls this in its own `finish`.
     ///
+    /// # Safety
+    ///
+    /// Each row's `code` is a function that reads the receiver and then the
+    /// `arity` slots the row declares, of the types its tags, classes and checks
+    /// name, and that owns its arguments unless the row is `native`.
+    /// The code outlives every instance of the class and every call that
+    /// reaches the row.
+    ///
     /// # Panics
     ///
     /// If `id` does not belong to this table.
-    pub fn set_methods(&mut self, id: ClassId, methods: Vec<MethodRow>) {
+    #[expect(
+        unsafe_code,
+        reason = "a signature cannot say what the code at an address reads"
+    )]
+    pub unsafe fn set_methods(&mut self, id: ClassId, methods: Vec<MethodRow>) {
         let desc = self
             .written(id.0)
             .expect("a class id always belongs to the table that handed it out");
@@ -4142,10 +4154,21 @@ impl ClassTable {
     /// the two tables are keyed differently and a `Class::name()` call must
     /// never find an accessor.
     ///
+    /// # Safety
+    ///
+    /// Each row's `code` is a function that reads the receiver and, for a `set`
+    /// row, one value of the property's declared type.
+    /// The code outlives every instance of the class and every call that
+    /// reaches the row.
+    ///
     /// # Panics
     ///
     /// If `id` does not belong to this table.
-    pub fn set_hooks(&mut self, id: ClassId, hooks: Vec<HookRow>) {
+    #[expect(
+        unsafe_code,
+        reason = "a signature cannot say what the code at an address reads"
+    )]
+    pub unsafe fn set_hooks(&mut self, id: ClassId, hooks: Vec<HookRow>) {
         let desc = self
             .written(id.0)
             .expect("a class id always belongs to the table that handed it out");
@@ -4164,10 +4187,20 @@ impl ClassTable {
     /// because a class whose renderer is native is a `Core` class by
     /// definition and that crate is where the registry saying so lives.
     ///
+    /// # Safety
+    ///
+    /// `address` is a helper that reads one instance of this class and borrows it.
+    /// The code outlives every instance of the class and every call that
+    /// reaches the row.
+    ///
     /// # Panics
     ///
     /// If `id` does not belong to this table.
-    pub fn set_render(&mut self, id: ClassId, address: *const u8) {
+    #[expect(
+        unsafe_code,
+        reason = "a signature cannot say what the code at an address reads"
+    )]
+    pub unsafe fn set_render(&mut self, id: ClassId, address: *const u8) {
         let desc = self
             .written(id.0)
             .expect("a class id always belongs to the table that handed it out");
@@ -4181,10 +4214,20 @@ impl ClassTable {
     /// from [`ClassTable::set_methods`]; `nvs_stdlib::instance` is its only
     /// caller, for [`ClassTable::set_render`]'s reason.
     ///
+    /// # Safety
+    ///
+    /// `address` is a helper that reads two instances of this class and borrows both.
+    /// The code outlives every instance of the class and every call that
+    /// reaches the row.
+    ///
     /// # Panics
     ///
     /// If `id` does not belong to this table.
-    pub fn set_compare(&mut self, id: ClassId, address: *const u8) {
+    #[expect(
+        unsafe_code,
+        reason = "a signature cannot say what the code at an address reads"
+    )]
+    pub unsafe fn set_compare(&mut self, id: ClassId, address: *const u8) {
         let desc = self
             .written(id.0)
             .expect("a class id always belongs to the table that handed it out");
@@ -4197,10 +4240,20 @@ impl ClassTable {
     /// its one argument and **borrowing** it, for [`ClassTable::set_compare`]'s
     /// reason; `nvs_stdlib::instance` is its only caller.
     ///
+    /// # Safety
+    ///
+    /// `address` is a helper that reads one instance of this class and borrows it.
+    /// The code outlives every instance of the class and every call that
+    /// reaches the row.
+    ///
     /// # Panics
     ///
     /// If `id` does not belong to this table.
-    pub fn set_format(&mut self, id: ClassId, address: *const u8) {
+    #[expect(
+        unsafe_code,
+        reason = "a signature cannot say what the code at an address reads"
+    )]
+    pub unsafe fn set_format(&mut self, id: ClassId, address: *const u8) {
         let desc = self
             .written(id.0)
             .expect("a class id always belongs to the table that handed it out");
@@ -9503,8 +9556,22 @@ mod tests {
         let base: *const u8 = (nvs_object_new as *const ()).cast();
         let over: *const u8 = (nvs_object_retain as *const ()).cast();
         let miss: *const u8 = (nvs_object_release as *const ()).cast();
-        table.set_methods(animal, vec![row("describe", base)]);
-        table.set_methods(dog, vec![row("describe", over), row("bark", base)]);
+        #[expect(
+            unsafe_code,
+            reason = "each row's address is a function of this test that reads the slots \
+                      the row declares, or one nothing here calls"
+        )]
+        unsafe {
+            table.set_methods(animal, vec![row("describe", base)]);
+        }
+        #[expect(
+            unsafe_code,
+            reason = "each row's address is a function of this test that reads the slots \
+                      the row declares, or one nothing here calls"
+        )]
+        unsafe {
+            table.set_methods(dog, vec![row("describe", over), row("bark", base)]);
+        }
 
         #[expect(unsafe_code, reason = "the table outlives every borrow here")]
         unsafe {
@@ -9541,62 +9608,69 @@ mod tests {
         let id = table.define("Greeter", &[] as &[&str], &[]);
         let own: *const u8 = (nvs_object_new as *const ()).cast();
         let inherited: *const u8 = (nvs_object_retain as *const ()).cast();
-        table.set_methods(
-            id,
-            vec![
-                MethodRow {
-                    name: "greet".into(),
-                    code: own,
-                    arity: 2,
-                    // `string` then `int`, parameter 0 in the low nibble.
-                    param_tags: 0x25,
-                    param_names: Default::default(),
-                    param_types: Default::default(),
-                    public: true,
-                    protected: false,
-                    native: false,
-                    param_classes: Default::default(),
-                    param_checks: Default::default(),
-                    is_static: false,
-                    by_reference: false,
-                    declaring: None,
-                },
-                // The superclass's own `greet`, appended after it exactly as
-                // `nvs_types::layout` flattens a chain — the override wins.
-                MethodRow {
-                    name: "greet".into(),
-                    code: inherited,
-                    arity: 0,
-                    param_tags: 0,
-                    param_names: Default::default(),
-                    param_types: Default::default(),
-                    public: false,
-                    protected: false,
-                    native: false,
-                    param_classes: Default::default(),
-                    param_checks: Default::default(),
-                    is_static: false,
-                    by_reference: false,
-                    declaring: None,
-                },
-                MethodRow {
-                    name: "hidden".into(),
-                    code: inherited,
-                    arity: 0,
-                    param_tags: 0,
-                    param_names: Default::default(),
-                    param_types: Default::default(),
-                    public: false,
-                    protected: false,
-                    native: false,
-                    param_classes: Default::default(),
-                    param_checks: Default::default(),
-                    is_static: false,
-                    by_reference: false,
-                    declaring: None,
-                },
-            ],
-        );
+        #[expect(
+            unsafe_code,
+            reason = "each row's address is a function of this test that reads the slots \
+                      the row declares, or one nothing here calls"
+        )]
+        unsafe {
+            table.set_methods(
+                id,
+                vec![
+                    MethodRow {
+                        name: "greet".into(),
+                        code: own,
+                        arity: 2,
+                        // `string` then `int`, parameter 0 in the low nibble.
+                        param_tags: 0x25,
+                        param_names: Default::default(),
+                        param_types: Default::default(),
+                        public: true,
+                        protected: false,
+                        native: false,
+                        param_classes: Default::default(),
+                        param_checks: Default::default(),
+                        is_static: false,
+                        by_reference: false,
+                        declaring: None,
+                    },
+                    // The superclass's own `greet`, appended after it exactly as
+                    // `nvs_types::layout` flattens a chain — the override wins.
+                    MethodRow {
+                        name: "greet".into(),
+                        code: inherited,
+                        arity: 0,
+                        param_tags: 0,
+                        param_names: Default::default(),
+                        param_types: Default::default(),
+                        public: false,
+                        protected: false,
+                        native: false,
+                        param_classes: Default::default(),
+                        param_checks: Default::default(),
+                        is_static: false,
+                        by_reference: false,
+                        declaring: None,
+                    },
+                    MethodRow {
+                        name: "hidden".into(),
+                        code: inherited,
+                        arity: 0,
+                        param_tags: 0,
+                        param_names: Default::default(),
+                        param_types: Default::default(),
+                        public: false,
+                        protected: false,
+                        native: false,
+                        param_classes: Default::default(),
+                        param_checks: Default::default(),
+                        is_static: false,
+                        by_reference: false,
+                        declaring: None,
+                    },
+                ],
+            );
+        }
 
         #[expect(unsafe_code, reason = "the table outlives every borrow here")]
         unsafe {
@@ -10635,13 +10709,20 @@ mod tests {
     fn generator_table() -> (ClassTable, ClassId) {
         let mut table = ClassTable::new();
         let generator = table.define("Gen", &["state", "local"], &[]);
-        table.set_methods(
-            generator,
-            vec![row(
-                GENERATOR_UNWIND_METHOD,
-                (fake_unwind as *const ()).cast(),
-            )],
-        );
+        #[expect(
+            unsafe_code,
+            reason = "each row's address is a function of this test that reads the slots \
+                      the row declares, or one nothing here calls"
+        )]
+        unsafe {
+            table.set_methods(
+                generator,
+                vec![row(
+                    GENERATOR_UNWIND_METHOD,
+                    (fake_unwind as *const ()).cast(),
+                )],
+            );
+        }
         (table, generator)
     }
 
@@ -10768,13 +10849,20 @@ mod tests {
     fn a_collection_inside_a_release_leaves_the_objects_the_release_will_free() {
         let mut table = ClassTable::new();
         let generator = table.define("Gen", &["state"], &[]);
-        table.set_methods(
-            generator,
-            vec![row(
-                GENERATOR_UNWIND_METHOD,
-                (collecting_unwind as *const ()).cast(),
-            )],
-        );
+        #[expect(
+            unsafe_code,
+            reason = "each row's address is a function of this test that reads the slots \
+                      the row declares, or one nothing here calls"
+        )]
+        unsafe {
+            table.set_methods(
+                generator,
+                vec![row(
+                    GENERATOR_UNWIND_METHOD,
+                    (collecting_unwind as *const ()).cast(),
+                )],
+            );
+        }
         let holder = table.define("Holder", &["waiting", "gen"], &[]);
         let mut ctx = Ctx::new(crate::ctx::OutputSink::Sink);
         let current = crate::ctx::CurrentCtx::install(&mut ctx);
@@ -10853,37 +10941,44 @@ mod tests {
         table.define("Other", &[] as &[&str], &[]);
         let holder = table.define("Holder", &[] as &[&str], &[]);
         let ints = Some(SlotCheck::Array(Box::new(SlotCheck::Tag(Tag::Int))));
-        table.set_methods(
-            holder,
-            vec![
-                typed_row("put", spot(), None, "Spot"),
-                typed_row("maybe", spot(), None, "?Spot"),
-                typed_row(
-                    "spots",
-                    None,
-                    Some(SlotCheck::Array(Box::new(SlotCheck::Class(
-                        "Spot".to_owned(),
-                    )))),
-                    "array<Spot>",
-                ),
-                typed_row("rest", None, ints, "int"),
-                typed_row(
-                    "rank",
-                    None,
-                    Some(SlotCheck::Values(Tag::EnumInt, vec![1, 7])),
-                    "Rank",
-                ),
-                MethodRow {
-                    is_static: true,
-                    ..typed_row("make", spot(), None, "Spot")
-                },
-                MethodRow {
-                    by_reference: true,
-                    ..typed_row("swap", None, None, "int")
-                },
-                typed_row(CONSTRUCTOR, spot(), None, "Spot"),
-            ],
-        );
+        #[expect(
+            unsafe_code,
+            reason = "each row's address is a function of this test that reads the slots \
+                      the row declares, or one nothing here calls"
+        )]
+        unsafe {
+            table.set_methods(
+                holder,
+                vec![
+                    typed_row("put", spot(), None, "Spot"),
+                    typed_row("maybe", spot(), None, "?Spot"),
+                    typed_row(
+                        "spots",
+                        None,
+                        Some(SlotCheck::Array(Box::new(SlotCheck::Class(
+                            "Spot".to_owned(),
+                        )))),
+                        "array<Spot>",
+                    ),
+                    typed_row("rest", None, ints, "int"),
+                    typed_row(
+                        "rank",
+                        None,
+                        Some(SlotCheck::Values(Tag::EnumInt, vec![1, 7])),
+                        "Rank",
+                    ),
+                    MethodRow {
+                        is_static: true,
+                        ..typed_row("make", spot(), None, "Spot")
+                    },
+                    MethodRow {
+                        by_reference: true,
+                        ..typed_row("swap", None, None, "int")
+                    },
+                    typed_row(CONSTRUCTOR, spot(), None, "Spot"),
+                ],
+            );
+        }
         let mut ctx = Ctx::new(crate::ctx::OutputSink::Sink);
         ctx.set_runtime_error_class(crate::ErrorClass::new(std::sync::Arc::new(table), id));
         ctx
@@ -11178,14 +11273,21 @@ mod tests {
         table.set_field_types(gate, vec!["Spot".to_owned()]);
         table.set_field_tags(gate, vec![Some(Tag::Object)]);
         table.set_field_classes(gate, vec![Some(vec!["Spot".to_owned()])]);
-        table.set_hooks(
-            gate,
-            vec![HookRow {
-                property: "spot".to_owned(),
-                set: true,
-                code: (counting_hook as crate::NvsFn) as *const u8,
-            }],
-        );
+        #[expect(
+            unsafe_code,
+            reason = "each row's address is a function of this test that reads the slots \
+                      the row declares, or one nothing here calls"
+        )]
+        unsafe {
+            table.set_hooks(
+                gate,
+                vec![HookRow {
+                    property: "spot".to_owned(),
+                    set: true,
+                    code: (counting_hook as crate::NvsFn) as *const u8,
+                }],
+            );
+        }
         let mut ctx = Ctx::new(crate::ctx::OutputSink::Sink);
         ctx.set_runtime_error_class(crate::ErrorClass::new(std::sync::Arc::new(table), id));
         ctx
@@ -11224,15 +11326,22 @@ mod tests {
         table.define("Other", &[] as &[&str], &[]);
         let callable = table.define("{fn}", &["arity", "params"], &[]);
         table.set_callable(callable);
-        table.set_methods(
-            callable,
-            vec![typed_row(
-                crate::callable::CALLABLE_INVOKE,
-                Some(vec!["Spot".to_owned()]),
-                None,
-                "Spot",
-            )],
-        );
+        #[expect(
+            unsafe_code,
+            reason = "each row's address is a function of this test that reads the slots \
+                      the row declares, or one nothing here calls"
+        )]
+        unsafe {
+            table.set_methods(
+                callable,
+                vec![typed_row(
+                    crate::callable::CALLABLE_INVOKE,
+                    Some(vec!["Spot".to_owned()]),
+                    None,
+                    "Spot",
+                )],
+            );
+        }
         let mut ctx = Ctx::new(crate::ctx::OutputSink::Sink);
         ctx.set_runtime_error_class(crate::ErrorClass::new(std::sync::Arc::new(table), id));
         let current = crate::ctx::CurrentCtx::install(&mut ctx);

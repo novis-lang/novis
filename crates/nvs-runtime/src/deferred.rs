@@ -676,27 +676,34 @@ mod tests {
     fn work_table(invoke: crate::abi::NvsFn) -> ClassTable {
         let mut table = ClassTable::new();
         let id = table.define("{callable}", &["arity", "params"], &[]);
-        table.set_methods(
-            id,
-            vec![MethodRow {
-                name: crate::callable::CALLABLE_INVOKE.into(),
-                code: invoke as *const u8,
-                // Read off the object's own slots below rather than off this
-                // row — `crate::call_callable` says so.
-                arity: 0,
-                param_tags: 0,
-                param_names: Default::default(),
-                param_types: Default::default(),
-                public: true,
-                protected: false,
-                native: false,
-                param_classes: Default::default(),
-                param_checks: Default::default(),
-                is_static: false,
-                by_reference: false,
-                declaring: None,
-            }],
-        );
+        #[expect(
+            unsafe_code,
+            reason = "each row's address is a function of this test that reads the slots \
+                      the row declares, or one nothing here calls"
+        )]
+        unsafe {
+            table.set_methods(
+                id,
+                vec![MethodRow {
+                    name: crate::callable::CALLABLE_INVOKE.into(),
+                    code: invoke as *const u8,
+                    // Read off the object's own slots below rather than off this
+                    // row — `crate::call_callable` says so.
+                    arity: 0,
+                    param_tags: 0,
+                    param_names: Default::default(),
+                    param_types: Default::default(),
+                    public: true,
+                    protected: false,
+                    native: false,
+                    param_classes: Default::default(),
+                    param_checks: Default::default(),
+                    is_static: false,
+                    by_reference: false,
+                    declaring: None,
+                }],
+            );
+        }
         table.set_callable(id);
         table
     }
