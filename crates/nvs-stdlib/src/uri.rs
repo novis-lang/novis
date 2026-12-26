@@ -2591,7 +2591,7 @@ pub(crate) fn parses_text(
         return Err(refused());
     }
     let what = format!("{owner}::{member}()");
-    let Some(written) = nvs_runtime::call_method(ctx, value, "format", &[], &what)? else {
+    let Some(written) = nvs_runtime::call_typed_method(ctx, value, "format", &[], &what)? else {
         return Err(refused());
     };
     // `Parses` declares `format(): tainted string`, and the checker holds every

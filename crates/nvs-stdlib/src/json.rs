@@ -4481,17 +4481,51 @@ unsafe fn hand_written(
         reason = "the caller vouched for the descriptor, and the value is a \
                   reference that caller holds across this call"
     )]
-    let called = unsafe { nvs_runtime::call_static_on(ctx, contract.class(), DECODE, &[value])? };
+    let (desc, called) = unsafe {
+        let desc = &*contract.class();
+        takes_a_document(desc, member)?;
+        let called = nvs_runtime::call_static_on(ctx, contract.class(), DECODE, &[value])?;
+        (desc, called)
+    };
+    if let Some(built) = called {
+        return crate::instance::built_as(built, desc, DECODE);
+    }
     // Unreachable from source with no diagnostic to name: `None` is the answer
     // for a class with no such method, and [`Contract::writes_decoder`] read
     // that same method table one condition earlier to reach this door at all.
-    called.ok_or_else(|| {
-        Fault::fatal(format!(
-            "internal error: `{}` answers `{DECODE}` where `{member}` asked its class table and \
-             not where it called",
-            contract.name()
-        ))
-    })
+    Err(Fault::fatal(format!(
+        "internal error: `{}` answers `{DECODE}` where `{member}` asked its class table and \
+         not where it called",
+        contract.name()
+    )))
+}
+
+/// Checks that the [`DECODE`] of `desc` declares its parameter `mixed`.
+///
+/// The document comes from outside. `mixed` is the one type whose text the
+/// checker keeps `tainted`, so a `string` parameter would give the member that
+/// text as plain (`rule:core-classes/derive-generates-what-is-missing`).
+///
+/// # Errors
+///
+/// A `LogicError` that names the method and `member`.
+fn takes_a_document(desc: &ClassDesc, member: &str) -> Result<(), Fault> {
+    let Some(written) = desc
+        .method_row(DECODE)
+        .and_then(|row| row.param_types.first())
+    else {
+        return Ok(());
+    };
+    if matches!(written.as_str(), "mixed" | "tainted mixed") {
+        return Ok(());
+    }
+    Err(Fault::thrown_as(
+        ThrownClass::Logic,
+        format!(
+            "`{member}` calls `{}::{DECODE}`, whose parameter must be `mixed`. It is `{written}`",
+            desc.name()
+        ),
+    ))
 }
 
 /// One instance of `class` out of a document already read into arrays — or,

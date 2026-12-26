@@ -1,0 +1,15 @@
+{
+  "title": "`Core` calls a method that it found by name only where its declaration fits the call",
+  "status": "shipped",
+  "seeAlso": [
+    "classes/stringable",
+    "classes/comparable",
+    "core-classes/derive-generates-what-is-missing",
+    "types/erased-member-access"
+  ],
+  "guardedBy": [
+    "tests/conformance/core/a-method-core-calls-by-name-is-compared-with-the-call.nvst",
+    "crates/nvs-runtime/src/object.rs",
+    "crates/nvs-stdlib/tests/erased_entries.rs"
+  ]
+}

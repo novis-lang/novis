@@ -2417,7 +2417,23 @@ pub fn stringify(ctx: &mut crate::Ctx, value: Value) -> Result<Value, Fault> {
         }
         let rendered = crate::dispatch::call_method(ctx, value, TO_STRING, &[], WHAT)?;
         if let Some(text) = rendered {
-            return Ok(text);
+            // A class with no `Stringable` may declare another return type.
+            if text.tag() == Some(Tag::Str) {
+                return Ok(text);
+            }
+            let given = text.tag().map_or("value", Tag::describe);
+            #[expect(
+                unsafe_code,
+                reason = "the call handed this frame one fresh reference, and nothing \
+                          else has it"
+            )]
+            unsafe {
+                text.release();
+            }
+            return Err(Fault::thrown_as(
+                crate::ThrownClass::Logic,
+                format!("`{TO_STRING}` must return a string here, and it returned `{given}`"),
+            ));
         }
     }
     value_to_string(value)

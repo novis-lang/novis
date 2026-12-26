@@ -3118,6 +3118,12 @@ boundary is a stop site. A stop site tests whether it is armed, by a breakpoint 
 pending pause or step, with one load and one branch. A stopped frame's variables are read from its
 slots, so the debugger shows the value each variable has at that statement.
 
+A slot takes no reference, so a debugged program copies and frees where a normal one does. The compiler
+therefore unsets a slot just before the last reference its frame has to the value goes: a call takes it, or
+a scope ends (`crates/nvs-ir/src/debug_ends.rs`). A caller's variable that the running call took has no
+value in the debugger until the caller's next statement. Where the compiler cannot prove that a reference
+is left, it unsets the slot too, so a debugger never reads a freed value.
+
 It is one compiler with a switch, the way the probes are one compiler with a flag word
 ([`testing/debug-probes`](testing.md#testing-debug-probes)), and not a second tier. The switch is chosen when a debug session starts
 and holds for every unit that session compiles, so no request ever runs a unit of the other kind. A
@@ -3143,6 +3149,10 @@ a `secret` value is redacted there as in every other rendering
   program compiled without the switch holds none of it.
 
 **Declined:**
+- **A reference of each slot's own.** Every value would have two holders under the debugger, so each change
+  in place would become a copy, and a `finally` would run at another time than in a normal run.
+- **No move of a variable in a debugged function.** It has the same cost for each call that takes a
+  variable, and it does not cover a variable that a scope's end releases.
 - **Deoptimising a running frame into a debug version of itself.** It needs a map from every compiled
   frame back to its source state, which is an optimising tier's machinery, and the switch gets the same
   view from the baseline compiler alone.

@@ -7020,12 +7020,15 @@ fn delegated(
     }
     // Unreachable from source, for the second half of the same reason: the row
     // this is delegating was copied from `$real`'s own method table.
-    nvs_runtime::call_method(ctx, real, method, args, "a `Core\\Test` partial")?.ok_or_else(|| {
-        Fault::fatal(format!(
-            "internal error: a `{NAME}` partial delegates `{method}`, and the class behind it \
+    // The double has the real method's signature, and the checker read it.
+    nvs_runtime::call_typed_method(ctx, real, method, args, "a `Core\\Test` partial")?.ok_or_else(
+        || {
+            Fault::fatal(format!(
+                "internal error: a `{NAME}` partial delegates `{method}`, and the class behind it \
              declares no such method"
-        ))
-    })
+            ))
+        },
+    )
 }
 
 /// Records one call under `method` on `receiver`'s [`RECORD_SLOT`] ledger —

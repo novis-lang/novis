@@ -2,6 +2,38 @@
   "entries": [
     {
       "kind": "fixed",
+      "security": true,
+      "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:H/VI:H/VA:H/SC:N/SI:N/SA:N",
+      "features": [
+        "Core\\Json::decodeAs",
+        "Core\\Json::encode",
+        "Core\\Arr::sort",
+        "Core\\Arr::from",
+        "lang:classes/stringable"
+      ],
+      "text": "A `fromJson`, `fromRow`, `toJson`, `toString` or `compareTo` method with the wrong parameters or the wrong result now throws a `LogicError`. Before, a number in a visitor's JSON could be read as a memory address."
+    },
+    {
+      "kind": "fixed",
+      "security": true,
+      "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:H/VI:H/VA:N/SC:N/SI:N/SA:N",
+      "features": [
+        "Core\\Json::decodeAs"
+      ],
+      "text": "The parameter of your own `fromJson` method must now have the type `mixed`. Before, a `string` parameter received a visitor's text as a plain `string`, so it could go into a query."
+    },
+    {
+      "kind": "fixed",
+      "security": true,
+      "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:H/VI:N/VA:N/SC:N/SI:N/SA:N",
+      "features": [
+        "Core\\Json::encode",
+        "lang:classes/stringable"
+      ],
+      "text": "A `toString` or `toJson` method that returns a `secret` now throws a `LogicError` when you print or encode its object. Before, the secret was written as plain text."
+    },
+    {
+      "kind": "fixed",
       "features": [
         "lang:classes/inheritance"
       ],

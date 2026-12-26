@@ -1141,7 +1141,8 @@ for this is folded into the pass and deleted, so there is one place to read, tes
   between the slot's read and its store can run user code or touch the slot, read from each
   instruction's effects and not from the order of the arguments in the source. A member's callbacks
   run before anything changes, so a callback that reads the slot sees the old value; a callback whose
-  effect summary writes the slot, or is "anything", keeps the retain.
+  effect summary writes the slot, or is "anything", keeps the retain. Where an element is lent, a callback that
+  reads the slot of its array keeps it too, because it could keep the array the write needs sole.
 
 **A Novis callee takes a lent value when the compiler proves it safe.** The statement keeps its
 meaning: when the call fails, the slot is unchanged. The compiler sees the whole program, so it proves
@@ -1161,7 +1162,9 @@ read of the lent slot is reachable after it: both would show the old value while
 so one copy is the minimum. Every other change is in place. A callee that may write the lent slot is
 not lent: its call keeps its retain, so both values stay alive and it copies at its change. The lent
 body covers a parameter that is released, changed, returned, or read by a borrowed `Core` or helper
-call or an element read; any other shape gives no lent body, and the call keeps its retain. A failure
+call or an element read; any other shape gives no lent body, and the call keeps its retain. A
+body that releases the parameter and may read the lent slot after that has none either, because the slot still
+names the released value. A failure
 is an instruction with an error edge; a `FATAL`, such as the memory ceiling, ends the request and is
 not one, and a refused append leaves its array unchanged. Every call to a Novis function is a failure,
 because each may throw `RecursionError` at its entry ([`errors/stack-depth`](errors.md#errors-stack-depth)), so a lent body
@@ -1172,17 +1175,22 @@ sole every later read of the local's old value, the error edges' releases includ
 read the sole array. It keeps its retain.
 
 **What a quiet call is.** A lend crosses only calls that run no program code and write no slot on its
-chain. Three things make a call not quiet, and each keeps the retain:
+chain. Five things make a call not quiet, and each keeps the retain:
 
 - **A helper that runs program code.** A helper's row is `true` unless its runtime body was read and
   runs none. A body that converts, compares, encodes or clones a value that can be an object runs
   program code: `as ?string` runs a `toString`. A release inside a helper is not counted here: the
-  hold below covers it.
+  third point covers it between the read and the store, and the hold below in the lent write itself.
 - **A release that can run a `finally`.** The last reference to a suspended generator runs its
   `finally`. So a release of an object, an array or a tagged value between the slot's read and its
   store refuses the lend. An anonymous function that captured none of those, or only the object the
   slot is on, does not. A constant array does not, and neither does an array literal made of plain
   values, such as the arguments of `Core\Arr::append($this->rows, 1)`.
+- **A write that can free a generator inside an array.** `$t["k"] = 1`, `unset($t["k"])`, a spread, and
+  a helper or member given an array or an object can drop an element, and no release stands beside
+  them. The value written says nothing of the one it replaces. So each refuses the lend of a slot that
+  some `finally` of an abandoned generator writes or reads. **What it spends:** one copy per such
+  statement, and only in a program with such a `finally`.
 - **A `Core` member given an object.** A callable argument is judged by the anonymous function's own
   summary. An array argument counts as an object unless the checker proved it holds no object at any
   depth, because a member may run an element's `toString`, `compareTo` or encode hook.
@@ -1213,6 +1221,31 @@ a slot that some `finally` writes or reads. A `finally` that may park or runs un
 slot. **What it spends:** in a program with such a generator, one copy per call that loses its lend, and
 nothing in any other program. Declined: a hold around the call, because the callee may suspend, and its
 own output would come before the `finally`'s.
+
+**No collection runs inside the `finally` of an abandoned generator.** A lent body frees or moves its parameter
+before the caller's store, so the slot names freed memory until then. Only a release runs program code in that
+time, and the collector of cycles reads every slot. So a collection that such a `finally` asks for waits until the
+`finally` has ended (`Ctx::unwinding`). **What it spends:** one word per context, and a `finally` that crosses the
+memory limit ends the request with no collection first. Declined: `null` in the slot during the call, because a
+callback and a lent body may read the old value there.
+
+**No other code of the program runs inside that `finally` either.** The summaries name what the `finally` does,
+and not what else could run at one of its polls. So the runtime puts the rest off while `Ctx::unwinding` is not zero:
+
+- a handler of `Core\Fatal::onLimit` does not run, and stays registered. The breach ends the `finally` alone, and a
+  request still over its limit runs the handler at its next poll;
+- a handler of `Core\Signal` and a yield at the end of a time slice wait for the first poll after the `finally`;
+- `nvs run` does not wait for its `[log] handler` script, because the wait lets another task run. The floor writes
+  that record;
+- the record of a throw that leaves the `finally` has no property that the exception's class adds. It has
+  `properties_omitted`, and the message, the class and the frames. `Throwable`'s own four are `readonly`, so never lent.
+
+**What it spends:** one load at each slow poll. Such a `finally` keeps its core until it ends or `cpu_time` stops it.
+Declined: counting each such `finally` as touching any slot, because every one polls, and an element write of any
+program with such a generator would copy its array.
+
+**A function compiled with the debug switch is lent no slot.** A debugger reads and writes any slot at a stop, so the
+summary of such a function is "anything". **What it spends:** one copy per such call, in a debugged program only.
 
 **Four forms the pass covers beyond a call.**
 
@@ -3066,6 +3099,13 @@ satisfying the shape's declared type by ordinary assignability. No new compariso
   through a wider view would store a value the narrower view then reads at the wrong type, and an
   object of the wrong class read as a `Dog` is a memory-safety hole. The check is in the checker
   alone, so nothing is spent at run time, per object or per write.
+- **A test at run time gives a view that may be wider.** `$m is {n: string|int}` is `true` for an
+  `{n: string}`, because an anonymous object carries no field types to compare. A passed `is` or `as`,
+  and a shape a value by name is checked against, therefore flags the object, and each later write to
+  it, through any view, is checked against the value the field has, as a write through `object` is
+  ([`types/erased-member-access`](types.md#types-erased-member-access)). A shape whose every field is required and one scalar, literal or
+  enum type flags nothing, because such a value proves the field's type. It costs one bit of the
+  reference count, one call per passed test and one compare per write.
 - **A class instance's property types are covariant.** A class with a `Dog $pet` property satisfies
   `{pet: Animal}`, because a write through that view is checked at run time against the property's
   own declared type ([`types/erased-member-access`](types.md#types-erased-member-access)). The `int`/`uint` → `float` widening
@@ -3166,6 +3206,12 @@ one map entry per declared field at check time, and at run time only the convers
   so a conversion would change what every other reference to it reads.
 - **Copying an existing value at the widening.** It breaks the same sharing, and it makes a shape
   assignment cost a copy.
+- **A class per field names and field types, so a write reads the declared type.** Every place that
+  names a shape's class would have to agree on the types: literals, decoders, extensions and folded
+  attributes. A literal inside an `extend` block has one class for every type variable, and would still
+  need the check against the current value.
+- **An `is` that is `false` for a wider shape.** Nothing at run time knows that the shape is wider, and
+  a program that only reads the field is correct.
 - **Covariant field types, with a declared type carried by each anonymous object.** A write through
   a wider view would then be checked at run time, as a class's is. It costs memory per object and a
   check per write on the request path, to admit an assignment a new value written at the wider
@@ -3204,7 +3250,11 @@ For all three:
   (`tests/conformance/lang/a-write-through-object-to-a-field-of-an-anonymous-object-does-not-prove-its-type-arguments.nvst`).
   This refuses some writes the declared type allows: a `{pet: ?Dog}` field that is `null` takes only
   `null`, an empty array takes only an empty array, and an absent optional field takes nothing. It
-  spends nothing per object, which a declared type carried by each anonymous object would.
+  spends nothing per object, which a declared type carried by each anonymous object would. Once a test
+  at run time gave a wider view of the object ([`types/shape-type`](types.md#types-shape-type)), a write through a shape that
+  names the field takes the same check
+  (`tests/conformance/lang/a-write-through-a-shape-that-a-test-gave-keeps-the-types-of-the-anonymous-object.nvst`).
+  `clone` gives a new object with no flag, so a program that means the wider type writes to a copy.
 - **Qualifiers:** the run-time check of a write and of a call's arguments tests representations,
   and neither `tainted` nor `secret` has one. So a value that carries `tainted`, `secret` or `mixed`
   does not compile as the value of a write through an erased receiver, as an argument of a call
@@ -3541,7 +3591,8 @@ A `class<T>` may hold an `abstract` class or an interface, and `new static(...)`
 through a static call, so the dynamic `new` **refuses a class with no instances** where it allocates.
 It throws a `LogicError` the program can catch, with the sentence `construct` gives such a class:
 "`Animal` is `abstract` or an interface, so it has no instances, so it cannot be constructed". Nothing
-is allocated and no constructor runs. The allocation reads the class's no-instances bit, the one
+is allocated and no constructor runs. The arguments are already evaluated, and a constructor would own
+them, so the refused path frees each one after the throw. The allocation reads the class's no-instances bit, the one
 `ClassDesc::refusal` asks ([`classes/graph-copy`](classes.md#classes-graph-copy)). **What it spends:** one byte load and one
 branch per dynamic `new`; a `new` of a class written by name pays nothing, because the checker
 already refused that class there. Declined: leaving it to the `FATAL` the first bodiless call raises.

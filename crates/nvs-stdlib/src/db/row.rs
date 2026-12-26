@@ -286,17 +286,18 @@ fn hand_written(
     let called =
         unsafe { nvs_runtime::call_static_on(ctx, std::ptr::from_ref(desc), FROM_ROW, &[written]) };
     release_all(&[written]);
-    called?.ok_or_else(|| {
-        Fault::thrown_as(
-            ThrownClass::Logic,
-            format!(
-                "{QUERY_AS}: `{}` has no `#[Db\\Derive]` attribute and no `{FROM_ROW}` method, \
-                 so a row cannot be turned into one. Add the attribute, or write `{FROM_ROW}` \
-                 yourself. The compiler reports this as `E0806` where it can see the class",
-                desc.name()
-            ),
-        )
-    })
+    if let Some(built) = called? {
+        return crate::instance::built_as(built, desc, FROM_ROW);
+    }
+    Err(Fault::thrown_as(
+        ThrownClass::Logic,
+        format!(
+            "{QUERY_AS}: `{}` has no `#[Db\\Derive]` attribute and no `{FROM_ROW}` method, \
+             so a row cannot be turned into one. Add the attribute, or write `{FROM_ROW}` \
+             yourself. The compiler reports this as `E0806` where it can see the class",
+            desc.name()
+        ),
+    ))
 }
 
 /// A fresh, owned `Core\Time\Instant` where `field` is a scalar `Instant`

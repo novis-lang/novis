@@ -84,12 +84,15 @@ fn descriptor_of(receiver: Value, what: &str, looked_for: &str) -> Result<*const
 /// Calls `receiver`'s `name` with `args` past the receiver, or answers `None`
 /// when its class declares no such member.
 ///
-/// The one entry point from outside this crate: the address form below takes a
-/// raw pointer, which is this crate's own currency and nobody else's.
+/// A class needs no interface to have a method of this name, so nothing
+/// compared its declaration with what `args` holds. [`call_row`] does, before
+/// the callee reads a slot. [`call_typed_method`] is the form for a caller
+/// whose member the checker compared.
 ///
 /// # Errors
 ///
-/// [`method_address`]'s, plus [`Fault::Pending`] when the member throws.
+/// [`method_address`]'s, [`call_row`]'s, and [`Fault::Pending`] when the member
+/// throws.
 pub fn call_method(
     ctx: &mut Ctx,
     receiver: Value,
@@ -97,22 +100,130 @@ pub fn call_method(
     args: &[Value],
     what: &str,
 ) -> Result<Option<Value>, Fault> {
-    let Some(target) = method_address(receiver, name, what)? else {
+    let desc = live_descriptor_of(&receiver, what, name)?;
+    let Some(row) = desc.method_row(name) else {
         return Ok(None);
     };
-    // `rule:classes/revocable-objects`: a call of a revoked object throws, as
-    // `call_erased_unchecked`'s does, so every caller here checks it too.
-    let desc = descriptor_of(receiver, what, name)?;
+    if row.native {
+        return call_at(ctx, receiver, row.code, args).map(Some);
+    }
+    call_row(ctx, receiver, desc, row, args, false).map(Some)
+}
+
+/// [`call_method`] with no check of the member's declaration, for a caller that
+/// knows the checker compared it: the receiver's class implements the interface
+/// that declares `name`, or the compiler refuses another shape where it is
+/// declared.
+///
+/// # Errors
+///
+/// [`method_address`]'s, plus [`Fault::Pending`] when the member throws.
+pub fn call_typed_method(
+    ctx: &mut Ctx,
+    receiver: Value,
+    name: &str,
+    args: &[Value],
+    what: &str,
+) -> Result<Option<Value>, Fault> {
+    let Some(target) = live_descriptor_of(&receiver, what, name)?.method(name) else {
+        return Ok(None);
+    };
+    call_at(ctx, receiver, target, args).map(Some)
+}
+
+/// `receiver`'s descriptor for a call of `name`. A revoked object throws here
+/// (`rule:classes/revocable-objects`), as `call_erased_unchecked`'s does.
+///
+/// # Errors
+///
+/// [`method_address`]'s, and the error of a revoked object.
+fn live_descriptor_of<'v>(
+    receiver: &'v Value,
+    what: &str,
+    name: &str,
+) -> Result<&'v ClassDesc, Fault> {
+    let desc = descriptor_of(*receiver, what, name)?;
     #[expect(
         unsafe_code,
         reason = "`descriptor_of` answers only a non-null descriptor, and one \
                   is owned by its class table for that table's whole life"
     )]
-    let revocable = unsafe { &*desc }.is_revocable();
-    if revocable {
-        crate::revoke::revoked_use(&receiver)?;
+    let desc = unsafe { &*desc };
+    if desc.is_revocable() {
+        crate::revoke::revoked_use(receiver)?;
     }
-    call_at(ctx, receiver, target, args).map(Some)
+    Ok(desc)
+}
+
+/// Whether a caller that knows only a method's name may pass `count` arguments
+/// to `row`: the row is `static` as `is_static` says, has that many parameters,
+/// and none of them is `inout`.
+pub(crate) fn row_fits(row: &crate::MethodRow, count: usize, is_static: bool) -> bool {
+    row.is_static == is_static && !row.by_reference && row.arity as usize == count
+}
+
+/// Calls the compiled method `row` of `desc` with `args` past `receiver`, after
+/// it compared the row with the call. The caller chose the method by its name
+/// alone, and a compiled callee reads each slot at its declared type.
+///
+/// It allocates nothing for a call that passes. It costs three compares, one
+/// search of the methods that return a `secret`, which is empty for most
+/// classes, and one tag test per argument, with a class walk for a parameter of
+/// a class type.
+///
+/// # Errors
+///
+/// [`Fault::Thrown`] carrying [`crate::ThrownClass::Logic`] where the row does
+/// not fit ([`row_fits`]), where it returns a `secret`, which the caller would
+/// read as an ordinary value, and where a parameter does not admit its
+/// argument. [`Fault::Pending`] when the method throws.
+fn call_row(
+    ctx: &mut Ctx,
+    receiver: Value,
+    desc: &ClassDesc,
+    row: &crate::MethodRow,
+    args: &[Value],
+    is_static: bool,
+) -> Result<Value, Fault> {
+    let name = &*row.name;
+    let callee = Callee {
+        class: desc.name(),
+        name,
+    };
+    if !row_fits(row, args.len(), is_static) {
+        let kind = if is_static {
+            "a `static`"
+        } else {
+            "an instance"
+        };
+        return Err(Fault::thrown_as(
+            crate::ThrownClass::Logic,
+            format!(
+                "{callee} cannot be called here. It must be {kind} method with {} parameter(s), \
+                 and none of them may be `inout`",
+                args.len()
+            ),
+        ));
+    }
+    if desc.method_returns_secret(name) {
+        return Err(Fault::thrown_as(
+            crate::ThrownClass::Logic,
+            format!("{callee} returns a secret value, so it cannot be called here"),
+        ));
+    }
+    let mut inline = [Value::null(); MAX_INLINE_ARGS + 1];
+    let mut spilled;
+    let slots: &mut [Value] = if let Some(room) = inline.get_mut(..=args.len()) {
+        room
+    } else {
+        spilled = vec![Value::null(); args.len() + 1];
+        &mut spilled
+    };
+    slots[0] = receiver;
+    slots[1..].copy_from_slice(args);
+    crate::callable::check_param_tags(&callee, row.param_tags, &mut slots[1..])?;
+    check_param_types(&callee, row, &slots[1..], TypeArguments::Unknown)?;
+    call_slots(ctx, row.code, slots)
 }
 
 /// The `static` method `label` — a `Class::method` string — names, called with
@@ -149,13 +260,18 @@ pub fn call_static(ctx: &mut Ctx, label: &str, args: &[Value]) -> Result<Option<
         reason = "`Ctx::class_desc` answers out of the compiled unit's own class \
                   table, which the context shares ownership of for its whole life"
     )]
-    unsafe {
-        call_static_on(ctx, desc, method, args)
-    }
+    let Some(target) = (unsafe { &*desc }).method(method) else {
+        return Ok(None);
+    };
+    call_at(ctx, Value::class_desc(desc), target, args).map(Some)
 }
 
-/// [`call_static`] for a caller that is **already holding the descriptor**,
-/// answering `None` where that class declares no method `name`.
+/// The `static` method `name` of a class whose descriptor the caller **already
+/// holds**, or `None` where that class declares no method `name`.
+///
+/// The method was chosen by its name alone, so [`call_row`] compares its
+/// declaration with `args` before the call. [`call_static`]'s callers pass what
+/// the compiler compared with the handler or with `Parses`.
 ///
 /// The label form above exists because its caller has a string and nothing
 /// else. A native member that reached a class through a call site's own type
@@ -173,8 +289,8 @@ pub fn call_static(ctx: &mut Ctx, label: &str, args: &[Value]) -> Result<Option<
 ///
 /// # Errors
 ///
-/// [`Fault::Pending`] when the method throws, carrying that call's own status
-/// so the exception reaches the request unchanged.
+/// [`call_row`]'s, and [`Fault::Pending`] when the method throws, carrying that
+/// call's own status so the exception reaches the request unchanged.
 #[expect(
     unsafe_code,
     reason = "the caller owes the liveness of a descriptor no signature can express"
@@ -189,10 +305,14 @@ pub unsafe fn call_static_on(
         unsafe_code,
         reason = "the caller guarantees the descriptor is live for this read"
     )]
-    let Some(target) = (unsafe { &*desc }).method(name) else {
+    let class = unsafe { &*desc };
+    let Some(row) = class.method_row(name) else {
         return Ok(None);
     };
-    call_at(ctx, Value::class_desc(desc), target, args).map(Some)
+    if row.native {
+        return call_at(ctx, Value::class_desc(desc), row.code, args).map(Some);
+    }
+    call_row(ctx, Value::class_desc(desc), class, row, args, true).map(Some)
 }
 
 /// [`call_static`], for arguments that came out of a **program's own map** —
@@ -1655,7 +1775,8 @@ pub unsafe fn construct_and_call(
         }
     };
 
-    let outcome = call_method(ctx, receiver, method, args, "the test runner");
+    // The compiler checks the shape of each test method and what its cases pass.
+    let outcome = call_typed_method(ctx, receiver, method, args, "the test runner");
     let called = !matches!(outcome, Ok(None));
     let status = test_status(ctx, desc, method, outcome);
     if called {
@@ -1664,7 +1785,7 @@ pub unsafe fn construct_and_call(
     #[expect(
         unsafe_code,
         reason = "this frame holds the one reference construction handed it; \
-                  `call_method` retained its own for the callee to release"
+                  `call_typed_method` retained its own for the callee to release"
     )]
     unsafe {
         receiver.release();
@@ -1724,7 +1845,7 @@ pub fn call_hook(
     argument: Option<Value>,
 ) -> Result<(), i32> {
     let args: Vec<Value> = argument.into_iter().collect();
-    let outcome = call_method(ctx, receiver, method, &args, "the test runner");
+    let outcome = call_typed_method(ctx, receiver, method, &args, "the test runner");
     #[expect(
         unsafe_code,
         reason = "the argument was handed to this frame with its reference, and \

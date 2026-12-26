@@ -48,6 +48,7 @@
     "classes/comparable-is-same-class-only",
     "classes/ordering-lowers-to-compare-to",
     "classes/stringable",
+    "classes/a-member-called-by-name-is-compared",
     "classes/no-magic-methods",
     "classes/no-call-magic",
     "classes/no-destructors",

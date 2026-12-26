@@ -1527,7 +1527,9 @@ compile until it is judged.
   It is held too when a later operand that is not a literal or a bare local read names the local
   anywhere inside it. The ownership pass moves a local passed by value, spread, joined or handed to
   a `Core` member when nothing reads it again, so the callee can free the array the earlier operand
-  read from: `"v=" . $a["k"] . f($a)` holds `$a["k"]`. The scan reads the source text, so a closure
+  read from: `"v=" . $a["k"] . f($a)` holds `$a["k"]`. Two
+  locals bound to one value, as in `$b = $a`, count as one name there, because the pass moves the value and not
+  the name. The scan reads the source text, so a closure
   that captures the local and an interpolated hole count too.
 
 **A store is the same rule, with its target's parts as the earlier operands.** For `$a->b->c = e`,
@@ -1589,6 +1591,23 @@ closed list of members that run no program code and never suspend, and their arg
 the later arguments alone. A new member is held until somebody reads its implementation and adds it. A
 missing row costs one pair, and a wrong row is a use after free.
 
+A held object still changes in place, so a member that runs program code between two reads of one object's
+fields holds each value it took from them. `Core\Task::all` holds each function of its argument that way.
+`Core\Json::encode` holds each array and object it is inside from the first `toJson` under it until the
+encoder leaves it, because it reads the next entry after that `toJson` returned.
+
+**A call through a callable reads nothing of the callable after its body ran.** The body can replace the property
+the callable was read from, and the callee releases the reference the call gave it. So the class that names the
+call in a trace is read before the call, and a class lives as long as its compiled program.
+
+**A `Core` walk holds its source while it reads one element.** The source's `advance()` may read the same walk
+to its end, which releases the source before its `current()` runs.
+
+**A spread runs code when it replaces an entry.** In `["k" => $x, ...$this->rows]` the copy may replace the entry
+at `k`, and the release of the old value may run the `finally` of a generator. So the subject of a `...` is
+held where an earlier entry has a key or is a spread. A spread that comes first, or after entries with no
+key alone, replaces nothing and stays a borrow.
+
 **The object of an `inout` property is held until the value is written back.** A later argument, the callee
 or an earlier write-back can replace the variable or property it was read from. `$this` needs no hold.
 
@@ -1606,7 +1625,9 @@ argument where a later one can free it. A guarded element store pays one pair on
 field load. An element read pays one pair when a later operand passes its local on. An observed read of a refcounted
 property pays one pair, and so does each `inout` property whose object is not `$this`. A read of a slot that may
 have no value yet pays one pair on a shared receiver and one on its value. A test of a shared value against a
-shape pays one pair.
+shape pays one pair. A guarded property store pays one pair on a shared receiver. A spread of shared storage after a keyed entry or another spread pays one pair, and
+`Core\Task::all` one per function. `Core\Json::encode` pays one pair per container around a `toJson` and one per
+object that has one. A `Core` walk over an object pays one pair per element.
 
 **Declined:**
 - **Retaining every property read.** It pays the pair on every `$this->x` operand, the most common

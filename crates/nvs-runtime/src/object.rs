@@ -11016,6 +11016,75 @@ mod tests {
     }
 
     #[test]
+    fn a_method_chosen_by_name_is_compared_before_it_is_called() {
+        let mut ctx = typed_ctx();
+        let current = crate::ctx::CurrentCtx::install(&mut ctx);
+        let ctx = &mut ctx;
+        let holder = instance_of(ctx, "Holder");
+        let other = instance_of(ctx, "Other");
+        let spot = instance_of(ctx, "Spot");
+        let cases: [(&str, &[Value], &str); 5] = [
+            ("put", &[other], "an object of class `Other` given"),
+            ("put", &[], "an instance method with 0 parameter(s)"),
+            (
+                "put",
+                &[spot, spot],
+                "an instance method with 2 parameter(s)",
+            ),
+            ("make", &[spot], "an instance method with 1 parameter(s)"),
+            ("swap", &[Value::int(1)], "none of them may be `inout`"),
+        ];
+        for (method, args, expected) in cases {
+            let answer = crate::dispatch::call_method(ctx, holder, method, args, "a test")
+                .map(|answer| answer.unwrap_or_else(Value::null));
+            let message = logic_message(answer);
+            assert!(message.contains(expected), "`{method}`: {message}");
+        }
+        let answer = crate::dispatch::call_method(ctx, holder, "put", &[spot], "a test");
+        assert!(matches!(answer, Ok(Some(_))), "{answer:?}");
+        let answer = crate::dispatch::call_method(ctx, holder, "none", &[spot], "a test");
+        assert!(matches!(answer, Ok(None)), "{answer:?}");
+        #[expect(unsafe_code, reason = "this frame made each of these")]
+        unsafe {
+            for value in [holder, other, spot] {
+                value.release();
+            }
+        }
+        drop(current);
+    }
+
+    #[test]
+    fn a_static_method_chosen_by_name_is_compared_before_it_is_called() {
+        let mut ctx = typed_ctx();
+        let current = crate::ctx::CurrentCtx::install(&mut ctx);
+        let ctx = &mut ctx;
+        let other = instance_of(ctx, "Other");
+        let spot = instance_of(ctx, "Spot");
+        let holder = ctx.class_desc("Holder").expect("the fixture declares it");
+        let cases: [(&str, &[Value], &str); 3] = [
+            ("make", &[other], "an object of class `Other` given"),
+            ("make", &[], "a `static` method with 0 parameter(s)"),
+            ("put", &[spot], "a `static` method with 1 parameter(s)"),
+        ];
+        for (method, args, expected) in cases {
+            #[expect(unsafe_code, reason = "the context keeps the table alive")]
+            let answer = unsafe { crate::dispatch::call_static_on(ctx, holder, method, args) }
+                .map(|answer| answer.unwrap_or_else(Value::null));
+            let message = logic_message(answer);
+            assert!(message.contains(expected), "`{method}`: {message}");
+        }
+        #[expect(unsafe_code, reason = "the context keeps the table alive")]
+        let answer = unsafe { crate::dispatch::call_static_on(ctx, holder, "make", &[spot]) };
+        assert!(matches!(answer, Ok(Some(_))), "{answer:?}");
+        #[expect(unsafe_code, reason = "this frame made both")]
+        unsafe {
+            other.release();
+            spot.release();
+        }
+        drop(current);
+    }
+
+    #[test]
     fn construct_checks_its_arguments_as_call_does() {
         let mut ctx = typed_ctx();
         let current = crate::ctx::CurrentCtx::install(&mut ctx);

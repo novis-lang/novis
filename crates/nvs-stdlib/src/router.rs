@@ -2993,7 +2993,7 @@ nvs_runtime::nvs_helper! {
 // ---------------------------------------------------------------- `rule:routing/a-gate-answers-around-every-handler`'s dispatch
 
 /// How `Core\Router::dispatch` names itself in a message and to
-/// [`nvs_runtime::call_method`].
+/// [`nvs_runtime::call_typed_method`].
 const DISPATCH: &str = "Core\\Router::dispatch";
 
 /// [`REFUSAL`]'s cases, by the ordinal [`REFUSAL`] gives each.
@@ -3372,7 +3372,7 @@ fn dispatch_matched(
     route: Value,
     queries: &[Value],
 ) -> Result<(), Fault> {
-    let allowed = match nvs_runtime::call_method(ctx, gate, GATE_ALLOWS, &[route], DISPATCH) {
+    let allowed = match nvs_runtime::call_typed_method(ctx, gate, GATE_ALLOWS, &[route], DISPATCH) {
         Ok(Some(answer)) => {
             let allowed = answer.as_bool() == Some(true);
             release(answer);
@@ -3435,7 +3435,7 @@ fn respond(
     route: Value,
     value: Value,
 ) -> Result<(), Fault> {
-    match nvs_runtime::call_method(ctx, gate, RESPONDER_RESPOND, &[route, value], DISPATCH)? {
+    match nvs_runtime::call_typed_method(ctx, gate, RESPONDER_RESPOND, &[route, value], DISPATCH)? {
         Some(answer) => {
             release(answer);
             Ok(())
@@ -3448,7 +3448,7 @@ fn respond(
 /// value the caller owns.
 fn fail(ctx: &mut nvs_runtime::Ctx, gate: Value, route: Value, error: Value) -> Result<(), Fault> {
     ctx.declare_status(500);
-    match nvs_runtime::call_method(ctx, gate, GATE_FAILED, &[route, error], DISPATCH)? {
+    match nvs_runtime::call_typed_method(ctx, gate, GATE_FAILED, &[route, error], DISPATCH)? {
         Some(answer) => {
             release(answer);
             Ok(())
@@ -3467,7 +3467,7 @@ fn refuse(
 ) -> Result<(), Fault> {
     ctx.declare_status(refusal_status(ordinal));
     let reason = Value::enum_int(ordinal);
-    match nvs_runtime::call_method(ctx, gate, GATE_REFUSED, &[reason, route], DISPATCH)? {
+    match nvs_runtime::call_typed_method(ctx, gate, GATE_REFUSED, &[reason, route], DISPATCH)? {
         Some(answer) => {
             release(answer);
             Ok(())

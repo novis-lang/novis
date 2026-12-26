@@ -33,7 +33,7 @@ A `secret` property is decoded like any other property. Encoding its class does 
 `E0462`. A `lateinit` property is `E0463`. `#[Core\Json\Field(skip: true)]` leaves either one out. A property with no constructor parameter of the same name is
 `E0460`. A parameter with the same name and another type is `E0461`. A class that writes its own
 `fromJson` method gets only the generated `toJson`. Its constructor is not checked, so `E0460` and
-`E0461` are never reported for it. `#[Core\Json\Field]` has the options `name` and
+`E0461` are never reported for it. The method must be `static`, and its one parameter must have the type `mixed`. It must return an object of the class. Any other form throws a `LogicError` at the decode. `#[Core\Json\Field]` has the options `name` and
 `skip` only, and any other option is `E0464`. `skip: false` is the same as no `skip`.
 
 A constructor parameter that matches no property of the class is `E0820` at the `Core\Json::decodeAs` call. This is

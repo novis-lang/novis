@@ -298,7 +298,7 @@ fn each_cursor(
     what: &str,
     sink: &mut dyn FnMut(Value) -> Result<(), Fault>,
 ) -> Result<(), Fault> {
-    let cursor = match method_address(sequence, ITERATE, what)? {
+    let cursor = match iterate_of(sequence, what)? {
         Some(iterate) => call_member(ctx, sequence, iterate)?,
         // Not an `Iterable<T>`, so it is the cursor itself — retained so that
         // both branches leave this frame owning exactly one reference to it.
@@ -380,7 +380,7 @@ pub fn start(ctx: &mut Ctx, sequence: Value, what: &str) -> Result<Value, Fault>
         )));
     }
     if sequence.obj_ptr().is_some()
-        && let Some(iterate) = method_address(sequence, ITERATE, what)?
+        && let Some(iterate) = iterate_of(sequence, what)?
     {
         return call_member(ctx, sequence, iterate);
     }
@@ -458,6 +458,34 @@ pub fn pull(
     }
     let current = required_member(cursor, CURRENT, what)?;
     call_member(ctx, cursor, current).map(Some)
+}
+
+/// The `iterate` a walk of `sequence` starts with, or `None` where the value is
+/// its own cursor.
+///
+/// A class that implements an iterator interface and not `Iterable` may have a
+/// method of this name for another purpose, which nothing compared with
+/// `Iterable`. Such a class is its own cursor, and so is one whose `iterate`
+/// takes an argument or is `static`.
+fn iterate_of(sequence: Value, what: &str) -> Result<Option<*const u8>, Fault> {
+    let Some(target) = method_address(sequence, ITERATE, what)? else {
+        return Ok(None);
+    };
+    let ptr = sequence
+        .obj_ptr()
+        .expect("`method_address` answers for an object alone");
+    #[expect(
+        unsafe_code,
+        reason = "the caller owns a reference to this object, and `method_address` \
+                  found its descriptor non-null"
+    )]
+    let desc = unsafe { &*crate::object::NvsObj::class_of(ptr) };
+    let only_a_cursor = !desc.conforms_to_name("Iterable")
+        && (desc.conforms_to_name("Iterator") || desc.conforms_to_name("KeyedIterator"));
+    let fits = desc
+        .method_row(ITERATE)
+        .is_some_and(|row| row.native || crate::dispatch::row_fits(row, 0, false));
+    Ok((fits && !only_a_cursor).then_some(target))
 }
 
 /// [`method_address`] where the member is owed rather than optional — the two

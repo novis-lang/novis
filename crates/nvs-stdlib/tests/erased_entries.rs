@@ -44,7 +44,7 @@ const DRIVERS: &[(&str, &str, Driver)] = &[
     ),
     (
         "nvs-runtime/src/object.rs",
-        "write_property",
+        "write_held_property",
         Driver::Refuses(&["a_hooked_property_write_is_checked_before_its_hook_runs"]),
     ),
     (
@@ -54,19 +54,41 @@ const DRIVERS: &[(&str, &str, Driver)] = &[
     ),
     (
         "nvs-runtime/src/dispatch.rs",
+        "call_row",
+        Driver::Refuses(&[
+            "a_method_chosen_by_name_is_compared_before_it_is_called",
+            "a_static_method_chosen_by_name_is_compared_before_it_is_called",
+        ]),
+    ),
+    (
+        "nvs-runtime/src/dispatch.rs",
         "call_method",
         Driver::TypedBy(
-            "the `Core` caller, against an interface member it names: `compareTo`, `toString`, \
-             `encode`, the router's gate and responder members, the test runner's tests with no \
-             argument, and a `Core\\Test` partial passing its double's typed arguments on",
+            "a native row, which its double typed; every compiled method goes through `call_row`",
         ),
     ),
     (
         "nvs-runtime/src/dispatch.rs",
         "call_static_on",
         Driver::TypedBy(
-            "the `Core` caller: a command handler gets values its parser typed, `parse` one \
-             string, and `fromRow` and a JSON `decode` one value the codec checked",
+            "a native row, which `Core` registered; every compiled method goes through `call_row`",
+        ),
+    ),
+    (
+        "nvs-runtime/src/dispatch.rs",
+        "call_typed_method",
+        Driver::TypedBy(
+            "the checker: the class implements `Core\\Router\\Gate`, `Responder` or `Parses`, the \
+             test runner's methods have the shape it requires, and a `Core\\Test` partial passes \
+             its double's typed arguments on",
+        ),
+    ),
+    (
+        "nvs-runtime/src/dispatch.rs",
+        "call_static",
+        Driver::TypedBy(
+            "the compiler: a command handler gets values its parser typed, and `Parses::parse` one \
+             string",
         ),
     ),
     (

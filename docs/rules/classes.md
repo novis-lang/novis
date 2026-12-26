@@ -501,7 +501,8 @@ A `lateinit` property reaches the state after construction. Every other non-null
 discharged at its constructor ([`classes/definite-property-initialization`](classes.md#classes-definite-property-initialization)), and reaches it only
 while that constructor runs, in a class whose writes run an observer, a guard or a hook. Reflection builds no object without running its constructor
 ([`security/reflection-enforces-visibility`](security.md#security-reflection-enforces-visibility)). The message names the object's own class, so a
-compiled read, a read through `mixed` and `Core\Reflect\ClassInfo::get` throw the same error.
+compiled read, a read through `mixed` and `Core\Reflect\ClassInfo::get` throw the same error. So does
+an `inout` argument that names the property, because the call reads it first.
 
 Internally the slot carries the tag `Unset`, distinct from every legal value including `null`. It is
 not an entry in the type system and no expression produces one. The compiled read of a `lateinit`
@@ -1816,7 +1817,8 @@ property throws, as an unwritten `lateinit` property of a class does. `readonly`
 property, and so is a stored one with none of the three
 ([`classes/an-extend-block-adds-members-to-a-type`](classes.md#classes-an-extend-block-adds-members-to-a-type)). An element write through an added property,
 `$order->tags[] = "x"`, is `E0478`: it would copy the whole array on each write, so the program reads
-the array into a variable, writes there and assigns it back.
+the array into a variable, writes there and assigns it back. A write frees the replaced value after the
+slot has the new one, so a `finally` that the release runs reads every added property and may write one.
 
 **Hooks.** A stored added property may have a `set` hook, or a `get` and a `set` hook. A read or a
 write calls the hook the block writes, and the accessor where the block writes none. Inside its own
@@ -1986,6 +1988,44 @@ names `toIso()` for the one ISO text and `format(...)` for a pattern
   wants the locale's text, which `Novis\Intl\DateFormat` writes. `E0710` names both ways.
 
 <sub>See also [`classes/no-magic-methods`](classes.md#classes-no-magic-methods), [`classes/comparable`](classes.md#classes-comparable), [`types/conversion`](types.md#types-conversion), [`types/erased-member-access`](types.md#types-erased-member-access).</sub>
+
+<a id="classes-a-member-called-by-name-is-compared"></a>
+
+## `Core` calls a method that it found by name only where its declaration fits the call
+
+`rule:classes/a-member-called-by-name-is-compared`
+
+`Core` calls a method that it found by its name only where the method's declaration fits the call.
+A class may have a method named `toString`, `compareTo`, `toJson`, `fromJson` or `fromRow` and implement
+no interface. The compiler then compared the method with nothing, and a compiled method reads each
+argument at its declared type. So a method of another shape would read memory that is no argument.
+
+The runtime compares the method before it calls it, and throws a `LogicError` that names it where one of
+these does not hold:
+
+- The method is `static` for `fromJson` and `fromRow`, and an instance method for the others.
+- It has as many parameters as the call passes, none of them is `inout`, and each admits its argument.
+- It returns no `secret`. The caller writes the result as ordinary text ([`security/secret-sinks-refuse`](security.md#security-secret-sinks-refuse)).
+- `toString` gives a `string`, and `fromJson` and `fromRow` give an object of the class that was asked for.
+- The parameter of `fromJson` is written `mixed`. The document comes from outside, and `mixed` is the type
+  whose text stays `tainted` ([`security/taint-propagation`](security.md#security-taint-propagation)).
+
+A walk by `Core` starts with `iterate()` only where the class implements `Iterable<T>`, or implements no
+iterator interface and has an `iterate` that takes nothing. A class that implements `Iterator<T>` is its own
+cursor, as it is in a `foreach` ([`iteration/two-interfaces`](iteration.md#iteration-two-interfaces)).
+
+A member whose class the compiler proved to implement the interface is called with no second check: the
+members of `Core\Router\Gate`, `Parses::format`, and the methods of a test class.
+
+- **Memory:** none. A call that passes allocates nothing. It costs a few compares, and one class walk for
+  each parameter of a class type.
+
+**Declined:**
+- **Requiring the interface.** A class with a fitting `toJson` or `toString` and no `implements` is a
+  correct program, and the check of the declaration is enough to call it.
+- **A compile error alone.** The compiler does not see the class of a value typed `mixed` or `object`.
+
+<sub>See also [`classes/stringable`](classes.md#classes-stringable), [`classes/comparable`](classes.md#classes-comparable), [`core-classes/derive-generates-what-is-missing`](core-classes.md#core-classes-derive-generates-what-is-missing), [`types/erased-member-access`](types.md#types-erased-member-access).</sub>
 
 <a id="classes-no-magic-methods"></a>
 

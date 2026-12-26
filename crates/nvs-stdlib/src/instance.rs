@@ -1981,6 +1981,44 @@ pub(crate) fn is_one_class_pair(left: Value, right: Value) -> bool {
     std::ptr::eq(left, right)
 }
 
+/// `built`, where it is an object of `class` or of a class that extends it.
+///
+/// A class writes its own `member`, such as `fromJson`, with any return type,
+/// and the program reads what a decode gives as `class`. So a value of another
+/// type is released and is an error. It costs one class walk per decode.
+///
+/// `built` is owned: it goes back to the caller or is released here.
+///
+/// # Errors
+///
+/// A `LogicError` that names `class` and `member`.
+pub(crate) fn built_as(built: Value, class: &ClassDesc, member: &str) -> Result<Value, Fault> {
+    #[expect(
+        unsafe_code,
+        reason = "the caller hands over its one reference, so an object here is live, \
+                  and its descriptor lives as long as its unit"
+    )]
+    let fits = built.obj_ptr().is_some_and(|ptr| {
+        unsafe { NvsObj::class_of(ptr).as_ref() }
+            .is_some_and(|own| own.conforms_to_name(class.name()))
+    });
+    if fits {
+        return Ok(built);
+    }
+    #[expect(
+        unsafe_code,
+        reason = "the caller handed over its one reference, and nothing reads it after this"
+    )]
+    drop(unsafe { nvs_runtime::OwnedValue::from_raw(built) });
+    Err(Fault::thrown_as(
+        nvs_runtime::ThrownClass::Logic,
+        format!(
+            "`{0}::{member}` must return an object of class `{0}`",
+            class.name()
+        ),
+    ))
+}
+
 /// The receiver of an instance member, as a raw object pointer live for the
 /// length of the call.
 ///

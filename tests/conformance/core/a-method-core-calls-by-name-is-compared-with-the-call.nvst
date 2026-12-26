@@ -1,0 +1,104 @@
+--TEST--
+`Core` calls a class's method by its name only where the method fits the call — `rule:classes/a-member-called-by-name-is-compared`
+--FILE--
+<?nvs
+use Core\Json;
+
+// No class here implements the interface that declares the method, so the
+// compiler compared none of these methods with the call.
+class Ordered {
+    public function compareTo(string $other): int { return $other == "" ? 0 : 1; }
+}
+class Fixed {
+    public static function toString(): string { return static::class; }
+}
+class Padded {
+    public function toString(string $pad, array<int> $more): string { return $pad; }
+}
+class Counted {
+    public function toString(): int { return 1; }
+}
+class Hidden {
+    public function toString(): secret string { return "s3cret"; }
+}
+class Fits {
+    public function toString(): string { return "fits"; }
+}
+class Wide {
+    public function toJson(string $pad, array<int> $more): mixed { return $pad; }
+}
+class Sealed {
+    public function toJson(): secret string { return "s3cret"; }
+}
+class TextOnly {
+    public string $text = "";
+    public static function fromJson(string $value): static { return new static(); }
+}
+class OnObject {
+    public function fromJson(mixed $value): static { return $this; }
+}
+class Number {
+    public int $n = 1;
+    public static function fromJson(mixed $value): int { return 4096; }
+}
+class Nothing {
+    public int $n = 1;
+    public static function fromJson(mixed $value): ?static { return null; }
+}
+class Steps implements Iterator<int> {
+    private int $n = 0;
+    public function advance(): bool { $this->n++; return $this->n < 4; }
+    public function current(): int { return $this->n; }
+    public function iterate(string $pad): string { return $pad; }
+}
+class Named implements Iterator<int> {
+    private int $n = 0;
+    public function advance(): bool { $this->n++; return $this->n < 3; }
+    public function current(): int { return $this->n; }
+    public function iterate(): int { return 7; }
+}
+
+class Show {
+    public static function of(string $label, callable $run): void {
+        try {
+            var $result = $run() as string;
+            echo $label, ": ", $result, "\n";
+        } catch (LogicError $e) {
+            echo $label, ": ", $e->message, "\n";
+        }
+    }
+
+    public static function text(mixed $value): tainted string {
+        return $value as string;
+    }
+}
+
+Show::of("sort", fn(): uint => Core\Arr::count(Core\Arr::sort([new Ordered(), new Ordered()])));
+Show::of("static", fn(): tainted string => Show::text(new Fixed()));
+Show::of("padded", fn(): tainted string => Show::text(new Padded()));
+Show::of("counted", fn(): tainted string => Show::text(new Counted()));
+Show::of("hidden", fn(): tainted string => Show::text(new Hidden()));
+Show::of("fits", fn(): tainted string => Show::text(new Fits()));
+Show::of("wide", fn(): string => Json::encode(new Wide()));
+Show::of("sealed", fn(): string => Json::encode(new Sealed()));
+Show::of("text only", fn(): string => Json::decodeAs<TextOnly>("4096")->text);
+Show::of("on object", fn(): string => Json::decodeAs<OnObject>("4096")::class);
+Show::of("number", fn(): int => Json::decodeAs<Number>("4096")->n);
+Show::of("nothing", fn(): int => Json::decodeAs<Nothing>("4096")->n);
+Show::of("steps", fn(): string => Json::encode(Core\Arr::from(new Steps())));
+Show::of("named", fn(): string => Json::encode(Core\Arr::from(new Named())));
+--EXPECT--
+sort: argument 1 to `Ordered::compareTo` must be of type string, object given
+static: `Fixed::toString` cannot be called here. It must be an instance method with 0 parameter(s), and none of them may be `inout`
+padded: `Padded::toString` cannot be called here. It must be an instance method with 0 parameter(s), and none of them may be `inout`
+counted: `toString` must return a string here, and it returned `int`
+hidden: `Hidden::toString` returns a secret value, so it cannot be called here
+fits: fits
+wide: `Wide::toJson` cannot be called here. It must be an instance method with 0 parameter(s), and none of them may be `inout`
+sealed: `Sealed::toJson` returns a secret value, so it cannot be called here
+text only: `Core\Json::decodeAs` calls `TextOnly::fromJson`, whose parameter must be `mixed`. It is `string`
+on object: `OnObject::fromJson` cannot be called here. It must be a `static` method with 1 parameter(s), and none of them may be `inout`
+number: `Number::fromJson` must return an object of class `Number`
+nothing: `Nothing::fromJson` must return an object of class `Nothing`
+steps: [1,2,3]
+named: [1,2]

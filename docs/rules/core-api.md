@@ -991,6 +991,10 @@ value's entry keeps its key.
 - **A heap's sifts never order a revoked entry.** The heap counts its revoked entries, and one sorts
   before every other, so it rises to the root, where `pop` and `peek` drop it. A sift up compares with
   the nearest ancestor that is not revoked, so a comparator never sees a revoked object.
+- **An old entry is freed only after the collection is whole again.** Its release may run a `finally` that
+  writes to the same collection, or clones it. So `pop` and `peek` hold a revoked entry until the heap is
+  sifted, and `clear` empties both stores of a map before it frees either. It costs one retain and one
+  release per revoked entry a heap drops, and two of each per `clear` of a map.
 - **A program with no revocable class pays one load per write.** Defining a revocable class sets a
   process flag, and every membership step is behind it. A loop reads the thread's revoke count at its
   start, and checks an entry for a revoked object only once that count moves.
