@@ -342,17 +342,16 @@ finish. Code after `finish()` would then run in a `catch`, which its page rules 
 
 Stages 1 to 4 are done. In stage 5 the rows of `object.rs`, `revoke.rs`, `string.rs`, `value.rs`, `array.rs`, `alloc.rs`, `throwable.rs`,
 `helpers.rs` and `dispatch.rs` are `guarded`, and so are five of `nvs-stdlib`: `db/bind.rs`, `issue.rs`, `ldap/mod.rs`, `mail/send_error.rs` and
-`queue.rs`. The register has 349 `unexamined` rows. Clippy was green at the last commit. No test ran in the last session.
+`queue.rs`. The register has 349 `unexamined` rows. Clippy was green at the last commit.
 
-- **One suspect is open and not reproduced:** the slots of `Core\Html::later` that a context left are freed after its parent is current again. It is
-  the first item of `### Next`. No fix was started.
-- **The search for a read after a release found no hole.** Three readers read the rest of the lowering and of `emit.rs`: property access, index, method
-  calls, `new`, `lower_call_args`, the static, `Core`, callable and erased calls, `inout`, the constructors, `try`, `checked.rs`, `emit_refcount` and the
-  closure calls. The session read the store of `crates/nvs-ir/src/lower/mod.rs:5850` with `emit_after_write` itself, and it is safe.
-- **Readers judged each `unsafe` use of the other files of `nvs-runtime`, with the callers they found.** Only `later.rs` has a suspect. For `ctx/current.rs`,
-  `ctx/deprecated.rs`, `ctx/error.rs`, `ctx/trace.rs`, `host.rs`, `script.rs` and `crash.rs` the missing reasons are written now. The rows stay
+- **The suspect of the `Core\Html::later` slots was real, and it is fixed.** Its test was red before. No way for a program to reach it is known, because
+  only a host with no scheduler runs a child on its parent's stack. So it has no entry in `changes.json`.
+- **A second hole is fixed: an answer that nobody read was never freed.** `Completion::value` is an `OwnedValue` now. The test was red for a dropped
+  completion, which stopped it before its other two cases, and all three are green now. A stopped `await`, a client that disconnects, a connection's end
+  and the error handler script had the same leak. Those four were read in the code and have no test of their own.
+- **The search for a read after a release found no hole**, in the parts of the lowering and of `emit.rs` that `### Next` does not list as unread.
+- **Readers judged each `unsafe` use of the other files of `nvs-runtime`, and no suspect is open.** The missing reasons are written. The rows stay
   `unexamined`, because their guards are not chosen.
-- The callers of `budget::affords` in `beneath.rs`, `ctx/`, `html.rs`, `math.rs` and `xml.rs` were read, and none gives a value of the wrong type.
 - The children of a task group share the parent's class table: `Ctx::child` clones the handle. Not settled: whether a `class<T>` value may cross into
   an isolate of another unit.
 - The macOS test `the_end_of_the_watch_takes_more_exits_than_one_batch` (`crates/nvs-runtime/src/child_watch.rs`) never ran, so CI must run it.
@@ -365,27 +364,11 @@ Stages 1 to 4 are done. In stage 5 the rows of `object.rs`, `revoke.rs`, `string
 
 Stage 5, the runtime's `unsafe` code. A hole needs its search for the same cause, its test, its fix, and an entry with a CVSS 4.0 vector.
 
-- [ ] `crates/nvs-runtime/src/ctx/mod.rs:1885`: `Drop for Ctx` takes the current context off the thread, releases its values, sweeps and calls
-  `current.restore()`. It does not take `self.later`, so `Slots::drop` (`crates/nvs-runtime/src/later.rs:147`) releases each unrun callable in the field
-  drop after that. A suspended generator the callable has would then run its `finally` on the parent.
-  - Write the test first: copy `a_generator_a_child_context_left_runs_no_finally_on_its_parent` (`crates/nvs-runtime/src/object.rs:10767`), and give the
-    generator to `register_later` where the original calls `set_isolate_argument`. It is a hole only if the test is red.
-  - The likely fix is `drop(self.later.take())` in the body, before `crate::object::sweep`.
-  - Search for the same cause: `started_scripts` can have a `Completion` with a value (`Collected`, `crates/nvs-host/src/isolate.rs:1069`). A search by type
-    of the other fields found values only in `inbound`, which the body takes. It did not find the types of `HeldReader` and `ExitDrain`.
-  - Whether a program reaches it is not known. A host with no scheduler runs a child on its parent's stack (`crates/nvs-host/src/isolate.rs:1403`).
-- [ ] `crates/nvs-runtime/src/sequence.rs:259` and the places below: the reasons a reader found wrong or short, none of them changed yet.
-  - `sequence.rs:259`: the caller keeps the array until the walk ends, and `sink` runs no code that can free it.
-  - `crates/nvs-runtime/src/descriptions.rs:180` and `:208`: the value of `ImmortalArena::string` must not outlive the arena, and the function is safe.
-    The slots of `object` must live as long as the arena.
-  - `crates/nvs-runtime/src/graph.rs:665`: the neighbours on the source list are live, and no other thread uses that list. The isolate crossing in
-    `nvs-host` was not checked for it.
-  - `crates/nvs-runtime/src/callable.rs:306`, `:513` and `:1191`: the table also has `invoke_native`, `nvs_call_callable_proven` needs arguments of the
-    parameter types, and the third reason is a copy of a test's.
-  - `crates/nvs-runtime/src/abi.rs:905` and `:933`: the caller transferred the subject's reference, and releases it only on a status other than `OK`.
-  - `crates/nvs-runtime/src/record.rs:316` and `identity.rs:786`: the pointer comes from a live array value that the caller has.
-  - `crates/nvs-codegen/src/lib.rs:1297`: `call_unchecked` also needs the type of each value and the transferred references.
-- [ ] `data/security-claims.json:12127`: the rows of the other `nvs-runtime` files get their guards, each a test that is red when the contract breaks.
+- [ ] `data/security-claims.json:12118`: the rows of the other `nvs-runtime` files get their guards, each a test that is red when the contract breaks.
+  Start with the files whose reasons are written: `later.rs`, `sequence.rs`, `descriptions.rs`, `graph.rs`, `callable.rs`, `abi.rs`, `record.rs`
+  and `identity.rs`. For `later.rs` one guard exists: `a_generator_in_an_unrun_later_slot_runs_no_finally_on_the_parent`
+  (`crates/nvs-runtime/src/object.rs`).
+- Not checked for a value that a context leaves: the types behind `HeldReader` and `ExitDrain`.
 - Not read by the readers: `convert.rs`, `operator.rs`, `mutate.rs` and `anon_fn.rs` of the lowering, `clone`, `match`, `isset` and the method references in
   `expr.rs`, `emit_binop`, `emit_unop` and `emit_class_test` in `emit.rs`, and `landing_block`. Also whether a `Core` member with `runs_code == false`
   (`PLAIN_MEMBERS`) can free a value whose `finally` runs while the member still reads another argument.
@@ -397,7 +380,15 @@ Stage 5, the runtime's `unsafe` code. A hole needs its search for the same cause
 - For stage 6, in `crates/nvs-codegen/src/lib.rs`: `call_on_new_instance` (`:1181`), `call_static` (`:1243`), `call_static_as` (`:1267`) and
   `build_fixture` (`:1328`) are safe, and they compare the number of arguments at most.
 
-The full gate of the last session's reasons may be red in a doc link of the new comments, because `verify --doc` did not run.
+The full gate of the last two sessions' reasons may be red in a doc link of the new comments, because `verify --doc` did not run.
+
+The full gate of the owned answer may be red in these:
+
+- A test that counts the live bytes after a completion, or the time of its release, in `nvs-server`, `nvs-cli` and `nvs-host`. The answer is freed
+  when the completion is dropped, which is later than `discard_value` was. The tests with `answer` in their name ran in `nvs-host`. The others compile.
+- The cost guards of `benches/abi-probe` (`perf_guards`, `isolation`), which build a `Completion`. The unsafe register and the numbers page, because the number
+  of `unsafe` uses changed in `host.rs`, `isolate.rs` and `placed.rs`.
+- The proofs and website stamps of `lang:concurrency/isolates-spawn-script-and-await`, and `bun nv site --check changes` over the new entry.
 
 The full gate of the `unsafe` fault constructor may be red in these:
 
