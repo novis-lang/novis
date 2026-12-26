@@ -359,15 +359,15 @@ finish. Code after `finish()` would then run in a `catch`, which its page rules 
 Stages 1 to 5 are done, and stage 6 has begun. The register has 310 `unexamined` rows. Clippy was green at the last commit that changed code.
 
 - The conformance corpus ran over the compared argument count: 5 cases failed, the known red ones below. No later change had that run.
-- **The use-after-free of a lent property is fixed.** A `Core` call whose callback may return an object lends no slot (`runs_a_result` and
-  `gives_an_object`, `crates/nvs-ir/src/effects.rs`). `map` and `reduce` only store the result, so they still lend. The new case
-  `in-place/a-compare-to-that-replaces-the-property-does-not-free-a-lent-array` is green. The older `target/release/nvs.exe` fails it at part 3.
-  Its parts 1, 2 and 4 were not shown to be red. The build and clippy are green, and no other test ran after the change.
-- **The compile cache is closed to programs and extensions.** `crates/nvs-runtime/src/reserved.rs` lists the reserved folders, and the `Core\IO` doors
-  and `guest_files` ask it. Four ways in were run on the old build and worked: a write into a `file_cache_dir` outside the data folder, a move
-  of the folder above a cache, a move of `CACHE` on Windows, and a move of a link that leads to a cache. The three tests of
-  `crates/nvs-cli/tests/reserved_folders.rs` were red and are green. The guest's test ran green only, and the hole there was read, not run.
-- **The second readers of `arr.rs` and of the pages and the cache reported.** Those of `json.rs` and `reflect.rs` were stopped before they reported.
+- The use-after-free of a lent property is fixed. Parts 1, 2 and 4 of its case were not shown to be red on the older build.
+- The compile cache is closed to programs and extensions. The guest's test ran green only, and the hole there was read, not run.
+- **A placed code page is tested, and a bad number in a cache entry is a miss.** `a_placed_page_is_executable_and_never_writable` reads the protection
+  back from the system, for one mapping and for one per file. `a_stored_number_the_placer_cannot_use_is_a_miss` was red on the old `map_code` at
+  alignment 0 and stopped there, so the panic of a large alignment or addend was read and not run. It is green now. The five tests of `per_file.rs`
+  and clippy are green. It is no hole, because an entry is verified and only the server's own account writes one.
+- **The arguments of the test runner's calls were read, and each has its declared type.** The checker compares a fixture by its type's id, a data row by
+  `literal_default` and a hook's parameter in `check_parameters` (`crates/nvs-types/src/test_hooks.rs:371`). `literal_default` itself was not read.
+- **The second readers of `arr.rs` and of the pages and the cache reported.** Those of `json.rs` and `reflect.rs` were stopped before they reported, twice.
 - **The tests of the earlier sessions were not run against broken code either.** They count references in `sequence.rs`, `later.rs`, `record.rs`, `callable.rs`,
   `script.rs`, `array/constants.rs` and six files of `ctx/`. The older tests that the `guarded` rows name were read, and did not run.
 - **CI runs no conformance case under ASAN.** The `asan` job runs the tests of `nvs-runtime`, `nvs-stdlib` and `nvs-codegen`, and Miri runs the unit tests of
@@ -382,7 +382,26 @@ Stages 1 to 5 are done, and stage 6 has begun. The register has 310 `unexamined`
 
 Stage 6, the `unsafe` code of the other crates. A hole needs its search for the same cause, its test, its fix, and an entry with a CVSS 4.0 vector.
 
-- [ ] `crates/nvs-stdlib/src/json.rs:1` and `crates/nvs-stdlib/src/reflect.rs:1`: a second `reader` subagent for each. What the first ones left open:
+- [ ] `crates/nvs-codegen/src/lib.rs:1243`: take this one first, because its design is settled and nothing of it is written:
+  - Make `call_on_new_instance`, `call_static`, `call_static_as` and `build_fixture` `unsafe`. The caller promises the type of each argument, one
+    reference with each argument of the two static calls, no `inout` parameter, and a called class that is the declaring one or a subclass.
+    `# Safety` of `construct_and_call` (`crates/nvs-runtime/src/dispatch.rs:1852`) and of `Fixtures::build` (`:1280`) has the words.
+  - The callers are `crates/nvs-cli/src/runner.rs:3592`, `:4161` and `:5248`, and the tests `calls.rs`, `objects.rs`, `refcount_calls.rs`,
+    `stack_limit.rs` and `strings.rs` of `crates/nvs-codegen/tests`. `runner.rs` has no `unsafe` yet, so it needs a row in the register
+    (`bun nv security-claims --write`).
+  - Move the two `unsafe impl` of `Unit` (`:927` and `:935`) to `Functions` (`:469`), so the compiler checks every other field.
+  - Make the trait `Placed` (`:831`) `unsafe`. Its one implementor is `Loaded` (`crates/nvs-cli/src/cache.rs:541`). It promises that each address is the
+    code of the function the label names, compiled from the same program, and that it keeps the code of each shared class mapped.
+  - Make the trait `ModuleCache` (`crates/nvs-ext/src/load.rs:280`) `unsafe`. Its implementors are `Modules` (`crates/nvs-cli/src/extensions.rs:1598`),
+    `builtin.rs`, `builtin_stored.rs`, `cache.rs` and `support/module_cache.rs` of `crates/nvs-ext/tests`.
+  - Reasons to write again: `:1177`, `:2314`, `:2342` and `:3358`. A placed unit's code comes from a verified cache entry, and not from this
+    compile. For `:3358`, `shared_still_placed` (`crates/nvs-cli/src/cache/per_file.rs`) checks after placement that the new unit keeps the code.
+  - Add the reason of `runner.rs` to `UNSAFE_CRATES` (`tools/nv/cmd/lints.ts:101`).
+  - `crates/nvs-codegen/src/pool.rs` has no suspect. `compile_threads_run_below_the_caller_where_the_scheduler_shares` runs its blocks, so its row can
+    be `guarded`. The row of the page claim (`at` is `crates/nvs-codegen/src/lib.rs`) has its page guards now: the two tests of
+    `crates/nvs-codegen/tests/code_pages.rs`, the new one, and `an_artifact_is_verified_whole_before_any_page_is_executable`.
+- [ ] `crates/nvs-stdlib/src/json.rs:1` and `crates/nvs-stdlib/src/reflect.rs:1`: a second `reader` subagent for each, started first in the session,
+  because each runs long. What the first ones left open:
   - Whether the lowering keeps a reference to each borrowed argument of a `Core` call that runs a program's code. `set` of `ClassInfo` reads the
     name after a `set` hook. `PLAIN_MEMBERS` is at `crates/nvs-stdlib/src/registry.rs:4546`.
   - Not read: `reflect.rs:1165-2099` and `json.rs:3460-3880` (`fill`).
@@ -394,16 +413,7 @@ Stage 6, the `unsafe` code of the other crates. A hole needs its search for the 
     give it a `&Value`. Each caller passes a live array. `options_of` (`crates/nvs-stdlib/src/cli.rs:1932`) returns values it does not retain, and
     whether `select` parks while it uses them was not checked.
   - `crates/nvs-stdlib/src/reflect.rs`: `:1068`, `:3193`, `:4108`, `:4181`, `:4286` and `:4398`. `:1035` and `:1087` are safe and take a raw pointer.
-- [ ] `crates/nvs-codegen/src/lib.rs:1243`: `call_on_new_instance`, `call_static`, `call_static_as` and `build_fixture` are safe functions and do not
-  compare the types of their arguments. Make them `unsafe`, or compare. Their callers are in `crates/nvs-cli/src/runner.rs`.
-  - Reasons to write again: `:927`, `:935`, `:1177`, `:2314`, `:2342` and `:3358` of the same file. A placed unit's code comes from a verified
-    cache entry, and not from this compile.
-  - `crates/nvs-ext/src/load.rs:409`: `ModuleCache` is a safe trait, and its bytes go into `Component::deserialize`. Make the trait `unsafe`.
-  - `crates/nvs-codegen/src/pool.rs` has no suspect. `compile_threads_run_below_the_caller_where_the_scheduler_shares` runs its blocks, so its row can
-    be `guarded`.
-- [ ] `crates/nvs-cli/src/cache/per_file.rs:1227` (`map_code`): no test shows that a placed page is never writable and executable. `crates/nvs-cli/src/cache.rs:2432`
-  names a test that does not exist, `a_warm_hit_maps_private_writable_relocates_then_makes_the_pages_executable`. Write it. A large `align` or
-  `addend` of an entry (`:1193` and `:1299`) seems to end in a panic and not in a cache miss. Read, not run.
+
 - The rows of the stage are those with `"table": "unsafe"` in `data/security-claims.json`: 71 files of `nvs-stdlib`, 11 of `nvs-host`, 9 of
   `nvs-cli`, 3 of `nvs-config`, 2 of `nvs-codegen`, and one each of `nvs-db` and `nvs-ext`.
 - Not checked for a value that a context leaves: the types behind `HeldReader` and `ExitDrain`.
@@ -413,6 +423,9 @@ Stage 6, the `unsafe` code of the other crates. A hole needs its search for the 
 - Not read in the runtime: the order in which `crates/nvs-cli/src/runner.rs` drops its contexts, and the callers of `decode`, `of_operand` and `restricted`.
 - Not compared by `emit_helper`'s check: `emit_extension_call`, the call of `nvs_object_new_refused`, the variadic calls, and the floors of
   `nvs_runtime::bodiless_floor`, whose slots the virtual call fills. The first and the third pass their count.
+
+The full gate of the placer's fix may be red in `a_placed_page_is_executable_and_never_writable` on Linux, macOS and aarch64, where it never ran. A
+code alignment that is zero, no power of two or above 4096 is a cache miss now, and no compile is known to write one.
 
 The full gate of the reserved folders may be red in these:
 
