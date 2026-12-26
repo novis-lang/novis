@@ -332,10 +332,13 @@ The session keeps the judgment, the tests and the register.
 ### State
 
 Stages 1 to 4 are done. In stage 5 the rows of `object.rs`, `revoke.rs`, `string.rs`, `value.rs` and `array.rs` are `guarded`. The build and
-clippy are green. The first two suspects of the last handoff were real. Both are fixed, and their two new cases are green.
+clippy are green. One suspect is open that a program may reach: the first item of `### Next`. It was read in the code and not run.
 
-- **`nvs_helper!` has two new forms** (`crates/nvs-runtime/src/abi.rs`). `unsafe fn name(ctx, args: [n]) { … }` has no safe `HELPER`, and nothing uses it yet.
-  `…, takes on OK { … }` also returns `OK` for a finished body of a cancelled request. The four `nvs_array_*` helpers that take the root use it.
+- **No safe call reaches a helper that releases an argument.** Each is `unsafe fn` in `nvs_helper!` and has no `HELPER`. A walk's member adds
+  `releases receiver`, and `run_releasing_helper` (`crates/nvs-runtime/src/abi.rs`) releases the receiver. The rule is `rule:errors/helper-abi`.
+  In a unit test, `crate::cursor::step` calls such a member. The new test and four of the rewritten ones are green.
+- Two readers read `alloc.rs`, `dispatch.rs`, `helpers.rs` and `throwable.rs`. They found no fault in `alloc.rs` beside one reason, and no
+  double release in the mismatch helpers and the refused `clone`. The items of `### Next` are what they reported.
 - **`create#…` is not reachable by name**, because every call by name on an object refuses a static row. Read, not run.
 - **A borrowed key that is the replaced value is safe.** The three nested walks release the old value last and read no key after it. Read, not run.
 - A second reader found no hole in `throwable.rs` and the `unsafe` blocks of `helpers.rs`. Not settled: whether a `class<T>` value may cross into an
@@ -347,20 +350,43 @@ clippy are green. The first two suspects of the last handoff were real. Both are
 
 ### Next
 
-Stage 5, the runtime's `unsafe` code. No confirmed hole is open.
+Stage 5, the runtime's `unsafe` code. The first two items share `helpers.rs`, `dispatch.rs` and `object.rs`.
 
-- [ ] `crates/nvs-stdlib/src/cursor.rs:210`: the safe `call` takes the `HELPER` of a helper that releases an argument, so a second call with the same value
-  frees it twice. No program reaches that. Write `unsafe fn` in place of `fn` in the `nvs_helper!` of each one: every `advance`, `current` and `iterate` of a
-  `Core` walk that calls `cursor::consume` (about 60, `rg 'cursor::consume|^ +consume\(args'`), the three `_mismatch` helpers (`crates/nvs-runtime/src/helpers.rs:3579`, `:3848`,
-  `:3940`), `nvs_clone_not_an_object` (`crates/nvs-runtime/src/object.rs:6375`) and the two floors of `dispatch.rs` (`:1064`, `:1078`). Their tests in `cursor.rs`,
-  `channel.rs`, `io.rs`, `request.rs`, `file_scan.rs` and `reference_steps.rs` then call through `call_unchecked`.
-  Then the rows of `alloc.rs`, `throwable.rs`, `helpers.rs` and `dispatch.rs` get their guards. The erased call's text for a native row
-  (`dispatch.rs`, `if row.native`) says that such a member borrows its receiver, which is false.
-  `Unit::call_on_new_instance` (`crates/nvs-codegen/src/lib.rs:1181`) is safe and takes any arguments. It is for stage 6.
+- [ ] `crates/nvs-runtime/src/helpers.rs:2770`: `converted_array` gives the **unconverted** array with `OK` where the memory limit refuses the copy.
+  `$mixed as array<string>` over `int` elements may then give an array whose elements are read as pointers before the next poll.
+  `map_values` (`crates/nvs-runtime/src/array.rs:3194`) returns `Ok(None)` before it converts or refuses one element.
+  - Write the failing test first: a context with a small limit, and a call of the helper with an array of `int` and the tag of `string`.
+  - The likely fix is an `Err` there, because `run_member` replaces the fault of a failed body with the memory breach. Check the `as ?array` form too.
+  - Then search each other caller of `budget::affords` that gives a value of a wrong **type** after a refusal. The doc comment of `affords`
+    (`crates/nvs-runtime/src/budget.rs:1962`) allows "wrong values", which is safe only where the type is right. It needs that limit.
+  - If the test confirms it, the fix needs a `security: true` entry with its CVSS 4.0 vector.
+- [ ] `crates/nvs-runtime/src/dispatch.rs:1944`: safe functions that need a promise of the caller.
+  - `call_hook` releases a `Value` it is given. Let it take `Option<OwnedValue>`. Its one caller is `crates/nvs-cli/src/runner.rs:5284`, and
+    `nvs_stdlib::test_outcome` makes the argument.
+  - `set_methods`, `set_hooks`, `set_render`, `set_compare` and `set_format` (`crates/nvs-runtime/src/object.rs:4122`) take any code address. Make them
+    `unsafe fn`. `set_methods` has about 55 callers and most are tests, so a script writes the blocks. The real callers are in
+    `crates/nvs-codegen/src/lib.rs`, `crates/nvs-stdlib/src/instance.rs` and `crates/nvs-stdlib/src/test.rs`.
+  - `InputValues::object` and `shape` (`:1557`, `:1541`) keep an instance, and nothing keeps its class alive. `Ctx::class_table` gives an owner to store.
+  - Seven safe functions of `helpers.rs` read a borrowed `Value` (`value_to_string`, `stringify`, `convert_to_string`, `stringify_or_null`,
+    `bytes_to_string`, `is_carrier_value`, `value_truthy`), and so do `call_method` and the other safe calls of `dispatch.rs`. Decide once for all of them.
+  - Reasons to complete: `dispatch.rs` at `construct_erased_from` (the class outlives the instance, and "unreachable" is false),
+    `Fixtures::build`, `construct_and_call`, `with_array_entries` (`body` does not write the array) and `call_static_bound`. `throwable.rs:1325`
+    (`nvs_raise`), `:633` and `:617` (`new_as`). `helpers.rs:450` (the early returns do not release). `alloc.rs:680` (`block` is from `Backing`).
+  - Not checked by the readers: the callers of `raise_with_slots`, whether each row has its `param_checks`, and `helpers.rs` 960-2250.
+  - Then the rows of `alloc.rs`, `throwable.rs`, `helpers.rs` and `dispatch.rs` get their guards.
+- For stage 6, in `crates/nvs-codegen/src/lib.rs`: `call_on_new_instance` (`:1181`), `call_static` (`:1243`), `call_static_as` (`:1267`) and
+  `build_fixture` (`:1328`) are safe, and they compare the number of arguments at most.
 - [ ] `crates/nvs-runtime/src/array.rs:4354`: the search for a value read as a type nobody compared did not read enum conformance, `Core\Test` doubles,
   router gates, `fromRow`, JSON decode and `parse`.
 - [ ] `crates/nvs-runtime/src/ctx/trace.rs:1157` and the other files: a second reader gets each path without the first one's reasons. Then the rows get their guards.
   Not settled: `nvs_copy_count` (`ctx/trace.rs:1157`), and on macOS more than 256 exits in one turn of `child_watch.rs:874`.
+
+The full gate of the helpers that release an argument may be red in these:
+
+- The case `tests/conformance/lang/a-call-through-a-mixed-receiver-is-dispatched-on-its-value.nvst`, or another one that reads the text of a refused
+  call of `advance` through `mixed`. That text changed, and no search of the examples was complete.
+- The other tests of `cursor.rs`, `channel.rs`, `io.rs`, `request.rs`, `file_scan.rs` and `reference_steps.rs`, whose calls changed. They compile and did not
+  run. The unsafe register and the numbers page, and `docs/ground-rules.md`, because `rule:errors/helper-abi` changed.
 
 The full gate of the exception's constructor and of the consuming helpers may be red in these:
 
