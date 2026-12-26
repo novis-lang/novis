@@ -2612,7 +2612,8 @@ impl nvs_server::Fires for Scheduled {
             // it. A returned `string` is rendered; anything else is reported as
             // having returned, because rendering an arbitrary value is
             // `Core\Debug`'s job and a scheduled run has no sink to hand it to.
-            let returned = done.value.as_text().unwrap_or("");
+            let returned = done.value.get();
+            let returned = returned.as_text().unwrap_or("");
             say(
                 LogSource::Schedule,
                 &fired_line(entry.name(), done.output.len(), returned),
@@ -4314,9 +4315,8 @@ mod tests {
                     nvs_server::Fires::isolate(&fires, &entry, fired, ctx)
                 })
                 .expect("the deployment grants `script.spawn` over the script");
-                let mut ran = isolate.run(ctx).expect("the args map crosses");
+                let ran = isolate.run(ctx).expect("the args map crosses");
                 assert!(ran.ok, "the run ended in {:?}", ran.error);
-                ran.discard_value();
                 done.set(done.get() + 1);
             });
         }

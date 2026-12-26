@@ -105,7 +105,7 @@ use crate::ctx::{Ctx, DeclaredHeader, TraceEvent};
 use crate::graph::GraphError;
 use crate::script::ResolveError;
 use crate::throwable::Thrown;
-use crate::value::Value;
+use crate::value::{OwnedValue, Value};
 
 /// One child of the group: what it runs, and the answer it hands back.
 ///
@@ -646,15 +646,14 @@ pub struct Completion {
     /// The child's returned value, copied into the caller's ownership root.
     /// `null` whenever `ok` is false.
     ///
-    /// **One reference, and collecting a `Completion` is taking it on.** The
-    /// copy is made while the child's context is still alive and is rooted in
-    /// the *caller's* ownership, so the arena teardown that follows reclaims
-    /// nothing of it: a collector either moves this value somewhere that owns
-    /// it — `Core\Script`'s `ScriptResult` is the one that does — or calls
-    /// [`crate::release`] on it. A collector with nobody to answer, `nvs
-    /// queue`'s worker being the one, is still a collector, and dropping the
-    /// field there leaks a graph per child that returned one.
-    pub value: Value,
+    /// **The completion owns it.** The copy is made while the child's context
+    /// is still alive and is rooted in the *caller's* ownership, so the arena
+    /// teardown that follows reclaims nothing of it. Dropping the completion
+    /// frees it, so a collector that reads no answer has nothing to do, and
+    /// neither has a handle that is dropped with its answer still inside. A
+    /// collector that wants the value moves it out: `Core\Script`'s
+    /// `ScriptResult` is the one that does.
+    pub value: OwnedValue,
     /// What the child wrote, in the chunks it was written in. Emptied by
     /// [`Output::Inherit`], which has already handed the bytes to the parent's
     /// own stream.
@@ -861,38 +860,6 @@ impl Completion {
                 .map_err(|_| std::io::Error::from(std::io::ErrorKind::OutOfMemory))
         });
         Some((body.named, bytes))
-    }
-
-    /// Discharges [`Completion::value`]'s obligation for a collector that has
-    /// nowhere to move it, leaving `null` in its place.
-    ///
-    /// This exists so that "nobody reads the answer" is spellable **safely**.
-    /// `nvs-cli` denies `unsafe_code` outright, and the collector that most
-    /// needs this — the queue worker, which runs a job for nobody — lives
-    /// there, so without a safe discharge the only two options open to it were
-    /// the crate's first `unsafe` block or the leak. Idempotent: the field is
-    /// `null` afterwards, and releasing a `null` is a no-op.
-    ///
-    /// **The field must still own its reference.** A collector that wants the
-    /// value moves it out with `std::mem::take`. One that copied it out and
-    /// kept the copy would free it a second time here, and so would one that
-    /// wrote a borrowed value into the field.
-    pub fn discard_value(&mut self) {
-        // `take`, not a `replace` with `Value::null()`: `Value`'s `Default` is
-        // that null, and clippy refuses the longer spelling of it.
-        let value = std::mem::take(&mut self.value);
-        #[expect(
-            unsafe_code,
-            reason = "the field carries exactly the one reference the copy out \
-                      of the child rooted here, and it is replaced with `null` \
-                      in the same breath so nothing can give it up twice"
-        )]
-        // SAFETY: `value` is the reference `finish` copied into this
-        // completion's ownership, and the `replace` above is what makes this
-        // the last read of it.
-        unsafe {
-            value.release();
-        }
     }
 }
 
@@ -1249,7 +1216,12 @@ mod tests {
             self.0.set(self.0.get() + 1);
             let prepared = entry.program(ctx).map_err(super::StartError::Entry)?;
             let value = (prepared.program)(ctx, args);
-            Ok(Box::new(Started(std::cell::Cell::new(Some(value)))))
+            #[expect(
+                unsafe_code,
+                reason = "a program transfers its answer's one reference to its caller"
+            )]
+            let value = unsafe { crate::value::OwnedValue::from_raw(value) };
+            Ok(Box::new(Started(value)))
         }
     }
 
@@ -1265,7 +1237,7 @@ mod tests {
         std::fs::write(&path, vec![7_u8; CEILING * 4]).expect("the scratch file is written");
         let completion = |path: &std::path::Path| super::Completion {
             ok: true,
-            value: crate::value::Value::null(),
+            value: crate::value::OwnedValue::null(),
             output: super::Written::default(),
             content_type: None,
             file_body: Some(Box::new(super::FileBody::new(path, path))),
@@ -1305,13 +1277,13 @@ mod tests {
 
     /// The `Recording` host's handle: the answer, held until it is joined.
     #[derive(Debug)]
-    struct Started(std::cell::Cell<Option<crate::value::Value>>);
+    struct Started(crate::value::OwnedValue);
 
     impl super::Running for Started {
         fn join(self: Box<Self>, _ctx: &mut Ctx) -> super::Completion {
             super::Completion {
                 ok: true,
-                value: self.0.take().unwrap_or_else(crate::value::Value::null),
+                value: self.0,
                 output: super::Written::default(),
                 content_type: None,
                 file_body: None,

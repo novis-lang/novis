@@ -1788,19 +1788,13 @@ fn joined_when_ended(writing: &RefCell<Option<Streamed<'_>>>, ctx: &mut Ctx) {
             supply.map(Supply::carried),
         );
     }
-    if let Some(mut done) = done {
-        // The spans first, because the discharge below is the end of this
-        // completion: a streamed request files its events like any other, and
-        // the head having gone out early is no reason for its trace to be the
-        // one that is never exported.
+    if let Some(done) = done {
+        // A streamed request files its events like any other, and the head
+        // having gone out early is no reason for its trace to be the one that
+        // is never exported.
         if let Some((request, trace, started)) = &streamed.recording {
             crate::trace::record(request, trace, *started, &done.trace);
         }
-        // Nowhere to move the child's returned value to, and nothing left to
-        // say with what it wrote: the answer is already on the wire. [`answer`]
-        // makes the same discharge for the same reason, this crate forbidding
-        // the `unsafe` that a release takes.
-        done.discard_value();
     }
     // The place goes back with `streamed`, and the connection waits for its
     // next request from here.
@@ -3460,13 +3454,7 @@ const ECHOED: &str = nvs_runtime::host::ECHOED_MEDIA_TYPE;
 /// arrive at by accident.
 const UNSPELLABLE: &str = "application/octet-stream";
 
-fn answer(mut done: Completion) -> Response<Answer> {
-    // There is nowhere to move the child's returned value to — a request
-    // answers with what it wrote, not with what it returned — and that field
-    // carries one reference this crate would otherwise leak. `discard_value`
-    // is the safe discharge, which is the whole reason it exists: this crate
-    // forbids `unsafe_code`.
-    done.discard_value();
+fn answer(done: Completion) -> Response<Answer> {
     if !done.ok {
         // Ahead of the status below, and deliberately: a request that failed
         // answers `500` whatever it had declared before it failed, because the
@@ -3582,14 +3570,11 @@ struct RequestHttp(Box<nvs_config::tree::Http>);
 /// download name is set on a file this member sent, and `Core\Response` gives
 /// `setHeader` the last word over a policy-owned header either way.
 fn sent(
-    mut done: Completion,
+    done: Completion,
     file: &Path,
     asked: &HeaderMap,
     source: &dyn statics::Source,
 ) -> Response<Answer> {
-    // [`answer`]'s first line, for its reason: this crate forbids `unsafe_code`
-    // and the returned value carries a reference it would otherwise leak.
-    done.discard_value();
     // There is no isolate in a file, so the policy answers with a response and
     // never with something to run. The other arm is [`Reply`]'s second variant
     // rather than a case this can reach.
@@ -4621,7 +4606,7 @@ pub(crate) mod tests {
     fn completed(output: &str, content_type: Option<&str>) -> Completion {
         Completion {
             ok: true,
-            value: Value::null(),
+            value: nvs_runtime::OwnedValue::null(),
             output: output.as_bytes().to_vec().into(),
             content_type: content_type.map(Into::into),
             file_body: None,
@@ -8278,7 +8263,7 @@ pub(crate) mod tests {
             self.joined.set(true);
             Completion {
                 ok: true,
-                value: Value::null(),
+                value: nvs_runtime::OwnedValue::null(),
                 output: nvs_runtime::host::Written::default(),
                 content_type: None,
                 file_body: None,

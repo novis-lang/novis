@@ -194,8 +194,7 @@ pub(crate) fn connect(ctx: &mut nvs_runtime::Ctx, upgrade: nvs_runtime::Upgrade,
         }
     };
     publish(feed, drain, &feeds, || running.finished());
-    let mut done = running.join(ctx);
-    done.discard_value();
+    let done = running.join(ctx);
     if let Some(failure) = done.error {
         eprintln!(
             "error: the event stream ended with {}: {}",

@@ -4219,10 +4219,7 @@ nvs_runtime::nvs_helper! {
                 after_response,
             } => (completion, after_response),
         };
-        // Nobody reads what the program's script frame returned — a response is
-        // its status and its bytes — so the reference is discharged rather than
-        // leaked (`Completion::discard_value`).
-        completion.discard_value();
+
         // The call returned after the request's after-response work, and a task
         // of it that failed fails the test (`rule:testing/in-process-request`).
         if let Some(message) = after_response {
@@ -8491,7 +8488,7 @@ mod tests {
                 };
                 Ok(nvs_runtime::host::Completion {
                     ok: true,
-                    value: Value::null(),
+                    value: nvs_runtime::OwnedValue::null(),
                     output: written.into_bytes().into(),
                     content_type: None,
                     file_body: None,
@@ -8636,7 +8633,7 @@ mod tests {
                 );
                 Ok(nvs_runtime::host::Completion {
                     ok: true,
-                    value: Value::null(),
+                    value: nvs_runtime::OwnedValue::null(),
                     output: written.into_bytes().into(),
                     content_type: None,
                     file_body: None,
@@ -8783,7 +8780,7 @@ mod tests {
             ) -> Result<nvs_runtime::inproc::Answered, String> {
                 Ok(nvs_runtime::host::Completion {
                     ok: !self.0,
-                    value: Value::null(),
+                    value: nvs_runtime::OwnedValue::null(),
                     output: b"half a page".to_vec().into(),
                     content_type: None,
                     file_body: None,
@@ -8877,7 +8874,7 @@ mod tests {
             ) -> Result<nvs_runtime::inproc::Answered, String> {
                 Ok(nvs_runtime::host::Completion {
                     ok: !self.failed,
-                    value: Value::null(),
+                    value: nvs_runtime::OwnedValue::null(),
                     output: b"a page".to_vec().into(),
                     content_type: None,
                     file_body: None,
@@ -8986,7 +8983,7 @@ mod tests {
             ) -> Result<nvs_runtime::inproc::Answered, String> {
                 Ok(nvs_runtime::host::Completion {
                     ok: true,
-                    value: Value::null(),
+                    value: nvs_runtime::OwnedValue::null(),
                     output: b"%PDF-1.7\n\xff\xfe".to_vec().into(),
                     content_type: Some("application/pdf".into()),
                     file_body: None,
@@ -9142,7 +9139,7 @@ mod tests {
         ) -> Result<nvs_runtime::inproc::Answered, String> {
             Ok(nvs_runtime::host::Completion {
                 ok: !self.fails,
-                value: Value::null(),
+                value: nvs_runtime::OwnedValue::null(),
                 output: self.body.to_vec().into(),
                 content_type: self.content_type.map(Into::into),
                 file_body: None,
@@ -9189,7 +9186,7 @@ mod tests {
         ) -> Result<nvs_runtime::inproc::Answered, String> {
             Ok(nvs_runtime::host::Completion {
                 ok: true,
-                value: Value::null(),
+                value: nvs_runtime::OwnedValue::null(),
                 output: Vec::<u8>::new().into(),
                 content_type: None,
                 file_body: Some(Box::new(nvs_runtime::host::FileBody::new(&self.0, &self.0))),

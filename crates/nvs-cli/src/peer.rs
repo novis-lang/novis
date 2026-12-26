@@ -177,8 +177,7 @@ pub(crate) fn connect(ctx: &mut nvs_runtime::Ctx, upgrade: nvs_runtime::Upgrade,
         .over_socket(Box::new(socket))
         .run(ctx)
     {
-        Ok(mut done) => {
-            done.discard_value();
+        Ok(done) => {
             if let Some(failure) = done.error {
                 eprintln!(
                     "error: the connection ended with {}: {}",

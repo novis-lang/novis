@@ -10784,6 +10784,25 @@ mod tests {
         );
     }
 
+    /// `Core\Html::later` keeps its callable on the context, and a slot that
+    /// never ran is released with it.
+    #[test]
+    fn a_generator_in_an_unrun_later_slot_runs_no_finally_on_the_parent() {
+        let (table, generator) = generator_table();
+        let mut parent = Ctx::new(crate::ctx::OutputSink::Sink);
+        let _running = crate::ctx::CurrentCtx::install(&mut parent);
+        let mut child = Ctx::new(crate::ctx::OutputSink::Sink);
+        let left = child.enter(|| {
+            #[expect(unsafe_code, reason = "the table outlives the object")]
+            let left = unsafe { NvsObj::new(table.desc(generator)) };
+            left.set_field(0, Value::int(SUSPENDED));
+            left
+        });
+        let _marker = child.register_later(Value::from_obj_ptr(left.into_raw()), b"", b"", None);
+        drop(child);
+        assert_eq!(FINALLY_RUNS.get(), 0, "no program code ran on the parent");
+    }
+
     #[test]
     fn collecting_a_suspended_generator_in_a_cycle_runs_no_finally_against_a_nulled_local() {
         let (mut table, generator) = generator_table();

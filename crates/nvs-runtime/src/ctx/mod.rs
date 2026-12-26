@@ -1972,6 +1972,14 @@ impl Drop for Ctx {
                 work.callable.release();
             }
         }
+        // `rule:core-classes/html-later`'s slots that never ran, for the same
+        // reason: a field drop comes after `current.restore()`, so a generator
+        // that only a slot's callable has would run its `finally` on the parent.
+        drop(self.later.take());
+        // An isolate this request started and never awaited: a handle whose
+        // child already ended owns the child's answer, so it goes before the
+        // sweep below like every other root.
+        drop(std::mem::take(&mut self.started_scripts));
         // The other end of the `[deferred] max_concurrent` count, for a tree that ended without draining
         // — and a no-op for one that drained, which gave its slot back there.
         self.release_deferred_slot();

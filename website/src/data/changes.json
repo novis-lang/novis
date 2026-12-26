@@ -5,6 +5,15 @@
       "security": true,
       "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:N/VI:N/VA:H/SC:N/SI:N/SA:N",
       "features": [
+        "lang:concurrency/isolates-spawn-script-and-await"
+      ],
+      "text": "The value that a file returns is now freed when no code reads it. Examples are a `spawn script` without `await`, and a client that disconnects early. Before, the server kept that memory until it stopped."
+    },
+    {
+      "kind": "fixed",
+      "security": true,
+      "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:N/VI:N/VA:H/SC:N/SI:N/SA:N",
+      "features": [
         "directive:debug.store"
       ],
       "text": "With `[debug] store = true`, the record of a request now counts the size of the new value for each copy. Before, it counted the size of the old value, which could be freed memory. That could stop the server."

@@ -60,7 +60,9 @@ use std::time::Duration;
 
 use nvs_runtime::graph::{GraphError, Receiving};
 use nvs_runtime::host::{Completion, Entry, Failure, Narrowing, Output, Running};
-use nvs_runtime::{Ctx, DeclaredHeader, OpenSpawn, OutputSink, PlacedIsolate, SpawnForm, Value};
+use nvs_runtime::{
+    Ctx, DeclaredHeader, OpenSpawn, OutputSink, OwnedValue, PlacedIsolate, SpawnForm, Value,
+};
 
 use crate::isolate::{cancelled_completion, close_spawn, hand_over, refused_completion, run_here};
 use crate::worker::{Answer, Destination, Posted};
@@ -287,9 +289,8 @@ fn cross(crossing: Crossing) -> Crossed {
 /// An answer that cannot cross is **the child's failure and not a refusal** —
 /// [`crate::isolate`]'s module doc § *A refused argument is the parent's fault*
 /// owns that split, and it holds identically across a thread.
-fn crossed(mut completion: Completion) -> Crossed {
-    let value = std::mem::take(&mut completion.value);
-    match nvs_runtime::graph::encode(value) {
+fn crossed(completion: Completion) -> Crossed {
+    match nvs_runtime::graph::encode(completion.value.into_raw()) {
         Ok(value) => Crossed {
             ok: completion.ok,
             value,
@@ -362,6 +363,12 @@ fn received(crossed: Crossed, receiving: &Receiving<'_>) -> Completion {
             Value::null()
         })
     };
+    #[expect(
+        unsafe_code,
+        reason = "`decode` answers the one reference to what it built, and nothing else \
+                  has it"
+    )]
+    let value = unsafe { OwnedValue::from_raw(value) };
     Completion {
         ok: crossed.ok,
         value,

@@ -2210,8 +2210,7 @@ impl nvs_runtime::inproc::Answering for UnderTest {
         let running = isolate
             .start(ctx)
             .map_err(|error| nvs_runtime::inproc::AnswerError::Refused(error.to_string()))?;
-        let mut completion = running.join(ctx);
-        completion.discard_value();
+        let completion = running.join(ctx);
         let (mut exit_code, mut stderr) = left.take();
         // A child that ended some other way, such as a frame that was never
         // compiled, still ends the run as a failure, with its message.

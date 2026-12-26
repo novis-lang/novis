@@ -206,7 +206,7 @@ fn a_path_entry_is_placed_on_another_core() {
         completion.error
     );
     assert_eq!(
-        completion.value.as_int(),
+        completion.value.get().as_int(),
         Some(42),
         "the argument or the answer did not survive the crossing",
     );
@@ -239,11 +239,11 @@ fn a_placed_path_child_answers_what_a_same_core_child_answers() {
     assert_eq!(placed.ok, here.ok, "one of the two forms failed");
     assert!(here.ok, "the same-core child failed: {:?}", here.error);
     assert_eq!(
-        placed.value.as_int(),
-        here.value.as_int(),
+        placed.value.get().as_int(),
+        here.value.get().as_int(),
         "a placed child answered something its same-core twin did not",
     );
-    assert_eq!(placed.value.as_int(), Some(42));
+    assert_eq!(placed.value.get().as_int(), Some(42));
 
     let ran = std::mem::take(&mut *ran_on());
     assert_eq!(ran.len(), 2, "two children, each run once");

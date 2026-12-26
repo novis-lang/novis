@@ -12094,6 +12094,12 @@
     {
       "claim": "Memory unsafety",
       "table": "unsafe",
+      "path": "crates/nvs-host/src/placed.rs",
+      "state": "unexamined"
+    },
+    {
+      "claim": "Memory unsafety",
+      "table": "unsafe",
       "path": "crates/nvs-host/src/scheduler.rs",
       "state": "unexamined"
     },
@@ -12330,12 +12336,6 @@
         "test:crates/nvs-runtime/src/helpers.rs::a_wrong_tag_is_a_fatal_naming_the_helper_rather_than_a_bad_read",
         "test:crates/nvs-runtime/src/helpers.rs::a_string_payload_comes_back_with_a_reference_of_its_own"
       ]
-    },
-    {
-      "claim": "Memory unsafety",
-      "table": "unsafe",
-      "path": "crates/nvs-runtime/src/host.rs",
-      "state": "unexamined"
     },
     {
       "claim": "Memory unsafety",

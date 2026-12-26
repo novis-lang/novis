@@ -1144,8 +1144,8 @@ impl Running for Started {
         }
         self.park_until_done(true);
         // The completion, if the child filed one before it was told, is dropped
-        // with `self.slot`: nobody is left to read an answer, and `rule:security/isolate-values-cross-by-copy`
-        // makes discarding the copy the whole of freeing it.
+        // with `self.slot`: nobody is left to read an answer, and
+        // [`Completion::value`] owns the copy, so the drop frees it.
     }
 }
 
@@ -1696,7 +1696,7 @@ fn finish(isolate_ctx: &mut Ctx, answer: Value, receiving: Option<&ErrorClass>) 
         release(answer);
         return Completion {
             ok: false,
-            value: Value::null(),
+            value: OwnedValue::null(),
             output,
             content_type,
             file_body,
@@ -1750,7 +1750,7 @@ fn finish(isolate_ctx: &mut Ctx, answer: Value, receiving: Option<&ErrorClass>) 
         release(answer);
         return Completion {
             ok: false,
-            value: Value::null(),
+            value: OwnedValue::null(),
             output,
             content_type,
             file_body,
@@ -1785,7 +1785,17 @@ fn finish(isolate_ctx: &mut Ctx, answer: Value, receiving: Option<&ErrorClass>) 
     match copy_graph_to(answer, &into) {
         Ok(value) => Completion {
             ok: true,
-            value,
+            value: {
+                #[expect(
+                    unsafe_code,
+                    reason = "the copy answers one reference, and nothing else has it"
+                )]
+                // SAFETY: `copy_graph_to` returns one reference to its caller,
+                // and this is the only handle made of it.
+                unsafe {
+                    OwnedValue::from_raw(value)
+                }
+            },
             output,
             content_type,
             file_body,
@@ -1803,7 +1813,7 @@ fn finish(isolate_ctx: &mut Ctx, answer: Value, receiving: Option<&ErrorClass>) 
         },
         Err(refused) => Completion {
             ok: false,
-            value: Value::null(),
+            value: OwnedValue::null(),
             output,
             content_type,
             file_body,
@@ -1874,7 +1884,7 @@ pub(crate) fn refused_at_spawn(
 pub(crate) fn refused_completion(message: &str) -> Completion {
     Completion {
         ok: false,
-        value: Value::null(),
+        value: OwnedValue::null(),
         output: nvs_runtime::host::Written::default(),
         content_type: None,
         file_body: None,
@@ -1929,7 +1939,7 @@ fn note_connection_ending(isolate_ctx: &mut Ctx, cancelled: bool) {
 pub(crate) fn cancelled_completion() -> Completion {
     Completion {
         ok: false,
-        value: Value::null(),
+        value: OwnedValue::null(),
         output: nvs_runtime::host::Written::default(),
         content_type: None,
         file_body: None,
@@ -2503,7 +2513,7 @@ mod tests {
         .expect("a null argument crosses");
 
         assert!(done.ok, "{:?}", done.error);
-        assert_eq!(done.value.as_int(), Some(2));
+        assert_eq!(done.value.get().as_int(), Some(2));
         assert!(
             seen.get().is_null(),
             "an isolate starts with no statics base at all, let alone the parent's"
@@ -2575,7 +2585,7 @@ mod tests {
     /// null-answering half is the control: the same run owning nothing frees
     /// nothing, so the bytes below are the answer's and not the fixture's.
     #[test]
-    fn a_completions_answer_is_held_here_until_it_is_discarded() {
+    fn a_completions_answer_is_held_here_until_it_is_dropped() {
         let freed_by_discarding = |answer: fn() -> Value| -> isize {
             let mut ctx = parent();
             let program: Program = Box::new(move |_: &mut Ctx, _args| answer());
@@ -2586,7 +2596,7 @@ mod tests {
             .expect("a null argument crosses");
             assert!(done.ok, "{:?}", done.error);
             let holding = nvs_runtime::budget::live_bytes();
-            done.discard_value();
+            done.value = OwnedValue::null();
             holding - nvs_runtime::budget::live_bytes()
         };
 
@@ -2598,12 +2608,12 @@ mod tests {
         assert!(
             array > 0,
             "the child is gone and its answer is alive in this frame, so the \
-             discard is what frees it — it freed {array} bytes"
+             drop is what frees it — it freed {array} bytes"
         );
         assert_eq!(
             freed_by_discarding(Value::null),
             0,
-            "and an answer owning nothing costs nothing to discard"
+            "and an answer owning nothing costs nothing to drop"
         );
     }
 
@@ -2788,21 +2798,21 @@ mod tests {
             "the argument's cycle closes on the child's own copy, in the child's arena",
         );
         assert_ne!(
-            done.value.obj_ptr(),
+            done.value.get().obj_ptr(),
             Some(ring_ptr),
             "and the answer is a copy: the parent's own object never crossed",
         );
         assert_eq!(
-            borrowed(done.value).field(1).obj_ptr(),
-            done.value.obj_ptr(),
+            borrowed(done.value.get()).field(1).obj_ptr(),
+            done.value.get().obj_ptr(),
             "the answer's cycle closes on the answer, rather than on an arena that is gone",
         );
 
         // Each ring holds itself, which is the leak a refcount cannot see. The
         // child's went with its arena; these two are cleared by hand, as
         // `nvs_runtime::graph`'s fixtures clear theirs.
-        borrowed(done.value).set_field(1, Value::null());
-        release(done.value);
+        borrowed(done.value.get()).set_field(1, Value::null());
+        drop(done.value);
         #[expect(unsafe_code, reason = "the ring is still held by its own field")]
         // SAFETY: the self-reference is the last one, so the object is live, and
         // this handle is never dropped — the owner taken from it below is.
@@ -2874,7 +2884,6 @@ mod tests {
         )
         .expect("the argument crossed");
         assert!(done.ok, "the parent's own class crosses: {:?}", done.error);
-        release(done.value);
     }
 
     /// The same rule in the other direction: an argument is checked against the
@@ -3474,7 +3483,7 @@ mod tests {
         assert!(after, "a child that had ended never answered finished");
         let done = answer.borrow_mut().take().expect("the task ran to the end");
         assert!(done.ok, "{:?}", done.error);
-        assert_eq!(done.value.as_int(), Some(7));
+        assert_eq!(done.value.get().as_int(), Some(7));
         assert_eq!(
             done.output, b"ran",
             "the join that follows a poll collects the same answer"
@@ -3734,6 +3743,43 @@ mod tests {
              traffic rather than what is in flight",
             readings.iter().copied().max().unwrap_or(before) - before
         );
+    }
+
+    /// An answer nobody reads is freed with whatever held it: a completion that
+    /// is dropped, a handle that is dropped, and a handle its request filed and
+    /// never awaited. The last one is a leak per request otherwise.
+    #[test]
+    fn an_answer_nobody_reads_gives_its_bytes_back() {
+        type End = fn(&mut Ctx);
+        fn answering() -> Isolate {
+            let program: Program =
+                Box::new(|_child: &mut Ctx, _args| Value::text(&"an answer ".repeat(1_000)));
+            Isolate::new(program, Value::null(), Output::Capture)
+        }
+        let ends: [(&str, End); 3] = [
+            ("a dropped completion", |ctx| {
+                let done = run(answering(), ctx).expect("a null argument crosses");
+                assert!(done.ok, "{:?}", done.error);
+            }),
+            ("a dropped handle", |ctx| {
+                drop(answering().start(ctx).expect("a null argument crosses"));
+            }),
+            ("a handle its request never awaited", |_ctx| {
+                let mut request = parent();
+                let running = answering()
+                    .start(&mut request)
+                    .expect("a null argument crosses");
+                request.hold_started_script(running);
+            }),
+        ];
+        let mut ctx = parent();
+        for (named, end) in ends {
+            // The first run pays the costs that nothing frees.
+            end(&mut ctx);
+            let before = nvs_runtime::budget::live_bytes();
+            end(&mut ctx);
+            assert_eq!(nvs_runtime::budget::live_bytes(), before, "{named} leaked");
+        }
     }
 
     /// One event for the spawn, filed where the child starts and closed at the

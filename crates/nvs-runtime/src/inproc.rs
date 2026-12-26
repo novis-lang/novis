@@ -433,7 +433,7 @@ mod tests {
         ) -> Result<Answered, String> {
             Ok(Answered::from(Completion {
                 ok: true,
-                value: crate::Value::null(),
+                value: crate::OwnedValue::null(),
                 output: inbound.path().as_bytes().to_vec().into(),
                 content_type: None,
                 file_body: None,

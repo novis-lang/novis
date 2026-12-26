@@ -135,7 +135,7 @@ pub(crate) fn spawn_to_result(parent: &mut Ctx) -> Value {
     let completion = Isolate::new(program, Value::null(), Output::Capture)
         .run(parent)
         .expect("a null argument crosses");
-    completion.value
+    completion.value.into_raw()
 }
 
 /// How many children one fan-out places at once.

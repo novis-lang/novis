@@ -587,9 +587,8 @@ pub trait Fires {
     /// A top-level `return` is [`Completion::value`], an uncaught throw is its `error`, and what the
     /// script echoed is its captured output (`rule:tooling/echo-always-has-a-sink`'s table).
     ///
-    /// **Read only.** That `value` carries one reference the collector must give up, and the
-    /// collector is the ticker: [`Completion::discard_value`] is called on the way out of this,
-    /// once, for every fire. An implementation that wants the value in its line renders it here.
+    /// **Read only.** The ticker owns the completion and frees that `value` with it, once this
+    /// returns. An implementation that wants the value in its line renders it here.
     fn ran(&self, entry: &Armed, done: &Completion);
 
     /// The ticker's own notes — an entry that retired, and a fire `overlap = "skip"` dropped because the
@@ -1443,7 +1442,7 @@ where
             .map(|trace| (trace, nvs_runtime::trace_clock()));
         let started = std::time::SystemTime::now();
         match isolate.narrowed_by(entry.narrowing.clone()).run(ctx) {
-            Ok(mut done) => {
+            Ok(done) => {
                 if !done.ok {
                     failed();
                 }
@@ -1464,14 +1463,6 @@ where
                 if let Some((trace, started)) = &recording {
                     crate::trace::record(entry.name(), trace, *started, &done.trace);
                 }
-                // Nothing is waiting for a scheduled run, so this frame is where the answer
-                // stops — and `Completion::value` is a reference copied into *this* ownership
-                // rather than a borrow of the arena that has already gone. Dropping it without
-                // releasing it leaks the returned graph once per fire, which grows with runs served
-                // rather than with runs in flight: `rule:programs/memory-priority` calls that a
-                // leak and not a footprint. The queue worker discharges the identical obligation for the
-                // identical reason.
-                done.discard_value();
             }
             // The argument had no meaning across the boundary, which is a fault in the caller's
             // `isolate` rather than anything the script did. Nothing ran, so there is no completion

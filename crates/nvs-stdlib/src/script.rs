@@ -1361,20 +1361,17 @@ fn result_of(ctx: &nvs_runtime::Ctx, completion: Completion) -> Result<Value, Fa
         Err(fault) => {
             #[expect(
                 unsafe_code,
-                reason = "`error` and `value` are references this frame owns, \
-                          and the shape that would have taken them is not built"
+                reason = "`error` is a reference this frame owns, and the shape \
+                          that would have taken it is not built"
             )]
-            // SAFETY: as above, and nothing reads either after this.
-            let (error, value) =
-                unsafe { (OwnedValue::from_raw(error), OwnedValue::from_raw(value)) };
-            drop(error);
-            drop(value);
+            // SAFETY: as above, and nothing reads it after this.
+            drop(unsafe { OwnedValue::from_raw(error) });
             return Err(fault);
         }
     };
     Ok(crate::instance::shape(
         RESULT_SHAPE,
-        [error, Value::bool(ok), output, value],
+        [error, Value::bool(ok), output, value.into_raw()],
     ))
 }
 
