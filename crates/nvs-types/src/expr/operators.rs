@@ -2205,7 +2205,10 @@ fn reject_unavailable_nullable_conversion(from: TypeId, to: TypeId, span: Span, 
         && from != to
         && from != inner
         && !super::type_test::always_holds(from, inner, env);
-    if shape_can_fail || !nullable_conversion_is_total(from, to, inner, env) {
+    // A signature the operand does not have is no conversion at all
+    // ([`reject_untestable_object_target`]), so it is not one that cannot fail.
+    let unproven_signature = from != to && unproven_callable(from, inner, env);
+    if shape_can_fail || unproven_signature || !nullable_conversion_is_total(from, to, inner, env) {
         reject_unconvertible(from, inner, span, env);
         return;
     }
@@ -2475,10 +2478,34 @@ fn reject_unrelated_class_conversion(from: TypeId, to: TypeId, span: Span, env: 
 /// at all. Everything else — `mixed`, a `?T`, a scalar, an `array<T>` — would
 /// have to take a tag on trust, and `nvs_ir` has no instruction that could
 /// check it.
+///
+/// A target with a written signature is accepted only where an assignment
+/// accepts the operand ([`unproven_callable`]). The conversion checks nothing,
+/// so `callable(): int` read as `callable(): string` would use a number as a
+/// pointer.
 fn reject_untestable_object_target(from: TypeId, to: TypeId, span: Span, env: &mut Env<'_>) {
-    if super::type_test::accept_shape_conversion(from, to, span, env)
-        || conversion_kind(from, env.interner) == ConvKind::Object
-    {
+    if super::type_test::accept_shape_conversion(from, to, span, env) {
+        return;
+    }
+    let unproven = unproven_callable(from, to, env);
+    if !unproven && conversion_kind(from, env.interner) == ConvKind::Object {
+        return;
+    }
+    if unproven {
+        let described_from = env.interner.describe(from);
+        let described_to = env.interner.describe(to);
+        env.diags.report(
+            Diagnostic::error(
+                code::E_UNTESTABLE_CONVERSION_TARGET,
+                format!("`{described_from}` cannot be converted to `{described_to}`"),
+            )
+            .with_primary(span, "converted here")
+            .with_help(
+                "`as` does not check the parameters or the result of a `callable`. Test the \
+                 value with `is` and the full type, such as `$f is callable(): string`, and use \
+                 it inside that branch",
+            ),
+        );
         return;
     }
     let described_from = env.interner.describe(from);
@@ -2496,6 +2523,26 @@ fn reject_untestable_object_target(from: TypeId, to: TypeId, span: Span, env: &m
              `class<T>` field here.",
         ),
     );
+}
+
+/// Whether `to` promises something about a `callable` that the type `from`
+/// does not prove: `to` has a written signature, or `from` has one and `to` is
+/// a bare `callable`. An assignment decides both. So a bare `callable` is still
+/// the free widening of a signature, unless the signature's result contains a
+/// `secret` (`rule:types/callable-signature`).
+fn unproven_callable(from: TypeId, to: TypeId, env: &mut Env<'_>) -> bool {
+    let names = |ty: TypeId, signed: bool, env: &Env<'_>| {
+        env.interner
+            .union_members(&ty)
+            .iter()
+            .any(|&member| match env.interner.get(member) {
+                Ty::CallableSig { .. } => signed,
+                Ty::Callable => !signed,
+                _ => false,
+            })
+    };
+    let asked = names(to, true, env) || (names(from, true, env) && names(to, false, env));
+    asked && !is_assignable(from, to, env.interner, env.graph, env.signatures)
 }
 
 /// How many levels of `array<…>` nesting an `array<U>` target may name.

@@ -472,12 +472,22 @@ fn check_key_marks(
 }
 
 /// The values a [`ParamText::Keys`] argument turns into keys: an array's
-/// elements, or what a callable returns. `None` for a type that names
-/// neither, such as a bare `callable`, whose result is not known here.
-fn key_values(ty: TypeId, interner: &TypeInterner) -> Option<TypeId> {
+/// elements, or what a callable returns. A call through a bare `callable`
+/// gives `mixed`, and text out of `mixed` is `tainted`, so its keys are too. A
+/// union gives the values of each member. `None` for a type that names no value.
+fn key_values(ty: TypeId, interner: &mut TypeInterner) -> Option<TypeId> {
     match interner.get(ty) {
         Ty::Array(elem, _) => Some(*elem),
         Ty::CallableSig { ret, .. } => Some(*ret),
+        Ty::Callable => Some(interner.tainted_string()),
+        Ty::Union(members) => {
+            let members = members.clone();
+            let values: Vec<TypeId> = members
+                .iter()
+                .filter_map(|&member| key_values(member, interner))
+                .collect();
+            (!values.is_empty()).then(|| interner.make_union(values))
+        }
         _ => None,
     }
 }
@@ -941,7 +951,9 @@ impl Admitted {
         self.tainted
             || self.secret
             || (self.core
-                && (!walk_params(want, env).is_empty() || declares_mixed(want, env.interner)))
+                && (!walk_params(want, env).is_empty()
+                    || declares_mixed(want, env.interner)
+                    || matches!(env.interner.get(want), Ty::Callable)))
     }
 }
 
@@ -1021,6 +1033,9 @@ fn check_arg_admitting_quals(
     if admitted.secret {
         compared = unsecret(compared, env.interner);
     }
+    if admitted.core {
+        compared = named_callable(compared, expected, env.interner);
+    }
     if is_assignable(compared, expected, env.interner, env.graph, env.signatures) {
         note_float_widening(value, compared, expected, env);
         return actual;
@@ -1047,6 +1062,23 @@ fn check_arg_admitting_quals(
         report_mismatch(value.span, expected, actual, env);
     }
     actual
+}
+
+/// The type to compare a callable with at a positional `callable` parameter of
+/// a `Core` member. Those parameters name a method, as `Core\Router::url` and
+/// `Core\Attributes::get` do, and the member never calls it. So a method with a
+/// `secret` result is a bare `callable` there. The options of a `Core` member
+/// are called, and [`super::quals::bare_callable_option`] decides those.
+/// `crates/nvs-stdlib/tests/security_claims.rs` lists the members, so a new one
+/// is read before it ships.
+fn named_callable(actual: TypeId, expected: TypeId, interner: &mut TypeInterner) -> TypeId {
+    if matches!(interner.get(expected), Ty::Callable)
+        && matches!(interner.get(actual), Ty::CallableSig { .. })
+    {
+        interner.callable()
+    } else {
+        actual
+    }
 }
 
 /// Whether an array literal written as an argument has an entry whose type
@@ -1332,7 +1364,12 @@ pub(crate) fn check_options_arg(
             // [`Env::secret_options`].
             _ => {
                 let declared = declared.map(|ty| mixed_admitting_secret(ty, env.interner));
-                check_arg(&field.value, declared, live, scope, ctx, env)
+                match declared {
+                    Some(want) if matches!(env.interner.get(want), Ty::Callable) => {
+                        check_callable_option(&field.value, name, want, live, scope, ctx, env)
+                    }
+                    _ => check_arg(&field.value, declared, live, scope, ctx, env),
+                }
             }
         };
         if crate::expr::quals::contains_secret(ty, env.interner) {
@@ -1385,6 +1422,31 @@ pub(crate) fn check_options_arg(
     let arm = select_arm(shape, &written, env);
     report_against_arm(value, shape, arm, &written, env);
     options_ty
+}
+
+/// [`check_arg`] for an option declared `callable`. A function whose result
+/// contains a `secret` is taken only where the member does not show the result
+/// ([`super::quals::bare_callable_option`]). The type that comes back is the
+/// function's own, so a check after the call still sees the `secret`.
+fn check_callable_option(
+    value: &Expr,
+    name: &str,
+    want: TypeId,
+    live: &mut Live,
+    scope: &LocalScope,
+    ctx: &Ctx<'_>,
+    env: &mut Env<'_>,
+) -> TypeId {
+    let refused_before = env.refused_exprs;
+    let actual = infer(value, Some(want), live, scope, ctx, env);
+    if env.refused_exprs != refused_before {
+        return actual;
+    }
+    let compared = super::quals::bare_callable_option(actual, name, env.interner);
+    if !is_assignable(compared, want, env.interner, env.graph, env.signatures) {
+        report_mismatch(value.span, want, actual, env);
+    }
+    actual
 }
 
 /// [`check_arg`] for a shape key `rule:core-api/shape-flattens-at-the-abi` classifies [`Qual::Sink`] —
@@ -2578,6 +2640,9 @@ pub(crate) fn check_generic_args(
             }
             if admits_secret_argument(sig.qual_at(param)) {
                 compared = unsecret(compared, env.interner);
+            }
+            if !sig.param_quals.is_empty() {
+                compared = named_callable(compared, declared, env.interner);
             }
         }
         if matches!(env.interner.get(declared), Ty::ShapeOfCallables(_))

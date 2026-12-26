@@ -176,3 +176,24 @@ fn every_path_of_the_registry_has_a_row_in_the_register_of_security_claims() {
         gone.join("\n"),
     );
 }
+
+/// The checker lets a function with a `secret` result into a positional `callable` parameter of a
+/// `Core` member (`named_callable` in `nvs_types`), because each such member reads which method it
+/// names and never calls it. Read a new member before its class is added here.
+#[test]
+fn a_positional_callable_names_a_method_and_is_never_called() {
+    let mut classes = BTreeSet::new();
+    for class in CLASSES {
+        for method in class.methods.iter().chain(class.instance) {
+            if method
+                .params
+                .iter()
+                .any(|ty| matches!(ty, CoreTy::Callable))
+            {
+                classes.insert(class.name);
+            }
+        }
+    }
+    let known = [r"Core\Attributes", r"Core\Router", r"Core\Router\Match"];
+    assert_eq!(classes, BTreeSet::from(known));
+}

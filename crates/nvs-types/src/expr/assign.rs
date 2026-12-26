@@ -419,8 +419,11 @@ fn assignable(
     // (`rule:security/secret-qualifier`). A class keeps its own declaration.
     if matches!(interner.get(to), Ty::Object) {
         match interner.get(from) {
-            Ty::Class(..) => return true,
-            Ty::Shape(_) => return !super::quals::contains_secret(from, interner),
+            // A collection's type arguments are what it contains, and an
+            // `object` has none.
+            Ty::Class(..) | Ty::Shape(_) => {
+                return !super::quals::contains_secret(from, interner);
+            }
             _ => {}
         }
     }
@@ -545,10 +548,14 @@ fn assignable(
     // refused by falling through: a value whose signature is unknown cannot
     // fill a position that promises one, and that refusal is the whole of what
     // writing the annotation buys.
+    //
+    // The one exception is a result that contains a `secret`. A call through a
+    // bare `callable` gives `mixed`, which does not keep the mark
+    // (`rule:security/secret-qualifier`).
     if matches!(interner.get(to), Ty::Callable)
         && matches!(interner.get(from), Ty::CallableSig { .. })
     {
-        return true;
+        return !super::quals::contains_secret(from, interner);
     }
     // `rule:concurrency/all-answers-a-typed-shape`'s one parameter, and the
     // whole of what it accepts: a shape, every field of which is a `callable`.
@@ -823,6 +830,39 @@ fn secret_into_mixed_help(
     )
 }
 
+/// The help for a callable with a `secret` result where a bare `callable` is
+/// expected, and for a collection of `secret` values where an `object` is
+/// (`rule:security/secret-qualifier`): the type that keeps the mark is the
+/// value's own. `None` for every other mismatch.
+fn secret_loses_type_help(expected: TypeId, actual: TypeId, env: &Env<'_>) -> Option<String> {
+    if super::quals::contains_secret(expected, env.interner) {
+        return None;
+    }
+    let wants = |want: fn(&Ty) -> bool| {
+        env.interner
+            .union_members(&expected)
+            .iter()
+            .any(|&member| want(env.interner.get(member)))
+    };
+    let lost = env
+        .interner
+        .union_members(&actual)
+        .iter()
+        .copied()
+        .find(|&member| {
+            super::quals::contains_secret(member, env.interner)
+                && match env.interner.get(member) {
+                    Ty::CallableSig { .. } => wants(|ty| matches!(ty, Ty::Callable)),
+                    Ty::Class(..) => wants(|ty| matches!(ty, Ty::Object)),
+                    _ => false,
+                }
+        })?;
+    let lost = env.interner.describe(lost);
+    Some(format!(
+        "the value would stop being `secret` there. Write the full type, `{lost}`"
+    ))
+}
+
 /// The help for a `string` where one `class<T>` is expected: the conversion
 /// that makes a class reference from a name (`rule:types/class-reference`).
 /// A written `::class` is placed there without `as`
@@ -924,6 +964,9 @@ pub(crate) fn mismatch(
         env,
     )?
     .with_primary(span, format!("this is `{actual_desc}`"));
+    if let Some(help) = secret_loses_type_help(expected, actual, env) {
+        return Some(diag.with_help(help));
+    }
     if let Some(help) = secret_into_mixed_help(
         expected,
         actual,

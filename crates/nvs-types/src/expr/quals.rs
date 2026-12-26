@@ -1545,11 +1545,12 @@ pub(crate) fn reject_secret_conversion_loss(
     env: &mut Env<'_>,
 ) {
     debug_assert_eq!(position, ErasingPosition::Conversion);
-    if !carries_secret(from, env.interner) {
-        return;
-    }
-    let kept = secret_result(to, env.interner);
-    if carries_secret(kept, env.interner) {
+    let kept = match carries_secret(from, env.interner) {
+        true => secret_result(to, env.interner),
+        false => to,
+    };
+    if !carries_secret(from, env.interner) || carries_secret(kept, env.interner) {
+        report_secret_contents_lost(from, kept, span, position, env);
         return;
     }
     let described_from = env.interner.describe(from);
@@ -1566,6 +1567,66 @@ pub(crate) fn reject_secret_conversion_loss(
              reason says why the value may be used as plain data."
         )),
     );
+}
+
+/// `rule:security/secret-propagation`, one level in: a value with a `secret`
+/// inside it is not read at a type that does not say so
+/// ([`secret_contents_lost`]). `$row as object` over `{key: secret string}`,
+/// and `$m is callable` over a `secret mixed`, would give the secret back as
+/// `mixed`. Reports [`code::E_SECRET_CONVERSION_LOSES_SECRET`] and answers
+/// whether it did.
+pub(crate) fn report_secret_contents_lost(
+    from: TypeId,
+    to: TypeId,
+    span: Span,
+    position: ErasingPosition,
+    env: &mut Env<'_>,
+) -> bool {
+    let Some(lost) = secret_contents_lost(from, to, position, env) else {
+        return false;
+    };
+    let from = env.interner.describe(from);
+    let lost = env.interner.describe(lost);
+    let (message, label, help) = match position {
+        ErasingPosition::TypeTest => (
+            format!("a `{from}` value cannot be tested for `{lost}`"),
+            "tested here",
+            "Test for a class of your program, or for the full type of a function, such as \
+             `callable(): secret string`",
+        ),
+        _ => (
+            format!("`{from}` cannot be converted to `{lost}`"),
+            "converted here",
+            "Keep the value at its own type, or read the secret part and reveal it with \
+             `Core\\Secret::reveal($value, \"reason\")`",
+        ),
+    };
+    env.diags.report(
+        Diagnostic::error(code::E_SECRET_CONVERSION_LOSES_SECRET, message)
+            .with_primary(span, label)
+            .with_help(format!(
+                "a secret inside the value would become plain data, because `{lost}` does not \
+                 say that it is `secret`. {help}"
+            )),
+    );
+    true
+}
+
+/// The `Core` options declared `callable` that take a function with a `secret`
+/// result. The member compares the result or tests it, and never prints it or
+/// gives it back. `Core\Cli::select`'s `labels` prints it, so it is not here,
+/// and a new option fails closed.
+const TAKES_SECRET_RESULT: &[&str] = &["by", "comparator", "validate"];
+
+/// `ty` with a callable whose result contains a `secret` read as a bare
+/// `callable`, when the `Core` option `name` takes one
+/// ([`TAKES_SECRET_RESULT`]). Every other type is returned unchanged.
+pub(crate) fn bare_callable_option(ty: TypeId, name: &str, interner: &mut TypeInterner) -> TypeId {
+    if TAKES_SECRET_RESULT.contains(&name) && matches!(interner.get(ty), Ty::CallableSig { .. }) {
+        interner.callable()
+    } else {
+        ty
+    }
 }
 
 /// `rule:security/secret-sinks-refuse`: a `secret`-qualified value converted `as Core\Html\Markup`
@@ -1814,8 +1875,67 @@ pub(crate) fn contains_secret(ty: TypeId, interner: &TypeInterner) -> bool {
         // A collection's type arguments are what it holds, and its contents
         // have no mark at run time.
         Ty::Class(_, args) => args.iter().any(|&arg| contains_secret(arg, interner)),
+        // Whoever has the callable can call it and has the result.
+        Ty::CallableSig { ret, .. } => contains_secret(*ret, interner),
         _ => false,
     }
+}
+
+/// The first member of `to` that would take a `secret` out of a value of
+/// `from` without its mark: a type with contents that says nothing about them,
+/// or that names other contents. An `object`, a bare `callable`, a `mixed`, a
+/// shape, an array and a class with type arguments are such types.
+///
+/// Each pair of members is asked alone. A member of `from` that has no `secret`
+/// cannot lose one, a pair with no value in common never meets, and a pair that
+/// an assignment accepts keeps the mark. A class with no type argument has its
+/// own declaration, so it keeps what it says.
+///
+/// `$x is callable(): string` compares the whole written signature at run time,
+/// the marks included, so a type test on one loses nothing.
+pub(crate) fn secret_contents_lost(
+    from: TypeId,
+    to: TypeId,
+    position: ErasingPosition,
+    env: &mut Env<'_>,
+) -> Option<TypeId> {
+    if !contains_secret(from, env.interner) {
+        return None;
+    }
+    let sources = env.interner.union_members(&from).to_vec();
+    let targets = env.interner.union_members(&to).to_vec();
+    for target in targets {
+        let forgets = match env.interner.get(target) {
+            Ty::Mixed | Ty::Object | Ty::Callable | Ty::Iterable | Ty::Shape(_) | Ty::Array(..) => {
+                true
+            }
+            Ty::CallableSig { .. } => position != ErasingPosition::TypeTest,
+            Ty::Class(_, args) => !args.is_empty(),
+            _ => false,
+        };
+        if !forgets || contains_secret(target, env.interner) {
+            continue;
+        }
+        for &source in &sources {
+            // A `callable` is no value of a declared `object`, and `as object`
+            // still converts one.
+            let converts = matches!(env.interner.get(source), Ty::CallableSig { .. })
+                && matches!(env.interner.get(target), Ty::Object);
+            if contains_secret(source, env.interner)
+                && (converts || !super::operators::types_are_disjoint(source, target, env))
+                && !super::assign::is_assignable(
+                    source,
+                    target,
+                    env.interner,
+                    env.graph,
+                    env.signatures,
+                )
+            {
+                return Some(target);
+            }
+        }
+    }
+    None
 }
 
 /// Whether `ty` carries `tainted` or `secret` anywhere in a value of it: the

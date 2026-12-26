@@ -785,6 +785,39 @@
       "kind": "fixed",
       "security": true,
       "breaking": true,
+      "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:H/VI:H/VA:H/SC:N/SI:N/SA:N",
+      "features": [
+        "lang:types/qualifiers-tainted-and-secret"
+      ],
+      "text": "`as` no longer changes the result type of a `callable`. Before, `$f as callable(): string` compiled for a function that returns an `int`, and the call read memory at a wrong address.",
+      "instead": "Test the value with `$f is callable(): string` and call it inside that block."
+    },
+    {
+      "kind": "fixed",
+      "security": true,
+      "breaking": true,
+      "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:H/VI:N/VA:N/SC:N/SI:N/SA:N",
+      "features": [
+        "lang:types/qualifiers-tainted-and-secret"
+      ],
+      "text": "A function that returns a `secret` value can no longer be used as a plain `callable`, `object` or `mixed`. The same is true for an object with a secret part. Before, a call or a read through that type gave the secret as plain text.",
+      "instead": "Write the full type, such as `callable(): secret string`."
+    },
+    {
+      "kind": "fixed",
+      "security": true,
+      "breaking": true,
+      "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:H/VI:H/VA:N/SC:N/SI:N/SA:N",
+      "features": [
+        "Core\\Arr::groupCounts"
+      ],
+      "text": "The option `by` of `Core\\Arr::groupCounts` no longer takes a `callable` with no result type. Before, a visitor's text could become a plain `string` key.",
+      "instead": "Write the function in the call, or declare the variable as `callable(string): string`."
+    },
+    {
+      "kind": "fixed",
+      "security": true,
+      "breaking": true,
       "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:H/VI:H/VA:N/SC:N/SI:N/SA:N",
       "features": [
         "Core\\Json::encode",

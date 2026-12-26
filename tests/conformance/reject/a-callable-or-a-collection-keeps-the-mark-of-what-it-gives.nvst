@@ -1,0 +1,86 @@
+--TEST--
+a function with a `secret` result, a collection of `secret` values and a `secret mixed` value are not read at a type that has no mark, and `as` does not change the result type of a `callable` — `rule:security/secret-propagation`, `rule:types/callable-signature`
+--FILE--
+<?nvs
+final class Tag {}
+final class Vault {
+    public static function key(): secret string { return "k" as secret string; }
+    public static function visitor(): tainted string { return Core\Env::get("PATH") ?? "none"; }
+    public static function one(): int { return 1; }
+}
+
+// Each of these compiles: the type says `secret`, or the method does not show the result.
+callable(): secret string $full = Vault::key;
+var $sorted = Core\Arr::sort([2, 1], {by: fn(int $x) => Vault::key()});
+var $done = Core\Task::all({a: Vault::key});
+callable $number = Vault::one;
+
+// `as` cannot check the result of a `callable`.
+var $a = $number as callable(): string;
+var $b = $number as ?(callable(): string);
+var $c = Vault::one as callable(): string;
+
+// A bare `callable`, an `object` and a `mixed` do not say that the value is `secret`.
+callable $d = Vault::key;
+mixed $e = Vault::key;
+object $f = new Core\ObjectMap<Tag, secret string>();
+var $g = Core\Cli::select("Which?", [1, 2], {labels: fn(int $x) => Vault::key()});
+var $h = Vault::key as int|callable;
+var $i = {key: Vault::key()} as object;
+var $j = {key: Vault::key()} as mixed;
+
+secret mixed $any = Vault::key;
+if ($any is callable) { echo "callable"; }
+if ($any is object) { echo "object"; }
+if ($any is Core\ObjectMap<Tag, string>) { echo "map"; }
+
+// The keys come from a function whose result is not known.
+callable $by = fn(string $x) => Vault::visitor();
+var $k = Core\Arr::groupCounts(["a"], {by: $by});
+--EXPECT--
+
+--EXPECTF-ERROR--
+error[E0711]: `callable` cannot be converted to `callable(): string`
+   --> case.nvs:16:%d
+%A
+error[E0711]: `callable` cannot be converted to `callable(): string`
+   --> case.nvs:17:%d
+%A
+error[E0711]: `callable(): int` cannot be converted to `callable(): string`
+   --> case.nvs:18:%d
+%A
+error[E0401]: expected `callable`, found `callable(): secret string`
+   --> case.nvs:21:%d
+%A
+error[E0401]: expected `mixed`, found `callable(): secret string`
+   --> case.nvs:22:%d
+%A
+error[E0401]: expected `object`, found `Core\ObjectMap<Tag, secret string>`
+   --> case.nvs:23:%d
+%A
+error[E0401]: expected `callable`, found `callable(int): secret string`
+   --> case.nvs:24:%d
+%A
+error[E0894]: `callable(): secret string` cannot be converted to `callable`
+   --> case.nvs:25:%d
+%A
+error[E0894]: `{ key: secret string }` cannot be converted to `object`
+   --> case.nvs:26:%d
+%A
+error[E0894]: `{ key: secret string }` cannot be converted to `mixed`
+   --> case.nvs:27:%d
+%A
+error[E0894]: a `secret mixed` value cannot be tested for `callable`
+   --> case.nvs:30:%d
+%A
+error[E0894]: a `secret mixed` value cannot be tested for `object`
+   --> case.nvs:31:%d
+%A
+error[E0894]: a `secret mixed` value cannot be tested for `Core\ObjectMap<Tag, string>`
+   --> case.nvs:32:%d
+%A
+error[E0401]: expected a `string` key, found `tainted string`: `array<uint>` has no tainted keys
+   --> case.nvs:36:%d
+%A
+error: aborting due to 14 errors
+To read what a code means and how to fix it, run `nvs agent show <code>`.

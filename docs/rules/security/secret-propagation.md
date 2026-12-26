@@ -25,6 +25,14 @@ a property and an argument of a static method. The program writes a static metho
 takes the full type, such as `Core\ObjectMap<User, secret string>`
 (`tests/conformance/reject/an-extend-block-keeps-the-marks-of-its-type-arguments.nvst`).
 
+**A value with a `secret` inside it is not read at a type that does not say so.** A function with a
+`secret` result does not become a bare `callable`, a `mixed` or an `object`, and neither does a
+collection such as `Core\ObjectMap<User, secret string>`. `as` and `is` report `E0894` there, also for
+`$m is object` and `$m is callable` over a `secret mixed`. A program writes the full type, such as
+`callable(): secret string`. A `Core` option that only compares or tests the result still takes such a
+function: `by`, `comparator` and `validate`. `Core\Cli::select`'s `labels` prints it and refuses one
+(`tests/conformance/reject/a-callable-or-a-collection-keeps-the-mark-of-what-it-gives.nvst`).
+
 - **Memory and latency:** none. The check runs in the compiler, and the qualifier is erased before
   codegen.
 

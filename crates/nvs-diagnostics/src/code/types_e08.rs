@@ -1207,7 +1207,9 @@ codes! {
          are `string`, `bytes` and arrays of them. `int`, `bool`, an enum and a class have no \
          `secret` form. To convert the value, write `Core\\Secret::reveal($value, \"reason\") \
          as int`. A shape cannot read a `secret` property of a class. Read the property \
-         directly.",
+         directly. A function with a `secret` result, or an object with a `secret` part, \
+         cannot be converted to `callable`, `object` or `mixed`. Write its full type, such \
+         as `callable(): secret string`.",
     );
     /// A `tainted` or `secret` value, or text from `mixed`, passed where no
     /// static type checks it: a bare `callable`, a method call on a `mixed`

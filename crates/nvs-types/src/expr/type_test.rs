@@ -163,6 +163,15 @@ fn infer_against_type(
             .record(expr.span, ExprInfo::SettledTypeTest { answer: false });
         return env.interner.false_ty();
     }
+    if super::quals::report_secret_contents_lost(
+        subject,
+        tested,
+        expr.span,
+        ErasingPosition::TypeTest,
+        env,
+    ) {
+        return env.interner.bool_ty();
+    }
     env.exprs.record(expr.span, ExprInfo::TypeTest { tested });
     env.interner.bool_ty()
 }
