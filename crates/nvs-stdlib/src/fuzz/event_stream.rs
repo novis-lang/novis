@@ -78,10 +78,16 @@ fn walked<T>(
         return (Vec::new(), false);
     };
     let key = Value::uint(ctx.hold_open_reader(Box::new(body)));
-    let walk = Owned::adopt(match framing {
+    let walk = match framing {
         Framing::Events => event_walk(key),
         Framing::Lines | Framing::Chunks => walk(class, key),
-    });
+    };
+    #[expect(
+        unsafe_code,
+        reason = "both functions build a new instance with one reference its caller owns"
+    )]
+    // SAFETY: as the reason says, and the copy it takes over is not used again.
+    let walk = unsafe { Owned::adopt(walk) };
     let object = walk.get().obj_ptr().expect("a walk is an object");
     let mut found = Vec::new();
     loop {

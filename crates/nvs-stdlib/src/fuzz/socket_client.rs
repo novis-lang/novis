@@ -61,7 +61,16 @@ pub fn server_frames(sent: &[u8], chunk: usize, max: usize) -> (Vec<ServerMessag
     let mut messages = Vec::new();
     loop {
         let message = match heard(&mut open) {
-            Ok(message) => Owned::adopt(message),
+            Ok(message) => {
+                #[expect(
+                    unsafe_code,
+                    reason = "`heard` gives a new message or `null`, which its caller owns"
+                )]
+                // SAFETY: as the reason says, and nothing else has the value.
+                unsafe {
+                    Owned::adopt(message)
+                }
+            }
             Err(nvs_runtime::Fault::Thrown(ThrownClass::Io, _)) => {
                 return (messages, ServerEnd::Lost);
             }

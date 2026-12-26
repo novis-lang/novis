@@ -365,7 +365,7 @@ impl Account {
     #[cfg(windows)]
     #[must_use]
     pub fn administrator(&self) -> bool {
-        platform::in_administrators(platform::as_psid(&self.id))
+        platform::in_administrators(&self.id)
     }
 
     /// The account as a breach message names it.
@@ -692,12 +692,12 @@ mod platform {
         ConvertSidToStringSidW, GetNamedSecurityInfoW, GetSecurityInfo, SE_FILE_OBJECT,
     };
     use windows_sys::Win32::Security::{
-        ACCESS_ALLOWED_ACE, ACE_HEADER, ACL, CreateWellKnownSid, DACL_SECURITY_INFORMATION,
-        EqualSid, GetAce, GetLengthSid, GetTokenInformation, INHERIT_ONLY_ACE, LookupAccountNameW,
-        LookupAccountSidW, OWNER_SECURITY_INFORMATION, PSECURITY_DESCRIPTOR, PSID,
-        SECURITY_MAX_SID_SIZE, SID_NAME_USE, SidTypeUser, TOKEN_QUERY, TOKEN_USER, TokenUser,
-        WELL_KNOWN_SID_TYPE, WinBuiltinAdministratorsSid, WinCreatorOwnerRightsSid,
-        WinCreatorOwnerSid, WinLocalServiceSid, WinLocalSystemSid,
+        ACCESS_ALLOWED_ACE, ACE_HEADER, ACL, CreateWellKnownSid, DACL_SECURITY_INFORMATION, GetAce,
+        GetLengthSid, GetTokenInformation, INHERIT_ONLY_ACE, LookupAccountNameW, LookupAccountSidW,
+        OWNER_SECURITY_INFORMATION, PSECURITY_DESCRIPTOR, PSID, SECURITY_MAX_SID_SIZE,
+        SID_NAME_USE, SidTypeUser, TOKEN_QUERY, TOKEN_USER, TokenUser, WELL_KNOWN_SID_TYPE,
+        WinBuiltinAdministratorsSid, WinCreatorOwnerRightsSid, WinCreatorOwnerSid,
+        WinLocalServiceSid, WinLocalSystemSid,
     };
     use windows_sys::Win32::Storage::FileSystem::{
         DELETE, FILE_ALL_ACCESS, FILE_APPEND_DATA, FILE_DELETE_CHILD, FILE_GENERIC_READ,
@@ -782,6 +782,9 @@ mod platform {
 
     /// A SID, held in a `u32` buffer: a `SID` is `DWORD`-aligned and a `Vec<u8>` promises nothing
     /// about alignment, so every one of these is allocated as words and cast at the call.
+    ///
+    /// Each one has exactly the SID's own length, which is a whole number of words. So `==` on two
+    /// of them says whether they name the same account.
     type Sid = Vec<u32>;
 
     /// Every right that lets a principal change the bytes, the name or the ACL. `WRITE_DAC` and
@@ -807,7 +810,7 @@ mod platform {
     /// trustee is "another account", which is the Windows half of Unix's group and world bits.
     ///
     /// Cost: two SIDs built and one SHA-1 of a short name, once per checked path.
-    fn trusted(owner: PSID, account: &Account) -> Result<Vec<Sid>, Untrusted> {
+    fn trusted(owner: Option<Sid>, account: &Account) -> Result<Vec<Sid>, Untrusted> {
         let mut sids = vec![
             account.id.clone(),
             well_known(WinLocalSystemSid)?,
@@ -816,9 +819,7 @@ mod platform {
             well_known(WinCreatorOwnerSid)?,
             service_sid("TrustedInstaller"),
         ];
-        if !owner.is_null() {
-            sids.push(copy_sid(owner));
-        }
+        sids.extend(owner);
         Ok(sids)
     }
 
@@ -846,8 +847,7 @@ mod platform {
                 .iter()
                 .filter(|grant| grant.allowed & refused != 0)
                 .find(|grant| {
-                    let sid = as_psid(&grant.trustee);
-                    !trusted.iter().any(|known| equal(sid, known)) && !in_administrators(sid)
+                    !trusted.contains(&grant.trustee) && !in_administrators(&grant.trustee)
                 })
                 .map(|grant| (&grant.trustee, grant.allowed))
         }
@@ -869,14 +869,14 @@ mod platform {
     /// (`*S-1-5-32-545`), when Windows can write it as text. A group on [`WELL_KNOWN`] has its
     /// English name, and any other has the name this machine gives it.
     fn trustee(sid: &Sid) -> (String, Option<String>) {
-        let text = sid_text(as_psid(sid));
+        let text = sid_text(sid);
         let bare = text.trim_matches('`');
         let star = bare.starts_with("S-").then(|| format!("*{bare}"));
         let english = WELL_KNOWN
             .iter()
             .find(|(known, _)| *known == bare)
             .map(|(_, name)| (*name).to_owned());
-        let name = english.or_else(|| account_name(as_psid(sid)).map(|(name, _)| name));
+        let name = english.or_else(|| account_name(sid).map(|(name, _)| name));
         let label = match (name, &star) {
             (Some(name), Some(star)) => format!("`{name}` (`{star}`)"),
             (_, Some(star)) => format!("`{star}`"),
@@ -978,7 +978,8 @@ mod platform {
     #[expect(
         unsafe_code,
         reason = "the two-call size-then-read shape `LookupAccountNameW` requires, into buffers \
-                  this function owns and sized as the first call said"
+                  this function owns and sized as the first call said. A successful second call \
+                  wrote a valid SID into `sid`, which `copy_sid` reads before it is dropped"
     )]
     fn lookup(name: &str) -> Result<Sid, String> {
         let wide: Vec<u16> = name.encode_utf16().chain(std::iter::once(0)).collect();
@@ -1018,7 +1019,7 @@ mod platform {
         if found == 0 {
             return Err(missing());
         }
-        Ok(sid)
+        Ok(unsafe { copy_sid(sid.as_mut_ptr().cast()) })
     }
 
     /// The owner is trusted and no untrusted principal has an effective write right.
@@ -1037,10 +1038,10 @@ mod platform {
     /// read the descriptor.
     #[expect(
         unsafe_code,
-        reason = "reading a security descriptor through a handle is one `advapi32` call and a \
-                  `LocalFree`; the handle is borrowed for the whole call, and nothing borrowed \
-                  from the descriptor outlives this function, since `examine` copies every SID it \
-                  keeps"
+        reason = "the handle is borrowed for the whole call of `GetSecurityInfo`, which writes \
+                  three pointers this function owns. A failed call allocates nothing. After a \
+                  successful one, `owner` and `dacl` are null or point into `descriptor`, which is \
+                  freed once, after `examine` has returned a verdict that borrows nothing from it"
     )]
     pub(super) fn check_open(
         file: &std::fs::File,
@@ -1070,7 +1071,7 @@ mod platform {
                 "its security descriptor could not be read (win32 error {status})"
             )));
         }
-        let verdict = examine(path, owner, dacl, me, WRITE_RIGHTS);
+        let verdict = unsafe { examine(path, owner, dacl, me, WRITE_RIGHTS) };
         unsafe { LocalFree(descriptor) };
         verdict
     }
@@ -1080,8 +1081,8 @@ mod platform {
         unsafe_code,
         reason = "`GetNamedSecurityInfoW` reads the null-terminated path and writes three \
                   pointers this function owns. A failed call allocates nothing. After a \
-                  successful one, `owner` and `dacl` point into `descriptor`, which is freed \
-                  once, after `examine` has returned a verdict that borrows nothing from it"
+                  successful one, `owner` and `dacl` are null or point into `descriptor`, which is \
+                  freed once, after `examine` has returned a verdict that borrows nothing from it"
     )]
     fn checked(path: &Path, me: &Account, rights: u32) -> Result<(), Untrusted> {
         let wide = wide(path);
@@ -1105,7 +1106,7 @@ mod platform {
                 "its security descriptor could not be read (win32 error {status})"
             )));
         }
-        let verdict = examine(path, owner, dacl, me, rights);
+        let verdict = unsafe { examine(path, owner, dacl, me, rights) };
         unsafe { LocalFree(descriptor) };
         verdict
     }
@@ -1124,8 +1125,9 @@ mod platform {
     /// already failed [`check`], and nothing is advised about a path this cannot examine.
     #[expect(
         unsafe_code,
-        reason = "the same descriptor read as `check`, freed on both paths, with nothing borrowed \
-                  from it outliving the call"
+        reason = "the same read as in `checked`. A failed call allocates nothing. After a \
+                  successful one, `owner` and `dacl` are null or point into `descriptor`, which is \
+                  freed once, after `readable_by_others` has returned text of its own"
     )]
     pub(super) fn exposure(path: &Path) -> Option<String> {
         let me = Account {
@@ -1151,18 +1153,28 @@ mod platform {
         if status != ERROR_SUCCESS {
             return None;
         }
-        let found = readable_by_others(owner, dacl, &me);
+        let found = unsafe { readable_by_others(owner, dacl, &me) };
         unsafe { LocalFree(descriptor) };
         found
     }
 
     /// The first trustee outside [`trusted`] with `FILE_READ_DATA`, which is the one right that
     /// hands over the credential itself.
-    fn readable_by_others(owner: PSID, dacl: *const ACL, me: &Account) -> Option<String> {
+    ///
+    /// # Safety
+    ///
+    /// `owner` is null or points to a valid SID, and `dacl` is null or points to a valid ACL. Both
+    /// stay in place and unchanged until this returns.
+    #[expect(
+        unsafe_code,
+        reason = "both pointers are the caller's to answer for, and each is read only after the \
+                  test that it is not null"
+    )]
+    unsafe fn readable_by_others(owner: PSID, dacl: *const ACL, me: &Account) -> Option<String> {
         if dacl.is_null() {
             return Some("has a null DACL, which grants every account every right".to_string());
         }
-        let walk = walk(dacl).ok()?;
+        let walk = unsafe { walk(dacl) }.ok()?;
         if let Some((kind, rights)) = walk
             .unknown
             .filter(|(_, rights)| rights & FILE_READ_DATA != 0)
@@ -1172,6 +1184,7 @@ mod platform {
                  rights {rights:#010x}"
             ));
         }
+        let owner = (!owner.is_null()).then(|| unsafe { copy_sid(owner) });
         let trusted = trusted(owner, me).ok()?;
         let (sid, rights) = walk.untrusted(&trusted, FILE_READ_DATA)?;
         let (label, _) = trustee(sid);
@@ -1185,7 +1198,17 @@ mod platform {
     /// `refused`, which is [`WRITE_RIGHTS`] or [`REPLACE_RIGHTS`]. Each breach carries the
     /// `icacls` command that repairs it, with `path` filled in. The help is built only for a
     /// breach, so a path that passes costs nothing more than the check.
-    fn examine(
+    ///
+    /// # Safety
+    ///
+    /// `owner` is null or points to a valid SID, and `dacl` is null or points to a valid ACL. Both
+    /// stay in place and unchanged until this returns.
+    #[expect(
+        unsafe_code,
+        reason = "both pointers are the caller's to answer for, and each is read only after the \
+                  test that it is not null"
+    )]
+    unsafe fn examine(
         path: &Path,
         owner: PSID,
         dacl: *const ACL,
@@ -1198,18 +1221,16 @@ mod platform {
                 owner_help(path),
             ));
         }
+        let owner = unsafe { copy_sid(owner) };
         let owners = [
             well_known(WinBuiltinAdministratorsSid)?,
             well_known(WinLocalSystemSid)?,
         ];
-        if !equal(owner, &account.id)
-            && !owners.iter().any(|sid| equal(owner, sid))
-            && !in_administrators(owner)
-        {
+        if owner != account.id && !owners.contains(&owner) && !in_administrators(&owner) {
             return Err(Untrusted::breach(
                 format!(
                     "is owned by {}, which is neither {} nor an administrator",
-                    sid_text(owner),
+                    sid_text(&owner),
                     account.label()
                 ),
                 owner_help(path),
@@ -1217,7 +1238,7 @@ mod platform {
         }
         if dacl.is_null() {
             // A null DACL is not an empty one: it grants every account every right.
-            let me = sid_text(as_psid(&account.id));
+            let me = sid_text(&account.id);
             return Err(Untrusted::breach(
                 "has a null DACL, which grants every account every right".to_string(),
                 null_dacl_help(path, me.trim_matches('`')),
@@ -1228,9 +1249,9 @@ mod platform {
         } else {
             "the right to delete the folders in it"
         };
-        let walk = walk(dacl)?;
+        let walk = unsafe { walk(dacl) }?;
         if let Some((kind, rights)) = walk.unknown.filter(|(_, rights)| rights & refused != 0) {
-            let me = sid_text(as_psid(&account.id));
+            let me = sid_text(&account.id);
             return Err(Untrusted::breach(
                 format!(
                     "has an access entry of type {kind}, which this check cannot read, granting \
@@ -1239,7 +1260,7 @@ mod platform {
                 null_dacl_help(path, me.trim_matches('`')),
             ));
         }
-        let trusted = trusted(owner, account)?;
+        let trusted = trusted(Some(owner), account)?;
         let Some((sid, rights)) = walk.untrusted(&trusted, refused) else {
             return Ok(());
         };
@@ -1252,7 +1273,7 @@ mod platform {
                 Some(&star),
             )),
             (label, None) => {
-                let me = sid_text(as_psid(&account.id));
+                let me = sid_text(&account.id);
                 Err(Untrusted::breach(
                     message(&label),
                     null_dacl_help(path, me.trim_matches('`')),
@@ -1279,13 +1300,18 @@ mod platform {
     /// skipped for the same reason. An entry of an allowing kind whose trustee this cannot read is
     /// folded into [`Walk::unknown`], and the caller treats it as another account's grant. Audit,
     /// alarm and label entries belong in a SACL and grant nothing.
+    ///
+    /// # Safety
+    ///
+    /// `dacl` is not null. It points to a valid ACL that stays in place and unchanged until this
+    /// returns.
     #[expect(
         unsafe_code,
-        reason = "one `GetAce` per entry of an ACL that outlives this call, each read through the \
-                  header and mask every entry type starts with, and the trustee read only for the \
-                  two layouts that put the SID right after the mask"
+        reason = "the caller gives a valid ACL, so each entry `GetAce` returns is inside it. The \
+                  mask is read once the entry's size has room for it, and the trustee only for the \
+                  entry types that put a valid SID right after the mask"
     )]
-    fn walk(dacl: *const ACL) -> Result<Walk, Untrusted> {
+    unsafe fn walk(dacl: *const ACL) -> Result<Walk, Untrusted> {
         let count = unsafe { (*dacl).AceCount };
         let mut walk = Walk {
             grants: Vec::new(),
@@ -1335,15 +1361,16 @@ mod platform {
             let sid = unsafe { std::ptr::addr_of!((*entry).SidStart) }
                 .cast::<core::ffi::c_void>()
                 .cast_mut();
+            let trustee = unsafe { copy_sid(sid) };
             let at = match walk
                 .grants
                 .iter()
-                .position(|grant| equal(sid, &grant.trustee))
+                .position(|grant| grant.trustee == trustee)
             {
                 Some(at) => at,
                 None => {
                     walk.grants.push(Grant {
-                        trustee: copy_sid(sid),
+                        trustee,
                         allowed: 0,
                         denied: 0,
                     });
@@ -1414,7 +1441,7 @@ mod platform {
             ));
         }
         let user = unsafe { &*buffer.as_ptr().cast::<TOKEN_USER>() };
-        Ok(copy_sid(user.User.Sid))
+        Ok(unsafe { copy_sid(user.User.Sid) })
     }
 
     /// One of the SIDs every Windows installation defines, built rather than parsed so that a
@@ -1422,7 +1449,8 @@ mod platform {
     #[expect(
         unsafe_code,
         reason = "`CreateWellKnownSid` writes into a buffer this function owns and sized at the \
-                  documented maximum"
+                  documented maximum. A successful call wrote a valid SID there, which `copy_sid` \
+                  reads before the buffer is dropped"
     )]
     fn well_known(kind: WELL_KNOWN_SID_TYPE) -> Result<Sid, Untrusted> {
         let mut sid: Sid = vec![0; words(SECURITY_MAX_SID_SIZE as usize)];
@@ -1440,17 +1468,20 @@ mod platform {
                 "a well-known SID could not be built".to_string(),
             ));
         }
-        sid.truncate(words(len as usize));
-        Ok(sid)
+        Ok(unsafe { copy_sid(sid.as_mut_ptr().cast()) })
     }
 
-    /// A SID out of a buffer this crate does not own, into one it does.
+    /// The SID at `sid`, in a buffer of exactly its length.
+    ///
+    /// # Safety
+    ///
+    /// `sid` points to a valid SID, which stays in place and unchanged until this returns.
     #[expect(
         unsafe_code,
-        reason = "`GetLengthSid` gives the exact byte count of a SID the caller has just been \
-                  handed by the OS, and the copy is that many bytes into a buffer sized for them"
+        reason = "`GetLengthSid` gives the exact byte count of the valid SID the caller gives, and \
+                  the copy is that many bytes into a new buffer sized for them"
     )]
-    fn copy_sid(sid: PSID) -> Sid {
+    unsafe fn copy_sid(sid: PSID) -> Sid {
         let len = unsafe { GetLengthSid(sid) } as usize;
         let mut out: Sid = vec![0; words(len)];
         unsafe {
@@ -1459,25 +1490,16 @@ mod platform {
         out
     }
 
-    /// Whether two SIDs name the same account.
-    #[expect(
-        unsafe_code,
-        reason = "one `advapi32` call over two SIDs that are live for the length of it"
-    )]
-    fn equal(left: PSID, right: &Sid) -> bool {
-        unsafe { EqualSid(left, as_psid(right)) != 0 }
-    }
-
     /// A SID as `S-1-5-…`, which is what a refusal names: the display name is localized and a
     /// rename does not change the SID.
     #[expect(
         unsafe_code,
-        reason = "`ConvertSidToStringSidW` allocates the text with `LocalAlloc`, so it is measured, \
-                  copied and freed here"
+        reason = "`ConvertSidToStringSidW` only reads the borrowed SID. It allocates the text with \
+                  `LocalAlloc` and ends it with a null, so it is measured, copied and freed here"
     )]
-    fn sid_text(sid: PSID) -> String {
+    fn sid_text(sid: &Sid) -> String {
         let mut text: *mut u16 = std::ptr::null_mut();
-        if unsafe { ConvertSidToStringSidW(sid, &mut text) } == 0 {
+        if unsafe { ConvertSidToStringSidW(as_psid(sid), &mut text) } == 0 {
             return "an account it could not name".to_string();
         }
         let mut len = 0;
@@ -1496,7 +1518,7 @@ mod platform {
     /// the brackets come off here rather than being made optional there.
     pub(super) fn owner_sid() -> Option<String> {
         let user = token_user().ok()?;
-        let text = sid_text(as_psid(&user));
+        let text = sid_text(&user);
         let bare = text.trim_matches('`');
         bare.starts_with("S-").then(|| bare.to_string())
     }
@@ -1515,7 +1537,7 @@ mod platform {
     /// Cost: two `LookupAccountSidW` and one `NetUserGetLocalGroups`, which may ask a domain
     /// controller. It runs only for a path whose owner none of the three cheap tests accepts, and
     /// only at boot and at reload.
-    pub(super) fn in_administrators(sid: PSID) -> bool {
+    pub(super) fn in_administrators(sid: &Sid) -> bool {
         let Some((user, kind)) = account_name(sid) else {
             return false;
         };
@@ -1525,7 +1547,7 @@ mod platform {
         let Ok(administrators) = well_known(WinBuiltinAdministratorsSid) else {
             return false;
         };
-        let Some((group, _)) = account_name(as_psid(&administrators)) else {
+        let Some((group, _)) = account_name(&administrators) else {
             return false;
         };
         let group = group.rsplit('\\').next().unwrap_or(&group).to_lowercase();
@@ -1537,9 +1559,11 @@ mod platform {
     #[expect(
         unsafe_code,
         reason = "the two-call size-then-read shape `LookupAccountSidW` requires, into buffers \
-                  this function owns and sized as the first call said"
+                  this function owns and sized as the first call said. It only reads the borrowed \
+                  SID"
     )]
-    fn account_name(sid: PSID) -> Option<(String, SID_NAME_USE)> {
+    fn account_name(sid: &Sid) -> Option<(String, SID_NAME_USE)> {
+        let sid = as_psid(sid);
         let mut name_len = 0u32;
         let mut domain_len = 0u32;
         let mut kind: SID_NAME_USE = 0;
@@ -1631,8 +1655,8 @@ mod platform {
         groups
     }
 
-    /// A SID buffer as the pointer every one of these calls takes.
-    pub(super) fn as_psid(sid: &Sid) -> PSID {
+    /// A SID buffer as the pointer every one of these calls takes. The calls only read it.
+    fn as_psid(sid: &Sid) -> PSID {
         sid.as_ptr().cast::<core::ffi::c_void>().cast_mut()
     }
 
@@ -1654,7 +1678,10 @@ mod platform {
         };
 
         use super::super::Account;
-        use super::{WRITE_RIGHTS, as_psid, copy_sid, examine, service_sid, sid_text};
+        use super::{
+            WRITE_RIGHTS, account_name, copy_sid, examine, lookup, service_sid, sid_text,
+            token_user,
+        };
 
         /// An ordinary local user's SID, made up: no machine has to know it.
         const USER: &str = "S-1-5-21-1-2-3-1001";
@@ -1687,11 +1714,11 @@ mod platform {
                 GetSecurityDescriptorDacl(descriptor, &mut present, &mut dacl, &mut defaulted);
             }
             let owners = Account {
-                id: copy_sid(owner),
+                id: unsafe { copy_sid(owner) },
                 name: Some("Blog".to_string()),
             };
             let path = Path::new(r"C:\ProgramData\novis\nvs.toml");
-            let verdict = examine(path, owner, dacl, &account(owners), WRITE_RIGHTS)
+            let verdict = unsafe { examine(path, owner, dacl, &account(owners), WRITE_RIGHTS) }
                 .map_err(|why| why.message().to_string());
             unsafe { LocalFree(descriptor) };
             verdict
@@ -1727,10 +1754,19 @@ mod platform {
         #[test]
         fn a_service_accounts_sid_is_the_one_windows_computes() {
             let pinned = "`S-1-5-80-1634301681-1672949335-233545464-2934124745-3671813728`";
-            assert_eq!(sid_text(as_psid(&service_sid("Shop"))), pinned);
+            assert_eq!(sid_text(&service_sid("Shop")), pinned);
             let account = Account::named(r"nt service\shop").expect("computed, never looked up");
-            assert_eq!(sid_text(as_psid(&account.id)), pinned);
+            assert_eq!(sid_text(&account.id), pinned);
             assert_eq!(account.name(), Some(r"nt service\shop"));
+        }
+
+        /// This process's own account, looked up by the name Windows gives its SID, is the same
+        /// SID word for word. A buffer longer than the SID would make the two differ.
+        #[test]
+        fn an_account_looked_up_by_its_name_has_the_sid_of_the_token() {
+            let me = token_user().expect("this process's own token");
+            let (name, _) = account_name(&me).expect("the account this test runs as has a name");
+            assert_eq!(lookup(&name), Ok(me), "{name}");
         }
 
         /// The ways to write `LocalSystem` all give `S-1-5-18`, and a name no machine has is an
@@ -1739,7 +1775,7 @@ mod platform {
         fn local_system_is_well_known_and_an_unknown_name_is_an_error() {
             for name in ["LocalSystem", "system", r"NT AUTHORITY\SYSTEM"] {
                 let account = Account::named(name).expect("well known");
-                assert_eq!(sid_text(as_psid(&account.id)), "`S-1-5-18`", "{name}");
+                assert_eq!(sid_text(&account.id), "`S-1-5-18`", "{name}");
             }
             let why = Account::named("no-such-account-anywhere").expect_err("nobody has it");
             assert!(why.contains("`no-such-account-anywhere`"), "{why}");

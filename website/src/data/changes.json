@@ -2,6 +2,13 @@
   "entries": [
     {
       "kind": "fixed",
+      "features": [
+        "tools:server/nvs-service"
+      ],
+      "text": "A Windows service now records all output of your program in the event log, also after a line that is not valid UTF-8. Before, such a line ended the records, and the next output could end the server."
+    },
+    {
+      "kind": "fixed",
       "security": true,
       "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:H/VI:H/VA:H/SC:N/SI:N/SA:N",
       "features": [

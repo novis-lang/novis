@@ -102,8 +102,13 @@ impl Pipes {
 
 impl Drop for Pipes {
     fn drop(&mut self) {
-        let _ = io::stdout().flush();
-        let _ = io::stderr().flush();
+        // Both locks are kept until the streams have moved. A write of another thread asks for the
+        // stream's handle and uses it under the same lock, so it ends before the move or uses the
+        // new handle, and never one that is closed.
+        let mut out = io::stdout().lock();
+        let mut err = io::stderr().lock();
+        let _ = out.flush();
+        let _ = err.flush();
         // A stream that cannot be moved keeps its pipe open, and its reader then waits for the
         // process to end. That is a later `exited` event and never a byte on the protocol.
         let moved = null().and_then(|null| point::stdout(null).and_then(|()| point::stderr(null)));
@@ -196,7 +201,8 @@ mod point {
             reason = "`SetStdHandle` has no `std` spelling. It stores the raw handle and takes no \
                       ownership. Every caller passes a handle that stays open for as long as the \
                       stream points at it: the null device is never closed, and `Pipes` moves \
-                      both streams off its pipes before it closes them."
+                      both streams off its pipes before it closes them. It does so under the locks \
+                      of both streams, so no write of `std` still has the old handle."
         )]
         let done = unsafe { SetStdHandle(stream, to.as_handle().as_raw_handle()) };
         if done == 0 {

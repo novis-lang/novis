@@ -656,8 +656,7 @@ fn skip_files(globs: &[String]) -> Result<globset::GlobSet, String> {
 /// (`nvs_runtime::capability::env_var`), so nothing reads it while it changes.
 fn set_env(env: &std::collections::BTreeMap<String, Option<String>>) {
     for (name, value) in env {
-        // A name `set_var` would panic on is one no program can read, so it is skipped.
-        if name.is_empty() || name.contains(['=', '\0']) {
+        if !may_set(name) {
             continue;
         }
         match value {
@@ -687,6 +686,18 @@ fn set_env(env: &std::collections::BTreeMap<String, Option<String>>) {
             }
         }
     }
+}
+
+/// Whether a launch may set or remove the variable `name`.
+///
+/// `set_var` would panic on an empty name and on one with `=` or a NUL, and no program can read
+/// such a name. The variables of [`crate::serve::PASSED_VARIABLES`] say which open descriptors of
+/// this process are sockets that systemd passed. A server takes ownership of those descriptors, so
+/// only the process that started this one may set them.
+fn may_set(name: &str) -> bool {
+    !name.is_empty()
+        && !name.contains(['=', '\0'])
+        && !crate::serve::PASSED_VARIABLES.contains(&name)
 }
 
 /// Runs the launched program as its mode's command would, under the debug switch and attached to
@@ -911,6 +922,25 @@ mod tests {
         pending.extend_from_slice(&bytes[2..]);
         assert_eq!(complete_text(&mut pending), "é");
         assert!(pending.is_empty());
+    }
+
+    /// A launch cannot name an open descriptor of the adapter as a socket from systemd.
+    // covers: tools:editor/nvs-dap
+    #[test]
+    fn a_launch_sets_no_variable_that_passes_a_descriptor() {
+        for name in [
+            "LISTEN_PID",
+            "LISTEN_FDS",
+            "LISTEN_FDNAMES",
+            "",
+            "A=B",
+            "A\0",
+        ] {
+            assert!(!may_set(name), "{name:?}");
+        }
+        for name in ["PATH", "LISTEN", "APP_MODE"] {
+            assert!(may_set(name), "{name:?}");
+        }
     }
 
     /// Every byte status maps back to its number.

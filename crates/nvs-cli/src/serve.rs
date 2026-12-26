@@ -3559,6 +3559,10 @@ fn bind_adopting(
         .collect()
 }
 
+/// The variables of systemd's protocol for a socket-activated service. `nvs dap` lets no launch
+/// set one, because [`passed`] takes ownership of the descriptors they name.
+pub(crate) const PASSED_VARIABLES: [&str; 3] = ["LISTEN_PID", "LISTEN_FDS", "LISTEN_FDNAMES"];
+
 /// The first descriptor systemd passes a socket-activated service.
 #[cfg(target_os = "linux")]
 const FIRST_PASSED_FD: std::os::fd::RawFd = 3;
@@ -3579,7 +3583,7 @@ const FIRST_PASSED_FD: std::os::fd::RawFd = 3;
 fn passed_by_systemd() -> Result<Vec<(SocketAddr, std::net::TcpListener)>, String> {
     let pid = std::env::var("LISTEN_PID").ok();
     let fds = std::env::var("LISTEN_FDS").ok();
-    for name in ["LISTEN_PID", "LISTEN_FDS", "LISTEN_FDNAMES"] {
+    for name in PASSED_VARIABLES {
         #[expect(
             unsafe_code,
             reason = "`remove_var` is unsafe while another thread may read the environment. \
@@ -3709,13 +3713,7 @@ fn bind_one(entry: &Listen, mode: u32) -> Result<Socket, String> {
     // the backlog until the accept loops this boot has not started yet reach
     // it. Narrowing the mask first means the socket never exists wider than
     // `mode`; the call below only ever adds back what the mask denied.
-    //
-    // The mask is the whole process's, and this does not rest on the boot
-    // being single-threaded: it is *narrower* for the length of the bind, so
-    // anything else creating a file inside that window gets one more private
-    // than it asked for and never a wider one.
-    let mask = libc::mode_t::try_from(0o777 & !mode).unwrap_or(0o077);
-    let previous = masked_to(mask);
+    let previous = masked_to(bind_mask(mode));
     let bound = std::os::unix::net::UnixListener::bind(path);
     masked_to(previous);
     let listener = bound.map_err(|error| {
@@ -3734,6 +3732,17 @@ fn bind_one(entry: &Listen, mode: u32) -> Result<Socket, String> {
     longest_accept_queue(listener.as_raw_fd())
         .map_err(|error| format!("could not listen on `{}`: {error}", path.display()))?;
     Ok(Socket::Unix(listener))
+}
+
+/// The file-creation mask a socket with `mode` is bound under.
+///
+/// The mask is the whole process's, so another thread may create a file while
+/// it is set. It denies the group and every other account all rights, whatever
+/// `mode` gives them, so such a file is open to no other account. The socket
+/// gets those rights from the `set_permissions` after the bind.
+#[cfg(unix)]
+fn bind_mask(mode: u32) -> libc::mode_t {
+    libc::mode_t::try_from(0o077 | (0o777 & !mode)).unwrap_or(0o777)
 }
 
 /// Gives the listening socket `fd` the longest accept queue the kernel allows
@@ -5097,6 +5106,13 @@ mod tests {
                 wanted, configured,
                 "a socket path is admitted rather than refused on this platform"
             );
+            for mode in [0o600, 0o640, 0o660, 0o666] {
+                assert_eq!(
+                    super::bind_mask(mode) & 0o077,
+                    0o077,
+                    "a file another thread creates during the bind of a {mode:o} socket is private"
+                );
+            }
             // Not `0660`, which is the default: a mode the case wrote is the
             // only one that can tell the directive being read apart from the
             // directive's absence happening to agree with it.

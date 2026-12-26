@@ -360,7 +360,8 @@ mod platform {
                   each handle it opens is kept as a standard handle for the life of the process"
     )]
     pub(super) fn attach(pid: u32) {
-        // SAFETY: plain values, and the result of each is checked.
+        // SAFETY: plain values. The result of `FreeConsole` is not read, because `AttachConsole`
+        // fails in a process that still has a console, and its result is.
         unsafe {
             FreeConsole();
             if AttachConsole(pid) == 0 {

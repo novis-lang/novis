@@ -144,8 +144,8 @@ mod platform {
     #[expect(
         unsafe_code,
         reason = "`pipe` writes two descriptors into a two-element array, which \
-                  this frame then owns, and `fcntl` sets a flag on one of \
-                  them. `std` makes no pipe with a non-blocking end"
+                  this frame then owns, and `fcntl` sets the flags of those \
+                  two. `std` makes no pipe with a non-blocking end"
     )]
     fn pipe() -> Result<(c_int, c_int), String> {
         let mut ends = [0 as c_int; 2];

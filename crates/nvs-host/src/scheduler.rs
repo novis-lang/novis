@@ -1084,12 +1084,13 @@ impl Scheduler {
                 let raw = std::ptr::from_ref(yielder).cast::<()>();
                 #[allow(
                     unsafe_code,
-                    reason = "`raw` is this coroutine's own yielder, and both ways out of the \
-                              body below null it"
+                    reason = "`raw` is this coroutine's own yielder, which is alive for as long \
+                              as `ctx` has the pointer"
                 )]
                 // SAFETY: `yielder` is borrowed for the whole of this body, which is what
-                // runs `ctx`. `run_task` returns on a contained panic too, and a forced
-                // unwind drops `ctx` with this stack.
+                // runs `ctx`. A body that returns or panics comes back from `run_task`, and
+                // the pointer is set to null below. A forced unwind does not come back: it
+                // drops `ctx` with this stack, while the yielder is still there.
                 unsafe {
                     ctx.set_yielder(raw);
                 }
@@ -1103,9 +1104,8 @@ impl Scheduler {
                     role,
                 }));
                 let outcome = nvs_runtime::run_task(root, || body(&mut ctx));
-                // Cleared on both paths, the contained-panic one included, so no
-                // pointer to a stack that is about to go away can escape in the
-                // context.
+                // Cleared after a return and after a contained panic, so no pointer to
+                // a stack that is about to go away can escape in the context.
                 #[allow(unsafe_code, reason = "null is always allowed")]
                 // SAFETY: as the reason says.
                 unsafe {
@@ -2169,12 +2169,14 @@ pub fn suspend_current(waiting: Waiting) -> Resumed {
 fn yield_on(raw: *const (), waiting: Waiting, tree: Option<usize>) -> Resumed {
     // SAFETY: a non-null erased yielder is written in exactly one place —
     // `Scheduler::spawn`'s coroutine body, from `&Yielder` — into the task's
-    // `Ctx` and into `RUNNING` in the same statement, and cleared from both
-    // before the body returns. Reaching this line therefore means the yielder is
-    // alive on the stack of the coroutine that is running right now, which is
-    // the coroutine this call is standing on, and a `&Yielder` is all a suspend
-    // needs. `Ctx` and `RUNNING` are both per-thread, so no other thread can
-    // observe the pointer against a different stack.
+    // `Ctx` and into `RUNNING`, and cleared from both before the body returns. A
+    // forced unwind clears neither: it starts at the switch below, which took
+    // `RUNNING` off the thread, and it drops the `Ctx` while the yielder is still
+    // there. Reaching this line therefore means the yielder is alive on the stack
+    // of the coroutine that is running right now, which is the coroutine this
+    // call is standing on, and a `&Yielder` is all a suspend needs. `Ctx` and
+    // `RUNNING` are both per-thread, so no other thread can observe the pointer
+    // against a different stack.
     #[allow(
         unsafe_code,
         reason = "the one deref of the opaque yielder; the crate exists to own it"

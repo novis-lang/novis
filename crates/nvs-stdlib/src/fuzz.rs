@@ -91,8 +91,8 @@ pub(crate) fn verdict<T>(read: Result<T, Fault>) -> Option<T> {
 #[must_use]
 pub fn jwt_verified(token: &str, key: &[u8]) -> bool {
     let token = Owned::text(token);
-    let key = Owned::adopt(Value::bytes(nvs_runtime::NvsStr::new(key)));
-    let read = nvs_runtime::call(
+    let key = Owned(OwnedValue::bytes(nvs_runtime::NvsStr::new(key)));
+    let read = called(
         crate::jwt::nvs_core_jwt_verify::HELPER,
         &mut Ctx::buffered(),
         &[token.get(), key.get()],
@@ -102,7 +102,7 @@ pub fn jwt_verified(token: &str, key: &[u8]) -> bool {
         Some(&nvs_runtime::FATAL),
         "outside bytes reached a FATAL"
     );
-    read.map(Owned::adopt).is_ok()
+    read.is_ok()
 }
 
 /// One multipart body read to its end: the file parts it yielded and the
@@ -345,17 +345,19 @@ impl Owned {
         Self(OwnedValue::text(text))
     }
 
-    /// Takes over the one reference a fresh `value` owns. Each caller in this
-    /// crate passes the result of a call or a value it just made, and does not
-    /// use it again.
-    pub(crate) fn adopt(value: Value) -> Self {
-        #[expect(
-            unsafe_code,
-            reason = "each caller passes only a fresh value, which owns exactly \
-                      one reference that nothing else releases"
-        )]
-        let owned = unsafe { OwnedValue::from_raw(value) };
-        Self(owned)
+    /// Takes over the one reference `value` owns.
+    ///
+    /// # Safety
+    ///
+    /// The caller owns exactly this reference, and nothing else releases it.
+    /// The result of a call and a value that was just made are two such values.
+    #[expect(
+        unsafe_code,
+        reason = "owning the reference is the caller's obligation to state"
+    )]
+    pub(crate) unsafe fn adopt(value: Value) -> Self {
+        // SAFETY: the caller gives what `OwnedValue::from_raw` needs.
+        Self(unsafe { OwnedValue::from_raw(value) })
     }
 
     /// The value, borrowed: it is valid while `self` is, and it is passed only
@@ -373,7 +375,18 @@ impl Owned {
 ///
 /// When `args.len()` is not the helper's arity, as `nvs_runtime::call` does.
 pub fn call(helper: Helper, ctx: &mut Ctx, args: &[Value]) -> Option<Owned> {
-    nvs_runtime::call(helper, ctx, args).ok().map(Owned::adopt)
+    called(helper, ctx, args).ok()
+}
+
+/// [`call`], with the status the call ended with where it gave no result.
+fn called(helper: Helper, ctx: &mut Ctx, args: &[Value]) -> Result<Owned, i32> {
+    let result = nvs_runtime::call(helper, ctx, args)?;
+    #[expect(
+        unsafe_code,
+        reason = "a helper's result is one reference its caller owns"
+    )]
+    // SAFETY: as the reason says, and `result` is not used again.
+    Ok(unsafe { Owned::adopt(result) })
 }
 
 /// `Ok` when `value` is not an object, or when every slot of the object fits
@@ -538,7 +551,14 @@ pub fn decompress(codec: u8, data: &[u8], bytes: u64, ratio: u64) -> Option<Vec<
 /// `raw` read as `Core\Mail\Message::parse` reads it. The result is the new instance, owned.
 #[must_use]
 pub fn mail_parse(raw: &[u8]) -> Owned {
-    Owned::adopt(crate::mail::receive::message_of(raw))
+    #[expect(
+        unsafe_code,
+        reason = "`message_of` gives a new instance with one reference its caller owns"
+    )]
+    // SAFETY: as the reason says, and nothing else has the value.
+    unsafe {
+        Owned::adopt(crate::mail::receive::message_of(raw))
+    }
 }
 
 /// What the bodies of a received mail came to.

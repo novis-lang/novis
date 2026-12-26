@@ -186,7 +186,9 @@ impl OwnFiles {
         }
         // SAFETY: `system` is a live record of SQLite's. Each field read here is constant from its
         // registration on. `pNext`, which SQLite changes under its own lock, is not read. `name`'s
-        // text is on the heap, so it stays in place when `name` moves into the result.
+        // text is on the heap, so it stays in place when `name` moves into the result. SQLite calls
+        // the copied functions with this record and not with `system`. In the bundled source they
+        // read `pAppData`, `mxPathname`, `zName` and `xOpen` of it, and all four are set here.
         #[expect(
             unsafe_code,
             reason = "the platform's record is reached through the pointer SQLite returned"

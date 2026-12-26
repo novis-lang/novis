@@ -1011,6 +1011,11 @@ mod platform {
     /// The DACL is set by the create itself, so there is no moment in which the directory exists
     /// with the DACL it would have inherited. The SID and never an account name, because a name
     /// is localized.
+    ///
+    /// # Errors
+    ///
+    /// The create's error, and `InvalidInput` for a path with a NUL in it, as [`std::fs`] gives.
+    /// Windows would read such a path only up to the NUL and create another folder.
     #[expect(
         unsafe_code,
         reason = "one `CreateDirectoryW` over a NUL-terminated name this frame owns and attributes \
@@ -1020,6 +1025,14 @@ mod platform {
         if !top {
             return std::fs::create_dir(path);
         }
+        let mut wide: Vec<u16> = path.as_os_str().encode_wide().collect();
+        if wide.contains(&0) {
+            return Err(std::io::Error::new(
+                std::io::ErrorKind::InvalidInput,
+                "the path of a folder has a NUL character in it",
+            ));
+        }
+        wide.push(0);
         let sid = crate::trust::owner_sid().ok_or_else(|| {
             std::io::Error::other(
                 "this process's own account could not be read from its token, so a folder only \
@@ -1030,13 +1043,15 @@ mod platform {
             "D:P(A;OICI;FA;;;{sid})(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)"
         ))?;
         let attributes = descriptor.attributes();
-        let wide: Vec<u16> = path.as_os_str().encode_wide().chain(Some(0)).collect();
         let made = unsafe { CreateDirectoryW(wide.as_ptr(), &attributes) };
+        // Read before the descriptor is freed, because that call may set the thread's last error.
+        let result = if made == 0 {
+            Err(std::io::Error::last_os_error())
+        } else {
+            Ok(())
+        };
         drop(descriptor);
-        if made == 0 {
-            return Err(std::io::Error::last_os_error());
-        }
-        Ok(())
+        result
     }
 }
 
@@ -1279,6 +1294,18 @@ mod tests {
         open_to_others(&folder.sessions_root());
         prepare_private_file(&folder.sessions())
             .expect_err("a folder another account can write is refused");
+    }
+
+    /// A path with a NUL in it is refused, and no folder with the text before the NUL is created.
+    #[test]
+    fn a_folder_path_with_a_nul_creates_nothing() {
+        let dir = scratch("nul");
+        for top in [true, false] {
+            let error = super::platform::create(&dir.join("cut\0rest"), top)
+                .expect_err("no folder has such a name");
+            assert_eq!(error.kind(), std::io::ErrorKind::InvalidInput, "{error}");
+            assert!(!dir.join("cut").exists(), "the path was cut at the NUL");
+        }
     }
 
     /// The folder and the directory above it are both created here, because the trust check reads

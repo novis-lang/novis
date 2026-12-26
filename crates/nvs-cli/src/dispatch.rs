@@ -599,7 +599,6 @@ pub(crate) mod platform {
         reason = "an anonymous pipe and `SetStdHandle` are `kernel32` calls with no spelling in `std`"
     )]
     fn capture(which: u32, as_record: Lifecycle) {
-        use std::io::BufRead as _;
         use std::os::windows::io::FromRawHandle as _;
 
         let mut read = std::ptr::null_mut();
@@ -631,13 +630,7 @@ pub(crate) mod platform {
                     Lifecycle::Stderr => "nvs-scm-stderr".to_owned(),
                     _ => "nvs-scm-stdout".to_owned(),
                 })
-                .spawn(move || {
-                    for line in reader.lines().map_while(Result::ok) {
-                        if !line.trim().is_empty() {
-                            log(as_record, &line);
-                        }
-                    }
-                }),
+                .spawn(move || super::each_line(reader, |line| log(as_record, line))),
         );
     }
 
@@ -710,9 +703,40 @@ pub(crate) mod platform {
     }
 }
 
+/// Calls `write` with each line of `reader` that is not blank, without its line
+/// break, until the end of `reader`.
+///
+/// Bytes that are not UTF-8 are replaced and never end the walk. The reader is
+/// the read end of the process's own output, and once it is closed the next
+/// `println!` anywhere in the process panics.
+#[cfg(any(windows, test))]
+fn each_line(mut reader: impl std::io::BufRead, mut write: impl FnMut(&str)) {
+    let mut line = Vec::new();
+    while matches!(reader.read_until(b'\n', &mut line), Ok(read) if read > 0) {
+        let text = String::from_utf8_lossy(&line);
+        let text = text.trim_end_matches(['\r', '\n']);
+        if !text.trim().is_empty() {
+            write(text);
+        }
+        line.clear();
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A line that is not UTF-8 is one record with the bad bytes replaced, and
+    /// the lines after it are still read.
+    // covers: tools:server/nvs-service
+    #[test]
+    fn a_line_that_is_not_utf_8_does_not_end_the_reader_of_a_services_output() {
+        let mut lines = Vec::new();
+        each_line(&b"first\r\n \n\xff\xfe raw\nlast"[..], |line| {
+            lines.push(line.to_owned());
+        });
+        assert_eq!(lines, ["first", "\u{fffd}\u{fffd} raw", "last"]);
+    }
 
     /// A reporter a case reads back.
     #[derive(Debug, Default)]

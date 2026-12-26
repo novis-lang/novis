@@ -12023,7 +12023,10 @@
       "claim": "Memory unsafety",
       "table": "unsafe",
       "path": "crates/nvs-cli/src/dap/stdio.rs",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-cli/tests/dap.rs::a_launched_script_s_output_arrives_as_events_and_stdout_carries_frames_only"
+      ]
     },
     {
       "claim": "Memory unsafety",
@@ -12056,7 +12059,10 @@
       "claim": "Memory unsafety",
       "table": "unsafe",
       "path": "crates/nvs-cli/src/reload.rs",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-cli/tests/debug_ingest.rs::a_tailed_log_file_is_read_across_a_rotation_and_a_truncation"
+      ]
     },
     {
       "claim": "Memory unsafety",
@@ -12074,7 +12080,12 @@
       "claim": "Memory unsafety",
       "table": "unsafe",
       "path": "crates/nvs-cli/src/serve.rs",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-cli/src/serve.rs::adopting_a_socket_answers_on_its_listen_address",
+        "test:crates/nvs-cli/src/serve.rs::a_unix_socket_listen_entry_binds_with_its_mode_on_unix_and_is_refused_once_elsewhere",
+        "test:crates/nvs-cli/src/dap/mod.rs::a_launch_sets_no_variable_that_passes_a_descriptor"
+      ]
     },
     {
       "claim": "Memory unsafety",
@@ -12086,7 +12097,10 @@
       "claim": "Memory unsafety",
       "table": "unsafe",
       "path": "crates/nvs-cli/src/stop.rs",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-cli/tests/one_binary.rs::a_server_stopped_with_a_request_still_parked_exits_cleanly"
+      ]
     },
     {
       "claim": "Memory unsafety",
@@ -12114,25 +12128,44 @@
       "claim": "Memory unsafety",
       "table": "unsafe",
       "path": "crates/nvs-config/src/data.rs",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-config/src/data.rs::prepare_creates_private_folders_that_pass_the_trust_check",
+        "test:crates/nvs-config/src/data.rs::a_folder_path_with_a_nul_creates_nothing"
+      ]
     },
     {
       "claim": "Memory unsafety",
       "table": "unsafe",
       "path": "crates/nvs-config/src/server.rs",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-config/src/server.rs::every_supported_host_answers_a_memory_budget"
+      ]
     },
     {
       "claim": "Memory unsafety",
       "table": "unsafe",
       "path": "crates/nvs-config/src/trust.rs",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-config/tests/trust.rs::an_owner_in_administrators_passes_for_any_account",
+        "test:crates/nvs-config/src/trust.rs::an_account_looked_up_by_its_name_has_the_sid_of_the_token",
+        "test:crates/nvs-config/src/trust.rs::a_name_is_looked_up_and_an_unknown_one_is_an_error",
+        "test:crates/nvs-config/src/trust.rs::a_writable_file_system_and_a_missing_path_are_not_read_only",
+        "test:crates/nvs-config/src/data.rs::prepare_creates_private_folders_that_pass_the_trust_check"
+      ]
     },
     {
       "claim": "Memory unsafety",
       "table": "unsafe",
       "path": "crates/nvs-db/src/sqlite/files.rs",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-db/tests/sqlite_links.rs::a_link_at_a_journals_name_is_not_followed",
+        "test:crates/nvs-db/tests/sqlite_links.rs::a_folder_replaced_after_the_open_is_not_followed",
+        "test:crates/nvs-db/tests/sqlite_journal_names.rs::a_super_journal_outside_the_folder_is_not_deleted"
+      ]
     },
     {
       "claim": "Memory unsafety",
@@ -12148,13 +12181,19 @@
       "claim": "Memory unsafety",
       "table": "unsafe",
       "path": "crates/nvs-host/src/cpuclock.rs",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-host/src/cpuclock.rs::a_clock_read_from_another_thread_follows_the_thread_that_burned_it"
+      ]
     },
     {
       "claim": "Memory unsafety",
       "table": "unsafe",
       "path": "crates/nvs-host/src/endpoint/unix.rs",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-host/src/endpoint/unix.rs::a_peer_of_another_account_is_closed_with_nothing_read"
+      ]
     },
     {
       "claim": "Memory unsafety",
@@ -12166,7 +12205,10 @@
       "claim": "Memory unsafety",
       "table": "unsafe",
       "path": "crates/nvs-host/src/fs_events.rs",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-host/src/fs_events.rs::a_local_directory_sends_events"
+      ]
     },
     {
       "claim": "Memory unsafety",
@@ -12194,25 +12236,37 @@
       "claim": "Memory unsafety",
       "table": "unsafe",
       "path": "crates/nvs-host/src/scheduler.rs",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-host/src/scheduler.rs::a_helper_reaches_the_yielder_through_the_context_alone"
+      ]
     },
     {
       "claim": "Memory unsafety",
       "table": "unsafe",
       "path": "crates/nvs-host/src/stack.rs",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-host/src/stack.rs::a_pooled_stack_gives_its_pages_back_when_its_core_is_idle"
+      ]
     },
     {
       "claim": "Memory unsafety",
       "table": "unsafe",
       "path": "crates/nvs-host/src/tsan.rs",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-host/src/scheduler.rs::a_helper_reaches_the_yielder_through_the_context_alone"
+      ]
     },
     {
       "claim": "Memory unsafety",
       "table": "unsafe",
       "path": "crates/nvs-host/src/watchdog.rs",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-host/src/watchdog.rs::the_watchdog_thread_runs_under_the_time_constraint_policy"
+      ]
     },
     {
       "claim": "Memory unsafety",
@@ -12927,6 +12981,24 @@
       "table": "unsafe",
       "path": "crates/nvs-stdlib/src/fuzz.rs",
       "state": "unexamined"
+    },
+    {
+      "claim": "Memory unsafety",
+      "table": "unsafe",
+      "path": "crates/nvs-stdlib/src/fuzz/event_stream.rs",
+      "state": "guarded",
+      "guards": [
+        "fuzz:event_stream"
+      ]
+    },
+    {
+      "claim": "Memory unsafety",
+      "table": "unsafe",
+      "path": "crates/nvs-stdlib/src/fuzz/socket_client.rs",
+      "state": "guarded",
+      "guards": [
+        "fuzz:socket_handshake"
+      ]
     },
     {
       "claim": "Memory unsafety",
