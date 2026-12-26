@@ -205,9 +205,12 @@ fn use_of(kind: &InstKind, p: ValueId) -> Option<Option<Use>> {
             }
         }
         // A result that is the parameter's own reference is a second name for
-        // it, as a tag's is, and this walk follows one name.
-        InstKind::HelperCall { helper, .. }
-            if !helper.may_run_user_code() && !helper.returns_its_argument() =>
+        // it, as a tag's is, and this walk follows one name. An argument the
+        // helper takes is no borrow.
+        InstKind::HelperCall { helper, args }
+            if !helper.may_run_user_code()
+                && !helper.returns_its_argument()
+                && !helper.takes().iter().any(|&at| args.get(at) == Some(&p)) =>
         {
             Use::Borrow
         }

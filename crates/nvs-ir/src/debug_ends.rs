@@ -40,7 +40,7 @@
 use rustc_hash::FxHashMap;
 
 use crate::ids::{BlockId, ValueId};
-use crate::ir::{Function, Helper, Inst, InstKind, Terminator};
+use crate::ir::{Function, Inst, InstKind, Terminator};
 use crate::ty::Ty;
 
 /// The most references a slot's count goes to. A higher count is cut to it,
@@ -355,19 +355,11 @@ fn takes(kind: &InstKind, mut f: impl FnMut(ValueId)) {
         } if symbol.ends_with("_owned") => {
             args.get(*subject as usize).copied().into_iter().for_each(f);
         }
-        InstKind::HelperCall { helper, args } => {
-            let taken: &[usize] = match helper {
-                Helper::ArrayWriteThrough | Helper::ArrayInoutWrite => &[0, 3],
-                Helper::ArrayStrAppendThrough
-                | Helper::ArrayUnsetThrough
-                | Helper::CloneOperandNotAnObject => &[0],
-                _ => &[],
-            };
-            taken
-                .iter()
-                .filter_map(|&at| args.get(at).copied())
-                .for_each(f);
-        }
+        InstKind::HelperCall { helper, args } => helper
+            .takes()
+            .iter()
+            .filter_map(|&at| args.get(at).copied())
+            .for_each(f),
         InstKind::StrAppend { target, .. } => f(*target),
         // It takes its first piece only where that is a string. Any other
         // piece has no reference count.

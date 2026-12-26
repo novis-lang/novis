@@ -3570,6 +3570,28 @@ pub enum AbsentKey {
     Null,
 }
 
+/// Writes [`Helper`] as it stands, and [`Helper::ALL`] from its variants, so a
+/// new variant cannot miss a test that walks the list.
+macro_rules! with_every_variant {
+    (
+        $(#[$meta:meta])*
+        pub enum $name:ident {
+            $($(#[$variant_meta:meta])* $variant:ident,)*
+        }
+    ) => {
+        $(#[$meta])*
+        pub enum $name {
+            $($(#[$variant_meta])* $variant,)*
+        }
+
+        impl $name {
+            /// Every variant, in the order they are declared.
+            pub const ALL: &'static [Self] = &[$(Self::$variant,)*];
+        }
+    };
+}
+
+with_every_variant! {
 /// One member of the closed set of engine-owned runtime conversions
 /// [`InstKind::HelperCall`] can invoke — a fixed, non-exhaustive enum for
 /// the same reason [`BinOp`]/[`UnOp`] already are one: the set is small,
@@ -3709,8 +3731,9 @@ pub enum Helper {
     /// operand shape and reached by the same reasoning: a tag is what a type
     /// no longer answers.
     ///
-    /// Like that helper it cannot fail — every tag has a row — so it carries
-    /// no error edge.
+    /// Like that helper it never throws, because every tag has a row. The call
+    /// still takes a landing block, as every helper call does: a limit of the
+    /// request may end it.
     ValueTruthy,
     /// A nested array-element write, `$grid[$i][$j] = $v`, as one call
     /// (`crate::lower::Lowering::lower_reassignment`'s `Index` arm). A write
@@ -3732,7 +3755,9 @@ pub enum Helper {
     /// (`rule:types/absent-storage-is-never-a-zero-value`).
     ///
     /// It throws where the last append finds its next key taken. The root is
-    /// then still the caller's, as it arrived, and the value is released.
+    /// then still the caller's, as it arrived, and the value is released. A
+    /// limit of the request that ends the call before the body runs leaves
+    /// both as they were.
     ArrayWriteThrough,
     /// `$a[$i]["html"] .= $piece` on a `string` element, at any depth: one
     /// call that appends to the string where the array stores it.
@@ -3767,8 +3792,9 @@ pub enum Helper {
     /// by `crate::lower::Lowering::write_through_element`. Four operands: the
     /// subject variable's array, whose reference is consumed and given back
     /// as the result; the array the loop walks, borrowed; the cursor's
-    /// position as a `Ty::Int`; and the value, whose reference is consumed on
-    /// every path.
+    /// position as a `Ty::Int`; and the value, whose reference the body
+    /// consumes whether it returns or throws. A limit of the request that ends
+    /// the call before the body runs leaves the value as it was.
     ///
     /// Where the subject is still the walked array and only the variable and
     /// the loop hold it, the value replaces the entry at the position.
@@ -3884,10 +3910,9 @@ pub enum Helper {
     /// anything.
     BytesToString,
     /// `$x as ?int` — `rule:expressions/nullable-conversion`'s non-throwing form of every row above that lands on `int`: the
-    /// value `as int` would produce, or `null` where it would throw. Cannot
-    /// fail, so unlike the throwing rows it carries no error edge, and
-    /// its result is a [`crate::ty::Ty::Tagged`] value rather than a bare
-    /// `int`.
+    /// value `as int` would produce, or `null` where it would throw. It never
+    /// throws, and still takes a landing block for a limit of the request. Its
+    /// result is a [`crate::ty::Ty::Tagged`] value rather than a bare `int`.
     ///
     /// **One tag per target, not one per (source, target) pair.** This helper
     /// dispatches on the operand's runtime tag, which is what makes `rule:expressions/nullable-conversion`'s "a `null` operand yields `null`" and
@@ -4254,9 +4279,9 @@ pub enum Helper {
     /// this is the *only* row that pays `rule:errors/propagation`'s calling convention, and it
     /// is the row that has nothing cheaper to pay.
     ///
-    /// It cannot fail — `rule:expressions/mixed-equality` makes a mismatched pair
-    /// `false` rather than a
-    /// throw — so unlike a conversion helper it carries no error edge.
+    /// It never throws: `rule:expressions/mixed-equality` makes a mismatched
+    /// pair `false`. The call still takes a landing block for a limit of the
+    /// request.
     Identical,
     /// `a == b` over two operands whose *representations* differ but whose
     /// types are one domain —
@@ -4278,7 +4303,8 @@ pub enum Helper {
     /// A `decimal` operand never reaches here — [`Self::DecimalEq`] already
     /// takes every pairing one side of which is a `decimal`, and a
     /// [`crate::ty::Ty::Tagged`] one takes [`Self::Identical`]. Like both of
-    /// those it is total, so it carries no error edge.
+    /// those it is total, so it never throws. The call still takes a landing
+    /// block for a limit of the request.
     NumericEq,
     /// `a < b` over that same pair of representations — the ordering half of
     /// [`Self::NumericEq`], and exact for the same reason.
@@ -4298,7 +4324,8 @@ pub enum Helper {
     ///
     /// **`>` is this helper with its operands swapped**, the arrangement
     /// [`Self::DecimalLt`] already uses; a matched pair never reaches here at
-    /// all, being one machine comparison. Total, so no error edge.
+    /// all, being one machine comparison. It is total, so it never throws. The
+    /// call still takes a landing block for a limit of the request.
     NumericLt,
     /// `a <= b` over a mixed numeric pair — [`Self::NumericLt`]'s row
     /// inclusive, and `>=` is this one swapped.
@@ -4460,9 +4487,10 @@ pub enum Helper {
     /// `$m[$k]` under a `??` — [`Self::ValueIndexGet`] with
     /// [`AbsentKey::Null`]'s answer, and one row wider: a base whose tag is
     /// not an array answers `null` too rather than throwing, which is what
-    /// PHP's `??` does for `$m["k"]` over any `$m` at all. Infallible, so it
-    /// carries no error edge — the same split
-    /// [`AbsentKey`] draws for the statically typed pair.
+    /// PHP's `??` does for `$m["k"]` over any `$m` at all. It never throws,
+    /// which is the split [`AbsentKey`] draws for the statically typed pair.
+    /// The call still takes a landing block for a limit of the request, which
+    /// an [`InstKind::ArrayGet`] does not.
     ValueIndexOptionalGet,
     /// `$a[$k]` where the *key* carries no static type — a subscript, an
     /// array literal's explicit `key =>` and an `unset` alike, over a
@@ -4493,8 +4521,9 @@ pub enum Helper {
     /// same reason.
     ///
     /// **`!=` is this helper under [`UnOp::Not`]**, the arrangement
-    /// [`Self::NumericEq`] and [`Self::DecimalEq`] already use, and it is
-    /// total, so it carries no error edge.
+    /// [`Self::NumericEq`] and [`Self::DecimalEq`] already use. It is total, so
+    /// it never throws, and the call still takes a landing block for a limit of
+    /// the request.
     ///
     /// The qualifier is invisible at this level by design: a `secret string`
     /// erases to [`crate::ty::Ty::Str`] and a `secret bytes` to
@@ -4637,6 +4666,7 @@ pub enum Helper {
     /// `LogicError` for an object the body was not checked against is this
     /// row's error edge.
     BindCallable,
+}
 }
 
 /// A binary arithmetic or comparison operator, already resolved to a single
@@ -5567,6 +5597,32 @@ impl Helper {
         matches!(self, Helper::TaggedWidenToFloat)
     }
 
+    /// The arguments whose reference this helper takes, by position. It
+    /// borrows every other one. The one list both the debugger's slots
+    /// (`crate::debug_ends`) and a lent body (`crate::ownership`) read.
+    ///
+    /// An argument that is taken only where the call succeeds is listed too:
+    /// the root of an array write stays the caller's when the write throws.
+    /// `crates/nvs-codegen/tests/helper_takes.rs` calls each helper and
+    /// compares the reference counts with this list.
+    #[must_use]
+    pub const fn takes(self) -> &'static [usize] {
+        match self {
+            // The root, and the value to store.
+            Helper::ArrayWriteThrough | Helper::ArrayInoutWrite => &[0, 3],
+            // The root of the write. A failed `clone` takes its operand,
+            // because no instruction runs after that call.
+            Helper::ArrayStrAppendThrough
+            | Helper::ArrayUnsetThrough
+            | Helper::CloneOperandNotAnObject => &[0],
+            // The text of what was accepted, for the same reason.
+            Helper::SingleValueMismatch
+            | Helper::PropertyPathMismatch
+            | Helper::StringHolesMismatch => &[1],
+            _ => &[],
+        }
+    }
+
     /// Whether this helper may run user code: a callable, an erased method,
     /// or a class's `toString`. One exhaustive `match`, as
     /// [`InstKind::effects`] is.
@@ -5578,6 +5634,10 @@ impl Helper {
     /// runs program code. A release counts as no program code, as
     /// [`InstKind::Release`] does, so a helper whose only way in is a release
     /// stays `false`.
+    ///
+    /// A `false` row does not cover the handler of `Core\Fatal::onLimit`. The
+    /// runtime checks the request's memory limit before each body, and a breach
+    /// there runs the handler and then ends the call with a `FATAL`.
     #[must_use]
     pub const fn may_run_user_code(self) -> bool {
         match self {

@@ -6640,7 +6640,11 @@ enum RuntimeSig {
 /// This mapping is why `nvs-codegen` exists as the crate that depends on both:
 /// `nvs-runtime` deliberately does not know `nvs_ir::Helper`, and `nvs-ir`
 /// deliberately does not know a symbol name.
-fn helper_symbol(helper: Helper) -> Result<&'static str, CodegenError> {
+///
+/// # Errors
+///
+/// An internal [`CodegenError`] for a variant with no row here.
+pub fn helper_symbol(helper: Helper) -> Result<&'static str, CodegenError> {
     Ok(match helper {
         Helper::IntToString => "nvs_int_to_string",
         Helper::UintToString => "nvs_uint_to_string",

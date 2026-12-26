@@ -277,6 +277,8 @@ mod pool;
 mod ty;
 
 #[doc(hidden)]
+pub use emit::helper_symbol;
+#[doc(hidden)]
 pub use pool::{
     Stop, compile_thread_priorities, current_thread_priority, stopping, with_compile_threads,
 };

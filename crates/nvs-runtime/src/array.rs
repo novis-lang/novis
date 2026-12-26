@@ -4597,7 +4597,9 @@ crate::nvs_helper! {
     /// `args[0]` is the subject variable's array, whose reference the write
     /// consumes and gives back as the result. `args[1]` is the array the loop
     /// walks, borrowed. `args[2]` is the position the cursor is on, and
-    /// `args[3]` the value, whose reference is consumed on every path.
+    /// `args[3]` the value, whose reference this body consumes whether it
+    /// returns or throws. A limit check that ends the call before the body
+    /// leaves it as it was.
     ///
     /// Where the subject is still the walked array and only the variable and
     /// the loop hold it, the value replaces the entry at the position, with no
