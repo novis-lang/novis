@@ -350,6 +350,7 @@ crate::record::codec_struct!(Delegation {
     field,
     params,
     return_ty,
+    returns_secret,
     frame,
     span,
 });
@@ -2929,6 +2930,13 @@ pub struct Delegation {
     pub params: Vec<TypeId>,
     /// The forwarded method's declared return type.
     pub return_ty: TypeId,
+    /// Whether the method's return type contains a `secret` once the
+    /// arguments of the class's `implements` clause are in it.
+    /// [`Self::return_ty`] keeps the interface's type variables, so it does
+    /// not say so for an `Iterator<secret string>`. `nvs_ir::lower` puts such
+    /// a method on the class's list of methods that return a secret
+    /// (`rule:security/secret-sinks-refuse`).
+    pub returns_secret: bool,
     /// The `Class::method() at <file>:<line>` backtrace label the forward's
     /// error edge propagates under, rendered here because this is where the
     /// `by $field` clause's span can still be resolved to a line.

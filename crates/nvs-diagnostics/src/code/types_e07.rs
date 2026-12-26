@@ -426,7 +426,9 @@ codes! {
     /// synthesized forward has no answer for: a name that is no property has
     /// no slot to read, a nullable one has nothing to dispatch on when it
     /// holds `null`, and a type that does not satisfy `I` has no member for
-    /// the forward to name.
+    /// the forward to name. The type arguments of `I` are part of it: the
+    /// forward converts nothing, so a delegate at other arguments would give
+    /// its values at a type they do not have.
     ///
     /// This code is what makes `crate::conformance`'s check **per member**
     /// rather than whole-class. Without it, a member no forward covers could
@@ -436,7 +438,9 @@ codes! {
     /// here and every member the delegation does not supply is judged there.
     pub const E_DELEGATE_TYPE_MISMATCH: Code = Code::new("E0720").card(
         "In `implements I by $property`, `$property` must be a property of this class. Its type \
-         must be a class or interface that implements `I`, and it cannot be nullable.",
+         must be a class or interface that implements `I`, and it cannot be nullable. For \
+         `implements Iterator<string> by $property`, the property must be an `Iterator<string>` \
+         too, and not an `Iterator<secret string>`.",
     );
     /// A member of a delegated interface whose shape `rule:classes/delegation-by-property`'s
     /// synthesized forward cannot express: a `static` member, a variadic

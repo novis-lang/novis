@@ -1550,6 +1550,12 @@ at the call site ([`statements/inout-is-written-at-the-call`](statements.md#stat
 Writing the member by hand is the way out. Every member the delegation does not supply is owed exactly
 as it would be without the clause.
 
+The field satisfies a generic interface at the type arguments the clause writes, compared as an
+assignment compares them. The forward converts nothing, so `Iterator<string>` over a delegate of
+`Iterator<secret string>` would drop the qualifier, and `Iterable<int>` over an `Iterable<string>`
+would read a pointer as a number. A forward whose return contains a `secret` is on the class's list of
+such methods ([`security/secret-sinks-refuse`](security.md#security-secret-sinks-refuse)).
+
 **Memory:** each instance holds one pointer-sized property per delegated interface, plus the
 delegate object it points to. That replaces the state a trait copied into every consuming class, so it
 is not a new kind of cost, and it is an ordinary property a reader can inspect.

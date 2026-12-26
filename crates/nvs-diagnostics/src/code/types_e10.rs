@@ -416,11 +416,14 @@ codes! {
     );
 
     /// A class or an interface that is both halves of an iteration pair at
-    /// different types (`rule:iteration/concrete-generic-implements`).
+    /// different types, or one half at a `secret` type and again through an
+    /// interface that gives it no type
+    /// (`rule:iteration/concrete-generic-implements`).
     pub const E_ITERATION_PAIR_AT_TWO_TYPES: Code = Code::new("E1035").card(
         "A class can be an `Iterable` and an `Iterator` at the same time, but only of the same \
          type. `Iterable<string>` and `Iterator<int>` on one class is an error. The same is true \
          for `KeyedIterable` and `KeyedIterator`. Write the same types for both, or implement \
-         only one of them.",
+         only one of them. An interface that extends `Iterator` gives each value as `mixed`. A \
+         class of `secret` values cannot implement such an interface.",
     );
 }

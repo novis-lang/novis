@@ -1017,6 +1017,16 @@
         "lang:types/qualifiers-tainted-and-secret"
       ],
       "text": "An object that gives `secret` values in a loop can no longer be used as an `Iterable<mixed>` or an `Iterator<mixed>`. The test or the conversion now throws a `LogicError`. Before, the loop gave each secret as plain text."
+    },
+    {
+      "kind": "fixed",
+      "security": true,
+      "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:H/VI:H/VA:N/SC:N/SI:N/SA:N",
+      "features": [
+        "lang:classes/interfaces",
+        "lang:types/qualifiers-tainted-and-secret"
+      ],
+      "text": "`implements Iterator<string> by $rows` now needs a `$rows` of the same type. Before, an `Iterator<secret string>` or an `Iterator<tainted string>` compiled there, and its values became a plain `string`. A forwarded method that returns a `secret` now throws a `LogicError` when it is called through `mixed`."
     }
   ],
   "unseen": {

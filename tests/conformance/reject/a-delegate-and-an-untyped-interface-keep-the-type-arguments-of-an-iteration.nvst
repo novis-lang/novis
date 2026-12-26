@@ -1,0 +1,35 @@
+--TEST--
+A delegate at other type arguments than its clause does not compile, and neither does a class of `secret` values that is also an iterator with no type — `rule:classes/delegation-by-property`, `rule:iteration/concrete-generic-implements`
+--FILE--
+<?nvs
+class Cursor implements Iterator<secret string> {
+    public function advance(): bool { return false; }
+    public function current(): secret string { secret string $s = "s3cr3t"; return $s; }
+}
+class LosesSecret implements Iterator<string> by $in {
+    public function constructor(private Iterator<secret string> $in) {}
+}
+class LosesSecretOfAClass implements Iterator<mixed> by $in {
+    public function constructor(private Cursor $in) {}
+}
+class LosesTainted implements Iterable<string> by $in {
+    public function constructor(private Iterable<tainted string> $in) {}
+}
+class ReadsTextAsANumber implements Iterable<int> by $in {
+    public function constructor(private Iterable<string> $in) {}
+}
+interface Untyped extends Iterator {}
+class Both extends Cursor implements Untyped {}
+--EXPECTF-ERROR--
+error[E0720]: `$in` is `Iterator<secret string>`, which cannot satisfy `Iterator<string>`
+%A
+error[E0720]: `$in` is `Cursor`, which cannot satisfy `Iterator<mixed>`
+%A
+error[E0720]: `$in` is `Iterable<tainted string>`, which cannot satisfy `Iterable<string>`
+%A
+error[E0720]: `$in` is `Iterable<string>`, which cannot satisfy `Iterable<int>`
+%A
+error[E1035]: `Both` is `Iterator<secret string>`, and also `Iterator` with no type
+%A
+error: aborting due to 5 errors
+To read what a code means and how to fix it, run `nvs agent show <code>`.

@@ -614,23 +614,55 @@ pub(crate) fn check_member_conflicts(decl: &ClassDecl, qname: &QName, env: &mut 
 ///
 /// An interface that extends one of the four can fix no type for it, so a
 /// class that reaches one half that way and the other at a type has a
-/// conflict too.
+/// conflict too. A read through such an interface gives `mixed`, so a class
+/// that reaches the same half also at a `secret` type is reported as well:
+/// `mixed` drops the qualifier (`rule:security/secret-sinks-refuse`).
 pub(crate) fn check_iteration_pairs(at: Span, qname: &QName, env: &mut Env<'_>) {
     use nvs_hir::interfaces::{ITERABLE, ITERATOR, KEYED_ITERABLE, KEYED_ITERATOR};
     for (iterable, iterator) in [(ITERABLE, ITERATOR), (KEYED_ITERABLE, KEYED_ITERATOR)] {
-        let Some((made, own)) = iteration_pair_conflict(qname, iterable, iterator, env) else {
+        let reached = iteration_arguments(qname, iterable, iterator, env);
+        let pair = pair_conflict(&reached);
+        let lost = secret_behind_no_type(&reached, iterable, iterator, env);
+        if pair.is_none() && lost.is_none() {
             continue;
-        };
+        }
         let inherited = env.graph.get(qname).is_some_and(|links| {
             links
                 .extends
                 .iter()
                 .chain(links.implements.iter())
-                .any(|parent| iteration_pair_conflict(parent, iterable, iterator, env).is_some())
+                .any(|parent| {
+                    let reached = iteration_arguments(parent, iterable, iterator, env);
+                    pair_conflict(&reached).is_some()
+                        || secret_behind_no_type(&reached, iterable, iterator, env).is_some()
+                })
         });
         if inherited {
             continue;
         }
+        let Some((made, own)) = pair else {
+            if let Some((half, args)) = lost {
+                let args: Vec<String> = args.iter().map(|&a| env.interner.describe(a)).collect();
+                env.diags.report(
+                    Diagnostic::error(
+                        code::E_ITERATION_PAIR_AT_TWO_TYPES,
+                        format!(
+                            "`{qname}` is `{half}<{}>`, and also `{half}` with no type",
+                            args.join(", ")
+                        ),
+                    )
+                    .with_primary(
+                        at,
+                        "a read through the interface with no type loses `secret`",
+                    )
+                    .with_help(format!(
+                        "an interface that extends `{half}` gives each value as `mixed`. Remove \
+                         that interface from this class, or give values that are not `secret`"
+                    )),
+                );
+            }
+            continue;
+        };
         let written = |name: &str, args: &[TypeId]| {
             if args.is_empty() {
                 return format!("{name}` with no type");
@@ -653,14 +685,48 @@ pub(crate) fn check_iteration_pairs(at: Span, qname: &QName, env: &mut Env<'_>) 
     }
 }
 
-/// The arguments of the first `iterable` and `iterator` that `qname` reaches
-/// at different types, or `None` where each pair it reaches agrees.
-fn iteration_pair_conflict(
+/// The arguments of the first two halves in `reached` that are at different
+/// types, or `None` where each pair agrees.
+fn pair_conflict((made, own): &IterationArguments) -> Option<(Vec<TypeId>, Vec<TypeId>)> {
+    made.iter()
+        .find_map(|a| own.iter().find(|b| *b != a).map(|b| (a.clone(), b.clone())))
+}
+
+/// The half in `reached` that a class has both with no type and at a type that
+/// contains a `secret`, with the arguments of the second.
+fn secret_behind_no_type<'a>(
+    (made, own): &IterationArguments,
+    iterable: &'a str,
+    iterator: &'a str,
+    env: &Env<'_>,
+) -> Option<(&'a str, Vec<TypeId>)> {
+    [(iterable, made), (iterator, own)]
+        .into_iter()
+        .find_map(|(half, reached)| {
+            if !reached.iter().any(Vec::is_empty) {
+                return None;
+            }
+            reached
+                .iter()
+                .find(|args| {
+                    args.iter()
+                        .any(|&arg| crate::expr::type_contains_secret(arg, env.interner))
+                })
+                .map(|args| (half, args.clone()))
+        })
+}
+
+/// Each argument list a class has for the first and for the second half of an
+/// iteration pair. An empty list is an interface that extends the half.
+type IterationArguments = (Vec<Vec<TypeId>>, Vec<Vec<TypeId>>);
+
+/// The arguments `qname` and its ancestors give `iterable` and `iterator`.
+fn iteration_arguments(
     qname: &QName,
     iterable: &str,
     iterator: &str,
     env: &Env<'_>,
-) -> Option<(Vec<TypeId>, Vec<TypeId>)> {
+) -> IterationArguments {
     let mut made: Vec<Vec<TypeId>> = Vec::new();
     let mut own: Vec<Vec<TypeId>> = Vec::new();
     let _: Option<()> =
@@ -685,8 +751,7 @@ fn iteration_pair_conflict(
             }
             None
         });
-    made.iter()
-        .find_map(|a| own.iter().find(|b| *b != a).map(|b| (a.clone(), b.clone())))
+    (made, own)
 }
 
 /// Every method name `qname` and its ancestors declare, appended to `out`.
@@ -1775,7 +1840,8 @@ fn resolve_delegations(
             {
                 continue;
             }
-            let Some((_, sig)) = resolve_method_ref(&interface, &method, env.signatures, env.graph)
+            let Some((owner, sig)) =
+                resolve_method_ref(&interface, &method, env.signatures, env.graph)
             else {
                 continue;
             };
@@ -1811,12 +1877,17 @@ fn resolve_delegations(
                 continue;
             }
             covered.insert(method.clone());
+            // The forward is declared with the interface's own type variables,
+            // and only the class's clause says that one of them is a `secret`.
+            let given = bind_interface_args(qname, owner, sig, env).return_ty;
+            let returns_secret = crate::expr::type_contains_secret(given, env.interner);
             env.exprs.record_delegation(Delegation {
                 class: label.clone(),
                 method: method.clone(),
                 field: field.clone(),
                 params: sig.params.to_vec(),
                 return_ty: sig.return_ty,
+                returns_secret,
                 frame: format!("{label}::{method}() at {}:{}", env.src.name(), line + 1),
                 span: field_span,
             });
@@ -1827,8 +1898,15 @@ fn resolve_delegations(
 
 /// `rule:classes/delegation-by-property` bullet 1: whether `field` can carry `interface`'s members at
 /// all — a declared property of `qname` (its own or an inherited one) whose
-/// type is a **non-nullable** class or interface that satisfies `interface`.
-/// Reports one `E0720` and answers `false` where it cannot.
+/// type is a **non-nullable** class or interface that satisfies `interface`
+/// at the type arguments the clause writes. Reports one `E0720` and answers
+/// `false` where it cannot.
+///
+/// The arguments are compared as an assignment compares them, because the
+/// forward returns the delegate's value with no conversion: an
+/// `Iterator<string>` over a delegate of `Iterator<secret string>` would drop
+/// the qualifier, and an `Iterable<int>` over an `Iterable<string>` would read
+/// a pointer as a number.
 ///
 /// Each half is a failure the synthesized forward has no answer for.
 /// `nvs_ir::lower::call::delegation_forward` reads the slot, retains it and
@@ -1868,6 +1946,17 @@ fn check_delegate_field(
     if env.interner.is_error(ty) {
         return true;
     }
+    let args = env
+        .signatures
+        .get(qname)
+        .and_then(|sig| sig.implements.iter().find(|(name, _)| name == interface))
+        .map(|(_, args)| args.clone())
+        .unwrap_or_default();
+    // An argument that did not resolve has reported already.
+    if args.iter().any(|&arg| env.interner.is_error(arg)) {
+        return true;
+    }
+    let wanted = env.interner.generic_class(interface.clone(), args);
     let described = env.interner.describe(ty);
     let nullable = env.interner.is_nullable(ty);
     let target = match env.interner.get(ty) {
@@ -1878,6 +1967,7 @@ fn check_delegate_field(
         && target.is_some_and(|name| {
             crate::above::implements_interface(&name, interface, env.signatures, env.graph)
         })
+        && fits(ty, wanted, env)
     {
         return true;
     }
@@ -1886,14 +1976,15 @@ fn check_delegate_field(
     } else {
         "the delegate's type does not satisfy this interface"
     };
+    let wanted = env.interner.describe(wanted);
     env.diags.report(
         Diagnostic::error(
             code::E_DELEGATE_TYPE_MISMATCH,
-            format!("`${field}` is `{described}`, which cannot satisfy `{interface}`"),
+            format!("`${field}` is `{described}`, which cannot satisfy `{wanted}`"),
         )
         .with_primary(field_span, why.to_owned())
         .with_help(format!(
-            "declare `${field}` as `{interface}`, or as a class that implements it. The type \
+            "declare `${field}` as `{wanted}`, or as a class that implements it. The type \
              cannot be nullable"
         )),
     );

@@ -2438,6 +2438,11 @@ fn link(
             [].into(),
             [].into(),
         ));
+        // The forward has no signature of its own for `exprs.secret_returns`
+        // to name, so the record of the delegation says it.
+        if delegation.returns_secret {
+            class.secret_returns.push(delegation.method.clone());
+        }
         functions.push(function);
     }
 
