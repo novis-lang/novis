@@ -43,7 +43,7 @@ pub use diagnostic::{Code, Diagnostic, Diagnostics, Label, LabelStyle, Severity,
 pub use paths::lexical_normalize;
 pub use render::{AGENT_SHOW_LINE, Renderer};
 pub use source::{
-    Known, MASK, MAX_SOURCE_LEN, Pins, PositionEncoding, SourceFile, SourceMap, Stamp,
+    Known, Link, MASK, MAX_SOURCE_LEN, Pins, PositionEncoding, SourceFile, SourceMap, Stamp,
     canonical_key, folder_key, plain_path, resolved_key, span_text,
 };
 pub use span::{BytePos, SourceId, Span, Spanned, spans_hidden, with_spans_hidden};

@@ -16,9 +16,9 @@
 //!   moved parses clean and splices ([`nvs_hir::KeptWalk::splice`]).
 //!
 //! Then every file is loaded into the map in the kept order, each missed path
-//! is noted again, and the kept grant table and packages are the result. So
-//! the map, and the trace the server builds from it, name every file and
-//! missed path a fresh walk names.
+//! and each link is noted again, and the kept grant table and packages are the
+//! result. So the map, and the trace the server builds from it, name every
+//! file, missed path and link a fresh walk names.
 //!
 //! **What it spends:** see `nvs_lsp::graph::KeptResolution`. A compile where it
 //! does not hold after files were loaded builds the map again, so it reads
@@ -62,6 +62,7 @@ pub(crate) struct Fresh {
     shapes: Option<nvs_hir::Shapes>,
     files: Vec<KeptFile>,
     missed: Vec<PathBuf>,
+    links: Vec<nvs_diagnostics::Link>,
     packages: nvs_types::package::Packages,
 }
 
@@ -88,6 +89,7 @@ impl Fresh {
             shapes: Some(shapes),
             files,
             missed: map.missed().to_vec(),
+            links: map.links().to_vec(),
             packages,
         }
     }
@@ -110,6 +112,7 @@ impl Fresh {
             inputs,
             files: self.files,
             missed: self.missed,
+            links: self.links,
             grants,
             packages: self.packages,
         }
@@ -170,6 +173,9 @@ pub(crate) fn take(
     }
     for path in &kept.missed {
         map.note_missing(path);
+    }
+    for link in &kept.links {
+        map.note_link(&link.written, &link.found);
     }
     for id in moved {
         let mut diags = Diagnostics::new();

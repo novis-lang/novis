@@ -16,6 +16,7 @@ use std::process::Command;
 use std::thread;
 use std::time::{Duration, Instant};
 
+use nvs_repo::{link_dir, unlink_dir};
 use nvs_test::serve::Served;
 
 /// How long a swapped link has to reach a request before the case fails. The
@@ -72,19 +73,47 @@ impl Server {
     /// The `Referrer-Policy` of one `GET /`, or `None` where the response has
     /// none or there is no response.
     fn policy(&self) -> Option<String> {
-        let mut stream = TcpStream::connect(self.addr).ok()?;
-        stream.set_read_timeout(Some(BOUND)).ok()?;
-        write!(stream, "GET / HTTP/1.0\r\nHost: localhost\r\n\r\n").ok()?;
-        let mut raw = Vec::new();
-        stream.read_to_end(&mut raw).ok()?;
-        let text = String::from_utf8_lossy(&raw);
-        let (head, _) = text.split_once("\r\n\r\n")?;
+        let (head, _) = self.get()?;
         head.lines().skip(1).find_map(|line| {
             let (key, value) = line.split_once(':')?;
             key.trim()
                 .eq_ignore_ascii_case("referrer-policy")
                 .then(|| value.trim().to_owned())
         })
+    }
+
+    /// The head and the body of one `GET /`, or `None` where there is no response.
+    fn get(&self) -> Option<(String, String)> {
+        let mut stream = TcpStream::connect(self.addr).ok()?;
+        stream.set_read_timeout(Some(BOUND)).ok()?;
+        write!(stream, "GET / HTTP/1.0\r\nHost: localhost\r\n\r\n").ok()?;
+        let mut raw = Vec::new();
+        stream.read_to_end(&mut raw).ok()?;
+        let text = String::from_utf8_lossy(&raw);
+        let (head, body) = text.split_once("\r\n\r\n")?;
+        Some((head.to_owned(), body.to_owned()))
+    }
+
+    /// Polls until a response has the body `wanted`.
+    ///
+    /// # Panics
+    ///
+    /// When that takes longer than [`BOUND`]. The message has the last body and what the
+    /// server wrote to standard error.
+    fn awaits_body(&self, wanted: &str) {
+        let started = Instant::now();
+        loop {
+            let seen = self.get().map(|(_, body)| body);
+            if seen.as_deref() == Some(wanted) {
+                return;
+            }
+            assert!(
+                started.elapsed() <= BOUND,
+                "the body was {seen:?}, not `{wanted}`, after {BOUND:?}; the server wrote: {}",
+                self.said()
+            );
+            thread::sleep(POLL);
+        }
     }
 
     /// Polls until a response carries `wanted` as its `Referrer-Policy`.
@@ -172,22 +201,41 @@ fn a_kubelet_configmap_update_is_read_by_the_next_check() {
     server.awaits("same-origin");
 }
 
-/// A link to the folder `target` at `at`. On Windows a junction, which needs no
-/// right, is made where a symbolic link cannot be.
-fn link_dir(target: &Path, at: &Path) {
-    #[cfg(unix)]
-    let linked = std::os::unix::fs::symlink(target, at).is_ok();
-    #[cfg(windows)]
-    let linked = std::os::windows::fs::symlink_dir(target, at).is_ok()
-        || nvs_repo::spawn("cmd", &[])
-            .arg("/C")
-            .arg("mklink")
-            .arg("/J")
-            .arg(at)
-            .arg(target)
-            .output()
-            .is_ok_and(|out| out.status.success());
-    assert!(linked, "`{}` could not be linked", at.display());
+/// A `current` link between two library folders, below an entry that is no link. The program
+/// `require`s one file through it and autoloads one class through it. The old folder stays as it
+/// was, so no file the server read changes. The next check still finds the new release.
+#[test]
+fn a_swapped_link_to_the_programs_own_code_is_read_by_the_next_check() {
+    let base = nvs_repo::scratch_private("follows-links-code");
+    let program = base.join("program");
+    write_file(
+        &program.join("app.nvs"),
+        "<?nvs\nautoload('./current/src', { prefix: 'Shop', code: true });\n\
+         require './current/part.nvs';\necho Shop\\Cart::release();\n",
+    );
+    let releases = base.join("releases");
+    for release in ["one", "two"] {
+        write_file(
+            &releases.join(release).join("part.nvs"),
+            &format!("<?nvs\necho \"{release} \";\n"),
+        );
+        write_file(
+            &releases.join(release).join("src").join("Cart.nvs"),
+            &format!(
+                "<?nvs\nnamespace Shop;\n\nclass Cart {{\n    public static function release(): string {{\n        return \"{release}\";\n    }}\n}}\n"
+            ),
+        );
+    }
+    let root = base.join("nvs.toml");
+    write_file(&root, "[mode]\ndefault = \"production\"\n");
+    let current = program.join("current");
+    link_dir(&releases.join("one"), &current);
+
+    let server = Server::start(&program, &root);
+    server.awaits_body("one one");
+    unlink_dir(&current);
+    link_dir(&releases.join("two"), &current);
+    server.awaits_body("two two");
 }
 
 /// A link deploy: `current` points at one release folder, and the next deploy
@@ -210,11 +258,7 @@ fn a_swapped_current_link_is_read_by_the_next_check() {
     let server = Server::start(&program, &current.join("nvs.toml"));
     server.awaits("no-referrer");
 
-    // A directory link is removed as a directory on Windows and as a file on Unix.
-    #[cfg(windows)]
-    std::fs::remove_dir(&current).expect("`current` is unlinked");
-    #[cfg(not(windows))]
-    std::fs::remove_file(&current).expect("`current` is unlinked");
+    unlink_dir(&current);
     link_dir(&two, &current);
 
     server.awaits("same-origin");

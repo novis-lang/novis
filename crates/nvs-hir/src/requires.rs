@@ -704,6 +704,7 @@ fn walk(
                         );
                         continue;
                     };
+                    map.note_link(&target, &canonical);
                     if let Some(base) =
                         canonical_base.get_or_insert_with(|| canonicalize(&base_dir))
                     {

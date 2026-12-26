@@ -540,6 +540,8 @@ pub struct SourceMap {
     /// Every path a load asked for and got no file from, in the order asked —
     /// see [`SourceMap::missed`].
     missed: Vec<PathBuf>,
+    /// Every path that led through a link — see [`SourceMap::links`].
+    links: Vec<Link>,
     /// Bytes no snippet prints — see [`SourceMap::conceal`].
     concealed: Vec<Span>,
     /// The ids a loaded path keeps across maps — see [`SourceMap::pinned`].
@@ -731,6 +733,66 @@ fn unverbatim(path: &Path, windows: bool) -> std::borrow::Cow<'_, Path> {
     match rest.strip_prefix(r"UNC\") {
         Some(share) => Cow::Owned(PathBuf::from(format!(r"\\{share}"))),
         None => Cow::Borrowed(Path::new(rest)),
+    }
+}
+
+/// A path a compilation resolved through a symbolic link or a junction, and the path it found.
+///
+/// A program is keyed and read by the paths it found, so a link that names another folder later
+/// moves none of them. Whoever reuses a compile resolves each link again ([`Self::holds`]).
+/// **Cost:** two paths per path that leads through a link, and nothing for any other path.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Link {
+    /// The path the program led to, with the link in it.
+    pub written: PathBuf,
+    /// The canonical path it resolved to.
+    pub found: PathBuf,
+}
+
+impl Link {
+    /// The link `written` led through to its canonical path `found`, or `None` where `found` is
+    /// `written` with its `.` and `..` steps folded.
+    ///
+    /// It asks the disk nothing. A path that differs for another reason, such as a relative one
+    /// under a working directory that is itself a link, counts as a link, which costs one more
+    /// resolve at a later start and is never wrong.
+    #[must_use]
+    pub fn crossed(written: &Path, found: &Path) -> Option<Self> {
+        if written == found || crate::embedded::is_active() {
+            return None;
+        }
+        let same = std::path::absolute(written).is_ok_and(|whole| {
+            let mut folded = PathBuf::new();
+            for part in plain_path(&whole).components() {
+                match part {
+                    std::path::Component::CurDir => {}
+                    std::path::Component::ParentDir => {
+                        folded.pop();
+                    }
+                    other => folded.push(other),
+                }
+            }
+            let found = plain_path(found);
+            if cfg!(windows) {
+                folded.as_os_str().eq_ignore_ascii_case(found.as_os_str())
+            } else {
+                folded == *found
+            }
+        });
+        (!same).then(|| Self {
+            written: written.to_path_buf(),
+            found: found.to_path_buf(),
+        })
+    }
+
+    /// Whether the written path still resolves to the path it found. Cost: one `canonicalize`.
+    #[must_use]
+    pub fn holds(&self) -> bool {
+        nvs_footprint::exists(&self.written);
+        crate::work::count(crate::work::Kind::Resolved);
+        self.written
+            .canonicalize()
+            .is_ok_and(|now| now == self.found)
     }
 }
 
@@ -1162,6 +1224,19 @@ impl SourceMap {
     #[must_use]
     pub fn missed(&self) -> &[PathBuf] {
         &self.missed
+    }
+
+    /// Records that `written` resolved to `found`, where it led through a link
+    /// ([`Link::crossed`]).
+    pub fn note_link(&mut self, written: &Path, found: &Path) {
+        self.links.extend(Link::crossed(written, found));
+    }
+
+    /// Every path this compilation resolved through a link, in the order it resolved them. A
+    /// caller that reuses the compile checks that each one still holds.
+    #[must_use]
+    pub fn links(&self) -> &[Link] {
+        &self.links
     }
 
     /// How many files have been added.

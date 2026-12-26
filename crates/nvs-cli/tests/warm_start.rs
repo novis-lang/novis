@@ -676,6 +676,59 @@ fn a_program_that_discovers_its_packages_takes_its_manifest() {
     drop(fs::remove_dir_all(&dir));
 }
 
+/// A link the program's code is reached through is switched to another folder, and the old
+/// folder stays as it was. The next start runs the new code, for each way a program reaches a
+/// file: a `require`, an `autoload` root and a folder a `*` matches below the link. A start
+/// with the link unchanged takes its manifest.
+#[test]
+fn a_switched_link_misses_the_manifest_and_runs_the_new_code() {
+    let class = |release: &str| {
+        format!(
+            "<?nvs\nnamespace Shop;\n\nclass Cart {{\n    public static function release(): string {{\n        return \"{release}\";\n    }}\n}}\n"
+        )
+    };
+    for (name, app) in [
+        ("require", "require 'lib/part.nvs';\n"),
+        (
+            "root",
+            "autoload('./lib/Shop', { prefix: 'Shop', code: true });\necho Shop\\Cart::release();\n",
+        ),
+        (
+            "glob",
+            "autoload('./lib/*', { code: true });\necho Shop\\Cart::release();\n",
+        ),
+    ] {
+        let dir = nvs_repo::scratch_private(&format!("warm-link-{name}"));
+        let data = nvs_repo::scratch_private(&format!("warm-link-{name}-data"));
+        for release in ["one", "two"] {
+            let folder = dir.join("releases").join(release);
+            let shop = folder.join("Shop");
+            fs::create_dir_all(&shop).expect("the release folder is made");
+            write(
+                &folder,
+                "part.nvs",
+                &format!("<?nvs\necho \"{release}\";\n"),
+            );
+            write(&shop, "Cart.nvs", &class(release));
+        }
+        write(&dir, "app.nvs", &format!("<?nvs\n{app}"));
+        let link = dir.join("lib");
+        nvs_repo::link_dir(&dir.join("releases").join("one"), &link);
+        let run = || passes(&dir, &data, &["run", "--count", "app.nvs"]);
+        let cold = run();
+        assert_eq!(unwritten(&cold), None, "{name}: the manifest is written");
+        assert_eq!(cold.stdout, b"one", "{name}, cold");
+        assert_eq!(whole(&run()), "hit", "{name}, warm");
+
+        nvs_repo::unlink_dir(&link);
+        nvs_repo::link_dir(&dir.join("releases").join("two"), &link);
+        let moved = run();
+        assert_eq!(moved.stdout, b"two", "{name}: the new code runs");
+        assert!(why(&moved).starts_with("link:"), "{name}: {}", why(&moved));
+        assert_eq!(whole(&run()), "hit", "{name}, warm again");
+    }
+}
+
 /// A second `nvs build --compile` of the large program, unchanged, checks no file. It names
 /// the entry `./app.nvs`, so it misses the program's manifest, as the warm run above does.
 #[test]

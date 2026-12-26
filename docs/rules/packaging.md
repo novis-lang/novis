@@ -322,6 +322,13 @@ Its payload opens with the magic `NVSM`.
 **A hit hashes every file it names, and never trusts a size or a modification time.** A Windows
 clock is coarse, and a same-size edit within one tick would otherwise run old code. The bytes read
 for the hash become the run's source map, so a runtime error renders as after a cold start.
+**A path that led through a symbolic link or a junction is resolved again**, for each `require`,
+`autoload` root and probed file below the entry, and a link that leads elsewhere now is a miss. The
+other reads name the paths the link led to, and a deploy that points a `current` link at another
+release changes none of those. A running server resolves the same paths in each of its checks. It costs
+one resolve per such path and nothing for a program without links. Resolving every path again would
+also find a plain folder that a link replaced while each file kept its text, and is declined: it costs
+one resolve per file at every start.
 **A server's hit keeps each file's stamp, and the stamps decide nothing at the hit.** It takes each
 file's stamp on the open handle before it reads the file, and each listed folder's before its
 listing. A stamp taken before the read is never newer than the bytes, so a write in between moves
@@ -353,7 +360,7 @@ A `--count` run reads it like any other start, because the count
 is the proof: a hit's `compile:` line starts `whole=hit` and counts `tokens=0`, `checked=0`,
 `lowered=0` and `emitted=0`, and a miss starts `whole=miss why=<cause>`: `none`, `unread`,
 `decode`, `start`, `unit`, or the read that moved as `changed:`, `config:`, `file:`, `probe:`,
-`listed:` or `long:` with its path, relative to the working directory where it is under it. A cold
+`listed:`, `link:` or `long:` with its path, relative to the working directory where it is under it. A cold
 start that writes no manifest prints `compile: no manifest written: <why>` after it, such as
 `not-stored:no-in-place` or `not-whole:no-store`, so the first start says why the next one misses.
 A server prints no `compile:` line: its `program loaded` record names `whole`, and a miss names

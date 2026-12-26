@@ -2,6 +2,13 @@
   "entries": [
     {
       "kind": "fixed",
+      "features": [
+        "tools:cli/the-compile-cache"
+      ],
+      "text": "A program now runs the new code after a link in the path of a `require` or an `autoload` folder is changed to another folder. Before, `nvs run`, `nvs test`, `nvs build --compile` and a running server continued to use the code from the old folder."
+    },
+    {
+      "kind": "fixed",
       "security": true,
       "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:L/VI:N/VA:N/SC:N/SI:N/SA:N",
       "features": [

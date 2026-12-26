@@ -109,6 +109,8 @@ pub(crate) struct Served {
     pub(crate) files: Vec<(String, Option<[u8; 32]>)>,
     /// Each folder a discovery scan listed, and the names it held.
     pub(crate) listed: Vec<(String, Option<Vec<String>>)>,
+    /// Each path the program resolved through a link, and the path it found.
+    pub(crate) links: Vec<(String, String)>,
 }
 
 /// [`Served`] as the codec writes it.
@@ -118,6 +120,7 @@ type StoredServed = (
     (
         Vec<(String, Option<[u8; 32]>)>,
         Vec<(String, Option<Vec<String>>)>,
+        Vec<(String, String)>,
     ),
 );
 
@@ -155,11 +158,12 @@ impl Tables {
             let tests = Codec::take(r)?;
             let bundled = Codec::take(r)?;
             let served: Option<StoredServed> = Codec::take(r)?;
-            let served = served.map(|(program, answers, (files, listed))| Served {
+            let served = served.map(|(program, answers, (files, listed, links))| Served {
                 program,
                 answers,
                 files,
                 listed,
+                links,
             });
             Some(Self {
                 start,
@@ -252,6 +256,7 @@ fn gather(
     let mut reads = Vec::new();
     let mut names = Vec::new();
     let mut sources = std::collections::HashSet::new();
+    let mut links: Vec<nvs_diagnostics::Link> = Vec::new();
     for file in checked.map.files() {
         let Some(canonical) = file.canonical() else {
             if file.text().is_empty() {
@@ -280,8 +285,9 @@ fn gather(
             path: path.clone(),
             seen: manifest::Seen::Source(Digest::from_bytes(file.text_hash())),
         });
-        if let Some(path) = file.path() {
-            sources.insert(path.to_path_buf());
+        if let Some(written) = file.path() {
+            links.extend(nvs_diagnostics::Link::crossed(written, &path));
+            sources.insert(written.to_path_buf());
         }
         sources.insert(path);
     }
@@ -367,6 +373,21 @@ fn gather(
         }
         carried.push(path.to_str().ok_or(Unwritten::Encode)?.to_owned());
     }
+    // Each path that led through a link, so a link that names another folder now misses. The
+    // reads above name the files it led to, and those did not move.
+    let mut seen = std::collections::HashSet::new();
+    for link in links
+        .iter()
+        .chain(looked.links())
+        .chain(bundled.listed.iter().flat_map(|listing| &listing.links))
+    {
+        if seen.insert(&link.written) {
+            reads.push(manifest::Read {
+                path: link.written.clone(),
+                seen: manifest::Seen::Link(link.found.clone()),
+            });
+        }
+    }
     let listed = looked
         .listed
         .iter()
@@ -442,7 +463,7 @@ fn encode_tables(
         (
             served.program,
             served.answers,
-            (served.files, served.listed),
+            (served.files, served.listed, served.links),
         )
     });
     let copies: Vec<Option<StoredCopy>> = program

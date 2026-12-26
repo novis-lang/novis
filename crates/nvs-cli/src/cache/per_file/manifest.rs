@@ -14,6 +14,7 @@
 //!          | path: str | 2 digest: [u8; 32]  (another file the start read, such as a package.toml)
 //!          | name: str | 3 digest: [u8; 32]  (a source file a component carries)
 //!          | path: str | 4                   (looked for, and a folder there)
+//!          | path: str | 5 found: str        (a path through a link, and where it led)
 //! listing  = dir: str | 0 | 1 digest: [u8; 32]   (nothing to list, or the digest of its names)
 //! str, bytes = len: u32 | the bytes
 //! ```
@@ -39,6 +40,10 @@
 //! afresh by every start, so an edit to an extension's source, a removed extension or another
 //! pin misses (`carried:<name>`). An entry with no pin puts only its path into the store's
 //! environment, so the key alone never vouches for the text.
+//! A path that led through a symbolic link or a junction is resolved again and must lead to the
+//! same path. The other reads name the paths it led to, so a deploy that points a `current` link
+//! at another release changes none of them. Cost: one resolve per such path, and nothing for a
+//! program without links.
 //! Any difference is a miss. A payload that does not decode is a miss too
 //! (`rule:packaging/a-bad-cache-entry-is-a-miss-never-an-error`), and the next start that
 //! writes a manifest replaces it.
@@ -62,7 +67,7 @@ pub(crate) const MAGIC: [u8; 4] = *b"NVSM";
 
 /// The version of the manifest's format. It moves with every change to the layout above, or to
 /// what either section holds.
-const FORMAT: u32 = 4;
+const FORMAT: u32 = 5;
 
 /// The key the manifest of the program whose entry is `entry`, started as `kind` from `start`
 /// under the `[regex] backtracking` policy `backtracking`, is stored under in a store of
@@ -117,6 +122,8 @@ pub(crate) enum Seen {
     /// such as `packages/Shop/src` for `./packages/*/src`. What the folder holds is read by
     /// other reads, so only that it is a folder is checked.
     Folder,
+    /// A path that led through a link, with the canonical path it led to.
+    Link(PathBuf),
 }
 
 /// One path the start read, and what it found there.
@@ -220,6 +227,8 @@ pub(crate) enum Miss {
     Probe(PathBuf),
     /// A folder a discovery scan listed whose names moved.
     Listed(PathBuf),
+    /// A path that led through a link and leads to another path now, or to none.
+    Link(PathBuf),
     /// A source file longer than a source map holds.
     Long(PathBuf),
     /// The manifest names its files another way: another working directory or entry as
@@ -245,6 +254,7 @@ impl std::fmt::Display for Miss {
             Self::File(path) => ("file", path),
             Self::Probe(path) => ("probe", path),
             Self::Listed(path) => ("listed", path),
+            Self::Link(path) => ("link", path),
             Self::Long(path) => ("long", path),
         };
         write!(f, "{cause}:{}", shown(path))
@@ -290,6 +300,10 @@ impl Manifest {
                     out.0.extend_from_slice(digest.as_bytes());
                 }
                 Seen::Folder => out.0.push(4),
+                Seen::Link(found) => {
+                    out.0.push(5);
+                    out.bytes(found.to_str()?.as_bytes())?;
+                }
             }
         }
         out.u32(self.listed.len())?;
@@ -326,6 +340,7 @@ impl Manifest {
                 2 => Seen::File(Digest::from_bytes(input.digest()?)),
                 3 => Seen::Carried(Digest::from_bytes(input.digest()?)),
                 4 => Seen::Folder,
+                5 => Seen::Link(PathBuf::from(input.string()?)),
                 _ => return None,
             };
             reads.push(Read { path, seen });
@@ -401,6 +416,15 @@ impl Manifest {
                 Seen::Folder => {
                     if !nvs_diagnostics::work::stat(&read.path).is_ok_and(|meta| meta.is_dir()) {
                         return Err(Miss::File(read.path.clone()));
+                    }
+                }
+                Seen::Link(found) => {
+                    let link = nvs_diagnostics::Link {
+                        written: read.path.clone(),
+                        found: found.clone(),
+                    };
+                    if !link.holds() {
+                        return Err(Miss::Link(link.written));
                     }
                 }
                 Seen::File(digest) => {

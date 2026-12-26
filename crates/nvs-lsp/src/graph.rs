@@ -269,6 +269,8 @@ pub struct KeptResolution {
     pub files: Vec<KeptFile>,
     /// Every path the map looked for and found nothing at, in its order.
     pub missed: Vec<PathBuf>,
+    /// Every path the map resolved through a link, in its order.
+    pub links: Vec<nvs_diagnostics::Link>,
     /// The grant table as the `package.toml` files gave it, before the packages.
     pub grants: nvs_config::grants::Grants,
     /// The packages the check found.

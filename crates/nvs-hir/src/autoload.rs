@@ -104,7 +104,7 @@
 use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
 
-use nvs_diagnostics::{Diagnostic, Diagnostics, SourceFile, SourceId, SourceMap, Span, code};
+use nvs_diagnostics::{Diagnostic, Diagnostics, Link, SourceFile, SourceId, SourceMap, Span, code};
 use nvs_syntax::ast::{NamespaceDecl, Stmt, StmtKind};
 use rustc_hash::{FxHashMap, FxHashSet};
 
@@ -558,7 +558,7 @@ impl Site {
         roots
             .iter()
             .map(|(root, literal)| {
-                let dir = canonical(&self.base_dir, root);
+                let dir = canonical(&self.base_dir, root, &mut Vec::new());
                 Root {
                     literal: *literal,
                     shown: show(&dir, &base),
@@ -707,9 +707,19 @@ pub struct AutoloadMap {
 pub struct ProbeTrace {
     probed: Vec<PathBuf>,
     listed: Vec<Listing>,
+    links: Vec<Link>,
 }
 
 impl ProbeTrace {
+    /// Keeps what `probe` tried, and the link its file was found through, and gives that file.
+    fn record(&mut self, probe: Probe) -> Option<PathBuf> {
+        if let (Some(tried), Some(hit)) = (probe.tried.last(), &probe.hit) {
+            self.links.extend(Link::crossed(tried, hit));
+        }
+        self.probed.extend(probe.tried);
+        probe.hit
+    }
+
     /// The trace, in probe order, misses included.
     ///
     /// A name appears at most once: `crate::requires`' walk refuses a second
@@ -729,6 +739,13 @@ impl ProbeTrace {
     pub fn listed(&self) -> &[Listing] {
         &self.listed
     }
+
+    /// Every root and every file found for a name that a link led to. The links inside a listed
+    /// directory are in its [`Listing`].
+    #[must_use]
+    pub fn links(&self) -> &[Link] {
+        &self.links
+    }
 }
 
 /// One directory a discovery scan listed, and what it found there
@@ -744,6 +761,9 @@ pub struct Listing {
     /// [`listed_names`] of `dir` when it was listed, and `None` for a directory
     /// there was nothing to list.
     pub names: Option<Vec<String>>,
+    /// Each entry the scan resolved through a link: a source file that is one, or a folder a
+    /// `*` matched below one. A folder that is itself a link is not matched.
+    pub links: Vec<Link>,
 }
 
 /// What one [`AutoloadMap::resolve`] call did: the file it landed on, if
@@ -827,7 +847,7 @@ impl AutoloadMap {
                         segments,
                         roots
                             .iter()
-                            .map(|(root, _)| canonical(&site.base_dir, root))
+                            .map(|(root, _)| canonical(&site.base_dir, root, &mut self.trace.links))
                             .collect(),
                     )],
                     Err(diagnostic) => {
@@ -1300,8 +1320,7 @@ impl AutoloadMap {
     /// The probed paths move into the trace, so only the file found is returned.
     pub fn resolve_link_recording(&mut self, name: &QName) -> Option<PathBuf> {
         let probe = self.resolve_link(name);
-        self.trace.probed.extend(probe.tried);
-        probe.hit
+        self.trace.record(probe)
     }
 
     /// Adds to each `E0303` for a name this map could have loaded a note naming
@@ -1368,8 +1387,7 @@ impl AutoloadMap {
     /// The probed paths move into the trace, so only the file found is returned.
     pub fn resolve_recording(&mut self, name: &QName) -> Option<PathBuf> {
         let probe = self.resolve(name);
-        self.trace.probed.extend(probe.tried);
-        probe.hit
+        self.trace.record(probe)
     }
 
     /// What this program's resolution probed, handed back with the map rather
@@ -1620,9 +1638,11 @@ fn collect_declared(
     // A root that does not exist reads as a root declaring nothing, the same
     // answer `canonical` leaves a probe under it with.
     let entries = listing(dir);
+    let at = listed.len();
     listed.push(Listing {
         dir: dir.to_path_buf(),
         names: entries.as_deref().map(names_of),
+        links: Vec::new(),
     });
     let Some(entries) = entries else {
         return;
@@ -1644,7 +1664,8 @@ fn collect_declared(
         let Some(stem) = declared_stem(&path) else {
             continue;
         };
-        let canonical = crate::requires::canonicalize(&path).unwrap_or(path);
+        let canonical = crate::requires::canonicalize(&path).unwrap_or_else(|| path.clone());
+        listed[at].links.extend(Link::crossed(&path, &canonical));
         out.push((QName::join(prefix, &stem), canonical));
     }
 }
@@ -1956,9 +1977,13 @@ fn check_line(site: &Site, diags: &mut Diagnostics) -> bool {
 /// and `..` steps are folded by name, the deepest directory that exists is
 /// canonicalized, and the rest is added back. `nvs check --autoload-map` then
 /// prints it under `missing` in the same form as every other root.
-fn canonical(base_dir: &Path, root: &str) -> PathBuf {
+///
+/// A link the path led through goes into `links`. For a missing root that is the deepest
+/// directory that exists.
+fn canonical(base_dir: &Path, root: &str, links: &mut Vec<Link>) -> PathBuf {
     let joined = base_dir.join(root);
     if let Some(found) = crate::requires::canonicalize(&joined) {
+        links.extend(Link::crossed(&joined, &found));
         return found;
     }
     let mut folded = PathBuf::new();
@@ -1975,6 +2000,7 @@ fn canonical(base_dir: &Path, root: &str) -> PathBuf {
     let mut existing = folded.clone();
     loop {
         if let Some(found) = crate::requires::canonicalize(&existing) {
+            links.extend(Link::crossed(&existing, &found));
             let mut whole = found;
             whole.extend(rest.iter().rev());
             return whole;
@@ -2077,6 +2103,7 @@ fn discover(base_dir: &Path, glob: &str, span: Span, diags: &mut Diagnostics) ->
         listed: vec![Listing {
             dir: scanned.clone(),
             names: entries.as_deref().map(names_of),
+            links: Vec::new(),
         }],
         ..Discovered::default()
     };
@@ -2107,7 +2134,8 @@ fn discover(base_dir: &Path, glob: &str, span: Span, diags: &mut Diagnostics) ->
         // Canonical from here down. `--autoload-map` prints every path
         // against a canonical base, and the tail pushed on below may not
         // exist to canonicalize on its own.
-        let matched = crate::requires::canonicalize(&path).unwrap_or(path);
+        let matched = crate::requires::canonicalize(&path).unwrap_or_else(|| path.clone());
+        out.listed[0].links.extend(Link::crossed(&path, &matched));
         // `rule:programs/autoload`: a directory whose name is not a legal namespace segment is
         // skipped in silence. `.git` and `vendor` are always there.
         if !is_namespace_segment(&name) {
@@ -2127,8 +2155,9 @@ fn discover(base_dir: &Path, glob: &str, span: Span, diags: &mut Diagnostics) ->
                 .push((root, "the glob's remaining segments name no directory"));
             continue;
         }
-        let root = crate::requires::canonicalize(&root).unwrap_or(root);
-        out.found.push((name, root));
+        let found = crate::requires::canonicalize(&root).unwrap_or_else(|| root.clone());
+        out.listed[0].links.extend(Link::crossed(&root, &found));
+        out.found.push((name, found));
     }
     // `read_dir` yields in whatever order the filesystem hands back, and the
     // duplicate diagnostic below has to name the same two sites on every

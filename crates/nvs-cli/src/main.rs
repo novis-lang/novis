@@ -1333,6 +1333,9 @@ pub(crate) struct Looked {
     /// Every directory a discovery scan listed, with the names it held — a
     /// glob's base and every directory a `Core\Program::classes` scan walked.
     listed: Vec<nvs_hir::autoload::Listing>,
+    /// Every path a `require` target, an `autoload` root or a probe resolved through a link. The
+    /// links inside a listed directory are in [`Self::listed`]. [`Self::links`] gives both.
+    linked: Vec<nvs_diagnostics::Link>,
     /// Under `[opcache] incremental`, the parses and checked outputs of this
     /// program's last compile, which the run reuses where a file's text and
     /// key did not move. The run loads every file at the id its last parse
@@ -1433,6 +1436,19 @@ impl Looked {
         self.docs.clear();
         self.probed = autoload.map_or_else(Vec::new, |map| map.probe_trace().probed().to_vec());
         self.listed = autoload.map_or_else(Vec::new, |map| map.probe_trace().listed().to_vec());
+        self.linked = map.links().to_vec();
+        if let Some(autoload) = autoload {
+            self.linked
+                .extend_from_slice(autoload.probe_trace().links());
+        }
+    }
+
+    /// Every path the run resolved through a symbolic link or a junction. Whoever reuses the
+    /// run's result checks that each one still leads to the same path.
+    pub(crate) fn links(&self) -> impl Iterator<Item = &nvs_diagnostics::Link> {
+        self.linked
+            .iter()
+            .chain(self.listed.iter().flat_map(|listing| &listing.links))
     }
 }
 

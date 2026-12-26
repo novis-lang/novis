@@ -801,6 +801,10 @@ struct Trace {
     /// (`rule:packaging/autoload-probes-fold-into-the-cache-key`): a
     /// glob's base, and every directory a `Core\Program::classes` scan walked.
     listed: Vec<Listed>,
+    /// Every path below the entry that led through a link. The paths above are the ones it led
+    /// to, which a switched link does not move, so each is resolved again by every check. It
+    /// costs one resolve per such path, and nothing for a program without links.
+    links: Vec<nvs_diagnostics::Link>,
     /// The entry file's path through every symlink and junction ([`real_path`]),
     /// which is the path the compile read the program through. Where the entry
     /// path resolves to another one now, a `current` link was switched, and the
@@ -3559,6 +3563,9 @@ impl Compiler {
         {
             return true;
         }
+        if !trace.links.iter().all(nvs_diagnostics::Link::holds) {
+            return true;
+        }
         if trace
             .answers
             .iter()
@@ -3940,6 +3947,14 @@ impl Compiler {
         }
         crate::render_diagnostics(&mut diags, &map);
         self.keep(written, kept);
+        let links = served
+            .links
+            .into_iter()
+            .map(|(written, found)| nvs_diagnostics::Link {
+                written: PathBuf::from(written),
+                found: PathBuf::from(found),
+            })
+            .collect();
         let answers: Vec<(PathBuf, bool)> = served
             .answers
             .into_iter()
@@ -4011,6 +4026,7 @@ impl Compiler {
             answers,
             files,
             listed,
+            links,
             real: Some(real.to_path_buf()),
         };
         // Each source text the hit read goes into the front-end graph with the stamp it had
@@ -4181,6 +4197,7 @@ impl Compiler {
             answers,
             reads,
             listed,
+            links,
             probes,
         } = looks(
             &looked,
@@ -4217,6 +4234,7 @@ impl Compiler {
                         answers,
                         files: reads,
                         listed,
+                        links,
                         real: Some(real),
                     },
                 ));
@@ -4253,7 +4271,7 @@ impl Compiler {
             let kept_before = self.kept_for(written).filter(|_| settings.keep);
             let cache = shared(&self.cache).clone();
             let stop = || self.outdated(under);
-            let served = || served_of(program, &answers, &reads, &listed);
+            let served = || served_of(program, &answers, &reads, &listed, &links);
             // The program's manifest, written after the swap, so the next start of it
             // unchanged reads this compile's work ([`Self::whole_hit`]).
             let reads_whole = self.manifests.get().filter(|_| self.reads_whole());
@@ -4391,6 +4409,7 @@ impl Compiler {
                 answers,
                 files: reads,
                 listed,
+                links,
                 real: Some(real),
             },
         ))
@@ -4440,13 +4459,14 @@ impl std::fmt::Debug for OwedManifest {
 }
 
 /// What a server's manifest keeps of a cold compile's [`Trace`]: `program`, its whole-program
-/// digest, and `answers`, `reads` and `listed` without their stamps. `None` where a path is not
+/// digest, `links`, and `answers`, `reads` and `listed` without their stamps. `None` where a path is not
 /// UTF-8, so the compile writes no manifest.
 fn served_of(
     program: Digest,
     answers: &[(PathBuf, bool)],
     reads: &[Read],
     listed: &[Listed],
+    links: &[nvs_diagnostics::Link],
 ) -> Option<crate::whole::Served> {
     let text = |path: &Path| path.to_str().map(str::to_owned);
     Some(crate::whole::Served {
@@ -4468,6 +4488,10 @@ fn served_of(
             .iter()
             .map(|listed| Some((text(&listed.dir)?, listed.names.clone())))
             .collect::<Option<_>>()?,
+        links: links
+            .iter()
+            .map(|link| Some((text(&link.written)?, text(&link.found)?)))
+            .collect::<Option<_>>()?,
     })
 }
 
@@ -4476,6 +4500,7 @@ struct Looks {
     answers: Vec<(PathBuf, bool)>,
     reads: Vec<Read>,
     listed: Vec<Listed>,
+    links: Vec<nvs_diagnostics::Link>,
     probes: ProbeHash,
 }
 
@@ -4580,6 +4605,7 @@ fn looks(
         answers,
         reads,
         listed,
+        links: looked.links().cloned().collect(),
         probes,
     }
 }
@@ -5043,6 +5069,7 @@ impl Watched {
             answers,
             reads,
             mut listed,
+            links,
             probes,
         } = looks(looked, synthesized.then_some(written), Some(started), None);
         listed.extend(dirs.iter().map(|dir| Listed {
@@ -5060,6 +5087,7 @@ impl Watched {
                 answers,
                 files: reads,
                 listed,
+                links,
                 // An entry made in memory is not on disk, so there is no path
                 // to resolve, now or at a later check.
                 real: (!synthesized).then(|| real_path(written)),
@@ -5418,6 +5446,14 @@ fn describes_the_disk(
         && real_path(written) != *real
     {
         seen.sweep.whole = false;
+        return None;
+    }
+    // A switched link gives another program, which the kept walk does not describe.
+    if !trace.links.iter().all(nvs_diagnostics::Link::holds) {
+        seen.sweep.whole = false;
+        if let Some(held) = seen.held.as_deref_mut() {
+            *held = false;
+        }
         return None;
     }
     let kept = |path: &Path, stamp: Option<Stamp>, vouched: bool| {
@@ -8939,6 +8975,7 @@ mod tests {
             answers: Vec::new(),
             files: vec![read(&moved, "before"), read(&later, "same")],
             listed: Vec::new(),
+            links: Vec::new(),
             real: None,
         };
         let mut sweep = Sweep::default();

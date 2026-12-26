@@ -180,6 +180,43 @@ pub fn spawn(program: impl AsRef<OsStr>, reads: &[&str]) -> Command {
     Command::new(program)
 }
 
+/// Links the folder `target` at `at`. On Windows a junction, which needs no right, is made
+/// where a symbolic link cannot be.
+///
+/// # Panics
+///
+/// When the link cannot be made.
+pub fn link_dir(target: &Path, at: &Path) {
+    #[cfg(unix)]
+    let linked = std::os::unix::fs::symlink(target, at).is_ok();
+    #[cfg(windows)]
+    let linked = std::os::windows::fs::symlink_dir(target, at).is_ok()
+        || spawn("cmd", &[])
+            .arg("/C")
+            .arg("mklink")
+            .arg("/J")
+            // `mklink` reads a `/` as the start of an option.
+            .arg(at.components().collect::<PathBuf>())
+            .arg(target.components().collect::<PathBuf>())
+            .output()
+            .is_ok_and(|out| out.status.success());
+    assert!(linked, "`{}` could not be linked", at.display());
+}
+
+/// Removes the link [`link_dir`] made at `at`, and leaves the folder it names. A folder's link is
+/// removed as a folder on Windows and as a file on Unix.
+///
+/// # Panics
+///
+/// When the link cannot be removed.
+pub fn unlink_dir(at: &Path) {
+    #[cfg(windows)]
+    let unlinked = std::fs::remove_dir(at);
+    #[cfg(not(windows))]
+    let unlinked = std::fs::remove_file(at);
+    unlinked.unwrap_or_else(|error| panic!("`{}` is still linked: {error}", at.display()));
+}
+
 /// The directory [`scratch`] or [`scratch_private`] made. It derefs to the directory's path, and
 /// dropping it deletes the directory and everything in it. A test that needs the directory across
 /// two steps keeps the guard alive for both.
