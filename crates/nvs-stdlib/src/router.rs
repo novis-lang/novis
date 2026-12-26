@@ -3536,11 +3536,23 @@ fn call_handler(
         reason = "`Ctx::class_desc` answers out of the compiled unit's own class table, which \
                   the context shares ownership of for its whole life"
     )]
-    let names = unsafe { &*desc }
+    let declared = unsafe { &*desc };
+    let names = declared
         .method_row(method)
         .ok_or_else(missing)?
         .param_names
         .clone();
+    // `rule:security/secret-sinks-refuse`: `respond` takes a `mixed`, which has
+    // no `secret`, so a method that returns one is not called at all.
+    if declared.method_returns_secret(method) {
+        return Ok(Err(Fault::thrown_as(
+            nvs_runtime::ThrownClass::Logic,
+            format!(
+                "{DISPATCH}(): the route method `{label}` returns a secret value, so it \
+                 cannot be called as a route"
+            ),
+        )));
+    }
     let captures = crate::instance::slot(
         crate::instance::receiver(route, &MATCH, "dispatch")?,
         MATCH_PARAMS,

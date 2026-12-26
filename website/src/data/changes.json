@@ -3,6 +3,15 @@
     {
       "kind": "fixed",
       "security": true,
+      "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:H/VI:N/VA:N/SC:N/SI:N/SA:N",
+      "features": [
+        "Core\\Router::dispatch"
+      ],
+      "text": "`Core\\Router::dispatch` no longer calls a `static` route method that returns a `secret` value. The gate's `failed` method gets a `LogicError`. Before, `respond` got the value as plain text and could send it to the client."
+    },
+    {
+      "kind": "fixed",
+      "security": true,
       "cvss": "CVSS:4.0/AV:L/AC:L/AT:P/PR:N/UI:A/VC:H/VI:H/VA:H/SC:N/SI:N/SA:N",
       "features": [
         "Core\\Test::double",
