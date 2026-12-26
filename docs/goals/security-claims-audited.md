@@ -371,10 +371,12 @@ finish. Code after `finish()` would then run in a `catch`, which its page rules 
 
 ### State
 
-Stages 1 to 5 are done, and stage 6 has begun. The register has 225 `unexamined` rows. Clippy was green at the last commit that changed code.
+Stages 1 to 5 are done, and stage 6 has begun. The register has 219 `unexamined` rows, and 9 of them are `unsafe` rows of stage 6. Clippy is green on Windows.
 
-- **A `spawn script` child frees its argument and its answer before their classes.** `Parts` (`crates/nvs-host/src/isolate.rs`) states the order of release. The new test of the argument is
-  green, and it was red with `program` before `args`. Two more cases of the same cause are fixed and have no test, so the first item of `### Next` writes them.
+- **A `spawn script` child frees its argument and its answer before their classes, and each of the three cases has a test.** `Parts` (`crates/nvs-host/src/isolate.rs`) states the order of
+  release. The two new tests, of the answer nobody collected and of a placed child's answer, are green. Both were red with the wrong order.
+- The rows of `isolate.rs`, `placed.rs`, `endpoint/windows.rs`, `dap/mod.rs`, `fuzz.rs` and `zip.rs` are `guarded`. Their new or changed tests ran by name and are green. The fuzz targets `jwt` and
+  `mail_parse`, the case of `zip.rs`, the test over the mail seeds and the test of `tests/placed_path.rs` did not run.
 - The search for that cause read the other owners of a program or a class table in `nvs-host`, `nvs-cli`, `nvs-server` and `nvs-runtime` and found no more. The class table keeps the code pages
   (`ClassTable::keep_code`), so after-response work runs on mapped code. `nvs-server/src/schedule.rs` and the I/O files of `nvs-host` were not read for it.
 - 49 rows of `nvs-stdlib` are `guarded`: three readers traced a test to each block by reading it. Those tests did not run.
@@ -391,38 +393,28 @@ Stages 1 to 5 are done, and stage 6 has begun. The register has 225 `unexamined`
 - **The reasons that the second readers of `nvs-host`, `nvs-config`, `nvs-cli` and `sqlite/files.rs` called false are right now**, with the fixes they needed. Clippy is green on Windows. The four
   new tests ran and are green: a folder path with a NUL, an account's SID by its name, a launch variable that passes a descriptor, and a service's line that is not UTF-8.
 - 17 more rows are `guarded` by the tests that the readers traced. Those older tests did not run after the change. `tsan.rs` is reached only by the CI job `tsan`, which runs the scheduler's tests.
-- The test of the Unix socket's bind ran on Linux with the new mask and is green. It needs `bun nv linux-test --bin nvs <name>`, because `--lib` skips `nvs-cli` and exits 0 with no test run.
+
 
 ### Next
 
 Stage 6, the `unsafe` code of the other crates. A hole needs its search for the same cause, its test, its fix, and an entry with a CVSS 4.0 vector.
 
-- [ ] `crates/nvs-host/src/isolate.rs:1222`: tests for the two fixed cases with none. Both are read in the code and not run:
-  - The answer that nobody collected (`Parts::filed` before `receiving`): a child with after-response work outlives a parent that did not await it, and has the last handle of the parent's table.
-  - The answer of a placed child (`cross`, `crates/nvs-host/src/placed.rs:276`): `crossed` encodes it after `run_here` dropped its own handle of the parent's table.
-  - A way to see it without ASAN: give the parent's `ClassTable` a guard through `keep_code`, whose `drop` records `budget::live_bytes()`, and compare an answer of 64 KiB with `null`. The child's
-    program must install another table, because `Ctx::isolate` copies the parent's. `crates/nvs-host/tests/deferred.rs` has a hand-made callable for `Ctx::defer`, and
-    `tests/placed_path.rs` a resolver for a placed path.
-  - The shape of the first test, designed and not written. It goes beside `a_child_abandoned_before_its_first_turn_frees_its_argument_before_its_program`. The parent starts the child, calls
-    `suspend_current(Waiting::Yielded)` once, then `abandon()`, and returns. The child installs its own table, defers a callable and returns the bytes. The guard is `Send + Sync`, so it writes to an `AtomicIsize`.
-  - The shape of the second, designed and not written. A unit test in `placed.rs` calls `cross` itself, under `nvs_runtime::script::scoped`, with a path entry and a parent context that is dropped first.
-    The encoded answer is alive at the drop of the table, so compare `live_bytes()` after `cross` with the reading at the drop, for `null` and for a long array of `int`. The two differences must be equal.
-    Bytes do not show the wrong order well, because their encoded size is near their size in memory.
-  - Then the row of `isolate.rs`, whose blocks at `copy_graph_to` and `discard_value` need their guards, and the row of `placed.rs`.
-- [ ] `crates/nvs-host/src/endpoint/windows.rs:320`: three rows whose reasons are right and that lack a guard for one block each:
-  - `endpoint/windows.rs`: no test reaches `disconnect` (`:320`) and `wait_for_instance` (`:334`). `a_line_goes_each_way_and_two_connections_are_accepted_in_turn` covers the rest. Read who calls
-    each first. For the second, a client that opens the pipe while its one instance is in use would wait there.
-  - `crates/nvs-cli/src/dap/mod.rs:683`: no test sends a `null` in the launch `env`. `stop_on_entry_stops_before_the_first_statement_and_env_reaches_the_program` (`crates/nvs-cli/tests/dap.rs:410`)
-    could start the adapter with a variable set, send `null` for it and print it. `Client::start` (`:45`) starts the adapter and sets no variable.
-  - `crates/nvs-stdlib/src/fuzz.rs:404`: which fuzz target calls `check_fields` was not read. `jwt_verified` and `mail_parse` have the targets `jwt` and `mail_parse`.
+- [ ] `crates/nvs-stdlib/src/heap.rs:620`: the rows of `nvs-stdlib` that stay `unexamined`, each for a block that no test reaches. The shapes are designed and not written:
+  - `heap.rs:620` and `:643`: a new case that walks a heap with a comparator that throws, 1000 rounds under a 64 MB limit, as `tests/conformance/core/heap-pop-that-throws-frees-the-element-it-took.nvst`
+    does for `pop`. In the same or a second case, a `foreach` over a heap with a revoked entry, with the `Job` class of `a-heap-keeps-a-push-from-the-end-of-a-revoked-entry.nvst`.
+  - `cli.rs:1663` and `:1966`: a case with `Core\Test::answerCli`, a `validate` that refuses the first line, and a menu with `labels`. `test-answer-cli-answers-are-reread-when-an-answer-is-off-the-menu.nvst`
+    is the nearest one.
+  - `cache.rs:3326`: the refresh runs in the last fifth of a lifetime (`REFRESH_WINDOW`, `:1751`). `cache-get-secret-fill-supplies-a-miss-once.nvst` is the nearest case. It needs a clock that moves:
+    which clock `opened` (`:1918`) reads, and whether `Core\Test::advance` moves it, was not read.
+  - `identity_store.rs:747`: a map built as `Core\ObjectMap<string, int>` that gets an `int` key through a view whose type arguments nothing checks, as the module doc says (`:140`). Whether such a view still
+    compiles was not checked. A `mixed` or union map starts as a chain or as an object-keyed one, so the existing cases reach `rebuild_pairs` and not this block. If none compiles, write a unit test in `objmap.rs`.
+  - `json/each.rs:611`: `suspendable` (`crates/nvs-host/src/stack.rs:250`) has no way to refuse a stack in a test. The task pool has `refuse_fresh`, for `nvs-host`'s own tests alone.
+
 - [ ] `crates/nvs-cli/src/service.rs:3777`: blocks with no test that an ordinary account can reach. Each needs a small test:
   - `crates/nvs-cli/src/service.rs`: `Scm` through `Manager`: `last_run` and `stored` of an unused name, `stored("EventLog", …)`, its `Status`, and `Grant` with `Revoke` on a scratch file. On Unix `told(State::Reloading)`.
   - `crates/nvs-cli/src/elevate.rs`: `platform::elevated()`, compared with an independent check. `attach` with the pid of a process that has no console.
   - The blocks that create a service, write HKLM, ask for consent or start a browser cannot run in a test. Decide how their rows are guarded, for `debug/open.rs` and `dispatch.rs` too.
-- [ ] `crates/nvs-stdlib/src/heap.rs:620`: the rows of `nvs-stdlib` that stay `unexamined`, each for a block that no test reaches:
-  - `cache.rs:3326`, the refresh of `getSecret` near its expiry. `cli.rs:1663` and `:1966`, a `validate` and a `labels` function with a scripted answer.
-  - `heap.rs:620` and `:643`, a `foreach` over a heap whose comparator throws, and over one with a revoked entry. `identity_store.rs:747`, a `string`-keyed map that gets a key of another tag.
-  - `json/each.rs:611`, a walk whose stack cannot be reserved. `zip.rs`: the case `zip-stream-gives-one-entry-as-chunks` was matched by its name and not read.
+
 - [ ] Search for the cause of the upgrade's hole once more: a check in `infer_static_call` (`crates/nvs-types/src/expr/calls.rs:954`) that reads the written argument, which a
   method reference skips. `Core\Test::double` and `partial` do not compile as a reference, and a settings object does not pass through one. The other checks there were not compared.
 
@@ -436,9 +428,15 @@ Stage 6, the `unsafe` code of the other crates. A hole needs its search for the 
 - Not compared by `emit_helper`'s check: `emit_extension_call`, the call of `nvs_object_new_refused`, the variadic calls, and the floors of
   `nvs_runtime::bodiless_floor`, whose slots the virtual call fills. The first and the third pass their count.
 
+The full gate of the newest tests may be red in these:
+
+- The other tests of `isolate.rs` and `group.rs` that use `callable_value`, whose class has two slots now. They compile, and one of them ran.
+- On Linux and macOS, `an_answer_nobody_collected_is_freed_before_the_parents_classes` and `the_answer_is_encoded_and_freed_before_the_parents_classes`, which count bytes and ran on Windows alone.
+- The unsafe register and the numbers page, because `isolate.rs` has a new `unsafe` block in a test.
+
 The full gate of the corrected reasons may be red in these:
 
-- `crates/nvs-cli/tests/dap.rs`, because the adapter keeps the locks of both streams while it moves them. A hang at the end of a session would come from there. None of it ran.
+- `crates/nvs-cli/tests/dap.rs`, because the adapter keeps the locks of both streams while it moves them. A hang at the end of a session would come from there. One test of it ran and is green.
 - `crates/nvs-config/tests/trust.rs` and the unit tests of `trust.rs` and `data.rs`, because two SIDs are compared word for word and no longer by `EqualSid`. One of them ran.
 - The checks of `nvs-fuzz-checks` for `jwt`, `mail_parse`, `event_stream` and `socket_handshake`. They compile and did not run. The tests of `scheduler.rs`, whose comments alone changed.
 - `bun nv site --check changes` over the new entry, which did not run, the stamps of `tools:server/nvs-service` and `tools:editor/nvs-dap`, the unsafe register, the numbers page and a doc link.
