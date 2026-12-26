@@ -11,7 +11,9 @@ at the subclass's attribute, with a second label on the parent's property, becau
 the class being derived.
 
 **When the derive generates the decoder, every non-skipped field must also be a constructor
-parameter of the same name and type**, or the derive is a compile error at the attribute. A class
+parameter of the same name and type**, or the derive is a compile error at the attribute. That
+parameter is neither `inout` nor variadic (`E0461`): the decoder passes one plain value per field,
+and a compiled constructor reads an address or an array in such a slot. A class
 that writes its own `fromJson` gets the generated `toJson` alone, which reads properties and no
 parameter, so neither this requirement nor the missing-constructor `E0460` below applies to it. A
 `#[Db\Derive]` always generates its decoder, so it always checks. **What it spends:** a field's

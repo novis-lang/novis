@@ -3,6 +3,16 @@
     {
       "kind": "fixed",
       "security": true,
+      "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:H/VI:H/VA:H/SC:N/SI:N/SA:N",
+      "features": [
+        "lang:attributes/core-json-derive-and-core-json-field-a-class-with-a-json-codec",
+        "Core\\Json::decodeAs"
+      ],
+      "text": "A class with `#[Core\\Json\\Derive]` or `#[Core\\Db\\Derive]` does not compile now if a matching constructor parameter is `inout` or variadic. Before, a decode used a number from the input as a memory address."
+    },
+    {
+      "kind": "fixed",
+      "security": true,
       "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:N/VI:N/VA:H/SC:N/SI:N/SA:N",
       "features": [
         "lang:concurrency/isolates-spawn-script-and-await"
@@ -2369,10 +2379,6 @@
     "lang:attributes/an-attribute-is-declared-with-the-places-it-may-be-used": {
       "hash": "725cf0331040c46c",
       "why": "A test writes its route or command parameter as a tainted string. The behaviour of the member is the same."
-    },
-    "lang:attributes/core-json-derive-and-core-json-field-a-class-with-a-json-codec": {
-      "hash": "30eeecc9105cb10a",
-      "why": "A new test reads a decoded secret through each erased way. The behaviour is the same."
     },
     "lang:attributes/core-program-classes-t-every-class-that-matches-a-query": {
       "hash": "6443d56315d5d531",

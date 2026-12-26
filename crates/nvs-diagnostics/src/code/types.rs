@@ -536,10 +536,12 @@ codes! {
     /// A `#[Json\Derive]` field whose constructor parameter is declared with a
     /// different type than the property. `rule:core-classes/derive-property-list`: the two lists are one
     /// declaration for a promoted parameter, so a divergence is always written
-    /// by hand and always a mistake.
+    /// by hand and always a mistake. An `inout` or a variadic parameter has
+    /// this code too, because a decoder passes one plain value per field.
     pub const E_DERIVE_FIELD_TYPE_MISMATCH: Code = Code::new("E0461").card(
         "The type of a property in a class with `#[Json\\Derive]` or `#[Db\\Derive]` must match \
-         its constructor parameter. Give the property and the parameter the same type.",
+         its constructor parameter. Give the property and the parameter the same type. The \
+         parameter cannot be `inout` or variadic (`...`).",
     );
     /// `rule:security/derived-codec-qualifiers`'s `secret` property of a derived codec: a call
     /// that encodes a `#[Json\Derive]` class reaching one, and the declaration of one on a

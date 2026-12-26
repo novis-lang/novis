@@ -3521,13 +3521,16 @@ fn codec_field<'e>(
 /// drop the rest of the wire contract.
 ///
 /// A promoted parameter matches itself here, at its own position and its own
-/// type, so neither refusal below can fire for one — which is
+/// type, so neither of those refusals can fire for one — which is
 /// `rule:core-classes/derive-property-list`'s "for a
 /// class written with promoted parameters the two lists are literally the same
 /// declaration" costing nothing, rather than being a case this pass skips.
 ///
-/// `at` is the declaration's own name span, which both refusals point at.
-/// When `params` is not `checked`, neither refusal is reported: the parameter
+/// A matching parameter that is `inout` or variadic is refused too, promoted
+/// or not, because a decoder passes one plain value per field.
+///
+/// `at` is the declaration's own name span, which every refusal points at.
+/// When `params` is not `checked`, no refusal is reported: the parameter
 /// is still resolved where one matches, so the field's required flag and
 /// default read the same as for a generated decoder.
 fn check_constructor_parameter(
@@ -3582,6 +3585,13 @@ fn check_constructor_parameter(
             .as_ref()
             .and_then(|expr| crate::defaults::quiet_param_default(expr, param_ty, ctx, env)),
     };
+    // A generated decoder passes one plain value per field. An `inout`
+    // parameter reads its slot as an address and a variadic one reads it as
+    // an array, so either one would read the document's own bits as a pointer.
+    if checked && (param.inout || param.variadic) {
+        report_parameter_form(at, name, param, format, env);
+        return Some(bound);
+    }
     // A type that did not resolve has reported already, and the two types
     // cannot be compared (`rule:types/one-mistake-reports-once`).
     if !checked
@@ -3606,6 +3616,35 @@ fn check_constructor_parameter(
         ),
     );
     Some(bound)
+}
+
+/// One `E_DERIVE_FIELD_TYPE_MISMATCH`, at a parameter that matches the field
+/// `name` and is `inout` or variadic.
+fn report_parameter_form(at: Span, name: &str, param: &Param, format: Format, env: &mut Env<'_>) {
+    let derive = format.attribute();
+    let (form, label, help) = if param.inout {
+        (
+            "an `inout` parameter",
+            "this is `inout`",
+            "an `inout` parameter needs a variable of the caller, and the decoder has none. \
+             Remove `inout`",
+        )
+    } else {
+        (
+            "a variadic parameter",
+            "this takes a list of values",
+            "the decoder passes exactly one value for each property. Remove `...`",
+        )
+    };
+    env.diags.report(
+        Diagnostic::error(
+            code::E_DERIVE_FIELD_TYPE_MISMATCH,
+            format!("`${name}` is {form} of the constructor, so `{derive}` cannot decode it"),
+        )
+        .with_primary(param.name, label)
+        .with_secondary(at, "the property is here")
+        .with_help(help),
+    );
 }
 
 /// The constructor parameter a derived field decodes into, as

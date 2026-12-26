@@ -1,0 +1,54 @@
+--TEST--
+a constructor parameter that a derived decoder fills is neither `inout` nor variadic, because the decoder passes one plain value — `rule:core-classes/derive-property-list`
+--FILE--
+<?nvs
+// covers: lang:attributes/core-json-derive-and-core-json-field-a-class-with-a-json-codec
+#[Core\Json\Derive]
+class Counter {
+    public int $count;
+
+    public function constructor(inout int $count) {
+        $this->count = $count;
+    }
+}
+
+#[Core\Json\Derive]
+class Total {
+    public int $total;
+
+    public function constructor(int ...$total) {
+        $this->total = 0;
+    }
+}
+
+#[Core\Db\Derive]
+class CounterRow {
+    public int $count;
+
+    public function constructor(inout int $count) {
+        $this->count = $count;
+    }
+}
+
+#[Core\Db\Derive]
+class TotalRow {
+    public int $total;
+
+    public function constructor(int ...$total) {
+        $this->total = 0;
+    }
+}
+echo "unreachable\n";
+--EXPECT--
+
+--EXPECTF-ERROR--
+error[E0461]: `$count` is an `inout` parameter of the constructor, so `#[Json\Derive]` cannot decode it
+%A
+error[E0461]: `$total` is a variadic parameter of the constructor, so `#[Json\Derive]` cannot decode it
+%A
+error[E0461]: `$count` is an `inout` parameter of the constructor, so `#[Db\Derive]` cannot decode it
+%A
+error[E0461]: `$total` is a variadic parameter of the constructor, so `#[Db\Derive]` cannot decode it
+%A
+error: aborting due to 4 errors
+To read what a code means and how to fix it, run `nvs agent show <code>`.
