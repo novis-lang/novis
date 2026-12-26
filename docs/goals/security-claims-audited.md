@@ -371,17 +371,16 @@ finish. Code after `finish()` would then run in a `catch`, which its page rules 
 
 ### State
 
-Stages 1 to 5 are done, and stage 6 has two items left. The register has 210 `unexamined` rows, and none is an `unsafe` row. Clippy is green on Windows.
+Stages 1 to 5 are done, and stage 6 has one item left. The register has 210 `unexamined` rows, and none is an `unsafe` row. Clippy is green on Windows.
 
-- **The last four `unsafe` rows, of `service.rs`, `elevate.rs`, `debug/open.rs` and `dispatch.rs` of `nvs-cli`, are `guarded`.** Nine new Windows tests ran by name and are green.
-  - `a_service_is_registered_started_stopped_and_removed` (`service.rs`) returned at once here. It runs only where `GITHUB_ACTIONS` is set and the process is elevated. It never ran in full, and whether
-    the Windows runner is elevated was not checked. The registration, the start and the whole of `dispatch.rs` have no other guard.
-  - A record of the event log is read only up to its own end now (`first_record`), because any account may write one. No record was shown to break the old reader.
-  - A grant on a path with a NUL is an error. `shell_open` shows no Windows dialog for a failure.
-  - `capture` (`dispatch.rs`) starts the reader thread before it changes the handle. Before, a thread that did not start closed the pipe, and the next `println!` would panic. Read in the code, not run.
-  - On Linux, in WSL, the three new Unix tests are green: the notify socket's reload message, the password database, and `elevated()` against `id -u`.
-- The rows of `isolate.rs`, `placed.rs`, `endpoint/windows.rs`, `dap/mod.rs`, `fuzz.rs` and `zip.rs` are `guarded`. Their new or changed tests ran by name and are green. The fuzz targets `jwt` and
-  `mail_parse`, the case of `zip.rs`, the test over the mail seeds and the test of `tests/placed_path.rs` did not run.
+- **The search for a check that a method reference skips is done, and it found two holes. Both are fixed.** Each new case ran by name and is green. Clippy is green.
+  - A reference to `Core\Ldap\Connection::add` took attribute names from a visitor. It is `E0793` now (`refuse_ldap_add_method_ref`, `crates/nvs-types/src/expr/calls.rs`).
+  - `carries_qualifier` (`crates/nvs-types/src/expr/quals.rs`) ignored the key of an `array<tainted string, int>`. So the array went through a bare `callable`, a `mixed` receiver, an erased write
+    and `Core\Reflect` with its mark lost. It is `E0895` now. The case does not cover `Core\Reflect`.
+  - Probe programs showed that the type of the reference refuses a `secret` for `Json::encode`, `Serialize::encode`, `Debug::render`, `Session::setShortLived`, `sendJson`, `Cache\Store::put` and the
+    assertions, and a `tainted` literal key for `Html::attributes`. `dump`, `format` and `mergeAttributes` are variadic, so no reference compiles.
+  - Read in the module docs and not run: `Core\Config::get`, `set` and `restore`, the application's members and a derived class with a `secret` property check at run time.
+  - Not run: a call through a reference to `Core\Log::write`, `Core\Topic::publish`, `Core\Queue::push` and an extension's method. The first three compile as a reference.
 - The search for a value freed after its classes read the other owners of a program or a class table in `nvs-host`, `nvs-cli`, `nvs-server` and `nvs-runtime` and found no more. The class table keeps the code pages
   (`ClassTable::keep_code`), so after-response work runs on mapped code. `nvs-server/src/schedule.rs` and the I/O files of `nvs-host` were not read for it.
 - Not shown to be red on older code: parts 1, 2 and 4 of the case of the lent property, the guest's hole in the compile cache, a large alignment or addend in a cache
@@ -392,24 +391,14 @@ Stages 1 to 5 are done, and stage 6 has two items left. The register has 210 `un
 - The nightly run 51927159047 is red on `7d05d59a4c` in `every_malformed_wire_request_kind_grows_nothing` alone, 2607 bytes above the first reading. 8f5b2cbd63 fixes that on the local
   `main` and is not in `origin/main`, so a nightly run stays red until a push.
 
-- 17 more rows are `guarded` by the tests that the readers traced. Those older tests did not run after the change. `tsan.rs` is reached only by the CI job `tsan`, which runs the scheduler's tests.
-- The way out of `decodeEach` for a refused stack has no test. The other guards of the rows of `nvs-stdlib` were found by reading and did not run.
-
 ### Next
 
 Stage 6, the `unsafe` code of the other crates. A hole needs its search for the same cause, its test, its fix, and an entry with a CVSS 4.0 vector.
 
 
-- [ ] Search for the cause of the upgrade's hole once more: a check in `infer_static_call` (`crates/nvs-types/src/expr/calls.rs:954`) that reads the written argument, which a
-  method reference skips. `Core\Test::double` and `partial` do not compile as a reference, and a settings object does not pass through one. The other checks there were not compared.
-  The question: for each hook from `:952` on, and in `infer_method_call`, is a reference refused, covered by its type, or skipped. Nothing is settled yet. Read so far:
-  - `reasons::refuse_method_ref` refuses `Core\Html::toSource` and `fromSource`, whose own `check_call` skips a reference. `body_type.rs` says that the type of the reference refuses a `tainted` body.
-  - `html_attributes::check_call` returns at once for a reference, so `refuse_tainted_names` does not run there. This is the first one to test, with an array literal given to
-    `Core\Html::attributes(...)` and `mergeAttributes(...)`.
-  - The `reject_secret_*` hooks at `:970` to `:1094` read the written arguments. Test each with a small program: `$f = Core\Json::encode(...); $f($secret);`, and the same for `Core\Debug`,
-    `Core\Serialize::encode`, the log, `Core\Session::setShortLived`, `Core\Topic`, `Core\Queue::push`, `Core\Arr::contains` and an assertion of `Core\Test`. Also an extension method (`:1103`).
-
-- [ ] `crates/nvs-ir/src/ir.rs:3581`: the last item of the stage, what each `Helper` is listed to do. No part of it was read this session.
+- [ ] `crates/nvs-ir/src/ir.rs:3581`: the last item of the stage, what each `Helper` is listed to do. No part of it was read yet.
+  First write its checkpoints: list the functions that classify a `Helper` (runs code, throws, waits, keeps an argument), then compare each list with the helper's body.
+- [ ] `crates/nvs-types/src/expr/calls.rs:989`: one probe program with `$f($secret)` and `$f([$secret])` through a reference to `Core\Log::write`, `Core\Topic::publish`, `Core\Queue::push` and an extension's method.
 
 - The rows of the stage are those with `"table": "unsafe"` and the state `unexamined` in `data/security-claims.json`.
 - Not checked for a value that a context leaves: the types behind `HeldReader` and `ExitDrain`.
@@ -420,6 +409,13 @@ Stage 6, the `unsafe` code of the other crates. A hole needs its search for the 
 - Not read in the runtime: the order in which `crates/nvs-cli/src/runner.rs` drops its contexts, and the callers of `decode`, `of_operand` and `restricted`.
 - Not compared by `emit_helper`'s check: `emit_extension_call`, the call of `nvs_object_new_refused`, the variadic calls, and the floors of
   `nvs_runtime::bodiless_floor`, whose slots the virtual call fills. The first and the third pass their count.
+
+The full gate of the refused LDAP reference and of the map with tainted keys may be red in these:
+
+- A case, an example, an attack or a Rust test that passes an array with `tainted` keys through a bare `callable`, a `mixed` receiver, an erased write or `Core\Reflect`, or that writes one through a
+  `property<T>` key. No search of the published programs was made. The other cases of `E0793` and `E0895`, and the unit tests of `nvs-types`, compile and did not run.
+- The proofs and website stamps of `Core\Ldap\Connection::add`, `lang:types/qualifiers-tainted-and-secret` and `lang:types/callable-classes-object-shapes`, whose pages do not name the new errors.
+  `bun nv site --check changes` over the two new entries, which did not run.
 
 The full gate of the last four rows may be red in these:
 
@@ -1063,6 +1059,18 @@ These may be red in the full gate:
 
 ### Backlog
 
+- **The last four `unsafe` rows, of `service.rs`, `elevate.rs`, `debug/open.rs` and `dispatch.rs` of `nvs-cli`, are `guarded`.** Nine new Windows tests ran by name and are green.
+  - `a_service_is_registered_started_stopped_and_removed` (`service.rs`) returned at once here. It runs only where `GITHUB_ACTIONS` is set and the process is elevated. It never ran in full, and whether
+    the Windows runner is elevated was not checked. The registration, the start and the whole of `dispatch.rs` have no other guard.
+  - A record of the event log is read only up to its own end now (`first_record`), because any account may write one. No record was shown to break the old reader.
+  - A grant on a path with a NUL is an error. `shell_open` shows no Windows dialog for a failure.
+  - `capture` (`dispatch.rs`) starts the reader thread before it changes the handle. Before, a thread that did not start closed the pipe, and the next `println!` would panic. Read in the code, not run.
+  - On Linux, in WSL, the three new Unix tests are green: the notify socket's reload message, the password database, and `elevated()` against `id -u`.
+- The rows of `isolate.rs`, `placed.rs`, `endpoint/windows.rs`, `dap/mod.rs`, `fuzz.rs` and `zip.rs` are `guarded`. Their new or changed tests ran by name and are green. The fuzz targets `jwt` and
+  `mail_parse`, the case of `zip.rs`, the test over the mail seeds and the test of `tests/placed_path.rs` did not run.
+- 17 more rows are `guarded` by the tests that the readers traced. Those older tests did not run after the change. `tsan.rs` is reached only by the CI job `tsan`, which runs the scheduler's tests.
+- The way out of `decodeEach` for a refused stack has no test. The other guards of the rows of `nvs-stdlib` were found by reading and did not run.
+- A reference to a generic `Core` member cannot be called. `var $f = Core\Arr::contains; $f(["a"], "a")` is `E0401`, "expected `T`, found `string`", and no written signature takes it. It fails closed. Run.
 - A child process that starts while `nvs dap` moves its standard streams (`Drop for Pipes`, `crates/nvs-cli/src/dap/stdio.rs`) may still inherit the old pipe. Read in the code, not run.
 - `a_deadline_found_inside_the_tree_frees_the_open_elements` (`xml.rs`) is new and green. It was not shown red.
 - No case covers `current()` in the walks `lines`, `decodeEach` and a map, `Core\Html::later` in a slotted page, or a list column on PostgreSQL.
