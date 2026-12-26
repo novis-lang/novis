@@ -373,9 +373,11 @@ finish. Code after `finish()` would then run in a `catch`, which its page rules 
 
 Stages 1 to 5 are done, and stage 6 has begun. The register has 290 `unexamined` rows. Clippy was green at the last commit that changed code.
 
-- **A `clone` of a `Core\Xml\Writer` was a hole, and it is fixed.** Two writes went through a borrowed array that both writers had, so the array was released twice.
-  The new case `xml-a-cloned-writer-keeps-open-elements-of-its-own` ended the older binary and is green now. A search by text found no other write through a borrowed array.
-- **The two leaks of `xml.rs` and `command.rs` are fixed.** Each has a test that counts the live bytes, and both were red on the older code.
+- **`current()` of a `Core\Task\Channel` was a hole, and it is fixed.** A `finally` that ended the walk inside `advance()` left a `null` where the type has none. The new case
+  `a-channel-whose-finally-reads-on-keeps-current-honest` ended the older binary with an access violation. A search for the same cause gave the suspects of the first item of `### Next`.
+- **The argument of a child or an upgrade that never starts is freed.** The task and `nvs_runtime::Upgrade` own it now, and `Upgrade::discard` is gone. The two new tests are green. They were not run on the older code.
+- `Ctx::set_yielder` is `unsafe`, the two Windows buffers are aligned, `Pipes` of `nvs dap` moves the streams back when it is dropped, and the stop signal's handler keeps `errno`.
+  No test covers the last two or the buffers.
 - **Second readers doubted every other file of `nvs-stdlib`, and first readers read `nvs-host`, `nvs-cli`, `nvs-config` and `crates/nvs-db/src/sqlite/files.rs`.** What they reported is in `### Next`.
   The rows of the clean files are still `unexamined`, because their guards were not written in.
 - **A method reference to `Core\Socket::upgrade` or `Core\Sse::upgrade` is E0793** and was a hole.
@@ -394,21 +396,10 @@ Stages 1 to 5 are done, and stage 6 has begun. The register has 290 `unexamined`
 
 Stage 6, the `unsafe` code of the other crates. A hole needs its search for the same cause, its test, its fix, and an entry with a CVSS 4.0 vector.
 
-- [ ] `crates/nvs-host/src/isolate.rs:1253`: a leak, read by the session in the code and not run. A child that is cancelled before its first turn drops its closure, and the raw `args` in it is lost.
-  - Keep what `copy_graph_to` returns (`:784`) in an `OwnedValue`, give that to `start_as_task`, and call `into_raw()` only where the program is called and at `run_here`.
-  - The test starts a child with a `bytes` argument, calls `abandon()` before the child ran, and compares the live bytes. `an_abandoned_child_is_torn_down_before_the_call_returns` is the model.
-  - The reports at `isolate.rs:754`, `:771` and `placed.rs:146` are no leak: `given_up_once_started` (`group.rs`) releases that reference, and a test counts it.
-- [ ] `crates/nvs-server/src/serve.rs:2948` and `:3205`: two suspects of a reader with the same cause, not read by the session. An `Upgrade` dropped with no `discard()` loses its `args`
-  (`crates/nvs-runtime/src/ctx/inbound.rs:1945`). An `OwnedValue` in the `Upgrade` would close both.
-- [ ] `crates/nvs-stdlib/src/channel.rs:561`: a suspect, not run. `advance` writes the current slot, whose release may run a `finally` that calls `advance()` again, and sets `STANDING` after it.
-  `current()` may then return `null` as a `T`. Write `STANDING` first, and settle it with a program.
-- [ ] `crates/nvs-config/src/trust.rs:1413` and `crates/nvs-cli/src/elevate.rs:256`: two buffers with a smaller alignment than the type read from them (`TOKEN_USER` from a `Vec<u32>`, a `SID` from `[u8; 68]`).
-- [ ] `crates/nvs-cli/src/dap/stdio.rs:186`: a suspect on Windows. `Pipes` has no `Drop`, so a session that ends before its launch leaves the standard handles at closed handles.
-- [ ] `crates/nvs-host/src/scheduler.rs:2168` and the places here: write these reasons again.
-  - `scheduler.rs:2168`: `Ctx::set_yielder` is safe and public, and a `Suspendable` body must never park. `cpuclock.rs:245`, `:293`, `:374` and `:432`: a thread id may be used again, and the call is
-    memory-safe for any id. `tsan.rs:176`: `switch` must not unwind.
-  - `crates/nvs-config/src/trust.rs:1081`: it is one call and a `LocalFree` on success. `crates/nvs-cli/src/serve.rs:3585`: other threads exist under `nvs dap`. `serve.rs:3774`: it is not the only unsafe call.
-  - Smaller, in `crates/nvs-cli/src/stop.rs`: the signal handler does not keep `errno` (`:264`), and a failed `fcntl` leaves both pipe ends open (`:163`).
+- [ ] `crates/nvs-stdlib/src/objset.rs:580` and `crates/nvs-stdlib/src/objmap.rs:439`: suspects of a search, not read by the session and not run. A write releases the old entries,
+  which may run a `finally`, and the slot `KEYING` is written after it. A nested `add`, `has` or `set` then reads entries of one kind under the state of the other kind.
+  - `rekey` (`objmap.rs:526`) writes the keys before the values, so a nested read may see new keys with old values.
+  - Settle each with a program such as `tests/conformance/iter/a-channel-whose-finally-reads-on-keeps-current-honest.nvst`. The search did not trace the closures given to `ended` and `advance_walk`.
 - [ ] `crates/nvs-stdlib/src/ast.rs:553` and the places below: write these reasons again. All are in `crates/nvs-stdlib/src/`, and the code at each is sound by the reader's account:
   - `ast.rs:553`: below the first level a node is owned by a descendant's array. `heap.rs:597`: a comparison may change the store, so say what the retain is for.
   - `cli.rs:1607`: two callers pass an element of `$choices`, and not an argument. `objmap.rs:585`: the map may keep an equal older key.
@@ -452,6 +443,12 @@ Stage 6, the `unsafe` code of the other crates. A hole needs its search for the 
 - Not read in the runtime: the order in which `crates/nvs-cli/src/runner.rs` drops its contexts, and the callers of `decode`, `of_operand` and `restricted`.
 - Not compared by `emit_helper`'s check: `emit_extension_call`, the call of `nvs_object_new_refused`, the variadic calls, and the floors of
   `nvs_runtime::bodiless_floor`, whose slots the virtual call fills. The first and the third pass their count.
+
+The full gate of the channel's `current()` and of the owned argument may be red in these:
+
+- The other tests of `channel.rs`, `socket.rs`, `sse.rs`, `inbound.rs`, `isolate.rs`, `stop.rs`, `trust.rs` and `crates/nvs-cli/tests/dap.rs`, the tests of an upgrade in `crates/nvs-server/src/serve.rs`,
+  and the cases `task/*` and `iter/*`. They compile and did not run. The changed code for macOS in `stop.rs` and `cpuclock.rs` was not compiled.
+- The unsafe register and the numbers page, a doc link, `bun nv site --check changes` over the two new entries, and the proofs and website stamps of the features they name.
 
 The full gate of the cloned writer and of the two leaks may be red in these:
 
