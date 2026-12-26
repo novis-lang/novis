@@ -4582,12 +4582,7 @@ fn response_text<'a>(body: &'a Value, member: &str, empty: &str) -> Result<&'a s
     let text = body_text(body, member)?;
     if text.is_empty() {
         let message = format!("{RESPONSE_NAME}::{member}(): the program wrote no body, {empty}");
-        let issues = crate::issue::list([("", message.as_str())]);
-        return Err(Fault::thrown_with_issues(
-            ThrownClass::Parse,
-            message,
-            issues,
-        ));
+        return Err(crate::issue::parse_error("", message));
     }
     Ok(text)
 }
@@ -4612,9 +4607,7 @@ nvs_runtime::nvs_helper! {
         let body = crate::instance::slot(object, BODY_SLOT);
         let text = response_text(&body, "json", NO_JSON)?;
         crate::json::read(text, max).map_err(|why| {
-            let message = format!("{RESPONSE_NAME}::json(): {why}");
-            let issues = crate::issue::list([("", message.as_str())]);
-            Fault::thrown_with_issues(ThrownClass::Parse, message, issues)
+            crate::issue::parse_error("", format!("{RESPONSE_NAME}::json(): {why}"))
         })
     }
 }

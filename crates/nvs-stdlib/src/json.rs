@@ -2955,9 +2955,7 @@ nvs_runtime::nvs_helper! {
             // issue, so a `catch (ParseError $e)` reads the same shape whether
             // the failure was the syntax or the fields. Its `path` is empty —
             // there is no field to point at when the document did not parse.
-            let message = format!("Core\\Json::decode(): {why}");
-            let issues = crate::issue::list([("", message.as_str())]);
-            Fault::thrown_with_issues(ThrownClass::Parse, message, issues)
+            crate::issue::parse_error("", format!("Core\\Json::decode(): {why}"))
         })
     }
 }
@@ -3099,11 +3097,8 @@ pub(crate) unsafe fn decode_checked(
     list: bool,
     member: &str,
 ) -> Result<Value, Fault> {
-    let unparsed = |why: &dyn fmt::Display| {
-        let message = format!("{member}(): {why}");
-        let issues = crate::issue::list([("", message.as_str())]);
-        Fault::thrown_with_issues(ThrownClass::Parse, message, issues)
-    };
+    let unparsed =
+        |why: &dyn fmt::Display| crate::issue::parse_error("", format!("{member}(): {why}"));
     let lists = Lists::default();
     let reading = Reading::Wire(&lists);
     #[expect(
@@ -4895,8 +4890,7 @@ unsafe fn decode_each<'a>(
             "{member}(): an `array<{}>` decodes from a JSON array",
             contract.name()
         );
-        let issues = crate::issue::list([("", message.as_str())]);
-        Fault::thrown_with_issues(ThrownClass::Parse, message, issues)
+        crate::issue::parse_error("", message)
     };
     let source = match document {
         Seen::List(items) => Sequence::Read(items),
@@ -5013,17 +5007,14 @@ unsafe fn decode_object<'a>(
                     (issue.render(), issue.message)
                 })
                 .collect();
-            Err(Fault::thrown_with_issues(
-                ThrownClass::Parse,
+            Err(crate::issue::parse_errors(
                 format!(
                     "{member}(): {count} value(s) of `{}` did not match",
                     contract.name()
                 ),
-                crate::issue::list(
-                    rendered
-                        .iter()
-                        .map(|(path, message)| (path.as_str(), message.as_str())),
-                ),
+                rendered
+                    .iter()
+                    .map(|(path, message)| (path.as_str(), message.as_str())),
             ))
         }
     }
@@ -5069,12 +5060,7 @@ unsafe fn decode_document<'a>(
             ),
         };
         let path = at.map(|index| index.to_string()).unwrap_or_default();
-        let issues = crate::issue::list([(path.as_str(), message.as_str())]);
-        return Err(Fault::thrown_with_issues(
-            ThrownClass::Parse,
-            message,
-            issues,
-        ));
+        return Err(crate::issue::parse_error(&path, message));
     };
 
     #[expect(
@@ -7945,12 +7931,7 @@ pub(crate) mod tests {
                     Err(fault) => Err(fault),
                     Ok(Err(why)) => {
                         let message = format!("{member}(): {why}");
-                        let issues = crate::issue::list([("", message.as_str())]);
-                        Err(Fault::thrown_with_issues(
-                            ThrownClass::Parse,
-                            message,
-                            issues,
-                        ))
+                        Err(crate::issue::parse_error("", message))
                     }
                     #[expect(
                         unsafe_code,

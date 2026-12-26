@@ -208,7 +208,15 @@ impl<'a> SendError<'a> {
             nvs_runtime::SEND_ERROR_REJECTED_SLOT,
             Value::array(rejected),
         ));
-        Fault::thrown_with_slots(ThrownClass::MailSendError, message, slots)
+        #[expect(
+            unsafe_code,
+            reason = "each value was made above for its slot with the type `SendError` \
+                      declares there, and `kind`, `code` and `rejected`, the slots that \
+                      are not `?T`, are always among them"
+        )]
+        unsafe {
+            Fault::thrown_with_slots(ThrownClass::MailSendError, message, slots)
+        }
     }
 }
 

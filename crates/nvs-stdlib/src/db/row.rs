@@ -210,18 +210,15 @@ pub(super) unsafe fn hydrate(
 
     if !issues.is_empty() {
         release_all(&ctor_args);
-        return Err(Fault::thrown_with_issues(
-            ThrownClass::Parse,
+        return Err(crate::issue::parse_errors(
             format!(
                 "{QUERY_AS}: {} column(s) of `{}` did not match the row",
                 issues.len(),
                 desc.name()
             ),
-            crate::issue::list(
-                issues
-                    .iter()
-                    .map(|(path, message)| (path.as_str(), message.as_str())),
-            ),
+            issues
+                .iter()
+                .map(|(path, message)| (path.as_str(), message.as_str())),
         ));
     }
     // `rule:core-classes/derive-property-list`'s skipped field, exactly as

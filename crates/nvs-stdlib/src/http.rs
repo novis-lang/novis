@@ -5550,8 +5550,7 @@ nvs_runtime::nvs_helper! {
                 "{RESPONSE_NAME}::jsonAs(): the reply's body is not UTF-8, so it is not a JSON \
                  document"
             );
-            let issues = crate::issue::list([("", message.as_str())]);
-            Fault::thrown_with_issues(ThrownClass::Parse, message, issues)
+            crate::issue::parse_error("", message)
         })?;
         #[expect(
             unsafe_code,

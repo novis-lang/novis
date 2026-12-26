@@ -4329,7 +4329,9 @@ nvs_runtime::nvs_helper! {
         let subject = args[1];
         #[expect(
             unsafe_code,
-            reason = "parameter 2 is an array this frame borrows for the whole call"
+            reason = "parameter 2 is an array this frame borrows for the whole call. The \
+                      caller keeps its reference and writes nothing through it until the \
+                      call returns, and nothing here reads an entry after the call"
         )]
         unsafe {
             nvs_runtime::with_array_entries(list, |passed| {
@@ -4436,7 +4438,9 @@ nvs_runtime::nvs_helper! {
         // the constructor's own.
         #[expect(
             unsafe_code,
-            reason = "parameter 1 is an array this frame borrows for the whole call, and \
+            reason = "parameter 1 is an array this frame borrows for the whole call. The \
+                      caller keeps its reference and writes nothing through it until the \
+                      call returns, and nothing here reads an entry after the call. \
                       `class_desc` answers with a pointer into the compiled unit's class table, \
                       which outlives this context and is never rewritten while a member of it is \
                       running"

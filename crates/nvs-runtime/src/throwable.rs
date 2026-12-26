@@ -584,7 +584,9 @@ impl Thrown {
     /// # Safety
     ///
     /// `class` must be null or refer to a live class descriptor that outlives
-    /// every instance made from it.
+    /// every instance made from it. It must describe `Throwable` or a class
+    /// that extends it, because only the number of its slots is compared, and
+    /// the first [`SLOT_COUNT`] are written as `Throwable`'s.
     #[must_use]
     #[expect(
         unsafe_code,
@@ -635,7 +637,9 @@ impl Thrown {
     /// # Safety
     ///
     /// `class` must be null or refer to a live class descriptor that outlives
-    /// every instance made from it. Each of `extra`'s values must be one whose
+    /// every instance made from it. It must describe `Throwable` or a class
+    /// that extends it, because only the number of its slots is compared.
+    /// Each of `extra`'s values must be one whose
     /// reference is being transferred here, and of the type the class declares
     /// for its slot. The caller names slots of a class it resolved itself,
     /// because nothing here compares a type. For a class with a property that
@@ -1399,7 +1403,8 @@ pub unsafe extern "C" fn nvs_raise(ctx: *mut Ctx, thrown: *mut ObjHeader, source
 ///
 /// `ctx` must be non-null, aligned and valid for the duration of the call;
 /// `class` must be null or refer to a live class descriptor that outlives the
-/// instance made from it; `message` must be valid for reads of `len` bytes, or
+/// instance made from it, of `Throwable` or a class that extends it;
+/// `message` must be valid for reads of `len` bytes, or
 /// `len` must be zero; and `source` must be null or an address
 /// [`crate::source::encode`]'s bytes were baked at.
 #[expect(
@@ -1439,7 +1444,8 @@ pub unsafe extern "C" fn nvs_raise_new(
     let text = String::from_utf8_lossy(bytes);
     #[expect(
         unsafe_code,
-        reason = "the caller guarantees the descriptor outlives the instance"
+        reason = "the caller guarantees the descriptor outlives the instance and \
+                  extends `Throwable`"
     )]
     let thrown = unsafe { Thrown::new(class, &text) };
     #[expect(

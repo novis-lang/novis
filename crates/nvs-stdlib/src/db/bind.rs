@@ -167,7 +167,7 @@ pub(super) fn bound_of(value: Value) -> Bound {
 /// The `Core\Db\DbError` it builds carries the normalised `kind`:
 /// `nvs_db::ServerError::of(refused)` reads the driver's own classification
 /// back out of the error this function is handed, and
-/// [`Fault::thrown_with_slot`] writes it into
+/// [`Fault::thrown_with_slots`] writes it into
 /// [`nvs_runtime::KIND_SLOT`] as the throw is recorded. A refusal the driver
 /// answered with no [`nvs_db::ServerError`] behind it reads as `Other`, which
 /// is what `Other` is for — the condition a code table does not
@@ -260,7 +260,15 @@ pub(super) fn statement_failure(
                         ));
                     }
                     slots.extend(wrote);
-                    Fault::thrown_with_slots(ThrownClass::DbError, message, slots)
+                    #[expect(
+                        unsafe_code,
+                        reason = "each value was made above for its slot with the type \
+                                  `DbError` declares there, and `kind`, the one slot that \
+                                  is not `?T`, is always among them"
+                    )]
+                    unsafe {
+                        Fault::thrown_with_slots(ThrownClass::DbError, message, slots)
+                    }
                 }
                 None => {
                     let mut slots = vec![(
@@ -268,7 +276,14 @@ pub(super) fn statement_failure(
                         error_kind_value(nvs_db::DbErrorKind::Other),
                     )];
                     slots.extend(wrote);
-                    Fault::thrown_with_slots(ThrownClass::DbError, message, slots)
+                    #[expect(
+                        unsafe_code,
+                        reason = "a fresh `DbError::Kind` for `kind`, the one slot that is not \
+                                  `?T`, and a fresh string for `sql`"
+                    )]
+                    unsafe {
+                        Fault::thrown_with_slots(ThrownClass::DbError, message, slots)
+                    }
                 }
             }
         }

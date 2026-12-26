@@ -434,9 +434,7 @@ fn walk_at(ctx: &mut nvs_runtime::Ctx, key: u64) -> Result<&mut Walk, Fault> {
 
 /// The `ParseError` for a parse that failed at byte `at` of the source.
 fn unparsed(why: &str, at: u64) -> Fault {
-    let message = format!("{MEMBER}(): {why}, at byte {at}");
-    let issues = crate::issue::list([("", message.as_str())]);
-    Fault::thrown_with_issues(ThrownClass::Parse, message, issues)
+    crate::issue::parse_error("", format!("{MEMBER}(): {why}, at byte {at}"))
 }
 
 /// Resumes the walk filed under `key` until it builds an element, which comes

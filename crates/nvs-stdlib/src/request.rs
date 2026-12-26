@@ -2739,12 +2739,7 @@ fn field_values(found: Option<Value>, member: &str, nested: &str) -> Result<Valu
                 "Core\\Request::{member}(): a value under this name has a second pair of \
                  brackets. Read nested values with `{nested}`"
             );
-            let issues = crate::issue::list([("", message.as_str())]);
-            return Err(Fault::thrown_with_issues(
-                ThrownClass::Parse,
-                message,
-                issues,
-            ));
+            return Err(crate::issue::parse_error("", message));
         }
         slot = at + 1;
     }
@@ -3558,9 +3553,7 @@ fn body_text<'a>(octets: &'a [u8], member: &str) -> Result<&'a str, Fault> {
 /// through a different door: one issue for a malformed document, so a
 /// `catch (ParseError $e)` reads the same whichever door it came through.
 fn body_refused(member: &str, why: &str) -> Fault {
-    let message = format!("Core\\Request::{member}(): {why}");
-    let issues = crate::issue::list([("", message.as_str())]);
-    Fault::thrown_with_issues(ThrownClass::Parse, message, issues)
+    crate::issue::parse_error("", format!("Core\\Request::{member}(): {why}"))
 }
 
 /// Replaces, in the copy of this request's body the debug spool records, each byte range `find`

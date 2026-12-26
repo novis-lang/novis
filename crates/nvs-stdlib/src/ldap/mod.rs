@@ -375,7 +375,14 @@ fn ldap_error(message: String, error: &nvs_ldap::Error) -> Fault {
     if let Some(code) = error.code() {
         slots.push((nvs_runtime::LDAP_CODE_SLOT, Value::int(i64::from(code))));
     }
-    Fault::thrown_with_slots(ThrownClass::LdapError, message, slots)
+    #[expect(
+        unsafe_code,
+        reason = "a case of the error's own kind enum for `kind`, the one slot that is not \
+                  `?T`, and an `int` for `code`"
+    )]
+    unsafe {
+        Fault::thrown_with_slots(ThrownClass::LdapError, message, slots)
+    }
 }
 
 /// An [`nvs_ldap::Kind`] as the [`ERROR_KIND`] case a program matches on,

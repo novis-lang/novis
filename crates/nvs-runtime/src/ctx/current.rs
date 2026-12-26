@@ -195,7 +195,9 @@ pub(crate) fn with_current<R>(body: impl FnOnce(&mut Ctx) -> R) -> Option<R> {
         reason = "the pointer was installed by `CurrentCtx::install` from a \
                   live `&mut Ctx` whose guard is still on this thread's stack, \
                   and a `&mut Ctx` above this one claims no exclusive access, \
-                  because `Ctx` is not `Unpin`"
+                  because `Ctx` is not `Unpin`. A `free` hook that `body` runs \
+                  may come here again and make another one, which is allowed for \
+                  the same reason"
     )]
     Some(body(unsafe { &mut *ptr }))
 }

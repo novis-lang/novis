@@ -23,8 +23,8 @@
 //! One object allocation per issue plus one array for the list, and **only on
 //! the failing path**: `rule:core-classes/derive-reports-every-field`'s "the accumulator is allocated only when
 //! the first issue is recorded" is honoured by nothing here running until a
-//! member actually calls [`list`]. A request that decodes successfully
-//! allocates none of it.
+//! member actually calls [`parse_error`] or [`parse_errors`]. A request that
+//! decodes successfully allocates none of it.
 //!
 //! # Reading one back
 //!
@@ -35,7 +35,7 @@
 //! failing to compile — which is why the order is stated here, in
 //! `nvs_types::error_lib::issue_shape`'s interned type, and nowhere else.
 
-use nvs_runtime::{NvsArray, Value};
+use nvs_runtime::{Fault, NvsArray, ThrownClass, Value};
 
 /// The descriptor name `crate::instance`'s shape roster registers this under.
 ///
@@ -54,18 +54,56 @@ pub(crate) const FIELDS: &[&str] = &["message", "path"];
 /// `path` is a dotted path into the payload — `"address.city"`, `"tags.3"` —
 /// and is empty for a failure that is about the document rather than a field
 /// in it, which is what a syntax error is.
-pub(crate) fn one(path: &str, message: &str) -> Value {
+fn one(path: &str, message: &str) -> Value {
     crate::instance::shape(SHAPE, [Value::text(message), Value::text(path)])
 }
 
 /// An `array<Issue>` of every `(path, message)` in `issues`, in the order
 /// given — `rule:core-classes/derive-reports-every-field`'s "in declaration order".
-pub(crate) fn list<'a>(issues: impl IntoIterator<Item = (&'a str, &'a str)>) -> Value {
+fn list<'a>(issues: impl IntoIterator<Item = (&'a str, &'a str)>) -> Value {
     let mut array = NvsArray::new();
     for (path, message) in issues {
         array.append(one(path, message));
     }
     Value::array(array)
+}
+
+/// The `ParseError` for one failure: `message` is the error's own text and the
+/// text of its one issue, which is at `path`. An empty `path` means the whole
+/// document.
+#[track_caller]
+pub(crate) fn parse_error(path: &str, message: String) -> Fault {
+    let issues = list([(path, message.as_str())]);
+    carrying(message, issues)
+}
+
+/// The `ParseError` with `message` and one issue per `(path, message)` of
+/// `issues`, in the order given.
+#[track_caller]
+pub(crate) fn parse_errors<'a>(
+    message: String,
+    issues: impl IntoIterator<Item = (&'a str, &'a str)>,
+) -> Fault {
+    carrying(message, list(issues))
+}
+
+/// The `ParseError` with `message` and `issues`, which is a fresh [`list`].
+/// It is private, so its two callers above are all of them.
+#[track_caller]
+fn carrying(message: String, issues: Value) -> Fault {
+    #[expect(
+        unsafe_code,
+        reason = "`ParseError` declares `array<Issue>` for `ISSUES_SLOT`, which is what \
+                  `list` builds, and this frame has its one reference. It is the only \
+                  property the class adds to `Throwable`'s"
+    )]
+    unsafe {
+        Fault::thrown_with_slots(
+            ThrownClass::Parse,
+            message,
+            vec![(nvs_runtime::ISSUES_SLOT, issues)],
+        )
+    }
 }
 
 #[cfg(test)]

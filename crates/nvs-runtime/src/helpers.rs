@@ -3582,10 +3582,11 @@ crate::nvs_helper! {
     ///
     /// **It releases `args[1]`**, as the other two mismatch helpers of this file
     /// do, where every other helper borrows its arguments. That is forced:
-    /// the string is a fresh `InstKind::ConstStr` with exactly one reference,
-    /// and a helper that never returns leaves its caller no reachable point to
+    /// the string is an `InstKind::ConstStr` that only this call reads, and a
+    /// helper that never returns leaves its caller no reachable point to
     /// release one at — an instruction emitted after this call lands in the
-    /// block only an `Ok` would reach. `args[0]` keeps the ordinary
+    /// block only an `Ok` would reach. Compiled code bakes a `ConstStr` as an
+    /// immortal string, so for it the release changes nothing. `args[0]` keeps the ordinary
     /// convention: the operand is the conversion's own value and its caller
     /// owns it.
     unsafe fn nvs_single_value_mismatch(_ctx, args: [2]) {
@@ -3596,10 +3597,9 @@ crate::nvs_helper! {
         let message = format!("{} is not one of {accepted}", rendered_operand(args[0]));
         #[expect(
             unsafe_code,
-            reason = "the rendered set is a fresh `ConstStr` this call is the \
-                      last reader of, and its one reference is dropped here \
-                      because no reachable instruction follows a helper that \
-                      never returns"
+            reason = "the caller gave this call its reference to the rendered set, and \
+                      nothing reads the set after this. Compiled code passes an \
+                      immortal `ConstStr`, whose release changes nothing"
         )]
         unsafe {
             args[1].release();
@@ -3872,10 +3872,9 @@ crate::nvs_helper! {
         };
         #[expect(
             unsafe_code,
-            reason = "the encoded classes are a fresh `ConstStr` this call is \
-                      the last reader of, and its one reference is dropped here \
-                      because no reachable instruction follows a helper that \
-                      never returns"
+            reason = "the caller gave this call its reference to the encoded classes, \
+                      and nothing reads them after this. Compiled code passes an \
+                      immortal `ConstStr`, whose release changes nothing"
         )]
         unsafe {
             args[1].release();
@@ -3975,10 +3974,9 @@ crate::nvs_helper! {
         let message = format!("{operand} is not a string with holes of `{root}`: {reason}");
         #[expect(
             unsafe_code,
-            reason = "the encoded checks are a fresh `ConstStr` this call is \
-                      the last reader of, and its one reference is dropped here \
-                      because no reachable instruction follows a helper that \
-                      never returns"
+            reason = "the caller gave this call its reference to the encoded checks, \
+                      and nothing reads them after this. Compiled code passes an \
+                      immortal `ConstStr`, whose release changes nothing"
         )]
         unsafe {
             args[1].release();

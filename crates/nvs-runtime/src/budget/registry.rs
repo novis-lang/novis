@@ -243,12 +243,16 @@ fn fold(thread: &PerThread) {
 /// The caller holds [`LIST`]'s lock, `at` was read from the list under that hold, and the
 /// reference is not used after the lock is released. A thread unlinks itself under the lock
 /// before its storage goes, so a linked thread's storage is valid for that long.
+///
+/// The caller reads only the atomics of a thread that is not its own. The `Cell`s of a
+/// [`PerThread`] belong to the thread that has it, which writes them without the lock.
 #[expect(
     unsafe_code,
     reason = "the lock's hold and the pointer's origin cannot be expressed in the signature"
 )]
 unsafe fn linked<'a>(at: *mut PerThread) -> Option<&'a PerThread> {
-    // SAFETY: `at` is null or a linked thread's storage, and the caller holds the lock.
+    // SAFETY: `at` is null or a linked thread's storage, and the caller holds the lock. The
+    // shared reference reads no `Cell` itself, and the caller reads none through it.
     unsafe { at.as_ref() }
 }
 

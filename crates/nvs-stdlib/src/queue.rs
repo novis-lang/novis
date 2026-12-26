@@ -5248,15 +5248,20 @@ impl PushRefused {
                 // The server's own kind, which is `Deadlock` for every code but `40001`.
                 let kind = nvs_db::ServerError::of(&refused)
                     .map_or(nvs_db::DbErrorKind::Deadlock, |server| server.kind);
-                Fault::thrown_with_slots(
-                    ThrownClass::DbError,
-                    format!(
-                        "{PUSH}: the database stopped your transaction because another push of \
-                         the same `key` ran at the same time. It rolled back the whole \
-                         transaction, with your own writes. You can run the transaction again."
-                    ),
-                    vec![(nvs_runtime::KIND_SLOT, crate::db::error_kind_value(kind))],
-                )
+                let message = format!(
+                    "{PUSH}: the database stopped your transaction because another push of \
+                     the same `key` ran at the same time. It rolled back the whole \
+                     transaction, with your own writes. You can run the transaction again."
+                );
+                let slots = vec![(nvs_runtime::KIND_SLOT, crate::db::error_kind_value(kind))];
+                #[expect(
+                    unsafe_code,
+                    reason = "a `DbError::Kind` for `kind`, the one slot of `DbError` that is \
+                              not `?T`"
+                )]
+                unsafe {
+                    Fault::thrown_with_slots(ThrownClass::DbError, message, slots)
+                }
             }
             PushRefused::Contended => Fault::thrown_as(
                 ThrownClass::Io,

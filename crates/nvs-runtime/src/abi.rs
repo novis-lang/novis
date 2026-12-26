@@ -155,6 +155,10 @@ pub enum Fault {
     /// declares beyond `Throwable`'s four — named by its slot index, so every
     /// such property reaches its slot through this one variant.
     ///
+    /// [`Fault::thrown_with_slots`] alone builds one, because [`Slots`] has no
+    /// other constructor. A match that takes one apart may not put its slots
+    /// into a fault of another class.
+    ///
     /// The classes that fill it, any further one owing a caller rather than a
     /// variant: `rule:core-classes/derive-reports-every-field`'s `issues` on
     /// `ParseError`, so a member that found *several* things wrong with one
@@ -295,35 +299,26 @@ impl Fault {
         Self::Thrown(class, plain(message.into()))
     }
 
-    /// A [`Fault::ThrownWithSlots`] filling `slot` on the object the throw
-    /// builds — the one route from a native member to a property below
-    /// `Throwable`'s four.
-    ///
-    /// Takes over `value`'s reference; see that variant for where it goes.
-    #[must_use]
-    #[track_caller]
-    pub fn thrown_with_slot(
-        class: crate::ThrownClass,
-        message: impl Into<std::borrow::Cow<'static, str>>,
-        slot: usize,
-        value: crate::Value,
-    ) -> Self {
-        Self::ThrownWithSlots(
-            class,
-            plain(message.into()),
-            Slots(Box::new([(slot, value)])),
-        )
-    }
-
-    /// [`Self::thrown_with_slot`] for a class filling more than one of its own
-    /// properties — `Core\Db\DbError`'s normalised `kind` beside the raw
-    /// `sqlState` the driver read it off
+    /// A [`Fault::ThrownWithSlots`] filling each `(slot, value)` on the object
+    /// the throw builds — the one route from a native member to a property
+    /// below `Throwable`'s four, such as `Core\Db\DbError`'s normalised `kind`
+    /// beside the raw `sqlState` the driver read it off
     /// (`rule:core-classes/db-error`).
     ///
-    /// Takes over every value's reference.
+    /// # Safety
+    ///
+    /// Each value is one live reference that the caller gives up here, and has
+    /// the type `class` declares for its slot. `slots` names every slot of
+    /// `class` that is not `?T` and that [`crate::Thrown::new_as`] does not
+    /// seed. Nothing compares either one: compiled code reads a slot as its
+    /// declared type.
+    #[expect(
+        unsafe_code,
+        reason = "a signature cannot say which slots a class has and of which types"
+    )]
     #[must_use]
     #[track_caller]
-    pub fn thrown_with_slots(
+    pub unsafe fn thrown_with_slots(
         class: crate::ThrownClass,
         message: impl Into<std::borrow::Cow<'static, str>>,
         slots: Vec<(usize, crate::Value)>,
@@ -333,22 +328,6 @@ impl Fault {
             plain(message.into()),
             Slots(slots.into_boxed_slice()),
         )
-    }
-
-    /// [`Self::thrown_with_slot`] at [`crate::ISSUES_SLOT`] — `rule:core-classes/derive-reports-every-field`'s
-    /// "report every bad field at once". Spelled once here rather than at each
-    /// of `nvs_stdlib::json`'s throw sites, none of which should have to name a
-    /// slot index to throw a `ParseError`.
-    ///
-    /// Takes over `issues`' reference.
-    #[must_use]
-    #[track_caller]
-    pub fn thrown_with_issues(
-        class: crate::ThrownClass,
-        message: impl Into<std::borrow::Cow<'static, str>>,
-        issues: crate::Value,
-    ) -> Self {
-        Self::thrown_with_slot(class, message, crate::ISSUES_SLOT, issues)
     }
 
     /// A [`Fault::Fatal`] with a message.
@@ -1357,8 +1336,10 @@ pub(crate) fn record_fault(ctx: &mut Ctx, fault: Fault) -> i32 {
         Fault::ThrownWithSlots(class, message, slots) => {
             #[expect(
                 unsafe_code,
-                reason = "the helper body transferred these references, and \
-                          `raise_with_slots` transfers each on into the \
+                reason = "`Fault::thrown_with_slots` alone builds this variant. Its \
+                          caller transferred these references, gave each slot its \
+                          declared type and named every slot that must be named. \
+                          `raise_with_slots` moves each reference on into the \
                           exception object's slot or releases it"
             )]
             unsafe {
@@ -1619,7 +1600,8 @@ macro_rules! nvs_helper {
             /// `ctx`, `args` and `out` must each be non-null, aligned and valid for
             /// the duration of the call; `args` must point at as many values as
             /// this helper's arity; and `out` must be writable. Each value must be
-            /// live for the call, and the caller keeps every reference. Compiled
+            /// live for the call and have the type this helper reads from its
+            /// slot, and the caller keeps every reference. Compiled
             /// Novis code satisfies this by construction. A hand caller passes the
             /// module's `HELPER` to [`call`](crate::call), which checks the count.
             fn $name($ctx, $args) $body
@@ -1676,8 +1658,10 @@ macro_rules! nvs_helper {
             ///
             /// `ctx`, `args` and `out` must each be non-null, aligned and valid for
             /// the duration of the call; `args` must point at as many values as
-            /// this helper's arity; and `out` must be writable. The caller must have
-            /// transferred each reference this helper says it consumes. Compiled
+            /// this helper's arity; and `out` must be writable. Each value must be
+            /// live and have the type this helper reads from its slot. The caller
+            /// must have transferred each reference this helper says it consumes,
+            /// and it keeps every other one for the call. Compiled
             /// Novis code satisfies this by construction. A hand caller uses
             /// [`call_unchecked`](crate::call_unchecked).
             fn $name($ctx, $args) $body
@@ -1784,7 +1768,9 @@ pub fn call(helper: Helper, ctx: &mut Ctx, args: &[Value]) -> Result<Value, i32>
 /// # Safety
 ///
 /// `args.len()` is at least the number of slots `function` reads. For a
-/// compiled method, that count includes the receiver's slot.
+/// compiled method, that count includes the receiver's slot. Each value is
+/// live and has the type `function` reads from its slot. The caller has
+/// transferred each reference `function` releases.
 ///
 /// # Errors
 ///
@@ -2205,16 +2191,19 @@ mod tests {
         }
     }
 
-    /// Each of the six constructors keeps a short message as it is, and cuts
+    /// Each of the four constructors keeps a short message as it is, and cuts
     /// one past [`MESSAGE_BYTES`] to that length, then `…`.
     #[test]
     fn every_fault_constructor_clips_a_long_message() {
-        let made: [fn(String) -> Fault; 6] = [
+        let made: [fn(String) -> Fault; 4] = [
             Fault::thrown,
             |m| Fault::thrown_as(crate::ThrownClass::Logic, m),
-            |m| Fault::thrown_with_slot(crate::ThrownClass::Runtime, m, 0, Value::null()),
-            |m| Fault::thrown_with_slots(crate::ThrownClass::Runtime, m, Vec::new()),
-            |m| Fault::thrown_with_issues(crate::ThrownClass::Runtime, m, Value::null()),
+            |m| {
+                #[expect(unsafe_code, reason = "it names no slot, and nothing records it")]
+                unsafe {
+                    Fault::thrown_with_slots(crate::ThrownClass::Runtime, m, Vec::new())
+                }
+            },
             Fault::fatal,
         ];
         for make in made {
@@ -2239,9 +2228,17 @@ mod tests {
     fn a_dropped_fault_frees_its_slot_values() {
         use crate::counting_alloc::live_bytes;
         let text = "a value the fault owns, long enough to be on the heap";
+        let carrying = |message: &'static str, slots| {
+            #[expect(
+                unsafe_code,
+                reason = "each value is a fresh reference, and no object is built from the fault"
+            )]
+            unsafe {
+                Fault::thrown_with_slots(crate::ThrownClass::Runtime, message, slots)
+            }
+        };
         let before = live_bytes();
-        let fault = Fault::thrown_with_slots(
-            crate::ThrownClass::Runtime,
+        let fault = carrying(
             "dropped",
             vec![(0, Value::text(text)), (1, Value::text(text))],
         );
@@ -2249,10 +2246,9 @@ mod tests {
         drop(fault);
         assert_eq!(live_bytes(), before, "every slot value is freed");
 
-        let fault =
-            Fault::thrown_with_issues(crate::ThrownClass::Runtime, "taken", Value::text(text));
+        let fault = carrying("taken", vec![(0, Value::text(text))]);
         let Fault::ThrownWithSlots(_, _, slots) = fault else {
-            panic!("a fault with issues carries slots");
+            panic!("a fault with slots carries them");
         };
         for (_, value) in slots {
             #[expect(unsafe_code, reason = "the loop took the slot's one reference")]

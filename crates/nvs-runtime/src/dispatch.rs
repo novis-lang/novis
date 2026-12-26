@@ -138,8 +138,9 @@ pub unsafe fn call_typed_method(
     }
     #[expect(
         unsafe_code,
-        reason = "the address and the count are the row's own, and the caller gives \
-                  live arguments of the declared types"
+        reason = "the address and the count are the row's own. The caller gives a live \
+                  receiver that somebody else has a reference to, and live arguments of \
+                  the declared types"
     )]
     unsafe { call_at(ctx, receiver, row.code, args) }.map(Some)
 }
@@ -250,7 +251,8 @@ fn call_row(
     #[expect(
         unsafe_code,
         reason = "the row was compared with the count above, no parameter is `inout`, \
-                  and both checks admitted each argument"
+                  and both checks admitted each argument. The caller keeps each value \
+                  live, and `call_slots` takes the references that the target releases"
     )]
     unsafe {
         call_slots(ctx, row.code, slots)
@@ -801,7 +803,8 @@ fn call_erased_unchecked(
     #[expect(
         unsafe_code,
         reason = "the slots were cut to the row's own count, no parameter is `inout`, \
-                  and both checks admitted each argument"
+                  and both checks admitted each argument. The caller keeps each value \
+                  live, and `call_slots` takes the references that the target releases"
     )]
     unsafe {
         call_slots(ctx, row.code, slots)
@@ -1592,8 +1595,10 @@ impl InputValues {
         let args: Vec<Value> = args.iter().map(|input| self.get(*input)).collect();
         #[expect(
             unsafe_code,
-            reason = "`Ctx::class_desc` returns a descriptor live for as long as `ctx`, \
-                      which outlives this call"
+            reason = "`Ctx::class_desc` returns a descriptor of the program's table or of \
+                      `Core`'s, which is never freed. `self.classes` keeps the program's \
+                      table below, so the class outlives the instance too. Each argument \
+                      is a value this set keeps live"
         )]
         let built = unsafe { construct_erased_from(ctx, desc, &args, None) };
         match built {
@@ -1653,6 +1658,10 @@ impl Drop for InputValues {
 /// `Fixtures` is the **per-class** owner, this is the **per-test** one, and
 /// that split is `rule:testing/isolate-per-test` rather than a convenience — the set outlives the class's
 /// last test, a copy does not outlive the isolate it was made for.
+///
+/// A copy points at the classes of the program and does not keep their table
+/// alive. So the compiled unit must outlive the set. The test runner's isolate
+/// takes the set by value and borrows the unit for its whole run.
 ///
 /// The copy is made on the **parent's** stack, before the isolate exists, and
 /// is moved into it. That is the same ordering `nvs_host::Isolate::start`
@@ -1784,7 +1793,8 @@ impl Drop for CrossedFixtures {
             unsafe_code,
             reason = "this set holds exactly one reference per copy, made by \
                       `copy` or by `decode`, and the call that borrowed them has \
-                      returned"
+                      returned. The unit that has the copies' classes outlives \
+                      the set, as the type's documentation says"
         )]
         unsafe {
             for value in self.built.drain(..) {
@@ -1911,7 +1921,8 @@ pub unsafe fn construct_and_call(
 
     #[expect(
         unsafe_code,
-        reason = "the caller gives live arguments of the types the method declares"
+        reason = "this frame keeps its own reference to the receiver over the call, and \
+                  the caller gives live arguments of the types the method declares"
     )]
     let outcome = unsafe { call_typed_method(ctx, receiver, method, args, "the test runner") };
     let called = !matches!(outcome, Ok(None));
@@ -2111,8 +2122,9 @@ crate::nvs_helper! {
         let receiver = args[0];
         #[expect(
             unsafe_code,
-            reason = "a Tag::Array argument owns a reference to a live \
-                      allocation, so it is live for this read"
+            reason = "a Tag::Array argument is a live array that the caller keeps a \
+                      reference to for this call. The compiled site made it for the \
+                      call alone, so nothing writes it before the call returns"
         )]
         unsafe {
             with_array_entries(array, |entries| {

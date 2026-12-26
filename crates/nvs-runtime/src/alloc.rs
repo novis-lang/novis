@@ -679,7 +679,9 @@ impl Cache {
     ///
     /// `block` must be a live allocation [`Backing`] made with
     /// `block_layout(class)` that the caller is giving up ownership of, because
-    /// [`Cache::release`] frees it through [`Backing`].
+    /// [`Cache::release`] frees it through [`Backing`]. It must be nowhere in
+    /// this list already. Only the head is compared with it, so a block that
+    /// stands further down would be given to two owners.
     #[expect(
         unsafe_code,
         reason = "the caller's ownership of `block` is what makes writing the next \
@@ -940,7 +942,9 @@ unsafe impl GlobalAlloc for Cache {
                   layout passed, which is true when `layout` has no class. It \
                   gives a block of the new layout, so that one may have no \
                   class either. Every other case keeps the block, or goes \
-                  through this allocator's own `alloc` and `dealloc`"
+                  through this allocator's own `alloc` and `dealloc`. The \
+                  caller of `realloc` gives a `new_size` above zero, as \
+                  `alloc` and `Backing::realloc` need"
     )]
     unsafe fn realloc(&self, ptr: *mut u8, layout: Layout, new_size: usize) -> *mut u8 {
         let Ok(fresh_layout) = Layout::from_size_align(new_size, layout.align()) else {
@@ -960,7 +964,8 @@ unsafe impl GlobalAlloc for Cache {
         #[expect(
             unsafe_code,
             reason = "the grow-and-copy fallback `GlobalAlloc` documents, with \
-                      both halves going through this allocator"
+                      both halves going through this allocator. `fresh_layout` \
+                      has the caller's `new_size`, which is above zero"
         )]
         let fresh = unsafe { self.alloc(fresh_layout) };
         if !fresh.is_null() {

@@ -12513,6 +12513,12 @@
     {
       "claim": "Memory unsafety",
       "table": "unsafe",
+      "path": "crates/nvs-stdlib/src/db/bind.rs",
+      "state": "unexamined"
+    },
+    {
+      "claim": "Memory unsafety",
+      "table": "unsafe",
       "path": "crates/nvs-stdlib/src/db/open.rs",
       "state": "unexamined"
     },
@@ -12633,6 +12639,12 @@
     {
       "claim": "Memory unsafety",
       "table": "unsafe",
+      "path": "crates/nvs-stdlib/src/issue.rs",
+      "state": "unexamined"
+    },
+    {
+      "claim": "Memory unsafety",
+      "table": "unsafe",
       "path": "crates/nvs-stdlib/src/json.rs",
       "state": "unexamined"
     },
@@ -12657,6 +12669,12 @@
     {
       "claim": "Memory unsafety",
       "table": "unsafe",
+      "path": "crates/nvs-stdlib/src/ldap/mod.rs",
+      "state": "unexamined"
+    },
+    {
+      "claim": "Memory unsafety",
+      "table": "unsafe",
       "path": "crates/nvs-stdlib/src/ldap/search.rs",
       "state": "unexamined"
     },
@@ -12664,6 +12682,12 @@
       "claim": "Memory unsafety",
       "table": "unsafe",
       "path": "crates/nvs-stdlib/src/log.rs",
+      "state": "unexamined"
+    },
+    {
+      "claim": "Memory unsafety",
+      "table": "unsafe",
+      "path": "crates/nvs-stdlib/src/mail/send_error.rs",
       "state": "unexamined"
     },
     {
@@ -12742,6 +12766,12 @@
       "claim": "Memory unsafety",
       "table": "unsafe",
       "path": "crates/nvs-stdlib/src/program.rs",
+      "state": "unexamined"
+    },
+    {
+      "claim": "Memory unsafety",
+      "table": "unsafe",
+      "path": "crates/nvs-stdlib/src/queue.rs",
       "state": "unexamined"
     },
     {
