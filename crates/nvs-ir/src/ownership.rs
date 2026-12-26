@@ -1275,8 +1275,10 @@ struct Poison {
 
 /// Whether a debug build lends with no regard to effects, so the lend check's
 /// trap can be tested on a lend the pass would refuse. Read once per program
-/// from `NOVIS_LEND_IGNORE_EFFECTS`; a release build never reads it.
-pub(crate) fn ignore_effects() -> bool {
+/// from `NOVIS_LEND_IGNORE_EFFECTS`; a release build never reads it. `nvs`
+/// also puts it into the environment digest, because it changes the code.
+#[must_use]
+pub fn ignore_effects() -> bool {
     cfg!(debug_assertions) && std::env::var_os("NOVIS_LEND_IGNORE_EFFECTS").is_some()
 }
 

@@ -2,6 +2,13 @@
   "entries": [
     {
       "kind": "fixed",
+      "features": [
+        "tools:cli/the-compile-cache"
+      ],
+      "text": "`nvs check` now shows the right line for an error about a property that a class with `#[Core\\Json\\Derive]` or `#[Core\\Db\\Derive]` gets from its parent. Before, the line could be wrong after you added or deleted blank lines in the parent's file."
+    },
+    {
+      "kind": "fixed",
       "security": true,
       "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:L/UI:N/VC:L/VI:N/VA:N/SC:N/SI:N/SA:N",
       "features": [

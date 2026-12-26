@@ -1173,6 +1173,99 @@ fn a_warm_check_points_into_another_file_where_a_cold_one_does() {
     drop(fs::remove_dir_all(&dir));
 }
 
+/// A class derives a codec and gets a property from a parent in another file, whose type has no
+/// JSON form. The pass after the walk reports `E0756` with a label at the parent's property.
+/// After an edit of the parent's file that moves only whitespace, a process that starts from the
+/// last one's records puts that label where a cold one does.
+#[test]
+fn a_warm_check_points_at_an_inherited_codec_field_where_a_cold_one_does() {
+    let dir = Path::new(env!("CARGO_TARGET_TMPDIR"))
+        .join("warm-start")
+        .join("inherited-codec");
+    drop(fs::remove_dir_all(&dir));
+    fs::create_dir_all(&dir).expect("the target's scratch directory is writable");
+    let parent = |gap: usize| {
+        format!(
+            "<?nvs\n{}class Plain {{}}\n\nclass Base {{\n    public Plain $item;\n}}\n",
+            "\n".repeat(gap)
+        )
+    };
+    write(&dir, "a.nvs", &parent(0));
+    write(
+        &dir,
+        "b.nvs",
+        "<?nvs\nrequire './a.nvs';\n\n#[Core\\Json\\Derive]\nclass Sub extends Base {\n}\n",
+    );
+    write(
+        &dir,
+        "app.nvs",
+        "<?nvs\nrequire './b.nvs';\n\necho \"ready\\n\";\n",
+    );
+    write(&dir, "nvs.toml", CONFIG);
+    let warm = nvs_repo::scratch_private("warm-inherited-codec");
+    let json = |data: &Path| {
+        let out = nvs(&dir, data, &["check", "--json", "app.nvs"]);
+        (
+            out.status.code(),
+            String::from_utf8_lossy(&out.stdout).into_owned(),
+        )
+    };
+    let first = json(&warm);
+    assert!(
+        first.1.contains("E0756"),
+        "the property has no JSON form: {}",
+        first.1
+    );
+    write(&dir, "a.nvs", &parent(3));
+    let cold = json(&nvs_repo::scratch_private("cold-inherited-codec"));
+    assert_ne!(first.1, cold.1, "the label moved with the edit");
+    assert_eq!(json(&warm), cold, "the warm label is where the cold one is");
+    drop(fs::remove_dir_all(&dir));
+}
+
+/// The name of the entry file is in the trace of a throw, and a stored part's key has only the
+/// file's resolved path. A start that writes the entry another way, after an edit that leaves the
+/// entry's key as it was, prints the trace a cold one does.
+#[test]
+fn a_warm_trace_names_the_entry_as_this_start_wrote_it() {
+    let dir = Path::new(env!("CARGO_TARGET_TMPDIR"))
+        .join("warm-start")
+        .join("entry-name");
+    drop(fs::remove_dir_all(&dir));
+    let sub = dir.join("sub");
+    fs::create_dir_all(&sub).expect("the target's scratch directory is writable");
+    let shop = |word: &str| {
+        format!(
+            "<?nvs\nclass Shop {{\n    public static function word(): string {{\n        return '{word}';\n    }}\n}}\n"
+        )
+    };
+    write(&dir, "shop.nvs", &shop("one"));
+    write(
+        &dir,
+        "app.nvs",
+        "<?nvs\nrequire './shop.nvs';\n\nclass Cart {\n    public static function fail(): void {\n        throw new RuntimeError(Shop::word());\n    }\n}\n\nCart::fail();\n",
+    );
+    let warm = nvs_repo::scratch_private("warm-entry-name");
+    let trace = |cwd: &Path, data: &Path, entry: &str| {
+        let out = nvs(cwd, data, &["run", entry]);
+        (
+            out.status.code(),
+            String::from_utf8_lossy(&out.stderr).into_owned(),
+        )
+    };
+    let first = trace(&dir, &warm, "app.nvs");
+    assert!(first.1.contains("app.nvs"), "{}", first.1);
+    write(&dir, "shop.nvs", &shop("two"));
+    let cold = trace(
+        &sub,
+        &nvs_repo::scratch_private("cold-entry-name"),
+        "../app.nvs",
+    );
+    assert!(cold.1.contains("../app.nvs"), "{}", cold.1);
+    assert_eq!(trace(&sub, &warm, "../app.nvs"), cold);
+    drop(fs::remove_dir_all(&dir));
+}
+
 /// The `package.toml` of the grant cases: `Shop` and every namespace below it may read the
 /// environment.
 const GRANTED: &str = "[grants]\n'Shop\\*' = [\"env\"]\n";

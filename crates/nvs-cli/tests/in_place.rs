@@ -8,6 +8,7 @@
 //! makes a debug build lend with no regard to effects, so this test can force
 //! the wrong lend the check exists to catch.
 
+use std::path::Path;
 use std::process::{Command, Output, Stdio};
 
 /// `T::count` reads `$this->p` through its argument, between the slot's read
@@ -28,17 +29,16 @@ $t->cut();
 echo Core\\Arr::count($t->p) as int, \"\\n\";
 ";
 
-/// Runs `nvs run main.nvs` over [`PROGRAM`], with the effects ignored or not.
-fn run(ignore_effects: bool) -> Output {
-    let dir = nvs_repo::scratch("in-place-lend-trap");
+/// Runs `nvs run main.nvs` over [`PROGRAM`] in `dir` with the data folder `data`, with the
+/// effects ignored or not.
+fn run(dir: &Path, data: &Path, ignore_effects: bool) -> Output {
     std::fs::write(dir.join("main.nvs"), PROGRAM).expect("the program is written");
-    let data = nvs_repo::scratch_private("nvsdata");
     let mut command = Command::new(env!("CARGO_BIN_EXE_nvs"));
     command
         .arg("--data")
-        .arg(&*data)
+        .arg(data)
         .args(["run", "main.nvs"])
-        .current_dir(&*dir)
+        .current_dir(dir)
         .stdin(Stdio::null())
         .env_remove("NOVIS_LEND_IGNORE_EFFECTS");
     if ignore_effects {
@@ -52,9 +52,14 @@ fn run(ignore_effects: bool) -> Output {
 /// The pass refuses the lend on its own, so the program prints `1`. Forced
 /// to lend, the read in `T::count` finds the poison, and the request stops
 /// with a fatal that names `main.nvs:6`. A release build has no check.
+///
+/// Both runs share one data folder. So the forced run also shows that it takes no code the first
+/// run stored: that code has the retain, and would print `1`.
 #[test]
 fn a_debug_build_traps_a_read_of_a_lent_slot() {
-    let fair = run(false);
+    let dir = nvs_repo::scratch("in-place-lend-trap");
+    let data = nvs_repo::scratch_private("nvsdata");
+    let fair = run(&dir, &data, false);
     let printed = String::from_utf8_lossy(&fair.stdout);
     assert!(
         fair.status.success() && printed.trim() == "1",
@@ -64,7 +69,7 @@ fn a_debug_build_traps_a_read_of_a_lent_slot() {
     if !cfg!(debug_assertions) {
         return;
     }
-    let forced = run(true);
+    let forced = run(&dir, &data, true);
     let said = format!(
         "{}{}",
         String::from_utf8_lossy(&forced.stdout),

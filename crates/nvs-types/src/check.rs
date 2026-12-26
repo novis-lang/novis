@@ -494,7 +494,14 @@ fn check_files(
                     );
                 }
                 if output.uses.is_on() {
-                    record_positions_read(&file_diags, id, &module.symbols, &mut output.uses);
+                    let sites = output.codec_sites.iter().map(|site| site.written_in());
+                    record_positions_read(
+                        &file_diags,
+                        sites,
+                        id,
+                        &module.symbols,
+                        &mut output.uses,
+                    );
                     output.uses.settle();
                 }
                 output.diags = file_diags.take();
@@ -679,8 +686,11 @@ struct Sites<'s> {
     encode: &'s [crate::derive::EncodeSite],
 }
 
-/// Records a read of the whole text of each other file that a diagnostic of
-/// the file `id` points into, by a label or a fix ([`nvs_hir::Uses::text_of`]).
+/// Records a read of the whole text of each other file that the output of the
+/// file `id` keeps a position in ([`nvs_hir::Uses::text_of`]): by a label or a
+/// fix of a diagnostic, or by one of `sites`, the file of each codec site. The
+/// site of an inherited property is in its parent's file, and a pass after the
+/// walk reports it there ([`crate::derive::resolve_field_types`]).
 ///
 /// The output keeps that position, and no row has one. So an edit of the
 /// other file that moves only whitespace moves no row the file read, and
@@ -690,23 +700,26 @@ struct Sites<'s> {
 /// it. A file that declares nothing has no position a check reads, so it has
 /// no name and records nothing.
 ///
-/// **Cost:** one pass over the diagnostics' labels and fixes per walked file.
+/// **Cost:** one pass over the diagnostics' labels and fixes, and over the
+/// codec sites, per walked file.
 /// Each other file named costs one pass over the symbol table. A walk with no
-/// such diagnostic records nothing.
+/// such position records nothing.
 fn record_positions_read(
     diags: &Diagnostics,
+    sites: impl Iterator<Item = nvs_diagnostics::SourceId>,
     id: nvs_diagnostics::SourceId,
     symbols: &nvs_hir::SymbolTable,
     uses: &mut nvs_hir::Uses,
 ) {
     let mut named: Vec<nvs_diagnostics::SourceId> = Vec::new();
-    for diag in diags.iter() {
+    let pointed = diags.iter().flat_map(|diag| {
         let spans = diag.labels.iter().map(|label| label.span);
         let fixes = diag.suggestions.iter().map(|fix| fix.span);
-        for file in spans.chain(fixes).map(|span| span.file) {
-            if file != id && !named.contains(&file) {
-                named.push(file);
-            }
+        spans.chain(fixes).map(|span| span.file)
+    });
+    for file in pointed.chain(sites) {
+        if file != id && !named.contains(&file) {
+            named.push(file);
         }
     }
     for file in named {

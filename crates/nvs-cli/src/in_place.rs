@@ -58,7 +58,8 @@ pub(crate) fn set(switch: Switch) {
     OFF.store(off, Ordering::Relaxed);
     let forms_off = switch.no_cheaper_forms || std::env::var_os(FORMS_VARIABLE).is_some();
     FORMS_OFF.store(forms_off, Ordering::Relaxed);
-    nvs_config::cache::set_lowering(off, forms_off);
+    let ignore_effects = nvs_ir::ownership::ignore_effects();
+    nvs_config::cache::set_lowering(off, forms_off, ignore_effects);
 }
 
 /// Whether this process lowers with in-place changes switched off.

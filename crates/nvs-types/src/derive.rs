@@ -1776,6 +1776,14 @@ pub struct CodecFieldSite {
     inherited: Option<Inherited>,
 }
 
+impl CodecFieldSite {
+    /// The file the property is written in, which is the parent's for an
+    /// inherited one.
+    pub(crate) fn written_in(&self) -> nvs_diagnostics::SourceId {
+        self.span.file
+    }
+}
+
 /// Where a refusal of an inherited field is reported: at the attribute of the
 /// class being derived, with a second label on the parent's property.
 #[derive(Clone, Debug)]

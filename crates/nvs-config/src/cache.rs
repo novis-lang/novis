@@ -234,7 +234,7 @@ fn env_hash_with(
     hasher.update(extension_set_hash(config).as_bytes());
     // The grant lines and the `[[restrict]]` entries alike ([`Grants::digest`]).
     hasher.update(&grants.digest());
-    // Only when a switch is on, so a process with neither keeps the key it had. Two bytes after
+    // Only when a switch is on, so a process with none keeps the key it had. Two bytes after
     // a fixed-length digest, so no input is a prefix of another.
     let switches = LOWERING.load(Ordering::Relaxed);
     if switches != 0 {
@@ -244,15 +244,17 @@ fn env_hash_with(
 }
 
 /// The lowering switches `set_lowering` recorded: bit 0 for in-place changes off, bit 1 for the
-/// cheaper forms off.
+/// cheaper forms off, bit 2 for a debug build that lends with no regard to effects.
 static LOWERING: AtomicU8 = AtomicU8::new(0);
 
-/// Records whether this process lowers with in-place changes off and with the cheaper forms off,
-/// so every later [`env_hash`] folds them in. A program lowered either way compiles to other
+/// Records whether this process lowers with in-place changes off, with the cheaper forms off, and
+/// with `ignore_effects`, the debug build's test switch that lends with no regard to effects. So
+/// every later [`env_hash`] folds them in. A program lowered under a switch compiles to other
 /// code under the same source, so a run with a switch shares no stored part, record or artifact
 /// with a run without it. The binary calls this once, before it computes its first [`env_hash`].
-pub fn set_lowering(no_in_place: bool, no_cheaper_forms: bool) {
-    let switches = u8::from(no_in_place) | (u8::from(no_cheaper_forms) << 1);
+pub fn set_lowering(no_in_place: bool, no_cheaper_forms: bool, ignore_effects: bool) {
+    let switches =
+        u8::from(no_in_place) | (u8::from(no_cheaper_forms) << 1) | (u8::from(ignore_effects) << 2);
     LOWERING.store(switches, Ordering::Relaxed);
 }
 
