@@ -24,7 +24,10 @@ Queue::push('jobs/build-report.nvs', { queue: 'reports', key: 'report-2026-09' }
 // A different key adds a second job.
 Queue::push('jobs/build-report.nvs', { queue: 'reports', key: 'report-2026-10' });
 
-// This prints 2.
+// A key belongs to its queue. The same key in the queue `archive` adds a third job.
+Queue::push('jobs/build-report.nvs', { queue: 'archive', key: 'report-2026-09' });
+
+// This prints 3.
 foreach ($db->query('select count(*) as n from nvs_jobs', []) as Row $row) {
     echo $row->int('n') ?? 0, "\n";
 }

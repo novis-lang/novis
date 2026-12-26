@@ -2,6 +2,7 @@
 At most one *pending* job per dedupe key on a SQLite file, enforced by the plain column under the plain unique key — and a cancel releases that key while the job keeps the one it was pushed under, and a key belongs to its queue — `rule:core-classes/queue-storage-is-a-table`
 --FILE--
 <?nvs
+// covers: Core\Queue::push
 use Core\Db\Row;
 use Core\Queue;
 use Core\Queue\State;
