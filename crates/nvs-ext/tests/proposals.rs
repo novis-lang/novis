@@ -1,6 +1,8 @@
 //! `rule:packaging/an-extension-is-a-sandboxed-wasm-component`'s proposal set: the host's engine
 //! compiles every built-in component, and refuses a guest that uses a wasm proposal outside
-//! `nvs_ext::call::PROPOSALS`, which a validator with every feature on accepts.
+//! `nvs_ext::call::PROPOSALS`, which a validator with every feature on accepts. It also refuses a
+//! guest that declares more than one place of the instance pool has
+//! (`rule:packaging/a-fresh-instance-per-request`).
 
 #[path = "support/module_cache.rs"]
 mod module_cache;
@@ -43,6 +45,32 @@ fn every_built_in_component_compiles_under_the_hosts_proposals() {
         builtin
             .extension()
             .unwrap_or_else(|err| panic!("{} compiles: {err:?}", builtin.name()));
+    }
+}
+
+/// A component of `instances` core instances, each of one module with `fields`.
+fn component(instances: usize, fields: &str) -> Vec<u8> {
+    let made = "(core instance (instantiate $m))".repeat(instances);
+    wat::parse_str(format!("(component (core module $m {fields}) {made})"))
+        .unwrap_or_else(|err| panic!("{instances} instances of `{fields}` parse: {err}"))
+}
+
+/// Every request shares the pool's places. A guest that took several of them at its first call
+/// would leave none for the calls of other requests.
+#[test]
+fn a_guest_that_needs_more_than_one_place_of_the_pool_does_not_compile() {
+    let host = Host::new(64, |_| Ok(())).expect("the host starts");
+    for (fits, fields, named) in [
+        (4, "", "core module instances"),
+        (1, "(memory 1)", "linear memories"),
+        (2, "(table 1 funcref)", "tables"),
+    ] {
+        Component::new(host.engine(), component(fits, fields))
+            .unwrap_or_else(|err| panic!("{fits} {named} fit in one place: {err:#}"));
+        let refused = Component::new(host.engine(), component(fits + 1, fields))
+            .err()
+            .unwrap_or_else(|| panic!("the host compiled a guest with {} {named}", fits + 1));
+        assert!(format!("{refused:#}").contains(named), "{refused:#}");
     }
 }
 

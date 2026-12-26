@@ -1431,6 +1431,15 @@
         "lang:types/qualifiers-tainted-and-secret"
       ],
       "text": "`implements Iterator<string> by $rows` now needs a `$rows` of the same type. Before, an `Iterator<secret string>` or an `Iterator<tainted string>` compiled there, and its values became a plain `string`. A forwarded method that returns a `secret` now throws a `LogicError` when it is called through `mixed`."
+    },
+    {
+      "kind": "fixed",
+      "security": true,
+      "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:A/VC:N/VI:N/VA:L/SC:N/SI:N/SA:N",
+      "features": [
+        "tools:cli/nvs-ext-new-and-nvs-ext-build"
+      ],
+      "text": "An extension with more than one memory, two tables or four core instances does not load. Before, one request that called such an extension could use the places of other requests, and their calls to an extension threw an `ExtensionError`."
     }
   ],
   "unseen": {

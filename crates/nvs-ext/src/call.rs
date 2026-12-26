@@ -931,10 +931,14 @@ impl fmt::Debug for Host {
     }
 }
 
-/// The core instances one guest may hold: its own module, and the shim and fixup modules
+/// The core instances one guest may hold: its own module, the shim and fixup modules
 /// `wit-component` adds beside it to lower an import through the guest's memory, which every
-/// toolchain's libc does.
-const CORE_INSTANCES: u32 = 3;
+/// toolchain's libc does, and the adapter module a toolchain adds whose libc calls WASI's first
+/// version. wasmtime only counts them, so a place reserves nothing for one.
+const CORE_INSTANCES: u32 = 4;
+
+/// The linear memories one guest may hold: its own module's, which the other modules import.
+const MEMORIES: u32 = 1;
 
 /// The tables one guest may hold: its own module's function table and the shim's.
 const TABLES: u32 = 2;
@@ -994,9 +998,10 @@ pub fn reservation(slots: u32) -> u64 {
 
 impl Host {
     /// A host with room for `slots` instances at once, its linker filled by `imports`, and its
-    /// ticker started. Each slot reserves the pool's address space for one memory,
-    /// [`CORE_INSTANCES`] core instances and [`TABLES`] tables, so that a componentized guest
-    /// fits in one slot. A memory's reservation is [`reservation`] of `slots`.
+    /// ticker started. A slot has room for [`MEMORIES`] memory, [`CORE_INSTANCES`] core instances
+    /// and [`TABLES`] tables, so that a componentized guest fits in one slot. A component that
+    /// declares more does not compile, so no guest takes the slots of other requests. A memory's
+    /// reservation is [`reservation`] of `slots`.
     ///
     /// # Errors
     ///
@@ -1008,9 +1013,12 @@ impl Host {
         let mut pool = PoolingAllocationConfig::default();
         pool.total_component_instances(slots);
         pool.total_core_instances(slots.saturating_mul(CORE_INSTANCES));
-        pool.total_memories(slots);
+        pool.total_memories(slots.saturating_mul(MEMORIES));
         pool.total_tables(slots.saturating_mul(TABLES));
         pool.total_stacks(slots);
+        pool.max_core_instances_per_component(CORE_INSTANCES);
+        pool.max_memories_per_component(MEMORIES);
+        pool.max_tables_per_component(TABLES);
         let mut config = Config::new();
         let reserved = reservation(slots);
         if reserved < FULL_RESERVATION {

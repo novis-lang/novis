@@ -7405,7 +7405,17 @@
       "claim": "Extension sandbox or capability escape",
       "at": "crates/nvs-ext/src/call.rs",
       "path": "a guest ends at its limits of memory, time and calls",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-cli/src/extensions.rs::a_guest_call_parked_past_the_wall_deadline_ends_with_the_wall_time_fatal",
+        "test:crates/nvs-ext/src/call.rs::a_guest_is_interrupted_once_its_request_is_over_the_memory_ceiling",
+        "test:crates/nvs-ext/src/call.rs::a_guest_started_from_idle_is_stopped_at_its_cpu_deadline",
+        "test:crates/nvs-ext/src/wasi.rs::a_guest_cannot_fill_the_resource_table_past_its_cap",
+        "test:crates/nvs-ext/tests/call.rs::a_guest_growing_past_the_request_memory_limit_is_stopped",
+        "test:crates/nvs-ext/tests/call.rs::an_infinite_guest_loop_stops_at_the_request_cpu_limit",
+        "test:crates/nvs-ext/tests/call.rs::the_guest_memory_limit_is_the_least_of_the_request_remainder_the_entry_and_the_manifest",
+        "test:crates/nvs-ext/tests/proposals.rs::a_guest_that_needs_more_than_one_place_of_the_pool_does_not_compile"
+      ]
     },
     {
       "claim": "Extension sandbox or capability escape",
