@@ -9,11 +9,13 @@
     },
     {
       "kind": "fixed",
+      "security": true,
+      "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:H/VI:H/VA:H/SC:N/SI:N/SA:N",
       "features": [
         "Core\\Heap::pop",
         "Core\\Heap::push"
       ],
-      "text": "A `Core\\Heap` keeps every entry when a request reaches its memory limit inside `pop` or `push`. Before, the heap could lose an entry."
+      "text": "A `Core\\Heap` keeps every entry when a request reaches its memory limit inside `pop` or `push`. Before, the heap could lose an entry. A later `revoke()` of that object could then read memory that was already free."
     },
     {
       "kind": "fixed",
