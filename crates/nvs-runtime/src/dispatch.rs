@@ -1044,7 +1044,7 @@ pub fn call_compare_to(
     left: Value,
     right: Value,
     what: &str,
-) -> Result<Option<Value>, Fault> {
+) -> Result<Option<OwnedValue>, Fault> {
     let desc = descriptor_of(left, what, crate::object::COMPARE_TO)?;
     #[expect(
         unsafe_code,
@@ -1052,7 +1052,12 @@ pub fn call_compare_to(
                   outlives every instance, and the caller holds `left`"
     )]
     let Some(target) = (unsafe { &*desc }).comparer() else {
-        return call_method(ctx, left, crate::object::COMPARE_TO, &[right], what);
+        let verdict = call_method(ctx, left, crate::object::COMPARE_TO, &[right], what)?;
+        #[expect(
+            unsafe_code,
+            reason = "a called method gives its caller one reference to its result"
+        )]
+        return Ok(verdict.map(|verdict| unsafe { OwnedValue::from_raw(verdict) }));
     };
     #[expect(
         unsafe_code,
@@ -1068,10 +1073,16 @@ pub fn call_compare_to(
     // SAFETY: `ClassTable::set_compare` records only a `Core` `compareTo`,
     // whose slots are the receiver and the one value it compares against.
     let result = unsafe { crate::abi::call_unchecked(target, ctx, &[left, right]) };
-    result.map(Some).map_err(|status| {
+    let verdict = result.map_err(|status| {
         debug_assert_ne!(status, OK, "call reports Err only for a non-OK status");
         Fault::Pending(status)
-    })
+    })?;
+    #[expect(
+        unsafe_code,
+        reason = "a member gives its caller one reference to its result"
+    )]
+    let verdict = unsafe { OwnedValue::from_raw(verdict) };
+    Ok(Some(verdict))
 }
 
 crate::nvs_helper! {

@@ -550,9 +550,11 @@ fn flatten(children: &Value, out: &mut NvsArray) {
             .expect("next_slot only names live entries");
         #[expect(
             unsafe_code,
-            reason = "the entry is owned by the receiver's own children array, \
-                      which outlives this call, so the copy stored in the answer \
-                      needs a reference of its own"
+            reason = "the entry is owned by the children array it was read from, \
+                      which is the receiver's or that of a node below it. The \
+                      receiver keeps each of them alive for the call, and \
+                      nothing here runs program code, so the copy in the answer \
+                      needs only a reference of its own"
         )]
         let child = unsafe { OwnedValue::retained(child) }.into_raw();
         out.append(child);

@@ -685,9 +685,9 @@ fn step(
         // this is the state a finished walk is left in, not a slot to refuse.
         return Ok(Value::bool(false));
     };
-    // Borrowed from the slot. Nothing writes the slot until a dispatch, and a
-    // dispatch writes it only with an id its own block set, after which the
-    // scan never reads the borrow again.
+    // Borrowed from the slot. A dispatch and `settle` write the slot, and each
+    // only with an id that the scan made. The scan never reads the old borrow
+    // after that: `settle` borrows the new id, and a dispatch ends the scan.
     let carried = match framing {
         Framing::Events => crate::instance::slot(receiver, READER_LAST_ID_AT),
         Framing::Lines | Framing::Chunks => Value::null(),

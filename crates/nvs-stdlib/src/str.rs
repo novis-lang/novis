@@ -2142,9 +2142,11 @@ pub(crate) struct Elements {
 
 impl Elements {
     /// The elements of `array`, which must stay live and unwritten for as long
-    /// as the iterator does. A helper's own `Tag::Array` argument satisfies
-    /// both: it owns a reference for the length of the call, and no member
-    /// reading one also writes it.
+    /// as the iterator does. It is the `array_ptr()` of a [`Value`] and never a
+    /// pointer from elsewhere, so [`Value`]'s *Ownership* section covers it, as
+    /// it covers [`crate::arr::borrowed`]. A helper's own `Tag::Array` argument
+    /// satisfies both: its caller has a reference for the length of the call,
+    /// and no member reading one also writes it.
     pub(crate) fn of(array: *const nvs_runtime::ArrayHeader) -> Self {
         Self { array, from: 0 }
     }
@@ -2156,9 +2158,10 @@ impl Iterator for Elements {
     fn next(&mut self) -> Option<Value> {
         #[expect(
             unsafe_code,
-            reason = "`Elements::of`'s caller states the array is live for \
-                      this iterator's life, and `from` only ever advances \
-                      past a slot this same cursor reported"
+            reason = "the pointer is the `array_ptr()` of a value that \
+                      somebody has a reference to while the iterator is used, \
+                      as `Value`'s Ownership section promises, and `from` only \
+                      ever advances past a slot this same cursor reported"
         )]
         let (slot, value) = unsafe {
             let slot =
@@ -2200,10 +2203,12 @@ impl Iterator for Entries {
     fn next(&mut self) -> Option<(NvsStr, Value)> {
         #[expect(
             unsafe_code,
-            reason = "`Entries::of`'s caller states the array is live for \
-                      this iterator's life, `from` only ever advances past a \
-                      slot this same cursor reported, and `nvs_array_key_at` \
-                      returns a reference the `NvsStr` takes over"
+            reason = "the pointer is the `array_ptr()` of a value that \
+                      somebody has a reference to while the iterator is used, \
+                      as `Value`'s Ownership section promises. `from` only ever \
+                      advances past a slot this same cursor reported, and \
+                      `nvs_array_key_at` returns a reference the `NvsStr` takes \
+                      over"
         )]
         let (slot, key, value) = unsafe {
             let slot =

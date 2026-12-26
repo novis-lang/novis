@@ -8,7 +8,7 @@
 //! lives beside [`crate::granularity`] for exactly the reason that module
 //! states: more than one domain reaches for it, so no domain owns it.
 
-use nvs_runtime::{Ctx, Decimal, Fault, Tag, ThrownClass, Value};
+use nvs_runtime::{Ctx, Decimal, Fault, OwnedValue, Tag, ThrownClass, Value};
 
 /// The natural ordering of two values, or a throw for a pair that has none.
 ///
@@ -143,20 +143,14 @@ pub(crate) fn one_class(left: Value, right: Value, member: &str) -> Result<(), F
 
 /// A verdict's sign, releasing the verdict itself.
 ///
-/// Every path that produces one — a comparator callable, a compiled `compareTo`,
-/// a `Core` class's comparer — hands back a *fresh* reference, so a member
-/// answering a heap value would otherwise leak one per comparison.
+/// Every path that produces one, which is a comparator callable, a compiled
+/// `compareTo` or a `Core` class's comparer, gives a reference of its own. So
+/// this takes the verdict owned, and a heap value among them is freed.
 ///
 /// # Errors
 ///
 /// [`comparator_sign`]'s, unchanged.
-pub(crate) fn sign_of(verdict: Value, member: &str) -> Result<std::cmp::Ordering, Fault> {
-    #[expect(
-        unsafe_code,
-        reason = "the verdict is a fresh value this frame owns and has not \
-                  handed anywhere"
-    )]
-    let verdict = unsafe { nvs_runtime::OwnedValue::from_raw(verdict) };
+pub(crate) fn sign_of(verdict: OwnedValue, member: &str) -> Result<std::cmp::Ordering, Fault> {
     let sign = comparator_sign(verdict.get(), member);
     drop(verdict);
     sign

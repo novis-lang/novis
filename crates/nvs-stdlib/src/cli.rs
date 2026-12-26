@@ -1600,14 +1600,14 @@ fn given(value: Value) -> bool {
 }
 
 /// One more reference on a value this frame is about to hand back, since every
-/// argument is borrowed from the caller's frame.
+/// argument is borrowed from the caller's frame, and so is an entry of one.
 fn handed_back(value: Value) -> Value {
     #[expect(
         unsafe_code,
-        reason = "the value is an argument, owned by the caller's frame for the \
-                  length of this call, so the reference this helper returns has \
-                  to be one of its own — retaining is a no-op for the \
-                  unboxed tags a `bool` or a `null` default arrives as"
+        reason = "the value is an argument or an entry of the `$choices` \
+                  argument. The caller's frame owns the argument for the length \
+                  of this call, so the answer needs a reference of its own. A \
+                  `bool` or a `null` has no count to change"
     )]
     let value = unsafe { OwnedValue::retained(value) };
     value.into_raw()
@@ -2123,7 +2123,7 @@ const STYLED_DOC: MethodDoc = MethodDoc {
 const TEXT_RUNS: usize = 1;
 
 /// A `Core\Cli\Text` of one unstyled run carrying `text`, which must be a
-/// `Tag::Str` value the caller is transferring.
+/// `Tag::Str` value.
 ///
 /// **This transfers bytes; it does not neutralize them.** Every caller owes
 /// that itself, and there are two: [`crate::out`]'s `capture`, whose bytes came
@@ -2134,17 +2134,17 @@ const TEXT_RUNS: usize = 1;
 ///
 /// An unstyled run renders as its own bytes at every depth, so the carrier
 /// slot is the text itself and this constructor asks the profile nothing.
-pub(crate) fn built(text: nvs_runtime::Value) -> nvs_runtime::Value {
+pub(crate) fn built(text: OwnedValue) -> nvs_runtime::Value {
     let mut runs = NvsArray::new();
     #[expect(
         unsafe_code,
-        reason = "the run keeps a reference of its own to the bytes the carrier \
-                  slot also holds, and the caller transferred exactly one"
+        reason = "`text` keeps the string alive here, and the run needs a \
+                  reference beside the one the carrier slot takes over"
     )]
-    let run = unsafe { OwnedValue::retained(text) };
+    let run = unsafe { OwnedValue::retained(text.get()) };
     runs.append(run.into_raw());
     runs.append(Value::null());
-    crate::instance::build(&TEXT, [text, Value::array(runs)])
+    crate::instance::build(&TEXT, [text.into_raw(), Value::array(runs)])
 }
 
 /// A `Core\Cli\Text` of `runs`, whose [`nvs_runtime::CARRIER_TEXT_SLOT`] holds
@@ -2295,7 +2295,7 @@ nvs_runtime::nvs_helper! {
                 args[0].tag_byte()
             ))
         })?;
-        Ok(built(Value::text(&nvs_render::text::substitute(text))))
+        Ok(built(OwnedValue::text(&nvs_render::text::substitute(text))))
     }
 }
 
@@ -2381,7 +2381,8 @@ nvs_runtime::nvs_helper! {
     }
 }
 
-/// The runs array of the `Text` in `operand`, **borrowed** from its slot.
+/// The runs array of the `Text` in `operand`, **borrowed** from its slot, so it
+/// is live while somebody has a reference to the `Text`.
 fn runs_of(operand: Value, position: &str) -> Result<*mut nvs_runtime::ArrayHeader, Fault> {
     let carrier = crate::instance::receiver(operand, &TEXT, position)?;
     let held = crate::instance::slot(carrier, TEXT_RUNS);
@@ -2397,6 +2398,7 @@ fn runs_of(operand: Value, position: &str) -> Result<*mut nvs_runtime::ArrayHead
 }
 
 /// Appends every entry of `from` to `runs`, each with a reference of its own.
+/// `from` is what [`runs_of`] gave for an operand that the caller still has.
 fn append_runs(runs: &mut NvsArray, from: *mut nvs_runtime::ArrayHeader) {
     for entry in crate::str::Elements::of(from) {
         #[expect(
@@ -5242,7 +5244,7 @@ mod tests {
             "a loose `string` reached the terminal unsubstituted"
         );
 
-        let carried = owned(built(Value::text(raw)));
+        let carried = owned(built(OwnedValue::text(raw)));
         nvs_runtime::call(
             nvs_runtime::helpers::nvs_echo_value::HELPER,
             &mut ctx,

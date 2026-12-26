@@ -2190,7 +2190,8 @@ nvs_runtime::nvs_helper! {
             unsafe_code,
             reason = "the descriptor and the contract came out of the constants a \
                       compiled unit owns, so both outlive this call and every \
-                      object made from it"
+                      object made from it. The unit filled the descriptor's \
+                      method table before any of its code ran"
         )]
         unsafe {
             crate::json::decode_as(

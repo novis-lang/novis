@@ -133,7 +133,8 @@ fn stream_row(value: Value) -> Result<Value, Fault> {
 /// hands out every row it reads, so there is nothing a later construction could
 /// save, and parking the class rather than the columns is what keeps the
 /// member's footprint one object instead of one object and the array it came
-/// from.
+/// from. The class is read out of the receiver's own slot here, and is `null`
+/// for the walk that gives `Core\Db\Row`s.
 ///
 /// # Errors
 ///
@@ -142,20 +143,21 @@ fn park_row(
     ctx: &mut nvs_runtime::Ctx,
     receiver: *mut nvs_runtime::ObjHeader,
     row: Option<NvsArray>,
-    class: Option<*const nvs_runtime::ClassDesc>,
 ) -> Result<Value, Fault> {
     let Some(row) = row else {
         crate::instance::set_slot(receiver, STREAM_ROW_AT, Value::null());
         return Ok(Value::bool(false));
     };
-    let built = match class {
+    let built = match crate::instance::slot(receiver, STREAM_CLASS_AT).as_class_desc() {
         None => crate::instance::build(&ROW, [Value::array(row)]),
         Some(class) => {
             #[expect(
                 unsafe_code,
-                reason = "the descriptor came out of a `ClassDescConst` the compiled \
-                          unit owns, written into this receiver's own slot by \
-                          `nvs_core_db_connection_query_each_as`, so it outlives this call"
+                reason = "`nvs_core_db_connection_query_each_as` wrote the \
+                          descriptor into this receiver's own slot out of a \
+                          `ClassDescConst`. The compiled unit owns it and filled \
+                          its method table before any of its code ran, and the \
+                          unit outlives this call"
             )]
             // The columns are read and never kept — [`hydrate`] takes its own
             // reference to each value it holds on to — so the array this step
@@ -200,11 +202,6 @@ fn stream_step(ctx: &mut nvs_runtime::Ctx, value: Value) -> Result<Value, Fault>
             ))
         })?;
     let block = crate::instance::slot(receiver, BLOCK_AT);
-    // The class a `queryEachAs<T>` wrote, or `None` for the walk that answers
-    // `Core\Db\Row`s — read here rather than at the park below because the
-    // borrow the driver arms take is the receiver's connection and this is the
-    // receiver's own slot.
-    let class = crate::instance::slot(receiver, STREAM_CLASS_AT).as_class_desc();
     // Read before the connection is borrowed, for [`QueryWatch`]'s reason: the
     // arm below holds the thing the span is filed on. The call site id is the
     // one the `queryEach` call passed, which the walk keeps in its own slot.
@@ -237,7 +234,7 @@ fn stream_step(ctx: &mut nvs_runtime::Ctx, value: Value) -> Result<Value, Fault>
     if row.is_none() {
         watch.file(ctx, taken);
     }
-    park_row(ctx, receiver, row, class)
+    park_row(ctx, receiver, row)
 }
 
 /// One step of a walk over PostgreSQL, for [`stream_step`]'s arms.
@@ -624,9 +621,10 @@ fn open_stream(
     // stderr.
     #[expect(
         unsafe_code,
-        reason = "the receiver's slot keeps its own reference for as long as \
-                  the connection is alive, so the copy parked in this object \
-                  needs one of its own"
+        reason = "the slot of the connection object keeps its own reference \
+                  for as long as that object lives, also after `close`, and the \
+                  caller has the object for this call. So the copy parked in \
+                  the new object needs one of its own"
     )]
     let block = unsafe { nvs_runtime::OwnedValue::retained(statement.block) }.into_raw();
     // `class` carries no reference — a descriptor rides in the payload half of
@@ -844,7 +842,7 @@ mod tests {
             let mut one = NvsArray::new();
             one.set(NvsStr::new(b"n"), Value::uint(n));
             assert_eq!(
-                park_row(&mut ctx, receiver, Some(one), None)
+                park_row(&mut ctx, receiver, Some(one))
                     .expect("a row that stays a `Db\\Row` is built from nothing")
                     .as_bool(),
                 Some(true),
@@ -899,7 +897,7 @@ mod tests {
         );
 
         assert_eq!(
-            park_row(&mut ctx, receiver, None, None)
+            park_row(&mut ctx, receiver, None)
                 .expect("the end of a walk builds nothing")
                 .as_bool(),
             Some(false),

@@ -162,8 +162,9 @@ nvs_runtime::nvs_helper! {
                       of its own — which `Ctx::set_limit_handler` then owns"
         )]
         // SAFETY: the value is owned by the caller's argument slot, which
-        // outlives this call; the reference taken here is the one the context
-        // releases when the request ends or a second registration replaces it.
+        // outlives this call. The context releases the reference taken here
+        // when a limit runs the handler, when a second registration replaces
+        // it, or when the request ends.
         let handler = unsafe { OwnedValue::retained(args[0]) }.into_raw();
         ctx.set_limit_handler(handler);
         Ok(Value::null())
@@ -197,8 +198,9 @@ nvs_runtime::nvs_helper! {
                       of its own — which `Ctx::set_uncaught_handler` then owns"
         )]
         // SAFETY: the value is owned by the caller's argument slot, which
-        // outlives this call; the reference taken here is the one the context
-        // releases when the request ends or a second registration replaces it.
+        // outlives this call. The context releases the reference taken here
+        // when an uncaught throw runs the handler, when a second registration
+        // replaces it, or when the request ends.
         let handler = unsafe { OwnedValue::retained(args[0]) }.into_raw();
         ctx.set_uncaught_handler(handler);
         Ok(Value::null())

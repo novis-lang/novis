@@ -583,7 +583,8 @@ nvs_runtime::nvs_helper! {
             #[expect(
                 unsafe_code,
                 reason = "the map is live for the call and has `value` under \
-                          `kept`, its own key. The next `set` of that key, \
+                          `kept`, the key it holds, which may be an older key \
+                          that is equal to `key`. The next `set` of that key, \
                           `remove_entry` and `HOOKS` unlink it"
             )]
             unsafe {

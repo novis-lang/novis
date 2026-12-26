@@ -454,21 +454,36 @@ pub(super) fn transacted(
                 Value::null(),
             ],
         );
-        let outcome = nvs_runtime::call_callable(ctx, call.callable, &[scope]);
+        #[expect(
+            unsafe_code,
+            reason = "`instance::build` gives this frame the one reference to \
+                      the new object"
+        )]
+        let scope = unsafe { OwnedValue::from_raw(scope) };
+        let outcome = nvs_runtime::call_callable(ctx, call.callable, &[scope.get()]);
 
         // Closed before the outcome is acted on, so that a `$tx` the callable
         // stored somewhere is already refusing by the time this call returns
         // — and closed on every path, which is why it is not inside a
         // branch. An attempt that retries gets its own scope object below,
         // for the same reason it gets its own `BEGIN`.
-        let receiver = crate::instance::receiver(scope, &TRANSACTION, "runTransaction")?;
+        let receiver = crate::instance::receiver(scope.get(), &TRANSACTION, "runTransaction")?;
         crate::instance::set_slot(receiver, SCOPE_AT, Value::bool(false));
         let held = crate::instance::slot(receiver, REASON_AT);
         let abandoned = held.as_text().map(str::to_owned);
-        discard(scope);
+        drop(scope);
 
+        // On two of the three paths below the callable's answer is not this
+        // call's, and the drop of this handle releases it there.
         let answered = match outcome {
-            Ok(value) => value,
+            Ok(value) => {
+                #[expect(
+                    unsafe_code,
+                    reason = "a callable gives its caller one reference to its result"
+                )]
+                let value = unsafe { OwnedValue::from_raw(value) };
+                value
+            }
             Err(fault) => {
                 // The callable's own conflict, under the same four
                 // conditions the commit's is. It is a `Fault::Pending`
@@ -517,21 +532,13 @@ pub(super) fn transacted(
         } else {
             attempts.commit(ctx)
         };
-        let closed = match closed {
-            Ok(closed) => closed,
-            Err(fault) => {
-                discard(answered);
-                return Err(fault);
-            }
-        };
+        let closed = closed?;
         // A job enqueued at this level is durable from here, handed to the
         // level around this one, or gone, and `rule:concurrency/a-push-wakes-an-idle-worker`
         // announces it only in the first case. A commit the server refused
         // leaves nothing committed, so it is judged as a rollback.
         crate::queue::level_closed(ctx, call.key, level, abandoned.is_none() && closed.is_ok());
 
-        // On two of the three paths the callable's answer is not this call's,
-        // and this frame owns the only reference to it.
         let refused = match closed {
             Ok(span) => {
                 // The command that closed the level, whichever it was, and
@@ -539,16 +546,14 @@ pub(super) fn transacted(
                 // answer below leaves by three different paths.
                 file_span(ctx, watch, &block, span);
                 return match abandoned {
-                    Some(reason) => {
-                        discard(answered);
-                        Err(Fault::thrown_as(ThrownClass::DbRolledBack, reason))
-                    }
-                    None => Ok(answered),
+                    Some(reason) => Err(Fault::thrown_as(ThrownClass::DbRolledBack, reason)),
+                    None => Ok(answered.into_raw()),
                 };
             }
             Err(refused) => refused,
         };
-        discard(answered);
+        // Released before the wait, so no row of a refused attempt lives on.
+        drop(answered);
 
         // The `{ retries: n }` rule, and the four conditions are all of it: an
         // outermost transaction, an attempt left, nothing that asked to be
@@ -612,23 +617,19 @@ nvs_runtime::nvs_helper! {
     }
 }
 
-/// Drops a reference this frame owns, for a value it is not handing back.
-///
-/// The mirror of [`owned`], and it exists for one member: `runTransaction` builds
-/// the scope object and receives the callable's answer, and on the paths where
-/// the transaction did not commit neither of them reaches Novis code at all.
+/// Releases a value a test built and still owns.
+#[cfg(test)]
 pub(super) fn discard(value: Value) {
     #[expect(
         unsafe_code,
-        reason = "the reference released here is one this frame took — from \
-                  `instance::build`, or from `call_callable`, which hands back a \
-                  value the caller owns"
+        reason = "each test passes a value it owns one reference to, and passes \
+                  it once"
     )]
-    drop(unsafe { nvs_runtime::OwnedValue::from_raw(value) });
+    drop(unsafe { OwnedValue::from_raw(value) });
 }
 
-/// A value read out of an array or a slot, with a reference of the caller's
-/// own.
+/// An argument, or a value read out of an array or a slot, with a reference of
+/// the caller's own.
 ///
 /// Every read below borrows — [`NvsArray::get`], `value_at` and
 /// [`crate::instance::slot`] all hand back a reference the holder still owns —
@@ -637,11 +638,12 @@ pub(super) fn discard(value: Value) {
 pub(super) fn owned(value: Value) -> Value {
     #[expect(
         unsafe_code,
-        reason = "the entry is owned by an array the receiver holds, which \
-                  outlives this call, so the value handed back needs a \
-                  reference of its own"
+        reason = "the value is an argument of the running call, or it is in an \
+                  array or a slot that somebody has a reference to, as \
+                  `Value`'s Ownership section promises. So the copy that is \
+                  handed on needs a reference of its own"
     )]
-    let held = unsafe { nvs_runtime::OwnedValue::retained(value) };
+    let held = unsafe { OwnedValue::retained(value) };
     held.into_raw()
 }
 

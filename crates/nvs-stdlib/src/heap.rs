@@ -461,6 +461,11 @@ fn compare(
         // so the checker compared the type arguments of both values.
         let proven = nvs_runtime::TypeArguments::Proven;
         let verdict = nvs_runtime::call_callable_at(ctx, comparator, &[left, right], proven)?;
+        #[expect(
+            unsafe_code,
+            reason = "a callable gives its caller one reference to its result"
+        )]
+        let verdict = unsafe { OwnedValue::from_raw(verdict) };
         return sign_of(verdict, member);
     }
     // An object pair is `compare_values`'s own row, not a branch here: two
@@ -594,9 +599,9 @@ fn sorted(ctx: &mut Ctx, receiver: *mut ObjHeader) -> Result<NvsArray, Fault> {
             };
             #[expect(
                 unsafe_code,
-                reason = "the entry is owned by the store, which outlives this \
-                          call, and the copy below is walked across comparisons \
-                          that may re-enter the heap"
+                reason = "the store owns the entry, and nothing runs between the \
+                          read and the retain. A comparison below may change \
+                          the store, and this reference keeps the entry alive then"
             )]
             let value = unsafe { OwnedValue::retained(value) };
             pending.push(value.into_raw());

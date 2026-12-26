@@ -273,7 +273,7 @@ fn catalog_rows(
     block: Value,
     sql: &str,
     named: &str,
-) -> Result<Value, Fault> {
+) -> Result<OwnedValue, Fault> {
     let statement = Statement {
         key,
         block,
@@ -311,7 +311,12 @@ fn catalog_rows(
         }
     };
     watch.file(ctx, taken);
-    Ok(Value::array(answered.rows))
+    #[expect(
+        unsafe_code,
+        reason = "the driver built the array, and this frame has its one reference"
+    )]
+    let rows = unsafe { OwnedValue::from_raw(Value::array(answered.rows)) };
+    Ok(rows)
 }
 
 /// One column of a catalog row as text, where the row has it.
@@ -376,39 +381,19 @@ fn flag_at(row: &NvsArray, key: &[u8]) -> bool {
     }
 }
 
-/// Every row of one catalog read, converted by `of` and collected.
-///
-/// The rows are released here whatever `of` answered, because the array is this
-/// function's own: [`catalog_rows`] hands over the one reference the driver
-/// built, and nothing above holds a second.
+/// Every row of one catalog read, converted by `of` and collected. The rows are
+/// read and never kept.
 fn read_rows<T>(
-    rows: Value,
-    named: &str,
-    of: impl Fn(&NvsArray) -> Option<T>,
-) -> Result<Vec<T>, Fault> {
-    #[expect(
-        unsafe_code,
-        reason = "the driver transferred the rows it built, and nothing above holds a second \
-                  reference to them"
-    )]
-    let rows = unsafe { nvs_runtime::OwnedValue::from_raw(rows) };
-    let collected = collect_rows(rows.get(), named, of);
-    drop(rows);
-    collected
-}
-
-/// [`read_rows`] without the release, so that one `?` cannot skip it.
-fn collect_rows<T>(
-    rows: Value,
+    rows: &OwnedValue,
     named: &str,
     of: impl Fn(&NvsArray) -> Option<T>,
 ) -> Result<Vec<T>, Fault> {
     // Unreachable from source: every arm of `catalog_rows` answers the array a
     // driver built its rows into, and no program can name this value at all.
-    let Some(ptr) = rows.array_ptr() else {
+    let Some(ptr) = rows.get().array_ptr() else {
         return Err(Fault::fatal(format!(
             "{named}: the catalog read answered tag {} where its rows should be",
-            rows.tag_byte()
+            rows.get().tag_byte()
         )));
     };
     let outer = crate::arr::borrowed(ptr);
@@ -465,7 +450,7 @@ fn introspected(
         nvs_db::catalog::query(nvs_db::catalog::Read::Columns, dialect),
         named,
     )?;
-    let columns = read_rows(columns, named, |row| {
+    let columns = read_rows(&columns, named, |row| {
         Some(nvs_db::catalog::ColumnRow {
             table: text_at(row, b"nvs_table")?,
             column: text_at(row, b"nvs_column")?,
@@ -483,7 +468,7 @@ fn introspected(
         nvs_db::catalog::query(nvs_db::catalog::Read::Indexes, dialect),
         named,
     )?;
-    let indexes = read_rows(indexes, named, |row| {
+    let indexes = read_rows(&indexes, named, |row| {
         Some(nvs_db::catalog::IndexRow {
             table: text_at(row, b"nvs_table")?,
             index: text_at(row, b"nvs_index")?,

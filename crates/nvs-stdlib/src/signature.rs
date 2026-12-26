@@ -427,16 +427,6 @@ fn all_text(payload: &Value) -> bool {
     true
 }
 
-/// Releases the payload a refusal is not going to hand to a program.
-fn discard(payload: Value) {
-    #[expect(
-        unsafe_code,
-        reason = "this frame owns exactly the reference `open` just produced, and answers a \
-                  refusal instead of it"
-    )]
-    drop(unsafe { OwnedValue::from_raw(payload) });
-}
-
 /// The one sentence every failed verification produces before the lifetime has
 /// been looked at.
 ///
@@ -542,8 +532,8 @@ pub(crate) fn confirm(
     // The lifetime is the one the *token* stated, because it is inside the
     // region the tag covers: rebuilding with any other one would be comparing
     // against a document nobody signed.
-    let theirs = document(domain, until, &signed, who, root);
-    discard(signed);
+    let theirs = document(domain, until, &signed.get(), who, root);
+    drop(signed);
     let mine = document(domain, until, payload, who, root)?;
     match theirs? == mine {
         true => Ok(Confirmed::Signed(until)),
@@ -595,17 +585,11 @@ nvs_runtime::nvs_helper! {
             return Err(refused());
         };
 
-        if !all_text(&payload) {
-            discard(payload);
+        if !all_text(&payload.get()) {
             return Err(refused());
         }
-
-        if let Err(expired) = judge(ctx, until, VERIFY) {
-            discard(payload);
-            return Err(expired);
-        }
-
-        Ok(payload)
+        judge(ctx, until, VERIFY)?;
+        Ok(payload.into_raw())
     }
 }
 
@@ -872,7 +856,7 @@ pub(crate) fn open(
     domain: Domain,
     ring: &NvsArray,
     who: &str,
-) -> Result<Option<(Option<Until>, Value)>, Fault> {
+) -> Result<Option<(Option<Until>, OwnedValue)>, Fault> {
     // A token that is not base64 is not a *different* kind of unauthentic, so
     // the ring is still walked and its keys are still checked for shape — the
     // refusal is the caller's one sentence either way.
@@ -899,17 +883,14 @@ pub(crate) fn open(
 /// A document for another door is dropped here rather than answered, which is
 /// the whole of the domain byte's job: the payload it decoded to is released
 /// on the way out, because nothing is going to hand it to a program.
-fn for_domain(signed: &[u8], domain: Domain) -> Option<(Option<Until>, Value)> {
+fn for_domain(signed: &[u8], domain: Domain) -> Option<(Option<Until>, OwnedValue)> {
     let (minted_for, until, payload) = read_document(signed)?;
-    if minted_for == domain {
-        return Some((until, payload));
-    }
     #[expect(
         unsafe_code,
         reason = "this frame owns exactly the reference `read_document` just produced"
     )]
-    drop(unsafe { OwnedValue::from_raw(payload) });
-    None
+    let payload = unsafe { OwnedValue::from_raw(payload) };
+    (minted_for == domain).then_some((until, payload))
 }
 
 // ============================================================================
@@ -1523,6 +1504,7 @@ mod tests {
             r"Core\Signature::verify",
         )
         .expect("a ring of well-formed keys")
+        .map(|(until, payload)| (until, payload.into_raw()))
     }
 
     /// Stage 2's round trip: what comes back out of a token is the payload

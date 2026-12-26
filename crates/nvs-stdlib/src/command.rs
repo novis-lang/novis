@@ -270,7 +270,7 @@ nvs_runtime::nvs_helper! {
                 page_for(row, signature_of(ctx, row))
             }
         };
-        Ok(crate::cli::built(Value::text(&page)))
+        Ok(crate::cli::built(OwnedValue::text(&page)))
     }
 }
 

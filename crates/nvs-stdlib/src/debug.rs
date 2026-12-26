@@ -512,7 +512,7 @@ nvs_runtime::nvs_helper! {
     /// bound: the answer's class is a *declared* type, and the two carriers
     /// have no spelling a program could tell apart.
     fn nvs_core_debug_render(_ctx, args: [1]) {
-        Ok(crate::cli::built(Value::text(&rendered(args[0]))))
+        Ok(crate::cli::built(nvs_runtime::OwnedValue::text(&rendered(args[0]))))
     }
 }
 
@@ -552,7 +552,8 @@ const PROBES: [(DebugFlags, &str); 4] = [
 const PATH_BYTES: usize = 32 << 10;
 
 /// The file and line a start's argument 0 names, or an empty file and `0` for a call with no site,
-/// such as one through a callable reference.
+/// such as one through a callable reference. `operand` is always that argument, which a program
+/// cannot write: the compiler puts it in front of the written ones.
 fn call_site(operand: Value) -> (String, u32) {
     #[expect(
         unsafe_code,

@@ -345,12 +345,14 @@ impl Owned {
         Self(OwnedValue::text(text))
     }
 
-    /// Takes over the one reference a fresh `value` owns.
+    /// Takes over the one reference a fresh `value` owns. Each caller in this
+    /// crate passes the result of a call or a value it just made, and does not
+    /// use it again.
     pub(crate) fn adopt(value: Value) -> Self {
         #[expect(
             unsafe_code,
-            reason = "`call` and `mail_parse` pass only a fresh value, which owns \
-                      exactly one reference that nothing else releases"
+            reason = "each caller passes only a fresh value, which owns exactly \
+                      one reference that nothing else releases"
         )]
         let owned = unsafe { OwnedValue::from_raw(value) };
         Self(owned)

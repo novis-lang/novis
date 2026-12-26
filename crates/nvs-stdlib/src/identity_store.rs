@@ -290,6 +290,11 @@ fn split_key(key: &[u8]) -> Option<(u64, usize)> {
 
 /// Slot `index` of `receiver` as a store, borrowed — the read half.
 ///
+/// `receiver` is the `obj_ptr()` of a [`Value`] that somebody has a reference
+/// to, as for [`crate::instance::slot`]. The store is read only until the next
+/// write of the slot, because a write may free it. A caller that runs program
+/// code while it reads the store takes a reference to the entries first.
+///
 /// # Errors
 ///
 /// A [`Fault::fatal`] naming the member if the slot does not hold an array,

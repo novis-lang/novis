@@ -42,7 +42,7 @@
 //! ends; until then `cookie()` reads the parked cursor, which returns the
 //! cookie that covers every entry already read.
 
-use nvs_runtime::{Fault, NvsArray, NvsStr, ObjHeader, ThrownClass, Value};
+use nvs_runtime::{Fault, NvsArray, NvsStr, ObjHeader, OwnedValue, ThrownClass, Value};
 
 use super::{
     CHANGES, CHANGES_COOKIE_AT, CHANGES_MEMBER, CHANGES_SET, CONNECTION, CONNECTION_HANDLE_AT,
@@ -65,16 +65,17 @@ pub(crate) const CHANGES_ADVANCE_SYMBOL: &str = "nvs_core_ldap_changes_advance";
 /// `Ldap\Changes::current`'s symbol.
 pub(crate) const CHANGES_CURRENT_SYMBOL: &str = "nvs_core_ldap_changes_current";
 
-/// `value` with a reference of its own, for a value read out of a slot or an
-/// array the receiver still holds.
+/// `value` with a reference of its own, for an argument of the running call or a
+/// value read out of a slot or an array the receiver still holds.
 pub(super) fn retained(value: Value) -> Value {
     #[expect(
         unsafe_code,
-        reason = "the slot or array the value was read from keeps its own \
-                  reference, so the copy handed back to Novis code needs one"
+        reason = "the caller's frame owns an argument for the length of the \
+                  call, and the receiver among them owns what its slots and \
+                  arrays have. So the value is live here, and the copy handed \
+                  on needs a reference of its own"
     )]
-    // SAFETY: the receiver is live for the length of the call, so what it holds is.
-    let value = unsafe { nvs_runtime::OwnedValue::retained(value) };
+    let value = unsafe { OwnedValue::retained(value) };
     value.into_raw()
 }
 
@@ -532,11 +533,17 @@ nvs_runtime::nvs_helper! {
         let changes = super::traced(ctx, key, CHANGES, |ctx| {
             super::changes(ctx, key, &request, cookie)
         })?;
-        let cookie = Value::bytes(NvsStr::new(changes.cookie()));
+        // Owned until the object takes it, because `park` may fail.
+        let cookie = OwnedValue::bytes(NvsStr::new(changes.cookie()));
         let id = changes.park(ctx)?;
         Ok(crate::instance::build(
             &CHANGES_SET,
-            [Value::uint(key), Value::uint(id), Value::null(), cookie],
+            [
+                Value::uint(key),
+                Value::uint(id),
+                Value::null(),
+                cookie.into_raw(),
+            ],
         ))
     }
 }

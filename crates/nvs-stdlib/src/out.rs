@@ -211,9 +211,9 @@ pub(crate) fn carried(
     captured: &[u8],
     member: &str,
 ) -> Result<Value, Fault> {
-    let text = Value::text(std::str::from_utf8(captured).map_err(|_| not_text(member))?);
+    let text = OwnedValue::text(std::str::from_utf8(captured).map_err(|_| not_text(member))?);
     Ok(if ctx.carrier() == crate::html::MARKUP_NAME {
-        crate::instance::build(&crate::html::MARKUP, [text])
+        crate::instance::build(&crate::html::MARKUP, [text.into_raw()])
     } else {
         crate::cli::built(text)
     })

@@ -294,7 +294,7 @@ use std::net::SocketAddr;
 
 use rand::RngExt as _;
 
-use nvs_runtime::{Fault, NvsArray, NvsStr, Tag, ThrownClass, Value};
+use nvs_runtime::{Fault, NvsArray, NvsStr, OwnedValue, Tag, ThrownClass, Value};
 
 use crate::registry::{
     CaseDoc, ClassDoc, Const, CoreClass, CoreEnum, CoreField, CoreInterface, CoreMethod,
