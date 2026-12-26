@@ -3,6 +3,15 @@
     {
       "kind": "fixed",
       "security": true,
+      "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:H/VI:N/VA:N/SC:N/SI:N/SA:N",
+      "features": [
+        "lang:concurrency/isolates-spawn-script-and-await"
+      ],
+      "text": "`spawn script Class::method` no longer compiles when the method's result contains a `secret` value. Before, `$result->value` gave the secret as plain text, and the program could print it."
+    },
+    {
+      "kind": "fixed",
+      "security": true,
       "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:H/VI:H/VA:H/SC:N/SI:N/SA:N",
       "features": [
         "Core\\Xml::reader"

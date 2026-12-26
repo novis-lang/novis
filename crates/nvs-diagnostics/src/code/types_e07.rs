@@ -1353,8 +1353,8 @@ codes! {
     /// what a call site sees and its properties are not.
     pub const E_SECRET_CROSSES_A_BOUNDARY: Code = Code::new("E0775").card(
         "A `secret` value cannot be copied to another isolate or turned into bytes, for example \
-         with `Core\\Serialize::encode`, the `arguments:` of `spawn script` or \
-         `Core\\Topic::publish`. Pass a value that is not `secret`, or get the plain text with \
+         with `Core\\Serialize::encode`, the `arguments:` of `spawn script`, the result of the \
+         method it runs, or `Core\\Topic::publish`. Pass a value that is not `secret`, or get the plain text with \
          `Core\\Secret::reveal` first.",
     );
     // `E0776` is retired and is never reused: `await` lowers, as `spawn

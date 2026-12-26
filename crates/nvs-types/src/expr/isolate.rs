@@ -173,6 +173,7 @@ pub(crate) fn check_spawn_script(
     let needs: Vec<_> = nvs_stdlib::cap::construct_needs(SPAWN_SCRIPT).collect();
     crate::capability::reject_ungranted(&needs, "`spawn script`", span, ctx, env);
     check_entry(path, live, scope, ctx, env);
+    reject_secret_result(path, env);
     let string = env.interner.string();
     for opt in options {
         let expected = match opt.key {
@@ -214,6 +215,37 @@ pub(crate) fn check_spawn_script(
         .map(|opt| &opt.value);
     check_literal_args(path, args, env);
     script_handle(env)
+}
+
+/// Refuses a method entry whose declared result contains a `secret`.
+///
+/// `await` gives the result as `value`, a `mixed`, which has no `secret`, so the
+/// parent could print it. A script file needs no such check, because its
+/// top-level `return` is checked against `mixed` where it is written. Neither
+/// does an upgrade's entry, because nothing reads the result of a connection.
+fn reject_secret_result(path: &Expr, env: &mut Env<'_>) {
+    if !is_method_reference(path) {
+        return;
+    }
+    let Some(ExprInfo::CallableRef(call)) = env.exprs.lookup(path.span) else {
+        return;
+    };
+    let entry = call.label();
+    let Some((_, sig)) =
+        crate::signatures::resolve_method(&call.class, &call.method, env.signatures, env.graph)
+    else {
+        return;
+    };
+    let result = sig.return_ty;
+    reject_secret_crossing(
+        path,
+        result,
+        &format!("`spawn script` copies the result of `{entry}` to its parent as `mixed`"),
+        Some(&format!(
+            "declare a result for `{entry}` that has no `secret` value in it"
+        )),
+        env,
+    );
 }
 
 /// `rule:security/isolate-shares-nothing`'s named-argument agreement, at compile time, between a

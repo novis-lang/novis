@@ -71,6 +71,12 @@ already looks the name up, and one sorted-name lookup per erased call. A read or
 variable of the class pays nothing. Each class keeps the names of its methods that return a `secret`,
 once per process and not per request.
 
+**`spawn script` starts no method whose declared result contains `secret`.** `await` gives the result as
+`value`, a `mixed`. The entry is written at the spawn, so the refusal is a compile error and costs nothing
+at run time. A script file's own `return` is checked against `mixed` where it is written. The entry of an
+upgrade may return one, because nothing reads the result of a connection
+(`tests/conformance/reject/spawn-script-refuses-a-method-that-returns-a-secret.nvst`).
+
 **A class whose iteration gives secret values is never an `Iterable<mixed>`.** The same holds for
 `Iterator`, `KeyedIterable` and `KeyedIterator` with `mixed` for each argument, because their reader gets
 each value as `mixed`. A test, a conversion, a `class<Iterable<mixed>>` made from a name, and a call or a
