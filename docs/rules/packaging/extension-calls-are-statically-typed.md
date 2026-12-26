@@ -19,6 +19,18 @@ The typed call is why the loaded extension set is a codegen input: a unit compil
 names exports another set may not declare, so the set is part of every compiled unit's key and a
 changed set is an ordinary cache miss (`rule:config/the-extension-set-is-in-every-unit-key`).
 
+**A call reaches a component with the signature its unit was compiled against.** Compiled code reads
+the result by its compiled type and tests nothing, so an answer of another component would be memory
+of the wrong type. Under `nvs serve` a unit that calls an extension keeps the set it was typed
+against, and so does every context that runs its code. A request's first call takes the serving
+configuration's set where each file of the unit's set is unchanged in it, so new `grants` and
+`memory` reach a unit that a reload kept. Otherwise it takes the unit's own set.
+
+- **Memory:** a replaced set stays while a unit compiled against it, or a request on that unit, does.
+  It is at most one set per loaded unit and per request in flight, never one per reload.
+- **Declined: a tag test at each call.** It would cost every call a check, and a request on the old
+  unit would fail where the old component can still answer.
+
 **On disk.** The checker layer is: `nvs_types::ext_lib` seeds a set's manifests into the
 signature table and `nvs_hir::resolve_file_with_extensions` declares their classes
 (`crates/nvs-types/tests/extensions.rs`). `nvs check` and `nvs run` read the configuration's set with

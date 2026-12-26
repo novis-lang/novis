@@ -129,7 +129,7 @@
     {
       "file": "crates/nvs-cli/src/extensions.rs",
       "name": "LIVE",
-      "has": "The extension set loaded by the serving configuration; a program names a class in it.",
+      "has": "The extension set loaded by the serving configuration. A call takes it only where it has each file the calling unit was compiled against.",
       "life": "process",
       "reset": "`install` replaces it whole on boot and reload (crates/nvs-cli/src/extensions.rs)."
     },

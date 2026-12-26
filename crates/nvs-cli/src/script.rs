@@ -229,6 +229,12 @@ pub(crate) struct Compiled {
     /// that moves the environment drops the unit and compiles a new one, so
     /// the id follows the swap with nothing else to update.
     id: Arc<str>,
+    /// The extension set this unit was typed against, where it calls a class of that set. Every
+    /// context [`program_over`] arms has it, so a request that calls first after a reload still
+    /// reaches a component with the signature this code was compiled for (`crate::extensions`).
+    ///
+    /// **Memory:** it keeps that set's components for as long as the unit or a request on it lives.
+    extensions: Option<Arc<nvs_ext::load::Set>>,
     /// The debug session this unit was compiled for, and its sites, lines and
     /// functions. Every context [`program_over`] arms is attached to the
     /// session with this unit, so a request stops at the sites of the unit it
@@ -3908,13 +3914,14 @@ impl Compiler {
     /// hit read it, so the first check compares stamps and reads no file.
     ///
     /// Cost of a hit: one read and one hash of each file the manifest names, the decode of
-    /// its tables and its load view, and the placement of the stored code. `extensions` is
-    /// the extension set this compile types the program against, which holds the text of each
-    /// file an extension carries.
+    /// its tables and its load view, and the placement of the stored code. `typed` is
+    /// the extension set this compile types the program against, and `extensions` its manifests,
+    /// which hold the text of each file an extension carries.
     fn whole_hit(
         &self,
         written: &Path,
         real: &Path,
+        typed: Option<&Arc<nvs_ext::load::Set>>,
         extensions: &[nvs_ext::manifest::Manifest],
     ) -> Result<(Answer, Trace), Option<crate::whole::Miss>> {
         if self.manifests.get().is_none() || !self.reads_whole() || self.kept_for(written).is_some()
@@ -3997,6 +4004,7 @@ impl Compiler {
                 .collect::<Vec<_>>(),
         );
         let compiled = Arc::new(Compiled {
+            extensions: crate::extensions::kept_for(typed.cloned(), unit.extension_classes()),
             unit: Arc::new(unit),
             routes: Arc::new(nvs_types::crossing::routes_from(
                 &tables.routes,
@@ -4129,11 +4137,12 @@ impl Compiler {
         // Typed against the live extension set. A reload installs a new set
         // before it moves [`Self::env`], so a unit compiled from then on reads
         // the set its key will name. The manifest's check reads the same set.
-        let extensions = crate::extensions::live_manifests();
+        let typed = crate::extensions::live();
+        let extensions = crate::extensions::manifests_of(typed.as_deref());
         // A program whose manifest's reads are all unchanged parses, checks and lowers nothing.
         // A miss keeps its cause for the `program loaded` record.
         let hit = crate::steps::timed(crate::steps::Step::Hit, || {
-            self.whole_hit(written, &real, &extensions)
+            self.whole_hit(written, &real, typed.as_ref(), &extensions)
         });
         let why = match hit {
             Ok(hit) => return Ok(hit),
@@ -4333,6 +4342,7 @@ impl Compiler {
                 crate::coverage::Sites::of(probes, &checked.map).table()
             });
             let compiled = Arc::new(Compiled {
+                extensions: crate::extensions::kept_for(typed.clone(), unit.extension_classes()),
                 unit: Arc::new(unit),
                 routes: Arc::new(nvs_types::crossing::runtime_routes(&checked.exprs)),
                 id,
@@ -5748,6 +5758,11 @@ fn program_over(compiled: Arc<Compiled>) -> Program {
         // program of its own, so it reads its own unit's id and not its
         // parent's.
         ctx.set_program_id(Arc::clone(&compiled.id));
+        // And the extension set its calls were typed against. A child by path is another unit,
+        // so it never takes its parent's.
+        if let Some(set) = &compiled.extensions {
+            ctx.set_unit_extensions(Arc::<nvs_ext::load::Set>::clone(set));
+        }
         // And its query site table, so a traced query names the line of its call in this unit.
         ctx.set_query_sites(Arc::clone(&compiled.query_sites));
         // And its copy site table, so a recorded request counts its copies by site in this unit.

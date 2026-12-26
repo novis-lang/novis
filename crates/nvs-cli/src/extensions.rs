@@ -37,17 +37,24 @@
 //! finished.
 //!
 //! **In `nvs serve` a request's calls live in its request tree.** Every worker installs
-//! [`Served`], which at a request's first call puts a [`Calls`] over the live set into
-//! `nvs_runtime::TreeState::extensions`. Every task of the request reaches the same one, and
+//! [`Served`], which at a request's first call puts a [`Calls`] into
+//! `nvs_runtime::TreeState::extensions` ([`InTree`]). Every task of the request reaches the same one, and
 //! a child script with a narrower `grants:` calls through instances of its own in it. It is
 //! dropped, and its instance with it, when the connection waits for its next request and nothing
 //! else holds the tree, or else with the tree: when the request and its after-response work
 //! have finished, even where a connection gave up on the request first. Its budget holds the
-//! tree weakly ([`Spent`]), so nothing keeps a tree alive past its request. A request that started before a
-//! reload and makes its first call after it calls into the new set. Its unit was typed
-//! against the old one, so a class the reload removed throws `ExtensionError`. The tree is
+//! tree weakly ([`Spent`]), so nothing keeps a tree alive past its request. The tree is
 //! normally dropped on the request's core. A tree whose last task finished on another core is
 //! dropped there, and its resources' destructors run on that core.
+//!
+//! **A call reaches a component with the signature its unit was compiled against.** Compiled code
+//! reads a result by its compiled type and tests nothing, so an answer of another component would
+//! be memory of the wrong type. A unit that calls an `[[extension]]` class therefore keeps the set
+//! it was typed against, and its contexts have that set (`nvs_runtime::Ctx::unit_extensions`). The
+//! first call takes the live set where every class of the unit's set is still the same file in it
+//! ([`in_force`]), so an entry's new `grants` and `memory` reach a unit that a reload kept. Where a
+//! reload replaced or removed a file, a request on the old unit calls into the unit's own set until
+//! it ends. An `[[extension]]` class that the unit's set does not declare throws `ExtensionError`.
 //!
 //! The request's budget is a [`Spent`] made at the first call
 //! (`rule:packaging/a-guest-runs-under-the-requests-budget`). A guest's CPU time is the request's
@@ -90,8 +97,10 @@
 //! reader's or template's bound, and a PDF read's or merge's, to its `[limits]` (`rule:core-classes/decompression-bound`).
 //!
 //! What it spends: each loaded component's compiled code, once per process and shared by every
-//! core, and during a reload the old set and the new one together until the swap. On disk, one
-//! entry per component file per build, under the cache's own size cap.
+//! core, and during a reload the old set and the new one together until the swap. A replaced set
+//! stays for as long as a unit compiled against it does, or a request on that unit. A reload that
+//! changes a file drops those units, so then it is the requests in flight. On disk, one entry per
+//! component file per build, under the cache's own size cap.
 //!
 //! # What it costs
 //!
@@ -447,11 +456,40 @@ fn host() -> Result<&'static Host, String> {
 }
 
 /// The set the configuration now serving loaded, or `None` before the first boot.
-fn live() -> Option<Arc<Set>> {
+pub(crate) fn live() -> Option<Arc<Set>> {
     LIVE.lock().clone()
 }
 
-/// The manifests of the live set, which `nvs serve` types a program against
+/// `set` where it declares a class of `called`, the extension classes a unit typed against it
+/// calls: what the unit keeps. `None` for a unit that calls the built-in components alone, which no
+/// reload replaces.
+pub(crate) fn kept_for(set: Option<Arc<Set>>, called: &[String]) -> Option<Arc<Set>> {
+    set.filter(|set| called.iter().any(|class| declares(set, class)))
+}
+
+/// Whether an extension of `set` declares `class`.
+fn declares(set: &Set, class: &str) -> bool {
+    set.extensions()
+        .iter()
+        .any(|extension| extension.manifest.class == class)
+}
+
+/// The set the calls of a unit typed against `typed` run in: `live` where it has each class of
+/// `typed` from a file with the same SHA-256, and `typed` otherwise. A signature is part of the
+/// file, so the two then differ in `grants` and `memory` at most, and the operator's newest win.
+fn in_force(typed: &Arc<Set>, live: Option<Arc<Set>>) -> Arc<Set> {
+    live.filter(|live| {
+        typed.extensions().iter().all(|wanted| {
+            live.extensions().iter().any(|extension| {
+                extension.manifest.class == wanted.manifest.class
+                    && extension.sha256 == wanted.sha256
+            })
+        })
+    })
+    .unwrap_or_else(|| Arc::clone(typed))
+}
+
+/// The manifests of `set`, the live one ([`live`]), which `nvs serve` types a program against
 /// (`rule:packaging/extension-calls-are-statically-typed`). Empty before the first boot and for
 /// a configuration with no `[[extension]]`.
 ///
@@ -460,8 +498,8 @@ fn live() -> Option<Arc<Set>> {
 /// namespace resolves with no `autoload` line
 /// (`rule:packaging/an-extension-package-carries-two-payloads`). The loader keeps those files on
 /// the [`nvs_ext::load::Extension`] and not in its manifest.
-pub(crate) fn live_manifests() -> Vec<Manifest> {
-    live().map_or_else(Vec::new, |set| {
+pub(crate) fn manifests_of(set: Option<&Set>) -> Vec<Manifest> {
+    set.map_or_else(Vec::new, |set| {
         set.extensions()
             .iter()
             .map(|extension| Manifest {
@@ -479,7 +517,15 @@ pub(crate) struct Served;
 
 impl nvs_runtime::extension::Extensions for Served {
     fn call(&self, ctx: &mut Ctx, class: &str, method: &str, args: &[Value]) -> HelperResult {
-        in_tree(ctx, class, method, args, live)
+        // The unit's own set. A class it does not declare is a built-in component's, or is not
+        // loaded, and its calls run over no set at all.
+        let typed = ctx
+            .unit_extensions()
+            .and_then(|set| Arc::clone(set).downcast::<Set>().ok())
+            .filter(|set| declares(set, class));
+        in_tree(ctx, class, method, args, typed.as_ref(), |typed| {
+            in_force(typed, live())
+        })
     }
 }
 
@@ -492,32 +538,71 @@ pub(crate) struct Tested(pub(crate) Arc<Set>);
 
 impl nvs_runtime::extension::Extensions for Tested {
     fn call(&self, ctx: &mut Ctx, class: &str, method: &str, args: &[Value]) -> HelperResult {
-        in_tree(ctx, class, method, args, || Some(Arc::clone(&self.0)))
+        in_tree(ctx, class, method, args, Some(&self.0), Arc::clone)
     }
 }
 
-/// Calls `class::method` through the [`Calls`] kept in `ctx`'s request tree, made over the set
-/// `set` gives at the tree's first call.
+/// What a request tree keeps of its extension calls: one [`Calls`] per set a unit in the tree was
+/// typed against, each under that set, and the one of the built-in components under `None`. A
+/// child script is a unit of its own, so after a reload it may have another set than its parent.
+/// Two units whose calls run in one set share its [`Calls`].
+///
+/// What it spends: one entry per such set, for the request, and one lock per call.
+#[derive(Default)]
+struct InTree(Mutex<Vec<Kept>>);
+
+/// One entry of an [`InTree`]: the set its units were typed against, and their calls.
+type Kept = (Option<Arc<Set>>, Arc<Calls>);
+
+impl InTree {
+    /// The [`Calls`] of units typed against `typed`, made over the set `chosen` gives at their
+    /// first call. A later call finds the same one, so a request's resources stay in reach across a
+    /// reload.
+    fn calls(
+        &self,
+        typed: Option<&Arc<Set>>,
+        chosen: impl FnOnce(&Arc<Set>) -> Arc<Set>,
+    ) -> Arc<Calls> {
+        let mut kept = self.0.lock();
+        let known = kept.iter().find(|(of, _)| match (of, typed) {
+            (Some(of), Some(typed)) => Arc::ptr_eq(of, typed),
+            (None, None) => true,
+            _ => false,
+        });
+        if let Some((_, calls)) = known {
+            return Arc::clone(calls);
+        }
+        let set = typed.map_or_else(Arc::default, chosen);
+        let calls = kept
+            .iter()
+            .find(|(_, calls)| Arc::ptr_eq(&calls.set, &set))
+            .map_or_else(
+                || Arc::new(Calls::serving(Arc::clone(&set))),
+                |(_, calls)| Arc::clone(calls),
+            );
+        kept.push((typed.cloned(), Arc::clone(&calls)));
+        calls
+    }
+}
+
+/// Calls `class::method` through the [`Calls`] that `ctx`'s request tree keeps for `typed`, the
+/// set the calling unit was typed against ([`InTree::calls`]).
 fn in_tree(
     ctx: &mut Ctx,
     class: &str,
     method: &str,
     args: &[Value],
-    set: impl FnOnce() -> Option<Arc<Set>>,
+    typed: Option<&Arc<Set>>,
+    chosen: impl FnOnce(&Arc<Set>) -> Arc<Set>,
 ) -> HelperResult {
     let host = ctx.tree_handle().extensions(|| {
-        let set = set().ok_or_else(|| {
-            Fault::thrown_as(
-                ThrownClass::Extension,
-                format!("`{class}::{method}`: the extension is not loaded"),
-            )
-        })?;
-        Ok::<_, Fault>(Arc::new(Calls::serving(set)) as Arc<dyn std::any::Any + Send + Sync>)
+        Ok::<_, Fault>(Arc::new(InTree::default()) as Arc<dyn std::any::Any + Send + Sync>)
     })?;
     let calls = host
-        .downcast_ref::<Calls>()
-        .expect("only these hosts set a tree's extensions, and one set them above");
-    nvs_runtime::extension::Extensions::call(calls, ctx, class, method, args)
+        .downcast_ref::<InTree>()
+        .expect("only these hosts set a tree's extensions, and one set them above")
+        .calls(typed, chosen);
+    nvs_runtime::extension::Extensions::call(&*calls, ctx, class, method, args)
 }
 
 /// The extensions a run loaded, and the requests their calls run in. Dropping it ends the

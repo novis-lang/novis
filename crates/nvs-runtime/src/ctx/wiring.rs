@@ -381,6 +381,7 @@ impl Ctx {
             module_links: None,
             commands: None,
             routes: None,
+            unit_extensions: None,
             arguments: Vec::new(),
             run_input: None,
             program_name: String::new(),
@@ -836,6 +837,19 @@ impl Ctx {
     /// is.
     pub fn set_routes(&mut self, table: std::sync::Arc<crate::routes::Routes>) {
         self.routes = Some(table);
+    }
+
+    /// The extension set this context's unit was compiled against, or `None` for a
+    /// unit that calls no `[[extension]]` class and for a host that sets none.
+    #[must_use]
+    pub fn unit_extensions(&self) -> Option<&super::ExtensionHost> {
+        self.unit_extensions.as_ref()
+    }
+
+    /// Gives this context the extension set its unit was compiled against, written
+    /// before the program runs exactly as [`Self::set_routes`] is.
+    pub fn set_unit_extensions(&mut self, set: super::ExtensionHost) {
+        self.unit_extensions = Some(set);
     }
 
     /// The `Core`-class resolver this context was booted with, or `None` where

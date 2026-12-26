@@ -1129,8 +1129,8 @@ impl Drop for TaskSlot {
     }
 }
 
-/// What [`TreeState::extensions`] keeps: the extension host's per-request
-/// state, which only the host that set it can read back.
+/// What [`TreeState::extensions`] and [`Ctx::unit_extensions`] keep: a value of
+/// the extension host, which only the host that set it can read back.
 pub type ExtensionHost = std::sync::Arc<dyn std::any::Any + Send + Sync>;
 
 impl TreeState {

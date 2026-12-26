@@ -6881,7 +6881,11 @@
       "claim": "Request or isolate boundary escape",
       "table": "shared-state",
       "path": "crates/nvs-cli/src/extensions.rs LIVE",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-cli/tests/live_config.rs::a_reload_that_narrows_an_extension_grant_reaches_the_next_request",
+        "test:crates/nvs-cli/tests/live_config.rs::a_request_that_calls_first_after_a_reload_reaches_the_extension_it_was_compiled_against"
+      ]
     },
     {
       "claim": "Request or isolate boundary escape",

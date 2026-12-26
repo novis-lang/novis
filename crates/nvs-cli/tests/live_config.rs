@@ -3062,7 +3062,6 @@ const METER_AFTER_GATE: &str = "<?nvs\nuse Shop\\Meter;\n\nCore\\IO::write(\"gat
 /// whose `read` returns another type. Compiled code reads a result by the type it was compiled
 /// with, so an answer of the new component would be read as a value of the wrong type.
 #[test]
-#[ignore = "red until a unit keeps the extension set it was compiled against: the live goal's handoff"]
 fn a_request_that_calls_first_after_a_reload_reaches_the_extension_it_was_compiled_against() {
     let shelf = Shelf::new("first-call-after");
     let grants = "[capabilities.fs]\nread = [\"gate/\"]\nwrite = [\"gate/\"]\n\n";

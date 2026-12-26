@@ -1138,6 +1138,16 @@ pub struct Ctx {
     /// **What it spends:** one `Arc` clone per request; the rows themselves are
     /// shared and charged to whoever compiled them.
     routes: Option<std::sync::Arc<crate::routes::Routes>>,
+    /// The extension set this context's unit was compiled against, which only the
+    /// extension host that set it can read back ([`Ctx::set_unit_extensions`]).
+    ///
+    /// It goes wherever the unit's own code goes, as [`Self::routes`] does: compiled
+    /// code reads a result by the type this set declared, so a call has to reach a
+    /// component with that signature, whatever a reload loaded since.
+    ///
+    /// **What it spends:** one fat pointer per context, and one `Arc` clone for a unit
+    /// that calls an `[[extension]]` class.
+    unit_extensions: Option<ExtensionHost>,
     /// The process argument vector past the program itself — what
     /// `rule:tooling/commands-are-compiled`'s
     /// `Core\Command::run` matches against the table above, and what

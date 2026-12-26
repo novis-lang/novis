@@ -2,6 +2,15 @@
   "entries": [
     {
       "kind": "fixed",
+      "security": true,
+      "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:H/VI:H/VA:H/SC:N/SI:N/SA:N",
+      "features": [
+        "tools:config/extension-grants-what-a-component-may-reach"
+      ],
+      "text": "A request that is running while the server reloads now always calls the extension its program was compiled with. Before, its first call could reach the new version of the extension. If a method of the new version returned another type, the program read a wrong value from memory."
+    },
+    {
+      "kind": "fixed",
       "features": [
         "Core\\Mail::send"
       ],

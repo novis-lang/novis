@@ -546,6 +546,9 @@ impl Ctx {
         // reference passed as a value throws in a task, and `Core\Router::match`
         // returns `null`. **Cost:** two reference counts per spawn.
         child.routes.clone_from(&self.routes);
+        // And the extension set the program was compiled against, because a task's
+        // first call may be the request's first.
+        child.unit_extensions.clone_from(&self.unit_extensions);
         child.commands.clone_from(&self.commands);
         // The safepoint word is the tree's, which the task was made over: a
         // task is part of this request, so a stop that reaches the request
@@ -803,8 +806,10 @@ impl Ctx {
         }
         // The unit's route and command tables, because the child runs this
         // unit's code: compiled and immutable, so shared as the error class
-        // table is. A path entry runs another unit and takes neither.
+        // table is. The extension set the code was compiled against goes with
+        // them. A path entry runs another unit and takes none of the three.
         isolate.routes.clone_from(&self.routes);
+        isolate.unit_extensions.clone_from(&self.unit_extensions);
         isolate.commands.clone_from(&self.commands);
         isolate
     }
@@ -925,6 +930,7 @@ impl Ctx {
             unit_constants: self.constant_recipes(),
             unit_calls: self.unit_calls.clone(),
             unit_routes: self.routes.clone(),
+            unit_extensions: self.unit_extensions.clone(),
             unit_commands: self.commands.clone(),
             deadline: std::sync::Arc::clone(&self.deadline),
             tree: self.tree_handle(),
@@ -1235,9 +1241,10 @@ pub struct PlacedIsolate {
     /// own set from them, or takes the one it already has.
     unit_constants: Option<std::sync::Arc<[FieldDefault]>>,
     unit_calls: Option<std::sync::Arc<[usize]>>,
-    /// The parent unit's route and command tables, which only
+    /// The parent unit's route and command tables and its extension set, which only
     /// [`Self::build_method`] installs, as [`Ctx::method_isolate`] does.
     unit_routes: Option<std::sync::Arc<crate::routes::Routes>>,
+    unit_extensions: Option<crate::ctx::ExtensionHost>,
     unit_commands: Option<std::sync::Arc<crate::commands::CommandTable>>,
     deadline: std::sync::Arc<std::sync::atomic::AtomicU64>,
     tree: std::sync::Arc<TreeState>,
@@ -1352,9 +1359,11 @@ impl PlacedIsolate {
         let constants = self.unit_constants.clone();
         let table = self.unit_calls.clone();
         let routes = self.unit_routes.clone();
+        let extensions = self.unit_extensions.clone();
         let commands = self.unit_commands.clone();
         let mut child = self.build(output);
         child.routes = routes;
+        child.unit_extensions = extensions;
         child.commands = commands;
         if let Some(defaults) = defaults {
             child.install_statics(defaults);
