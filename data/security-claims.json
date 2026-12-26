@@ -7492,7 +7492,12 @@
       "claim": "Extension sandbox or capability escape",
       "at": "crates/nvs-stdlib/src",
       "path": "a member with no row reaches no file, network, process or environment",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/tests/capability.rs::every_reach_past_std_is_in_a_file_this_list_names",
+        "test:crates/nvs-stdlib/tests/capability.rs::no_class_with_a_reason_for_none_calls_a_door",
+        "test:crates/nvs-stdlib/tests/capability.rs::nvs_stdlib_reaches_the_os_only_through_the_gate"
+      ]
     },
     {
       "claim": "Extension sandbox or capability escape",
@@ -13433,13 +13438,22 @@
       "claim": "A closed door found open",
       "at": "docs/rules/security/no-cross-request-state.md",
       "path": "a program keeps state between two requests",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-cli/tests/serve_isolation.rs::a_static_set_by_one_request_is_not_seen_by_the_next",
+        "test:crates/nvs-ext/tests/load.rs::no_crate_changes_what_the_whole_process_shares_while_a_program_runs"
+      ]
     },
     {
       "claim": "A closed door found open",
       "at": "docs/rules/security/no-eval.md",
       "path": "a string is run as code",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "case:tests/conformance/reject/a-call-on-a-string-variable-does-not-compile.nvst",
+        "case:tests/conformance/reject/eval-is-refused.nvst",
+        "test:crates/nvs-runtime/src/capability.rs::a_script_in_the_app_folder_spawns_and_one_outside_it_does_not"
+      ]
     },
     {
       "claim": "A closed door found open",

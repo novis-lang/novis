@@ -555,7 +555,9 @@ that carefulness is not a mechanism. **Userland calls that mutate process-global
 the environment, the locale, a numeric scale, an internal encoding, a default timezone — are ambient
 mutable state read by later, unrelated code, and several are outright unsound in a multithreaded
 process. The environment is read-only after startup, and locale, scale and timezone are always
-explicit arguments.
+explicit arguments. `no_crate_changes_what_the_whole_process_shares_while_a_program_runs`
+(`crates/nvs-ext/tests/load.rs`) reads every crate for a call that changes one, and names the two files
+that do so before a program runs.
 
 This does not close operator configuration, which is governed, per-request, and cannot widen an
 operator's ceiling. The rule is about **userland calls whose effect outlives or escapes the caller's
@@ -2368,14 +2370,15 @@ rather than capturing needs no rule at all: the child's carrier is the parent's,
 the way carrier addition already does.
 
 **A body member's bytes pass the sink too, where they become a carrier.** `Core\Response::sendText`,
-`::json`, `::bytes` and `::stream` write verbatim, because what they write is a response with its own
-media type. Inside a capture, and in a `spawn script` child, it is not: it becomes the carrier, or is
-appended to the parent's stream. There those four write as `echo` writes a `string`, escaped under the
+`::json`, `::bytes` and `::stream`, and an event of `Core\Sse`, write verbatim, because what they
+write is a response with its own media type. Inside a capture, and in a `spawn script` child, it is not: it becomes the carrier, or is
+appended to the parent's stream. There those five write as `echo` writes a `string`, escaped under the
 HTML sink and substituted under every other, so a child's `text("<script>…")` shows as text in the
 parent's page and an `echo`ed one is escaped once. Bytes that are not UTF-8 are rendered byte by
 byte and still make a capture throw. `html` writes a `Markup` and `sendFile` a file the program
 named, so both stay verbatim. The cost is one copy of such a body where the rendering changes it.
 (`crates/nvs-runtime/src/ctx/output.rs`'s `a_body_that_becomes_markup_is_escaped_and_a_response_is_verbatim`,
+`crates/nvs-stdlib/src/sse.rs`'s `an_event_that_becomes_markup_is_escaped_and_a_requests_own_is_verbatim`,
 `tests/hostile/lang/concurrency/isolates-spawn-script-and-await/02-a-child-writes-markup-the-parent-prints.nvs`.)
 
 This is the third instance of one rule rather than three members that each argued it alone — the other

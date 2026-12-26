@@ -7,7 +7,9 @@ that carefulness is not a mechanism. **Userland calls that mutate process-global
 the environment, the locale, a numeric scale, an internal encoding, a default timezone — are ambient
 mutable state read by later, unrelated code, and several are outright unsound in a multithreaded
 process. The environment is read-only after startup, and locale, scale and timezone are always
-explicit arguments.
+explicit arguments. `no_crate_changes_what_the_whole_process_shares_while_a_program_runs`
+(`crates/nvs-ext/tests/load.rs`) reads every crate for a call that changes one, and names the two files
+that do so before a program runs.
 
 This does not close operator configuration, which is governed, per-request, and cannot widen an
 operator's ceiling. The rule is about **userland calls whose effect outlives or escapes the caller's

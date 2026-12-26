@@ -176,6 +176,89 @@ fn no_crate_loads_a_native_library_at_run_time() {
     assert_eq!(users, ["clang-sys"]);
 }
 
+/// `rule:security/no-cross-request-state`: the environment, the locale, the time zone, the current
+/// folder and the file mode mask belong to the whole process, so a call that changes one would let a
+/// request reach another one. Each file below changes one before any program runs, and no other file
+/// of the tree names such a call.
+#[test]
+fn no_crate_changes_what_the_whole_process_shares_while_a_program_runs() {
+    // Each name is in two parts, so this file does not contain it.
+    const CALLS: &[&str] = &[
+        concat!("set_", "var("),
+        concat!("remove_", "var("),
+        concat!("set_current", "_dir("),
+        concat!("set", "env("),
+        concat!("put", "env("),
+        concat!("set", "locale("),
+        concat!("tz", "set("),
+        concat!("ch", "dir("),
+        concat!("um", "ask("),
+    ];
+    const AT_START: &[(&str, &[&str])] = &[
+        // The debug adapter sets the environment and the folder of the program it is about to start.
+        (
+            "crates/nvs-cli/src/dap/mod.rs",
+            &[
+                concat!("set_", "var("),
+                concat!("remove_", "var("),
+                concat!("set_current", "_dir("),
+            ],
+        ),
+        // The server removes systemd's variables, and sets the mask while it binds a local socket.
+        (
+            "crates/nvs-cli/src/serve.rs",
+            &[concat!("remove_", "var("), concat!("um", "ask(")],
+        ),
+    ];
+    let root = nvs_repo::root();
+    let mut folders = vec![root.join("crates")];
+    let mut read = 0;
+    let mut found = Vec::new();
+    while let Some(folder) = folders.pop() {
+        for entry in std::fs::read_dir(&folder).expect("a folder of the tree") {
+            let path = entry.expect("an entry of the tree").path();
+            if path.is_dir() {
+                folders.push(path);
+                continue;
+            }
+            if path.extension().is_none_or(|ext| ext != "rs") {
+                continue;
+            }
+            read += 1;
+            let text = std::fs::read_to_string(&path).expect("a source file");
+            let name = path
+                .strip_prefix(&root)
+                .expect("a file of the tree")
+                .to_string_lossy()
+                .replace('\\', "/");
+            let calls: Vec<&str> = CALLS
+                .iter()
+                .copied()
+                .filter(|call| {
+                    text.lines()
+                        .filter(|line| !line.trim_start().starts_with("//"))
+                        .any(|line| {
+                            // A call, and not the end of a longer name.
+                            line.match_indices(call).any(|(at, _)| {
+                                !line[..at].ends_with(|ch: char| ch.is_alphanumeric() || ch == '_')
+                            })
+                        })
+                })
+                .collect();
+            if !calls.is_empty() {
+                found.push((name, calls));
+            }
+        }
+    }
+    found.sort();
+    assert!(read > 500, "only {read} source files were read");
+    let expected: Vec<(String, Vec<&str>)> = AT_START
+        .iter()
+        .map(|(file, calls)| ((*file).to_owned(), calls.to_vec()))
+        .collect();
+    assert_eq!(found, expected);
+}
+
 #[test]
 fn a_component_without_a_manifest_section_is_refused() {
     let bytes = append_section(guest(""), SOURCE, SOURCE_JSON.as_bytes());
