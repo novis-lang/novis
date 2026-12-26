@@ -637,8 +637,10 @@ impl Connection {
         operation: &str,
     ) -> Result<Incoming, Error> {
         let id = self.take_id();
-        self.send(&proto::message(id, op, controls), operation)?;
+        // Before the send: one that fails can leave a part of the message on the wire, and the
+        // server would read the next request on this connection as the rest of it.
         self.settled = false;
+        self.send(&proto::message(id, op, controls), operation)?;
         let answer = self.receive(id, operation)?;
         self.settled = true;
         Ok(answer)
@@ -1028,8 +1030,9 @@ impl Cursor {
             Mode::Window => {}
             Mode::Sync => controls.push(Control::dir_sync(&self.cookie)),
         }
-        connection.send(&proto::message(id, &self.op, &controls), "the search")?;
+        // Before the send, for the reason `Connection::request` gives.
         connection.settled = false;
+        connection.send(&proto::message(id, &self.op, &controls), "the search")?;
         loop {
             let incoming = connection.receive(id, "the search")?;
             // The answer ends with its `SearchDone`, whatever result that has.
@@ -1180,6 +1183,59 @@ mod tests {
             .expect("the references do not fit under the ceiling");
         assert_eq!(error.kind(), Kind::SizeLimitExceeded, "{error}");
         assert!(cursor.references().len() < SENT / 10);
+    }
+
+    /// A connection whose socket takes no more bytes, and the server's end, which reads nothing.
+    fn full() -> (Connection, std::net::TcpStream) {
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let tcp = NvsTcp::connect(listener.local_addr().unwrap()).unwrap();
+        let (server, _) = listener.accept().unwrap();
+        let mut connection = Connection {
+            wire: Wire::Plain(tcp),
+            inbox: Vec::new(),
+            next_id: 1,
+            cleartext_allowed: true,
+            read_only: false,
+            settled: true,
+            paging: 0,
+        };
+        let soon = || Some(Instant::now() + std::time::Duration::from_millis(200));
+        connection.set_deadline(soon());
+        let some = vec![0; 1 << 20];
+        while connection.wire.write_all(&some).is_ok() {}
+        connection.set_deadline(soon());
+        (connection, server)
+    }
+
+    #[test]
+    fn a_request_whose_send_fails_keeps_the_connection_out_of_the_pool() {
+        let (mut connection, _server) = full();
+        connection
+            .request(b"x", &[], "the write")
+            .expect_err("the socket takes nothing");
+        assert!(!connection.is_settled());
+    }
+
+    #[test]
+    fn a_search_whose_send_fails_keeps_the_connection_out_of_the_pool() {
+        let (mut connection, _server) = full();
+        let every = proto::Filter::Present("objectClass".to_owned());
+        let mut cursor = Cursor::new(&SearchRequest {
+            base: "DC=example,DC=test",
+            scope: proto::Scope::Subtree,
+            filter: &every,
+            attributes: &[],
+            page_size: 1,
+            size_limit: 0,
+            time_limit: 0,
+            sort: None,
+            window: None,
+            show_deleted: false,
+        });
+        cursor
+            .start(&mut connection)
+            .expect_err("the socket takes nothing");
+        assert!(!connection.is_settled());
     }
 
     #[test]

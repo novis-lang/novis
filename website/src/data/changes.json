@@ -12,6 +12,15 @@
     {
       "kind": "fixed",
       "security": true,
+      "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:H/VI:H/VA:L/SC:N/SI:N/SA:N",
+      "features": [
+        "Core\\Ldap::connect"
+      ],
+      "text": "A connection to a directory server is now closed when a request could not be sent completely. Before, another request could use that connection again. The directory server could then read the new request as the rest of the old one, and store parts of it in the directory."
+    },
+    {
+      "kind": "fixed",
+      "security": true,
       "cvss": "CVSS:4.0/AV:L/AC:L/AT:P/PR:L/UI:A/VC:H/VI:L/VA:N/SC:N/SI:N/SA:N",
       "features": [
         "tools:cli/nvs-debug-open"

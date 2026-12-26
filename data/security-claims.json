@@ -6733,6 +6733,16 @@
     },
     {
       "claim": "Request or isolate boundary escape",
+      "at": "crates/nvs-ldap/src/conn.rs",
+      "path": "a pooled directory connection has no part of an earlier request on it",
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-ldap/src/conn.rs::a_request_whose_send_fails_keeps_the_connection_out_of_the_pool",
+        "test:crates/nvs-ldap/src/conn.rs::a_search_whose_send_fails_keeps_the_connection_out_of_the_pool"
+      ]
+    },
+    {
+      "claim": "Request or isolate boundary escape",
       "at": "crates/nvs-runtime/src/graph.rs",
       "path": "bytes of a session store or a shared cache become only the values the program stored",
       "state": "unexamined"
