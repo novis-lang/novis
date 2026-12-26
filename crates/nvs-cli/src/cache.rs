@@ -1803,10 +1803,16 @@ fn placed_unless(
             None => return Ok(None),
         },
     };
-    match Cache::new(
+    let placed = Cache::new(
         dir,
         env_hash(config, &nvs_config::grants::Grants::default()),
-    ) {
+    );
+    // Every command that runs a program makes its cache here first, so no program runs before its
+    // folder is reserved. The default folder is reserved with the data folder.
+    if let (Ok(cache), Some(_)) = (&placed, written) {
+        nvs_runtime::capability::reserve_compile_cache(&cache.dir);
+    }
+    match placed {
         Ok(cache) => Ok(Some(cache.with_eviction(eviction_of(opcache)))),
         Err(why) => match written {
             Some(written) => Err((written.to_owned(), why)),

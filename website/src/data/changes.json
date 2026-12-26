@@ -3,6 +3,17 @@
     {
       "kind": "fixed",
       "security": true,
+      "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:A/VC:H/VI:H/VA:H/SC:N/SI:N/SA:N",
+      "features": [
+        "directive:opcache.file_cache_dir",
+        "tools:config/extension-grants-what-a-component-may-reach",
+        "Core\\IO::move"
+      ],
+      "text": "No program and no extension can now write to the folder of the compiled code, whatever its grants say. Before, a grant for a folder above that folder was enough in some cases. The server could then run code that a package wrote there."
+    },
+    {
+      "kind": "fixed",
+      "security": true,
       "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:H/VI:H/VA:H/SC:N/SI:N/SA:N",
       "features": [
         "lang:types/array-t",

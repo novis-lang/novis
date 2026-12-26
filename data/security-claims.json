@@ -7212,6 +7212,24 @@
     {
       "claim": "Request or isolate boundary escape",
       "table": "shared-state",
+      "path": "crates/nvs-runtime/src/reserved.rs CONFIGURED",
+      "state": "guarded",
+      "guards": [
+        "check:shared-state --check"
+      ]
+    },
+    {
+      "claim": "Request or isolate boundary escape",
+      "table": "shared-state",
+      "path": "crates/nvs-runtime/src/reserved.rs FOLDERS",
+      "state": "guarded",
+      "guards": [
+        "check:shared-state --check"
+      ]
+    },
+    {
+      "claim": "Request or isolate boundary escape",
+      "table": "shared-state",
       "path": "crates/nvs-runtime/src/script.rs CURRENT",
       "state": "guarded",
       "guards": [
@@ -7476,6 +7494,19 @@
         "test:crates/nvs-runtime/src/beneath.rs::the_one_call_of_a_read_refuses_a_link_itself",
         "test:crates/nvs-runtime/src/capability.rs::a_program_starts_by_the_path_that_was_checked",
         "test:crates/nvs-runtime/src/capability.rs::an_added_exe_suffix_never_leaves_the_grant"
+      ]
+    },
+    {
+      "claim": "Extension sandbox or capability escape",
+      "at": "crates/nvs-runtime/src/reserved.rs",
+      "path": "no grant reaches the compile cache or the reload endpoint, by a file, a move or a link",
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-cli/src/extensions.rs::no_file_call_of_a_guest_reaches_the_compile_cache",
+        "test:crates/nvs-cli/tests/reload_command.rs::a_grant_over_the_data_folder_does_not_reach_the_endpoint",
+        "test:crates/nvs-cli/tests/reserved_folders.rs::no_program_reaches_the_compile_cache_of_the_data_folder",
+        "test:crates/nvs-cli/tests/reserved_folders.rs::no_program_reaches_the_compile_cache_that_the_configuration_names",
+        "test:crates/nvs-cli/tests/reserved_folders.rs::no_program_replaces_a_link_that_leads_to_the_compile_cache"
       ]
     },
     {

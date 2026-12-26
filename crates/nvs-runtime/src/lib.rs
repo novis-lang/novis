@@ -247,6 +247,7 @@ pub mod placeholder;
 pub mod pool;
 pub mod record;
 pub mod release;
+mod reserved;
 pub mod revoke;
 pub mod routes;
 pub mod script;

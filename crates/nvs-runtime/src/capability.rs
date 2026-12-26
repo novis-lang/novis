@@ -49,6 +49,8 @@ use std::process::{Child, Command, Stdio};
 /// above that has already asked.
 pub use std::fs::Metadata;
 
+use crate::reserved;
+
 /// What [`Ctx::open_file_mut`](crate::Ctx::open_file_mut) lends, re-exported for the same
 /// reason as [`Metadata`]: a byte source keeps a second descriptor on a file the program already
 /// opened through a door.
@@ -261,8 +263,8 @@ pub fn working_dir(ctx: &Ctx, member: &str) -> Result<PathBuf, Fault> {
 /// re-deriving the sentence, so the message a denial prints has exactly one author whichever door
 /// produced it.
 ///
-/// A path that is granted is then asked [`data_folder_refusal`], so a grant that covers the data
-/// folder still does not reach its `cache/` or `run/`.
+/// A path that is granted is then asked [`data_folder_refusal`], so a grant that covers a reserved
+/// folder still does not reach it.
 pub fn refusal(ctx: &Ctx, cap: Cap, scope: Scope<'_>, member: &str) -> Option<String> {
     if !granted(ctx, cap, scope) {
         return Some(denial(cap, scope, member));
@@ -270,48 +272,30 @@ pub fn refusal(ctx: &Ctx, cap: Cap, scope: Scope<'_>, member: &str) -> Option<St
     let Scope::Path(path) = scope else {
         return None;
     };
-    if reserved_folders().is_empty() {
+    if reserved::is_empty() {
         return None;
     }
     nvs_config::capability::resolved(path, &nvs_config::resolve::Disk)
         .and_then(|at| data_folder_refusal(&at, path, member))
 }
 
-/// The data folder's `cache/` and `run/`, each resolved the way a grant's root is, with the name
-/// a refusal prints. Empty when this process has no data folder.
-///
-/// `rule:config/a-reload-command-checks-now-and-waits` says a request cannot reach the reload
-/// endpoint under `run/`, and the compiled-code cache under `cache/` is code every program of the
-/// process runs. A grant an operator wrote for the data folder, or for a folder above it, must not
-/// reach either.
-///
-/// Resolved once per process: the data folder is set once, at startup. A folder that does not
-/// exist yet keeps its missing names as written, which is how it is spelled once it is created.
-/// A server resolves them at its start ([`resolve_reserved_folders`]).
-fn reserved_folders() -> &'static [(PathBuf, &'static str)] {
-    static FOLDERS: std::sync::OnceLock<Vec<(PathBuf, &'static str)>> = std::sync::OnceLock::new();
-    FOLDERS.get_or_init(|| {
-        nvs_config::data::current().map_or_else(Vec::new, |folder| {
-            [(folder.cache(), "cache"), (folder.run(), "run")]
-                .into_iter()
-                .filter_map(|(dir, name)| {
-                    nvs_config::capability::resolved(&dir, &nvs_config::resolve::Disk)
-                        .map(|at| (at, name))
-                })
-                .collect()
-        })
-    })
-}
-
-/// Resolves [`reserved_folders`] now, once the data folder is prepared. `nvs serve` calls it at
-/// its start, so the first request or job that names a path does not make the list. A list made
-/// on first use would be in the live heap of every rest after that use, and of none before it.
+/// Resolves the data folder's reserved folders now, once the data folder is prepared. `nvs serve`
+/// calls it at its start, so the first request or job that names a path does not make the list. A
+/// list made on first use would be in the live heap of every rest after that use, and of none
+/// before it.
 pub fn resolve_reserved_folders() {
-    let _ = reserved_folders();
+    reserved::resolve();
 }
 
-/// The refusal of a resolved path `at` under one of [`reserved_folders`], whatever a grant covers.
-/// `shown` is the path as the program wrote it, for the message.
+/// Keeps every program and extension out of `dir` for the rest of the process, whatever a grant
+/// covers: the folder `[opcache] file_cache_dir` names, whose files run as native code. The compile
+/// cache calls it before a program runs, and at each reload that brings another folder.
+pub fn reserve_compile_cache(dir: &Path) {
+    reserved::reserve(dir);
+}
+
+/// The refusal of a resolved path `at` inside a reserved folder (`crate::reserved`), whatever a
+/// grant covers. `shown` is the path as the program wrote it, for the message.
 ///
 /// `at` and each folder are resolved by the same function the grant check uses, and compared by
 /// whole components as a grant's prefix is. So a different case or separator on Windows, a `..` or
@@ -321,20 +305,25 @@ pub fn resolve_reserved_folders() {
 /// the grant check makes. A door that resolved the path already ([`allow`]) passes its result
 /// and resolves nothing again.
 fn data_folder_refusal(at: &Path, shown: &Path, member: &str) -> Option<String> {
-    let name = reserved_folder(at)?;
+    let folder = reserved::holding(at)?;
     Some(format!(
-        "{member} cannot use the path {}: it is inside the `{name}/` folder of the Novis data \
-         folder. No program can use this folder, whatever its grants say.",
-        shown.display()
+        "{member} cannot use the path {}: it is inside {}. No program can use this folder, \
+         whatever its grants say.",
+        shown.display(),
+        folder.name
     ))
 }
 
-/// The name of the folder of [`reserved_folders`] that contains the resolved path `at`, or `None`.
-fn reserved_folder(at: &Path) -> Option<&'static str> {
-    reserved_folders()
-        .iter()
-        .find(|(folder, _)| at.starts_with(folder))
-        .map(|(_, name)| *name)
+/// [`data_folder_refusal`]'s twin for a door that moves, replaces or removes the name `at`: that
+/// name leads to a reserved folder ([`reserved::on_the_way`]).
+fn on_the_way_refusal(at: &Path, shown: &Path, member: &str) -> Option<String> {
+    let folder = reserved::on_the_way(at)?;
+    Some(format!(
+        "{member} cannot use the path {}: it leads to {}. No program can move, replace or remove \
+         it, whatever its grants say.",
+        shown.display(),
+        folder.name
+    ))
 }
 
 /// `rule:security/capability-question-is-grant-and-scope`'s question as a `bool`, with no message
@@ -992,7 +981,11 @@ fn resolve_name(ctx: &Ctx, path: &Path, member: &str) -> Result<PathBuf, Fault> 
         }
         _ => None,
     };
-    allow(ctx, path, at, &[Cap::FsWrite], member)
+    let at = allow(ctx, path, at, &[Cap::FsWrite], member)?;
+    match on_the_way_refusal(&at, path, member) {
+        Some(message) => Err(Fault::thrown(message)),
+        None => Ok(at),
+    }
 }
 
 /// The grant check [`resolve`] and [`resolve_name`] share: each of `caps` on `at`, the resolved
@@ -1028,7 +1021,7 @@ fn allow(
 
 /// [`allow`]'s grant question for one capability on the resolved path `at`, with no message: the
 /// grant, this context's temporary folders, and for `fs.read` the program's own files. It does not
-/// ask [`reserved_folder`]. [`read_dir`] asks this for each entry it lists.
+/// ask [`reserved::holding`]. [`read_dir`] asks this for each entry it lists.
 fn allows_at(ctx: &Ctx, cap: Cap, at: &Path) -> bool {
     ctx.grants_allow(cap)
         && (ctx.config().is_some_and(|config| {
@@ -1490,7 +1483,7 @@ pub fn read_dir(ctx: &Ctx, path: &Path, member: &str) -> Result<Vec<Entry>, Faul
             nvs_config::capability::Grant::Everything
         )
     });
-    if !everything || !reserved_folders().is_empty() {
+    if !everything || !reserved::is_empty() {
         entries.retain(|entry| {
             let joined = at.join(&entry.name);
             let target = if entry.kind == Kind::Link {
@@ -1500,7 +1493,7 @@ pub fn read_dir(ctx: &Ctx, path: &Path, member: &str) -> Result<Vec<Entry>, Faul
             };
             target.is_some_and(|target| {
                 (everything || allows_at(ctx, Cap::FsRead, &target))
-                    && reserved_folder(&target).is_none()
+                    && reserved::holding(&target).is_none()
             })
         });
     }

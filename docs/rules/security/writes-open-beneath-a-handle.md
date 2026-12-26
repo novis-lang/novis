@@ -18,7 +18,7 @@ that read what a path is are `capability::metadata`, `capability::metadata_if_pr
 size reach the filesystem through them. An extension's `wasi:filesystem` checks a path against its
 instance's preopens (`rule:security/extension-grants-are-an-intersection`) and then opens a file,
 creates a folder, renames, removes, reads metadata or lists through the same walk, which
-`nvs_runtime::guest_files` exposes to it with no grant check of its own. A read creates nothing, and a read-write handle checks `fs.read` and `fs.write` on the one resolution. A rename resolves the folder above each end and keeps the last name as
+`nvs_runtime::guest_files` exposes to it with no grant check of its own. It refuses the reserved folders alone (`rule:config/a-reload-command-checks-now-and-waits`). A read creates nothing, and a read-write handle checks `fs.read` and `fs.write` on the one resolution. A rename resolves the folder above each end and keeps the last name as
 written, because it moves or replaces that name: a link there is the entry renamed, never its target,
 and the grant is checked on the entry. A removal does the same with its one end, so a link there is
 the entry removed. A stat and a listing open the entry itself, or the folder, beneath the folder above,

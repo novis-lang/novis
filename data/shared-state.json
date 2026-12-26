@@ -1153,12 +1153,6 @@
     },
     {
       "file": "crates/nvs-runtime/src/capability.rs",
-      "name": "FOLDERS",
-      "has": "Resolved data-folder cache and run paths that no program may use, computed once from startup configuration.",
-      "life": "process"
-    },
-    {
-      "file": "crates/nvs-runtime/src/capability.rs",
       "name": "NEXT",
       "has": "Counter for unique temporary directory names.",
       "life": "process"
@@ -1440,6 +1434,18 @@
       "has": "Tasks queued for a pool slot, with their wakers.",
       "life": "request",
       "reset": "`Waiting::slot` and `Waiting::drop` (crates/nvs-runtime/src/pool.rs) remove the entry and pass on a granted slot."
+    },
+    {
+      "file": "crates/nvs-runtime/src/reserved.rs",
+      "name": "CONFIGURED",
+      "has": "Resolved folders that `[opcache] file_cache_dir` named, which no program may use, one per distinct folder of the operator's configuration.",
+      "life": "process"
+    },
+    {
+      "file": "crates/nvs-runtime/src/reserved.rs",
+      "name": "FOLDERS",
+      "has": "Resolved data-folder cache and run paths that no program may use, computed once from startup configuration.",
+      "life": "process"
     },
     {
       "file": "crates/nvs-runtime/src/revoke.rs",

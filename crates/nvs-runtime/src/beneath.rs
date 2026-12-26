@@ -188,7 +188,7 @@ pub(crate) fn open_file(path: &Path, mode: Mode) -> io::Result<File> {
 /// # Errors
 ///
 /// [`open_file`]'s, and `AlreadyExists` for `exclusive` on a name already there.
-pub fn open_with(path: &Path, how: Open) -> io::Result<File> {
+pub(crate) fn open_with(path: &Path, how: Open) -> io::Result<File> {
     let (Some(parent), Some(name)) = (path.parent(), path.file_name()) else {
         return Err(io::Error::from(io::ErrorKind::InvalidInput));
     };
@@ -216,7 +216,7 @@ fn is_resolved(path: &Path) -> bool {
 ///
 /// [`link_refused`] when a folder above it is a link, and `AlreadyExists` when the name is
 /// there, a link included. Otherwise the operating system's error.
-pub fn create_dir(path: &Path) -> io::Result<()> {
+pub(crate) fn create_dir(path: &Path) -> io::Result<()> {
     let (Some(parent), Some(name)) = (path.parent(), path.file_name()) else {
         return Err(io::Error::from(io::ErrorKind::InvalidInput));
     };
@@ -245,7 +245,7 @@ pub(crate) fn create_file(path: &Path, overwrite: bool) -> io::Result<File> {
 ///
 /// [`link_refused`] when a folder above either name is a link. Otherwise the operating system's
 /// error, such as nothing at `from` or the two names on different filesystems.
-pub fn rename(from: &Path, to: &Path) -> io::Result<()> {
+pub(crate) fn rename(from: &Path, to: &Path) -> io::Result<()> {
     let (Some(from_parent), Some(from_name), Some(to_parent), Some(to_name)) =
         (from.parent(), from.file_name(), to.parent(), to.file_name())
     else {
@@ -287,7 +287,7 @@ pub(crate) fn rename_new(from: &Path, to: &Path) -> io::Result<()> {
 ///
 /// [`link_refused`] when a folder above the name is a link. Otherwise the operating system's
 /// error, such as nothing at `path` or a folder there.
-pub fn remove_file(path: &Path) -> io::Result<()> {
+pub(crate) fn remove_file(path: &Path) -> io::Result<()> {
     let (Some(parent), Some(name)) = (path.parent(), path.file_name()) else {
         return Err(io::Error::from(io::ErrorKind::InvalidInput));
     };
@@ -301,7 +301,7 @@ pub fn remove_file(path: &Path) -> io::Result<()> {
 ///
 /// [`link_refused`] when a folder above the name is a link. Otherwise the operating system's
 /// error, such as nothing at `path`, a file there, or a folder that is not empty.
-pub fn remove_dir(path: &Path) -> io::Result<()> {
+pub(crate) fn remove_dir(path: &Path) -> io::Result<()> {
     let (Some(parent), Some(name)) = (path.parent(), path.file_name()) else {
         return Err(io::Error::from(io::ErrorKind::InvalidInput));
     };
@@ -320,7 +320,7 @@ pub fn remove_dir(path: &Path) -> io::Result<()> {
 ///
 /// [`link_refused`] when a folder above the name is a link, `NotFound` for a link at the name, and
 /// otherwise the operating system's error.
-pub fn metadata(path: &Path) -> io::Result<std::fs::Metadata> {
+pub(crate) fn metadata(path: &Path) -> io::Result<std::fs::Metadata> {
     let found = entry_metadata(path)?;
     if found.file_type().is_symlink() {
         return Err(last_name_is_a_link());
@@ -334,7 +334,7 @@ pub fn metadata(path: &Path) -> io::Result<std::fs::Metadata> {
 ///
 /// [`link_refused`] when a folder above the name is a link, and otherwise the operating system's
 /// error.
-pub fn entry_metadata(path: &Path) -> io::Result<std::fs::Metadata> {
+pub(crate) fn entry_metadata(path: &Path) -> io::Result<std::fs::Metadata> {
     match (path.parent(), path.file_name()) {
         (Some(parent), Some(name)) => sys::stat_at(&walk(parent, false)?, name),
         // A root: the walk opens it, and its own handle is what is read.
@@ -375,7 +375,7 @@ pub struct Entry {
 /// [`link_refused`] when a level of `path` is a link, and [`ListingRefused`] when the request's
 /// memory ceiling refused an entry. Otherwise the operating system's error, such as nothing at
 /// `path` or a file there.
-pub fn list(path: &Path) -> io::Result<Vec<Entry>> {
+pub(crate) fn list(path: &Path) -> io::Result<Vec<Entry>> {
     sys::list(&walk(path, false)?)
 }
 

@@ -1747,6 +1747,73 @@ mod tests {
         assert!(granted.join("own.txt").exists());
     }
 
+    /// A preopen that covers the compile cache does not reach it: no call reads, writes, lists,
+    /// moves or removes anything in it, and none moves the folder above it.
+    // covers: tools:config/extension-grants-what-a-component-may-reach
+    #[test]
+    fn no_file_call_of_a_guest_reaches_the_compile_cache() {
+        let dir = nvs_repo::scratch("ext-guest-cache");
+        let base = nvs_config::trust::canonical(dir.path()).expect("the scratch folder");
+        let above = base.join("state");
+        let cache = above.join("compiled");
+        fs::create_dir_all(cache.join("empty")).expect("a folder");
+        let entry = cache.join("entry");
+        fs::write(&entry, b"code").expect("a file");
+        let own = above.join("own.txt");
+        fs::write(&own, b"own").expect("a file");
+        nvs_runtime::capability::reserve_compile_cache(&cache);
+
+        let ctx = Ctx::buffered();
+        let spent = Spent::of(&ctx);
+        let read = FileOpen {
+            read: true,
+            ..FileOpen::default()
+        };
+        let create = FileOpen {
+            write: true,
+            create: true,
+            truncate: true,
+            ..FileOpen::default()
+        };
+        let calls = [
+            ("read", spent.open_file(&entry, read).map(drop)),
+            ("empty", spent.open_file(&entry, create).map(drop)),
+            (
+                "create",
+                spent.open_file(&cache.join("new"), create).map(drop),
+            ),
+            ("create_dir", spent.create_dir(&cache.join("made"))),
+            ("rename in", spent.rename(&own, &cache.join("own.txt"))),
+            ("rename out", spent.rename(&entry, &above.join("taken"))),
+            ("rename it", spent.rename(&cache, &above.join("away"))),
+            ("rename above", spent.rename(&above, &base.join("away"))),
+            ("remove_file", spent.remove_file(&entry)),
+            ("remove_dir", spent.remove_dir(&cache.join("empty"))),
+            ("metadata", spent.metadata(&entry, true).map(drop)),
+            ("entry", spent.metadata(&entry, false).map(drop)),
+            ("read_dir", spent.read_dir(&cache).map(drop)),
+        ];
+        for (call, answer) in calls {
+            let refused = answer.expect_err(call);
+            assert_eq!(
+                refused.kind(),
+                io::ErrorKind::PermissionDenied,
+                "{call}: {refused}"
+            );
+        }
+        let listed: Vec<_> = spent
+            .read_dir(&above)
+            .expect("the folder above is listed")
+            .into_iter()
+            .map(|entry| entry.name)
+            .collect();
+        assert_eq!(listed, ["own.txt"]);
+        assert_eq!(fs::read(&entry).expect("the entry is there"), b"code");
+        spent
+            .rename(&own, &above.join("mine.txt"))
+            .expect("a file beside the cache moves");
+    }
+
     /// A request's budget takes its context's fixed clock, seed, log and snapshot: a guest's
     /// draws continue the seeded sequence and advance it in the context, its wall clock is the
     /// fixed one, its log line is a record of the request with the extension as its channel, and
