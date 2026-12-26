@@ -329,16 +329,22 @@ The session keeps the judgment, the tests and the register.
 
 Stages 1 to 4 are done. In stage 5 the first readers read `object.rs`, `revoke.rs`, `string.rs`, `value.rs` and `array.rs`, and their
 reasons are written. No second reader has. The register has 358 `unexamined` rows, all of stages 5 to 9. No reproduced hole is open.
-One strong suspect in the JSON encoder is read and not run.
+One strong suspect in the debugger's variables is read and not run.
+
+- `Core\Json::encode` and the walk of `Core\Json::encodeEach` are fixed (39e32611a3). Both were reproduced first, the second one as a
+  corrupted heap, and each has a case. Build, clippy and the two cases are green. `pull` holds its cursor, so `Core\Xml\Reader`, `Core\Csv::rows`,
+  `Core\Json::decodeEach` and `Core\Markdown::toHtmlEach` have the fix too. A child task that reads such a walk ends the program with a
+  `FATAL`, which one program showed for `encodeEach`, so no later read follows there.
 
 - Three more holes are fixed, each reproduced first and with a case: `Core\Task::all` after a task replaces a field of its argument, a
   spread whose `finally` replaces its subject, and a guarded store whose guard replaces the receiver. Build and clippy are green.
   `every_operand_site_keeps_a_borrowed_read_alive_across_later_code` was green before the change of the guarded store.
 - `Core\Task::map` is safe, because the lowering holds each argument of a `Core` member. A destructuring is safe, because each leaf is a
   new variable. A program for each ran.
-- The search for these patterns did not read: most of `nvs-host` and `nvs-server`, the ownership pass, `nvs-codegen`, `decode` in
-  `graph.rs`, and `control.rs`, `exception.rs`, `convert.rs`, `generator.rs` and `anon_fn.rs` of the lowering. In `nvs-stdlib` it judged
-  no release that may run a `finally`, and searched `mail`, `imap`, `ldap`, `request.rs`, `process.rs` and `net.rs` by name alone.
+- Two more readers searched for these patterns. Not read, or searched by name alone: `mail/`, `imap/`, `ldap/`, `request.rs`, `process.rs`,
+  `net.rs`, `xml.rs` and `uri.rs` of `nvs-stdlib`, where nobody judged a release that may run a `finally`; in the lowering,
+  `exception.rs:385-828`, `generator.rs:668-830` and the second half of `anon_fn.rs`; `run_function`, `Lend` and `lent.rs` of the ownership pass;
+  most of `nvs-codegen`; `serve.rs`, `schedule.rs` and `route.rs`. `decode` in `graph.rs` gave no suspect.
 - No test covers the `WIDENED` flag that a graph copy, `SlotCheck::admits_at` and `same_shape` set, or the hold of the stored value
   after a `set` hook.
 - The one red test of the nightly run 51927159047 is fixed by 8f5b2cbd63. It is not pushed, nor are dc97f8bab8 and db6e557a43.
@@ -349,22 +355,28 @@ One strong suspect in the JSON encoder is read and not run.
 Stage 5, the runtime's `unsafe` code. A row is one file, and the claim is `Memory unsafety` in `data/security-claims.json`. The
 decision "`unsafe` is read by function and not by block" says when a row is `guarded`.
 
-- [ ] `crates/nvs-stdlib/src/json.rs:2075`: `answered` holds the path (`Standing`) for the call of `toJson` alone, and the walk reads its
-  frames after it. A `toJson` that replaces the property with the array around it frees that array when `standing` is dropped. `value`
-  itself becomes a frame (`:2016`) after its hold ended. Two steps:
-  - The program. The document is an object whose field `items` is `[$one, "text", $two]`, and `$one->toJson()` sets `items` to another
-    value and then makes many strings. Give a shape a name with `type`, because a local cannot have a bare shape as its type. A class
-    with `#[Core\Json\Derive]` needs a constructor with one parameter per property.
-  - The planned fix: a `held` flag on `Frame` (`:1144`), which has a bound of 64 bytes. Before a `toJson` each frame that is not held is
-    retained, `value` too, and `close` (`:2233`) and the `Drop` of `Stack` (`:1497`) release it. The held frames are then always the
-    outer ones, so a `finally` that a release runs frees no container the walk still reads.
-- [ ] `crates/nvs-runtime/src/sequence.rs:436`: `pull` calls `advance()` and then `current()` on a cursor that only a slot of the outer
-  walk may own. Two suspects, not reproduced: `Core\Json::encodeEach` (`crates/nvs-stdlib/src/json/pieces.rs:179`), whose items call
-  `advance()` of the same pieces until the end, and `Core\Xml\Reader` (`crates/nvs-stdlib/src/xml.rs:3067`), whose source calls `read()`.
-  One program for the first ran with no error, but its inner `advance()` never ran: `$each is Iterator<bytes>` seems to be false for the
-  pieces. A hold of the cursor inside `pull` covers both, at one pair per element.
+- [ ] `crates/nvs-codegen/src/emit.rs:2261`: under the debug switch `emit_debug_stores` copies each variable into its slot at a statement and
+  takes no reference. The ownership pass (`crates/nvs-ir/src/ownership.rs:182`) has no exception for a debugged function, so a call may take
+  a variable's only reference while the caller's slot still has it. `Frames` (`crates/nvs-runtime/src/ctx/frames.rs:137`) reads the
+  slots of every caller at a stop. Not reproduced.
+  - The program: `function grow(array<int> $a): array<int>` appends to `$a` many times and calls `pause()`, and the caller runs
+    `$a = grow($a);`. A breakpoint in `pause()`, and then the variables of the caller. `crates/nvs-cli/tests/debugger.rs` has the client.
+  - A second form: a `foreach` releases its value variable and then calls `advance()`, with no store between them.
+  - Two ways to fix it: no move of a listed variable in a function with `debug_slots`, or a slot that is unset where its variable is moved
+    or released. The second keeps the counts of a debugged program the same.
+- [ ] `crates/nvs-ir/src/ownership.rs:2126`: `quiet` does not judge `ArraySpread`, which may run a `finally` inside the window of a lent
+  property. The program `$this->rows = Core\Arr::append($this->rows, [...$t, ...["k" => 1]])`, where `$t["k"]` is a started generator whose
+  `finally` sets `rows`, printed the right rows. Whether the lend happened there was not checked: read the IR first. `may_release`
+  (`crates/nvs-ir/src/effects.rs:257`) also has no `ArrayNew`, and a literal with one key twice releases the first value.
 - [ ] `crates/nvs-runtime/src/release.rs:176`: the same search over the files that `### State` names as not read.
 - [ ] `crates/nvs-runtime/src/object.rs:1`: then the second reader per part, as **The split in stages 2 to 9** says. It gets only the paths.
+
+The full gate of the encoder's fix and of `pull` may be red in these:
+
+- The other tests of `crates/nvs-stdlib/src/json.rs`, `json/pieces.rs`, `byte_source.rs` and `crates/nvs-runtime/src/sequence.rs`, and the
+  other cases `tests/conformance/core/json-*`. None of them ran. Also a test that counts the retains of an encode with a `toJson`.
+- The unsafe register and the numbers page, because the number of `unsafe` blocks in `json.rs` and `sequence.rs` changed. The proofs and
+  website stamps of `Core\Json::encode` and `Core\Json::encodeEach`.
 
 The full gate of the three fixes of `Core\Task::all`, the spread and the guarded store may be red in these:
 
@@ -621,6 +633,9 @@ These may be red in the full gate:
 
 ### Backlog
 
+- `Core\Json::encodeEach` ends with a `FATAL` that names another task where its source reads the same walk to its end
+  (`crates/nvs-stdlib/src/json/pieces.rs:110`). The case `json-encode-each-keeps-a-source-that-ends-its-own-walk` has that text. It should be a
+  catchable error with the real cause, with the next item.
 - Three walks end with an "internal error" `FATAL` where the source calls `advance()` of the same walk: `Core\Csv::rows`
   (`crates/nvs-stdlib/src/csv.rs:1492`), `Core\Json::decodeEach` (`crates/nvs-stdlib/src/json/each.rs:455`) and
   `Core\Markdown::toHtmlEach` (`crates/nvs-stdlib/src/markdown/each.rs:294`). It should be a catchable error. Read, not run.
