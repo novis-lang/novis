@@ -294,14 +294,22 @@ Stage 1 is done. Stage 2 is open. Its items were compared with the register:
   missing, so both are ticked.
 - Item 2: the row `crates/nvs-types/src/expr/quals.rs` names `taint_every_form.rs`, which has a row for each expression kind.
   The other parts have their own rows. It is ticked.
-- Item 3 is open. Some ways out have tests and no row, and a `reader` found suspects. Both are under `### Next`.
+- Item 3 is open. Its comparisons are done. The literals that the tools print are next, under `### Next`.
 
-Fixed in this session:
+Fixed in this session, in bfea39ae00:
 
-- `match` and `switch` compare a `secret` in constant time. Only a written `==` was marked. The mark is a set now
-  (`ExprTypeTable::compares_secret`), `emit_equality` reads it for all three forms, and `ExprInfo::SecretEquality` is gone.
-  The new test was not run against the old code. The cause was read there, by the session and by the `reader`.
-- A function of a double that declares an `inout` parameter is `E0828`.
+- `Core\Arr::contains`, `keyOf`, `difference` and `intersection` are `E1036` for `secret` entries.
+- `==` of a `?secret string` with a `mixed`, and of two arrays with `secret` elements, takes constant time.
+  `secret_identical` (`crates/nvs-runtime/src/identity.rs`) gives the answer of the ordinary equality for every pair.
+
+The build, clippy, the two new cases and the new Rust tests are green. Nothing else ran.
+
+A `reader` traced four outputs in the code. Nothing of it was run, except where it says so:
+
+- The profile is safe: it has names, times and counts. There is no heap report writer.
+- The OpenAPI output is safe: it has no default, and `E0727` refuses a `secret` constant in an attribute.
+- Completion, inlay hints and signature help are safe: they have names and types.
+- The compile cache and the output of `nvs build` have the literal in plain text. No rule says so for the cache.
 
 The three red jobs of the nightly run 51765271013 ran on 7d05d59a4c. The log names one failed test on both Linux jobs, the one
 dc97f8bab8 fixes, and db6e557a43 splits the Miri shard. Both are on `main` and not pushed, so the sweep names these jobs
@@ -309,13 +317,25 @@ until a push.
 
 ### Next
 
-- [ ] `crates/nvs-stdlib/src/arr.rs:397` and `:407`: `Core\Arr::contains` and `keyOf` seem to compare a `secret` needle or
-  `secret` elements with the ordinary comparison, so the time depends on the bytes. Read in the code by the `reader`, not run.
-  Suggested: refuse a `secret` `T` there, and name a loop with `==` in the help. The rule is
-  `rule:security/secret-comparison-is-constant-time`.
-- [ ] `crates/nvs-types/src/redaction.rs:228`, `Concealing::node`: the literal of a `const secret string` and the literal
-  default of a `secret` parameter seem to stay readable in a diagnostic's snippet and in the editor. The module's documentation
-  states the second as a gap. Not run.
+- [ ] `crates/nvs-types/src/redaction.rs:190`, `Concealing::node`: a snippet of a diagnostic prints these `secret` literals. Run
+  once with `nvs check`, each on a line with another error: a class constant, a parameter's default, a returned literal, an
+  element of an `array<secret string>`, a `secret` field of a shape, the arms of a `match`, `"x" as bytes`, and an argument to a
+  `secret` parameter. The editor uses the same walk. Suggested, and not started:
+  - `infer` (`crates/nvs-types/src/expr/mod.rs:326`) records the span of a literal, a `.`, a `??`, a ternary or a conversion
+    whose `expected` type carries `secret`. The set goes into `ExprTypeTable` as `secret_equalities` does, and
+    `record.rs` `FORMAT` moves to 25. The walk conceals a node when it is in that set.
+  - A constant's value (`crates/nvs-types/src/signatures.rs:2500`) and a parameter's default (`:2871`) join
+    `property_default_types` (`:2288`), and `node` asks for every node, so `property()` is not needed.
+  - `carrier` takes `Conversion` and `ArrayLiteral`. The early return of `secret_literals_of_file` reads the new set too.
+  - Then change the module's documentation, `rule:ide/redaction-covers-bytes-only`, and add the test beside
+    `crates/nvs-cli/tests/check.rs:172` and `crates/nvs-lsp/tests/redactions.rs:38`.
+- [ ] `crates/nvs-cli/src/meta.rs:1430`, `:1549` and `:1614`: `nvs meta --json <entry>` prints the default of a `secret` parameter.
+  That was run once. A constant's `value` was read in the code only. Mask both with the ranges of the item above.
+- [ ] `crates/nvs-lsp/src/taint.rs:57`: the path in a hover quotes the source, so it seems to show a literal that the editor
+  conceals, such as the `"sk-"` of `secret string $k = "sk-" . $rest;`. Not run. Mask it with the same ranges.
+- [ ] Decide whether a rule states that the compile cache has a `secret` literal (`crates/nvs-cli/src/cache.rs:851`). Suggested: state
+  it in `rule:security/redaction-reaches-the-tools-own-renderings`. The source beside it has the same text, and the cache's
+  folders and files are private to their owner.
 - [ ] `crates/nvs-stdlib/src/test.rs:1122`: `Core\Test::sentHttp()` gives a sent `secret` back as a plain `string`, also under
   `nvs run`. Two conformance cases print it that way. Decide whether a rule states the limit or the result is `secret`.
 - [ ] `data/security-claims.json:1`: rows for the ways out of item 3 that have a test and no row. Read each path, then name its guard:
@@ -327,9 +347,7 @@ until a push.
   - An HTML hole: `crates/nvs-types/tests/html_template.rs:63`. A queue job: `core/queue-a-secret-payload-value-does-not-compile.nvst`.
   - A sealed cache entry: `crates/nvs-stdlib/src/cache.rs:3204`. Find a test that reads the stored bytes.
   - The row `crates/nvs-runtime/src/throwable.rs` has one guard. Add `crates/nvs-types/tests/secret.rs:116` and `:130`.
-- [ ] Not traced by the `reader`: the profile and heap reports (`crates/nvs-cli/src/profile.rs:1`), a secret literal in the
-  compile cache and in the output of `nvs build`, completion and inlay texts, and a secret property's default in OpenAPI
-  output. Then tick item 3 and set the stage to done.
+- [ ] `docs/goals/security-claims-audited.md:1`: tick item 3 and set the stage to done, once the items above are ticked.
 - [ ] `crates/nvs-runtime/src/callable.rs:201`, `call_callable`: correct programs that throw now, and that a later slice may
   allow. Each was read in the code and not run:
   - A double whose method takes an `Iterator<int>`: `answered` (`crates/nvs-stdlib/src/test.rs:6906`) calls with
@@ -342,6 +360,9 @@ until a push.
 
 These may be red in the full gate:
 
+- The proofs and website stamps of `Core\Arr::contains`, `keyOf`, `difference` and `intersection`, whose `about.md` pages do not
+  name `E1036`, and a list of the diagnostic codes. A test that reads `helper.identical` for a nullable `secret`, such as one in
+  `crates/nvs-codegen/tests/property_changes.rs`. No test runs `contains` as a method reference over `secret` entries.
 - A Rust test or a snapshot that lists `ExprInfo` entries or the sections of a dumped `ExprTypeTable`, which has
   `secret_equalities` now, and one that reads the card of E0828. The format of the compile records is 24.
 - The proofs and website stamps of `Core\Test::double`, `Core\Test::partial` and `lang:types/qualifiers-tainted-and-secret`,
