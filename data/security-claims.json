@@ -12022,7 +12022,15 @@
       "claim": "Memory unsafety",
       "at": "crates/nvs-runtime/src",
       "path": "each `Send` and `Sync` written by hand holds for every field",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-runtime/src/descriptions.rs::every_field_of_a_description_crosses_threads",
+        "test:crates/nvs-runtime/src/object.rs::an_immortal_instance_is_never_written_freed_or_allocated_for",
+        "test:crates/nvs-runtime/src/object.rs::every_field_of_a_class_table_crosses_threads",
+        "test:crates/nvs-runtime/src/string.rs::an_immortal_string_is_never_written_freed_or_allocated_for",
+        "test:crates/nvs-runtime/src/value.rs::no_value_crosses_threads",
+        "test:crates/nvs-runtime/tests/process_heap.rs::a_thread_that_ends_between_two_others_leaves_them_in_the_sum"
+      ]
     },
     {
       "claim": "Memory unsafety",

@@ -26,7 +26,7 @@ stages:
     context: [crates/nvs-runtime/src/object.rs]
   - id: 6
     title: "every unsafe block of the other crates states what it needs, and each caller gives it"
-    status: open
+    status: done
     context: [crates/nvs-stdlib/src/json.rs, crates/nvs-stdlib/src/reflect.rs]
   - id: 7
     title: "no request takes down the process or passes its limits"
@@ -388,14 +388,15 @@ finish. Code after `finish()` would then run in a `catch`, which its page rules 
 
 ### State
 
-Stages 1 to 5 are done. Each item of stage 6 is ticked, and one row of its claim is still `unexamined`, in `### Next`. The hole of the lent slot is fixed: `InstKind::LendHold`, `Ctx::lent_call` and `Ctx::keeps_its_core`. The build and clippy are green. Each of the four parts of its case ran as a program of its own. Each fails on the release binary of December 24 and gives the expected output on the new debug build, and `--no-in-place` gives the same output. The register has 209 `unexamined` rows.
+Stages 1 to 6 are done, and stage 7 is next. No row of the claim "Memory unsafety" is `unexamined`. The register has 208 `unexamined` rows.
 
-- **The lists of a `Helper` agree with a run, and the row of `ir.rs` is `guarded`.** `every_helper_does_what_its_lists_say` reaches the `Ok` path of every helper that has one. It also fails where the count of an array, an object, a callable or a `bytes` is not measured. `nvs_finish_replaces` tests that its object is a `Throwable` now, so it trusts no caller. That was no hole: the lowering passes thrown objects alone, and each slot is read with a check of its tag. The build, clippy and that test are green.
-- The callees that no reader had opened were read by the session, and no hole was found: `check_declared`, `property_path_miss`, the holes parsers, `source::restricted` with its encoder, `describe_value`, `revoked_message`, the walk of `value_identical`, `write_checked_path` and `lower_uint_array_key`. No second reader doubted them. The calls of the `true` rows of `may_run_user_code` were not read, because such a row is on the safe side.
+- **The row of the hand-written `Send` and `Sync` is `guarded`** (e1e55ced9f). `Value` and `OwnedValue` were `Send` and `Sync` with a count in a plain `Cell`. A marker field in `Value` takes both away. The build showed that no
+  shipped code sent one, so it was no hole. One test did, and it is changed. `Descriptions::new` is `unsafe` now. Two readers read the nine `unsafe impl`, and the second found each suspect safe but one, in `### Backlog`.
+  The build and clippy are green, and the four tests (three new, one changed) ran by name. The other guards of the row did not run.
+- Two readers were started on the 94 rows of `limits` and stopped at the context limit. Nothing of them is kept.
+
 - Not run for the fix of the lent slot: a handler of `Core\Signal`, the `[log] handler` wait and a debugger's stop inside a lent call. No test covers them, or the internal error of a hold with no call.
-- **The hole of `is array<T>` over a property is fixed** (fd6b73f102). `TestShape::runs_other_code` (`crates/nvs-ir/src/lower/expr.rs`) makes the test hold its subject. The old release binary gives `true` for
-  each of the four parts of the new case, in 3 runs of 3, and the new debug build gives `false`. The build, clippy, `cargo fmt --check` and `bun nv security-claims --check` are green. An `inout` parameter gave the
-  right answer on both. `E0883` refuses an array type for a `covariant` parameter, so that walk has no such subject. The walk's poll is the only one that the lowering emits outside a loop or an entry.
+
 - **The handler of `Core\Fatal::onLimit` may replace a lent slot, and no use after it was found.** 13 probe programs ran on the debug build and on the release binary of December 24: `map`, `filter`, `sort`, a method,
   an element and an element's `map`, each under `limits.cpu_time` and `limits.memory`, and an append that meets the memory limit. Each ended with its `FATAL`. Under the CPU limit the handler replaced the slots and
   stopped before its last line. By reading: each member of `arr.rs` that calls back holds its subject (`Held`), but `difference`, `intersection`, `from` and `shapeAs` were not traced. `nvs_array_append` and
@@ -414,17 +415,18 @@ Stages 1 to 5 are done. Each item of stage 6 is ticked, and one row of its claim
 
 ### Next
 
-Stage 6, the `unsafe` code of the other crates. A hole needs its search for the same cause, its test, its fix, and an entry with a CVSS 4.0 vector.
+Stage 7, the limits. A hole needs its search for the same cause, its test, its fix, and an entry with a CVSS 4.0 vector.
 
-
-- [ ] `crates/nvs-ir/src/ownership.rs:2200`, `Lend::quiet`: an anonymous function that captures an object lends no property of it any more, so `fn() => { $shop->rows = Shop::change($shop->rows); }` copies. The entry
+- [ ] `crates/nvs-runtime/src/abi.rs:818`, `poll`, and `deadline_passed` below it: a handler of `Core\Fatal::onLimit` stops at its first `Core\Json::encode` under `limits.cpu_time`. It is reproduced, 3 runs of 3 on the debug build:
+  `cpu_time = "100ms"`, an endless loop, and a handler that prints, encodes `["a" => 1]` and prints again. The likely cause was read and not proven. The CPU stop also expires the deadline (`SafepointView::expire_deadline`),
+  and `run_limit_handler` (`crates/nvs-runtime/src/ctx/hooks.rs:548`) lowers `CPU_LIMIT` alone. So the first member that polls sees an expired deadline. The fix gives the handler a deadline at the end of its slice, and puts the
+  old one back after it. It fails closed, so it is a bug and no hole. It needs a conformance case, a `changes.json` entry, and a look at the wall-time slice for the same cause.
+- [ ] Each limit in `crates/nvs-config/src/defaults.rs:534`: the 94 rows of the table `limits` and 7 more of the same claim. Start two `reader` subagents first, one for `limits.*`, `server.*`, `deferred.*`, `image.*` and
+  `log.handler_*`, and one for the pools, clients, caches, `queue.*`, `metrics.*` and `opcache.*`. Each gives, per key, where it is enforced, the test that goes red without it, and each path that is not counted.
+- [ ] About speed alone, and it may wait: `crates/nvs-ir/src/ownership.rs:2200`, `Lend::quiet`: an anonymous function that captures an object lends no property of it any more, so `fn() => { $shop->rows = Shop::change($shop->rows); }` copies. The entry
   poll is between the read of the capture, a container on the chain, and the read of the slot. It is safe and only slower. A poll there may be allowed where `same_object` follows no second read of the
   container. `window_is_quiet` starts at the first container's read.
-- [ ] `crates/nvs-runtime/src/object.rs:3163`: the row "each `Send` and `Sync` written by hand holds for every field" of `data/security-claims.json` is `unexamined`. It is the last one of the claim "Memory unsafety". The nine `unsafe impl` are in `object.rs`, `descriptions.rs:359`,
-  `blocks.rs:93`, `budget/registry.rs:119` and `string.rs:478`. Take two readers as in `## Standing decisions`. Once it is `guarded`, stage 6 is done, whatever the item above gives, because that one is about speed alone.
-- [ ] Then stage 7, from its first item: each limit in `crates/nvs-config/src/defaults.rs:534`. The register has 94 rows of the table `limits` for it, and 7 more of the same claim.
 
-- The rows of the stage are those with `"table": "unsafe"` and the state `unexamined` in `data/security-claims.json`.
 - Not checked for a value that a context leaves: the types behind `HeldReader` and `ExitDrain`.
 - Not read by the readers: `convert.rs`, `operator.rs`, `mutate.rs` and `anon_fn.rs` of the lowering, `clone`, `match`, `isset` and the method references in
   `expr.rs`, `emit_binop`, `emit_unop` and `emit_class_test` in `emit.rs`, and `landing_block`. Also whether a `Core` member with `runs_code == false`
@@ -433,6 +435,11 @@ Stage 6, the `unsafe` code of the other crates. A hole needs its search for the 
 - Not read in the runtime: the order in which `crates/nvs-cli/src/runner.rs` drops its contexts, and the callers of `decode`, `of_operand` and `restricted`.
 - Not compared by `emit_helper`'s check: `emit_extension_call`, the call of `nvs_object_new_refused`, the variadic calls, and the floors of
   `nvs_runtime::bodiless_floor`, whose slots the virtual call fills. The first and the third pass their count.
+
+The full gate of the thread-bound `Value` may be red in these:
+
+- Code for Linux or macOS alone, or in a fuzz target, a bench or an ignored crate, that sends a `Value`, an `OwnedValue` or a `Fault` to another thread. It was compiled on Windows alone.
+- The unsafe register and the numbers page, because `reflect.rs` has one more `unsafe` block, `docs/ground-rules.md` for `rule:security/isolate-shares-nothing`, and a doc link.
 
 The full gate of `nvs_finish_replaces` may be red in these. None of them ran:
 
@@ -1120,8 +1127,7 @@ These may be red in the full gate:
   - Read in the module docs and not run: `Core\Config::get`, `set` and `restore`, the application's members and a derived class with a `secret` property check at run time.
   - A call through a reference to `Core\Log::write`, `Core\Topic::publish` and an extension's method refuses a `secret` by its types. An object of a class with a `secret` property is redacted in the log
     and throws in `publish`. A reference to `Core\Queue::push` takes the path alone, so it passes no value. All were run (49269650d2).
-- Under `limits.cpu_time` a handler of `Core\Fatal::onLimit` stops at its first `Core\Json::encode`, with "78 ms used of a limit of 75 ms", although it has a reserve of its own. `Core\Arr::count` and
-  `Core\Str::length` before it work. Run 3 times on each of two builds. The cause is not known. It fails closed. Stage 7 should look at it, from `run_limit_handler` (`crates/nvs-runtime/src/ctx/hooks.rs:548`).
+
 - No code that raises `SafepointFlags::SHUTDOWN` was found outside tests, so a handler of `Core\Signal::onShutdown` may never run on a real signal. A task of a group that polls with the flag raised lowers it for the
   whole request, and has no handler of its own (`crates/nvs-runtime/src/ctx/safepoint.rs:1604`). The first was a text search, the second was read. Neither was run.
 - **The last four `unsafe` rows, of `service.rs`, `elevate.rs`, `debug/open.rs` and `dispatch.rs` of `nvs-cli`, are `guarded`.** Nine new Windows tests ran by name and are green.
@@ -1166,7 +1172,8 @@ These may be red in the full gate:
 - The crash report may run on the small signal stack that Rust's std gives a thread, and not on its own of 64 KiB (`give_alt_stack`,
   `crates/nvs-runtime/src/crash.rs`). A reader's belief about std, not checked.
 - `this_thread` (`crates/nvs-runtime/src/blocks.rs:169`) and `budget/registry.rs:220` may leave the record of a thread whose first allocation comes after its
-  thread-local destructors. A reader was not sure.
+  thread-local destructors. A second reader agrees from std's source, and adds a Windows thread that is a fiber when it first allocates. The next `process_live_bytes` would then read freed storage. No thread of
+  Novis that does either was found, and only diagnostics call that function. `crash.rs` was not read for it.
 - A write by name puts any key into an `array<E, T>`, because `slot_check` (`crates/nvs-ir/src/lower/mod.rs:1247`) drops the key's type. `foreach` then gives a
   case that `E` does not have. `rule:enums/representation` says that such a value is refused. Run by an earlier session. A fix gives
   `SlotCheck::Array` the case values of the key.
