@@ -139,3 +139,71 @@ fn call_body(ctx: &mut Ctx, args: &[Value]) -> HelperResult {
     };
     host.call(ctx, class, method, args)
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::{NvsStr, OutputSink};
+
+    /// A host that returns a string of its own, or throws where there is none.
+    struct Answers;
+
+    impl Extensions for Answers {
+        fn call(&self, _: &mut Ctx, class: &str, method: &str, args: &[Value]) -> HelperResult {
+            assert_eq!((class, method), ("Vendor\\Tool", "echo"));
+            if args.is_empty() {
+                return Err(Fault::thrown_as(ThrownClass::Extension, "no argument"));
+            }
+            Ok(Value::text("a result"))
+        }
+    }
+
+    /// Calls the entry as compiled code does, and returns the status and the result.
+    fn call(ctx: &mut Ctx, args: &[Value]) -> (i32, Value) {
+        let mut out = Value::null();
+        #[expect(unsafe_code, reason = "the entry's contract, met by this frame")]
+        // SAFETY: the context and the result's slot are this frame's, and `args` is a live slice
+        // with the length passed.
+        let status = unsafe { nvs_extension_call(ctx, args.as_ptr(), args.len(), &raw mut out) };
+        (status, out)
+    }
+
+    /// The arguments are borrowed: the call neither frees nor keeps one, whether it returns, throws
+    /// or finds no host. The result is a reference of its own.
+    #[test]
+    fn a_call_borrows_its_arguments_and_returns_a_reference_of_its_own() {
+        let text = NvsStr::new(b"an argument");
+        let args = [
+            Value::text("Vendor\\Tool::echo"),
+            Value::bytes(text.clone()),
+        ];
+
+        // Each call has a context of its own, which frees the error it ends with.
+        let mut ctx = Ctx::new(OutputSink::Sink);
+        assert_eq!(call(&mut ctx, &args).0, crate::abi::THROWN, "no host");
+        drop(ctx);
+        {
+            let _installed = install(Rc::new(Answers));
+            let mut ctx = Ctx::new(OutputSink::Sink);
+            let (status, result) = call(&mut ctx, &args);
+            assert_eq!(status, crate::abi::OK);
+            assert_eq!(result.as_text(), Some("a result"));
+            #[expect(unsafe_code, reason = "this frame has the result's one reference")]
+            // SAFETY: as the reason says, and `result` is not read again.
+            unsafe {
+                result.release();
+            }
+            assert_eq!(call(&mut ctx, &args[..1]).0, crate::abi::THROWN);
+        }
+
+        assert_eq!(text.refcount(), 2);
+        for arg in args {
+            #[expect(unsafe_code, reason = "this frame has the reference it gave `args`")]
+            // SAFETY: as the reason says, and `arg` is not read again.
+            unsafe {
+                arg.release();
+            }
+        }
+        assert_eq!(text.refcount(), 1);
+    }
+}

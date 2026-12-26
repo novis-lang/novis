@@ -40,3 +40,27 @@
 pub extern "C" fn nvs_float_pow(base: f64, exponent: f64) -> f64 {
     base.powf(exponent)
 }
+
+#[cfg(test)]
+mod tests {
+    #[expect(
+        unsafe_code,
+        reason = "the declaration compiled code uses: two `f64`s in and one out, by the symbol"
+    )]
+    // SAFETY: the one definition of the symbol in this program is `super::nvs_float_pow`, whose
+    // signature this is.
+    unsafe extern "C" {
+        safe fn nvs_float_pow(base: f64, exponent: f64) -> f64;
+    }
+
+    /// The symbol is the function: called by its name, it returns what `powf` returns, with the
+    /// base first.
+    #[test]
+    fn the_symbol_raises_its_first_argument_to_its_second() {
+        assert_eq!(nvs_float_pow(2.0, 3.0).to_bits(), 8.0_f64.to_bits());
+        assert_eq!(nvs_float_pow(3.0, 2.0).to_bits(), 9.0_f64.to_bits());
+        assert_eq!(nvs_float_pow(0.0, -1.0).to_bits(), f64::INFINITY.to_bits());
+        assert_eq!(nvs_float_pow(f64::NAN, 0.0).to_bits(), 1.0_f64.to_bits());
+        assert!(nvs_float_pow(-8.0, 1.0 / 3.0).is_nan());
+    }
+}

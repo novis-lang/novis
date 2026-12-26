@@ -50,6 +50,9 @@ fn crash_if_asked() {
     match case.as_str() {
         "fault" | "earlier" => fault(),
         "abort" => std::process::abort(),
+        "overflow" => {
+            overflow(0);
+        }
         "thread" => {
             let probe = std::thread::Builder::new()
                 .name("crash-probe".to_owned())
@@ -72,6 +75,16 @@ fn fault() {
     unsafe {
         std::ptr::write_volatile(std::ptr::without_provenance_mut::<u8>(0x10), 1);
     }
+}
+
+/// Calls itself until the thread's stack is full.
+#[expect(
+    unconditional_recursion,
+    reason = "the stack that ends is the crash under test"
+)]
+fn overflow(depth: u64) -> u64 {
+    let frame = std::hint::black_box([depth; 64]);
+    overflow(depth + 1) + frame[0]
 }
 
 /// Keeps Windows Error Reporting from opening a dialog for the child's crash.
@@ -236,6 +249,18 @@ fn a_report_names_the_thread_that_faulted() {
         thread.ends_with(" \"crash-probe\""),
         "the thread line names another thread: {thread}"
     );
+}
+
+/// A full stack still gets its report. The handler of a Unix signal then needs a stack of its own,
+/// because the thread's has no room for a call.
+#[test]
+fn a_stack_overflow_writes_its_report_and_ends_as_before() {
+    crash_if_asked();
+    let text = crash_both_ways(
+        "a_stack_overflow_writes_its_report_and_ends_as_before",
+        "overflow",
+    );
+    assert!(text.contains("nvs crashed: "), "no report in: {text}");
 }
 
 /// A handler installed before the report still runs after it, and the process

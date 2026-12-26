@@ -1184,4 +1184,99 @@ mod tests {
         assert_eq!(clamp("\u{1b}[31mabcd", 2), "\u{1b}[31mab\u{1b}[0m");
         assert_eq!(clamp("\u{1b}[31mab\u{1b}[0m", 2), "\u{1b}[31mab\u{1b}[0m");
     }
+
+    /// A terminal of the test's own: the end a program has, and the end that types into it.
+    #[cfg(unix)]
+    fn own_terminal() -> (std::fs::File, std::fs::File) {
+        use std::os::fd::{FromRawFd, OwnedFd};
+
+        let (mut typing, mut program) = (-1, -1);
+        #[expect(
+            unsafe_code,
+            reason = "`std` has no way to open a terminal. Both descriptors are fresh and owned by \
+                      nothing else"
+        )]
+        // SAFETY: the two out-parameters are live integers of this frame, and the three others may
+        // be null. Each descriptor is adopted once, after the call returned it.
+        unsafe {
+            let opened = libc::openpty(
+                &raw mut typing,
+                &raw mut program,
+                std::ptr::null_mut(),
+                std::ptr::null_mut(),
+                std::ptr::null_mut(),
+            );
+            assert_eq!(opened, 0, "{}", std::io::Error::last_os_error());
+            (
+                OwnedFd::from_raw_fd(program).into(),
+                OwnedFd::from_raw_fd(typing).into(),
+            )
+        }
+    }
+
+    /// The four words of a terminal's attributes: input, output, control and local.
+    #[cfg(unix)]
+    fn attributes(terminal: &std::fs::File) -> [libc::tcflag_t; 4] {
+        use std::os::fd::AsRawFd;
+
+        #[expect(
+            unsafe_code,
+            reason = "`std` has no way to read a terminal's attributes"
+        )]
+        // SAFETY: a zeroed `termios` is a valid one, and the call writes one through a pointer to
+        // this frame's own.
+        let read = unsafe {
+            let mut read: libc::termios = std::mem::zeroed();
+            assert_eq!(libc::tcgetattr(terminal.as_raw_fd(), &raw mut read), 0);
+            read
+        };
+        [read.c_iflag, read.c_oflag, read.c_cflag, read.c_lflag]
+    }
+
+    /// A hidden prompt changes the echo and nothing else, and puts it back.
+    #[cfg(unix)]
+    #[cfg_attr(miri, ignore = "opens a terminal, which Miri does not emulate")]
+    #[test]
+    fn a_hidden_prompt_turns_the_echo_off_and_on_again() {
+        let (terminal, _typing) = own_terminal();
+        let before = attributes(&terminal);
+        assert_ne!(before[3] & libc::ECHO, 0, "a new terminal echoes");
+
+        let saved = hide_echo(&terminal).expect("a terminal has an echo");
+        let mut hidden = before;
+        hidden[3] &= !libc::ECHO;
+        assert_eq!(attributes(&terminal), hidden);
+
+        show_echo(&terminal, saved);
+        assert_eq!(attributes(&terminal), before);
+    }
+
+    /// A file that is no terminal has no echo to turn off. On Windows, a test run that has a
+    /// console also turns the echo of that console off and on again.
+    #[cfg(any(unix, windows))]
+    #[cfg_attr(miri, ignore = "asks for a terminal, which Miri does not emulate")]
+    #[test]
+    fn a_file_that_is_no_terminal_has_no_echo_to_hide() {
+        let dir = nvs_repo::scratch("terminal-echo");
+        let file = std::fs::File::create(dir.join("plain.txt")).expect("the scratch folder");
+        assert!(hide_echo(&file).is_none());
+
+        #[cfg(windows)]
+        if let Ok(console) = std::fs::OpenOptions::new()
+            .read(true)
+            .write(true)
+            .open("CONIN$")
+            && let Some(before) = hide_echo(&console)
+        {
+            let hidden = hide_echo(&console).expect("the console is still there");
+            show_echo(&console, before);
+            let after = hide_echo(&console).expect("the console is still there");
+            show_echo(&console, before);
+            assert_eq!(
+                hidden,
+                before & !windows_sys::Win32::System::Console::ENABLE_ECHO_INPUT
+            );
+            assert_eq!(after, before);
+        }
+    }
 }

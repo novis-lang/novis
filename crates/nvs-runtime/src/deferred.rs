@@ -909,4 +909,46 @@ mod tests {
         assert_eq!(kept[0]["output"].as_str(), Some("printed before the throw"));
         assert_eq!(kept[0]["output_bytes"].as_u64(), Some(24));
     }
+
+    thread_local! {
+        /// The string [`returns_a_counted_string`] returns a reference to.
+        static RETURNED: std::cell::RefCell<Option<crate::NvsStr>> =
+            const { std::cell::RefCell::new(None) };
+    }
+
+    /// Work whose result is a counted string that the test has a reference to as well.
+    #[expect(
+        unsafe_code,
+        reason = "`call_callable` passes the receiver live and retained for this \
+                  callee to release, and the address of a live `Value` for the result"
+    )]
+    unsafe extern "C" fn returns_a_counted_string(
+        _ctx: *mut Ctx,
+        args: *const Value,
+        out: *mut Value,
+    ) -> i32 {
+        // SAFETY: `call_callable` passed one live value and retained it.
+        unsafe { (*args).release() };
+        let answer = RETURNED
+            .with_borrow(Clone::clone)
+            .expect("the case made the string");
+        // SAFETY: the caller passed the address of a live `Value`.
+        unsafe { *out = Value::bytes(answer) };
+        crate::abi::OK
+    }
+
+    /// Nobody reads what after-response work returns, so the drain gives the reference back. No
+    /// host is installed on this thread, so [`run_one`] calls the work itself.
+    #[test]
+    fn the_result_of_work_with_no_host_is_released_once() {
+        let returned = crate::NvsStr::new(b"what the work returned");
+        RETURNED.with_borrow_mut(|slot| *slot = Some(returned.clone()));
+        let mut ctx = Ctx::new(OutputSink::Sink);
+        ctx.defer(work_of(returns_a_counted_string), 0)
+            .expect("a request's own context is not sealed");
+        run_deferred(&mut ctx);
+        drop(ctx);
+        RETURNED.with_borrow_mut(|slot| *slot = None);
+        assert_eq!(returned.refcount(), 1, "only this frame has the string");
+    }
 }

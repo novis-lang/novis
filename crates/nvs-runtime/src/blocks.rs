@@ -1,5 +1,6 @@
 //! A table of every live block, for finding the owner of a live-heap step at rest. Only a build
-//! with the `blocks` feature has it, and no default build does.
+//! with the `blocks` feature records blocks, and no default build does. A test build has the module
+//! without the feature, for its own tests, and nothing records there.
 //!
 //! [`budget::process_live_bytes`](crate::budget::process_live_bytes) says *that* the live heap
 //! moved between two rests. The balance of one thread cannot say *where* when the blocks cross
@@ -60,7 +61,9 @@ use std::sync::{Arc, PoisonError};
 /// The table's slots, a power of two. A table more than three quarters full records no more
 /// blocks and counts each one it missed. A compile of the 16-copy tree holds more than six
 /// million blocks at its peak, so the table has room for 25 million.
-const SLOTS: usize = 1 << 25;
+///
+/// A test build has 1,024, so that one test can fill the table.
+const SLOTS: usize = if cfg!(test) { 1 << 10 } else { 1 << 25 };
 
 /// The most sizes `NVS_BLOCKS_TRACE` may name.
 pub const TRACED: usize = 8;
@@ -673,7 +676,7 @@ pub fn diff(before: &Path, after: &Path) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::own_frames;
+    use super::*;
 
     /// A trace the way macOS resolves it: each frame by its name alone, with no module path.
     #[test]
@@ -709,5 +712,120 @@ mod tests {
     #[test]
     fn a_trace_without_the_allocator_keeps_every_frame() {
         assert_eq!(own_frames("   0: main\n"), ["main"]);
+    }
+
+    /// An address for the table, which never reads what is there.
+    fn made_up(address: usize) -> *mut u8 {
+        std::ptr::without_provenance_mut(address)
+    }
+
+    /// `count` made-up addresses whose probe starts at the slot `at`.
+    fn starting_at(at: usize, count: usize) -> Vec<usize> {
+        (1_usize..)
+            .map(|step| step << 4)
+            .filter(|&address| home(address) == at)
+            .take(count)
+            .collect()
+    }
+
+    /// What a dump says now: the addresses in ascending order, the text, and the parsed form.
+    fn dumped(path: &Path) -> (Vec<usize>, String, Read) {
+        let count = dump(path).expect("the scratch folder takes the dump");
+        let parsed = read(path);
+        let mut addresses: Vec<usize> = parsed
+            .blocks
+            .keys()
+            .filter_map(|key| usize::from_str_radix(key.split(' ').next()?, 16).ok())
+            .collect();
+        addresses.sort_unstable();
+        assert_eq!(addresses.len(), count, "the dump has a line per block");
+        let text = std::fs::read_to_string(path).expect("the dump was just written");
+        (addresses, text, parsed)
+    }
+
+    /// The table has each live block once and no freed one: after a free in the middle of a run of
+    /// probes, across the table's end, past its limit, and for a thread that ended.
+    ///
+    /// One case, because the table is the process's. Nothing else records in a test build.
+    #[test]
+    fn the_table_has_every_live_block_and_no_freed_one() {
+        let dir = nvs_repo::scratch("blocks-table");
+        let path = dir.join("dump.txt");
+        assert!(dumped(&path).0.is_empty(), "nothing recorded yet");
+
+        // Two homes that share one run, which starts in the table's last slot but one and so goes
+        // on at its first slot.
+        let first = starting_at(SLOTS - 2, 3);
+        let second = starting_at(SLOTS - 1, 2);
+        let mut run = vec![second[0], first[1], second[1], first[2], first[0]];
+        for address in [first[0], second[0], first[1], second[1], first[2]] {
+            allocated(made_up(address), 64);
+        }
+        while !run.is_empty() {
+            freed(made_up(run.remove(0)));
+            let mut left = run.clone();
+            left.sort_unstable();
+            assert_eq!(dumped(&path).0, left);
+        }
+
+        // A traced block has its backtrace, and an untraced one has none.
+        TRACE_SIZES[0].store(48, Ordering::Relaxed);
+        allocated(made_up(0x10), 48);
+        allocated(made_up(0x20), 64);
+        let (_, _, parsed) = dumped(&path);
+        let mut traced: Vec<(i64, bool)> = parsed
+            .blocks
+            .values()
+            .map(|(size, _, trace)| (*size, trace.is_some()))
+            .collect();
+        traced.sort_unstable();
+        assert_eq!(traced, [(48, true), (64, false)]);
+        freed(made_up(0x10));
+        freed(made_up(0x20));
+        TRACE_SIZES[0].store(0, Ordering::Relaxed);
+        assert!(
+            TRACES
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .as_ref()
+                .is_some_and(HashMap::is_empty),
+            "a freed block keeps no backtrace"
+        );
+
+        // The table stops at three quarters, counts what it did not record, and still frees.
+        let limit = SLOTS / 4 * 3;
+        let many: Vec<usize> = (1..=limit + 5).map(|step| step << 4).collect();
+        for &address in &many {
+            allocated(made_up(address), 32);
+        }
+        let (addresses, text, _) = dumped(&path);
+        assert_eq!(addresses, many[..limit]);
+        assert!(text.contains("\nmissed 5\n"), "the missed blocks count");
+        for &address in &many {
+            freed(made_up(address));
+        }
+        assert!(dumped(&path).0.is_empty(), "every block was freed");
+
+        // A thread has a line while it runs and none once it ended, and its block stays.
+        let inside = dir.join("inside.txt");
+        let number = std::thread::spawn(move || {
+            allocated(made_up(0x30), 16);
+            let number = this_thread();
+            let (_, _, parsed) = dumped(&inside);
+            assert!(
+                parsed.threads.contains_key(&number),
+                "a live thread has a line"
+            );
+            number
+        })
+        .join()
+        .expect("the thread records and dumps");
+        let (addresses, _, parsed) = dumped(&path);
+        assert_eq!(addresses, [0x30], "the block outlives its thread");
+        assert!(
+            !parsed.threads.contains_key(&number),
+            "an ended thread has no line"
+        );
+        freed(made_up(0x30));
     }
 }

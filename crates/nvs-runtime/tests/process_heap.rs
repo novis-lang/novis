@@ -77,6 +77,31 @@ fn a_thread_that_ends_between_two_others_leaves_them_in_the_sum() {
     );
 }
 
+/// A block that grows and shrinks: the sum has its new size and not its old one, and the bytes are
+/// the ones written before.
+fn a_resized_block_counts_at_its_new_size() {
+    let before = process_live_bytes();
+    let check = |bytes: &[u8], size: usize| {
+        assert_eq!(
+            process_live_bytes().wrapping_sub(before),
+            isize::try_from(size).expect("fits"),
+            "the block counts at its new size alone"
+        );
+        assert!(bytes.iter().copied().eq(0..100), "a resize keeps the bytes");
+    };
+    let mut bytes: Vec<u8> = Vec::with_capacity(100);
+    bytes.extend(0..100);
+    check(&bytes, 100);
+    for size in [1_000, PAYLOAD, 10 * PAYLOAD] {
+        bytes.reserve_exact(size - bytes.len());
+        check(&bytes, size);
+    }
+    bytes.shrink_to_fit();
+    check(&bytes, 100);
+    drop(bytes);
+    assert_eq!(process_live_bytes(), before, "the freed block is gone");
+}
+
 fn the_sum_counts_an_ended_threads_bytes_until_another_thread_frees_them() {
     // The first spawn fills what a process makes once for its threads.
     drop(built_on_an_ended_thread());
@@ -98,6 +123,7 @@ fn the_sum_counts_an_ended_threads_bytes_until_another_thread_frees_them() {
     );
 
     a_thread_that_ends_between_two_others_leaves_them_in_the_sum();
+    a_resized_block_counts_at_its_new_size();
 }
 
 /// What a runner asked for: the libtest arguments `cargo test` and `cargo nextest` pass.

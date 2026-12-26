@@ -515,4 +515,37 @@ mod tests {
             "a request inside a request was answered instead of refused"
         );
     }
+
+    /// The status the unit under test answers with now, or `None` where there is none.
+    fn installed_status() -> Option<u16> {
+        let mut ctx = Ctx::new(crate::OutputSink::Sink);
+        let inbound = Box::new(Inbound::new("GET", "/", ""));
+        let Answered::Ran { completion, .. } = answer(&mut ctx, inbound, |_, _| None).ok()? else {
+            panic!("the unit's door answered instead of its program");
+        };
+        completion.status
+    }
+
+    /// Each unit here is freed before the thread ends. A scope inside another one
+    /// puts the outer unit back, and so does one that a panic ends, so no call reaches a unit that
+    /// is gone.
+    #[test]
+    fn a_scope_puts_back_what_was_installed_before_also_after_a_panic() {
+        let outer = Box::new(Fixed(201));
+        scoped(&*outer, || {
+            let inner = Box::new(Fixed(202));
+            scoped(&*inner, || assert_eq!(installed_status(), Some(202)));
+            drop(inner);
+            assert_eq!(installed_status(), Some(201), "the outer unit is back");
+
+            let ended = std::panic::catch_unwind(|| {
+                let inner = Box::new(Fixed(203));
+                scoped(&*inner, || panic!("the scope ends here"));
+            });
+            assert!(ended.is_err());
+            assert_eq!(installed_status(), Some(201), "also after a panic");
+        });
+        drop(outer);
+        assert_eq!(installed_status(), None, "no unit is left installed");
+    }
 }

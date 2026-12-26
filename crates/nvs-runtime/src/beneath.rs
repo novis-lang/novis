@@ -734,7 +734,7 @@ mod sys {
 
     /// A hard link at `to`, then the name `from` removed. `linkat` fails with `EEXIST` on any name
     /// already there, a link included, so nothing is replaced. It follows no link at `from`.
-    fn link_then_unlink(
+    pub(super) fn link_then_unlink(
         from_dir: &Dir,
         from: &CString,
         to_dir: &Dir,
@@ -974,7 +974,7 @@ mod sys {
         }
     }
 
-    fn c_name(name: &OsStr) -> io::Result<CString> {
+    pub(super) fn c_name(name: &OsStr) -> io::Result<CString> {
         CString::new(name.as_bytes()).map_err(|_| io::Error::from(io::ErrorKind::InvalidInput))
     }
 
@@ -2014,5 +2014,85 @@ mod tests {
                 assert_eq!(std::fs::read(outside.join("y.txt")).expect("read"), b"keep");
             }
         }
+    }
+
+    /// Every way into this module closes what it opened, also where it fails.
+    #[cfg_attr(
+        miri,
+        ignore = "opens a file with `openat`, which Miri does not emulate"
+    )]
+    #[test]
+    fn no_call_leaves_a_handle_open() {
+        let (_dir, root) = scratch("handles");
+        let (folder, file, other) = (root.join("d"), root.join("f.txt"), root.join("g.txt"));
+        let missing = root.join("none").join("x.txt");
+        crate::open_handles::assert_none_left_open(|| {
+            create_dirs(&folder.join("e")).expect("folders");
+            create_dir(&folder.join("h")).expect("a folder");
+            drop(create_file(&file, false).expect("a new file"));
+            assert!(create_file(&file, false).is_err(), "a name already there");
+            let read = open_file(&file, Mode::Read).expect("a read");
+            let write = open_file(&file, Mode::Write).expect("a write");
+            assert!(same_file(&read, &write).expect("identity"));
+            drop((read, write));
+            assert_eq!(metadata(&file).expect("stat").len(), 0);
+            assert!(entry_metadata(&folder).expect("stat").is_dir());
+            assert_eq!(list(&root).expect("a listing").len(), 2);
+            rename(&file, &other).expect("a rename");
+            rename_new(&other, &file).expect("a rename to a free name");
+            for failed in [
+                open_file(&missing, Mode::Read).map(drop),
+                create_dir(&missing),
+                metadata(&missing).map(drop),
+                list(&missing).map(drop),
+                rename(&file, &missing),
+                rename_new(&file, &missing),
+                rename_new(&file, &folder),
+                remove_file(&missing),
+                remove_file(&folder),
+                remove_dir(&folder),
+            ] {
+                assert!(failed.is_err());
+            }
+            remove_file(&file).expect("removed");
+            for name in ["e", "h"] {
+                remove_dir(&folder.join(name)).expect("removed");
+            }
+            remove_dir(&folder).expect("removed");
+        });
+    }
+
+    /// The way of a file system with no rename that refuses an existing name: the file has its new
+    /// name alone, and a name already there stays as it is.
+    #[cfg(unix)]
+    #[cfg_attr(
+        miri,
+        ignore = "opens a file with `openat`, which Miri does not emulate"
+    )]
+    #[test]
+    fn a_rename_by_a_second_name_never_replaces() {
+        let (_dir, root) = scratch("link-rename");
+        std::fs::create_dir(root.join("a")).expect("folder");
+        std::fs::write(root.join("x.part"), b"new").expect("source");
+        std::fs::write(root.join("a").join("y.txt"), b"old").expect("destination");
+        let from = walk(&root, false).expect("the source's folder");
+        let to = walk(&root.join("a"), false).expect("the destination's folder");
+        let name = |text: &str| sys::c_name(text.as_ref()).expect("no NUL byte");
+
+        let err = sys::link_then_unlink(&from, &name("x.part"), &to, &name("y.txt"))
+            .expect_err("a name already there");
+        assert_eq!(err.kind(), io::ErrorKind::AlreadyExists, "{err}");
+        assert_eq!(std::fs::read(root.join("x.part")).expect("source"), b"new");
+        assert_eq!(
+            std::fs::read(root.join("a").join("y.txt")).expect("destination"),
+            b"old"
+        );
+
+        sys::link_then_unlink(&from, &name("x.part"), &to, &name("z.txt")).expect("a free name");
+        assert!(!root.join("x.part").exists());
+        assert_eq!(
+            std::fs::read(root.join("a").join("z.txt")).expect("renamed"),
+            b"new"
+        );
     }
 }

@@ -202,7 +202,7 @@ use mimalloc as _;
 pub mod arith;
 pub mod array;
 mod beneath;
-#[cfg(feature = "blocks")]
+#[cfg(any(test, feature = "blocks"))]
 pub mod blocks;
 pub mod budget;
 pub mod callable;
@@ -238,6 +238,8 @@ pub mod logfile;
 pub mod long_idle;
 pub mod metrics;
 pub mod object;
+#[cfg(test)]
+pub(crate) mod open_handles;
 pub mod os;
 mod owned;
 pub mod peer;

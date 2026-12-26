@@ -975,6 +975,23 @@ mod tests {
         assert!(status.success(), "the child exited on its own: {status:?}");
     }
 
+    /// A child that is watched and then exits leaves no descriptor open, neither in `nvs`, which
+    /// sends one, nor in the watcher, which receives one and closes it at the exit. This process is
+    /// both here.
+    #[cfg_attr(miri, ignore = "starts a process, which Miri cannot do")]
+    #[test]
+    fn a_watched_child_leaves_no_descriptor_open() {
+        let (ours, mut watch) = watched();
+        crate::open_handles::assert_none_left_open(|| {
+            let mut child = until_closed();
+            register(&ours, &child);
+            turn_until(&mut watch, |watch| watch.tracked() == 1);
+            drop(child.stdin.take());
+            turn_until(&mut watch, |watch| watch.tracked() == 0);
+            child.wait().expect("the child is reaped");
+        });
+    }
+
     /// When the socket from `nvs` closes, the watch ends, and a child it still
     /// tracks is killed.
     #[cfg_attr(miri, ignore = "starts a process, which Miri cannot do")]

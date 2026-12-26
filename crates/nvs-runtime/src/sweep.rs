@@ -723,4 +723,19 @@ mod tests {
             "the entry behind the refusal is still swept"
         );
     }
+
+    /// The question about a process closes the handle it opened, for a process that runs and for
+    /// an id that names none.
+    #[cfg_attr(
+        miri,
+        ignore = "asks whether a process is alive with `kill`, which Miri does not emulate"
+    )]
+    #[test]
+    fn asking_for_a_process_leaves_no_handle_open() {
+        crate::open_handles::assert_none_left_open(|| {
+            assert!(pid_is_alive(std::process::id()), "this process runs");
+            // No system gives out an id this large, and it still fits a `pid_t`.
+            assert!(!pid_is_alive(0x7FFF_FFF0), "no such process");
+        });
+    }
 }
