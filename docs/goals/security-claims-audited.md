@@ -306,45 +306,66 @@ The session keeps the judgment, the tests and the register.
 
 Stages 1 and 2 are done. Stage 3 is open, and no confirmed hole is open.
 
-The last session fixed the token of the debug viewer in a browser's arguments (`crates/nvs-cli/src/debug/sign_in.rs`,
-`open.rs`). `the_arguments_of_the_browser_have_no_token` failed on the old code and is green on the new code, in WSL. On macOS the
-link goes to `osascript` on its standard input. That never ran on macOS. A real browser was started on no platform with the
-new code, and the forward of a Windows browser into WSL was not run. The rows of the viewer and of the reload endpoint
-are `guarded`: the endpoint was read in the code on every platform, and no path past its account check was found. The older tests of
-the viewer and of `nvs debug list` did not run since the change.
+The last session fixed two holes. Each has a test that failed on the old code and is green on the new code, on Windows alone:
 
-Of the test of a compile that a reload overtakes, the second case, another extension pin, never ran on the old code. That a new
-process ran a unit stored on disk under the wrong key was read in the code and not run.
+- An answer the server gives without a program had its access line in the log of the connection's last application
+  (`counted`, `crates/nvs-server/src/serve.rs`). The test is in `crates/nvs-cli/tests/per_mount_config.rs`.
+- An LDAP connection whose send failed went back to the pool (`request` and `fetch`, `crates/nvs-ldap/src/conn.rs`). The
+  tests show that it is not settled. That a directory server reads the next request as the rest was read in the code
+  and not run. No search for the same order in the other clients was made, except by the names `settled` and `broken`.
 
-The shared metric names are decided and written, in the rule and on the three pages. No code changed for it.
+`bun nv shared-state` now reads who fills a set-once value. 39 values that nobody's data can reach owe no row, and the others
+have `set_by`. The table `shared-state` has 60 rows, of which 18 are `guarded`.
 
-An `Explore` search of an earlier session over the process-wide values that a reload replaces did not open every static of
-`nvs-lsp`, `nvs-server` and `nvs-codegen`.
+Four readers read the other rows of the CLI, the runtime, the library and the server, and found no further way in. Their
+findings are under `### Next`. They read the code and ran nothing. The session has not checked the guards they name.
 
-Not run: `the_schema_is_read_once_per_pool` (`crates/nvs-stdlib/tests/ldap.rs`), which needs Samba.
+The row of the artifact key names four tests and stays `unexamined`, because the rest of the key was not compared with
+everything a unit depends on. An `Explore` search of an earlier session over the values that a reload replaces did not open
+every static of `nvs-lsp`, `nvs-server` and `nvs-codegen`.
 
-The table `shared-state` has 99 rows, of which 12 are `guarded`. The row of the artifact key names four tests and stays
-`unexamined`, because the rest of the key was not compared with everything a unit depends on.
-
-Not run from the sessions before: the queue's collation test on MariaDB, and the changed debug snapshot (`read`,
-`crates/nvs-cli/src/worker/snapshot.rs`). The two link tests never ran on Linux or macOS.
-
-Green: the build and clippy. The three red jobs of the nightly run 51765271013 are of 7d05d59a4c, which is still the tip of
-`origin/main`. The two Linux jobs failed in the test that dc97f8bab8 fixes, and db6e557a43 splits the Miri shards. Both are on
-the local `main` and not pushed, so the sweep names these jobs until a push.
+Green: the build, clippy and the tests the session wrote. The three red jobs of the nightly run 51765271013 are of 7d05d59a4c,
+the tip of `origin/main`. dc97f8bab8 fixes the test of the two Linux jobs, and db6e557a43 splits the Miri shards. Both are on the
+local `main` and not pushed, so the sweep names these jobs until a push.
 
 ### Next
 
-Stage 3, in this order.
+Stage 3, in this order. The readers' work is done, so no reader starts again for the first three items.
 
-
-- [ ] `data/security-claims.json:1`: the other 87 `shared-state` rows and the hand-written ones. The readers found no test that
-  goes red for channels, for schedules and for most values set once at the start. The shared cache tier and `graph.rs` were
-  not read. Two readers per part, as the split says: the CLI, config and host rows, the runtime rows, and the library and server
-  rows. A value set once from the program file or the command line may need a guard that a check derives, as for numbers.
+- [ ] `data/security-claims.json:1`: rows whose guard a reader named. Read each test's body, then write `guarded`:
+  - `script.rs CURRENT`: `installing_nests_and_restores_rather_than_replacing` (`crates/nvs-runtime/src/script.rs`). `PUBLISHED`:
+    `a_published_resolver_reaches_a_thread_started_after_it_and_is_withdrawn_with_its_guard`.
+  - `host.rs CURRENT`: `installing_nests_and_restores_rather_than_clobbering`. `inproc.rs CURRENT`:
+    `nothing_is_installed_until_a_scope_opens_one`. `drain.rs PROCESS`: `a_dropped_registration_is_not_woken`.
+  - The cache: `two_mounts_do_not_share_memory_tier_cache_entries` (`crates/nvs-cli/tests/per_mount_config.rs`), and in
+    `crates/nvs-stdlib/src/cache.rs` `a_cancelled_requests_reply_reaches_no_other_request` and
+    `a_request_reaches_the_store_of_its_own_configuration`.
+  - `graph.rs`: `decode_refuses_every_class_encode_refuses`, `a_field_value_that_does_not_fit_its_declared_type_is_refused`, and
+    `decode_checks_every_slot_of_a_core_class` (`crates/nvs-stdlib/src/instance.rs`).
+  - `mail/account.rs PROCESS`: `two_blocks_on_one_account_share_one_count`.
+- [ ] `crates/nvs-server/src/schedule.rs:1420` and the lines below: tests that do not exist yet, each the smallest one:
+  - `crates/nvs-server/src/schedule.rs:1420`: a script with `on = "reload"` that adds one to a static writes 1 in both of two runs.
+  - `crates/nvs-stdlib/src/channel.rs:247`: a channel put into the memory cache throws.
+  - `crates/nvs-stdlib/src/cache.rs:1866`: `getSecret` of another application finds nothing in one shared store.
+  - `crates/nvs-stdlib/src/mail/oauth.rs:196`: a second grant under the same block name gets its own token.
+  - `crates/nvs-stdlib/src/ldap/mod.rs:517`: two blocks with different users each bind on their own connection.
+  - `crates/nvs-stdlib/src/ext_record.rs:165`: `copy_graph_to` refuses a resource of an extension.
+  - `crates/nvs-runtime/src/graph.rs:1200`: a number outside an enum, in a property of a program's class, is refused.
+  - `crates/nvs-cli/src/extensions.rs:516`: two contexts that call one extension each have their own guest global.
+  - `crates/nvs-config/src/data.rs:571` (`READ`), `crates/nvs-cli/src/reload.rs:613` (`REFUSED_AT`) and
+    `crates/nvs-host/src/quiet.rs:132` (`WATCHERS`): each is empty after its reset.
+- [ ] `tools/nv/cmd/shared-state.ts:80`: about 20 rows have no data of a request at all, such as `steps.rs PARTS`, `blocks.rs THREADS`,
+  `gauge.rs GAUGE`, `registry.rs LIST`, `callable.rs TABLES`, `dispatch.rs RUN` and `cldr.rs CACHE`. Decide what guards such a row: a
+  type in `COUNTS` or `FROZEN`, or a test. `reload.rs PROCESS`, `service.rs PROCESS` and `dispatch.rs MACHINE` have a type
+  that `FROZEN` does not name, so they have no `set_by`.
+- [ ] `crates/nvs-types/src/below.rs:1` and `crates/nvs-config/src/cache.rs:1`: what a stored compile record and an artifact depend
+  on, against their keys. Two readers.
 
 These may be red in the full gate:
 
+- The other tests of `crates/nvs-server/src/serve.rs` and `trace.rs` that read an access line, or that count the writes to a shared
+  snapshot, because an answer of the server takes a reference where the context had another snapshot. The other tests of
+  `per_mount_config.rs` and of `nvs-ldap`. The website stamps of the features that the two new entries of `changes.json` name.
 - The other tests of `crates/nvs-cli/tests/debug_viewer.rs`, `debug_service.rs` and `remote_debug_client.rs`, because `Site::answer`,
   `ask` and `Service` changed. The proofs and website stamps of `tools:cli/nvs-debug-open` and `tools:cli/the-debug-viewer`, and
   `docs/reference/tools/10-cli.md`, which was not written again.
@@ -467,6 +488,19 @@ These may be red in the full gate:
 
 ### Backlog
 
+- **For the full gate:** not run from the sessions before:
+  - `the_schema_is_read_once_per_pool` (`crates/nvs-stdlib/tests/ldap.rs`), which needs Samba, and the queue's collation test on
+    MariaDB.
+  - The changed debug snapshot (`read`, `crates/nvs-cli/src/worker/snapshot.rs`), and the two link tests on Linux or macOS.
+  - The fix of the debug viewer's token on macOS, a real browser on any platform, and the forward of a Windows browser into WSL.
+  - The older tests of the viewer and of `nvs debug list`.
+  - The second case of the test of a compile that a reload overtakes, on the old code.
+- A `Core\Cache\Store` given to an isolate with fewer grants may still work, because `on_configured`
+  (`crates/nvs-stdlib/src/cache.rs:2785`) asks for no `cache.shared` grant. For stage 4. Read in the code, not run.
+- `docs/rules/security/ldap-pool-is-bound-as-its-block.md` says that the pool's key has the URLs, the user and the password. The
+  code has the configuration snapshot there, which implies them. Reported by a reader, not checked.
+- A smaller `[cache.memory] max_size` of one application may evict entries of another one
+  (`crates/nvs-stdlib/src/cache.rs:1044`). Whether the value can differ per application was not checked.
 - A plain folder that a link replaces, while each file kept its text, is still a manifest hit. It matters where a file has a
   `require` that leaves the folder with `..`. The rule `packaging/a-warm-hit-skips-codegen-not-the-front-end` declines the check
   of every path. A written `link/../x` counts as no link on Linux where the link's parent is the same folder. Read, not run.
