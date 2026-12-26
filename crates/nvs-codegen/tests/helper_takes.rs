@@ -15,7 +15,8 @@
 //!
 //! **What it does not show.** A helper is called with every combination of the
 //! kinds of value below, and not with every value. A path that needs another
-//! value, such as an enum's case list, is not reached.
+//! value is not reached. Each helper returns at least once, but for the ones
+//! that never do.
 
 mod common;
 
@@ -23,14 +24,26 @@ use std::collections::{BTreeSet, HashMap};
 
 use common::*;
 use nvs_ir::ir::Helper;
-use nvs_runtime::{Decimal, NvsFn, NvsStr, OwnedValue, call_unchecked};
+use nvs_runtime::{Decimal, NvsFn, NvsStr, OwnedValue, Tag, call_unchecked};
 
 /// What a body that a helper may run prints.
 const RAN: &[u8] = b"<ran>";
 
 /// Makes the values that only a compiled program can make.
+///
+/// Both added properties of the error are written, so the index of
+/// [`Kind::Int`] names one with a value.
 const MAKE: &str = r#"<?nvs
+use Notes;
+
+extend RuntimeError as Notes {
+    public ?string $first;
+    public ?string $second;
+}
+
 class Post {
+    public const string toString = "a constant";
+
     public int $n = 1;
 
     public function toString(): string {
@@ -47,8 +60,22 @@ class Make {
         return ["toString" => [9223372036854775807 => Core\Str::repeat("w", 3)]];
     }
 
+    public static function numbers(): array<int> {
+        array<int> $numbers = [];
+        $numbers[] = 0;
+        $numbers[] = 1;
+        return $numbers;
+    }
+
     public static function object(): Post {
         return new Post();
+    }
+
+    public static function error(): RuntimeError {
+        RuntimeError $error = new RuntimeError("replaced");
+        $error->first = Core\Str::repeat("f", 3);
+        $error->second = Core\Str::repeat("s", 3);
+        return $error;
     }
 
     public static function type(): class<Post> {
@@ -73,8 +100,20 @@ enum Kind {
     Int,
     Uint,
     Float,
+    /// A `float` with no fraction, which is also an `int`.
+    Whole,
     Decimal,
-    /// `"toString"`: the first key of [`Kind::Map`], and a method's name.
+    /// `"12"`, which is also a number.
+    Digits,
+    /// The element description of an `array<int>` (`Helper::ToArrayOf`).
+    IntElements,
+    /// The element description of an `array<float>`.
+    FloatElements,
+    /// `[0, 1]`. Each key is one of its entries, so it is also a list of cases
+    /// that it is keyed by (`Helper::ToEnumKeyed`).
+    Numbers,
+    /// `"toString"`: the first key of [`Kind::Map`], and the name of a method
+    /// and of a constant.
     Str,
     /// `"row"`: the second key of [`Kind::Map`].
     Row,
@@ -86,6 +125,8 @@ enum Kind {
     Full,
     Callable,
     Object,
+    /// A `Throwable` with two added properties (`Helper::AddedSet`).
+    Error,
     Class,
 }
 
@@ -96,7 +137,9 @@ const EVERY: &[Kind] = &[
     Kind::Int,
     Kind::Uint,
     Kind::Float,
+    Kind::Whole,
     Kind::Decimal,
+    Kind::Digits,
     Kind::Str,
     Kind::Bytes,
     Kind::Map,
@@ -179,8 +222,6 @@ fn typed_lists(helper: Helper) -> Option<Vec<Vec<Kind>>> {
             vec![vec![Kind::Str], vec![Kind::Map], vec![Kind::Bytes]]
         }
         Helper::SingleValueMismatch => texts(EVERY),
-        // It reads the slots of a `Throwable` from any object it is given.
-        Helper::FinishReplaces => vec![vec![Kind::Null], vec![Kind::Map]],
         // The second text is no encoded class, so the first argument is no
         // string and nothing reads the second one as a class.
         Helper::PropertyPathMismatch | Helper::StringHolesMismatch => {
@@ -190,6 +231,35 @@ fn typed_lists(helper: Helper) -> Option<Vec<Vec<Kind>>> {
     })
 }
 
+/// The argument lists a helper is called with besides [`combinations`], where
+/// its `Ok` path needs two values that fit each other.
+fn more_lists(helper: Helper) -> Vec<Vec<Kind>> {
+    match helper {
+        Helper::ToArrayOf | Helper::ToArrayOfOrNull => vec![
+            vec![Kind::Numbers, Kind::IntElements],
+            // This one gives a new array.
+            vec![Kind::Numbers, Kind::FloatElements],
+            vec![Kind::Map, Kind::IntElements],
+        ],
+        Helper::ToEnumKeyed | Helper::ToEnumKeyedOrNull => vec![
+            vec![Kind::Numbers, Kind::Numbers],
+            vec![Kind::Map, Kind::Numbers],
+        ],
+        // The report of a replaced error.
+        Helper::FinishReplaces => vec![vec![Kind::Error]],
+        Helper::AddedHas => vec![vec![Kind::Error, Kind::Int]],
+        Helper::AddedGet => vec![
+            vec![Kind::Error, Kind::Int, Kind::Null],
+            vec![Kind::Error, Kind::Int, Kind::Str],
+        ],
+        Helper::AddedSet => FEW
+            .iter()
+            .map(|&value| vec![Kind::Error, Kind::Int, value])
+            .collect(),
+        _ => Vec::new(),
+    }
+}
+
 fn make(unit: &nvs_codegen::Unit, ctx: &mut Ctx, kind: Kind) -> OwnedValue {
     let method = match kind {
         Kind::Null => return OwnedValue::null(),
@@ -197,15 +267,21 @@ fn make(unit: &nvs_codegen::Unit, ctx: &mut Ctx, kind: Kind) -> OwnedValue {
         Kind::Int => return OwnedValue::int(1),
         Kind::Uint => return OwnedValue::uint(2),
         Kind::Float => return OwnedValue::float(1.5),
+        Kind::Whole => return OwnedValue::float(2.0),
+        Kind::Digits => return OwnedValue::text("12"),
+        Kind::IntElements => return OwnedValue::uint(Tag::Int as u64),
+        Kind::FloatElements => return OwnedValue::uint(Tag::Float as u64),
         Kind::Decimal => return OwnedValue::decimal(Decimal::from_i64(3)),
         Kind::Str => return OwnedValue::text("toString"),
         Kind::Row => return OwnedValue::text("row"),
         Kind::Key => return OwnedValue::text("k"),
         Kind::Bytes => return OwnedValue::bytes(NvsStr::new(b"some bytes")),
         Kind::Map => "map",
+        Kind::Numbers => "numbers",
         Kind::Full => "full",
         Kind::Callable => "callable",
         Kind::Object => "object",
+        Kind::Error => "error",
         Kind::Class => "type",
     };
     #[expect(unsafe_code, reason = "each method of `Make` has no parameter")]
@@ -280,6 +356,22 @@ fn measure(unit: &nvs_codegen::Unit, helper: Helper, function: NvsFn, kinds: &[K
         .iter()
         .map(|value| value.get().refcount() == Some(1))
         .collect();
+    for (kind, counted) in kinds.iter().zip(&counted) {
+        let has_a_count = matches!(
+            kind,
+            Kind::Bytes
+                | Kind::Map
+                | Kind::Full
+                | Kind::Numbers
+                | Kind::Callable
+                | Kind::Object
+                | Kind::Error
+        );
+        assert!(
+            *counted || !has_a_count,
+            "the count of {kind:?} is not measured"
+        );
+    }
     let passed: Vec<Value> = held.iter().map(|value| value.clone().into_raw()).collect();
     let _ = ctx.take_buffered_output();
 
@@ -347,7 +439,8 @@ fn every_helper_does_what_its_lists_say() {
     let mut never_ran = Vec::new();
     for &helper in Helper::ALL {
         let (function, arity) = entry(helper, &addresses);
-        let lists = typed_lists(helper).unwrap_or_else(|| combinations(arity));
+        let mut lists = typed_lists(helper).unwrap_or_else(|| combinations(arity));
+        lists.extend(more_lists(helper));
         let (mut taken, mut returned, mut ran) = (BTreeSet::new(), false, false);
         for kinds in &lists {
             assert_eq!(kinds.len(), arity, "the argument list of {helper:?}");
@@ -381,9 +474,7 @@ fn every_helper_does_what_its_lists_say() {
         [Helper::Exit, Helper::FinishReplaces],
         "no call ran a program's code"
     );
-    // The helpers whose `Ok` path no call here reaches. The first list never
-    // returns `Ok` by design. The second needs a value the kinds above do not
-    // have, so what those take on success is not measured.
+    // The helpers that never return `Ok`.
     let by_design = [
         Helper::TypeCheckFailed,
         Helper::CovariantRejected,
@@ -393,19 +484,5 @@ fn every_helper_does_what_its_lists_say() {
         Helper::StringHolesMismatch,
         Helper::CloneOperandNotAnObject,
     ];
-    let not_measured = [
-        Helper::ClassConstant,
-        Helper::FloatToInt,
-        Helper::FloatToUint,
-        Helper::StrToInt,
-        Helper::StrToUint,
-        Helper::StrToFloat,
-        Helper::ToArrayOf,
-        Helper::ToEnumKeyed,
-        Helper::AddedHas,
-        Helper::AddedGet,
-        Helper::AddedSet,
-    ];
-    never_returned.retain(|helper| !by_design.contains(helper));
-    assert_eq!(never_returned, not_measured, "no call returned");
+    assert_eq!(never_returned, by_design, "no call returned");
 }

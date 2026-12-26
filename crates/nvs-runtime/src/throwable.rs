@@ -1655,26 +1655,33 @@ crate::nvs_helper! {
     /// meet in a `finally`, and the finish wins
     /// (`rule:statements/no-return-leaves-a-finally`). `args[0]` is the object
     /// that goes no further. An error is reported ([`Ctx::report_replaced`]),
-    /// so it does not end without a trace. A second finish marker has nothing
-    /// to report. The caller keeps the reference, and `Ok` is `null`.
+    /// so it does not end without a trace. An object that is no `Throwable`,
+    /// such as a second finish marker, has nothing to report. The caller keeps
+    /// the reference, and `Ok` is `null`.
     ///
-    /// **What it spends** (`rule:programs/memory-priority`): one log record,
-    /// only where an error and a finish meet.
+    /// **What it spends** (`rule:programs/memory-priority`): one walk of the
+    /// class's conformance list and one log record, only where an error and a
+    /// finish meet.
     fn nvs_finish_replaces(ctx, args: [1]) {
         let Some(ptr) = args[0].obj_ptr().filter(|ptr| !ptr.is_null()) else {
             return Ok(Value::null());
         };
+        #[expect(
+            unsafe_code,
+            reason = "the caller owns a reference to this object, so it and its descriptor are live"
+        )]
+        let class = unsafe { &*NvsObj::class_of(ptr) };
+        if !class.conforms_to_name("Throwable") {
+            return Ok(Value::null());
+        }
         // Never dropped, because the caller owns the reference.
         #[expect(
             unsafe_code,
-            reason = "the caller owns a reference to this object, so it and its descriptor are \
-                      live. It was thrown, so its class is under `Throwable`, or it is the \
-                      finish marker, whose slots nothing below reads"
+            reason = "the object is live for the call, as above, and the test above found that \
+                      its class is under `Throwable`"
         )]
         let lost = std::mem::ManuallyDrop::new(unsafe { Thrown::from_raw(ptr) });
-        if !is_finish(&lost.class_name()) {
-            ctx.report_replaced(&lost);
-        }
+        ctx.report_replaced(&lost);
         Ok(Value::null())
     }
 }

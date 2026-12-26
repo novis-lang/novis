@@ -11985,7 +11985,10 @@
       "claim": "Memory unsafety",
       "at": "crates/nvs-ir/src/ir.rs",
       "path": "each `Helper` does what the compiler's list says of it",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-codegen/tests/helper_takes.rs::every_helper_does_what_its_lists_say"
+      ]
     },
     {
       "claim": "Memory unsafety",

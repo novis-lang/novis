@@ -4062,13 +4062,14 @@ pub enum Helper {
     /// a class is refused where it is written (`E0711`) rather than lowered
     /// to this.
     ///
-    /// **Nothing is copied.** `rule:types/arrays` makes `array<T>` invariant so that
-    /// the O(n) restamp is visible, and the restamp is this walk; the *buffer*
-    /// then stays shared, because an Novis array is copy-on-write and whichever
-    /// side writes first separates itself (`nvs_runtime::array`'s
-    /// `make_unique`). So the result is the same allocation under one more
-    /// reference, and the row costs one tag test per element and no bytes at
-    /// all.
+    /// **Nothing is copied where every element has `U`'s tag already.**
+    /// `rule:types/arrays` makes `array<T>` invariant so that the O(n) restamp
+    /// is visible, and the restamp is this walk. The *buffer* then stays
+    /// shared, because a Novis array is copy-on-write and whichever side writes
+    /// first separates itself (`nvs_runtime::array`'s `make_unique`). So the
+    /// result is the same allocation under one more reference, and the row
+    /// costs one tag test per element. An `int` or `uint` element that meets a
+    /// `float` in `U` makes the result a new array, with the converted element.
     ///
     /// Fallible for the reason every checked row is: an element no tag row
     /// names throws, and so does an operand that is not an array.
@@ -4076,10 +4077,10 @@ pub enum Helper {
     /// `$x as ?array<U>` —
     /// `rule:expressions/nullable-conversion`'s non-throwing form of [`Self::ToArrayOf`], over that helper's one
     /// implementation of the walk rather than a second copy of it. Answers
-    /// `null` exactly where the checked spelling throws, and cannot fault at
-    /// all — the walk runs no user code. Like [`Self::ToBytesOrNull`] it
-    /// still carries a landing block, because it still returns a status:
-    /// [`Inst::on_error`] is that rule's home.
+    /// `null` exactly where the checked spelling throws, and never throws
+    /// itself. The walk runs no user code. A copy that the memory limit refuses
+    /// ends the request, so it carries a landing block, as
+    /// [`Self::ToBytesOrNull`] does: [`Inst::on_error`] is that rule's home.
     ToArrayOfOrNull,
     /// `$x as array<E, T>`'s check that every key is a case of `E`
     /// (`rule:types/arrays`), after [`Self::ToArrayOf`]'s element walk.
@@ -4232,8 +4233,9 @@ pub enum Helper {
     /// One argument: the object a `Core\Script::finish()` replaces, or is
     /// thrown over, in a `finally`
     /// (`rule:statements/no-return-leaves-a-finally`). It reports an error to
-    /// the log and does nothing for a second finish. It defines no value and
-    /// never throws, and the operand is the caller's.
+    /// the log and does nothing for an object that is no `Throwable`, such as
+    /// a second finish. It defines no value and never throws, and the operand
+    /// is the caller's.
     FinishReplaces,
     /// Two arguments: a value, or a [`crate::ty::Ty::ClassDesc`], that is about
     /// to be tested as an iteration interface with `mixed` for each argument,
@@ -4482,14 +4484,16 @@ pub enum Helper {
     /// reason: the element's type is whatever the array turns out to hold.
     /// The base and the key are both **borrowed**, exactly as `ArrayGet`
     /// borrows them, and the error edge is [`Inst::on_error`] as for every
-    /// read that can fail on an absent key.
+    /// read that can fail on an absent key. The result is borrowed from the
+    /// base too: the call retains nothing, so a caller that keeps the element
+    /// past the base's release retains it first.
     ValueIndexGet,
     /// `$m[$k]` under a `??` — [`Self::ValueIndexGet`] with
     /// [`AbsentKey::Null`]'s answer, and one row wider: a base whose tag is
     /// not an array answers `null` too rather than throwing, which is what
     /// PHP's `??` does for `$m["k"]` over any `$m` at all. It never throws,
     /// which is the split [`AbsentKey`] draws for the statically typed pair.
-    /// The call still takes a landing block for a limit of the request, which
+    /// Its result is borrowed from the base in the same way. The call still takes a landing block for a limit of the request, which
     /// an [`InstKind::ArrayGet`] does not.
     ValueIndexOptionalGet,
     /// `$a[$k]` where the *key* carries no static type — a subscript, an
