@@ -35,6 +35,13 @@ server, `nvs run --request` and `Core\Test::request` open that path through the 
 type is still read from the written name. A trace and a profile are created through the walk too, on
 the path `capability::resolve_for` checked, and so is each part file of a profile.
 
+`Core\Db::open` gives SQLite the resolved path, and SQLite opens files by name and takes no handle. So
+its file system (`crates/nvs-db/src/sqlite/files.rs`) opens the database, its journal and its
+write-ahead log only where the path has no link in it at that moment, and compares the path and the open
+database once more after the open. Whoever replaces the folder twice during that one open, at the right
+two moments, is not stopped. That bound is SQLite's, and no other door has it. A `[db.<name>]` block's
+path is the operator's and may lead through links.
+
 A link that already exists when the door is called is unchanged in meaning: the resolution follows it,
 the grant is checked on its target, and the walk opens the target. Only a link that appears between the
 check and the open is refused.
@@ -59,6 +66,8 @@ reparse point is opened once more to read its tag.
 
 **Declined:**
 
+- **A file system of our own for SQLite, down to the locks,** which would open through the walk. It
+  would replace the most tested part of SQLite to close a window of a few system calls.
 - **The walk for `Core\Zip::extract` alone.** Its per-folder comparison against the destination left
   the moment between the last comparison and the create, and did nothing for `Core\IO`'s own writes.
 - **Keeping the window and stating it as a bound.** A folder swapped for a link would still send a

@@ -996,16 +996,17 @@ nvs_runtime::nvs_helper! {
     }
 }
 
-/// Asks the grants a program-supplied SQLite `path` needs, and gives whether it
-/// opens read-only: `true` where `fs.read` is granted and `fs.write` is not.
+/// Asks the grants a program-supplied SQLite `path` needs, and gives the resolved
+/// path they were checked on and whether it opens read-only: `true` where
+/// `fs.read` is granted and `fs.write` is not. A database with no file has no
+/// path to resolve.
 ///
 /// # Errors
 ///
 /// The thrown refusal of the first grant that is missing.
-fn sqlite_read_only(ctx: &nvs_runtime::Ctx, path: &str) -> Result<bool, Fault> {
-    let scope = nvs_config::capability::Scope::Path(std::path::Path::new(path));
+fn sqlite_file(ctx: &nvs_runtime::Ctx, path: &str) -> Result<(Option<String>, bool), Fault> {
     if path.is_empty() || path == ":memory:" {
-        return Ok(false);
+        return Ok((None, false));
     }
     if path.starts_with("file:") {
         // SQLite decodes a URI into a file of its own choosing, so the grant
@@ -1015,12 +1016,25 @@ fn sqlite_read_only(ctx: &nvs_runtime::Ctx, path: &str) -> Result<bool, Fault> {
              A program gives the path of the file, without `file:`."
         )));
     }
-    nvs_runtime::capability::require(ctx, nvs_config::Cap::FsRead, scope, OPEN)?;
-    Ok(!nvs_runtime::capability::granted(
+    let at = nvs_runtime::capability::resolve_for(
+        ctx,
+        nvs_config::Cap::FsRead,
+        std::path::Path::new(path),
+        OPEN,
+    )?;
+    let read_only = !nvs_runtime::capability::granted(
         ctx,
         nvs_config::Cap::FsWrite,
-        scope,
-    ))
+        nvs_config::capability::Scope::Path(&at),
+    );
+    // SQLite takes its path as text, and a folder a link leads to may have a name that is not.
+    let at = at.into_os_string().into_string().map_err(|_| {
+        Fault::thrown_as(
+            ThrownClass::Io,
+            format!("{OPEN}: `{path}` leads to a path that is not valid Unicode"),
+        )
+    })?;
+    Ok((Some(at), read_only))
 }
 
 /// `Core\Db::open` over the SQLite arm of `rule:core-api/shape-parameter`'s union: a
@@ -1034,6 +1048,10 @@ fn sqlite_read_only(ctx: &nvs_runtime::Ctx, path: &str) -> Result<bool, Fault> {
 /// read-only flag, so server work reads a database in its app folder and a write
 /// throws SQLite's read-only error. The two opens are two pool keys, so a
 /// read-only request never gets a pooled connection that can write.
+///
+/// **SQLite opens the path the grants were checked on**, and no file of the
+/// database through a link planted after that
+/// (`rule:security/writes-open-beneath-a-handle`).
 ///
 /// `:memory:` and the empty path are a database private to this connection,
 /// with no file, and ask nothing. A `file:` URI is refused: SQLite decodes its
@@ -1076,7 +1094,7 @@ pub(super) fn sqlite_settings(
         ))
     })?;
 
-    let read_only = sqlite_read_only(ctx, path)?;
+    let (file, read_only) = sqlite_file(ctx, path)?;
 
     // The connection's declared zone, and the pool key hashes it for
     // [`nvs_core_db_open`]'s reason: a pooled connection is in the zone the
@@ -1143,7 +1161,7 @@ pub(super) fn sqlite_settings(
         None => {
             let block = nvs_config::tree::Database {
                 driver: Some(driver.matrix_name().to_owned()),
-                path: Some(path.to_owned()),
+                path: Some(file.as_deref().unwrap_or(path).to_owned()),
                 statement_cache: statement_cache.and_then(|held| u32::try_from(held).ok()),
                 ..nvs_config::tree::Database::default()
             };
@@ -1152,6 +1170,7 @@ pub(super) fn sqlite_settings(
             })?;
             target.time_zone = zone;
             target.read_only = read_only;
+            target.no_links = file.is_some();
             target.deadline = off_core_by(ctx, deadline);
             let conn = nvs_db::sqlite::open(&target).map_err(|err| {
                 connect_failed(ctx, format!("{OPEN}: `{path}` did not open"), &err)
@@ -2112,28 +2131,25 @@ mod tests {
         let elsewhere = outside_dir.join("notes.sqlite");
         std::fs::write(&elsewhere, b"").expect("the case writes its database file");
 
+        let read_only = |ctx: &Ctx, path: &str| sqlite_file(ctx, path).map(|(_, only)| only);
+
         let server = serving_in(&app_dir);
         for private in ["", ":memory:"] {
             assert!(
-                matches!(sqlite_read_only(&server, private), Ok(false)),
+                matches!(read_only(&server, private), Ok(false)),
                 "`{private}` needs no grant"
             );
         }
         assert!(
-            matches!(
-                sqlite_read_only(&server, &inside.to_string_lossy()),
-                Ok(true)
-            ),
+            matches!(read_only(&server, &inside.to_string_lossy()), Ok(true)),
             "a file in the app folder is read and not written"
         );
-        let Err(Fault::Thrown(_, message)) =
-            sqlite_read_only(&server, &elsewhere.to_string_lossy())
+        let Err(Fault::Thrown(_, message)) = read_only(&server, &elsewhere.to_string_lossy())
         else {
             panic!("a file outside the app folder is refused");
         };
         assert!(message.contains("fs.read"), "{message}");
-        let Err(Fault::Thrown(_, message)) =
-            sqlite_read_only(&server, "file:notes.sqlite?mode=rwc")
+        let Err(Fault::Thrown(_, message)) = read_only(&server, "file:notes.sqlite?mode=rwc")
         else {
             panic!("a URI opened in server work");
         };
@@ -2143,10 +2159,7 @@ mod tests {
         cli.set_config(crate::tests::granting(""));
         cli.set_app_folder(std::sync::Arc::from(app_dir.as_path()));
         assert!(
-            matches!(
-                sqlite_read_only(&cli, &elsewhere.to_string_lossy()),
-                Ok(false)
-            ),
+            matches!(read_only(&cli, &elsewhere.to_string_lossy()), Ok(false)),
             "a CLI run reads and writes any file"
         );
         // Every grant is there, and a URI is still refused: SQLite would decode
@@ -2157,7 +2170,7 @@ mod tests {
             "file::memory:",
         ] {
             assert!(
-                matches!(sqlite_read_only(&cli, uri), Err(Fault::Thrown(..))),
+                matches!(read_only(&cli, uri), Err(Fault::Thrown(..))),
                 "`{uri}` opened under every grant"
             );
         }

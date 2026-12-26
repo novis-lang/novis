@@ -3,6 +3,15 @@
     {
       "kind": "fixed",
       "security": true,
+      "cvss": "CVSS:4.0/AV:L/AC:L/AT:P/PR:L/UI:N/VC:H/VI:H/VA:N/SC:N/SI:N/SA:N",
+      "features": [
+        "Core\\Db::open"
+      ],
+      "text": "`Core\\Db::open` now opens only the SQLite file that it checked. If a link replaces a part of the path after the check, the call throws an error. Before, the call could open a database in a folder that the program had no permission for."
+    },
+    {
+      "kind": "fixed",
+      "security": true,
       "cvss": "CVSS:4.0/AV:L/AC:L/AT:P/PR:L/UI:N/VC:H/VI:N/VA:N/SC:N/SI:N/SA:N",
       "features": [
         "Core\\Response::sendFile"

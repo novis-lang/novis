@@ -211,6 +211,11 @@ pub struct SqliteTarget<'a> {
     /// row for. The session store's `synchronous = NORMAL` is the one. A block
     /// sets none.
     pub setup: &'static [&'static str],
+    /// Whether `path` is the resolved path a grant was checked on. Then [`files`]
+    /// opens, looks for and deletes a file of the database only where its path
+    /// still has no link in it. `nvs-stdlib` sets this for a program-supplied
+    /// path. A block's path is the operator's, who may use links.
+    pub no_links: bool,
 }
 
 impl<'a> SqliteTarget<'a> {
@@ -282,6 +287,7 @@ impl<'a> SqliteTarget<'a> {
             wal: nvs_config::db::JournalMode::of(block) == Some(nvs_config::db::JournalMode::Wal),
             deadline: None,
             setup: &[],
+            no_links: false,
         })
     }
 }
@@ -785,7 +791,8 @@ fn lost_walk() -> io::Error {
 /// - **[`authorize`] is the connection's authorizer**, so no statement attaches
 ///   a file.
 /// - **The connection reaches the files of its own database alone** ([`files`]),
-///   so a journal beside the database names no other file.
+///   so a journal beside the database names no other file. With
+///   [`SqliteTarget::no_links`] it reaches them through no link either.
 /// - **`total_changes()` throws** ([`refuse_total_changes`]), because the reset
 ///   cannot set it back.
 ///
@@ -805,6 +812,7 @@ pub fn open(target: &SqliteTarget<'_>) -> io::Result<SqliteConn> {
     let wal = target.wal;
     let wal_until = target.deadline;
     let setup = target.setup;
+    let no_links = target.no_links;
 
     let opened = move || -> rusqlite::Result<Opened> {
         use rusqlite::OpenFlags;
@@ -815,7 +823,7 @@ pub fn open(target: &SqliteTarget<'_>) -> io::Result<SqliteConn> {
         } else {
             OpenFlags::default()
         };
-        let mut connection = Opened::open(&path, flags)?;
+        let mut connection = Opened::open(&path, flags, no_links)?;
         connection.set_prepared_statement_cache_capacity(capacity);
         if wal && !read_only {
             into_wal(&connection, wal_until)?;

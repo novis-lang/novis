@@ -176,6 +176,7 @@ fn opened(path: &Path) -> io::Result<Held> {
         wal: true,
         deadline: None,
         setup: SETUP,
+        no_links: false,
     })?;
     drop(conn.query("PRAGMA busy_timeout = 5000", Vec::new())?);
     if !laid_out(&conn)? {

@@ -14,9 +14,19 @@
 //! journal stays as it is, because a rollback without its super-journal could leave a real
 //! database half written.
 //!
+//! **A link can lead out of the folder a grant was checked on.** A program's path is resolved and its
+//! grant is checked on the result, and SQLite then opens that text by name. So a connection whose
+//! path was checked ([`Vfs::granted`]) opens that database alone, and each file is opened, looked for
+//! or deleted only where its path has no link in it at that moment ([`has_no_link`]). After the
+//! database is open, both the path and the open file are compared once more, because the folder may
+//! change during the open. SQLite takes no open handle, so somebody who swaps the folder twice within
+//! that one open, at the right two moments, is not stopped.
+//!
 //! **What it spends:** one allocation of about 300 bytes and two short locks of SQLite's list of
 //! file systems per open, and one or two compares of a path per file SQLite opens, looks for or
-//! deletes. A read or a write of an open file does not pass here.
+//! deletes. A path whose grant was checked costs two copies of it per open, and one resolution of its
+//! folder and one look at the name for each such file. In the `delete` journal mode that is a few per
+//! transaction that writes. A read or a write of an open file does not pass here.
 //!
 //! **Declined:**
 //! - **A look at the journal before the open.** A program can write the journal after it, and a
@@ -48,15 +58,21 @@ pub(crate) struct Opened {
 
 impl Opened {
     /// Opens `path` with `flags`. A `path` that names a file reaches that database's files alone.
+    /// `no_links` is [`super::SqliteTarget::no_links`].
     ///
     /// # Errors
     ///
     /// What SQLite returned for the open.
-    pub(super) fn open(path: &Path, flags: OpenFlags) -> rusqlite::Result<Self> {
+    pub(super) fn open(path: &Path, flags: OpenFlags, no_links: bool) -> rusqlite::Result<Self> {
         if in_memory(path) {
             return Connection::open_with_flags(path, flags).map(Self::without_files);
         }
-        let files = OwnFiles::register()?;
+        let granted = if no_links {
+            Some(CString::new(path.to_string_lossy().as_bytes())?)
+        } else {
+            None
+        };
+        let files = OwnFiles::register(granted)?;
         let connection = Connection::open_with_flags_and_vfs(path, flags, files.name.as_c_str())?;
         files.unlist();
         Ok(Self {
@@ -126,6 +142,9 @@ struct Vfs {
     system: *mut ffi::sqlite3_vfs,
     /// The path of the database, as SQLite resolved it. Set by the first open of a main database.
     database: OnceLock<CString>,
+    /// The resolved path a grant was checked on, which is the only database this may open. `None`
+    /// for a path no grant was checked on.
+    granted: Option<CString>,
 }
 
 /// One [`Vfs`], freed when this is dropped.
@@ -150,7 +169,8 @@ unsafe impl Send for OwnFiles {}
 
 impl OwnFiles {
     /// Makes a file system and puts it on SQLite's list, under a name no other one has.
-    fn register() -> rusqlite::Result<Self> {
+    /// `granted` is [`Vfs::granted`].
+    fn register(granted: Option<CString>) -> rusqlite::Result<Self> {
         static NEXT: AtomicU64 = AtomicU64::new(0);
 
         let name = CString::new(format!("nvs-{}", NEXT.fetch_add(1, Ordering::Relaxed)))?;
@@ -203,6 +223,7 @@ impl OwnFiles {
             base,
             system,
             database: OnceLock::new(),
+            granted,
         })));
         let files = Self { vfs, name };
         // SAFETY: the record is complete, and it stays in place until `Drop` takes it off the list.
@@ -291,6 +312,72 @@ unsafe fn refuse(name: *const c_char) -> c_int {
     ffi::SQLITE_AUTH
 }
 
+/// Whether `path` has no link in it now: its folder resolves to itself, and its last name is not a
+/// link, also not one that leads nowhere.
+fn has_no_link(path: &Path) -> bool {
+    path.parent().is_some_and(|folder| {
+        nvs_config::capability::resolved(folder, &nvs_config::resolve::Disk).as_deref()
+            == Some(folder)
+    }) && !path
+        .symlink_metadata()
+        .is_ok_and(|entry| entry.file_type().is_symlink())
+}
+
+/// Whether `vfs` may reach `name`, one of its own files: always for a path no grant was checked on,
+/// and otherwise while the path has no link in it. The refusal is filed as [`refuse`] files its own.
+///
+/// The index of a write-ahead log is opened by the platform's file system itself, so its name is
+/// looked at with the log's.
+///
+/// # Safety
+///
+/// [`is_own`]'s.
+#[expect(
+    unsafe_code,
+    reason = "both arguments are pointers SQLite passed to a call of the file system"
+)]
+unsafe fn reaches(vfs: *mut ffi::sqlite3_vfs, name: *const c_char) -> bool {
+    // SAFETY: the caller's. Only `granted` is borrowed, never the record SQLite may write to.
+    let (granted, name) = unsafe { (&(*vfs.cast::<Vfs>()).granted, CStr::from_ptr(name)) };
+    if granted.is_none() {
+        return true;
+    }
+    let name = name.to_string_lossy();
+    let index = name.strip_suffix("-wal").map(|base| format!("{base}-shm"));
+    let free =
+        has_no_link(Path::new(&*name)) && index.is_none_or(|index| has_no_link(Path::new(&index)));
+    if !free {
+        super::name_refusal(format!("`{name}`, whose path has a link in it now,"));
+    }
+    free
+}
+
+/// Whether the database `file` is not the file its path names any more. Only SQLite's Unix file
+/// system can tell. On Windows an open file keeps its folders in place, so the path is enough.
+///
+/// # Safety
+///
+/// `file` is a file the platform's `xOpen` opened.
+#[expect(unsafe_code, reason = "`file` is a pointer SQLite passed")]
+unsafe fn has_moved(file: *mut ffi::sqlite3_file) -> bool {
+    let mut moved: c_int = 0;
+    // SAFETY: the caller's. `SQLITE_FCNTL_HAS_MOVED` writes one `int`.
+    unsafe {
+        if let Some(control) = (*file)
+            .pMethods
+            .as_ref()
+            .and_then(|calls| calls.xFileControl)
+        {
+            control(
+                file,
+                ffi::SQLITE_FCNTL_HAS_MOVED,
+                ptr::from_mut(&mut moved).cast(),
+            );
+        }
+    }
+    moved != 0
+}
+
 /// `xOpen`: opens a file of the database, or a temporary file, which has no name.
 ///
 /// # Safety
@@ -309,8 +396,19 @@ unsafe extern "C" fn open(
     // a string. `system` and its `xOpen` are SQLite's own, called with SQLite's own arguments.
     unsafe {
         let own = vfs.cast::<Vfs>();
+        let main = !name.is_null() && flags & ffi::SQLITE_OPEN_MAIN_DB != 0;
         if !name.is_null() {
-            if flags & ffi::SQLITE_OPEN_MAIN_DB != 0 {
+            if main {
+                // SQLite resolved the path itself, so a link gives another name here.
+                let granted = &(*own).granted;
+                if granted
+                    .as_deref()
+                    .is_some_and(|granted| granted != CStr::from_ptr(name))
+                {
+                    (*file).pMethods = ptr::null();
+                    super::name_refusal(String::from("a database whose path has a link in it now"));
+                    return ffi::SQLITE_AUTH;
+                }
                 (*own)
                     .database
                     .get_or_init(|| CStr::from_ptr(name).to_owned());
@@ -320,12 +418,28 @@ unsafe extern "C" fn open(
                 (*file).pMethods = ptr::null();
                 return refuse(name);
             }
+            if !reaches(vfs, name) {
+                (*file).pMethods = ptr::null();
+                return ffi::SQLITE_AUTH;
+            }
         }
         let system = (*own).system;
-        match (*system).xOpen {
+        let opened = match (*system).xOpen {
             Some(open) => open(system, name, file, flags, out),
             None => ffi::SQLITE_CANTOPEN,
+        };
+        // The folder may have changed during the open. SQLite closes the file on this error, because
+        // its methods are set.
+        if opened == ffi::SQLITE_OK && main && (*own).granted.is_some() {
+            if has_moved(file) {
+                super::name_refusal(String::from("a database that was replaced during the open"));
+                return ffi::SQLITE_AUTH;
+            }
+            if !reaches(vfs, name) {
+                return ffi::SQLITE_AUTH;
+            }
         }
+        opened
     }
 }
 
@@ -341,6 +455,9 @@ unsafe extern "C" fn delete(vfs: *mut ffi::sqlite3_vfs, name: *const c_char, syn
     unsafe {
         if !is_own(vfs, name) {
             return refuse(name);
+        }
+        if !reaches(vfs, name) {
+            return ffi::SQLITE_AUTH;
         }
         let system = (*vfs.cast::<Vfs>()).system;
         match (*system).xDelete {
@@ -369,6 +486,10 @@ unsafe extern "C" fn access(
         if !is_own(vfs, name) {
             *out = 0;
             return refuse(name);
+        }
+        if !reaches(vfs, name) {
+            *out = 0;
+            return ffi::SQLITE_AUTH;
         }
         let system = (*vfs.cast::<Vfs>()).system;
         match (*system).xAccess {

@@ -7392,6 +7392,17 @@
     },
     {
       "claim": "Extension sandbox or capability escape",
+      "at": "crates/nvs-db/src/sqlite/files.rs",
+      "path": "a link planted after the check leads SQLite to a file outside the grant",
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-db/tests/sqlite_links.rs::a_folder_replaced_after_the_open_is_not_followed",
+        "test:crates/nvs-db/tests/sqlite_links.rs::a_folder_replaced_before_the_open_is_not_followed",
+        "test:crates/nvs-db/tests/sqlite_links.rs::a_link_at_a_journals_name_is_not_followed"
+      ]
+    },
+    {
+      "claim": "Extension sandbox or capability escape",
       "at": "crates/nvs-ext/src/call.rs",
       "path": "a guest ends at its limits of memory, time and calls",
       "state": "unexamined"
@@ -7508,7 +7519,11 @@
       "claim": "Extension sandbox or capability escape",
       "table": "capabilities",
       "path": "Core\\Db::open: fs.read",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-db/tests/sqlite_links.rs::a_folder_replaced_before_the_open_is_not_followed",
+        "test:crates/nvs-stdlib/src/db/open.rs::a_sqlite_file_asks_the_file_rule_and_opens_read_only_where_it_is_not_writable"
+      ]
     },
     {
       "claim": "Extension sandbox or capability escape",
