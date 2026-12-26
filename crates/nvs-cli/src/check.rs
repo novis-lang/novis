@@ -194,8 +194,12 @@ pub(crate) struct Listed {
 
 impl Listed {
     /// `path:line: text`, the line `--todos` prints.
+    ///
+    /// The file may be a package's, so a control character in its name or its comment is written
+    /// as its escape ([`crate::reload_cmd::shown`]) and never reaches the terminal.
     pub(crate) fn line(&self) -> String {
-        format!("{}:{}: {}", self.file, self.line, self.text)
+        use crate::reload_cmd::shown;
+        format!("{}:{}: {}", shown(&self.file), self.line, shown(&self.text))
     }
 }
 
@@ -495,5 +499,22 @@ fn scalar_text(node: &Node) -> Option<&str> {
     match node {
         Node::Scalar(Scalar::Str { text, .. }) => Some(text.as_str()),
         _ => None,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::Listed;
+
+    /// A file of a package names itself and its comment, so neither may write to the terminal.
+    #[test]
+    fn a_listed_todo_writes_no_control_character() {
+        let todo = Listed {
+            file: "a\nb.nvs".to_owned(),
+            line: 3,
+            text: "x\u{1b}[2J\u{202e}".to_owned(),
+            vendored: true,
+        };
+        assert_eq!(todo.line(), r"a\nb.nvs:3: x\u{1b}[2J\u{202e}");
     }
 }

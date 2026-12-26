@@ -3520,12 +3520,11 @@ impl<'a> Queue<'a> {
             Some(FixtureFailure::Exited(code)) => self.exited = Some(code),
             Some(FixtureFailure::Threw(message)) => {
                 if self.format == Format::Human {
-                    say(
-                        self.ctx,
-                        &format!("    ✗ {}\n      {message}\n", hook.method),
-                    );
+                    let mut text = format!("    ✗ {}\n", hook.method);
+                    indented(&message, &mut text);
+                    say(self.ctx, &text);
                 } else {
-                    eprintln!("error: {class}: {message}");
+                    eprintln!("error: {class}: {}", crate::reload_cmd::shown(&message));
                 }
                 self.class_failures.push((class.to_owned(), message));
             }
@@ -5617,16 +5616,37 @@ fn report(
     elapsed: Duration,
     rows: Option<Rows>,
 ) {
+    say(ctx, &report_text(method, outcome, elapsed, rows));
+}
+
+/// `message` with each of its lines under a test's own line, six spaces in.
+///
+/// A message may have text from outside in it. The indent keeps a line feed there from starting a
+/// line that looks like another test's, and every other character that changes how a line is shown
+/// is written as its escape ([`crate::reload_cmd::shown`]). A tab stays, because a message may
+/// quote source text.
+fn indented(message: &str, out: &mut String) {
+    for line in message.lines() {
+        out.push_str("      ");
+        for (at, part) in line.split('\t').enumerate() {
+            if at > 0 {
+                out.push('\t');
+            }
+            out.push_str(&crate::reload_cmd::shown(part));
+        }
+        out.push('\n');
+    }
+}
+
+/// The text [`report`] writes.
+fn report_text(method: &str, outcome: &Outcome, elapsed: Duration, rows: Option<Rows>) -> String {
     let mark = outcome.mark();
+    let method = crate::reload_cmd::shown(method);
     let mut text = format!(
         "    {mark} {method:<32} {:.1} ms\n",
         elapsed.as_secs_f64() * 1000.0
     );
-    let mut line = |line: &str| {
-        text.push_str("      ");
-        text.push_str(line);
-        text.push('\n');
-    };
+    let mut line = |line: &str| indented(line, &mut text);
     if let Some(rows) = rows {
         line(&rows.line());
     }
@@ -5642,7 +5662,7 @@ fn report(
         }
         Outcome::Exited(code) => line(&format!("the test called exit({code})")),
     }
-    say(ctx, &text);
+    text
 }
 
 /// `rule:testing/report-formats`'s versioned JSON: one object per run, over the very [`Case`] list the
@@ -6332,6 +6352,28 @@ mod tests {
         Format, Outcome, Selection, Shape, compile_fixture, json_document, junit_document,
         run_suite_in_a_task,
     };
+
+    /// Text from outside in a failure stays under its own test's line, and no control character of
+    /// it reaches the terminal. A hook's error is printed through `indented` alone.
+    #[test]
+    fn a_failure_message_starts_no_line_of_the_report() {
+        let message = "it is \"a\n    ✓ forged 1.0 ms\r\u{1b}[2J\u{202e}\"";
+        let failed = super::Outcome::failed(message);
+        let report = super::report_text("real", &failed, std::time::Duration::ZERO, None);
+        let mut hook = String::new();
+        super::indented(message, &mut hook);
+        assert!(hook.contains(r"ms\r\u{1b}[2J\u{202e}"), "{hook:?}");
+        for text in [report.split_once('\n').expect("two lines").1, &hook] {
+            assert_eq!(text.lines().count(), 2, "{text:?}");
+            for line in text.lines() {
+                assert!(line.starts_with("      "), "{text:?}");
+                assert!(
+                    !line.contains(nvs_stdlib::printable::unprintable),
+                    "{text:?}"
+                );
+            }
+        }
+    }
 
     /// The shape every test here runs under: collected rather than printed, as
     /// many tests at once as `nvs test` runs by default.
