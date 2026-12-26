@@ -324,6 +324,11 @@ finish. Code after `finish()` would then run in a `catch`, which its page rules 
 - [x] `crates/nvs-host/src/stack.rs:1`, `crates/nvs-host/src/scheduler.rs:1`, `nvs-config` and `nvs-cli`.
 - [ ] `crates/nvs-ir/src/ir.rs:3535`: what each `Helper` is listed to do is what it does: whether it runs a program's
   code, throws, waits or keeps an argument. A test compares the list with a run where that is possible.
+  - [x] The functions that classify a `Helper` are listed, in `### Next`.
+  - [ ] It is settled whether another task may write a lent slot at a safepoint's yield, and a hole gets its fix.
+  - [ ] It is settled whether the handler of `Core\Fatal::onLimit` may write a lent slot inside a helper.
+  - [ ] Each list is compared with the body of each helper, and a second reader doubts the result.
+  - [ ] A test compares a list with a run, and the reasons that are false are written again.
 
 ### 7. no request takes down the process or passes its limits
 
@@ -396,8 +401,20 @@ Stages 1 to 5 are done, and stage 6 has one item left. The register has 210 `une
 Stage 6, the `unsafe` code of the other crates. A hole needs its search for the same cause, its test, its fix, and an entry with a CVSS 4.0 vector.
 
 
-- [ ] `crates/nvs-ir/src/ir.rs:3581`: the last item of the stage, what each `Helper` is listed to do. No part of it was read yet.
-  First write its checkpoints: list the functions that classify a `Helper` (runs code, throws, waits, keeps an argument), then compare each list with the helper's body.
+- [ ] `crates/nvs-ir/src/ir.rs:3581`: the last item of the stage, what each `Helper` is listed to do. Its checkpoints are in the stage. Two suspects come first. Both were read and not run.
+  - **A yield at a safepoint.** `InstKind::effects` (`crates/nvs-ir/src/ir.rs:5386`) says that a `Safepoint` does nothing, and `may_park` (`crates/nvs-ir/src/effects.rs:509`) names `Core` calls alone.
+    `nvs_safepoint` yields at the end of a time slice (`crates/nvs-runtime/src/ctx/safepoint.rs:1551`). A sibling of `Core\Task::all` might then write a slot that is lent to a callee with a loop.
+    Not read: whether the scheduler runs a sibling at `yield_slice`, and how a handler of `Core\Signal` at a poll is covered. The rule puts both off only inside an abandoned `finally`.
+    First test: two callables of `Core\Task::all` on one object, one in `$o->rows = change($o->rows)` with a long loop in `change`, and one that replaces `$o->rows`.
+  - **The limit handler.** `run_member` (`crates/nvs-runtime/src/abi.rs:1006`) runs the handler of `Core\Fatal::onLimit` before the body of any helper, also one whose row in `may_run_user_code` is
+    `false`. The breach then always ends the call with `FATAL`. Not read: whether a landing block still uses a lent value after the handler replaced its slot.
+  - The lists: `Helper::may_run_user_code` (`ir.rs:5558`), `InstKind::consumes` (`ir.rs:5522`), `takes` (`debug_ends.rs:350`), `quiet` (`forms.rs:2139`), `releases_an_element` (`ownership.rs:895`),
+    `may_free_an_element` (`ownership.rs:2135`) and `use_of` (`ownership/lent.rs:182`).
+  - No list says which helper throws, and none is needed: `emit_status_check` (`crates/nvs-codegen/src/emit.rs:6024`) refuses to compile a helper call with no error edge. So the documentation
+    of `Identical`, `NumericEq`, `NumericLt`, `ValueTruthy`, `SecretEq`, `ValueIndexOptionalGet` and `ToIntOrNull`, which says "no error edge", is false.
+  - Read against `may_run_user_code`, and equal but for the handler: `nvs_exit`, `nvs_clone_not_an_object`, `nvs_clone_guard`, `nvs_refuse_secret_walk`, `nvs_widen_shape` and the three `nvs_added_*`.
+    `nvs_echo_str`, `nvs_echo_value` and `nvs_echo_markup` were read down to `Ctx::write_output` (`crates/nvs-runtime/src/ctx/output.rs:251`), which was not read. Whether it may wait is open.
+    No other body was compared.
 - [ ] `crates/nvs-types/src/expr/calls.rs:989`: one probe program with `$f($secret)` and `$f([$secret])` through a reference to `Core\Log::write`, `Core\Topic::publish`, `Core\Queue::push` and an extension's method.
 
 - The rows of the stage are those with `"table": "unsafe"` and the state `unexamined` in `data/security-claims.json`.
