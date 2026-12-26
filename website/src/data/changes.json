@@ -5,6 +5,18 @@
       "security": true,
       "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:H/VI:H/VA:H/SC:N/SI:N/SA:N",
       "features": [
+        "Core\\Reflect\\ClassInfo::get",
+        "Core\\Reflect\\ClassInfo::set",
+        "Core\\Reflect\\ClassInfo::call",
+        "Core\\Reflect\\ClassInfo::readableProperties"
+      ],
+      "text": "`Core\\Reflect\\ClassInfo` no longer reads or writes the captured variables of an anonymous function by name. Before, a function could write text into its own captured `int`, and the next call read a memory address as the number."
+    },
+    {
+      "kind": "fixed",
+      "security": true,
+      "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:H/VI:H/VA:H/SC:N/SI:N/SA:N",
+      "features": [
         "Core\\Request::queryParameters",
         "Core\\Uri::parseQuery"
       ],

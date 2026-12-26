@@ -587,10 +587,12 @@ pub(crate) fn lower_generator(
                 ),
             ];
             if !owed.is_empty() {
+                // Not `public`: `Core\Reflect\ClassInfo::call` takes any
+                // text as a name, and only the release path may run this.
                 methods.push((
                     GEN_UNWIND_METHOD.into(),
                     class,
-                    true,
+                    false,
                     false,
                     [].into(),
                     [].into(),

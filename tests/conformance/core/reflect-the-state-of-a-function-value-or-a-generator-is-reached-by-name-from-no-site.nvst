@@ -1,0 +1,86 @@
+--TEST--
+The captured variables and the inner state of a function value or a generator are reached through `Core\Reflect\ClassInfo` from no site, not even from the function's own body, and the entry that runs an abandoned `finally` is not called by name — `rule:security/reflection-enforces-visibility`
+--FILE--
+<?nvs
+// covers: Core\Reflect\ClassInfo::get
+// covers: Core\Reflect\ClassInfo::set
+// covers: Core\Reflect\ClassInfo::call
+// covers: Core\Reflect\ClassInfo::readableProperties
+class Holder {
+    public ?callable(string): int $act = null;
+}
+
+class Source {
+    public static function rows(): Iterator<int> {
+        try {
+            yield 1;
+            yield 2;
+        } finally {
+            echo "finally\n";
+        }
+    }
+}
+
+// Prints the act and the class of what was thrown.
+class Show {
+    public static function attempt(string $act, callable(): void $run): void {
+        try {
+            $run();
+            echo $act, " reached\n";
+        } catch (Throwable $e) {
+            echo $act, " refused: ", Core\Reflect::forObject($e)->name(), "\n";
+        }
+    }
+}
+
+// The function finds itself in the holder, so each act below is written inside
+// the class of the value it acts on. Text in the captured `int` would be read
+// as a number by the next call.
+var $holder = new Holder();
+int $n = 5;
+$holder->act = fn(string $name): int => {
+    var $self = $holder->act;
+    if ($self == null) {
+        return 0;
+    }
+    var $info = Core\Reflect::forObject($self);
+    echo $name, " readable: ", Core\Arr::count($info->readableProperties()), "\n";
+    try { mixed $read = $info->get($self, $name); echo "get reached\n"; } catch (RuntimeError $e) { echo "get refused\n"; }
+    try { $info->set($self, $name, "text"); echo "set reached\n"; } catch (RuntimeError $e) { echo "set refused\n"; }
+    return $n;
+};
+var $act = $holder->act;
+if ($act != null) {
+    echo $act("n"), "\n";
+    echo $act("fn#params"), "\n";
+    echo $act("n"), "\n";
+}
+
+// The generator still runs its `finally` once, when it is freed.
+?Iterator<int> $rows = Source::rows();
+if ($rows != null) {
+    echo $rows->advance() ? $rows->current() : 0, "\n";
+    var $info = Core\Reflect::forObject($rows);
+    Show::attempt("state", fn(): void => { $info->set($rows, "gen#state", 7); });
+    Show::attempt("unwind", fn(): void => { mixed $made = $info->call($rows, "gen#unwind", []); });
+}
+$rows = null;
+echo "freed\n";
+--EXPECT--
+n readable: 0
+get refused
+set refused
+5
+fn#params readable: 0
+get refused
+set refused
+5
+n readable: 0
+get refused
+set refused
+5
+1
+state refused: RuntimeError
+unwind refused: LogicError
+finally
+freed

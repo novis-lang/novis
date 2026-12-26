@@ -17,6 +17,14 @@ carries no declaring class; this errs toward refusing. Constructing
 through reflection calls the constructor under the same check, so a `private` constructor is reached
 from its own class's bodies and from nowhere else.
 
+No site reaches the state of a function value or of a generator by name, not even the function's own
+body. Its captured variables, parked locals, resume state and parameter tags are the compiler's, and
+compiled code reads each at a type no descriptor records. So a write by name has nothing to compare
+the value with, and a read could give a captured `secret` back as a plain `mixed`. The entry that
+runs an abandoned `finally` is not `public` either, so only the release path runs it. `invoke`,
+`advance` and `current` stay callable by name. **What it spends:** two tests of the class per
+access by name of a member that is not `public`.
+
 `construct` makes only a class the program declares and `new` could make. It refuses, with a
 `LogicError` the program can catch and never a `FATAL`, an `abstract` class, an interface, a `Core` class, an anonymous object's class, and
 every class the compiler made, such as a generator's state class or a function value's class. A
@@ -31,6 +39,8 @@ Declined:
 
 - **A second predicate beside the copy refusal.** It is two lists of classes to keep in step, and the
   day they drift a door makes what another refuses.
+- **A recorded type for each captured variable and parked local.** Every function value and generator
+  would carry a table that only a program writing into its own running function reads.
 - **`forObject` throwing for a generator or a `Core` object.** It takes `name()` away from a log line
   that names what it holds; the description is read-only, and its `construct` throws instead.
 

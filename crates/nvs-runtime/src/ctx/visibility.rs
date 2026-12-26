@@ -131,6 +131,12 @@ impl Ctx {
     /// refusing is the safe direction. **What it spends:** one class table
     /// lookup and one scan of the site's flattened supertypes per `private`
     /// access by name, and nothing on a descriptor.
+    ///
+    /// No site reaches one of a function value or a generator, not even its
+    /// own body. Such a member is the compiler's state: a captured variable, a
+    /// parked local, a resume state or the tags of the parameters. Compiled
+    /// code reads each at a type no descriptor records, so a write by name has
+    /// nothing to compare the value with.
     fn reaches(
         &self,
         subject: &ClassDesc,
@@ -142,6 +148,9 @@ impl Ctx {
         let Some(site) = site else {
             return false;
         };
+        if subject.is_callable() || subject.is_generator() {
+            return false;
+        }
         if protected && site == subject.name() {
             return true;
         }
