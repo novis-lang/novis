@@ -1502,6 +1502,35 @@ mod tests {
         assert_eq!(ctx.statics_len(), 3);
     }
 
+    /// A static slot and the argument slot each have one reference, which the
+    /// next value or the context's end gives back once.
+    #[test]
+    fn a_replaced_static_or_argument_is_released_once() {
+        let text = crate::NvsStr::new(b"a static long enough to be on the heap");
+        let recipes: std::sync::Arc<[Option<FieldDefault>]> =
+            std::sync::Arc::from(vec![None, Some(FieldDefault::Int(3))]);
+        let mut ctx = Ctx::new(OutputSink::Sink);
+        for _ in 0..2 {
+            ctx.install_statics(std::sync::Arc::clone(&recipes));
+            assert_eq!(text.refcount(), 1, "arming releases the slots before it");
+            #[expect(
+                unsafe_code,
+                reason = "slot 0 is in the store and has `null`, which needs no release"
+            )]
+            // SAFETY: as the reason says. Compiled code writes a static the same way.
+            unsafe {
+                *ctx.statics_base() = Value::bytes(text.clone());
+            }
+        }
+        ctx.set_isolate_argument(Value::bytes(text.clone()));
+        assert_eq!(text.refcount(), 3);
+        ctx.set_isolate_argument(Value::int(1));
+        assert_eq!(text.refcount(), 2, "the next argument releases the first");
+        ctx.set_isolate_argument(Value::bytes(text.clone()));
+        drop(ctx);
+        assert_eq!(text.refcount(), 1, "the context's end releases both");
+    }
+
     /// `rule:security/isolate-shares-nothing`'s method entry: the child runs the *parent's* unit, so the
     /// recipes the parent was armed with are what arm it — fresh slots at the
     /// parent's own numbering, and no resolver in the path.

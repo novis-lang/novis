@@ -2208,6 +2208,23 @@ impl Default for Ctx {
 mod tests {
     use super::*;
 
+    /// A request that ends before its exit hooks and its after-response work
+    /// ran gives back the one reference it has to each of them.
+    #[test]
+    fn a_registration_that_never_ran_is_released_once_with_its_context() {
+        let hook = crate::NvsStr::new(b"an exit hook, long enough for the heap");
+        let work = crate::NvsStr::new(b"after-response work, long enough for the heap");
+        let mut ctx = Ctx::buffered();
+        for _ in 0..2 {
+            ctx.push_exit_hook(Value::bytes(hook.clone()));
+            ctx.defer(Value::bytes(work.clone()), 0)
+                .expect("a request takes after-response work");
+        }
+        assert_eq!((hook.refcount(), work.refcount()), (3, 3));
+        drop(ctx);
+        assert_eq!((hook.refcount(), work.refcount()), (1, 1));
+    }
+
     #[test]
     fn the_hot_words_come_first_and_are_a_word_apart() {
         assert_eq!(SAFEPOINT_OFFSET, 0);

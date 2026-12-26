@@ -1205,6 +1205,37 @@ mod tests {
         (ctx, key)
     }
 
+    /// The memo has one reference to the array it keeps, gives back the one of
+    /// an array it does not keep, and gives each reader a reference of its own.
+    #[test]
+    fn a_roster_is_kept_once_and_every_reference_to_it_is_given_back() {
+        let kept = crate::NvsArray::new();
+        let late = crate::NvsArray::new();
+        let key = super::RosterKey {
+            unit: 1,
+            class: 2,
+            roster: 3,
+            at: 0,
+        };
+        let mut ctx = Ctx::stdout();
+        ctx.keep_roster(key, crate::Value::array(kept.clone()));
+        ctx.keep_roster(key, crate::Value::array(late.clone()));
+        assert_eq!(late.refcount(), 1, "the second array is given back");
+        assert_eq!(kept.refcount(), 2, "the first one stays");
+
+        let read = ctx.kept_roster(&key).expect("the key is kept");
+        assert_eq!(kept.refcount(), 3, "the reader has a reference of its own");
+        ctx.release_rosters();
+        ctx.release_rosters();
+        assert_eq!(kept.refcount(), 2, "the memo gave its own back once");
+        #[expect(unsafe_code, reason = "`kept_roster` gave this frame the reference")]
+        // SAFETY: as the reason says.
+        unsafe {
+            read.release();
+        }
+        assert_eq!(kept.refcount(), 1);
+    }
+
     /// The outermost commit is the one that makes an enqueue durable, and it
     /// says so once.
     #[test]

@@ -1344,6 +1344,60 @@ mod tests {
         assert!(ctx.pending().is_none());
     }
 
+    /// Every value given to `new_shape` or `raise_with_slots` is released once:
+    /// by the object that takes it, or at once where no object does.
+    #[test]
+    fn a_value_given_to_a_shape_or_an_exception_is_released_once_on_every_way_out() {
+        const WIDE: [&str; 5] = ["message", "previous", "backtrace", "location", "kind"];
+        let mut table = ClassTable::new();
+        let root = table.define("RuntimeError", &WIDE[..4], &[]);
+        table.define("Core\\Db\\DbError", &WIDE, &[root]);
+        table.define("$shape{text}", &["text"], &[]);
+        table.define("Plain", &["text"], &[]);
+        let mut ctx = Ctx::buffered();
+        ctx.set_runtime_error_class(ErrorClass::new(std::sync::Arc::new(table), root));
+        let text = crate::NvsStr::new(b"a value long enough to be on the heap");
+        let field = |name: &str| vec![(name.to_owned(), Value::bytes(text.clone()))];
+
+        for (label, name) in [
+            ("$shape{none}", "text"),
+            ("$shape{text}", "none"),
+            ("Plain", "text"),
+        ] {
+            assert!(ctx.new_shape(label, field(name)).is_none());
+            assert_eq!(text.refcount(), 1, "`{name}` of `{label}` is released");
+        }
+        let shape = ctx
+            .new_shape("$shape{text}", field("text"))
+            .expect("the class has the slot");
+        assert_eq!(text.refcount(), 2, "the object has it");
+        #[expect(unsafe_code, reason = "this frame has the object's one reference")]
+        // SAFETY: as the reason says.
+        unsafe {
+            shape.release();
+        }
+        assert_eq!(text.refcount(), 1, "the object gave it back");
+
+        let raise = |ctx: &mut Ctx, class, slot| {
+            #[expect(
+                unsafe_code,
+                reason = "the reference is a new one, and these classes declare no type"
+            )]
+            // SAFETY: as the reason says.
+            unsafe {
+                ctx.raise_with_slots(class, "refused", &[(slot, Value::bytes(text.clone()))]);
+            }
+        };
+        raise(&mut ctx, ThrownClass::DbError, crate::KIND_SLOT);
+        assert_eq!(text.refcount(), 2, "the exception has it");
+        drop(ctx.take_thrown());
+        assert_eq!(text.refcount(), 1, "the exception gave it back");
+        raise(&mut ctx, ThrownClass::DbError, WIDE.len());
+        assert_eq!(text.refcount(), 1, "a slot past the last one releases it");
+        raise(&mut Ctx::buffered(), ThrownClass::DbError, crate::KIND_SLOT);
+        assert_eq!(text.refcount(), 1, "a context with no class releases it");
+    }
+
     #[test]
     fn a_pending_message_is_taken_once() {
         let mut ctx = Ctx::buffered();

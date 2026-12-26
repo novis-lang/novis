@@ -1016,6 +1016,29 @@ mod tests {
         status
     }
 
+    /// Each of the three handler slots has one reference to the last value it
+    /// was given, and gives back the one before it.
+    #[test]
+    fn a_replaced_handler_of_each_kind_is_released_once() {
+        let kinds: [fn(&mut Ctx, Value); 3] = [
+            Ctx::set_limit_handler,
+            Ctx::set_uncaught_handler,
+            Ctx::set_shutdown_handler,
+        ];
+        for (kind, set) in kinds.into_iter().enumerate() {
+            let first = crate::NvsStr::new(b"the first handler, long enough for the heap");
+            let second = crate::NvsStr::new(b"the second handler, long enough for the heap");
+            let mut ctx = Ctx::buffered();
+            set(&mut ctx, Value::bytes(first.clone()));
+            assert_eq!(first.refcount(), 2, "slot {kind} has the first");
+            set(&mut ctx, Value::bytes(second.clone()));
+            assert_eq!(first.refcount(), 1, "slot {kind} gave the first back");
+            assert_eq!(second.refcount(), 2, "slot {kind} has the second");
+            drop(ctx);
+            assert_eq!(second.refcount(), 1, "slot {kind} is released with it");
+        }
+    }
+
     /// `rule:errors/on-limit`'s zero-retry rule, asked of the handler that
     /// nothing else can stop: a request stopped by the CPU-time flag runs its
     /// handler with that flag lowered and its ceiling widened, and a handler

@@ -290,6 +290,37 @@ mod tests {
         assert!(a.same(&b), "two reads are one array");
     }
 
+    /// Compiled code owns one reference to the array it gets, and a slot that
+    /// is not there gives an empty array and never a null.
+    #[test]
+    fn a_constant_read_by_compiled_code_has_one_reference_of_its_own() {
+        fn read(ctx: &crate::Ctx, slot: u64) -> super::NvsArray {
+            #[expect(
+                unsafe_code,
+                reason = "the context is live, and the handle takes the one reference given"
+            )]
+            // SAFETY: as the reason says.
+            unsafe {
+                super::NvsArray::from_raw(super::nvs_array_constant(ctx, slot))
+            }
+        }
+        let recipes: Arc<[FieldDefault]> = Arc::from(vec![ints(3)]);
+        let mut ctx = crate::Ctx::buffered();
+        assert!(read(&ctx, 0).is_empty(), "a context with no set");
+        ctx.install_constant_arrays(&recipes);
+        let constant = ConstantArrays::on_this_core(&recipes)
+            .get(0)
+            .expect("slot 0");
+        assert_eq!(constant.holders(), 1);
+        let given = read(&ctx, 0);
+        assert!(given.same(&constant));
+        assert_eq!(constant.holders(), 2, "the reader has one reference");
+        drop(given);
+        assert_eq!(constant.holders(), 1, "and gives that one back");
+        assert!(read(&ctx, 1).is_empty(), "a slot past the last one");
+        assert!(read(&ctx, u64::MAX).is_empty());
+    }
+
     #[test]
     fn a_constant_of_eight_entries_is_indexed_when_built() {
         let recipes: Arc<[FieldDefault]> = Arc::from(vec![

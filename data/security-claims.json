@@ -12165,7 +12165,11 @@
       "claim": "Memory unsafety",
       "table": "unsafe",
       "path": "crates/nvs-runtime/src/array/constants.rs",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-runtime/src/array/constants.rs::a_constant_read_by_compiled_code_has_one_reference_of_its_own",
+        "test:crates/nvs-runtime/src/array/constants.rs::a_write_through_an_element_of_a_shared_array_stops_the_program"
+      ]
     },
     {
       "claim": "Memory unsafety",
@@ -12189,7 +12193,10 @@
       "claim": "Memory unsafety",
       "table": "unsafe",
       "path": "crates/nvs-runtime/src/budget/registry.rs",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-runtime/tests/process_heap.rs::the_sum_counts_an_ended_threads_bytes_until_another_thread_frees_them"
+      ]
     },
     {
       "claim": "Memory unsafety",
@@ -12231,19 +12238,31 @@
       "claim": "Memory unsafety",
       "table": "unsafe",
       "path": "crates/nvs-runtime/src/ctx/current.rs",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-runtime/src/ctx/current.rs::a_context_is_used_again_after_a_release_reached_it",
+        "test:crates/nvs-runtime/src/ctx/current.rs::a_stack_switch_takes_the_context_off_the_thread_and_gives_it_back"
+      ]
     },
     {
       "claim": "Memory unsafety",
       "table": "unsafe",
       "path": "crates/nvs-runtime/src/ctx/deprecated.rs",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-runtime/src/ctx/deprecated.rs::throw_raises_a_deprecated_error_carrying_the_message"
+      ]
     },
     {
       "claim": "Memory unsafety",
       "table": "unsafe",
       "path": "crates/nvs-runtime/src/ctx/error.rs",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-runtime/src/ctx/error.rs::a_value_given_to_a_shape_or_an_exception_is_released_once_on_every_way_out",
+        "test:crates/nvs-runtime/src/ctx/error.rs::a_seeded_site_names_the_raising_frame_and_leaves_a_named_one_alone",
+        "test:crates/nvs-runtime/src/ctx/error.rs::a_pending_object_outside_the_throwable_tree_unwinds_intact_and_matches_no_catch"
+      ]
     },
     {
       "claim": "Memory unsafety",
@@ -12261,49 +12280,77 @@
       "claim": "Memory unsafety",
       "table": "unsafe",
       "path": "crates/nvs-runtime/src/ctx/held.rs",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-runtime/src/ctx/held.rs::a_roster_is_kept_once_and_every_reference_to_it_is_given_back"
+      ]
     },
     {
       "claim": "Memory unsafety",
       "table": "unsafe",
       "path": "crates/nvs-runtime/src/ctx/hooks.rs",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-runtime/src/ctx/hooks.rs::a_replaced_handler_of_each_kind_is_released_once",
+        "test:crates/nvs-stdlib/src/fatal.rs::on_limit_keeps_the_last_handler_and_runs_it_once"
+      ]
     },
     {
       "claim": "Memory unsafety",
       "table": "unsafe",
       "path": "crates/nvs-runtime/src/ctx/inbound.rs",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-runtime/src/ctx/inbound.rs::a_held_document_and_a_discarded_upgrade_give_their_references_back"
+      ]
     },
     {
       "claim": "Memory unsafety",
       "table": "unsafe",
       "path": "crates/nvs-runtime/src/ctx/isolate.rs",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-runtime/src/ctx/isolate.rs::a_replaced_static_or_argument_is_released_once",
+        "test:crates/nvs-stdlib/src/script.rs::args_answers_the_isolates_own_value_as_a_second_reference"
+      ]
     },
     {
       "claim": "Memory unsafety",
       "table": "unsafe",
       "path": "crates/nvs-runtime/src/ctx/mod.rs",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-runtime/src/ctx/mod.rs::a_registration_that_never_ran_is_released_once_with_its_context"
+      ]
     },
     {
       "claim": "Memory unsafety",
       "table": "unsafe",
       "path": "crates/nvs-runtime/src/ctx/safepoint.rs",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-runtime/src/ctx/safepoint.rs::a_limit_or_cancel_safepoint_is_fatal_and_uncatchable",
+        "test:crates/nvs-codegen/tests/stack_limit.rs::a_runaway_recursion_reports_a_limit_rather_than_faulting"
+      ]
     },
     {
       "claim": "Memory unsafety",
       "table": "unsafe",
       "path": "crates/nvs-runtime/src/ctx/trace.rs",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-runtime/src/ctx/trace.rs::a_call_probe_records_the_callee_and_the_status_it_is_handed",
+        "test:crates/nvs-codegen/tests/in_place_writes.rs::a_counted_copy_never_reads_a_value_its_call_freed"
+      ]
     },
     {
       "claim": "Memory unsafety",
       "table": "unsafe",
       "path": "crates/nvs-runtime/src/ctx/visibility.rs",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/src/reflect.rs::a_private_method_declared_again_belongs_to_the_class_that_declared_it"
+      ]
     },
     {
       "claim": "Memory unsafety",
@@ -12409,7 +12456,11 @@
       "claim": "Memory unsafety",
       "table": "unsafe",
       "path": "crates/nvs-runtime/src/owned.rs",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/src/arr.rs::a_callback_that_writes_to_the_subject_walks_what_it_started_with",
+        "test:crates/nvs-runtime/src/abi.rs::a_cancelled_owning_member_leaves_its_subject_with_the_caller"
+      ]
     },
     {
       "claim": "Memory unsafety",
@@ -12424,7 +12475,11 @@
       "claim": "Memory unsafety",
       "table": "unsafe",
       "path": "crates/nvs-runtime/src/release.rs",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-runtime/src/array.rs::an_acyclic_array_graph_releases_every_allocation",
+        "test:crates/nvs-runtime/src/object.rs::an_acyclic_object_graph_releases_every_allocation"
+      ]
     },
     {
       "claim": "Memory unsafety",
@@ -12443,7 +12498,12 @@
       "claim": "Memory unsafety",
       "table": "unsafe",
       "path": "crates/nvs-runtime/src/script.rs",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-runtime/src/script.rs::a_scoped_resolver_puts_back_the_one_it_covered",
+        "test:crates/nvs-runtime/src/script.rs::a_panic_inside_a_scoped_resolver_takes_it_down",
+        "test:crates/nvs-runtime/src/script.rs::bound_arguments_change_no_reference_count"
+      ]
     },
     {
       "claim": "Memory unsafety",
@@ -12461,7 +12521,12 @@
       "claim": "Memory unsafety",
       "table": "unsafe",
       "path": "crates/nvs-runtime/src/source.rs",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-runtime/src/source.rs::a_source_round_trips_through_the_bytes_a_unit_bakes",
+        "test:crates/nvs-runtime/src/source.rs::a_restricted_act_list_round_trips_and_leaves_the_source_alone",
+        "test:crates/nvs-runtime/src/source.rs::the_borrowed_member_is_the_decoded_one"
+      ]
     },
     {
       "claim": "Memory unsafety",

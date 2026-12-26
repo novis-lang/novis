@@ -13,6 +13,7 @@
 //! case, and a filter or `--exact` selects it.
 
 use std::panic::{AssertUnwindSafe, catch_unwind};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::time::Instant;
 
 use nvs_runtime::budget::process_live_bytes;
@@ -27,6 +28,53 @@ fn built_on_an_ended_thread() -> Vec<u8> {
     std::thread::spawn(|| vec![7_u8; PAYLOAD])
         .join()
         .expect("the thread returns its bytes")
+}
+
+/// Three threads that have bytes, of which the middle one ends first. The other two stay in the
+/// sum, so the list of threads is whole after a thread left the middle of it.
+///
+/// A thread that waits allocates nothing: it parks until its flag is set.
+fn a_thread_that_ends_between_two_others_leaves_them_in_the_sum() {
+    static READY: AtomicUsize = AtomicUsize::new(0);
+    static MAY_END: [AtomicBool; 3] = [const { AtomicBool::new(false) }; 3];
+    let payload = isize::try_from(PAYLOAD).expect("fits");
+    let before = process_live_bytes();
+
+    let mut threads = [0, 1, 2].map(|index| {
+        let thread = std::thread::spawn(move || {
+            let bytes = vec![7_u8; PAYLOAD];
+            READY.fetch_add(1, Ordering::Release);
+            while !MAY_END[index].load(Ordering::Acquire) {
+                std::thread::park();
+            }
+            bytes
+        });
+        // One after another, so the list has them in this order.
+        while READY.load(Ordering::Acquire) <= index {
+            std::thread::yield_now();
+        }
+        Some(thread)
+    });
+    let mut end = |index: usize| {
+        let thread = threads[index].take().expect("each thread ends once");
+        MAY_END[index].store(true, Ordering::Release);
+        thread.thread().unpark();
+        thread.join().expect("the thread returns its bytes")
+    };
+
+    drop(end(1));
+    let others = process_live_bytes().wrapping_sub(before);
+    assert!(
+        (2 * payload..3 * payload).contains(&others),
+        "the two threads that still run are counted, and the ended one is not: {others}"
+    );
+    drop(end(2));
+    drop(end(0));
+    assert_eq!(
+        process_live_bytes(),
+        before,
+        "the ended threads leave the sum where they found it"
+    );
 }
 
 fn the_sum_counts_an_ended_threads_bytes_until_another_thread_frees_them() {
@@ -48,6 +96,8 @@ fn the_sum_counts_an_ended_threads_bytes_until_another_thread_frees_them() {
         after, before,
         "a spawned thread that ended leaves the sum where it found it"
     );
+
+    a_thread_that_ends_between_two_others_leaves_them_in_the_sum();
 }
 
 /// What a runner asked for: the libtest arguments `cargo test` and `cargo nextest` pass.

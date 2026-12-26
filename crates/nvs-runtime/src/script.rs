@@ -910,6 +910,42 @@ mod tests {
         drop(outer);
     }
 
+    /// A panic inside `scoped` takes the borrowed resolver down too, so no later
+    /// read finds a reference to a value that is gone.
+    #[test]
+    fn a_panic_inside_a_scoped_resolver_takes_it_down() {
+        let stack = Fixed;
+        let ended = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            scoped(&stack, || {
+                assert!(is_installed());
+                panic!("the run ends early");
+            })
+        }));
+        assert!(ended.is_err());
+        assert!(!is_installed(), "nothing was installed before the call");
+    }
+
+    /// The arguments are the map's own values: the call takes no reference to
+    /// the map or to a value, and releases none.
+    #[test]
+    fn bound_arguments_change_no_reference_count() {
+        let text = crate::NvsStr::new(b"an argument long enough to be on the heap");
+        let mut map = crate::NvsArray::new();
+        map.set(crate::NvsStr::new(b"file"), Value::bytes(text.clone()));
+        let value = crate::OwnedValue::from(map.clone());
+        let names = ["file".to_owned(), "none".to_owned()];
+        for _ in 0..2 {
+            let bound = super::bound_arguments(&names, value.get());
+            let entry = map.get(b"file").expect("the entry is there");
+            assert_eq!(bound[0].bits(), entry.bits());
+            assert_eq!(bound[1].tag(), Some(crate::Tag::Null));
+            assert_eq!((map.refcount(), text.refcount()), (2, 2));
+        }
+        assert!(super::bound_arguments(&names, Value::int(1)).is_empty());
+        drop((value, map));
+        assert_eq!(text.refcount(), 1);
+    }
+
     #[test]
     fn a_refusal_carries_the_implementors_own_message() {
         let installed = install(&REFUSING);

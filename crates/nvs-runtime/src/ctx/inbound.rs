@@ -2409,6 +2409,34 @@ impl RequestBody for Buffered {
 mod tests {
     use super::*;
 
+    /// A held document has one reference of its own and gives each reader
+    /// another one. An upgrade that never starts gives its argument back.
+    #[test]
+    fn a_held_document_and_a_discarded_upgrade_give_their_references_back() {
+        let text = crate::NvsStr::new(b"a document long enough to be on the heap");
+        let value = crate::OwnedValue::bytes(text.clone());
+        #[expect(unsafe_code, reason = "`value` keeps the payload live")]
+        // SAFETY: as the reason says.
+        let held = unsafe { HeldValue::holding(value.get(), 1) };
+        assert_eq!(text.refcount(), 3, "the hold took a reference of its own");
+        let read = held.retained();
+        assert_eq!(text.refcount(), 4, "and so did the reader");
+        drop(held);
+        assert_eq!(text.refcount(), 3, "the hold gave back its own alone");
+        #[expect(unsafe_code, reason = "`retained` gave this frame the reference")]
+        // SAFETY: as the reason says.
+        unsafe {
+            read.release();
+        }
+        drop(value);
+        assert_eq!(text.refcount(), 1);
+
+        let upgrade = Upgrade::new(Box::new(|_, args| args), Value::bytes(text.clone()));
+        assert_eq!(text.refcount(), 2, "the upgrade has the argument");
+        upgrade.discard();
+        assert_eq!(text.refcount(), 1, "a discarded one gives it back");
+    }
+
     /// A [`RequestBody`] whose chunks are decided in advance — every part of
     /// the contract this crate can hold, in a crate with no socket in it. What
     /// a real supplier adds is only where the bytes come from.
