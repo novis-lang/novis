@@ -501,6 +501,27 @@ fn nvs_stdlib_reaches_the_os_only_through_the_gate() {
         "std::env::args",
         "std::env::set_var",
         "std::env::current_dir",
+        "std::env::current_exe",
+        "std::env::home_dir",
+        "std::env::remove_var",
+        "std::env::temp_dir",
+        "std::os::",
+        // An import that leaves the call below it with no `std::` in its line.
+        "use std::env;",
+        "use std::net;",
+        "use std::process;",
+        "OpenOptions",
+        "TcpListener",
+        "TcpStream",
+        "UdpSocket",
+        // The methods of `Path` that reach the disk and name no module. `metadata`, `is_dir` and
+        // `is_file` are also methods of what a door returned, so `REACHES` lists their files.
+        ".canonicalize()",
+        ".exists()",
+        ".read_dir()",
+        ".read_link()",
+        ".symlink_metadata()",
+        ".try_exists()",
     ];
     let src = package().join("src");
     let files = sources(&src);
@@ -559,10 +580,11 @@ fn nvs_stdlib_reaches_the_os_only_through_the_gate() {
     }
 }
 
-/// Each function of another crate that opens a socket, a database or a file with no grant check of
-/// its own, and the files of `src` that call it, sorted. The value it gets there is one a door has
-/// checked: an address `pin_host` approved, a path `resolve_for` resolved, or what an operator
-/// wrote in a configuration block.
+/// Each function of another crate that opens a socket, a database or a file, looks up a name or asks
+/// the terminal with no grant check of its own, and the files of `src` that call it, sorted. The
+/// value it gets there is one a door has checked: an address `pin_host` approved, a path
+/// `resolve_for` resolved, or what an operator wrote in a configuration block. Where the program
+/// names no target at all, such as the terminal or the host's own time zone, there is none to check.
 const REACHES: &[(&str, &[&str])] = &[
     (
         "NvsTcp::connect",
@@ -593,6 +615,65 @@ const REACHES: &[(&str, &[&str])] = &[
     ("nvs_ldap::Connection::open", &["ldap/mod.rs"]),
     ("key_file_bytes(", &["file_transfer/sftp.rs"]),
     ("prepare_private_file(", &["session/sqlite.rs"]),
+    (
+        "resolve_host(",
+        &[
+            "cache.rs",
+            "db/open.rs",
+            "file_transfer/ftp.rs",
+            "file_transfer/sftp.rs",
+            "http/transport.rs",
+            "imap/mod.rs",
+            "mail/mod.rs",
+        ],
+    ),
+    ("resolve_addresses(", &["ldap/mod.rs", "mail/oauth.rs"]),
+    ("pinned_address(", &["db/open.rs", "ldap/mod.rs"]),
+    ("pinned_addresses(", &["http.rs"]),
+    (".send_to(", &["net.rs"]),
+    (
+        "NvsTls::over_",
+        &[
+            "cache/redis.rs",
+            "file_transfer/ftp.rs",
+            "http/transport.rs",
+            "imap/session.rs",
+            "mail/oauth.rs",
+            "mail/smtp.rs",
+        ],
+    ),
+    ("TraceSink::create(", &["debug.rs"]),
+    ("Profiler::create(", &["debug.rs"]),
+    ("known_hosts_in_file(", &["file_transfer/sftp.rs"]),
+    ("dkim_key_stamp(", &["mail/dkim.rs"]),
+    ("dkim_key_text(", &["mail/dkim.rs"]),
+    ("read_file_body(", &["test.rs"]),
+    ("terminal::prompt(", &["cli.rs"]),
+    ("working_dir(", &["path.rs"]),
+    ("TimeZone::system(", &["time.rs"]),
+    ("tz::db(", &["time.rs"]),
+    (
+        ".metadata()",
+        &["byte_source.rs", "http.rs", "imap/directory.rs"],
+    ),
+    (
+        ".is_dir()",
+        &[
+            "file_transfer/directory.rs",
+            "imap/directory.rs",
+            "imap/mod.rs",
+            "io.rs",
+        ],
+    ),
+    (
+        ".is_file()",
+        &[
+            "file_transfer/directory.rs",
+            "imap/directory.rs",
+            "io.rs",
+            "response.rs",
+        ],
+    ),
 ];
 
 /// The half [`nvs_stdlib_reaches_the_os_only_through_the_gate`] cannot see. A socket type of

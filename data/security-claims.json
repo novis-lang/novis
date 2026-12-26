@@ -7411,13 +7411,24 @@
       "claim": "Extension sandbox or capability escape",
       "at": "crates/nvs-ext/src/grants.rs",
       "path": "a guest has the intersection of the grants and no more",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-ext/tests/files.rs::a_guest_read_outside_the_callers_roots_fails",
+        "test:crates/nvs-ext/tests/grants.rs::a_caller_without_the_grant_narrows_the_extension",
+        "test:crates/nvs-ext/tests/grants.rs::an_isolate_narrowed_caller_narrows_the_extension",
+        "test:crates/nvs-ext/tests/grants.rs::the_effective_set_is_the_intersection_of_entry_manifest_and_caller"
+      ]
     },
     {
       "claim": "Extension sandbox or capability escape",
       "at": "crates/nvs-ext/src/manifest.rs",
       "path": "a manifest makes the check of a value stricter and never looser",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-ext/tests/load.rs::a_manifest_declaring_a_secret_return_is_refused",
+        "test:crates/nvs-ext/tests/load.rs::a_manifest_naming_an_unknown_qualifier_is_refused",
+        "test:crates/nvs-ext/tests/manifest.rs::a_source_that_returns_a_uri_is_refused_wherever_the_uri_is"
+      ]
     },
     {
       "claim": "Extension sandbox or capability escape",
@@ -7487,7 +7498,12 @@
       "claim": "Extension sandbox or capability escape",
       "table": "capabilities",
       "path": "Core\\Cache::memory: none",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/tests/capability.rs::every_door_names_the_capability_its_member_declares",
+        "test:crates/nvs-stdlib/tests/capability.rs::every_reach_past_std_is_in_a_file_this_list_names",
+        "test:crates/nvs-stdlib/tests/capability.rs::nvs_stdlib_reaches_the_os_only_through_the_gate"
+      ]
     },
     {
       "claim": "Extension sandbox or capability escape",
@@ -7502,13 +7518,23 @@
       "claim": "Extension sandbox or capability escape",
       "table": "capabilities",
       "path": "Core\\Cap::has: none",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/tests/capability.rs::every_door_names_the_capability_its_member_declares",
+        "test:crates/nvs-stdlib/tests/capability.rs::every_reach_past_std_is_in_a_file_this_list_names",
+        "test:crates/nvs-stdlib/tests/capability.rs::nvs_stdlib_reaches_the_os_only_through_the_gate"
+      ]
     },
     {
       "claim": "Extension sandbox or capability escape",
       "table": "capabilities",
       "path": "Core\\Config::all: none",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/tests/capability.rs::every_door_names_the_capability_its_member_declares",
+        "test:crates/nvs-stdlib/tests/capability.rs::every_reach_past_std_is_in_a_file_this_list_names",
+        "test:crates/nvs-stdlib/tests/capability.rs::nvs_stdlib_reaches_the_os_only_through_the_gate"
+      ]
     },
     {
       "claim": "Extension sandbox or capability escape",
@@ -7523,7 +7549,12 @@
       "claim": "Extension sandbox or capability escape",
       "table": "capabilities",
       "path": "Core\\Config::restore: none",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/tests/capability.rs::every_door_names_the_capability_its_member_declares",
+        "test:crates/nvs-stdlib/tests/capability.rs::every_reach_past_std_is_in_a_file_this_list_names",
+        "test:crates/nvs-stdlib/tests/capability.rs::nvs_stdlib_reaches_the_os_only_through_the_gate"
+      ]
     },
     {
       "claim": "Extension sandbox or capability escape",
@@ -7538,13 +7569,23 @@
       "claim": "Extension sandbox or capability escape",
       "table": "capabilities",
       "path": "Core\\Config::set: none",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/tests/capability.rs::every_door_names_the_capability_its_member_declares",
+        "test:crates/nvs-stdlib/tests/capability.rs::every_reach_past_std_is_in_a_file_this_list_names",
+        "test:crates/nvs-stdlib/tests/capability.rs::nvs_stdlib_reaches_the_os_only_through_the_gate"
+      ]
     },
     {
       "claim": "Extension sandbox or capability escape",
       "table": "capabilities",
       "path": "Core\\Config::setting: none",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/tests/capability.rs::every_door_names_the_capability_its_member_declares",
+        "test:crates/nvs-stdlib/tests/capability.rs::every_reach_past_std_is_in_a_file_this_list_names",
+        "test:crates/nvs-stdlib/tests/capability.rs::nvs_stdlib_reaches_the_os_only_through_the_gate"
+      ]
     },
     {
       "claim": "Extension sandbox or capability escape",
@@ -7559,7 +7600,12 @@
       "claim": "Extension sandbox or capability escape",
       "table": "capabilities",
       "path": "Core\\Db::inList: none",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/tests/capability.rs::every_door_names_the_capability_its_member_declares",
+        "test:crates/nvs-stdlib/tests/capability.rs::every_reach_past_std_is_in_a_file_this_list_names",
+        "test:crates/nvs-stdlib/tests/capability.rs::nvs_stdlib_reaches_the_os_only_through_the_gate"
+      ]
     },
     {
       "claim": "Extension sandbox or capability escape",
@@ -7585,13 +7631,23 @@
       "claim": "Extension sandbox or capability escape",
       "table": "capabilities",
       "path": "Core\\Db::quoteIdentifier: none",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/tests/capability.rs::every_door_names_the_capability_its_member_declares",
+        "test:crates/nvs-stdlib/tests/capability.rs::every_reach_past_std_is_in_a_file_this_list_names",
+        "test:crates/nvs-stdlib/tests/capability.rs::nvs_stdlib_reaches_the_os_only_through_the_gate"
+      ]
     },
     {
       "claim": "Extension sandbox or capability escape",
       "table": "capabilities",
       "path": "Core\\Db::statementCount: none",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/tests/capability.rs::every_door_names_the_capability_its_member_declares",
+        "test:crates/nvs-stdlib/tests/capability.rs::every_reach_past_std_is_in_a_file_this_list_names",
+        "test:crates/nvs-stdlib/tests/capability.rs::nvs_stdlib_reaches_the_os_only_through_the_gate"
+      ]
     },
     {
       "claim": "Extension sandbox or capability escape",
@@ -7615,49 +7671,89 @@
       "claim": "Extension sandbox or capability escape",
       "table": "capabilities",
       "path": "Core\\Db\\Schema::fromArray: none",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/tests/capability.rs::every_door_names_the_capability_its_member_declares",
+        "test:crates/nvs-stdlib/tests/capability.rs::every_reach_past_std_is_in_a_file_this_list_names",
+        "test:crates/nvs-stdlib/tests/capability.rs::nvs_stdlib_reaches_the_os_only_through_the_gate"
+      ]
     },
     {
       "claim": "Extension sandbox or capability escape",
       "table": "capabilities",
       "path": "Core\\Db\\Schema::planAgainst: none",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/tests/capability.rs::every_door_names_the_capability_its_member_declares",
+        "test:crates/nvs-stdlib/tests/capability.rs::every_reach_past_std_is_in_a_file_this_list_names",
+        "test:crates/nvs-stdlib/tests/capability.rs::nvs_stdlib_reaches_the_os_only_through_the_gate"
+      ]
     },
     {
       "claim": "Extension sandbox or capability escape",
       "table": "capabilities",
       "path": "Core\\Db\\Schema::toArray: none",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/tests/capability.rs::every_door_names_the_capability_its_member_declares",
+        "test:crates/nvs-stdlib/tests/capability.rs::every_reach_past_std_is_in_a_file_this_list_names",
+        "test:crates/nvs-stdlib/tests/capability.rs::nvs_stdlib_reaches_the_os_only_through_the_gate"
+      ]
     },
     {
       "claim": "Extension sandbox or capability escape",
       "table": "capabilities",
       "path": "Core\\Debug::coverage: none",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/tests/capability.rs::every_door_names_the_capability_its_member_declares",
+        "test:crates/nvs-stdlib/tests/capability.rs::every_reach_past_std_is_in_a_file_this_list_names",
+        "test:crates/nvs-stdlib/tests/capability.rs::nvs_stdlib_reaches_the_os_only_through_the_gate"
+      ]
     },
     {
       "claim": "Extension sandbox or capability escape",
       "table": "capabilities",
       "path": "Core\\Debug::dump: none",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/tests/capability.rs::every_door_names_the_capability_its_member_declares",
+        "test:crates/nvs-stdlib/tests/capability.rs::every_reach_past_std_is_in_a_file_this_list_names",
+        "test:crates/nvs-stdlib/tests/capability.rs::nvs_stdlib_reaches_the_os_only_through_the_gate"
+      ]
     },
     {
       "claim": "Extension sandbox or capability escape",
       "table": "capabilities",
       "path": "Core\\Debug::recordIfArmed: none",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/tests/capability.rs::every_door_names_the_capability_its_member_declares",
+        "test:crates/nvs-stdlib/tests/capability.rs::every_reach_past_std_is_in_a_file_this_list_names",
+        "test:crates/nvs-stdlib/tests/capability.rs::nvs_stdlib_reaches_the_os_only_through_the_gate"
+      ]
     },
     {
       "claim": "Extension sandbox or capability escape",
       "table": "capabilities",
       "path": "Core\\Debug::render: none",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/tests/capability.rs::every_door_names_the_capability_its_member_declares",
+        "test:crates/nvs-stdlib/tests/capability.rs::every_reach_past_std_is_in_a_file_this_list_names",
+        "test:crates/nvs-stdlib/tests/capability.rs::nvs_stdlib_reaches_the_os_only_through_the_gate"
+      ]
     },
     {
       "claim": "Extension sandbox or capability escape",
       "table": "capabilities",
       "path": "Core\\Debug::startCoverage: none",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/tests/capability.rs::every_door_names_the_capability_its_member_declares",
+        "test:crates/nvs-stdlib/tests/capability.rs::every_reach_past_std_is_in_a_file_this_list_names",
+        "test:crates/nvs-stdlib/tests/capability.rs::nvs_stdlib_reaches_the_os_only_through_the_gate"
+      ]
     },
     {
       "claim": "Extension sandbox or capability escape",
@@ -7683,19 +7779,34 @@
       "claim": "Extension sandbox or capability escape",
       "table": "capabilities",
       "path": "Core\\Debug::stopCoverage: none",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/tests/capability.rs::every_door_names_the_capability_its_member_declares",
+        "test:crates/nvs-stdlib/tests/capability.rs::every_reach_past_std_is_in_a_file_this_list_names",
+        "test:crates/nvs-stdlib/tests/capability.rs::nvs_stdlib_reaches_the_os_only_through_the_gate"
+      ]
     },
     {
       "claim": "Extension sandbox or capability escape",
       "table": "capabilities",
       "path": "Core\\Debug::stopProfile: none",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/tests/capability.rs::every_door_names_the_capability_its_member_declares",
+        "test:crates/nvs-stdlib/tests/capability.rs::every_reach_past_std_is_in_a_file_this_list_names",
+        "test:crates/nvs-stdlib/tests/capability.rs::nvs_stdlib_reaches_the_os_only_through_the_gate"
+      ]
     },
     {
       "claim": "Extension sandbox or capability escape",
       "table": "capabilities",
       "path": "Core\\Debug::stopTrace: none",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/tests/capability.rs::every_door_names_the_capability_its_member_declares",
+        "test:crates/nvs-stdlib/tests/capability.rs::every_reach_past_std_is_in_a_file_this_list_names",
+        "test:crates/nvs-stdlib/tests/capability.rs::nvs_stdlib_reaches_the_os_only_through_the_gate"
+      ]
     },
     {
       "claim": "Extension sandbox or capability escape",
@@ -7710,7 +7821,12 @@
       "claim": "Extension sandbox or capability escape",
       "table": "capabilities",
       "path": "Core\\Env::context: none",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/tests/capability.rs::every_door_names_the_capability_its_member_declares",
+        "test:crates/nvs-stdlib/tests/capability.rs::every_reach_past_std_is_in_a_file_this_list_names",
+        "test:crates/nvs-stdlib/tests/capability.rs::nvs_stdlib_reaches_the_os_only_through_the_gate"
+      ]
     },
     {
       "claim": "Extension sandbox or capability escape",
@@ -7725,7 +7841,12 @@
       "claim": "Extension sandbox or capability escape",
       "table": "capabilities",
       "path": "Core\\Env::mode: none",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/tests/capability.rs::every_door_names_the_capability_its_member_declares",
+        "test:crates/nvs-stdlib/tests/capability.rs::every_reach_past_std_is_in_a_file_this_list_names",
+        "test:crates/nvs-stdlib/tests/capability.rs::nvs_stdlib_reaches_the_os_only_through_the_gate"
+      ]
     },
     {
       "claim": "Extension sandbox or capability escape",
@@ -7758,7 +7879,12 @@
       "claim": "Extension sandbox or capability escape",
       "table": "capabilities",
       "path": "Core\\Http::methodName: none",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/tests/capability.rs::every_door_names_the_capability_its_member_declares",
+        "test:crates/nvs-stdlib/tests/capability.rs::every_reach_past_std_is_in_a_file_this_list_names",
+        "test:crates/nvs-stdlib/tests/capability.rs::nvs_stdlib_reaches_the_os_only_through_the_gate"
+      ]
     },
     {
       "claim": "Extension sandbox or capability escape",
@@ -7845,7 +7971,12 @@
       "claim": "Extension sandbox or capability escape",
       "table": "capabilities",
       "path": "Core\\Http\\Part::bytes: none",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/tests/capability.rs::every_door_names_the_capability_its_member_declares",
+        "test:crates/nvs-stdlib/tests/capability.rs::every_reach_past_std_is_in_a_file_this_list_names",
+        "test:crates/nvs-stdlib/tests/capability.rs::nvs_stdlib_reaches_the_os_only_through_the_gate"
+      ]
     },
     {
       "claim": "Extension sandbox or capability escape",
@@ -7860,31 +7991,56 @@
       "claim": "Extension sandbox or capability escape",
       "table": "capabilities",
       "path": "Core\\Http\\Stream::chunks: none",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/tests/capability.rs::every_door_names_the_capability_its_member_declares",
+        "test:crates/nvs-stdlib/tests/capability.rs::every_reach_past_std_is_in_a_file_this_list_names",
+        "test:crates/nvs-stdlib/tests/capability.rs::nvs_stdlib_reaches_the_os_only_through_the_gate"
+      ]
     },
     {
       "claim": "Extension sandbox or capability escape",
       "table": "capabilities",
       "path": "Core\\Http\\Stream::events: none",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/tests/capability.rs::every_door_names_the_capability_its_member_declares",
+        "test:crates/nvs-stdlib/tests/capability.rs::every_reach_past_std_is_in_a_file_this_list_names",
+        "test:crates/nvs-stdlib/tests/capability.rs::nvs_stdlib_reaches_the_os_only_through_the_gate"
+      ]
     },
     {
       "claim": "Extension sandbox or capability escape",
       "table": "capabilities",
       "path": "Core\\Http\\Stream::header: none",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/tests/capability.rs::every_door_names_the_capability_its_member_declares",
+        "test:crates/nvs-stdlib/tests/capability.rs::every_reach_past_std_is_in_a_file_this_list_names",
+        "test:crates/nvs-stdlib/tests/capability.rs::nvs_stdlib_reaches_the_os_only_through_the_gate"
+      ]
     },
     {
       "claim": "Extension sandbox or capability escape",
       "table": "capabilities",
       "path": "Core\\Http\\Stream::headers: none",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/tests/capability.rs::every_door_names_the_capability_its_member_declares",
+        "test:crates/nvs-stdlib/tests/capability.rs::every_reach_past_std_is_in_a_file_this_list_names",
+        "test:crates/nvs-stdlib/tests/capability.rs::nvs_stdlib_reaches_the_os_only_through_the_gate"
+      ]
     },
     {
       "claim": "Extension sandbox or capability escape",
       "table": "capabilities",
       "path": "Core\\Http\\Stream::lines: none",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/tests/capability.rs::every_door_names_the_capability_its_member_declares",
+        "test:crates/nvs-stdlib/tests/capability.rs::every_reach_past_std_is_in_a_file_this_list_names",
+        "test:crates/nvs-stdlib/tests/capability.rs::nvs_stdlib_reaches_the_os_only_through_the_gate"
+      ]
     },
     {
       "claim": "Extension sandbox or capability escape",
@@ -7899,7 +8055,12 @@
       "claim": "Extension sandbox or capability escape",
       "table": "capabilities",
       "path": "Core\\Http\\Stream::status: none",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/tests/capability.rs::every_door_names_the_capability_its_member_declares",
+        "test:crates/nvs-stdlib/tests/capability.rs::every_reach_past_std_is_in_a_file_this_list_names",
+        "test:crates/nvs-stdlib/tests/capability.rs::nvs_stdlib_reaches_the_os_only_through_the_gate"
+      ]
     },
     {
       "claim": "Extension sandbox or capability escape",
@@ -8121,13 +8282,23 @@
       "claim": "Extension sandbox or capability escape",
       "table": "capabilities",
       "path": "Core\\IO::stdin: none",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/tests/capability.rs::every_door_names_the_capability_its_member_declares",
+        "test:crates/nvs-stdlib/tests/capability.rs::every_reach_past_std_is_in_a_file_this_list_names",
+        "test:crates/nvs-stdlib/tests/capability.rs::nvs_stdlib_reaches_the_os_only_through_the_gate"
+      ]
     },
     {
       "claim": "Extension sandbox or capability escape",
       "table": "capabilities",
       "path": "Core\\IO::stdinStream: none",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/tests/capability.rs::every_door_names_the_capability_its_member_declares",
+        "test:crates/nvs-stdlib/tests/capability.rs::every_reach_past_std_is_in_a_file_this_list_names",
+        "test:crates/nvs-stdlib/tests/capability.rs::nvs_stdlib_reaches_the_os_only_through_the_gate"
+      ]
     },
     {
       "claim": "Extension sandbox or capability escape",
@@ -8171,85 +8342,155 @@
       "claim": "Extension sandbox or capability escape",
       "table": "capabilities",
       "path": "Core\\IO\\File::close: none",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/tests/capability.rs::every_door_names_the_capability_its_member_declares",
+        "test:crates/nvs-stdlib/tests/capability.rs::every_reach_past_std_is_in_a_file_this_list_names",
+        "test:crates/nvs-stdlib/tests/capability.rs::nvs_stdlib_reaches_the_os_only_through_the_gate"
+      ]
     },
     {
       "claim": "Extension sandbox or capability escape",
       "table": "capabilities",
       "path": "Core\\IO\\File::flush: none",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/tests/capability.rs::every_door_names_the_capability_its_member_declares",
+        "test:crates/nvs-stdlib/tests/capability.rs::every_reach_past_std_is_in_a_file_this_list_names",
+        "test:crates/nvs-stdlib/tests/capability.rs::nvs_stdlib_reaches_the_os_only_through_the_gate"
+      ]
     },
     {
       "claim": "Extension sandbox or capability escape",
       "table": "capabilities",
       "path": "Core\\IO\\File::lock: none",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/tests/capability.rs::every_door_names_the_capability_its_member_declares",
+        "test:crates/nvs-stdlib/tests/capability.rs::every_reach_past_std_is_in_a_file_this_list_names",
+        "test:crates/nvs-stdlib/tests/capability.rs::nvs_stdlib_reaches_the_os_only_through_the_gate"
+      ]
     },
     {
       "claim": "Extension sandbox or capability escape",
       "table": "capabilities",
       "path": "Core\\IO\\File::read: none",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/tests/capability.rs::every_door_names_the_capability_its_member_declares",
+        "test:crates/nvs-stdlib/tests/capability.rs::every_reach_past_std_is_in_a_file_this_list_names",
+        "test:crates/nvs-stdlib/tests/capability.rs::nvs_stdlib_reaches_the_os_only_through_the_gate"
+      ]
     },
     {
       "claim": "Extension sandbox or capability escape",
       "table": "capabilities",
       "path": "Core\\IO\\File::readBytes: none",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/tests/capability.rs::every_door_names_the_capability_its_member_declares",
+        "test:crates/nvs-stdlib/tests/capability.rs::every_reach_past_std_is_in_a_file_this_list_names",
+        "test:crates/nvs-stdlib/tests/capability.rs::nvs_stdlib_reaches_the_os_only_through_the_gate"
+      ]
     },
     {
       "claim": "Extension sandbox or capability escape",
       "table": "capabilities",
       "path": "Core\\IO\\File::readLine: none",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/tests/capability.rs::every_door_names_the_capability_its_member_declares",
+        "test:crates/nvs-stdlib/tests/capability.rs::every_reach_past_std_is_in_a_file_this_list_names",
+        "test:crates/nvs-stdlib/tests/capability.rs::nvs_stdlib_reaches_the_os_only_through_the_gate"
+      ]
     },
     {
       "claim": "Extension sandbox or capability escape",
       "table": "capabilities",
       "path": "Core\\IO\\File::seek: none",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/tests/capability.rs::every_door_names_the_capability_its_member_declares",
+        "test:crates/nvs-stdlib/tests/capability.rs::every_reach_past_std_is_in_a_file_this_list_names",
+        "test:crates/nvs-stdlib/tests/capability.rs::nvs_stdlib_reaches_the_os_only_through_the_gate"
+      ]
     },
     {
       "claim": "Extension sandbox or capability escape",
       "table": "capabilities",
       "path": "Core\\IO\\File::tell: none",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/tests/capability.rs::every_door_names_the_capability_its_member_declares",
+        "test:crates/nvs-stdlib/tests/capability.rs::every_reach_past_std_is_in_a_file_this_list_names",
+        "test:crates/nvs-stdlib/tests/capability.rs::nvs_stdlib_reaches_the_os_only_through_the_gate"
+      ]
     },
     {
       "claim": "Extension sandbox or capability escape",
       "table": "capabilities",
       "path": "Core\\IO\\File::truncate: none",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/tests/capability.rs::every_door_names_the_capability_its_member_declares",
+        "test:crates/nvs-stdlib/tests/capability.rs::every_reach_past_std_is_in_a_file_this_list_names",
+        "test:crates/nvs-stdlib/tests/capability.rs::nvs_stdlib_reaches_the_os_only_through_the_gate"
+      ]
     },
     {
       "claim": "Extension sandbox or capability escape",
       "table": "capabilities",
       "path": "Core\\IO\\File::write: none",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/tests/capability.rs::every_door_names_the_capability_its_member_declares",
+        "test:crates/nvs-stdlib/tests/capability.rs::every_reach_past_std_is_in_a_file_this_list_names",
+        "test:crates/nvs-stdlib/tests/capability.rs::nvs_stdlib_reaches_the_os_only_through_the_gate"
+      ]
     },
     {
       "claim": "Extension sandbox or capability escape",
       "table": "capabilities",
       "path": "Core\\IO\\Metadata::isDirectory: none",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/tests/capability.rs::every_door_names_the_capability_its_member_declares",
+        "test:crates/nvs-stdlib/tests/capability.rs::every_reach_past_std_is_in_a_file_this_list_names",
+        "test:crates/nvs-stdlib/tests/capability.rs::nvs_stdlib_reaches_the_os_only_through_the_gate"
+      ]
     },
     {
       "claim": "Extension sandbox or capability escape",
       "table": "capabilities",
       "path": "Core\\IO\\Metadata::isFile: none",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/tests/capability.rs::every_door_names_the_capability_its_member_declares",
+        "test:crates/nvs-stdlib/tests/capability.rs::every_reach_past_std_is_in_a_file_this_list_names",
+        "test:crates/nvs-stdlib/tests/capability.rs::nvs_stdlib_reaches_the_os_only_through_the_gate"
+      ]
     },
     {
       "claim": "Extension sandbox or capability escape",
       "table": "capabilities",
       "path": "Core\\IO\\Metadata::modifiedAt: none",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/tests/capability.rs::every_door_names_the_capability_its_member_declares",
+        "test:crates/nvs-stdlib/tests/capability.rs::every_reach_past_std_is_in_a_file_this_list_names",
+        "test:crates/nvs-stdlib/tests/capability.rs::nvs_stdlib_reaches_the_os_only_through_the_gate"
+      ]
     },
     {
       "claim": "Extension sandbox or capability escape",
       "table": "capabilities",
       "path": "Core\\IO\\Metadata::size: none",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/tests/capability.rs::every_door_names_the_capability_its_member_declares",
+        "test:crates/nvs-stdlib/tests/capability.rs::every_reach_past_std_is_in_a_file_this_list_names",
+        "test:crates/nvs-stdlib/tests/capability.rs::nvs_stdlib_reaches_the_os_only_through_the_gate"
+      ]
     },
     {
       "claim": "Extension sandbox or capability escape",
@@ -8282,13 +8523,23 @@
       "claim": "Extension sandbox or capability escape",
       "table": "capabilities",
       "path": "Core\\Log::write: none",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/tests/capability.rs::every_door_names_the_capability_its_member_declares",
+        "test:crates/nvs-stdlib/tests/capability.rs::every_reach_past_std_is_in_a_file_this_list_names",
+        "test:crates/nvs-stdlib/tests/capability.rs::nvs_stdlib_reaches_the_os_only_through_the_gate"
+      ]
     },
     {
       "claim": "Extension sandbox or capability escape",
       "table": "capabilities",
       "path": "Core\\Mail::preview: none",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/tests/capability.rs::every_door_names_the_capability_its_member_declares",
+        "test:crates/nvs-stdlib/tests/capability.rs::every_reach_past_std_is_in_a_file_this_list_names",
+        "test:crates/nvs-stdlib/tests/capability.rs::nvs_stdlib_reaches_the_os_only_through_the_gate"
+      ]
     },
     {
       "claim": "Extension sandbox or capability escape",
@@ -8303,13 +8554,23 @@
       "claim": "Extension sandbox or capability escape",
       "table": "capabilities",
       "path": "Core\\Mail\\Attachment::bytes: none",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/tests/capability.rs::every_door_names_the_capability_its_member_declares",
+        "test:crates/nvs-stdlib/tests/capability.rs::every_reach_past_std_is_in_a_file_this_list_names",
+        "test:crates/nvs-stdlib/tests/capability.rs::nvs_stdlib_reaches_the_os_only_through_the_gate"
+      ]
     },
     {
       "claim": "Extension sandbox or capability escape",
       "table": "capabilities",
       "path": "Core\\Mail\\Attachment::fromBytes: none",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/tests/capability.rs::every_door_names_the_capability_its_member_declares",
+        "test:crates/nvs-stdlib/tests/capability.rs::every_reach_past_std_is_in_a_file_this_list_names",
+        "test:crates/nvs-stdlib/tests/capability.rs::nvs_stdlib_reaches_the_os_only_through_the_gate"
+      ]
     },
     {
       "claim": "Extension sandbox or capability escape",
@@ -8324,7 +8585,12 @@
       "claim": "Extension sandbox or capability escape",
       "table": "capabilities",
       "path": "Core\\Mail\\Attachment::inlineBytes: none",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/tests/capability.rs::every_door_names_the_capability_its_member_declares",
+        "test:crates/nvs-stdlib/tests/capability.rs::every_reach_past_std_is_in_a_file_this_list_names",
+        "test:crates/nvs-stdlib/tests/capability.rs::nvs_stdlib_reaches_the_os_only_through_the_gate"
+      ]
     },
     {
       "claim": "Extension sandbox or capability escape",
@@ -8339,25 +8605,45 @@
       "claim": "Extension sandbox or capability escape",
       "table": "capabilities",
       "path": "Core\\Mail\\Attachment::isInline: none",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/tests/capability.rs::every_door_names_the_capability_its_member_declares",
+        "test:crates/nvs-stdlib/tests/capability.rs::every_reach_past_std_is_in_a_file_this_list_names",
+        "test:crates/nvs-stdlib/tests/capability.rs::nvs_stdlib_reaches_the_os_only_through_the_gate"
+      ]
     },
     {
       "claim": "Extension sandbox or capability escape",
       "table": "capabilities",
       "path": "Core\\Mail\\Attachment::name: none",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/tests/capability.rs::every_door_names_the_capability_its_member_declares",
+        "test:crates/nvs-stdlib/tests/capability.rs::every_reach_past_std_is_in_a_file_this_list_names",
+        "test:crates/nvs-stdlib/tests/capability.rs::nvs_stdlib_reaches_the_os_only_through_the_gate"
+      ]
     },
     {
       "claim": "Extension sandbox or capability escape",
       "table": "capabilities",
       "path": "Core\\Mail\\Attachment::src: none",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/tests/capability.rs::every_door_names_the_capability_its_member_declares",
+        "test:crates/nvs-stdlib/tests/capability.rs::every_reach_past_std_is_in_a_file_this_list_names",
+        "test:crates/nvs-stdlib/tests/capability.rs::nvs_stdlib_reaches_the_os_only_through_the_gate"
+      ]
     },
     {
       "claim": "Extension sandbox or capability escape",
       "table": "capabilities",
       "path": "Core\\Mail\\Attachment::type: none",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/tests/capability.rs::every_door_names_the_capability_its_member_declares",
+        "test:crates/nvs-stdlib/tests/capability.rs::every_reach_past_std_is_in_a_file_this_list_names",
+        "test:crates/nvs-stdlib/tests/capability.rs::nvs_stdlib_reaches_the_os_only_through_the_gate"
+      ]
     },
     {
       "claim": "Extension sandbox or capability escape",
@@ -8412,19 +8698,34 @@
       "claim": "Extension sandbox or capability escape",
       "table": "capabilities",
       "path": "Core\\Net\\Datagram::close: none",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/tests/capability.rs::every_door_names_the_capability_its_member_declares",
+        "test:crates/nvs-stdlib/tests/capability.rs::every_reach_past_std_is_in_a_file_this_list_names",
+        "test:crates/nvs-stdlib/tests/capability.rs::nvs_stdlib_reaches_the_os_only_through_the_gate"
+      ]
     },
     {
       "claim": "Extension sandbox or capability escape",
       "table": "capabilities",
       "path": "Core\\Net\\Datagram::port: none",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/tests/capability.rs::every_door_names_the_capability_its_member_declares",
+        "test:crates/nvs-stdlib/tests/capability.rs::every_reach_past_std_is_in_a_file_this_list_names",
+        "test:crates/nvs-stdlib/tests/capability.rs::nvs_stdlib_reaches_the_os_only_through_the_gate"
+      ]
     },
     {
       "claim": "Extension sandbox or capability escape",
       "table": "capabilities",
       "path": "Core\\Net\\Datagram::receive: none",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/tests/capability.rs::every_door_names_the_capability_its_member_declares",
+        "test:crates/nvs-stdlib/tests/capability.rs::every_reach_past_std_is_in_a_file_this_list_names",
+        "test:crates/nvs-stdlib/tests/capability.rs::nvs_stdlib_reaches_the_os_only_through_the_gate"
+      ]
     },
     {
       "claim": "Extension sandbox or capability escape",
@@ -8439,55 +8740,100 @@
       "claim": "Extension sandbox or capability escape",
       "table": "capabilities",
       "path": "Core\\Net\\Datagram\\Message::host: none",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/tests/capability.rs::every_door_names_the_capability_its_member_declares",
+        "test:crates/nvs-stdlib/tests/capability.rs::every_reach_past_std_is_in_a_file_this_list_names",
+        "test:crates/nvs-stdlib/tests/capability.rs::nvs_stdlib_reaches_the_os_only_through_the_gate"
+      ]
     },
     {
       "claim": "Extension sandbox or capability escape",
       "table": "capabilities",
       "path": "Core\\Net\\Datagram\\Message::payload: none",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/tests/capability.rs::every_door_names_the_capability_its_member_declares",
+        "test:crates/nvs-stdlib/tests/capability.rs::every_reach_past_std_is_in_a_file_this_list_names",
+        "test:crates/nvs-stdlib/tests/capability.rs::nvs_stdlib_reaches_the_os_only_through_the_gate"
+      ]
     },
     {
       "claim": "Extension sandbox or capability escape",
       "table": "capabilities",
       "path": "Core\\Net\\Datagram\\Message::port: none",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/tests/capability.rs::every_door_names_the_capability_its_member_declares",
+        "test:crates/nvs-stdlib/tests/capability.rs::every_reach_past_std_is_in_a_file_this_list_names",
+        "test:crates/nvs-stdlib/tests/capability.rs::nvs_stdlib_reaches_the_os_only_through_the_gate"
+      ]
     },
     {
       "claim": "Extension sandbox or capability escape",
       "table": "capabilities",
       "path": "Core\\Net\\Listener::accept: none",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/tests/capability.rs::every_door_names_the_capability_its_member_declares",
+        "test:crates/nvs-stdlib/tests/capability.rs::every_reach_past_std_is_in_a_file_this_list_names",
+        "test:crates/nvs-stdlib/tests/capability.rs::nvs_stdlib_reaches_the_os_only_through_the_gate"
+      ]
     },
     {
       "claim": "Extension sandbox or capability escape",
       "table": "capabilities",
       "path": "Core\\Net\\Listener::close: none",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/tests/capability.rs::every_door_names_the_capability_its_member_declares",
+        "test:crates/nvs-stdlib/tests/capability.rs::every_reach_past_std_is_in_a_file_this_list_names",
+        "test:crates/nvs-stdlib/tests/capability.rs::nvs_stdlib_reaches_the_os_only_through_the_gate"
+      ]
     },
     {
       "claim": "Extension sandbox or capability escape",
       "table": "capabilities",
       "path": "Core\\Net\\Listener::port: none",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/tests/capability.rs::every_door_names_the_capability_its_member_declares",
+        "test:crates/nvs-stdlib/tests/capability.rs::every_reach_past_std_is_in_a_file_this_list_names",
+        "test:crates/nvs-stdlib/tests/capability.rs::nvs_stdlib_reaches_the_os_only_through_the_gate"
+      ]
     },
     {
       "claim": "Extension sandbox or capability escape",
       "table": "capabilities",
       "path": "Core\\Net\\Stream::close: none",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/tests/capability.rs::every_door_names_the_capability_its_member_declares",
+        "test:crates/nvs-stdlib/tests/capability.rs::every_reach_past_std_is_in_a_file_this_list_names",
+        "test:crates/nvs-stdlib/tests/capability.rs::nvs_stdlib_reaches_the_os_only_through_the_gate"
+      ]
     },
     {
       "claim": "Extension sandbox or capability escape",
       "table": "capabilities",
       "path": "Core\\Net\\Stream::read: none",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/tests/capability.rs::every_door_names_the_capability_its_member_declares",
+        "test:crates/nvs-stdlib/tests/capability.rs::every_reach_past_std_is_in_a_file_this_list_names",
+        "test:crates/nvs-stdlib/tests/capability.rs::nvs_stdlib_reaches_the_os_only_through_the_gate"
+      ]
     },
     {
       "claim": "Extension sandbox or capability escape",
       "table": "capabilities",
       "path": "Core\\Net\\Stream::write: none",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/tests/capability.rs::every_door_names_the_capability_its_member_declares",
+        "test:crates/nvs-stdlib/tests/capability.rs::every_reach_past_std_is_in_a_file_this_list_names",
+        "test:crates/nvs-stdlib/tests/capability.rs::nvs_stdlib_reaches_the_os_only_through_the_gate"
+      ]
     },
     {
       "claim": "Extension sandbox or capability escape",
@@ -8511,7 +8857,12 @@
       "claim": "Extension sandbox or capability escape",
       "table": "capabilities",
       "path": "Core\\Queue::cancel: none",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/tests/capability.rs::every_door_names_the_capability_its_member_declares",
+        "test:crates/nvs-stdlib/tests/capability.rs::every_reach_past_std_is_in_a_file_this_list_names",
+        "test:crates/nvs-stdlib/tests/capability.rs::nvs_stdlib_reaches_the_os_only_through_the_gate"
+      ]
     },
     {
       "claim": "Extension sandbox or capability escape",
@@ -8563,49 +8914,89 @@
       "claim": "Extension sandbox or capability escape",
       "table": "capabilities",
       "path": "Core\\Queue::stats: none",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/tests/capability.rs::every_door_names_the_capability_its_member_declares",
+        "test:crates/nvs-stdlib/tests/capability.rs::every_reach_past_std_is_in_a_file_this_list_names",
+        "test:crates/nvs-stdlib/tests/capability.rs::nvs_stdlib_reaches_the_os_only_through_the_gate"
+      ]
     },
     {
       "claim": "Extension sandbox or capability escape",
       "table": "capabilities",
       "path": "Core\\Queue::status: none",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/tests/capability.rs::every_door_names_the_capability_its_member_declares",
+        "test:crates/nvs-stdlib/tests/capability.rs::every_reach_past_std_is_in_a_file_this_list_names",
+        "test:crates/nvs-stdlib/tests/capability.rs::nvs_stdlib_reaches_the_os_only_through_the_gate"
+      ]
     },
     {
       "claim": "Extension sandbox or capability escape",
       "table": "capabilities",
       "path": "Core\\Queue\\Stats::attempts: none",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/tests/capability.rs::every_door_names_the_capability_its_member_declares",
+        "test:crates/nvs-stdlib/tests/capability.rs::every_reach_past_std_is_in_a_file_this_list_names",
+        "test:crates/nvs-stdlib/tests/capability.rs::nvs_stdlib_reaches_the_os_only_through_the_gate"
+      ]
     },
     {
       "claim": "Extension sandbox or capability escape",
       "table": "capabilities",
       "path": "Core\\Queue\\Stats::claimed: none",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/tests/capability.rs::every_door_names_the_capability_its_member_declares",
+        "test:crates/nvs-stdlib/tests/capability.rs::every_reach_past_std_is_in_a_file_this_list_names",
+        "test:crates/nvs-stdlib/tests/capability.rs::nvs_stdlib_reaches_the_os_only_through_the_gate"
+      ]
     },
     {
       "claim": "Extension sandbox or capability escape",
       "table": "capabilities",
       "path": "Core\\Queue\\Stats::deadAttempts: none",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/tests/capability.rs::every_door_names_the_capability_its_member_declares",
+        "test:crates/nvs-stdlib/tests/capability.rs::every_reach_past_std_is_in_a_file_this_list_names",
+        "test:crates/nvs-stdlib/tests/capability.rs::nvs_stdlib_reaches_the_os_only_through_the_gate"
+      ]
     },
     {
       "claim": "Extension sandbox or capability escape",
       "table": "capabilities",
       "path": "Core\\Queue\\Stats::deadLettered: none",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/tests/capability.rs::every_door_names_the_capability_its_member_declares",
+        "test:crates/nvs-stdlib/tests/capability.rs::every_reach_past_std_is_in_a_file_this_list_names",
+        "test:crates/nvs-stdlib/tests/capability.rs::nvs_stdlib_reaches_the_os_only_through_the_gate"
+      ]
     },
     {
       "claim": "Extension sandbox or capability escape",
       "table": "capabilities",
       "path": "Core\\Queue\\Stats::nonTransactional: none",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/tests/capability.rs::every_door_names_the_capability_its_member_declares",
+        "test:crates/nvs-stdlib/tests/capability.rs::every_reach_past_std_is_in_a_file_this_list_names",
+        "test:crates/nvs-stdlib/tests/capability.rs::nvs_stdlib_reaches_the_os_only_through_the_gate"
+      ]
     },
     {
       "claim": "Extension sandbox or capability escape",
       "table": "capabilities",
       "path": "Core\\Queue\\Stats::pending: none",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/tests/capability.rs::every_door_names_the_capability_its_member_declares",
+        "test:crates/nvs-stdlib/tests/capability.rs::every_reach_past_std_is_in_a_file_this_list_names",
+        "test:crates/nvs-stdlib/tests/capability.rs::nvs_stdlib_reaches_the_os_only_through_the_gate"
+      ]
     },
     {
       "claim": "Extension sandbox or capability escape",
@@ -8620,43 +9011,78 @@
       "claim": "Extension sandbox or capability escape",
       "table": "capabilities",
       "path": "Core\\RateLimit::consumeLocally: none",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/tests/capability.rs::every_door_names_the_capability_its_member_declares",
+        "test:crates/nvs-stdlib/tests/capability.rs::every_reach_past_std_is_in_a_file_this_list_names",
+        "test:crates/nvs-stdlib/tests/capability.rs::nvs_stdlib_reaches_the_os_only_through_the_gate"
+      ]
     },
     {
       "claim": "Extension sandbox or capability escape",
       "table": "capabilities",
       "path": "Core\\Request\\Part::content: none",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/tests/capability.rs::every_door_names_the_capability_its_member_declares",
+        "test:crates/nvs-stdlib/tests/capability.rs::every_reach_past_std_is_in_a_file_this_list_names",
+        "test:crates/nvs-stdlib/tests/capability.rs::nvs_stdlib_reaches_the_os_only_through_the_gate"
+      ]
     },
     {
       "claim": "Extension sandbox or capability escape",
       "table": "capabilities",
       "path": "Core\\Request\\Part::contentType: none",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/tests/capability.rs::every_door_names_the_capability_its_member_declares",
+        "test:crates/nvs-stdlib/tests/capability.rs::every_reach_past_std_is_in_a_file_this_list_names",
+        "test:crates/nvs-stdlib/tests/capability.rs::nvs_stdlib_reaches_the_os_only_through_the_gate"
+      ]
     },
     {
       "claim": "Extension sandbox or capability escape",
       "table": "capabilities",
       "path": "Core\\Request\\Part::filename: none",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/tests/capability.rs::every_door_names_the_capability_its_member_declares",
+        "test:crates/nvs-stdlib/tests/capability.rs::every_reach_past_std_is_in_a_file_this_list_names",
+        "test:crates/nvs-stdlib/tests/capability.rs::nvs_stdlib_reaches_the_os_only_through_the_gate"
+      ]
     },
     {
       "claim": "Extension sandbox or capability escape",
       "table": "capabilities",
       "path": "Core\\Request\\Part::name: none",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/tests/capability.rs::every_door_names_the_capability_its_member_declares",
+        "test:crates/nvs-stdlib/tests/capability.rs::every_reach_past_std_is_in_a_file_this_list_names",
+        "test:crates/nvs-stdlib/tests/capability.rs::nvs_stdlib_reaches_the_os_only_through_the_gate"
+      ]
     },
     {
       "claim": "Extension sandbox or capability escape",
       "table": "capabilities",
       "path": "Core\\Request\\Part::peek: none",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/tests/capability.rs::every_door_names_the_capability_its_member_declares",
+        "test:crates/nvs-stdlib/tests/capability.rs::every_reach_past_std_is_in_a_file_this_list_names",
+        "test:crates/nvs-stdlib/tests/capability.rs::nvs_stdlib_reaches_the_os_only_through_the_gate"
+      ]
     },
     {
       "claim": "Extension sandbox or capability escape",
       "table": "capabilities",
       "path": "Core\\Request\\Part::readAll: none",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/tests/capability.rs::every_door_names_the_capability_its_member_declares",
+        "test:crates/nvs-stdlib/tests/capability.rs::every_reach_past_std_is_in_a_file_this_list_names",
+        "test:crates/nvs-stdlib/tests/capability.rs::nvs_stdlib_reaches_the_os_only_through_the_gate"
+      ]
     },
     {
       "claim": "Extension sandbox or capability escape",
@@ -8671,19 +9097,34 @@
       "claim": "Extension sandbox or capability escape",
       "table": "capabilities",
       "path": "Core\\Response::addCookie: none",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/tests/capability.rs::every_door_names_the_capability_its_member_declares",
+        "test:crates/nvs-stdlib/tests/capability.rs::every_reach_past_std_is_in_a_file_this_list_names",
+        "test:crates/nvs-stdlib/tests/capability.rs::nvs_stdlib_reaches_the_os_only_through_the_gate"
+      ]
     },
     {
       "claim": "Extension sandbox or capability escape",
       "table": "capabilities",
       "path": "Core\\Response::redirect: none",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/tests/capability.rs::every_door_names_the_capability_its_member_declares",
+        "test:crates/nvs-stdlib/tests/capability.rs::every_reach_past_std_is_in_a_file_this_list_names",
+        "test:crates/nvs-stdlib/tests/capability.rs::nvs_stdlib_reaches_the_os_only_through_the_gate"
+      ]
     },
     {
       "claim": "Extension sandbox or capability escape",
       "table": "capabilities",
       "path": "Core\\Response::sendBytes: none",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/tests/capability.rs::every_door_names_the_capability_its_member_declares",
+        "test:crates/nvs-stdlib/tests/capability.rs::every_reach_past_std_is_in_a_file_this_list_names",
+        "test:crates/nvs-stdlib/tests/capability.rs::nvs_stdlib_reaches_the_os_only_through_the_gate"
+      ]
     },
     {
       "claim": "Extension sandbox or capability escape",
@@ -8701,67 +9142,122 @@
       "claim": "Extension sandbox or capability escape",
       "table": "capabilities",
       "path": "Core\\Response::sendHtml: none",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/tests/capability.rs::every_door_names_the_capability_its_member_declares",
+        "test:crates/nvs-stdlib/tests/capability.rs::every_reach_past_std_is_in_a_file_this_list_names",
+        "test:crates/nvs-stdlib/tests/capability.rs::nvs_stdlib_reaches_the_os_only_through_the_gate"
+      ]
     },
     {
       "claim": "Extension sandbox or capability escape",
       "table": "capabilities",
       "path": "Core\\Response::sendJson: none",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/tests/capability.rs::every_door_names_the_capability_its_member_declares",
+        "test:crates/nvs-stdlib/tests/capability.rs::every_reach_past_std_is_in_a_file_this_list_names",
+        "test:crates/nvs-stdlib/tests/capability.rs::nvs_stdlib_reaches_the_os_only_through_the_gate"
+      ]
     },
     {
       "claim": "Extension sandbox or capability escape",
       "table": "capabilities",
       "path": "Core\\Response::sendSlotted: none",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/tests/capability.rs::every_door_names_the_capability_its_member_declares",
+        "test:crates/nvs-stdlib/tests/capability.rs::every_reach_past_std_is_in_a_file_this_list_names",
+        "test:crates/nvs-stdlib/tests/capability.rs::nvs_stdlib_reaches_the_os_only_through_the_gate"
+      ]
     },
     {
       "claim": "Extension sandbox or capability escape",
       "table": "capabilities",
       "path": "Core\\Response::sendText: none",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/tests/capability.rs::every_door_names_the_capability_its_member_declares",
+        "test:crates/nvs-stdlib/tests/capability.rs::every_reach_past_std_is_in_a_file_this_list_names",
+        "test:crates/nvs-stdlib/tests/capability.rs::nvs_stdlib_reaches_the_os_only_through_the_gate"
+      ]
     },
     {
       "claim": "Extension sandbox or capability escape",
       "table": "capabilities",
       "path": "Core\\Response::setHeader: none",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/tests/capability.rs::every_door_names_the_capability_its_member_declares",
+        "test:crates/nvs-stdlib/tests/capability.rs::every_reach_past_std_is_in_a_file_this_list_names",
+        "test:crates/nvs-stdlib/tests/capability.rs::nvs_stdlib_reaches_the_os_only_through_the_gate"
+      ]
     },
     {
       "claim": "Extension sandbox or capability escape",
       "table": "capabilities",
       "path": "Core\\Response::setStatus: none",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/tests/capability.rs::every_door_names_the_capability_its_member_declares",
+        "test:crates/nvs-stdlib/tests/capability.rs::every_reach_past_std_is_in_a_file_this_list_names",
+        "test:crates/nvs-stdlib/tests/capability.rs::nvs_stdlib_reaches_the_os_only_through_the_gate"
+      ]
     },
     {
       "claim": "Extension sandbox or capability escape",
       "table": "capabilities",
       "path": "Core\\Response::startStream: none",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/tests/capability.rs::every_door_names_the_capability_its_member_declares",
+        "test:crates/nvs-stdlib/tests/capability.rs::every_reach_past_std_is_in_a_file_this_list_names",
+        "test:crates/nvs-stdlib/tests/capability.rs::nvs_stdlib_reaches_the_os_only_through_the_gate"
+      ]
     },
     {
       "claim": "Extension sandbox or capability escape",
       "table": "capabilities",
       "path": "Core\\Socket::current: none",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/tests/capability.rs::every_door_names_the_capability_its_member_declares",
+        "test:crates/nvs-stdlib/tests/capability.rs::every_reach_past_std_is_in_a_file_this_list_names",
+        "test:crates/nvs-stdlib/tests/capability.rs::nvs_stdlib_reaches_the_os_only_through_the_gate"
+      ]
     },
     {
       "claim": "Extension sandbox or capability escape",
       "table": "capabilities",
       "path": "Core\\Socket::receive: none",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/tests/capability.rs::every_door_names_the_capability_its_member_declares",
+        "test:crates/nvs-stdlib/tests/capability.rs::every_reach_past_std_is_in_a_file_this_list_names",
+        "test:crates/nvs-stdlib/tests/capability.rs::nvs_stdlib_reaches_the_os_only_through_the_gate"
+      ]
     },
     {
       "claim": "Extension sandbox or capability escape",
       "table": "capabilities",
       "path": "Core\\Socket::send: none",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/tests/capability.rs::every_door_names_the_capability_its_member_declares",
+        "test:crates/nvs-stdlib/tests/capability.rs::every_reach_past_std_is_in_a_file_this_list_names",
+        "test:crates/nvs-stdlib/tests/capability.rs::nvs_stdlib_reaches_the_os_only_through_the_gate"
+      ]
     },
     {
       "claim": "Extension sandbox or capability escape",
       "table": "capabilities",
       "path": "Core\\Socket::sendBytes: none",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/tests/capability.rs::every_door_names_the_capability_its_member_declares",
+        "test:crates/nvs-stdlib/tests/capability.rs::every_reach_past_std_is_in_a_file_this_list_names",
+        "test:crates/nvs-stdlib/tests/capability.rs::nvs_stdlib_reaches_the_os_only_through_the_gate"
+      ]
     },
     {
       "claim": "Extension sandbox or capability escape",
@@ -8776,31 +9272,56 @@
       "claim": "Extension sandbox or capability escape",
       "table": "capabilities",
       "path": "Core\\Sse::current: none",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/tests/capability.rs::every_door_names_the_capability_its_member_declares",
+        "test:crates/nvs-stdlib/tests/capability.rs::every_reach_past_std_is_in_a_file_this_list_names",
+        "test:crates/nvs-stdlib/tests/capability.rs::nvs_stdlib_reaches_the_os_only_through_the_gate"
+      ]
     },
     {
       "claim": "Extension sandbox or capability escape",
       "table": "capabilities",
       "path": "Core\\Sse::receive: none",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/tests/capability.rs::every_door_names_the_capability_its_member_declares",
+        "test:crates/nvs-stdlib/tests/capability.rs::every_reach_past_std_is_in_a_file_this_list_names",
+        "test:crates/nvs-stdlib/tests/capability.rs::nvs_stdlib_reaches_the_os_only_through_the_gate"
+      ]
     },
     {
       "claim": "Extension sandbox or capability escape",
       "table": "capabilities",
       "path": "Core\\Sse::send: none",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/tests/capability.rs::every_door_names_the_capability_its_member_declares",
+        "test:crates/nvs-stdlib/tests/capability.rs::every_reach_past_std_is_in_a_file_this_list_names",
+        "test:crates/nvs-stdlib/tests/capability.rs::nvs_stdlib_reaches_the_os_only_through_the_gate"
+      ]
     },
     {
       "claim": "Extension sandbox or capability escape",
       "table": "capabilities",
       "path": "Core\\Sse::setRetryDelay: none",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/tests/capability.rs::every_door_names_the_capability_its_member_declares",
+        "test:crates/nvs-stdlib/tests/capability.rs::every_reach_past_std_is_in_a_file_this_list_names",
+        "test:crates/nvs-stdlib/tests/capability.rs::nvs_stdlib_reaches_the_os_only_through_the_gate"
+      ]
     },
     {
       "claim": "Extension sandbox or capability escape",
       "table": "capabilities",
       "path": "Core\\Sse::startStream: none",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/tests/capability.rs::every_door_names_the_capability_its_member_declares",
+        "test:crates/nvs-stdlib/tests/capability.rs::every_reach_past_std_is_in_a_file_this_list_names",
+        "test:crates/nvs-stdlib/tests/capability.rs::nvs_stdlib_reaches_the_os_only_through_the_gate"
+      ]
     },
     {
       "claim": "Extension sandbox or capability escape",
@@ -8851,7 +9372,12 @@
       "claim": "Extension sandbox or capability escape",
       "table": "capabilities",
       "path": "Core\\WebPush::applicationServerKey: none",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/tests/capability.rs::every_door_names_the_capability_its_member_declares",
+        "test:crates/nvs-stdlib/tests/capability.rs::every_reach_past_std_is_in_a_file_this_list_names",
+        "test:crates/nvs-stdlib/tests/capability.rs::nvs_stdlib_reaches_the_os_only_through_the_gate"
+      ]
     },
     {
       "claim": "Extension sandbox or capability escape",
@@ -8866,13 +9392,23 @@
       "claim": "Extension sandbox or capability escape",
       "table": "capabilities",
       "path": "Core\\WebPush::subscription: none",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/tests/capability.rs::every_door_names_the_capability_its_member_declares",
+        "test:crates/nvs-stdlib/tests/capability.rs::every_reach_past_std_is_in_a_file_this_list_names",
+        "test:crates/nvs-stdlib/tests/capability.rs::nvs_stdlib_reaches_the_os_only_through_the_gate"
+      ]
     },
     {
       "claim": "Extension sandbox or capability escape",
       "table": "capabilities",
       "path": "Core\\Zip::createForDownload: none",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/tests/capability.rs::every_door_names_the_capability_its_member_declares",
+        "test:crates/nvs-stdlib/tests/capability.rs::every_reach_past_std_is_in_a_file_this_list_names",
+        "test:crates/nvs-stdlib/tests/capability.rs::nvs_stdlib_reaches_the_os_only_through_the_gate"
+      ]
     },
     {
       "claim": "Extension sandbox or capability escape",
@@ -8887,7 +9423,12 @@
       "claim": "Extension sandbox or capability escape",
       "table": "capabilities",
       "path": "Core\\Zip::entries: none",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/tests/capability.rs::every_door_names_the_capability_its_member_declares",
+        "test:crates/nvs-stdlib/tests/capability.rs::every_reach_past_std_is_in_a_file_this_list_names",
+        "test:crates/nvs-stdlib/tests/capability.rs::nvs_stdlib_reaches_the_os_only_through_the_gate"
+      ]
     },
     {
       "claim": "Extension sandbox or capability escape",
@@ -8911,25 +9452,45 @@
       "claim": "Extension sandbox or capability escape",
       "table": "capabilities",
       "path": "Core\\Zip::read: none",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/tests/capability.rs::every_door_names_the_capability_its_member_declares",
+        "test:crates/nvs-stdlib/tests/capability.rs::every_reach_past_std_is_in_a_file_this_list_names",
+        "test:crates/nvs-stdlib/tests/capability.rs::nvs_stdlib_reaches_the_os_only_through_the_gate"
+      ]
     },
     {
       "claim": "Extension sandbox or capability escape",
       "table": "capabilities",
       "path": "Core\\Zip::stream: none",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/tests/capability.rs::every_door_names_the_capability_its_member_declares",
+        "test:crates/nvs-stdlib/tests/capability.rs::every_reach_past_std_is_in_a_file_this_list_names",
+        "test:crates/nvs-stdlib/tests/capability.rs::nvs_stdlib_reaches_the_os_only_through_the_gate"
+      ]
     },
     {
       "claim": "Extension sandbox or capability escape",
       "table": "capabilities",
       "path": "Core\\Zip\\Writer::add: none",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/tests/capability.rs::every_door_names_the_capability_its_member_declares",
+        "test:crates/nvs-stdlib/tests/capability.rs::every_reach_past_std_is_in_a_file_this_list_names",
+        "test:crates/nvs-stdlib/tests/capability.rs::nvs_stdlib_reaches_the_os_only_through_the_gate"
+      ]
     },
     {
       "claim": "Extension sandbox or capability escape",
       "table": "capabilities",
       "path": "Core\\Zip\\Writer::finish: none",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/tests/capability.rs::every_door_names_the_capability_its_member_declares",
+        "test:crates/nvs-stdlib/tests/capability.rs::every_reach_past_std_is_in_a_file_this_list_names",
+        "test:crates/nvs-stdlib/tests/capability.rs::nvs_stdlib_reaches_the_os_only_through_the_gate"
+      ]
     },
     {
       "claim": "Extension sandbox or capability escape",
@@ -9312,7 +9873,11 @@
       "claim": "Extension sandbox or capability escape",
       "table": "extension-imports",
       "path": "wasi:io/error",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-ext/tests/files.rs::the_text_of_a_failed_stream_names_no_path_of_the_host",
+        "test:crates/nvs-ext/tests/wasmtime_features.rs::wasmtime_builds_with_no_feature_the_engine_turns_off"
+      ]
     },
     {
       "claim": "Extension sandbox or capability escape",
@@ -9368,49 +9933,89 @@
       "claim": "Extension sandbox or capability escape",
       "table": "needs-none",
       "path": "Core\\Arr",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/tests/capability.rs::every_door_names_the_capability_its_member_declares",
+        "test:crates/nvs-stdlib/tests/capability.rs::every_reach_past_std_is_in_a_file_this_list_names",
+        "test:crates/nvs-stdlib/tests/capability.rs::nvs_stdlib_reaches_the_os_only_through_the_gate"
+      ]
     },
     {
       "claim": "Extension sandbox or capability escape",
       "table": "needs-none",
       "path": "Core\\Ast",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/tests/capability.rs::every_door_names_the_capability_its_member_declares",
+        "test:crates/nvs-stdlib/tests/capability.rs::every_reach_past_std_is_in_a_file_this_list_names",
+        "test:crates/nvs-stdlib/tests/capability.rs::nvs_stdlib_reaches_the_os_only_through_the_gate"
+      ]
     },
     {
       "claim": "Extension sandbox or capability escape",
       "table": "needs-none",
       "path": "Core\\Ast\\Node",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/tests/capability.rs::every_door_names_the_capability_its_member_declares",
+        "test:crates/nvs-stdlib/tests/capability.rs::every_reach_past_std_is_in_a_file_this_list_names",
+        "test:crates/nvs-stdlib/tests/capability.rs::nvs_stdlib_reaches_the_os_only_through_the_gate"
+      ]
     },
     {
       "claim": "Extension sandbox or capability escape",
       "table": "needs-none",
       "path": "Core\\Attributes",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/tests/capability.rs::every_door_names_the_capability_its_member_declares",
+        "test:crates/nvs-stdlib/tests/capability.rs::every_reach_past_std_is_in_a_file_this_list_names",
+        "test:crates/nvs-stdlib/tests/capability.rs::nvs_stdlib_reaches_the_os_only_through_the_gate"
+      ]
     },
     {
       "claim": "Extension sandbox or capability escape",
       "table": "needs-none",
       "path": "Core\\BigInt",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/tests/capability.rs::every_door_names_the_capability_its_member_declares",
+        "test:crates/nvs-stdlib/tests/capability.rs::every_reach_past_std_is_in_a_file_this_list_names",
+        "test:crates/nvs-stdlib/tests/capability.rs::nvs_stdlib_reaches_the_os_only_through_the_gate"
+      ]
     },
     {
       "claim": "Extension sandbox or capability escape",
       "table": "needs-none",
       "path": "Core\\Budget",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/tests/capability.rs::every_door_names_the_capability_its_member_declares",
+        "test:crates/nvs-stdlib/tests/capability.rs::every_reach_past_std_is_in_a_file_this_list_names",
+        "test:crates/nvs-stdlib/tests/capability.rs::nvs_stdlib_reaches_the_os_only_through_the_gate"
+      ]
     },
     {
       "claim": "Extension sandbox or capability escape",
       "table": "needs-none",
       "path": "Core\\Bytes",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/tests/capability.rs::every_door_names_the_capability_its_member_declares",
+        "test:crates/nvs-stdlib/tests/capability.rs::every_reach_past_std_is_in_a_file_this_list_names",
+        "test:crates/nvs-stdlib/tests/capability.rs::nvs_stdlib_reaches_the_os_only_through_the_gate"
+      ]
     },
     {
       "claim": "Extension sandbox or capability escape",
       "table": "needs-none",
       "path": "Core\\Cache\\SecretEntry",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/tests/capability.rs::every_door_names_the_capability_its_member_declares",
+        "test:crates/nvs-stdlib/tests/capability.rs::every_reach_past_std_is_in_a_file_this_list_names",
+        "test:crates/nvs-stdlib/tests/capability.rs::nvs_stdlib_reaches_the_os_only_through_the_gate"
+      ]
     },
     {
       "claim": "Extension sandbox or capability escape",
@@ -9425,283 +10030,518 @@
       "claim": "Extension sandbox or capability escape",
       "table": "needs-none",
       "path": "Core\\Cldr",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/tests/capability.rs::every_door_names_the_capability_its_member_declares",
+        "test:crates/nvs-stdlib/tests/capability.rs::every_reach_past_std_is_in_a_file_this_list_names",
+        "test:crates/nvs-stdlib/tests/capability.rs::nvs_stdlib_reaches_the_os_only_through_the_gate"
+      ]
     },
     {
       "claim": "Extension sandbox or capability escape",
       "table": "needs-none",
       "path": "Core\\Cli",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/tests/capability.rs::every_door_names_the_capability_its_member_declares",
+        "test:crates/nvs-stdlib/tests/capability.rs::every_reach_past_std_is_in_a_file_this_list_names",
+        "test:crates/nvs-stdlib/tests/capability.rs::nvs_stdlib_reaches_the_os_only_through_the_gate"
+      ]
     },
     {
       "claim": "Extension sandbox or capability escape",
       "table": "needs-none",
       "path": "Core\\Cli\\Color",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/tests/capability.rs::every_door_names_the_capability_its_member_declares",
+        "test:crates/nvs-stdlib/tests/capability.rs::every_reach_past_std_is_in_a_file_this_list_names",
+        "test:crates/nvs-stdlib/tests/capability.rs::nvs_stdlib_reaches_the_os_only_through_the_gate"
+      ]
     },
     {
       "claim": "Extension sandbox or capability escape",
       "table": "needs-none",
       "path": "Core\\Cli\\Live",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/tests/capability.rs::every_door_names_the_capability_its_member_declares",
+        "test:crates/nvs-stdlib/tests/capability.rs::every_reach_past_std_is_in_a_file_this_list_names",
+        "test:crates/nvs-stdlib/tests/capability.rs::nvs_stdlib_reaches_the_os_only_through_the_gate"
+      ]
     },
     {
       "claim": "Extension sandbox or capability escape",
       "table": "needs-none",
       "path": "Core\\Cli\\Progress",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/tests/capability.rs::every_door_names_the_capability_its_member_declares",
+        "test:crates/nvs-stdlib/tests/capability.rs::every_reach_past_std_is_in_a_file_this_list_names",
+        "test:crates/nvs-stdlib/tests/capability.rs::nvs_stdlib_reaches_the_os_only_through_the_gate"
+      ]
     },
     {
       "claim": "Extension sandbox or capability escape",
       "table": "needs-none",
       "path": "Core\\Cli\\Style",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/tests/capability.rs::every_door_names_the_capability_its_member_declares",
+        "test:crates/nvs-stdlib/tests/capability.rs::every_reach_past_std_is_in_a_file_this_list_names",
+        "test:crates/nvs-stdlib/tests/capability.rs::nvs_stdlib_reaches_the_os_only_through_the_gate"
+      ]
     },
     {
       "claim": "Extension sandbox or capability escape",
       "table": "needs-none",
       "path": "Core\\Cli\\Text",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/tests/capability.rs::every_door_names_the_capability_its_member_declares",
+        "test:crates/nvs-stdlib/tests/capability.rs::every_reach_past_std_is_in_a_file_this_list_names",
+        "test:crates/nvs-stdlib/tests/capability.rs::nvs_stdlib_reaches_the_os_only_through_the_gate"
+      ]
     },
     {
       "claim": "Extension sandbox or capability escape",
       "table": "needs-none",
       "path": "Core\\Command",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/tests/capability.rs::every_door_names_the_capability_its_member_declares",
+        "test:crates/nvs-stdlib/tests/capability.rs::every_reach_past_std_is_in_a_file_this_list_names",
+        "test:crates/nvs-stdlib/tests/capability.rs::nvs_stdlib_reaches_the_os_only_through_the_gate"
+      ]
     },
     {
       "claim": "Extension sandbox or capability escape",
       "table": "needs-none",
       "path": "Core\\Compress",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/tests/capability.rs::every_door_names_the_capability_its_member_declares",
+        "test:crates/nvs-stdlib/tests/capability.rs::every_reach_past_std_is_in_a_file_this_list_names",
+        "test:crates/nvs-stdlib/tests/capability.rs::nvs_stdlib_reaches_the_os_only_through_the_gate"
+      ]
     },
     {
       "claim": "Extension sandbox or capability escape",
       "table": "needs-none",
       "path": "Core\\Compress\\Compressor",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/tests/capability.rs::every_door_names_the_capability_its_member_declares",
+        "test:crates/nvs-stdlib/tests/capability.rs::every_reach_past_std_is_in_a_file_this_list_names",
+        "test:crates/nvs-stdlib/tests/capability.rs::nvs_stdlib_reaches_the_os_only_through_the_gate"
+      ]
     },
     {
       "claim": "Extension sandbox or capability escape",
       "table": "needs-none",
       "path": "Core\\Compress\\Decompressor",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/tests/capability.rs::every_door_names_the_capability_its_member_declares",
+        "test:crates/nvs-stdlib/tests/capability.rs::every_reach_past_std_is_in_a_file_this_list_names",
+        "test:crates/nvs-stdlib/tests/capability.rs::nvs_stdlib_reaches_the_os_only_through_the_gate"
+      ]
     },
     {
       "claim": "Extension sandbox or capability escape",
       "table": "needs-none",
       "path": "Core\\Crypto",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/tests/capability.rs::every_door_names_the_capability_its_member_declares",
+        "test:crates/nvs-stdlib/tests/capability.rs::every_reach_past_std_is_in_a_file_this_list_names",
+        "test:crates/nvs-stdlib/tests/capability.rs::nvs_stdlib_reaches_the_os_only_through_the_gate"
+      ]
     },
     {
       "claim": "Extension sandbox or capability escape",
       "table": "needs-none",
       "path": "Core\\Crypto\\KeyPair",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/tests/capability.rs::every_door_names_the_capability_its_member_declares",
+        "test:crates/nvs-stdlib/tests/capability.rs::every_reach_past_std_is_in_a_file_this_list_names",
+        "test:crates/nvs-stdlib/tests/capability.rs::nvs_stdlib_reaches_the_os_only_through_the_gate"
+      ]
     },
     {
       "claim": "Extension sandbox or capability escape",
       "table": "needs-none",
       "path": "Core\\Crypto\\PublicKey",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/tests/capability.rs::every_door_names_the_capability_its_member_declares",
+        "test:crates/nvs-stdlib/tests/capability.rs::every_reach_past_std_is_in_a_file_this_list_names",
+        "test:crates/nvs-stdlib/tests/capability.rs::nvs_stdlib_reaches_the_os_only_through_the_gate"
+      ]
     },
     {
       "claim": "Extension sandbox or capability escape",
       "table": "needs-none",
       "path": "Core\\Csrf",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/tests/capability.rs::every_door_names_the_capability_its_member_declares",
+        "test:crates/nvs-stdlib/tests/capability.rs::every_reach_past_std_is_in_a_file_this_list_names",
+        "test:crates/nvs-stdlib/tests/capability.rs::nvs_stdlib_reaches_the_os_only_through_the_gate"
+      ]
     },
     {
       "claim": "Extension sandbox or capability escape",
       "table": "needs-none",
       "path": "Core\\Csv",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/tests/capability.rs::every_door_names_the_capability_its_member_declares",
+        "test:crates/nvs-stdlib/tests/capability.rs::every_reach_past_std_is_in_a_file_this_list_names",
+        "test:crates/nvs-stdlib/tests/capability.rs::nvs_stdlib_reaches_the_os_only_through_the_gate"
+      ]
     },
     {
       "claim": "Extension sandbox or capability escape",
       "table": "needs-none",
       "path": "Core\\Csv\\Rows",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/tests/capability.rs::every_door_names_the_capability_its_member_declares",
+        "test:crates/nvs-stdlib/tests/capability.rs::every_reach_past_std_is_in_a_file_this_list_names",
+        "test:crates/nvs-stdlib/tests/capability.rs::nvs_stdlib_reaches_the_os_only_through_the_gate"
+      ]
     },
     {
       "claim": "Extension sandbox or capability escape",
       "table": "needs-none",
       "path": "Core\\Db\\Column",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/tests/capability.rs::every_door_names_the_capability_its_member_declares",
+        "test:crates/nvs-stdlib/tests/capability.rs::every_reach_past_std_is_in_a_file_this_list_names",
+        "test:crates/nvs-stdlib/tests/capability.rs::nvs_stdlib_reaches_the_os_only_through_the_gate"
+      ]
     },
     {
       "claim": "Extension sandbox or capability escape",
       "table": "needs-none",
       "path": "Core\\Db\\Connection",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/tests/capability.rs::every_door_names_the_capability_its_member_declares",
+        "test:crates/nvs-stdlib/tests/capability.rs::every_reach_past_std_is_in_a_file_this_list_names",
+        "test:crates/nvs-stdlib/tests/capability.rs::nvs_stdlib_reaches_the_os_only_through_the_gate"
+      ]
     },
     {
       "claim": "Extension sandbox or capability escape",
       "table": "needs-none",
       "path": "Core\\Db\\InList",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/tests/capability.rs::every_door_names_the_capability_its_member_declares",
+        "test:crates/nvs-stdlib/tests/capability.rs::every_reach_past_std_is_in_a_file_this_list_names",
+        "test:crates/nvs-stdlib/tests/capability.rs::nvs_stdlib_reaches_the_os_only_through_the_gate"
+      ]
     },
     {
       "claim": "Extension sandbox or capability escape",
       "table": "needs-none",
       "path": "Core\\Db\\Plan",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/tests/capability.rs::every_door_names_the_capability_its_member_declares",
+        "test:crates/nvs-stdlib/tests/capability.rs::every_reach_past_std_is_in_a_file_this_list_names",
+        "test:crates/nvs-stdlib/tests/capability.rs::nvs_stdlib_reaches_the_os_only_through_the_gate"
+      ]
     },
     {
       "claim": "Extension sandbox or capability escape",
       "table": "needs-none",
       "path": "Core\\Db\\Plan\\Step",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/tests/capability.rs::every_door_names_the_capability_its_member_declares",
+        "test:crates/nvs-stdlib/tests/capability.rs::every_reach_past_std_is_in_a_file_this_list_names",
+        "test:crates/nvs-stdlib/tests/capability.rs::nvs_stdlib_reaches_the_os_only_through_the_gate"
+      ]
     },
     {
       "claim": "Extension sandbox or capability escape",
       "table": "needs-none",
       "path": "Core\\Db\\Row",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/tests/capability.rs::every_door_names_the_capability_its_member_declares",
+        "test:crates/nvs-stdlib/tests/capability.rs::every_reach_past_std_is_in_a_file_this_list_names",
+        "test:crates/nvs-stdlib/tests/capability.rs::nvs_stdlib_reaches_the_os_only_through_the_gate"
+      ]
     },
     {
       "claim": "Extension sandbox or capability escape",
       "table": "needs-none",
       "path": "Core\\Db\\Rows",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/tests/capability.rs::every_door_names_the_capability_its_member_declares",
+        "test:crates/nvs-stdlib/tests/capability.rs::every_reach_past_std_is_in_a_file_this_list_names",
+        "test:crates/nvs-stdlib/tests/capability.rs::nvs_stdlib_reaches_the_os_only_through_the_gate"
+      ]
     },
     {
       "claim": "Extension sandbox or capability escape",
       "table": "needs-none",
       "path": "Core\\Db\\Stream",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/tests/capability.rs::every_door_names_the_capability_its_member_declares",
+        "test:crates/nvs-stdlib/tests/capability.rs::every_reach_past_std_is_in_a_file_this_list_names",
+        "test:crates/nvs-stdlib/tests/capability.rs::nvs_stdlib_reaches_the_os_only_through_the_gate"
+      ]
     },
     {
       "claim": "Extension sandbox or capability escape",
       "table": "needs-none",
       "path": "Core\\Db\\Transaction",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/tests/capability.rs::every_door_names_the_capability_its_member_declares",
+        "test:crates/nvs-stdlib/tests/capability.rs::every_reach_past_std_is_in_a_file_this_list_names",
+        "test:crates/nvs-stdlib/tests/capability.rs::nvs_stdlib_reaches_the_os_only_through_the_gate"
+      ]
     },
     {
       "claim": "Extension sandbox or capability escape",
       "table": "needs-none",
       "path": "Core\\Db\\Write",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/tests/capability.rs::every_door_names_the_capability_its_member_declares",
+        "test:crates/nvs-stdlib/tests/capability.rs::every_reach_past_std_is_in_a_file_this_list_names",
+        "test:crates/nvs-stdlib/tests/capability.rs::nvs_stdlib_reaches_the_os_only_through_the_gate"
+      ]
     },
     {
       "claim": "Extension sandbox or capability escape",
       "table": "needs-none",
       "path": "Core\\Decimal",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/tests/capability.rs::every_door_names_the_capability_its_member_declares",
+        "test:crates/nvs-stdlib/tests/capability.rs::every_reach_past_std_is_in_a_file_this_list_names",
+        "test:crates/nvs-stdlib/tests/capability.rs::nvs_stdlib_reaches_the_os_only_through_the_gate"
+      ]
     },
     {
       "claim": "Extension sandbox or capability escape",
       "table": "needs-none",
       "path": "Core\\Encoding",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/tests/capability.rs::every_door_names_the_capability_its_member_declares",
+        "test:crates/nvs-stdlib/tests/capability.rs::every_reach_past_std_is_in_a_file_this_list_names",
+        "test:crates/nvs-stdlib/tests/capability.rs::nvs_stdlib_reaches_the_os_only_through_the_gate"
+      ]
     },
     {
       "claim": "Extension sandbox or capability escape",
       "table": "needs-none",
       "path": "Core\\Fatal",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/tests/capability.rs::every_door_names_the_capability_its_member_declares",
+        "test:crates/nvs-stdlib/tests/capability.rs::every_reach_past_std_is_in_a_file_this_list_names",
+        "test:crates/nvs-stdlib/tests/capability.rs::nvs_stdlib_reaches_the_os_only_through_the_gate"
+      ]
     },
     {
       "claim": "Extension sandbox or capability escape",
       "table": "needs-none",
       "path": "Core\\FileTransfer\\Chunks",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/tests/capability.rs::every_door_names_the_capability_its_member_declares",
+        "test:crates/nvs-stdlib/tests/capability.rs::every_reach_past_std_is_in_a_file_this_list_names",
+        "test:crates/nvs-stdlib/tests/capability.rs::nvs_stdlib_reaches_the_os_only_through_the_gate"
+      ]
     },
     {
       "claim": "Extension sandbox or capability escape",
       "table": "needs-none",
       "path": "Core\\FileTransfer\\Connection",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/tests/capability.rs::every_door_names_the_capability_its_member_declares",
+        "test:crates/nvs-stdlib/tests/capability.rs::every_reach_past_std_is_in_a_file_this_list_names",
+        "test:crates/nvs-stdlib/tests/capability.rs::nvs_stdlib_reaches_the_os_only_through_the_gate"
+      ]
     },
     {
       "claim": "Extension sandbox or capability escape",
       "table": "needs-none",
       "path": "Core\\FileTransfer\\Entry",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/tests/capability.rs::every_door_names_the_capability_its_member_declares",
+        "test:crates/nvs-stdlib/tests/capability.rs::every_reach_past_std_is_in_a_file_this_list_names",
+        "test:crates/nvs-stdlib/tests/capability.rs::nvs_stdlib_reaches_the_os_only_through_the_gate"
+      ]
     },
     {
       "claim": "Extension sandbox or capability escape",
       "table": "needs-none",
       "path": "Core\\FileTransfer\\Listing",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/tests/capability.rs::every_door_names_the_capability_its_member_declares",
+        "test:crates/nvs-stdlib/tests/capability.rs::every_reach_past_std_is_in_a_file_this_list_names",
+        "test:crates/nvs-stdlib/tests/capability.rs::nvs_stdlib_reaches_the_os_only_through_the_gate"
+      ]
     },
     {
       "claim": "Extension sandbox or capability escape",
       "table": "needs-none",
       "path": "Core\\FileTransfer\\Walk",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/tests/capability.rs::every_door_names_the_capability_its_member_declares",
+        "test:crates/nvs-stdlib/tests/capability.rs::every_reach_past_std_is_in_a_file_this_list_names",
+        "test:crates/nvs-stdlib/tests/capability.rs::nvs_stdlib_reaches_the_os_only_through_the_gate"
+      ]
     },
     {
       "claim": "Extension sandbox or capability escape",
       "table": "needs-none",
       "path": "Core\\Hash",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/tests/capability.rs::every_door_names_the_capability_its_member_declares",
+        "test:crates/nvs-stdlib/tests/capability.rs::every_reach_past_std_is_in_a_file_this_list_names",
+        "test:crates/nvs-stdlib/tests/capability.rs::nvs_stdlib_reaches_the_os_only_through_the_gate"
+      ]
     },
     {
       "claim": "Extension sandbox or capability escape",
       "table": "needs-none",
       "path": "Core\\Hash\\Stream",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/tests/capability.rs::every_door_names_the_capability_its_member_declares",
+        "test:crates/nvs-stdlib/tests/capability.rs::every_reach_past_std_is_in_a_file_this_list_names",
+        "test:crates/nvs-stdlib/tests/capability.rs::nvs_stdlib_reaches_the_os_only_through_the_gate"
+      ]
     },
     {
       "claim": "Extension sandbox or capability escape",
       "table": "needs-none",
       "path": "Core\\Heap",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/tests/capability.rs::every_door_names_the_capability_its_member_declares",
+        "test:crates/nvs-stdlib/tests/capability.rs::every_reach_past_std_is_in_a_file_this_list_names",
+        "test:crates/nvs-stdlib/tests/capability.rs::nvs_stdlib_reaches_the_os_only_through_the_gate"
+      ]
     },
     {
       "claim": "Extension sandbox or capability escape",
       "table": "needs-none",
       "path": "Core\\Html",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/tests/capability.rs::every_door_names_the_capability_its_member_declares",
+        "test:crates/nvs-stdlib/tests/capability.rs::every_reach_past_std_is_in_a_file_this_list_names",
+        "test:crates/nvs-stdlib/tests/capability.rs::nvs_stdlib_reaches_the_os_only_through_the_gate"
+      ]
     },
     {
       "claim": "Extension sandbox or capability escape",
       "table": "needs-none",
       "path": "Core\\Html\\Markup",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/tests/capability.rs::every_door_names_the_capability_its_member_declares",
+        "test:crates/nvs-stdlib/tests/capability.rs::every_reach_past_std_is_in_a_file_this_list_names",
+        "test:crates/nvs-stdlib/tests/capability.rs::nvs_stdlib_reaches_the_os_only_through_the_gate"
+      ]
     },
     {
       "claim": "Extension sandbox or capability escape",
       "table": "needs-none",
       "path": "Core\\Http\\Chunks",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/tests/capability.rs::every_door_names_the_capability_its_member_declares",
+        "test:crates/nvs-stdlib/tests/capability.rs::every_reach_past_std_is_in_a_file_this_list_names",
+        "test:crates/nvs-stdlib/tests/capability.rs::nvs_stdlib_reaches_the_os_only_through_the_gate"
+      ]
     },
     {
       "claim": "Extension sandbox or capability escape",
       "table": "needs-none",
       "path": "Core\\Http\\Event",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/tests/capability.rs::every_door_names_the_capability_its_member_declares",
+        "test:crates/nvs-stdlib/tests/capability.rs::every_reach_past_std_is_in_a_file_this_list_names",
+        "test:crates/nvs-stdlib/tests/capability.rs::nvs_stdlib_reaches_the_os_only_through_the_gate"
+      ]
     },
     {
       "claim": "Extension sandbox or capability escape",
       "table": "needs-none",
       "path": "Core\\Http\\Events",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/tests/capability.rs::every_door_names_the_capability_its_member_declares",
+        "test:crates/nvs-stdlib/tests/capability.rs::every_reach_past_std_is_in_a_file_this_list_names",
+        "test:crates/nvs-stdlib/tests/capability.rs::nvs_stdlib_reaches_the_os_only_through_the_gate"
+      ]
     },
     {
       "claim": "Extension sandbox or capability escape",
       "table": "needs-none",
       "path": "Core\\Http\\Identity",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/tests/capability.rs::every_door_names_the_capability_its_member_declares",
+        "test:crates/nvs-stdlib/tests/capability.rs::every_reach_past_std_is_in_a_file_this_list_names",
+        "test:crates/nvs-stdlib/tests/capability.rs::nvs_stdlib_reaches_the_os_only_through_the_gate"
+      ]
     },
     {
       "claim": "Extension sandbox or capability escape",
       "table": "needs-none",
       "path": "Core\\Http\\Lines",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/tests/capability.rs::every_door_names_the_capability_its_member_declares",
+        "test:crates/nvs-stdlib/tests/capability.rs::every_reach_past_std_is_in_a_file_this_list_names",
+        "test:crates/nvs-stdlib/tests/capability.rs::nvs_stdlib_reaches_the_os_only_through_the_gate"
+      ]
     },
     {
       "claim": "Extension sandbox or capability escape",
       "table": "needs-none",
       "path": "Core\\Http\\Response",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/tests/capability.rs::every_door_names_the_capability_its_member_declares",
+        "test:crates/nvs-stdlib/tests/capability.rs::every_reach_past_std_is_in_a_file_this_list_names",
+        "test:crates/nvs-stdlib/tests/capability.rs::nvs_stdlib_reaches_the_os_only_through_the_gate"
+      ]
     },
     {
       "claim": "Extension sandbox or capability escape",
       "table": "needs-none",
       "path": "Core\\Http\\Socket",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/tests/capability.rs::every_door_names_the_capability_its_member_declares",
+        "test:crates/nvs-stdlib/tests/capability.rs::every_reach_past_std_is_in_a_file_this_list_names",
+        "test:crates/nvs-stdlib/tests/capability.rs::nvs_stdlib_reaches_the_os_only_through_the_gate"
+      ]
     },
     {
       "claim": "Extension sandbox or capability escape",
@@ -9716,715 +10556,1310 @@
       "claim": "Extension sandbox or capability escape",
       "table": "needs-none",
       "path": "Core\\Http\\TlsInfo",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/tests/capability.rs::every_door_names_the_capability_its_member_declares",
+        "test:crates/nvs-stdlib/tests/capability.rs::every_reach_past_std_is_in_a_file_this_list_names",
+        "test:crates/nvs-stdlib/tests/capability.rs::nvs_stdlib_reaches_the_os_only_through_the_gate"
+      ]
     },
     {
       "claim": "Extension sandbox or capability escape",
       "table": "needs-none",
       "path": "Core\\IO\\Entry",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/tests/capability.rs::every_door_names_the_capability_its_member_declares",
+        "test:crates/nvs-stdlib/tests/capability.rs::every_reach_past_std_is_in_a_file_this_list_names",
+        "test:crates/nvs-stdlib/tests/capability.rs::nvs_stdlib_reaches_the_os_only_through_the_gate"
+      ]
     },
     {
       "claim": "Extension sandbox or capability escape",
       "table": "needs-none",
       "path": "Core\\IO\\Lines",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/tests/capability.rs::every_door_names_the_capability_its_member_declares",
+        "test:crates/nvs-stdlib/tests/capability.rs::every_reach_past_std_is_in_a_file_this_list_names",
+        "test:crates/nvs-stdlib/tests/capability.rs::nvs_stdlib_reaches_the_os_only_through_the_gate"
+      ]
     },
     {
       "claim": "Extension sandbox or capability escape",
       "table": "needs-none",
       "path": "Core\\IO\\StdinStream",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/tests/capability.rs::every_door_names_the_capability_its_member_declares",
+        "test:crates/nvs-stdlib/tests/capability.rs::every_reach_past_std_is_in_a_file_this_list_names",
+        "test:crates/nvs-stdlib/tests/capability.rs::nvs_stdlib_reaches_the_os_only_through_the_gate"
+      ]
     },
     {
       "claim": "Extension sandbox or capability escape",
       "table": "needs-none",
       "path": "Core\\IO\\Walk",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/tests/capability.rs::every_door_names_the_capability_its_member_declares",
+        "test:crates/nvs-stdlib/tests/capability.rs::every_reach_past_std_is_in_a_file_this_list_names",
+        "test:crates/nvs-stdlib/tests/capability.rs::nvs_stdlib_reaches_the_os_only_through_the_gate"
+      ]
     },
     {
       "claim": "Extension sandbox or capability escape",
       "table": "needs-none",
       "path": "Core\\Imap\\Folder",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/tests/capability.rs::every_door_names_the_capability_its_member_declares",
+        "test:crates/nvs-stdlib/tests/capability.rs::every_reach_past_std_is_in_a_file_this_list_names",
+        "test:crates/nvs-stdlib/tests/capability.rs::nvs_stdlib_reaches_the_os_only_through_the_gate"
+      ]
     },
     {
       "claim": "Extension sandbox or capability escape",
       "table": "needs-none",
       "path": "Core\\Imap\\Mailbox",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/tests/capability.rs::every_door_names_the_capability_its_member_declares",
+        "test:crates/nvs-stdlib/tests/capability.rs::every_reach_past_std_is_in_a_file_this_list_names",
+        "test:crates/nvs-stdlib/tests/capability.rs::nvs_stdlib_reaches_the_os_only_through_the_gate"
+      ]
     },
     {
       "claim": "Extension sandbox or capability escape",
       "table": "needs-none",
       "path": "Core\\Json",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/tests/capability.rs::every_door_names_the_capability_its_member_declares",
+        "test:crates/nvs-stdlib/tests/capability.rs::every_reach_past_std_is_in_a_file_this_list_names",
+        "test:crates/nvs-stdlib/tests/capability.rs::nvs_stdlib_reaches_the_os_only_through_the_gate"
+      ]
     },
     {
       "claim": "Extension sandbox or capability escape",
       "table": "needs-none",
       "path": "Core\\Json\\Elements",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/tests/capability.rs::every_door_names_the_capability_its_member_declares",
+        "test:crates/nvs-stdlib/tests/capability.rs::every_reach_past_std_is_in_a_file_this_list_names",
+        "test:crates/nvs-stdlib/tests/capability.rs::nvs_stdlib_reaches_the_os_only_through_the_gate"
+      ]
     },
     {
       "claim": "Extension sandbox or capability escape",
       "table": "needs-none",
       "path": "Core\\Json\\Pieces",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/tests/capability.rs::every_door_names_the_capability_its_member_declares",
+        "test:crates/nvs-stdlib/tests/capability.rs::every_reach_past_std_is_in_a_file_this_list_names",
+        "test:crates/nvs-stdlib/tests/capability.rs::nvs_stdlib_reaches_the_os_only_through_the_gate"
+      ]
     },
     {
       "claim": "Extension sandbox or capability escape",
       "table": "needs-none",
       "path": "Core\\Jwe",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/tests/capability.rs::every_door_names_the_capability_its_member_declares",
+        "test:crates/nvs-stdlib/tests/capability.rs::every_reach_past_std_is_in_a_file_this_list_names",
+        "test:crates/nvs-stdlib/tests/capability.rs::nvs_stdlib_reaches_the_os_only_through_the_gate"
+      ]
     },
     {
       "claim": "Extension sandbox or capability escape",
       "table": "needs-none",
       "path": "Core\\Jwe\\Key",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/tests/capability.rs::every_door_names_the_capability_its_member_declares",
+        "test:crates/nvs-stdlib/tests/capability.rs::every_reach_past_std_is_in_a_file_this_list_names",
+        "test:crates/nvs-stdlib/tests/capability.rs::nvs_stdlib_reaches_the_os_only_through_the_gate"
+      ]
     },
     {
       "claim": "Extension sandbox or capability escape",
       "table": "needs-none",
       "path": "Core\\Jwt",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/tests/capability.rs::every_door_names_the_capability_its_member_declares",
+        "test:crates/nvs-stdlib/tests/capability.rs::every_reach_past_std_is_in_a_file_this_list_names",
+        "test:crates/nvs-stdlib/tests/capability.rs::nvs_stdlib_reaches_the_os_only_through_the_gate"
+      ]
     },
     {
       "claim": "Extension sandbox or capability escape",
       "table": "needs-none",
       "path": "Core\\Jwt\\KeySet",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/tests/capability.rs::every_door_names_the_capability_its_member_declares",
+        "test:crates/nvs-stdlib/tests/capability.rs::every_reach_past_std_is_in_a_file_this_list_names",
+        "test:crates/nvs-stdlib/tests/capability.rs::nvs_stdlib_reaches_the_os_only_through_the_gate"
+      ]
     },
     {
       "claim": "Extension sandbox or capability escape",
       "table": "needs-none",
       "path": "Core\\Ldap\\Ad",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/tests/capability.rs::every_door_names_the_capability_its_member_declares",
+        "test:crates/nvs-stdlib/tests/capability.rs::every_reach_past_std_is_in_a_file_this_list_names",
+        "test:crates/nvs-stdlib/tests/capability.rs::nvs_stdlib_reaches_the_os_only_through_the_gate"
+      ]
     },
     {
       "claim": "Extension sandbox or capability escape",
       "table": "needs-none",
       "path": "Core\\Ldap\\Ad\\AccountFlags",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/tests/capability.rs::every_door_names_the_capability_its_member_declares",
+        "test:crates/nvs-stdlib/tests/capability.rs::every_reach_past_std_is_in_a_file_this_list_names",
+        "test:crates/nvs-stdlib/tests/capability.rs::nvs_stdlib_reaches_the_os_only_through_the_gate"
+      ]
     },
     {
       "claim": "Extension sandbox or capability escape",
       "table": "needs-none",
       "path": "Core\\Ldap\\Ad\\GroupType",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/tests/capability.rs::every_door_names_the_capability_its_member_declares",
+        "test:crates/nvs-stdlib/tests/capability.rs::every_reach_past_std_is_in_a_file_this_list_names",
+        "test:crates/nvs-stdlib/tests/capability.rs::nvs_stdlib_reaches_the_os_only_through_the_gate"
+      ]
     },
     {
       "claim": "Extension sandbox or capability escape",
       "table": "needs-none",
       "path": "Core\\Ldap\\Change",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/tests/capability.rs::every_door_names_the_capability_its_member_declares",
+        "test:crates/nvs-stdlib/tests/capability.rs::every_reach_past_std_is_in_a_file_this_list_names",
+        "test:crates/nvs-stdlib/tests/capability.rs::nvs_stdlib_reaches_the_os_only_through_the_gate"
+      ]
     },
     {
       "claim": "Extension sandbox or capability escape",
       "table": "needs-none",
       "path": "Core\\Ldap\\Changes",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/tests/capability.rs::every_door_names_the_capability_its_member_declares",
+        "test:crates/nvs-stdlib/tests/capability.rs::every_reach_past_std_is_in_a_file_this_list_names",
+        "test:crates/nvs-stdlib/tests/capability.rs::nvs_stdlib_reaches_the_os_only_through_the_gate"
+      ]
     },
     {
       "claim": "Extension sandbox or capability escape",
       "table": "needs-none",
       "path": "Core\\Ldap\\Connection",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/tests/capability.rs::every_door_names_the_capability_its_member_declares",
+        "test:crates/nvs-stdlib/tests/capability.rs::every_reach_past_std_is_in_a_file_this_list_names",
+        "test:crates/nvs-stdlib/tests/capability.rs::nvs_stdlib_reaches_the_os_only_through_the_gate"
+      ]
     },
     {
       "claim": "Extension sandbox or capability escape",
       "table": "needs-none",
       "path": "Core\\Ldap\\Dn",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/tests/capability.rs::every_door_names_the_capability_its_member_declares",
+        "test:crates/nvs-stdlib/tests/capability.rs::every_reach_past_std_is_in_a_file_this_list_names",
+        "test:crates/nvs-stdlib/tests/capability.rs::nvs_stdlib_reaches_the_os_only_through_the_gate"
+      ]
     },
     {
       "claim": "Extension sandbox or capability escape",
       "table": "needs-none",
       "path": "Core\\Ldap\\Entries",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/tests/capability.rs::every_door_names_the_capability_its_member_declares",
+        "test:crates/nvs-stdlib/tests/capability.rs::every_reach_past_std_is_in_a_file_this_list_names",
+        "test:crates/nvs-stdlib/tests/capability.rs::nvs_stdlib_reaches_the_os_only_through_the_gate"
+      ]
     },
     {
       "claim": "Extension sandbox or capability escape",
       "table": "needs-none",
       "path": "Core\\Ldap\\Entry",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/tests/capability.rs::every_door_names_the_capability_its_member_declares",
+        "test:crates/nvs-stdlib/tests/capability.rs::every_reach_past_std_is_in_a_file_this_list_names",
+        "test:crates/nvs-stdlib/tests/capability.rs::nvs_stdlib_reaches_the_os_only_through_the_gate"
+      ]
     },
     {
       "claim": "Extension sandbox or capability escape",
       "table": "needs-none",
       "path": "Core\\Ldap\\Filter",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/tests/capability.rs::every_door_names_the_capability_its_member_declares",
+        "test:crates/nvs-stdlib/tests/capability.rs::every_reach_past_std_is_in_a_file_this_list_names",
+        "test:crates/nvs-stdlib/tests/capability.rs::nvs_stdlib_reaches_the_os_only_through_the_gate"
+      ]
     },
     {
       "claim": "Extension sandbox or capability escape",
       "table": "needs-none",
       "path": "Core\\Ldap\\Sid",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/tests/capability.rs::every_door_names_the_capability_its_member_declares",
+        "test:crates/nvs-stdlib/tests/capability.rs::every_reach_past_std_is_in_a_file_this_list_names",
+        "test:crates/nvs-stdlib/tests/capability.rs::nvs_stdlib_reaches_the_os_only_through_the_gate"
+      ]
     },
     {
       "claim": "Extension sandbox or capability escape",
       "table": "needs-none",
       "path": "Core\\Mail\\Address",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/tests/capability.rs::every_door_names_the_capability_its_member_declares",
+        "test:crates/nvs-stdlib/tests/capability.rs::every_reach_past_std_is_in_a_file_this_list_names",
+        "test:crates/nvs-stdlib/tests/capability.rs::nvs_stdlib_reaches_the_os_only_through_the_gate"
+      ]
     },
     {
       "claim": "Extension sandbox or capability escape",
       "table": "needs-none",
       "path": "Core\\Mail\\Message",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/tests/capability.rs::every_door_names_the_capability_its_member_declares",
+        "test:crates/nvs-stdlib/tests/capability.rs::every_reach_past_std_is_in_a_file_this_list_names",
+        "test:crates/nvs-stdlib/tests/capability.rs::nvs_stdlib_reaches_the_os_only_through_the_gate"
+      ]
     },
     {
       "claim": "Extension sandbox or capability escape",
       "table": "needs-none",
       "path": "Core\\Mail\\Preview",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/tests/capability.rs::every_door_names_the_capability_its_member_declares",
+        "test:crates/nvs-stdlib/tests/capability.rs::every_reach_past_std_is_in_a_file_this_list_names",
+        "test:crates/nvs-stdlib/tests/capability.rs::nvs_stdlib_reaches_the_os_only_through_the_gate"
+      ]
     },
     {
       "claim": "Extension sandbox or capability escape",
       "table": "needs-none",
       "path": "Core\\Mail\\Report",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/tests/capability.rs::every_door_names_the_capability_its_member_declares",
+        "test:crates/nvs-stdlib/tests/capability.rs::every_reach_past_std_is_in_a_file_this_list_names",
+        "test:crates/nvs-stdlib/tests/capability.rs::nvs_stdlib_reaches_the_os_only_through_the_gate"
+      ]
     },
     {
       "claim": "Extension sandbox or capability escape",
       "table": "needs-none",
       "path": "Core\\Mail\\ReportRecipient",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/tests/capability.rs::every_door_names_the_capability_its_member_declares",
+        "test:crates/nvs-stdlib/tests/capability.rs::every_reach_past_std_is_in_a_file_this_list_names",
+        "test:crates/nvs-stdlib/tests/capability.rs::nvs_stdlib_reaches_the_os_only_through_the_gate"
+      ]
     },
     {
       "claim": "Extension sandbox or capability escape",
       "table": "needs-none",
       "path": "Core\\Markdown",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/tests/capability.rs::every_door_names_the_capability_its_member_declares",
+        "test:crates/nvs-stdlib/tests/capability.rs::every_reach_past_std_is_in_a_file_this_list_names",
+        "test:crates/nvs-stdlib/tests/capability.rs::nvs_stdlib_reaches_the_os_only_through_the_gate"
+      ]
     },
     {
       "claim": "Extension sandbox or capability escape",
       "table": "needs-none",
       "path": "Core\\Markdown\\Groups",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/tests/capability.rs::every_door_names_the_capability_its_member_declares",
+        "test:crates/nvs-stdlib/tests/capability.rs::every_reach_past_std_is_in_a_file_this_list_names",
+        "test:crates/nvs-stdlib/tests/capability.rs::nvs_stdlib_reaches_the_os_only_through_the_gate"
+      ]
     },
     {
       "claim": "Extension sandbox or capability escape",
       "table": "needs-none",
       "path": "Core\\Markdown\\Live",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/tests/capability.rs::every_door_names_the_capability_its_member_declares",
+        "test:crates/nvs-stdlib/tests/capability.rs::every_reach_past_std_is_in_a_file_this_list_names",
+        "test:crates/nvs-stdlib/tests/capability.rs::nvs_stdlib_reaches_the_os_only_through_the_gate"
+      ]
     },
     {
       "claim": "Extension sandbox or capability escape",
       "table": "needs-none",
       "path": "Core\\Markdown\\Update",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/tests/capability.rs::every_door_names_the_capability_its_member_declares",
+        "test:crates/nvs-stdlib/tests/capability.rs::every_reach_past_std_is_in_a_file_this_list_names",
+        "test:crates/nvs-stdlib/tests/capability.rs::nvs_stdlib_reaches_the_os_only_through_the_gate"
+      ]
     },
     {
       "claim": "Extension sandbox or capability escape",
       "table": "needs-none",
       "path": "Core\\Math",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/tests/capability.rs::every_door_names_the_capability_its_member_declares",
+        "test:crates/nvs-stdlib/tests/capability.rs::every_reach_past_std_is_in_a_file_this_list_names",
+        "test:crates/nvs-stdlib/tests/capability.rs::nvs_stdlib_reaches_the_os_only_through_the_gate"
+      ]
     },
     {
       "claim": "Extension sandbox or capability escape",
       "table": "needs-none",
       "path": "Core\\Metrics",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/tests/capability.rs::every_door_names_the_capability_its_member_declares",
+        "test:crates/nvs-stdlib/tests/capability.rs::every_reach_past_std_is_in_a_file_this_list_names",
+        "test:crates/nvs-stdlib/tests/capability.rs::nvs_stdlib_reaches_the_os_only_through_the_gate"
+      ]
     },
     {
       "claim": "Extension sandbox or capability escape",
       "table": "needs-none",
       "path": "Core\\Mime",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/tests/capability.rs::every_door_names_the_capability_its_member_declares",
+        "test:crates/nvs-stdlib/tests/capability.rs::every_reach_past_std_is_in_a_file_this_list_names",
+        "test:crates/nvs-stdlib/tests/capability.rs::nvs_stdlib_reaches_the_os_only_through_the_gate"
+      ]
     },
     {
       "claim": "Extension sandbox or capability escape",
       "table": "needs-none",
       "path": "Core\\ObjectMap",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/tests/capability.rs::every_door_names_the_capability_its_member_declares",
+        "test:crates/nvs-stdlib/tests/capability.rs::every_reach_past_std_is_in_a_file_this_list_names",
+        "test:crates/nvs-stdlib/tests/capability.rs::nvs_stdlib_reaches_the_os_only_through_the_gate"
+      ]
     },
     {
       "claim": "Extension sandbox or capability escape",
       "table": "needs-none",
       "path": "Core\\ObjectSet",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/tests/capability.rs::every_door_names_the_capability_its_member_declares",
+        "test:crates/nvs-stdlib/tests/capability.rs::every_reach_past_std_is_in_a_file_this_list_names",
+        "test:crates/nvs-stdlib/tests/capability.rs::nvs_stdlib_reaches_the_os_only_through_the_gate"
+      ]
     },
     {
       "claim": "Extension sandbox or capability escape",
       "table": "needs-none",
       "path": "Core\\Os",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/tests/capability.rs::every_door_names_the_capability_its_member_declares",
+        "test:crates/nvs-stdlib/tests/capability.rs::every_reach_past_std_is_in_a_file_this_list_names",
+        "test:crates/nvs-stdlib/tests/capability.rs::nvs_stdlib_reaches_the_os_only_through_the_gate"
+      ]
     },
     {
       "claim": "Extension sandbox or capability escape",
       "table": "needs-none",
       "path": "Core\\Out",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/tests/capability.rs::every_door_names_the_capability_its_member_declares",
+        "test:crates/nvs-stdlib/tests/capability.rs::every_reach_past_std_is_in_a_file_this_list_names",
+        "test:crates/nvs-stdlib/tests/capability.rs::nvs_stdlib_reaches_the_os_only_through_the_gate"
+      ]
     },
     {
       "claim": "Extension sandbox or capability escape",
       "table": "needs-none",
       "path": "Core\\Passkey",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/tests/capability.rs::every_door_names_the_capability_its_member_declares",
+        "test:crates/nvs-stdlib/tests/capability.rs::every_reach_past_std_is_in_a_file_this_list_names",
+        "test:crates/nvs-stdlib/tests/capability.rs::nvs_stdlib_reaches_the_os_only_through_the_gate"
+      ]
     },
     {
       "claim": "Extension sandbox or capability escape",
       "table": "needs-none",
       "path": "Core\\Passkey\\Credential",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/tests/capability.rs::every_door_names_the_capability_its_member_declares",
+        "test:crates/nvs-stdlib/tests/capability.rs::every_reach_past_std_is_in_a_file_this_list_names",
+        "test:crates/nvs-stdlib/tests/capability.rs::nvs_stdlib_reaches_the_os_only_through_the_gate"
+      ]
     },
     {
       "claim": "Extension sandbox or capability escape",
       "table": "needs-none",
       "path": "Core\\Password",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/tests/capability.rs::every_door_names_the_capability_its_member_declares",
+        "test:crates/nvs-stdlib/tests/capability.rs::every_reach_past_std_is_in_a_file_this_list_names",
+        "test:crates/nvs-stdlib/tests/capability.rs::nvs_stdlib_reaches_the_os_only_through_the_gate"
+      ]
     },
     {
       "claim": "Extension sandbox or capability escape",
       "table": "needs-none",
       "path": "Core\\Path",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/tests/capability.rs::every_door_names_the_capability_its_member_declares",
+        "test:crates/nvs-stdlib/tests/capability.rs::every_reach_past_std_is_in_a_file_this_list_names",
+        "test:crates/nvs-stdlib/tests/capability.rs::nvs_stdlib_reaches_the_os_only_through_the_gate"
+      ]
     },
     {
       "claim": "Extension sandbox or capability escape",
       "table": "needs-none",
       "path": "Core\\Process\\Handle",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/tests/capability.rs::every_door_names_the_capability_its_member_declares",
+        "test:crates/nvs-stdlib/tests/capability.rs::every_reach_past_std_is_in_a_file_this_list_names",
+        "test:crates/nvs-stdlib/tests/capability.rs::nvs_stdlib_reaches_the_os_only_through_the_gate"
+      ]
     },
     {
       "claim": "Extension sandbox or capability escape",
       "table": "needs-none",
       "path": "Core\\Process\\Result",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/tests/capability.rs::every_door_names_the_capability_its_member_declares",
+        "test:crates/nvs-stdlib/tests/capability.rs::every_reach_past_std_is_in_a_file_this_list_names",
+        "test:crates/nvs-stdlib/tests/capability.rs::nvs_stdlib_reaches_the_os_only_through_the_gate"
+      ]
     },
     {
       "claim": "Extension sandbox or capability escape",
       "table": "needs-none",
       "path": "Core\\Program",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/tests/capability.rs::every_door_names_the_capability_its_member_declares",
+        "test:crates/nvs-stdlib/tests/capability.rs::every_reach_past_std_is_in_a_file_this_list_names",
+        "test:crates/nvs-stdlib/tests/capability.rs::nvs_stdlib_reaches_the_os_only_through_the_gate"
+      ]
     },
     {
       "claim": "Extension sandbox or capability escape",
       "table": "needs-none",
       "path": "Core\\Program\\FoundClass",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/tests/capability.rs::every_door_names_the_capability_its_member_declares",
+        "test:crates/nvs-stdlib/tests/capability.rs::every_reach_past_std_is_in_a_file_this_list_names",
+        "test:crates/nvs-stdlib/tests/capability.rs::nvs_stdlib_reaches_the_os_only_through_the_gate"
+      ]
     },
     {
       "claim": "Extension sandbox or capability escape",
       "table": "needs-none",
       "path": "Core\\Queue\\AttemptError",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/tests/capability.rs::every_door_names_the_capability_its_member_declares",
+        "test:crates/nvs-stdlib/tests/capability.rs::every_reach_past_std_is_in_a_file_this_list_names",
+        "test:crates/nvs-stdlib/tests/capability.rs::nvs_stdlib_reaches_the_os_only_through_the_gate"
+      ]
     },
     {
       "claim": "Extension sandbox or capability escape",
       "table": "needs-none",
       "path": "Core\\Queue\\Id",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/tests/capability.rs::every_door_names_the_capability_its_member_declares",
+        "test:crates/nvs-stdlib/tests/capability.rs::every_reach_past_std_is_in_a_file_this_list_names",
+        "test:crates/nvs-stdlib/tests/capability.rs::nvs_stdlib_reaches_the_os_only_through_the_gate"
+      ]
     },
     {
       "claim": "Extension sandbox or capability escape",
       "table": "needs-none",
       "path": "Core\\Queue\\JobStatus",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/tests/capability.rs::every_door_names_the_capability_its_member_declares",
+        "test:crates/nvs-stdlib/tests/capability.rs::every_reach_past_std_is_in_a_file_this_list_names",
+        "test:crates/nvs-stdlib/tests/capability.rs::nvs_stdlib_reaches_the_os_only_through_the_gate"
+      ]
     },
     {
       "claim": "Extension sandbox or capability escape",
       "table": "needs-none",
       "path": "Core\\Random",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/tests/capability.rs::every_door_names_the_capability_its_member_declares",
+        "test:crates/nvs-stdlib/tests/capability.rs::every_reach_past_std_is_in_a_file_this_list_names",
+        "test:crates/nvs-stdlib/tests/capability.rs::nvs_stdlib_reaches_the_os_only_through_the_gate"
+      ]
     },
     {
       "claim": "Extension sandbox or capability escape",
       "table": "needs-none",
       "path": "Core\\Random\\Seeded",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/tests/capability.rs::every_door_names_the_capability_its_member_declares",
+        "test:crates/nvs-stdlib/tests/capability.rs::every_reach_past_std_is_in_a_file_this_list_names",
+        "test:crates/nvs-stdlib/tests/capability.rs::nvs_stdlib_reaches_the_os_only_through_the_gate"
+      ]
     },
     {
       "claim": "Extension sandbox or capability escape",
       "table": "needs-none",
       "path": "Core\\RateLimit\\Decision",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/tests/capability.rs::every_door_names_the_capability_its_member_declares",
+        "test:crates/nvs-stdlib/tests/capability.rs::every_reach_past_std_is_in_a_file_this_list_names",
+        "test:crates/nvs-stdlib/tests/capability.rs::nvs_stdlib_reaches_the_os_only_through_the_gate"
+      ]
     },
     {
       "claim": "Extension sandbox or capability escape",
       "table": "needs-none",
       "path": "Core\\Reflect",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/tests/capability.rs::every_door_names_the_capability_its_member_declares",
+        "test:crates/nvs-stdlib/tests/capability.rs::every_reach_past_std_is_in_a_file_this_list_names",
+        "test:crates/nvs-stdlib/tests/capability.rs::nvs_stdlib_reaches_the_os_only_through_the_gate"
+      ]
     },
     {
       "claim": "Extension sandbox or capability escape",
       "table": "needs-none",
       "path": "Core\\Reflect\\AttributeInfo",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/tests/capability.rs::every_door_names_the_capability_its_member_declares",
+        "test:crates/nvs-stdlib/tests/capability.rs::every_reach_past_std_is_in_a_file_this_list_names",
+        "test:crates/nvs-stdlib/tests/capability.rs::nvs_stdlib_reaches_the_os_only_through_the_gate"
+      ]
     },
     {
       "claim": "Extension sandbox or capability escape",
       "table": "needs-none",
       "path": "Core\\Reflect\\ClassInfo",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/tests/capability.rs::every_door_names_the_capability_its_member_declares",
+        "test:crates/nvs-stdlib/tests/capability.rs::every_reach_past_std_is_in_a_file_this_list_names",
+        "test:crates/nvs-stdlib/tests/capability.rs::nvs_stdlib_reaches_the_os_only_through_the_gate"
+      ]
     },
     {
       "claim": "Extension sandbox or capability escape",
       "table": "needs-none",
       "path": "Core\\Reflect\\ConstantInfo",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/tests/capability.rs::every_door_names_the_capability_its_member_declares",
+        "test:crates/nvs-stdlib/tests/capability.rs::every_reach_past_std_is_in_a_file_this_list_names",
+        "test:crates/nvs-stdlib/tests/capability.rs::nvs_stdlib_reaches_the_os_only_through_the_gate"
+      ]
     },
     {
       "claim": "Extension sandbox or capability escape",
       "table": "needs-none",
       "path": "Core\\Reflect\\EnumInfo",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/tests/capability.rs::every_door_names_the_capability_its_member_declares",
+        "test:crates/nvs-stdlib/tests/capability.rs::every_reach_past_std_is_in_a_file_this_list_names",
+        "test:crates/nvs-stdlib/tests/capability.rs::nvs_stdlib_reaches_the_os_only_through_the_gate"
+      ]
     },
     {
       "claim": "Extension sandbox or capability escape",
       "table": "needs-none",
       "path": "Core\\Reflect\\MethodInfo",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/tests/capability.rs::every_door_names_the_capability_its_member_declares",
+        "test:crates/nvs-stdlib/tests/capability.rs::every_reach_past_std_is_in_a_file_this_list_names",
+        "test:crates/nvs-stdlib/tests/capability.rs::nvs_stdlib_reaches_the_os_only_through_the_gate"
+      ]
     },
     {
       "claim": "Extension sandbox or capability escape",
       "table": "needs-none",
       "path": "Core\\Reflect\\ParameterInfo",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/tests/capability.rs::every_door_names_the_capability_its_member_declares",
+        "test:crates/nvs-stdlib/tests/capability.rs::every_reach_past_std_is_in_a_file_this_list_names",
+        "test:crates/nvs-stdlib/tests/capability.rs::nvs_stdlib_reaches_the_os_only_through_the_gate"
+      ]
     },
     {
       "claim": "Extension sandbox or capability escape",
       "table": "needs-none",
       "path": "Core\\Reflect\\PropertyInfo",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/tests/capability.rs::every_door_names_the_capability_its_member_declares",
+        "test:crates/nvs-stdlib/tests/capability.rs::every_reach_past_std_is_in_a_file_this_list_names",
+        "test:crates/nvs-stdlib/tests/capability.rs::nvs_stdlib_reaches_the_os_only_through_the_gate"
+      ]
     },
     {
       "claim": "Extension sandbox or capability escape",
       "table": "needs-none",
       "path": "Core\\Regex",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/tests/capability.rs::every_door_names_the_capability_its_member_declares",
+        "test:crates/nvs-stdlib/tests/capability.rs::every_reach_past_std_is_in_a_file_this_list_names",
+        "test:crates/nvs-stdlib/tests/capability.rs::nvs_stdlib_reaches_the_os_only_through_the_gate"
+      ]
     },
     {
       "claim": "Extension sandbox or capability escape",
       "table": "needs-none",
       "path": "Core\\Regex\\Match",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/tests/capability.rs::every_door_names_the_capability_its_member_declares",
+        "test:crates/nvs-stdlib/tests/capability.rs::every_reach_past_std_is_in_a_file_this_list_names",
+        "test:crates/nvs-stdlib/tests/capability.rs::nvs_stdlib_reaches_the_os_only_through_the_gate"
+      ]
     },
     {
       "claim": "Extension sandbox or capability escape",
       "table": "needs-none",
       "path": "Core\\Regex\\Pattern",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/tests/capability.rs::every_door_names_the_capability_its_member_declares",
+        "test:crates/nvs-stdlib/tests/capability.rs::every_reach_past_std_is_in_a_file_this_list_names",
+        "test:crates/nvs-stdlib/tests/capability.rs::nvs_stdlib_reaches_the_os_only_through_the_gate"
+      ]
     },
     {
       "claim": "Extension sandbox or capability escape",
       "table": "needs-none",
       "path": "Core\\Request",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/tests/capability.rs::every_door_names_the_capability_its_member_declares",
+        "test:crates/nvs-stdlib/tests/capability.rs::every_reach_past_std_is_in_a_file_this_list_names",
+        "test:crates/nvs-stdlib/tests/capability.rs::nvs_stdlib_reaches_the_os_only_through_the_gate"
+      ]
     },
     {
       "claim": "Extension sandbox or capability escape",
       "table": "needs-none",
       "path": "Core\\Request\\BodyStream",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/tests/capability.rs::every_door_names_the_capability_its_member_declares",
+        "test:crates/nvs-stdlib/tests/capability.rs::every_reach_past_std_is_in_a_file_this_list_names",
+        "test:crates/nvs-stdlib/tests/capability.rs::nvs_stdlib_reaches_the_os_only_through_the_gate"
+      ]
     },
     {
       "claim": "Extension sandbox or capability escape",
       "table": "needs-none",
       "path": "Core\\Request\\Files",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/tests/capability.rs::every_door_names_the_capability_its_member_declares",
+        "test:crates/nvs-stdlib/tests/capability.rs::every_reach_past_std_is_in_a_file_this_list_names",
+        "test:crates/nvs-stdlib/tests/capability.rs::nvs_stdlib_reaches_the_os_only_through_the_gate"
+      ]
     },
     {
       "claim": "Extension sandbox or capability escape",
       "table": "needs-none",
       "path": "Core\\Request\\Mount",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/tests/capability.rs::every_door_names_the_capability_its_member_declares",
+        "test:crates/nvs-stdlib/tests/capability.rs::every_reach_past_std_is_in_a_file_this_list_names",
+        "test:crates/nvs-stdlib/tests/capability.rs::nvs_stdlib_reaches_the_os_only_through_the_gate"
+      ]
     },
     {
       "claim": "Extension sandbox or capability escape",
       "table": "needs-none",
       "path": "Core\\Request\\PartContent",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/tests/capability.rs::every_door_names_the_capability_its_member_declares",
+        "test:crates/nvs-stdlib/tests/capability.rs::every_reach_past_std_is_in_a_file_this_list_names",
+        "test:crates/nvs-stdlib/tests/capability.rs::nvs_stdlib_reaches_the_os_only_through_the_gate"
+      ]
     },
     {
       "claim": "Extension sandbox or capability escape",
       "table": "needs-none",
       "path": "Core\\Response\\Stream",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/tests/capability.rs::every_door_names_the_capability_its_member_declares",
+        "test:crates/nvs-stdlib/tests/capability.rs::every_reach_past_std_is_in_a_file_this_list_names",
+        "test:crates/nvs-stdlib/tests/capability.rs::nvs_stdlib_reaches_the_os_only_through_the_gate"
+      ]
     },
     {
       "claim": "Extension sandbox or capability escape",
       "table": "needs-none",
       "path": "Core\\Router",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/tests/capability.rs::every_door_names_the_capability_its_member_declares",
+        "test:crates/nvs-stdlib/tests/capability.rs::every_reach_past_std_is_in_a_file_this_list_names",
+        "test:crates/nvs-stdlib/tests/capability.rs::nvs_stdlib_reaches_the_os_only_through_the_gate"
+      ]
     },
     {
       "claim": "Extension sandbox or capability escape",
       "table": "needs-none",
       "path": "Core\\Router\\Match",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/tests/capability.rs::every_door_names_the_capability_its_member_declares",
+        "test:crates/nvs-stdlib/tests/capability.rs::every_reach_past_std_is_in_a_file_this_list_names",
+        "test:crates/nvs-stdlib/tests/capability.rs::nvs_stdlib_reaches_the_os_only_through_the_gate"
+      ]
     },
     {
       "claim": "Extension sandbox or capability escape",
       "table": "needs-none",
       "path": "Core\\Script",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/tests/capability.rs::every_door_names_the_capability_its_member_declares",
+        "test:crates/nvs-stdlib/tests/capability.rs::every_reach_past_std_is_in_a_file_this_list_names",
+        "test:crates/nvs-stdlib/tests/capability.rs::nvs_stdlib_reaches_the_os_only_through_the_gate"
+      ]
     },
     {
       "claim": "Extension sandbox or capability escape",
       "table": "needs-none",
       "path": "Core\\Script\\ExitReport",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/tests/capability.rs::every_door_names_the_capability_its_member_declares",
+        "test:crates/nvs-stdlib/tests/capability.rs::every_reach_past_std_is_in_a_file_this_list_names",
+        "test:crates/nvs-stdlib/tests/capability.rs::nvs_stdlib_reaches_the_os_only_through_the_gate"
+      ]
     },
     {
       "claim": "Extension sandbox or capability escape",
       "table": "needs-none",
       "path": "Core\\Script\\Handle",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/tests/capability.rs::every_door_names_the_capability_its_member_declares",
+        "test:crates/nvs-stdlib/tests/capability.rs::every_reach_past_std_is_in_a_file_this_list_names",
+        "test:crates/nvs-stdlib/tests/capability.rs::nvs_stdlib_reaches_the_os_only_through_the_gate"
+      ]
     },
     {
       "claim": "Extension sandbox or capability escape",
       "table": "needs-none",
       "path": "Core\\Secret",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/tests/capability.rs::every_door_names_the_capability_its_member_declares",
+        "test:crates/nvs-stdlib/tests/capability.rs::every_reach_past_std_is_in_a_file_this_list_names",
+        "test:crates/nvs-stdlib/tests/capability.rs::nvs_stdlib_reaches_the_os_only_through_the_gate"
+      ]
     },
     {
       "claim": "Extension sandbox or capability escape",
       "table": "needs-none",
       "path": "Core\\Serialize",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/tests/capability.rs::every_door_names_the_capability_its_member_declares",
+        "test:crates/nvs-stdlib/tests/capability.rs::every_reach_past_std_is_in_a_file_this_list_names",
+        "test:crates/nvs-stdlib/tests/capability.rs::nvs_stdlib_reaches_the_os_only_through_the_gate"
+      ]
     },
     {
       "claim": "Extension sandbox or capability escape",
       "table": "needs-none",
       "path": "Core\\Server",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/tests/capability.rs::every_door_names_the_capability_its_member_declares",
+        "test:crates/nvs-stdlib/tests/capability.rs::every_reach_past_std_is_in_a_file_this_list_names",
+        "test:crates/nvs-stdlib/tests/capability.rs::nvs_stdlib_reaches_the_os_only_through_the_gate"
+      ]
     },
     {
       "claim": "Extension sandbox or capability escape",
       "table": "needs-none",
       "path": "Core\\Session",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/tests/capability.rs::every_door_names_the_capability_its_member_declares",
+        "test:crates/nvs-stdlib/tests/capability.rs::every_reach_past_std_is_in_a_file_this_list_names",
+        "test:crates/nvs-stdlib/tests/capability.rs::nvs_stdlib_reaches_the_os_only_through_the_gate"
+      ]
     },
     {
       "claim": "Extension sandbox or capability escape",
       "table": "needs-none",
       "path": "Core\\Signal",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/tests/capability.rs::every_door_names_the_capability_its_member_declares",
+        "test:crates/nvs-stdlib/tests/capability.rs::every_reach_past_std_is_in_a_file_this_list_names",
+        "test:crates/nvs-stdlib/tests/capability.rs::nvs_stdlib_reaches_the_os_only_through_the_gate"
+      ]
     },
     {
       "claim": "Extension sandbox or capability escape",
       "table": "needs-none",
       "path": "Core\\Signature",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/tests/capability.rs::every_door_names_the_capability_its_member_declares",
+        "test:crates/nvs-stdlib/tests/capability.rs::every_reach_past_std_is_in_a_file_this_list_names",
+        "test:crates/nvs-stdlib/tests/capability.rs::nvs_stdlib_reaches_the_os_only_through_the_gate"
+      ]
     },
     {
       "claim": "Extension sandbox or capability escape",
       "table": "needs-none",
       "path": "Core\\SignedCookie",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/tests/capability.rs::every_door_names_the_capability_its_member_declares",
+        "test:crates/nvs-stdlib/tests/capability.rs::every_reach_past_std_is_in_a_file_this_list_names",
+        "test:crates/nvs-stdlib/tests/capability.rs::nvs_stdlib_reaches_the_os_only_through_the_gate"
+      ]
     },
     {
       "claim": "Extension sandbox or capability escape",
       "table": "needs-none",
       "path": "Core\\Socket\\Message",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/tests/capability.rs::every_door_names_the_capability_its_member_declares",
+        "test:crates/nvs-stdlib/tests/capability.rs::every_reach_past_std_is_in_a_file_this_list_names",
+        "test:crates/nvs-stdlib/tests/capability.rs::nvs_stdlib_reaches_the_os_only_through_the_gate"
+      ]
     },
     {
       "claim": "Extension sandbox or capability escape",
       "table": "needs-none",
       "path": "Core\\Sse\\Message",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/tests/capability.rs::every_door_names_the_capability_its_member_declares",
+        "test:crates/nvs-stdlib/tests/capability.rs::every_reach_past_std_is_in_a_file_this_list_names",
+        "test:crates/nvs-stdlib/tests/capability.rs::nvs_stdlib_reaches_the_os_only_through_the_gate"
+      ]
     },
     {
       "claim": "Extension sandbox or capability escape",
       "table": "needs-none",
       "path": "Core\\Str",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/tests/capability.rs::every_door_names_the_capability_its_member_declares",
+        "test:crates/nvs-stdlib/tests/capability.rs::every_reach_past_std_is_in_a_file_this_list_names",
+        "test:crates/nvs-stdlib/tests/capability.rs::nvs_stdlib_reaches_the_os_only_through_the_gate"
+      ]
     },
     {
       "claim": "Extension sandbox or capability escape",
       "table": "needs-none",
       "path": "Core\\Taint",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/tests/capability.rs::every_door_names_the_capability_its_member_declares",
+        "test:crates/nvs-stdlib/tests/capability.rs::every_reach_past_std_is_in_a_file_this_list_names",
+        "test:crates/nvs-stdlib/tests/capability.rs::nvs_stdlib_reaches_the_os_only_through_the_gate"
+      ]
     },
     {
       "claim": "Extension sandbox or capability escape",
       "table": "needs-none",
       "path": "Core\\Task",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/tests/capability.rs::every_door_names_the_capability_its_member_declares",
+        "test:crates/nvs-stdlib/tests/capability.rs::every_reach_past_std_is_in_a_file_this_list_names",
+        "test:crates/nvs-stdlib/tests/capability.rs::nvs_stdlib_reaches_the_os_only_through_the_gate"
+      ]
     },
     {
       "claim": "Extension sandbox or capability escape",
       "table": "needs-none",
       "path": "Core\\Task\\Channel",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/tests/capability.rs::every_door_names_the_capability_its_member_declares",
+        "test:crates/nvs-stdlib/tests/capability.rs::every_reach_past_std_is_in_a_file_this_list_names",
+        "test:crates/nvs-stdlib/tests/capability.rs::nvs_stdlib_reaches_the_os_only_through_the_gate"
+      ]
     },
     {
       "claim": "Extension sandbox or capability escape",
       "table": "needs-none",
       "path": "Core\\Test",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/tests/capability.rs::every_door_names_the_capability_its_member_declares",
+        "test:crates/nvs-stdlib/tests/capability.rs::every_reach_past_std_is_in_a_file_this_list_names",
+        "test:crates/nvs-stdlib/tests/capability.rs::nvs_stdlib_reaches_the_os_only_through_the_gate"
+      ]
     },
     {
       "claim": "Extension sandbox or capability escape",
       "table": "needs-none",
       "path": "Core\\Test\\LogRecord",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/tests/capability.rs::every_door_names_the_capability_its_member_declares",
+        "test:crates/nvs-stdlib/tests/capability.rs::every_reach_past_std_is_in_a_file_this_list_names",
+        "test:crates/nvs-stdlib/tests/capability.rs::nvs_stdlib_reaches_the_os_only_through_the_gate"
+      ]
     },
     {
       "claim": "Extension sandbox or capability escape",
       "table": "needs-none",
       "path": "Core\\Test\\Outcome",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/tests/capability.rs::every_door_names_the_capability_its_member_declares",
+        "test:crates/nvs-stdlib/tests/capability.rs::every_reach_past_std_is_in_a_file_this_list_names",
+        "test:crates/nvs-stdlib/tests/capability.rs::nvs_stdlib_reaches_the_os_only_through_the_gate"
+      ]
     },
     {
       "claim": "Extension sandbox or capability escape",
       "table": "needs-none",
       "path": "Core\\Test\\PushedJob",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/tests/capability.rs::every_door_names_the_capability_its_member_declares",
+        "test:crates/nvs-stdlib/tests/capability.rs::every_reach_past_std_is_in_a_file_this_list_names",
+        "test:crates/nvs-stdlib/tests/capability.rs::nvs_stdlib_reaches_the_os_only_through_the_gate"
+      ]
     },
     {
       "claim": "Extension sandbox or capability escape",
       "table": "needs-none",
       "path": "Core\\Test\\Response",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/tests/capability.rs::every_door_names_the_capability_its_member_declares",
+        "test:crates/nvs-stdlib/tests/capability.rs::every_reach_past_std_is_in_a_file_this_list_names",
+        "test:crates/nvs-stdlib/tests/capability.rs::nvs_stdlib_reaches_the_os_only_through_the_gate"
+      ]
     },
     {
       "claim": "Extension sandbox or capability escape",
       "table": "needs-none",
       "path": "Core\\Test\\RunResult",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/tests/capability.rs::every_door_names_the_capability_its_member_declares",
+        "test:crates/nvs-stdlib/tests/capability.rs::every_reach_past_std_is_in_a_file_this_list_names",
+        "test:crates/nvs-stdlib/tests/capability.rs::nvs_stdlib_reaches_the_os_only_through_the_gate"
+      ]
     },
     {
       "claim": "Extension sandbox or capability escape",
       "table": "needs-none",
       "path": "Core\\Test\\SentCommand",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/tests/capability.rs::every_door_names_the_capability_its_member_declares",
+        "test:crates/nvs-stdlib/tests/capability.rs::every_reach_past_std_is_in_a_file_this_list_names",
+        "test:crates/nvs-stdlib/tests/capability.rs::nvs_stdlib_reaches_the_os_only_through_the_gate"
+      ]
     },
     {
       "claim": "Extension sandbox or capability escape",
       "table": "needs-none",
       "path": "Core\\Test\\SentMail",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/tests/capability.rs::every_door_names_the_capability_its_member_declares",
+        "test:crates/nvs-stdlib/tests/capability.rs::every_reach_past_std_is_in_a_file_this_list_names",
+        "test:crates/nvs-stdlib/tests/capability.rs::nvs_stdlib_reaches_the_os_only_through_the_gate"
+      ]
     },
     {
       "claim": "Extension sandbox or capability escape",
       "table": "needs-none",
       "path": "Core\\Test\\SentRequest",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/tests/capability.rs::every_door_names_the_capability_its_member_declares",
+        "test:crates/nvs-stdlib/tests/capability.rs::every_reach_past_std_is_in_a_file_this_list_names",
+        "test:crates/nvs-stdlib/tests/capability.rs::nvs_stdlib_reaches_the_os_only_through_the_gate"
+      ]
     },
     {
       "claim": "Extension sandbox or capability escape",
       "table": "needs-none",
       "path": "Core\\Test\\Summary",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/tests/capability.rs::every_door_names_the_capability_its_member_declares",
+        "test:crates/nvs-stdlib/tests/capability.rs::every_reach_past_std_is_in_a_file_this_list_names",
+        "test:crates/nvs-stdlib/tests/capability.rs::nvs_stdlib_reaches_the_os_only_through_the_gate"
+      ]
     },
     {
       "claim": "Extension sandbox or capability escape",
       "table": "needs-none",
       "path": "Core\\Time",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/tests/capability.rs::every_door_names_the_capability_its_member_declares",
+        "test:crates/nvs-stdlib/tests/capability.rs::every_reach_past_std_is_in_a_file_this_list_names",
+        "test:crates/nvs-stdlib/tests/capability.rs::nvs_stdlib_reaches_the_os_only_through_the_gate"
+      ]
     },
     {
       "claim": "Extension sandbox or capability escape",
       "table": "needs-none",
       "path": "Core\\Time\\Date",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/tests/capability.rs::every_door_names_the_capability_its_member_declares",
+        "test:crates/nvs-stdlib/tests/capability.rs::every_reach_past_std_is_in_a_file_this_list_names",
+        "test:crates/nvs-stdlib/tests/capability.rs::nvs_stdlib_reaches_the_os_only_through_the_gate"
+      ]
     },
     {
       "claim": "Extension sandbox or capability escape",
       "table": "needs-none",
       "path": "Core\\Time\\DateTime",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/tests/capability.rs::every_door_names_the_capability_its_member_declares",
+        "test:crates/nvs-stdlib/tests/capability.rs::every_reach_past_std_is_in_a_file_this_list_names",
+        "test:crates/nvs-stdlib/tests/capability.rs::nvs_stdlib_reaches_the_os_only_through_the_gate"
+      ]
     },
     {
       "claim": "Extension sandbox or capability escape",
       "table": "needs-none",
       "path": "Core\\Time\\Duration",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/tests/capability.rs::every_door_names_the_capability_its_member_declares",
+        "test:crates/nvs-stdlib/tests/capability.rs::every_reach_past_std_is_in_a_file_this_list_names",
+        "test:crates/nvs-stdlib/tests/capability.rs::nvs_stdlib_reaches_the_os_only_through_the_gate"
+      ]
     },
     {
       "claim": "Extension sandbox or capability escape",
       "table": "needs-none",
       "path": "Core\\Time\\Instant",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/tests/capability.rs::every_door_names_the_capability_its_member_declares",
+        "test:crates/nvs-stdlib/tests/capability.rs::every_reach_past_std_is_in_a_file_this_list_names",
+        "test:crates/nvs-stdlib/tests/capability.rs::nvs_stdlib_reaches_the_os_only_through_the_gate"
+      ]
     },
     {
       "claim": "Extension sandbox or capability escape",
       "table": "needs-none",
       "path": "Core\\Time\\TimeOfDay",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/tests/capability.rs::every_door_names_the_capability_its_member_declares",
+        "test:crates/nvs-stdlib/tests/capability.rs::every_reach_past_std_is_in_a_file_this_list_names",
+        "test:crates/nvs-stdlib/tests/capability.rs::nvs_stdlib_reaches_the_os_only_through_the_gate"
+      ]
     },
     {
       "claim": "Extension sandbox or capability escape",
       "table": "needs-none",
       "path": "Core\\Time\\Zone",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/tests/capability.rs::every_door_names_the_capability_its_member_declares",
+        "test:crates/nvs-stdlib/tests/capability.rs::every_reach_past_std_is_in_a_file_this_list_names",
+        "test:crates/nvs-stdlib/tests/capability.rs::nvs_stdlib_reaches_the_os_only_through_the_gate"
+      ]
     },
     {
       "claim": "Extension sandbox or capability escape",
       "table": "needs-none",
       "path": "Core\\Topic",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/tests/capability.rs::every_door_names_the_capability_its_member_declares",
+        "test:crates/nvs-stdlib/tests/capability.rs::every_reach_past_std_is_in_a_file_this_list_names",
+        "test:crates/nvs-stdlib/tests/capability.rs::nvs_stdlib_reaches_the_os_only_through_the_gate"
+      ]
     },
     {
       "claim": "Extension sandbox or capability escape",
       "table": "needs-none",
       "path": "Core\\Totp",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/tests/capability.rs::every_door_names_the_capability_its_member_declares",
+        "test:crates/nvs-stdlib/tests/capability.rs::every_reach_past_std_is_in_a_file_this_list_names",
+        "test:crates/nvs-stdlib/tests/capability.rs::nvs_stdlib_reaches_the_os_only_through_the_gate"
+      ]
     },
     {
       "claim": "Extension sandbox or capability escape",
       "table": "needs-none",
       "path": "Core\\Uri",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/tests/capability.rs::every_door_names_the_capability_its_member_declares",
+        "test:crates/nvs-stdlib/tests/capability.rs::every_reach_past_std_is_in_a_file_this_list_names",
+        "test:crates/nvs-stdlib/tests/capability.rs::nvs_stdlib_reaches_the_os_only_through_the_gate"
+      ]
     },
     {
       "claim": "Extension sandbox or capability escape",
       "table": "needs-none",
       "path": "Core\\Uuid",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/tests/capability.rs::every_door_names_the_capability_its_member_declares",
+        "test:crates/nvs-stdlib/tests/capability.rs::every_reach_past_std_is_in_a_file_this_list_names",
+        "test:crates/nvs-stdlib/tests/capability.rs::nvs_stdlib_reaches_the_os_only_through_the_gate"
+      ]
     },
     {
       "claim": "Extension sandbox or capability escape",
       "table": "needs-none",
       "path": "Core\\Validate",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/tests/capability.rs::every_door_names_the_capability_its_member_declares",
+        "test:crates/nvs-stdlib/tests/capability.rs::every_reach_past_std_is_in_a_file_this_list_names",
+        "test:crates/nvs-stdlib/tests/capability.rs::nvs_stdlib_reaches_the_os_only_through_the_gate"
+      ]
     },
     {
       "claim": "Extension sandbox or capability escape",
       "table": "needs-none",
       "path": "Core\\WebPush\\Sent",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/tests/capability.rs::every_door_names_the_capability_its_member_declares",
+        "test:crates/nvs-stdlib/tests/capability.rs::every_reach_past_std_is_in_a_file_this_list_names",
+        "test:crates/nvs-stdlib/tests/capability.rs::nvs_stdlib_reaches_the_os_only_through_the_gate"
+      ]
     },
     {
       "claim": "Extension sandbox or capability escape",
       "table": "needs-none",
       "path": "Core\\WebPush\\Subscription",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/tests/capability.rs::every_door_names_the_capability_its_member_declares",
+        "test:crates/nvs-stdlib/tests/capability.rs::every_reach_past_std_is_in_a_file_this_list_names",
+        "test:crates/nvs-stdlib/tests/capability.rs::nvs_stdlib_reaches_the_os_only_through_the_gate"
+      ]
     },
     {
       "claim": "Extension sandbox or capability escape",
       "table": "needs-none",
       "path": "Core\\Xml",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/tests/capability.rs::every_door_names_the_capability_its_member_declares",
+        "test:crates/nvs-stdlib/tests/capability.rs::every_reach_past_std_is_in_a_file_this_list_names",
+        "test:crates/nvs-stdlib/tests/capability.rs::nvs_stdlib_reaches_the_os_only_through_the_gate"
+      ]
     },
     {
       "claim": "Extension sandbox or capability escape",
       "table": "needs-none",
       "path": "Core\\Xml\\Node",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/tests/capability.rs::every_door_names_the_capability_its_member_declares",
+        "test:crates/nvs-stdlib/tests/capability.rs::every_reach_past_std_is_in_a_file_this_list_names",
+        "test:crates/nvs-stdlib/tests/capability.rs::nvs_stdlib_reaches_the_os_only_through_the_gate"
+      ]
     },
     {
       "claim": "Extension sandbox or capability escape",
       "table": "needs-none",
       "path": "Core\\Xml\\Reader",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/tests/capability.rs::every_door_names_the_capability_its_member_declares",
+        "test:crates/nvs-stdlib/tests/capability.rs::every_reach_past_std_is_in_a_file_this_list_names",
+        "test:crates/nvs-stdlib/tests/capability.rs::nvs_stdlib_reaches_the_os_only_through_the_gate"
+      ]
     },
     {
       "claim": "Extension sandbox or capability escape",
       "table": "needs-none",
       "path": "Core\\Xml\\Writer",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/tests/capability.rs::every_door_names_the_capability_its_member_declares",
+        "test:crates/nvs-stdlib/tests/capability.rs::every_reach_past_std_is_in_a_file_this_list_names",
+        "test:crates/nvs-stdlib/tests/capability.rs::nvs_stdlib_reaches_the_os_only_through_the_gate"
+      ]
     },
     {
       "claim": "Extension sandbox or capability escape",
       "table": "needs-none",
       "path": "Core\\Zip\\Chunks",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/tests/capability.rs::every_door_names_the_capability_its_member_declares",
+        "test:crates/nvs-stdlib/tests/capability.rs::every_reach_past_std_is_in_a_file_this_list_names",
+        "test:crates/nvs-stdlib/tests/capability.rs::nvs_stdlib_reaches_the_os_only_through_the_gate"
+      ]
     },
     {
       "claim": "Memory unsafety",

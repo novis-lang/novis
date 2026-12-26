@@ -40,11 +40,14 @@ interface api {
     rmdir: func(path: string) -> s64;
     stat: func(path: string) -> s64;
     listing: func(path: string) -> s64;
+    failure: func(path: string) -> string;
 }
 
 world guest {
     import wasi:filesystem/preopens@0.2.12;
     import wasi:filesystem/types@0.2.12;
+    import wasi:io/error@0.2.12;
+    import wasi:io/streams@0.2.12;
     export api;
 }
 ";
@@ -55,7 +58,9 @@ world guest {
 /// preopen, and `-1 - code` for a failure, `code` being the `error-code` case's index.
 /// `directories` returns how many preopens there are. `unlink`, `rmdir` and `stat` call
 /// `unlink-file-at`, `remove-directory-at` and `stat-at` on `path`, and `listing` opens `path` as a
-/// directory and calls `read-directory` on it. Each returns `0` on success.
+/// directory and calls `read-directory` on it. Each returns `0` on success. `failure` opens `path`,
+/// reads it as a stream from an offset no file has, and returns the `to-debug-string` of the
+/// stream's error, or an empty string where a step before that gave something else.
 const CORE: &str = r#"(module
   (import "wasi:filesystem/preopens@0.2.12" "get-directories" (func $dirs (param i32)))
   (import "wasi:filesystem/types@0.2.12" "[method]descriptor.open-at"
@@ -73,6 +78,12 @@ const CORE: &str = r#"(module
     (func $stat (param i32 i32 i32 i32 i32)))
   (import "wasi:filesystem/types@0.2.12" "[method]descriptor.read-directory"
     (func $readdir (param i32 i32)))
+  (import "wasi:filesystem/types@0.2.12" "[method]descriptor.read-via-stream"
+    (func $stream (param i32 i64 i32)))
+  (import "wasi:io/streams@0.2.12" "[method]input-stream.read"
+    (func $pull (param i32 i64 i32)))
+  (import "wasi:io/error@0.2.12" "[method]error.to-debug-string"
+    (func $text (param i32 i32)))
   (memory (export "memory") 1)
   (global $heap (mut i32) (i32.const 4096))
   (data (i32.const 64) "hello")
@@ -160,7 +171,21 @@ const CORE: &str = r#"(module
     (if (i64.lt_s (local.get $fd) (i64.const 0)) (then (return (local.get $fd))))
     (call $readdir (i32.wrap_i64 (local.get $fd)) (i32.const 48))
     (call $drop (i32.wrap_i64 (local.get $fd)))
-    (call $status (i32.const 48) (i32.const 52))))"#;
+    (call $status (i32.const 48) (i32.const 52)))
+  (func (export "shop:files/api#failure") (param $ptr i32) (param $len i32) (result i32)
+    (local $dir i32) (local $fd i64)
+    (local.set $dir (call $root))
+    (if (i32.eq (local.get $dir) (i32.const -1)) (then (return (i32.const 640))))
+    (local.set $fd (call $open_path (local.get $dir) (local.get $ptr) (local.get $len)
+      (i32.const 0) (i32.const 1)))
+    (if (i64.lt_s (local.get $fd) (i64.const 0)) (then (return (i32.const 640))))
+    (call $stream (i32.wrap_i64 (local.get $fd)) (i64.const 0x8000000000000000) (i32.const 512))
+    (if (i32.load8_u (i32.const 512)) (then (return (i32.const 640))))
+    (call $pull (i32.load (i32.const 516)) (i64.const 16) (i32.const 528))
+    (if (i32.eqz (i32.load8_u (i32.const 528))) (then (return (i32.const 640))))
+    (if (i32.load8_u (i32.const 532)) (then (return (i32.const 640))))
+    (call $text (i32.load (i32.const 536)) (i32.const 640))
+    (i32.const 640)))"#;
 
 /// What `read` and `write` return with no preopen.
 const NO_ROOT: i64 = -1000;
@@ -208,7 +233,8 @@ fn extension(host: &Host, entry: Granted, requests: &str) -> Extension {
           {{"name": "unlink", "params": [{{"name": "path", "type": "string"}}], "returns": "int"}},
           {{"name": "rmdir", "params": [{{"name": "path", "type": "string"}}], "returns": "int"}},
           {{"name": "stat", "params": [{{"name": "path", "type": "string"}}], "returns": "int"}},
-          {{"name": "listing", "params": [{{"name": "path", "type": "string"}}], "returns": "int"}}
+          {{"name": "listing", "params": [{{"name": "path", "type": "string"}}], "returns": "int"}},
+          {{"name": "failure", "params": [{{"name": "path", "type": "string"}}], "returns": "string"}}
         ]}}"#
     );
     Extension {
@@ -445,6 +471,26 @@ fn a_guest_reads_a_file_under_a_root_all_three_grant() {
     assert_eq!(directories(&request, &extension), 1);
     assert_eq!(ask(&request, &extension, "read", "cities.txt"), 7);
     assert_eq!(ask(&request, &extension, "read", "sub/../cities.txt"), 7);
+}
+
+/// Attack: a guest makes a stream fail and asks for the error's text. The text is the system's own
+/// words for the failure. It has no path of the host, and no backtrace, which would name the
+/// host's own code.
+#[test]
+fn the_text_of_a_failed_stream_names_no_path_of_the_host() {
+    let scratch = Scratch::new("failure");
+    let (host, extension) = host_with(reads(&scratch, &["geo"]), READS);
+    let request = request(&host, holding(&[&scratch.at("geo")], &[]));
+    let path = Val::String("cities.txt".to_owned());
+    let out = block_on(request.call(&extension, "failure", &[path])).expect("the call returns");
+    let [Val::String(text)] = out.as_slice() else {
+        panic!("`failure` returned {out:?}");
+    };
+    assert!(!text.is_empty(), "no stream failed, so no text was read");
+    let shown = text.to_lowercase();
+    for hidden in ["cities", "geo", ".agent-tmp", "backtrace", ".rs"] {
+        assert!(!shown.contains(hidden), "`{hidden}` is in the text: {text}");
+    }
 }
 
 #[test]
