@@ -265,28 +265,28 @@ The session keeps the judgment, the tests and the register.
 ### State
 
 Stage 1 is done. Stage 2 is open. Every parameter row of the register is `guarded`. The holes the readers found are fixed,
-each with a case and an entry in `changes.json`. The last one was a key from outside, which read back plain from a shape
-target of `as` and `is`. `outside_keys_in_fields` (`crates/nvs-types/src/expr/quals.rs`) sets the key in each field.
+each with a case and an entry in `changes.json`. The last two came from the suspects of `calls.rs`:
 
-The typed decoders have no key hole, so `unqualified_text` and `taint_atom` stay as they are. A decoder fills an array
-only from a list and numbers it from 0. `tests/conformance/core/a-decoder-fills-an-array-only-from-a-list.nvst` holds it.
+- A method reference to `Core\Json::encode` or `Core\Serialize::encode` gave a visitor's text as a plain `string`. Its type is
+  now `callable(mixed): tainted string` (`reference_gives_outside_text`, `crates/nvs-types/src/expr/quals.rs`).
+- An `extend` block on a generic `Core` class gave text out of a `V` as a plain `string` and could print a `secret` one. Text out of a
+  type variable is now `tainted` (`carries_unchecked`), and an added member refuses a `secret` type argument with `E0895`
+  (`reject_secret_at_added_member` and `reject_secret_at_added_static`).
 
-Checked: the build, clippy, the three new cases, two Rust tests by name, and the checks of the register, the rules and the
-changelog. `nvs check` over the 29 published programs that name a shape after `as` or `is` refused none for a key from
-outside. The 28 older `.nvst` cases with such a target and the conformance corpus did not run.
+The other suspects are no holes, by programs that ran. The encoder reference, `Core\Sse`'s `send` and `Core\Reflect`'s `call` and `set`
+refuse a `secret`. An object with a `secret` property given to an encoder reference throws at run time.
+
+Checked: the build, clippy, the two new cases, the checks of the register, the rules and the changelog, and `nvs check` over the
+7,679 published programs. It reported a type or mark error in 18, and by their names each is written to show an error. They were
+not compared with a run before the change. The older conformance cases and the Rust tests did not run.
 
 The debugger shows no secret any more, but the result of a method that returns `secret mixed` has no test there.
 
-The three red jobs of the nightly run 51765271013 are the watched edit on Linux and the time limit of a Miri shard, by
-their logs. Their fixes, dc97f8bab8 and db6e557a43, are on `main` and not pushed. The next push shows whether both hold.
+The three red jobs of the nightly run 51765271013 ran on 7d05d59a4c. Their fixes, dc97f8bab8 and db6e557a43, are on `main` and not
+pushed, so the sweep names these jobs until a push. The next push shows whether both hold.
 
 ### Next
 
-- [ ] `crates/nvs-types/src/expr/calls.rs:1714`: suspects of the readers that were not run, because the snippets did not
-  compile. A method reference to an encoder (`Core\Json::encode`) called through a variable or given to `Core\Arr::map`,
-  whose result may be plain. The same reference with a `secret` value. A type variable in an `extend` block, read with
-  `"{$v}"` or `as string`. `Core\Sse`'s `send` with a `secret`. `Core\Reflect\ClassInfo::call` that gives a `secret` to a plain
-  `string` parameter.
 - [ ] `data/security-claims.json:1`: the rows by folder that are still `unexamined`: the debug viewer, the compiler's
   rewrites, a throw, the log, `out.rs`, `reflect.rs`, `secret.rs`, `serialize.rs`, `taint.rs` and `test.rs`. The second reader
   found tests for most of them. Open each test before its row names it:
@@ -296,13 +296,20 @@ their logs. Their fixes, dc97f8bab8 and db6e557a43, are on `main` and not pushed
   `tests/conformance/core/test-an-assertion-refuses-a-secret-it-would-print.nvst` and
   `crates/nvs-codegen/tests/qualifiers_at_run_time.rs`.
 
-- [ ] `data/security-claims.json:35`: the rows of `json.rs` and `quals.rs`. The key cases above are guards of both. The row of
-  `quals.rs` waits for the suspects of the first item.
+- [ ] `data/security-claims.json:35`: the rows of `json.rs` and `quals.rs`. The key cases above,
+  `tests/conformance/reject/a-method-reference-to-an-encoder-gives-tainted-text.nvst` and
+  `tests/conformance/reject/an-extend-block-keeps-the-marks-of-its-type-arguments.nvst` are guards of `quals.rs`. No suspect holds that row back
+  now. Its path also names generators, `match` and exceptions, so find a test of each before the row is `guarded`.
+- [ ] `crates/nvs-types/src/expr/quals.rs:2318`, `reject_secret_at_added_member`: its arm for a block on a generic interface, such as
+  `extend Iterator as Walks` with a class that implements `Iterable<secret string>`, has no case. The snippets for it did not compile.
 - [ ] `docs/examples/lang/types/qualifiers-tainted-and-secret/about.md:1`: the page now names `array<tainted string, int>`, and
   no example shows it yet.
 
 These may be red in the full gate:
 
+- A case or a Rust test with an `extend` block on a generic `Core` class whose body gives text out of a type variable as a plain
+  `string`, or one that compares the type of a method reference to an encoder, or the text of E0895's card.
+- A page or test that reads `docs/examples/lang/classes/extend-blocks/about.md`, which does not name the two new limits yet.
 - A case or a Rust test that converts to a shape with an array field, or tests for one, and then reads its keys as
   `string` or its array as a plain `array<T>`.
 - A test that reads the reference card of `Core\Test::request`, or `website/src/data/core.json`, because the text of
