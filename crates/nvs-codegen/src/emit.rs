@@ -1217,6 +1217,7 @@ impl Emitter<'_, '_> {
                 return self.emit_stmt_probe(cur, stmt.index());
             }
             InstKind::DebugLocals(stores) => return self.emit_debug_locals(stores, inst.on_error),
+            InstKind::DebugUnset(slots) => self.emit_debug_unset(slots)?,
             InstKind::Safepoint => return self.emit_safepoint(cur, inst.on_error),
             InstKind::DeprecationCheck { message, at } => {
                 return self.emit_deprecation_check(message, at, inst.on_error);
@@ -2239,7 +2240,8 @@ impl Emitter<'_, '_> {
     /// Writes every slot of the function's table: a listed variable's value as
     /// a whole `Value`, and every other slot as never assigned. So a slot read
     /// at this statement never shows a value that left scope earlier. The
-    /// store takes no reference; the variable keeps its own.
+    /// store takes no reference; the variable keeps its own, and
+    /// [`Self::emit_debug_unset`] ends the slot before that reference goes.
     ///
     /// Then the statement's stop site, [`Self::emit_stop_site`].
     fn emit_debug_locals(
@@ -2281,6 +2283,23 @@ impl Emitter<'_, '_> {
         }
         if listed.next().is_some() {
             return Err(internal("a debug store past its function's slot table"));
+        }
+        Ok(())
+    }
+
+    /// Writes each of `slots` as never assigned
+    /// ([`InstKind::DebugUnset`]).
+    fn emit_debug_unset(&mut self, slots: &[u32]) -> Result<(), CodegenError> {
+        let area = self
+            .debug_area
+            .ok_or_else(|| internal("a debug slot ended in a function with no slot table"))?;
+        let base = self.b.ins().stack_addr(types::I64, area, 0);
+        for &slot in slots {
+            let offset = i32::try_from(slot)
+                .ok()
+                .and_then(|slot| slot.checked_mul(VALUE_SIZE))
+                .ok_or_else(|| internal("a debug slot past i32"))?;
+            self.store_tag_and_bits(base, offset, Tag::Unset, None)?;
         }
         Ok(())
     }

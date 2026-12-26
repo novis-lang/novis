@@ -2500,6 +2500,8 @@ fn link(
     } else {
         (Vec::new(), Vec::new(), Vec::new())
     };
+    // After the last change of a retain or a release, because it counts them.
+    functions.iter_mut().for_each(crate::debug_ends::run);
     drop(rebuilt);
     for (linked, (rows, reads)) in linked.iter_mut().zip(forms.by_function) {
         linked.forms = rows;

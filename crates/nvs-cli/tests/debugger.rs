@@ -359,3 +359,166 @@ fn a_secret_local_shows_redacted_and_a_plain_local_beside_it_shows_its_value() {
 
     assert_eq!(session.finish(), "Shop");
 }
+
+const MOVED: &str = "<?nvs
+class Shop {
+    public static function pause(string $other): string {
+        return $other;
+    }
+    public static function grow(array<string> $rows): array<string> {
+        for (int $i = 0; $i < 100; $i = $i + 1) {
+            $rows[] = Core\\Str::repeat(\"y\", 40);
+        }
+        Shop::pause(Core\\Str::repeat(\"z\", 40));
+        return $rows;
+    }
+}
+array<string> $rows = [Core\\Str::repeat(\"x\", 40)];
+$rows = Shop::grow($rows);
+echo Core\\Arr::count($rows);
+";
+
+#[test]
+fn a_variable_whose_value_a_call_took_has_no_value_while_the_call_runs() {
+    let session = Session::start(MOVED);
+    assert!(
+        session
+            .debugger
+            .set_breakpoints(FILE, &BreakpointSpec::lines(&[4]))[0]
+            .verified
+    );
+    session.run();
+
+    let stop = session.next_stop();
+    let script = stop.frames.last().expect("a stop has a frame");
+    assert_eq!(script.at, at(15));
+    assert_eq!(value(script, "rows"), None, "{script:#?}");
+    let grow = stop.frames.get(1).expect("the caller of `pause`");
+    assert!(value(grow, "rows").is_some(), "{grow:#?}");
+
+    assert_eq!(session.finish(), "101");
+}
+
+const RELEASED: &str = "<?nvs
+class Shop {
+    public static function more(int $n): bool {
+        string $other = Core\\Str::repeat(\"y\", 40);
+        return $n < 1;
+    }
+}
+int $n = 0;
+while (Shop::more($n)) {
+    string $label = Core\\Str::repeat(\"x\", 40);
+    $n = $n + 1;
+}
+echo $n;
+";
+
+#[test]
+fn a_variable_of_a_loop_body_has_no_value_while_the_condition_runs() {
+    let session = Session::start(RELEASED);
+    assert!(
+        session
+            .debugger
+            .set_breakpoints(FILE, &BreakpointSpec::lines(&[5]))[0]
+            .verified
+    );
+    session.run();
+
+    session.next_stop();
+    session.debugger.resume();
+    let second = session.next_stop();
+    let script = second.frames.last().expect("a stop has a frame");
+    assert!(value(script, "n").is_some(), "{script:#?}");
+    assert_eq!(value(script, "label"), None, "{script:#?}");
+
+    assert_eq!(session.finish(), "1");
+}
+
+const LENT: &str = "<?nvs
+class Shop {
+    public array<string> $rows = [];
+    private function grow(array<string> $rows): array<string> {
+        for (int $i = 0; $i < 100; $i = $i + 1) {
+            $rows[] = Core\\Str::repeat(\"y\", 40);
+        }
+        return $rows;
+    }
+    public function fill(): void {
+        $this->rows = $this->grow($this->rows);
+    }
+}
+Shop $shop = new Shop();
+$shop->rows[] = Core\\Str::repeat(\"x\", 40);
+$shop->fill();
+echo Core\\Arr::count($shop->rows);
+";
+
+#[test]
+fn a_property_lent_to_a_call_shows_no_freed_value_while_the_call_runs() {
+    let session = Session::start(LENT);
+    assert!(
+        session
+            .debugger
+            .set_breakpoints(FILE, &BreakpointSpec::lines(&[8]))[0]
+            .verified
+    );
+    session.run();
+
+    let stop = session.next_stop();
+    let script = stop.frames.last().expect("a stop has a frame");
+    let Some(shop) = value(script, "shop") else {
+        panic!("`$shop` has a value, got {script:#?}");
+    };
+    // The property has the old array until the call returns, and `grow`
+    // changes a copy of it.
+    let shown = format!("{shop:?}");
+    assert!(shown.contains("xxxx"), "{shown}");
+    assert!(!shown.contains("yyyy"), "{shown}");
+
+    assert_eq!(session.finish(), "101");
+}
+
+const KEPT: &str = "<?nvs
+class Shop {
+    public static function same(string $a, array<string> $b): bool {
+        return Core\\Arr::count($b) < 2;
+    }
+}
+string $name = Core\\Str::repeat(\"x\", 40);
+array<string> $rows = [$name];
+string $alias = $name;
+while (Shop::same($name, $rows)) {
+    $rows[] = $name;
+}
+echo $name, $alias, Core\\Arr::count($rows);
+";
+
+#[test]
+fn a_variable_the_caller_uses_again_keeps_its_value_while_the_call_runs() {
+    let session = Session::start(KEPT);
+    assert!(
+        session
+            .debugger
+            .set_breakpoints(FILE, &BreakpointSpec::lines(&[4]))[0]
+            .verified
+    );
+    session.run();
+
+    // The first stop follows the statement before the loop, and the second one
+    // a run of its body.
+    for stop in 0..2 {
+        if stop > 0 {
+            session.debugger.resume();
+        }
+        let stopped = session.next_stop();
+        let script = stopped.frames.last().expect("a stop has a frame");
+        for name in ["name", "alias"] {
+            let shown = text(value(script, name));
+            assert_eq!(shown, Some("x".repeat(40).as_str()), "stop {stop}: {name}");
+        }
+    }
+
+    let out = session.finish();
+    assert_eq!(out, format!("{}2", "x".repeat(80)));
+}

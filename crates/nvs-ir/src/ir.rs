@@ -1584,11 +1584,19 @@ pub enum InstKind {
     /// and the value the variable has at that statement, sorted by index.
     /// `nvs-codegen` writes every slot the table has at each one, and a slot
     /// not listed is written as never assigned, so no slot keeps a value that
-    /// went out of scope. The slots borrow their values and take no reference.
+    /// went out of scope. The slots borrow their values and take no reference,
+    /// and [`Self::DebugUnset`] ends one whose value goes before the next
+    /// statement.
     /// It is also the statement's stop site, so its error edge is where a stop
     /// that ends the request goes. Emitted only under the switch, and defines
     /// no value (`rule:testing/a-debugged-program-is-compiled-with-a-debug-switch`).
     DebugLocals(Vec<(u32, ValueId)>),
+    /// Writes each listed [`Function::debug_slots`] index as never assigned,
+    /// just before the instruction that gives up the last reference the frame
+    /// has to the slot's value. Its one producer is `crate::debug_ends`, so it
+    /// is emitted only under the debug switch. It reads no value, defines none
+    /// and cannot fail.
+    DebugUnset(Vec<u32>),
     /// A reserved safepoint poll site — function entry (recursion) or a
     /// loop's back edge, the sites `nvs-codegen`'s module doc names and that
     /// `rule:testing/debug-probes`
@@ -5043,6 +5051,7 @@ impl InstKind {
             | InstKind::StaticGet { .. }
             | InstKind::TakeThrown
             | InstKind::ReleaseHold { .. }
+            | InstKind::DebugUnset(..)
             | InstKind::SeedRaiseSite => {}
             InstKind::DebugLocals(locals) => {
                 for &(_, value) in locals {
@@ -5358,6 +5367,7 @@ impl InstKind {
         match self {
             InstKind::StmtMarker(..)
             | InstKind::DebugLocals(..)
+            | InstKind::DebugUnset(..)
             | InstKind::Safepoint
             | InstKind::DeprecationCheck { .. }
             | InstKind::MutantOn(..)

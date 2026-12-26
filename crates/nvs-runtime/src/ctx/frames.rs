@@ -99,7 +99,9 @@ pub struct Frame<'a> {
     /// The function's variable slots, one per entry of its slot table. A
     /// slot whose variable has no value at this statement is
     /// [`Value::unset`]. The values are borrowed: reading one takes no
-    /// reference.
+    /// reference. The frame has a reference to each, because compiled code
+    /// writes a slot as unset before it gives up the last one
+    /// (`nvs_ir::ir::InstKind::DebugUnset`).
     pub slots: &'a [Value],
 }
 

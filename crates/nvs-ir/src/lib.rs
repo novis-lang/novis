@@ -626,6 +626,7 @@
 //! a profile.
 
 pub mod copies;
+mod debug_ends;
 pub(crate) mod effects;
 pub mod forms;
 pub mod hand_cuts;

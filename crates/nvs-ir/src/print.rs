@@ -83,6 +83,21 @@ fn print_inst(out: &mut String, inst: &Inst, f: &Function, src: &SourceFile) {
         let _ = writeln!(out, "    debug.locals {}", parts.join(", "));
         return;
     }
+    if let InstKind::DebugUnset(slots) = &inst.kind {
+        let names: Vec<String> = slots
+            .iter()
+            .map(|slot| {
+                let name = f
+                    .debug_slots
+                    .as_deref()
+                    .and_then(|slots| slots.get(*slot as usize))
+                    .map_or("?", |s| &s.name);
+                format!("${name}")
+            })
+            .collect();
+        let _ = writeln!(out, "    debug.unset {}", names.join(", "));
+        return;
+    }
     if let InstKind::DeprecationCheck { message, .. } = &inst.kind {
         let _ = writeln!(out, "    deprecated {message:?}");
         return;
@@ -483,6 +498,7 @@ fn print_inst(out: &mut String, inst: &Inst, f: &Function, src: &SourceFile) {
         InstKind::RefLoad { slot } => format!("ref.load v{}", slot.index()),
         InstKind::StmtMarker(_)
         | InstKind::DebugLocals(_)
+        | InstKind::DebugUnset(_)
         | InstKind::SeedRaiseSite
         | InstKind::Safepoint
         | InstKind::DeprecationCheck { .. }

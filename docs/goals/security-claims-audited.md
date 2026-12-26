@@ -329,18 +329,13 @@ The session keeps the judgment, the tests and the register.
 
 Stages 1 to 4 are done. In stage 5 the first readers read `object.rs`, `revoke.rs`, `string.rs`, `value.rs` and `array.rs`, and their
 reasons are written. No second reader has. The register has 358 `unexamined` rows, all of stages 5 to 9. No reproduced hole is open.
-One strong suspect in the debugger's variables is read and not run.
 
-- `Core\Json::encode` and the walk of `Core\Json::encodeEach` are fixed (39e32611a3). Both were reproduced first, the second one as a
-  corrupted heap, and each has a case. Build, clippy and the two cases are green. `pull` holds its cursor, so `Core\Xml\Reader`, `Core\Csv::rows`,
-  `Core\Json::decodeEach` and `Core\Markdown::toHtmlEach` have the fix too. A child task that reads such a walk ends the program with a
-  `FATAL`, which one program showed for `encodeEach`, so no later read follows there.
-
-- Three more holes are fixed, each reproduced first and with a case: `Core\Task::all` after a task replaces a field of its argument, a
-  spread whose `finally` replaces its subject, and a guarded store whose guard replaces the receiver. Build and clippy are green.
-  `every_operand_site_keeps_a_borrowed_read_alive_across_later_code` was green before the change of the guarded store.
-- `Core\Task::map` is safe, because the lowering holds each argument of a `Core` member. A destructuring is safe, because each leaf is a
-  new variable. A program for each ran.
+- The debugger's variables are fixed, for a variable that a call took and for one that a loop's body released. Both were reproduced first.
+  `crates/nvs-ir/src/debug_ends.rs` unsets a slot before the frame's last reference goes. Build, clippy, fmt and the eight tests of
+  `crates/nvs-cli/tests/debugger.rs` are green. A lent property is safe at a stop, and one of the tests holds that.
+- The search for the same pattern in the rest of the tree was stopped at the hand-off and gave no result.
+- `Core\Json::encode`, `encodeEach`, `Core\Task::all`, a spread and a guarded store are fixed, each reproduced first and with a case.
+  `Core\Task::map` and a destructuring are safe, and a program for each ran.
 - Two more readers searched for these patterns. Not read, or searched by name alone: `mail/`, `imap/`, `ldap/`, `request.rs`, `process.rs`,
   `net.rs`, `xml.rs` and `uri.rs` of `nvs-stdlib`, where nobody judged a release that may run a `finally`; in the lowering,
   `exception.rs:385-828`, `generator.rs:668-830` and the second half of `anon_fn.rs`; `run_function`, `Lend` and `lent.rs` of the ownership pass;
@@ -355,21 +350,23 @@ One strong suspect in the debugger's variables is read and not run.
 Stage 5, the runtime's `unsafe` code. A row is one file, and the claim is `Memory unsafety` in `data/security-claims.json`. The
 decision "`unsafe` is read by function and not by block" says when a row is `guarded`.
 
-- [ ] `crates/nvs-codegen/src/emit.rs:2261`: under the debug switch `emit_debug_stores` copies each variable into its slot at a statement and
-  takes no reference. The ownership pass (`crates/nvs-ir/src/ownership.rs:182`) has no exception for a debugged function, so a call may take
-  a variable's only reference while the caller's slot still has it. `Frames` (`crates/nvs-runtime/src/ctx/frames.rs:137`) reads the
-  slots of every caller at a stop. Not reproduced.
-  - The program: `function grow(array<int> $a): array<int>` appends to `$a` many times and calls `pause()`, and the caller runs
-    `$a = grow($a);`. A breakpoint in `pause()`, and then the variables of the caller. `crates/nvs-cli/tests/debugger.rs` has the client.
-  - A second form: a `foreach` releases its value variable and then calls `advance()`, with no store between them.
-  - Two ways to fix it: no move of a listed variable in a function with `debug_slots`, or a slot that is unset where its variable is moved
-    or released. The second keeps the counts of a debugged program the same.
+- [ ] `crates/nvs-runtime/src/ctx/frames.rs:137`: search once more for the pattern of the debugger's fix. A `Value` or a raw pointer is
+  stored with no reference and read after program code ran. Look at the fields of `Ctx`, at thread locals, at
+  `crates/nvs-host/src/debug.rs`, and at the record, trace and profile code.
+  - Then the row of `frames.rs` in `data/security-claims.json` may become `guarded`. Its three entry points were read and gave no suspect.
+    The callers in `emit.rs:2370-2420` were not. The new tests of `debugger.rs` are its guards.
 - [ ] `crates/nvs-ir/src/ownership.rs:2126`: `quiet` does not judge `ArraySpread`, which may run a `finally` inside the window of a lent
   property. The program `$this->rows = Core\Arr::append($this->rows, [...$t, ...["k" => 1]])`, where `$t["k"]` is a started generator whose
   `finally` sets `rows`, printed the right rows. Whether the lend happened there was not checked: read the IR first. `may_release`
   (`crates/nvs-ir/src/effects.rs:257`) also has no `ArrayNew`, and a literal with one key twice releases the first value.
 - [ ] `crates/nvs-runtime/src/release.rs:176`: the same search over the files that `### State` names as not read.
 - [ ] `crates/nvs-runtime/src/object.rs:1`: then the second reader per part, as **The split in stages 2 to 9** says. It gets only the paths.
+
+The full gate of the debugger's fix may be red in these:
+
+- `crates/nvs-codegen/tests/probes.rs:392` and its debug tests, which did not run, and a test that lists the IR or the CLIF of a debugged
+  function, which has `debug.unset` now. The tests of `nvs dap` and the replays that read a caller's variables at a stop.
+- The proofs and website stamps of `tools:editor/nvs-dap`, whose `about.md` does not name the new behaviour.
 
 The full gate of the encoder's fix and of `pull` may be red in these:
 
