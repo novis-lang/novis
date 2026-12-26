@@ -1879,7 +1879,7 @@ pub struct CacheShared {
 /// store, and the backend rule above gives it no backend that keeps files.
 ///
 /// An absent block, or one that writes no `backend`, keeps sessions in the data folder's
-/// `session.sqlite`, the `db` store
+/// `sessions/session.sqlite`, the `db` store
 /// (`rule:http-server/no-session-block-means-the-data-folder-store`). A process with no usable
 /// data folder throws at a request's first `Core\Session` call, naming `backend = "shared"`.
 #[derive(Clone, Debug, Default, Deserialize, PartialEq)]

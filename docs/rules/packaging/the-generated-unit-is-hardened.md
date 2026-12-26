@@ -37,7 +37,7 @@ WantedBy=sockets.target
 **`ReadWritePaths=` is the write half of the install's grant list, and nothing else.**
 `ProtectSystem=strict` leaves the service no writable path, so the unit names exactly the paths
 `rule:packaging/a-service-runs-as-a-virtual-account` grants read/write — the data folder's `cache/`,
-`tmp/`, `lsp/` and `logs/`, and a `file:` log directory, `[opcache] file_cache_dir` or `[io] temp_root`
+`tmp/`, `lsp/`, `logs/`, `debug/` and `sessions/`, and a `file:` log directory, `[opcache] file_cache_dir` or `[io] temp_root`
 outside them — derived from the same list a Windows install applies as ACLs. The data folder and its
 `nvs.toml` stay read-only. Each path carries systemd's `-` prefix: a listed path missing at start fails
 the whole unit with `226/NAMESPACE`, while a skipped one leaves the server running with the one warning

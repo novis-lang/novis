@@ -156,13 +156,18 @@ fn with<T>(path: &Path, operation: impl FnOnce(&mut Held) -> io::Result<T>) -> i
 /// waits for the first one's layout, finds it, and drops nothing. A probe read before another
 /// connection created the tables never drops them, or the sessions written into them since.
 ///
-/// Cost: [`PROBES`]' two reads per open, and one short write transaction where the file is not
-/// laid out yet.
+/// **The file and its folder are checked first** ([`nvs_config::data::prepare_private_file`]), so
+/// a row another account could have written is never read
+/// (`rule:config/ownership-is-the-trust-boundary`).
+///
+/// Cost: the check and [`PROBES`]' two reads per open, and one short write transaction where the
+/// file is not laid out yet.
 ///
 /// # Errors
 ///
-/// SQLite's refusal: a folder that does not exist, a file that is not a database.
+/// The check's refusal, and SQLite's: a file that is not a database.
 fn opened(path: &Path) -> io::Result<Held> {
+    nvs_config::data::prepare_private_file(path)?;
     let conn = nvs_db::sqlite::open(&SqliteTarget {
         path,
         time_zone: 0,
@@ -757,9 +762,29 @@ mod tests {
     /// A store file in a scratch directory one case owns, and the guard that deletes the
     /// directory when the case ends.
     fn store(name: &str) -> (nvs_repo::Scratch, PathBuf) {
-        let dir = nvs_repo::scratch(name);
+        let dir = nvs_repo::scratch_private(name);
         let path = dir.join("session.sqlite");
         (dir, path)
+    }
+
+    /// The store itself runs the ownership check: a session file other accounts can write is
+    /// refused, and none of its rows is read.
+    // covers: tools:config/trust
+    #[cfg(unix)]
+    #[test]
+    fn a_session_file_others_can_write_is_not_opened() {
+        use std::os::unix::fs::PermissionsExt;
+
+        let (_dir, path) = store("session-file-open-to-others");
+        let id = "AAAAAAAAAAAAAAAAAAAAAA";
+        let kept = entries(&[(b"user", b"1")]);
+        assert!(issued(&path, id, &kept, Duration::from_secs(60)));
+        assert!(keys_under(&path, id).is_some(), "the session is there");
+        closed();
+
+        std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o666)).expect("a mode");
+        let why = load(&path, b"", id).expect_err("another account may have written a row");
+        assert!(why.to_string().contains("session.sqlite"), "{why}");
     }
 
     /// `rule:http-server/a-session-is-loaded-once-and-written-back-per-key`: two requests of one session

@@ -806,7 +806,7 @@
 # ----------------------------------------------------------------------------------------------
 # [session] — where a `Core\Session` record lives, what it rides under, and how long an untouched
 # one survives (`rule:http-server/session-backend-is-shared-or-db-and-memory-is-refused-at-boot`).
-# With no `backend` written, sessions are saved in `session.sqlite` in the data folder.
+# With no `backend` written, sessions are saved in `sessions/session.sqlite` in the data folder.
 # ----------------------------------------------------------------------------------------------
 
 [session]

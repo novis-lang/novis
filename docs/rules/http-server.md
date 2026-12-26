@@ -1120,7 +1120,7 @@ cookie      = "nvsid"   # the name the identifier rides under
 
 `shared` is the coherent tier reached at `[cache.shared] url`
 ([`config/cache-shared-is-the-grant-over-the-configured-store`](config.md#config-cache-shared-is-the-grant-over-the-configured-store)); `db` is the SQLite file
-`session.sqlite` in the data folder, and the store a tree that writes no `backend` gets
+`sessions/session.sqlite` in the data folder, and the store a tree that writes no `backend` gets
 ([`http-server/no-session-block-means-the-data-folder-store`](http-server.md#http-server-no-session-block-means-the-data-folder-store)). `backend = "memory"` is `E0626`,
 and its note says what that store loses — a request another server process handles finds no
 session, and a restart deletes every one — and names the file the key was written in. That is what
@@ -1157,7 +1157,7 @@ coherent across the processes of one machine, and `shared` across machines.
 
 `rule:http-server/no-session-block-means-the-data-folder-store`
 
-A tree that writes no `[session] backend` gets the `db` store: `session.sqlite` in Novis's own data
+A tree that writes no `[session] backend` gets the `db` store: `sessions/session.sqlite` in Novis's own data
 folder ([`config/the-root-is-config-else-nvs-toml-else-the-shipped-defaults`](config.md#config-the-root-is-config-else-nvs-toml-else-the-shipped-defaults)), in WAL mode. A first
 program that calls a `Core\Session` member needs no configuration. Every server process on the machine
 that shares the data folder reads the same file, so a request another process handles finds the
@@ -1175,6 +1175,15 @@ path reaches it. So no capability is asked, as none is for the compiled-code cac
 operation is one short statement in its own transaction, so two requests of one session never wait
 for each other ([`http-server/a-session-is-loaded-once-and-written-back-per-key`](http-server.md#http-server-a-session-is-loaded-once-and-written-back-per-key)). `busy_timeout`
 covers the moment two writers meet, and that wait is one statement long.
+
+**The file has a private folder of its own, and both are checked before each open.** `sessions/` is
+created `0700`, or with a protected DACL on Windows where the data folder already existed. SQLite creates
+its files readable by every account, and an operator's data folder is often `0755`, so without the folder
+any local account could read each live session id. `data::prepare_private_file` runs
+[`config/ownership-is-the-trust-boundary`](config.md#config-ownership-is-the-trust-boundary)'s check on the file and the folder, so a file another account
+planted or can write throws an `IOError` and none of its rows is read. A service account gets write on
+`sessions/` and none on the data folder itself. It costs one trust check per connection, which is one per
+core and process, and nothing per request.
 
 **A row belongs to one application.** The table is `nvs_sessions`, keyed by `(app, id)`, where
 `app` is the path of the innermost `[[app]]` block that matched the request: the identity the memory

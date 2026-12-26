@@ -9,8 +9,8 @@ creates and owns, with a per-service SID, no password to rotate or leak and no i
 domain account, with the password prompted rather than taken from the command line
 (`rule:packaging/the-installer-is-a-sink`). For those, install grants the account **read** on the
 service's data folder, on its `nvs.toml` and on every `--config` file, and **read/write** on the data
-folder's `cache/`, `tmp/`, `lsp/`, `logs/` and `debug/` only, each inherited only inside its own
-subfolder; a log directory, `[opcache] file_cache_dir` or `[io] temp_root` outside those five gets its
+folder's `cache/`, `tmp/`, `lsp/`, `logs/`, `debug/` and `sessions/` only, each inherited only inside its own
+subfolder; a log directory, `[opcache] file_cache_dir` or `[io] temp_root` outside those six gets its
 own read/write grant, and nothing further is granted. `debug/` is granted whether or not `[debug]
 store` is on, because the setting is reloadable and the account could not create the folder later. **The service account never writes its own configuration.** A
 directory the grant names that is not there is created by the install, because such an account holds

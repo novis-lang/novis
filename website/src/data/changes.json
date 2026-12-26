@@ -3,6 +3,16 @@
     {
       "kind": "fixed",
       "security": true,
+      "cvss": "CVSS:4.0/AV:L/AC:L/AT:P/PR:L/UI:N/VC:H/VI:N/VA:N/SC:N/SI:N/SA:N",
+      "features": [
+        "tools:config/trust",
+        "tools:server/nvs-service"
+      ],
+      "text": "The default session file is now `sessions/session.sqlite` in the data folder, and only the account of the server can read it. Before, other accounts on the same machine could read the file if they could read the data folder. Every user must sign in again once, and you can delete the old file `session.sqlite`."
+    },
+    {
+      "kind": "fixed",
+      "security": true,
       "cvss": "CVSS:4.0/AV:L/AC:L/AT:P/PR:L/UI:P/VC:H/VI:N/VA:N/SC:N/SI:N/SA:N",
       "features": [
         "lang:types/qualifiers-tainted-and-secret"

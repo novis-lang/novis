@@ -4881,8 +4881,8 @@ creates and owns, with a per-service SID, no password to rotate or leak and no i
 domain account, with the password prompted rather than taken from the command line
 ([`packaging/the-installer-is-a-sink`](packaging.md#packaging-the-installer-is-a-sink)). For those, install grants the account **read** on the
 service's data folder, on its `nvs.toml` and on every `--config` file, and **read/write** on the data
-folder's `cache/`, `tmp/`, `lsp/`, `logs/` and `debug/` only, each inherited only inside its own
-subfolder; a log directory, `[opcache] file_cache_dir` or `[io] temp_root` outside those five gets its
+folder's `cache/`, `tmp/`, `lsp/`, `logs/`, `debug/` and `sessions/` only, each inherited only inside its own
+subfolder; a log directory, `[opcache] file_cache_dir` or `[io] temp_root` outside those six gets its
 own read/write grant, and nothing further is granted. `debug/` is granted whether or not `[debug]
 store` is on, because the setting is reloadable and the account could not create the folder later. **The service account never writes its own configuration.** A
 directory the grant names that is not there is created by the install, because such an account holds
@@ -5080,7 +5080,7 @@ WantedBy=sockets.target
 **`ReadWritePaths=` is the write half of the install's grant list, and nothing else.**
 `ProtectSystem=strict` leaves the service no writable path, so the unit names exactly the paths
 [`packaging/a-service-runs-as-a-virtual-account`](packaging.md#packaging-a-service-runs-as-a-virtual-account) grants read/write — the data folder's `cache/`,
-`tmp/`, `lsp/` and `logs/`, and a `file:` log directory, `[opcache] file_cache_dir` or `[io] temp_root`
+`tmp/`, `lsp/`, `logs/`, `debug/` and `sessions/`, and a `file:` log directory, `[opcache] file_cache_dir` or `[io] temp_root`
 outside them — derived from the same list a Windows install applies as ACLs. The data folder and its
 `nvs.toml` stay read-only. Each path carries systemd's `-` prefix: a listed path missing at start fails
 the whole unit with `226/NAMESPACE`, while a skipped one leaves the server running with the one warning

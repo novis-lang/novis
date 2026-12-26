@@ -3888,7 +3888,7 @@ mod tests {
                 (store, Kept::Shared(serving, held))
             }
             Backend::Db => {
-                let dir = nvs_repo::scratch(&format!("{case}-db"));
+                let dir = nvs_repo::scratch_private(&format!("{case}-db"));
                 let path = dir.join("session.sqlite");
                 let kept = Kept::Db {
                     path: path.clone(),

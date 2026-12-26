@@ -43,7 +43,7 @@
 //!
 //! **A service never gets write on its own configuration.** `rule:packaging/a-service-runs-as-a-virtual-account`'s grants on
 //! the data folder are read on the folder and its `nvs.toml`, and read/write
-//! on `cache/`, `tmp/`, `lsp/`, `logs/` and `debug/` alone, each inherited
+//! on `cache/`, `tmp/`, `lsp/`, `logs/`, `debug/` and `sessions/` alone, each inherited
 //! only inside its own subfolder.
 //!
 //! **On Linux the same list is owners and modes.** `nvs_config::data` creates
@@ -2485,7 +2485,7 @@ pub(crate) mod registration {
     #[derive(Clone, Copy)]
     struct Writable<'a> {
         /// The service's data folder: read on itself, read/write on its
-        /// `cache/`, `tmp/`, `lsp/`, `logs/` and `debug/`.
+        /// `cache/`, `tmp/`, `lsp/`, `logs/`, `debug/` and `sessions/`.
         data_folder: Option<&'a Path>,
         /// The file of a `[log] target`, whose directory is the grant.
         log_file: Option<&'a Path>,
@@ -2512,15 +2512,16 @@ pub(crate) mod registration {
 
     /// `rule:packaging/a-service-runs-as-a-virtual-account`'s grant list, closed: read on the service's data folder and on
     /// every configuration file the argv names, read/write on the data
-    /// folder's `cache/`, `tmp/`, `lsp/`, `logs/` and `debug/`, read/write on
+    /// folder's `cache/`, `tmp/`, `lsp/`, `logs/`, `debug/` and `sessions/`, read/write on
     /// the log directory, the artifact cache and the temporary-folder root, and
     /// nothing further. `debug/` holds the spool a server with `[debug] store`
-    /// writes and the index the `nvs debug` it starts writes.
+    /// writes and the index the `nvs debug` it starts writes, and `sessions/`
+    /// the default session store.
     ///
     /// **The service never gets write on its own configuration.** The data
     /// folder's grant is read, and that is all its `nvs.toml` inherits; the
-    /// write grants sit on the five subfolders and are inherited only inside
-    /// them. A path inside one of those five gets no grant of its own, since
+    /// write grants sit on the six subfolders and are inherited only inside
+    /// them. A path inside one of those six gets no grant of its own, since
     /// it already inherits read/write.
     ///
     /// Read off the stored argv rather than off the installer's own options, so
@@ -2539,6 +2540,7 @@ pub(crate) mod registration {
                     data.lsp_root(),
                     data.logs(),
                     data.debug(),
+                    data.sessions_root(),
                 ]
             })
             .collect();
@@ -5604,7 +5606,7 @@ mod tests {
         let (done, applied, _) = install(&data, &bare, false);
         assert!(done.is_ok(), "{done:?}");
         assert!(!applied.is_empty());
-        for sub in ["cache", "tmp", "lsp", "logs"] {
+        for sub in ["cache", "tmp", "lsp", "logs", "sessions"] {
             assert!(data.join(sub).is_dir(), "{sub}");
         }
         let file = data.join("nvs.toml");
@@ -6234,9 +6236,10 @@ mod tests {
             data.lsp_root(),
             data.logs(),
             data.debug(),
+            data.sessions_root(),
         ];
 
-        // The default data folder and nothing configured: its five subfolders.
+        // The default data folder and nothing configured: its six subfolders.
         let alone = Host {
             log_file: None,
             cache_directory: None,
@@ -6278,7 +6281,8 @@ mod tests {
                 spaced.tmp(),
                 spaced.lsp_root(),
                 spaced.logs(),
-                spaced.debug()
+                spaced.debug(),
+                spaced.sessions_root()
             ]
             .map(|sub| skipped_if_missing(&sub))
         );
@@ -6996,9 +7000,9 @@ mod tests {
     }
 
     /// `rule:packaging/a-service-runs-as-a-virtual-account`'s grants for a named account: read on the data folder and its
-    /// `nvs.toml`, read/write on `cache/`, `tmp/`, `lsp/`, `logs/` and `debug/`
-    /// only, and a grant of its own for a path the configuration names outside
-    /// those five.
+    /// `nvs.toml`, read/write on `cache/`, `tmp/`, `lsp/`, `logs/`, `debug/` and
+    /// `sessions/` only, and a grant of its own for a path the configuration names
+    /// outside those six.
     #[test]
     fn the_data_folder_is_granted_and_its_nvs_toml_stays_read_only() {
         let bare = vec!["serve".to_owned(), absolute("app/index.nvs")];
@@ -7035,6 +7039,7 @@ mod tests {
                 (data("lsp"), true),
                 (data("logs"), true),
                 (data("debug"), true),
+                (data("sessions"), true),
                 (PathBuf::from(absolute("log")), true),
                 (PathBuf::from(absolute("tmp")), true),
             ]
@@ -7118,6 +7123,7 @@ mod tests {
                 writable(data("lsp")),
                 writable(data("logs")),
                 writable(data("debug")),
+                writable(data("sessions")),
                 writable(PathBuf::from(absolute("log"))),
                 writable(PathBuf::from(absolute("tmp"))),
             ]

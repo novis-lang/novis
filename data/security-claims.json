@@ -6676,7 +6676,13 @@
       "claim": "Request or isolate boundary escape",
       "at": "crates/nvs-config/src/trust.rs",
       "path": "a data folder that another user can write is refused before anything is read from it",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-config/src/data.rs::the_session_file_is_private_and_one_others_can_write_is_refused",
+        "test:crates/nvs-stdlib/src/session/sqlite.rs::a_session_file_others_can_write_is_not_opened",
+        "test:crates/nvs-cli/src/cache.rs::a_world_writable_cache_directory_is_refused",
+        "test:crates/nvs-config/src/data.rs::the_spool_is_created_private_and_one_others_can_write_is_refused"
+      ]
     },
     {
       "claim": "Request or isolate boundary escape",

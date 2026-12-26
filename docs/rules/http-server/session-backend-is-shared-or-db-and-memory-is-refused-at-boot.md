@@ -8,7 +8,7 @@ cookie      = "nvsid"   # the name the identifier rides under
 
 `shared` is the coherent tier reached at `[cache.shared] url`
 (`rule:config/cache-shared-is-the-grant-over-the-configured-store`); `db` is the SQLite file
-`session.sqlite` in the data folder, and the store a tree that writes no `backend` gets
+`sessions/session.sqlite` in the data folder, and the store a tree that writes no `backend` gets
 (`rule:http-server/no-session-block-means-the-data-folder-store`). `backend = "memory"` is `E0626`,
 and its note says what that store loses — a request another server process handles finds no
 session, and a restart deletes every one — and names the file the key was written in. That is what

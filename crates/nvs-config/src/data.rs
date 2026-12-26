@@ -4,7 +4,7 @@
 //! [`trust::canonical`], its parent — unless the command line names another one, and a relative
 //! name resolves against the working directory like every other command-line path. Inside it are
 //! [`Folder::config_file`], [`Folder::cache`], [`Folder::tmp`], [`Folder::lsp`],
-//! [`Folder::logs`] and [`Folder::sessions`]; each of those has a configuration key that moves it
+//! [`Folder::logs`] and [`Folder::sessions_root`]; each of those has a configuration key that moves it
 //! or replaces it, and this module only owns the default. [`Folder::failed_tests`] has no key: it
 //! is a fact about one machine's last test run, and so is [`Folder::reached_tests`]. `logs/` is the default only for a service: `nvs_cli`'s hosted entry point reads it
 //! when the resolved tree sets no `[log] target`, and the command line keeps `stderr`.
@@ -186,13 +186,22 @@ impl Folder {
         self.root.join("tmp")
     }
 
-    /// `session.sqlite`: the session store when no `[session] backend` is written
+    /// `sessions/`: the private folder of [`Folder::sessions`]. SQLite creates its files with the
+    /// process's ordinary mode, so a folder of their own is what keeps every live session id from
+    /// the other accounts of the machine where the data folder itself may be read.
+    #[must_use]
+    pub fn sessions_root(&self) -> PathBuf {
+        self.root.join("sessions")
+    }
+
+    /// `sessions/session.sqlite`: the session store when no `[session] backend` is written
     /// (`rule:http-server/no-session-block-means-the-data-folder-store`). Every server process that
     /// shares this folder reads the same file, and a row is keyed by its `[[app]]` block's path and
-    /// its id, so each application finds only its own sessions there.
+    /// its id, so each application finds only its own sessions there. What opens it runs
+    /// [`prepare_private_file`] first.
     #[must_use]
     pub fn sessions(&self) -> PathBuf {
-        self.root.join("session.sqlite")
+        self.sessions_root().join("session.sqlite")
     }
 
     /// `lsp/<version>/`: the language server's stub tree when the client names none. One per
@@ -361,8 +370,8 @@ impl Folder {
         }
     }
 
-    /// Creates the folder and `cache/`, `tmp/`, `lsp/` and `logs/` in it, privately, and checks the folder
-    /// with [`Folder::check`]. Anything that already exists is left as it is.
+    /// Creates the folder and `cache/`, `tmp/`, `lsp/`, `logs/`, `run/` and `sessions/` in it, privately,
+    /// and checks the folder with [`Folder::check`]. Anything that already exists is left as it is.
     ///
     /// The check runs after the root exists and before anything is created inside it, so a folder
     /// another account can write never gains subfolders from this call. It does not write
@@ -392,6 +401,7 @@ impl Folder {
             self.lsp_root(),
             self.logs(),
             self.run(),
+            self.sessions_root(),
         ] {
             create_private_root(&sub)
                 .map_err(|err| unusable(format!("{}: {err}", sub.display()), None))?;
@@ -794,6 +804,33 @@ pub fn create_private_root(path: &Path) -> std::io::Result<()> {
     Ok(())
 }
 
+/// Makes `file`'s folder with [`create_private_root`] where it is missing, and runs
+/// [`trust::check`] before anything opens `file`: on the file and its folder where the file is
+/// there, and on the folder where it is not. A file another account planted while the folder was
+/// open to it is refused after the folder is repaired too.
+///
+/// Cost: the trust check's few reads, once per open of a file that stays open.
+///
+/// # Errors
+///
+/// The create's error, or the check's message with its repair where it named one.
+pub fn prepare_private_file(file: &Path) -> std::io::Result<()> {
+    let folder = file
+        .parent()
+        .ok_or_else(|| std::io::Error::other(format!("{} names no file", file.display())))?;
+    create_private_root(folder)?;
+    // Not `exists`, which follows a link: one that leads nowhere is an entry to judge as well.
+    let judged = if std::fs::symlink_metadata(file).is_ok() {
+        file
+    } else {
+        folder
+    };
+    trust::check(judged).map(drop).map_err(|why| {
+        let help = why.help().map(|help| format!(". {help}"));
+        std::io::Error::other(format!("{}{}", why.message(), help.unwrap_or_default()))
+    })
+}
+
 /// Creates the one directory `path`, whose parent exists. On Unix it is `0700` from the moment it
 /// exists; on Windows it inherits its parent's DACL.
 ///
@@ -1007,7 +1044,7 @@ mod platform {
 mod tests {
     use std::path::{Path, PathBuf};
 
-    use super::{Folder, NAME};
+    use super::{Folder, NAME, create_private_root, prepare_private_file};
     use crate::trust;
 
     fn scratch(name: &str) -> nvs_repo::Scratch {
@@ -1136,6 +1173,10 @@ mod tests {
         assert_eq!(folder.cache(), root.join("cache"));
         assert_eq!(folder.tmp(), root.join("tmp"));
         assert_eq!(folder.lsp("1.2.3"), root.join("lsp").join("1.2.3"));
+        assert_eq!(
+            folder.sessions(),
+            root.join("sessions").join("session.sqlite")
+        );
         assert_eq!(folder.logs(), root.join("logs"));
         assert_eq!(folder.service_log(), root.join("logs").join("nvs.log"));
         assert_eq!(folder.spool(), root.join("debug").join("spool"));
@@ -1185,6 +1226,49 @@ mod tests {
             "the reason names the spool: {}",
             unusable.reason()
         );
+    }
+
+    /// The session file's folder is private in a data folder every account may read, which is what
+    /// an operator's `mkdir` and systemd's `StateDirectory=` make. A session file or folder that
+    /// another account can write is refused before it is opened.
+    // covers: tools:config/trust
+    #[test]
+    fn the_session_file_is_private_and_one_others_can_write_is_refused() {
+        let dir = scratch("sessions");
+        let folder = Folder::new(dir.join("bin").join(NAME));
+        create_private_root(folder.root()).expect("the operator's folder");
+        #[cfg(unix)]
+        let mode = |path: &Path, bits: u32| {
+            use std::os::unix::fs::PermissionsExt;
+
+            std::fs::set_permissions(path, std::fs::Permissions::from_mode(bits)).expect("a mode");
+        };
+        #[cfg(unix)]
+        mode(folder.root(), 0o755);
+
+        folder.prepare().expect("a readable folder is usable");
+        assert_eq!(
+            trust::exposure(&folder.sessions_root()),
+            None,
+            "no other account reaches a session id"
+        );
+        prepare_private_file(&folder.sessions()).expect("a file that is not there yet");
+        std::fs::write(folder.sessions(), "").expect("the session file");
+        prepare_private_file(&folder.sessions()).expect("this account's own file");
+
+        #[cfg(unix)]
+        {
+            mode(&folder.sessions(), 0o666);
+            let why = prepare_private_file(&folder.sessions())
+                .expect_err("a file another account can write is refused");
+            assert!(why.to_string().contains("session.sqlite"), "{why}");
+            mode(&folder.sessions(), 0o600);
+            prepare_private_file(&folder.sessions()).expect("the repaired file");
+        }
+
+        open_to_others(&folder.sessions_root());
+        prepare_private_file(&folder.sessions())
+            .expect_err("a folder another account can write is refused");
     }
 
     /// The folder and the directory above it are both created here, because the trust check reads

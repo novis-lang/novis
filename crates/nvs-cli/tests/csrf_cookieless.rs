@@ -223,7 +223,7 @@ impl Server {
     /// Whether the session store has a row under `id`, and how many rows it
     /// has in all.
     fn rows(&self, id: &str) -> (bool, i64) {
-        let path = self.data.join("session.sqlite");
+        let path = self.data.join("sessions").join("session.sqlite");
         if !path.exists() {
             return (false, 0);
         }
