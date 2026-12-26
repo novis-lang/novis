@@ -1,0 +1,28 @@
+--TEST--
+A `Core\Html::later` part that calls `exit`, throws or passes its `deadline` shows its `error` fragment in place of what it wrote before, and the other parts and the status of the page do not change — `rule:core-classes/html-later`
+--FILE--
+<?nvs
+// `Core\Test::request` runs this file again, and in that run the first branch is
+// the page.
+if (Core\Env::context() == Core\Env::Context::Request) {
+    echo "[", Core\Html::later(fn(): void => {
+        echo "half an exit";
+        exit(3);
+    }, {error: html`no offers`}), "]";
+    echo "[", Core\Html::later(fn(): void => {
+        echo "half a throw";
+        throw new LogicError("broken");
+    }, {error: html`no comments`}), "]";
+    echo "[", Core\Html::later(fn(): void => {
+        echo "half a wait";
+        Core\Time::sleep(60s);
+    }, {deadline: 50ms, error: html`no weather`}), "]";
+    echo "[", Core\Html::later(fn(): void => { echo "Blog"; }), "]";
+} else {
+    var $page = Core\Test::request(Core\Http\Method::Get, "/blog");
+    echo $page->status(), "\n";
+    echo $page->body(), "\n";
+}
+--EXPECT--
+200
+[no offers][no comments][no weather][Blog]

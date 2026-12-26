@@ -1,0 +1,41 @@
+--TEST--
+`exit` in the `parse` method of a command's argument ends the program, and `Core\Command::run` prints no usage page and returns nothing — `rule:statements/exit-stops-the-program-where-it-stands`, `rule:tooling/commands-are-compiled`
+--FILE--
+<?nvs
+final class Code implements Parses {
+    public function constructor(public tainted string $text) {}
+
+    public static function parse(tainted string $s): Code {
+        echo "parse\n";
+        exit(0);
+    }
+
+    public function format(): tainted string {
+        return $this->text;
+    }
+}
+
+class Shop {
+    #[Core\Command(name: "sell", about: "Sell one item")]
+    public static function sell(tainted string $first, Code $code, tainted string $last): uint {
+        echo "sell ran\n";
+        return 0;
+    }
+}
+
+try {
+    uint $status = Core\Command::run();
+    echo "status: ", $status, "\n";
+} catch (Throwable $e) {
+    echo "caught\n";
+} finally {
+    echo "finally\n";
+}
+echo "end\n";
+--ARGS--
+sell
+one
+two
+three
+--EXPECT--
+parse

@@ -2,6 +2,20 @@
   "entries": [
     {
       "kind": "fixed",
+      "features": [
+        "Core\\Html::later"
+      ],
+      "text": "A `Core\\Html::later` function that throws, calls `exit` or passes its `deadline` now shows only its `error` text. Before, the text it wrote first appeared at the end of the page."
+    },
+    {
+      "kind": "fixed",
+      "features": [
+        "Core\\Db\\Connection::queryAs"
+      ],
+      "text": "`queryAs` now gives each element of a list property its declared type. Before, an `INT` array column in an `array<bool>` property kept its `int` values."
+    },
+    {
+      "kind": "fixed",
       "security": true,
       "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:N/VI:N/VA:H/SC:N/SI:N/SA:N",
       "features": [

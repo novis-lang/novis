@@ -1,0 +1,65 @@
+--TEST--
+`current()` of the walks of `Core\IO::lines`, `Core\Json::decodeEach` and a `Core\ObjectMap`, and `key()` of the last one, throw `LogicError` before the first `advance()` and after the last one — `rule:iteration/cursor-out-of-range`
+--FILE--
+<?nvs
+class Probe {
+    public static function refused(string $name, callable(): void $read): void {
+        try {
+            $read();
+            echo $name, ": a value\n";
+        } catch (LogicError $e) {
+            echo $name, ": LogicError\n";
+        }
+    }
+}
+
+Core\IO\File $out = Core\IO::open("rows.txt", Core\IO::FileMode::Write);
+$out->write('[{"id":10},{"id":20}]');
+$out->close();
+
+Iterable<string> $lines = Core\IO::lines("rows.txt");
+Iterator<string> $line = $lines->iterate();
+Probe::refused("lines before", fn(): void => { string $text = $line->current(); });
+while ($line->advance()) {
+    echo "lines: ", Core\Str::length($line->current()), "\n";
+}
+Probe::refused("lines after", fn(): void => { string $text = $line->current(); });
+
+Core\IO\File $in = Core\IO::open("rows.txt", Core\IO::FileMode::Read);
+Iterable<{ id: int }> $rows = Core\Json::decodeEach<{ id: int }>($in);
+Iterator<{ id: int }> $row = $rows->iterate();
+Probe::refused("json before", fn(): void => { int $id = $row->current()->id; });
+while ($row->advance()) {
+    echo "json: ", $row->current()->id, "\n";
+}
+Probe::refused("json after", fn(): void => { int $id = $row->current()->id; });
+$in->close();
+
+final class Tag {
+    public function constructor(public string $name) {}
+}
+
+var $map = new Core\ObjectMap<Tag, string>();
+$map->set(new Tag("a"), "one");
+KeyedIterable<Tag, string> $keyed = $map;
+var $entry = $keyed->iterateKeyed();
+Probe::refused("map before", fn(): void => { string $text = $entry->current(); });
+Probe::refused("key before", fn(): void => { Tag $tag = $entry->key(); });
+while ($entry->advance()) {
+    echo "map: ", $entry->key()->name, " => ", $entry->current(), "\n";
+}
+Probe::refused("map after", fn(): void => { string $text = $entry->current(); });
+Probe::refused("key after", fn(): void => { Tag $tag = $entry->key(); });
+--EXPECT--
+lines before: LogicError
+lines: 21
+lines after: LogicError
+json before: LogicError
+json: 10
+json: 20
+json after: LogicError
+map before: LogicError
+key before: LogicError
+map: a => one
+map after: LogicError
+key after: LogicError

@@ -616,8 +616,16 @@ fn fill(child: &mut Ctx, callable: Value, deadline: Option<Duration>, error: &[u
 
 /// Calls the slot's callable and answers its output: what it echoed, then the
 /// `Markup` it returned, with its own nested slots already filled.
+///
+/// Where the callable did not return, what it echoed is dropped: the slot shows
+/// its `error` in its place, and output left on `ctx` would be joined to the end
+/// of the page.
 fn render(ctx: &mut Ctx, callable: Value) -> Value {
-    let answer = match crate::call_callable(ctx, callable, &[]) {
+    let called = crate::call_callable(ctx, callable, &[]);
+    if called.is_err() {
+        drop(ctx.take_buffered_output());
+    }
+    let answer = match called {
         Ok(answer) => answer,
         Err(crate::Fault::Pending(status)) => {
             ctx.mark_status(status);
