@@ -1374,6 +1374,45 @@ impl Ctx {
             })
     }
 
+    /// Whether an expired deadline word stops the running code:
+    /// [`Self::deadline_expired`]'s slow path, which only a nonzero word
+    /// reaches.
+    ///
+    /// It does, except inside a limit handler's slice. A clock raises its flag
+    /// and then expires this word, so the second store can land after the
+    /// handler took both down ([`Self::run_limit_handler`]). While the handler
+    /// is under its widened CPU ceiling and inside its wall-time slice, such a
+    /// store is lowered and the handler goes on.
+    ///
+    /// The slice is judged again after the word is lowered. `nvs run`'s wall
+    /// clock expires the word once, at the slice's end, and that store may be
+    /// the one just taken down.
+    ///
+    /// **What it spends:** nothing on the request path. Each read of an expired
+    /// word costs two loads, and inside a handler up to two clock reads.
+    #[cold]
+    pub(super) fn deadline_stands(&self) -> bool {
+        if !self.in_limit_slice() {
+            return true;
+        }
+        self.deadline.swap(0, std::sync::atomic::Ordering::SeqCst);
+        std::sync::atomic::fence(std::sync::atomic::Ordering::SeqCst);
+        if self.in_limit_slice() {
+            return false;
+        }
+        self.expire_deadline();
+        true
+    }
+
+    /// Whether a limit handler runs and has spent neither its CPU slice nor its
+    /// wall-time slice. The CPU half counts only where its flag is raised, since
+    /// a request with no reading of its clock is never stopped for it.
+    fn in_limit_slice(&self) -> bool {
+        (self.cpu_slice_open || self.tree.wall_slice_ends_at().is_some())
+            && (!self.safepoint_flags().contains(SafepointFlags::CPU_LIMIT) || self.in_cpu_slice())
+            && !self.past_wall_bound()
+    }
+
     /// The CPU time this request may burn, in nanoseconds, or `0` for one under
     /// no cap — `rule:errors/on-limit`.
     ///

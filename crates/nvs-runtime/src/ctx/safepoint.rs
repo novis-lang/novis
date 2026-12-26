@@ -491,17 +491,27 @@ impl Ctx {
     /// already brought in. The word itself is the request tree's and lives
     /// elsewhere, which is the one cache line this poll costs and the reason
     /// [`crate::bounded_loop`]'s batch is what makes it affordable.
+    ///
+    /// Inside a limit handler's slice a late raise does not count, and is
+    /// lowered (`Ctx::deadline_stands`).
     #[must_use]
+    #[inline]
     pub fn deadline_expired(&self) -> bool {
-        self.deadline.load(std::sync::atomic::Ordering::Relaxed) != 0
+        self.deadline.load(std::sync::atomic::Ordering::Relaxed) != 0 && self.deadline_stands()
     }
 
     /// A handle on the word [`Self::deadline_expired`] reads, for a poll that
     /// is called with no context: a third-party engine's callback, such as the
     /// backtracking regex tier's (`nvs_stdlib::regex`). The word is the tree's,
-    /// so it is nonzero once the deadline has passed. Cost: one reference count.
+    /// so it is nonzero once the deadline has passed. Cost: one reference count
+    /// and one load.
+    ///
+    /// Such a poll cannot tell a late raise inside a limit handler from one that
+    /// counts, so one that is already there is lowered before the handle is
+    /// given ([`Self::deadline_expired`]).
     #[must_use]
     pub fn deadline_word(&self) -> std::sync::Arc<std::sync::atomic::AtomicU64> {
+        let _ = self.deadline_expired();
         std::sync::Arc::clone(&self.deadline)
     }
 

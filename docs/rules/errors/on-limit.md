@@ -30,7 +30,10 @@ plus the reserve, published to the sampler. The wall slice is an instant the tre
 lowers a wall-time raise that lands inside it, and the first raise past its end stops the handler.
 The poll lowers a CPU raise inside the handler while the sampler's reading of the tree is under the
 widened ceiling: a sweep that read the ceiling from before the handler's entry raises after the
-handler lowered the flag. So a request thread that reaches its poll late, or is preempted, and a
+handler lowered the flag. A CPU or wall-time stop also expires the deadline word that a member reads
+inside one call (`rule:http-server/time-is-bounded-inside-a-helper`), so the handler takes that word
+down too, and an expiry that lands inside the slice is lowered by the member that reads it. The clock
+expires it again at the slice's end. So a request thread that reaches its poll late, or is preempted, and a
 sampler preempted between its read and its raise, do not take the slice: a handler's time does not
 depend on the host's speed. The cost is one word and one byte per tree, a store at each end of a
 handler, and a clock read for each raise inside the slice. A wall-stopped request may run past its

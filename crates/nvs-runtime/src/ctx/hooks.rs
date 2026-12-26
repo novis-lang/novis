@@ -662,6 +662,13 @@ impl Ctx {
             self.open_wall_slice();
         }
         self.lower_safepoint(SafepointFlags::WALL_TIME | SafepointFlags::OUTPUT_LIMIT);
+        // The other word of a CPU or wall-time stop. Its clock expires the
+        // deadline beside the flag, and a member that works through its input,
+        // such as an encode or a sort, reads that word and no flag. Left
+        // expired, it would end the handler at its first such call. The clock
+        // expires it again at the end of the slice, so a long call inside the
+        // handler is still stopped there.
+        let deadline_passed = self.deadline.swap(0, std::sync::atomic::Ordering::Relaxed) != 0;
         // Built here rather than by either caller, and *after* the reserve is
         // in force: it allocates, and a report the ladder could not afford to
         // build would be a tier that says nothing for the same reason a handler
@@ -699,6 +706,11 @@ impl Ctx {
         }
         if stopped_for_output {
             self.request_safepoint(SafepointFlags::OUTPUT_LIMIT);
+        }
+        // Also where a flag stopped the request before its clock had expired the
+        // word: that store may have landed in the slice and been lowered there.
+        if deadline_passed || stopped_for_cpu || stopped_for_wall {
+            self.expire_deadline();
         }
         // SAFETY: the slot held one owned reference, which this frame now
         // holds; `call_callable` took its own of every slot for the callee to

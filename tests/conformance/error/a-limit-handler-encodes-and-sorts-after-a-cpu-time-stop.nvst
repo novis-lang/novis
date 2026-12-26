@@ -1,0 +1,33 @@
+--TEST--
+A `Core\Fatal::onLimit` handler entered for `[limits] cpu_time` calls `Core` methods that read the request's deadline, and runs to its last line — `rule:errors/on-limit`
+--FILE--
+<?nvs
+// covers: Core\Fatal::onLimit
+Core\Fatal::onLimit(fn (array<string> $report): void => {
+    echo "onLimit ", $report['limit'], "\n";
+    // Each of these reads the request's deadline inside one call.
+    echo Core\Json::encode(["a" => 1]), "\n";
+    array<string> $letters = ["b", "c", "a"];
+    echo Core\Str::join(Core\Arr::sort($letters), ","), "\n";
+    echo "last line\n";
+});
+echo "start\n";
+
+int $spins = 0;
+while ($spins >= 0) {
+    $spins = $spins + 1;
+}
+echo "not reached\n";
+--FILE nvs.toml--
+# The handler may use half a second of CPU time.
+[limits]
+cpu_time = "2s"
+fatal_reserve_time = "500ms"
+--EXPECT--
+start
+onLimit cpu_time
+{"a":1}
+a,b,c
+last line
+--EXPECTF-ERROR--
+FATAL: the request exceeded its CPU-time limit: %d ms used of a limit of %d ms

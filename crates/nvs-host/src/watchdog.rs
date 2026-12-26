@@ -1772,9 +1772,9 @@ fn next_wait(interval: Duration, trees: impl IntoIterator<Item = TreeSpend>) -> 
 /// and the other two raise nothing then. The `Core\Fatal::onLimit` handler runs
 /// with the flag lowered, so a raise from a second clock would stop it at its
 /// first poll. A stop already claimed is raised again only once a whole
-/// `interval` has passed since the wall deadline, which is the handler's slice
-/// from this sweep. `nvs run`'s clock raises its own flag again after the
-/// handler's reserve.
+/// `interval` has passed since the wall deadline and the handler's slice, where
+/// one is open, has ended ([`SafepointView::wall_slice_end`]). `nvs run`'s clock
+/// raises its own flag again at that end too.
 ///
 /// The claim's lock is taken only past the deadline and before the deadline
 /// word is expired: once by the stop that claims it, and once per sweep inside
@@ -1791,7 +1791,7 @@ fn stop_at_wall_time(view: &SafepointView, now: Instant, interval: Duration) {
         view.expire_deadline();
         return;
     }
-    if now < at + interval {
+    if now < at + interval || view.wall_slice_end().is_some_and(|end| now < end) {
         return;
     }
     view.request(SafepointFlags::WALL_TIME);

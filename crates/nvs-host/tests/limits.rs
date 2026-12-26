@@ -634,6 +634,10 @@ fn a_fatal_handler_runs_inside_its_reserved_time_slice() {
 /// before it has run. A slot per handler, for [`SEEN_LIMIT`]'s reason.
 static STALE_RAISE_STATUS: AtomicI32 = AtomicI32::new(-1);
 static OVERRUN_STATUS: AtomicI32 = AtomicI32::new(-1);
+/// Whether the deadline stood as passed in each of the two handlers, after the
+/// expiry the sweep makes beside its raise.
+static STALE_EXPIRY_STANDS: AtomicBool = AtomicBool::new(true);
+static OVERRUN_EXPIRY_STANDS: AtomicBool = AtomicBool::new(false);
 
 /// A handler that meets a raise the way a sweep that read the ceiling from
 /// before its entry raises: after the handler lowered the flag. The tree has
@@ -648,7 +652,12 @@ unsafe extern "C" fn meets_a_stale_raise(
     args: *const Value,
     out: *mut Value,
 ) -> i32 {
-    unsafe { &*ctx }.request_safepoint(nvs_runtime::SafepointFlags::CPU_LIMIT);
+    {
+        let ctx = unsafe { &*ctx };
+        ctx.request_safepoint(nvs_runtime::SafepointFlags::CPU_LIMIT);
+        ctx.expire_deadline();
+        STALE_EXPIRY_STANDS.store(ctx.deadline_expired(), Ordering::SeqCst);
+    }
     let status = unsafe { nvs_safepoint(ctx) };
     STALE_RAISE_STATUS.store(status, Ordering::SeqCst);
     unsafe {
@@ -683,6 +692,8 @@ unsafe extern "C" fn overruns_its_widened_ceiling(
             std::hint::black_box(());
         }
         ctx.request_safepoint(nvs_runtime::SafepointFlags::CPU_LIMIT);
+        ctx.expire_deadline();
+        OVERRUN_EXPIRY_STANDS.store(ctx.deadline_expired(), Ordering::SeqCst);
     }
     let status = unsafe { nvs_safepoint(ctx) };
     OVERRUN_STATUS.store(status, Ordering::SeqCst);
@@ -739,6 +750,14 @@ fn a_raise_that_read_the_ceiling_from_before_the_handler_does_not_stop_it() {
         nvs_runtime::OK,
         "the handler's poll lowered a raise made while it was under its widened ceiling"
     );
+    assert!(
+        !STALE_EXPIRY_STANDS.load(Ordering::SeqCst),
+        "and the expiry beside that raise stops no member the handler calls"
+    );
+    assert!(
+        ctx.deadline_expired(),
+        "after the handler the request's own deadline is passed again"
+    );
     registered.withdraw(&ctx.safepoint_view());
 
     let Some((_dog, registered, mut ctx)) =
@@ -756,6 +775,10 @@ fn a_raise_that_read_the_ceiling_from_before_the_handler_does_not_stop_it() {
         OVERRUN_STATUS.load(Ordering::SeqCst),
         nvs_runtime::FATAL,
         "a handler past its widened ceiling is stopped at its poll"
+    );
+    assert!(
+        OVERRUN_EXPIRY_STANDS.load(Ordering::SeqCst),
+        "and inside a member that reads the deadline"
     );
     registered.withdraw(&ctx.safepoint_view());
 }

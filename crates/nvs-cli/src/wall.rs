@@ -107,8 +107,8 @@ fn watch(view: &SafepointView, moved: &Sender<Event>, events: &Receiver<Event>) 
 }
 
 /// After the stop: waits for the `Core\Fatal::onLimit` handler's wall-time slice
-/// and raises [`SafepointFlags::WALL_TIME`] once more at its end, which stops a
-/// handler that overruns it. The slice opens when the handler starts
+/// and raises [`SafepointFlags::WALL_TIME`] and expires the deadline once more at
+/// its end, which stops a handler that overruns it. The slice opens when the handler starts
 /// ([`SafepointView::wall_slice_end`]), so a handler that starts late still gets
 /// all of it. A run with no handler opens no slice. The flag is still raised
 /// then, and the thread waits for the run to end.
@@ -130,7 +130,10 @@ fn stop_at_slice_end(view: &SafepointView, moved: &Sender<Event>, events: &Recei
             Ok(Event::Moved) => {}
             Ok(Event::Stop) | Err(RecvTimeoutError::Disconnected) => return,
             Err(RecvTimeoutError::Timeout) => {
+                // The flag stops the handler between two calls, and the deadline
+                // stops the call it is inside.
                 view.request(SafepointFlags::WALL_TIME);
+                view.expire_deadline();
                 return;
             }
         }
