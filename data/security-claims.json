@@ -9217,7 +9217,10 @@
       "claim": "Extension sandbox or capability escape",
       "table": "needs-none",
       "path": "Core\\Http\\Target",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-cli/tests/handle_grants.rs::a_target_passed_to_a_child_without_the_grant_connects_to_nothing"
+      ]
     },
     {
       "claim": "Extension sandbox or capability escape",

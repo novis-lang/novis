@@ -14,5 +14,8 @@ development mode. A production server needs `net.internal` for it too.
 The `Core\Http\Target` keeps the addresses that were checked, and the request connects to one of
 them. The host name is not looked up a second time.
 
+You can pass a target to a script that you start with `spawn script`. If `net.connect` is not allowed
+in that script, a request with the target throws a `RuntimeError`.
+
 **Good to know:** a refused URL throws a `RuntimeError`. The examples show one allowed URL, four
 refused URLs, and webhook URLs that customers save.

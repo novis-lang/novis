@@ -3515,7 +3515,9 @@ fn judge_downgrade(ctx: &Ctx, args: &[Value], hop: &str, member: &str) -> Result
 ///
 /// A `Target` argument was pinned by the launderer that built it, and asking
 /// again would be the second resolution `rule:http-server/allow-url-pins-the-address` exists to remove — so its
-/// two slots are read back here and no name is looked up. A plain `string` is
+/// two slots are read back here and no name is looked up. `net.connect` is asked about its host again,
+/// because a target crosses into another isolate as a copy, and that isolate may have fewer grants
+/// than the one that laundered it. That costs one parse of the URL and one branch. A plain `string` is
 /// the form `rule:security/outbound-url-is-a-sink` keeps for a URL the program
 /// authored, and it goes through the
 /// same door — or through [`named_address`], where the call named the address
@@ -3523,7 +3525,8 @@ fn judge_downgrade(ctx: &Ctx, args: &[Value], hop: &str, member: &str) -> Result
 ///
 /// # Errors
 ///
-/// [`pin`]'s for a `string`, [`named_address`]'s for
+/// [`pin`]'s for a `string`, a thrown `RuntimeError` for a `Target` whose host this context's
+/// `net.connect` does not cover, [`named_address`]'s for
 /// a call that wrote `connectTo`, and a thrown `LogicError` where that key sits
 /// beside a `Target`, which already carries the address its laundering
 /// approved. A
@@ -3562,6 +3565,8 @@ fn approved(
             "{member} found a `Core\\Http\\Target` it cannot read"
         ))
     })?;
+    let host = judged_host(&url, member, Roster::Laundered)?;
+    nvs_runtime::capability::require(ctx, Cap::NetConnect, Scope::Host(&host), member)?;
     Ok((url, addresses))
 }
 

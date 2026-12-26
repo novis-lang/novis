@@ -1,16 +1,18 @@
 //! `rule:security/no-runtime-grant`: an isolate that was started with fewer grants stays without
 //! them, also where its parent passes it an object that a granted member returned.
 //!
-//! `Core\Cache\Store` is such an object. It crosses into a child as a copy, and each of its
-//! members reaches the store of `[cache.shared]`. So the store here is a loopback one of the
-//! case's own, which keeps the name of each command it reads. A command that arrived is the
-//! failure, whatever the child printed.
+//! `Core\Cache\Store` and `Core\Http\Target` are such objects. Each crosses into a child as a copy,
+//! and a member that takes one reaches the network. So the peer here is a loopback one of the
+//! case's own, which keeps what it reads. A command or a connection that arrived is the failure,
+//! whatever the child printed.
 
 use std::fs;
 use std::io::{BufRead, BufReader, Read, Write};
 use std::net::{SocketAddr, TcpListener, TcpStream};
+use std::path::Path;
 use std::process::Command;
 use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::thread;
 
 use parking_lot::Mutex;
@@ -132,25 +134,30 @@ fn child_with(case: &str, grants: &str) -> (String, Vec<String>) {
          var $ran = await spawn script \"child.nvs\" with(arguments: $cache, grants: {grants}, \
          output: \"capture\");\necho $ran->output;\n"
     );
+    let out = run(&dir, &settings, &parent, CHILD);
+    let commands = store.commands.lock().clone();
+    (out, commands)
+}
+
+/// Runs `parent` as `main.nvs` beside `child` as `child.nvs`, and returns what it printed.
+fn run(dir: &Path, settings: &str, parent: &str, child: &str) -> String {
     fs::write(dir.join("nvs.toml"), settings).expect("the settings file is written");
     fs::write(dir.join("main.nvs"), parent).expect("the program is written");
-    fs::write(dir.join("child.nvs"), CHILD).expect("the child is written");
+    fs::write(dir.join("child.nvs"), child).expect("the child is written");
     let output = Command::new(env!("CARGO_BIN_EXE_nvs"))
         .arg("--data")
         .arg(dir.join(".nvsdata"))
         .arg("run")
         .arg("main.nvs")
-        .current_dir(&*dir)
+        .current_dir(dir)
         .env_remove("NOVIS_NO_INIT")
         .output()
         .expect("the `nvs` binary this test was built beside runs");
-    let out = format!(
+    format!(
         "{}{}",
         String::from_utf8_lossy(&output.stdout),
         String::from_utf8_lossy(&output.stderr)
-    );
-    let commands = store.commands.lock().clone();
-    (out, commands)
+    )
 }
 
 /// A child without `cache.shared` that receives its parent's shared store reaches no store with
@@ -181,5 +188,86 @@ fn a_store_passed_to_a_child_with_the_grant_works() {
             out.contains(&format!("{member} done")),
             "{commands:?}\n{out}"
         );
+    }
+}
+
+/// Runs a parent that checks a URL of a loopback server and passes the target to a child, which has
+/// only the capabilities `grants` lists and calls `Core\Http\Client::get` and `openStream` with it.
+/// Returns what the run printed and how many connections the server accepted.
+fn fetched_with(case: &str, grants: &str) -> (String, usize) {
+    let dir = nvs_repo::scratch_private(&format!("handle-grants-{case}"));
+    let listener = TcpListener::bind("127.0.0.1:0").expect("a loopback port is free");
+    let addr = listener
+        .local_addr()
+        .expect("a bound socket has an address");
+    let accepted = Arc::new(AtomicUsize::new(0));
+    let counting = Arc::clone(&accepted);
+    thread::spawn(move || {
+        for stream in listener.incoming().map_while(Result::ok) {
+            counting.fetch_add(1, Ordering::SeqCst);
+            thread::spawn(move || greeted(stream));
+        }
+    });
+    let settings = "[capabilities]\nscript.spawn = true\nfs.read = [\".\"]\n\n\
+                    [capabilities.net]\nconnect = [\"127.0.0.1\"]\ninternal = [\"127.0.0.1\"]\n";
+    let parent = format!(
+        "<?nvs\nvar $target = Core\\Http::allowUrl(\"http://{addr}/\");\n\
+         var $ran = await spawn script \"child.nvs\" with(arguments: $target, grants: {grants}, \
+         output: \"capture\");\necho $ran->output;\n"
+    );
+    let child = r#"<?nvs
+var $target = Core\Script::arguments() as Core\Http\Target;
+try {
+    int $status = Core\Http\Client::get($target)->status();
+    echo "get done ", $status, "\n";
+} catch (Throwable $error) {
+    echo "get: ", $error->message, "\n";
+}
+try {
+    int $opened = Core\Http\Client::openStream(Core\Http\Method::Get, $target)->status();
+    echo "openStream done ", $opened, "\n";
+} catch (Throwable $error) {
+    echo "openStream: ", $error->message, "\n";
+}
+"#;
+    let out = run(&dir, settings, &parent, child);
+    (out, accepted.load(Ordering::SeqCst))
+}
+
+/// Reads one request's head from `stream` and answers it with an empty `200`.
+fn greeted(mut stream: TcpStream) {
+    let Ok(reading) = stream.try_clone() else {
+        return;
+    };
+    for line in BufReader::new(reading).lines().map_while(Result::ok) {
+        if line.is_empty() {
+            break;
+        }
+    }
+    let _ = stream.write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 0\r\nConnection: close\r\n\r\n");
+}
+
+/// A child without `net.connect` that receives a target its parent checked connects to nothing.
+#[test]
+fn a_target_passed_to_a_child_without_the_grant_connects_to_nothing() {
+    let (out, accepted) = fetched_with("target-without", "[\"fs.read\"]");
+    assert_eq!(accepted, 0, "the child reached the server:\n{out}");
+    for member in ["get", "openStream"] {
+        assert!(
+            out.lines()
+                .any(|line| line.starts_with(&format!("{member}: "))
+                    && line.contains("needs the capability `net.connect`")),
+            "`{member}` was not refused:\n{out}"
+        );
+    }
+}
+
+/// The same child with the grant reaches the server, so the refusal above is about the grant alone.
+#[test]
+fn a_target_passed_to_a_child_with_the_grant_works() {
+    let (out, accepted) = fetched_with("target-with", "[\"net.connect\"]");
+    assert_eq!(accepted, 2, "{out}");
+    for member in ["get", "openStream"] {
+        assert!(out.contains(&format!("{member} done 200")), "{out}");
     }
 }

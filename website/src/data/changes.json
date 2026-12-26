@@ -3,6 +3,15 @@
     {
       "kind": "fixed",
       "security": true,
+      "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:A/VC:H/VI:H/VA:N/SC:N/SI:N/SA:N",
+      "features": [
+        "Core\\Http::allowUrl"
+      ],
+      "text": "A script without the capability `net.connect` can no longer send a request with a `Core\\Http\\Target` that another script passes to it. The call throws an error. Before, a script that was started with fewer `grants` could still connect to the server of that target."
+    },
+    {
+      "kind": "fixed",
+      "security": true,
       "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:A/VC:H/VI:H/VA:L/SC:N/SI:N/SA:N",
       "features": [
         "Core\\Cache::shared"
