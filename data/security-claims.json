@@ -6660,6 +6660,7 @@
       "path": "the key of an artifact has everything the artifact depends on",
       "state": "unexamined",
       "guards": [
+        "test:crates/nvs-cli/src/script.rs::a_compile_that_a_reload_overtakes_stores_nothing",
         "test:crates/nvs-cli/tests/warm_start.rs::a_start_with_other_code_takes_no_manifest_of_this_one",
         "test:crates/nvs-codegen/src/lib.rs::the_host_flags_are_those_the_code_is_compiled_under",
         "test:crates/nvs-config/src/cache.rs::two_machines_with_different_processor_features_key_apart"

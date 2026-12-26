@@ -1293,10 +1293,16 @@ impl std::fmt::Debug for OwedTexts {
 /// ([`Compiler::front_for`]). [`Self::give_back`] returns the graph, and a
 /// loan dropped without it, as on a panic, frees the graph, so a compile
 /// that waits for it never waits for ever.
+///
+/// A compile older than the configuration in force gets a session of its own and not the graph
+/// ([`Compiler::front_for`]). Its loan has `took` unset, and giving it back touches nothing.
 struct Lending<'a> {
     compiler: &'a Compiler,
     written: PathBuf,
     back: bool,
+    took: bool,
+    /// The [`CompileBasis::count`] of the compile.
+    count: u64,
 }
 
 impl Lending<'_> {
@@ -1306,7 +1312,10 @@ impl Lending<'_> {
     /// compile that waits.
     fn give_back(mut self, session: Option<nvs_lsp::Session>, program: Option<HashSet<PathBuf>>) {
         self.back = true;
-        self.compiler.keep_front(&self.written, session, program);
+        if self.took {
+            self.compiler
+                .keep_front(&self.written, session, program, self.count);
+        }
     }
 }
 
@@ -1342,8 +1351,9 @@ impl Drop for Held<'_> {
 
 impl Drop for Lending<'_> {
     fn drop(&mut self) {
-        if !self.back {
-            self.compiler.keep_front(&self.written, None, None);
+        if !self.back && self.took {
+            self.compiler
+                .keep_front(&self.written, None, None, self.count);
         }
     }
 }
@@ -1468,6 +1478,34 @@ struct Observed {
     known: Known,
 }
 
+/// What the configuration in force gives every compile: all of it is read at once, so a unit is
+/// never typed against one configuration and stored under the key of another.
+///
+/// A compile clones it once at its start ([`Compiler::basis`]) and reads nothing of it again.
+/// [`Compiler::rekey_to`] replaces it under one write guard.
+///
+/// **What it spends:** one clone per compile, which is one path and two reference counts.
+#[derive(Clone, Debug)]
+struct CompileBasis {
+    /// How many times [`Self::env`] or [`Self::backtracking`] moved. A compile whose number is
+    /// not the one in force is older, and stores and takes nothing ([`Compiler::is_older`]).
+    count: u64,
+    /// The environment half of every key here — `rule:config/the-extension-set-is-in-every-unit-key`'s digest.
+    env: EnvHash,
+    /// `[regex] backtracking` (`rule:core-classes/regex-compile-time-tiering`), which is in no
+    /// unit key.
+    backtracking: nvs_types::Backtracking,
+    /// The `[[extension]]` set a program is typed against, which is the one [`Self::env`] has
+    /// the pins of. `None` for a host that loads none.
+    extensions: Option<Arc<nvs_ext::load::Set>>,
+    /// `rule:packaging/an-artifact-is-one-immutable-content-addressed-file`'s on-disk cache, or
+    /// [`None`] for a host that consults none. A path this compiler has already resolved never
+    /// reaches it. A compile asks it before it runs the code generator.
+    ///
+    /// **What it spends:** one open of a content-addressed path per compile.
+    cache: Option<crate::cache::Cache>,
+}
+
 /// The one implementor: the front end and the backend `nvs run` already
 /// carries, plus `rule:config/an-edit-reaches-the-next-request-without-a-restart`'s two maps in front of them.
 ///
@@ -1507,25 +1545,22 @@ pub(crate) struct Compiler {
     /// — `rule:programs/memory-priority`, and `nvs_hir::autoload::ProbeTrace` is
     /// where the probe list's length is bounded.
     traces: RwLock<HashMap<(PathBuf, Digest), Traced>>,
-    /// The environment half of every key here — `rule:config/the-extension-set-is-in-every-unit-key`'s digest, taken
-    /// from the configuration this process is serving.
+    /// What a compile is made from beside its files ([`CompileBasis`]). Behind a lock because a reload
+    /// moves it ([`Self::rekey_to`], [`Self::recache`]). Each lookup reads its environment, which
+    /// is one uncontended [`RwLock`] read on a path that already takes two of them, and a
+    /// reload writes it.
+    basis: RwLock<CompileBasis>,
+    /// [`CompileBasis::count`] of the basis in force, so a table's writer compares it under that
+    /// table's own lock and takes no second one. It moves under the basis's write guard and
+    /// before [`Self::rekey_to`] clears any table. So an older compile that stores before a
+    /// clear is cleared, and one that comes after it reads the new number and stores nothing.
     ///
-    /// Behind a lock because `[[extension]]` is a reloadable directive and the
-    /// digest is the configuration's whole contribution to that rule's key, so
-    /// a reload that changes the set has to be able to move it ([`Self::rekey_to`]).
-    /// The read is one uncontended [`RwLock`] read on a path that already takes
-    /// two of them, and the write happens once per reload that changes the set.
-    ///
-    env: RwLock<EnvHash>,
-    /// `[regex] backtracking`, which every compile here reads
-    /// (`rule:core-classes/regex-compile-time-tiering`). It is an input of [`Self::env`], so
-    /// [`Self::rekey_to`] moves both, this one first: a compile that reads the old policy and
-    /// the new digest is the one order that could keep a unit the policy no longer allows.
-    backtracking: RwLock<nvs_types::Backtracking>,
+    /// **What it spends:** one word per cache, and one load per table a compile writes.
+    count: AtomicU64,
     /// `[opcache] validate`, `revalidate_freq`, `settle` and `incremental`. All
     /// four are `System`-class, so no request can move them, and all four
     /// reload, so a reload can ([`Self::reconfigure`]). Behind a lock for
-    /// [`Self::env`]'s reason: one uncontended read per check, and a write per
+    /// [`Self::basis`]'s reason: one uncontended read per check, and a write per
     /// reload.
     revalidation: RwLock<Revalidation>,
     /// Under `[opcache] incremental`, each written path's function code for the
@@ -1560,23 +1595,6 @@ pub(crate) struct Compiler {
     /// [`Self::wake_watch`] can wake it. Empty until [`watch`] runs, and after
     /// its thread ends.
     watcher: Mutex<Weak<Signal>>,
-    /// `rule:packaging/an-artifact-is-one-immutable-content-addressed-file`'s on-disk cache, resolved from the same block and once for
-    /// the same reason — or [`None`] for a host that consults none.
-    ///
-    /// It sits **behind** the two maps above rather than beside them: a path
-    /// this compiler has already resolved is answered out of `units` without a
-    /// file being opened at all, and this is what the compile that map misses
-    /// asks before it walks Cranelift. The two do not overlap, and the disk one
-    /// is the only one that survives the process.
-    ///
-    /// **What it spends:** one open of a content-addressed path per compile
-    /// this cache misses, against a whole backend on every one it answers.
-    ///
-    /// Behind a lock for [`Self::env`]'s reason: the disk cache keys and heads
-    /// every artifact with the same digest, so [`Self::rekey_to`] moves it too, and
-    /// a reload that places it elsewhere replaces it ([`Self::recache`]). A
-    /// compile clones it out, which is one path per compile.
-    cache: RwLock<Option<crate::cache::Cache>>,
     /// How many times [`Self::compile`] has run on this cache — the counter
     /// single-flight compilation's "compiles it exactly once" claim is
     /// asserted against, and the only number a caller could
@@ -1747,14 +1765,19 @@ impl Compiler {
             paths: RwLock::new(HashMap::new()),
             units: Arc::new(RwLock::new(HashMap::new())),
             traces: RwLock::new(HashMap::new()),
-            env: RwLock::new(env_hash(config, &nvs_config::grants::Grants::default())),
-            backtracking: RwLock::new(nvs_types::Backtracking::of_config(config)),
+            basis: RwLock::new(CompileBasis {
+                count: 0,
+                env: env_hash(config, &nvs_config::grants::Grants::default()),
+                backtracking: nvs_types::Backtracking::of_config(config),
+                extensions: crate::extensions::live(),
+                cache: crate::cache::from_config(config),
+            }),
+            count: AtomicU64::new(0),
             revalidation: RwLock::new(Revalidation::from_config(config)),
             kept: Mutex::new(HashMap::new()),
             fronts: Mutex::new(Fronts::default()),
             fronts_back: Condvar::new(),
             watcher: Mutex::new(Weak::new()),
-            cache: RwLock::new(crate::cache::from_config(config)),
             compiles: AtomicU64::new(0),
             epoch: AtomicU64::new(0),
             debug: None,
@@ -2076,9 +2099,14 @@ impl Compiler {
     }
 
     /// The function code kept for `written` by its last compile, under
-    /// `[opcache] incremental`.
-    fn kept_for(&self, written: &Path) -> Option<Arc<crate::cache::Kept>> {
-        self.kept.lock().get(written).cloned()
+    /// `[opcache] incremental`. `None` for a compile whose `count` is older
+    /// ([`Self::is_older`]), because the kept code is not of its configuration.
+    fn kept_for(&self, written: &Path, count: u64) -> Option<Arc<crate::cache::Kept>> {
+        let held = self.kept.lock();
+        if self.is_older(count) {
+            return None;
+        }
+        held.get(written).cloned()
     }
 
     /// Lends the process's front-end graph to a compile of `written`, or a new
@@ -2087,15 +2115,29 @@ impl Compiler {
     /// keeps. Where another compile has the graph, this waits until it gives
     /// it back: a second graph would check every shared file again and hold a
     /// second copy of its parse.
+    ///
+    /// A compile whose `count` is older ([`Self::is_older`]), also after it waited, gets a new
+    /// session and no graph: the graph's checked files are of another extension set.
     fn front_for(
         &self,
         written: &Path,
+        count: u64,
     ) -> Option<(nvs_lsp::Session, HashSet<PathBuf>, Lending<'_>)> {
         if !self.revalidation().incremental {
             return None;
         }
+        let lending = |took| Lending {
+            compiler: self,
+            written: written.to_path_buf(),
+            back: false,
+            took,
+            count,
+        };
         let mut fronts = self.fronts.lock();
         let session = loop {
+            if self.is_older(count) {
+                return Some((nvs_lsp::Session::lean(), HashSet::new(), lending(false)));
+            }
             match fronts.graph.replace(Front::Lent) {
                 Some(Front::Lent) => {
                     #[cfg(test)]
@@ -2114,12 +2156,7 @@ impl Compiler {
             .filter(|(path, _)| path.as_path() != written)
             .flat_map(|(_, files)| files.iter().cloned())
             .collect();
-        let lending = Lending {
-            compiler: self,
-            written: written.to_path_buf(),
-            back: false,
-        };
-        Some((session, others, lending))
+        Some((session, others, lending(true)))
     }
 
     /// The interner's size of the kept front-end graph, its size at its last
@@ -2140,7 +2177,8 @@ impl Compiler {
 
     /// Holds `session` after a compile of `written`, with `program` as the
     /// files its program read, or frees the graph where `incremental` is now
-    /// off or the compile lost it, and wakes every compile that waits for it.
+    /// off, the compile lost it or its `count` is older ([`Self::is_older`]),
+    /// and wakes every compile that waits for it.
     /// The front end already freed the files no program reads
     /// ([`crate::Looked`]).
     fn keep_front(
@@ -2148,9 +2186,10 @@ impl Compiler {
         written: &Path,
         session: Option<nvs_lsp::Session>,
         program: Option<HashSet<PathBuf>>,
+        count: u64,
     ) {
         let mut fronts = self.fronts.lock();
-        match session.filter(|_| self.revalidation().incremental) {
+        match session.filter(|_| self.revalidation().incremental && !self.is_older(count)) {
             Some(session) => {
                 fronts.graph = Some(Front::Kept(Box::new(session)));
                 if let Some(program) = program {
@@ -2167,9 +2206,13 @@ impl Compiler {
     }
 
     /// Holds `kept` for `written` in place of what was held, or frees what was
-    /// held where there is nothing to keep.
-    fn keep(&self, written: &Path, kept: Option<crate::cache::Kept>) {
+    /// held where there is nothing to keep. A compile whose `count` is older
+    /// ([`Self::is_older`]) changes nothing.
+    fn keep(&self, written: &Path, kept: Option<crate::cache::Kept>, count: u64) {
         let mut held = self.kept.lock();
+        if self.is_older(count) {
+            return;
+        }
         match kept {
             Some(kept) => {
                 held.insert(written.to_path_buf(), Arc::new(kept));
@@ -2250,12 +2293,7 @@ impl Compiler {
             .map(crate::cache::record::Records::cache)
             .or_else(|| pending.as_ref().map(crate::cache::Pending::cache))
             .cloned()
-            .or_else(|| {
-                manifest
-                    .is_some()
-                    .then(|| shared(&self.cache).clone())
-                    .flatten()
-            });
+            .or_else(|| manifest.as_ref().and_then(|owed| owed.cache.clone()));
         if let Some(records) = records {
             records.write();
         }
@@ -2318,7 +2356,27 @@ impl Compiler {
 
     /// The environment every key this cache holds was built under.
     fn env(&self) -> EnvHash {
-        *shared(&self.env)
+        shared(&self.basis).env
+    }
+
+    /// What a compile that starts now is made from. Its cache is keyed with its own
+    /// environment, whichever configuration placed the cache.
+    fn basis(&self) -> CompileBasis {
+        let mut basis = shared(&self.basis).clone();
+        if let Some(cache) = basis.cache.as_mut() {
+            cache.rekey(basis.env);
+        }
+        basis
+    }
+
+    /// Whether a reload moved the environment or the `[regex] backtracking` policy since a
+    /// compile cloned the [`CompileBasis`] with `count`. Such a compile's caller still gets the unit,
+    /// which is right for the configuration its request started under. No later request may, so
+    /// nothing of it is stored.
+    ///
+    /// Called under the lock of the table that is about to be read or written ([`Self::count`]).
+    fn is_older(&self, count: u64) -> bool {
+        self.count.load(Ordering::Acquire) != count
     }
 
     /// The `[opcache]` policy in force now.
@@ -2518,15 +2576,10 @@ impl Compiler {
     /// writes artifacts there. Units already in memory stay, and a compile
     /// already running finishes on the cache it cloned.
     ///
-    /// `cache` is keyed again under this compiler's environment, so a reload
-    /// that moves `[[extension]]` too cannot leave the two digests apart.
+    /// Each compile keys its clone of `cache` with its own environment ([`Self::basis`]), so a
+    /// reload that moves `[[extension]]` too cannot leave the two digests apart.
     pub(crate) fn recache(&self, cache: Option<crate::cache::Cache>) {
-        let mut cache = cache;
-        let env = self.env();
-        if let Some(cache) = cache.as_mut() {
-            cache.rekey(env);
-        }
-        *self.exclusive(&self.cache) = cache;
+        self.exclusive(&self.basis).cache = cache;
     }
 
     /// How many compiled units this cache holds right now.
@@ -2562,27 +2615,29 @@ impl Compiler {
     /// nothing. The path map goes with them: its entries point at content
     /// hashes whose units are gone, so a resolve that hit one would take step 1
     /// down to a compile anyway.
+    ///
+    /// **A compile that runs meanwhile stores nothing.** It was made from the [`CompileBasis`] this
+    /// replaces, so its unit, its kept code and its checked files stay out of every table
+    /// ([`Self::is_older`]). The live extension set is taken on every call: a reload that changes
+    /// only an entry's `grants` moves no digest and still loads a new set.
     pub(crate) fn rekey_to(&self, config: &Config) -> usize {
-        let policy = nvs_types::Backtracking::of_config(config);
-        let was = std::mem::replace(&mut *self.exclusive(&self.backtracking), policy);
-        self.rekey_or_drop(
-            env_hash(config, &nvs_config::grants::Grants::default()),
-            was != policy,
-        )
-    }
-
-    /// Moves onto `env`, and drops every unit where `env` moved or `drop_all` is set.
-    fn rekey_or_drop(&self, env: EnvHash, drop_all: bool) -> usize {
-        let mut keyed = self.exclusive(&self.env);
-        if *keyed == env && !drop_all {
-            return 0;
-        }
-        if *keyed != env {
-            *keyed = env;
-            if let Some(cache) = self.exclusive(&self.cache).as_mut() {
-                cache.rekey(env);
+        let env = env_hash(config, &nvs_config::grants::Grants::default());
+        let backtracking = nvs_types::Backtracking::of_config(config);
+        let extensions = crate::extensions::live();
+        let replaced = {
+            let mut basis = self.exclusive(&self.basis);
+            let replaced = std::mem::replace(&mut basis.extensions, extensions);
+            if basis.env == env && basis.backtracking == backtracking {
+                return 0;
             }
-        }
+            basis.env = env;
+            basis.backtracking = backtracking;
+            basis.count += 1;
+            self.count.store(basis.count, Ordering::Release);
+            replaced
+        };
+        // Freed after the guard, because the last holder of a set frees its components.
+        drop(replaced);
         let mut units = self.exclusive(&self.units);
         let dropped = units.len();
         units.clear();
@@ -3206,13 +3261,15 @@ impl Compiler {
         // Taken before the compile reads anything: a stamp older than this
         // vouches for what the compile read ([`Self::moved`]).
         let began = SystemTime::now();
+        // Read once, so the types, the policy, the key and the store are of one configuration.
+        let basis = self.basis();
         // The last stop point is here, before the pointer may move. The work is
         // counted on this thread, which runs the whole compile.
         crate::steps::reset();
         let (compiled, mut files) = nvs_diagnostics::work::counted(|| {
             // Every step inside it takes its time out of `rest`.
             let _rest = crate::steps::start(crate::steps::Step::Rest);
-            self.compile(path, written, observed, under)
+            self.compile(path, written, observed, under, &basis)
                 .ok()
                 .filter(|_| !self.outdated(under))
         });
@@ -3270,12 +3327,26 @@ impl Compiler {
                 [Some(entry.unit), replaced].into_iter().flatten().collect()
             })
             .unwrap_or_default();
-        let published = key.with_program(trace.program).with_probes(trace.probes);
+        // Under the compile's own environment. The claimed key may be older than that, where a
+        // reload came between the claim and the compile's start.
+        let published = UnitKey::new(written, trace.program, trace.probes, basis.env);
         // Taken from the state before it goes into the table, so a record for
         // another content of this path, landing in between, cannot take this
         // caller's answer with it.
         let reply = reply(&state).expect("a finished compile is an answer");
-        self.record(published, observed.content_hash, state, &keep, trace);
+        let reached = observed.content_hash;
+        if !self.record(published, reached, state, &keep, trace, basis.count) {
+            // A reload moved the configuration while this compiled. A request gets the unit of
+            // the configuration it started under, and a background compile ends as an outdated
+            // one. The waiters claim the key again and compile under the new configuration.
+            self.release(&key, &flight);
+            drop(landing);
+            if background {
+                self.report_stopped(written, "outdated", files);
+                return Err(format!("`{path}` was outdated while it was compiled"));
+            }
+            return reply;
+        }
         // The waiters, released once the answer is in the table and not before.
         // The explicit drop is the ordering; the guard is for the path where
         // the line above never ran at all.
@@ -3807,6 +3878,10 @@ impl Compiler {
     /// same entries at rest. Shrunk, a table has the room a new table filled
     /// with its entries has. Cost: a capacity check per call, and one rehash
     /// of the table where it held more entries than it does now.
+    ///
+    /// Answers whether both tables have the entry. `false` is a compile whose `count` is older
+    /// ([`Self::is_older`]). Where the reload came between the two tables, its clear took the
+    /// unit out of the first one.
     fn record(
         &self,
         key: UnitKey,
@@ -3814,17 +3889,21 @@ impl Compiler {
         state: CompileState,
         keep: &[Generation],
         trace: Trace,
-    ) {
+        count: u64,
+    ) -> bool {
         let path = key.path();
         let published = Generation {
             content: reached,
             program: trace.program,
             probes: trace.probes,
         };
-        // Spelled before either guard is taken, because a key reads `env`.
+        // Spelled before either guard is taken, because a key reads the basis.
         let kept_keys: Vec<UnitKey> = keep.iter().map(|g| self.key_of(path, *g)).collect();
         {
             let mut units = self.exclusive(&self.units);
+            if self.is_older(count) {
+                return false;
+            }
             units.retain(|other, _| {
                 other.path() != path || other == &key || kept_keys.contains(other)
             });
@@ -3832,6 +3911,9 @@ impl Compiler {
             units.shrink_to_fit();
         }
         let mut traces = self.exclusive(&self.traces);
+        if self.is_older(count) {
+            return false;
+        }
         traces.retain(|(traced_path, content), traced| {
             if traced_path != path {
                 return true;
@@ -3870,6 +3952,7 @@ impl Compiler {
         traced.last = traced.current;
         traced.traces.push(trace);
         traces.shrink_to_fit();
+        true
     }
 
     /// Whether a compile here may read and write a program's manifest: not under the
@@ -3883,7 +3966,7 @@ impl Compiler {
     /// of kind `serve` and writes after the swap. Under `incremental`, each function's code
     /// and each file's lowering are kept and placed per file. The debugger, coverage counts,
     /// the type checks and a production compile each lower the whole program.
-    fn back_end_settings(&self) -> crate::back_end::Settings {
+    fn back_end_settings(&self, basis: &CompileBasis) -> crate::back_end::Settings {
         use crate::back_end::Whole;
         let whole = if self.debug.is_some() {
             Some(Whole::Debugger)
@@ -3894,11 +3977,7 @@ impl Compiler {
         } else {
             None
         };
-        crate::back_end::Settings::serve(
-            *shared(&self.backtracking),
-            self.revalidation().incremental,
-            whole,
-        )
+        crate::back_end::Settings::serve(basis.backtracking, self.revalidation().incremental, whole)
     }
 
     /// The compile of `written` from its manifest, where this compiler reads manifests
@@ -3914,24 +3993,26 @@ impl Compiler {
     /// hit read it, so the first check compares stamps and reads no file.
     ///
     /// Cost of a hit: one read and one hash of each file the manifest names, the decode of
-    /// its tables and its load view, and the placement of the stored code. `typed` is
-    /// the extension set this compile types the program against, and `extensions` its manifests,
+    /// its tables and its load view, and the placement of the stored code. `basis` is what this
+    /// compile is made from, and `extensions` the manifests of its extension set,
     /// which hold the text of each file an extension carries.
     fn whole_hit(
         &self,
         written: &Path,
         real: &Path,
-        typed: Option<&Arc<nvs_ext::load::Set>>,
+        basis: &CompileBasis,
         extensions: &[nvs_ext::manifest::Manifest],
     ) -> Result<(Answer, Trace), Option<crate::whole::Miss>> {
-        if self.manifests.get().is_none() || !self.reads_whole() || self.kept_for(written).is_some()
+        if self.manifests.get().is_none()
+            || !self.reads_whole()
+            || self.kept_for(written, basis.count).is_some()
         {
             return Err(None);
         }
-        let cache = shared(&self.cache).clone().ok_or(None)?;
+        let cache = basis.cache.as_ref().ok_or(None)?;
+        let settings = self.back_end_settings(basis);
         let hit =
-            crate::whole::hit_placed(&cache, self.back_end_settings(), written, false, extensions)
-                .map_err(Some)?;
+            crate::whole::hit_placed(cache, settings, written, false, extensions).map_err(Some)?;
         let crate::whole::Hit {
             map,
             mut tables,
@@ -3953,7 +4034,7 @@ impl Compiler {
             diags.report(warning);
         }
         crate::render_diagnostics(&mut diags, &map);
-        self.keep(written, kept);
+        self.keep(written, kept, basis.count);
         let links = served
             .links
             .into_iter()
@@ -4004,7 +4085,10 @@ impl Compiler {
                 .collect::<Vec<_>>(),
         );
         let compiled = Arc::new(Compiled {
-            extensions: crate::extensions::kept_for(typed.cloned(), unit.extension_classes()),
+            extensions: crate::extensions::kept_for(
+                basis.extensions.clone(),
+                unit.extension_classes(),
+            ),
             unit: Arc::new(unit),
             routes: Arc::new(nvs_types::crossing::routes_from(
                 &tables.routes,
@@ -4052,8 +4136,10 @@ impl Compiler {
                 .collect();
             let program: HashSet<PathBuf> = read.keys().cloned().collect();
             let mut fronts = self.fronts.lock();
-            fronts.read.insert(written.to_path_buf(), program);
-            fronts.owed.push(OwedTexts { map, read });
+            if !self.is_older(basis.count) {
+                fronts.read.insert(written.to_path_buf(), program);
+                fronts.owed.push(OwedTexts { map, read });
+            }
         }
         Ok((Ok(compiled), trace))
     }
@@ -4087,7 +4173,10 @@ impl Compiler {
     /// it. `content` is the entry file's digest, which [`failed_program`] folds
     /// in where there is no program digest to take.
     ///
-    /// The backend half may still come off disk — [`Self::cache`] is asked here
+    /// Everything the configuration gives comes from `basis`, which the caller cloned once. This
+    /// reads no live value of it, so a reload while it runs cannot mix two configurations.
+    ///
+    /// The backend half may still come off disk — [`CompileBasis::cache`] is asked here
     /// and nowhere else — and that is why the counter below keeps counting a
     /// warm hit as a compile. `rule:packaging/an-artifact-is-a-relocatable-object-behind-a-self-describing-header` is explicit that a hit skips
     /// codegen and not the front end, so the front end really did run; what a
@@ -4114,6 +4203,7 @@ impl Compiler {
         written: &Path,
         observed: &Observed,
         under: Option<Under<'_>>,
+        basis: &CompileBasis,
     ) -> Result<(Result<Arc<Compiled>, String>, Trace), Stopped> {
         let content = observed.content_hash;
         // Counted here rather than at the call site, and before the front end
@@ -4134,21 +4224,19 @@ impl Compiler {
         if self.outdated(under) {
             return Err(Stopped);
         }
-        // Typed against the live extension set. A reload installs a new set
-        // before it moves [`Self::env`], so a unit compiled from then on reads
-        // the set its key will name. The manifest's check reads the same set.
-        let typed = crate::extensions::live();
-        let extensions = crate::extensions::manifests_of(typed.as_deref());
+        // Typed against the extension set whose pins the key has. The manifest's check reads
+        // the same set.
+        let extensions = crate::extensions::manifests_of(basis.extensions.as_deref());
         // A program whose manifest's reads are all unchanged parses, checks and lowers nothing.
         // A miss keeps its cause for the `program loaded` record.
         let hit = crate::steps::timed(crate::steps::Step::Hit, || {
-            self.whole_hit(written, &real, typed.as_ref(), &extensions)
+            self.whole_hit(written, &real, basis, &extensions)
         });
         let why = match hit {
             Ok(hit) => return Ok(hit),
             Err(why) => why.map(|why| why.to_string()),
         };
-        let (session, others, lending) = match self.front_for(written) {
+        let (session, others, lending) = match self.front_for(written, basis.count) {
             Some((mut session, others, lending)) => {
                 // Each file the look read and found moved is kept with the hash it made.
                 for (path, fresh) in &observed.known.fresh {
@@ -4176,16 +4264,21 @@ impl Compiler {
         }
         // A session's first check starts from each file's record in the store, and the
         // records of the files it checks are written after the swap.
-        looked.store = shared(&self.cache).clone();
+        looked.store = basis.cache.clone();
         looked.defer_records = true;
         // Where no lowering is kept in memory, each file's lowered part comes from the store,
         // so the check decodes the expression facts only of the files the store has no part
         // for. A debugged, counted or checked build lowers the whole program, so it wants all.
-        let settings = self.back_end_settings();
+        let settings = self.back_end_settings(basis);
         looked.lowers = settings.lowers();
+        // Taken once, so the check and the back end see the same kept code also where a reload
+        // clears the table between them.
+        let kept_before = self
+            .kept_for(written, basis.count)
+            .filter(|_| settings.keep);
         looked.lowers_parts = settings.reuses_parts()
-            && !self
-                .kept_for(written)
+            && !kept_before
+                .as_ref()
                 .is_some_and(|kept| kept.holds_lowering());
         // A panic is caught here and in the backend below, where the trace of
         // what the front end read is still in hand. So a panic is recorded as
@@ -4194,7 +4287,7 @@ impl Compiler {
         let checked = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
             #[cfg(test)]
             panic_failpoint::hit(written);
-            crate::front_end_looking(&real, extensions, *shared(&self.backtracking), &mut looked)
+            crate::front_end_looking(&real, extensions, basis.backtracking, &mut looked)
         }));
         let session = looked.session.take();
         let read = std::mem::take(&mut looked.program);
@@ -4277,8 +4370,6 @@ impl Compiler {
                     "`{path}` could not be compiled; see the errors above"
                 ))
             };
-            let kept_before = self.kept_for(written).filter(|_| settings.keep);
-            let cache = shared(&self.cache).clone();
             let stop = || self.outdated(under);
             let served = || served_of(program, &answers, &reads, &listed, &links);
             // The program's manifest, written after the swap, so the next start of it
@@ -4289,13 +4380,13 @@ impl Compiler {
                 rows,
                 found,
                 records,
-                cache: cache.as_ref(),
+                cache: basis.cache.as_ref(),
                 kept: kept_before.as_deref(),
-                env: Some(self.env()),
+                env: Some(basis.env),
             };
             let emit = crate::back_end::Emit {
                 complete: &mut complete,
-                id_env: self.env(),
+                id_env: basis.env,
                 manifest: reads_whole.map(|config| crate::back_end::Manifest {
                     entry: written,
                     looked: &looked,
@@ -4331,7 +4422,7 @@ impl Compiler {
             let tables = crate::steps::start(crate::steps::Step::Unit);
             // Under `incremental` the unit's code is held for the next compile of this path;
             // without it, whatever was held is freed.
-            self.keep(written, kept);
+            self.keep(written, kept, basis.count);
             let debug = self.debug.as_ref().and_then(|debugger| {
                 let unit = debug_unit(&unit, &lowered, &checked.map, crate::dap::file_key)?;
                 debugger.load(&unit);
@@ -4342,7 +4433,10 @@ impl Compiler {
                 crate::coverage::Sites::of(probes, &checked.map).table()
             });
             let compiled = Arc::new(Compiled {
-                extensions: crate::extensions::kept_for(typed.clone(), unit.extension_classes()),
+                extensions: crate::extensions::kept_for(
+                    basis.extensions.clone(),
+                    unit.extension_classes(),
+                ),
                 unit: Arc::new(unit),
                 routes: Arc::new(nvs_types::crossing::runtime_routes(&checked.exprs)),
                 id,
@@ -4398,6 +4492,7 @@ impl Compiler {
                 match owed {
                     Some((later, lowered)) => {
                         *compiled.manifest.lock() = Some(OwedManifest {
+                            cache: basis.cache.clone(),
                             later,
                             checked,
                             lowered,
@@ -4457,6 +4552,8 @@ fn stopped(path: &str, panic: &(dyn std::any::Any + Send)) -> String {
 /// freed in the compile, so no file's lowered IR outlives it. One per compile in flight, and
 /// never per request: a unit replaced before its write frees it with the unit.
 struct OwedManifest {
+    /// The compile's own cache, whose environment is the one the manifest was made under.
+    cache: Option<crate::cache::Cache>,
     later: crate::whole::Later,
     checked: crate::Checked,
     lowered: nvs_ir::Program,
@@ -6549,6 +6646,72 @@ mod tests {
         );
     }
 
+    /// A reload that moves the configuration while a request's compile runs: the request gets the
+    /// unit it compiled, and no table keeps anything of it. The next request compiles the program
+    /// again, under the new configuration. In the first case only `[regex] backtracking` moves,
+    /// which is in no unit key, and in the second another `[[extension]]` pin moves every key.
+    // covers: tools:cli/the-compile-cache
+    #[test]
+    fn a_compile_that_a_reload_overtakes_stores_nothing() {
+        use super::stop_point::{self, Point};
+        use nvs_config::tree::{Extension, Regex};
+        for (marker, pins) in [("overtaken-by-policy", false), ("overtaken-by-pin", true)] {
+            let (_dir, written) = marked_entry(marker, marker);
+            let mut config = checking_config("hash", "0s");
+            if let Some(opcache) = config.opcache.as_mut() {
+                opcache.incremental = Some(true);
+                opcache.file_cache = Some(false);
+            }
+            let compiler = Arc::new(Compiler::new(&config));
+            let held = stop_point::hold(marker, Point::Lower);
+            let request = {
+                let compiler = Arc::clone(&compiler);
+                let written = written.clone();
+                std::thread::spawn(move || {
+                    let (program, _routes) = compiler.compiled(&written).expect("it compiles");
+                    said(program)
+                })
+            };
+            held.reached();
+            if pins {
+                config.extension = vec![Extension {
+                    sha256: Some("ab".repeat(32)),
+                    ..Extension::default()
+                }];
+            } else {
+                config.regex = Some(Regex {
+                    backtracking: Some("deny".to_owned()),
+                });
+            }
+            compiler.rekey_to(&config);
+            held.release();
+            let answered = request.join().expect("the request does not panic");
+
+            assert_eq!(answered, "1", "{marker}: the request lost its unit");
+            assert_eq!(compiler.held(), 0, "{marker}: the older unit is kept");
+            assert!(
+                shared(&compiler.traces).is_empty() && shared(&compiler.paths).is_empty(),
+                "{marker}: a trace or a pointer of the older unit is kept"
+            );
+            assert!(
+                compiler.kept.lock().is_empty(),
+                "{marker}: the older function code is kept"
+            );
+            assert!(
+                compiler.fronts.lock().graph.is_none(),
+                "{marker}: the older checked files are kept"
+            );
+            let (next, _routes) = compiler.compiled(&written).expect("it compiles again");
+            assert_eq!(said(next), "1");
+            assert_eq!(
+                compiler.compiles.load(Ordering::Relaxed),
+                2,
+                "{marker}: the next request did not compile again"
+            );
+            assert_eq!(compiler.held(), 1, "{marker}: the newer unit is not kept");
+        }
+    }
+
     /// The compile after a stop starts while the stopped one is still held,
     /// and it checks only what the stopped one did not: the stopped compile
     /// checked `a.nvs` before it stopped, so the next compile checks the entry
@@ -8121,8 +8284,8 @@ mod tests {
         // meanwhile are answered *throughout* it.
         // `no_request_stalls_while_the_file_is_compiled` states the second half
         // on one core, where a stall is a resume; here it is a thread. The test
-        // holds the cache's write lock, which the edit's compile reads once in
-        // its backend half, so that compile stays in flight until every reader
+        // holds the edit's compile before its lowering, so that compile stays
+        // in flight until every reader
         // has been answered twice more. A reader that waited for the compile is
         // never answered, and the test hangs. Nothing here waits on time, so a
         // reader the OS schedules late under load only makes the test slower.
@@ -8131,7 +8294,9 @@ mod tests {
         // landing on the edited one would wait behind step 3's flight for the
         // revalidation's own compile, and that is a test of the wait rather
         // than of the publish.
+        use super::stop_point::{self, Point};
         const READERS: usize = 3;
+        const MARKER: &str = "winner-swap-edit";
 
         let read = a_file_saying("winner-read", "one");
         let reading = read.to_string_lossy().into_owned();
@@ -8175,21 +8340,19 @@ mod tests {
                 .collect();
 
             // The edit, made while every reader is already looping. Its compile
-            // stops at the cache lock this thread holds.
+            // stops at the point this thread holds.
             started.wait();
-            let held = compiler.exclusive(&compiler.cache);
+            let held = stop_point::hold(MARKER, Point::Lower);
             let editor = cores.spawn(|| {
-                swap.say("two");
+                swap.run(&format!("// {MARKER}\n{}", echoing("two")));
                 compiler.revalidate();
                 let (after, _routes) = compiler
                     .compiled(&swapping)
                     .expect("the edited entry compiles");
                 said(after)
             });
-            while compiler.compiles.load(Ordering::Relaxed) < 3 {
-                std::thread::yield_now();
-            }
-            // The compile has started and cannot end while `held` lives.
+            held.reached();
+            // The compile has started and cannot end before the release.
             let marks: Vec<usize> = answers
                 .iter()
                 .map(|count| count.load(Ordering::Acquire))
@@ -8201,7 +8364,7 @@ mod tests {
             {
                 std::thread::yield_now();
             }
-            drop(held);
+            held.release();
             let after = editor.join().expect("the edit finished");
             published.store(true, Ordering::Release);
 

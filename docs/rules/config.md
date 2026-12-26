@@ -3378,6 +3378,14 @@ pool as some request resolves it. No invalidation pass exists. It also closes th
 artifact compiled against one extension set — holding a direct call to a trampoline that has since
 moved — could be reused against another.
 
+**A compile reads its configuration once, at its start.** The extension set it types against, the
+regex policy, the digest in its keys and the cache folder are one value (`CompileBasis` in
+`crates/nvs-cli/src/script.rs`). Read one by one, a reload in between stored a unit typed against the old
+set under the key of the new one, also on disk. A compile that a reload overtakes stores nothing in
+memory: no unit, no kept code and no checked file. What it writes to disk has the old digest. Its request
+gets the unit, because that is the configuration the request started under, and the next request
+compiles again. It spends one compile per program that was compiling during such a reload.
+
 Invalidation is coarse by design: changing the set rekeys every unit, not only units that call an
 extension. The first request to resolve each path afterwards pays a compile, on the compile pool and
 not on a request-serving core, and the pool bounds how much of the wave is in flight at once. That

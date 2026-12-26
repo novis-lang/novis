@@ -5,6 +5,15 @@
       "security": true,
       "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:H/VI:H/VA:H/SC:N/SI:N/SA:N",
       "features": [
+        "tools:cli/the-compile-cache"
+      ],
+      "text": "A program that is compiled while the server reloads is now compiled again for the next request. Before, the server could continue to use code that was compiled for the old extensions or the old `[regex] backtracking` setting. It could also store that code for the next start."
+    },
+    {
+      "kind": "fixed",
+      "security": true,
+      "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:H/VI:H/VA:H/SC:N/SI:N/SA:N",
+      "features": [
         "tools:config/extension-grants-what-a-component-may-reach"
       ],
       "text": "A request that is running while the server reloads now always calls the extension its program was compiled with. Before, its first call could reach the new version of the extension. If a method of the new version returned another type, the program read a wrong value from memory."
@@ -1729,10 +1738,6 @@
     "lang:programs/doc-comments": {
       "hash": "8d89e51e3f4d96ce",
       "why": "A new test checks that a masked secret is hidden in the output. The behaviour of doc comments is the same."
-    },
-    "tools:cli/the-compile-cache": {
-      "hash": "3782dfe2a5cab8ed",
-      "why": "The page says to clear the cache after a repair of its directory."
     }
   }
 }
