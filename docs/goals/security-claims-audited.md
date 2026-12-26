@@ -190,6 +190,11 @@ and the limit of the loopback cookie.
 on every server, and that writer could still delete a value or put an older one back.
 `rule:classes/serialize-is-a-closed-format` has the reason, and the page of `[cache.shared]` tells the operator.
 
+**An anonymous object is flagged where a test gives a wider view of it.** A class per field types was the other way. Every place that
+names a shape's class would have to agree on the types, and a literal in an `extend` block still has none. The flag refuses some correct
+writes after a test, such as a string over `null`. Security wins over that, and `clone` gives an object with no flag. It costs one bit of
+the count word. `rule:types/shape-type` has the reason and the declined ways.
+
 **Lanes.** Stage 1 comes first. Stages 2 to 9 share only the register, and run in order.
 
 **The split in stages 2 to 9.** Two `reader` subagents per part of the surface, as above, on their own model.
@@ -323,8 +328,14 @@ The session keeps the judgment, the tests and the register.
 ### State
 
 Stages 1 to 4 are done. In stage 5 the first readers read `object.rs`, `revoke.rs`, `string.rs`, `value.rs` and `array.rs`. No
-second reader has. The register has 358 `unexamined` rows, all of stages 5 to 9. **One reproduced hole is open**, the first item of
-`### Next`.
+second reader has. The register has 358 `unexamined` rows, all of stages 5 to 9. No reproduced hole
+is open.
+
+- The wider view of an anonymous object is fixed: a passed test sets `WIDENED` (`crates/nvs-runtime/src/revoke.rs`) on the object, and
+  `write_held_property` then checks each write against the value the field has. The case is
+  `tests/conformance/lang/a-write-through-a-shape-that-a-test-gave-keeps-the-types-of-the-anonymous-object.nvst`. It crashed the release
+  binary of 24 December and passes on the new build. The flag that a graph copy, `SlotCheck::admits_at` and `same_shape` set has no test
+  of its own.
 
 - Five suspects were real and are fixed. Each test was red on the old code, or its program crashed there.
   - A write by name holds its receiver, its value and the stored value (`write_property`, `crates/nvs-runtime/src/object.rs`), and a read
@@ -345,30 +356,10 @@ second reader has. The register has 358 `unexamined` rows, all of stages 5 to 9.
 Stage 5, the runtime's `unsafe` code. A row is one file, and the claim is `Memory unsafety` in `data/security-claims.json`. The
 decision "`unsafe` is read by function and not by block" says when a row is `guarded`.
 
-- [ ] `crates/nvs-runtime/src/object.rs:8240`: **a wider shape takes a value of another type. Reproduced, and not fixed.** The program below
-  crashed with exit 139 after `wrote`: the last line reads `4096` as a string pointer.
-
-  ```nvs
-  type Named = {n: string};
-  type Num = {n: int};
-  // in a function wide(object $m): if ($m is tainted {n: string|int}) { $m->n = 4096; echo "wrote\n"; }
-  Num $k = {n: 5};
-  Named $s = {n: Core\Str::repeat("x", 30)};
-  Main::wide($s);
-  echo $s->n;
-  ```
-
-  - Without the `Num` literal the write throws, because the class of `{n}` then has the tag `string`. Two literals with the same names and
-    different types share one class, and `record_shape_class` (`crates/nvs-ir/src/lower/mod.rs:4280`) then makes the slot `Tagged`, which
-    checks nothing.
-  - A `{pet: Dog}` narrowed to `{pet: Animal}` may take a `Cat` even with one literal, because the class seems to record tags and no
-    classes. Read in the code, not run.
-  - The recommended fix: the class of an anonymous object is named for its field names and its field types, and has the checks of a
-    declared slot. `check_slot` then refuses the write. It costs memory per class and nothing per object. The type of a narrowed value
-    cannot say it, because the value then goes on as a plain shape.
-  - Read first who writes the label: `shape_class_label` (`crates/nvs-types/src/derive.rs:1454`), its use in the codecs (`:1501`),
-    `tagged_shape_class` (`crates/nvs-ir/src/lower/mod.rs:6904`) and `same_shape` (`crates/nvs-runtime/src/object.rs`), which compares names of
-    classes. `rule:types/shape-type` and `rule:types/erased-member-access` say today that a slot has no declared type.
+- [ ] `crates/nvs-runtime/src/object.rs:8860`: an `Explore` search for another way to a wider view of an anonymous object that flags nothing:
+  a `Core` member that checks a value against a type without `SlotCheck`, a value that the graph encoder writes and that is read back at a
+  static type (`crates/nvs-runtime/src/graph.rs`, the encoder has no place for the flag), and a slot of a shape that native code writes
+  with `set_field`.
 - [ ] `crates/nvs-runtime/src/release.rs:176`: an `Explore` search for the patterns of the five fixes: a `Value` copied from a slot or an argument and read after a call that may run
   program code, a walk of the live list or of a membership that meets a count of zero, and an `extern "C"` write that gives up the
   caller's reference and then fails.
@@ -384,6 +375,17 @@ decision "`unsafe` is read by function and not by block" says when a row is `gua
   - `value.rs`: `from_parts` (`:420`), and the safe readers of a `Value` that is a copy (`:568`).
   - `array.rs`: `release_taken` (`:1422`), whose text is false. `set`, `set_index` and `append` (`:3838`), which do not say that `value` is
     readable. The reason of `nvs_array_next_slot` (`:4391`), which is stale. `every_element_has_tag` (`helpers.rs:2675`) has none.
+
+The full gate of the widened flag may be red in these:
+
+- A correct program that tests an anonymous object for a shape with a `?T`, a union, a class, an array or an optional key, and then writes
+  a value of another type than the current one, such as `"x"` over `null`. It throws now. No search of the published `.nvs` and `.nvst`
+  files was made. A bare `callable` with such a shape as its parameter type does the same.
+- `the_inline_release_of_an_object_that_is_not_revoked_is_unchanged` (`crates/nvs-codegen/tests/revocable.rs`), whose bound changed. It
+  compiles and did not run. A snapshot of the CLIF of an object's release, which has the bound `0x3ffffffffffffffe` now.
+- A test that lists the IR of `is` or `as` with a shape, which has the call `widen_shape` now, or the list of the runtime's helpers.
+- The proofs and website stamps of `lang:types/callable-classes-object-shapes` and `lang:types/narrowing`, whose pages do not name the
+  new error. The unsafe register and the numbers page.
 
 The full gate of the five fixes may be red in these:
 
