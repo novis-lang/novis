@@ -2572,10 +2572,6 @@ static SERVER_LOG: parking_lot::Mutex<ServerLog> = parking_lot::Mutex::new(Serve
     lost: 0,
 });
 
-fn server_state() -> parking_lot::MutexGuard<'static, ServerLog> {
-    SERVER_LOG.lock()
-}
-
 /// Writes one of the server's own log lines, from `source`, to the spool: a line with no trace id
 /// that the Logs page shows as the server's. Before [`open_server_log`] the line waits in a buffer
 /// of at most [`SERVER_WAITING_MAX`] lines, and where `[debug] store` is off it is not kept. The
@@ -2605,7 +2601,7 @@ pub fn server_log(
 /// log lines go to ([`server_log`]): a [`Schedule`] or a [`Queue`] snapshot. It waits, and is
 /// dropped, as a log line is. Spends what [`server_log`] spends, per call.
 pub fn server_record(record: Record) {
-    if let Err(err) = server_state().push(record, Now::read()) {
+    if let Err(err) = SERVER_LOG.lock().push(record, Now::read()) {
         report(&err);
     }
 }
@@ -2615,7 +2611,7 @@ pub fn server_record(record: Record) {
 /// `[debug] store` is off or the spool is not open yet.
 #[must_use]
 pub fn server_records_open() -> bool {
-    matches!(*server_state(), ServerLog::Open(_))
+    matches!(*SERVER_LOG.lock(), ServerLog::Open(_))
 }
 
 /// Opens the server's own lines to the spool under `store`, and writes the lines that waited for
@@ -2623,7 +2619,7 @@ pub fn server_records_open() -> bool {
 /// not kept. The server calls it at start and on each reload, so a reload that turns the store on
 /// or off is followed, and one that changes `[debug] spool_max` moves this writer's share.
 pub fn open_server_log(store: Option<Store>) {
-    let mut state = server_state();
+    let mut state = SERVER_LOG.lock();
     let Some(store) = store else {
         *state = ServerLog::Off;
         return;

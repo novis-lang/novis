@@ -418,6 +418,26 @@ mod tests {
         assert_eq!(size(&path), 8);
     }
 
+    /// Handles to two paths share nothing: each file has its own records, and
+    /// a new bound on one path leaves the bound of the other.
+    #[test]
+    fn two_paths_never_share_a_file_or_a_bound() {
+        let dir = nvs_repo::scratch_private("logfile-apart");
+        let (one, two) = (dir.join("one.log"), dir.join("two.log"));
+        let mut first = LogFile::with_bounds(&one, 1 << 20, 1);
+        let mut second = LogFile::with_bounds(&two, 10, 1);
+        for _ in 0..3 {
+            first.write(b"of one\n").unwrap();
+            second.write(b"of two\n").unwrap();
+        }
+        drop((first, second));
+
+        assert_eq!(fs::read_to_string(&one).unwrap(), "of one\n".repeat(3));
+        assert!(!rotation(&one, 1).exists(), "the bound of `two` is not its");
+        assert_eq!(fs::read_to_string(&two).unwrap(), "of two\n");
+        assert_eq!(fs::read_to_string(rotation(&two, 1)).unwrap(), "of two\n");
+    }
+
     /// Two handles to one path share one file and one count: many threads
     /// writing at once keep every line whole and stay inside the bound.
     #[test]

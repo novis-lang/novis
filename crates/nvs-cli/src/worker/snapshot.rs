@@ -49,11 +49,7 @@ static WATCHES: Mutex<Vec<Watch>> = Mutex::new(Vec::new());
 
 /// Empties [`WATCHES`].
 fn free_watches() {
-    drop(std::mem::take(&mut *watches()));
-}
-
-fn watches() -> parking_lot::MutexGuard<'static, Vec<Watch>> {
-    WATCHES.lock()
+    drop(std::mem::take(&mut *WATCHES.lock()));
 }
 
 /// Writes the snapshot of `connection`'s queues when its minute is over and a count changed.
@@ -63,7 +59,7 @@ pub(super) fn write_if_due(conn: &mut Wire, connection: &str) {
     }
     let now = Instant::now();
     let before = {
-        let mut watches = watches();
+        let mut watches = WATCHES.lock();
         let at = match watches.iter().position(|w| w.connection == connection) {
             Some(at) => at,
             None => {
@@ -95,7 +91,11 @@ pub(super) fn write_if_due(conn: &mut Wire, connection: &str) {
                     ..queue.clone()
                 })
                 .collect();
-            if let Some(watch) = watches().iter_mut().find(|w| w.connection == connection) {
+            if let Some(watch) = WATCHES
+                .lock()
+                .iter_mut()
+                .find(|w| w.connection == connection)
+            {
                 watch.counts = Some(counts);
             }
             spool::server_record(Record::Queue(Queue {
@@ -104,7 +104,7 @@ pub(super) fn write_if_due(conn: &mut Wire, connection: &str) {
             }));
         }
         Err(err) => {
-            let mut watches = watches();
+            let mut watches = WATCHES.lock();
             if let Some(watch) = watches.iter_mut().find(|w| w.connection == connection)
                 && !std::mem::replace(&mut watch.reported, true)
             {

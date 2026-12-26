@@ -3209,6 +3209,31 @@ mod tests {
             .collect()
     }
 
+    /// Each prepared pattern gets its own pieces from the core's cache: on the
+    /// first call, on a hit, and after the cache was full and cleared.
+    #[test]
+    fn a_kept_pattern_gives_its_own_pieces() {
+        let patterns: Vec<String> = (0..=CACHE_CAPACITY)
+            .map(|n| format!("yyyy '{n}'"))
+            .collect();
+        let own = |pattern: &String| {
+            assert_eq!(
+                *compiled(pattern, true).unwrap(),
+                compile(pattern).unwrap(),
+                "{pattern}"
+            );
+        };
+        for pattern in &patterns[..CACHE_CAPACITY] {
+            own(pattern);
+        }
+        assert_eq!(CACHE.with_borrow(Vec::len), CACHE_CAPACITY);
+        patterns[..CACHE_CAPACITY].iter().for_each(own);
+
+        own(&patterns[CACHE_CAPACITY]);
+        assert_eq!(CACHE.with_borrow(Vec::len), 1, "a full cache is cleared");
+        patterns.iter().for_each(own);
+    }
+
     /// The pattern table on `Time-DateTime.md` lists exactly the letters
     /// [`Field::of`] accepts, and the sentence under it names exactly the
     /// letters it refuses. A letter added to either side without the other

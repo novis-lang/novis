@@ -215,7 +215,11 @@
       "file": "crates/nvs-cli/src/reload.rs",
       "name": "PROCESS",
       "has": "The process's reload handle, set once.",
-      "life": "process"
+      "life": "process",
+      "used_by": [
+        "crates/nvs-cli/src/reload.rs::install",
+        "crates/nvs-cli/src/reload.rs::installed"
+      ]
     },
     {
       "file": "crates/nvs-cli/src/reload.rs",
@@ -341,7 +345,11 @@
       "name": "WATCHES",
       "has": "Last queue counts per `[db.<name>]` connection, used to write debug viewer snapshots only on change.",
       "life": "process",
-      "reset": "`free_watches` empties it on long idle (crates/nvs-cli/src/worker/snapshot.rs)."
+      "reset": "`free_watches` empties it on long idle (crates/nvs-cli/src/worker/snapshot.rs).",
+      "used_by": [
+        "crates/nvs-cli/src/worker/snapshot.rs::free_watches",
+        "crates/nvs-cli/src/worker/snapshot.rs::write_if_due"
+      ]
     },
     {
       "file": "crates/nvs-codegen/src/lib.rs",
@@ -512,7 +520,11 @@
       "file": "crates/nvs-host/src/blocking.rs",
       "name": "MINE",
       "has": "On a pool thread, the pool it works for and that pool's bound. No request's data of its own.",
-      "life": "core"
+      "life": "core",
+      "used_by": [
+        "crates/nvs-host/src/blocking.rs::outside_the_bound",
+        "crates/nvs-host/src/blocking.rs::start_thread"
+      ]
     },
     {
       "file": "crates/nvs-host/src/blocking.rs",
@@ -1175,7 +1187,10 @@
       "name": "LINK",
       "has": "Socket and process of the child watcher shared by all children; programs cannot read it.",
       "life": "process",
-      "reset": "track replaces it when the watcher is gone."
+      "reset": "track replaces it when the watcher is gone.",
+      "used_by": [
+        "crates/nvs-runtime/src/child_watch.rs::track"
+      ]
     },
     {
       "file": "crates/nvs-runtime/src/crash.rs",
@@ -1300,7 +1315,12 @@
       "name": "CURRENT",
       "has": "The extension host that compiled calls on this thread reach, installed around a thread's run.",
       "life": "core",
-      "reset": "`Installed::drop` (crates/nvs-runtime/src/extension.rs) restores the previous one."
+      "reset": "`Installed::drop` (crates/nvs-runtime/src/extension.rs) restores the previous one.",
+      "used_by": [
+        "crates/nvs-runtime/src/extension.rs::call_body",
+        "crates/nvs-runtime/src/extension.rs::drop",
+        "crates/nvs-runtime/src/extension.rs::install"
+      ]
     },
     {
       "file": "crates/nvs-runtime/src/floor.rs",
@@ -1464,7 +1484,11 @@
       "name": "ON_OPEN",
       "has": "Wake of this thread's sealing task.",
       "life": "core",
-      "reset": "`on_open` replaces it."
+      "reset": "`on_open` replaces it.",
+      "used_by": [
+        "crates/nvs-runtime/src/spool.rs::on_open",
+        "crates/nvs-runtime/src/spool.rs::with_writer"
+      ]
     },
     {
       "file": "crates/nvs-runtime/src/spool.rs",
@@ -1497,7 +1521,12 @@
       "name": "SERVER_LOG",
       "has": "The server's own log lines: a waiting buffer, then a writer, or off.",
       "life": "process",
-      "reset": "`open_server_log` sets the state at start and reload; the buffer is capped at 256."
+      "reset": "`open_server_log` sets the state at start and reload; the buffer is capped at 256.",
+      "used_by": [
+        "crates/nvs-runtime/src/spool.rs::open_server_log",
+        "crates/nvs-runtime/src/spool.rs::server_record",
+        "crates/nvs-runtime/src/spool.rs::server_records_open"
+      ]
     },
     {
       "file": "crates/nvs-runtime/src/spool.rs",

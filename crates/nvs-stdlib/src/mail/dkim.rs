@@ -662,4 +662,27 @@ MC4CAQAwBQYDK2VwBCIEIJ1hsZ3v/VpguoRK9JLsLMREScVpezJpGXA7rAMcrn9g
         );
         assert!(!tags(&signed)["h"].contains("auto-submitted"));
     }
+
+    /// Two key files each give their own key, on the first read and from the kept keys, and a file
+    /// whose key changed is read again.
+    #[cfg_attr(
+        miri,
+        ignore = "`ring` runs C and assembly, which Miri cannot interpret"
+    )]
+    #[test]
+    fn each_key_file_gives_its_own_key_and_a_changed_one_is_read_again() {
+        let dir = nvs_repo::scratch_private("dkim-keys");
+        let (rsa, ed) = (dir.join("rsa.pem"), dir.join("ed25519.pem"));
+        std::fs::write(&rsa, RSA_KEY).unwrap();
+        std::fs::write(&ed, ED25519_KEY).unwrap();
+        for _ in 0..2 {
+            assert!(matches!(*key_at(&rsa).unwrap(), Key::Rsa(_)));
+            assert!(matches!(*key_at(&ed).unwrap(), Key::Ed25519(_)));
+        }
+
+        std::fs::write(&rsa, ED25519_KEY).unwrap();
+        assert!(matches!(*key_at(&rsa).unwrap(), Key::Ed25519(_)));
+        std::fs::remove_file(&ed).unwrap();
+        assert!(key_at(&ed).is_err(), "a deleted key signs nothing");
+    }
 }

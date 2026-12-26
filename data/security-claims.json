@@ -6975,7 +6975,11 @@
       "claim": "Request or isolate boundary escape",
       "table": "shared-state",
       "path": "crates/nvs-cli/src/reload.rs PROCESS",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "check:shared-state --check",
+        "test:crates/nvs-cli/tests/config_settings.rs::a_reload_reaches_the_next_request_and_not_a_running_one"
+      ]
     },
     {
       "claim": "Request or isolate boundary escape",
@@ -6999,7 +7003,10 @@
       "claim": "Request or isolate boundary escape",
       "table": "shared-state",
       "path": "crates/nvs-cli/src/worker/snapshot.rs WATCHES",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "check:shared-state --check"
+      ]
     },
     {
       "claim": "Request or isolate boundary escape",
@@ -7051,7 +7058,10 @@
       "claim": "Request or isolate boundary escape",
       "table": "shared-state",
       "path": "crates/nvs-host/src/blocking.rs MINE",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "check:shared-state --check"
+      ]
     },
     {
       "claim": "Request or isolate boundary escape",
@@ -7120,7 +7130,10 @@
       "claim": "Request or isolate boundary escape",
       "table": "shared-state",
       "path": "crates/nvs-runtime/src/child_watch.rs LINK",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "check:shared-state --check"
+      ]
     },
     {
       "claim": "Request or isolate boundary escape",
@@ -7135,7 +7148,11 @@
       "claim": "Request or isolate boundary escape",
       "table": "shared-state",
       "path": "crates/nvs-runtime/src/extension.rs CURRENT",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "check:shared-state --check",
+        "test:crates/nvs-cli/src/extensions.rs::two_requests_never_share_the_globals_of_an_extension"
+      ]
     },
     {
       "claim": "Request or isolate boundary escape",
@@ -7159,19 +7176,28 @@
       "claim": "Request or isolate boundary escape",
       "table": "shared-state",
       "path": "crates/nvs-runtime/src/logfile.rs OPEN",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-runtime/src/logfile.rs::two_paths_never_share_a_file_or_a_bound"
+      ]
     },
     {
       "claim": "Request or isolate boundary escape",
       "table": "shared-state",
       "path": "crates/nvs-runtime/src/metrics.rs CORE",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/src/metrics.rs::core_metrics_is_a_registered_class"
+      ]
     },
     {
       "claim": "Request or isolate boundary escape",
       "table": "shared-state",
       "path": "crates/nvs-runtime/src/metrics.rs CORES",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/src/metrics.rs::core_metrics_is_a_registered_class"
+      ]
     },
     {
       "claim": "Request or isolate boundary escape",
@@ -7195,13 +7221,20 @@
       "claim": "Request or isolate boundary escape",
       "table": "shared-state",
       "path": "crates/nvs-runtime/src/spool.rs ON_OPEN",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "check:shared-state --check",
+        "test:crates/nvs-runtime/src/spool.rs::the_wake_runs_when_a_file_opens_and_not_on_each_record"
+      ]
     },
     {
       "claim": "Request or isolate boundary escape",
       "table": "shared-state",
       "path": "crates/nvs-runtime/src/spool.rs SERVER_LOG",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "check:shared-state --check"
+      ]
     },
     {
       "claim": "Request or isolate boundary escape",
@@ -7261,7 +7294,10 @@
       "claim": "Request or isolate boundary escape",
       "table": "shared-state",
       "path": "crates/nvs-stdlib/src/cldr.rs CACHE",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/src/cldr.rs::a_kept_pattern_gives_its_own_pieces"
+      ]
     },
     {
       "claim": "Request or isolate boundary escape",
@@ -7303,7 +7339,10 @@
       "claim": "Request or isolate boundary escape",
       "table": "shared-state",
       "path": "crates/nvs-stdlib/src/mail/dkim.rs KEYS",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/src/mail/dkim.rs::each_key_file_gives_its_own_key_and_a_changed_one_is_read_again"
+      ]
     },
     {
       "claim": "Request or isolate boundary escape",
@@ -7318,7 +7357,10 @@
       "claim": "Request or isolate boundary escape",
       "table": "shared-state",
       "path": "crates/nvs-stdlib/src/queue/bell.rs PROCESS",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/src/queue/bell.rs::a_dropped_registration_is_not_woken"
+      ]
     },
     {
       "claim": "Request or isolate boundary escape",
