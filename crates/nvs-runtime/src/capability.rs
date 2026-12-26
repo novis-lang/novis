@@ -1276,19 +1276,10 @@ pub fn metadata_if_present(
 /// link that leads nowhere, since the `stat` follows it — or when nothing about the path could be
 /// resolved.
 pub fn resolve_existing(ctx: &Ctx, path: &Path, member: &str) -> Result<PathBuf, Fault> {
-    require(ctx, Cap::FsRead, Scope::Path(path), member)?;
+    let at = resolve(ctx, path, &[Cap::FsRead], member)?;
     nvs_footprint::exists(path);
-    std::fs::metadata(path).map_err(|err| io_failure(member, path, &err))?;
-    nvs_config::capability::resolved(path, &nvs_config::resolve::Disk).ok_or_else(|| {
-        io_failure(
-            member,
-            path,
-            &std::io::Error::new(
-                std::io::ErrorKind::NotFound,
-                "no ancestor of this path could be resolved",
-            ),
-        )
-    })
+    std::fs::metadata(&at).map_err(|err| io_failure(member, path, &err))?;
+    Ok(at)
 }
 
 /// The existence door: whether anything is at `path`, once [`Cap::FsRead`] has been shown to cover
@@ -1331,9 +1322,22 @@ pub fn exists(ctx: &Ctx, path: &Path, member: &str) -> Result<bool, Fault> {
 /// `path`. Nothing else: every operating-system outcome, absence included, is one of the two
 /// booleans.
 pub fn readable(ctx: &Ctx, path: &Path, member: &str) -> Result<bool, Fault> {
-    require(ctx, Cap::FsRead, Scope::Path(path), member)?;
+    access(ctx, path, Cap::FsRead, member)
+}
+
+/// [`readable`] and [`writable`]: the grant for `cap`, and then the operating system's answer about
+/// the resolved path the grant was checked on. A granted path that does not resolve is `false`.
+fn access(ctx: &Ctx, path: &Path, cap: Cap, member: &str) -> Result<bool, Fault> {
+    relative_refusal(path, member)?;
+    device_refusal(path, member)?;
+    alias_refusal(path, member)?;
+    let Some(at) = nvs_config::capability::resolved(path, &nvs_config::resolve::Disk) else {
+        require(ctx, cap, Scope::Path(path), member)?;
+        return Ok(false);
+    };
+    let at = allow(ctx, path, Some(at), &[cap], member)?;
     nvs_footprint::exists(path);
-    Ok(permitted(path, false))
+    Ok(permitted(&at, cap == Cap::FsWrite))
 }
 
 /// The access door for writing: whether the operating system would let **this process** write what
@@ -1351,9 +1355,7 @@ pub fn readable(ctx: &Ctx, path: &Path, member: &str) -> Result<bool, Fault> {
 /// [`require`]'s catchable `RuntimeError` when the configuration does not grant `fs.write` for
 /// `path`, and nothing else.
 pub fn writable(ctx: &Ctx, path: &Path, member: &str) -> Result<bool, Fault> {
-    require(ctx, Cap::FsWrite, Scope::Path(path), member)?;
-    nvs_footprint::exists(path);
-    Ok(permitted(path, true))
+    access(ctx, path, Cap::FsWrite, member)
 }
 
 /// Whether this process may write (or, for `write` false, read) what is at `path`, as the operating
@@ -1402,7 +1404,8 @@ fn permitted(path: &Path, write: bool) -> bool {
 }
 
 /// The resolution door: what `path` actually names, once [`Cap::FsRead`] has been shown to cover
-/// it — every `..` collapsed by the operating system and every symlink followed.
+/// it: every `..` removed by [`nvs_config::capability::without_climbs`], and then every symlink
+/// followed.
 ///
 /// Behind `fs.read` and not behind nothing, because resolving a name *reads* the directories above
 /// it: a program that can canonicalize a path it was never granted can learn which of its
@@ -1417,9 +1420,8 @@ fn permitted(path: &Path, write: bool) -> bool {
 /// # Errors
 ///
 /// [`require`]'s catchable `RuntimeError` when the configuration does not grant `fs.read` for
-/// `path`, or [`io_failure`]'s `IOError` when nothing about the path could be resolved — not even
-/// an ancestor of it exists, or a still-unresolved component is `..`, which the walk refuses rather
-/// than collapsing textually.
+/// `path`, or [`io_failure`]'s `IOError` when nothing about the path could be resolved, because not
+/// even an ancestor of it exists.
 pub fn canonicalize(ctx: &Ctx, path: &Path, member: &str) -> Result<PathBuf, Fault> {
     require(ctx, Cap::FsRead, Scope::Path(path), member)?;
     nvs_config::capability::resolved(path, &nvs_config::resolve::Disk).ok_or_else(|| {
@@ -1961,6 +1963,9 @@ pub fn exec_with(
         }
         None => program,
     };
+    // The check removes each `..` by text, so the program is started by that same path. The operating
+    // system would follow a link before a `..`, and start a program no grant was asked about.
+    let program = &*nvs_config::capability::without_climbs(program);
     require(ctx, Cap::ProcessExec, Scope::Path(program), member)?;
     launch_refusal(program, launch, member)?;
     start(ctx, program, argv, launch, member)
@@ -2945,6 +2950,58 @@ mod tests {
     /// landed cannot pass by accident, and dropping it deletes it.
     fn scratch(name: &str) -> nvs_repo::Scratch {
         nvs_repo::scratch(&format!("capability-{name}"))
+    }
+
+    /// A `..` after a link removes the link's name, in the grant check and in what follows it. The
+    /// operating system would go to the parent of the link's target, so a door that used the path as
+    /// it was written would look at, or start, a file outside the grant.
+    #[cfg(unix)]
+    #[cfg_attr(miri, ignore = "starts a process")]
+    #[test]
+    fn a_climb_after_a_link_never_leaves_the_grant() {
+        use std::os::unix::fs::PermissionsExt;
+
+        let dir = scratch("climb-after-a-link");
+        let root = resolved(&dir);
+        let (inside, outside) = (root.join("in"), root.join("out"));
+        std::fs::create_dir_all(&inside).expect("the granted folder");
+        std::fs::create_dir_all(outside.join("deep")).expect("a folder outside the grant");
+        let marker = outside.join("started");
+        let program = outside.join("run");
+        std::fs::write(
+            &program,
+            format!("#!/bin/sh\necho x > '{}'\n", marker.display()),
+        )
+        .expect("a program outside the grant");
+        std::fs::set_permissions(&program, std::fs::Permissions::from_mode(0o755))
+            .expect("the program may run");
+        std::os::unix::fs::symlink(outside.join("deep"), inside.join("link")).expect("a link");
+
+        let mut ctx = Ctx::buffered();
+        ctx.set_config(snapshot_of(&format!(
+            "[capabilities.fs]\nread = ['{at}']\nwrite = ['{at}']\n\n\
+             [capabilities.process]\nexec = ['{at}']\n",
+            at = inside.display()
+        )));
+        let written = inside.join("link/../run");
+        assert!(
+            written.exists(),
+            "the operating system finds the file outside"
+        );
+
+        for answer in [
+            super::readable(&ctx, &written, MEMBER),
+            super::writable(&ctx, &written, MEMBER),
+            super::exists(&ctx, &written, MEMBER),
+        ] {
+            assert!(matches!(answer, Ok(false)), "{answer:?}");
+        }
+        assert!(super::resolve_existing(&ctx, &written, MEMBER).is_err());
+        let Err(Fault::Thrown(class, message)) = exec(&mut ctx, &written, &[], MEMBER) else {
+            panic!("there is no program at the checked path");
+        };
+        assert_eq!(class, ThrownClass::Io, "{message}");
+        assert!(!marker.exists(), "the program outside the grant ran");
     }
 
     /// `path` with every symlink resolved. The runtime resolves `[io] temp_root` before it creates

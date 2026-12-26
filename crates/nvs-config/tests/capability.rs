@@ -351,6 +351,29 @@ fn a_folder_that_fails_to_canonicalize_does_not_hide_a_symlink_below_it() {
     assert!(!granted.allows(Cap::FsWrite, Scope::Path(through.as_path()), &disk));
 }
 
+/// Each `..` removes the name before it by text, stops at the root, and stays where a relative path
+/// starts with it.
+// covers: tools:config/capabilities
+#[test]
+fn a_climb_is_removed_by_text() {
+    for (written, left) in [
+        ("/srv/app/../secret/../app/a.txt", "/srv/app/a.txt"),
+        ("/srv/app/./../x", "/srv/x"),
+        ("/srv/../../../x", "/x"),
+        ("/..", "/"),
+        ("../../x", "../../x"),
+        ("a/../../x", "../x"),
+        ("a/..", "."),
+        ("/srv/app/a..b", "/srv/app/a..b"),
+    ] {
+        assert_eq!(
+            nvs_config::capability::without_climbs(Path::new(written)),
+            Path::new(left),
+            "{written}"
+        );
+    }
+}
+
 /// Parses an IP address written as text, for the exception test below.
 fn ip(text: &str) -> std::net::IpAddr {
     text.parse()

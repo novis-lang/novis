@@ -5123,11 +5123,12 @@ nvs_runtime::nvs_helper! {
     /// removes a qualifier rather than refusing one.
     ///
     /// **It resolves and *then* proves.** That order is the whole member.
-    /// `Core\Path::normalize` collapses `..` lexically, which is the answer a
-    /// symlink makes wrong — `base/link/../..` is outside the base exactly when
-    /// `link` points somewhere else, and no amount of string algebra can see
-    /// that. So containment is decided against what the operating system says
-    /// the name resolves to and never against the string that came in.
+    /// `Core\Path::normalize` reads the text alone, and `base/link/a.txt` is
+    /// outside the base exactly when `link` points somewhere else, which no text
+    /// shows. So containment is decided against what the operating system says
+    /// the name resolves to and never against the string that came in. Each `..`
+    /// is removed by text before that, so the answer does not tell whether a
+    /// folder outside the base exists ([`nvs_config::capability::without_climbs`]).
     ///
     /// `nvs_runtime::capability::canonicalize` is the door, asked once per
     /// path. This body adds one `metadata_if_present` read of the resolved
@@ -6795,6 +6796,50 @@ mod tests {
 
         let refused = within(&mut writing(), &root, "sub/a.txt").expect_err("`fs.write` only");
         assert!(refused.contains("fs.read"), "{refused}");
+
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    /// A name that leaves the base, goes through a folder outside it and comes back gives the
+    /// same answer whether that folder exists, is a file, or is not there. Otherwise a visitor
+    /// who chooses the name learns which folders the host has.
+    // covers: Core\IO::within
+    #[cfg_attr(
+        miri,
+        ignore = "reaches a file through `openat`, which Miri does not emulate"
+    )]
+    #[test]
+    fn core_io_within_does_not_tell_which_folders_exist_outside_the_base() {
+        let (_dir, root) = scratch("within-outside");
+        let _ = std::fs::remove_dir_all(&root);
+        let base = root.join("base");
+        std::fs::create_dir_all(&base).expect("a base");
+        std::fs::create_dir_all(root.join("there")).expect("a folder outside the base");
+        std::fs::write(root.join("file"), b"x").expect("a file outside the base");
+        std::fs::write(base.join("a.txt"), b"x").expect("a file inside the base");
+
+        let mut ctx = reading("1MiB");
+        let mut answer = |outside: &str| {
+            let name = format!("../{outside}/../base/a.txt");
+            call_with(
+                nvs_core_io_within::HELPER,
+                &mut ctx,
+                &[spelled(&base), &name],
+            )
+            .map(|value| {
+                #[expect(unsafe_code, reason = "the member handed back a reference of its own")]
+                let value = unsafe { OwnedValue::from_raw(value) };
+                value
+                    .get()
+                    .as_text()
+                    .expect("a path is a string")
+                    .to_owned()
+            })
+        };
+        let there = answer("there");
+        assert!(there.is_ok(), "{there:?}");
+        assert_eq!(answer("missing"), there, "a folder that is not there");
+        assert_eq!(answer("file"), there, "a file in the folder's place");
 
         let _ = std::fs::remove_dir_all(&root);
     }

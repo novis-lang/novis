@@ -494,7 +494,13 @@ pub fn resolve(ctx: &Ctx, path: &str, member: &str) -> Result<Prepared, ResolveE
     let Some(resolver) = CURRENT.with(Cell::get) else {
         return Err(ResolveError::NoResolver);
     };
-    resolver.resolve(path).map_err(ResolveError::Refused)
+    // The check removes each `..` by text, so the resolver gets that same path. Opened as written, a
+    // `..` after a link would name a script no grant was asked about.
+    nvs_config::capability::without_climbs(std::path::Path::new(path))
+        .to_str()
+        .ok_or_else(|| format!("`{path}` is not a script"))
+        .and_then(|at| resolver.resolve(at))
+        .map_err(ResolveError::Refused)
 }
 
 /// The program a `Class::method` entry runs, built from what the spawn site
@@ -710,6 +716,22 @@ mod tests {
         assert!(
             message.contains("needs an absolute path") && message.contains("jobs/report.nvs"),
             "the doors' own message, naming the path: {message}"
+        );
+        drop(installed);
+    }
+
+    #[test]
+    fn a_climb_is_removed_before_the_resolver_opens_the_script() {
+        // The grant was asked about the path with no `..`, so the resolver opens that one.
+        let installed = install(&REFUSING);
+        let Err(ResolveError::Refused(message)) =
+            resolve(&granting(), "/srv/link/../child.nvs", "spawn script")
+        else {
+            panic!("this resolver compiles nothing");
+        };
+        assert!(
+            message.contains("child.nvs") && !message.contains("link"),
+            "{message}"
         );
         drop(installed);
     }

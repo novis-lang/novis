@@ -7963,7 +7963,11 @@
       "claim": "Extension sandbox or capability escape",
       "table": "capabilities",
       "path": "Core\\IO::within: fs.read",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/src/io.rs::core_io_within_resolves_inside_the_base_and_refuses_an_escape_or_a_missing_base",
+        "test:crates/nvs-stdlib/src/io.rs::core_io_within_does_not_tell_which_folders_exist_outside_the_base"
+      ]
     },
     {
       "claim": "Extension sandbox or capability escape",

@@ -1778,13 +1778,14 @@ pub fn own_file_word(resolved: &Path) -> i64 {
 ///
 /// A write creates the file it names, so its path cannot be canonicalized before the check — and
 /// creating it to find out whether creating it is allowed is the wrong order. Pinning the deepest
-/// ancestor that does exist resolves every symlink and every `..` above that point, which is where an
-/// escape would have to come from.
+/// ancestor that does exist resolves every symlink above that point, which is where an escape would
+/// have to come from.
 ///
-/// `None` when even the deepest ancestor cannot be resolved, and when a component that is still
-/// unresolved is `..` — [`Path::file_name`] is `None` for one, so the loop exits on it. That is the
-/// single component that could still escape after the ancestor is pinned, and there is no legitimate
-/// spelling of a new file's path that needs one.
+/// **Each `..` is removed by text first** ([`without_climbs`]), so nothing asks the file system about
+/// a folder that a later `..` leaves again.
+///
+/// `None` when even the deepest ancestor cannot be resolved. A relative path may still start with
+/// `..`, and one of those that does not resolve is `None` too.
 ///
 /// A **bare** relative name — `copy.txt` — has [`Path::parent`] `""`, which is not a path any
 /// canonicalizer can answer for; [`here`] spells it `.` so that the ancestor walk reaches the
@@ -1819,6 +1820,7 @@ pub fn resolved(path: &Path, files: &dyn Files) -> Option<PathBuf> {
     if network_path(&path.to_string_lossy()) {
         return None;
     }
+    let path = &*without_climbs(path);
     if let Ok(found) = files.canonical(path) {
         return Some(found);
     }
@@ -1849,6 +1851,50 @@ pub fn resolved(path: &Path, files: &dyn Files) -> Option<PathBuf> {
         );
         Some(resolved)
     })
+}
+
+/// `path` with each `..` removed together with the name before it, by text alone and with no question
+/// to the file system. A path with no `..` is given back as it is.
+///
+/// Linux and macOS follow a `..` through the folder that is really there. A path that leaves a grant
+/// and comes back, such as `/srv/app/../secret/../app/a.txt`, would then resolve only where
+/// `/srv/secret` exists, and the answer would tell a program or a visitor whether it does. By text the
+/// answer is the same either way. Windows reads a path like this itself, so a path means the same on
+/// every platform.
+///
+/// **A `..` after a link removes the link's name** and does not go to the parent of its target. So
+/// whoever checks a path with [`resolved`] must then use the resolved path or this one, never the
+/// path as it was written: the operating system would follow the link, and open another file than
+/// the one that was checked.
+///
+/// A `..` at the root stays at the root, and a relative path keeps each `..` it starts with.
+///
+/// **Cost:** one scan of the components, and one copy of a path that has a `..`.
+#[must_use]
+pub fn without_climbs(path: &Path) -> std::borrow::Cow<'_, Path> {
+    use std::path::Component;
+
+    if !path.components().any(|part| part == Component::ParentDir) {
+        return path.into();
+    }
+    let mut out = PathBuf::new();
+    for part in path.components() {
+        match part {
+            Component::CurDir => {}
+            Component::ParentDir => match out.components().next_back() {
+                Some(Component::Normal(_)) => {
+                    out.pop();
+                }
+                Some(Component::RootDir) => {}
+                _ => out.push(".."),
+            },
+            other => out.push(other),
+        }
+    }
+    if out.as_os_str().is_empty() {
+        out.push(".");
+    }
+    out.into()
 }
 
 /// Whether `below`, a path relative to an app folder, is one a request never reads there by

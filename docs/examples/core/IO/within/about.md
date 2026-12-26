@@ -1,9 +1,10 @@
 Checks that a file name stays inside one folder, and returns its full path.
 
 `Core\IO::within($base, $path)` joins `$path` to the folder `$base` and resolves the result. It
-follows every `..` and every symbolic link. If the final path is inside `$base`, the method
-returns it. If it is outside, the method throws a `RuntimeError`. The file itself does not need
-to exist yet, so you can check a name before you create the file.
+removes every `..` together with the name before it, and then follows every symbolic link. If the
+final path is inside `$base`, the method returns it. If it is outside, the method throws a
+`RuntimeError`. The file itself does not need to exist yet, so you can check a name before you
+create the file.
 
 Use it for a file name that comes from a form or a URL. A name like
 `../../config.toml` then cannot reach a file outside the folder. The returned path is safe to
