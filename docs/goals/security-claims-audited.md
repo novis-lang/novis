@@ -18,7 +18,7 @@ stages:
     context: [docs/rules/security/isolate-shares-nothing.md, docs/rules/config/a-request-keeps-the-unit-it-resolved.md]
   - id: 4
     title: "no code passes its capabilities, its sandbox or a closed door"
-    status: open
+    status: done
     context: [docs/rules/security/capability-declaration-is-one-table.md, docs/rules/security/closed-doors.md, docs/rules/packaging/an-extension-is-a-sandboxed-wasm-component.md]
   - id: 5
     title: "every unsafe block of the runtime states what it needs, and each caller gives it"
@@ -236,20 +236,20 @@ The session keeps the judgment, the tests and the register.
 
 ### 4. no code passes its capabilities, its sandbox or a closed door
 
-- [ ] Each row of `CAPABILITIES` (`crates/nvs-stdlib/src/registry.rs:2172`), and each member with no row that reaches
+- [x] Each row of `CAPABILITIES` (`crates/nvs-stdlib/src/registry.rs:2172`), and each member with no row that reaches
   a file, the network, a process or the environment.
   - [x] An object that crosses into a child with fewer grants gives it none (`crates/nvs-cli/tests/handle_grants.rs`).
   - [x] A first `reader` listed the suspects and the guards of each part of the table.
-  - [ ] Each suspect of the first readers is run, and fixed or written as safe.
+  - [x] Each suspect of the first readers is run, and fixed or written as safe.
   - [x] Each member with no guard has a test that calls it without its grant (`crates/nvs-cli/tests/ungranted_members.rs`).
-  - [ ] Each named guard was opened, and the rows of the register have them.
-  - [ ] The classes no reader checked are read, and the gaps of the source scans are closed.
+  - [x] Each named guard was opened, and the rows of the register have them.
+  - [x] The classes no reader checked are read, and the gaps of the source scans are closed.
 - [x] Paths: links, `..`, case, short names and device names on Windows, and a file changed between its check and its
   use (`crates/nvs-runtime/src/beneath.rs:1`).
 - [x] Network: the checked address is the one that is connected, over redirects, proxies and every client
   (`rule:http-server/allow-url-pins-the-address`).
 - [x] Each import an extension gets, and its limits (`crates/nvs-ext/tests/load.rs:1`).
-- [ ] Each of the closed doors has a test that tries it (`crates/nvs-stdlib/tests/capability.rs:507`).
+- [x] Each of the closed doors has a test that tries it (`crates/nvs-stdlib/tests/capability.rs:507`).
 
 ### 5. every unsafe block of the runtime states what it needs, and each caller gives it
 
@@ -317,51 +317,41 @@ The session keeps the judgment, the tests and the register.
 
 ### State
 
-Stages 1 to 3 are done, and stage 4 is under way. The register has 361 `unexamined` rows. All rows of `capabilities`,
-`needs-none` and `extension-imports` are guarded. One row with an `at` and two closed doors are left of this stage.
-No reproduced hole is open. Two suspects are the first items of `### Next`, and neither was run.
+Stages 1 to 4 are done, and stage 5 has not started. The register has 358 `unexamined` rows, all of stages 5 to 9. No
+reproduced hole is open.
 
-- The nightly run 51927159047 ran on 7d05d59a4c, before 8f5b2cbd63, which fixes its one red test
-  (`every_malformed_wire_request_kind_grows_nothing`) and is not pushed. The failure itself was not reproduced. An earlier
-  nightly's fixes, dc97f8bab8 and db6e557a43, are not pushed either.
-- `Core\Process` starts the resolved path its check approved. `a_program_starts_by_the_path_that_was_checked` was red on the old
-  code on Windows and Linux, and is green on both now. `a_link_to_a_shell_target_is_refused` was red and is green on Linux.
+- The nightly run 51927159047 ran on 7d05d59a4c. Its one red test, `every_malformed_wire_request_kind_grows_nothing`, is fixed by
+  8f5b2cbd63, which is not pushed. An earlier nightly's fixes, dc97f8bab8 and db6e557a43, are not pushed either.
+- `Core\Process` refuses a name of `env` that starts with `LD_` or `DYLD_`, unless the grant covers every program
+  (`loader_refusal`, `crates/nvs-runtime/src/capability.rs`). `a_loader_variable_needs_a_grant_for_every_program` was red on the
+  old code on Windows, and is green on Windows and Linux.
+- An event of `Core\Sse` in a capture or in a `spawn script` child was written unchanged. It is escaped now (`onto_the_wire`,
+  `crates/nvs-stdlib/src/sse.rs`). Its Rust test and its case were red and are green. A search of `write_output` in `crates`
+  found no other body member that skips the escape.
 - `an_added_exe_suffix_never_leaves_the_grant` checked nothing here: this Windows account may make no link to a file, so the test
-  returns early. Neither the old hole nor the fix of the added `.exe` was seen to run. It needs a runner with that right.
-- Settled as safe, by reading: `require 'link/../x.nvs'`, a program that spawns what it wrote under an operator's own `fs.write`
-  grant (both are in their rules now), and `stat_at` for a socket on macOS, which fails closed.
-- `Core\Config::all` gives `<secret>` for each secret setting (`all`, `crates/nvs-config/src/request.rs:657`). Its page said otherwise and
-  is fixed.
-- The test of a script in a run's own folder inside the app folder exists: `a_script_in_the_app_folder_spawns_and_one_outside_it_does_not`
-  (`crates/nvs-runtime/src/capability.rs`).
+  returns early. It needs a runner with that right.
 
 ### Next
 
-Stage 4: two suspects to run, then the three rows that are left.
+Stage 5, the runtime's `unsafe` code. A row is one file, and the claim is `Memory unsafety` in `data/security-claims.json`. The
+decision "`unsafe` is read by function and not by block" says when a row is `guarded`.
 
-- [ ] `crates/nvs-runtime/src/capability.rs:2039`: with `process.exec` for one program, `env: ["LD_PRELOAD" => ...]` seems to load any library
-  into it. The code has no check of the name. Read, not run. Decided: a name that starts with `LD_` or `DYLD_` throws a `RuntimeError`, on every platform, unless
-  the grant covers every program (`allows_at` of the file system's root). Both `exec_with` and `exec_judged` ask it.
-  - `.agent-tmp/slice2.ts` has the whole edit: the check, its test, the card of `env`, the rule, the `changes.json` entry and the
-    three rows below. It was never applied or built. Run it with `bun`, or write it again where the file is gone.
-- [ ] `crates/nvs-stdlib/src/sse.rs:986`: off a connection, `onto_the_wire` ends in `ctx.write_output`, and every other body member uses
-  `write_body` (`crates/nvs-runtime/src/ctx/output.rs:329`), which escapes in a `Core\Out::capture` and in a `spawn script` child. So an event
-  with `<script>` may reach the parent's page as markup. Read, not run. Run it with a case, then fix it with `write_body`.
-- [ ] `crates/nvs-stdlib/tests/capability.rs:487`: the row "a member with no row reaches no file, network, process or environment". Its three
-  scans were opened: that one, `every_reach_past_std_is_in_a_file_this_list_names` and `no_class_with_a_reason_for_none_calls_a_door`.
-  They guard it, and the row only has to name them.
-- [ ] `crates/nvs-ext/tests/load.rs:138`: the row "a program keeps state between two requests" needs a scan like that one, for calls that
-  change the environment, the locale, the time zone, the current folder or the mode mask. A search of `crates` found them only in
-  `crates/nvs-cli/src/dap/mod.rs` and `crates/nvs-cli/src/serve.rs`, before a program runs. `slice2.ts` has the scan.
-- [ ] `data/security-claims.json:1`: the row "a string is run as code" is guarded by `tests/conformance/reject/eval-is-refused.nvst`,
-  `a-call-on-a-string-variable-does-not-compile.nvst` and the spawn test above. The row only has to name them.
+- [ ] `crates/nvs-runtime/src/object.rs:1` (517 lines with `unsafe`) and `crates/nvs-runtime/src/revoke.rs:1` (81). Two `reader`
+  subagents per part, as **The split in stages 2 to 9** says: one lists each function whose `SAFETY` reason does not name what the
+  caller gives and each caller that does not give it. The other gets only the paths and looks for what makes each safe.
+- [ ] Then `crates/nvs-runtime/src/string.rs:1` (224), `crates/nvs-runtime/src/array.rs:1` (215) and `crates/nvs-runtime/src/value.rs:1`.
+
+These may be red in the full gate:
+
+- The proofs and website stamps of `Core\Sse::send`, `Core\Sse::setRetryDelay` and `Core\Process::run`, whose `about.md` or tests
+  changed. The page of `Core\Process::spawn` has 193 of 200 words and does not name the loader's variables. Its card does.
+- `bun nv site --check changes` names eight members of `Core\Test`, and `Core\FileTransfer::open`, whose tests moved, and seven
+  stale `unseen` records. Every entry's text passes now.
+- A test or an example that passes such a variable to `Core\Process`. A search of the `.nvs` and `.nvst` files found none.
 
 - The tests of `crates/nvs-stdlib/src/process.rs`, the cases `tests/conformance/core/process-*` and the examples and attacks of
   `Core\Process` did not run after the change of the start. The proofs and website stamps of `Core\Process::run`, `spawn` and
   `Core\Config::all`, whose `about.md` changed, were not written again.
-
-These may be red in the full gate:
-
 - The other tests of `crates/nvs-cli/tests/cold_memory.rs`, `capture_window.rs` and `zero_growth.rs`, whose readers of the live heap changed. They
   compile and did not run. `bun nv serve-mem` was type checked and did not run. Also a test that compares a whole `heap 1` reply.
 - `a_path_in_another_case_reaches_only_the_granted_folder` and `a_windows_alias_is_refused_by_every_path_door_however_wide_the_grant_is`
@@ -576,17 +566,14 @@ These may be red in the full gate:
   `Core\Db::open({driver: Core\Db::Driver::Sqlite, path: ":memory:"})`. The enum is `Core\Db\Driver`. The checker reports
   nothing. The release binary does it too. Reproduced, not fixed. No such program runs.
 - Suspects of the last readers, each read in the code and not run:
-  - `onto_the_wire` (`crates/nvs-stdlib/src/sse.rs:986`) uses `write_output` and not `write_body`, so it may skip the
-    escape of an isolate's output (`crates/nvs-runtime/src/ctx/output.rs:329`). Reported by a reader, not checked.
-  - `Core\Cli::showLive` and `showProgress` draw on the operator's terminal from a served request or a test
+  - `Core\Cli::showLive` and `showProgress` draw on the operator's terminal from a served request or a test. It is no hole: each row is a
+    `Core\Cli\Text`, which has no control character. The rule says that a region renders nothing there.
     (`crates/nvs-runtime/src/terminal.rs:844`).
   - `Core\Xml\Reader` over `bytes` is not in `HOST_HANDLE_CLASSES` (`crates/nvs-stdlib/src/instance.rs:164`). It seems to fail closed.
 - `require 'link/../x.nvs'` goes to the parent of the link's target on Linux (`crates/nvs-hir/src/requires.rs`), and a file door
   removes the link's name. It is no hole, and the two still differ.
 - On macOS a socket cannot be opened as a file, so `stat_at` (`crates/nvs-runtime/src/beneath.rs`) may fail for one, and
   `Core\IO::exists` with it. It fails closed. A guess from the code, not run.
-- `Core\Process::run` takes any `env`, so a program with `process.exec` for one path and a writable folder may load its own code
-  with `LD_PRELOAD`. It is a question of what the grant promises. Reported by a reader, not run.
 - **For the full gate:** not run from the sessions before:
   - `the_schema_is_read_once_per_pool` (`crates/nvs-stdlib/tests/ldap.rs`), which needs Samba, and the queue's collation test on
     MariaDB.
