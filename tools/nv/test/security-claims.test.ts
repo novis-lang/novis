@@ -48,9 +48,10 @@ describe("nv security-claims tables", () => {
   test("a shared value is a path from the change on that lets it have more than a number", () => {
     const row = (name: string, life: "process" | "core" | "request") => ({ file: "a.rs", name, has: "x", life });
     const site = (name: string, type: string) => ({ file: "a.rs", name, line: 1, kind: "static" as const, type });
+    const sources = new Map([["a.rs", ""]]);
     const rows = [row("COUNT", "process"), row("LIST", "core"), row("MINE", "request")];
-    expect(sharedPaths(rows, [site("COUNT", "AtomicU64"), site("LIST", "Mutex<Vec<String>>"), site("MINE", "RefCell<String>")])).toEqual(["a.rs LIST"]);
-    expect(sharedPaths(rows, [site("COUNT", "Mutex<String>")])).toEqual(["a.rs COUNT", "a.rs LIST"]);
+    expect(sharedPaths(rows, [site("COUNT", "AtomicU64"), site("LIST", "Mutex<Vec<String>>"), site("MINE", "RefCell<String>")], sources)).toEqual(["a.rs LIST"]);
+    expect(sharedPaths(rows, [site("COUNT", "Mutex<String>")], sources)).toEqual(["a.rs COUNT", "a.rs LIST"]);
   });
 
   test("a file is on the table of unsafe code for its shipped code alone", () => {

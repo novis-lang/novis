@@ -10,7 +10,7 @@
 // change, in the sources of a crate in `CRATES`. `rule:concurrency/cross-request-state-is-explicit` is
 // the rule the register serves.
 //
-// Four properties are worth knowing before changing anything here:
+// Five properties are worth knowing before changing anything here:
 //
 // * **It fails closed on a type.** A `static` can change when its type names a type of `CHANGEABLE` or
 //   `WRAPPERS`. Every other type name must be in `PLAIN`, so a new type that wraps a cell cannot pass
@@ -20,6 +20,9 @@
 // * **A name is qualified only where it has to be.** Two sites of one file with one name, such as two
 //   functions that each have a `static NEXT`, are `<function>::NEXT` in the register, and
 //   `<module>::NEXT` where an inline module has it and no function.
+// * **A set-once value names who fills it.** Where an initializer uses something its function was given,
+//   the row's `set_by` has each caller of that function, so a new one is read before it passes. A caller
+//   that imports the function by its bare name is not found.
 // * **It reads text, not a syntax tree.** `syn` leaves the inside of a macro call as tokens, and every
 //   `thread_local!` is one. Comments and literals are blanked first, so neither can be a site.
 
@@ -74,14 +77,120 @@ export const PLAIN: ReadonlySet<string> = new Set([
 ]);
 
 /** The words a type may have and still contain nothing but numbers, flags and empty locks. `AtomicPtr` is
- * not one, because what it points at can be anything. */
-const NUMBER = /^(?:Atomic(?:Bool|[IU](?:8|16|32|64|size))|Mutex|Once|OnceLock|Cell|Condvar|bool|[iu](?:8|16|32|64|128|size)|[A-Z][A-Z0-9_]*)$/;
+ * not one, because what it points at can be anything. A `RandomState` is two random numbers. */
+const NUMBER = /^(?:Atomic(?:Bool|[IU](?:8|16|32|64|size))|Mutex|Once|OnceLock|OnceCell|Cell|Condvar|Option|RandomState|Instant|bool|[iu](?:8|16|32|64|128|size)|[A-Z][A-Z0-9_]*)$/;
 
 /** Whether a value of `type` is only numbers, flags and empty locks, so it can contain no text and no value
- * of a request. A list that grows, a reference and a name nobody listed are each a no. */
+ * of a request. A list that grows, a reference, an array of bytes and a name nobody listed are each a no. */
 export function onlyNumbers(type: string): boolean {
   const words = type.match(/\b[A-Za-z_]\w*\b(?!\s*::)/g) ?? [];
-  return words.length > 0 && !/[&*]/.test(type) && words.every((w) => NUMBER.test(w));
+  return words.length > 0 && !/[&*]|\[\s*u8\b/.test(type) && words.every((w) => NUMBER.test(w));
+}
+
+/** Structs and enums of this tree, and one of `std`, that have only numbers and flags, or nothing at all. */
+const COUNTS: ReadonlySet<string> = new Set(["Ends", "ExitCode", "Leave", "Round", "Step", "Work"]);
+
+/** `type` with each bare function pointer and each type of `COUNTS` as a flag. A `fn` captures nothing, so it
+ * names code of the binary and can contain nothing a request gave. `code` is the site's file, which has the
+ * `type` aliases. A closure (`Fn`, `FnOnce`) can capture, so it stays. */
+export function reduced(type: string, code: string): string {
+  const pointer = /\bfn\s*\([^()]*\)(?:\s*->\s*[\w:]+)?/g;
+  const alias = (name: string) => new RegExp(`\\btype\\s+${name}\\s*=\\s*fn\\s*\\(`).test(code);
+  return type.replace(pointer, "bool").replace(/\b[A-Z]\w*\b/g, (name) => (COUNTS.has(name) || alias(name) ? "bool" : name));
+}
+
+/** The type names that never change behind a shared reference. A value that is set once and has only these
+ * is what its initializer made, for as long as the process runs. */
+export const FROZEN: ReadonlySet<string> = new Set([
+  ...["Arc", "BTreeMap", "BTreeSet", "Box", "HashMap", "HashSet", "Option", "PathBuf", "Result", "String", "Vec"],
+  ...["bool", "static", "str", "u8", "u16", "u32", "u64", "usize"],
+  // Handles of the operating system: the null device, an unbound socket and the job of the child processes.
+  ...["File", "OwnedHandle", "UnixDatagram"],
+  // `rustls`'s certificates, which only a `&mut` adds to.
+  "RootCertStore",
+  // Structs of this tree with no cell, lock or atomic in them.
+  ...["ClassTable", "CpuId", "Descriptors", "Digest", "Embedded", "Epoch", "Folder", "Manifest", "Options", "Profile", "SpoolUnusable"],
+  // The one resolver of client certificates, which has no field.
+  "Recording",
+]);
+
+/** Words of a closure that are no variable of its function. */
+const KEYWORD = /^(?:as|crate|else|false|for|if|in|let|match|move|mut|ref|return|true|while)$/;
+
+/** A function that puts something its caller gave into a value. */
+export interface Setter {
+  name: string;
+  method: boolean;
+}
+
+/** The functions that put something a caller gave into `site`, which is set once. There is none where each
+ * initializer reads nothing its function was given, so no request's data can be in the value. The answer is
+ * nothing where the value can change after it is set, or where a use of it is not understood. */
+export function settersOf(site: Site, code: string, spans: readonly [number, number][]): Setter[] | undefined {
+  const inner = /^(?:[\w:]*::)?(OnceLock|OnceCell|LazyLock|LazyCell)\s*<(.*)>$/.exec(site.type);
+  if (!inner) return undefined;
+  const words = inner[2]!.match(/\b[A-Za-z_]\w*\b(?!\s*::)/g) ?? [];
+  if (inner[2]!.includes("*") || !words.every((w) => FROZEN.has(w))) return undefined;
+  // The initializer of a lazy value has no parameter and nothing to capture.
+  if (inner[1]!.startsWith("Lazy")) return [];
+  const name = site.name.split("::").pop()!;
+  // Another file can fill a value it can name. An indented `pub(super)` is of an inline module, so it is this file's.
+  if (new RegExp(`^pub\\b.*\\bstatic\\s+${name}\\b|\\bpub(?!\\s*\\(super\\)).*\\bstatic\\s+${name}\\b`, "m").test(code)) return undefined;
+  const setters = new Map<string, Setter>();
+  for (const m of code.matchAll(new RegExp(`(?<!\\bstatic\\s+)\\b${name}\\b`, "g"))) {
+    if (spans.some(([a, b]) => a <= m.index && m.index < b)) continue;
+    const use = /^\s*\.\s*(get|set|get_or_init)\s*\(/.exec(code.slice(m.index + name.length));
+    if (!use) return undefined;
+    if (use[1] === "get") continue;
+    const inside = [...code.slice(0, m.index).matchAll(/\bfn\s+(\w+)/g)].findLast((f) => {
+      const body = outside(code, f.index + f[0].length, ";{");
+      return code[body] === "{" && body < m.index && closing(code, body) > m.index;
+    });
+    if (!inside) return undefined;
+    const open = code.indexOf("(", inside.index);
+    const parameters = code.slice(open + 1, closing(code, open) - 1).trim();
+    if (!parameters) continue;
+    const from = m.index + name.length + use[0].length;
+    const given = code.slice(from, closing(code, from - 1) - 1);
+    // A closure that names nothing its function knows captures nothing.
+    const known = new Set(code.slice(open, m.index).match(/\b[a-z_]\w*\b/g) ?? []);
+    const own = new Set([...given.matchAll(/\|([^|]*)\||\blet\s+(?:mut\s+)?(\w+)/g)].flatMap((w) => (w[1] ?? w[2] ?? "").match(/\w+/g) ?? []));
+    const read = [...given.matchAll(/(?<![.\w]|::)[a-z_]\w*\b(?!\s*(?:::|\(|!))/g)].map((w) => w[0]);
+    if (use[1] === "get_or_init" && !read.some((n) => known.has(n) && !own.has(n) && !KEYWORD.test(n))) continue;
+    setters.set(inside[1]!, { name: inside[1]!, method: /^&?\s*(?:mut\s+)?self\b/.test(parameters) });
+  }
+  return [...setters.values()];
+}
+
+/** Each `<file>::<function>` of `files` that names one of `setters`, in order. A name is the setter's own
+ * in its file, `<module>::<setter>` in another one, and `.<setter>(` for a method. */
+export function callersOf(site: Site, setters: readonly Setter[], files: ReturnType<typeof shipped>): string[] {
+  const module = site.file.replace(/(?:\/(?:mod|lib))?\.rs$/, "").split("/").pop()!;
+  const out = new Set<string>();
+  for (const { name, method } of setters) {
+    for (const [file, { code, spans }] of files) {
+      const there = file === site.file ? `(?<!\\bfn\\s+|\\.\\s*)\\b${name}\\b` : `\\b${module}::${name}\\b`;
+      for (const m of code.matchAll(new RegExp(method ? `\\.\\s*${name}\\s*\\(` : there, "g"))) {
+        if (!spans.some(([a, b]) => a <= m.index && m.index < b)) out.add(`${file}::${enclosing(code, m.index) ?? "-"}`);
+      }
+    }
+  }
+  return [...out].sort();
+}
+
+/** What `found` says of who fills each value, by the row's key. `nobody` has the values that no caller can
+ * give anything to: numbers, bare functions, and set-once values made of nothing their function was given.
+ * `callers` has every function that fills one of the other set-once values. */
+export function fillers(found: readonly Site[], files: ReturnType<typeof shipped>): { nobody: Set<string>; callers: Map<string, string[]> } {
+  const nobody = new Set<string>();
+  const callers = new Map<string, string[]>();
+  for (const s of found) {
+    const { code, spans } = files.get(s.file)!;
+    const setters = onlyNumbers(reduced(s.type, code)) ? [] : settersOf(s, code, spans);
+    if (setters?.length === 0) nobody.add(key(s));
+    else if (setters) callers.set(key(s), callersOf(s, setters, files));
+  }
+  return { nobody, callers };
 }
 
 /** One value the register owes a row for. */
@@ -100,6 +209,8 @@ export interface Row {
   has: string;
   life: (typeof LIVES)[number];
   reset?: string;
+  /** Each function that fills a value that is set once, where what it puts there comes from its caller. */
+  set_by?: string[];
 }
 
 /** `text` with every comment, string and character literal blanked, at the same offsets and lines. */
@@ -269,8 +380,8 @@ export function sites(
 
 const key = (s: { file: string; name: string }) => `${s.file} ${s.name}`;
 
-/** What is wrong with `rows` as the register of `found`. */
-export function compare(found: readonly Site[], rows: readonly Row[]): string[] {
+/** What is wrong with `rows` as the register of `found`. `callers` is that of `fillers`. */
+export function compare(found: readonly Site[], rows: readonly Row[], callers: ReadonlyMap<string, string[]> = new Map()): string[] {
   const problems: string[] = [];
   const owed = new Map<string, Site>();
   for (const s of found) {
@@ -291,6 +402,14 @@ export function compare(found: readonly Site[], rows: readonly Row[]): string[] 
     if (!LIVES.includes(r.life)) problems.push(`${at} has the life \`${r.life}\`. It is one of ${LIVES.join(", ")}.`);
     if (!r.has?.trim()) problems.push(`${at} does not say what the value has.`);
     if (r.life === "request" && !r.reset?.trim()) problems.push(`${at} has something of a request and names no reset.`);
+  }
+  for (const r of rows) {
+    const now = callers.get(key(r)) ?? [];
+    if (JSON.stringify(now) === JSON.stringify(r.set_by ?? [])) continue;
+    problems.push(
+      `${REGISTER}: \`${r.name}\` of ${r.file} is set by ${now.join(", ") || "no caller"}, and its \`set_by\` has ${r.set_by?.join(", ") || "none"}. ` +
+        "Check that each one runs at the start and gives nothing of a request, then write the list.",
+    );
   }
   for (const [k, s] of owed) {
     if (seen.has(k)) continue;
@@ -336,7 +455,8 @@ export async function run(args: string[]): Promise<number> {
     console.log(help());
     return 0;
   }
-  const { sites: found, problems } = sites(readSources(ROOT));
+  const sources = readSources(ROOT);
+  const { sites: found, problems } = sites(sources);
   if (flags.has("--json")) {
     for (const s of found) console.log(JSON.stringify(s));
     return 0;
@@ -348,7 +468,7 @@ export async function run(args: string[]): Promise<number> {
     for (const s of found) console.log(`${s.file}:${s.line}  ${s.name}  ${lives.get(key(s)) ?? "no row"}`);
     return 0;
   }
-  problems.push(...compare(found, rows));
+  problems.push(...compare(found, rows, fillers(found, shipped(sources)).callers));
   if (problems.length > 0) {
     console.error(problems.join("\n"));
     console.error(`\nshared-state: ${problems.length} problem(s)`);

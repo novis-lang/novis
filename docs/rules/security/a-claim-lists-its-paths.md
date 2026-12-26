@@ -10,7 +10,7 @@ has to remember the register:
 | Claim | Tables |
 |---|---|
 | Qualifier bypass | `parameters`: each `Core` parameter with a mark other than contagious |
-| Request or isolate boundary escape | `shared-state`: the `core` and `process` rows of `data/shared-state.json` that can have more than a number |
+| Request or isolate boundary escape | `shared-state`: the `core` and `process` rows of `data/shared-state.json` that something of a request can reach |
 | Extension sandbox or capability escape | `capabilities`, `constructs`, `needs-none`, `extension-imports` |
 | Memory unsafety | `unsafe`: each file whose shipped code has the word |
 | Process-wide impact from one request | `limits`: each built-in default that bounds something |
@@ -24,7 +24,14 @@ cannot find a missing one, so a change that opens a new way to a claim adds its 
 no value and no key of a request. The check reads that from the type (`onlyNumbers`,
 `tools/nv/cmd/shared-state.ts`), so a counter that becomes a list owes a row in the same change. The type
 does not see a number that is itself somebody's data, such as a user's id. Its `has` in
-`data/shared-state.json` says what each one counts, and a reviewer reads that.
+`data/shared-state.json` says what each one counts, and a reviewer reads that. A bare `fn` counts as a flag,
+because it captures nothing.
+
+**A value that is set once from nothing a caller gave owes none either.** No request can put anything in it,
+and nothing changes it later. The check reads both from the source (`settersOf`). The type has only names of
+`FROZEN`, and each initializer uses nothing its function was given. Where one does, the value keeps its row,
+and `set_by` in `data/shared-state.json` names every function that calls the setter. A new caller fails
+`bun nv shared-state --check` until somebody has read it, so that check is the row's guard.
 
 **The registry's four tables are held by a Rust test**, `crates/nvs-stdlib/tests/security_claims.rs`.
 Functions and macros build many of the registry's members, so only code that links it knows them all. The

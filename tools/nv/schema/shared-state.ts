@@ -18,6 +18,8 @@ export const sharedState = defineRecord({
         life: s.enum("process", "core", "request", "test"),
         /** What resets it, and when. A `request` row always has one. */
         reset: s.optional(s.string()),
+        /** Each function that fills a set-once value with something of its caller, as `<file>::<function>`. */
+        set_by: s.optional(s.array(s.string())),
       }),
     ),
   }),

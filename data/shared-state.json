@@ -11,7 +11,10 @@
       "file": "crates/nvs-cli/src/bundle.rs",
       "name": "EMBEDDED",
       "has": "The application files bundled into this executable, set at start.",
-      "life": "process"
+      "life": "process",
+      "set_by": [
+        "crates/nvs-cli/src/bundle.rs::run"
+      ]
     },
     {
       "file": "crates/nvs-cli/src/cache.rs",
@@ -86,7 +89,10 @@
       "file": "crates/nvs-cli/src/dispatch.rs",
       "name": "NAME",
       "has": "The Windows service name, used for the event log.",
-      "life": "process"
+      "life": "process",
+      "set_by": [
+        "crates/nvs-cli/src/dispatch.rs::serving"
+      ]
     },
     {
       "file": "crates/nvs-cli/src/dispatch.rs",
@@ -106,7 +112,10 @@
       "file": "crates/nvs-cli/src/elevate.rs",
       "name": "OPTIONS",
       "has": "This process's elevation command-line options.",
-      "life": "process"
+      "life": "process",
+      "set_by": [
+        "crates/nvs-cli/src/main.rs::main"
+      ]
     },
     {
       "file": "crates/nvs-cli/src/extensions.rs",
@@ -356,13 +365,19 @@
       "file": "crates/nvs-config/src/cache.rs",
       "name": "BUILT_IN",
       "has": "Digest of the built-in components folded into every cache key.",
-      "life": "process"
+      "life": "process",
+      "set_by": [
+        "crates/nvs-ext/src/builtin.rs::fold_into_env_hash"
+      ]
     },
     {
       "file": "crates/nvs-config/src/cache.rs",
       "name": "CPU_FLAGS",
       "has": "Digest of the processor features the compiled code may use, folded into every cache key, set once at start.",
-      "life": "process"
+      "life": "process",
+      "set_by": [
+        "crates/nvs-cli/src/main.rs::main"
+      ]
     },
     {
       "file": "crates/nvs-config/src/cache.rs",
@@ -400,7 +415,10 @@
       "file": "crates/nvs-config/src/data.rs",
       "name": "CURRENT",
       "has": "The process's data folder, set once.",
-      "life": "process"
+      "life": "process",
+      "set_by": [
+        "crates/nvs-cli/src/main.rs::set_data_folder"
+      ]
     },
     {
       "file": "crates/nvs-config/src/data.rs",
@@ -431,7 +449,10 @@
       "file": "crates/nvs-config/src/log.rs",
       "name": "SERVICE_TARGET",
       "has": "Default log target for a process started by the service manager.",
-      "life": "process"
+      "life": "process",
+      "set_by": [
+        "crates/nvs-cli/src/main.rs::log_like_a_service"
+      ]
     },
     {
       "file": "crates/nvs-config/src/request.rs",

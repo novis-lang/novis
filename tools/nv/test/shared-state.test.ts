@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { blank, compare, onlyNumbers, sites, type Row, type Site } from "../cmd/shared-state.ts";
+import { blank, compare, fillers, onlyNumbers, shipped, sites, type Row, type Site } from "../cmd/shared-state.ts";
 
 const scan = (files: Record<string, string>) => sites(new Map(Object.entries(files)), new Set(["Wrapped"]), new Set(["Plain"]));
 const names = (files: Record<string, string>) => scan(files).sites.map((s) => `${s.file}:${s.line} ${s.name}`);
@@ -108,9 +108,54 @@ describe("nv shared-state onlyNumbers", () => {
   });
 
   test("a type that can have a text, a list, a pointer or an unknown value is not", () => {
-    for (const type of ["Mutex<String>", "Mutex<Vec<u8>>", "OnceLock<PathBuf>", "Cell<&'static u8>", "Cell<*const u8>", "AtomicPtr<u8>", "Cell<Option<Step>>", "Chunk", "LazyLock<u8>", ""]) {
+    for (const type of ["Mutex<String>", "Mutex<Vec<u8>>", "OnceLock<PathBuf>", "Cell<&'static u8>", "Cell<*const u8>", "AtomicPtr<u8>", "Cell<Option<Step>>", "Cell<[u8; 32]>", "Chunk", "LazyLock<u8>", ""]) {
       expect([type, onlyNumbers(type)]).toEqual([type, false]);
     }
+  });
+});
+
+describe("nv shared-state fillers", () => {
+  const fills = (files: Record<string, string>) => {
+    const sources = new Map(Object.entries(files));
+    const { nobody, callers } = fillers(sites(sources).sites, shipped(sources));
+    return { nobody: [...nobody], callers: Object.fromEntries(callers) };
+  };
+  const lock = "static KEPT: OnceLock<String> = OnceLock::new();\n";
+
+  test("a set-once value made of nothing its function was given is filled by nobody", () => {
+    for (const use of [
+      "fn kept() -> &'static str { KEPT.get_or_init(|| read()) }",
+      "fn kept() { let text = read(); KEPT.get_or_init(|| text); }",
+      "fn kept(at: usize) { KEPT.get_or_init(|| { let text = read(); text.trim() }).get(at) }",
+      "fn kept(at: usize) { KEPT.get_or_init(read) }",
+    ]) {
+      expect([use, fills({ "a.rs": lock + use })]).toEqual([use, { nobody: ["a.rs KEPT"], callers: {} }]);
+    }
+    expect(fills({ "a.rs": "static KEPT: LazyLock<String> = LazyLock::new(read);" }).nobody).toEqual(["a.rs KEPT"]);
+  });
+
+  test("a set-once value that takes something of its caller names each caller", () => {
+    for (const use of [
+      "pub fn put(text: String) { KEPT.set(text); }",
+      "pub fn put(text: &str) { let own = text.to_owned(); KEPT.get_or_init(|| own); }",
+      "pub fn put(text: &str) { KEPT.get_or_init(|| text.to_owned()); }",
+    ]) {
+      const files = { "x/a.rs": `${lock}${use}\nfn here() { put(one) }`, "x/b.rs": "fn boot() { a::put(two) }\n#[cfg(test)]\nmod tests { fn t() { a::put(three) } }" };
+      expect([use, fills(files)]).toEqual([use, { nobody: [], callers: { "x/a.rs KEPT": ["x/a.rs::here", "x/b.rs::boot"] } }]);
+    }
+  });
+
+  test("a value that can change, that another file can fill or whose use is not understood is neither", () => {
+    const none = { nobody: [], callers: {} };
+    expect(fills({ "a.rs": "static KEPT: OnceLock<Mutex<String>> = OnceLock::new();\nfn f() { KEPT.get_or_init(make) }" })).toEqual(none);
+    expect(fills({ "a.rs": "static KEPT: OnceLock<Unheard> = OnceLock::new();\nfn f() { KEPT.get_or_init(make) }" })).toEqual(none);
+    expect(fills({ "a.rs": `pub(crate) ${lock}fn f() { KEPT.get_or_init(make) }` })).toEqual(none);
+    expect(fills({ "a.rs": `${lock}fn f() { fill(&KEPT) }` })).toEqual(none);
+  });
+
+  test("a bare function is filled by nobody, and a closure is not", () => {
+    expect(fills({ "a.rs": "type Hook = fn(usize) -> u64;\nstatic HOOK: OnceLock<Hook> = OnceLock::new();" }).nobody).toEqual(["a.rs HOOK"]);
+    expect(fills({ "a.rs": "static HOOK: Mutex<Option<Box<dyn Fn()>>> = Mutex::new(None);" }).nobody).toEqual([]);
   });
 });
 
@@ -120,6 +165,13 @@ describe("nv shared-state register", () => {
 
   test("one row for each site passes", () => {
     expect(compare([site("B"), site("A")], [row("A"), row("B", { life: "request", reset: "`Drop` of the guard" })])).toEqual([]);
+  });
+
+  test("a new caller of a set-once value's setter fails until its row names it", () => {
+    const callers = new Map([["a.rs A", ["b.rs::boot", "b.rs::serve"]]]);
+    expect(compare([site("A")], [row("A", { set_by: ["b.rs::boot", "b.rs::serve"] })], callers)).toEqual([]);
+    expect(compare([site("A")], [row("A", { set_by: ["b.rs::boot"] })], callers)).toHaveLength(1);
+    expect(compare([site("A")], [row("A", { set_by: ["b.rs::boot"] })])).toHaveLength(1);
   });
 
   test("a site with no row and a row with no site are each named", () => {

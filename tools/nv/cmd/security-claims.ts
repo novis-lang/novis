@@ -30,7 +30,7 @@ import { ArgError, parseArgs } from "../lib/py.ts";
 import type { Infer } from "../lib/schema.ts";
 import { load, write } from "../lib/store.ts";
 import { securityClaims } from "../schema/security-claims.ts";
-import { onlyNumbers, readSources, REGISTER as SHARED_STATE, shipped, sites, type Row as SharedRow, type Site } from "./shared-state.ts";
+import { fillers, readSources, REGISTER as SHARED_STATE, shipped, sites, type Row as SharedRow, type Site } from "./shared-state.ts";
 
 export const summary = "hold the register of every path that could break a security claim to the sources (--check)";
 
@@ -109,14 +109,15 @@ export function unsafeFiles(sources: ReadonlyMap<string, string>): string[] {
     .map(([file]) => file);
 }
 
-/** Each `core` and `process` value of `rows` that can contain more than a number. The type in `found` says
- * it, so a counter that becomes a list is a path from then on. A value with no site is a path too. */
-export function sharedPaths(rows: readonly SharedRow[], found: readonly Site[]): string[] {
-  const numbers = new Set(found.filter((s) => onlyNumbers(s.type)).map((s) => `${s.file} ${s.name}`));
+/** Each `core` and `process` value of `rows` that something of a request can reach. `fillers` reads it from
+ * the sources of `found`, so a counter that becomes a list is a path from then on, and so is a set-once
+ * value that starts to use what its function was given. A value with no site is a path too. */
+export function sharedPaths(rows: readonly SharedRow[], found: readonly Site[], sources: ReadonlyMap<string, string>): string[] {
+  const { nobody } = fillers(found, shipped(sources));
   return rows
     .filter((r) => r.life === "core" || r.life === "process")
     .map((r) => `${r.file} ${r.name}`)
-    .filter((path) => !numbers.has(path));
+    .filter((path) => !nobody.has(path));
 }
 
 /** Every table read from the text of the tree at `root`. */
@@ -124,12 +125,13 @@ export function textTables(root: string): Record<string, Table> {
   const read = (path: string) => readFileSync(join(root, path), "utf8");
   const crates = readdirSync(join(root, "crates")).filter((c) => existsSync(join(root, "crates", c, "src")));
   const shared = (JSON.parse(read(SHARED_STATE)) as { rows: SharedRow[] }).rows;
+  const sources = readSources(root);
   const { limits, defaults } = defaultsOf(read("crates/nvs-config/src/defaults.rs"));
   const folder = (path: string, keep: (name: string) => boolean) => readdirSync(join(root, path)).filter(keep).map((n) => `${path}/${n}`);
   return {
     "shared-state": {
       claim: "Request or isolate boundary escape",
-      paths: sharedPaths(shared, sites(readSources(root)).sites),
+      paths: sharedPaths(shared, sites(sources).sites, sources),
     },
     "extension-imports": { claim: "Extension sandbox or capability escape", paths: importsOf(readSources(root, ["nvs-ext"])) },
     // `nvs-fuzz-checks` is in no shipped binary.
