@@ -359,20 +359,20 @@ finish. Code after `finish()` would then run in a `catch`, which its page rules 
 Stages 1 to 5 are done, and stage 6 has begun. The register has 310 `unexamined` rows. Clippy was green at the last commit that changed code.
 
 - The conformance corpus ran over the compared argument count: 5 cases failed, the known red ones below. No later change had that run.
-- **A Rust caller enters a unit only on a context armed for that unit** (`expect_armed`, `crates/nvs-codegen/src/lib.rs`). Three tests ran.
-- **Two holes with one cause are fixed.** A Rust caller gave a plain value to an `inout` or a variadic parameter, which reads an address or an array.
-  A `#[Core\Json\Derive]` or `#[Core\Db\Derive]` constructor is `E0461` now, and a variadic `#[Core\Command]` method is `E0789`. Both crashed when run.
 - **The use-after-free of a lent property is fixed.** A `Core` call whose callback may return an object lends no slot (`runs_a_result` and
   `gives_an_object`, `crates/nvs-ir/src/effects.rs`). `map` and `reduce` only store the result, so they still lend. The new case
   `in-place/a-compare-to-that-replaces-the-property-does-not-free-a-lent-array` is green. The older `target/release/nvs.exe` fails it at part 3.
   Its parts 1, 2 and 4 were not shown to be red. The build and clippy are green, and no other test ran after the change.
+- **The compile cache is closed to programs and extensions.** `crates/nvs-runtime/src/reserved.rs` lists the reserved folders, and the `Core\IO` doors
+  and `guest_files` ask it. Four ways in were run on the old build and worked: a write into a `file_cache_dir` outside the data folder, a move
+  of the folder above a cache, a move of `CACHE` on Windows, and a move of a link that leads to a cache. The three tests of
+  `crates/nvs-cli/tests/reserved_folders.rs` were red and are green. The guest's test ran green only, and the hole there was read, not run.
 - **The second readers of `arr.rs` and of the pages and the cache reported.** Those of `json.rs` and `reflect.rs` were stopped before they reported.
 - **The tests of the earlier sessions were not run against broken code either.** They count references in `sequence.rs`, `later.rs`, `record.rs`, `callable.rs`,
   `script.rs`, `array/constants.rs` and six files of `ctx/`. The older tests that the `guarded` rows name were read, and did not run.
 - **CI runs no conformance case under ASAN.** The `asan` job runs the tests of `nvs-runtime`, `nvs-stdlib` and `nvs-codegen`, and Miri runs the unit tests of
   the first two with its leak report off. So a leak is red under ASAN alone, and a case shows only a wrong output or a crash.
 - **Four ways of the fixed answer leak have no test:** a stopped `await`, a client's disconnect, a connection's end and the error handler script.
-- **Readers judged each `unsafe` use of the other files of `nvs-runtime`, and no memory suspect is open.** The missing reasons are written, and each row is `guarded`.
 - The children of a task group share the parent's class table: `Ctx::child` clones the handle. Not settled: whether a `class<T>` value may cross into
   an isolate of another unit.
 - The red test of the nightly run 51927159047 is `every_malformed_wire_request_kind_grows_nothing`. The run is of 7d05d59a4c. 8f5b2cbd63 fixes the
@@ -382,11 +382,6 @@ Stages 1 to 5 are done, and stage 6 has begun. The register has 310 `unexamined`
 
 Stage 6, the `unsafe` code of the other crates. A hole needs its search for the same cause, its test, its fix, and an entry with a CVSS 4.0 vector.
 
-- [ ] `crates/nvs-ext/src/wasi/files.rs:78`: a suspect of the second reader, not run. A component's folders come from its grants, and no check of the
-  data folder was found there. `data_folder_refusal` (`crates/nvs-runtime/src/capability.rs:323`) keeps a script out of `cache/` and `run/`. A component
-  with a write grant over the data folder could then write native code into the cache. Test it first. No test covers `cache/` for a script either.
-- [ ] `crates/nvs-runtime/src/capability.rs:295`: a suspect of the same reader, not run. Only `cache/` below the data folder is refused. A
-  `file_cache_dir` outside of it, below a folder that a script may write, seems open to a script. The checksum of an entry has no key.
 - [ ] `crates/nvs-stdlib/src/json.rs:1` and `crates/nvs-stdlib/src/reflect.rs:1`: a second `reader` subagent for each. What the first ones left open:
   - Whether the lowering keeps a reference to each borrowed argument of a `Core` call that runs a program's code. `set` of `ClassInfo` reads the
     name after a `set` hook. `PLAIN_MEMBERS` is at `crates/nvs-stdlib/src/registry.rs:4546`.
@@ -418,6 +413,15 @@ Stage 6, the `unsafe` code of the other crates. A hole needs its search for the 
 - Not read in the runtime: the order in which `crates/nvs-cli/src/runner.rs` drops its contexts, and the callers of `decode`, `of_operand` and `restricted`.
 - Not compared by `emit_helper`'s check: `emit_extension_call`, the call of `nvs_object_new_refused`, the variadic calls, and the floors of
   `nvs_runtime::bodiless_floor`, whose slots the virtual call fills. The first and the third pass their count.
+
+The full gate of the reserved folders may be red in these:
+
+- `crates/nvs-cli/tests/reserved_folders.rs` on Linux and macOS, where it never ran, and the other tests of `capability.rs`, `extensions.rs`, `cache.rs`,
+  `live_config.rs` and `reload_command.rs`. A test whose program uses a file inside its `file_cache_dir`, or moves a folder above one. No search was made.
+- A test that counts the resolved paths, the allocations or the time of a start with a written `file_cache_dir`.
+- The proofs and website stamps of `directive:opcache.file_cache_dir`, whose `about.md` changed, `Core\IO::move` and
+  `tools:config/extension-grants-what-a-component-may-reach`. `docs/reference/tools/20-config.md` and the chapters of the two changed rules
+  were not written again. A doc link in the new comments, because `verify --doc` did not run.
 
 The full gate of the callback's result may be red in these:
 
@@ -928,6 +932,10 @@ These may be red in the full gate:
 
 ### Backlog
 
+- A program or an extension with a write grant over the data folder may also write its `nvs.toml`, which can be the configuration of the next start.
+  `reserved.rs` does not list it. Whether a written grant may reach it, as one over the application's folder does, was not decided. Read, not run.
+- `bun nv shared-state --check` is red for three statics of earlier sessions with no row: `PASSES_STARTED` and `PASSES_ENDED`
+  (`crates/nvs-cli/src/script.rs:1178`) and `ARITIES` (`crates/nvs-stdlib/src/lib.rs:449`).
 - No test covers the heap's guard in `objmap.rs` and `objset.rs`, the order in `ctx/error.rs` (the old error is
   freed last), or `Core\Markdown::toHtmlEach` with an object that is no `Iterator`.
 - `takes` of `debug_ends.rs` does not name argument 1 of `SingleValueMismatch`, `PropertyPathMismatch` and `StringHolesMismatch`, which the runtime
