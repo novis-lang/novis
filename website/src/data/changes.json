@@ -3,6 +3,15 @@
     {
       "kind": "fixed",
       "security": true,
+      "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:A/VC:N/VI:L/VA:L/SC:N/SI:N/SA:N",
+      "features": [
+        "Core\\Queue::push"
+      ],
+      "text": "`Core\\Queue::push` now needs the capability `script.spawn` for the job's file, and throws an error without it. By default, a program has it for each script in its app folder. Before, a script that was started without `script.spawn` could still add a job, and a worker then ran that file."
+    },
+    {
+      "kind": "fixed",
+      "security": true,
       "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:A/VC:L/VI:L/VA:N/SC:N/SI:N/SA:N",
       "features": [
         "Core\\Db::open",

@@ -4939,6 +4939,15 @@ fn push(
     {
         return Err(Fault::thrown_as(ThrownClass::Runtime, message));
     }
+    // `rule:security/script-spawn-capability`: a job is a script this caller starts. The worker
+    // asks its own grants before it runs one, which are not the caller's, so an isolate started
+    // without `script.spawn` is stopped here.
+    nvs_runtime::capability::require(
+        ctx,
+        nvs_config::Cap::ScriptSpawn,
+        nvs_config::capability::Scope::Path(std::path::Path::new(&script)),
+        PUSH,
+    )?;
     let queue = args[QUEUE_ARG]
         .as_text()
         .ok_or_else(|| {
@@ -10396,6 +10405,8 @@ mod tests {
     #[cfg_attr(miri, ignore = "SQLite is C, which Miri cannot interpret")]
     #[test]
     fn a_pushed_job_stores_an_absolute_script_path() {
+        // The push rings the process's bell, which another case counts.
+        let _alone = crate::queue::bell::tests::process_bell_alone();
         const URI: &str = "file:queue-stores-an-absolute-script?mode=memory&cache=shared";
         let block = nvs_config::tree::Database {
             driver: Some(String::from("sqlite")),
@@ -10416,7 +10427,8 @@ mod tests {
         let script = script.to_str().expect("a scratch path is UTF-8");
         let mut ctx = nvs_runtime::Ctx::buffered();
         ctx.set_config(crate::tests::granting(&format!(
-            "[db.jobs]\ndriver = \"sqlite\"\npath = \"{URI}\"\n\n[queue]\nconnection = \"jobs\"\n"
+            "[capabilities]\nscript.spawn = true\n\n\
+             [db.jobs]\ndriver = \"sqlite\"\npath = \"{URI}\"\n\n[queue]\nconnection = \"jobs\"\n"
         )));
         let id = pushed(&mut ctx, script);
         assert!(id.is_ok(), "the push lands a row: {:?}", ctx.take_pending());
@@ -10554,7 +10566,8 @@ mod tests {
         }
         let mut ctx = nvs_runtime::Ctx::buffered();
         ctx.set_config(crate::tests::granting(&format!(
-            "[db.jobs]\ndriver = \"sqlite\"\npath = \"{uri}\"\n\n[queue]\nconnection = \"jobs\"\n"
+            "[capabilities]\nscript.spawn = true\n\n\
+             [db.jobs]\ndriver = \"sqlite\"\npath = \"{uri}\"\n\n[queue]\nconnection = \"jobs\"\n"
         )));
         ctx.set_test_records(nvs_runtime::test_records::TestRecords::new());
         (ctx, held)

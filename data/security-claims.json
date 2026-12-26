@@ -8270,7 +8270,10 @@
       "claim": "Extension sandbox or capability escape",
       "table": "capabilities",
       "path": "Core\\Queue::push: script.spawn",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-cli/tests/push_grants.rs::a_child_without_script_spawn_pushes_no_job"
+      ]
     },
     {
       "claim": "Extension sandbox or capability escape",
