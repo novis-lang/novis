@@ -341,22 +341,20 @@ finish. Code after `finish()` would then run in a `catch`, which its page rules 
 ### State
 
 Stages 1 to 4 are done. In stage 5 the rows of `object.rs`, `revoke.rs`, `string.rs`, `value.rs` and `array.rs` are `guarded`. The build and
-clippy were green at the last commit. No confirmed hole is open. The copy count, the first item of `### Next`, is traced by reading and not run.
+clippy were green at the last commit. No confirmed hole is open.
 
-- **The last session** fixed the `throw` of an `object` (`guard_throwable`) and the finish that meets an error in a `finally` (`finish_over`). Three new
-  cases are green, and no other test ran. `finish-in-a-finally-wins-over-the-error-in-flight` is green on an older build too, so it does not show the
-  old fault. The search for the same cause found no other place, and it did not read every caller of `take_thrown`.
-- `call_row` is settled, and `a-call-through-a-mixed-receiver-checks-the-types-a-tag-does-not-tell-apart` pins it. An `A&B` parameter has no check, and its body can do nothing unsafe with it.
-- `helpers.rs:960` to 2250 has no `unsafe` block, and its reader found no fault. The `# Safety` text of the borrowed helpers in `abi.rs` names live values now.
-- Checked by running: `invoke` by name compares its arguments, for an anonymous function and a method reference, over `int`, a class and `array<int>`.
-  An `extend` block on a `Core` class does not reach that class's own slots. The callers of the by-name write are `Core\Reflect` and compiled code alone.
+- **The last session** fixed the copy count of `[debug] store` (`nvs_copy_count`). It read the length of an array that the call had freed: the test
+  got 0 for 3 entries. It reads the result now. `a_counted_copy_never_reads_a_value_its_call_freed` is green, and no other test ran after the fix.
+  The search for the same cause was started and stopped with no result, so it is the first item of `### Next`.
+- A key that is no case of `E` in an `array<E, T>` breaks no claim of `SECURITY.md`. A `match` with no fitting arm throws. It is in `### Backlog`.
+- Two readers read `alloc.rs`, `dispatch.rs`, `throwable.rs` and `helpers.rs` with their callers. They found no caller that breaks a contract. Their
+  incomplete reasons are the second item of `### Next`. The reasons of `inproc.rs` and `script.rs` already say "never in a task that parks".
 - **An earlier session read these files once and found no fault:** `arith.rs`, `array/constants.rs`, `sweep.rs`, `ctx/current.rs`, `ctx/deprecated.rs`, and the
   `unsafe` blocks of `capability.rs`, `ctx/held.rs`, `ctx/inbound.rs`, `ctx/visibility.rs`, `extension.rs`, `inproc.rs`, `script.rs`, `later.rs`, `host.rs`,
   `stream.rs`, `blocks.rs` and `budget/registry.rs`. Their callers were not read, and no second reader looked. Their rows stay `unexamined`.
 - **The reasons of the hand-written `Send` and `Sync` fit the fields that were read:** `Table`, `Head`, `ClassDescription`, `ImmortalRow`, `ClassTable` and
   `SharedString`. A reader found the types of the other fields safe to share too.
-- Readers of the sessions before found no hole in `alloc.rs`, `dispatch.rs`, `helpers.rs` and `throwable.rs`. Not settled: whether a `class<T>` value may
-  cross into an isolate of another unit, and whether the children of a task group share the parent's class table.
+- Not settled: whether a `class<T>` value may cross into an isolate of another unit, and whether the children of a task group share the parent's class table.
 - No test covers the heap's guard in `objmap.rs` and `objset.rs`, the order in `ctx/error.rs` (the old error is
   freed last), or `Core\Markdown::toHtmlEach` with an object that is no `Iterator`.
 - The red test of the nightly run 51927159047 is `every_malformed_wire_request_kind_grows_nothing`. 8f5b2cbd63 fixes it on the local
@@ -366,24 +364,38 @@ clippy were green at the last commit. No confirmed hole is open. The copy count,
 
 Stage 5, the runtime's `unsafe` code. A hole needs its search for the same cause, its test, its fix, and an entry with a CVSS 4.0 vector.
 
-- [ ] `crates/nvs-runtime/src/ctx/trace.rs:1157`, `nvs_copy_count`: a reader traced a read of a freed array with `[debug] store` on, for
-  `$r = $this->swap($this->items)` where `swap` empties `items` and returns another array. `crates/nvs-ir/src/ownership.rs:373` has the false premise. One run
-  printed `ok`, but without `[debug] store`, so it proves nothing.
-  Read since: `refusal` (`crates/nvs-ir/src/ownership.rs:918`) makes the count for each refused move, also of a value read from a slot, and nothing
-  there proves that the caller still has a reference after the call. First run the program with `[debug] store` on. One way to fix it: read the
-  length before the call and compare only the two addresses after it. It costs one load per counted site. Not decided.
-- [ ] `crates/nvs-ir/src/lower/mod.rs:1247`.
-  A key of an `array<C, int>` with an enum `C` is not compared by a write by name. `foreach` then gave the case 7, which `C` does not have (run). It is no
-  memory error by reading. `slot_check` (`crates/nvs-ir/src/lower/mod.rs:1247`) drops the key's type. Decide whether it breaks a claim.
-- [ ] `crates/nvs-runtime/src/alloc.rs:1`: the rows of `alloc.rs`, `throwable.rs`, `helpers.rs` and `dispatch.rs` get their guards. Nothing blocks them now.
+- [ ] `crates/nvs-ir/src/ownership.rs:372`, `count_copies`: search for the same cause. The pattern is an instruction after a call that reads an argument of
+  the call, or an old slot value, whose last reference the call may have released. Places: `crates/nvs-ir/src/ownership/lent.rs`, `crates/nvs-ir/src/lower/`,
+  `crates/nvs-ir/src/debug_ends.rs`, and the probes, debug stores and `inout` write-backs of `crates/nvs-codegen/src/emit.rs`.
+- [ ] `crates/nvs-runtime/src/alloc.rs:1`: `alloc.rs`, `throwable.rs`, `helpers.rs` and `dispatch.rs` get these reasons, and then their guards in the register.
+  - `alloc.rs`: `push` (`:678`) needs a block that is nowhere in the list, and only the head is compared. `realloc` (`:937`, `:960`) needs `new_size > 0`.
+  - `dispatch.rs`: `:139` and `:1914` leave out the live receiver and its second reference. `:250` and `:801` leave out that the target releases each slot.
+    `:1594` says that the class lives as long as `ctx`, and it must outlive each instance. `:2112` leaves out that nothing writes the array during the
+    call, as do `reflect.rs:4330` and `:4437`.
+  - `dispatch.rs:1783`: `CrossedFixtures` keeps no class table, as `Fixtures` does. Check in `crates/nvs-cli/src/runner.rs:4293` that the unit lives longer.
+  - `helpers.rs` `:3599`, `:3875` and `:3978` say that the literal has one reference. Codegen's literals are immortal, so the release does nothing.
+  - `abi.rs:1619` and `:1680`: the `# Safety` text leaves out that each value has its declared type, and that the other values of a consuming helper
+    are live. `abi.rs:1360`: the safe `Fault::thrown_with_slots` gives slots whose types nobody compares. The builders of Db, Ldap and Mail were not read.
+  - `throwable.rs` `:586`, `:637` and `:1401` do not say that the class must extend `Throwable`.
 - [ ] The other files. Reasons to write: `child_watch.rs:879` (the process id still names the child), `ctx/trace.rs:1125`, `ctx/current.rs:194` (a second `&mut Ctx`
-  from a `free` hook), `inproc.rs:327` and `script.rs:327` (never in a task that parks), and `budget/registry.rs:250` (only the atomics of another thread).
-  On macOS, more than about 510 waiting exits may leave ended ids in `live`, which `child_watch.rs:875` then kills. That is read, not run.
+  from a `free` hook), and `budget/registry.rs:250` (only the atomics of another thread).
+  On macOS, `end` (`child_watch.rs:875`) takes one batch of 256 events, so ended ids may stay in `live` and are then killed. That is read, not run. The fix is
+  to take batches until one is not full. An edit was written and reverted, because no macOS build works on this machine. CI must compile it.
+  Of `ctx/trace.rs`, the two reads of `nvs_copy_count` are done, and the other blocks were not read.
   The second reader did not read every caller of these files.
+- For stage 6: codegen does not compare the number of arguments of a helper call with the helper's `ARITY` (`crates/nvs-codegen/src/emit.rs:3903`). A shorter list makes
+  the helper read past its slots. A reader compared some helpers, and not those of conversion, truth, arithmetic, decimal, comparison, echo and index.
 - For stage 6: `build_fixture` compares no count of `needs`, so a short list makes the callee read past the slots. The test runner's lists come from the checker.
 - For stage 6, in `crates/nvs-codegen/src/lib.rs`: `call_on_new_instance` (`:1181`), `call_static` (`:1243`), `call_static_as` (`:1267`) and
   `build_fixture` (`:1328`) are safe, and they compare the number of arguments at most.
 - The callers of `budget::affords` in `beneath.rs`, `ctx/`, `html.rs`, `math.rs` and `xml.rs` were only searched by grep.
+
+The full gate of the copy count may be red in these:
+
+- A test that wants the length of the old value in a `copies` record. A search found none. `crates/nvs-cli/tests/debug_api.rs` and `debug_ingest.rs` write
+  their own records. The unsafe register, the numbers page, `docs/ground-rules.md`, and the proofs and website stamps of `directive:debug.store`.
+- `bun nv site --check changes`, which has 51 failures. Entry 4 has five sentences, and entries 30, 31 and 35 have a sentence over 25 words.
+  The others are tests that moved with no entry, and stale `unseen` records. None names the new entry.
 
 The full gate of the tested `throw` and of the finish that wins may be red in these:
 
@@ -830,6 +842,9 @@ These may be red in the full gate:
 
 ### Backlog
 
+- A write by name puts any key into an `array<E, T>`, because `slot_check` (`crates/nvs-ir/src/lower/mod.rs:1247`) drops the key's type. `foreach` then gives a
+  case that `E` does not have. `rule:enums/representation` says that such a value is refused. Run by an earlier session. A fix gives
+  `SlotCheck::Array` the case values of the key.
 - `Core\Script::finish()` in the `finally` of an abandoned generator does not end the script. The code after the loop runs, and the log gets a record
   with an empty message and the class `Core\Script\Finished` (`with_pending_set_aside`, `crates/nvs-runtime/src/ctx/error.rs`). Run, on both builds.
 - `catch (object $e)` compiles in the checker and then ends with the internal error E0901, "`is object` reached codegen". `catch (mixed $e)` was in the
