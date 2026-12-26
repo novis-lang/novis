@@ -41,9 +41,10 @@ there is the error `E0496`.
 A `class<T>` value works in three places: `new $cls(...)`, `$cls::f(...)` and `$x is $cls`. A
 `string` in any of them is the error `E0496`. `$obj->$name` with a string is the error `E0235`. A
 static call through a `class<T>` value runs the subclass's method, and `static::` in it is that
-subclass. `new $cls(...)` checks the arguments against the constructor of `T`. When a subclass of `T`
-has a constructor that cannot take those arguments, the `new` is the error `E0794`. Convert to the
-subclass, as in `as class<Strict>`, or give the subclass a constructor that fits.
+subclass. `new $cls(...)` checks the arguments against the constructor of `T`, and `new static(...)`
+against the constructor of the current class. Every subclass needs a constructor with the same number of
+parameters, and each must accept the same types. Otherwise, the `new` is the error `E0794`. Convert to
+the subclass, as in `as class<Strict>`, or give the subclass a constructor that fits.
 
 Where a `class<T>` is expected, write a class as `Strict::class`, with no `as`. A class name in a
 string needs `as class<T>`. A class name written in the code that is not a subclass of `T` is the

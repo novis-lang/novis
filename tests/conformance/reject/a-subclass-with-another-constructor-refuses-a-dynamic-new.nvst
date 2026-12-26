@@ -30,7 +30,7 @@ error[E0794]: `new` over `class<Formatter>` cannot check its arguments
    |
 21 | Formatter $made = new $cls("p: ");
    |                   ^^^^^^^^^^^^^^^ `Strict::constructor` is not compatible with `Formatter::constructor`
-   = help: a class reference may hold any implementor, so every one of them has to accept the arguments written here — give `Strict` a constructor compatible with `Formatter`'s, or narrow this to `as class<Strict>` and instantiate that
+   = help: the value can be any class that extends `Formatter`, so each of them needs a constructor with the same number of parameters, each accepting the same types. Change the constructor of `Strict`, or convert the value with `as class<Strict>` and use `new` on that
 
 error: aborting due to 1 error
 To read what a code means and how to fix it, run `nvs agent show <code>`.

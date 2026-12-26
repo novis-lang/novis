@@ -1607,9 +1607,10 @@ codes! {
     /// problem and refusing it at the declaration would make an unrelated
     /// file's `new` the reason a class cannot be written.
     pub const E_DYNAMIC_NEW_DIVERGENT_CONSTRUCTOR: Code = Code::new("E0794").card(
-        "`new` through a `class<T>` value needs every class that extends `T` to accept the \
-         arguments of `T`'s constructor. One of those classes declares a constructor that does \
-         not. Change that constructor so it accepts the same arguments.",
+        "`new` on a `class<T>` value, and `new static()` in `T`, can make any class that extends \
+         `T`. Each of those classes needs a constructor with the same number of parameters as \
+         `T`'s, and each parameter must accept the same types. A further parameter is an error \
+         also when it has a default value. Change the constructor of the class the message names.",
     );
 
     /// `rule:types/class-reference`: a `class<T>` whose argument is not a class or an

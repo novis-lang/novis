@@ -3551,8 +3551,9 @@ catch a `FATAL`.
 `new $cls(...)` types its arguments against **`T`'s** constructor, exactly as `new static(...)` types
 them against the current class's; that is the only signature the site can see, and the value may be
 any implementor of `T`. So the site is refused **at the `new`**, naming the subclass, when any
-implementor of `T` declares a constructor incompatible with `T`'s (`E0794`). It is deliberately checked at the `new` rather than at the class declaration — a subclass never instantiated
-through a class reference is nobody's problem.
+implementor of `T` declares a constructor incompatible with `T`'s (`E0794`), and `new static(...)` the
+same way. [`classes/constructor-compatibility`](classes.md#classes-constructor-compatibility) says what is compatible and why the check is at the
+`new`.
 
 `$x is $cls` is the dynamic class test, and it narrows its subject to `T` on the true edge
 ([`types/narrowing`](types.md#types-narrowing)) — the value it tests holds `T` or an implementor, so the narrowing is what

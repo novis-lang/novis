@@ -1439,15 +1439,17 @@ pub(crate) fn infer_new(
     }
     let ctor_owner = resolved.as_ref().map(|(owner, _)| owner.clone());
     let sig = resolved.map(|(_, sig)| sig);
-    // `rule:classes/constructor-compatibility`, asked only of the dynamic form and against the signature
+    // `rule:classes/constructor-compatibility`, asked only of the two forms whose class is
+    // a run-time value, `new $cls()` and `new static()`, and against the signature
     // *before* [`check_args_typed`] substitutes: `T`'s constructor is what this
     // site checks against, so every implementor of `T` has to accept what it
     // accepts. Ahead of the argument check because a divergent implementor
     // makes that check's verdict meaningless either way it lands.
-    if matches!(target, NewTarget::Expr(_))
+    if matches!(target, NewTarget::Expr(_) | NewTarget::StaticTy)
         && let Some(base) = &target_qname
     {
         reject_divergent_implementor_constructor(
+            target,
             base,
             ctor_owner.as_ref(),
             sig.as_ref(),
@@ -1636,10 +1638,11 @@ fn reject_abstract_instantiation(target: &NewTarget, qname: &QName, span: Span, 
     );
 }
 
-/// `rule:classes/constructor-compatibility`, at `new $cls(...)` over a `class<T>`: the site checks its arguments
-/// against **`T`**'s constructor, and the value may hold any implementor of
-/// `T`, so an implementor whose constructor is not compatible with `T`'s makes
-/// that check a promise the program cannot keep (`E0794`).
+/// `rule:classes/constructor-compatibility`, at `new $cls(...)` over a `class<T>` and at
+/// `new static(...)` in `T`: the site checks its arguments against **`T`**'s
+/// constructor, and the value may hold any implementor of `T`, so an
+/// implementor whose constructor is not compatible with `T`'s makes that check
+/// a promise the program cannot keep (`E0794`).
 ///
 /// **Refused at the `new` and never at the declaration**, which is that rule's
 /// own argument: a subclass nothing ever instantiates through a class reference is
@@ -1654,6 +1657,7 @@ fn reject_abstract_instantiation(target: &NewTarget, qname: &QName, span: Span, 
 /// is stricter than PHP and never different from it: every program it accepts,
 /// PHP runs the same way.
 fn reject_divergent_implementor_constructor(
+    target: &NewTarget,
     base: &QName,
     base_ctor_owner: Option<&QName>,
     base_ctor: Option<&MethodSig>,
@@ -1672,20 +1676,40 @@ fn reject_divergent_implementor_constructor(
             || format!("`{base}`, which declares no constructor at all"),
             |owner| format!("`{owner}::constructor`"),
         );
-        env.diags.report(
-            Diagnostic::error(
-                code::E_DYNAMIC_NEW_DIVERGENT_CONSTRUCTOR,
+        let (message, help) = if matches!(target, NewTarget::StaticTy) {
+            let mut help = format!(
+                "`static` is the class the method was called on, and that can be `{class}`. \
+                 Give `{class}` a constructor with the same number of parameters, each \
+                 accepting the same types"
+            );
+            // `new self()` of a class with no instances is an error of its own.
+            if env.graph.get(base).is_some_and(|links| links.concrete) {
+                help.push_str(&format!(
+                    ", or write `new self()` to always make a `{base}`"
+                ));
+            }
+            (
+                format!("`new static()` in `{base}` cannot check its arguments"),
+                help,
+            )
+        } else {
+            (
                 format!("`new` over `class<{base}>` cannot check its arguments"),
+                format!(
+                    "the value can be any class that extends `{base}`, so each of them needs a \
+                     constructor with the same number of parameters, each accepting the same \
+                     types. Change the constructor of `{class}`, or convert the value with \
+                     `as class<{class}>` and use `new` on that"
+                ),
             )
-            .with_primary(
-                span,
-                format!("`{owner}::constructor` is not compatible with {declared}"),
-            )
-            .with_help(format!(
-                "a class reference may hold any implementor, so every one of them has to \
-                 accept the arguments written here — give `{class}` a constructor compatible \
-                 with `{base}`'s, or narrow this to `as class<{class}>` and instantiate that",
-            )),
+        };
+        env.diags.report(
+            Diagnostic::error(code::E_DYNAMIC_NEW_DIVERGENT_CONSTRUCTOR, message)
+                .with_primary(
+                    span,
+                    format!("`{owner}::constructor` is not compatible with {declared}"),
+                )
+                .with_help(help),
         );
         // One report per site. `crate::below::implementors` is sorted by name, so
         // which subclass is named does not depend on the order files were
@@ -1695,36 +1719,38 @@ fn reject_divergent_implementor_constructor(
     }
 }
 
-/// Whether `sub` accepts every call `base` accepts — the one question
+/// Whether a call written against `base` can run `sub` — the one question
 /// [`reject_divergent_implementor_constructor`] asks of a constructor pair.
 ///
-/// Three conditions, and each is a way a call typed against `base` reaches
-/// `sub` with arguments it cannot take: `sub` may not *demand* more than
-/// `base` does, may not *hold* fewer than `base` does unless a variadic tail
-/// absorbs the rest, and each of its parameters must admit everything `base`'s
-/// admits. The last is the usual contravariance, asked with [`is_assignable`]
-/// so a widened parameter passes and a narrowed one does not.
+/// `sub` reads its arguments in place, with no count and no conversion, so it
+/// is held to what `rule:classes/an-override-keeps-its-parents-signature` asks
+/// of the parameters of an override: the same number of them, `inout` and a
+/// variadic tail where `base` has them, and each one accepts what `base`'s
+/// accepts. A further parameter is refused even with a default, because the
+/// site fills defaults from `base`, so `sub` would read an argument nothing
+/// passed. `sub` may not demand a parameter that `base` leaves optional.
 ///
-/// A `base` with no constructor is the empty signature rather than a special
-/// case: it accepts a bare `new $cls()` and nothing else, which is exactly what
-/// zero parameters say.
+/// A `base` with no constructor is the empty signature: it accepts a bare
+/// `new $cls()` and nothing else, which is exactly what zero parameters say.
 fn constructor_accepts_everything(
     base: Option<&MethodSig>,
     sub: &MethodSig,
     env: &mut Env<'_>,
 ) -> bool {
-    let base_required = base.map_or(0, MethodSig::required);
-    let base_params: &[TypeId] = base.map_or(&[], |s| &s.params);
-    if sub.required() > base_required {
+    let Some(base) = base else {
+        return sub.params.is_empty();
+    };
+    if sub.params.len() != base.params.len()
+        || sub.variadic != base.variadic
+        || sub.required() > base.required()
+    {
         return false;
     }
-    if !sub.variadic && sub.params.len() < base_params.len() {
-        return false;
-    }
-    base_params.iter().enumerate().all(|(index, declared)| {
-        sub.param_at(index).is_some_and(|accepted| {
-            is_assignable(*declared, accepted, env.interner, env.graph, env.signatures)
-        })
+    base.params.iter().enumerate().all(|(index, &passed)| {
+        let taken = sub.params[index];
+        sub.is_inout(index) == base.is_inout(index)
+            && crate::conformance::fits(passed, taken, env)
+            && (!sub.is_inout(index) || crate::conformance::fits(taken, passed, env))
     })
 }
 

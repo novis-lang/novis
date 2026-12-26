@@ -11942,6 +11942,16 @@
     },
     {
       "claim": "Memory unsafety",
+      "at": "crates/nvs-types/src/expr/calls.rs",
+      "path": "a constructor that `new static()` or `new $cls()` selects at run time gets the arguments it reads",
+      "state": "guarded",
+      "guards": [
+        "case:tests/conformance/class/a-new-of-a-class-known-at-run-time-runs-its-own-constructor.nvst",
+        "case:tests/conformance/reject/a-constructor-reached-by-a-dynamic-new-takes-the-same-parameters.nvst"
+      ]
+    },
+    {
+      "claim": "Memory unsafety",
       "table": "unsafe",
       "path": "crates/nvs-cli/src/dap/mod.rs",
       "state": "unexamined"

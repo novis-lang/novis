@@ -1593,7 +1593,7 @@ fn default_passes(
 
 /// Whether a value of type `from` is a `to` as it is, which is
 /// [`crate::expr::assign::field_fits`].
-fn fits(from: TypeId, to: TypeId, env: &mut Env<'_>) -> bool {
+pub(crate) fn fits(from: TypeId, to: TypeId, env: &mut Env<'_>) -> bool {
     crate::expr::assign::field_fits(from, to, env.interner, env.graph, env.signatures)
 }
 

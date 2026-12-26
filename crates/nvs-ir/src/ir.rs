@@ -2010,6 +2010,8 @@ pub enum InstKind {
         /// statically known class, or `None` if nothing in that chain declares
         /// one. Used as the lookup's fallback; the lookup itself always asks
         /// the allocated class first, so a subclass's own constructor wins.
+        /// With `None` a constructor the allocated class declares still runs,
+        /// and `nvs_types` proved that it has no parameter.
         ctor: Option<std::sync::Arc<str>>,
         /// Each constructor argument, already lowered — empty when `ctor` is
         /// `None`.

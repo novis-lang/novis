@@ -1,0 +1,94 @@
+--TEST--
+A constructor that `new static()` or `new $cls()` can reach has the parameters of the class the code names, or the `new` is refused (`rule:classes/constructor-compatibility`)
+--FILE--
+<?nvs
+class Plain {
+    public static function make(): static {
+        return new static();
+    }
+}
+
+// `make` passes nothing, so `$name` would be read from an argument nobody wrote.
+class Demanding extends Plain {
+    public function constructor(public string $name) {}
+}
+
+class One {
+    public function constructor(public int $a) {}
+}
+
+// A further parameter is refused with a default too: the `new` fills defaults
+// from the constructor of `One`.
+class Further extends One {
+    public function constructor(int $a, public string $extra = "default") {
+        parent::constructor($a);
+    }
+}
+
+class Two {
+    public function constructor(int $a) {}
+}
+
+class Variadic extends Two {
+    public function constructor(int ...$a) {
+        parent::constructor(1);
+    }
+}
+
+class Three {
+    public function constructor(int $a) {}
+}
+
+// An `int` is not read as a `float`: nothing converts the argument.
+class Wider extends Three {
+    public function constructor(float $a) {
+        parent::constructor(1);
+    }
+}
+
+class Four {
+    public function constructor(int $a) {}
+
+    public static function make(): static {
+        return new static(1);
+    }
+}
+
+// Refused by nobody: the parameter accepts more, and `int` needs no conversion.
+class Accepts extends Four {
+    public function constructor(?int $a) {
+        parent::constructor(1);
+    }
+}
+
+class Factory {
+    public static function one(class<One> $which): One {
+        return new $which(1);
+    }
+
+    public static function two(class<Two> $which): Two {
+        return new $which(1);
+    }
+
+    public static function three(class<Three> $which): Three {
+        return new $which(1);
+    }
+}
+// covers: lang:classes/inheritance
+--EXPECT--
+
+--EXPECTF-ERROR--
+error[E0794]: `new static()` in `Plain` cannot check its arguments
+%A`Demanding::constructor` is not compatible with `Plain`, which declares no constructor at all
+%A
+error[E0794]: `new` over `class<One>` cannot check its arguments
+%A`Further::constructor` is not compatible with `One::constructor`
+%A
+error[E0794]: `new` over `class<Two>` cannot check its arguments
+%A`Variadic::constructor` is not compatible with `Two::constructor`
+%A
+error[E0794]: `new` over `class<Three>` cannot check its arguments
+%A`Wider::constructor` is not compatible with `Three::constructor`
+%A
+error: aborting due to 4 errors
+To read what a code means and how to fix it, run `nvs agent show <code>`.

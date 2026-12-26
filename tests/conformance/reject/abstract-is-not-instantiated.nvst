@@ -21,7 +21,7 @@ abstract class Shape {
 }
 
 class Square extends Shape {
-    public function constructor(public int $side) {}
+    public int $side = 3;
 
     public function area(): int {
         return $this->side * $this->side;
@@ -29,7 +29,7 @@ class Square extends Shape {
 }
 
 // Legal — the subclass gives every open member a body.
-Shape $ok = new Square(3);
+Shape $ok = new Square();
 echo $ok->describe(), "\n";
 
 // Refused: `Shape::area` has nothing behind it, so an instance of `Shape`

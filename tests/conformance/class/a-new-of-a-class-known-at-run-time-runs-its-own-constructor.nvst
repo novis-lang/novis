@@ -1,0 +1,53 @@
+--TEST--
+A `new` of a class known at run time runs that class's constructor, also where the class the code names declares none (`rule:classes/constructor-compatibility`)
+--FILE--
+<?nvs
+interface Plugin {
+    public function name(): string;
+}
+
+class Base {
+    public static function make(): static {
+        return new static();
+    }
+}
+
+// `Base` declares no constructor. `Named` sets its property in its own one.
+class Named extends Base implements Plugin {
+    private string $name;
+
+    public function constructor() {
+        $this->name = "named";
+    }
+
+    public function name(): string {
+        return $this->name;
+    }
+}
+
+class Failing extends Base {
+    public function constructor() {
+        throw new LogicError("no");
+    }
+}
+
+class Factory {
+    public static function build(class<Plugin> $which): Plugin {
+        return new $which();
+    }
+}
+
+echo Named::make()->name(), "\n";
+echo Factory::build(Named::class)->name(), "\n";
+echo (Base::make() is Named) ? "Named" : "Base", "\n";
+try {
+    Failing::make();
+} catch (LogicError $e) {
+    echo $e->message, "\n";
+}
+// covers: lang:classes/inheritance
+--EXPECT--
+named
+named
+Base
+no

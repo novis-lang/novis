@@ -1,6 +1,17 @@
 {
   "entries": [
     {
+      "kind": "fixed",
+      "breaking": true,
+      "security": true,
+      "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:H/VI:H/VA:H/SC:N/SI:N/SA:N",
+      "features": [
+        "lang:classes/inheritance"
+      ],
+      "text": "`new static()` and `new $cls()` are now the error `E0794` when a subclass has a constructor with other parameters. Before, such a constructor read memory that nobody had written, and the server could crash. A subclass's constructor now also runs when the parent class has none.",
+      "instead": "Give the constructor of the subclass the same number of parameters, each accepting the same types. Or use `new` with the name of the class."
+    },
+    {
       "kind": "changed",
       "breaking": true,
       "features": [

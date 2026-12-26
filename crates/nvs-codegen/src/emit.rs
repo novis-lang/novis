@@ -4431,6 +4431,9 @@ impl Emitter<'_, '_> {
         self.define(inst, object)?;
 
         let Some(ctor) = ctor else {
+            if dynamic {
+                return self.emit_run_time_constructor(inst, desc, object);
+            }
             // No constructor anywhere in the chain — `nvs_ir::lower` already
             // asserted the call site passed no arguments, so allocation is the
             // whole of `new`. Every slot is `null`, which `rule:classes/definite-property-initialization` makes
@@ -4457,6 +4460,46 @@ impl Emitter<'_, '_> {
             Some(object),
         )?;
         Ok(cont)
+    }
+
+    /// The constructor call of a dynamic `new` whose static class declares no
+    /// constructor. The class allocated may still declare one, and its
+    /// properties are set there, so it is looked up and called where it exists.
+    /// `nvs_types` refused every site where such a constructor has a parameter
+    /// (`rule:classes/constructor-compatibility`), so the receiver is the whole
+    /// argument list. Returns the block emission continues in. **What it
+    /// spends:** one lookup and one branch.
+    fn emit_run_time_constructor(
+        &mut self,
+        inst: &Inst,
+        desc: Value,
+        object: Value,
+    ) -> Result<Block, CodegenError> {
+        let (name, len) = self.emit_bytes(nvs_runtime::CONSTRUCTOR.as_bytes())?;
+        let none = self.b.ins().iconst(types::I64, 0);
+        let lookup = self.runtime_ref("nvs_class_method", RuntimeSig::ClassMethod)?;
+        let call = self.b.ins().call(lookup, &[desc, name, len, none]);
+        let address = self.b.inst_results(call)[0];
+
+        let run = self.b.create_block();
+        let done = self.b.create_block();
+        self.b.ins().brif(address, run, &[], done, &[]);
+
+        self.b.switch_to_block(run);
+        let retain = self.runtime_ref("nvs_object_retain", RuntimeSig::Refcount)?;
+        self.b.ins().call(retain, &[object]);
+        let (cont, _out) = self.emit_invoke_at(
+            inst,
+            Callee::Indirect(address),
+            nvs_runtime::CONSTRUCTOR,
+            Some((object, Ty::Object)),
+            &[],
+            Some(object),
+        )?;
+        self.b.switch_to_block(cont);
+        self.b.ins().jump(done, &[]);
+        self.b.switch_to_block(done);
+        Ok(done)
     }
 
     /// The allocation of a `new` whose class is known only at run time:
