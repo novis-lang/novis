@@ -288,61 +288,29 @@ The session keeps the judgment, the tests and the register.
 
 ### State
 
-Stage 1 is done. Stage 2 is open. **Two confirmed holes are open, and no code of their fixes is written.** Two rows by
-folder are `unexamined`: `crates/nvs-ir/src` and `crates/nvs-types/src/expr/quals.rs`. Both wait for the fixes.
+Stage 1 is done. Stage 2 is open. **No confirmed hole is open**, and each row of the claim `Qualifier bypass` is guarded.
+The stage's four items are not ticked, because no session compared them with the register yet.
 
-- Closed with named guards: the rows of `out.rs`, `reflect.rs`, `serialize.rs` and `json.rs`.
-- Settled: `Core\Program::classes` takes no interface with type arguments (E0743), so its filters lose none. The arm for an
-  `extend` block on `Iterator` works and has a case.
-- `changes.json` has the entries for `is null` on a `?class<T>` and for `as Iterable<mixed>`. The entry about
-  `Core\Arr::values` described a state no release had, and it is removed.
-- A reader found these safe by reading: `yield`, `inout` at a direct call, the parameters of a route and a command, the
-  payload of a queue job, and the unit cache's stored bits.
-- Checked: the changed cases with `nvs test` of the debug binary, and the test of `load_view.rs`. All passed.
+- Fixed: an override keeps the type of an `inout` parameter, also below a nearer `covariant` one. The old form also wrote an
+  `int` into a `string` variable, so its vector counts memory.
+- Fixed: a parameter with a written signature takes only a function of that signature through a bare `callable` and by name.
+  `callable(static)` had the same cause. By name it is compared for the declaring class, so a function that takes only
+  the subclass throws there now.
+- Fixed: a debugger shows a returned value redacted when its resolved type contains a `secret`.
+- The search for the `inout` cause found no other place. Redeclared properties, arguments and `foreach` need the exact type.
+  Delegation, method references and anonymous functions refuse `inout`.
+- Checked: clippy, the two new cases, the new test in `dap.rs`, and the 76 conformance cases that write `callable(`. All passed.
 
 The three red jobs of the nightly run 51765271013 ran on 7d05d59a4c. Their fixes, dc97f8bab8 and db6e557a43, are on
 `main` and not pushed, so the sweep names these jobs until a push.
 
 ### Next
 
-- [ ] `crates/nvs-types/src/conformance.rs:1210`, `parent_params_problem`: **an override may change the type of an `inout`
-  parameter.** Confirmed: `put(inout secret string $s)` replaces `put(inout string $s)`, and a call through the parent
-  prints the secret. The types are compared in one direction with `field_fits`, but the callee also writes the variable.
-  - The planned fix: for an `inout` parameter that is not `covariant`, the two types must be equal, else E0404. Skip the
-    error type. `covariant` stays, because a narrower value fits the caller's variable.
-  - `inout mixed` over `inout string` should give a value of a wrong type the same way. That was not run. It decides
-    between a vector for confidentiality alone and one for memory.
-  - Search the cause once more first. A search was started and stopped with no result. Its places: a redeclared property,
-    hooks, delegation with `by`, `extend` blocks, method references, `foreach` by reference and captures by reference.
-- [ ] `crates/nvs-ir/src/lower/mod.rs:1223`, the `CallableSig` arm of `slot_check`: **a parameter with a written signature
-  is not tested when a bare `callable` calls the function.** Confirmed: a `callable(secret string): void` parameter took
-  a `fn(string $s)`, which printed the secret. `callable(string): int` given a `fn(int)` should read a string as a number,
-  and that was not run. The rule `types/callable-signature` already says that such a parameter is tested as `is` tests it.
-  - The cause: `resolve` (`crates/nvs-types/src/callables.rs:71`) makes a marker only for a tested type and for a property's
-    type. Without one the check is the object tag alone.
-  - The planned fix has two parts. `resolve` also collects the signatures in each parameter type, from the held types of
-    `callable_values` and from `signatures.iter()`. Group the values by held type, because the pass is a product. The arm's
-    fallback becomes `SlotCheck::Generic(Repr(Object))`, which refuses where no marker exists.
-  - It costs one descriptor per distinct signature of a parameter. State that in the module doc, which names today's cost.
-  - Read `callable(static)` too. The reader suspects the same cause there, and no program was written.
-- [ ] `crates/nvs-ir/src/lower/mod.rs:1623`, `may_return_secret`: it reads the written type, so `array<secret string>`, a shape
-  with a secret field and a `type` alias count as plain, and a debugger would show the returned value. Read in the code, not
-  run. `nvs_types::expr::type_contains_secret` over `declared_ty` is the likely fix. Its callers are `:2898` and
-  `crates/nvs-ir/src/lower/anon_fn.rs:323`.
-- [ ] `data/security-claims.json:1`: the last two rows, once the fixes have their cases. Guards that were read, for `quals.rs`,
-  all under `tests/conformance/`: `core/a-delegated-method-that-returns-a-secret-throws-through-mixed.nvst`,
-  `core/an-iteration-that-gives-secret-values-is-no-iterable-of-mixed.nvst`,
-  `reject/a-key-out-of-mixed-cannot-enter-an-array-whose-keys-read-back-plain.nvst`,
-  `reject/a-method-reference-to-an-encoder-gives-tainted-text.nvst`,
-  `reject/an-extend-block-keeps-the-marks-of-its-type-arguments.nvst` and
-  `reject/an-extend-block-on-iterator-cannot-be-used-with-a-class-of-secret-values.nvst`. Add
-  `a_tainted_operand_gives_a_tainted_result_in_every_form` and `a_throwable_message_is_tainted_and_a_new_error_takes_one` of
-  `crates/nvs-types/tests/taint_every_form.rs`.
-  - For `crates/nvs-ir/src`: `a_load_view_round_trips_and_builds_the_same_descriptors`
-    (`crates/nvs-codegen/tests/load_view.rs`), `an_erased_read_of_a_secret_property_throws`
-    (`crates/nvs-codegen/tests/qualifiers_at_run_time.rs`), the two `plain_binds` tests at
-    `crates/nvs-ir/src/lower/tests.rs:5439`, and
-    `tests/conformance/core/a-decoded-shape-with-a-secret-field-stays-secret-in-its-class.nvst`.
+- [ ] `docs/goals/security-claims-audited.md:190`: compare the four items of stage 2 with the register, tick each one the rows
+  cover, and set the stage to done. The rows are in `data/security-claims.json`, under the claim `Qualifier bypass`.
+- [ ] `crates/nvs-stdlib/src/test.rs:6864`, `answered`: a double gives `null` to its function for an `inout` parameter, and a
+  function that takes `int` throws. Run once. No value of a wrong type arrives. Either pass the value, or refuse such a
+  method in `check_answer_signatures` (`crates/nvs-types/src/conformance.rs`).
 - [ ] `crates/nvs-runtime/src/callable.rs:201`, `call_callable`: correct programs that throw now, and that a later slice may
   allow. Each was read in the code and not run:
   - A double whose method takes an `Iterator<int>`: `answered` (`crates/nvs-stdlib/src/test.rs:6906`) calls with
@@ -355,6 +323,10 @@ The three red jobs of the nightly run 51765271013 ran on 7d05d59a4c. Their fixes
 
 These may be red in the full gate:
 
+- A snapshot or a Rust test that lists the classes of a lowered program, because each written signature of a parameter has a
+  marker class now. Also one that reads the card of E0404, or the conformance entries of a function value.
+- The proofs and website stamps of `lang:classes/inheritance` and `lang:types/callable-classes-object-shapes`, whose
+  `details.md` changed, and `docs/reference/lang/`, which was not written again.
 - The proofs and website stamps of `lang:types/qualifiers-tainted-and-secret` (a new example 09),
   `lang:types/callable-classes-object-shapes` (example 03) and `lang:iteration/core-collections-are-iterable` (example 01).
 - A Rust test that reads the text of E0720 for a generic interface, the cards of E0720 or E1035, or the stored form of
