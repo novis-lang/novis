@@ -282,7 +282,11 @@ finish. Code after `finish()` would then run in a `catch`, which its page rules 
 - [x] `crates/nvs-runtime/src/alloc.rs:1`, `crates/nvs-runtime/src/throwable.rs:1`,
   `crates/nvs-runtime/src/helpers.rs:1` and `crates/nvs-runtime/src/dispatch.rs:1`.
 - [ ] The other files of the crate. An `Explore` subagent lists them with their counts first.
-- [ ] Each `Send` and `Sync` written by hand has a reason that holds for every field.
+  - [x] `abi.rs`, `callable.rs`, `descriptions.rs`, `graph.rs`, `identity.rs`, `later.rs`, `record.rs` and `sequence.rs` are `guarded`.
+  - [ ] The files of `ctx/` are `guarded`.
+  - [ ] The files that hold memory are `guarded`: `array/constants.rs`, `blocks.rs`, `budget.rs`, `release.rs`, `owned.rs` and the like.
+  - [ ] The files that call the system are `guarded`: `beneath.rs`, `child_watch.rs`, `crash.rs`, `terminal.rs` and the like.
+- [x] Each `Send` and `Sync` written by hand has a reason that holds for every field.
 
 ### 6. every unsafe block of the other crates states what it needs, and each caller gives it
 
@@ -341,17 +345,20 @@ finish. Code after `finish()` would then run in a `catch`, which its page rules 
 ### State
 
 Stages 1 to 4 are done. In stage 5 the rows of `object.rs`, `revoke.rs`, `string.rs`, `value.rs`, `array.rs`, `alloc.rs`, `throwable.rs`,
-`helpers.rs` and `dispatch.rs` are `guarded`, and so are five of `nvs-stdlib`: `db/bind.rs`, `issue.rs`, `ldap/mod.rs`, `mail/send_error.rs` and
-`queue.rs`. The register has 349 `unexamined` rows. Clippy was green at the last commit.
+`helpers.rs`, `dispatch.rs`, `abi.rs`, `callable.rs`, `descriptions.rs`, `graph.rs`, `identity.rs`, `later.rs`, `record.rs` and `sequence.rs` are
+`guarded`, and so are five of `nvs-stdlib`: `db/bind.rs`, `issue.rs`, `ldap/mod.rs`, `mail/send_error.rs` and `queue.rs`. The register has 341
+`unexamined` rows, and 29 of them are files of `nvs-runtime`. Clippy was green at the last commit.
 
-- **The suspect of the `Core\Html::later` slots was real, and it is fixed.** Its test was red before. No way for a program to reach it is known, because
-  only a host with no scheduler runs a child on its parent's stack. So it has no entry in `changes.json`.
-- **A second hole is fixed: an answer that nobody read was never freed.** `Completion::value` is an `OwnedValue` now. The test was red for a dropped
-  completion, which stopped it before its other two cases, and all three are green now. A stopped `await`, a client that disconnects, a connection's end
-  and the error handler script had the same leak. Those four were read in the code and have no test of their own.
+- **Five new tests are green, and none was run against broken code.** They count references in `sequence.rs`, `later.rs`, `record.rs` and `callable.rs`.
+  That each one goes red when the contract breaks was read, not shown.
+- **CI runs no conformance case under ASAN.** The `asan` job runs the tests of `nvs-runtime`, `nvs-stdlib` and `nvs-codegen`, and Miri runs the unit tests of
+  the first two with its leak report off. So a leak is red under ASAN alone, and a case shows only a wrong output or a crash.
+
+- **The leak of an answer that nobody read is fixed, and four of its ways have no test of their own:** a stopped `await`, a client that disconnects, a
+  connection's end and the error handler script. They were read in the code.
 - **The search for a read after a release found no hole**, in the parts of the lowering and of `emit.rs` that `### Next` does not list as unread.
-- **Readers judged each `unsafe` use of the other files of `nvs-runtime`, and no suspect is open.** The missing reasons are written. The rows stay
-  `unexamined`, because their guards are not chosen.
+- **Readers judged each `unsafe` use of the other files of `nvs-runtime`, and no memory suspect is open.** The missing reasons are written. The rows stay
+  `unexamined` until a session has read the guards that `### Next` proposes.
 - The children of a task group share the parent's class table: `Ctx::child` clones the handle. Not settled: whether a `class<T>` value may cross into
   an isolate of another unit.
 - The macOS test `the_end_of_the_watch_takes_more_exits_than_one_batch` (`crates/nvs-runtime/src/child_watch.rs`) never ran, so CI must run it.
@@ -364,10 +371,50 @@ Stages 1 to 4 are done. In stage 5 the rows of `object.rs`, `revoke.rs`, `string
 
 Stage 5, the runtime's `unsafe` code. A hole needs its search for the same cause, its test, its fix, and an entry with a CVSS 4.0 vector.
 
-- [ ] `data/security-claims.json:12118`: the rows of the other `nvs-runtime` files get their guards, each a test that is red when the contract breaks.
-  Start with the files whose reasons are written: `later.rs`, `sequence.rs`, `descriptions.rs`, `graph.rs`, `callable.rs`, `abi.rs`, `record.rs`
-  and `identity.rs`. For `later.rs` one guard exists: `a_generator_in_an_unrun_later_slot_runs_no_finally_on_the_parent`
-  (`crates/nvs-runtime/src/object.rs`).
+- [ ] `data/security-claims.json:12140`: the rows of the other `nvs-runtime` files get their guards, each a test that is red when the contract breaks.
+  Three readers proposed the tests below from the code. Read each one before its row names it. Paths are under `crates/nvs-runtime/src/` where no crate
+  is named, and `stdlib`, `host`, `codegen` and `cli` are the crates `nvs-stdlib` and so on.
+  - [ ] `crates/nvs-runtime/src/ctx/error.rs:383`, with the other files of `ctx/`:
+    - `current.rs`: `a_context_is_used_again_after_a_release_reached_it`. `deprecated.rs`: `throw_raises_a_deprecated_error_carrying_the_message`.
+    - `error.rs`: `a_seeded_site_names_the_raising_frame_and_leaves_a_named_one_alone` and
+      `a_pending_object_outside_the_throwable_tree_unwinds_intact_and_matches_no_catch`.
+      Missing: `new_shape` with a string field, and its release for an unknown label (`:383`), and a counted slot through `:707`.
+    - `held.rs`: `class_info_methods_is_one_row_per_declared_method_in_name_order` (stdlib `reflect.rs`). Missing: a second `keep_roster` on one key (`:1144`).
+    - `hooks.rs`: `on_limit_keeps_the_last_handler_and_runs_it_once` (stdlib `fatal.rs`). Missing: the same count for the handlers replaced at `:119` and `:735`.
+    - `inbound.rs`: `json_decodes_the_body_and_the_second_call_answers_the_held_value` (stdlib `request.rs`). Missing: `discard` (`:2040`) with a counted string.
+    - `isolate.rs`: `installing_statics_materializes_one_slot_per_declared_default`, and `args_answers_the_isolates_own_value_as_a_second_reference` (stdlib `script.rs`).
+    - `mod.rs`: `a_limit_fatal_runs_no_on_exit_hook` (stdlib `script.rs`). Missing: a deferred callable that never ran (`:1971`).
+    - `safepoint.rs`: `a_limit_or_cancel_safepoint_is_fatal_and_uncatchable`, and `a_runaway_recursion_reports_a_limit_rather_than_faulting` (codegen `stack_limit.rs`).
+    - `trace.rs`: `a_call_probe_records_the_callee_and_the_status_it_is_handed`, and `a_counted_copy_never_reads_a_value_its_call_freed` (codegen `in_place_writes.rs`).
+    - `visibility.rs`: `a_private_method_declared_again_belongs_to_the_class_that_declared_it` (stdlib `reflect.rs`).
+  - [ ] `crates/nvs-runtime/src/release.rs:126`, with the other files that hold memory:
+    - `arith.rs` has no `unsafe` code, only the attribute `no_mangle`.
+    - `release.rs`: `an_acyclic_array_graph_releases_every_allocation` (`array.rs`) and `an_acyclic_object_graph_releases_every_allocation` (`object.rs`).
+    - `owned.rs`: `a_callback_that_writes_to_the_subject_walks_what_it_started_with` (stdlib `arr.rs`), and
+      `a_cancelled_owning_member_leaves_its_subject_with_the_caller` (`abi.rs`).
+    - `budget.rs`: `a_growth_past_the_collect_threshold_asks_for_one_collect_under_the_ceiling`, and `contexts_dropped_out_of_order_leave_the_thread_clean`
+      (host `tests/thread_clean.rs`).
+    - `budget/registry.rs`: `the_sum_counts_an_ended_threads_bytes_until_another_thread_frees_them` (`crates/nvs-runtime/tests/process_heap.rs`).
+      Missing: the end of a middle thread.
+    - `source.rs`: `a_source_round_trips_through_the_bytes_a_unit_bakes`, `a_restricted_act_list_round_trips_and_leaves_the_source_alone` and
+      `the_borrowed_member_is_the_decoded_one`.
+    - `script.rs`: `a_scoped_resolver_puts_back_the_one_it_covered`. Missing: the count of the map after `bound_arguments` (`:601`), and a panic inside `scoped`.
+    - `array/constants.rs`. Missing: `holders()` before and after `nvs_array_constant` (`:261`).
+    - `blocks.rs`. Missing: every contract. No test and no CI step turns the feature `blocks` on.
+  - [ ] `crates/nvs-runtime/src/beneath.rs:555`, with the other files that call the system:
+    - `beneath.rs`: `removes_reads_and_lists_what_is_there`, `rename_moves_the_name_and_replaces_the_destination`, `rename_new_never_replaces_and_moves_to_a_free_name`
+      and `a_planted_link_is_never_followed`. Missing: a count of the open descriptors or handles, and `link_then_unlink` (`:749`).
+    - `capability.rs`: `core_io_is_readable_answers_for_both_kinds_and_a_refusal_throws` (stdlib `io.rs`).
+    - `sweep.rs`: `a_dead_owners_entry_is_swept_and_every_ambiguity_is_skipped`. Missing: a count of the handles.
+    - `child_start.rs`: `a_spawned_process_holds_none_of_nvs_s_handles_and_only_it_ends_when_nvs_is_killed` (cli `tests/run_command.rs`, Windows).
+    - `child_watch.rs`: `a_child_that_exits_is_no_longer_tracked` and `a_closed_socket_ends_the_watch_and_kills_a_running_child`. Missing: a count of the descriptors.
+    - `crash.rs`: `a_fault_writes_its_report_and_ends_as_before`, `a_report_names_the_thread_that_faulted` and `a_handler_installed_before_still_runs`
+      (`crates/nvs-runtime/tests/crash_report.rs`). Missing: a stack overflow (`:403`).
+    - `deferred.rs`: `the_result_of_after_response_work_is_released` (host `tests/deferred.rs`). Missing: a counted answer with no host (`:435`).
+    - `extension.rs`: the case `ext/an-extension-call-crosses-every-row-of-the-value-table.nvst`. Missing: the counts of the arguments of `nvs_extension_call`.
+    - `inproc.rs`: `nothing_is_installed_until_a_scope_opens_one`. Missing: a panic and a nested scope with a unit that is not `'static`.
+    - `os.rs`: `the_host_answers_every_fact_this_platform_keeps`.
+    - `terminal.rs`. Missing: every contract. A Unix test could open a pty and check the `ECHO` bit around `hide_echo` and `show_echo`.
 - Not checked for a value that a context leaves: the types behind `HeldReader` and `ExitDrain`.
 - Not read by the readers: `convert.rs`, `operator.rs`, `mutate.rs` and `anon_fn.rs` of the lowering, `clone`, `match`, `isset` and the method references in
   `expr.rs`, `emit_binop`, `emit_unop` and `emit_class_test` in `emit.rs`, and `landing_block`. Also whether a `Core` member with `runs_code == false`
