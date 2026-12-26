@@ -339,16 +339,8 @@ clippy are green. The three suspects of calls by name were real, and a fourth ho
 - **`implements Comparable by $field` is E0721**, also through an interface that extends `Comparable`. An interface or an abstract class that declares
   `compareTo(self)` again is no way round it: each implementing class is E0404.
 - **A method reference that resolved to `Comparable::compareTo` compares the two classes at each call.** The format of the compile records is 29.
-- **`Value::class_desc`, `shape_codec`, `source_const` and `ClassAddr::of` are `unsafe`**, and each caller has its reason. The reasons of
-  `descriptor_of`, of the allocator, of `Thrown` and of the class reads in `helpers.rs` are corrected, and so are the docs of a native method row.
 - A second reader read all of `throwable.rs` and each `unsafe` block of `helpers.rs` and found no hole, only the reasons that are corrected now. It did
   not settle: whether a `class<T>` value may cross into an isolate of another unit, and whether the children of a task group share the parent's class table.
-- **A `#[Core\Command]` method with an `inout` parameter is E0789** (55a02f3a24). It compiled before, and `count 4096` read 4096 as an address and crashed the process.
-  A search for the same pattern found no other one: every other handler is refused by the compiler or compared at the call.
-- **`call_at`, `call_slots`, `call_unwind`, `call_typed_method` and `call_static` are `unsafe`** (1baa83b2b1), and each caller has its reason. `call_static` compares with
-  `row_fits`. `call_typed_method` compares the count and `static`, and allows `inout` for a partial. `call_hook` goes through `call_method`. `sequence.rs` calls a `Member`
-  that `member_of` compared. `method_address` and the `native` arms are gone.
-
 - Settled by running it: an object that is no `Iterator` does not reach a walk. `Core\Arr::from`, `Core\Json::encodeEach`, `Core\Csv::rows` and `Core\Mime::detect` refuse it
   through a bare `callable`, and so do a parameter `Iterable<int>` or `int|Iterator<int>` and `as Iterable<mixed>`. `Core\Markdown::toHtmlEach` was not reached,
   because the call had too few arguments. A plain `iterable` does not compile as such an argument.
