@@ -199,6 +199,11 @@ the count word. `rule:types/shape-type` has the reason and the declined ways.
 status but `OK`. A second free reaches another request's memory, so isolation wins over the other requests of the process. No such panic is known.
 `rule:errors/helper-abi` has the declined ways. It costs nothing where nothing panics.
 
+**A safe function may take a borrowed `Value`.** The type's *Ownership* section (`crates/nvs-runtime/src/value.rs`) is the promise: a copy is read
+only while somebody has its reference. So `value_to_string`, `call_method` and the like stay safe, and their reasons name that section. Declined:
+`unsafe` on each reader, which would put a block at every call and compare nothing, and a borrowed handle type at every call. It costs that the
+compiler does not find a copy read too late. A function that takes a reference over says so, and its caller passes `into_raw()` and never `get()`.
+
 **Lanes.** Stage 1 comes first. Stages 2 to 9 share only the register, and run in order.
 
 **The split in stages 2 to 9.** Two `reader` subagents per part of the surface, as above, on their own model.
@@ -332,26 +337,24 @@ The session keeps the judgment, the tests and the register.
 ### State
 
 Stages 1 to 4 are done. In stage 5 the rows of `object.rs`, `revoke.rs`, `string.rs`, `value.rs` and `array.rs` are `guarded`. The build and
-clippy are green, and so are the three tests of this session. No confirmed hole is open.
+clippy were green at 4010f27f86, and no code changed since. No confirmed hole is open.
 
-- **A value given after a refusal has the promised type.** `as array<T>` and `as ?array<T>` are a `FATAL` where the memory limit refuses the
-  copy. The doc of `budget::affords` and `rule:errors/an-allocation-past-the-ceiling-is-refused-in-front-of-itself` say so. A reader read the
-  other callers of `affords` in `array.rs`, `string.rs`, `graph.rs` and most of `nvs-stdlib` and found no second one. `beneath.rs`, `ctx/`,
-  `html.rs`, `math.rs` and `xml.rs` were only searched by grep.
-- **`branch` (`crates/nvs-stdlib/src/uri.rs`) returned a freed array** where the limit refused the write after the key. It holds its own reference now.
-- The five setters of `ClassTable` that take a code address are `unsafe fn`, `call_hook` takes an `OwnedValue`, and `InputValues` keeps the class
-  table of each instance. No test covers the last one.
-- **No safe call reaches a helper that releases an argument.** Each is `unsafe fn` in `nvs_helper!` and has no `HELPER`. A walk's member adds
-  `releases receiver`, and `run_releasing_helper` (`crates/nvs-runtime/src/abi.rs`) releases the receiver. The rule is `rule:errors/helper-abi`.
-- Two readers read `alloc.rs`, `dispatch.rs`, `helpers.rs` and `throwable.rs`. They found no fault in `alloc.rs` beside one reason, and no
-  double release in the mismatch helpers and the refused `clone`. The items of `### Next` are what they reported.
-- **A borrowed key that is the replaced value is safe.** The three nested walks release the old value last and read no key after it. Read, not run.
-- A second reader found no hole in `throwable.rs` and the `unsafe` blocks of `helpers.rs`. Not settled: whether a `class<T>` value may cross into an
-  isolate of another unit, and whether the children of a task group share the parent's class table.
-- An object that is no `Iterator` does not reach a walk. `Core\Markdown::toHtmlEach` alone was not run with one.
-- The heap's guard in `objmap.rs` and `objset.rs` has no test, and neither has the order in `ctx/error.rs` (the old error is freed last).
+- **The last session only read, and changed no code, rule or row.** Its three readers were stopped before they reported, so their questions
+  are open in `### Next`. It decided that a safe function may take a borrowed `Value` (`## Standing decisions`).
+- **It read these files once and found no fault:** `arith.rs`, `array/constants.rs`, `sweep.rs`, `ctx/current.rs`, `ctx/deprecated.rs`, and the
+  `unsafe` blocks of `capability.rs`, `ctx/held.rs`, `ctx/inbound.rs`, `ctx/visibility.rs`, `extension.rs`, `inproc.rs`, `script.rs`, `later.rs`, `host.rs`,
+  `stream.rs`, `blocks.rs` and `budget/registry.rs`. Their callers were not read, and no second reader looked. Their rows stay `unexamined`.
+- **The reasons of the hand-written `Send` and `Sync` fit the fields that were read:** `Table`, `Head`, `ClassDescription`, `ImmortalRow`, `ClassTable` and
+  `SharedString`. Not read: `SlotCheck`, `FreeState`, `Rekey`, `KeysPrivate`, `CollectionHooks`, `ClassAddr` and `FoundRow`, which are fields of a `ClassDesc` or its defaults.
+- One search by line found no `get()` or `args[n]` passed to a call that takes the reference over. It does not match a call over two lines.
+
+- Readers of the sessions before found no hole in `alloc.rs`, `dispatch.rs`, `helpers.rs` and `throwable.rs`. Not settled: whether a `class<T>` value may
+  cross into an isolate of another unit, and whether the children of a task group share the parent's class table.
+- The callers of `budget::affords` in `beneath.rs`, `ctx/`, `html.rs`, `math.rs` and `xml.rs` were only searched by grep.
+- No test covers the class table that `InputValues` keeps, the heap's guard in `objmap.rs` and `objset.rs`, the order in `ctx/error.rs` (the old error is
+  freed last), or `Core\Markdown::toHtmlEach` with an object that is no `Iterator`.
 - The red test of the nightly run 51927159047 is `every_malformed_wire_request_kind_grows_nothing`. 8f5b2cbd63 fixes it on the local
-  `main`, which is not pushed (over 430 commits ahead), so a nightly run on `origin/main` stays red.
+  `main` and is not in `origin/main`, checked again, so a nightly run there stays red until a push.
 
 ### Next
 
@@ -367,8 +370,11 @@ Stage 5, the runtime's `unsafe` code. The first two items share `helpers.rs` and
   - `Open::push` (`crates/nvs-stdlib/src/xml.rs:1561`) counts a level that a refused write did not store. Whether a later read then takes a
     wrong slot was not checked.
 - [ ] `crates/nvs-runtime/src/dispatch.rs:1944`: safe functions that need a promise of the caller.
-  - Seven safe functions of `helpers.rs` read a borrowed `Value` (`value_to_string`, `stringify`, `convert_to_string`, `stringify_or_null`,
-    `bytes_to_string`, `is_carrier_value`, `value_truthy`), and so do `call_method` and the other safe calls of `dispatch.rs`. Decide once for all of them.
+  - It is decided (`## Standing decisions`) and not written yet. Add it to `docs/rules/security/a-rust-caller-owns-a-value-through-its-handle.md` with its
+    declined ways. The reasons of the seven functions of `helpers.rs` (`:2241`, `:2404`, `:2457`, `:2491`, `:2526`, `:3426`, `:4010`) and of the safe calls of
+    `dispatch.rs` then name the *Ownership* section, as those of `value.rs` do.
+  - About 25 members return `Ok(args[0])`, such as `crates/nvs-stdlib/src/math.rs:1772`, `channel.rs:507` and `helpers.rs:2948`. Whether each takes a
+    reference first was not checked.
   - Reasons to complete: `dispatch.rs` at `construct_erased_from` (the class outlives the instance, and "unreachable" is false),
     `Fixtures::build`, `construct_and_call`, `with_array_entries` (`body` does not write the array) and `call_static_bound`. `throwable.rs:1325`
     (`nvs_raise`), `:633` and `:617` (`new_as`). `helpers.rs:450` (the early returns do not release). `alloc.rs:680` (`block` is from `Backing`).
