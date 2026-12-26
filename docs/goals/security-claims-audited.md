@@ -290,15 +290,21 @@ finish. Code after `finish()` would then run in a `catch`, which its page rules 
 
 ### 6. every unsafe block of the other crates states what it needs, and each caller gives it
 
-- [ ] `crates/nvs-codegen/src/emit.rs:3903`: a helper call passes as many slots as the helper reads.
+- [x] `crates/nvs-codegen/src/emit.rs:3903`: a helper call passes as many slots as the helper reads.
   - [x] Each helper and each `Core` member states its arity where its address is listed.
   - [x] `emit_helper` compares the two counts, and a unit whose counts differ does not compile.
   - [x] A test compiles a runtime helper call and a `Core` call with one argument fewer and one more. It ran once by name.
-  - [ ] The conformance corpus runs once, because the comparison could refuse a correct program.
+  - [x] The conformance corpus runs once, because the comparison could refuse a correct program.
 - [ ] `crates/nvs-stdlib/src/json.rs:1`, `crates/nvs-stdlib/src/reflect.rs:1` and `crates/nvs-stdlib/src/arr.rs:1`.
+  - [x] A first reader lists the suspects of each file.
+  - [ ] A test settles the constructor with an `inout` or variadic parameter, and a hole gets its fix.
+  - [ ] A second reader doubts each file, and the session settles every path on which the two differ.
+  - [ ] The reasons that the readers call false or incomplete are written again, and the three rows are `guarded`.
 - [ ] The other files of `nvs-stdlib`. An `Explore` subagent lists them with their counts first.
 - [ ] `crates/nvs-codegen/src/lib.rs:1` and `crates/nvs-ext/src/lib.rs:1`: no byte runs as code before the whole
   file is verified, and no page is writable and executable at once.
+  - [x] The entries from Rust into a unit compare the armed context, the script label and the fixture's count.
+  - [ ] A second reader doubts the page and cache paths, and the rows of `lib.rs`, `pool.rs` and `load.rs` are `guarded`.
 - [ ] `crates/nvs-host/src/stack.rs:1`, `crates/nvs-host/src/scheduler.rs:1`, `nvs-config` and `nvs-cli`.
 - [ ] `crates/nvs-ir/src/ir.rs:3535`: what each `Helper` is listed to do is what it does: whether it runs a program's
   code, throws, waits or keeps an argument. A test compares the list with a run where that is possible.
@@ -351,30 +357,51 @@ finish. Code after `finish()` would then run in a `catch`, which its page rules 
 
 Stages 1 to 5 are done, and stage 6 has begun. The register has 310 `unexamined` rows. Clippy was green at the last commit that changed code.
 
-- **A helper call with another number of arguments than the helper reads does not compile.** `emit_helper` compares the count with
-  `nvs_stdlib::arity_of`. Each address table lists `<helper>::ENTRY`, which `nvs_helper!` writes from the helper's own arity. The check is `!=`, so an
-  extra argument is refused too. One test ran. The conformance corpus did not run over it, and a correct program that is refused ends with an
-  internal error that says "and the helper reads".
+- **The conformance corpus ran once over the compared argument count:** 4,640 passed, 59 were skipped and 5 failed. The 5 are the known red cases
+  listed below, and no case met the message "and the helper reads".
+- **A Rust caller enters a unit only on a context armed for that unit.** `expect_armed` (`crates/nvs-codegen/src/lib.rs`) compares the class table.
+  `ScriptFn` borrows its unit, `file_script` gives `None` for a method's label, and `build_fixture` compares its count. Three tests ran. The types of the
+  arguments of `call_static_as` and `call_on_new_instance` are still the caller's promise. The corpus ran before this change.
+- **One reader each read `json.rs`, `reflect.rs` and `arr.rs`.** One memory suspect is open, the first item of *Next*. The second readers were
+  stopped before they reported, so nothing doubted these reports yet.
+- **The session read the JIT's pages, the artifact cache and the extension loader, and found no hole.** Nobody doubted that yet, and the
+  placement in `crates/nvs-cli/src/cache/per_file.rs:1229` was not read.
 - **The tests of the earlier sessions were not run against broken code either.** They count references in `sequence.rs`, `later.rs`, `record.rs`, `callable.rs`,
   `script.rs`, `array/constants.rs` and six files of `ctx/`. The older tests that the `guarded` rows name were read, and did not run.
 - **CI runs no conformance case under ASAN.** The `asan` job runs the tests of `nvs-runtime`, `nvs-stdlib` and `nvs-codegen`, and Miri runs the unit tests of
   the first two with its leak report off. So a leak is red under ASAN alone, and a case shows only a wrong output or a crash.
-- **The leak of an answer that nobody read is fixed, and four of its ways have no test of their own:** a stopped `await`, a client that disconnects, a
-  connection's end and the error handler script. They were read in the code.
+- **Four ways of the fixed answer leak have no test:** a stopped `await`, a client's disconnect, a connection's end and the error handler script.
 - **Readers judged each `unsafe` use of the other files of `nvs-runtime`, and no memory suspect is open.** The missing reasons are written, and each row is `guarded`.
 - The children of a task group share the parent's class table: `Ctx::child` clones the handle. Not settled: whether a `class<T>` value may cross into
   an isolate of another unit.
-- The red test of the nightly run 51927159047 is `every_malformed_wire_request_kind_grows_nothing`. 8f5b2cbd63 fixes it on the local
-  `main` and is not in `origin/main`, checked again, so a nightly run there stays red until a push.
+- The red test of the nightly run 51927159047 is `every_malformed_wire_request_kind_grows_nothing`. The run is of 7d05d59a4c. 8f5b2cbd63 fixes the
+  test on the local `main` and is not in `origin/main`, checked again, so a nightly run there stays red until a push.
 
 ### Next
 
 Stage 6, the `unsafe` code of the other crates. A hole needs its search for the same cause, its test, its fix, and an entry with a CVSS 4.0 vector.
 
-- [ ] `crates/nvs-codegen/src/emit.rs:3903`: run the conformance corpus once over the new comparison, as the stage's item says.
-- [ ] `crates/nvs-stdlib/src/json.rs:1`, `crates/nvs-stdlib/src/reflect.rs:1` and `crates/nvs-stdlib/src/arr.rs:1`: two `reader` subagents, as the
-  standing decision *One reads, another doubts* says. The rows of the stage are those with `"table": "unsafe"` in `data/security-claims.json`:
-  71 files of `nvs-stdlib`, 11 of `nvs-host`, 9 of `nvs-cli`, 3 of `nvs-config`, 2 of `nvs-codegen`, and one each of `nvs-db` and `nvs-ext`.
+- [ ] `crates/nvs-types/src/derive.rs:3547` (`check_constructor_parameter`): a suspect, read by one reader with high confidence and not run. It compares a
+  parameter's name and written type, and not `inout` or `...`. `construct_found` (`crates/nvs-stdlib/src/json.rs:5559`) then gives the decoded value to
+  a constructor that reads an address there. First run `nvs check` on a `#[Core\Json\Derive]` class with `public int $x` and
+  `constructor(inout int $x)`, then one with `constructor(int ...$x)`, then both with `#[Core\Db\Derive]`. If they compile, refuse them there. An
+  `Explore` subagent then looks for the same cause: each runtime call of a compiled function that ignores `inout` or a variadic parameter.
+- [ ] `crates/nvs-stdlib/src/arr.rs:4513`: `column` with `{indexBy}` seems to reach the assert of `NvsArray::append` after the key
+  9223372036854775807, so the request ends with a `FATAL`. `append_borrowed_or_refuse` is the way `append` takes. Read, not run.
+- [ ] `crates/nvs-stdlib/src/json.rs:1`: three second `reader` subagents, for `json.rs` (with `json/each.rs` and `json/pieces.rs`), `reflect.rs` and `arr.rs`. What the first ones left open:
+  - Whether the lowering keeps a reference to each borrowed argument of a `Core` call that runs a program's code. `set` of `ClassInfo` reads the
+    name after a `set` hook. `PLAIN_MEMBERS` is at `crates/nvs-stdlib/src/registry.rs:4546`.
+  - How `plain` is proven for the property lend (`crates/nvs-ir/src/ownership.rs:1979`), and whether the element lend has the same condition.
+  - Not read: `reflect.rs:1165-2099`, `json.rs:3460-3880` (`fill`), `crate::sort`, `compare_values` and the table operations behind `rekey` and `permute`.
+- [ ] `crates/nvs-stdlib/src/json.rs:3116`: write these reasons again, which the first readers call false or incomplete:
+  - `crates/nvs-stdlib/src/json.rs`: `:3116`, `:4545`, `:4573`, `:4595`, `:5559` and `:6835`.
+  - `crates/nvs-stdlib/src/arr.rs`: `:2862`, `:3184`, `:3248`, `:3292`, `:5013`, `:7021` and `:7038`. `borrowed` (`:3071`) is safe and takes any raw pointer.
+  - `crates/nvs-stdlib/src/reflect.rs`: `:1068`, `:3193`, `:4108`, `:4181`, `:4286` and `:4398`. `:1035` and `:1087` are safe and take a raw pointer.
+- [ ] A second reader for `crates/nvs-codegen/src/lib.rs:881`, `crates/nvs-codegen/src/pool.rs:320`, `crates/nvs-ext/src/load.rs:409`,
+  `crates/nvs-cli/src/cache.rs:858` and `crates/nvs-cli/src/cache/per_file.rs:1229`. Then these rows are `guarded`. `crates/nvs-ext/tests/cache.rs` has the
+  guards of the loader, and `an_artifact_is_verified_whole_before_any_page_is_executable` is the one of the cache.
+- The rows of the stage are those with `"table": "unsafe"` in `data/security-claims.json`: 71 files of `nvs-stdlib`, 11 of `nvs-host`, 9 of
+  `nvs-cli`, 3 of `nvs-config`, 2 of `nvs-codegen`, and one each of `nvs-db` and `nvs-ext`.
 - Not checked for a value that a context leaves: the types behind `HeldReader` and `ExitDrain`.
 - Not read by the readers: `convert.rs`, `operator.rs`, `mutate.rs` and `anon_fn.rs` of the lowering, `clone`, `match`, `isset` and the method references in
   `expr.rs`, `emit_binop`, `emit_unop` and `emit_class_test` in `emit.rs`, and `landing_block`. Also whether a `Core` member with `runs_code == false`
@@ -382,9 +409,13 @@ Stage 6, the `unsafe` code of the other crates. A hole needs its search for the 
 - Not read in the runtime: the order in which `crates/nvs-cli/src/runner.rs` drops its contexts, and the callers of `decode`, `of_operand` and `restricted`.
 - Not compared by `emit_helper`'s check: `emit_extension_call`, the call of `nvs_object_new_refused`, the variadic calls, and the floors of
   `nvs_runtime::bodiless_floor`, whose slots the virtual call fills. The first and the third pass their count.
-- For stage 6: `build_fixture` compares no count of `needs`, so a short list makes the callee read past the slots. The test runner's lists come from the checker.
-- For stage 6, in `crates/nvs-codegen/src/lib.rs`: `call_on_new_instance` (`:1181`), `call_static` (`:1243`), `call_static_as` (`:1267`) and
-  `build_fixture` (`:1328`) are safe, and they compare the number of arguments at most.
+
+The full gate of the armed context may be red in these:
+
+- A test that calls `script().call`, `call_static`, `call_on_new_instance` or `build_fixture` on a context with no `install_in`. It panics with "this context is
+  not armed for the unit". Ten contexts in `crates/nvs-codegen/tests` are armed now. They compile and did not run. Also the runs of `nvs test` with
+  a request, a hook or a fixture, and the counted allocations of `core_members.rs`, `html_templates.rs` and `core_str.rs`.
+- The unsafe register and the numbers page. A doc link in the new comments, because `verify --doc` did not run.
 
 The full gate of the compared argument count may be red in these:
 
@@ -589,7 +620,10 @@ The full gate of the seven fixes may be red in these:
 The full gate of the LDAP fix may be red in the proofs and website stamps of `Core\Ldap::connect`, and in the unsafe register, because
 `ldap/write.rs` has a new `unsafe` block in a test.
 
-These cases of `tests/conformance` are red now, and the full gate will name them:
+These cases of `tests/conformance` are red now, and the full gate will name them. All 5 failed in this session's run. The first is a correct program that is
+refused: `Core\Html::mergeAttributes` does not take a literal with a `tainted` value (E0401), so its fix is in the checker. The second gets two extra
+errors from the same cause. The third shows `"***"` for a value in the source line of a diagnostic. The fourth needs `array<tainted string, int>` at line 120.
+The fifth was not read to its end:
 
 - `core/a-tainted-entry-in-an-array-literal-reaches-a-contagious-parameter`, `core/html-attributes-a-tainted-name-does-not-compile`,
   `core/jwt-sign-object-takes-an-object-and-a-pair-and-refuses-the-rest-at-the-call`,
