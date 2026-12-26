@@ -1,0 +1,23 @@
+--TEST--
+Core\Arr::column throws the LogicError `$a[] = $v` throws where an `indexBy` cell is i64::MAX and a later row has no such cell, `rule:core-api/shape-rules` R4
+--FILE--
+<?nvs
+// covers: Core\Arr::column
+array<array<int|string>> $rows = [
+    ["id" => 9223372036854775807, "name" => "a"],
+    ["name" => "b"],
+];
+
+try {
+    Core\Arr::column($rows, "name", { indexBy: "id" });
+    echo "returned", "\n";
+} catch (LogicError $caught) {
+    echo $caught->message, "\n";
+}
+
+// One key lower, the row with no `id` gets the last key.
+$rows[0]["id"] = 9223372036854775806;
+echo Core\Str::join(Core\Arr::keys(Core\Arr::column($rows, "name", { indexBy: "id" })), ","), "\n";
+--EXPECT--
+Cannot add element to the array as the next element is already occupied
+9223372036854775806,9223372036854775807

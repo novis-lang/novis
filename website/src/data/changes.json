@@ -2,6 +2,13 @@
   "entries": [
     {
       "kind": "fixed",
+      "features": [
+        "Core\\Arr::column"
+      ],
+      "text": "`Core\\Arr::column` with `indexBy` now throws a `LogicError` when a row has the largest `int` as its key and a later row has no key. Before, the request ended with an internal error."
+    },
+    {
+      "kind": "fixed",
       "security": true,
       "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:H/VI:H/VA:H/SC:N/SI:N/SA:N",
       "features": [

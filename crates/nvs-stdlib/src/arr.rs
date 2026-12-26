@@ -4470,6 +4470,8 @@ nvs_runtime::nvs_helper! {
     ///   moves it past 5. So a partially keyed subject loses nothing, unless
     ///   the integer appended under is itself a later row's `indexBy` cell,
     ///   where the collapse rule below applies like any other duplicate.
+    ///   After a row keyed `i64::MAX` there is no next key, and the call throws
+    ///   the `LogicError` of `$a[] = $v`.
     /// - An `indexBy` cell that is **not an `int|uint|string`** is a fault, which
     ///   is where PHP renumbers instead. The bullet above already spends the
     ///   "append it" answer on an *absent* key, so reusing it here would make
@@ -4510,7 +4512,9 @@ nvs_runtime::nvs_helper! {
                     let cell = unsafe { OwnedValue::retained(cell) };
                     out.set(key, cell.into_raw());
                 }
-                None => append_borrowed(&mut out, cell),
+                // An `indexBy` cell of an earlier row may be the last `int`,
+                // so the next integer key can be occupied here.
+                None => append_borrowed_or_refuse(&mut out, cell)?,
             }
         }
         Ok(Value::array(out))
