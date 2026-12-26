@@ -317,34 +317,38 @@ The session keeps the judgment, the tests and the register.
 
 ### State
 
-Stages 1 to 3 are done, and stage 4 has started. No confirmed hole is open. The register has 784 `unexamined` rows.
+Stages 1 to 3 are done, and stage 4 is under way. No confirmed hole is open. The register has 784 `unexamined` rows.
 
-Two holes of one pattern were confirmed by a test and fixed: an object that a granted member returned still worked in a child
-that `spawn script` started with fewer `grants`. 00e6a6aafc fixes it for `Core\Cache\Store`, and the commit after it for
-`Core\Http\Target`. `crates/nvs-cli/tests/handle_grants.rs` has the four tests. A reader searched every class that crosses
-(`ClassDesc::refusal`, `crates/nvs-runtime/src/object.rs:2293`) and named no third one. `Core\Http\Part` asks again at the open.
-`Core\WebPush\Subscription` was read only in part.
+This session ran the first two suspects of the first readers. Both were holes, each shown red by a test and then fixed:
 
-Three first readers went over the whole table. Their reports are pointers: the second reader of each part did not run, and no guard
-they named was opened by the session.
+- 09048938f6: a SQLite journal in a granted folder named files outside it, which SQLite opened and could delete. Each connection
+  to a file has a file system of its own now (`crates/nvs-db/src/sqlite/files.rs`), so `nvs-db` is a crate with `unsafe` code. Its
+  row in the `unsafe` table is `unexamined` and belongs to stage 6. The tests are `crates/nvs-db/tests/sqlite_journal_names.rs`.
+  They ran on Windows alone.
+- The commit after it: `Core\Queue::push` asked no `script.spawn` when it ran. The test is `crates/nvs-cli/tests/push_grants.rs`.
 
-Green: `cargo build`, clippy, the four new tests, `security-claims --check` and `site --check changes`.
+No search of the tree for either pattern was made. `Core\Socket::upgrade` and `Core\Sse::upgrade` were read, and both ask through
+`script::resolve`.
 
-The three red jobs of the nightly run 51765271013 are of 7d05d59a4c, the tip of `origin/main`. An earlier session found that
-dc97f8bab8 (the two Linux jobs) and db6e557a43 (the Miri shards) fix them. Both are on the local `main` and not pushed, so the
-sweep names these jobs until a push. Their logs were not read again.
+Three first readers went over the whole table in an earlier session. Their reports are pointers: the second reader of each part did
+not run, and no guard they named was opened.
+
+Green: clippy over the tree, the five new tests, the unit tests of `queue` with `push` in their name, `security-claims --check`,
+`site --check changes`, `rules --check` and `lints --check`.
+
+The three red jobs of the nightly run 51765271013 are of 7d05d59a4c, which is still the tip of `origin/main`. An earlier session
+found that dc97f8bab8 (the two Linux jobs) and db6e557a43 (the Miri shards) fix them. Both are on the local `main` and not
+pushed, so the sweep names these jobs until a push. Their logs were not read again.
 
 ### Next
 
-Stage 4, its first item. Its unexamined rows are 196 of `capabilities`, 174 of `needs-none`, 45 of `extension-imports`, 1 of
-`constructs` and 11 with an `at`. Run each suspect with a test before any fix. None of them was run.
+Stage 4, its first item. Its unexamined rows are 195 of `capabilities`, 174 of `needs-none`, 45 of `extension-imports`, 1 of
+`constructs` and 11 with an `at`. Run each suspect with a test before any fix. None of those below was run.
 
-- [ ] `crates/nvs-db/src/sqlite.rs:804`: can SQLite delete a file outside the grant? A crafted `x.db-journal` may name a
-  super-journal elsewhere, which SQLite may delete after the rollback. Test it on two folders of the test's own. It is the
-  worst one if it is true.
-- [ ] `crates/nvs-stdlib/src/queue.rs:4917`: `push` declares `script.spawn` and asks no grant when it runs. A child with
-  `grants: []` can start a job, and the job runs with `[]`. `spawn script` throws there. Also check whether a job of an `[[app]]`
-  runs with the grants of the worker's own configuration (`crates/nvs-cli/src/worker.rs:1705`).
+- [ ] `crates/nvs-cli/src/worker.rs:1705`: does a job of an `[[app]]` run with the grants of the worker's own configuration? The
+  other half of this suspect, the push, is fixed.
+- [ ] `crates/nvs-db/src/sqlite/files.rs:1`: search for the pattern "a file the program can write names another file, and a library
+  opens it" once more, such as in the extensions and the archive readers. Run `sqlite_journal_names` in WSL.
 - [ ] `crates/nvs-server/src/statics.rs:189`: `sendFile` checks the path at the call and opens it by name at the send. A program
   that moves a link to that name in between may send a file outside its grant. `crates/nvs-cli/src/main.rs:2755` does the same.
 - [ ] `crates/nvs-config/src/capability.rs:1818`: on Linux and macOS, a path that leaves the grant and comes back with `..` may
@@ -369,6 +373,14 @@ Stage 4, its first item. Its unexamined rows are 196 of `capabilities`, 174 of `
 
 These may be red in the full gate:
 
+- The other tests of `crates/nvs-db/src/sqlite.rs`, `sqlite_contention.rs` and `sqlite_sort_memory.rs`, because each file opens
+  through its own file system. A database with `cache=shared` on a real file is not shared between connections any more. A test
+  or a check that lists the crates with `unsafe` code, such as `tools/nv/test/lints.test.ts`, and the numbers page of the website.
+- A test, a case, an example or an attack that calls `Core\Queue::push` for a file outside its app folder or its `spawn` list. The
+  cases `tests/conformance/core/queue-*` have no `spawn` list, so the default covers them. That was read, not run. Also a test that
+  calls `push` on a bare `Ctx`.
+- The proofs and website stamps of `Core\Db::open`, `Core\Db::connect` and `Core\Queue::push`, whose `about.md` pages do not name
+  the new behaviour.
 - A test that gives a `Core\Http\Target` or a shared `Core\Cache\Store` to a context without the grant, such as one in
   `crates/nvs-stdlib/src/http.rs` or `cache.rs`. None of those ran. The proofs and website stamps of `Core\Http::allowUrl` and
   `Core\Cache::shared`, whose `about.md` changed, and the text of `nvs meta` for `Core\Cache\Store`.
