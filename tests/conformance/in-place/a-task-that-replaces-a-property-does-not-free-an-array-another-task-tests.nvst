@@ -1,0 +1,68 @@
+--TEST--
+A task of `Core\Task::all` that replaces a property does not free the array whose elements another task tests with `is array<T>`: a property, an element of a property's array, a static property and an arm of a `match`. The test reads the whole old array, whose last entry fails it — `rule:types/type-test`
+--FILE--
+<?nvs
+class Item { public function constructor(public int $n) {} }
+
+class Shop {
+    public array<mixed> $rows = [];
+    public array<mixed> $lists = [];
+    public static array<mixed> $shared = [];
+
+    // One inner array many times, so the test runs longer than one time slice and needs little memory.
+    // The last entry is no array of `Item`, so each test of the whole array is `false`.
+    public static function made(): array<mixed> {
+        Item $item = new Item(1);
+        array<mixed> $inner = [];
+        for (int $i = 0; $i < 10000; $i++) { $inner[] = $item; }
+        array<mixed> $made = [];
+        for (int $j = 0; $j < 1000; $j++) { $made[] = $inner; }
+        $made[] = [1];
+        return $made;
+    }
+
+    public function testRows(): bool { return $this->rows is array<array<Item>>; }
+    public function testElement(): bool { return $this->lists[0] is array<array<Item>>; }
+    public function testShared(): bool { return Shop::$shared is array<array<Item>>; }
+    public function testMatch(): bool {
+        return match (true) { $this->rows is array<array<Item>> => true, default => false };
+    }
+
+    // Replaces every property while the test runs, and makes small arrays, so a freed array is reused.
+    public function replace(): string {
+        Core\Time::sleep(2ms);
+        $this->rows = [];
+        $this->lists = [];
+        Shop::$shared = [];
+        array<array<int>> $fill = [];
+        for (int $i = 0; $i < 2000; $i++) { $fill[] = [$i, $i, $i]; }
+        return "replaced " . Core\Arr::count($fill);
+    }
+}
+
+Shop $shop = new Shop();
+
+// 1. A property.
+$shop->rows = Shop::made();
+var $done0 = Core\Task::all({ test: fn(): bool => $shop->testRows(), replace: fn(): string => $shop->replace() });
+echo Core\Json::encode($done0->test), " ", $done0->replace, "\n";
+
+// 2. An element of a property's array.
+$shop->lists = [Shop::made()];
+var $done1 = Core\Task::all({ test: fn(): bool => $shop->testElement(), replace: fn(): string => $shop->replace() });
+echo Core\Json::encode($done1->test), " ", $done1->replace, "\n";
+
+// 3. A static property.
+Shop::$shared = Shop::made();
+var $done2 = Core\Task::all({ test: fn(): bool => $shop->testShared(), replace: fn(): string => $shop->replace() });
+echo Core\Json::encode($done2->test), " ", $done2->replace, "\n";
+
+// 4. An arm of a `match`.
+$shop->rows = Shop::made();
+var $done3 = Core\Task::all({ test: fn(): bool => $shop->testMatch(), replace: fn(): string => $shop->replace() });
+echo Core\Json::encode($done3->test), " ", $done3->replace, "\n";
+--EXPECT--
+false replaced 2000
+false replaced 2000
+false replaced 2000
+false replaced 2000

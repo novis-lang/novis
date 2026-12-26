@@ -8539,8 +8539,9 @@ impl<'a> Lowering<'a> {
     /// [`Self::lower_clone_expr`] applies to its own operand, and the result
     /// being a [`Ty::Bool`] is what makes "right after" safe. It is staged
     /// until then, so a throw out of the class side or of a field's `get` hook
-    /// releases it, and a borrowed subject either can replace is held the same
-    /// way ([`Self::stage_test_subject`]).
+    /// releases it. A borrowed subject that either can replace, or that another
+    /// task can replace while the elements of an array are tested, is held the
+    /// same way ([`Self::stage_test_subject`]).
     fn lower_type_test(
         &mut self,
         inner: &Expr,
@@ -8624,7 +8625,7 @@ impl<'a> Lowering<'a> {
                         self.checked_types.get(tested)
                     );
                 };
-                let later = Later::NONE.then_code(shape.reads_fields());
+                let later = Later::NONE.then_code(shape.runs_other_code());
                 self.stage_test_subject(inner, (value, subject), later, *cur);
                 self.emit_test_shape(shape, value, subject, expr.span, env, cur)
             }
@@ -9051,9 +9052,10 @@ impl<'a> Lowering<'a> {
     /// second of those, which is what makes the row vacuously true — the same
     /// answer `as array<T>` gives one.
     ///
-    /// **Nothing is retained.** [`InstKind::ArrayValueAt`] borrows and the
-    /// element's row only reads, so the subject's own single release by
-    /// [`Self::lower_type_test`] still covers everything this touches; the
+    /// **Nothing is retained here.** [`InstKind::ArrayValueAt`] borrows and the
+    /// element's row only reads. The caller holds a subject that another task
+    /// can replace at the poll ([`TestShape::runs_other_code`]), and that one
+    /// reference covers everything this touches, a nested array included. The
     /// untag of a [`Ty::Tagged`] subject is the same reference read one
     /// representation down, not a second one, and sits on the edge the tag
     /// compare proved.
@@ -9725,13 +9727,14 @@ impl TestShape {
         }
     }
 
-    /// Whether the test reads a property of its subject, at any depth, and so
-    /// can run a `get` hook.
-    pub(super) fn reads_fields(&self) -> bool {
+    /// Whether other code of the request can run before the test has read its
+    /// whole subject: the `get` hook of a property it reads, or another task
+    /// at the poll of [`Self::Every`]'s walk. Either can replace the slot the
+    /// subject is borrowed from, so the caller holds the subject.
+    pub(super) fn runs_other_code(&self) -> bool {
         match self {
-            Self::Field { .. } => true,
-            Self::Every(element) => element.reads_fields(),
-            Self::Any(members) | Self::All(members) => members.iter().any(Self::reads_fields),
+            Self::Field { .. } | Self::Every(_) => true,
+            Self::Any(members) | Self::All(members) => members.iter().any(Self::runs_other_code),
             Self::Tag(_)
             | Self::Class(_)
             | Self::ErasedWalk { .. }

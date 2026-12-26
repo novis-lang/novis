@@ -3015,7 +3015,7 @@ impl Lowering<'_> {
                 let (loaded, _) =
                     self.emit(*cur, Ty::Tagged, InstKind::RefLoad { slot: check.value });
                 // A field's `get` hook can replace what the caller's slot has.
-                if shape.reads_fields() {
+                if shape.runs_other_code() {
                     self.emit_retain(*cur, loaded);
                     self.own_temporary(loaded);
                 }

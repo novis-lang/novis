@@ -57,7 +57,7 @@ impl<'a> Later<'a> {
     /// The same expressions, and with `runs_code` also program code that no
     /// expression among them shows: the `toString` a conversion calls, the
     /// `initProperty` a store's own root read calls, the `get` hooks a shape
-    /// test calls, or what a `Core` member runs while it still reads its
+    /// test calls, another task at the poll of an element test, or what a `Core` member runs while it still reads its
     /// arguments ([`super::ArgSig::runs_code`]). It can replace shared storage
     /// and it can throw. It can never write a local of this frame.
     pub(crate) fn then_code(self, runs_code: bool) -> Self {
@@ -168,7 +168,8 @@ pub enum OperandSite {
     /// property store, stored after the later keys and the value run.
     StoreKey,
     /// The subject of `is` and of a shape conversion, read by the test after
-    /// the class side of `$x is $cls` or an earlier field's `get` hook ran.
+    /// the class side of `$x is $cls` or an earlier field's `get` hook ran, or
+    /// another task ran between two elements.
     TypeTest,
     /// The array a destructuring takes apart, read again after each key.
     Destructure,

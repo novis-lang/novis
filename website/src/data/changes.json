@@ -8,6 +8,16 @@
         "Core\\Task::all",
         "lang:types/array-t"
       ],
+      "text": "A task of `Core\\Task::all` can now replace a property while another task tests its array with `is array<T>`. Before, the test could read freed memory and give a wrong result."
+    },
+    {
+      "kind": "fixed",
+      "security": true,
+      "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:H/VI:H/VA:H/SC:N/SI:N/SA:N",
+      "features": [
+        "Core\\Task::all",
+        "lang:types/array-t"
+      ],
       "text": "A task of `Core\\Task::all` can now replace a property while another task changes the array of that property. Before, the second task could read freed memory, and the server could stop."
     },
     {

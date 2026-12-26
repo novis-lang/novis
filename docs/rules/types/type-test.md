@@ -140,6 +140,13 @@ operator.
 A guarded branch is cheaper with `is` than without it: the `as` a program wrote after a
 `Core\Reflect::typeOf` comparison, and its throw path, are gone, because the test narrows.
 
+**An array stays alive while its elements are tested.** The walk of `is array<T>` polls once per element,
+so another task of `Core\Task::all` can replace the property the array was read from. The test therefore
+holds a reference to an array it read from a property, a static property or an element of either. A walk that
+the runtime does in one call, such as the one of `array<int>`, has no poll and holds nothing
+(`tests/conformance/in-place/a-task-that-replaces-a-property-does-not-free-an-array-another-task-tests.nvst`).
+It costs one retain and one release per test.
+
 **Memory:** none. `is` adds no representation, and every row reads a tag a value already carries.
 A class row, `is static` among them, walks the descriptor chain the value already points to.
 
