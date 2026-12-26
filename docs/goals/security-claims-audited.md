@@ -10,7 +10,7 @@ stages:
     context: [tools/nv/cmd/lints.ts]
   - id: 2
     title: "no tainted or secret value reaches a place that must refuse it"
-    status: open
+    status: done
     context: [docs/rules/security/sink-predicate.md, docs/rules/security/secret-sinks-refuse.md, docs/rules/security/unclassified-parameter-refuses-tainted.md]
   - id: 3
     title: "no request, isolate or reload reaches another one's data"
@@ -170,6 +170,13 @@ breaks many correct programs, and each fix is one word, so security wins over it
 **A menu takes `secret` choices only with `labels`.** The labels are what it prints then, so choosing between keys stays
 possible. The bag is read as it is written in the call.
 
+**A `secret` sent to a fake web service reads back as plain text.** `Core\Test::assertSame` refuses a `secret`, so a `secret`
+result would put `Core\Secret::reveal()` into every test of a header or a body. The record exists only after the program
+itself calls `answerHttp`, which throws in work a server runs. `rule:testing/an-outbound-call-is-answered-from-a-table` has it.
+
+**The compile cache is guarded as a file and not encrypted.** The key would be a file of the same account, and every warm start
+would pay for it. `rule:security/redaction-reaches-the-tools-own-renderings` has it.
+
 **Lanes.** Stage 1 comes first. Stages 2 to 9 share only the register, and run in order.
 
 **The split in stages 2 to 9.** Two `reader` subagents per part of the surface, as above, on their own model.
@@ -193,7 +200,7 @@ The session keeps the judgment, the tests and the register.
   is read: does its value reach output, a path, a query, a command, a log or a template?
 - [x] Every result that depends on a tainted argument is tainted, through arrays, objects, callbacks, generators,
   `match`, exceptions, reflection, serialization and the compiler's own rewrites.
-- [ ] Every way to print, log, dump, throw, store, compare or encode a `secret` value, the test report and the debug
+- [x] Every way to print, log, dump, throw, store, compare or encode a `secret` value, the test report and the debug
   viewer's records included.
 - [x] Every function that makes a value clean checks what its name says, for the place it is used in.
 
@@ -288,50 +295,42 @@ The session keeps the judgment, the tests and the register.
 
 ### State
 
-Stage 1 is done. Stage 2 is open. Its items 1, 2 and 4 are ticked. Item 3 is open, and its rest is under `### Next`.
+Stages 1 and 2 are done: no row of the claim *Qualifier bypass* is `unexamined`. Stage 3 is next, and none of its items is
+started. Its 225 rows are all `unexamined`: 209 of the table `shared-state` and 16 written by hand.
 
-Fixed in this session: the tools print no `secret` literal of the source, wherever it is written.
+Landed in this session:
 
-- `note_secret_text` (`crates/nvs-types/src/redaction.rs`) notes text by the type of its place. `infer` calls it, and so do
-  the defaults and constants (`crates/nvs-types/src/defaults.rs`). `ExprTypeTable::concealed` is the one answer that snippets,
-  the editor, `nvs meta`, the hover of a path and the completion of a constant read.
-- The completion of a constant printed its value. An earlier handoff called completion safe, which was wrong.
-- `property_default_types` is gone from the expression table, and the record format is 25.
+- Nine rows for the ways out of a `secret` that had a test and no row, and two more guards on the row of `throwable.rs`.
+- `a_secret_reaches_each_tier_as_ciphertext_alone` (`crates/nvs-stdlib/src/cache.rs`) reads the stored bytes of both cache tiers.
+- `Core\Process::run` and `spawn` refuse a `secret` in the path, the arguments and `env`. The rule said that the arguments take
+  one, which was wrong. The rule is corrected, and `reject/process-run-and-spawn-refuse-a-secret.nvst` is its case.
+- Two limits are stated now: the compile cache has a `secret` literal as it is written, and `Core\Test::sentHttp` gives a
+  sent `secret` back as plain text.
 
-Green: the build, the new Rust tests by name, clippy, and `nvs lsp-test` over `hover`, `redactions` and `completion`.
-Nothing else ran. The three red jobs of the nightly run 51765271013 are of 7d05d59a4c. Their fixes dc97f8bab8 and
-db6e557a43 are on `main` and not pushed, so the sweep names these jobs until a push.
+Green: the build, clippy, the new Rust test and the new case by name, `bun nv rules --check`, `bun nv security-claims --check`
+and `bun nv site --check changes`. Nothing else ran. The three red jobs of the nightly run 51765271013 are of 7d05d59a4c. Their
+fixes dc97f8bab8 and db6e557a43 are on `main` and not pushed, so the sweep names these jobs until a push.
 
 ### Next
 
-- [ ] `website/src/data/changes.json:1`: `bun nv site --check changes` is red for `lang:programs/doc-comments`, whose tests
-  moved. The likely cause is the new test in `crates/nvs-cli/tests/meta.rs`. That was not checked. Add an `unseen` record.
-- [ ] Decide whether a rule states that the compile cache has a `secret` literal (`crates/nvs-cli/src/cache.rs:851`). Suggested: state
-  it in `rule:security/redaction-reaches-the-tools-own-renderings`. The source beside it has the same text, and the cache's
-  folders and files are private to their owner.
-- [ ] `crates/nvs-stdlib/src/test.rs:1122`: `Core\Test::sentHttp()` gives a sent `secret` back as a plain `string`, also under
-  `nvs run`. Two conformance cases print it that way. Decide whether a rule states the limit or the result is `secret`.
-- [ ] `data/security-claims.json:1`: rows for the ways out of item 3 that have a test and no row. Read each path, then name its guard:
-  - The debugger: `crates/nvs-host/src/debug.rs:994`, `crates/nvs-cli/tests/dap.rs:827` and `:1128`.
-  - A printed configuration: `no_printer_shows_a_secret_directive` (`crates/nvs-config/tests/secret.rs:738`).
-  - The copy to a task or an isolate: `reject/a-secret-value-does-not-cross-a-boundary.nvst`.
-  - A database error: `crates/nvs-stdlib/src/db/bind.rs:1083`. A redirect: `crates/nvs-stdlib/src/http/transport.rs:6875`.
-  - An HTML hole: `crates/nvs-types/tests/html_template.rs:63`. A queue job: `core/queue-a-secret-payload-value-does-not-compile.nvst`.
-  - A sealed cache entry: `crates/nvs-stdlib/src/cache.rs:3204`. Find a test that reads the stored bytes.
-  - The row `crates/nvs-runtime/src/throwable.rs` has one guard. Add `crates/nvs-types/tests/secret.rs:116` and `:130`.
-- [ ] `docs/goals/security-claims-audited.md:1`: tick item 3 and set the stage to done, once the items above are ticked.
-- [ ] `crates/nvs-runtime/src/callable.rs:201`, `call_callable`: correct programs that throw now, and that a later slice may
-  allow. Each was read in the code and not run:
-  - A double whose method takes an `Iterator<int>`: `answered` (`crates/nvs-stdlib/src/test.rs:6906`) calls with
-    `TypeArguments::Unknown`, and the rows of a double have no `param_checks`.
-  - `Core\Arr::sort($sets, {by: fn(Core\ObjectSet<Tag> $s): int => ...})`, also `comparator` and the `by` of the other
-    members. `check_callable_option` (`crates/nvs-types/src/expr/args.rs:1432`) does not compare the function with `T`. Once
-    it does, the calls with `Unknown` in `crates/nvs-stdlib/src/arr.rs` can say `Proven`.
-  - `$typed(...$maps)` and `$typed->call($this, $map)`, which take the checked path also for a written signature
-    (`crates/nvs-ir/src/lower/call.rs:1048` and `:1305`).
+Stage 3, in this order. Two `reader` subagents per item, as `## Standing decisions` says.
+
+- [ ] `crates/nvs-config/src/trust.rs:1`: a data folder another user can write is refused before a session, a cache entry or an
+  artifact is read from it. Read the check, and find or write its test. The rows of `crates/nvs-runtime/src/graph.rs` and
+  `crates/nvs-cli/src/cache.rs` depend on it.
+- [ ] `crates/nvs-stdlib/src/session.rs:1019` and `crates/nvs-stdlib/src/cache.rs:1635`: who reads an entry, and what a client can
+  choose of its key. Then the pools: `crates/nvs-db/src/reset.rs:1`, `crates/nvs-stdlib/src/http/transport.rs:1`,
+  `crates/nvs-stdlib/src/mail/shared.rs:420` and `settings_key` (`crates/nvs-stdlib/src/db/open.rs:675`). `### Backlog` has the
+  suspects already named.
+- [ ] `crates/nvs-types/src/below.rs:1`: everything a stored compile fact depends on is in its key.
+- [ ] `crates/nvs-cli/src/reload_endpoint.rs:1` and `crates/nvs-cli/src/viewer.rs:1`: who may connect, and what a client may ask.
+- [ ] `data/shared-state.json:1`: the 209 `shared-state` rows. Most are counters, latches and test switches with no data of a
+  request. Split them by crate over read-only subagents, and check each answer before its row gets a guard.
 
 These may be red in the full gate:
 
+- The proofs and website stamps of `Core\Test::sentHttp`, whose card and `about.md` changed. `website/src/data/core.json` was not
+  written again.
 - A Rust test that reads `property_default_ty` or the dumped section `property_default_types`, a test of the record's size,
   and a `.lspt` case outside the three folders that ran. The website stamps of `lang:types/qualifiers-tainted-and-secret`.
 - The proofs and website stamps of `Core\Arr::contains`, `keyOf`, `difference` and `intersection`, whose `about.md` pages do not
@@ -422,6 +421,15 @@ These may be red in the full gate:
 
 ### Backlog
 
+- Correct programs that throw at a `callable` (`call_callable`, `crates/nvs-runtime/src/callable.rs:202`). They fail closed, so
+  this is no hole, and a later goal may allow them. Each was read in the code and not run:
+  - A double whose method takes an `Iterator<int>`: `answered` (`crates/nvs-stdlib/src/test.rs:6908`) calls with
+    `TypeArguments::Unknown`, and the rows of a double have no `param_checks`.
+  - `Core\Arr::sort($sets, {by: fn(Core\ObjectSet<Tag> $s): int => ...})`, also `comparator` and the `by` of the other
+    members. `check_callable_option` (`crates/nvs-types/src/expr/args.rs:1478`) does not compare the function with `T`. Once
+    it does, the calls with `Unknown` in `crates/nvs-stdlib/src/arr.rs` can say `Proven`.
+  - `$typed(...$maps)` and `$typed->call($this, $map)`, which take the checked path also for a written signature
+    (`crates/nvs-ir/src/lower/call.rs:1048` and `:1305`).
 - A `property<User>` parameter takes any plain string when a bare `callable` calls the function. Run once: it took the name of a
   private property. It is a gap in the types and no hole: `tainted` and `mixed` text does not compile there (E0895), and a
   read by key reaches public properties alone. The last was read in the code, not run. `propertyPath<T>` and `string<K>`

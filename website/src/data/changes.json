@@ -1598,6 +1598,10 @@
       "hash": "56fe88c57df9d63e",
       "why": "A test writes its route or command parameter as a tainted string. The behaviour of the member is the same."
     },
+    "lang:programs/doc-comments": {
+      "hash": "8d89e51e3f4d96ce",
+      "why": "A new test checks that a masked secret is hidden in the output. The behaviour of doc comments is the same."
+    },
     "tools:cli/the-compile-cache": {
       "hash": "45800185138f44ed",
       "why": "A new test runs generated projects from the cache. The cache itself did not change."
