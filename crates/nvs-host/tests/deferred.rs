@@ -56,6 +56,55 @@ unsafe extern "C" fn records_that_it_ran(
     nvs_runtime::OK
 }
 
+std::thread_local! {
+    /// The bytes [`returns_the_kept_bytes`] returns one more reference to.
+    static KEPT: nvs_runtime::NvsStr =
+        nvs_runtime::NvsStr::new(b"a result long enough to be on the heap");
+}
+
+/// [`records_that_it_ran`]'s contract, with a result on the heap.
+#[expect(
+    unsafe_code,
+    reason = "the contract is `records_that_it_ran`'s, and the result is one \
+              reference that the caller owns"
+)]
+unsafe extern "C" fn returns_the_kept_bytes(
+    _ctx: *mut Ctx,
+    args: *const Value,
+    out: *mut Value,
+) -> i32 {
+    unsafe {
+        drop(OwnedValue::from_raw(*args));
+        *out = Value::bytes(KEPT.with(Clone::clone));
+    }
+    nvs_runtime::OK
+}
+
+/// The result of after-response work is released, because nobody reads it.
+#[test]
+fn the_result_of_after_response_work_is_released() {
+    let mut sched = Scheduler::new();
+    sched.spawn(
+        Ctx::new(OutputSink::Sink),
+        TaskRoot::Request,
+        |connection: &mut Ctx| {
+            let program: Program = Box::new(|request: &mut Ctx, _args| {
+                assert_eq!(
+                    request.defer(callable_of(returns_the_kept_bytes), 0),
+                    Ok(())
+                );
+                Value::null()
+            });
+            let running = Isolate::new(program, Value::null(), Output::Capture)
+                .start(connection)
+                .expect("the isolate was refused before it started");
+            assert!(running.join(connection).ok);
+        },
+    );
+    sched.run();
+    assert_eq!(KEPT.with(nvs_runtime::NvsStr::refcount), 1);
+}
+
 /// A zero-parameter callable calling `invoke`, owned by the caller.
 ///
 /// The table is leaked because a descriptor's address is its identity and it

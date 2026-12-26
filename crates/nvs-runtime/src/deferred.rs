@@ -414,7 +414,16 @@ fn run_one(ctx: &mut Ctx, work: Deferred) -> Option<String> {
         // The tree itself was cancelled while this ran. Nothing to report and
         // nothing left to run: the remaining registrations are drained into
         // this same loop and each finds the cancellation again.
-        Some(Outcome::Cancelled | Outcome::Completed(_)) => None,
+        Some(Outcome::Cancelled) => None,
+        // Nobody reads what the work returned, and the host gave this frame the
+        // one reference each answer has.
+        Some(Outcome::Completed(answers)) => {
+            for answer in answers {
+                // SAFETY: the group returned the answer and keeps no reference.
+                unsafe { answer.release() };
+            }
+            None
+        }
         // No host on this thread — an embedder that installed none. The work
         // was registered and is owed, so it runs here rather than being
         // dropped, and the only thing it loses is the deadline.
