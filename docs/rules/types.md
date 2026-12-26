@@ -2652,6 +2652,15 @@ position and the value given. A written signature discharges the same guard at c
 the mismatch is written. `Core\Arr::map($ints, fn (string $s): string => $s)` over an `array<int>`
 does not compile.
 
+**A function given to a parameter with a written signature is compared with that signature.** The
+check is the one `$f is callable(int): string` runs, so a function that prints its text does not
+reach a `callable(secret string): void` parameter. The compiler emits one marker class for each
+distinct signature a parameter of the program's methods and functions declares
+(`crates/nvs-types/src/callables.rs`). A signature with no marker admits no function, so a missed one
+fails closed. By name, a `callable(static)` parameter is compared as one for the declaring class,
+because the row does not say which class the call names. A function that takes only the subclass
+throws there (`tests/conformance/core/a-bare-callable-gives-a-parameter-only-a-function-of-its-written-signature.nvst`).
+
 **A bare `callable` gives no object to a parameter with type arguments.** The row check cannot test
 the `int` of an `Iterator<int>`, so the call throws a `LogicError`. A `Core` parameter declared with a
 signature compared the arguments where the callback was written, so its member says that they are
@@ -2700,8 +2709,9 @@ field needs. The shape-of-callables type that `Core\Task::all` takes stays, as a
 more: no type variable can be bounded, and without it `Task::all(5)` would compile and answer `mixed`.
 What it accepts is ordinary assignability, and what it binds is the same structural walk.
 
-- **Memory:** none. A written signature adds no runtime representation, no heap shape and no
-  per-callable growth. The parameter tags and the arity stay on every callable value, and the
+- **Memory:** nothing per request and nothing per callable. A written signature adds no runtime
+  representation and no heap shape. Each distinct signature a parameter declares costs one marker
+  descriptor per process, and one conformance entry for each function that satisfies it. The parameter tags and the arity stay on every callable value, and the
   `invoke` row's two small vectors of checks on every callable class, once per process. A bare
   `callable` call spends one class walk per class-typed argument and one element walk per
   typed-array argument. The entry check spends one scan of the argument's ancestry per

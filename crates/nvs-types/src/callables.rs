@@ -31,12 +31,17 @@
 //! A declared property's type is tested too. A write by name checks the
 //! written value the way `is` does (`rule:types/erased-member-access`), so a
 //! signature written in a property's type gets its marker even where no `is`
-//! names it.
+//! names it. A parameter's type is tested the same way, by a call through a bare
+//! `callable` and by a call by name (`rule:types/callable-signature`). So the
+//! signatures in the parameters of every function value and of every method the
+//! program declares get their markers too. Without one the check could read
+//! only that the value is an object, and `nvs_ir::lower` refuses the value.
 //!
 //! **What it spends** (`rule:programs/memory-priority`): nothing per request
-//! or per task. Per compiled unit, one field-less descriptor per tested
-//! signature and per signature a property declares, and one conformance edge
-//! per anonymous function that satisfies one.
+//! or per task. Per compiled unit, one field-less descriptor per distinct
+//! signature that is tested or that a property or a parameter declares, and one
+//! conformance edge per function value that satisfies one. The check compares
+//! each such signature with each distinct type of a function value once.
 //!
 //! # Why it is one pass at the end
 //!
@@ -47,7 +52,9 @@
 //! [`crate::expr_table::ExprTypeTable::record_callable_value`], and every
 //! tested type through [`crate::expr_table::ExprInfo::TypeTest`].
 
+use nvs_diagnostics::Span;
 use nvs_hir::ClassGraph;
+use rustc_hash::FxHashMap;
 
 use crate::expr_table::ExprTypeTable;
 use crate::signatures::SignatureTable;
@@ -81,19 +88,43 @@ pub(crate) fn resolve(
     for declared in exprs.all_property_types().collect::<Vec<_>>() {
         collect_signatures(declared, interner, &mut tested);
     }
-    // The property table is a hash map, so the order is made total here: a
+    let values = exprs.callable_values().collect::<Vec<_>>();
+    // Many function values share one type, and one comparison answers for all.
+    let mut by_type: FxHashMap<TypeId, Vec<Span>> = FxHashMap::default();
+    for (span, held) in values {
+        by_type.entry(held).or_default().push(span);
+    }
+    for held in by_type.keys() {
+        if let Ty::CallableSig { params, .. } = interner.get(*held) {
+            for param in params.iter() {
+                collect_signatures(*param, interner, &mut tested);
+            }
+        }
+    }
+    for (qname, class) in signatures.iter() {
+        // The runtime has the methods of a `Core` class, and no row of this unit
+        // names their parameters.
+        if qname.is_core() || qname.is_reserved_global_interface() {
+            continue;
+        }
+        for param in class.methods.values().flat_map(|sig| sig.params.iter()) {
+            collect_signatures(*param, interner, &mut tested);
+        }
+    }
+    // The tables are hash maps, so the order is made total here: a
     // unit lowers to the same descriptors in the same order every time.
     tested.sort_unstable_by_key(|sig| marker_label(*sig, interner));
     if tested.is_empty() {
         return;
     }
-    let values = exprs.callable_values().collect::<Vec<_>>();
     for sig in tested {
         let label = marker_label(sig, interner);
-        let conformers = values
+        let conformers = by_type
             .iter()
-            .filter(|(_, held)| crate::expr::is_assignable(*held, sig, interner, graph, signatures))
-            .map(|(span, _)| *span)
+            .filter(|(held, _)| {
+                crate::expr::is_assignable(**held, sig, interner, graph, signatures)
+            })
+            .flat_map(|(_, spans)| spans.iter().copied())
             .collect::<Vec<_>>();
         // Recorded whether or not anything conforms, for
         // `nvs_ir::lower::CALLABLE_MARKER`'s reason: a walk needs a descriptor

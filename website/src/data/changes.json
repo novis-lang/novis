@@ -6,6 +6,17 @@
       "breaking": true,
       "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:H/VI:H/VA:H/SC:N/SI:N/SA:N",
       "features": [
+        "lang:types/callable-classes-object-shapes"
+      ],
+      "text": "A call through a plain `callable` now checks a function that you pass to a parameter such as `callable(int): string`. A function with another signature throws a `LogicError`. Before, every function was accepted, so a function could read a value as another type or print a `secret`.",
+      "instead": "Pass a function whose parameters and return type fit the type of the parameter."
+    },
+    {
+      "kind": "fixed",
+      "security": true,
+      "breaking": true,
+      "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:H/VI:H/VA:H/SC:N/SI:N/SA:N",
+      "features": [
         "lang:classes/inheritance"
       ],
       "text": "A method that replaces a parent's method can no longer give an `inout` parameter a wider type. Before, the method could write a number into a `string` variable of the caller, and the program read memory at a wrong address. It could also write a `secret` into a plain variable.",

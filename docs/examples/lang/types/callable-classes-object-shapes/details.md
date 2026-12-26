@@ -1,6 +1,10 @@
 A string is never a `callable`. `callable $f = "strlen";` is the error `E0418`. Write a method
 reference such as `Core\Str::length` instead.
 
+A plain `callable` does not say which parameters it takes, so each call of it is checked while the
+program runs. If a parameter has the type `callable(int): string`, the function you give it must fit
+that type. Another function throws a `LogicError`.
+
 Any class instance can be assigned to an `object` variable. You can read a property through it by
 name, and the result is `mixed`. A property the object does not have throws a `RuntimeError`.
 `$o is Cell` tests the class, and `$o as Cell` converts to it. If the object is another class, `as`

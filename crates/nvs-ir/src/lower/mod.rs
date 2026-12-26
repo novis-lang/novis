@@ -1167,8 +1167,12 @@ fn deep_check(id: TypeId, scope: &SlotScope<'_>) -> Option<SlotCheck> {
 /// That covers `mixed`, `iterable`, an intersection and a class with no layout
 /// of its own that is not a `Core` class with instances, whose label no
 /// descriptor carries. A single-value `string` keeps the `string` tag alone,
-/// because its value is not a payload a list can hold. A written signature
-/// the checker recorded no marker for keeps the object tag alone.
+/// because its value is not a payload a list can hold.
+///
+/// A written signature is tested by its marker class. One the checker recorded
+/// no marker for becomes a [`SlotCheck::Generic`], which admits no value nobody
+/// compared: the object tag alone would let a function read an argument as
+/// another type.
 ///
 /// An enum admits its own case values under its own tag, which is all the
 /// identity a case in a tagged value has (`rule:enums/representation`). So a
@@ -1220,12 +1224,10 @@ fn slot_check(id: TypeId, scope: &SlotScope<'_>) -> SlotCheck {
             CheckedTy::Class(name, _) => SlotCheck::ClassRef(name.shared()),
             _ => SlotCheck::Any,
         },
-        CheckedTy::CallableSig { .. } => scope
-            .exprs
-            .callable_sig_marker(id)
-            .map_or(SlotCheck::Repr(Ty::Object), |marker| {
-                SlotCheck::Class(marker.into())
-            }),
+        CheckedTy::CallableSig { .. } => scope.exprs.callable_sig_marker(id).map_or_else(
+            || SlotCheck::Generic(Box::new(SlotCheck::Repr(Ty::Object))),
+            |marker| SlotCheck::Class(marker.into()),
+        ),
         CheckedTy::Enum(qname, backing) => match scope.enums.get(qname) {
             Some(info) => {
                 let mut values: Vec<u64> = info.cases.values().map(|v| enum_bits(*v)).collect();

@@ -1,0 +1,98 @@
+--TEST--
+A call through a bare `callable`, or by name, gives a parameter with a written signature only a function that an assignment would accept there: a function that takes a `secret` as plain text, or reads another type, throws a `LogicError` before the body runs — `rule:types/callable-signature`, `rule:security/secret-propagation`
+--FILE--
+<?nvs
+class Relay {
+    // The compiler does not know what `$f` takes, so each call is checked while the program runs.
+    public static function give(callable $f, callable $g): void {
+        try {
+            $f($g);
+        } catch (LogicError $e) {
+            echo "LogicError: ", $e->message, "\n";
+        }
+    }
+    public static function giveList(callable $f, array<callable> $g): void {
+        try {
+            $f($g);
+        } catch (LogicError $e) {
+            echo "LogicError: ", $e->message, "\n";
+        }
+    }
+}
+
+class Work {
+    public static function secretly(callable(secret string): void $g): void {
+        secret string $key = "hunter2";
+        $g($key);
+    }
+    public static function twice(int $n): int { return $n * 2; }
+    public function count(callable(bool): int $g): void { echo $g(true), "\n"; }
+}
+
+// 1. A function that prints its text does not get the secret.
+callable $prints = fn(string $s): void => { echo "printed ", $s, "\n"; };
+Relay::give(fn(callable(secret string): void $g): void => { secret string $k = "hunter2"; $g($k); }, $prints);
+Relay::give(Work::secretly, $prints);
+// A function that takes a secret gets it.
+Relay::give(Work::secretly, fn(secret string $s): void => { echo "took a secret\n"; });
+
+// 2. A function that reads an `int` does not get a `bool`.
+Relay::give(fn(callable(bool): int $g): void => { echo $g(true), "\n"; }, fn(int $n): int => $n + 1);
+Relay::give(fn(callable(int): int $g): void => { echo $g(4), "\n"; }, fn(int $n): int => $n + 1);
+Relay::give(fn(callable(int): int $g): void => { echo $g(4), "\n"; }, Work::twice);
+// A wider parameter and fewer parameters are accepted, as in an assignment.
+Relay::give(fn(callable(int): int $g): void => { echo $g(4), "\n"; }, fn(mixed $n): int => 7);
+Relay::give(fn(callable(int): int $g): void => { echo $g(4), "\n"; }, fn(): int => 8);
+// The result is compared too.
+Relay::give(fn(callable(int): string $g): void => { echo $g(4), "\n"; }, fn(int $n): int => $n);
+
+// 3. A nullable parameter and an array of functions.
+Relay::give(fn(?callable(bool): int $g): void => { echo $g == null ? 0 : $g(true), "\n"; }, fn(int $n): int => $n);
+Relay::giveList(fn(array<callable(bool): int> $g): void => { echo $g[0](true), "\n"; }, [fn(int $n): int => $n]);
+Relay::giveList(fn(array<callable(bool): int> $g): void => { echo $g[0](true), "\n"; }, [fn(bool $b): int => 9]);
+
+// 4. A method called by name.
+try {
+    Core\Reflect::forObject(new Work())->call(new Work(), "count", [fn(int $n): int => $n]);
+} catch (Throwable $e) {
+    echo Core\Reflect::forObject($e)->name(), "\n";
+}
+Core\Reflect::forObject(new Work())->call(new Work(), "count", [fn(bool $b): int => 3]);
+
+// 5. By name, the class that `static` names is not known, so `callable(static)` is
+// compared as a function for the class that declares the method.
+class Model {
+    public string $id = "m1";
+    public function check(callable(static): bool $rule): string { return $rule($this) ? "yes" : "no"; }
+}
+class Order extends Model { public int $total = 5; }
+class ByName {
+    public static function check(callable $rule): void {
+        try {
+            echo Core\Reflect::forObject(new Order())->call(new Order(), "check", [$rule]) as string, "\n";
+        } catch (LogicError $e) {
+            echo "LogicError\n";
+        }
+    }
+}
+ByName::check(fn(int $n): bool => $n > 5);
+ByName::check(fn(Order $o): bool => $o->total == 5);
+ByName::check(fn(Model $m): bool => $m->id == "m1");
+--EXPECT--
+LogicError: argument 1 to a `callable` does not accept a function
+LogicError: argument 1 to a `callable` does not accept a function
+took a secret
+LogicError: argument 1 to a `callable` does not accept a function
+5
+8
+7
+8
+LogicError: argument 1 to a `callable` does not accept a function
+LogicError: argument 1 to a `callable` does not accept a function
+LogicError: argument 1 to a `callable` does not accept an array holding a function
+9
+LogicError
+3
+LogicError
+LogicError
+yes
