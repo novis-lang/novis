@@ -331,47 +331,64 @@ The session keeps the judgment, the tests and the register.
 
 ### State
 
-Stages 1 to 4 are done. In stage 5 the rows of `object.rs`, `revoke.rs`, `string.rs`, `value.rs` and `array.rs` are `guarded`. The last session
-closed a hole of `Core\Command::run` and made the entries into compiled code `unsafe`. The build and clippy are green.
+Stages 1 to 4 are done. In stage 5 the rows of `object.rs`, `revoke.rs`, `string.rs`, `value.rs` and `array.rs` are `guarded`. The build and
+clippy are green. The last session ran no test. A reader reported three strong suspects of calls by name, which are the first item of `### Next`.
 
+- **`Value::class_desc`, `shape_codec`, `source_const` and `ClassAddr::of` are `unsafe`**, and each caller has its reason. The reasons of
+  `descriptor_of`, of the allocator, of `Thrown` and of the class reads in `helpers.rs` are corrected, and so are the docs of a native method row.
+- A second reader read all of `throwable.rs` and each `unsafe` block of `helpers.rs` and found no hole, only the reasons that are corrected now. It did
+  not settle: whether a `class<T>` value may cross into an isolate of another unit, and whether the children of a task group share the parent's class table.
 - **A `#[Core\Command]` method with an `inout` parameter is E0789** (55a02f3a24). It compiled before, and `count 4096` read 4096 as an address and crashed the process.
   A search for the same pattern found no other one: every other handler is refused by the compiler or compared at the call.
 - **`call_at`, `call_slots`, `call_unwind`, `call_typed_method` and `call_static` are `unsafe`** (1baa83b2b1), and each caller has its reason. `call_static` compares with
   `row_fits`. `call_typed_method` compares the count and `static`, and allows `inout` for a partial. `call_hook` goes through `call_method`. `sequence.rs` calls a `Member`
   that `member_of` compared. `method_address` and the `native` arms are gone.
-- Ran green: 68 cases of `tests/conformance` over commands, `dispatch`, partials and `AfterEachTest`, and the two changed Rust tests.
+
 - Settled by running it: an object that is no `Iterator` does not reach a walk. `Core\Arr::from`, `Core\Json::encodeEach`, `Core\Csv::rows` and `Core\Mime::detect` refuse it
   through a bare `callable`, and so do a parameter `Iterable<int>` or `int|Iterator<int>` and `as Iterable<mixed>`. `Core\Markdown::toHtmlEach` was not reached,
   because the call had too few arguments. A plain `iterable` does not compile as such an argument.
-- Settled by running it: a method with one more optional parameter than its interface declares is `E0404`, so a call through `Iterator` or `Parses` has every slot.
+
 - Settled by reading: a description that two units share has no dead class address, because its key has the address and `class_links`
   (`crates/nvs-codegen/src/lib.rs`) covers every class a payload names. No `finally` runs in `release_statics` as a context drops, because
   `Drop for Ctx` takes the current context off the thread first.
-- A second reader read `dispatch.rs`, `alloc.rs`, `throwable.rs` and `helpers.rs`. Its list is in `### Next`, and
-  only the part about `dispatch.rs` is checked. It did not read `throwable.rs:1-330` and `:365-560`, and the parts of `helpers.rs` with no `unsafe`.
+
 - The heap's guard in `objmap.rs` and `objset.rs` has no test, and neither has the order in `ctx/error.rs` (the old error is freed last).
 - The red test of the nightly run 51927159047 is `every_malformed_wire_request_kind_grows_nothing`. 8f5b2cbd63 fixes it on the local
   `main`, which is not pushed (over 430 commits ahead), so a nightly run on `origin/main` stays red.
 
 ### Next
 
-Stage 5, the runtime's `unsafe` code. No confirmed hole is open.
+Stage 5, the runtime's `unsafe` code. No confirmed hole is open. The three suspects of the first item were read in the code and not run.
 
-- [ ] `crates/nvs-runtime/src/dispatch.rs:42`, `descriptor_of`, and the last reasons before its row is `guarded`: `descriptor_of` and its callers must say that a descriptor outlives every
-  instance, and `CrossedFixtures` also gets its copies from `decode`. The doc of `dispatch_table` (`crates/nvs-stdlib/src/instance.rs:1280`) says that a native row
-  borrows slot 0, and `:63` says that it releases it. The second is right (`crates/nvs-stdlib/src/cursor.rs:70`). `MethodRow::native` (`object.rs:1046`) may have the same error.
+- [ ] `crates/nvs-ir/src/lower/mod.rs:2420` and `crates/nvs-ir/src/lower/call.rs:1712`, `:1935`: three calls that may read an object as another class.
+  Write the smallest failing case for each first, and fix each confirmed one with its entry and vector:
+  - A `by` forward has no `param_checks` and no class labels, so `check_param_types` (`crates/nvs-runtime/src/dispatch.rs`) compares the tag alone.
+    `mixed $m = new Wrap(...); $m->feed(new Plant())`, where the inner `feed` takes a `Dog`. Also `array<int>`, `?Dog` and `Core\Reflect`.
+  - `class W implements Comparable by $inner`: `$w1 <=> $w2` passes `$w2`, a `W`, to the `compareTo(self)` of the inner class
+    (`crates/nvs-types/src/conformance.rs:1860`, `crates/nvs-ir/src/lower/operator.rs:297`). `Core\Arr::sort` may reach it too.
+  - `Comparable $a = new Price(); var $f = $a->compareTo(...); $f(new Money());` has no same-class check (`crates/nvs-ir/src/lower/anon_fn.rs:791`).
+    `tests/conformance/soundness/compare-to-param.nvst` takes references through a class type only.
+- [ ] `crates/nvs-runtime/src/abi.rs:1098`: a cancellation after an `Ok` body drops the result. `nvs_array_write_through` and `nvs_array_unset_through`
+  (`crates/nvs-runtime/src/helpers.rs:463`, `:599`) take the root over on `Ok`, so the caller may free it a second time. It needs a `finally`, run by the
+  release of the replaced element, that waits and is cancelled. Read, not run. Also run `$m["k"][$m["k"]["x"]] = v` with a key that is the replaced
+  value itself, because `LentKey::of` (`helpers.rs:393`) borrows the key for the whole write.
+
+- [ ] `crates/nvs-runtime/src/abi.rs:1612`: the safe `call` takes the `HELPER` of a helper that releases an argument, so a second call with the same value
+  frees it twice. No program reaches that. About 70 helpers do it: each `advance`, `current` and `iterate` of a `Core` walk (`cursor::consume`), the
+  three `_mismatch` helpers, `nvs_clone_not_an_object`, the two floors of `dispatch.rs` and four `nvs_array_*` helpers with `inout` or `_through` in the name.
+  Suggested: a form of `nvs_helper!` for them that has no safe `HELPER`, and tests that call them through `call_unchecked`. The tests
+  in `cursor.rs`, `channel.rs`, `io.rs`, `request.rs`, `file_scan.rs` and `reference_steps.rs` use the constant.
+  Then the rows of `alloc.rs`, `throwable.rs`, `helpers.rs` and `dispatch.rs` get their guards. The erased call's text for a native row
+  (`dispatch.rs`, `if row.native`) says that such a member borrows its receiver, which is false.
   `Unit::call_on_new_instance` (`crates/nvs-codegen/src/lib.rs:1181`) is safe and takes any arguments. It is for stage 6.
-- [ ] `crates/nvs-runtime/src/helpers.rs:3597`, `:3873` and `:3976` release `args[1]`, and the safe `call` (`abi.rs`, `pub fn call`) says nothing of it. A second call with
-  the same value frees it twice. `Value::class_desc` (`value.rs:887`) and `Value::source_const` (`:980`) are safe and take any pointer, which
-  `helpers.rs:155`, `:183` and `:275` read.
-- [ ] `crates/nvs-runtime/src/alloc.rs:854`, `:867`, `:822`, `:650` and `:919`: the reasons. A pointer may come from `alloc_zeroed`, `realloc` or another thread. What holds is that
-  each pooled block was taken from `Backing` with its class's layout, and the given layout maps to that class.
-  Then `throwable.rs:821`, `:1291` (the object's class table must live) and `helpers.rs:2309` (each carrier class has the slot).
-- [ ] `crates/nvs-runtime/src/array.rs:4354`: the causes of the last fixes were not searched for once more. A reader started it and was stopped before it reported.
-  Look for a call that takes a reference and may then return a status other than `OK`, for a result that a `match` on `Outcome` ignores, and
-  for a call by name with no check (`crates/nvs-ir/src/lower/mod.rs:3170`). `nvs_array_spread` and `nvs_array_spread_owned` keep the reference right.
+- [ ] `crates/nvs-runtime/src/array.rs:4354`: the search for the causes of the last fixes found the suspects above, and none in a `match` on `Outcome`.
+  Not read: enum conformance, `Core\Test` doubles, router gates, `fromRow`, JSON decode, `parse` and the generated `create`
+  (`crates/nvs-ir/src/lower/anon_fn.rs:1264`, which has no `param_checks` either).
 - [ ] `crates/nvs-runtime/src/ctx/trace.rs:1157` and the other files: a second reader gets each path without the first one's reasons. Then the rows get their guards.
   Not settled: `nvs_copy_count` (`ctx/trace.rs:1157`), and on macOS more than 256 exits in one turn of `child_watch.rs:874`.
+
+The full gate of the `unsafe` class values may be red in the unsafe register and the numbers page, because the number of `unsafe` uses changed in many
+files, and in a doc link of the new comments. The changed tests of `nvs-stdlib`, `nvs-host`, `nvs-runtime` and `nvs-codegen` compile and did not run.
 
 The full gate of the entries into compiled code may be red in these:
 
