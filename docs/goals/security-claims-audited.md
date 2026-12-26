@@ -127,6 +127,10 @@ read, and a search of the earlier goals or Miri runs the file.
 does not say whether its keys are `tainted`, and refusing every such map would refuse the common one with a
 visitor's `href`. `rule:core-classes/html-attributes` states the bound and the declined ways.
 
+**Applications of one server share the metric names.** An application's name is an absolute path, so a label with it would
+start each series again at every release. `rule:observability/metrics-three-members` says it with the declined ways, and
+the pages of the three members tell the program to start each name with its own.
+
 **Applications on one shared store share its keys.** An application's name is an absolute path. In the key it would
 split one login limit per install path and start it again at each release. `rule:core-api/two-cache-tiers` says it, and
 the pages of `put` and `consume` tell the program to start its keys with its own name.
@@ -297,15 +301,20 @@ The session keeps the judgment, the tests and the register.
 
 Stages 1 and 2 are done. Stage 3 is open, and no confirmed hole is open.
 
-The last session fixed the hole of a first extension call after a reload. A unit keeps the extension set it was typed
-against, and `in_tree` (`crates/nvs-cli/src/extensions.rs`) has one `Calls` per set in a request's tree. Run once on Windows
-and green: the test of the fix and `a_reload_that_narrows_an_extension_grant_reaches_the_next_request`
-(`crates/nvs-cli/tests/live_config.rs`). An `Explore` search of the process-wide values that a reload replaces found no second
-one whose shape compiled code trusts. It did not open every static of `nvs-lsp`, `nvs-server` and `nvs-codegen`.
+The last session fixed the hole of a compile that a reload overtakes. A compile clones one `CompileBasis`
+(`crates/nvs-cli/src/script.rs`) at its start, and each table compares its number (`is_older`), so an older compile stores
+nothing. `a_compile_that_a_reload_overtakes_stores_nothing` failed on the old code in its first case, the regex policy, and
+stopped there. On the new code both cases are green, on Windows. Its second case, another extension pin, never ran on the
+old code. That a new process ran a unit stored on disk under the wrong key was read in the code and not run.
+
+The shared metric names are decided and written, in the rule and on the three pages. No code changed for it.
+
+An `Explore` search of an earlier session over the process-wide values that a reload replaces did not open every static of
+`nvs-lsp`, `nvs-server` and `nvs-codegen`.
 
 Not run: `the_schema_is_read_once_per_pool` (`crates/nvs-stdlib/tests/ldap.rs`), which needs Samba.
 
-The table `shared-state` has 99 rows, of which 12 are `guarded`. The row of the artifact key names three tests and stays
+The table `shared-state` has 99 rows, of which 12 are `guarded`. The row of the artifact key names four tests and stays
 `unexamined`, because the rest of the key was not compared with everything a unit depends on.
 
 Not run from the sessions before: the queue's collation test on MariaDB, and the changed debug snapshot (`read`,
@@ -319,34 +328,7 @@ the local `main` and not pushed, so the sweep names these jobs until a push.
 
 Stage 3, in this order.
 
-- [ ] `crates/nvs-cli/src/script.rs:4138`: a compile reads the live extension set at its start, and `self.env()` and
-  `self.cache` only later (`:4280`, `:4294`). If a reload installs a new set and calls `rekey_or_drop` (`:2575`) in between, the
-  unit typed against the old set may be stored under the new key, also on disk. A new process with the new set would then run
-  it. In the same way `keep` (`:2171`) can put old function code back after the clear, and the next compile reuses it. A
-  request's compile is never `outdated`. Read in the code, not run, and nothing is written. The design, settled in the code:
-  - One `RwLock<Basis>` replaces the fields `env`, `backtracking` and `cache` (`:1519` to `:1579`). `Basis` is `Clone` and has a
-    change count, the environment, the backtracking policy, the `Option<Arc<Set>>` from `extensions::live()` and the cache.
-    An `AtomicU64` beside it has the count too, so a table's lock is never held while the basis is locked.
-  - `rekey_to` always takes the new live set, also where nothing else moved. Where the environment or the policy moved, it adds
-    to the count under the basis's lock, releases that lock, and only then clears the tables.
-  - `compile_claimed` (`:3174`) clones the basis once and gives it to `compile`, `whole_hit` and `back_end_settings`. The clone's
-    cache is keyed with the clone's environment, so the two `rekey` calls on the shared cache go.
-  - The published key is made with the basis's environment, and not with that of the claimed key, which may be older.
-  - `record`, `keep`, `kept_for`, `front_for` and `keep_front` compare the count under the lock of their own table. An older
-    compile stores and takes nothing. Its caller still gets the unit, its placeholder goes through `release`, and it moves no
-    pointer. A background compile that is older ends like an `outdated` one.
-  - An older compile gets a new lean session in `front_for`, also where it waited for the graph. Its `Lending` says whether it
-    took the graph. If it did, `keep_front` frees the graph and wakes the others. If not, it touches nothing.
-  - `OwedManifest` has the compile's own cache, which `write_owed` (`:2241`) uses where the unit owes nothing else.
-  - The test: hold a request's compile at `stop_point::Point::Lower`, call `rekey_to` with a changed `[regex] backtracking` and
-    in a second case with another `[[extension]]` pin, release it, and see that `held()` is 0, that the caller got its unit and
-    that the next request compiles again. The changed policy is the plainer case, because it is in no in-memory key.
-  - It needs a `changes.json` entry, and the row of the artifact key in the register gets the test.
-- [ ] `crates/nvs-runtime/src/metrics.rs:1146`: all applications of a server share the metric names, so one can change the
-  series of another or use up `max_series`. The error for a wrong kind names the file and line of the other one. Read in the
-  code, not run. No rule says that they are shared. Recommended: keep them shared, as the keys of a shared store are, and say
-  it in `docs/rules/observability/metrics-three-members.md` and on the pages of the three members, with the advice to start
-  each name with the application's own.
+
 - [ ] `data/security-claims.json:1`: the other 88 `shared-state` rows and the hand-written ones. The readers found no test that
   goes red for channels, for schedules and for most values set once at the start. The shared cache tier and `graph.rs` were
   not read. A value set once from the program file or the command line may need a guard that a check derives, as for numbers.
@@ -373,6 +355,10 @@ Stage 3, in this order.
 
 These may be red in the full gate:
 
+- The other unit tests of `crates/nvs-cli/src/script.rs`, `reload.rs` and `serve/mounts.rs`, and
+  `crates/nvs-cli/tests/live_config.rs`, which did not run since the change of the compile's configuration. A test that
+  counts the write guards of a reload (`Compiler::epoch`), because one that moves nothing takes one fewer. The website stamps
+  of `tools:cli/the-compile-cache` and of the three members of `Core\Metrics`, and the proofs of those three.
 - A test that pins the size of `Ctx` or an offset in it, which has one more field, and one that reads the message of an
   extension call that is not loaded. A test that counts instances or places of one request that calls a built-in component and
   an `[[extension]]` class, because each has its own `Calls` now. The website stamps of
