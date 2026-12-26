@@ -1,0 +1,38 @@
+--TEST--
+`Core\ObjectMap` drops a revoked value that was set a second time, under a new key that is `==` to the first one — `rule:core-api/collections-drop-revoked-objects`
+--FILE--
+<?nvs
+final class Grant implements Revocable {
+    public function constructor(public string $name) {}
+}
+
+final class Shop {
+    public static function fill(Core\ObjectMap<Core\Time\Date, Grant> $map, Grant $first, Grant $second): void {
+        $map->set(Core\Time\Date::at(2026, 12, 25), $first);
+        $map->set(Core\Time\Date::at(2026, 12, 25), $second);
+    }
+
+    public static function run(): void {
+        Core\ObjectMap<Core\Time\Date, Grant> $map = new Core\ObjectMap<Core\Time\Date, Grant>();
+        Grant $first = new Grant("first");
+        Grant $second = new Grant("second");
+        Shop::fill($map, $first, $second);
+        // New dates may get the memory of the second key.
+        array<Core\Time\Date> $others = [
+            Core\Time\Date::at(2001, 1, 1),
+            Core\Time\Date::at(2002, 2, 2),
+            Core\Time\Date::at(2003, 3, 3),
+        ];
+        $second->revoke();
+        bool $has = $map->has(Core\Time\Date::at(2026, 12, 25));
+        echo $has ? "still there" : "gone", " ", $map->count(), "\n";
+        // The first value is in no map any more.
+        $first->revoke();
+        echo $map->count(), " ", Core\Arr::count($others), "\n";
+    }
+}
+
+Shop::run();
+--EXPECT--
+gone 0
+0 3

@@ -559,12 +559,13 @@ nvs_runtime::nvs_helper! {
             Ok(held_under(receiver, key, "set")?.is_some_and(|held| same(held, value)))
         });
         if let Ok(true) = written {
+            let kept = kept_key(receiver, key, "set")?;
             if let Some(old) = &old {
-                revoke::unlink(old.get(), receiver, MembershipKind::MapValue, key);
+                revoke::unlink(old.get(), receiver, MembershipKind::MapValue, kept);
             } else {
-                revoke::link(key, receiver, MembershipKind::MapKey, Value::null());
+                revoke::link(kept, receiver, MembershipKind::MapKey, Value::null());
             }
-            revoke::link(value, receiver, MembershipKind::MapValue, key);
+            revoke::link(value, receiver, MembershipKind::MapValue, kept);
         }
         // Gives up the reference taken above, before a refused write throws.
         drop(old);
@@ -591,6 +592,24 @@ fn held_under(receiver: *mut ObjHeader, key: Value, member: &str) -> Result<Opti
     }
     let values = store::borrow(receiver, VALUES, &CLASS, member)?;
     Ok(store::find(&values, keying, key))
+}
+
+/// The key `receiver` keeps for the entry `key` finds, borrowed from its store.
+///
+/// It is another object than `key` where an equal `Core\Time` value was set
+/// first. A membership does not retain an object key, so it may name only the
+/// one the map keeps alive.
+///
+/// # Errors
+///
+/// [`store::borrow`]'s, unchanged.
+fn kept_key(receiver: *mut ObjHeader, key: Value, member: &str) -> Result<Value, Fault> {
+    if key.obj_ptr().is_none() || keying_of(receiver) != store::Keying::Chain {
+        return Ok(key);
+    }
+    let (chain, _) = at(receiver, key, member)?;
+    let keys = store::borrow(receiver, KEYS, &CLASS, member)?;
+    Ok(keys.get(&chain).unwrap_or(key))
 }
 
 /// Calls `visit` with each key and value `receiver` holds, both borrowed. A
@@ -666,8 +685,9 @@ fn remove_entry(
             return Ok(());
         }
         if let Some(value) = held {
-            revoke::unlink(value, receiver, MembershipKind::MapValue, key);
-            revoke::unlink(key, receiver, MembershipKind::MapKey, Value::null());
+            let kept = kept_key(receiver, key, member)?;
+            revoke::unlink(value, receiver, MembershipKind::MapValue, kept);
+            revoke::unlink(kept, receiver, MembershipKind::MapKey, Value::null());
         }
     }
     remove_pair(receiver, key, member)

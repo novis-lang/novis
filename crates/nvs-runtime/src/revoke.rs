@@ -422,13 +422,19 @@ pub unsafe fn revoke(ptr: *mut ObjHeader, site: *const u8) {
         unsafe_code,
         reason = "the object and every collection on its list are live: a \
                   collection unlinks its members before it is freed, and one a \
-                  release already owns was left out above. Each is retained here \
-                  and released once the walk ends"
+                  release already owns was left out above. An object key is live \
+                  because its entry is still in that collection. Each is retained \
+                  here and released once the walk ends"
     )]
     unsafe {
         object.retain();
         for entry in &list.entries {
             Value::from_obj_ptr(entry.collection).retain();
+            // A removal may run a `finally` that takes a later entry out, and
+            // the collection had the only reference to that entry's key.
+            if entry.key.obj_ptr().is_some() {
+                entry.key.retain();
+            }
         }
         for entry in &list.entries {
             let class = &*NvsObj::class_of(entry.collection);
@@ -442,9 +448,8 @@ pub unsafe fn revoke(ptr: *mut ObjHeader, site: *const u8) {
             }
         }
         for entry in &list.entries {
-            if entry.key.obj_ptr().is_none() {
-                entry.key.release();
-            }
+            // The reference `link` took, or for an object the one from above.
+            entry.key.release();
             Value::from_obj_ptr(entry.collection).release();
         }
         object.release();

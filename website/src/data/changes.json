@@ -5,6 +5,15 @@
       "security": true,
       "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:H/VI:H/VA:H/SC:N/SI:N/SA:N",
       "features": [
+        "lang:classes/revocable-objects"
+      ],
+      "text": "`Core\\ObjectMap` now deletes a revoked value that you stored a second time under an equal `Core\\Time` key. Before, the map could still return the revoked object, and the program could read memory that was already free."
+    },
+    {
+      "kind": "fixed",
+      "security": true,
+      "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:H/VI:H/VA:H/SC:N/SI:N/SA:N",
+      "features": [
         "lang:classes/propertyobserver",
         "lang:classes/lateinit"
       ],
