@@ -12137,7 +12137,12 @@
       "claim": "Memory unsafety",
       "table": "unsafe",
       "path": "crates/nvs-runtime/src/array.rs",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "fuzz:runtime_arrays",
+        "case:tests/conformance/core/a-task-and-a-spread-keep-what-program-code-replaces.nvst",
+        "case:tests/conformance/in-place/an-element-write-that-ends-a-generator-keeps-the-value-read-before-it.nvst"
+      ]
     },
     {
       "claim": "Memory unsafety",
@@ -12341,7 +12346,16 @@
       "claim": "Memory unsafety",
       "table": "unsafe",
       "path": "crates/nvs-runtime/src/object.rs",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "fuzz:runtime_objects",
+        "case:tests/conformance/class/a-finally-that-an-added-property-write-runs-keeps-what-it-writes.nvst",
+        "case:tests/conformance/class/a-new-of-a-class-known-at-run-time-runs-its-own-constructor.nvst",
+        "case:tests/conformance/class/a-property-key-stays-whole-while-a-hook-replaces-it.nvst",
+        "case:tests/conformance/class/a-refused-new-of-a-class-known-at-run-time-frees-its-arguments.nvst",
+        "case:tests/conformance/lang/a-write-through-a-shape-that-a-test-gave-keeps-the-types-of-the-anonymous-object.nvst",
+        "case:tests/conformance/lang/an-access-by-name-keeps-its-object-and-its-value-while-program-code-runs.nvst"
+      ]
     },
     {
       "claim": "Memory unsafety",
@@ -12371,7 +12385,14 @@
       "claim": "Memory unsafety",
       "table": "unsafe",
       "path": "crates/nvs-runtime/src/revoke.rs",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "case:tests/conformance/core/a-heap-keeps-a-push-from-the-end-of-a-revoked-entry.nvst",
+        "case:tests/conformance/core/an-object-map-keeps-an-entry-set-from-the-end-of-a-cleared-key.nvst",
+        "case:tests/conformance/core/revocable-an-object-map-drops-a-revoked-value-set-again-under-an-equal-key.nvst",
+        "case:tests/conformance/core/revocable-an-object-map-forgets-a-value-removed-by-an-equal-key.nvst",
+        "test:crates/nvs-stdlib/src/heap.rs::a_refused_write_takes_no_entry_out_of_the_heap"
+      ]
     },
     {
       "claim": "Memory unsafety",
@@ -12395,7 +12416,10 @@
       "claim": "Memory unsafety",
       "table": "unsafe",
       "path": "crates/nvs-runtime/src/string.rs",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "fuzz:runtime_strings"
+      ]
     },
     {
       "claim": "Memory unsafety",
@@ -12419,7 +12443,12 @@
       "claim": "Memory unsafety",
       "table": "unsafe",
       "path": "crates/nvs-runtime/src/value.rs",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "fuzz:runtime_arrays",
+        "fuzz:runtime_objects",
+        "fuzz:runtime_strings"
+      ]
     },
     {
       "claim": "Memory unsafety",
