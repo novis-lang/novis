@@ -337,23 +337,23 @@ The session keeps the judgment, the tests and the register.
 ### State
 
 Stages 1 to 4 are done. In stage 5 the rows of `object.rs`, `revoke.rs`, `string.rs`, `value.rs` and `array.rs` are `guarded`. The build and
-clippy were green at dd5c55e320. No confirmed hole is open, and one suspect is the first item of `### Next`.
+clippy were green at the last commit. No confirmed hole is open.
 
-- **The last session** wrote the rule on borrowed `Value`s and the reasons of `helpers.rs`, `dispatch.rs`, `throwable.rs` and `alloc.rs`. `Fixtures` keeps
-  its class table now. Two tests in `dispatch.rs` cover that and the table of `InputValues`, and both ran green. No row of the register changed.
-- **Its three readers reported.** No refused write is followed by a use of its value, in every crate and in the files of `nvs-stdlib` not read before.
-  A refused level in `xml.rs` gives a parse error. No `Ok(args[n])` releases twice: `iterate()` hands on the reference it was given, and the lowering
-  retains by the source expression after `nvs_tagged_widen_to_float`. The three callers of `raise_with_slots` forward slots that match their class.
-- **It read these files once and found no fault:** `arith.rs`, `array/constants.rs`, `sweep.rs`, `ctx/current.rs`, `ctx/deprecated.rs`, and the
+- **The last session** confirmed the suspect of `gen#unwind` and found a worse one beside it. A function that found itself in an object could write its own
+  captured variables and `fn#params` through `Core\Reflect\ClassInfo::set`. Text in a captured `int` then read as a memory address. `reaches`
+  (`ctx/visibility.rs`) refuses every member of a function value or a generator that is not `public`, and `gen#unwind` is not `public` now. The new case is green.
+- It also wrote the incomplete reasons of `throwable.rs`, `ctx/error.rs` and `dispatch.rs`. No row of the register changed.
+- **Five readers were stopped before they reported**, so their questions are open. They are the five open items of `### Next`.
+- Checked by running: `invoke` by name compares its arguments, for an anonymous function and a method reference, over `int`, a class and `array<int>`.
+  An `extend` block on a `Core` class does not reach that class's own slots. The callers of the by-name write are `Core\Reflect` and compiled code alone.
+- **An earlier session read these files once and found no fault:** `arith.rs`, `array/constants.rs`, `sweep.rs`, `ctx/current.rs`, `ctx/deprecated.rs`, and the
   `unsafe` blocks of `capability.rs`, `ctx/held.rs`, `ctx/inbound.rs`, `ctx/visibility.rs`, `extension.rs`, `inproc.rs`, `script.rs`, `later.rs`, `host.rs`,
   `stream.rs`, `blocks.rs` and `budget/registry.rs`. Their callers were not read, and no second reader looked. Their rows stay `unexamined`.
 - **The reasons of the hand-written `Send` and `Sync` fit the fields that were read:** `Table`, `Head`, `ClassDescription`, `ImmortalRow`, `ClassTable` and
   `SharedString`. Not read: `SlotCheck`, `FreeState`, `Rekey`, `KeysPrivate`, `CollectionHooks`, `ClassAddr` and `FoundRow`, which are fields of a `ClassDesc` or its defaults.
-- One search by line found no `get()` or `args[n]` passed to a call that takes the reference over. It does not match a call over two lines.
 
 - Readers of the sessions before found no hole in `alloc.rs`, `dispatch.rs`, `helpers.rs` and `throwable.rs`. Not settled: whether a `class<T>` value may
   cross into an isolate of another unit, and whether the children of a task group share the parent's class table.
-- The callers of `budget::affords` in `beneath.rs`, `ctx/`, `html.rs`, `math.rs` and `xml.rs` were only searched by grep.
 - No test covers the heap's guard in `objmap.rs` and `objset.rs`, the order in `ctx/error.rs` (the old error is
   freed last), or `Core\Markdown::toHtmlEach` with an object that is no `Iterator`.
 - The red test of the nightly run 51927159047 is `every_malformed_wire_request_kind_grows_nothing`. 8f5b2cbd63 fixes it on the local
@@ -361,20 +361,14 @@ clippy were green at dd5c55e320. No confirmed hole is open, and one suspect is t
 
 ### Next
 
-Stage 5, the runtime's `unsafe` code. The first two items share `dispatch.rs`.
+Stage 5, the runtime's `unsafe` code. Each open item is one reader's question, and the readers may run side by side.
 
-- [ ] `crates/nvs-runtime/src/dispatch.rs:635`, `call_erased_unchecked`: a program may be able to call a compiler-made method by name. **A suspect, not run.**
-  - The path is `Core\Reflect\ClassInfo::forObject($gen)` and then `->call($gen, 'gen#unwind', [])`, for a generator that has a `finally` to run. The checks of
-    `call_erased_unchecked` that were read do not test for a `#`. Not read: `subject_of` (`crates/nvs-stdlib/src/reflect.rs:1043`) and `refuse_restricted` (`:1131`).
-  - The body of `gen#unwind` borrows its receiver, and `call_slots` retains it. So a call would leak one reference and run the `finally` early. The other
-    names with a `#` were not listed: search `crates/nvs-ir/src` for them.
-  - Run it first. If the call is made, refuse a name with a `#` in `call_erased_unchecked` and in `call_row`, with a case under `tests/conformance`.
-- [ ] `crates/nvs-runtime/src/throwable.rs:620` and `dispatch.rs`: the last incomplete reasons, then the rows of `alloc.rs`, `throwable.rs`, `helpers.rs` and `dispatch.rs`.
-  - `new_as`: "every property that is not `?T` is written on every path" is false for `DbError`, `LdapError` and `SendError`, whose caller must give the slots.
-    `raise_with_slots` must say so too, and that each value has its slot's type. `from_raw` must say that the object is a `Throwable`.
-  - `nvs_raise_new` says that its one caller is `%`. Every checked arithmetic operator calls it.
-  - `call_static_on` and `call_typed_method` do not say that the arguments and the receiver are live. `Fixtures::build` does not say that no parameter is `inout`.
-  - Not read: whether each row has its `param_checks`, `helpers.rs` 960-2250, `guard_throwable`, and the conformance check that `call_typed_method` relies on.
+- [ ] `crates/nvs-runtime/src/dispatch.rs:203`, `call_row`: does each kind of `MethodRow` have its `param_tags`, `param_classes` and `param_checks`?
+  `check_param_types` skips a parameter that has none. List the parameter types that give no tag and no check, and try each one by name.
+- [ ] `crates/nvs-runtime/src/helpers.rs:960` to 2250, which nobody read: each block, its reason and its callers.
+- [ ] `crates/nvs-runtime/src/dispatch.rs:125`, `call_typed_method`, and `call_static`: which check compares each member they name with its interface. Then
+  `guard_throwable` (`crates/nvs-ir/src/lower/exception.rs:140`) and the callers of `Thrown::from_raw`: can a value that is no `Throwable` be thrown?
+  After these three, the rows of `alloc.rs`, `throwable.rs`, `helpers.rs` and `dispatch.rs` get their guards.
 - For stage 6: `build_fixture` compares no count of `needs`, so a short list makes the callee read past the slots. The test runner's lists come from the checker.
 - For stage 6, in `crates/nvs-codegen/src/lib.rs`: `call_on_new_instance` (`:1181`), `call_static` (`:1243`), `call_static_as` (`:1267`) and
   `build_fixture` (`:1328`) are safe, and they compare the number of arguments at most.
@@ -382,6 +376,13 @@ Stage 5, the runtime's `unsafe` code. The first two items share `dispatch.rs`.
   router gates, `fromRow`, JSON decode and `parse`.
 - [ ] `crates/nvs-runtime/src/ctx/trace.rs:1157` and the other files: a second reader gets each path without the first one's reasons. Then the rows get their guards.
   Not settled: `nvs_copy_count` (`ctx/trace.rs:1157`), and on macOS more than 256 exits in one turn of `child_watch.rs:874`.
+  The callers of `budget::affords` in `beneath.rs`, `ctx/`, `html.rs`, `math.rs` and `xml.rs` were only searched by grep.
+
+The full gate of the refused state of a function value may be red in these:
+
+- A test or a snapshot that lists the methods of a generator's class with `gen#unwind` as `public`, and the other cases `tests/conformance/core/reflect-*`.
+- The proofs and website stamps of `Core\Reflect\ClassInfo::get`, `set`, `call` and `readableProperties`, whose pages do not name the new behaviour.
+  `bun nv site --check changes` over the new entry, `docs/ground-rules.md`, and a doc link in the new comments.
 
 The full gate of the refused conversion, the nested name and the `unsafe` setters may be red in these:
 
