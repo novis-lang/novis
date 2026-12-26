@@ -374,7 +374,7 @@ finish. Code after `finish()` would then run in a `catch`, which its page rules 
 Stages 1 to 5 are done, and stage 6 has begun. The register has 290 `unexamined` rows. Clippy was green at the last commit that changed code.
 
 - **`current()` of a `Core\Task\Channel` was a hole, and it is fixed.** A `finally` that ended the walk inside `advance()` left a `null` where the type has none. The new case
-  `a-channel-whose-finally-reads-on-keeps-current-honest` ended the older binary with an access violation. A search for the same cause gave the suspects of the first item of `### Next`.
+  `a-channel-whose-finally-reads-on-keeps-current-honest` ended the older binary with an access violation. The search for the same cause gave two suspects, settled below.
 - **The argument of a child or an upgrade that never starts is freed.** The task and `nvs_runtime::Upgrade` own it now, and `Upgrade::discard` is gone. The two new tests are green. They were not run on the older code.
 - `Ctx::set_yielder` is `unsafe`, the two Windows buffers are aligned, `Pipes` of `nvs dap` moves the streams back when it is dropped, and the stop signal's handler keeps `errno`.
   No test covers the last two or the buffers.
@@ -390,16 +390,22 @@ Stages 1 to 5 are done, and stage 6 has begun. The register has 290 `unexamined`
 - **CI runs no conformance case under ASAN**, and Miri runs with its leak report off. So a leak is red under ASAN alone, in the tests of `nvs-runtime`, `nvs-stdlib` and `nvs-codegen`.
 - Four ways of the fixed answer leak have no test: a stopped `await`, a client's disconnect, a connection's end and the error handler script.
 - Not settled: whether a `class<T>` value may cross into an isolate of another unit.
+- **The suspects of `objset.rs:580` and `objmap.rs:439` are no hole**, read and not run: the rebuilt stores retain each old entry, so the release of the old ones frees none.
 - The nightly run 51927159047 is red on `7d05d59a4c`. 8f5b2cbd63 fixes that test on the local `main` and is not in `origin/main`, so a nightly run stays red until a push.
 
 ### Next
 
 Stage 6, the `unsafe` code of the other crates. A hole needs its search for the same cause, its test, its fix, and an entry with a CVSS 4.0 vector.
 
-- [ ] `crates/nvs-stdlib/src/objset.rs:580` and `crates/nvs-stdlib/src/objmap.rs:439`: suspects of a search, not read by the session and not run. A write releases the old entries,
-  which may run a `finally`, and the slot `KEYING` is written after it. A nested `add`, `has` or `set` then reads entries of one kind under the state of the other kind.
-  - `rekey` (`objmap.rs:526`) writes the keys before the values, so a nested read may see new keys with old values.
-  - Settle each with a program such as `tests/conformance/iter/a-channel-whose-finally-reads-on-keeps-current-honest.nvst`. The search did not trace the closures given to `ended` and `advance_walk`.
+- [ ] `crates/nvs-runtime/src/graph.rs:694` (`Live::adopt`): a collection that is moved keeps no membership of an object it no longer has.
+  - A child that returns an `ObjectSet`, `ObjectMap` or `Heap` moves it, because the root of a graph with one reference is adopted. Its members are copied, because the walk retains each
+    field first. A member that the child also has elsewhere, such as in a static property, then keeps a membership that names the moved collection. No `unlink_all` runs there.
+  - That breaks what `revoke::link` (`crates/nvs-runtime/src/revoke.rs:227`) asks for: `revoke` reads the pointer of the collection, also after it is freed.
+  - No program is known to reach it, so it is no confirmed hole. The copy of the answer (`crates/nvs-host/src/isolate.rs:1793`) is the child's last step, and the end of a context runs no `finally`.
+    A child with a suspended generator that revokes the member in its `finally` ran once, and its `finally` did not run. The root of `arguments:` is always an array, so no collection moves that way.
+  - Proposed fix: call `unlink_all` of the class's `collection_hooks()` where `adopt` takes an object, before its fields change. `close_object` links the copies.
+  - Test: a revocable class as in `a_refused_write_takes_no_entry_out_of_the_heap` (`crates/nvs-stdlib/src/heap.rs:970`), a set with one reference, a member the test also has, `copy_graph_to`.
+    The member's hidden slot is `null` after it. Without the fix the test must be red.
 - [ ] `crates/nvs-stdlib/src/ast.rs:553` and the places below: write these reasons again. All are in `crates/nvs-stdlib/src/`, and the code at each is sound by the reader's account:
   - `ast.rs:553`: below the first level a node is owned by a descendant's array. `heap.rs:597`: a comparison may change the store, so say what the retain is for.
   - `cli.rs:1607`: two callers pass an element of `$choices`, and not an argument. `objmap.rs:585`: the map may keep an equal older key.
