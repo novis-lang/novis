@@ -134,6 +134,10 @@ the pages of `put` and `consume` tell the program to start its keys with its own
 **An extension that is a source returns no `Core\Uri`.** It is the one class that crosses and gives free text back as
 plain. `rule:security/extension-declares-sink-or-source` has the reason and the declined way.
 
+**A `mixed` parameter of `Core` refuses a `secret` value by default.** A list names the classes that take one, so a new
+member fails closed. `Core\Str::format` does not return a `secret string` instead, because `.` already does that.
+`rule:security/secret-sinks-refuse` has the reason.
+
 **Lanes.** Stage 1 comes first. Stages 2 to 9 share only the register, and run in order.
 
 **The split in stages 2 to 9.** Two `reader` subagents per part of the surface, as above, on their own model.
@@ -252,41 +256,63 @@ The session keeps the judgment, the tests and the register.
 
 ### State
 
-Stage 1 is done. Stage 2 is open. Every `neutral`, `sink`, `launder` and `reveal` parameter row was read. All 295 `sink`
-rows, all 27 `launder` rows and all 4 `reveal` rows are `guarded`:
+Stage 1 is done. Stage 2 is open. Every `sink`, `launder` and `reveal` parameter row is `guarded`, and so is every
+`neutral` one but seven. Two readers listed the suspect paths of a lost mark and of a printed secret. Each suspect that
+could be written was run as a small program. These holes were real and are fixed, each with a case:
 
-- `crates/nvs-types/tests/sinks.rs` makes one program per sink and form from the registry: by position and by name, as a
-  list, as a key, and as a field of a bag or a shape. `tainted` and `secret` have to be refused on the argument, and a
-  plain value has to pass. A new sink needs no edit there, only its register row. With the check of
-  `admits_tainted_argument` turned off, 398 programs failed. The other sinks are also refused by their declared type.
-- `crates/nvs-stdlib/tests/launderer_matrix.rs` had no input with `<`, a quote or an escape byte. It has eleven more now,
-  and its XML check fails on a tag or an attribute the program did not write. No launderer failed.
+- A `Core` member with a `mixed` parameter took a `secret` value and lost its mark: `Core\Response::sendJson`,
+  `Core\Str::format`, `Core\Uri::buildQuery` and others. `reject_secret_mixed_argument` refuses it at each member that is
+  not in `TAKES_SECRET_MIXED` (`crates/nvs-types/src/expr/quals.rs`).
+- An anonymous object with a `secret` field widened to `object` or to a shape without the field.
+- A dump showed the values of a `Core\ObjectMap` of secrets and the parameters of a generator.
+- The debugger showed a `?secret string` and an `array<secret string>` variable, and the result of a method that
+  returns `secret mixed`. The last one has no test.
+- Text out of a plain `object` or an `iterable` was not `tainted`.
 
-All 27 instance members marked `TextOrigin::Derived` were read by a second reader. One route was real: an extension's
-`Core\Uri`, which is fixed. A method reference such as `Core\Uri::parse` over `tainted` elements does not compile.
+One hole is open: a key from outside reads back plain. It is the first item below.
 
-Checked in the last session: clippy over all targets, the three new tests by name, the seven cases of HTML attributes and
-`bun nv security-claims --check`. `bun nv suite --case` runs the whole tree, so use `target/debug/nvs test <file>` for one
-case.
+Checked in this session: clippy over all targets, each new case, the debugger test by name, `bun nv security-claims
+--check` and `bun nv site --check changes`. `nvs check` ran over the 9,772 example, bench, attack, package and snippet
+programs, and over the 303 cases that name `secret`, `object` or `iterable`. It gave no new error against the binary of
+2026-12-24, except in one case that an earlier commit of this stage changed. The two cases with a shared Redis were
+skipped here, because no server ran.
 
-The three red nightly jobs ran on 7d05d59a4c. Their log was read: the two Linux jobs failed on
-`a_watched_edit_stats_each_loaded_file_and_listed_directory_once`, which dc97f8bab8 fixes, and the cancelled Miri shard is
-the one db6e557a43 splits. Both commits are on `main` and not pushed. The next push shows whether both hold.
+The three red nightly jobs are the ones the last handoff names. Their fixes, dc97f8bab8 and db6e557a43, are on `main` and
+not pushed. The next push shows whether both hold.
 
 ### Next
 
-- [ ] `data/security-claims.json:1` has 251 neutral rows as `unexamined`, because no test guards them. The readers found
-  these right and without a guard: the prompts of `Core\Cli`, the frames of both sockets, `Core\Mail::send`'s `text`,
-  `Core\Ldap\Connection::authenticate`, `Core\Queue`'s `queue`, `key` and `tag`, `Core\Jwt`'s `typ` and the messages of
-  `Core\Test`. A case under `tests/hostile/` is no guard, because it has no expected output.
-
-- [ ] `crates/nvs-types/src/expr/quals.rs:1089`: the second item of stage 2, how a result keeps the mark. Read
-  `tainted_result` and `tainted_output` for each type that has no `tainted` form, and list what makes such a value from
-  outside text. The `Core\Uri` of an extension was one.
-- [ ] `crates/nvs-stdlib/src/debug.rs:1`: the third item of stage 2, every way to print or store a `secret` value. The
-  register has a row for each of the dump, JSON, the log, a message and the debug viewer.
-- [ ] `website/src/data/changes.json:1`: `bun nv site --check changes` is red on the entry of `Core\Queue::push`, because
-  no proof of that member moved. Give it a case or an example with one key in two queues.
+- [ ] `crates/nvs-types/src/expr/quals.rs:478` (`keys_from_outside`): **an open hole.** An array's type has no mark for its
+  keys, so the element type is the evidence, and an element with no text has none. Each of these gives a visitor's key as
+  a plain `string`, and each was run:
+  - `if ($m is array<int>) { foreach ($m as string $k => int $v) { string $s = $k; } }` with `mixed $m` from
+    `Core\Json::decode`. The cast `$m as array<int>` is the same by reading.
+  - `Core\Arr::map($m as array<mixed>, fn(mixed $v): int => 1)`, then `foreach` or `Core\Arr::keys`.
+  - By reading and not run: `Core\Json::decodeAs` to an array of shapes or of a class.
+  Recommended: `Ty::Array`'s key slot (`crates/nvs-types/src/ty.rs:140`) also says "from outside", set where a conversion, a
+  type test or a member makes the array from one whose keys are outside text. An array with that mark still fits
+  `array<int>` only where the keys are not read back, so settle first how a declared `array<int>` takes one.
+  `rule:security/taint-propagation` states today's bound for an `array<int>` inside a decoded class. The rows of `quals.rs`
+  and `json.rs` stay `unexamined` until then.
+- [ ] `crates/nvs-stdlib/src/test.rs:1` (`cookies_of`): a `;` in a value of `Core\Test::request`'s `cookies` option adds a second
+  cookie: `{cookies: ["sid" => "a; admin=1"]}` gives `admin` too. It is a test's own request and no server. Refuse the
+  character, and give the row its guard.
+- [ ] `crates/nvs-stdlib/src/cli.rs:1` (`question_of`): a Rust test that ESC, BEL, CR and NUL of a question are shown as
+  pictures, and that all five members use it. It guards the five `Core\Cli` rows. `Core\Imap\Folder::search`'s `from` needs a
+  Rust test in `crates/nvs-stdlib/src/imap/session/tests.rs` that a line break in it is sent as one literal.
+- [ ] `crates/nvs-types/src/expr/calls.rs:1714`: suspects of the readers that were not run, because the snippets did not
+  compile. A method reference to an encoder (`Core\Json::encode`) called through a variable or given to `Core\Arr::map`,
+  whose result may be plain. The same reference with a `secret` value. A type variable in an `extend` block, read with
+  `"{$v}"` or `as string`. `Core\Sse`'s `send` with a `secret`. `Core\Reflect\ClassInfo::call` that gives a `secret` to a plain
+  `string` parameter.
+- [ ] `data/security-claims.json:1`: the rows by folder that are still `unexamined`: the debug viewer, the compiler's
+  rewrites, a throw, the log, `out.rs`, `reflect.rs`, `secret.rs`, `serialize.rs`, `taint.rs` and `test.rs`. The second reader
+  found tests for most of them. Open each test before its row names it:
+  `tests/conformance/reject/every-sink-a-marked-value-can-reach-refuses-it.nvst`,
+  `tests/conformance/reject/log-write-refuses-a-secret-field.nvst`,
+  `tests/conformance/reject/a-secret-value-cannot-cross-the-graph-copy.nvst`,
+  `tests/conformance/core/test-an-assertion-refuses-a-secret-it-would-print.nvst` and
+  `crates/nvs-codegen/tests/qualifiers_at_run_time.rs`.
 
 These may be red in the full gate:
 
@@ -303,9 +329,21 @@ These may be red in the full gate:
   `tests/hostile/package/Novis-Rest-Session/01-plant-forged-tokens-in-the-session.nvs`, whose reserved keys throw now.
 - `crates/nvs-stdlib/tests/taint_signatures.rs` and `crates/nvs-stdlib/tests/security_claims.rs`, not run since the
   earlier changes of this stage.
+- A Rust test in `crates/nvs-types/tests/secret.rs`, `qualifiers_hold.rs`, `taint_every_form.rs` or
+  `objects_and_shapes.rs` that passes a `secret` to a `Core` `mixed` parameter, widens a shape with a secret field, or
+  converts an `object` or an `iterable` to a plain `string`. None of them ran.
+- A Rust test that reads the slots of a dumped generator, or the text of E0791's card.
 
 ### Backlog
 
+- The mark of two parameters is `neutral` and a `tainted` value does not compile there: `tlsMinimumVersion` of
+  `Core\Db::open` and of `Core\Ldap::open`. It is stricter than the row says.
+- `text()`, `inReplyTo()` and `unsubscribe()` of `Core\Test\SentMail` return a plain `string` for tainted input, inside a test
+  only. Reported by a case's author, not checked again.
+- The compiler panics with `undeclared local $part` (`crates/nvs-ir/src/lower/expr.rs:277`) on a `do { tainted bytes $part =
+  $served->read(64, 5s); $parts[] = $part; } while (Core\Bytes::length($part) > 0);`. Reported by a case's author, not
+  reproduced.
+- The SMTP bytes of a mail body with a lone dot line, and hostile file content over FTP and SFTP, have no test on the wire.
 - `Core\Xml\Writer::endDocument` and `Core\Cli\Text::text` return text made safe for XML or for a terminal as a plain
   `string`, so it may then go into SQL. `rule:security/launderers-are-sink-named` states that limit for paths and does not
   name these two.
