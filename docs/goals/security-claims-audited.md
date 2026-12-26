@@ -299,7 +299,8 @@ finish. Code after `finish()` would then run in a `catch`, which its page rules 
   - [x] A first reader lists the suspects of each file.
   - [x] A test settles the constructor with an `inout` or variadic parameter, and a hole gets its fix.
   - [x] A property that a `compareTo` of a returned key replaces is not lent.
-  - [ ] A second reader doubts each file, and the session settles every path on which the two differ.
+  - [x] A second reader doubts each file, but for the functions that `### Next` names.
+  - [ ] The suspect of a key that a graph copy shares with another unit is settled, and a hole gets its fix.
   - [ ] The reasons that the readers call false or incomplete are written again, and the three rows are `guarded`.
 - [ ] The other files of `nvs-stdlib`. An `Explore` subagent lists them with their counts first.
 - [x] `crates/nvs-codegen/src/lib.rs:1` and `crates/nvs-ext/src/lib.rs:1`: no byte runs as code before the whole
@@ -364,8 +365,8 @@ Stages 1 to 5 are done, and stage 6 has begun. The register has 305 `unexamined`
 - **The entries from Rust into compiled code are `unsafe`, and so are the traits `Placed` and `ModuleCache`.** The auto traits are on `Functions` and not
   on `Unit`. The rows of the code pages, the stored guests, and the files `lib.rs` and `pool.rs` of `nvs-codegen`, `load.rs`, `cache.rs`, `extensions.rs` and
   `runner.rs` are `guarded`. Clippy is green over all targets. No test ran.
-- **The second readers of `json.rs` and `reflect.rs` reported, and neither found a way to break a block.** They read the code and ran nothing. Their
-  answers are in `### Next`, and no reason was written again yet.
+- **The reasons of `json.rs` and `arr.rs` that the readers named are written again**, and so are four of `reflect.rs`. The other reasons of `reflect.rs`
+  are in `### Next` with their text. No reader found a way to break a block of the three files. They read the code and ran nothing.
 - **The lowering keeps each borrowed argument of a `Core` call that runs a program's code.** A member outside `PLAIN_MEMBERS` counts as one. A property
   or static read is retained across the call, and a local stays in its own slot. Read by both readers, not run.
 - **The tests of the earlier sessions that count references were not run against broken code**, and the older tests that the `guarded` rows name were
@@ -382,31 +383,26 @@ Stages 1 to 5 are done, and stage 6 has begun. The register has 305 `unexamined`
 
 Stage 6, the `unsafe` code of the other crates. A hole needs its search for the same cause, its test, its fix, and an entry with a CVSS 4.0 vector.
 
-- [ ] `crates/nvs-stdlib/src/json.rs:3116`: write these reasons again. The right text of each is here, so no reader is needed first:
-  - `:3116`: also that `document` is the one reference `read_polled` just made, which `hydrate` takes.
-  - `:4545` (`hydrate`): `# Safety` must also ask for one owned reference on `document`, which it releases, and for `check_codec` before the call.
-    The callers are `json.rs:3116` and `:7941`, `json/each.rs:506`, `request.rs:2822`, `:2969` and `:8602`, and `arr.rs:7043` and `:9952`.
-  - `:4573`: also that this frame keeps the reference of `document` until the release below, and nothing between returns early.
-  - `:4595`: "only reference" is false, because `shapeAs` passes a second one. This frame owns one reference that the caller transferred.
-  - `:5559`: also the length of `args`. `Fields::resume` (`:5392`) makes it one longer than `ctor_arity`, as `construct_found` asks.
-  - `:6835` (`release_all`): each entry has no count, or is a reference that this decode owns and did not give on.
-- [ ] `crates/nvs-stdlib/src/arr.rs:3064`: write these reasons again:
-  - `borrowed` has about 200 callers, and each one read passes the `array_ptr()` of a live value. Decided: it stays safe under the standing decision
-    about a borrowed `Value`, and its documentation says that the pointer is a value's own. The same for `slot` (`instance.rs:2226`).
-  - `:3184` (the value may also be an entry of a nested array, or of the subject that `apply` owns), `:5013` (also a key that the frame built, and its
-    retain of `$initial`), `:7021` and `:7042` (the shape contract and the reference of the document are missing).
-  - `options_of` (`crates/nvs-stdlib/src/cli.rs:1932`) needs no reference: `select` is outside `PLAIN_MEMBERS`, so its argument is kept. Say so there.
-  - `may_be_an_object` (`crates/nvs-ir/src/effects.rs:584`): `Core\Arr::shapeAs` runs constructors and is in `NEVER_PARKS`. It counts as running code
-    only because `Ty::ClassDesc` falls into the last arm. Add a comment there, and a test that a lent property does not cross `shapeAs`.
-- [ ] `crates/nvs-stdlib/src/reflect.rs:1068`: write these reasons again:
-  - `:1068`, `:3193`, `:4108` and `:4181`: the call site keeps the argument, and the argument itself owns no reference. A `Core` object's descriptor is in
-    a table that the process keeps, and not in the unit's.
-  - `:4286` is true. `:4398` must also say that the method table is filled and that the descriptor outlives the instance. The second is not proved yet:
-    the context has the table by `Arc` through `ErrorClass` (`crates/nvs-runtime/src/ctx/error.rs:309`), so look for a way an instance outlives it.
-  - `class_name_of` (`:1087`) can take the `Value`: each caller has it as `args[1]`.
-  - The documentation of `write_property` (`crates/nvs-runtime/src/object.rs:8312`) should say that the caller keeps `name` over the `set` hook.
-- [ ] Then set the three rows to `guarded`. No second reader read these: the encoder's walk with `toJson` and the hooks (`json.rs:1580-2250`),
-  `decode_each`, `walk`, `decode_list` and the walkers of the secret spans, and the blocks of `reflect.rs` from `:2191` that are not named above.
+- [ ] `crates/nvs-runtime/src/graph.rs:730`: **first, a suspect that may be a hole.** A copied array keeps a key of another unit. Read, not run.
+  - `Live::close_entry` (`crates/nvs-runtime/src/graph.rs:730`) puts `name.clone()` into the copy. A clone of an immortal string is the same pointer. An
+    adopted array (`adopt`, `:652`) also keeps its own keys. A string value is safe, because `adopt` takes only a count of 1.
+  - The answer of a `spawn` by path crosses this way (`finish`, `crates/nvs-host/src/isolate.rs:1486`), and so do the arguments (`:784`). A literal key is in the
+    data section of the child's unit, and `Core\Reflect` gives strings from its description arena. If that unit is freed first, the parent reads freed memory.
+  - Not known: whether a write such as `$a["x"] = 1` or a constant array stores the unit's own header as the key (`set`, `crates/nvs-runtime/src/array.rs:702`),
+    and whether the unit can be freed while the parent runs, such as after a reload (`Compiled`, `crates/nvs-cli/src/script.rs`). Settle both first.
+  - A unit test in `graph.rs` can copy an array with an immortal key and compare the key's pointer with `immortal_unit`'s, as in `string.rs:4211`.
+  - The fix would copy an immortal key's bytes in `close_entry`, and not adopt an array that has one. Search the other copies of a key for the same cause.
+- [ ] `crates/nvs-stdlib/src/reflect.rs:2526`: write these reasons again. The right text of each is here, so no reader is needed first:
+  - `:2526` and `:3933`: the description is immortal in the arena of a table that this context keeps, so the retain writes nothing. The value leaves the
+    context only as a copy.
+  - `:2827`: the row is counted by `Rows::Core`, or immortal in the arena of the table that this context keeps.
+  - `:3065`, `:3141`, `:3328`, `:3441`, `:3553` and `:4353`: `class_desc` gives a descriptor of the unit's table, which this context keeps, or a `Core` one that the
+    process keeps. Neither is written after the table is shared.
+  - `:4401`: also that the method table was filled before the table was shared (`bind`, `crates/nvs-codegen/src/lib.rs:2448`, before the `Arc` at `:2462`), that a
+    context which gets a copy of the instance has the same descriptor, and that the call retains each entry before program code runs. A reader followed
+    each way out of a context, and found no instance that outlives its descriptor.
+- [ ] Then set the three rows to `guarded`, with a guard for each. Not read by a second reader: `build_object` (`json.rs:4053`), `read_against` (`:4108`), `Builder` (`:3936`),
+  `fill` (`:3662`), the first lines of `secret_values` (`:4735`), and `json.rs:2356`. Say so in the row's commit or read them first.
 - [ ] After that, `crates/nvs-stdlib/src/request.rs:2822` and the other files of `nvs-stdlib`, with an `Explore` list of their counts first.
 
 - The rows of the stage are those with `"table": "unsafe"` and the state `unexamined` in `data/security-claims.json`.
@@ -417,6 +413,11 @@ Stage 6, the `unsafe` code of the other crates. A hole needs its search for the 
 - Not read in the runtime: the order in which `crates/nvs-cli/src/runner.rs` drops its contexts, and the callers of `decode`, `of_operand` and `restricted`.
 - Not compared by `emit_helper`'s check: `emit_extension_call`, the call of `nvs_object_new_refused`, the variadic calls, and the floors of
   `nvs_runtime::bodiless_floor`, whose slots the virtual call fills. The first and the third pass their count.
+
+The full gate of the rewritten reasons may be red in a doc link of the new comments, because `verify --doc` did not run, in the unsafe register and the numbers
+page, and in the perf records and stamps of the members in `arr.rs`, `json.rs`, `reflect.rs`, `request.rs` and `cli.rs`, whose files changed. The cases
+`tests/conformance/core/json-encode-each-*` did not run after
+the change of `next_piece` (`json/pieces.rs`), which frees an item whose source ended the same walk. No test counts that reference.
 
 The full gate of the `unsafe` entries may be red in these:
 
@@ -944,6 +945,10 @@ These may be red in the full gate:
 
 ### Backlog
 
+- Under `Reading::Values`, a `null` element of an `array<string>` seems to become `""` in `Core\Arr::shapeAs`, and not an issue (`crates/nvs-stdlib/src/json.rs`, the
+  walk of positions, before `scalar`). Reported by a reader, not run. An object's field is not affected.
+- The encoder checks that an object is revoked only when it enters it. If a child's `toJson` revokes it, its other fields are still written
+  (`crates/nvs-stdlib/src/json.rs:1993`). Whether `rule:classes/revocable-objects` allows that was not checked.
 - A program or an extension with a write grant over the data folder may also write its `nvs.toml`, which can be the configuration of the next start.
   `reserved.rs` does not list it. Whether a written grant may reach it, as one over the application's folder does, was not decided. Read, not run.
 - `bun nv shared-state --check` is red for three statics of earlier sessions with no row: `PASSES_STARTED` and `PASSES_ENDED`
