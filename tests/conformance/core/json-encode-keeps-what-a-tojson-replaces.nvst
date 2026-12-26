@@ -1,0 +1,105 @@
+--TEST--
+`Core\Json::encode` keeps every array and object it is inside when a `toJson` or the `finally` of a replaced generator replaces them — `rule:expressions/an-operand-keeps-its-value-while-later-operands-run`
+--FILE--
+<?nvs
+// covers: Core\Json::encode
+type Document = {items: array<mixed>};
+
+final class Holder {
+    public ?Document $document = null;
+    public array<string> $fill = [];
+
+    // New strings that take the memory something else just freed.
+    public function fill(): void {
+        for (int $i = 0; $i < 200; $i++) {
+            $this->fill[] = Core\Str::repeat("z", 30);
+        }
+    }
+
+    // The array the encoder is inside, and each object in it, lose their last reference.
+    public function replaceItems(): void {
+        var $document = $this->document;
+        if ($document != null) {
+            $document->items = [];
+        }
+        $this->fill();
+    }
+
+    public function steps(): Iterator<int> {
+        try {
+            yield 1;
+            yield 2;
+        } finally {
+            $this->replaceItems();
+            echo "replaced\n";
+        }
+    }
+}
+
+final class Replaces {
+    public Holder $holder;
+
+    public function constructor(Holder $holder) {
+        $this->holder = $holder;
+    }
+
+    public function toJson(): mixed {
+        $this->holder->replaceItems();
+        return ["one"];
+    }
+}
+
+// Its `toJson` returns an object that has the last reference to a started generator.
+final class Returns {
+    public Holder $holder;
+
+    public function constructor(Holder $holder) {
+        $this->holder = $holder;
+    }
+
+    public function toJson(): mixed {
+        return new Answer(Main::started($this->holder->steps()));
+    }
+}
+
+final class Answer {
+    public Iterator<int> $steps;
+
+    public function constructor(Iterator<int> $steps) {
+        $this->steps = $steps;
+    }
+
+    public function toJson(): mixed {
+        return "answer";
+    }
+}
+
+final class Main {
+    // The generator stops inside its `try`, so its release runs the `finally`.
+    public static function started(Iterator<int> $steps): Iterator<int> {
+        foreach ($steps as int $step) {
+            break;
+        }
+        return $steps;
+    }
+
+    public static function run(): void {
+        Holder $h = new Holder();
+        $h->document = {items: [
+            new Replaces($h),
+            Core\Str::repeat("a", 30),
+            ["key" => Core\Str::repeat("b", 30)],
+            new Replaces($h),
+        ]};
+        echo Core\Json::encode($h->document), "\n";
+
+        $h->document = {items: [new Returns($h), Core\Str::repeat("c", 30), Core\Str::repeat("d", 30)]};
+        echo Core\Json::encode($h->document), "\n";
+    }
+}
+
+Main::run();
+--EXPECT--
+{"items":[["one"],"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",{"key":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"},["one"]]}
+replaced
+{"items":["answer","cccccccccccccccccccccccccccccc","dddddddddddddddddddddddddddddd"]}

@@ -241,17 +241,19 @@
 //! member answering with the object it was called on is the cycle
 //! `rule:classes/an-encoder-ends-a-cycle-by-identity` already ends.
 //!
-//! **That call is the one place this walk runs compiled code, and the walk is
-//! held still across it.** [`Encodable`] descends through borrowed handles that
-//! take no reference of their own, so a member free to reassign the static
-//! property the document was reached through, or to write to a container the
-//! walk is inside, would otherwise leave a handle over freed memory. [`Standing`]
-//! retains every value the walk is standing on — this value and each of its
-//! ancestors — for the length of the call and releases them after. A retained
-//! array is a shared one, so a write a member makes to a container above it
-//! takes the copy-on-write path and the document stays the snapshot the encode
-//! began on. What that spends is a refcount pair per level per hand-written
-//! member, and nothing at all on a document with none. The [`Fault`] such a
+//! **That call may run any code, and the walk keeps what it is inside.**
+//! [`Encodable`] descends through borrowed handles that take no reference of
+//! their own, so a member that replaces a container the walk is inside would
+//! otherwise leave a handle over freed memory. The first call under a container
+//! retains it ([`Stack::hold`]), and the container is released when the walk
+//! leaves it: the walk reads its next entry after the member returned, so a
+//! reference for the length of the call is too short. That release, like the one
+//! of what a member answered, may run the `finally` of a generator. It is safe
+//! because every container still open around it is held too. A held array is a
+//! shared one, so a write a member makes to it takes the copy-on-write path and
+//! the document has the entries the array had. What that spends is one refcount
+//! pair per container around a hand-written member, one for the object itself,
+//! and nothing at all on a document with none. The [`Fault`] such a
 //! member raises travels out on [`Reentry`] rather than as a [`Refused`],
 //! which is a string and would lose the class a `catch` names.
 //!
@@ -1145,11 +1147,15 @@ struct Frame {
     /// The allocation's address, which is a live value's identity. An object
     /// and an array are distinct allocations, so one `usize` answers for both.
     id: usize,
-    /// The container as the value that holds a reference to it — what
-    /// [`Standing`] retains before a hand-written member runs, and the handle
-    /// every step of this frame is re-borrowed from, so the frame holds no
-    /// borrow of its own and the `Vec` stays plain data.
+    /// The container, and the handle every step of this frame is re-borrowed
+    /// from, so the frame holds no borrow of its own and the `Vec` stays plain
+    /// data.
     value: Value,
+    /// Whether this frame owns a reference to [`Self::value`], which
+    /// [`Stack::hold`] takes before a hand-written member runs and
+    /// [`Frame::release`] gives back. The held frames are always the outermost
+    /// ones, because `hold` takes every open frame.
+    held: bool,
     /// Where the walk has got to inside it.
     at: Cursor,
     /// Whether an entry has been written already, which is the `first` every
@@ -1495,21 +1501,14 @@ struct Stack {
 }
 
 impl Drop for Stack {
-    /// What a [`Cursor::Returned`] still holds, released.
+    /// Every reference the open frames own, released.
     ///
     /// The ordinary path releases as it pops ([`Stack::close`]); this is the
     /// refusal path, where the walk stops with frames still open. A popped
     /// frame is gone from the `Vec`, so nothing is released twice.
     fn drop(&mut self) {
-        for frame in self.frames.drain(..) {
-            if let Cursor::Returned { produced, .. } = frame.at {
-                #[expect(
-                    unsafe_code,
-                    reason = "`call_method` handed this frame a fresh reference and \
-                              the walk above it kept none of it"
-                )]
-                drop(unsafe { OwnedValue::from_raw(produced) });
-            }
+        while let Some(frame) = self.frames.pop() {
+            frame.release();
         }
     }
 }
@@ -1581,67 +1580,6 @@ impl<'a> Encodable<'a> {
     }
 }
 
-/// Every value the walk is standing on, held for the length of one call into
-/// compiled code.
-///
-/// What the walk is still reading through, at every level, is a *borrowed*
-/// handle over an allocation and a cursor into it — [`crate::arr::borrowed`]
-/// and the `ManuallyDrop<NvsObj>` beside it, neither of which takes a reference
-/// of its own. A member free to run any code at all can drop the last reference
-/// to any of them: a static property reassigned, a property overwritten, a
-/// local released. So each is retained before the call and released after, and
-/// a retained array is a **shared** one, which sends a write the member makes
-/// to a container the walk is inside down the copy-on-write path and leaves
-/// this walk's own allocation alone.
-///
-/// A guard rather than two loops around the call site, so an unwind releases
-/// exactly what it took.
-struct Standing<'a> {
-    /// The value the member is about to be called on.
-    value: Value,
-    /// Every container it is inside, which is the walk's own stack.
-    frames: &'a [Frame],
-}
-
-impl<'a> Standing<'a> {
-    /// The path under `value`, retained — `value` itself included, since the
-    /// member is about to be called on it.
-    fn under(value: Value, frames: &'a [Frame]) -> Self {
-        for held in standing_on(value, frames) {
-            #[expect(
-                unsafe_code,
-                reason = "every value on the path is live where this walk reached \
-                          it, and the reference taken here is dropped in `drop`"
-            )]
-            let _ = unsafe { OwnedValue::retained(held) }.into_raw();
-        }
-        Self { value, frames }
-    }
-}
-
-impl Drop for Standing<'_> {
-    fn drop(&mut self) {
-        for held in standing_on(self.value, self.frames) {
-            #[expect(
-                unsafe_code,
-                reason = "exactly the references `under` took, dropped once: the \
-                          stack is not edited while a member runs"
-            )]
-            drop(unsafe { OwnedValue::from_raw(held) });
-        }
-    }
-}
-
-/// Every value the walk is standing on, innermost first: `value`, then each
-/// container it is inside up to the document.
-///
-/// The stack is the path and not everything already written, so this is as long
-/// as the nesting level and no longer — [`DEPTH_CEILING`], which the arms check
-/// before they descend.
-fn standing_on(value: Value, frames: &[Frame]) -> impl Iterator<Item = Value> + '_ {
-    std::iter::once(value).chain(frames.iter().rev().map(|frame| frame.value))
-}
-
 /// [`DEPTH_CEILING`] as the length [`Stack`] is capped at: the document is
 /// level 1, so the deepest container allowed to descend leaves one frame short
 /// of the ceiling.
@@ -1681,6 +1619,45 @@ fn described(value: Value) -> Option<(std::mem::ManuallyDrop<NvsObj>, &'static C
     )]
     let desc = unsafe { &*object.class() };
     Some((object, desc))
+}
+
+/// What this value's class answers for it through the [`ENCODE`] it wrote
+/// itself.
+///
+/// The receiver goes over **borrowed**: `nvs_runtime::call_method` retains
+/// it and every argument before it calls, because a compiled function
+/// releases its parameters, and what comes back is a fresh reference the
+/// caller owns. The caller holds every container the walk is inside, and the
+/// receiver, before it calls ([`Stack::hold`]).
+///
+/// # Errors
+///
+/// The [`Refused`] that stops the walk, with the member's own [`Fault`]
+/// left on [`Reentry`] for [`rendered`] to answer with — so a `LogicError` a
+/// `toJson` threw reaches the program as that class rather than as this
+/// encoder's refusal.
+fn answered(walk: &Reentry, value: Value, class: &str) -> Result<Value, Refused> {
+    let called = {
+        #[expect(
+            unsafe_code,
+            reason = "the pointer is the `&mut Ctx` the encoding member holds \
+                      for the whole walk, and this walk holds no reference of \
+                      its own: the one built here lives for this call alone"
+        )]
+        let ctx = unsafe { &mut *walk.ctx };
+        nvs_runtime::call_method(ctx, value, ENCODE, &[], "Core\\Json::encode")
+    };
+    match called {
+        Ok(Some(produced)) => Ok(produced),
+        // Unreachable from source with no diagnostic to name: `None` is the
+        // answer for a class with no such method, and the arm that reached
+        // this door read that same method table one condition earlier.
+        Ok(None) => Err(refuse(format!(
+            "internal error: `{class}` answers `{ENCODE}` where the encoder asked its \
+             class table and not where it called"
+        ))),
+        Err(fault) => Err(walk.stopped_by(fault, class)),
+    }
 }
 
 /// One more segment on a dotted path.
@@ -1843,7 +1820,54 @@ impl Frame {
     }
 }
 
+impl Frame {
+    /// Every reference this frame owns, released: what a member answered, then
+    /// the container itself where [`Stack::hold`] took one.
+    ///
+    /// Either may be the last one, and may then run a `finally`. So the caller
+    /// has popped the frame first, and reads nothing through it afterwards.
+    fn release(self) {
+        if let Cursor::Returned { produced, .. } = self.at {
+            #[expect(
+                unsafe_code,
+                reason = "`call_method` handed this frame a fresh reference, the \
+                          walk above it kept none of it, and the frame is consumed \
+                          here, so it is released once"
+            )]
+            drop(unsafe { OwnedValue::from_raw(produced) });
+        }
+        if self.held {
+            #[expect(
+                unsafe_code,
+                reason = "`held` says this frame owns one reference to `value`, and \
+                          the frame is consumed here, so it is released once"
+            )]
+            drop(unsafe { OwnedValue::from_raw(self.value) });
+        }
+    }
+}
+
 impl Stack {
+    /// Every open container retained, so the code that runs next cannot free
+    /// one the walk still reads.
+    ///
+    /// It stops at the first frame that is held already, because every frame
+    /// outside that one is held too. So a container is retained once, however
+    /// many of its entries wrote [`ENCODE`].
+    fn hold(&mut self) {
+        for frame in self.frames.iter_mut().rev().take_while(|frame| !frame.held) {
+            #[expect(
+                unsafe_code,
+                reason = "no code of the program ran since the walk reached this \
+                          container through one that is live, or that run would \
+                          have held it, so it is live here; `Frame::release` \
+                          gives the reference back"
+            )]
+            let _ = unsafe { OwnedValue::retained(frame.value) }.into_raw();
+            frame.held = true;
+        }
+    }
+
     /// One value written where the walk has reached, answering whether it
     /// opened a frame of its own rather than writing a whole value.
     ///
@@ -1935,7 +1959,7 @@ impl Stack {
     /// The field list is compiled in — `nvs_runtime::ClassDesc::codec`, filled
     /// by `nvs-codegen` from what `nvs_types::derive` read off the declaration
     /// — so the one question this asks the program at run time is the one a
-    /// class that wrote its own encoder answers, and [`Self::answered`] is
+    /// class that wrote its own encoder answers, and [`answered`] is
     /// where that goes. Neither a member nor a field list means the class
     /// carries no `#[Json\Derive]` and wrote nothing either, which is the
     /// refusal `rule:core-api/written-participation` asks
@@ -1985,6 +2009,7 @@ impl Stack {
             self.frames.push(Frame {
                 id,
                 value,
+                held: false,
                 at: Cursor::Shape { next: 0, at: 0 },
                 wrote: false,
             });
@@ -2012,10 +2037,18 @@ impl Stack {
         // The table is the flattened chain, so a class inheriting the member
         // encodes through it.
         if desc.method(ENCODE).is_some() {
-            let produced = self.answered(walk, value, desc.name())?;
+            self.hold();
+            #[expect(
+                unsafe_code,
+                reason = "the innermost container, held above, or the caller's \
+                          operand has a reference to this object, so it is live"
+            )]
+            let receiver = unsafe { OwnedValue::retained(value) };
+            let produced = answered(walk, value, desc.name())?;
             self.frames.push(Frame {
                 id,
-                value,
+                value: receiver.into_raw(),
+                held: true,
                 at: Cursor::Returned {
                     produced,
                     written: false,
@@ -2049,52 +2082,11 @@ impl Stack {
         self.frames.push(Frame {
             id,
             value,
+            held: false,
             at: Cursor::Fields { next: 0, at: 0 },
             wrote: false,
         });
         Ok(true)
-    }
-
-    /// What this value's class answers for it through the [`ENCODE`] it wrote
-    /// itself.
-    ///
-    /// The receiver goes over **borrowed**: `nvs_runtime::call_method` retains
-    /// it and every argument before it calls, because a compiled function
-    /// releases its parameters, and what comes back is a fresh reference this
-    /// frame owns. The walk is held still across the call ([`Standing`]),
-    /// because the member runs while every handle above it is still being read
-    /// through.
-    ///
-    /// # Errors
-    ///
-    /// The [`Refused`] that stops the walk, with the member's own [`Fault`]
-    /// left on [`Reentry`] for [`rendered`] to answer with — so a `LogicError` a
-    /// `toJson` threw reaches the program as that class rather than as this
-    /// encoder's refusal.
-    fn answered(&self, walk: &Reentry, value: Value, class: &str) -> Result<Value, Refused> {
-        let standing = Standing::under(value, &self.frames);
-        let called = {
-            #[expect(
-                unsafe_code,
-                reason = "the pointer is the `&mut Ctx` the encoding member holds \
-                          for the whole walk, and this walk holds no reference of \
-                          its own: the one built here lives for this call alone"
-            )]
-            let ctx = unsafe { &mut *walk.ctx };
-            nvs_runtime::call_method(ctx, value, ENCODE, &[], "Core\\Json::encode")
-        };
-        drop(standing);
-        match called {
-            Ok(Some(produced)) => Ok(produced),
-            // Unreachable from source with no diagnostic to name: `None` is the
-            // answer for a class with no such method, and the arm that reached
-            // this door read that same method table one condition earlier.
-            Ok(None) => Err(refuse(format!(
-                "internal error: `{class}` answers `{ENCODE}` where the encoder asked its \
-                 class table and not where it called"
-            ))),
-            Err(fault) => Err(walk.stopped_by(fault, class)),
-        }
     }
 
     /// An array, as a JSON array if its keys are `0, 1, …, n-1` and a JSON
@@ -2131,6 +2123,7 @@ impl Stack {
         self.frames.push(Frame {
             id,
             value,
+            held: false,
             at: Cursor::Entries {
                 next: 0,
                 at: 0,
@@ -2224,28 +2217,20 @@ impl Stack {
         frame.wrote = true;
     }
 
-    /// The innermost frame closed and popped: its own closing bracket, and what
-    /// a [`Cursor::Returned`] owns released.
+    /// The innermost frame closed and popped: its own closing bracket, and
+    /// every reference it owns released ([`Frame::release`]).
     ///
-    /// The member's answer is a reference that frame owns and the walk above it
-    /// kept none of, so it goes here whether that walk wrote a document or
-    /// refused one — [`Stack`]'s own `drop` is the refusing half.
+    /// [`Stack`]'s own `drop` is the half for a walk that was refused.
     fn close(&mut self, sink: &mut Sink) {
         let Some(frame) = self.frames.pop() else {
             return;
         };
         match frame.at {
             Cursor::Entries { list: true, .. } => sink.close_array(),
-            Cursor::Returned { produced, .. } => {
-                #[expect(
-                    unsafe_code,
-                    reason = "`call_method` hands back a fresh reference this frame \
-                              owns, and nothing else released it"
-                )]
-                drop(unsafe { OwnedValue::from_raw(produced) });
-            }
+            Cursor::Returned { .. } => {}
             _ => sink.close_object(),
         }
+        frame.release();
     }
 }
 

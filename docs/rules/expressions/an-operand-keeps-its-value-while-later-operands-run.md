@@ -85,6 +85,11 @@ missing row costs one pair, and a wrong row is a use after free.
 
 A held object still changes in place, so a member that runs program code between two reads of one object's
 fields holds each value it took from them. `Core\Task::all` holds each function of its argument that way.
+`Core\Json::encode` holds each array and object it is inside from the first `toJson` under it until the
+encoder leaves it, because it reads the next entry after that `toJson` returned.
+
+**A `Core` walk holds its source while it reads one element.** The source's `advance()` may read the same walk
+to its end, which releases the source before its `current()` runs.
 
 **A spread runs code when it replaces an entry.** In `["k" => $x, ...$this->rows]` the copy may replace the entry
 at `k`, and the release of the old value may run the `finally` of a generator. So the subject of a `...` is
@@ -109,7 +114,8 @@ field load. An element read pays one pair when a later operand passes its local 
 property pays one pair, and so does each `inout` property whose object is not `$this`. A read of a slot that may
 have no value yet pays one pair on a shared receiver and one on its value. A test of a shared value against a
 shape pays one pair. A guarded property store pays one pair on a shared receiver. A spread of shared storage after a keyed entry or another spread pays one pair, and
-`Core\Task::all` one per function.
+`Core\Task::all` one per function. `Core\Json::encode` pays one pair per container around a `toJson` and one per
+object that has one. A `Core` walk over an object pays one pair per element.
 
 **Declined:**
 - **Retaining every property read.** It pays the pair on every `$this->x` operand, the most common

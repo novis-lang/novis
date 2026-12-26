@@ -1,0 +1,61 @@
+--TEST--
+`Core\Json::encodeEach` keeps its source while the source's `advance` ends the same walk, and the walk then stops with a FATAL — `rule:expressions/an-operand-keeps-its-value-while-later-operands-run`
+--FILE--
+<?nvs
+// covers: Core\Json::encodeEach
+final class Holder {
+    public ?Iterable<bytes> $pieces = null;
+    public array<string> $fill = [];
+}
+
+final class Source implements Iterator<string> {
+    public Holder $holder;
+    public int $calls = 0;
+    public string $text = "";
+
+    public function constructor(Holder $holder) {
+        $this->holder = $holder;
+        $this->text = Core\Str::repeat("s", 30);
+    }
+
+    // The first call reads the same walk to its end, so the walk lets go of this object.
+    public function advance(): bool {
+        $this->calls++;
+        if ($this->calls > 1) {
+            return false;
+        }
+        var $pieces = $this->holder->pieces;
+        if ($pieces != null) {
+            var $walk = $pieces->iterate();
+            while ($walk->advance()) {
+                echo "inner: ", Core\Bytes::length($walk->current()), "\n";
+            }
+        }
+        return true;
+    }
+
+    public function current(): string {
+        echo "current: ", $this->text, "\n";
+        return $this->text;
+    }
+}
+
+final class Main {
+    public static function run(): void {
+        Holder $holder = new Holder();
+        $holder->pieces = Core\Json::encodeEach(new Source($holder));
+        var $pieces = $holder->pieces;
+        if ($pieces != null) {
+            foreach ($pieces as bytes $piece) {
+                echo "outer: ", Core\Bytes::length($piece), "\n";
+            }
+        }
+    }
+}
+
+Main::run();
+--EXPECT--
+inner: 2
+current: ssssssssssssssssssssssssssssss
+--EXPECT-ERROR--
+FATAL: A `Core\Json\Pieces` walk was read in a task other than the one that called `Core\Json::encodeEach`. A walk works only in that task.

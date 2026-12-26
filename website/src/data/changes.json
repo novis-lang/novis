@@ -5,6 +5,16 @@
       "security": true,
       "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:H/VI:H/VA:H/SC:N/SI:N/SA:N",
       "features": [
+        "Core\\Json::encode",
+        "Core\\Json::encodeEach"
+      ],
+      "text": "`Core\\Json::encode` no longer uses memory that is already free when a `toJson` method replaces the array that contains its object. The same is fixed for `Core\\Json::encodeEach`, when the `advance` method of the source reads the same walk to its end."
+    },
+    {
+      "kind": "fixed",
+      "security": true,
+      "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:H/VI:H/VA:H/SC:N/SI:N/SA:N",
+      "features": [
         "lang:classes/propertyguard"
       ],
       "text": "A write such as `$this->child->name = \"x\"` no longer uses memory that is already free when `beforePropertySet` replaces `$this->child`. The write now changes the object that `$this->child` had before the call."

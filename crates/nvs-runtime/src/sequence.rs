@@ -399,6 +399,10 @@ pub fn start(ctx: &mut Ctx, sequence: Value, what: &str) -> Result<Value, Fault>
 /// `None` once the sequence has ended. `from` is where an array's walk goes on,
 /// and the caller keeps it between calls starting at `0`. A cursor ignores it.
 ///
+/// A cursor is held for the length of the call, at one refcount pair per
+/// element. Its `advance()` is program code, and it may end the very walk that
+/// owns the cursor, which releases it before `current()` is called.
+///
 /// # Errors
 ///
 /// [`for_each`]'s, for its reasons.
@@ -432,6 +436,13 @@ pub fn pull(
         *from = slot + 1;
         return Ok(Some(value));
     }
+    #[expect(
+        unsafe_code,
+        reason = "the caller owns a reference to the cursor when it calls, so it is \
+                  live here"
+    )]
+    let held = unsafe { crate::OwnedValue::retained(cursor) };
+    let cursor = held.get();
     let advance = required_member(cursor, ADVANCE, what)?;
     let more = call_member(ctx, cursor, advance)?;
     match more.as_bool() {
