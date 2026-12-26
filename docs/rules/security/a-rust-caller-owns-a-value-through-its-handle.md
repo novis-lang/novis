@@ -27,6 +27,14 @@ of every way out of a scope. The handle makes both mistakes fail to compile inst
   cannot release that copy, because `Value::release` and `Value::retain` are private to
   `nvs-runtime`.
 
+**A safe function may take a borrowed `Value`.** `value_to_string`, `call_method` and the other
+readers of the runtime are safe functions, and none of them can check that the value is live. The
+*Ownership* section of `Value` is the promise they rest on: a copy is read only while somebody holds
+the reference it was copied from. The reason of each `unsafe` block in such a function names that
+section. A function that takes a reference over says so in its doc comment, and its caller passes
+`into_raw()` and never `get()`. What it costs is that the compiler does not find a copy that is read
+too late.
+
 **A converted site takes the same steps at the same point.** Where a hand release came before the end
 of its scope, the converted code writes `drop(handle)` there, so no value is held longer than before.
 `crates/nvs-stdlib/tests/reference_steps.rs` pins the retains and releases of a list of members, on
@@ -57,3 +65,7 @@ code, symbol or codegen path moves.
   boundary.
 - **A runtime wrapper that checks liveness on every call.** It costs a check on the request path for
   a fault the build can rule out.
+- **`unsafe` on each function that reads a borrowed `Value`.** It puts a block at every call, and no
+  block compares anything.
+- **A borrowed handle type at every call.** It changes the signature of every reader and every helper
+  for the promise the *Ownership* section already states.

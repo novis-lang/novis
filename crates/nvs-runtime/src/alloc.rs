@@ -677,8 +677,9 @@ impl Cache {
     ///
     /// # Safety
     ///
-    /// `block` must be a live allocation made with `block_layout(class)` that the
-    /// caller is giving up ownership of.
+    /// `block` must be a live allocation [`Backing`] made with
+    /// `block_layout(class)` that the caller is giving up ownership of, because
+    /// [`Cache::release`] frees it through [`Backing`].
     #[expect(
         unsafe_code,
         reason = "the caller's ownership of `block` is what makes writing the next \

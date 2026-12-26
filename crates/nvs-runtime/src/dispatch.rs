@@ -56,8 +56,8 @@ pub(crate) fn descriptor_of(
     })?;
     #[expect(
         unsafe_code,
-        reason = "an object `Value` refers to an allocation its holder keeps a \
-                  reference to for this call, so its header is readable"
+        reason = "somebody holds the reference this object `Value` was copied from \
+                  (`Value`'s Ownership section), so its header is readable"
     )]
     let desc: *const ClassDesc = unsafe { NvsObj::class_of(ptr) };
     if desc.is_null() {
@@ -461,7 +461,9 @@ pub fn call_static_bound(
     #[expect(
         unsafe_code,
         reason = "the row was compared with the count above, no parameter is `inout`, \
-                  and both checks admitted each argument"
+                  both checks admitted each argument, and somebody holds the reference \
+                  each was copied from (`Value`'s Ownership section). The context's \
+                  table keeps `desc`, which is the called class"
     )]
     unsafe { call_at(ctx, Value::class_desc(desc), code, args) }.map(Some)
 }
@@ -829,8 +831,12 @@ impl std::fmt::Display for Callee<'_> {
 ///
 /// # Safety
 ///
-/// `array` is a live array the caller owns a reference to for the whole call.
-/// The entries are borrowed from it, and nothing here retains or releases them.
+/// `array` is a live array the caller owns a reference to for the whole call,
+/// and nothing writes the array through that reference while `body` runs. A
+/// write through another reference copies the array first. The entries are
+/// borrowed from the array, and nothing here retains or releases them. So a
+/// `body` that runs program code takes a reference to each entry it reads
+/// afterwards.
 #[expect(
     unsafe_code,
     reason = "the caller owes the liveness of an array no signature can express"
@@ -839,8 +845,8 @@ pub unsafe fn with_array_entries<R>(
     array: *mut crate::array::ArrayHeader,
     body: impl FnOnce(&[Value]) -> R,
 ) -> R {
-    // The caller owns a reference to this live array. The handle only reads
-    // it and must not run its own drop.
+    // SAFETY: the caller owns a reference to this live array. The handle only
+    // reads it and must not run its own drop.
     let source = std::mem::ManuallyDrop::new(unsafe { crate::array::NvsArray::from_raw(array) });
     let mut inline = [Value::null(); MAX_INLINE_ARGS];
     let mut count = 0;
@@ -909,7 +915,9 @@ pub unsafe fn with_array_entries<R>(
 /// # Safety
 ///
 /// `class` must refer to a live descriptor whose method table `nvs-codegen`
-/// has already filled.
+/// has already filled, and which outlives every reference to the instance. The
+/// entries of `args` are borrowed as [`Value`]'s *Ownership* section says, and
+/// their types are compared here.
 #[expect(
     unsafe_code,
     reason = "the caller owes the liveness of a descriptor no signature can express"
@@ -948,8 +956,9 @@ pub unsafe fn construct_erased_from(
         Err(fault) => {
             #[expect(
                 unsafe_code,
-                reason = "this frame holds the one reference the allocation was \
-                          made with, and the instance is now unreachable"
+                reason = "this frame owns the reference the allocation was made \
+                          with and does not read the instance again. A \
+                          constructor that kept `$this` has a reference of its own"
             )]
             unsafe {
                 receiver.release();
@@ -1222,9 +1231,15 @@ pub(crate) unsafe fn call_unwind(
 /// this set or with the test before it. A test that mutates what it was given
 /// therefore mutates a copy, and `rule:testing/isolate-per-test`'s isolation holds over a fixture as it
 /// does over a static.
+///
+/// **Memory:** one handle on the unit's class table, 16 bytes, freed with the
+/// set.
 #[derive(Debug, Default)]
 pub struct Fixtures {
     built: Vec<(String, Value)>,
+    /// The class table of the instances in `built`. An instance points at its
+    /// class, and this set may be dropped after the context and the unit.
+    classes: Option<crate::ErrorClass>,
 }
 
 impl Fixtures {
@@ -1262,7 +1277,9 @@ impl Fixtures {
     /// the call, and `receiver` the class value of a live descriptor that is
     /// its declaring class or a subclass. `needs` must name one fixture per
     /// declared parameter, in order, each built by a method that returns the
-    /// parameter's type. `ctx` must be armed for the unit `target` belongs to.
+    /// parameter's type. `ctx` must be armed for the unit `target` belongs to,
+    /// and every call on one set must be for the same unit, because the set
+    /// keeps one class table for all its values.
     #[expect(
         unsafe_code,
         reason = "what a compiled function's slots must have is the caller's obligation and \
@@ -1306,6 +1323,9 @@ impl Fixtures {
         // SAFETY: as the reason says, and the caller vouches for `target`,
         // `receiver` and `ctx`.
         let value = unsafe { crate::abi::call_unchecked(target, ctx, &slots) }?;
+        if self.classes.is_none() {
+            self.classes = ctx.class_table();
+        }
         self.built.push((name.to_owned(), value));
         Ok(())
     }
@@ -1336,8 +1356,9 @@ impl Drop for Fixtures {
         #[expect(
             unsafe_code,
             reason = "this set holds exactly one reference per built value, \
-                      handed over by the call that produced it, and nothing \
-                      else reads them after this"
+                      handed over by the call that produced it, nothing else \
+                      reads them after this, and `classes` keeps each \
+                      instance's class until after this"
         )]
         unsafe {
             for (_, value) in self.built.drain(..) {
@@ -1818,8 +1839,10 @@ pub type AfterTest<'a> = dyn FnMut(&mut Ctx, Value, Result<(), i32>) + 'a;
 /// # Safety
 ///
 /// `class` must refer to a live descriptor whose method table `nvs-codegen`
-/// has already filled. Each entry of `args` is a live value of the type that
-/// the parameter of `method` at its position declares, and none is `inout`.
+/// has already filled, and which outlives every reference to the instance: a
+/// test may keep `$this` in a static of `ctx`. Each entry of `args` is a live
+/// value of the type that the parameter of `method` at its position declares,
+/// and none is `inout`.
 #[expect(
     unsafe_code,
     reason = "the caller owes the liveness of a descriptor and the types of the \
@@ -2093,5 +2116,77 @@ crate::nvs_helper! {
                 call_erased_method(ctx, receiver, name, entries)
             })
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::{ClassTable, ErrorClass};
+    use std::sync::{Arc, Weak};
+
+    /// A fixture body: a fresh instance of the called class in slot 0.
+    #[expect(
+        unsafe_code,
+        reason = "the call hands this slot 0 and a place for the result"
+    )]
+    unsafe extern "C" fn fresh(_ctx: *mut Ctx, args: *const Value, out: *mut Value) -> i32 {
+        #[expect(
+            unsafe_code,
+            reason = "slot 0 is the class value the test gives, and `out` is the caller's"
+        )]
+        unsafe {
+            let class = (*args).as_class_desc().expect("slot 0 is the called class");
+            out.write(Value::object(NvsObj::new(class)));
+        }
+        OK
+    }
+
+    /// A context armed with a table of one class, and a weak handle that says
+    /// whether anything still keeps the table.
+    fn armed() -> (Ctx, Weak<ClassTable>) {
+        let mut table = ClassTable::new();
+        let id = table.define("Spot", &["x"], &[]);
+        let table = Arc::new(table);
+        let kept = Arc::downgrade(&table);
+        let mut ctx = Ctx::buffered();
+        ctx.set_runtime_error_class(ErrorClass::new(table, id));
+        (ctx, kept)
+    }
+
+    #[test]
+    fn a_fixture_set_keeps_the_class_table_of_its_instances() {
+        let (mut ctx, kept) = armed();
+        let class = ctx.class_desc("Spot").expect("the table declares it");
+        let mut fixtures = Fixtures::new();
+        #[expect(
+            unsafe_code,
+            reason = "`fresh` reads slot 0 alone, and the context keeps the class for the call"
+        )]
+        let built =
+            unsafe { fixtures.build(&mut ctx, "spot", fresh, Value::class_desc(class), &[]) };
+        assert_eq!(built, Ok(()));
+        drop(ctx);
+        assert!(
+            kept.upgrade().is_some(),
+            "the instance still points at its class"
+        );
+        drop(fixtures);
+        assert!(kept.upgrade().is_none(), "the set was the last owner");
+    }
+
+    #[test]
+    fn a_set_of_generated_inputs_keeps_the_class_table_of_its_instances() {
+        let (mut ctx, kept) = armed();
+        let mut inputs = InputValues::new();
+        let built = inputs.object(&mut ctx, "Spot", &[]);
+        assert!(built.is_ok(), "{built:?}");
+        drop(ctx);
+        assert!(
+            kept.upgrade().is_some(),
+            "the instance still points at its class"
+        );
+        drop(inputs);
+        assert!(kept.upgrade().is_none(), "the set was the last owner");
     }
 }

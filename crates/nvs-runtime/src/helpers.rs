@@ -448,7 +448,9 @@ crate::nvs_helper! {
     /// does. Every key is borrowed, and a key the write stores is retained.
     ///
     /// On a failure the root is exactly as it arrived and still owned by the
-    /// caller, the value is released, and nothing was inserted. An append whose
+    /// caller, the value is released, and nothing was inserted. Only a wrong
+    /// tag, which is a fault of the compiler, ends the call with the value not
+    /// released. That leaks one reference and frees nothing. An append whose
     /// next key is taken throws a `LogicError`, as `$a[] = $v` does
     /// (`rule:errors/propagation`). A failure also ends the hold compiled code
     /// put before the call (`nvs_ir::ir::InstKind::ReleaseHold`), so no
@@ -2267,9 +2269,10 @@ pub fn value_to_string(value: Value) -> Result<Value, Fault> {
             let ptr = value.str_ptr().ok_or_else(|| refused("this value"))?;
             #[expect(
                 unsafe_code,
-                reason = "a Tag::Str value's payload is a live allocation the \
-                          caller owns a reference to, and the result carries a \
-                          second one the caller will release"
+                reason = "somebody holds the reference this Tag::Str value was \
+                          copied from (`Value`'s Ownership section), so the \
+                          allocation is live, and the result carries a second \
+                          reference the caller will release"
             )]
             unsafe {
                 crate::string::nvs_str_retain(ptr);
@@ -2300,9 +2303,9 @@ pub fn value_to_string(value: Value) -> Result<Value, Fault> {
             let ptr = value.obj_ptr().ok_or_else(|| refused("this value"))?;
             #[expect(
                 unsafe_code,
-                reason = "a Tag::Object value's payload is a live allocation the \
-                          caller owns a reference to, so its class is readable for \
-                          the length of this call. `is_carrier` names two `Core` \
+                reason = "somebody holds the reference this Tag::Object value was \
+                          copied from (`Value`'s Ownership section), so its class is \
+                          readable for this call. `is_carrier` names two `Core` \
                           classes, no program declares a class of `Core`, and each \
                           of the two has its text in `CARRIER_TEXT_SLOT`"
             )]
@@ -2538,9 +2541,9 @@ pub fn bytes_to_string(value: Value) -> Result<Value, Fault> {
         .ok_or_else(|| wrong_tag("nvs_bytes_to_string", Tag::Bytes, value))?;
     #[expect(
         unsafe_code,
-        reason = "a Tag::Bytes value's payload is a live allocation the caller \
-                  owns a reference to, and the result carries a second one the \
-                  caller will release"
+        reason = "somebody holds the reference this Tag::Bytes value was copied \
+                  from (`Value`'s Ownership section), so the allocation is live, \
+                  and the result carries a second reference the caller will release"
     )]
     let retagged = unsafe {
         crate::string::nvs_str_retain(ptr);
@@ -3394,9 +3397,9 @@ fn writes_raw(ctx: &crate::Ctx, value: Value) -> bool {
     };
     #[expect(
         unsafe_code,
-        reason = "a Tag::Object value's payload is a live allocation the caller \
-                  owns a reference to, so its class is readable for the length \
-                  of this call"
+        reason = "somebody holds the reference this Tag::Object value was copied \
+                  from (`Value`'s Ownership section), so its class is readable \
+                  for this call"
     )]
     unsafe {
         (*crate::object::NvsObj::class_of(ptr)).name() == ctx.carrier()
@@ -3429,9 +3432,9 @@ pub fn is_carrier_value(value: Value) -> bool {
     };
     #[expect(
         unsafe_code,
-        reason = "a Tag::Object value's payload is a live allocation the caller \
-                  owns a reference to, so its class is readable for the length \
-                  of this call"
+        reason = "somebody holds the reference this Tag::Object value was copied \
+                  from (`Value`'s Ownership section), so its class is readable \
+                  for this call"
     )]
     unsafe {
         crate::ctx::is_carrier((*crate::object::NvsObj::class_of(ptr)).name())
@@ -4031,8 +4034,9 @@ pub fn value_truthy(value: Value) -> bool {
         Some(Tag::Array) => value.array_ptr().is_some_and(|array| {
             #[expect(
                 unsafe_code,
-                reason = "a Tag::Array value's payload is a live allocation \
-                          the caller owns a reference to"
+                reason = "somebody holds the reference this Tag::Array value was \
+                          copied from (`Value`'s Ownership section), so the \
+                          allocation is live for this read"
             )]
             let count = unsafe { crate::array::nvs_array_count(array) };
             count != 0

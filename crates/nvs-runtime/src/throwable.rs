@@ -633,8 +633,10 @@ impl Thrown {
     /// # Safety
     ///
     /// `class` must be null or refer to a live class descriptor that outlives
-    /// every instance made from it, and each of `extra`'s values must be one
-    /// whose reference is being transferred here.
+    /// every instance made from it. Each of `extra`'s values must be one whose
+    /// reference is being transferred here, and of the type the class declares
+    /// for its slot. The caller names slots of a class it resolved itself,
+    /// because nothing here compares a type.
     #[must_use]
     #[expect(
         unsafe_code,
@@ -1325,9 +1327,11 @@ impl Drop for Thrown {
 /// # Safety
 ///
 /// `ctx` must be non-null, aligned and valid for the duration of the call;
-/// `thrown` must be null or refer to a live object allocation whose reference
-/// is being transferred here; and `source` must be null or an address
-/// [`crate::source::encode`]'s bytes were baked at.
+/// `thrown` must be null or refer to a live instance of a `Throwable` class
+/// whose reference is being transferred here, and the class must live as long
+/// as [`Thrown::from_raw`] says, which it does where the table is the one `ctx`
+/// has; and `source` must be null or an address [`crate::source::encode`]'s
+/// bytes were baked at.
 #[expect(
     unsafe_code,
     reason = "compiled code passes the context and exception pointers plus an \
@@ -1346,8 +1350,9 @@ impl Drop for Thrown {
 pub unsafe extern "C" fn nvs_raise(ctx: *mut Ctx, thrown: *mut ObjHeader, source: *const u8) {
     #[expect(
         unsafe_code,
-        reason = "the caller guarantees every pointer is valid, and that the \
-                  exception's reference is being transferred"
+        reason = "the caller guarantees every pointer is valid, that the \
+                  exception's reference is being transferred, and that its class \
+                  outlives the context's pending exception"
     )]
     unsafe {
         let thrown = Thrown::from_raw(thrown);
