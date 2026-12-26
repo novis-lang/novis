@@ -331,21 +331,18 @@ Stages 1 to 4 are done. In stage 5 the first readers read `object.rs`, `revoke.r
 second reader has. The register has 358 `unexamined` rows, all of stages 5 to 9. No reproduced hole
 is open.
 
-- The wider view of an anonymous object is fixed: a passed test sets `WIDENED` (`crates/nvs-runtime/src/revoke.rs`) on the object, and
-  `write_held_property` then checks each write against the value the field has. The case is
-  `tests/conformance/lang/a-write-through-a-shape-that-a-test-gave-keeps-the-types-of-the-anonymous-object.nvst`. It crashed the release
-  binary of 24 December and passes on the new build. The flag that a graph copy, `SlotCheck::admits_at` and `same_shape` set has no test
-  of its own.
-
-- Five suspects were real and are fixed. Each test was red on the old code, or its program crashed there.
-  - A write by name holds its receiver, its value and the stored value (`write_property`, `crates/nvs-runtime/src/object.rs`), and a read
-    that runs `initProperty` holds its receiver. `revoke` leaves out a collection with count zero. One case has all three:
-    `tests/conformance/lang/an-access-by-name-keeps-its-object-and-its-value-while-program-code-runs.nvst`. The hold of the stored
-    value after a `set` hook has no test of its own.
-  - The collector counts a member with count zero as live. The test is `a_collection_inside_a_release_leaves_the_objects_the_release_will_free`.
-  - A spread that fails leaves the caller its reference. The test is `a_spread_the_memory_limit_stops_leaves_the_caller_its_reference`.
-- No `Explore` search for the same patterns ran after these fixes, which the decision "Every cause is searched for once more" asks for.
-
+- The wider view of an anonymous object and five other suspects are fixed, each with a test. Two parts have no test of their own: the
+  `WIDENED` flag that a graph copy, `SlotCheck::admits_at` and `same_shape` set, and the hold of the stored value after a `set` hook.
+- Both `Explore` searches after the fixes ran. The one for a wider view of an anonymous object found no way without the flag: each place
+  makes a fresh object with one view, or relies on the checker's proof. It did not read each caller of `graph::decode` in full. The one
+  for the patterns of the five fixes gave two suspects, the first item of `### Next`. It did not search `nvs-host`, `nvs-server`, most
+  of `nvs-stdlib`, the `extern "C"` functions of `string.rs`, and `graph.rs`.
+- The wrong and incomplete reasons of the first readers are written in `object.rs`, `string.rs`, `value.rs`, `array.rs`, `callable.rs`
+  and `helpers.rs`. `ClassTable::share_class` is `unsafe` now. `NvsObj::new` states what the safe setters of a `ClassTable` need.
+- `callable_arity` and `callable_param_tags` read a slot of any object. They check for a callable now, and the test is
+  `an_object_that_is_no_callable_has_no_arity_and_no_parameter_tags`. No program that reaches the old read is known.
+- `release_taken` can run a `finally` while the table is borrowed. Programs that cut a property's array of generators through `slice`,
+  `filter`, a Novis function and a nested array ran on the debug build, and each `finally` saw the array after the store.
 - The nightly run 51927159047 ran on 7d05d59a4c. Its one red test, `every_malformed_wire_request_kind_grows_nothing`, is fixed by
   8f5b2cbd63, which is not pushed. An earlier nightly's fixes, dc97f8bab8 and db6e557a43, are not pushed either.
 - `an_added_exe_suffix_never_leaves_the_grant` checked nothing here: this Windows account may make no link to a file, so the test
@@ -356,25 +353,21 @@ is open.
 Stage 5, the runtime's `unsafe` code. A row is one file, and the claim is `Memory unsafety` in `data/security-claims.json`. The
 decision "`unsafe` is read by function and not by block" says when a row is `guarded`.
 
-- [ ] `crates/nvs-runtime/src/object.rs:8860`: an `Explore` search for another way to a wider view of an anonymous object that flags nothing:
-  a `Core` member that checks a value against a type without `SlotCheck`, a value that the graph encoder writes and that is read back at a
-  static type (`crates/nvs-runtime/src/graph.rs`, the encoder has no place for the flag), and a slot of a shape that native code writes
-  with `set_field`.
-- [ ] `crates/nvs-runtime/src/release.rs:176`: an `Explore` search for the patterns of the five fixes: a `Value` copied from a slot or an argument and read after a call that may run
-  program code, a walk of the live list or of a membership that meets a count of zero, and an `extern "C"` write that gives up the
-  caller's reference and then fails.
+- [ ] `crates/nvs-stdlib/src/task.rs:550`: two suspects of the search, read and not run. `Core\Task::map` copies each element and the
+  callback out of borrowed arguments, and `Core\Task::all` (`:504`) copies each function out of a borrowed object. A child may change
+  that array or object and free a value that a later child reads. Write a program for each: the subject is a property, and a child writes
+  the element or the field that a later child gets. A caller may hold the reference already. A confirmed one takes the hold that
+  `crates/nvs-stdlib/src/arr.rs:3077` has (`Held`).
+- [ ] `crates/nvs-runtime/src/array.rs:4230`: the comment of `nvs_array_spread` says that its loop runs no program code. `set` may
+  release an old value there, which may run a `finally`. Show that this code cannot reach either array, and write the reason.
+- [ ] `crates/nvs-runtime/src/release.rs:176`: the same search over the files the first one did not read, which `### State` lists.
 - [ ] `crates/nvs-runtime/src/object.rs:1`: then the second reader per part, as **The split in stages 2 to 9** says. It gets only the paths.
-- [ ] `crates/nvs-runtime/src/object.rs:3137`: then the reasons that are wrong or incomplete, by reading alone:
-  - `object.rs`: `Send` and `Sync` of `ClassTable` (`:3137`), which name neither `define_conforming` nor `share_class`. The safe functions
-    `share_class` (`:3326`), `set_codec`, `set_db_codec`, `set_methods` and their siblings, which take raw pointers. `construct_found` (`:6921`),
-    which does not say that each value fits its parameter. `nvs_object_field_set` (`:8951`), which does not say it of the slot.
-    `from_raw` (`:5631`), which does not allow the borrowed use. `LiveList::link` (`:4422`), which does not say that the list stays in place.
-  - `callable_arity` and `callable_param_tags` (`crates/nvs-runtime/src/callable.rs:821`) check for an object and not for a callable.
-  - `string.rs`: `bytes_of` and `text_of` (`:1824`), `from_raw` (`:1358`), `nvs_str_new` (`:2146`), `SharedString` (`:450`), which does not
-    name `len` and `start`, and `concat_onto` (`:2308`), whose reason about `bytes` is false. `StrWriter::push` is in the backlog.
-  - `value.rs`: `from_parts` (`:420`), and the safe readers of a `Value` that is a copy (`:568`).
-  - `array.rs`: `release_taken` (`:1422`), whose text is false. `set`, `set_index` and `append` (`:3838`), which do not say that `value` is
-    readable. The reason of `nvs_array_next_slot` (`:4391`), which is stale. `every_element_has_tag` (`helpers.rs:2675`) has none.
+
+The full gate of the reasons may be red in these:
+
+- A Rust test that gives an object without `set_callable` to a `Core` member that calls back. A search by file found that each fixture
+  sets it. The unsafe register and the numbers page, because the number of `unsafe` uses changed in `object.rs`, `callable.rs` and
+  `crates/nvs-codegen/src/lib.rs`. A doc link in the new comments, because `verify --doc` did not run.
 
 The full gate of the widened flag may be red in these:
 
