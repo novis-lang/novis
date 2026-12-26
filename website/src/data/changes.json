@@ -3,6 +3,15 @@
     {
       "kind": "fixed",
       "security": true,
+      "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:N/VI:N/VA:H/SC:N/SI:N/SA:N",
+      "features": [
+        "lang:classes/lateinit"
+      ],
+      "text": "An `inout` argument that names a property with no value yet now throws a `LogicError`. In a class with `LateInit`, the call runs `initProperty` first. Before, the program crashed for a string or an array, and a number was read as `0`."
+    },
+    {
+      "kind": "fixed",
+      "security": true,
       "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:H/VI:H/VA:H/SC:N/SI:N/SA:N",
       "features": [
         "lang:classes/revocable-objects"

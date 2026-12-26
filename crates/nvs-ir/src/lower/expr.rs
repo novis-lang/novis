@@ -7428,7 +7428,7 @@ impl<'a> Lowering<'a> {
         reason = "the receiver, the two names the slot is found by, the field's \
                   representation, and the span, env and block every guard threads"
     )]
-    fn emit_never_written_guard(
+    pub(crate) fn emit_never_written_guard(
         &mut self,
         object: ValueId,
         class: &str,

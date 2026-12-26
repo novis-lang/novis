@@ -6020,6 +6020,7 @@ impl<'a> Lowering<'a> {
     /// [`RefHolder::UnionField`]'s list. Every class but the last is one
     /// [`InstKind::ClassTest`], and the last is the fall-through, as in
     /// [`Self::lower_union_member`]. `each` emits into the block it is given,
+    /// which it may leave on a later one,
     /// with the declaring class's label, and returns the arm's value when
     /// `ty` is `Some`. The values are joined in one phi, and `cur` is left
     /// on the joined block.
@@ -6030,12 +6031,12 @@ impl<'a> Lowering<'a> {
         ty: Option<Ty>,
         span: Span,
         cur: &mut BlockId,
-        mut each: impl FnMut(&mut Self, BlockId, &str) -> Option<ValueId>,
+        mut each: impl FnMut(&mut Self, &mut BlockId, &str) -> Option<ValueId>,
     ) -> Option<ValueId> {
         let done = self.new_block();
         let mut values = Vec::with_capacity(arms.len());
         for (index, (tested, declaring)) in arms.iter().enumerate() {
-            let block = if index + 1 < arms.len() {
+            let mut block = if index + 1 < arms.len() {
                 let (is_class, _) = self.emit(
                     *cur,
                     Ty::Bool,
@@ -6063,7 +6064,7 @@ impl<'a> Lowering<'a> {
             } else {
                 *cur
             };
-            if let Some(v) = each(self, block, declaring) {
+            if let Some(v) = each(self, &mut block, declaring) {
                 values.push((block, v));
             }
             self.seal(block, Terminator::Jump(done));
@@ -6161,7 +6162,7 @@ impl<'a> Lowering<'a> {
                     *span,
                     cur,
                     |this, block, class| {
-                        this.write_back_field(block, *object, class, field, written, ty);
+                        this.write_back_field(*block, *object, class, field, written, ty);
                         None
                     },
                 );

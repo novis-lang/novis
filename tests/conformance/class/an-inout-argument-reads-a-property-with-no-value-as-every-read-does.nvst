@@ -1,0 +1,79 @@
+--TEST--
+an `inout` argument that names a property with no value yet throws a `LogicError`, or calls `initProperty` in a `LateInit` class — `rule:classes/an-unwritten-property-read-throws`
+--FILE--
+<?nvs
+class Box {
+    public lateinit array<int> $items;
+    public lateinit string $name;
+    public lateinit int $count;
+}
+
+class Crate {
+    public lateinit string $name;
+}
+
+class Page implements LateInit {
+    public lateinit array<int> $items;
+
+    public function initProperty(string $name): void {
+        echo "init ", $name, "\n";
+        $this->items = [7];
+    }
+}
+
+final class Change {
+    public static function add(inout array<int> $a): void {
+        $a[] = 1;
+    }
+
+    public static function text(inout string $s): void {
+        $s .= "x";
+    }
+
+    public static function up(inout int $n): void {
+        $n += 1;
+    }
+
+    public static function either(Box|Crate $o): void {
+        Change::text(inout $o->name);
+    }
+}
+
+Box $box = new Box();
+try {
+    Change::up(inout $box->count);
+} catch (LogicError $e) {
+    echo $e->message, "\n";
+}
+try {
+    Change::text(inout $box->name);
+} catch (LogicError $e) {
+    echo $e->message, "\n";
+}
+try {
+    Change::add(inout $box->items);
+} catch (LogicError $e) {
+    echo $e->message, "\n";
+}
+try {
+    Change::either(new Crate());
+} catch (LogicError $e) {
+    echo $e->message, "\n";
+}
+
+// A property with a value is changed as before.
+$box->name = "a";
+Change::either($box);
+echo $box->name, "\n";
+
+Page $page = new Page();
+Change::add(inout $page->items);
+echo Core\Json::encode($page->items), "\n";
+--EXPECT--
+`Box`'s property `$count` is read before it is initialized
+`Box`'s property `$name` is read before it is initialized
+`Box`'s property `$items` is read before it is initialized
+`Crate`'s property `$name` is read before it is initialized
+ax
+init items
+[7,1]

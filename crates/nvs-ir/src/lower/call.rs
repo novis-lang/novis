@@ -1533,8 +1533,13 @@ impl<'a> Lowering<'a> {
                     arg.span,
                     cur,
                     |this, block, class| {
+                        if this.exprs.read_may_find_unset(class, &field) {
+                            this.emit_never_written_guard(
+                                object_v, class, &field, ty, arg.span, env, block,
+                            );
+                        }
                         let (v, _) = this.emit(
-                            block,
+                            *block,
                             ty,
                             InstKind::FieldGet {
                                 object: object_v,
@@ -1577,6 +1582,11 @@ impl<'a> Lowering<'a> {
                 // `rule:classes/revocable-objects`: an `inout` property is read
                 // here and written back after the call, and both check.
                 self.emit_revoked_check(*cur, object_v, object_ty, &class, env);
+                // A slot with no value yet is read as every other read of it is
+                // (`rule:classes/an-unwritten-property-read-throws`).
+                if self.exprs.read_may_find_unset(&class, &field) {
+                    self.emit_never_written_guard(object_v, &class, &field, ty, arg.span, env, cur);
+                }
                 let (v, _) = self.emit(
                     *cur,
                     ty,

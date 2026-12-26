@@ -10,7 +10,8 @@ A `lateinit` property reaches the state after construction. Every other non-null
 discharged at its constructor (`rule:classes/definite-property-initialization`), and reaches it only
 while that constructor runs, in a class whose writes run an observer, a guard or a hook. Reflection builds no object without running its constructor
 (`rule:security/reflection-enforces-visibility`). The message names the object's own class, so a
-compiled read, a read through `mixed` and `Core\Reflect\ClassInfo::get` throw the same error.
+compiled read, a read through `mixed` and `Core\Reflect\ClassInfo::get` throw the same error. So does
+an `inout` argument that names the property, because the call reads it first.
 
 Internally the slot carries the tag `Unset`, distinct from every legal value including `null`. It is
 not an entry in the type system and no expression produces one. The compiled read of a `lateinit`
