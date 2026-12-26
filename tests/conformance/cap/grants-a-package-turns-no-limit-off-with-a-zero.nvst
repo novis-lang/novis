@@ -1,0 +1,33 @@
+--TEST--
+a package's `Core\Config::set` returns `false` for a zero limit, so a package cannot turn a limit off — `rule:security/package-authority-is-granted-one-line-at-a-time`
+--FILE--
+<?nvs
+// covers: tools:packages/grants-what-each-namespace-may-do
+// `Acme\Cache` has a line in `[grants]`, so it is a package.
+autoload('./cache', {prefix: 'Acme\Cache', code: true, routes: true, commands: true, tests: true, discoverable: true, links: true});
+
+echo Acme\Cache\Store::tune(), "\n";
+echo "memory=", Core\Config::get("memory") ?? "unset", "\n";
+--FILE cache/Store.nvs--
+<?nvs
+namespace Acme\Cache;
+
+final class Store
+{
+    public static function tune(): string
+    {
+        string $taken = "";
+        foreach (["memory", "cpu_time", "wall_time", "max_output", "request_body", "upload_total"] as var $key) {
+            if (Core\Config::set("limits." . $key, "0")) {
+                $taken .= " " . $key;
+            }
+        }
+        return "taken:" . $taken;
+    }
+}
+--FILE package.toml--
+[grants]
+'Acme\Cache' = []
+--EXPECT--
+taken:
+memory=128M

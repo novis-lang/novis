@@ -69,7 +69,7 @@
 # response. A request may change each one with `Core\Config::set`: lower, or higher up to its
 # `[limits.hard]` ceiling. Every run holds at most 128M unless `memory` says otherwise. A
 # request, a connection, a scheduled run and a queued job may use 30s of CPU time. `nvs run` and
-# `nvs test` have no CPU limit unless `cpu_time` is written. `false` removes a limit. A missing
+# `nvs test` have no CPU limit unless `cpu_time` is written. `false` removes a limit, and `0` is not allowed. A missing
 # `wall_time` or `max_output` is no limit. A duration or a size takes a suffix or a bare number of
 # seconds or bytes, so `"30s"` and `30` are the same wait.
 #memory = "128M"                      # default

@@ -7,7 +7,7 @@
 //! check that is off by one prints plausibly against either half alone.
 
 use nvs_config::Setting;
-use nvs_config::value::{Invalid, Quantity, Unit, unit_of, within_ceiling};
+use nvs_config::value::{Invalid, LIMITS, Quantity, Unit, unit_of, within_ceiling};
 use nvs_diagnostics::code;
 
 /// `text` as a quantity in `unit`, panicking with the refusal's reason when it is refused.
@@ -115,6 +115,52 @@ fn a_value_is_within_a_ceiling_up_to_and_including_it() {
     );
     assert!(quantity(Unit::Bytes, "1T").within(Quantity::Unbounded));
     assert!(Quantity::Unbounded.within(Quantity::Unbounded));
+}
+
+/// A zero is refused for each limit whose zero the runtime reads as no limit or as the default, in
+/// every block and spelling, and it stays an amount for every other key.
+// covers: tools:config/limits-and-limits-hard
+#[test]
+fn a_zero_is_no_value_of_a_limit_that_reads_it_as_unlimited() {
+    let refused: Vec<&str> = LIMITS
+        .iter()
+        .filter(|row| Quantity::parse(row.key, row.unit, &Setting::Integer(0)).is_err())
+        .map(|row| row.leaf)
+        .collect();
+    assert_eq!(
+        refused,
+        [
+            "memory",
+            "max_output",
+            "request_body",
+            "upload_total",
+            "cpu_time",
+            "wall_time"
+        ]
+    );
+    for key in [
+        "memory",
+        "limits.hard.memory",
+        "app.0.limits.memory",
+        "schedule.1.limits.memory",
+    ] {
+        for zero in ["0", "00", "0B", "0 G"] {
+            let written = Setting::Text(zero.to_string());
+            assert!(
+                Quantity::parse(key, Unit::Bytes, &written).is_err(),
+                "`{key}` took `{zero}`"
+            );
+        }
+    }
+    let message = refusal(Unit::Bytes, &Setting::Integer(0))
+        .diagnostic(None)
+        .message;
+    assert_eq!(message, "`limits.memory` is `0`, which is not allowed");
+    assert_eq!(
+        Quantity::parse("extension.memory", Unit::Bytes, &Setting::Integer(0)),
+        Ok(Quantity::Bytes(0)),
+        "a key outside a limits block keeps its own reading of zero"
+    );
 }
 
 /// Two quantities in different units have no order, and the check refuses rather than letting the

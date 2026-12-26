@@ -23,7 +23,7 @@ A request may change only these settings:
 A name in the call that is not in this list does not compile.
 
 A limit has a ceiling: the highest value a request may set. It is the limit's value in
-`[limits.hard]`, or else its value in `[limits]`.
+`[limits.hard]`, or else its value in `[limits]`. A size or a time limit cannot be `0`.
 `mode.default` takes `development` only when `[mode] ceiling` allows it. `debug.inline` and
 `debug.store` take only `false`.
 

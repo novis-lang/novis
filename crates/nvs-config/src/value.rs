@@ -23,6 +23,12 @@
 //! means, and it is a value as well as a ceiling: a `[limits] memory = false` under a `512M`
 //! `[limits.hard]` is a default that exceeds its own ceiling and is refused as one.
 //!
+//! **A zero is refused where the runtime would read it as something else** ([`Limit::zero`]). A
+//! run's `memory`, `max_output`, `cpu_time` and `wall_time` are each stored as a number whose `0`
+//! is "no limit", and a body cap of `0` reads as the shipped default. So a zero that compared as
+//! the smallest magnitude would pass every ceiling and then remove or raise the limit.
+//! `rule:config/ceilings-are-their-own-directives` has `false` as the one spelling of no limit.
+//!
 //! **An incomparable pair exceeds.** [`Quantity::within`] answers `false` for two quantities with
 //! no order between them rather than letting the pair through, because a ceiling check that cannot
 //! compare must refuse on security grounds, and the only way to reach that case is a caller
@@ -107,15 +113,30 @@ pub struct Limit {
     pub key: &'static str,
     /// What the value measures.
     pub unit: Unit,
+    /// Whether a written zero is a value of this limit.
+    pub zero: Zero,
+}
+
+/// What a zero is for one [`Limit`], in every spelling a zero has: `0`, `0B`, `0ms`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Zero {
+    /// The smallest amount, which the runtime applies as written: `max_tasks = 0` starts no child.
+    Amount,
+    /// No value of this limit, so [`Quantity::parse`] refuses it. The module doc says why.
+    Refused,
 }
 
 /// One [`LIMITS`] row, with its dotted key spelled from its leaf.
 macro_rules! limit {
     ($leaf:literal, $unit:expr) => {
+        limit!($leaf, $unit, Zero::Amount)
+    };
+    ($leaf:literal, $unit:expr, $zero:expr) => {
         Limit {
             leaf: $leaf,
             key: concat!("limits.", $leaf),
             unit: $unit,
+            zero: $zero,
         }
     };
 }
@@ -123,8 +144,8 @@ macro_rules! limit {
 /// Every `[limits]` key, in one table. Adding a limit is one row here, and [`unit_of`], a bare
 /// name's block and a snapshot's resolved limits ([`crate::limits`]) all read it.
 pub const LIMITS: &[Limit] = &[
-    limit!("memory", Unit::Bytes),
-    limit!("max_output", Unit::Bytes),
+    limit!("memory", Unit::Bytes, Zero::Refused),
+    limit!("max_output", Unit::Bytes, Zero::Refused),
     // `rule:errors/on-limit`'s reserved slice is a quantity of the same heap `memory` bounds, so
     // it is read in the same units and by the same parser.
     limit!("fatal_reserve_memory", Unit::Bytes),
@@ -136,10 +157,10 @@ pub const LIMITS: &[Limit] = &[
     limit!("max_decompressed_streamed", Unit::Bytes),
     // The two body caps count the bytes of a request body, which is a size like the response
     // `max_output` counts.
-    limit!("request_body", Unit::Bytes),
-    limit!("upload_total", Unit::Bytes),
-    limit!("cpu_time", Unit::Duration),
-    limit!("wall_time", Unit::Duration),
+    limit!("request_body", Unit::Bytes, Zero::Refused),
+    limit!("upload_total", Unit::Bytes, Zero::Refused),
+    limit!("cpu_time", Unit::Duration, Zero::Refused),
+    limit!("wall_time", Unit::Duration, Zero::Refused),
     // The other half of that slice is a quantity of the same CPU time `cpu_time` bounds, and is
     // read here for the same reason: a limit missing from this table has no block, so a bare name
     // never reaches `[limits]` and the reader silently answers its default instead.
@@ -174,6 +195,11 @@ pub fn limit(leaf: &str) -> Option<(usize, &'static Limit)> {
 /// spelled.
 #[must_use]
 pub fn unit_of(key: &str) -> Option<Unit> {
+    row_of(key).map(|row| row.unit)
+}
+
+/// The [`LIMITS`] row `key` names, in any block [`in_a_limits_block`] accepts.
+fn row_of(key: &str) -> Option<&'static Limit> {
     let (block, leaf) = match key.rfind('.') {
         Some(dot) => (&key[..dot], &key[dot + 1..]),
         None => ("", key),
@@ -181,7 +207,7 @@ pub fn unit_of(key: &str) -> Option<Unit> {
     if !in_a_limits_block(block) {
         return None;
     }
-    limit(leaf).map(|(_, row)| row.unit)
+    limit(leaf).map(|(_, row)| row)
 }
 
 /// Whether a limit written in `block` is one of `rule:config/set-changes-only-listed-keys`'s — `""` for the bare name
@@ -217,16 +243,27 @@ pub enum Quantity {
     Ratio(f64),
 }
 
+/// Why a zero is refused for a [`Zero::Refused`] limit.
+const NO_ZERO: &str = "this limit cannot be zero";
+
 impl Quantity {
-    /// The quantity `value` spells, read in `unit`. `key` names the directive for the refusal only.
+    /// The quantity `value` spells, read in `unit`. `key` names the directive for the refusal, and
+    /// decides whether a zero is a value at all ([`Limit::zero`]).
     ///
     /// # Errors
     ///
     /// [`Invalid`] when the value is not a quantity in that unit: a suffix the unit does not know,
     /// a negative or fractional number where a whole one is required, a magnitude that overflows,
-    /// or a shape — a list, a `true` — that is not a measurement at all.
+    /// a zero for a limit that has none, or a shape — a list, a `true` — that is not a measurement at all.
     pub fn parse(key: &str, unit: Unit, value: &Setting) -> Result<Self, Invalid> {
-        parse(unit, value).map_err(|reason| Invalid {
+        let read = parse(unit, value).and_then(|quantity| {
+            let zero = matches!(quantity, Quantity::Bytes(0) | Quantity::Nanos(0));
+            match zero && row_of(key).is_some_and(|row| row.zero == Zero::Refused) {
+                true => Err(NO_ZERO),
+                false => Ok(quantity),
+            }
+        });
+        read.map_err(|reason| Invalid {
             key: key.to_string(),
             written: as_written(value),
             unit,
@@ -321,7 +358,11 @@ impl Invalid {
                 "`{}` is `{}`, which is not {}",
                 self.key,
                 self.written,
-                self.unit.noun()
+                if self.reason == NO_ZERO {
+                    "allowed"
+                } else {
+                    self.unit.noun()
+                }
             ),
         )
         .with_note(format!(

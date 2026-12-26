@@ -1,0 +1,43 @@
+--TEST--
+`Core\Config::set` returns `false` for a zero in each limit whose zero would read as no limit, and the limit in force stays — `rule:config/ceilings-are-their-own-directives`
+--FILE--
+<?nvs
+// covers: tools:config/limits-and-limits-hard
+// `false` is the one way to write "no limit", so a zero is no value for these keys.
+array<string> $sizes = ["memory", "max_output", "request_body", "upload_total"];
+foreach ($sizes as string $key) {
+    foreach (["0", "0B", "0M", "00", " 0 "] as var $zero) {
+        if (Core\Config::set("limits." . $key, $zero)) {
+            echo $key, " took ", $zero, "\n";
+        }
+    }
+    echo $key, "=", Core\Config::get("limits." . $key) ?? "unset", "\n";
+}
+foreach (["cpu_time", "wall_time"] as var $key) {
+    foreach (["0", "0s", "0ms", "0d"] as var $zero) {
+        if (Core\Config::set("limits." . $key, $zero)) {
+            echo $key, " took ", $zero, "\n";
+        }
+    }
+    echo $key, "=", Core\Config::get("limits." . $key) ?? "unset", "\n";
+}
+
+// A count of zero is a real limit: this program may start no child script.
+echo "max_tasks=", (Core\Config::set("limits.max_tasks", "0") ? "ok" : "refused"), "\n";
+--FILE nvs.toml--
+[limits]
+memory = "64M"
+max_output = "1M"
+request_body = "2M"
+upload_total = "4M"
+cpu_time = "20s"
+wall_time = "50s"
+max_tasks = 4
+--EXPECT--
+memory=64M
+max_output=1M
+request_body=2M
+upload_total=4M
+cpu_time=20s
+wall_time=50s
+max_tasks=ok

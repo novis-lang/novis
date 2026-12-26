@@ -2,6 +2,16 @@
   "entries": [
     {
       "kind": "fixed",
+      "security": true,
+      "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:N/VI:N/VA:H/SC:N/SI:N/SA:N",
+      "features": [
+        "Core\\Config::set",
+        "tools:config/limits-and-limits-hard"
+      ],
+      "text": "A size or time limit in `[limits]` cannot be `0` now. `Core\\Config::set` returns `false` for it, and a configuration file with it does not start. Before, `0` could remove a limit that the operator had set. Write `false` for no limit."
+    },
+    {
+      "kind": "fixed",
       "features": [
         "Core\\Fatal::onLimit"
       ],

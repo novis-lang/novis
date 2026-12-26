@@ -27,7 +27,10 @@ The memory-limit error names both ways to raise the limit: the `memory` line und
 run and "the request" in server work, and says "up to `[limits.hard] memory`" wherever a ceiling bounds
 the call.
 `[limits.hard] memory = false` removes a ceiling explicitly, for a trusted single-tenant host — and
-`false` is the only spelling of "no ceiling" anywhere in the tree.
+`false` is the only spelling of "no ceiling" anywhere in the tree. So a zero is refused for `memory`,
+`max_output`, `request_body`, `upload_total`, `cpu_time` and `wall_time`, at boot (`E0601`) and by
+`Core\Config::set`, because the runtime would read it as no limit or as the default. A zero count, such as
+`max_tasks = 0`, is an amount and stays allowed.
 
 The enforceable per-request cap is therefore the **ceiling**, not the default, and sizing a
 deployment means sizing against that number. That is memory spent to buy simplicity, since ordinary
