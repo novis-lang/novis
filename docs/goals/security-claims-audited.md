@@ -317,21 +317,21 @@ The session keeps the judgment, the tests and the register.
 
 ### State
 
-Stages 1 to 3 are done, and stage 4 is under way. No confirmed hole is open. The register has 777 `unexamined` rows.
+Stages 1 to 3 are done, and stage 4 is under way. No confirmed hole is open. The register has 776 `unexamined` rows.
 
-- A static mount checked a resolved path and opened it by name. A test swapped a folder of the root for a link in between, and
-  the server sent the file behind it, also through `Prefetch`. An open that only reads is one call now that refuses every link
-  (`open_unlinked`, `crates/nvs-runtime/src/beneath.rs`), with the walk behind it, and the static mount opens through it. All read
-  doors take it too. Both new tests were green on Windows and on Linux in WSL. The macOS call (`O_NOFOLLOW_ANY`) was never
-  compiled or run.
-- `no_file_call_of_a_guest_follows_a_link_planted_after_its_check` (`crates/nvs-cli/src/extensions.rs`) calls each file operation of
-  a guest's budget through a planted link. It was green at its first run on Windows, and did not run on Linux. The two rows of
-  `wasi:filesystem` have their guards.
+- On Linux, `Core\IO::within` accepted `../secret/../base/a.txt` only where `secret` existed, so a visitor could learn which
+  folders the host has. A new test was red in WSL and is green there now. `without_climbs`
+  (`crates/nvs-config/src/capability.rs`) removes each `..` by text, and `resolved` starts with it.
+- A check on that path and a use of the written one would differ after a link. So `readable`, `writable`, `resolve_existing`,
+  `exec_with` and `script::resolve` use the checked path now. A search of each `Scope::Path` in the crates found no other one.
+- The scan of the doors reads `start_sink` of `crates/nvs-stdlib/src/debug.rs` through a list, `FORWARDERS`. A `require` or
+  `resolve_for` whose capability is a variable, outside a function on that list, fails the scan.
 
 The macOS way of `connect_local` and `bind_local` never ran on macOS either. Three first readers went over the whole table in an earlier session. Their reports are pointers: the second reader of each part did
 not run, and no guard they named was opened.
 
-Green: clippy over the tree on Windows, the new tests, `security-claims --check`, `site --check changes` and `rules --check`.
+Green: clippy over the tree on Windows, the new tests on Windows or Linux, `security-claims --check`, `site --check changes`
+and `rules --check`. None of the new tests ran on macOS.
 
 The three red jobs of the nightly run 51765271013 are of 7d05d59a4c, which is still the tip of `origin/main`. An earlier session
 found that dc97f8bab8 (the two Linux jobs) and db6e557a43 (the Miri shards) fix them. Both are on the local `main` and not
@@ -342,17 +342,14 @@ pushed, so the sweep names these jobs until a push. Their logs were not read aga
 Stage 4, its first item. Its unexamined rows are 194 of `capabilities`, 174 of `needs-none`, 43 of `extension-imports`, 1 of
 `constructs` and 11 with an `at`. Run each suspect with a test before any fix. None of those below was run.
 
-- [ ] `crates/nvs-config/src/capability.rs:1818`: on Linux and macOS, a path that leaves the grant and comes back with `..`
-  resolves only where the folder outside exists, so the answer may tell whether it does. `Core\IO::within` takes a visitor's
-  path, so start there. Run it in WSL. Read this session: `canonical` succeeds where the outside folder exists, and the walk
-  stops at the first `..` and gives `None` where it does not.
-- [ ] `crates/nvs-stdlib/tests/capability.rs:824`: a `require` or `resolve_for` whose capability is a variable is still skipped.
-  `crates/nvs-stdlib/src/debug.rs:598` is one.
 - [ ] `crates/nvs-stdlib/src/registry.rs:2185`: members for which the readers found no test that calls them without the grant: `Env::get`, `secret` and `all`,
   `Config::get` and `secret`, `Process::spawn`, `Net::bindDatagram`, `WebPush::send`, `Cache::shared`, `RateLimit::consume`,
   `Mail::send`, `Mail\Attachment::inlineFile`, `Queue::push`, `delete` and `purge`, `Socket::upgrade`, `Sse::upgrade`, the
   method form of `spawn script`, the four of `Storage`, `Zip::extract` and `createForFile`, `Request\Part::saveTo` and the folder
-  block of `FileTransfer`. The other members of `Http\Client` share `approved` with `get`.
+  block of `FileTransfer`. The other members of `Http\Client` share `approved` with `get`. A plan that was not started: one
+  `.nvst` case whose parent holds the grants and spawns a child with `grants: []`, which calls each member in a `try` and prints
+  the capability the message names. The shape is `tests/conformance/isolate/a-child-given-grants-holds-only-those-and-cannot-widen-them.nvst`.
+  The folder block of `FileTransfer` needs a second child with `grants: ["file_transfer.connect"]`, and `saveTo` an upload.
 - [ ] `crates/nvs-stdlib/src/io.rs:1`: the guards the readers named for the rest are the tests `core_io_*` of `crates/nvs-stdlib/src/io.rs`, and the cases of
   `tests/conformance/core/` whose names have `grant`, `asks`, `refuse` or `outside`. Open each before its row says `guarded`.
 - [ ] `crates/nvs-stdlib/src/registry.rs:2908`: classes no reader checked: `Core\Test` and its members, `Reflect`, `Program\FoundClass`, `Script`, `Command`, `Signal`,
@@ -363,6 +360,12 @@ Stage 4, its first item. Its unexamined rows are 194 of `capabilities`, 174 of `
 
 These may be red in the full gate:
 
+- A test, a case or an attack with a `..` in a path on Linux or macOS, such as
+  `tests/hostile/core/IO/canonicalize/01-deep-long-and-impossible-paths.nvs` and
+  `tests/hostile/core/IO/exists/01-names-that-are-not-really-there.nvs`, because `missing/../a.txt` finds `a.txt` there now. The
+  other tests of `crates/nvs-ext/src/wasi/files.rs`, `crates/nvs-config` and `crates/nvs-runtime/src/capability.rs`.
+- The proofs and website stamps of `Core\IO::within`, whose `about.md` changed, and of `Core\IO::canonicalize`, `isReadable`,
+  `isWritable`, `Core\Process::run`, `spawn` and `tools:config/capabilities`, whose pages do not name the new behaviour.
 - The other tests of `crates/nvs-server/src/statics.rs`, `mount.rs` and `serve.rs` that open a file, and every test that reads a file
   through a door, because each such open is another call now. A test that sends a static file through a path that is not
   canonical, which gives a `500` where the path has a link.
@@ -528,6 +531,10 @@ These may be red in the full gate:
 
 ### Backlog
 
+- `require 'link/../x.nvs'` still goes to the parent of the link's target on Linux (`crates/nvs-hir/src/requires.rs`), and a file
+  door removes the link's name. Whether a package can leave its folder that way was not checked.
+- `Core\Process` starts a program by its path as text, so a link planted between the check and the start is followed
+  (`exec_with`, `crates/nvs-runtime/src/capability.rs`). Read in the code, not run.
 - On macOS a socket cannot be opened as a file, so `stat_at` (`crates/nvs-runtime/src/beneath.rs`) may fail for one, and
   `Core\IO::exists` with it. It fails closed. A guess from the code, not run.
 - `Core\Process::run` takes any `env`, so a program with `process.exec` for one path and a writable folder may load its own code
