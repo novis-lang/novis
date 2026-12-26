@@ -155,6 +155,11 @@ impl CurrentStack {
     }
 
     /// Puts back what [`take`](CurrentStack::take) answered.
+    ///
+    /// **Only the stack that took the words calls this**, once it runs again.
+    /// The guard that installed the context is on that stack, so the context is
+    /// alive there. On another stack the words may name a freed context, which
+    /// the next [`with_current`] would read.
     pub fn restore(self) {
         CURRENT.set(self.0);
         CURRENT_LIVE.set(self.1);
@@ -193,8 +198,10 @@ pub(crate) fn with_current<R>(body: impl FnOnce(&mut Ctx) -> R) -> Option<R> {
     #[expect(
         unsafe_code,
         reason = "the pointer was installed by `CurrentCtx::install` from a \
-                  live `&mut Ctx` whose guard is still on this thread's stack, \
-                  and a `&mut Ctx` above this one claims no exclusive access, \
+                  live `&mut Ctx` whose guard is still on this thread's stack: \
+                  each guard is a local of the call that has the context, and a \
+                  parked stack takes both words with it (`CurrentStack`). \
+                  A `&mut Ctx` above this one claims no exclusive access, \
                   because `Ctx` is not `Unpin`. A `free` hook that `body` runs \
                   may come here again and make another one, which is allowed for \
                   the same reason"

@@ -578,7 +578,8 @@ pub fn method_program(label: String, names: Vec<String>) -> Program {
 /// Every value is **borrowed** out of the map, which the isolate's ownership
 /// root holds for the length of the call; [`crate::call_static_bound`] retains
 /// each argument on the way in exactly as every compiled call site does, so
-/// nothing here owns anything.
+/// nothing here owns anything. **The caller keeps its reference to `map` for as
+/// long as it uses the result**, because the values are the map's own.
 ///
 /// A name with no entry cannot arrive — the spawn site refuses a map that does
 /// not name the entry's parameters — and reads as `null`, which the parameter's
@@ -590,9 +591,9 @@ pub fn bound_arguments(names: &[String], map: Value) -> Vec<Value> {
     };
     #[expect(
         unsafe_code,
-        reason = "a Tag::Array value owns a reference to a live allocation, so \
-                  it is live for the length of this call, and the handle is \
-                  never dropped"
+        reason = "the caller keeps its reference to `map` for this call and for \
+                  the use of the result, as this function's doc asks, and the \
+                  handle is never dropped"
     )]
     // SAFETY: `array_ptr` answered, so the value is an array and its header is
     // live; `ManuallyDrop` rather than retaining keeps the borrow free of

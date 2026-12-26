@@ -1392,6 +1392,10 @@ impl Unit {
     ///
     /// It also arms the context with this core's set of the unit's constant
     /// arrays, which [`Self::take_on_this_core`] has built on a server core.
+    ///
+    /// **`ctx` has run no code yet.** A second unit's table would replace the
+    /// first one's and free it under the objects made from it
+    /// ([`nvs_runtime::Ctx::set_runtime_error_class`]).
     pub fn install_in(&self, ctx: &mut nvs_runtime::Ctx) {
         if let Some(class) = self.runtime_error_class() {
             ctx.set_runtime_error_class(class);

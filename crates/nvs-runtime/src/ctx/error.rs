@@ -366,6 +366,12 @@ impl Ctx {
     /// [`Value::shape_fields`]. `fields` is transferred: every reference is
     /// written into the object, or released where this returns `None` — for a
     /// label that names no shape class, and for a field it has no slot for.
+    ///
+    /// **That release may run no program code**, because this borrows the
+    /// context shared and program code writes it. So a caller passes no last
+    /// reference to an object with a `free` hook or to a suspended generator.
+    /// `InputValues::shape` keeps a reference of its own to each value, and the
+    /// result of an extension is data and `Core` values alone.
     #[must_use]
     pub fn new_shape(&self, label: &str, fields: Vec<(String, Value)>) -> Option<Value> {
         let release = |fields: Vec<(String, Value)>| {
@@ -1057,9 +1063,12 @@ impl Ctx {
     /// it, and the pre-check in front of the message's string would refuse it.
     /// The report would then be an object with an empty message.
     ///
-    /// **The result must be dropped, or raised again, before this context ends.**
-    /// Its class is a descriptor of the table this context's handle keeps alive,
-    /// and dropping the object reads it.
+    /// **The result must be dropped, or raised again, while a handle on this
+    /// context's class table lives.** Its class is a descriptor of that table,
+    /// and dropping the object reads it. This context has such a handle. So has
+    /// the parent of a task's context, because [`Self::child`] clones it, and a
+    /// task group therefore keeps a failed task's object after the task's own
+    /// context ended.
     #[must_use]
     #[deny(
         clippy::expect_used,
@@ -1082,7 +1091,7 @@ impl Ctx {
             unsafe_code,
             reason = "`error_desc` gives null or a descriptor of the table this context's \
                       handle keeps alive, and this function's doc asks the caller to drop \
-                      the object before the context ends"
+                      the object while a handle on that table lives"
         )]
         unsafe {
             pending.into_thrown(desc)

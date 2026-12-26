@@ -141,7 +141,9 @@ fn deprecated_use_body(ctx: &mut Ctx, text: Cow<'_, str>, site: &str, key: usize
 ///
 /// # Safety
 ///
-/// `ptr` must be readable for `len` bytes when `len` is not zero.
+/// When `len` is not zero, `ptr` must be readable for `len` bytes, and nothing
+/// may write or free them while the result is in use. The signature names no
+/// owner for `'a`, so the compiler does not check it.
 #[expect(
     unsafe_code,
     reason = "the range comes from compiled code, and its contract cannot be \

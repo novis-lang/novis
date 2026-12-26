@@ -1773,8 +1773,9 @@ impl StmtHits {
 ///
 /// # Safety
 ///
-/// `name`/`len` must describe a live, readable byte range, or `len` must be
-/// zero.
+/// `name`/`len` must describe a readable byte range that nothing writes or
+/// frees while the result is in use, or `len` must be zero. The signature
+/// names no owner for `'a`, so the compiler does not check it.
 #[expect(
     unsafe_code,
     reason = "compiled code passes a pointer and a length; the contract cannot \

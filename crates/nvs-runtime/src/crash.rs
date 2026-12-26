@@ -93,8 +93,10 @@ static BASE: AtomicUsize = AtomicUsize::new(0);
 
 /// Installs the crash report for this process. A second call does nothing.
 ///
-/// Call it early on the main thread: the handlers are process-wide, and the
-/// alternate signal stack this gives a thread without one is that thread's.
+/// Call it on the main thread before another thread starts. The handlers are
+/// process-wide, and the alternate signal stack this gives a thread without one
+/// is that thread's. The handler that stood before is stored after the new one
+/// is in place, so a fault on another thread in between would not reach it.
 pub fn install() {
     if INSTALLED.swap(true, Ordering::AcqRel) {
         return;

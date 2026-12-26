@@ -872,6 +872,11 @@ impl Completion {
     /// there, so without a safe discharge the only two options open to it were
     /// the crate's first `unsafe` block or the leak. Idempotent: the field is
     /// `null` afterwards, and releasing a `null` is a no-op.
+    ///
+    /// **The field must still own its reference.** A collector that wants the
+    /// value moves it out with `std::mem::take`. One that copied it out and
+    /// kept the copy would free it a second time here, and so would one that
+    /// wrote a borrowed value into the field.
     pub fn discard_value(&mut self) {
         // `take`, not a `replace` with `Value::null()`: `Value`'s `Default` is
         // that null, and clippy refuses the longer spelling of it.
