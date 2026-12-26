@@ -296,21 +296,21 @@ The session keeps the judgment, the tests and the register.
 ### State
 
 Stages 1 and 2 are done. Stage 3 is open. Its open rows are the 209 of the table `shared-state` and those written by hand,
-of which the row of `crates/nvs-stdlib/src/queue` is `guarded` now.
+of which the rows of `crates/nvs-stdlib/src/queue` and `crates/nvs-db/src/reset.rs` are `guarded` now.
 
-Landed in the last session: on MySQL, MariaDB and SQL Server a queue's name and a tag are stored in a form no collation folds
-(`stored_name`, `crates/nvs-stdlib/src/queue.rs`). No statement and no schema changed. The worker claims with the stored text, so
-a waiting job of an older version still runs. `rule:core-classes/queue-storage-is-a-table` has the reasons, and it now says
-that applications on one queue database share its queues. The new test in `crates/nvs-stdlib/tests/queue.rs` was red on MySQL
-and SQL Server without the fix, and is green on both and on PostgreSQL with it. It purges by tag on MySQL and PostgreSQL alone,
-through the statement and not through `Core\Queue::purge`. MariaDB was not run, and neither was the changed debug snapshot
-(`read`, `crates/nvs-cli/src/worker/snapshot.rs`).
+Landed in the last session, for pooled database connections (`rule:security/db-pool-reset-is-a-boundary`):
 
+- SQLite's reset returns `changes()` to zero, and `total_changes()` throws on every connection (`refuse_total_changes`,
+  `crates/nvs-db/src/sqlite.rs`). Both tests were red without the fix.
+- PostgreSQL's reset sends a new seed for `random()` (`new_seed`, `crates/nvs-db/src/pg.rs`), because `setseed()` survived it.
+  The test was red on PostgreSQL alone, and is green on all five drivers.
+- The table of session state has a row for row counts and one for advisory locks. Both are green on all five drivers.
 
-A second reader has doubted the first item of `### Next`, in the code and with nothing run.
-Safe by that reading: the dedupe columns, tokens and session keys, the queue on PostgreSQL and SQLite, the pool resets of
-PostgreSQL, MySQL and SQL Server, and the viewer's `Host`, `Origin` and forwarded `Content-Type`, which goes out with the CSP and
-`nosniff`.
+Not run from the session before: the queue's collation test on MariaDB, and the changed debug snapshot (`read`,
+`crates/nvs-cli/src/worker/snapshot.rs`).
+
+Safe by a second reading, with nothing run: the dedupe columns, tokens and session keys, the queue on PostgreSQL and SQLite,
+and the viewer's `Host`, `Origin` and forwarded `Content-Type`, which goes out with the CSP and `nosniff`.
 
 Green: the build, clippy, `bun nv rules --check`, `bun nv security-claims --check` and `bun nv site --check changes`. The three
 red jobs of the nightly run 51765271013 are of 7d05d59a4c. Their fixes dc97f8bab8 and db6e557a43 are on `main` and not pushed,
@@ -318,21 +318,29 @@ so the sweep names these jobs until a push.
 
 ### Next
 
-Stage 3, in this order. Both readers agree on the first item, so it starts with its test.
+Stage 3, in this order.
 
-- [ ] `crates/nvs-db/src/sqlite.rs:1956`: `clean` leaves `changes()` and `total_changes()` of the last request. SQLite cannot set
-  `total_changes()` back, so the authorizer (`authorize`, `crates/nvs-db/src/sqlite.rs:1024`) may have to refuse it. The driver
-  itself reads `total_changes` through the C interface at `:2305` and `:2345`, which the authorizer does not see. No live test of
-  a reset reads a lock on any driver (`crates/nvs-db/tests/pool_reuse.rs:622`).
+- [ ] `data/security-claims.json:1`: the hand-written rows of the claim *Request or isolate boundary escape* that a test already
+  covers get their guards: the cache, topics, the pools of LDAP and mail. Read each test before a row names it.
   Guards the rows can name: `a_session_one_application_wrote_is_absent_in_another_on_every_store`,
   `memory_tier_keys_are_scoped_per_app_and_per_generation`, `two_applications_with_one_topic_name_do_not_reach_each_other`,
   `every_settings_field_the_pool_keys_on_moves_the_key`, `a_pooled_connection_is_always_bound_as_its_block`,
   `a_reload_starts_a_new_pool` and `a_second_send_reuses_the_connection`.
 - [ ] `crates/nvs-cli/src/debug/open.rs:203`: the link with the token is an argument of `xdg-open` and `open`, which `ps` shows to
-  other accounts on Linux and macOS. The token is valid until `--new-token`. One way is a link with a code that works once.
-  Then the cookie (`crates/nvs-cli/src/debug/secure.rs:131`): its value is the token, and a browser sends a loopback cookie to
-  every port, so each other local server that the browser opens reads it. One way is a value derived from the token that opens
-  only the viewer. One sign-in for every local service is wanted, so the derivation must be the same in each.
+  other accounts on Linux and macOS. The token is valid until `--new-token`. Read in the code, and no way is chosen yet:
+  - A code that works once is not enough alone. It is in the arguments too, and another account that polls `ps` can use it before
+    the browser has started.
+  - A private file that forwards the browser to the link keeps the token out of the arguments, and fits macOS. A browser from a
+    snap on Linux may not read a hidden folder, so there it may show an error. Not run.
+  - On Linux the service can check a code's sender: `/proc/net/tcp` and `tcp6` name the account of a local socket. Account 0
+    passes too, because WSL may forward a Windows browser as root. Where the table has no row, such as behind a published port,
+    `nvs debug open` prints the link as it does when no browser starts.
+- [ ] `crates/nvs-cli/src/debug/secure.rs:131`: the cookie's value is the token, and a browser sends a loopback cookie to every
+  port, so each other local server that the browser opens reads it. A value derived from the token does not close this, because
+  whoever has it can send it to the viewer. A host name of the viewer's own under `.localhost` keeps the cookie from servers on
+  `localhost` and `127.0.0.1`, and still gives one sign-in for every service. A hostile server can send the browser to
+  that name at its own port, so it is no full fix, and not every browser may resolve the name. Decide whether it is worth it, or
+  state the limit in the viewer's rule.
 - [ ] `crates/nvs-host/src/endpoint/unix.rs:77`: the uid check has no test that refuses another uid, and
   `PIPE_REJECT_REMOTE_CLIENTS` has none either. Then the rows of the reload endpoint and the viewer get their guards.
 - [ ] `crates/nvs-hir/src/requires.rs:696`: everything a stored compile fact depends on is in its key. One reader is done and no
@@ -350,6 +358,9 @@ Stage 3, in this order. Both readers agree on the first item, so it starts with 
 
 These may be red in the full gate:
 
+- A program, a test or an attack that calls `total_changes()` on SQLite. A search found none. A test outside `nvs-db` that
+  counts the commands of PostgreSQL's reset, which are eleven now. The website stamps of `Core\Db::connect` and `Core\Db::open`,
+  whose pages do not name `total_changes()`.
 - A test that reads the `queue` or `tag` column on MySQL, MariaDB or SQL Server for a name with an upper-case letter or a space,
   which only `bun nv db-matrix` reaches. The website stamps of `Core\Queue::push`, `jobs`, `purge` and `stats`.
 - A test that opens a cache folder to other accounts below its root, or one that stores a session with a long-lived value and
