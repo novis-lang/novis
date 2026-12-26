@@ -8879,7 +8879,8 @@
       "path": "Core\\Process::run: process.exec",
       "state": "guarded",
       "guards": [
-        "test:crates/nvs-cli/tests/ungranted_members.rs::a_member_throws_without_the_one_capability_its_row_names"
+        "test:crates/nvs-cli/tests/ungranted_members.rs::a_member_throws_without_the_one_capability_its_row_names",
+        "test:crates/nvs-runtime/src/capability.rs::a_loader_variable_needs_a_grant_for_every_program"
       ]
     },
     {
@@ -8888,7 +8889,8 @@
       "path": "Core\\Process::spawn: process.exec",
       "state": "guarded",
       "guards": [
-        "test:crates/nvs-cli/tests/ungranted_members.rs::a_member_throws_without_the_one_capability_its_row_names"
+        "test:crates/nvs-cli/tests/ungranted_members.rs::a_member_throws_without_the_one_capability_its_row_names",
+        "test:crates/nvs-runtime/src/capability.rs::a_loader_variable_needs_a_grant_for_every_program"
       ]
     },
     {

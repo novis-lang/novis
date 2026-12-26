@@ -7,7 +7,8 @@
         "tools:config/secrets-from-files",
         "Core\\Config::all"
       ],
-      "text": "A URL in `nvs.toml` must not contain a user name or a password. The server does not start, and the error is `E0669`. Write the credential in `username` and `password`, or in a file with `password_file`. Before, `Core\\Config::all` showed such a URL with its password. The `[settings]` block is not checked."
+      "text": "A URL in `nvs.toml` with a user name or a password is now the error `E0669`, and the server does not start. Before, `Core\\Config::all` showed such a URL with its password. The `[settings]` block is not checked.",
+      "instead": "Write the credential in `username` and `password`, or in a file with `password_file`."
     },
     {
       "kind": "fixed",
@@ -24,7 +25,7 @@
         "Core\\Test::sentCli",
         "tools:packages/grants-what-each-namespace-may-do"
       ],
-      "text": "Outside `nvs test`, a package can no longer replace the web calls, commands and prompts of your program with `Core\\Test`. The call throws a `LogicError`. Before, a package with an empty `[grants]` line could do that in a command-line program. It could then read each request with `Core\\Test::sentHttp`, also its tokens."
+      "text": "Outside `nvs test`, a package can no longer replace the web calls, commands and prompts of your program with `Core\\Test`. The call throws a `LogicError`. Before, a package with an empty `[grants]` line could do that and read the tokens of each request."
     },
     {
       "kind": "fixed",
@@ -1458,7 +1459,19 @@
         "Core\\Process::run",
         "Core\\Process::spawn"
       ],
-      "text": "`Core\\Process::run` and `Core\\Process::spawn` now start only the program that they checked. Before, a link in the path could change after the check. The call could then start a program that `process.exec` did not allow. A link to a `.bat`, `.cmd` or `.ps1` file now throws an error too."
+      "text": "`Core\\Process::run` and `Core\\Process::spawn` now start only the program that they checked. Before, a link in the path could change after the check, and the call could start a program that `process.exec` did not allow. A link to a `.bat`, `.cmd` or `.ps1` file now throws an error too."
+    },
+    {
+      "kind": "fixed",
+      "breaking": true,
+      "security": true,
+      "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:A/VC:H/VI:H/VA:H/SC:N/SI:N/SA:N",
+      "features": [
+        "Core\\Process::run",
+        "Core\\Process::spawn"
+      ],
+      "text": "`env` of `Core\\Process::run` and `Core\\Process::spawn` no longer takes a name that starts with `LD_` or `DYLD_`. The call throws a `RuntimeError`. Before, code with a permission for one program could load its own library into that program with `LD_PRELOAD`.",
+      "instead": "Leave the variable out. If the program needs it, write `exec = true` under `[capabilities.process]`, which allows every program."
     }
   ],
   "unseen": {

@@ -279,7 +279,8 @@ const ENV_DOC: ParamDoc = ParamDoc {
            `TEMP`, `TMP`, `LANG`, and `SYSTEMROOT` on Windows. A `tainted` value comes from \
            outside the program, such as from a request. It does not compile here. A `secret` \
            value is a value the program must keep hidden, such as a password. It does not \
-           compile here either. Call `Core\\Secret::reveal` on it first.",
+           compile here either. Call `Core\\Secret::reveal` on it first. A name that starts with \
+           `LD_` or `DYLD_` throws a `RuntimeError`, unless `process.exec` allows every program.",
     shape: &[],
 };
 

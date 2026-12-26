@@ -1935,7 +1935,8 @@ pub struct Launch<'a> {
 ///
 /// [`exec`]'s, plus a catchable `RuntimeError` for a relative folder, and for a variable whose
 /// name is empty or has a `=` or a NUL in it, or whose value has a NUL in it. The operating
-/// system cannot pass any of those on as written.
+/// system cannot pass any of those on as written. A variable of the program loader is refused too
+/// where the grant does not cover every program ([`loader_refusal`]).
 pub fn exec_with(
     ctx: &mut Ctx,
     program: &Path,
@@ -1969,6 +1970,7 @@ pub fn exec_with(
     let at = resolve(ctx, program, &[Cap::ProcessExec], member)?;
     launch_refusal(program, launch, member)?;
     launch_refusal(&at, launch, member)?;
+    loader_refusal(ctx, launch, member)?;
     separator_refusal(program, member)?;
     #[cfg(windows)]
     let at = with_added_suffix(ctx, at, member)?;
@@ -2031,7 +2033,33 @@ pub fn exec_judged(
     } else {
         require(ctx, Cap::ProcessExec, Scope::Path(program), member)?;
     }
-    launch_refusal(program, launch, member)
+    launch_refusal(program, launch, member)?;
+    loader_refusal(ctx, launch, member)
+}
+
+/// The refusal of a variable of the system's program loader under a grant that names programs.
+///
+/// `LD_PRELOAD` and its like load a library the caller names into whatever program starts, so they
+/// would turn a grant for one program into a grant for any code. Each such name starts with `LD_`
+/// or `DYLD_`. A grant that covers every program covers them too, and it is asked as one: whether
+/// the grant covers the root of the file system. Every platform refuses the same names, so a
+/// program does not first fail on the server.
+fn loader_refusal(ctx: &Ctx, launch: &Launch<'_>, member: &str) -> Result<(), Fault> {
+    let Some((name, _)) = launch.env.and_then(|env| {
+        env.iter()
+            .find(|(name, _)| name.starts_with("LD_") || name.starts_with("DYLD_"))
+    }) else {
+        return Ok(());
+    };
+    let root = nvs_config::capability::resolved(Path::new("/"), &nvs_config::resolve::Disk);
+    if root.is_some_and(|root| allows_at(ctx, Cap::ProcessExec, &root)) {
+        return Ok(());
+    }
+    Err(Fault::thrown(format!(
+        "{member} cannot pass the environment variable `{name}`: it can load other code into the \
+         program, and `process.exec` allows only some programs\nhelp: leave the variable out, or \
+         write `exec = true` under `[capabilities.process]` in `nvs.toml` to allow every program"
+    )))
 }
 
 /// The refusals [`exec_with`] and [`exec_judged`] share once the grant has allowed `program`: a
@@ -3238,6 +3266,53 @@ mod tests {
             "started by another path: {out}"
         );
         assert!(!out.contains(&*link.to_string_lossy()), "{out}");
+    }
+
+    /// A variable that loads code into any program needs a grant for every program. Both the real
+    /// start and a command a test answered refuse it, and every other variable passes.
+    #[cfg_attr(miri, ignore = "reads the file system")]
+    #[test]
+    fn a_loader_variable_needs_a_grant_for_every_program() {
+        let dir = scratch("exec-loader-variable");
+        let root = nvs_config::trust::canonical(&dir).expect("the scratch folder");
+        let program = root.join("no-such-program");
+        let mut some = Ctx::buffered();
+        some.set_config(snapshot_of(&format!(
+            "[capabilities.process]\nexec = ['{}']\n",
+            root.display()
+        )));
+        let mut every = Ctx::buffered();
+        every.set_config(snapshot_of("[capabilities.process]\nexec = true\n"));
+
+        for (name, loads) in [
+            ("LD_PRELOAD", true),
+            ("LD_LIBRARY_PATH", true),
+            ("DYLD_INSERT_LIBRARIES", true),
+            ("LDFLAGS", false),
+        ] {
+            let env = [(name.to_owned(), "/tmp/other.so".to_owned())];
+            let launch = super::Launch {
+                env: Some(&env),
+                ..super::Launch::default()
+            };
+            let judged = super::exec_judged(&mut some, &program, &launch, MEMBER);
+            assert_eq!(judged.is_err(), loads, "{name}: {judged:?}");
+            // The program is missing, so a start that is not refused throws an `IOError`.
+            for (ctx, refused) in [(&mut some, loads), (&mut every, false)] {
+                let Err(Fault::Thrown(class, message)) =
+                    super::exec_with(ctx, &program, &[], &launch, MEMBER)
+                else {
+                    panic!("there is no program at the path");
+                };
+                let expected = if refused {
+                    ThrownClass::Runtime
+                } else {
+                    ThrownClass::Io
+                };
+                assert_eq!(class, expected, "{name}: {message}");
+                assert_eq!(message.contains(name), refused, "{message}");
+            }
+        }
     }
 
     /// A program still reads the name the caller wrote as its first argument, because one file with

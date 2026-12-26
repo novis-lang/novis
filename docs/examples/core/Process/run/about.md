@@ -9,7 +9,8 @@ a shell. So a space or a `;` in an argument is only text, and it cannot start a 
 A program you start from the command line may run any program. On a server, the `process.exec`
 capability in `nvs.toml` must name the program or its folder. Otherwise `run` throws a
 `RuntimeError`. A `.bat`, `.cmd` or `.ps1` file always throws a `RuntimeError`. A program that cannot be
-started, for example because it is missing, throws an `IOError`.
+started, for example because it is missing, throws an `IOError`. A variable in `env` whose name starts
+with `LD_` or `DYLD_` throws a `RuntimeError`, unless every program is allowed.
 
 **The examples below** run a program and read its output, show a program that is not allowed, and
 check whether a tool succeeded.

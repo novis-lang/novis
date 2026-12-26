@@ -209,6 +209,12 @@ is plain `string`, so an API key held as a `secret` needs [`core-classes/secret-
 this is a new sink reusing an existing escape hatch, not a new mechanism. A name that is empty or holds
 `=` or a NUL, and a value that holds a NUL, are refused before anything starts.
 
+**A name that starts with `LD_` or `DYLD_` needs a grant for every program,** `exec = true`. The system's
+program loader reads those, and `LD_PRELOAD` loads a library the caller names into whatever program
+starts. A grant for one program would then run any code. The refusal is the same on every platform, so
+a program does not first fail on the server. Any other variable, such as `GIT_SSH`, is an option of the
+program that reads it, as an argument is. Whoever grants a program grants what its options do.
+
 Left out, `env` gives the child a fixed base set taken from the parent's environment, and nothing
 else: `PATH`, `HOME` on Unix or `USERPROFILE` on Windows, `TEMP`, `TMP`, `LANG`, and `SYSTEMROOT` on
 Windows, without which a child cannot open a socket. A variable the parent does not have is not set.
@@ -223,6 +229,12 @@ a read, a write, `wait` — stop waiting when it passes, kill the child, and res
 coroutine into a `TimeoutError` naming the member. A handle whose timeout has passed throws the same
 error from every later member but `kill`. A timeout that is not a positive length of time is a
 `RuntimeError` before anything starts, as `Core\Net\Listener::accept`'s bound is.
+
+**Declined:**
+- **Dropping the loader's variables with no error.** The child would run with another environment than
+  the one written, and nobody would know why.
+- **A list of every variable that makes some program load code**, such as `PYTHONPATH` or
+  `NODE_OPTIONS`. No such list is ever complete, and each name belongs to one program's options.
 
 <sub>See also [`core-classes/process-run`](core-classes.md#core-classes-process-run), [`core-classes/secret-reveal`](core-classes.md#core-classes-secret-reveal).</sub>
 
