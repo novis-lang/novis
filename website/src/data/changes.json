@@ -1,5 +1,15 @@
 {
   "entries": [
+
+    {
+      "kind": "fixed",
+      "security": true,
+      "cvss": "CVSS:4.0/AV:L/AC:L/AT:P/PR:L/UI:N/VC:H/VI:H/VA:H/SC:N/SI:N/SA:N",
+      "features": [
+        "tools:cli/the-compile-cache"
+      ],
+      "text": "Novis now checks each file and folder in the compile cache before it uses it. Before, only the cache directory was checked, so a file that another account wrote while the directory was open to it stayed after the repair. Novis then ran the code in it."
+    },
     {
       "kind": "fixed",
       "security": true,
@@ -1638,8 +1648,8 @@
       "why": "A new test checks that a masked secret is hidden in the output. The behaviour of doc comments is the same."
     },
     "tools:cli/the-compile-cache": {
-      "hash": "45800185138f44ed",
-      "why": "A new test runs generated projects from the cache. The cache itself did not change."
+      "hash": "3782dfe2a5cab8ed",
+      "why": "The page says to clear the cache after a repair of its directory."
     }
   }
 }

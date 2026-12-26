@@ -290,6 +290,25 @@ pub fn check_alone_as(path: &Path, account: &Account) -> Result<PathBuf, Untrust
     Ok(canonical)
 }
 
+/// [`check_alone_as`] on a file that is already open: the verdict is about the bytes `file` reads,
+/// whatever its name leads to by now. `meta` is `file`'s own metadata, and `path` is for the
+/// messages, and for the mount question a Unix file of another owner asks.
+///
+/// Cost: nothing past `meta` on Unix for a file `account` owns. On Windows one read of the security
+/// descriptor through the handle and one walk of its DACL.
+///
+/// # Errors
+///
+/// As [`check`], about `file` only.
+pub fn check_open(
+    file: &std::fs::File,
+    meta: &std::fs::Metadata,
+    path: &Path,
+    account: &Account,
+) -> Result<(), Untrusted> {
+    platform::check_open(file, meta, path, account).map_err(|why| why.about(path))
+}
+
 /// The account a check judges for: a file it owns passes the owner test.
 ///
 /// A uid on Unix and a SID on Windows, and never a display name for the comparison, because a name
@@ -406,6 +425,16 @@ mod platform {
         judged(path, &stat(path)?, me, || read_only_mount(path))
     }
 
+    /// [`check`] on an open file, from the metadata its handle gave.
+    pub(super) fn check_open(
+        _file: &std::fs::File,
+        meta: &std::fs::Metadata,
+        path: &Path,
+        me: &Account,
+    ) -> Result<(), Untrusted> {
+        judged(path, &stat_of(meta), me, || read_only_mount(path))
+    }
+
     /// [`check`] on the directory that contains a checked folder: the owner test unchanged, and
     /// the mode test waived when the sticky bit is set.
     ///
@@ -492,14 +521,19 @@ mod platform {
 
     /// What [`check`] reads of `path`.
     fn stat(path: &Path) -> Result<Stat, Untrusted> {
+        let meta = std::fs::metadata(path).map_err(|err| Untrusted::Unreadable(err.to_string()))?;
+        Ok(stat_of(&meta))
+    }
+
+    /// The part of `meta` a check judges.
+    fn stat_of(meta: &std::fs::Metadata) -> Stat {
         use std::os::unix::fs::MetadataExt;
 
-        let meta = std::fs::metadata(path).map_err(|err| Untrusted::Unreadable(err.to_string()))?;
-        Ok(Stat {
+        Stat {
             owner: meta.uid(),
             gid: meta.gid(),
             mode: meta.mode() & 0o7777,
-        })
+        }
     }
 
     /// [`check`] on a directory that holds a link the configuration's path goes through, with one
@@ -655,7 +689,7 @@ mod platform {
         NetApiBufferFree, NetUserGetLocalGroups,
     };
     use windows_sys::Win32::Security::Authorization::{
-        ConvertSidToStringSidW, GetNamedSecurityInfoW, SE_FILE_OBJECT,
+        ConvertSidToStringSidW, GetNamedSecurityInfoW, GetSecurityInfo, SE_FILE_OBJECT,
     };
     use windows_sys::Win32::Security::{
         ACCESS_ALLOWED_ACE, ACE_HEADER, ACL, CreateWellKnownSid, DACL_SECURITY_INFORMATION,
@@ -997,6 +1031,48 @@ mod platform {
     /// right is in the folder's own test.
     pub(super) fn check_parent(path: &Path, me: &Account) -> Result<(), Untrusted> {
         checked(path, me, REPLACE_RIGHTS)
+    }
+
+    /// [`check`] on an open file, through its handle. A handle opened for reading has the right to
+    /// read the descriptor.
+    #[expect(
+        unsafe_code,
+        reason = "reading a security descriptor through a handle is one `advapi32` call and a \
+                  `LocalFree`; the handle is borrowed for the whole call, and nothing borrowed \
+                  from the descriptor outlives this function, since `examine` copies every SID it \
+                  keeps"
+    )]
+    pub(super) fn check_open(
+        file: &std::fs::File,
+        _meta: &std::fs::Metadata,
+        path: &Path,
+        me: &Account,
+    ) -> Result<(), Untrusted> {
+        use std::os::windows::io::AsRawHandle as _;
+
+        let mut owner: PSID = std::ptr::null_mut();
+        let mut dacl: *mut ACL = std::ptr::null_mut();
+        let mut descriptor: PSECURITY_DESCRIPTOR = std::ptr::null_mut();
+        let status = unsafe {
+            GetSecurityInfo(
+                file.as_raw_handle(),
+                SE_FILE_OBJECT,
+                OWNER_SECURITY_INFORMATION | DACL_SECURITY_INFORMATION,
+                &mut owner,
+                std::ptr::null_mut(),
+                &mut dacl,
+                std::ptr::null_mut(),
+                &mut descriptor,
+            )
+        };
+        if status != ERROR_SUCCESS {
+            return Err(Untrusted::Unreadable(format!(
+                "its security descriptor could not be read (win32 error {status})"
+            )));
+        }
+        let verdict = examine(path, owner, dacl, me, WRITE_RIGHTS);
+        unsafe { LocalFree(descriptor) };
+        verdict
     }
 
     /// The owner is trusted and no untrusted principal has an effective right in `rights`.

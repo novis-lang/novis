@@ -13,7 +13,17 @@ that does, because that is the shallowest directory an attacker would have to wr
 the slot the first store will create. The default directory is `cache/` in the data folder, so its
 check stops at the private data folder and never reaches the binary's own directory above it.
 
-The check is done once, before anything is read from the directory, and never per entry: a `Cache`
+**What is inside the directory is judged too.** Repairing a directory that was open does not change
+what another account wrote there meanwhile. So each shard folder is checked once per process, before
+the first read or write in it, and each artifact at each load, through the handle its bytes are read
+from. An artifact that fails is deleted and is a miss. A shard that fails is emptied of artifacts and
+deleted, and the next store makes a private one. One that cannot be deleted is not used, and one
+`warning:` per process names it. The cost is one system call per load on Windows and none on Unix,
+where the load reads the file's metadata anyway. One case is left: an account that could write a file
+Novis itself wrote changed it in place, and the file's rights were repaired later. No check of
+rights sees that, so the warning about a refused directory names `nvs cache clear`.
+
+The check of the directory itself is done once, before anything is read from it: a `Cache`
 value is itself the evidence it passed. A directory that fails it is not a refusal to start: the
 process runs with no cache and compiles every unit, the fallback every miss already takes. It is not
 silent either when somebody chose the directory — a `file_cache_dir` written in the configuration and

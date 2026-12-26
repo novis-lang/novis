@@ -13,4 +13,5 @@ to the `nvs` program. `[opcache] file_cache = false` turns the cache off.
 
 **Good to know:** the directory and its parent must belong to the account that runs
 `nvs`. No other ordinary account may write to them. If a directory fails this check, `nvs` prints a
-warning and compiles the program at every start.
+warning and compiles the program at every start. After you repair the directory, run
+`nvs cache clear`, because another account may have changed files in it.

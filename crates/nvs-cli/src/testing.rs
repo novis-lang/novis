@@ -42,7 +42,7 @@ pub(crate) fn refuse_new_files(dir: &Path) {
     }
 }
 
-/// Make `dir` writable by every local account — the state
+/// Make `dir`, a folder or a file, writable by every local account — the state
 /// `rule:config/ownership-is-the-trust-boundary` refuses — in the platform's own spelling, because
 /// there is no portable one. Unix is a mode; Windows is an ACE for `Everyone` (`S-1-1-0`), added
 /// through `icacls` rather than through `windows-sys` so that a test helper does not cost this
@@ -61,7 +61,11 @@ pub(crate) fn open_to_the_world(dir: &Path) {
         let granted = nvs_repo::spawn("icacls", &[])
             .arg(dir)
             .arg("/grant")
-            .arg("*S-1-1-0:(OI)(CI)(M)")
+            .arg(if dir.is_dir() {
+                "*S-1-1-0:(OI)(CI)(M)"
+            } else {
+                "*S-1-1-0:(M)"
+            })
             .output()
             .expect("`icacls` ships with every supported Windows");
         assert!(

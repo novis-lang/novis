@@ -129,10 +129,16 @@
 //! the directory computes a perfectly valid header over payload bytes of their own choosing, so a
 //! checksum answers "is this the file I wrote" and never "should I trust whoever wrote it".
 //!
-//! **The check is the constructor's**, so a `Cache` value is itself the evidence that it passed —
-//! the discipline [`Verified`] holds on the read path, one level up. Nothing per entry ever asks
-//! again: this is a property of the directory, checked once at process start, and it is
-//! what [`load`](Cache::load) trusts before the loader makes a payload's pages executable.
+//! **The check is the constructor's**, so a `Cache` value is itself the evidence that the root
+//! passed — the discipline [`Verified`] holds on the read path, one level up.
+//!
+//! **What is inside the root is judged where it is used**, because repairing a root that was open
+//! does not change what another account put there meanwhile. Each shard folder is judged once per
+//! `Cache` value, before the first payload read from it or written to it, and each artifact at
+//! each [`load`](Cache::load), through the handle its bytes are read from. An artifact that fails
+//! is deleted and is a miss. A shard that fails is emptied of artifacts and deleted, and the next
+//! store makes a private one. One this account cannot delete is not used, and one `warning:` per
+//! process names it.
 //!
 //! Two details are settled here. A directory that does not exist yet is checked at the nearest
 //! ancestor that does ([`existing_root`]), because that is the shallowest directory an attacker
@@ -182,6 +188,8 @@
 use std::fs;
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, SystemTime};
 
 use memmap2::Mmap;
@@ -601,6 +609,11 @@ pub(crate) struct Cache {
     dir: PathBuf,
     env: EnvHash,
     eviction: Eviction,
+    /// The account every shard and artifact is judged for, which is this process's own.
+    account: trust::Account,
+    /// One bit per shard folder that passed the check. A shard that failed has none, so it is
+    /// judged again. **Memory:** 32 bytes per cache, which its clones share.
+    private_shards: Arc<[AtomicU64; 4]>,
 }
 
 /// Eviction's hysteresis floor, as a percentage of the cap: a walk that evicts anything evicts down to
@@ -703,7 +716,65 @@ impl Cache {
             dir,
             env,
             eviction: Eviction::default(),
+            account: trust::Account::current()?,
+            private_shards: Arc::default(),
         })
+    }
+
+    /// Whether `shard`, the folder of `key`, is a folder only this account can write. One that is
+    /// not is deleted with its artifacts, and the answer is still `false`: the caller's read is a
+    /// miss, and a store makes the folder again.
+    ///
+    /// **Cost:** one atomic load for a shard that passed before, and one check for the first use.
+    fn shard_is_private(&self, key: Digest, shard: &Path) -> bool {
+        let first = key.as_bytes()[0];
+        let word = &self.private_shards[usize::from(first >> 6)];
+        let bit = 1_u64 << (first & 63);
+        // The bit publishes no other memory, so no ordering is needed.
+        if word.load(Ordering::Relaxed) & bit != 0 {
+            return true;
+        }
+        // Not `is_dir`, which follows a link: a store makes a folder, so a link is not its work,
+        // and what is behind one is not this cache's to empty.
+        let is_folder = fs::symlink_metadata(shard).is_ok_and(|meta| meta.is_dir());
+        let why = if is_folder {
+            match trust::check_alone_as(shard, &self.account) {
+                Ok(_) => {
+                    word.fetch_or(bit, Ordering::Relaxed);
+                    return true;
+                }
+                Err(why) => why.message().to_owned(),
+            }
+        } else {
+            format!("`{}` is not a folder", shard.display())
+        };
+        if !(is_folder && delete_shard(shard)) {
+            static REPORTED: std::sync::Once = std::sync::Once::new();
+            REPORTED.call_once(|| eprintln!("{}", refused_shard_warning(shard, &why)));
+        }
+        false
+    }
+
+    /// Makes `shard`, the folder of `key`, where it is missing, and makes it again where another
+    /// account could write it.
+    ///
+    /// # Errors
+    ///
+    /// The create's error, or that the folder is not private and could not be deleted.
+    fn prepare_shard(&self, key: Digest, shard: &Path) -> io::Result<()> {
+        for _ in 0..2 {
+            // Private, as `run/` is: a configured `file_cache_dir` outside the data folder does
+            // not inherit its mode, and a compiled unit is code every program of this process
+            // runs.
+            nvs_config::data::create_private_root(shard)?;
+            if self.shard_is_private(key, shard) {
+                return Ok(());
+            }
+        }
+        Err(io::Error::new(
+            io::ErrorKind::PermissionDenied,
+            "another account can write the shard folder",
+        ))
     }
 
     /// The same cache under a different eviction policy —`[opcache]`'s own keys, once a caller reads
@@ -778,6 +849,10 @@ impl Cache {
     /// size in memory. It is not deleted: a process under a larger cap may have written it, and
     /// eviction takes it first.
     ///
+    /// **Then who can write it**, the shard and the file, as the module doc's *The directory check*
+    /// says. The file is judged through the handle its bytes come from, so no rename between the
+    /// two can pass one file and read another.
+    ///
     /// **A verified entry whose modification time is older than [`READ_KEEPS_FOR`] gets now**, so
     /// eviction's oldest-first order is the order of last use.
     pub(crate) fn load(&self, key: Digest) -> Option<Verified> {
@@ -786,6 +861,17 @@ impl Cache {
         let mut file = fs::File::open(&path).ok()?;
         let meta = file.metadata().ok()?;
         if meta.len() > self.eviction.max_size {
+            return None;
+        }
+        let shard = path
+            .parent()
+            .expect("a shard path always has the cache root above it");
+        if !self.shard_is_private(key, shard) {
+            return None;
+        }
+        if trust::check_open(&file, &meta, &path, &self.account).is_err() {
+            drop(file);
+            drop(fs::remove_file(&path));
             return None;
         }
         let mut bytes = Vec::with_capacity(usize::try_from(meta.len()).ok()?);
@@ -853,9 +939,7 @@ impl Cache {
         let shard = published
             .parent()
             .expect("a shard path always has the cache root above it");
-        // Private, as `run/` is: a configured `file_cache_dir` outside the data folder does not
-        // inherit its mode, and a compiled unit is code every program of this process runs.
-        nvs_config::data::create_private_root(shard)?;
+        self.prepare_shard(key, shard)?;
 
         let temp = temp_path(shard)?;
         if let Err(err) = self.write_temp(&temp, payload) {
@@ -903,7 +987,7 @@ impl Cache {
         let shard = published
             .parent()
             .expect("a shard path always has the cache root above it");
-        nvs_config::data::create_private_root(shard)?;
+        self.prepare_shard(key, shard)?;
         let temp = temp_path(shard)?;
         let written = self
             .write_temp(&temp, payload)
@@ -1114,6 +1198,30 @@ impl Cache {
         file.write_all(&Header::for_payload(self.env, payload).encode())?;
         file.write_all(payload)
     }
+}
+
+/// Deletes the artifacts and the temp files in `shard`, and then the folder. `true` when it went.
+/// Any other file in it is not this cache's, so it stays, and the folder with it.
+fn delete_shard(shard: &Path) -> bool {
+    for entry in fs::read_dir(shard).into_iter().flatten().flatten() {
+        let path = entry.path();
+        if path.extension().is_some_and(|ext| ext == EXTENSION)
+            || entry.file_name().to_string_lossy().starts_with(".tmp-")
+        {
+            drop(fs::remove_file(path));
+        }
+    }
+    fs::remove_dir(shard).is_ok()
+}
+
+/// The line a process prints once for a shard folder it does not use and could not delete.
+fn refused_shard_warning(shard: &Path, why: &str) -> String {
+    format!(
+        "warning: a folder of the compile cache is not used, so some programs are compiled again \
+         on each start: {why}\n  \
+         help: delete `{}`. Novis creates it again.",
+        shard.display()
+    )
 }
 
 /// Moves the modification time of the verified entry at `path` to now, when `modified` is older
@@ -1741,7 +1849,9 @@ fn refused_dir_warning(written: &str, why: &Untrusted) -> String {
             "{head}\n  \
              note: the ownership check covers the cache directory and the directory that \
              contains it\n  \
-             help: {help}",
+             help: {help}\n  \
+             help: then run `nvs cache clear`. Another account may have changed files in the \
+             directory.",
         ),
         Untrusted::Unreadable(_) => head,
     }
@@ -2026,6 +2136,42 @@ mod tests {
         );
 
         drop(fs::remove_dir_all(&root));
+    }
+
+    /// The check of the cache directory does not see what is inside it. An account that wrote there
+    /// while it was open leaves a shard or a file that the repair of the directory does not touch,
+    /// so both are judged before a payload is used, and the next store makes a private one.
+    // covers: tools:cli/the-compile-cache
+    #[test]
+    fn a_shard_or_an_artifact_others_can_write_is_never_loaded() {
+        let root = scratch("planted");
+        let payload = b"; a planted unit".as_slice();
+        // A new value each time, as a new process has: a shard that passed is not judged again.
+        let open = || Cache::new(root.path(), env()).expect("the cache directory is private");
+        let key = artifact_key(content_hash(payload), env());
+
+        open().store(key, payload).expect("writable");
+        assert!(open().load(key).is_some(), "a private shard and artifact");
+
+        let artifact = open().path(key);
+        open_to_the_world(artifact.parent().expect("an artifact has a shard"));
+        assert!(
+            open().load(key).is_none(),
+            "any account can write the shard"
+        );
+        assert_eq!(
+            open().store(key, payload).expect("the shard is made again"),
+            Stored::Written,
+        );
+        assert!(open().load(key).is_some(), "the new shard is private");
+
+        open_to_the_world(&artifact);
+        assert!(open().load(key).is_none(), "any account can write the file");
+        assert_eq!(
+            open().store(key, payload).expect("the file is gone"),
+            Stored::Written,
+        );
+        assert!(open().load(key).is_some(), "the new file is private");
     }
 
     /// The typed tree `text` deserializes to, or the [`Diagnostic`] refusing it — the two answers
