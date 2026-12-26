@@ -6607,6 +6607,25 @@ mod tests {
         }
     }
 
+    /// The connection store is bounded by the written `[http.client] pool_idle` and
+    /// `pool_idle_timeout`, and by the shipped pair where nothing is written.
+    // covers: directive:http.client.pool_idle, directive:http.client.pool_idle_timeout
+    #[test]
+    fn a_written_pool_bound_is_the_one_a_call_carries() {
+        let mut ctx = Ctx::buffered();
+        ctx.set_config(granting(
+            "[http.client]\npool_idle = 3\npool_idle_timeout = \"7s\"\n",
+        ));
+        let written = super::pool_of(&ctx);
+        assert_eq!(written.idle, 3);
+        assert_eq!(written.timeout, super::Duration::from_secs(7));
+
+        ctx.set_config(granting(GRANTED));
+        let shipped = super::pool_of(&ctx);
+        assert_eq!(shipped.idle, super::DEFAULT_POOL_IDLE);
+        assert_eq!(shipped.timeout, super::DEFAULT_POOL_IDLE_TIMEOUT);
+    }
+
     /// `rule:observability/an-outbound-call-propagates-traceparent` and `rule:observability/metrics-and-trace-blocks-are-system`: `[trace] propagate` decides whether this request's
     /// trace leaves the process, it ships **on**, and what leaves is the
     /// runtime's own id — one per request, not one per call.

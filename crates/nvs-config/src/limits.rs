@@ -284,6 +284,27 @@ mod tests {
         })
     }
 
+    /// The bounds of the log file and of the debug spool are the written ones, and the shipped ones
+    /// where nothing is written. `false` is a spool with no cap.
+    // covers: directive:log.max_size, directive:log.keep, directive:debug.spool_max
+    #[test]
+    fn a_written_log_bound_and_spool_cap_are_the_ones_in_force() {
+        let bounds = |written: &str| {
+            let base = snapshot(&format!("[log]\ntarget = \"file:app.log\"\n{written}"));
+            match base.log_sink() {
+                Some(super::LogSink::File { max_size, keep, .. }) => (*max_size, *keep),
+                other => panic!("the fixture names a file, and the sink is {other:?}"),
+            }
+        };
+        assert_eq!(bounds("max_size = \"64K\"\nkeep = 2\n"), (64 << 10, 2));
+        assert_eq!(bounds(""), (crate::log::MAX_SIZE, crate::log::KEEP));
+
+        let spool = |written: &str| super::resolved(&snapshot(written)).spool_max;
+        assert_eq!(spool("[debug]\nspool_max = \"3M\"\n"), 3 << 20);
+        assert_eq!(spool("[debug]\nspool_max = false\n"), u64::MAX);
+        assert_eq!(spool(""), crate::defaults::DEBUG_SPOOL_MAX);
+    }
+
     /// The door's settings are read off one cell: two reads under one snapshot return the same
     /// addresses, and a clone of the snapshot resolves its own.
     #[test]

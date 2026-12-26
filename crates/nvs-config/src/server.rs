@@ -1239,6 +1239,31 @@ mod tests {
         assert_eq!(waits.drain, Duration::from_secs(30));
     }
 
+    /// Each of the five waits is the one written for it. The values all differ, so a wait read from
+    /// another key fails too.
+    // covers: tools:server/the-server-block
+    #[test]
+    fn every_written_wait_is_the_one_in_force() {
+        let waits = waits_for(
+            &tree(
+                "[server]\nheader_timeout = \"1s\"\nbody_idle_timeout = \"2s\"\n\
+                 write_idle_timeout = \"3s\"\nkeepalive_timeout = \"4s\"\ndrain_timeout = \"5s\"\n",
+            ),
+            &BTreeMap::new(),
+        )
+        .expect("five written waits were refused");
+        assert_eq!(
+            waits,
+            Waits {
+                header: Duration::from_secs(1),
+                body_idle: Duration::from_secs(2),
+                write_idle: Duration::from_secs(3),
+                keepalive: Duration::from_secs(4),
+                drain: Duration::from_secs(5),
+            }
+        );
+    }
+
     /// The drain period is a directive of its own and not keep-alive under another name, asserted
     /// as the property an operator relies on: lengthening the wait a proxy needs leaves the
     /// restart where it was.

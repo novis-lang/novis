@@ -98,3 +98,35 @@ pub fn validate(config: &Config, origins: &BTreeMap<String, Origin>) -> Result<(
     ))
     .with_help("write `max_pixels = \"24M\"`, the default, or a smaller size".to_string()))
 }
+
+#[cfg(test)]
+mod tests {
+    use std::sync::Arc;
+
+    use super::{DEFAULT, in_force};
+    use crate::request::Request;
+    use crate::snapshot::Snapshot;
+
+    /// The cap a call is held to is the written one, and the shipped one where nothing is written
+    /// or the written value is no cap.
+    // covers: directive:image.max_pixels
+    #[test]
+    fn a_written_pixel_cap_is_the_one_in_force() {
+        let cap = |written: &str| {
+            let table: toml::Table = written.parse().expect("the fixture is valid TOML");
+            in_force(&Request::new(Arc::new(Snapshot {
+                config: table
+                    .clone()
+                    .try_into()
+                    .expect("the fixture deserializes into the tree it is written for"),
+                table,
+                ..Snapshot::default()
+            })))
+        };
+        assert_eq!(cap("[image]\nmax_pixels = \"2K\"\n"), 2 << 10);
+        assert_eq!(cap("[image]\nmax_pixels = 100\n"), 100);
+        assert_eq!(cap(""), DEFAULT);
+        assert_eq!(cap("[image]\nmax_pixels = 0\n"), DEFAULT);
+        assert_eq!(cap("[image]\nmax_pixels = false\n"), DEFAULT);
+    }
+}

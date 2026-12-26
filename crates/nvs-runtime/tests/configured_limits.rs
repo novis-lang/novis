@@ -106,6 +106,27 @@ fn the_fatal_reserve_time_is_carved_out_of_the_cpu_ceiling() {
     );
 }
 
+/// The memory half of the same slice: a written `fatal_reserve_memory` is taken out of
+/// `[limits] memory`, the default is 1 MiB, and neither is more than a quarter of the ceiling.
+// covers: directive:limits.fatal_reserve_memory
+#[test]
+fn the_fatal_reserve_memory_is_carved_out_of_the_memory_ceiling() {
+    let asked = ctx_reading("[limits]\nmemory = \"64M\"\nfatal_reserve_memory = \"2M\"\n");
+    assert_eq!(asked.fatal_reserve(), 2 << 20);
+    assert_eq!(asked.memory_limit(), 62 << 20);
+
+    let defaulted = ctx_reading("[limits]\nmemory = \"64M\"\n");
+    assert_eq!(defaulted.fatal_reserve(), 1 << 20);
+    assert_eq!(defaulted.memory_limit(), 63 << 20);
+
+    let greedy = ctx_reading("[limits]\nmemory = \"64M\"\nfatal_reserve_memory = \"1G\"\n");
+    assert_eq!(greedy.fatal_reserve(), 16 << 20);
+    assert_eq!(greedy.memory_limit(), 48 << 20);
+
+    let uncapped = ctx_reading("[limits]\nmemory = false\nfatal_reserve_memory = \"2M\"\n");
+    assert_eq!(uncapped.fatal_reserve(), 0);
+}
+
 /// The three spellings of "no ceiling" answer the same `0` for a CLI program, which has no CPU
 /// default: one that may burn any amount of CPU and one whose limit nothing states are the same
 /// program downstream. The malformed

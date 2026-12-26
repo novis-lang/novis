@@ -13763,13 +13763,21 @@
       "claim": "Process-wide impact from one request",
       "table": "limits",
       "path": "debug.remote.max_window",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-cli/tests/capture_window.rs::capture_window_records_the_requests_it_matches_and_no_other"
+      ]
     },
     {
       "claim": "Process-wide impact from one request",
       "table": "limits",
       "path": "debug.spool_max",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-config/src/limits.rs::a_written_log_bound_and_spool_cap_are_the_ones_in_force",
+        "test:crates/nvs-runtime/src/spool.rs::a_record_keeps_its_writer_to_the_written_cap",
+        "test:crates/nvs-runtime/src/spool.rs::the_cap_evicts_oldest_first_and_counts_what_it_dropped"
+      ]
     },
     {
       "claim": "Process-wide impact from one request",
@@ -13863,13 +13871,21 @@
       "claim": "Process-wide impact from one request",
       "table": "limits",
       "path": "http.client.pool_idle",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/src/http.rs::a_written_pool_bound_is_the_one_a_call_carries",
+        "test:crates/nvs-stdlib/src/http/pool.rs::pool_holds_no_more_than_its_idle_cap_and_closes_past_its_idle_timeout"
+      ]
     },
     {
       "claim": "Process-wide impact from one request",
       "table": "limits",
       "path": "http.client.pool_idle_timeout",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/src/http.rs::a_written_pool_bound_is_the_one_a_call_carries",
+        "test:crates/nvs-stdlib/src/http/pool.rs::pool_holds_no_more_than_its_idle_cap_and_closes_past_its_idle_timeout"
+      ]
     },
     {
       "claim": "Process-wide impact from one request",
@@ -13893,7 +13909,11 @@
       "claim": "Process-wide impact from one request",
       "table": "limits",
       "path": "image.max_pixels",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-config/src/image.rs::a_written_pixel_cap_is_the_one_in_force",
+        "test:crates/nvs-ext/tests/image_decode.rs::a_call_may_lower_the_cap_and_never_raise_it"
+      ]
     },
     {
       "claim": "Process-wide impact from one request",
@@ -13962,7 +13982,11 @@
       "claim": "Process-wide impact from one request",
       "table": "limits",
       "path": "limits.fatal_reserve_memory",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-runtime/tests/configured_limits.rs::the_fatal_reserve_memory_is_carved_out_of_the_memory_ceiling",
+        "test:crates/nvs-host/tests/limits.rs::a_fatal_handler_runs_inside_its_reserved_slice"
+      ]
     },
     {
       "claim": "Process-wide impact from one request",
@@ -14080,7 +14104,10 @@
       "claim": "Process-wide impact from one request",
       "table": "limits",
       "path": "limits.max_script_depth",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-runtime/tests/configured_limits.rs::a_spawn_past_max_script_depth_is_a_breach_naming_the_depth_and_the_ceiling"
+      ]
     },
     {
       "claim": "Process-wide impact from one request",
@@ -14125,13 +14152,21 @@
       "claim": "Process-wide impact from one request",
       "table": "limits",
       "path": "log.keep",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-config/src/limits.rs::a_written_log_bound_and_spool_cap_are_the_ones_in_force",
+        "test:crates/nvs-runtime/src/logfile.rs::a_full_file_shifts_up_and_the_oldest_past_keep_is_deleted"
+      ]
     },
     {
       "claim": "Process-wide impact from one request",
       "table": "limits",
       "path": "log.max_size",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-config/src/limits.rs::a_written_log_bound_and_spool_cap_are_the_ones_in_force",
+        "test:crates/nvs-runtime/src/logfile.rs::a_full_file_shifts_up_and_the_oldest_past_keep_is_deleted"
+      ]
     },
     {
       "claim": "Process-wide impact from one request",
@@ -14182,7 +14217,11 @@
       "claim": "Process-wide impact from one request",
       "table": "limits",
       "path": "metrics.max_series",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-runtime/src/metrics.rs::no_exporter_builds_no_registry_and_a_written_bound_is_the_one_in_force",
+        "test:crates/nvs-runtime/src/metrics.rs::a_new_series_past_max_series_is_refused_and_the_old_ones_survive"
+      ]
     },
     {
       "claim": "Process-wide impact from one request",
@@ -14224,7 +14263,11 @@
       "claim": "Process-wide impact from one request",
       "table": "limits",
       "path": "queue.visibility",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-config/tests/queue.rs::every_written_bound_is_the_one_the_queue_holds",
+        "test:crates/nvs-stdlib/tests/queue_sqlite.rs::a_sqlite_claim_takes_a_job_whose_visibility_window_has_passed"
+      ]
     },
     {
       "claim": "Process-wide impact from one request",
@@ -14239,7 +14282,11 @@
       "claim": "Process-wide impact from one request",
       "table": "limits",
       "path": "server.body_idle_timeout",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-config/src/server.rs::every_written_wait_is_the_one_in_force",
+        "test:crates/nvs-server/src/serve.rs::a_stalled_body_is_closed_at_the_body_wait"
+      ]
     },
     {
       "claim": "Process-wide impact from one request",
@@ -14338,7 +14385,11 @@
       "claim": "Process-wide impact from one request",
       "table": "limits",
       "path": "server.watchdog_margin",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-config/src/server.rs::a_watchdog_margin_is_read_like_a_wait_and_unwritten_keeps_the_default",
+        "test:crates/nvs-host/src/watchdog.rs::a_configured_margin_is_the_one_a_stall_is_reported_against"
+      ]
     },
     {
       "claim": "Process-wide impact from one request",
@@ -14353,7 +14404,11 @@
       "claim": "Process-wide impact from one request",
       "table": "limits",
       "path": "server.write_idle_timeout",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-config/src/server.rs::every_written_wait_is_the_one_in_force",
+        "test:crates/nvs-server/src/serve.rs::a_client_that_reads_no_answer_is_closed_at_the_write_wait"
+      ]
     },
     {
       "claim": "A closed door found open",

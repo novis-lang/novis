@@ -3049,6 +3049,30 @@ mod tests {
         drop(super::WRITER.with_borrow_mut(Option::take));
     }
 
+    /// A record sets its writer's share from the written `[debug] spool_max`, split between the
+    /// process's writers, so a changed cap is kept from the next record on.
+    // covers: directive:debug.spool_max
+    #[test]
+    fn a_record_keeps_its_writer_to_the_written_cap() {
+        let dir = nvs_repo::scratch("spool-written-cap");
+        super::install(Writer::new(dir.to_path_buf(), "1-2-0".to_owned(), u64::MAX));
+        let mut ctx = crate::Ctx::buffered();
+        for (written, cap) in [("8M", 8_u64 << 20), ("4M", 4 << 20)] {
+            ctx.set_config(snapshot_of(&format!(
+                "[debug]\nstore = true\nspool_max = \"{written}\"\n"
+            )));
+            super::record(&ctx, log(written));
+            let share = super::WRITER
+                .with_borrow(|slot| slot.as_ref().expect("the writer this case installed").share);
+            assert_eq!(
+                share,
+                cap / super::WRITERS.load(super::Ordering::Relaxed).max(1),
+                "for {written}"
+            );
+        }
+        drop(super::WRITER.with_borrow_mut(Option::take));
+    }
+
     /// The writer's open file, its buffer and its list of sealed files outlive the request that
     /// records, so none of their bytes is charged to it, and an eviction credits it with none.
     #[test]
