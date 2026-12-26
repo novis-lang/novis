@@ -1216,18 +1216,29 @@ fn live_once_rested(served: &Served) -> i64 {
 /// The live heap once every serving core rests. An `idle 1 0` line moves the clock by nothing
 /// and says how many cores rest, and only a core that ran work since its rest needs
 /// [`Served::rest_every_core`]. The line also wakes the compile check, whose pass allocates while
-/// it runs. A `heap 1` line wakes nothing, so two equal readings in a row are past the pass.
+/// it runs, so a reading beside a pass is taken again. A `heap 1` line wakes nothing, so two equal
+/// readings in a row are settled.
 fn rested_reading(served: &Served) -> i64 {
     let (cores, answered, resting) = served.skip(0);
     if cores == 0 || answered != cores || resting != cores {
         served.rest_every_core();
     }
-    let live = || {
-        served.line("heap 1")["live"]
-            .as_i64()
-            .unwrap_or_else(|| panic!("the reply has the live bytes: {}", served.said()))
-    };
     let start = Instant::now();
+    let live = || {
+        loop {
+            let reply = served.line("heap 1");
+            if reply["passing"] == false {
+                return reply["live"]
+                    .as_i64()
+                    .unwrap_or_else(|| panic!("the reply has the live bytes: {}", served.said()));
+            }
+            assert!(
+                start.elapsed() < BOUND,
+                "the compile check's pass did not end: {}",
+                served.said()
+            );
+        }
+    };
     let mut last = live();
     loop {
         let now = live();

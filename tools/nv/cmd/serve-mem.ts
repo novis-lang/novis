@@ -324,9 +324,16 @@ export async function endpointLine(data: string, line: string): Promise<string> 
   });
 }
 
-/** The server's live heap in bytes, from its endpoint's `heap 1` line. `NaN` when no endpoint answers. */
+/**
+ * The server's live heap in bytes, from its endpoint's `heap 1` line. `NaN` when no endpoint answers. A
+ * reading beside a pass of the compile check counts bytes the pass frees, so it is taken again, for at
+ * most `HEAP_BOUND_MS`.
+ */
 async function liveHeap(data: string): Promise<number> {
-  return Number(/"live":(-?\d+)/.exec(await endpointLine(data, "heap 1"))?.[1] ?? NaN);
+  const until = performance.now() + HEAP_BOUND_MS;
+  let reply = await endpointLine(data, "heap 1");
+  while (reply.includes('"passing":true') && performance.now() < until) reply = await endpointLine(data, "heap 1");
+  return Number(/"live":(-?\d+)/.exec(reply)?.[1] ?? NaN);
 }
 
 /** The bytes of code the server's mapped units have, and how many units, from its endpoint's `heap 1` line. */

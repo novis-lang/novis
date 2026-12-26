@@ -519,21 +519,26 @@ fn the_heap_line_reads_the_same_live_heap_twice_at_rest() {
         "every core rests: {}",
         served.said()
     );
+    // A reading beside a pass of the compile check counts bytes the pass frees, so it is no
+    // reading at rest.
     let live = || {
-        served.line("heap 1")["live"]
-            .as_i64()
-            .expect("the reply has the live bytes")
+        let reply = served.line("heap 1");
+        (reply["passing"] == false).then(|| {
+            reply["live"]
+                .as_i64()
+                .expect("the reply has the live bytes")
+        })
     };
     let mut last = live();
     wait(
         "two equal readings of the resting heap",
         || {
             let now = live();
-            std::mem::replace(&mut last, now) == now
+            std::mem::replace(&mut last, now) == now && now.is_some()
         },
         || served.said(),
     );
-    assert!(last > 0, "a served program holds memory: {last}");
+    assert!(last > Some(0), "a served program holds memory: {last:?}");
 }
 
 /// A capture records nothing once its window passed, and a point records only while armed.

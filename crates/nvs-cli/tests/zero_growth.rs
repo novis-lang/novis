@@ -309,11 +309,23 @@ impl Served {
             .unwrap_or_else(|error| panic!("{reply:?} is not JSON: {error}\n{}", self.said()))
     }
 
-    /// The server's live heap.
+    /// The server's live heap, read again while a pass of the compile check runs. A pass
+    /// allocates, so a reading beside it counts bytes the pass frees before it ends.
     fn heap(&self) -> i64 {
-        self.line("heap 1")["live"]
-            .as_i64()
-            .unwrap_or_else(|| panic!("the reply has the live bytes: {}", self.said()))
+        let start = Instant::now();
+        loop {
+            let reply = self.line("heap 1");
+            if reply["passing"] == false {
+                return reply["live"]
+                    .as_i64()
+                    .unwrap_or_else(|| panic!("the reply has the live bytes: {}", self.said()));
+            }
+            assert!(
+                start.elapsed() < BOUND,
+                "the compile check's pass did not end within {BOUND:?}: {reply}\n{}",
+                self.said()
+            );
+        }
     }
 
     /// The server's live heap at rest: two readings in a row by [`Served::rested_heap`] are
@@ -352,8 +364,8 @@ impl Served {
             };
             let cores = figure("cores");
             if cores > 0 && figure("answered") == cores && figure("resting") == cores {
-                // The line also woke the compile check, whose pass allocates while it runs. A
-                // `heap 1` line wakes nothing, so two equal readings in a row are past the pass.
+                // The line also woke the compile check. [`Served::heap`] reads outside its pass,
+                // and a `heap 1` line wakes nothing, so two equal readings in a row are settled.
                 let mut last = self.heap();
                 loop {
                     let now = self.heap();
@@ -737,6 +749,42 @@ fn an_idle_line_that_moves_nothing_counts_no_core_with_a_request_as_resting() {
         "a core that ran a request after its rest was counted as resting: {reply}\n{}",
         served.said()
     );
+}
+
+/// A `heap 1` reading says whether a pass of the compile check ran beside it, and one with no
+/// pass is the heap at rest. A reading in a pass was up to 2322 bytes above the rest, which is
+/// more than [`nvs_test::growth::OFFSET`]. Each `idle 1 0` line wakes the check, and the readings
+/// go on until one falls in a pass.
+#[test]
+fn a_heap_reading_says_whether_a_pass_of_the_compile_check_ran() {
+    let served = Served::start("passes", "", &[]);
+    served.past_the_long_idle();
+    let rest = served.at_rest();
+    let start = Instant::now();
+    let mut passing = false;
+    while !passing {
+        assert!(
+            start.elapsed() < BOUND,
+            "no reading fell in a pass within {BOUND:?}: {}",
+            served.said()
+        );
+        served.line("idle 1 0");
+        for _ in 0..4 {
+            let reply = served.line("heap 1");
+            let live = reply["live"]
+                .as_i64()
+                .expect("the reply has the live bytes");
+            if reply["passing"] == true {
+                passing = true;
+            } else {
+                assert!(
+                    (live - rest).abs() <= nvs_test::growth::OFFSET,
+                    "a reading outside a pass is {live}, and the rest is {rest}: {}",
+                    served.said()
+                );
+            }
+        }
+    }
 }
 
 #[test]

@@ -48,12 +48,12 @@
 //! Only the serving account reaches the endpoint, so nothing a request sends arms a capture.
 //!
 //! **A `heap 1\n` line reads the live heap** (`rule:programs/memory-comes-back-to-its-baseline`).
-//! The reply is `{"live":N,"code":C,"units":U,"compiling":K,"rests":R,"ticks":T}`: the bytes the
-//! whole process has allocated and not freed, exact to the byte, then the bytes of code its mapped
-//! units have, how many units those are, how many compiles run now, how many passes of the compile
-//! check freed state and ended their last collect, and how many passes the schedule ticker made
-//! ([`heap`]). The zero-growth tests compare two
-//! readings of a server at rest.
+//! The reply is `{"live":N,"passing":P,"code":C,"units":U,"compiling":K,"rests":R,"ticks":T}`: the
+//! bytes the whole process has allocated and not freed, exact to the byte, whether a pass of the
+//! compile check ran while they were read, the bytes of code its mapped units have, how many units
+//! those are, how many compiles run now, how many passes of the compile check freed state and ended
+//! their last collect, and how many passes the schedule ticker made ([`heap`]). The zero-growth
+//! tests compare two readings of a server at rest.
 //!
 //! **An `idle 1 <seconds>\n` line moves the idle clock** (`rule:programs/memory-comes-back-to-its-baseline`),
 //! in a server started with the hidden `--probe` flag alone ([`answer_probes`]). Any other server
@@ -562,11 +562,13 @@ fn read_line(connection: &mut impl Read) -> Option<Vec<u8>> {
     None
 }
 
-/// The reply to a `heap 1` line: `{"live":N,"code":C,"units":U,"compiling":K,"rests":R,"ticks":T}`,
-/// with `N`
-/// the bytes the whole process has allocated and not freed
-/// ([`nvs_runtime::budget::process_live_bytes`]), `C` the bytes of code the `U` compiled units
-/// still mapped have, which are outside that heap ([`nvs_codegen::mapped_jit_bytes`]), `K` the
+/// The reply to a `heap 1` line:
+/// `{"live":N,"passing":P,"code":C,"units":U,"compiling":K,"rests":R,"ticks":T}`, with `N` the
+/// bytes the whole process has allocated and not freed
+/// ([`nvs_runtime::budget::process_live_bytes`]). `P` is `true` where a pass of the compile check
+/// ran while `N` was read (`crate::script::beside_a_pass`). Such an `N` includes memory the pass
+/// frees before it ends, so a reader that compares readings asks again. `C` is the bytes of code
+/// the `U` compiled units still mapped have,which are outside that heap ([`nvs_codegen::mapped_jit_bytes`]), `K` the
 /// compiles running now, and `R` the compile check's passes that freed state and ended their last
 /// collect (`crate::script::idle_passes`). A reading with `K` above zero includes a compile's
 /// memory, such as a scheduled job's program compiled as the job fires. A reader that moved the
@@ -587,9 +589,10 @@ fn read_line(connection: &mut impl Read) -> Option<Vec<u8>> {
 /// threads, this answer and its deadline, so a server whose other threads number 10 to 14 reads
 /// 12 to 16.
 fn heap() -> String {
+    let (live, passing) = crate::script::beside_a_pass(nvs_runtime::budget::process_live_bytes);
     format!(
-        "{{\"live\":{},\"code\":{},\"units\":{},\"compiling\":{},\"rests\":{},\"ticks\":{}}}\n",
-        nvs_runtime::budget::process_live_bytes(),
+        "{{\"live\":{live},\"passing\":{passing},\"code\":{},\"units\":{},\"compiling\":{},\
+         \"rests\":{},\"ticks\":{}}}\n",
         nvs_codegen::mapped_jit_bytes(),
         nvs_codegen::mapped_jit_units(),
         crate::script::compiles_in_flight(),

@@ -1174,6 +1174,49 @@ pub(crate) fn idle_passes() -> u64 {
     IDLE_PASSES.load(Ordering::SeqCst)
 }
 
+/// How many passes of [`watch`]'s thread started.
+static PASSES_STARTED: AtomicU64 = AtomicU64::new(0);
+
+/// How many passes of [`watch`]'s thread ended, each with its memory freed.
+static PASSES_ENDED: AtomicU64 = AtomicU64::new(0);
+
+/// One pass of [`watch`]'s thread, counted for [`beside_a_pass`]. The drop ends
+/// it, so a pass that unwinds ends too. Cost: two atomic adds and a fence per
+/// pass.
+struct Pass;
+
+impl Pass {
+    fn start() -> Self {
+        PASSES_STARTED.fetch_add(1, Ordering::SeqCst);
+        // A reader that sees an allocation of the pass also sees the pass.
+        std::sync::atomic::fence(Ordering::SeqCst);
+        Self
+    }
+}
+
+impl Drop for Pass {
+    fn drop(&mut self) {
+        PASSES_ENDED.fetch_add(1, Ordering::SeqCst);
+    }
+}
+
+/// Runs `read`, and says whether a pass of [`watch`]'s thread ran at any moment
+/// of it. A pass allocates while it checks the disk, so a live heap read beside
+/// one counts bytes the pass frees before it ends.
+///
+/// Unlike [`Watch::between_passes`] it never waits, because a pass may compile
+/// and the reload endpoint's reply has a deadline. The reader asks again.
+pub(crate) fn beside_a_pass<R>(read: impl FnOnce() -> R) -> (R, bool) {
+    // The ended count is read first. In the other order, a pass that starts and
+    // ends between the two loads would hide one that still runs.
+    let ended = PASSES_ENDED.load(Ordering::SeqCst);
+    let started = PASSES_STARTED.load(Ordering::SeqCst);
+    let value = read();
+    std::sync::atomic::fence(Ordering::SeqCst);
+    let passed = started != ended || PASSES_STARTED.load(Ordering::SeqCst) != started;
+    (value, passed)
+}
+
 /// One compile in flight, as the two things a caller waiting on it needs: a
 /// flag it can read and a signal it can sleep on.
 ///
@@ -4950,6 +4993,7 @@ fn start(
                 };
                 guard.passing = true;
                 drop(guard);
+                let pass = Pass::start();
                 // A program loaded since the last pass is watched before the look below.
                 if compiler.loaded_unwatched.swap(false, Ordering::AcqRel) {
                     drop(std::panic::catch_unwind(std::panic::AssertUnwindSafe(
@@ -4999,6 +5043,7 @@ fn start(
                     .min()
                     .map_or(tick, |wait| wait.min(tick))
                     .max(FLOOR);
+                drop(pass);
                 state.lock().passing = false;
                 wakes.notify_all();
             }
