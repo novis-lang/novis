@@ -2454,6 +2454,14 @@ impl NvsArray {
 
     /// Whether [`Self::append`] has a key to write under: the next integer key is
     /// not live. A caller whose array came from a program asks this first.
+    #[deny(
+        clippy::expect_used,
+        clippy::unwrap_used,
+        clippy::panic,
+        clippy::unreachable,
+        clippy::indexing_slicing,
+        clippy::arithmetic_side_effects
+    )]
     pub(crate) fn has_next_key(&self) -> bool {
         !self.header().table.borrow().next_is_occupied()
     }
