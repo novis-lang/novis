@@ -209,6 +209,10 @@ compiler does not find a copy read too late. A function that takes a reference o
 **The split in stages 2 to 9.** Two `reader` subagents per part of the surface, as above, on their own model.
 The session keeps the judgment, the tests and the register.
 
+**`Core\Script::finish()` wins over an error it meets in a `finally`, and the error is logged.** The other way was that the error stops the
+finish. Code after `finish()` would then run in a `catch`, which its page rules out. It costs two class tests on a throw out of a `finally`.
+`rule:statements/no-return-leaves-a-finally` has it.
+
 ## Stages
 
 ### 1. a register has each claim's paths, and a check reads it
@@ -337,11 +341,11 @@ The session keeps the judgment, the tests and the register.
 ### State
 
 Stages 1 to 4 are done. In stage 5 the rows of `object.rs`, `revoke.rs`, `string.rs`, `value.rs` and `array.rs` are `guarded`. The build and
-clippy were green at the last commit. **Two holes are confirmed and open.** They are the first two items of `### Next`, and nothing of their fixes is written.
+clippy were green at the last commit. No confirmed hole is open. The copy count, the first item of `### Next`, is traced by reading and not run.
 
-- **The last session** fixed the check of a method against every interface that declares it (`declarations_above`, `check_inherited_answers`,
-  `crates/nvs-types/src/conformance.rs`), with a forward that returns `static` and a test double's `int` for a `float`. Two new cases are green, and no
-  other test ran.
+- **The last session** fixed the `throw` of an `object` (`guard_throwable`) and the finish that meets an error in a `finally` (`finish_over`). Three new
+  cases are green, and no other test ran. `finish-in-a-finally-wins-over-the-error-in-flight` is green on an older build too, so it does not show the
+  old fault. The search for the same cause found no other place, and it did not read every caller of `take_thrown`.
 - `call_row` is settled, and `a-call-through-a-mixed-receiver-checks-the-types-a-tag-does-not-tell-apart` pins it. An `A&B` parameter has no check, and its body can do nothing unsafe with it.
 - `helpers.rs:960` to 2250 has no `unsafe` block, and its reader found no fault. The `# Safety` text of the borrowed helpers in `abi.rs` names live values now.
 - Checked by running: `invoke` by name compares its arguments, for an anonymous function and a method reference, over `int`, a class and `array<int>`.
@@ -360,33 +364,18 @@ clippy were green at the last commit. **Two holes are confirmed and open.** They
 
 ### Next
 
-Stage 5, the runtime's `unsafe` code. The holes come first. Each needs its search for the same cause, its test, its fix, and an entry with a CVSS 4.0 vector.
+Stage 5, the runtime's `unsafe` code. A hole needs its search for the same cause, its test, its fix, and an entry with a CVSS 4.0 vector.
 
-- [ ] `crates/nvs-ir/src/lower/exception.rs:149`.
-  **Hole: `throw` of an `object` value is not tested.** `f(object $o): never { throw $o; }` with a plain class of five properties wrote a text
-  into its fourth one, a `?A`. The process then ended with a panic in `crates/nvs-stdlib/src/instance.rs:1830`. `may_be_thrown`
-  (`crates/nvs-types/src/expr/members.rs:702`) admits `object`, and `guard_throwable` (`crates/nvs-ir/src/lower/exception.rs:149`) tests a `Ty::Tagged` value alone.
-  A union such as `object|RuntimeError` erases to the same type.
-  The plan: in `reject_unthrowable` (`crates/nvs-types/src/expr/members.rs:677`) record the operand's span where its type does not prove a
-  `Throwable`. A union needs every member, an intersection needs one. `lower_throw` then gives that fact to `guard_throwable`, which skips the tag test for a
-  `Ty::Object` and keeps its `ClassTest`. A new set in `ExprTypeTable` follows `float_widened` and needs a new `FORMAT` (`crates/nvs-types/src/record.rs:91`).
-- [ ] `crates/nvs-ir/src/lower/exception.rs:765`.
-  **Hole: `Core\Script::finish()` beside a `finally`.** `try { try { Core\Script::finish(); } finally { throw new RuntimeError("x"); } } catch (RuntimeError $e) { ... }`
-  that reads `$e->previous->message` ended the process with exit code 5. The end marker has no slot and becomes `previous` (`lower_finally_in_flight`,
-  `crates/nvs-ir/src/lower/exception.rs:739`). `try { throw new LogicError("a"); } finally { Core\Script::finish(); }` ended with code 0. By reading, it reads
-  past the marker too. The catch also stops the `finish()`.
-  The plan: the `finish()` wins, because its page says that no code after it runs and that no `catch` catches it. In the `chain` block, a `ClassTest` of
-  `thrown` against `CORE_SCRIPT_FINISH_CLASS` comes first: release `raised` and throw `thrown` again. The lost error should reach the log, as
-  `uncaught_in_a_release` (`crates/nvs-runtime/src/floor.rs:149`) does it, which needs a helper. Then a `ClassTest` of `raised` against `THROWABLE_ROOT`: where it
-  is false, `raised` is the marker, so release `thrown` and throw `raised` with no read of `previous`. `rule:statements/no-return-leaves-a-finally` and
-  `rule:observability/three-endings-fire-the-exit-queue` change with it.
 - [ ] `crates/nvs-runtime/src/ctx/trace.rs:1157`, `nvs_copy_count`: a reader traced a read of a freed array with `[debug] store` on, for
   `$r = $this->swap($this->items)` where `swap` empties `items` and returns another array. `crates/nvs-ir/src/ownership.rs:373` has the false premise. One run
   printed `ok`, but without `[debug] store`, so it proves nothing.
+  Read since: `refusal` (`crates/nvs-ir/src/ownership.rs:918`) makes the count for each refused move, also of a value read from a slot, and nothing
+  there proves that the caller still has a reference after the call. First run the program with `[debug] store` on. One way to fix it: read the
+  length before the call and compare only the two addresses after it. It costs one load per counted site. Not decided.
 - [ ] `crates/nvs-ir/src/lower/mod.rs:1247`.
   A key of an `array<C, int>` with an enum `C` is not compared by a write by name. `foreach` then gave the case 7, which `C` does not have (run). It is no
   memory error by reading. `slot_check` (`crates/nvs-ir/src/lower/mod.rs:1247`) drops the key's type. Decide whether it breaks a claim.
-- [ ] `crates/nvs-runtime/src/alloc.rs:1`: the rows of `alloc.rs`, `throwable.rs`, `helpers.rs` and `dispatch.rs` get their guards once the holes above are fixed.
+- [ ] `crates/nvs-runtime/src/alloc.rs:1`: the rows of `alloc.rs`, `throwable.rs`, `helpers.rs` and `dispatch.rs` get their guards. Nothing blocks them now.
 - [ ] The other files. Reasons to write: `child_watch.rs:879` (the process id still names the child), `ctx/trace.rs:1125`, `ctx/current.rs:194` (a second `&mut Ctx`
   from a `free` hook), `inproc.rs:327` and `script.rs:327` (never in a task that parks), and `budget/registry.rs:250` (only the atomics of another thread).
   On macOS, more than about 510 waiting exits may leave ended ids in `live`, which `child_watch.rs:875` then kills. That is read, not run.
@@ -395,6 +384,14 @@ Stage 5, the runtime's `unsafe` code. The holes come first. Each needs its searc
 - For stage 6, in `crates/nvs-codegen/src/lib.rs`: `call_on_new_instance` (`:1181`), `call_static` (`:1243`), `call_static_as` (`:1267`) and
   `build_fixture` (`:1328`) are safe, and they compare the number of arguments at most.
 - The callers of `budget::affords` in `beneath.rs`, `ctx/`, `html.rs`, `math.rs` and `xml.rs` were only searched by grep.
+
+The full gate of the tested `throw` and of the finish that wins may be red in these:
+
+- A test in `crates/nvs-ir/src/lower/tests.rs` or `crates/nvs-codegen/tests/throwing.rs` that counts the blocks or the class tests of a `finally`, or
+  that lists the helpers of the runtime. The other cases `tests/conformance/core/finish-*`, `error/*` and `lang/*finally*`. None of them ran.
+- The unsafe register and the numbers page, because `throwable.rs` has a new `unsafe` block. The format of the compile records is 31.
+- The proofs and website stamps of `Core\Script::finish`, whose `about.md` changed, `lang:errors/throw` and `lang:errors/try-catch-finally`, whose
+  pages do not name the new behaviour. `bun nv site --check changes` over the two new entries, and `docs/ground-rules.md` for the three changed rules.
 
 The full gate of the method that fits every interface may be red in these:
 
@@ -833,6 +830,10 @@ These may be red in the full gate:
 
 ### Backlog
 
+- `Core\Script::finish()` in the `finally` of an abandoned generator does not end the script. The code after the loop runs, and the log gets a record
+  with an empty message and the class `Core\Script\Finished` (`with_pending_set_aside`, `crates/nvs-runtime/src/ctx/error.rs`). Run, on both builds.
+- `catch (object $e)` compiles in the checker and then ends with the internal error E0901, "`is object` reached codegen". `catch (mixed $e)` was in the
+  same program and was not run alone. `rule:errors/throwable-hierarchy` allows both. It fails closed. Run.
 - A subclass of a class with a forward is `E0449`, also where nothing is wrong (`class G extends F {}`). It fails closed, and it refuses a correct program.
 - The OpenAPI document lists a set of `int` values as texts, `enum: ["1", "2"]` with no type (`schema`, `crates/nvs-cli/src/openapi.rs:854`). Read in the
   code, not run.

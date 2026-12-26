@@ -11,7 +11,8 @@ Four endings fire the exit queue, and the report each hook receives says which:
 travels the throw path, because that is where every `finally` lives, so every `finally` between the
 caller and the root runs on the way out. No `catch` sees it: the class it raises,
 `Core\Script\Finished`, is a root of its own and not a `Throwable`, and a `catch` naming it is
-`E0814`. At the root it is not a failure, so the on-uncaught-throw handler does not run, and on the
+`E0814`. An error that meets it in a `finally` does not stop it
+(`rule:statements/no-return-leaves-a-finally`). At the root it is not a failure, so the on-uncaught-throw handler does not run, and on the
 request path `runAfterResponse` work drains as it does after a normal end.
 
 `finish()` exists because `exit` is the only other way to stop early, and `exit` runs no `finally` and

@@ -576,6 +576,26 @@ impl Ctx {
         out
     }
 
+    /// Reports `lost`, an error that a `Core\Script::finish()` replaced in a
+    /// `finally`: to the `[log] handler`, and to the log where that did not
+    /// report it.
+    ///
+    /// In the `finally` of an abandoned generator the record has no property
+    /// that the class adds, and the handler does not run, because waiting for
+    /// it would let another task of the request run
+    /// ([`Self::runs_an_abandoned_finally`]).
+    pub(crate) fn report_replaced(&mut self, lost: &Thrown) {
+        if self.runs_an_abandoned_finally() {
+            let record = crate::floor::uncaught_in_a_release(lost);
+            crate::floor::report(self, &record);
+            return;
+        }
+        let record = crate::floor::uncaught(lost);
+        if !crate::floor::escalate(self, &record) {
+            crate::floor::report(self, &record);
+        }
+    }
+
     /// Records an already-built exception as the pending `THROWN`, taking
     /// ownership of the reference it was handed.
     ///

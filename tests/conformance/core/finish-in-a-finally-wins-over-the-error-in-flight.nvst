@@ -1,0 +1,30 @@
+--TEST--
+A `Core\Script::finish()` that a `finally` calls while an error is in flight ends the script, and no `catch` sees either — `rule:statements/no-return-leaves-a-finally`
+--FILE--
+<?nvs
+// The object that leaves the `finally` is the marker of the finish. It has no
+// `previous` slot, so the error in flight cannot be stored in it.
+Core\Script::onExit(fn (Core\Script\ExitReport $report): void => {
+    echo $report->reason() == Core\Script\ExitReport::Reason::Finish ? "Finish" : "other", " ",
+        $report->status(), " ", $report->error() == null ? "no error" : "an error", "\n";
+});
+
+try {
+    try {
+        throw new LogicError("in flight");
+    } finally {
+        echo "finishing\n";
+        Core\Script::finish();
+    }
+} catch (Throwable $e) {
+    echo "caught ", $e->message, "\n";
+} finally {
+    // The finish is in flight now, and a second one changes nothing.
+    echo "the last finally\n";
+    Core\Script::finish();
+}
+echo "this line never runs\n";
+--EXPECT--
+finishing
+the last finally
+Finish 0 no error

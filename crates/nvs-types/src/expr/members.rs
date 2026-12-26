@@ -674,8 +674,15 @@ pub(crate) fn reject_generator_clone(inner: &Expr, env: &mut Env<'_>) {
 /// the tree is what `catch` matches on at run time, and refusing a type this
 /// pass cannot decide would cost the rethrow shapes that carry one. An
 /// anonymous object does not: no `catch` matches its class.
+///
+/// A type that passes and does not prove a `Throwable` is recorded
+/// ([`crate::expr_table::ExprTypeTable::record_unproven_throw`]), so `nvs-ir`
+/// tests the value's class in front of the raise.
 pub(crate) fn reject_unthrowable(ty: TypeId, span: Span, env: &mut Env<'_>) {
     if may_be_thrown(ty, env) {
+        if !proves_a_throwable(ty, env) {
+            env.exprs.record_unproven_throw(span);
+        }
         return;
     }
     let described = env.interner.describe(ty);
@@ -708,6 +715,23 @@ fn may_be_thrown(ty: TypeId, env: &Env<'_>) -> bool {
             thrown.peek().is_some() && thrown.all(|member| may_be_thrown(*member, env))
         }
         Ty::Intersection(members) => members.iter().any(|member| may_be_thrown(*member, env)),
+        _ => false,
+    }
+}
+
+/// Whether every value of `ty` is a `Throwable`. The runtime reads fixed slots
+/// of a thrown object, so a type this does not prove needs the test at run
+/// time. A union needs every member, and an intersection needs one.
+fn proves_a_throwable(ty: TypeId, env: &Env<'_>) -> bool {
+    match env.interner.get(ty) {
+        Ty::Class(qname, _) => is_throwable_shaped(qname, env.signatures, env.graph),
+        Ty::Never => true,
+        Ty::Union(members) => members
+            .iter()
+            .all(|member| proves_a_throwable(*member, env)),
+        Ty::Intersection(members) => members
+            .iter()
+            .any(|member| proves_a_throwable(*member, env)),
         _ => false,
     }
 }

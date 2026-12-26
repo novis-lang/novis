@@ -1,0 +1,85 @@
+--TEST--
+A `throw` of an `object` tests the class at run time, and one outside the `Throwable` tree gives a `LogicError` — `rule:errors/throwable-hierarchy`
+--FILE--
+<?nvs
+// The raise writes the location into a fixed slot of the thrown object. A plain
+// class with as many properties has one of its own there, so a throw that is not
+// tested writes a text into `fourth`, which is a `?Part`.
+class Part {
+    public int $size = 7;
+}
+
+class Plain {
+    public int $first = 1;
+    public int $second = 2;
+    public int $third = 3;
+    public ?Part $fourth = null;
+    public int $fifth = 5;
+}
+
+class Thrower {
+    public static function anObject(object $o): never {
+        throw $o;
+    }
+
+    public static function aUnion(object|RuntimeError $o): never {
+        throw $o;
+    }
+
+    public static function aNullable(?object $o): never {
+        throw $o;
+    }
+
+    public static function asExpression(bool $fail, object $o): int {
+        return $fail ? throw $o : 1;
+    }
+
+    // The operand is fresh, so the refused object is freed here.
+    public static function fresh(): never {
+        throw self::made();
+    }
+
+    private static function made(): object {
+        return new Plain();
+    }
+}
+
+Plain $plain = new Plain();
+array<callable(): mixed> $throws = [
+    fn (): mixed => Thrower::anObject($plain),
+    fn (): mixed => Thrower::aUnion($plain),
+    fn (): mixed => Thrower::aNullable($plain),
+    fn (): mixed => Thrower::aNullable(null),
+    fn (): mixed => Thrower::asExpression(true, $plain),
+    fn (): mixed => Thrower::fresh(),
+];
+foreach ($throws as callable(): mixed $throw) {
+    try {
+        $throw();
+    } catch (LogicError $e) {
+        echo $e->message, "\n";
+    }
+}
+echo $plain->fourth == null ? "untouched" : "written", "\n";
+
+// An object of the tree is thrown through each of them unchanged.
+try {
+    Thrower::anObject(new RuntimeError("one"));
+} catch (RuntimeError $one) {
+    echo $one->message, "\n";
+}
+try {
+    Thrower::aUnion(new RuntimeError("two"));
+} catch (RuntimeError $two) {
+    echo $two->message, "\n";
+}
+--EXPECT--
+Cannot throw objects that do not implement Throwable
+Cannot throw objects that do not implement Throwable
+Cannot throw objects that do not implement Throwable
+Can only throw objects
+Cannot throw objects that do not implement Throwable
+Cannot throw objects that do not implement Throwable
+untouched
+one
+two

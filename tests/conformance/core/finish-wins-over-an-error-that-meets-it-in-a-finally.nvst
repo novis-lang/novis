@@ -1,0 +1,28 @@
+--TEST--
+A `Core\Script::finish()` on its way out ends the script although a `finally` throws — `rule:statements/no-return-leaves-a-finally`
+--FILE--
+<?nvs
+// The marker of a finish has no slot. Kept as the `previous` of the error, it
+// would reach a `catch` that then reads a `message` it does not have.
+Core\Script::onExit(fn (Core\Script\ExitReport $report): void => {
+    echo $report->reason() == Core\Script\ExitReport::Reason::Finish ? "Finish" : "other", " ",
+        $report->status(), "\n";
+});
+
+try {
+    try {
+        Core\Script::finish();
+    } finally {
+        echo "the first finally throws\n";
+        throw new RuntimeError("lost on the way out");
+    }
+} catch (RuntimeError $e) {
+    echo "caught ", $e->message, "\n";
+} finally {
+    echo "the last finally\n";
+}
+echo "this line never runs\n";
+--EXPECT--
+the first finally throws
+the last finally
+Finish 0

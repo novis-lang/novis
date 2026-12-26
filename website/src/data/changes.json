@@ -5,6 +5,25 @@
       "security": true,
       "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:H/VI:H/VA:H/SC:N/SI:N/SA:N",
       "features": [
+        "lang:errors/throw"
+      ],
+      "text": "A `throw` of an `object` now checks the class of the value. If the class does not extend `Throwable`, the result is a `LogicError`. Before, the program wrote text into a property of another type."
+    },
+    {
+      "kind": "fixed",
+      "security": true,
+      "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:H/VI:H/VA:H/SC:N/SI:N/SA:N",
+      "features": [
+        "Core\\Script::finish",
+        "lang:errors/try-catch-finally"
+      ],
+      "text": "`Core\\Script::finish()` now always ends the script, also when a `finally` block throws an error. The error is written to the log. Before, a `catch` could stop the end of the script, and the program could read memory outside an object."
+    },
+    {
+      "kind": "fixed",
+      "security": true,
+      "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:H/VI:H/VA:H/SC:N/SI:N/SA:N",
+      "features": [
         "lang:classes/interfaces",
         "Core\\Test::double",
         "Core\\Test::partial"

@@ -1644,6 +1644,35 @@ pub unsafe extern "C" fn nvs_take_thrown(ctx: *mut Ctx) -> *mut ObjHeader {
     thrown.into_raw()
 }
 
+crate::nvs_helper! {
+    /// `nvs_ir::Helper::FinishReplaces`: `Core\Script::finish()` and an error
+    /// meet in a `finally`, and the finish wins
+    /// (`rule:statements/no-return-leaves-a-finally`). `args[0]` is the object
+    /// that goes no further. An error is reported ([`Ctx::report_replaced`]),
+    /// so it does not end without a trace. A second finish marker has nothing
+    /// to report. The caller keeps the reference, and `Ok` is `null`.
+    ///
+    /// **What it spends** (`rule:programs/memory-priority`): one log record,
+    /// only where an error and a finish meet.
+    fn nvs_finish_replaces(ctx, args: [1]) {
+        let Some(ptr) = args[0].obj_ptr().filter(|ptr| !ptr.is_null()) else {
+            return Ok(Value::null());
+        };
+        // Never dropped, because the caller owns the reference.
+        #[expect(
+            unsafe_code,
+            reason = "the caller owns a reference to this object, so it and its descriptor are \
+                      live. It was thrown, so its class is under `Throwable`, or it is the \
+                      finish marker, whose slots nothing below reads"
+        )]
+        let lost = std::mem::ManuallyDrop::new(unsafe { Thrown::from_raw(ptr) });
+        if !is_finish(&lost.class_name()) {
+            ctx.report_replaced(&lost);
+        }
+        Ok(Value::null())
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

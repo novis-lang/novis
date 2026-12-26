@@ -4182,6 +4182,12 @@ pub enum Helper {
     /// `rule:errors/propagation`'s error edge. The operand keeps the ordinary
     /// convention and is the caller's.
     CloneGuard,
+    /// One argument: the object a `Core\Script::finish()` replaces, or is
+    /// thrown over, in a `finally`
+    /// (`rule:statements/no-return-leaves-a-finally`). It reports an error to
+    /// the log and does nothing for a second finish. It defines no value and
+    /// never throws, and the operand is the caller's.
+    FinishReplaces,
     /// Two arguments: a value, or a [`crate::ty::Ty::ClassDesc`], that is about
     /// to be tested as an iteration interface with `mixed` for each argument,
     /// and the number of that interface: 0 for `Iterable`, 1 for `Iterator`, 2
@@ -5552,6 +5558,8 @@ impl Helper {
             // `nvs_to_string_or_null` calls an object's `toString`.
             | Helper::ToStringOrNull
             | Helper::EchoValue
+            // `nvs_finish_replaces` may run the `[log] handler`.
+            | Helper::FinishReplaces
             | Helper::Exit => true,
             // `nvs_int_to_string`, `nvs_uint_to_string`,
             // `nvs_float_to_string`, `nvs_bool_to_string` and

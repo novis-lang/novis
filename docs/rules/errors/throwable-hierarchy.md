@@ -12,7 +12,10 @@ RuntimeError` is `E0303` as `implements` of any class is, and so is `extends` of
 
 Only the tree is thrown and caught. A `throw` of a value whose type is not a class of the tree is
 `E0780`, an anonymous object and a shape included, since no `catch` matches their class. `mixed` and
-`object` are allowed, and a `null` beside a class of the tree is too. A `catch` naming a type no
+`object` are allowed, and a `null` beside a class of the tree is too. Where the type does not prove a
+class of the tree, the `throw` tests the value at run time and gives a `LogicError` for any other one,
+because the raise writes into slots that only the tree has. It costs one class test on such a `throw`,
+and nothing on a `throw` of a named class. A `catch` naming a type no
 `Throwable` can be is `E0864`, since it never runs: a scalar, an array, an enum or a class outside the
 tree. An interface is allowed, since a class of the tree may implement it, and so are `object` and
 `mixed`.

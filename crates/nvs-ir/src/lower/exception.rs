@@ -25,7 +25,8 @@ impl<'a> Lowering<'a> {
     /// object and a class outside the `Core\Error` tree, and passes `mixed`,
     /// `object` and every union — `?Throwable` among them — because the tree
     /// is what `catch` matches on at run time. [`Self::guard_throwable`] asks
-    /// the two questions that leaves, where the value is.
+    /// the two questions that leaves, where the value is. An `object` arrives
+    /// as a [`Ty::Object`] and is asked the second one.
     ///
     /// # Panics
     ///
@@ -110,15 +111,18 @@ impl<'a> Lowering<'a> {
         );
         *cur = self.new_block();
     }
-    /// The two answers a [`Ty::Tagged`] `throw` operand's type did not settle,
+    /// The two answers a `throw` operand's type did not settle,
     /// asked in front of the raise: whether the tag is an object at all —
     /// [`Self::split_on_object_tag`], shared with `clone`'s own guard — and
     /// whether that object is inside the `Core\Error` tree. `cur` is left on the
     /// block where both hold, and the value handed back is the object itself.
     ///
-    /// A [`Ty::Object`] operand is handed straight back. Its class is the
-    /// checker's own answer, and `reject_unthrowable` has already refused
-    /// every named one outside the tree.
+    /// A [`Ty::Object`] operand has no tag to test. It is handed straight back
+    /// where its type proves a `Throwable`. An `object`, or a union with one,
+    /// proves nothing
+    /// (`nvs_types::expr_table::ExprTypeTable::throw_is_unproven`), and its
+    /// class is tested: the raise and every `catch` read fixed slots that only
+    /// a class of the tree has.
     ///
     /// **The wording is PHP's, word for word.** The class carrying it is [`LOGIC_ERROR`] — the tree's
     /// "a bug in the program", the entry [`Lowering::lower_match`]'s unmatched
@@ -130,8 +134,8 @@ impl<'a> Lowering<'a> {
     /// `Throwable` test below.
     ///
     /// **What it spends** (`rule:programs/memory-priority`): one tag compare
-    /// and one descriptor walk, on the tagged operand alone, and no allocation
-    /// on the path where both hold.
+    /// and one descriptor walk on a tagged operand, the walk alone on an
+    /// unproven object, and no allocation on the path where both hold.
     ///
     /// `borrowed` is [`Self::sole_operand_borrowed`]'s answer for the operand, and it
     /// is what decides the release on either raise: a fresh operand is this
@@ -146,17 +150,41 @@ impl<'a> Lowering<'a> {
         env: &mut Env,
         cur: &mut BlockId,
     ) -> ValueId {
-        if ty != Ty::Tagged {
+        let object = if ty == Ty::Tagged {
+            let (object, not_an_object) = self.split_on_object_tag(v, span, cur);
+            if !borrowed {
+                self.emit_release(not_an_object, v);
+            }
+            self.raise_logic_error(not_an_object, "Can only throw objects", env);
+            object
+        } else if self.exprs.throw_is_unproven(span) {
+            v
+        } else {
             return v;
-        }
-        let (object, not_an_object) = self.split_on_object_tag(v, span, cur);
-        if !borrowed {
-            self.emit_release(not_an_object, v);
-        }
-        self.raise_logic_error(not_an_object, "Can only throw objects", env);
+        };
 
+        let (inside, outside) = self.split_on_throwable(object, span, *cur);
+        if !borrowed {
+            self.emit_release(outside, object);
+        }
+        self.raise_logic_error(
+            outside,
+            "Cannot throw objects that do not implement Throwable",
+            env,
+        );
+        *cur = inside;
+        object
+    }
+    /// Seals `from` on whether the class of `object` is under `Throwable`, and
+    /// gives the block where it is and the block where it is not.
+    fn split_on_throwable(
+        &mut self,
+        object: ValueId,
+        span: Span,
+        from: BlockId,
+    ) -> (BlockId, BlockId) {
         let (in_the_tree, _) = self.emit(
-            *cur,
+            from,
             Ty::Bool,
             InstKind::ClassTest {
                 value: object,
@@ -168,7 +196,7 @@ impl<'a> Lowering<'a> {
         let then_edge = self.ids.next_edge(span);
         let else_edge = self.ids.next_edge(span);
         self.seal(
-            *cur,
+            from,
             Terminator::Branch {
                 cond: in_the_tree,
                 then_block: inside,
@@ -177,16 +205,7 @@ impl<'a> Lowering<'a> {
                 else_edge,
             },
         );
-        if !borrowed {
-            self.emit_release(outside, object);
-        }
-        self.raise_logic_error(
-            outside,
-            "Cannot throw objects that do not implement Throwable",
-            env,
-        );
-        *cur = inside;
-        object
+        (inside, outside)
     }
     /// The one question a [`Ty::Tagged`] operand's type leaves an operator that
     /// needs an object: whether the tag is one. `cur` is left on the block where
@@ -734,8 +753,15 @@ impl<'a> Lowering<'a> {
     /// is released. Both a `throw` statement and a call that fails reach the
     /// handler, since both land through [`Self::landing_block`]. A `try`
     /// written inside the body catches first, so an error it handles never
-    /// reaches here. **Cost:** one field read and one null test, on a throw
-    /// out of a `finally` alone. A `finally` that completes runs no new code.
+    /// reaches here.
+    ///
+    /// Either object may be the marker of `Core\Script::finish()`, which is
+    /// outside the `Throwable` tree and has no slot at all. The finish wins:
+    /// it goes on, and the error on the other side is reported and released
+    /// ([`Helper::FinishReplaces`]). So both classes are tested before a slot
+    /// is read. **Cost:** two class tests, one field read and one null test,
+    /// on a throw out of a `finally` alone. A `finally` that completes runs no
+    /// new code.
     pub(crate) fn lower_finally_in_flight(
         &mut self,
         finally: &'a Block,
@@ -762,8 +788,12 @@ impl<'a> Lowering<'a> {
         // reason.
         let mut chain_env = self.merge_envs(chain, frame.edges, &before);
         let (raised, _) = self.emit(chain, Ty::Object, InstKind::TakeThrown);
+        let (an_error_left, finishing) = self.split_on_throwable(thrown, finally.span, chain);
+        self.finish_over(finishing, thrown, raised, &chain_env);
+        let (both_errors, finished) = self.split_on_throwable(raised, finally.span, an_error_left);
+        self.finish_over(finished, raised, thrown, &chain_env);
         let (previous, _) = self.emit(
-            chain,
+            both_errors,
             Ty::Tagged,
             InstKind::FieldGet {
                 object: raised,
@@ -771,14 +801,18 @@ impl<'a> Lowering<'a> {
                 field: PREVIOUS_FIELD.into(),
             },
         );
-        let (unset, _) = self.emit(chain, Ty::Bool, InstKind::IsNull { operand: previous });
+        let (unset, _) = self.emit(
+            both_errors,
+            Ty::Bool,
+            InstKind::IsNull { operand: previous },
+        );
         let adopt = self.new_block();
         let keep = self.new_block();
         let onward = self.new_block();
         let adopt_edge = self.ids.next_edge(finally.span);
         let keep_edge = self.ids.next_edge(finally.span);
         self.seal(
-            chain,
+            both_errors,
             Terminator::Branch {
                 cond: unset,
                 then_block: adopt,
@@ -805,6 +839,37 @@ impl<'a> Lowering<'a> {
             onward,
             Terminator::Throw {
                 value: raised,
+                source: None,
+                landing,
+            },
+        );
+    }
+    /// Seals `block` on the raise of `marker`, the object of a
+    /// `Core\Script::finish()`, over `lost`, which is reported where it is an
+    /// error and released. The report fails only where it panics, and both
+    /// objects are released on that edge.
+    fn finish_over(&mut self, block: BlockId, marker: ValueId, lost: ValueId, env: &Env) {
+        let mark = self.temporaries_mark();
+        self.own_temporary(marker);
+        self.own_temporary(lost);
+        let failed = self.landing_block(env);
+        self.forget_temporaries_since(mark);
+        self.blocks[block.index() as usize].insts.push(Inst {
+            result: None,
+            ty: None,
+            kind: InstKind::HelperCall {
+                helper: Helper::FinishReplaces,
+                args: crate::ir::Args::from([lost]),
+            },
+            on_error: Some(failed),
+            raise_site: None,
+        });
+        self.emit_release(block, lost);
+        let landing = self.landing_block(env);
+        self.seal(
+            block,
+            Terminator::Throw {
+                value: marker,
                 source: None,
                 landing,
             },

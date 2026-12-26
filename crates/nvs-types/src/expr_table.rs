@@ -2498,6 +2498,7 @@ struct RareFacts {
     added_stored: FxHashMap<Span, AddedStored>,
     unresolved_calls: FxHashMap<Span, UnresolvedCall>,
     float_widened: FxHashSet<Span>,
+    unproven_throws: FxHashSet<Span>,
     value_equalities: FxHashSet<Span>,
     secret_equalities: FxHashSet<Span>,
     /// Call arguments that are arrays holding no object. See
@@ -2717,6 +2718,7 @@ impl crate::record::Codec for RareFacts {
             added_stored,
             unresolved_calls,
             float_widened,
+            unproven_throws,
             value_equalities,
             secret_equalities,
             plain_arrays,
@@ -2751,6 +2753,7 @@ impl crate::record::Codec for RareFacts {
         crate::record::Codec::put(added_stored, w);
         crate::record::Codec::put(unresolved_calls, w);
         crate::record::Codec::put(float_widened, w);
+        crate::record::Codec::put(unproven_throws, w);
         crate::record::Codec::put(value_equalities, w);
         crate::record::Codec::put(secret_equalities, w);
         crate::record::Codec::put(plain_arrays, w);
@@ -2788,6 +2791,7 @@ impl crate::record::Codec for RareFacts {
             added_stored: crate::record::Codec::take(r)?,
             unresolved_calls: crate::record::Codec::take(r)?,
             float_widened: crate::record::Codec::take(r)?,
+            unproven_throws: crate::record::Codec::take(r)?,
             value_equalities: crate::record::Codec::take(r)?,
             secret_equalities: crate::record::Codec::take(r)?,
             plain_arrays: crate::record::Codec::take(r)?,
@@ -3163,6 +3167,7 @@ impl ExprTypeTable {
             added_stored,
             unresolved_calls,
             float_widened,
+            unproven_throws,
             value_equalities,
             secret_equalities,
             plain_arrays,
@@ -3197,6 +3202,7 @@ impl ExprTypeTable {
         own.added_stored.extend(added_stored);
         own.unresolved_calls.extend(unresolved_calls);
         own.float_widened.extend(float_widened);
+        own.unproven_throws.extend(unproven_throws);
         own.value_equalities.extend(value_equalities);
         own.secret_equalities.extend(secret_equalities);
         own.plain_arrays.extend(plain_arrays);
@@ -3420,6 +3426,7 @@ impl ExprTypeTable {
         );
         section("types", sorted(&self.types));
         section("float_widened", sorted(&self.rare_facts.float_widened));
+        section("unproven_throws", sorted(&self.rare_facts.unproven_throws));
         section("proven_callbacks", sorted(&self.proven_callbacks));
         section(
             "value_equalities",
@@ -5248,6 +5255,22 @@ impl ExprTypeTable {
     #[must_use]
     pub fn widens_to_float(&self, span: Span) -> bool {
         self.holds(span, |t| t.rare_facts.float_widened.contains(&span))
+    }
+
+    /// Records that the type of the `throw` operand at `span` does not prove a
+    /// `Throwable`. See [`Self::throw_is_unproven`].
+    pub(crate) fn record_unproven_throw(&mut self, span: Span) {
+        self.rare_facts.unproven_throws.insert(span);
+    }
+
+    /// Whether the `throw` operand at `span` may be an object outside the
+    /// `Throwable` tree, as an `object` may. `nvs-ir` then tests the class in
+    /// front of the raise, because the erased type is `Ty::Object` for a
+    /// `RuntimeError` too and cannot say so. One span per such `throw`, held
+    /// for the compile.
+    #[must_use]
+    pub fn throw_is_unproven(&self, span: Span) -> bool {
+        self.holds(span, |t| t.rare_facts.unproven_throws.contains(&span))
     }
 
     /// Records that the anonymous function at `span`, an argument of a `Core`

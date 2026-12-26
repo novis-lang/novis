@@ -764,6 +764,7 @@ fn helper_name(h: Helper) -> &'static str {
         Helper::StringHolesMismatch => "string_holes_mismatch",
         Helper::CloneOperandNotAnObject => "clone_not_an_object",
         Helper::CloneGuard => "clone_guard",
+        Helper::FinishReplaces => "finish_replaces",
         Helper::RefuseSecretWalk => "refuse_secret_walk",
         Helper::WidenShape => "widen_shape",
         Helper::AddedHas => "added_has",

@@ -4333,6 +4333,10 @@ pub fn symbols() -> Vec<(&'static str, *const u8)> {
             (crate::object::nvs_clone_guard as *const ()).cast::<u8>(),
         ),
         (
+            "nvs_finish_replaces",
+            (crate::throwable::nvs_finish_replaces as *const ()).cast::<u8>(),
+        ),
+        (
             "nvs_refuse_secret_walk",
             (crate::object::nvs_refuse_secret_walk as *const ()).cast::<u8>(),
         ),
