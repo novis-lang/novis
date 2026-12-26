@@ -2176,7 +2176,7 @@ pub(crate) fn free_chunks(ctx: &mut Ctx, object: Value) {
 nvs_runtime::nvs_helper! {
     /// `Iterable<tainted bytes>::iterate(): Iterator<tainted bytes>` — the walk
     /// itself, because the next chunk does not exist when the walk is named.
-    fn nvs_core_zip_chunks_iterate(_ctx, args: [1]) {
+    unsafe fn nvs_core_zip_chunks_iterate(_ctx, args: [1]) {
         crate::instance::receiver(args[0], &CHUNKS, nvs_runtime::sequence::ITERATE)?;
         Ok(args[0])
     }
@@ -2185,18 +2185,16 @@ nvs_runtime::nvs_helper! {
 nvs_runtime::nvs_helper! {
     /// `Iterator<tainted bytes>::advance(): bool` — decompresses the next
     /// chunk, and answers `false` at the end of the entry.
-    fn nvs_core_zip_chunks_advance(ctx, args: [1]) {
-        let stepped = chunks_step(ctx, args[0]);
-        crate::cursor::consume(args[0]);
-        stepped
+    unsafe fn nvs_core_zip_chunks_advance(ctx, args: [1]), releases receiver {
+        chunks_step(ctx, args[0])
     }
 }
 
 nvs_runtime::nvs_helper! {
     /// `Iterator<tainted bytes>::current(): tainted bytes` — the chunk the last
     /// `advance()` gave, with a reference of its own.
-    fn nvs_core_zip_chunks_current(_ctx, args: [1]) {
-        let read = crate::instance::receiver(args[0], &CHUNKS, nvs_runtime::sequence::CURRENT)
+    unsafe fn nvs_core_zip_chunks_current(_ctx, args: [1]), releases receiver {
+        crate::instance::receiver(args[0], &CHUNKS, nvs_runtime::sequence::CURRENT)
             .map(|receiver| {
                 let held = crate::instance::slot(receiver, CHUNKS_CHUNK_AT);
                 #[expect(
@@ -2206,9 +2204,7 @@ nvs_runtime::nvs_helper! {
                 )]
                 let held = unsafe { OwnedValue::retained(held) }.into_raw();
                 held
-            });
-        crate::cursor::consume(args[0]);
-        read
+            })
     }
 }
 

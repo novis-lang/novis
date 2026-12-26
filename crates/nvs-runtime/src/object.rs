@@ -6372,7 +6372,7 @@ crate::nvs_helper! {
     /// rather than borrows. A helper that never returns leaves its caller no
     /// reachable point to release one at, so `nvs_ir::lower` retains a borrowed
     /// operand in front of the call and hands the reference over here.
-    fn nvs_clone_not_an_object(_ctx, args: [1]) {
+    unsafe fn nvs_clone_not_an_object(_ctx, args: [1]) {
         let given = args[0].tag().map_or("null", Tag::describe);
         let message =
             format!("clone(): Argument #1 ($object) must be of type object, {given} given");

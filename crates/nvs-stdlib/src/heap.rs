@@ -949,11 +949,9 @@ nvs_runtime::nvs_helper! {
     /// method table, so its receiver is **transferred** rather than borrowed —
     /// [`crate::cursor`]'s module docs own both halves of that, and why the
     /// order costs a copy of the entries.
-    fn nvs_core_heap_iterate(ctx, args: [1]) {
-        let cursor = heap_of(args[0], nvs_runtime::sequence::ITERATE)
-            .and_then(|receiver| Ok(crate::cursor::over(sorted(ctx, receiver)?)));
-        crate::cursor::consume(args[0]);
-        cursor
+    unsafe fn nvs_core_heap_iterate(ctx, args: [1]), releases receiver {
+        heap_of(args[0], nvs_runtime::sequence::ITERATE)
+            .and_then(|receiver| Ok(crate::cursor::over(sorted(ctx, receiver)?)))
     }
 }
 

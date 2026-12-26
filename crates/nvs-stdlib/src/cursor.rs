@@ -73,7 +73,7 @@
 //! `ArgOwnership::Borrowed`). These three do not: they are reached as *methods*
 //! through a class descriptor, and a virtual call transfers the receiver's
 //! reference to the callee exactly as it does for a compiled Novis method — which
-//! is why each body below releases argument slot 0 on both edges, and why
+//! is why each helper below `releases receiver` on both edges, and why
 //! [`nvs_runtime::dispatch::call_method`] retains before it calls.
 
 use nvs_runtime::sequence::{ADVANCE, CURRENT};
@@ -205,17 +205,6 @@ fn revoked_since(receiver: *mut ObjHeader, slot: usize) -> bool {
     crate::instance::slot(receiver, slot).bits() != epoch().bits()
 }
 
-/// Releases the receiver reference a virtual call transferred — see this
-/// module's docs for why exactly these members owe one.
-pub(crate) fn consume(receiver: Value) {
-    #[expect(
-        unsafe_code,
-        reason = "a virtual call transfers argument slot 0's reference to the \
-                  callee, so this frame owns exactly the one it is releasing"
-    )]
-    drop(unsafe { OwnedValue::from_raw(receiver) });
-}
-
 /// The cursor's own state: the array it walks and the slot it is on.
 ///
 /// # Errors
@@ -311,19 +300,15 @@ fn read(value: Value) -> Result<Value, Fault> {
 
 nvs_runtime::nvs_helper! {
     /// `Iterator<T>::advance(): bool` for a `Core` collection's cursor.
-    fn nvs_core_cursor_advance(_ctx, args: [1]) {
-        let stepped = stepped(args[0]);
-        consume(args[0]);
-        stepped
+    unsafe fn nvs_core_cursor_advance(_ctx, args: [1]), releases receiver {
+        stepped(args[0])
     }
 }
 
 nvs_runtime::nvs_helper! {
     /// `Iterator<T>::current(): T` for a `Core` collection's cursor.
-    fn nvs_core_cursor_current(_ctx, args: [1]) {
-        let read = read(args[0]);
-        consume(args[0]);
-        read
+    unsafe fn nvs_core_cursor_current(_ctx, args: [1]), releases receiver {
+        read(args[0])
     }
 }
 
@@ -536,28 +521,42 @@ fn keyed_value(value: Value) -> Result<Value, Fault> {
 
 nvs_runtime::nvs_helper! {
     /// `KeyedIterator<K, V>::advance(): bool` for a `Core\ObjectMap`'s keyed cursor.
-    fn nvs_core_keyed_cursor_advance(_ctx, args: [1]) {
-        let stepped = keyed_stepped(args[0]);
-        consume(args[0]);
-        stepped
+    unsafe fn nvs_core_keyed_cursor_advance(_ctx, args: [1]), releases receiver {
+        keyed_stepped(args[0])
     }
 }
 
 nvs_runtime::nvs_helper! {
     /// `KeyedIterator<K, V>::key(): K` for a `Core\ObjectMap`'s keyed cursor.
-    fn nvs_core_keyed_cursor_key(_ctx, args: [1]) {
-        let key = keyed_key(args[0]);
-        consume(args[0]);
-        key
+    unsafe fn nvs_core_keyed_cursor_key(_ctx, args: [1]), releases receiver {
+        keyed_key(args[0])
     }
 }
 
 nvs_runtime::nvs_helper! {
     /// `KeyedIterator<K, V>::current(): V` for a `Core\ObjectMap`'s keyed cursor.
-    fn nvs_core_keyed_cursor_current(_ctx, args: [1]) {
-        let read = keyed_value(args[0]);
-        consume(args[0]);
-        read
+    unsafe fn nvs_core_keyed_cursor_current(_ctx, args: [1]), releases receiver {
+        keyed_value(args[0])
+    }
+}
+
+/// Calls `member`, one of a walk's `iterate`, `advance`, `key` and `current`, as
+/// a `foreach` does: the call takes the reference in `receiver`.
+#[cfg(test)]
+pub(crate) fn step(
+    member: nvs_runtime::NvsFn,
+    ctx: &mut nvs_runtime::Ctx,
+    receiver: OwnedValue,
+) -> Result<Value, i32> {
+    let args = [receiver.into_raw()];
+    #[expect(
+        unsafe_code,
+        reason = "each caller passes a member of a walk, which reads one slot and takes the \
+                  reference in it"
+    )]
+    // SAFETY: `args` has the one slot, and `receiver` gave its reference up for it.
+    unsafe {
+        nvs_runtime::call_unchecked(member, ctx, &args)
     }
 }
 
@@ -581,21 +580,11 @@ mod tests {
             // Each call consumes a reference, so the driver holds one of its
             // own and clones it per call — exactly what
             // `nvs_ir::lower::control`'s cursor loop emits.
-            let more = call(
-                nvs_core_cursor_advance::HELPER,
-                &mut ctx,
-                &[cursor.clone().into_raw()],
-            )
-            .expect("advance");
+            let more = step(nvs_core_cursor_advance, &mut ctx, cursor.clone()).expect("advance");
             if more.as_bool() != Some(true) {
                 break;
             }
-            let value = call(
-                nvs_core_cursor_current::HELPER,
-                &mut ctx,
-                &[cursor.clone().into_raw()],
-            )
-            .expect("current");
+            let value = step(nvs_core_cursor_current, &mut ctx, cursor.clone()).expect("current");
             seen.push(value.as_int().expect("an int element"));
         }
         assert_eq!(seen, vec![7, 9]);
@@ -634,14 +623,14 @@ mod tests {
 
     /// Calls an `iterate()` the way a `foreach` does: it consumes the
     /// receiver, so the caller's own reference is retained first.
-    fn iterate(receiver: Value, member: nvs_runtime::Helper) -> Value {
+    fn iterate(receiver: Value, member: nvs_runtime::NvsFn) -> Value {
         #[expect(
             unsafe_code,
             reason = "the receiver is live for the length of the call; `iterate()` \
                       consumes the retained reference, and this frame keeps its own"
         )]
-        let consumed = unsafe { OwnedValue::retained(receiver) }.into_raw();
-        on(consumed, member, &[])
+        let given = unsafe { OwnedValue::retained(receiver) };
+        step(member, &mut Ctx::buffered(), given).expect("the member does not throw")
     }
 
     /// Every element `cursor` yields, rendered, and the cursor freed.
@@ -651,23 +640,12 @@ mod tests {
         let mut seen = Vec::new();
         loop {
             // Each call consumes a reference, so each gets a clone.
-            let more = call(
-                nvs_core_cursor_advance::HELPER,
-                &mut ctx,
-                &[cursor.clone().into_raw()],
-            )
-            .expect("advance");
+            let more = step(nvs_core_cursor_advance, &mut ctx, cursor.clone()).expect("advance");
             if more.as_bool() != Some(true) {
                 break;
             }
-            let current = adopt(
-                call(
-                    nvs_core_cursor_current::HELPER,
-                    &mut ctx,
-                    &[cursor.clone().into_raw()],
-                )
-                .expect("current"),
-            );
+            let current =
+                adopt(step(nvs_core_cursor_current, &mut ctx, cursor.clone()).expect("current"));
             let value = current.get();
             seen.push(
                 value
@@ -703,7 +681,7 @@ mod tests {
             crate::objmap::nvs_core_object_map_set::HELPER,
             &[keys[1], Value::int(2)],
         );
-        let cursor = iterate(map, crate::objmap::nvs_core_object_map_iterate::HELPER);
+        let cursor = iterate(map, crate::objmap::nvs_core_object_map_iterate);
         let store = array_in(map, crate::objmap::VALUES);
         assert_eq!(
             array_in(cursor, ITEMS),
@@ -724,10 +702,7 @@ mod tests {
         assert_eq!(array_in(cursor, ITEMS), store, "the cursor keeps the first");
         assert_eq!(drained(cursor), vec!["a", "b"]);
         assert_eq!(
-            drained(iterate(
-                map,
-                crate::objmap::nvs_core_object_map_iterate::HELPER
-            )),
+            drained(iterate(map, crate::objmap::nvs_core_object_map_iterate)),
             vec!["a", "b", "c"],
             "the next loop sees the write"
         );
@@ -751,23 +726,16 @@ mod tests {
         let mut seen = Vec::new();
         loop {
             // Each call consumes a reference, so each gets a clone.
-            let more = call(
-                nvs_core_keyed_cursor_advance::HELPER,
-                &mut ctx,
-                &[cursor.clone().into_raw()],
-            )
-            .expect("advance");
+            let more =
+                step(nvs_core_keyed_cursor_advance, &mut ctx, cursor.clone()).expect("advance");
             if more.as_bool() != Some(true) {
                 break;
             }
             let mut pair = Vec::new();
-            for member in [
-                nvs_core_keyed_cursor_key::HELPER,
-                nvs_core_keyed_cursor_current::HELPER,
-            ] {
-                let value = adopt(
-                    call(member, &mut ctx, &[cursor.clone().into_raw()]).expect("key or current"),
-                );
+            let members: [nvs_runtime::NvsFn; 2] =
+                [nvs_core_keyed_cursor_key, nvs_core_keyed_cursor_current];
+            for member in members {
+                let value = adopt(step(member, &mut ctx, cursor.clone()).expect("key or current"));
                 pair.push(render(value.get()));
             }
             seen.push(pair.join("="));
@@ -813,10 +781,7 @@ mod tests {
                 crate::objmap::nvs_core_object_map_set::HELPER,
                 &[keys[0], Value::int(4)],
             );
-            let cursor = iterate(
-                map,
-                crate::objmap::nvs_core_object_map_iterate_keyed::HELPER,
-            );
+            let cursor = iterate(map, crate::objmap::nvs_core_object_map_iterate_keyed);
             assert_eq!(
                 drained_pairs(cursor),
                 vec!["b=Some(2)", "c=Some(3)", "a=Some(4)"]
@@ -835,10 +800,7 @@ mod tests {
             crate::objmap::nvs_core_object_map_set::HELPER,
             &[Value::int(10), keys[1]],
         );
-        let cursor = iterate(
-            map,
-            crate::objmap::nvs_core_object_map_iterate_keyed::HELPER,
-        );
+        let cursor = iterate(map, crate::objmap::nvs_core_object_map_iterate_keyed);
         assert_eq!(drained_pairs(cursor), vec!["Some(10)=b"]);
         release_all(&[map]);
         release_all(&keys);
@@ -862,10 +824,7 @@ mod tests {
             crate::objmap::nvs_core_object_map_set::HELPER,
             &[keys[0], Value::int(1)],
         );
-        let cursor = iterate(
-            map,
-            crate::objmap::nvs_core_object_map_iterate_keyed::HELPER,
-        );
+        let cursor = iterate(map, crate::objmap::nvs_core_object_map_iterate_keyed);
         let store = array_in(map, crate::objmap::VALUES);
         assert_eq!(
             array_in(cursor, KEYED_VALUES),
@@ -893,7 +852,7 @@ mod tests {
         assert_eq!(
             drained_pairs(iterate(
                 map,
-                crate::objmap::nvs_core_object_map_iterate_keyed::HELPER
+                crate::objmap::nvs_core_object_map_iterate_keyed
             )),
             vec!["a=Some(9)", "b=Some(2)"],
             "the next loop sees both writes"
@@ -920,7 +879,7 @@ mod tests {
                 &[Value::int(n)],
             );
         }
-        let cursor = iterate(heap, crate::heap::nvs_core_heap_iterate::HELPER);
+        let cursor = iterate(heap, crate::heap::nvs_core_heap_iterate);
         let walked = array_in(cursor, ITEMS);
         assert_ne!(walked, array_in(heap, crate::heap::ENTRIES));
         let receiver = cursor.obj_ptr().expect("an instance");

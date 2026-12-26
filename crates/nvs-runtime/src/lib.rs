@@ -294,7 +294,7 @@ pub use abi::{
     DEADLINE_POLL_BATCH, DeadlineBatch, EXITED, FATAL, Fault, Helper, HelperFn, HelperFrame,
     HelperResult, MESSAGE_BYTES, Message, NvsFn, OK, QUOTED_BYTES, Quoted, Slots, THROWN,
     TaskPanic, TaskRoot, Teardown, affordable, bounded_loop, call, call_unchecked, poll_deadline,
-    quoted, run_consuming_helper, run_helper, run_owning_helper, run_task,
+    quoted, run_consuming_helper, run_helper, run_owning_helper, run_releasing_helper, run_task,
 };
 pub use arith::nvs_float_pow;
 pub use array::{

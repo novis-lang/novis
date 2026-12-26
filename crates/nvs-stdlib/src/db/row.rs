@@ -843,7 +843,7 @@ nvs_runtime::nvs_helper! {
     ///
     /// Not a registered member: it is reached by name through this class's
     /// method table, so its receiver is **transferred** rather than borrowed,
-    /// which is why this body releases it and [`nvs_core_db_rows_all`] does
+    /// which is why this helper releases it and [`nvs_core_db_rows_all`] does
     /// not. [`crate::cursor`]'s module docs own both halves of that.
     ///
     /// The objects are built here rather than shared with a previous `all()`,
@@ -856,23 +856,19 @@ nvs_runtime::nvs_helper! {
     /// free here as well:
     /// [`ROWS`] has no mutating member, so the array was already frozen when
     /// [`nvs_core_db_connection_query`] built it.
-    fn nvs_core_db_rows_iterate(ctx, args: [1]) {
-        let cursor = (|| {
-            let rows = result_rows(args, nvs_runtime::sequence::ITERATE)?;
-            let class = rows_class(args, nvs_runtime::sequence::ITERATE)?;
-            let mut all = NvsArray::new();
-            let mut from = 0usize;
-            while let Some(slot) = rows.next_slot(from) {
-                let row = rows
-                    .value_at(slot)
-                    .expect("next_slot only names live entries");
-                all.append(row_object(ctx, row, class, nvs_runtime::sequence::ITERATE)?);
-                from = slot + 1;
-            }
-            Ok(crate::cursor::over(all))
-        })();
-        crate::cursor::consume(args[0]);
-        cursor
+    unsafe fn nvs_core_db_rows_iterate(ctx, args: [1]), releases receiver {
+        let rows = result_rows(args, nvs_runtime::sequence::ITERATE)?;
+        let class = rows_class(args, nvs_runtime::sequence::ITERATE)?;
+        let mut all = NvsArray::new();
+        let mut from = 0usize;
+        while let Some(slot) = rows.next_slot(from) {
+            let row = rows
+                .value_at(slot)
+                .expect("next_slot only names live entries");
+            all.append(row_object(ctx, row, class, nvs_runtime::sequence::ITERATE)?);
+            from = slot + 1;
+        }
+        Ok(crate::cursor::over(all))
     }
 }
 

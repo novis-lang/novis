@@ -502,7 +502,7 @@ nvs_runtime::nvs_helper! {
     /// the very reference it was given straight back as its answer, which is
     /// why — alone among the three — it neither retains nor releases: a
     /// snapshot would defeat the whole type.
-    fn nvs_core_channel_iterate(_ctx, args: [1]) {
+    unsafe fn nvs_core_channel_iterate(_ctx, args: [1]) {
         channel_of(args[0], nvs_runtime::sequence::ITERATE)?;
         Ok(args[0])
     }
@@ -515,19 +515,15 @@ nvs_runtime::nvs_helper! {
     ///
     /// This is where a consumer waits, and it is the only place a `foreach`
     /// over a channel can: `current()` answers what this already took.
-    fn nvs_core_channel_advance(ctx, args: [1]) {
-        let stepped = advance(ctx, args[0]);
-        crate::cursor::consume(args[0]);
-        stepped
+    unsafe fn nvs_core_channel_advance(ctx, args: [1]), releases receiver {
+        advance(ctx, args[0])
     }
 }
 
 nvs_runtime::nvs_helper! {
     /// `Iterator<T>::current(): T` — the value the last `advance()` took out.
-    fn nvs_core_channel_current(_ctx, args: [1]) {
-        let read = current(args[0]);
-        crate::cursor::consume(args[0]);
-        read
+    unsafe fn nvs_core_channel_current(_ctx, args: [1]), releases receiver {
+        current(args[0])
     }
 }
 
@@ -613,16 +609,16 @@ mod tests {
         call(member, &mut ctx, &args).expect("a channel member over ints does not throw")
     }
 
-    /// A receiver reference the virtual-call convention would have
-    /// transferred, so that a direct call to one of the three protocol members
-    /// balances the release it owes.
-    fn transferred(chan: Value) -> Value {
+    /// One call of a walk's member as a `foreach` makes it. The member takes one
+    /// reference, and the test keeps its own.
+    fn stepped(chan: Value, member: nvs_runtime::NvsFn) -> Value {
         #[expect(
             unsafe_code,
             reason = "the test frame's own reference keeps the channel live for \
-                      the length of the call, and the retain stands in for the dispatch's"
+                      the length of the call"
         )]
-        unsafe { nvs_runtime::OwnedValue::retained(chan) }.into_raw()
+        let given = unsafe { nvs_runtime::OwnedValue::retained(chan) };
+        crate::cursor::step(member, &mut Ctx::buffered(), given).expect("the member does not throw")
     }
 
     /// Drops the reference [`channel`] handed this test, once it is done with
@@ -652,12 +648,12 @@ mod tests {
         }
         on(chan, nvs_core_channel_close::HELPER, &[]);
         let mut seen = Vec::new();
-        while on(transferred(chan), nvs_core_channel_advance::HELPER, &[])
+        while stepped(chan, nvs_core_channel_advance)
             .as_bool()
             .expect("`advance` answers a bool")
         {
             seen.push(
-                on(transferred(chan), nvs_core_channel_current::HELPER, &[])
+                stepped(chan, nvs_core_channel_current)
                     .as_int()
                     .expect("the channel was sent ints"),
             );
@@ -672,7 +668,7 @@ mod tests {
         let chan = channel(2);
         on(chan, nvs_core_channel_close::HELPER, &[]);
         assert_eq!(
-            on(transferred(chan), nvs_core_channel_advance::HELPER, &[]).as_bool(),
+            stepped(chan, nvs_core_channel_advance).as_bool(),
             Some(false),
             "an empty closed channel has nothing to wait for"
         );

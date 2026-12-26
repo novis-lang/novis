@@ -394,7 +394,7 @@ nvs_runtime::nvs_helper! {
 nvs_runtime::nvs_helper! {
     /// `Iterable<Core\Html\Markup>::iterate()` on a `Core\Markdown\Groups`:
     /// the walk itself, for `Core\Csv\Rows`' reason.
-    fn nvs_core_markdown_groups_iterate(_ctx, args: [1]) {
+    unsafe fn nvs_core_markdown_groups_iterate(_ctx, args: [1]) {
         crate::instance::receiver(args[0], &GROUPS, nvs_runtime::sequence::ITERATE)?;
         Ok(args[0])
     }
@@ -403,18 +403,16 @@ nvs_runtime::nvs_helper! {
 nvs_runtime::nvs_helper! {
     /// `Iterator<Core\Html\Markup>::advance()` on a `Core\Markdown\Groups`:
     /// writes the next block group, and gives the walk up at the end.
-    fn nvs_core_markdown_groups_advance(ctx, args: [1]) {
-        let stepped = step(ctx, args[0]);
-        crate::cursor::consume(args[0]);
-        stepped
+    unsafe fn nvs_core_markdown_groups_advance(ctx, args: [1]), releases receiver {
+        step(ctx, args[0])
     }
 }
 
 nvs_runtime::nvs_helper! {
     /// `Iterator<Core\Html\Markup>::current()` on a `Core\Markdown\Groups`:
     /// the group the last `advance()` wrote, and the only one the walk holds.
-    fn nvs_core_markdown_groups_current(_ctx, args: [1]) {
-        let read = crate::instance::receiver(args[0], &GROUPS, nvs_runtime::sequence::CURRENT)
+    unsafe fn nvs_core_markdown_groups_current(_ctx, args: [1]), releases receiver {
+        crate::instance::receiver(args[0], &GROUPS, nvs_runtime::sequence::CURRENT)
             .map(|receiver| {
                 let held = crate::instance::slot(receiver, GROUP_AT);
                 #[expect(
@@ -424,9 +422,7 @@ nvs_runtime::nvs_helper! {
                 )]
                 let owned = unsafe { OwnedValue::retained(held) };
                 owned.into_raw()
-            });
-        crate::cursor::consume(args[0]);
-        read
+            })
     }
 }
 

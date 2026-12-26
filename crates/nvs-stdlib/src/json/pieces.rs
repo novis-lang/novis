@@ -255,7 +255,7 @@ nvs_runtime::nvs_helper! {
 nvs_runtime::nvs_helper! {
     /// `Iterable<bytes>::iterate()` on a `Core\Json\Pieces`: the walk itself,
     /// for `Core\Csv\Rows`' reason.
-    fn nvs_core_json_pieces_iterate(_ctx, args: [1]) {
+    unsafe fn nvs_core_json_pieces_iterate(_ctx, args: [1]) {
         crate::instance::receiver(args[0], &PIECES, nvs_runtime::sequence::ITERATE)?;
         Ok(args[0])
     }
@@ -264,18 +264,16 @@ nvs_runtime::nvs_helper! {
 nvs_runtime::nvs_helper! {
     /// `Iterator<bytes>::advance()` on a `Core\Json\Pieces`: writes the next
     /// piece, and gives the walk up once the last one is given.
-    fn nvs_core_json_pieces_advance(ctx, args: [1]) {
-        let stepped = step(ctx, args[0]);
-        crate::cursor::consume(args[0]);
-        stepped
+    unsafe fn nvs_core_json_pieces_advance(ctx, args: [1]), releases receiver {
+        step(ctx, args[0])
     }
 }
 
 nvs_runtime::nvs_helper! {
     /// `Iterator<bytes>::current()` on a `Core\Json\Pieces`: the piece the last
     /// `advance()` wrote, and the only one the walk holds.
-    fn nvs_core_json_pieces_current(_ctx, args: [1]) {
-        let read = crate::instance::receiver(args[0], &PIECES, nvs_runtime::sequence::CURRENT)
+    unsafe fn nvs_core_json_pieces_current(_ctx, args: [1]), releases receiver {
+        crate::instance::receiver(args[0], &PIECES, nvs_runtime::sequence::CURRENT)
             .map(|receiver| {
                 let held = crate::instance::slot(receiver, PIECE_AT);
                 #[expect(
@@ -285,9 +283,7 @@ nvs_runtime::nvs_helper! {
                 )]
                 let owned = unsafe { OwnedValue::retained(held) };
                 owned.into_raw()
-            });
-        crate::cursor::consume(args[0]);
-        read
+            })
     }
 }
 

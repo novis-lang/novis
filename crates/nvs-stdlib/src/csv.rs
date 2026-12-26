@@ -1656,7 +1656,7 @@ nvs_runtime::nvs_helper! {
     /// method table, so its receiver is **transferred** rather than borrowed,
     /// and handing that reference straight back out is what makes the cursor
     /// the open walk rather than a copy of it.
-    fn nvs_core_csv_rows_iterate(_ctx, args: [1]) {
+    unsafe fn nvs_core_csv_rows_iterate(_ctx, args: [1]) {
         crate::instance::receiver(args[0], &ROWS, nvs_runtime::sequence::ITERATE)?;
         Ok(args[0])
     }
@@ -1666,20 +1666,16 @@ nvs_runtime::nvs_helper! {
     /// `Iterator<array<string>>::advance(): bool` — reads the next record off
     /// the file, answering `false` at the end of the document and giving up
     /// the walk's buffers there.
-    fn nvs_core_csv_rows_advance(ctx, args: [1]) {
-        let stepped = rows_step(ctx, args[0]);
-        crate::cursor::consume(args[0]);
-        stepped
+    unsafe fn nvs_core_csv_rows_advance(ctx, args: [1]), releases receiver {
+        rows_step(ctx, args[0])
     }
 }
 
 nvs_runtime::nvs_helper! {
     /// `Iterator<array<string>>::current(): array<string>` — the record the
     /// last `advance()` read, and the only one this walk is holding.
-    fn nvs_core_csv_rows_current(_ctx, args: [1]) {
-        let read = rows_record(args[0], nvs_runtime::sequence::CURRENT);
-        crate::cursor::consume(args[0]);
-        read
+    unsafe fn nvs_core_csv_rows_current(_ctx, args: [1]), releases receiver {
+        rows_record(args[0], nvs_runtime::sequence::CURRENT)
     }
 }
 

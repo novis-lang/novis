@@ -975,6 +975,43 @@ where
     unsafe { run_owning_helper(ctx, args, arity, out, taking) }
 }
 
+/// [`run_helper`] for a member a virtual call reaches, such as a walk's
+/// `advance`. The call transferred the receiver in slot 0, and this releases it
+/// after `body`, whether `body` returned a value or a fault.
+///
+/// A body that never ran, or that panicked, leaves the receiver unreleased. That
+/// is a leak the request's end frees, and never a second release.
+///
+/// # Safety
+///
+/// As [`run_helper`]'s, and the caller transferred the reference in slot 0.
+#[expect(
+    unsafe_code,
+    reason = "the pointer contract is `run_helper`'s, stated by the caller, and the \
+              receiver's reference is the one the caller transferred"
+)]
+pub unsafe fn run_releasing_helper<F>(
+    ctx: *mut Ctx,
+    args: *const Value,
+    arity: usize,
+    out: *mut Value,
+    body: F,
+) -> i32
+where
+    F: FnOnce(&mut Ctx, &[Value]) -> HelperResult,
+{
+    let releasing = |ctx: &mut Ctx, args: &[Value]| {
+        let result = body(ctx, args);
+        if let Some(receiver) = args.first() {
+            // SAFETY: the caller transferred this reference, and nothing else releases it.
+            unsafe { receiver.release() };
+        }
+        result
+    };
+    // The caller's contract, passed on unchanged.
+    unsafe { run_helper(ctx, args, arity, out, releasing) }
+}
+
 /// The one body of [`run_helper`] and [`run_owning_helper`]. `OWNS` says that an
 /// `Ok` took the subject's reference.
 ///
@@ -1396,6 +1433,11 @@ pub(crate) fn panic_message(
 /// status. [`run_consuming_helper`](crate::run_consuming_helper) then returns
 /// `OK` for every finished body, also in a cancelled request.
 ///
+/// `unsafe fn name(ctx, args: [n]), releases receiver { … }` is a member that a
+/// virtual call reaches, such as a walk's `advance`. The body reads its receiver
+/// borrowed, and [`run_releasing_helper`](crate::run_releasing_helper) releases it
+/// afterwards.
+///
 /// # The owning form
 ///
 /// A member that owns its subject (`crate::owned`'s module doc states the
@@ -1610,6 +1652,14 @@ macro_rules! nvs_helper {
     ) => {
         $crate::nvs_helper! {
             @consuming run_consuming_helper $(#[$meta])* fn $name($ctx, $args: [$arity]) $body
+        }
+    };
+    (
+        $(#[$meta:meta])*
+        unsafe fn $name:ident($ctx:ident, $args:ident: [$arity:expr]), releases receiver $body:block
+    ) => {
+        $crate::nvs_helper! {
+            @consuming run_releasing_helper $(#[$meta])* fn $name($ctx, $args: [$arity]) $body
         }
     };
     (
@@ -2002,6 +2052,18 @@ mod tests {
     use crate::NvsStr;
     use crate::value::Tag;
 
+    nvs_helper! {
+        /// Gives the length of its receiver, or throws where the second slot is `false`.
+        unsafe fn nvs_test_releasing(_ctx, args: [2]), releases receiver {
+            let bytes = args[0].as_bytes().ok_or_else(|| Fault::fatal("not `bytes`"))?;
+            if args[1].as_bool() == Some(true) {
+                Ok(Value::int(i64::try_from(bytes.len()).unwrap_or(0)))
+            } else {
+                Err(Fault::thrown("the body threw"))
+            }
+        }
+    }
+
     // The body ignores that its request was cancelled while it waited, as a
     // member that waits for a blocking job does.
     nvs_helper! {
@@ -2041,6 +2103,35 @@ mod tests {
         // The caller's error path.
         drop(unsafe { crate::OwnedValue::from_raw(args[0]) });
         assert_eq!(held.refcount(), 1);
+    }
+
+    /// A member that releases its receiver does so once, after its body, on a
+    /// value and on a fault.
+    #[test]
+    #[expect(unsafe_code, reason = "each call gives the reference it made for it")]
+    fn a_releasing_member_frees_its_receiver_once_on_a_value_and_on_a_fault() {
+        let mut ctx = Ctx::buffered();
+        let held = NvsStr::new(b"a receiver long enough to be on the heap");
+        // SAFETY: the member reads two slots and takes the reference in the first.
+        let kept = unsafe {
+            call_unchecked(
+                nvs_test_releasing,
+                &mut ctx,
+                &[Value::bytes(held.clone()), Value::bool(true)],
+            )
+        };
+        assert_eq!(kept.expect("the body returned a value").as_int(), Some(40));
+        assert_eq!(held.refcount(), 1, "a value releases the receiver");
+        // SAFETY: as above, with a reference of its own.
+        let thrown = unsafe {
+            call_unchecked(
+                nvs_test_releasing,
+                &mut ctx,
+                &[Value::bytes(held.clone()), Value::bool(false)],
+            )
+        };
+        assert_eq!(thrown.unwrap_err(), THROWN);
+        assert_eq!(held.refcount(), 1, "a fault releases the receiver");
     }
 
     /// A panic after the take returns no status, because each one would have

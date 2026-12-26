@@ -3568,15 +3568,15 @@ crate::nvs_helper! {
     /// why the set is generated at lowering time rather than encoded and
     /// decoded here.
     ///
-    /// **It releases `args[1]`**, which is the one place in this file a helper
-    /// owns an argument rather than borrowing it. That inversion is forced:
+    /// **It releases `args[1]`**, as the other two mismatch helpers of this file
+    /// do, where every other helper borrows its arguments. That is forced:
     /// the string is a fresh `InstKind::ConstStr` with exactly one reference,
     /// and a helper that never returns leaves its caller no reachable point to
     /// release one at — an instruction emitted after this call lands in the
     /// block only an `Ok` would reach. `args[0]` keeps the ordinary
     /// convention: the operand is the conversion's own value and its caller
     /// owns it.
-    fn nvs_single_value_mismatch(_ctx, args: [2]) {
+    unsafe fn nvs_single_value_mismatch(_ctx, args: [2]) {
         let accepted = args[1]
             .as_str_bytes()
             .and_then(|bytes| str::from_utf8(bytes).ok())
@@ -3845,7 +3845,7 @@ crate::nvs_helper! {
     ///
     /// **Never returns `Ok`, and releases `args[1]`**, for
     /// [`nvs_single_value_mismatch()`]'s reason.
-    fn nvs_property_path_mismatch(_ctx, args: [2]) {
+    unsafe fn nvs_property_path_mismatch(_ctx, args: [2]) {
         let graph = args[1]
             .as_str_bytes()
             .ok_or_else(|| wrong_tag("nvs_property_path_mismatch", Tag::Str, args[1]))?;
@@ -3937,7 +3937,7 @@ crate::nvs_helper! {
     ///
     /// **Never returns `Ok`, and releases `args[1]`**, for
     /// [`nvs_single_value_mismatch()`]'s reason.
-    fn nvs_string_holes_mismatch(_ctx, args: [2]) {
+    unsafe fn nvs_string_holes_mismatch(_ctx, args: [2]) {
         let checks = args[1]
             .as_str_bytes()
             .ok_or_else(|| wrong_tag("nvs_string_holes_mismatch", Tag::Str, args[1]))?;
@@ -4606,15 +4606,16 @@ mod tests {
         let mut ctx = Ctx::buffered();
         let operand = Value::text(&long);
         let accepted = Value::text("`Account`'s public declared properties");
-        assert_eq!(
-            call(
-                nvs_single_value_mismatch::HELPER,
-                &mut ctx,
-                &[operand, accepted]
-            )
-            .unwrap_err(),
-            crate::abi::THROWN,
-        );
+        #[expect(
+            unsafe_code,
+            reason = "the helper reads two slots and releases the second, whose one \
+                      reference this test made for it"
+        )]
+        // SAFETY: the array has the two slots, and nothing reads `accepted` after the call.
+        let answer = unsafe {
+            crate::abi::call_unchecked(nvs_single_value_mismatch, &mut ctx, &[operand, accepted])
+        };
+        assert_eq!(answer.unwrap_err(), crate::abi::THROWN);
         assert_eq!(
             ctx.take_pending().as_deref(),
             Some(

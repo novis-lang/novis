@@ -1009,8 +1009,8 @@ nvs_runtime::nvs_helper! {
     /// Not a registered member: it is reached by name through this class's
     /// method table, so its receiver is **transferred** rather than borrowed —
     /// [`crate::cursor`]'s module docs own both halves of that.
-    fn nvs_core_object_map_iterate(_ctx, args: [1]) {
-        let cursor = map_of(args[0], nvs_runtime::sequence::ITERATE).and_then(|receiver| {
+    unsafe fn nvs_core_object_map_iterate(_ctx, args: [1]), releases receiver {
+        map_of(args[0], nvs_runtime::sequence::ITERATE).and_then(|receiver| {
             let (slot, yields) = match keying_of(receiver) {
                 store::Keying::Chain | store::Keying::Object => {
                     (KEYS, crate::cursor::Yield::Value)
@@ -1029,9 +1029,7 @@ nvs_runtime::nvs_helper! {
                 None
             };
             Ok(crate::cursor::paired(NvsArray::clone(&walked), yields, pairs))
-        });
-        crate::cursor::consume(args[0]);
-        cursor
+        })
     }
 }
 
@@ -1043,9 +1041,9 @@ nvs_runtime::nvs_helper! {
     ///
     /// Reached by name, as [`nvs_core_object_map_iterate`] is, so its receiver
     /// is transferred.
-    fn nvs_core_object_map_iterate_keyed(_ctx, args: [1]) {
+    unsafe fn nvs_core_object_map_iterate_keyed(_ctx, args: [1]), releases receiver {
         let member = nvs_runtime::sequence::ITERATE_KEYED;
-        let cursor = map_of(args[0], member).and_then(|receiver| {
+        map_of(args[0], member).and_then(|receiver| {
             let values = store::borrow(receiver, VALUES, &CLASS, member)?;
             let (keys, keys_from) = match keying_of(receiver) {
                 store::Keying::Chain | store::Keying::Object => {
@@ -1056,9 +1054,7 @@ nvs_runtime::nvs_helper! {
                 store::Keying::Int => (NvsArray::new(), crate::cursor::Yield::IntKey),
             };
             Ok(crate::cursor::keyed(keys, NvsArray::clone(&values), keys_from))
-        });
-        crate::cursor::consume(args[0]);
-        cursor
+        })
     }
 }
 

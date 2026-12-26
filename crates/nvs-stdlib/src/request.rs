@@ -3801,7 +3801,7 @@ nvs_runtime::nvs_helper! {
     /// [`crate::channel`]'s shape rather than [`crate::io`]'s: the receiver's
     /// transferred reference is handed straight back out rather than released,
     /// so nothing is allocated and the cursor *is* the stream.
-    fn nvs_core_request_body_stream_iterate(_ctx, args: [1]) {
+    unsafe fn nvs_core_request_body_stream_iterate(_ctx, args: [1]) {
         crate::instance::receiver(args[0], &BODY_STREAM, nvs_runtime::sequence::ITERATE)?;
         Ok(args[0])
     }
@@ -3819,20 +3819,16 @@ nvs_runtime::nvs_helper! {
     /// only until the following pull. `current()` then hands that copy out with
     /// a reference of its own, so a loop body that keeps a chunk keeps a value
     /// nothing else can invalidate.
-    fn nvs_core_request_body_stream_advance(ctx, args: [1]) {
-        let stepped = body_stream_step(ctx, args[0]);
-        crate::cursor::consume(args[0]);
-        stepped
+    unsafe fn nvs_core_request_body_stream_advance(ctx, args: [1]), releases receiver {
+        body_stream_step(ctx, args[0])
     }
 }
 
 nvs_runtime::nvs_helper! {
     /// `Iterator<tainted bytes>::current(): tainted bytes` — the chunk the last
     /// `advance()` pulled.
-    fn nvs_core_request_body_stream_current(_ctx, args: [1]) {
-        let read = body_stream_chunk(args[0]);
-        crate::cursor::consume(args[0]);
-        read
+    unsafe fn nvs_core_request_body_stream_current(_ctx, args: [1]), releases receiver {
+        body_stream_chunk(args[0])
     }
 }
 
@@ -4099,7 +4095,7 @@ nvs_runtime::nvs_helper! {
     /// [`nvs_core_request_body_stream_iterate`]'s shape and for its reason: the
     /// receiver's transferred reference is handed straight back out, so nothing
     /// is allocated and the cursor *is* the parse.
-    fn nvs_core_request_files_iterate(_ctx, args: [1]) {
+    unsafe fn nvs_core_request_files_iterate(_ctx, args: [1]) {
         crate::instance::receiver(args[0], &FILES, nvs_runtime::sequence::ITERATE)?;
         Ok(args[0])
     }
@@ -4116,20 +4112,16 @@ nvs_runtime::nvs_helper! {
     /// **Advancing past a part whose bytes nobody read drains it**, which is the
     /// parse's own behaviour and `rule:http-server/an-upload-is-received-only-through-files`'s rule — skipping an upload the
     /// application does not recognise is simply not touching it.
-    fn nvs_core_request_files_advance(ctx, args: [1]) {
-        let stepped = files_step(ctx, args[0]);
-        crate::cursor::consume(args[0]);
-        stepped
+    unsafe fn nvs_core_request_files_advance(ctx, args: [1]), releases receiver {
+        files_step(ctx, args[0])
     }
 }
 
 nvs_runtime::nvs_helper! {
     /// `Iterator<Part>::current(): Core\Request\Part` — the part the last
     /// `advance()` opened.
-    fn nvs_core_request_files_current(_ctx, args: [1]) {
-        let read = files_part(args[0]);
-        crate::cursor::consume(args[0]);
-        read
+    unsafe fn nvs_core_request_files_current(_ctx, args: [1]), releases receiver {
+        files_part(args[0])
     }
 }
 
@@ -4447,7 +4439,7 @@ pub(crate) fn part_content_walk(ctx: &mut Ctx, part: Value) -> Result<Value, Fau
 nvs_runtime::nvs_helper! {
     /// `Iterable<tainted bytes>::iterate(): Iterator<tainted bytes>` — the walk
     /// itself, because a part's next chunk does not exist when it is named.
-    fn nvs_core_request_part_content_iterate(_ctx, args: [1]) {
+    unsafe fn nvs_core_request_part_content_iterate(_ctx, args: [1]) {
         crate::instance::receiver(args[0], &PART_CONTENT, nvs_runtime::sequence::ITERATE)?;
         Ok(args[0])
     }
@@ -4460,20 +4452,16 @@ nvs_runtime::nvs_helper! {
     /// The chunk is copied into the receiver's slot while it is still the
     /// parse's borrowed span, for [`body_stream_step`]'s reason:
     /// `Multipart::next_chunk` lends it only until the following pull.
-    fn nvs_core_request_part_content_advance(ctx, args: [1]) {
-        let stepped = part_content_step(ctx, args[0]);
-        crate::cursor::consume(args[0]);
-        stepped
+    unsafe fn nvs_core_request_part_content_advance(ctx, args: [1]), releases receiver {
+        part_content_step(ctx, args[0])
     }
 }
 
 nvs_runtime::nvs_helper! {
     /// `Iterator<tainted bytes>::current(): tainted bytes` — the chunk the last
     /// `advance()` pulled.
-    fn nvs_core_request_part_content_current(_ctx, args: [1]) {
-        let read = part_content_chunk(args[0]);
-        crate::cursor::consume(args[0]);
-        read
+    unsafe fn nvs_core_request_part_content_current(_ctx, args: [1]), releases receiver {
+        part_content_chunk(args[0])
     }
 }
 
@@ -5066,17 +5054,6 @@ pub(crate) mod tests {
     ///
     /// The `Err` is the throw a member raised, as [`walked`]'s is.
     fn parts_of(ctx: &mut Ctx, files: Value) -> Result<Vec<Declarations>, i32> {
-        /// The reference a virtual call's receiver consumes — see
-        /// [`crate::cursor`]. It adds one and hands it on to the call.
-        fn lend(value: &OwnedValue) -> Value {
-            #[expect(
-                unsafe_code,
-                reason = "each of the three names consumes a reference, so the \
-                          driver holds one of its own and retains per call"
-            )]
-            let lent = unsafe { OwnedValue::retained(value.get()) };
-            lent.into_raw()
-        }
         /// One of the part's three readers, which **borrows** its receiver the
         /// way every registered `Core` member does.
         fn read(member: nvs_runtime::Helper, ctx: &mut Ctx, part: Value) -> Result<Vec<u8>, i32> {
@@ -5094,30 +5071,23 @@ pub(crate) mod tests {
         #[expect(unsafe_code, reason = "`iterate` transferred the cursor it answered")]
         let cursor = unsafe {
             OwnedValue::from_raw(
-                nvs_runtime::call(nvs_core_request_files_iterate::HELPER, ctx, &[lend(&files)])
+                crate::cursor::step(nvs_core_request_files_iterate, ctx, files.clone())
                     .expect("a walk is its own iterator, so naming it cannot fail"),
             )
         };
         let mut seen = Vec::new();
         let walk = loop {
-            match nvs_runtime::call(
-                nvs_core_request_files_advance::HELPER,
-                ctx,
-                &[lend(&cursor)],
-            ) {
+            match crate::cursor::step(nvs_core_request_files_advance, ctx, cursor.clone()) {
                 Err(why) => break Err(why),
                 Ok(more) if more.as_bool() != Some(true) => break Ok(()),
                 Ok(_) => {}
             }
-            let part = match nvs_runtime::call(
-                nvs_core_request_files_current::HELPER,
-                ctx,
-                &[lend(&cursor)],
-            ) {
-                Err(why) => break Err(why),
-                #[expect(unsafe_code, reason = "`current` transferred the part it answered")]
-                Ok(part) => unsafe { OwnedValue::from_raw(part) },
-            };
+            let part =
+                match crate::cursor::step(nvs_core_request_files_current, ctx, cursor.clone()) {
+                    Err(why) => break Err(why),
+                    #[expect(unsafe_code, reason = "`current` transferred the part it answered")]
+                    Ok(part) => unsafe { OwnedValue::from_raw(part) },
+                };
             let row = (
                 read(nvs_core_request_part_name::HELPER, ctx, part.get()),
                 read(nvs_core_request_part_filename::HELPER, ctx, part.get()),
@@ -6357,47 +6327,23 @@ pub(crate) mod tests {
     /// The `Err` is the throw a member raised, so a caller can assert on the
     /// walk failing rather than only on it ending.
     fn walked(ctx: &mut Ctx, stream: Value) -> Result<Vec<Vec<u8>>, i32> {
-        /// The reference a virtual call's receiver consumes — see
-        /// [`crate::cursor`]. It adds one and hands it on to the call.
-        fn lend(value: &OwnedValue) -> Value {
-            #[expect(
-                unsafe_code,
-                reason = "each of the three names consumes a reference, so the \
-                          driver holds one of its own and retains per call — \
-                          exactly what `nvs_ir::lower::control`'s loop emits"
-            )]
-            let lent = unsafe { OwnedValue::retained(value.get()) };
-            lent.into_raw()
-        }
         #[expect(unsafe_code, reason = "the driver owns the reference it was handed")]
         let stream = unsafe { OwnedValue::from_raw(stream) };
         #[expect(unsafe_code, reason = "`iterate` transferred the cursor it answered")]
         let cursor = unsafe {
             OwnedValue::from_raw(
-                nvs_runtime::call(
-                    nvs_core_request_body_stream_iterate::HELPER,
-                    ctx,
-                    &[lend(&stream)],
-                )
-                .expect("a stream is its own iterator, so naming the walk cannot fail"),
+                crate::cursor::step(nvs_core_request_body_stream_iterate, ctx, stream.clone())
+                    .expect("a stream is its own iterator, so naming the walk cannot fail"),
             )
         };
         let mut seen = Vec::new();
         let walk = loop {
-            match nvs_runtime::call(
-                nvs_core_request_body_stream_advance::HELPER,
-                ctx,
-                &[lend(&cursor)],
-            ) {
+            match crate::cursor::step(nvs_core_request_body_stream_advance, ctx, cursor.clone()) {
                 Err(why) => break Err(why),
                 Ok(more) if more.as_bool() != Some(true) => break Ok(()),
                 Ok(_) => {}
             }
-            match nvs_runtime::call(
-                nvs_core_request_body_stream_current::HELPER,
-                ctx,
-                &[lend(&cursor)],
-            ) {
+            match crate::cursor::step(nvs_core_request_body_stream_current, ctx, cursor.clone()) {
                 Err(why) => break Err(why),
                 Ok(chunk) => {
                     #[expect(
@@ -6690,17 +6636,17 @@ pub(crate) mod tests {
     /// `Core\Request::files` alone would not.
     #[test]
     fn files_is_a_lazy_iterator_and_the_only_way_to_receive_an_upload() {
-        /// The retain a virtual call's receiver owes — [`parts_of`]'s `lend`,
-        /// which this test needs one step at a time rather than as a loop. The
-        /// reference it adds is handed on to the call that follows.
-        fn lend(value: Value) {
+        /// A reference of its own for one call of a walk's member, which takes it.
+        /// This test makes the calls of [`parts_of`]'s loop one at a time.
+        fn lend(value: Value) -> OwnedValue {
             #[expect(
                 unsafe_code,
                 reason = "each of the three names consumes a reference, so the \
                           driver holds one of its own and retains per call"
             )]
-            let lent = unsafe { OwnedValue::retained(value) };
-            let _: Value = lent.into_raw();
+            unsafe {
+                OwnedValue::retained(value)
+            }
         }
         /// A reference a member transferred, given back.
         fn spend(value: Value) {
@@ -6714,32 +6660,19 @@ pub(crate) mod tests {
         );
         let files = nvs_runtime::call(nvs_core_request_files::HELPER, &mut arriving, &[])
             .expect("the failure is the wire's, and it has not happened yet");
-        lend(files);
-        let cursor = nvs_runtime::call(
-            nvs_core_request_files_iterate::HELPER,
-            &mut arriving,
-            &[files],
-        )
-        .expect("a walk is its own iterator, so naming it cannot fail");
-        lend(cursor);
-        let opened = nvs_runtime::call(
-            nvs_core_request_files_advance::HELPER,
-            &mut arriving,
-            &[cursor],
-        )
-        .expect("the first file part's header arrived inside the first chunk");
+        let cursor =
+            crate::cursor::step(nvs_core_request_files_iterate, &mut arriving, lend(files))
+                .expect("a walk is its own iterator, so naming it cannot fail");
+        let opened =
+            crate::cursor::step(nvs_core_request_files_advance, &mut arriving, lend(cursor))
+                .expect("the first file part's header arrived inside the first chunk");
         assert_eq!(
             opened.as_bool(),
             Some(true),
             "a body holding a whole part header holds a part, however it ends later"
         );
-        lend(cursor);
-        let part = nvs_runtime::call(
-            nvs_core_request_files_current::HELPER,
-            &mut arriving,
-            &[cursor],
-        )
-        .expect("a walk that opened a part is on one");
+        let part = crate::cursor::step(nvs_core_request_files_current, &mut arriving, lend(cursor))
+            .expect("a walk that opened a part is on one");
         let claimed = nvs_runtime::call(
             nvs_core_request_part_filename::HELPER,
             &mut arriving,
@@ -6756,14 +6689,9 @@ pub(crate) mod tests {
         );
         spend(claimed);
         spend(part);
-        lend(cursor);
         assert!(
-            nvs_runtime::call(
-                nvs_core_request_files_advance::HELPER,
-                &mut arriving,
-                &[cursor]
-            )
-            .is_err(),
+            crate::cursor::step(nvs_core_request_files_advance, &mut arriving, lend(cursor))
+                .is_err(),
             "the second part needed a chunk the connection never delivered"
         );
         spend(cursor);
@@ -6993,14 +6921,15 @@ pub(crate) mod tests {
     /// three names a `foreach` drives consume a reference each; a registered
     /// `Core` member borrows its receiver and is called without this. The
     /// reference it adds is handed on to the call that follows.
-    fn lend(value: Value) {
+    fn lend(value: Value) -> OwnedValue {
         #[expect(
             unsafe_code,
             reason = "each of the three names consumes a reference, so the driver \
                       holds one of its own and retains per call"
         )]
-        let lent = unsafe { OwnedValue::retained(value) };
-        let _: Value = lent.into_raw();
+        unsafe {
+            OwnedValue::retained(value)
+        }
     }
 
     /// Drops a reference the driver owns.
@@ -7018,15 +6947,13 @@ pub(crate) mod tests {
     /// The walk is its own iterator, so the value handed in is the cursor and
     /// there is nothing to build beside it.
     pub(crate) fn next_part(ctx: &mut Ctx, files: Value) -> Result<Value, i32> {
-        lend(files);
-        let more = nvs_runtime::call(nvs_core_request_files_advance::HELPER, ctx, &[files])?;
+        let more = crate::cursor::step(nvs_core_request_files_advance, ctx, lend(files))?;
         assert_eq!(
             more.as_bool(),
             Some(true),
             "the walk was asked for a part it does not have"
         );
-        lend(files);
-        nvs_runtime::call(nvs_core_request_files_current::HELPER, ctx, &[files])
+        crate::cursor::step(nvs_core_request_files_current, ctx, lend(files))
     }
 
     /// Drives the three names a `foreach` over `$part->content()` drives,
@@ -7037,27 +6964,16 @@ pub(crate) mod tests {
     /// it.
     fn content_of(ctx: &mut Ctx, part: Value) -> Result<Vec<Vec<u8>>, i32> {
         let walk = nvs_runtime::call(nvs_core_request_part_content::HELPER, ctx, &[part])?;
-        lend(walk);
-        let cursor = nvs_runtime::call(nvs_core_request_part_content_iterate::HELPER, ctx, &[walk])
+        let cursor = crate::cursor::step(nvs_core_request_part_content_iterate, ctx, lend(walk))
             .expect("a content walk is its own iterator, so naming it cannot fail");
         let mut seen = Vec::new();
         let walked = loop {
-            lend(cursor);
-            match nvs_runtime::call(
-                nvs_core_request_part_content_advance::HELPER,
-                ctx,
-                &[cursor],
-            ) {
+            match crate::cursor::step(nvs_core_request_part_content_advance, ctx, lend(cursor)) {
                 Err(why) => break Err(why),
                 Ok(more) if more.as_bool() != Some(true) => break Ok(()),
                 Ok(_) => {}
             }
-            lend(cursor);
-            match nvs_runtime::call(
-                nvs_core_request_part_content_current::HELPER,
-                ctx,
-                &[cursor],
-            ) {
+            match crate::cursor::step(nvs_core_request_part_content_current, ctx, lend(cursor)) {
                 Err(why) => break Err(why),
                 Ok(chunk) => {
                     seen.push(chunk.as_bytes().expect("a chunk is `bytes`").to_vec());
@@ -7860,7 +7776,6 @@ pub(crate) mod tests {
                 .expect("a second prefix reads further"),
             b"\x89PNG\r\n\x1a\nand ".to_vec()
         );
-        lend(stream);
         assert_eq!(
             walked(&mut arriving, stream)
                 .expect("the body walks")
@@ -7908,7 +7823,6 @@ pub(crate) mod tests {
             peek(&mut arriving, 1000).expect("a `max` past the body gives the body"),
             b"PK\x03\x04rest of the zip".to_vec()
         );
-        lend(stream);
         assert_eq!(
             walked(&mut arriving, stream)
                 .expect("the body walks")

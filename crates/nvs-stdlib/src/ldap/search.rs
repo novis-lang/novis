@@ -560,7 +560,7 @@ nvs_runtime::nvs_helper! {
 nvs_runtime::nvs_helper! {
     /// `Iterable<Ldap\Entry>::iterate()` — the receiver itself, because the
     /// next entry may not have arrived yet.
-    fn nvs_core_ldap_entries_iterate(_ctx, args: [1]) {
+    unsafe fn nvs_core_ldap_entries_iterate(_ctx, args: [1]) {
         crate::instance::receiver(args[0], &ENTRIES, nvs_runtime::sequence::ITERATE)?;
         Ok(args[0])
     }
@@ -570,19 +570,17 @@ nvs_runtime::nvs_helper! {
     /// `Iterator<Ldap\Entry>::advance(): bool` — reads the next entry into
     /// the receiver, asking the server for the next page when this one is
     /// used up, and returns `false` after the last one.
-    fn nvs_core_ldap_entries_advance(ctx, args: [1]) {
-        let stepped = advance_walk(ctx, args[0], &ENTRIES, ENTRIES_MEMBER, |receiver, urls, _| {
+    unsafe fn nvs_core_ldap_entries_advance(ctx, args: [1]), releases receiver {
+        advance_walk(ctx, args[0], &ENTRIES, ENTRIES_MEMBER, |receiver, urls, _| {
             crate::instance::set_slot(receiver, ENTRIES_REFERENCES_AT, url_list(&urls));
-        });
-        crate::cursor::consume(args[0]);
-        stepped
+        })
     }
 }
 
 nvs_runtime::nvs_helper! {
     /// `Iterable<Ldap\Entry>::iterate()` on an `Ldap\Changes` — the receiver
     /// itself, because the next entry may not have arrived yet.
-    fn nvs_core_ldap_changes_iterate(_ctx, args: [1]) {
+    unsafe fn nvs_core_ldap_changes_iterate(_ctx, args: [1]) {
         crate::instance::receiver(args[0], &CHANGES_SET, nvs_runtime::sequence::ITERATE)?;
         Ok(args[0])
     }
@@ -592,31 +590,27 @@ nvs_runtime::nvs_helper! {
     /// `Iterator<Ldap\Entry>::advance(): bool` on an `Ldap\Changes` — reads
     /// the next changed entry, asking the server for the next answer when
     /// this one is used up, and keeps the last cookie when the sync ends.
-    fn nvs_core_ldap_changes_advance(ctx, args: [1]) {
-        let stepped = advance_walk(ctx, args[0], &CHANGES_SET, CHANGES_MEMBER, |receiver, _, cookie| {
+    unsafe fn nvs_core_ldap_changes_advance(ctx, args: [1]), releases receiver {
+        advance_walk(ctx, args[0], &CHANGES_SET, CHANGES_MEMBER, |receiver, _, cookie| {
             crate::instance::set_slot(
                 receiver,
                 CHANGES_COOKIE_AT,
                 Value::bytes(NvsStr::new(&cookie)),
             );
-        });
-        crate::cursor::consume(args[0]);
-        stepped
+        })
     }
 }
 
 nvs_runtime::nvs_helper! {
     /// `Iterator<Ldap\Entry>::current(): Ldap\Entry` on an `Ldap\Changes` —
     /// the entry the last `advance()` read.
-    fn nvs_core_ldap_changes_current(_ctx, args: [1]) {
-        let read = crate::instance::read_slot(
+    unsafe fn nvs_core_ldap_changes_current(_ctx, args: [1]), releases receiver {
+        crate::instance::read_slot(
             args,
             &CHANGES_SET,
             ENTRIES_ENTRY_AT,
             nvs_runtime::sequence::CURRENT,
-        );
-        crate::cursor::consume(args[0]);
-        read
+        )
     }
 }
 
@@ -637,15 +631,13 @@ nvs_runtime::nvs_helper! {
 nvs_runtime::nvs_helper! {
     /// `Iterator<Ldap\Entry>::current(): Ldap\Entry` — the entry the last
     /// `advance()` read.
-    fn nvs_core_ldap_entries_current(_ctx, args: [1]) {
-        let read = crate::instance::read_slot(
+    unsafe fn nvs_core_ldap_entries_current(_ctx, args: [1]), releases receiver {
+        crate::instance::read_slot(
             args,
             &ENTRIES,
             ENTRIES_ENTRY_AT,
             nvs_runtime::sequence::CURRENT,
-        );
-        crate::cursor::consume(args[0]);
-        read
+        )
     }
 }
 

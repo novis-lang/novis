@@ -743,9 +743,8 @@ fn call_erased_unchecked(
         return Err(Fault::thrown_as(
             crate::ThrownClass::Logic,
             format!(
-                "{callee} cannot be called through a `mixed` receiver: it is a native member, \
-                 which borrows its receiver where a compiled method owns its parameters, and \
-                 neither its arity nor its parameter tags reached the runtime"
+                "{callee} cannot be called through a `mixed` receiver. Convert the value to \
+                 `{class}` first, or use it in a `foreach`"
             ),
         ));
     }
@@ -1070,7 +1069,7 @@ crate::nvs_helper! {
     /// The call site transferred the receiver and the operand, as every
     /// late-bound call does, so this calls the native member under its own
     /// borrowing convention and then releases both.
-    fn nvs_core_compare_to(ctx, args: [2]) {
+    unsafe fn nvs_core_compare_to(ctx, args: [2]) {
         interface_floor(ctx, args, crate::object::COMPARE_TO, ClassDesc::comparer)
     }
 }
@@ -1081,7 +1080,7 @@ crate::nvs_helper! {
     /// native, so the call finds no row and reaches this. It calls the
     /// native member borrowing the receiver, then releases the receiver the
     /// call transferred.
-    fn nvs_core_format(ctx, args: [1]) {
+    unsafe fn nvs_core_format(ctx, args: [1]) {
         interface_floor(ctx, args, crate::object::FORMAT, ClassDesc::formatter)
     }
 }

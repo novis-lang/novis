@@ -2994,7 +2994,7 @@ nvs_runtime::nvs_helper! {
     /// method table, so its receiver is **transferred** rather than borrowed,
     /// and handing that reference straight back out is what makes a second
     /// loop go on where the first stopped.
-    fn nvs_core_io_lines_iterate(_ctx, args: [1]) {
+    unsafe fn nvs_core_io_lines_iterate(_ctx, args: [1]) {
         crate::instance::receiver(args[0], &LINES, nvs_runtime::sequence::ITERATE)?;
         Ok(args[0])
     }
@@ -3003,18 +3003,16 @@ nvs_runtime::nvs_helper! {
 nvs_runtime::nvs_helper! {
     /// `Iterator<string>::advance(): bool` — reads to the next line ending, and
     /// answers `false` at the end of the file.
-    fn nvs_core_io_lines_advance(ctx, args: [1]) {
-        let stepped = lines_advance(ctx, args[0]);
-        crate::cursor::consume(args[0]);
-        stepped
+    unsafe fn nvs_core_io_lines_advance(ctx, args: [1]), releases receiver {
+        lines_advance(ctx, args[0])
     }
 }
 
 nvs_runtime::nvs_helper! {
     /// `Iterator<string>::current(): string` — the line the last `advance()`
     /// gave, with a reference of its own.
-    fn nvs_core_io_lines_current(_ctx, args: [1]) {
-        let read = crate::instance::receiver(args[0], &LINES, nvs_runtime::sequence::CURRENT)
+    unsafe fn nvs_core_io_lines_current(_ctx, args: [1]), releases receiver {
+        crate::instance::receiver(args[0], &LINES, nvs_runtime::sequence::CURRENT)
             .map(|receiver| {
                 let held = crate::instance::slot(receiver, LINES_LINE_AT);
                 #[expect(
@@ -3024,9 +3022,7 @@ nvs_runtime::nvs_helper! {
                 )]
                 let held = unsafe { OwnedValue::retained(held) };
                 held.into_raw()
-            });
-        crate::cursor::consume(args[0]);
-        read
+            })
     }
 }
 
@@ -3167,7 +3163,7 @@ nvs_runtime::nvs_helper! {
 nvs_runtime::nvs_helper! {
     /// `Iterable<tainted bytes>::iterate(): Iterator<tainted bytes>`: the
     /// stream itself, with the receiver's transferred reference handed back.
-    fn nvs_core_io_stdin_stream_iterate(_ctx, args: [1]) {
+    unsafe fn nvs_core_io_stdin_stream_iterate(_ctx, args: [1]) {
         crate::instance::receiver(args[0], &STDIN_STREAM, nvs_runtime::sequence::ITERATE)?;
         Ok(args[0])
     }
@@ -3176,8 +3172,8 @@ nvs_runtime::nvs_helper! {
 nvs_runtime::nvs_helper! {
     /// `Iterator<tainted bytes>::advance(): bool`: reads the next chunk of
     /// standard input, and answers `false` at the end of input.
-    fn nvs_core_io_stdin_stream_advance(ctx, args: [1]) {
-        let stepped = if let Some(input) = ctx.run_input_mut() {
+    unsafe fn nvs_core_io_stdin_stream_advance(ctx, args: [1]), releases receiver {
+        if let Some(input) = ctx.run_input_mut() {
             stdin_stream_step(args[0], input)
         } else if ctx.run_kind() == nvs_runtime::RunKind::Test {
             stdin_stream_step(args[0], &mut std::io::empty())
@@ -3185,19 +3181,15 @@ nvs_runtime::nvs_helper! {
             stdin_stream_step(args[0], &mut StdinUntil { deadline })
         } else {
             stdin_stream_step(args[0], &mut std::io::stdin().lock())
-        };
-        crate::cursor::consume(args[0]);
-        stepped
+        }
     }
 }
 
 nvs_runtime::nvs_helper! {
     /// `Iterator<tainted bytes>::current(): tainted bytes`: the chunk the last
     /// `advance()` read.
-    fn nvs_core_io_stdin_stream_current(_ctx, args: [1]) {
-        let read = stdin_stream_chunk(args[0]);
-        crate::cursor::consume(args[0]);
-        read
+    unsafe fn nvs_core_io_stdin_stream_current(_ctx, args: [1]), releases receiver {
+        stdin_stream_chunk(args[0])
     }
 }
 
@@ -4894,7 +4886,7 @@ nvs_runtime::nvs_helper! {
     /// method table, so its receiver is **transferred** rather than borrowed,
     /// and handing that reference straight back out is what makes a second
     /// loop go on where the first stopped.
-    fn nvs_core_io_walk_iterate(_ctx, args: [1]) {
+    unsafe fn nvs_core_io_walk_iterate(_ctx, args: [1]) {
         crate::instance::receiver(args[0], &WALK, nvs_runtime::sequence::ITERATE)?;
         Ok(args[0])
     }
@@ -4904,18 +4896,16 @@ nvs_runtime::nvs_helper! {
     /// `Iterator<Core\IO\Entry>::advance(): bool` — gives the next entry,
     /// reading the folder the previous step gave first, and answers `false`
     /// at the end of the tree.
-    fn nvs_core_io_walk_advance(ctx, args: [1]) {
-        let stepped = walk_advance(ctx, args[0]);
-        crate::cursor::consume(args[0]);
-        stepped
+    unsafe fn nvs_core_io_walk_advance(ctx, args: [1]), releases receiver {
+        walk_advance(ctx, args[0])
     }
 }
 
 nvs_runtime::nvs_helper! {
     /// `Iterator<Core\IO\Entry>::current(): Core\IO\Entry` — the entry the
     /// last `advance()` gave, with a reference of its own.
-    fn nvs_core_io_walk_current(_ctx, args: [1]) {
-        let read = crate::instance::receiver(args[0], &WALK, nvs_runtime::sequence::CURRENT)
+    unsafe fn nvs_core_io_walk_current(_ctx, args: [1]), releases receiver {
+        crate::instance::receiver(args[0], &WALK, nvs_runtime::sequence::CURRENT)
             .map(|receiver| {
                 let held = crate::instance::slot(receiver, WALK_ENTRY_AT);
                 #[expect(
@@ -4925,9 +4915,7 @@ nvs_runtime::nvs_helper! {
                 )]
                 let held = unsafe { OwnedValue::retained(held) };
                 held.into_raw()
-            });
-        crate::cursor::consume(args[0]);
-        read
+            })
     }
 }
 
@@ -6584,23 +6572,15 @@ mod tests {
         loop {
             // The trio takes over one reference per call, as a virtual call does, so each call
             // gets a clone of the handle.
-            let stepped = nvs_runtime::call(
-                nvs_core_io_walk_advance::HELPER,
-                ctx,
-                &[answer.clone().into_raw()],
-            )
-            .map_err(|_| ctx.take_pending().map(std::borrow::Cow::into_owned));
+            let stepped = crate::cursor::step(nvs_core_io_walk_advance, ctx, answer.clone())
+                .map_err(|_| ctx.take_pending().map(std::borrow::Cow::into_owned));
             match stepped {
                 Ok(more) if more.as_bool() == Some(true) => {}
                 Ok(_) => break,
                 Err(message) => return Err(message.unwrap_or_default()),
             }
-            let entry = nvs_runtime::call(
-                nvs_core_io_walk_current::HELPER,
-                ctx,
-                &[answer.clone().into_raw()],
-            )
-            .expect("a step that gave `true` has an entry");
+            let entry = crate::cursor::step(nvs_core_io_walk_current, ctx, answer.clone())
+                .expect("a step that gave `true` has an entry");
             #[expect(unsafe_code, reason = "`current` returned a reference of its own")]
             let entry = unsafe { OwnedValue::from_raw(entry) };
             let relative =
@@ -6943,23 +6923,15 @@ mod tests {
         let mut lines = Vec::new();
         let ended = loop {
             // Each call below takes over one reference, so each gets a clone of the handle.
-            let stepped = nvs_runtime::call(
-                nvs_core_io_lines_advance::HELPER,
-                ctx,
-                &[answer.clone().into_raw()],
-            )
-            .map_err(|_| ctx.take_pending().map(std::borrow::Cow::into_owned));
+            let stepped = crate::cursor::step(nvs_core_io_lines_advance, ctx, answer.clone())
+                .map_err(|_| ctx.take_pending().map(std::borrow::Cow::into_owned));
             match stepped {
                 Ok(more) if more.as_bool() == Some(true) => {}
                 Ok(_) => break Ok(()),
                 Err(message) => break Err(message.unwrap_or_default()),
             }
-            let line = nvs_runtime::call(
-                nvs_core_io_lines_current::HELPER,
-                ctx,
-                &[answer.clone().into_raw()],
-            )
-            .expect("a step that gave `true` has a line");
+            let line = crate::cursor::step(nvs_core_io_lines_current, ctx, answer.clone())
+                .expect("a step that gave `true` has a line");
             #[expect(unsafe_code, reason = "`current` returned a reference of its own")]
             let line = unsafe { OwnedValue::from_raw(line) };
             lines.push(line.get().as_text().expect("a line is a string").to_owned());

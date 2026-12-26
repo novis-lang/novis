@@ -35,6 +35,12 @@ release of an array or a string would have to read. A cancelled request is asked
 and a finished member returns `OK` after it. The helpers that take an array and give it back, such as
 `nvs_array_write_through`, are under the same terms for their whole body (`run_consuming_helper`).
 
+A helper that releases an argument, or that returns an argument's own reference, is written
+`unsafe fn` inside `nvs_helper!` and gets no `HELPER`. So the safe `nvs_runtime::call` cannot reach
+it, where a second call with the same value would free it twice. A member that a virtual call reaches,
+such as a walk's `advance`, adds `releases receiver`: its body borrows the receiver, and
+`run_releasing_helper` releases it after the body, on a value and on a fault.
+
 The wrapper does not stop at the helper. Code with no request beneath it — the accept loop, the
 HTTP reader, the compiled-unit cache index — runs outside `nvs_helper!`, so a worker task's own
 root carries a `catch_unwind` as well. And a panic raised while a panic is unwinding aborts the

@@ -1994,7 +1994,7 @@ nvs_runtime::nvs_helper! {
 nvs_runtime::nvs_helper! {
     /// `iterate()` of a listing: the listing itself, so a second loop goes on where the first
     /// stopped.
-    fn nvs_core_file_transfer_listing_iterate(_ctx, args: [1]) {
+    unsafe fn nvs_core_file_transfer_listing_iterate(_ctx, args: [1]) {
         crate::instance::receiver(args[0], &LISTING, nvs_runtime::sequence::ITERATE)?;
         Ok(args[0])
     }
@@ -2002,25 +2002,21 @@ nvs_runtime::nvs_helper! {
 
 nvs_runtime::nvs_helper! {
     /// `advance()` of a listing.
-    fn nvs_core_file_transfer_listing_advance(ctx, args: [1]) {
-        let stepped = advance(ctx, args[0], &LISTING, walk_next);
-        crate::cursor::consume(args[0]);
-        stepped
+    unsafe fn nvs_core_file_transfer_listing_advance(ctx, args: [1]), releases receiver {
+        advance(ctx, args[0], &LISTING, walk_next)
     }
 }
 
 nvs_runtime::nvs_helper! {
     /// `current()` of a listing.
-    fn nvs_core_file_transfer_listing_current(_ctx, args: [1]) {
-        let read = current(args[0], &LISTING);
-        crate::cursor::consume(args[0]);
-        read
+    unsafe fn nvs_core_file_transfer_listing_current(_ctx, args: [1]), releases receiver {
+        current(args[0], &LISTING)
     }
 }
 
 nvs_runtime::nvs_helper! {
     /// `iterate()` of a walk.
-    fn nvs_core_file_transfer_walk_iterate(_ctx, args: [1]) {
+    unsafe fn nvs_core_file_transfer_walk_iterate(_ctx, args: [1]) {
         crate::instance::receiver(args[0], &WALK_CLASS, nvs_runtime::sequence::ITERATE)?;
         Ok(args[0])
     }
@@ -2028,25 +2024,21 @@ nvs_runtime::nvs_helper! {
 
 nvs_runtime::nvs_helper! {
     /// `advance()` of a walk: reads the folder the previous step gave first.
-    fn nvs_core_file_transfer_walk_advance(ctx, args: [1]) {
-        let stepped = advance(ctx, args[0], &WALK_CLASS, walk_next);
-        crate::cursor::consume(args[0]);
-        stepped
+    unsafe fn nvs_core_file_transfer_walk_advance(ctx, args: [1]), releases receiver {
+        advance(ctx, args[0], &WALK_CLASS, walk_next)
     }
 }
 
 nvs_runtime::nvs_helper! {
     /// `current()` of a walk.
-    fn nvs_core_file_transfer_walk_current(_ctx, args: [1]) {
-        let read = current(args[0], &WALK_CLASS);
-        crate::cursor::consume(args[0]);
-        read
+    unsafe fn nvs_core_file_transfer_walk_current(_ctx, args: [1]), releases receiver {
+        current(args[0], &WALK_CLASS)
     }
 }
 
 nvs_runtime::nvs_helper! {
     /// `iterate()` of a download's chunks.
-    fn nvs_core_file_transfer_chunks_iterate(_ctx, args: [1]) {
+    unsafe fn nvs_core_file_transfer_chunks_iterate(_ctx, args: [1]) {
         crate::instance::receiver(args[0], &CHUNKS, nvs_runtime::sequence::ITERATE)?;
         Ok(args[0])
     }
@@ -2054,19 +2046,15 @@ nvs_runtime::nvs_helper! {
 
 nvs_runtime::nvs_helper! {
     /// `advance()` of a download's chunks: reads the next chunk.
-    fn nvs_core_file_transfer_chunks_advance(ctx, args: [1]) {
-        let stepped = advance(ctx, args[0], &CHUNKS, chunk_step);
-        crate::cursor::consume(args[0]);
-        stepped
+    unsafe fn nvs_core_file_transfer_chunks_advance(ctx, args: [1]), releases receiver {
+        advance(ctx, args[0], &CHUNKS, chunk_step)
     }
 }
 
 nvs_runtime::nvs_helper! {
     /// `current()` of a download's chunks.
-    fn nvs_core_file_transfer_chunks_current(_ctx, args: [1]) {
-        let read = current(args[0], &CHUNKS);
-        crate::cursor::consume(args[0]);
-        read
+    unsafe fn nvs_core_file_transfer_chunks_current(_ctx, args: [1]), releases receiver {
+        current(args[0], &CHUNKS)
     }
 }
 

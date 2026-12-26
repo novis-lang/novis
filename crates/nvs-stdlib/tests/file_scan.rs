@@ -543,7 +543,7 @@ fn walk_with(
 /// `member(walk)` for one of the walk's iteration trio, which takes over the reference it is
 /// handed, as a virtual call does. The test keeps its own.
 fn trio(
-    member: nvs_runtime::Helper,
+    member: nvs_runtime::NvsFn,
     ctx: &mut nvs_runtime::Ctx,
     walk: nvs_runtime::Value,
 ) -> Result<nvs_runtime::Value, String> {
@@ -554,7 +554,13 @@ fn trio(
     // SAFETY: `walk` is live for the length of the call, because the test still holds its
     // reference. The new reference goes to the member.
     let handed = unsafe { nvs_runtime::OwnedValue::retained(walk) }.into_raw();
-    nvs_runtime::call(member, ctx, &[handed]).map_err(|status| {
+    #[expect(
+        unsafe_code,
+        reason = "each caller passes a member of a walk, which reads one slot"
+    )]
+    // SAFETY: the member reads the one slot, and takes the reference made for it above.
+    let answer = unsafe { nvs_runtime::call_unchecked(member, ctx, &[handed]) };
+    answer.map_err(|status| {
         assert_eq!(
             status,
             nvs_runtime::THROWN,
@@ -573,11 +579,11 @@ fn next(
     ctx: &mut nvs_runtime::Ctx,
     walk: nvs_runtime::Value,
 ) -> Result<Option<nvs_runtime::Value>, String> {
-    let more = trio(nvs_stdlib::io::nvs_core_io_walk_advance::HELPER, ctx, walk)?;
+    let more = trio(nvs_stdlib::io::nvs_core_io_walk_advance, ctx, walk)?;
     if more.as_bool() != Some(true) {
         return Ok(None);
     }
-    trio(nvs_stdlib::io::nvs_core_io_walk_current::HELPER, ctx, walk).map(Some)
+    trio(nvs_stdlib::io::nvs_core_io_walk_current, ctx, walk).map(Some)
 }
 
 /// The `string` an entry member returns.
@@ -858,12 +864,8 @@ fn a_second_loop_goes_on_where_the_first_stopped() {
     let mut ctx = cli_reading(&root);
     let walked = walk(&mut ctx, &root).expect("a granted folder walks");
     let loop_over = |ctx: &mut nvs_runtime::Ctx| {
-        let cursor = trio(
-            nvs_stdlib::io::nvs_core_io_walk_iterate::HELPER,
-            ctx,
-            walked,
-        )
-        .expect("`iterate` never throws");
+        let cursor = trio(nvs_stdlib::io::nvs_core_io_walk_iterate, ctx, walked)
+            .expect("`iterate` never throws");
         assert_eq!(cursor.bits(), walked.bits(), "the walk is its own iterator");
         release(cursor);
     };
@@ -992,11 +994,16 @@ fn skip_never_opens_a_matching_folder() {
         // SAFETY: `whole` is live for the length of the call, because the test still holds its
         // reference. The new reference goes to `advance`.
         let handed = unsafe { nvs_runtime::OwnedValue::retained(whole) }.into_raw();
-        match nvs_runtime::call(
-            nvs_stdlib::io::nvs_core_io_walk_advance::HELPER,
-            &mut ctx,
-            &[handed],
-        ) {
+        #[expect(unsafe_code, reason = "`advance` reads one slot")]
+        // SAFETY: `advance` reads the one slot, and takes the reference made for it above.
+        let stepped = unsafe {
+            nvs_runtime::call_unchecked(
+                nvs_stdlib::io::nvs_core_io_walk_advance,
+                &mut ctx,
+                &[handed],
+            )
+        };
+        match stepped {
             Ok(more) if more.as_bool() == Some(true) => {}
             Ok(_) => break Ok(()),
             Err(status) => break Err(status),
@@ -1061,19 +1068,11 @@ fn lines(ctx: &mut nvs_runtime::Ctx, path: &Path) -> Result<nvs_runtime::Value, 
 /// One `advance()` of `lines` and, when it gave a line, `current()`: the line, `None` at the
 /// end, or the message of a throw.
 fn line(ctx: &mut nvs_runtime::Ctx, lines: nvs_runtime::Value) -> Result<Option<String>, String> {
-    let more = trio(
-        nvs_stdlib::io::nvs_core_io_lines_advance::HELPER,
-        ctx,
-        lines,
-    )?;
+    let more = trio(nvs_stdlib::io::nvs_core_io_lines_advance, ctx, lines)?;
     if more.as_bool() != Some(true) {
         return Ok(None);
     }
-    let current = trio(
-        nvs_stdlib::io::nvs_core_io_lines_current::HELPER,
-        ctx,
-        lines,
-    )?;
+    let current = trio(nvs_stdlib::io::nvs_core_io_lines_current, ctx, lines)?;
     let text = current.as_text().expect("a line is a string").to_owned();
     release(current);
     Ok(Some(text))

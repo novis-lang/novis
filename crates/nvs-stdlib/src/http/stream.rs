@@ -1378,7 +1378,7 @@ nvs_runtime::nvs_helper! {
     /// [`crate::request`]'s body stream shape rather than [`crate::cursor`]'s:
     /// the receiver's transferred reference is handed straight back out, so
     /// nothing is allocated and the cursor *is* the walk.
-    fn nvs_core_http_events_iterate(_ctx, args: [1]) {
+    unsafe fn nvs_core_http_events_iterate(_ctx, args: [1]) {
         crate::instance::receiver(args[0], &EVENTS, nvs_runtime::sequence::ITERATE)?;
         Ok(args[0])
     }
@@ -1387,26 +1387,22 @@ nvs_runtime::nvs_helper! {
 nvs_runtime::nvs_helper! {
     /// `Iterator<Core\Http\Event>::advance(): bool` — the next event framed, or
     /// `false` at the end of the body.
-    fn nvs_core_http_events_advance(ctx, args: [1]) {
-        let stepped = step(ctx, args[0], &EVENTS, Framing::Events);
-        crate::cursor::consume(args[0]);
-        stepped
+    unsafe fn nvs_core_http_events_advance(ctx, args: [1]), releases receiver {
+        step(ctx, args[0], &EVENTS, Framing::Events)
     }
 }
 
 nvs_runtime::nvs_helper! {
     /// `Iterator<Core\Http\Event>::current(): Core\Http\Event`.
-    fn nvs_core_http_events_current(_ctx, args: [1]) {
-        let framed = current(args[0], &EVENTS);
-        crate::cursor::consume(args[0]);
-        framed
+    unsafe fn nvs_core_http_events_current(_ctx, args: [1]), releases receiver {
+        current(args[0], &EVENTS)
     }
 }
 
 nvs_runtime::nvs_helper! {
     /// `Iterable<tainted string>::iterate()` — see
     /// [`nvs_core_http_events_iterate`].
-    fn nvs_core_http_lines_iterate(_ctx, args: [1]) {
+    unsafe fn nvs_core_http_lines_iterate(_ctx, args: [1]) {
         crate::instance::receiver(args[0], &LINES, nvs_runtime::sequence::ITERATE)?;
         Ok(args[0])
     }
@@ -1414,26 +1410,22 @@ nvs_runtime::nvs_helper! {
 
 nvs_runtime::nvs_helper! {
     /// `Iterator<tainted string>::advance(): bool` — the next line framed.
-    fn nvs_core_http_lines_advance(ctx, args: [1]) {
-        let stepped = step(ctx, args[0], &LINES, Framing::Lines);
-        crate::cursor::consume(args[0]);
-        stepped
+    unsafe fn nvs_core_http_lines_advance(ctx, args: [1]), releases receiver {
+        step(ctx, args[0], &LINES, Framing::Lines)
     }
 }
 
 nvs_runtime::nvs_helper! {
     /// `Iterator<tainted string>::current(): tainted string`.
-    fn nvs_core_http_lines_current(_ctx, args: [1]) {
-        let framed = current(args[0], &LINES);
-        crate::cursor::consume(args[0]);
-        framed
+    unsafe fn nvs_core_http_lines_current(_ctx, args: [1]), releases receiver {
+        current(args[0], &LINES)
     }
 }
 
 nvs_runtime::nvs_helper! {
     /// `Iterable<tainted bytes>::iterate()` — see
     /// [`nvs_core_http_events_iterate`].
-    fn nvs_core_http_chunks_iterate(_ctx, args: [1]) {
+    unsafe fn nvs_core_http_chunks_iterate(_ctx, args: [1]) {
         crate::instance::receiver(args[0], &CHUNKS, nvs_runtime::sequence::ITERATE)?;
         Ok(args[0])
     }
@@ -1442,19 +1434,15 @@ nvs_runtime::nvs_helper! {
 nvs_runtime::nvs_helper! {
     /// `Iterator<tainted bytes>::advance(): bool` — the octets the transport
     /// has, in one piece.
-    fn nvs_core_http_chunks_advance(ctx, args: [1]) {
-        let stepped = step(ctx, args[0], &CHUNKS, Framing::Chunks);
-        crate::cursor::consume(args[0]);
-        stepped
+    unsafe fn nvs_core_http_chunks_advance(ctx, args: [1]), releases receiver {
+        step(ctx, args[0], &CHUNKS, Framing::Chunks)
     }
 }
 
 nvs_runtime::nvs_helper! {
     /// `Iterator<tainted bytes>::current(): tainted bytes`.
-    fn nvs_core_http_chunks_current(_ctx, args: [1]) {
-        let framed = current(args[0], &CHUNKS);
-        crate::cursor::consume(args[0]);
-        framed
+    unsafe fn nvs_core_http_chunks_current(_ctx, args: [1]), releases receiver {
+        current(args[0], &CHUNKS)
     }
 }
 

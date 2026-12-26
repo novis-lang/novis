@@ -747,7 +747,7 @@ nvs_runtime::nvs_helper! {
     /// [`nvs_core_request_files_iterate`](crate::request)'s shape and for its
     /// reason: the receiver's transferred reference is handed straight back out,
     /// so nothing is allocated and the cursor *is* the open portal.
-    fn nvs_core_db_stream_iterate(_ctx, args: [1]) {
+    unsafe fn nvs_core_db_stream_iterate(_ctx, args: [1]) {
         crate::instance::receiver(args[0], &STREAM, nvs_runtime::sequence::ITERATE)?;
         Ok(args[0])
     }
@@ -761,20 +761,16 @@ nvs_runtime::nvs_helper! {
     /// This is the only place a `foreach` over a statement suspends, and it
     /// parks the isolate rather than a thread: every read underneath is
     /// `nvs_db`'s over `nvs_host`'s parking stream.
-    fn nvs_core_db_stream_advance(ctx, args: [1]) {
-        let stepped = stream_step(ctx, args[0]);
-        crate::cursor::consume(args[0]);
-        stepped
+    unsafe fn nvs_core_db_stream_advance(ctx, args: [1]), releases receiver {
+        stream_step(ctx, args[0])
     }
 }
 
 nvs_runtime::nvs_helper! {
     /// `Iterator<Db\Row>::current(): Core\Db\Row` — the row the last
     /// `advance()` read, and the only one this walk is holding.
-    fn nvs_core_db_stream_current(_ctx, args: [1]) {
-        let read = stream_row(args[0], nvs_runtime::sequence::CURRENT);
-        crate::cursor::consume(args[0]);
-        read
+    unsafe fn nvs_core_db_stream_current(_ctx, args: [1]), releases receiver {
+        stream_row(args[0], nvs_runtime::sequence::CURRENT)
     }
 }
 

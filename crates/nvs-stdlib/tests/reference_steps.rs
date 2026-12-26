@@ -203,16 +203,29 @@ fn over_lines(
     taken
 }
 
+/// Calls `member`, the `advance` or `current` of a lines value, which takes over the
+/// reference in `given`.
+fn step(
+    member: nvs_runtime::NvsFn,
+    ctx: &mut Ctx,
+    given: nvs_runtime::Value,
+) -> Result<nvs_runtime::Value, i32> {
+    #[expect(
+        unsafe_code,
+        reason = "each caller passes a member that reads one slot and a reference it gives up"
+    )]
+    // SAFETY: the member reads the one slot, and the caller made `given` for this call alone.
+    unsafe {
+        nvs_runtime::call_unchecked(member, ctx, &[given])
+    }
+}
+
 /// One `advance()` of a lines value outside the window. The member takes over
 /// the reference it is given, so it gets a clone.
 fn advance(ctx: &mut Ctx, read: &OwnedValue) {
     let given = read.clone().into_raw();
     drop(made(ctx, |ctx| {
-        nvs_runtime::call(
-            nvs_stdlib::io::nvs_core_io_lines_advance::HELPER,
-            ctx,
-            &[given],
-        )
+        step(nvs_stdlib::io::nvs_core_io_lines_advance, ctx, given)
     }));
 }
 
@@ -379,11 +392,7 @@ fn io_lines_current() -> Steps {
         advance(ctx, read);
         let given = read.clone().into_raw();
         measure(ctx, |ctx| {
-            nvs_runtime::call(
-                nvs_stdlib::io::nvs_core_io_lines_current::HELPER,
-                ctx,
-                &[given],
-            )
+            step(nvs_stdlib::io::nvs_core_io_lines_current, ctx, given)
         })
     })
 }
@@ -397,11 +406,7 @@ fn io_lines_advance_onto_a_line_that_is_not_utf8() -> Steps {
             advance(ctx, read);
             let given = read.clone().into_raw();
             measure(ctx, |ctx| {
-                nvs_runtime::call(
-                    nvs_stdlib::io::nvs_core_io_lines_advance::HELPER,
-                    ctx,
-                    &[given],
-                )
+                step(nvs_stdlib::io::nvs_core_io_lines_advance, ctx, given)
             })
         },
     )
