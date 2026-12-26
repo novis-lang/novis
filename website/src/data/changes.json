@@ -1016,7 +1016,7 @@
         "lang:iteration/the-two-interfaces",
         "lang:types/qualifiers-tainted-and-secret"
       ],
-      "text": "An object that gives `secret` values in a loop can no longer be used as an `Iterable<mixed>` or an `Iterator<mixed>`. The test or the conversion now throws a `LogicError`. Before, the loop gave each secret as plain text. `$value as Iterable<mixed>` now also accepts a `Core` collection."
+      "text": "An object that gives `secret` values in a loop can no longer be used as an `Iterable<mixed>` or an `Iterator<mixed>`. The test or the conversion now throws a `LogicError`. Before, the loop gave each secret as plain text."
     }
   ],
   "unseen": {

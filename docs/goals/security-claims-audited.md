@@ -295,7 +295,8 @@ Stage 1 is done. Stage 2 is open, and **one confirmed hole is open**: the first 
   (`nvs_refuse_secret_walk`, `crates/nvs-runtime/src/object.rs`) throws in front of each `is`, `as`, `$x is $cls` and
   `as class<Iterable<mixed>>`. `ClassDesc::fits_label` refuses in a call or a write by name and in a bare `callable`. The case is
   `tests/conformance/core/an-iteration-that-gives-secret-values-is-no-iterable-of-mixed.nvst`.
-- The same change makes `$object as Iterable<mixed>` accept a `Core` collection, as `is` already did.
+- The same change makes `$object as Iterable<mixed>` accept a `Core` collection, as `is` already did. It has no `changes.json`
+  entry yet: the check needs an example that shows it.
 - Settled: a generator of `Iterator<secret string>` does not become an `object`, a `mixed` or an `iterable` (E0401).
 - Checked: the build, clippy, and the case's program on the debug binary. It printed the secret on the release binary of
   December 24. No Rust test ran.
