@@ -4598,7 +4598,7 @@ crate::nvs_helper! {
     /// A subject that is the walked array with fewer than two holders stops
     /// the program, in every build: [`CONSTANT_OWNER`] says why. **What it
     /// spends:** one compare per write.
-    fn nvs_array_inout_write(_ctx, args: [4]) {
+    unsafe fn nvs_array_inout_write(_ctx, args: [4]), takes on OK {
         let value = args[3];
         let release_value = || {
             #[expect(

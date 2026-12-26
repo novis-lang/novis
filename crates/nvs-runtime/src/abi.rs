@@ -946,6 +946,35 @@ where
     unsafe { run_member::<F, true>(ctx, args, arity, out, body) }
 }
 
+/// [`run_owning_helper`] for a body with no `check` half: the element writes
+/// that take an array and give it back, such as `nvs_array_write_through`.
+///
+/// The body itself takes the reference, so a panic anywhere in it ends the
+/// process: the unwind may have freed what the caller releases again
+/// (`rule:errors/helper-abi`).
+///
+/// # Safety
+///
+/// As [`run_helper`]'s.
+#[expect(
+    unsafe_code,
+    reason = "the pointer contract is `run_helper`'s, stated by the caller"
+)]
+pub unsafe fn run_consuming_helper<F>(
+    ctx: *mut Ctx,
+    args: *const Value,
+    arity: usize,
+    out: *mut Value,
+    body: F,
+) -> i32
+where
+    F: FnOnce(&mut Ctx, &[Value]) -> HelperResult,
+{
+    let taking = |ctx: &mut Ctx, args: &[Value]| crate::owned::Taken::run(|| body(ctx, args));
+    // The caller's contract, passed on unchanged.
+    unsafe { run_owning_helper(ctx, args, arity, out, taking) }
+}
+
 /// The one body of [`run_helper`] and [`run_owning_helper`]. `OWNS` says that an
 /// `Ok` took the subject's reference.
 ///
@@ -1356,6 +1385,17 @@ pub(crate) fn panic_message(
 /// through `super::`, so a helper declared inside a function body does not
 /// compile.
 ///
+/// # A helper that releases an argument
+///
+/// `unsafe fn` in place of `fn` says that the body releases a reference its
+/// caller gave it. Such a helper has no `HELPER`, because a second safe
+/// [`call`](crate::call) with the same value would free it twice.
+///
+/// `unsafe fn name(ctx, args: [n]), takes on OK { … }` says more: the reference is
+/// the helper's on `OK` alone, and the caller releases it on every other
+/// status. [`run_consuming_helper`](crate::run_consuming_helper) then returns
+/// `OK` for every finished body, also in a cancelled request.
+///
 /// # The owning form
 ///
 /// A member that owns its subject (`crate::owned`'s module doc states the
@@ -1528,40 +1568,18 @@ macro_rules! nvs_helper {
         $(#[$meta:meta])*
         fn $name:ident($ctx:ident, $args:ident: [$arity:expr]) $body:block
     ) => {
-        $(#[$meta])*
-        ///
-        /// # Safety
-        ///
-        /// `ctx`, `args` and `out` must each be non-null, aligned and valid for
-        /// the duration of the call; `args` must point at as many values as
-        /// this helper's arity; and `out` must be writable. Compiled Novis code
-        /// satisfies this by construction. A hand caller passes the module's
-        /// `HELPER` to [`call`](crate::call), which checks the count.
-        #[allow(
-            unsafe_code,
-            reason = "a runtime helper's signature is fixed by `rule:errors/propagation`; the \
-                      pointer contract cannot be expressed in the type, so the \
-                      function is honestly marked unsafe"
-        )]
-        #[unsafe(no_mangle)]
-        pub unsafe extern "C" fn $name(
-            ctx: *mut $crate::Ctx,
-            args: *const $crate::Value,
-            out: *mut $crate::Value,
-        ) -> i32 {
-            // The arity and the body are bound outside the `unsafe` block, so
-            // nothing a caller of this macro wrote is ever *inside* one — the
-            // block covers exactly `run_helper`'s pointer contract and nothing
-            // else.
-            let arity: usize = $name::ARITY;
-            let body = |$ctx: &mut $crate::Ctx, $args: &[$crate::Value]| $body;
-            #[allow(
-                unsafe_code,
-                reason = "the caller's contract is exactly `run_helper`'s"
-            )]
-            unsafe {
-                $crate::run_helper(ctx, args, arity, out, body)
-            }
+        $crate::nvs_helper! {
+            @entry run_helper
+            $(#[$meta])*
+            ///
+            /// # Safety
+            ///
+            /// `ctx`, `args` and `out` must each be non-null, aligned and valid for
+            /// the duration of the call; `args` must point at as many values as
+            /// this helper's arity; and `out` must be writable. Compiled Novis code
+            /// satisfies this by construction. A hand caller passes the module's
+            /// `HELPER` to [`call`](crate::call), which checks the count.
+            fn $name($ctx, $args) $body
         }
 
         #[doc = concat!("The arity of [`", stringify!($name), "`](fn@", stringify!($name), "), paired with it for [`call`](crate::call).")]
@@ -1578,6 +1596,82 @@ macro_rules! nvs_helper {
                 reason = "the helper reads exactly `ARITY` slots, the count it is paired with"
             )]
             pub const HELPER: $crate::Helper = unsafe { $crate::Helper::new(super::$name, ARITY) };
+        }
+    };
+    (
+        $(#[$meta:meta])*
+        unsafe fn $name:ident($ctx:ident, $args:ident: [$arity:expr]) $body:block
+    ) => {
+        $crate::nvs_helper! { @consuming run_helper $(#[$meta])* fn $name($ctx, $args: [$arity]) $body }
+    };
+    (
+        $(#[$meta:meta])*
+        unsafe fn $name:ident($ctx:ident, $args:ident: [$arity:expr]), takes on OK $body:block
+    ) => {
+        $crate::nvs_helper! {
+            @consuming run_consuming_helper $(#[$meta])* fn $name($ctx, $args: [$arity]) $body
+        }
+    };
+    (
+        @consuming $runner:ident
+        $(#[$meta:meta])*
+        fn $name:ident($ctx:ident, $args:ident: [$arity:expr]) $body:block
+    ) => {
+        $crate::nvs_helper! {
+            @entry $runner
+            $(#[$meta])*
+            ///
+            /// # Safety
+            ///
+            /// `ctx`, `args` and `out` must each be non-null, aligned and valid for
+            /// the duration of the call; `args` must point at as many values as
+            /// this helper's arity; and `out` must be writable. The caller must have
+            /// transferred each reference this helper says it consumes. Compiled
+            /// Novis code satisfies this by construction. A hand caller uses
+            /// [`call_unchecked`](crate::call_unchecked).
+            fn $name($ctx, $args) $body
+        }
+
+        #[doc = concat!("The arity of [`", stringify!($name), "`](fn@", stringify!($name), "). It has no `HELPER`, because the helper releases a reference its caller gives it.")]
+        pub mod $name {
+            #[allow(unused_imports, reason = "the arity may name a constant of the parent's scope")]
+            use super::*;
+
+            /// The number of argument slots the helper reads.
+            pub const ARITY: usize = $arity;
+        }
+    };
+    (
+        @entry $runner:ident
+        $(#[$meta:meta])*
+        fn $name:ident($ctx:ident, $args:ident) $body:block
+    ) => {
+        $(#[$meta])*
+        #[allow(
+            unsafe_code,
+            reason = "a runtime helper's signature is fixed by `rule:errors/propagation`; the \
+                      pointer contract cannot be expressed in the type, so the \
+                      function is honestly marked unsafe"
+        )]
+        #[unsafe(no_mangle)]
+        pub unsafe extern "C" fn $name(
+            ctx: *mut $crate::Ctx,
+            args: *const $crate::Value,
+            out: *mut $crate::Value,
+        ) -> i32 {
+            // The arity and the body are bound outside the `unsafe` block, so
+            // nothing a caller of this macro wrote is ever *inside* one — the
+            // block covers exactly the runner's pointer contract and nothing
+            // else.
+            let arity: usize = $name::ARITY;
+            let body = |$ctx: &mut $crate::Ctx, $args: &[$crate::Value]| $body;
+            #[allow(
+                unsafe_code,
+                reason = "the caller's contract is exactly the runner's"
+            )]
+            unsafe {
+                $crate::$runner(ctx, args, arity, out, body)
+            }
         }
     };
 }

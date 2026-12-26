@@ -453,7 +453,7 @@ crate::nvs_helper! {
     /// (`rule:errors/propagation`). A failure also ends the hold compiled code
     /// put before the call (`nvs_ir::ir::InstKind::ReleaseHold`), so no
     /// landing has to: the slot still has the root, and every table is whole.
-    fn nvs_array_write_through(ctx, args: [4]) {
+    unsafe fn nvs_array_write_through(ctx, args: [4]), takes on OK {
         let root = args[0]
             .array_ptr()
             .ok_or_else(|| wrong_tag("nvs_array_write_through", Tag::Array, args[0]))?;
@@ -511,7 +511,7 @@ crate::nvs_helper! {
     /// On a failure the root is exactly as it arrived and still owned by the
     /// caller. A key that names no entry throws what a read of it throws
     /// (`rule:types/absent-storage-is-never-a-zero-value`).
-    fn nvs_array_str_append_through(_ctx, args: [4]) {
+    unsafe fn nvs_array_str_append_through(_ctx, args: [4]), takes on OK {
         let root = args[0]
             .array_ptr()
             .ok_or_else(|| wrong_tag("nvs_array_str_append_through", Tag::Array, args[0]))?;
@@ -589,7 +589,7 @@ crate::nvs_helper! {
     /// caller. An inner key that names no entry throws what a read of it
     /// throws (`rule:types/absent-storage-is-never-a-zero-value`), and the hold
     /// before the call ends, as in [`nvs_array_write_through()`].
-    fn nvs_array_unset_through(ctx, args: [3]) {
+    unsafe fn nvs_array_unset_through(ctx, args: [3]), takes on OK {
         let root = args[0]
             .array_ptr()
             .ok_or_else(|| wrong_tag("nvs_array_unset_through", Tag::Array, args[0]))?;

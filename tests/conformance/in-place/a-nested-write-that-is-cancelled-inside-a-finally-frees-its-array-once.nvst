@@ -1,0 +1,72 @@
+--TEST--
+a nested element write, a nested `unset` and a write to an `inout` loop variable free their array once when the task is cancelled inside the `finally` of the generator they replace — `rule:errors/helper-abi`
+--FILE--
+<?nvs
+final class Steps {
+    public static function slow(string $name): Iterator<int> {
+        try {
+            yield 1;
+        } finally {
+            echo $name, " waits\n";
+            Core\Time::sleep(30s);
+        }
+    }
+
+    public static function started(string $name): Iterator<int> {
+        Iterator<int> $steps = Steps::slow($name);
+        $steps->advance();
+        return $steps;
+    }
+}
+
+final class Writes {
+    public static function set(): uint {
+        array<array<mixed>> $map = ["k" => ["x" => Steps::started("set"), "y" => "kept"]];
+        $map["k"]["x"] = 1;
+        return Core\Arr::count($map);
+    }
+
+    public static function remove(): uint {
+        array<array<mixed>> $map = ["k" => ["x" => Steps::started("unset"), "y" => "kept"]];
+        unset($map["k"]["x"]);
+        return Core\Arr::count($map);
+    }
+
+    public static function loop(): uint {
+        array<mixed> $list = [Steps::started("loop"), "kept"];
+        foreach ($list as inout mixed $entry) {
+            $entry = 1;
+        }
+        return Core\Arr::count($list);
+    }
+}
+
+final class Main {
+    public static function race(callable(): uint $work): void {
+        try {
+            Core\Task::all({
+                work: $work,
+                fail: fn(): int => {
+                    Core\Time::sleep(20ms);
+                    throw new RuntimeError("stop");
+                },
+            });
+        } catch (RuntimeError $e) {
+            echo $e->message, "\n";
+        }
+    }
+}
+
+Main::race(fn(): uint => Writes::set());
+Main::race(fn(): uint => Writes::remove());
+Main::race(fn(): uint => Writes::loop());
+echo "end\n";
+// covers: lang:types/array-t
+--EXPECT--
+set waits
+stop
+unset waits
+stop
+loop waits
+stop
+end

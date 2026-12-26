@@ -32,7 +32,8 @@ have freed it already, so a panic there ends the process. A second free would re
 memory, and request isolation comes before the other requests of one process. Declined: a second
 reference on the subject, because the member could then never change it in place, and a mark every
 release of an array or a string would have to read. A cancelled request is asked for before the take,
-and a finished member returns `OK` after it.
+and a finished member returns `OK` after it. The helpers that take an array and give it back, such as
+`nvs_array_write_through`, are under the same terms for their whole body (`run_consuming_helper`).
 
 The wrapper does not stop at the helper. Code with no request beneath it — the accept loop, the
 HTTP reader, the compiled-unit cache index — runs outside `nvs_helper!`, so a worker task's own
