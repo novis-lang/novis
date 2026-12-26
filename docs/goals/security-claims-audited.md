@@ -142,6 +142,10 @@ member fails closed. `Core\Str::format` does not return a `secret string` instea
 it, and a visitor's key became plain text. It is an error and no run-time check, because a check would make `is array<int>`
 false for a map. It costs a second key type to learn, and nothing at run time. Six published programs needed it.
 
+**A decoded array keeps the plain type `array<T>`.** A decoder takes only a list there, so asking
+`array<tainted string, T>` of a class would refuse correct programs for keys no document can reach.
+`rule:security/taint-propagation` has the reason.
+
 **Lanes.** Stage 1 comes first. Stages 2 to 9 share only the register, and run in order.
 
 **The split in stages 2 to 9.** Two `reader` subagents per part of the surface, as above, on their own model.
@@ -260,54 +264,24 @@ The session keeps the judgment, the tests and the register.
 
 ### State
 
-Stage 1 is done. Stage 2 is open. Every `sink`, `launder` and `reveal` parameter row is `guarded`, and so is every
-`neutral` one but seven. Two readers listed the suspect paths of a lost mark and of a printed secret. Each suspect that
-could be written was run as a small program. These holes were real and are fixed, each with a case:
+Stage 1 is done. Stage 2 is open. Every parameter row of the register is `guarded`. The holes the readers found are fixed,
+each with a case and an entry in `changes.json`. The last one was a key from outside, which read back plain from a shape
+target of `as` and `is`. `outside_keys_in_fields` (`crates/nvs-types/src/expr/quals.rs`) sets the key in each field.
 
-- A `Core` member with a `mixed` parameter took a `secret` value and lost its mark: `Core\Response::sendJson`,
-  `Core\Str::format`, `Core\Uri::buildQuery` and others. `reject_secret_mixed_argument` refuses it at each member that is
-  not in `TAKES_SECRET_MIXED` (`crates/nvs-types/src/expr/quals.rs`).
-- An anonymous object with a `secret` field widened to `object` or to a shape without the field.
-- A dump showed the values of a `Core\ObjectMap` of secrets and the parameters of a generator.
-- The debugger showed three forms of a secret. The result of a method that returns `secret mixed` has no test.
-- Text out of a plain `object` or an `iterable` was not `tainted`.
+The typed decoders have no key hole, so `unqualified_text` and `taint_atom` stay as they are. A decoder fills an array
+only from a list and numbers it from 0. `tests/conformance/core/a-decoder-fills-an-array-only-from-a-list.nvst` holds it.
 
-- A key from outside read back plain out of an array of numbers. An array type can now say it:
-  `array<tainted string, int>`. An `as`, an `is`, a `Core` member that copies keys and a spread keep it.
+Checked: the build, clippy, the three new cases, two Rust tests by name, and the checks of the register, the rules and the
+changelog. `nvs check` over the 29 published programs that name a shape after `as` or `is` refused none for a key from
+outside. The 28 older `.nvst` cases with such a target and the conformance corpus did not run.
 
-One part of that hole is open: the arrays a decoder fills. It is the first item below.
-
-Checked: clippy, the build, four cases, the roster test of `taint_signatures.rs` and the checks of the register, the
-changelog and the rules. `nvs check` over the 3,936 published programs with an array type or a key newly refused six, and
-each now writes the new type. The whole conformance corpus did not run.
+The debugger shows no secret any more, but the result of a method that returns `secret mixed` has no test there.
 
 The three red jobs of the nightly run 51765271013 are the watched edit on Linux and the time limit of a Miri shard, by
 their logs. Their fixes, dc97f8bab8 and db6e557a43, are on `main` and not pushed. The next push shows whether both hold.
 
 ### Next
 
-- [ ] `crates/nvs-types/src/derive.rs:2596` (`unqualified_text`): **the open part of the key hole.** A decoded class with an
-  `array<int>` or `array<Line>` property, a shape with such a field, and `Core\Json::decodeAs` to an array still give a
-  visitor's key as a plain `string`. The first two were tried in this session and taken back, because they did not fit it:
-  - `unqualified_text`'s array arm is also true for an array with no key whose elements do not show outside keys
-    (`shows_outside_keys` in `quals.rs`).
-  - `taint_atom` (`crates/nvs-syntax/src/parser/ty.rs:961`) gives an `array<T>` with no text in `T` the key `tainted
-    string`, so `tainted {ids: array<int>}` spreads to it.
-  - First `shows_outside_keys` must also look into a shape's fields. Without that, `array<{text: tainted string}>` in the
-    `Novis\Spreadsheet` package was refused in about 45 programs. With both edits and no shape step, the only other new
-    refusal was `benches/members/core/Request/jsonAs.nvs`, whose `array<Line>` becomes `array<tainted string, Line>`.
-  - `written_class_of` (`crates/nvs-types/src/expr/args.rs:2866`) knows a list target. The result of the call needs the
-    key there, as `outside_keys_kept` writes it. This part was only read.
-  Then `rule:security/taint-propagation` loses its bound for a nested map, and the rows of `quals.rs` and `json.rs` get
-  their guard, `tests/conformance/reject/a-key-from-outside-stays-tainted-in-an-array-of-numbers.nvst` among them.
-- [ ] `docs/rules/types/arrays.md:1`: the page and examples of `lang:types/qualifiers-tainted-and-secret` do not show
-  `array<tainted string, int>` yet, and this rule still says that the key type of an array is an enum only.
-- [ ] `crates/nvs-stdlib/src/test.rs:1` (`cookies_of`): a `;` in a value of `Core\Test::request`'s `cookies` option adds a second
-  cookie: `{cookies: ["sid" => "a; admin=1"]}` gives `admin` too. It is a test's own request and no server. Refuse the
-  character, and give the row its guard.
-- [ ] `crates/nvs-stdlib/src/cli.rs:1` (`question_of`): a Rust test that ESC, BEL, CR and NUL of a question are shown as
-  pictures, and that all five members use it. It guards the five `Core\Cli` rows. `Core\Imap\Folder::search`'s `from` needs a
-  Rust test in `crates/nvs-stdlib/src/imap/session/tests.rs` that a line break in it is sent as one literal.
 - [ ] `crates/nvs-types/src/expr/calls.rs:1714`: suspects of the readers that were not run, because the snippets did not
   compile. A method reference to an encoder (`Core\Json::encode`) called through a variable or given to `Core\Arr::map`,
   whose result may be plain. The same reference with a `secret` value. A type variable in an `extend` block, read with
@@ -322,8 +296,17 @@ their logs. Their fixes, dc97f8bab8 and db6e557a43, are on `main` and not pushed
   `tests/conformance/core/test-an-assertion-refuses-a-secret-it-would-print.nvst` and
   `crates/nvs-codegen/tests/qualifiers_at_run_time.rs`.
 
+- [ ] `data/security-claims.json:35`: the rows of `json.rs` and `quals.rs`. The key cases above are guards of both. The row of
+  `quals.rs` waits for the suspects of the first item.
+- [ ] `docs/examples/lang/types/qualifiers-tainted-and-secret/about.md:1`: the page now names `array<tainted string, int>`, and
+  no example shows it yet.
+
 These may be red in the full gate:
 
+- A case or a Rust test that converts to a shape with an array field, or tests for one, and then reads its keys as
+  `string` or its array as a plain `array<T>`.
+- A test that reads the reference card of `Core\Test::request`, or `website/src/data/core.json`, because the text of
+  `cookies` changed.
 - A Rust test in `crates/nvs-types/src/core_lib.rs`, `generics.rs`, `tests/enum_tables.rs` or `crates/nvs-lsp` that compares
   the type of a `Core` array parameter with a plain `array<T>`, or the text of E1017 or of E0401 at a tainted key.
 - A conformance case or a Rust test that puts `$mixed as array<int>` into a plain `array<int>`, or reads its keys as `string`.
