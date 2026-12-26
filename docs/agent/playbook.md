@@ -26,6 +26,9 @@ works goes in that crate's own module doc comment. The *shape* of something you 
 session the bullets it ranks highest for the live goal, and names how many more there are.
 
 ## Tooling
+- **`bun nv suite <tree> --case <path>` runs the whole tree and does not narrow it.** It started all 4,619
+  conformance cases for four of them. To run one case, use `target/debug/nvs.exe test <case.nvst>`, which takes under
+  a second. See `tools/nv/cmd/suite.ts`.
 - **A test that fails only on a CI runner is run under load before its cause is guessed.** In
   `outside-bytes-are-fuzzed` stage 5, a reload test passed 120 times on an idle WSL, and a fix made from
   reading the code changed nothing. Six copies at once on four cores (`taskset -c 0-3 xargs -P 6`) failed one run in
