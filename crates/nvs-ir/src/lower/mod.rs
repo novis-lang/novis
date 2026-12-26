@@ -2176,6 +2176,9 @@ fn link(
                         {
                             constant.value = Some(value.clone());
                         }
+                        constant.secret |= constant
+                            .name_span
+                            .is_some_and(|span| exprs.is_secret_constant(span));
                         constant
                     })
                     .collect(),

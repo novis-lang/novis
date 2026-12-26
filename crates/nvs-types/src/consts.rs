@@ -314,6 +314,19 @@ fn fold_class(decl: &ClassDecl, src: &SourceFile) -> FxHashMap<String, ConstEntr
     out
 }
 
+/// Whether the type of `qname::name` contains a `secret`, also through an alias,
+/// an array or a shape. [`ConstTable::is_secret`] reads only the written words,
+/// so a check that has the signatures asks here.
+pub(crate) fn constant_contains_secret(qname: &QName, name: &str, env: &Env<'_>) -> bool {
+    env.consts.is_secret(qname, name, env.signatures, env.graph)
+        || env
+            .consts
+            .declaring(qname, name, env.signatures, env.graph)
+            .and_then(|class| env.signatures.get(class))
+            .and_then(|sig| sig.constants.get(name))
+            .is_some_and(|sig| crate::expr::type_contains_secret(sig.ty, env.interner))
+}
+
 /// Whether a written annotation carries `rule:security/secret-qualifier`'s `secret` anywhere in
 /// it.
 ///
@@ -469,11 +482,14 @@ pub(crate) fn record_reflected_value(c: &ConstMember, ctx: &Ctx<'_>, env: &mut E
         return;
     };
     let name = span_text(env.src, c.name);
-    let declared = env
+    let sig = env
         .signatures
         .get(class)
-        .and_then(|sig| sig.constants.get(name))
-        .and_then(|sig| sig.value.clone());
+        .and_then(|sig| sig.constants.get(name));
+    if sig.is_some_and(|sig| crate::expr::type_contains_secret(sig.ty, env.interner)) {
+        env.exprs.record_secret_constant(c.name);
+    }
+    let declared = sig.and_then(|sig| sig.value.clone());
     let value = declared.or_else(|| {
         let before = env.diags.len();
         let folded = crate::defaults::fold_constant_value(&c.value, Some(ctx), env);

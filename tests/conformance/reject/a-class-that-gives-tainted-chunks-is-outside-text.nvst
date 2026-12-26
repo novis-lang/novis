@@ -1,0 +1,28 @@
+--TEST--
+a class of the program that implements `Iterator<tainted bytes>` is outside text for `Core\Json::decodeEach` and `Core\Csv::rows`, and one that gives plain `bytes` is not — `rule:security/taint-propagation`
+--FILE--
+<?nvs
+class Feed implements Iterator<tainted bytes> {
+    public function advance(): bool { return false; }
+    public function current(): tainted bytes { return "" as bytes; }
+}
+class Own implements Iterator<bytes> {
+    public function advance(): bool { return false; }
+    public function current(): bytes { return "" as bytes; }
+}
+
+foreach (Core\Json::decodeEach<{name: string}>(new Own()) as var $a) { string $b = $a->name; }
+foreach (Core\Json::decodeEach<{name: string}>(new Feed()) as var $c) { string $d = $c->name; }
+foreach (Core\Csv::rows(new Own()) as var $e) { string $f = $e[0] ?? ""; }
+foreach (Core\Csv::rows(new Feed()) as var $g) { string $h = $g[0] ?? ""; }
+--EXPECT--
+
+--EXPECTF-ERROR--
+error[E0810]: `name` is declared `string` in `{ name: string }`, and `Core\Json::decodeEach` fills it with text from outside the program
+   --> case.nvs:12:32
+%A
+error[E0401]: expected `string`, found `string|tainted string`
+   --> case.nvs:14:%d
+%A
+error: aborting due to 2 errors
+%A

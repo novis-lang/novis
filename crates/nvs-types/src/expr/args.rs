@@ -396,6 +396,7 @@ fn check_key_marks(
     env: &mut Env<'_>,
 ) {
     let contagious = carries_contagion(sig, slots, types, env.interner)
+        || walk_carries_contagion(sig, slots, types, env)
         || bag_carries_contagion(sig, slots, list, env);
     let answer = match contagious {
         true => super::quals::contagious_result(Some(sig), sig.return_ty, env.interner),
@@ -1231,6 +1232,23 @@ pub(crate) fn carries_contagion(
             ArgSlot::Param(index)
                 if matches!(sig.qual_at(*index), Some(Qual::Contagious | Qual::Reveal))
         ) && carries(ty, interner)
+    })
+}
+
+/// [`carries_contagion`] for an argument whose walk gives `tainted` values, such
+/// as a class of the program that implements `Iterator<tainted bytes>`.
+pub(crate) fn walk_carries_contagion(
+    sig: &MethodSig,
+    slots: &[ArgSlot],
+    arg_types: &[TypeId],
+    env: &mut Env<'_>,
+) -> bool {
+    slots.iter().zip(arg_types).any(|(slot, &ty)| {
+        matches!(
+            slot,
+            ArgSlot::Param(index)
+                if matches!(sig.qual_at(*index), Some(Qual::Contagious | Qual::Reveal))
+        ) && super::quals::walks_tainted(ty, env)
     })
 }
 

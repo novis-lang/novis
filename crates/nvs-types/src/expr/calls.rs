@@ -224,6 +224,7 @@ pub(crate) fn infer_method_call(
     // tainted argument filled. See [`carries_contagion`].
     let contagious = sig.as_ref().is_some_and(|s| {
         carries_contagion(s, &slots, &arg_types, env.interner)
+            || super::args::walk_carries_contagion(s, &slots, &arg_types, env)
             || super::args::bag_carries_contagion(s, &slots, super::args::call_list(args), env)
     });
     // `rule:expressions/intrinsic-list-is-closed`'s closed list, at the one point in an instance call where
@@ -598,6 +599,7 @@ fn infer_union_method_call(
         return held;
     }
     match carries_contagion(&sig, &slots, &arg_types, env.interner)
+        || super::args::walk_carries_contagion(&sig, &slots, &arg_types, env)
         || super::args::bag_carries_contagion(&sig, &slots, super::args::call_list(args), env)
     {
         true => contagious_result(Some(&sig), sig.return_ty, env.interner),
@@ -931,6 +933,7 @@ pub(crate) fn infer_static_call(
     }
     let contagious = sig.as_ref().is_some_and(|s| {
         carries_contagion(s, &slots, &arg_types, env.interner)
+            || super::args::walk_carries_contagion(s, &slots, &arg_types, env)
             || super::args::bag_carries_contagion(s, &slots, super::args::call_list(args), env)
     }) || resolved.as_ref().is_some_and(|(owner, name, _)| {
         encodes_outside_text(owner, name, args, &slots, &arg_types, scope, env)

@@ -2538,6 +2538,9 @@ struct RareFacts {
     attribute_names: Vec<(Span, QName)>,
     attribute_shapes: FxHashMap<Span, TypeId>,
     reflected_values: FxHashMap<Span, ConstArg>,
+    /// The name's span of each class constant whose resolved type contains a
+    /// `secret` ([`ExprTypeTable::is_secret_constant`]).
+    secret_constants: FxHashSet<Span>,
     object_shapes: FxHashMap<Span, TypeId>,
     keyed_literals: FxHashMap<Span, TypeId>,
     deprecation_checks: FxHashMap<Span, Vec<DeprecationCheck>>,
@@ -2751,6 +2754,7 @@ impl crate::record::Codec for RareFacts {
             attribute_names,
             attribute_shapes,
             reflected_values,
+            secret_constants,
             object_shapes,
             keyed_literals,
             deprecation_checks,
@@ -2784,6 +2788,7 @@ impl crate::record::Codec for RareFacts {
         crate::record::Codec::put(attribute_names, w);
         crate::record::Codec::put(attribute_shapes, w);
         crate::record::Codec::put(reflected_values, w);
+        crate::record::Codec::put(secret_constants, w);
         crate::record::Codec::put(object_shapes, w);
         crate::record::Codec::put(keyed_literals, w);
         crate::record::Codec::put(deprecation_checks, w);
@@ -2820,6 +2825,7 @@ impl crate::record::Codec for RareFacts {
             attribute_names: crate::record::Codec::take(r)?,
             attribute_shapes: crate::record::Codec::take(r)?,
             reflected_values: crate::record::Codec::take(r)?,
+            secret_constants: crate::record::Codec::take(r)?,
             object_shapes: crate::record::Codec::take(r)?,
             keyed_literals: crate::record::Codec::take(r)?,
             deprecation_checks: crate::record::Codec::take(r)?,
@@ -3181,6 +3187,7 @@ impl ExprTypeTable {
             attribute_names,
             attribute_shapes,
             reflected_values,
+            secret_constants,
             object_shapes,
             keyed_literals,
             deprecation_checks,
@@ -3214,6 +3221,7 @@ impl ExprTypeTable {
         own.attribute_names.extend(attribute_names);
         own.attribute_shapes.extend(attribute_shapes);
         own.reflected_values.extend(reflected_values);
+        own.secret_constants.extend(secret_constants);
         own.object_shapes.extend(object_shapes);
         own.keyed_literals.extend(keyed_literals);
         own.deprecation_checks.extend(deprecation_checks);
@@ -3502,6 +3510,10 @@ impl ExprTypeTable {
             "reflected_values",
             sorted(&self.rare_facts.reflected_values),
         );
+        section(
+            "secret_constants",
+            sorted(&self.rare_facts.secret_constants),
+        );
         section("object_shapes", sorted(&self.rare_facts.object_shapes));
         section("keyed_literals", sorted(&self.rare_facts.keyed_literals));
         section("shape_field_docs", sorted(&self.rare_rows.shape_field_docs));
@@ -3723,6 +3735,21 @@ impl ExprTypeTable {
     /// compiled unit, never per request.
     pub(crate) fn record_reflected_value(&mut self, span: Span, value: ConstArg) {
         self.rare_facts.reflected_values.insert(span, value);
+    }
+
+    /// Records that the class constant whose name is at `span` has a type that
+    /// contains a `secret`, also through an alias, an array or a shape.
+    ///
+    /// **Cost:** one [`Span`] per such constant per compiled unit, never per
+    /// request.
+    pub(crate) fn record_secret_constant(&mut self, span: Span) {
+        self.rare_facts.secret_constants.insert(span);
+    }
+
+    /// Whether [`Self::record_secret_constant`] recorded the constant at `span`.
+    #[must_use]
+    pub fn is_secret_constant(&self, span: Span) -> bool {
+        self.holds(span, |t| t.rare_facts.secret_constants.contains(&span))
     }
 
     /// The value [`Self::record_reflected_value`] recorded at `span`, or `None`

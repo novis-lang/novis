@@ -2332,11 +2332,21 @@ pub(crate) fn reject_secret_mixed_argument(
     let CallArgs::List(list) = args else {
         return;
     };
+    let prints_choices = qname.as_str() == r"Core\Cli"
+        && matches!(member, "select" | "selectMany")
+        && !list.iter().any(|arg| {
+            matches!(&arg.value.kind, ExprKind::AnonObject(fields) if fields.iter().any(|field| {
+                span_text(env.src, field.name).trim().trim_end_matches(':').trim() == "labels"
+            }))
+        });
     for ((arg, &ty), &slot) in list.iter().zip(arg_types).zip(slots) {
         if !contains_secret(ty, env.interner) {
             continue;
         }
         let loses_the_mark = match slot {
+            // `choices` is `array<T>`, which keeps the mark, and the menu
+            // prints each choice where no `labels` gives another text.
+            ArgSlot::Param(1) if prints_choices => true,
             ArgSlot::Param(index) => sig
                 .params
                 .get(index)
@@ -2579,10 +2589,10 @@ pub(crate) fn converts_outside_text(
     scope: &LocalScope,
     env: &mut Env<'_>,
 ) -> bool {
-    let tainted_argument = slots
-        .iter()
-        .zip(arg_types)
-        .any(|(slot, &ty)| matches!(slot, ArgSlot::Param(_)) && carries_tainted(ty, env.interner));
+    let tainted_argument = slots.iter().zip(arg_types).any(|(slot, &ty)| {
+        matches!(slot, ArgSlot::Param(_))
+            && (carries_tainted(ty, env.interner) || walks_tainted(ty, env))
+    });
     if tainted_argument {
         return true;
     }
@@ -2602,6 +2612,13 @@ pub(crate) fn converts_outside_text(
             matches!(slot, ArgSlot::Param(0) | ArgSlot::Spread(0))
                 && written_outside_text(&arg.value, ty, scope, &mut seen, env)
         })
+}
+
+/// Whether a walk over `ty` gives `tainted` values. A class of the program that
+/// implements `Iterator<tainted bytes>` has the mark in its `implements` clause
+/// and in no type argument, so [`carries_tainted`] does not see it.
+pub(crate) fn walks_tainted(ty: TypeId, env: &mut Env<'_>) -> bool {
+    super::args::walk_element(ty, env).is_some_and(|element| carries_tainted(element, env.interner))
 }
 
 /// [`walks_outside_text`] for an argument as it is written: an array literal
@@ -3416,10 +3433,7 @@ pub(crate) fn reject_secret_attribute_constant(
         return false;
     };
     let constant = span_text(env.src, *name).to_owned();
-    if !env
-        .consts
-        .is_secret(&qname, &constant, env.signatures, env.graph)
-    {
+    if !crate::consts::constant_contains_secret(&qname, &constant, env) {
         return false;
     }
     env.diags.report(

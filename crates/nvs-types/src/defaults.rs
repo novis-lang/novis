@@ -605,10 +605,8 @@ fn const_reference_default(
     let folded = if qname.is_core() {
         crate::core_lib::constant(&qname, &member, env.interner).map(|(_, value)| value)
     } else {
-        if env
-            .consts
-            .is_secret(&qname, &member, env.signatures, env.graph)
-            && !crate::expr::type_is_secret(declared, env.interner)
+        if crate::consts::constant_contains_secret(&qname, &member, env)
+            && !crate::expr::type_contains_secret(declared, env.interner)
         {
             let reported = reported?;
             let want = env.interner.describe(declared);

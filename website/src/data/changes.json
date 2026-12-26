@@ -3,6 +3,35 @@
     {
       "kind": "fixed",
       "security": true,
+      "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:H/VI:H/VA:N/SC:N/SI:N/SA:N",
+      "features": [
+        "Core\\Json::decodeEach",
+        "Core\\Csv::rows"
+      ],
+      "text": "Text that `Core\\Json::decodeEach` and `Core\\Csv::rows` read from your own class is now `tainted` when the class implements `Iterator<tainted bytes>`. Before, it was a plain `string`, so it could go into a query."
+    },
+    {
+      "kind": "fixed",
+      "security": true,
+      "cvss": "CVSS:4.0/AV:L/AC:L/AT:P/PR:H/UI:N/VC:H/VI:N/VA:N/SC:N/SI:N/SA:N",
+      "features": [
+        "Core\\Reflect\\ClassInfo::constant"
+      ],
+      "text": "`Core\\Reflect\\ClassInfo::constant` now throws an error for each constant whose type contains a `secret`. Before, it returned the value as plain text. An attribute cannot contain such a constant either."
+    },
+    {
+      "kind": "fixed",
+      "security": true,
+      "cvss": "CVSS:4.0/AV:L/AC:L/AT:P/PR:H/UI:N/VC:H/VI:N/VA:N/SC:N/SI:N/SA:N",
+      "features": [
+        "Core\\Cli::select",
+        "Core\\Cli::selectMany"
+      ],
+      "text": "`Core\\Cli::select` and `Core\\Cli::selectMany` no longer accept `secret` choices without the `labels` option. Before, the menu printed the secret values."
+    },
+    {
+      "kind": "fixed",
+      "security": true,
       "cvss": "CVSS:4.0/AV:L/AC:L/AT:P/PR:H/UI:N/VC:H/VI:N/VA:N/SC:N/SI:N/SA:N",
       "features": [
         "directive:debug.store"
