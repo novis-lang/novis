@@ -545,7 +545,7 @@ mod tests {
     /// with no call site — what a test driving the helper by hand holds, there
     /// being no compiled unit under it to have baked a carrier.
     fn no_source() -> Value {
-        Value::source_const(std::ptr::null())
+        Value::null()
     }
 
     /// One `Core\Log::write` of `"a message"` from `source`, as the line it
@@ -604,8 +604,18 @@ mod tests {
             line: 3,
             member: None,
         });
-        let member = from_source(Value::source_const(inside.as_ptr()));
-        let scope = from_source(Value::source_const(at_scope.as_ptr()));
+        #[expect(
+            unsafe_code,
+            reason = "both blobs are this frame's own and outlive the calls"
+        )]
+        let (inside, at_scope) = unsafe {
+            (
+                Value::source_const(inside.as_ptr()),
+                Value::source_const(at_scope.as_ptr()),
+            )
+        };
+        let member = from_source(inside);
+        let scope = from_source(at_scope);
         assert!(
             member.contains(
                 "\"source\":{\"file\":\"app/Handler.nvs\",\"line\":118,\

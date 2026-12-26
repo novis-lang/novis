@@ -35,6 +35,10 @@ use crate::value::Value;
 /// `what` names the caller and `looked_for` what it wanted, both for a fault
 /// message no caller can reach from behaving code.
 ///
+/// The descriptor is live as long as `receiver` is: [`NvsObj::new`] requires
+/// one that outlives every instance made from it. A caller may read it while
+/// it holds its reference to `receiver`.
+///
 /// # Errors
 ///
 /// [`Fault::Fatal`] when `receiver` is not an object, or is one with no class
@@ -52,8 +56,8 @@ pub(crate) fn descriptor_of(
     })?;
     #[expect(
         unsafe_code,
-        reason = "the caller owns a reference to this object, so the \
-                  allocation and its descriptor are both live for this read"
+        reason = "an object `Value` refers to an allocation its holder keeps a \
+                  reference to for this call, so its header is readable"
     )]
     let desc: *const ClassDesc = unsafe { NvsObj::class_of(ptr) };
     if desc.is_null() {
@@ -164,8 +168,8 @@ fn live_descriptor_of<'v>(
     let desc = descriptor_of(*receiver, what, name)?;
     #[expect(
         unsafe_code,
-        reason = "`descriptor_of` answers only a non-null descriptor, and one \
-                  is owned by its class table for that table's whole life"
+        reason = "`descriptor_of` answers only a non-null descriptor, which \
+                  outlives every instance, so it is live for the borrow of `receiver`"
     )]
     let desc = unsafe { &*desc };
     if desc.is_revocable() {
@@ -362,7 +366,13 @@ pub unsafe fn call_static_on(
     let Some(row) = class.method_row(name) else {
         return Ok(None);
     };
-    call_row(ctx, Value::class_desc(desc), class, row, args, true).map(Some)
+    #[expect(
+        unsafe_code,
+        reason = "the caller guarantees the descriptor is live for the call, which is as \
+                  long as the callee keeps its called class"
+    )]
+    let called = unsafe { Value::class_desc(desc) };
+    call_row(ctx, called, class, row, args, true).map(Some)
 }
 
 /// [`call_static`], for arguments that came out of a **program's own map** —
@@ -640,8 +650,8 @@ fn call_erased_unchecked(
     };
     #[expect(
         unsafe_code,
-        reason = "the caller owns a reference to this object, so the \
-                  allocation and its descriptor are both live for this read"
+        reason = "an object `Value` refers to an allocation its holder keeps a \
+                  reference to for this call, so its header is readable"
     )]
     let desc: *const ClassDesc = unsafe { NvsObj::class_of(ptr) };
     if desc.is_null() {
@@ -653,8 +663,8 @@ fn call_erased_unchecked(
     }
     #[expect(
         unsafe_code,
-        reason = "just checked the descriptor is non-null, and it is owned by \
-                  the compiled unit's class table for that unit's whole life"
+        reason = "just checked the descriptor is non-null, and it outlives every \
+                  instance. The caller keeps `receiver` until this returns"
     )]
     let desc = unsafe { &*desc };
     let class = desc.name();
@@ -969,8 +979,8 @@ pub fn call_render(ctx: &mut Ctx, receiver: Value, what: &str) -> Result<Option<
     let desc = descriptor_of(receiver, what, "a renderer")?;
     #[expect(
         unsafe_code,
-        reason = "`descriptor_of` answers only a non-null descriptor, and one \
-                  is owned by its class table for that table's whole life"
+        reason = "`descriptor_of` answers only a non-null descriptor, which \
+                  outlives every instance, and the caller holds `receiver`"
     )]
     let Some(target) = (unsafe { &*desc }).renderer() else {
         return Ok(None);
@@ -1025,8 +1035,8 @@ pub fn call_compare_to(
     let desc = descriptor_of(left, what, crate::object::COMPARE_TO)?;
     #[expect(
         unsafe_code,
-        reason = "`descriptor_of` answers only a non-null descriptor, and one \
-                  is owned by its class table for that table's whole life"
+        reason = "`descriptor_of` answers only a non-null descriptor, which \
+                  outlives every instance, and the caller holds `left`"
     )]
     let Some(target) = (unsafe { &*desc }).comparer() else {
         return call_method(ctx, left, crate::object::COMPARE_TO, &[right], what);
@@ -1095,8 +1105,9 @@ fn interface_floor(
         .and_then(|desc| {
             #[expect(
                 unsafe_code,
-                reason = "`descriptor_of` answers only a non-null descriptor, and one \
-                          is owned by its class table for that table's whole life"
+                reason = "`descriptor_of` answers only a non-null descriptor, which \
+                          outlives every instance, and the receiver is released \
+                          only below"
             )]
             native(unsafe { &*desc })
         });
@@ -1739,8 +1750,9 @@ impl Drop for CrossedFixtures {
     fn drop(&mut self) {
         #[expect(
             unsafe_code,
-            reason = "this set holds exactly one reference per copy, made by the \
-                      walk in `copy`, and the call that borrowed them has returned"
+            reason = "this set holds exactly one reference per copy, made by \
+                      `copy` or by `decode`, and the call that borrowed them has \
+                      returned"
         )]
         unsafe {
             for value in self.built.drain(..) {

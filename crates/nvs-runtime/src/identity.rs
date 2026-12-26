@@ -1360,7 +1360,10 @@ mod tests {
         use crate::ClassDesc;
 
         fn class_at(address: usize) -> Value {
-            Value::class_desc(std::ptr::without_provenance::<ClassDesc>(address))
+            #[expect(unsafe_code, reason = "no test below reads the descriptor")]
+            unsafe {
+                Value::class_desc(std::ptr::without_provenance::<ClassDesc>(address))
+            }
         }
 
         #[test]

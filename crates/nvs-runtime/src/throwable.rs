@@ -740,7 +740,10 @@ impl Thrown {
     /// # Safety
     ///
     /// `ptr` must be null or refer to a live object allocation whose
-    /// reference is being transferred here.
+    /// reference is being transferred here. The object's class table must live
+    /// as long as this value, because its safe methods and its drop read the
+    /// class. A [`Ctx`] holds the table of its unit and drops it after its own
+    /// pending exception.
     #[must_use]
     #[expect(
         unsafe_code,
@@ -817,11 +820,9 @@ impl Thrown {
         }
         #[expect(
             unsafe_code,
-            reason = "a `Thrown`'s descriptor is published by a class table that \
-                      outlives every value built from it; see `crate::object`"
+            reason = "the descriptor is not null, and it is live as long as this value: \
+                      `Self::from_raw` and `NvsObj::new` both require it"
         )]
-        // SAFETY: non-null here means the class table handed it out, and a
-        // descriptor's address is its identity for the life of that table.
         unsafe {
             (*desc).name().to_owned()
         }
@@ -1289,7 +1290,9 @@ impl Drop for Thrown {
         #[expect(
             unsafe_code,
             reason = "this value owned exactly one reference to a live \
-                      allocation, and this is the one place it is given up"
+                      allocation, and this is the one place it is given up. The \
+                      release reads the class, which `Self::from_raw` requires to \
+                      be live until here"
         )]
         unsafe {
             drop(NvsObj::from_raw(self.ptr));

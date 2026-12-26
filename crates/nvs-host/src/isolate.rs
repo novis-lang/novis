@@ -3617,10 +3617,14 @@ mod tests {
     fn a_cycle_building_request(ctx: &mut Ctx, class: *const ClassDesc, pairs: usize) -> isize {
         let peak: Rc<Cell<isize>> = Rc::new(Cell::new(0));
         let inside = Rc::clone(&peak);
+        #[expect(
+            unsafe_code,
+            reason = "each caller keeps the table of `class` until this returns"
+        )]
+        let class = unsafe { Value::class_desc(class) };
         let program: Program = Box::new(move |child: &mut Ctx, _args| {
             for _ in 0..pairs {
-                nvs_runtime::call(BUILD_A_CYCLE, child, &[Value::class_desc(class)])
-                    .expect("the builder answers OK");
+                nvs_runtime::call(BUILD_A_CYCLE, child, &[class]).expect("the builder answers OK");
             }
             inside.set(nvs_runtime::budget::live_bytes());
             Value::null()

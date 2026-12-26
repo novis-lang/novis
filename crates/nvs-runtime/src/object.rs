@@ -1047,15 +1047,13 @@ pub struct MethodRow {
     /// compiled Novis function — true for exactly the `Core`-owned members
     /// `nvs_stdlib::instance` puts in this table.
     ///
-    /// The two differ in ownership, which is the same difference that made
-    /// [`ClassDesc::render`] its own field rather than a row here: a native
-    /// member *borrows* argument 0 where a compiled method owns its
-    /// parameters, so a caller that transferred a reference would leave the
-    /// receiver leaked and one that did not would free it twice. Neither
-    /// [`Self::arity`] nor [`Self::param_tags`] describes such a row at all —
-    /// this crate is handed an address and no signature — so the bit is what a
-    /// caller reaching this table without a class in hand refuses on, rather
-    /// than a shape it could believe.
+    /// Such a member keeps the convention of a compiled method: the call
+    /// transfers the receiver's reference, and the member releases it on every
+    /// exit. It takes no argument past the receiver, so [`Self::arity`] is 0
+    /// and the parameter lists are empty. A call through `mixed` and an
+    /// isolate's entry both refuse such a row. A `Core` member that borrows its
+    /// receiver is never a row here. It has a field of its own, such as
+    /// [`ClassDesc::renderer`].
     pub native: bool,
     /// The labels of the classes an object argument must conform to, per
     /// declared parameter, or `None` where the type is not only classes and
@@ -1256,8 +1254,17 @@ pub struct ClassAddr(usize);
 
 impl ClassAddr {
     /// The address of `desc`, a descriptor of the unit whose default this is.
+    ///
+    /// # Safety
+    ///
+    /// `desc` is a class descriptor that outlives every value made from this
+    /// address, as [`Value::class_desc`] requires.
     #[must_use]
-    pub fn of(desc: *const ClassDesc) -> Self {
+    #[expect(
+        unsafe_code,
+        reason = "a signature cannot say that a descriptor outlives the values that name it"
+    )]
+    pub unsafe fn of(desc: *const ClassDesc) -> Self {
         Self(desc.expose_provenance())
     }
 }
@@ -1325,9 +1332,14 @@ impl FieldDefault {
             }
             Self::Null => Value::null(),
             Self::Unset => Value::unset(),
-            Self::Class(addr) => {
+            #[expect(
+                unsafe_code,
+                reason = "`ClassAddr::of` requires a descriptor that outlives every value \
+                          made from its address"
+            )]
+            Self::Class(addr) => unsafe {
                 Value::class_desc(std::ptr::with_exposed_provenance::<ClassDesc>(addr.0))
-            }
+            },
             // An immortal row owns no count, so the value is handed out as it
             // is. A row not linked yet is never materialized.
             Self::Found(row) => row
@@ -1771,9 +1783,14 @@ impl ConstantValue {
             Self::Decimal(value) => Value::decimal(*value),
             Self::EnumInt(value) => Value::enum_int(*value),
             Self::EnumUint(value) => Value::enum_uint(*value),
-            Self::Class(addr) => {
+            #[expect(
+                unsafe_code,
+                reason = "`ClassAddr::of` requires a descriptor that outlives every value \
+                          made from its address"
+            )]
+            Self::Class(addr) => unsafe {
                 Value::class_desc(std::ptr::with_exposed_provenance::<ClassDesc>(addr.0))
-            }
+            },
             Self::Array(_) | Self::Object(..) | Self::Opaque => return None,
         })
     }
@@ -9436,7 +9453,11 @@ mod tests {
             vec![std::ptr::null()],
             vec![std::ptr::null()],
         );
-        let slot = Value::shape_codec(codec);
+        #[expect(
+            unsafe_code,
+            reason = "the table that owns the codec outlives the slot"
+        )]
+        let slot = unsafe { Value::shape_codec(codec) };
         assert_eq!(slot.as_shape_codec(), Some(codec));
         // The convention is one `Tag::Null` byte over an address, so nothing
         // sweeping this slot can mistake it for a heap reference.

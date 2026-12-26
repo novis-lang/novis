@@ -3717,10 +3717,15 @@ mod tests {
             Value::text(audience),
         ]
         .map(owned);
+        #[expect(
+            unsafe_code,
+            reason = "`subject_shape`'s table lives as long as the test thread"
+        )]
+        let (class, shape) = unsafe { (Value::class_desc(class), Value::shape_codec(codec)) };
         let args = [
-            Value::class_desc(class),
+            class,
             Value::bool(list),
-            Value::shape_codec(codec),
+            shape,
             built[0].get(),
             keys,
             built[1].get(),

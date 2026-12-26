@@ -8362,16 +8362,21 @@ pub(crate) mod tests {
     /// descriptor and the list flag out of the type argument, and there is no
     /// call site here.
     fn read_json_as(ctx: &mut Ctx, class: *const ClassDesc) -> Result<Value, i32> {
+        #[expect(
+            unsafe_code,
+            reason = "each test keeps its table until the call returns"
+        )]
+        let class = unsafe { Value::class_desc(class) };
         nvs_runtime::call(
             nvs_core_request_json_as::HELPER,
             ctx,
             &[
-                Value::class_desc(class),
+                class,
                 Value::bool(false),
                 // The third of `crate::registry::WRITTEN_CLASS_MEMBERS`'
                 // leading constants: this call site wrote a class, whose
                 // contract is on the descriptor above.
-                Value::shape_codec(std::ptr::null()),
+                Value::null(),
                 Value::uint(crate::json::DEFAULT_MAX_DEPTH),
             ],
         )
@@ -8778,13 +8783,15 @@ pub(crate) mod tests {
             r#"{"n":1} x"#,
         ] {
             let mut ctx = answering(Some(Chunks::of(&[text.as_bytes()])));
+            #[expect(unsafe_code, reason = "this test keeps its table until it returns")]
+            let written = unsafe { Value::class_desc(class) };
             let answer = nvs_runtime::call(
                 nvs_core_request_json_as::HELPER,
                 &mut ctx,
                 &[
-                    Value::class_desc(class),
+                    written,
                     Value::bool(false),
-                    Value::shape_codec(std::ptr::null()),
+                    Value::null(),
                     Value::uint(u64::from(max)),
                 ],
             );
@@ -9026,16 +9033,12 @@ pub(crate) mod tests {
         name: Option<&str>,
     ) -> Result<Value, i32> {
         let named = name.map_or_else(Value::null, Value::text);
-        let answered = nvs_runtime::call(
-            member,
-            ctx,
-            &[
-                Value::class_desc(shape.0),
-                Value::bool(false),
-                Value::shape_codec(shape.1),
-                named,
-            ],
-        );
+        #[expect(
+            unsafe_code,
+            reason = "each test keeps its table until the call returns"
+        )]
+        let (class, codec) = unsafe { (Value::class_desc(shape.0), Value::shape_codec(shape.1)) };
+        let answered = nvs_runtime::call(member, ctx, &[class, Value::bool(false), codec, named]);
         if name.is_some() {
             dropped(named);
         }

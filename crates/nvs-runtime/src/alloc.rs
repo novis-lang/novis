@@ -623,8 +623,10 @@ fn block_layout(class: usize) -> Layout {
         unsafe_code,
         reason = "the size is a non-zero multiple of 16 at most 256 and the \
                   alignment is a power of two, so the checked constructor's \
-                  two failure modes cannot arise -- and a panic raised from \
-                  inside the allocator would have nowhere to unwind to"
+                  two failure modes cannot arise: each caller's `class` is \
+                  an answer of `class_of` or below `CLASS_COUNT`. A panic \
+                  raised from inside the allocator would have nowhere to \
+                  unwind to"
     )]
     unsafe {
         Layout::from_size_align_unchecked(size, MAX_ALIGN)
@@ -647,9 +649,11 @@ impl Cache {
         }
         #[expect(
             unsafe_code,
-            reason = "every block on this list was pushed by `push` below, so \
-                      it is at least 16 bytes and 16-aligned, and its first \
-                      word holds the encoded next pointer written there"
+            reason = "every block on this list was pushed by `push` below, whose \
+                      contract makes it a block of `block_layout(class)` that \
+                      nobody else owns. So it is at least 16 bytes and \
+                      16-aligned, and its first word holds the encoded next \
+                      pointer written there"
         )]
         let stored = unsafe { ptr::read(head.cast::<usize>()) };
         let next = stored ^ self.key.get() ^ head.addr();
@@ -778,6 +782,19 @@ pub(crate) fn release_cache() {
     crate::budget::with_cache(Cache::release);
 }
 
+// What every `unsafe` block of the two impls below rests on, stated once:
+//
+// * `class_of(layout)` depends on the layout alone. The caller passes `dealloc`
+//   and `realloc` the layout the block was allocated with, so both choose the
+//   same way as the allocation did.
+// * A block whose layout has a class was taken from `Backing` with
+//   `block_layout(class)`, by `alloc`, `alloc_zeroed` or the copy in `realloc`,
+//   on this thread or on another one. A cached block keeps that layout. A
+//   resize inside one class returns the same block, and its new layout has the
+//   same class.
+// * A block whose layout has no class was taken from `Backing` with that layout,
+//   or resized by `Backing::realloc` to it.
+
 /// [`Backing`], with the calling thread's size-class cache in front of it.
 ///
 /// Each method looks the thread's [`Cache`] up once and runs the cache's own
@@ -821,8 +838,8 @@ unsafe impl GlobalAlloc for Pooled {
     unsafe_code,
     reason = "a global allocator's contract is inherently unsafe to implement; \
               every method below either forwards to `Backing` unchanged or \
-              serves the request from a block of the same class this cache \
-              itself took from `Backing`"
+              serves the request with a block that was taken from `Backing` \
+              with the layout of the request's own class"
 )]
 unsafe impl GlobalAlloc for Cache {
     #[expect(
@@ -851,8 +868,9 @@ unsafe impl GlobalAlloc for Cache {
 
     #[expect(
         unsafe_code,
-        reason = "`ptr` came from `alloc` above with this same `layout`, so it \
-                  is either a block of `layout`'s class or a `Backing` \
+        reason = "the caller gives up `ptr` and passes the layout it was \
+                  allocated with. So it is a block taken from `Backing` with \
+                  `layout`'s class layout, on any thread, or a `Backing` \
                   allocation of `layout` itself"
     )]
     unsafe fn dealloc(&self, ptr: *mut u8, layout: Layout) {
@@ -865,8 +883,9 @@ unsafe impl GlobalAlloc for Cache {
         };
         #[expect(
             unsafe_code,
-            reason = "the caller has given up `ptr`, and it is a block of this \
-                      class because `alloc` allocated it from `block_layout`"
+            reason = "the caller has given up `ptr`, and a block whose layout \
+                      has this class was taken from `Backing` with \
+                      `block_layout(class)`"
         )]
         let cached = unsafe { self.push(class, ptr) };
         if !cached {
@@ -916,10 +935,11 @@ unsafe impl GlobalAlloc for Cache {
 
     #[expect(
         unsafe_code,
-        reason = "`Backing::realloc` may only be handed a pointer `Backing` \
-                  itself allocated with the layout passed, which is true only \
-                  when neither the old nor the new size is pooled; every other \
-                  case goes through this allocator's own `alloc`/`dealloc`"
+        reason = "`Backing::realloc` may only be handed a pointer that has the \
+                  layout passed, which is true when `layout` has no class. It \
+                  gives a block of the new layout, so that one may have no \
+                  class either. Every other case keeps the block, or goes \
+                  through this allocator's own `alloc` and `dealloc`"
     )]
     unsafe fn realloc(&self, ptr: *mut u8, layout: Layout, new_size: usize) -> *mut u8 {
         let Ok(fresh_layout) = Layout::from_size_align(new_size, layout.align()) else {
@@ -945,8 +965,9 @@ unsafe impl GlobalAlloc for Cache {
         if !fresh.is_null() {
             #[expect(
                 unsafe_code,
-                reason = "both blocks are live, distinct, and at least the \
-                          copied length"
+                reason = "both blocks are live and distinct, and each is at \
+                          least the copied length. The caller gives up `ptr`, \
+                          which has `layout`, once the copy exists"
             )]
             unsafe {
                 ptr::copy_nonoverlapping(ptr, fresh, layout.size().min(new_size));

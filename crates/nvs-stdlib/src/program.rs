@@ -112,11 +112,9 @@ pub unsafe fn found_row(
 ) -> std::sync::Arc<nvs_runtime::descriptions::ImmortalRow> {
     let mut arena = nvs_runtime::descriptions::ImmortalArena::new();
     let name = arena.string(name);
-    let row = crate::instance::immortal(
-        &mut arena,
-        &FOUND_CLASS,
-        [name, Value::null(), Value::class_desc(class)],
-    );
+    // SAFETY: the caller guarantees that `class` outlives the row.
+    let class = unsafe { Value::class_desc(class) };
+    let row = crate::instance::immortal(&mut arena, &FOUND_CLASS, [name, Value::null(), class]);
     // SAFETY: `immortal` wrote the row into `arena`, and its class is a `Core`
     // descriptor, which lives for the process.
     std::sync::Arc::new(unsafe { nvs_runtime::descriptions::ImmortalRow::new(arena, row) })

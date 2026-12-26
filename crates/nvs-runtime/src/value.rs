@@ -883,8 +883,18 @@ impl Value {
     /// static binding, `nvs_ir::lower`'s own docs), so a native caller of one —
     /// `rule:testing/fixtures`'s fixture runner is the only one — has to fill it exactly
     /// as a compiled call site does rather than leave it `null`.
+    ///
+    /// # Safety
+    ///
+    /// `desc` is null, or a class descriptor that is live whenever a copy of
+    /// this value is read as a class. Safe code such as [`Self::named_class`]
+    /// reads the descriptor and cannot check it.
     #[must_use]
-    pub fn class_desc(desc: *const ClassDesc) -> Self {
+    #[expect(
+        unsafe_code,
+        reason = "a signature cannot say that a descriptor outlives the values that name it"
+    )]
+    pub unsafe fn class_desc(desc: *const ClassDesc) -> Self {
         Self::descriptor_word(desc as usize as u64)
     }
 
@@ -953,8 +963,18 @@ impl Value {
     /// A second named pair rather than a generic payload read, for the reason
     /// [`Self::as_class_desc`] gives: two engine-owned addresses share one slot
     /// spelling, and a generic accessor would let either be read as the other.
+    ///
+    /// # Safety
+    ///
+    /// `codec` is null, or a shape codec that is live whenever a copy of this
+    /// value is read as one. The value goes only into an argument slot whose
+    /// helper reads a shape codec there, because its tag is a class value's.
     #[must_use]
-    pub fn shape_codec(codec: *const ShapeCodec) -> Self {
+    #[expect(
+        unsafe_code,
+        reason = "a signature cannot say what the reader of the slot takes the address for"
+    )]
+    pub unsafe fn shape_codec(codec: *const ShapeCodec) -> Self {
         Self::descriptor_word(codec as usize as u64)
     }
 
@@ -975,9 +995,20 @@ impl Value {
     /// A `rule:errors/a-record-names-where-it-was-produced` carrier in a slot,
     /// as [`crate::source`] lays one out — the encoding side of
     /// [`Self::as_source_const`], on [`Self::shape_codec`]'s convention
-    /// exactly.
+    /// exactly. A producer with no call site to name passes [`Self::null`].
+    ///
+    /// # Safety
+    ///
+    /// `blob` is null, or the first byte of what [`crate::source`] encoded, live
+    /// whenever a copy of this value is read as a source. The value goes only
+    /// into a slot whose reader takes a source there, because its tag is a class
+    /// value's.
     #[must_use]
-    pub fn source_const(blob: *const u8) -> Self {
+    #[expect(
+        unsafe_code,
+        reason = "a signature cannot say what the reader of the slot takes the address for"
+    )]
+    pub unsafe fn source_const(blob: *const u8) -> Self {
         Self::descriptor_word(blob as usize as u64)
     }
 

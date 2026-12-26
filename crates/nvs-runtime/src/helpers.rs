@@ -142,15 +142,11 @@ crate::nvs_helper! {
     /// `nvs_ir::Helper::ClassDescName`.
     fn nvs_class_desc_name(_ctx, args: [1]) {
         let desc = expect_tag!("nvs_class_desc_name", args[0], as_class_desc, Tag::Class);
-        // A descriptor is owned by the unit's `ClassTable` and outlives every
-        // frame that can name one, so this read needs no lifetime beyond the
-        // call — the same borrow `nvs_stdlib::reflect` takes of a receiver's
-        // own class. `as_class_desc` has already rejected the null payload.
         #[allow(
             unsafe_code,
-            reason = "a `Ty::ClassDesc` slot carries a descriptor address by \
-                      construction (`nvs_codegen::ty::tag_of`), and the \
-                      `ClassTable` that owns it outlives the unit"
+            reason = "`Value::class_desc` requires a descriptor that is live whenever \
+                      the value is read as a class, compiled code stores a slot of \
+                      this tag the same way, and `as_class_desc` answers no null"
         )]
         let name = unsafe { (*desc).name() };
         Ok(Value::text(name))
@@ -172,13 +168,10 @@ crate::nvs_helper! {
             return Err(wrong_tag("nvs_class_constant", Tag::Str, args[1]));
         };
         let name = String::from_utf8_lossy(name);
-        // The same borrow `nvs_class_desc_name` takes: the descriptor is owned
-        // by the unit's `ClassTable` and outlives every frame that can name it.
         #[allow(
             unsafe_code,
-            reason = "a `Ty::ClassDesc` slot carries a descriptor address by \
-                      construction (`nvs_codegen::ty::tag_of`), and the \
-                      `ClassTable` that owns it outlives the unit"
+            reason = "as in `nvs_class_desc_name`: a class value's descriptor is live \
+                      whenever the value is read, and it is not null"
         )]
         let (class, found) = unsafe { ((*desc).name(), (*desc).constant(&name)) };
         match found.map(|constant| constant.value.materialize()) {
@@ -2308,8 +2301,10 @@ pub fn value_to_string(value: Value) -> Result<Value, Fault> {
             #[expect(
                 unsafe_code,
                 reason = "a Tag::Object value's payload is a live allocation the \
-                          caller owns a reference to, so its class and its first \
-                          slot are readable for the length of this call"
+                          caller owns a reference to, so its class is readable for \
+                          the length of this call. `is_carrier` names two `Core` \
+                          classes, no program declares a class of `Core`, and each \
+                          of the two has its text in `CARRIER_TEXT_SLOT`"
             )]
             let (class, carried) = unsafe {
                 let name = (*crate::object::NvsObj::class_of(ptr)).name();
@@ -2424,8 +2419,8 @@ pub fn stringify(ctx: &mut crate::Ctx, value: Value) -> Result<Value, Fault> {
             let given = text.tag().map_or("value", Tag::describe);
             #[expect(
                 unsafe_code,
-                reason = "the call handed this frame one fresh reference, and nothing \
-                          else has it"
+                reason = "the call handed this frame one reference to its result, and \
+                          this frame does not read the result again"
             )]
             unsafe {
                 text.release();

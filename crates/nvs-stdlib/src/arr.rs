@@ -7181,15 +7181,20 @@ mod tests {
         contract: (*const ClassDesc, *const ShapeCodec),
         subject: Value,
     ) -> Result<Value, i32> {
+        #[expect(
+            unsafe_code,
+            reason = "each test keeps its table until the call returns"
+        )]
+        let (class, shape) = unsafe {
+            (
+                Value::class_desc(contract.0),
+                Value::shape_codec(contract.1),
+            )
+        };
         call(
             super::nvs_core_arr_shape_as::HELPER,
             ctx,
-            &[
-                Value::class_desc(contract.0),
-                Value::bool(false),
-                Value::shape_codec(contract.1),
-                subject,
-            ],
+            &[class, Value::bool(false), shape, subject],
         )
     }
 
@@ -9894,13 +9899,23 @@ mod tests {
         json: &str,
     ) -> Result<Value, i32> {
         let text = Value::text(json);
+        #[expect(
+            unsafe_code,
+            reason = "each test keeps its table until the call returns"
+        )]
+        let (class, shape) = unsafe {
+            (
+                Value::class_desc(contract.0),
+                Value::shape_codec(contract.1),
+            )
+        };
         let answer = call(
             crate::json::nvs_core_json_decode_as::HELPER,
             ctx,
             &[
-                Value::class_desc(contract.0),
+                class,
                 Value::bool(false),
-                Value::shape_codec(contract.1),
+                shape,
                 text,
                 Value::uint(crate::json::DEFAULT_MAX_DEPTH),
             ],

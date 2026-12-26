@@ -502,16 +502,7 @@ mod tests {
         value: Value,
     ) -> Result<Value, i32> {
         let name = Value::text(name);
-        let answer = nvs_runtime::call(
-            member,
-            ctx,
-            &[
-                Value::source_const(std::ptr::null()),
-                name,
-                value,
-                Value::null(),
-            ],
-        );
+        let answer = nvs_runtime::call(member, ctx, &[Value::null(), name, value, Value::null()]);
         #[expect(
             unsafe_code,
             reason = "this frame built the name and still owns the only reference to it; the \

@@ -630,7 +630,13 @@ impl Carrier for Live<'_> {
         let Some(name) = value.named_class() else {
             return Ok(value);
         };
-        Ok(Value::class_desc(declared(receiving, name)?))
+        let class = declared(receiving, name)?;
+        #[expect(
+            unsafe_code,
+            reason = "`declared` answers a descriptor of the receiving side's own table, \
+                      which outlives every value that side holds"
+        )]
+        Ok(unsafe { Value::class_desc(class) })
     }
 
     /// The live carrier's move at refcount 1, and **the one place in the runtime an allocation changes
@@ -1500,13 +1506,15 @@ mod tests {
         let receiver = table();
         let into = Receiving::over(Some(&receiver), None);
         let node_id = sender.id_of("Node").expect("the sender defines `Node`");
-        let mapped = copy_graph_to(Value::class_desc(sender.desc(node_id)), &into)
+        #[expect(unsafe_code, reason = "both tables outlive every value of this test")]
+        let class_value = |desc: *const ClassDesc| unsafe { Value::class_desc(desc) };
+        let mapped = copy_graph_to(class_value(sender.desc(node_id)), &into)
             .expect("a class both units declare crosses");
         let own = receiver.id_of("Node").expect("the receiver defines `Node`");
         assert_eq!(mapped.as_class_desc(), Some(receiver.desc(own)));
 
         let mut array = NvsArray::new();
-        array.append(Value::class_desc(sender.desc(node_id)));
+        array.append(class_value(sender.desc(node_id)));
         let crossed =
             copy_graph_to(Value::array(array), &into).expect("an array of class values crosses");
         let entry = borrow_array(crossed).value_at(0).expect("one entry");
@@ -1514,7 +1522,7 @@ mod tests {
         release(crossed);
 
         let only = sender.id_of("Only").expect("the sender defines `Only`");
-        let refused = copy_graph_to(Value::class_desc(sender.desc(only)), &into)
+        let refused = copy_graph_to(class_value(sender.desc(only)), &into)
             .expect_err("a class the receiver does not declare is refused");
         #[expect(unsafe_code, reason = "the table outlives the object")]
         let object = Value::object(unsafe { NvsObj::new(sender.desc(only)) });

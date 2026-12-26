@@ -1275,14 +1275,14 @@ const DISPATCH_ROSTER: &[(&str, &[(&str, &str)])] = &[
 /// `class`'s method table, as [`ClassTable::set_methods`] takes it — empty for
 /// every class not on [`DISPATCH_ROSTER`], which is most of them.
 ///
-/// Every row here is `native`, which is the whole of what
-/// `nvs_runtime::MethodRow` can say about one: these addresses are `rule:errors/propagation`
-/// helpers that **borrow** argument 0, and this crate holds no signature for
-/// them, so the arity, the parameter tags and the parameter names a compiled
-/// method's row carries are left empty rather than guessed. That field is what a caller with no
-/// class in hand refuses on; the callers that reach these rows today —
-/// `foreach` over a cursor, `crate::sequence` — name the member statically and
-/// know the convention because they wrote it.
+/// Every row here is `native`: its address is a `rule:errors/propagation`
+/// helper written for the roster. The call transfers the receiver's reference
+/// in slot 0, and the helper releases it on both exits, as a compiled method
+/// does ([`crate::cursor`], *A receiver is transferred here, not borrowed*).
+///
+/// Each member of the roster takes no argument past its receiver. So an arity
+/// of 0 and the empty parameter lists are the member's real shape, and a call
+/// by name with an argument is refused.
 fn dispatch_table(class: &str) -> Vec<nvs_runtime::MethodRow> {
     DISPATCH_ROSTER
         .iter()

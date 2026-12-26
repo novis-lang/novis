@@ -988,7 +988,7 @@ mod tests {
         nvs_runtime::call(
             nvs_core_debug_dump::HELPER,
             &mut ctx,
-            &[Value::source_const(std::ptr::null()), tail],
+            &[Value::null(), tail],
         )
         .expect("a dump cannot fail");
         assert_eq!(
@@ -1023,7 +1023,7 @@ mod tests {
         nvs_runtime::call(
             nvs_core_debug_dump::HELPER,
             &mut ctx,
-            &[Value::source_const(std::ptr::null()), tail],
+            &[Value::null(), tail],
         )
         .expect("a dump cannot fail");
         let written = ctx
@@ -1067,12 +1067,8 @@ mod tests {
         let mut tail = nvs_runtime::NvsArray::new();
         tail.append(Value::int(7));
         let tail = Value::array(tail);
-        nvs_runtime::call(
-            nvs_core_debug_dump::HELPER,
-            ctx,
-            &[Value::source_const(std::ptr::null()), tail],
-        )
-        .expect("a dump cannot fail");
+        nvs_runtime::call(nvs_core_debug_dump::HELPER, ctx, &[Value::null(), tail])
+            .expect("a dump cannot fail");
         #[expect(
             unsafe_code,
             reason = "this frame built the array and still owns the only \
@@ -1242,12 +1238,8 @@ mod tests {
             let mut tail = nvs_runtime::NvsArray::new();
             tail.append(Value::object(object));
             let tail = Value::array(tail);
-            nvs_runtime::call(
-                nvs_core_debug_dump::HELPER,
-                ctx,
-                &[Value::source_const(std::ptr::null()), tail],
-            )
-            .expect("a dump cannot fail");
+            nvs_runtime::call(nvs_core_debug_dump::HELPER, ctx, &[Value::null(), tail])
+                .expect("a dump cannot fail");
             #[expect(
                 unsafe_code,
                 reason = "this frame built the array and still owns the only \
@@ -1332,7 +1324,7 @@ mod tests {
         nvs_runtime::call(
             nvs_core_debug_dump::HELPER,
             &mut ctx,
-            &[Value::source_const(std::ptr::null()), tail],
+            &[Value::null(), tail],
         )
         .expect("a dump cannot fail");
         #[expect(

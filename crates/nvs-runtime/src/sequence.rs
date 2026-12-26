@@ -474,8 +474,8 @@ fn member_of(receiver: Value, name: &str, what: &str) -> Result<Option<Member>, 
     let desc = descriptor_of(receiver, what, name)?;
     #[expect(
         unsafe_code,
-        reason = "`descriptor_of` answers only a non-null descriptor, and one is owned \
-                  by its class table, which outlives every instance"
+        reason = "`descriptor_of` answers only a non-null descriptor, which outlives \
+                  every instance, and the caller holds `receiver`"
     )]
     let row = unsafe { &*desc }.method_row(name);
     Ok(row.filter(|row| row_fits(row, 0, false)).map(|row| Member {
@@ -498,8 +498,8 @@ fn iterate_of(sequence: Value, what: &str) -> Result<Option<Member>, Fault> {
     let desc = descriptor_of(sequence, what, ITERATE)?;
     #[expect(
         unsafe_code,
-        reason = "`descriptor_of` answers only a non-null descriptor, and one is owned \
-                  by its class table, which outlives every instance"
+        reason = "`descriptor_of` answers only a non-null descriptor, which outlives \
+                  every instance, and the caller holds `sequence`"
     )]
     let desc = unsafe { &*desc };
     let only_a_cursor = !desc.conforms_to_name("Iterable")

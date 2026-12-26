@@ -1283,8 +1283,13 @@ impl Unit {
             "`{label}` declares {arity} parameter(s) and this call supplies {}",
             args.len()
         );
-        let receiver =
-            nvs_runtime::Value::class_desc(self.classes.desc(self.classes.id_of(class)?));
+        let desc = self.classes.desc(self.classes.id_of(class)?);
+        #[expect(
+            unsafe_code,
+            reason = "the descriptor is of the table this unit owns, which the borrow of \
+                      `self` keeps for the call"
+        )]
+        let receiver = unsafe { nvs_runtime::Value::class_desc(desc) };
         let mut slots = Vec::with_capacity(args.len() + 1);
         slots.push(receiver);
         slots.extend_from_slice(args);
@@ -1330,8 +1335,13 @@ impl Unit {
         needs: &[String],
     ) -> Option<Result<(), i32>> {
         let target = self.raw_function(&format!("{declared}::{method}"))?;
-        let receiver =
-            nvs_runtime::Value::class_desc(self.classes.desc(self.classes.id_of(class)?));
+        let desc = self.classes.desc(self.classes.id_of(class)?);
+        #[expect(
+            unsafe_code,
+            reason = "the descriptor is of the table this unit owns, which the borrow of \
+                      `self` keeps for the call"
+        )]
+        let receiver = unsafe { nvs_runtime::Value::class_desc(desc) };
         #[expect(
             unsafe_code,
             reason = "`target` is this unit's own compiled function and `receiver` a class of \
@@ -2913,7 +2923,14 @@ impl Classes {
     /// class `nvs_stdlib` publishes. `None` for a label naming neither, or for
     /// a class of this unit not defined yet.
     fn class_addr(&self, label: &str) -> Option<nvs_runtime::ClassAddr> {
-        self.desc_or_core(label).map(nvs_runtime::ClassAddr::of)
+        let desc = self.desc_or_core(label)?;
+        #[expect(
+            unsafe_code,
+            reason = "the descriptor is this unit's own, which its table keeps as long as \
+                      the unit's defaults and values, or a `Core` one, which lives for \
+                      the process"
+        )]
+        Some(unsafe { nvs_runtime::ClassAddr::of(desc) })
     }
 
     /// [`Self::class_addr`]'s descriptor, as the pointer.
@@ -5843,6 +5860,10 @@ class Job {}
                 .clone()
         };
         use nvs_runtime::ConstantValue as V;
+        #[expect(unsafe_code, reason = "the table outlives every address of this test")]
+        let class_addr = |desc: &nvs_runtime::ClassDesc| unsafe {
+            nvs_runtime::ClassAddr::of(std::ptr::from_ref(desc))
+        };
         assert_eq!(value("LIMIT"), V::Int(9));
         assert_eq!(value("MODE"), V::EnumInt(2));
         assert_eq!(
@@ -5854,10 +5875,7 @@ class Job {}
         );
         assert_eq!(value("BIG"), V::Uint(3));
         assert!(matches!(value("VAT"), V::Decimal(_)), "VAT is a decimal");
-        assert_eq!(
-            value("KIND"),
-            V::Class(nvs_runtime::ClassAddr::of(std::ptr::from_ref(target)))
-        );
+        assert_eq!(value("KIND"), V::Class(class_addr(target)));
 
         let job = table.desc_of("App\\Job").expect("Job has a descriptor");
         let [plan] = job.attributes() else {
@@ -5877,10 +5895,7 @@ class Job {}
             .expect("the payload's anonymous object has a class");
         assert_eq!(
             plan.fields[4].1,
-            V::Object(
-                nvs_runtime::ClassAddr::of(std::ptr::from_ref(shape)),
-                vec![("on".to_owned(), V::Bool(true))]
-            )
+            V::Object(class_addr(shape), vec![("on".to_owned(), V::Bool(true))])
         );
     }
 

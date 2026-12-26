@@ -4499,7 +4499,12 @@ mod tests {
             line: 1,
             member: Some(member.to_owned()),
         });
-        let slot = Value::source_const(blob.as_ptr());
+        #[expect(
+            unsafe_code,
+            reason = "each caller keeps the blob beside the slot, and moving the `Vec` does \
+                      not move its bytes"
+        )]
+        let slot = unsafe { Value::source_const(blob.as_ptr()) };
         (blob, slot)
     }
 

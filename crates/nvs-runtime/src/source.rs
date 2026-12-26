@@ -443,10 +443,12 @@ mod tests {
                 member: member.map(str::to_owned),
             };
             let bytes = encode(&source);
-            let operand = crate::Value::source_const(bytes.as_ptr());
             #[expect(unsafe_code, reason = "reading back what this test just baked")]
             // SAFETY: the blob is this frame's own, and outlives both calls.
-            let (borrowed, decoded) = unsafe { (member_of_operand(operand), of_operand(operand)) };
+            let (borrowed, decoded) = unsafe {
+                let operand = crate::Value::source_const(bytes.as_ptr());
+                (member_of_operand(operand), of_operand(operand))
+            };
             assert_eq!(borrowed, member);
             assert_eq!(decoded.and_then(|source| source.member).as_deref(), member);
         }
@@ -468,11 +470,11 @@ mod tests {
         ]);
         let bytes = encode_site(Some(&source), Some(&acts));
         let plain = encode(&source);
-        let operand = crate::Value::source_const(bytes.as_ptr());
-        let bare = crate::Value::source_const(plain.as_ptr());
         #[expect(unsafe_code, reason = "reading back what this test just baked")]
         // SAFETY: both blobs are this frame's own, and outlive every call.
         unsafe {
+            let operand = crate::Value::source_const(bytes.as_ptr());
+            let bare = crate::Value::source_const(plain.as_ptr());
             assert_eq!(decode(bytes.as_ptr()), Some(source.clone()));
             assert!(restricts(operand) && !restricts(bare));
             assert_eq!(

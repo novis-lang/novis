@@ -7377,14 +7377,19 @@ mod tests {
     #[test]
     fn response_json_as_hydrates_a_shape_twice_and_refuses_a_bad_depth_and_a_non_text_body() {
         let (class, codec) = named_shape();
+        #[expect(
+            unsafe_code,
+            reason = "`named_shape`'s table lives as long as the test thread"
+        )]
+        let (written, shape) = unsafe { (Value::class_desc(class), Value::shape_codec(codec)) };
         let asked = |ctx: &mut Ctx, answer: Value, depth: u64| {
             owned_call(
                 super::nvs_core_http_response_json_as::HELPER,
                 ctx,
                 &[
-                    Value::class_desc(class),
+                    written,
                     Value::bool(false),
-                    Value::shape_codec(codec),
+                    shape,
                     answer,
                     Value::uint(depth),
                 ],

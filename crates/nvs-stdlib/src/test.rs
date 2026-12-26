@@ -9451,14 +9451,16 @@ mod tests {
                 &[response, Value::uint(depth)],
             )
         };
+        #[expect(unsafe_code, reason = "the table lives until the test returns")]
+        let (written, codec) = unsafe { (Value::class_desc(class), Value::shape_codec(shape)) };
         let json_as = |ctx: &mut Ctx, response: Value, depth: u64| {
             nvs_runtime::call(
                 nvs_core_test_response_json_as::HELPER,
                 ctx,
                 &[
-                    Value::class_desc(class),
+                    written,
                     Value::bool(false),
-                    Value::shape_codec(shape),
+                    codec,
                     response,
                     Value::uint(depth),
                 ],
