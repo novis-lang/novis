@@ -2191,13 +2191,14 @@ fn payload_of(form: &Equivalent, parameters: NvsArray) -> Value {
     Value::array(payload)
 }
 
-/// Releases a reference this module owns and is not handing to anyone — the
-/// payload [`payload_of`] built, or the value a refusing [`with_parameter`]
-/// was handed and never stored.
+/// Releases a reference this module owns and is not handing to anyone, such
+/// as the payload [`payload_of`] built, or the value a refusing
+/// [`with_parameter`] was handed and never stored.
 fn discard(value: Value) {
     #[expect(
         unsafe_code,
-        reason = "both call sites own exactly the reference they pass"
+        reason = "every caller passes one reference that it owns, and does not use the \
+                  value again"
     )]
     drop(unsafe { OwnedValue::from_raw(value) });
 }
@@ -2579,8 +2580,9 @@ pub(crate) fn parses_text(
     }
     #[expect(
         unsafe_code,
-        reason = "the caller owns a reference to this object, so the \
-                  allocation and its descriptor are both live for this read"
+        reason = "the array or the argument that the caller read `value` from keeps \
+                  the object for the whole call, so the allocation and its \
+                  descriptor are both live"
     )]
     let class = unsafe { &*nvs_runtime::object::NvsObj::class_of(ptr) };
     // `Parses` is spelled as a literal because its one home,
@@ -2599,7 +2601,9 @@ pub(crate) fn parses_text(
     let what = format!("{owner}::{member}()");
     #[expect(
         unsafe_code,
-        reason = "the class implements `Parses`, whose `format` takes no argument"
+        reason = "the class implements `Parses`, whose `format` takes no argument, and \
+                  the array or the argument that `value` was read from keeps the \
+                  receiver for the whole call"
     )]
     let called = unsafe { nvs_runtime::call_typed_method(ctx, value, "format", &[], &what) };
     let Some(written) = called? else {
@@ -3091,9 +3095,9 @@ nvs_runtime::nvs_helper! {
             _ => {
                 #[expect(
                     unsafe_code,
-                    reason = "`with_parameter` takes over a reference, as \
-                              `NvsArray::set` does, and a helper only borrows \
-                              its arguments"
+                    reason = "the call site keeps a reference to `args[2]` until this \
+                              member returns, so the value is live, and \
+                              `with_parameter` takes over the one added here"
                 )]
                 let value = unsafe { OwnedValue::retained(args[2]) };
                 Some(value.into_raw())

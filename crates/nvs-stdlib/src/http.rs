@@ -5426,7 +5426,8 @@ nvs_runtime::nvs_helper! {
             reason = "the receiver owns a reference for the length of the call, so the \
                       slot it holds is live, which is `Value::retain`'s whole obligation, \
                       and the payload the fresh reference belongs to was just checked to \
-                      be well-formed UTF-8, which is `NvsStr`'s own invariant for a `Tag::Str`"
+                      be well-formed UTF-8, which is `NvsStr`'s own invariant for a `Tag::Str`. \
+                      `NvsStr::from_raw` takes over the reference that `retained` adds"
         )]
         unsafe {
             // The reference taken here is the one the `string` below owns.
@@ -5549,8 +5550,9 @@ nvs_runtime::nvs_helper! {
         #[expect(
             unsafe_code,
             reason = "the descriptor and the contract came out of the constants a \
-                      compiled unit owns, so both outlive this call and every \
-                      object made from it"
+                      compiled unit owns, which filled the class's methods before any \
+                      of its code ran, so both are ready and outlive this call and \
+                      every object made from them"
         )]
         unsafe {
             crate::json::decode_as(
