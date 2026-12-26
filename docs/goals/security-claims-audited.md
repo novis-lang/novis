@@ -302,10 +302,10 @@ finish. Code after `finish()` would then run in a `catch`, which its page rules 
   - [ ] A second reader doubts each file, and the session settles every path on which the two differ.
   - [ ] The reasons that the readers call false or incomplete are written again, and the three rows are `guarded`.
 - [ ] The other files of `nvs-stdlib`. An `Explore` subagent lists them with their counts first.
-- [ ] `crates/nvs-codegen/src/lib.rs:1` and `crates/nvs-ext/src/lib.rs:1`: no byte runs as code before the whole
+- [x] `crates/nvs-codegen/src/lib.rs:1` and `crates/nvs-ext/src/lib.rs:1`: no byte runs as code before the whole
   file is verified, and no page is writable and executable at once.
   - [x] The entries from Rust into a unit compare the armed context, the script label and the fixture's count.
-  - [ ] A second reader doubts the page and cache paths, and the rows of `lib.rs`, `pool.rs` and `load.rs` are `guarded`.
+  - [x] A second reader doubts the page and cache paths, and the rows of `lib.rs`, `pool.rs` and `load.rs` are `guarded`.
 - [ ] `crates/nvs-host/src/stack.rs:1`, `crates/nvs-host/src/scheduler.rs:1`, `nvs-config` and `nvs-cli`.
 - [ ] `crates/nvs-ir/src/ir.rs:3535`: what each `Helper` is listed to do is what it does: whether it runs a program's
   code, throws, waits or keeps an argument. A test compares the list with a run where that is possible.
@@ -356,20 +356,21 @@ finish. Code after `finish()` would then run in a `catch`, which its page rules 
 
 ### State
 
-Stages 1 to 5 are done, and stage 6 has begun. The register has 310 `unexamined` rows. Clippy was green at the last commit that changed code.
+Stages 1 to 5 are done, and stage 6 has begun. The register has 305 `unexamined` rows. Clippy was green at the last commit that changed code.
 
 - The conformance corpus ran over the compared argument count: 5 cases failed, the known red ones below. No later change had that run.
-- The use-after-free of a lent property is fixed. Parts 1, 2 and 4 of its case were not shown to be red on the older build.
-- The compile cache is closed to programs and extensions. The guest's test ran green only, and the hole there was read, not run.
-- **A placed code page is tested, and a bad number in a cache entry is a miss.** `a_placed_page_is_executable_and_never_writable` reads the protection
-  back from the system, for one mapping and for one per file. `a_stored_number_the_placer_cannot_use_is_a_miss` was red on the old `map_code` at
-  alignment 0 and stopped there, so the panic of a large alignment or addend was read and not run. It is green now. The five tests of `per_file.rs`
-  and clippy are green. It is no hole, because an entry is verified and only the server's own account writes one.
-- **The arguments of the test runner's calls were read, and each has its declared type.** The checker compares a fixture by its type's id, a data row by
-  `literal_default` and a hook's parameter in `check_parameters` (`crates/nvs-types/src/test_hooks.rs:371`). `literal_default` itself was not read.
-- **The second readers of `arr.rs` and of the pages and the cache reported.** Those of `json.rs` and `reflect.rs` were stopped before they reported, twice.
-- **The tests of the earlier sessions were not run against broken code either.** They count references in `sequence.rs`, `later.rs`, `record.rs`, `callable.rs`,
-  `script.rs`, `array/constants.rs` and six files of `ctx/`. The older tests that the `guarded` rows name were read, and did not run.
+- Not shown to be red on older code: parts 1, 2 and 4 of the case of the lent property, the guest's hole in the compile cache, and a large
+  alignment or addend in a cache entry. Each was read and not run.
+- The arguments of the test runner's calls have their declared types. `literal_default`, which compares a data row, was not read.
+- **The entries from Rust into compiled code are `unsafe`, and so are the traits `Placed` and `ModuleCache`.** The auto traits are on `Functions` and not
+  on `Unit`. The rows of the code pages, the stored guests, and the files `lib.rs` and `pool.rs` of `nvs-codegen`, `load.rs`, `cache.rs`, `extensions.rs` and
+  `runner.rs` are `guarded`. Clippy is green over all targets. No test ran.
+- **The second readers of `json.rs` and `reflect.rs` reported, and neither found a way to break a block.** They read the code and ran nothing. Their
+  answers are in `### Next`, and no reason was written again yet.
+- **The lowering keeps each borrowed argument of a `Core` call that runs a program's code.** A member outside `PLAIN_MEMBERS` counts as one. A property
+  or static read is retained across the call, and a local stays in its own slot. Read by both readers, not run.
+- **The tests of the earlier sessions that count references were not run against broken code**, and the older tests that the `guarded` rows name were
+  read and did not run.
 - **CI runs no conformance case under ASAN.** The `asan` job runs the tests of `nvs-runtime`, `nvs-stdlib` and `nvs-codegen`, and Miri runs the unit tests of
   the first two with its leak report off. So a leak is red under ASAN alone, and a case shows only a wrong output or a crash.
 - **Four ways of the fixed answer leak have no test:** a stopped `await`, a client's disconnect, a connection's end and the error handler script.
@@ -382,40 +383,34 @@ Stages 1 to 5 are done, and stage 6 has begun. The register has 310 `unexamined`
 
 Stage 6, the `unsafe` code of the other crates. A hole needs its search for the same cause, its test, its fix, and an entry with a CVSS 4.0 vector.
 
-- [ ] `crates/nvs-codegen/src/lib.rs:1243`: take this one first, because its design is settled and nothing of it is written:
-  - Make `call_on_new_instance`, `call_static`, `call_static_as` and `build_fixture` `unsafe`. The caller promises the type of each argument, one
-    reference with each argument of the two static calls, no `inout` parameter, and a called class that is the declaring one or a subclass.
-    `# Safety` of `construct_and_call` (`crates/nvs-runtime/src/dispatch.rs:1852`) and of `Fixtures::build` (`:1280`) has the words.
-  - The callers are `crates/nvs-cli/src/runner.rs:3592`, `:4161` and `:5248`, and the tests `calls.rs`, `objects.rs`, `refcount_calls.rs`,
-    `stack_limit.rs` and `strings.rs` of `crates/nvs-codegen/tests`. `runner.rs` has no `unsafe` yet, so it needs a row in the register
-    (`bun nv security-claims --write`).
-  - Move the two `unsafe impl` of `Unit` (`:927` and `:935`) to `Functions` (`:469`), so the compiler checks every other field.
-  - Make the trait `Placed` (`:831`) `unsafe`. Its one implementor is `Loaded` (`crates/nvs-cli/src/cache.rs:541`). It promises that each address is the
-    code of the function the label names, compiled from the same program, and that it keeps the code of each shared class mapped.
-  - Make the trait `ModuleCache` (`crates/nvs-ext/src/load.rs:280`) `unsafe`. Its implementors are `Modules` (`crates/nvs-cli/src/extensions.rs:1598`),
-    `builtin.rs`, `builtin_stored.rs`, `cache.rs` and `support/module_cache.rs` of `crates/nvs-ext/tests`.
-  - Reasons to write again: `:1177`, `:2314`, `:2342` and `:3358`. A placed unit's code comes from a verified cache entry, and not from this
-    compile. For `:3358`, `shared_still_placed` (`crates/nvs-cli/src/cache/per_file.rs`) checks after placement that the new unit keeps the code.
-  - Add the reason of `runner.rs` to `UNSAFE_CRATES` (`tools/nv/cmd/lints.ts:101`).
-  - `crates/nvs-codegen/src/pool.rs` has no suspect. `compile_threads_run_below_the_caller_where_the_scheduler_shares` runs its blocks, so its row can
-    be `guarded`. The row of the page claim (`at` is `crates/nvs-codegen/src/lib.rs`) has its page guards now: the two tests of
-    `crates/nvs-codegen/tests/code_pages.rs`, the new one, and `an_artifact_is_verified_whole_before_any_page_is_executable`.
-- [ ] `crates/nvs-stdlib/src/json.rs:1` and `crates/nvs-stdlib/src/reflect.rs:1`: a second `reader` subagent for each, started first in the session,
-  because each runs long. What the first ones left open:
-  - Whether the lowering keeps a reference to each borrowed argument of a `Core` call that runs a program's code. `set` of `ClassInfo` reads the
-    name after a `set` hook. `PLAIN_MEMBERS` is at `crates/nvs-stdlib/src/registry.rs:4546`.
-  - Not read: `reflect.rs:1165-2099` and `json.rs:3460-3880` (`fill`).
-- [ ] `crates/nvs-stdlib/src/json.rs:3116`: write these reasons again, which the readers call false or incomplete:
-  - `crates/nvs-stdlib/src/json.rs`: `:3116`, `:4545`, `:4573`, `:4595`, `:5559` and `:6835`.
-  - `crates/nvs-stdlib/src/arr.rs`: `:3184` (the value may also be an entry of a nested array, or of the subject that `apply` owns), `:5013` (also a key
-    that the frame built, and its retain of `$initial`), `:7021` and `:7042` (the shape contract and the document's reference are missing).
-    The second reader calls `:2862`, `:3248`, `:3292` and `:7037` true. `borrowed` (`:3064`) takes any raw pointer and is safe, so make it `unsafe` or
-    give it a `&Value`. Each caller passes a live array. `options_of` (`crates/nvs-stdlib/src/cli.rs:1932`) returns values it does not retain, and
-    whether `select` parks while it uses them was not checked.
-  - `crates/nvs-stdlib/src/reflect.rs`: `:1068`, `:3193`, `:4108`, `:4181`, `:4286` and `:4398`. `:1035` and `:1087` are safe and take a raw pointer.
+- [ ] `crates/nvs-stdlib/src/json.rs:3116`: write these reasons again. The right text of each is here, so no reader is needed first:
+  - `:3116`: also that `document` is the one reference `read_polled` just made, which `hydrate` takes.
+  - `:4545` (`hydrate`): `# Safety` must also ask for one owned reference on `document`, which it releases, and for `check_codec` before the call.
+    The callers are `json.rs:3116` and `:7941`, `json/each.rs:506`, `request.rs:2822`, `:2969` and `:8602`, and `arr.rs:7043` and `:9952`.
+  - `:4573`: also that this frame keeps the reference of `document` until the release below, and nothing between returns early.
+  - `:4595`: "only reference" is false, because `shapeAs` passes a second one. This frame owns one reference that the caller transferred.
+  - `:5559`: also the length of `args`. `Fields::resume` (`:5392`) makes it one longer than `ctor_arity`, as `construct_found` asks.
+  - `:6835` (`release_all`): each entry has no count, or is a reference that this decode owns and did not give on.
+- [ ] `crates/nvs-stdlib/src/arr.rs:3064`: write these reasons again:
+  - `borrowed` has about 200 callers, and each one read passes the `array_ptr()` of a live value. Decided: it stays safe under the standing decision
+    about a borrowed `Value`, and its documentation says that the pointer is a value's own. The same for `slot` (`instance.rs:2226`).
+  - `:3184` (the value may also be an entry of a nested array, or of the subject that `apply` owns), `:5013` (also a key that the frame built, and its
+    retain of `$initial`), `:7021` and `:7042` (the shape contract and the reference of the document are missing).
+  - `options_of` (`crates/nvs-stdlib/src/cli.rs:1932`) needs no reference: `select` is outside `PLAIN_MEMBERS`, so its argument is kept. Say so there.
+  - `may_be_an_object` (`crates/nvs-ir/src/effects.rs:584`): `Core\Arr::shapeAs` runs constructors and is in `NEVER_PARKS`. It counts as running code
+    only because `Ty::ClassDesc` falls into the last arm. Add a comment there, and a test that a lent property does not cross `shapeAs`.
+- [ ] `crates/nvs-stdlib/src/reflect.rs:1068`: write these reasons again:
+  - `:1068`, `:3193`, `:4108` and `:4181`: the call site keeps the argument, and the argument itself owns no reference. A `Core` object's descriptor is in
+    a table that the process keeps, and not in the unit's.
+  - `:4286` is true. `:4398` must also say that the method table is filled and that the descriptor outlives the instance. The second is not proved yet:
+    the context has the table by `Arc` through `ErrorClass` (`crates/nvs-runtime/src/ctx/error.rs:309`), so look for a way an instance outlives it.
+  - `class_name_of` (`:1087`) can take the `Value`: each caller has it as `args[1]`.
+  - The documentation of `write_property` (`crates/nvs-runtime/src/object.rs:8312`) should say that the caller keeps `name` over the `set` hook.
+- [ ] Then set the three rows to `guarded`. No second reader read these: the encoder's walk with `toJson` and the hooks (`json.rs:1580-2250`),
+  `decode_each`, `walk`, `decode_list` and the walkers of the secret spans, and the blocks of `reflect.rs` from `:2191` that are not named above.
+- [ ] After that, `crates/nvs-stdlib/src/request.rs:2822` and the other files of `nvs-stdlib`, with an `Explore` list of their counts first.
 
-- The rows of the stage are those with `"table": "unsafe"` in `data/security-claims.json`: 71 files of `nvs-stdlib`, 11 of `nvs-host`, 9 of
-  `nvs-cli`, 3 of `nvs-config`, 2 of `nvs-codegen`, and one each of `nvs-db` and `nvs-ext`.
+- The rows of the stage are those with `"table": "unsafe"` and the state `unexamined` in `data/security-claims.json`.
 - Not checked for a value that a context leaves: the types behind `HeldReader` and `ExitDrain`.
 - Not read by the readers: `convert.rs`, `operator.rs`, `mutate.rs` and `anon_fn.rs` of the lowering, `clone`, `match`, `isset` and the method references in
   `expr.rs`, `emit_binop`, `emit_unop` and `emit_class_test` in `emit.rs`, and `landing_block`. Also whether a `Core` member with `runs_code == false`
@@ -423,6 +418,11 @@ Stage 6, the `unsafe` code of the other crates. A hole needs its search for the 
 - Not read in the runtime: the order in which `crates/nvs-cli/src/runner.rs` drops its contexts, and the callers of `decode`, `of_operand` and `restricted`.
 - Not compared by `emit_helper`'s check: `emit_extension_call`, the call of `nvs_object_new_refused`, the variadic calls, and the floors of
   `nvs_runtime::bodiless_floor`, whose slots the virtual call fills. The first and the third pass their count.
+
+The full gate of the `unsafe` entries may be red in these:
+
+- `calls.rs`, `objects.rs`, `refcount_calls.rs`, `stack_limit.rs` and `strings.rs` of `crates/nvs-codegen/tests`, the four caches of `crates/nvs-ext/tests`, and the
+  runs of `nvs test`. They compile and did not run. The unsafe register and the numbers page, and a doc link, because `verify --doc` did not run.
 
 The full gate of the placer's fix may be red in `a_placed_page_is_executable_and_never_writable` on Linux, macOS and aarch64, where it never ran. A
 code alignment that is zero, no power of two or above 4096 is a cache miss now, and no compile is known to write one.
