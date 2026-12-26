@@ -944,7 +944,8 @@ pub(crate) fn check_class_finality(decl: &ClassDecl, qname: &QName, env: &mut En
 /// [`crate::expr::assign::field_fits`], which leaves out the `int` → `float`
 /// row that converts where a value is stored. The parameter count, `inout`,
 /// the variadic tail, `static` and a visibility no narrower are compared
-/// directly. The count is exact, since a call fills a default from the
+/// directly. An `inout` parameter fits in both directions, since the callee
+/// writes it too. The count is exact, since a call fills a default from the
 /// ancestor's signature and never from the override's. A `tainted` or `secret` parameter is kept by the same relation,
 /// since the qualifier is part of the parameter's type.
 ///
@@ -1083,7 +1084,7 @@ fn compare_override(
         Visibility::Protected => 1,
         Visibility::Private => 0,
     };
-    let mut narrower = false;
+    let mut fix = OverrideFix::General;
     let problem: Option<(Span, String)> = if own.is_static != parent.is_static {
         let (is, was) = if parent.is_static {
             ("is not `static`", "is")
@@ -1155,8 +1156,8 @@ fn compare_override(
         ))
     } else {
         parent_params_problem(qname, owner, name, own, &parent, name_at, env).map(
-            |(span, message, is_narrower)| {
-                narrower = is_narrower;
+            |(span, message, its_fix)| {
+                fix = its_fix;
                 (span, message)
             },
         )
@@ -1164,19 +1165,31 @@ fn compare_override(
     let Some((span, message)) = problem else {
         return;
     };
-    report_incompatible_override(qname, owner, name, span, message, narrower, env);
+    report_incompatible_override(qname, owner, name, span, message, fix, env);
+}
+
+/// What the help of an `E0404` adds to the general advice.
+#[derive(Clone, Copy)]
+enum OverrideFix {
+    /// Nothing: the general advice is the whole fix.
+    General,
+    /// The parameter's type is narrower than the ancestor's, so `covariant`
+    /// makes it compile.
+    Covariant,
+    /// The `inout` parameter may write a value the ancestor's type does not
+    /// accept.
+    InoutType,
 }
 
 /// One `E0404` for `qname`'s method `name`, which a call through `owner`
-/// cannot use. `narrower` is set where a parameter takes a narrower type than
-/// `owner`'s, and the help then names `covariant`.
+/// cannot use. `fix` is what the help adds.
 fn report_incompatible_override(
     qname: &QName,
     owner: &QName,
     name: &str,
     span: Span,
     message: String,
-    narrower: bool,
+    fix: OverrideFix,
     env: &mut Env<'_>,
 ) {
     let mut help = format!(
@@ -1184,11 +1197,16 @@ fn report_incompatible_override(
          returns. Keep its parameters, its `static` and its visibility. Each parameter may \
          accept a wider type, and the return type may be narrower"
     );
-    if narrower {
-        help.push_str(
+    match fix {
+        OverrideFix::General => {}
+        OverrideFix::Covariant => help.push_str(
             ". To take a narrower type, write `covariant` before it. Each value is then tested \
              when the method is called",
-        );
+        ),
+        OverrideFix::InoutType => help.push_str(
+            ". An `inout` parameter cannot have a wider type, because the method also writes the \
+             variable of the caller",
+        ),
     }
     env.diags.report(
         Diagnostic::error(
@@ -1202,11 +1220,16 @@ fn report_incompatible_override(
 
 /// The first parameter of `parent` that `own` cannot take as a call through
 /// `owner` passes it: a type that does not fit in place, or `inout` written on
-/// one side only. The flag is set where `own`'s type is narrower.
+/// one side only.
 ///
-/// A `covariant` parameter's type is [`check_covariant_params`]'s, which
+/// An `inout` parameter is compared in both directions, because the callee
+/// also writes the caller's variable, which has `parent`'s type. A wider type
+/// would put a value into it that the caller reads as another type.
+///
+/// What a `covariant` parameter accepts is [`check_covariant_params`]'s, which
 /// measures it against the topmost declaration once rather than once for each
-/// ancestor.
+/// ancestor. What an `inout covariant` one writes is compared here, with each
+/// ancestor: a nearer one may have narrowed the variable already.
 fn parent_params_problem(
     qname: &QName,
     owner: &QName,
@@ -1215,7 +1238,7 @@ fn parent_params_problem(
     parent: &crate::signatures::MethodSig,
     name_at: Span,
     env: &mut Env<'_>,
-) -> Option<(Span, String, bool)> {
+) -> Option<(Span, String, OverrideFix)> {
     // Only `Comparable`'s own `compareTo` takes `self`. A class that narrows
     // it again in a subclass is refused like any other override: a direct
     // `$price->compareTo($other)` through the parent passes the parent's
@@ -1233,27 +1256,39 @@ fn parent_params_problem(
             return Some((
                 name_at,
                 format!("`${param}` differs from `{owner}::{name}` in `inout`"),
-                false,
+                OverrideFix::General,
             ));
         }
-        if own.is_covariant(index) {
-            continue;
-        }
-        if !crate::expr::assign::field_fits(passed, taken, env.interner, env.graph, env.signatures)
-        {
+        let covariant = own.is_covariant(index);
+        if !covariant && !fits(passed, taken, env) {
             let have = env.interner.describe(taken);
             let want = env.interner.describe(passed);
-            let narrower = crate::expr::assign::field_fits(
-                taken,
-                passed,
-                env.interner,
-                env.graph,
-                env.signatures,
-            );
+            let fix = if fits(taken, passed, env) {
+                OverrideFix::Covariant
+            } else {
+                OverrideFix::General
+            };
             return Some((
                 name_at,
                 format!("`${param}` is `{have}`, and a call to `{owner}::{name}` passes `{want}`"),
-                narrower,
+                fix,
+            ));
+        }
+        // A `covariant` type with no value in common with the nearest one is
+        // [`reject_covariant_unrelated_to_nearest`]'s.
+        if own.is_inout(index)
+            && !fits(taken, passed, env)
+            && !(covariant && crate::expr::operators::types_are_disjoint(taken, passed, env))
+        {
+            let have = env.interner.describe(taken);
+            let want = env.interner.describe(passed);
+            return Some((
+                name_at,
+                format!(
+                    "`${param}` is an `inout {have}`, and a call to `{owner}::{name}` passes a \
+                     variable of the type `{want}`"
+                ),
+                OverrideFix::InoutType,
             ));
         }
     }
@@ -1374,16 +1409,20 @@ pub(crate) fn check_covariant_params(members: &[ClassMember], qname: &QName, env
                     covariant_param_problem(qname, root, name, p, taken, top, sig, index, env)
                 } else {
                     let nearest_fits = nearest.iter().all(|(_, parent)| {
-                        parent
-                            .params
-                            .get(index)
-                            .is_none_or(|&passed| fits(passed, taken, env))
+                        parent.params.get(index).is_none_or(|&passed| {
+                            fits(passed, taken, env)
+                                && (!own.is_inout(index) || fits(taken, passed, env))
+                        })
                     });
                     if nearest_fits && !fits(top, taken, env) {
                         let have = env.interner.describe(taken);
                         let want = env.interner.describe(top);
                         let param = strip_sigil(span_text(env.src, p.name)).to_owned();
-                        let narrower = fits(taken, top, env);
+                        let fix = if fits(taken, top, env) {
+                            OverrideFix::Covariant
+                        } else {
+                            OverrideFix::General
+                        };
                         report_incompatible_override(
                             qname,
                             root,
@@ -1392,7 +1431,7 @@ pub(crate) fn check_covariant_params(members: &[ClassMember], qname: &QName, env
                             format!(
                                 "`${param}` is `{have}`, and a call to `{root}::{name}` passes `{want}`"
                             ),
-                            narrower,
+                            fix,
                             env,
                         );
                         true
@@ -1439,7 +1478,7 @@ fn reject_covariant_unrelated_to_nearest(
     let message = format!(
         "`${param}` is `{have}`, and `{owner}::{name}` takes `{want}`. No value has both types"
     );
-    report_incompatible_override(qname, owner, name, at, message, false, env);
+    report_incompatible_override(qname, owner, name, at, message, OverrideFix::General, env);
 }
 
 /// Reports what is wrong with the `covariant` parameter `p` of `qname`'s
@@ -1494,7 +1533,7 @@ fn covariant_param_problem(
                 "`${param}` is `{have}`, which is not narrower than `{want}` in `{root}::{name}`"
             )
         };
-        report_incompatible_override(qname, root, name, at, message, false, env);
+        report_incompatible_override(qname, root, name, at, message, OverrideFix::General, env);
         return true;
     }
     let Some(Some(default)) = sig.defaults.get(index) else {

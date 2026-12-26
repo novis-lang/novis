@@ -14,6 +14,8 @@ is the error `E0471` in the subclass. `parent::` in a class with no parent is `E
 calls the grandparent's method.
 A default parameter value comes from the declared type of the variable. Say `A::f(int $x = 1)` is
 replaced by `B::f(int $x = 2)`. A call on an `A` variable uses `1`, even when it contains a `B`.
+A method that replaces a parent's method keeps the type of each `inout` parameter. The method also
+writes the variable of the caller, so a wider type is the error `E0404`.
 
 A class that does not write every `abstract` method of its parent is the error `E0449`. An
 `abstract` class that extends another one does not need to write them. `new` on an `abstract` class

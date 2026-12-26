@@ -1,0 +1,71 @@
+--TEST--
+An `inout` parameter of an override keeps the type each parent and interface gives it, because the method also writes the caller's variable: a wider type, a `secret` one and a type wider than a nearer `covariant` one are refused, and the same type compiles — `rule:classes/an-override-keeps-its-parents-signature`, `rule:security/secret-propagation`
+--FILE--
+<?nvs
+class Store {
+    public function put(inout string $s): void { $s = "plain"; }
+    public function any(inout mixed $m): void { $m = "plain"; }
+    public static function make(inout array<string> $a): void {}
+}
+
+class Same extends Store {
+    public function put(inout string $s): void { $s = "same"; }
+    public function any(inout covariant string $m): void { $m = "same"; }
+}
+
+class Wider extends Store {
+    // Refused: the caller's variable is a `string`, and this writes an `int`.
+    public function put(inout mixed $s): void { $s = 7; }
+    // Refused: the caller reads each element as a `string`.
+    public static function make(inout array<mixed> $a): void { $a = [7]; }
+}
+
+class Leak extends Store {
+    // Refused: the caller would print the secret as plain text.
+    public function put(inout secret string $s): void { $s = "hunter2"; }
+}
+
+class Outside extends Store {
+    // Refused: the caller would use the text as trusted.
+    public function put(inout tainted string $s): void {}
+}
+
+class Low extends Same {
+    // Refused: `Same` takes a `string` variable, and this writes an `int`.
+    public function any(inout covariant int|string $m): void { $m = 7; }
+}
+
+interface Fills {
+    public function fill(inout int $n): void;
+}
+
+class Filler implements Fills {
+    // Refused: an interface's parameter is held to the same rule.
+    public function fill(inout ?int $n): void { $n = null; }
+}
+
+class Loose {
+    public function fill(inout ?int $n): void { $n = null; }
+}
+
+// Refused: the inherited method answers the interface.
+class Inherits extends Loose implements Fills {}
+--EXPECT--
+
+--EXPECTF-ERROR--
+error[E0404]: `Wider::put` cannot replace `Store::put`
+%A
+error[E0404]: `Wider::make` cannot replace `Store::make`
+%A
+error[E0404]: `Leak::put` cannot replace `Store::put`
+%A
+error[E0404]: `Outside::put` cannot replace `Store::put`
+%A
+error[E0404]: `Low::any` cannot replace `Same::any`
+%A
+error[E0404]: `Filler::fill` cannot replace `Fills::fill`
+%A
+error[E0404]: `Inherits::fill` cannot replace `Fills::fill`
+%A
+error: aborting due to 7 errors
+To read what a code means and how to fix it, run `nvs agent show <code>`.

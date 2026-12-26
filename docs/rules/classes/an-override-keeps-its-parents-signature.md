@@ -6,6 +6,11 @@ keeps a signature a call through the ancestor can use. Otherwise it is `E0404`, 
   qualifier is part of the type, so it is kept. A narrower type is allowed only where the parameter
   writes `covariant`, and then each argument is tested when the method is entered
   (`rule:classes/a-covariant-type-is-checked-where-a-value-enters`).
+- **An `inout` parameter keeps the ancestor's type.** The method also writes the caller's variable, so
+  a wider type would put a value there that the caller reads as another type: an `int` as a `string`,
+  or a `secret` as plain text. An `inout covariant` type is no wider than the type any nearer ancestor
+  gives the parameter, for the same reason
+  (`tests/conformance/reject/an-inout-parameter-of-an-override-keeps-its-type.nvst`).
 - **The parameter count is the ancestor's**, with `inout` and a variadic tail where the ancestor has
   them. A further parameter is refused even with a default, because a call fills a default from the
   signature it resolved, which is the ancestor's: the override would read a parameter nothing passed.
