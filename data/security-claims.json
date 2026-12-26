@@ -7455,6 +7455,16 @@
     },
     {
       "claim": "Extension sandbox or capability escape",
+      "at": "crates/nvs-types/src/capability.rs",
+      "path": "an option that needs a capability of its own is held to the namespace's grants",
+      "state": "guarded",
+      "guards": [
+        "case:tests/conformance/cap/grants-a-package-relaxes-a-connection-only-with-its-grant.nvst",
+        "test:crates/nvs-stdlib/tests/capability.rs::every_capability_is_asked_of_a_namespace_or_has_a_reason"
+      ]
+    },
+    {
+      "claim": "Extension sandbox or capability escape",
       "table": "capabilities",
       "path": "Core\\Cache::memory: none",
       "state": "unexamined"

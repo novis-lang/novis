@@ -16,6 +16,10 @@ member of a class on it fails, and so does a door call with a forwarded member i
 every class is on it. A door call whose label is not a `Core` member is a language construct's,
 such as `spawn script`, and it fails unless the construct table names every capability it asks.
 
+Each capability of the roster is on some table: a member's, a construct's or an option's. One on no
+table is one the checker never asks of a namespace, so a package would use the application's grant of it.
+A test fails on such a capability, and on an option's row that no member has.
+
 There is no allowlist, and that is the point. A class or member that is hard to classify is one
 whose capability has not been thought about, and the answer is to think about it, not to exempt it.
 The one move this design forbids is the one an exception list makes cheapest. The claim is about

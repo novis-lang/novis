@@ -771,6 +771,12 @@ pub(crate) struct Env<'a> {
     /// (`crate::expr::args::bag_carries_contagion`). Nothing clears it, for
     /// [`Self::secret_options`]' reason.
     pub contagious_bags: FxHashSet<Span>,
+    /// The options written at a call that need a capability of their own, by
+    /// the span of the bag or the settings they are in
+    /// (`crate::capability::note_option`). The call's grant site reads its own
+    /// entry. Nothing clears it, for [`Self::secret_options`]' reason. A call
+    /// that writes no such option adds nothing.
+    pub capability_options: rustc_hash::FxHashMap<Span, Vec<(&'static str, nvs_config::Cap)>>,
     /// The uses of deprecated code already warned about in the body being
     /// checked, or `None` where nothing warns: outside a body, and inside a
     /// deprecated declaration or a member of a deprecated class. Opened by

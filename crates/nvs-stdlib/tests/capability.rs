@@ -301,6 +301,62 @@ fn every_capability_entry_names_a_member() {
     }
 }
 
+/// A capability on no table is one the checker never asks of a namespace, so a package would use
+/// the application's grant of it. Each is on a member's row, on a construct's or on an option's.
+///
+/// An option's row is held to the registry too: some member has an option or a settings field of
+/// that name, and the value the row calls free is the one a call gets by leaving it out.
+#[test]
+fn every_capability_is_asked_of_a_namespace_or_has_a_reason() {
+    use nvs_stdlib::registry::{
+        CAPABILITIES, CLASSES, CONSTRUCT_CAPABILITIES, Const, CoreTy, FreeValue,
+        OPTION_CAPABILITIES,
+    };
+    let unasked: Vec<&str> = Cap::ALL
+        .iter()
+        .filter(|cap| {
+            !CAPABILITIES.iter().any(|(_, _, row)| row == &Some(**cap))
+                && !CONSTRUCT_CAPABILITIES
+                    .iter()
+                    .any(|(_, row)| row == &Some(**cap))
+                && !OPTION_CAPABILITIES.iter().any(|(_, _, row)| row == *cap)
+        })
+        .map(|cap| cap.name())
+        .collect();
+    assert!(
+        unasked.is_empty(),
+        "no table names these capabilities, so a package needs no grant for them: {unasked:?}"
+    );
+
+    let mut written: Vec<(&str, Option<Const>)> = Vec::new();
+    for member in CLASSES.iter().flat_map(|class| class.members()) {
+        for param in member.params {
+            match param {
+                CoreTy::Options(options) => {
+                    written.extend(options.iter().map(|each| (each.name, Some(each.default))));
+                }
+                CoreTy::Shape(arms) => written.extend(
+                    arms.iter()
+                        .flat_map(|arm| arm.iter())
+                        .map(|each| (each.name, each.default)),
+                ),
+                _ => {}
+            }
+        }
+    }
+    for (option, free, _) in OPTION_CAPABILITIES {
+        let defaults: Vec<_> = written.iter().filter(|(name, _)| name == option).collect();
+        assert!(!defaults.is_empty(), "no member has an option `{option}`");
+        for (_, default) in defaults {
+            let left_out = match free {
+                FreeValue::Bool(free) => matches!(default, Some(Const::Bool(is)) if is == free),
+                FreeValue::Absent | FreeValue::Case(..) => matches!(default, Some(Const::Null)),
+            };
+            assert!(left_out, "leaving out `{option}` is not its free value");
+        }
+    }
+}
+
 /// `rule:testing/capability-completeness-test`'s completeness check, and it has no exception list to read: a member of a capability-bearing
 /// class that genuinely needs none declares `None` in `registry::CAPABILITIES`, in the same table
 /// under the same review as one that needs `fs.read`.

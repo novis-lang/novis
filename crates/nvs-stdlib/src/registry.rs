@@ -2884,6 +2884,72 @@ pub const CAPABILITIES: &[(&str, &str, Option<nvs_config::Cap>)] = &[
     ),
 ];
 
+/// What an option of [`OPTION_CAPABILITIES`] may be with no capability.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum FreeValue {
+    /// Only leaving the option out, or writing `null`.
+    Absent,
+    /// This `bool`, written as a literal.
+    Bool(bool),
+    /// This case of this enum. The row is about an option of that enum's type
+    /// alone, so an option of another type with the same name is not on it.
+    Case(&'static str, &'static str),
+}
+
+/// Every option that makes a call need one more capability than its member's
+/// rows of [`CAPABILITIES`], with the value that needs none.
+///
+/// The key is the option's name and not its member, because each of these
+/// means the same at every member that has it, and a new member with one is
+/// held to it from the day it exists. The checker adds the capability to a call
+/// that writes the option with any other value than the free one, and with any
+/// value that is not a literal, since it cannot know what that is
+/// (`rule:security/authority-is-the-enclosing-namespace`). The door asks the
+/// operator's grant for the host when the call runs.
+///
+/// `every_capability_is_asked_of_a_namespace_or_has_a_reason` fails on a
+/// capability that is on no table.
+///
+/// **What it spends:** nothing at run time. Like [`CAPABILITIES`], only the
+/// checker, the tests and `nvs meta` read it.
+pub const OPTION_CAPABILITIES: &[(&str, FreeValue, nvs_config::Cap)] = &[
+    (
+        crate::http::CONNECT_TO_OPTION,
+        FreeValue::Absent,
+        nvs_config::Cap::NetConnectTo,
+    ),
+    (
+        crate::http::REDIRECT_TO_HTTP_OPTION,
+        FreeValue::Bool(false),
+        nvs_config::Cap::NetDowngrade,
+    ),
+    (
+        crate::http::TLS_CA_OPTION,
+        FreeValue::Absent,
+        nvs_config::Cap::TlsAnchors,
+    ),
+    (
+        crate::http::TLS_PIN_OPTION,
+        FreeValue::Absent,
+        nvs_config::Cap::TlsPin,
+    ),
+    (
+        crate::http::TLS_VERIFY_HOST_OPTION,
+        FreeValue::Bool(true),
+        nvs_config::Cap::TlsAnyName,
+    ),
+    (
+        crate::http::TLS_VERIFY_OPTION,
+        FreeValue::Bool(true),
+        nvs_config::Cap::TlsInsecure,
+    ),
+    (
+        "tls",
+        FreeValue::Case(crate::ldap::TLS_NAME, "Required"),
+        nvs_config::Cap::LdapCleartext,
+    ),
+];
+
 /// Every class none of whose members reaches a door, each with the reason
 /// (`rule:security/capability-declaration-is-one-table`).
 ///

@@ -900,6 +900,7 @@ fn file_env<'a>(
         positional_slots: Vec::new(),
         secret_options: FxHashSet::default(),
         contagious_bags: FxHashSet::default(),
+        capability_options: rustc_hash::FxHashMap::default(),
         deprecated_uses: None,
         carriers: None,
         in_production_body: false,

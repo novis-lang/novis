@@ -1468,6 +1468,7 @@ mod tests {
             positional_slots: Vec::new(),
             secret_options: rustc_hash::FxHashSet::default(),
             contagious_bags: rustc_hash::FxHashSet::default(),
+            capability_options: rustc_hash::FxHashMap::default(),
             deprecated_uses: None,
             carriers: None,
             in_production_body: false,

@@ -1173,6 +1173,13 @@ fn the_meta_document_carries_a_capabilities_roster_beside_its_other_four() {
             .any(|row| row["class"] == r"Core\Str" && row["reason"].is_string()),
         "`needsNone` names `Core\\Str` with a reason"
     );
+    let options = roster(&document, "optionCapabilities");
+    assert!(
+        options
+            .iter()
+            .any(|row| row["option"] == "tlsVerify" && row["capability"] == "tls.insecure"),
+        "`optionCapabilities` names `tlsVerify` with its capability"
+    );
 
     let row = |class: &str, member: &str| {
         capabilities

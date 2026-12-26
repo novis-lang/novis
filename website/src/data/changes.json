@@ -3,6 +3,18 @@
     {
       "kind": "fixed",
       "security": true,
+      "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:A/VC:L/VI:L/VA:N/SC:N/SI:N/SA:N",
+      "features": [
+        "tools:packages/grants-what-each-namespace-may-do",
+        "Core\\Http\\Client::get",
+        "Core\\Db::open",
+        "Core\\Ldap::open"
+      ],
+      "text": "A package now needs its own capability for an option that makes a connection less safe. For example, `tlsVerify: false` does not compile without `tls.insecure` in the package's `[grants]` line. Before, a package could use such an option if `nvs.toml` allowed it for the application."
+    },
+    {
+      "kind": "fixed",
+      "security": true,
       "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:L/VI:N/VA:N/SC:N/SI:N/SA:N",
       "features": [
         "Core\\IO::within",

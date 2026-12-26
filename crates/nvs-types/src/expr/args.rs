@@ -1422,6 +1422,9 @@ pub(crate) fn check_options_arg(
         if crate::expr::quals::contains_secret(ty, env.interner) {
             env.secret_options.insert(field.value.span);
         }
+        if let Some(option) = slot {
+            crate::capability::note_option(value.span, option, &field.value, env);
+        }
         // `nvs_stdlib::registry::CoreTy::Keys` on a whole option, such as
         // `Core\Arr::groupCounts`'s `by`: what the callback returns becomes a key.
         // [`check_key_marks`] checks it once the call's answer is known.

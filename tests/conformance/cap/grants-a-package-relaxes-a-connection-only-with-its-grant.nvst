@@ -1,0 +1,75 @@
+--TEST--
+a package that has `net.connect`, `db.open` and `ldap.open` alone cannot name its own address, accept a redirect to `http`, turn off a certificate check or send a password as plain text, also where the value is not a literal — `rule:security/authority-is-the-enclosing-namespace`
+--FILE--
+<?nvs
+// covers: tools:packages/grants-what-each-namespace-may-do
+autoload('./dep', {prefix: 'Acme\Dep', code: true, routes: true, commands: true, tests: true, discoverable: true, links: true});
+autoload('./full', {prefix: 'Acme\Full', code: true, routes: true, commands: true, tests: true, discoverable: true, links: true});
+// This file is the application, so `[grants]` does not limit it.
+try {
+    Core\Http\Client::get("https://example.com/", {tlsVerify: false});
+} catch (Throwable $error) {
+    echo "application\n";
+}
+Acme\Dep\Client::send(false);
+Acme\Full\Client::send();
+--FILE dep/Client.nvs--
+<?nvs
+namespace Acme\Dep;
+
+final class Client
+{
+    private const Core\Ldap::Tls MODE = Core\Ldap::Tls::None;
+
+    public static function send(bool $check): void
+    {
+        Core\Http\Client::get("https://example.com/", {connectTo: "93.184.215.14"});
+        Core\Http\Client::get("https://example.com/", {redirectToHttp: true});
+        Core\Http\Client::get("https://example.com/", {tlsVerify: false});
+        Core\Http\Client::post("https://example.com/", {tlsVerifyHost: $check});
+        Core\Db::open({driver: Core\Db\Driver::Postgres, host: "db.example.com", database: "a", user: "a", password: "a", tlsPin: "sha256//AA=="});
+        Core\Ldap::open({url: "ldap://example.com", tls: Core\Ldap::Tls::None});
+        Core\Ldap::open({url: "ldap://example.com", tls: self::MODE, tlsCa: "a"});
+        // Each of these options has its default value, so none of them needs a grant.
+        Core\Http\Client::get("https://example.com/", {redirectToHttp: false, tlsVerify: true, tlsVerifyHost: true});
+        Core\Ldap::open({url: "ldap://example.com", tls: Core\Ldap::Tls::Required});
+    }
+}
+--FILE full/Client.nvs--
+<?nvs
+namespace Acme\Full;
+
+final class Client
+{
+    // The line for `Acme\Full` lists what each option needs, so these compile.
+    public static function send(): void
+    {
+        Core\Http\Client::get("https://example.com/", {tlsVerify: false, connectTo: "93.184.215.14"});
+        Core\Ldap::open({url: "ldap://example.com", tls: Core\Ldap::Tls::None});
+    }
+}
+--FILE package.toml--
+[grants]
+'Acme\Dep' = ["net.connect", "db.open", "ldap.open", "fs.read"]
+'Acme\Full' = ["net.connect", "net.connect_to", "tls.insecure", "ldap.open", "ldap.cleartext"]
+--EXPECT--
+
+--EXPECTF-ERROR--
+error[E0658]: the namespace `Acme\Dep` does not have the capability `net.connect_to`
+%A
+error[E0658]: the namespace `Acme\Dep` does not have the capability `net.downgrade`
+%A
+error[E0658]: the namespace `Acme\Dep` does not have the capability `tls.insecure`
+%A
+error[E0658]: the namespace `Acme\Dep` does not have the capability `tls.any_name`
+%A
+error[E0658]: the namespace `Acme\Dep` does not have the capability `tls.pin`
+%A
+error[E0658]: the namespace `Acme\Dep` does not have the capability `ldap.cleartext`
+%A
+error[E0658]: the namespace `Acme\Dep` does not have the capability `ldap.cleartext`
+%A
+error[E0658]: the namespace `Acme\Dep` does not have the capability `tls.anchors`
+%A
+error: aborting due to 8 errors
+To read what a code means and how to fix it, run `nvs agent show <code>`.

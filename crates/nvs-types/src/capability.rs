@@ -126,7 +126,7 @@ use nvs_hir::QName;
 use nvs_syntax::ast::{CallArgs, ExprKind, StringPart};
 
 use crate::defaults::ConstArg;
-use crate::expr_table::{ArgSlot, CapabilityGuard, Prepared, PreparedFact};
+use crate::expr_table::{ArgSlot, CapabilityGuard, ExprInfo, Prepared, PreparedFact};
 use crate::ty::Ty;
 use crate::{Ctx, Env};
 
@@ -397,6 +397,10 @@ pub(crate) fn prepare_cap_has(
 /// A missing `fs.read` is not refused for a read of the package's own file
 /// ([`own_file_word`]), so the site keeps the path such a read names.
 ///
+/// Each option of the call that needs a capability of its own is a site beside
+/// it ([`note_option`]), so a refusal names the option. The guard of an
+/// optional one is on the call, which throws when it runs.
+///
 /// The hook `crate::expr::calls` reaches once a call or a method reference has
 /// resolved, on the instance and the static path alike. `args` and `slots` are
 /// the call's written arguments and the parameter each fills.
@@ -410,6 +414,17 @@ pub(crate) fn reject_ungranted_call(
 ) {
     // The name is borrowed, so a call that needs nothing allocates nothing.
     let class = owner.as_str();
+    if !env.capability_options.is_empty() {
+        for arg in crate::expr::args::call_list(args) {
+            let Some(options) = env.capability_options.get(&arg.value.span).cloned() else {
+                continue;
+            };
+            for (option, cap) in options {
+                let what = format!("the option `{option}` of `{class}::{member}`");
+                reject_ungranted(&[cap], &what, span, ctx, env);
+            }
+        }
+    }
     // A loaded extension's class has no registry row: its needs are what its
     // manifest requests, for every method alike.
     let needs = nvs_stdlib::cap::needs(class, member)
@@ -433,8 +448,8 @@ pub(crate) fn reject_ungranted_call(
 }
 
 /// Records the site of the construct at `span`, named by `what`, that needs
-/// each of `needs`, for the grant pass. `spawn script` is the one such
-/// construct.
+/// each of `needs`, for the grant pass: `spawn script`, or an option of a call
+/// that needs a capability of its own.
 pub(crate) fn reject_ungranted(
     needs: &[Cap],
     what: &str,
@@ -448,6 +463,55 @@ pub(crate) fn reject_ungranted(
         own_file: None,
     };
     record_site(span, kind, ctx, env);
+}
+
+/// Records in [`Env::capability_options`] that the bag or the settings at `bag`
+/// write `option` with a value that needs a capability of its own
+/// ([`nvs_stdlib::registry::OPTION_CAPABILITIES`]). It is called once `value`
+/// is typed.
+///
+/// A value that is not a literal needs the capability, because what it is at
+/// run time is not known here. The door asks only the operator's grant, so a
+/// namespace that passed such a value would otherwise use the application's
+/// authority. An enum case is free only where the case itself is written, so a
+/// class constant that contains one needs the capability too.
+///
+/// Cost: one scan of a seven-row table per written option while compiling.
+pub(crate) fn note_option(
+    bag: Span,
+    option: &crate::ty::CoreShapeField,
+    value: &nvs_syntax::ast::Expr,
+    env: &mut Env<'_>,
+) {
+    use nvs_stdlib::registry::{FreeValue, OPTION_CAPABILITIES};
+    let Some(&(name, free, cap)) = OPTION_CAPABILITIES
+        .iter()
+        .find(|(name, ..)| *name == option.name)
+    else {
+        return;
+    };
+    let written = &value.unparenthesized().kind;
+    let needs = match free {
+        FreeValue::Absent => !matches!(written, ExprKind::Null),
+        FreeValue::Bool(free) => !matches!(written, ExprKind::Bool(is) if *is == free),
+        FreeValue::Case(owner, case) => {
+            matches!(env.interner.get(option.ty), Ty::Enum(is, ..) if is.as_str() == owner)
+                && !matches!(
+                    env.exprs.lookup(value.unparenthesized().span),
+                    Some(ExprInfo::EnumCase { enum_, case: found, .. })
+                        if enum_.as_str() == owner && found == case
+                )
+        }
+    };
+    if !needs {
+        return;
+    }
+    let noted = env.capability_options.entry(bag).or_default();
+    // A bag typed twice, such as one in a call whose arguments are inferred
+    // again, is noted once.
+    if !noted.contains(&(name, cap)) {
+        noted.push((name, cap));
+    }
 }
 
 /// A place in a body whose verdict depends on the namespace grants

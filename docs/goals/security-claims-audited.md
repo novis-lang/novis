@@ -318,10 +318,13 @@ The session keeps the judgment, the tests and the register.
 ### State
 
 Stages 1 to 3 are done, and stage 4 is under way. **Two confirmed holes are open**, and they are the first two items below. The
-register has 696 `unexamined` rows. No shipped code and no test changed in the last session.
+register has 696 `unexamined` rows. The last session fixed the hole of the options: `OPTION_CAPABILITIES`
+(`crates/nvs-stdlib/src/registry.rs`) names each option that needs a capability of its own, and the checker holds a package
+to it (`note_option`, `crates/nvs-types/src/capability.rs`). The search for the pattern found the first hole below.
 
-- Each hole has a conformance case that fails on the code of today. Both cases are in `.agent-tmp/stage4/`, which git ignores, because a red case
-  does not go into the tree. Move each to `tests/conformance/cap/` with its fix, and write its `--EXPECT--`, which is a placeholder.
+- Each hole has a case that fails on the code of today, in `.agent-tmp/stage4/`, which git ignores, because a red case does not go
+  into the tree: `sqlite.nvst` and `grants-a-package-replaces-no-outside-call-of-the-application.nvst`. Move each to
+  `tests/conformance/cap/` with its fix, and write its `--EXPECT--`, which is a placeholder.
 - `.agent-tmp/stage4/forwarding.patch` has the unfinished scan of forwarded door calls for `crates/nvs-stdlib/tests/capability.rs`.
   It compiles, and its test `probe_forwarded` only prints. Whoever finishes these three files deletes the folder.
 - Five readers went over the classes nobody had checked, the 110 rows of a member that needs none, and the rest of `needs-none`, the
@@ -336,16 +339,13 @@ and db6e557a43 makes the shards smaller. Both are on the local `main` and not pu
 Stage 4, its first item. The unexamined rows are 110 of `capabilities`, all of a member that needs none, 174 of `needs-none`, 43 of
 `extension-imports` and 7 with an `at`.
 
-- [ ] **Hole: an option passes the grants of a package** (`crates/nvs-types/src/capability.rs:403`). A package with `net.connect`
-  alone compiles `Core\Http\Client::get` with `connectTo`, `redirectToHttp: true` or `tlsVerify: false`. Only the operator's grant is
-  asked, at run time. No row names `net.connect_to`, `net.downgrade`, the four `tls.*` or `ldap.cleartext`, so the checker never asks a
-  package for one. The options are `tlsCa`, `tlsPin`, `tlsVerifyHost: false` and `tlsVerify: false` too (`judge_trust_at`,
-  `crates/nvs-stdlib/src/http.rs:3036`), also of `Core\Db::open` and `Core\Ldap::open`. Read how `Core\Ldap::open` takes its cleartext
-  setting (`crates/nvs-stdlib/src/ldap/mod.rs:415`). The way to fix it: one table of option, capability and the value that needs no
-  grant, beside `CAPABILITIES`. `reject_ungranted_call` adds the capability of each written option. The checker sees each one, because an
-  options argument must be written as `{...}` at the call (`check_options_arg`, `crates/nvs-types/src/expr/args.rs:1340`). A value
-  that is not a literal needs the grant. The case is `grants-a-package-relaxes-a-connection-only-with-its-grant.nvst`. Not run: the
-  database and LDAP. Search for the pattern once more before the fix, as the standing decision says.
+- [ ] **Hole: a package writes a SQLite file without `fs.write`** (`sqlite_file`, `crates/nvs-stdlib/src/db/open.rs:1007`). A package
+  with `db.open` and `fs.read` alone opened a file under `nvs run`, and `CREATE TABLE` wrote it. The door asks `fs.write` of the
+  operator's grant only, and opens read-only without it. The checker asks a package for no `fs.write`. A row in `CAPABILITIES` would
+  refuse a package that only reads. The recommended fix: the checker gives `open` a prepared word that says whether the namespace
+  has `fs.write`, as `Core\Cap::has` gets one (`PreparedFact::CapGrants`, `PREPARED_MEMBERS` at
+  `crates/nvs-stdlib/src/registry.rs:4368`). Without the word the file opens read-only, so a method reference fails closed. Then
+  `rule:core-classes/db-capabilities` says it.
 - [ ] **Hole: a package reads what the application sends** (`not_in_a_server`, `crates/nvs-stdlib/src/test.rs:3235`). Under `nvs run`, a
   package with no grants called `Core\Test::answerHttp("https://*", 200)`. The application's later request went to no host, and
   `Core\Test::sentHttp` gave the package its `Bearer` token. A served request is not affected. By reading alone, `answerSocket`,
@@ -370,6 +370,12 @@ Stage 4, its first item. The unexamined rows are 110 of `capabilities`, all of a
 
 These may be red in the full gate:
 
+- A case, an example or a Rust test where a namespace with a `[grants]` line writes `tlsVerify`, `connectTo` or another option of
+  `OPTION_CAPABILITIES`. The other tests of `crates/nvs-types`, because the format of the compile records is 26 and `Env` has one
+  more field. A test that lists the keys of `nvs meta`, which has `optionCapabilities` now. The website stamps of
+  `tools:packages/grants-what-each-namespace-may-do`, whose `about.md` changed.
+- `bun nv site --check changes`, which names `lang:programs/doc-comments`. Its tests moved in an earlier session, and its `unseen`
+  record is stale.
 - `crates/nvs-cli/tests/ungranted_members.rs` on Linux and macOS, where `Core\Net::connectLocal` and `setPermissions` take another
   way. A test or a page that reads the reasons of `Core\Csrf` or `Core\Passkey` from `nvs meta`.
 - A test, a case or an attack with a `..` in a path on Linux or macOS, such as
@@ -543,6 +549,9 @@ These may be red in the full gate:
 
 ### Backlog
 
+- The compiler panics at `crates/nvs-ir/src/lower/expr.rs:571` where a settings field has a case of an enum that does not exist:
+  `Core\Db::open({driver: Core\Db::Driver::Sqlite, path: ":memory:"})`. The enum is `Core\Db\Driver`. The checker reports
+  nothing. The release binary does it too. Reproduced, not fixed. No such program runs.
 - Suspects of the last readers, each read in the code and not run:
   - `Core\Http\Target` crosses into a child with its addresses. `approved` (`crates/nvs-stdlib/src/http.rs:3525`) asks the child's
     `net.connect` for the host and does not judge the addresses again. A child without the parent's `net.internal` may so reach an

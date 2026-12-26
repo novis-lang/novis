@@ -81,6 +81,10 @@
 //! that reaches a door, such as `spawn script`, and the capability it needs.
 //! It has no class to join on, so it is a roster of its own.
 //!
+//! `optionCapabilities` is [`nvs_stdlib::registry::OPTION_CAPABILITIES`]: each
+//! option that makes a call need one more capability, such as `tlsVerify`. It
+//! is joined on the option's name.
+//!
 //! `needsNone` is [`nvs_stdlib::registry::NEEDS_NONE`]: each class none of
 //! whose members reaches a door, with the reason. Every `Core` class is in
 //! `capabilities` or here, so the two together answer what any class can reach.
@@ -154,7 +158,7 @@ use nvs_hir::QName;
 use nvs_stdlib::registry::{
     CAPABILITIES, CLASSES, CONSTRUCT_CAPABILITIES, Const, CoreAlias, CoreClass, CoreConst,
     CoreEnum, CoreMethod, CoreOption, CoreTy, ENUMS, EnumDoc, ErrorDoc, MethodDoc, NEEDS_NONE,
-    ParamDoc, Qual, TextOrigin, aliases_of, class_type_params, constructor_of,
+    OPTION_CAPABILITIES, ParamDoc, Qual, TextOrigin, aliases_of, class_type_params, constructor_of,
 };
 use nvs_syntax::ast::{
     ClassDecl, ClassMember, ClassMemberKind, ConstMember, DocComment, DocTagKind, EnumDecl,
@@ -257,6 +261,7 @@ pub(crate) fn document() -> Value {
         "settable": nvs_config::settable::SETTABLE.iter().map(|row| json!({ "key": row.key, "how": row.how.name() })).collect::<Vec<_>>(),
         "capabilities": CAPABILITIES.iter().map(capability_json).collect::<Vec<_>>(),
         "constructs": CONSTRUCT_CAPABILITIES.iter().map(construct_json).collect::<Vec<_>>(),
+        "optionCapabilities": OPTION_CAPABILITIES.iter().map(|(option, _, cap)| json!({ "option": option, "capability": cap.name() })).collect::<Vec<_>>(),
         "needsNone": NEEDS_NONE.iter().map(|(class, reason)| json!({ "class": class, "reason": reason })).collect::<Vec<_>>(),
     })
 }

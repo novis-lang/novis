@@ -13,6 +13,9 @@ has every capability of the application.
 `Core\Env::get` needs `env`. `spawn script`, `Core\Queue::push` and the `upgrade` methods need
 `script.spawn`.
 
+Some options need one more capability. For example, `tlsVerify: false` needs `tls.insecure`, and
+`connectTo` needs `net.connect_to`. The page of each method says which options these are.
+
 A package lists what it needs in its own `package.toml`. A capability in `required` must be on its
 line. A capability in `optional` may be missing. Then the call throws a `RuntimeError`, and
 `Core\Cap::has` returns `false`.

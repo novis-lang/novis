@@ -4,7 +4,10 @@ each capability a member can ask. A file grant that only a `directory` block of
 `[imap]` or `[file_transfer]` asks has no row: the operator's block names the folder, and a row would ask
 the file grants of every namespace that opens a server. The second list names each class none of whose
 members reaches a door, with one reason per class. A third table names each language construct that reaches a door,
-such as `spawn script`, and the capability it needs. **None of them is read at run time.** The
+such as `spawn script`, and the capability it needs. A fourth table names each option that makes a call
+need one more capability, such as `tlsVerify`, with the one value that needs none. Its key is the option's
+name, because such an option means the same at every member that has it. A written value that is not a
+literal needs the capability, since the checker cannot know what it is. **None of them is read at run time.** The
 checker reads them while compiling, to hold each call to its namespace's grants
 (`rule:security/authority-is-the-enclosing-namespace`), the completeness tests read them, and the
 metadata command renders each as a roster of its own, which is how any renderer that wants a
