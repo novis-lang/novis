@@ -14,5 +14,7 @@ A test and a command-line program can call `answerSocket`. In server code, it th
 `LogicError`. Server code is a request, a connection, a scheduled task or a queued job. There is one
 exception: a request that a test sends with `Core\Test::request` may call it.
 
+Code of a package can call it only under `nvs test`. A package is code that a line of `[grants]` limits.
+
 **The examples below** show a service that sends messages, which service a URL gets, and a price
 feed client.

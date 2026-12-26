@@ -3,6 +3,23 @@
     {
       "kind": "fixed",
       "security": true,
+      "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:A/VC:H/VI:L/VA:N/SC:N/SI:N/SA:N",
+      "features": [
+        "Core\\Test::answerHttp",
+        "Core\\Test::answerSocket",
+        "Core\\Test::answerProcess",
+        "Core\\Test::answerCli",
+        "Core\\Test::tlsSession",
+        "Core\\Test::sentHttp",
+        "Core\\Test::sentSocket",
+        "Core\\Test::sentCli",
+        "tools:packages/grants-what-each-namespace-may-do"
+      ],
+      "text": "Outside `nvs test`, a package can no longer replace the web calls, commands and prompts of your program with `Core\\Test`. The call throws a `LogicError`. Before, a package with an empty `[grants]` line could do that in a command-line program. It could then read each request with `Core\\Test::sentHttp`, also its tokens."
+    },
+    {
+      "kind": "fixed",
+      "security": true,
       "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:A/VC:N/VI:H/VA:N/SC:N/SI:N/SA:N",
       "features": [
         "Core\\Db::open",

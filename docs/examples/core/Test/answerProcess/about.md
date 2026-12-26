@@ -14,5 +14,7 @@ returns the exit code. Text sent with `writeStdin()` is not used.
 
 In server code, `answerProcess` throws a `LogicError`.
 
+Code of a package can call it only under `nvs test`. A package is code that a line of `[grants]` limits.
+
 **The examples below** show a fake result for `run`, a fake result for `spawn`, and a test of a
 method for a tool that can fail.

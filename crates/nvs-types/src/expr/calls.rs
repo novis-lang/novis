@@ -961,6 +961,7 @@ pub(crate) fn infer_static_call(
         // can never change. See [`crate::capability::record_config_set`].
         crate::capability::record_config_set(owner, name, expr.span, args, ctx, env);
         crate::capability::prepare_grants(owner, name, expr.span, ctx, env);
+        crate::capability::record_application_call(owner, name, expr.span, ctx, env);
         // `rule:config/settings-and-secrets-are-a-programs-own-values`'s typo check reads the
         // names recorded here. See [`crate::setting_names`].
         crate::setting_names::record(owner, name, args, env);

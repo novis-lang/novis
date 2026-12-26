@@ -126,8 +126,9 @@ pub(crate) const ANSWER_PROCESS_DOC: MethodDoc = MethodDoc {
     ret: "Nothing. Each call adds one result.",
     errors: &[ErrorDoc {
         error: "LogicError",
-        desc: "The call runs in a request, a job or a scheduled task of a server. Or \
-               `exitCode` is outside the range of a 32-bit integer.",
+        desc: "The call runs in a request, a job or a scheduled task of a server. Or a package \
+               calls it outside `nvs test`. Or `exitCode` is outside the range of a 32-bit \
+               integer.",
     }],
 };
 
@@ -138,7 +139,7 @@ pub(crate) const SENT_CLI_DOC: MethodDoc = MethodDoc {
     params: &[],
     ret: "One `Core\\Test\\SentCommand` for each command, in the order the program ran them. The \
           list is empty when the program ran nothing.",
-    errors: &[],
+    errors: &[super::PACKAGE_CALL],
 };
 
 /// `Core\Test\SentCommand`'s class card — `rule:core-api/reference-card`.
@@ -170,11 +171,13 @@ nvs_runtime::nvs_helper! {
     /// `Core\Test::answerProcess(string $path, {stdout?, stderr?, exitCode?}): void` — adds one
     /// row to the context's [`nvs_runtime::AnswerTable`], which arms its process switch.
     ///
-    /// **A call in work a server runs throws** (`super::not_in_a_server`), for `answerHttp`'s
-    /// reason: a served program would then return output no program wrote.
-    fn nvs_core_test_answer_process(ctx, args: [4]) {
+    /// **A call in work a server runs throws, and so does a package's**
+    /// (`super::may_replace_the_world`), for `answerHttp`'s reason: a served program would then
+    /// return output no program wrote. Argument 0 is the prepared word.
+    fn nvs_core_test_answer_process(ctx, args: [5]) {
         let member = "Core\\Test::answerProcess";
-        super::not_in_a_server(ctx, member)?;
+        super::may_replace_the_world(ctx, args[0], member)?;
+        let args = &args[1..];
         let path = args[0].as_text().ok_or_else(|| {
             // Unreachable from source: the row's first parameter is `CoreTy::Text`.
             Fault::fatal(format!("{member} expected a `string` path, got tag {}", args[0].tag_byte()))
@@ -217,9 +220,10 @@ nvs_runtime::nvs_helper! {
 nvs_runtime::nvs_helper! {
     /// `Core\Test::sentCli(): array<Core\Test\SentCommand>` — what the program ran while the
     /// process rows were armed, oldest first. The records are built here, as `sentHttp` builds
-    /// its own, so the table stays plain data.
-    fn nvs_core_test_sent_cli(ctx, args: [0]) {
-        let _ = args;
+    /// its own, so the table stays plain data. A package's call throws
+    /// (`super::from_the_application`). Argument 0 is the prepared word.
+    fn nvs_core_test_sent_cli(ctx, args: [1]) {
+        super::from_the_application(ctx, args[0], "Core\\Test::sentCli")?;
         let mut out = NvsArray::new();
         for sent in ctx.faked_http().sent_processes() {
             let mut argv = NvsArray::new();
@@ -293,6 +297,7 @@ mod tests {
     #[test]
     fn answer_process_adds_a_row_and_throws_in_a_served_request() {
         let member = nvs_core_test_answer_process::HELPER;
+        let word = Value::int(crate::config::PREPARED_APPLICATION);
         let path = Value::text("/opt/none/git");
         let first = Value::text("first\n");
         let second = Value::text("main\n");
@@ -304,12 +309,16 @@ mod tests {
             refused(
                 &mut ctx,
                 member,
-                &[path, first, Value::null(), Value::int(0)]
+                &[word, path, first, Value::null(), Value::int(0)]
             ),
             None
         );
         assert_eq!(
-            refused(&mut ctx, member, &[path, second, warning, Value::int(3)]),
+            refused(
+                &mut ctx,
+                member,
+                &[word, path, second, warning, Value::int(3)]
+            ),
             None
         );
         assert!(ctx.faked_http().is_process_armed());
@@ -332,7 +341,7 @@ mod tests {
         let why = refused(
             &mut ctx,
             member,
-            &[path, Value::null(), Value::null(), too_big],
+            &[word, path, Value::null(), Value::null(), too_big],
         )
         .expect("an exit code past 32 bits throws");
         assert!(why.contains("32-bit integer"), "{why}");
@@ -342,7 +351,7 @@ mod tests {
         let why = refused(
             &mut served,
             member,
-            &[path, first, Value::null(), Value::int(0)],
+            &[word, path, first, Value::null(), Value::int(0)],
         )
         .expect("a served request throws");
         assert!(why.contains("Core\\Test::answerProcess"), "{why}");
@@ -363,8 +372,9 @@ mod tests {
     #[test]
     fn sent_cli_returns_each_command_with_its_path_and_arguments() {
         fn sent(ctx: &mut Ctx) -> Vec<String> {
-            let list = nvs_runtime::call(nvs_core_test_sent_cli::HELPER, ctx, &[] as &[Value])
-                .expect("reading the list cannot fail");
+            let word = Value::int(crate::config::PREPARED_APPLICATION);
+            let list = nvs_runtime::call(nvs_core_test_sent_cli::HELPER, ctx, &[word])
+                .expect("the application may read the list");
             let mut seen = Vec::new();
             let mut index = 0_i64;
             while let Some(record) =

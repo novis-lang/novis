@@ -4442,6 +4442,15 @@ pub const PREPARED_MEMBERS: &[(&str, &str)] = &[
     (crate::cap::NAME, "has"),
     // Handed its namespace's capabilities, as `has` is.
     (crate::db::NAME, "open"),
+    // `crate::test::APPLICATION_MEMBERS`, each handed the application's word.
+    (crate::test::NAME, "answerCli"),
+    (crate::test::NAME, "answerHttp"),
+    (crate::test::NAME, "answerProcess"),
+    (crate::test::NAME, "answerSocket"),
+    (crate::test::NAME, "sentCli"),
+    (crate::test::NAME, "sentHttp"),
+    (crate::test::NAME, "sentSocket"),
+    (crate::test::NAME, "tlsSession"),
     // `OWN_FILE_READS`, each handed the own-file word of its literal path.
     (crate::io::NAME, "read"),
     (crate::io::NAME, "readText"),

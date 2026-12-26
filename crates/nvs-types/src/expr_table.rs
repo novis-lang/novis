@@ -332,7 +332,7 @@ crate::record::codec_enum!(PreparedFact {
     0 => RegexTier(tier),
     1 => CldrPattern,
     2 => SecretDirective,
-    3 => ApplicationSet,
+    3 => ApplicationCall,
     4 => CapGrants(grants),
     5 => OwnFile(file),
 });
@@ -2032,12 +2032,13 @@ pub enum PreparedFact {
     /// call is typed `?secret string`. `crate::secret_directive` owns why the
     /// member needs to be told.
     SecretDirective,
-    /// That a `Core\Config::set` or `restore` call is written in the
-    /// application's own code, so it may set any settable key, raise a limit
-    /// up to its ceiling, and restore any key.
-    /// `crate::capability::prepare_config_set` owns why the member needs to be
-    /// told.
-    ApplicationSet,
+    /// That the call is written in the application's own code. A
+    /// `Core\Config::set` or `restore` may then set any settable key, raise a
+    /// limit up to its ceiling, and restore any key
+    /// (`crate::capability::record_config_set`). A member
+    /// `nvs_stdlib::cap::takes_application` names may then run outside
+    /// `nvs test` (`crate::capability::record_application_call`).
+    ApplicationCall,
     /// The capabilities the call's namespace holds, as
     /// `nvs_stdlib::cap::grants_mask` encodes them, for a member
     /// `nvs_stdlib::cap::takes_grants` names.
@@ -4955,7 +4956,7 @@ impl ExprTypeTable {
                 PreparedFact::RegexTier(tier) => Some(tier),
                 PreparedFact::CldrPattern
                 | PreparedFact::SecretDirective
-                | PreparedFact::ApplicationSet
+                | PreparedFact::ApplicationCall
                 | PreparedFact::CapGrants(_)
                 | PreparedFact::OwnFile(_) => None,
             })
@@ -4972,7 +4973,7 @@ impl ExprTypeTable {
                 PreparedFact::RegexTier(tier) => Some((prepared.literal, tier)),
                 PreparedFact::CldrPattern
                 | PreparedFact::SecretDirective
-                | PreparedFact::ApplicationSet
+                | PreparedFact::ApplicationCall
                 | PreparedFact::CapGrants(_)
                 | PreparedFact::OwnFile(_) => None,
             })

@@ -173,6 +173,18 @@ pub fn takes_grants(class: &str, member: &str) -> bool {
     is_query(class, member) || (class == crate::db::NAME && member == "open")
 }
 
+/// Whether the checker hands `class::member` the word
+/// `crate::config::PREPARED_APPLICATION` when the call is written in the
+/// application's own code. These are the members of `Core\Test` that replace
+/// what the outside world gives the program, or return what the program sent
+/// there. The table they use belongs to the whole program, so a package that
+/// could fill it would read the application's requests
+/// (`rule:testing/an-outbound-call-is-answered-from-a-table`).
+#[must_use]
+pub fn takes_application(class: &str, member: &str) -> bool {
+    class == crate::test::NAME && crate::test::APPLICATION_MEMBERS.contains(&member)
+}
+
 /// Whether `name` is one of `rule:security/capability-roster-is-closed`'s roster names.
 ///
 /// The roster itself is `nvs_config::capability::Cap`, which is where a grant

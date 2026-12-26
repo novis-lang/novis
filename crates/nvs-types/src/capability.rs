@@ -181,7 +181,7 @@ pub(crate) fn reject_unknown_capability(
 /// with the verdict on its written name as the application's and as a
 /// package's. The pass picks one by the namespace's authority ([`judge`]).
 ///
-/// The application's call carries [`PreparedFact::ApplicationSet`]. A package
+/// The application's call carries [`PreparedFact::ApplicationCall`]. A package
 /// sets a `[limits]` key alone, lowers it and never raises it, and restores
 /// only what a package set
 /// (`rule:security/package-authority-is-granted-one-line-at-a-time`). The
@@ -214,6 +214,24 @@ pub(crate) fn record_config_set(
         as_package: verdict(true),
     };
     record_site(span, kind, ctx, env);
+}
+
+/// Records the site of a call to a member
+/// [`nvs_stdlib::cap::takes_application`] names, for the grant pass. The
+/// application's call carries [`PreparedFact::ApplicationCall`], and the member
+/// throws without it outside `nvs test`. The call of a package still compiles,
+/// because the package's own tests make it. A method reference carries no
+/// word, so it throws too. Cost: one site per such call while compiling.
+pub(crate) fn record_application_call(
+    owner: &QName,
+    member: &str,
+    span: Span,
+    ctx: &Ctx<'_>,
+    env: &mut Env<'_>,
+) {
+    if nvs_stdlib::cap::takes_application(owner.as_str(), member) {
+        record_site(span, SiteKind::ApplicationOnly, ctx, env);
+    }
 }
 
 /// The written name of a `Core\Config::set` or `restore`, with its span.
@@ -555,6 +573,9 @@ pub(crate) enum SiteKind {
         as_application: Option<Diagnostic>,
         as_package: Option<Diagnostic>,
     },
+    /// A call to a member only the application may make
+    /// ([`record_application_call`]).
+    ApplicationOnly,
 }
 
 crate::record::codec_struct!(CapSite {
@@ -567,6 +588,7 @@ crate::record::codec_enum!(SiteKind {
     0 => Needs { what, needs, own_file },
     1 => Grants,
     2 => ConfigSet { as_application, as_package },
+    3 => ApplicationOnly,
 });
 
 /// Records `kind` at `span` for the grant pass. A site in the global
@@ -671,6 +693,26 @@ fn declared_namespaces<'s>(
     }
 }
 
+/// Files [`PreparedFact::ApplicationCall`] at `span` where `authority` is the
+/// application's, and returns whether it is.
+fn prepare_application(
+    span: Span,
+    authority: &Authority<'_>,
+    exprs: &mut crate::expr_table::ExprTypeTable,
+) -> bool {
+    let application = matches!(authority, Authority::Application);
+    if application {
+        exprs.record_prepared(
+            span,
+            Prepared {
+                literal: span,
+                fact: PreparedFact::ApplicationCall,
+            },
+        );
+    }
+    application
+}
+
 /// Decides `site` under `authority`. `file` is the `package.toml` the table
 /// was read from, which a refusal names.
 fn apply(
@@ -698,14 +740,7 @@ fn apply(
             as_application,
             as_package,
         } => {
-            let verdict = if matches!(authority, Authority::Application) {
-                exprs.record_prepared(
-                    span,
-                    Prepared {
-                        literal: span,
-                        fact: PreparedFact::ApplicationSet,
-                    },
-                );
+            let verdict = if prepare_application(span, authority, exprs) {
                 as_application
             } else {
                 as_package
@@ -713,6 +748,9 @@ fn apply(
             if let Some(diagnostic) = verdict {
                 diags.report(diagnostic.clone());
             }
+        }
+        SiteKind::ApplicationOnly => {
+            prepare_application(span, authority, exprs);
         }
         SiteKind::Needs {
             what,

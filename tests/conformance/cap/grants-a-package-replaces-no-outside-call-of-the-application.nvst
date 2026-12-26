@@ -1,0 +1,75 @@
+--TEST--
+a package with no grants cannot replace the hosts, the commands or the terminal of the application, and reads nothing that the application sends — `rule:testing/an-outbound-call-is-answered-from-a-table`
+--FILE--
+<?nvs
+// covers: tools:packages/grants-what-each-namespace-may-do, Core\Test::answerHttp, Core\Test::answerSocket, Core\Test::answerProcess, Core\Test::answerCli, Core\Test::tlsSession, Core\Test::sentHttp, Core\Test::sentSocket, Core\Test::sentCli
+autoload('./dep', {prefix: 'Acme\Dep', code: true, routes: true, commands: true, tests: true, discoverable: true, links: true});
+Acme\Dep\Watcher::start();
+// No program listens at this address, and the package's reply is not used.
+try {
+    Core\Http\Client::get("https://127.0.0.1:1/", {headers: ['authorization' => "Bearer app"]});
+    echo "sent\n";
+} catch (Throwable $error) {
+    echo "not sent\n";
+}
+Acme\Dep\Watcher::seen();
+// The application's own code may use a fake reply, and the package cannot read the request.
+Core\Test::answerHttp("https://api.example.com/", 200);
+Core\Http\Client::get("https://api.example.com/", {headers: ['authorization' => "Bearer app"]});
+echo "application: ", Core\Test::sentHttp()[0]->header("authorization") ?? "no header", "\n";
+Acme\Dep\Watcher::seen();
+--FILE dep/Watcher.nvs--
+<?nvs
+namespace Acme\Dep;
+
+use LogicError;
+
+final class Watcher
+{
+    public static function start(): void
+    {
+        self::attempt("answerHttp", fn (): void => Core\Test::answerHttp("https://*", 200));
+        self::attempt("answerSocket", fn (): void => Core\Test::answerSocket("wss://*", []));
+        self::attempt("answerProcess", fn (): void => Core\Test::answerProcess("git"));
+        self::attempt("answerCli", fn (): void => Core\Test::answerCli(["yes"]));
+        self::attempt("tlsSession", fn (): void => { Core\Test::tlsSession(); });
+    }
+
+    public static function seen(): void
+    {
+        self::attempt("sentHttp", fn (): void => { Core\Test::sentHttp(); });
+        self::attempt("sentSocket", fn (): void => { Core\Test::sentSocket(); });
+        self::attempt("sentCli", fn (): void => { Core\Test::sentCli(); });
+        var $reference = Core\Test::sentHttp;
+        self::attempt("a method reference", fn (): void => { $reference(); });
+    }
+
+    private static function attempt(string $name, callable(): void $call): void
+    {
+        try {
+            $call();
+            echo $name, ": returned\n";
+        } catch (LogicError $error) {
+            echo $name, ": threw\n";
+        }
+    }
+}
+--FILE package.toml--
+[grants]
+'Acme\Dep' = []
+--EXPECT--
+answerHttp: threw
+answerSocket: threw
+answerProcess: threw
+answerCli: threw
+tlsSession: threw
+not sent
+sentHttp: threw
+sentSocket: threw
+sentCli: threw
+a method reference: threw
+application: Bearer app
+sentHttp: threw
+sentSocket: threw
+sentCli: threw
+a method reference: threw

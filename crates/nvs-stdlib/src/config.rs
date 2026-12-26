@@ -83,11 +83,13 @@ pub(crate) const NAME: &str = "Core\\Config";
 pub const PREPARED_SECRET: i64 = 4;
 
 /// The word `crate::registry::PREPARED_MEMBERS`' argument 0 carries when a
-/// `set` or `restore` call is written in the application's own code: a
-/// namespace no `[grants]` line matches. Any other word, a method reference's
-/// included, reaches the member as a package's call, which may lower a limit
-/// and never raise one, and restores only what a package set. Minted from the
-/// same space as [`PREPARED_SECRET`].
+/// `set` or `restore` call, or a call to a member
+/// `crate::cap::takes_application` names, is written in the application's own
+/// code: a namespace no `[grants]` line matches. Any other word, a method
+/// reference's included, reaches the member as a package's call. A package's
+/// `set` may lower a limit and never raise one, its `restore` undoes only what
+/// a package set, and the members of `Core\Test` throw. Minted from the same
+/// space as [`PREPARED_SECRET`].
 pub const PREPARED_APPLICATION: i64 = 5;
 
 /// What `Core\Config::setting` returns when a block sets the name: each type a

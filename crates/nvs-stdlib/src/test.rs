@@ -1626,8 +1626,7 @@ const SCRIPT_ANSWERS_DOC: MethodDoc = MethodDoc {
         error: "LogicError",
         desc: "The call runs in a server, such as in a request, a connection, a scheduled \
                task or a queued job. There is one exception: a request that a test sends with \
-               `Core\\Test::request` may call it. Tests and command-line programs may always \
-               call it.",
+               `Core\\Test::request` may call it. Or a package calls it outside `nvs test`.",
     }],
 };
 
@@ -1999,8 +1998,8 @@ const ANSWER_HTTP_DOC: MethodDoc = MethodDoc {
                the status is not from `100` to `999`. Or the call gives a `tls` session for an \
                `http://` URL, which has no TLS. Or the call runs in a server, such as in a \
                request, a connection, a scheduled task or a queued job. There is one \
-               exception: a request that a test sends with `Core\\Test::request` may call it. \
-               Tests and command-line programs may always call it.",
+               exception: a request that a test sends with `Core\\Test::request` may call it. Or \
+               a package calls it outside `nvs test`.",
     }],
 };
 
@@ -2062,9 +2061,15 @@ const TLS_SESSION_DOC: MethodDoc = MethodDoc {
                pairs with the keys above. Or the expiry is before 1950 or after 9999. Or the \
                call runs in a server, such as in a request, a connection, a scheduled task or \
                a queued job. There is one exception: a request that a test sends with \
-               `Core\\Test::request` may call it. Tests and command-line programs may always \
-               call it.",
+               `Core\\Test::request` may call it. Or a package calls it outside `nvs test`.",
     }],
+};
+
+/// The error of a `sent*` member that a package calls ([`from_the_application`]).
+const PACKAGE_CALL: ErrorDoc = ErrorDoc {
+    error: "LogicError",
+    desc: "A package calls it outside `nvs test`. Only the code of the application may call it \
+           there.",
 };
 
 /// `Core\Test::sentHttp`'s reference card — `rule:core-api/reference-card`.
@@ -2077,7 +2082,7 @@ const SENT_HTTP_DOC: MethodDoc = MethodDoc {
           because the program wrote all of it. A `secret` value is a value the program must keep \
           hidden, such as a password. If the program sent one, it is plain text here, so a test \
           can compare it.",
-    errors: &[],
+    errors: &[PACKAGE_CALL],
 };
 
 /// `Core\Test::answerSocket`'s reference card — `rule:core-api/reference-card`.
@@ -2122,8 +2127,7 @@ const ANSWER_SOCKET_DOC: MethodDoc = MethodDoc {
         error: "LogicError",
         desc: "The call runs in a server, such as in a request, a connection, a scheduled \
                task or a queued job. There is one exception: a request that a test sends with \
-               `Core\\Test::request` may call it. Tests and command-line programs may always \
-               call it.",
+               `Core\\Test::request` may call it. Or a package calls it outside `nvs test`.",
     }],
 };
 
@@ -2136,7 +2140,7 @@ const SENT_SOCKET_DOC: MethodDoc = MethodDoc {
           is set for a `send`, and `bytes` for a `sendBytes`. When two sockets are open at once, \
           their frames are mixed in the order they were written. To check them apart, a test \
           uses one peer at a time.",
-    errors: &[],
+    errors: &[PACKAGE_CALL],
 };
 
 /// `Core\Test::double`'s reference card — `rule:core-api/reference-card`.
@@ -3179,11 +3183,12 @@ nvs_runtime::nvs_helper! {
     /// fixed clock, and `rule:testing/isolate-per-test`'s per-test isolate is what scopes it —
     /// that field's docs are the home of both decisions.
     ///
-    /// **A call in work a server runs throws** ([`not_in_a_server`]). A test
-    /// and a CLI program may call it.
-    fn nvs_core_test_answer_cli(ctx, args: [1]) {
-        not_in_a_server(ctx, "Core\\Test::answerCli")?;
-        ctx.script_answers(lines_of(args[0])?);
+    /// **A call in work a server runs throws, and so does a package's**
+    /// ([`may_replace_the_world`]). A test and a CLI program may call it.
+    /// Argument 0 is the prepared word.
+    fn nvs_core_test_answer_cli(ctx, args: [2]) {
+        may_replace_the_world(ctx, args[0], "Core\\Test::answerCli")?;
+        ctx.script_answers(lines_of(args[1])?);
         Ok(Value::null())
     }
 }
@@ -3215,8 +3220,62 @@ nvs_runtime::nvs_helper! {
     }
 }
 
-/// The check `answerCli`, `answerHttp`, `tlsSession` and `answerSocket`
-/// run first. Each replaces something the outside world gives a program, so
+/// The members of `Core\Test` that only a test and the application's own code
+/// may call. Each is on `crate::registry::PREPARED_MEMBERS`, and the checker
+/// hands it the application's word through `crate::cap::takes_application`.
+///
+/// `sentMail`, `pushedJobs` and `answerMail` are not here: they read the
+/// records of `nvs test` alone.
+pub(crate) const APPLICATION_MEMBERS: &[&str] = &[
+    "answerCli",
+    "answerHttp",
+    "answerProcess",
+    "answerSocket",
+    "sentCli",
+    "sentHttp",
+    "sentSocket",
+    "tlsSession",
+];
+
+/// The check each `answer*` member and `tlsSession` run first:
+/// [`not_in_a_server`], then [`from_the_application`].
+///
+/// # Errors
+///
+/// Those of the two checks.
+fn may_replace_the_world(ctx: &Ctx, word: Value, member: &str) -> Result<(), Fault> {
+    not_in_a_server(ctx, member)?;
+    from_the_application(ctx, word, member)
+}
+
+/// The check that a member of [`APPLICATION_MEMBERS`] is called by a test or
+/// by the application's own code. `word` is the member's prepared argument 0.
+///
+/// The table of answers belongs to the whole program. A package that could
+/// fill it under `nvs run` would stop the application's own requests and read
+/// their tokens (`rule:testing/an-outbound-call-is-answered-from-a-table`). A
+/// method reference has no word, so it throws wherever it was written.
+/// **What it spends:** one pointer test and one integer compare per call.
+///
+/// # Errors
+///
+/// A `LogicError` naming `member`, for a call without the word outside
+/// `nvs test`.
+fn from_the_application(ctx: &Ctx, word: Value, member: &str) -> Result<(), Fault> {
+    if ctx.test_records().is_some() || word.as_int() == Some(crate::config::PREPARED_APPLICATION) {
+        return Ok(());
+    }
+    Err(Fault::thrown_as(
+        ThrownClass::Logic,
+        format!(
+            "Outside `nvs test`, only the application's own code may call `{member}`. A package \
+             and a method reference may not."
+        ),
+    ))
+}
+
+/// The check that no server runs a call that replaces the outside world. Each
+/// such member replaces something the outside world gives a program, so
 /// each throws in work a server runs: a request, a connection, a scheduled
 /// fire and a job. A test left in a served program then cannot fake the
 /// replies of a payment provider in production.
@@ -3333,7 +3392,8 @@ nvs_runtime::nvs_helper! {
     /// call that matches no row does, and a table with no rows in it would then
     /// make every outbound call in the test a refusal it never asked for.
     ///
-    /// **A call in work a server runs throws** ([`not_in_a_server`]). A call
+    /// **A call in work a server runs throws, and so does a package's**
+    /// ([`may_replace_the_world`]). Argument 0 is the prepared word. A call
     /// answered from here opens no socket, resolves no name and asks no
     /// capability, so in a served program the table would give replies no host
     /// sent. A test and a CLI program, such as an example, may call it.
@@ -3343,9 +3403,10 @@ nvs_runtime::nvs_helper! {
     /// omits as the never-written marker
     /// (`rule:core-api/omission-is-not-a-written-null`) and the two arrive
     /// under different tags rather than as one argument.
-    fn nvs_core_test_answer_http(ctx, args: [6]) {
+    fn nvs_core_test_answer_http(ctx, args: [7]) {
         let member = "Core\\Test::answerHttp";
-        not_in_a_server(ctx, member)?;
+        may_replace_the_world(ctx, args[0], member)?;
+        let args = &args[1..];
         let url = args[0].as_text().ok_or_else(|| {
             // Unreachable from source: the row's first parameter is
             // `CoreTy::Text`, so `E0401` refuses anything else a phase earlier.
@@ -3438,16 +3499,19 @@ nvs_runtime::nvs_helper! {
     /// the test's own clock, so a `#[Test(at: …)]` gets the same expiry every
     /// run.
     ///
-    /// **A call in work a server runs throws** ([`not_in_a_server`]): a
+    /// **A call in work a server runs throws, and so does a package's**
+    /// ([`may_replace_the_world`]). Argument 0 is the prepared word. A
     /// `TlsInfo` a served program can forge is one a log or a check might
     /// trust.
     ///
     /// # Errors
     ///
-    /// A `LogicError` carrying `described`'s sentence, or [`not_in_a_server`]'s.
-    fn nvs_core_test_tls_session(ctx, args: [6]) {
+    /// A `LogicError` carrying `described`'s sentence, or
+    /// [`may_replace_the_world`]'s.
+    fn nvs_core_test_tls_session(ctx, args: [7]) {
         let member = "Core\\Test::tlsSession";
-        not_in_a_server(ctx, member)?;
+        may_replace_the_world(ctx, args[0], member)?;
+        let args = &args[1..];
         let now = crate::time::wall_clock(ctx).ok_or_else(|| {
             // Unreachable from source: `Core\Test::advance` refuses to store a
             // reading outside the representable range.
@@ -3546,9 +3610,13 @@ nvs_runtime::nvs_helper! {
     /// off the network for calls as well, because the all-or-nothing rule is
     /// about what an outbound anything that matches no row does, and a table
     /// armed for one half only would let the other half reach a host.
-    fn nvs_core_test_answer_socket(ctx, args: [3]) {
+    ///
+    /// **A call in work a server runs throws, and so does a package's**
+    /// ([`may_replace_the_world`]). Argument 0 is the prepared word.
+    fn nvs_core_test_answer_socket(ctx, args: [4]) {
         let member = "Core\\Test::answerSocket";
-        not_in_a_server(ctx, member)?;
+        may_replace_the_world(ctx, args[0], member)?;
+        let args = &args[1..];
         let url = args[0].as_text().ok_or_else(|| {
             // Unreachable from source: the row's first parameter is
             // `CoreTy::Text`, so `E0401` refuses anything else a phase earlier.
@@ -3577,8 +3645,11 @@ nvs_runtime::nvs_helper! {
     /// never asked about costs its own octets and nothing else, and no
     /// reference to a `Core`-owned instance is held across the calls between a
     /// send and the assertion about it.
-    fn nvs_core_test_sent_socket(ctx, args: [0]) {
-        let _ = args;
+    ///
+    /// A package's call throws ([`from_the_application`]). Argument 0 is the
+    /// prepared word.
+    fn nvs_core_test_sent_socket(ctx, args: [1]) {
+        from_the_application(ctx, args[0], "Core\\Test::sentSocket")?;
         let mut out = nvs_runtime::NvsArray::new();
         for frame in ctx.faked_http().sent_frames() {
             out.append(frame_message(frame));
@@ -3596,8 +3667,11 @@ nvs_runtime::nvs_helper! {
     /// asked about costs a `String` and two `Vec`s, and no reference to a
     /// `Core`-owned instance is held across the calls between one send and the
     /// assertion about it.
-    fn nvs_core_test_sent_http(ctx, args: [0]) {
-        let _ = args;
+    ///
+    /// A package's call throws ([`from_the_application`]). Argument 0 is the
+    /// prepared word.
+    fn nvs_core_test_sent_http(ctx, args: [1]) {
+        from_the_application(ctx, args[0], "Core\\Test::sentHttp")?;
         let mut out = nvs_runtime::NvsArray::new();
         for sent in ctx.faked_http().sent() {
             let mut headers = nvs_runtime::NvsArray::new();
@@ -7270,6 +7344,7 @@ mod tests {
     fn answer_http_takes_every_status_a_status_line_carries_and_a_refused_answer_arms_nothing() {
         fn answer(ctx: &mut Ctx, url: &str, status: u64, json: Value) -> Result<(), String> {
             let args = [
+                APPLICATION,
                 Value::text(url),
                 Value::uint(status),
                 json,
@@ -7323,8 +7398,13 @@ mod tests {
         assert!(ctx.faked_http_mut().is_armed());
     }
 
+    /// The prepared word of a call in the application's own code.
+    const APPLICATION: Value = Value::int(crate::config::PREPARED_APPLICATION);
+
     /// The four members that replace the outside world throw in a served
     /// request and arm nothing there, and a test's own request may call them.
+    /// In a command-line program they throw without the application's word, as
+    /// the two members that return what the program sent do.
     // covers: Core\Test::answerHttp, Core\Test::answerSocket, Core\Test::tlsSession, Core\Test::answerCli
     #[test]
     fn the_members_that_replace_the_outside_world_throw_in_a_served_request() {
@@ -7343,6 +7423,7 @@ mod tests {
         let url = Value::text("https://api.example.com/");
         let none = Value::array(nvs_runtime::NvsArray::new());
         let http = [
+            APPLICATION,
             url,
             Value::uint(200),
             Value::unset(),
@@ -7350,9 +7431,10 @@ mod tests {
             none,
             Value::null(),
         ];
-        let socket = [url, none, Value::unset()];
-        let tls = [Value::unset(); 6];
-        let script = [none];
+        let socket = [APPLICATION, url, none, Value::unset()];
+        let mut tls = [Value::unset(); 7];
+        tls[0] = APPLICATION;
+        let script = [APPLICATION, none];
         let calls: [(&str, nvs_runtime::Helper, &[Value]); 4] = [
             ("answerHttp", nvs_core_test_answer_http::HELPER, &http),
             ("answerSocket", nvs_core_test_answer_socket::HELPER, &socket),
@@ -7370,6 +7452,28 @@ mod tests {
             "a refused call arms nothing"
         );
 
+        let mut command = Ctx::buffered();
+        let sent: [(&str, nvs_runtime::Helper, &[Value]); 2] = [
+            ("sentHttp", nvs_core_test_sent_http::HELPER, &[APPLICATION]),
+            (
+                "sentSocket",
+                nvs_core_test_sent_socket::HELPER,
+                &[APPLICATION],
+            ),
+        ];
+        for (name, member, args) in calls.into_iter().chain(sent) {
+            let mut package = args.to_vec();
+            package[0] = Value::int(crate::regex::PREPARED_NONE);
+            let why = refused(&mut command, member, &package)
+                .unwrap_or_else(|| panic!("`{name}` throws in a package"));
+            assert!(why.contains("only the application's own code"), "{why}");
+            assert!(why.contains(&format!("Core\\Test::{name}")), "{why}");
+        }
+        assert!(
+            !command.faked_http_mut().is_armed() && !command.has_scripted_answer(),
+            "a package's call arms nothing"
+        );
+
         served.set_test_records(nvs_runtime::test_records::TestRecords::new());
         assert_eq!(
             refused(&mut served, nvs_core_test_answer_http::HELPER, &http),
@@ -7379,7 +7483,7 @@ mod tests {
             served.faked_http_mut().is_armed(),
             "a test's request arms the table"
         );
-        for arg in [url, none, http[3]] {
+        for arg in [url, none, http[4]] {
             dropped(arg);
         }
     }
@@ -7407,6 +7511,7 @@ mod tests {
                 });
             }
             let args = [
+                APPLICATION,
                 Value::text(url),
                 Value::array(list),
                 protocol.map_or_else(Value::null, Value::text),
@@ -8078,7 +8183,7 @@ mod tests {
 
         fn sent(ctx: &mut Ctx) -> Vec<String> {
             let answered =
-                nvs_runtime::call(nvs_core_test_sent_socket::HELPER, ctx, &[] as &[Value])
+                nvs_runtime::call(nvs_core_test_sent_socket::HELPER, ctx, &[APPLICATION])
                     .expect("reading the record cannot fail");
             let list = crate::arr::borrowed(answered.array_ptr().expect("a list of messages"));
             let mut seen = Vec::new();
@@ -8130,7 +8235,7 @@ mod tests {
             Value::text(of)
         }
         fn sent(ctx: &mut Ctx) -> Vec<String> {
-            let answered = nvs_runtime::call(nvs_core_test_sent_http::HELPER, ctx, &[] as &[Value])
+            let answered = nvs_runtime::call(nvs_core_test_sent_http::HELPER, ctx, &[APPLICATION])
                 .expect("reading the record cannot fail");
             let list = crate::arr::borrowed(answered.array_ptr().expect("a list of records"));
             let mut seen = Vec::new();
@@ -8244,9 +8349,8 @@ mod tests {
             headers: vec![("content-type".into(), "application/json".into())],
             body: b"{\"stock\":3}".to_vec(),
         });
-        let answered =
-            nvs_runtime::call(nvs_core_test_sent_http::HELPER, &mut ctx, &[] as &[Value])
-                .expect("reading the record cannot fail");
+        let answered = nvs_runtime::call(nvs_core_test_sent_http::HELPER, &mut ctx, &[APPLICATION])
+            .expect("reading the record cannot fail");
         let record = crate::arr::borrowed(answered.array_ptr().expect("a list of records"))
             .get_index(0)
             .expect("one record");
@@ -10642,7 +10746,8 @@ mod tests {
                 list.append(Value::text(line));
             }
             let list = Value::array(list);
-            let answered = nvs_runtime::call(nvs_core_test_answer_cli::HELPER, ctx, &[list]);
+            let answered =
+                nvs_runtime::call(nvs_core_test_answer_cli::HELPER, ctx, &[APPLICATION, list]);
             dropped(list);
             dropped(answered.expect("scripting answers never throws"));
         }

@@ -10,5 +10,8 @@ request did not have it. The name can use upper or lower case letters. `body()` 
 A `secret` value is a value your program must keep hidden, such as a password. If your program sent
 one, it is plain text in the `SentRequest`. A test can then compare it with the value it expects.
 
+Code of a package can call `sentHttp` only under `nvs test`. Otherwise it throws a `LogicError`. A
+package is code that a line of `[grants]` limits.
+
 **The examples below** show how to read one request, how the list grows with each request, and a
 test of an API client that must send a token.

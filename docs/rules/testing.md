@@ -1247,6 +1247,15 @@ served program would otherwise give it replies no host sent. A test, a request o
 a CLI program may call them, because every example and attack that calls a host runs under `nvs run`
 and answers itself from this table.
 
+**Outside `nvs test`, only the application's own code reaches the table.** The table belongs to the whole
+program. A package with no grants that could fill it would stop the application's requests, commands
+and prompts, and `sentHttp` would give it their tokens. So the five members above, `sentHttp`,
+`sentSocket` and `sentCli` throw a `LogicError` for a call in a namespace a `[grants]` line matches. The
+member cannot see its caller, so the checker hands the application's call a prepared word, as it does for
+`Core\Config::set` ([`security/package-authority-is-granted-one-line-at-a-time`](security.md#security-package-authority-is-granted-one-line-at-a-time)). A method reference
+carries no word and throws too. A package's own tests run under `nvs test` and call every member. The
+word costs one constant and one compare per call, and no memory.
+
 - **Memory:** one copy of a described chain, about 1 KB, per registered answer that names a session,
   for the life of the test's context, and a fresh `Core\Http\TlsInfo` per reply that answer serves,
   released with the reply. A process row is its path and its two outputs, and a sent command its
@@ -1260,9 +1269,11 @@ two outputs once, for the life of the task that holds the handle. A program outs
 - **One switch for HTTP rows and process rows.** A test that answers one HTTP call would then fail
   every real command it runs, such as a `git` its fixture needs. Each switch takes the test off the
   one outside world its rows describe.
-- **Refusing the four members everywhere outside `nvs test`.** Every example, attack and bench that
-  calls a host would need a test class around it, and a CLI program that fakes its own calls harms
+- **Refusing these members everywhere outside `nvs test`.** Every example, attack and bench that
+  calls a host would need a test class around it, and an application that fakes its own calls harms
   nobody but itself.
+- **A compile error for a package's call.** The package's own tests make the same call, and the checker
+  does not know whether a method runs under `nvs test`.
 - **Skipping the Novis proofs for `Core\Http\TlsInfo`.** Rust tests alone leave seven public members
   with no example a reader can learn from, and the audit test above still could not be written.
 - **A local TLS test server beside `Core\Test::serverUrl`.** A real handshake would need a certificate
@@ -2843,6 +2854,10 @@ compile in a namespace never granted it. The same scan holds the second list: a 
 member of a class on it fails, and so does a door call with a forwarded member in a module whose
 every class is on it. A door call whose label is not a `Core` member is a language construct's,
 such as `spawn script`, and it fails unless the construct table names every capability it asks.
+
+Each capability of the roster is on some table: a member's, a construct's or an option's. One on no
+table is one the checker never asks of a namespace, so a package would use the application's grant of it.
+A test fails on such a capability, and on an option's row that no member has.
 
 There is no allowlist, and that is the point. A class or member that is hard to classify is one
 whose capability has not been thought about, and the answer is to think about it, not to exempt it.

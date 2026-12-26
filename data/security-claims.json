@@ -7456,6 +7456,16 @@
     {
       "claim": "Extension sandbox or capability escape",
       "at": "crates/nvs-types/src/capability.rs",
+      "path": "a package replaces no outside call of the application and reads none",
+      "state": "guarded",
+      "guards": [
+        "case:tests/conformance/cap/grants-a-package-replaces-no-outside-call-of-the-application.nvst",
+        "test:crates/nvs-stdlib/src/test.rs::the_members_that_replace_the_outside_world_throw_in_a_served_request"
+      ]
+    },
+    {
+      "claim": "Extension sandbox or capability escape",
+      "at": "crates/nvs-types/src/capability.rs",
       "path": "a package writes a SQLite file only with `fs.write` of its own",
       "state": "guarded",
       "guards": [

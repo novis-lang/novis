@@ -3462,10 +3462,11 @@ pub enum Prepared {
     /// checker typed the call `?secret string`. The member throws for a secret
     /// directive that arrives without this word.
     SecretDirective,
-    /// A `Core\Config::set` written in a namespace no `[grants]` line matches,
-    /// which is the application's own code. Without this word the member lets
-    /// a `[limits]` key move down and never up.
-    ApplicationSet,
+    /// A call written in a namespace no `[grants]` line matches, which is the
+    /// application's own code. Without this word `Core\Config::set` lets a
+    /// `[limits]` key move down and never up, and a member
+    /// `nvs_stdlib::cap::takes_application` names throws outside `nvs test`.
+    ApplicationCall,
     /// The capabilities the call's namespace holds, as
     /// `nvs_stdlib::cap::grants_mask` encodes them. `Core\Cap::has` answers
     /// `false` for a capability not in the word, and `Core\Db::open` opens a
@@ -3487,7 +3488,7 @@ impl Prepared {
             Self::RegexBacktracking => nvs_types::CORE_REGEX_PREPARED_BACKTRACKING,
             Self::CldrPattern => nvs_types::CORE_CLDR_PREPARED_PATTERN,
             Self::SecretDirective => nvs_types::CORE_CONFIG_PREPARED_SECRET,
-            Self::ApplicationSet => nvs_types::CORE_CONFIG_PREPARED_APPLICATION,
+            Self::ApplicationCall => nvs_types::CORE_CONFIG_PREPARED_APPLICATION,
             Self::CapGrants(mask) => nvs_types::CORE_CAP_PREPARED_GRANTS | mask as i64,
             Self::OwnFile(word) => word,
         }
