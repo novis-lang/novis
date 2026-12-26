@@ -264,8 +264,12 @@ The session keeps the judgment, the tests and the register.
 
 ### State
 
-Stage 1 is done. Stage 2 is open. Every parameter row of the register is `guarded`. The holes the readers found are fixed,
-each with a case and an entry in `changes.json`. The last two came from the suspects of `calls.rs`:
+Stage 1 is done. Stage 2 is open. Every parameter row of the register is `guarded`. **Five new leaks of a mark are confirmed
+and not fixed.** Each was seen in the output of a small program on the debug build. They are the first items of `### Next`. The
+last session changed no code, no test and no row of the register.
+
+The holes found before are fixed, each with a case and an entry in `changes.json`. The last two came from the suspects of
+`calls.rs`:
 
 - A method reference to `Core\Json::encode` or `Core\Serialize::encode` gave a visitor's text as a plain `string`. Its type is
   now `callable(mixed): tainted string` (`reference_gives_outside_text`, `crates/nvs-types/src/expr/quals.rs`).
@@ -287,6 +291,31 @@ pushed, so the sweep names these jobs until a push. The next push shows whether 
 
 ### Next
 
+In the snippets, `V::s()` returns `secret string`, `V::t()` returns `tainted string`, and `K` is an empty class. Each fix needs its
+case, its `changes.json` entry with a CVSS vector, and the search of its pattern that § *Standing decisions* asks for.
+
+- [ ] `crates/nvs-runtime/src/callable.rs:717`, `call_callable_from_nvs`: a call through a bare `callable` gives a `secret` result as
+  plain `mixed`. `callable $f = V::s; echo $f();` prints it. So do `fn() => V::s()`, a `mixed` value after `is callable`, and a
+  callable that a method or a property gave through `mixed`. Suggested fix, not built: throw as
+  `crates/nvs-runtime/src/dispatch.rs:546` does for a method. The callable's class needs `invoke` in `secret_returns`, which is an
+  empty list at `crates/nvs-ir/src/lower/anon_fn.rs:338` and `:1299`. A typed call (`TagCheck::Proven`) must stay allowed. A check at
+  the assignment alone would miss the callables read through `mixed`.
+- [ ] `crates/nvs-types/src/expr/operators.rs:143`: `as` to a written signature drops both marks.
+  `(V::t as callable(): string)()` is a plain `string`, also from a `callable(): tainted string` variable, and `callable(): mixed` drops
+  `secret`. A `callable(string): string` also converts to `callable(tainted string): string`, so its body reads a visitor's text as
+  plain. `is` with a signature gave `false` in the same programs, because its marker compares the whole signature
+  (`crates/nvs-ir/src/lower/expr.rs:9736`). Read how `as` is lowered first.
+- [ ] `crates/nvs-types/src/expr/type_test.rs:559`, `qualified_atom`, and `:458`, `reject_unanswerable_target`: `is` with a generic class
+  tests the class alone. A `mixed` that has an `Iterator<tainted string>` passes `is Iterator<string>`, and one that has a
+  `Core\ObjectMap<K, tainted string>` passes `is Core\ObjectMap<K, string>`. An `object` that has a `Core\ObjectMap<K, secret string>`
+  passes it too. `as` with these types was not run. Published code that may use the form is in
+  `extensions/spreadsheet/nvs/Sheet.nvs`, `Template.nvs` and `Workbook.nvs`, and in four cases about `Core\ObjectMap` and `Iterable`.
+- [ ] `crates/nvs-types/src/expr/assign.rs:420`: a `Core\ObjectMap<K, secret string>` becomes an `object`, also inside an
+  `array<object>`, and `Core\Debug::dump` and `Core\Log::write` then print the value. The `Ty::Class` arm returns `true`, and the
+  `Ty::Shape` arm beside it asks `contains_secret`. Suggested fix, not built: ask it for a class with type arguments too.
+- [ ] `crates/nvs-stdlib/src/arr.rs:2340`, `COUNT_BY_OPTION`: `Core\Arr::groupCounts($a, {by: $b})` with `$b` a bare `callable` gives a
+  `secret` or a `tainted` result as a plain key. An anonymous function that returns a `secret`, written in the call, is refused with
+  `E0896`.
 - [ ] `data/security-claims.json:1`: the rows by folder that are still `unexamined`: the debug viewer, the compiler's
   rewrites, a throw, the log, `out.rs`, `reflect.rs`, `secret.rs`, `serialize.rs`, `taint.rs` and `test.rs`. The second reader
   found tests for most of them. Open each test before its row names it:
@@ -294,12 +323,26 @@ pushed, so the sweep names these jobs until a push. The next push shows whether 
   `tests/conformance/reject/log-write-refuses-a-secret-field.nvst`,
   `tests/conformance/reject/a-secret-value-cannot-cross-the-graph-copy.nvst`,
   `tests/conformance/core/test-an-assertion-refuses-a-secret-it-would-print.nvst` and
-  `crates/nvs-codegen/tests/qualifiers_at_run_time.rs`.
+  `crates/nvs-codegen/tests/qualifiers_at_run_time.rs`. The last session read these five and found that each covers its path. It
+  also read these, which fit as guards:
+  - the debug viewer: `a_dump_is_one_spool_dump_line_with_no_byte_of_a_secret` (`crates/nvs-stdlib/src/debug.rs:1219`)
+  - a throw: `a_secret_property_on_an_object_in_a_frame_is_redacted_in_the_uncaught_record` (`crates/nvs-runtime/src/floor.rs:758`)
+  - `reflect.rs`: `tests/conformance/core/reflect-a-secret-constants-value-is-refused-at-every-site.nvst`
+  - `secret.rs` and `taint.rs`: `reveal_and_the_password_helpers_are_the_only_launderers_of_secret` and
+    `the_launderer_that_names_no_sink_is_one_class` (`crates/nvs-types/src/core_lib.rs:1967`)
+  - `test.rs`: `tests/conformance/core/test-a-call-record-redacts-a-secret-argument.nvst` and
+    `tests/conformance/core/test-a-secret-property-is-redacted-but-still-compared.nvst`
 
+  The other parts of the debug viewer, and the compiler's rewrites, have no guard chosen.
 - [ ] `data/security-claims.json:35`: the rows of `json.rs` and `quals.rs`. The key cases above,
   `tests/conformance/reject/a-method-reference-to-an-encoder-gives-tainted-text.nvst` and
-  `tests/conformance/reject/an-extend-block-keeps-the-marks-of-its-type-arguments.nvst` are guards of `quals.rs`. No suspect holds that row back
-  now. Its path also names generators, `match` and exceptions, so find a test of each before the row is `guarded`.
+  `tests/conformance/reject/an-extend-block-keeps-the-marks-of-its-type-arguments.nvst` are guards of `quals.rs`. The five
+  leaks above hold that row back. `a_tainted_operand_gives_a_tainted_result_in_every_form`
+  (`crates/nvs-types/tests/taint_every_form.rs:519`) covers `match`, `yield` and `catch` for `tainted`, and
+  `a_throwable_message_is_tainted_and_a_new_error_takes_one` covers a message. For `json.rs`, these were read and fit:
+  `tests/conformance/reject/json-encode-refuses-a-secret.nvst`,
+  `tests/conformance/core/a-json-derive-decodes-a-secret-property-and-refuses-to-encode-it-at-run-time.nvst` and
+  `tests/conformance/core/json-encode-each-throws-for-a-secret-value.nvst`. A guard for its decoded input is not chosen.
 - [ ] `crates/nvs-types/src/expr/quals.rs:2318`, `reject_secret_at_added_member`: its arm for a block on a generic interface, such as
   `extend Iterator as Walks` with a class that implements `Iterable<secret string>`, has no case. The snippets for it did not compile.
 - [ ] `docs/examples/lang/types/qualifiers-tainted-and-secret/about.md:1`: the page now names `array<tainted string, int>`, and
