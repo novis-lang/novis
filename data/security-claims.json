@@ -12429,7 +12429,7 @@
       "path": "crates/nvs-runtime/src/ctx/inbound.rs",
       "state": "guarded",
       "guards": [
-        "test:crates/nvs-runtime/src/ctx/inbound.rs::a_held_document_and_a_discarded_upgrade_give_their_references_back"
+        "test:crates/nvs-runtime/src/ctx/inbound.rs::a_held_document_and_a_dropped_upgrade_give_their_references_back"
       ]
     },
     {

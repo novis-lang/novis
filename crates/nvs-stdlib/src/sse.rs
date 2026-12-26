@@ -115,7 +115,7 @@ use nvs_runtime::{
 use crate::registry::{
     ClassDoc, Const, CoreClass, CoreMethod, CoreTy, ErrorDoc, MethodDoc, ParamDoc, Qual, TextOrigin,
 };
-use crate::socket::{entry_program, release_crossed, retained, upgrade_narrowing};
+use crate::socket::{entry_program, retained, upgrade_narrowing};
 
 /// `Core\Sse`'s fully-qualified name, written once, so the class's own row, the
 /// [`CoreTy::Instance`] its two doors answer with and every message quoting it
@@ -625,8 +625,7 @@ nvs_runtime::nvs_helper! {
         if let Err(returned) =
             cell.fill(Upgrade::new(prepared.program, crossed).narrowed_by(narrowing))
         {
-            let (_program, crossed, _narrowing) = returned.into_parts();
-            release_crossed(crossed);
+            drop(returned);
             // No case can reach this: a second stream needs a first, and a first
             // needs a cell no `.nvst` case is offered.
             // `a_second_event_stream_on_one_request_is_refused_and_the_first_still_stands`

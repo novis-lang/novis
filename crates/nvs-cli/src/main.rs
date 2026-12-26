@@ -3703,7 +3703,7 @@ fn run_run(
                 if outcome.is_ok() || finished {
                     peer::connect(ctx, upgrade, connection_peer.take().unwrap_or_default());
                 } else {
-                    upgrade.discard();
+                    drop(upgrade);
                 }
             }
             // The other door, under the same rule: the event stream a request's
@@ -3714,7 +3714,7 @@ fn run_run(
                 if outcome.is_ok() || finished {
                     events::connect(ctx, upgrade, stream_feed.take().unwrap_or_default());
                 } else {
-                    upgrade.discard();
+                    drop(upgrade);
                 }
             }
             // `rule:testing/a-run-is-recorded-like-a-request`'s line for the command run, once

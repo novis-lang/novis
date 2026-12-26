@@ -12,6 +12,17 @@
     {
       "kind": "fixed",
       "security": true,
+      "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:N/VI:N/VA:L/SC:N/SI:N/SA:N",
+      "features": [
+        "lang:concurrency/isolates-spawn-script-and-await",
+        "Core\\Socket::upgrade",
+        "Core\\Sse::upgrade"
+      ],
+      "text": "The arguments of a `spawn script` are now freed when the script is cancelled before it starts. The same is true for a connection that never opens. Before, the server kept that memory until it stopped."
+    },
+    {
+      "kind": "fixed",
+      "security": true,
       "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:H/VI:H/VA:H/SC:N/SI:N/SA:N",
       "features": [
         "Core\\Xml::writer"

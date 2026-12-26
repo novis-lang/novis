@@ -38,7 +38,7 @@
 //! runs gets — rather than [`nvs_runtime::UpgradeSlot`], which exists to carry
 //! a socket hand-over the server framed. Everything *behind* the door is one
 //! thing and is shared outright: [`entry_program`] resolves either member's
-//! operand, and [`retained`] and [`release_crossed`] are the two halves of
+//! operand, and [`retained`] and the drop of an [`Upgrade`] are the two halves of
 //! either one's crossing. Which is why the sections below say `this member`
 //! where they mean both, and are the home of the reasoning for both.
 //!
@@ -769,8 +769,8 @@ pub(crate) fn entry_program(
 ///
 /// A [`Program`] is a boxed Rust closure, and the handle inside it releases the
 /// reference when the closure is dropped. Both endings drop it: the connection
-/// runs the program and drops it after the call, or
-/// [`nvs_runtime::Upgrade::discard`] drops the program unrun. The second ending
+/// runs the program and drops it after the call, or the
+/// [`nvs_runtime::Upgrade`] is dropped with its program unrun. The second ending
 /// is the reachable one: a request that filled both cells is refused with
 /// neither isolate started (`nvs_server::serve_connection` owns that reading),
 /// and a leak there would be one object per refused request.
@@ -908,15 +908,14 @@ pub(crate) fn retained(value: Value) -> Value {
     unsafe { OwnedValue::retained(value) }.into_raw()
 }
 
-/// Releases the crossed argument on the one path that has nowhere to put it.
+/// Releases a value a test of the two doors made and still owns.
+#[cfg(test)]
 #[expect(
     unsafe_code,
-    reason = "the reference released is the one `copy_graph` answered with and \
-              handed to this frame, which no slot took"
+    reason = "each test passes a value it built, and passes it once"
 )]
 pub(crate) fn release_crossed(value: Value) {
-    // SAFETY: this frame owns the reference `copy_graph` returned and the slot
-    // refused, and nothing else points at it.
+    // SAFETY: as the reason says.
     drop(unsafe { OwnedValue::from_raw(value) });
 }
 
@@ -1028,8 +1027,7 @@ nvs_runtime::nvs_helper! {
         if let Err(returned) =
             slot.fill(Upgrade::new(prepared.program, crossed).narrowed_by(narrowing))
         {
-            let (_program, crossed, _narrowing) = returned.into_parts();
-            release_crossed(crossed);
+            drop(returned);
             // No case can reach this: a second upgrade needs a first, and a
             // first needs a slot no `.nvst` case is offered.
             // `a_second_upgrade_on_one_request_is_refused_and_the_first_still_stands`

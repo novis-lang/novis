@@ -782,6 +782,14 @@ impl Isolate {
             (None, Form::Path) => None,
         };
         let crossed = copy_graph_to(args, &Receiving::of(into.as_ref(), ctx.core_classes()))?;
+        #[expect(
+            unsafe_code,
+            reason = "the walk returned one reference, which nothing else has. Owned \
+                      here, it is released where the child is cancelled before its \
+                      first turn and its program never takes it"
+        )]
+        // SAFETY: as the reason says.
+        let crossed = unsafe { OwnedValue::from_raw(crossed) };
         // Taken here rather than at the join, because the answer crosses on the
         // child's own stack and this context is borrowed by then
         // (`Ctx::class_table`).
@@ -974,7 +982,7 @@ impl Isolate {
                     completion: Some(run_here(
                         *isolate_ctx,
                         program,
-                        crossed,
+                        crossed.into_raw(),
                         receiving,
                         open.is_some(),
                         awaited.as_ref(),
@@ -1218,7 +1226,7 @@ impl Drop for Ended {
 fn start_as_task(
     isolate_ctx: Box<Ctx>,
     program: Program,
-    args: Value,
+    args: OwnedValue,
     wake: Rc<Wake>,
     output: Output,
     receiving: Option<ErrorClass>,
@@ -1268,7 +1276,7 @@ fn start_as_task(
                 .then(|| crate::watchdog::publish_here(child.safepoint_view()))
                 .flatten();
             let began = timed.then(Instant::now);
-            let answer = program(child, args);
+            let answer = program(child, args.into_raw());
             // `rule:core-classes/html-later`: the page is the body with every slot
             // filled, so the pass runs before the answer is copied out.
             nvs_runtime::later::run_later(child);
@@ -3561,6 +3569,40 @@ pub(crate) mod tests {
             0,
             "the abandoning task was left parked"
         );
+    }
+
+    /// A child that is cancelled before its first turn never runs its program,
+    /// so nothing takes the argument that crossed to it. The task owns it, and
+    /// frees it with the rest of what it never used.
+    #[test]
+    fn a_child_abandoned_before_its_first_turn_frees_its_argument() {
+        const LENGTH: usize = 64 * 1024;
+        fn abandoned(argument: fn() -> Value) -> isize {
+            let ran = Rc::new(Cell::new(false));
+            let in_child = Rc::clone(&ran);
+            let before = nvs_runtime::budget::live_bytes();
+            let mut sched = Scheduler::new();
+            sched.spawn(parent(), TaskRoot::Request, move |parent_ctx| {
+                let program: Program = Box::new(move |child: &mut Ctx, args| {
+                    in_child.set(true);
+                    child.set_isolate_argument(args);
+                    Value::null()
+                });
+                Isolate::new(program, argument(), Output::Capture)
+                    .start(parent_ctx)
+                    .expect("bytes cross")
+                    .abandon();
+            });
+            sched.run();
+            drop(sched);
+            assert!(!ran.get(), "the child ran, so its argument was taken");
+            nvs_runtime::budget::live_bytes() - before
+        }
+        // The first run pays what a cold thread allocates once.
+        abandoned(Value::null);
+        let nothing = abandoned(Value::null);
+        let bytes = abandoned(|| Value::bytes(nvs_runtime::NvsStr::new(&[b'x'; LENGTH])));
+        assert_eq!(bytes, nothing, "the argument of a child that never ran");
     }
 
     /// A one-field class for [`build_a_cycle`] to allocate from. Leaked for

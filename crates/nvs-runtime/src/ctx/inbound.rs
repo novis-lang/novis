@@ -44,6 +44,7 @@
 use std::cell::RefCell;
 use std::rc::Rc;
 
+use crate::OwnedValue;
 use crate::array::NvsArray;
 
 use super::*;
@@ -1942,14 +1943,10 @@ fn multipart(parts: &[SpecPart], boundary: &str) -> Vec<u8> {
 /// argument and the code are all the *request's* to refuse, and each of them
 /// answers `null` or throws on a context that never ran the program.
 ///
-/// **Consumes one reference to `args`**, which the connection hands on to the
-/// spawn at the far end; a prepared upgrade that is dropped without being taken
-/// leaks that reference, the same obligation `nvs_host::Isolate::new` and
-/// [`crate::host::Job`] already document for a child that is never run. The
-/// connection takes the slot unconditionally after joining the request, so the
-/// only path that drops one is a connection that died before it got there — and
-/// a connection that takes one and then declines to start it says so with
-/// [`Self::discard`] rather than by dropping it.
+/// **Consumes one reference to `args`** and owns it. [`Self::into_parts`] hands
+/// it on to the spawn at the far end. An upgrade that never starts releases it
+/// when it is dropped, whoever drops it: a request that failed, a connection
+/// that ended before its hand-over, or a door that declines to start it.
 ///
 /// **What it spends:** one boxed Rust closure and one 16-byte value per upgrade, plus
 /// the argument graph the copy behind it holds — accounted where that copy is
@@ -1967,7 +1964,7 @@ pub struct Upgrade {
     /// The argument, on this side of the boundary already — the copy the request
     /// made so that `rule:classes/graph-copy`'s refusal could still be a throw the program
     /// catches.
-    args: Value,
+    args: OwnedValue,
     /// What the connection's isolate is held to below the server's own
     /// ceilings and grants — `rule:concurrency/an-upgrades-options-are-spawn-scripts`'s
     /// `limits:` and `grants:`, with the grant list already intersected with
@@ -1982,7 +1979,7 @@ impl std::fmt::Debug for Upgrade {
     /// one is here.
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("Upgrade")
-            .field("args", &self.args)
+            .field("args", &self.args.get())
             .field("narrowing", &self.narrowing)
             .finish_non_exhaustive()
     }
@@ -1993,6 +1990,13 @@ impl Upgrade {
     /// — the type's own doc owns what that obligates.
     #[must_use]
     pub fn new(program: crate::script::Program, args: Value) -> Self {
+        #[expect(
+            unsafe_code,
+            reason = "the caller hands over one reference to `args`, which this \
+                      upgrade owns from here"
+        )]
+        // SAFETY: as the reason says.
+        let args = unsafe { OwnedValue::from_raw(args) };
         Self {
             program,
             args,
@@ -2010,36 +2014,10 @@ impl Upgrade {
     /// one: the program and the argument are `nvs_host::Isolate::new`'s first
     /// two arguments and the narrowing is its `narrowed_by`. They come out
     /// together so that no door can start the connection and leave the
-    /// narrowing behind.
+    /// narrowing behind. **The caller takes over the one reference to the
+    /// argument.**
     pub fn into_parts(self) -> (crate::script::Program, Value, crate::host::Narrowing) {
-        (self.program, self.args, self.narrowing)
-    }
-    /// Gives back what a dropped one would leak — the reference to `args` this
-    /// type's own doc says it consumed — and drops the program unrun.
-    ///
-    /// **Here rather than at the connection that decides to discard one**,
-    /// because releasing a [`Value`] is `unsafe` and `nvs-server` is
-    /// `forbid(unsafe_code)`: a door that had to refuse a prepared isolate
-    /// would otherwise have no spelling for it but the leak. The one caller
-    /// today is [`SseSlot::fill`]'s "decided where the response is written" — a
-    /// request that asked for a socket *and* an event stream has asked for two
-    /// responses, and neither isolate is started.
-    ///
-    /// Refusing where the cells are read rather than where they are filled is
-    /// what keeps each cell ignorant of the other; what it costs is that the
-    /// argument crossing already happened, and this is where it is paid back.
-    pub fn discard(self) {
-        #[expect(
-            unsafe_code,
-            reason = "`Upgrade::new` consumed exactly one reference to `args` \
-                      and this is the only place it is given back unrun"
-        )]
-        // SAFETY: nothing else points at that reference — the connection is the
-        // only reader of a cell, it has taken this upgrade out of it, and it is
-        // discarding rather than starting it.
-        unsafe {
-            self.args.release();
-        }
+        (self.program, self.args.into_raw(), self.narrowing)
     }
 }
 
@@ -2412,7 +2390,7 @@ mod tests {
     /// A held document has one reference of its own and gives each reader
     /// another one. An upgrade that never starts gives its argument back.
     #[test]
-    fn a_held_document_and_a_discarded_upgrade_give_their_references_back() {
+    fn a_held_document_and_a_dropped_upgrade_give_their_references_back() {
         let text = crate::NvsStr::new(b"a document long enough to be on the heap");
         let value = crate::OwnedValue::bytes(text.clone());
         #[expect(unsafe_code, reason = "`value` keeps the payload live")]
@@ -2433,8 +2411,10 @@ mod tests {
 
         let upgrade = Upgrade::new(Box::new(|_, args| args), Value::bytes(text.clone()));
         assert_eq!(text.refcount(), 2, "the upgrade has the argument");
-        upgrade.discard();
-        assert_eq!(text.refcount(), 1, "a discarded one gives it back");
+        let slot = UpgradeSlot::new();
+        assert!(slot.fill(upgrade).is_ok());
+        drop(slot);
+        assert_eq!(text.refcount(), 1, "a slot nobody took gives it back");
     }
 
     /// A [`RequestBody`] whose chunks are decided in advance — every part of

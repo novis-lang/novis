@@ -1907,9 +1907,7 @@ fn joined_when_ended(writing: &RefCell<Option<Streamed<'_>>>, ctx: &mut Ctx) {
 /// `500` and neither isolate is started: it asked for two responses where this
 /// connection has one, and `nvs_runtime::SseSlot::fill` is the home of why that
 /// refusal belongs here rather than in a cell that cannot see the other one.
-/// The arguments of the two it discards are given back by
-/// [`nvs_runtime::Upgrade::discard`], which exists because this crate forbids
-/// the `unsafe` that a release takes.
+/// The two it drops release their own arguments ([`nvs_runtime::Upgrade`]).
 ///
 /// **This function starts what the slot was filled with, and it starts it after
 /// the request has ended.** `rule:concurrency/a-connection-is-a-root-isolate`'s
@@ -2932,9 +2930,8 @@ where
         // connection has one, and neither cell could have seen the other
         // without being the single tagged slot `rule:concurrency/two-doors-one-isolate`
         // spends two types to refuse.
-        // Neither isolate is started, both prepared upgrades are discarded —
-        // `nvs_runtime::Upgrade::discard` is what gives their arguments back,
-        // since this crate forbids the `unsafe` a release takes — and the peer
+        // Neither isolate is started, both prepared upgrades are dropped, which
+        // releases their arguments (`nvs_runtime::Upgrade`), and the peer
         // is answered the `500` that says the server failed to build what it
         // was asked for. As with the refusals above it, there is no `catch`
         // left to report it to: the request that asked is over.
@@ -2951,8 +2948,7 @@ where
             streaming.as_ref().and_then(nvs_runtime::SseSlot::take),
         ) {
             (Some(socket), Some(stream)) => {
-                socket.discard();
-                stream.discard();
+                drop((socket, stream));
                 answered = failed();
                 None
             }
@@ -2978,7 +2974,7 @@ where
         let opened = opened.and_then(|upgrade| match crate::bounds::Slot::take(bounds.max_open) {
             Some(place) => Some((upgrade, place)),
             None => {
-                upgrade.discard();
+                drop(upgrade);
                 answered = crate::admit::over_capacity();
                 None
             }
@@ -7225,7 +7221,7 @@ pub(crate) mod tests {
     /// response is written — and this is it decided. The assertion is on both
     /// halves of the refusal: the peer gets the `500` and **not** the answer the
     /// request wrote for itself, and neither prepared isolate runs. What the
-    /// discarded upgrades' arguments cost is `nvs_runtime::Upgrade::discard`'s,
+    /// dropped upgrades' arguments cost is `nvs_runtime::Upgrade`'s,
     /// and the valgrind leg is what reads that.
     #[test]
     fn a_request_that_asks_for_both_hand_overs_is_refused() {
