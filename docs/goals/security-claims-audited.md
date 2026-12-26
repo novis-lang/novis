@@ -306,7 +306,8 @@ finish. Code after `finish()` would then run in a `catch`, which its page rules 
   - [x] A first reader lists the suspects of `request.rs`, `test.rs` and `router.rs`.
   - [x] A clone of a test double has its own call record, and a route method that returns a `secret` is not called.
   - [x] The arguments that a double's shorter function does not take are settled, and a leak gets its fix.
-  - [ ] A second reader doubts each of the three files, and the pattern of the cloned double is searched for.
+  - [x] A second reader doubts each of the three files, and the pattern of the cloned double is searched for.
+  - [x] A clone of an XML reader has its own open elements, and `spawn script` starts no method that returns a `secret`.
   - [ ] The false or incomplete reasons of the three files are written again, and their rows are `guarded`.
 - [x] `crates/nvs-codegen/src/lib.rs:1` and `crates/nvs-ext/src/lib.rs:1`: no byte runs as code before the whole
   file is verified, and no page is writable and executable at once.
@@ -364,13 +365,16 @@ finish. Code after `finish()` would then run in a `catch`, which its page rules 
 
 Stages 1 to 5 are done, and stage 6 has begun. The register has 302 `unexamined` rows. Clippy was green at the last commit that changed code.
 
-- **`request.rs`, `test.rs` and `router.rs` are half done, and their three rows are still `unexamined`.** One reader read every `unsafe` line of each. The second readers and the
-  search for the causes were stopped at the context budget and gave no report. The first reader found no memory fault in `request.rs` and `router.rs`.
-- **Two holes are fixed, each with a CVSS vector and a case that was red before.** A clone of a test double freed its call record twice (`record`, `test.rs`).
-  `Core\Router::dispatch` gave the `secret` result of a `static` route method to `respond` as plain text (`call_handler`, `router.rs`).
-- **A double frees and records every argument of a call now.** It was a leak inside one test and no hole, so its entry has no vector. The checker gives the call the
-  parameter count of each method (`ANSWERED_COUNT_MEMBERS`, `registry.rs`), and a method that two parents declare with different counts is `E0828`. A function cannot declare
-  more parameters than its written type (`E0828`, `E0877`). The two new cases, the changed unit test and clippy are green.
+- **`request.rs`, `test.rs` and `router.rs` have both readers now, and their three rows are still `unexamined`.** Neither reader of a file found a memory fault. What is left is to
+  write the reasons of `### Next` again. No reason was changed yet.
+- **The search for the two causes is done, and it found one more hole of each.** Each has a CVSS vector. The XML case crashed before the fix, and a run printed the secret.
+  - A clone of a `Core\Xml\Reader` freed its lists of open elements twice (`Open::push`, `xml.rs`). `set_index_in_slot` (`instance.rs`) stores the written list back now.
+    Every other mutable handle of an array in the crates owns its array.
+  - `spawn script Class::method` gave a `secret` result to the parent in a `mixed`. It is `E0775` now (`reject_secret_result`, `crates/nvs-types/src/expr/isolate.rs`). The other
+    callers were read: a call by name and `dispatch` ask the flag, a property read by name asks `field_is_secret`, `format` of `uri.rs` has its result type from `Parses`, and an
+    upgrade's result is read by nobody.
+- Two open points of the second reader are settled by a program each. A class cannot implement an interface method with more parameters (`E0404`), and
+  `Core\Test::double` takes no `Core\Db\Queryable` (`E0827`).
 - The rows of `json.rs`, `reflect.rs`, `arr.rs`, the code pages, the stored guests, and of `lib.rs`, `pool.rs`, `load.rs`, `cache.rs`, `extensions.rs` and `runner.rs` are `guarded`.
 - Not shown to be red on older code: parts 1, 2 and 4 of the case of the lent property, the guest's hole in the compile cache, a large alignment or addend in a cache
   entry, and the earlier tests that count references. No test runs a copied key the whole way with a server and two reloads.
@@ -384,20 +388,21 @@ Stages 1 to 5 are done, and stage 6 has begun. The register has 302 `unexamined`
 
 Stage 6, the `unsafe` code of the other crates. A hole needs its search for the same cause, its test, its fix, and an entry with a CVSS 4.0 vector.
 
-- [ ] `crates/nvs-stdlib/src/arr.rs:3070`: search the crates for the two causes. The first is a write (`set`, `append`, any `&mut self`) through a `ManuallyDrop` handle of a borrowed array, such as
-  `let mut x = crate::arr::borrowed(..)`, whose new pointer is not stored back. The second is a caller of `call_static_bound`, `call_at` or a callable that gives a result to a
-  `mixed` and does not ask `method_returns_secret`, such as `crates/nvs-runtime/src/script.rs:536`.
-- [ ] `crates/nvs-stdlib/src/request.rs:2823`: a second reader for each of `request.rs`, `test.rs` and `router.rs`, which gets the paths and not the first one's reasons. The paths: a body read that parks, the receiver
-  of each `*_current` helper, a decode whose program code calls `Core\Request` again, `call_handler`'s borrowed arguments, `bind_queries`, `caught`, and the key of `DOUBLES`.
-- [ ] `crates/nvs-stdlib/src/router.rs:2738`: write these reasons again, then make the three rows `guarded`. They are named by function, and the first readers judged them.
-  - `request.rs`: each `check_codec`, `secret_spans` and `secret_form_spans` does not name that `shape` is live. The three `*_current` reasons do not name the receiver, which
-    `releases receiver` frees after the body. Two test reasons say that `reading_class` leaks its table, and it does not. The doc of `part_content_walk` names `Core\Csv::rows`,
-    which reads through `part_pull`.
-  - `router.rs`: `match_slot` says that the argument slot has a reference. `dispatch_matched`, `respond`, `fail` and `refuse` do not name who keeps the gate. The reason at
-    `construct_erased_from` does not name the instances, and the one at `raise_with_slots` does not name the slots' types. `release` also frees values this frame built.
-  - `test.rs`: the reasons of `trampoline` and `answer` are true since the count is the method's. Read them once more. `define_conforming`'s reason says that the parents live as long as the request, and its
-    contract wants longer than the table. `descriptor_for` calls `$real`'s class the receiver's. `object_of` returns a `&'static` that is a unit's. The `desc` of the
-    deep comparison may be of `DOUBLES`. `jsonAs` does not name `shape`, and `delegated` does not name the receiver.
+- [ ] `crates/nvs-stdlib/src/router.rs:3372`: write these reasons again, then make the three rows `guarded`. The readers judged each one, so this needs no new reader.
+  - `request.rs`: `check_codec` (`:2790`, `:2936`, `:3473`), `secret_form_spans` (`:2804`, `:2955`), `secret_spans` (`:3491`) and `decode_checked` (`:3502`) do not name that `shape` is live. The
+    three `*_current` bodies (`:4013`, `:4210`, `:4508`) do not say that the call owns the receiver until the body ends, and that nothing runs between the read and the retain. Two test
+    reasons (`:8603`, `:8631`) say that `reading_class` leaks its table, and the thread frees it when it ends.
+  - `router.rs`: `match_slot` (`:2736`) says that the argument slot has a reference, and the caller has it. `dispatch_matched`, `respond`, `fail` and `refuse` (`:3380` to `:3500`) do not say that
+    `dispatch`'s caller keeps the gate. The reason at `construct_erased_from` (`:3597`) does not name the instances, and the one at `raise_with_slots` (`:3632`) does not name the slots' types.
+    `release` (`:3618`) also frees values that this frame built.
+  - `test.rs`: `object_of` (`:6565`) returns a `&'static` for a descriptor of a unit. `descriptor_for` (`:6015`) says that both descriptors are of the unit under test, and the real one may be a
+    `Core` class or a class of `DOUBLES`. The two blocks of `trampoline` (`:6911`) have no reason of their own. `delegated` (`:7078`) does not say that the double's `$real` slot keeps the
+    receiver. `define_conforming`'s reason (`:6112`) says that the parents live as long as the request, and its contract wants longer than the table. The `desc` of the deep comparison may be of
+    `DOUBLES`.
+  - Guards to name: the cases `a-cloned-double-keeps-a-call-record-of-its-own`, `a-double-with-a-shorter-function-frees-and-records-every-argument` and
+    `router-dispatch-hands-a-returned-value-to-respond` of `tests/conformance/core`. One for `request.rs` was not chosen.
+- [ ] `crates/nvs-stdlib/src/router.rs:3167`: does the release of a value while a `Fault::Pending` waits lose the pending error, when a `free` with its own `try` runs? The same question for
+  `:3225`, `:3608` and `test.rs:6983`. `caught` would then get `Thrown::none()` (`crates/nvs-runtime/src/ctx/error.rs:1083`). A reader's question, not checked.
 - [ ] `crates/nvs-stdlib/src/io.rs:1` (45), `db/row.rs` (44), `instance.rs` (38), `http.rs` (31), `uri.rs` (30), `process.rs` (29), `task.rs` (28) and `script.rs` (28).
 - [ ] `crates/nvs-stdlib/src/ast.rs:1` and the other files with 10 to 22: `objmap.rs`, `cli.rs`, `str.rs`, `debug.rs`, `heap.rs`, `regex.rs`, `http/stream.rs`, `command.rs`, `xml.rs`, `out.rs`, `fatal.rs`, `socket.rs`,
   `json/each.rs`, `file_transfer/mod.rs`, `cursor.rs` and `csv.rs`. The others have fewer than 10 each, so one reader can take many of them.
@@ -411,6 +416,14 @@ Stage 6, the `unsafe` code of the other crates. A hole needs its search for the 
 - Not read in the runtime: the order in which `crates/nvs-cli/src/runner.rs` drops its contexts, and the callers of `decode`, `of_operand` and `restricted`.
 - Not compared by `emit_helper`'s check: `emit_extension_call`, the call of `nvs_object_new_refused`, the variadic calls, and the floors of
   `nvs_runtime::bodiless_floor`, whose slots the virtual call fills. The first and the third pass their count.
+
+The full gate of the XML reader's fix and of the refused `secret` result may be red in these:
+
+- The other cases `tests/conformance/core/xml-*`, the unit tests of `xml.rs`, `crates/nvs-types/tests/isolates.rs` and the cases `tests/conformance/isolate`. They compile and did not run. A test
+  that counts the retains or the time of a `Core\Xml\Reader::read`, because each opened element takes both lists out of their slots.
+- A test that reads the card of `E0775`, whose text changed, and a program that starts a method with a `secret` result. No search of the published programs was made.
+- The proofs and website stamps of `Core\Xml::reader`, whose `about.md` does not name `clone`, and of `lang:concurrency/isolates-spawn-script-and-await`, whose `about.md` changed.
+  `docs/reference/lang/` and `docs/ground-rules.md` were not written again. The unsafe register and the numbers page, because `instance.rs` has one more `unsafe` block.
 
 The full gate of the double's parameter count may be red in these:
 
@@ -1024,6 +1037,8 @@ These may be red in the full gate:
 - No test covers the `WIDENED` flag that a graph copy, `SlotCheck::admits_at` and `same_shape` set, or the hold of the stored value
   after a `set` hook.
 - `an_added_exe_suffix_never_leaves_the_grant` needs a Windows account that may make a link to a file. Here it returns early.
+- A clone of a `Core\Xml\Reader` over a file, a part or another byte source shares the window of the original (`WINDOW_SLOT`, `crates/nvs-stdlib/src/xml.rs`), so the two readers take nodes from
+  each other and may throw a `ParseError`. It is no memory error. Read in the code, not run. It has the cause of the `clone` of a walk of `Core\IO`, below.
 - A `Core\Xml\Reader` whose source calls `read()` of the same reader may give a truncated document or a wrong depth
   (`crates/nvs-stdlib/src/xml.rs:3098`). It is no memory error. Reported by a reader, not run.
 - `nvs_debug_return` (`crates/nvs-runtime/src/ctx/frames.rs:503`) has no `contain_panic`, as the two other entry points have. A panic there
