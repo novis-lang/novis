@@ -4020,6 +4020,27 @@ mod tests {
         let _reset = conn.reset().expect("the reset works after a vacuum");
     }
 
+    /// SQL's `load_extension` would load a native library into the process
+    /// (`rule:security/no-ffi`). SQLite refuses it before it looks for the file.
+    #[test]
+    fn load_extension_loads_no_library() {
+        let conn = connect();
+        for sql in [
+            "select load_extension('no-such-library')",
+            "select load_extension('no-such-library', 'entry')",
+        ] {
+            let refused = conn
+                .query(sql, Vec::new())
+                .map(drop)
+                .expect_err("a statement loaded a native library");
+            let said = ServerError::of(&refused).map(|server| server.message.as_str());
+            assert!(
+                said.is_some_and(|said| said.contains("not authorized")),
+                "`{sql}` failed for another reason: {said:?}"
+            );
+        }
+    }
+
     /// Whether `sql` was refused when it was prepared: a `Permission` error.
     fn refused_as_permission(ran: &std::io::Result<impl Sized>) -> bool {
         matches!(ran, Err(error) if ServerError::of(error)

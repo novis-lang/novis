@@ -132,6 +132,50 @@ fn a_file_that_is_not_a_valid_component_is_refused() {
     );
 }
 
+/// `rule:security/no-ffi`: no crate of this tree names a call that loads a native library, and
+/// `libloading` is in the lock file for `clang-sys` alone, which only runs in a build.
+#[test]
+fn no_crate_loads_a_native_library_at_run_time() {
+    let root = nvs_repo::root();
+    let mut folders = vec![root.join("crates")];
+    let mut read = 0;
+    let mut found = Vec::new();
+    while let Some(folder) = folders.pop() {
+        for entry in std::fs::read_dir(&folder).expect("a folder of the tree") {
+            let path = entry.expect("an entry of the tree").path();
+            if path.is_dir() {
+                folders.push(path);
+            } else if path.extension().is_some_and(|ext| ext == "rs") {
+                let text = std::fs::read_to_string(&path).expect("a source file");
+                read += 1;
+                // Each name is in two parts, so this file does not contain it.
+                for name in [
+                    concat!("dl", "open("),
+                    concat!("Load", "Library"),
+                    concat!("lib", "loading::"),
+                    concat!("load_extension", "_enable"),
+                ] {
+                    if text.contains(name) {
+                        found.push(format!("{}: {name}", path.display()));
+                    }
+                }
+            }
+        }
+    }
+    assert!(read > 500, "only {read} source files were read");
+    assert!(found.is_empty(), "{}", found.join("\n"));
+
+    let lock = std::fs::read_to_string(root.join("Cargo.lock"))
+        .expect("the lock file")
+        .replace('\r', "");
+    let users: Vec<&str> = lock
+        .split("[[package]]")
+        .filter(|package| package.contains("\n \"libloading"))
+        .filter_map(|package| package.split('"').nth(1))
+        .collect();
+    assert_eq!(users, ["clang-sys"]);
+}
+
 #[test]
 fn a_component_without_a_manifest_section_is_refused() {
     let bytes = append_section(guest(""), SOURCE, SOURCE_JSON.as_bytes());

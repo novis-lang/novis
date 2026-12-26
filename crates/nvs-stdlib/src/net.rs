@@ -2105,6 +2105,47 @@ mod tests {
         );
     }
 
+    /// A datagram goes to no address the policy denies: the send asks what a TCP
+    /// connect asks, and nothing arrives at the socket the program named.
+    #[cfg_attr(miri, ignore = "opens a UDP socket, which Miri does not emulate")]
+    #[test]
+    fn a_datagram_to_a_denied_address_is_never_sent() {
+        let peer = std::net::UdpSocket::bind("127.0.0.1:0").expect("a loopback port");
+        peer.set_nonblocking(true)
+            .expect("a socket that never waits");
+        let port = peer.local_addr().expect("its own address").port();
+
+        let mut ctx = Ctx::buffered();
+        ctx.set_config(crate::tests::granting(
+            "[capabilities.net]\nlisten = true\nconnect = [\"127.0.0.1\"]\ninternal = []\n",
+        ));
+        let host = Value::text("127.0.0.1");
+        let socket = nvs_runtime::call(
+            nvs_core_net_bind_datagram::HELPER,
+            &mut ctx,
+            &[host, Value::uint(0)],
+        )
+        .expect("the bind is granted");
+        let payload = Value::bytes(NvsStr::new(b"ping"));
+        let within = a_second();
+        nvs_runtime::call(
+            nvs_core_net_datagram_send::HELPER,
+            &mut ctx,
+            &[socket, host, Value::uint(u64::from(port)), payload, within],
+        )
+        .expect_err("loopback is a range the address policy denies");
+        let refused = ctx.pending().expect("a message").into_owned();
+        assert!(refused.contains("net.internal"), "{refused}");
+
+        // A datagram on loopback is in the receiver's queue when the send returns.
+        let heard = peer.recv_from(&mut [0; 16]);
+        assert!(
+            matches!(&heard, Err(err) if err.kind() == std::io::ErrorKind::WouldBlock),
+            "a refused datagram arrived: {heard:?}"
+        );
+        released([host, payload, within, socket]);
+    }
+
     /// `rule:security/net-listen-is-a-separate-grant-from-net-connect`: which
     /// capability an opening asks is decided by what the program is doing, so a
     /// bind asks `net.listen` and the widest possible `net.connect` buys it

@@ -1,0 +1,12 @@
+--TEST--
+A `require` of a URL is a path beside the file, and no code comes from the network — `rule:security/a-path-is-not-a-url`
+--FILE--
+<?nvs
+require "http://127.0.0.1/code.nvs";
+require "data://text/plain,echo 1;";
+echo "unreachable", "\n";
+--EXPECTF-ERROR--
+error[E0311]: `%s` cannot be loaded
+%A
+error: aborting due to 2 errors
+%A

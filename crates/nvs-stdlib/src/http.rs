@@ -8747,6 +8747,75 @@ mod tests {
         }
     }
 
+    /// `connectTo` needs its own grant. A deployment that grants the URL's host
+    /// and excepts the address, and writes no `connect_to`, refuses the call.
+    #[test]
+    fn connect_to_without_its_own_grant_is_refused() {
+        const MEMBER: &str = "Core\\Http\\Client::get";
+
+        let url = OwnedValue::text("http://api.example.invalid:8080/ok");
+        let named = OwnedValue::text("127.0.0.1");
+        let mut args = [Value::null(); REQUEST_ARITY];
+        args[0] = url.get();
+        args[CONNECT_TO] = named.get();
+
+        let mut ctx = Ctx::buffered();
+        ctx.set_config(granting(
+            "[capabilities.net]\nconnect = [\"api.example.invalid\"]\ninternal = \
+             [\"127.0.0.1\"]\n",
+        ));
+        let refused = super::approved(&mut ctx, &args, MEMBER, super::REQUEST_BAG)
+            .expect_err("no `connect_to` was written");
+        assert!(
+            format!("{refused:?}").contains("net.connect_to"),
+            "the refusal names the missing grant: {refused:?}"
+        );
+        drop(url);
+        drop(named);
+    }
+
+    /// Each redirect hop passes the deployment's own grant and address policy,
+    /// through the member a program calls. The first reply sends the call to an
+    /// address the policy denies, or to a host nobody granted.
+    #[test]
+    fn a_redirect_to_a_denied_address_or_an_ungranted_host_throws() {
+        for (reply, key) in [
+            (
+                "HTTP/1.1 302 Found\r\nLocation: http://127.0.0.2:9/x\r\n\
+                 Content-Length: 0\r\nConnection: close\r\n\r\n",
+                "net.internal",
+            ),
+            (
+                "HTTP/1.1 302 Found\r\nLocation: http://other.example.invalid/x\r\n\
+                 Content-Length: 0\r\nConnection: close\r\n\r\n",
+                "net.connect",
+            ),
+        ] {
+            let (at, served) = origin(vec![reply]);
+            let mut ctx = Ctx::buffered();
+            ctx.set_config(granting(
+                "[capabilities.net]\nconnect = [\"127.0.0.1\", \"127.0.0.2\"]\ninternal = \
+                 [\"127.0.0.1\"]\n",
+            ));
+            let url = OwnedValue::text(&format!("http://{at}/ok"));
+            let (headers, mut args) = asking(url.get());
+            args[FOLLOW_REDIRECTS] = Value::uint(1);
+            let refused = super::request(&mut ctx, &args, "get", "GET", 0)
+                .expect_err("the hop's own host is asked about");
+            drop(url);
+            drop(headers);
+            assert_eq!(
+                served.join().expect("the origin thread"),
+                1,
+                "the first call was answered, so the refusal is the hop's"
+            );
+            assert!(
+                format!("{refused:?}").contains(&format!("`{key}`")),
+                "the refusal names `{key}`: {refused:?}"
+            );
+        }
+    }
+
     /// A `Core\Http\Target` carries the address its laundering approved, so a
     /// call that also names one has written two answers to one question. A
     /// `LogicError` rather than a silent override in either direction: the

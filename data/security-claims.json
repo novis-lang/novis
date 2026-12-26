@@ -7444,7 +7444,16 @@
       "claim": "Extension sandbox or capability escape",
       "at": "crates/nvs-runtime/src/beneath.rs",
       "path": "a path with links, `..`, another case, a short name or a device name stays in its granted folder",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-config/tests/capability.rs::a_windows_alias_is_found_by_its_text",
+        "test:crates/nvs-config/tests/capability.rs::every_spelling_of_a_device_name_is_one",
+        "test:crates/nvs-runtime/src/capability.rs::a_climb_after_a_link_never_leaves_the_grant",
+        "test:crates/nvs-runtime/src/capability.rs::a_device_name_is_refused_by_every_file_door_however_wide_the_grant_is",
+        "test:crates/nvs-runtime/src/capability.rs::a_path_ending_with_a_separator_is_refused_by_every_file_door",
+        "test:crates/nvs-runtime/src/capability.rs::a_path_in_another_case_reaches_only_the_granted_folder",
+        "test:crates/nvs-runtime/src/capability.rs::a_windows_alias_is_refused_by_every_path_door_however_wide_the_grant_is"
+      ]
     },
     {
       "claim": "Extension sandbox or capability escape",
@@ -7472,7 +7481,19 @@
       "claim": "Extension sandbox or capability escape",
       "at": "crates/nvs-stdlib/src/net.rs",
       "path": "the checked address is the connected one, over redirects, proxies and every client",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/src/db/open.rs::a_pooled_connection_is_drawn_only_under_the_approved_address",
+        "test:crates/nvs-stdlib/src/file_transfer/ftp/tests.rs::a_pasv_address_is_never_connected_to",
+        "test:crates/nvs-stdlib/src/http.rs::a_redirect_to_a_denied_address_or_an_ungranted_host_throws",
+        "test:crates/nvs-stdlib/src/http.rs::connect_to_an_address_the_policy_denies_throws_before_connecting",
+        "test:crates/nvs-stdlib/src/http.rs::connect_to_without_its_own_grant_is_refused",
+        "test:crates/nvs-stdlib/src/http/transport.rs::a_retry_reuses_the_approved_set_and_never_re_resolves",
+        "test:crates/nvs-stdlib/src/http/transport.rs::connect_tunnel_is_opened_to_the_pinned_address_and_tls_names_the_host",
+        "test:crates/nvs-stdlib/src/http/transport.rs::pooled_connection_is_reused_for_one_pinned_address_and_never_across_two",
+        "test:crates/nvs-stdlib/src/net.rs::a_datagram_to_a_denied_address_is_never_sent",
+        "test:crates/nvs-stdlib/src/net.rs::a_tcp_connect_walks_the_denied_range_table_through_pin_host"
+      ]
     },
     {
       "claim": "Extension sandbox or capability escape",
@@ -13381,7 +13402,13 @@
       "claim": "A closed door found open",
       "at": "docs/rules/security/a-path-is-not-a-url.md",
       "path": "a scheme in a path is followed",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "case:tests/conformance/core/io-a-url-at-a-file-door-is-a-path-and-no-request.nvst",
+        "case:tests/conformance/core/net-no-door-reads-a-transport-out-of-its-argument.nvst",
+        "case:tests/conformance/reject/a-require-of-a-url-names-a-file-that-does-not-exist.nvst",
+        "test:crates/nvs-stdlib/tests/capability.rs::no_member_dispatches_on_a_uri_scheme"
+      ]
     },
     {
       "claim": "A closed door found open",
@@ -13399,7 +13426,12 @@
       "claim": "A closed door found open",
       "at": "docs/rules/security/no-ffi.md",
       "path": "native code is loaded",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-db/src/sqlite.rs::load_extension_loads_no_library",
+        "test:crates/nvs-ext/tests/load.rs::a_file_that_is_not_a_valid_component_is_refused",
+        "test:crates/nvs-ext/tests/load.rs::no_crate_loads_a_native_library_at_run_time"
+      ]
     },
     {
       "claim": "Unsafe protocol or platform defaults",

@@ -1,0 +1,41 @@
+--TEST--
+a URL at a file door is a path with that text, and no door makes a request or decodes it — `rule:security/a-path-is-not-a-url`
+--FILE--
+<?nvs
+// Every grant a request would need is written, so only the door itself stops
+// each call. A URL built at run time does not start at a root, so it is a
+// relative path.
+array<string> $urls = [
+    "http://127.0.0.1/a.txt",
+    "https://example.com/a.txt",
+    "file:///etc/hosts",
+    "data://text/plain,hello",
+    "php://stdin",
+];
+foreach ($urls as string $url) {
+    try {
+        Core\IO::read($url);
+        echo "read returned", "\n";
+    } catch (RuntimeError $refused) {
+        echo $refused->message, "\n";
+    }
+}
+--FILE nvs.toml--
+[capabilities.fs]
+read = true
+write = true
+
+[capabilities.net]
+connect = true
+internal = ["127.0.0.1"]
+--EXPECTF--
+Core\IO::read needs an absolute path, and `http://127.0.0.1/a.txt` is relative
+%s
+Core\IO::read needs an absolute path, and `https://example.com/a.txt` is relative
+%s
+Core\IO::read needs an absolute path, and `file:///etc/hosts` is relative
+%s
+Core\IO::read needs an absolute path, and `data://text/plain,hello` is relative
+%s
+Core\IO::read needs an absolute path, and `php://stdin` is relative
+%s

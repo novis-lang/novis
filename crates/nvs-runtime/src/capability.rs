@@ -2782,6 +2782,157 @@ mod tests {
         assert_eq!(class, ThrownClass::Io, "{message}");
     }
 
+    /// `rule:errors/path-component-refusals`' Windows aliases at every door that takes a path: a
+    /// network path, a device path, a stream, a trailing dot or space and a short name are refused
+    /// under a grant that covers everything, on every platform and before the filesystem is asked.
+    #[cfg_attr(miri, ignore = "opens files, which Miri does not emulate")]
+    #[test]
+    fn a_windows_alias_is_refused_by_every_path_door_however_wide_the_grant_is() {
+        let root = scratch("alias-doors");
+        let mut ctx = Ctx::buffered();
+        ctx.set_config(snapshot_of(
+            "[capabilities.fs]\nread = true\nwrite = true\n",
+        ));
+        let source = root.join("source.txt");
+        std::fs::write(&source, b"x").expect("the scratch folder is writable");
+        for target in [
+            "//host.invalid/share/x",
+            "//?/C:/data/x",
+            "//./pipe/x",
+            "/srv/data/a.txt:stream",
+            "/srv/data/a.txt::$DATA",
+            "/srv/data/a.txt.",
+            "/srv/data/a.txt ",
+            "/srv/PROGRA~1/a.txt",
+        ] {
+            let path = Path::new(target);
+            let refusals = [
+                ("open_read", open_read(&ctx, path, MEMBER).map(drop)),
+                ("open", open(&ctx, path, Access::Write, MEMBER).map(drop)),
+                ("create", create(&ctx, path, true, MEMBER).map(drop)),
+                (
+                    "file_to_send",
+                    super::file_to_send(&ctx, path, MEMBER).map(drop),
+                ),
+                (
+                    "resolve_for",
+                    super::resolve_for(&ctx, Cap::FsWrite, path, MEMBER).map(drop),
+                ),
+                ("write", write(&ctx, path, b"x", MEMBER)),
+                ("copy from", copy(&ctx, path, &root.join("b"), MEMBER)),
+                ("copy to", copy(&ctx, &source, path, MEMBER)),
+                ("rename from", rename(&ctx, path, &root.join("b"), MEMBER)),
+                ("rename to", rename(&ctx, &source, path, MEMBER)),
+                (
+                    "rename_new to",
+                    super::rename_new(&ctx, &source, path, MEMBER),
+                ),
+                ("create_dir", super::create_dir(&ctx, path, MEMBER)),
+                ("metadata", super::metadata(&ctx, path, MEMBER).map(drop)),
+                (
+                    "metadata_if_present",
+                    super::metadata_if_present(&ctx, path, MEMBER).map(drop),
+                ),
+                (
+                    "resolve_existing",
+                    super::resolve_existing(&ctx, path, MEMBER).map(drop),
+                ),
+                ("exists", super::exists(&ctx, path, MEMBER).map(drop)),
+                ("readable", super::readable(&ctx, path, MEMBER).map(drop)),
+                ("writable", super::writable(&ctx, path, MEMBER).map(drop)),
+                (
+                    "canonicalize",
+                    super::canonicalize(&ctx, path, MEMBER).map(drop),
+                ),
+                ("read_dir", super::read_dir(&ctx, path, MEMBER).map(drop)),
+                ("remove_file", super::remove_file(&ctx, path, MEMBER)),
+                ("remove_dir", super::remove_dir(&ctx, path, MEMBER)),
+                (
+                    "set_attributes",
+                    super::set_attributes(&ctx, path, None, None, MEMBER),
+                ),
+            ];
+            for (door, refused) in refusals {
+                let Err(Fault::Thrown(class, message)) = refused else {
+                    panic!("`{door}` took `{target}`");
+                };
+                assert_eq!(class, ThrownClass::Runtime, "`{door}`: {message}");
+                assert!(
+                    message.contains("may not be written this way"),
+                    "`{door}` refused `{target}` for another reason: {message}"
+                );
+            }
+        }
+        assert!(source.exists(), "no refused door moved the file");
+    }
+
+    /// A path in another case is the granted folder only where the file system says so. Where case
+    /// is ignored it opens the same file, and where it is kept it names another folder, which the
+    /// grant does not cover. A `..` behind it leaves the grant in neither.
+    #[cfg_attr(miri, ignore = "opens files, which Miri does not emulate")]
+    #[test]
+    fn a_path_in_another_case_reaches_only_the_granted_folder() {
+        let dir = scratch("other-case");
+        let canonical = resolved(&dir);
+        // A door takes no `\\?\` path, which is how Windows writes a canonical one.
+        let text = canonical.display().to_string();
+        let root = std::path::PathBuf::from(text.strip_prefix(r"\\?\").unwrap_or(&text));
+        let inside = root.join("granted");
+        std::fs::create_dir_all(&inside).expect("the granted folder");
+        std::fs::write(inside.join("a.txt"), b"inside").expect("a file inside the grant");
+        std::fs::write(root.join("secret.txt"), b"outside").expect("a file outside the grant");
+        let shouted = root.join("GRANTED");
+        let ignores_case = shouted.exists();
+        if !ignores_case {
+            std::fs::create_dir_all(&shouted).expect("the other folder");
+            std::fs::write(shouted.join("a.txt"), b"outside").expect("a file in it");
+        }
+
+        let mut snapshot = snapshot_of(&format!(
+            "[capabilities.fs]\nread = ['{at}']\nwrite = ['{at}']\n",
+            at = inside.display()
+        ));
+        // A server resolves each granted folder when the configuration loads.
+        Arc::get_mut(&mut snapshot)
+            .and_then(|snapshot| snapshot.config.capabilities.as_mut())
+            .expect("the snapshot is this case's alone, and it has grants")
+            .canonicalize(&nvs_config::resolve::Disk);
+        let mut ctx = Ctx::buffered();
+        ctx.set_config(snapshot);
+        let read = |path: &Path| {
+            open_read(&ctx, path, MEMBER).map(|mut file| {
+                let mut text = String::new();
+                std::io::Read::read_to_string(&mut file, &mut text).expect("the file is text");
+                text
+            })
+        };
+        assert_eq!(
+            read(&inside.join("a.txt")).expect("the grant covers it"),
+            "inside"
+        );
+        match read(&shouted.join("a.txt")) {
+            Ok(text) => assert!(ignores_case && text == "inside", "it read `{text}`"),
+            Err(Fault::Thrown(_, message)) => {
+                assert!(
+                    !ignores_case && message.contains("fs.read"),
+                    "the refusal is the grant's: {message}"
+                );
+                assert!(write(&ctx, &shouted.join("b.txt"), b"x", MEMBER).is_err());
+                assert!(
+                    !shouted.join("b.txt").exists(),
+                    "a refused write made a file"
+                );
+            }
+            Err(other) => panic!("a denial is a throw: {other:?}"),
+        }
+        for climb in ["../secret.txt", "../granted/../SECRET.txt"] {
+            assert!(
+                read(&shouted.join(climb)).is_err(),
+                "`GRANTED/{climb}` left the grant"
+            );
+        }
+    }
+
     /// A path that ends with a separator names a folder, so no file door opens or creates a file
     /// by the name in front of it. The resolved path has lost the separator, and only the path as
     /// written still shows it.
