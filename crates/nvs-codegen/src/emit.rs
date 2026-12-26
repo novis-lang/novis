@@ -4441,7 +4441,7 @@ impl Emitter<'_, '_> {
         args: &[ValueId],
     ) -> Result<Block, CodegenError> {
         let (object, cur) = if dynamic {
-            self.emit_new_dynamic_alloc(inst, desc)?
+            self.emit_new_dynamic_alloc(inst, desc, args)?
         } else {
             let callee = self.runtime_ref("nvs_object_new", RuntimeSig::PtrToPtr)?;
             let call = self.b.ins().call(callee, &[desc]);
@@ -4532,10 +4532,15 @@ impl Emitter<'_, '_> {
     /// reference never builds an `abstract` class or an interface, and the
     /// program can catch the error. Returns the object and the block emission
     /// continues in. **What it spends:** one byte load and one branch.
+    ///
+    /// `args` are the constructor's, and a constructor owns the arguments it
+    /// is called with. The refused path calls none, and the landing block does
+    /// not know them, so the cold block releases each one.
     fn emit_new_dynamic_alloc(
         &mut self,
         inst: &Inst,
         desc: Value,
+        args: &[ValueId],
     ) -> Result<(Value, Block), CodegenError> {
         let Some(landing) = inst.on_error else {
             return Err(internal("a dynamic `new` with no error edge"));
@@ -4562,6 +4567,12 @@ impl Emitter<'_, '_> {
         let throw = self.runtime_ref("nvs_object_new_refused", RuntimeSig::Helper)?;
         let call = self.b.ins().call(throw, &[self.ctx_p, args_p, out_p]);
         let status = self.b.inst_results(call)[0];
+        for arg in args {
+            let (value, ty) = self.value(*arg)?;
+            if ty.is_refcounted() && !self.immortal_literals.contains(&arg.index()) {
+                self.emit_release_call(value, ty)?;
+            }
+        }
         let args = [codegen::ir::BlockArg::Value(status)];
         self.b.ins().jump(landing, &args);
 
@@ -5902,9 +5913,7 @@ impl Emitter<'_, '_> {
         // A landing block runs only on an error, so its release stays one call:
         // inline there, it would double the compiled code it adds.
         if !retain && self.landing_status.is_some() {
-            let callee = self.runtime_ref(release, RuntimeSig::Refcount)?;
-            self.b.ins().call(callee, &[value]);
-            return Ok(());
+            return self.emit_release_call(value, ty);
         }
         let offset =
             i32::try_from(offset).map_err(|_| internal("a reference count past a 2 GiB offset"))?;
@@ -5963,6 +5972,25 @@ impl Emitter<'_, '_> {
         self.b.ins().store(trusted(), bumped, value, offset);
         self.b.ins().jump(done, &[]);
         self.b.switch_to_block(done);
+        Ok(())
+    }
+
+    /// A release of one refcounted value as one call, for a block that runs
+    /// only on an error. A null payload is `null`, which each entry accepts.
+    fn emit_release_call(&mut self, value: Value, ty: Ty) -> Result<(), CodegenError> {
+        let symbol = match ty {
+            Ty::Tagged => return self.emit_refcount(false, value, ty),
+            Ty::Str | Ty::Bytes => "nvs_str_release",
+            Ty::Object => "nvs_object_release",
+            Ty::Array => "nvs_array_release",
+            other => {
+                return Err(internal(&format!(
+                    "a release call on representation {other:?}"
+                )));
+            }
+        };
+        let callee = self.runtime_ref(symbol, RuntimeSig::Refcount)?;
+        self.b.ins().call(callee, &[value]);
         Ok(())
     }
 

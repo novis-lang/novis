@@ -1,0 +1,77 @@
+--TEST--
+a `new` that is refused because its class has no instances frees its arguments, through `new static(...)` and through `new $cls(...)`, so a hundred rounds of each form stay under a 4M ceiling, and a generator among the arguments runs its `finally` before the next statement — `rule:types/class-reference-sites`
+--FILE--
+<?nvs
+abstract class Page {
+    public function constructor(public string $text, public ?array<string> $rows = null, public ?Iterator<int> $steps = null) {}
+
+    public static function make(string $text): Page {
+        return new static($text . "!");
+    }
+
+    public static function full(string $text): Page {
+        return new static($text . "!", [$text . "?"], Page::steps());
+    }
+
+    public static function steps(): Iterator<int> {
+        try {
+            yield 1;
+        } finally {
+            echo "finally\n";
+        }
+    }
+
+    public static function started(): Iterator<int> {
+        Iterator<int> $steps = Page::steps();
+        $steps->advance();
+        return $steps;
+    }
+}
+
+final class Home extends Page {}
+
+final class Maker {
+    // A new string of 64 KiB.
+    public static function text(): string {
+        return Core\Str::repeat('w', 65536);
+    }
+}
+
+// A hundred strings of 64 KiB is more than the ceiling, so a form that loses
+// its argument stops the run before its loop ends.
+class<Page> $cls = Page::class;
+for (int $form = 0; $form < 4; $form++) {
+    int $threw = 0;
+    for (int $round = 0; $round < 100; $round++) {
+        try {
+            switch ($form) {
+                case 0: Page::make(Maker::text()); break;
+                case 1: Page::full(Maker::text()); break;
+                case 2: new $cls(Maker::text() . "!"); break;
+                default: new $cls(text: Maker::text(), rows: [Maker::text()]); break;
+            }
+        } catch (LogicError $e) {
+            $threw = $threw + 1;
+        }
+    }
+    echo $form, ": threw ", $threw, "\n";
+}
+
+try {
+    new $cls("a", [], Page::started());
+} catch (LogicError $e) {
+    echo $e->message, "\n";
+}
+echo Home::make("a")->text, "\n";
+// covers: lang:classes/inheritance
+--FILE nvs.toml--
+[limits]
+memory = "4M"
+--EXPECT--
+0: threw 100
+1: threw 100
+2: threw 100
+3: threw 100
+finally
+`Page` is `abstract` or an interface, so it has no instances, so it cannot be constructed
+a!

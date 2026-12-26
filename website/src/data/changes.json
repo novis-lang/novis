@@ -3,6 +3,13 @@
     {
       "kind": "fixed",
       "features": [
+        "lang:classes/inheritance"
+      ],
+      "text": "`new static(...)` and `new $class(...)` now free their arguments when the class is `abstract` or an interface and the call throws. Before, the arguments used memory until the request ended."
+    },
+    {
+      "kind": "fixed",
+      "features": [
         "Core\\Heap::pop",
         "Core\\Heap::push"
       ],
