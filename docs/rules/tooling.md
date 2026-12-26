@@ -267,6 +267,12 @@ whether the stream is a terminal, because a CI log is written to a pipe and read
 Styling is tty-dependent ([`tooling/the-terminal-profile-resolves-once`](tooling.md#tooling-the-terminal-profile-resolves-once)); neutralizing never is.
 In one sentence: **`echo` prints text. `Core\Cli\Text` prints terminal commands.**
 
+**A message the engine writes itself passes the same table** where it has words somebody else chose:
+the usage page of `Core\Command::run`, which names a word of the command line, and the message of a
+second child's error in a `Core\Task` group. `Ctx::write_diagnostic_text` writes both.
+`Core\Command::help` replaces the control characters of its page too, because an `about` may contain a
+C1 one.
+
 Unlike HTML's `&` → `&amp;`, this transforms no visible text: a control sequence was never text, and
 today those bytes vanish into the terminal's command stream unseen. Substituting makes `echo` show
 *more* of what arrived, and nothing is silently dropped. `Core\Cli::escape(tainted string): string`
@@ -623,8 +629,9 @@ public static function deploy(
 worst moment are **compile errors** here: a duplicate command name, two options of one command sharing
 a short or long spelling, and a parameter whose declared type has no conversion from `string`. That
 last one holds for an `#[Option]` and a positional parameter alike (`E0746`). A `#[Command]` method is
-static and returns `void` (exit status 0) or `uint`. It declares no `inout` parameter (`E0789`),
-because the table passes values and a compiled method reads an `inout` parameter as an address.
+static and returns `void` (exit status 0) or `uint`. It declares no `inout` and no
+variadic parameter (`E0789`), because the table passes one value per parameter and a compiled method
+reads an address or an array in such a slot. A last `array<tainted string>` takes the remaining words.
 
 The types an argument converts to are the route conversions
 ([`security/route-capture-is-laundered-by-its-type`](security.md#security-route-capture-is-laundered-by-its-type)), one list the route table reads too, plus a
@@ -666,7 +673,9 @@ converts it exactly as it converts a written word.
 **A matched value's type comes from the parameter.** `uint $retries` is converted during matching
 and, because a checked conversion launders ([`security/route-capture-is-laundered-by-its-type`](security.md#security-route-capture-is-laundered-by-its-type)),
 arrives **unqualified**; text is declared `tainted string $target`, and a plain `string` is `E0746`. An enum converts by its case name, a
-set of allowed values by its word ([`routing/a-capture-narrows-to-a-closed-set`](routing.md#routing-a-capture-narrows-to-a-closed-set)), and a non-numeric
+set of allowed values by its word, which arrives as the value with its own type
+([`routing/a-capture-narrows-to-a-closed-set`](routing.md#routing-a-capture-narrows-to-a-closed-set)). `5`, `"json"` and `true` are each the set with one
+value, so an `#[Option]` of type `true` is no flag and takes a word. A non-numeric
 `--retries` is a usage error rather than a crash. This is the route capture's rule applied unchanged
 — no new laundering rule exists for the command line. An `#[Option]` written outside a `#[Command]`
 method supplies nothing, because there is no table for it to be a row of.

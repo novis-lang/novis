@@ -336,6 +336,7 @@ four steps — cancel the siblings, wait for those cancellations, collect, retur
 | every child returns | the shape (`all`) or the array (`map`) |
 | one child throws | every sibling is cancelled, the call waits, and the **first** throw propagates |
 | two children throw | the first by completion order propagates; the second is reported, never swallowed |
+| one child calls `exit` | every sibling is cancelled, the call waits, and the program ends with that status, also where a sibling threw |
 | the deadline expires | every child is cancelled, the call waits, `TimeoutError` is thrown |
 | the calling task is cancelled | every child is cancelled and nothing is returned |
 
@@ -1033,6 +1034,10 @@ It is never a callable. A capture would carry state across the boundary the isol
 so an anonymous function or a `callable`-typed variable here is a compile error that names the method form
 instead. Naming compiled code is also what makes a connection participate in the artifact cache, hot
 reload, grants, limits, coverage and tracing with no special case in any of them.
+
+A method reference to an upgrade, `callable $open = Core\Socket::upgrade;`, does not compile. The entry
+is checked as the call writes it, and a call through a `callable` could pass a method bound to an
+object of the request.
 
 `arguments` crosses by graph copy ([`classes/graph-copy`](classes.md#classes-graph-copy)), so it is a value and never a shared
 reference: a `secret` may not be passed at all, and a `tainted` value stays `tainted` on the other

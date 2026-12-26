@@ -1159,6 +1159,12 @@ flight is dropped, because one error has one `previous` and the program set it. 
 inside the block catches first, so an error it handles changes nothing. A `finally` that completes
 re-raises the error in flight unchanged.
 
+**`Core\Script::finish()` wins over an error it meets in a `finally`.** The marker it raises is no
+`Throwable` and has no `previous`, so the two cannot be chained. A `finally` that throws while a finish
+is in flight does not stop the finish, and a `finally` that calls `finish()` ends the script although an
+error is in flight. The error reaches no `catch`. It goes to the `[log] handler` or the log, so it does
+not vanish. In the `finally` of an abandoned generator it goes to the log alone.
+
 **A `return` gives the value from before the block.** `try { return $s; } finally { $s = "b"; }` returns
 what `$s` was at the `return`. The frame keeps its own reference to the value while the block runs, so a
 write to `$s` frees nothing the caller gets, and a block that throws releases it. It costs one retain and
@@ -1170,7 +1176,7 @@ rewrites and picks neither.
 **Memory:** none. The checks run in the front end, and the chaining reuses the `previous` slot every
 error already has.
 
-**Latency:** one field read and one null test, only on a throw out of a `finally`.
+**Latency:** two class tests, one field read and one null test, only on a throw out of a `finally`.
 
 **Declined:**
 - **A run-time deprecation warning, with the spelling still allowed.** The line can be refused where it
@@ -1179,6 +1185,8 @@ error already has.
 - **Refusing a `throw` in a `finally`.** A direct `throw` could be refused where it is written, but a
   call in the block can throw too, and refusing every call there would leave a `finally` that cannot
   close a file. Chaining covers both with one behaviour.
+- **An error that stops a finish.** Code after `finish()` would then run in the `catch`, which the
+  member promises never happens.
 - **Appending the error in flight to the end of the new error's chain.** It would keep both when
   `previous` is set, but it writes into an error the program built and may still hold elsewhere.
 

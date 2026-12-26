@@ -1175,7 +1175,7 @@ sole every later read of the local's old value, the error edges' releases includ
 read the sole array. It keeps its retain.
 
 **What a quiet call is.** A lend crosses only calls that run no program code and write no slot on its
-chain. Five things make a call not quiet, and each keeps the retain:
+chain. Six things make a call not quiet, and each keeps the retain:
 
 - **A helper that runs program code.** A helper's row is `true` unless its runtime body was read and
   runs none. A body that converts, compares, encodes or clones a value that can be an object runs
@@ -1195,6 +1195,12 @@ chain. Five things make a call not quiet, and each keeps the retain:
   summary. An array argument counts as an object unless the checker proved it holds no object at any
   depth, because a member may run an element's `toString`, `compareTo` or encode hook.
   `Core\Arr::sort` of an `array<int>` is lent; of an `array<Item>` it is not.
+- **A callback whose result may be an object.** The member may run a hook of that result, such as the
+  `compareTo` of the keys that the `by` function of `Core\Arr::sort` returns, and it may free a generator that
+  the callback returned. No summary of the callback names either. So such a call counts as writing anything.
+  `Core\Arr::map` and `Core\Arr::reduce` only store the result, so they refuse the lend only where a `finally`
+  of an abandoned generator reaches the slot. A result that is a number, text or an array of those keeps the
+  lend. **What it spends:** one copy per such call, and one bit in the call's `plain` word while compiling.
 - **A `Core` member that may park its task.** While a task waits, another task of the same request may
   run: a `Core\Task::all` group's callables are children on the same core and share the request's
   objects and static properties. A member of any class but `Core\Str`, `Core\Math`, `Core\Arr` and
@@ -1291,7 +1297,9 @@ the change, whose fix moves the read above it, and a catchable failure after the
 moves the failing statement above it. Every other kept copy — two values really both used, a callable,
 an overridden method, a hooked property — is a table row, shown when a recorded request ran it. The
 warnings come from the pass's decisions, never from a second analysis, so `nvs check` and the
-language server cannot disagree. A recorded request counts the entries or bytes each site copied.
+language server cannot disagree. A recorded request counts the entries or bytes of the value each
+site made. The call may have freed the value it copied from, so the count compares that address and
+never reads it.
 
 **The guarantee is checked three ways beyond the cases.** `nvs run`, `nvs test` and `nvs serve` take a
 hidden `--no-in-place` that skips the pass, so every owning call sees a shared subject and builds; `bun

@@ -2121,7 +2121,11 @@ first request compiles it, as it always does.
 - **No TCP and no HTTP.** A request cannot reach the endpoint. Every door that takes a path
   throws for a path under the data folder's `cache/` or `run/`, whatever a grant covers. The path
   is resolved and compared as a grant's root is, so a case, a separator, a `..` or a link does not
-  get around it.
+  get around it. The folder `[opcache] file_cache_dir` names is reserved the same way, for the rest
+  of the process, because its files run as native code. A move or a removal is also refused for the
+  folders above a reserved one and for a link on the path the operator wrote. An extension's file
+  calls ask the same questions (`nvs_runtime::guest_files`) and give `access`. The list is
+  `crates/nvs-runtime/src/reserved.rs`, and `crates/nvs-cli/tests/reserved_folders.rs` tests it.
 
 The endpoint is removed in the drain. A command that finds the endpoint of a process that is no
 longer running skips it and removes it.

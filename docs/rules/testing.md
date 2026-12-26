@@ -923,6 +923,15 @@ is `E0401`: an `object` names no field, and a variable of a shape type can hide 
 result or lack an optional one. A bare `callable` as an answer is `E0828`, because it names no result
 type and nothing compares the result while the program runs
 (`tests/conformance/reject/a-double-takes-only-functions-the-compiler-can-compare.nvst`).
+The result fits without a conversion, so an `int` does not answer a `float`: the caller reads the
+result as it is. `static` is the interface the call names. Where the interface inherits a method from two
+others, the answer fits both ([`classes/an-override-keeps-its-parents-signature`](classes.md#classes-an-override-keeps-its-parents-signature)).
+A call passes every argument of the method also to an answer that declares fewer parameters. The double
+records them all and frees them all, so its method row has the interface's parameter count, which the
+checker gives the call
+(`tests/conformance/core/a-double-with-a-shorter-function-frees-and-records-every-argument.nvst`).
+A method that two parents of the interface declare with different counts is `E0828`, because one row has
+one count (`tests/conformance/reject/a-double-refuses-a-method-with-two-parameter-counts.nvst`).
 An answer that declares a parameter the method takes as `inout` is `E0828` too: no callable takes an
 `inout` parameter, so the double has no value to pass there. An answer may stop before that parameter,
 and a method that a `partial` delegates takes it as the real class does

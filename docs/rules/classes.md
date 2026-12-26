@@ -1154,8 +1154,14 @@ that overrides `compareTo` again keeps its parent's parameter type. A direct `$p
 through the parent passes the parent's class, and no run-time check runs there. A direct call through
 `Comparable` itself does compare the two run-time classes, as an ordering does.
 
-A class that answers an interface's method with one it inherits from its superclass is checked the
-same way, at the class's name, since that is the only declaration it wrote. A constructor is not an
+**A method fits every interface that declares it.** `interface J extends I1, I2` inherits both signatures
+of a name, and a call through `I1` and one through `I2` run the same method. So the comparison is with the
+nearest declaration on each path, and never with the first one alone. A class that can be created is
+compared also where it does not declare the method: a method of its superclass, the default body of an
+interface, a `private` method of an interface, and a forward ([`classes/delegation-by-property`](classes.md#classes-delegation-by-property)). The error
+is at the class's name, or at the `by $field`, since that is the only text the class wrote. An interface
+or an abstract class with no answer of its own is no error, because a subclass may still declare one
+that fits both (`tests/conformance/reject/a-method-fits-every-interface-that-declares-it.nvst`). A constructor is not an
 override: [`classes/constructor-compatibility`](classes.md#classes-constructor-compatibility) owns what a constructor keeps.
 
 **An `abstract` method has no body.** A body there is `E0106`: `abstract` says each subclass writes
@@ -1166,7 +1172,8 @@ others only at run time. Novis has no run-time check below the type system, so a
 ancestor would read the wrong type. Declined too: invariant parameters, which would refuse the widened
 parameter a caller never notices.
 
-`crates/nvs-types/src/conformance.rs`'s `check_method_overrides` is the check.
+`crates/nvs-types/src/conformance.rs`'s `check_method_overrides` is the check, and its
+`check_inherited_answers` asks it of a method the class does not declare.
 
 <sub>See also [`classes/comparable`](classes.md#classes-comparable), [`classes/stringable`](classes.md#classes-stringable), [`classes/constructor-compatibility`](classes.md#classes-constructor-compatibility), [`iteration/two-interfaces`](iteration.md#iteration-two-interfaces).</sub>
 
@@ -1563,12 +1570,13 @@ the slot is written throws the error those rules already define — the forward 
 itself, because an unwritten slot would otherwise read the forwarding class back and call itself until
 the stack is gone.
 
-Four member shapes get no forward and are refused where the clause is written: a `static` member has
+Five member shapes get no forward and are refused where the clause is written: a `static` member has
 no receiver to read the field off, and a variadic or `inout` parameter list is packed and written back
 at the call site ([`statements/inout-is-written-at-the-call`](statements.md#statements-inout-is-written-at-the-call)), so a forward would do that twice.
 `Comparable::compareTo` takes the receiver's own class
 ([`classes/comparable-is-same-class-only`](classes.md#classes-comparable-is-same-class-only)), and a forward would give the delegate an object of the
-delegating class. Writing the member by hand is the way out. Every member the delegation does not supply is owed exactly
+delegating class. A member that returns `static` promises the class the call names, and a forward would
+return the delegate. Writing the member by hand is the way out. Every member the delegation does not supply is owed exactly
 as it would be without the clause.
 
 The field satisfies a generic interface at the type arguments the clause writes, compared as an
@@ -1580,6 +1588,9 @@ such methods ([`security/secret-sinks-refuse`](security.md#security-secret-sinks
 A forward checks what a written method checks. A call by name compares each argument with the
 interface's declared parameter type, and a `covariant` parameter passes on with its tag, so the
 delegate's own entry test reads the value the caller gave.
+
+A forward has the signature of the interface it is for, so it is compared with every other interface of
+the class that declares the member ([`classes/an-override-keeps-its-parents-signature`](classes.md#classes-an-override-keeps-its-parents-signature)).
 
 **Memory:** each instance holds one pointer-sized property per delegated interface, plus the
 delegate object it points to. That replaces the state a trait copied into every consuming class, so it
@@ -2267,6 +2278,13 @@ makes per object. A name the receiving side does not declare is refused as an ob
 class is. A class value carries no layout, so a same-named class of another unit is the answer, where
 an object of that class is refused. A spawned script's answer comes back through the same door.
 
+An immortal string has no count, so no reference to one keeps it alive: a literal's is in the data
+section of the unit that wrote it, and a reload may free that unit while the receiving side still has the
+copy. So the live door copies the bytes of an immortal string, whether it is a value or an array key, and
+it never moves an array that has such a key. A key with a count is shared. **What it spends:** one string
+per distinct immortal key of one copy, and a map written with literal keys is rebuilt where one with
+counted keys moves.
+
 Every bytes door refuses a class value at any depth, in an array or in a property, with "cannot store
 a class. Convert it with `as string`": a payload outlives the unit, so the address could not be read
 back. A store that writes its own format refuses it the same way inside its own walk.
@@ -2299,6 +2317,9 @@ every door and compares each answer with its row. `Core\Queue::push` is not a cr
 `$args` as JSON, which names no class, and it refuses a class value as a store does.
 
 **Declined:**
+- **Keeping the sending unit alive for as long as the receiving side.** It saves the copy of a key. A
+  connection that lives for hours would then keep the code of the request that opened it, and a loop
+  that spawns many scripts would keep one unit for each.
 - **A list of the suffixes the compiler gives the classes it makes.** A new lowering would have to
   remember to add its own. The `$` no declared class can hold already says it, and a `$shape{…}` is
   the one such class that is data.

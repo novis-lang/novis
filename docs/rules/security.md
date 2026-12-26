@@ -142,7 +142,8 @@ root, and neither crossing makes them reachable.
 
 The out crossing runs before the child's root is released. Both contexts allocate from the same place
 ([`security/arena-is-an-ownership-root`](security.md#security-arena-is-an-ownership-root)), so a move at refcount 1 is a pointer handoff with no copy
-and no bookkeeping, and a child returning a large array costs the walk and not the array.
+and no bookkeeping, and a child returning a large array costs the walk and not the array. An array
+with a literal key is the exception, and it is built again ([`classes/graph-copy`](classes.md#classes-graph-copy)).
 
 There is one walk and one set of refusals, which is why it is the audited surface. Two boundaries
 with different value rules would be two sets of rules for a developer to learn and two implementations
@@ -720,6 +721,14 @@ carries no declaring class; this errs toward refusing. Constructing
 through reflection calls the constructor under the same check, so a `private` constructor is reached
 from its own class's bodies and from nowhere else.
 
+No site reaches the state of a function value or of a generator by name, not even the function's own
+body. Its captured variables, parked locals, resume state and parameter tags are the compiler's, and
+compiled code reads each at a type no descriptor records. So a write by name has nothing to compare
+the value with, and a read could give a captured `secret` back as a plain `mixed`. The entry that
+runs an abandoned `finally` is not `public` either, so only the release path runs it. `invoke`,
+`advance` and `current` stay callable by name. **What it spends:** two tests of the class per
+access by name of a member that is not `public`.
+
 `construct` makes only a class the program declares and `new` could make. It refuses, with a
 `LogicError` the program can catch and never a `FATAL`, an `abstract` class, an interface, a `Core` class, an anonymous object's class, and
 every class the compiler made, such as a generator's state class or a function value's class. A
@@ -734,6 +743,8 @@ Declined:
 
 - **A second predicate beside the copy refusal.** It is two lists of classes to keep in step, and the
   day they drift a door makes what another refuses.
+- **A recorded type for each captured variable and parked local.** Every function value and generator
+  would carry a table that only a program writing into its own running function reads.
 - **`forObject` throwing for a generator or a `Core` object.** It takes `name()` away from a log line
   that names what it holds; the description is read-only, and its `construct` throws instead.
 
@@ -1142,7 +1153,7 @@ that read what a path is are `capability::metadata`, `capability::metadata_if_pr
 size reach the filesystem through them. An extension's `wasi:filesystem` checks a path against its
 instance's preopens ([`security/extension-grants-are-an-intersection`](security.md#security-extension-grants-are-an-intersection)) and then opens a file,
 creates a folder, renames, removes, reads metadata or lists through the same walk, which
-`nvs_runtime::guest_files` exposes to it with no grant check of its own. A read creates nothing, and a read-write handle checks `fs.read` and `fs.write` on the one resolution. A rename resolves the folder above each end and keeps the last name as
+`nvs_runtime::guest_files` exposes to it with no grant check of its own. It refuses the reserved folders alone ([`config/a-reload-command-checks-now-and-waits`](config.md#config-a-reload-command-checks-now-and-waits)). A read creates nothing, and a read-write handle checks `fs.read` and `fs.write` on the one resolution. A rename resolves the folder above each end and keeps the last name as
 written, because it moves or replaces that name: a link there is the entry renamed, never its target,
 and the grant is checked on the entry. A removal does the same with its one end, so a link there is
 the entry removed. A stat and a listing open the entry itself, or the folder, beneath the folder above,
@@ -3214,6 +3225,12 @@ written ([`types/conversion`](types.md#types-conversion)). **What it spends:** o
 already looks the name up, and one sorted-name lookup per erased call. A read or call through a
 variable of the class pays nothing. Each class keeps the names of its methods that return a `secret`,
 once per process and not per request.
+
+**`spawn script` starts no method whose declared result contains `secret`.** `await` gives the result as
+`value`, a `mixed`. The entry is written at the spawn, so the refusal is a compile error and costs nothing
+at run time. A script file's own `return` is checked against `mixed` where it is written. The entry of an
+upgrade may return one, because nothing reads the result of a connection
+(`tests/conformance/reject/spawn-script-refuses-a-method-that-returns-a-secret.nvst`).
 
 **A class whose iteration gives secret values is never an `Iterable<mixed>`.** The same holds for
 `Iterator`, `KeyedIterable` and `KeyedIterator` with `mixed` for each argument, because their reader gets
