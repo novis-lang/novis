@@ -330,7 +330,13 @@ The session keeps the judgment, the tests and the register.
 Stages 1 to 4 are done. In stage 5 the rows of `object.rs`, `revoke.rs`, `string.rs`, `value.rs` and `array.rs` are `guarded`. The
 build and clippy are green, and `bun nv security-claims --check` counted 352 `unexamined` rows before this session. No row changed.
 
-- **One hole is open: a protocol method is called by its name with no check of its signature.** It is the first item of `### Next`.
+- **The hole of the calls by name is closed.** `call_method` and `call_static_on` (`crates/nvs-runtime/src/dispatch.rs`) compare a compiled
+  method with the call through `call_row`. `call_typed_method` has no check. It is for `Core\Router\Gate`, `Parses::format`, the test runner and
+  a partial, and its other callers would need the same proof. The rule is `classes/a-member-called-by-name-is-compared`.
+- Two more holes came up there and have the same fix. `fromJson(string $v)` gave the member a visitor's text as plain, so its parameter must be `mixed`.
+  `fromJson` and `fromRow` could return a value of another type, which the program then read as an object (`built_as`, `crates/nvs-stdlib/src/instance.rs`).
+- Three tests ran for it and are green, and the new case's program gave its `--EXPECT--` on the debug build. No other test or case ran.
+- A search of the tree found no other unchecked call of a fixed name. It did not read `crates/nvs-ir/src/lower/mod.rs:3170` (`onPropertySet`).
 - A context that ends has no current context on its thread now (`Ctx::drop`, 9f5a2dd753). Its test was red before. Only a host with no
   scheduler dropped a child under its parent, and no shipped command is one. So it is no hole and has no `changes.json` entry.
 - One reader each read every non-test `unsafe` use of the crate outside the five guarded files. No second reader looked yet. The
@@ -344,29 +350,8 @@ build and clippy are green, and `bun nv security-claims --check` counted 352 `un
 
 ### Next
 
-Stage 5, the runtime's `unsafe` code. The first item is a confirmed hole and comes before everything else.
+Stage 5, the runtime's `unsafe` code. No confirmed hole is open. The first two items may be holes, so each gets its test first.
 
-- [ ] `crates/nvs-runtime/src/dispatch.rs:93`: **the runtime calls a program's method by its name, and the callee reads slots nobody
-  checked.** The entries are `call_method` and `call_static_on` (`:182`). A class needs no `implements` for these names, so the interface cannot be
-  the check. Each program below ran on the debug build, whose own checks stop some of the reads:
-  - `compareTo(string $o)` and `Core\Arr::sort`: exit 5, a crash (`crates/nvs-stdlib/src/ordering.rs:99`). `assertEquals` has the same call
-    (`crates/nvs-stdlib/src/test.rs:5641`) and was not run.
-  - `static function toString()` that reads `static::class`, and `echo`: exit 5. `toString(string $pad, array<int> $more)`: a null read
-    (`crates/nvs-runtime/src/helpers.rs:2418`). `toString(): int` ends in an "internal error" `FATAL`.
-  - `toJson(string $pad, array<int> $more)` and `Core\Json::encode`: a null read (`crates/nvs-stdlib/src/json.rs:1648`).
-  - `static fromJson(string $v)` and `decodeAs` of a JSON number: **the number is read as an address, and the input chooses it**
-    (`crates/nvs-stdlib/src/json.rs:4484`). An instance `fromJson(mixed $v)` printed raw memory. `fromRow` has the same call
-    (`crates/nvs-stdlib/src/db/row.rs:287`). Its program did not compile, so it was not run.
-  - A class that implements `Iterator<int>` and has an unrelated `iterate(string $pad)`, given to `Core\Arr::from`: a null read
-    (`crates/nvs-runtime/src/sequence.rs:301`, `:383` and `required_member`).
-  - A leak of a secret by the same way: `echo` of a `toString(): secret string` and `Core\Json::encode` of a `toJson(): secret string` both print it.
-  - The planned fix is one checked entry in `dispatch.rs` for these callers. It throws a `LogicError` that names the method where the row is
-    `static` or not as the protocol needs, has an `inout` parameter, has another count, or returns a `secret` (`method_returns_secret`). Then it runs
-    `check_param_tags` and `check_param_types` with `TypeArguments::Unknown`, as `call_erased_unchecked` does (`:582-613`). A `native` row stays as it
-    is. In `sequence.rs` an `iterate` that does not fit counts as none. `format` and `parse` are checked by the compiler, and so may be the gates of
-    `router.rs:3375` and the test runner (`dispatch.rs:1658`, `:1727`), which nobody read. The fixture `row()` (`object.rs:9227`) has arity 0.
-  - No search of the tree for the pattern ended yet: `nvs_class_method` and the fixed method names in `nvs-ir` and `nvs-codegen` are open. It needs a
-    conformance case, two `changes.json` entries with a vector (memory, and the secret), and the rules `classes/comparable` and `classes/stringable`.
 - [ ] **Read, not run: a thrown decoded exception may end the process.** `Thrown::push_frame` (`crates/nvs-runtime/src/throwable.rs:1182`) calls
   `NvsArray::append`, which panics where the key 9223372036854775807 is taken, inside `extern "C"`. `Core\Serialize::decode` stores such a `backtrace`.
   To test it, encode a class `Bogus` with the four properties of an exception in their order, rename it in the bytes to a
@@ -387,6 +372,16 @@ Stage 5, the runtime's `unsafe` code. The first item is a confirmed hole and com
 - [ ] `crates/nvs-runtime/src/ctx/trace.rs:1157` and the rest: a second reader gets each path without the first one's reasons. Then the rows get their guards. Not settled: `nvs_copy_count`
   (`ctx/trace.rs:1157`), whether a `finally` runs while `release_statics` has no statics (`ctx/isolate.rs:1163`), and on macOS more than 256 exits in
   one turn of `child_watch.rs:874`.
+
+The full gate of the calls by name may be red in these:
+
+- A Rust fixture whose `compareTo`, `toString`, `toJson`, `fromJson` or `fromRow` row has a wrong `arity` or `is_static`, because the row is compared now.
+  `row()` of `crates/nvs-runtime/src/object.rs`, `writing_class` of `crates/nvs-stdlib/src/json.rs` and the fixtures of `db/row.rs` are the first to look at. Also a fixture
+  whose `fromJson` or `fromRow` returns an object of another class.
+- A test that counts the time or the class walks of a sort by `compareTo`. The 336 cases of `tests/conformance` that name one of these members did not run.
+- The proofs and website stamps of `Core\Json::decodeAs`, `Core\Json::encode`, `Core\Arr::sort`, `Core\Arr::from`, `lang:classes/stringable` and of the
+  page of `#[Core\Json\Derive]`, whose `details.md` changed. The pages of `Core\Json::decodeAs` and `Core\Db` do not name the new errors.
+- `bun nv site --check changes`: entries 14, 15 and 19 each have a sentence over 25 words. They are from earlier sessions.
 
 The full gate of the ended context may be red in these:
 
