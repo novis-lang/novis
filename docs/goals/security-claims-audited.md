@@ -288,37 +288,36 @@ The session keeps the judgment, the tests and the register.
 
 ### State
 
-Stage 1 is done. Stage 2 is open, and **one confirmed hole is open**: the first item of `### Next`. Six rows by folder are
-`unexamined`.
+Stage 1 is done. Stage 2 is open, and no confirmed hole is open. Six rows by folder are `unexamined`.
 
-- Fixed: an `object` that became an `Iterable<mixed>` gave its `secret` items as plain text. `Helper::RefuseSecretWalk`
-  (`nvs_refuse_secret_walk`, `crates/nvs-runtime/src/object.rs`) throws in front of each `is`, `as`, `$x is $cls` and
-  `as class<Iterable<mixed>>`. `ClassDesc::fits_label` refuses in a call or a write by name and in a bare `callable`. The case is
-  `tests/conformance/core/an-iteration-that-gives-secret-values-is-no-iterable-of-mixed.nvst`.
-- The same change makes `$object as Iterable<mixed>` accept a `Core` collection, as `is` already did. It has no `changes.json`
-  entry yet: the check needs an example that shows it.
+- Fixed: a class that delegates with `by` lost `secret` and `tainted`. `check_delegate_field`
+  (`crates/nvs-types/src/conformance.rs`) compares the type arguments of the clause with the property's (E0720).
+  `Delegation::returns_secret` puts a forwarded method on the class's `secret_returns`. A class of `secret` values that also
+  implements an interface which extends `Iterator` with no type is E1035 (`secret_behind_no_type`). The cases are
+  `tests/conformance/core/a-delegated-method-that-returns-a-secret-throws-through-mixed.nvst` and
+  `tests/conformance/reject/a-delegate-and-an-untyped-interface-keep-the-type-arguments-of-an-iteration.nvst`.
+  - An `Iterable<int>` over an `Iterable<string>` printed an address as a number. The reverse, a number read as a `string`,
+    was not run. The vector, 9.1, scores only what was run. With a proven crash or read it is 9.2 (`VA:H`).
+
+- Fixed: `is null` was `false` for every `?class<T>` that is `null`. The test was wrong and the value right
+  (`TestShape::Tag(Ty::Null)`, `crates/nvs-ir/src/lower/expr.rs`). It has no `changes.json` entry yet.
+
+- The earlier fix 4db6fc5259 makes `$object as Iterable<mixed>` accept a `Core` collection, as `is` already did. It has no
+  `changes.json` entry yet: the check needs an example that shows it.
 - Settled: a generator of `Iterator<secret string>` does not become an `object`, a `mixed` or an `iterable` (E0401).
-- Checked: the build, clippy, and the case's program on the debug binary. It printed the secret on the release binary of
-  December 24. No Rust test ran.
+- Checked: the build, clippy, and the programs of the new and changed cases on the debug binary. `bun nv try` runs the release
+  binary of December 24, which printed the secrets. No Rust test ran.
 
 The three red jobs of the nightly run 51765271013 ran on 7d05d59a4c. Their fixes, dc97f8bab8 and db6e557a43, are on
 `main` and not pushed, so the sweep names these jobs until a push.
 
 ### Next
 
-- [ ] `crates/nvs-ir/src/lower/mod.rs:2126`, `secret_returns`: **an open hole. A class that delegates its iterator with `by` still
-  gives its `secret` items as plain text.** Confirmed by a run on the fixed build: `class Wrap implements Iterator<secret string>
-  by $in` with `public function constructor(private Iterator<secret string> $in) {}`, then `object $o = new Wrap(new Cur());` and
-  `foreach (($o as Iterator<mixed>) as mixed $v)` prints the secret. No fix is started.
-  - Suspected and not checked: the forwarded method has no signature of the class in `record_secret_members`
-    (`crates/nvs-types/src/check.rs:1126`), so `secret_returns` does not name it. The forward's return type is the interface's
-    with the arguments of the `implements` clause.
-  - Not run: `$mixed->current()` and `Core\Reflect` on such a class, and a delegated interface of the program whose method returns
-    a `secret`. The same list decides them. `declares_secret_param` may have the same gap.
-  - Add the class to the case of `### State`. The vector is that of the last fix, 8.2.
-- [ ] `crates/nvs-ir/src/lower/convert.rs:1085`, `lower_class_reference`: `?class<Iterable<mixed>> $c = $name as ?class<Iterable<mixed>>` with
-  the name of no class, then `$c is null`, printed `some`. The old release binary prints it too. Whether `?class<K>` of a plain
-  class does it was not run. Find whether the value or the test is wrong.
+- [ ] `crates/nvs-types/src/program.rs:515`, `Filters::keeps`: it asks for the interface and not for type arguments. Run
+  `Program::classes<Iterator<int>>` and the filter that names an interface, with a class that is an `Iterator<string>`. The other
+  callers of `implements_interface` were listed, and only `class_is_a` (`crates/nvs-types/src/expr/operators.rs`) was read. It
+  compares the arguments.
+- [ ] `website/src/data/changes.json:1`: the entry for `is null` on a `?class<T>`, once the feature that owns `class<T>` is found.
 - [ ] `crates/nvs-runtime/src/callable.rs:201`, `call_callable`: **the search for other paths that drop type arguments.** A reader
   found call-site type arguments, attributes, derived decoders, `foreach`, destructuring, constants and
   `Serialize::decode` safe by reading. Not read: `yield`, `inout` write-back, the binding of a route, a command and a queue
@@ -370,6 +369,9 @@ The three red jobs of the nightly run 51765271013 ran on 7d05d59a4c. Their fixes
 
 These may be red in the full gate:
 
+- A Rust test that reads the text of E0720 for a generic interface, the cards of E0720 or E1035, or the stored form of
+  `Delegation`, which has one more field. The website stamps of `lang:classes/interfaces`, whose pages do not name the
+  new limit.
 - A test in `crates/nvs-ir/src/lower/tests.rs` or `crates/nvs-codegen/tests/objects.rs` that counts the instructions of a test for
   `Iterable<mixed>`, or one that reads `to \`Iterable\`` in the message of a failed `as`, which has `Iterable<mixed>` now.
 - `bun nv site --check changes`: the entry about `Core\Arr::values` names two features whose behaviour did not move.
