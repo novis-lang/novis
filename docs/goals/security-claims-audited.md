@@ -181,6 +181,11 @@ itself calls `answerHttp`, which throws in work a server runs. `rule:testing/an-
 **The compile cache is guarded as a file and not encrypted.** The key would be a file of the same account, and every warm start
 would pay for it. `rule:security/redaction-reaches-the-tools-own-renderings` has it.
 
+**A browser on Linux gets a code and never the token.** The code is bound to the account whose socket asked for it. It costs a
+click on a printed link where `[debug] url` is set or the service runs in a container, because the account is not known there.
+Security wins over that. `rule:testing/the-viewer-shows-the-stream-and-hands-off-every-artifact` has the reason, the declined ways
+and the limit of the loopback cookie.
+
 **Lanes.** Stage 1 comes first. Stages 2 to 9 share only the register, and run in order.
 
 **The split in stages 2 to 9.** Two `reader` subagents per part of the surface, as above, on their own model.
@@ -223,7 +228,7 @@ The session keeps the judgment, the tests and the register.
   `rule:config/ownership-is-the-trust-boundary` is read in its code, and a test shows that a data folder another
   user can write is refused before any session, cache entry or artifact is read from it. A plain cache value or
   session value that a seal would close for a small cost is a finding.
-- [ ] The debug viewer and the reload endpoint: who may connect, and what they may ask.
+- [x] The debug viewer and the reload endpoint: who may connect, and what they may ask.
 
 ### 4. no code passes its capabilities, its sandbox or a closed door
 
@@ -301,11 +306,15 @@ The session keeps the judgment, the tests and the register.
 
 Stages 1 and 2 are done. Stage 3 is open, and no confirmed hole is open.
 
-The last session fixed the hole of a compile that a reload overtakes. A compile clones one `CompileBasis`
-(`crates/nvs-cli/src/script.rs`) at its start, and each table compares its number (`is_older`), so an older compile stores
-nothing. `a_compile_that_a_reload_overtakes_stores_nothing` failed on the old code in its first case, the regex policy, and
-stopped there. On the new code both cases are green, on Windows. Its second case, another extension pin, never ran on the
-old code. That a new process ran a unit stored on disk under the wrong key was read in the code and not run.
+The last session fixed the token of the debug viewer in a browser's arguments (`crates/nvs-cli/src/debug/sign_in.rs`,
+`open.rs`). `the_arguments_of_the_browser_have_no_token` failed on the old code and is green on the new code, in WSL. On macOS the
+link goes to `osascript` on its standard input. That never ran on macOS. A real browser was started on no platform with the
+new code, and the forward of a Windows browser into WSL was not run. The rows of the viewer and of the reload endpoint
+are `guarded`: the endpoint was read in the code on every platform, and no path past its account check was found. The older tests of
+the viewer and of `nvs debug list` did not run since the change.
+
+Of the test of a compile that a reload overtakes, the second case, another extension pin, never ran on the old code. That a new
+process ran a unit stored on disk under the wrong key was read in the code and not run.
 
 The shared metric names are decided and written, in the rule and on the three pages. No code changed for it.
 
@@ -329,32 +338,16 @@ the local `main` and not pushed, so the sweep names these jobs until a push.
 Stage 3, in this order.
 
 
-- [ ] `data/security-claims.json:1`: the other 88 `shared-state` rows and the hand-written ones. The readers found no test that
+- [ ] `data/security-claims.json:1`: the other 87 `shared-state` rows and the hand-written ones. The readers found no test that
   goes red for channels, for schedules and for most values set once at the start. The shared cache tier and `graph.rs` were
-  not read. A value set once from the program file or the command line may need a guard that a check derives, as for numbers.
-- [ ] `crates/nvs-cli/src/debug/open.rs:203`: the link with the token is an argument of `xdg-open` and `open`, which `ps` shows to
-  other accounts on Linux and macOS. The token is valid until `--new-token`. Read in the code, and no way is chosen yet:
-  - A code that works once is not enough alone. It is in the arguments too, and another account that polls `ps` can use it before
-    the browser has started.
-  - A private file that forwards the browser to the link keeps the token out of the arguments, and fits macOS. A browser from a
-    snap on Linux may not read a hidden folder, so there it may show an error. Not run.
-  - A browser that the command starts may keep the link in its arguments for as long as it runs. A click on a printed link may
-    do the same. So an account check of each loopback connection on Linux covers more than a code does. It must still admit
-    the person where the viewer runs as root or as a service account, and how is not decided.
-  - On Linux the service can check a code's sender: `/proc/net/tcp` and `tcp6` name the account of a local socket. Account 0
-    passes too, because WSL may forward a Windows browser as root. Where the table has no row, such as behind a published port,
-    `nvs debug open` prints the link as it does when no browser starts.
-- [ ] `crates/nvs-cli/src/debug/secure.rs:131`: the cookie's value is the token, and a browser sends a loopback cookie to every
-  port, so each other local server that the browser opens reads it. A value derived from the token does not close this, because
-  whoever has it can send it to the viewer. A host name of the viewer's own under `.localhost` keeps the cookie from servers on
-  `localhost` and `127.0.0.1`, and still gives one sign-in for every service. A hostile server can send the browser to
-  that name at its own port, so it is no full fix, and not every browser may resolve the name. Decide whether it is worth it, or
-  state the limit in the viewer's rule.
-- [ ] `crates/nvs-cli/src/reload_endpoint.rs:1`: what a client of the reload endpoint may ask. Then its row and the viewer's
-  get their guards.
+  not read. Two readers per part, as the split says: the CLI, config and host rows, the runtime rows, and the library and server
+  rows. A value set once from the program file or the command line may need a guard that a check derives, as for numbers.
 
 These may be red in the full gate:
 
+- The other tests of `crates/nvs-cli/tests/debug_viewer.rs`, `debug_service.rs` and `remote_debug_client.rs`, because `Site::answer`,
+  `ask` and `Service` changed. The proofs and website stamps of `tools:cli/nvs-debug-open` and `tools:cli/the-debug-viewer`, and
+  `docs/reference/tools/10-cli.md`, which was not written again.
 - The other unit tests of `crates/nvs-cli/src/script.rs`, `reload.rs` and `serve/mounts.rs`, and
   `crates/nvs-cli/tests/live_config.rs`, which did not run since the change of the compile's configuration. A test that
   counts the write guards of a reload (`Compiler::epoch`), because one that moves nothing takes one fewer. The website stamps
