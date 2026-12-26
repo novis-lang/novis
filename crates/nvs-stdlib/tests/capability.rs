@@ -24,6 +24,7 @@
 //! `allows` compares the canonicalizer's *answer* and never the argument it was handed.
 //!
 
+use std::collections::{BTreeSet, HashMap};
 use std::path::{Path, PathBuf};
 
 use nvs_config::capability::{Cap, Scope};
@@ -723,17 +724,114 @@ const SPAWN_DOORS: &[(&str, &str)] = &[
 /// last one is the member's name without its class.
 const FORWARDERS: &[(&str, &str)] = &[("start_sink", r"Core\Debug")];
 
-/// The members that reach a door for a value another member opened: the member, the door's name and
-/// the member that opened the value. The opener's row names what the door asks, so a namespace
-/// without the grant cannot make such a value, and the member's own row says none. A value handed
-/// to another namespace carries its authority, as a `Core\IO\File` opened for writing does.
-/// `Core\Zip\Writer::finish` renames the part file `createForFile` made, and a writer from
-/// `createForDownload` reaches no door.
-const OPENED_BY: &[(&str, &str, (&str, &str))] = &[(
-    r"Core\Zip\Writer::finish",
-    "the `rename` door",
-    (r"Core\Zip", "createForFile"),
-)];
+/// Why a door asks a capability that the member's own rows do not name.
+enum Instead {
+    /// Another member opened the value, and its rows name what the door asks. A namespace without
+    /// the grant cannot make such a value. A value handed to another namespace carries its
+    /// authority, as a `Core\IO\File` opened for writing does.
+    Opened(&'static str, &'static str),
+    /// The operator's configuration names what is reached, and the program chooses only a name
+    /// below it. The door still asks the operator's grant for these capabilities.
+    Operator(&'static [Cap]),
+}
+
+/// The door calls that ask a capability the member's rows do not name: the file under `src`, with
+/// `::` and a function where the file has other calls too, the class of the member, and what
+/// asked in its place. An entry no call needs fails the scan.
+const ASKED_ELSEWHERE: &[(&str, &str, Instead)] = &[
+    // `finish` renames the part file `createForFile` made, and a writer that fails deletes it. A
+    // writer from `createForDownload` reaches no door.
+    (
+        "zip/write.rs",
+        r"Core\Zip\Writer",
+        Instead::Opened(r"Core\Zip", "createForFile"),
+    ),
+    (
+        "cache.rs::on_configured",
+        r"Core\Cache\Store",
+        Instead::Opened(r"Core\Cache", "shared"),
+    ),
+    // A part that `Core\Http\Part::file` made, sent by a client or by a test's request.
+    (
+        "http.rs::part_of",
+        r"Core\Http\Client",
+        Instead::Opened(r"Core\Http\Part", "file"),
+    ),
+    (
+        "http.rs::part_of",
+        r"Core\Test",
+        Instead::Opened(r"Core\Http\Part", "file"),
+    ),
+    // The `shared` store of `[session]`. A row would ask `cache.shared` on the file store too.
+    (
+        "cache.rs::open_configured",
+        r"Core\Session",
+        Instead::Operator(&[Cap::CacheShared]),
+    ),
+    (
+        "cache.rs::open_configured",
+        r"Core\Csrf",
+        Instead::Operator(&[Cap::CacheShared]),
+    ),
+    (
+        "cache.rs::open_configured",
+        r"Core\Passkey",
+        Instead::Operator(&[Cap::CacheShared]),
+    ),
+    // A `directory` block of `[file_transfer]` or `[imap]`. A row would ask the file grants of
+    // every namespace that opens a server.
+    (
+        "file_transfer/directory.rs",
+        r"Core\FileTransfer",
+        Instead::Operator(&[Cap::FsRead]),
+    ),
+    (
+        "file_transfer/directory.rs",
+        r"Core\FileTransfer\Connection",
+        Instead::Operator(&[Cap::FsRead, Cap::FsWrite]),
+    ),
+    (
+        "imap/mod.rs",
+        r"Core\Imap",
+        Instead::Operator(&[Cap::FsRead]),
+    ),
+    (
+        "imap/mod.rs",
+        r"Core\Imap\Folder",
+        Instead::Operator(&[Cap::FsWrite]),
+    ),
+    (
+        "imap/directory.rs",
+        r"Core\Imap\Mailbox",
+        Instead::Operator(&[Cap::FsRead]),
+    ),
+    (
+        "imap/directory.rs",
+        r"Core\Imap\Folder",
+        Instead::Operator(&[Cap::FsRead, Cap::FsWrite]),
+    ),
+];
+
+/// The functions where the member a door gets is in no form [`Forwarding`] reads, each with the
+/// reason its calls agree with the rows. An entry no call needs fails the scan.
+const UNREAD: &[(&str, &str)] = &[
+    (
+        "cache.rs::seal_and_store",
+        "a field of `Sealing`, and the label is always one of `Core\\Cache\\Store`",
+    ),
+    (
+        "cache.rs::opened",
+        "a field of `Sealing`, and the label is always one of `Core\\Cache\\Store`",
+    ),
+    (
+        "file_transfer/mod.rs::walk_next",
+        "`advance` calls it as a value, for a listing or a walk of a connection",
+    ),
+    (
+        "http.rs::extension_send",
+        "an extension's request, which is held to the grants of its `[[extension]]` block",
+    ),
+];
 
 /// The lines of `text` a release build compiles: everything above its inline `#[cfg(test)]`
 /// module, with each line's number. A `#[cfg(test)] mod name;` declaration ends nothing, because
@@ -756,6 +854,11 @@ fn shipped_lines(text: &str) -> Vec<(usize, &str)> {
         .filter(|(_, line)| !line.trim_start().starts_with("//"))
         .map(|(at, line)| (at + 1, *line))
         .collect()
+}
+
+/// Where the line with this number ends in `text`, in bytes.
+fn end_of_line(text: &str, number: usize) -> usize {
+    text.split_inclusive('\n').take(number).map(str::len).sum()
 }
 
 /// The arguments of a call, split at its top-level commas, from `rest`, the text after its `(`.
@@ -798,10 +901,11 @@ fn call_arguments(rest: &str) -> Option<Vec<String>> {
 }
 
 /// The label an argument names, read off a string literal or off the `&str` const of that name
-/// declared last in `before`, the file's text above the call: a helper body declares its own
-/// `MEMBER`, so the same name means another member in the next function. `None` for anything
-/// else: a parameter forwarded from a caller, or a `format!`.
-fn label_named(argument: &str, before: &str) -> Option<String> {
+/// declared last in the first `above` bytes of `text`, the file's text up to the call: a helper
+/// body declares its own `MEMBER`, so the same name means another member in the next function.
+/// Where none is above, it is the first one below that is declared outside every function.
+/// `None` for anything else: a parameter forwarded from a caller, or a `format!`.
+fn label_named(argument: &str, text: &str, above: usize) -> Option<String> {
     let literal = |text: &str| -> Option<String> {
         let text = text.trim().trim_end_matches(';').trim();
         if let Some(raw) = text.strip_prefix("r\"") {
@@ -812,13 +916,21 @@ fn label_named(argument: &str, before: &str) -> Option<String> {
     };
     literal(argument).or_else(|| {
         let ident = argument.trim();
-        if ident.is_empty() || !ident.chars().all(|ch| ch.is_ascii_uppercase() || ch == '_') {
+        let of_const = |ch: char| ch.is_ascii_uppercase() || ch.is_ascii_digit() || ch == '_';
+        if ident.is_empty() || !ident.chars().all(of_const) {
             return None;
         }
-        let declared = format!("const {ident}: &str = ");
-        let at = before.rfind(&declared)?;
-        let value = before[at + declared.len()..].lines().next()?;
-        literal(value)
+        let declared = format!("const {ident}: &str =");
+        let (before, after) = text.split_at(above);
+        let at = before.rfind(&declared).or_else(|| {
+            let outside = |at: &usize| {
+                let line = after[..*at].rsplit('\n').next().unwrap_or("");
+                line.is_empty() || line.starts_with("pub")
+            };
+            let mut found = after.match_indices(&declared).map(|(at, _)| at);
+            found.find(outside).map(|at| above + at)
+        })?;
+        literal(text[at + declared.len()..].split(';').next()?)
     })
 }
 
@@ -840,6 +952,8 @@ struct DoorCall {
     door: String,
     asked: Vec<Cap>,
     label: Option<String>,
+    /// The last argument as it is written, which is the member.
+    member: Option<String>,
 }
 
 impl DoorCall {
@@ -868,7 +982,7 @@ fn door_calls(dir: &Path) -> Vec<DoorCall> {
                     .collect::<Vec<_>>()
                     .join("\n")
             };
-            let before = || text.lines().take(*number).collect::<Vec<_>>().join("\n");
+            let above = || end_of_line(&text, *number);
             let mut from = 0;
             while let Some(found) = line[from..].find("capability::") {
                 let start = from + found;
@@ -892,7 +1006,7 @@ fn door_calls(dir: &Path) -> Vec<DoorCall> {
                             .copied()
                             .find(|cap| format!("{cap:?}") == variant)
                     }) else {
-                        let before = before();
+                        let before = &text[..above()];
                         let inside = before.rfind("fn ").map_or("", |at| &before[at + 3..]);
                         assert!(
                             FORWARDERS.iter().any(|(forwarder, _)| {
@@ -928,7 +1042,10 @@ fn door_calls(dir: &Path) -> Vec<DoorCall> {
                     line: *number,
                     door: format!("the `{name}` door"),
                     asked,
-                    label: args.last().and_then(|last| label_named(last, &before())),
+                    label: args
+                        .last()
+                        .and_then(|last| label_named(last, &text, above())),
+                    member: args.last().cloned(),
                 });
             }
             for (forwarder, class) in FORWARDERS {
@@ -951,7 +1068,9 @@ fn door_calls(dir: &Path) -> Vec<DoorCall> {
                         })
                     })
                     .collect();
-                let member = args.last().and_then(|last| label_named(last, &before()));
+                let member = args
+                    .last()
+                    .and_then(|last| label_named(last, &text, above()));
                 assert!(
                     !asked.is_empty() && member.is_some(),
                     "{}:{number}: a call to `{forwarder}` names its `Cap::` and its member",
@@ -963,12 +1082,16 @@ fn door_calls(dir: &Path) -> Vec<DoorCall> {
                     door: format!("`{forwarder}`"),
                     asked,
                     label: member.map(|member| format!("{class}::{member}")),
+                    member: args.last().cloned(),
                 });
             }
             for (door, name) in SPAWN_DOORS {
                 let Some(found) = line.find(door) else {
                     continue;
                 };
+                if line[..found].ends_with("fn ") {
+                    continue;
+                }
                 let Some(args) = call_arguments(&rest_after(found + door.len())) else {
                     continue;
                 };
@@ -977,12 +1100,429 @@ fn door_calls(dir: &Path) -> Vec<DoorCall> {
                     line: *number,
                     door: format!("`{name}`"),
                     asked: vec![Cap::ScriptSpawn],
-                    label: args.last().and_then(|last| label_named(last, &before())),
+                    label: args
+                        .last()
+                        .and_then(|last| label_named(last, &text, above())),
+                    member: args.last().cloned(),
                 });
             }
         }
     }
     calls
+}
+
+/// One function of the shipped source, as [`Forwarding`] reads it.
+struct Function {
+    /// The index of its file in [`Forwarding::files`].
+    file: usize,
+    /// The index of its first line in that file's lines.
+    line: usize,
+    name: String,
+    /// The name of each parameter, `self` included.
+    params: Vec<String>,
+}
+
+/// One file of the shipped source.
+struct Source {
+    path: PathBuf,
+    module: String,
+    text: String,
+    lines: Vec<(usize, String)>,
+}
+
+/// Every function of a source tree and the calls between them, so the member a function takes from
+/// its caller can be read at the calls that write it.
+struct Forwarding {
+    src: PathBuf,
+    files: Vec<Source>,
+    functions: Vec<Function>,
+    /// Each name with a `(` after it: the file, the line and the column where the name starts.
+    calls: HashMap<String, Vec<(usize, usize, usize)>>,
+}
+
+/// The name of the function a line declares, or `None` for a line that declares none.
+fn declared_function(line: &str) -> Option<&str> {
+    let (before, after) = line.split_once("fn ")?;
+    let modifiers = before.split_whitespace().all(|word| {
+        word.starts_with("pub")
+            || word.ends_with(')')
+            || matches!(
+                word,
+                "const" | "async" | "unsafe" | "extern" | "\"C\"" | "\"C-unwind\""
+            )
+    });
+    let end = after.find(|ch: char| !(ch.is_alphanumeric() || ch == '_'))?;
+    (modifiers && end > 0).then(|| &after[..end])
+}
+
+/// The parameter names of a signature, from the text after the function's name. A comma inside
+/// `<` and `>` parts no parameters, so the pieces of such a type are read as one.
+fn parameter_names(signature: &str) -> Vec<String> {
+    let mut angles = 0_i32;
+    let mut previous = ' ';
+    let open = signature.char_indices().find_map(|(at, ch)| {
+        match ch {
+            '<' => angles += 1,
+            '>' if previous != '-' => angles -= 1,
+            '(' if angles == 0 => return Some(at),
+            _ => {}
+        }
+        previous = ch;
+        None
+    });
+    let pieces = open
+        .and_then(|open| call_arguments(&signature[open + 1..]))
+        .unwrap_or_default();
+    let (mut names, mut angles) = (Vec::new(), 0_i32);
+    for piece in pieces {
+        if angles == 0 {
+            let name = piece.split(':').next().unwrap_or("").trim();
+            let name = name.trim_start_matches(['&', ' ']);
+            let name = name.rsplit(' ').next().unwrap_or(name);
+            if !name.is_empty() {
+                names.push(name.to_owned());
+            }
+        }
+        for (at, ch) in piece.char_indices() {
+            match ch {
+                '<' => angles += 1,
+                '>' if !piece[..at].ends_with('-') => angles -= 1,
+                _ => {}
+            }
+        }
+    }
+    names
+}
+
+/// Every string literal in `text`, unescaped.
+fn literals_in(text: &str) -> Vec<String> {
+    let mut found = Vec::new();
+    let mut rest = text;
+    while let Some(open) = rest.find('"') {
+        let raw = rest[..open].ends_with('r');
+        let body = &rest[open + 1..];
+        let mut escaped = false;
+        let Some(close) = body.find(|ch: char| {
+            let ends = ch == '"' && !escaped;
+            escaped = ch == '\\' && !escaped && !raw;
+            ends
+        }) else {
+            break;
+        };
+        found.push(if raw {
+            body[..close].to_owned()
+        } else {
+            body[..close].replace("\\\\", "\\")
+        });
+        rest = &body[close + 1..];
+    }
+    found
+}
+
+impl Forwarding {
+    fn of(src: &Path) -> Self {
+        let all = sources(src);
+        let tests = test_module_files(&all);
+        let files: Vec<Source> = all
+            .into_iter()
+            .filter(|path| !tests.contains(path))
+            .map(|path| {
+                let text = std::fs::read_to_string(&path).expect("a source file of the crate");
+                let lines = shipped_lines(&text)
+                    .into_iter()
+                    .map(|(number, line)| (number, line.to_owned()))
+                    .collect();
+                let module = module_of(&path, src);
+                Source {
+                    path,
+                    module,
+                    text,
+                    lines,
+                }
+            })
+            .collect();
+        let mut functions = Vec::new();
+        for (file, source) in files.iter().enumerate() {
+            for (line, (_, text)) in source.lines.iter().enumerate() {
+                let Some(name) = declared_function(text) else {
+                    continue;
+                };
+                let at = text.find("fn ").expect("a declared function") + "fn ".len() + name.len();
+                functions.push(Function {
+                    file,
+                    line,
+                    name: name.to_owned(),
+                    params: parameter_names(&Self::from_here(&source.lines, line, at)),
+                });
+            }
+        }
+        let mut calls: HashMap<String, Vec<(usize, usize, usize)>> = HashMap::new();
+        for (file, source) in files.iter().enumerate() {
+            for (line, (_, text)) in source.lines.iter().enumerate() {
+                for (open, _) in text.match_indices('(') {
+                    let name = text[..open]
+                        .rsplit(|ch: char| !(ch.is_alphanumeric() || ch == '_'))
+                        .next()
+                        .unwrap_or("");
+                    if !name.is_empty() {
+                        let at = (file, line, open - name.len());
+                        calls.entry(name.to_owned()).or_default().push(at);
+                    }
+                }
+            }
+        }
+        Self {
+            src: src.to_path_buf(),
+            files,
+            functions,
+            calls,
+        }
+    }
+
+    /// The function a line of a file is in, as `http/mod.rs::send`.
+    fn place(&self, file: usize, line: usize) -> String {
+        let path = self.files[file].path.strip_prefix(&self.src);
+        let path = path.expect("a file under the source directory");
+        let function = self.around(file, line).map_or("", |found| &found.name);
+        format!("{}::{function}", path.to_string_lossy().replace('\\', "/"))
+    }
+
+    /// The file and the line of a door call.
+    fn line_of(&self, call: &DoorCall) -> (usize, usize) {
+        let mut files = self.files.iter();
+        let file = files.position(|source| source.path == call.file);
+        let file = file.expect("a door call in a shipped file");
+        let mut lines = self.files[file].lines.iter();
+        let line = lines.position(|(number, _)| *number == call.line);
+        (file, line.expect("a door call on a shipped line"))
+    }
+
+    /// The text from the column `at` of a line on, 60 lines of it at most.
+    fn from_here(lines: &[(usize, String)], line: usize, at: usize) -> String {
+        std::iter::once(&lines[line].1[at..])
+            .chain(
+                lines[line + 1..]
+                    .iter()
+                    .take(60)
+                    .map(|(_, text)| text.as_str()),
+            )
+            .collect::<Vec<_>>()
+            .join("\n")
+    }
+
+    /// The function around a line of a file, or `None` for a line above the first one.
+    fn around(&self, file: usize, line: usize) -> Option<&Function> {
+        self.functions
+            .iter()
+            .filter(|function| function.file == file && function.line <= line)
+            .max_by_key(|function| function.line)
+    }
+
+    /// Each call to `function`: its file, its line and its arguments, with one for `self` first
+    /// where the function is a method called with a dot. A bare name counts in the function's own
+    /// file and where a `use` line of the caller's file has it. A name behind `x::` counts where
+    /// `x` is the function's module, `Self` or a type the function's file names. A name behind a
+    /// dot counts in a file that names the function's top module or is in it. Two methods of one
+    /// name and one number of parameters are not told apart there, so a caller of either counts
+    /// for both.
+    fn calls_to(&self, function: &Function) -> Vec<(usize, usize, Vec<String>)> {
+        let home = &self.files[function.file];
+        let own = home.module.rsplit("::").next().unwrap_or(&home.module);
+        let top = home.module.split("::").next().unwrap_or(&home.module);
+        let method = function.params.first().is_some_and(|first| first == "self");
+        let mut found = Vec::new();
+        for &(file, line, at) in self.calls.get(&function.name).into_iter().flatten() {
+            let source = &self.files[file];
+            let text = &source.lines[line].1;
+            let before = &text[..at];
+            let imported = || {
+                source.text.split("use ").skip(1).any(|rest| {
+                    rest.split(';').next().is_some_and(|path| {
+                        let mut words = path.split(|ch: char| !(ch.is_alphanumeric() || ch == '_'));
+                        let below =
+                            source.module.starts_with(&home.module) && path.contains("super::");
+                        (below || path.contains(&format!("{own}::")))
+                            && words.any(|word| word == function.name)
+                    })
+                })
+            };
+            let dotted = before.ends_with('.');
+            let counts = if dotted {
+                let near = source.module.split("::").next() == Some(top);
+                method && (near || source.text.contains(&format!("{top}::")))
+            } else if let Some(path) = before.strip_suffix("::") {
+                let owner = path
+                    .rsplit(|ch: char| !(ch.is_alphanumeric() || ch == '_'))
+                    .next()
+                    .unwrap_or("");
+                match owner {
+                    "Self" | "self" => file == function.file,
+                    "super" => source.module.starts_with(&home.module),
+                    _ if owner.starts_with(char::is_uppercase) => {
+                        ["struct ", "enum ", "trait ", "impl ", "for "]
+                            .iter()
+                            .any(|word| home.text.contains(&format!("{word}{owner}")))
+                    }
+                    _ => owner == own,
+                }
+            } else {
+                !before.ends_with("fn ") && (file == function.file || imported())
+            };
+            if !counts {
+                continue;
+            }
+            let rest = Self::from_here(&source.lines, line, at + function.name.len() + 1);
+            let mut args = call_arguments(&rest).unwrap_or_default();
+            if dotted {
+                args.insert(0, "self".to_owned());
+            }
+            if args.len() == function.params.len() {
+                found.push((file, line, args));
+            }
+        }
+        found
+    }
+
+    /// Every label the expression `argument` can be at a line of a file. A parameter is read at
+    /// each call of its function, a local variable at its `let`, `format!` with its names filled
+    /// in, and a call of a function in the same file as every label that function writes. `seen`
+    /// has the parameters being read, so a function that calls itself ends. An `Err` is a place
+    /// where nothing written was found: its function, and what is there.
+    fn labels(
+        &self,
+        file: usize,
+        line: usize,
+        argument: &str,
+        seen: &mut Vec<(usize, usize, String)>,
+    ) -> Vec<Result<String, (String, String)>> {
+        let source = &self.files[file];
+        let number = source.lines[line].0;
+        let argument = argument.trim().trim_start_matches(['&', '*']).trim();
+        let argument = argument.strip_suffix(".as_str()").unwrap_or(argument);
+        let above = end_of_line(&source.text, number);
+        if let Some(label) = label_named(argument, &source.text, above) {
+            return vec![Ok(label)];
+        }
+        let unread = || {
+            let short: String = argument.chars().take(60).collect();
+            let at = format!("{}:{number}: `{short}`", source.path.display());
+            vec![Err((self.place(file, line), at))]
+        };
+        if let Some(body) = argument.strip_prefix("format!(") {
+            let Some(template) = literals_in(body).into_iter().next() else {
+                return unread();
+            };
+            let mut labels = vec![Ok(template.clone())];
+            for piece in template.split('{').skip(1) {
+                let Some((name, _)) = piece.split_once('}') else {
+                    continue;
+                };
+                let hole = format!("{{{name}}}");
+                let values = self.labels(file, line, name, seen);
+                labels = labels
+                    .into_iter()
+                    .flat_map(|label| match label {
+                        Ok(label) if label.contains(&hole) => values
+                            .iter()
+                            .map(|value| value.clone().map(|value| label.replace(&hole, &value)))
+                            .collect(),
+                        other => vec![other],
+                    })
+                    .collect();
+            }
+            return labels;
+        }
+        let Some(function) = self.around(file, line) else {
+            return unread();
+        };
+        if argument.contains(|ch: char| !(ch.is_alphanumeric() || ch == '_')) {
+            let labels_in = |text: &str| -> Vec<_> {
+                let written = literals_in(text).into_iter();
+                let labels = written.filter(|label| member_of(label).is_some());
+                labels.map(Ok).collect()
+            };
+            let mut written = labels_in(argument);
+            let called = argument.split('(').next().unwrap_or("");
+            if written.is_empty()
+                && let Some(writes) = self
+                    .functions
+                    .iter()
+                    .find(|found| found.file == file && found.name == called)
+            {
+                let body = Self::from_here(&source.lines, writes.line, 0);
+                written = labels_in(body.split("\n}").next().unwrap_or(""));
+            }
+            return if written.is_empty() {
+                unread()
+            } else {
+                written
+            };
+        }
+        // The nearest `let` of the name above the line, inside the function.
+        let written = format!("let {argument} = ");
+        for at in (function.line..=line).rev() {
+            let Some(found) = source.lines[at].1.find(&written) else {
+                continue;
+            };
+            let value = Self::from_here(&source.lines, at, found + written.len());
+            let value = value.split(";\n").next().unwrap_or("");
+            return self.labels(file, at, value, seen);
+        }
+        let Some(position) = function.params.iter().position(|name| name == argument) else {
+            return unread();
+        };
+        let key = (function.file, function.line, argument.to_owned());
+        if seen.contains(&key) {
+            return Vec::new();
+        }
+        let calls = self.calls_to(function);
+        if calls.is_empty() {
+            let at = format!(
+                "{}:{}: nothing calls `{}` in a form this scan reads",
+                source.path.display(),
+                source.lines[function.line].0,
+                function.name,
+            );
+            return vec![Err((self.place(file, function.line), at))];
+        }
+        seen.push(key);
+        let labels = calls
+            .into_iter()
+            .flat_map(|(file, line, args)| self.labels(file, line, &args[position], seen))
+            .collect();
+        seen.pop();
+        labels
+    }
+}
+
+/// What a label says of the call it names: its class, its member where it has one, and the option
+/// in a label such as `Core\X::y's` with the option behind it.
+struct Named<'a> {
+    class: &'a str,
+    member: Option<&'a str>,
+    option: Option<&'a str>,
+}
+
+/// Reads a label, or gives `None` for one that is not of `Core`, such as `spawn script`.
+fn named(label: &str) -> Option<Named<'_>> {
+    if !label.starts_with("Core\\") {
+        return None;
+    }
+    let end = label
+        .find(|ch: char| !(ch.is_alphanumeric() || ch == '\\'))
+        .unwrap_or(label.len());
+    let (class, rest) = label.split_at(end);
+    let member = rest
+        .strip_prefix("::")
+        .and_then(|rest| rest.split(|ch: char| !ch.is_alphanumeric()).next());
+    let option = rest
+        .split_once("'s `")
+        .and_then(|(_, option)| option.split('`').next());
+    Some(Named {
+        class,
+        member,
+        option,
+    })
 }
 
 /// `rule:security/authority-is-the-enclosing-namespace`'s check is made while compiling, from the
@@ -991,12 +1531,12 @@ fn door_calls(dir: &Path) -> Vec<DoorCall> {
 /// `fs.read` would let a namespace granted only `fs.read` compile a call that writes, and the
 /// operator's grant, which the door still asks, is the application's and not the namespace's.
 ///
-/// The scan reads every call to a door in `nvs-stdlib`'s shipped source. A call whose member is a
-/// literal or a `const` in its file is checked against that member's row. A call whose member is
-/// forwarded from a caller, such as `http.rs`'s `pin`, has no member on the line, and is checked
-/// where its own member has a row: `every_capability_bearing_member_declares_its_capability` holds
-/// that every member of the class has one. A call on `OPENED_BY` is checked against the row of the
-/// member that opened the value.
+/// The scan reads every call to a door in `nvs-stdlib`'s shipped source, and checks each member it
+/// can be called for against that member's rows. A member forwarded from a caller, such as the one
+/// of `http.rs`'s `pin`, is read by [`Forwarding`] at each call that writes it. A door that asks
+/// for an option of the call is checked against `registry::OPTION_CAPABILITIES`. A call on
+/// `ASKED_ELSEWHERE` is checked against what asked in the member's place, and a member the scan
+/// cannot read fails unless `UNREAD` has its function.
 ///
 /// `DOORS` and `NOT_DOORS` together are every function of `nvs_runtime::capability` that takes a
 /// member, so a door added there fails here until it says what it asks.
@@ -1029,36 +1569,84 @@ fn every_door_names_the_capability_its_member_declares() {
         }
     }
 
+    let src = package().join("src");
+    let forwarding = Forwarding::of(&src);
     let (mut checked, mut disagreeing) = (Vec::new(), Vec::new());
-    for call in door_calls(&package().join("src")) {
-        let Some((class, member)) = call.label.as_deref().and_then(member_of) else {
-            continue;
+    let mut needed = vec![false; ASKED_ELSEWHERE.len()];
+    let mut unread = vec![false; UNREAD.len()];
+    for call in door_calls(&src) {
+        let (file, line) = forwarding.line_of(&call);
+        let place = forwarding.place(file, line);
+        let labels = match (&call.label, &call.member) {
+            (Some(label), _) => vec![Ok(label.clone())],
+            (None, Some(member)) => forwarding.labels(file, line, member, &mut Vec::new()),
+            (None, None) => Vec::new(),
         };
-        let opener = OPENED_BY
-            .iter()
-            .find(|(label, door, _)| call.label.as_deref() == Some(*label) && call.door == *door)
-            .map(|(_, _, opener)| *opener);
-        let (holder, held) = opener.unwrap_or((&class, &member));
-        let rows: Vec<Cap> = nvs_stdlib::cap::needs(holder, held).collect();
-        for cap in call.asked.iter().filter(|cap| !rows.contains(cap)) {
-            let declared = rows
-                .iter()
-                .map(|row| format!("`{}`", row.name()))
-                .collect::<Vec<_>>()
-                .join(", ");
-            disagreeing.push(format!(
-                "{}: {} asks `{}` for `{class}::{member}`, and the rows of `{holder}::{held}` say {}",
-                call.at(),
-                call.door,
-                cap.name(),
-                if declared.is_empty() {
-                    "none"
-                } else {
-                    &declared
-                },
-            ));
+        let mut read = BTreeSet::new();
+        for label in labels {
+            match label {
+                Ok(label) => {
+                    read.insert(label);
+                }
+                Err((function, at)) => {
+                    match UNREAD.iter().position(|(place, _)| *place == function) {
+                        Some(entry) => unread[entry] = true,
+                        None => disagreeing.push(format!(
+                            "{}: {} is called with a member this scan cannot read, at {at}",
+                            call.at(),
+                            call.door,
+                        )),
+                    }
+                }
+            }
         }
-        checked.push(format!("{class}::{member}"));
+        for label in read {
+            let Some(name) = named(&label) else {
+                continue;
+            };
+            let mut rows: Vec<Cap> = name.member.map_or_else(Vec::new, |member| {
+                nvs_stdlib::cap::needs(name.class, member).collect()
+            });
+            rows.extend(
+                nvs_stdlib::registry::OPTION_CAPABILITIES
+                    .iter()
+                    .filter(|(option, _, _)| name.option == Some(*option))
+                    .map(|(_, _, cap)| *cap),
+            );
+            for cap in call.asked.iter().filter(|cap| !rows.contains(cap)) {
+                let elsewhere = ASKED_ELSEWHERE.iter().position(|(at, class, instead)| {
+                    let here = place == *at || place.starts_with(&format!("{at}::"));
+                    here && *class == name.class
+                        && match instead {
+                            Instead::Opened(class, member) => {
+                                nvs_stdlib::cap::needs(class, member).any(|row| row == *cap)
+                            }
+                            Instead::Operator(caps) => caps.contains(cap),
+                        }
+                });
+                if let Some(entry) = elsewhere {
+                    needed[entry] = true;
+                    continue;
+                }
+                let declared = rows
+                    .iter()
+                    .map(|row| format!("`{}`", row.name()))
+                    .collect::<Vec<_>>()
+                    .join(", ");
+                disagreeing.push(format!(
+                    "{}: {} asks `{}` for `{label}`, and its rows say {}",
+                    call.at(),
+                    call.door,
+                    cap.name(),
+                    if declared.is_empty() {
+                        "none"
+                    } else {
+                        &declared
+                    },
+                ));
+            }
+            checked.push(label);
+        }
     }
 
     assert!(
@@ -1069,8 +1657,22 @@ fn every_door_names_the_capability_its_member_declares() {
         disagreeing.join("\n"),
     );
 
-    // The positive controls: a door with a literal member, one with a `const` one, and one from a
-    // directory module. A scan that resolved none of them would pass by checking nothing.
+    let stale: Vec<&str> = ASKED_ELSEWHERE
+        .iter()
+        .map(|(place, _, _)| *place)
+        .zip(needed)
+        .chain(UNREAD.iter().map(|(place, _)| *place).zip(unread))
+        .filter_map(|(place, used)| (!used).then_some(place))
+        .collect();
+    assert!(
+        stale.is_empty(),
+        "no door call needs these entries of `ASKED_ELSEWHERE` or `UNREAD`, so remove them: {stale:?}"
+    );
+
+    // The positive controls: a door with a literal member, one with a `const` one, one from a
+    // directory module, and members read through one function, through several, through a `format!`
+    // and through a function that writes the label. A scan that resolved none of them would pass by
+    // checking nothing.
     for member in [
         r"Core\IO::open",
         r"Core\Net::listen",
@@ -1079,10 +1681,15 @@ fn every_door_names_the_capability_its_member_declares() {
         r"Core\Sse::upgrade",
         r"Core\Debug::startTrace",
         r"Core\Debug::startProfile",
-    ]
-    .into_iter()
-    .chain(OPENED_BY.iter().map(|(label, _, _)| *label))
-    {
+        r"Core\Zip\Writer::finish",
+        r"Core\IO::lines",
+        r"Core\IO::writeStream",
+        r"Core\Http\Client::get",
+        r"Core\Http\Client::get's `connectTo`",
+        r"Core\Imap\Folder::move",
+        r"Core\Cache\Store::put",
+        r"Core\Passkey::verifySignIn()",
+    ] {
         assert!(
             checked.iter().any(|found| found == member),
             "the scan found no door call for `{member}`, so it no longer reads the calls it checks"

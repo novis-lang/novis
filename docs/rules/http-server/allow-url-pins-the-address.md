@@ -26,7 +26,9 @@ could rebuild a request around an address that was never approved.
 **A `Target` holds addresses and no grant.** It crosses into a child isolate as a copy, and that child may
 have been started with fewer grants. So each member that takes one asks `net.connect` about its host
 again, and looks up no name (`rule:security/no-runtime-grant`). It costs one parse of the URL and one
-branch per call. `crates/nvs-cli/tests/handle_grants.rs` runs it.
+branch per call. `crates/nvs-cli/tests/handle_grants.rs` runs it. The addresses are not judged again,
+because the child's table is its parent's: a child runs under its parent's configuration, and a
+`grants:` list names capabilities, which `net.internal` is not.
 
 A plain `string` URL — the form kept for a URL the program itself authored — passes the same four
 questions at the member that connects, so there is one implementation of the policy and not two,

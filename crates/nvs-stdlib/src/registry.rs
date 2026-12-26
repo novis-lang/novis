@@ -3009,7 +3009,7 @@ pub const NEEDS_NONE: &[(&str, &str)] = &[
     ),
     (
         r"Core\IO\Lines",
-        "iterates lines `Core\\IO::lines` already read",
+        "reads the file `Core\\IO::lines` opened, as the loop goes",
     ),
     (
         r"Core\IO\StdinStream",
@@ -3017,7 +3017,8 @@ pub const NEEDS_NONE: &[(&str, &str)] = &[
     ),
     (
         r"Core\IO\Walk",
-        "iterates names `Core\\IO::walk` already listed",
+        "lists the folders below the one `Core\\IO::walk` opened as the loop goes, and each asks \
+         `fs.read` again",
     ),
     (
         r"Core\IO\Entry",
@@ -3067,7 +3068,7 @@ pub const NEEDS_NONE: &[(&str, &str)] = &[
     (r"Core\Uri", "computes over its arguments"),
     (
         r"Core\Router",
-        "reads the program's routes, and runs the matched handler",
+        "reads the program's routes and the configured origin, and runs the matched handler",
     ),
     (r"Core\Router\Match", "reads a match the program holds"),
     (r"Core\Csv", "computes over its arguments"),
@@ -3085,7 +3086,7 @@ pub const NEEDS_NONE: &[(&str, &str)] = &[
     (
         r"Core\Test",
         "runs requests and the program's own entry inside the test process, against fakes it \
-         holds",
+         holds, reads the test's own server address, and moves its own clock",
     ),
     (r"Core\Test\Response", "reads a response the test holds"),
     (
@@ -3114,11 +3115,13 @@ pub const NEEDS_NONE: &[(&str, &str)] = &[
     ),
     (
         r"Core\Imap\Mailbox",
-        "works on the mailbox `Core\\Imap::open` opened",
+        "works on the server or folder `Core\\Imap::open` opened, and a directory block's doors \
+         ask `fs.read` again on each call",
     ),
     (
         r"Core\Imap\Folder",
-        "works on the mailbox `Core\\Imap::open` opened",
+        "works on the server or folder `Core\\Imap::open` opened, and a directory block's doors \
+         ask `fs.read` or `fs.write` again on each call",
     ),
     (
         r"Core\FileTransfer\Connection",
@@ -3176,7 +3179,8 @@ pub const NEEDS_NONE: &[(&str, &str)] = &[
     // The terminal, which the operator connected to the process.
     (
         r"Core\Cli",
-        "writes to and reads from the terminal the operator connected",
+        "writes to and reads from the terminal the operator connected, and reads the words the \
+         program was started with",
     ),
     (
         r"Core\Cli\Text",
@@ -3197,7 +3201,10 @@ pub const NEEDS_NONE: &[(&str, &str)] = &[
         "reads the command line, and runs the program's own handler",
     ),
     // The request itself, and the server it arrived at.
-    (r"Core\Server", "reads whether the server is draining"),
+    (
+        r"Core\Server",
+        "reads whether the server is draining, and the request's trace id",
+    ),
     (r"Core\Signal", "stores the request's handler"),
     (r"Core\Budget", "reads the request's own counters"),
     (r"Core\Request", "reads the request and its body"),
