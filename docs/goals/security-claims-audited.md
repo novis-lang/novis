@@ -163,6 +163,13 @@ or a helper. No published program did that. A check of each result at run time w
 one class for every type variable, so an equal class proves nothing. It also refuses some correct writes, which a typed
 variable can do. It costs one `bool` per class.
 
+**A handler's parameter for outside text is written `tainted string`, and plain `string` is E0752.** Three ways were open.
+Treating the written `string` as `tainted` would make a declared type false. A warning would leave the hole. The refusal
+breaks many correct programs, and each fix is one word, so security wins over it. It costs nothing at run time.
+
+**A menu takes `secret` choices only with `labels`.** The labels are what it prints then, so choosing between keys stays
+possible. The bag is read as it is written in the call.
+
 **Lanes.** Stage 1 comes first. Stages 2 to 9 share only the register, and run in order.
 
 **The split in stages 2 to 9.** Two `reader` subagents per part of the surface, as above, on their own model.
@@ -281,27 +288,38 @@ The session keeps the judgment, the tests and the register.
 
 ### State
 
-Stage 1 is done. Stage 2 is open. Every parameter row of the register is `guarded`, and so are the rows of a throw, the
-log, `secret.rs`, `taint.rs` and `test.rs`. No confirmed hole is open.
+Stage 1 is done. Stage 2 is open, and **two confirmed holes are open**: the first item of `### Next`. The row of the debug
+viewer is `guarded` now. Six rows by folder are `unexamined`.
 
-- Fixed: the debug record had the query string as it was sent, so a `secret` property that `queryParametersAs` filled was on
-  disk under `[debug] store`. The record now has `[redacted]` for it and for each parameter with a credential name
-  (`Held`, `crates/nvs-server/src/spooled.rs`; `RecordedQuery`, `crates/nvs-runtime/src/spool.rs`). The new test
-  `a_served_query_read_into_a_class_with_a_secret_is_recorded_without_it` (`crates/nvs-cli/tests/request.rs`) was red before.
-- Settled: a route capture and a `#[Core\Query]` parameter refuse `secret` (E0752), and `jsonAs` and `formFieldsAs` already
-  replaced theirs. So no other decoder of `Core\Request` has this hole.
-- Changed with it: `lands_secret` (`crates/nvs-stdlib/src/json.rs`) tests for a class with its own decoder at the top level too.
-- Checked: clippy over all targets, and the five `a_served_` tests of `crates/nvs-cli/tests/request.rs`. No other test ran.
+- Fixed: the debug record had `X-Api-Key` and similar headers, and the `token` of a `Referer` or `Location`
+  (`header`, `crates/nvs-runtime/src/spool.rs`; `names_header` and `redacted_address`, `spool/credentials.rs`).
+- Fixed: `ClassInfo::constant` and an attribute payload read `secret` from the written words, so an alias or an array lost it
+  (`constant_contains_secret`, `crates/nvs-types/src/consts.rs`; `is_secret_constant`, `expr_table.rs`).
+- Fixed: `Core\Cli::select` and `selectMany` printed `secret` choices (`reject_secret_mixed_argument`, `quals.rs`).
+- Fixed: a class that implements `Iterator<tainted bytes>` was no outside text (`walks_tainted`, `quals.rs`).
+- Settled: `may_return_secret` (`crates/nvs-ir/src/lower/mod.rs:1623`) is safe, because a type it does not name counts as
+  `secret`.
+- Checked: clippy over all targets, the new tests and cases by name, and the cases of `core/` with `reflect-`, `csv-` or
+  `json-decode` in the name and of `reject/` with `secret` or `tainted`. Two of those are red, as below.
 
 The three red jobs of the nightly run 51765271013 ran on 7d05d59a4c. Their fixes, dc97f8bab8 and db6e557a43, are on
 `main` and not pushed, so the sweep names these jobs until a push.
 
 ### Next
 
-- [ ] `data/security-claims.json:4`, the row of `crates/nvs-cli/src/debug`: only `Core\Cache::putSecret` has no test that its
-  value is in no cache event. Write it on the model of `a_served_cache_get_is_recorded_as_a_miss_and_then_a_hit`
-  (`crates/nvs-cli/tests/request.rs`). The row then takes that test, the new query test and the five tests of the debug
-  viewer below, which are all read now.
+- [ ] `crates/nvs-types/src/commands.rs:1039`, `converts_from_string`: **a route, a query and a command parameter
+  declared plain `string` get outside text with no mark.** Confirmed: `nvs check` accepts
+  `show(string $slug)` for `/p/{slug}` with `Core\IO::readText($slug)`, and the same in a `#[Core\Command]`. The rule
+  `security/route-capture-is-laundered-by-its-type` says that such a capture stays `tainted string`. The fix is in
+  `## Standing decisions`.
+  - [ ] Refuse `Ty::String` in `converts_from_string`, for `{name...}` (`crates/nvs-types/src/routes.rs:3212`) and for the
+    trailing `array<string>` of a command (`ArgConv::Words`). Each help says to write `tainted string`. Read the same
+    question for a `secret` parameter and for the fixes and templates that write a handler.
+  - [ ] `docs/examples/README.md:1`: build, then run `nvs check` over every published program for the list of what breaks. About 590 files have a
+    route, a query or a command: 307 `.nvs`, 177 `.nvst`, 57 `.md`, 40 `.rs`. How many declare a plain `string`
+    there was not counted.
+  - [ ] `docs/examples/README.md:1`: change them with writing subagents, by folder. A handler that then needs a plain `string` checks or escapes it.
+  - [ ] `crates/nvs-types/tests/routes.rs:642`, which accepts the plain form today: a case for each door, the reference pages, the `changes.json` entry with its vector, and one commit.
 - [ ] `crates/nvs-runtime/src/callable.rs:201`, `call_callable`: **the search for other paths that drop type arguments.** A reader
   found call-site type arguments, attributes, derived decoders, `foreach`, destructuring, constants and
   `Serialize::decode` safe by reading. Not read: `yield`, `inout` write-back, the binding of a route, a command and a queue
@@ -316,15 +334,10 @@ The three red jobs of the nightly run 51765271013 ran on 7d05d59a4c. Their fixes
     (`crates/nvs-ir/src/lower/call.rs:1048` and `:1305`). Read in the code, not run.
 - [ ] `data/security-claims.json:1`: the rows by folder that are still `unexamined`. Open each test before its row names it.
   A reader named these tests, and the session did not open the ones without a mark `(read)`:
-  - the debug viewer: `a_dump_is_one_spool_dump_line_with_no_byte_of_a_secret` (`crates/nvs-stdlib/src/debug.rs:1219`, read),
-    `a_spool_request_line_replaces_every_credential_header_in_development` (`crates/nvs-server/src/serve.rs:16090`),
-    `a_served_body_read_into_a_class_with_a_secret_is_recorded_or_withheld` (`crates/nvs-cli/tests/request.rs:643`),
-    `a_query_span_contains_no_parameter_value_anywhere` (`crates/nvs-db/src/pg.rs:7261`) and
-    `an_http_target_is_the_host_and_path_alone` (`crates/nvs-stdlib/src/http/span.rs:340`), all read. No test:
-    `Core\Cache::putSecret`.
   - the compiler's rewrites: `crates/nvs-codegen/tests/qualifiers_at_run_time.rs` (read) and the plain-binds tests at
     `crates/nvs-ir/src/lower/tests.rs:5439`. No test: the bits after a round trip through the unit cache
-    (`crates/nvs-ir/src/stored.rs:305`) and a shape a decoder builds (`crates/nvs-ir/src/lower/mod.rs:6912`).
+    (`crates/nvs-ir/src/stored.rs:305`; `crates/nvs-codegen/tests/load_view.rs:61` compares the classes but has no
+    `secret` in its program) and a shape a decoder builds (`crates/nvs-ir/src/lower/mod.rs:6912`).
   - `serialize.rs`: `tests/conformance/reject/a-secret-value-cannot-cross-the-graph-copy.nvst` (read),
     `tests/conformance/core/serialize-encode-is-tainted-bytes-when-its-value-carries-outside-text.nvst` and
     `tests/conformance/reject/serialize-decode-refuses-a-tainted-operand.nvst`.
@@ -332,8 +345,12 @@ The three red jobs of the nightly run 51765271013 ran on 7d05d59a4c. Their fixes
     `tests/conformance/reject/echo-refuses-a-secret.nvst`. No test for each member: `sendText`, `sendHtml`, `sendBytes`,
     `Socket::send`, `Cli::write`, `Sse::send`. The sweep at `crates/nvs-types/tests/sinks.rs:218` could take the `Neutral` and
     `mixed` parameters too.
-  - `reflect.rs`: `tests/conformance/core/reflect-a-secret-constants-value-is-refused-at-every-site.nvst` (read). It covers
-    constants, and the row also asks about a value and a called member.
+  - `reflect.rs`: `tests/conformance/core/reflect-a-secret-constants-value-is-refused-at-every-site.nvst` (read) and
+    `tests/conformance/core/reflect-a-constant-with-a-secret-in-its-type-is-refused.nvst` (read) for constants. For a value and
+    a called member a reader named `a_reflective_read_or_call_never_returns_a_secret_as_plain_text`
+    (`crates/nvs-codegen/tests/qualifiers_at_run_time.rs:83`). Open it, and the row can close.
+  - Suspect, not settled: a class that implements `Iterator<secret string>` read as an `iterable`, because `contains_secret`
+    (`crates/nvs-types/src/expr/quals.rs:1894`) does not see the `implements` clause.
 - [ ] `data/security-claims.json:35`: the rows of `json.rs` and `quals.rs`. Guards of `quals.rs`:
   `tests/conformance/reject/a-key-out-of-mixed-cannot-enter-an-array-whose-keys-read-back-plain.nvst`,
   `tests/conformance/reject/a-method-reference-to-an-encoder-gives-tainted-text.nvst` and
@@ -352,6 +369,13 @@ The three red jobs of the nightly run 51765271013 ran on 7d05d59a4c. Their fixes
   no example shows it yet.
 
 These may be red in the full gate:
+
+- **Red now:** `tests/conformance/reject/a-key-from-outside-stays-tainted-in-an-array-of-numbers.nvst` and
+  `a-key-from-outside-stays-tainted-in-a-field-of-a-shape.nvst`. The first has one more error, E0401 at `Arr::sum($a)`:
+  `Core\Arr::sum` does not take an `array<tainted string, int>`, and the case says that it compiles. The changes of
+  this session do not touch that check, but no build from before them was run. The error of the second was not read.
+- A test that reads the recorded `Referer`, `Location` or a header with a credential's name, a program that gives `secret`
+  choices to a menu, and a test of the stored form of `ExprTypeTable`, which has one more set.
 
 - `secret_form_spans_names_each_value_a_secret_property_takes` (`crates/nvs-stdlib/src/json.rs`), the tests of
   `crates/nvs-server/src/spooled.rs` and `a_spool_request_line_` in `serve.rs`, and a test that counts the size of `Head`.
@@ -407,13 +431,10 @@ These may be red in the full gate:
 
 ### Backlog
 
-- The `Referer` header of a debug record has the query string of the page before, with its credentials. Read in the code,
-  not run. `spool::header` (`crates/nvs-runtime/src/spool.rs`) could use `credentials::redacted_query` on it.
 - `nvs check` panicked at `crates/nvs-ir/src/copies.rs:246` for some programs when a script wrote many programs, one after
   another, to the same path. One of them ran alone with no panic. The cause is not known. A stored fact of the older text
   is a guess, and stage 3 reads the compile records.
-- The debug record of a request has `X-Api-Key` and similar headers as they came, because only four names are replaced, and
-  it has the inbound frames of a socket in development. Reported by a reader, not run.
+- The debug record has the inbound frames of a socket in development. Reported by a reader, not run.
 
 - The compiler panics at `crates/nvs-ir/src/lower/convert.rs:401` and `:416` on `$o as K|null` and on
   `$f as (callable(): string)|null`, the written unions. `as ?K` is a diagnostic. No program with it runs.

@@ -4,7 +4,16 @@
       "claim": "Qualifier bypass",
       "at": "crates/nvs-cli/src/debug",
       "path": "a record of the debug viewer has no secret",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-cli/tests/request.rs::a_served_body_read_into_a_class_with_a_secret_is_recorded_or_withheld",
+        "test:crates/nvs-cli/tests/request.rs::a_served_cache_secret_is_recorded_without_its_value_or_its_key",
+        "test:crates/nvs-cli/tests/request.rs::a_served_query_read_into_a_class_with_a_secret_is_recorded_without_it",
+        "test:crates/nvs-db/src/pg.rs::a_query_span_contains_no_parameter_value_anywhere",
+        "test:crates/nvs-server/src/serve.rs::a_spool_request_line_replaces_every_credential_header_in_development",
+        "test:crates/nvs-stdlib/src/debug.rs::a_dump_is_one_spool_dump_line_with_no_byte_of_a_secret",
+        "test:crates/nvs-stdlib/src/http/span.rs::an_http_target_is_the_host_and_path_alone"
+      ]
     },
     {
       "claim": "Qualifier bypass",
