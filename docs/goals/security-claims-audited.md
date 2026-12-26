@@ -123,6 +123,17 @@ no built `nvs`. The row forms are in `rule:security/a-claim-lists-its-paths`.
 `guarded` when each of its blocks has a `SAFETY` reason that names what the caller gives, each caller was
 read, and a search of the earlier goals or Miri runs the file.
 
+**A `tainted` attribute name is refused where it is written, and not in a map variable.** The type of an array
+does not say whether its keys are `tainted`, and refusing every such map would refuse the common one with a
+visitor's `href`. `rule:core-classes/html-attributes` states the bound and the declined ways.
+
+**Applications on one shared store share its keys.** An application's name is an absolute path. In the key it would
+split one login limit per install path and start it again at each release. `rule:core-api/two-cache-tiers` says it, and
+the pages of `put` and `consume` tell the program to start its keys with its own name.
+
+**An extension that is a source returns no `Core\Uri`.** It is the one class that crosses and gives free text back as
+plain. `rule:security/extension-declares-sink-or-source` has the reason and the declined way.
+
 **Lanes.** Stage 1 comes first. Stages 2 to 9 share only the register, and run in order.
 
 **The split in stages 2 to 9.** Two `reader` subagents per part of the surface, as above, on their own model.
@@ -242,7 +253,7 @@ The session keeps the judgment, the tests and the register.
 ### State
 
 Stage 1 is done. Stage 2 is open. Every `neutral`, `sink`, `launder` and `reveal` parameter row was read. All 295 `sink`
-rows, 26 of 27 `launder` rows and all 4 `reveal` rows are `guarded`:
+rows, all 27 `launder` rows and all 4 `reveal` rows are `guarded`:
 
 - `crates/nvs-types/tests/sinks.rs` makes one program per sink and form from the registry: by position and by name, as a
   list, as a key, and as a field of a bag or a shape. `tainted` and `secret` have to be refused on the argument, and a
@@ -251,7 +262,10 @@ rows, 26 of 27 `launder` rows and all 4 `reveal` rows are `guarded`:
 - `crates/nvs-stdlib/tests/launderer_matrix.rs` had no input with `<`, a quote or an escape byte. It has eleven more now,
   and its XML check fails on a tag or an attribute the program did not write. No launderer failed.
 
-Checked: clippy over all targets, `sinks`, `launderer_matrix`, the changed test in `password.rs` and
+All 27 instance members marked `TextOrigin::Derived` were read by a second reader. One route was real: an extension's
+`Core\Uri`, which is fixed. A method reference such as `Core\Uri::parse` over `tainted` elements does not compile.
+
+Checked in the last session: clippy over all targets, the three new tests by name, the seven cases of HTML attributes and
 `bun nv security-claims --check`. `bun nv suite --case` runs the whole tree, so use `target/debug/nvs test <file>` for one
 case.
 
@@ -261,30 +275,26 @@ the one db6e557a43 splits. Both commits are on `main` and not pushed. The next p
 
 ### Next
 
-- [ ] `docs/rules/core-classes/html-attributes.md:1`: `Core\Html::attributes([$name => $value])` compiles with a `tainted`
-  `$name`. Seen with `nvs check`. The rule says that a name is always the program's own, and only `on*` and `srcdoc` are
-  refused when the call runs. A name such as `x-init` or `@click` is code for a framework, so by
-  `rule:security/sink-predicate` a name is a sink. Recommended: refuse a `tainted` key in a map written at the call, where
-  the compile-time check of a literal map (`E1023`) already reads each entry. A map in a variable of type
-  `array<tainted string>` does not say whether its keys or its values are `tainted`, so decide what that gets: the common
-  map with an outside `href` has the same type. Then guard the row `Core\Html::attributes attributes: launder`.
-- [ ] `crates/nvs-stdlib/src/ratelimit.rs:805` and `crates/nvs-stdlib/src/cache.rs:3086`: two applications of one server
-  share each key of the shared store. `[[app]]` has no `cache` key (`crates/nvs-config/src/tree.rs:176`), so an
-  operator cannot separate them. The memory tier and the session records are apart (`application`, `cache.rs:1662`). Not
-  decided. A key with the application in it separates them, but then a worker or `nvs run` with other configuration
-  blocks may miss what a page cached. Read which blocks those have first, and decide the limit and the cache apart.
-- [ ] `crates/nvs-stdlib/src/registry.rs:1355`: search every instance member marked `TextOrigin::Derived` for a reader
-  that gives outside text back as plain. The `Clean` rows were read by their reason alone.
 - [ ] `data/security-claims.json:1` has 251 neutral rows as `unexamined`, because no test guards them. The readers found
   these right and without a guard: the prompts of `Core\Cli`, the frames of both sockets, `Core\Mail::send`'s `text`,
   `Core\Ldap\Connection::authenticate`, `Core\Queue`'s `queue`, `key` and `tag`, `Core\Jwt`'s `typ` and the messages of
   `Core\Test`. A case under `tests/hostile/` is no guard, because it has no expected output.
+
+- [ ] `crates/nvs-types/src/expr/quals.rs:1089`: the second item of stage 2, how a result keeps the mark. Read
+  `tainted_result` and `tainted_output` for each type that has no `tainted` form, and list what makes such a value from
+  outside text. The `Core\Uri` of an extension was one.
+- [ ] `crates/nvs-stdlib/src/debug.rs:1`: the third item of stage 2, every way to print or store a `secret` value. The
+  register has a row for each of the dump, JSON, the log, a message and the debug viewer.
+- [ ] `website/src/data/changes.json:1`: `bun nv site --check changes` is red on the entry of `Core\Queue::push`, because
+  no proof of that member moved. Give it a case or an example with one key in two queues.
 
 These may be red in the full gate:
 
 - A test that reads the plain text of a key from `nvs_jobs`, on a server only `bun nv db-matrix` reaches. No such read
   was found by search.
 - A Rust test that compares the report of `nvs test` where a message has several lines, because each line is indented now.
+- A Rust or `.nvst` test that loads an extension whose manifest requests a file or a host and returns a `Core\Uri`. None
+  was found by search.
 - A doc or website check over the changed examples and cards. `data/proofs`, `website/src/data/core.json` and the `unseen`
   stamps of `changes.json` were not written again for the changed members, `Core\Queue::push` included.
 - A conformance case or a Rust test with a program inside it that uses a changed member in a form the searches did not
@@ -296,6 +306,13 @@ These may be red in the full gate:
 
 ### Backlog
 
+- `Core\Xml\Writer::endDocument` and `Core\Cli\Text::text` return text made safe for XML or for a terminal as a plain
+  `string`, so it may then go into SQL. `rule:security/launderers-are-sink-named` states that limit for paths and does not
+  name these two.
+- A queue worker under `nvs run` has the `[[app]]` blocks of the main script, and one under `nvs serve` those of the job's
+  script (`crates/nvs-cli/src/main.rs:3396`, `crates/nvs-cli/src/worker.rs:895`). Read in the code, not run.
+- Session records and mail limits have the application's path in their shared key, so a release in a new folder ends each
+  session and starts each limit again (`crates/nvs-stdlib/src/session.rs:1019`). Read in the code, not run.
 - Not searched for shared keys: the pools of HTTP, FTP, database and LDAP connections, the compile cache, the upload
   spool and the extensions' stores. Not searched for raw line feeds: the `.nvst` runner, the coverage and profile
   reports, LSP, DAP, and the output of `package`, `ext`, `service` and `config`.
