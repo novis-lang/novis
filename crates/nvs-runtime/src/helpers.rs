@@ -2713,7 +2713,8 @@ unsafe fn every_element_has_tag(array: *mut crate::array::ArrayHeader, tags: u64
 /// `Err(None)` for an operand that is not an array at all —
 /// `rule:types/unions-and-mixed`'s `mixed` reaching this row — and for one
 /// whose walk found an element `U` does not admit. `Err(Some(fault))` for an
-/// `int` or `uint` element that is not exact as a `float`.
+/// `int` or `uint` element that is not exact as a `float`, and for a copy the
+/// memory limit refuses, which is a [`Fault::Fatal`].
 ///
 /// **Where every element already has `U`'s tag, the result is the operand's
 /// own allocation under one more reference.** The buffer can stay shared,
@@ -2744,9 +2745,9 @@ fn to_array_of(value: Value, tags: Value) -> Result<Value, Option<Fault>> {
 /// has its tag, and otherwise a copy with each element [`convert_element`]
 /// converts.
 ///
-/// Where the running request cannot afford the copy, the answer is `array`
-/// under one more reference. [`crate::budget::affords`] has recorded the
-/// breach by then, so the request is over and allocates nothing more.
+/// Where the running request cannot afford the copy, the answer is a
+/// [`Fault::Fatal`], and never `array` itself: compiled code reads an element
+/// of the result by the type `tags` names, with no check of its tag.
 ///
 /// # Safety
 ///
@@ -2767,9 +2768,13 @@ unsafe fn converted_array(
         // not release it when it goes out of scope.
         #[expect(unsafe_code, reason = "the caller guarantees the allocation is live")]
         let source = std::mem::ManuallyDrop::new(unsafe { crate::NvsArray::from_raw(array) });
-        if let Some(copy) = source.map_values(|value| convert_element(value, tags))? {
-            return Ok(Value::array(copy));
-        }
+        return match source.map_values(|value| convert_element(value, tags))? {
+            Some(copy) => Ok(Value::array(copy)),
+            // `run_member` reports the recorded breach in place of this text.
+            None => Err(Some(Fault::fatal(
+                "the request cannot afford the copy this array conversion makes",
+            ))),
+        };
     }
     #[expect(unsafe_code, reason = "the caller guarantees the allocation is live")]
     unsafe {
@@ -2850,10 +2855,14 @@ crate::nvs_helper! {
 crate::nvs_helper! {
     /// `nvs_ir::Helper::ToArrayOfOrNull` — `rule:expressions/nullable-conversion`'s non-throwing form of
     /// [`nvs_to_array_of()`], over [`to_array_of`]'s one implementation of the
-    /// walk. Every error of that walk is the `null`, the `int` above 2^53
-    /// included, because `$n as ?float` gives `null` for it too.
+    /// walk. Every element the walk refuses is the `null`, the `int` above 2^53
+    /// included, because `$n as ?float` gives `null` for it too. A copy the
+    /// memory limit refuses ends the request, as it does in the throwing form.
     fn nvs_to_array_of_or_null(_ctx, args: [2]) {
-        Ok(to_array_of(args[0], args[1]).unwrap_or_else(|_| Value::null()))
+        match to_array_of(args[0], args[1]) {
+            Err(Some(fault @ Fault::Fatal(_))) => Err(fault),
+            answer => Ok(answer.unwrap_or_else(|_| Value::null())),
+        }
     }
 }
 
@@ -4629,6 +4638,52 @@ mod tests {
         )]
         unsafe {
             operand.release();
+        }
+    }
+
+    /// A conversion of an array whose copy the memory limit refuses is a
+    /// `FATAL` in both spellings. Compiled code reads an element of the result
+    /// by its declared type, so the `int` elements must never come back as an
+    /// `array<string>` or an `array<float>`.
+    // covers: lang:types/array-t
+    #[test]
+    fn a_refused_array_conversion_never_gives_the_unconverted_array() {
+        for helper in [nvs_to_array_of::HELPER, nvs_to_array_of_or_null::HELPER] {
+            for (element, nested) in [
+                (Tag::Str, false),
+                (Tag::Float, false),
+                (Tag::Str, true),
+                (Tag::Float, true),
+            ] {
+                let mut ctx = Ctx::buffered();
+                let mut numbers = crate::NvsArray::new();
+                for n in 0..100_000 {
+                    numbers.append(Value::int(n));
+                }
+                let mut tags = element as u64;
+                if nested {
+                    let mut outer = crate::NvsArray::new();
+                    outer.append(Value::array(numbers));
+                    numbers = outer;
+                    tags = (tags << 4) | Tag::Array as u64;
+                }
+                let subject = Value::array(numbers);
+                ctx.set_memory_limit(ctx.memory_used() + (64 << 10));
+                let answer = call(helper, &mut ctx, &[subject, Value::uint(tags)]);
+                assert_eq!(
+                    answer.err(),
+                    Some(FATAL),
+                    "a refused conversion to {element:?} (nested: {nested}) gave a value"
+                );
+                #[expect(
+                    unsafe_code,
+                    reason = "the subject is this test's own array, which the helper borrows"
+                )]
+                // SAFETY: the one reference `Value::array` took over, and nothing reads it again.
+                unsafe {
+                    subject.release();
+                }
+            }
         }
     }
 

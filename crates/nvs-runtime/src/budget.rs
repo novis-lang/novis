@@ -1949,6 +1949,12 @@ pub fn thread_state() -> ThreadState {
 /// member, because every one of those passes [`crate::run_helper`]'s question
 /// first.
 ///
+/// **A wrong value still has the right type.** Compiled code reads a value, an
+/// array's element and a property by the declared type, with no check of the
+/// tag, and it does so before the next poll. So an empty string for a longer one
+/// is allowed, and an `array<int>` for an `array<string>` is not. A helper that
+/// has no value of the right type returns a [`Fault::Fatal`](crate::Fault::Fatal).
+///
 /// Asked *in front of* the allocation, which is the only position from which
 /// one operation is bounded rather than a loop of them — [`add_to`] compares after
 /// the backing allocator has already handed the block over. It lives here rather than at

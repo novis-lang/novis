@@ -87,6 +87,12 @@ and do nothing else. It can write no output, reach no `Core` member and touch no
 because each of those passes `run_helper`, which asks the ceiling ahead of the body and reports the
 breach instead of running it.
 
+**A degenerate value has the type the operation promised.** Compiled code reads a value, an array's
+element and a property by the declared type with no check of the tag, and it does so before the next
+poll. So the empty string for a longer one is sound, and an `array<int>` given as an `array<string>` is
+a wild pointer. A helper with no value of the right type returns a `FATAL`: `$x as array<T>` and
+`$x as ?array<T>` both do where the ceiling refuses the converted copy. It costs nothing.
+
 **Complete no-op means the refused write does none of the work of the write.** In particular it does
 not separate a shared array: `foreach` walks the snapshot it started on, and a refused write that
 separated without writing — or wrote into the shared original — is the one way a refusal reaches a

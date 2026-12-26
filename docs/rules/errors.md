@@ -168,7 +168,14 @@ have freed it already, so a panic there ends the process. A second free would re
 memory, and request isolation comes before the other requests of one process. Declined: a second
 reference on the subject, because the member could then never change it in place, and a mark every
 release of an array or a string would have to read. A cancelled request is asked for before the take,
-and a finished member returns `OK` after it.
+and a finished member returns `OK` after it. The helpers that take an array and give it back, such as
+`nvs_array_write_through`, are under the same terms for their whole body (`run_consuming_helper`).
+
+A helper that releases an argument, or that returns an argument's own reference, is written
+`unsafe fn` inside `nvs_helper!` and gets no `HELPER`. So the safe `nvs_runtime::call` cannot reach
+it, where a second call with the same value would free it twice. A member that a virtual call reaches,
+such as a walk's `advance`, adds `releases receiver`: its body borrows the receiver, and
+`run_releasing_helper` releases it after the body, on a value and on a fault.
 
 The wrapper does not stop at the helper. Code with no request beneath it — the accept loop, the
 HTTP reader, the compiled-unit cache index — runs outside `nvs_helper!`, so a worker task's own
@@ -425,6 +432,12 @@ the program runs only to its next poll, and in that window it can build wrong va
 and do nothing else. It can write no output, reach no `Core` member and touch nothing durable,
 because each of those passes `run_helper`, which asks the ceiling ahead of the body and reports the
 breach instead of running it.
+
+**A degenerate value has the type the operation promised.** Compiled code reads a value, an array's
+element and a property by the declared type with no check of the tag, and it does so before the next
+poll. So the empty string for a longer one is sound, and an `array<int>` given as an `array<string>` is
+a wild pointer. A helper with no value of the right type returns a `FATAL`: `$x as array<T>` and
+`$x as ?array<T>` both do where the ceiling refuses the converted copy. It costs nothing.
 
 **Complete no-op means the refused write does none of the work of the write.** In particular it does
 not separate a shared array: `foreach` walks the snapshot it started on, and a refused write that

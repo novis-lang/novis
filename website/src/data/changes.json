@@ -5,6 +5,16 @@
       "security": true,
       "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:H/VI:H/VA:H/SC:N/SI:N/SA:N",
       "features": [
+        "lang:types/array-t",
+        "lang:types/the-conversion-operator-as"
+      ],
+      "text": "`$x as array<T>` and `$x as ?array<T>` now stop the request when its memory limit does not allow the converted copy. Before, the program could read a number in the array as a memory address."
+    },
+    {
+      "kind": "fixed",
+      "security": true,
+      "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:H/VI:H/VA:H/SC:N/SI:N/SA:N",
+      "features": [
         "lang:types/array-t"
       ],
       "text": "A write to an element of an inner array no longer frees the array twice. This could happen when the task was cancelled while the `finally` block of the replaced generator was waiting. `unset` and a write to an `inout` loop variable had the same error."
