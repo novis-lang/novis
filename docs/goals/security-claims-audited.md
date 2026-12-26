@@ -331,44 +331,54 @@ The session keeps the judgment, the tests and the register.
 
 ### State
 
-Stages 1 to 4 are done. In stage 5 the rows of `object.rs`, `revoke.rs`, `string.rs`, `value.rs` and `array.rs` are `guarded`. The
-build and clippy are green, and `bun nv security-claims --check` counted 352 `unexamined` rows before this session. No row changed.
+Stages 1 to 4 are done. In stage 5 the rows of `object.rs`, `revoke.rs`, `string.rs`, `value.rs` and `array.rs` are `guarded`. No row
+changed in this session. The build and clippy are green, and so are the unit tests of `script`, `inproc`, `budget::registry`, `sse` and `socket`
+that the change touches. No other test ran.
 
-- **An owning member that is cancelled freed its subject twice. It is fixed.** The caller of an owning entry releases the subject on every
-  status but `OK`. `run_owned` (`crates/nvs-runtime/src/owned.rs`) asks for the cancellation before the take now, and `run_owning_helper`
-  (`crates/nvs-runtime/src/abi.rs`) returns `OK` for a finished `apply`. A panic after the take ends the process (`Taken`). The Rust test was red
-  before. That a program reaches it through `Core\Session::getSecret` was read in the code and not run, and its entry says `security`.
-- **A thrown decoded exception ended the process. It is fixed** (`push_frame`, `crates/nvs-runtime/src/throwable.rs`). The new case was red before.
-  It has no CVSS vector, because the payload must be plain `bytes`, which the program trusts.
-- The result of a `runAfterResponse` callable is released now. Its test was red before.
-- The two last fixes have no `changes.json` entry: `site --check changes` refuses one for a feature whose own tests did not move.
-- The four new tests are green, and no other test or case ran.
-- One reader each read every non-test `unsafe` use of the crate outside the five guarded files. No second reader looked yet. The
-  reports are in `### Next`. `alloc.rs` had no suspect. `spool.rs`, `routes.rs`, `peer.rs` and `csrf.rs` have the word in comments only, and
-  `floor.rs` and `stream.rs` have it in tests only. Not read: `throwable.rs` before line 570, and parts of `identity.rs`, `record.rs`,
-  `source.rs`, `descriptions.rs`, `sweep.rs`, `blocks.rs`, `later.rs` and `array/constants.rs`.
+- **No guard of a resolver or of a unit under test can leave its call now.** `Installed` and `install` of `crates/nvs-runtime/src/script.rs` and
+  `inproc.rs` are private. A guard that left a `scoped` call published a dead reference as it dropped. No code in the tree did that.
+- `Fixtures::build` (`dispatch.rs`), `ClassDescription::new` (`descriptions.rs`) and `linked` (`budget/registry.rs`) are `unsafe` and say what the
+  caller gives. Each caller has its reason.
+- The docs of `Ctx::new` (contexts on one stack end in the reverse order), `Ctx::child`, `take_thrown`, `set_runtime_error_class`, `contain_panic` and
+  both `scoped` functions name what the caller owes. The false reasons of `ctx/error.rs`, `abi.rs` and `descriptions.rs` are written again.
+- Settled by reading: a description that two units share has no dead class address, because its key has the address and `class_links`
+  (`crates/nvs-codegen/src/lib.rs`) covers every class a payload names. No `finally` runs in `release_statics` as a context drops, because
+  `Drop for Ctx` takes the current context off the thread first.
+- A second reader read `dispatch.rs`, `alloc.rs`, `throwable.rs` and `helpers.rs`. It found no path from a Novis program. Its list is the first items of
+  `### Next`, and the session checked none of it. It did not read `throwable.rs:1-330` and `:365-560`, and the parts of `helpers.rs` with no `unsafe`.
 - The same guard as the heap's in `objmap.rs` and `objset.rs` has no test, and neither has the order in `ctx/error.rs`, where the old error
   is freed last.
 - The red test of the nightly run 51927159047 is `every_malformed_wire_request_kind_grows_nothing`. 8f5b2cbd63 fixes it on the local
-  `main`, which is not pushed (422 commits ahead), so a nightly run on `origin/main` stays red.
+  `main`, which is not pushed (over 430 commits ahead), so a nightly run on `origin/main` stays red.
 
 ### Next
 
 Stage 5, the runtime's `unsafe` code. No confirmed hole is open.
 
-- [ ] `crates/nvs-runtime/src/array.rs:4354`, `nvs_array_spread_owned`: the causes of the last fixes were not searched for once more. Look for another call
-  that takes a reference and may then return a status other than `OK`. The caller of this one also keeps the subject on an error. Then look for a
-  result that a `match` on `Outcome` ignores, and read `crates/nvs-ir/src/lower/mod.rs:3170` (`onPropertySet`) for an unchecked call by name.
-- [ ] `crates/nvs-runtime/src/script.rs:341` and others: safe functions that need more than they say. No caller in the tree breaks one, by a narrow search:
-  - `scoped` (`crates/nvs-runtime/src/script.rs:341`, `inproc.rs:342`) may leave a dead reference where `run` returns an `Installed` guard.
-  - Two contexts dropped out of order on one stack arm a freed word (`crates/nvs-runtime/src/budget.rs:1372`). `linked`
-    (`budget/registry.rs:245`) reads any raw pointer. `Fixtures::build` (`dispatch.rs:1057`) and `ClassDescription::new` (`descriptions.rs:359`) state no duty.
-- [ ] Reasons that are false or incomplete: `dispatch.rs:169`, `:1592`, `:1794`, `:1814`, `alloc.rs:854`, `:868`, `throwable.rs:1296`,
-  `abi.rs:1165`, `:1420`, `ctx/isolate.rs:456` (the parent must not write its statics while a child runs), `ctx/error.rs:486`, `:664`, `:759`, `:809`, `:1044`
-  and the `Send` reason of `descriptions.rs:328`, because a `ClassAddr` in a constant is an address of a unit.
-- [ ] `crates/nvs-runtime/src/ctx/trace.rs:1157` and the rest: a second reader gets each path without the first one's reasons. Then the rows get their guards. Not settled: `nvs_copy_count`
-  (`ctx/trace.rs:1157`), whether a `finally` runs while `release_statics` has no statics (`ctx/isolate.rs:1163`), and on macOS more than 256 exits in
-  one turn of `child_watch.rs:874`.
+- [ ] `crates/nvs-runtime/src/dispatch.rs:251`, `call_static`, and the other safe functions there that call compiled code: `call_typed_method` (`:121`),
+  `call_hook`, `call_at`, `call_unwind`, and `construct_and_call`, whose `# Safety` names no types. Each needs as many slots as the callee reads, each of its
+  declared type. Make each one `unsafe`, or compare with the row as `call_row` does. Security favours the compare where the call is not hot.
+  - Callers to read: `crates/nvs-stdlib/src/command.rs:359`, `:750`, `router.rs:2707`, `uri.rs:2594`, and the partial double at `test.rs:7024`.
+  - `advance` and `current` are taken by name with no `row_fits` (`crates/nvs-runtime/src/sequence.rs:340`, `:446`). Whether a `mixed` value that is no
+    `Iterator` reaches a `Core` sequence parameter was not traced. Trace it first, because it is the one path a program might reach.
+  - Reasons there: the table's addresses also come from `nvs-stdlib` and the floors, a descriptor must outlive every instance, `CrossedFixtures` also gets
+    its copies from `decode`, and `instance.rs:63` and `:1280` differ on who releases slot 0 of a native row.
+- [ ] `crates/nvs-runtime/src/helpers.rs:3597`, `:3873` and `:3976` release `args[1]`, and the safe `call` (`abi.rs`, `pub fn call`) says nothing of it. A second call with
+  the same value frees it twice. `Value::class_desc` (`value.rs:887`) and `Value::source_const` (`:980`) are safe and take any pointer, which
+  `helpers.rs:155`, `:183` and `:275` read.
+- [ ] `crates/nvs-runtime/src/alloc.rs:854`, `:867`, `:822`, `:650` and `:919`: the reasons. A pointer may come from `alloc_zeroed`, `realloc` or another thread. What holds is that
+  each pooled block was taken from `Backing` with its class's layout, and the given layout maps to that class.
+  Then `throwable.rs:821`, `:1291` (the object's class table must live) and `helpers.rs:2309` (each carrier class has the slot).
+- [ ] `crates/nvs-runtime/src/array.rs:4354`: the causes of the last fixes were not searched for once more. A reader started it and was stopped before it reported.
+  Look for a call that takes a reference and may then return a status other than `OK`, for a result that a `match` on `Outcome` ignores, and
+  for a call by name with no check (`crates/nvs-ir/src/lower/mod.rs:3170`). `nvs_array_spread` and `nvs_array_spread_owned` keep the reference right.
+- [ ] `crates/nvs-runtime/src/ctx/trace.rs:1157` and the other files: a second reader gets each path without the first one's reasons. Then the rows get their guards.
+  Not settled: `nvs_copy_count` (`ctx/trace.rs:1157`), and on macOS more than 256 exits in one turn of `child_watch.rs:874`.
+
+The full gate of the private guards and the new `unsafe` functions may be red in these:
+
+- The unsafe register and the numbers page, because `script.rs` aside, `dispatch.rs`, `descriptions.rs`, `budget/registry.rs`, `reflect.rs` and
+  `crates/nvs-codegen/src/lib.rs` have more `unsafe` uses. A doc link in the new comments, because `verify --doc` did not run.
 
 The full gate of the owning entry, the exception and the after-response result may be red in these:
 
