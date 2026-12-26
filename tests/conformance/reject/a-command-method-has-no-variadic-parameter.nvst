@@ -1,0 +1,27 @@
+--TEST--
+A `#[Command]` method has no variadic parameter, because the table passes one value per parameter — `rule:tooling/commands-are-compiled`
+--FILE--
+<?nvs
+// covers: lang:attributes/core-command-and-core-option-the-command-table
+class Sum {
+    #[Core\Command(name: "sum", about: "adds numbers")]
+    public static function sum(int ...$numbers): uint { return 0; }
+
+    #[Core\Command(name: "names", about: "prints names")]
+    public static function names(tainted string ...$names): void {}
+
+    // The way to take every remaining word.
+    #[Core\Command(name: "list", about: "prints words")]
+    public static function list(array<tainted string> $words): void {}
+}
+
+echo "unreachable\n";
+--EXPECT--
+
+--EXPECTF-ERROR--
+error[E0789]: the `#[Command]` method `sum` declares a variadic parameter
+%A
+error[E0789]: the `#[Command]` method `names` declares a variadic parameter
+%A
+error: aborting due to 2 errors
+To read what a code means and how to fix it, run `nvs agent show <code>`.

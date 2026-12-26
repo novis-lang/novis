@@ -8,7 +8,7 @@ has two `#[Core\Command]` lines with the same name. Two lines with different nam
 one command two names, and `Core\Command::help(null)` lists both.
 
 A method that is not `static` is `E0789`. A return type other than `void` or `uint` is `E0789` too,
-and that includes `int`. `#[Core\Option]` on a parameter of a method with no `#[Core\Command]` is
+and that includes `int`. A variadic parameter (`...`) is also `E0789`. `#[Core\Option]` on a parameter of a method with no `#[Core\Command]` is
 `E0766`.
 
 Each option has a long form. It is `--` and the `long` value, or `--` and the parameter's name when

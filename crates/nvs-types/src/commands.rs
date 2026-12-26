@@ -536,10 +536,12 @@ pub(crate) fn check_class_commands(
 }
 
 /// `rule:tooling/commands-are-compiled`'s facts about the *declaration* a `#[Command]` sits on: it
-/// is `static`, it returns `void` or `uint`, and it declares no `inout` parameter.
+/// is `static`, it returns `void` or `uint`, and it declares no `inout` and no variadic
+/// parameter.
 ///
 /// The parameter half keeps the call sound: `Core\Command::run` passes each converted
-/// word as a value, and a compiled method reads an `inout` parameter as an address.
+/// word as a value, and a compiled method reads an `inout` parameter as an address and a
+/// variadic one as an array.
 ///
 /// The return half is `rule:tooling/commands-are-compiled` in prose — `Core\Command::run(): uint` is the entry
 /// point and a handler answers with the process status or with nothing, which
@@ -568,7 +570,7 @@ fn check_command_shape(m: &MethodMember, class: &QName, env: &mut Env<'_>) {
     else {
         return;
     };
-    let (is_static, return_ty) = (sig.is_static, sig.return_ty);
+    let (is_static, return_ty, variadic) = (sig.is_static, sig.return_ty, sig.variadic);
     if sig.inout.iter().any(|is_inout| *is_inout) {
         report_command_shape(
             m,
@@ -576,6 +578,16 @@ fn check_command_shape(m: &MethodMember, class: &QName, env: &mut Env<'_>) {
             "declares an `inout` parameter",
             "an argument comes from the command line, which has no variable to write back to, so \
              remove the `inout`",
+            env,
+        );
+    }
+    if variadic {
+        report_command_shape(
+            m,
+            &method,
+            "declares a variadic parameter",
+            "each parameter gets one word of the command line, so remove the `...`. To take all \
+             the remaining words, write a last parameter of the type `array<tainted string>`",
             env,
         );
     }

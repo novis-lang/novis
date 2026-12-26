@@ -1501,17 +1501,17 @@ codes! {
          method, or delete `#[Access]`.",
     );
 
-    /// A `#[Command]` method that is not `static`, or that returns something
-    /// other than `void` or `uint`.
+    /// A `#[Command]` method that is not `static`, that returns something
+    /// other than `void` or `uint`, or that has an `inout` or a variadic parameter.
     ///
-    /// `rule:tooling/commands-are-compiled`'s two facts about the declaration the attribute sits on,
+    /// `rule:tooling/commands-are-compiled`'s facts about the declaration the attribute sits on,
     /// under one code for [`E_TEST_METHOD_SHAPE`]'s reason: they are one
     /// question — whether this declaration is a command handler — and an
     /// author fixing either is editing the same line.
     pub const E_COMMAND_METHOD_SHAPE: Code = Code::new("E0789").card(
         "A `#[Command]` method must be `static` and must return `void` or `uint`. A `uint` \
-         return value is the exit code of the command. The method cannot have an `inout` \
-         parameter.",
+         return value is the exit code of the command. The method cannot have an `inout` or a \
+         variadic (`...`) parameter.",
     );
 
     /// A `secret`-qualified value written by `echo` or `print`.
