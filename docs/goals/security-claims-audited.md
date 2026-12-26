@@ -189,13 +189,13 @@ The session keeps the judgment, the tests and the register.
 
 ### 2. no tainted or secret value reaches a place that must refuse it
 
-- [ ] The qualifier of every parameter in the registry (`crates/nvs-stdlib/src/registry.rs:185`). Each `Neutral` one
+- [x] The qualifier of every parameter in the registry (`crates/nvs-stdlib/src/registry.rs:185`). Each `Neutral` one
   is read: does its value reach output, a path, a query, a command, a log or a template?
-- [ ] Every result that depends on a tainted argument is tainted, through arrays, objects, callbacks, generators,
+- [x] Every result that depends on a tainted argument is tainted, through arrays, objects, callbacks, generators,
   `match`, exceptions, reflection, serialization and the compiler's own rewrites.
 - [ ] Every way to print, log, dump, throw, store, compare or encode a `secret` value, the test report and the debug
   viewer's records included.
-- [ ] Every function that makes a value clean checks what its name says, for the place it is used in.
+- [x] Every function that makes a value clean checks what its name says, for the place it is used in.
 
 ### 3. no request, isolate or reload reaches another one's data
 
@@ -288,29 +288,48 @@ The session keeps the judgment, the tests and the register.
 
 ### State
 
-Stage 1 is done. Stage 2 is open. **No confirmed hole is open**, and each row of the claim `Qualifier bypass` is guarded.
-The stage's four items are not ticked, because no session compared them with the register yet.
+Stage 1 is done. Stage 2 is open. Its items were compared with the register:
 
-- Fixed: an override keeps the type of an `inout` parameter, also below a nearer `covariant` one. The old form also wrote an
-  `int` into a `string` variable, so its vector counts memory.
-- Fixed: a parameter with a written signature takes only a function of that signature through a bare `callable` and by name.
-  `callable(static)` had the same cause. By name it is compared for the declaring class, so a function that takes only
-  the subclass throws there now.
-- Fixed: a debugger shows a returned value redacted when its resolved type contains a `secret`.
-- The search for the `inout` cause found no other place. Redeclared properties, arguments and `foreach` need the exact type.
-  Delegation, method references and anonymous functions refuse `inout`.
-- Checked: clippy, the two new cases, the new test in `dap.rs`, and the 76 conformance cases that write `callable(`. All passed.
+- Items 1 and 4: each neutral, sink, launder and reveal parameter has a guarded row, and a Rust test holds the list. Nothing is
+  missing, so both are ticked.
+- Item 2: the row `crates/nvs-types/src/expr/quals.rs` names `taint_every_form.rs`, which has a row for each expression kind.
+  The other parts have their own rows. It is ticked.
+- Item 3 is open. Some ways out have tests and no row, and a `reader` found suspects. Both are under `### Next`.
 
-The three red jobs of the nightly run 51765271013 ran on 7d05d59a4c. Their fixes, dc97f8bab8 and db6e557a43, are on
-`main` and not pushed, so the sweep names these jobs until a push.
+Fixed in this session:
+
+- `match` and `switch` compare a `secret` in constant time. Only a written `==` was marked. The mark is a set now
+  (`ExprTypeTable::compares_secret`), `emit_equality` reads it for all three forms, and `ExprInfo::SecretEquality` is gone.
+  The new test was not run against the old code. The cause was read there, by the session and by the `reader`.
+- A function of a double that declares an `inout` parameter is `E0828`.
+
+The three red jobs of the nightly run 51765271013 ran on 7d05d59a4c. The log names one failed test on both Linux jobs, the one
+dc97f8bab8 fixes, and db6e557a43 splits the Miri shard. Both are on `main` and not pushed, so the sweep names these jobs
+until a push.
 
 ### Next
 
-- [ ] `docs/goals/security-claims-audited.md:190`: compare the four items of stage 2 with the register, tick each one the rows
-  cover, and set the stage to done. The rows are in `data/security-claims.json`, under the claim `Qualifier bypass`.
-- [ ] `crates/nvs-stdlib/src/test.rs:6864`, `answered`: a double gives `null` to its function for an `inout` parameter, and a
-  function that takes `int` throws. Run once. No value of a wrong type arrives. Either pass the value, or refuse such a
-  method in `check_answer_signatures` (`crates/nvs-types/src/conformance.rs`).
+- [ ] `crates/nvs-stdlib/src/arr.rs:397` and `:407`: `Core\Arr::contains` and `keyOf` seem to compare a `secret` needle or
+  `secret` elements with the ordinary comparison, so the time depends on the bytes. Read in the code by the `reader`, not run.
+  Suggested: refuse a `secret` `T` there, and name a loop with `==` in the help. The rule is
+  `rule:security/secret-comparison-is-constant-time`.
+- [ ] `crates/nvs-types/src/redaction.rs:228`, `Concealing::node`: the literal of a `const secret string` and the literal
+  default of a `secret` parameter seem to stay readable in a diagnostic's snippet and in the editor. The module's documentation
+  states the second as a gap. Not run.
+- [ ] `crates/nvs-stdlib/src/test.rs:1122`: `Core\Test::sentHttp()` gives a sent `secret` back as a plain `string`, also under
+  `nvs run`. Two conformance cases print it that way. Decide whether a rule states the limit or the result is `secret`.
+- [ ] `data/security-claims.json:1`: rows for the ways out of item 3 that have a test and no row. Read each path, then name its guard:
+  - The debugger: `crates/nvs-host/src/debug.rs:994`, `crates/nvs-cli/tests/dap.rs:827` and `:1128`.
+  - A printed configuration: `no_printer_shows_a_secret_directive` (`crates/nvs-config/tests/secret.rs:738`).
+  - A diagnostic's snippet: `crates/nvs-cli/tests/check.rs:172` and `crates/nvs-lsp/tests/redactions.rs:38`.
+  - The copy to a task or an isolate: `reject/a-secret-value-does-not-cross-a-boundary.nvst`.
+  - A database error: `crates/nvs-stdlib/src/db/bind.rs:1083`. A redirect: `crates/nvs-stdlib/src/http/transport.rs:6875`.
+  - An HTML hole: `crates/nvs-types/tests/html_template.rs:63`. A queue job: `core/queue-a-secret-payload-value-does-not-compile.nvst`.
+  - A sealed cache entry: `crates/nvs-stdlib/src/cache.rs:3204`. Find a test that reads the stored bytes.
+  - The row `crates/nvs-runtime/src/throwable.rs` has one guard. Add `crates/nvs-types/tests/secret.rs:116` and `:130`.
+- [ ] Not traced by the `reader`: the profile and heap reports (`crates/nvs-cli/src/profile.rs:1`), a secret literal in the
+  compile cache and in the output of `nvs build`, completion and inlay texts, and a secret property's default in OpenAPI
+  output. Then tick item 3 and set the stage to done.
 - [ ] `crates/nvs-runtime/src/callable.rs:201`, `call_callable`: correct programs that throw now, and that a later slice may
   allow. Each was read in the code and not run:
   - A double whose method takes an `Iterator<int>`: `answered` (`crates/nvs-stdlib/src/test.rs:6906`) calls with
@@ -323,6 +342,10 @@ The three red jobs of the nightly run 51765271013 ran on 7d05d59a4c. Their fixes
 
 These may be red in the full gate:
 
+- A Rust test or a snapshot that lists `ExprInfo` entries or the sections of a dumped `ExprTypeTable`, which has
+  `secret_equalities` now, and one that reads the card of E0828. The format of the compile records is 24.
+- The proofs and website stamps of `Core\Test::double`, `Core\Test::partial` and `lang:types/qualifiers-tainted-and-secret`,
+  whose `about.md` pages do not name the new behaviour.
 - A snapshot or a Rust test that lists the classes of a lowered program, because each written signature of a parameter has a
   marker class now. Also one that reads the card of E0404, or the conformance entries of a function value.
 - The proofs and website stamps of `lang:classes/inheritance` and `lang:types/callable-classes-object-shapes`, whose
