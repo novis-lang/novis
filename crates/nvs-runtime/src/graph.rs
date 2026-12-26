@@ -666,8 +666,11 @@ impl Carrier for Live<'_> {
                     .expect("an `Object` value carries an object header");
                 #[expect(
                     unsafe_code,
-                    reason = "the walk holds the allocation's only reference, \
-                              which is what this arm just established"
+                    reason = "the walk has the allocation's only reference, \
+                              which this arm just established. Its neighbours \
+                              are live, because an object leaves its list \
+                              before it is freed. Only this thread uses the \
+                              list, because a crossing to another core is bytes"
                 )]
                 unsafe {
                     crate::object::relink_to_current(ptr);

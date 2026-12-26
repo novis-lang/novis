@@ -250,6 +250,11 @@ fn each(
 
 /// The array half: every value in key order, each retained on the way out
 /// because it belongs to the subject array rather than to this frame.
+///
+/// The caller keeps its reference to the array until this returns, which is
+/// `Value`'s *Ownership* promise for a borrowed value. So a `sink` that runs
+/// program code cannot free the array: the most that code gives up is another
+/// reference, and a write through one copies the array first.
 fn each_array(
     array: *mut ArrayHeader,
     limit: Option<usize>,
@@ -257,8 +262,8 @@ fn each_array(
 ) -> Result<(), Fault> {
     #[expect(
         unsafe_code,
-        reason = "a Tag::Array argument owns a reference to a live allocation, \
-                  so it is live for the length of this call"
+        reason = "the caller keeps its reference to the array until this call \
+                  returns, whatever `sink` runs, and the handle is never dropped"
     )]
     // `ManuallyDrop`, because `from_raw` hands back an *owning* handle and the
     // reference being read through here belongs to the caller's argument slot.
@@ -275,8 +280,8 @@ fn each_array(
             .expect("next_slot only names live entries");
         #[expect(
             unsafe_code,
-            reason = "the entry is owned by the subject array, which outlives \
-                      this call, so the copy handed to the caller needs a \
+            reason = "the entry is live, because the subject array has a \
+                      reference to it, and the copy given to `sink` needs a \
                       reference of its own"
         )]
         unsafe {

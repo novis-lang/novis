@@ -765,11 +765,6 @@ fn integer(value: Value) -> i128 {
     }
 }
 
-/// A read-only handle on an array a live [`Value`] points at.
-///
-/// Never dropped: the value the pointer came out of owns the reference, and
-/// this handle is only borrowing it for the comparison — the same rule
-/// `nvs_stdlib::arr`'s own `borrowed` states, for the same reason.
 /// `value`'s object, borrowed for the length of one comparison, or `None` for a
 /// value that is not an object.
 fn borrowed_object(value: Value) -> Option<ManuallyDrop<crate::object::NvsObj>> {
@@ -783,12 +778,17 @@ fn borrowed_object(value: Value) -> Option<ManuallyDrop<crate::object::NvsObj>> 
     }))
 }
 
+/// A read-only handle on the array of a [`Value`] that the caller has.
+///
+/// Never dropped: that value owns the reference, and this handle is only
+/// borrowing it for the comparison — the same rule `nvs_stdlib::arr`'s own
+/// `borrowed` states, for the same reason.
 fn borrowed(ptr: *mut ArrayHeader) -> ManuallyDrop<NvsArray> {
     #[expect(
         unsafe_code,
-        reason = "a Tag::Array value owns a reference to a live allocation \
-                  (see `Value`'s Ownership section), so it is live for this \
-                  comparison, and the handle is never dropped"
+        reason = "the pointer is of an array value the caller keeps for the \
+                  comparison (`Value`'s Ownership section), and the handle is \
+                  never dropped"
     )]
     ManuallyDrop::new(unsafe { NvsArray::from_raw(ptr) })
 }

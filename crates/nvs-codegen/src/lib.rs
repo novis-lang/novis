@@ -1261,6 +1261,9 @@ impl Unit {
     /// If `args` is not as long as the method's declared arity, for
     /// [`Self::call_static`]'s reason.
     ///
+    /// Only the count is compared. The caller gives each value the type its
+    /// parameter declares, and transfers one reference with it.
+    ///
     /// # Errors
     ///
     /// The status the call reported, with its message left on `ctx`.
@@ -1295,10 +1298,9 @@ impl Unit {
         slots.extend_from_slice(args);
         #[expect(
             unsafe_code,
-            reason = "the slots are the receiver and the method's declared arguments"
+            reason = "the assert above compared the count, slot 0 is the receiver, and \
+                      the caller gave each argument its declared type and a reference"
         )]
-        // SAFETY: the assert above holds `args` to the arity `shapes` records
-        // for this compiled function, and slot 0 is its receiver.
         let result = unsafe { nvs_runtime::call_unchecked(target, ctx, &slots) };
         Some(result)
     }

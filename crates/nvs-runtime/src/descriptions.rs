@@ -176,6 +176,9 @@ impl ImmortalArena {
     }
 
     /// An immortal `string` with `text` as its payload.
+    ///
+    /// The value is a borrowed one (`Value`'s *Ownership* section), and the
+    /// arena is what has it: nothing reads a copy after the arena is dropped.
     pub fn string(&mut self, text: &str) -> Value {
         let header = immortal_header_bytes(text.as_bytes());
         let ptr = self.block(PAYLOAD_OFFSET + text.len(), HEADER_ALIGN);
@@ -194,7 +197,8 @@ impl ImmortalArena {
         }
         #[expect(
             unsafe_code,
-            reason = "the address is a whole string header followed by UTF-8 text"
+            reason = "the address is a whole string header followed by UTF-8 text, \
+                      and it is live until the arena is dropped"
         )]
         unsafe {
             Value::from_parts(Tag::Str, ptr.as_ptr() as usize as u64)
@@ -207,7 +211,8 @@ impl ImmortalArena {
     ///
     /// `class` must outlive the arena, and must have exactly `slots.len()`
     /// slots. Every slot must be a scalar or an immortal string or object,
-    /// because nothing ever releases what this object holds.
+    /// because nothing ever releases what this object holds. Each such string
+    /// and object must live as long as the arena.
     #[expect(
         unsafe_code,
         reason = "the caller vouches for the class pointer and the slot count, \

@@ -906,7 +906,8 @@ where
 ///
 /// # Safety
 ///
-/// As [`run_helper`]'s.
+/// As [`run_helper`]'s. The caller also transfers its reference to the
+/// subject, and releases it only when the status is not `OK`.
 #[expect(
     unsafe_code,
     reason = "the pointer contract is `run_helper`'s, stated by the caller"
@@ -934,10 +935,10 @@ where
 ///
 /// # Safety
 ///
-/// As [`run_helper`]'s.
+/// As [`run_owning_helper`]'s.
 #[expect(
     unsafe_code,
-    reason = "the pointer contract is `run_helper`'s, stated by the caller"
+    reason = "the contract is `run_owning_helper`'s, stated by the caller"
 )]
 pub unsafe fn run_consuming_helper<F>(
     ctx: *mut Ctx,

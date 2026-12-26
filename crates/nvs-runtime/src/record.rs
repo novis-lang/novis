@@ -313,12 +313,14 @@ fn array_node(value: Value, caps: &Caps, depth: usize, seen: &mut Seen) -> Node 
 
 /// A borrowed handle on a live array: the value owns the reference, and
 /// `ManuallyDrop` keeps this read free of refcount traffic.
+///
+/// `array` comes from an array value that the caller has, and the caller keeps
+/// that value for as long as it uses the handle.
 fn borrowed(array: *mut crate::array::ArrayHeader) -> std::mem::ManuallyDrop<NvsArray> {
     #[expect(
         unsafe_code,
-        reason = "a Tag::Array value owns a reference to a live allocation, so \
-                  it is live for the length of this call, and the handle is \
-                  never dropped"
+        reason = "the pointer is of an array value the caller keeps while it \
+                  uses the handle, and the handle is never dropped"
     )]
     std::mem::ManuallyDrop::new(unsafe { NvsArray::from_raw(array) })
 }

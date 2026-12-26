@@ -304,9 +304,9 @@ fn call_prepared(
     })?;
     #[expect(
         unsafe_code,
-        reason = "the address came out of a live descriptor's method table, \
-                  which `nvs-codegen` fills only with compiled functions of \
-                  exactly this signature"
+        reason = "the address came out of a live descriptor's method table, and \
+                  `ClassTable::set_methods` takes only functions of this \
+                  signature: compiled ones, and `invoke_native`"
     )]
     let target: NvsFn = unsafe { std::mem::transmute::<*const u8, NvsFn>(row.code) };
 
@@ -512,7 +512,8 @@ pub unsafe extern "C" fn nvs_call_callable(
 ///
 /// # Safety
 ///
-/// [`nvs_call_callable`]'s, unchanged.
+/// [`nvs_call_callable`]'s. Each argument must also have the type that the
+/// callable declares for its parameter, because nothing here compares them.
 #[expect(
     unsafe_code,
     reason = "the helper ABI's pointer contract, discharged exactly where \
@@ -1192,8 +1193,9 @@ pub fn native_callable<B: NativeBody>() -> Value {
                 let invoke: NvsFn = invoke_native::<B>;
                 #[expect(
                     unsafe_code,
-                    reason = "each row's address is a function of this test that reads the slots \
-                              the row declares, or one nothing here calls"
+                    reason = "`invoke_native` reads and releases the receiver alone, and the \
+                              row declares no parameter. A function of this binary is never \
+                              unloaded"
                 )]
                 unsafe {
                     table.set_methods(
