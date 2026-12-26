@@ -979,4 +979,14 @@ codes! {
          `autoload` line for the package's folder in your program, such as \
          `autoload('./vendor/acme/http/src', { prefix: 'Acme\\Http', code: true, routes: true })`.",
     );
+
+    /// A URL in `nvs.toml` with a user name or a password in it, under any key but the program's
+    /// own `[settings]` (`rule:config/a-secret-is-a-file-whose-content-is-the-value`). The
+    /// settings are plain text to every program, and no key reads a credential from its URL.
+    pub const E_CREDENTIAL_IN_URL: Code = Code::new("E0669").card(
+        "A URL in `nvs.toml` must not have a user name or a password in it, such as \
+         `redis://:secret@cache.example.com`. A program that prints its settings would show it. \
+         Write the URL without the part before the `@`. Write the credential in the `username` \
+         and `password` settings of the same block, or keep it in a file with `password_file`.",
+    );
 }

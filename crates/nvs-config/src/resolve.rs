@@ -585,7 +585,7 @@ pub fn roots(flags: &[PathBuf], cwd: &Path, data: Option<&Path>, files: &dyn Fil
 ///
 /// One [`Diagnostic`]: a file that cannot be read (`E0605`), an include cycle or a nesting deeper
 /// than [`MAX_INCLUDE_DEPTH`] (`E0606`), a file outside `rule:config/ownership-is-the-trust-boundary`'s trust boundary (`E0607`), a secret
-/// file `rule:config/a-secret-is-a-file-whose-content-is-the-value` will not take a value from (`E0608`), an `[[app]]` block `rule:config/an-application-is-its-entry-file-path` cannot key
+/// file `rule:config/a-secret-is-a-file-whose-content-is-the-value` will not take a value from (`E0608`), a URL with a credential in it (`E0669`), an `[[app]]` block `rule:config/an-application-is-its-entry-file-path` cannot key
 /// (`E0609`), a `[[schedule]]` entry `rule:config/scheduled-work-is-a-config-block` cannot arm (`E0611`), an `[http]` pair `rule:http-server/an-unsafe-or-unbounded-default-is-a-defect`
 /// refuses (`E0612`), a `[log] target` `rule:errors/engine-floor` does not spell (`E0613`), an
 /// `[[extension]]` entry with no `path` or no well-formed `sha256` (`E0651`), or anything either
@@ -616,6 +616,8 @@ pub fn resolve(
     resolved.warnings.extend(materialized.warnings);
     resolved.secrets = materialized.secrets;
     crate::secret::strip_inline(&mut resolved.config, &mut resolved.table);
+    // Before every pass below, because several of them quote a URL in their own report.
+    crate::secret::refuse_in_urls(&resolved.table, &origins)?;
     // `rule:core-classes/db-capabilities`'s trust anchors, beside `rule:config/a-secret-is-a-file-whose-content-is-the-value`'s secrets and for the same reason: a `_file` on a
     // `[db]` block is resolved against the file that wrote it, and only the merge knows which of
     // them won.

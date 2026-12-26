@@ -976,3 +976,79 @@ fn every_key_named_like_a_credential_is_a_secret_or_listed_with_a_reason() {
         assert_eq!(pair.file_key("main"), format!("{}_file", pair.key("main")));
     }
 }
+
+/// A URL with a credential in it never boots, under any key, so neither `Core\Config::all`, the
+/// dump nor a message can show one. The report has the key and no byte of the credential.
+#[test]
+fn a_url_with_a_credential_is_refused_and_never_shown() {
+    for (block, key, url) in [
+        (
+            "cache.shared",
+            "url",
+            "redis://:hunter2@cache.internal:6379",
+        ),
+        ("cache.shared", "url", "rediss://hunter2@cache.internal"),
+        ("cache.shared", "url", "redis://:hun/ter2@cache.internal"),
+        (
+            "http.client.proxy",
+            "url",
+            "http://app:hunter2@proxy.internal",
+        ),
+        ("trace", "endpoint", "http://app:hunter2@127.0.0.1:4318"),
+        ("metrics", "endpoint", "http://app:hunter2@127.0.0.1:4318"),
+        ("ldap.main", "url", "ldaps://app:hunter2@directory.internal"),
+    ] {
+        for value in [format!("\"{url}\""), format!("[\"x\", \"{url}\"]")] {
+            let written = format!("[{block}]\n{key} = {value}\n");
+            let table: toml::Table = written.parse().expect("the fixture is valid TOML");
+            let refused = nvs_config::secret::refuse_in_urls(&table, &BTreeMap::new())
+                .expect_err("a URL with a credential is refused");
+            assert_eq!(refused.code, Some(code::E_CREDENTIAL_IN_URL), "{written}");
+            assert!(
+                refused.message.contains(&format!("`{block}.{key}`")),
+                "{}",
+                refused.message,
+            );
+
+            let app: toml::Table = format!("[[app]]\n[app.{block}]\n{key} = {value}\n")
+                .parse()
+                .expect("the fixture is valid TOML");
+            let refused = nvs_config::secret::refuse_in_urls(&app, &BTreeMap::new())
+                .expect_err("an application's block is held to it too");
+            assert!(
+                refused.message.contains(&format!("`app.0.{block}.{key}`")),
+                "{}",
+                refused.message,
+            );
+
+            // The same text among the program's own settings is the program's.
+            let own = toml::Table::from_iter([("settings".to_owned(), toml::Value::Table(table))]);
+            nvs_config::secret::refuse_in_urls(&own, &BTreeMap::new())
+                .expect("`[settings]` is not read as URLs");
+        }
+    }
+
+    // The whole boot, where an earlier pass could quote the URL first.
+    for block in [
+        "[cache.shared]\nurl = \"redis://:hunter2@cache.internal:6379\"\n",
+        "[http.client.proxy]\nresolve = \"local\"\nurl = \"http://app:hunter2@proxy.internal\"\n",
+    ] {
+        let refused = refusal(&Fake::with(&[("etc/nvs.toml", block)]), "etc/nvs.toml");
+        assert_eq!(refused.code, Some(code::E_CREDENTIAL_IN_URL));
+        assert!(
+            !format!("{refused:?}").contains("hunter2"),
+            "the report shows the credential: {refused:?}",
+        );
+    }
+
+    // An `@` that is no credential.
+    for url in [
+        "redis://cache.internal:6379",
+        "redis://[::1]:6379",
+        "http://127.0.0.1:4318/@team/v1/traces",
+    ] {
+        let table = toml::Table::from_iter([("url".to_owned(), toml::Value::from(url))]);
+        nvs_config::secret::refuse_in_urls(&table, &BTreeMap::new())
+            .unwrap_or_else(|refused| panic!("{url}: {refused:?}"));
+    }
+}

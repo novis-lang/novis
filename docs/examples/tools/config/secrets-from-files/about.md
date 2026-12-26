@@ -12,6 +12,10 @@ Novis reads the file when the server starts and each time the configuration is a
 Novis decrypts nothing. Tools such as SOPS, Docker Compose, Kubernetes and Vault all produce a
 plain file, and `password_file` names that file. Decrypt the file before the server starts.
 
+A URL in `nvs.toml` must not contain a user name or a password, such as
+`redis://:secret@cache.example.com`. The server does not start, and the error is `E0669`. Write the
+password in `password` or `password_file`.
+
 **Good to know:** the server does not start when another account can write to the secret file. It
 prints a warning when another account can read it. A password is used exactly as written. A space
 at its start or end is kept, and Novis prints the warning `W1007`.

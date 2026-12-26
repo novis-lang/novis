@@ -28,6 +28,12 @@ file. What it spends: one map entry per inline secret, at boot and at each reloa
 setting is the usual way a credential leaks. `Core\Config::get` returns the value: it is the one
 reader a program that connects with the credential needs.
 
+**A URL with a credential in it is refused at boot** (`E0669`), under every key but the program's own
+`[settings]`. A URL is plain text to `Core\Config::all`, to the dump and to every message that quotes
+it, and no block reads a user name or a password from one. The check walks every string of the merged
+table and has no list of URL keys, so a new key is held to it from its first day. The report names the
+key and never the URL. What it spends: one walk of the table, at boot and at each reload.
+
 **`[secrets]` and `[app.secrets]` take the same pair** for every name the operator writes there:
 `name` or `name_file`, exactly one, read by the same reader under the same rules. Their values are
 `Core\Config::secret`'s and never `get`'s
@@ -43,6 +49,8 @@ when a computed name turns out to be a secret directive: its result would otherw
 one walk of the secret rows per `get`, and one word the compiler passes beside the name.
 
 **Declined:**
+- **A URL shown with its credential replaced.** Each printer of the table would have to replace it
+  again, and the one that forgets shows it.
 - **A `secret` return for every `get`.** Most settings are a size, a duration or a level a program
   prints and compares, and every one of them would need a conversion.
 - **A computed secret name answered `null`.** It reads as "not configured", which is the one fact a

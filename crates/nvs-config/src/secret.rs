@@ -698,6 +698,102 @@ pub fn strip_inline(config: &mut Config, table: &mut toml::Table) {
     }
 }
 
+/// Refuses a URL with a user name or a password in it, under whatever key it is written.
+///
+/// No key of the tree reads one: each block that needs a credential has a [`SECRETS`] row for it.
+/// One written in a URL would be in the merged table as plain text, where `Core\Config::all`, the
+/// dump and every message that quotes the URL show it. The walk covers each string of the table and
+/// no list of URL keys, so a new key is held to it too. It runs after [`strip_inline`], so no
+/// secret's own text is read as a URL, and it skips `[settings]`, whose values are the program's.
+/// The report names the key and never the URL. Cost: one walk of the table, per boot and reload.
+///
+/// # Errors
+///
+/// `E0669` for the first such URL.
+pub fn refuse_in_urls(
+    table: &toml::Table,
+    origins: &BTreeMap<String, Origin>,
+) -> Result<(), Diagnostic> {
+    for (key, value) in table {
+        if key == crate::settings::SETTINGS {
+            continue;
+        }
+        if key == "app"
+            && let toml::Value::Array(apps) = value
+        {
+            for (index, app) in apps.iter().enumerate() {
+                for (key, value) in app.as_table().into_iter().flatten() {
+                    if key != crate::settings::SETTINGS {
+                        urls_under(value, &format!("app.{index}.{key}"), origins)?;
+                    }
+                }
+            }
+            continue;
+        }
+        urls_under(value, key, origins)?;
+    }
+    Ok(())
+}
+
+/// [`refuse_in_urls`] for one value and everything below it, where `key` is its dotted name.
+fn urls_under(
+    value: &toml::Value,
+    key: &str,
+    origins: &BTreeMap<String, Origin>,
+) -> Result<(), Diagnostic> {
+    match value {
+        toml::Value::String(text) if url_has_credential(text) => Err(Diagnostic::error(
+            code::E_CREDENTIAL_IN_URL,
+            format!("the URL in `{key}` has a user name or a password in it"),
+        )
+        .with_note(format!(
+            "every program that prints its settings would show it, so this configuration is not \
+             used{}",
+            origin_note(origins.get(key))
+        ))
+        .with_help(
+            "delete the part before the `@`. Where the block has the keys `username` and \
+             `password`, write the credential there"
+                .to_string(),
+        )),
+        toml::Value::Array(items) => items.iter().enumerate().try_for_each(|(index, item)| {
+            // The merge records an array of tables by entry, and any other array as a whole.
+            if item.is_table() {
+                urls_under(item, &format!("{key}.{index}"), origins)
+            } else {
+                urls_under(item, key, origins)
+            }
+        }),
+        toml::Value::Table(inner) => inner
+            .iter()
+            .try_for_each(|(name, item)| urls_under(item, &format!("{key}.{name}"), origins)),
+        _ => Ok(()),
+    }
+}
+
+/// Whether `text` is a URL whose authority has a user part.
+///
+/// A password with a `/`, a `?` or a `#` that nobody escaped ends the authority early. So an `@`
+/// further on counts too, where the text before that character ends in a `:` and no port.
+fn url_has_credential(text: &str) -> bool {
+    let Some((scheme, rest)) = text.trim_start().split_once("://") else {
+        return false;
+    };
+    if scheme.is_empty()
+        || !scheme
+            .bytes()
+            .all(|byte| byte.is_ascii_alphanumeric() || b"+-.".contains(&byte))
+    {
+        return false;
+    }
+    let authority = rest.split(['/', '?', '#']).next().unwrap_or(rest);
+    authority.contains('@')
+        || (rest.contains('@')
+            && authority.rsplit_once(':').is_some_and(|(_, port)| {
+                !port.contains(']') && !port.bytes().all(|byte| byte.is_ascii_digit())
+            }))
+}
+
 /// Writes [`REDACTED`] into `table` under the key of every secret the configuration wrote inline,
 /// for `nvs config dump --toml` (`rule:config/check-and-dump-audit-the-tree-offline`).
 ///

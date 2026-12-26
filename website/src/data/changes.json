@@ -1,6 +1,15 @@
 {
   "entries": [
     {
+      "kind": "changed",
+      "breaking": true,
+      "features": [
+        "tools:config/secrets-from-files",
+        "Core\\Config::all"
+      ],
+      "text": "A URL in `nvs.toml` must not contain a user name or a password. The server does not start, and the error is `E0669`. Write the credential in `username` and `password`, or in a file with `password_file`. Before, `Core\\Config::all` showed such a URL with its password. The `[settings]` block is not checked."
+    },
+    {
       "kind": "fixed",
       "security": true,
       "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:A/VC:H/VI:L/VA:N/SC:N/SI:N/SA:N",

@@ -1029,9 +1029,8 @@ fn a_third_resolve_word_is_refused() {
 ///
 /// The block with no `url` at all is in the list on purpose: leaving the whole block out is how a
 /// deployment asks for no proxy, so a written block that names no address is one believing its
-/// egress is tunnelled when nothing tunnels it. A credential in the URL is refused for the sibling
-/// reason — `username` and `password` are where one is read from, so this one would be dropped in
-/// silence.
+/// egress is tunnelled when nothing tunnels it. A URL with a
+/// credential is `E0669`, whose test is in `tests/secret.rs`.
 #[test]
 fn a_proxy_url_this_client_cannot_dial_is_refused() {
     for written in [
@@ -1039,7 +1038,6 @@ fn a_proxy_url_this_client_cannot_dial_is_refused() {
         "url = \"https://proxy.internal:3128\"\n",
         "url = \"socks5://proxy.internal:1080\"\n",
         "url = \"http://\"\n",
-        "url = \"http://app:s3cret@proxy.internal:3128\"\n",
         "url = \"http://proxy.internal:0\"\n",
         "url = \"http://proxy.internal:http\"\n",
     ] {
