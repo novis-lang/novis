@@ -34,7 +34,8 @@ property throws, as an unwritten `lateinit` property of a class does. `readonly`
 property, and so is a stored one with none of the three
 (`rule:classes/an-extend-block-adds-members-to-a-type`). An element write through an added property,
 `$order->tags[] = "x"`, is `E0478`: it would copy the whole array on each write, so the program reads
-the array into a variable, writes there and assigns it back.
+the array into a variable, writes there and assigns it back. A write frees the replaced value after the
+slot has the new one, so a `finally` that the release runs reads every added property and may write one.
 
 **Hooks.** A stored added property may have a `set` hook, or a `get` and a `set` hook. A read or a
 write calls the hook the block writes, and the accessor where the block writes none. Inside its own

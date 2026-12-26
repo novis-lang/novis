@@ -1,0 +1,37 @@
+--TEST--
+a write to a stored added property that frees a waiting generator is over before its `finally` runs, so the block reads the added properties and its own write stays — `rule:classes/an-added-property-lives-in-one-hidden-slot`
+--FILE--
+<?nvs
+use Notes;
+
+extend RuntimeError as Notes {
+    public ?Iterator<int> $steps;
+    public string $note = "default";
+}
+
+final class Steps {
+    public static function noting(RuntimeError $error): Iterator<int> {
+        try {
+            yield 1;
+        } finally {
+            echo "finally: ", $error->note, ", ", $error->steps == null ? "null" : "steps", "\n";
+            $error->note = "from the finally";
+        }
+    }
+
+    public static function store(RuntimeError $error): void {
+        Iterator<int> $first = Steps::noting($error);
+        $first->advance();
+        $error->steps = $first;
+    }
+}
+
+RuntimeError $error = new RuntimeError("e");
+$error->note = "from the program";
+Steps::store($error);
+$error->steps = null;
+echo "after: ", $error->note, "\n";
+// covers: lang:classes/extend-blocks
+--EXPECT--
+finally: from the program, null
+after: from the finally

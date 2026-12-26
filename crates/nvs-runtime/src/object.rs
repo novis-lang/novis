@@ -6626,9 +6626,14 @@ crate::nvs_helper! {
     /// The first write makes the array the slot holds. An entry that was
     /// never written has no key in it, so a read finds it absent.
     ///
+    /// The replaced value is freed last, once the slot has the array again. Its
+    /// release may run a `finally`, which then reads every added property and
+    /// may write one.
+    ///
     /// **What it spends** (`rule:programs/memory-priority`): one array per
     /// object that has an added value, charged to the request and freed with
-    /// the object by the sweep that frees its other slots.
+    /// the object by the sweep that frees its other slots. A write over an
+    /// earlier value costs one lookup, one retain and one release more.
     fn nvs_added_set(_ctx, args: [3]) {
         let (ptr, index, slot) = added_place("nvs_added_set", args)?;
         let value = args
@@ -6659,8 +6664,29 @@ crate::nvs_helper! {
         unsafe {
             value.retain();
         }
+        let replaced = array.get_index(index);
+        if let Some(old) = replaced {
+            #[expect(
+                unsafe_code,
+                reason = "the entry is live because `array` holds it, and the release \
+                          below pairs with this retain"
+            )]
+            unsafe {
+                old.retain();
+            }
+        }
         array.set_index(index, value);
         object.set_field(slot, Value::array(array));
+        if let Some(old) = replaced {
+            #[expect(
+                unsafe_code,
+                reason = "this frame retained the old value above, and nothing reads it \
+                          after this"
+            )]
+            unsafe {
+                old.release();
+            }
+        }
         Ok(Value::null())
     }
 }

@@ -2,6 +2,13 @@
   "entries": [
     {
       "kind": "fixed",
+      "features": [
+        "lang:classes/extend-blocks"
+      ],
+      "text": "A `finally` block that runs because you replace a stored property of an `extend` block can now read and write the other stored properties. Before, it read their default values, and its own writes were lost."
+    },
+    {
+      "kind": "fixed",
       "security": true,
       "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:H/VI:H/VA:H/SC:N/SI:N/SA:N",
       "features": [
