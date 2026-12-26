@@ -273,77 +273,51 @@ The session keeps the judgment, the tests and the register.
 
 ### State
 
-Stage 1 is done. Stage 2 is open. Every parameter row of the register is `guarded`. **Six leaks of a mark are confirmed and
-not fixed, and one of them also breaks memory safety.** Each was seen in the output of a small program on the debug build. They
-are the first items of `### Next`. The last session read the code of the callable leaks, found the one of `secret mixed`, and settled the
-design of the fix (§ *Standing decisions*). It changed no code, no test and no row of the register.
+Stage 1 is done. Stage 2 is open. Every parameter row of the register is `guarded`. **One leak of a mark is confirmed and
+not fixed, and it also breaks memory safety: `is` and `as` with a generic class.** It is the first item of `### Next`.
 
-The holes found before are fixed, each with a case and an entry in `changes.json`. The last two came from the suspects of
-`calls.rs`:
+The leaks of a callable, of an `object` and of `secret mixed` are fixed in 8f6264bc64. Their case is
+`tests/conformance/reject/a-callable-or-a-collection-keeps-the-mark-of-what-it-gives.nvst`, a guard for `quals.rs`'s row.
+`secret_contents_lost` (`crates/nvs-types/src/expr/quals.rs`) is the one question that `as` and `is` ask.
 
-- A method reference to `Core\Json::encode` or `Core\Serialize::encode` gave a visitor's text as a plain `string`. Its type is
-  now `callable(mixed): tainted string` (`reference_gives_outside_text`, `crates/nvs-types/src/expr/quals.rs`).
-- An `extend` block on a generic `Core` class gave text out of a `V` as a plain `string` and could print a `secret` one. Text out of a
-  type variable is now `tainted` (`carries_unchecked`), and an added member refuses a `secret` type argument with `E0895`
-  (`reject_secret_at_added_member` and `reject_secret_at_added_static`).
-
-The other suspects are no holes, by programs that ran. The encoder reference, `Core\Sse`'s `send` and `Core\Reflect`'s `call` and `set`
-refuse a `secret`. An object with a `secret` property given to an encoder reference throws at run time.
-
-Checked: the build, clippy, the two new cases, the checks of the register, the rules and the changelog, and `nvs check` over the
-7,679 published programs. It reported a type or mark error in 18, and by their names each is written to show an error. They were
-not compared with a run before the change. The older conformance cases and the Rust tests did not run.
+Checked: the build, clippy, the new case, the new Rust test, the checks of the rules, the register and the changelog, and
+`nvs check` over the 374 published programs that name `secret`, `groupCounts` or `as callable`. Four report a mark error
+about a plain string, and they were not compared with a run before the change. No other conformance case or Rust test ran.
 
 The debugger shows no secret any more, but the result of a method that returns `secret mixed` has no test there.
 
-The three red jobs of the nightly run 51765271013 ran on 7d05d59a4c. Their fixes, dc97f8bab8 and db6e557a43, are on `main` and not
-pushed, so the sweep names these jobs until a push. The next push shows whether both hold.
+The three red jobs of the nightly run 51765271013 ran on 7d05d59a4c. Their fixes, dc97f8bab8 and db6e557a43, are on
+`main` and not pushed, so the sweep names these jobs until a push. The next push shows whether both hold.
 
 ### Next
 
-In the snippets, `V::s()` returns `secret string`, `V::t()` returns `tainted string`, and `K` is an empty class. Each fix needs its
-case, its `changes.json` entry with a CVSS vector, and the search of its pattern that § *Standing decisions* asks for.
+- [ ] `crates/nvs-types/src/expr/type_test.rs:467`, `reject_unanswerable_target`, and `crates/nvs-types/src/expr/operators.rs`,
+  `reject_unrelated_class_conversion`: **`is` and `as` with a generic class test the class alone, and a wrong type argument
+  reads a value at the wrong type.** Each of these ran on the debug build, from a `mixed $m`:
+  - A `Core\ObjectMap<K, string>` passes `is Core\ObjectMap<K, int>`, and `get` gives a pointer as a number. An
+    `Iterator<tainted string>` as `Iterator<int>` does the same in a `foreach`.
+  - An `Iterator<tainted string>` as `Iterator<K>`, a `Core\ObjectMap<K, int>` as `Core\ObjectMap<H, int>` and a
+    `Core\ObjectSet<K>` as `Core\ObjectSet<H>` stop the process with a misaligned pointer.
+  - A write of a text through `Core\ObjectMap<K, mixed>` into a `Core\ObjectMap<K, int>` is then read as a number.
+  - `tainted string` read as `string` loses the mark: `as Iterator<string>`, `is Iterator<string>`, also from an `object`, and
+    `as Core\ObjectMap<K, string>`.
 
-- [ ] `crates/nvs-types/src/expr/operators.rs:2478`, `reject_untestable_object_target`: **`as` to a written signature checks
-  nothing, and a wrong one reads a value at the wrong type.** With `V::one()` that returns `int`,
-  `callable $f = V::one; string $x = ($f as callable(): string)();` reads the number as a pointer and the process stops.
-  `callable(): int` as `callable(): string` does the same, and so does a `mixed` value after `is object`. The same conversion
-  drops `tainted` and `secret`. Fix, not built: accept a `Ty::CallableSig` target only where `is_assignable` does, and
-  report `E0711` for the rest, with `is` in the help. `as callable` from a signature needs the same question, so that the next
-  item holds there. `E0709` for `as ?callable(): string` says that the conversion cannot fail, which is wrong too
-  (`nullable_conversion_is_total`, `:2243`). A search found no published program that uses the form.
-  `mixed as int|(callable(): string)` is safe: a call of its result gives `mixed`. `mixed as {f: callable(): string}` throws.
-- [ ] `crates/nvs-types/src/expr/quals.rs:1800`, `contains_secret`, and `crates/nvs-types/src/expr/assign.rs:548`: a call through a
-  bare `callable` gives a `secret` result as plain `mixed`. `callable $f = V::s; echo $f();` prints it. So do
-  `fn() => V::s()`, `$f->call(null)`, a callable that a method returns, one that returns `array<secret string>`, and
-  `Core\Json::encode(Core\Task::all({a: $f}))`. Fix, not built:
-  - `contains_secret` reads the `ret` of a `Ty::CallableSig`. That refuses `mixed`, and it marks a property or a method
-    whose type is such a callable.
-  - The arm at `:548` refuses a signature whose `ret` contains a `secret`, with a help that names the full type.
-    `Core\Task::runAfterResponse` already refuses one, because it takes `callable(): mixed`.
-  - A `Core` parameter or option declared `callable` still takes one: `check_arg_admitting_quals`
-    (`crates/nvs-types/src/expr/args.rs:968`, whose `admitted.core` tells a `Core` row), the options at `:1333` and the
-    generic path at `:2588`. `Core\Arr::sort` with `{by: fn(int $x) => V::s()}` must stay allowed. A `Core\Task::all` field
-    keeps its own type and must stay allowed too.
-  - Not checked: what `Core\Cli::ask`'s `validate` and `Core\Cli::select`'s `labels` print of a secret result.
-    `Core\Out::capture`'s `through` throws and does not print it.
-- [ ] `crates/nvs-types/src/expr/args.rs:477`, `key_values`: `Core\Arr::groupCounts($a, {by: $b})` with `$b` a bare `callable`
-  gives a `tainted` or a `secret` result as a plain key. Fix, not built: a bare `callable` gives `mixed` there, so
-  `check_key_marks` refuses it as it refuses a written function that returns `tainted`.
-- [ ] `crates/nvs-types/src/narrow.rs:86`, a place to start and not a confirmed cause: a `secret mixed` variable loses the mark
-  after `is object` and after `is callable`. `secret mixed $m = {a: V::s()}; if ($m is object) { echo $m->a; }` prints the
-  secret, and `secret mixed $m = V::s; if ($m is callable) { echo $m(); }` does too. `is {a: string}` is refused with
-  `E0851`, and what `is` with a `tainted` shape gives was not run. Neither `object` nor `callable` can have the mark, so
-  refusing the test is the likely fix.
-- [ ] `crates/nvs-types/src/expr/type_test.rs:559`, `qualified_atom`, and `:458`, `reject_unanswerable_target`: `is` with a generic class
-  tests the class alone. A `mixed` that has an `Iterator<tainted string>` passes `is Iterator<string>`, and one that has a
-  `Core\ObjectMap<K, tainted string>` passes `is Core\ObjectMap<K, string>`. An `object` that has a `Core\ObjectMap<K, secret string>`
-  passes it too. `as` with these types was not run. Published code that may use the form is in
-  `extensions/spreadsheet/nvs/Sheet.nvs`, `Template.nvs` and `Workbook.nvs`, and in four cases about `Core\ObjectMap` and `Iterable`.
-- [ ] `crates/nvs-types/src/expr/assign.rs:420`: a `Core\ObjectMap<K, secret string>` becomes an `object`, also inside an
-  `array<object>`, and `Core\Debug::dump` and `Core\Log::write` then print the value. The `Ty::Class` arm returns `true`, and the
-  `Ty::Shape` arm beside it asks `contains_secret`. Suggested fix, not built: ask it for a class with type arguments too.
-  `callable(): object` also takes a function that returns such a map. An array literal at `array<object>` is refused with `E0824`.
+  A `secret mixed` subject is refused already. Suggested fix, not built: accept a generic class as a target only where
+  `is_assignable` proves the arguments, or where the class can only be read and each argument is `mixed`, such as
+  `Iterator<mixed>` and `Iterable<mixed>`. A map or a set at `mixed` needs a check of each write first, so refuse it too.
+  A bare `Iterator` is `E0442`, so `Iterator<mixed>` is what a program writes.
+  Not checked: whether a `foreach` over `Iterator<mixed>` reads a value whose generator yields plain numbers correctly.
+  `extensions/spreadsheet/nvs/Template.nvs:101` and `:131` use `Iterator<mixed>` and stay valid. These use other arguments:
+  `tests/conformance/class/an-is-test-answers-for-a-reserved-global-interface.nvst:56`,
+  `tests/conformance/core/object-map-a-key-of-another-type-through-an-erased-view-is-a-key-of-its-own.nvst:9`,
+  `tests/conformance/core/object-map-an-erased-view-turns-an-object-keyed-map-into-a-chain-one.nvst:16`,
+  `tests/conformance/iter/an-object-map-is-an-iterable-and-a-keyed-iterable.nvst:18`,
+  `tests/conformance/lang/an-is-test-against-iterable-or-callable-answers-by-what-the-value-holds.nvst:68` and
+  `tests/hostile/core/Reflect-ClassInfo/construct/03-classes-a-program-cannot-make.nvs:65`. Its case, its `changes.json`
+  entry with a CVSS vector and the search of its pattern are owed.
+- [ ] `crates/nvs-types/src/expr/quals.rs:600`, `check_key_qualifier`: a suspect, not run. `Core\Arr::groupCounts` over an
+  `array<mixed>`, or with `by` a function that returns `mixed`, may give a visitor's text as a plain key, because the check
+  asks `carries_tainted` and not `carries_unchecked`.
 - [ ] `data/security-claims.json:1`: the rows by folder that are still `unexamined`: the debug viewer, the compiler's
   rewrites, a throw, the log, `out.rs`, `reflect.rs`, `secret.rs`, `serialize.rs`, `taint.rs` and `test.rs`. The second reader
   found tests for most of them. Open each test before its row names it:
@@ -378,8 +352,10 @@ case, its `changes.json` entry with a CVSS vector, and the search of its pattern
 
 These may be red in the full gate:
 
-- After the callable fixes: a case or a Rust test that puts a function with a `secret` result into a `callable`, or that
-  gives `Core\Arr::groupCounts` a bare `callable`.
+- A case or a Rust test that puts a function with a `secret` result into a `callable`, that gives `Core\Arr::groupCounts` a
+  bare `callable`, that uses `as` with a written signature, or that tests a `secret mixed` for `object`, `iterable` or
+  `callable`. `crates/nvs-types/tests/classes.rs:1462` and `:1499` read `E0711`. The text of the cards of E0711 and E0894
+  changed too.
 - A case or a Rust test with an `extend` block on a generic `Core` class whose body gives text out of a type variable as a plain
   `string`, or one that compares the type of a method reference to an encoder, or the text of E0895's card.
 - A page or test that reads `docs/examples/lang/classes/extend-blocks/about.md`, which does not name the two new limits yet.
@@ -410,6 +386,8 @@ These may be red in the full gate:
 
 ### Backlog
 
+- The compiler panics at `crates/nvs-ir/src/lower/convert.rs:401` and `:416` on `$o as K|null` and on
+  `$f as (callable(): string)|null`, the written unions. `as ?K` is a diagnostic. No program with it runs.
 - The mark of two parameters is `neutral` and a `tainted` value does not compile there: `tlsMinimumVersion` of
   `Core\Db::open` and of `Core\Ldap::open`. It is stricter than the row says.
 - `text()`, `inReplyTo()` and `unsubscribe()` of `Core\Test\SentMail` return a plain `string` for tainted input, inside a test
