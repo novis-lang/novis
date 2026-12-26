@@ -15,9 +15,9 @@
 //! whole roster from this side because that roster is a Rust table: a Novis case can only name the
 //! rows one literal at a time, and a written name outside them never reaches run time.
 //!
-//! The path cases split deliberately. The `..` half runs against the **real** filesystem, because a
-//! canonicalizer that resolves `..` textually rather than by asking the OS is exactly the bug the rule
-//! exists to prevent and a fake would hide it. The symlink half runs against a fake canonicalizer, for
+//! The path cases split deliberately. The `..` half runs against the **real** filesystem, because the
+//! path that is checked and the path that is opened have to be one path there, and a fake would hide
+//! a difference. The symlink half runs against a fake canonicalizer, for
 //! a reason that is about the host and not about the rule: creating a symlink on Windows needs a
 //! privilege CI does not have, and skipping the case there would leave the claim untested on the
 //! platform the loop runs on. What the fake asserts is the same thing the symlink would — that
@@ -662,6 +662,11 @@ const SPAWN_DOORS: &[(&str, &str)] = &[
     ("entry_program(", "socket::entry_program"),
 ];
 
+/// The functions of this crate that ask a door for a capability their caller names, each with the
+/// class whose members call it. A call to one is read as a door: its arguments name the `Cap`, and the
+/// last one is the member's name without its class.
+const FORWARDERS: &[(&str, &str)] = &[("start_sink", r"Core\Debug")];
+
 /// The members that reach a door for a value another member opened: the member, the door's name and
 /// the member that opened the value. The opener's row names what the door asks, so a namespace
 /// without the grant cannot make such a value, and the member's own row says none. A value handed
@@ -789,8 +794,12 @@ impl DoorCall {
 
 /// Every call to a door in the shipped source under `dir`: a `capability::` function on `DOORS`,
 /// `capability::require` and `capability::resolve_for` with the `Cap` they name, and each call on
-/// `SPAWN_DOORS`. A call of those two whose capability is not written as `Cap::` on the call is left out, because nothing on the line
-/// says what it asks.
+/// `SPAWN_DOORS` and on `FORWARDERS`.
+///
+/// # Panics
+///
+/// For a call of those two whose capability is not written as `Cap::` on the call, outside a function
+/// on `FORWARDERS`: nothing there says what it asks, so the scan would pass over it.
 fn door_calls(dir: &Path) -> Vec<DoorCall> {
     let mut calls = Vec::new();
     for file in sources(dir) {
@@ -827,6 +836,19 @@ fn door_calls(dir: &Path) -> Vec<DoorCall> {
                             .copied()
                             .find(|cap| format!("{cap:?}") == variant)
                     }) else {
+                        let before = before();
+                        let inside = before.rfind("fn ").map_or("", |at| &before[at + 3..]);
+                        assert!(
+                            FORWARDERS.iter().any(|(forwarder, _)| {
+                                inside
+                                    .strip_prefix(forwarder)
+                                    .is_some_and(|rest| rest.starts_with('('))
+                            }),
+                            "{}:{number}: `{name}` is called with a capability that is not written \
+                             as `Cap::` here. Write it on the call, or add the function to \
+                             `FORWARDERS`",
+                            file.display(),
+                        );
                         continue;
                     };
                     vec![cap]
@@ -851,6 +873,40 @@ fn door_calls(dir: &Path) -> Vec<DoorCall> {
                     door: format!("the `{name}` door"),
                     asked,
                     label: args.last().and_then(|last| label_named(last, &before())),
+                });
+            }
+            for (forwarder, class) in FORWARDERS {
+                let call = format!("{forwarder}(");
+                let Some(found) = line.find(&call) else {
+                    continue;
+                };
+                if line[..found].ends_with("fn ") {
+                    continue;
+                }
+                let args = call_arguments(&rest_after(found + call.len()))
+                    .expect("a call that closes in its file");
+                let asked: Vec<Cap> = Cap::ALL
+                    .iter()
+                    .copied()
+                    .filter(|cap| {
+                        args.iter().any(|arg| {
+                            arg.split(|ch: char| !ch.is_alphanumeric() && ch != ':')
+                                .any(|word| word.ends_with(&format!("Cap::{cap:?}")))
+                        })
+                    })
+                    .collect();
+                let member = args.last().and_then(|last| label_named(last, &before()));
+                assert!(
+                    !asked.is_empty() && member.is_some(),
+                    "{}:{number}: a call to `{forwarder}` names its `Cap::` and its member",
+                    file.display(),
+                );
+                calls.push(DoorCall {
+                    file: file.clone(),
+                    line: *number,
+                    door: format!("`{forwarder}`"),
+                    asked,
+                    label: member.map(|member| format!("{class}::{member}")),
                 });
             }
             for (door, name) in SPAWN_DOORS {
@@ -965,6 +1021,8 @@ fn every_door_names_the_capability_its_member_declares() {
         r"Core\Db::open",
         r"Core\Socket::upgrade",
         r"Core\Sse::upgrade",
+        r"Core\Debug::startTrace",
+        r"Core\Debug::startProfile",
     ]
     .into_iter()
     .chain(OPENED_BY.iter().map(|(label, _, _)| *label))
