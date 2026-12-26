@@ -1,0 +1,101 @@
+--TEST--
+A value read from a property is whole after an element write ends a generator whose `finally` replaces that property — `rule:types/a-replaced-value-is-changed-in-place`
+--FILE--
+<?nvs
+final class Box {
+    public array<int> $rows = [];
+    public string $text = "";
+    public array<string> $names = [];
+    public static array<int> $shared = [];
+
+    public function constructor() {
+        $this->rows = Core\Arr::map([1, 2, 3], fn(int $v): int => $v * 2);
+        $this->text = Core\Str::repeat("old ", 20);
+        $this->names["a"] = Core\Str::repeat("old ", 20);
+        Box::$shared = Core\Arr::map([1, 2, 3], fn(int $v): int => $v * 2);
+    }
+
+    // The `finally` replaces every property that a method below has read.
+    public function steps(): Iterator<int> {
+        try {
+            yield 1;
+        } finally {
+            $this->rows = [9];
+            $this->text = Core\Str::repeat("new ", 20);
+            $this->names = ["a" => Core\Str::repeat("new ", 20)];
+            Box::$shared = [9];
+            echo "finally, ";
+        }
+    }
+
+    // The array has the only reference to a generator that waits inside its `try`.
+    public function started(): array<mixed> {
+        Iterator<int> $steps = $this->steps();
+        $steps->advance();
+        return ["k" => $steps];
+    }
+
+    public static function pad(string $s, mixed $ignored): string {
+        return $s . "!";
+    }
+
+    public function bySet(): void {
+        array<mixed> $t = $this->started();
+        array<int> $r = $this->rows;
+        $t["k"] = 1;
+        $this->rows = Core\Arr::append($r, 8);
+        echo "set: ", Core\Json::encode($this->rows), "\n";
+    }
+
+    public function byUnset(): void {
+        array<mixed> $t = $this->started();
+        array<int> $r = $this->rows;
+        unset($t["k"]);
+        $this->rows = Core\Arr::append($r, 8);
+        echo "unset: ", Core\Json::encode($this->rows), "\n";
+    }
+
+    public function bySpread(): void {
+        array<mixed> $t = $this->started();
+        array<int> $r = $this->rows;
+        $t = [...$t, ...["k" => 1]];
+        $this->rows = Core\Arr::append($r, 8);
+        echo "spread: ", Core\Json::encode($this->rows), "\n";
+    }
+
+    public function byStatic(): void {
+        array<mixed> $t = $this->started();
+        array<int> $r = Box::$shared;
+        $t["k"] = 1;
+        Box::$shared = Core\Arr::append($r, 8);
+        echo "static: ", Core\Json::encode(Box::$shared), "\n";
+    }
+
+    public function byCall(): void {
+        array<mixed> $t = $this->started();
+        $this->text = Box::pad($this->text, $t["k"] = null);
+        echo "call: ", $this->text, "\n";
+    }
+
+    public function byElement(): void {
+        array<mixed> $t = $this->started();
+        string $name = $this->names["a"];
+        $t["k"] = 1;
+        $this->names["a"] = $name . "!";
+        echo "element: ", $this->names["a"], "\n";
+    }
+}
+
+new Box()->bySet();
+new Box()->byUnset();
+new Box()->bySpread();
+new Box()->byStatic();
+new Box()->byCall();
+new Box()->byElement();
+--EXPECT--
+finally, set: [2,4,6,8]
+finally, unset: [2,4,6,8]
+finally, spread: [2,4,6,8]
+finally, static: [2,4,6,8]
+finally, call: old old old old old old old old old old old old old old old old old old old old !
+finally, element: old old old old old old old old old old old old old old old old old old old old !

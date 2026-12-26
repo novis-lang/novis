@@ -3,6 +3,15 @@
     {
       "kind": "fixed",
       "security": true,
+      "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:H/VI:H/VA:H/SC:N/SI:N/SA:N",
+      "features": [
+        "lang:iteration/generators"
+      ],
+      "text": "A program no longer uses memory that is already free when a generator ends inside an array. This happened when a method read a property, replaced or removed an array element that was the last use of a generator, and the `finally` of that generator changed the same property."
+    },
+    {
+      "kind": "fixed",
+      "security": true,
       "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:P/VC:H/VI:H/VA:H/SC:N/SI:N/SA:N",
       "features": [
         "tools:editor/nvs-dap"

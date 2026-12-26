@@ -11936,6 +11936,15 @@
     },
     {
       "claim": "Memory unsafety",
+      "at": "crates/nvs-ir/src/ownership.rs",
+      "path": "a value read from a property stays alive while a later write ends a generator whose `finally` replaces it",
+      "state": "guarded",
+      "guards": [
+        "case:tests/conformance/in-place/an-element-write-that-ends-a-generator-keeps-the-value-read-before-it.nvst"
+      ]
+    },
+    {
+      "claim": "Memory unsafety",
       "at": "crates/nvs-runtime/src",
       "path": "each `Send` and `Sync` written by hand holds for every field",
       "state": "unexamined"
@@ -12212,7 +12221,13 @@
       "claim": "Memory unsafety",
       "table": "unsafe",
       "path": "crates/nvs-runtime/src/ctx/frames.rs",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-cli/tests/debugger.rs::a_property_lent_to_a_call_shows_no_freed_value_while_the_call_runs",
+        "test:crates/nvs-cli/tests/debugger.rs::a_variable_of_a_loop_body_has_no_value_while_the_condition_runs",
+        "test:crates/nvs-cli/tests/debugger.rs::a_variable_the_caller_uses_again_keeps_its_value_while_the_call_runs",
+        "test:crates/nvs-cli/tests/debugger.rs::a_variable_whose_value_a_call_took_has_no_value_while_the_call_runs"
+      ]
     },
     {
       "claim": "Memory unsafety",

@@ -253,7 +253,8 @@ pub(crate) fn finallys_of<'s>(bodies: impl IntoIterator<Item = &'s Summary>) -> 
 /// Whether `kind` may release a value, itself or in the helper or `Core` member it calls. A
 /// call of a Novis body does not count: that body's own releases do. The type of the value is
 /// not asked, so a release of a `string` counts too: a walk then builds no map of types, and
-/// only a program with a `finally` in a generator can lose a lend by it.
+/// only a program with a `finally` in a generator can lose a lend by it. An `ArrayNew` releases
+/// nothing: its keys all differ, and a literal with one key twice is a chain of `ArraySet`.
 fn may_release(kind: &InstKind) -> bool {
     matches!(
         kind,
@@ -345,6 +346,13 @@ impl<'a> Summaries<'a> {
     pub(crate) fn get(&self, name: &str) -> Option<&Summary> {
         self.read.set(true);
         self.by_name.get(name)
+    }
+
+    /// Whether the `finally` of some abandoned generator may write or read a slot of `chain`.
+    /// What it reads counts as written ([`finallys_of`]).
+    pub(crate) fn a_finally_reaches(&self, chain: &[Slot<'_>]) -> bool {
+        self.read.set(true);
+        chain.iter().any(|&slot| self.finallys.writes.reaches(slot))
     }
 
     /// No summary at all, to run a pass with. Its [`Self::was_read`] then says whether the pass

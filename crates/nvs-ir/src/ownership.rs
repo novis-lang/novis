@@ -2111,18 +2111,30 @@ impl Lend<'_> {
             })
     }
 
+    /// Whether `kind` may drop the last reference to a generator inside the
+    /// runtime, with no [`InstKind::Release`] beside it: a write over an
+    /// element, or a helper or `Core` member given a value that may hold one.
+    fn may_free_an_element(&self, kind: &InstKind) -> bool {
+        match kind {
+            InstKind::ArraySet { .. } | InstKind::ArrayUnset { .. } => {
+                releases_an_element(kind, self.tys)
+            }
+            InstKind::ArraySpread { .. } => true,
+            InstKind::HelperCall { args, .. } | InstKind::CoreCall { args, .. } => args
+                .iter()
+                .any(|v| self.tys.get(v).is_none_or(|ty| ty.release_runs_code())),
+            _ => false,
+        }
+    }
+
     /// Whether `kind` runs no user code, a `finally` its release runs included,
     /// writes no slot on `chain`, and, with `reading`, does not read the lent
     /// slot. `alive` is the object the chain starts at ([`Self::root_object`]).
     ///
-    /// An element write counts as quiet, although it can release a generator:
-    /// `$o->rows['b'] = $other['a'] = null` has one in its window, and a refusal
-    /// would copy `rows` at each such statement. Before the slot's read the
-    /// `finally` can do no harm, because the target's object is retained and the
-    /// read and the store both use it. After the read, the write is an operand,
-    /// and its value has the element's type. A release of that value, or of an
-    /// array it is put in, is in the window and refuses the lend. A Novis callee
-    /// that takes the value has a release of its own, so its summary refuses it.
+    /// A write that may free an element ([`Self::may_free_an_element`]) is
+    /// quiet only where no `finally` of the program reaches the chain. The
+    /// value it stores says nothing of the one it frees: `$t["k"] = 1` on an
+    /// `array<mixed>` may free a generator, and no release is in the window.
     fn quiet(
         &self,
         kind: &InstKind,
@@ -2138,6 +2150,9 @@ impl Lend<'_> {
                 return false;
             }
             InstKind::ReleaseHold { .. } => return false,
+            kind if self.may_free_an_element(kind) && self.summaries.a_finally_reaches(chain) => {
+                return false;
+            }
             _ => {}
         }
         let effects = kind.effects();

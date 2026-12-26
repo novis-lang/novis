@@ -59,17 +59,22 @@ sole every later read of the local's old value, the error edges' releases includ
 read the sole array. It keeps its retain.
 
 **What a quiet call is.** A lend crosses only calls that run no program code and write no slot on its
-chain. Three things make a call not quiet, and each keeps the retain:
+chain. Five things make a call not quiet, and each keeps the retain:
 
 - **A helper that runs program code.** A helper's row is `true` unless its runtime body was read and
   runs none. A body that converts, compares, encodes or clones a value that can be an object runs
   program code: `as ?string` runs a `toString`. A release inside a helper is not counted here: the
-  hold below covers it.
+  third point covers it between the read and the store, and the hold below in the lent write itself.
 - **A release that can run a `finally`.** The last reference to a suspended generator runs its
   `finally`. So a release of an object, an array or a tagged value between the slot's read and its
   store refuses the lend. An anonymous function that captured none of those, or only the object the
   slot is on, does not. A constant array does not, and neither does an array literal made of plain
   values, such as the arguments of `Core\Arr::append($this->rows, 1)`.
+- **A write that can free a generator inside an array.** `$t["k"] = 1`, `unset($t["k"])`, a spread, and
+  a helper or member given an array or an object can drop an element, and no release stands beside
+  them. The value written says nothing of the one it replaces. So each refuses the lend of a slot that
+  some `finally` of an abandoned generator writes or reads. **What it spends:** one copy per such
+  statement, and only in a program with such a `finally`.
 - **A `Core` member given an object.** A callable argument is judged by the anonymous function's own
   summary. An array argument counts as an object unless the checker proved it holds no object at any
   depth, because a member may run an element's `toString`, `compareTo` or encode hook.
