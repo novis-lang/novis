@@ -258,13 +258,13 @@ The session keeps the judgment, the tests and the register.
 
 ### 5. every unsafe block of the runtime states what it needs, and each caller gives it
 
-- [ ] `crates/nvs-runtime/src/object.rs:1` and `crates/nvs-runtime/src/revoke.rs:1`.
+- [x] `crates/nvs-runtime/src/object.rs:1` and `crates/nvs-runtime/src/revoke.rs:1`.
   - [x] The first readers listed the suspects of `object.rs`, `revoke.rs`, `string.rs`, `value.rs` and `array.rs`.
   - [x] A constructor that a run-time class selects gets the arguments it reads.
-  - [ ] Each suspect of the handoff's `### Next` has a test, and each confirmed one its fix.
+  - [x] Each suspect of the handoff's `### Next` has a test, and each confirmed one its fix.
   - [x] A second reader looked at the paths without the first one's reasons.
-  - [ ] The incomplete reasons are written, and the two rows are `guarded`.
-- [ ] `crates/nvs-runtime/src/string.rs:1`, `crates/nvs-runtime/src/array.rs:1` and
+  - [x] The incomplete reasons are written, and the two rows are `guarded`.
+- [x] `crates/nvs-runtime/src/string.rs:1`, `crates/nvs-runtime/src/array.rs:1` and
   `crates/nvs-runtime/src/value.rs:1`.
 - [ ] `crates/nvs-runtime/src/alloc.rs:1`, `crates/nvs-runtime/src/throwable.rs:1`,
   `crates/nvs-runtime/src/helpers.rs:1` and `crates/nvs-runtime/src/dispatch.rs:1`.
@@ -327,31 +327,20 @@ The session keeps the judgment, the tests and the register.
 
 ### State
 
-Stages 1 to 4 are done. In stage 5 both readers have read `object.rs`, `revoke.rs`, `string.rs`, `value.rs` and `array.rs`. The
-thirteen holes found are fixed, each with a conformance case. The reasons the readers called false are written, and the five rows stay
-`unexamined` until the third item of `### Next`. The build and clippy are green.
+Stages 1 to 4 are done. In stage 5 the rows of `object.rs`, `revoke.rs`, `string.rs`, `value.rs` and `array.rs` are `guarded`. The
+build and clippy are green, and `bun nv security-claims --check` counts 352 `unexamined` rows.
 
-- `revoke::link` is an `unsafe fn` now. Its contract showed a fault: a refused copy of a shared store made `take_root` and `swap` of
-  `heap.rs` lose an entry that kept its membership. The unit test `a_refused_write_takes_no_entry_out_of_the_heap` was red before the
-  fix and is green. No program was shown to reach it, so its `changes.json` entry is no security entry. The same guard in
-  `objmap.rs` and `objset.rs` has no test, and neither has the new order in `ctx/error.rs`, where the old error is freed last.
+- A refused dynamic `new` leaked its constructor's arguments. The cold block of `emit_new_dynamic_alloc` (`crates/nvs-codegen/src/emit.rs`)
+  releases them now. The new case was red before the fix and is green. The other call sites that transfer arguments were read, and
+  each callee or runtime floor releases what it gets.
+- A program reached the freed heap on the code before 18cbc2f766, so that `changes.json` entry is a security entry with a vector. The
+  way in was a `pop` in the `finally` of an abandoned generator: the breach ends that block alone, and the `onLimit` handler runs later.
+  Two other ways do not reach it. The calling code retains the heap while a handler runs inside `pop`, and a `finally` that runs after
+  a refused write stops at its first step. The same guard in `objmap.rs` and `objset.rs` has no test, and neither has the new order in
+  `ctx/error.rs`, where the old error is freed last.
+- Two readers of `alloc.rs`, `dispatch.rs`, `throwable.rs` and `helpers.rs` were stopped before they reported. Nothing is known from them.
 - One reader each read the `db/` files with `session.rs`, and `ctx/`, `helpers.rs` and `serve.rs`, a part by grep alone. They found no
-  borrow that a release frees. A third read the callers in `nvs-codegen`. They hold, except for the first item of `### Next`.
-- The red test of the nightly run 51927159047 is `every_malformed_wire_request_kind_grows_nothing`. 8f5b2cbd63 fixes it on the local
-  `main`, which is not pushed, so a nightly run on `origin/main` stays red. dc97f8bab8 and db6e557a43 are not pushed either.
-
-### Next`. The session did not read those callers again.
-- The guard `Ctx::runs_an_abandoned_finally` was not run for the `Core\Signal` handler, or for the wait of `nvs run` for its
-  `[log] handler`.
-- A function with debug slots has `Summary::ANYTHING` now, so a debugger reads no freed slot. A unit test pins that no lent body is
-  built. The stop itself was not run in `nvs dap`. The format number of the compile records did not change, so a debug record that an
-  older build of this tree stored may still have the old summary. Whether the cache's key covers that was not checked.
-- A poll in a lent body has an error edge, so `lent::body` never frees the parameter before one. Only a release needs the guard.
-- One reader searched for native code that reads a borrow after a call, and found none. It did not read `ownership.rs`, `graph.rs`, most
-  of `array.rs` and `object.rs`, or the members of `PLAIN_MEMBERS`. Another searched for walks over a freed slot, and gave the open hole.
-- The search for a borrow that a release frees gave no memory error in `task.rs`, `heap.rs`, `deferred.rs`, `ordering.rs`, `release.rs` and
-  the regions read of the other files. One reader read each. Each use of `from_raw`, `field` and `set_field` in `nvs-stdlib` holds.
-- `revoke` retains each object key for its walk. No test covers a `finally` that removes a later entry during the walk.
+  borrow that a release frees.
 - The red test of the nightly run 51927159047 is `every_malformed_wire_request_kind_grows_nothing`. 8f5b2cbd63 fixes it on the local
   `main`, which is not pushed, so a nightly run on `origin/main` stays red. dc97f8bab8 and db6e557a43 are not pushed either.
 
@@ -359,18 +348,17 @@ thirteen holes found are fixed, each with a conformance case. The reasons the re
 
 Stage 5, the runtime's `unsafe` code.
 
-- [ ] `crates/nvs-ir/src/lower/expr.rs:4177` and `:4104`: a dynamic `new` that is refused (an abstract class) seems to leak its constructor
-  arguments. `forget_transferred_since` runs before the `NewDynamic`, and the refused block (`crates/nvs-codegen/src/emit.rs:4551`)
-  releases none of them. Read by one reader, not run. The shape is `new static($s . "!")` on an abstract class inside a `try`, in a loop.
-  Write the test first.
-- [ ] `crates/nvs-stdlib/src/heap.rs:1`: a program that revokes an object after the memory limit refused a heap's write, such as in a `finally` or a handler of `Core\Fatal`.
-  If one reaches the freed heap on the code before the fix, its `changes.json` entry gets `security: true` and a vector.
-- [ ] `crates/nvs-runtime/src/object.rs:1`: in `data/security-claims.json`, the rows of `object.rs`, `revoke.rs`, `string.rs`, `value.rs` and `array.rs` become `guarded`. First check
-  that each block of the file has a reason that names what the caller gives, and name the guard: the fuzz targets `runtime_objects`,
-  `runtime_strings` and `runtime_arrays`, or Miri. `crates/nvs-runtime/src/value.rs:902` holds: the class table outlives its values.
-- [ ] `crates/nvs-runtime/src/alloc.rs:1`, `throwable.rs`, `helpers.rs` and `dispatch.rs`: the two readers, as for the files before.
-- [ ] Not settled: whether a child's context is ever dropped while its parent is the current one (`crates/nvs-runtime/src/ctx/mod.rs:1913`,
-  `crates/nvs-host/src/isolate.rs:1250`). A `finally` of the child would then run on the parent.
+- [ ] `crates/nvs-runtime/src/alloc.rs:1` with `dispatch.rs`, and `crates/nvs-runtime/src/throwable.rs:1` with `helpers.rs`: one reader per pair
+  lists the suspects and the false reasons. A second one gets each path without the first one's reasons.
+- [ ] Not settled: whether a child's context is ever dropped while its parent is the current one (`crates/nvs-runtime/src/ctx/mod.rs:1880`,
+  `crates/nvs-host/src/isolate.rs:1250`). A child that never ran may be, and it has no generator. Read who owns the context of a child
+  that ran, where its body is torn down half-way. A `finally` of the child would then run on the parent.
+- [ ] `crates/nvs-runtime/src/abi.rs:1` and the other files of the crate. An `Explore` subagent lists them with their counts first.
+
+The full gate of the refused dynamic `new` may be red in these:
+
+- A test in `crates/nvs-codegen/tests/` that counts the calls or the blocks of a dynamic `new`, or a snapshot of its CLIF. None of them ran.
+- The proofs and website stamps of `lang:classes/inheritance`, and `docs/ground-rules.md` for the changed rule.
 
 The full gate of the heap's refused write may be red in these:
 
