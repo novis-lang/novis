@@ -3113,11 +3113,13 @@ impl fmt::Debug for CodeOwner {
 ///   `&mut self` — an `Arc` hands that out only through `Arc::get_mut`, and only
 ///   while it is the sole handle. `nvs-codegen` runs all of them before it wraps
 ///   the table, so no core ever observes a half-filled descriptor.
-/// - **The `*const ClassDesc` pointers cannot dangle on another thread**, because
-///   they point into *this* table's own boxed descriptors ([`ClassDesc`]'s own
-///   doc is the home of that invariant) and each box is individually allocated,
-///   so the address a reader follows is alive for exactly as long as the handle
-///   it followed it from.
+/// - **The `*const ClassDesc` pointers cannot dangle on another thread.** Most
+///   point at a descriptor this table holds in an `Arc` of its own, a shared one
+///   included, because [`Self::share_class`]'s caller shares each class the
+///   descriptor names too. The others are the parents
+///   [`Self::define_conforming`] was given, whose caller keeps them alive for
+///   longer than this table. Those belong to another `ClassTable`, so what this
+///   doc says of a descriptor holds for them as well.
 /// - **A description is never written after it is built.** Each
 ///   [`crate::descriptions::Descriptions`] object and string is immortal, so a
 ///   retain and a release compare its count and write nothing, and no member
@@ -3134,12 +3136,13 @@ impl fmt::Debug for CodeOwner {
 /// precisely because it is the thing that owns what the pointers point at.
 #[expect(
     unsafe_code,
-    reason = "the table is frozen before it is shared and owns everything its \
-              raw pointers address; the four paragraphs above are the argument"
+    reason = "the table is frozen before it is shared, and everything its raw \
+              pointers address outlives it; the paragraphs above are the argument"
 )]
-// SAFETY: see the doc comment above — no interior mutability, every mutator
-// takes `&mut self` and runs before the table is wrapped, and every pointer
-// addresses memory this same table owns.
+// SAFETY: see the doc comment above. Nothing writes through a shared table,
+// every mutator takes `&mut self` and runs before the table is wrapped, and
+// every pointer addresses memory this table holds or that the caller of
+// `define_conforming` keeps alive for longer than the table.
 unsafe impl Send for ClassTable {}
 
 #[expect(
@@ -3321,12 +3324,22 @@ impl ClassTable {
     /// Adds `desc`, a descriptor of an earlier table, to this one as the next class, unchanged
     /// and at the same address. Both tables hold it, so it lives until the last of them ends.
     ///
-    /// The caller keeps three things true, and each is the reason a shared descriptor is safe
-    /// to read through this table: every descriptor and wire contract `desc` points at is in
-    /// this table too, at the same address; every code address it has is in code this table
-    /// keeps ([`Self::keep_code`]); and its index here is its index in the earlier table, since
-    /// a method row names its declaring class by index.
-    pub fn share_class(&mut self, desc: &std::sync::Arc<ClassDesc>) -> ClassId {
+    /// # Safety
+    ///
+    /// By the time this table is shared or an instance of the class is made, and for as long as
+    /// this table lives, three things must be true:
+    ///
+    /// - Every descriptor and wire contract `desc` points at is in this table too, at the same
+    ///   address, or outlives this table.
+    /// - Every code address it has is in code this table keeps ([`Self::keep_code`]).
+    /// - Its index here is its index in the earlier table, since a method row names its
+    ///   declaring class by index.
+    #[expect(
+        unsafe_code,
+        reason = "what the shared descriptor points at has to live as long as this table, \
+                  which the signature cannot express"
+    )]
+    pub unsafe fn share_class(&mut self, desc: &std::sync::Arc<ClassDesc>) -> ClassId {
         let id = ClassId(self.classes.len());
         self.classes.push(std::sync::Arc::clone(desc));
         id
@@ -4416,7 +4429,10 @@ impl LiveList {
     /// # Safety
     ///
     /// `object` must refer to a live allocation that is on no list, and must
-    /// leave through [`unlink`] before it is freed.
+    /// leave through [`unlink`] before it is freed. `self` must stay at this
+    /// address, and alive, while an object is on it, because the first
+    /// object's `prev` points at the list's own `head`. A context keeps its
+    /// list in an `Rc`, so moving the context does not move the list.
     #[expect(
         unsafe_code,
         reason = "the allocation's liveness and its absence from any other \
@@ -5281,6 +5297,12 @@ impl NvsObj {
     /// `class` must refer to a descriptor that stays live for at least as long
     /// as the object.
     ///
+    /// Everything a [`ClassTable`] setter wrote into it must be what that
+    /// setter's own doc asks for: each code address a function of the stated
+    /// signature, and each descriptor and wire contract live for as long. The
+    /// setters are safe because a table only stores those addresses. The
+    /// object is what reaches them, first when it is released.
+    ///
     /// # Panics
     ///
     /// Aborts the process through [`handle_alloc_error`] if the allocator
@@ -5626,9 +5648,14 @@ impl NvsObj {
     ///
     /// # Safety
     ///
-    /// `ptr` must be a pointer produced by [`NvsObj::into_raw`] (or by
-    /// [`nvs_object_new`]) whose reference has not already been released, and
-    /// it must not be reclaimed twice.
+    /// `ptr` must refer to a live object allocation, and the caller must own
+    /// the one reference the handle takes over, which the handle's drop
+    /// releases. [`NvsObj::into_raw`] and [`nvs_object_new`] give such a
+    /// pointer.
+    ///
+    /// A caller that only borrows the object may build a handle too, when it
+    /// never drops the handle and never gives it away, as with a
+    /// `ManuallyDrop`. The object must then stay live for the handle's use.
     ///
     /// # Panics
     ///
@@ -6891,7 +6918,9 @@ const NATIVE_PARSES: &str = "Parses";
 ///
 /// `class` must refer to a live descriptor whose method table `nvs-codegen`
 /// has already filled, and `args` must have at least one value per parameter
-/// its constructor declares.
+/// its constructor declares. Each value must own the reference it transfers
+/// and fit its parameter's declared type, because the constructor reads the
+/// payload by that type and checks no tag.
 #[expect(
     unsafe_code,
     reason = "the caller owes the liveness of a descriptor no signature can express"
@@ -6979,7 +7008,8 @@ pub unsafe fn constructor_of(class: *const ClassDesc) -> Result<Constructor, Fau
 /// As [`construct`]'s, and `constructor` must be [`constructor_of`]'s answer
 /// for `class`. `slots` must be the receiver's place and at least one value
 /// per parameter the constructor declares, since the constructor reads that
-/// many slots.
+/// many slots. The receiver's place owns nothing, because it is overwritten
+/// and not released.
 #[expect(
     unsafe_code,
     reason = "the caller owes the liveness of a descriptor no signature can express"
@@ -9100,7 +9130,9 @@ fn covariant_rejected(desc: &ClassDesc, index: usize, name: &str, value: Value) 
 /// # Safety
 ///
 /// `ptr` must refer to a live Novis object allocation whose class has more than
-/// `index` field slots, and `value` must own the reference it transfers.
+/// `index` field slots, and `value` must own the reference it transfers. It
+/// must also fit the slot's declared type, because a read of the slot takes the
+/// payload by that type and checks no tag.
 #[expect(
     unsafe_code,
     reason = "compiled code passes a raw object pointer, a slot index the \

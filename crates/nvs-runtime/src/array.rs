@@ -1420,13 +1420,19 @@ fn free_room(values: &mut VecDeque<Value>) {
 }
 
 /// Releases the reference a table held for `value`, which it has just taken
-/// out. Releasing runs no program code and frees no other table's storage
-/// this one is borrowed through, so it is done under the table's borrow.
+/// out or is about to write over.
+///
+/// The release may run the `finally` of a generator, which is program code,
+/// while the table is borrowed for writing. That code cannot reach this table.
+/// The array has one owner, the running member, and a member is lent the array
+/// of a slot the program can still name only where no element is or holds an
+/// object (`nvs_ir`'s `callbacks_are_quiet`). A table reached all the same
+/// stops at its `RefCell`, and reads no freed value.
 fn release_taken(value: Value) {
     #[expect(
         unsafe_code,
-        reason = "the table owned exactly one reference to the value it just \
-                  took out, and no longer holds it"
+        reason = "the table owned exactly one reference to the value, and \
+                  nothing reads the table's copy of it after this"
     )]
     unsafe {
         crate::release::release_value(value);
@@ -3839,7 +3845,8 @@ pub unsafe extern "C" fn nvs_array_has_key(array: *mut ArrayHeader, key: *const 
 ///
 /// `array` must refer to a live Novis array allocation whose reference the
 /// caller owns, `key` to a live Novis string allocation whose reference the
-/// caller owns, and `value` must own the reference it transfers.
+/// caller owns, and `value` must point at a readable `Value` that owns the
+/// reference it transfers.
 #[expect(
     unsafe_code,
     reason = "compiled code passes raw pointers whose ownership the signature \
@@ -3893,7 +3900,8 @@ pub unsafe extern "C" fn nvs_array_set(
 /// # Safety
 ///
 /// `array` must refer to a live Novis array allocation whose reference the
-/// caller owns, and `value` must own the reference it transfers.
+/// caller owns, and `value` must point at a readable `Value` that owns the
+/// reference it transfers.
 #[expect(
     unsafe_code,
     reason = "compiled code passes raw pointers whose ownership the signature \
@@ -4082,8 +4090,9 @@ pub unsafe extern "C" fn nvs_array_set_index_lent(
 ///
 /// `ctx` must refer to the live [`Ctx`](crate::Ctx) of the request this call
 /// runs inside, `array` to a live Novis array allocation whose reference the
-/// caller owns, `value` must own the reference it transfers, and `out` must
-/// point at a writable pointer-wide slot.
+/// caller owns, `value` must point at a readable `Value` that owns the
+/// reference it transfers, and `out` must point at a writable pointer-wide
+/// slot.
 #[expect(
     unsafe_code,
     reason = "compiled code passes a raw pointer and a value whose ownership \
@@ -4397,11 +4406,12 @@ pub unsafe extern "C" fn nvs_array_count(array: *const ArrayHeader) -> i64 {
 /// is none — one `foreach` step over `rule:types/arrays`'s insertion order. Consumes
 /// nothing.
 ///
-/// A cursor rather than a borrowed iterator because the loop body runs
-/// compiled code between two steps: `foreach` holds its own reference to the
-/// array for the loop's whole duration, so a write inside the body separates
-/// and the cursor keeps walking the snapshot the loop started on — which is
-/// exactly PHP's by-value `foreach`.
+/// A cursor and no borrowed iterator, because the loop body runs compiled code
+/// between two steps. Most loops hold a reference to the array of their own, so
+/// a write inside the body separates and the cursor walks the array the loop
+/// started on, as PHP's by-value `foreach` does. A loop whose body writes only
+/// its own entry holds none (`nvs_ir`'s ownership pass). The variable it walks
+/// then keeps the array alive, and such a write moves no entry.
 ///
 /// # Safety
 ///

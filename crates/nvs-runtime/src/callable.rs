@@ -819,18 +819,7 @@ fn require_callable(callable: Value) -> Result<(), Fault> {
 /// [`Fault::Fatal`] when `callable` is not a callable value at all, the same
 /// engine fault [`call_callable`] answers with.
 pub fn callable_arity(callable: Value) -> Result<usize, Fault> {
-    let ptr = callable.obj_ptr().ok_or_else(|| {
-        Fault::fatal(format!(
-            "internal error: a `callable` argument carried tag {} rather than an object",
-            callable.tag_byte()
-        ))
-    })?;
-    #[expect(
-        unsafe_code,
-        reason = "the caller owns a reference to this object, and the slot \
-                  index is one every callable class has by construction"
-    )]
-    let slot = unsafe { crate::object::nvs_object_field_get(ptr, CALLABLE_ARITY_SLOT) };
+    let slot = callable_slot(callable, CALLABLE_ARITY_SLOT)?;
     let arity = slot.as_int().ok_or_else(|| {
         Fault::fatal(format!(
             "internal error: a `callable`'s arity slot carried tag {} rather than an int",
@@ -882,18 +871,7 @@ pub fn callable_param_enum(callable: Value, position: usize) -> Result<Option<Ta
 /// tag slot does not hold an `int` — both compiler or runtime bugs rather than
 /// anything a program can write.
 fn callable_param_tags(callable: Value) -> Result<u64, Fault> {
-    let ptr = callable.obj_ptr().ok_or_else(|| {
-        Fault::fatal(format!(
-            "internal error: a `callable` argument carried tag {} rather than an object",
-            callable.tag_byte()
-        ))
-    })?;
-    #[expect(
-        unsafe_code,
-        reason = "the caller owns a reference to this object, and the slot \
-                  index is one every callable class has by construction"
-    )]
-    let slot = unsafe { crate::object::nvs_object_field_get(ptr, CALLABLE_PARAM_TAGS_SLOT) };
+    let slot = callable_slot(callable, CALLABLE_PARAM_TAGS_SLOT)?;
     let word = slot.as_int().ok_or_else(|| {
         Fault::fatal(format!(
             "internal error: a `callable`'s parameter-tag slot carried tag {} rather than an int",
@@ -1141,6 +1119,30 @@ fn callable_class<'a>(callable: Value) -> Result<(*mut ObjHeader, &'a ClassDesc)
     Ok((ptr, class))
 }
 
+/// What slot `index` of `callable` has, where `index` is one of the slots every
+/// callable class has: [`CALLABLE_ARITY_SLOT`] or [`CALLABLE_PARAM_TAGS_SLOT`].
+///
+/// # Errors
+///
+/// [`Fault::Fatal`] when `callable` is not a callable value, or when its class
+/// has no slot `index`. An ordinary object may have fewer slots, so reading one
+/// without this check could read past its allocation.
+fn callable_slot(callable: Value, index: usize) -> Result<Value, Fault> {
+    let (ptr, class) = callable_class(callable)?;
+    if !class.is_callable() || index >= class.field_count() {
+        return Err(Fault::fatal(format!(
+            "internal error: `{}` was passed where a `callable` was expected, and is not a callable",
+            class.name()
+        )));
+    }
+    #[expect(
+        unsafe_code,
+        reason = "the caller owns a reference to this object, and its class was \
+                  just seen to have more than `index` slots"
+    )]
+    Ok(unsafe { crate::object::nvs_object_field_get(ptr, index) })
+}
+
 /// The method row of `callable`'s [`CALLABLE_INVOKE`], or a [`Fault`] naming
 /// what was passed instead. The row has the compiled address and each
 /// parameter's check.
@@ -1294,6 +1296,29 @@ mod tests {
             *out = Value::null();
         }
         OK
+    }
+
+    /// An object of a class with no slot is no callable, and neither reader
+    /// reads past its allocation to find that out.
+    #[test]
+    fn an_object_that_is_no_callable_has_no_arity_and_no_parameter_tags() {
+        let mut table = ClassTable::new();
+        let id = table.define("Plain", &[] as &[&str], &[]);
+        let table = Box::new(table);
+        #[expect(
+            unsafe_code,
+            reason = "the table is boxed, so its descriptor does not move, and the \
+                      one instance is released before the box is dropped"
+        )]
+        // SAFETY: as the reason says.
+        let value = Value::object(unsafe { NvsObj::new(table.desc(id)) });
+        assert!(callable_arity(value).is_err());
+        assert!(callable_param_tags(value).is_err());
+        #[expect(unsafe_code, reason = "this test owns the one reference")]
+        // SAFETY: as the reason says.
+        unsafe {
+            value.release();
+        }
     }
 
     /// A callable declaring one `int` parameter, built by hand the way

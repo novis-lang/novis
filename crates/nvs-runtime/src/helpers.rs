@@ -2666,7 +2666,8 @@ fn element_has_tag(value: Value, tags: u64) -> bool {
 ///
 /// # Safety
 ///
-/// `array` must refer to a live Novis array allocation.
+/// `array` must refer to a live Novis array allocation that stays live for the
+/// call. The walk only reads, so it cannot end that life itself.
 #[expect(
     unsafe_code,
     reason = "the array pointer's liveness is the caller's to guarantee and \
@@ -2675,7 +2676,8 @@ fn element_has_tag(value: Value, tags: u64) -> bool {
 unsafe fn every_element_has_tag(array: *mut crate::array::ArrayHeader, tags: u64) -> bool {
     #[expect(
         unsafe_code,
-        reason = "the caller guarantees the allocation is live for this walk"
+        reason = "the caller guarantees the allocation is live for this walk, and \
+                  nothing in the walk releases a value or runs program code"
     )]
     let array = unsafe { crate::array::ArrayRef::borrowed(array) };
     // A level that is not an array is decided by the tag alone, so the

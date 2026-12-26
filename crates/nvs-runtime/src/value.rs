@@ -233,6 +233,12 @@ impl Tag {
 /// `nvs_ir::InstKind::Retain`/`Release` make explicit in the IR, so the
 /// bookkeeping is the compiler's, not this type's. Rust outside the runtime
 /// holds an owned value in an [`OwnedValue`], whose drop is that release.
+///
+/// So a copy may be read only while somebody holds the reference it was copied
+/// from. The safe readers below cannot check that. Each `unsafe` step that
+/// makes a `Value` or gives up its reference owes it: after a release, and
+/// after a call that may release or replace the slot a copy came from, the copy
+/// is not read again unless the reader took a reference of its own before.
 #[repr(C)]
 #[derive(Clone, Copy)]
 pub struct Value {
@@ -419,9 +425,12 @@ impl Value {
     ///
     /// # Safety
     ///
-    /// `bits` must be a payload valid for `tag` — in particular, a
-    /// [`Tag::Str`] payload must be a live [`StrHeader`] pointer whose
-    /// reference the new value takes over.
+    /// `bits` must be a payload valid for `tag`. For a refcounted tag that is a
+    /// pointer to a live allocation of the tag's own kind, and a [`Tag::Str`]
+    /// one has UTF-8 text. For [`Tag::Class`] it is the address of a live
+    /// descriptor. The new value takes over one reference of the caller's, or
+    /// the caller keeps its own, reads the value only while it does, and never
+    /// releases the value.
     #[must_use]
     #[expect(
         unsafe_code,
@@ -560,18 +569,17 @@ impl Value {
 
     /// The string payload's bytes, if this value is a string.
     ///
-    /// The returned borrow is tied to this value's own borrow, which is
-    /// deliberately conservative: the allocation actually outlives it, and the
-    /// reference this value owns is what keeps it alive for at least that
-    /// long.
+    /// The returned borrow is tied to this value's own borrow. This value may
+    /// be a copy, and then the reference it was copied from keeps the bytes
+    /// alive, as this type's *Ownership* section says.
     #[must_use]
     pub fn as_str_bytes(&self) -> Option<&[u8]> {
         let ptr = self.str_ptr()?;
         #[expect(
             unsafe_code,
-            reason = "a Tag::Str value owns a reference to a live allocation \
-                      (see this type's Ownership section), so it is live for \
-                      at least this borrow"
+            reason = "somebody holds the reference this Tag::Str value is or was \
+                      copied from while it is read (this type's Ownership \
+                      section), so the allocation is live for this borrow"
         )]
         Some(unsafe { NvsStr::bytes_of(ptr) })
     }

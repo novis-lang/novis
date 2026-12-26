@@ -454,8 +454,11 @@ pub fn immortal_header_bytes(payload: &[u8]) -> [u8; PAYLOAD_OFFSET] {
 /// release down a path that writes nothing, and each grapheme count is already
 /// known, so the lazy fill an allocated string uses never reaches it either.
 /// The digest stays unknown, and [`KeyRef::digest`] writes none into an
-/// immortal header. That is this module's docs § *An immortal string*
-/// verbatim, for a header in this crate instead of in a compiled unit.
+/// immortal header. The length and the start change only in a string with one
+/// owner, whose count is one, and an immortal count never is. The capacity is
+/// no `Cell` a writer of a live string sets. That is this module's docs
+/// § *An immortal string*, for a header in this crate instead of in a compiled
+/// unit.
 ///
 /// `#[repr(C)]` puts `payload` at [`PAYLOAD_OFFSET`], where every payload read
 /// looks for it.
@@ -1357,9 +1360,13 @@ impl NvsStr {
     ///
     /// # Safety
     ///
-    /// `ptr` must be a pointer produced by [`NvsStr::into_raw`] (or by
-    /// [`nvs_str_new`]) whose reference has not already been released, and it
-    /// must not be reclaimed twice.
+    /// `ptr` must refer to a live string allocation, and the caller must own
+    /// the one reference the handle takes over, which the handle's drop
+    /// releases. [`NvsStr::into_raw`] and [`nvs_str_new`] give such a pointer.
+    ///
+    /// A caller that only borrows the string may build a handle too, when it
+    /// never drops the handle and never gives it away, as with a
+    /// `ManuallyDrop`. The string must then stay live for the handle's use.
     ///
     /// # Panics
     ///
@@ -1815,18 +1822,23 @@ impl NvsStr {
     /// # Safety
     ///
     /// `ptr` must refer to a live Novis string allocation that stays live for
-    /// the whole of `'a`.
+    /// the whole of `'a`, and nothing may change its live bytes during `'a`.
+    /// Only the sole owner of a string changes them, so a caller that gives
+    /// that owner's reference to a write ends its borrow first. An append
+    /// writes behind the live bytes and changes none of them, unless it first
+    /// moves them to the front of the allocation.
     #[must_use]
     #[expect(
         unsafe_code,
-        reason = "the pointee's liveness is the caller's obligation to state"
+        reason = "the pointee's liveness, and that nothing writes it meanwhile, \
+                  are the caller's obligations to state"
     )]
     pub unsafe fn bytes_of<'a>(ptr: *const StrHeader) -> &'a [u8] {
         #[expect(
             unsafe_code,
-            reason = "the caller guarantees the allocation is live for 'a; \
-                      every writer initialized the `len` bytes at the first live \
-                      one, and only a sole owner changes them"
+            reason = "the caller guarantees the allocation is live and its live \
+                      bytes unchanged for 'a, and every writer initialized the \
+                      `len` bytes at the first live one"
         )]
         unsafe {
             std::slice::from_raw_parts(live_payload(ptr), (*ptr).len.get())
@@ -1841,10 +1853,9 @@ impl NvsStr {
     ///
     /// # Safety
     ///
-    /// `ptr` must refer to a live Novis string allocation that stays live for
-    /// the whole of `'a`, **and** its payload must be a `string`'s rather than
-    /// a `bytes`'s: the two share this allocation and only the former carries
-    /// `rule:types/bytes`'s UTF-8 invariant.
+    /// As [`NvsStr::bytes_of`]'s, **and** the payload must be a `string`'s
+    /// rather than a `bytes`'s: the two share this allocation and only the
+    /// former carries `rule:types/bytes`'s UTF-8 invariant.
     #[must_use]
     #[expect(
         unsafe_code,
@@ -2147,7 +2158,9 @@ impl std::hash::Hash for NvsStr {
 ///
 /// # Safety
 ///
-/// `ptr` must be valid for reads of `len` bytes, or `len` must be zero.
+/// `ptr` must be valid for reads of `len` bytes, or `len` must be zero. Where
+/// the result becomes a `string`, the bytes must be UTF-8, because every reader
+/// of a `string` takes them as text unchecked. A `bytes` may have any.
 #[expect(
     unsafe_code,
     reason = "compiled code passes a pointer and a length; the contract cannot \
@@ -2307,9 +2320,10 @@ unsafe fn concat_onto(lhs: *mut StrHeader, rest: &[*const StrHeader]) -> *mut St
             );
             #[expect(
                 clippy::disallowed_methods,
-                reason = "every piece has a cached grapheme count, which only a `string` \
-                          gets, so each is UTF-8 and so is their join; the assertion above \
-                          is the debug build's check"
+                reason = "every piece has a cached grapheme count, which is stored only \
+                          for a payload that is UTF-8, a constant `bytes` included, and \
+                          every change of a payload clears it. So each piece is UTF-8 and \
+                          so is their join; the assertion above is the debug build's check"
             )]
             let text = std::str::from_utf8_unchecked(payload);
             joined_count(text, sum, seams)

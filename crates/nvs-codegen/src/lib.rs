@@ -3239,7 +3239,16 @@ impl Classes {
         let id = match (handle, prior.get(&class.label)) {
             (Some(handle), _) => {
                 self.shared.push(self.table.len());
-                self.table.share_class(handle)
+                #[expect(
+                    unsafe_code,
+                    reason = "`build_sharing` gives a handle only at its index in the last \
+                              table, for a class with no shape codec whose every named class \
+                              is shared too, and a unit keeps the code its rows point into"
+                )]
+                // SAFETY: as the reason says.
+                unsafe {
+                    self.table.share_class(handle)
+                }
             }
             (None, Some((kept, layout))) if *kept == digest => {
                 self.table.define_layout(Arc::clone(layout), &parents)
