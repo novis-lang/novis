@@ -332,8 +332,13 @@ The session keeps the judgment, the tests and the register.
 ### State
 
 Stages 1 to 4 are done. In stage 5 the rows of `object.rs`, `revoke.rs`, `string.rs`, `value.rs` and `array.rs` are `guarded`. The build and
-clippy are green. The last session ran no test. A reader reported three strong suspects of calls by name, which are the first item of `### Next`.
+clippy are green. The three suspects of calls by name were real, and a fourth hole was beside them. All four are fixed, and their four new cases are green.
 
+- **The forward of `implements I by $field` checks what a written method checks.** A call through `mixed` compares each argument with the declared type, and
+  a `covariant` argument passes on with its tag. Before, `Wide $w = new Wrap(...); $w->take("text")` read the text's address as an `int`.
+- **`implements Comparable by $field` is E0721**, also through an interface that extends `Comparable`. An interface or an abstract class that declares
+  `compareTo(self)` again is no way round it: each implementing class is E0404.
+- **A method reference that resolved to `Comparable::compareTo` compares the two classes at each call.** The format of the compile records is 29.
 - **`Value::class_desc`, `shape_codec`, `source_const` and `ClassAddr::of` are `unsafe`**, and each caller has its reason. The reasons of
   `descriptor_of`, of the allocator, of `Thrown` and of the class reads in `helpers.rs` are corrected, and so are the docs of a native method row.
 - A second reader read all of `throwable.rs` and each `unsafe` block of `helpers.rs` and found no hole, only the reasons that are corrected now. It did
@@ -358,20 +363,19 @@ clippy are green. The last session ran no test. A reader reported three strong s
 
 ### Next
 
-Stage 5, the runtime's `unsafe` code. No confirmed hole is open. The three suspects of the first item were read in the code and not run.
+Stage 5, the runtime's `unsafe` code. No confirmed hole is open.
 
-- [ ] `crates/nvs-ir/src/lower/mod.rs:2420` and `crates/nvs-ir/src/lower/call.rs:1712`, `:1935`: three calls that may read an object as another class.
-  Write the smallest failing case for each first, and fix each confirmed one with its entry and vector:
-  - A `by` forward has no `param_checks` and no class labels, so `check_param_types` (`crates/nvs-runtime/src/dispatch.rs`) compares the tag alone.
-    `mixed $m = new Wrap(...); $m->feed(new Plant())`, where the inner `feed` takes a `Dog`. Also `array<int>`, `?Dog` and `Core\Reflect`.
-  - `class W implements Comparable by $inner`: `$w1 <=> $w2` passes `$w2`, a `W`, to the `compareTo(self)` of the inner class
-    (`crates/nvs-types/src/conformance.rs:1860`, `crates/nvs-ir/src/lower/operator.rs:297`). `Core\Arr::sort` may reach it too.
-  - `Comparable $a = new Price(); var $f = $a->compareTo(...); $f(new Money());` has no same-class check (`crates/nvs-ir/src/lower/anon_fn.rs:791`).
-    `tests/conformance/soundness/compare-to-param.nvst` takes references through a class type only.
+- [ ] `crates/nvs-ir/src/lower/exception.rs:1504`: the same cause as the last fixes, in the constructor the compiler makes for each exception class. It has no
+  `param_checks`, and its `previous` is read with its tag alone. Run `mixed $e = new Exception("a"); $e->constructor("b", new Plant());` and then read
+  `$e->previous->message`, also through `Core\Reflect`. Read, not run. The other generated functions were read: a generator's factory gets its checks at
+  `crates/nvs-ir/src/lower/mod.rs:1855`, and its other functions take the receiver alone. Not settled: whether `create#…` can be called by name.
 - [ ] `crates/nvs-runtime/src/abi.rs:1098`: a cancellation after an `Ok` body drops the result. `nvs_array_write_through` and `nvs_array_unset_through`
   (`crates/nvs-runtime/src/helpers.rs:463`, `:599`) take the root over on `Ok`, so the caller may free it a second time. It needs a `finally`, run by the
   release of the replaced element, that waits and is cancelled. Read, not run. Also run `$m["k"][$m["k"]["x"]] = v` with a key that is the replaced
   value itself, because `LentKey::of` (`helpers.rs:393`) borrows the key for the whole write.
+  Two things to settle first. Compiled code may put a `ReleaseHold` before each such write, and then no `finally` runs inside the helper
+  (`crates/nvs-ir/src/ownership.rs:900`, `crates/nvs-ir/src/lower/stmt.rs:2695`). If one can, `run_owning_helper` (`abi.rs:935`) has the right contract: it
+  returns `OK` for a finished body also in a cancelled request. `nvs_array_str_append_through` has the same form, and a panic after the take needs `Taken::run`.
 
 - [ ] `crates/nvs-runtime/src/abi.rs:1612`: the safe `call` takes the `HELPER` of a helper that releases an argument, so a second call with the same value
   frees it twice. No program reaches that. About 70 helpers do it: each `advance`, `current` and `iterate` of a `Core` walk (`cursor::consume`), the
@@ -386,6 +390,14 @@ Stage 5, the runtime's `unsafe` code. No confirmed hole is open. The three suspe
   (`crates/nvs-ir/src/lower/anon_fn.rs:1264`, which has no `param_checks` either).
 - [ ] `crates/nvs-runtime/src/ctx/trace.rs:1157` and the other files: a second reader gets each path without the first one's reasons. Then the rows get their guards.
   Not settled: `nvs_copy_count` (`ctx/trace.rs:1157`), and on macOS more than 256 exits in one turn of `child_watch.rs:874`.
+
+The full gate of the forwards and of `compareTo` may be red in these:
+
+- A test in `crates/nvs-ir/src/lower/tests.rs` or a snapshot that lists the IR of a forward or of a method reference to `compareTo`, and
+  `crates/nvs-types/tests/interface_defaults.rs`. The other cases `tests/conformance/class/a-delegate*`. None of them ran.
+- The proofs and website stamps of `lang:classes/interfaces` and `lang:classes/comparable`. The `details.md` of the first changed, and
+  `docs/reference/lang/50-classes.md` was not written again. A list of the diagnostic codes, because the card of E0721 changed.
+- `bun nv site --check changes` over the three new entries, and `docs/ground-rules.md` for the two changed rules.
 
 The full gate of the `unsafe` class values may be red in the unsafe register and the numbers page, because the number of `unsafe` uses changed in many
 files, and in a doc link of the new comments. The changed tests of `nvs-stdlib`, `nvs-host`, `nvs-runtime` and `nvs-codegen` compile and did not run.
