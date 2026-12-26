@@ -452,6 +452,21 @@ impl Ctx {
         write_to(&mut self.diagnostic, bytes)
     }
 
+    /// Writes plain `text` to the diagnostic channel, with its control bytes
+    /// replaced as `echo` replaces them
+    /// (`rule:tooling/terminal-output-is-a-sink`).
+    ///
+    /// For a message of the engine's own that has words somebody else chose: a
+    /// `Throwable`'s message, or a word of the command line.
+    /// [`Self::write_diagnostic`] is for bytes that are rendered already.
+    ///
+    /// # Errors
+    ///
+    /// [`Self::write_diagnostic`]'s.
+    pub fn write_diagnostic_text(&mut self, text: &str) -> io::Result<()> {
+        self.write_diagnostic(nvs_render::text::substitute(text).as_bytes())
+    }
+
     /// Writes one rendered record where `[log] target` says, and to the
     /// diagnostic channel ([`Self::write_diagnostic`]) when the directive names
     /// nothing.

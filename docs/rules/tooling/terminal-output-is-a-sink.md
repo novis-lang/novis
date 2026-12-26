@@ -14,6 +14,12 @@ whether the stream is a terminal, because a CI log is written to a pipe and read
 Styling is tty-dependent (`rule:tooling/the-terminal-profile-resolves-once`); neutralizing never is.
 In one sentence: **`echo` prints text. `Core\Cli\Text` prints terminal commands.**
 
+**A message the engine writes itself passes the same table** where it has words somebody else chose:
+the usage page of `Core\Command::run`, which names a word of the command line, and the message of a
+second child's error in a `Core\Task` group. `Ctx::write_diagnostic_text` writes both.
+`Core\Command::help` replaces the control characters of its page too, because an `about` may contain a
+C1 one.
+
 Unlike HTML's `&` → `&amp;`, this transforms no visible text: a control sequence was never text, and
 today those bytes vanish into the terminal's command stream unseen. Substituting makes `echo` show
 *more* of what arrived, and nothing is silently dropped. `Core\Cli::escape(tainted string): string`

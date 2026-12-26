@@ -905,3 +905,58 @@ fn a_spawned_process_ends_when_nvs_is_killed_and_what_it_started_does_not() {
         "what the child started on its own keeps running after `nvs` ends"
     );
 }
+
+/// A word of the command line in a usage page, and the message of a second
+/// child's error, are text somebody else may have chosen. Neither writes an
+/// escape sequence to the terminal (`rule:tooling/terminal-output-is-a-sink`).
+// covers: Core\Command::run
+// covers: Core\Command::help
+// covers: Core\Task::all
+#[test]
+fn a_message_of_the_engine_writes_no_control_byte_to_the_terminal() {
+    const PROGRAM: &str = r#"<?nvs
+final class Tools {
+    #[Core\Command(name: "x", about: "\u{9b}31mred")]
+    public static function x(): uint { return 0; }
+
+    public static function fails(string $text): int {
+        throw new RuntimeError($text);
+    }
+}
+mixed $escape = Core\Json::decode('"\u001b[31m"');
+string $text = $escape is string ? Core\Taint::assertTrusted($escape, "a test") : "";
+try {
+    Core\Task::all({
+        first: fn (): int => Tools::fails("first"),
+        second: fn (): int => Tools::fails("second " . $text),
+    });
+} catch (RuntimeError $e) {
+    echo $e->message, "\n";
+}
+echo Core\Command::help(null);
+Core\Command::run();
+"#;
+    let dir = scratch("control-bytes");
+    fs::write(dir.join("main.nvs"), PROGRAM).unwrap();
+    let ran = run_in(&dir, &["main.nvs", "word\u{1b}[31m"]);
+    let stderr = String::from_utf8_lossy(&ran.stderr);
+    let stdout = String::from_utf8_lossy(&ran.stdout);
+    assert!(
+        stderr.contains("cancelled sibling: second \u{241b}[31m"),
+        "the second error is printed as text: {stderr:?}"
+    );
+    assert!(
+        stderr.contains("spelled `word\u{241b}[31m`"),
+        "the word is printed as text: {stderr:?}"
+    );
+    assert!(
+        stdout.contains("\u{fffd}31mred"),
+        "the page `help` returns is text too: {stdout:?}"
+    );
+    for text in [&stderr, &stdout] {
+        assert!(
+            !text.contains(['\u{1b}', '\u{9b}']),
+            "no control character is left: {text:?}"
+        );
+    }
+}

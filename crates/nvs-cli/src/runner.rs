@@ -2248,7 +2248,7 @@ fn ended(ctx: &mut nvs_runtime::Ctx, status: i32) -> i64 {
             let _ = ctx.write_diagnostic(nvs_render::plain::render(&record).as_bytes());
         }
     } else {
-        let _ = ctx.write_diagnostic(format!("FATAL: {}\n", thrown.message()).as_bytes());
+        let _ = ctx.write_diagnostic_text(&format!("FATAL: {}\n", thrown.message()));
     }
     1
 }

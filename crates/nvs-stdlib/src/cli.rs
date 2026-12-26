@@ -2126,9 +2126,10 @@ const TEXT_RUNS: usize = 1;
 /// `Tag::Str` value.
 ///
 /// **This transfers bytes; it does not neutralize them.** Every caller owes
-/// that itself, and there are two: [`crate::out`]'s `capture`, whose bytes came
-/// out of the sink already, and [`nvs_core_cli_text_plain`], which substitutes
-/// over its argument first. That is the whole of what keeps `rule:tooling/terminal-output-is-a-sink`'s raw
+/// that itself: [`crate::out`]'s `carried` passes bytes that came out of the
+/// sink already, [`nvs_core_cli_text_plain`] and `Core\Command::help`
+/// substitute over the text first, and `Core\Debug::render` passes a record
+/// whose strings `nvs_render` substituted. That is the whole of what keeps `rule:tooling/terminal-output-is-a-sink`'s raw
 /// path closed — `nvs_runtime::helpers::is_carrier_value` owns why the sink
 /// trusts the class rather than the bytes.
 ///

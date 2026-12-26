@@ -270,7 +270,9 @@ nvs_runtime::nvs_helper! {
                 page_for(row, signature_of(ctx, row))
             }
         };
-        Ok(crate::cli::built(OwnedValue::text(&page)))
+        // An `about` is a literal of the program, and a literal may contain a
+        // C1 control character, which some terminals read as an escape.
+        Ok(crate::cli::built(OwnedValue::text(&nvs_render::text::substitute(&page))))
     }
 }
 
@@ -431,6 +433,8 @@ nvs_runtime::nvs_helper! {
 /// what was asked for is not the program's answer — a shell pipeline reading
 /// this program's output must not receive a usage page as data. It is the
 /// channel `Core\Debug::dump` already writes to (`rule:errors/debug-dump`).
+/// The page can name a word of the command line, which a file name can choose,
+/// so its control bytes are replaced as it is written.
 ///
 /// # Errors
 ///
@@ -439,7 +443,7 @@ nvs_runtime::nvs_helper! {
 /// nothing a program can write closes the channel it is being reported on, and
 /// a `Core\Out::capture` deliberately does not redirect this one.
 fn usage(ctx: &mut nvs_runtime::Ctx, page: &str) -> Result<Value, Fault> {
-    ctx.write_diagnostic(page.as_bytes())
+    ctx.write_diagnostic_text(page)
         .map_err(|error| Fault::thrown(format!("a usage page could not be written: {error}")))?;
     Ok(Value::uint(USAGE_STATUS))
 }

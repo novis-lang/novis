@@ -2,6 +2,18 @@
   "entries": [
     {
       "kind": "fixed",
+      "security": true,
+      "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:P/VC:N/VI:N/VA:N/SC:N/SI:L/SA:N",
+      "features": [
+        "Core\\Task::all",
+        "Core\\Task::map",
+        "Core\\Command::run",
+        "Core\\Command::help"
+      ],
+      "text": "The message of a second error in `Core\\Task::all` no longer writes control characters to standard error. The help page of a command does not write them either. Before, text from a visitor could change the colors or the text of your terminal."
+    },
+    {
+      "kind": "fixed",
       "features": [
         "Core\\Csv::rows",
         "Core\\Json::decodeEach",
