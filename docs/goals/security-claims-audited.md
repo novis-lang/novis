@@ -343,10 +343,8 @@ clippy are green, and so are the three tests of this session. No confirmed hole 
   table of each instance. No test covers the last one.
 - **No safe call reaches a helper that releases an argument.** Each is `unsafe fn` in `nvs_helper!` and has no `HELPER`. A walk's member adds
   `releases receiver`, and `run_releasing_helper` (`crates/nvs-runtime/src/abi.rs`) releases the receiver. The rule is `rule:errors/helper-abi`.
-  In a unit test, `crate::cursor::step` calls such a member. The new test and four of the rewritten ones are green.
 - Two readers read `alloc.rs`, `dispatch.rs`, `helpers.rs` and `throwable.rs`. They found no fault in `alloc.rs` beside one reason, and no
   double release in the mismatch helpers and the refused `clone`. The items of `### Next` are what they reported.
-- **`create#…` is not reachable by name**, because every call by name on an object refuses a static row. Read, not run.
 - **A borrowed key that is the replaced value is safe.** The three nested walks release the old value last and read no key after it. Read, not run.
 - A second reader found no hole in `throwable.rs` and the `unsafe` blocks of `helpers.rs`. Not settled: whether a `class<T>` value may cross into an
   isolate of another unit, and whether the children of a task group share the parent's class table.
