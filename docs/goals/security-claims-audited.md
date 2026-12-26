@@ -327,12 +327,20 @@ The session keeps the judgment, the tests and the register.
 
 ### State
 
-Stages 1 to 4 are done. In stage 5 both readers have read `object.rs`, `revoke.rs`, `string.rs`, `value.rs` and `array.rs`. The thirteen
-holes found are fixed, each with a conformance case, and no confirmed one is open. The last six fixes did not run on a new release build.
-The rows stay `unexamined`, because their reasons are not written.
+Stages 1 to 4 are done. In stage 5 both readers have read `object.rs`, `revoke.rs`, `string.rs`, `value.rs` and `array.rs`. The
+thirteen holes found are fixed, each with a conformance case. The reasons the readers called false are written, and the five rows stay
+`unexamined` until the third item of `### Next`. The build and clippy are green.
 
-- The newest fix, of `nvs_added_set`, is a lost write and no hole. Its case is green on the debug binary.
-- The anchors of `### Next` were read once more, and no hole was found. None of the reasons is written.
+- `revoke::link` is an `unsafe fn` now. Its contract showed a fault: a refused copy of a shared store made `take_root` and `swap` of
+  `heap.rs` lose an entry that kept its membership. The unit test `a_refused_write_takes_no_entry_out_of_the_heap` was red before the
+  fix and is green. No program was shown to reach it, so its `changes.json` entry is no security entry. The same guard in
+  `objmap.rs` and `objset.rs` has no test, and neither has the new order in `ctx/error.rs`, where the old error is freed last.
+- One reader each read the `db/` files with `session.rs`, and `ctx/`, `helpers.rs` and `serve.rs`, a part by grep alone. They found no
+  borrow that a release frees. A third read the callers in `nvs-codegen`. They hold, except for the first item of `### Next`.
+- The red test of the nightly run 51927159047 is `every_malformed_wire_request_kind_grows_nothing`. 8f5b2cbd63 fixes it on the local
+  `main`, which is not pushed, so a nightly run on `origin/main` stays red. dc97f8bab8 and db6e557a43 are not pushed either.
+
+### Next`. The session did not read those callers again.
 - The guard `Ctx::runs_an_abandoned_finally` was not run for the `Core\Signal` handler, or for the wait of `nvs run` for its
   `[log] handler`.
 - A function with debug slots has `Summary::ANYTHING` now, so a debugger reads no freed slot. A unit test pins that no lent body is
@@ -351,30 +359,26 @@ The rows stay `unexamined`, because their reasons are not written.
 
 Stage 5, the runtime's `unsafe` code.
 
-- [ ] `crates/nvs-runtime/src/object.rs:5087`: the reasons the second readers call false or incomplete, then the five rows. The reports
-  of those readers are gone, so this is what the last session read in the code. The line numbers after 6630 of `object.rs` moved by
-  about 26. One `bun nv splice` patch can write them all:
-  - `string.rs:911`, `:884`, and the reasons at 1595 and 1667: a `bytes` literal that is UTF-8 has a cached count, and so may a `bytes`
-    that shares a string. The true statement is at `string.rs:2321`: a count is stored only for a payload that is UTF-8, and every
-    change of the payload clears it.
-  - `string.rs:1940` and `:1948`: a refused writer still writes a later piece that fits, and `nvs_str_append_parts` gives it an
-    allocation that is not fresh. No part reads that allocation, because `reads_target` was checked. `string.rs:2929` should say so too.
-  - `string.rs:428`: the header has six words and not five, because the digest is one. `string.rs:339`: nobody may change the payload
-    for `'a` either. `string.rs:1398`: `bytes` may point into the target's own payload, and `append_onto` handles that.
-  - `value.rs:599` to `:846`: a `Value` may be a copy, so use the words of `as_str_bytes` at 580. `value.rs:902` was not judged.
-  - `object.rs:5508`: a slot is written by `new` and by every later write. `object.rs:8447`: the caller holds the value, and not the
-    slot. `object.rs:8871`: a failed arm may flag a part of the value, which only refuses more. No false reason was found at 5087,
-    5141, 5153, 6095, 6552, 6907, 7577 and 7629. `added_entry` returns a borrow that ends at the next write of the object.
-  - `revoke.rs:123` to `:421`: `link` and `unlink` are safe functions that take a raw `collection`, so each needs a contract: it is
-    live, and it calls `unlink` before it is freed. A key that `link` retains should be `null`, whose release runs no code. The callers
-    in `objmap.rs`, `objset.rs` and `heap.rs` give `null` or a map's key.
-  - `array.rs:4474` and `:4521`: the ownership pass may remove the loop's reference (`crates/nvs-ir/src/ownership.rs:51` and `:1118`),
-    so "both shapes retain the array" is not always true. Read that pass before the new reason is written.
-  - `array.rs:2378`, `:3390` and `:4225` were read and not judged. `set_lent` says that nothing ran between, and the member may call back.
-  - Callers nobody read: in `nvs-codegen` `emit_new`, `emit_array_append`, `emit_array_new` and the inline retain.
-- [ ] `crates/nvs-runtime/src/release.rs:176`: the rest of the search for a borrow that a release frees: `db/` (`bind.rs`, `open.rs`,
-  `schema.rs`, `pool.rs`, `plan.rs`), the load and the write-back of `session.rs`, `serve.rs`, the rest of `helpers.rs`, and the files of
-  `crates/nvs-runtime/src/ctx/`.
+- [ ] `crates/nvs-ir/src/lower/expr.rs:4177` and `:4104`: a dynamic `new` that is refused (an abstract class) seems to leak its constructor
+  arguments. `forget_transferred_since` runs before the `NewDynamic`, and the refused block (`crates/nvs-codegen/src/emit.rs:4551`)
+  releases none of them. Read by one reader, not run. The shape is `new static($s . "!")` on an abstract class inside a `try`, in a loop.
+  Write the test first.
+- [ ] `crates/nvs-stdlib/src/heap.rs:1`: a program that revokes an object after the memory limit refused a heap's write, such as in a `finally` or a handler of `Core\Fatal`.
+  If one reaches the freed heap on the code before the fix, its `changes.json` entry gets `security: true` and a vector.
+- [ ] `crates/nvs-runtime/src/object.rs:1`: in `data/security-claims.json`, the rows of `object.rs`, `revoke.rs`, `string.rs`, `value.rs` and `array.rs` become `guarded`. First check
+  that each block of the file has a reason that names what the caller gives, and name the guard: the fuzz targets `runtime_objects`,
+  `runtime_strings` and `runtime_arrays`, or Miri. `crates/nvs-runtime/src/value.rs:902` holds: the class table outlives its values.
+- [ ] `crates/nvs-runtime/src/alloc.rs:1`, `throwable.rs`, `helpers.rs` and `dispatch.rs`: the two readers, as for the files before.
+- [ ] Not settled: whether a child's context is ever dropped while its parent is the current one (`crates/nvs-runtime/src/ctx/mod.rs:1913`,
+  `crates/nvs-host/src/isolate.rs:1250`). A `finally` of the child would then run on the parent.
+
+The full gate of the heap's refused write may be red in these:
+
+- The other tests of `heap.rs`, `objmap.rs`, `objset.rs` and `identity_store.rs`, the cases `tests/conformance/core/heap-*` and
+  `revocable-*`, and a test that counts the retains of a `pop` or a `push`, which take none for a move now. None of them ran.
+- A test of `crates/nvs-runtime/src/ctx/error.rs` that reads the order of a replaced error and a `finally`.
+- The unsafe register and the numbers page, because the number of `unsafe` blocks in `heap.rs`, `objmap.rs` and `objset.rs` changed. The
+  proofs and website stamps of `Core\Heap::pop` and `Core\Heap::push`.
 
 The full gate of the fix of the added slot may be red in these:
 
@@ -698,6 +702,9 @@ These may be red in the full gate:
 
 ### Backlog
 
+- Not run, from the older fixes of stage 5: the last six of them on a new release build, `Ctx::runs_an_abandoned_finally` with a
+  `Core\Signal` handler or the `[log] handler` wait of `nvs run`, the stop in `nvs dap` with `Summary::ANYTHING`, and a `finally` that
+  removes a later entry during the walk of `revoke`. Not checked: whether the compile cache's key covers an older debug record.
 - A `FATAL` inside the `finally` of a freed generator ends that block alone, and the request goes on. `wall_time_breach`
   (`crates/nvs-runtime/src/ctx/limits.rs`) claims the wall stop first, so no clock raises the flag again. A `Core\Time::sleep` in such a
   `finally` may then let the request run past its `wall_time`. Read in the code, not run. Stage 7 should test it.
