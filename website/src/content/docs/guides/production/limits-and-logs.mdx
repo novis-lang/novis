@@ -51,8 +51,9 @@ header_timeout = "10s"       # the longest wait for the headers of a request
 body_idle_timeout = "30s"    # the longest pause while a client sends the body
 ```
 
-Every wait has a time limit. If you do not set one, Novis uses a default. A slow client cannot keep a connection open
-forever.
+Every wait has a time limit. If you do not set one, Novis uses a default. A client that sends nothing cannot keep a
+connection open forever. A client that sends or reads a few bytes at a time can keep its request open for longer. Set
+limits for size and speed in the reverse proxy in front of Novis.
 
 The server also has a memory limit for all requests together. A client can open many connections
 and send only part of a request on each one. When these connections fill the server's memory, the
