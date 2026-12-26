@@ -162,6 +162,14 @@ primitive that returns nothing is never wrapped: it cannot report `FATAL`, and `
 read only at a job seam, so a contained panic would surface later as an ordinary throw the program
 can catch. Such a primitive, and each runtime function it calls directly, carries the set instead.
 
+An owning entry (`crates/nvs-runtime/src/owned.rs`) has one place the wrapper does not contain: the code
+after it took its subject. The caller releases the subject on every status but `OK`, and the unwind may
+have freed it already, so a panic there ends the process. A second free would reach another request's
+memory, and request isolation comes before the other requests of one process. Declined: a second
+reference on the subject, because the member could then never change it in place, and a mark every
+release of an array or a string would have to read. A cancelled request is asked for before the take,
+and a finished member returns `OK` after it.
+
 The wrapper does not stop at the helper. Code with no request beneath it — the accept loop, the
 HTTP reader, the compiled-unit cache index — runs outside `nvs_helper!`, so a worker task's own
 root carries a `catch_unwind` as well. And a panic raised while a panic is unwinding aborts the

@@ -17,7 +17,10 @@ and a method that a `partial` delegates takes it as the real class does
 `Core\Test::partial<T>($real, {...})` overrides named methods and delegates the
 rest to a real implementation, except a default method of `T` the real class does not override: that
 runs its interface body with the partial as `$this`, as on a double without that field, so a call it
-makes to a replaced method reaches the replacement.
+makes to a replaced method reaches the replacement. A delegated method has the visibility, the
+parameter types and the `static`, `inout` and `secret` facts of the real one, so a call through `mixed`
+that the real object refuses is refused on the partial too
+(`tests/conformance/core/a-partial-called-through-mixed-keeps-the-checks-of-the-real-method.nvst`).
 
 No class is generated, no source is evaluated, and nothing the author never wrote appears in a
 backtrace. There is no builder, no matcher mini-language and no notion of a "nice" or "loose"

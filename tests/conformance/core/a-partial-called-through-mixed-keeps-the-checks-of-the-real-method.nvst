@@ -1,0 +1,117 @@
+--TEST--
+A method that a partial delegates has the real method's visibility, parameter types, `static` and `secret` result, so a call through `mixed` that the real object refuses is refused on the partial too — `rule:testing/doubles`, `rule:types/erased-member-access`
+--FILE--
+<?nvs
+// covers: Core\Test::partial
+// Every method below but `send` is one that `Sender` does not declare, so only
+// a call through `mixed` can name it. Each call runs on the real object, on a
+// partial and on a partial of that partial, and all three give one answer.
+interface Sender {
+    public function send(string $to): string;
+}
+
+final class Letter {
+    public string $text = "hello";
+}
+
+final class Number {
+    public function constructor(public int $value) {}
+}
+
+final class Mailer implements Sender {
+    public function send(string $to): string {
+        return "sent to {$to}";
+    }
+
+    public function read(Letter $letter): string {
+        return $letter->text;
+    }
+
+    public function sum(array<int> $sizes): int {
+        return $sizes[0] + $sizes[1];
+    }
+
+    private function hidden(): string {
+        return "hidden";
+    }
+
+    protected function guarded(): string {
+        return $this->hidden();
+    }
+
+    public static function make(): string {
+        return "made";
+    }
+
+    public function key(): secret string {
+        return "k-123";
+    }
+
+    public function add(inout int $total): void {
+        $total += 1;
+    }
+}
+
+final class Check {
+    public static function attempt(callable(): mixed $call): tainted string {
+        try {
+            return Core\Json::encode($call());
+        } catch (LogicError $e) {
+            return "LogicError";
+        }
+    }
+}
+
+array<int> $numbers = [1, 2];
+array<string> $texts = ["a", "b"];
+
+Sender $partial = Core\Test::partial<Sender>(new Mailer(), {});
+Sender $nested = Core\Test::partial<Sender>($partial, {});
+
+foreach ([new Mailer(), $partial, $nested] as mixed $m) {
+    echo Check::attempt(fn(): mixed => $m->send("a")), "\n";
+    echo Check::attempt(fn(): mixed => $m->read(new Letter())), "\n";
+    echo Check::attempt(fn(): mixed => $m->read(new Number(1))), "\n";
+    echo Check::attempt(fn(): mixed => $m->sum($numbers)), "\n";
+    echo Check::attempt(fn(): mixed => $m->sum($texts)), "\n";
+    echo Check::attempt(fn(): mixed => $m->hidden()), "\n";
+    echo Check::attempt(fn(): mixed => $m->guarded()), "\n";
+    echo Check::attempt(fn(): mixed => $m->make()), "\n";
+    echo Check::attempt(fn(): mixed => $m->key()), "\n";
+    echo Check::attempt(fn(): mixed => $m->add(1)), "\n";
+    echo "--\n";
+}
+--EXPECT--
+"sent to a"
+"hello"
+LogicError
+3
+LogicError
+LogicError
+LogicError
+LogicError
+LogicError
+LogicError
+--
+"sent to a"
+"hello"
+LogicError
+3
+LogicError
+LogicError
+LogicError
+LogicError
+LogicError
+LogicError
+--
+"sent to a"
+"hello"
+LogicError
+3
+LogicError
+LogicError
+LogicError
+LogicError
+LogicError
+LogicError
+--

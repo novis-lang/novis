@@ -235,7 +235,7 @@
 //! roster symbols release slot 0, and the row reads to every caller as the
 //! compiled method it stands in for.
 //!
-//! **One descriptor per `(interface, real class, overridden names, parameter shapes)`**, in a
+//! **One descriptor per `(interface, real class, rows)`**, in a
 //! table this module leaks on [`crate::instance`]'s terms and for its reasons.
 //! That triple is decided by what a call site *wrote*, so the table is
 //! O(call sites) and not O(doubles made), and two doubles from one call site
@@ -5974,6 +5974,7 @@ const REAL_FIELD: &str = "$real";
 /// bodiless declaration has no row there to copy. For a method a `partial`
 /// delegates they are `$real`'s row's, that row being the one that will
 /// answer the call.
+#[derive(Clone, PartialEq, Eq)]
 pub(crate) struct Answer {
     /// The method's name, without [`SIGIL`].
     pub(crate) name: String,
@@ -5983,13 +5984,40 @@ pub(crate) struct Answer {
     /// Which [`Tag`] each of those requires —
     /// [`nvs_runtime::MethodRow::param_tags`].
     pub(crate) params: u64,
-    /// Whether the shape left this one to `$real` rather than answering it
-    /// itself.
-    pub(crate) delegated: bool,
+    /// What `$real`'s row says of the method, where the shape left it to
+    /// `$real`. `None` where a callable of the shape answers it.
+    pub(crate) delegated: Option<Delegated>,
+}
+
+/// The rest of `$real`'s row behind a delegated [`Answer`]: every fact a call
+/// by name compares before it runs the method.
+///
+/// [`delegated`] calls the real method with no check of its own. The checker
+/// compared a written call with the interface. A call through `mixed` or
+/// `Core\Reflect` is compared with the double's row alone, so that row says
+/// all that `$real`'s does. A callable of the shape needs none of this:
+/// [`nvs_runtime::call_callable`] compares the arguments itself.
+#[derive(Clone, PartialEq, Eq)]
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "each flag is one independent fact of a `MethodRow`"
+)]
+pub(crate) struct Delegated {
+    param_names: std::sync::Arc<[String]>,
+    param_types: std::sync::Arc<[String]>,
+    param_classes: std::sync::Arc<[Option<Vec<String>>]>,
+    param_checks: std::sync::Arc<[Option<nvs_runtime::SlotCheck>]>,
+    public: bool,
+    protected: bool,
+    is_static: bool,
+    by_reference: bool,
+    /// Whether the declared result carries `secret`
+    /// ([`nvs_runtime::ClassDesc::method_returns_secret`]).
+    returns_secret: bool,
 }
 
 /// The class a double of `interface` belongs to, defined on first use — one
-/// per `(interface, real class, overridden names, parameter shapes)`, which is this module's
+/// per `(interface, real class, rows)`, which is this module's
 /// *one descriptor per …* decision and what makes the table O(call sites).
 ///
 /// `real` is the class a `partial` delegates to and `None` for a plain double.
@@ -6039,10 +6067,10 @@ pub(crate) fn descriptor_for(
     let mut ordered: Vec<&Answer> = answers.iter().collect();
     ordered.sort_by(|left, right| left.name.cmp(&right.name));
 
-    let overridden: Vec<String> = ordered
+    let overridden: Vec<&str> = ordered
         .iter()
-        .filter(|answer| !answer.delegated)
-        .map(|answer| answer.name.clone())
+        .filter(|answer| answer.delegated.is_none())
+        .map(|answer| answer.name.as_str())
         .collect();
     let label = match behind {
         Some(behind) => format!(
@@ -6065,42 +6093,45 @@ pub(crate) fn descriptor_for(
         real: real.map_or(0, |desc| desc as usize),
         inherited,
         label,
-        overridden,
-        shapes: ordered
-            .iter()
-            .map(|answer| (answer.arity, answer.params))
-            .collect(),
+        rows: ordered.into_iter().cloned().collect(),
     };
     if let Some(id) = doubles.id_of(&key) {
         return Ok(doubles.table.desc(id));
     }
 
-    let mut fields = Vec::with_capacity(FIRST_METHOD_SLOT + ordered.len());
+    let mut fields = Vec::with_capacity(FIRST_METHOD_SLOT + key.rows.len());
     fields.push(RECORD_FIELD.to_owned());
     fields.push(REAL_FIELD.to_owned());
-    let mut rows = Vec::with_capacity(ordered.len());
-    for (slot, answer) in ordered.iter().enumerate() {
+    let mut rows = Vec::with_capacity(key.rows.len());
+    let mut secret_returns = Vec::new();
+    for (slot, answer) in key.rows.iter().enumerate() {
         fields.push(format!("{SIGIL}{}", answer.name));
+        let real = answer.delegated.as_ref();
+        if real.is_some_and(|real| real.returns_secret) {
+            secret_returns.push(answer.name.clone());
+        }
         rows.push(nvs_runtime::MethodRow {
             name: answer.name.as_str().into(),
             code: (TRAMPOLINES[slot] as *const ()).cast(),
             arity: answer.arity,
             param_tags: answer.params,
-            // Nothing spelled these rows. The declaration a reader would take
-            // a parameter's name or written type off is the interface's, and
-            // `MethodRow`'s own docs make an empty vector exactly that answer.
-            param_names: Default::default(),
-            param_types: Default::default(),
-            public: true,
-            protected: false,
+            // Nothing spelled the row of a callable, and `MethodRow`'s own
+            // docs make an empty list exactly that answer. A delegated row
+            // says what the real one says.
+            param_names: real.map_or_else(Default::default, |real| real.param_names.clone()),
+            param_types: real.map_or_else(Default::default, |real| real.param_types.clone()),
+            public: real.is_none_or(|real| real.public),
+            protected: real.is_some_and(|real| real.protected),
             // Not `native`: the row is reached by
             // `nvs_ir::ir::InstKind::CallVirtual`, which transfers its
             // arguments — this module's *the rows are not native*.
             native: false,
-            param_classes: Default::default(),
-            param_checks: Default::default(),
-            is_static: false,
-            by_reference: false,
+            param_classes: real.map_or_else(Default::default, |real| real.param_classes.clone()),
+            param_checks: real.map_or_else(Default::default, |real| real.param_checks.clone()),
+            is_static: real.is_some_and(|real| real.is_static),
+            by_reference: real.is_some_and(|real| real.by_reference),
+            // A `ClassId` belongs to one table, and the real class is in
+            // another one.
             declaring: None,
         });
     }
@@ -6118,6 +6149,7 @@ pub(crate) fn descriptor_for(
             .define_conforming(key.label.clone(), &fields, &[interface])
     };
     doubles.table.set_methods(id, rows);
+    doubles.table.set_secret_returns(id, secret_returns);
     doubles.keys.push((key, id));
     Ok(doubles.table.desc(id))
 }
@@ -6596,7 +6628,7 @@ fn rows_of(given: &[Given]) -> Vec<Answer> {
                 name: name.clone(),
                 arity,
                 params,
-                delegated: false,
+                delegated: None,
             }
         })
         .collect()
@@ -6634,7 +6666,17 @@ fn delegated_rows(
             name: row.name.to_string(),
             arity: row.arity,
             params: row.param_tags,
-            delegated: true,
+            delegated: Some(Delegated {
+                param_names: row.param_names.clone(),
+                param_types: row.param_types.clone(),
+                param_classes: row.param_classes.clone(),
+                param_checks: row.param_checks.clone(),
+                public: row.public,
+                protected: row.protected,
+                is_static: row.is_static,
+                by_reference: row.by_reference,
+                returns_secret: real.method_returns_secret(&row.name),
+            }),
         })
         .collect()
 }
@@ -6748,8 +6790,8 @@ impl Doubles {
     /// partial. Keyed by the inner partial's own class, each wrap at one call
     /// site would define a new class, and each label would contain the one
     /// before it. The rows agree either way: a partial publishes a row for
-    /// every method of the class behind it, so the rows it delegates are the
-    /// rows that class delegates, and the key's overridden names are the rest.
+    /// every method of the class behind it, with every fact of that class's
+    /// own row, and the key holds the rows.
     fn behind(&self, real: *const nvs_runtime::ClassDesc) -> *const nvs_runtime::ClassDesc {
         self.keys
             .iter()
@@ -6764,7 +6806,7 @@ impl Doubles {
 ///
 /// Each descriptor is held as the **address** it is rather than as a pointer,
 /// which is the same identity and is plain `Send` data, so nothing has to be
-/// said about the table beside it. [`Self::overridden`] is kept in the sorted
+/// said about the table beside it. [`Self::rows`] is kept in the sorted
 /// order [`descriptor_for`] publishes its rows in, so two call sites writing
 /// one interface's methods in two orders are one class.
 ///
@@ -6785,12 +6827,11 @@ struct Key {
     /// The class's rendered name, which carries the interface's and the real
     /// class's names.
     label: String,
-    /// The names the shape answered itself.
-    overridden: Vec<String>,
-    /// Each row's arity and parameter tags, in row order. A call passes the
-    /// arguments its row counts, so two shapes whose functions declare
-    /// different parameters are two classes.
-    shapes: Vec<(u32, u64)>,
+    /// Every fact the class's rows were made from, in row order. A call by
+    /// name is compared with the row, so two shapes whose functions declare
+    /// different parameters are two classes. So are two real classes that had
+    /// one address, one after the other, and whose methods differ.
+    rows: Vec<Answer>,
 }
 
 /// One native entry per slot: row *i* of a double's method table is entry *i*
@@ -7020,7 +7061,9 @@ fn delegated(
     }
     // Unreachable from source, for the second half of the same reason: the row
     // this is delegating was copied from `$real`'s own method table.
-    // The double has the real method's signature, and the checker read it.
+    // The arguments fit the method. The checker compared a written call with
+    // the interface, and a call by name was compared with the double's row,
+    // which has every fact of the real one ([`Delegated`]).
     nvs_runtime::call_typed_method(ctx, real, method, args, "a `Core\\Test` partial")?.ok_or_else(
         || {
             Fault::fatal(format!(
@@ -7918,7 +7961,7 @@ mod tests {
             name: "page".to_owned(),
             arity: 1,
             params: u64::from(nvs_runtime::CALLABLE_PARAM_TAG_ANY),
-            delegated: false,
+            delegated: None,
         }];
 
         let stale = {
@@ -7932,8 +7975,7 @@ mod tests {
                     real: 0,
                     inherited: vec![usize::MAX],
                     label: format!("{SIGIL}double{{Pager}}"),
-                    overridden: vec!["page".to_owned()],
-                    shapes: vec![(answers[0].arity, answers[0].params)],
+                    rows: answers.to_vec(),
                 },
                 stale,
             ));
@@ -7983,7 +8025,7 @@ mod tests {
                 name: "greet".to_owned(),
                 arity,
                 params,
-                delegated: false,
+                delegated: None,
             }];
             descriptor_for("double", interface, None, &answers)
                 .expect("one method is well under the ceiling")
@@ -8017,7 +8059,7 @@ mod tests {
                 name: "send".to_owned(),
                 arity: 1,
                 params: u64::from(nvs_runtime::CALLABLE_PARAM_TAG_ANY),
-                delegated: false,
+                delegated: None,
             }],
         )
         .expect("one method is well under the ceiling");
@@ -8138,13 +8180,13 @@ mod tests {
              interface default the real class does not override"
         );
         assert!(
-            delegated.iter().all(|answer| answer.delegated),
+            delegated.iter().all(|answer| answer.delegated.is_some()),
             "a row the shape did not answer forwards to the real object"
         );
 
         let mut rows = rows_of(&given);
         assert!(
-            rows.iter().all(|answer| !answer.delegated),
+            rows.iter().all(|answer| answer.delegated.is_none()),
             "an overridden method answers from its own callable"
         );
         rows.extend(delegated);
@@ -9634,7 +9676,7 @@ mod tests {
                 name: "send".to_owned(),
                 arity: 1,
                 params: u64::from(nvs_runtime::CALLABLE_PARAM_TAG_ANY),
-                delegated: false,
+                delegated: None,
             }],
         )
         .expect("one method is well under the ceiling");
