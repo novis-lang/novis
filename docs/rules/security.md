@@ -3100,6 +3100,14 @@ already looks the name up, and one sorted-name lookup per erased call. A read or
 variable of the class pays nothing. Each class keeps the names of its methods that return a `secret`,
 once per process and not per request.
 
+**A class whose iteration gives secret values is never an `Iterable<mixed>`.** The same holds for
+`Iterator`, `KeyedIterable` and `KeyedIterator` with `mixed` for each argument, because their reader gets
+each value as `mixed`. A test, a conversion, a `class<Iterable<mixed>>` made from a name, and a call or a
+write by name throw a `LogicError` there. An `is` throws too: `false` would let the other branch treat
+the value as a type it does not have. The checker cannot decide it alone, because an `object` hides the
+class. **What it spends:** one helper call per such test, and nothing for any other test
+(`tests/conformance/core/an-iteration-that-gives-secret-values-is-no-iterable-of-mixed.nvst`).
+
 **Three positions are deliberately not on the list**: bound database parameters, a process argv, and
 an outbound request's headers and body. A credential legitimately needs to reach a driver, a
 subprocess or an outbound call, and refusing there would make the qualifier unusable for its own

@@ -73,7 +73,8 @@ alone. `is` and `as` therefore compile only where the declared type of the value
 - an assignment to the tested type would be accepted, with `tainted` and `secret` compared too
 - the value can never be of the tested class, so the answer is `false`
 - the tested type is one of the four iteration interfaces with `mixed` for each argument, such as
-  `Iterator<mixed>`. Its reader checks each value it gets
+  `Iterator<mixed>`. Its reader checks each value it gets, and a class that gives secret values throws
+  (`rule:security/secret-sinks-refuse`)
 - the subject is the other half of the pair at the same arguments, such as `Iterator<Row>` over an
   `Iterable<Row>` (`rule:iteration/concrete-generic-implements`)
 

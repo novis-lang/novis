@@ -4169,6 +4169,15 @@ pub enum Helper {
     /// `rule:errors/propagation`'s error edge. The operand keeps the ordinary
     /// convention and is the caller's.
     CloneGuard,
+    /// Two arguments: a value, or a [`crate::ty::Ty::ClassDesc`], that is about
+    /// to be tested as an iteration interface with `mixed` for each argument,
+    /// and the number of that interface: 0 for `Iterable`, 1 for `Iterator`, 2
+    /// for `KeyedIterable` and 3 for `KeyedIterator`. It defines no value. It
+    /// **returns normally** unless the class implements the interface and its
+    /// iteration gives secret values, and throws then
+    /// (`rule:security/secret-sinks-refuse`). So it always carries an error
+    /// edge. It borrows its operand, and a `null` class passes.
+    RefuseSecretWalk,
     /// Two arguments: an object and the index of one stored added property
     /// (`rule:classes/an-added-property-lives-in-one-hidden-slot`). The result
     /// is a [`crate::ty::Ty::Bool`]: whether the property was written on that
@@ -5640,6 +5649,8 @@ impl Helper {
             | Helper::CloneOperandNotAnObject
             // `nvs_clone_guard` reads a class flag.
             | Helper::CloneGuard
+            // `nvs_refuse_secret_walk` reads a list of the class.
+            | Helper::RefuseSecretWalk
             // `nvs_added_has`, `nvs_added_get` and `nvs_added_set` read and
             // write an entry of the object's added slot.
             | Helper::AddedHas

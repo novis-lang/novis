@@ -899,6 +899,17 @@ impl<'a> Lowering<'a> {
                 // sentence about this — `as` "produces a value of the target
                 // type or it throws" — and security is what makes it the
                 // representation's question rather than the annotation's.
+                //
+                // An iteration interface with `mixed` for each argument takes
+                // the shape row's path instead, whose test is `is`'s own: it
+                // refuses a class that gives secret values, and can throw.
+                if (from == Ty::Tagged || from == Ty::Object)
+                    && to == Ty::Object
+                    && let Some(id) = self.exprs.declared_ty(ty.span)
+                    && super::expr::erased_walk(id, self.checked_types).is_some()
+                {
+                    return self.lower_shape_conversion(v, from, id, inner, ty.span, env, cur);
+                }
                 if (from == Ty::Tagged || from == Ty::Object)
                     && to == Ty::Object
                     && let Some(class) =
@@ -1118,6 +1129,12 @@ impl<'a> Lowering<'a> {
         if subject_ty.is_refcounted() && !self.sole_operand_borrowed(inner) {
             self.emit_release(*cur, subject);
         }
+        // `new $cls()` makes a value of `T`, so a class that gives secret values
+        // is no `class<Iterable<mixed>>` either. A miss passes, and is answered
+        // below.
+        if let Some(walk) = self.class_ref_walk(ty) {
+            self.refuse_secret_walk(desc, walk, env, *cur);
+        }
         // `rule:expressions/nullable-conversion-availability` over `rule:types/class-reference`'s
         // rows: the miss `ClassDescIn` just answered
         // *is* the `null`, so the sugar's whole content is stopping here.
@@ -1262,6 +1279,20 @@ impl<'a> Lowering<'a> {
     /// dev-dependency of this crate, so a signature naming that type would not
     /// compile.
     fn class_ref_base(&self, ty: &Type) -> Option<String> {
+        match self.checked_types.get(self.class_ref_argument(ty)?) {
+            CheckedTy::Class(qname, _) => Some(qname.to_string()),
+            _ => None,
+        }
+    }
+
+    /// [`super::expr::erased_walk`] of the `T` in a `class<T>` annotation.
+    fn class_ref_walk(&self, ty: &Type) -> Option<u64> {
+        super::expr::erased_walk(self.class_ref_argument(ty)?, self.checked_types)
+    }
+
+    /// The `T` of a `class<T>` or `?class<T>` annotation, or `None` for any
+    /// other annotation.
+    fn class_ref_argument(&self, ty: &Type) -> Option<TypeId> {
         let id = self.exprs.declared_ty(ty.span)?;
         // `?class<T>` is `Union([Null, ClassRef])` and the `T` node inside the
         // sugar records no checked type of its own (`Self::nullable_target_atoms`
@@ -1277,11 +1308,8 @@ impl<'a> Lowering<'a> {
             }
             _ => id,
         };
-        let CheckedTy::ClassRef(argument) = self.checked_types.get(id) else {
-            return None;
-        };
-        match self.checked_types.get(*argument) {
-            CheckedTy::Class(qname, _) => Some(qname.to_string()),
+        match self.checked_types.get(id) {
+            CheckedTy::ClassRef(argument) => Some(*argument),
             _ => None,
         }
     }

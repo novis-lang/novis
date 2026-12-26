@@ -8535,7 +8535,7 @@ impl<'a> Lowering<'a> {
         let plan = match self.exprs.lookup(expr.span) {
             Some(&ExprInfo::TypeTest { tested }) => TypeTestPlan::AtRunTime(tested),
             Some(&ExprInfo::SettledTypeTest { answer }) => TypeTestPlan::Settled(answer),
-            Some(ExprInfo::ClassRefTest { .. }) => TypeTestPlan::AgainstDescriptor,
+            Some(&ExprInfo::ClassRefTest { base }) => TypeTestPlan::AgainstDescriptor(base),
             Some(&ExprInfo::CalledClassTest { nullable, .. }) => {
                 TypeTestPlan::AgainstCalledClass(nullable)
             }
@@ -8565,7 +8565,7 @@ impl<'a> Lowering<'a> {
             // is not refcounted, the same reason
             // [`Self::lower_static_call_on_a_class_reference`] lowers its own
             // and moves on.
-            TypeTestPlan::AgainstDescriptor => {
+            TypeTestPlan::AgainstDescriptor(base) => {
                 let TestOperand::Value(operand) = against else {
                     panic!(
                         "nvs-ir: an `is` at {:?} recorded a class-reference test over a written \
@@ -8578,6 +8578,13 @@ impl<'a> Lowering<'a> {
                 let later = Later::exprs(&later);
                 self.stage_test_subject(inner, (value, subject), later, *cur);
                 let (desc, _) = self.lower_expr(operand, Some(Ty::ClassDesc), env, cur);
+                // A `class<Iterable<mixed>>` can name the interface itself,
+                // which each class that implements it passes.
+                if matches!(subject, Ty::Object | Ty::Tagged)
+                    && let Some(walk) = erased_walk(base, self.checked_types)
+                {
+                    self.refuse_secret_walk(value, walk, env, *cur);
+                }
                 self.emit(
                     *cur,
                     Ty::Bool,
@@ -8615,6 +8622,29 @@ impl<'a> Lowering<'a> {
         };
         self.release_temporaries_since(mark, *cur);
         result
+    }
+
+    /// Emits [`Helper::RefuseSecretWalk`] for `value`, which is about to become
+    /// the iteration interface numbered `walk` ([`erased_walk`]).
+    pub(super) fn refuse_secret_walk(
+        &mut self,
+        value: ValueId,
+        walk: u64,
+        env: &mut Env,
+        cur: BlockId,
+    ) {
+        let (walk, _) = self.emit(cur, Ty::Uint, InstKind::ConstUint(walk));
+        let landing = self.landing_block(env);
+        self.blocks[cur.index() as usize].insts.push(Inst {
+            result: None,
+            ty: None,
+            kind: InstKind::HelperCall {
+                helper: Helper::RefuseSecretWalk,
+                args: crate::ir::Args::from([value, walk]),
+            },
+            on_error: Some(landing),
+            raise_site: None,
+        });
     }
 
     /// Stages the subject `e` of a type test, lowered to `(v, ty)`, while the
@@ -8778,6 +8808,14 @@ impl<'a> Lowering<'a> {
                 },
             ),
             TestShape::Class(_) => self.emit(*cur, Ty::Bool, InstKind::ConstBool(false)),
+            // The same walk behind the refusal of a class that gives secret
+            // values, because the true edge reads each value as `mixed`.
+            TestShape::ErasedWalk { name, walk } => {
+                if matches!(subject, Ty::Object | Ty::Tagged) {
+                    self.refuse_secret_walk(value, walk, env, *cur);
+                }
+                self.emit_test_shape(TestShape::Class(name), value, subject, span, env, cur)
+            }
             // The value arm's walk, against the frame's called class.
             TestShape::CalledClass if matches!(subject, Ty::Object | Ty::Tagged) => {
                 let desc = self.lsb();
@@ -9459,8 +9497,9 @@ enum TypeTestPlan {
     /// The answer is a run-time `bool`, tested against this interned type.
     AtRunTime(TypeId),
     /// The value arm: the class arrives as the descriptor the right-hand side
-    /// evaluates to, so there is no interned type to read off the record.
-    AgainstDescriptor,
+    /// evaluates to. The type is the `T` of its `class<T>`, which the subject
+    /// narrows to.
+    AgainstDescriptor(TypeId),
     /// `is static` or, with `true`, `is ?static`: tested against the frame's
     /// called class, [`Lowering::lsb`].
     AgainstCalledClass(bool),
@@ -9478,6 +9517,16 @@ pub(super) enum TestShape {
     /// The descriptor walk [`InstKind::ClassTest`] performs, against this
     /// class or interface label. Never a second walk of its own.
     Class(String),
+    /// [`Self::Class`] for an iteration interface with `mixed` for each
+    /// argument, such as `Iterable<mixed>`: [`Helper::RefuseSecretWalk`] runs in
+    /// front of the walk, so the test throws for a class whose iteration gives
+    /// secret values.
+    ErasedWalk {
+        /// The interface's label.
+        name: String,
+        /// Its number for the helper ([`erased_walk`]).
+        walk: u64,
+    },
     /// [`Self::Class`] for the checked build, which [`super::checked`] puts in
     /// its place: [`TestedClass::IfDeclared`]'s test, which passes a class
     /// with no descriptor.
@@ -9601,6 +9650,7 @@ impl TestShape {
             Self::Any(members) | Self::All(members) => members.iter().any(Self::reads_fields),
             Self::Tag(_)
             | Self::Class(_)
+            | Self::ErasedWalk { .. }
             | Self::IfDeclared(_)
             | Self::CalledClass
             | Self::Never
@@ -9675,7 +9725,8 @@ pub(super) fn test_shape(
         if qname.is_core() && !nvs_types::expr::testable_core_class(qname) {
             return Some(TestShape::Never);
         }
-        return Some(class_or_core_implementor(qname.to_string()));
+        let walk = erased_walk(tested, checked_types);
+        return Some(class_or_core_implementor(qname.to_string(), walk));
     }
     // A union and an intersection are their members' own rows and add no test
     // of their own; `crate::lower` chains them, answering at the first member
@@ -9711,7 +9762,7 @@ pub(super) fn test_shape(
         CheckedTy::Iterable => {
             return Some(TestShape::Any(vec![
                 TestShape::Tag(Ty::Array),
-                class_or_core_implementor("Iterable".to_owned()),
+                class_or_core_implementor("Iterable".to_owned(), None),
                 TestShape::Class("Iterator".to_owned()),
             ]));
         }
@@ -9943,7 +9994,11 @@ fn found_rows(classes: &[impl ToString]) -> nvs_types::FieldDefault {
 /// Known gap: the checker reads `Core\Uuid` as a `Parses` and accepts it for
 /// a `Parses` parameter, but no roster here covers `Parses`, so
 /// `$x is Parses` is false for a `Core\Uuid`.
-fn class_or_core_implementor(label: String) -> TestShape {
+///
+/// With `walk`, the row for `label` is [`TestShape::ErasedWalk`]. A `Core` class
+/// needs no such row: its type arguments say `secret`, and the checker refuses
+/// it where it becomes an `object`.
+fn class_or_core_implementor(label: String, walk: Option<u64>) -> TestShape {
     let core: Vec<&'static str> = match label.as_str() {
         "Iterable" => nvs_stdlib::registry::ITERABLES
             .iter()
@@ -9959,15 +10014,42 @@ fn class_or_core_implementor(label: String) -> TestShape {
         .into_iter()
         .filter(|name| nvs_stdlib::class_has_instances(name))
         .collect();
+    let own = match walk {
+        Some(walk) => TestShape::ErasedWalk { name: label, walk },
+        None => TestShape::Class(label),
+    };
     if core.is_empty() {
-        return TestShape::Class(label);
+        return own;
     }
-    let mut rows = vec![TestShape::Class(label)];
+    let mut rows = vec![own];
     rows.extend(
         core.into_iter()
             .map(|name| TestShape::Class(name.to_owned())),
     );
     TestShape::Any(rows)
+}
+
+/// The number [`Helper::RefuseSecretWalk`] takes for type `id`, where it is an
+/// iteration interface with `mixed` for each argument. `None` for every other
+/// type: the checker proved the arguments of an `Iterator<secret string>`, so
+/// its reader knows that each value is `secret`.
+pub(super) fn erased_walk(id: TypeId, checked_types: &TypeInterner) -> Option<u64> {
+    let CheckedTy::Class(qname, args) = checked_types.get(id) else {
+        return None;
+    };
+    let only_mixed = args
+        .iter()
+        .all(|&arg| matches!(checked_types.get(arg), CheckedTy::Mixed));
+    if !only_mixed {
+        return None;
+    }
+    match qname.as_str() {
+        "Iterable" => Some(0),
+        "Iterator" => Some(1),
+        "KeyedIterable" => Some(2),
+        "KeyedIterator" => Some(3),
+        _ => None,
+    }
 }
 
 /// The representation a value of an enum with this backing type carries.

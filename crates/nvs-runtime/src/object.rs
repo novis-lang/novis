@@ -2482,6 +2482,40 @@ impl ClassDesc {
             .is_ok()
     }
 
+    /// The method that gives a secret value to a reader of this class as the
+    /// iteration interface `interface` with `mixed` for each argument, such as
+    /// `Iterable<mixed>`. `None` for a class whose values carry no `secret`,
+    /// and for any other interface.
+    ///
+    /// It says nothing about whether the class implements `interface`, so a
+    /// caller tests that too. **Cost:** one test of an empty list for a class
+    /// with no method that returns a secret.
+    #[must_use]
+    pub fn secret_walk(&self, interface: &str) -> Option<&'static str> {
+        if self.secret_returns.is_empty() {
+            return None;
+        }
+        let read: &[&'static str] = match interface {
+            "Iterable" => &["iterate"],
+            "Iterator" => &["current"],
+            "KeyedIterable" => &["iterateKeyed"],
+            "KeyedIterator" => &["key", "current"],
+            _ => &[],
+        };
+        read.iter()
+            .copied()
+            .find(|name| self.method_returns_secret(name))
+    }
+
+    /// Whether an object of this class is a value of the class or interface
+    /// `label`, for a check of a value nothing else compared. With
+    /// [`TypeArguments::Unknown`], a class whose iteration gives secret values
+    /// is no `Iterable<mixed>` ([`Self::secret_walk`]).
+    fn fits_label(&self, label: &str, arguments: TypeArguments) -> bool {
+        self.conforms_to_name(label)
+            && (arguments == TypeArguments::Proven || self.secret_walk(label).is_none())
+    }
+
     /// Whether this type itself declares the method `name` with a parameter at
     /// `position` whose type carries `secret`. It answers for no supertype, so
     /// a caller asks each descriptor of [`Self::conforms`] too.
@@ -6327,6 +6361,68 @@ crate::nvs_helper! {
     }
 }
 
+/// The iteration interfaces by the number `nvs_ir::Helper::RefuseSecretWalk`
+/// passes for each.
+const WALKS: [&str; 4] = ["Iterable", "Iterator", "KeyedIterable", "KeyedIterator"];
+
+crate::nvs_helper! {
+    /// `nvs_ir::Helper::RefuseSecretWalk` — `rule:security/secret-sinks-refuse`
+    /// for a value that becomes an `Iterable<mixed>`, or another iteration
+    /// interface with `mixed` for each argument. The reader of such a view gets
+    /// each value as `mixed`, which carries no `secret`. So a class whose
+    /// iteration gives secret values throws here, as its erased call does.
+    ///
+    /// `args[0]` is the value, or the class value of a `class<Iterable<mixed>>`,
+    /// and the caller still owns it. `args[1]` is the interface's place in
+    /// [`WALKS`]. A value that does not implement the interface passes, because
+    /// the class test beside this call answers for it. `Ok` is `null`.
+    ///
+    /// **What it spends** (`rule:programs/memory-priority`): one helper call and
+    /// one load of the class per such test, and no allocation unless it throws.
+    fn nvs_refuse_secret_walk(_ctx, args: [2]) {
+        let class = match args[0].as_class_desc() {
+            Some(desc) => desc,
+            None => match args[0].obj_ptr().filter(|ptr| !ptr.is_null()) {
+                #[expect(
+                    unsafe_code,
+                    reason = "the caller owns a reference to this object, so it is live"
+                )]
+                Some(ptr) => unsafe { NvsObj::class_of(ptr) },
+                None => return Ok(Value::null()),
+            },
+        };
+        #[expect(
+            unsafe_code,
+            reason = "a class value names a descriptor of the running unit's table, and an \
+                      object's descriptor outlives every instance of it"
+        )]
+        let class = unsafe { &*class };
+        let interface = args[1]
+            .as_uint()
+            .and_then(|at| usize::try_from(at).ok())
+            .and_then(|at| WALKS.get(at))
+            .ok_or_else(|| Fault::fatal("an iteration interface with no number"))?;
+        match class.secret_walk(interface) {
+            Some(method) if class.conforms_to_name(interface) => {
+                let written = if interface.starts_with("Keyed") {
+                    "mixed, mixed"
+                } else {
+                    "mixed"
+                };
+                Err(Fault::thrown_as(
+                    crate::ThrownClass::Logic,
+                    format!(
+                        "`{name}::{method}` returns a secret value, so `{name}` cannot be used as \
+                         `{interface}<{written}>`. Use it through a variable of its class.",
+                        name = class.name(),
+                    ),
+                ))
+            }
+            _ => Ok(Value::null()),
+        }
+    }
+}
+
 /// The object `args[0]` and the index `args[1]` of one stored added property
 /// (`rule:classes/an-added-property-lives-in-one-hidden-slot`), and the
 /// object's added slot. A receiver with no added slot is a compiler bug: the
@@ -8313,9 +8409,9 @@ pub(crate) fn check_declared(
         match with_class(value, |class| {
             admitted
                 .iter()
-                .any(|label| class.conforms_to_name(label))
+                .any(|label| class.fits_label(label, arguments))
                 .then_some(())
-                .ok_or_else(|| describe_object(class))
+                .ok_or_else(|| describe_misfit(class, admitted))
         }) {
             Some(Ok(())) => {}
             Some(Err(written)) => return Err(Mismatch::Class(written)),
@@ -8481,13 +8577,14 @@ impl SlotCheck {
                     Err(describe_value(value))
                 }
             }
-            Self::Class(label) => {
-                if with_class(value, |class| class.conforms_to_name(label)) == Some(true) {
+            Self::Class(label) => with_class(value, |class| {
+                if class.fits_label(label, arguments) {
                     Ok(())
                 } else {
-                    Err(describe_value(value))
+                    Err(describe_misfit(class, std::slice::from_ref(label)))
                 }
-            }
+            })
+            .unwrap_or_else(|| Err(describe_value(value))),
             Self::ClassRef(label) => {
                 #[expect(
                     unsafe_code,
@@ -8496,7 +8593,7 @@ impl SlotCheck {
                 )]
                 let conforms = value
                     .as_class_desc()
-                    .is_some_and(|desc| unsafe { (*desc).conforms_to_name(label) });
+                    .is_some_and(|desc| unsafe { (*desc).fits_label(label, arguments) });
                 if conforms {
                     Ok(())
                 } else {
@@ -8716,6 +8813,23 @@ pub(crate) fn describe_object(class: &ClassDesc) -> String {
         "an anonymous object".to_owned()
     } else {
         format!("an object of class `{}`", class.name())
+    }
+}
+
+/// [`describe_object`] for an object no label in `admitted` takes. Where one of
+/// them is an interface the class implements, the reason is that its iteration
+/// gives secret values ([`ClassDesc::fits_label`]), so the sentence says that.
+fn describe_misfit(class: &ClassDesc, admitted: &[String]) -> String {
+    let secret = admitted
+        .iter()
+        .filter(|label| class.conforms_to_name(label))
+        .find_map(|label| class.secret_walk(label));
+    match secret {
+        Some(method) => format!(
+            "{}, whose method `{method}` returns a secret value,",
+            describe_object(class)
+        ),
+        None => describe_object(class),
     }
 }
 

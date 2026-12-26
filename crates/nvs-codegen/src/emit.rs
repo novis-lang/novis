@@ -6526,6 +6526,7 @@ fn helper_symbol(helper: Helper) -> Result<&'static str, CodegenError> {
         Helper::StringHolesMismatch => "nvs_string_holes_mismatch",
         Helper::CloneOperandNotAnObject => "nvs_clone_not_an_object",
         Helper::CloneGuard => "nvs_clone_guard",
+        Helper::RefuseSecretWalk => "nvs_refuse_secret_walk",
         Helper::AddedHas => "nvs_added_has",
         Helper::AddedGet => "nvs_added_get",
         Helper::AddedSet => "nvs_added_set",

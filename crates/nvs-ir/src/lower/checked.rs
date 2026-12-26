@@ -177,7 +177,7 @@ impl Lowering<'_> {
 /// does not fail the unit.
 fn shallow(shape: TestShape) -> TestShape {
     match shape {
-        TestShape::Class(name) => TestShape::IfDeclared(name),
+        TestShape::Class(name) | TestShape::ErasedWalk { name, .. } => TestShape::IfDeclared(name),
         TestShape::ArrayOf(_) | TestShape::Every(_) => TestShape::Tag(Ty::Array),
         TestShape::Field { .. } => TestShape::All(Vec::new()),
         TestShape::Any(rows) => TestShape::Any(rows.into_iter().map(shallow).collect()),
