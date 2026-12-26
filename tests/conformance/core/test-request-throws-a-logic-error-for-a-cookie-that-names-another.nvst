@@ -1,0 +1,34 @@
+--TEST--
+`Core\Test::request` throws a `LogicError` for a cookie whose name or value would send another cookie, and sends every other value as it is — `rule:testing/in-process-request`
+--FILE--
+<?nvs
+// covers: Core\Test::request
+if (Core\Env::context() == Core\Env::Context::Request) {
+    echo Core\Request::cookie("sid") ?? "none", " ", Core\Request::cookie("admin") ?? "none";
+} else {
+    // The cookies of a request are one line, and a `;` starts the next cookie.
+    array<array<string>> $refused = [
+        ["sid" => "a; admin=1"],
+        ["sid" => "a;admin=1"],
+        ["x; admin" => "1"],
+        ["admin=1; x" => "1"],
+        ["admin=1" => "2"],
+    ];
+    foreach ($refused as array<string> $cookies) {
+        try {
+            Core\Test::request(Core\Http\Method::Get, "/", {cookies: $cookies});
+            echo "sent\n";
+        } catch (LogicError $wrong) {
+            echo $wrong->message, "\n";
+        }
+    }
+    // A `=` in a value is allowed.
+    echo Core\Test::request(Core\Http\Method::Get, "/", {cookies: ["sid" => "a=b=="]})->body(), "\n";
+}
+--EXPECT--
+Core\Test::request(): the cookie `sid` has a `;` in its name or its value, or a `=` in its name, so the request would send another cookie
+Core\Test::request(): the cookie `sid` has a `;` in its name or its value, or a `=` in its name, so the request would send another cookie
+Core\Test::request(): the cookie `x; admin` has a `;` in its name or its value, or a `=` in its name, so the request would send another cookie
+Core\Test::request(): the cookie `admin=1; x` has a `;` in its name or its value, or a `=` in its name, so the request would send another cookie
+Core\Test::request(): the cookie `admin=1` has a `;` in its name or its value, or a `=` in its name, so the request would send another cookie
+a=b== none

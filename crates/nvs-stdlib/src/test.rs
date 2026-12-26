@@ -1683,7 +1683,8 @@ const REQUEST_DOC: MethodDoc = MethodDoc {
             name: "cookies",
             desc: "The cookies the request sends, with the cookie name as the key, such as \
                    `[\"sid\" => \"abc\"]`. `Core\\Request::cookie()` reads them. Each call sends \
-                   only the cookies you give it.",
+                   only the cookies you give it. A `;` in a name or a value throws a \
+                   `LogicError`, and so does a `=` in a name.",
             shape: &[],
         },
         ParamDoc {
@@ -3924,6 +3925,11 @@ fn host_of(args: &[Value]) -> Result<Option<String>, Fault> {
 ///
 /// # Errors
 ///
+/// A `LogicError` for a `;` in a name or a value and for a `=` in a name. All
+/// cookies are one `cookie` line, where a `;` starts the next one, so
+/// `["sid" => "a; admin=1"]` would send a cookie the test did not name. Any
+/// other byte is sent as it is, because a browser can send it.
+///
 /// A [`Fault::fatal`] for an argument or a value that is not text,
 /// unreachable from source because the option declares `array<string>`.
 fn cookies_of(value: &Value) -> Result<Vec<(String, String)>, Fault> {
@@ -3946,6 +3952,15 @@ fn cookies_of(value: &Value) -> Result<Vec<(String, String)>, Fault> {
                     value.tag_byte()
                 ))
             })?;
+            if name.contains([';', '=']) || text.contains(';') {
+                return Err(Fault::thrown_as(
+                    ThrownClass::Logic,
+                    format!(
+                        "Core\\Test::request(): the cookie `{name}` has a `;` in its name or its \
+                         value, or a `=` in its name, so the request would send another cookie"
+                    ),
+                ));
+            }
             Ok((name, text.to_owned()))
         })
         .collect()

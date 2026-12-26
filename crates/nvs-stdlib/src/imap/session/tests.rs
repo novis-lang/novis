@@ -614,15 +614,28 @@ fn a_folder_name_is_sent_as_a_literal_or_quoted_string() {
             },
             MEMBER,
         )
-        .expect("the search");
+        .expect("the search of a subject");
+    session
+        .search(
+            &Filter {
+                from: Some("a\" N9 DELETE INBOX\r\nN10 LOGOUT".to_owned()),
+                ..Filter::default()
+            },
+            MEMBER,
+        )
+        .expect("the search of a sender");
     let heard = close(session, thread);
     let verbs: Vec<&str> = heard.commands.iter().map(|each| verb_of(each)).collect();
-    assert_eq!(verbs.len(), 6, "{verbs:?}");
+    assert_eq!(verbs.len(), 7, "{verbs:?}");
     assert_eq!(verbs[2], "SELECT \"Spam\\\" N9 DELETE \\\"INBOX\"");
     assert_eq!(verbs[3], "SELECT \"Spam&AA0ACg-N9 DELETE INBOX\"");
     assert_eq!(
         verbs[4],
         "UID SEARCH SUBJECT {30}\r\na\" N9 DELETE INBOX\r\nN10 LOGOUT"
+    );
+    assert_eq!(
+        verbs[5],
+        "UID SEARCH FROM {30}\r\na\" N9 DELETE INBOX\r\nN10 LOGOUT"
     );
     assert!(!verbs.iter().any(|verb| verb.starts_with("DELETE")));
 }

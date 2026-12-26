@@ -1456,6 +1456,12 @@ nvs_runtime::nvs_helper! {
 
 // ------------------------------------------------------------------ the prompts
 
+/// Text a prompt may write at the terminal, with its control characters
+/// already replaced. [`ask_terminal`] takes nothing else, so a member that
+/// passes its argument's own text does not compile. [`question_of`] and
+/// [`menu_of`] make one, and a member adds only text of its own.
+struct Shown(String);
+
 /// The question a prompt writes, neutralized exactly as `echo` neutralizes
 /// what it is handed.
 ///
@@ -1469,14 +1475,14 @@ nvs_runtime::nvs_helper! {
 /// A [`Fault::fatal`] for an argument that is not a `string`, which is
 /// unreachable from source: every prompt's first parameter is a
 /// [`CoreTy::Text`], so `E0401` refuses anything else a phase earlier.
-fn question_of(value: &Value, member: &str) -> Result<String, Fault> {
+fn question_of(value: &Value, member: &str) -> Result<Shown, Fault> {
     let text = value.as_text().ok_or_else(|| {
         Fault::fatal(format!(
             "Core\\Cli::{member} expected a `string` question, got tag {}",
             value.tag_byte()
         ))
     })?;
-    Ok(nvs_render::text::substitute(text).to_string())
+    Ok(Shown(nvs_render::text::substitute(text).into_owned()))
 }
 
 /// Whether this call has anyone to ask — `rule:tooling/a-prompt-is-a-core-member`'s "with no controlling
@@ -1501,7 +1507,7 @@ fn watched(ctx: &nvs_runtime::Ctx) -> bool {
 /// One line off the controlling terminal, or which kind of silence came back
 /// instead — nobody to ask, or nobody answering inside
 /// [`nvs_runtime::terminal::ANSWER_DEADLINE`].
-fn ask_terminal(ctx: &mut nvs_runtime::Ctx, question: &str, echo: Echo) -> Answer {
+fn ask_terminal(ctx: &mut nvs_runtime::Ctx, question: &Shown, echo: Echo) -> Answer {
     // `rule:tooling/a-prompt-is-a-core-member`'s last paragraph, and it is *ahead* of both other answers on
     // purpose. All five prompts reach the terminal through here, so the queue
     // costs none of them a path of their own; and a scripted answer wins over a
@@ -1515,7 +1521,7 @@ fn ask_terminal(ctx: &mut nvs_runtime::Ctx, question: &str, echo: Echo) -> Answe
     if !watched(ctx) {
         return Answer::Ended;
     }
-    nvs_runtime::terminal::prompt(question, echo)
+    nvs_runtime::terminal::prompt(&question.0, echo)
 }
 
 /// Whether this call has anyone to ask *or* an answer already written down —
@@ -1688,7 +1694,8 @@ nvs_runtime::nvs_helper! {
             (true, true) => " [Y/n] ",
             (true, false) => " [y/N] ",
         };
-        let question = format!("{}{shown}", question_of(&args[0], "confirm")?);
+        let mut question = question_of(&args[0], "confirm")?;
+        question.0.push_str(shown);
         loop {
             let answer = match ask_terminal(ctx, &question, Echo::Shown) {
                 Answer::Line(line) => line,
@@ -1743,8 +1750,8 @@ nvs_runtime::nvs_helper! {
         }
 
         let mut menu = menu_of(ctx, &options, labels)?;
-        menu.push_str(&question);
-        menu.push(' ');
+        menu.0.push_str(&question.0);
+        menu.0.push(' ');
 
         loop {
             let answer = match ask_terminal(ctx, &menu, Echo::Shown) {
@@ -1770,7 +1777,7 @@ nvs_runtime::nvs_helper! {
 /// One builder for both, because the numbering a caller types against is the
 /// same numbering — a second copy is how the two would come to disagree about
 /// what `2` means, which is the one thing a menu cannot afford.
-fn menu_of(ctx: &mut nvs_runtime::Ctx, options: &[Value], labels: Value) -> Result<String, Fault> {
+fn menu_of(ctx: &mut nvs_runtime::Ctx, options: &[Value], labels: Value) -> Result<Shown, Fault> {
     let mut menu = String::new();
     for (at, option) in options.iter().enumerate() {
         menu.push_str(&format!(
@@ -1779,7 +1786,7 @@ fn menu_of(ctx: &mut nvs_runtime::Ctx, options: &[Value], labels: Value) -> Resu
             label_of(ctx, labels, *option)?
         ));
     }
-    Ok(menu)
+    Ok(Shown(menu))
 }
 
 /// Which options `answer` names, as one flag per option — or `None` where a
@@ -1851,8 +1858,9 @@ nvs_runtime::nvs_helper! {
         }
 
         let mut menu = menu_of(ctx, &options, labels)?;
-        menu.push_str(&question);
-        menu.push_str(&format!(" [1-{}, comma-separated] ", options.len()));
+        menu.0.push_str(&question.0);
+        menu.0
+            .push_str(&format!(" [1-{}, comma-separated] ", options.len()));
 
         loop {
             let answer = match ask_terminal(ctx, &menu, Echo::Shown) {
@@ -3673,6 +3681,19 @@ mod tests {
         }
     }
 
+    /// A question may be text from outside. An escape sequence in it could
+    /// change the screen, and a CR could write over the line, so each control
+    /// character is shown as a picture. Every prompt gives [`ask_terminal`] a
+    /// [`Shown`], and a question becomes one only here.
+    // covers: Core\Cli::ask, Core\Cli::askSecret, Core\Cli::confirm
+    // covers: Core\Cli::select, Core\Cli::selectMany
+    #[test]
+    fn a_question_shows_its_control_characters_as_pictures() {
+        let hostile = OwnedValue::text("\u{1b}[2Jpay\u{7}\r\0 \u{9b}2J \u{202e}now?");
+        let shown = question_of(&hostile.get(), "ask").expect("a question is text");
+        assert_eq!(shown.0, "␛[2Jpay␇␍␀ \u{fffd}2J \u{fffd}now?");
+    }
+
     /// The half of `Core\Cli::confirm` that is its own: a closed answer set, so
     /// a line that is neither yes nor no is asked again rather than read as
     /// `false`, and an empty line takes the `default` the `[Y/n]` promised. A
@@ -4694,7 +4715,7 @@ mod tests {
         // outside a test: `rule:tooling/a-prompt-never-blocks`'s scripted queue adds an answer ahead of this
         // one, never a second way to reach the terminal.
         assert!(matches!(
-            ask_terminal(&mut ctx, "Name? ", Echo::Shown),
+            ask_terminal(&mut ctx, &Shown("Name? ".to_owned()), Echo::Shown),
             Answer::Ended
         ));
         assert!(matches!(

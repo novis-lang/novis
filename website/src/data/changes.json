@@ -782,6 +782,15 @@
       "instead": "Write `tainted string` for the key in the loop, or call `Core\\Arr::values` if you need only the values."
     },
     {
+      "kind": "changed",
+      "breaking": true,
+      "features": [
+        "Core\\Test::request"
+      ],
+      "text": "A `;` in a name or a value of the `cookies` option throws a `LogicError`, and so does a `=` in a name. Before, the request sent a second cookie.",
+      "instead": "Write each cookie as its own entry, as in `[\"sid\" => \"a\", \"theme\" => \"dark\"]`."
+    },
+    {
       "kind": "fixed",
       "security": true,
       "cvss": "CVSS:4.0/AV:L/AC:L/AT:P/PR:N/UI:N/VC:L/VI:N/VA:N/SC:N/SI:N/SA:N",
@@ -810,23 +819,23 @@
       "why": "A new test passes outside text to the member. Its behaviour is the same."
     },
     "Core\\Cli::ask": {
-      "hash": "0dddb97bee2b8a03",
+      "hash": "c9a60e527d39a2e6",
       "why": "A new test passes outside text to the member. Its behaviour is the same."
     },
     "Core\\Cli::askSecret": {
-      "hash": "c693f30c2c67e599",
+      "hash": "0b6310770202cd1e",
       "why": "A new test passes outside text to the member. Its behaviour is the same."
     },
     "Core\\Cli::confirm": {
-      "hash": "b4f91ba6dfbdc962",
+      "hash": "0a57b6cb3b995971",
       "why": "A new test passes outside text to the member. Its behaviour is the same."
     },
     "Core\\Cli::select": {
-      "hash": "ae5fdb5c3f2b9e89",
+      "hash": "1ec6071b1da0fbc9",
       "why": "A new test passes outside text to the member. Its behaviour is the same."
     },
     "Core\\Cli::selectMany": {
-      "hash": "1c854205b4f87cf2",
+      "hash": "6d50a5e7f7c07e4b",
       "why": "A new test passes outside text to the member. Its behaviour is the same."
     },
     "Core\\Command::help": {

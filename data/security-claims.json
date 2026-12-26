@@ -395,19 +395,28 @@
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Cli::ask question: neutral",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/src/cli.rs::a_question_shows_its_control_characters_as_pictures"
+      ]
     },
     {
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Cli::askSecret question: neutral",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/src/cli.rs::a_question_shows_its_control_characters_as_pictures"
+      ]
     },
     {
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Cli::confirm question: neutral",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/src/cli.rs::a_question_shows_its_control_characters_as_pictures"
+      ]
     },
     {
       "claim": "Qualifier bypass",
@@ -431,13 +440,19 @@
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Cli::select question: neutral",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/src/cli.rs::a_question_shows_its_control_characters_as_pictures"
+      ]
     },
     {
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Cli::selectMany question: neutral",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/src/cli.rs::a_question_shows_its_control_characters_as_pictures"
+      ]
     },
     {
       "claim": "Qualifier bypass",
@@ -2551,7 +2566,10 @@
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Imap\\Folder::search options.from: neutral",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/src/imap/session/tests.rs::a_folder_name_is_sent_as_a_literal_or_quoted_string"
+      ]
     },
     {
       "claim": "Qualifier bypass",
@@ -5748,7 +5766,10 @@
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Test::request options.cookies: neutral",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "case:tests/conformance/core/test-request-throws-a-logic-error-for-a-cookie-that-names-another.nvst"
+      ]
     },
     {
       "claim": "Qualifier bypass",
