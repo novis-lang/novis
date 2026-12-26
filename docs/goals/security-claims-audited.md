@@ -297,7 +297,8 @@ finish. Code after `finish()` would then run in a `catch`, which its page rules 
   - [x] The conformance corpus runs once, because the comparison could refuse a correct program.
 - [ ] `crates/nvs-stdlib/src/json.rs:1`, `crates/nvs-stdlib/src/reflect.rs:1` and `crates/nvs-stdlib/src/arr.rs:1`.
   - [x] A first reader lists the suspects of each file.
-  - [ ] A test settles the constructor with an `inout` or variadic parameter, and a hole gets its fix.
+  - [x] A test settles the constructor with an `inout` or variadic parameter, and a hole gets its fix.
+  - [ ] A property that a `compareTo` of a returned key replaces is not lent.
   - [ ] A second reader doubts each file, and the session settles every path on which the two differ.
   - [ ] The reasons that the readers call false or incomplete are written again, and the three rows are `guarded`.
 - [ ] The other files of `nvs-stdlib`. An `Explore` subagent lists them with their counts first.
@@ -357,15 +358,14 @@ finish. Code after `finish()` would then run in a `catch`, which its page rules 
 
 Stages 1 to 5 are done, and stage 6 has begun. The register has 310 `unexamined` rows. Clippy was green at the last commit that changed code.
 
-- **The conformance corpus ran once over the compared argument count:** 4,640 passed, 59 were skipped and 5 failed. The 5 are the known red cases
-  listed below, and no case met the message "and the helper reads".
-- **A Rust caller enters a unit only on a context armed for that unit.** `expect_armed` (`crates/nvs-codegen/src/lib.rs`) compares the class table.
-  `ScriptFn` borrows its unit, `file_script` gives `None` for a method's label, and `build_fixture` compares its count. Three tests ran. The types of the
-  arguments of `call_static_as` and `call_on_new_instance` are still the caller's promise. The corpus ran before this change.
-- **One reader each read `json.rs`, `reflect.rs` and `arr.rs`.** One memory suspect is open, the first item of *Next*. The second readers were
-  stopped before they reported, so nothing doubted these reports yet.
-- **The session read the JIT's pages, the artifact cache and the extension loader, and found no hole.** Nobody doubted that yet, and the
-  placement in `crates/nvs-cli/src/cache/per_file.rs:1229` was not read.
+- The conformance corpus ran over the compared argument count: 5 cases failed, the known red ones below. No later change had that run.
+- **A Rust caller enters a unit only on a context armed for that unit** (`expect_armed`, `crates/nvs-codegen/src/lib.rs`). Three tests ran.
+- **Two holes with one cause are fixed.** A Rust caller gave a plain value to an `inout` or a variadic parameter, which reads an address or an array.
+  A `#[Core\Json\Derive]` or `#[Core\Db\Derive]` constructor is `E0461` now, and a variadic `#[Core\Command]` method is `E0789`. Both crashed when run.
+  The search read each Rust caller. `fromJson` and `Core\Reflect` were run and throw a `LogicError`. The other callers were only read.
+- **`Core\Arr::column` with `indexBy` throws a `LogicError` after the key 9223372036854775807.** It is no security fix. Three new cases ran and are green.
+- **One use-after-free is confirmed and not fixed,** the first item of *Next*. Its case is red, so it is in no folder of `tests/`.
+- **The second readers of `arr.rs` and of the pages and the cache reported.** Those of `json.rs` and `reflect.rs` were stopped before they reported.
 - **The tests of the earlier sessions were not run against broken code either.** They count references in `sequence.rs`, `later.rs`, `record.rs`, `callable.rs`,
   `script.rs`, `array/constants.rs` and six files of `ctx/`. The older tests that the `guarded` rows name were read, and did not run.
 - **CI runs no conformance case under ASAN.** The `asan` job runs the tests of `nvs-runtime`, `nvs-stdlib` and `nvs-codegen`, and Miri runs the unit tests of
@@ -381,25 +381,44 @@ Stages 1 to 5 are done, and stage 6 has begun. The register has 310 `unexamined`
 
 Stage 6, the `unsafe` code of the other crates. A hole needs its search for the same cause, its test, its fix, and an entry with a CVSS 4.0 vector.
 
-- [ ] `crates/nvs-types/src/derive.rs:3547` (`check_constructor_parameter`): a suspect, read by one reader with high confidence and not run. It compares a
-  parameter's name and written type, and not `inout` or `...`. `construct_found` (`crates/nvs-stdlib/src/json.rs:5559`) then gives the decoded value to
-  a constructor that reads an address there. First run `nvs check` on a `#[Core\Json\Derive]` class with `public int $x` and
-  `constructor(inout int $x)`, then one with `constructor(int ...$x)`, then both with `#[Core\Db\Derive]`. If they compile, refuse them there. An
-  `Explore` subagent then looks for the same cause: each runtime call of a compiled function that ignores `inout` or a variadic parameter.
-- [ ] `crates/nvs-stdlib/src/arr.rs:4513`: `column` with `{indexBy}` seems to reach the assert of `NvsArray::append` after the key
-  9223372036854775807, so the request ends with a `FATAL`. `append_borrowed_or_refuse` is the way `append` takes. Read, not run.
-- [ ] `crates/nvs-stdlib/src/json.rs:1`: three second `reader` subagents, for `json.rs` (with `json/each.rs` and `json/pieces.rs`), `reflect.rs` and `arr.rs`. What the first ones left open:
+- [ ] `crates/nvs-ir/src/ownership.rs:1964` (`callbacks_are_quiet`): a confirmed use-after-free. `Core\Arr::sort` with `by` calls the `compareTo` of the
+  keys that the function returns. The effect summary of the function does not have that `compareTo`, so a property is lent that it replaces.
+  - The program: `Shop::$items = Core\Arr::sort(Shop::$items, { by: fn(int $x): Key => new Key($x) });` with a `public static array<int> $items`. `Key`
+    implements `Comparable`, and its `compareTo` does `Shop::$items = [];`, adds some new arrays to another static property, and compares. The
+    debug build ends in `make_unique` (`crates/nvs-runtime/src/array.rs:3260`) with "a released array holds the caller's reference".
+  - The case goes to `tests/conformance/in-place/a-compare-to-that-replaces-the-property-does-not-free-a-lent-array.nvst`. It wants the sorted array.
+  - One way to fix it: a function whose result may be an object fails there, because the member may run a hook of the result. Then `of_inst` and `walk`
+    (`crates/nvs-ir/src/effects.rs:387` and `:674`) need the same, because they join only the body of `invoke` too. Read whether the IR has the type of
+    the result. Functions that return a number or text stay lent. `rule:types/a-replaced-value-is-changed-in-place` changes with it.
+  - Search for the same cause: `max`, `min`, `unique` and `groupBy` with `by`, a lent property of an object, an element lend, a result with a
+    `toString`, and a started generator as a result, whose `finally` replaces the slot (`Extracted::drop`, `crates/nvs-stdlib/src/arr.rs:5013`).
+- [ ] `crates/nvs-ext/src/wasi/files.rs:78`: a suspect of the second reader, not run. A component's folders come from its grants, and no check of the
+  data folder was found there. `data_folder_refusal` (`crates/nvs-runtime/src/capability.rs:323`) keeps a script out of `cache/` and `run/`. A component
+  with a write grant over the data folder could then write native code into the cache. Test it first. No test covers `cache/` for a script either.
+- [ ] `crates/nvs-runtime/src/capability.rs:295`: a suspect of the same reader, not run. Only `cache/` below the data folder is refused. A
+  `file_cache_dir` outside of it, below a folder that a script may write, seems open to a script. The checksum of an entry has no key.
+- [ ] `crates/nvs-stdlib/src/json.rs:1` and `crates/nvs-stdlib/src/reflect.rs:1`: a second `reader` subagent for each. What the first ones left open:
   - Whether the lowering keeps a reference to each borrowed argument of a `Core` call that runs a program's code. `set` of `ClassInfo` reads the
     name after a `set` hook. `PLAIN_MEMBERS` is at `crates/nvs-stdlib/src/registry.rs:4546`.
-  - How `plain` is proven for the property lend (`crates/nvs-ir/src/ownership.rs:1979`), and whether the element lend has the same condition.
-  - Not read: `reflect.rs:1165-2099`, `json.rs:3460-3880` (`fill`), `crate::sort`, `compare_values` and the table operations behind `rekey` and `permute`.
-- [ ] `crates/nvs-stdlib/src/json.rs:3116`: write these reasons again, which the first readers call false or incomplete:
+  - Not read: `reflect.rs:1165-2099` and `json.rs:3460-3880` (`fill`).
+- [ ] `crates/nvs-stdlib/src/json.rs:3116`: write these reasons again, which the readers call false or incomplete:
   - `crates/nvs-stdlib/src/json.rs`: `:3116`, `:4545`, `:4573`, `:4595`, `:5559` and `:6835`.
-  - `crates/nvs-stdlib/src/arr.rs`: `:2862`, `:3184`, `:3248`, `:3292`, `:5013`, `:7021` and `:7038`. `borrowed` (`:3071`) is safe and takes any raw pointer.
+  - `crates/nvs-stdlib/src/arr.rs`: `:3184` (the value may also be an entry of a nested array, or of the subject that `apply` owns), `:5013` (also a key
+    that the frame built, and its retain of `$initial`), `:7021` and `:7042` (the shape contract and the document's reference are missing).
+    The second reader calls `:2862`, `:3248`, `:3292` and `:7037` true. `borrowed` (`:3064`) takes any raw pointer and is safe, so make it `unsafe` or
+    give it a `&Value`. Each caller passes a live array. `options_of` (`crates/nvs-stdlib/src/cli.rs:1932`) returns values it does not retain, and
+    whether `select` parks while it uses them was not checked.
   - `crates/nvs-stdlib/src/reflect.rs`: `:1068`, `:3193`, `:4108`, `:4181`, `:4286` and `:4398`. `:1035` and `:1087` are safe and take a raw pointer.
-- [ ] A second reader for `crates/nvs-codegen/src/lib.rs:881`, `crates/nvs-codegen/src/pool.rs:320`, `crates/nvs-ext/src/load.rs:409`,
-  `crates/nvs-cli/src/cache.rs:858` and `crates/nvs-cli/src/cache/per_file.rs:1229`. Then these rows are `guarded`. `crates/nvs-ext/tests/cache.rs` has the
-  guards of the loader, and `an_artifact_is_verified_whole_before_any_page_is_executable` is the one of the cache.
+- [ ] `crates/nvs-codegen/src/lib.rs:1243`: `call_on_new_instance`, `call_static`, `call_static_as` and `build_fixture` are safe functions and do not
+  compare the types of their arguments. Make them `unsafe`, or compare. Their callers are in `crates/nvs-cli/src/runner.rs`.
+  - Reasons to write again: `:927`, `:935`, `:1177`, `:2314`, `:2342` and `:3358` of the same file. A placed unit's code comes from a verified
+    cache entry, and not from this compile.
+  - `crates/nvs-ext/src/load.rs:409`: `ModuleCache` is a safe trait, and its bytes go into `Component::deserialize`. Make the trait `unsafe`.
+  - `crates/nvs-codegen/src/pool.rs` has no suspect. `compile_threads_run_below_the_caller_where_the_scheduler_shares` runs its blocks, so its row can
+    be `guarded`.
+- [ ] `crates/nvs-cli/src/cache/per_file.rs:1227` (`map_code`): no test shows that a placed page is never writable and executable. `crates/nvs-cli/src/cache.rs:2432`
+  names a test that does not exist, `a_warm_hit_maps_private_writable_relocates_then_makes_the_pages_executable`. Write it. A large `align` or
+  `addend` of an entry (`:1193` and `:1299`) seems to end in a panic and not in a cache miss. Read, not run.
 - The rows of the stage are those with `"table": "unsafe"` in `data/security-claims.json`: 71 files of `nvs-stdlib`, 11 of `nvs-host`, 9 of
   `nvs-cli`, 3 of `nvs-config`, 2 of `nvs-codegen`, and one each of `nvs-db` and `nvs-ext`.
 - Not checked for a value that a context leaves: the types behind `HeldReader` and `ExitDrain`.
@@ -409,6 +428,14 @@ Stage 6, the `unsafe` code of the other crates. A hole needs its search for the 
 - Not read in the runtime: the order in which `crates/nvs-cli/src/runner.rs` drops its contexts, and the callers of `decode`, `of_operand` and `restricted`.
 - Not compared by `emit_helper`'s check: `emit_extension_call`, the call of `nvs_object_new_refused`, the variadic calls, and the floors of
   `nvs_runtime::bodiless_floor`, whose slots the virtual call fills. The first and the third pass their count.
+
+The full gate of the refused parameter forms may be red in these:
+
+- `crates/nvs-types/tests/commands.rs` and the unit tests of `derive.rs`, which compile and did not run. A list of the diagnostic codes, because the
+  cards of `E0461` and `E0789` changed. The other cases `tests/conformance/core/arr-column-*` and `command-*`.
+- The proofs and website stamps of `lang:attributes/core-json-derive-and-core-json-field-a-class-with-a-json-codec`,
+  `lang:attributes/core-command-and-core-option-the-command-table` and `Core\Arr::column`, `docs/reference/lang/90-attributes.md`, and
+  `docs/ground-rules.md` for the two changed rules.
 
 The full gate of the armed context may be red in these:
 
