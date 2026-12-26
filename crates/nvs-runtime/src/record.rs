@@ -595,4 +595,43 @@ mod tests {
             })
         );
     }
+
+    /// A record borrows the value it walks: every count is the same afterwards,
+    /// also for the list it makes of a store whose keys are private.
+    #[test]
+    fn a_record_of_a_value_changes_no_reference_count() {
+        let mut table = crate::object::ClassTable::new();
+        let plain = table.define("Plain", &["items", "text"], &[]);
+        let store = table.define("Store", &["items", "text"], &[]);
+        table.set_keyed_stores(store, |_| {}, |_| true);
+        for (class, private) in [(plain, false), (store, true)] {
+            let text = crate::NvsStr::new(b"an entry long enough to be on the heap");
+            let mut items = NvsArray::new();
+            items.set(crate::NvsStr::new(b"its key"), Value::bytes(text.clone()));
+            #[expect(unsafe_code, reason = "the table outlives the object")]
+            // SAFETY: as the reason says.
+            let object = unsafe { NvsObj::new(table.desc(class)) };
+            object.set_field(0, Value::array(items.clone()));
+            object.set_field(1, Value::bytes(text.clone()));
+            let value = crate::OwnedValue::from(object.clone());
+
+            let Node::Object { properties, .. } = node(value.get()) else {
+                panic!("an object is an object node");
+            };
+            assert_eq!(
+                matches!(properties[0].1, Node::Sequence(_)),
+                private,
+                "private keys are not shown"
+            );
+            assert_eq!(properties_past(value.get(), 1).len(), 1);
+            assert!(matches!(property(value.get(), "items"), Read::Value(_)));
+            assert!(matches!(property(value.get(), "none"), Read::Missing));
+
+            assert_eq!(object.refcount(), 2);
+            assert_eq!(items.refcount(), 2);
+            assert_eq!(text.refcount(), 3);
+            drop((value, object, items));
+            assert_eq!(text.refcount(), 1, "each owner was freed once");
+        }
+    }
 }

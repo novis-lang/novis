@@ -1404,4 +1404,50 @@ mod tests {
         }
         drop(table);
     }
+
+    /// The argument a caller gives away is released once: by the callee it
+    /// reaches, and by the call itself where it never reaches one. A lent
+    /// argument keeps its count.
+    #[test]
+    fn a_given_argument_is_released_once_whether_or_not_it_reaches_the_callee() {
+        let mut ctx = Ctx::new(OutputSink::Sink);
+        let (table, callable) = one_int_param();
+        let text = crate::NvsStr::new(b"an argument long enough to be on the heap");
+        let given = || Value::bytes(text.clone());
+
+        let wrong_type = call_callable_giving(&mut ctx, callable, &[given()], 0);
+        assert!(wrong_type.is_err(), "the parameter takes an `int`");
+        assert_eq!(text.refcount(), 1, "a refused argument is released");
+
+        let past_the_last = call_callable_giving(&mut ctx, callable, &[Value::int(1), given()], 1);
+        assert!(past_the_last.is_ok());
+        assert_eq!(text.refcount(), 1, "a trimmed argument is released");
+
+        #[expect(
+            unsafe_code,
+            reason = "this frame has the callable, and the handle is never dropped"
+        )]
+        // SAFETY: as the reason says.
+        let object = std::mem::ManuallyDrop::new(unsafe {
+            NvsObj::from_raw(callable.obj_ptr().expect("an object"))
+        });
+        let any = Value::int(i64::from(CALLABLE_PARAM_TAG_ANY));
+        object.set_field(CALLABLE_PARAM_TAGS_SLOT, any);
+        assert!(call_callable_giving(&mut ctx, callable, &[given()], 0).is_ok());
+        assert_eq!(text.refcount(), 1, "the callee released it");
+
+        let lent = crate::OwnedValue::bytes(text.clone());
+        assert!(call_callable(&mut ctx, callable, &[lent.get()]).is_ok());
+        assert_eq!(text.refcount(), 2, "a lent argument keeps its count");
+        assert_eq!(object.refcount(), 1, "each call gave the receiver back");
+        #[expect(
+            unsafe_code,
+            reason = "the case owns the one reference `one_int_param` made"
+        )]
+        // SAFETY: as the reason says, and the table is dropped after it.
+        unsafe {
+            callable.release();
+        }
+        drop(table);
+    }
 }

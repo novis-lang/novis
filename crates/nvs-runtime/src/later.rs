@@ -674,3 +674,51 @@ fn release(value: Value) {
 
 /// The `origin` field a slot's failure carries in its log record.
 const ORIGIN: &str = "Core\\Html::later";
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::callable::{NativeBody, native_callable};
+    use crate::ctx::OutputSink;
+    use crate::object::NvsObj;
+
+    struct Prints;
+
+    impl NativeBody for Prints {
+        fn run(ctx: &mut Ctx) {
+            ctx.write_output(b"filled").expect("a buffer takes bytes");
+        }
+    }
+
+    /// A slot gives its callable back once: after it ran, when the page has its
+    /// placeholder nowhere or twice, and when the request ends before the pass.
+    #[test]
+    fn a_slot_gives_its_callable_back_once_on_every_way_out() {
+        for (copies, page) in [
+            (Some(1), Some("filled")),
+            (Some(0), Some("")),
+            (Some(2), None),
+            (None, None),
+        ] {
+            let callable = native_callable::<Prints>();
+            #[expect(unsafe_code, reason = "this frame has the reference it adopts")]
+            // SAFETY: as the reason says. The slot gets the one `clone` makes.
+            let held = unsafe { NvsObj::from_raw(callable.obj_ptr().expect("an object")) };
+            let mut ctx = Ctx::new(OutputSink::Buffer(Vec::new()));
+            let marker = ctx.register_later(Value::object(held.clone()), b"wait", b"failed", None);
+            assert_eq!(held.refcount(), 2);
+            if let Some(copies) = copies {
+                ctx.write_output(&marker.repeat(copies))
+                    .expect("a buffer takes bytes");
+                run_later(&mut ctx);
+                assert_eq!(held.refcount(), 1, "{copies} copies of the placeholder");
+            }
+            if let Some(page) = page {
+                let body = ctx.take_buffered_output().expect("a buffer");
+                assert_eq!(String::from_utf8_lossy(&body), page);
+            }
+            drop(ctx);
+            assert_eq!(held.refcount(), 1, "{copies:?} copies of the placeholder");
+        }
+    }
+}

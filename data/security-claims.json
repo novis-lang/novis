@@ -12125,7 +12125,13 @@
       "claim": "Memory unsafety",
       "table": "unsafe",
       "path": "crates/nvs-runtime/src/abi.rs",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-runtime/src/abi.rs::a_cancelled_owning_member_leaves_its_subject_with_the_caller",
+        "test:crates/nvs-runtime/src/abi.rs::a_releasing_member_frees_its_receiver_once_on_a_value_and_on_a_fault",
+        "test:crates/nvs-runtime/src/abi.rs::a_panic_after_the_take_ends_the_process",
+        "test:crates/nvs-runtime/src/abi.rs::a_dropped_fault_frees_its_slot_values"
+      ]
     },
     {
       "claim": "Memory unsafety",
@@ -12189,7 +12195,13 @@
       "claim": "Memory unsafety",
       "table": "unsafe",
       "path": "crates/nvs-runtime/src/callable.rs",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-runtime/src/callable.rs::a_given_argument_is_released_once_whether_or_not_it_reaches_the_callee",
+        "test:crates/nvs-runtime/src/callable.rs::an_object_that_is_no_callable_has_no_arity_and_no_parameter_tags",
+        "test:crates/nvs-runtime/src/callable.rs::a_debug_build_checks_a_proven_callback_and_traps_a_mismatch",
+        "case:tests/conformance/callables/bind-bindto-and-call-rebind-this-to-the-same-class-or-a-subclass.nvst"
+      ]
     },
     {
       "claim": "Memory unsafety",
@@ -12303,7 +12315,11 @@
       "claim": "Memory unsafety",
       "table": "unsafe",
       "path": "crates/nvs-runtime/src/descriptions.rs",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-runtime/src/descriptions.rs::an_arena_object_is_the_immortal_bytes_with_its_class_and_slots",
+        "test:crates/nvs-runtime/src/descriptions.rs::thousands_of_values_take_one_allocation_per_chunk"
+      ]
     },
     {
       "claim": "Memory unsafety",
@@ -12325,7 +12341,12 @@
       "claim": "Memory unsafety",
       "table": "unsafe",
       "path": "crates/nvs-runtime/src/graph.rs",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "fuzz:serialize",
+        "test:crates/nvs-runtime/src/graph.rs::a_refcount_one_value_moves_rather_than_copying",
+        "test:crates/nvs-runtime/src/graph.rs::a_payload_refused_partway_frees_every_object_it_built"
+      ]
     },
     {
       "claim": "Memory unsafety",
@@ -12341,7 +12362,11 @@
       "claim": "Memory unsafety",
       "table": "unsafe",
       "path": "crates/nvs-runtime/src/identity.rs",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-runtime/src/identity.rs::equal_arrays_compare_ordered_and_element_wise",
+        "test:crates/nvs-runtime/src/identity.rs::an_object_is_identical_only_to_itself"
+      ]
     },
     {
       "claim": "Memory unsafety",
@@ -12353,7 +12378,11 @@
       "claim": "Memory unsafety",
       "table": "unsafe",
       "path": "crates/nvs-runtime/src/later.rs",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-runtime/src/later.rs::a_slot_gives_its_callable_back_once_on_every_way_out",
+        "test:crates/nvs-runtime/src/object.rs::a_generator_in_an_unrun_later_slot_runs_no_finally_on_the_parent"
+      ]
     },
     {
       "claim": "Memory unsafety",
@@ -12386,7 +12415,10 @@
       "claim": "Memory unsafety",
       "table": "unsafe",
       "path": "crates/nvs-runtime/src/record.rs",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-runtime/src/record.rs::a_record_of_a_value_changes_no_reference_count"
+      ]
     },
     {
       "claim": "Memory unsafety",
@@ -12417,7 +12449,13 @@
       "claim": "Memory unsafety",
       "table": "unsafe",
       "path": "crates/nvs-runtime/src/sequence.rs",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-runtime/src/sequence.rs::a_walk_of_an_array_keeps_the_count_of_every_element",
+        "test:crates/nvs-runtime/src/sequence.rs::a_walk_of_a_cursor_gives_back_every_reference_when_a_member_throws",
+        "case:tests/conformance/core/json-encode-each-keeps-a-source-that-ends-its-own-walk.nvst",
+        "case:tests/conformance/core/a-method-core-calls-by-name-is-compared-with-the-call.nvst"
+      ]
     },
     {
       "claim": "Memory unsafety",

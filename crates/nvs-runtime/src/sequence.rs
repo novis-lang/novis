@@ -539,3 +539,201 @@ fn call_member(ctx: &mut Ctx, member: &Member) -> Result<Value, Fault> {
         crate::dispatch::call_at(ctx, member.receiver, member.code, &[])
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::abi::{NvsFn, OK, THROWN};
+    use crate::object::{ClassTable, MethodRow, NvsObj};
+    use crate::string::NvsStr;
+    use crate::{OutputSink, OwnedValue, Tag};
+
+    /// What a cursor of these tests has in its slots: how many elements it gave,
+    /// the element, and the count at which `advance` throws.
+    const GIVEN: usize = 0;
+    const ELEMENT: usize = 1;
+    const THROWS_AT: usize = 2;
+
+    /// Runs `body` over the receiver of a member call, then releases it, as a
+    /// compiled member does.
+    #[expect(
+        unsafe_code,
+        reason = "`call_member` passes one live receiver, which the callee releases"
+    )]
+    fn on_receiver<T>(args: *const Value, body: impl FnOnce(&NvsObj) -> T) -> T {
+        // SAFETY: as the reason says, and the handle is never dropped.
+        unsafe {
+            let receiver = *args;
+            let ptr = receiver.obj_ptr().expect("a cursor is an object");
+            let done = body(&ManuallyDrop::new(NvsObj::from_raw(ptr)));
+            receiver.release();
+            done
+        }
+    }
+
+    #[expect(
+        unsafe_code,
+        reason = "`call_member` passes a live context, one receiver and a live result slot"
+    )]
+    unsafe extern "C" fn advance(ctx: *mut Ctx, args: *const Value, out: *mut Value) -> i32 {
+        let (given, throws_at) = on_receiver(args, |cursor| {
+            let given = cursor.field(GIVEN).as_int().expect("a count") + 1;
+            cursor.set_field(GIVEN, Value::int(given));
+            (given, cursor.field(THROWS_AT).as_int().expect("a count"))
+        });
+        // SAFETY: as the reason says.
+        unsafe {
+            *out = Value::bool(given <= 3);
+            if given == throws_at {
+                (*ctx).set_pending("the cursor failed");
+                return THROWN;
+            }
+        }
+        OK
+    }
+
+    #[expect(
+        unsafe_code,
+        reason = "`call_member` passes one receiver and a live result slot, and the element \
+                  given back has a reference of its own"
+    )]
+    unsafe extern "C" fn current(_ctx: *mut Ctx, args: *const Value, out: *mut Value) -> i32 {
+        // SAFETY: as the reason says. The slot has the element while the handle lives.
+        unsafe {
+            *out = on_receiver(args, |cursor| {
+                let element = cursor.field(ELEMENT);
+                element.retain();
+                element
+            });
+        }
+        OK
+    }
+
+    fn row(name: &str, code: NvsFn) -> MethodRow {
+        MethodRow {
+            name: name.into(),
+            code: code as *const u8,
+            arity: 0,
+            param_tags: 0,
+            param_names: Default::default(),
+            param_types: Default::default(),
+            public: true,
+            protected: false,
+            native: false,
+            param_classes: Default::default(),
+            param_checks: Default::default(),
+            is_static: false,
+            by_reference: false,
+            declaring: None,
+        }
+    }
+
+    /// An array walk gives each element a reference of its own, and a walk that
+    /// its sink stops releases nothing the sink already took.
+    #[test]
+    fn a_walk_of_an_array_keeps_the_count_of_every_element() {
+        let mut ctx = Ctx::new(OutputSink::Sink);
+        let text = NvsStr::new(b"an element long enough to be on the heap");
+        let mut array = NvsArray::new();
+        for _ in 0..3 {
+            array.append(Value::bytes(text.clone()));
+        }
+        let subject = OwnedValue::from(array);
+        assert_eq!(text.refcount(), 4);
+
+        let drained = drain(&mut ctx, subject.get(), None, "the test").expect("an array drains");
+        assert_eq!(text.refcount(), 7, "each element has its own reference");
+        for value in drained {
+            #[expect(unsafe_code, reason = "`drain` gives its caller each reference")]
+            // SAFETY: as the reason says.
+            drop(unsafe { OwnedValue::from_raw(value) });
+        }
+        assert_eq!(text.refcount(), 4);
+
+        let mut taken = 0;
+        let refused = for_each(&mut ctx, subject.get(), "the test", &mut |value| {
+            #[expect(unsafe_code, reason = "the sink owns each value it is given")]
+            // SAFETY: as the reason says.
+            drop(unsafe { OwnedValue::from_raw(value) });
+            taken += 1;
+            if taken == 2 {
+                return Err(Fault::fatal("the sink stops"));
+            }
+            Ok(())
+        });
+        assert!(refused.is_err());
+        assert_eq!(
+            text.refcount(),
+            4,
+            "a sink that fails already took its value"
+        );
+
+        let started = start(&mut ctx, subject.get(), "the test").expect("an array starts");
+        let mut from = 0;
+        let pulled = pull(&mut ctx, started, &mut from, "the test")
+            .expect("an array pulls")
+            .expect("a first element");
+        assert_eq!(text.refcount(), 5);
+        #[expect(unsafe_code, reason = "`start` and `pull` each give one reference")]
+        // SAFETY: as the reason says.
+        unsafe {
+            pulled.release();
+            started.release();
+        }
+        assert_eq!(text.refcount(), 4);
+        drop(subject);
+        assert_eq!(text.refcount(), 1, "the array was freed once");
+    }
+
+    /// A walk of a cursor keeps the cursor's count, whether it ends or a member
+    /// throws, and a throw gives back every element the walk kept.
+    #[test]
+    #[expect(
+        unsafe_code,
+        reason = "each value is released by the frame that has it"
+    )]
+    fn a_walk_of_a_cursor_gives_back_every_reference_when_a_member_throws() {
+        let mut table = ClassTable::new();
+        let id = table.define("Cursor", &["given", "element", "throwsAt"], &[]);
+        // SAFETY: both rows are functions of this module that read one receiver.
+        unsafe {
+            table.set_methods(id, vec![row(ADVANCE, advance), row(CURRENT, current)]);
+        }
+        let mut ctx = Ctx::new(OutputSink::Sink);
+        let text = NvsStr::new(b"an element long enough to be on the heap");
+        for (throws_at, kept) in [(0, 3), (3, 0)] {
+            // SAFETY: the table outlives the object.
+            let object = unsafe { NvsObj::new(table.desc(id)) };
+            object.set_field(GIVEN, Value::int(0));
+            object.set_field(ELEMENT, Value::bytes(text.clone()));
+            object.set_field(THROWS_AT, Value::int(throws_at));
+            let cursor = Value::object(object.clone());
+
+            let drained = drain(&mut ctx, cursor, None, "the test");
+            assert_eq!(object.refcount(), 2, "the walk gave the cursor back");
+            assert_eq!(text.refcount(), 2 + kept, "throws at {throws_at}");
+            assert_eq!(drained.is_err(), throws_at != 0);
+            for value in drained.unwrap_or_default() {
+                assert_eq!(value.tag(), Some(Tag::Bytes));
+                // SAFETY: `drain` gives its caller each reference.
+                unsafe { value.release() };
+            }
+
+            object.set_field(GIVEN, Value::int(0));
+            let started = start(&mut ctx, cursor, "the test").expect("a cursor starts");
+            let mut from = 0;
+            while let Ok(Some(value)) = pull(&mut ctx, started, &mut from, "the test") {
+                // SAFETY: `pull` gives its caller the reference.
+                unsafe { value.release() };
+            }
+            assert_eq!(object.refcount(), 3, "each pull gave its hold back");
+            // SAFETY: `start` gave one reference, and `cursor` has its own.
+            unsafe {
+                started.release();
+                cursor.release();
+            }
+            drop(object);
+            assert_eq!(text.refcount(), 1, "the cursor was freed once");
+        }
+    }
+}
