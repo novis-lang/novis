@@ -238,6 +238,12 @@ The session keeps the judgment, the tests and the register.
 
 - [ ] Each row of `CAPABILITIES` (`crates/nvs-stdlib/src/registry.rs:2172`), and each member with no row that reaches
   a file, the network, a process or the environment.
+  - [x] An object that crosses into a child with fewer grants gives it none (`crates/nvs-cli/tests/handle_grants.rs`).
+  - [x] A first `reader` listed the suspects and the guards of each part of the table.
+  - [ ] Each suspect of the first readers is run, and fixed or written as safe.
+  - [ ] Each member with no guard has a test that calls it without its grant.
+  - [ ] Each named guard was opened, and the rows of the register have them.
+  - [ ] The classes no reader checked are read, and the gaps of the source scans are closed.
 - [ ] Paths: links, `..`, case, short names and device names on Windows, and a file changed between its check and its
   use (`crates/nvs-runtime/src/beneath.rs:1`).
 - [ ] Network: the checked address is the one that is connected, over redirects, proxies and every client
@@ -311,15 +317,18 @@ The session keeps the judgment, the tests and the register.
 
 ### State
 
-Stages 1 to 3 are done, and no confirmed hole is open. No row of the claim `Request or isolate boundary escape` is
-`unexamined`. The register has 786 `unexamined` rows, all of other claims.
+Stages 1 to 3 are done, and stage 4 has started. No confirmed hole is open. The register has 784 `unexamined` rows.
 
-b77523abb6 guards the last 13 rows of the table `shared-state`: three new tests, and `used_by` for seven private values. The
-commit after it closes the row of `crates/nvs-runtime/src/graph.rs` with the decision that a plain stored value has no seal.
-Two programs were checked for it with `nvs check`: text from the shared store `as string` does not compile as SQL, and a plain
-`string` property of a class read back with `as` does. The rule says so.
+Two holes of one pattern were confirmed by a test and fixed: an object that a granted member returned still worked in a child
+that `spawn script` started with fewer `grants`. 00e6a6aafc fixes it for `Core\Cache\Store`, and the commit after it for
+`Core\Http\Target`. `crates/nvs-cli/tests/handle_grants.rs` has the four tests. A reader searched every class that crosses
+(`ClassDesc::refusal`, `crates/nvs-runtime/src/object.rs:2293`) and named no third one. `Core\Http\Part` asks again at the open.
+`Core\WebPush\Subscription` was read only in part.
 
-Green: `cargo build`, clippy, the three new tests by name, `shared-state --check` and `security-claims --check`.
+Three first readers went over the whole table. Their reports are pointers: the second reader of each part did not run, and no guard
+they named was opened by the session.
+
+Green: `cargo build`, clippy, the four new tests, `security-claims --check` and `site --check changes`.
 
 The three red jobs of the nightly run 51765271013 are of 7d05d59a4c, the tip of `origin/main`. An earlier session found that
 dc97f8bab8 (the two Linux jobs) and db6e557a43 (the Miri shards) fix them. Both are on the local `main` and not pushed, so the
@@ -327,16 +336,42 @@ sweep names these jobs until a push. Their logs were not read again.
 
 ### Next
 
-Stage 4, in the order of its items. Its unexamined rows are 196 of `capabilities`, 176 of `needs-none`, 45 of
-`extension-imports`, 1 of `constructs` and 11 with an `at`.
+Stage 4, its first item. Its unexamined rows are 196 of `capabilities`, 174 of `needs-none`, 45 of `extension-imports`, 1 of
+`constructs` and 11 with an `at`. Run each suspect with a test before any fix. None of them was run.
 
-- [ ] `crates/nvs-stdlib/src/registry.rs:2172`: the first item, each row of `CAPABILITIES` and each member that needs none. Two
-  `reader` subagents per part of the table, as § *Standing decisions* says. Start with the members that reach a file.
-- [ ] `crates/nvs-stdlib/src/cache.rs:2785`: does a `Core\Cache\Store` given to an isolate with fewer grants still work?
-  `on_configured` asks for no `cache.shared` grant. Write the test first. It is a suspect of the backlog, read in the code and not run.
+- [ ] `crates/nvs-db/src/sqlite.rs:804`: can SQLite delete a file outside the grant? A crafted `x.db-journal` may name a
+  super-journal elsewhere, which SQLite may delete after the rollback. Test it on two folders of the test's own. It is the
+  worst one if it is true.
+- [ ] `crates/nvs-stdlib/src/queue.rs:4917`: `push` declares `script.spawn` and asks no grant when it runs. A child with
+  `grants: []` can start a job, and the job runs with `[]`. `spawn script` throws there. Also check whether a job of an `[[app]]`
+  runs with the grants of the worker's own configuration (`crates/nvs-cli/src/worker.rs:1705`).
+- [ ] `crates/nvs-server/src/statics.rs:189`: `sendFile` checks the path at the call and opens it by name at the send. A program
+  that moves a link to that name in between may send a file outside its grant. `crates/nvs-cli/src/main.rs:2755` does the same.
+- [ ] `crates/nvs-config/src/capability.rs:1818`: on Linux and macOS, a path that leaves the grant and comes back with `..` may
+  tell whether a folder outside it exists. Run it in WSL.
+- [ ] `crates/nvs-runtime/src/ctx/trace.rs:1443` and `crates/nvs-runtime/src/ctx/profile.rs:106`: each creates its file by name after
+  the check, outside `beneath`. `crates/nvs-stdlib/src/db/open.rs:1018` opens a SQLite file the same way.
+- [ ] `crates/nvs-stdlib/tests/capability.rs:437`: the scan does not see `NvsTcp::connect_timeout`, `NvsUnix`, `to_socket_addrs`,
+  `nvs_db::*::connect`, `key_file_bytes`, `prepare_private_file`, `TraceSink::create`, a braced import such as
+  `use std::{fs, env}`, or a door imported by its bare name. `require` with a variable capability is skipped at `:722`.
+- [ ] `crates/nvs-stdlib/src/registry.rs:2185`: members for which the readers found no test that calls them without the grant: `Env::get`, `secret` and `all`,
+  `Config::get` and `secret`, `Process::spawn`, `Net::bindDatagram`, `WebPush::send`, `Cache::shared`, `RateLimit::consume`,
+  `Mail::send`, `Mail\Attachment::inlineFile`, `Queue::push`, `delete` and `purge`, `Socket::upgrade`, `Sse::upgrade`, the
+  method form of `spawn script`, the four of `Storage`, `Zip::extract` and `createForFile`, `Request\Part::saveTo` and the folder
+  block of `FileTransfer`. The other members of `Http\Client` share `approved` with `get`.
+- [ ] `crates/nvs-stdlib/src/io.rs:1`: the guards the readers named for the rest are the tests `core_io_*` of `crates/nvs-stdlib/src/io.rs`, and the cases of
+  `tests/conformance/core/` whose names have `grant`, `asks`, `refuse` or `outside`. Open each before its row says `guarded`.
+- [ ] `crates/nvs-stdlib/src/registry.rs:2908`: classes no reader checked: `Core\Test` and its members, `Reflect`, `Program\FoundClass`, `Script`, `Command`, `Signal`,
+  `Fatal`, `Server`, `Budget`, `Router`, `Cli`, `Response` and `Config::all`.
+- [ ] Reasons to correct: the row of `Core\Log::write` (`crates/nvs-stdlib/src/registry.rs:2584`) speaks of a `file:` target as a
+  later thing, and a reader says it exists. `Queue::status`, `cancel` and `stats`, `Session`, `Csrf` and `Passkey` reach a store the
+  operator configured, which their reasons do not all say.
 
 These may be red in the full gate:
 
+- A test that gives a `Core\Http\Target` or a shared `Core\Cache\Store` to a context without the grant, such as one in
+  `crates/nvs-stdlib/src/http.rs` or `cache.rs`. None of those ran. The proofs and website stamps of `Core\Http::allowUrl` and
+  `Core\Cache::shared`, whose `about.md` changed, and the text of `nvs meta` for `Core\Cache\Store`.
 - The other tests of `crates/nvs-cli/src/worker/snapshot.rs` and `crates/nvs-runtime/src/spool.rs`, whose two lock helpers are gone.
   The website stamps and the proofs of `[cache.shared]`, whose `about.md` has a new paragraph.
 - The other tests of `tools/nv` that read a register or a schema, because `shared-state` has a new field and its table has five
@@ -469,6 +504,8 @@ These may be red in the full gate:
 
 ### Backlog
 
+- `Core\Process::run` takes any `env`, so a program with `process.exec` for one path and a writable folder may load its own code
+  with `LD_PRELOAD`. It is a question of what the grant promises. Reported by a reader, not run.
 - **For the full gate:** not run from the sessions before:
   - `the_schema_is_read_once_per_pool` (`crates/nvs-stdlib/tests/ldap.rs`), which needs Samba, and the queue's collation test on
     MariaDB.
