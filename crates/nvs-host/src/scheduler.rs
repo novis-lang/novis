@@ -1082,7 +1082,17 @@ impl Scheduler {
                 // It is erased to `*const ()` so that `nvs-runtime` — the crate
                 // every compiled unit links — needs no coroutine dependency.
                 let raw = std::ptr::from_ref(yielder).cast::<()>();
-                ctx.set_yielder(raw);
+                #[allow(
+                    unsafe_code,
+                    reason = "`raw` is this coroutine's own yielder, and both ways out of the \
+                              body below null it"
+                )]
+                // SAFETY: `yielder` is borrowed for the whole of this body, which is what
+                // runs `ctx`. `run_task` returns on a contained panic too, and a forced
+                // unwind drops `ctx` with this stack.
+                unsafe {
+                    ctx.set_yielder(raw);
+                }
                 // The same pointer, published a second time for code that was handed
                 // no `Ctx` at all — a `std::io::Read` on a socket. `RUNNING`'s docs
                 // own why the task maintains this rather than the scheduler.
@@ -1096,7 +1106,11 @@ impl Scheduler {
                 // Cleared on both paths, the contained-panic one included, so no
                 // pointer to a stack that is about to go away can escape in the
                 // context.
-                ctx.set_yielder(std::ptr::null());
+                #[allow(unsafe_code, reason = "null is always allowed")]
+                // SAFETY: as the reason says.
+                unsafe {
+                    ctx.set_yielder(std::ptr::null());
+                }
                 RUNNING.set(None);
                 Finished { id, ctx, outcome }
             })

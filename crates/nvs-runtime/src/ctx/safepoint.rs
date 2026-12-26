@@ -533,14 +533,20 @@ impl Ctx {
     /// Publishes the coroutine yielder for the task this request runs inside,
     /// or clears it with a null pointer.
     ///
-    /// Safe to call, because storing a pointer cannot go wrong; what the
-    /// caller owes is the contract [`Ctx::yielder`]'s *reader* relies on, and
-    /// `nvs-host`'s scheduler is the one place that discharges it — **the
-    /// pointer must outlive every read of it**, which holds exactly while the
-    /// coroutine whose stack the yielder lives on is the one running this
-    /// context, and is why the scheduler nulls it again before the context
-    /// leaves the coroutine.
-    pub fn set_yielder(&mut self, yielder: *const ()) {
+    /// Every park reads the pointer back as the yielder it was, so a wrong one
+    /// is undefined behaviour at the next wait and not here.
+    ///
+    /// # Safety
+    ///
+    /// `yielder` is null, or the erased address of the yielder of the
+    /// coroutine that runs this context, of the type `nvs-host`'s scheduler
+    /// reads it as. It stays valid until it is replaced, so the caller nulls it
+    /// before the context leaves the coroutine.
+    #[expect(
+        unsafe_code,
+        reason = "storing the pointer is safe, and each park reads through it later"
+    )]
+    pub unsafe fn set_yielder(&mut self, yielder: *const ()) {
         self.yielder = yielder;
     }
 

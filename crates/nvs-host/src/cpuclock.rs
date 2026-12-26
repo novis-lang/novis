@@ -244,8 +244,8 @@ fn burned(clock: Clock) -> Option<Duration> {
         unsafe_code,
         reason = "`clock_gettime` on a thread's CPU clock has no `std` spelling. The \
                   out-parameter is a stack `timespec` this call owns exclusively, the struct is \
-                  plain data with no invalid bit pattern, and a clock id whose thread has ended \
-                  is refused by the kernel rather than read."
+                  plain data with no invalid bit pattern. Any clock id is allowed: one whose \
+                  thread has ended is an error, or the time of a later thread with the same id."
     )]
     let spent = unsafe {
         let mut spent: libc::timespec = std::mem::zeroed();
@@ -293,8 +293,9 @@ fn burned(clock: Clock) -> Option<Duration> {
         reason = "`GetThreadTimes` is the Windows spelling of a thread's own CPU clock and `std` \
                   has none. The caller's own thread is read through its pseudo-handle, which \
                   needs no closing; any other is opened and closed inside this call for the \
-                  narrowest right that answers the question, and a thread that has ended is \
-                  refused rather than read. The four out-parameters are stack `FILETIME`s this \
+                  narrowest right that answers the question. Any id is allowed: one whose thread \
+                  has ended is an error, or the time of a later thread with the same id. The \
+                  four out-parameters are stack `FILETIME`s this \
                   call owns exclusively."
     )]
     let spent = unsafe {
@@ -375,7 +376,8 @@ fn burned(clock: Clock) -> Option<Duration> {
                   it is off its processor, and the matching `thread_resume` below restarts it. \
                   The thread named is never the caller, checked above, and nothing between the \
                   two calls takes a lock or allocates, so it cannot wait on the stopped thread. \
-                  A thread that has ended is refused by the kernel rather than stopped."
+                  Any port name is allowed: one whose thread has ended is an error, or stops \
+                  and restarts a later thread with the same name."
     )]
     let held = unsafe { thread_suspend(clock) } == libc::KERN_SUCCESS;
     let read = basic_info_burned(clock);
@@ -432,8 +434,8 @@ fn basic_info_burned(clock: Clock) -> Option<Duration> {
         reason = "`thread_info` is the macOS spelling of another thread's CPU clock and `std` has \
                   none. The out-parameter is a stack `thread_basic_info` this call owns \
                   exclusively, plain integers with no invalid bit pattern, and `count` tells the \
-                  kernel its exact size in `integer_t`s. A port name whose thread has ended is \
-                  refused by the kernel rather than read."
+                  kernel its exact size in `integer_t`s. Any port name is allowed: one whose \
+                  thread has ended is an error, or the time of a later thread with the same name."
     )]
     let info = unsafe {
         let mut info: libc::thread_basic_info = std::mem::zeroed();

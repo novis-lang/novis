@@ -147,7 +147,8 @@ impl Fiber {
                       `__tsan_switch_to_fiber` moves it, first to a handle this value owns and has \
                       not destroyed and then back to the one just read. Both touch no memory of \
                       ours and neither can fail; the thread's own handle outlives the call because \
-                      the thread does."
+                      the thread does. `switch` returns: both callers pass a resume or a forced \
+                      unwind, which ends inside the coroutine and does not unwind out of it."
         )]
         let here = unsafe {
             let here = __tsan_get_current_fiber();

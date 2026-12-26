@@ -3583,7 +3583,8 @@ fn passed_by_systemd() -> Result<Vec<(SocketAddr, std::net::TcpListener)>, Strin
         #[expect(
             unsafe_code,
             reason = "`remove_var` is unsafe while another thread may read the environment. \
-                      No thread does: `run` calls this before the boot starts one."
+                      No thread does: `run` calls this before the boot starts one, and under \
+                      `nvs dap` the adapter's own threads read pipes and frames only."
         )]
         // SAFETY: as the reason says, nothing reads the environment during the call.
         unsafe {
@@ -3771,10 +3772,9 @@ fn longest_accept_queue(fd: std::os::fd::RawFd) -> std::io::Result<()> {
 /// Puts `mask` on this process's file-creation mask, answering the one it
 /// replaced.
 ///
-/// The one call in this file that is not safe Rust, and the only one that can
-/// bound the mode a `bind` *creates* rather than correcting it afterwards —
-/// which is the window [`bind_one`] explains. It touches nothing but this
-/// process's own mask and cannot fail.
+/// The only call that can bound the mode a `bind` *creates*. Correcting it
+/// afterwards leaves the window [`bind_one`] explains. It touches nothing but
+/// this process's own mask and cannot fail.
 #[cfg(unix)]
 #[allow(
     unsafe_code,

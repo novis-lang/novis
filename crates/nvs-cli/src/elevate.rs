@@ -252,10 +252,10 @@ mod platform {
                   writes one `BOOL` this function owns; both are unsafe only because they are `extern`"
     )]
     pub(super) fn elevated() -> bool {
-        // `SECURITY_MAX_SID_SIZE`.
-        let mut sid = [0u8; 68];
+        // `SECURITY_MAX_SID_SIZE`, 68 bytes, in words of the alignment a `SID` has.
+        let mut sid = [0u32; 17];
         let mut size = 68u32;
-        // SAFETY: the buffer is `size` bytes and lives across both calls.
+        // SAFETY: the buffer is `size` bytes, aligned for a `SID`, and lives across both calls.
         let made = unsafe {
             CreateWellKnownSid(
                 WinBuiltinAdministratorsSid,

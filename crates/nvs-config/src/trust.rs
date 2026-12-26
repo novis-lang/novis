@@ -1078,9 +1078,10 @@ mod platform {
     /// The owner is trusted and no untrusted principal has an effective right in `rights`.
     #[expect(
         unsafe_code,
-        reason = "reading a security descriptor is four `advapi32` calls and a `LocalFree`; the \
-                  descriptor is freed on both paths and nothing borrowed from it outlives this \
-                  function, since `examine` copies every SID it keeps"
+        reason = "`GetNamedSecurityInfoW` reads the null-terminated path and writes three \
+                  pointers this function owns. A failed call allocates nothing. After a \
+                  successful one, `owner` and `dacl` point into `descriptor`, which is freed \
+                  once, after `examine` has returned a verdict that borrows nothing from it"
     )]
     fn checked(path: &Path, me: &Account, rights: u32) -> Result<(), Untrusted> {
         let wide = wide(path);
@@ -1382,7 +1383,9 @@ mod platform {
     #[expect(
         unsafe_code,
         reason = "the two-call size-then-read shape `GetTokenInformation` requires, with the \
-                  handle closed on both paths and the SID copied before the buffer is dropped"
+                  handle closed on both paths. A successful read wrote a `TOKEN_USER` at the \
+                  front of the buffer, whose `u64` words have the alignment of its pointer, and \
+                  its SID is in the same buffer and copied before that is dropped"
     )]
     fn token_user() -> Result<Sid, Untrusted> {
         let mut token: HANDLE = std::ptr::null_mut();
@@ -1394,7 +1397,7 @@ mod platform {
         // The first call is the size query and is expected to fail with a too-small buffer.
         let mut needed = 0u32;
         unsafe { GetTokenInformation(token, TokenUser, std::ptr::null_mut(), 0, &mut needed) };
-        let mut buffer: Vec<u32> = vec![0; words(needed as usize)];
+        let mut buffer: Vec<u64> = vec![0; (needed as usize).div_ceil(size_of::<u64>())];
         let read = unsafe {
             GetTokenInformation(
                 token,

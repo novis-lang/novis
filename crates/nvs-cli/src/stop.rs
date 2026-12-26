@@ -100,6 +100,7 @@ pub(crate) static ONE_STOP_AT_A_TIME: parking_lot::Mutex<()> = parking_lot::Mute
 #[cfg(unix)]
 mod platform {
     use std::ffi::c_int;
+    use std::os::fd::{AsRawFd, FromRawFd, IntoRawFd, OwnedFd};
     use std::sync::atomic::{AtomicI32, Ordering};
 
     /// The write end of the pipe the handler pokes, or `-1` before there is
@@ -142,9 +143,9 @@ mod platform {
     /// way.
     #[expect(
         unsafe_code,
-        reason = "`pipe` writes two descriptors into a two-element array, and \
-                  `fcntl` sets a flag on one of them — neither has a safe \
-                  spelling in `std`"
+        reason = "`pipe` writes two descriptors into a two-element array, which \
+                  this frame then owns, and `fcntl` sets a flag on one of \
+                  them. `std` makes no pipe with a non-blocking end"
     )]
     fn pipe() -> Result<(c_int, c_int), String> {
         let mut ends = [0 as c_int; 2];
@@ -156,11 +157,12 @@ mod platform {
                 std::io::Error::last_os_error()
             ));
         }
-        let [read, write] = ends;
-        for (end, added) in [(read, libc::FD_CLOEXEC), (write, libc::FD_CLOEXEC)] {
-            // SAFETY: `end` is a descriptor this process just made, and
-            // `F_SETFD` takes the int this passes.
-            let set = unsafe { libc::fcntl(end, libc::F_SETFD, added) };
+        // SAFETY: `pipe` made both descriptors just now and nothing else has
+        // them. Owned, they are closed on each failure below.
+        let [read, write] = ends.map(|end| unsafe { OwnedFd::from_raw_fd(end) });
+        for end in [&read, &write] {
+            // SAFETY: `end` is open, and `F_SETFD` takes the int this passes.
+            let set = unsafe { libc::fcntl(end.as_raw_fd(), libc::F_SETFD, libc::FD_CLOEXEC) };
             if set == -1 {
                 return Err(format!(
                     "could not close-on-exec the pipe a terminating signal is answered over: {}",
@@ -170,13 +172,13 @@ mod platform {
         }
         // SAFETY: as above, on the write end alone — the read is the blocking
         // one and stays so.
-        if unsafe { libc::fcntl(write, libc::F_SETFL, libc::O_NONBLOCK) } == -1 {
+        if unsafe { libc::fcntl(write.as_raw_fd(), libc::F_SETFL, libc::O_NONBLOCK) } == -1 {
             return Err(format!(
                 "could not make the terminating signal's pipe non-blocking: {}",
                 std::io::Error::last_os_error()
             ));
         }
-        Ok((read, write))
+        Ok((read.into_raw_fd(), write.into_raw_fd()))
     }
 
     /// Blocks until a delivery writes its byte, and says whether one did.
@@ -251,17 +253,31 @@ mod platform {
     /// pipe is a stop already asked for, and a failed write is a process with
     /// no thread left to answer. Which signal arrived is not read, because the
     /// module docs' three mean one thing.
+    ///
+    /// `errno` is put back, because the interrupted code may be about to read
+    /// the one its own call left.
     #[expect(
         unsafe_code,
-        reason = "a signal handler is an `extern \"C\"` the kernel calls, and \
-                  the one call it makes is a raw `write`"
+        reason = "a signal handler is an `extern \"C\"` the kernel calls. It makes \
+                  a raw `write`, and reads and writes this thread's own `errno`"
     )]
     extern "C" fn delivered(_signal: c_int) {
+        // SAFETY: the address of this thread's `errno`, which is valid for as
+        // long as the thread runs.
+        #[cfg(target_os = "linux")]
+        let errno = unsafe { libc::__errno_location() };
+        // SAFETY: as above.
+        #[cfg(target_os = "macos")]
+        let errno = unsafe { libc::__error() };
+        // SAFETY: as above.
+        let before = unsafe { *errno };
         let byte = 1_u8;
         // SAFETY: one byte from a local that outlives the call, onto a
         // descriptor this process owns for its whole life.
         let _ignored =
             unsafe { libc::write(WAKE.load(Ordering::Relaxed), (&raw const byte).cast(), 1) };
+        // SAFETY: as above.
+        unsafe { *errno = before };
     }
 }
 

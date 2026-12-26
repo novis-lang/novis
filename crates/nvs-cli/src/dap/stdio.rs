@@ -32,11 +32,12 @@ pub(crate) struct Streams {
     pub(crate) pipes: Pipes,
 }
 
-/// The write ends of the program's pipes, and the null device the streams move to when they
-/// close.
+/// The write ends of the program's pipes. Dropping it points the process's stdout and stderr at
+/// the null device and then closes the pipes, so no way out of a session leaves a standard stream
+/// at a closed handle, which Windows may give to the next file this process opens.
 pub(crate) struct Pipes {
-    out: PipeWriter,
-    err: PipeWriter,
+    out: Option<PipeWriter>,
+    err: Option<PipeWriter>,
 }
 
 /// The null device the streams point at once they are taken from the program. Process-wide and
@@ -70,16 +71,23 @@ impl Streams {
         let (program_err, err) = io::pipe()?;
         io::stdout().flush()?;
         io::stderr().flush()?;
+        // Before the streams point at the pipes, so a failed call below moves them back off.
+        let pipes = Pipes {
+            out: Some(out),
+            err: Some(err),
+        };
         point::stdin(null)?;
-        point::stdout(&out)?;
-        point::stderr(&err)?;
+        if let (Some(out), Some(err)) = (&pipes.out, &pipes.err) {
+            point::stdout(out)?;
+            point::stderr(err)?;
+        }
         Ok(Self {
             input,
             output,
             log,
             program_out,
             program_err,
-            pipes: Pipes { out, err },
+            pipes,
         })
     }
 }
@@ -88,14 +96,20 @@ impl Pipes {
     /// Points the process's stdout and stderr at the null device and closes the pipes, so their
     /// readers reach the end once every child process that inherited them has ended too.
     pub(crate) fn close(self) {
+        drop(self);
+    }
+}
+
+impl Drop for Pipes {
+    fn drop(&mut self) {
         let _ = io::stdout().flush();
         let _ = io::stderr().flush();
         // A stream that cannot be moved keeps its pipe open, and its reader then waits for the
         // process to end. That is a later `exited` event and never a byte on the protocol.
         let moved = null().and_then(|null| point::stdout(null).and_then(|()| point::stderr(null)));
         if moved.is_err() {
-            std::mem::forget(self.out);
-            std::mem::forget(self.err);
+            std::mem::forget(self.out.take());
+            std::mem::forget(self.err.take());
         }
     }
 }
@@ -180,8 +194,9 @@ mod point {
         #[expect(
             unsafe_code,
             reason = "`SetStdHandle` has no `std` spelling. It stores the raw handle and takes no \
-                      ownership; every caller passes a handle that stays open for as long as the \
-                      stream points at it (`Pipes` holds both pipes and the null device)."
+                      ownership. Every caller passes a handle that stays open for as long as the \
+                      stream points at it: the null device is never closed, and `Pipes` moves \
+                      both streams off its pipes before it closes them."
         )]
         let done = unsafe { SetStdHandle(stream, to.as_handle().as_raw_handle()) };
         if done == 0 {
