@@ -2246,6 +2246,10 @@ pub(crate) fn check_double_answers(
 ///
 /// A bare `callable` is refused. It names no result type, and nothing compares
 /// the result at the call, so a `string` would be read as the method's `int`.
+///
+/// An answer that declares a parameter the method takes as `inout` is refused
+/// too. No callable takes one, so the double has no value to pass there. An
+/// answer that stops before that parameter is accepted.
 fn check_answer_signatures(
     interface: &QName,
     named: &[(String, TypeId)],
@@ -2264,6 +2268,27 @@ fn check_answer_signatures(
             .interner
             .callable_sig(sig.params.to_vec(), sig.return_ty);
         if is_assignable(*field, expected, env.interner, env.graph, env.signatures) {
+            let declared = match env.interner.get(*field) {
+                Ty::CallableSig { params, .. } => params.len(),
+                _ => 0,
+            };
+            if let Some(index) = (0..declared).find(|index| sig.is_inout(*index)) {
+                env.diags.report(
+                    Diagnostic::error(
+                        code::E_DOUBLE_METHOD_SIGNATURE,
+                        format!(
+                            "`{name}:` declares parameter {}, which is `inout` in \
+                             `{declaring}::{name}`",
+                            index + 1
+                        ),
+                    )
+                    .with_primary(call_span, "a function cannot take an `inout` parameter")
+                    .with_help(format!(
+                        "remove this parameter and each one after it from the function. If the \
+                         test needs the value, write a class that implements `{interface}`"
+                    )),
+                );
+            }
             continue;
         }
         let found = env.interner.describe(*field);

@@ -522,7 +522,7 @@ codes! {
         "The function given for this method of the test double does not fit the method's declaration. \
          It may have fewer parameters, but each parameter must accept what callers pass, and \
          its return type must match. A plain `callable` never fits, because it does not say what \
-         it returns.",
+         it returns. The function also cannot declare a parameter that is `inout` in the method.",
     );
 
     /// A method reference names a method the class or interface it names does

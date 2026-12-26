@@ -1,0 +1,30 @@
+--TEST--
+A double's function cannot declare a parameter that the method takes as `inout`, and one that stops before it is accepted — `rule:testing/doubles`
+--FILE--
+<?nvs
+interface Counter {
+    public function add(int $by, inout int $total): int;
+}
+class Sum implements Counter {
+    public function add(int $by, inout int $total): int {
+        $total = $total + $by;
+        return $total;
+    }
+}
+
+// Accepted: neither function declares `$total`.
+Counter $none = Core\Test::double<Counter>({add: fn(): int => 7});
+Counter $first = Core\Test::double<Counter>({add: fn(int $by): int => $by});
+
+// Refused: the second parameter is `inout` in the interface, for a double and for a partial.
+Counter $both = Core\Test::double<Counter>({add: fn(int $by, int $total): int => $by});
+Counter $part = Core\Test::partial<Counter>(new Sum(), {add: fn(int $by, mixed $total): int => $by});
+--EXPECT--
+
+--EXPECTF-ERROR--
+error[E0828]: `add:` declares parameter 2, which is `inout` in `Counter::add`
+%A
+error[E0828]: `add:` declares parameter 2, which is `inout` in `Counter::add`
+%A
+error: aborting due to 2 errors
+To read what a code means and how to fix it, run `nvs agent show <code>`.

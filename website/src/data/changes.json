@@ -2,6 +2,16 @@
   "entries": [
     {
       "kind": "fixed",
+      "breaking": true,
+      "features": [
+        "Core\\Test::double",
+        "Core\\Test::partial"
+      ],
+      "text": "A function of a test double can no longer declare a parameter that is `inout` in the method. This is a compile error now. Before, the function received `null` for that parameter, and a parameter of the type `int` threw an error at the call.",
+      "instead": "Remove this parameter and each one after it from the function. If the test needs the value, write a class that implements the interface."
+    },
+    {
+      "kind": "fixed",
       "security": true,
       "cvss": "CVSS:4.0/AV:L/AC:L/AT:P/PR:H/UI:N/VC:H/VI:N/VA:N/SC:N/SI:N/SA:N",
       "features": [
