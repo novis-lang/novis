@@ -1800,6 +1800,15 @@ and is genuinely trusted, or the text of a `Stringable` object pulled out of one
 `"{$o}"`, a `.` and `$i as array<string>` all give a tainted result, because neither type names what is in
 the value. A `Core\Ldap\Filter` made from a request is an `object` too.
 
+**Text out of a type variable is `tainted`.** The body of an `extend` block on a generic `Core` class is
+compiled once for every type argument, so `"{$v}"` over a `V $v` can be a visitor's text.
+
+**A method reference to an encoder returns `tainted` text.** A call through a `callable` has only the
+reference's type. So a reference whose `mixed` parameter goes into its result is typed with the mark:
+`Core\Json::encode` is `callable(mixed): tainted string`. A program that encodes its own values with
+`Core\Arr::map` writes an anonymous function, whose argument has a type.
+(`tests/conformance/reject/a-method-reference-to-an-encoder-gives-tainted-text.nvst`)
+
 **A key from outside enters only an array whose keys read back tainted.** Since the element type is
 the only evidence, `$m[$key] = …` with a `tainted` key into an array whose element type carries
 neither `tainted` nor `mixed` is `E0401` at the key. So are `??=`, every compound write, a nested
@@ -2966,6 +2975,12 @@ conspicuous call, and the reason it gives is read where the value stops being se
 Conversions between `string` and `bytes` preserve `secret` in either direction, the same way they
 preserve `tainted`.
 
+**A member that an `extend` block adds cannot be used with a `secret` type argument** (`E0895`). The
+block's body sees a value of the type `V` and could print it. This covers a method, a method reference,
+a property and an argument of a static method. The program writes a static method of its own class that
+takes the full type, such as `Core\ObjectMap<User, secret string>`
+(`tests/conformance/reject/an-extend-block-keeps-the-marks-of-its-type-arguments.nvst`).
+
 - **Memory and latency:** none. The check runs in the compiler, and the qualifier is erased before
   codegen.
 
@@ -2973,6 +2988,8 @@ preserve `tainted`.
 - **A successful checked conversion removes `secret`, as it removes `tainted`.** It kept the two axes
   alike, and it let a numeric credential that round-trips through `as uint` become a plain, loggable
   value with no diagnostic.
+- **Treating each value of the type `V` as `secret` in a block.** It refuses `echo $v` and `"{$v}"` in
+  every block, for the few collections that contain a secret.
 - **A `secret` form of every scalar type.** It adds a qualified `int`, `uint`, `float`, `decimal` and
   `bool`, a rule for every operator, and a class for every numeric `Core` parameter. That is language
   surface no program has needed, and `Core\Secret::reveal` covers the numeric credential.

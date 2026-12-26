@@ -1,0 +1,36 @@
+--TEST--
+a method reference to a method that encodes a `mixed` value returns `tainted string`, because a call through the `callable` cannot see the mark of its argument — `rule:security/taint-propagation`
+--FILE--
+<?nvs
+tainted string $visitor = Core\Env::get("PATH") ?? "none";
+mixed $decoded = Core\Json::decode("\"a\"");
+array<tainted string> $many = [$visitor];
+var $encode = Core\Json::encode;
+
+// Each of these compiles: the result is `tainted`, or the method takes no outside text.
+tainted string $marked = $encode($visitor);
+callable(string): string $trim = Core\Str::trim;
+string $own = $trim(" a ");
+
+// Each of these gives outside text as plain text.
+string $one = $encode($visitor);
+string $two = $encode($decoded);
+callable(mixed): string $three = Core\Json::encode;
+array<string> $four = Core\Arr::values(Core\Arr::map($many, Core\Json::encode));
+--EXPECT--
+
+--EXPECTF-ERROR--
+error[E0401]: expected `string`, found `tainted string`
+   --> case.nvs:13:%d
+%A
+error[E0401]: expected `string`, found `tainted string`
+   --> case.nvs:14:%d
+%A
+error[E0401]: expected `callable(mixed): string`, found `callable(mixed): tainted string`
+   --> case.nvs:15:%d
+%A
+error[E0401]: expected `array<string>`, found `array<tainted string>`
+   --> case.nvs:16:%d
+%A
+error: aborting due to 4 errors
+To read what a code means and how to fix it, run `nvs agent show <code>`.

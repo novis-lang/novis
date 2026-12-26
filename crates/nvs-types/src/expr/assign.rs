@@ -815,7 +815,7 @@ fn secret_into_mixed_help(
 ) -> Option<&'static str> {
     debug_assert_eq!(position, super::quals::ErasingPosition::Widening);
     let applies = super::quals::contains_secret(actual, env.interner)
-        && super::quals::carries_unchecked(expected, env.interner)
+        && super::quals::declares_mixed(expected, env.interner)
         && !super::quals::contains_secret(expected, env.interner);
     applies.then_some(
         "`mixed` cannot contain a `secret` value. Declare the type as `secret mixed`, or \

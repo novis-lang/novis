@@ -2750,6 +2750,19 @@ pub(crate) fn check_property_member(
                     // means on a user class: the name is not declared.
                     let inside_own_hook =
                         ctx.current_hook == Some(name) && is_this_receiver(object, env.src);
+                    let block = crate::extend::added_property(
+                        &qname,
+                        name,
+                        ctx.imports,
+                        env.signatures,
+                        env.graph,
+                    )
+                    .map(|(block, _)| block.clone());
+                    if let Some(block) = block {
+                        super::quals::reject_secret_at_added_member(
+                            object_ty, &block, *name_span, env,
+                        );
+                    }
                     if let Some(ty) = added_property_access(
                         object.span.to(*name_span),
                         &qname,

@@ -782,6 +782,31 @@
       "instead": "Write `tainted string` for the key in the loop, or call `Core\\Arr::values` if you need only the values."
     },
     {
+      "kind": "fixed",
+      "security": true,
+      "breaking": true,
+      "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:H/VI:H/VA:N/SC:N/SI:N/SA:N",
+      "features": [
+        "Core\\Json::encode",
+        "Core\\Serialize::encode",
+        "lang:types/qualifiers-tainted-and-secret"
+      ],
+      "text": "The method reference `Core\\Json::encode` now returns a `tainted string`, and `Core\\Serialize::encode` returns `tainted bytes`. Before, a visitor's text became a plain `string` when you called the method through a variable or gave it to `Core\\Arr::map`.",
+      "instead": "Write an anonymous function with a parameter type, such as `fn (int $id): string => Core\\Json::encode($id)`."
+    },
+    {
+      "kind": "fixed",
+      "security": true,
+      "breaking": true,
+      "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:H/VI:H/VA:N/SC:N/SI:N/SA:N",
+      "features": [
+        "lang:classes/extend-blocks",
+        "lang:types/qualifiers-tainted-and-secret"
+      ],
+      "text": "In an `extend` block on a generic class, text from a value of the type `V` is now tainted. A method or property of the block cannot be used with a `secret` type argument. Before, the block could return a visitor's text as a plain `string` or print a secret.",
+      "instead": "Return `tainted string` from the method. For a secret, write a static method in your own class with a parameter of the full type."
+    },
+    {
       "kind": "changed",
       "breaking": true,
       "features": [

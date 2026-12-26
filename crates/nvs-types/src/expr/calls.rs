@@ -140,6 +140,7 @@ pub(crate) fn infer_method_call(
             }
             if let Some((owner, sig)) = &found {
                 check_method_visibility(owner, name, sig, *name_span, ctx, env);
+                super::quals::reject_secret_at_added_member(receiver_ty, owner, *name_span, env);
             }
             // The *declaring* class, not the receiver's: that is what
             // `ResolvedCall::class` promises, and `nvs-ir` renders the call's
@@ -333,7 +334,7 @@ pub(crate) fn infer_method_call(
             );
             env.exprs
                 .record(expr.span, ExprInfo::CallableRef(Box::new(call)));
-            let held = method_ref_type(sig, env);
+            let held = method_ref_type(qname, name, sig, scope, env);
             env.exprs.record_callable_value(expr.span, held);
             return nullsafe_result(nullsafe, object_ty, held, env);
         }
@@ -496,6 +497,9 @@ fn infer_union_method_call(
         check_args_typed(args, None, expr.span, live, scope, ctx, env);
         return env.interner.error();
     }
+    if let Some(block) = &added_block {
+        super::quals::reject_secret_at_added_member(call.union, block, call.span, env);
+    }
     let shared = match (problem, shared) {
         (None, Some((_, sig))) => sig,
         (problem, _) => {
@@ -556,7 +560,7 @@ fn infer_union_method_call(
         env.exprs.record(expr.span, info);
     } else {
         let mut arms = Vec::with_capacity(owners.len());
-        for (class, owner) in owners {
+        for (class, owner) in owners.iter().cloned() {
             let outside = converts_outside_text(&owner, args, &slots, &arg_types, scope, env);
             let mut resolved =
                 resolved_call(owner.clone(), name, &sig, slots.clone(), env.signatures);
@@ -589,7 +593,7 @@ fn infer_union_method_call(
         env.exprs.record(expr.span, ExprInfo::UnionMember { arms });
     }
     if method_ref {
-        let held = method_ref_type(&sig, env);
+        let held = method_ref_type(&owners[0].1, name, &sig, scope, env);
         env.exprs.record_callable_value(expr.span, held);
         return held;
     }
@@ -917,6 +921,14 @@ pub(crate) fn infer_static_call(
     // An encoder's result — `Core\Json::encode`'s or `Core\Serialize::encode`'s
     // — carries the outside text of the value it walks too. See
     // [`encodes_outside_text`].
+    if let Some((owner, _, declared)) = &resolved
+        && env
+            .signatures
+            .get(owner)
+            .is_some_and(|sig| sig.added_to.is_some())
+    {
+        super::quals::reject_secret_at_added_static(declared, args, &arg_types, &slots, env);
+    }
     let contagious = sig.as_ref().is_some_and(|s| {
         carries_contagion(s, &slots, &arg_types, env.interner)
             || super::args::bag_carries_contagion(s, &slots, super::args::call_list(args), env)
@@ -1109,7 +1121,7 @@ pub(crate) fn infer_static_call(
             );
             env.exprs
                 .record(expr.span, ExprInfo::CallableRef(Box::new(call)));
-            let held = method_ref_type(sig, env);
+            let held = method_ref_type(qname, name, sig, scope, env);
             env.exprs.record_callable_value(expr.span, held);
             return held;
         }
@@ -1728,17 +1740,33 @@ fn constructor_accepts_everything(
 /// at a call site, and a call through a `callable` writes none, so
 /// `Core\Str::split` is `callable(string, string): array<string>` and
 /// the thunk passes the bag's defaults ([`method_ref_arity`]).
-fn method_ref_type(sig: &MethodSig, env: &mut Env<'_>) -> TypeId {
+///
+/// **The return type is `tainted` where a parameter could take outside text**
+/// ([`super::quals::reference_gives_outside_text`]), because a call through the
+/// `callable` has no other type to read the mark from.
+fn method_ref_type(
+    owner: &QName,
+    name: &str,
+    sig: &MethodSig,
+    scope: &LocalScope,
+    env: &mut Env<'_>,
+) -> TypeId {
     let arity = method_ref_arity(&sig.params, env.interner);
-    if sig.rare().type_bounds.is_empty() {
-        return env
-            .interner
-            .callable_sig(sig.params[..arity].to_vec(), sig.return_ty);
-    }
-    let bindings: crate::generics::Bindings = sig.rare().type_bounds.iter().cloned().collect();
-    let bounded = sig.clone().substituted(&bindings, env.interner);
-    env.interner
-        .callable_sig(bounded.params[..arity].to_vec(), bounded.return_ty)
+    let bounded;
+    let sig = if sig.rare().type_bounds.is_empty() {
+        sig
+    } else {
+        let bindings: crate::generics::Bindings = sig.rare().type_bounds.iter().cloned().collect();
+        bounded = sig.clone().substituted(&bindings, env.interner);
+        &bounded
+    };
+    let params = sig.params[..arity].to_vec();
+    let outside = super::quals::reference_gives_outside_text(owner, name, sig, &params, scope, env);
+    let returned = match outside {
+        true => contagious_result(Some(sig), sig.return_ty, env.interner),
+        false => sig.return_ty,
+    };
+    env.interner.callable_sig(params, returned)
 }
 
 /// How many of a member's parameters a method reference forwards: every one

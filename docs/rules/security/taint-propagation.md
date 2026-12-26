@@ -85,6 +85,15 @@ and is genuinely trusted, or the text of a `Stringable` object pulled out of one
 `"{$o}"`, a `.` and `$i as array<string>` all give a tainted result, because neither type names what is in
 the value. A `Core\Ldap\Filter` made from a request is an `object` too.
 
+**Text out of a type variable is `tainted`.** The body of an `extend` block on a generic `Core` class is
+compiled once for every type argument, so `"{$v}"` over a `V $v` can be a visitor's text.
+
+**A method reference to an encoder returns `tainted` text.** A call through a `callable` has only the
+reference's type. So a reference whose `mixed` parameter goes into its result is typed with the mark:
+`Core\Json::encode` is `callable(mixed): tainted string`. A program that encodes its own values with
+`Core\Arr::map` writes an anonymous function, whose argument has a type.
+(`tests/conformance/reject/a-method-reference-to-an-encoder-gives-tainted-text.nvst`)
+
 **A key from outside enters only an array whose keys read back tainted.** Since the element type is
 the only evidence, `$m[$key] = …` with a `tainted` key into an array whose element type carries
 neither `tainted` nor `mixed` is `E0401` at the key. So are `??=`, every compound write, a nested

@@ -1,0 +1,69 @@
+--TEST--
+in an `extend` block on a generic `Core` class, text out of a value of the type `V` is `tainted`, and no added member can be used with a `secret` type argument — `rule:security/taint-propagation`, `rule:security/secret-propagation`
+--FILE--
+<?nvs
+namespace App;
+
+use Core\ObjectMap;
+use App\Index;
+
+extend ObjectMap<K, V> as Index {
+    public uint $size { get => $this->count(); }
+
+    public function joined(V $v): tainted string { return "a" . $v; }
+
+    public function text(V $v): string { return "{$v}"; }
+
+    public function converted(V $v): string { return $v as string; }
+
+    public function tested(V $v): string { return $v is string ? $v : ""; }
+
+    public function first(array<V> $all): string { return "{$all[0]}"; }
+
+    public function show(V $v): void { echo $v; }
+
+    public static function print(V $v): void { echo $v; }
+}
+
+final class Tag {}
+
+ObjectMap<Tag, string> $names = new ObjectMap<Tag, string>();
+$names->show("sky");
+
+?secret string $key = Core\Env::secret("KEY");
+if ($key != null) {
+    ObjectMap<Tag, secret string> $keys = new ObjectMap<Tag, secret string>();
+    $keys->show($key);
+    var $show = $keys->show(...);
+    echo $keys->size;
+    ObjectMap::print($key);
+}
+--EXPECT--
+
+--EXPECTF-ERROR--
+error[E0403]: this method declares `string` but returns `tainted string`
+   --> case.nvs:12:%d
+%A
+error[E0403]: this method declares `string` but returns `tainted string`
+   --> case.nvs:14:%d
+%A
+error[E0403]: this method declares `string` but returns `string|tainted string`
+   --> case.nvs:16:%d
+%A
+error[E0403]: this method declares `string` but returns `tainted string`
+   --> case.nvs:18:%d
+%A
+error[E0895]: a method or property of an `extend` block cannot be used with `Core\ObjectMap<App\Tag, secret string>`
+   --> case.nvs:33:%d
+%A
+error[E0895]: a method or property of an `extend` block cannot be used with `Core\ObjectMap<App\Tag, secret string>`
+   --> case.nvs:34:%d
+%A
+error[E0895]: a method or property of an `extend` block cannot be used with `Core\ObjectMap<App\Tag, secret string>`
+   --> case.nvs:35:%d
+%A
+error[E0895]: a method or property of an `extend` block cannot be used with `secret string`
+   --> case.nvs:36:%d
+%A
+error: aborting due to 8 errors
+To read what a code means and how to fix it, run `nvs agent show <code>`.

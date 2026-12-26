@@ -19,6 +19,12 @@ conspicuous call, and the reason it gives is read where the value stops being se
 Conversions between `string` and `bytes` preserve `secret` in either direction, the same way they
 preserve `tainted`.
 
+**A member that an `extend` block adds cannot be used with a `secret` type argument** (`E0895`). The
+block's body sees a value of the type `V` and could print it. This covers a method, a method reference,
+a property and an argument of a static method. The program writes a static method of its own class that
+takes the full type, such as `Core\ObjectMap<User, secret string>`
+(`tests/conformance/reject/an-extend-block-keeps-the-marks-of-its-type-arguments.nvst`).
+
 - **Memory and latency:** none. The check runs in the compiler, and the qualifier is erased before
   codegen.
 
@@ -26,6 +32,8 @@ preserve `tainted`.
 - **A successful checked conversion removes `secret`, as it removes `tainted`.** It kept the two axes
   alike, and it let a numeric credential that round-trips through `as uint` become a plain, loggable
   value with no diagnostic.
+- **Treating each value of the type `V` as `secret` in a block.** It refuses `echo $v` and `"{$v}"` in
+  every block, for the few collections that contain a secret.
 - **A `secret` form of every scalar type.** It adds a qualified `int`, `uint`, `float`, `decimal` and
   `bool`, a rule for every operator, and a class for every numeric `Core` parameter. That is language
   surface no program has needed, and `Core\Secret::reveal` covers the numeric credential.

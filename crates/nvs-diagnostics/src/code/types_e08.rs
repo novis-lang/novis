@@ -1221,7 +1221,9 @@ codes! {
          A value of type `mixed` counts as `tainted`. This applies to a call through a \
          `callable` with no parameter types and to a method call on a `mixed` value. It \
          also applies to a property write through `mixed` or `object`, and to \
-         `Core\\Reflect\\ClassInfo::set`, `call` and `construct`. Write the parameter \
+         `Core\\Reflect\\ClassInfo::set`, `call` and `construct`. A `secret` value also \
+         cannot be used with a method or property of an `extend` block that has a type \
+         parameter for it. Write the parameter \
          types, such as `callable(tainted string): void`. Or test the value with \
          `$x is ClassName` first. Or check the text before you pass it.",
     );

@@ -421,12 +421,16 @@ pub(crate) fn carries_secret(ty: TypeId, interner: &TypeInterner) -> bool {
 /// answer decides whether to *set* the bit, so reaching too far over-taints
 /// and never leaks.
 ///
+/// A type variable is unchecked too. It is the type of a value in the body of
+/// an `extend` block on a generic `Core` class, which is compiled once for
+/// every type argument, `tainted string` included.
+///
 /// The error type is not `mixed` here: a program that has it never runs, so
 /// its text reaches nothing, and tainting it would report a second error at
 /// every place it is used as a `string` (`rule:types/one-mistake-reports-once`).
 pub(crate) fn carries_unchecked(ty: TypeId, interner: &TypeInterner) -> bool {
     match interner.get(ty) {
-        Ty::Mixed | Ty::SecretMixed | Ty::Object | Ty::Iterable => true,
+        Ty::Mixed | Ty::SecretMixed | Ty::Object | Ty::Iterable | Ty::TypeVar(_) => true,
         Ty::Array(elem, _) => carries_unchecked(*elem, interner),
         Ty::Union(members) => members
             .iter()
@@ -435,11 +439,27 @@ pub(crate) fn carries_unchecked(ty: TypeId, interner: &TypeInterner) -> bool {
     }
 }
 
-/// Whether a value of `ty` may be an array: an array, `mixed`, or a union with
-/// either among its members.
+/// Whether a parameter or a position declared `ty` is `mixed` or one of its
+/// family, itself, as an array's element or as a member of a union.
+///
+/// [`carries_unchecked`] without the type variable, for the two callers that
+/// read a *declared* type: a `Core` row's own `T` is not `mixed` there.
+pub(crate) fn declares_mixed(ty: TypeId, interner: &TypeInterner) -> bool {
+    match interner.get(ty) {
+        Ty::Mixed | Ty::SecretMixed | Ty::Object | Ty::Iterable => true,
+        Ty::Array(elem, _) => declares_mixed(*elem, interner),
+        Ty::Union(members) => members
+            .iter()
+            .any(|&member| declares_mixed(member, interner)),
+        _ => false,
+    }
+}
+
+/// Whether a value of `ty` may be an array: an array, `mixed`, a type variable,
+/// or a union with one of them among its members.
 fn holds_array(ty: TypeId, interner: &TypeInterner) -> bool {
     match interner.get(ty) {
-        Ty::Array(..) | Ty::Mixed | Ty::SecretMixed | Ty::Iterable => true,
+        Ty::Array(..) | Ty::Mixed | Ty::SecretMixed | Ty::Iterable | Ty::TypeVar(_) => true,
         Ty::Union(members) => members.iter().any(|&member| holds_array(member, interner)),
         _ => false,
     }
@@ -449,7 +469,7 @@ fn holds_array(ty: TypeId, interner: &TypeInterner) -> bool {
 /// `mixed`, or a union with `mixed` itself among its members.
 fn unchecked_outside_arrays(ty: TypeId, interner: &TypeInterner) -> bool {
     match interner.get(ty) {
-        Ty::Mixed | Ty::SecretMixed | Ty::Object | Ty::Iterable => true,
+        Ty::Mixed | Ty::SecretMixed | Ty::Object | Ty::Iterable | Ty::TypeVar(_) => true,
         Ty::Union(members) => members
             .iter()
             .any(|&member| unchecked_outside_arrays(member, interner)),
@@ -489,7 +509,7 @@ pub(crate) fn fields_unchecked(ty: TypeId, interner: &TypeInterner) -> bool {
 pub(crate) fn keys_from_outside(ty: TypeId, interner: &TypeInterner) -> bool {
     match interner.get(ty) {
         // The error type is not `mixed` here, for [`carries_unchecked`]'s reason.
-        Ty::Mixed | Ty::SecretMixed | Ty::Iterable => true,
+        Ty::Mixed | Ty::SecretMixed | Ty::Iterable | Ty::TypeVar(_) => true,
         Ty::Array(elem, key) => {
             key.is_some_and(|key| interner.is_outside_key(key))
                 || shows_outside_keys(*elem, interner)
@@ -2253,6 +2273,130 @@ pub(crate) fn encodes_outside_text(
                 None => written_outside_text(&arg.value, ty, scope, &mut seen, env),
             }
         })
+}
+
+/// Whether a call through a method reference to `owner::member` can give outside
+/// text back as plain text, so the reference's return type is
+/// [`contagious_result`]'s (`rule:security/taint-propagation`).
+///
+/// A direct call reads the types of its arguments. A call through a `callable`
+/// has only the reference's type, so the question is asked of the types the
+/// parameters are declared at. A parameter that is `mixed` takes a `tainted`
+/// value with no refusal, so `Core\Json::encode` is
+/// `callable(mixed): tainted string`. A `string` parameter refuses such a value,
+/// so `Core\Str::trim` stays `callable(string): string`. `params` are the
+/// parameters the reference forwards.
+pub(crate) fn reference_gives_outside_text(
+    owner: &QName,
+    member: &str,
+    sig: &MethodSig,
+    params: &[TypeId],
+    scope: &LocalScope,
+    env: &mut Env<'_>,
+) -> bool {
+    let carried = params.iter().enumerate().any(|(index, &ty)| {
+        matches!(sig.qual_at(index), Some(Qual::Contagious | Qual::Reveal))
+            && may_carry_outside_text(ty, env.interner)
+    });
+    carried || encodes_outside_text(owner, member, &CallArgs::MethodRef, &[], params, scope, env)
+}
+
+/// `rule:security/secret-propagation`: a member that an `extend` block adds to a
+/// generic `Core` type cannot be used on a value with a `secret` type argument,
+/// such as a `Core\ObjectMap<User, secret string>`.
+///
+/// The block's body is compiled once, and a value there has the type `V`. So
+/// the body could print it, log it or give it back as a `string`, and nothing in
+/// the body shows that one caller's `V` is `secret`. `tainted` needs no such
+/// refusal, because text out of a `V` is always `tainted`
+/// ([`carries_unchecked`]). Treating it as `secret` as well would refuse
+/// `echo $v` in every block.
+///
+/// `receiver` is the value's type. A class of the program that implements a
+/// generic interface has the `secret` in its `implements` clause, and a block on
+/// that interface reads the same values. Returns `true` when it refused.
+pub(crate) fn reject_secret_at_added_member(
+    receiver: TypeId,
+    block: &QName,
+    span: Span,
+    env: &mut Env<'_>,
+) -> bool {
+    let Some(target) = env
+        .signatures
+        .get(block)
+        .and_then(|sig| sig.added_to.clone())
+    else {
+        return false;
+    };
+    let implemented = || {
+        let generic = target.is_reserved_global_interface()
+            && nvs_hir::interfaces::type_params(target.short_name()).is_some();
+        let Ty::Class(class, _) = env.interner.get(receiver) else {
+            return false;
+        };
+        generic
+            && nvs_hir::find_in_ancestors(class, env.graph, |above| {
+                env.signatures
+                    .get(above)?
+                    .implements
+                    .iter()
+                    .any(|(_, args)| args.iter().any(|&arg| contains_secret(arg, env.interner)))
+                    .then_some(())
+            })
+            .is_some()
+    };
+    if !contains_secret(receiver, env.interner) && !implemented() {
+        return false;
+    }
+    let described = env.interner.describe(receiver);
+    report_secret_at_added_member(&described, span, env);
+    true
+}
+
+/// [`reject_secret_at_added_member`] for the arguments of a static method that
+/// a block adds. It has no receiver, so an argument gives the type variable its
+/// type. `declared` is the method's signature with its type variables in it.
+pub(crate) fn reject_secret_at_added_static(
+    declared: &MethodSig,
+    args: &CallArgs,
+    arg_types: &[TypeId],
+    slots: &[ArgSlot],
+    env: &mut Env<'_>,
+) {
+    for ((arg, &ty), &slot) in super::args::call_list(args)
+        .iter()
+        .zip(arg_types)
+        .zip(slots)
+    {
+        let (ArgSlot::Param(index) | ArgSlot::Spread(index)) = slot else {
+            continue;
+        };
+        let open = declared
+            .params
+            .get(index)
+            .is_some_and(|&want| crate::generics::mentions_type_var(want, env.interner));
+        if open && contains_secret(ty, env.interner) {
+            let described = env.interner.describe(ty);
+            report_secret_at_added_member(&described, arg.value.span, env);
+        }
+    }
+}
+
+/// The one diagnostic of [`reject_secret_at_added_member`] and
+/// [`reject_secret_at_added_static`].
+fn report_secret_at_added_member(described: &str, span: Span, env: &mut Env<'_>) {
+    env.diags.report(
+        Diagnostic::error(
+            code::E_QUALIFIED_VALUE_WITHOUT_PARAMETER_TYPE,
+            format!("a method or property of an `extend` block cannot be used with `{described}`"),
+        )
+        .with_primary(span, "this contains a `secret` value")
+        .with_help(format!(
+            "The code in the block works for every type, so it does not know that the value is \
+             `secret` and could print it. Write a static method in a class of your own, with a \
+             parameter of the type `{described}`."
+        )),
+    );
 }
 
 /// Whether a written-class member that converts the array it is handed was

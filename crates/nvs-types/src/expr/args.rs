@@ -941,7 +941,7 @@ impl Admitted {
         self.tainted
             || self.secret
             || (self.core
-                && (!walk_params(want, env).is_empty() || carries_unchecked(want, env.interner)))
+                && (!walk_params(want, env).is_empty() || declares_mixed(want, env.interner)))
     }
 }
 
