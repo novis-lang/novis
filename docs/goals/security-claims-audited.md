@@ -317,44 +317,56 @@ The session keeps the judgment, the tests and the register.
 
 ### State
 
-Stages 1 to 3 are done, and stage 4 is under way. No confirmed hole is open. The register has 696 `unexamined` rows.
+Stages 1 to 3 are done, and stage 4 is under way. **Two confirmed holes are open**, and they are the first two items below. The
+register has 696 `unexamined` rows. No shipped code and no test changed in the last session.
 
-- `crates/nvs-cli/tests/ungranted_members.rs` calls the member of each row of `CAPABILITIES` that names a capability, in an
-  isolate that has every other one, and a row with no call fails. It also calls both forms of `spawn script` and the file
-  grants of an `[imap]` and a `[file_transfer]` block with a `directory`. No member passed without its grant. The test is the
-  guard of all these rows, and it shows the grant alone: a path or a host outside a granted one is the next two items.
-- Two behaviours looked wrong and are what the rules say: `Core\Config::get` asks `env` for a secret setting alone, and
-  `Core\Db::open` asks the file grants and not `db.open` for a SQLite file.
-- The rule `security/capability-declaration-is-one-table` says why a `directory` block has no row for its file grants. The
-  reasons of `Core\Log::write`, `Core\Csrf` and `Core\Passkey` name what they reach now.
+- Each hole has a conformance case that fails on the code of today. Both cases are in `.agent-tmp/stage4/`, which git ignores, because a red case
+  does not go into the tree. Move each to `tests/conformance/cap/` with its fix, and write its `--EXPECT--`, which is a placeholder.
+- `.agent-tmp/stage4/forwarding.patch` has the unfinished scan of forwarded door calls for `crates/nvs-stdlib/tests/capability.rs`.
+  It compiles, and its test `probe_forwarded` only prints. Whoever finishes these three files deletes the folder.
+- Five readers went over the classes nobody had checked, the 110 rows of a member that needs none, and the rest of `needs-none`, the
+  first two by two readers each. Their reports are pointers. What they found and nobody ran is in the backlog.
 
-The macOS way of `connect_local` and `bind_local` never ran on macOS either. Three first readers went over the whole table in an earlier session. Their reports are pointers: the second reader of each part did
-not run, and no guard they named was opened.
-
-Green: clippy over the tree and the three new tests on Windows, `security-claims --check` and `rules --check`. The new tests ran
-on no Linux and no macOS.
-
-The three red jobs of the nightly run 51765271013 are of 7d05d59a4c, which is still the tip of `origin/main`. An earlier session
-found that dc97f8bab8 (the two Linux jobs) and db6e557a43 (the Miri shards) fix them. Both are on the local `main` and not
-pushed, so the sweep names these jobs until a push. Their logs were not read again.
+The three red jobs of the nightly run 51765271013 are of 7d05d59a4c, which is still the tip of `origin/main`. Both Linux jobs fail in
+`a_watched_edit_stats_each_loaded_file_and_listed_directory_once` alone, which dc97f8bab8 fixes. The Miri shard ended `cancelled`,
+and db6e557a43 makes the shards smaller. Both are on the local `main` and not pushed, so the sweep names these jobs until a push.
 
 ### Next
 
-Stage 4, its first item. Its unexamined rows are 110 of `capabilities`, all of a member that needs none, 174 of `needs-none`, 43 of
-`extension-imports` and 7 with an `at`. Run each suspect with a test before any fix.
+Stage 4, its first item. The unexamined rows are 110 of `capabilities`, all of a member that needs none, 174 of `needs-none`, 43 of
+`extension-imports` and 7 with an `at`.
 
-- [ ] `crates/nvs-stdlib/tests/capability.rs:1093`: the scan `no_class_with_a_reason_for_none_calls_a_door` does not see a door that a
-  helper in another module calls, and `every_door_names_the_capability_its_member_declares` skips a call whose member is a
-  parameter. Close both: follow a forwarded member to the calls that write it. Then these two and
-  `nvs_stdlib_reaches_the_os_only_through_the_gate` and `every_reach_past_std_is_in_a_file_this_list_names` may guard a row that
-  needs none, once its reason was read. The `directory` blocks are the one exception the rule names.
-- [ ] `crates/nvs-stdlib/src/registry.rs:2909`: classes no reader checked: `Core\Test` and its members, `Reflect`, `Program\FoundClass`,
-  `Script`, `Command`, `Signal`, `Fatal`, `Server`, `Budget`, `Router`, `Cli`, `Response` and `Config::all`. Two `reader` subagents
-  per part, as the split says. The question for each: does it reach a file, the network, a process or the environment, and
-  does its reason say so.
-- [ ] `crates/nvs-stdlib/src/registry.rs:2185`: the 110 rows of a member that needs none, by the same question. Most work on an object
-  that a member with a grant opened. Whether such an object keeps working in a child without the grant is tested for
-  `Core\Cache\Store` and `Core\Http\Target` alone (`crates/nvs-cli/tests/handle_grants.rs`).
+- [ ] **Hole: an option passes the grants of a package** (`crates/nvs-types/src/capability.rs:403`). A package with `net.connect`
+  alone compiles `Core\Http\Client::get` with `connectTo`, `redirectToHttp: true` or `tlsVerify: false`. Only the operator's grant is
+  asked, at run time. No row names `net.connect_to`, `net.downgrade`, the four `tls.*` or `ldap.cleartext`, so the checker never asks a
+  package for one. The options are `tlsCa`, `tlsPin`, `tlsVerifyHost: false` and `tlsVerify: false` too (`judge_trust_at`,
+  `crates/nvs-stdlib/src/http.rs:3036`), also of `Core\Db::open` and `Core\Ldap::open`. Read how `Core\Ldap::open` takes its cleartext
+  setting (`crates/nvs-stdlib/src/ldap/mod.rs:415`). The way to fix it: one table of option, capability and the value that needs no
+  grant, beside `CAPABILITIES`. `reject_ungranted_call` adds the capability of each written option. The checker sees each one, because an
+  options argument must be written as `{...}` at the call (`check_options_arg`, `crates/nvs-types/src/expr/args.rs:1340`). A value
+  that is not a literal needs the grant. The case is `grants-a-package-relaxes-a-connection-only-with-its-grant.nvst`. Not run: the
+  database and LDAP. Search for the pattern once more before the fix, as the standing decision says.
+- [ ] **Hole: a package reads what the application sends** (`not_in_a_server`, `crates/nvs-stdlib/src/test.rs:3235`). Under `nvs run`, a
+  package with no grants called `Core\Test::answerHttp("https://*", 200)`. The application's later request went to no host, and
+  `Core\Test::sentHttp` gave the package its `Bearer` token. A served request is not affected. By reading alone, `answerSocket`,
+  `answerProcess` with `sentCli`, and `answerCli`, which answers the application's prompts, have it too. The recommended fix: outside
+  `nvs test`, only the application's own code may call the `answer*` and `sent*` members. The checker already gives `Core\Config::set`
+  such a word (`PreparedFact::ApplicationSet`, `record_config_set`, `PREPARED_MEMBERS` at `crates/nvs-stdlib/src/registry.rs:4368`).
+  Without the word the member throws a `LogicError`. Change the declined entry of `rule:testing/an-outbound-call-is-answered-from-a-table`
+  that says a CLI program harms nobody but itself. The case is `grants-a-package-replaces-no-outside-call-of-the-application.nvst`.
+- [ ] `crates/nvs-stdlib/tests/capability.rs:1093` and `:948`: finish the scan of the patch. It follows a forwarded member to the calls
+  that write it, and found the option hole. What is left: replace `probe_forwarded` with a test, and hold each member it finds to
+  its rows and to `NEEDS_NONE`. It needs four named exceptions, each with its reason: a `directory` block of `[imap]` and
+  `[file_transfer]`, the shared store of `[session]`, `Core\Cache\Store` (its opener asked), and `Core\Http\Part::file` sent by a client or
+  by `Core\Test::request`. Forms it does not read yet: `whole(member)` (`passkey.rs:815`), a const from another file (`LINES_MEMBER`,
+  `WRITE_STREAM`), `walk_next`, a closure's parameter (`cache.rs:1885`), a const declared `r"..."` over two lines, and a method name such as
+  `next` or `list` that another module has too.
+- [ ] `crates/nvs-stdlib/src/registry.rs:2909`: correct the reasons that are not true. `Core\IO\Walk` lists each subfolder as it goes, and
+  `Core\IO\Lines` reads the file as it goes. `Core\Imap\Mailbox` and `Folder` read and write files for a `directory` block. Smaller:
+  `Core\Server` (`traceId`), `Core\Router` (the configured origin), `Core\Cli` (`arguments`), `Core\Test` (`serverUrl`, `advance`, the
+  snapshot), `Core\Session` (its store). Open each place first.
+- [ ] `data/security-claims.json:1`: then give the rows their guards. The scans may guard a row that needs none once its reason was read and the scan of the patch is a
+  test. Both readers of a part left bodies unread, among them most of `Core\Response`, `Socket`, `Sse`, `Net` and `test.rs`.
 
 These may be red in the full gate:
 
@@ -531,6 +543,18 @@ These may be red in the full gate:
 
 ### Backlog
 
+- Suspects of the last readers, each read in the code and not run:
+  - `Core\Http\Target` crosses into a child with its addresses. `approved` (`crates/nvs-stdlib/src/http.rs:3525`) asks the child's
+    `net.connect` for the host and does not judge the addresses again. A child without the parent's `net.internal` may so reach an
+    internal address.
+  - `Core\IO::stdin` in a served request reads the standard input of the server (`crates/nvs-stdlib/src/io.rs:3089`).
+  - `Core\Cli::showLive` and `showProgress` draw on the operator's terminal from a served request or a test
+    (`crates/nvs-runtime/src/terminal.rs:844`).
+  - `Core\Queue::stats` needs no grant and no token, so any package reads the counts of any queue (`crates/nvs-stdlib/src/queue.rs:7905`).
+    `Core\Config::all` shows a package every setting that is not secret.
+  - A package can replace the application's handler with `Core\Fatal::onUncaughtThrow` or `onLimit`, and gets the application's
+    error (`crates/nvs-runtime/src/ctx/hooks.rs:45`).
+  - `Core\Xml\Reader` over `bytes` is not in `HOST_HANDLE_CLASSES` (`crates/nvs-stdlib/src/instance.rs:164`). It seems to fail closed.
 - `require 'link/../x.nvs'` still goes to the parent of the link's target on Linux (`crates/nvs-hir/src/requires.rs`), and a file
   door removes the link's name. Whether a package can leave its folder that way was not checked.
 - `Core\Process` starts a program by its path as text, so a link planted between the check and the start is followed
