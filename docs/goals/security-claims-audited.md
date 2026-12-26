@@ -332,8 +332,15 @@ The session keeps the judgment, the tests and the register.
 ### State
 
 Stages 1 to 4 are done. In stage 5 the rows of `object.rs`, `revoke.rs`, `string.rs`, `value.rs` and `array.rs` are `guarded`. The build and
-clippy are green. One suspect is open that a program may reach: the first item of `### Next`. It was read in the code and not run.
+clippy are green, and so are the three tests of this session. No confirmed hole is open.
 
+- **A value given after a refusal has the promised type.** `as array<T>` and `as ?array<T>` are a `FATAL` where the memory limit refuses the
+  copy. The doc of `budget::affords` and `rule:errors/an-allocation-past-the-ceiling-is-refused-in-front-of-itself` say so. A reader read the
+  other callers of `affords` in `array.rs`, `string.rs`, `graph.rs` and most of `nvs-stdlib` and found no second one. `beneath.rs`, `ctx/`,
+  `html.rs`, `math.rs` and `xml.rs` were only searched by grep.
+- **`branch` (`crates/nvs-stdlib/src/uri.rs`) returned a freed array** where the limit refused the write after the key. It holds its own reference now.
+- The five setters of `ClassTable` that take a code address are `unsafe fn`, `call_hook` takes an `OwnedValue`, and `InputValues` keeps the class
+  table of each instance. No test covers the last one.
 - **No safe call reaches a helper that releases an argument.** Each is `unsafe fn` in `nvs_helper!` and has no `HELPER`. A walk's member adds
   `releases receiver`, and `run_releasing_helper` (`crates/nvs-runtime/src/abi.rs`) releases the receiver. The rule is `rule:errors/helper-abi`.
   In a unit test, `crate::cursor::step` calls such a member. The new test and four of the rewritten ones are green.
@@ -350,23 +357,18 @@ clippy are green. One suspect is open that a program may reach: the first item o
 
 ### Next
 
-Stage 5, the runtime's `unsafe` code. The first two items share `helpers.rs`, `dispatch.rs` and `object.rs`.
+Stage 5, the runtime's `unsafe` code. The first two items share `helpers.rs` and `dispatch.rs`.
 
-- [ ] `crates/nvs-runtime/src/helpers.rs:2770`: `converted_array` gives the **unconverted** array with `OK` where the memory limit refuses the copy.
-  `$mixed as array<string>` over `int` elements may then give an array whose elements are read as pointers before the next poll.
-  `map_values` (`crates/nvs-runtime/src/array.rs:3194`) returns `Ok(None)` before it converts or refuses one element.
-  - Write the failing test first: a context with a small limit, and a call of the helper with an array of `int` and the tag of `string`.
-  - The likely fix is an `Err` there, because `run_member` replaces the fault of a failed body with the memory breach. Check the `as ?array` form too.
-  - Then search each other caller of `budget::affords` that gives a value of a wrong **type** after a refusal. The doc comment of `affords`
-    (`crates/nvs-runtime/src/budget.rs:1962`) allows "wrong values", which is safe only where the type is right. It needs that limit.
-  - If the test confirms it, the fix needs a `security: true` entry with its CVSS 4.0 vector.
+- [ ] `crates/nvs-runtime/src/array.rs:2268`: a refused `set`, `append` or `set_index` releases its value and returns normally. The search for a caller
+  that uses the value afterwards, as `branch` did, is not complete. It read parts of `json.rs`, `xml.rs`, `regex.rs`, `identity_store.rs`,
+  `objmap.rs`, `router.rs`, `request.rs`, `db/row.rs` and `arr.rs`, and found none.
+  - Not searched: `nvs-server`, `nvs-db`, `nvs-ext`, and in `nvs-stdlib` the files `csv.rs`, `html.rs`, `http.rs`, `cli.rs`, `str.rs`, `zip.rs`,
+    `signature.rs` and `mail/`.
+  - `Lists` (`crates/nvs-stdlib/src/json.rs:2919`) keeps the address of an array that a refused write frees. It is compared and never read, and the
+    parse ends there. Read, not run.
+  - `Open::push` (`crates/nvs-stdlib/src/xml.rs:1561`) counts a level that a refused write did not store. Whether a later read then takes a
+    wrong slot was not checked.
 - [ ] `crates/nvs-runtime/src/dispatch.rs:1944`: safe functions that need a promise of the caller.
-  - `call_hook` releases a `Value` it is given. Let it take `Option<OwnedValue>`. Its one caller is `crates/nvs-cli/src/runner.rs:5284`, and
-    `nvs_stdlib::test_outcome` makes the argument.
-  - `set_methods`, `set_hooks`, `set_render`, `set_compare` and `set_format` (`crates/nvs-runtime/src/object.rs:4122`) take any code address. Make them
-    `unsafe fn`. `set_methods` has about 55 callers and most are tests, so a script writes the blocks. The real callers are in
-    `crates/nvs-codegen/src/lib.rs`, `crates/nvs-stdlib/src/instance.rs` and `crates/nvs-stdlib/src/test.rs`.
-  - `InputValues::object` and `shape` (`:1557`, `:1541`) keep an instance, and nothing keeps its class alive. `Ctx::class_table` gives an owner to store.
   - Seven safe functions of `helpers.rs` read a borrowed `Value` (`value_to_string`, `stringify`, `convert_to_string`, `stringify_or_null`,
     `bytes_to_string`, `is_carrier_value`, `value_truthy`), and so do `call_method` and the other safe calls of `dispatch.rs`. Decide once for all of them.
   - Reasons to complete: `dispatch.rs` at `construct_erased_from` (the class outlives the instance, and "unreachable" is false),
@@ -380,6 +382,14 @@ Stage 5, the runtime's `unsafe` code. The first two items share `helpers.rs`, `d
   router gates, `fromRow`, JSON decode and `parse`.
 - [ ] `crates/nvs-runtime/src/ctx/trace.rs:1157` and the other files: a second reader gets each path without the first one's reasons. Then the rows get their guards.
   Not settled: `nvs_copy_count` (`ctx/trace.rs:1157`), and on macOS more than 256 exits in one turn of `child_watch.rs:874`.
+
+The full gate of the refused conversion, the nested name and the `unsafe` setters may be red in these:
+
+- A test that wants the `null` of `as ?array<T>` past the memory limit, and the other tests of `uri.rs`, `request.rs` and `router.rs`, which did not run.
+- The tests of every file that calls `set_methods` or `set_hooks`. They compile and did not run. Also the fuzz target `runtime_objects`.
+- The unsafe register and the numbers page, because about 70 calls are `unsafe` blocks now. A doc link, because `verify --doc` did not run.
+- The proofs and website stamps of `lang:types/array-t`, `lang:types/the-conversion-operator-as`, `Core\Request::queryParameters` and
+  `Core\Uri::parseQuery`, and `docs/ground-rules.md`.
 
 The full gate of the helpers that release an argument may be red in these:
 
