@@ -317,47 +317,46 @@ The session keeps the judgment, the tests and the register.
 
 ### State
 
-Stages 1 to 3 are done, and stage 4 is under way. **No confirmed hole is open.** The register has 654 `unexamined` rows.
-This session gave 42 of the 43 rows of `extension-imports` their guards. Two tests are new in `crates/nvs-ext/tests/wasi.rs`, and all
-14 of the file are green: `every_accessor_refuses_a_handle_kept_past_its_call` and
-`a_guest_finds_no_terminal_and_reads_its_requests_monotonic_clock_and_insecure_bytes`. The host side of `wasi.rs`, `handle.rs` and the
-sending half of `wasi/http.rs` was read, with no suspect.
+Stages 1 to 3 are done, and stage 4 is under way. **No confirmed hole is open.** The register has 367 `unexamined` rows.
+All rows of `capabilities`, `needs-none` and `extension-imports` are guarded, and 5 rows with an `at` are left of this stage.
 
-The three red jobs of the nightly run 51765271013 are of 7d05d59a4c, which is still the tip of `origin/main`. Both Linux jobs fail in
-`a_watched_edit_stats_each_loaded_file_and_listed_directory_once` alone, which dc97f8bab8 fixes. The Miri shard ended `cancelled`,
-and db6e557a43 makes the shards smaller. Both are on the local `main` and not pushed, so the sweep names these jobs until a push.
+- A `reader` listed what `nvs-stdlib` reaches through another crate with no door. It found no path, host or address that a
+  program picks with no check. Those it listed are in `REACHES`, except the log, the spool and the facts of `Core\Os`, whose
+  target no program picks, and the time zone lookup, which only selects from the names `jiff` listed itself. Both source scans
+  also stop the methods of `Path` that reach the disk, `std::os` and bare imports of `std::env`, `net` and `process`.
+- A URL with a user name or a password under any key of `nvs.toml` but `[settings]` is `E0669` at boot and at a reload.
+  `Core\Config::all` showed such a `[cache.shared] url` before. No feature worked with one, so it has no CVSS vector.
+  A census in `crates/nvs-config/tests/secret.rs` already holds each key named like a credential to a row of `SECRETS`.
+- The text of a guest's stream error has no path and no backtrace, because `wasmtime` is built without `backtrace`.
+
+The three red jobs of the nightly run 51765271013 are of 7d05d59a4c. dc97f8bab8 fixes the two Linux jobs and db6e557a43 the
+cancelled Miri shard. Both are on the local `main` and not pushed, so the sweep names these jobs until a push.
 
 ### Next
 
-Stage 4, its first item. The unexamined rows are 110 of `capabilities`, all of a member that needs none, 174 of `needs-none`, 1 of
-`extension-imports` and 7 with an `at`.
+Stage 4, the rows with an `at`, then its other items.
 
-- [ ] `crates/nvs-stdlib/tests/capability.rs:566` (`REACHES`): find what `nvs-stdlib` reaches through another crate with no door and
-  with no entry there. A `reader` lists each such function of `nvs_runtime`, `nvs_host` and the other crates: the terminal, the log
-  files, the spool, the profile and the time zone data are likely. It was started again and stopped at the context budget, with no
-  report. Start it first, because the item below waits for it.
-- [ ] `crates/nvs-config/src/secret.rs:179` (`SECRETS`): is there a key with a credential that `SECRETS` does not name?
-  `Core\Config::all` needs no grant and shows every other key as the file has it. `cache.shared.url` and `http.client.proxy.url` are to
-  have no credential. The cache URL is refused only where a program opens the store (`crates/nvs-stdlib/src/cache.rs:2348`), so read
-  whether `all` shows a `redis://:pw@host` before that. Read also `proxy_endpoint` (`crates/nvs-config/src/http.rs:786`), and
-  `trace.endpoint` and `metrics.endpoint` (`crates/nvs-config/src/tree.rs:1629`). None of it was run.
-- [ ] `data/security-claims.json:1`: then give the 110 and the 174 rows their guards. For a member that reaches nothing they are
-  `every_door_names_the_capability_its_member_declares` and `nvs_stdlib_reaches_the_os_only_through_the_gate`, both of
-  `crates/nvs-stdlib/tests/capability.rs`, once the first item found no gap in the second one. A `reader` read the bodies of the
-  members with no capability of `Core\Response`, `Socket`, `Sse`, `Net`, `IO\File`, `Debug`, `Log`, `Config` and `Env`. None opens
-  a path, a socket or a process that the program names. What each does reach, as it reported:
-  - `Core\Log::write` and `Core\Debug::dump` write to the operator's log target and the debug spool.
-  - `Core\Debug::recordIfArmed` takes a count of a capture that a developer armed for that point. The session read this one.
-  - `Core\Debug::stopTrace`, `stopProfile` and `stopCoverage` stop probes of their own run, also those another namespace or
-    `nvs run --profile` started. The session read these: they only narrow.
-  - `Core\IO\File::lock` takes an exclusive lock through a handle that needs `fs.read` alone. Not checked by the session.
-  - The members of `Socket`, `Sse`, `Net` and `IO\File` work on a handle that another member opened under its grant.
-- [ ] `crates/nvs-ext/src/wasi/files.rs:406`: the row `wasi:io/error`. `to-debug-string` gives a guest the text of a stream's error,
-  which is an `io::Error` of an open file or `Unaffordable`. Write a test in `crates/nvs-ext/tests/wasi.rs` or `files.rs` that a
-  guest reads that text and finds no host path in it. Whether the text has a backtrace under `RUST_BACKTRACE` was not checked.
+- [ ] `crates/nvs-ext/src/call.rs:1`: the row "a guest ends at its limits of memory, time and calls". The tests of memory and
+  time were read and are right: `an_infinite_guest_loop_stops_at_the_request_cpu_limit`,
+  `a_guest_growing_past_the_request_memory_limit_is_stopped` and
+  `the_guest_memory_limit_is_the_least_of_the_request_remainder_the_entry_and_the_manifest` (`crates/nvs-ext/tests/call.rs`), and
+  the two tests at `crates/nvs-ext/src/call.rs:1862`. Find what limits the calls and the instances, and its test.
+- [ ] `crates/nvs-runtime/src/beneath.rs:1` and `crates/nvs-runtime/src/capability.rs:1`: name the tests of links, `..`, case, short
+  names, device names and of a file changed between its check and its use. Earlier sessions of this stage wrote many of them.
+- [ ] `crates/nvs-stdlib/src/net.rs:1`: the checked address is the connected one, over redirects, proxies and every client. The
+  calls to read are the files of `pinned_address(`, `resolve_host(` and `resolve_addresses(` in `REACHES`
+  (`crates/nvs-stdlib/tests/capability.rs:566`). `resolve_host` asks no grant, and the reader did not trace each caller's `require`.
+- [ ] `crates/nvs-stdlib/src/io.rs:1`: the row "a member with no row reaches no file, network, process or environment". The three source scans
+  guard it. Read first `Core\IO\File::lock`, which takes an exclusive lock through a handle that needs `fs.read` alone, and
+  `Core\Config::all` against the other settings that are plain text.
+- [ ] `data/security-claims.json:1`: the four rows of "A closed door found open", each with a test that tries the door
+  (`crates/nvs-stdlib/tests/capability.rs:507`).
 
 These may be red in the full gate:
 
+- A test, an example or a page with a URL that has a user name or a password in a configuration, which is `E0669` now. A search
+  by line found none. The other tests of `crates/nvs-config`, a list of the diagnostic codes, the proofs and website stamps of
+  `tools:config/secrets-from-files` and `Core\Config::all`, and `docs/reference/tools/`, which was not written again.
 - A test or a page that reads the reasons of `Core\IO\Lines`, `Core\IO\Walk`, `Core\Imap\Mailbox`, `Core\Imap\Folder`, `Core\Router`,
   `Core\Cli`, `Core\Server` or `Core\Test` from `nvs meta`, such as `website/src/data/core.json`, which was not written again.
 - A program in a namespace with a `[grants]` line, or a method reference, that calls one of the eight members of
@@ -547,6 +546,8 @@ These may be red in the full gate:
 
 ### Backlog
 
+- `[trace] endpoint` and `[metrics] endpoint` may have a token in the query, which `Core\Config::all` shows. The page names no
+  such use. Read in the code, not run.
 - Four suspects of the last readers are settled by reading the code, and none was run: `Core\Http\Target` in a child, `Core\IO::stdin`,
   `Core\Queue::stats` and the handlers of `Core\Fatal`. `rule:http-server/allow-url-pins-the-address` and
   `rule:security/capability-declaration-is-one-table` say why each is safe.
