@@ -1,0 +1,56 @@
+--TEST--
+A clone of a double has a call record of its own, and each record keeps its calls — `rule:testing/interaction-after-the-fact`, `rule:testing/doubles`
+--FILE--
+<?nvs
+// `clone` gives the copy the calls recorded so far. A later call is added to the
+// record of the object it was made on. Each record stays readable after the other
+// object is freed.
+interface Clock {
+    public function at(string $zone): string;
+}
+
+final class Rounds {
+    // The clone is made before the first call, and both objects are freed at the end.
+    public static function cloneFirst(): void {
+        Clock $first = Core\Test::double<Clock>({at: fn(string $zone): string => "noon in " . $zone});
+        Clock $second = clone $first;
+        $first->at("Rome");
+        $second->at("Oslo");
+        $first->at("Kyiv");
+        Core\Test::assertCalled($first, Clock::at, {times: 2});
+        Core\Test::assertCalled($second, Clock::at, {times: 1, with: ["Oslo"]});
+    }
+}
+
+for (int $i = 0; $i < 20; $i++) {
+    Rounds::cloneFirst();
+}
+echo "cloned before the first call\n";
+
+Clock $first = Core\Test::double<Clock>({at: fn(string $zone): string => "noon in " . $zone});
+echo $first->at("Rome"), "\n";
+
+Clock $second = clone $first;
+echo $second->at("Oslo"), "\n";
+echo $second->at("Bern"), "\n";
+echo $first->at("Kyiv"), "\n";
+
+Core\Test::assertCalled($first, Clock::at, {times: 2});
+Core\Test::assertCalled($first, Clock::at, {times: 1, with: ["Kyiv"]});
+Core\Test::assertCalled($second, Clock::at, {times: 3});
+Core\Test::assertCalled($second, Clock::at, {times: 1, with: ["Bern"]});
+
+$first = clone $second;
+Core\Test::assertCalled($second, Clock::at, {times: 1, with: ["Rome"]});
+echo $second->at("Lima"), "\n";
+Core\Test::assertCalled($second, Clock::at, {times: 4});
+Core\Test::assertCalled($first, Clock::at, {times: 3});
+echo "cloned after a call\n";
+--EXPECT--
+cloned before the first call
+noon in Rome
+noon in Oslo
+noon in Bern
+noon in Kyiv
+noon in Lima
+cloned after a call

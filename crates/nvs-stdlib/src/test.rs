@@ -7068,14 +7068,26 @@ fn delegated(
 /// never called therefore has no key at all, rather than an empty list a
 /// reader would have to tell from one.
 ///
-/// **Neither write separates.** The double's own slot is the ledger's only
-/// owner and the ledger is each list's, so every append lands in place; what
-/// the recording costs a call is one entry per argument and the reference each
-/// of them takes.
+/// **The ledger is taken out of its slot, written and put back.** A `clone` of
+/// a double has the same ledger array as the original, so a write may have to
+/// copy it, and the slot must then name the copy. A double nobody cloned owns
+/// its ledger alone, and every append lands in place. What the recording costs
+/// a call is one entry per argument, the reference each of them takes, and one
+/// short string for the key.
 fn record(receiver: *mut nvs_runtime::ObjHeader, method: &str, args: &[Value]) {
-    let Some(ledger) = crate::instance::slot(receiver, RECORD_SLOT).array_ptr() else {
+    let held = crate::instance::take_slot(receiver, RECORD_SLOT);
+    // Unreachable from source: `double_of` and this function are the slot's
+    // only writers, and both write an array.
+    let Some(ledger) = held.array_ptr() else {
+        crate::instance::set_slot(receiver, RECORD_SLOT, held);
         return;
     };
+    #[expect(
+        unsafe_code,
+        reason = "`take_slot` gave this frame the slot's own reference, which the \
+                  handle takes over and `set_slot` gives back"
+    )]
+    let mut ledger = unsafe { nvs_runtime::NvsArray::from_raw(ledger) };
     let mut entry = nvs_runtime::NvsArray::new();
     for value in args {
         #[expect(
@@ -7087,22 +7099,16 @@ fn record(receiver: *mut nvs_runtime::ObjHeader, method: &str, args: &[Value]) {
         let value = unsafe { nvs_runtime::OwnedValue::retained(*value) };
         entry.append(value.into_raw());
     }
-    let call = Value::array(entry);
-    let mut ledger = crate::arr::borrowed(ledger);
-    match ledger.get(method.as_bytes()).and_then(Value::array_ptr) {
-        Some(calls) => {
-            let mut calls = crate::arr::borrowed(calls);
-            calls.append(call);
-        }
-        None => {
-            let mut calls = nvs_runtime::NvsArray::new();
-            calls.append(call);
-            ledger.set(
-                nvs_runtime::NvsStr::new(method.as_bytes()),
-                Value::array(calls),
-            );
-        }
-    }
+    // A refusal here is the memory limit's, which has already ended the
+    // request. The ledger is unchanged then, and the call is released.
+    let _ = ledger.write_through(
+        &[nvs_runtime::array::PathKey::Str(&nvs_runtime::NvsStr::new(
+            method.as_bytes(),
+        ))],
+        nvs_runtime::array::PathKey::Append,
+        Value::array(entry),
+    );
+    crate::instance::set_slot(receiver, RECORD_SLOT, Value::array(ledger));
 }
 
 #[cfg(test)]

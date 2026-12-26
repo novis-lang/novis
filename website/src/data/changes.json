@@ -3,6 +3,16 @@
     {
       "kind": "fixed",
       "security": true,
+      "cvss": "CVSS:4.0/AV:L/AC:L/AT:P/PR:N/UI:A/VC:H/VI:H/VA:H/SC:N/SI:N/SA:N",
+      "features": [
+        "Core\\Test::double",
+        "Core\\Test::partial"
+      ],
+      "text": "A `clone` of a test double now has its own list of recorded calls. Before, a call on the copy could free the list of the original twice. The test could then stop the process or read freed memory."
+    },
+    {
+      "kind": "fixed",
+      "security": true,
       "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:H/VI:H/VA:H/SC:N/SI:N/SA:N",
       "features": [
         "lang:concurrency/isolates-spawn-script-and-await",
