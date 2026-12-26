@@ -558,15 +558,21 @@ fn advance(ctx: &mut Ctx, value: Value) -> Result<Value, Fault> {
             Some(held)
         })?;
         if let Some(held) = taken {
-            crate::instance::set_slot(receiver, CURRENT, held);
+            // `CURRENT` is written last. The write releases the value before it,
+            // which may run a generator's `finally`, and that may call
+            // `advance` of this channel. What the inner call wrote then stands,
+            // so `STANDING` is never true over the `null` of an ended walk.
             crate::instance::set_slot(receiver, STANDING, Value::bool(true));
+            crate::instance::set_slot(receiver, CURRENT, held);
             // A producer parked on a full channel now has room.
             notify(receiver);
             return Ok(Value::bool(true));
         }
         if is_closed(receiver) {
-            crate::instance::set_slot(receiver, CURRENT, Value::null());
+            // In this order for the reason above: a `finally` that calls
+            // `current` gets the error of an ended walk.
             crate::instance::set_slot(receiver, STANDING, Value::bool(false));
+            crate::instance::set_slot(receiver, CURRENT, Value::null());
             return Ok(Value::bool(false));
         }
         wait(ctx, receiver, member)?;

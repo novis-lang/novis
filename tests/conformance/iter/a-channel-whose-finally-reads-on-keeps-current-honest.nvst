@@ -1,0 +1,68 @@
+--TEST--
+A `finally` that calls `advance()` of the channel that is dropping its generator leaves `current()` with a value or with a `LogicError`, and never with a `null` — `rule:iteration/cursor-out-of-range`
+--FILE--
+<?nvs
+class Work {
+    public ?Iterator<Iterator<int>> $walk = null;
+    public string $log = "";
+
+    // Its `finally` reads the queue again.
+    public function reader(): Iterator<int> {
+        try {
+            yield 1;
+            yield 2;
+        } finally {
+            ?Iterator<Iterator<int>> $walk = $this->walk;
+            if ($walk != null) {
+                bool $more = $walk->advance();
+                $this->log .= $more ? "[finally: a value]" : "[finally: the end]";
+            }
+        }
+    }
+
+    public function plain(int $value): Iterator<int> {
+        yield $value;
+    }
+
+    public function first(): Iterator<int> {
+        Iterator<int> $started = $this->reader();
+        $started->advance();
+        return $started;
+    }
+
+    // `$after` is the number of generators in the queue after the first one.
+    public function run(int $after): string {
+        var $queue = new Core\Task\Channel<Iterator<int>>(4);
+        $this->log = "";
+        $queue->send($this->first());
+        for (int $i = 1; $i <= $after; $i++) {
+            $queue->send($this->plain($i));
+        }
+        $queue->close();
+        Iterable<Iterator<int>> $values = $queue;
+        Iterator<Iterator<int>> $walk = $values->iterate();
+        $this->walk = $walk;
+        $walk->advance();
+        // This call frees the first generator, so its `finally` runs inside the call.
+        bool $more = $walk->advance();
+        string $current = "";
+        try {
+            Iterator<int> $now = $walk->current();
+            $now->advance();
+            $current = "current " . $now->current();
+        } catch (LogicError $e) {
+            $current = "LogicError";
+        }
+        $this->walk = null;
+        return $this->log . " " . ($more ? "true" : "false") . " " . $current;
+    }
+}
+
+Work $work = new Work();
+echo $work->run(0), "\n";
+echo $work->run(1), "\n";
+echo $work->run(2), "\n";
+--EXPECT--
+[finally: the end] false LogicError
+[finally: the end] true LogicError
+[finally: a value] true current 2

@@ -5,6 +5,15 @@
       "security": true,
       "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:H/VI:H/VA:H/SC:N/SI:N/SA:N",
       "features": [
+        "lang:concurrency/core-task-channel-t-a-bounded-queue-between-tasks"
+      ],
+      "text": "`current()` of a `Core\\Task\\Channel` now throws a `LogicError` when a generator's `finally` already read the channel to its end. Before, it returned `null` for a type without `null`, and the server could stop."
+    },
+    {
+      "kind": "fixed",
+      "security": true,
+      "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:H/VI:H/VA:H/SC:N/SI:N/SA:N",
+      "features": [
         "Core\\Xml::writer"
       ],
       "text": "A `clone` of a `Core\\Xml\\Writer` now has its own list of open elements and attributes. Before, writing with one of the two writers could stop the server or read freed memory."
