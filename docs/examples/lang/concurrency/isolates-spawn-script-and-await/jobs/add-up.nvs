@@ -1,6 +1,6 @@
 <?nvs
 // This file reads the numbers the parent gave in `arguments:` and returns their sum.
-array<int> $numbers = Core\Script::arguments() as array<int>;
+array<tainted string, int> $numbers = Core\Script::arguments() as array<int>;
 int $total = 0;
 foreach ($numbers as int $n) {
     $total += $n;

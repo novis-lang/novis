@@ -201,7 +201,12 @@ pub(crate) fn classify_foreach_source(
     env: &mut Env<'_>,
 ) -> ForeachSource {
     match env.interner.get(subject_ty).clone() {
-        Ty::Array(elem, key) => ForeachSource::Array { value: elem, key },
+        // Only an enum key has a type of its own here. Keys from outside are
+        // [`foreach_key_ty`]'s question.
+        Ty::Array(elem, _) => ForeachSource::Array {
+            value: elem,
+            key: env.interner.array_enum_key(subject_ty),
+        },
         // Neither `mixed` nor `iterable` says which of the three loops to
         // run, so the subject is converted where it is written.
         Ty::Mixed | Ty::Iterable => {
@@ -584,8 +589,8 @@ fn check_keyed_key(key: TypeId, declared: TypeId, binding: &ForeachBinding, env:
 
 /// [`report_untainted_outside_key`]'s help over an array or a `mixed` value.
 const OUTSIDE_ARRAY_KEY_HELP: &str = "The keys of a `mixed` value can come from outside the \
-     program. So can the keys of an array whose values are tainted or `mixed`. Write `tainted \
-     string $key`. Then check or escape the key before you use it in a query, a page or a command.";
+     program. So can the keys of an array whose values are tainted or `mixed`, and of an \
+     `array<tainted string, T>`. Write `tainted string $key`. Then check or escape the key before you use it in a query, a page or a command.";
 
 /// [`report_untainted_outside_key`]'s help over the keyed pair, whose key type
 /// says `tainted` itself.

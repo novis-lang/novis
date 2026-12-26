@@ -760,6 +760,18 @@
     {
       "kind": "fixed",
       "security": true,
+      "breaking": true,
+      "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:N/VI:L/VA:N/SC:N/SI:N/SA:N",
+      "features": [
+        "lang:types/the-conversion-operator-as",
+        "lang:types/qualifiers-tainted-and-secret"
+      ],
+      "text": "`$value as array<int>` now gives an `array<tainted string, int>` if the keys can come from outside the program. Before, a visitor's key became a plain `string` in a loop.",
+      "instead": "Write `array<tainted string, int>` for the variable, or call `Core\\Arr::values` if you need only the values."
+    },
+    {
+      "kind": "fixed",
+      "security": true,
       "cvss": "CVSS:4.0/AV:L/AC:L/AT:P/PR:N/UI:N/VC:L/VI:N/VA:N/SC:N/SI:N/SA:N",
       "features": [
         "Core\\Debug::dump",

@@ -1320,6 +1320,7 @@ pub(crate) fn check_array_literal(
     // cases, and an element with no key, or a spread, is refused, because
     // both append under a number key.
     let key_expected = expected.and_then(|id| env.interner.array_enum_key(id));
+    let keys_outside = expected.is_some_and(|id| super::quals::keys_from_outside(id, env.interner));
     if let Some(key) = key_expected {
         // Read by an editor, for the cases it offers at a key.
         env.exprs.record_keyed_literal(span, key);
@@ -1375,7 +1376,8 @@ pub(crate) fn check_array_literal(
             report_enum_keyed_append(item.span, key, site, env);
         }
         if item.spread {
-            let subject_ty = check_spread_element(item, elem_expected, live, scope, ctx, env);
+            let subject_ty =
+                check_spread_element(item, elem_expected, keys_outside, live, scope, ctx, env);
             holds_secret |= super::quals::contains_secret(subject_ty, env.interner);
             if dispatched {
                 reject_qualified_untyped_value(subject_ty, item.value.span, target, env);
@@ -1732,15 +1734,24 @@ fn spread_element_ty(
 /// an entry would be a second copy of two facts the lowering holds already.
 /// That is the opposite of `ExprInfo::Index`, which exists because a guarded
 /// read's element type is not recoverable below the checker at all.
+///
+/// `keys_outside` is whether the literal is an `array<tainted string, T>`, which
+/// a subject with keys from outside may be spread into.
+#[allow(
+    clippy::too_many_arguments,
+    reason = "the checker's own context is five of them, and every element check takes it"
+)]
 fn check_spread_element(
     item: &ArrayItem,
     elem_expected: Option<TypeId>,
+    keys_outside: bool,
     live: &mut Live,
     scope: &LocalScope,
     ctx: &Ctx<'_>,
     env: &mut Env<'_>,
 ) -> TypeId {
-    let expectation = elem_expected.map(|elem| env.interner.array(elem));
+    let outside = keys_outside.then(|| env.interner.tainted_string());
+    let expectation = elem_expected.map(|elem| env.interner.array_keyed(elem, outside));
     let before = env.diags.len();
     let subject_ty = check_expr(&item.value, expectation, live, scope, ctx, env);
     let reported = env.diags.len() != before;

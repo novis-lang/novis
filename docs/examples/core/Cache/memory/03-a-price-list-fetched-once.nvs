@@ -4,7 +4,7 @@
 
 class Prices
 {
-    public static function all(): array<int>
+    public static function all(): array<tainted string, int>
     {
         var $cache = Core\Cache::memory();
 
@@ -27,9 +27,9 @@ class Prices
 }
 
 // The first request fetches the list. This prints 450.
-array<int> $first = Prices::all();
+array<tainted string, int> $first = Prices::all();
 echo $first['cup'], "\n";
 
 // The next request reads the list from the cache. This prints 1200.
-array<int> $second = Prices::all();
+array<tainted string, int> $second = Prices::all();
 echo $second['poster'], "\n";

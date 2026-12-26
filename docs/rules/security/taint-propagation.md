@@ -49,7 +49,14 @@ written too. An array the program fills with tainted values under its own litera
 which is the safe direction: write `tainted string $k`, and bind or escape the key where it reaches a
 sink. A `KeyedIterable<K, V>` key binds its `K` as written, so a `Core\ObjectMap<tainted string, V>`
 key binds `tainted string` and a plain `string` key there is refused the same way
-(`rule:iteration/keyed-interfaces`). The bound is a map nested in a decoded target: a `postAs<Form>` whose `Form` has an `array<int>`
+(`rule:iteration/keyed-interfaces`).
+**Elements with no text show nothing, so the key says it: `array<tainted string, int>`.** An `as` and an
+`is` over a value whose keys can come from outside give that type for `array<int>`, and so does each
+`Core` member that copies an argument's keys (`KEEPS_KEYS` and `COPIES_KEYS` in
+`crates/nvs-stdlib/src/arr.rs`). It takes every string-keyed array, and it does not fit a plain
+`array<int>` (`E0401`). A `Core` parameter takes it where the row writes an array. `Core\Arr::values`
+numbers the values and gives the plain `array<int>`. Where the element type is `tainted` or `mixed`, the
+two forms are one type. The bound is a map nested in a decoded target: a `postAs<Form>` whose `Form` has an `array<int>`
 field is keyed by the peer and has clean elements, so its keys bind as plain `string`. An object's fields are
 read the same way: a shape target of `as` or `is` over a class takes each text field from the field of
 that name, so a field that is `mixed`, `object` or tainted, or one the class does not declare and only
@@ -141,11 +148,8 @@ forgot.
 - **A hidden, source-marked `mixed`** carrying an invisible "came from outside" bit. It is lost at the
   first `mixed` parameter or property, it cannot be written in a declaration, and `tainted mixed` is
   refused for the same reason (`rule:security/tainted-qualifier`).
-- **A key qualifier on the array type**, such as `array<tainted string => T>`, set by the members
-  that fill an array from outside. It is exact, and it closes the nested-map bound above, but it adds
-  a type parameter to every array and a second axis to assignability, which simplicity does not buy
-  until that shape turns up in practice. A write with a `tainted` key into a plain-keyed array is
-  refused instead, which keeps the element type's evidence true.
+- **A run-time check that an `array<int>` from outside has only number keys.** The keys would then be
+  clean with no new type, but `is array<int>` would be false for a map of whole numbers.
 - **Letting a `tainted` key through when it updates a key that is already there.** Whether it is
   there is a run-time fact, so the checker would have to trust an `Core\Arr::hasKey` test that the
   next statement can invalidate.

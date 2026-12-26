@@ -5,7 +5,7 @@
 var $given = Core\Script::arguments();
 int $sum = 0;
 if ($given != null) {
-    array<int> $totals = $given as array<int>;
+    array<tainted string, int> $totals = $given as array<int>;
     foreach ($totals as int $total) {
         $sum = $sum + $total;
     }

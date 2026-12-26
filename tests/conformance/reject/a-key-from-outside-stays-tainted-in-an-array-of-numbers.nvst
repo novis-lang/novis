@@ -1,0 +1,51 @@
+--TEST--
+an array of numbers made from a `mixed` value keeps its keys `tainted`, through `is`, `as`, a `Core` member and a spread, and `Core\Arr::values` gives a plain array — `rule:security/taint-propagation`
+--FILE--
+<?nvs
+use Core\Arr;
+
+mixed $m = Core\Json::decode("{\"a\":1}");
+
+// Each of these compiles: the type says that the keys come from outside.
+array<tainted string, int> $a = $m as array<int>;
+foreach ($a as tainted string $marked => int $number) { echo $number; }
+array<int> $numbers = Arr::values($a);
+int|float|decimal $sum = Arr::sum($a);
+array<int> $own = Arr::map([1, 2], fn(int $v): int => $v);
+
+// Each of these gives a key from outside as plain text.
+if ($m is array<int>) {
+    foreach ($m as string $key => int $value) { echo $value; }
+}
+foreach (($m as array<int>) as string $key => int $value) { echo $value; }
+foreach (Arr::map($m as array<mixed>, fn(mixed $v): int => 1) as string $key => int $value) { echo $value; }
+array<int> $plain = $m as array<int>;
+array<int> $reversed = Arr::reverse($a);
+array<int> $spread = [...$a];
+array<array<int>> $nested = Arr::append([[1]], $a);
+--EXPECT--
+
+--EXPECTF-ERROR--
+error[E0851]: this key can come from outside the program, so it must be `tainted string`
+   --> case.nvs:15:%d
+%A
+error[E0851]: this key can come from outside the program, so it must be `tainted string`
+   --> case.nvs:17:%d
+%A
+error[E0851]: this key can come from outside the program, so it must be `tainted string`
+   --> case.nvs:18:%d
+%A
+error[E0401]: expected `array<int>`, found `array<tainted string, int>`
+   --> case.nvs:19:%d
+%A
+error[E0401]: expected `array<int>`, found `array<tainted string, int>`
+   --> case.nvs:20:%d
+%A
+error[E0401]: expected `array<int>`, found `array<tainted string, int>`
+   --> case.nvs:21:%d
+%A
+error[E0401]: expected `array<array<int>>`, found `array<array<tainted string, int>>`
+   --> case.nvs:22:%d
+%A
+error: aborting due to 7 errors
+To read what a code means and how to fix it, run `nvs agent show <code>`.

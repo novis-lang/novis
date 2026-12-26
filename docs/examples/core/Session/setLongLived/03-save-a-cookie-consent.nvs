@@ -10,7 +10,7 @@ Core\Session::setShortLived('user', 'ada');
 Core\Session::clearShortLived();
 
 // This prints `statistics: yes` and `ads: no`.
-array<bool> $consent = (Core\Session::get('consent') ?? []) as array<bool>;
-foreach ($consent as string $kind => bool $allowed) {
+array<tainted string, bool> $consent = (Core\Session::get('consent') ?? []) as array<bool>;
+foreach ($consent as tainted string $kind => bool $allowed) {
     echo $kind, ': ', $allowed ? 'yes' : 'no', "\n";
 }

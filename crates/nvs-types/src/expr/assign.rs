@@ -468,7 +468,16 @@ fn assignable(
         (interner.get(from), interner.get(to))
     {
         let (from_elem, to_elem) = (*from_elem, *to_elem);
-        if to_key.is_some() && from_key != to_key {
+        // `array<tainted string, T>` takes every array, and is taken only where
+        // the keys read back tainted (`rule:security/taint-propagation`): at
+        // the same type, or at an element type that shows it.
+        let from_outside = from_key.is_some_and(|key| interner.is_outside_key(key));
+        let fits = match to_key {
+            Some(key) if interner.is_any_key(*key) || interner.is_outside_key(*key) => true,
+            Some(_) => from_key == to_key,
+            None => !from_outside || super::quals::shows_outside_keys(to_elem, interner),
+        };
+        if !fits {
             return false;
         }
         return assignable(
@@ -852,6 +861,22 @@ pub(crate) fn report_mismatch(span: Span, expected: TypeId, actual: TypeId, env:
     }
 }
 
+/// The help of an array that fits but for its keys, which can come from outside
+/// the program (`rule:security/taint-propagation`): the type that says so, and
+/// the call that leaves the keys out. `None` for any other mismatch.
+fn outside_keys_help(expected: TypeId, actual: TypeId, env: &mut Env<'_>) -> Option<String> {
+    let outside = env.interner.tainted_string();
+    let keyed = super::quals::with_plain_keys_as(expected, outside, env.interner);
+    if keyed == expected || !is_assignable(actual, keyed, env.interner, env.graph, env.signatures) {
+        return None;
+    }
+    let keyed = env.interner.describe(keyed);
+    Some(format!(
+        "The keys of this array can come from outside the program. Write the type as `{keyed}`. \
+         If you need only the values, use `Core\\Arr::values($array)`, which numbers them from 0."
+    ))
+}
+
 /// [`report_mismatch`]'s diagnostic, built and not yet reported — for the one
 /// caller that has something to add to it.
 ///
@@ -908,6 +933,9 @@ pub(crate) fn mismatch(
         return Some(diag.with_help(help));
     }
     if let Some(help) = string_at_class_reference_help(expected, actual, env) {
+        return Some(diag.with_help(help));
+    }
+    if let Some(help) = outside_keys_help(expected, actual, env) {
         return Some(diag.with_help(help));
     }
     Some(

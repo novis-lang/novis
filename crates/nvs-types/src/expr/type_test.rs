@@ -656,6 +656,7 @@ pub(crate) fn keep_subject_qualifiers(
     interner: &mut crate::ty::TypeInterner,
 ) -> TypeId {
     debug_assert_eq!(position, ErasingPosition::TypeTest);
+    let tested = super::quals::outside_keys_kept(subject, tested, interner);
     let tested = if carries_unchecked(subject, interner) || carries_tainted(subject, interner) {
         tainted_result(tested, interner)
     } else {

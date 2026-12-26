@@ -344,8 +344,8 @@ fn lower_atom(atom: &TypeAtom, span: Span, depth: u32, ctx: &Ctx<'_>, env: &mut 
     }
 }
 
-/// `array<K, T>`'s key type: an enum, file-scope or class-scoped, and
-/// anything else is refused where it is written.
+/// `array<K, T>`'s key type: an enum, file-scope or class-scoped, or
+/// `tainted string` for keys from outside the program, and anything else is refused where it is written.
 ///
 /// [`lower_class_ref`]'s guard and recovery: a key that already reported, such
 /// as an undeclared name, is not reported twice, and a refused key gives the
@@ -362,6 +362,9 @@ fn lower_array_key(
     if matches!(env.interner.get(arg), crate::ty::Ty::Enum(..)) {
         return env.interner.enum_array(arg, elem);
     }
+    if env.interner.is_outside_key(arg) {
+        return env.interner.array_keyed(elem, Some(arg));
+    }
     if env.diags.error_count() == before && !env.interner.is_error(arg) {
         let described = env.interner.describe(arg);
         let elem = env.interner.describe(elem);
@@ -373,7 +376,8 @@ fn lower_array_key(
             .with_primary(key.span, "an enum is required here")
             .with_help(format!(
                 "The keys of an array are strings already. Write `array<{elem}>` for an array \
-                 with string keys."
+                 with string keys. If the keys come from outside the program, write \
+                 `array<tainted string, {elem}>`."
             )),
         );
     }

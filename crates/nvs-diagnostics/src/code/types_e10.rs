@@ -204,13 +204,15 @@ codes! {
          case, or add a `default` arm.",
     );
 
-    /// The key type of `array<K, T>` is not an enum
+    /// The key type of `array<K, T>` is neither an enum nor `tainted string`
     /// (`rule:types/arrays`). Every other array has string
     /// keys already, so `array<T>` is the way to write it.
     pub const E_ARRAY_KEY_TYPE_NOT_ENUM: Code = Code::new("E1017").card(
         "An array type with two arguments, `array<K, T>`, needs an enum as its key type `K`. \
          The keys of that array are the cases of the enum. Every other array has `string` keys. \
-         For those arrays, write `array<T>` with one argument.",
+         For those arrays, write `array<T>` with one argument. The only other key type is \
+         `tainted string`, for keys that come from outside the program: \
+         `array<tainted string, int>`.",
     );
 
     /// `$a[] = $v` where `$a` is an `array<E, T>` (`rule:types/arrays`). An

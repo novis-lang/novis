@@ -79,5 +79,5 @@ while ($k < 200000) {
     $wide[] = $k as int;
     $k = $k + 1;
 }
-array<int> $ints = $wide as array<int>;
+array<tainted string, int> $ints = $wide as array<int>;
 echo Core\Arr::count($ints), "\n";

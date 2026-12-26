@@ -131,6 +131,37 @@ pub const KEEPS_KEYS: &[&str] = &[
     "nvs_core_arr_unique",
 ];
 
+/// The members outside [`KEEPS_KEYS`] whose result can have keys of an array
+/// argument, by symbol, whatever their options say.
+///
+/// `nvs_types` writes the key of each result as
+/// [`crate::registry::COPIED_KEY_VAR`], so a key from outside stays `tainted`
+/// in the result (`rule:security/taint-propagation`). A member that numbers
+/// its result, such as `values`, is not here.
+/// `crates/nvs-stdlib/tests/taint_signatures.rs` holds this list to its own.
+/// **What it spends:** nothing at run time.
+pub const COPIES_KEYS: &[&str] = &[
+    "nvs_core_arr_slice",
+    "nvs_core_arr_replace_range",
+    "nvs_core_arr_chunk",
+    "nvs_core_arr_append",
+    "nvs_core_arr_prepend",
+    "nvs_core_arr_without_first",
+    "nvs_core_arr_without_last",
+    "nvs_core_arr_pad_start",
+    "nvs_core_arr_pad_end",
+    "nvs_core_arr_reverse",
+    "nvs_core_arr_sort",
+    "nvs_core_arr_overlay",
+    "nvs_core_arr_overlay_deep",
+    "nvs_core_arr_underlay",
+    "nvs_core_arr_append_all",
+    "nvs_core_arr_difference",
+    "nvs_core_arr_intersection",
+    "nvs_core_html_merge_attributes",
+    "nvs_core_task_map",
+];
+
 /// The members whose key, given back or handed to a callback, is the enum
 /// `E` of an `array<E, T>` subject, by symbol.
 ///

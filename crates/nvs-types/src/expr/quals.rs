@@ -370,6 +370,9 @@ pub(crate) fn carries_tainted(ty: TypeId, interner: &TypeInterner) -> bool {
         // that is a shape, such as an extension's plan, puts its fields in the
         // result only where the member writes them there, and its row says so.
         Ty::Shape(_) | Ty::CoreShape(_) | Ty::Intersection(_) => false,
+        // The keys of an `array<tainted string, T>` are outside text of their
+        // own, which an encoder or a conversion of the array carries on.
+        Ty::Array(_, Some(key)) if interner.is_outside_key(*key) => true,
         // `rule:iteration/keyed-interfaces`' pair and the iteration
         // interfaces carry it through their type arguments, which
         // [`text_class`] gives as what they hold.
@@ -479,18 +482,76 @@ pub(crate) fn fields_unchecked(ty: TypeId, interner: &TypeInterner) -> bool {
 /// by the peer. An array the program filled with tainted values under its own
 /// literal keys is tainted here too. That only over-taints, which is
 /// [`carries_unchecked`]'s safe direction.
+///
+/// Where the elements have no text, as in an `array<int>`, they show nothing.
+/// The key of the type says it there: `array<tainted string, int>`, which
+/// [`outside_keys_kept`] and a `Core` member that copies keys write.
 pub(crate) fn keys_from_outside(ty: TypeId, interner: &TypeInterner) -> bool {
     match interner.get(ty) {
         // The error type is not `mixed` here, for [`carries_unchecked`]'s reason.
         Ty::Mixed | Ty::SecretMixed | Ty::Iterable => true,
-        Ty::Array(elem, _) => {
-            carries_unchecked(*elem, interner) || carries_tainted(*elem, interner)
+        Ty::Array(elem, key) => {
+            key.is_some_and(|key| interner.is_outside_key(key))
+                || shows_outside_keys(*elem, interner)
         }
         // A class's keys are outside text when [`text_class`] cannot prove
         // the class clean, such as a `Core` class no row declares.
         Ty::Class(..) => text_class(ty, interner) == TextClass::Tainted,
         // Any other value has no keys: a scalar, a shape, a callable.
         _ => false,
+    }
+}
+
+/// Whether an array of `elem` reads its keys back tainted by its element type
+/// alone: `elem` carries `tainted` or `mixed` anywhere.
+pub(crate) fn shows_outside_keys(elem: TypeId, interner: &TypeInterner) -> bool {
+    carries_unchecked(elem, interner) || carries_tainted(elem, interner)
+}
+
+/// `to`, the target of an `as` or an `is` over a `from`, with
+/// `array<tainted string, …>` for each array in it when the keys of `from` can
+/// come from outside the program (`rule:security/taint-propagation`). The
+/// conversion copies the keys and checks only the elements, so an
+/// `array<int>` made from a decoded value still has the peer's keys.
+///
+/// The answer sets a mark, so reaching too far refuses and never leaks.
+pub(crate) fn outside_keys_kept(from: TypeId, to: TypeId, interner: &mut TypeInterner) -> TypeId {
+    if !holds_array(to, interner) || !has_outside_keys(from, interner) {
+        return to;
+    }
+    let outside = interner.tainted_string();
+    with_plain_keys_as(to, outside, interner)
+}
+
+/// Whether `ty`, or a member of the union it is, has keys from outside. A
+/// plain `object` counts, because it names nothing of what is in it.
+fn has_outside_keys(ty: TypeId, interner: &TypeInterner) -> bool {
+    match interner.get(ty) {
+        Ty::Object => true,
+        Ty::Union(members) => members
+            .iter()
+            .any(|&member| has_outside_keys(member, interner)),
+        _ => keys_from_outside(ty, interner),
+    }
+}
+
+/// `ty` with `key` as the key of each array with plain string keys: the array
+/// itself, an array in its elements and a member of a union. An enum key
+/// stays, because every key of that array is a case.
+pub(crate) fn with_plain_keys_as(ty: TypeId, key: TypeId, interner: &mut TypeInterner) -> TypeId {
+    match interner.get(ty).clone() {
+        Ty::Array(elem, held) => {
+            let elem = with_plain_keys_as(elem, key, interner);
+            interner.array_keyed(elem, held.or(Some(key)))
+        }
+        Ty::Union(members) => {
+            let members: Vec<TypeId> = members
+                .iter()
+                .map(|&member| with_plain_keys_as(member, key, interner))
+                .collect();
+            interner.make_union(members)
+        }
+        _ => ty,
     }
 }
 
@@ -560,8 +621,9 @@ pub(crate) fn check_key_qualifier(
         .with_primary(key, "this key is `tainted`")
         .with_help(
             "the keys of this array are read back as plain `string`, so a key from outside cannot \
-             be added. Give the array an element type with `tainted` or `mixed`, such as \
-             `array<tainted string>`, or check the key and pass it through \
+             be added. Give the array a type whose keys are tainted, such as \
+             `array<tainted string, int>` or `array<tainted string>`, or check the key and pass \
+             it through \
              `Core\\Taint::assertTrusted($key, \"reason\")`",
         ),
     );
@@ -1029,7 +1091,8 @@ pub(crate) fn erased_qualifiers(ty: TypeId, interner: &mut TypeInterner) -> Type
     match interner.get(ty).clone() {
         Ty::SecretMixed => interner.mixed(),
         Ty::StringHoles { key, .. } => interner.string_holes(key, false),
-        Ty::Array(elem, key) => {
+        Ty::Array(elem, _) => {
+            let key = interner.array_enum_key(ty);
             let elem = erased_qualifiers(elem, interner);
             interner.array_keyed(elem, key)
         }
@@ -1308,6 +1371,8 @@ pub(crate) fn admits_secret_argument(qual: Option<Qual>) -> bool {
 /// arm cannot reach a `string` target, and `Core\Config::setting`'s
 /// `?(string|…|array<mixed>)` converts `as string` to a plain `string`. A
 /// target that holds an array still reads every arm.
+///
+/// The keys of an array target follow [`outside_keys_kept`].
 pub(crate) fn apply_qualifier_conversion_rule(
     from: TypeId,
     to: TypeId,
@@ -1318,6 +1383,7 @@ pub(crate) fn apply_qualifier_conversion_rule(
     } else {
         unchecked_outside_arrays(from, interner)
     };
+    let to = outside_keys_kept(from, to, interner);
     let to = if unchecked || carries_tainted(from, interner) {
         tainted_result(to, interner)
     } else {
@@ -2207,6 +2273,7 @@ fn walks_outside_text(
     match env.interner.get(ty).clone() {
         // The error type is not `mixed` here, for [`carries_unchecked`]'s reason.
         Ty::Mixed | Ty::SecretMixed | Ty::Object | Ty::Iterable | Ty::TypeVar(_) => true,
+        Ty::Array(_, Some(key)) if env.interner.is_outside_key(key) => true,
         Ty::Array(elem, _) => walks_outside_text(elem, seen, env),
         Ty::Shape(fields) => fields
             .iter()

@@ -109,7 +109,8 @@ pub(crate) fn mentions_type_var(id: TypeId, interner: &TypeInterner) -> bool {
         // A `Core\Arr` member that keeps its subject's keys writes its key as
         // a variable (`nvs_stdlib::arr::KEEPS_KEYS`).
         Ty::Array(elem, Some(key)) => {
-            mentions_type_var(*elem, interner) || mentions_type_var(*key, interner)
+            mentions_type_var(*elem, interner)
+                || (!interner.is_any_key(*key) && mentions_type_var(*key, interner))
         }
         Ty::Array(elem, None)
         | Ty::PropertyKey(elem)
@@ -452,11 +453,18 @@ pub(crate) fn substitute(id: TypeId, bindings: &Bindings, interner: &mut TypeInt
         Ty::TypeVar(_) | Ty::ShapeOfCallables(_) => id,
         Ty::Array(elem, key) => {
             let elem = substitute(elem, bindings, interner);
-            // A key variable bound to an enum keys the array by it. One left
-            // unbound, or bound to anything else, is string keys.
-            let key = key
-                .map(|key| substitute(key, bindings, interner))
-                .filter(|key| matches!(interner.get(*key), Ty::Enum(..)));
+            // A key variable bound to an enum keys the array by it, and one
+            // bound to `tainted string` says the keys come from outside. One
+            // left unbound, or bound to anything else, is string keys. The key
+            // of a `Core` parameter that takes any array is no variable of the
+            // call.
+            let key = match key {
+                Some(key) if interner.is_any_key(key) => Some(key),
+                Some(key) => Some(substitute(key, bindings, interner)).filter(|key| {
+                    matches!(interner.get(*key), Ty::Enum(..)) || interner.is_outside_key(*key)
+                }),
+                None => None,
+            };
             interner.array_keyed(elem, key)
         }
         Ty::PropertyKey(inner) => {

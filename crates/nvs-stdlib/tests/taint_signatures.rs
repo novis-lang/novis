@@ -349,7 +349,7 @@ fn every_member_that_returns_a_plain_keyed_array_says_where_its_keys_come_from()
          `KEYS_FROM`:\n{}",
         open.join("\n")
     );
-    for (class_name, member, _) in KEYS_FROM {
+    for (class_name, member, from) in KEYS_FROM {
         let found = CLASSES
             .iter()
             .find(|class| class.name == *class_name)
@@ -359,6 +359,14 @@ fn every_member_that_returns_a_plain_keyed_array_says_where_its_keys_come_from()
         assert!(
             !found.params.iter().any(marks_keys),
             "`{class_name}::{member}` carries the key mark now, so its `KEYS_FROM` row is stale"
+        );
+        // The checker keeps the mark of a copied key through these two lists.
+        let copies = nvs_stdlib::arr::KEEPS_KEYS.contains(&found.symbol)
+            || nvs_stdlib::arr::COPIES_KEYS.contains(&found.symbol);
+        assert_eq!(
+            copies,
+            matches!(from, KeysFrom::Subject),
+            "`{class_name}::{member}` must be in `COPIES_KEYS` exactly when its keys are `Subject`"
         );
     }
 }

@@ -131,6 +131,13 @@ pub enum Ty {
     /// `array` is `Array` of the interned `Mixed` id with no key —
     /// `rule:types/grammar`: "`array` with no argument is exactly `array<mixed>`."
     ///
+    /// The key is [`Self::TaintedString`] in `array<tainted string, T>`: string
+    /// keys that can come from outside the program
+    /// (`rule:security/taint-propagation`). It is written only where `T` does
+    /// not show it: an array of `tainted` or `mixed` elements reads its keys
+    /// back tainted already, so [`TypeInterner::array_keyed`] interns that one
+    /// with no key, and the two are one type.
+    ///
     /// The key is a field and not a second variant so that a reader that only
     /// needs the element type reads `array<E, T>` as the `array<T>` it is
     /// assignable to, and so a qualifier walk or a reachability walk that
@@ -1012,7 +1019,12 @@ impl TypeInterner {
             Ty::Array(elem, Some(key))
                 if matches!(
                     self.get(*key),
-                    Ty::TypeVar(name) if &**name == nvs_stdlib::registry::ARRAY_KEY_VAR
+                    Ty::TypeVar(name) if matches!(
+                        &**name,
+                        nvs_stdlib::registry::ARRAY_KEY_VAR
+                            | nvs_stdlib::registry::ANY_KEY_VAR
+                            | nvs_stdlib::registry::COPIED_KEY_VAR
+                    )
                 ) =>
             {
                 format!("array<{}>", self.describe(*elem))
@@ -1402,8 +1414,15 @@ impl TypeInterner {
     /// Interns an array of `elem` with the key `key` — `None` for string keys.
     /// A walk that rebuilds an array type from a new element type passes the
     /// key it read, so an `array<E, T>` stays keyed by `E`.
+    ///
+    /// A key that says "from outside", or takes any, is left out where the
+    /// element type says it already ([`Ty::Array`]).
     #[must_use]
     pub fn array_keyed(&mut self, elem: TypeId, key: Option<TypeId>) -> TypeId {
+        let key = key.filter(|&key| {
+            !(self.is_outside_key(key) || self.is_any_key(key))
+                || !crate::expr::quals::shows_outside_keys(elem, self)
+        });
         self.intern(Ty::Array(elem, key))
     }
 
@@ -1420,9 +1439,25 @@ impl TypeInterner {
     #[must_use]
     pub fn array_enum_key(&self, id: TypeId) -> Option<TypeId> {
         match self.get(id) {
-            Ty::Array(_, key) => *key,
+            Ty::Array(_, key) => {
+                key.filter(|&key| !(self.is_outside_key(key) || self.is_any_key(key)))
+            }
             _ => None,
         }
+    }
+
+    /// Whether `key`, an array's key, is the one of `array<tainted string, T>`.
+    #[must_use]
+    pub fn is_outside_key(&self, key: TypeId) -> bool {
+        matches!(self.get(key), Ty::TaintedString)
+    }
+
+    /// Whether `key`, an array's key, is
+    /// `nvs_stdlib::registry::ANY_KEY_VAR`.
+    #[must_use]
+    pub fn is_any_key(&self, key: TypeId) -> bool {
+        matches!(self.get(key), Ty::TypeVar(name)
+            if &**name == nvs_stdlib::registry::ANY_KEY_VAR)
     }
 
     /// Interns `class<inner>`, where `inner` is a class or interface id —

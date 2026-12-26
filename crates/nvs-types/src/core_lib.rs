@@ -174,19 +174,20 @@ fn intern_core_types(interner: &mut TypeInterner) -> Vec<(Arc<str>, Arc<[String]
             .chain(nvs_stdlib::registry::constructor_of(class.name))
         {
             for param in method.params {
-                lower(param, interner);
+                lower_param(param, interner);
             }
             for (_, bound) in method.bounded() {
                 lower(bound, interner);
             }
             let returns = lower(&method.return_ty, interner);
+            copied_keys(method, returns, interner);
             // Only a member that keys its subject or its result interns more types. Every other
             // member's types are the ones lowered above, so none of them is lowered twice.
             if !method.params.is_empty() && keys_its_subject(method) {
                 let mut params: Vec<TypeId> = method
                     .params
                     .iter()
-                    .map(|param| lower(param, interner))
+                    .map(|param| lower_param(param, interner))
                     .collect();
                 let mut returned = returns;
                 case_keys(method, &mut params, &mut returned, interner);
@@ -646,6 +647,31 @@ pub(crate) fn enum_key_of_subject(
     interner.array_enum_key(actual)
 }
 
+/// A parameter of a row, lowered. Each array it writes takes the keys of any
+/// array (`nvs_stdlib::registry::ANY_KEY_VAR`): a member that gives keys back
+/// says so on its result, so `Core\Arr::sum` takes an
+/// `array<tainted string, int>`.
+fn lower_param(param: &CoreTy, interner: &mut TypeInterner) -> TypeId {
+    let ty = lower(param, interner);
+    let any = interner.type_var(nvs_stdlib::registry::ANY_KEY_VAR);
+    crate::expr::quals::with_plain_keys_as(ty, any, interner)
+}
+
+/// `return_ty` with the key of each array in it written as
+/// `nvs_stdlib::registry::COPIED_KEY_VAR`, for a member on
+/// `nvs_stdlib::arr::COPIES_KEYS`. Any other member's is unchanged.
+fn copied_keys(
+    method: &nvs_stdlib::registry::CoreMethod,
+    return_ty: TypeId,
+    interner: &mut TypeInterner,
+) -> TypeId {
+    if !nvs_stdlib::arr::COPIES_KEYS.contains(&method.symbol) {
+        return return_ty;
+    }
+    let copied = interner.type_var(nvs_stdlib::registry::COPIED_KEY_VAR);
+    crate::expr::quals::with_plain_keys_as(return_ty, copied, interner)
+}
+
 fn method_sig(
     method: &nvs_stdlib::registry::CoreMethod,
     is_static: bool,
@@ -654,9 +680,10 @@ fn method_sig(
     let mut params: Vec<TypeId> = method
         .params
         .iter()
-        .map(|param| lower(param, interner))
+        .map(|param| lower_param(param, interner))
         .collect();
-    let mut return_ty = return_of(method, interner);
+    let written = return_of(method, interner);
+    let mut return_ty = copied_keys(method, written, interner);
     let case_bounds = case_keys(method, &mut params, &mut return_ty, interner);
     if let Some(first) = params.first().copied() {
         let mut slots = [first, return_ty];

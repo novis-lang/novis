@@ -1065,6 +1065,19 @@ pub const ARRAY_KEY_VAR: &str = "#arraykey";
 /// row writes, and the result is keyed by strings.
 pub const CASE_KEY_VAR: &str = "#casekey";
 
+/// The key an array parameter of `Core` interns with where its element type
+/// cannot show that the keys are outside text, such as `array<int>`. It takes
+/// the keys of any array, so an `array<tainted string, int>` fits, and only at
+/// the array the row writes: an array a type variable binds to keeps its own
+/// key. It prints as `array<T>`, and no call binds it.
+pub const ANY_KEY_VAR: &str = "#anykey";
+
+/// The key the result of a member on [`crate::arr::COPIES_KEYS`] interns with.
+/// A call binds it to `tainted string` when an argument's keys can come from
+/// outside the program, and the result is then `array<tainted string, T>`.
+/// Otherwise the result is the plain `array<T>` the row writes.
+pub const COPIED_KEY_VAR: &str = "#copiedkey";
+
 /// One option inside a [`CoreTy::Options`] bag: its name, its type, and the
 /// value a call that leaves it out passes.
 ///

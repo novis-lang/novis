@@ -89,7 +89,7 @@ while ($n < 1000000) {
     $numbers[] = $n;
     $n = $n + 1;
 }
-array<int> $back = Core\Serialize::decode(Core\Serialize::encode($numbers)) as array<int>;
+array<tainted string, int> $back = Core\Serialize::decode(Core\Serialize::encode($numbers)) as array<int>;
 echo 'step 5: ', Core\Arr::count($back), "\n";
 
 // Step 6: one text of 1 million characters is in an array 10,000 times. The bytes

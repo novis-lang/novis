@@ -2435,6 +2435,15 @@ pub(crate) fn check_generic_args(
         env.interner.string()
     };
     bindings.insert(key_var(), key);
+    // The key of a result that copies an argument's keys. An enum is not kept
+    // at `COPIED_KEY_VAR`, and `nvs_stdlib::arr::KEEPS_KEYS` says why.
+    if from_outside {
+        let outside = env.interner.tainted_string();
+        bindings.insert(nvs_stdlib::registry::COPIED_KEY_VAR.into(), outside);
+        if enum_key.is_none() {
+            bindings.insert(nvs_stdlib::registry::ARRAY_KEY_VAR.into(), outside);
+        }
+    }
     // Two rounds, the literals second — this function's docs own why. One
     // iterator over indexes rather than a nested loop, so the body below is
     // the single pass it reads as, and `or_insert` is what makes the second
