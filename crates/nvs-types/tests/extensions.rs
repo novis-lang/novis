@@ -219,6 +219,54 @@ fn a_secret_argument_to_an_extension_is_refused_with_the_code_a_core_boundary_gi
     }
 }
 
+/// A call through a method reference is not read as a call of the extension, so
+/// `reject_secret_extension_argument` never sees it. The types of the
+/// reference refuse the value instead, also at a `mixed` parameter.
+#[test]
+fn a_secret_through_a_reference_to_an_extension_method_does_not_compile() {
+    let json = br#"{
+      "manifest": 1, "world": "1.0.0", "class": "Shop\\Notes", "interface": "shop:notes/api",
+      "methods": [
+        {"name": "text", "params": [{"name": "value", "type": "string"}],
+         "returns": "int", "help": "Reads a text."},
+        {"name": "any", "params": [{"name": "value", "type": "mixed"}],
+         "returns": "int", "help": "Reads a value."},
+        {"name": "list", "params": [{"name": "values", "type": "array<mixed>"}],
+         "returns": "int", "help": "Reads a list."}
+      ]
+    }"#;
+    let notes = Manifest::parse(json).expect("the manifest reads");
+    let set = [notes];
+    for (method, plain, secret) in [
+        ("text", "\"a\"", "$s"),
+        ("any", "\"a\"", "$s"),
+        ("any", "[\"a\"]", "$list"),
+        ("any", "{k: \"a\"}", "{k: $s}"),
+        ("list", "[\"a\"]", "[$s]"),
+        ("list", "[\"a\"]", "$list"),
+    ] {
+        for kind in ["var", "callable"] {
+            let program = |value: &str| {
+                format!(
+                    "secret string $s = \"a\";\narray<secret string> $list = [$s];\n\
+                     {kind} $f = Shop\\Notes::{method};\n$f({value});"
+                )
+            };
+            if kind == "var" {
+                let admitted = check(&program(plain), &set);
+                assert!(
+                    !admitted.has_errors(),
+                    "`{method}({plain})` does not compile: {admitted:?}"
+                );
+            }
+            assert!(
+                check(&program(secret), &set).has_errors(),
+                "`{method}({secret})` through a `{kind}` compiles"
+            );
+        }
+    }
+}
+
 #[test]
 fn an_extension_class_constant_has_its_manifest_type() {
     let (table, mut interner) = table(&[ledger()]);
