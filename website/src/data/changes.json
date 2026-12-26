@@ -3,6 +3,14 @@
     {
       "kind": "fixed",
       "features": [
+        "Core\\Heap::pop",
+        "Core\\Heap::push"
+      ],
+      "text": "A `Core\\Heap` keeps every entry when a request reaches its memory limit inside `pop` or `push`. Before, the heap could lose an entry."
+    },
+    {
+      "kind": "fixed",
+      "features": [
         "lang:classes/extend-blocks"
       ],
       "text": "A `finally` block that runs because you replace a stored property of an `extend` block can now read and write the other stored properties. Before, it read their default values, and its own writes were lost."

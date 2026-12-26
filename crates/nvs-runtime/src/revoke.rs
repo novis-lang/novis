@@ -210,15 +210,29 @@ fn linkable(value: Value) -> Option<*mut ObjHeader> {
 /// A map value's key is retained unless it is an object: the map holds an
 /// object key for as long as the entry exists, and a reference from here
 /// would hide a cycle from the collector.
-pub fn link(object: Value, collection: *mut ObjHeader, kind: MembershipKind, key: Value) {
+///
+/// # Safety
+///
+/// `collection` must refer to a live object whose class has
+/// [`CollectionHooks`], and `object` must be in the entry that `kind` and `key`
+/// name. The collection must call [`unlink`] with the same arguments before it
+/// takes that entry out, and before it is freed: [`revoke`] reads the pointer
+/// until then. `key` must be `null` for every kind but a map value, and for
+/// that the key the map itself holds. So the map's reference outlives the
+/// membership's, and [`unlink`] never frees a key.
+#[expect(
+    unsafe_code,
+    reason = "how long the collection and its key live is the caller's obligation"
+)]
+pub unsafe fn link(object: Value, collection: *mut ObjHeader, kind: MembershipKind, key: Value) {
     let Some(ptr) = linkable(object) else {
         return;
     };
     if key.obj_ptr().is_none() {
         #[expect(
             unsafe_code,
-            reason = "the key is the caller's, live for the call, and the \
-                      membership keeps a reference of its own"
+            reason = "the caller guarantees that the collection holds the key, so \
+                      it is live, and the membership keeps a reference of its own"
         )]
         unsafe {
             key.retain();
@@ -257,6 +271,11 @@ pub fn link(object: Value, collection: *mut ObjHeader, kind: MembershipKind, key
 /// `kind`, and for a map value the one under `key`. A revoked object, an
 /// object in no collection and anything that is not a revocable object are
 /// left as they are. The box is freed with its last entry.
+///
+/// `collection` is compared and never read, so this is safe to call with any
+/// pointer. The collection still holds the entry's key here, which [`link`]
+/// asks for, so the release of the membership's reference frees nothing and
+/// runs no program code while the list is borrowed.
 pub fn unlink(object: Value, collection: *mut ObjHeader, kind: MembershipKind, key: Value) {
     let Some(ptr) = linkable(object) else {
         return;
@@ -265,7 +284,8 @@ pub fn unlink(object: Value, collection: *mut ObjHeader, kind: MembershipKind, k
     #[expect(
         unsafe_code,
         reason = "the class is revocable and the object is not revoked, so the \
-                  hidden slot holds zero or this module's `Memberships` box"
+                  hidden slot holds zero or this module's `Memberships` box. The \
+                  one release is of the reference `link` took to the key"
     )]
     unsafe {
         let slot = hidden_slot(ptr);

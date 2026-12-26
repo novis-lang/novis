@@ -596,10 +596,10 @@ impl Value {
         let ptr = self.str_ptr()?;
         #[expect(
             unsafe_code,
-            reason = "a Tag::Str value owns a reference to a live allocation \
-                      (see this type's Ownership section), so it is live for \
-                      at least this borrow — and the tag is what says the \
-                      payload is text rather than a `bytes`'s octets"
+            reason = "somebody holds the reference this Tag::Str value is or was \
+                      copied from while it is read (this type's Ownership \
+                      section), so the allocation is live for this borrow, and \
+                      the tag says that the payload is UTF-8"
         )]
         Some(unsafe { NvsStr::text_of(ptr) })
     }
@@ -618,10 +618,10 @@ impl Value {
         let ptr = self.str_ptr()?;
         #[expect(
             unsafe_code,
-            reason = "a Tag::Str value owns a reference to a live allocation \
-                      (see this type's Ownership section), so it is live for \
-                      at least this call — and the tag is what says the \
-                      payload is text rather than a `bytes`'s octets"
+            reason = "somebody holds the reference this Tag::Str value is or was \
+                      copied from while it is read (this type's Ownership \
+                      section), so the allocation is live for this call, and \
+                      the tag says that the payload is UTF-8"
         )]
         Some(unsafe { NvsStr::grapheme_count_of(ptr) })
     }
@@ -637,9 +637,9 @@ impl Value {
         let ptr = self.str_ptr()?;
         #[expect(
             unsafe_code,
-            reason = "a Tag::Str value owns a reference to a live allocation \
-                      (see this type's Ownership section), so it is live for \
-                      at least this call"
+            reason = "somebody holds the reference this Tag::Str value is or was \
+                      copied from while it is read (this type's Ownership \
+                      section), so the allocation is live for this call"
         )]
         unsafe {
             crate::string::cached_count(ptr)
@@ -655,8 +655,9 @@ impl Value {
         let ptr = self.buffer_ptr()?;
         #[expect(
             unsafe_code,
-            reason = "a Tag::Str or Tag::Bytes value owns a reference to a live \
-                      allocation, so it is live for at least this call"
+            reason = "somebody holds the reference this value is or was copied \
+                      from while it is read (this type's Ownership section), so \
+                      the allocation is live for this call"
         )]
         Some(unsafe { crate::string::room_for(ptr, extra, false) })
     }
@@ -667,8 +668,9 @@ impl Value {
         let ptr = self.buffer_ptr()?;
         #[expect(
             unsafe_code,
-            reason = "a Tag::Str or Tag::Bytes value owns a reference to a live \
-                      allocation, so it is live for at least this call"
+            reason = "somebody holds the reference this value is or was copied \
+                      from while it is read (this type's Ownership section), so \
+                      the allocation is live for this call"
         )]
         Some(unsafe { crate::string::room_for(ptr, extra, true) })
     }
@@ -688,9 +690,9 @@ impl Value {
         let ptr = self.buffer_ptr()?;
         #[expect(
             unsafe_code,
-            reason = "a Tag::Bytes value owns a reference to a live allocation \
-                      (see this type's Ownership section), so it is live for \
-                      at least this borrow"
+            reason = "somebody holds the reference this Tag::Bytes value is or \
+                      was copied from while it is read (this type's Ownership \
+                      section), so the allocation is live for this borrow"
         )]
         Some(unsafe { NvsStr::bytes_of(ptr) })
     }
@@ -740,17 +742,17 @@ impl Value {
     /// The array, if this value is one, borrowed for as long as this value is.
     ///
     /// The safe reader a caller outside this crate walks an array with, as
-    /// [`Self::as_text`] is for a string: the reference this value owns is
-    /// what keeps the array alive, so [`crate::ArrayRef`] reads it and never
-    /// releases it.
+    /// [`Self::as_text`] is for a string: the reference this value is or was
+    /// copied from keeps the array alive, so [`crate::ArrayRef`] reads it and
+    /// never releases it.
     #[must_use]
     pub fn as_array(&self) -> Option<crate::array::ArrayRef<'_>> {
         let ptr = self.array_ptr()?;
         #[expect(
             unsafe_code,
-            reason = "a Tag::Array value owns a reference to a live allocation \
-                      (see this type's Ownership section), so it is live for \
-                      at least this borrow"
+            reason = "somebody holds the reference this Tag::Array value is or \
+                      was copied from while it is read (this type's Ownership \
+                      section), so the allocation is live for this borrow"
         )]
         Some(unsafe { crate::array::ArrayRef::borrowed(ptr) })
     }
@@ -762,8 +764,9 @@ impl Value {
         let ptr = self.obj_ptr()?;
         #[expect(
             unsafe_code,
-            reason = "a Tag::Object value owns a reference to a live allocation, \
-                      and the handle is never dropped"
+            reason = "somebody holds the reference this Tag::Object value is or \
+                      was copied from while it is read (this type's Ownership \
+                      section), and the handle is never dropped"
         )]
         let object = std::mem::ManuallyDrop::new(unsafe { NvsObj::from_raw(ptr) });
         Some(object.class_name().to_owned())
@@ -777,8 +780,9 @@ impl Value {
         let ptr = self.str_ptr()?;
         #[expect(
             unsafe_code,
-            reason = "a Tag::Str value owns a reference to a live \
-                      allocation, and the borrowed handle is never dropped: the \
+            reason = "somebody holds the reference this Tag::Str value is or was \
+                      copied from while it is read (this type's Ownership \
+                      section). The borrowed handle is never dropped, and the \
                       clone takes the one reference the caller gets"
         )]
         let held = std::mem::ManuallyDrop::new(unsafe { NvsStr::from_raw(ptr) });
@@ -797,8 +801,9 @@ impl Value {
         let ptr = self.buffer_ptr()?;
         #[expect(
             unsafe_code,
-            reason = "a Tag::Bytes value owns a reference to a live \
-                      allocation, and the borrowed handle is never dropped: the \
+            reason = "somebody holds the reference this Tag::Bytes value is or \
+                      was copied from while it is read (this type's Ownership \
+                      section). The borrowed handle is never dropped, and the \
                       clone takes the one reference the caller gets"
         )]
         let held = std::mem::ManuallyDrop::new(unsafe { NvsStr::from_raw(ptr) });
@@ -815,9 +820,9 @@ impl Value {
     pub fn refcount(&self) -> Option<usize> {
         #[expect(
             unsafe_code,
-            reason = "a refcounted value owns a reference to a live allocation \
-                      (see this type's Ownership section), so it is live for \
-                      this read"
+            reason = "somebody holds the reference this value is or was copied \
+                      from while it is read (this type's Ownership section), so \
+                      the allocation is live for this read"
         )]
         unsafe {
             if let Some(ptr) = self.buffer_ptr() {
@@ -836,15 +841,17 @@ impl Value {
     ///
     /// The safe reader a native caller copies a shape out with, as
     /// [`Self::as_array`] is for an array: each field is borrowed, not
-    /// retained, and is live for as long as this value is. A slot never
-    /// written, an absent optional field, is left out.
+    /// retained, and is live until the next write to the object or until the
+    /// object is freed. A slot never written, an absent optional field, is
+    /// left out.
     #[must_use]
     pub fn shape_fields(&self) -> Option<Vec<(String, Self)>> {
         let ptr = self.obj_ptr()?;
         #[expect(
             unsafe_code,
-            reason = "a Tag::Object value owns a reference to a live allocation, \
-                      and the handle is never dropped"
+            reason = "somebody holds the reference this Tag::Object value is or \
+                      was copied from while it is read (this type's Ownership \
+                      section), and the handle is never dropped"
         )]
         let object = std::mem::ManuallyDrop::new(unsafe { NvsObj::from_raw(ptr) });
         #[expect(

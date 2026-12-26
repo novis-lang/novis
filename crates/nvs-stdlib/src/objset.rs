@@ -442,7 +442,14 @@ pub(crate) const HOOKS: revoke::CollectionHooks = revoke::CollectionHooks {
     },
     link_all: |set| {
         each_member(set, "copy", |receiver, value| {
-            revoke::link(value, receiver, MembershipKind::SetMember, Value::null());
+            #[expect(
+                unsafe_code,
+                reason = "the copy is live and its store holds this member. \
+                          `remove_member` and `unlink_all` unlink it"
+            )]
+            unsafe {
+                revoke::link(value, receiver, MembershipKind::SetMember, Value::null());
+            }
         });
     },
 };
@@ -563,7 +570,14 @@ nvs_runtime::nvs_helper! {
             // `crate::identity_store`'s docs say.
             let rebuilt = {
                 let entries = store::borrow(receiver, ENTRIES, &CLASS, "add")?;
-                store::rechain_members(&entries)
+                let rebuilt = store::rechain_members(&entries);
+                // The memory ceiling refused a part of the new store, so the
+                // set stays as it was. A member the new store lost would keep
+                // its membership of this set.
+                if rebuilt.count() != entries.count() {
+                    return Ok(Value::null());
+                }
+                rebuilt
             };
             crate::instance::set_slot(receiver, ENTRIES, Value::array(rebuilt));
             keying = store::Keying::Chain;
@@ -586,7 +600,14 @@ nvs_runtime::nvs_helper! {
             store::place(entries, keying, value).1
         })?;
         if tracked && added {
-            revoke::link(value, receiver, MembershipKind::SetMember, Value::null());
+            #[expect(
+                unsafe_code,
+                reason = "the set is live for the call and its store took the \
+                          member. `remove_member` and `HOOKS` unlink it"
+            )]
+            unsafe {
+                revoke::link(value, receiver, MembershipKind::SetMember, Value::null());
+            }
         }
         Ok(Value::null())
     }

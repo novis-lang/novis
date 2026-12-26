@@ -339,7 +339,7 @@ impl<'a> KeyRef<'a> {
     /// # Safety
     ///
     /// `ptr` must refer to a live Novis string allocation, and stay live for
-    /// `'a`.
+    /// `'a`. Nothing may change its payload during `'a`.
     #[expect(
         unsafe_code,
         reason = "the pointee's liveness is the caller's obligation to state"
@@ -425,8 +425,8 @@ pub fn immortal_header_bytes(payload: &[u8]) -> [u8; PAYLOAD_OFFSET] {
     // Counted here rather than left [`COUNT_UNKNOWN`] because this header is
     // the one nothing may ever write: it is in a compiled unit two requests
     // share, so the lazy fill every allocated string uses would be a race.
-    // Compile time is where a literal's count is free, and a `bytes` literal —
-    // whose payload need not be text — simply has none.
+    // Compile time is where a literal's count is free. A `bytes` literal has
+    // one too where its payload is UTF-8, and none otherwise.
     let graphemes = std::str::from_utf8(payload).map_or(COUNT_UNKNOWN, crate::graphemes::count);
     // `cap` equals `len`, as it does for every string this module builds: an
     // immortal one has no spare room to append into and could not use it.
@@ -884,7 +884,7 @@ impl<'a> Run<'a> {
 /// # Safety
 ///
 /// `ptr` must refer to a live Novis string allocation, and its payload must
-/// be a `string`'s whenever `sum` is `Some`.
+/// be UTF-8 whenever `sum` is `Some`.
 #[expect(
     unsafe_code,
     reason = "the pointee's liveness and encoding are the caller's obligation"
@@ -892,8 +892,8 @@ impl<'a> Run<'a> {
 unsafe fn remember_joined(ptr: *const StrHeader, sum: Option<usize>, seam: usize) {
     #[expect(
         unsafe_code,
-        reason = "a known count belongs to a `string` only, so the payload is \
-                  text, which is `text_of`'s obligation"
+        reason = "the caller guarantees a live allocation, and a payload that \
+                  is UTF-8 where `sum` is known, which is `text_of`'s obligation"
     )]
     unsafe {
         if let Some(sum) = sum
@@ -908,9 +908,11 @@ unsafe fn remember_joined(ptr: *const StrHeader, sum: Option<usize>, seam: usize
 ///
 /// The gate on every propagation: a piece with no count is one whose count
 /// would have to be *scanned* for, and a concatenation that scans is the cost
-/// this whole word exists to remove. It is also what keeps a `bytes` operand
-/// out of the text paths — nothing ever asks a `bytes` its grapheme count, so
-/// no `bytes` allocation has one.
+/// this whole word exists to remove. It is also what keeps a payload that is
+/// not UTF-8 out of the text paths. A count is stored only for a payload that
+/// is UTF-8, and every change of a payload clears it. A `bytes` can have one,
+/// as a literal or where it shares a `string`'s allocation, and its payload is
+/// UTF-8 then.
 ///
 /// # Safety
 ///
@@ -1399,8 +1401,9 @@ impl NvsStr {
             unsafe_code,
             reason = "`target`'s one reference was given up by `into_raw` and is \
                       handed to `append_onto`, which yields the one reclaimed \
-                      here; `bytes` is a live borrow that cannot point into the \
-                      bytes past the target's length"
+                      here. `bytes` is a live borrow of initialized bytes. Where \
+                      another handle lent it out of the target's own payload, it \
+                      ends before the target's length, which `append_onto` allows"
         )]
         unsafe {
             Self::from_raw(append_onto(target, bytes.as_ptr(), bytes.len(), None))
@@ -1592,7 +1595,8 @@ impl NvsStr {
         if out.len() == needed {
             #[expect(
                 unsafe_code,
-                reason = "`out` is live, and `sum` is known only for a `string`"
+                reason = "`out` is live. `sum` is known only where both pieces \
+                          have a cached count, so both are UTF-8 and their join is"
             )]
             unsafe {
                 remember_joined(out.ptr.as_ptr(), sum, n);
@@ -1664,7 +1668,8 @@ impl NvsStr {
         if out.len() == needed {
             #[expect(
                 unsafe_code,
-                reason = "`out` is live, and `sum` is known only for a `string`"
+                reason = "`out` is live. `sum` is known only where both pieces \
+                          have a cached count, so both are UTF-8 and their join is"
             )]
             unsafe {
                 remember_joined(out.ptr.as_ptr(), sum, len);
@@ -1937,19 +1942,19 @@ impl StrWriter<'_> {
             .checked_add(piece.len())
             .expect("an Novis string's length cannot overflow a usize");
         if needed > self.capacity && !self.grow(needed) {
-            // The writer's half of the degenerate return: refused the room, it
-            // writes no more, and [`NvsStr::build`] publishes the prefix that
-            // did fit. A wrong value the request is already too dead to act on
-            // — and the only answer that keeps the write below inside the
-            // payload its `#[expect]` argues it stays inside.
+            // The writer's half of the degenerate return: this piece is left
+            // out, because there is no room for it. A later piece that fits is
+            // still written, so the result need not be a prefix. The request
+            // is over by then, and no program reads the value.
             return;
         }
         #[expect(
             unsafe_code,
             reason = "`needed` is at most `capacity` by the branch above, so \
-                      the write stays inside the payload; the regions cannot \
-                      overlap because this writer is the only handle to a \
-                      fresh allocation"
+                      the write stays inside the payload. The regions cannot \
+                      overlap: the write goes past the `written` bytes, and no \
+                      piece borrows those. Nothing else has a fresh allocation, \
+                      and `write_parts`'s caller gives no part that is the target"
         )]
         unsafe {
             let at = self
@@ -2927,8 +2932,10 @@ pub unsafe extern "C" fn nvs_str_append_parts(
 /// # Safety
 ///
 /// `ptr` must be an allocation of `base + capacity` payload bytes that no
-/// other handle writes, with the `written` bytes after `base` initialized. Every part's
-/// payload is [`Piece::of`]'s to state, and no string part may be `ptr`.
+/// other handle reads or writes, with the `written` bytes after `base`
+/// initialized. It need not be fresh: [`nvs_str_append_parts`] gives its target
+/// where it is the one owner. Every part's payload is [`Piece::of`]'s to state,
+/// and no string part may be `ptr`.
 #[expect(
     unsafe_code,
     reason = "every part's payload is the caller's obligation to state"

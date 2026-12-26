@@ -2376,9 +2376,12 @@ impl NvsArray {
     /// is what the member returned.
     ///
     /// The array is the sole owner and `key` is there, because the entry was
-    /// read from this array after [`Self::sole`], and nothing ran between.
-    /// So the write allocates nothing, and the memory ceiling is not asked: a
-    /// refused write would leave the entry naming a value it no longer owns.
+    /// read from this array after [`Self::sole`]. The member may run a callback
+    /// between, and the ownership pass lends only where that callback cannot
+    /// read or write the array's holder (`nvs_ir`'s ownership pass, § *The
+    /// lend*). So the write allocates nothing, and the memory ceiling is not
+    /// asked: a refused write would leave the entry naming a value it no longer
+    /// owns. [`Self::swap_index`] uses it for two values of one array.
     ///
     /// The sole owner is checked in every build, before the write. A shared
     /// array here means a constant array every request reads could be written
@@ -2400,6 +2403,29 @@ impl NvsArray {
             Lent::Index(index) => self.header().table_mut().set_index(index, value),
         };
         debug_assert!(displaced.is_some(), "a lent entry's key is absent");
+    }
+
+    /// Exchanges the values at the integer keys `left` and `right`, separating
+    /// first if this handle is not the only owner. Answers `false` and changes
+    /// nothing where a key is absent, or where the memory ceiling refuses the
+    /// separation.
+    ///
+    /// Two writes with [`Self::set_index`] are asked one by one, so the second
+    /// can be refused after the first took a value out. This asks once, and
+    /// then moves both references without a retain or a release.
+    pub fn swap_index(&mut self, left: i64, right: i64) -> bool {
+        self.sole();
+        if self.refcount() != 1 {
+            return false;
+        }
+        let (Some(a), Some(b)) = (self.get_index(left), self.get_index(right)) else {
+            return false;
+        };
+        if left != right {
+            self.set_lent(Lent::Index(left), b);
+            self.set_lent(Lent::Index(right), a);
+        }
+        true
     }
 
     /// Appends `value` under the next integer key, taking over its reference
@@ -4473,8 +4499,9 @@ pub unsafe extern "C" fn nvs_array_key_at(
     )]
     #[expect(
         clippy::expect_used,
-        reason = "no program reaches this: both `foreach` shapes retain the array \
-                  they walk, so nothing removes the entry the cursor is on"
+        reason = "no program reaches this: a `foreach` retains the array it walks, \
+                  or the ownership pass proved that its body writes only the entry \
+                  the cursor is on, so nothing removes that entry"
     )]
     let key = unsafe {
         (*array)
@@ -4520,8 +4547,10 @@ pub unsafe extern "C" fn nvs_array_value_at(
     )]
     #[expect(
         clippy::expect_used,
-        reason = "no program reaches this: both `foreach` shapes retain the array \
-                  they walk, so nothing removes the entry the cursor is on"
+        reason = "no program reaches this: a `foreach` retains the array it walks, \
+                  or the ownership pass proved that its body writes only the entry \
+                  the cursor is on. The walk of an `is array<T>` test runs no \
+                  program code. So nothing removes the entry the cursor is on"
     )]
     unsafe {
         let value = (*array)

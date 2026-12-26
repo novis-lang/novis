@@ -407,6 +407,10 @@ fn keying_of(receiver: *mut ObjHeader) -> store::Keying {
 /// puts it — [`crate::identity_store`]'s docs § *A key whose tag is not the
 /// keying's*.
 ///
+/// `None` where the memory ceiling refused a part of the new stores. The map is
+/// then left as it was: an entry the new stores lost would keep its
+/// memberships, and a later `revoke()` would read this map through them.
+///
 /// # Errors
 ///
 /// [`store::borrow`]'s, unchanged.
@@ -414,24 +418,28 @@ fn keying_for_write(
     receiver: *mut ObjHeader,
     key: Value,
     member: &str,
-) -> Result<store::Keying, Fault> {
+) -> Result<Option<store::Keying>, Fault> {
     let keying = keying_of(receiver);
     if keying.admits(key) {
-        return Ok(keying);
+        return Ok(Some(keying));
     }
     let (keys, values) = {
         let values = store::borrow(receiver, VALUES, &CLASS, member)?;
-        if keying == store::Keying::Object {
+        let rebuilt = if keying == store::Keying::Object {
             let keys = store::borrow(receiver, KEYS, &CLASS, member)?;
             store::rebuild_pairs(&keys, &values, store::Keying::Chain)
         } else {
             store::rechain_pairs(&values, keying)
+        };
+        if rebuilt.0.count() != values.count() || rebuilt.1.count() != values.count() {
+            return Ok(None);
         }
+        rebuilt
     };
     crate::instance::set_slot(receiver, KEYS, Value::array(keys));
     crate::instance::set_slot(receiver, VALUES, Value::array(values));
     crate::instance::set_slot(receiver, KEYING, store::Keying::Chain.value());
-    Ok(store::Keying::Chain)
+    Ok(Some(store::Keying::Chain))
 }
 
 /// Every key of `receiver`, as a fresh list in insertion order: the key store's
@@ -563,9 +571,24 @@ nvs_runtime::nvs_helper! {
             if let Some(old) = &old {
                 revoke::unlink(old.get(), receiver, MembershipKind::MapValue, kept);
             } else {
-                revoke::link(kept, receiver, MembershipKind::MapKey, Value::null());
+                #[expect(
+                    unsafe_code,
+                    reason = "the map is live for the call and has the new entry, \
+                              and `remove_entry` and `HOOKS` unlink it"
+                )]
+                unsafe {
+                    revoke::link(kept, receiver, MembershipKind::MapKey, Value::null());
+                }
             }
-            revoke::link(value, receiver, MembershipKind::MapValue, kept);
+            #[expect(
+                unsafe_code,
+                reason = "the map is live for the call and has `value` under \
+                          `kept`, its own key. The next `set` of that key, \
+                          `remove_entry` and `HOOKS` unlink it"
+            )]
+            unsafe {
+                revoke::link(value, receiver, MembershipKind::MapValue, kept);
+            }
         }
         // Gives up the reference taken above, before a refused write throws.
         drop(old);
@@ -721,8 +744,15 @@ pub(crate) const HOOKS: revoke::CollectionHooks = revoke::CollectionHooks {
             return;
         };
         each_pair(receiver, "copy", |key, value| {
-            revoke::link(key, receiver, MembershipKind::MapKey, Value::null());
-            revoke::link(value, receiver, MembershipKind::MapValue, key);
+            #[expect(
+                unsafe_code,
+                reason = "the copy is live and its stores hold this pair. \
+                          `remove_entry` and `unlink_all` unlink it"
+            )]
+            unsafe {
+                revoke::link(key, receiver, MembershipKind::MapKey, Value::null());
+                revoke::link(value, receiver, MembershipKind::MapValue, key);
+            }
         });
     },
 };
@@ -740,7 +770,9 @@ pub(crate) const HOOKS: revoke::CollectionHooks = revoke::CollectionHooks {
 /// [`store::borrow`]'s and [`store::edit`]'s, unchanged.
 fn write_pair(receiver: *mut ObjHeader, key: Value, value: Value) -> Result<(), Fault> {
     {
-        let keying = keying_for_write(receiver, key, "set")?;
+        let Some(keying) = keying_for_write(receiver, key, "set")? else {
+            return Ok(());
+        };
         if keying == store::Keying::Object {
             let present = {
                 let values = store::borrow(receiver, VALUES, &CLASS, "set")?;

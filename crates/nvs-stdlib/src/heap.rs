@@ -468,26 +468,15 @@ fn compare(
     compare_values(ctx, &left, &right, member)
 }
 
-/// Exchanges the values at two tree positions.
+/// Exchanges the values at two tree positions. Where the memory ceiling refuses
+/// the copy of a shared store, nothing moves, so no entry is lost.
 ///
 /// # Errors
 ///
 /// [`store::edit`]'s, unchanged.
 fn swap(receiver: *mut ObjHeader, member: &str, left: usize, right: usize) -> Result<(), Fault> {
     store::edit(receiver, ENTRIES, &CLASS, member, |entries| {
-        let (left, right) = (at(left), at(right));
-        let (Some(a), Some(b)) = (entries.get_index(left), entries.get_index(right)) else {
-            return;
-        };
-        #[expect(
-            unsafe_code,
-            reason = "each value is borrowed from the store, and `set` takes \
-                      over a reference — so each write is handed one of this \
-                      frame's own and the store's own is what `set` releases"
-        )]
-        let (a, b) = unsafe { (OwnedValue::retained(a), OwnedValue::retained(b)) };
-        entries.set_index(left, b.into_raw());
-        entries.set_index(right, a.into_raw());
+        entries.swap_index(at(left), at(right));
     })
 }
 
@@ -716,7 +705,10 @@ fn copy_precedes(
 /// Takes the root out: the last entry takes its place and sifts down.
 ///
 /// The caller holds a reference to the root, so the edit frees nothing and runs
-/// no program code while it has the store borrowed.
+/// no program code while it has the store borrowed. Where the memory ceiling
+/// refuses the copy of a shared store, the root stays: an entry that left the
+/// store without its [`revoke::unlink`] would let a later `revoke()` read this
+/// heap after it is freed.
 ///
 /// # Errors
 ///
@@ -726,19 +718,9 @@ fn take_root(ctx: &mut Ctx, receiver: *mut ObjHeader, member: &str) -> Result<()
         let Some(last) = entries.count().checked_sub(1) else {
             return;
         };
-        if last != 0
-            && let Some(tail) = entries.get_index(at(last))
-        {
-            #[expect(
-                unsafe_code,
-                reason = "the value is borrowed from the store, and `set` \
-                          takes over a reference — the store's own is \
-                          released by the `unset` below"
-            )]
-            let tail = unsafe { OwnedValue::retained(tail) };
-            entries.set_index(0, tail.into_raw());
+        if entries.swap_index(0, at(last)) {
+            with_key(last, |key| entries.unset(key));
         }
-        with_key(last, |key| entries.unset(key));
     })?;
     sift_down(ctx, receiver, member, 0)
 }
@@ -800,7 +782,14 @@ pub(crate) const HOOKS: revoke::CollectionHooks = revoke::CollectionHooks {
     },
     link_all: |heap| {
         each_entry(heap, "copy", |receiver, value| {
-            revoke::link(value, receiver, MembershipKind::HeapEntry, Value::null());
+            #[expect(
+                unsafe_code,
+                reason = "the copy is live and its store holds this entry. `pop` \
+                          and `unlink_all` unlink it"
+            )]
+            unsafe {
+                revoke::link(value, receiver, MembershipKind::HeapEntry, Value::null());
+            }
         });
     },
 };
@@ -876,7 +865,14 @@ nvs_runtime::nvs_helper! {
         })?;
         let (position, landed) = position;
         if tracked && landed {
-            revoke::link(value, receiver, MembershipKind::HeapEntry, Value::null());
+            #[expect(
+                unsafe_code,
+                reason = "the heap is live for the call and its store took the \
+                          entry. `pop` and `HOOKS` unlink it"
+            )]
+            unsafe {
+                revoke::link(value, receiver, MembershipKind::HeapEntry, Value::null());
+            }
         }
         sift_up(ctx, receiver, "push", position)?;
         Ok(Value::null())
@@ -965,7 +961,67 @@ nvs_runtime::nvs_helper! {
 mod tests {
     use super::*;
 
-    use nvs_runtime::call;
+    use nvs_runtime::{ClassTable, NvsObj, budget, call};
+
+    /// An entry never leaves the store while its object still has a membership
+    /// of the heap. A later `revoke()` reads the heap through the membership,
+    /// also after the heap is freed. Here the memory limit refuses the write
+    /// that moves the last entry to the root.
+    // covers: Core\Heap::pop, lang:classes/revocable-objects
+    #[test]
+    fn a_refused_write_takes_no_entry_out_of_the_heap() {
+        let mut table = ClassTable::new();
+        let post = table.define("Blog\\Post", &["", "title"], &[]);
+        table.set_revocable(post);
+        let made = || {
+            #[expect(unsafe_code, reason = "the table outlives the object")]
+            let object = unsafe { NvsObj::new(table.desc(post)) };
+            Value::object(object)
+        };
+        let (first, last) = (made(), made());
+
+        let heap = natural();
+        let receiver = heap.obj_ptr().expect("a heap is an object");
+        store::edit(receiver, ENTRIES, &CLASS, "push", |entries| {
+            for (index, value) in [first, last].into_iter().enumerate() {
+                #[expect(unsafe_code, reason = "the test holds each object")]
+                let held = unsafe { OwnedValue::retained(value) };
+                entries.set_index(at(index), held.into_raw());
+            }
+        })
+        .expect("the heap has a store");
+        (HOOKS.link_all)(heap);
+        // A second holder of the store, as a copy of the heap is.
+        let shared = NvsArray::clone(
+            &*store::borrow(receiver, ENTRIES, &CLASS, "pop").expect("the heap has a store"),
+        );
+
+        let mut ctx = Ctx::buffered();
+        ctx.set_config(crate::tests::granting("[limits]\nmemory = \"8M\"\n"));
+        let room = budget::armed_ceiling() - budget::live_bytes();
+        assert!(room > 0, "the request has a memory limit");
+        let filler = vec![0_u8; usize::try_from(room - 8).expect("a small figure")];
+        // The comparison that may follow cannot order two posts.
+        let _ = take_root(&mut ctx, receiver, "pop");
+        drop(filler);
+
+        let mut held = Vec::new();
+        each_entry(heap, "pop", |_, value| held.push(value.bits()));
+        assert_eq!(held, [first.bits(), last.bits()], "no entry was lost");
+
+        drop(ctx);
+        drop(shared);
+        release(heap);
+        #[expect(unsafe_code, reason = "the test holds the object")]
+        unsafe {
+            revoke::revoke(
+                last.obj_ptr().expect("a post is an object"),
+                std::ptr::null(),
+            );
+        }
+        release(first);
+        release(last);
+    }
 
     /// Runs `member` with `heap` as the receiver and `rest` past it.
     fn on(heap: Value, member: nvs_runtime::Helper, rest: &[Value]) -> Value {

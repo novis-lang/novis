@@ -251,12 +251,17 @@ impl Ctx {
     /// Records the message behind a `THROWN`, naming which of the `Core\Error`
     /// tree's classes a `catch` will see — [`ThrownClass`] owns the roster.
     pub fn set_pending_as(&mut self, class: ThrownClass, message: impl Into<Cow<'static, str>>) {
-        self.pending = Some(Pending::Message(class, message.into()));
+        // Replaced and not assigned: the last reference to the old exception
+        // may run a `finally`, which must not find a half-freed value here.
+        let old = self
+            .pending
+            .replace(Pending::Message(class, message.into()));
         self.throw_reported = false;
         // A message has no object yet and so no frame to supersede: whatever
         // failure [`Self::raise_sited`] marked one for is the one this replaces.
         self.site_frame_pending = false;
         self.pending_fatal = false;
+        drop(old);
     }
 
     /// Records the message behind a `FATAL` status and says it is one, for a
@@ -580,10 +585,12 @@ impl Ctx {
         clippy::arithmetic_side_effects
     )]
     pub fn raise(&mut self, thrown: Thrown) {
-        self.pending = Some(Pending::Thrown(thrown));
+        // Freed last, for the reason in [`Self::set_pending_as`].
+        let old = self.pending.replace(Pending::Thrown(thrown));
         self.throw_reported = false;
         self.site_frame_pending = false;
         self.pending_fatal = false;
+        drop(old);
     }
 
     /// [`Self::raise`] for Novis's own `throw`: `seeded` is
@@ -609,12 +616,14 @@ impl Ctx {
         clippy::arithmetic_side_effects
     )]
     pub(crate) fn raise_sited(&mut self, thrown: Thrown, seeded: bool, fresh: bool) {
-        self.pending = Some(Pending::Thrown(thrown));
+        // Freed last, for the reason in [`Self::set_pending_as`].
+        let old = self.pending.replace(Pending::Thrown(thrown));
         if fresh {
             self.throw_reported = false;
         }
         self.site_frame_pending |= seeded;
         self.pending_fatal = false;
+        drop(old);
     }
 
     /// Records a `THROWN` of `class` carrying `message`, with each pair in

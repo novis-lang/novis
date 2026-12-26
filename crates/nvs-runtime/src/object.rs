@@ -5505,8 +5505,9 @@ impl NvsObj {
         );
         #[expect(
             unsafe_code,
-            reason = "the bound was just checked, and every slot was initialized \
-                      by `new`; this handle owns a reference keeping it live"
+            reason = "the bound was just checked. `new` gives every slot a value \
+                      and each later write replaces it with another, so the slot \
+                      is initialized. This handle is a live reference to the object"
         )]
         unsafe {
             *field_ptr(self.ptr.as_ptr(), index)
@@ -8491,8 +8492,9 @@ fn tell_erased_write(
     }
     #[expect(
         unsafe_code,
-        reason = "the value is live, its slot owning a reference, and the release \
-                  below pairs with this retain"
+        reason = "the caller of the write holds a reference to the value until the \
+                  write returns, so it is live here even where the slot has another \
+                  value by now. The release below pairs with this retain"
     )]
     unsafe {
         value.retain();
@@ -8866,8 +8868,10 @@ impl SlotCheck {
                         #[expect(
                             unsafe_code,
                             reason = "the slot came out of this object's own descriptor, \
-                                      so it is inside the live allocation the caller \
-                                      owns a reference to"
+                                      so it is inside the allocation, which is live \
+                                      because somebody holds `value` for this call. \
+                                      The checks run no program code, so the slot \
+                                      still has this value while `item` is read"
                         )]
                         unsafe {
                             *field_ptr(ptr, slot)
@@ -8895,6 +8899,8 @@ impl SlotCheck {
                 Ok(())
             }
             Self::AnyOf(arms) => {
+                // An arm that fails may have flagged a part of the value as
+                // widened. The flag only refuses more writes, so it stays.
                 if arms
                     .iter()
                     .any(|arm| arm.admits_at(value, arguments).is_ok())
