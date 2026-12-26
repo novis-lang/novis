@@ -337,12 +337,12 @@ The session keeps the judgment, the tests and the register.
 ### State
 
 Stages 1 to 4 are done. In stage 5 the rows of `object.rs`, `revoke.rs`, `string.rs`, `value.rs` and `array.rs` are `guarded`. The build and
-clippy were green at the last commit. **Four holes are confirmed and open.** They are the first four items of `### Next`, and nothing of their fixes is written.
+clippy were green at the last commit. **Three holes are confirmed and open.** They are the first three items of `### Next`, and nothing of their fixes is written.
 
-- **The last session** settled `call_row`. Each kind of parameter that a tag does not tell apart is refused by name, and the new case
-  `a-call-through-a-mixed-receiver-checks-the-types-a-tag-does-not-tell-apart` pins it. It is green. An `A&B` parameter has no check. Its body can
-  use no member of the value and assign it to neither type, and `as` and `is` test the class. A variadic function value does not compile (E0877, E0793).
-  `create#` methods are `static`, and a call by name of an object's method refuses those.
+- **The last session** fixed the set of allowed values (b2a94b7ab7). `ArgConv::OneOf` and `CaptureConv::OneOf` have `SetValue` entries now, so `1|2` arrives as
+  an `int`. A command argument of type `5` or `true` takes that value alone. Three new cases and the two older cases of a set are green. The old
+  behaviour of a route capture of type `1|2` was read and not run, although the commit message says that it threw.
+- `call_row` is settled, and `a-call-through-a-mixed-receiver-checks-the-types-a-tag-does-not-tell-apart` pins it. An `A&B` parameter has no check, and its body can do nothing unsafe with it.
 - `helpers.rs:960` to 2250 has no `unsafe` block, and its reader found no fault. The `# Safety` text of the borrowed helpers in `abi.rs` names live values now.
 - Checked by running: `invoke` by name compares its arguments, for an anonymous function and a method reference, over `int`, a class and `array<int>`.
   An `extend` block on a `Core` class does not reach that class's own slots. The callers of the by-name write are `Core\Reflect` and compiled code alone.
@@ -362,16 +362,19 @@ clippy were green at the last commit. **Four holes are confirmed and open.** The
 
 Stage 5, the runtime's `unsafe` code. The holes come first. Each needs its search for the same cause, its test, its fix, and an entry with a CVSS 4.0 vector.
 
-- [ ] `crates/nvs-stdlib/src/command.rs:649`.
-  **Hole: a `#[Core\Command]` parameter of type `1|2` gets text.** `go(1|2 $n)`, run as `go 1`, printed a memory address. `conversion_of`
-  (`crates/nvs-types/src/commands.rs:341`) makes it `ArgConv::OneOf` (`crates/nvs-types/src/routes.rs:3367`), and
-  `crates/nvs-stdlib/src/command.rs:649` passes `Value::text`. `call_static` compares the count alone. Beside it: a parameter of type `5`
-  took `6` (run, `commands.rs:320`). A route capture of type `1|2` seems to throw at every request (`crates/nvs-runtime/src/routes.rs:275`, read only).
-- [ ] `crates/nvs-types/src/conformance.rs:447`.
-  **Hole: a default body of an unrelated interface is compared with nothing.** `class C implements Loose, I { }`, where `Loose::m(int $n): int` has a
-  body and `I::m(string $s): int` has none, compiles. `$i->m("text")` through `I` printed a memory address. With `I` first in the list it is E0449. The same
-  with `static function parse(int $n): static` before `Parses` compiles too, and its call was not run. `crates/nvs-types/src/conformance.rs:447` asks only
-  that a body exists, and `:999` compares only what a superclass gives. The fix there also covers `Core\Router\Gate` and the other callers of `call_typed_method`.
+- [ ] `crates/nvs-types/src/conformance.rs:960`.
+  **Hole: a class's answer is compared with the first declaration of its name alone.** `resolve_method` stops at the first one, and
+  `check_method_overrides` compares only that. Three programs compiled, and `$i->m("text")` through `I2` then read an address as an `int`:
+  - `class C implements Loose, I2 { }`, where `Loose::m(int $n): int` has a body and `I2::m(string $s): int` has none. With `I2` first it is E0449.
+  - `interface J extends I1, I2 { }` and `class C implements J`, whose own `m(int $n)` fits `I1::m` and not `I2::m`.
+  - `class C implements I1 by $d, I2`, where the forward has the signature of `I1::m`. `check_class_conformance` (`:423`) skips each delegated name.
+
+  The fix that was planned and not written: for a concrete class, compare the method that answers a name with every reachable interface that declares
+  it, through `compare_override`. Bind the answer with `bind_interface_args` (`:1678`) where an interface declares it. `resolve_delegations` (`:1842`) does the
+  same for each forward. An interface or an abstract class with no answer of its own is no error. Report each method once.
+  Still to probe: an abstract parent that implements both, a subclass of a class with a forward, and `static function parse(int $n): static` before
+  `Parses`, which compiles. The fix also covers `Core\Router\Gate` and the other callers of `call_typed_method`.
+  The rule is `docs/rules/classes/an-override-keeps-its-parents-signature.md`.
 - [ ] `crates/nvs-ir/src/lower/exception.rs:149`.
   **Hole: `throw` of an `object` value is not tested.** `f(object $o): never { throw $o; }` with a plain class of five properties wrote a text
   into its fourth one, a `?A`. The process then ended with a panic in `crates/nvs-stdlib/src/instance.rs:1830`. `may_be_thrown`
@@ -399,6 +402,13 @@ Stage 5, the runtime's `unsafe` code. The holes come first. Each needs its searc
 - For stage 6, in `crates/nvs-codegen/src/lib.rs`: `call_on_new_instance` (`:1181`), `call_static` (`:1243`), `call_static_as` (`:1267`) and
   `build_fixture` (`:1328`) are safe, and they compare the number of arguments at most.
 - The callers of `budget::affords` in `beneath.rs`, `ctx/`, `html.rs`, `math.rs` and `xml.rs` were only searched by grep.
+
+The full gate of the set of allowed values may be red in these:
+
+- The other cases `tests/conformance/core/command-*` and `router-*`, `crates/nvs-types/tests/commands.rs`, `routes.rs`, `crates/nvs-cli/tests/openapi.rs`, and the unit
+  tests of `command.rs` and `routes.rs`. They compile and did not run. A test that reads `ArgConv::Int` for a lone number, or a flag for the type `true`.
+- The format of the compile records is 30. The proofs and website stamps of the two attribute pages of commands and routes, `bun nv site --check changes` over
+  the new entry, and `docs/ground-rules.md` for the two changed rules.
 
 The full gate of the refused state of a function value may be red in these:
 
@@ -822,6 +832,8 @@ These may be red in the full gate:
 
 ### Backlog
 
+- The OpenAPI document lists a set of `int` values as texts, `enum: ["1", "2"]` with no type (`schema`, `crates/nvs-cli/src/openapi.rs:854`). Read in the
+  code, not run.
 - `converted` of a list column (`crates/nvs-stdlib/src/db/row.rs:380`) drops each converted element, so an `array<Role>` seems to keep `int` tags. The bits are
   the same. `Core\Arr::contains` may then miss a case. Reported by a reader, not run.
 - `parse_each` (`crates/nvs-stdlib/src/command.rs:787`) turns every pending fault of a `parse` into a usage error, a `FATAL` or an exit included. A repeated
