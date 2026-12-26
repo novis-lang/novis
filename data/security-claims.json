@@ -12199,7 +12199,12 @@
       "claim": "Memory unsafety",
       "table": "unsafe",
       "path": "crates/nvs-runtime/src/budget.rs",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-runtime/src/budget.rs::a_growth_past_the_collect_threshold_asks_for_one_collect_under_the_ceiling",
+        "test:crates/nvs-host/tests/thread_clean.rs::contexts_dropped_out_of_order_leave_the_thread_clean",
+        "test:crates/nvs-runtime/tests/process_heap.rs::the_sum_counts_an_ended_threads_bytes_until_another_thread_frees_them"
+      ]
     },
     {
       "claim": "Memory unsafety",
@@ -12226,13 +12231,20 @@
       "claim": "Memory unsafety",
       "table": "unsafe",
       "path": "crates/nvs-runtime/src/capability.rs",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/src/io.rs::core_io_is_readable_answers_for_both_kinds_and_a_refusal_throws",
+        "test:crates/nvs-stdlib/src/io.rs::core_io_is_writable_needs_fs_write_and_answers_false_for_a_missing_name"
+      ]
     },
     {
       "claim": "Memory unsafety",
       "table": "unsafe",
       "path": "crates/nvs-runtime/src/child_start.rs",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-cli/tests/run_command.rs::a_spawned_process_holds_none_of_nvs_s_handles_and_only_it_ends_when_nvs_is_killed"
+      ]
     },
     {
       "claim": "Memory unsafety",

@@ -22,7 +22,7 @@ stages:
     context: [docs/rules/security/capability-declaration-is-one-table.md, docs/rules/security/closed-doors.md, docs/rules/packaging/an-extension-is-a-sandboxed-wasm-component.md]
   - id: 5
     title: "every unsafe block of the runtime states what it needs, and each caller gives it"
-    status: open
+    status: done
     context: [crates/nvs-runtime/src/object.rs]
   - id: 6
     title: "every unsafe block of the other crates states what it needs, and each caller gives it"
@@ -281,15 +281,20 @@ finish. Code after `finish()` would then run in a `catch`, which its page rules 
   `crates/nvs-runtime/src/value.rs:1`.
 - [x] `crates/nvs-runtime/src/alloc.rs:1`, `crates/nvs-runtime/src/throwable.rs:1`,
   `crates/nvs-runtime/src/helpers.rs:1` and `crates/nvs-runtime/src/dispatch.rs:1`.
-- [ ] The other files of the crate. An `Explore` subagent lists them with their counts first.
+- [x] The other files of the crate. An `Explore` subagent lists them with their counts first.
   - [x] `abi.rs`, `callable.rs`, `descriptions.rs`, `graph.rs`, `identity.rs`, `later.rs`, `record.rs` and `sequence.rs` are `guarded`.
   - [x] The files of `ctx/` are `guarded`.
-  - [ ] The files that hold memory are `guarded`: `budget.rs` is left.
-  - [ ] The files that call the system are `guarded`: `capability.rs` and `child_start.rs` are left.
+  - [x] The files that hold memory are `guarded`.
+  - [x] The files that call the system are `guarded`.
 - [x] Each `Send` and `Sync` written by hand has a reason that holds for every field.
 
 ### 6. every unsafe block of the other crates states what it needs, and each caller gives it
 
+- [ ] `crates/nvs-codegen/src/emit.rs:3903`: a helper call passes as many slots as the helper reads.
+  - [ ] Each helper and each `Core` member states its arity where its address is listed.
+  - [ ] `emit_helper` compares the two counts, and a unit whose counts differ does not compile.
+  - [ ] A test has every helper that compiled code can call, and one has a short list. Both run once by name.
+  - [ ] The conformance corpus runs once, because the comparison could refuse a correct program.
 - [ ] `crates/nvs-stdlib/src/json.rs:1`, `crates/nvs-stdlib/src/reflect.rs:1` and `crates/nvs-stdlib/src/arr.rs:1`.
 - [ ] The other files of `nvs-stdlib`. An `Explore` subagent lists them with their counts first.
 - [ ] `crates/nvs-codegen/src/lib.rs:1` and `crates/nvs-ext/src/lib.rs:1`: no byte runs as code before the whole
