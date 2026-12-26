@@ -88,6 +88,14 @@ the value. A `Core\Ldap\Filter` made from a request is an `object` too.
 **Text out of a type variable is `tainted`.** The body of an `extend` block on a generic `Core` class is
 compiled once for every type argument, so `"{$v}"` over a `V $v` can be a visitor's text.
 
+**A type variable is no evidence that keys read back tainted.** The body reads the keys of an `array<V>` as
+`tainted string`, because a call can put `tainted string` in for `V`. A caller with `V` as `int` reads the same
+array as `array<int>`, with plain keys. So a key from outside enters no `array<V>`, an
+`array<tainted string, V>` is not an `array<V>`, and the type keeps its written key
+(`tests/conformance/reject/a-key-from-outside-stays-tainted-through-a-type-variable.nvst`). A `Core\Arr` member that
+copies the keys of an `array<V>` into elements of the type `V`, such as `reverse`, still gives an `array<V>`. It costs
+a loop that copies such keys itself: its result is written `array<tainted string, V>`.
+
 **A method reference to an encoder returns `tainted` text.** A call through a `callable` has only the
 reference's type. So a reference whose `mixed` parameter goes into its result is typed with the mark:
 `Core\Json::encode` is `callable(mixed): tainted string`. A program that encodes its own values with

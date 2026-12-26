@@ -2627,6 +2627,22 @@ pub(crate) fn check_generic_args(
             bindings.insert(name.clone(), *bound);
         }
     }
+    // Inside an `extend` block, a copy of an `array<V>` is an `array<V>`: the
+    // key needs no mark that the subject's own type does not have.
+    if from_outside && !env.extend_type_params.is_empty() {
+        let result = crate::generics::substitute(sig.return_ty, &bindings, env.interner);
+        let sources = (0..arg_types.len())
+            .filter(|index| keys_from_outside(arg_types[*index], env.interner))
+            .all(|index| {
+                super::quals::result_shows_keys_of(arg_types[index], result, env.interner)
+            });
+        if sources {
+            bindings.remove(nvs_stdlib::registry::COPIED_KEY_VAR);
+            if enum_key.is_none() {
+                bindings.remove(nvs_stdlib::registry::ARRAY_KEY_VAR);
+            }
+        }
+    }
     // The parameters the member declares as callbacks, before the bindings go
     // in. `Core\Arr::fill(3, fn() => 1)` binds `T` to a signature, and that
     // value is stored, not called, so it is never a proven callback.

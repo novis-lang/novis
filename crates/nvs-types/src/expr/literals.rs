@@ -1320,7 +1320,8 @@ pub(crate) fn check_array_literal(
     // cases, and an element with no key, or a spread, is refused, because
     // both append under a number key.
     let key_expected = expected.and_then(|id| env.interner.array_enum_key(id));
-    let keys_outside = expected.is_some_and(|id| super::quals::keys_from_outside(id, env.interner));
+    let keys_outside =
+        expected.is_some_and(|id| super::quals::takes_outside_keys(id, env.interner));
     if let Some(key) = key_expected {
         // Read by an editor, for the cases it offers at a key.
         env.exprs.record_keyed_literal(span, key);

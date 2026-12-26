@@ -513,6 +513,9 @@ pub(crate) fn keys_from_outside(ty: TypeId, interner: &TypeInterner) -> bool {
         Ty::Array(elem, key) => {
             key.is_some_and(|key| interner.is_outside_key(key))
                 || shows_outside_keys(*elem, interner)
+                // An `array<V>` in the body of an `extend` block can be the
+                // `array<tainted string>` of a call.
+                || carries_unchecked(*elem, interner)
         }
         // A class's keys are outside text when [`text_class`] cannot prove
         // the class clean, such as a `Core` class no row declares.
@@ -523,9 +526,79 @@ pub(crate) fn keys_from_outside(ty: TypeId, interner: &TypeInterner) -> bool {
 }
 
 /// Whether an array of `elem` reads its keys back tainted by its element type
-/// alone: `elem` carries `tainted` or `mixed` anywhere.
+/// alone, at every call: `elem` carries `tainted` or `mixed` anywhere.
+///
+/// A type variable shows nothing here. This answer lets a key from outside
+/// into an array, and leaves the key out of the type, and the caller of an
+/// `extend` block's method reads an `array<V>` as an `array<int>`.
+/// [`keys_from_outside`] is the question for a key that is read.
 pub(crate) fn shows_outside_keys(elem: TypeId, interner: &TypeInterner) -> bool {
-    carries_unchecked(elem, interner) || carries_tainted(elem, interner)
+    carries_tainted(elem, interner) || unchecked_at_every_call(elem, interner)
+}
+
+/// [`carries_unchecked`] with no type variable counted.
+fn unchecked_at_every_call(ty: TypeId, interner: &TypeInterner) -> bool {
+    match interner.get(ty) {
+        Ty::TypeVar(_) => false,
+        Ty::Array(elem, _) => unchecked_at_every_call(*elem, interner),
+        Ty::Union(members) => members
+            .iter()
+            .any(|&member| unchecked_at_every_call(member, interner)),
+        _ => carries_unchecked(ty, interner),
+    }
+}
+
+/// Whether an array of type `ty` may take a key from outside: its keys read
+/// back tainted at every call. Any other type is [`keys_from_outside`]'s
+/// answer.
+pub(crate) fn takes_outside_keys(ty: TypeId, interner: &TypeInterner) -> bool {
+    match interner.get(ty) {
+        Ty::Array(elem, key) => {
+            key.is_some_and(|key| interner.is_outside_key(key))
+                || shows_outside_keys(*elem, interner)
+        }
+        _ => keys_from_outside(ty, interner),
+    }
+}
+
+/// Whether `result`, the type of a member that copies the keys of `source`,
+/// needs no mark for them: `source` is an `array<V>` whose keys only the type
+/// variable `V` leaves open, and each array in `result` has elements of the
+/// same type. Whatever a call puts in for `V`, the two say the same about
+/// their keys.
+pub(crate) fn result_shows_keys_of(
+    source: TypeId,
+    result: TypeId,
+    interner: &TypeInterner,
+) -> bool {
+    fn contains(ty: TypeId, elem: TypeId, interner: &TypeInterner) -> bool {
+        ty == elem
+            || match interner.get(ty) {
+                Ty::Array(inner, _) => contains(*inner, elem, interner),
+                Ty::Union(members) => members
+                    .iter()
+                    .any(|&member| contains(member, elem, interner)),
+                _ => false,
+            }
+    }
+    fn shows(ty: TypeId, elem: TypeId, interner: &TypeInterner) -> bool {
+        if ty == elem {
+            return true;
+        }
+        match interner.get(ty) {
+            Ty::Array(inner, _) => {
+                contains(*inner, elem, interner) && shows(*inner, elem, interner)
+            }
+            Ty::Union(members) => members.iter().all(|&member| shows(member, elem, interner)),
+            _ => true,
+        }
+    }
+    match interner.get(source) {
+        Ty::Array(elem, _) => {
+            !takes_outside_keys(source, interner) && shows(result, *elem, interner)
+        }
+        _ => false,
+    }
 }
 
 /// `to`, the target of an `as` or an `is` over a `from`, with
@@ -589,7 +662,7 @@ pub(crate) fn with_plain_keys_as(ty: TypeId, key: TypeId, interner: &mut TypeInt
 ///   (`rule:security/secret-qualifier`). No element type changes how a key
 ///   is read back, so there is no array it may enter.
 /// - **A `tainted` key is `E0401`** where `base` is an array whose keys
-///   [`keys_from_outside`] reads as the program's own
+///   [`takes_outside_keys`] reads as the program's own
 ///   (`rule:security/taint-propagation`). The program writes the qualifier on
 ///   the element type, or checks the key, as
 ///   [`reject_untainted_text_from_unchecked`] asks of a shape. At a member
@@ -640,7 +713,7 @@ pub(crate) fn check_key_qualifier(
     let tainted = carries_tainted(key_ty, env.interner);
     if !(tainted || key_text_unchecked(key_ty, env.interner))
         || !matches!(env.interner.get(base), Ty::Array(..))
-        || keys_from_outside(base, env.interner)
+        || takes_outside_keys(base, env.interner)
     {
         return false;
     }

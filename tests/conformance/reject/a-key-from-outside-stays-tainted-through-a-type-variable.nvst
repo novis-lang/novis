@@ -1,0 +1,80 @@
+--TEST--
+in an `extend` block on a generic `Core` class, a key from outside enters no `array<V>`, and an `array<tainted string, V>` keeps its keys `tainted` where the method is called with `V` as `int` — `rule:security/taint-propagation`
+--FILE--
+<?nvs
+namespace App;
+
+use Core\Arr;
+use Core\ObjectMap;
+use App\Index;
+
+extend ObjectMap<K, V> as Index {
+    // Each of these compiles: the type says that the keys come from outside, or
+    // the keys are those of the caller's own `array<V>`.
+    public function marked(tainted string $k, V $v): array<tainted string, V> {
+        array<tainted string, V> $out = [];
+        $out[$k] = $v;
+        return $out;
+    }
+
+    public function reversed(array<V> $in): array<V> { return Arr::reverse($in); }
+
+    public function parts(array<V> $in): array<array<V>> { return Arr::chunk($in, 2); }
+
+    public function copied(array<V> $in): array<V> { return [...$in]; }
+
+    // Each of these would give a key from outside back as plain text.
+    public function written(tainted string $k, V $v): array<V> {
+        array<V> $out = [];
+        $out[$k] = $v;
+        return $out;
+    }
+
+    public function literal(tainted string $k, V $v): array<V> { return [$k => $v]; }
+
+    public function assigned(array<tainted string, V> $in): array<V> { return $in; }
+
+    public function spread(array<tainted string, V> $in): array<V> { return [...$in]; }
+
+    public function turned(array<tainted string, V> $in): array<V> { return Arr::reverse($in); }
+
+    public function ones(array<V> $in): array<int> { return Arr::map($in, fn(V $v): int => 1); }
+}
+
+final class Tag {}
+
+tainted string $visitor = Core\Env::get("PATH") ?? "none";
+ObjectMap<Tag, int> $map = new ObjectMap<Tag, int>();
+foreach ($map->marked($visitor, 1) as tainted string $good => int $n) { echo $n; }
+array<int> $own = $map->reversed(["a" => 1]);
+foreach ($map->marked($visitor, 1) as string $plain => int $n) { echo $n; }
+array<int> $lost = $map->marked($visitor, 1);
+--EXPECT--
+
+--EXPECTF-ERROR--
+error[E0401]: expected a `string` key, found `tainted string`: `array<V>` has no tainted keys
+   --> case.nvs:26:%d
+%A
+error[E0401]: expected a `string` key, found `tainted string`: `array<V>` has no tainted keys
+   --> case.nvs:30:%d
+%A
+error[E0403]: this method declares `array<V>` but returns `array<tainted string, V>`
+   --> case.nvs:32:%d
+%A
+error[E0401]: expected `array<V>`, found `array<tainted string, V>`
+   --> case.nvs:34:%d
+%A
+error[E0403]: this method declares `array<V>` but returns `array<tainted string, V>`
+   --> case.nvs:36:%d
+%A
+error[E0403]: this method declares `array<int>` but returns `array<tainted string, int>`
+   --> case.nvs:38:%d
+%A
+error[E0851]: this key can come from outside the program, so it must be `tainted string`
+   --> case.nvs:47:%d
+%A
+error[E0401]: expected `array<int>`, found `array<tainted string, int>`
+   --> case.nvs:48:%d
+%A
+error: aborting due to 8 errors
+To read what a code means and how to fix it, run `nvs agent show <code>`.

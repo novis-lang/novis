@@ -987,6 +987,26 @@
       ],
       "text": "A parameter of a route or a command that gets text from outside must be a `tainted string`. A plain `string` is now the error `E0752` or `E0746`. Before, a visitor's text could go into a file path or a query without a check.",
       "instead": "Write `tainted string $slug`, or `array<tainted string>` for the last words of a command. `nvs check --fix` adds the word for you."
+    },
+    {
+      "kind": "fixed",
+      "security": true,
+      "breaking": true,
+      "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:H/VI:H/VA:N/SC:N/SI:N/SA:N",
+      "features": [
+        "lang:classes/extend-blocks",
+        "lang:types/qualifiers-tainted-and-secret"
+      ],
+      "text": "In an `extend` block on a generic class, a tainted key can no longer be added to an `array<V>`. Before, code that used the block with `V` as `int` could read a visitor's text as a plain `string` key.",
+      "instead": "Write the type as `array<tainted string, V>`. If you need only the values, use `Core\\Arr::values`."
+    },
+    {
+      "kind": "fixed",
+      "features": [
+        "Core\\Arr::values",
+        "lang:types/qualifiers-tainted-and-secret"
+      ],
+      "text": "Methods such as `Core\\Arr::values` take an `array<tainted string, int>` again. Before, the call did not compile."
     }
   ],
   "unseen": {
