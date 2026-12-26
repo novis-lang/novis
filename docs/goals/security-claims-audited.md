@@ -254,6 +254,11 @@ The session keeps the judgment, the tests and the register.
 ### 5. every unsafe block of the runtime states what it needs, and each caller gives it
 
 - [ ] `crates/nvs-runtime/src/object.rs:1` and `crates/nvs-runtime/src/revoke.rs:1`.
+  - [x] The first readers listed the suspects of `object.rs`, `revoke.rs`, `string.rs`, `value.rs` and `array.rs`.
+  - [x] A constructor that a run-time class selects gets the arguments it reads.
+  - [ ] Each suspect of the handoff's `### Next` has a test, and each confirmed one its fix.
+  - [ ] A second reader looked at the paths without the first one's reasons.
+  - [ ] The incomplete reasons are written, and the two rows are `guarded`.
 - [ ] `crates/nvs-runtime/src/string.rs:1`, `crates/nvs-runtime/src/array.rs:1` and
   `crates/nvs-runtime/src/value.rs:1`.
 - [ ] `crates/nvs-runtime/src/alloc.rs:1`, `crates/nvs-runtime/src/throwable.rs:1`,
@@ -317,8 +322,15 @@ The session keeps the judgment, the tests and the register.
 
 ### State
 
-Stages 1 to 4 are done, and stage 5 has not started. The register has 358 `unexamined` rows, all of stages 5 to 9. No
-reproduced hole is open.
+Stages 1 to 4 are done. In stage 5 the first readers read `object.rs`, `revoke.rs`, `string.rs`, `value.rs` and `array.rs`. No
+second reader has. The register has 358 `unexamined` rows, all of stages 5 to 9. No reproduced hole is open, and the
+suspects at the front of `### Next` look real and have no test yet.
+
+- A constructor that `new static()` or `new $cls()` selects at run time could read arguments nobody passed. Four programs crashed
+  the process, and none does now. `constructor_accepts_everything` (`crates/nvs-types/src/expr/calls.rs`) compares the
+  parameters as an override's, also for `new static()`. `emit_run_time_constructor` (`crates/nvs-codegen/src/emit.rs`) runs a
+  subclass's constructor where the class the code names has none. The two new cases and the 40 cases with such a `new` are green.
+  Of the 30 published programs with one, only the example that shows `E0794` gets it.
 
 - The nightly run 51927159047 ran on 7d05d59a4c. Its one red test, `every_malformed_wire_request_kind_grows_nothing`, is fixed by
   8f5b2cbd63, which is not pushed. An earlier nightly's fixes, dc97f8bab8 and db6e557a43, are not pushed either.
@@ -336,10 +348,48 @@ reproduced hole is open.
 Stage 5, the runtime's `unsafe` code. A row is one file, and the claim is `Memory unsafety` in `data/security-claims.json`. The
 decision "`unsafe` is read by function and not by block" says when a row is `guarded`.
 
-- [ ] `crates/nvs-runtime/src/object.rs:1` (517 lines with `unsafe`) and `crates/nvs-runtime/src/revoke.rs:1` (81). Two `reader`
-  subagents per part, as **The split in stages 2 to 9** says: one lists each function whose `SAFETY` reason does not name what the
-  caller gives and each caller that does not give it. The other gets only the paths and looks for what makes each safe.
-- [ ] Then `crates/nvs-runtime/src/string.rs:1` (224), `crates/nvs-runtime/src/array.rs:1` (215) and `crates/nvs-runtime/src/value.rs:1`.
+Each suspect below was read in the code by a reader, and the first four by the session too. **None was run.** Write the smallest test
+first. The unit tests around `fake_unwind` (`crates/nvs-runtime/src/object.rs:10323`) have a generator whose `finally` runs in a release.
+
+- [ ] **A collection inside a release frees a queued object twice.** `step_field` (`crates/nvs-runtime/src/release.rs:176`) takes an object
+  to count zero and queues it, and it stays on the live list. A generator dismantled before it runs its `finally`, which may reach
+  `reclaim` (`crates/nvs-runtime/src/object.rs:4755`). There the count is zero and the tally is zero, so the object is garbage. The fix
+  looks like one more test where `live` is made (`:4851`): a member with count zero is live, because a release owns it.
+- [ ] **`revoke` frees a queued collection twice.** Its list has pointers that own nothing (`crates/nvs-runtime/src/revoke.rs:397`). Where the
+  same worklist has the collection at count zero, the retain and the release there free it, and the worklist frees it again. The fix
+  looks like leaving a collection with count zero out of both.
+- [ ] **A write by name uses a freed receiver, value or slot value.** `write_property` (`crates/nvs-runtime/src/object.rs:8061`) borrows all
+  three while a guard, a hook, an observer or the `finally` of the old value runs, and `lower_shape_property_assign`
+  (`crates/nvs-ir/src/lower/expr.rs:8039`) holds a borrowed operand only against later operands. Try
+  `$holder->child->name = "x"` with `child` as `mixed`, where `beforePropertySet` sets `$holder->child = null`, and
+  `$m->x = $holder->item` where the guard clears `item`. The fix looks like a retain of the receiver and the value around the whole
+  function, and one of `committed` before `before.release()` (`:8133`).
+- [ ] **A read by name uses a freed receiver.** `initialize_late` (`crates/nvs-runtime/src/object.rs:7857`) runs `initProperty`, or parks, and the
+  slot is read after it (`:7828`). It needs the same retain.
+- [ ] `crates/nvs-runtime/src/object.rs:8180`: **a wider shape takes a value of another type.** `$m is {n: string|int}` on a `{n: string}` narrows, so the write has
+  `erased: false` and `same_shape` does not run (`crates/nvs-types/src/expr/members.rs:2609`). A read
+  through the first name would then take an `int` as a string pointer.
+- [ ] **A refused spread releases the empty array twice.** `nvs_array_spread` (`crates/nvs-runtime/src/array.rs:4243`) separates the thread's empty
+  array, and a `FATAL` in the loop leaves the old pointer with the caller. Many of them would free the array that `EMPTY` names.
+- [ ] `crates/nvs-runtime/src/object.rs:1`: then the second reader per part, as **The split in stages 2 to 9** says. It gets only the paths.
+- [ ] `crates/nvs-runtime/src/object.rs:3137`: then the reasons that are wrong or incomplete, by reading alone:
+  - `object.rs`: `Send` and `Sync` of `ClassTable` (`:3137`), which name neither `define_conforming` nor `share_class`. The safe functions
+    `share_class` (`:3326`), `set_codec`, `set_db_codec`, `set_methods` and their siblings, which take raw pointers. `construct_found` (`:6921`),
+    which does not say that each value fits its parameter. `nvs_object_field_set` (`:8951`), which does not say it of the slot.
+    `from_raw` (`:5631`), which does not allow the borrowed use. `LiveList::link` (`:4422`), which does not say that the list stays in place.
+  - `callable_arity` and `callable_param_tags` (`crates/nvs-runtime/src/callable.rs:821`) check for an object and not for a callable.
+  - `string.rs`: `bytes_of` and `text_of` (`:1824`), `from_raw` (`:1358`), `nvs_str_new` (`:2146`), `SharedString` (`:450`), which does not
+    name `len` and `start`, and `concat_onto` (`:2308`), whose reason about `bytes` is false. `StrWriter::push` is in the backlog.
+  - `value.rs`: `from_parts` (`:420`), and the safe readers of a `Value` that is a copy (`:568`).
+  - `array.rs`: `release_taken` (`:1422`), whose text is false. `set`, `set_index` and `append` (`:3838`), which do not say that `value` is
+    readable. The reason of `nvs_array_next_slot` (`:4391`), which is stale. `every_element_has_tag` (`helpers.rs:2675`) has none.
+
+The full gate of the constructor's change may be red in these:
+
+- `crates/nvs-types/tests/classes.rs`, whose tests of `E0794` or `new static()` did not run, and a Rust test in `nvs-codegen` that counts
+  the calls or the blocks of a dynamic `new`.
+- The proofs and website stamps of `lang:classes/inheritance`, whose `details.md` changed, and `docs/reference/lang/50-classes.md`, which was
+  not written again. A list of the diagnostic codes, because the card of `E0794` changed.
 
 These may be red in the full gate:
 
@@ -557,6 +607,12 @@ These may be red in the full gate:
 
 ### Backlog
 
+- `clone` of a `Core` class with a `free` hook, such as a walk of `Core\IO`, copies the key of its state, so freeing the copy ends the
+  original's (`crates/nvs-runtime/src/object.rs:6250`). Read in the code, not run. Whether a key is used again was not checked.
+- The documentation of `reclaim` says that a suspended generator of a cycle runs its `finally`. Its state slot is `null` by then, and
+  `collecting_a_suspended_generator_in_a_cycle_runs_no_finally_against_a_nulled_local` pins that it does not run.
+- A hold on releases may stay on when a call between its start and its end throws (`crates/nvs-ir/src/ownership.rs:785`). A
+  generator's `finally` would then run late. Read in the code, not run.
 - `[trace] endpoint` and `[metrics] endpoint` may have a token in the query, which `Core\Config::all` shows. The page names no
   such use. Read in the code, not run.
 - Four suspects of the last readers are settled by reading the code, and none was run: `Core\Http\Target` in a child, `Core\IO::stdin`,
