@@ -331,21 +331,22 @@ The session keeps the judgment, the tests and the register.
 
 ### State
 
-Stages 1 to 4 are done. In stage 5 the rows of `object.rs`, `revoke.rs`, `string.rs`, `value.rs` and `array.rs` are `guarded`. No row
-changed in this session. The build and clippy are green, and so are the unit tests of `script`, `inproc`, `budget::registry`, `sse` and `socket`
-that the change touches. No other test ran.
+Stages 1 to 4 are done. In stage 5 the rows of `object.rs`, `revoke.rs`, `string.rs`, `value.rs` and `array.rs` are `guarded`. The last session
+read the callers of `dispatch.rs`, confirmed one hole and changed no code. The build and clippy were green before it, and it ran neither.
 
+- Settled by running it: an object that is no `Iterator` does not reach a walk. `Core\Arr::from`, `Core\Json::encodeEach`, `Core\Csv::rows` and `Core\Mime::detect` refuse it
+  through a bare `callable`, and so do a parameter `Iterable<int>` or `int|Iterator<int>` and `as Iterable<mixed>`. `Core\Markdown::toHtmlEach` was not reached,
+  because the call had too few arguments. A plain `iterable` does not compile as such an argument.
+- Settled by running it: a method with one more optional parameter than its interface declares is `E0404`, so a call through `Iterator` or `Parses` has every slot.
 - **No guard of a resolver or of a unit under test can leave its call now.** `Installed` and `install` of `crates/nvs-runtime/src/script.rs` and
   `inproc.rs` are private. A guard that left a `scoped` call published a dead reference as it dropped. No code in the tree did that.
 - `Fixtures::build` (`dispatch.rs`), `ClassDescription::new` (`descriptions.rs`) and `linked` (`budget/registry.rs`) are `unsafe` and say what the
   caller gives. Each caller has its reason.
-- The docs of `Ctx::new` (contexts on one stack end in the reverse order), `Ctx::child`, `take_thrown`, `set_runtime_error_class`, `contain_panic` and
-  both `scoped` functions name what the caller owes. The false reasons of `ctx/error.rs`, `abi.rs` and `descriptions.rs` are written again.
 - Settled by reading: a description that two units share has no dead class address, because its key has the address and `class_links`
   (`crates/nvs-codegen/src/lib.rs`) covers every class a payload names. No `finally` runs in `release_statics` as a context drops, because
   `Drop for Ctx` takes the current context off the thread first.
-- A second reader read `dispatch.rs`, `alloc.rs`, `throwable.rs` and `helpers.rs`. It found no path from a Novis program. Its list is the first items of
-  `### Next`, and the session checked none of it. It did not read `throwable.rs:1-330` and `:365-560`, and the parts of `helpers.rs` with no `unsafe`.
+- A second reader read `dispatch.rs`, `alloc.rs`, `throwable.rs` and `helpers.rs`. Its list is in `### Next`, and
+  only the part about `dispatch.rs` is checked. It did not read `throwable.rs:1-330` and `:365-560`, and the parts of `helpers.rs` with no `unsafe`.
 - The same guard as the heap's in `objmap.rs` and `objset.rs` has no test, and neither has the order in `ctx/error.rs`, where the old error
   is freed last.
 - The red test of the nightly run 51927159047 is `every_malformed_wire_request_kind_grows_nothing`. 8f5b2cbd63 fixes it on the local
@@ -353,14 +354,28 @@ that the change touches. No other test ran.
 
 ### Next
 
-Stage 5, the runtime's `unsafe` code. No confirmed hole is open.
+Stage 5, the runtime's `unsafe` code. **One confirmed hole is open, and it is the first item.**
 
-- [ ] `crates/nvs-runtime/src/dispatch.rs:251`, `call_static`, and the other safe functions there that call compiled code: `call_typed_method` (`:121`),
-  `call_hook`, `call_at`, `call_unwind`, and `construct_and_call`, whose `# Safety` names no types. Each needs as many slots as the callee reads, each of its
-  declared type. Make each one `unsafe`, or compare with the row as `call_row` does. Security favours the compare where the call is not hot.
-  - Callers to read: `crates/nvs-stdlib/src/command.rs:359`, `:750`, `router.rs:2707`, `uri.rs:2594`, and the partial double at `test.rs:7024`.
-  - `advance` and `current` are taken by name with no `row_fits` (`crates/nvs-runtime/src/sequence.rs:340`, `:446`). Whether a `mixed` value that is no
-    `Iterator` reaches a `Core` sequence parameter was not traced. Trace it first, because it is the one path a program might reach.
+- [ ] **The hole:** `crates/nvs-stdlib/src/test.rs:6084`, `descriptor_for`. A `Core\Test::partial` has a row for each method of the real class, and the row says
+  `public`, not `static`, and has no parameter checks. A call through `mixed` compares with that row, and `delegated` (`:6994`) then calls the real method with no check.
+  Run once on the debug build, with `mixed $m = Core\Test::partial<Sender>(new Mailer(), {});` and methods that `Sender` does not declare:
+  - `$m->read(new Number(1))`, where `read` takes a `Letter`, reads the `int` as a string pointer. The debug build stops at `string.rs:679`.
+  - `$m->hidden()` (`private`), `$m->make()` (`static`, with an object where it reads its class) and `$m->key()` (`secret string`, now plain) each run.
+  - The fix, not written: an `Answer` of a delegated method has the real row's `param_names`, `param_types`, `param_classes`, `param_checks`, `public`, `protected`,
+    `is_static` and `by_reference`, and whether the real class's `method_returns_secret`. `descriptor_for` writes them into the row, with `declaring: None`, and calls
+    `set_secret_returns`. `call_erased_unchecked` then refuses all four. `Key::shapes` (`:6793`) needs the same facts, because another unit can reuse an address.
+  - A row with a function of the shape needs none of it: `call_callable` compares the arguments, and a shape with a `secret` result is `E0401`.
+  - Tests to change: `Answer { delegated: false }` at `:7917`, `:7982`, `:8016` and `:9633`, and the asserts at `:8141` and `:8147`. Search for the pattern once more:
+    another `MethodRow` built by hand. Then a conformance case, the `changes.json` entry with its CVSS vector, and the register's row.
+- [ ] `crates/nvs-runtime/src/dispatch.rs:251`, `call_static`, and the other safe functions there that call compiled code. Every caller was read, and no other hole was found.
+  The design, not written:
+  - `call_at`, `call_slots`, `call_unwind`, `call_typed_method` and `call_static` become `unsafe`. The last two also compare with `row_fits`. `call_static` does not go
+    through `call_row`, because that refuses a command with more than 16 parameters.
+  - `call_hook` goes through `call_method`, because `nvs-cli` may have no `unsafe`. `construct_and_call` names the types in its `# Safety`. Its safe caller
+    `Unit::call_on_new_instance` (`crates/nvs-codegen/src/lib.rs:1181`) is for stage 6.
+  - The `native` arms of `call_method` and `call_static_on` can go. A native row has `arity: 0`, so `row_fits` admits a call with no argument and refuses another.
+  - `required_member` and `iterate_of` (`crates/nvs-runtime/src/sequence.rs:470`, `:494`) take the row and compare it with `row_fits(row, 0, false)`.
+  - `DRIVERS` of `crates/nvs-stdlib/tests/erased_entries.rs:29` lists each function that enters compiled code, so it changes with them.
   - Reasons there: the table's addresses also come from `nvs-stdlib` and the floors, a descriptor must outlive every instance, `CrossedFixtures` also gets
     its copies from `decode`, and `instance.rs:63` and `:1280` differ on who releases slot 0 of a native row.
 - [ ] `crates/nvs-runtime/src/helpers.rs:3597`, `:3873` and `:3976` release `args[1]`, and the safe `call` (`abi.rs`, `pub fn call`) says nothing of it. A second call with
