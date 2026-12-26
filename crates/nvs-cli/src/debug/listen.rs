@@ -5,8 +5,9 @@
 //! no reactor, so `hyper` is driven by [`nvs_host::block_on()`], which parks the thread off a core,
 //! over a transport whose every poll is a blocking call. `half_close` is on, so `hyper` never reads
 //! while it writes a response: an event stream waits on the watermark and never on the browser.
-//! A read waits at most [`IDLE`] and a write at most [`STALLED`], so a tab that went away ends its
-//! thread. Past [`MAX_CONNECTIONS`] a new connection is closed at once. A thread per open
+//! A request arrives whole within [`IDLE`] and so does a TLS handshake ([`Timed`]), and a write
+//! waits at most [`STALLED`]. So a tab that went away ends its thread, and a client that sends one
+//! byte at a time cannot keep it. Past [`MAX_CONNECTIONS`] a new connection is closed at once. A thread per open
 //! connection is the price, bought for no scheduler in `nvs debug` and no `Pending` path to get
 //! right.
 //!
@@ -122,8 +123,8 @@ use crate::viewer;
 /// several tabs, and a thread each is a bound the service can afford.
 pub(crate) const MAX_CONNECTIONS: usize = 64;
 
-/// How long a read waits: for a request's head, its body, or the next request on an idle
-/// connection.
+/// How long all reads between two writes may take together: the wait for a request on an idle
+/// connection, its head and its body. A TLS handshake has as long.
 const IDLE: Duration = Duration::from_secs(60);
 
 /// How long a write waits on a browser that does not read.
@@ -503,6 +504,10 @@ fn connection(stream: TcpStream, site: &Site) {
     }
     let _ = stream.set_nodelay(true);
     let peer = stream.peer_addr().ok();
+    let stream = Timed {
+        stream,
+        until: Some(Instant::now() + IDLE),
+    };
     let (transport, entered) = match &site.access {
         Access::Viewer(secure) => match secure.tls() {
             None => (Transport::Plain(stream), None),
@@ -535,13 +540,9 @@ fn connection(stream: TcpStream, site: &Site) {
 /// A first byte that is an ASCII letter cannot start a TLS record (`0x16`), so it is plain HTTP
 /// on the TLS port: it gets [`wrong_port`]'s `400`, and the connection closes. A handshake that
 /// fails writes one line to standard error, at most one each [`LOG_EVERY`] ([`Throttle`]).
-fn handshake(
-    mut stream: TcpStream,
-    tls: Arc<rustls::ServerConfig>,
-    site: &Site,
-) -> Option<Transport> {
+fn handshake(mut stream: Timed, tls: Arc<rustls::ServerConfig>, site: &Site) -> Option<Transport> {
     let mut first = [0u8; 1];
-    if stream.peek(&mut first).ok()? == 0 {
+    if stream.stream.peek(&mut first).ok()? == 0 {
         return None;
     }
     if first[0] != 0x16 && first[0].is_ascii_alphabetic() {
@@ -551,8 +552,8 @@ fn handshake(
         let mut scratch = [0u8; 8 * 1024];
         let _ = stream.read(&mut scratch);
         let _ = stream.write_all(wrong_port(&origin).as_bytes());
-        let _ = stream.shutdown(Shutdown::Write);
-        let _ = stream.set_read_timeout(Some(LINGER));
+        let _ = stream.stream.shutdown(Shutdown::Write);
+        stream.until = Some(Instant::now() + LINGER);
         let mut drained = 0;
         while drained < 64 * 1024 {
             match stream.read(&mut scratch) {
@@ -569,7 +570,7 @@ fn handshake(
                 let origin = nvs_config::viewer::origin(site.addr);
                 eprintln!(
                     "{}",
-                    failed_handshake(stream.peer_addr().ok(), &err, &origin, skipped)
+                    failed_handshake(stream.stream.peer_addr().ok(), &err, &origin, skipped)
                 );
             }
             return None;
@@ -585,13 +586,13 @@ fn handshake(
 /// failed handshake writes one line to standard error, at most one each [`LOG_EVERY`]. The key is
 /// read again from the certificate the verifier passed, and a key removed since is not entered.
 fn remote_handshake(
-    mut stream: TcpStream,
+    mut stream: Timed,
     tls: &Arc<rustls::ServerConfig>,
     gate: &Arc<Gate>,
     site: &Site,
     peer: Option<SocketAddr>,
 ) -> Option<(Transport, Ended)> {
-    let sweep = stream.try_clone().ok()?;
+    let sweep = stream.stream.try_clone().ok()?;
     let mut conn = rustls::ServerConnection::new(Arc::clone(tls)).ok()?;
     while conn.is_handshaking() {
         if let Err(err) = conn.complete_io(&mut stream) {
@@ -1499,10 +1500,54 @@ impl hyper::body::Body for Body {
     }
 }
 
+/// A socket whose reads all end at one instant. A timeout for each read alone would start again
+/// with every byte, so a client that sends one byte at a time would keep its connection for ever.
+/// It is under the TLS session, because one read of a record is many reads of the socket.
+struct Timed {
+    stream: TcpStream,
+    /// When the reads end. `None` until [`Blocking`] starts to read the next request.
+    until: Option<Instant>,
+}
+
+impl Read for Timed {
+    fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
+        if let Some(until) = self.until {
+            let left = until.saturating_duration_since(Instant::now());
+            if left.is_zero() {
+                return Err(io::ErrorKind::TimedOut.into());
+            }
+            // Windows rounds a timeout down to whole milliseconds, and zero there is no timeout.
+            self.stream
+                .set_read_timeout(Some(left.max(Duration::from_millis(1))))?;
+        }
+        self.stream.read(buf)
+    }
+}
+
+impl Write for Timed {
+    fn write(&mut self, buf: &[u8]) -> io::Result<usize> {
+        self.stream.write(buf)
+    }
+
+    fn flush(&mut self) -> io::Result<()> {
+        self.stream.flush()
+    }
+}
+
 /// An accepted connection, in the clear on loopback and over TLS off it.
 enum Transport {
-    Plain(TcpStream),
-    Tls(Box<rustls::StreamOwned<rustls::ServerConnection, TcpStream>>),
+    Plain(Timed),
+    Tls(Box<rustls::StreamOwned<rustls::ServerConnection, Timed>>),
+}
+
+impl Transport {
+    /// When the reads of the socket below end.
+    fn until(&mut self) -> &mut Option<Instant> {
+        match self {
+            Transport::Plain(stream) => &mut stream.until,
+            Transport::Tls(stream) => &mut stream.sock.until,
+        }
+    }
 }
 
 impl Read for Transport {
@@ -1533,6 +1578,10 @@ impl Write for Transport {
 /// [`Transport`] as the two traits `hyper` drives, where every poll is the blocking call and is
 /// therefore never `Pending`. The read is a copy through zeroed scratch, because this crate forbids
 /// the `unsafe` that filling `hyper`'s cursor directly would take.
+///
+/// `hyper` never reads while it writes a response here, so the reads between two writes are one
+/// request. The first of them starts its [`IDLE`], and a write ends it. A TLS session's own writes,
+/// such as the answer to a key update, do not pass here, so a client cannot start it again.
 struct Blocking(Transport);
 
 impl hyper::rt::Read for Blocking {
@@ -1543,7 +1592,11 @@ impl hyper::rt::Read for Blocking {
     ) -> Poll<io::Result<()>> {
         let mut scratch = [0u8; 8 * 1024];
         let room = buf.remaining().min(scratch.len());
-        Poll::Ready(self.get_mut().0.read(&mut scratch[..room]).map(|read| {
+        let transport = &mut self.get_mut().0;
+        transport
+            .until()
+            .get_or_insert_with(|| Instant::now() + IDLE);
+        Poll::Ready(transport.read(&mut scratch[..room]).map(|read| {
             buf.put_slice(&scratch[..read]);
         }))
     }
@@ -1555,7 +1608,9 @@ impl hyper::rt::Write for Blocking {
         _cx: &mut Context<'_>,
         buf: &[u8],
     ) -> Poll<io::Result<usize>> {
-        Poll::Ready(self.get_mut().0.write(buf))
+        let transport = &mut self.get_mut().0;
+        *transport.until() = None;
+        Poll::Ready(transport.write(buf))
     }
 
     fn poll_flush(self: Pin<&mut Self>, _cx: &mut Context<'_>) -> Poll<io::Result<()>> {
@@ -1564,7 +1619,7 @@ impl hyper::rt::Write for Blocking {
 
     fn poll_shutdown(self: Pin<&mut Self>, _cx: &mut Context<'_>) -> Poll<io::Result<()>> {
         Poll::Ready(match &mut self.get_mut().0 {
-            Transport::Plain(stream) => stream.shutdown(Shutdown::Write),
+            Transport::Plain(stream) => stream.stream.shutdown(Shutdown::Write),
             Transport::Tls(stream) => {
                 stream.conn.send_close_notify();
                 stream.flush()
@@ -1576,6 +1631,45 @@ impl hyper::rt::Write for Blocking {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The reads of one request share one end, however many bytes each brings, and a response
+    /// starts the next request's own. A read past the end fails also where bytes wait.
+    #[test]
+    fn a_request_sent_a_byte_at_a_time_does_not_move_its_deadline() {
+        use hyper::rt::{Read as _, Write as _};
+
+        let listener = TcpListener::bind(("127.0.0.1", 0)).expect("a loopback port");
+        let mut client =
+            TcpStream::connect(listener.local_addr().expect("its address")).expect("a client");
+        let (stream, _) = listener.accept().expect("the client's connection");
+        let mut served = Blocking(Transport::Plain(Timed {
+            stream,
+            until: None,
+        }));
+        let mut cx = Context::from_waker(std::task::Waker::noop());
+        let read = |served: &mut Blocking, cx: &mut Context<'_>| {
+            let mut byte = [0u8; 1];
+            let mut buf = hyper::rt::ReadBuf::new(&mut byte);
+            Pin::new(served).poll_read(cx, buf.unfilled())
+        };
+
+        client.write_all(b"GET").expect("three bytes");
+        assert!(matches!(read(&mut served, &mut cx), Poll::Ready(Ok(()))));
+        let until = *served.0.until();
+        assert!(until.is_some(), "the first read starts the request's time");
+        assert!(matches!(read(&mut served, &mut cx), Poll::Ready(Ok(()))));
+        assert_eq!(*served.0.until(), until, "a later read does not move it");
+
+        *served.0.until() = Some(Instant::now());
+        let Poll::Ready(Err(late)) = read(&mut served, &mut cx) else {
+            panic!("a read past the end fails, although a byte waits");
+        };
+        assert_eq!(late.kind(), io::ErrorKind::TimedOut);
+
+        let wrote = Pin::new(&mut served).poll_write(&mut cx, b"x");
+        assert!(matches!(wrote, Poll::Ready(Ok(1))));
+        assert!(matches!(read(&mut served, &mut cx), Poll::Ready(Ok(()))));
+    }
 
     #[test]
     fn a_host_splits_into_its_name_and_port() {

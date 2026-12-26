@@ -3,6 +3,15 @@
     {
       "kind": "fixed",
       "security": true,
+      "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:N/VI:N/VA:L/SC:N/SI:N/SA:N",
+      "features": [
+        "tools:cli/the-debug-viewer"
+      ],
+      "text": "The debug viewer now closes a connection that does not send its whole request within 60 seconds. Before, a client without the token could send one byte at a time and use all 64 connections. The viewer then stopped responding."
+    },
+    {
+      "kind": "fixed",
+      "security": true,
       "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:H/VI:H/VA:N/SC:N/SI:N/SA:N",
       "features": [
         "Core\\Http\\Client::get",
