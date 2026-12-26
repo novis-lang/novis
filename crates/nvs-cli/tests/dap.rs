@@ -41,7 +41,8 @@ struct Client {
 }
 
 impl Client {
-    /// Starts `nvs dap` in `dir`, with the data folder inside it.
+    /// Starts `nvs dap` in `dir`, with the data folder inside it and the variable `DAP_INHERITED`
+    /// set.
     fn start(dir: &Path) -> Self {
         let mut child = Command::new(env!("CARGO_BIN_EXE_nvs"))
             .arg("--data")
@@ -49,6 +50,7 @@ impl Client {
             .arg("dap")
             .current_dir(dir)
             .env_remove("NOVIS_NO_INIT")
+            .env("DAP_INHERITED", "from the editor")
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .stderr(Stdio::null())
@@ -405,13 +407,14 @@ fn top_frame(client: &mut Client) -> (Value, Value) {
 }
 
 /// `stopOnEntry` stops the program before its first statement runs, and the launch's `env`
-/// reaches the program once it runs on.
+/// reaches the program once it runs on. A `null` there removes a variable the adapter inherited.
 #[test]
 fn stop_on_entry_stops_before_the_first_statement_and_env_reaches_the_program() {
     let dir = nvs_repo::scratch_private("dap-entry");
     fs::write(
         dir.join("main.nvs"),
-        "<?nvs\necho Core\\Env::get('DAP_GREETING') ?? 'unset', \"\\n\";\n",
+        "<?nvs\necho Core\\Env::get('DAP_GREETING') ?? 'unset', \"\\n\";\n\
+         echo Core\\Env::get('DAP_INHERITED') ?? 'unset', \"\\n\";\n",
     )
     .unwrap();
 
@@ -424,7 +427,7 @@ fn stop_on_entry_stops_before_the_first_statement_and_env_reaches_the_program() 
             "mode": "run",
             "program": dir.join("main.nvs"),
             "stopOnEntry": true,
-            "env": { "DAP_GREETING": "hello" },
+            "env": { "DAP_GREETING": "hello", "DAP_INHERITED": null },
         }),
     );
     client.request("configurationDone", json!({}));
@@ -436,7 +439,7 @@ fn stop_on_entry_stops_before_the_first_statement_and_env_reaches_the_program() 
 
     client.ask("continue", json!({}));
     let ran = client.until_event("terminated");
-    assert_eq!(output(&ran, "stdout"), "hello\n", "{ran:#?}");
+    assert_eq!(output(&ran, "stdout"), "hello\nunset\n", "{ran:#?}");
     client.request("disconnect", json!({}));
     let (_, success) = client.finish();
     assert!(success, "the adapter ended with a failure");

@@ -605,6 +605,76 @@ mod tests {
         );
     }
 
+    /// The answer is encoded and freed while the parent's class table is alive.
+    /// The parent is gone here, so the far core has the last handle of that
+    /// table, and the encoder reads the class of each object in the answer.
+    ///
+    /// After the table's drop, only parts that do not depend on the answer are
+    /// freed. So the thread's live bytes at the drop and at the end differ by
+    /// the same count for `null` and for a long array.
+    #[test]
+    fn the_answer_is_encoded_and_freed_before_the_parents_classes() {
+        use std::sync::Arc;
+        use std::sync::atomic::{AtomicIsize, Ordering};
+
+        #[derive(Debug)]
+        struct Answers;
+        impl nvs_runtime::script::Resolver for Answers {
+            fn resolve(&self, path: &str) -> Result<nvs_runtime::script::Prepared, String> {
+                let long = path.ends_with("long.nvs");
+                let program: nvs_runtime::script::Program = Box::new(move |_: &mut Ctx, _| {
+                    if !long {
+                        return Value::null();
+                    }
+                    let mut numbers = nvs_runtime::NvsArray::new();
+                    for number in 0..10_000 {
+                        numbers.append(Value::int(number));
+                    }
+                    Value::array(numbers)
+                });
+                Ok(program.into())
+            }
+        }
+
+        /// The bytes freed between the table's drop and the end.
+        fn freed_after_the_table(path: &str) -> isize {
+            let live = Arc::new(AtomicIsize::new(isize::MIN));
+            let mut table = ClassTable::new();
+            let guard = crate::isolate::tests::TableDropped(Arc::clone(&live));
+            table.keep_code(Arc::new(guard));
+            let root = table.define("Throwable", &["message"], &[]);
+            let mut snapshot = nvs_config::Snapshot::default();
+            snapshot.config.capabilities = Some(nvs_config::tree::Capabilities {
+                script: Some(nvs_config::tree::CapScript {
+                    spawn: Some(nvs_config::tree::Setting::Bool(true)),
+                }),
+                ..nvs_config::tree::Capabilities::default()
+            });
+            let mut parent = Ctx::new(OutputSink::Buffer(Vec::new()));
+            parent.set_runtime_error_class(ErrorClass::new(Arc::new(table), root));
+            parent.set_config(Arc::new(snapshot));
+            let crossing = Crossing {
+                entry: Entry::Path(path.to_owned()),
+                argument: nvs_runtime::graph::encode(Value::null()).expect("`null` crosses"),
+                seed: parent.placed_isolate(),
+                timed: false,
+            };
+            drop(parent);
+            assert_eq!(live.load(Ordering::Relaxed), isize::MIN);
+            let crossed = nvs_runtime::script::scoped(&Answers, || cross(crossing));
+            let end = nvs_runtime::budget::thread_live_bytes();
+            assert!(crossed.ok, "{:?}", crossed.error);
+            let live = live.load(Ordering::Relaxed);
+            assert_ne!(live, isize::MIN, "the parent's table was not dropped");
+            live - end
+        }
+        // The first run pays what a cold thread allocates once.
+        freed_after_the_table("/srv/none.nvs");
+        let nothing = freed_after_the_table("/srv/none.nvs");
+        let numbers = freed_after_the_table("/srv/long.nvs");
+        assert_eq!(numbers, nothing, "the answer outlived the parent's classes");
+    }
+
     #[test]
     fn what_crosses_is_send() {
         const fn assert_send<T: Send>() {}

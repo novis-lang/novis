@@ -12017,7 +12017,10 @@
       "claim": "Memory unsafety",
       "table": "unsafe",
       "path": "crates/nvs-cli/src/dap/mod.rs",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-cli/tests/dap.rs::stop_on_entry_stops_before_the_first_statement_and_env_reaches_the_program"
+      ]
     },
     {
       "claim": "Memory unsafety",
@@ -12199,7 +12202,12 @@
       "claim": "Memory unsafety",
       "table": "unsafe",
       "path": "crates/nvs-host/src/endpoint/windows.rs",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-host/src/endpoint/windows.rs::a_line_goes_each_way_and_two_connections_are_accepted_in_turn",
+        "test:crates/nvs-host/src/endpoint/windows.rs::a_client_that_left_before_the_accept_does_not_end_it",
+        "test:crates/nvs-host/src/endpoint/windows.rs::the_wait_for_an_instance_reads_the_pipe_of_that_name"
+      ]
     },
     {
       "claim": "Memory unsafety",
@@ -12224,13 +12232,22 @@
       "claim": "Memory unsafety",
       "table": "unsafe",
       "path": "crates/nvs-host/src/isolate.rs",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-host/src/isolate.rs::a_child_abandoned_before_its_first_turn_frees_its_argument_before_its_program",
+        "test:crates/nvs-host/src/isolate.rs::an_answer_nobody_collected_is_freed_before_the_parents_classes",
+        "test:crates/nvs-host/src/isolate.rs::what_a_failed_child_returned_is_released_once"
+      ]
     },
     {
       "claim": "Memory unsafety",
       "table": "unsafe",
       "path": "crates/nvs-host/src/placed.rs",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-host/src/placed.rs::the_answer_is_encoded_and_freed_before_the_parents_classes",
+        "test:crates/nvs-host/tests/placed_path.rs::a_placed_path_child_answers_what_a_same_core_child_answers"
+      ]
     },
     {
       "claim": "Memory unsafety",
@@ -12980,7 +12997,12 @@
       "claim": "Memory unsafety",
       "table": "unsafe",
       "path": "crates/nvs-stdlib/src/fuzz.rs",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "fuzz:jwt",
+        "fuzz:mail_parse",
+        "test:crates/nvs-stdlib/src/mail/receive/tests.rs::parse_never_panics_on_the_fuzz_corpus"
+      ]
     },
     {
       "claim": "Memory unsafety",
@@ -13506,7 +13528,10 @@
       "claim": "Memory unsafety",
       "table": "unsafe",
       "path": "crates/nvs-stdlib/src/zip.rs",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "case:tests/conformance/core/zip-stream-gives-one-entry-as-chunks.nvst"
+      ]
     },
     {
       "claim": "Memory unsafety",

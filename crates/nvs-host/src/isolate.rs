@@ -2055,8 +2055,12 @@ pub(crate) mod tests {
     /// and an error class, so a child's bare-message failure becomes a `Thrown`
     /// carrying a name rather than a null one.
     fn parent() -> Ctx {
+        parent_with(ClassTable::new())
+    }
+
+    /// [`parent`] on a class table the caller made.
+    fn parent_with(mut table: ClassTable) -> Ctx {
         const SLOTS: [&str; 4] = ["message", "previous", "backtrace", "location"];
-        let mut table = ClassTable::new();
         let root = table.define("Throwable", &SLOTS, &[]);
         let mut ctx = Ctx::new(OutputSink::Buffer(Vec::new()));
         ctx.set_runtime_error_class(nvs_runtime::ErrorClass::new(
@@ -2096,8 +2100,13 @@ pub(crate) mod tests {
     /// a class carrying `ClassTable::set_callable`'s bit. Leaked, because a
     /// descriptor's address is its identity.
     pub(crate) fn callable_value() -> Value {
+        callable_of(std::ptr::dangling())
+    }
+
+    /// [`callable_value`] with `code` as its body, which takes no parameter.
+    fn callable_of(code: *const u8) -> Value {
         let mut table = ClassTable::new();
-        let id = table.define("Callable", &["arity"], &[]);
+        let id = table.define("Callable", &["arity", "params"], &[]);
         #[expect(
             unsafe_code,
             reason = "each row's address is a function of this test that reads the slots \
@@ -2108,7 +2117,7 @@ pub(crate) mod tests {
                 id,
                 vec![MethodRow {
                     name: nvs_runtime::callable::CALLABLE_INVOKE.into(),
-                    code: std::ptr::dangling(),
+                    code,
                     arity: 0,
                     param_tags: 0,
                     param_names: Default::default(),
@@ -2128,8 +2137,37 @@ pub(crate) mod tests {
         let table: &'static ClassTable = Box::leak(Box::new(table));
         #[expect(unsafe_code, reason = "the leaked table outlives the object")]
         // SAFETY: the table is leaked, so the descriptor outlives every value.
+        let object = unsafe { NvsObj::new(table.desc(id)) };
+        object.set_field(nvs_runtime::CALLABLE_ARITY_SLOT, Value::int(0));
+        object.set_field(nvs_runtime::CALLABLE_PARAM_TAGS_SLOT, Value::int(0));
+        Value::object(object)
+    }
+
+    /// The body of a callable that does nothing.
+    #[expect(
+        unsafe_code,
+        reason = "`call_callable` passes one live receiver this function releases, and the \
+                  address of a live `Value` for the result"
+    )]
+    unsafe extern "C" fn does_nothing(_: *mut Ctx, args: *const Value, out: *mut Value) -> i32 {
+        // SAFETY: as the reason says.
         unsafe {
-            Value::object(NvsObj::new(table.desc(id)))
+            drop(OwnedValue::from_raw(*args));
+            *out = Value::null();
+        }
+        nvs_runtime::OK
+    }
+
+    /// Records the thread's live bytes when the class table that keeps it is
+    /// dropped.
+    pub(crate) struct TableDropped(pub(crate) std::sync::Arc<std::sync::atomic::AtomicIsize>);
+
+    impl Drop for TableDropped {
+        fn drop(&mut self) {
+            self.0.store(
+                nvs_runtime::budget::thread_live_bytes(),
+                std::sync::atomic::Ordering::Relaxed,
+            );
         }
     }
 
@@ -3687,6 +3725,77 @@ pub(crate) mod tests {
         let nothing = at_the_drop(Value::null);
         let bytes = at_the_drop(|| Value::bytes(nvs_runtime::NvsStr::new(&[b'x'; LENGTH])));
         assert_eq!(bytes, nothing, "the argument outlived the program");
+    }
+
+    /// An answer that nobody collected is freed before the parent's class
+    /// table. The child's after-response work outlives the parent here, so its
+    /// task has the last handle of that table, and the other order would read a
+    /// freed class for an object in the answer.
+    #[test]
+    fn an_answer_nobody_collected_is_freed_before_the_parents_classes() {
+        use std::sync::Arc;
+        use std::sync::atomic::{AtomicIsize, Ordering};
+        const LENGTH: usize = 64 * 1024;
+        fn at_the_drop(answer: fn() -> Value) -> isize {
+            let live = Arc::new(AtomicIsize::new(isize::MIN));
+            let before = nvs_runtime::budget::thread_live_bytes();
+            let mut table = ClassTable::new();
+            table.keep_code(Arc::new(TableDropped(Arc::clone(&live))));
+            let mut sched = Scheduler::new();
+            let kept = Arc::clone(&live);
+            sched.spawn(parent_with(table), TaskRoot::Request, move |parent_ctx| {
+                let program: Program = Box::new(move |child: &mut Ctx, _| {
+                    // `Ctx::isolate` copied the parent's table. A `spawn script`
+                    // child has its own unit's.
+                    let own = parent().class_table().expect("`parent` sets one");
+                    child.set_runtime_error_class(own);
+                    let work = callable_of(does_nothing as *const u8);
+                    assert_eq!(child.defer(work, 0), Ok(()));
+                    answer()
+                });
+                let running = Isolate::new(program, Value::null(), Output::Capture)
+                    .start(parent_ctx)
+                    .expect("`null` crosses");
+                // The child files its answer and yields before its work.
+                while !running.finished() {
+                    assert!(!suspend_current(Waiting::Yielded).cancelled());
+                }
+                running.abandon();
+                // The scheduler keeps a finished root's context, so the parent
+                // lets go of its table here.
+                let other = parent().class_table().expect("`parent` sets one");
+                parent_ctx.set_runtime_error_class(other);
+                assert_eq!(kept.load(Ordering::Relaxed), isize::MIN);
+            });
+            sched.run();
+            let live = live.load(Ordering::Relaxed);
+            assert_ne!(live, isize::MIN, "the parent's table was not dropped");
+            live - before
+        }
+        // The first run pays what a cold thread allocates once.
+        at_the_drop(Value::null);
+        let nothing = at_the_drop(Value::null);
+        let bytes = at_the_drop(|| Value::bytes(nvs_runtime::NvsStr::new(&[b'x'; LENGTH])));
+        assert_eq!(bytes, nothing, "the answer outlived the parent's classes");
+    }
+
+    /// What a program returned beside a failure is released once, because the
+    /// failure crosses in its place.
+    #[test]
+    fn what_a_failed_child_returned_is_released_once() {
+        let kept = nvs_runtime::NvsStr::new(b"an answer long enough to be on the heap");
+        let returned = kept.clone();
+        let program: Program = Box::new(move |child: &mut Ctx, _| {
+            child.set_pending("the child gave up");
+            Value::bytes(returned.clone())
+        });
+        let done = run(
+            Isolate::new(program, Value::null(), Output::Capture),
+            &mut parent(),
+        )
+        .expect("`null` crosses");
+        assert!(!done.ok);
+        assert_eq!(kept.refcount(), 1);
     }
 
     /// A one-field class for [`build_a_cycle`] to allocate from. Leaked for

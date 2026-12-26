@@ -511,6 +511,34 @@ mod tests {
         server.join().unwrap();
     }
 
+    /// A client that closes before the server accepts it leaves its instance disconnected, and the
+    /// same `accept` then serves the next client.
+    #[test]
+    fn a_client_that_left_before_the_accept_does_not_end_it() {
+        let dir = nvs_repo::scratch("endpoint-pipe-left-early");
+        let path = dir.join(super::super::name(std::process::id(), 4));
+        let listener = bind(&path, &dir.join("left.new")).unwrap();
+        drop(connect(&path).unwrap());
+        let server = std::thread::spawn(move || line(&mut accept(&listener).unwrap()));
+        let mut client = connect(&path).unwrap();
+        client.write_all(b"second\n").unwrap();
+        assert_eq!(server.join().unwrap(), "second");
+    }
+
+    /// The wait for a free instance returns at once where one is free, and fails where no pipe has
+    /// the name.
+    #[test]
+    fn the_wait_for_an_instance_reads_the_pipe_of_that_name() {
+        let dir = nvs_repo::scratch("endpoint-pipe-wait");
+        let path = dir.join(super::super::name(std::process::id(), 5));
+        let listener = bind(&path, &dir.join("wait.new")).unwrap();
+        let name = std::fs::read_to_string(&path).unwrap();
+        super::wait_for_instance(&name).expect("the pending instance is free");
+        drop(listener);
+        let err = super::wait_for_instance(&name).unwrap_err();
+        assert_eq!(err.kind(), std::io::ErrorKind::NotFound, "{err}");
+    }
+
     /// The pipe's name with a host in it goes through the file sharing service, so the pipe sees a
     /// remote client. The DACL admits this account, so only the pipe's own flag refuses it.
     #[test]
