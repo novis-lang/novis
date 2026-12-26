@@ -295,40 +295,56 @@ The session keeps the judgment, the tests and the register.
 
 ### State
 
-Stages 1 and 2 are done: no row of the claim *Qualifier bypass* is `unexamined`. Stage 3 is next, and none of its items is
-started. Its 225 rows are all `unexamined`: 209 of the table `shared-state` and 16 written by hand.
+Stages 1 and 2 are done. Stage 3 is open: the row of `crates/nvs-config/src/trust.rs` is `guarded`, and 224 of its rows are
+`unexamined`: 209 of the table `shared-state` and 15 written by hand.
 
-Landed in this session:
+Landed in this session: the default session file is `sessions/session.sqlite`, in a private folder of its own. In a data folder
+with mode `0755`, every local account could read `session.sqlite`, which has each live session id. The store runs
+`data::prepare_private_file` before each open, and an installed service gets write on `sessions/`.
 
-- Nine rows for the ways out of a `secret` that had a test and no row, and two more guards on the row of `throwable.rs`.
-- `a_secret_reaches_each_tier_as_ciphertext_alone` (`crates/nvs-stdlib/src/cache.rs`) reads the stored bytes of both cache tiers.
-- `Core\Process::run` and `spawn` refuse a `secret` in the path, the arguments and `env`. The rule said that the arguments take
-  one, which was wrong. The rule is corrected, and `reject/process-run-and-spawn-refuse-a-secret.nvst` is its case.
-- Two limits are stated now: the compile cache has a `secret` literal as it is written, and `Core\Test::sentHttp` gives a
-  sent `secret` back as plain text.
+First readers went over sessions, the cache, limits, queues, topics, every connection pool, the reload endpoint and the debug
+viewer. Their suspects are in `### Next`. **No second reader has doubted them yet**, and the session checked none of them in the code.
 
-Green: the build, clippy, the new Rust test and the new case by name, `bun nv rules --check`, `bun nv security-claims --check`
+Green: the build, clippy, the changed tests by name on Windows and in WSL, `bun nv rules --check`, `bun nv security-claims --check`
 and `bun nv site --check changes`. Nothing else ran. The three red jobs of the nightly run 51765271013 are of 7d05d59a4c. Their
 fixes dc97f8bab8 and db6e557a43 are on `main` and not pushed, so the sweep names these jobs until a push.
 
 ### Next
 
-Stage 3, in this order. Two `reader` subagents per item, as `## Standing decisions` says.
+Stage 3, in this order. The first reader of the first four items is done, so each needs only the second one, which gets the
+paths and not these reasons. Each suspect below was read in the code by one reader and not run.
 
-- [ ] `crates/nvs-config/src/trust.rs:1`: a data folder another user can write is refused before a session, a cache entry or an
-  artifact is read from it. Read the check, and find or write its test. The rows of `crates/nvs-runtime/src/graph.rs` and
-  `crates/nvs-cli/src/cache.rs` depend on it.
-- [ ] `crates/nvs-stdlib/src/session.rs:1019` and `crates/nvs-stdlib/src/cache.rs:1635`: who reads an entry, and what a client can
-  choose of its key. Then the pools: `crates/nvs-db/src/reset.rs:1`, `crates/nvs-stdlib/src/http/transport.rs:1`,
-  `crates/nvs-stdlib/src/mail/shared.rs:420` and `settings_key` (`crates/nvs-stdlib/src/db/open.rs:675`). `### Backlog` has the
-  suspects already named.
-- [ ] `crates/nvs-types/src/below.rs:1`: everything a stored compile fact depends on is in its key.
-- [ ] `crates/nvs-cli/src/reload_endpoint.rs:1` and `crates/nvs-cli/src/viewer.rs:1`: who may connect, and what a client may ask.
+- [ ] `crates/nvs-stdlib/src/http/transport.rs:2567`: `exchange` takes a 1xx reply as the final one. A 1xx with
+  `Content-Length: 0` puts the connection back into the pool, and the next request can read the real reply of the last one. A
+  normal 103 gives status 103 to the program. The test is a local server that sends 103, then 200, on one connection.
+- [ ] `crates/nvs-cli/src/cache.rs:783`: `load` does not check who owns an artifact or its shard folder. An account that wrote
+  into the cache folder while it was open keeps its files there after the operator runs the `chmod` of our own help. The file's
+  metadata is read already, so an owner and mode test costs nothing on Unix. Windows needs one check per shard and process.
+- [ ] `crates/nvs-stdlib/src/queue.rs:450`: `queue` and `tag` have no collation, so MySQL and SQL Server may take `User-a` and
+  `user-a` as one tag, and a purge by tag crosses them. Two applications on one database share the queue `default` also, and
+  no rule says so. Then the smaller ones: a value under the long clock can be read after `long_until`
+  (`crates/nvs-stdlib/src/session.rs:878`), and no test of the reset reads a temporary table, a lock or a prepared statement
+  (`crates/nvs-db/tests/pool_reuse.rs`). SQLite's `changes()` keeps the last request's count (`crates/nvs-db/src/sqlite.rs:1956`).
+  Guards the rows can name: `a_session_one_application_wrote_is_absent_in_another_on_every_store`,
+  `memory_tier_keys_are_scoped_per_app_and_per_generation`, `two_applications_with_one_topic_name_do_not_reach_each_other`,
+  `every_settings_field_the_pool_keys_on_moves_the_key`, `a_pooled_connection_is_always_bound_as_its_block`,
+  `a_reload_starts_a_new_pool` and `a_second_send_reuses_the_connection`.
+- [ ] `crates/nvs-cli/src/reload_endpoint.rs:336`: two `heap 1` lines at once each join the other's thread and never end, and
+  eight pairs take every slot of the endpoint. Only the server's account reaches it. Then the viewer:
+  `crates/nvs-cli/src/debug/open.rs:203` gives the token in the arguments of `xdg-open`, which `ps` shows to other accounts, and
+  the cookie of `crates/nvs-cli/src/debug/listen.rs:984` is the token itself. `listen.rs:498` has 64 connections and no
+  deadline for the whole head. `listen.rs:1217` passes a remote server's `Content-Type` on. The uid check of
+  `crates/nvs-host/src/endpoint/unix.rs:77` and `REJECT_REMOTE_CLIENTS` have no test. The rule says 64 bytes for a line where
+  the code has 4096.
+- [ ] `crates/nvs-types/src/below.rs:1`: everything a stored compile fact depends on is in its key. No reader yet.
 - [ ] `data/shared-state.json:1`: the 209 `shared-state` rows. Most are counters, latches and test switches with no data of a
   request. Split them by crate over read-only subagents, and check each answer before its row gets a guard.
 
 These may be red in the full gate:
 
+- A test or a page that names `session.sqlite` in the data folder itself, a list of the subfolders of `.nvsdata` or of a
+  service's grants, and the other tests of `crates/nvs-stdlib/src/session.rs` on the `db` store, which use a private scratch folder
+  now. The website stamps of `tools:config/trust`, whose `about.md` changed, and of `tools:server/nvs-service`.
 - The proofs and website stamps of `Core\Test::sentHttp`, whose card and `about.md` changed. `website/src/data/core.json` was not
   written again.
 - A Rust test that reads `property_default_ty` or the dumped section `property_default_types`, a test of the record's size,
@@ -421,6 +437,8 @@ These may be red in the full gate:
 
 ### Backlog
 
+- `run/` of the data folder is not in a service's grants (`granted`, `crates/nvs-cli/src/service.rs`), so a service whose
+  account did not create it may have no reload endpoint. Read in the code, not run.
 - Correct programs that throw at a `callable` (`call_callable`, `crates/nvs-runtime/src/callable.rs:202`). They fail closed, so
   this is no hole, and a later goal may allow them. Each was read in the code and not run:
   - A double whose method takes an `Iterator<int>`: `answered` (`crates/nvs-stdlib/src/test.rs:6908`) calls with
