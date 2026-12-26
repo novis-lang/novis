@@ -241,48 +241,32 @@ The session keeps the judgment, the tests and the register.
 
 ### State
 
-Stage 1 is done. Stage 2 has started: two readers read all 382 `neutral` parameter rows, and each row where they
-differ, or where one found something, is fixed or listed below. `data/security-claims.json` has 1,723 rows, and 119
-of them are `guarded`.
+Stage 1 is done. Stage 2 is open: two readers read all 382 `neutral` parameter rows, and each row where one found
+something is fixed or listed below. `data/security-claims.json` has 1,723 rows, and 123 of them are `guarded`. Every
+fix so far has an entry in `website/src/data/changes.json`. The last session closed five holes:
 
-Fixed, with tests and entries in `website/src/data/changes.json`:
+- `getSecret` of a cache store and of the session returns a `secret tainted string`.
+- `Core\Response::sendBytes` refuses a `tainted` body beside a type a browser runs, or a type that is no constant.
+- `Core\Config::set` and `restore` take no `tainted` text.
+- A cache key that starts with `nvs:` or a NUL byte throws, and so does a session key that starts with a NUL byte.
+- The log format `text` writes a line feed in a message or a name as `␊`. Only a unit test shows it.
 
-- `Core\Cli::write` wrote its text to a request's page with no HTML escape. It escapes now, as `echo` does.
-- Seven readers gave outside text back without `tainted`: a passkey's `id()` and `publicKey()`, a mail attachment's
-  `src()`, `Core\Http\Socket::protocol()`, `Core\Ldap\Sid::bytes()`, `SendError::$rejected` and `RolledBack::$reason`.
-- `Core\Regex::replaceWith` gave its function the text of a `tainted` subject without the mark. Its subject is a sink now.
+Checked: the build, clippy, `taint_signatures`, `security_claims`, two new unit tests, 32 conformance cases of the
+changed members, and a compile of the 398 programs that use one. Three session cases were skipped, because no Redis ran.
+The corrected attacks and examples were not run.
 
-`crates/nvs-stdlib/tests/taint_signatures.rs` has two new tests over whole classes of neutral rows.
-
-The three red jobs of the last nightly are explained: both Linux jobs failed only
-`a_watched_edit_stats_each_loaded_file_and_listed_directory_once`, which dc97f8bab8 fixes, and the Miri shard ended at
-its 45 minutes, which db6e557a43 fixes. Both commits are after the nightly's. The next push shows whether both hold.
-
-Checked: the build, clippy, `taint_signatures`, `security_claims`, the new unit test, and the 8 conformance cases that
-changed. 287 programs that use a changed reader were compiled, and the 25 that no longer compiled were corrected. The
-corrected examples, benches and attacks were compiled and not run. The search for more readers of this pattern was
-stopped before it reported.
+The three red nightly jobs ran before dc97f8bab8 (the watched edit) and db6e557a43 (the Miri shards), which fix them.
+Neither commit is pushed. The next push shows whether both hold.
 
 ### Next
 
-The open holes first, in this order. Two readers found the first one, and `nvs check` accepts the second. None of the
-others was reproduced, so each starts with its smallest failing test.
+First the two searches that did not report, each by a `reader` subagent, and then the open rows. None of the rows was
+reproduced, so each starts with its smallest failing test.
 
-- [ ] `crates/nvs-stdlib/src/cache.rs:434` and `crates/nvs-stdlib/src/session.rs:317` are the `getSecret` rows. The setters
-  take a `tainted` secret, and `getSecret` returns it without the mark. Return `?secret tainted string`, as
-  `Core\Cli::askSecret` does, because `get` returns `mixed`, whose text is tainted too.
-- [ ] `crates/nvs-stdlib/src/response.rs:404` is `sendBytes`. `sendBytes($tainted as bytes, "text/html")` compiles and writes
-  the page raw. `docs/rules/security/response-body-is-one-typed-member.md` accepts the body today. Refuse a `tainted` body in
-  the checker where the type is a constant that a browser runs, such as HTML, SVG and XML. Decide what a type that is no
-  constant does.
-- [ ] `crates/nvs-stdlib/src/config.rs:136` is `Core\Config::set`. Its value goes into the session cookie's `Path`
-  (`crates/nvs-stdlib/src/session.rs:1858`) with no check, into the policy headers, and back out of `Config::get` as plain
-  text. Its name lets outside text pick the setting. Making both parameters sinks closes all four.
-- [ ] `crates/nvs-stdlib/src/cache.rs:3047` sends a program's key raw to the store that also has `nvs:ratelimit:`,
-  `nvs:lease:` and `nvs:session-lives:`. So `forget` with a visitor's key can reset a rate limit. A key that starts with `nvs:`
-  or a NUL byte must throw. `crates/nvs-stdlib/src/session.rs:2065` needs the NUL half, for `"\0secret\0" + key`.
-- [ ] `crates/nvs-render/src/plain.rs:147` writes a log message's line feeds raw in the format `text`, so a message can
-  forge a line. `docs/rules/errors/record-transformations.md` says that it cannot.
+- [ ] `crates/nvs-stdlib/src/session.rs:1354` and `crates/nvs-stdlib/src/ratelimit.rs:805`: search every store for a program's
+  key that can equal a key of the runtime: topics, queues, storage, schedules and the caches of images and templates.
+- [ ] `crates/nvs-render/src/plain.rs:178`: search every other line-based output for a raw line feed from outside: the access
+  log, the `FATAL` lines, the test report and its JUnit form, and syslog.
 - [ ] `crates/nvs-stdlib/src/uuid.rs:234`, `crates/nvs-stdlib/src/crypto.rs:1199` and
   `crates/nvs-stdlib/src/test.rs:616` (`mount` and `mountName`) give outside bytes or text back as `Clean`. `Core\Test::run` and
   `request` do it through the program's own output. Decide each one.
@@ -294,8 +278,13 @@ others was reproduced, so each starts with its smallest failing test.
   `Core\Test`. A case under `tests/hostile/` is no guard, because it has no expected output.
 - [ ] Then the 288 `sink`, 27 `launder` and 4 `reveal` rows, with `crates/nvs-stdlib/tests/launderer_matrix.rs:1`.
 
-These may be red in the full gate: a doc or website check over the changed examples, and a conformance case that uses a
-changed reader in a form the search of 287 programs did not match.
+These may be red in the full gate:
+
+- A doc or website check over the changed examples and cards. `data/proofs`, `website/src/data/core.json` and the `unseen`
+  stamps of `changes.json` were not written again for the second session's members.
+- A conformance case that uses a changed member in a form the two searches did not match.
+- The attacks `tests/hostile/core/Session/getSecret/01-read-secrets-that-should-not-open.nvs` and
+  `tests/hostile/package/Novis-Rest-Session/01-plant-forged-tokens-in-the-session.nvs`, whose reserved keys throw now.
 
 ### Backlog
 

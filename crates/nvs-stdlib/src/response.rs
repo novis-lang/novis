@@ -398,8 +398,9 @@ pub(crate) const CLASS: CoreClass = CoreClass {
         CoreMethod {
             name: "sendBytes",
             names: &["body", "contentType"],
-            // The body takes what it is given for `sendText`'s reason; the content
-            // type is a `rule:security/sink-predicate` sink, because it is the one string here that
+            // The body is neutral, and `nvs_types::body_type` refuses a `tainted` one where the
+            // content type is one a browser runs; the content type is a
+            // `rule:security/sink-predicate` sink, because it is the one string here that
             // becomes an *instruction* to the peer about how to read the rest.
             params: &[CoreTy::Blob(Qual::Neutral), CoreTy::Text(Qual::Sink)],
             defaults: &[],
@@ -877,7 +878,10 @@ const BYTES_DOC: MethodDoc = MethodDoc {
     params: &[
         ParamDoc {
             name: "body",
-            desc: "The bytes to send. Nothing is escaped or changed.",
+            desc: "The bytes to send. Nothing is escaped or changed. A `tainted` body does not \
+                   compile with a content type that a browser runs, such as `text/html`, \
+                   `image/svg+xml` or `text/javascript`. With a `tainted` body, write the content \
+                   type as text in the call.",
             shape: &[],
         },
         ParamDoc {

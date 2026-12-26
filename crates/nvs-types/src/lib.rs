@@ -164,6 +164,7 @@ pub(crate) mod above;
 pub(crate) mod attributes;
 pub mod autoload_features;
 pub(crate) mod below;
+pub(crate) mod body_type;
 pub(crate) mod callables;
 pub(crate) mod capability;
 pub(crate) mod case_options;

@@ -429,12 +429,12 @@ pub(crate) const STORE: CoreClass = CoreClass {
             // make nullable: a sealed entry holds the one type `putSecret`
             // admitted. The `secret` is a promise rather than a conditional —
             // what comes back out is confidential whatever the `string` that
-            // went in was typed as — which is why the return spells
-            // `CoreTy::SecretStr` and not the parameter form beside it.
-            return_ty: CoreTy::Nullable(&CoreTy::SecretStr),
-            text: TextOrigin::Clean(
-                "The value is opened under the program's own key, so only the program could have sealed it.",
-            ),
+            // went in was typed as. The `tainted` is one too: `putSecret` and
+            // a fill take a `tainted` secret, a token off the wire being the
+            // ordinary case, and the seal proves who stored it and not what
+            // it is safe for.
+            return_ty: CoreTy::Nullable(&CoreTy::SecretTaintedStr),
+            text: TextOrigin::Unmarked,
             symbol: "nvs_core_cache_get_secret",
             doc: Some(&GET_SECRET_DOC),
         },
@@ -525,7 +525,9 @@ const PUT_DOC: MethodDoc = MethodDoc {
         ParamDoc {
             name: "key",
             desc: "The name to store under. A `tainted` string is allowed, because the key is \
-                   never part of a returned value.",
+                   never part of a returned value. A key that starts with `nvs:` or a NUL byte \
+                   throws a `LogicError` in every method of the store, because Novis stores its \
+                   own entries there.",
             shape: &[],
         },
         ParamDoc {
@@ -688,7 +690,8 @@ const GET_SECRET_DOC: MethodDoc = MethodDoc {
             shape: &[],
         },
     ],
-    ret: "The secret, or `null`. An entry that no key in `$keys` can decrypt returns `null`. An \
+    ret: "The secret, or `null`. It is `tainted`, because `putSecret` accepts a `tainted` secret. \
+          An entry that no key in `$keys` can decrypt returns `null`. An \
           expired entry also returns `null`. Neither is an error, so after a key change the \
           secret is fetched again. A plain `get` on the same name also returns `null`, because \
           `getSecret` is the only way to read a secret.",
@@ -1682,12 +1685,13 @@ pub(crate) const SEAL_DOMAIN: u8 = 1;
 /// **A space of its own is why `get` answers `null` for a sealed entry** rather
 /// than throwing over a payload it cannot read: the sealed door is the only
 /// door, and a miss is what every other name that was never written gives. The
-/// separator is a `NUL` for [`scoped`]'s reason. A program that writes these
-/// octets into its own key does reach the space — a cache key is arbitrary text
-/// — and what a `get` there finds is a payload `Core\Serialize` refuses, which
-/// is the `ParseError` that member already documents; no secret is readable
-/// either way, the payload being ciphertext.
+/// separator is a `NUL` for [`scoped`]'s reason, and [`own_key`] refuses a
+/// program's key that starts with one, so no plain member reaches the space.
 const SEALED_SPACE: &[u8] = b"\0secret\0";
+
+/// What every key the runtime itself keeps in a store starts with: a rate
+/// limit's count, a fleet lease, a session's record and a mail account's lease.
+const RUNTIME_SPACE: &str = "nvs:";
 
 /// The name `key`'s sealed entry is stored under.
 ///
@@ -2052,14 +2056,49 @@ fn secret_of<'a>(args: &'a [Value], at: usize, member: &str) -> Result<&'a str, 
 ///
 /// A [`Fault::fatal`] naming the member: the row declares a `string` there, so
 /// another tag is compiled-code's bug rather than anything a program can write
-/// — `E0401` refuses the call first.
+/// — `E0401` refuses the call first. A thrown `LogicError` for a key that
+/// starts with [`RUNTIME_SPACE`] or a NUL octet.
+///
+/// **One rule for both tiers**, because the rate limiter keeps its counts in
+/// whichever one is configured, and because a key that works in development
+/// has to work in production. A visitor's text may be a key, so without this
+/// a `forget` could reset a rate limit.
 fn key_of<'a>(args: &'a [Value], at: usize, member: &str) -> Result<&'a str, Fault> {
-    args[at].as_text().ok_or_else(|| {
+    let key = args[at].as_text().ok_or_else(|| {
         Fault::fatal(format!(
             "{STORE_NAME}::{member} expected a `string` key, got tag {}",
             args[at].tag_byte()
         ))
-    })
+    })?;
+    if key.starts_with(RUNTIME_SPACE) {
+        return Err(Fault::thrown_as(
+            ThrownClass::Logic,
+            format!(
+                "{STORE_NAME}::{member}(): a key cannot start with `{RUNTIME_SPACE}`. Novis \
+                 stores its own entries under such keys. Put a word of your own first."
+            ),
+        ));
+    }
+    own_key(key, format_args!("{STORE_NAME}::{member}"))
+}
+
+/// `key`, when it does not start with the NUL octet [`SEALED_SPACE`] starts
+/// with: the half of the rule [`crate::session`]'s keys share.
+///
+/// # Errors
+///
+/// A thrown `LogicError` naming `who`.
+pub(crate) fn own_key(key: &str, who: impl std::fmt::Display) -> Result<&str, Fault> {
+    if key.starts_with('\0') {
+        return Err(Fault::thrown_as(
+            ThrownClass::Logic,
+            format!(
+                "{who}(): a key cannot start with a NUL byte. Novis stores encrypted secrets \
+                 under such keys."
+            ),
+        ));
+    }
+    Ok(key)
 }
 
 /// The `{ ttl?: Duration }` in argument slot `at`, as the lifetime the call

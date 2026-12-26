@@ -736,6 +736,10 @@ instead of merging into it. Two requests that read the same key, change what the
 back are two last-writer-wins races, not a coordination primitive, and nothing about the boundary
 pretends otherwise.
 
+**A key that starts with `nvs:` or a NUL octet throws a `LogicError`**, in every member and on both
+tiers. The runtime keeps a rate limit's counts, leases, session records and sealed entries under such
+keys, and a program's key may be a visitor's text. `Core\Session`'s keys refuse the NUL octet too.
+
 That is why a lock, a counter or a limiter is never built on the cache. The mechanisms that need
 those guarantees have their own homes over the shared tier, where the store's own atomicity is what
 provides them — `Core\RateLimit::consume` for a limit, a lease for scheduled work, and the database

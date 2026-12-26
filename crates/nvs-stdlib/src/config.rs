@@ -133,7 +133,10 @@ pub(crate) const CLASS: CoreClass = CoreClass {
         CoreMethod {
             name: "set",
             names: &["name", "value"],
-            params: &[CoreTy::Text(Qual::Neutral), CoreTy::Text(Qual::Neutral)],
+            // Both are sinks. The name picks which setting changes, and the
+            // value is written into the session cookie's `Path` and into the
+            // security headers. `get` returns it as plain text too.
+            params: &[CoreTy::Text(Qual::Sink), CoreTy::Text(Qual::Sink)],
             defaults: &[],
             return_ty: CoreTy::Bool,
             text: TextOrigin::Unmarked,
@@ -143,7 +146,9 @@ pub(crate) const CLASS: CoreClass = CoreClass {
         CoreMethod {
             name: "restore",
             names: &["name"],
-            params: &[CoreTy::Text(Qual::Neutral)],
+            // A sink for `set`'s reason: a name from a request would choose
+            // which lowered limit goes back up.
+            params: &[CoreTy::Text(Qual::Sink)],
             defaults: &[],
             return_ty: CoreTy::Void,
             text: TextOrigin::Unmarked,
@@ -225,13 +230,15 @@ const SET_DOC: MethodDoc = MethodDoc {
                    A request may change only some settings of `[mode]`, `[limits]`, `[log]`, \
                    `[errors]`, `[deferred]`, `[debug]` and `[http]`. Your editor offers each \
                    one, and the page of `Core\\Config::set` lists them. If you write a name in \
-                   the call that a request may never change, the program does not compile.",
+                   the call that a request may never change, the program does not compile. A \
+                   `tainted` name does not compile either.",
             shape: &[],
         },
         ParamDoc {
             name: "value",
             desc: "The value, written the way the configuration file writes it, such as `512M`, \
-                   `30s` or `64`.",
+                   `30s` or `64`. A `tainted` value does not compile. Convert a number from a \
+                   visitor with `as int` first.",
             shape: &[],
         },
     ],
@@ -253,7 +260,8 @@ const RESTORE_DOC: MethodDoc = MethodDoc {
         name: "name",
         desc: "The dotted name of the setting, such as `limits.memory`, as `get` takes it. \
                The compiler checks a name written as text in the call. If `set` may never \
-               change that setting, the program does not compile.",
+               change that setting, the program does not compile. A `tainted` name does not \
+               compile either.",
         shape: &[],
     }],
     ret: "Nothing. A name this request never changed is not an error. There is nothing to undo.",

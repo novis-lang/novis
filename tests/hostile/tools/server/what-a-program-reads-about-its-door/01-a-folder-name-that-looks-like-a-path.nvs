@@ -73,10 +73,11 @@ string $prefixKey = 'server.mount.0.prefix';
 string $scanKey = 'server.mount.0.scan';
 uint $accepted = 0;
 foreach ($values as tainted string $value) {
-    if (Core\Config::set($prefixKey, $value)) {
+    string $sent = Core\Taint::assertTrusted($value, 'this attack sends the text of the request');
+    if (Core\Config::set($prefixKey, $sent)) {
         $accepted = $accepted + 1;
     }
-    if (Core\Config::set($scanKey, $value)) {
+    if (Core\Config::set($scanKey, $sent)) {
         $accepted = $accepted + 1;
     }
 }

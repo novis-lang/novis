@@ -44,7 +44,7 @@ foreach ($lists as string $list) {
 
 // 3. Tries the forged header itself as the list. This call returns `false` too.
 tainted string $forged = Core\Request::header('x-forwarded-for') ?? '';
-if (Core\Config::set($trusted, $forged)) {
+if (Core\Config::set($trusted, Core\Taint::assertTrusted($forged, 'this attack sends the text of the request'))) {
     $accepted = $accepted + 1;
 }
 echo 'accepted: ', $accepted, "\n";

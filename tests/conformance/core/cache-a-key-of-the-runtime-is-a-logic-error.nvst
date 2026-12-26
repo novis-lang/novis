@@ -1,0 +1,20 @@
+--TEST--
+a cache key that starts with `nvs:` or a NUL byte throws, so a visitor's key never names an entry of the runtime — `rule:concurrency/put-and-get-are-the-whole-boundary`
+--FILE--
+<?nvs
+Core\Cache\Store $cache = Core\Cache::memory();
+array<string> $keys = ["nvs:ratelimit:login", "\0secret\0token"];
+foreach ($keys as string $key) {
+    try {
+        $cache->forget($key);
+        echo "deleted\n";
+    } catch (LogicError $error) {
+        echo $error->message, "\n";
+    }
+}
+$cache->put('shop.nvs:1', 1);
+echo $cache->get('shop.nvs:1') as int, "\n";
+--EXPECT--
+Core\Cache\Store::forget(): a key cannot start with `nvs:`. Novis stores its own entries under such keys. Put a word of your own first.
+Core\Cache\Store::forget(): a key cannot start with a NUL byte. Novis stores encrypted secrets under such keys.
+1

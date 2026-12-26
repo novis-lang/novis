@@ -390,8 +390,11 @@
     {
       "claim": "Qualifier bypass",
       "table": "parameters",
-      "path": "Core\\Config::restore name: neutral",
-      "state": "unexamined"
+      "path": "Core\\Config::restore name: sink",
+      "state": "guarded",
+      "guards": [
+        "case:tests/conformance/reject/outside-text-in-a-page-body-a-setting-or-a-stored-secret-does-not-compile.nvst"
+      ]
     },
     {
       "claim": "Qualifier bypass",
@@ -402,14 +405,20 @@
     {
       "claim": "Qualifier bypass",
       "table": "parameters",
-      "path": "Core\\Config::set name: neutral",
-      "state": "unexamined"
+      "path": "Core\\Config::set name: sink",
+      "state": "guarded",
+      "guards": [
+        "case:tests/conformance/reject/outside-text-in-a-page-body-a-setting-or-a-stored-secret-does-not-compile.nvst"
+      ]
     },
     {
       "claim": "Qualifier bypass",
       "table": "parameters",
-      "path": "Core\\Config::set value: neutral",
-      "state": "unexamined"
+      "path": "Core\\Config::set value: sink",
+      "state": "guarded",
+      "guards": [
+        "case:tests/conformance/reject/outside-text-in-a-page-body-a-setting-or-a-stored-secret-does-not-compile.nvst"
+      ]
     },
     {
       "claim": "Qualifier bypass",
@@ -3241,7 +3250,10 @@
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Response::sendBytes body: neutral",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "case:tests/conformance/reject/outside-text-in-a-page-body-a-setting-or-a-stored-secret-does-not-compile.nvst"
+      ]
     },
     {
       "claim": "Qualifier bypass",

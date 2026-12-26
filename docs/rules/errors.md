@@ -801,7 +801,8 @@ someone is looking at, or the renderings stop being views of one record.
 
 **This is what closes log forging for the plaintext rendering.** A human-readable line is not
 `"$k=$v"` concatenation — it renders nodes whose control bytes are already substituted, so a
-newline inside a tainted value cannot forge an entry. That property is the condition on a
+newline inside a tainted value cannot forge an entry. The plaintext rendering writes a value quoted,
+and a line feed in the message or in a name as `␊`. That property is the condition on a
 human-readable target existing at all.
 
 Elision belongs to the model precisely so the renderings agree on what was cut. A cut made per

@@ -8,6 +8,9 @@
 | `Core\Config::restore(string $name): void` | drops this request's change and reads the configured value again |
 | `Core\Config::all(): array<string, string>` | reads every directive |
 
+`set`'s two parameters and `restore`'s name are sinks: a name picks which setting moves, and a value
+reaches the session cookie's `Path` and the security headers.
+
 The other two, `Core\Config::setting` and `Core\Config::secret`, read a program's own values from
 `[settings]` and `[secrets]` with their types, and are
 `rule:config/settings-and-secrets-are-a-programs-own-values`'s. None of the four above sees those

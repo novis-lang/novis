@@ -4554,7 +4554,7 @@ catches it. Its properties, in this order, are `kind`, a `Core\Mail\SendError::K
 branches on (`TryLater`, `Rejected` or `Unknown`); `retryAfter`, a `?Core\Time\Duration` that is five
 minutes for `TryLater` and `null` for the other two; `code`, the reply code, or `0` where no reply
 came; `status`, the enhanced status such as `4.7.1`, or `null` where the server sent none; and
-`rejected`, an `array<string>` of the recipient addresses the server refused. The enum lives in the
+`rejected`, an `array<tainted string>` of the recipient addresses the server refused. The enum lives in the
 class ([`enums/an-enum-lives-in-the-class-that-uses-it`](enums.md#enums-an-enum-lives-in-the-class-that-uses-it)), and the properties are registered the
 way `Core\Db\DbError`'s are ([`core-classes/db-error`](core-classes.md#core-classes-db-error)).
 
@@ -5764,7 +5764,9 @@ session ([`core-classes/a-session-opens-on-its-first-use`](core-classes.md#core-
 before it checks anything, so a second verification of one challenge, a replayed response, throws.
 The origin and relying-party id are the values the application passes, never anything the browser sent.
 
-**What the browser sent is `tainted`**, and the credential a successful verification returns is not.
+**What the browser sent is `tainted`**, and so are the `id()` and the `publicKey()` of a credential. The
+browser chose those bytes, and a verification does not change that
+([`security/verification-does-not-launder`](security.md#security-verification-does-not-launder)).
 The CBOR and COSE parsing comes from an existing crate
 ([`packaging/somebody-elses-specification-is-a-crate`](packaging.md#packaging-somebody-elses-specification-is-a-crate)).
 

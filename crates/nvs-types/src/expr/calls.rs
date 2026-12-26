@@ -1002,6 +1002,12 @@ pub(crate) fn infer_static_call(
         // `rule:core-classes/html-attributes`: a literal entry that would
         // throw, and `allowAnyUrl`. See [`crate::html_attributes`].
         crate::html_attributes::check_call(owner, name, args, &arg_types, &slots, env);
+        // `rule:security/response-body-is-one-typed-member`: a `tainted` body
+        // beside a content type a browser runs. An argument its type already
+        // refused is not reported twice. See [`crate::body_type`].
+        if arguments_fit {
+            crate::body_type::check_call(owner, name, args, &arg_types, &slots, env);
+        }
         // `rule:core-classes/ignore-case-folds-and-by-letter-lowercases`: both
         // case options written `true`. See [`crate::case_options`].
         crate::case_options::check_call(owner, args, env);

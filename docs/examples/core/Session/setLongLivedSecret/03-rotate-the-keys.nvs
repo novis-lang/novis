@@ -12,7 +12,7 @@ Core\Session::setLongLivedSecret('device-token', 'dev-4e81a0c2', $oldKeys);
 // The new list has the new key first and the old key second.
 // `getSecret()` can still decrypt the secret. This prints `with both keys: a value`.
 array<secret bytes> $keys = [$newKey, $oldKey];
-secret string $token = Core\Session::getSecret('device-token', $keys) ?? '';
+secret tainted string $token = Core\Session::getSecret('device-token', $keys) ?? '';
 echo 'with both keys: ', $token == '' ? 'null' : 'a value', "\n";
 
 // Save the secret again. The first key in the list encrypts it, so now the new key alone can read it.

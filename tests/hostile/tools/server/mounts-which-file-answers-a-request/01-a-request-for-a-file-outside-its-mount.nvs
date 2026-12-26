@@ -52,7 +52,7 @@ foreach ($keys as string $key) {
 
 // 3. Tries the path of the request as the value. These calls return `false` too.
 foreach ($keys as string $key) {
-    if (Core\Config::set($key, $path)) {
+    if (Core\Config::set($key, Core\Taint::assertTrusted($path, 'this attack sends the text of the request'))) {
         $accepted = $accepted + 1;
     }
 }

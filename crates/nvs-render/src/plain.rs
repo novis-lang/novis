@@ -34,6 +34,8 @@
 //! and this rendering prints it — so the JSON and HTML renderings print the
 //! same cut of the same value rather than each choosing its own.
 
+use std::borrow::Cow;
+
 use crate::{Elision, Envelope, Node, Record, Scalar};
 
 /// One level of indentation.
@@ -95,7 +97,7 @@ pub fn render(record: &Record) -> String {
     out.push('\n');
     for (name, node) in &record.envelope.fields {
         out.push_str(INDENT);
-        out.push_str(name);
+        out.push_str(&one_line(name));
         out.push_str(" => ");
         write_node(&mut out, node, 1, Colour::None);
         out.push('\n');
@@ -145,7 +147,7 @@ fn header(envelope: &Envelope) -> String {
         parts.push(ts.clone());
     }
     if let Some(message) = &envelope.message {
-        parts.push(message.as_str().to_owned());
+        parts.push(one_line(message.as_str()).into_owned());
     }
     if let Some(request_id) = &envelope.request_id {
         parts.push(format!("request={request_id}"));
@@ -167,6 +169,20 @@ fn header(envelope: &Envelope) -> String {
         parts.push(format!("x{count}"));
     }
     parts.join(" ")
+}
+
+/// `text` with each line feed as its Control Picture, `␊`.
+///
+/// `rule:errors/record-transformations` keeps `LF` in the record, because a
+/// value may have several lines. This rendering is read by line, so a message
+/// or a name with a raw one could start a line that looks like another record.
+/// A value needs no help: a scalar is written quoted, with `\n`.
+fn one_line(text: &str) -> Cow<'_, str> {
+    if text.contains('\n') {
+        Cow::Owned(text.replace('\n', "\u{240A}"))
+    } else {
+        Cow::Borrowed(text)
+    }
 }
 
 /// Writes `node` at `depth` levels of indentation, opening its own line but
@@ -209,7 +225,7 @@ fn write_node(out: &mut String, node: &Node, depth: usize, colour: Colour) {
             out.push_str(&format!(" ({}) {{\n", properties.len()));
             for (name, value) in properties {
                 indent(out, depth + 1);
-                out.push_str(&format!("${name} => "));
+                out.push_str(&format!("${} => ", one_line(name)));
                 write_node(out, value, depth + 1, colour);
                 out.push('\n');
             }
@@ -238,7 +254,8 @@ fn write_node(out: &mut String, node: &Node, depth: usize, colour: Colour) {
             label,
             ..
         } => {
-            out.push_str(&format!("{file}:{line}:{column}: {}", label.as_str()));
+            let label = one_line(label.as_str());
+            out.push_str(&format!("{file}:{line}:{column}: {label}"));
         }
         Node::Frame {
             depth,
@@ -246,7 +263,7 @@ fn write_node(out: &mut String, node: &Node, depth: usize, colour: Colour) {
             file,
             line,
         } => {
-            out.push_str(&format!("#{depth} {}()", function.as_str()));
+            out.push_str(&format!("#{depth} {}()", one_line(function.as_str())));
             if let Some(file) = file {
                 out.push_str(&format!(" at {file}"));
                 if let Some(line) = line {
@@ -340,6 +357,25 @@ mod tests {
         assert_eq!(
             line(Node::Scalar(Scalar::Bytes(vec![0x61, 0xFF]))),
             "bytes(2) 0x61ff"
+        );
+    }
+
+    /// No text of a record starts a line of its own: a line feed in the
+    /// message or in a field's name is written as `␊`, and in a value as `\n`.
+    #[test]
+    fn a_line_feed_in_a_record_never_starts_a_line() {
+        let mut record = Record::at(Level::Info);
+        record.envelope.message = Some(Rendered::new("one\n[error] forged"));
+        record.envelope.fields = vec![(
+            "a\n[error] key".to_owned(),
+            Node::Scalar(Scalar::Str {
+                text: Rendered::new("b\n[error] value"),
+                bytes: 15,
+            }),
+        )];
+        assert_eq!(
+            render(&record),
+            "[info] one\u{240A}[error] forged\n  a\u{240A}[error] key => string(15) \"b\\n[error] value\"\n"
         );
     }
 

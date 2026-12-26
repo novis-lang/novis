@@ -595,6 +595,53 @@
         "Core\\Mail\\SendError"
       ],
       "text": "Outside text now stays `tainted` when you read it from a passkey, an attachment's `src()`, a WebSocket's `protocol()`, an LDAP SID, `SendError::$rejected` or `RolledBack::$reason`. `Core\\Regex::replaceWith` no longer compiles with a `tainted` subject. Before, a program could write such text into a page or a path with no check."
+    },
+    {
+      "kind": "fixed",
+      "security": true,
+      "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:P/VC:N/VI:N/VA:N/SC:L/SI:L/SA:N",
+      "features": [
+        "Core\\Response::sendBytes"
+      ],
+      "text": "`Core\\Response::sendBytes` no longer compiles with a `tainted` body and a content type that a browser runs, such as `text/html` or `image/svg+xml`. Before, a program could send a visitor's script to the browser."
+    },
+    {
+      "kind": "fixed",
+      "security": true,
+      "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:N/VI:L/VA:L/SC:N/SI:N/SA:N",
+      "features": [
+        "Core\\Cache\\Store::put",
+        "Core\\Cache\\Store::get",
+        "Core\\Cache\\Store::forget",
+        "Core\\Cache\\Store::putSecret",
+        "Core\\Cache\\Store::getSecret",
+        "Core\\Session::setShortLived",
+        "Core\\Session::setLongLived",
+        "Core\\Session::get",
+        "Core\\Session::remove"
+      ],
+      "text": "A cache key that starts with `nvs:` or a NUL byte now throws a `LogicError`. A session key that starts with a NUL byte throws one too. Before, a program that used a visitor's text as a key could let that visitor reset a rate limit."
+    },
+    {
+      "kind": "fixed",
+      "security": true,
+      "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:N/VI:L/VA:N/SC:N/SI:N/SA:N",
+      "features": [
+        "Core\\Cache\\Store::getSecret",
+        "Core\\Session::getSecret",
+        "Core\\Config::set",
+        "Core\\Config::restore"
+      ],
+      "text": "`getSecret` of a cache store and of the session now returns a `secret tainted string`. `Core\\Config::set` and `Core\\Config::restore` no longer compile with `tainted` text. Before, text from a visitor could reach a header or change a setting with no check."
+    },
+    {
+      "kind": "fixed",
+      "security": true,
+      "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:N/VI:L/VA:N/SC:N/SI:N/SA:N",
+      "features": [
+        "Core\\Log::write"
+      ],
+      "text": "The log format `text` now writes a line feed in a message or a field name as `␊`. Before, a visitor's text in a message could add a line that looked like another record. The format `json` was not affected."
     }
   ],
   "unseen": {

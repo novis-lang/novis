@@ -43,7 +43,11 @@ Probe::show('no access token', $keys);
 // 3. The request plants the access token as plain text. `getSecret` does not read it, so the result is `null`.
 Core\Session::setShortLived('novis-rest.access', 'at-forged');
 Probe::show('plain access token', $keys);
-Core\Session::setShortLived("\x00secret\x00novis-rest.access", 'at-forged');
+try {
+    Core\Session::setShortLived("\x00secret\x00novis-rest.access", 'at-forged');
+} catch (LogicError $reservedKey) {
+    echo "a key of an encrypted secret: LogicError\n";
+}
 Probe::show('plain text as a secret', $keys);
 
 // 4. The request reads a real token with a different key. The result is `null`.
@@ -100,7 +104,11 @@ try {
 // 9. The request tries to copy the saved refresh token over the access token.
 // A refresh token should never be sent as an access token.
 Novis\Rest\Session::save($token, $keys);
-Core\Session::setShortLived("\x00secret\x00novis-rest.access", Core\Session::get("\x00secret\x00novis-rest.refresh"));
+try {
+    Core\Session::setShortLived("\x00secret\x00novis-rest.access", Core\Session::get("\x00secret\x00novis-rest.refresh"));
+} catch (LogicError $copyError) {
+    echo "copy a secret: LogicError\n";
+}
 ?Novis\Rest\Token $swapped = Novis\Rest\Session::load($keys);
 secret string $refreshText = 'rt-real';
 echo 'swapped tokens: ', $swapped == null ? 'null' : ($swapped->accessToken == $refreshText ? 'the refresh token' : 'another token'), "\n";

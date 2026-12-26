@@ -312,12 +312,10 @@ pub(crate) const CLASS: CoreClass = CoreClass {
             // `rule:core-api/shape-rules` R7's `?T` where `get` had no `T` to make nullable: a
             // sealed value is the one type the sealed setters admitted. The `secret` is a promise
             // rather than a conditional — what comes back out is confidential whatever the
-            // `string` that went in was typed as — which is why this spells `CoreTy::SecretStr`
-            // and not the parameter form beside it.
-            return_ty: CoreTy::Nullable(&CoreTy::SecretStr),
-            text: TextOrigin::Clean(
-                "The value is opened under the program's own key, so only the program could have sealed it.",
-            ),
+            // `string` that went in was typed as. The `tainted` is one too, because both setters
+            // take a `tainted` secret and the seal says nothing about what it is safe for.
+            return_ty: CoreTy::Nullable(&CoreTy::SecretTaintedStr),
+            text: TextOrigin::Unmarked,
             symbol: "nvs_core_session_get_secret",
             doc: Some(&GET_SECRET_DOC),
         },
@@ -402,7 +400,8 @@ const GET_DOC: MethodDoc = MethodDoc {
 const SET_KEY: ParamDoc = ParamDoc {
     name: "key",
     desc: "The key to save the value under. If the key already has a value of either lifetime, \
-           it is replaced, and the key gets the lifetime of this call.",
+           it is replaced, and the key gets the lifetime of this call. A key that starts with a \
+           NUL byte throws a `LogicError`.",
     shape: &[],
 };
 
@@ -632,7 +631,8 @@ const GET_SECRET_DOC: MethodDoc = MethodDoc {
             shape: &[],
         },
     ],
-    ret: "The secret saved under `$key`, or `null`. The result is `null` when nothing is saved \
+    ret: "The secret saved under `$key`, or `null`. It is `tainted`, because the setters accept \
+          a `tainted` secret. The result is `null` when nothing is saved \
           under `$key`, when no key in `$keys` decrypts it, and when the saved bytes were \
           changed.",
     errors: &[
@@ -2316,11 +2316,22 @@ nvs_runtime::nvs_helper! {
         let target = args[0].as_text();
         crate::site::watched(ctx, site, TraceKind::Session, WHO, target, |ctx| {
             first_use(ctx, WHO)?;
-            let key = crate::string_arg(&args[0], format_args!("{WHO}'s $key"))?;
+            let key = session_key(&args[0], WHO)?;
             // The decoded value's one reference is the answer's.
             Ok(read(ctx, "get", key.as_bytes())?.unwrap_or_else(Value::null))
         })
     }
+}
+
+/// The `$key` of `who`, a member that takes one. A key may be a visitor's text, and the sealed
+/// values of a session are in the same record under keys that start with a NUL octet, so a key
+/// that starts with one throws ([`crate::cache::own_key`]).
+///
+/// # Errors
+///
+/// [`crate::string_arg`]'s and [`crate::cache::own_key`]'s.
+fn session_key<'a>(key: &'a Value, who: &str) -> Result<&'a str, Fault> {
+    crate::cache::own_key(crate::string_arg(key, format_args!("{who}'s $key"))?, who)
 }
 
 /// `setShortLived` and `setLongLived`: `value` encoded onto the request's own copy of the session
@@ -2349,7 +2360,7 @@ fn set_lived(
 ) -> Result<Value, Fault> {
     crate::response::head_open(ctx, who)?;
     first_use(ctx, who)?;
-    let key = crate::string_arg(key, format_args!("{who}'s $key"))?;
+    let key = session_key(key, who)?;
     // The encode takes over one reference and the argument slot keeps its own, which is the same
     // split `Core\Cache\Store::put` makes before handing a value to the carrier.
     #[expect(
@@ -2425,7 +2436,7 @@ nvs_runtime::nvs_helper! {
         crate::site::watched(ctx, site, TraceKind::Session, WHO, None, |ctx| {
             crate::response::head_open(ctx, WHO)?;
             first_use(ctx, WHO)?;
-            let key = crate::string_arg(&args[0], format_args!("{WHO}'s $key"))?;
+            let key = session_key(&args[0], WHO)?;
             let value = secret_at(&args[1], "setShortLivedSecret")?;
             let ring = crate::keyring::borrow(args, 2, WHO)?;
             sealed_into(ctx, key, value.as_bytes(), &ring, WHO, Lifetime::Short)?;
@@ -2453,7 +2464,7 @@ nvs_runtime::nvs_helper! {
         crate::site::watched(ctx, site, TraceKind::Session, WHO, None, |ctx| {
             crate::response::head_open(ctx, WHO)?;
             first_use(ctx, WHO)?;
-            let key = crate::string_arg(&args[0], format_args!("{WHO}'s $key"))?;
+            let key = session_key(&args[0], WHO)?;
             let value = secret_at(&args[1], "setLongLivedSecret")?;
             let ring = crate::keyring::borrow(args, 2, WHO)?;
             sealed_into(ctx, key, value.as_bytes(), &ring, WHO, Lifetime::Long)?;
@@ -2491,7 +2502,7 @@ nvs_runtime::nvs_helper! {
         let site = args[2];
         crate::site::watched(ctx, site, TraceKind::Session, WHO, None, |ctx| {
             first_use(ctx, WHO)?;
-            let key = crate::string_arg(&args[0], format_args!("{WHO}'s $key"))?;
+            let key = session_key(&args[0], WHO)?;
             let ring = crate::keyring::borrow(args, 1, WHO)?;
             let answer = opened_from(ctx, key, &ring, WHO)?;
             Ok(answer.unwrap_or_else(Value::null))
@@ -2524,7 +2535,7 @@ nvs_runtime::nvs_helper! {
         crate::site::watched(ctx, site, TraceKind::Session, WHO, target, |ctx| {
             crate::response::head_open(ctx, WHO)?;
             first_use(ctx, WHO)?;
-            let key = crate::string_arg(&args[0], format_args!("{WHO}'s $key"))?;
+            let key = session_key(&args[0], WHO)?;
             let session = ctx.session().ok_or_else(|| unstarted("remove"))?;
             if !session.entries.contains_key(key.as_bytes()) {
                 return Ok(Value::null());

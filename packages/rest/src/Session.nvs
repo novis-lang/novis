@@ -27,7 +27,7 @@ final class Session
     // The token may be expired. `current` also refreshes it.
     public static function load(array<secret bytes> $keys): ?Token
     {
-        ?secret string $accessToken = Core\Session::getSecret('novis-rest.access', $keys);
+        ?secret string $accessToken = Session::credential('novis-rest.access', $keys);
         ?tainted string $type = Core\Session::get('novis-rest.type') as ?tainted string;
         ?int $expires = Core\Session::get('novis-rest.expires') as ?int;
         ?tainted string $scope = Core\Session::get('novis-rest.scope') as ?tainted string;
@@ -42,7 +42,7 @@ final class Session
         if (!Core\Regex::matches($type, '^(Bearer|DPoP)$') || !Core\Regex::matches($scope, '^[\x21\x23-\x5B\x5D-\x7E ]*$')) {
             return null;
         }
-        ?secret string $refreshToken = Core\Session::getSecret('novis-rest.refresh', $keys);
+        ?secret string $refreshToken = Session::credential('novis-rest.refresh', $keys);
         return new Token(
             $accessToken,
             Core\Taint::assertTrusted($type, 'the type is `Bearer` or `DPoP`'),
@@ -50,6 +50,21 @@ final class Session
             $refreshToken,
             Core\Taint::assertTrusted($scope, 'the scope has only the characters of RFC 6749'),
         );
+    }
+
+    // Reads one saved token. A token is sent in a header, so it may have only the characters
+    // RFC 6750 allows. The result is `null` for any other text.
+    private static function credential(string $key, array<secret bytes> $keys): ?secret string
+    {
+        ?secret tainted string $stored = Core\Session::getSecret($key, $keys);
+        if ($stored == null) {
+            return null;
+        }
+        tainted string $text = Core\Secret::reveal($stored, 'the characters are checked before the token is sent');
+        if (!Core\Regex::matches($text, '^[A-Za-z0-9\-._~+/]+=*$')) {
+            return null;
+        }
+        return Core\Taint::assertTrusted($text, 'the token has only the characters of RFC 6750');
     }
 
     // Deletes the tokens from the session, such as when the user signs out.

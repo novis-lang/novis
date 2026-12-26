@@ -2463,8 +2463,14 @@ a separate axis and this member makes no claim about it.
 
 A response body is written by one of seven typed members, each owning a body shape and setting its own
 content type. The HTML member takes the carrier and so has nothing to refuse; the JSON and text
-members are contagious; the bytes member is contagious in its body and a sink in its content type; the
+members are contagious; the bytes member's body is neutral and its content type is a sink; the
 file member's path is a sink.
+
+**The bytes member refuses a `tainted` body where a browser may run it.** The checker reads the content
+type written beside the body. HTML, every XML type with SVG among them, a script, a style sheet and a
+`multipart` type refuse one with `E0401`; an image or a download takes one. A type whose value is not a
+constant, or a set of constants, refuses a `tainted` body too, because nothing at compile time can say
+what the browser does with it.
 
 **Two of the seven write their body over time rather than at once, and classification follows the
 shape and not the timing.** The streaming member declares a media type it is told, so that argument

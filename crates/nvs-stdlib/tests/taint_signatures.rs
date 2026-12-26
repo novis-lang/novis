@@ -536,12 +536,6 @@ const NEUTRAL_BESIDE_PLAIN_TEXT: &[(&str, &str, &str)] = &[
     ),
     (r"Core\Config", "get", "the name only picks a variable"),
     (r"Core\Config", "setting", "the name only picks a setting"),
-    (r"Core\Session", "getSecret", "the key only picks an entry"),
-    (
-        r"Core\Cache\Store",
-        "getSecret",
-        "the key only picks an entry",
-    ),
     (
         r"Core\Taint",
         "assertTrusted",
