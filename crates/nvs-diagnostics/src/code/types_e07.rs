@@ -467,8 +467,8 @@ codes! {
     /// `rule:classes/delegation-by-property` already allows and
     /// which the forward would have lost to.
     pub const E_DELEGATE_MEMBER_NOT_FORWARDABLE: Code = Code::new("E0721").card(
-        "`implements I by $property` cannot forward a `static` method, or a method with a `...` \
-         or `inout` parameter. It cannot forward `Comparable::compareTo` either, because that \
+        "`implements I by $property` cannot forward a `static` method, a method that returns \
+         `static`, or a method with a `...` or `inout` parameter. It cannot forward `Comparable::compareTo` either, because that \
          method compares two objects of the same class. Write that method on the class yourself.",
     );
     /// A visibility keyword on a parameter of a method that is not the

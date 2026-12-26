@@ -949,12 +949,14 @@ pub(crate) fn check_class_finality(decl: &ClassDecl, qname: &QName, env: &mut En
 /// ancestor's signature and never from the override's. A `tainted` or `secret` parameter is kept by the same relation,
 /// since the qualifier is part of the parameter's type.
 ///
-/// Each direct ancestor is asked through [`resolve_method`], so the nearest
-/// declaration is the one compared, and an interface that redeclares a member
-/// of the one it extends is checked here too. A method a class does not
-/// declare but answers from its superclass is compared against each interface
-/// the class names itself, at the class's name, which is the only span it
-/// wrote. A generic interface's type variables are bound from the class's own
+/// Every ancestor is asked through [`nearest_declarations`], so a method is
+/// compared with the nearest declaration on each path and not with the first
+/// one alone. An interface that extends two others inherits both signatures,
+/// and a call through either one runs the same method. A further declaration
+/// needs no comparison, because the nearer one was compared with it.
+///
+/// A method that `qname` does not declare is [`check_inherited_answers`]'s. A
+/// generic interface's type variables are bound from the class's own
 /// `implements` clause first, and `Comparable::compareTo` takes the class
 /// itself for `self`, as `rule:classes/comparable` declares it.
 pub(crate) fn check_method_overrides(
@@ -967,9 +969,6 @@ pub(crate) fn check_method_overrides(
     let Some(links) = graph.get(qname) else {
         return;
     };
-    let ancestors = || links.extends.iter().chain(links.implements.iter());
-    let interfaces = &links.implements;
-    let superclass = links.extends.first();
     // The table outlives `env`'s borrow, so the class's methods are read in place.
     let signatures = env.signatures;
     let Some(own_sigs) = signatures.get(qname).map(|sig| &sig.methods) else {
@@ -990,51 +989,163 @@ pub(crate) fn check_method_overrides(
         if reject_revocable_redeclaration(qname, name, m.name, env) {
             continue;
         }
-        for ancestor in ancestors() {
-            let Some((owner, parent)) = resolve_method(ancestor, name, env.signatures, env.graph)
-            else {
-                continue;
-            };
-            let at = m.return_type.as_ref().map_or(m.name, |ty| ty.span);
-            compare_override(qname, &owner, name, &own, &parent, (m.name, at), env);
+        let answer = Answer {
+            sig: own,
+            name_at: m.name,
+            return_at: m.return_type.as_ref().map_or(m.name, |ty| ty.span),
+            inherited_from: None,
+        };
+        let above = links.extends.iter().chain(links.implements.iter());
+        for (owner, parent) in declarations_above(above, name, env) {
+            compare_override(qname, &owner, name, &answer, &parent, env);
         }
     }
+    check_inherited_answers(name_span, qname, env);
+}
 
-    let Some(superclass) = superclass else {
+/// The other half of [`check_method_overrides`]: each method `qname` answers
+/// and does not declare, compared with every interface that declares it, at
+/// the class's name, which is the only span it wrote.
+///
+/// A class that can be created answers with the declaration [`resolve_method`]
+/// finds, also where that is the default body of an interface. A second
+/// interface of the class may declare the same name with other types, and a
+/// call through it runs that body. A concrete superclass was compared with its
+/// own interfaces already, so only an abstract one is asked again. One report
+/// per method is enough, because one declaration in `qname` fixes it.
+///
+/// An abstract class is asked only about what its superclass answers, since a
+/// subclass may still declare the rest. A forward of
+/// `rule:classes/delegation-by-property` is [`resolve_delegations`]'s.
+fn check_inherited_answers(name_span: Span, qname: &QName, env: &mut Env<'_>) {
+    let graph = env.graph;
+    let signatures = env.signatures;
+    let Some(links) = graph.get(qname) else {
         return;
     };
+    let superclass = links.extends.first();
+    let unchecked_superclass = superclass
+        .filter(|parent| links.concrete && !graph.get(parent).is_some_and(|links| links.concrete));
+    let asked = || unchecked_superclass.into_iter().chain(&links.implements);
     let mut names = Vec::new();
     let mut seen = FxHashSet::default();
-    for interface in interfaces {
-        reachable_method_names(interface, env, &mut seen, &mut names);
+    for ancestor in asked() {
+        reachable_method_names(ancestor, env, &mut seen, &mut names);
     }
     names.sort();
     names.dedup();
+    let own_sigs = signatures.get(qname).map(|sig| &sig.methods);
     for name in names {
-        if own_sigs.contains_key(name.as_str()) {
+        if name == "constructor" || own_sigs.is_some_and(|own| own.contains_key(name.as_str())) {
             continue;
         }
-        let Some((_, inherited)) = resolve_method(superclass, &name, env.signatures, env.graph)
+        let from = if links.concrete {
+            Some(qname)
+        } else {
+            superclass
+        };
+        let Some((owner, sig)) =
+            from.and_then(|from| resolve_method(from, &name, signatures, graph))
         else {
             continue;
         };
-        for interface in interfaces {
-            let Some((owner, declared)) =
-                resolve_method(interface, &name, env.signatures, env.graph)
-            else {
-                continue;
-            };
-            compare_override(
-                qname,
-                &owner,
-                &name,
-                &inherited,
-                &declared,
-                (name_span, name_span),
-                env,
-            );
+        // A class that can be created and has no body here is an `E0449`, or a
+        // forward answers.
+        if links.concrete && !sig.has_body {
+            continue;
+        }
+        let answer = Answer {
+            sig: bind_answer(qname, &owner, &sig, env),
+            name_at: name_span,
+            return_at: name_span,
+            inherited_from: Some(&owner),
+        };
+        for (declaring, declared) in declarations_above(asked(), &name, env) {
+            if declaring != owner
+                && compare_override(qname, &declaring, &name, &answer, &declared, env)
+            {
+                break;
+            }
         }
     }
+}
+
+/// The nearest declaration of the method `name` on every path up from each of
+/// `ancestors`, once each and in the order of the walk.
+///
+/// [`resolve_method`] stops at the first one, which is what a call resolves
+/// to. A check of what every caller may pass needs them all. A `private`
+/// method of an interface is called from its own body alone, so the walk goes
+/// past it.
+fn declarations_above<'a>(
+    ancestors: impl Iterator<Item = &'a QName>,
+    name: &str,
+    env: &Env<'_>,
+) -> Vec<(QName, crate::signatures::MethodSig)> {
+    let mut seen = FxHashSet::default();
+    let mut out = Vec::new();
+    for ancestor in ancestors {
+        nearest_declarations(ancestor, name, env, &mut seen, &mut out);
+    }
+    out
+}
+
+/// [`declarations_above`]'s walk from one declaration, which it asks too.
+fn nearest_declarations(
+    from: &QName,
+    name: &str,
+    env: &Env<'_>,
+    seen: &mut FxHashSet<QName>,
+    out: &mut Vec<(QName, crate::signatures::MethodSig)>,
+) {
+    if !seen.insert(from.clone()) {
+        return;
+    }
+    let declared = env
+        .signatures
+        .get(from)
+        .and_then(|sig| sig.methods.get(name))
+        .filter(|sig| !sig.interface_private);
+    if let Some(sig) = declared {
+        out.push((from.clone(), sig.clone()));
+        return;
+    }
+    let Some(links) = env.graph.get(from) else {
+        return;
+    };
+    for parent in links.extends.iter().chain(links.implements.iter()) {
+        nearest_declarations(parent, name, env, seen, out);
+    }
+}
+
+/// `sig`, which `owner` declares, as an object of the class `qname` answers
+/// with it: a generic interface's variables are bound, and a `static` result
+/// is `qname`.
+fn bind_answer(
+    qname: &QName,
+    owner: &QName,
+    sig: &crate::signatures::MethodSig,
+    env: &mut Env<'_>,
+) -> crate::signatures::MethodSig {
+    let mut sig = bind_interface_args(qname, owner, sig, env);
+    if sig.returns_static {
+        let itself = env.interner.class(qname.clone());
+        sig.return_ty = crate::signatures::bind_static(sig.return_ty, owner, itself, env.interner);
+    }
+    sig
+}
+
+/// The method that runs when a call through an ancestor reaches a class.
+struct Answer<'a> {
+    sig: crate::signatures::MethodSig,
+    /// The method's name, or the span that stands for it where the class
+    /// does not declare the method.
+    name_at: Span,
+    /// The method's return type, or `name_at`.
+    return_at: Span,
+    /// The class or interface that declares the method, where the class only
+    /// inherits it.
+    inherited_from: Option<&'a QName>,
 }
 
 /// `E_REVOCABLE_METHOD_DECLARED` when `qname` is revocable and declares
@@ -1062,23 +1173,27 @@ fn reject_revocable_redeclaration(qname: &QName, name: &str, at: Span, env: &mut
 }
 
 /// One `E0404` for the first way `own` cannot replace `parent`, which `owner`
-/// declares, when `qname`'s method `name` is called through `owner`. `at` is
-/// the method's name and its return type, or the class's name twice for an
-/// inherited answer.
+/// declares, when `qname`'s method `name` is called through `owner`. Whether
+/// it reported one.
 fn compare_override(
     qname: &QName,
     owner: &QName,
     name: &str,
-    own: &crate::signatures::MethodSig,
+    answer: &Answer<'_>,
     parent: &crate::signatures::MethodSig,
-    at: (Span, Span),
     env: &mut Env<'_>,
-) {
+) -> bool {
     if parent.interface_private || owner == qname {
-        return;
+        return false;
     }
     let parent = bind_interface_args(qname, owner, parent, env);
-    let (name_at, return_at) = at;
+    let Answer {
+        sig: own,
+        name_at,
+        return_at,
+        inherited_from,
+    } = answer;
+    let (name_at, return_at) = (*name_at, *return_at);
     let rank = |v: Visibility| match v {
         Visibility::Public => 2,
         Visibility::Protected => 1,
@@ -1163,9 +1278,14 @@ fn compare_override(
         )
     };
     let Some((span, message)) = problem else {
-        return;
+        return false;
+    };
+    let message = match inherited_from {
+        Some(from) => format!("`{qname}` gets `{name}` from `{from}`: {message}"),
+        None => message,
     };
     report_incompatible_override(qname, owner, name, span, message, fix, env);
+    true
 }
 
 /// What the help of an `E0404` adds to the general advice.
@@ -1337,12 +1457,8 @@ pub(crate) fn check_covariant_params(members: &[ClassMember], qname: &QName, env
         let mut nearest = Vec::new();
         let mut roots = Vec::new();
         let mut seen = FxHashSet::default();
-        for ancestor in ancestors() {
-            let Some((owner, parent)) = resolve_method(ancestor, name, env.signatures, env.graph)
-            else {
-                continue;
-            };
-            if parent.interface_private || owner == *qname {
+        for (owner, parent) in declarations_above(ancestors(), name, env) {
+            if owner == *qname {
                 continue;
             }
             topmost_declarations(&owner, &parent, name, env, &mut seen, &mut roots);
@@ -1654,11 +1770,8 @@ fn topmost_declarations(
         .into_iter()
         .flat_map(|links| links.extends.iter().chain(links.implements.iter()));
     let mut found = false;
-    for ancestor in ancestors {
-        let Some((next, parent)) = resolve_method(ancestor, name, env.signatures, env.graph) else {
-            continue;
-        };
-        if parent.interface_private || next == *owner {
+    for (next, parent) in declarations_above(ancestors, name, env) {
+        if next == *owner {
             continue;
         }
         if name == "compareTo" && next.as_str() == nvs_hir::interfaces::COMPARABLE {
@@ -1890,6 +2003,10 @@ fn resolve_delegations(
             };
             let unforwardable = if sig.is_static {
                 Some("a `static` member has no receiver to read the delegate off")
+            } else if sig.returns_static {
+                Some(
+                    "this method returns `static`, and a forward would return the object in the property, which has another class",
+                )
             } else if sig.variadic {
                 Some(
                     "a variadic parameter list is packed at the call site, so a forward would pack it twice",
@@ -1923,7 +2040,25 @@ fn resolve_delegations(
                 covered.insert(method);
                 continue;
             }
-            covered.insert(method.clone());
+            if covered.insert(method.clone()) {
+                // The forward has the types of this one declaration, and a call
+                // through another interface of the class runs it too.
+                let answer = Answer {
+                    sig: bind_answer(qname, owner, sig, env),
+                    name_at: field_span,
+                    return_at: field_span,
+                    inherited_from: Some(owner),
+                };
+                let above = env.graph.get(qname).into_iter();
+                let above = above.flat_map(|links| links.extends.iter().chain(&links.implements));
+                for (declaring, declared) in declarations_above(above, &method, env) {
+                    if declaring != *owner
+                        && compare_override(qname, &declaring, &method, &answer, &declared, env)
+                    {
+                        break;
+                    }
+                }
+            }
             // The forward is declared with the interface's own type variables,
             // and only the class's clause says that one of them is a `secret`.
             let given = bind_interface_args(qname, owner, sig, env).return_ty;
@@ -2265,23 +2400,35 @@ fn check_answer_signatures(
     call_span: Span,
     env: &mut Env<'_>,
 ) {
-    for (name, field) in named {
-        let Some((declaring, sig)) = resolve_method(interface, name, env.signatures, env.graph)
-        else {
-            continue;
-        };
-        if sig.interface_private {
+    let declarations = named.iter().flat_map(|(name, field)| {
+        declarations_above(std::iter::once(interface), name, env)
+            .into_iter()
+            .map(move |(declaring, sig)| (name, field, declaring, sig))
+    });
+    let declarations: Vec<_> = declarations.collect();
+    let mut refused = FxHashSet::default();
+    for (name, field, declaring, sig) in declarations {
+        if refused.contains(name) {
             continue;
         }
+        let sig = bind_answer(interface, &declaring, &sig, env);
         let expected = env
             .interner
             .callable_sig(sig.params.to_vec(), sig.return_ty);
-        if is_assignable(*field, expected, env.interner, env.graph, env.signatures) {
+        let returned = match env.interner.get(*field) {
+            Ty::CallableSig { ret, .. } => Some(*ret),
+            _ => None,
+        };
+        let result_fits = returned.is_none_or(|returned| {
+            matches!(env.interner.get(returned), Ty::Never) || fits(returned, sig.return_ty, env)
+        });
+        if result_fits && is_assignable(*field, expected, env.interner, env.graph, env.signatures) {
             let declared = match env.interner.get(*field) {
                 Ty::CallableSig { params, .. } => params.len(),
                 _ => 0,
             };
             if let Some(index) = (0..declared).find(|index| sig.is_inout(*index)) {
+                refused.insert(name);
                 env.diags.report(
                     Diagnostic::error(
                         code::E_DOUBLE_METHOD_SIGNATURE,
@@ -2300,6 +2447,7 @@ fn check_answer_signatures(
             }
             continue;
         }
+        refused.insert(name);
         let found = env.interner.describe(*field);
         let wanted = env.interner.describe(expected);
         let help = if matches!(env.interner.get(*field), Ty::Callable) {
@@ -2311,7 +2459,8 @@ fn check_answer_signatures(
             format!(
                 "the field must be a callable that a caller of `{name}` can use. It may declare \
                  fewer parameters than `{name}`. Each parameter it declares must accept the \
-                 method's argument, and its return type must fit the method's return type"
+                 method's argument, and its return type must fit the method's return type. An \
+                 `int` is not converted to a `float` here"
             )
         };
         env.diags.report(

@@ -1,0 +1,38 @@
+--TEST--
+One method answers every interface that declares it where its types fit each one: a wider parameter, an equal default body, a `static` result a class inherits, and `private` methods of two interfaces — `rule:classes/an-override-keeps-its-parents-signature`
+--FILE--
+<?nvs
+interface Numbers { public function m(int $n): int; }
+interface Texts { public function m(string $s): int; }
+interface Both extends Numbers, Texts {}
+
+class Wide implements Both {
+    public function m(int|string $n): int { return $n is int ? $n : 9; }
+}
+
+Numbers $numbers = new Wide();
+Texts $texts = new Wide();
+echo $numbers->m(4), " ", $texts->m("text"), "\n";
+
+interface Doubles { public function d(int $n): int { return $n * 2; } }
+interface AlsoDoubles { public function d(int $n): int; }
+class Defaulted implements Doubles, AlsoDoubles {}
+class Below extends Defaulted implements AlsoDoubles {}
+AlsoDoubles $below = new Below();
+echo $below->d(3), "\n";
+
+interface Chains { public function me(): static; }
+class Base { public function me(): static { return $this; } }
+class Named extends Base implements Chains { public string $name = "named"; }
+Chains $chains = new Named();
+echo $chains->me() is Named ? "same" : "other", " ", new Named()->me()->name, "\n";
+
+interface A { private function h(int $n): int { return $n; } public function a(): int { return $this->h(1); } }
+interface B { private function h(string $s): string { return $s; } public function b(): string { return $this->h("b"); } }
+class Helpers implements A, B {}
+echo new Helpers()->a(), new Helpers()->b(), "\n";
+--EXPECT--
+4 9
+6
+same named
+1b

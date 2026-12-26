@@ -3,6 +3,17 @@
     {
       "kind": "fixed",
       "security": true,
+      "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:H/VI:H/VA:H/SC:N/SI:N/SA:N",
+      "features": [
+        "lang:classes/interfaces",
+        "Core\\Test::double",
+        "Core\\Test::partial"
+      ],
+      "text": "A method must now fit every interface of its class that declares it. Before, only the first interface was checked. A call through another one could read a memory address as a number. `implements I by $property` no longer forwards a method that returns `static`. A function of a test double that returns an `int` no longer replaces a method that returns a `float`."
+    },
+    {
+      "kind": "fixed",
+      "security": true,
       "cvss": "CVSS:4.0/AV:L/AC:L/AT:P/PR:L/UI:N/VC:H/VI:H/VA:H/SC:N/SI:N/SA:N",
       "features": [
         "lang:attributes/core-command-and-core-option-the-command-table",

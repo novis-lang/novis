@@ -11,12 +11,13 @@ the slot is written throws the error those rules already define — the forward 
 itself, because an unwritten slot would otherwise read the forwarding class back and call itself until
 the stack is gone.
 
-Four member shapes get no forward and are refused where the clause is written: a `static` member has
+Five member shapes get no forward and are refused where the clause is written: a `static` member has
 no receiver to read the field off, and a variadic or `inout` parameter list is packed and written back
 at the call site (`rule:statements/inout-is-written-at-the-call`), so a forward would do that twice.
 `Comparable::compareTo` takes the receiver's own class
 (`rule:classes/comparable-is-same-class-only`), and a forward would give the delegate an object of the
-delegating class. Writing the member by hand is the way out. Every member the delegation does not supply is owed exactly
+delegating class. A member that returns `static` promises the class the call names, and a forward would
+return the delegate. Writing the member by hand is the way out. Every member the delegation does not supply is owed exactly
 as it would be without the clause.
 
 The field satisfies a generic interface at the type arguments the clause writes, compared as an
@@ -28,6 +29,9 @@ such methods (`rule:security/secret-sinks-refuse`).
 A forward checks what a written method checks. A call by name compares each argument with the
 interface's declared parameter type, and a `covariant` parameter passes on with its tag, so the
 delegate's own entry test reads the value the caller gave.
+
+A forward has the signature of the interface it is for, so it is compared with every other interface of
+the class that declares the member (`rule:classes/an-override-keeps-its-parents-signature`).
 
 **Memory:** each instance holds one pointer-sized property per delegated interface, plus the
 delegate object it points to. That replaces the state a trait copied into every consuming class, so it

@@ -32,8 +32,14 @@ that overrides `compareTo` again keeps its parent's parameter type. A direct `$p
 through the parent passes the parent's class, and no run-time check runs there. A direct call through
 `Comparable` itself does compare the two run-time classes, as an ordering does.
 
-A class that answers an interface's method with one it inherits from its superclass is checked the
-same way, at the class's name, since that is the only declaration it wrote. A constructor is not an
+**A method fits every interface that declares it.** `interface J extends I1, I2` inherits both signatures
+of a name, and a call through `I1` and one through `I2` run the same method. So the comparison is with the
+nearest declaration on each path, and never with the first one alone. A class that can be created is
+compared also where it does not declare the method: a method of its superclass, the default body of an
+interface, a `private` method of an interface, and a forward (`rule:classes/delegation-by-property`). The error
+is at the class's name, or at the `by $field`, since that is the only text the class wrote. An interface
+or an abstract class with no answer of its own is no error, because a subclass may still declare one
+that fits both (`tests/conformance/reject/a-method-fits-every-interface-that-declares-it.nvst`). A constructor is not an
 override: `rule:classes/constructor-compatibility` owns what a constructor keeps.
 
 **An `abstract` method has no body.** A body there is `E0106`: `abstract` says each subclass writes
@@ -44,4 +50,5 @@ others only at run time. Novis has no run-time check below the type system, so a
 ancestor would read the wrong type. Declined too: invariant parameters, which would refuse the widened
 parameter a caller never notices.
 
-`crates/nvs-types/src/conformance.rs`'s `check_method_overrides` is the check.
+`crates/nvs-types/src/conformance.rs`'s `check_method_overrides` is the check, and its
+`check_inherited_answers` asks it of a method the class does not declare.

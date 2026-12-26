@@ -1,0 +1,87 @@
+--TEST--
+A method is compared with every interface of the class that declares it, and not with the first one alone: a default body, a forward, a `private` interface method and a test double are refused where a call through another interface would pass or read another type — `rule:classes/an-override-keeps-its-parents-signature`, `rule:classes/delegation-by-property`, `rule:testing/doubles`
+--FILE--
+<?nvs
+interface Numbers { public function m(int $n): int; }
+interface Loose { public function m(int $n): int { return $n; } }
+interface Hidden { private function m(int $n): int { return $n; } }
+interface Texts { public function m(string $s): int; }
+interface Both extends Numbers, Texts {}
+
+// Refused: a call through `Texts` would pass a text to `Loose::m`.
+class ByDefault implements Loose, Texts {}
+
+// Allowed, because a subclass may still declare the method. The subclass is refused.
+abstract class Open implements Loose, Texts {}
+class ByParent extends Open {}
+
+// Refused: the method fits `Numbers` alone.
+class Own implements Both {
+    public function m(int $n): int { return $n; }
+}
+
+// Refused: a `private` method cannot answer `Texts`.
+class ByPrivate implements Hidden, Texts {}
+
+class Real implements Numbers {
+    public function m(int $n): int { return $n; }
+}
+
+// Refused: the forward has the signature of `Numbers::m`.
+class ByForward implements Numbers by $real, Texts {
+    public function constructor(private Real $real) {}
+}
+
+interface Any { public function n(mixed $s): void; }
+interface Outside { public function n(tainted string $s): void; }
+interface Mixes extends Any, Outside {}
+
+// Refused: the text of `Outside::n` would lose its `tainted`.
+class Drops implements Mixes {
+    public function n(covariant string $s): void {}
+}
+
+interface Chains { public function me(): static; }
+class Link implements Chains {
+    public function me(): static { return $this; }
+}
+
+// Refused: the forward would return the `Link`.
+class Wraps implements Chains by $link {
+    public function constructor(private Link $link) {}
+}
+
+interface Rate { public function v(): float; }
+interface More extends Chains { public function k(): int; }
+
+// Refused: a caller through `Texts` passes a text.
+Both $both = Core\Test::double<Both>({ m: fn(int $n): int => $n });
+// Refused: the caller would read the `int` as a `float`.
+Rate $rate = Core\Test::double<Rate>({ v: fn(): int => 3 });
+// Refused: `static` is `More` here.
+More $more = Core\Test::double<More>({ me: fn(): Chains => new Link(), k: fn(): int => 2 });
+--EXPECT--
+
+--EXPECTF-ERROR--
+error[E0404]: `ByDefault::m` cannot replace `Texts::m`
+%A
+error[E0404]: `ByParent::m` cannot replace `Texts::m`
+%A
+error[E0404]: `Own::m` cannot replace `Texts::m`
+%A
+error[E0404]: `ByPrivate::m` cannot replace `Texts::m`
+%A
+error[E0404]: `ByForward::m` cannot replace `Texts::m`
+%A
+error[E0404]: `Drops::n` cannot replace `Outside::n`
+%A
+error[E0721]: `Chains::me` cannot be forwarded to `$link`, so `Wraps` has to declare it
+%A
+error[E0828]: `m:` answers `Texts::m` with `callable(int): int`
+%A
+error[E0828]: `v:` answers `Rate::v` with `callable(): int`
+%A
+error[E0828]: `me:` answers `Chains::me` with `callable(): Chains`
+%A
+error: aborting due to 10 errors
+To read what a code means and how to fix it, run `nvs agent show <code>`.
