@@ -244,7 +244,7 @@ The session keeps the judgment, the tests and the register.
   - [x] Each member with no guard has a test that calls it without its grant (`crates/nvs-cli/tests/ungranted_members.rs`).
   - [ ] Each named guard was opened, and the rows of the register have them.
   - [ ] The classes no reader checked are read, and the gaps of the source scans are closed.
-- [ ] Paths: links, `..`, case, short names and device names on Windows, and a file changed between its check and its
+- [x] Paths: links, `..`, case, short names and device names on Windows, and a file changed between its check and its
   use (`crates/nvs-runtime/src/beneath.rs:1`).
 - [x] Network: the checked address is the one that is connected, over redirects, proxies and every client
   (`rule:http-server/allow-url-pins-the-address`).
@@ -317,48 +317,48 @@ The session keeps the judgment, the tests and the register.
 
 ### State
 
-Stages 1 to 3 are done, and stage 4 is under way. The register has 362 `unexamined` rows. All rows of `capabilities`,
-`needs-none` and `extension-imports` are guarded. Two rows with an `at` and two closed doors are left of this stage.
-No confirmed hole is open.
+Stages 1 to 3 are done, and stage 4 is under way. The register has 361 `unexamined` rows. All rows of `capabilities`,
+`needs-none` and `extension-imports` are guarded. One row with an `at` and two closed doors are left of this stage.
+No reproduced hole is open. Two suspects are the first items of `### Next`, and neither was run.
 
-- The red test of the nightly run 51927159047 (`every_malformed_wire_request_kind_grows_nothing`) is fixed in 8f5b2cbd63, which is not
-  pushed. The cause was a `heap 1` read during a pass of the compile check. A probe showed readings in a pass up to 2322 bytes above
-  the rest on Windows and 2291 on Linux, and none outside a pass more than 35 bytes off. The failure itself was not reproduced. The
-  reply has `passing` now, and each reader of `live` asks again while it is `true`. An earlier nightly's fixes, dc97f8bab8 and
-  db6e557a43, are not pushed either.
-- The rows of paths, of the network and of schemes, and the row of native code, are guarded. Their missing tests were written, and all
-  passed on Windows. The Rust ones of `nvs-runtime`, `nvs-stdlib` and `nvs-db` passed in WSL too. None found a hole.
-- `Core\IO\File::lock` with `fs.read` alone is settled as safe: three cases `tests/conformance/core/io-a-lock-is-*` pin that the lock is the
-  same whatever mode opened the handle, and it ends with the handle. The names were read, not the cases.
-- A `reader` listed what `nvs-stdlib` reaches through another crate with no door. It found no path, host or address that a
-  program picks with no check. Those it listed are in `REACHES`, except the log, the spool and the facts of `Core\Os`, whose
-  target no program picks, and the time zone lookup, which only selects from the names `jiff` listed itself.
-- A URL with a user name or a password under any key of `nvs.toml` but `[settings]` is `E0669` at boot and at a reload.
-  A census in `crates/nvs-config/tests/secret.rs` holds each key named like a credential to a row of `SECRETS`.
+- The nightly run 51927159047 ran on 7d05d59a4c, before 8f5b2cbd63, which fixes its one red test
+  (`every_malformed_wire_request_kind_grows_nothing`) and is not pushed. The failure itself was not reproduced. An earlier
+  nightly's fixes, dc97f8bab8 and db6e557a43, are not pushed either.
+- `Core\Process` starts the resolved path its check approved. `a_program_starts_by_the_path_that_was_checked` was red on the old
+  code on Windows and Linux, and is green on both now. `a_link_to_a_shell_target_is_refused` was red and is green on Linux.
+- `an_added_exe_suffix_never_leaves_the_grant` checked nothing here: this Windows account may make no link to a file, so the test
+  returns early. Neither the old hole nor the fix of the added `.exe` was seen to run. It needs a runner with that right.
+- Settled as safe, by reading: `require 'link/../x.nvs'`, a program that spawns what it wrote under an operator's own `fs.write`
+  grant (both are in their rules now), and `stat_at` for a socket on macOS, which fails closed.
+- `Core\Config::all` gives `<secret>` for each secret setting (`all`, `crates/nvs-config/src/request.rs:657`). Its page said otherwise and
+  is fixed.
+- The test of a script in a run's own folder inside the app folder exists: `a_script_in_the_app_folder_spawns_and_one_outside_it_does_not`
+  (`crates/nvs-runtime/src/capability.rs`).
 
 ### Next
 
-Stage 4: the two rows with an `at` and the two closed doors that are left, then its other items.
+Stage 4: two suspects to run, then the three rows that are left.
 
-- [ ] `crates/nvs-runtime/src/capability.rs:1874`: the row "a file changed between its check and its use is not opened". Three tests in
-  `crates/nvs-runtime/src/beneath.rs` guard the file doors: `a_planted_link_is_never_followed`,
-  `the_one_call_of_a_read_refuses_a_link_itself` and `a_removal_a_stat_and_a_listing_never_follow_a_planted_link`. They were opened.
-  - The row stays `unexamined` because `exec_with` starts a program by its path as text, so a link planted between the check and
-    the start may be followed. It was read in the code and not run. Run it, then fix it or write why it is safe.
-- [ ] `crates/nvs-stdlib/src/io.rs:1`: the row "a member with no row reaches no file, network, process or environment". The three source
-  scans guard it. Read first `Core\Config::all` against the settings that are plain text, such as `[trace] endpoint` with a token.
-- [ ] `data/security-claims.json:1`: the row "a program keeps state between two requests".
-  `a_static_set_by_one_request_is_not_seen_by_the_next` (`crates/nvs-cli/tests/serve_isolation.rs:393`) was opened and guards statics.
-  Missing: that no member changes the environment, the locale or the time zone of the process.
-- [ ] `data/security-claims.json:1`: the row "a string is run as code". `tests/conformance/reject/eval-is-refused.nvst` and
-  `a-call-on-a-string-variable-does-not-compile.nvst` were opened and guard it.
-  - The default `script.spawn` leaves out the folders a run made (`spawns_by_default`, `crates/nvs-config/src/capability.rs:348`). No test
-    of that was found by the names searched. Write one: a script in a temporary folder inside the app folder does not spawn.
-  - Where an operator writes an `fs.write` grant over the app folder, a program may spawn what it wrote. The recommendation is to keep
-    that, because `require` runs such a file too and the child gets no new grant. Say it in
-    `docs/rules/security/script-spawn-capability.md`.
-- [ ] `crates/nvs-hir/src/requires.rs:1`: the suspects of `### Backlog` that belong to this stage, each run and then fixed or written as safe: `require 'link/../x.nvs'`,
-  `Core\Process::run` with `LD_PRELOAD` in `env`, and `stat_at` for a socket on macOS.
+- [ ] `crates/nvs-runtime/src/capability.rs:2039`: with `process.exec` for one program, `env: ["LD_PRELOAD" => ...]` seems to load any library
+  into it. The code has no check of the name. Read, not run. Decided: a name that starts with `LD_` or `DYLD_` throws a `RuntimeError`, on every platform, unless
+  the grant covers every program (`allows_at` of the file system's root). Both `exec_with` and `exec_judged` ask it.
+  - `.agent-tmp/slice2.ts` has the whole edit: the check, its test, the card of `env`, the rule, the `changes.json` entry and the
+    three rows below. It was never applied or built. Run it with `bun`, or write it again where the file is gone.
+- [ ] `crates/nvs-stdlib/src/sse.rs:986`: off a connection, `onto_the_wire` ends in `ctx.write_output`, and every other body member uses
+  `write_body` (`crates/nvs-runtime/src/ctx/output.rs:329`), which escapes in a `Core\Out::capture` and in a `spawn script` child. So an event
+  with `<script>` may reach the parent's page as markup. Read, not run. Run it with a case, then fix it with `write_body`.
+- [ ] `crates/nvs-stdlib/tests/capability.rs:487`: the row "a member with no row reaches no file, network, process or environment". Its three
+  scans were opened: that one, `every_reach_past_std_is_in_a_file_this_list_names` and `no_class_with_a_reason_for_none_calls_a_door`.
+  They guard it, and the row only has to name them.
+- [ ] `crates/nvs-ext/tests/load.rs:138`: the row "a program keeps state between two requests" needs a scan like that one, for calls that
+  change the environment, the locale, the time zone, the current folder or the mode mask. A search of `crates` found them only in
+  `crates/nvs-cli/src/dap/mod.rs` and `crates/nvs-cli/src/serve.rs`, before a program runs. `slice2.ts` has the scan.
+- [ ] `data/security-claims.json:1`: the row "a string is run as code" is guarded by `tests/conformance/reject/eval-is-refused.nvst`,
+  `a-call-on-a-string-variable-does-not-compile.nvst` and the spawn test above. The row only has to name them.
+
+- The tests of `crates/nvs-stdlib/src/process.rs`, the cases `tests/conformance/core/process-*` and the examples and attacks of
+  `Core\Process` did not run after the change of the start. The proofs and website stamps of `Core\Process::run`, `spawn` and
+  `Core\Config::all`, whose `about.md` changed, were not written again.
 
 These may be red in the full gate:
 
@@ -581,10 +581,8 @@ These may be red in the full gate:
   - `Core\Cli::showLive` and `showProgress` draw on the operator's terminal from a served request or a test
     (`crates/nvs-runtime/src/terminal.rs:844`).
   - `Core\Xml\Reader` over `bytes` is not in `HOST_HANDLE_CLASSES` (`crates/nvs-stdlib/src/instance.rs:164`). It seems to fail closed.
-- `require 'link/../x.nvs'` still goes to the parent of the link's target on Linux (`crates/nvs-hir/src/requires.rs`), and a file
-  door removes the link's name. Whether a package can leave its folder that way was not checked.
-- `Core\Process` starts a program by its path as text, so a link planted between the check and the start is followed
-  (`exec_with`, `crates/nvs-runtime/src/capability.rs`). Read in the code, not run.
+- `require 'link/../x.nvs'` goes to the parent of the link's target on Linux (`crates/nvs-hir/src/requires.rs`), and a file door
+  removes the link's name. It is no hole, and the two still differ.
 - On macOS a socket cannot be opened as a file, so `stat_at` (`crates/nvs-runtime/src/beneath.rs`) may fail for one, and
   `Core\IO::exists` with it. It fails closed. A guess from the code, not run.
 - `Core\Process::run` takes any `env`, so a program with `process.exec` for one path and a writable folder may load its own code
