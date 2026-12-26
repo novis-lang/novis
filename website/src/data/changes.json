@@ -3,6 +3,15 @@
     {
       "kind": "fixed",
       "security": true,
+      "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:H/VI:H/VA:H/SC:N/SI:N/SA:N",
+      "features": [
+        "Core\\Xml::writer"
+      ],
+      "text": "A `clone` of a `Core\\Xml\\Writer` now has its own list of open elements and attributes. Before, writing with one of the two writers could stop the server or read freed memory."
+    },
+    {
+      "kind": "fixed",
+      "security": true,
       "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:N/VI:N/VA:L/SC:N/SI:N/SA:N",
       "features": [
         "Core\\Xml::parse",

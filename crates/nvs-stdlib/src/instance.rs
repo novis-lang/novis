@@ -2162,6 +2162,26 @@ pub(crate) fn take_slot(receiver: *mut ObjHeader, index: usize) -> Value {
 /// made. A write through [`crate::arr::borrowed`] would leave the slot at an
 /// array whose reference the write released.
 pub(crate) fn set_index_in_slot(receiver: *mut ObjHeader, index: usize, key: i64, value: Value) {
+    edit_array_slot(receiver, index, |array| array.set_index(key, value));
+}
+
+/// [`set_index_in_slot`] for a string key.
+pub(crate) fn set_key_in_slot(
+    receiver: *mut ObjHeader,
+    index: usize,
+    key: nvs_runtime::NvsStr,
+    value: Value,
+) {
+    edit_array_slot(receiver, index, |array| array.set(key, value));
+}
+
+/// Runs `edit` over the array in slot `index` of `receiver`, taken out of the
+/// slot and stored back, as [`set_index_in_slot`] says.
+fn edit_array_slot(
+    receiver: *mut ObjHeader,
+    index: usize,
+    edit: impl FnOnce(&mut nvs_runtime::NvsArray),
+) {
     let Some(array) = take_slot(receiver, index).array_ptr() else {
         unreachable!("a carrier's array slot holds an array, which its caller checked");
     };
@@ -2171,7 +2191,7 @@ pub(crate) fn set_index_in_slot(receiver: *mut ObjHeader, index: usize, key: i64
                   handle takes over and `set_slot` hands back"
     )]
     let mut array = unsafe { nvs_runtime::NvsArray::from_raw(array) };
-    array.set_index(key, value);
+    edit(&mut array);
     set_slot(receiver, index, Value::array(array));
 }
 

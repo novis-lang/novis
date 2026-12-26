@@ -1,0 +1,55 @@
+--TEST--
+A clone of an XML writer goes on from the same place, and each of the two writers keeps its own open elements and its own attribute names — `rule:security/no-cross-request-state`
+--FILE--
+<?nvs
+// `clone` copies the document that is written so far. Writing with one of the two
+// writers does not change the other one.
+final class Pages {
+    // The clone is made before the first element. Each writer then opens its own.
+    public static function elements(): string {
+        Core\Xml\Writer $first = Core\Xml::writer();
+        $first->startDocument();
+        Core\Xml\Writer $second = clone $first;
+        $first->startElement("one");
+        $second->startElement("two");
+        $first->writeText("1");
+        $second->writeText("2");
+        $first->endElement();
+        $second->endElement();
+        return $first->endDocument() . "\n" . $second->endDocument();
+    }
+
+    // The clone is made inside a start tag. Each writer then adds the same attribute.
+    public static function attributes(): string {
+        Core\Xml\Writer $first = Core\Xml::writer();
+        $first->startDocument();
+        $first->startElement("tag");
+        Core\Xml\Writer $second = clone $first;
+        $first->writeAttribute("id", "1");
+        $second->writeAttribute("id", "2");
+        string $twice = "no error";
+        try {
+            $first->writeAttribute("id", "3");
+        } catch (LogicError $e) {
+            $twice = "an error";
+        }
+        $first->endElement();
+        $second->endElement();
+        return $first->endDocument() . "\n" . $second->endDocument() . "\n" . $twice;
+    }
+}
+
+string $elements = Pages::elements();
+string $attributes = Pages::attributes();
+for (int $i = 0; $i < 50; $i++) {
+    if (Pages::elements() != $elements || Pages::attributes() != $attributes) {
+        echo "round ", $i, " is different\n";
+    }
+}
+echo $elements, "\n", $attributes, "\n";
+--EXPECT--
+<?xml version="1.0" encoding="UTF-8"?><one>1</one>
+<?xml version="1.0" encoding="UTF-8"?><two>2</two>
+<?xml version="1.0" encoding="UTF-8"?><tag id="1"/>
+<?xml version="1.0" encoding="UTF-8"?><tag id="2"/>
+an error

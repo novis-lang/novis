@@ -3959,7 +3959,8 @@ impl Pen {
         crate::instance::set_slot(self.object, index, Value::bool(flag));
     }
 
-    /// Array slot `index`, borrowed.
+    /// Array slot `index`, borrowed and only read. A clone of the writer shares
+    /// the array, so a write goes through [`crate::instance::set_index_in_slot`].
     ///
     /// # Errors
     ///
@@ -4203,9 +4204,8 @@ fn start_element(receiver: Value, name: &str) -> Result<Value, Fault> {
     pen.lead(open)?;
     pen.emit("<")?;
     pen.emit(name)?;
-    let mut names = pen.array(OPEN_NAMES_SLOT)?;
     let at = i64::try_from(open).expect("`DEPTH_CEILING` is far under `i64::MAX`");
-    names.set_index(at, Value::text(name));
+    crate::instance::set_index_in_slot(pen.object, OPEN_NAMES_SLOT, at, Value::text(name));
     pen.set_count(OPEN_COUNT_SLOT, open + 1);
     pen.set_flag(TAG_SLOT, true);
     // A start tag carries no attribute twice, and the names it already carries
@@ -4294,13 +4294,17 @@ fn attribute(receiver: Value, name: &str, value: &str) -> Result<Value, Fault> {
     // The names are the array's keys, so the check is one lookup and a tag with
     // many attributes costs linear time. A name is never a number, since
     // `is_name` refuses a leading digit, so no key is read as an integer.
-    let mut carried = pen.array(TAG_NAMES_SLOT)?;
-    if carried.get(name.as_bytes()).is_some() {
+    if pen.array(TAG_NAMES_SLOT)?.get(name.as_bytes()).is_some() {
         return pen.refuse(&format!(
             "this element already carries an attribute named `{name}`"
         ));
     }
-    carried.set(NvsStr::new(name.as_bytes()), Value::bool(true));
+    crate::instance::set_key_in_slot(
+        pen.object,
+        TAG_NAMES_SLOT,
+        NvsStr::new(name.as_bytes()),
+        Value::bool(true),
+    );
 
     pen.emit(" ")?;
     pen.emit(name)?;
