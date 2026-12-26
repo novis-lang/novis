@@ -876,8 +876,13 @@ nvs_runtime::nvs_helper! {
         // two is scoped to a configuration generation, and
         // `crate::db::pool::settings_bounds` owns which block's table these
         // bounds came out of, if any did.
-        let ticket =
-            nvs_runtime::pool::Ticket::for_settings(memo.clone(), crate::db::pool::settings_bounds(ctx, &memo));
+        // The address checked above is part of the key, so a pooled connection
+        // leads to exactly that address.
+        let ticket = nvs_runtime::pool::Ticket::for_settings(
+            memo.clone(),
+            Some(pinned),
+            crate::db::pool::settings_bounds(ctx, &memo),
+        );
         let max = ticket.bounds.max;
         let full = |waited: &str| {
             Fault::thrown_as(
@@ -1148,7 +1153,7 @@ pub(super) fn sqlite_settings(
         ));
     }
 
-    let ticket = nvs_runtime::pool::Ticket::for_settings(memo.clone(), bounds);
+    let ticket = nvs_runtime::pool::Ticket::for_settings(memo.clone(), None, bounds);
     let max = ticket.bounds.max;
     let full = |waited: &str| {
         Fault::thrown_as(
@@ -2115,6 +2120,87 @@ mod tests {
             message.contains(absent),
             "a scoped refusal names the argument that fell outside the grant: {message}"
         );
+    }
+
+    /// A pooled connection is drawn only by a call whose approved address it leads
+    /// to. The name leads to `127.0.0.1` here, where nothing listens on port 1. With
+    /// a connection pooled under another address, `open` dials and fails. With one
+    /// pooled under `127.0.0.1`, it returns that one and dials nothing.
+    ///
+    /// The pooled connection is to a SQLite file, because this test has no server
+    /// and the pool does not look at the driver.
+    // covers: Core\Db::open
+    #[test]
+    fn a_pooled_connection_is_drawn_only_under_the_approved_address() {
+        const HOST: &str = "db.example.com";
+        nvs_runtime::capability::install_resolver(|_, _| {
+            Ok(vec![std::net::IpAddr::from([127, 0, 0, 1])])
+        });
+        let folder = nvs_repo::scratch("db-open-pooled-address");
+        let file = folder.join("notes.sqlite");
+        let block = nvs_config::tree::Database {
+            driver: Some("sqlite".to_owned()),
+            path: Some(file.to_string_lossy().into_owned()),
+            ..nvs_config::tree::Database::default()
+        };
+        let key = settings_key(
+            &[
+                HOST,
+                "app",
+                "shop",
+                "hunter2",
+                nvs_db::Driver::Postgres.matrix_name(),
+            ],
+            Some(1),
+            0,
+            None,
+            nvs_host::tls::PolicyView::default(),
+        );
+        let opened_with_one_pooled_under = |address: [u8; 4]| {
+            let target = nvs_db::SqliteTarget::resolve(&block).expect("the block names a file");
+            let pooled = nvs_db::sqlite::open(&target).expect("the file opens");
+            let ticket = nvs_runtime::pool::Ticket::for_settings(
+                key.clone(),
+                Some(address.into()),
+                nvs_config::db::PoolBounds::DEFAULT,
+            );
+            let lease = nvs_runtime::pool::admit(ticket).expect("an empty pool has a slot");
+            nvs_runtime::pool::release(
+                lease,
+                std::time::Instant::now(),
+                Box::new(nvs_db::Connection::Sqlite(pooled)),
+            );
+
+            let mut ctx = Ctx::buffered();
+            ctx.set_config(crate::tests::granting(
+                "[capabilities.db]\nopen = [\"db.example.com\"]\n\
+                 [capabilities.net]\ninternal = [\"127.0.0.0/8\"]\n",
+            ));
+            let mut args = [Value::null(); 17];
+            args[1 + DRIVER_ARG] = driver_value(nvs_db::Driver::Postgres);
+            args[1 + HOST_ARG] = Value::text(HOST);
+            args[1 + PORT_ARG] = Value::uint(1);
+            args[1 + DATABASE_ARG] = Value::text("shop");
+            args[1 + USER_ARG] = Value::text("app");
+            args[1 + PASSWORD_ARG] = Value::text("hunter2");
+            args[1 + OPEN_SHARED_ARG] = Value::bool(true);
+            let answered = nvs_runtime::call(nvs_core_db_open::HELPER, &mut ctx, &args);
+            for arg in args {
+                released(arg);
+            }
+            match answered {
+                Ok(connection) => {
+                    released(connection);
+                    Ok(())
+                }
+                Err(_) => Err(ctx.take_pending().unwrap_or_default()),
+            }
+        };
+
+        let refused = opened_with_one_pooled_under([203, 0, 113, 7])
+            .expect_err("a connection to another address was drawn");
+        assert!(refused.contains("127.0.0.1:1"), "{refused}");
+        assert_eq!(opened_with_one_pooled_under([127, 0, 0, 1]), Ok(()));
     }
 
     /// A context for server work in `folder`, with nothing written under

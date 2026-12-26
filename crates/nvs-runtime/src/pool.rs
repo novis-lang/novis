@@ -141,7 +141,7 @@ use crate::ctx::HeldConnection;
 pub struct Ticket {
     /// The memoization key of `rule:core-classes/db-connection-is-named`: a
     /// block's name scoped to its generation for
-    /// [`Ticket::for_block`], and the settings hash itself for
+    /// [`Ticket::for_block`], and the settings hash with the approved address for
     /// [`Ticket::for_settings`]. Two requests share a pooled connection exactly
     /// when this string matches, so it must carry every credential.
     pub key: String,
@@ -188,13 +188,27 @@ impl Ticket {
     /// the same user whichever generation was live when each was written.
     /// Scoping it anyway would retire warm connections on every reload that are
     /// still exactly what the next request asked for. What a reload genuinely
-    /// changes about an `open` — whether `db.open` still grants that host — is
-    /// asked again on every call, ahead of the draw, so it is not a question
-    /// the key was ever answering.
+    /// changes about an `open` — whether `db.open` still grants that host, and
+    /// whether the address policy still approves its address — is asked again on
+    /// every call, ahead of the draw.
+    ///
+    /// **`address` is the address that call approved, and it is part of the key.**
+    /// The host in the settings is a name, and a name can lead to another address
+    /// by the next call. Without it, a call that approved the new address would draw
+    /// a connection to the old one, which the policy may refuse by then. It costs a
+    /// pool, with its own `max`, per address a name leads to. `None` is a ticket
+    /// with no approved address, such as a SQLite file's.
     #[must_use]
-    pub fn for_settings(key: String, bounds: PoolBounds) -> Ticket {
+    pub fn for_settings(
+        key: String,
+        address: Option<std::net::IpAddr>,
+        bounds: PoolBounds,
+    ) -> Ticket {
         Ticket {
-            key,
+            key: match address {
+                Some(address) => format!("{key}@{address}"),
+                None => key,
+            },
             bounds,
             generation: None,
         }
@@ -845,15 +859,34 @@ mod tests {
         let now = std::time::Instant::now();
         let generation = generation();
         let key = String::from("\u{0}open:00000000deadbeef");
-        let opened = admit(Ticket::for_settings(key.clone(), PoolBounds::DEFAULT)).unwrap();
+        let opened = admit(Ticket::for_settings(key.clone(), None, PoolBounds::DEFAULT)).unwrap();
         release(opened, now, fake(1));
 
         let block = admit(ticket(&generation, &key, 2)).unwrap();
         assert_eq!(id_of(take(&block, now)), None);
         drop(block);
 
-        let reloaded = admit(Ticket::for_settings(key, PoolBounds::DEFAULT)).unwrap();
+        let reloaded = admit(Ticket::for_settings(key, None, PoolBounds::DEFAULT)).unwrap();
         assert_eq!(id_of(take(&reloaded, now)), Some(1));
+    }
+
+    /// A connection released under one approved address is drawn by a call that
+    /// approved the same one, and by no call that approved another.
+    #[test]
+    fn a_settings_connection_is_drawn_only_under_the_address_it_leads_to() {
+        let now = std::time::Instant::now();
+        let under = |address: &str| {
+            admit(Ticket::for_settings(
+                String::from("\u{0}open:00000000deadbeef"),
+                Some(address.parse().unwrap()),
+                PoolBounds::DEFAULT,
+            ))
+            .unwrap()
+        };
+        release(under("203.0.113.7"), now, fake(1));
+
+        assert_eq!(id_of(take(&under("203.0.113.8"), now)), None);
+        assert_eq!(id_of(take(&under("203.0.113.7"), now)), Some(1));
     }
 
     /// A block's key names its generation by address, so an idle connection

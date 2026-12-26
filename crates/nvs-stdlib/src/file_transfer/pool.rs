@@ -58,7 +58,7 @@ pub(super) fn ticket(
     let key = format!("file_transfer:{endpoint}");
     match generation {
         Some(generation) => Ticket::for_block(generation, &key, bounds),
-        None => Ticket::for_settings(key, bounds),
+        None => Ticket::for_settings(key, None, bounds),
     }
 }
 
@@ -333,6 +333,7 @@ mod tests {
         let (address, thread) = sftp_tests::serve(&root, true, 2);
         let off = Ticket::for_settings(
             "file_transfer-test:off".to_owned(),
+            None,
             PoolBounds {
                 enabled: false,
                 ..nvs_config::file_transfer::POOL_DEFAULTS

@@ -16,6 +16,13 @@ alone would hand the new generation's request a connection authenticated as the 
 is therefore two pools, and the superseded generation's connections retire against their own
 `lifetime`.
 
+**The key of a `Core\Db::open` includes the address that call approved.** The host is a name, and the
+address policy (`rule:security/net-address-policy`) judges the address it leads to at each call. A
+connection pooled under the settings alone could lead to an address that a reload or a changed DNS
+record no longer allows. A reload does not split this pool, because the settings and the address say
+everything the connection is. **What it spends:** a pool, with its own `max`, per address a name leads
+to.
+
 The pool is **per core and never shared between cores**: a task never migrates, so the acquire path
 takes no lock, which is the reason to prefer it over one process-wide pool. Per backend, PostgreSQL
 rolls back, then runs `SET SESSION AUTHORIZATION DEFAULT`, `RESET ROLE`, `RESET ALL`, `CLOSE ALL`,

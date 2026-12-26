@@ -1440,6 +1440,15 @@
         "tools:cli/nvs-ext-new-and-nvs-ext-build"
       ],
       "text": "An extension with more than one memory, two tables or four core instances does not load. Before, one request that called such an extension could use the places of other requests, and their calls to an extension threw an `ExtensionError`."
+    },
+    {
+      "kind": "fixed",
+      "security": true,
+      "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:L/VI:L/VA:N/SC:N/SI:N/SA:N",
+      "features": [
+        "Core\\Db::open"
+      ],
+      "text": "`Core\\Db::open` now uses an open connection again only if it leads to the address that was checked for this call. Before, a reload could remove an address from `net.internal` while the host name got a new address. A later call could then still use the old connection to the removed address."
     }
   ],
   "unseen": {

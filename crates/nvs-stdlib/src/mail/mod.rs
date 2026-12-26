@@ -1907,7 +1907,7 @@ fn lease_for(
     let key = format!("mail:{endpoint}:{:016x}", trust.fingerprint());
     let ticket = match &snapshot {
         Some(snapshot) => nvs_runtime::pool::Ticket::for_block(snapshot, &key, bounds),
-        None => nvs_runtime::pool::Ticket::for_settings(key, bounds),
+        None => nvs_runtime::pool::Ticket::for_settings(key, None, bounds),
     };
     let max = bounds.max;
     let full = |waited: &str| {

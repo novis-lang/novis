@@ -802,7 +802,7 @@ fn interrupt(conn: &mut Connection) {
 /// Releases `conn` to this thread's pool under `key`, as a request's teardown
 /// does, and takes back whatever the next lease under that key is handed.
 fn released_and_taken(key: &str, conn: Connection) -> Option<Connection> {
-    let ticket = Ticket::for_settings(key.to_owned(), PoolBounds::DEFAULT);
+    let ticket = Ticket::for_settings(key.to_owned(), None, PoolBounds::DEFAULT);
     let lease = pool::admit(ticket.clone()).expect("an empty pool grants a slot");
     pool::release(lease, Instant::now(), Box::new(conn));
     let again = pool::admit(ticket).expect("the release gave the slot back");

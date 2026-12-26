@@ -176,7 +176,7 @@ mod tests {
 
     /// The ticket of one block, under `bounds`.
     fn ticket(block: &str, bounds: PoolBounds) -> Ticket {
-        Ticket::for_settings(format!("mail-test:{block}"), bounds)
+        Ticket::for_settings(format!("mail-test:{block}"), None, bounds)
     }
 
     /// One message to `ada@example.com` through `ticket`'s pool, starting when it is called.
