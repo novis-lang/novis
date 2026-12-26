@@ -326,6 +326,7 @@ crate::record::codec_struct!(WrittenTypeArg {
     written_enum,
     route_attributes,
     path_graph,
+    answered,
 });
 crate::record::codec_struct!(Prepared { literal, fact });
 crate::record::codec_enum!(PreparedFact {
@@ -704,6 +705,15 @@ pub struct WrittenTypeArg {
     /// `None` for every member off that roster, and for a call whose `T` bound
     /// to no class, which `nvs-ir` passes as the empty string.
     pub path_graph: Option<Vec<PathNode>>,
+    /// Each method that the answers of a member on
+    /// `nvs_stdlib::registry::ANSWERED_COUNT_MEMBERS` name, with how many
+    /// parameters the interface declares for it. An answer may declare fewer,
+    /// and the double has to release and record every argument of the call.
+    /// `nvs-ir` encodes it as text and passes it last.
+    ///
+    /// `None` for every member off that roster, and for a call the checker
+    /// refused.
+    pub answered: Option<Vec<(String, u32)>>,
 }
 
 /// The facts a call off every written-type roster records: none.
@@ -718,6 +728,7 @@ static NO_WRITTEN_TYPE_ARG: WrittenTypeArg = WrittenTypeArg {
     written_enum: None,
     route_attributes: None,
     path_graph: None,
+    answered: None,
 };
 
 impl ResolvedCall {

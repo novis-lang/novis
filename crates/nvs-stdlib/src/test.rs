@@ -208,13 +208,17 @@
 //! whose field names are the method names and whose slots hold the callables;
 //! and for `partial`, `$real`'s descriptor names the methods the shape does not
 //! override. Each callable carries its declared arity and parameter tags in its
-//! own slots, which `nvs_runtime`'s callable module owns, so every
-//! [`nvs_runtime::MethodRow`] a
-//! double publishes is **the callable's** declared shape rather than a guess:
-//! a call that arrives through an erased view is checked against the body that
+//! own slots, which `nvs_runtime`'s callable module owns. A
+//! [`nvs_runtime::MethodRow`] a double publishes has the callable's tags, so a
+//! call that arrives through an erased view is checked against the body that
 //! will answer it, by the one implementation `check_param_tags` already is.
 //!
-//! **The callable is also the only source for it.** An interface's descriptor
+//! **A row's count is the method's and not the callable's.** A callable may
+//! declare fewer parameters, and a call still passes every argument. The
+//! double owns them all, so it records and releases them all, and
+//! [`nvs_runtime::call_callable`] passes on the leading ones that the callable
+//! takes. The count comes from the checker with the call
+//! ([`crate::registry::ANSWERED_COUNT_MEMBERS`]). An interface's descriptor
 //! carries a [`nvs_runtime::MethodRow`] for a *default* body and for nothing
 //! else — `nvs_types::layout::ClassLayout::methods` keeps only bodied methods,
 //! because a bodiless declaration names no code — so the interface cannot be
@@ -5940,19 +5944,18 @@ const REAL_FIELD: &str = "$real";
 
 /// One method a double answers, as [`descriptor_for`] needs it.
 ///
-/// [`Self::arity`] and [`Self::params`] are the **callable's** own declared
-/// shape, read off its slots by the caller — this module's *a double's
-/// descriptor is built here* says why a row's shape is the body's rather than
-/// the interface's, and an interface's descriptor could not answer it anyway:
-/// `nvs_types::layout::ClassLayout::methods` keeps only bodied methods, so a
-/// bodiless declaration has no row there to copy. For a method a `partial`
-/// delegates they are `$real`'s row's, that row being the one that will
-/// answer the call.
+/// [`Self::arity`] is the **method's** parameter count, because a call passes
+/// that many arguments and [`answer`] releases them all. The checker gives it
+/// ([`crate::registry::ANSWERED_COUNT_MEMBERS`]). [`Self::params`] has the tags
+/// the callable declares, read off its slots, and
+/// [`nvs_runtime::CALLABLE_PARAM_TAG_ANY`] for each parameter the callable does
+/// not take. For a method a `partial` delegates both are `$real`'s row's, that
+/// row being the one that will answer the call.
 #[derive(Clone, PartialEq, Eq)]
 pub(crate) struct Answer {
     /// The method's name, without [`SIGIL`].
     pub(crate) name: String,
-    /// How many parameters it declares, the receiver excluded —
+    /// How many parameters the method declares, the receiver excluded —
     /// [`nvs_runtime::MethodRow::arity`].
     pub(crate) arity: u32,
     /// Which [`Tag`] each of those requires —
@@ -6186,8 +6189,10 @@ nvs_runtime::nvs_helper! {
     /// not values: `crate::registry::WRITTEN_CLASS_MEMBERS` puts this member on
     /// the roster whose helper is handed a `nvs_runtime::ClassDesc`, the
     /// `array<...>` flag and an inline shape's wire contract ahead of its
-    /// declared parameters, and that roster's docs own why. So the arity here is
-    /// three more than the registry row's, and `$answers` is argument 3.
+    /// declared parameters, and that roster's docs own why. `$answers` is
+    /// argument 3, and argument 4 has the parameter count of each method it
+    /// names ([`crate::registry::ANSWERED_COUNT_MEMBERS`]). So the arity here is
+    /// four more than the registry row's.
     ///
     /// **The shape's own fields are the rows, and there is no other source for
     /// them**: an interface's descriptor carries no row for a method it merely
@@ -6196,10 +6201,11 @@ nvs_runtime::nvs_helper! {
     /// declaration already names rather than on anything unchecked — which is
     /// this module's last paragraph, and what the checker's own refusal
     /// replaces.
-    fn nvs_core_test_double(_ctx, args: [4]) {
+    fn nvs_core_test_double(_ctx, args: [5]) {
         let interface = written_interface(args[0], "double")?;
         let given = answers_of(args[3], "double")?;
-        let class = descriptor_for("double", interface, None, &rows_of(&given))?;
+        let rows = rows_of(&given, args[4], "double")?;
+        let class = descriptor_for("double", interface, None, &rows)?;
         Ok(double_of(class, Value::null(), retained(given)))
     }
 }
@@ -6209,7 +6215,7 @@ nvs_runtime::nvs_helper! {
     /// answers what it was given and delegates the rest (`rule:testing/doubles`).
     ///
     /// Arguments 0 to 2 are [`nvs_core_test_double`]'s three, so `$real` is
-    /// argument 3 and `$answers` argument 4.
+    /// argument 3, `$answers` argument 4 and the parameter counts argument 5.
     ///
     /// **The delegated rows are `$real`'s**, for the reason that member's own
     /// docs give: the class behind the double is the only place the shape of a
@@ -6218,7 +6224,7 @@ nvs_runtime::nvs_helper! {
     /// interface is small — a row is published for every method behind it but
     /// an interface default it does not override, and `descriptor_for`'s
     /// message names the count it found.
-    fn nvs_core_test_partial(_ctx, args: [5]) {
+    fn nvs_core_test_partial(_ctx, args: [6]) {
         let interface = written_interface(args[0], "partial")?;
         let real = args[3];
         let (_, behind) = object_of(real, "partial")?;
@@ -6230,7 +6236,7 @@ nvs_runtime::nvs_helper! {
                       `descriptor_for`'s read of its name also relies on"
         )]
         let declared = unsafe { &*interface };
-        let mut rows = rows_of(&given);
+        let mut rows = rows_of(&given, args[5], "partial")?;
         rows.extend(delegated_rows(declared, behind, &given));
         let class = descriptor_for(
             "partial",
@@ -6598,21 +6604,49 @@ fn answers_of(value: Value, member: &str) -> Result<Vec<Given>, Fault> {
         .collect())
 }
 
-/// One [`Answer`] per field the shape gave, each carrying its own callable's
-/// declared shape.
-fn rows_of(given: &[Given]) -> Vec<Answer> {
+/// One [`Answer`] per field the shape gave: the method's parameter count out
+/// of `counts`, and the tags its callable declares.
+///
+/// `counts` is the string that [`crate::registry::ANSWERED_COUNT_MEMBERS`]
+/// describes, a line `name count` for each method.
+///
+/// # Errors
+///
+/// A [`Fault::fatal`] where `counts` has no number for a field, or a smaller one
+/// than its callable declares. The checker refuses such a callable (`E0828`).
+fn rows_of(given: &[Given], counts: Value, member: &str) -> Result<Vec<Answer>, Fault> {
+    let counts = counts.as_text().unwrap_or_default();
     given
         .iter()
         .map(|(name, callable)| {
-            let (arity, params) = callable_shape(*callable);
-            Answer {
+            let (taken, params) = callable_shape(*callable);
+            let arity = counts
+                .lines()
+                .filter_map(|line| line.split_once(' '))
+                .find(|(method, _)| method == name)
+                .and_then(|(_, count)| count.parse::<u32>().ok())
+                .filter(|&count| count >= taken)
+                .ok_or_else(|| {
+                    Fault::fatal(format!(
+                        "internal error: `{NAME}::{member}` was called with no parameter count \
+                         that fits `{name}`"
+                    ))
+                })?;
+            Ok(Answer {
                 name: name.clone(),
                 arity,
-                params,
+                params: untaken_as_any(params, taken),
                 delegated: None,
-            }
+            })
         })
         .collect()
+}
+
+/// `params` with [`nvs_runtime::CALLABLE_PARAM_TAG_ANY`] in the nibble of each
+/// parameter from `taken` on: the callable does not take it, so any value may
+/// be there.
+fn untaken_as_any(params: u64, taken: u32) -> u64 {
+    params | u64::MAX.checked_shl(taken.saturating_mul(4)).unwrap_or(0)
 }
 
 /// One [`Answer`] per method of `real`'s class that `overridden` does not name
@@ -7097,7 +7131,13 @@ fn record(receiver: *mut nvs_runtime::ObjHeader, method: &str, args: &[Value]) {
                       below needs one of its own"
         )]
         let value = unsafe { nvs_runtime::OwnedValue::retained(*value) };
-        entry.append(value.into_raw());
+        // An `inout` argument is an address of the caller's frame under
+        // `Tag::Null`. The record outlives that frame, so it gets a plain `null`.
+        entry.append(if value.get().tag() == Some(nvs_runtime::Tag::Null) {
+            Value::null()
+        } else {
+            value.into_raw()
+        });
     }
     // A refusal here is the memory limit's, which has already ended the
     // request. The ledger is unchanged then, and the call is released.
@@ -8196,7 +8236,14 @@ mod tests {
             "a row the shape did not answer forwards to the real object"
         );
 
-        let mut rows = rows_of(&given);
+        let counts = Value::text("total 1\n");
+        let mut rows = rows_of(&given, counts, "partial").expect("a count for `total`");
+        let other = Value::text("rate 1\n");
+        assert!(
+            rows_of(&given, other, "partial").is_err(),
+            "a method with no count is refused"
+        );
+        dropped(other);
         assert!(
             rows.iter().all(|answer| answer.delegated.is_none()),
             "an overridden method answers from its own callable"
@@ -8219,7 +8266,8 @@ mod tests {
                       defined lives for the rest of the process"
         )]
         let inner = unsafe { &*first };
-        let mut again = rows_of(&given);
+        let mut again = rows_of(&given, counts, "partial").expect("a count for `total`");
+        dropped(counts);
         again.extend(delegated_rows(declared, inner, &given));
         let wrapped = descriptor_for("partial", table.desc(interface), Some(first), &again)
             .expect("the same three methods");

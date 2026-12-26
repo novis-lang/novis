@@ -2225,6 +2225,11 @@ fn own_obligations(qname: &QName, env: &Env<'_>, out: &mut Vec<(QName, String)>)
 /// parameter, so the type of a variable can hide a field no check compared. An
 /// optional field can also be absent. The type of a literal has exactly the
 /// fields it writes.
+///
+/// Returns each method the answers name with the number of parameters the
+/// interface declares for it, which `nvs-ir` passes to the member
+/// ([`crate::expr_table::WrittenTypeArg::answered`]). `None` for every other
+/// member, and for a call refused before its answers were compared.
 #[expect(
     clippy::too_many_arguments,
     reason = "the call's own parts, each of which one of the questions reads"
@@ -2238,7 +2243,7 @@ pub(crate) fn check_double_answers(
     slots: &[ArgSlot],
     call_span: Span,
     env: &mut Env<'_>,
-) {
+) -> Option<Vec<(String, u32)>> {
     // `Core\Test` is the only owner that stands in for a class rather than
     // building one ([`crate::derive::stands_in_for_a_class`]), and its two
     // members are the whole roster — every other `Core` call reaches this with
@@ -2248,17 +2253,15 @@ pub(crate) fn check_double_answers(
     let answers_at = match (stands_in_for_a_class(owner.as_str()), method) {
         (true, "double") => 0,
         (true, "partial") => 1,
-        _ => return,
+        _ => return None,
     };
-    let Some(first) = written.first().copied() else {
-        return;
-    };
+    let first = written.first().copied()?;
     // A type argument that names no declaration at all is
     // `E_TYPE_ARG_NOT_A_CLASS`, reported where the written class is read
     // (`crate::expr::args::written_class_of`), so this asks only the narrower
     // question that refusal leaves open: the name resolved, and to what kind.
     let Ty::Class(interface, _) = env.interner.get(first) else {
-        return;
+        return None;
     };
     let interface = interface.clone();
     if env.symbols.get(&interface).map(|symbol| symbol.kind) != Some(SymbolKind::Interface) {
@@ -2276,20 +2279,20 @@ pub(crate) fn check_double_answers(
                  method bodies, and a double has neither",
             ),
         );
-        return;
+        return None;
     }
     let Some(index) = slots
         .iter()
         .position(|slot| *slot == ArgSlot::Param(answers_at))
     else {
         // The argument count is already an error.
-        return;
+        return None;
     };
     let CallArgs::List(list) = args else {
-        return;
+        return None;
     };
     let (Some(arg), Some(ty)) = (list.get(index), arg_types.get(index).copied()) else {
-        return;
+        return None;
     };
     if !matches!(arg.value.unparenthesized().kind, ExprKind::AnonObject(_)) {
         let found = env.interner.describe(ty);
@@ -2305,7 +2308,7 @@ pub(crate) fn check_double_answers(
                  its method"
             )),
         );
-        return;
+        return None;
     }
     let named = answered_methods(ty, env);
 
@@ -2332,9 +2335,9 @@ pub(crate) fn check_double_answers(
             )),
         );
     }
-    check_answer_signatures(&interface, &named, call_span, env);
+    let answered = check_answer_signatures(&interface, &named, call_span, env);
     if method == "partial" {
-        return;
+        return Some(answered);
     }
 
     let mut seen = FxHashSet::default();
@@ -2362,6 +2365,7 @@ pub(crate) fn check_double_answers(
             )),
         );
     }
+    Some(answered)
 }
 
 /// One `E0828` per field of `named` that answers a method `interface` declares
@@ -2394,12 +2398,19 @@ pub(crate) fn check_double_answers(
 /// An answer that declares a parameter the method takes as `inout` is refused
 /// too. No callable takes one, so the double has no value to pass there. An
 /// answer that stops before that parameter is accepted.
+///
+/// A method that two parents of `interface` declare with different parameter
+/// counts is refused as well. A call through one parent passes fewer arguments
+/// than a call through the other, and a double has one row for both, with one
+/// count.
+///
+/// Returns the count of each method that it compared.
 fn check_answer_signatures(
     interface: &QName,
     named: &[(String, TypeId)],
     call_span: Span,
     env: &mut Env<'_>,
-) {
+) -> Vec<(String, u32)> {
     let declarations = named.iter().flat_map(|(name, field)| {
         declarations_above(std::iter::once(interface), name, env)
             .into_iter()
@@ -2407,9 +2418,33 @@ fn check_answer_signatures(
     });
     let declarations: Vec<_> = declarations.collect();
     let mut refused = FxHashSet::default();
+    let mut counts: Vec<(String, u32)> = Vec::with_capacity(named.len());
     for (name, field, declaring, sig) in declarations {
         if refused.contains(name) {
             continue;
+        }
+        let count = u32::try_from(sig.params.len()).unwrap_or(u32::MAX);
+        match counts.iter().find(|(counted, _)| counted == name) {
+            None => counts.push((name.clone(), count)),
+            Some(&(_, first)) if first == count => {}
+            Some(&(_, first)) => {
+                refused.insert(name);
+                env.diags.report(
+                    Diagnostic::error(
+                        code::E_DOUBLE_METHOD_SIGNATURE,
+                        format!(
+                            "`{interface}` inherits `{name}` with {first} and with {count} \
+                             parameter(s)"
+                        ),
+                    )
+                    .with_primary(call_span, "one function cannot answer both")
+                    .with_help(format!(
+                        "no class can implement `{interface}`. Declare `{name}` with the same \
+                         parameters in both parents"
+                    )),
+                );
+                continue;
+            }
         }
         let sig = bind_answer(interface, &declaring, &sig, env);
         let expected = env
@@ -2472,6 +2507,7 @@ fn check_answer_signatures(
             .with_help(help),
         );
     }
+    counts
 }
 
 /// The method names one double's shape of answers implements paired with the

@@ -6056,6 +6056,10 @@ impl<'a> Lowering<'a> {
         // `Lowering::path_graph_constant` owns it.
         let path_graph = nvs_types::core_takes_path_graph(class, method)
             .then(|| self.path_graph_constant(*cur, call.written().path_graph.as_deref()));
+        // `nvs_stdlib::registry::ANSWERED_COUNT_MEMBERS`' trailing string —
+        // `Lowering::answered_counts_constant` owns it.
+        let answered = nvs_types::core_takes_answered_counts(class, method)
+            .then(|| self.answered_counts_constant(*cur, call));
         let mut arg_values: crate::ir::Args = prepared
             .into_iter()
             .chain(source)
@@ -6068,6 +6072,7 @@ impl<'a> Lowering<'a> {
             .then(|| u32::try_from(arg_values.len()).expect("an argument count fits u32"));
         arg_values.extend(lowered.values);
         arg_values.extend(path_graph);
+        arg_values.extend(answered);
         arg_values.extend(site);
         arg_values.extend(query_site);
         // A proven callback is marked only for `Core\Arr`, whose members call

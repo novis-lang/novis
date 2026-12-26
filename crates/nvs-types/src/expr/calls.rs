@@ -852,6 +852,8 @@ pub(crate) fn infer_static_call(
     {
         reject_abstract_static_call(expr.span, class, owner, name, sig, ctx, env);
     }
+    // What a test double needs to know of its interface, for the call's record.
+    let mut answered = None;
     // The static-call half of the binding [`infer_method_call`] documents: the
     // called class is the one [`called_class_of`] reads off the written class.
     let called = resolved
@@ -1046,7 +1048,7 @@ pub(crate) fn infer_static_call(
         // typed. Static-only, like both members: a double declares no class, so
         // this is the whole of what `crate::conformance` would otherwise have
         // asked of one. See [`crate::conformance::check_double_answers`].
-        crate::conformance::check_double_answers(
+        answered = crate::conformance::check_double_answers(
             owner, name, &written, args, &arg_types, &slots, expr.span, env,
         );
         // A member that opens an isolate, which its row says by marking an
@@ -1247,6 +1249,9 @@ pub(crate) fn infer_static_call(
         // path is only its text at run time — see
         // `nvs_stdlib::registry::PATH_GRAPH_MEMBERS`.
         call.note_written(path_graph_of(qname, name, sig, env), |w| &mut w.path_graph);
+        // A double's function may take fewer parameters than its method — see
+        // `nvs_stdlib::registry::ANSWERED_COUNT_MEMBERS`.
+        call.note_written(answered, |w| &mut w.answered);
         env.exprs.record(expr.span, ExprInfo::Call(Box::new(call)));
     }
     // The return type already has `static` bound to the called class, above.

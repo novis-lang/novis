@@ -1,0 +1,22 @@
+--TEST--
+A double of an interface that inherits one method with two parameter counts does not compile — `rule:testing/doubles`
+--FILE--
+<?nvs
+// covers: Core\Test::double
+// A call through `Zone` gives one argument, and a call through `Hour` gives two.
+// One function cannot answer both.
+interface Zone {
+    public function at(string $zone): string;
+}
+
+interface Hour {
+    public function at(string $zone, int $hour): string;
+}
+
+interface Both extends Zone, Hour {}
+
+Both $both = Core\Test::double<Both>({at: fn(string $zone): string => $zone});
+--EXPECTF-ERROR--
+error[E0828]: `Both` inherits `at` with 1 and with 2 parameter(s)
+   --> case.nvs:15:%d
+%A

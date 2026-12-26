@@ -2,6 +2,14 @@
   "entries": [
     {
       "kind": "fixed",
+      "features": [
+        "Core\\Test::double",
+        "Core\\Test::partial"
+      ],
+      "text": "A function of a test double may take fewer parameters than the method. The double now frees and records every argument of the call. Before, it kept the other arguments in memory, and `Core\\Test::assertCalled` did not see them."
+    },
+    {
+      "kind": "fixed",
       "security": true,
       "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:H/VI:N/VA:N/SC:N/SI:N/SA:N",
       "features": [

@@ -4887,6 +4887,37 @@ impl<'a> Lowering<'a> {
         self.own_temporary(v);
         v
     }
+    /// The string a member on `nvs_stdlib::registry::ANSWERED_COUNT_MEMBERS`
+    /// takes as its last argument: a line `name count` for each method the
+    /// answers name. Staged as [`Self::path_graph_constant`] is.
+    ///
+    /// # Panics
+    ///
+    /// Panics naming the member when the checker recorded no counts, which is
+    /// one run's two halves disagreeing.
+    pub(crate) fn answered_counts_constant(
+        &mut self,
+        b: BlockId,
+        call: &nvs_types::expr_table::ResolvedCall,
+    ) -> ValueId {
+        let counts = call.written().answered.as_ref().unwrap_or_else(|| {
+            panic!(
+                "nvs-ir: `{}::{}` needs the parameter count of each method it answers, and \
+                 nvs_types recorded none",
+                call.class, call.method
+            )
+        });
+        let mut encoded = String::new();
+        for (name, count) in counts {
+            encoded.push_str(name);
+            encoded.push(' ');
+            encoded.push_str(&count.to_string());
+            encoded.push('\n');
+        }
+        let (v, _) = self.emit(b, Ty::Str, InstKind::ConstStr(encoded));
+        self.own_temporary(v);
+        v
+    }
     /// Appends one instruction that cannot fail. In a debug build a property
     /// read carries its statement, which the lend check names when the read
     /// finds a lent slot's poison ([`InstKind::LendPoison`]).

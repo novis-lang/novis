@@ -1,0 +1,84 @@
+--TEST--
+A double whose function takes fewer parameters than the method frees every argument of a call and records it — `rule:testing/doubles`, `rule:testing/interaction-after-the-fact`
+--FILE--
+<?nvs
+// covers: Core\Test::double, Core\Test::partial
+// A function of a double may leave out the last parameters of the method. The
+// call still gives all of them. The object below prints when it is freed, so
+// the output shows that nothing keeps it after the call and the record.
+final class Job {
+    private Iterator<int> $steps;
+
+    public function constructor(string $name) {
+        $this->steps = Job::run($name);
+        $this->steps->advance();
+    }
+
+    private static function run(string $name): Iterator<int> {
+        try {
+            yield 1;
+            yield 2;
+        } finally {
+            echo "freed ", $name, "\n";
+        }
+    }
+}
+
+interface Runner {
+    public function start(string $title, Job $job, int $priority): string;
+}
+
+final class RealRunner implements Runner {
+    public function start(string $title, Job $job, int $priority): string {
+        return "real " . $title;
+    }
+}
+
+final class Uses {
+    public static function double(): void {
+        Runner $double = Core\Test::double<Runner>({start: fn(string $title): string => "double " . $title});
+        echo $double->start("one", new Job("a"), 7), "\n";
+        Core\Test::assertCalled($double, Runner::start, {times: 1});
+        echo "end of the double\n";
+    }
+
+    public static function partial(): void {
+        Runner $partial = Core\Test::partial<Runner>(new RealRunner(), {start: fn(): string => "partial"});
+        echo $partial->start("two", new Job("b"), 8), "\n";
+        echo "end of the partial\n";
+    }
+}
+
+Uses::double();
+Uses::partial();
+
+// The record has the arguments that the function did not take.
+interface Clock {
+    public function at(string $zone, int $hour): string;
+}
+Clock $clock = Core\Test::double<Clock>({at: fn(string $zone): string => "noon in " . $zone});
+echo $clock->at("Rome", 12), "\n";
+Core\Test::assertCalled($clock, Clock::at, {times: 1, with: ["Rome", 12]});
+echo "recorded\n";
+
+// The values of a variadic parameter are one array in the record. A call through
+// `mixed` gives every argument too.
+interface Totals {
+    public function add(string $name, int ...$values): string;
+}
+Totals $totals = Core\Test::double<Totals>({add: fn(string $name): string => "added " . $name});
+echo $totals->add("sum", 1, 2, 3), "\n";
+mixed $any = $clock;
+echo $any->at("Oslo", 13) as string, "\n";
+Core\Test::assertCalled($clock, Clock::at, {times: 1, with: ["Oslo", 13]});
+--EXPECT--
+double one
+end of the double
+freed a
+partial
+end of the partial
+freed b
+noon in Rome
+recorded
+added sum
+noon in Oslo

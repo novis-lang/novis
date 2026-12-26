@@ -4599,6 +4599,34 @@ pub fn takes_path_graph(class: &str, method: &str) -> bool {
         .any(|(owner, name)| *owner == class && *name == method)
 }
 
+/// The members handed how many parameters the interface declares for each
+/// method their answers name, as their **last** argument — `Core\Test::double`
+/// and `Core\Test::partial`.
+///
+/// An answer may declare fewer parameters than its method
+/// (`rule:testing/doubles`), while a call passes every argument the interface
+/// declares. An interface's descriptor has no row for a method without a body,
+/// so only the checker knows that number. It records the counts on the call
+/// (`nvs_types`' `WrittenTypeArg::answered`), and `nvs-ir` passes them as one
+/// string, a line `name count` for each method. The helper's `args: [N]`
+/// therefore counts one more than [`CoreMethod::params`] and
+/// [`WRITTEN_CLASS_MEMBERS`]' three do.
+///
+/// A callable reference to either member does not compile, because it names no
+/// type argument (`E0442`).
+///
+/// **What it spends:** one constant string per call site, read once per call.
+pub const ANSWERED_COUNT_MEMBERS: &[(&str, &str)] =
+    &[(r"Core\Test", "double"), (r"Core\Test", "partial")];
+
+/// Whether `class::method` is one of [`ANSWERED_COUNT_MEMBERS`].
+#[must_use]
+pub fn takes_answered_counts(class: &str, method: &str) -> bool {
+    ANSWERED_COUNT_MEMBERS
+        .iter()
+        .any(|(owner, name)| *owner == class && *name == method)
+}
+
 /// The members handed **the id of their call site in the program's query site
 /// table**, as their **last** argument — `rule:observability/a-query-span-names-its-call-site`.
 ///
