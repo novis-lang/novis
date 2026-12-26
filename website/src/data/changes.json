@@ -772,6 +772,18 @@
     {
       "kind": "fixed",
       "security": true,
+      "breaking": true,
+      "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:N/VI:L/VA:N/SC:N/SI:N/SA:N",
+      "features": [
+        "lang:types/the-conversion-operator-as",
+        "lang:types/qualifiers-tainted-and-secret"
+      ],
+      "text": "`$value as {ids: array<int>}` and the same test with `is` now keep the keys of `ids` tainted if they can come from outside the program. Before, a visitor's key became a plain `string` in a loop.",
+      "instead": "Write `tainted string` for the key in the loop, or call `Core\\Arr::values` if you need only the values."
+    },
+    {
+      "kind": "fixed",
+      "security": true,
       "cvss": "CVSS:4.0/AV:L/AC:L/AT:P/PR:N/UI:N/VC:L/VI:N/VA:N/SC:N/SI:N/SA:N",
       "features": [
         "Core\\Debug::dump",

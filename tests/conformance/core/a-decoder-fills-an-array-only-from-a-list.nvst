@@ -1,0 +1,51 @@
+--TEST--
+a decoder fills an array property, a field of a shape and a list target only from a list, so no key from the document is in one — `rule:security/taint-propagation`
+--FILE--
+<?nvs
+use Core\Arr;
+use Core\Json;
+
+#[Core\Json\Derive]
+class Line
+{
+    public function constructor(public int $n) {}
+}
+
+#[Core\Json\Derive]
+class Form
+{
+    public function constructor(public array<int> $ids, public array<Line> $lines, public array<array<int>> $grid) {}
+}
+
+class Attempt
+{
+    public static function at(string $name, callable(): string $read): void
+    {
+        try {
+            string $key = $read();
+            echo $name, ": key ", $key, "\n";
+        } catch (ParseError $e) {
+            echo $name, ": refused\n";
+        }
+    }
+}
+
+Attempt::at("a list target", fn(): string => Arr::keys(Json::decodeAs<array<Line>>("{\"evil\":{\"n\":1}}"))[0]);
+Attempt::at("numbers", fn(): string => Arr::keys(Json::decodeAs<Form>("{\"ids\":{\"evil\":1},\"lines\":[],\"grid\":[]}")->ids)[0]);
+Attempt::at("objects", fn(): string => Arr::keys(Json::decodeAs<Form>("{\"ids\":[],\"lines\":{\"evil\":{\"n\":1}},\"grid\":[]}")->lines)[0]);
+Attempt::at("a list in a list", fn(): string => Arr::keys(Json::decodeAs<Form>("{\"ids\":[],\"lines\":[],\"grid\":[{\"evil\":1}]}")->grid[0])[0]);
+Attempt::at("a shape", fn(): string => Arr::keys(Json::decodeAs<{ids: array<int>}>("{\"ids\":{\"evil\":1}}")->ids)[0]);
+array<mixed> $keyed = ["ids" => ["evil" => 1]];
+Attempt::at("shapeAs", fn(): string => Arr::keys(Arr::shapeAs<{ids: array<int>}>($keyed)->ids)[0]);
+array<mixed> $rows = ["evil" => ["n" => 1]];
+Attempt::at("a list of shapeAs", fn(): string => Arr::keys(Arr::shapeAs<array<{n: int}>>($rows))[0]);
+Attempt::at("a real list", fn(): string => Arr::keys(Json::decodeAs<Form>("{\"ids\":[7],\"lines\":[],\"grid\":[]}")->ids)[0]);
+--EXPECT--
+a list target: refused
+numbers: refused
+objects: refused
+a list in a list: refused
+a shape: refused
+shapeAs: refused
+a list of shapeAs: refused
+a real list: key 0

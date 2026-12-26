@@ -1764,9 +1764,26 @@ written too. An array the program fills with tainted values under its own litera
 which is the safe direction: write `tainted string $k`, and bind or escape the key where it reaches a
 sink. A `KeyedIterable<K, V>` key binds its `K` as written, so a `Core\ObjectMap<tainted string, V>`
 key binds `tainted string` and a plain `string` key there is refused the same way
-([`iteration/keyed-interfaces`](iteration.md#iteration-keyed-interfaces)). The bound is a map nested in a decoded target: a `postAs<Form>` whose `Form` has an `array<int>`
-field is keyed by the peer and has clean elements, so its keys bind as plain `string`. An object's fields are
-read the same way: a shape target of `as` or `is` over a class takes each text field from the field of
+([`iteration/keyed-interfaces`](iteration.md#iteration-keyed-interfaces)).
+**Elements with no text show nothing, so the key says it: `array<tainted string, int>`.** An `as` and an
+`is` over a value whose keys can come from outside give that type for `array<int>`, and so does each
+`Core` member that copies an argument's keys (`KEEPS_KEYS` and `COPIES_KEYS` in
+`crates/nvs-stdlib/src/arr.rs`). It takes every string-keyed array, and it does not fit a plain
+`array<int>` (`E0401`). A `Core` parameter takes it where the row writes an array. `Core\Arr::values`
+numbers the values and gives the plain `array<int>`. Where the element type is `tainted` or `mixed`, the
+two forms are one type. A shape target of `as` or `is` gets that key in each field: over an object whose
+`ids` is `mixed`, `$o as {ids: array<int>}` has the field `array<tainted string, int>`. The field of that name in
+the operand decides, and a field the operand does not declare counts as outside.
+
+**A decoder copies no key from its document.** `Core\Json::decodeAs`, `Core\Request::jsonAs`,
+`Core\Arr::shapeAs` and the other typed decoders fill an `array<T>` only from a list and number it from 0. A JSON
+object there is a `ParseError`, at every depth. So `array<int>` in a decoded class or shape has the program's
+own keys, and needs no `tainted string`
+(`tests/conformance/core/a-decoder-fills-an-array-only-from-a-list.nvst`). A document's keys are read through an
+`array<mixed>` field. Declined: asking `array<tainted string, T>` of each such field, which refuses correct
+programs for keys no document can reach.
+
+An object's fields are read the same way: a shape target of `as` or `is` over a class takes each text field from the field of
 that name, so a field that is `mixed`, `object` or tainted, or one the class does not declare and only
 a subclass could, counts as outside text. Where the text would land in a type the program *wrote* — a
 shape target of `as` or `is` over a `mixed` or `object` operand or over such an object, or a `foreach`
@@ -1778,6 +1795,10 @@ qualified fields are all `tainted` is admitted by `as`, and over an unchecked su
 tested with the qualifier erased; a `secret` field stays refused. A literal that was stored in `mixed`
 and is genuinely trusted, or the text of a `Stringable` object pulled out of one, is recovered with
 [`security/assert-trusted`](security.md#security-assert-trusted), or with the sink's own launderer.
+
+**Text out of a plain `object` or an `iterable` is `tainted`,** as text out of `mixed` is. `$o as string`,
+`"{$o}"`, a `.` and `$i as array<string>` all give a tainted result, because neither type names what is in
+the value. A `Core\Ldap\Filter` made from a request is an `object` too.
 
 **A key from outside enters only an array whose keys read back tainted.** Since the element type is
 the only evidence, `$m[$key] = …` with a `tainted` key into an array whose element type carries
@@ -1852,11 +1873,8 @@ forgot.
 - **A hidden, source-marked `mixed`** carrying an invisible "came from outside" bit. It is lost at the
   first `mixed` parameter or property, it cannot be written in a declaration, and `tainted mixed` is
   refused for the same reason ([`security/tainted-qualifier`](security.md#security-tainted-qualifier)).
-- **A key qualifier on the array type**, such as `array<tainted string => T>`, set by the members
-  that fill an array from outside. It is exact, and it closes the nested-map bound above, but it adds
-  a type parameter to every array and a second axis to assignability, which simplicity does not buy
-  until that shape turns up in practice. A write with a `tainted` key into a plain-keyed array is
-  refused instead, which keeps the element type's evidence true.
+- **A run-time check that an `array<int>` from outside has only number keys.** The keys would then be
+  clean with no new type, but `is array<int>` would be false for a map of whole numbers.
 - **Letting a `tainted` key through when it updates a key that is already there.** Whether it is
   there is a run-time fact, so the checker would have to trust an `Core\Arr::hasKey` test that the
   next statement can invalidate.
@@ -2844,10 +2862,15 @@ at every placement: a declaration, an assignment, a property, a return, a parame
 variable, and `array<secret string>` into `array<mixed>`. `secret mixed` takes any value, and a value
 read out of it is `secret` too: an element read is `secret mixed`, and text out of it through `as` or
 `is` is `secret tainted string`, since text out of any `mixed` is `tainted`. Every sink refuses it. A
-`Core` parameter declared `mixed` still takes a `secret` argument, because each `Core` sink that
-declares one refuses the value at the call with its own code
+`Core` parameter declared `mixed` refuses a `secret` argument too, with a code that says why
 ([`security/secret-sinks-refuse`](security.md#security-secret-sinks-refuse)). There is no `tainted mixed`: `mixed` already carries `tainted`.
 `secret mixed` is `mixed` below the checker, so it costs nothing at run time.
+
+**An anonymous object keeps a `secret` field only under a type that names it.** `{token: $secret}` does
+not become an `object`, nor a shape without the field `token`. The value has no mark at run time, so an
+encoder, a dump or a field read of the wider type would give the text back plain. A class instance does
+become an `object`, because its class declares which properties are `secret`. The cost is that a program
+names the field in the shape, or leaves the secret out of the object.
 
 Two orthogonal questions — trust and confidentiality — get their own checked axis instead of being
 conflated into one. `tainted` asks whether a value's shape is safe for a sink; `secret` asks where the
@@ -3004,6 +3027,17 @@ refused at the call, by every sink that takes `mixed`. A `Throwable` message req
 credential in an exception message ends up in a stack trace or an error page. The dump placeholder is
 a built-in rule keyed on the declared type, applied the same way to every class, and no class can hook
 or override it.
+
+**A `mixed` parameter of `Core` refuses a `secret` value unless its class is on a list.** `mixed` does not
+keep the mark, so `Core\Str::format`, `Core\Response::sendJson` or `Core\Uri::buildQuery` would return or
+send the value as plain text. A sink with a message of its own reports first, and every other member is
+refused by `reject_secret_mixed_argument` in `crates/nvs-types/src/expr/quals.rs`, so a new member fails
+closed. `TAKES_SECRET_MIXED` there has the classes that take one: the database and directory classes,
+`Core\Reflect`, and `Core\Test`, which has its own roster. `Core\Str::format` returns no `secret string`
+instead, because `.` already joins text and keeps the mark.
+
+**A dump shows a generator's class and no slot.** Its slots are its parameters and local variables, and
+none of them is a declared property that could be marked.
 
 **A database error keeps the server's text only when no bound value is `secret`.** A server can quote
 a bound value in its error, so that text is a sink too. The checker notes every `secret` value
@@ -3305,7 +3339,8 @@ round trip cleaned it, the standard library would itself be the bypass.
 reaches into a shape's fields, which a `Core` row's does not: an extension's record is built by the
 call, so every field of it is the call's output. Each method's `MethodSig::contagious_return` is
 that tainted result, and a result with no `string` or `bytes` in it refuses a `tainted` argument
-rather than dropping the bit (`crates/nvs-types/tests/extensions.rs`). A built-in component's
+rather than dropping the bit (`crates/nvs-types/tests/extensions.rs`). So does a result with a `Core\Uri`
+in it, also beside a `string`, because an object has no `tainted` form. A built-in component's
 engine is no exception, so a component's own source types what an upload's records carry as
 `tainted`: the cells `Novis\Spreadsheet\Reader` reads from a `tainted bytes` workbook are
 (`tests/conformance/novis/spreadsheet-a-cell-read-from-an-upload-is-tainted.nvst`).
@@ -3351,12 +3386,20 @@ each of its returns is `tainted` whatever its methods declare (`nvs_ext::manifes
 The request decides, not the operator's grant: a program's types do not change with its configuration,
 and an entry with no `grants` returns the same types as one with them.
 
+**A source never returns a `Core\Uri`**, at any depth of its result. An object has no `tainted` form, and
+`Core\Uri::host` and its siblings return a plain `string`, so the address a reply chose would come out
+clean. The manifest does not load, and `nvs ext pack` does not write it. Such a method returns the
+address as a `string`, and the program checks it before it parses it. The other `Core` value classes are
+numbers, a known time zone, or bytes that their own readers return `tainted`.
+
 **On disk.** A manifest's `"sink": true` parameter and `"source": true` method are both checked
 (`tests/conformance/reject/a-tainted-argument-to-an-extension-sink-does-not-compile.nvst`,
 `tests/conformance/ext/an-extension-declared-source-taints-its-result.nvst`), and so is a manifest
 that requests I/O (`crates/nvs-types/tests/extensions.rs`).
 
 **Declined:**
+- **Making `Core\Uri`'s readers return `tainted string`.** `Core\Uri::parse` refuses `tainted` text, so
+  every address a program builds is its own. Each of them would pay for the one an extension returns.
 - **Trusting `"source"` alone.** A manifest that reads files but forgot `"source": true` returned
   their bytes untainted, so an omission in a third party's manifest let outside text reach a sink.
 - **Deciding by the grant.** The operator's grant can change at a reload, and a program's types would

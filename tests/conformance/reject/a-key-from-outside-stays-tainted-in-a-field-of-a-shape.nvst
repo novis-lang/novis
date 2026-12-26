@@ -1,0 +1,50 @@
+--TEST--
+an array of numbers in a field of a shape keeps its keys `tainted` when the shape is made with `as` or `is` from an object with a `mixed` field — `rule:security/taint-propagation`
+--FILE--
+<?nvs
+class Holder
+{
+    public function constructor(public mixed $ids, public array<int> $own) {}
+}
+
+mixed $m = Core\Json::decode("{\"a\":1}");
+mixed $p = { ids: $m };
+var $holder = new Holder($m, [1, 2]);
+
+// Each of these compiles: the key is `tainted`, or the program made it.
+var $good = $p as {ids: array<int>};
+foreach ($good->ids as tainted string $marked => int $number) { echo $number; }
+array<int> $numbers = Core\Arr::values($good->ids);
+var $clean = $holder as {own: array<int>};
+foreach ($clean->own as string $position => int $mine) { echo $mine; }
+
+// Each of these gives a key from outside as plain text.
+foreach (($p as {ids: array<int>})->ids as string $k1 => int $v1) { echo $v1; }
+if ($p is {ids: array<int>}) {
+    foreach ($p->ids as string $k2 => int $v2) { echo $v2; }
+}
+var $fromClass = $holder as {ids: array<int>};
+foreach ($fromClass->ids as string $k3 => int $v3) { echo $v3; }
+var $deep = $p as {ids: {counts: array<int>}};
+foreach ($deep->ids->counts as string $k5 => int $v5) { echo $v5; }
+array<int> $plain = $good->ids;
+--EXPECT--
+
+--EXPECTF-ERROR--
+error[E0851]: this key can come from outside the program, so it must be `tainted string`
+   --> case.nvs:19:%d
+%A
+error[E0851]: this key can come from outside the program, so it must be `tainted string`
+   --> case.nvs:21:%d
+%A
+error[E0851]: this key can come from outside the program, so it must be `tainted string`
+   --> case.nvs:24:%d
+%A
+error[E0851]: this key can come from outside the program, so it must be `tainted string`
+   --> case.nvs:26:%d
+%A
+error[E0401]: expected `array<int>`, found `array<tainted string, int>`
+   --> case.nvs:27:%d
+%A
+error: aborting due to 5 errors
+To read what a code means and how to fix it, run `nvs agent show <code>`.

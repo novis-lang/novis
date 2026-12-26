@@ -148,7 +148,8 @@ pub(crate) fn infer_conversion(
             env,
         );
     }
-    apply_qualifier_conversion_rule(inner_ty, result, env.interner)
+    let result = apply_qualifier_conversion_rule(inner_ty, result, env.interner);
+    super::quals::outside_keys_in_fields(inner_ty, result, env)
 }
 
 /// `rule:types/class-reference`: **a written-out class name is decided at compile time.**

@@ -145,6 +145,7 @@ fn infer_against_type(
         CalledClass::Test { nullable } => Some(nullable),
     };
     let tested = keep_subject_qualifiers(subject, tested, ErasingPosition::TypeTest, env.interner);
+    let tested = super::quals::outside_keys_in_fields(subject, tested, env);
     if let Some(nullable) = called
         && !never_holds(subject, tested, env)
     {

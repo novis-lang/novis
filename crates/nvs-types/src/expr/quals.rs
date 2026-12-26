@@ -762,6 +762,116 @@ fn field_from_outside(from: TypeId, name: &str, wanted: TypeId, env: &mut Env<'_
         || untainted_field_from_outside(source, wanted, env)
 }
 
+/// [`outside_keys_kept`] for the fields of each shape in `to`, the target of an
+/// `as` or an `is` over a `from`: a field `array<int>` is
+/// `array<tainted string, int>` when the keys of the value that fills it can
+/// come from outside the program. The conversion checks the elements of that
+/// array and never its keys.
+///
+/// The value that fills a field is the one [`field_from_outside`] reads: the
+/// field of that name in a shape or a class. A name `from` does not declare is
+/// as unknown as a field of an `object`, so its keys count as outside.
+pub(crate) fn outside_keys_in_fields(from: TypeId, to: TypeId, env: &mut Env<'_>) -> TypeId {
+    if fields_unchecked(from, env.interner) {
+        return with_outside_keys_in_shapes(to, env.interner);
+    }
+    match env.interner.get(to).clone() {
+        Ty::Shape(fields) => {
+            let mut fields = fields.to_vec();
+            for field in &mut fields {
+                field.ty = field_keys_kept(from, &field.name, field.ty, env);
+            }
+            env.interner.shape(fields)
+        }
+        Ty::Array(elem, key) => {
+            let elem = elements_of(from, env.interner)
+                .into_iter()
+                .fold(elem, |elem, source| {
+                    outside_keys_in_fields(source, elem, env)
+                });
+            env.interner.array_keyed(elem, key)
+        }
+        Ty::Union(members) => {
+            let members: Vec<TypeId> = members
+                .iter()
+                .map(|&member| outside_keys_in_fields(from, member, env))
+                .collect();
+            env.interner.make_union(members)
+        }
+        _ => to,
+    }
+}
+
+/// The type `wanted` of the field `name` in a shape target, with the keys of
+/// the value in `from` that fills it ([`outside_keys_in_fields`]).
+fn field_keys_kept(from: TypeId, name: &str, wanted: TypeId, env: &mut Env<'_>) -> TypeId {
+    let source = match env.interner.get(from).clone() {
+        Ty::Union(members) | Ty::Intersection(members) => {
+            return members.iter().fold(wanted, |wanted, &member| {
+                field_keys_kept(member, name, wanted, env)
+            });
+        }
+        Ty::Class(qname, args) => {
+            crate::signatures::resolve_property(&qname, name, env.signatures, env.graph).map(
+                |declared| crate::generics::with_class_args(&qname, &args, declared, env.interner),
+            )
+        }
+        Ty::Shape(fields) => fields
+            .iter()
+            .find(|field| field.name == name)
+            .map(|field| field.ty),
+        // No other value has fields: a scalar, an array, a callable.
+        _ => return wanted,
+    };
+    let Some(source) = source else {
+        let outside = env.interner.tainted_string();
+        let wanted = with_plain_keys_as(wanted, outside, env.interner);
+        return with_outside_keys_in_shapes(wanted, env.interner);
+    };
+    let wanted = outside_keys_kept(source, wanted, env.interner);
+    outside_keys_in_fields(source, wanted, env)
+}
+
+/// `ty` with [`with_plain_keys_as`] and the key `tainted string` in each field
+/// of each shape in it, at any depth.
+fn with_outside_keys_in_shapes(ty: TypeId, interner: &mut TypeInterner) -> TypeId {
+    match interner.get(ty).clone() {
+        Ty::Shape(fields) => {
+            let outside = interner.tainted_string();
+            let mut fields = fields.to_vec();
+            for field in &mut fields {
+                let keyed = with_plain_keys_as(field.ty, outside, interner);
+                field.ty = with_outside_keys_in_shapes(keyed, interner);
+            }
+            interner.shape(fields)
+        }
+        Ty::Array(elem, key) => {
+            let elem = with_outside_keys_in_shapes(elem, interner);
+            interner.array_keyed(elem, key)
+        }
+        Ty::Union(members) => {
+            let members: Vec<TypeId> = members
+                .iter()
+                .map(|&member| with_outside_keys_in_shapes(member, interner))
+                .collect();
+            interner.make_union(members)
+        }
+        _ => ty,
+    }
+}
+
+/// The element type of each array `ty` can be.
+fn elements_of(ty: TypeId, interner: &TypeInterner) -> Vec<TypeId> {
+    match interner.get(ty) {
+        Ty::Array(elem, _) => vec![*elem],
+        Ty::Union(members) => members
+            .iter()
+            .flat_map(|&member| elements_of(member, interner))
+            .collect(),
+        _ => Vec::new(),
+    }
+}
+
 /// Whether `ty` carries `rule:security/secret-qualifier`'s `secret` qualifier — on its own or
 /// composed with `tainted`, or as `secret mixed`. The `secret`-axis counterpart of [`is_tainted`];
 /// the two are independent bits, so a caller checking one never implies

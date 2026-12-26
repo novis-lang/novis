@@ -56,9 +56,19 @@ key binds `tainted string` and a plain `string` key there is refused the same wa
 `crates/nvs-stdlib/src/arr.rs`). It takes every string-keyed array, and it does not fit a plain
 `array<int>` (`E0401`). A `Core` parameter takes it where the row writes an array. `Core\Arr::values`
 numbers the values and gives the plain `array<int>`. Where the element type is `tainted` or `mixed`, the
-two forms are one type. The bound is a map nested in a decoded target: a `postAs<Form>` whose `Form` has an `array<int>`
-field is keyed by the peer and has clean elements, so its keys bind as plain `string`. An object's fields are
-read the same way: a shape target of `as` or `is` over a class takes each text field from the field of
+two forms are one type. A shape target of `as` or `is` gets that key in each field: over an object whose
+`ids` is `mixed`, `$o as {ids: array<int>}` has the field `array<tainted string, int>`. The field of that name in
+the operand decides, and a field the operand does not declare counts as outside.
+
+**A decoder copies no key from its document.** `Core\Json::decodeAs`, `Core\Request::jsonAs`,
+`Core\Arr::shapeAs` and the other typed decoders fill an `array<T>` only from a list and number it from 0. A JSON
+object there is a `ParseError`, at every depth. So `array<int>` in a decoded class or shape has the program's
+own keys, and needs no `tainted string`
+(`tests/conformance/core/a-decoder-fills-an-array-only-from-a-list.nvst`). A document's keys are read through an
+`array<mixed>` field. Declined: asking `array<tainted string, T>` of each such field, which refuses correct
+programs for keys no document can reach.
+
+An object's fields are read the same way: a shape target of `as` or `is` over a class takes each text field from the field of
 that name, so a field that is `mixed`, `object` or tainted, or one the class does not declare and only
 a subclass could, counts as outside text. Where the text would land in a type the program *wrote* — a
 shape target of `as` or `is` over a `mixed` or `object` operand or over such an object, or a `foreach`

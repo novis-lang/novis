@@ -51,7 +51,8 @@ between two kinds.
   JSON object otherwise, so string keys change nothing in the encoded output.
 
 **An array may be keyed by the cases of an enum: `array<E, T>`.** The key parameter comes first and
-is optional, and it must be an enum, file-scope or class-scoped. Any other key type, `array<string, T>`
+is optional, and it is an enum, file-scope or class-scoped, or the `tainted string` of the next
+paragraph. Any other key type, `array<string, T>`
 too, is `E1017` where it is written, and its help says that `array<T>` is already keyed by strings.
 The type is `Ty::Array(elem, key)`, with `key` the enum or nothing, so a reader that ignores the key
 reads the `array<T>` the value is assignable to, and every qualifier walk still sees the element.
@@ -85,8 +86,13 @@ reads the `array<T>` the value is assignable to, and every qualifier walk still 
   decimal string with no allocation, and a packed position costs nothing. `as array<E, T>` costs one
   check per key.
 
+**`array<tainted string, T>` is an array whose keys can come from outside the program.** Its keys are
+strings like those of every `array<T>`, and the type only says that a key read back is `tainted`
+(`rule:security/taint-propagation`). An `array<T>` is read wherever it is expected, and the other direction
+is `E0401`. Where `T` has `tainted` or `mixed` in it, the two are one type. It costs nothing at run time.
+
 **The element type may be declared, and nests to any depth** — `array<uint>`, `array<array<int|string>>`,
-`array<User|null>`. The key is a `string`, or an enum given as a first parameter.
+`array<User|null>`. The key is a `string`, or an enum or `tainted string` given as a first parameter.
 
 - **Enforced on every write** — `$a['k'] = $v`, `$a[] = $v`, `+=`, and every `Core\Arr` member that
   builds an array. Where the value's static type satisfies the element type the check is compile-time
@@ -186,7 +192,7 @@ up to four times; a list never prepended to or cut holds nothing more.
   array declared to hold floats, for `Core\Json::encode` and `Core\Arr::sum` to see.
 - **The roster listed in prose as the authority.** A list in a document cannot track a table, and the
   door's members are the compiler's registry.
-- **`array<int, T>`, or any key type but an enum.** It brings back the integer key domain the first
+- **`array<int, T>`, or any key type but an enum and `tainted string`.** It brings back the integer key domain the first
   item above declines.
 - **A case as a key of a plain `array<T>`.** It would key by a number another enum shares, and give
   the key back as a `string`. `E0434` stays there.
