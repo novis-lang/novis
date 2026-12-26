@@ -1132,6 +1132,9 @@ session the bullets it ranks highest for the live goal, and names how many more 
   See `benches/members/README.md` and `benches/members/core/Session/get.scale.nvs`.
 
 ## Running things
+- **`bun nv linux-test --lib <name>` never runs a test of `nvs-cli`, and it exits 0.** That crate is
+  a binary, so `--lib` skips it and its `cfg(unix)` code is not even compiled. Use `--bin nvs <name>`
+  and look for `1 passed`. See `crates/nvs-cli/src/serve.rs`.
 - **A `cargo test` filter that names a file can match no test and still exit 0.** The tests of
   `endpoint/windows.rs` are in the module `endpoint::sys`, so the filter `endpoint::windows` ran nothing on Windows, and
   `endpoint::unix` nothing in WSL. Grep the output for the `test <name> ... ok` line of the test you wrote. See

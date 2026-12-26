@@ -371,18 +371,13 @@ finish. Code after `finish()` would then run in a `catch`, which its page rules 
 
 ### State
 
-Stages 1 to 5 are done, and stage 6 has begun. The register has 240 `unexamined` rows. Clippy was green at the last commit that changed code.
+Stages 1 to 5 are done, and stage 6 has begun. The register has 225 `unexamined` rows. Clippy was green at the last commit that changed code.
 
 - **A `spawn script` child frees its argument and its answer before their classes.** `Parts` (`crates/nvs-host/src/isolate.rs`) states the order of release. The new test of the argument is
   green, and it was red with `program` before `args`. Two more cases of the same cause are fixed and have no test, so the first item of `### Next` writes them.
 - The search for that cause read the other owners of a program or a class table in `nvs-host`, `nvs-cli`, `nvs-server` and `nvs-runtime` and found no more. The class table keeps the code pages
   (`ClassTable::keep_code`), so after-response work runs on mapped code. `nvs-server/src/schedule.rs` and the I/O files of `nvs-host` were not read for it.
-- **A second reader doubted each file of `nvs-host`, `nvs-config` and `nvs-cli`, and `sqlite/files.rs`.** What they reported is in `### Next`, and no session settled it yet.
-  49 rows of `nvs-stdlib` are `guarded`: three readers traced a test to each block by reading it. Those tests did not run.
-- **The walks of `Core\Csv::rows`, `Core\Json::decodeEach`, `encodeEach` and `Core\Markdown::toHtmlEach` refuse an `advance()` from inside their own `advance()`** with a `LogicError`, before a slot
-  is written. Its two cases ran and are green.
-- **A message of the engine writes no control character** (`Ctx::write_diagnostic_text`): a second child's error, the usage page and `Core\Command::help`. The old build wrote a raw
-  `ESC` in the first two, and the new test is green.
+- 49 rows of `nvs-stdlib` are `guarded`: three readers traced a test to each block by reading it. Those tests did not run.
 - The rows of the other files that stage 6 names as done are `guarded`. Their guards were found by name and did not run.
 - Not shown to be red on older code: parts 1, 2 and 4 of the case of the lent property, the guest's hole in the compile cache, a large alignment or addend in a cache
   entry, and the earlier tests that count references. No test runs a copied key the whole way with a server and two reloads.
@@ -392,6 +387,11 @@ Stages 1 to 5 are done, and stage 6 has begun. The register has 240 `unexamined`
   `array_ptr()` or `obj_ptr()` of a `Value`, as for `arr::borrowed`.
 - The nightly run 51927159047 is red on `7d05d59a4c` in `every_malformed_wire_request_kind_grows_nothing` alone, 2607 bytes above the first reading. 8f5b2cbd63 fixes that on the local
   `main` and is not in `origin/main`, so a nightly run stays red until a push.
+
+- **The reasons that the second readers of `nvs-host`, `nvs-config`, `nvs-cli` and `sqlite/files.rs` called false are right now**, with the fixes they needed. Clippy is green on Windows. The four
+  new tests ran and are green: a folder path with a NUL, an account's SID by its name, a launch variable that passes a descriptor, and a service's line that is not UTF-8.
+- 17 more rows are `guarded` by the tests that the readers traced. Those older tests did not run after the change. `tsan.rs` is reached only by the CI job `tsan`, which runs the scheduler's tests.
+- The test of the Unix socket's bind ran on Linux with the new mask and is green. It needs `bun nv linux-test --bin nvs <name>`, because `--lib` skips `nvs-cli` and exits 0 with no test run.
 
 ### Next
 
@@ -409,44 +409,12 @@ Stage 6, the `unsafe` code of the other crates. A hole needs its search for the 
     The encoded answer is alive at the drop of the table, so compare `live_bytes()` after `cross` with the reading at the drop, for `null` and for a long array of `int`. The two differences must be equal.
     Bytes do not show the wrong order well, because their encoded size is near their size in memory.
   - Then the row of `isolate.rs`, whose blocks at `copy_graph_to` and `discard_value` need their guards, and the row of `placed.rs`.
-- [ ] `crates/nvs-host/src/scheduler.rs:1087`: the false or incomplete reasons that the second readers named, and their rows. Each was read by a reader alone:
-  - The code of each was read twice, and nothing of it was changed. No fix below is written or compiled. The fixes that were chosen:
-    - `data.rs`: refuse a path with a NUL with `InvalidInput`, and read `last_os_error()` before `drop(descriptor)`. The test calls `platform::create` with such a path.
-    - `trust.rs`: `walk`, `examine`, `readable_by_others` and `copy_sid` become `unsafe` functions with a `# Safety` section. The other functions with a `PSID` (`trusted`, `sid_text`, `account_name`,
-      `in_administrators`) take a `&Sid` and stay safe, and `trusted` takes an `Option<Sid>`. `equal` goes away: a SID is a whole number of words, so `==` on two `Sid` gives the same result.
-    - `dispatch.rs`: the reader takes bytes to each line feed and converts them lossily, in a function with its own test. A line that is not UTF-8 ends the reader today, and the next print then panics.
-    - `serve.rs`: the mask of `bind_one` is `0o077 | (0o777 & !mode)`, so no file of another thread is open to another account during the bind, and `set_permissions` then gives the socket its mode.
-      `set_env` of `nvs dap` skips `LISTEN_PID`, `LISTEN_FDS` and `LISTEN_FDNAMES`. Run the test of the bind with `bun nv linux-test`.
-    - `fuzz.rs`: `Owned::adopt` becomes `unsafe`. `OwnedValue::bytes` replaces its use for the key, and one helper that returns `Result<Owned, i32>` serves `call` and `jwt_verified`. The uses in
-      `fuzz/event_stream.rs` and `fuzz/socket_client.rs` need a block, so check whether the register then wants a row for each file.
-    - `dap/stdio.rs`: the pipes still close, because their readers wait for the end. `Drop for Pipes` keeps `io::stdout().lock()` and `io::stderr().lock()` while it moves the streams, so a write of `std`
-      ends before the move or uses the new handle. A child process that starts at that moment is not covered.
-    - `scheduler.rs`: the reason says that a forced unwind starts in `yield_on`, which took `RUNNING` off, and that `ctx` drops with the stack while the yielder is still there.
-    - `sqlite/files.rs`: SQLite's bundled source reads only `pAppData`, `mxPathname`, `zName` and `xOpen` of the record in the platform's methods, by a search for `pVfs->`. All four are set here.
-    - `elevate.rs`: `FreeConsole` fails only where there is no console, which is a belief about Windows and was not looked up. The reason must not say that its result is checked.
-  - `crates/nvs-host/src/scheduler.rs:1087` and `:2170`: a forced unwind leaves the body and clears neither pointer. `ctx` drops with the stack, and `RUNNING` is empty because `yield_on` took it.
-  - `crates/nvs-config/src/data.rs:1034`: `CreateDirectoryW` cuts a path at a NUL inside it, where `std` refuses it. `drop(descriptor)` also runs before `last_os_error()`. Fix both.
-  - `crates/nvs-config/src/trust.rs:1127`: a failed call allocates nothing. `:1284`: the ACL must not be null, and `walk` is a safe function that takes a raw pointer.
-  - `crates/nvs-db/src/sqlite/files.rs:187`: the copied methods get this record and not `system`, so they may read only the copied fields.
-  - `crates/nvs-cli/src/serve.rs:3642`: under `nvs dap` the `env` of the launch request can set `LISTEN_PID`, so the variable does not prove that systemd passed the descriptor. `:3712`: the mask is
-    not always narrower than the old one.
-  - `crates/nvs-cli/src/stop.rs:146`: `fcntl` sets a flag on both ends. `crates/nvs-cli/src/dap/stdio.rs:196`: a thread that already has the old handle may still write to it.
-  - `crates/nvs-cli/src/dispatch.rs:362` and `:625`: the reader thread ends at the first line that is not UTF-8, and a later `println!` then panics. `crates/nvs-cli/src/elevate.rs:363`: the result
-    of `FreeConsole` is not checked.
-  - `crates/nvs-stdlib/src/fuzz.rs:351`: `Owned::adopt` is safe and takes a reference over, against the decision *A safe function may take a borrowed `Value`*.
-- [ ] `crates/nvs-host/src/cpuclock.rs:1`: the guards that the second readers traced, for the rows above once each reason is right:
-  - `nvs-host`: the tests of `cpuclock.rs`, `endpoint/unix.rs`, `endpoint/windows.rs`, `fs_events.rs`, `scheduler.rs` (also for `tsan.rs`) and `stack.rs` with the names `a_clock_read_from_another_thread_follows_the_thread_that_burned_it`,
-    `a_peer_of_another_account_is_closed_with_nothing_read`, `a_line_goes_each_way_and_two_connections_are_accepted_in_turn`, `a_local_directory_sends_events`,
-    `a_helper_reaches_the_yielder_through_the_context_alone` and `a_pooled_stack_gives_its_pages_back_when_its_core_is_idle`. Also `a_placed_path_child_answers_what_a_same_core_child_answers`
-    (`tests/placed_path.rs`, for `placed.rs`) and `the_watchdog_thread_runs_under_the_time_constraint_policy` (`watchdog.rs`).
-    No test reaches `endpoint/windows.rs:320` and `:334`.
-  - `nvs-config`: `prepare_creates_private_folders_that_pass_the_trust_check` (`data.rs`), `every_supported_host_answers_a_memory_budget` (`server.rs`), and for `trust.rs` also `an_owner_in_administrators_passes_for_any_account`
-    (`tests/trust.rs`), `a_name_is_looked_up_and_an_unknown_one_is_an_error` and `a_writable_file_system_and_a_missing_path_are_not_read_only`. No test reaches `trust.rs:1007`.
-  - `sqlite/files.rs`: `a_link_at_a_journals_name_is_not_followed` and `a_folder_replaced_after_the_open_is_not_followed` (`tests/sqlite_links.rs`), `a_super_journal_outside_the_folder_is_not_deleted` (`tests/sqlite_journal_names.rs`).
-  - `nvs-cli`: `a_tailed_log_file_is_read_across_a_rotation_and_a_truncation` (`tests/debug_ingest.rs`, for `reload.rs`), `adopting_a_socket_answers_on_its_listen_address` and
-    `a_unix_socket_listen_entry_binds_with_its_mode_on_unix_and_is_refused_once_elsewhere` (`serve.rs`), `a_server_stopped_with_a_request_still_parked_exits_cleanly` (`tests/one_binary.rs`, for `stop.rs`),
-    `stop_on_entry_stops_before_the_first_statement_and_env_reaches_the_program` and `a_launched_script_s_output_arrives_as_events_and_stdout_carries_frames_only` (`tests/dap.rs`).
-    No test sends a `null` in the launch `env` (`dap/mod.rs:684`).
+- [ ] `crates/nvs-host/src/endpoint/windows.rs:320`: three rows whose reasons are right and that lack a guard for one block each:
+  - `endpoint/windows.rs`: no test reaches `disconnect` (`:320`) and `wait_for_instance` (`:334`). `a_line_goes_each_way_and_two_connections_are_accepted_in_turn` covers the rest. Read who calls
+    each first. For the second, a client that opens the pipe while its one instance is in use would wait there.
+  - `crates/nvs-cli/src/dap/mod.rs:683`: no test sends a `null` in the launch `env`. `stop_on_entry_stops_before_the_first_statement_and_env_reaches_the_program` (`crates/nvs-cli/tests/dap.rs:410`)
+    could start the adapter with a variable set, send `null` for it and print it. `Client::start` (`:45`) starts the adapter and sets no variable.
+  - `crates/nvs-stdlib/src/fuzz.rs:404`: which fuzz target calls `check_fields` was not read. `jwt_verified` and `mail_parse` have the targets `jwt` and `mail_parse`.
 - [ ] `crates/nvs-cli/src/service.rs:3777`: blocks with no test that an ordinary account can reach. Each needs a small test:
   - `crates/nvs-cli/src/service.rs`: `Scm` through `Manager`: `last_run` and `stored` of an unused name, `stored("EventLog", …)`, its `Status`, and `Grant` with `Revoke` on a scratch file. On Unix `told(State::Reloading)`.
   - `crates/nvs-cli/src/elevate.rs`: `platform::elevated()`, compared with an independent check. `attach` with the pid of a process that has no console.
@@ -467,6 +435,13 @@ Stage 6, the `unsafe` code of the other crates. A hole needs its search for the 
 - Not read in the runtime: the order in which `crates/nvs-cli/src/runner.rs` drops its contexts, and the callers of `decode`, `of_operand` and `restricted`.
 - Not compared by `emit_helper`'s check: `emit_extension_call`, the call of `nvs_object_new_refused`, the variadic calls, and the floors of
   `nvs_runtime::bodiless_floor`, whose slots the virtual call fills. The first and the third pass their count.
+
+The full gate of the corrected reasons may be red in these:
+
+- `crates/nvs-cli/tests/dap.rs`, because the adapter keeps the locks of both streams while it moves them. A hang at the end of a session would come from there. None of it ran.
+- `crates/nvs-config/tests/trust.rs` and the unit tests of `trust.rs` and `data.rs`, because two SIDs are compared word for word and no longer by `EqualSid`. One of them ran.
+- The checks of `nvs-fuzz-checks` for `jwt`, `mail_parse`, `event_stream` and `socket_handshake`. They compile and did not run. The tests of `scheduler.rs`, whose comments alone changed.
+- `bun nv site --check changes` over the new entry, which did not run, the stamps of `tools:server/nvs-service` and `tools:editor/nvs-dap`, the unsafe register, the numbers page and a doc link.
 
 The full gate of the child's order of release may be red in these:
 
@@ -1084,6 +1059,7 @@ These may be red in the full gate:
 
 ### Backlog
 
+- A child process that starts while `nvs dap` moves its standard streams (`Drop for Pipes`, `crates/nvs-cli/src/dap/stdio.rs`) may still inherit the old pipe. Read in the code, not run.
 - `a_deadline_found_inside_the_tree_frees_the_open_elements` (`xml.rs`) is new and green. It was not shown red.
 - No case covers `current()` in the walks `lines`, `decodeEach` and a map, `Core\Html::later` in a slotted page, or a list column on PostgreSQL.
 - Four ways of the fixed answer leak have no test: a stopped `await`, a client's disconnect, a connection's end and the error handler script.
