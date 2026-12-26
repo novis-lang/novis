@@ -1250,6 +1250,23 @@ and not what else could run at one of its polls. So the runtime puts the rest of
 Declined: counting each such `finally` as touching any slot, because every one polls, and an element write of any
 program with such a generator would copy its array.
 
+**A task keeps its core while a call has a lent slot.** Every function polls at its entry and at each loop, and a poll
+at the end of a time slice lets another task of a `Core\Task::all` group run. That task could replace the slot and
+free the value under the call. No summary names a sibling's code. So `InstKind::LendHold` stands just before each
+call that is lent a value a slot names and that may poll: a Novis callee, or a `Core` member with a callback. The
+call's own code sets one word of the context and puts it back on every way out. While the word is set:
+
+- a task of a group does not yield. A request's own code still does, because no sibling shares its objects then;
+- a handler of `Core\Signal` and a debugger's stop at a poll wait for the first poll after the call;
+- in a task of a group, `nvs run` does not wait for its `[log] handler` script, and the floor writes that record.
+
+Outside the call, a poll or the record of a deprecated use between the slot's read and its store refuses the lend.
+**What it spends:** one word per context, and one load and two stores per such call. A long lent call in a group's
+task keeps its core until it returns or `cpu_time` stops it. An anonymous function that captures the object loses the
+lend, because its entry poll is between the read of the capture and the slot's read: one copy per such statement.
+Declined: a poll that counts as writing anything, because no Novis callee would then be lent a slot. Declined: `null`
+in the slot, because a callback may read the old value there.
+
 **A function compiled with the debug switch is lent no slot.** A debugger reads and writes any slot at a stop, so the
 summary of such a function is "anything". **What it spends:** one copy per such call, in a debugged program only.
 
@@ -2203,6 +2220,13 @@ operator.
 
 A guarded branch is cheaper with `is` than without it: the `as` a program wrote after a
 `Core\Reflect::typeOf` comparison, and its throw path, are gone, because the test narrows.
+
+**An array stays alive while its elements are tested.** The walk of `is array<T>` polls once per element,
+so another task of `Core\Task::all` can replace the property the array was read from. The test therefore
+holds a reference to an array it read from a property, a static property or an element of either. A walk that
+the runtime does in one call, such as the one of `array<int>`, has no poll and holds nothing
+(`tests/conformance/in-place/a-task-that-replaces-a-property-does-not-free-an-array-another-task-tests.nvst`).
+It costs one retain and one release per test.
 
 **Memory:** none. `is` adds no representation, and every row reads a tag a value already carries.
 A class row, `is static` among them, walks the descriptor chain the value already points to.

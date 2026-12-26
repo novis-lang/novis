@@ -490,24 +490,27 @@ fn text_of<'a>(args: &'a [Value], member: &str) -> Result<&'a str, Fault> {
 /// URL in the one network the word exists for, since the resolver it reaches
 /// there has no route outward.
 ///
+/// `until` is the end of the caller's own `deadline`, and the lookup stops there.
+///
 /// # Errors
 ///
 /// A thrown `RuntimeError` for any of them: the text is not a URL, its
 /// scheme is outside the roster, it names no host, or the capability refuses
 /// the host or one of the addresses it resolves to — one denied address refuses
-/// the host whole.
+/// the host whole. A `TimeoutError` for a lookup still running at `until`.
 fn pin(
     ctx: &mut Ctx,
     text: &str,
     member: &str,
     roster: Roster,
+    until: Instant,
 ) -> Result<Vec<std::net::IpAddr>, Fault> {
     let host = judged_host(text, member, roster)?;
     if proxy_of(ctx).is_some_and(|proxy| proxy.resolves(&host)) {
         nvs_runtime::capability::require(ctx, Cap::NetConnect, Scope::Host(&host), member)?;
         return Ok(Vec::new());
     }
-    nvs_runtime::capability::pin_host_addresses(ctx, &host, member)
+    nvs_runtime::capability::pin_host_addresses(ctx, &host, member, Some(until))
 }
 
 /// Which of `rule:http-server/allow-url-pins-the-address`'s four schemes the
@@ -628,9 +631,13 @@ nvs_runtime::nvs_helper! {
     /// door approved a host it never resolved. The `Target` then carries the
     /// approval and nothing else, which is what a call reads back as *ask the
     /// proxy for this one by name*.
+    ///
+    /// It has no `deadline` option, so its lookup ends at `[http.client]
+    /// deadline`, as a call with no options does.
     fn nvs_core_http_allow_url(ctx, args: [1]) {
         let text = text_of(args, "allowUrl")?;
-        let approved = pin(ctx, text, MEMBER, Roster::Laundered)?;
+        let until = Instant::now() + deadline_of(ctx, &[], DEADLINE)?;
+        let approved = pin(ctx, text, MEMBER, Roster::Laundered, until)?;
 
         let mut addresses = NvsArray::new();
         for address in approved {
@@ -3276,6 +3283,22 @@ fn bound_of(
     Ok(configured.unwrap_or(fallback))
 }
 
+/// The call's `deadline`: the option at `at`, or `[http.client] deadline`.
+///
+/// # Errors
+///
+/// [`bound_of`]'s.
+fn deadline_of(ctx: &Ctx, args: &[Value], at: usize) -> Result<Duration, Fault> {
+    bound_of(
+        ctx,
+        args,
+        at,
+        "deadline",
+        "http.client.deadline",
+        DEFAULT_DEADLINE,
+    )
+}
+
 /// The wait the call itself wrote at `at`, or `None` where it wrote none.
 ///
 /// [`bound_of`]'s first step alone, which is the whole of a key that has no
@@ -3442,7 +3465,8 @@ fn named_address(ctx: &Ctx, url: &str, named: &str, member: &str) -> Result<Vec<
             ),
         ));
     }
-    nvs_runtime::capability::pinned_addresses(ctx, named, member)
+    // An IP address reaches no resolver, so there is no lookup to limit.
+    nvs_runtime::capability::pinned_addresses(ctx, named, member, None)
 }
 
 /// One redirect hop's re-pin, in the shape [`transport::send`] asks for it: the
@@ -3453,7 +3477,8 @@ fn named_address(ctx: &Ctx, url: &str, named: &str, member: &str) -> Result<Vec<
 /// nothing, because only there are both schemes known, while the `Ctx` and the
 /// call's own bag — the two halves
 /// `rule:http-server/an-https-redirect-never-becomes-plaintext` needs — are
-/// only here.
+/// only here. `until` is the call's own [`transport::Call::deadline`], so the
+/// lookup of a hop gets no more time than the call has left.
 ///
 /// # Errors
 ///
@@ -3464,11 +3489,12 @@ fn repinned(
     hop: &str,
     downgrade: bool,
     member: &str,
+    until: Instant,
 ) -> Result<Vec<IpAddr>, Fault> {
     if downgrade {
         judge_downgrade(ctx, args, hop, member)?;
     }
-    pin(ctx, hop, member, Roster::Request)
+    pin(ctx, hop, member, Roster::Request, until)
 }
 
 /// A hop out of `https` and into `http`, against the call's own word and the
@@ -3531,13 +3557,14 @@ fn approved(
     args: &[Value],
     member: &str,
     bag: Bag,
+    until: Instant,
 ) -> Result<(String, Vec<IpAddr>), Fault> {
     let url = given_url(args, member)?;
     let named = args[bag.connect_to].as_text();
     if !matches!(args[0].tag(), Some(Tag::Object)) {
         let addresses = match named {
             Some(named) => named_address(ctx, &url, named, member)?,
-            None => pin(ctx, &url, member, bag.roster)?,
+            None => pin(ctx, &url, member, bag.roster, until)?,
         };
         return Ok((url, addresses));
     }
@@ -4271,29 +4298,32 @@ fn exchanged(
     // `allowUrl`'s, on an earlier call, and charging it here would be the
     // second measurement that disagrees with the first.
     let pinned_already = matches!(args[0].tag(), Some(Tag::Object));
+    // The lookup is inside the deadline, so the bound is judged before it.
+    judge_bound(args, DEADLINE, "deadline", &named)?;
+    let within = deadline_of(ctx, args, DEADLINE)?;
     let began = Instant::now();
-    let (url, addresses) = approved(ctx, args, &named, REQUEST_BAG)?;
+    let (url, addresses) = approved(ctx, args, &named, REQUEST_BAG, began + within)?;
     let resolve = if pinned_already {
         Duration::ZERO
     } else {
         began.elapsed()
     };
 
-    judge_bound(args, DEADLINE, "deadline", &named)?;
     judge_bound(args, CONNECT_TIMEOUT, "connectTimeout", &named)?;
     judge_bound(args, RETRY_BACKOFF, "retryBackoff", &named)?;
     judge_attempts(args, &named)?;
     judge_verb(args, verb, &named)?;
     judge_trust(ctx, args, &url, &named, REQUEST_BAG)?;
 
-    // Framed before the clock below starts: the encode and the open are this
-    // end's work, and a budget spent on them is not a budget the other end was
-    // given.
+    // Framed while the deadline's clock stands still: the encode and the open
+    // are this end's work, and a budget spent on them is not a budget the other
+    // end was given. `call_of` takes off the time the lookup took.
     let body = body_of(ctx, args, &named)?;
 
     let mut call = call_of(ctx, args, &named, verb, url, addresses, resolve)?;
     call.headers = headers_of(args, HEADERS, &named)?;
     call.body = body;
+    let until = call.deadline;
 
     // The one difference between the two members, and it is which bounds the
     // body runs under rather than a second reading of it: a buffered call is
@@ -4303,7 +4333,7 @@ fn exchanged(
     // (`rule:http-server/a-streamed-reply-is-bounded-by-idle-and-a-lifetime`).
     if streamed {
         let answer = transport::send_streamed(&call, &mut |hop, downgrade| {
-            repinned(ctx, args, hop, downgrade, &named)
+            repinned(ctx, args, hop, downgrade, &named, until)
         })
         .inspect_err(|fault| traced_failure(ctx, &call, site, fault))?;
         let headers = header_map(&answer.headers);
@@ -4312,7 +4342,7 @@ fn exchanged(
         return Ok((answer.status, body, headers, answer.tls));
     }
     let reply = transport::send(&call, &mut |hop, downgrade| {
-        repinned(ctx, args, hop, downgrade, &named)
+        repinned(ctx, args, hop, downgrade, &named, until)
     })
     .inspect_err(|fault| traced_failure(ctx, &call, site, fault))?;
     let headers = header_map(&reply.headers);
@@ -4626,12 +4656,14 @@ pub fn extension_send(
     // Every option slot null, which is a call that wrote no option: each bound
     // falls to `[http.client]`, and a downgrade is refused for want of the call's word.
     let args = [Value::null(); REQUEST_ARITY];
+    let within = deadline_of(ctx, &args, DEADLINE)?;
     let began = Instant::now();
-    let addresses = pin(ctx, url, &named, Roster::Request)?;
+    let addresses = pin(ctx, url, &named, Roster::Request, began + within)?;
     let resolve = began.elapsed();
     let mut call = call_of(ctx, &args, &named, verb, url.to_owned(), addresses, resolve)?;
     call.headers = headers;
     call.body = body.map(|octets| held(None, octets));
+    let until = call.deadline;
     let reply = transport::send(&call, &mut |hop, downgrade| {
         let host = judged_host(hop, &named, Roster::Request)?;
         let bare = host.trim_start_matches('[').trim_end_matches(']');
@@ -4643,7 +4675,7 @@ pub fn extension_send(
                 "{named}: the redirect goes to `{host}`, which this extension may not connect to"
             )));
         }
-        repinned(ctx, &args, hop, downgrade, &named)
+        repinned(ctx, &args, hop, downgrade, &named, until)
     })?;
     traced(ctx, &call, 0, Some(reply.body.len()));
     Ok(ExtensionReply {
@@ -4702,8 +4734,9 @@ pub(crate) fn push_send(
     }
     // Every option slot null, for `extension_send`'s reason.
     let args = [Value::null(); REQUEST_ARITY];
+    let within = deadline_of(ctx, &args, DEADLINE)?;
     let began = Instant::now();
-    let addresses = pin(ctx, url, member, Roster::Request)?;
+    let addresses = pin(ctx, url, member, Roster::Request, began + within)?;
     let resolve = began.elapsed();
     let mut call = call_of(
         ctx,
@@ -4728,8 +4761,9 @@ pub(crate) fn push_send(
 
 /// The [`transport::Call`] to `url` at `addresses`, with no headers and no body yet, and every
 /// bound, the identity and the TLS policy read from `args`, or from `[http.client]` where a slot
-/// is null. Its deadline starts now. The scheduler bounds every park of the send by the request's
-/// wall deadline, and ends the request there (`rule:errors/on-limit`).
+/// is null. Its deadline is the call's, less `resolve`, the time its first lookup took
+/// (`rule:http-server/one-deadline-covers-the-whole-call`). The scheduler bounds every park of the
+/// send by the request's wall deadline, and ends the request there (`rule:errors/on-limit`).
 ///
 /// # Errors
 ///
@@ -4748,15 +4782,7 @@ fn call_of<'a>(
         verb,
         url,
         addresses,
-        deadline: Instant::now()
-            + bound_of(
-                ctx,
-                args,
-                DEADLINE,
-                "deadline",
-                "http.client.deadline",
-                DEFAULT_DEADLINE,
-            )?,
+        deadline: Instant::now() + deadline_of(ctx, args, DEADLINE)?.saturating_sub(resolve),
         connect_timeout: bound_of(
             ctx,
             args,
@@ -5838,6 +5864,11 @@ mod tests {
     /// exactly as it ships.
     const GRANTED: &str = "[capabilities.net]\nconnect = [\"127.0.0.1\"]\ninternal = []\n";
 
+    /// The end of a call's time in a case that is not about it.
+    fn later() -> std::time::Instant {
+        std::time::Instant::now() + std::time::Duration::from_secs(600)
+    }
+
     /// A loopback origin that answers `replies` in order, one connection each,
     /// and hands back how many it got through.
     ///
@@ -6292,9 +6323,9 @@ mod tests {
         // resolves to.
         let mut denied = Ctx::buffered();
         denied.set_config(granting(GRANTED));
-        let by_client = super::pin(&mut denied, URL, MEMBER, super::Roster::Request)
+        let by_client = super::pin(&mut denied, URL, MEMBER, super::Roster::Request, later())
             .expect_err("loopback is the first range the address policy denies");
-        let by_door = nvs_runtime::capability::pin_host_addresses(&denied, HOST, MEMBER)
+        let by_door = nvs_runtime::capability::pin_host_addresses(&denied, HOST, MEMBER, None)
             .expect_err("and the door is where that refusal is written");
         assert_eq!(
             format!("{by_client:?}"),
@@ -6312,11 +6343,11 @@ mod tests {
         excepted.set_config(granting(
             "[capabilities.net]\nconnect = [\"127.0.0.1\"]\ninternal = [\"127.0.0.1\"]\n",
         ));
-        let pinned = super::pin(&mut excepted, URL, MEMBER, super::Roster::Request)
+        let pinned = super::pin(&mut excepted, URL, MEMBER, super::Roster::Request, later())
             .expect("an address the deployment bought back");
         assert_eq!(pinned, vec![IpAddr::V4(Ipv4Addr::LOCALHOST)]);
         assert_eq!(
-            nvs_runtime::capability::pin_host_addresses(&excepted, HOST, MEMBER)
+            nvs_runtime::capability::pin_host_addresses(&excepted, HOST, MEMBER, None)
                 .expect("the door approves it too, or the two had drifted"),
             pinned
         );
@@ -6326,7 +6357,7 @@ mod tests {
         // at an address, so this member is not a resolver for names it may not
         // reach.
         let mut ungranted = Ctx::buffered();
-        let refused = super::pin(&mut ungranted, URL, MEMBER, super::Roster::Request)
+        let refused = super::pin(&mut ungranted, URL, MEMBER, super::Roster::Request, later())
             .expect_err("a context with no configuration grants nothing");
         let Fault::Thrown(class, message) = refused else {
             panic!("a capability refusal is catchable — `rule:security/denial-is-a-runtime-error`");
@@ -6507,6 +6538,7 @@ mod tests {
                 &format!("https://{HOST}/ok"),
                 MEMBER,
                 super::Roster::Request,
+                later(),
             ) {
                 Ok(approved) => format!("pinned {approved:?}"),
                 Err(fault) => format!("{fault:?}"),
@@ -8485,8 +8517,10 @@ mod tests {
 
         let mut granted = Ctx::buffered();
         granted.set_config(granting(STEERABLE));
-        let (sent, addresses) = super::approved(&mut granted, &args, MEMBER, super::REQUEST_BAG)
-            .expect("the deployment named this host under both grants and excepted the address");
+        let (sent, addresses) =
+            super::approved(&mut granted, &args, MEMBER, super::REQUEST_BAG, later()).expect(
+                "the deployment named this host under both grants and excepted the address",
+            );
         assert_eq!(
             sent, URL,
             "the URL is unchanged, so the handshake checks the name it wrote"
@@ -8502,7 +8536,7 @@ mod tests {
             "[capabilities.net]\nconnect = [\"other.example.invalid\"]\nconnect_to = \
              [\"other.example.invalid\"]\ninternal = [\"127.0.0.1\"]\n",
         ));
-        let refused = super::approved(&mut elsewhere, &args, MEMBER, super::REQUEST_BAG)
+        let refused = super::approved(&mut elsewhere, &args, MEMBER, super::REQUEST_BAG, later())
             .expect_err("`connectTo` is not a way around the grant over the URL's own host");
         assert!(
             format!("{refused:?}").contains("api.example.invalid"),
@@ -8542,8 +8576,9 @@ mod tests {
 
         let mut proxied = Ctx::buffered();
         proxied.set_config(granting(AT_THE_PROXY));
-        let (sent, addresses) = super::approved(&mut proxied, &args, MEMBER, super::REQUEST_BAG)
-            .expect("the proxy resolves this destination, so nothing here had to");
+        let (sent, addresses) =
+            super::approved(&mut proxied, &args, MEMBER, super::REQUEST_BAG, later())
+                .expect("the proxy resolves this destination, so nothing here had to");
         assert_eq!(
             sent, URL,
             "the URL is handed on untouched, and its host is what `CONNECT` carries"
@@ -8558,7 +8593,7 @@ mod tests {
             "[capabilities.net]\nconnect = [\"other.example.invalid\"]\n\n\
              [http.client.proxy]\nurl = \"http://proxy.internal:3128\"\nresolve = \"proxy\"\n",
         ));
-        let refused = super::approved(&mut ungranted, &args, MEMBER, super::REQUEST_BAG)
+        let refused = super::approved(&mut ungranted, &args, MEMBER, super::REQUEST_BAG, later())
             .expect_err("the grant's host list is asked of a proxied call like any other");
         assert!(
             format!("{refused:?}").contains("api.example.invalid"),
@@ -8566,7 +8601,7 @@ mod tests {
         );
 
         args[0] = elsewhere.get();
-        let outside = super::approved(&mut proxied, &args, MEMBER, super::REQUEST_BAG)
+        let outside = super::approved(&mut proxied, &args, MEMBER, super::REQUEST_BAG, later())
             .expect_err("the scheme roster is a statement about the text, not about the network");
         assert!(
             format!("{outside:?}").contains("scheme"),
@@ -8579,7 +8614,7 @@ mod tests {
             "[capabilities.net]\nconnect = [\"api.example.invalid\"]\n\n\
              [http.client.proxy]\nurl = \"http://proxy.internal:3128\"\nresolve = \"local\"\n",
         ));
-        super::approved(&mut locally, &args, MEMBER, super::REQUEST_BAG)
+        super::approved(&mut locally, &args, MEMBER, super::REQUEST_BAG, later())
             .expect_err("`local` keeps the pin, and this host resolves to no address to pin");
 
         drop(url);
@@ -8603,8 +8638,14 @@ mod tests {
 
         let mut proxied = Ctx::buffered();
         proxied.set_config(granting(AT_THE_PROXY));
-        let pinned = super::pin(&mut proxied, URL, LAUNDERER, super::Roster::Laundered)
-            .expect("the proxy resolves this destination, so the launderer had nothing to look up");
+        let pinned = super::pin(
+            &mut proxied,
+            URL,
+            LAUNDERER,
+            super::Roster::Laundered,
+            later(),
+        )
+        .expect("the proxy resolves this destination, so the launderer had nothing to look up");
         assert!(
             pinned.is_empty(),
             "an address was learned for a host this deployment cannot resolve: {pinned:?}"
@@ -8624,8 +8665,9 @@ mod tests {
         let target = unsafe { OwnedValue::from_raw(target) };
         let mut args = [Value::null(); REQUEST_ARITY];
         args[0] = target.get();
-        let (sent, addresses) = super::approved(&mut proxied, &args, MEMBER, super::REQUEST_BAG)
-            .expect("a target with no address in it is an approval, not an unreadable slot");
+        let (sent, addresses) =
+            super::approved(&mut proxied, &args, MEMBER, super::REQUEST_BAG, later())
+                .expect("a target with no address in it is an approval, not an unreadable slot");
         assert_eq!(
             sent, URL,
             "the URL is read back out of the target it was laundered into"
@@ -8646,7 +8688,7 @@ mod tests {
         )]
         let wrong = unsafe { OwnedValue::from_raw(wrong) };
         args[0] = wrong.get();
-        let unreadable = super::approved(&mut proxied, &args, MEMBER, super::REQUEST_BAG)
+        let unreadable = super::approved(&mut proxied, &args, MEMBER, super::REQUEST_BAG, later())
             .expect_err("an entry that is not an address is a target this crate did not write");
         assert!(
             matches!(unreadable, Fault::Fatal(_)),
@@ -8764,7 +8806,7 @@ mod tests {
             "[capabilities.net]\nconnect = [\"api.example.invalid\"]\ninternal = \
              [\"127.0.0.1\"]\n",
         ));
-        let refused = super::approved(&mut ctx, &args, MEMBER, super::REQUEST_BAG)
+        let refused = super::approved(&mut ctx, &args, MEMBER, super::REQUEST_BAG, later())
             .expect_err("no `connect_to` was written");
         assert!(
             format!("{refused:?}").contains("net.connect_to"),
@@ -8816,6 +8858,80 @@ mod tests {
         }
     }
 
+    /// `rule:http-server/one-deadline-covers-the-whole-call`: the lookup of the
+    /// first host, of a redirect hop and of `allowUrl` is given the end of the
+    /// call's `deadline`. The key is an hour and the option two hours, so the
+    /// instant the resolver reads says which of them arrived.
+    // covers: Core\Http::allowUrl
+    // covers: Core\Http\Client::get
+    #[test]
+    fn every_lookup_ends_at_the_calls_deadline() {
+        use std::time::{Duration, Instant};
+
+        thread_local! {
+            static GIVEN: RefCell<Vec<Option<Instant>>> = const { RefCell::new(Vec::new()) };
+        }
+        fn recording(_host: &str, until: Option<Instant>) -> std::io::Result<Vec<IpAddr>> {
+            GIVEN.with_borrow_mut(|given| given.push(until));
+            Err(ErrorKind::NotFound.into())
+        }
+        const HOUR: Duration = Duration::from_secs(3600);
+        /// Whether the one lookup since the last call was given `hours` from `began`.
+        fn given(began: Instant, hours: u32) -> bool {
+            let read = GIVEN.with_borrow_mut(std::mem::take);
+            let [Some(until)] = read[..] else {
+                panic!("one lookup with a limit was expected: {read:?}");
+            };
+            let full = HOUR * hours;
+            until > began + full / 2 && until <= Instant::now() + full
+        }
+
+        nvs_runtime::capability::install_resolver(recording);
+        let mut ctx = Ctx::buffered();
+        ctx.set_config(granting(
+            "[http.client]\ndeadline = \"3600s\"\n[capabilities.net]\nconnect = [\"127.0.0.1\", \
+             \"names.test\"]\ninternal = [\"127.0.0.1\"]\n",
+        ));
+
+        let named = OwnedValue::text("http://names.test/ok");
+        let began = Instant::now();
+        let (headers, args) = asking(named.get());
+        super::request(&mut ctx, &args, "get", "GET", 0).expect_err("the name has no address");
+        assert!(given(began, 1), "the first host's lookup");
+        drop(headers);
+
+        nvs_runtime::call(
+            super::nvs_core_http_allow_url::HELPER,
+            &mut ctx,
+            &[named.get()],
+        )
+        .expect_err("the name has no address");
+        assert!(given(began, 1), "the lookup of `allowUrl`");
+
+        #[expect(
+            unsafe_code,
+            reason = "`duration_of` returns a fresh reference, and this handle is its one owner"
+        )]
+        let two = unsafe { OwnedValue::from_raw(crate::time::duration_of(7_200_000_000_000)) };
+        let (headers, mut args) = asking(named.get());
+        args[DEADLINE] = two.get();
+        super::request(&mut ctx, &args, "get", "GET", 0).expect_err("the name has no address");
+        assert!(given(began, 2), "the option wins over the key");
+        drop(headers);
+
+        let (at, served) = origin(vec![
+            "HTTP/1.1 302 Found\r\nLocation: http://names.test/x\r\n\
+             Content-Length: 0\r\nConnection: close\r\n\r\n",
+        ]);
+        let first = OwnedValue::text(&format!("http://{at}/ok"));
+        let (headers, mut args) = asking(first.get());
+        args[FOLLOW_REDIRECTS] = Value::uint(1);
+        super::request(&mut ctx, &args, "get", "GET", 0).expect_err("the hop has no address");
+        assert_eq!(served.join().expect("the origin thread"), 1);
+        assert!(given(began, 1), "the lookup of a redirect hop");
+        drop(headers);
+    }
+
     /// A `Core\Http\Target` carries the address its laundering approved, so a
     /// call that also names one has written two answers to one question. A
     /// `LogicError` rather than a silent override in either direction: the
@@ -8846,7 +8962,7 @@ mod tests {
 
         let mut ctx = Ctx::buffered();
         ctx.set_config(granting(STEERABLE));
-        let refused = super::approved(&mut ctx, &args, MEMBER, super::REQUEST_BAG)
+        let refused = super::approved(&mut ctx, &args, MEMBER, super::REQUEST_BAG, later())
             .expect_err("a pinned target and a named address are two answers to one question");
         drop(target);
         drop(named);
@@ -8891,7 +9007,7 @@ mod tests {
 
         let mut ctx = Ctx::buffered();
         ctx.set_config(granting(STEERABLE));
-        let read = super::approved(&mut ctx, &args, MEMBER, super::REQUEST_BAG);
+        let read = super::approved(&mut ctx, &args, MEMBER, super::REQUEST_BAG, later());
         drop(target);
 
         let (url, approved) = read.expect("a target the launderer built is read back");

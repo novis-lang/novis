@@ -1453,8 +1453,11 @@ nvs_runtime::nvs_helper! {
         let host = text(&args[0], MEMBER, "host")?;
         let port = port_of(args, 1, MEMBER, false)?;
         let bound = within(args,2, MEMBER)?;
-        let address = nvs_runtime::capability::pin_host(ctx, host, MEMBER)?;
-        let socket = NvsTcp::connect_timeout(SocketAddr::new(address, port), bound)
+        // One bound over the lookup and the connection.
+        let until = Instant::now() + bound;
+        let address = nvs_runtime::capability::pin_host(ctx, host, MEMBER, Some(until))?;
+        let left = until.saturating_duration_since(Instant::now());
+        let socket = NvsTcp::connect_timeout(SocketAddr::new(address, port), left)
             .map_err(|err| failed(MEMBER, &err))?;
         Ok(handle(ctx, &STREAM, Box::new(Connected::Tcp(socket))))
     }
@@ -1874,10 +1877,12 @@ nvs_runtime::nvs_helper! {
             ))
         })?;
         let bound = within(args,4, MEMBER)?;
-        let address = nvs_runtime::capability::pin_host(ctx, host, MEMBER)?;
+        // One bound over the lookup and the send.
+        let until = Instant::now() + bound;
+        let address = nvs_runtime::capability::pin_host(ctx, host, MEMBER, Some(until))?;
         let target = SocketAddr::new(address, port);
         let socket = datagram_of(ctx, key, "send")?;
-        socket.set_deadline(Some(Instant::now() + bound));
+        socket.set_deadline(Some(until));
         let outcome = socket.send_to(payload, target);
         socket.set_deadline(None);
         let sent = outcome.map_err(|err| failed(MEMBER, &err))?;
@@ -2074,7 +2079,7 @@ mod tests {
             .into_owned();
         released(args);
 
-        let by_door = nvs_runtime::capability::pin_host(&denied, HOST, MEMBER)
+        let by_door = nvs_runtime::capability::pin_host(&denied, HOST, MEMBER, None)
             .expect_err("and the door is where that refusal is written");
         let nvs_runtime::Fault::Thrown(class, by_door) = by_door else {
             panic!("a capability refusal is catchable — `rule:security/denial-is-a-runtime-error`");
@@ -2571,8 +2576,9 @@ mod tests {
             "the refusal names the path and the grant that does answer one: {by_connect}"
         );
 
-        let by_door = nvs_runtime::capability::pinned_address(&ctx, PATH, r"Core\Net::connect")
-            .expect_err("the door refuses a path whichever member reached it");
+        let by_door =
+            nvs_runtime::capability::pinned_address(&ctx, PATH, r"Core\Net::connect", None)
+                .expect_err("the door refuses a path whichever member reached it");
         let nvs_runtime::Fault::Thrown(class, by_door) = by_door else {
             panic!("a path refusal is catchable — `rule:security/denial-is-a-runtime-error`");
         };

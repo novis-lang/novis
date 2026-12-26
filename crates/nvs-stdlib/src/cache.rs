@@ -2617,13 +2617,15 @@ impl std::fmt::Debug for SharedStore {
 }
 
 impl SharedStore {
-    /// The store `written` names, with its host resolved now.
+    /// The store `written` names, with its host resolved now. The lookup waits no longer than
+    /// `[cache.shared] timeout`, which a command then has for itself.
     ///
     /// # Errors
     ///
     /// [`endpoint`]'s.
     fn resolved(written: Written, ctx: &Ctx, member: &str) -> Result<Self, Fault> {
-        let target = endpoint(&written.url, member, ctx.off_core_deadline())?;
+        let lookup_by = ctx.off_core_by(Some(std::time::Instant::now() + written.timeout));
+        let target = endpoint(&written.url, member, lookup_by)?;
         Ok(Self { written, target })
     }
 
@@ -4896,7 +4898,7 @@ pub(crate) mod tests {
         let refused = |path: &std::path::Path| {
             let host = path.to_str().expect("a temporary path is UTF-8");
             let Fault::Thrown(class, message) =
-                nvs_runtime::capability::pinned_address(&ctx, host, SUPPLIED)
+                nvs_runtime::capability::pinned_address(&ctx, host, SUPPLIED, None)
                     .expect_err("a program-supplied socket path is not a target")
             else {
                 panic!("a target this deployment cannot authorize is catchable, not fatal");

@@ -1746,7 +1746,9 @@ busy timeout, so a deferred claim fails under exactly the concurrency it exists 
 
 A claimed job carries a **visibility timeout**: the claim is keyed on the instant it was taken, and a
 worker that dies — or that overruns the window — matches no row when it tries to report, so the job
-becomes claimable again. That is what makes delivery at-least-once
+becomes claimable again. A claim that finds every attempt used moves the job to the dead letters and
+does not run it ([`concurrency/attempts-are-finite-and-a-dead-letter-is-kept`](concurrency.md#concurrency-attempts-are-finite-and-a-dead-letter-is-kept)). That is what makes
+delivery at-least-once
 ([`concurrency/delivery-is-at-least-once`](concurrency.md#concurrency-delivery-is-at-least-once)) and what makes bounded retries a rule rather than
 advice. A worker that dies inside SQLite's immediate transaction leaves it unfinished and the row
 pending, so the same timeout makes the job claimable by the next worker.
@@ -1839,6 +1841,13 @@ the program's text, so `Core\Queue\AttemptError::message` returns it `tainted`. 
 deletes it. `stats` reports the dead-letter depth
 beside the pending and claimed counts, because an unwatched dead-letter table is the classic way a
 queue silently loses work and a depth nobody reads is the same as no record at all.
+
+**An attempt that never reports is an attempt used.** A job that ends the whole process, or that runs
+past `[queue] visibility`, writes no failure, and its row is claimed again. The claim counts the
+attempt before the script runs. So a worker that claims a job with every attempt used does not run
+it. It moves the job to the dead-letter table with an entry that says the last attempt ended without a
+result, and the row's `attempts` is the maximum there, because that last claim started nothing.
+Without it, a job that ends the process would end it again after each `visibility`, with no end.
 
 An attempt ceiling of zero is refused at the call rather than accepted: it asks for a job dead-lettered
 by the enqueue that created it, and attempts are finite, not optional.

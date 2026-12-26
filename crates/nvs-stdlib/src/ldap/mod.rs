@@ -447,22 +447,27 @@ fn dial(
     settings: &Settings<'_>,
     policy: &CallPolicy,
     cleartext: bool,
+    until: Instant,
 ) -> Result<Held, nvs_ldap::Error> {
-    let timeout = settings
-        .timeout
-        .unwrap_or(nvs_config::ldap::DEFAULT_TIMEOUT);
     let mut conn = nvs_ldap::Connection::open(&nvs_ldap::Endpoint {
         url,
         address,
         tls: wire_tls(settings.tls),
         policy,
         cleartext_granted: cleartext,
-        deadline: Some(Instant::now() + timeout),
+        deadline: Some(until),
     })?;
     if let Some(user) = settings.user {
         conn.bind(user, settings.password)?;
     }
-    Ok(Held::new(conn, timeout))
+    Ok(Held::new(conn, wait_of(settings)))
+}
+
+/// `settings`' `timeout`, or the default a program that wrote none gets.
+fn wait_of(settings: &Settings<'_>) -> Duration {
+    settings
+        .timeout
+        .unwrap_or(nvs_config::ldap::DEFAULT_TIMEOUT)
 }
 
 /// `Core\Ldap::connect`'s body: opens `[ldap.<name>]` for this request, or
@@ -583,10 +588,11 @@ fn walk(
         // The operator wrote this host, so every address it resolves to is
         // dialled in turn with no address policy in front of it. `localhost`
         // resolves to `::1` and `127.0.0.1`, and a server may listen on one.
-        // The lookup runs on the blocking pool and waits no later than the
-        // request's wall deadline.
+        // The lookup runs on the blocking pool and waits no longer than the
+        // block's `timeout`, which each address then has for itself.
+        let lookup_by = ctx.off_core_by(Some(Instant::now() + wait_of(settings)));
         let addresses: Vec<SocketAddr> =
-            nvs_runtime::capability::resolve_addresses(&url.host, member, ctx.off_core_deadline())
+            nvs_runtime::capability::resolve_addresses(&url.host, member, lookup_by)
                 .unwrap_or_default()
                 .into_iter()
                 .map(|address| SocketAddr::new(address, url.port))
@@ -599,7 +605,8 @@ fn walk(
         }
         let cleartext = cleartext_granted(ctx, settings.tls, &url.host);
         for address in addresses {
-            match dial(&url, address, settings, policy, cleartext) {
+            let until = Instant::now() + wait_of(settings);
+            match dial(&url, address, settings, policy, cleartext, until) {
                 Ok(held) => return Ok(held),
                 Err(error) if refused_the_bind(&error) => return Err(refused(member, &error)),
                 Err(error) => {
@@ -670,10 +677,12 @@ pub fn open(
         }
         None => CallPolicy::default(),
     };
-    let pinned = nvs_runtime::capability::pinned_address(ctx, &url.host, OPEN)?;
+    // One `timeout` over the lookup and the connection.
+    let until = Instant::now() + wait_of(settings);
+    let pinned = nvs_runtime::capability::pinned_address(ctx, &url.host, OPEN, Some(until))?;
     let cleartext = cleartext_granted(ctx, settings.tls, &url.host);
     let address = SocketAddr::new(pinned, url.port);
-    let mut held = dial(&url, address, settings, &policy, cleartext).map_err(|error| {
+    let mut held = dial(&url, address, settings, &policy, cleartext, until).map_err(|error| {
         let fix = crate::tls_fix::Settings::Program {
             own_ca: policy.anchors.is_some(),
             identity: false,
@@ -736,6 +745,7 @@ pub fn authenticate(ctx: &mut Ctx, key: u64, login: &str, password: &str) -> Res
                 &settings,
                 &redial.policy,
                 redial.cleartext,
+                Instant::now() + timeout,
             )
             .map_err(|error| login_fault(AUTHENTICATE, &error))?
         }

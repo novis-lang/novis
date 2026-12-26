@@ -524,8 +524,10 @@ fn connected(ctx: &mut Ctx, args: &[Value]) -> Result<(Option<String>, Value), F
     // an already-pinned `Core\Http\Target` spent none of it, exactly as at a
     // request row.
     let pinned_already = matches!(args[0].tag(), Some(Tag::Object));
+    // The lookup is inside the deadline, as it is for a request.
+    let within = super::deadline_of(ctx, args, SOCKET_DEADLINE)?;
     let began = Instant::now();
-    let (url, addresses) = super::approved(ctx, args, MEMBER, super::SOCKET_BAG)?;
+    let (url, addresses) = super::approved(ctx, args, MEMBER, super::SOCKET_BAG, began + within)?;
     let resolve = if pinned_already {
         Duration::ZERO
     } else {
@@ -541,15 +543,7 @@ fn connected(ctx: &mut Ctx, args: &[Value]) -> Result<(Option<String>, Value), F
         // The scheduler bounds every park of the handshake and the
         // conversation by the request's wall deadline, and ends the request
         // there (`rule:errors/on-limit`).
-        deadline: Instant::now()
-            + super::bound_of(
-                ctx,
-                args,
-                SOCKET_DEADLINE,
-                "deadline",
-                "http.client.deadline",
-                super::DEFAULT_DEADLINE,
-            )?,
+        deadline: Instant::now() + within.saturating_sub(resolve),
         connect_timeout: super::bound_of(
             ctx,
             args,

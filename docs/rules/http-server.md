@@ -1721,6 +1721,13 @@ during a backoff, the call throws immediately rather than sleeping and then fail
 a retried call does not exceed its deadline plus one connection timeout, which is the bound a
 test asserts.
 
+The lookup of a host name is inside the bound, for the first host and for each hop. Every member that
+takes a time limit and connects to a name works this way, and the lookup ends at the earlier of that
+limit and the request's wall deadline. `Core\Http::allowUrl` has no option, so its lookup ends at
+`[http.client] deadline`. An `[ldap.<name>]` block and `[cache.shared]` give the lookup their
+`timeout`, and each connection after it has that `timeout` for itself. A lookup that runs out of time
+throws `TimeoutError`, unless the member words its own error for a server it cannot reach.
+
 The redirect chain and every retry attempt share this one bound with the pinning rule they run
 under: a hop is re-checked and re-pinned, a retry reuses the pinned address, and neither buys
 itself more time ([`http-server/redirects-are-off-and-every-hop-is-re-pinned`](http-server.md#http-server-redirects-are-off-and-every-hop-is-re-pinned)).

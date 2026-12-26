@@ -3,6 +3,17 @@
     {
       "kind": "fixed",
       "features": [
+        "Core\\Http\\Client::get",
+        "Core\\Http::allowUrl",
+        "Core\\Net::connect",
+        "Core\\Db::open",
+        "Core\\Ldap::open"
+      ],
+      "text": "The time limit of a connection now includes the DNS lookup of the host name. Before, a slow name server could make a call wait longer than its `deadline` or `timeout`."
+    },
+    {
+      "kind": "fixed",
+      "features": [
         "Core\\Db::connect",
         "Core\\Ldap::connect",
         "Core\\Mail::send",

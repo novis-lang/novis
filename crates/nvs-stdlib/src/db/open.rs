@@ -158,22 +158,6 @@ pub(super) fn address_of(
         })
 }
 
-/// The instant SQLite's open stops retrying its switch to WAL: the earlier of
-/// the member's own `deadline` and the request's wall deadline.
-///
-/// That retry runs inside a blocking-pool job, where the scheduler's park
-/// funnel cannot end it, so the job is handed the wall deadline itself. A wire
-/// driver's handshake parks on the core and takes `deadline` alone.
-fn off_core_by(
-    ctx: &nvs_runtime::Ctx,
-    deadline: Option<std::time::Instant>,
-) -> Option<std::time::Instant> {
-    match (deadline, ctx.off_core_deadline()) {
-        (Some(own), Some(wall)) => Some(own.min(wall)),
-        (own, wall) => own.or(wall),
-    }
-}
-
 /// Writes the server's own sentence for a failed connect to one `Warn` log
 /// record, and returns the `IOError` the program catches, which holds none of it.
 ///
@@ -415,6 +399,11 @@ pub(crate) fn open_named(
     // `rule:core-classes/db-unix-socket-path` is one piece of protocol trivia
     // per driver and each keeps its own. The port an arm passes is the one it
     // would have dialled.
+    //
+    // The name lookup runs on the blocking pool, where the scheduler's park
+    // funnel cannot end it, so it takes the request's wall deadline too. A
+    // handshake parks on the core and takes `deadline` alone.
+    let lookup_by = ctx.off_core_by(deadline);
     let endpoint_of =
         |host: &str,
          port: Option<u16>,
@@ -430,7 +419,7 @@ pub(crate) fn open_named(
                     )
                 });
             }
-            address_of(host, port, default_port, name, deadline).map(nvs_db::Endpoint::Tcp)
+            address_of(host, port, default_port, name, lookup_by).map(nvs_db::Endpoint::Tcp)
         };
     let written = block.driver.as_deref().unwrap_or("");
     let driver = nvs_db::Driver::from_config_name(written);
@@ -458,7 +447,8 @@ pub(crate) fn open_named(
                 let mut target = nvs_db::SqliteTarget::resolve(block).map_err(|refused| {
                     Fault::thrown(format!("{named}: {}", refused.refusal(name)))
                 })?;
-                target.deadline = off_core_by(ctx, deadline);
+                // The retry of the switch to WAL runs on the blocking pool too.
+                target.deadline = ctx.off_core_by(deadline);
                 let conn = nvs_db::sqlite::open(&target).map_err(|err| {
                     connect_failed(
                         ctx,
@@ -516,7 +506,7 @@ pub(crate) fn open_named(
                     block.port,
                     nvs_db::tds::DEFAULT_PORT,
                     name,
-                    deadline,
+                    lookup_by,
                 )?;
                 let conn = nvs_db::TdsConn::connect(address, &target, deadline)
                     .map_err(|err| opening(ctx, &address, address.port(), &err))?;
@@ -838,8 +828,10 @@ nvs_runtime::nvs_helper! {
         // And that rule's other half — `rule:http-server/allow-url-pins-the-address`'s table, which is what a
         // program-supplied address is subject to and an operator-written one is
         // not. The name is resolved once, here, and the socket below opens to
-        // exactly the address that was checked.
-        let pinned = nvs_runtime::capability::pinned_address(ctx, host, OPEN)?;
+        // exactly the address that was checked. `timeout` covers that lookup.
+        let asked = std::time::Instant::now();
+        let deadline = open_deadline(args)?;
+        let pinned = nvs_runtime::capability::pinned_address(ctx, host, OPEN, deadline)?;
 
         // The declared zone of `rule:core-classes/db-column-types`, resolved here
         // rather than beside the target that carries it because it is one of the
@@ -855,8 +847,6 @@ nvs_runtime::nvs_helper! {
         } else {
             crate::time::zone_offset_now(args, TIME_ZONE_ARG, "open")?
         };
-        let asked = std::time::Instant::now();
-        let deadline = open_deadline(args)?;
         let memo = settings_key(
             &[host, user, database, password, driver.matrix_name()],
             port,
@@ -1195,7 +1185,7 @@ pub(super) fn sqlite_settings(
             target.time_zone = zone;
             target.read_only = read_only;
             target.no_links = file.is_some();
-            target.deadline = off_core_by(ctx, deadline);
+            target.deadline = ctx.off_core_by(deadline);
             let conn = nvs_db::sqlite::open(&target).map_err(|err| {
                 connect_failed(ctx, format!("{OPEN}: `{path}` did not open"), &err)
             })?;
@@ -1821,7 +1811,7 @@ mod tests {
         // `rule:http-server/allow-url-pins-the-address`'s door on that same deployment, refusing the host before it
         // is resolved — the first of the two ways a database on loopback would
         // be unreachable if a named endpoint went through it.
-        let by_door = nvs_runtime::capability::pin_host(&ctx, HOST, CONNECT)
+        let by_door = nvs_runtime::capability::pin_host(&ctx, HOST, CONNECT, None)
             .expect_err("the door asks `net.connect` first — `rule:security/net-address-policy`");
         assert_eq!(
             format!("{by_door:?}"),
@@ -1838,7 +1828,7 @@ mod tests {
             "[capabilities.db]\nconnect = [\"main\"]\n\
              [capabilities.net]\nconnect = [\"127.0.0.1\"]\ninternal = []\n",
         ));
-        let by_range = nvs_runtime::capability::pin_host(&reachable, HOST, CONNECT)
+        let by_range = nvs_runtime::capability::pin_host(&reachable, HOST, CONNECT, None)
             .expect_err("loopback is the first denied range");
         assert!(
             format!("{by_range:?}").contains("net.internal"),
@@ -1893,7 +1883,7 @@ mod tests {
         )
         .expect("`db.open` grants the host by name, and this deployment granted it");
 
-        let by_range = nvs_runtime::capability::pinned_address(&ctx, HOST, OPEN).expect_err(
+        let by_range = nvs_runtime::capability::pinned_address(&ctx, HOST, OPEN, None).expect_err(
             "a granted host is not a permitted address — `rule:core-classes/db-capabilities`",
         );
         let said = format!("{by_range:?}");

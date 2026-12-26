@@ -13826,7 +13826,11 @@
       "claim": "Process-wide impact from one request",
       "table": "limits",
       "path": "http.client.deadline",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/src/http.rs::every_lookup_ends_at_the_calls_deadline",
+        "test:crates/nvs-stdlib/src/http/transport.rs::a_backoff_past_the_deadline_throws_rather_than_sleeping"
+      ]
     },
     {
       "claim": "Process-wide impact from one request",

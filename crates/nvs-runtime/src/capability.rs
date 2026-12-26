@@ -483,10 +483,16 @@ fn denial(cap: Cap, scope: Scope<'_>, member: &str) -> String {
 /// `rule:security/net-address-policy` denies and this deployment's
 /// `net.internal` does not except ([`nvs_config::tree::CapNet::internal`]) — one denied address
 /// refuses the whole host. The order is the point: a host outside the grant is refused before it is
-/// looked up, so an ungranted program cannot use this door as a resolver.
-pub fn pin_host(ctx: &Ctx, host: &str, member: &str) -> Result<std::net::IpAddr, Fault> {
+/// looked up, so an ungranted program cannot use this door as a resolver. A `TimeoutError` when
+/// the lookup is still running at `deadline`, as [`pinned_addresses`] says.
+pub fn pin_host(
+    ctx: &Ctx,
+    host: &str,
+    member: &str,
+    deadline: Option<std::time::Instant>,
+) -> Result<std::net::IpAddr, Fault> {
     require(ctx, Cap::NetConnect, Scope::Host(host), member)?;
-    pinned_address(ctx, host, member)
+    pinned_address(ctx, host, member, deadline)
 }
 
 /// [`pin_host`]'s whole answer: every address `host` resolved to that the address policy approves, in the
@@ -505,9 +511,10 @@ pub fn pin_host_addresses(
     ctx: &Ctx,
     host: &str,
     member: &str,
+    deadline: Option<std::time::Instant>,
 ) -> Result<Vec<std::net::IpAddr>, Fault> {
     require(ctx, Cap::NetConnect, Scope::Host(host), member)?;
-    pinned_addresses(ctx, host, member)
+    pinned_addresses(ctx, host, member, deadline)
 }
 
 /// The address `host` resolves to, and nothing asked about it — [`pinned_address`]'s first half,
@@ -526,8 +533,9 @@ pub fn pin_host_addresses(
 ///
 /// # Errors
 ///
-/// A `RuntimeError` when the name resolves to no address at all. There is no second failure here:
-/// every refusal [`pinned_address`] can add is one this door's callers do not ask.
+/// [`resolve_addresses`]'s: a `RuntimeError` when the name resolves to no address at all, and a
+/// `TimeoutError` when the lookup is still running at `deadline`. Every refusal
+/// [`pinned_address`] can add is one this door's callers do not ask.
 pub fn resolve_host(
     host: &str,
     member: &str,
@@ -619,7 +627,7 @@ fn lookup_inline(
 /// # Errors
 ///
 /// A `RuntimeError` when the name answers no address, which is also what a resolver's own failure
-/// looks like from here, and what a lookup still running at `deadline` gives.
+/// looks like from here. A `TimeoutError` when the lookup is still running at `deadline`.
 pub fn resolve_addresses(
     host: &str,
     member: &str,
@@ -638,8 +646,22 @@ pub fn resolve_addresses(
     }
 
     let resolver = RESOLVER.with(std::cell::Cell::get).unwrap_or(lookup_inline);
+    let answered = match resolver(host, deadline) {
+        Ok(answered) => answered,
+        // The caller's own instant passed. A name server's timeout before it is a failed lookup.
+        Err(err)
+            if err.kind() == std::io::ErrorKind::TimedOut
+                && deadline.is_some_and(|at| std::time::Instant::now() >= at) =>
+        {
+            return Err(Fault::thrown_as(
+                crate::ThrownClass::Timeout,
+                format!("{member} ran out of time while it resolved {host}"),
+            ));
+        }
+        Err(_) => Vec::new(),
+    };
     let mut kept: Vec<IpAddr> = Vec::new();
-    for address in resolver(host, deadline).unwrap_or_default() {
+    for address in answered {
         if kept.len() == PINNED_ADDRESSES {
             break;
         }
@@ -678,17 +700,24 @@ fn unresolved(host: &str, member: &str) -> Fault {
 /// it before it reaches here: a host outside the grant is refused before it is looked up, so an
 /// ungranted program cannot use this as a resolver.
 ///
+/// `deadline` is the caller's own time limit, and the lookup ends at the earlier of it and the
+/// request's wall deadline (`rule:http-server/one-deadline-covers-the-whole-call`). It is a
+/// parameter and not an option, so a member with a limit cannot forget to pass it. `None` is a
+/// member that has none.
+///
 /// # Errors
 ///
 /// A `RuntimeError` when `host` is a socket path, which is a target this door cannot authorize
 /// whatever the roster holds — the grant over one is `Cap::NetLocal`, asked of a path by the member
 /// that takes a path; a `RuntimeError` when the name resolves to no address at all; and a
 /// `RuntimeError` naming the range when the address it resolves to is one the address policy denies
-/// and this deployment's `net.internal` does not except.
+/// and this deployment's `net.internal` does not except. A `TimeoutError` when the lookup is
+/// still running at the earlier instant.
 pub fn pinned_addresses(
     ctx: &Ctx,
     host: &str,
     member: &str,
+    deadline: Option<std::time::Instant>,
 ) -> Result<Vec<std::net::IpAddr>, Fault> {
     // `rule:config/a-unix-socket-is-admitted-only-where-an-operator-wrote-it`: a socket path is a
     // way onto the local machine that the denied-range table cannot see, because there is no address for it to
@@ -706,9 +735,9 @@ pub fn pinned_addresses(
         )));
     }
 
-    // The lookup waits no later than the request's wall deadline. One that ends there is this
-    // door's own error, and the request's flag stops it at its next poll.
-    let addresses = resolve_addresses(host, member, ctx.off_core_deadline())?;
+    // A lookup that ends at the request's wall deadline is this door's own error, and the
+    // request's flag stops it at its next poll.
+    let addresses = resolve_addresses(host, member, ctx.off_core_by(deadline))?;
 
     // `rule:security/net-address-policy`'s table, less whatever this deployment excepted from it with `net.internal`, asked of
     // every address the name answered: one denied refuses the whole host and names that address,
@@ -740,8 +769,13 @@ pub fn pinned_addresses(
 ///
 /// [`pinned_addresses`]'s, unchanged — every address the name answered is still judged, so the
 /// address this hands back is the first of a set none of which was refused.
-pub fn pinned_address(ctx: &Ctx, host: &str, member: &str) -> Result<std::net::IpAddr, Fault> {
-    pinned_addresses(ctx, host, member)?
+pub fn pinned_address(
+    ctx: &Ctx,
+    host: &str,
+    member: &str,
+    deadline: Option<std::time::Instant>,
+) -> Result<std::net::IpAddr, Fault> {
+    pinned_addresses(ctx, host, member, deadline)?
         .into_iter()
         .next()
         .ok_or_else(|| unresolved(host, member))
@@ -2332,7 +2366,7 @@ mod tests {
         scripted_to_answer(&[public(7)]);
 
         let outside = Ctx::buffered();
-        let refused = pin_host(&outside, HOST, OUTBOUND)
+        let refused = pin_host(&outside, HOST, OUTBOUND, None)
             .expect_err("a context with no configuration grants nothing");
         assert!(
             format!("{refused:?}").contains("net.connect"),
@@ -2345,7 +2379,7 @@ mod tests {
         );
 
         assert_eq!(
-            pin_host(&reaching(HOST), HOST, OUTBOUND)
+            pin_host(&reaching(HOST), HOST, OUTBOUND, None)
                 .expect("a public address the denied-range table does not deny"),
             public(7)
         );
@@ -2356,11 +2390,63 @@ mod tests {
         );
 
         assert_eq!(
-            pin_host(&reaching("203.0.113.7"), "203.0.113.7", OUTBOUND)
+            pin_host(&reaching("203.0.113.7"), "203.0.113.7", OUTBOUND, None)
                 .expect("an IP address is its own approval"),
             public(7)
         );
         assert_eq!(lookups(), 1, "and an IP address asked no resolver at all");
+    }
+
+    /// `rule:http-server/one-deadline-covers-the-whole-call`: a lookup ends at the earlier of the
+    /// caller's own limit and the request's wall deadline, and one that ran into it is a
+    /// `TimeoutError`. A lookup that failed on its own is still a name with no address.
+    #[test]
+    fn a_lookup_ends_at_the_earlier_of_the_callers_limit_and_the_wall_deadline() {
+        const HOST: &str = "names.test";
+        const OUTBOUND: &str = "Core\\Net::connect";
+        thread_local! {
+            static GIVEN: std::cell::Cell<Option<std::time::Instant>> =
+                const { std::cell::Cell::new(None) };
+        }
+        fn slow(_host: &str, deadline: Option<std::time::Instant>) -> std::io::Result<Vec<IpAddr>> {
+            GIVEN.with(|given| given.set(deadline));
+            Err(std::io::ErrorKind::TimedOut.into())
+        }
+        install_resolver(slow);
+        let class_at = |ctx: &Ctx, own: Option<std::time::Instant>| {
+            let refused = pin_host(ctx, HOST, OUTBOUND, own).expect_err("no address was given");
+            let Fault::Thrown(class, _) = refused else {
+                panic!("a failed lookup is catchable: {refused:?}");
+            };
+            class
+        };
+
+        let now = std::time::Instant::now();
+        let (near, far) = (
+            now + std::time::Duration::from_secs(1_000),
+            now + std::time::Duration::from_secs(9_000),
+        );
+        let mut ctx = reaching(HOST);
+        assert_eq!(class_at(&ctx, None), crate::ThrownClass::Runtime);
+        assert_eq!(GIVEN.with(std::cell::Cell::get), None, "nothing limits it");
+        assert_eq!(
+            class_at(&ctx, Some(near)),
+            crate::ThrownClass::Runtime,
+            "the name server gave up first, so the caller's time did not run out"
+        );
+        assert_eq!(GIVEN.with(std::cell::Cell::get), Some(near));
+        assert_eq!(class_at(&ctx, Some(now)), crate::ThrownClass::Timeout);
+
+        ctx.set_config(snapshot_of(&format!(
+            "[limits]\nwall_time = \"5000s\"\n[capabilities.net]\nconnect = [\"{HOST}\"]\n"
+        )));
+        let wall = ctx.off_core_deadline().expect("the wall_time arrived");
+        class_at(&ctx, Some(near));
+        assert_eq!(GIVEN.with(std::cell::Cell::get), Some(near));
+        class_at(&ctx, Some(far));
+        assert_eq!(GIVEN.with(std::cell::Cell::get), Some(wall));
+        class_at(&ctx, None);
+        assert_eq!(GIVEN.with(std::cell::Cell::get), Some(wall));
     }
 
     /// `rule:http-server/an-outbound-call-tries-every-approved-address`: a name answering one
@@ -2380,7 +2466,7 @@ mod tests {
             (vec![public(1), public(2), private], "10.0.0.4"),
         ] {
             scripted_to_answer(&answer);
-            let refused = pin_host_addresses(&reaching(HOST), HOST, OUTBOUND)
+            let refused = pin_host_addresses(&reaching(HOST), HOST, OUTBOUND, None)
                 .expect_err("one denied address refuses the host");
             let sentence = format!("{refused:?}");
             assert!(
@@ -2395,7 +2481,7 @@ mod tests {
 
         scripted_to_answer(&[public(1), public(2)]);
         assert_eq!(
-            pin_host_addresses(&reaching(HOST), HOST, OUTBOUND)
+            pin_host_addresses(&reaching(HOST), HOST, OUTBOUND, None)
                 .expect("nothing but public addresses"),
             vec![public(1), public(2)],
             "a set the table approves is approved whole"
@@ -2413,19 +2499,21 @@ mod tests {
         let answered: Vec<IpAddr> = (1_u8..=12).map(public).collect();
         scripted_to_answer(&answered);
         assert_eq!(
-            pin_host_addresses(&reaching(HOST), HOST, OUTBOUND).expect("every address is public"),
+            pin_host_addresses(&reaching(HOST), HOST, OUTBOUND, None)
+                .expect("every address is public"),
             answered[..PINNED_ADDRESSES].to_vec(),
             "the head of the resolver's answer, in its order"
         );
         assert_eq!(
-            pin_host(&reaching(HOST), HOST, OUTBOUND).expect("every address is public"),
+            pin_host(&reaching(HOST), HOST, OUTBOUND, None).expect("every address is public"),
             public(1),
             "and the single-address door is the head of that set"
         );
 
         scripted_to_answer(&[public(1), public(2), public(1)]);
         assert_eq!(
-            pin_host_addresses(&reaching(HOST), HOST, OUTBOUND).expect("every address is public"),
+            pin_host_addresses(&reaching(HOST), HOST, OUTBOUND, None)
+                .expect("every address is public"),
             vec![public(1), public(2)],
             "the same machine under two records is one address and one connect attempt"
         );
@@ -2636,9 +2724,12 @@ mod tests {
             let sentence = denial(Cap::FsRead, scope, "Core\\IO::read");
             assert!(super::is_denial(&sentence), "{sentence}");
         }
-        let Err(Fault::Thrown(_, message)) =
-            pin_host(&reaching("127.0.0.1"), "127.0.0.1", "Core\\Http::allowUrl")
-        else {
+        let Err(Fault::Thrown(_, message)) = pin_host(
+            &reaching("127.0.0.1"),
+            "127.0.0.1",
+            "Core\\Http::allowUrl",
+            None,
+        ) else {
             panic!("a loopback address is refused by the address table");
         };
         assert!(super::is_denial(message.as_str()), "{}", message.as_str());

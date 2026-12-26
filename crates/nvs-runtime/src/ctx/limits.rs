@@ -1139,6 +1139,17 @@ impl Ctx {
         self.tree.wall_deadline()
     }
 
+    /// The earlier of a member's `own` limit and [`Self::off_core_deadline`], or `None` where
+    /// there is neither: the instant a member with a time limit of its own hands to work off
+    /// the core. One load, and no clock read.
+    #[must_use]
+    pub fn off_core_by(&self, own: Option<std::time::Instant>) -> Option<std::time::Instant> {
+        match (own, self.off_core_deadline()) {
+            (Some(own), Some(wall)) => Some(own.min(wall)),
+            (own, wall) => own.or(wall),
+        }
+    }
+
     /// How [`Self::wall_time_message`] starts, so `nvs test` can tell a test stopped at its
     /// limit and write its own line in place of this one, which names a request.
     pub const WALL_TIME_EXCEEDED: &'static str = "the request exceeded its wall-time limit";

@@ -6713,6 +6713,7 @@ pub(crate) mod tests {
         );
         followed.url = format!("https://localhost:{port}/ok");
         followed.redirects = 1;
+        let until = followed.deadline;
 
         let mut ctx = Ctx::buffered();
         ctx.set_config(crate::tests::granting(grant));
@@ -6721,7 +6722,7 @@ pub(crate) mod tests {
             args[super::super::REDIRECT_TO_HTTP] = Value::bool(true);
         }
         send(&followed, &mut |hop, downgrade| {
-            super::super::repinned(&mut ctx, &args, hop, downgrade, "test")
+            super::super::repinned(&mut ctx, &args, hop, downgrade, "test", until)
         })
     }
 
