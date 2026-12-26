@@ -3,6 +3,15 @@
     {
       "kind": "fixed",
       "security": true,
+      "cvss": "CVSS:4.0/AV:L/AC:L/AT:P/PR:L/UI:N/VC:H/VI:N/VA:N/SC:N/SI:N/SA:N",
+      "features": [
+        "tools:server/mounts-which-file-answers-a-request"
+      ],
+      "text": "The server now sends only the static file that it checked. If a link replaces a folder of the path after the check, the visitor gets a `500` response. Before, the server followed that link and could send a file from outside the folder of the mount."
+    },
+    {
+      "kind": "fixed",
+      "security": true,
       "cvss": "CVSS:4.0/AV:L/AC:L/AT:P/PR:L/UI:N/VC:H/VI:H/VA:N/SC:N/SI:N/SA:N",
       "features": [
         "Core\\Net::connectLocal",

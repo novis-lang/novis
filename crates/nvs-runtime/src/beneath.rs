@@ -23,9 +23,15 @@
 //! and a listing reopens the walked folder for listing and reads it with
 //! `GetFileInformationByHandleEx`.
 //!
-//! **Cost:** one open per level of the path, the same count the operating system's own lookup
-//! makes, plus one attribute read per level on Windows. Every handle but the deepest is closed as
-//! soon as the next one is open.
+//! **An open that only reads** asks for the whole path in one call that refuses a link at any level:
+//! `openat2` with `RESOLVE_NO_SYMLINKS` on Linux, `O_NOFOLLOW_ANY` on macOS, and `NtCreateFile` with
+//! `OBJ_DONT_REPARSE` from the volume's root on Windows. Where that call fails for any reason but a
+//! missing file, such as a system without it, the walk opens the file or gives the error.
+//!
+//! **Cost:** one open for a read, and two with one attribute read on Windows. Everything else is one
+//! open per level of the path, the same count the operating system's own lookup makes, plus one
+//! attribute read per level on Windows. Every handle but the deepest is closed as soon as the next
+//! one is open.
 
 use std::fs::File;
 use std::io;
@@ -176,7 +182,8 @@ pub(crate) fn open_file(path: &Path, mode: Mode) -> io::Result<File> {
     open_with(path, mode.open())
 }
 
-/// [`open_file`] with each flag chosen on its own.
+/// [`open_file`] with each flag chosen on its own. An open that only reads is
+/// [`sys::open_unlinked`]'s one call, and the walk where that call did not decide.
 ///
 /// # Errors
 ///
@@ -185,8 +192,22 @@ pub fn open_with(path: &Path, how: Open) -> io::Result<File> {
     let (Some(parent), Some(name)) = (path.parent(), path.file_name()) else {
         return Err(io::Error::from(io::ErrorKind::InvalidInput));
     };
+    if how == Mode::Read.open() && is_resolved(path) {
+        match sys::open_unlinked(path) {
+            Err(err) if err.kind() != io::ErrorKind::NotFound => {}
+            decided => return decided,
+        }
+    }
     let dir = walk(parent, false)?;
     sys::open_at_end(&dir, name, how)
+}
+
+/// Whether `path` starts at a root and has no `..`, which is what [`walk`] accepts.
+fn is_resolved(path: &Path) -> bool {
+    path.has_root()
+        && !path
+            .components()
+            .any(|component| component == Component::ParentDir)
 }
 
 /// The one folder `path` names created. Its parent must exist.
@@ -516,6 +537,56 @@ mod sys {
     pub(super) fn open_root(root: &Path) -> io::Result<Dir> {
         let name = c_name(root.as_os_str())?;
         open_at(libc::AT_FDCWD, &name, DIR_FLAGS, 0)
+    }
+
+    /// The file at `path` opened for reading in one call, which fails on a link at any level.
+    #[cfg(target_os = "linux")]
+    pub(super) fn open_unlinked(path: &Path) -> io::Result<File> {
+        let name = c_name(path.as_os_str())?;
+        #[expect(
+            unsafe_code,
+            reason = "`openat2` is the only call on Linux that refuses a link at every level of a \
+                      path, and the C library has no function for it. `open_how` is plain integers, \
+                      so zeroed is a valid value. The name is a NUL-terminated `CString`, it and the \
+                      struct outlive the call, the size passed is the struct's own, and a \
+                      descriptor the call returns is owned by nothing else, so `OwnedFd` takes it \
+                      exactly once."
+        )]
+        let opened = unsafe {
+            let mut how: libc::open_how = std::mem::zeroed();
+            how.flags = u64::from((libc::O_RDONLY | libc::O_CLOEXEC).cast_unsigned());
+            how.resolve = libc::RESOLVE_NO_SYMLINKS;
+            let fd = libc::syscall(
+                libc::SYS_openat2,
+                libc::AT_FDCWD,
+                name.as_ptr(),
+                &raw const how,
+                size_of::<libc::open_how>(),
+            );
+            match libc::c_int::try_from(fd) {
+                Ok(fd) if fd >= 0 => OwnedFd::from_raw_fd(fd),
+                _ => return Err(io::Error::last_os_error()),
+            }
+        };
+        Ok(File::from(opened))
+    }
+
+    /// The file at `path` opened for reading in one call, which fails on a link at any level. Every
+    /// macOS on this processor has the flag. An older system on another one ignores it, so it is
+    /// not used there.
+    #[cfg(all(target_vendor = "apple", target_arch = "aarch64"))]
+    pub(super) fn open_unlinked(path: &Path) -> io::Result<File> {
+        let flags = libc::O_RDONLY | libc::O_CLOEXEC | libc::O_NOFOLLOW_ANY;
+        open_at(libc::AT_FDCWD, &c_name(path.as_os_str())?, flags, 0).map(File::from)
+    }
+
+    /// No such call here, so the walk opens the file.
+    #[cfg(not(any(
+        target_os = "linux",
+        all(target_vendor = "apple", target_arch = "aarch64")
+    )))]
+    pub(super) fn open_unlinked(_path: &Path) -> io::Result<File> {
+        Err(io::Error::from(io::ErrorKind::Unsupported))
     }
 
     pub(super) fn child(dir: &Dir, name: &OsStr, create: bool) -> io::Result<Dir> {
@@ -978,7 +1049,7 @@ mod sys {
     };
     use windows_sys::Win32::Foundation::{
         ERROR_INVALID_FUNCTION, ERROR_INVALID_PARAMETER, ERROR_NO_MORE_FILES, ERROR_NOT_SUPPORTED,
-        HANDLE, OBJ_CASE_INSENSITIVE, RtlNtStatusToDosError, UNICODE_STRING,
+        HANDLE, OBJ_CASE_INSENSITIVE, OBJ_DONT_REPARSE, RtlNtStatusToDosError, UNICODE_STRING,
     };
     use windows_sys::Win32::Storage::FileSystem::{
         BY_HANDLE_FILE_INFORMATION, DELETE, FILE_ATTRIBUTE_DEVICE, FILE_ATTRIBUTE_DIRECTORY,
@@ -1009,6 +1080,32 @@ mod sys {
             .custom_flags(FILE_FLAG_BACKUP_SEMANTICS | FILE_FLAG_OPEN_REPARSE_POINT)
             .open(root)?;
         Ok(OwnedHandle::from(file))
+    }
+
+    /// The file at `path` opened for reading from its volume's root in one call, which fails on a
+    /// reparse point above the last name. A system without [`OBJ_DONT_REPARSE`] refuses the
+    /// attribute, so the call never follows one. The last name is opened as the entry it is, and a
+    /// link there is refused.
+    pub(super) fn open_unlinked(path: &Path) -> io::Result<File> {
+        use std::path::Component;
+        let mut names = path.components();
+        let mut root = std::ffi::OsString::new();
+        while let Some(component @ (Component::Prefix(_) | Component::RootDir)) =
+            names.clone().next()
+        {
+            root.push(component.as_os_str());
+            names.next();
+        }
+        let handle = open_as(
+            &open_root(Path::new(&root))?,
+            names.as_path().as_os_str(),
+            OBJ_CASE_INSENSITIVE | OBJ_DONT_REPARSE,
+            FILE_GENERIC_READ,
+            FILE_OPEN,
+            FILE_NON_DIRECTORY_FILE | FILE_OPEN_REPARSE_POINT | FILE_SYNCHRONOUS_IO_NONALERT,
+        )?;
+        refuse_surrogate(&handle)?;
+        Ok(File::from(handle))
     }
 
     pub(super) fn child(dir: &Dir, name: &OsStr, create: bool) -> io::Result<Dir> {
@@ -1188,6 +1285,25 @@ mod sys {
         disposition: u32,
         options: u32,
     ) -> io::Result<OwnedHandle> {
+        open_as(
+            dir,
+            name,
+            OBJ_CASE_INSENSITIVE,
+            access,
+            disposition,
+            options,
+        )
+    }
+
+    /// [`open_at`] with the object's attributes chosen. `name` may have several levels.
+    fn open_as(
+        dir: &Dir,
+        name: &OsStr,
+        object: u32,
+        access: u32,
+        disposition: u32,
+        options: u32,
+    ) -> io::Result<OwnedHandle> {
         let mut wide: Vec<u16> = name.encode_wide().collect();
         let bytes = u16::try_from(wide.len() * 2)
             .map_err(|_| io::Error::from(io::ErrorKind::InvalidFilename))?;
@@ -1200,7 +1316,7 @@ mod sys {
             Length: u32::try_from(size_of::<OBJECT_ATTRIBUTES>()).unwrap_or(u32::MAX),
             RootDirectory: dir.as_raw_handle() as HANDLE,
             ObjectName: &raw const unicode,
-            Attributes: OBJ_CASE_INSENSITIVE,
+            Attributes: object,
             SecurityDescriptor: std::ptr::null(),
             SecurityQualityOfService: std::ptr::null(),
         };
@@ -1795,6 +1911,37 @@ mod tests {
                 .arg(target)
                 .output()
                 .is_ok_and(|out| out.status.success());
+    }
+
+    /// The one call an open for reading makes opens a file below several folders, and refuses a link
+    /// above the file on its own, with no walk behind it.
+    #[cfg_attr(miri, ignore = "makes a system call Miri does not emulate")]
+    #[test]
+    fn the_one_call_of_a_read_refuses_a_link_itself() {
+        let (_dir, base) = scratch("one-call");
+        // The doors get a path with no verbatim prefix, and this one is as they get it.
+        let base = nvs_config::trust::canonical(&base).expect("the scratch folder");
+        let (deep, outside) = (base.join("a").join("b"), base.join("outside"));
+        std::fs::create_dir_all(&deep).expect("folders");
+        std::fs::create_dir_all(outside.join("b")).expect("folders");
+        std::fs::write(deep.join("f.txt"), b"mine").expect("a file");
+        std::fs::write(outside.join("b").join("f.txt"), b"secret").expect("a file outside");
+
+        let one_call = cfg!(any(
+            windows,
+            target_os = "linux",
+            all(target_vendor = "apple", target_arch = "aarch64")
+        ));
+        assert_eq!(sys::open_unlinked(&deep.join("f.txt")).is_ok(), one_call);
+
+        std::fs::rename(base.join("a"), base.join("was")).expect("the folder moved away");
+        assert!(plant_dir_link(&outside, &base.join("a")));
+        sys::open_unlinked(&deep.join("f.txt")).expect_err("a link two levels above the file");
+        let err = open_file(&deep.join("f.txt"), Mode::Read).expect_err("the walk names the link");
+        assert_eq!(err.to_string(), link_refused().to_string());
+        let err = open_file(&base.join("was").join("none"), Mode::Read).expect_err("no file");
+        assert_eq!(err.kind(), io::ErrorKind::NotFound);
+        nvs_repo::unlink_dir(&base.join("a"));
     }
 
     /// A link is planted where a folder of the path was.

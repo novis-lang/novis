@@ -29,6 +29,17 @@ entry's kind without following a link. A missing folder is created by the same w
 level whose reparse tag is a name surrogate — a symbolic link or a junction — is refused. A reparse
 point that is not a name surrogate, such as a cloud placeholder, is a real folder and is walked.
 
+An open that only reads asks for the whole path in one call that refuses a link at every level: `openat2`
+with `RESOLVE_NO_SYMLINKS` on Linux, `O_NOFOLLOW_ANY` on macOS, and on Windows `NtCreateFile` with
+`OBJ_DONT_REPARSE` from the volume's root. Where that call fails for any reason but a missing file, the
+walk opens the file or gives the error. So a system without the call has the walk, and no system follows
+a link.
+
+A static mount resolves the path of a request and checks that it is under the mount's root
+(`rule:http-server/a-request-resolves-in-five-steps`). It opens that resolved path the same way
+(`nvs_runtime::host::open_resolved`), so a folder of the root that a link replaced after the check gives
+a `500` and not the file behind the link. A link that was there at the check is judged by where it leads.
+
 `Core\Response::sendFile` checks at the call and the file is opened after the handler returns. The
 completion carries the resolved path beside the written one (`nvs_runtime::host::FileBody`), and the
 server, `nvs run --request` and `Core\Test::request` open that path through the same walk. The media
@@ -63,8 +74,9 @@ where a level is opened `O_PATH`; on every other platform it fails the walk. A v
 inside a granted tree on Windows has a name-surrogate tag, so the walk refuses it unless the resolved
 path is spelled through its volume.
 
-The walk costs one open per level of the path, the count the operating system's own lookup makes, plus
-one attribute read per level on Windows. A stat costs one more open than `stat(2)` would, for the
+An open for reading costs one open, and on Windows two and one attribute read. The walk costs one open
+per level of the path, the count the operating system's own lookup makes, plus one attribute read per
+level on Windows. A stat costs one more open than `stat(2)` would, for the
 entry's own handle, and a listing one more for reopening the folder to read it. On Windows a listed
 reparse point is opened once more to read its tag.
 
@@ -85,7 +97,7 @@ reparse point is opened once more to read its tag.
   the moment between the last comparison and the create, and did nothing for `Core\IO`'s own writes.
 - **Keeping the window and stating it as a bound.** A folder swapped for a link would still send a
   write outside the grant.
-- **`openat2` with `RESOLVE_BENEATH` on Linux.** It would be a third platform half for one kernel, and
-  the walk already gives the same guarantee there.
+- **`openat2` for the calls that write, create, rename or remove.** They need the handle of the folder
+  above the name, or create a level on the way, and the walk already gives the same guarantee.
 - **Anchoring the walk at the granted root** instead of the filesystem root. It would refuse a link
   inside a granted tree that points to another place in the same tree, which a write may follow.

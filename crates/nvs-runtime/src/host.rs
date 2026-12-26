@@ -815,8 +815,19 @@ impl FileBody {
     ///
     /// The operating system's, or a refusal where a part of the path is a link now.
     pub fn open(&self) -> std::io::Result<std::fs::File> {
-        crate::beneath::open_file(&self.at, crate::beneath::Mode::Read)
+        open_resolved(&self.at)
     }
+}
+
+/// The file at `path` opened for reading, with no link followed. `path` is one the caller resolved
+/// and checked before, so a link in it was planted since
+/// (`rule:security/writes-open-beneath-a-handle`). It checks no grant.
+///
+/// # Errors
+///
+/// The operating system's, or a refusal where a part of the path is a link now.
+pub fn open_resolved(path: &std::path::Path) -> std::io::Result<std::fs::File> {
+    crate::beneath::open_file(path, crate::beneath::Mode::Read)
 }
 
 impl Completion {

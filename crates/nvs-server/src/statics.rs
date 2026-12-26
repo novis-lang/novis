@@ -205,8 +205,7 @@ impl Source for OnDisk {
 /// on, and no link on its path is followed
 /// (`rule:security/writes-open-beneath-a-handle`).
 ///
-/// It costs one open per level of the path where [`OnDisk`] costs one, in the
-/// same [`nvs_host::blocking::run`] job.
+/// It costs what [`OnDisk`] costs, in the same [`nvs_host::blocking::run`] job.
 #[derive(Debug)]
 pub struct Granted<'a>(pub &'a nvs_runtime::host::FileBody);
 
@@ -230,9 +229,13 @@ impl Source for Granted<'_> {
 }
 
 /// The open and the `fstat` of a path a `stat` found to be a regular file.
+///
+/// `path` is the canonical path the table checked against the mount's root, so
+/// it names no link. A folder that a link replaced since then fails the open
+/// (`rule:security/writes-open-beneath-a-handle`).
 fn open_regular(path: &Path) -> Result<Opened, Unopened> {
     crate::mount::file_call();
-    regular(std::fs::File::open(path).map_err(|_| Unopened::Unreadable)?)
+    regular(nvs_runtime::host::open_resolved(path).map_err(|_| Unopened::Unreadable)?)
 }
 
 /// The `fstat` of an open file, and [`Unopened::Missing`] where it is not a regular one.
@@ -736,6 +739,42 @@ mod tests {
         // The lookup's `stat` and its canonical path are two file calls. An
         // open and its `fstat` would be two more.
         assert_eq!((jobs, calls), (1, 2));
+    }
+
+    /// A folder of the root that becomes a link after the lookup is not
+    /// followed: neither where the lookup kept only the file's `stat`, nor
+    /// where the lookup opens the file itself.
+    #[test]
+    fn a_folder_replaced_by_a_link_after_the_lookup_is_not_sent() {
+        let dir = nvs_repo::scratch("statics-swapped");
+        let base = nvs_config::trust::canonical(dir.path()).expect("the scratch folder");
+        let (root, outside) = (base.join("root"), base.join("outside"));
+        for folder in [root.join("docs"), outside.clone()] {
+            std::fs::create_dir_all(folder).expect("a folder");
+        }
+        std::fs::write(root.join("docs").join("a.txt"), b"mine").expect("the page");
+        std::fs::write(outside.join("a.txt"), b"secret").expect("the file outside");
+
+        // A request with a `Range` opens the file after the table's checks.
+        let headers = asking(&[("range", "bytes=0-")]);
+        let disk = Prefetch::new(&Method::GET, &headers);
+        let file = selected_on_disk(&root, "/docs/a.txt", &disk);
+        assert_eq!(file, root.join("docs").join("a.txt"));
+        assert!(begun(&file).is_some(), "the file itself opens");
+
+        std::fs::rename(root.join("docs"), root.join("was")).expect("the folder moved away");
+        nvs_repo::link_dir(&outside, &root.join("docs"));
+        let prefetched = begun(&file).is_some();
+        let Reply::Done(response) = serve(&file, &Method::GET, &headers, &disk) else {
+            panic!("a static file is never a program");
+        };
+        nvs_repo::unlink_dir(&root.join("docs"));
+
+        assert_eq!(
+            (response.status(), prefetched),
+            (StatusCode::INTERNAL_SERVER_ERROR, false),
+            "the file behind the link was opened"
+        );
     }
 
     /// The body of what `send` answered for the file at `path` under `headers`,
