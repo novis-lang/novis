@@ -26,7 +26,7 @@ class PaymentService
 
 // The payment service makes its key pair once. It publishes the public key as JSON.
 Core\Crypto\KeyPair $pair = Core\Crypto::generateKeyPair(Core\Crypto\KeyKind::X25519);
-bytes $published = $pair->publicKey()->write(Core\Crypto\PublicKey::Format::Jwk);
+bytes $published = Core\Taint::assertTrustedBytes($pair->publicKey()->write(Core\Crypto\PublicKey::Format::Jwk), 'our own key');
 
 string $token = Shop::pay('4111 1111 1111 1111', $published);
 

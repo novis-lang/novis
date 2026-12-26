@@ -38,7 +38,7 @@ try {
     echo "issues=", Core\Arr::count($bad->issues), "\n";
     // `rule:core-classes/derive-reports-every-field`'s whole point is *which* fields, in declaration order — which needs
     // the issue's own `path`, read off an `rule:types/erased-member-access` shape receiver.
-    foreach ($bad->issues as {path: string, message: string} $issue) {
+    foreach ($bad->issues as {path: string, message: tainted string} $issue) {
         echo "  bad=", $issue->path, "\n";
     }
 }

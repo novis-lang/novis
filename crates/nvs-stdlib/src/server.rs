@@ -73,7 +73,9 @@ pub(crate) const CLASS: CoreClass = CoreClass {
             params: &[],
             defaults: &[],
             return_ty: CoreTy::Str,
-            text: TextOrigin::Clean("The runtime makes the trace id from random digits."),
+            text: TextOrigin::Clean(
+                "A trace id is 32 hexadecimal digits, also where the client sent it.",
+            ),
             symbol: "nvs_core_server_trace_id",
             doc: Some(&TRACE_ID_DOC),
         },

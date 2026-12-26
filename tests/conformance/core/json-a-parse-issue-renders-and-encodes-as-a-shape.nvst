@@ -15,7 +15,7 @@ try {
     echo "not reached\n";
 } catch (ParseError $bad) {
     // Each issue renders with the same label a written `{message: …, path: …}` gets.
-    foreach ($bad->issues as {path: string, message: string} $issue) {
+    foreach ($bad->issues as {path: string, message: tainted string} $issue) {
         echo Debug::render($issue), "\n";
     }
     echo Json::encode($bad->issues), "\n";

@@ -37,7 +37,7 @@ echo Core\Arr::count($week->steps), ' ', $week->steps[1] == null ? 'null' : 'num
 try {
     Core\Json::decodeAs<Game>("{\"scores\":[10,null,30]}");
 } catch (ParseError $bad) {
-    foreach ($bad->issues as { path: string, message: string } $issue) {
+    foreach ($bad->issues as { path: string, message: tainted string } $issue) {
         echo $issue->path, ': ', $issue->message, "\n";
     }
 }

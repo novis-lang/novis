@@ -7,7 +7,7 @@ Core\Crypto\KeyPair $sender = Core\Crypto::generateKeyPair(Core\Crypto\KeyKind::
 
 // The receiver is given this one public key beforehand. A public key is safe to
 // publish.
-bytes $published = $sender->publicKey()->write(Core\Crypto\PublicKey::Format::Spki);
+tainted bytes $published = $sender->publicKey()->write(Core\Crypto\PublicKey::Format::Spki);
 
 // What the sender sends: the body, and the signature as text in a header.
 string $body = '{"order":1042,"state":"shipped"}';

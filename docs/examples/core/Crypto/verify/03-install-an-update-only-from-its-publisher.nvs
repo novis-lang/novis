@@ -5,7 +5,7 @@
 
 // What the publisher does, once, when it releases the file.
 Core\Crypto\KeyPair $publisher = Core\Crypto::generateKeyPair(Core\Crypto\KeyKind::Ed25519);
-bytes $published = $publisher->publicKey()->write(Core\Crypto\PublicKey::Format::Spki);
+tainted bytes $published = $publisher->publicKey()->write(Core\Crypto\PublicKey::Format::Spki);
 
 bytes $update = "print('version 3')" as bytes;
 bytes $signature = Core\Crypto::sign($update, $publisher);

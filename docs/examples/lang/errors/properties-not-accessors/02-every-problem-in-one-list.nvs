@@ -10,7 +10,7 @@ try {
     echo "the form is good\n";
 } catch (ParseError $bad) {
     echo $bad->message, "\n";
-    foreach ($bad->issues as ({ path: string, message: string }) $issue) {
+    foreach ($bad->issues as ({ path: string, message: tainted string }) $issue) {
         // `path` names the field, and `message` says what is wrong with it.
         echo '  ', $issue->path, ': ', $issue->message, "\n";
     }

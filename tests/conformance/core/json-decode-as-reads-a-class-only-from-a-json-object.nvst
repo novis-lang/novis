@@ -22,7 +22,7 @@ final class Person {
 
 final class Show {
     public static function issues(string $label, ParseError $bad): void {
-        foreach ($bad->issues as {path: string, message: string} $issue) {
+        foreach ($bad->issues as {path: string, message: tainted string} $issue) {
             echo $label, ": [", $issue->path, "] ", $issue->message, "\n";
         }
     }

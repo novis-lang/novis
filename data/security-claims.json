@@ -44,6 +44,15 @@
     },
     {
       "claim": "Qualifier bypass",
+      "at": "crates/nvs-stdlib/src/passkey.rs",
+      "path": "a value the program saves in the session is no passkey challenge",
+      "state": "guarded",
+      "guards": [
+        "case:tests/conformance/core/passkey-a-session-value-of-the-program-is-no-challenge.nvst"
+      ]
+    },
+    {
+      "claim": "Qualifier bypass",
       "at": "crates/nvs-stdlib/src/reflect.rs",
       "path": "a value read or a member called through reflection keeps its mark and is refused by the same sinks",
       "state": "unexamined"
@@ -496,7 +505,10 @@
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Crypto\\PublicKey::read encoded: neutral",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "case:tests/conformance/core/text-inside-an-object-or-an-issue-reads-back-tainted.nvst"
+      ]
     },
     {
       "claim": "Qualifier bypass",
@@ -4149,14 +4161,20 @@
     {
       "claim": "Qualifier bypass",
       "table": "parameters",
-      "path": "Core\\Test::request options.mount: neutral",
-      "state": "unexamined"
+      "path": "Core\\Test::request options.mount: sink",
+      "state": "guarded",
+      "guards": [
+        "case:tests/conformance/core/text-inside-an-object-or-an-issue-reads-back-tainted.nvst"
+      ]
     },
     {
       "claim": "Qualifier bypass",
       "table": "parameters",
-      "path": "Core\\Test::request options.mountName: neutral",
-      "state": "unexamined"
+      "path": "Core\\Test::request options.mountName: sink",
+      "state": "guarded",
+      "guards": [
+        "case:tests/conformance/core/text-inside-an-object-or-an-issue-reads-back-tainted.nvst"
+      ]
     },
     {
       "claim": "Qualifier bypass",
@@ -4387,7 +4405,10 @@
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Uuid::parse s: neutral",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "case:tests/conformance/core/text-inside-an-object-or-an-issue-reads-back-tainted.nvst"
+      ]
     },
     {
       "claim": "Qualifier bypass",

@@ -29,7 +29,7 @@ echo $alert->level == Level::High ? 'true' : 'false', ' ', $alert->tags[1], "\n"
 try {
     Core\Json::decodeAs<Alert>("{\"level\":7,\"tags\":[\"disk\",2]}");
 } catch (ParseError $bad) {
-    foreach ($bad->issues as { path: string, message: string } $issue) {
+    foreach ($bad->issues as { path: string, message: tainted string } $issue) {
         echo $issue->path, ': ', $issue->message, "\n";
     }
 }

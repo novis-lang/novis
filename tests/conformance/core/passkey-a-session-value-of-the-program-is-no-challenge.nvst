@@ -1,0 +1,38 @@
+--TEST--
+A value the program saves in the session is never read as a passkey challenge, whatever its key and its bytes are — `rule:core-classes/passkey-verifies-a-webauthn-ceremony`
+--GET--
+under=a-request
+--FILE--
+<?nvs
+// covers: Core\Passkey::verifySignIn
+// covers: Core\Passkey::verifyRegistration
+Core\Crypto\KeyPair $key = Core\Crypto::generateKeyPair(Core\Crypto\KeyKind::Ed25519);
+Core\Passkey\Credential $stored = Core\Passkey\Credential::of(
+    Core\Bytes::fill(16, 1),
+    Core\Bytes::join([
+        Core\Encoding::fromHex("a4010103272006215820"),
+        Core\Taint::assertTrustedBytes($key->publicKey()->write(Core\Crypto\PublicKey::Format::Raw), "our own key"),
+    ]),
+    Core\Passkey\Credential::Algorithm::Ed25519,
+    0,
+);
+
+// Eight bytes of time and 32 bytes of challenge is the form of a saved challenge.
+// This one is from 1970, so a member that read it would say that it is too old.
+bytes $planted = Core\Bytes::fill(40, 0);
+Core\Session::setShortLived('Core\Passkey::signInOptions', $planted);
+Core\Session::setShortLived('Core\Passkey::registerOptions', $planted);
+
+try {
+    Core\Passkey::verifySignIn("{}", $stored, "example.com", "https://example.com");
+} catch (RuntimeError $e) {
+    echo Core\Str::contains($e->message, "no challenge is waiting") ? "sign-in: no challenge" : $e->message, "\n";
+}
+try {
+    Core\Passkey::verifyRegistration("{}", "example.com", "https://example.com");
+} catch (RuntimeError $e) {
+    echo Core\Str::contains($e->message, "no challenge is waiting") ? "registration: no challenge" : $e->message, "\n";
+}
+--EXPECT--
+sign-in: no challenge
+registration: no challenge

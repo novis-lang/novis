@@ -36,8 +36,8 @@ try {{
 }} catch (ParseError $error) {{
     echo $error->message, "\n";
     echo Core\Arr::count($error->issues), "\n";
-    string $last = '';
-    foreach ($error->issues as {{ path: string, message: string }} $issue) {{
+    tainted string $last = '';
+    foreach ($error->issues as {{ path: string, message: tainted string }} $issue) {{
         $last = $issue->path . ': ' . $issue->message;
     }}
     echo $last, "\n";

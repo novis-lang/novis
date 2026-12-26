@@ -49,7 +49,7 @@ try {
 } catch (ParseError $bad) {
     // Each issue names the key it is about. A key inside `address` is written
     // with the path that reaches it, as `address.city`.
-    foreach ($bad->issues as { path: string, message: string } $issue) {
+    foreach ($bad->issues as { path: string, message: tainted string } $issue) {
         echo $issue->path, ': ', $issue->message, "\n";
     }
 }

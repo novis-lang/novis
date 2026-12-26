@@ -21,7 +21,7 @@ echo $total, "\n";
 // 3. The bytes of 100000 new UUIDs are joined into one message of 1600000 bytes.
 // Each UUID is read back from the message. This prints 1600000 and then 100000.
 array<Core\Uuid> $ids = [];
-array<bytes> $parts = [];
+array<tainted bytes> $parts = [];
 $i = 0;
 while ($i < 100000) {
     var $drawn = Core\Uuid::v4();
@@ -29,7 +29,7 @@ while ($i < 100000) {
     $parts[] = $drawn->toBytes();
     $i = $i + 1;
 }
-bytes $message = Core\Bytes::join($parts);
+tainted bytes $message = Core\Bytes::join($parts);
 echo Core\Bytes::length($message), "\n";
 int $same = 0;
 $i = 0;

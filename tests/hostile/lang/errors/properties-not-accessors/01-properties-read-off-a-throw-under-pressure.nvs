@@ -79,7 +79,7 @@ while ($pass < 10000) {
     try {
         Core\Arr::shapeAs<{ name: string, age: int, active: bool }>(['name' => 1, 'age' => 'x', 'active' => 'x']);
     } catch (ParseError $bad) {
-        foreach ($bad->issues as ({ path: string, message: string }) $issue) {
+        foreach ($bad->issues as ({ path: string, message: tainted string }) $issue) {
             $issues = $issues + Core\Str::length($issue->path);
         }
     }

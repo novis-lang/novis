@@ -18,7 +18,7 @@ try {
     Json::decodeAs<Event>("{\"kind\":\"e\",\"rest\":[]}");
     echo "not reached\n";
 } catch (ParseError $bad) {
-    foreach ($bad->issues as {path: string, message: string} $issue) {
+    foreach ($bad->issues as {path: string, message: tainted string} $issue) {
         echo $issue->path, ": ", $issue->message, "\n";
     }
 }

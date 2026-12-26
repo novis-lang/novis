@@ -61,7 +61,7 @@ foreach ($spki as string $slot => string $hex) {
         $kindKept += 1;
     }
 
-    string $written = Core\Encoding::decodeText(
+    tainted string $written = Core\Encoding::decodeText(
         $key->write(Core\Crypto\PublicKey::Format::Jwk),
         Core\Charset::Utf8
     );

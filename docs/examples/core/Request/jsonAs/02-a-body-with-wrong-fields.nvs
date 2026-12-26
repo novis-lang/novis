@@ -22,7 +22,7 @@ try {
 } catch (ParseError $error) {
     // This prints "422: 2 wrong fields", and then the path of each field.
     echo '422: ', Core\Arr::count($error->issues), " wrong fields\n";
-    foreach ($error->issues as { path: string, message: string } $issue) {
+    foreach ($error->issues as { path: string, message: tainted string } $issue) {
         echo '  ', $issue->path, "\n";
     }
 }

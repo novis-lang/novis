@@ -612,9 +612,11 @@ const REQUEST_OPTIONS: &[CoreOption] = &[
         ty: CoreTy::Union(REQUEST_BODY),
         default: Const::Null,
     },
+    // A sink, and so is `mountName`: `Core\Request\Mount` returns both as plain
+    // text, because under a server the configuration gives them.
     CoreOption {
         name: "mount",
-        ty: CoreTy::Text(Qual::Neutral),
+        ty: CoreTy::Text(Qual::Sink),
         default: Const::Str(""),
     },
     CoreOption {
@@ -662,7 +664,7 @@ const REQUEST_OPTIONS: &[CoreOption] = &[
     // Last, so every earlier option keeps its argument slot.
     CoreOption {
         name: "mountName",
-        ty: CoreTy::Text(Qual::Neutral),
+        ty: CoreTy::Text(Qual::Sink),
         default: Const::Null,
     },
 ];

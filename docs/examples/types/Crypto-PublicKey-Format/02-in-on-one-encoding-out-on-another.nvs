@@ -16,7 +16,7 @@ Core\Crypto\PublicKey $stored = Core\Crypto\PublicKey::read(
 
 // The browser gets the raw point and sends it back later. `PublicKey::read`
 // needs the format of the bytes as an argument.
-bytes $forTheBrowser = $stored->write(Core\Crypto\PublicKey::Format::Raw);
+tainted bytes $forTheBrowser = $stored->write(Core\Crypto\PublicKey::Format::Raw);
 Core\Crypto\PublicKey $returned = Core\Crypto\PublicKey::read(
     $forTheBrowser,
     Core\Crypto\KeyKind::P256,

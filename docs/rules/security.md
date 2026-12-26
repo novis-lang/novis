@@ -1629,9 +1629,17 @@ it enters, through `Core\Request\Part`.
 constructor's `$message`, so a program can wrap one error's message in another. The runtime writes
 input text into some messages: `Core\Json::decode` names a repeated key of the document. Proving each
 message clean would rest on every future message leaving input out, which no check holds.
-`$e->location` and `$e->backtrace` name places in the program and stay plain, and so do a
-`Core\Issue`'s `path` and `message`, which a decoder writes only from the declared keys, positions and
-fixed words.
+`$e->location` and `$e->backtrace` name places in the program and stay plain. A `Core\Issue`'s
+`message` is `tainted` too, because for a document that did not parse it is the same sentence. Its
+`path` stays plain: a decoder writes it only from the declared keys and positions.
+
+**Bytes an object gives back are `tainted` where the sender picks them.** An object carries no
+qualifier, so a member that reads one from outside bytes and a member that returns them again would
+lose the mark between them. `Core\Uuid::toBytes` and `Core\Crypto\PublicKey::write` therefore always
+answer `tainted bytes`: sixteen bytes or a 32-byte key can be text a visitor chose. A program that
+needs its own public key as plain bytes writes `Core\Taint::assertTrustedBytes` with its reason.
+`Core\Uuid::toString` stays plain, because it is only hexadecimal digits and dashes. A server's
+`SQLSTATE` reaches the plain `Core\Db\DbError::$sqlState` only as five ASCII letters or digits.
 
 **A request field is read as text, and typed at the accessor.** `Core\Request::queryParameter` and `::formField`
 answer one field as `?tainted string` — `null` for a name that is absent and for one written with
@@ -1685,6 +1693,9 @@ make every other member's name read as a claim it does not make. A caller who fi
 verbose writes `tainted {…}` over the shape.
 
 **Declined:**
+- **`tainted` text from `Core\Test::request` and `Core\Test::run`.** What a test reads back is its own
+  program's output, so every assertion would need a reason, and no outside caller reaches a test. The
+  options `mount` and `mountName` do refuse `tainted`, because a program reads both as plain text.
 - **A `predictable` qualifier of its own.** It would be a third axis that every signature and every
   diagnostic carries, for one source. `tainted` already says "do not let this decide anything".
 - **Every `Core\IO` read answering `tainted`.** Each template, fixture and shipped data file would

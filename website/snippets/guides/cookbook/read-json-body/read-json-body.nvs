@@ -22,7 +22,7 @@ try {
 } catch (ParseError $error) {
     // A body with a missing or wrong field throws a `ParseError`.
     Core\Response::setStatus(422);
-    foreach ($error->issues as { path: string, message: string } $issue) {
+    foreach ($error->issues as { path: string, message: tainted string } $issue) {
         echo $issue->path, ': ', $issue->message, "\n";
     }
 }

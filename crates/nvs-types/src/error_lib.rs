@@ -248,8 +248,12 @@ const SEND_ERROR: &str = r"Core\Mail\SendError";
 /// `the_send_error_kind_property_names_a_registered_enum` holds the two together.
 const SEND_ERROR_KIND: &str = r"Core\Mail\SendError::Kind";
 
-/// `type Core\Issue = { path: string, message: string }` —
+/// `type Core\Issue = { path: string, message: tainted string }` —
 /// `rule:core-classes/derive-reports-every-field`'s one shape.
+///
+/// `message` is `tainted` as `Throwable::$message` is: for a document that did
+/// not parse it is that same sentence, and the sentence names a repeated key
+/// of the input. `path` has only declared keys and positions, so it is plain.
 ///
 /// An `rule:types/object-top` shape rather than a class, which is what that rule writes and
 /// what lets a decoder build one with no declaration anywhere: the value is an
@@ -257,10 +261,11 @@ const SEND_ERROR_KIND: &str = r"Core\Mail\SendError::Kind";
 /// [`TypeInterner::shape`] canonicalizes the field order, so the runtime slot
 /// order is the *sorted* one — `message`, then `path`.
 fn issue_shape(interner: &mut TypeInterner) -> TypeId {
-    let string = interner.string();
+    let path = interner.string();
+    let message = interner.tainted_string();
     interner.shape(vec![
-        ShapeField::required("path".to_owned(), string),
-        ShapeField::required("message".to_owned(), string),
+        ShapeField::required("path".to_owned(), path),
+        ShapeField::required("message".to_owned(), message),
     ])
 }
 

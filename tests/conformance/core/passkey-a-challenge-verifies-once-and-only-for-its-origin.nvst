@@ -34,7 +34,7 @@ final class Device {
 
     // The COSE key of an Ed25519 public key: kty 1, alg -8, crv 6 and x.
     public static function cose(Core\Crypto\KeyPair $key): bytes {
-        bytes $x = $key->publicKey()->write(Core\Crypto\PublicKey::Format::Raw);
+        bytes $x = Core\Taint::assertTrustedBytes($key->publicKey()->write(Core\Crypto\PublicKey::Format::Raw), 'our own key');
         return Core\Bytes::join([Core\Encoding::fromHex("a4010103272006215820"), $x]);
     }
 

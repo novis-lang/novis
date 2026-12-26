@@ -47,7 +47,7 @@ Core\Crypto\PublicKey $rsa = Core\Crypto\PublicKey::read(
     Core\Crypto\PublicKey::Format::Spki
 );
 try {
-    bytes $nothingToWrite = $rsa->write(Core\Crypto\PublicKey::Format::Raw);
+    tainted bytes $nothingToWrite = $rsa->write(Core\Crypto\PublicKey::Format::Raw);
     echo "raw rsa written", "\n";
 } catch (LogicError $bug) {
     echo $bug->message, "\n";

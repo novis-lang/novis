@@ -85,7 +85,7 @@ try {
     Json::decodeAs<Page>("{\"state\":\"deleted\"}");
     echo "outside the set: built\n";
 } catch (ParseError $bad) {
-    foreach ($bad->issues as { path: string, message: string } $issue) {
+    foreach ($bad->issues as { path: string, message: tainted string } $issue) {
         echo 'outside the set: ', $issue->path, ': ', $issue->message, "\n";
     }
 }
@@ -117,7 +117,7 @@ try {
     Json::decodeAs<Article>("{\"id\":\"admin\",\"title\":\"x\"}");
     echo "parent key: built\n";
 } catch (ParseError $bad) {
-    foreach ($bad->issues as { path: string, message: string } $issue) {
+    foreach ($bad->issues as { path: string, message: tainted string } $issue) {
         echo 'parent key: ', $issue->path, ': ', $issue->message, "\n";
     }
 }

@@ -1196,7 +1196,9 @@ pub(crate) const PUBLIC_KEY: CoreClass = CoreClass {
             params: &[CoreTy::Enum(KEY_FORMAT_NAME)],
             defaults: &[],
             return_ty: CoreTy::Bytes,
-            text: TextOrigin::Clean("The bytes are the key's own encoding."),
+            // Whoever sent the key picks most of its bytes, as in an RSA modulus. The object
+            // has no mark, so its bytes always have one.
+            text: TextOrigin::Source,
             symbol: "nvs_core_crypto_public_key_write",
             doc: Some(&PUBLIC_KEY_WRITE_DOC),
         },
@@ -1272,7 +1274,7 @@ const PUBLIC_KEY_WRITE_DOC: MethodDoc = MethodDoc {
                thumbprint is computed over this form.",
         shape: &[],
     }],
-    ret: "The bytes of the key. For a JWK, this is its UTF-8 JSON.",
+    ret: "The bytes of the key, as `tainted bytes`. For a JWK, this is its UTF-8 JSON.",
     errors: &[ErrorDoc {
         error: "LogicError",
         desc: "`$format` is `Raw` and the key has an RSA kind. An RSA key has no raw form, so \

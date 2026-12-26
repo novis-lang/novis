@@ -237,7 +237,9 @@ pub const CLASS: CoreClass = CoreClass {
             params: &[],
             defaults: &[],
             return_ty: CoreTy::Bytes,
-            text: TextOrigin::Clean("The bytes are the UUID's own sixteen bytes."),
+            // A client picks all sixteen bytes of a UUID that `parse` reads, and they can be
+            // text such as `<script>`. The object has no mark, so its bytes always have one.
+            text: TextOrigin::Source,
             symbol: "nvs_core_uuid_to_bytes",
             doc: Some(&TO_BYTES_DOC),
         },
@@ -363,7 +365,7 @@ const TO_BYTES_DOC: MethodDoc = MethodDoc {
             column or to send it in a binary message. The text form of the same UUID is 36 \
             bytes long.",
     params: &[],
-    ret: "Sixteen bytes, in the same order as the digits of the UUID's text. \
+    ret: "Sixteen `tainted` bytes, in the same order as the digits of the UUID's text. \
           `Core\\Uuid::fromBytes` reads them back as the same UUID.",
     errors: &[],
 };

@@ -24,8 +24,8 @@ try {
     echo 'welcome ', $signup->email, "\n";
 } catch (ParseError $bad) {
     // One entry becomes one field of the answer, keyed by the field it is about.
-    array<string> $fields = [];
-    foreach ($bad->issues as ({ path: string, message: string }) $issue) {
+    array<tainted string> $fields = [];
+    foreach ($bad->issues as ({ path: string, message: tainted string }) $issue) {
         $fields[$issue->path] = $issue->message;
     }
     echo Core\Json::encode({ status: 'invalid', fields: $fields }), "\n";

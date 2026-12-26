@@ -4060,7 +4060,7 @@ A generated decoder does not stop at the first bad field. It decodes every field
 issues**, and if any were recorded it throws once, before the constructor is called, so no half-built
 object exists.
 
-An issue is `{path: string, message: string}`, and `path` is a dotted path into the payload —
+An issue is `{path: string, message: tainted string}`, and `path` is a dotted path into the payload —
 `"address.city"`, `"tags.3"` — so a nested class's issues arrive at the top-level `catch` already
 located. For a row decode it is the column name. `ParseError` carries the list; no new exception
 class was added for it, because `ParseError` is already exactly the right node: *input did not match
@@ -5762,7 +5762,8 @@ does not increase, when either value is not zero, throws.
 **The challenge is single-use.** It comes from the system random source and is saved in the started
 session ([`core-classes/a-session-opens-on-its-first-use`](core-classes.md#core-classes-a-session-opens-on-its-first-use)). Verification takes it out of the session
 before it checks anything, so a second verification of one challenge, a replayed response, throws.
-The origin and relying-party id are the values the application passes, never anything the browser sent.
+Its session key starts with a NUL byte, which no key of a program may, so no value the program saves
+is read as a challenge. The origin and relying-party id are the values the application passes, never anything the browser sent.
 
 **What the browser sent is `tainted`**, and so are the `id()` and the `publicKey()` of a credential. The
 browser chose those bytes, and a verification does not change that

@@ -25,7 +25,7 @@ try {
 } catch (ParseError $error) {
     // This prints the number of problems, and then the path and message of each one.
     echo Core\Arr::count($error->issues), " problems\n";
-    foreach ($error->issues as { path: string, message: string } $issue) {
+    foreach ($error->issues as { path: string, message: tainted string } $issue) {
         echo $issue->path, ': ', $issue->message, "\n";
     }
 }

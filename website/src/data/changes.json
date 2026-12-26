@@ -642,9 +642,60 @@
         "Core\\Log::write"
       ],
       "text": "The log format `text` now writes a line feed in a message or a field name as `␊`. Before, a visitor's text in a message could add a line that looked like another record. The format `json` was not affected."
+    },
+    {
+      "kind": "fixed",
+      "security": true,
+      "breaking": true,
+      "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:P/VC:N/VI:N/VA:N/SC:L/SI:L/SA:N",
+      "features": [
+        "Core\\Uuid::toBytes",
+        "Core\\Crypto\\PublicKey::write"
+      ],
+      "text": "`Core\\Uuid::toBytes` and `Core\\Crypto\\PublicKey::write` now return `tainted bytes`. Before, a visitor could send a UUID or a key whose bytes are HTML, and the program got them back as trusted. For your own key, use `Core\\Taint::assertTrustedBytes`.",
+      "instead": "Declare the variable as `tainted bytes`. For your own key, write `Core\\Taint::assertTrustedBytes($bytes, 'our own key')`."
+    },
+    {
+      "kind": "fixed",
+      "security": true,
+      "breaking": true,
+      "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:P/VC:N/VI:N/VA:N/SC:L/SI:L/SA:N",
+      "features": [
+        "ParseError",
+        "Core\\Json::decode"
+      ],
+      "text": "The `message` of each entry in `ParseError::$issues` is now a `tainted string`. Before, it was a plain `string`, but it can contain a key from the JSON that a visitor sent.",
+      "instead": "Write `{ path: string, message: tainted string }` as the type of an issue."
+    },
+    {
+      "kind": "fixed",
+      "security": true,
+      "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:N/VI:L/VA:N/SC:N/SI:N/SA:N",
+      "features": [
+        "Core\\Passkey::verifySignIn",
+        "Core\\Passkey::verifyRegistration"
+      ],
+      "text": "A value that your program saves in the session is never used as a passkey challenge now. Before, a program that took a session key and its value from a request let the visitor choose the challenge."
+    },
+    {
+      "kind": "fixed",
+      "breaking": true,
+      "features": [
+        "Core\\Test::request"
+      ],
+      "text": "The options `mount` and `mountName` of `Core\\Test::request` no longer accept `tainted` text, because your program reads both as trusted text.",
+      "instead": "Write the mount as a constant string in the test."
     }
   ],
   "unseen": {
+    "Core\\Crypto\\PublicKey::Format": {
+      "hash": "03b443f21155b6b7",
+      "why": "Only the declared type in its examples and tests changed: they now say tainted."
+    },
+    "Core\\Crypto\\PublicKey::kind": {
+      "hash": "65e95442bb3116c8",
+      "why": "Only the declared type in its examples and tests changed: they now say tainted."
+    },
     "Core\\Imap\\Folder::delete": {
       "hash": "fffb10c271302447",
       "why": "New tests cover how a server's responses are read. Deleting a message did not change."
@@ -662,35 +713,31 @@
       "why": "Only the declared type in its examples and tests changed: they now say tainted."
     },
     "Core\\Passkey::credentialId": {
-      "hash": "8b28fa7d15367f1b",
+      "hash": "c63d15b9200e3f5d",
       "why": "Only the declared type in its examples and tests changed: they now say tainted."
     },
     "Core\\Passkey::registerOptions": {
-      "hash": "118e858771feeb85",
+      "hash": "40f58e6740fded2d",
       "why": "Only the declared type in its examples and tests changed: they now say tainted."
     },
     "Core\\Passkey::signInOptions": {
-      "hash": "fb52bd5e7d01ab34",
-      "why": "Only the declared type in its examples and tests changed: they now say tainted."
-    },
-    "Core\\Passkey::verifyRegistration": {
-      "hash": "118e858771feeb85",
-      "why": "Only the declared type in its examples and tests changed: they now say tainted."
-    },
-    "Core\\Passkey::verifySignIn": {
-      "hash": "fb52bd5e7d01ab34",
+      "hash": "ffb352f6f331631d",
       "why": "Only the declared type in its examples and tests changed: they now say tainted."
     },
     "Core\\Passkey\\Credential::algorithm": {
-      "hash": "69addb2142d16aad",
+      "hash": "50588f102aee6a27",
       "why": "Only the declared type in its examples and tests changed: they now say tainted."
     },
     "Core\\Passkey\\Credential::of": {
-      "hash": "39055fc292bf4b23",
+      "hash": "5170e72d6b24162f",
       "why": "Only the declared type in its examples and tests changed: they now say tainted."
     },
     "Core\\Passkey\\Credential::signCount": {
-      "hash": "69addb2142d16aad",
+      "hash": "50588f102aee6a27",
+      "why": "Only the declared type in its examples and tests changed: they now say tainted."
+    },
+    "lang:attributes/core-json-derive-and-core-json-field-a-class-with-a-json-codec": {
+      "hash": "a31279df805ada78",
       "why": "Only the declared type in its examples and tests changed: they now say tainted."
     },
     "tools:cli/the-compile-cache": {

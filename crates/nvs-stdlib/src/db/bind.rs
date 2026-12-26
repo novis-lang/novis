@@ -228,11 +228,13 @@ pub(super) fn statement_failure(
                 // `DbError` types it `?string` because TDS has no such field at all,
                 // and an empty `sql_state` is how that driver says so — the
                 // field's own doc owns the reading. Writing it anyway would put
-                // `""` where a program tests for `null`.
+                // `""` where a program tests for `null`. A state that is not
+                // five letters or digits is left out too, because the property
+                // is a plain `string` and the server picks the bytes.
                 Some(server) => {
                     let mut slots = vec![(nvs_runtime::KIND_SLOT, error_kind_value(server.kind))];
-                    if !server.sql_state.is_empty() {
-                        slots.push((nvs_runtime::SQL_STATE_SLOT, Value::text(&server.sql_state)));
+                    if let Some(state) = server.sql_state_shown() {
+                        slots.push((nvs_runtime::SQL_STATE_SLOT, Value::text(state)));
                     }
                     if let Some(code) = server.driver_code {
                         slots.push((nvs_runtime::DRIVER_CODE_SLOT, Value::int(i64::from(code))));
@@ -1118,6 +1120,40 @@ mod tests {
         for (_, value) in slots {
             discard(value);
         }
+    }
+
+    /// `sqlState` is a plain `string`, so a server's state reaches it only as five letters or
+    /// digits. Anything else a server sends there leaves the property `null`.
+    #[test]
+    fn a_sql_state_that_is_not_one_never_reaches_the_plain_property() {
+        let block = Value::text("main");
+        for (sent, kept) in [
+            ("23505", Some("23505")),
+            ("", None),
+            ("<script>alert(1)</script>", None),
+            ("23'05", None),
+        ] {
+            let refused = std::io::Error::other(nvs_db::ServerError {
+                kind: nvs_db::DbErrorKind::Other,
+                sql_state: String::from(sent),
+                severity: String::from("ERROR"),
+                message: String::new(),
+                constraint: None,
+                driver_code: None,
+                backend: "postgres",
+            });
+            let (_, slots) =
+                db_error_parts(statement_failure(QUERY, &block, None, false, &refused));
+            let state = slots
+                .iter()
+                .find(|(slot, _)| *slot == nvs_runtime::SQL_STATE_SLOT)
+                .and_then(|(_, value)| value.as_text());
+            assert_eq!(state, kept, "the server sent {sent:?}");
+            for (_, value) in slots {
+                discard(value);
+            }
+        }
+        discard(block);
     }
 
     #[test]

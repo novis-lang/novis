@@ -19,7 +19,7 @@ final class Device
             Core\Bytes::pack('n', 16),
             $id,
             Core\Encoding::fromHex('a4010103272006215820'),
-            $key->publicKey()->write(Core\Crypto\PublicKey::Format::Raw),
+            Core\Taint::assertTrustedBytes($key->publicKey()->write(Core\Crypto\PublicKey::Format::Raw), 'our own key'),
         ]);
         bytes $object = Core\Bytes::join([
             Core\Encoding::fromHex('a363666d74646e6f6e656761747453746d74a068617574684461746158'),

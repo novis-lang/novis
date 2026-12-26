@@ -29,7 +29,7 @@ try {
 } catch (ParseError $bad) {
     // A visitor can type anything into a query string. Every field that did
     // not fit is one entry here, at its own path.
-    foreach ($bad->issues as ({ path: string, message: string }) $issue) {
+    foreach ($bad->issues as ({ path: string, message: tainted string }) $issue) {
         echo $issue->path, ': ', $issue->message, "\n";
     }
 }

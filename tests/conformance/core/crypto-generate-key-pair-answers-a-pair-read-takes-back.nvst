@@ -27,8 +27,8 @@ foreach (Core\Arr::range(0, 2) as int $slot) {
         $readBack += 1;
     }
 
-    string $half = Core\Encoding::toHex($drawn->publicKey()->write(Core\Crypto\PublicKey::Format::Spki));
-    if (Core\Encoding::toHex($stored->publicKey()->write(Core\Crypto\PublicKey::Format::Spki)) == $half) {
+    string $half = Core\Encoding::toHex(Core\Taint::assertTrustedBytes($drawn->publicKey()->write(Core\Crypto\PublicKey::Format::Spki), 'our own key'));
+    if (Core\Encoding::toHex(Core\Taint::assertTrustedBytes($stored->publicKey()->write(Core\Crypto\PublicKey::Format::Spki), 'our own key')) == $half) {
         $sameHalf += 1;
     }
 

@@ -77,7 +77,7 @@ foreach ($emails as string $email) {
     Core\Crypto\KeyPair $key = Core\Crypto::generateKeyPair(Core\Crypto\KeyKind::Ed25519);
     bytes $publicKey = Core\Bytes::join([
         Core\Encoding::fromHex('a4010103272006215820'),
-        $key->publicKey()->write(Core\Crypto\PublicKey::Format::Raw),
+        Core\Taint::assertTrustedBytes($key->publicKey()->write(Core\Crypto\PublicKey::Format::Raw), 'our own key'),
     ]);
     var $passkey = Core\Passkey\Credential::of(Core\Random::bytes(16), $publicKey, Core\Passkey\Credential::Algorithm::Ed25519, 7);
     $accounts[] = new Account($email, $passkey);

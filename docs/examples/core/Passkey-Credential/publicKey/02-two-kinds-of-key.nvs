@@ -6,13 +6,13 @@ final class Device
 {
     public static function ed25519(): bytes
     {
-        bytes $raw = Core\Crypto::generateKeyPair(Core\Crypto\KeyKind::Ed25519)->publicKey()->write(Core\Crypto\PublicKey::Format::Raw);
+        bytes $raw = Core\Taint::assertTrustedBytes(Core\Crypto::generateKeyPair(Core\Crypto\KeyKind::Ed25519)->publicKey()->write(Core\Crypto\PublicKey::Format::Raw), 'our own key');
         return Core\Bytes::join([Core\Encoding::fromHex('a4010103272006215820'), $raw]);
     }
 
     public static function es256(): bytes
     {
-        bytes $raw = Core\Crypto::generateKeyPair(Core\Crypto\KeyKind::P256)->publicKey()->write(Core\Crypto\PublicKey::Format::Raw);
+        bytes $raw = Core\Taint::assertTrustedBytes(Core\Crypto::generateKeyPair(Core\Crypto\KeyKind::P256)->publicKey()->write(Core\Crypto\PublicKey::Format::Raw), 'our own key');
         return Core\Bytes::join([
             Core\Encoding::fromHex('a5010203262001215820'),
             Core\Bytes::slice($raw, 1, 32),

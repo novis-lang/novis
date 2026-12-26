@@ -1,0 +1,47 @@
+--TEST--
+A parse issue's message, a UUID's bytes and a public key's bytes read back `tainted`, and a test's mount takes no tainted text — `rule:security/tainted-sources`
+--FILE--
+<?nvs
+class Pages {
+    public static function issue(ParseError $bad): string {
+        return $bad->issues[0]->message;
+    }
+
+    public static function path(ParseError $bad): string {
+        return $bad->issues[0]->path;
+    }
+
+    public static function id(tainted string $text): bytes {
+        return Core\Uuid::parse($text)->toBytes();
+    }
+
+    public static function key(Core\Crypto\PublicKey $key): bytes {
+        return $key->write(Core\Crypto\PublicKey::Format::Raw);
+    }
+
+    public static function mount(tainted string $text): void {
+        Core\Test::request(Core\Http\Method::Get, '/', { mount: $text });
+        Core\Test::request(Core\Http\Method::Get, '/', { mount: '/shop', mountName: $text });
+    }
+}
+echo "unreachable\n";
+--EXPECT--
+
+--EXPECTF-ERROR--
+error[E0403]: this method declares `string` but returns `tainted string`
+%Acase.nvs:4:16
+%A
+error[E0403]: this method declares `bytes` but returns `tainted bytes`
+%Acase.nvs:12:16
+%A
+error[E0403]: this method declares `bytes` but returns `tainted bytes`
+%Acase.nvs:16:16
+%A
+error[E0401]: expected `string`, found `tainted string`
+%Acase.nvs:20:%d
+%A
+error[E0401]: expected `string`, found `tainted string`
+%Acase.nvs:21:%d
+%A
+error: aborting due to 5 errors
+To read what a code means and how to fix it, run `nvs agent show <code>`.

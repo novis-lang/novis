@@ -47,7 +47,7 @@ try {
     echo "not reached\n";
 } catch (ParseError $bad) {
     echo "elements=", Core\Arr::count($bad->issues), "\n";
-    foreach ($bad->issues as {path: string, message: string} $issue) {
+    foreach ($bad->issues as {path: string, message: tainted string} $issue) {
         echo "  ", $issue->path, ": ", $issue->message, "\n";
     }
 }
@@ -63,7 +63,7 @@ try {
     echo "not reached\n";
 } catch (ParseError $shape) {
     echo "shapes=", Core\Arr::count($shape->issues), "\n";
-    foreach ($shape->issues as {path: string, message: string} $issue) {
+    foreach ($shape->issues as {path: string, message: tainted string} $issue) {
         echo "  ", $issue->path, ": ", $issue->message, "\n";
     }
 }

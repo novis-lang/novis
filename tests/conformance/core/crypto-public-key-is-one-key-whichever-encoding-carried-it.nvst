@@ -78,10 +78,10 @@ foreach ($groups as string $slot => array<Core\Crypto\PublicKey> $group) {
     array<string> $rawSeen = [];
     int $kindsAgree = 0;
     foreach ($group as Core\Crypto\PublicKey $key) {
-        $spkiSeen[Core\Encoding::toHex($key->write(Core\Crypto\PublicKey::Format::Spki))] = "";
-        $rawSeen[Core\Encoding::toHex($key->write(Core\Crypto\PublicKey::Format::Raw))] = "";
+        $spkiSeen[Core\Encoding::toHex(Core\Taint::assertTrustedBytes($key->write(Core\Crypto\PublicKey::Format::Spki), "a key of this test"))] = "";
+        $rawSeen[Core\Encoding::toHex(Core\Taint::assertTrustedBytes($key->write(Core\Crypto\PublicKey::Format::Raw), "a key of this test"))] = "";
         $jwkSeen[Core\Encoding::decodeText(
-            $key->write(Core\Crypto\PublicKey::Format::Jwk),
+            Core\Taint::assertTrustedBytes($key->write(Core\Crypto\PublicKey::Format::Jwk), "a key of this test"),
             Core\Charset::Utf8
         )] = "";
         if ($key->kind() == $groupKinds[$slot]) {

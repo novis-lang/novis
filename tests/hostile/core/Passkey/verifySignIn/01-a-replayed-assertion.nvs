@@ -59,7 +59,7 @@ Core\Crypto\KeyPair $key = Core\Crypto::generateKeyPair(Core\Crypto\KeyKind::Ed2
 Core\Crypto\KeyPair $other = Core\Crypto::generateKeyPair(Core\Crypto\KeyKind::Ed25519);
 bytes $publicKey = Core\Bytes::join([
     Core\Encoding::fromHex('a4010103272006215820'),
-    $key->publicKey()->write(Core\Crypto\PublicKey::Format::Raw),
+    Core\Taint::assertTrustedBytes($key->publicKey()->write(Core\Crypto\PublicKey::Format::Raw), 'our own key'),
 ]);
 bytes $id = Core\Random::bytes(16);
 // The saved passkey has the sign counter 10.

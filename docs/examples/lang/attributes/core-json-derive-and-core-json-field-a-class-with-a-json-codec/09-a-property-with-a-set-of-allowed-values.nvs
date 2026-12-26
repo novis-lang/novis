@@ -24,7 +24,7 @@ echo $post->state, ' ', $post->level, "\n";
 try {
     Json::decodeAs<Post>("{\"state\":\"gone\",\"level\":7}");
 } catch (ParseError $bad) {
-    foreach ($bad->issues as { path: string, message: string } $issue) {
+    foreach ($bad->issues as { path: string, message: tainted string } $issue) {
         echo $issue->path, ': ', $issue->message, "\n";
     }
 }

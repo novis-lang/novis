@@ -9,7 +9,7 @@ try {
 } catch (ParseError $error) {
     // The error's `issues` property has one entry for each wrong field. This prints two lines:
     // "age: expected uint, found a string" and "email: required field missing".
-    foreach ($error->issues as { path: string, message: string } $issue) {
+    foreach ($error->issues as { path: string, message: tainted string } $issue) {
         echo $issue->path, ': ', $issue->message, "\n";
     }
 }

@@ -762,9 +762,11 @@ impl ServerError {
         }
     }
 
-    /// The `SQLSTATE` to render, only when it has the shape one has: five ASCII
-    /// letters or digits.
-    fn sql_state_shown(&self) -> Option<&str> {
+    /// The `SQLSTATE` a program may see, in the sentence and in `DbError`'s plain
+    /// `sqlState`: only when it has the shape one has, five ASCII letters or
+    /// digits. The field is bytes the server sent, of any length.
+    #[must_use]
+    pub fn sql_state_shown(&self) -> Option<&str> {
         let state = self.sql_state.as_str();
         (state.len() == 5 && state.bytes().all(|b| b.is_ascii_alphanumeric())).then_some(state)
     }

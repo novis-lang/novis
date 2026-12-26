@@ -39,7 +39,7 @@ echo '2 wrote ', $written, ' octets', "\n";
 
 // 3. Fifty thousand of the widest documents kept at once, which is what a
 // request does when it wants the server to run out of memory.
-array<bytes> $kept = [];
+array<tainted bytes> $kept = [];
 foreach (Core\Arr::range(1, 50000) as int $round) {
     $kept[] = $rsa->write(Core\Crypto\PublicKey::Format::Jwk);
 }

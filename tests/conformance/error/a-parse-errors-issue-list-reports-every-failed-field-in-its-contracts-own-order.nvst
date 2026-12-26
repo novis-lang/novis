@@ -12,7 +12,7 @@ try {
     Core\Arr::shapeAs<{zeta: int, alpha: int, mid: int}>(["mid" => "x", "zeta" => "x", "alpha" => "x"]);
     echo "not reached\n";
 } catch (ParseError $shape) {
-    foreach ($shape->issues as ({path: string, message: string}) $issue) {
+    foreach ($shape->issues as ({path: string, message: tainted string}) $issue) {
         $shapeOrder = $shapeOrder . $issue->path . " ";
     }
     echo "shape=", $shapeOrder, "\n";
@@ -41,7 +41,7 @@ try {
     Core\Json::decodeAs<Row>("{\"mid\":\"x\",\"zeta\":\"x\",\"alpha\":\"x\"}");
     echo "not reached\n";
 } catch (ParseError $klass) {
-    foreach ($klass->issues as ({path: string, message: string}) $issue) {
+    foreach ($klass->issues as ({path: string, message: tainted string}) $issue) {
         $classOrder = $classOrder . $issue->path . " ";
     }
     echo "class=", $classOrder, "\n";
@@ -67,7 +67,7 @@ try {
     echo "not reached\n";
 } catch (ParseError $mixed) {
     echo "failed=", Core\Arr::count($mixed->issues), "\n";
-    foreach ($mixed->issues as ({path: string, message: string}) $issue) {
+    foreach ($mixed->issues as ({path: string, message: tainted string}) $issue) {
         echo "  ", $issue->path, "\n";
     }
 }

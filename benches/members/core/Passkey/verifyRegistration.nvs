@@ -35,7 +35,7 @@ class Bench
     public static function run(uint $rounds): uint
     {
         var $pair = Core\Crypto::generateKeyPair(Core\Crypto\KeyKind::Ed25519);
-        bytes $raw = $pair->publicKey()->write(Core\Crypto\PublicKey::Format::Raw);
+        bytes $raw = Core\Taint::assertTrustedBytes($pair->publicKey()->write(Core\Crypto\PublicKey::Format::Raw), 'our own key');
         bytes $key = Core\Bytes::join([Core\Encoding::fromHex('a4010103272006215820'), $raw]);
         bytes $accountId = Core\Random::bytes(16);
         uint $total = 0;

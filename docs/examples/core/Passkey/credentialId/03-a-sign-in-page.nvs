@@ -38,7 +38,7 @@ echo SignInPage::script(), "\n";
 
 // The application saved a passkey for each account. Here the keys are made up with `Core\Crypto`.
 var $key = Core\Crypto::generateKeyPair(Core\Crypto\KeyKind::Ed25519);
-bytes $raw = $key->publicKey()->write(Core\Crypto\PublicKey::Format::Raw);
+bytes $raw = Core\Taint::assertTrustedBytes($key->publicKey()->write(Core\Crypto\PublicKey::Format::Raw), 'our own key');
 bytes $publicKey = Core\Bytes::join([Core\Encoding::fromHex('a4010103272006215820'), $raw]);
 array<Account> $accounts = [];
 array<string> $saved = [

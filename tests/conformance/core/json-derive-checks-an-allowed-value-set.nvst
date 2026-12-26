@@ -33,7 +33,7 @@ try {
     Json::decodeAs<Post>("{\"state\":\"gone\",\"flag\":\"x\",\"level\":7,\"tags\":[\"a\",\"z\"]}");
     echo "not reached\n";
 } catch (ParseError $bad) {
-    foreach ($bad->issues as {path: string, message: string} $issue) {
+    foreach ($bad->issues as {path: string, message: tainted string} $issue) {
         echo $issue->path, ": ", $issue->message, "\n";
     }
 }
@@ -41,7 +41,7 @@ try {
     Json::decodeAs<Post>("{\"state\":3,\"flag\":null,\"level\":1,\"tags\":[]}");
     echo "not reached\n";
 } catch (ParseError $wrong) {
-    foreach ($wrong->issues as {path: string, message: string} $issue) {
+    foreach ($wrong->issues as {path: string, message: tainted string} $issue) {
         echo $issue->path, ": ", $issue->message, "\n";
     }
 }

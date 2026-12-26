@@ -63,7 +63,7 @@ final class Device
 }
 
 string $origin = 'https://example.com';
-bytes $x = Core\Crypto::generateKeyPair(Core\Crypto\KeyKind::Ed25519)->publicKey()->write(Core\Crypto\PublicKey::Format::Raw);
+bytes $x = Core\Taint::assertTrustedBytes(Core\Crypto::generateKeyPair(Core\Crypto\KeyKind::Ed25519)->publicKey()->write(Core\Crypto\PublicKey::Format::Raw), 'our own key');
 bytes $ed25519 = Core\Bytes::join([Core\Encoding::fromHex('a4010103272006215820'), $x]);
 
 // 1. Checks an answer before the server made any options. Every error below is caught, so each step runs.

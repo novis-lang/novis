@@ -9,7 +9,7 @@ Core\Crypto\KeyPair $server = Core\Crypto\KeyPair::read(
 
 // What goes in your documentation: the public half as one line of base64.
 string $published = Core\Encoding::toBase64(
-    $server->publicKey()->write(Core\Crypto\PublicKey::Format::Spki),
+    Core\Taint::assertTrustedBytes($server->publicKey()->write(Core\Crypto\PublicKey::Format::Spki), 'our own key'),
 );
 echo 'public key: ', $published, "\n";
 

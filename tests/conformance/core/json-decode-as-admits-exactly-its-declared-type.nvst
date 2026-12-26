@@ -129,7 +129,7 @@ try {
     Core\Json::decodeAs<AsUint>("{\"v\":-1}");
     echo "not reached\n";
 } catch (ParseError $negative) {
-    foreach ($negative->issues as {path: string, message: string} $issue) {
+    foreach ($negative->issues as {path: string, message: tainted string} $issue) {
         echo "floor path=[", $issue->path, "] ", $issue->message, "\n";
     }
 }
@@ -137,7 +137,7 @@ try {
     Core\Json::decodeAs<AsUint>("{\"v\":18446744073709551616}");
     echo "not reached\n";
 } catch (ParseError $ceiling) {
-    foreach ($ceiling->issues as {path: string, message: string} $issue) {
+    foreach ($ceiling->issues as {path: string, message: tainted string} $issue) {
         echo "ceiling path=[", $issue->path, "] ", $issue->message, "\n";
     }
 }
@@ -147,7 +147,7 @@ try {
     Core\Json::decodeAs<AsInt>("{\"v\":1.0}");
     echo "not reached\n";
 } catch (ParseError $fractional) {
-    foreach ($fractional->issues as {path: string, message: string} $issue) {
+    foreach ($fractional->issues as {path: string, message: tainted string} $issue) {
         echo "fraction path=[", $issue->path, "] ", $issue->message, "\n";
     }
 }

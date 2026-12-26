@@ -2,7 +2,7 @@ A generated decoder does not stop at the first bad field. It decodes every field
 issues**, and if any were recorded it throws once, before the constructor is called, so no half-built
 object exists.
 
-An issue is `{path: string, message: string}`, and `path` is a dotted path into the payload —
+An issue is `{path: string, message: tainted string}`, and `path` is a dotted path into the payload —
 `"address.city"`, `"tags.3"` — so a nested class's issues arrive at the top-level `catch` already
 located. For a row decode it is the column name. `ParseError` carries the list; no new exception
 class was added for it, because `ParseError` is already exactly the right node: *input did not match

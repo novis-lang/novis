@@ -9,7 +9,7 @@ try {
     // This prints `2026-05-14 at 08:30:00`.
     echo $slot->day->toIso(), ' at ', $slot->opens->toIso(), "\n";
 } catch (ParseError $bad) {
-    foreach ($bad->issues as ({ path: string, message: string }) $issue) {
+    foreach ($bad->issues as ({ path: string, message: tainted string }) $issue) {
         echo $issue->path, ': ', $issue->message, "\n";
     }
 }

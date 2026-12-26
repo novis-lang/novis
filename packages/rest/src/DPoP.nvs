@@ -23,7 +23,7 @@ final class DPoP
     // An authorization request sends it as `dpop_jkt`.
     public function thumbprint(): string
     {
-        bytes $jwk = $this->key->publicKey()->write(Core\Crypto\PublicKey::Format::Jwk);
+        tainted bytes $jwk = $this->key->publicKey()->write(Core\Crypto\PublicKey::Format::Jwk);
         return Core\Encoding::toBase64Url(Core\Hash::of($jwk, Core\Hash::Digest::Sha256));
     }
 

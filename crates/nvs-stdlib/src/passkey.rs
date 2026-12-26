@@ -114,12 +114,13 @@ const TIMEOUT_SECONDS: i64 = 300;
 /// challenge.
 const SAVED_LEN: usize = 8 + CHALLENGE_LEN;
 
-/// The session key a registration's challenge is saved under. It names the member that saves it,
-/// so a program reading its own session's keys sees where this one came from.
-const REGISTER_KEY: &str = r"Core\Passkey::registerOptions";
+/// The session key a registration's challenge is saved under. It starts with a NUL octet, which
+/// no key of a program does ([`crate::cache::own_key`]), so a program that takes a session key and
+/// its value from a request cannot save a challenge a visitor chose.
+const REGISTER_KEY: &str = "\0passkey\0register";
 
 /// The session key a sign-in's challenge is saved under, named as [`REGISTER_KEY`] is.
-const SIGN_IN_KEY: &str = r"Core\Passkey::signInOptions";
+const SIGN_IN_KEY: &str = "\0passkey\0sign-in";
 
 /// The longest response a member reads, in octets. A registration response with the longest
 /// credential id WebAuthn allows and a large attestation certificate chain is under a quarter of

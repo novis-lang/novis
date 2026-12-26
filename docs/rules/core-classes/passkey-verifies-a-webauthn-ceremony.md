@@ -25,7 +25,8 @@ does not increase, when either value is not zero, throws.
 **The challenge is single-use.** It comes from the system random source and is saved in the started
 session (`rule:core-classes/a-session-opens-on-its-first-use`). Verification takes it out of the session
 before it checks anything, so a second verification of one challenge, a replayed response, throws.
-The origin and relying-party id are the values the application passes, never anything the browser sent.
+Its session key starts with a NUL byte, which no key of a program may, so no value the program saves
+is read as a challenge. The origin and relying-party id are the values the application passes, never anything the browser sent.
 
 **What the browser sent is `tainted`**, and so are the `id()` and the `publicKey()` of a credential. The
 browser chose those bytes, and a verification does not change that

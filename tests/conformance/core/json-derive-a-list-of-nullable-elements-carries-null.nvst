@@ -67,7 +67,7 @@ try {
     echo "not reached\n";
 } catch (ParseError $bad) {
     echo "issues=", Core\Arr::count($bad->issues), "\n";
-    foreach ($bad->issues as {path: string, message: string} $issue) {
+    foreach ($bad->issues as {path: string, message: tainted string} $issue) {
         echo "  ", $issue->path, "\n";
     }
 }
@@ -80,7 +80,7 @@ try {
     echo "not reached\n";
 } catch (ParseError $wrong) {
     echo "issues=", Core\Arr::count($wrong->issues), "\n";
-    foreach ($wrong->issues as {path: string, message: string} $issue) {
+    foreach ($wrong->issues as {path: string, message: tainted string} $issue) {
         echo "  ", $issue->path, "\n";
     }
 }

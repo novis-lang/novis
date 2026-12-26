@@ -27,7 +27,7 @@ echo $row->name, ' ', $row->rank ?? 'unranked', "\n";
 try {
     Core\Json::decodeAs<Row>("{\"rank\":\"first\",\"is_live\":null}");
 } catch (ParseError $bad) {
-    foreach ($bad->issues as { path: string, message: string } $issue) {
+    foreach ($bad->issues as { path: string, message: tainted string } $issue) {
         echo $issue->path, ': ', $issue->message, "\n";
     }
 }

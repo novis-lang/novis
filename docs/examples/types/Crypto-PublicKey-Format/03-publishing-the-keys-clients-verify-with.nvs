@@ -15,7 +15,7 @@ array<Core\Crypto\KeyKind> $kinds = [
     Core\Crypto\KeyKind::Ed25519,
 ];
 
-array<string> $published = [];
+array<tainted string> $published = [];
 foreach (Core\Arr::range(0, 1) as int $slot) {
     Core\Crypto\PublicKey $key = Core\Crypto\PublicKey::read(
         Core\Encoding::fromHex($stored[$slot]),

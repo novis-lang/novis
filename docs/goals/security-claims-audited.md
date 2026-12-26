@@ -241,53 +241,60 @@ The session keeps the judgment, the tests and the register.
 
 ### State
 
-Stage 1 is done. Stage 2 is open: two readers read all 382 `neutral` parameter rows, and each row where one found
-something is fixed or listed below. `data/security-claims.json` has 1,723 rows, and 123 of them are `guarded`. Every
-fix so far has an entry in `website/src/data/changes.json`. The last session closed five holes:
+Stage 1 is done. Stage 2 is open: all 382 `neutral` parameter rows were read, and both searches for more holes of
+the known kinds are done. The last session closed these holes, each with a test:
 
-- `getSecret` of a cache store and of the session returns a `secret tainted string`.
-- `Core\Response::sendBytes` refuses a `tainted` body beside a type a browser runs, or a type that is no constant.
-- `Core\Config::set` and `restore` take no `tainted` text.
-- A cache key that starts with `nvs:` or a NUL byte throws, and so does a session key that starts with a NUL byte.
-- The log format `text` writes a line feed in a message or a name as `␊`. Only a unit test shows it.
+- The `message` of an entry in `ParseError::$issues` is `tainted`. It can name a key of the input.
+- `Core\Uuid::toBytes` and `Core\Crypto\PublicKey::write` return `tainted bytes`.
+- `Core\Db\DbError::$sqlState` is `null` where the server sent anything but five ASCII letters or digits.
+- `Core\Test::request` refuses `tainted` text as `mount` and `mountName`.
+- A passkey challenge has a session key no program can write.
+- A scheduled entry's returned text or error is one line of the server's log. The same escape is in the lines of an
+  ended event stream, an ended connection, a lost lease and a refused job, which have no test of their own.
 
-Checked: the build, clippy, `taint_signatures`, `security_claims`, two new unit tests, 32 conformance cases of the
-changed members, and a compile of the 398 programs that use one. Three session cases were skipped, because no Redis ran.
-The corrected attacks and examples were not run.
+Decided: what a test reads back through `Core\Test::request` and `run` stays plain (`rule:security/tainted-sources`,
+Declined).
+
+Checked: the build, clippy, the two new unit tests, the two new cases, the conformance cases that use a changed member,
+and `nvs check` of every changed program. The changed examples, attacks and benches were compiled and not run.
+`crates/nvs-stdlib/tests/taint_signatures.rs` and `crates/nvs-stdlib/tests/security_claims.rs` were not run.
 
 The three red nightly jobs ran before dc97f8bab8 (the watched edit) and db6e557a43 (the Miri shards), which fix them.
 Neither commit is pushed. The next push shows whether both hold.
 
 ### Next
 
-First the two searches that did not report, each by a `reader` subagent, and then the open rows. None of the rows was
-reproduced, so each starts with its smallest failing test.
-
-- [ ] `crates/nvs-stdlib/src/session.rs:1354` and `crates/nvs-stdlib/src/ratelimit.rs:805`: search every store for a program's
-  key that can equal a key of the runtime: topics, queues, storage, schedules and the caches of images and templates.
-- [ ] `crates/nvs-render/src/plain.rs:178`: search every other line-based output for a raw line feed from outside: the access
-  log, the `FATAL` lines, the test report and its JUnit form, and syslog.
-- [ ] `crates/nvs-stdlib/src/uuid.rs:234`, `crates/nvs-stdlib/src/crypto.rs:1199` and
-  `crates/nvs-stdlib/src/test.rs:616` (`mount` and `mountName`) give outside bytes or text back as `Clean`. `Core\Test::run` and
-  `request` do it through the program's own output. Decide each one.
-- [ ] `crates/nvs-types/src/error_lib.rs:115` types the errors' properties. Search its plain ones, and every `instance:`
-  row marked `Derived` or `Clean`, for more readers like the seven.
-- [ ] `data/security-claims.json:1` has the other neutral rows as `unexamined`, because no test guards them or because they
-  are above. The readers found these right and without a guard: the prompts of `Core\Cli`, the frames of both sockets, `Core\Mail::send`'s `text`,
-  `Core\Ldap\Connection::authenticate`, `Core\Queue`'s `queue`, `key` and `tag`, `Core\Jwt`'s `typ` and the messages of
-  `Core\Test`. A case under `tests/hostile/` is no guard, because it has no expected output.
+- [ ] `crates/nvs-cli/src/runner.rs:4174`: the error of an `#[AfterClass]` hook prints raw line feeds and escape
+  sequences (`runner.rs:3521`). `report` (`runner.rs:5613`) indents only the first line of a failed assertion's message.
+- [ ] `crates/nvs-cli/src/check.rs:198` prints a todo comment and a file name with their control characters.
+- [ ] `crates/nvs-stdlib/src/queue.rs:638`: a job's `key` is unique over the whole table, so one key in two queues or two
+  applications adds only the first job. Read `rule:concurrency` on "at most one pending job per key" first, and decide
+  whether the queue belongs to the key.
+- [ ] `crates/nvs-stdlib/src/ratelimit.rs:805` and `crates/nvs-stdlib/src/cache.rs:3086`: two applications on one shared
+  store share each key. The comment at `cache.rs:2822` says that this is wanted. Decide it for the rate limit too.
+- [ ] `crates/nvs-types/src/error_lib.rs:115`: the errors' own properties are read. Search every `instance:` row marked
+  `Derived` for a reader that gives outside text back as plain. The `Clean` rows were read by their reason alone.
+- [ ] `data/security-claims.json:1` has the other neutral rows as `unexamined`, because no test guards them. The readers found these right and without a guard: the prompts of `Core\Cli`, the frames of both sockets,
+  `Core\Mail::send`'s `text`, `Core\Ldap\Connection::authenticate`, `Core\Queue`'s `queue`, `key` and `tag`,
+  `Core\Jwt`'s `typ` and the messages of `Core\Test`. A case under `tests/hostile/` is no guard, because it has no
+  expected output.
 - [ ] Then the 288 `sink`, 27 `launder` and 4 `reveal` rows, with `crates/nvs-stdlib/tests/launderer_matrix.rs:1`.
 
 These may be red in the full gate:
 
 - A doc or website check over the changed examples and cards. `data/proofs`, `website/src/data/core.json` and the `unseen`
-  stamps of `changes.json` were not written again for the second session's members.
-- A conformance case that uses a changed member in a form the two searches did not match.
+  stamps of `changes.json` were not written again for the changed members.
+- A conformance case or a Rust test with a program inside it that uses a changed member in a form the searches did not
+  match.
 - The attacks `tests/hostile/core/Session/getSecret/01-read-secrets-that-should-not-open.nvs` and
   `tests/hostile/package/Novis-Rest-Session/01-plant-forged-tokens-in-the-session.nvs`, whose reserved keys throw now.
 
 ### Backlog
 
+- Not searched for shared keys: the pools of HTTP, FTP, database and LDAP connections, the compile cache, the upload
+  spool and the extensions' stores. Not searched for raw line feeds: the `.nvst` runner, the coverage and profile
+  reports, LSP, DAP, and the output of `package`, `ext`, `service` and `config`.
+- On MySQL without strict mode, a queue key over 255 characters may be cut and equal another. Not checked.
 - The help of a refused `Core\Regex::replaceWith` subject suggests `Core\Regex::quote`, which is wrong for a subject.
 - `Core\Queue`'s `key`, `queue` and `tag` columns have no collation (`crates/nvs-stdlib/src/queue.rs:443`), so MySQL and SQL
   Server may take `A` and `a` as one key. Read in the code, not run.

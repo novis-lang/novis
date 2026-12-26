@@ -58,7 +58,7 @@ try {
     echo "not reached\n";
 } catch (ParseError $bad) {
     echo "issues=", Core\Arr::count($bad->issues), "\n";
-    foreach ($bad->issues as {path: string, message: string} $issue) {
+    foreach ($bad->issues as {path: string, message: tainted string} $issue) {
         echo "  ", $issue->path, "\n";
     }
 }
@@ -70,7 +70,7 @@ try {
     Core\Json::decodeAs<Deep>("{\"cube\":[[1]],\"tags\":[[]],\"levels\":[[]]}");
     echo "not reached\n";
 } catch (ParseError $flat) {
-    foreach ($flat->issues as {path: string, message: string} $issue) {
+    foreach ($flat->issues as {path: string, message: tainted string} $issue) {
         echo "  ", $issue->path, ": ", $issue->message, "\n";
     }
 }

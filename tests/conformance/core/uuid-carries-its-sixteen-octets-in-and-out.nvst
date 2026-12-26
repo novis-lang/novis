@@ -16,7 +16,7 @@ array<string> $written = [
 int $trips = 0;
 int $widths = 0;
 foreach ($written as string $text) {
-    bytes $octets = Core\Uuid::parse($text)->toBytes();
+    tainted bytes $octets = Core\Uuid::parse($text)->toBytes();
     // Sixteen, always — the width is what the whole pair is for, since the
     // canonical text spelling the same bits is 36.
     $widths = $widths + (((Core\Bytes::length($octets) as int) == 16) ? 1 : 0);
