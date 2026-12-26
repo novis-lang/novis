@@ -317,24 +317,27 @@ The session keeps the judgment, the tests and the register.
 
 ### State
 
-Stages 1 to 3 are done, and stage 4 is under way. No confirmed hole is open. The register has 784 `unexamined` rows.
+Stages 1 to 3 are done, and stage 4 is under way. No confirmed hole is open. The register has 782 `unexamined` rows.
 
-This session ran the first two suspects of the first readers. Both were holes, each shown red by a test and then fixed:
+This session ran two suspects of the first readers and fixed one pattern:
 
-- 09048938f6: a SQLite journal in a granted folder named files outside it, which SQLite opened and could delete. Each connection
-  to a file has a file system of its own now (`crates/nvs-db/src/sqlite/files.rs`), so `nvs-db` is a crate with `unsafe` code. Its
-  row in the `unsafe` table is `unexamined` and belongs to stage 6. The tests are `crates/nvs-db/tests/sqlite_journal_names.rs`.
-  They ran on Windows alone.
-- The commit after it: `Core\Queue::push` asked no `script.spawn` when it ran. The test is `crates/nvs-cli/tests/push_grants.rs`.
+- `Core\Response::sendFile` checked the path at the call, and the server opened it by name after the handler. A test swapped the
+  folder for a link in between, and the server sent a file from outside the grant. The checked path travels with the name now
+  (`FileBody`, `crates/nvs-runtime/src/host.rs`), and its open follows no link. The tests are
+  `crates/nvs-cli/tests/send_file_link.rs`.
+- A trace, a profile and a profile's part files are created the same way
+  (`no_trace_or_profile_is_created_through_a_link`, `crates/nvs-runtime/src/ctx/trace.rs`). A link planted at a part file's own
+  name has no test.
+- A job of an `[[app]]` is safe: `configure` (`crates/nvs-cli/src/worker.rs`) sets the snapshot of the job's script before it
+  runs, and `a_queued_job_runs_under_its_scripts_app_blocks` holds it. That was read, and the test was not run.
 
-No search of the tree for either pattern was made. `Core\Socket::upgrade` and `Core\Sse::upgrade` were read, and both ask through
-`script::resolve`.
+An `Explore` subagent searched the tree for three patterns: a path checked and then opened by name, a file that names another
+file, and a member that asks for no capability. Its hits are pointers in `### Next`. The new tests ran on Windows alone.
 
 Three first readers went over the whole table in an earlier session. Their reports are pointers: the second reader of each part did
 not run, and no guard they named was opened.
 
-Green: clippy over the tree, the five new tests, the unit tests of `queue` with `push` in their name, `security-claims --check`,
-`site --check changes`, `rules --check` and `lints --check`.
+Green: clippy over the tree, the four new tests, `security-claims --check`, `site --check changes` and `rules --check`.
 
 The three red jobs of the nightly run 51765271013 are of 7d05d59a4c, which is still the tip of `origin/main`. An earlier session
 found that dc97f8bab8 (the two Linux jobs) and db6e557a43 (the Miri shards) fix them. Both are on the local `main` and not
@@ -345,18 +348,23 @@ pushed, so the sweep names these jobs until a push. Their logs were not read aga
 Stage 4, its first item. Its unexamined rows are 195 of `capabilities`, 174 of `needs-none`, 45 of `extension-imports`, 1 of
 `constructs` and 11 with an `at`. Run each suspect with a test before any fix. None of those below was run.
 
-- [ ] `crates/nvs-cli/src/worker.rs:1705`: does a job of an `[[app]]` run with the grants of the worker's own configuration? The
-  other half of this suspect, the push, is fixed.
-- [ ] `crates/nvs-db/src/sqlite/files.rs:1`: search for the pattern "a file the program can write names another file, and a library
-  opens it" once more, such as in the extensions and the archive readers. Run `sqlite_journal_names` in WSL.
-- [ ] `crates/nvs-server/src/statics.rs:189`: `sendFile` checks the path at the call and opens it by name at the send. A program
-  that moves a link to that name in between may send a file outside its grant. `crates/nvs-cli/src/main.rs:2755` does the same.
+- [ ] `crates/nvs-stdlib/src/net.rs:1527`: `Core\Net` checks `net.local` on a socket's path and then connects by name (`:1582`), and
+  `listenLocal` binds by name (`:1606`). A link planted in between may reach another socket.
+- [ ] `crates/nvs-runtime/src/script.rs:486`: `script.spawn` is checked on a path, and `Compiler::resolve`
+  (`crates/nvs-cli/src/script.rs:5778`) reads the file by name after it. Also: is a `require` that leaves the granted folder
+  (`crates/nvs-hir/src/requires.rs:695`) allowed on purpose?
+- [ ] `crates/nvs-stdlib/src/db/open.rs:1018`: SQLite opens a program's file by name after the check. `OwnFiles`
+  (`crates/nvs-db/src/sqlite/files.rs:1`) may be the place to refuse a link. Run `sqlite_journal_names` in WSL too.
+- [ ] `crates/nvs-server/src/mount.rs:845`: a static mount resolves a path, checks it is under its root, and
+  `crates/nvs-server/src/statics.rs:189` opens it by name. No grant is involved. Decide whether the walk is worth one open per
+  folder on the request path.
+- [ ] `crates/nvs-ext/src/wasi/files.rs:207`: does the budget of `crates/nvs-cli/src/extensions.rs:999` override `rename`,
+  `remove_file`, `remove_dir` and `create_dir` with the walk, as it does `open_file`?
+- [ ] `crates/nvs-cli/tests/send_file_link.rs:1`: run it in WSL with `bun nv linux-test --test send_file_link`, and the trace test.
 - [ ] `crates/nvs-config/src/capability.rs:1818`: on Linux and macOS, a path that leaves the grant and comes back with `..` may
   tell whether a folder outside it exists. Run it in WSL.
-- [ ] `crates/nvs-runtime/src/ctx/trace.rs:1443` and `crates/nvs-runtime/src/ctx/profile.rs:106`: each creates its file by name after
-  the check, outside `beneath`. `crates/nvs-stdlib/src/db/open.rs:1018` opens a SQLite file the same way.
 - [ ] `crates/nvs-stdlib/tests/capability.rs:437`: the scan does not see `NvsTcp::connect_timeout`, `NvsUnix`, `to_socket_addrs`,
-  `nvs_db::*::connect`, `key_file_bytes`, `prepare_private_file`, `TraceSink::create`, a braced import such as
+  `nvs_db::*::connect`, `key_file_bytes`, `prepare_private_file`, a braced import such as
   `use std::{fs, env}`, or a door imported by its bare name. `require` with a variable capability is skipped at `:722`.
 - [ ] `crates/nvs-stdlib/src/registry.rs:2185`: members for which the readers found no test that calls them without the grant: `Env::get`, `secret` and `all`,
   `Config::get` and `secret`, `Process::spawn`, `Net::bindDatagram`, `WebPush::send`, `Cache::shared`, `RateLimit::consume`,
@@ -373,6 +381,14 @@ Stage 4, its first item. Its unexamined rows are 195 of `capabilities`, 174 of `
 
 These may be red in the full gate:
 
+- The other tests that send a file: `a_declared_file_body_*` and `a_static_request_makes_no_file_call_on_its_core`
+  (`crates/nvs-server/src/serve.rs`), `send_file_leaves_a_name_on_a_request_and_writes_the_bytes_off_one`
+  (`crates/nvs-stdlib/src/response.rs`), `a_response_that_sends_a_file_answers_with_its_bytes_and_its_media_type`
+  (`crates/nvs-stdlib/src/test.rs`) and `a_file_body_is_read_within_the_memory_ceiling`. They compile and did not run.
+- A test that compares the path of a trace or a profile in a message or a spool line, which is the resolved path now, and one
+  that writes either through a linked folder. `crates/nvs-host/tests/placed_path.rs` and the `--profile` tests are among them.
+- The proofs and website stamps of `Core\Response::sendFile`, `Core\Debug::startTrace` and `Core\Debug::startProfile`, whose
+  `about.md` pages do not name the new behaviour.
 - The other tests of `crates/nvs-db/src/sqlite.rs`, `sqlite_contention.rs` and `sqlite_sort_memory.rs`, because each file opens
   through its own file system. A database with `cache=shared` on a real file is not shared between connections any more. A test
   or a check that lists the crates with `unsafe` code, such as `tools/nv/test/lints.test.ts`, and the numbers page of the website.
