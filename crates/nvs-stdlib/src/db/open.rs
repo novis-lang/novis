@@ -95,6 +95,37 @@ pub(super) fn deadline_of(args: &[Value]) -> Result<Option<std::time::Instant>, 
     ))
 }
 
+/// The instant opening a connection must be done by: the `deadline` the call's
+/// `timeout` made, or [`connect_limit`] from now for a call that wrote none.
+///
+/// Only the name lookup and the handshake take it. The wait for a pool slot has
+/// `acquire`, and [`note_timeout`] files what the program wrote, so neither
+/// reads a limit nobody asked for.
+fn opens_by(deadline: Option<std::time::Instant>) -> std::time::Instant {
+    deadline.unwrap_or_else(|| std::time::Instant::now() + connect_limit())
+}
+
+/// How long an open with no `timeout` may take
+/// (`rule:http-server/an-unsafe-or-unbounded-default-is-a-defect`).
+#[cfg(not(test))]
+const fn connect_limit() -> std::time::Duration {
+    nvs_config::defaults::DB_CONNECT_TIMEOUT
+}
+
+#[cfg(test)]
+thread_local! {
+    /// What [`connect_limit`] is on this thread, so a test of a silent server
+    /// need not wait for the whole default.
+    static CONNECT_LIMIT: std::cell::Cell<std::time::Duration> =
+        const { std::cell::Cell::new(nvs_config::defaults::DB_CONNECT_TIMEOUT) };
+}
+
+/// The shipped limit, or the one a test put into [`CONNECT_LIMIT`].
+#[cfg(test)]
+fn connect_limit() -> std::time::Duration {
+    CONNECT_LIMIT.get()
+}
+
 /// Files on connection `key` the `timeout` its `connect` or `open` named,
 /// read back off the `deadline` that call made of it at `asked`.
 ///
@@ -402,8 +433,9 @@ pub(crate) fn open_named(
     //
     // The name lookup runs on the blocking pool, where the scheduler's park
     // funnel cannot end it, so it takes the request's wall deadline too. A
-    // handshake parks on the core and takes `deadline` alone.
-    let lookup_by = ctx.off_core_by(deadline);
+    // handshake parks on the core and takes `opening_by` alone.
+    let opening_by = Some(opens_by(deadline));
+    let lookup_by = ctx.off_core_by(opening_by);
     let endpoint_of =
         |host: &str,
          port: Option<u16>,
@@ -472,7 +504,7 @@ pub(crate) fn open_named(
                     nvs_db::mysql::socket_endpoint,
                 )?;
                 let port = block.port.unwrap_or(nvs_db::mysql::DEFAULT_PORT);
-                let conn = nvs_db::MySqlConn::connect(endpoint.clone(), &target, deadline)
+                let conn = nvs_db::MySqlConn::connect(endpoint.clone(), &target, opening_by)
                     .map_err(|err| opening(ctx, &endpoint, port, &err))?;
                 nvs_db::Connection::MySql(conn)
             }
@@ -493,7 +525,7 @@ pub(crate) fn open_named(
                     nvs_db::mysql::socket_endpoint,
                 )?;
                 let port = block.port.unwrap_or(nvs_db::maria::DEFAULT_PORT);
-                let conn = nvs_db::MariaConn::connect(endpoint.clone(), &target, deadline)
+                let conn = nvs_db::MariaConn::connect(endpoint.clone(), &target, opening_by)
                     .map_err(|err| opening(ctx, &endpoint, port, &err))?;
                 nvs_db::Connection::MariaDb(conn)
             }
@@ -508,7 +540,7 @@ pub(crate) fn open_named(
                     name,
                     lookup_by,
                 )?;
-                let conn = nvs_db::TdsConn::connect(address, &target, deadline)
+                let conn = nvs_db::TdsConn::connect(address, &target, opening_by)
                     .map_err(|err| opening(ctx, &address, address.port(), &err))?;
                 nvs_db::Connection::SqlServer(conn)
             }
@@ -523,7 +555,7 @@ pub(crate) fn open_named(
                     nvs_db::pg::socket_endpoint,
                 )?;
                 let port = block.port.unwrap_or(nvs_db::pg::DEFAULT_PORT);
-                let conn = nvs_db::PgConn::connect(endpoint.clone(), &target, deadline)
+                let conn = nvs_db::PgConn::connect(endpoint.clone(), &target, opening_by)
                     .map_err(|err| opening(ctx, &endpoint, port, &err))?;
                 nvs_db::Connection::Postgres(conn)
             }
@@ -828,10 +860,12 @@ nvs_runtime::nvs_helper! {
         // And that rule's other half — `rule:http-server/allow-url-pins-the-address`'s table, which is what a
         // program-supplied address is subject to and an operator-written one is
         // not. The name is resolved once, here, and the socket below opens to
-        // exactly the address that was checked. `timeout` covers that lookup.
+        // exactly the address that was checked. `timeout` covers that lookup, and
+        // so does the default of a call that wrote none.
         let asked = std::time::Instant::now();
         let deadline = open_deadline(args)?;
-        let pinned = nvs_runtime::capability::pinned_address(ctx, host, OPEN, deadline)?;
+        let pinned =
+            nvs_runtime::capability::pinned_address(ctx, host, OPEN, Some(opens_by(deadline)))?;
 
         // The declared zone of `rule:core-classes/db-column-types`, resolved here
         // rather than beside the target that carries it because it is one of the
@@ -932,6 +966,8 @@ nvs_runtime::nvs_helper! {
                         },
                     )
                 };
+                // Read after the wait for a slot, which has a limit of its own.
+                let opening_by = Some(opens_by(deadline));
                 match driver {
                     nvs_db::Driver::MySql => {
                         let mut target = nvs_db::MySqlTarget::resolve(&block).map_err(refused)?;
@@ -939,7 +975,7 @@ nvs_runtime::nvs_helper! {
                         target.tls = tls;
                         let address =
                             SocketAddr::new(pinned, port_of(port, nvs_db::mysql::DEFAULT_PORT));
-                        let conn = nvs_db::MySqlConn::connect(address, &target, deadline)
+                        let conn = nvs_db::MySqlConn::connect(address, &target, opening_by)
                             .map_err(|err| opening(ctx, address, &err))?;
                         nvs_db::Connection::MySql(conn)
                     }
@@ -949,7 +985,7 @@ nvs_runtime::nvs_helper! {
                         target.tls = tls;
                         let address =
                             SocketAddr::new(pinned, port_of(port, nvs_db::maria::DEFAULT_PORT));
-                        let conn = nvs_db::MariaConn::connect(address, &target, deadline)
+                        let conn = nvs_db::MariaConn::connect(address, &target, opening_by)
                             .map_err(|err| opening(ctx, address, &err))?;
                         nvs_db::Connection::MariaDb(conn)
                     }
@@ -959,7 +995,7 @@ nvs_runtime::nvs_helper! {
                         target.tls = tls;
                         let address =
                             SocketAddr::new(pinned, port_of(port, nvs_db::pg::DEFAULT_PORT));
-                        let conn = nvs_db::PgConn::connect(address, &target, deadline)
+                        let conn = nvs_db::PgConn::connect(address, &target, opening_by)
                             .map_err(|err| opening(ctx, address, &err))?;
                         nvs_db::Connection::Postgres(conn)
                     }
@@ -969,7 +1005,7 @@ nvs_runtime::nvs_helper! {
                         target.tls = tls;
                         let address =
                             SocketAddr::new(pinned, port_of(port, nvs_db::tds::DEFAULT_PORT));
-                        let conn = nvs_db::TdsConn::connect(address, &target, deadline)
+                        let conn = nvs_db::TdsConn::connect(address, &target, opening_by)
                             .map_err(|err| opening(ctx, address, &err))?;
                         nvs_db::Connection::SqlServer(conn)
                     }
@@ -2191,6 +2227,126 @@ mod tests {
             .expect_err("a connection to another address was drawn");
         assert!(refused.contains("127.0.0.1:1"), "{refused}");
         assert_eq!(opened_with_one_pooled_under([127, 0, 0, 1]), Ok(()));
+    }
+
+    /// `rule:http-server/an-unsafe-or-unbounded-default-is-a-defect`: a
+    /// `connect` and an `open` with no `timeout` still end. The name lookup of
+    /// each is given the shipped default, and a server that accepts and then
+    /// sends nothing ends each handshake at the default, on every driver.
+    ///
+    /// The server closes a connection after a while, so a handshake with no
+    /// limit fails this case and does not hang it.
+    // covers: Core\Db::connect
+    // covers: Core\Db::open
+    #[cfg_attr(miri, ignore = "opens a TCP socket, which Miri does not emulate")]
+    #[test]
+    fn an_open_with_no_timeout_ends_at_the_default() {
+        use nvs_db::Driver;
+        use std::time::{Duration, Instant};
+
+        const DRIVERS: [Driver; 4] = [
+            Driver::MySql,
+            Driver::MariaDb,
+            Driver::Postgres,
+            Driver::SqlServer,
+        ];
+        thread_local! {
+            static GIVEN: std::cell::Cell<Option<Instant>> = const { std::cell::Cell::new(None) };
+        }
+
+        /// The refusal of `Core\Db::connect` for a block of `driver` at the address.
+        fn connected(driver: Driver, host: &str, port: u16) -> String {
+            let mut ctx = Ctx::buffered();
+            ctx.set_config(crate::tests::granting(&format!(
+                "[db.main]\ndriver = \"{}\"\nhost = \"{host}\"\nport = {port}\nuser = \"app\"\n\
+                 password = \"hunter2\"\ndatabase = \"shop\"\n",
+                driver.matrix_name()
+            )));
+            match open_named(&mut ctx, "main", true, None, CONNECT) {
+                Err(Fault::Thrown(ThrownClass::Io, message)) => message.to_string(),
+                other => panic!("a silent server is an `IOError`: {other:?}"),
+            }
+        }
+
+        /// The refusal of `Core\Db::open` for the same settings.
+        fn opened(driver: Driver, host: &str, port: u16) -> String {
+            let mut ctx = Ctx::buffered();
+            ctx.set_config(crate::tests::granting(&format!(
+                "[capabilities.db]\nopen = [\"{host}\"]\n\
+                 [capabilities.net]\ninternal = [\"127.0.0.0/8\"]\n"
+            )));
+            let mut args = [Value::null(); 17];
+            args[1 + DRIVER_ARG] = driver_value(driver);
+            args[1 + HOST_ARG] = Value::text(host);
+            args[1 + PORT_ARG] = Value::uint(u64::from(port));
+            args[1 + DATABASE_ARG] = Value::text("shop");
+            args[1 + USER_ARG] = Value::text("app");
+            args[1 + PASSWORD_ARG] = Value::text("hunter2");
+            args[1 + OPEN_SHARED_ARG] = Value::bool(true);
+            nvs_runtime::call(nvs_core_db_open::HELPER, &mut ctx, &args)
+                .expect_err("nothing answers there");
+            for arg in args {
+                released(arg);
+            }
+            ctx.take_pending().unwrap_or_default().into_owned()
+        }
+
+        // 1. The lookup.
+        nvs_runtime::capability::install_resolver(|_, until| {
+            GIVEN.set(until);
+            Err(std::io::ErrorKind::NotFound.into())
+        });
+        let whole = nvs_config::defaults::DB_CONNECT_TIMEOUT;
+        for looked_up in [connected, opened] {
+            let began = Instant::now();
+            looked_up(Driver::Postgres, "db.example.com", 1);
+            let until = GIVEN.take().expect("the lookup was given no limit");
+            assert!(until >= began + whole && until <= Instant::now() + whole);
+        }
+
+        // 2. The handshake.
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("the OS refused a port");
+        let port = listener
+            .local_addr()
+            .expect("a bound listener has an address")
+            .port();
+        let server = std::thread::spawn(move || {
+            let mut left_first = 0;
+            for _ in 0..DRIVERS.len() * 2 {
+                let (mut stream, _) = listener.accept().expect("the connect was never accepted");
+                stream
+                    .set_read_timeout(Some(Duration::from_secs(20)))
+                    .expect("a connected stream takes a read timeout");
+                let mut sink = [0_u8; 512];
+                let ended = loop {
+                    match std::io::Read::read(&mut stream, &mut sink) {
+                        Ok(read) if read > 0 => {}
+                        ended => break ended,
+                    }
+                };
+                // Windows and Unix name a passed read timeout differently. Every other
+                // end is the client's.
+                left_first += usize::from(!matches!(
+                    ended.map_err(|err| err.kind()),
+                    Err(std::io::ErrorKind::TimedOut | std::io::ErrorKind::WouldBlock)
+                ));
+            }
+            left_first
+        });
+        CONNECT_LIMIT.set(Duration::from_millis(50));
+        for driver in DRIVERS {
+            for refused in [
+                connected(driver, "127.0.0.1", port),
+                opened(driver, "127.0.0.1", port),
+            ] {
+                assert!(refused.contains("did not open"), "{driver:?}: {refused}");
+            }
+        }
+        assert_eq!(
+            server.join().expect("the server thread"),
+            DRIVERS.len() * 2,
+            "a handshake waited for the server and not for its own limit"
+        );
     }
 
     /// A context for server work in `folder`, with nothing written under

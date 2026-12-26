@@ -236,6 +236,9 @@ pub const DB_POOL_IDLE: u32 = 2;
 pub const DB_POOL_LIFETIME: Duration = Duration::from_secs(30 * MINUTE);
 /// `[db.<name>.pool] acquire`.
 pub const DB_POOL_ACQUIRE: Duration = Duration::from_secs(5);
+/// How long opening a database connection may take where the call writes no `timeout`: the name
+/// lookup, the TLS handshake and the login. No key sets it, because `timeout` is the call's own.
+pub const DB_CONNECT_TIMEOUT: Duration = Duration::from_secs(30);
 /// `[db.<name>] statement_cache`.
 pub const DB_STATEMENT_CACHE: usize = 16;
 /// `[db.<name>] time_zone`.

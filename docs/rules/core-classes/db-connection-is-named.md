@@ -2,11 +2,16 @@
 program source, never enters the repository, and is rotated without a deploy. `Core\Db::open` covers
 what a name cannot — one database per tenant, chosen at request time — from a `Db\Settings` value.
 
-Both memoize per request: `connect` keys on the *name*, `open` on a hash of *every* settings field.
-Keying `connect` on the name keeps two identically-configured blocks as two connections, because an
-operator who wrote two blocks meant two. Hashing all of `open`'s fields means a second call differing
-only in `timeout` gets its own connection rather than silently inheriting the first caller's.
-Hashing a `secret` password is safe, because a hash of a secret is neutral.
+Both memoize per request: `connect` keys on the *name*, `open` on a hash of every settings field
+that says what the connection *is*. Keying `connect` on the name keeps two identically-configured
+blocks as two connections, because an operator who wrote two blocks meant two. `timeout` is not in
+the hash of `open`: it limits the opening and not the connection, so hashing it would only split a
+pool. Hashing a `secret` password is safe, because a hash of a secret is neutral.
+
+Opening a connection to a server always ends. A call with no `timeout` has 30 seconds
+(`DB_CONNECT_TIMEOUT`, `crates/nvs-config/src/defaults.rs`) for the name lookup, the TLS handshake
+and the login, so a server that accepts and then sends nothing does not keep a request and its pool
+slot. The wait for a slot has `acquire` alone, and a statement gets no limit from this default.
 `{shared: false}` bypasses memoization, which is how a program writes an audit row that must survive
 a rollback, holds session-scoped state — advisory locks, `SET LOCAL`, temporary tables — off the
 shared connection, or writes while a stream occupies another. It bypasses memoization within the
@@ -22,6 +27,10 @@ done by the arena instead. `close()` releases one early, and the name is then fr
 `connect`.
 
 **Declined:**
+- **`[db.<name>.pool] acquire` as the limit of the opening too.** Its `0` means "never wait for a
+  slot", and a handshake cannot take no time.
+- **A key for the default.** The `timeout` of the call already changes it, and a second place for one
+  value costs more than it gives.
 - **A DSN string**, `connect("pgsql:host=db;dbname=shop", $user, $pass)`. It is a mode string
   encoding structure the type system should carry (`rule:core-api/no-mode-strings`), and it puts
   credentials in source by default.

@@ -1,6 +1,14 @@
 {
   "entries": [
     {
+      "kind": "changed",
+      "features": [
+        "Core\\Db::connect",
+        "Core\\Db::open"
+      ],
+      "text": "Opening a connection to a database server now stops after 30 seconds. Before, a server that accepted the connection and sent nothing could keep a request waiting with no end. Write `timeout` for another limit."
+    },
+    {
       "kind": "fixed",
       "features": [
         "Core\\Http\\Client::get",

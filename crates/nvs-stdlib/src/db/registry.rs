@@ -2101,7 +2101,8 @@ pub(super) const CONNECT_DOC: MethodDoc = MethodDoc {
         ParamDoc {
             name: "timeout",
             desc: "How long opening the connection may take, including the DNS lookup and TLS. \
-                   Without it, only the server and the network limit the time.",
+                   The default is 30 seconds. The limit also covers the wait for a free \
+                   connection of the pool, but only if you set it.",
             shape: &[],
         },
     ],
@@ -2233,7 +2234,7 @@ pub(super) const OPEN_DOC: MethodDoc = MethodDoc {
                     key: "timeout",
                     ty: "Core\\Time\\Duration",
                     desc: "How long opening the connection may take, including the DNS lookup \
-                           and TLS.",
+                           and TLS. The default is 30 seconds. `Driver::Sqlite` has no default.",
                 },
                 ShapeKeyDoc {
                     key: "statementCache",

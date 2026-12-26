@@ -2,14 +2,13 @@ Opens a database connection from settings the program itself writes.
 
 Most programs name a connection instead. An operator puts the address and the password in a
 `[db.<name>]` block in `nvs.toml`, and `Core\Db::connect` opens it by name. Use `Core\Db::open`
-when a block cannot work. One case is a customer whose database is chosen while the program runs.
-Another is a tool where a person types the host.
+when the program chooses the database while it runs, such as one database per customer.
 
 The settings are one of two shapes, and `driver` decides which. MySQL, MariaDB, PostgreSQL and SQL
 Server take a host, a user and a password. SQLite takes a file path instead.
 
 Two calls with the same settings give you the same connection. With `shared: false`, every call
-opens a new one.
+opens a new one. Without a `timeout`, opening a connection to a server may take 30 seconds.
 
 If a TLS connection fails, the error names the cause and the fix
 ([TLS connections](/guides/how-to-use/tls-connections/)).
