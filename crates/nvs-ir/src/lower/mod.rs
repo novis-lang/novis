@@ -2408,18 +2408,16 @@ fn link(
         {
             continue;
         }
-        let Some(function) = forward_of(delegation, exprs, checked_types) else {
+        let Some(mut function) = forward_of(delegation, exprs, checked_types) else {
             continue;
         };
+        resolve_pending_checks(&mut function.param_checks, &scope);
         // Public: `rule:classes/delegation-by-property` synthesizes a forward for an
         // *interface* member, and an
-        // interface has no other visibility to inherit. Neither parameter
-        // roster is filled, which is
-        // `nvs_types::layout::ClassLayout::methods`' empty case:
-        // `nvs_types::Delegation` carries the forwarded member's parameter
-        // types positionally as checked ids rather than as the text a
-        // declaration wrote, and nothing anywhere names them — the forward is
-        // written by no one.
+        // interface has no other visibility to inherit. The names and the
+        // written types of the parameters stay empty, because no source text
+        // declares the forward. A call by name checks its arguments against
+        // the function's own `param_checks`, resolved above.
         class.methods.push((
             delegation.method.as_str().into(),
             delegation.class.as_str().into(),

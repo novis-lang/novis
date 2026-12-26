@@ -30,7 +30,8 @@ The forward covers the methods without a body. A default method of the interface
 body, and calls the class's methods. The forward reads the property on every call, so assigning a
 new object to it changes where later calls go. A `lateinit` property that is not set yet throws
 `LogicError` on the first forwarded call. A `static` method, a method with a `...` parameter and a
-method with an `inout` parameter cannot be forwarded. Each is the error `E0721`, and the class must
-write that method itself. One `implements` list may mix interfaces with `by` and without it.
+method with an `inout` parameter cannot be forwarded. `compareTo` of `Comparable` cannot be
+forwarded either, because it compares two objects of the same class. Each is the error `E0721`, and
+the class must write that method itself. One `implements` list may mix interfaces with `by` and without it.
 
 `trait`, `use T;` in a class body and `insteadof` are all the error `E0227`.

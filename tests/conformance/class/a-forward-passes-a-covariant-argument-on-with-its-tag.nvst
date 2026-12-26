@@ -1,0 +1,25 @@
+--TEST--
+A forward passes a `covariant` argument to the delegate as the caller gave it, so the delegate's own test refuses a wrong one — `rule:classes/a-covariant-type-is-checked-where-a-value-enters`
+--FILE--
+<?nvs
+interface Wide { public function take(mixed $x): string; }
+interface Narrow extends Wide { public function take(covariant int $x): string; }
+class Inner implements Narrow {
+    public function take(covariant int $x): string { return "int " . ($x as string); }
+}
+class Wrap implements Narrow by $inner { public function constructor(private Narrow $inner) {} }
+
+Narrow $n = new Wrap(new Inner());
+echo $n->take(2), "\n";
+Wide $w = $n;
+echo $w->take(3), "\n";
+try { echo $w->take("text"), "\n"; } catch (LogicError $e) { echo "refused\n"; }
+mixed $m = $n;
+echo $m->take(4) as string, "\n";
+try { echo $m->take("text") as string, "\n"; } catch (LogicError $e) { echo "refused\n"; }
+--EXPECT--
+int 2
+int 3
+refused
+int 4
+refused

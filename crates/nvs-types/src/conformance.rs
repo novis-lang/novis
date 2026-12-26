@@ -1824,7 +1824,11 @@ fn collect_obligations(
 /// a `static` member has no receiver to forward through (`rule:statements/static-is-a-member-modifier` gives class
 /// storage none), and a variadic or `inout` parameter list is packed and
 /// written back at the *call site*, so passing it straight on would pack it
-/// twice. Each is refused where the clause is written (`E0721`) rather than
+/// twice. `Comparable::compareTo` is the third: it takes the receiver's own
+/// class, and the forward's receiver is the delegate while its argument is an
+/// object of the delegating class, so the delegate's method would read it as
+/// a class it is not (`rule:classes/comparable-is-same-class-only`).
+/// Each is refused where the clause is written (`E0721`) rather than
 /// silently left to reach `nvs_runtime::nvs_abstract_method`, and each counts
 /// as *covered* below so that [`check_class_conformance`]'s per-member walk
 /// does not then report the same member a second time under `E0449`: one
@@ -1894,6 +1898,10 @@ fn resolve_delegations(
                 Some(
                     "an `inout` parameter is written back at the call site, so a forward would stage it twice",
                 )
+            } else if method == "compareTo" && owner.as_str() == nvs_hir::interfaces::COMPARABLE {
+                Some(
+                    "`compareTo` compares two objects of one class, and a forward would compare the property with an object of this class",
+                )
             } else {
                 None
             };
@@ -1925,6 +1933,7 @@ fn resolve_delegations(
                 method: method.clone(),
                 field: field.clone(),
                 params: sig.params.to_vec(),
+                covariant: sig.covariant.to_vec(),
                 return_ty: sig.return_ty,
                 returns_secret,
                 frame: format!("{label}::{method}() at {}:{}", env.src.name(), line + 1),

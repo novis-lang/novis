@@ -1,0 +1,25 @@
+--TEST--
+`implements Comparable by $field` does not compile, also through an interface that extends it, and a written `compareTo` replaces the forward — `rule:classes/delegation-by-property`
+--FILE--
+<?nvs
+interface Ranked extends Comparable { public function rank(): int; }
+class Price implements Ranked {
+    public function constructor(public int $cents) {}
+    public function rank(): int { return $this->cents; }
+    public function compareTo(self $other): int { return $this->cents <=> $other->cents; }
+}
+
+class Direct implements Comparable by $price { public function constructor(private Price $price) {} }
+class Through implements Ranked by $price { public function constructor(private Price $price) {} }
+
+class Written implements Ranked by $price {
+    public function constructor(private Price $price) {}
+    public function compareTo(self $other): int { return $this->price <=> $other->price; }
+}
+--EXPECTF-ERROR--
+error[E0721]: `Comparable::compareTo` cannot be forwarded to `$price`, so `Direct` has to declare it
+%A
+error[E0721]: `Ranked::compareTo` cannot be forwarded to `$price`, so `Through` has to declare it
+%A
+error: aborting due to 2 errors
+To read what a code means and how to fix it, run `nvs agent show <code>`.

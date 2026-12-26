@@ -444,9 +444,14 @@ codes! {
     );
     /// A member of a delegated interface whose shape `rule:classes/delegation-by-property`'s
     /// synthesized forward cannot express: a `static` member, a variadic
-    /// parameter list, or an `inout` parameter.
+    /// parameter list, an `inout` parameter, or `Comparable::compareTo`.
     ///
-    /// Each is a limit of this compiler rather than a rule of the language,
+    /// `compareTo` takes the receiver's own class. The forward would call the
+    /// property's method with an object of the delegating class, which that
+    /// method would read as a class it is not
+    /// (`rule:classes/comparable-is-same-class-only`).
+    ///
+    /// Each of the others is a limit of this compiler rather than a rule of the language,
     /// and each has the same cause — the forward is a whole method whose body
     /// passes its parameters straight on. A `static` member has no receiver to
     /// read the field off (`rule:statements/static-is-a-member-modifier` gives class storage none), and a variadic
@@ -463,7 +468,8 @@ codes! {
     /// which the forward would have lost to.
     pub const E_DELEGATE_MEMBER_NOT_FORWARDABLE: Code = Code::new("E0721").card(
         "`implements I by $property` cannot forward a `static` method, or a method with a `...` \
-         or `inout` parameter. Write that method on the class yourself.",
+         or `inout` parameter. It cannot forward `Comparable::compareTo` either, because that \
+         method compares two objects of the same class. Write that method on the class yourself.",
     );
     /// A visibility keyword on a parameter of a method that is not the
     /// `constructor` — `rule:classes/delegation-by-property`'s own backlog line.

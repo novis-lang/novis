@@ -1741,8 +1741,19 @@ pub(crate) fn delegation_forward(
     let mut params = vec![Ty::Object];
     let mut args = crate::ir::Args::default();
     let mut insts = vec![defines(this, Ty::Object, InstKind::Param(0))];
+    // What a call by name checks each argument against, as for a written
+    // method. The caller has the class layouts and resolves it.
+    let mut pending = Vec::with_capacity(delegation.params.len());
     for (at, param) in delegation.params.iter().enumerate() {
-        let ty = super::erase_checked_ty(*param, checked_types);
+        let covariant = delegation.covariant.get(at).copied().unwrap_or(false);
+        // The method called tests a `covariant` parameter, and it needs the tag
+        // of the value the caller passed.
+        let ty = if covariant {
+            Ty::Tagged
+        } else {
+            super::erase_checked_ty(*param, checked_types)
+        };
+        pending.push((!covariant).then_some(*param));
         let value = ids.next_value();
         // `at + 1`: slot zero is the receiver, exactly as an ordinary
         // instance method's is.
@@ -1932,6 +1943,9 @@ pub(crate) fn delegation_forward(
         form_candidates: Vec::new(),
         form_infos: Vec::new(),
         stub: None,
-        param_checks: crate::ir::ParamChecks::default(),
+        param_checks: crate::ir::ParamChecks {
+            pending,
+            ..crate::ir::ParamChecks::default()
+        },
     })
 }

@@ -3,6 +3,34 @@
     {
       "kind": "fixed",
       "security": true,
+      "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:H/VI:H/VA:H/SC:N/SI:N/SA:N",
+      "features": [
+        "lang:classes/interfaces"
+      ],
+      "text": "A method that `implements I by $property` forwards now checks its arguments when you call it through `mixed`. It also keeps a `covariant` argument as it is. Before, the program could read an object as another class, or text as a number."
+    },
+    {
+      "kind": "fixed",
+      "security": true,
+      "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:H/VI:H/VA:H/SC:N/SI:N/SA:N",
+      "features": [
+        "lang:classes/interfaces",
+        "lang:classes/comparable"
+      ],
+      "text": "`implements Comparable by $property` does not compile now. Write `compareTo` in the class. Before, comparing or sorting such objects read memory as the wrong class."
+    },
+    {
+      "kind": "fixed",
+      "security": true,
+      "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:H/VI:H/VA:H/SC:N/SI:N/SA:N",
+      "features": [
+        "lang:classes/comparable"
+      ],
+      "text": "A method reference to `compareTo` of a `Comparable` variable now throws a `LogicError` for an object of another class. Before, it read that object as the wrong class."
+    },
+    {
+      "kind": "fixed",
+      "security": true,
       "cvss": "CVSS:4.0/AV:L/AC:L/AT:P/PR:N/UI:A/VC:H/VI:H/VA:H/SC:N/SI:N/SA:N",
       "features": [
         "lang:attributes/core-command-and-core-option-the-command-table"

@@ -1170,7 +1170,8 @@ pub struct ParamChecks {
     /// admitted classes already check all of it.
     pub checks: Vec<Option<SlotCheck>>,
     /// Each parameter's declared type, recorded where the class layouts are
-    /// not at hand: an anonymous function's and a method reference's `invoke`.
+    /// not at hand: an anonymous function's and a method reference's `invoke`,
+    /// and the forward of an `implements I by $field` clause.
     /// The program walk turns it into the two lists above and empties it.
     pub(crate) pending: Vec<Option<nvs_types::TypeId>>,
 }

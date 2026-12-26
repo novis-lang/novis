@@ -348,6 +348,7 @@ crate::record::codec_struct!(Delegation {
     method,
     field,
     params,
+    covariant,
     return_ty,
     returns_secret,
     frame,
@@ -2909,6 +2910,12 @@ pub struct Delegation {
     /// declares exactly these and passes them straight on, so a call site's
     /// own defaults have already been filled by the time one arrives.
     pub params: Vec<TypeId>,
+    /// Whether each of [`Self::params`] is declared `covariant`, or empty where
+    /// none is. A call through a parent interface passes such a parameter a
+    /// value of the wider type, so the forward reads it with its tag and
+    /// leaves the test to the method it calls
+    /// (`rule:classes/a-covariant-type-is-checked-where-a-value-enters`).
+    pub covariant: Vec<bool>,
     /// The forwarded method's declared return type.
     pub return_ty: TypeId,
     /// Whether the method's return type contains a `secret` once the

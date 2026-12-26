@@ -11,7 +11,7 @@ does the same: those that read the natural order (`rule:classes/comparable`), an
 `Core\Test::assertEquals`, `assertNotEquals` and `assertCalled`. A sort over several classes takes a
 `comparator`. A direct `$a->compareTo($b)` call that
 resolves to `Comparable::compareTo` itself, through `Comparable` or an interface that extends it, runs
-the same check. A call through a class needs none, since the argument is already that class's type.
+the same check, and so does each call of a method reference made that way. A call through a class needs none, since the argument is already that class's type.
 That costs one class comparison per object ordering or call through `Comparable`. A static refusal
 instead would refuse every ordering over a class that is not `final`, and every direct call through
 `Comparable`.

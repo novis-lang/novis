@@ -807,6 +807,16 @@ pub(crate) fn lower_callable(
     for (i, value, class) in class_checks {
         cur = check_param_class(&mut low, cur, i, value, &class, *span, &mut env);
     }
+    // `rule:classes/comparable-is-same-class-only`: a reference that resolved to
+    // `Comparable::compareTo` itself compares the two run-time classes before
+    // each call, as the direct call does. The receiver and the argument are
+    // still this frame's temporaries, so the throw releases them.
+    if &*call.method == "compareTo"
+        && call.class.as_str() == "Comparable"
+        && let (Some(object), [other]) = (receiver, &args[..])
+    {
+        low.emit_same_class_check(object, *other, "`compareTo`", *span, &mut env, &mut cur);
+    }
 
     let core_symbol = nvs_types::core_symbol_of(&call.class, &call.method);
     // The parameters the reference left out, a `Core` options bag and
