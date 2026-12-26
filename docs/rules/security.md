@@ -498,6 +498,10 @@ The child's grants are the parent's effective grants, optionally narrowed at the
 widens: a parent that has dropped `net.connect` cannot regain it by spawning
 ([`security/no-runtime-grant`](security.md#security-no-runtime-grant)).
 
+A script inside a granted root may `require` a file outside it. The path of a `require` is part of the
+code ([`statements/require-is-the-only-inclusion-construct`](statements.md#statements-require-is-the-only-inclusion-construct)), so whoever may write it already
+decides what runs, and the grant names the scripts a program may start and not the files they are made of.
+
 Declined:
 
 - **A spawn default that covers the run's own temporary directories.** Server work writes there by
@@ -819,8 +823,10 @@ capability is not a promise about any one argument; the scope is asked every tim
 
 What each `Core` member needs is declared once, in one file, as two lists that together cover every
 class. The capability table has a class, a member, and an optional capability, with one row for
-each capability a member can ask. The second list names each class none of whose members reaches a
-door, with one reason per class. A third table names each language construct that reaches a door,
+each capability a member can ask. A file grant that only a `directory` block of
+`[imap]` or `[file_transfer]` asks has no row: the operator's block names the folder, and a row would ask
+the file grants of every namespace that opens a server. The second list names each class none of whose
+members reaches a door, with one reason per class. A third table names each language construct that reaches a door,
 such as `spawn script`, and the capability it needs. **None of them is read at run time.** The
 checker reads them while compiling, to hold each call to its namespace's grants
 ([`security/authority-is-the-enclosing-namespace`](security.md#security-authority-is-the-enclosing-namespace)), the completeness tests read them, and the
@@ -841,6 +847,10 @@ is empty on the overwhelming majority of rows documents nothing while being main
 The second list is one row per class and not a row with no capability for each member of every
 class. Thousands of equal rows would hide the few that matter, and a class with one reason states
 it once.
+
+Each row with a capability has a call in `crates/nvs-cli/tests/ungranted_members.rs`, made by an
+isolate that has every other capability. A row with no call fails, so a new member is run without its
+grant from the day it has a row.
 
 The locality it gives up is bought back mechanically: a test fails on an entry naming a class or
 member that does not exist, another fails on a class on neither list, and another on a member of a
@@ -1051,7 +1061,8 @@ never changes the exit status.
 A path-bearing capability resolves by one comparison: **canonicalise both sides, then compare whole
 components.** Before either, the argument is judged by its text: a Windows alias
 ([`errors/path-component-refusals`](errors.md#errors-path-component-refusals)) is refused without a system call, because canonicalizing a
-network path opens a connection to its host. A traversal through `..` does not reach a root it was not already under, a symlink
+network path opens a connection to its host. Then each `..` is removed by text together with the name
+before it. A traversal through `..` does not reach a root it was not already under, a symlink
 planted under a granted root does not carry the root's grant to its target, and a sibling directory
 whose name merely starts with the root's is not inside it. There is one implementation of this rule in
 the tree, and adding a second is how one of the callers ends up accepting a symlink.
@@ -1062,8 +1073,16 @@ resolution on the grant side of every check.
 
 A write to a file that does not exist yet cannot be canonicalised, and creating it to find out whether
 creating it is allowed is obviously wrong. So the argument canonicalises its **deepest existing
-ancestor** and re-appends the remainder, with the remainder refused outright if it contains `..` — the
-one component that could still escape after the ancestor is pinned.
+ancestor** and re-appends the remainder, which has no `..` left in it.
+
+**A `..` is removed by text because the file system's own answer tells what exists.** Linux and macOS
+follow a `..` through the folder that is there, so `/srv/app/../secret/../app/a.txt` would resolve only
+where `/srv/secret` exists. A visitor's path in `Core\IO::within` could then learn the host's folders.
+By text the answer is the same either way, and Windows already reads a path like this. The cost is that
+a `..` after a link removes the link's name and does not go to the parent of its target. So a door
+opens or starts the path that was checked, never the path as written. **Declined:** refusing each path
+with a `..`, which breaks the common `../shared/a.txt`, and removing it only where a folder is missing,
+which still tells whether a link is there.
 
 A granted root that does not exist yet — a socket nothing has bound — is resolved by that same walk,
 so both sides are spelled by one resolution. A root left as typed could not match a canonical
@@ -1108,6 +1127,39 @@ entry's kind without following a link. A missing folder is created by the same w
 level whose reparse tag is a name surrogate — a symbolic link or a junction — is refused. A reparse
 point that is not a name surrogate, such as a cloud placeholder, is a real folder and is walked.
 
+An open that only reads asks for the whole path in one call that refuses a link at every level: `openat2`
+with `RESOLVE_NO_SYMLINKS` on Linux, `O_NOFOLLOW_ANY` on macOS, and on Windows `NtCreateFile` with
+`OBJ_DONT_REPARSE` from the volume's root. Where that call fails for any reason but a missing file, the
+walk opens the file or gives the error. So a system without the call has the walk, and no system follows
+a link.
+
+A static mount resolves the path of a request and checks that it is under the mount's root
+([`http-server/a-request-resolves-in-five-steps`](http-server.md#http-server-a-request-resolves-in-five-steps)). It opens that resolved path the same way
+(`nvs_runtime::host::open_resolved`), so a folder of the root that a link replaced after the check gives
+a `500` and not the file behind the link. A link that was there at the check is judged by where it leads.
+
+`Core\Response::sendFile` checks at the call and the file is opened after the handler returns. The
+completion carries the resolved path beside the written one (`nvs_runtime::host::FileBody`), and the
+server, `nvs run --request` and `Core\Test::request` open that path through the same walk. The media
+type is still read from the written name. A trace and a profile are created through the walk too, on
+the path `capability::resolve_for` checked, and so is each part file of a profile.
+
+`Core\Db::open` gives SQLite the resolved path, and SQLite opens files by name and takes no handle. So
+its file system (`crates/nvs-db/src/sqlite/files.rs`) opens the database, its journal and its
+write-ahead log only where the path has no link in it at that moment, and compares the path and the open
+database once more after the open. Whoever replaces the folder twice during that one open, at the right
+two moments, is not stopped. That bound is SQLite's, and only the socket doors on macOS have one like it. A `[db.<name>]` block's
+path is the operator's and may lead through links.
+
+`Core\Net::connectLocal` and `Core\Net::listenLocal` check `net.local` on the resolved path, and the
+system calls of a socket take a name and no handle. On Linux the walk opens the socket's entry, or the
+folder a new socket goes into, and the call gets that handle's name under `/proc/self/fd`. A system with
+no `/proc` gets an `IOError`. macOS has no such name, so there the path is walked before and after the
+call, and a different entry closes the socket before the program has it. Whoever replaces the path and
+puts it back during that one call is not stopped, and a socket file created behind a planted link stays
+there. The socket of a `[db.<name>]` or a `[cache.shared]` block is the
+operator's path and may lead through links.
+
 A link that already exists when the door is called is unchanged in meaning: the resolution follows it,
 the grant is checked on its target, and the walk opens the target. Only a link that appears between the
 check and the open is refused.
@@ -1120,8 +1172,9 @@ where a level is opened `O_PATH`; on every other platform it fails the walk. A v
 inside a granted tree on Windows has a name-surrogate tag, so the walk refuses it unless the resolved
 path is spelled through its volume.
 
-The walk costs one open per level of the path, the count the operating system's own lookup makes, plus
-one attribute read per level on Windows. A stat costs one more open than `stat(2)` would, for the
+An open for reading costs one open, and on Windows two and one attribute read. The walk costs one open
+per level of the path, the count the operating system's own lookup makes, plus one attribute read per
+level on Windows. A stat costs one more open than `stat(2)` would, for the
 entry's own handle, and a listing one more for reopening the folder to read it. On Windows a listed
 reparse point is opened once more to read its tag.
 
@@ -1132,12 +1185,18 @@ reparse point is opened once more to read its tag.
 
 **Declined:**
 
+- **Moving into the folder on macOS and using a relative name.** The per-thread way to do that is not in
+  the system's documented interface, and the name itself could still be a link.
+- **The walk for `script.spawn`.** Whoever can replace a folder of the granted tree with a link can also put
+  any script there, so the link gives them nothing more.
+- **A file system of our own for SQLite, down to the locks,** which would open through the walk. It
+  would replace the most tested part of SQLite to close a window of a few system calls.
 - **The walk for `Core\Zip::extract` alone.** Its per-folder comparison against the destination left
   the moment between the last comparison and the create, and did nothing for `Core\IO`'s own writes.
 - **Keeping the window and stating it as a bound.** A folder swapped for a link would still send a
   write outside the grant.
-- **`openat2` with `RESOLVE_BENEATH` on Linux.** It would be a third platform half for one kernel, and
-  the walk already gives the same guarantee there.
+- **`openat2` for the calls that write, create, rename or remove.** They need the handle of the folder
+  above the name, or create a level on the way, and the walk already gives the same guarantee.
 - **Anchoring the walk at the granted root** instead of the filesystem root. It would refuse a link
   inside a granted tree that points to another place in the same tree, which a write may follow.
 
@@ -4777,7 +4836,7 @@ has to remember the register:
 | Claim | Tables |
 |---|---|
 | Qualifier bypass | `parameters`: each `Core` parameter with a mark other than contagious |
-| Request or isolate boundary escape | `shared-state`: the `core` and `process` rows of `data/shared-state.json` that can have more than a number |
+| Request or isolate boundary escape | `shared-state`: the `core` and `process` rows of `data/shared-state.json` that something of a request can reach |
 | Extension sandbox or capability escape | `capabilities`, `constructs`, `needs-none`, `extension-imports` |
 | Memory unsafety | `unsafe`: each file whose shipped code has the word |
 | Process-wide impact from one request | `limits`: each built-in default that bounds something |
@@ -4791,7 +4850,19 @@ cannot find a missing one, so a change that opens a new way to a claim adds its 
 no value and no key of a request. The check reads that from the type (`onlyNumbers`,
 `tools/nv/cmd/shared-state.ts`), so a counter that becomes a list owes a row in the same change. The type
 does not see a number that is itself somebody's data, such as a user's id. Its `has` in
-`data/shared-state.json` says what each one counts, and a reviewer reads that.
+`data/shared-state.json` says what each one counts, and a reviewer reads that. A bare `fn` counts as a flag,
+because it captures nothing. A struct counts as numbers when each of its fields does. The check reads the
+fields in the site's own file, because a name alone does not say which struct it is.
+
+**A value that is set once from nothing a caller gave owes none either.** No request can put anything in it,
+and nothing changes it later. The check reads both from the source (`settersOf`). The type has only names of
+`FROZEN`, and each initializer uses nothing its function was given. Where one does, the value keeps its row,
+and `set_by` in `data/shared-state.json` names every function that calls the setter. A new caller fails
+`bun nv shared-state --check` until somebody has read it, so that check is the row's guard.
+
+**A private value that gets nothing of a request names its users.** `used_by` in `data/shared-state.json`
+has every function that names the value. A new one fails `bun nv shared-state --check` until somebody has
+read it, so that check is the row's guard. A value that something of a request reaches has a test instead.
 
 **The registry's four tables are held by a Rust test**, `crates/nvs-stdlib/tests/security_claims.rs`.
 Functions and macros build many of the registry's members, so only code that links it knows them all. The

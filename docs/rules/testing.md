@@ -2852,7 +2852,9 @@ reason for none costs what declaring a real capability costs, is reviewed in the
 checked against the doors rather than trusted. No row on either list grants anything.
 
 A third completeness test covers the other half: nothing in the standard library reaches the
-operating system except through a door. Neither subsumes the other. One catches a member that goes
+operating system except through a door. A call that opens a socket, a database or a file through another
+crate of ours has no `std` name to find, so each such function is listed with the files that call it,
+and a call in a new file fails until its door was read. Neither half subsumes the other. One catches a member that goes
 through a door undeclared, the other a member that reaches the OS with no door at all.
 
 <sub>See also [`testing/feature-proofs`](testing.md#testing-feature-proofs), [`testing/hostile-case-contract`](testing.md#testing-hostile-case-contract).</sub>
@@ -4187,8 +4189,26 @@ every page a browser on the host loads, and the viewer's API reads the spool's r
   person, and a service with another token, such as a server's viewer through an SSH tunnel, sets a
   cookie of its own name and replaces none. *Off loopback* it is the session cookie
   `__Host-nvs-debug`, `Secure`, because a host other people reach is not one browser's.
+  **The limit:** the cookie's value is the token, so every other local server the person opens in
+  that browser at `localhost` or the same address reads it, whichever port it has. Such a server can
+  then open the viewer if it reaches the viewer's port. A cookie value derived from the token gives
+  the same access. A host name of the viewer's own under `.localhost` is declined: not every browser
+  resolves it, and a hostile server can send the browser to that name at its own port.
+- *The browser's arguments.* Every account of a Linux or macOS computer reads the arguments of every
+  process, so no program is started with the token in one. On Linux `nvs debug open` asks the
+  service for a code (`POST /api/sign-in-code`) and starts `xdg-open` with `/?once=<code>`. The code
+  works once, for 60 s, and only from a socket of the account that asked, which
+  `/proc/net/tcp` and `tcp6` name, or of root. A code alone is not enough, because another account
+  can read it and be faster than the browser. The account that asked is compared and not the
+  service's own, so a service of root or of a service account still admits the person. Where the
+  kernel names no account, or `[debug] url` puts a proxy or a published port in between, no browser
+  is started and the link is printed. On macOS `osascript` reads the link from its standard input.
+  On Windows another account cannot read a process's arguments. A click on a printed link may still
+  start a browser with the token in its arguments. **What it spends:** at most 16 codes per service.
+  Declined: a private file that sends the browser on, because a browser from a snap cannot read a
+  hidden folder, and the `SameSite=Strict` cookie is not sent after a visit that starts at a file.
 - *The logs.* On loopback the ready line names the bare address and a second line names
-  `nvs debug open`, which opens the default browser on the link with the token, with no shell, and
+  `nvs debug open`, which opens the default browser signed in, with no shell, and
   `nvs debug open --new-token` writes a new token, which signs every browser out once each service
   restarts. Off loopback the line keeps the link with the token, because `open` inside a container
   cannot reach the host's browser.

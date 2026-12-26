@@ -2813,6 +2813,17 @@ escapes and its `vfs=` and `mode=` options itself, so the file it opens is not t
 asked about. A configuration block's `path` may still be a URI, since it is the operator's. A
 statement cannot reach a second file either: `ATTACH`, `DETACH` and `VACUUM INTO` are refused when
 it is prepared ([`security/db-pool-reset-is-a-boundary`](security.md#security-db-pool-reset-is-a-boundary)). The path is a path sink.
+
+A journal beside the database cannot name a second file either. SQLite would look for the
+super-journal a rollback journal names, open every path that one lists, and delete it, so a program
+with `fs.write` for one folder could reach files outside it. Each connection to a file has a file
+system of its own (`crates/nvs-db/src/sqlite/files.rs`) that opens only the database, its journal and
+its write-ahead log. Any other name throws, and the journal stays. This costs one small allocation per
+open. It also costs the recovery of a database that another program left in the middle of a
+transaction over attached databases: that program, or the `sqlite3` tool, must open it first. A
+rollback without the super-journal was declined, because it could leave such a database half
+written.
+
 An ungranted name throws naming the capability. What the split buys is that the set of network
 databases a deployment can reach is enumerable from its configuration; what it costs is that code
 building a network connection target at run time does not run until the operator adds a `db.open`
