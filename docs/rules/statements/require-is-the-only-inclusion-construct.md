@@ -23,6 +23,11 @@ names `require './autoload.nvs';`. Such a site could load nothing and only ever 
 `require` that still throws for a missing target at run time is a literal in a source with no
 folder, such as standard input, which has no directory to resolve it from.
 
+**A path may lead out of the folder of its file, also through a link.** It is text in the source, so
+whoever writes it already decides what the program is made of, and `../../x.nvs` says the same with no
+link. The code of the file keeps the authority of its own namespace
+(`rule:security/authority-is-the-enclosing-namespace`), and a package archive has no links.
+
 Throwing on failure is the failure path everything else takes (`rule:errors/propagation`); warn-and-continue
 exists nowhere in the language. The repeat-guard axis is not needed either: declarations resolve by
 namespace and through the per-path compiled-unit cache rather than by splice count, and a template partial

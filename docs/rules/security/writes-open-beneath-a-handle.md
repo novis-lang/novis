@@ -62,6 +62,15 @@ puts it back during that one call is not stopped, and a socket file created behi
 there. The socket of a `[db.<name>]` or a `[cache.shared]` block is the
 operator's path and may lead through links.
 
+`Core\Process::run` and `spawn` check `process.exec` on the resolved path and start the program by that
+path, so a link on the written path that changes after the check changes nothing. The operating system
+starts a program by its name and takes no handle, so a folder of the resolved path itself may still be
+replaced. That gives nothing: whoever can replace a folder under the grant can put any program there. On
+Unix the child still reads the written path as its first argument, because a program such as BusyBox
+chooses what it does by that name. Windows has no separate place for it, so a program there reads the
+resolved path. Windows also adds `.exe` to a path without it, and where that file is a link, the grant is
+asked about its target.
+
 A link that already exists when the door is called is unchanged in meaning: the resolution follows it,
 the grant is checked on its target, and the walk opens the target. Only a link that appears between the
 check and the open is refused.
@@ -91,6 +100,9 @@ reparse point is opened once more to read its tag.
   the system's documented interface, and the name itself could still be a link.
 - **The walk for `script.spawn`.** Whoever can replace a folder of the granted tree with a link can also put
   any script there, so the link gives them nothing more.
+- **Starting a program from a handle,** with `execveat` on Linux. A script with a `#!` line then gets a
+  path under `/dev/fd` as its name, `std` would have to fork the whole process for it, and neither macOS
+  nor Windows has such a call.
 - **A file system of our own for SQLite, down to the locks,** which would open through the walk. It
   would replace the most tested part of SQLite to close a window of a few system calls.
 - **The walk for `Core\Zip::extract` alone.** Its per-folder comparison against the destination left

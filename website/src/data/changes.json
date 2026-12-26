@@ -1449,6 +1449,16 @@
         "Core\\Db::open"
       ],
       "text": "`Core\\Db::open` now uses an open connection again only if it leads to the address that was checked for this call. Before, a reload could remove an address from `net.internal` while the host name got a new address. A later call could then still use the old connection to the removed address."
+    },
+    {
+      "kind": "fixed",
+      "security": true,
+      "cvss": "CVSS:4.0/AV:L/AC:L/AT:P/PR:L/UI:N/VC:H/VI:H/VA:H/SC:N/SI:N/SA:N",
+      "features": [
+        "Core\\Process::run",
+        "Core\\Process::spawn"
+      ],
+      "text": "`Core\\Process::run` and `Core\\Process::spawn` now start only the program that they checked. Before, a link in the path could change after the check. The call could then start a program that `process.exec` did not allow. A link to a `.bat`, `.cmd` or `.ps1` file now throws an error too."
     }
   ],
   "unseen": {

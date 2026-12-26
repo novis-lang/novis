@@ -13,6 +13,10 @@ temporary root is inside the app folder. The method form (`Class::method`) names
 running unit, so it spawns too. A script outside the app folder needs a written `spawn` root, and a
 written list replaces the default whole.
 
+**A written `fs.write` grant over the app folder lets a program spawn what it wrote there.** The
+operator gave it the folder its code is in, and a `require` runs such a file on the next start too. The
+child gets no grant its parent does not have.
+
 The entry path is canonicalised and then prefix-checked against the granted roots
 (`rule:security/path-scope-canonicalise-then-prefix`), which closes traversal by construction rather
 than by validation. A dynamic path is allowed — a queue worker needs one — but it can only ever land

@@ -481,6 +481,10 @@ temporary root is inside the app folder. The method form (`Class::method`) names
 running unit, so it spawns too. A script outside the app folder needs a written `spawn` root, and a
 written list replaces the default whole.
 
+**A written `fs.write` grant over the app folder lets a program spawn what it wrote there.** The
+operator gave it the folder its code is in, and a `require` runs such a file on the next start too. The
+child gets no grant its parent does not have.
+
 The entry path is canonicalised and then prefix-checked against the granted roots
 ([`security/path-scope-canonicalise-then-prefix`](security.md#security-path-scope-canonicalise-then-prefix)), which closes traversal by construction rather
 than by validation. A dynamic path is allowed — a queue worker needs one — but it can only ever land
@@ -1168,6 +1172,15 @@ puts it back during that one call is not stopped, and a socket file created behi
 there. The socket of a `[db.<name>]` or a `[cache.shared]` block is the
 operator's path and may lead through links.
 
+`Core\Process::run` and `spawn` check `process.exec` on the resolved path and start the program by that
+path, so a link on the written path that changes after the check changes nothing. The operating system
+starts a program by its name and takes no handle, so a folder of the resolved path itself may still be
+replaced. That gives nothing: whoever can replace a folder under the grant can put any program there. On
+Unix the child still reads the written path as its first argument, because a program such as BusyBox
+chooses what it does by that name. Windows has no separate place for it, so a program there reads the
+resolved path. Windows also adds `.exe` to a path without it, and where that file is a link, the grant is
+asked about its target.
+
 A link that already exists when the door is called is unchanged in meaning: the resolution follows it,
 the grant is checked on its target, and the walk opens the target. Only a link that appears between the
 check and the open is refused.
@@ -1197,6 +1210,9 @@ reparse point is opened once more to read its tag.
   the system's documented interface, and the name itself could still be a link.
 - **The walk for `script.spawn`.** Whoever can replace a folder of the granted tree with a link can also put
   any script there, so the link gives them nothing more.
+- **Starting a program from a handle,** with `execveat` on Linux. A script with a `#!` line then gets a
+  path under `/dev/fd` as its name, `std` would have to fork the whole process for it, and neither macOS
+  nor Windows has such a call.
 - **A file system of our own for SQLite, down to the locks,** which would open through the walk. It
   would replace the most tested part of SQLite to close a window of a few system calls.
 - **The walk for `Core\Zip::extract` alone.** Its per-folder comparison against the destination left
@@ -1426,7 +1442,8 @@ plain `string`, so an argument list holding a `tainted string` does not compile
 it does, and an attacker's value in that position can be an option such as `--output=/etc/passwd`.
 
 A grant that names executable roots resolves the same way a spawn root does, canonicalise-then-prefix
-([`security/path-scope-canonicalise-then-prefix`](security.md#security-path-scope-canonicalise-then-prefix)).
+([`security/path-scope-canonicalise-then-prefix`](security.md#security-path-scope-canonicalise-then-prefix)). The program is started by that resolved path
+([`security/writes-open-beneath-a-handle`](security.md#security-writes-open-beneath-a-handle)).
 
 **A bare name such as `git` is looked up on `PATH`.** A bare name has no separator, no drive, and is
 not `.` or `..`. The compiler leaves a bare name written as the program argument as it is, and joins
@@ -2744,6 +2761,13 @@ from: a reload can publish the same block name under a different user, and a poo
 alone would hand the new generation's request a connection authenticated as the old one's. A reload
 is therefore two pools, and the superseded generation's connections retire against their own
 `lifetime`.
+
+**The key of a `Core\Db::open` includes the address that call approved.** The host is a name, and the
+address policy ([`security/net-address-policy`](security.md#security-net-address-policy)) judges the address it leads to at each call. A
+connection pooled under the settings alone could lead to an address that a reload or a changed DNS
+record no longer allows. A reload does not split this pool, because the settings and the address say
+everything the connection is. **What it spends:** a pool, with its own `max`, per address a name leads
+to.
 
 The pool is **per core and never shared between cores**: a task never migrates, so the acquire path
 takes no lock, which is the reason to prefer it over one process-wide pool. Per backend, PostgreSQL

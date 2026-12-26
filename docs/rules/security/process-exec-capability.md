@@ -16,7 +16,8 @@ plain `string`, so an argument list holding a `tainted string` does not compile
 it does, and an attacker's value in that position can be an option such as `--output=/etc/passwd`.
 
 A grant that names executable roots resolves the same way a spawn root does, canonicalise-then-prefix
-(`rule:security/path-scope-canonicalise-then-prefix`).
+(`rule:security/path-scope-canonicalise-then-prefix`). The program is started by that resolved path
+(`rule:security/writes-open-beneath-a-handle`).
 
 **A bare name such as `git` is looked up on `PATH`.** A bare name has no separator, no drive, and is
 not `.` or `..`. The compiler leaves a bare name written as the program argument as it is, and joins

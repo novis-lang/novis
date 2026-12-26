@@ -1923,10 +1923,13 @@ pub struct Launch<'a> {
 /// first, and then the folder and the environment checked before anything is started.
 ///
 /// A folder grants nothing and needs no capability of its own. The child is the program
-/// [`Cap::ProcessExec`] approved, and it can change its own folder as soon as it runs. With a
-/// folder given, the program path is made absolute against this process's folder first, so the
-/// file the operating system starts is the file the capability was asked about on every
-/// platform.
+/// [`Cap::ProcessExec`] approved, and it can change its own folder as soon as it runs.
+///
+/// **The program is started by the resolved path the grant was asked about**, so a link on the
+/// written path that changes after the check changes nothing
+/// (`rule:security/writes-open-beneath-a-handle`). On Unix the child still reads the written path as
+/// its first argument, because a program with several links chooses what it does by that name.
+/// Windows has no separate place for it, so the child reads the resolved path there.
 ///
 /// # Errors
 ///
@@ -1963,12 +1966,40 @@ pub fn exec_with(
         }
         None => program,
     };
-    // The check removes each `..` by text, so the program is started by that same path. The operating
-    // system would follow a link before a `..`, and start a program no grant was asked about.
-    let program = &*nvs_config::capability::without_climbs(program);
-    require(ctx, Cap::ProcessExec, Scope::Path(program), member)?;
+    let at = resolve(ctx, program, &[Cap::ProcessExec], member)?;
     launch_refusal(program, launch, member)?;
-    start(ctx, program, argv, launch, member)
+    launch_refusal(&at, launch, member)?;
+    separator_refusal(program, member)?;
+    #[cfg(windows)]
+    let at = with_added_suffix(ctx, at, member)?;
+    start(ctx, program, &at, argv, launch, member)
+}
+
+/// The file Windows starts for the checked path `at`: `std` adds `.exe` to a path without it when a
+/// file with that name is there. Where that file is a link, the grant is asked about its target.
+///
+/// The added name needs no question of its own where it is no link, because it is in the folder of
+/// `at` and has its name. **Cost:** one `stat` for a program whose path does not end in `.exe`.
+///
+/// # Errors
+///
+/// [`resolve`]'s, for a link that leads out of the grant.
+#[cfg(windows)]
+fn with_added_suffix(ctx: &Ctx, at: PathBuf, member: &str) -> Result<PathBuf, Fault> {
+    if at
+        .extension()
+        .is_some_and(|extension| extension.eq_ignore_ascii_case("exe"))
+    {
+        return Ok(at);
+    }
+    let mut suffixed = at.clone().into_os_string();
+    suffixed.push(".exe");
+    let suffixed = PathBuf::from(suffixed);
+    match std::fs::symlink_metadata(&suffixed) {
+        Ok(found) if found.is_symlink() => resolve(ctx, &suffixed, &[Cap::ProcessExec], member),
+        Ok(_) => Ok(suffixed),
+        Err(_) => Ok(at),
+    }
 }
 
 /// [`exec_with`]'s checks, and nothing started: the call `Core\Process` makes for a command a
@@ -2031,24 +2062,23 @@ fn launch_refusal(program: &Path, launch: &Launch<'_>, member: &str) -> Result<(
     Ok(())
 }
 
-/// Starts `program`, which [`exec_with`] has judged, with its three streams piped.
+/// Starts the program at `at`, the resolved path [`exec_with`] has judged, with its three streams
+/// piped. `program` is the path as the caller wrote it: the child's first argument on Unix, and the
+/// path an error names.
 fn start(
     ctx: &mut Ctx,
     program: &Path,
+    at: &Path,
     argv: &[&str],
     launch: &Launch<'_>,
     member: &str,
 ) -> Result<Child, Fault> {
-    let mut command = match launch.dir {
-        Some(dir) => {
-            let absolute =
-                std::path::absolute(program).map_err(|err| io_failure(member, program, &err))?;
-            let mut command = Command::new(absolute);
-            command.current_dir(dir);
-            command
-        }
-        None => Command::new(program),
-    };
+    let mut command = Command::new(at);
+    #[cfg(unix)]
+    std::os::unix::process::CommandExt::arg0(&mut command, program);
+    if let Some(dir) = launch.dir {
+        command.current_dir(dir);
+    }
     command.env_clear();
     match launch.env {
         Some(env) => {
@@ -3153,6 +3183,124 @@ mod tests {
         };
         assert_eq!(class, ThrownClass::Io, "{message}");
         assert!(!marker.exists(), "the program outside the grant ran");
+    }
+
+    /// The program that starts is the file the grant was asked about. The path goes through a linked
+    /// folder, and the child reports the path it was started by. A child started by the written path
+    /// would start whatever the link points at by then.
+    #[cfg_attr(miri, ignore = "starts a process")]
+    #[test]
+    fn a_program_starts_by_the_path_that_was_checked() {
+        let dir = scratch("exec-checked-path");
+        let root = nvs_config::trust::canonical(&dir).expect("the scratch folder");
+        let link = root.join("link");
+        #[cfg(unix)]
+        let (real, name, argv) = {
+            use std::os::unix::fs::PermissionsExt;
+
+            let real = root.join("real");
+            std::fs::create_dir(&real).expect("the granted folder");
+            let program = real.join("run");
+            std::fs::write(&program, "#!/bin/sh\necho \"$0\"\n").expect("the program");
+            std::fs::set_permissions(&program, std::fs::Permissions::from_mode(0o755))
+                .expect("the program may run");
+            std::os::unix::fs::symlink(&real, &link).expect("a link");
+            (real, "run", Vec::new())
+        };
+        #[cfg(windows)]
+        let (real, name, argv) = {
+            let system = std::env::var_os("SYSTEMROOT").expect("Windows sets it");
+            let real = nvs_config::trust::canonical(&Path::new(&system).join("System32"))
+                .expect("the system folder");
+            let made = nvs_repo::spawn("cmd", &[])
+                .args(["/C", "mklink", "/J"])
+                .arg(&link)
+                .arg(&real)
+                .output()
+                .expect("`cmd` starts");
+            assert!(made.status.success(), "a junction needs no right");
+            (real, "cmd.exe", vec!["/C", "echo %CMDCMDLINE%"])
+        };
+
+        let mut ctx = Ctx::buffered();
+        ctx.set_config(snapshot_of(&format!(
+            "[capabilities.process]\nexec = ['{}']\n",
+            real.display()
+        )));
+        let child = exec(&mut ctx, &link.join(name), &argv, MEMBER).expect("the grant covers it");
+        let out = child.wait_with_output().expect("the child ends");
+        // Only the link goes: a recursive delete must not reach the system folder through it.
+        #[cfg(windows)]
+        std::fs::remove_dir(&link).expect("the junction is removed");
+        let out = String::from_utf8_lossy(&out.stdout);
+        assert!(
+            out.contains(&*real.join(name).to_string_lossy()),
+            "started by another path: {out}"
+        );
+        assert!(!out.contains(&*link.to_string_lossy()), "{out}");
+    }
+
+    /// A program still reads the name the caller wrote as its first argument, because one file with
+    /// several links, such as BusyBox, chooses what it does by that name.
+    #[cfg(unix)]
+    #[cfg_attr(miri, ignore = "starts a process")]
+    #[test]
+    fn a_program_started_through_a_link_reads_the_written_name() {
+        let dir = scratch("exec-written-name");
+        let link = resolved(&dir).join("other-name");
+        std::os::unix::fs::symlink("/bin/sh", &link).expect("a link");
+        let mut ctx = Ctx::buffered();
+        ctx.set_config(snapshot_of("[capabilities.process]\nexec = true\n"));
+        let child = exec(&mut ctx, &link, &["-c", "echo \"$0\""], MEMBER).expect("it starts");
+        let out = child.wait_with_output().expect("the child ends");
+        assert_eq!(
+            String::from_utf8_lossy(&out.stdout).trim_end(),
+            link.to_string_lossy()
+        );
+    }
+
+    /// A link does not hide a target that is refused by its extension.
+    #[cfg(unix)]
+    #[test]
+    fn a_link_to_a_shell_target_is_refused() {
+        let dir = scratch("exec-link-to-a-shell-target");
+        let root = resolved(&dir);
+        std::fs::write(root.join("say.cmd"), "").expect("the target");
+        std::os::unix::fs::symlink(root.join("say.cmd"), root.join("tool")).expect("a link");
+        let mut ctx = Ctx::buffered();
+        ctx.set_config(snapshot_of("[capabilities.process]\nexec = true\n"));
+        let Err(Fault::Thrown(_, message)) = exec(&mut ctx, &root.join("tool"), &[], MEMBER) else {
+            panic!("the target is a `.cmd`");
+        };
+        assert!(message.contains(".cmd"), "{message}");
+    }
+
+    /// Windows starts `run.exe` for a path that ends in `run`. Where `run.exe` is a link out of the
+    /// grant, the grant is asked about its target.
+    #[cfg(windows)]
+    #[test]
+    fn an_added_exe_suffix_never_leaves_the_grant() {
+        let dir = scratch("exec-added-suffix");
+        let root = nvs_config::trust::canonical(&dir).expect("the scratch folder");
+        let system = std::env::var_os("SYSTEMROOT").expect("Windows sets it");
+        let target = Path::new(&system).join("System32").join("cmd.exe");
+        // A symbolic link to a file needs a right that CI's account has and many others lack.
+        if std::os::windows::fs::symlink_file(target, root.join("run.exe")).is_err() {
+            return;
+        }
+        let mut ctx = Ctx::buffered();
+        ctx.set_config(snapshot_of(&format!(
+            "[capabilities.process]\nexec = ['{}']\n",
+            root.display()
+        )));
+        for name in ["run", "run.exe"] {
+            let Err(Fault::Thrown(class, message)) =
+                exec(&mut ctx, &root.join(name), &["/C", "exit"], MEMBER)
+            else {
+                panic!("`{name}` started a program outside the grant");
+            };
+            assert_eq!(class, ThrownClass::Runtime, "{message}");
+        }
     }
 
     /// `path` with every symlink resolved. The runtime resolves `[io] temp_root` before it creates

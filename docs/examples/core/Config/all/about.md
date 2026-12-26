@@ -7,5 +7,5 @@ setting your program changed with `Core\Config::set` is in the array with the ne
 holds a group of settings is not an entry of its own, and a name that holds a list is not in the
 array at all.
 
-**Good to know:** the array is a copy. Changing it changes no setting. It also holds passwords that
-were read from a secret file, so do not write the whole array into a log.
+**Good to know:** the array is a copy. Changing it changes no setting. A secret
+setting, such as `db.main.password`, has the value `<secret>`. `Core\Config::get` returns the real value.

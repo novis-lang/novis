@@ -7459,7 +7459,14 @@
       "claim": "Extension sandbox or capability escape",
       "at": "crates/nvs-runtime/src/capability.rs",
       "path": "a file changed between its check and its use is not opened",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-runtime/src/beneath.rs::a_planted_link_is_never_followed",
+        "test:crates/nvs-runtime/src/beneath.rs::a_removal_a_stat_and_a_listing_never_follow_a_planted_link",
+        "test:crates/nvs-runtime/src/beneath.rs::the_one_call_of_a_read_refuses_a_link_itself",
+        "test:crates/nvs-runtime/src/capability.rs::a_program_starts_by_the_path_that_was_checked",
+        "test:crates/nvs-runtime/src/capability.rs::an_added_exe_suffix_never_leaves_the_grant"
+      ]
     },
     {
       "claim": "Extension sandbox or capability escape",
