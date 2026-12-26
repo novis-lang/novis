@@ -1360,7 +1360,7 @@ nvs_runtime::nvs_helper! {
 
 #[cfg(test)]
 mod tests {
-    use nvs_runtime::script::{Installed, Prepared, Program, Resolver, install};
+    use nvs_runtime::script::{Prepared, Program, Resolver, scoped};
     use nvs_runtime::{Ctx, Inbound, NvsArray, NvsStr, UpgradeSlot, Value};
 
     use nvs_runtime::{Closing, PeerError, PeerFrame, PeerSocket, Received};
@@ -1958,17 +1958,9 @@ mod tests {
         }
     }
 
-    // `install` takes a `&'static dyn Resolver`, so a `static` is the only way
-    // to reach it directly.
-    static FIXED: Fixed = Fixed;
-    static REFUSING: Refusing = Refusing;
-
-    fn resolving() -> Installed {
-        install(&FIXED)
-    }
-
-    fn refusing() -> Installed {
-        install(&REFUSING)
+    /// Runs `test` with [`Fixed`] as this thread's resolver.
+    fn resolving(test: impl FnOnce()) {
+        scoped(&Fixed, test);
     }
 
     /// A context granting `script.spawn` for everything, because `rule:security/capability-check-at-the-door`'s
@@ -2146,42 +2138,43 @@ mod tests {
     /// one thing a shared graph and a copied one disagree about.
     #[test]
     fn an_upgrade_leaves_the_resolvers_program_and_a_copy_of_its_argument_in_the_slot() {
-        let _resolver = resolving();
-        let mut ctx = granting();
-        let slot = UpgradeSlot::new();
-        upgradable(&mut ctx, &slot);
+        resolving(|| {
+            let mut ctx = granting();
+            let slot = UpgradeSlot::new();
+            upgradable(&mut ctx, &slot);
 
-        let path = Value::text("/sockets/chat.nvs");
-        let mine = a_room();
-        nvs_runtime::call(
-            nvs_core_socket_upgrade::HELPER,
-            &mut ctx,
-            &upgrading(path, mine),
-        )
-        .expect("an offered slot takes the upgrade");
+            let path = Value::text("/sockets/chat.nvs");
+            let mine = a_room();
+            nvs_runtime::call(
+                nvs_core_socket_upgrade::HELPER,
+                &mut ctx,
+                &upgrading(path, mine),
+            )
+            .expect("an offered slot takes the upgrade");
 
-        let (program, crossed, _) = slot
-            .take()
-            .expect("the member filled the slot the connection left")
-            .into_parts();
-        assert_ne!(
-            crossed.array_ptr(),
-            mine.array_ptr(),
-            "the connection was handed the request's own array rather than a copy of it"
-        );
+            let (program, crossed, _) = slot
+                .take()
+                .expect("the member filled the slot the connection left")
+                .into_parts();
+            assert_ne!(
+                crossed.array_ptr(),
+                mine.array_ptr(),
+                "the connection was handed the request's own array rather than a copy of it"
+            );
 
-        // Run it the way the connection does — on a context of its own, with
-        // the crossed argument transferred into it — so the program is proved
-        // to be the resolver's answer for the written path and the crossed
-        // reference lands in an ownership root that will release it.
-        let mut connection = Ctx::buffered();
-        assert_eq!(
-            program(&mut connection, crossed).as_int(),
-            Some(17),
-            "the slot holds a program for some other path"
-        );
-        release_crossed(mine);
-        release_crossed(path);
+            // Run it the way the connection does — on a context of its own, with
+            // the crossed argument transferred into it — so the program is proved
+            // to be the resolver's answer for the written path and the crossed
+            // reference lands in an ownership root that will release it.
+            let mut connection = Ctx::buffered();
+            assert_eq!(
+                program(&mut connection, crossed).as_int(),
+                Some(17),
+                "the slot holds a program for some other path"
+            );
+            release_crossed(mine);
+            release_crossed(path);
+        });
     }
 
     /// The refusal that makes this member callable only where `rule:concurrency/a-connection-is-a-root-isolate`'s
@@ -2195,26 +2188,27 @@ mod tests {
     /// slot rather than over a context with no carrier at all.
     #[test]
     fn an_upgrade_on_a_request_no_connection_offered_a_slot_for_is_refused() {
-        let _resolver = resolving();
-        let mut ctx = granting();
-        ctx.set_inbound(Inbound::new("GET", "/live/chat", ""));
+        resolving(|| {
+            let mut ctx = granting();
+            ctx.set_inbound(Inbound::new("GET", "/live/chat", ""));
 
-        let path = Value::text("/sockets/chat.nvs");
-        nvs_runtime::call(
-            nvs_core_socket_upgrade::HELPER,
-            &mut ctx,
-            &upgrading(path, Value::null()),
-        )
-        .expect_err("a request with no slot cannot upgrade");
-        let reported = ctx
-            .pending()
-            .expect("the throw is on the context")
-            .into_owned();
-        assert!(
-            reported.contains("needs a connection to upgrade"),
-            "the refusal did not name the missing connection: {reported}"
-        );
-        release_crossed(path);
+            let path = Value::text("/sockets/chat.nvs");
+            nvs_runtime::call(
+                nvs_core_socket_upgrade::HELPER,
+                &mut ctx,
+                &upgrading(path, Value::null()),
+            )
+            .expect_err("a request with no slot cannot upgrade");
+            let reported = ctx
+                .pending()
+                .expect("the throw is on the context")
+                .into_owned();
+            assert!(
+                reported.contains("needs a connection to upgrade"),
+                "the refusal did not name the missing connection: {reported}"
+            );
+            release_crossed(path);
+        });
     }
 
     /// A path the resolver will not answer for is a **throw in the request**,
@@ -2231,8 +2225,7 @@ mod tests {
     #[test]
     fn an_entry_a_resolver_refuses_is_a_throw_the_program_catches() {
         let path = Value::text("/sockets/chat.nvs");
-        for installed in [true, false] {
-            let refusing = installed.then(refusing);
+        let refused = || {
             let mut ctx = granting();
             let slot = UpgradeSlot::new();
             upgradable(&mut ctx, &slot);
@@ -2255,8 +2248,9 @@ mod tests {
                 !slot.is_filled(),
                 "a path that never resolved still left a program for the connection"
             );
-            drop(refusing);
-        }
+        };
+        scoped(&Refusing, refused);
+        refused();
         release_crossed(path);
     }
 
@@ -2267,33 +2261,33 @@ mod tests {
     /// grant that covers every path, and the slot stays empty.
     #[test]
     fn a_relative_entry_path_throws_before_the_resolver_is_asked() {
-        let resolver = resolving();
-        let mut ctx = granting();
-        let slot = UpgradeSlot::new();
-        upgradable(&mut ctx, &slot);
+        resolving(|| {
+            let mut ctx = granting();
+            let slot = UpgradeSlot::new();
+            upgradable(&mut ctx, &slot);
 
-        let path = Value::text("sockets/chat.nvs");
-        nvs_runtime::call(
-            nvs_core_socket_upgrade::HELPER,
-            &mut ctx,
-            &upgrading(path, Value::null()),
-        )
-        .expect_err("a relative entry does not open a connection");
-        let reported = ctx
-            .pending()
-            .expect("the failure is on the context")
-            .into_owned();
-        assert!(
-            reported.contains("`Core\\Socket::upgrade` needs an absolute path")
-                && reported.contains("Core\\Path::join"),
-            "the report did not say the path is relative: {reported}"
-        );
-        assert!(
-            !slot.is_filled(),
-            "a relative path still left a program for the connection"
-        );
-        drop(resolver);
-        release_crossed(path);
+            let path = Value::text("sockets/chat.nvs");
+            nvs_runtime::call(
+                nvs_core_socket_upgrade::HELPER,
+                &mut ctx,
+                &upgrading(path, Value::null()),
+            )
+            .expect_err("a relative entry does not open a connection");
+            let reported = ctx
+                .pending()
+                .expect("the failure is on the context")
+                .into_owned();
+            assert!(
+                reported.contains("`Core\\Socket::upgrade` needs an absolute path")
+                    && reported.contains("Core\\Path::join"),
+                "the report did not say the path is relative: {reported}"
+            );
+            assert!(
+                !slot.is_filled(),
+                "a relative path still left a program for the connection"
+            );
+            release_crossed(path);
+        });
     }
 
     /// `rule:classes/graph-copy`'s refusal is the **parent's**, and this is where the module
@@ -2309,31 +2303,32 @@ mod tests {
     /// argument was refused has not half-upgraded.
     #[test]
     fn an_args_value_that_cannot_cross_is_refused_before_the_slot_is_filled() {
-        let _resolver = resolving();
-        let mut ctx = granting();
-        let slot = UpgradeSlot::new();
-        upgradable(&mut ctx, &slot);
+        resolving(|| {
+            let mut ctx = granting();
+            let slot = UpgradeSlot::new();
+            upgradable(&mut ctx, &slot);
 
-        let path = Value::text("/sockets/chat.nvs");
-        nvs_runtime::call(
-            nvs_core_socket_upgrade::HELPER,
-            &mut ctx,
-            &upgrading(path, Value::unset()),
-        )
-        .expect_err("a value with no meaning on the other side does not cross");
-        let reported = ctx
-            .pending()
-            .expect("the throw is on the context")
-            .into_owned();
-        assert!(
-            reported.contains("cannot cross into a connection"),
-            "the refusal did not name the crossing: {reported}"
-        );
-        assert!(
-            !slot.is_filled(),
-            "an argument that could not cross still opened a connection"
-        );
-        release_crossed(path);
+            let path = Value::text("/sockets/chat.nvs");
+            nvs_runtime::call(
+                nvs_core_socket_upgrade::HELPER,
+                &mut ctx,
+                &upgrading(path, Value::unset()),
+            )
+            .expect_err("a value with no meaning on the other side does not cross");
+            let reported = ctx
+                .pending()
+                .expect("the throw is on the context")
+                .into_owned();
+            assert!(
+                reported.contains("cannot cross into a connection"),
+                "the refusal did not name the crossing: {reported}"
+            );
+            assert!(
+                !slot.is_filled(),
+                "an argument that could not cross still opened a connection"
+            );
+            release_crossed(path);
+        });
     }
 
     /// `rule:concurrency/an-upgrade-is-spawn-shaped`'s two written entry forms, prepared side by side and
@@ -2357,65 +2352,65 @@ mod tests {
     /// stands beside this one.
     #[test]
     fn an_upgrade_by_static_method_is_the_same_isolate_as_an_upgrade_by_path() {
-        let _resolver = resolving();
+        resolving(|| {
+            let mut by_path = granting();
+            let path_slot = UpgradeSlot::new();
+            upgradable(&mut by_path, &path_slot);
+            let path = Value::text("/sockets/chat.nvs");
+            let path_args = a_room();
+            nvs_runtime::call(
+                nvs_core_socket_upgrade::HELPER,
+                &mut by_path,
+                &upgrading(path, path_args),
+            )
+            .expect("a path entry fills the slot");
 
-        let mut by_path = granting();
-        let path_slot = UpgradeSlot::new();
-        upgradable(&mut by_path, &path_slot);
-        let path = Value::text("/sockets/chat.nvs");
-        let path_args = a_room();
-        nvs_runtime::call(
-            nvs_core_socket_upgrade::HELPER,
-            &mut by_path,
-            &upgrading(path, path_args),
-        )
-        .expect("a path entry fills the slot");
+            let mut by_method = granting();
+            let method_slot = UpgradeSlot::new();
+            upgradable(&mut by_method, &method_slot);
+            let entry = a_callable("room", echoes_room);
+            let method_args = a_room();
+            nvs_runtime::call(
+                nvs_core_socket_upgrade::HELPER,
+                &mut by_method,
+                &upgrading(entry, method_args),
+            )
+            .expect("a static method entry fills the same slot");
 
-        let mut by_method = granting();
-        let method_slot = UpgradeSlot::new();
-        upgradable(&mut by_method, &method_slot);
-        let entry = a_callable("room", echoes_room);
-        let method_args = a_room();
-        nvs_runtime::call(
-            nvs_core_socket_upgrade::HELPER,
-            &mut by_method,
-            &upgrading(entry, method_args),
-        )
-        .expect("a static method entry fills the same slot");
+            // 16 is the `Fixed` resolver's answer for the written path; 7 is the
+            // `room` the entry was bound with. Each is its own entry's, and every
+            // other fact below is asserted to be identical.
+            for (form, slot, mine, answer) in [
+                ("a path", &path_slot, path_args, 17),
+                ("a static method", &method_slot, method_args, 7),
+            ] {
+                let (program, crossed, _) = slot
+                    .take()
+                    .unwrap_or_else(|| panic!("{form} left the connection nothing to start"))
+                    .into_parts();
+                assert_ne!(
+                    crossed.array_ptr(),
+                    mine.array_ptr(),
+                    "{form} handed the connection the request's own array rather than a copy"
+                );
 
-        // 16 is the `Fixed` resolver's answer for the written path; 7 is the
-        // `room` the entry was bound with. Each is its own entry's, and every
-        // other fact below is asserted to be identical.
-        for (form, slot, mine, answer) in [
-            ("a path", &path_slot, path_args, 17),
-            ("a static method", &method_slot, method_args, 7),
-        ] {
-            let (program, crossed, _) = slot
-                .take()
-                .unwrap_or_else(|| panic!("{form} left the connection nothing to start"))
-                .into_parts();
-            assert_ne!(
-                crossed.array_ptr(),
-                mine.array_ptr(),
-                "{form} handed the connection the request's own array rather than a copy"
-            );
+                let mut connection = Ctx::buffered();
+                assert_eq!(
+                    program(&mut connection, crossed).as_int(),
+                    Some(answer),
+                    "{form} ran something other than the entry that was written"
+                );
+                assert_eq!(
+                    connection.isolate_argument().array_ptr(),
+                    crossed.array_ptr(),
+                    "{form} did not leave the crossed argument in the connection's own root"
+                );
+                release_crossed(mine);
+            }
 
-            let mut connection = Ctx::buffered();
-            assert_eq!(
-                program(&mut connection, crossed).as_int(),
-                Some(answer),
-                "{form} ran something other than the entry that was written"
-            );
-            assert_eq!(
-                connection.isolate_argument().array_ptr(),
-                crossed.array_ptr(),
-                "{form} did not leave the crossed argument in the connection's own root"
-            );
-            release_crossed(mine);
-        }
-
-        release_crossed(entry);
-        release_crossed(path);
+            release_crossed(entry);
+            release_crossed(path);
+        });
     }
 
     /// A method entry's program keeps the callable alive after the request has
@@ -2428,40 +2423,41 @@ mod tests {
     // covers: Core\Socket::upgrade
     #[test]
     fn a_method_entry_still_runs_after_the_request_releases_its_callable() {
-        let _resolver = resolving();
-        let mut ctx = granting();
-        let slot = UpgradeSlot::new();
-        upgradable(&mut ctx, &slot);
-        let entry = a_callable("room", echoes_room);
-        let mine = a_room();
-        nvs_runtime::call(
-            nvs_core_socket_upgrade::HELPER,
-            &mut ctx,
-            &upgrading(entry, mine),
-        )
-        .expect("a static method entry fills the slot");
-        let object = entry.obj_ptr().expect("the entry is an object");
-        #[expect(
-            unsafe_code,
-            reason = "the test still holds its own reference, so the object is live"
-        )]
-        // SAFETY: the test's reference is released only below this read.
-        let count = unsafe { nvs_runtime::NvsObj::refcount_of(object.cast()) };
-        assert_eq!(
-            count, 2,
-            "the prepared program holds no reference of its own to the callable"
-        );
+        resolving(|| {
+            let mut ctx = granting();
+            let slot = UpgradeSlot::new();
+            upgradable(&mut ctx, &slot);
+            let entry = a_callable("room", echoes_room);
+            let mine = a_room();
+            nvs_runtime::call(
+                nvs_core_socket_upgrade::HELPER,
+                &mut ctx,
+                &upgrading(entry, mine),
+            )
+            .expect("a static method entry fills the slot");
+            let object = entry.obj_ptr().expect("the entry is an object");
+            #[expect(
+                unsafe_code,
+                reason = "the test still holds its own reference, so the object is live"
+            )]
+            // SAFETY: the test's reference is released only below this read.
+            let count = unsafe { nvs_runtime::NvsObj::refcount_of(object.cast()) };
+            assert_eq!(
+                count, 2,
+                "the prepared program holds no reference of its own to the callable"
+            );
 
-        // The request's frame ends, and its reference goes with it.
-        release_crossed(entry);
-        release_crossed(mine);
-        let (program, crossed, _) = slot.take().expect("the slot was filled").into_parts();
-        let mut connection = Ctx::buffered();
-        assert_eq!(
-            program(&mut connection, crossed).as_int(),
-            Some(7),
-            "the connection did not run the entry the request named"
-        );
+            // The request's frame ends, and its reference goes with it.
+            release_crossed(entry);
+            release_crossed(mine);
+            let (program, crossed, _) = slot.take().expect("the slot was filled").into_parts();
+            let mut connection = Ctx::buffered();
+            assert_eq!(
+                program(&mut connection, crossed).as_int(),
+                Some(7),
+                "the connection did not run the entry the request named"
+            );
+        });
     }
 
     /// `rule:security/isolate-shares-nothing` binds `arguments:` **by name**, so a map that names
@@ -2475,36 +2471,37 @@ mod tests {
     /// anything could refuse.
     #[test]
     fn a_method_entry_whose_args_do_not_name_its_parameters_is_refused() {
-        let _resolver = resolving();
-        let mut ctx = granting();
-        let slot = UpgradeSlot::new();
-        upgradable(&mut ctx, &slot);
+        resolving(|| {
+            let mut ctx = granting();
+            let slot = UpgradeSlot::new();
+            upgradable(&mut ctx, &slot);
 
-        // The entry declares `userId`; the map names `room`, which is both a
-        // parameter with no entry and an entry naming no parameter.
-        let entry = a_callable("userId", echoes_room);
-        let mine = a_room();
-        nvs_runtime::call(
-            nvs_core_socket_upgrade::HELPER,
-            &mut ctx,
-            &upgrading(entry, mine),
-        )
-        .expect_err("`arguments:` that does not name the entry's parameters is refused");
-        let reported = ctx
-            .pending()
-            .expect("the throw is on the context")
-            .into_owned();
-        assert!(
-            reported.contains("userId") && reported.contains("Core\\Socket::upgrade"),
-            "the refusal named neither the parameter nor the member: {reported}"
-        );
-        assert!(
-            !slot.is_filled(),
-            "a refused entry still left something for the connection to start"
-        );
+            // The entry declares `userId`; the map names `room`, which is both a
+            // parameter with no entry and an entry naming no parameter.
+            let entry = a_callable("userId", echoes_room);
+            let mine = a_room();
+            nvs_runtime::call(
+                nvs_core_socket_upgrade::HELPER,
+                &mut ctx,
+                &upgrading(entry, mine),
+            )
+            .expect_err("`arguments:` that does not name the entry's parameters is refused");
+            let reported = ctx
+                .pending()
+                .expect("the throw is on the context")
+                .into_owned();
+            assert!(
+                reported.contains("userId") && reported.contains("Core\\Socket::upgrade"),
+                "the refusal named neither the parameter nor the member: {reported}"
+            );
+            assert!(
+                !slot.is_filled(),
+                "a refused entry still left something for the connection to start"
+            );
 
-        release_crossed(entry);
-        release_crossed(mine);
+            release_crossed(entry);
+            release_crossed(mine);
+        });
     }
 
     /// `nvs_runtime::UpgradeSlot::fill` refuses a second upgrade, and this is
@@ -2513,46 +2510,47 @@ mod tests {
     /// connection the program did not think it had asked for.
     #[test]
     fn a_second_upgrade_on_one_request_is_refused_and_the_first_still_stands() {
-        let _resolver = resolving();
-        let mut ctx = granting();
-        let slot = UpgradeSlot::new();
-        upgradable(&mut ctx, &slot);
+        resolving(|| {
+            let mut ctx = granting();
+            let slot = UpgradeSlot::new();
+            upgradable(&mut ctx, &slot);
 
-        let first = Value::text("/sockets/chat.nvs");
-        let second = Value::text("/sockets/other-and-longer.nvs");
-        nvs_runtime::call(
-            nvs_core_socket_upgrade::HELPER,
-            &mut ctx,
-            &upgrading(first, Value::null()),
-        )
-        .expect("the first upgrade fills the slot");
-        nvs_runtime::call(
-            nvs_core_socket_upgrade::HELPER,
-            &mut ctx,
-            &upgrading(second, Value::null()),
-        )
-        .expect_err("one request opens at most one connection");
-        let reported = ctx
-            .pending()
-            .expect("the throw is on the context")
-            .into_owned();
-        assert!(
-            reported.contains("called twice"),
-            "the refusal did not name the second call: {reported}"
-        );
+            let first = Value::text("/sockets/chat.nvs");
+            let second = Value::text("/sockets/other-and-longer.nvs");
+            nvs_runtime::call(
+                nvs_core_socket_upgrade::HELPER,
+                &mut ctx,
+                &upgrading(first, Value::null()),
+            )
+            .expect("the first upgrade fills the slot");
+            nvs_runtime::call(
+                nvs_core_socket_upgrade::HELPER,
+                &mut ctx,
+                &upgrading(second, Value::null()),
+            )
+            .expect_err("one request opens at most one connection");
+            let reported = ctx
+                .pending()
+                .expect("the throw is on the context")
+                .into_owned();
+            assert!(
+                reported.contains("called twice"),
+                "the refusal did not name the second call: {reported}"
+            );
 
-        let (program, crossed, _) = slot
-            .take()
-            .expect("the first upgrade is still there")
-            .into_parts();
-        let mut connection = Ctx::buffered();
-        assert_eq!(
-            program(&mut connection, crossed).as_int(),
-            Some(17),
-            "the second call overwrote the first upgrade"
-        );
-        release_crossed(first);
-        release_crossed(second);
+            let (program, crossed, _) = slot
+                .take()
+                .expect("the first upgrade is still there")
+                .into_parts();
+            let mut connection = Ctx::buffered();
+            assert_eq!(
+                program(&mut connection, crossed).as_int(),
+                Some(17),
+                "the second call overwrote the first upgrade"
+            );
+            release_crossed(first);
+            release_crossed(second);
+        });
     }
 
     /// `grants:` is asked against the upgrading request, so a name that request

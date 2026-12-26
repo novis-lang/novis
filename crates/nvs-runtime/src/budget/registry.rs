@@ -236,13 +236,18 @@ fn fold(thread: &PerThread) {
     mark_far(&thread.counters);
 }
 
-/// The linked thread `at` points to, or `None` for null. Called with [`LIST`]'s lock held and
-/// with a pointer read from the list, and the reference is not kept past the lock.
+/// The linked thread `at` points to, or `None` for null.
+///
+/// # Safety
+///
+/// The caller holds [`LIST`]'s lock, `at` was read from the list under that hold, and the
+/// reference is not used after the lock is released. A thread unlinks itself under the lock
+/// before its storage goes, so a linked thread's storage is valid for that long.
 #[expect(
     unsafe_code,
-    reason = "a linked thread's storage is valid while the list's lock is held, because a thread               unlinks itself under that lock before its storage goes"
+    reason = "the lock's hold and the pointer's origin cannot be expressed in the signature"
 )]
-fn linked<'a>(at: *mut PerThread) -> Option<&'a PerThread> {
+unsafe fn linked<'a>(at: *mut PerThread) -> Option<&'a PerThread> {
     // SAFETY: `at` is null or a linked thread's storage, and the caller holds the lock.
     unsafe { at.as_ref() }
 }
@@ -255,7 +260,12 @@ fn link(thread: &PerThread) {
         .unwrap_or_else(std::sync::PoisonError::into_inner);
     thread.link.next.store(head.0, Ordering::Relaxed);
     thread.link.prev.store(ptr::null_mut(), Ordering::Relaxed);
-    if let Some(first) = linked(head.0) {
+    #[expect(
+        unsafe_code,
+        reason = "the list's head, read under the lock `head` holds to the end of this function"
+    )]
+    // SAFETY: as the reason says.
+    if let Some(first) = unsafe { linked(head.0) } {
         first.link.prev.store(this, Ordering::Relaxed);
     }
     head.0 = this;
@@ -273,11 +283,18 @@ fn leave(thread: &PerThread) {
             .unwrap_or_else(std::sync::PoisonError::into_inner);
         let next = thread.link.next.load(Ordering::Relaxed);
         let prev = thread.link.prev.load(Ordering::Relaxed);
-        if let Some(next) = linked(next) {
-            next.link.prev.store(prev, Ordering::Relaxed);
+        #[expect(
+            unsafe_code,
+            reason = "both are this linked thread's neighbours, read under the lock `head` holds to \
+                      the end of this block"
+        )]
+        // SAFETY: as the reason says.
+        let (after, before) = unsafe { (linked(next), linked(prev)) };
+        if let Some(after) = after {
+            after.link.prev.store(prev, Ordering::Relaxed);
         }
-        match linked(prev) {
-            Some(prev) => prev.link.next.store(next, Ordering::Relaxed),
+        match before {
+            Some(before) => before.link.next.store(next, Ordering::Relaxed),
             None => head.0 = next,
         }
         // Inside the lock, so a reading never misses these bytes or counts them twice.
@@ -302,7 +319,13 @@ pub fn process_live_bytes() -> isize {
         .load(Ordering::Relaxed)
         .wrapping_sub(KEPT_OUT.load(Ordering::Relaxed));
     let mut at = head.0;
-    while let Some(thread) = linked(at) {
+    #[expect(
+        unsafe_code,
+        reason = "`at` is the list's head or a linked thread's next, read under the lock `head` \
+                  holds to the end of this function"
+    )]
+    // SAFETY: as the reason says.
+    while let Some(thread) = unsafe { linked(at) } {
         sum = sum.wrapping_add(held(&thread.counters));
         at = thread.link.next.load(Ordering::Relaxed);
     }

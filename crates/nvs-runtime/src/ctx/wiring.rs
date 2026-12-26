@@ -228,6 +228,14 @@ impl Ctx {
     /// context runs the overshoot backstop. A test that needs more memory, or
     /// none, calls [`Self::set_memory_limit`] with a comment saying why. A
     /// release build arms no ceiling here.
+    ///
+    /// **Contexts made on one stack must end in the reverse order**, as local
+    /// variables do. A context keeps the memory arming it displaced and puts it
+    /// back as it ends. In another order, that is the word of a context that is
+    /// gone, and the next allocation past a ceiling writes to freed memory. No
+    /// type states it, so each caller that moves a context out of its frame
+    /// owes it. A context given to a task is outside the rule: the task's stack
+    /// has an arming of its own.
     #[must_use]
     pub fn new(output: OutputSink) -> Self {
         Self::in_trace(output, crate::trace_context::TraceContext::started())

@@ -458,7 +458,11 @@ impl Ctx {
     /// `self` must outlive the returned context, and no code may run on the
     /// child after `self` is gone: the child holds a bare pointer into this
     /// context's static-property storage and nothing in the type expresses
-    /// that. `nvs-host`'s group runner discharges it structurally — the call
+    /// that. Until the child ends, the parent must not replace that storage
+    /// ([`Self::install_statics`], [`Self::release_statics`]) and must hold no
+    /// Rust reference into it while the child runs. Compiled code of both
+    /// writes the slots, on one core and never at the same time.
+    /// `nvs-host`'s group runner discharges it structurally — the call
     /// does not return until no child is still running
     /// (`rule:concurrency/nothing-is-still-running-when-a-call-returns`), and a parent torn
     /// down first cancels every child, which the scheduler tears down without
@@ -466,7 +470,9 @@ impl Ctx {
     #[must_use]
     #[expect(
         unsafe_code,
-        reason = "the parent-outlives-child obligation is a fact about the                   caller's control flow and cannot be expressed in the signature"
+        reason = "that the parent outlives the child and leaves its statics in place is a \
+                  fact about the caller's control flow and cannot be expressed in the \
+                  signature"
     )]
     pub unsafe fn child(&self) -> Self {
         // A fresh buffer, but not necessarily a fresh *sink*: `rule:concurrency/one-scheduler`'s task

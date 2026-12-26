@@ -1332,7 +1332,16 @@ impl Unit {
         let target = self.raw_function(&format!("{declared}::{method}"))?;
         let receiver =
             nvs_runtime::Value::class_desc(self.classes.desc(self.classes.id_of(class)?));
-        Some(fixtures.build(ctx, method, target, receiver, needs))
+        #[expect(
+            unsafe_code,
+            reason = "`target` is this unit's own compiled function and `receiver` a class of \
+                      its table, both live while `self` is borrowed; the checker made `needs` \
+                      from the fixture's parameters and matched each one's type"
+        )]
+        // SAFETY: as the reason says, and the caller armed `ctx` with
+        // `install_in`, which every call into the unit needs.
+        let built = unsafe { fixtures.build(ctx, method, target, receiver, needs) };
+        Some(built)
     }
 
     /// Hands `ctx` this unit's class table. **Every embedder calls this before

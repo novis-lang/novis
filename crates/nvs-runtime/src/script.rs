@@ -94,15 +94,14 @@
 //!
 //! # Reaching a core that starts later
 //!
-//! [`install`] and [`scoped`] both publish onto *this* thread, and a thread
-//! `nvs-host` starts for a worker placement was handed neither: a
-//! `&'static dyn Resolver` is not `Send`, and `scoped`'s borrow lives on the
+//! [`scoped`] publishes onto *this* thread, and a thread `nvs-host` starts for
+//! a worker placement has no resolver: `scoped`'s borrow lives on the
 //! installing core's own stack. So a path entry placed `on: "worker"` would ask
 //! a core that answers [`ResolveError::NoResolver`], while
 //! `rule:concurrency/on-worker-runs-the-child-on-another-core` asks the core
 //! that *starts* a child to be the one that prepares it.
 //!
-//! [`SharedResolver`] is the third form, and it is a **handle rather than a
+//! [`SharedResolver`] is the second form, and it is a **handle rather than a
 //! second cache**. The implementor behind it is `Send + Sync` and shared by
 //! `Arc`, which is what `nvs-cli`'s compiler already is: its path map and its
 //! unit map sit behind `RwLock`s so that a source compiles once for the process
@@ -243,7 +242,7 @@ impl std::fmt::Display for ResolveError {
 /// spawning the same child a thousand times compiles it once or a thousand
 /// times entirely according to what the implementor keeps.
 ///
-/// `Debug` is a supertrait so that [`Installed`] can derive it.
+/// `Debug` is a supertrait so that [`SharedResolver`] can derive it.
 pub trait Resolver: std::fmt::Debug {
     /// Prepares the script `path` names, with the class table it was compiled
     /// against, or says why it could not.
@@ -275,9 +274,12 @@ thread_local! {
 /// Held on the installer's own stack, which is why the `Drop` here does not
 /// break the thread-local's no-destructor rule: the slot holds a pointer, this
 /// guard holds the previous one.
-#[derive(Debug)]
+///
+/// Private to this module. A guard made inside a [`scoped`] call remembers that
+/// call's borrowed resolver, so one that left the call would publish a dead
+/// reference as it drops. No caller gets one, so none can leave.
 #[must_use = "the resolver is uninstalled the moment this guard is dropped"]
-pub struct Installed {
+struct Installed {
     previous: Option<&'static dyn Resolver>,
 }
 
@@ -288,12 +290,9 @@ impl Drop for Installed {
 }
 
 /// Publishes `resolver` as this thread's resolver for as long as the guard
-/// lives.
-///
-/// Nesting is restoration, not replacement, exactly as [`crate::host::install`]
-/// is: an embedder driven from inside another one installs over it and puts the
-/// outer one back on the way out.
-pub fn install(resolver: &'static dyn Resolver) -> Installed {
+/// lives. [`scoped`] is the one way in from outside this module, and
+/// [`Installed`] says why.
+fn install(resolver: &'static dyn Resolver) -> Installed {
     let previous = CURRENT.with(|slot| slot.replace(Some(resolver)));
     Installed { previous }
 }
@@ -301,14 +300,14 @@ pub fn install(resolver: &'static dyn Resolver) -> Installed {
 /// Publishes `resolver` for the duration of `run`, and takes it back down
 /// however `run` ends.
 ///
-/// This is the shape an embedder whose resolver is **not** a `static` wants, and
-/// it exists because the only alternative is `Box::leak`. [`install`] takes a
-/// `&'static` so that an [`Installed`]'s remembered previous can never dangle
-/// whatever order a nest of guards is dropped in, and `nvs_host`'s host
-/// satisfies that by being a
-/// unit struct in a `static` — a resolver cannot, because it is built out of the
-/// configuration this process booted under and owns the unit cache it goes on
-/// filling, so it is a value with a lifetime rather than a constant.
+/// Nesting is restoration, not replacement, exactly as [`crate::host::install`]
+/// is: an embedder driven from inside another one installs over it and puts the
+/// outer one back on the way out.
+///
+/// It takes a closure and gives no guard back, because a resolver is built out
+/// of the configuration this process booted under and owns the unit cache it
+/// goes on filling. So it is a value with a lifetime and cannot be a `static`,
+/// as `nvs_host`'s host is. A guard over a borrowed one could outlive it.
 /// Leaking one per process is well inside
 /// `rule:programs/memory-priority`'s bound, but it
 /// is a *definite* loss to a leak checker, and the valgrind sweep
@@ -320,6 +319,9 @@ pub fn install(resolver: &'static dyn Resolver) -> Installed {
 ///
 /// **Never inside a task that parks**, for [`crate::inproc::scoped`]'s reason:
 /// every task on the thread reads the slot while the installing task is parked.
+/// It is a memory rule too. Another task may install over the slot during that
+/// park and put this resolver back after this call has returned, and the slot
+/// then has a dead reference. No type states it, so each caller owes it.
 pub fn scoped<R>(resolver: &(dyn Resolver + 'static), run: impl FnOnce() -> R) -> R {
     #[expect(
         unsafe_code,
@@ -329,14 +331,13 @@ pub fn scoped<R>(resolver: &(dyn Resolver + 'static), run: impl FnOnce() -> R) -
                   `resolver`'s own borrow ends. Nothing reachable from `run` can \
                   carry it back out either: `resolve` hands back a `'static` \
                   `Program` that borrows nothing from the resolver, and \
-                  `is_installed` answers with a `bool`. A nested `install` inside \
-                  `run` is sound however its guard is dropped or forgotten, \
-                  because putting *this* resolver back is what `installed` does \
-                  regardless. That holds while `run` does not park: a task \
-                  parked inside it lets another task on this thread install \
-                  over it and later restore this reference after this call has \
-                  returned, so every caller installs around a thread's whole \
-                  scheduler loop and never inside a task"
+                  `is_installed` answers with a `bool`. A nested `scoped` inside \
+                  `run` remembers this reference in its own frame, which ends \
+                  before `run` does, because `Installed` is private and no \
+                  caller can keep one. That holds while `run` does not park, \
+                  which this function's doc asks of the caller: every caller \
+                  installs around a thread's whole scheduler loop and never \
+                  inside a task"
     )]
     let widened: &'static dyn Resolver = unsafe { &*std::ptr::from_ref(resolver) };
     let installed = install(widened);
@@ -347,8 +348,8 @@ pub fn scoped<R>(resolver: &(dyn Resolver + 'static), run: impl FnOnce() -> R) -
 
 /// A resolver a core that has not started yet can be handed.
 ///
-/// [`install`] and [`scoped`] both publish onto the calling thread, so neither
-/// reaches a thread somebody else starts afterwards. This is the form that
+/// [`scoped`] publishes onto the calling thread, so it does not
+/// reach a thread somebody else starts afterwards. This is the form that
 /// does: a `Send + Sync` handle, cheap to clone, which the starting core
 /// installs on its own thread for as long as it runs. The module doc's
 /// *Reaching a core that starts later* owns why this is a handle to the one
@@ -409,7 +410,7 @@ impl Drop for Published {
 
 /// Publishes `resolver` for every core that starts while the guard lives.
 ///
-/// Nesting is restoration, not replacement, exactly as [`install`] is — a
+/// Nesting is restoration, not replacement, exactly as [`scoped`] is — a
 /// process driven from inside another one publishes over it and puts the outer
 /// one back on the way out.
 ///
@@ -648,9 +649,8 @@ mod tests {
     }
 
     // `install` takes a `&'static dyn Resolver`, so a `static` is the only way
-    // to reach it directly; a real implementor is built out of a configuration
-    // and owns a unit cache, so it is a value on a stack and goes through
-    // `scoped` or a `SharedResolver` instead.
+    // to reach it directly. Every caller outside this module goes through
+    // `scoped` or a `SharedResolver`.
     static FIXED: Fixed = Fixed;
     static REFUSING: Refusing = Refusing;
 

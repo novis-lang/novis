@@ -1037,7 +1037,7 @@ fn optional_field<'a>(value: &'a Value, field: &str) -> Result<Option<&'a [u8]>,
 
 #[cfg(test)]
 mod tests {
-    use nvs_runtime::script::{Installed, Prepared, Program, Resolver, install};
+    use nvs_runtime::script::{Prepared, Program, Resolver, scoped};
     use nvs_runtime::{Ctx, Inbound, NvsArray, NvsStr, SseSlot, Value};
 
     use super::nvs_core_sse_upgrade;
@@ -1067,12 +1067,9 @@ mod tests {
         }
     }
 
-    // `install` takes a `&'static dyn Resolver`, so a `static` is the only way
-    // to reach it directly.
-    static FIXED: Fixed = Fixed;
-
-    fn resolving() -> Installed {
-        install(&FIXED)
+    /// Runs `test` with [`Fixed`] as this thread's resolver.
+    fn resolving(test: impl FnOnce()) {
+        scoped(&Fixed, test);
     }
 
     /// A context granting `script.spawn` for everything, because `rule:security/capability-check-at-the-door`'s
@@ -1120,42 +1117,43 @@ mod tests {
     // covers: Core\Sse::upgrade
     #[test]
     fn an_event_stream_leaves_the_resolvers_program_and_a_copy_of_its_argument_in_the_cell() {
-        let _resolver = resolving();
-        let mut ctx = granting();
-        let cell = SseSlot::new();
-        served(&mut ctx, &cell);
+        resolving(|| {
+            let mut ctx = granting();
+            let cell = SseSlot::new();
+            served(&mut ctx, &cell);
 
-        let path = Value::text("/streams/feed.nvs");
-        let mine = a_room();
-        nvs_runtime::call(
-            nvs_core_sse_upgrade::HELPER,
-            &mut ctx,
-            &upgrading(path, mine),
-        )
-        .expect("an offered cell takes the stream");
+            let path = Value::text("/streams/feed.nvs");
+            let mine = a_room();
+            nvs_runtime::call(
+                nvs_core_sse_upgrade::HELPER,
+                &mut ctx,
+                &upgrading(path, mine),
+            )
+            .expect("an offered cell takes the stream");
 
-        let (program, crossed, _) = cell
-            .take()
-            .expect("the member filled the cell the server left")
-            .into_parts();
-        assert_ne!(
-            crossed.array_ptr(),
-            mine.array_ptr(),
-            "the connection was handed the request's own array rather than a copy of it"
-        );
+            let (program, crossed, _) = cell
+                .take()
+                .expect("the member filled the cell the server left")
+                .into_parts();
+            assert_ne!(
+                crossed.array_ptr(),
+                mine.array_ptr(),
+                "the connection was handed the request's own array rather than a copy of it"
+            );
 
-        // Run it the way the connection does — on a context of its own, with
-        // the crossed argument transferred into it — so the program is proved
-        // to be the resolver's answer for the written path and the crossed
-        // reference lands in an ownership root that will release it.
-        let mut connection = Ctx::buffered();
-        assert_eq!(
-            program(&mut connection, crossed).as_int(),
-            Some(17),
-            "the cell holds a program for some other path"
-        );
-        release_crossed(mine);
-        dropped(path);
+            // Run it the way the connection does — on a context of its own, with
+            // the crossed argument transferred into it — so the program is proved
+            // to be the resolver's answer for the written path and the crossed
+            // reference lands in an ownership root that will release it.
+            let mut connection = Ctx::buffered();
+            assert_eq!(
+                program(&mut connection, crossed).as_int(),
+                Some(17),
+                "the cell holds a program for some other path"
+            );
+            release_crossed(mine);
+            dropped(path);
+        });
     }
 
     /// `nvs_runtime::SseSlot::fill`'s refusal reaching a program: the second
@@ -1164,38 +1162,39 @@ mod tests {
     /// and a first needs a cell nothing offers a command-line script.
     #[test]
     fn a_second_event_stream_on_one_request_is_refused_and_the_first_still_stands() {
-        let _resolver = resolving();
-        let mut ctx = granting();
-        let cell = SseSlot::new();
-        served(&mut ctx, &cell);
+        resolving(|| {
+            let mut ctx = granting();
+            let cell = SseSlot::new();
+            served(&mut ctx, &cell);
 
-        let first = Value::text("/streams/feed.nvs");
-        nvs_runtime::call(
-            nvs_core_sse_upgrade::HELPER,
-            &mut ctx,
-            &upgrading(first, Value::null()),
-        )
-        .expect("an offered cell takes the first stream");
+            let first = Value::text("/streams/feed.nvs");
+            nvs_runtime::call(
+                nvs_core_sse_upgrade::HELPER,
+                &mut ctx,
+                &upgrading(first, Value::null()),
+            )
+            .expect("an offered cell takes the first stream");
 
-        let second = Value::text("/streams/other-feed.nvs");
-        nvs_runtime::call(
-            nvs_core_sse_upgrade::HELPER,
-            &mut ctx,
-            &upgrading(second, Value::null()),
-        )
-        .expect_err("one request opens at most one event stream");
+            let second = Value::text("/streams/other-feed.nvs");
+            nvs_runtime::call(
+                nvs_core_sse_upgrade::HELPER,
+                &mut ctx,
+                &upgrading(second, Value::null()),
+            )
+            .expect_err("one request opens at most one event stream");
 
-        // The first one is intact rather than displaced, which is the half a
-        // refusal that overwrote would still pass without.
-        let (program, crossed, _) = cell.take().expect("the first fill stands").into_parts();
-        let mut connection = Ctx::buffered();
-        assert_eq!(
-            program(&mut connection, crossed).as_int(),
-            Some(17),
-            "the second call displaced the first stream's program"
-        );
-        dropped(first);
-        dropped(second);
+            // The first one is intact rather than displaced, which is the half a
+            // refusal that overwrote would still pass without.
+            let (program, crossed, _) = cell.take().expect("the first fill stands").into_parts();
+            let mut connection = Ctx::buffered();
+            assert_eq!(
+                program(&mut connection, crossed).as_int(),
+                Some(17),
+                "the second call displaced the first stream's program"
+            );
+            dropped(first);
+            dropped(second);
+        });
     }
 
     /// The cell a connection offers, at both of its bounds: a send timeout no

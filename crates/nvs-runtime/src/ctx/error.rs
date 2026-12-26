@@ -312,6 +312,11 @@ impl Ctx {
     /// is observable as a *wrong answer* rather than only as less detail:
     /// [`Self::pending_conforms_to`] then reports that a failure is not an
     /// instance of the class it is one of, which a debug build asserts on.
+    ///
+    /// **Never called with another table while an exception object of this
+    /// context is in use.** The handle keeps its table alive, and every such
+    /// object points at a descriptor in it. Another table frees the first one
+    /// under the object.
     pub fn set_runtime_error_class(&mut self, class: ErrorClass) {
         self.runtime_error_class = Some(class);
     }
@@ -485,8 +490,11 @@ impl Ctx {
                 let desc = self.error_desc(class);
                 #[expect(
                     unsafe_code,
-                    reason = "`set_runtime_error_class`'s own contract makes the \
-                              installed descriptor outlive every instance built here"
+                    reason = "`error_desc` gives null or a descriptor of the table this \
+                              context's handle keeps alive, and \
+                              `set_runtime_error_class` says when that handle may not \
+                              change; the instance goes back into this context's pending slot, and \
+                              no value is passed whose reference would move"
                 )]
                 let thrown = unsafe { Thrown::new_as(desc, class, &message, &[]) };
                 if thrown.is_none() {
@@ -663,9 +671,10 @@ impl Ctx {
         let desc = self.error_desc(class);
         #[expect(
             unsafe_code,
-            reason = "the descriptor comes from the `Rc`-shared table this \
-                      context holds, so it outlives the instance; the values' \
-                      references are forwarded"
+            reason = "`error_desc` gives null or a descriptor of the table this context's \
+                      handle keeps alive, and the instance goes into this context's \
+                      pending slot; the values' references are the ones this function's \
+                      own caller transferred"
         )]
         let thrown = unsafe { Thrown::new_as(desc, class, message, slots) };
         self.raise(thrown);
@@ -758,9 +767,10 @@ impl Ctx {
         }
         #[expect(
             unsafe_code,
-            reason = "the descriptor came out of the `Rc`-shared table this \
-                      context holds, or off a live exception object's own \
-                      header, so it outlives this borrow"
+            reason = "the descriptor is not null, and it is one of the table this \
+                      context's handle keeps alive or the class of the exception object \
+                      in the pending slot, whose table that handle keeps too; `&self` \
+                      holds both for this borrow"
         )]
         Some(unsafe { (*desc).name() }.to_owned())
     }
@@ -808,9 +818,10 @@ impl Ctx {
         }
         #[expect(
             unsafe_code,
-            reason = "the descriptor came out of the `Rc`-shared table this \
-                      context holds, or off a live exception object's own \
-                      header, so it outlives this borrow"
+            reason = "the descriptor is not null, and it is one of the table this \
+                      context's handle keeps alive or the class of the exception object \
+                      in the pending slot, whose table that handle keeps too; `&self` \
+                      holds both for this borrow"
         )]
         unsafe {
             (*desc).conforms_to_name(name)
@@ -1023,6 +1034,10 @@ impl Ctx {
     /// ceiling, as a `Core` member's own bookkeeping does when it grows past
     /// it, and the pre-check in front of the message's string would refuse it.
     /// The report would then be an object with an empty message.
+    ///
+    /// **The result must be dropped, or raised again, before this context ends.**
+    /// Its class is a descriptor of the table this context's handle keeps alive,
+    /// and dropping the object reads it.
     #[must_use]
     #[deny(
         clippy::expect_used,
@@ -1043,8 +1058,9 @@ impl Ctx {
         let _report = crate::budget::Reporting::begin();
         #[expect(
             unsafe_code,
-            reason = "`set_runtime_error_class`'s own contract makes the \
-                      installed descriptor outlive every instance built here"
+            reason = "`error_desc` gives null or a descriptor of the table this context's \
+                      handle keeps alive, and this function's doc asks the caller to drop \
+                      the object before the context ends"
         )]
         unsafe {
             pending.into_thrown(desc)

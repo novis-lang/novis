@@ -335,12 +335,20 @@ pub struct ClassDescription {
 /// writes a slot (`crate::object`'s § *An immortal instance is on no list at
 /// all*). Every string and object is in this description's own arena, which
 /// the `Arc` keeps alive, and each object's class word names a `Core`
-/// descriptor the process keeps for its lifetime. So no pointer here addresses
-/// a unit's table.
+/// descriptor the process keeps for its lifetime.
+///
+/// An attribute's payload is the exception: a class reference and an anonymous
+/// object in it have the address of a descriptor of the unit
+/// ([`crate::ConstantValue::Class`]). It is a plain number to this type, which
+/// never reads through it. A member reads it through the calling request's own
+/// table, and the address is of a class in that table wherever two units share
+/// the description. The [`Self::key`] has the address in it. A class shared
+/// with no key pass is shared together with every class its payloads name
+/// (`nvs_codegen`'s `class_links`).
 #[expect(
     unsafe_code,
-    reason = "frozen immortal values in an arena this value owns; the paragraph above is \
-              the argument"
+    reason = "frozen immortal values in an arena this value owns, and plain numbers; the \
+              paragraphs above are the argument"
 )]
 // SAFETY: see the doc comment above.
 unsafe impl Send for ClassDescription {}
@@ -355,8 +363,24 @@ unsafe impl Sync for ClassDescription {}
 impl ClassDescription {
     /// The description `rows`, every value in `arena`, built under `stamp`
     /// from inputs whose digest is `key`.
+    ///
+    /// # Safety
+    ///
+    /// Every value in `rows` must be a scalar, or an immortal string or object
+    /// that `arena` made. This type reads them for as long as it lives, sends
+    /// them to other threads and never releases one.
     #[must_use]
-    pub const fn new(stamp: u64, key: [u8; 32], arena: ImmortalArena, rows: ClassRows) -> Self {
+    #[expect(
+        unsafe_code,
+        reason = "that the rows are `arena`'s own immortal values is the caller's obligation \
+                  and cannot be expressed in the signature"
+    )]
+    pub const unsafe fn new(
+        stamp: u64,
+        key: [u8; 32],
+        arena: ImmortalArena,
+        rows: ClassRows,
+    ) -> Self {
         Self {
             stamp,
             key,

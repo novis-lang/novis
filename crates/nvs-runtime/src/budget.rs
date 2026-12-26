@@ -1368,7 +1368,9 @@ fn raise(flags: crate::SafepointFlags) {
     // replaces it, and every armed address is the `Arc` allocation a live
     // `Ctx` holds — the word lives in that allocation rather than inside the
     // context, so a `&mut Ctx` on this thread grants no unique access to it
-    // and this shared reference does not alias one.
+    // and this shared reference does not alias one. The context is live
+    // because contexts made on one stack end in the reverse order, which
+    // `Ctx::new` asks of its caller: each one's drop arms what it displaced.
     let word = unsafe { &*word };
     word.fetch_or(flags.bits(), std::sync::atomic::Ordering::Relaxed);
 }

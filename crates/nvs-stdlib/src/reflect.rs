@@ -2187,9 +2187,16 @@ pub fn build_descriptions_sharing(
                 let stamp = nvs_runtime::descriptions::next_stamp();
                 let mut own = nvs_runtime::descriptions::ImmortalArena::new();
                 let rows = class_rows(desc, index, stamp, &mut Immortal(&mut own), &named);
-                std::sync::Arc::new(nvs_runtime::descriptions::ClassDescription::new(
-                    stamp, digest, own, rows,
-                ))
+                #[expect(
+                    unsafe_code,
+                    reason = "`class_rows` makes every string and object of `rows` through \
+                              `Immortal` over `own`, and every other value is a scalar"
+                )]
+                // SAFETY: as the reason says.
+                let built = unsafe {
+                    nvs_runtime::descriptions::ClassDescription::new(stamp, digest, own, rows)
+                };
+                std::sync::Arc::new(built)
             })
             .collect();
         let mut make = Immortal(&mut arena);

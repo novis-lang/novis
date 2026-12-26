@@ -1157,17 +1157,20 @@ pub(crate) fn stopped_by_cancellation(ctx: &mut Ctx, result: Result<Value, i32>)
 ///
 /// # Safety
 ///
-/// `ctx` must be non-null, aligned, and valid for the duration of the call.
+/// `ctx` must be non-null, aligned, and valid for the duration of the call, and
+/// no other reference to the context may be used until this returns: `slow` and
+/// the report of a panic each get the one `&mut`.
 #[expect(
     unsafe_code,
-    reason = "discharges the slow paths' pointer contract, the way `run_helper` \
-              discharges the helper ABI's"
+    reason = "the pointer's validity and that nothing else borrows the context are the \
+              caller's obligation and cannot be expressed in the signature"
 )]
 pub(crate) unsafe fn contain_panic(ctx: *mut Ctx, slow: impl FnOnce(&mut Ctx) -> i32) -> i32 {
     let outcome = panic::catch_unwind(AssertUnwindSafe(|| {
         #[expect(
             unsafe_code,
-            reason = "the caller guarantees `ctx` is valid for this call"
+            reason = "the caller guarantees `ctx` is valid for this call and that nothing \
+                      else borrows it"
         )]
         slow(unsafe { &mut *ctx })
     }));
@@ -1407,7 +1410,9 @@ macro_rules! nvs_helper {
         ///
         /// `ctx`, `args` and `out` must each be non-null, aligned and valid for
         /// the duration of the call; `args` must point at as many values as
-        /// this helper's arity; and `out` must be writable. Compiled Novis code
+        /// this helper's arity; and `out` must be writable. Each value must be
+        /// live for the call and of the type the member declares for its slot,
+        /// and the caller keeps every reference. Compiled Novis code
         /// satisfies this by construction. A hand caller passes the module's
         /// `HELPER` to [`call`](crate::call), which checks the count.
         #[allow(

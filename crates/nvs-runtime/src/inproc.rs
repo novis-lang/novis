@@ -93,8 +93,8 @@ impl From<Completion> for Answered {
 /// member that could dispatch inside a live server would be a second door onto
 /// the application, reachable from application code.
 ///
-/// `Debug` is a supertrait for [`Installed`]'s derive, exactly as
-/// [`crate::script::Resolver`]'s is.
+/// `Debug` is a supertrait, as [`crate::script::Resolver`]'s is, so that a type
+/// that has one can derive it.
 pub trait Answering: std::fmt::Debug {
     /// Runs one request through the unit under test and answers with what
     /// crossed back, or with the door's refusal where the server would refuse
@@ -285,10 +285,11 @@ thread_local! {
     static CURRENT: Cell<Option<&'static dyn Answering>> = const { Cell::new(None) };
 }
 
-/// Restores whatever was installed before, when dropped.
-#[derive(Debug)]
+/// Restores whatever was installed before, when dropped. Private to this
+/// module, for `crate::script`'s reason: a guard that left a [`scoped`] call
+/// would publish a dead reference as it drops.
 #[must_use = "the unit under test is uninstalled the moment this guard is dropped"]
-pub struct Installed {
+struct Installed {
     previous: Option<&'static dyn Answering>,
 }
 
@@ -299,11 +300,8 @@ impl Drop for Installed {
 }
 
 /// Publishes `unit` as this thread's unit under test for as long as the guard
-/// lives.
-///
-/// Nesting is restoration, not replacement — [`crate::script::install`]'s rule
-/// and for its reason.
-pub fn install(unit: &'static dyn Answering) -> Installed {
+/// lives. [`scoped`] is the one way in from outside this module.
+fn install(unit: &'static dyn Answering) -> Installed {
     let previous = CURRENT.with(|slot| slot.replace(Some(unit)));
     Installed { previous }
 }
@@ -314,13 +312,16 @@ pub fn install(unit: &'static dyn Answering) -> Installed {
 /// The shape a runner whose unit is **not** a `static` wants, and it exists for
 /// [`crate::script::scoped`]'s reason: an implementor holds an `Rc`-shared
 /// compiled unit, so it is `!Sync` and cannot live in a `static`, and leaking
-/// one per process is a definite loss a valgrind sweep then reports.
+/// one per process is a definite loss a valgrind sweep then reports. Nesting is
+/// restoration, not replacement, as [`crate::script::scoped`]'s is.
 ///
 /// **Never inside a task that parks.** Every task on the thread reads the slot,
 /// so a unit installed by one task is the unit of every task that runs while it
 /// is parked. A runner whose tasks need different units runs them on threads of
 /// their own and installs each around the thread's whole loop
-/// (`nvs_host::worker::Cores`).
+/// (`nvs_host::worker::Cores`). It is a memory rule too, and
+/// [`crate::script::scoped`] says how the slot would get a dead reference. No
+/// type states it, so each caller owes it.
 pub fn scoped<R>(unit: &(dyn Answering + 'static), run: impl FnOnce() -> R) -> R {
     #[expect(
         unsafe_code,
@@ -329,14 +330,13 @@ pub fn scoped<R>(unit: &(dyn Answering + 'static), run: impl FnOnce() -> R) -> R
                   returns on either edge -- so it is never readable after \
                   `unit`'s own borrow ends. Nothing reachable from `run` can \
                   carry it back out: `answer` hands back a `Completion`, which \
-                  owns its bytes and borrows nothing. A nested `install` inside \
-                  `run` is sound however its guard is dropped or forgotten, \
-                  because putting *this* one back is what `installed` does \
-                  regardless. That holds while `run` does not park: a task \
-                  parked inside it lets another task on this thread install \
-                  over it and later restore this reference after this call has \
-                  returned, so every caller installs around a thread's whole \
-                  scheduler loop and never inside a task"
+                  owns its bytes and borrows nothing. A nested `scoped` inside \
+                  `run` remembers this reference in its own frame, which ends \
+                  before `run` does, because `Installed` is private and no \
+                  caller can keep one. That holds while `run` does not park, \
+                  which this function's doc asks of the caller: every caller \
+                  installs around a thread's whole scheduler loop and never \
+                  inside a task"
     )]
     // SAFETY: as the reason above states.
     let widened: &'static dyn Answering = unsafe { &*std::ptr::from_ref(unit) };

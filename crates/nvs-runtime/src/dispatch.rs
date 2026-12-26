@@ -1174,7 +1174,20 @@ impl Fixtures {
     /// called `exit`. Nothing is recorded for a call that failed, so a caller
     /// that reports and carries on is asking for a value that is not here
     /// rather than one that is half-built.
-    pub fn build(
+    ///
+    /// # Safety
+    ///
+    /// `target` must be a compiled `static` method whose code stays placed for
+    /// the call, and `receiver` the class value of a live descriptor that is
+    /// its declaring class or a subclass. `needs` must name one fixture per
+    /// declared parameter, in order, each built by a method that returns the
+    /// parameter's type. `ctx` must be armed for the unit `target` belongs to.
+    #[expect(
+        unsafe_code,
+        reason = "what a compiled function's slots must have is the caller's obligation and \
+                  cannot be expressed in the signature"
+    )]
+    pub unsafe fn build(
         &mut self,
         ctx: &mut Ctx,
         name: &str,
@@ -1205,10 +1218,12 @@ impl Fixtures {
         slots.extend_from_slice(&args);
         #[expect(
             unsafe_code,
-            reason = "a fixture's slots are its receiver and one value per declared parameter"
+            reason = "the caller guarantees that `needs` is the fixture's own parameter list, \
+                      so `slots` is the receiver and one value of the declared type for each \
+                      parameter; each argument was retained above for the callee to release"
         )]
-        // SAFETY: `needs` is the fixture's own parameter list, so `slots` is
-        // the receiver and one value for each parameter the function reads.
+        // SAFETY: as the reason says, and the caller vouches for `target`,
+        // `receiver` and `ctx`.
         let value = unsafe { crate::abi::call_unchecked(target, ctx, &slots) }?;
         self.built.push((name.to_owned(), value));
         Ok(())
