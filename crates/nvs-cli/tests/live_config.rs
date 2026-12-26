@@ -3025,6 +3025,86 @@ fn a_unit_compiled_under_one_extension_set_is_not_reused_under_another() {
     });
 }
 
+/// A `.nvsx` declaring `Shop\Meter` with one method, `read()`. Its result is
+/// `returns` in Novis and `wit` in WIT, and its eight bytes are `payload`.
+fn meter(returns: &str, wit: &str, payload: u8) -> Vec<u8> {
+    let text = format!(
+        r#"(component
+  (import "nvs:ext/types@1.0.0" (instance $types
+    (type $e (variant (case "invalid" string) (case "parse" string) (case "runtime" string)))
+    (export "error" (type (eq $e)))))
+  (alias export $types "error" (type $error))
+  (core module $m
+    (memory (export "memory") 1)
+    (data (i32.const 24) "\{payload:02x}")
+    (func (export "realloc") (param i32 i32 i32 i32) (result i32) i32.const 8)
+    (func (export "read") (result i32) i32.const 16))
+  (core instance $i (instantiate $m))
+  (alias core export $i "memory" (core memory $mem))
+  (alias core export $i "realloc" (core func $realloc))
+  (func $f (result (result {wit} (error $error)))
+    (canon lift (core func $i "read") (memory $mem) (realloc $realloc)))
+  (instance $api (export "read" (func $f)))
+  (export "shop:meter/api" (instance $api)))"#
+    );
+    let component = wat::parse_str(text).expect("the test component compiles");
+    let manifest = format!(
+        r#"{{"manifest": 1, "world": "1.0.0", "class": "Shop\\Meter", "interface": "shop:meter/api", "methods": [{{"name": "read", "params": [], "returns": "{returns}"}}]}}"#
+    );
+    nvs_ext::pack::append_section(component, nvs_ext::section::MANIFEST, manifest.as_bytes())
+}
+
+/// A program that waits for `gate/go.txt` before its first call into an extension.
+const METER_AFTER_GATE: &str = "<?nvs\nuse Shop\\Meter;\n\nCore\\IO::write(\"gate/started.txt\", \"1\");\nwhile (!Core\\IO::exists(\"gate/go.txt\")) {\n    Core\\Time::sleep(20ms);\n}\necho Meter::read();\n";
+
+/// A request that started before a reload calls the extension its program was compiled against,
+/// also where its first call comes after the reload. The reload replaces `Shop\Meter` with one
+/// whose `read` returns another type. Compiled code reads a result by the type it was compiled
+/// with, so an answer of the new component would be read as a value of the wrong type.
+#[test]
+#[ignore = "red until a unit keeps the extension set it was compiled against: the live goal's handoff"]
+fn a_request_that_calls_first_after_a_reload_reaches_the_extension_it_was_compiled_against() {
+    let shelf = Shelf::new("first-call-after");
+    let grants = "[capabilities.fs]\nread = [\"gate/\"]\nwrite = [\"gate/\"]\n\n";
+    let (old, new) = (meter("float", "f64", 0), meter("int", "s64", 7));
+    let first = format!("{grants}{}", shelf.put("old.nvsx", &old, &old));
+    let second = format!("{grants}{}", shelf.put("new.nvsx", &new, &new));
+    let server = Server::start(
+        "first-call-after",
+        &first,
+        &[("app.nvs", METER_AFTER_GATE), ("gate/.keep", "")],
+    );
+    let started = server.dir.join("gate").join("started.txt");
+    let held = thread::scope(|scope| {
+        let held = scope.spawn(|| server.get("/"));
+        let since = Instant::now();
+        while !started.exists() {
+            assert!(
+                since.elapsed() <= BOUND && !held.is_finished(),
+                "the first request did not start; the server wrote: {}",
+                server.said()
+            );
+            thread::sleep(POLL);
+        }
+        server.reload(&second);
+        write_file(&server.dir.join("gate").join("go.txt"), "1");
+        held.join().expect("the first request is answered")
+    });
+    assert_eq!(
+        held.body,
+        "0",
+        "the request read a result of another type: {held:?}; the server wrote: {}",
+        server.said()
+    );
+    let next = server.get("/");
+    assert_eq!(
+        next.body,
+        "7",
+        "{next:?}; the server wrote: {}",
+        server.said()
+    );
+}
+
 /// The `[[extension]]` entry for the proof extension `Geo\Atlas`, whose
 /// `read` looks a path up in each folder it may read, granted `read`.
 fn atlas(shelf: &Shelf, read: &str) -> String {
