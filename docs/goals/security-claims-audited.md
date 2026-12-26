@@ -388,14 +388,14 @@ finish. Code after `finish()` would then run in a `catch`, which its page rules 
 
 ### State
 
-Stages 1 to 6 are done, and stage 7 is open. No row of the claim "Memory unsafety" is `unexamined`. The register has 208 `unexamined` rows.
+Stages 1 to 6 are done, and stage 7 is open. No row of the claim "Memory unsafety" is `unexamined`. The register has 202 `unexamined` rows.
 
-- **No hole is open. A `0` is refused for `memory`, `max_output`, `request_body`, `upload_total`, `cpu_time` and `wall_time`**, at boot and by `set` (`Zero::Refused`, `crates/nvs-config/src/value.rs`). `false` is the one spelling of no limit. The
-  two new cases were red before the fix. They, the new unit test, the build and clippy are green. By reading, `Core\Queue::push`, `spawn` and a schedule refuse it through the same parser. No boot, `push`, `spawn` or schedule was run with a zero.
+- **No hole is open. A queue job with no attempt left is moved to the dead letters and does not run** (`spent`, `crates/nvs-cli/src/worker.rs`). `round` covers every dialect. The four dead-letter statements write at most `max_attempts` into `attempts`. The new test ran on SQLite alone, and only `bun nv db-matrix` runs the changed statements of the other dialects. Until the move, `status` may show one attempt too many.
+- **A pooled connection's `lifetime` starts at its connect** (`Lease::ends`, `crates/nvs-runtime/src/pool.rs`), and mail has an idle time of its own (`Ticket::closed_when_unused_for`).
+- **A `0` is refused for the six size and time limits** (`Zero::Refused`, `crates/nvs-config/src/value.rs`). No boot, `push`, `spawn` or schedule was run with a zero.
 - **The handler of `Core\Fatal::onLimit` runs to its last line after a CPU-time or wall-time stop** (52512a095d). The wall-time stop had the same cause. Two new cases were red before the fix and are green, the changed test of
   `crates/nvs-host/tests/limits.rs` is green, and so are the build and clippy. A sort or a regular expression that runs while a late expiry lands may still stop the handler (`Ctx::deadline_word`). It fails closed.
-- **Two readers traced the 94 rows of `limits`.** What they found is in `### Next`. No row is `guarded` yet: the session did not check the tests they name. The session read the code of the pool's `lifetime`
-  and of the queue's claim itself.
+- **Two readers traced the 94 rows of `limits`.** What they found is in `### Next`. Only `queue.max_attempts` and the five `pool.lifetime` rows are `guarded`: no session checked the tests they name.
 
 - **The row of the hand-written `Send` and `Sync` is `guarded`** (e1e55ced9f). `Value` and `OwnedValue` were `Send` and `Sync` with a count in a plain `Cell`. A marker field in `Value` takes both away. The build showed that no
   shipped code sent one, so it was no hole. One test did, and it is changed. `Descriptions::new` is `unsafe` now. Two readers read the nine `unsafe impl`, and the second found each suspect safe but one, in `### Backlog`.
@@ -418,16 +418,7 @@ Stages 1 to 6 are done, and stage 7 is open. No row of the claim "Memory unsafet
 
 Stage 7, the limits. A hole needs its search for the same cause, its test, its fix, and an entry with a CVSS 4.0 vector.
 
-- [ ] A queue job that ends the process is claimed again after `visibility` with no end: no claim compares `attempts` with `max_attempts` (`CLAIM_POSTGRES`, `crates/nvs-stdlib/src/queue.rs:825`, and `round`, `crates/nvs-cli/src/worker.rs:835`).
-  `exhausted` is asked only after a failure that was reported. Read in the PostgreSQL text and in `round`, not run, and the other dialects were not read. Recommended: `round` moves a claimed job with `attempts > max_attempts` to the dead letters and
-  does not run it. `rule:concurrency/attempts-are-finite-and-a-dead-letter-is-kept` promises it.
-  - Read in `round` of `crates/nvs-cli/src/worker.rs`: `claim` is one function over all dialects, and `Job` has `attempts` with this claim counted. So one check after `claim` covers every dialect.
-    Make a `refusal(...)` failure before `configure` when `job.attempts > job.max_attempts`. `report` then moves the row, because `next_after` asks `exhausted` (`>=`), and `dead_lettered` is counted.
-  - The test: a SQLite queue with a claimed row whose `attempts` equals `max_attempts` and whose `claimed_at` is older than `visibility`. After one turn the row is in `nvs_dead_jobs` and its script did not run.
-    `a_dead_lettered_row_carries_every_attempts_error` and `a_sqlite_block_opens_a_queue_worker` in the same file are the places to start. It needs an entry with a vector.
-- [ ] A pooled connection's `lifetime` starts again at each release (`release`, `crates/nvs-runtime/src/pool.rs:596`), so a busy connection never ends. `rule:security/db-pool-reset-is-a-boundary` says that it is retired regardless of health.
-  Read in the code, not run. The fix keeps the time of the connect with the connection. Each family on `pool.rs` has it: databases, LDAP, mail and file transfer.
-- [ ] The rows of `limits` (`crates/nvs-config/src/defaults.rs:533`): check each test that a reader named, then set its row to `guarded`. By their reading, these have an enforcement and a test, and no gap was found:
+- [ ] Start here. The rows of `limits` (`crates/nvs-config/src/defaults.rs:533`): check each test that a reader named, then set its row to `guarded`. By their reading, these have an enforcement and a test, and no gap was found:
   - `limits.max_decompressed`, `max_decompressed_streamed` and `max_decompression_ratio`: `the_streamed_ceiling_is_never_below_the_held_one_and_false_is_its_default` (`crates/nvs-stdlib/src/compress.rs`).
   - `limits.fatal_reserve_time`: `the_fatal_reserve_time_is_carved_out_of_the_cpu_ceiling` (`crates/nvs-runtime/tests/configured_limits.rs`). `limits.max_multipart_parts`:
     `the_part_count_cap_is_asserted_at_the_last_accepted_and_the_first_refused` (`crates/nvs-stdlib/src/multipart.rs`) and `every_settable_key_changes_what_a_request_does` (`crates/nvs-cli/tests/request_http_settings.rs`), which also covers
@@ -465,6 +456,14 @@ Stage 7, the limits. A hole needs its search for the same cause, its test, its f
 - Not read in the runtime: the order in which `crates/nvs-cli/src/runner.rs` drops its contexts, and the callers of `decode`, `of_operand` and `restricted`.
 - Not compared by `emit_helper`'s check: `emit_extension_call`, the call of `nvs_object_new_refused`, the variadic calls, and the floors of
   `nvs_runtime::bodiless_floor`, whose slots the virtual call fills. The first and the third pass their count.
+
+The full gate of the spent job and of the pool's lifetime may be red in these. None of them ran:
+
+- `crates/nvs-stdlib/tests/queue.rs` and `queue_sqlite.rs`, and a test that reads the text of a dead-letter statement or its columns. `bun nv db-matrix` on every server, for the queue and for `crates/nvs-db/tests/pool_reuse.rs`.
+- A test that claims a job more often than its `max_attempts` and wants it to run, such as one in `crates/nvs-cli/tests/live_config.rs`.
+- The other tests of `pool.rs`, `mail/pool.rs`, `file_transfer/pool.rs`, `ldap/mod.rs` and `crates/nvs-db/src/conn.rs`, and a test that pins the size of a `Lease` or waits 30 seconds for a mail session of the pool.
+- The proofs and website stamps of `Core\Queue::push`, `Core\Queue\JobStatus::attempts`, `Core\Db::connect`, `Core\Ldap::connect`, `Core\Mail::send` and `Core\FileTransfer::open`, whose pages do not name the new behaviour.
+  `bun nv site --check changes` over the two new entries, `docs/rules/*.md` and `docs/ground-rules.md` for the four changed rules, and a doc link.
 
 The full gate of the refused zero may be red in these. None of them ran:
 
