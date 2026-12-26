@@ -1876,6 +1876,13 @@ pub struct Ctx {
 /// there is no second owner to coordinate with and no table to clear.
 impl Drop for Ctx {
     fn drop(&mut self) {
+        // No context is current while this one ends. A host with no scheduler
+        // runs a child on its parent's stack, so the parent is the thread's
+        // current context here, and a generator the child left would run its
+        // `finally` on the parent: on another program's static properties. With
+        // none it runs no program code, as when a scheduler drops the context.
+        // It costs two thread-local word swaps per context.
+        let current = CurrentStack::take();
         // A connection that ends between requests stops setting its tree's
         // bytes aside, so nothing it left stays off this core's balance.
         if self.idles_tree {
@@ -2041,6 +2048,7 @@ impl Drop for Ctx {
         // free. `rule:security/isolate-teardown-is-a-drain-then-a-sweep` is the decision and `crate::object::sweep` the
         // mechanism.
         crate::object::sweep(&self.live);
+        current.restore();
     }
 }
 
