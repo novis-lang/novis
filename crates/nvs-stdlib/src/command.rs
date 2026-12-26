@@ -100,9 +100,7 @@
 //! which name that is for each way a program can be started, and why
 //! `nvs-stdlib` is handed it rather than reading `argv[0]` (`rule:security/capability-check-at-the-door`).
 
-use nvs_runtime::commands::{
-    ArgConv, CaseValue, Command, CommandArg, CommandTable, SetValue,
-};
+use nvs_runtime::commands::{ArgConv, CaseValue, Command, CommandArg, CommandTable, SetValue};
 use nvs_runtime::{Decimal, Fault, MethodRow, NvsArray, OwnedValue, Tag, ThrownClass, Value};
 
 use crate::registry::{
