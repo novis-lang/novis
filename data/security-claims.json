@@ -12125,7 +12125,12 @@
       "claim": "Memory unsafety",
       "table": "unsafe",
       "path": "crates/nvs-runtime/src/alloc.rs",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-runtime/src/alloc.rs::a_small_block_freed_twice_in_a_row_is_refused",
+        "test:crates/nvs-runtime/src/alloc.rs::release_cache_checks_every_block_it_hands_back",
+        "test:crates/nvs-runtime/src/alloc.rs::a_resize_across_classes_copies"
+      ]
     },
     {
       "claim": "Memory unsafety",
@@ -12298,7 +12303,11 @@
       "claim": "Memory unsafety",
       "table": "unsafe",
       "path": "crates/nvs-runtime/src/dispatch.rs",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "case:tests/conformance/core/a-method-core-calls-by-name-is-compared-with-the-call.nvst",
+        "test:crates/nvs-runtime/src/dispatch.rs::a_fixture_set_keeps_the_class_table_of_its_instances"
+      ]
     },
     {
       "claim": "Memory unsafety",
@@ -12316,7 +12325,11 @@
       "claim": "Memory unsafety",
       "table": "unsafe",
       "path": "crates/nvs-runtime/src/helpers.rs",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-runtime/src/helpers.rs::a_wrong_tag_is_a_fatal_naming_the_helper_rather_than_a_bad_read",
+        "test:crates/nvs-runtime/src/helpers.rs::a_string_payload_comes_back_with_a_reference_of_its_own"
+      ]
     },
     {
       "claim": "Memory unsafety",
@@ -12437,7 +12450,12 @@
       "claim": "Memory unsafety",
       "table": "unsafe",
       "path": "crates/nvs-runtime/src/throwable.rs",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-runtime/src/throwable.rs::a_class_with_too_few_slots_is_refused_rather_than_written_past",
+        "test:crates/nvs-runtime/src/throwable.rs::growing_the_backtrace_never_separates_the_array",
+        "case:tests/conformance/core/serialize-a-decoded-exception-with-a-full-backtrace-is-thrown.nvst"
+      ]
     },
     {
       "claim": "Memory unsafety",
@@ -12514,7 +12532,11 @@
       "claim": "Memory unsafety",
       "table": "unsafe",
       "path": "crates/nvs-stdlib/src/db/bind.rs",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/src/db/bind.rs::a_kind_written_into_a_throw_reads_back_as_itself",
+        "case:tests/conformance/core/db-an-uncaught-db-error-shows-the-servers-message-beside-its-own.nvst"
+      ]
     },
     {
       "claim": "Memory unsafety",
@@ -12640,7 +12662,11 @@
       "claim": "Memory unsafety",
       "table": "unsafe",
       "path": "crates/nvs-stdlib/src/issue.rs",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/src/issue.rs::an_issue_holds_its_two_fields_in_the_sorted_slot_order",
+        "case:tests/conformance/core/a-derived-decoder-reports-four-bad-fields-in-one-parse-error.nvst"
+      ]
     },
     {
       "claim": "Memory unsafety",
@@ -12670,7 +12696,11 @@
       "claim": "Memory unsafety",
       "table": "unsafe",
       "path": "crates/nvs-stdlib/src/ldap/mod.rs",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/src/ldap/registry.rs::every_ldap_kind_names_a_registered_case",
+        "case:tests/conformance/core/ldap-account-flags.nvst"
+      ]
     },
     {
       "claim": "Memory unsafety",
@@ -12688,7 +12718,10 @@
       "claim": "Memory unsafety",
       "table": "unsafe",
       "path": "crates/nvs-stdlib/src/mail/send_error.rs",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "case:tests/conformance/core/mail-an-answered-reply-throws-its-send-error.nvst"
+      ]
     },
     {
       "claim": "Memory unsafety",
@@ -12772,7 +12805,11 @@
       "claim": "Memory unsafety",
       "table": "unsafe",
       "path": "crates/nvs-stdlib/src/queue.rs",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/src/db/bind.rs::a_kind_written_into_a_throw_reads_back_as_itself",
+        "test:crates/nvs-stdlib/src/queue.rs::a_payload_as_deep_as_the_encoder_writes_is_read_back"
+      ]
     },
     {
       "claim": "Memory unsafety",
