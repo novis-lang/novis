@@ -144,7 +144,8 @@ use rustc_hash::{FxHashMap, FxHashSet};
 
 use crate::copies::{KeptCopy, Reason};
 use crate::effects::{
-    OwnedSlot, Summaries, Summary, callback, may_park, object_operands, own, takes_an_object, types,
+    OwnedSlot, Summaries, Summary, callback, gives_an_object, may_park, object_operands, own,
+    runs_a_result, takes_an_object, types,
 };
 use crate::ids::ValueId;
 use crate::ir::{Function, Helper, Inst, InstKind, Slot, Terminator, UserCode};
@@ -1955,7 +1956,9 @@ impl Lend<'_> {
     /// effect summary, its callees' included, writes no slot on `chain`. An
     /// array argument that may hold an object fails, the lent subject
     /// included: the member may run an element's hook, and the hook may
-    /// write the slot.
+    /// write the slot. A callable fails for the same reason where the member
+    /// may run code of its result ([`runs_a_result`]), and where that result
+    /// may be a generator whose `finally` reaches the chain.
     ///
     /// `sole` is the slot whose array an element is lent from. A callable that
     /// reads it could keep that array, and the write into the element needs it
@@ -1984,6 +1987,11 @@ impl Lend<'_> {
             }
             let &(ab, ai) = self.defs.get(&arg)?;
             let body = callback(&self.f.blocks[ab].insts[ai].kind)?;
+            if runs_a_result(call, arg)
+                || (gives_an_object(call, arg) && self.summaries.a_finally_reaches(chain))
+            {
+                return None;
+            }
             let summary = self.summaries.get(&body)?;
             if chain.iter().any(|&s| summary.writes.reaches(s))
                 || sole.is_some_and(|s| summary.reads.reaches(s))

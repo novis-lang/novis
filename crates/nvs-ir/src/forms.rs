@@ -1905,9 +1905,20 @@ impl Retarget {
         let (call, order) = (self.call, self.order);
         f.edit_insts(|b, insts| {
             if b == call.0
-                && let InstKind::CoreCall { args, .. } = &mut insts[call.1].kind
+                && let InstKind::CoreCall { args, plain, .. } = &mut insts[call.1].kind
             {
                 args.swap(twin.slots.0, twin.slots.1);
+                // The bit says what the function in that slot gives, and the
+                // `by` function gives another type than the comparator.
+                let bit = u32::try_from(twin.slots.0)
+                    .ok()
+                    .and_then(|at| 1u32.checked_shl(at))
+                    .unwrap_or(0);
+                *plain = if twin.plain {
+                    *plain | bit
+                } else {
+                    *plain & !bit
+                };
             }
             if let Some((ob, i)) = order
                 && ob == b

@@ -3629,6 +3629,7 @@ impl<'a> Lowering<'a> {
         };
         let class = class.clone();
         let ret = erase_checked_ty(*return_ty, self.checked_types);
+        let plain = nvs_types::holds_no_object(*return_ty, self.checked_types);
         let names: Vec<String> = captures.iter().map(|(n, _)| n.clone()).collect();
         // The class a rebind's new `$this` is tested against — see
         // `PendingAnonFn::this_class`.
@@ -3649,6 +3650,9 @@ impl<'a> Lowering<'a> {
             },
             env,
         );
+        if plain {
+            self.plain_callables.insert(obj);
+        }
         let arity = i64::try_from(fn_expr.params.len()).expect("a parameter list fits an i64");
         let (arity_v, _) = self.emit(*cur, Ty::Int, InstKind::ConstInt(arity));
         self.emit_field_set(*cur, obj, class.as_str().into(), FN_ARITY.into(), arity_v);
@@ -3710,6 +3714,7 @@ impl<'a> Lowering<'a> {
                 arity: arity_v,
                 tags: tags_v,
                 tags_word,
+                plain: !crate::effects::may_be_an_object(Some(&by_ret), false),
                 slots: (0, 0),
                 desc: None,
             });
@@ -3794,6 +3799,9 @@ impl<'a> Lowering<'a> {
         let class = format!("{}$fcc{}", self.fn_label, self.callables.len());
         let (params, names) = self.forwarded_params(call);
         let obj = self.emit_thunk_object(&class, &params, names, env, cur);
+        if nvs_types::holds_no_object(call.return_ty, self.checked_types) {
+            self.plain_callables.insert(obj);
+        }
         let takes_receiver = !call.is_static;
         if let Some((recv, ty, aliasing)) = receiver {
             // `rule:types/implicit-capture`'s "by value at the point the anonymous function is
@@ -6069,7 +6077,8 @@ impl<'a> Lowering<'a> {
         } else {
             0
         };
-        let plain = proven_bits(&arg_values, &lowered.plain);
+        let plain = proven_bits(&arg_values, &lowered.plain)
+            | marked_bits(&arg_values, |arg| self.plain_callables.contains(&arg));
         let result = self.emit_fallible(
             *cur,
             return_ty,
@@ -10176,9 +10185,14 @@ fn returned_enum_key(id: TypeId, checked_types: &TypeInterner) -> Option<EnumRep
 /// set when `args[i]` is one of `proven`. A position past the mask's 32 bits
 /// stays unmarked, so it keeps its check and counts as holding an object.
 fn proven_bits(args: &[ValueId], proven: &[ValueId]) -> u32 {
+    marked_bits(args, |arg| proven.contains(&arg))
+}
+
+/// Bit `i` for each `args[i]` that `marked` accepts, for the first 32.
+fn marked_bits(args: &[ValueId], marked: impl Fn(ValueId) -> bool) -> u32 {
     args.iter()
         .enumerate()
-        .filter(|(_, arg)| proven.contains(arg))
+        .filter(|&(_, &arg)| marked(arg))
         .filter_map(|(at, _)| u32::try_from(at).ok().and_then(|at| 1u32.checked_shl(at)))
         .fold(0, |mask, bit| mask | bit)
 }

@@ -3755,6 +3755,9 @@ pub(crate) struct Lowering<'a> {
     /// What [`Self::lower_anon_fn_expr`] made of [`Self::by_twin`], taken by
     /// the call that set it.
     pub(crate) twin_made: Option<crate::ir::ByTwin>,
+    /// Each callable this frame made whose result is no object and holds none.
+    /// A `Core` call reads it for its [`InstKind::CoreCall::plain`] bits.
+    pub(crate) plain_callables: rustc_hash::FxHashSet<ValueId>,
     /// [`Self::foreach_seq`]'s counterpart for `switch`, which reserves one
     /// [`Env`] name of its own for the subject it compares against every case
     /// — see [`Self::lower_switch`].
@@ -4198,6 +4201,7 @@ impl<'a> Lowering<'a> {
             form_infos: Vec::new(),
             by_twin: None,
             twin_made: None,
+            plain_callables: rustc_hash::FxHashSet::default(),
             switch_seq: 0,
             ref_locals: FxHashMap::default(),
             inout_elements: Vec::new(),

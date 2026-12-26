@@ -1,0 +1,99 @@
+--TEST--
+A static property replaced with the result of a `Core\Arr` member keeps its old value whole while the member uses an object its callback returned: the `compareTo` of a sort key, inside a method and on a property of an object too, and the `finally` of a generator that `unique` frees. `map` and a key that is a number still work — `rule:types/a-replaced-value-is-changed-in-place`
+--FILE--
+<?nvs
+class Shop {
+    public static array<int> $items = [];
+    public static array<array<int>> $fill = [];
+    public array<int> $own = [];
+
+    // Replaces both properties and makes arrays, so a freed array is reused.
+    public static function replace(): void {
+        Shop::$items = [];
+        for (int $i = 0; $i < 64; $i++) { Shop::$fill[] = [$i, $i, $i]; }
+    }
+
+    // Makes an array at run time. A constant array is never freed.
+    public static function made(array<int> $xs): array<int> {
+        return Core\Arr::map($xs, fn(int $x): int => $x + 0);
+    }
+
+    // The sort is inside a method, and the caller gives the method the property.
+    public static function sorted(array<int> $xs): array<int> {
+        return Core\Arr::sort($xs, { by: fn(int $x): Key => new Key($x) });
+    }
+
+    public function sortOwn(): void {
+        $this->own = Core\Arr::sort($this->own, { by: fn(int $x): OwnKey => new OwnKey($x, $this) });
+    }
+}
+
+class Key implements Comparable {
+    public function constructor(public int $n) {}
+
+    public function compareTo(self $other): int {
+        Shop::replace();
+        return $this->n <=> $other->n;
+    }
+}
+
+class OwnKey implements Comparable {
+    public function constructor(public int $n, public Shop $shop) {}
+
+    public function compareTo(self $other): int {
+        $this->shop->own = [];
+        Shop::replace();
+        return $this->n <=> $other->n;
+    }
+}
+
+class Numbers {
+    // A generator whose `finally` replaces the property.
+    public static function from(int $n): Iterator<int> {
+        try {
+            yield $n;
+            yield $n + 1;
+        } finally {
+            Shop::replace();
+        }
+    }
+
+    public static function started(int $n): Iterator<int> {
+        Iterator<int> $numbers = Numbers::from($n);
+        $numbers->advance();
+        return $numbers;
+    }
+}
+
+// 1. The sort runs `Key::compareTo`, which replaces the property.
+Shop::$items = Shop::made([3, 1, 2]);
+Shop::$items = Core\Arr::sort(Shop::$items, { by: fn(int $x): Key => new Key($x) });
+echo Core\Json::encode(Shop::$items), "\n";
+
+// 2. The same sort inside a method.
+Shop::$items = Shop::made([6, 4, 5]);
+Shop::$items = Shop::sorted(Shop::$items);
+echo Core\Json::encode(Shop::$items), "\n";
+
+// 3. The same with a property of an object.
+Shop $shop = new Shop();
+$shop->own = Shop::made([9, 7, 8]);
+$shop->sortOwn();
+echo Core\Json::encode($shop->own), "\n";
+
+// 4. `unique` frees each generator, and each `finally` replaces the property.
+Shop::$items = Shop::made([1, 2, 3]);
+Shop::$items = Core\Arr::unique(Shop::$items, { by: fn(int $x): Iterator<int> => Numbers::started($x) });
+echo Core\Json::encode(Shop::$items), "\n";
+
+// 5. A key that is a number runs no code of the program.
+Shop::$items = Shop::made([2, 3, 1]);
+Shop::$items = Core\Arr::sort(Shop::$items, { by: fn(int $x): int => -$x });
+Shop::$items = Core\Arr::map(Shop::$items, fn(int $x): int => $x * 10);
+echo Core\Json::encode(Shop::$items), "\n";
+--EXPECT--
+[1,2,3]
+[4,5,6]
+[7,8,9]
+[1,2,3]
+[30,20,10]

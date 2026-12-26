@@ -22,6 +22,11 @@
 //! member runs is resolved where the argument is an anonymous function made in
 //! the same function: its body is `Class::invoke` ([`callback`]).
 //!
+//! That body is all a callback runs only where its result holds no object. A
+//! member may also run a hook of the result, such as the `compareTo` of a sort
+//! key, and no summary names it. Such a call may touch [`Touches::Anything`]
+//! ([`runs_a_result`]).
+//!
 //! # A release
 //!
 //! The last reference to a suspended generator runs its `finally`, and no type
@@ -415,8 +420,8 @@ impl<'a> Summaries<'a> {
                 let mut bodies = Vec::new();
                 for v in object_operands(kind, tys) {
                     match callables(v) {
-                        Some(name) => bodies.push(name),
-                        None => return Summary::ANYTHING,
+                        Some(name) if !runs_a_result(kind, v) => bodies.push(name),
+                        _ => return Summary::ANYTHING,
                     }
                 }
                 for name in bodies {
@@ -523,11 +528,7 @@ pub(crate) fn object_operands(kind: &InstKind, tys: &FxHashMap<ValueId, Ty>) -> 
     match kind {
         InstKind::CoreCall { args, plain, .. } => {
             for (at, &v) in args.iter().enumerate() {
-                let is_plain = u32::try_from(at)
-                    .ok()
-                    .and_then(|at| 1u32.checked_shl(at))
-                    .is_some_and(|bit| plain & bit != 0);
-                if may_be_an_object(tys.get(&v), is_plain) {
+                if may_be_an_object(tys.get(&v), is_marked(*plain, at)) {
                     found.push(v);
                 }
             }
@@ -539,6 +540,43 @@ pub(crate) fn object_operands(kind: &InstKind, tys: &FxHashMap<ValueId, Ty>) -> 
         }),
     }
     found
+}
+
+/// Whether bit `at` of an [`InstKind::CoreCall`]'s `plain` is set. An argument
+/// past the last bit is never marked.
+fn is_marked(plain: u32, at: usize) -> bool {
+    u32::try_from(at)
+        .ok()
+        .and_then(|at| 1u32.checked_shl(at))
+        .is_some_and(|bit| plain & bit != 0)
+}
+
+/// The members that only store what their callback gives: `map` puts it into
+/// its result, and `reduce` gives it to the next call. Neither compares,
+/// converts or tests it, so neither runs its `compareTo` or its `toString`.
+const STORES_RESULTS: &[&str] = &["nvs_core_arr_map", "nvs_core_arr_reduce"];
+
+/// Whether a result of `kind`'s callable `callback` may be an object or hold
+/// one: its `plain` bit is not set. The member may free such a result, and
+/// the last reference to a generator runs its `finally`.
+pub(crate) fn gives_an_object(kind: &InstKind, callback: ValueId) -> bool {
+    matches!(kind, InstKind::CoreCall { args, plain, .. }
+        if args
+            .iter()
+            .enumerate()
+            .any(|(at, &arg)| arg == callback && !is_marked(*plain, at)))
+}
+
+/// Whether `kind` may run program code through a result of its callable
+/// `callback`, such as the `compareTo` of the keys that the `by` function of
+/// `Core\Arr::sort` gives. The callable's own summary does not have that
+/// code.
+pub(crate) fn runs_a_result(kind: &InstKind, callback: ValueId) -> bool {
+    let InstKind::CoreCall { symbol, .. } = kind else {
+        return false;
+    };
+    let member = symbol.strip_suffix("_owned").unwrap_or(symbol);
+    !STORES_RESULTS.contains(&member) && gives_an_object(kind, callback)
 }
 
 /// Whether a value of representation `ty` may be an object or hold one. An
@@ -696,8 +734,10 @@ impl Own {
                     let (tys, defs) = looked.get_or_insert_with(|| (types(f), definitions(f)));
                     for v in object_operands(kind, tys) {
                         match defs.get(&v).and_then(|kind| callback_class(kind)) {
-                            Some(class) => add_callee(names, class, "::invoke"),
-                            None => own = Summary::ANYTHING,
+                            Some(class) if !runs_a_result(kind, v) => {
+                                add_callee(names, class, "::invoke");
+                            }
+                            _ => own = Summary::ANYTHING,
                         }
                     }
                 }

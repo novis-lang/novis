@@ -11937,9 +11937,10 @@
     {
       "claim": "Memory unsafety",
       "at": "crates/nvs-ir/src/ownership.rs",
-      "path": "a value read from a property stays alive while a later write ends a generator whose `finally` replaces it",
+      "path": "a value read from a property stays alive while a later write ends a generator whose `finally` replaces it, or a member runs the `compareTo` of a callback's result",
       "state": "guarded",
       "guards": [
+        "case:tests/conformance/in-place/a-compare-to-that-replaces-the-property-does-not-free-a-lent-array.nvst",
         "case:tests/conformance/in-place/an-element-write-that-ends-a-generator-keeps-the-value-read-before-it.nvst"
       ]
     },

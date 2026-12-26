@@ -597,7 +597,10 @@ pub(crate) fn is_plain_array(ty: TypeId, interner: &TypeInterner) -> bool {
 }
 
 /// Whether no value of `ty` is an object or contains one, at any depth.
-fn holds_no_object(ty: TypeId, interner: &TypeInterner) -> bool {
+/// `nvs-ir` asks it of a callback's result, for the reason [`is_plain_array`]
+/// gives.
+#[must_use]
+pub fn holds_no_object(ty: TypeId, interner: &TypeInterner) -> bool {
     match interner.get(ty) {
         Ty::Array(element, _) => holds_no_object(*element, interner),
         Ty::Union(members) => members

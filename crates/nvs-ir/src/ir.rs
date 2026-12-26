@@ -1133,6 +1133,9 @@ pub struct ByTwin {
     pub tags: ValueId,
     /// The `by` function's parameter-tags word.
     pub tags_word: i64,
+    /// Whether what the `by` function gives is no object and holds none, for
+    /// the call's [`InstKind::CoreCall::plain`] bit.
+    pub plain: bool,
     /// The call's argument index of the `by` option, and of `comparator`.
     pub slots: (usize, usize),
     /// The argument index of `order` where the fast form sorts descending.
@@ -3300,6 +3303,10 @@ pub enum InstKind {
         /// member then runs no program code through its elements. Every other
         /// array argument may hold an object with a `toString`, `compareTo`
         /// or encode hook, so [`crate::effects::takes_an_object`] counts it.
+        ///
+        /// It is also set when `args[i]` is a callable whose result is no
+        /// object and holds none. A member that compares such results runs no
+        /// program code ([`crate::effects::runs_a_result`]).
         plain: u32,
     },
     /// A static call to a method of a loaded extension — `Shop\Ledger::echoInt($n)`

@@ -3,6 +3,16 @@
     {
       "kind": "fixed",
       "security": true,
+      "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:H/VI:H/VA:H/SC:N/SI:N/SA:N",
+      "features": [
+        "lang:types/array-t",
+        "Core\\Arr::sort"
+      ],
+      "text": "`Core\\Arr::sort` now keeps the array of a property until the sort ends. Before, a `compareTo` of a `by` key could replace that property and free the array. The sort then read freed memory."
+    },
+    {
+      "kind": "fixed",
+      "security": true,
       "cvss": "CVSS:4.0/AV:L/AC:L/AT:P/PR:N/UI:A/VC:H/VI:H/VA:H/SC:N/SI:N/SA:N",
       "features": [
         "lang:attributes/core-command-and-core-option-the-command-table"

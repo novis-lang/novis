@@ -298,7 +298,7 @@ finish. Code after `finish()` would then run in a `catch`, which its page rules 
 - [ ] `crates/nvs-stdlib/src/json.rs:1`, `crates/nvs-stdlib/src/reflect.rs:1` and `crates/nvs-stdlib/src/arr.rs:1`.
   - [x] A first reader lists the suspects of each file.
   - [x] A test settles the constructor with an `inout` or variadic parameter, and a hole gets its fix.
-  - [ ] A property that a `compareTo` of a returned key replaces is not lent.
+  - [x] A property that a `compareTo` of a returned key replaces is not lent.
   - [ ] A second reader doubts each file, and the session settles every path on which the two differ.
   - [ ] The reasons that the readers call false or incomplete are written again, and the three rows are `guarded`.
 - [ ] The other files of `nvs-stdlib`. An `Explore` subagent lists them with their counts first.
@@ -362,9 +362,10 @@ Stages 1 to 5 are done, and stage 6 has begun. The register has 310 `unexamined`
 - **A Rust caller enters a unit only on a context armed for that unit** (`expect_armed`, `crates/nvs-codegen/src/lib.rs`). Three tests ran.
 - **Two holes with one cause are fixed.** A Rust caller gave a plain value to an `inout` or a variadic parameter, which reads an address or an array.
   A `#[Core\Json\Derive]` or `#[Core\Db\Derive]` constructor is `E0461` now, and a variadic `#[Core\Command]` method is `E0789`. Both crashed when run.
-  The search read each Rust caller. `fromJson` and `Core\Reflect` were run and throw a `LogicError`. The other callers were only read.
-- **`Core\Arr::column` with `indexBy` throws a `LogicError` after the key 9223372036854775807.** It is no security fix. Three new cases ran and are green.
-- **One use-after-free is confirmed and not fixed,** the first item of *Next*. Its case is red, so it is in no folder of `tests/`.
+- **The use-after-free of a lent property is fixed.** A `Core` call whose callback may return an object lends no slot (`runs_a_result` and
+  `gives_an_object`, `crates/nvs-ir/src/effects.rs`). `map` and `reduce` only store the result, so they still lend. The new case
+  `in-place/a-compare-to-that-replaces-the-property-does-not-free-a-lent-array` is green. The older `target/release/nvs.exe` fails it at part 3.
+  Its parts 1, 2 and 4 were not shown to be red. The build and clippy are green, and no other test ran after the change.
 - **The second readers of `arr.rs` and of the pages and the cache reported.** Those of `json.rs` and `reflect.rs` were stopped before they reported.
 - **The tests of the earlier sessions were not run against broken code either.** They count references in `sequence.rs`, `later.rs`, `record.rs`, `callable.rs`,
   `script.rs`, `array/constants.rs` and six files of `ctx/`. The older tests that the `guarded` rows name were read, and did not run.
@@ -381,17 +382,6 @@ Stages 1 to 5 are done, and stage 6 has begun. The register has 310 `unexamined`
 
 Stage 6, the `unsafe` code of the other crates. A hole needs its search for the same cause, its test, its fix, and an entry with a CVSS 4.0 vector.
 
-- [ ] `crates/nvs-ir/src/ownership.rs:1964` (`callbacks_are_quiet`): a confirmed use-after-free. `Core\Arr::sort` with `by` calls the `compareTo` of the
-  keys that the function returns. The effect summary of the function does not have that `compareTo`, so a property is lent that it replaces.
-  - The program: `Shop::$items = Core\Arr::sort(Shop::$items, { by: fn(int $x): Key => new Key($x) });` with a `public static array<int> $items`. `Key`
-    implements `Comparable`, and its `compareTo` does `Shop::$items = [];`, adds some new arrays to another static property, and compares. The
-    debug build ends in `make_unique` (`crates/nvs-runtime/src/array.rs:3260`) with "a released array holds the caller's reference".
-  - The case goes to `tests/conformance/in-place/a-compare-to-that-replaces-the-property-does-not-free-a-lent-array.nvst`. It wants the sorted array.
-  - One way to fix it: a function whose result may be an object fails there, because the member may run a hook of the result. Then `of_inst` and `walk`
-    (`crates/nvs-ir/src/effects.rs:387` and `:674`) need the same, because they join only the body of `invoke` too. Read whether the IR has the type of
-    the result. Functions that return a number or text stay lent. `rule:types/a-replaced-value-is-changed-in-place` changes with it.
-  - Search for the same cause: `max`, `min`, `unique` and `groupBy` with `by`, a lent property of an object, an element lend, a result with a
-    `toString`, and a started generator as a result, whose `finally` replaces the slot (`Extracted::drop`, `crates/nvs-stdlib/src/arr.rs:5013`).
 - [ ] `crates/nvs-ext/src/wasi/files.rs:78`: a suspect of the second reader, not run. A component's folders come from its grants, and no check of the
   data folder was found there. `data_folder_refusal` (`crates/nvs-runtime/src/capability.rs:323`) keeps a script out of `cache/` and `run/`. A component
   with a write grant over the data folder could then write native code into the cache. Test it first. No test covers `cache/` for a script either.
@@ -428,6 +418,13 @@ Stage 6, the `unsafe` code of the other crates. A hole needs its search for the 
 - Not read in the runtime: the order in which `crates/nvs-cli/src/runner.rs` drops its contexts, and the callers of `decode`, `of_operand` and `restricted`.
 - Not compared by `emit_helper`'s check: `emit_extension_call`, the call of `nvs_object_new_refused`, the variadic calls, and the floors of
   `nvs_runtime::bodiless_floor`, whose slots the virtual call fills. The first and the third pass their count.
+
+The full gate of the callback's result may be red in these:
+
+- A test in `crates/nvs-ir/src/lower/tests.rs` or `crates/nvs-codegen/tests/in_place_writes.rs` that counts the copies or lends of a program with
+  a `by` whose result may be an object, or that lists the `plain` bits of a `Core` call. The other cases `tests/conformance/in-place`.
+- A test of a comparator that `crate::forms` turns into `by`. The format of the compile records is 32. `docs/ground-rules.md` for the changed rule.
+- The proofs and website stamps of `lang:types/array-t` and `Core\Arr::sort`, and `bun nv site --check changes` over the new entry.
 
 The full gate of the refused parameter forms may be red in these:
 
