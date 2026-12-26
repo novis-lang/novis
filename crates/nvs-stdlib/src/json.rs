@@ -1601,21 +1601,22 @@ fn refuse(why: impl fmt::Display) -> Refused {
 /// where `value` is not an object.
 ///
 /// Both are borrows nothing here drops: the handle takes no reference of its
-/// own, and a descriptor is owned by the compiled unit that defined the class,
-/// which outlives every instance of it.
+/// own. The unit's class table owns a class's descriptor, and the context keeps
+/// that table. A `Core` class's descriptor is the process's. The descriptor is
+/// `'static` in the type alone, so a caller reads it only during its walk.
 fn described(value: Value) -> Option<(std::mem::ManuallyDrop<NvsObj>, &'static ClassDesc)> {
     let ptr = value.obj_ptr()?;
     #[expect(
         unsafe_code,
-        reason = "the value owns a reference to a live allocation, so it is live \
-                  for this borrow; the handle is never dropped, so the reference \
-                  is not released twice"
+        reason = "the caller's operand, or a container the walk is inside, has a \
+                  reference to the object while the handle is read, and the \
+                  handle is never dropped, so it releases nothing"
     )]
     let object = std::mem::ManuallyDrop::new(unsafe { NvsObj::from_raw(ptr) });
     #[expect(
         unsafe_code,
-        reason = "a live object's descriptor is owned by the compiled unit that \
-                  defined its class, which outlives every instance of it"
+        reason = "the unit's class table owns the descriptor, and the context keeps \
+                  the table for longer than any walk. A `Core` class's is never freed"
     )]
     let desc = unsafe { &*object.class() };
     Some((object, desc))
@@ -2040,8 +2041,10 @@ impl Stack {
             self.hold();
             #[expect(
                 unsafe_code,
-                reason = "the innermost container, held above, or the caller's \
-                          operand has a reference to this object, so it is live"
+                reason = "the innermost container, held above, the answer a \
+                          `Returned` frame owns, or the caller's operand has a \
+                          reference to this object, and no program code ran since \
+                          the walk read it"
             )]
             let receiver = unsafe { OwnedValue::retained(value) };
             let produced = answered(walk, value, desc.name())?;
@@ -3111,7 +3114,9 @@ pub(crate) unsafe fn decode_checked(
             read_polled(ctx, member, text, max, Some(&lists))?.map_err(|why| unparsed(&why))?;
         #[expect(
             unsafe_code,
-            reason = "the same live descriptor the caller vouched for"
+            reason = "the same live descriptor the caller vouched for and checked, and \
+                      `document` is the one reference `read_polled` just made, which \
+                      `hydrate` takes"
         )]
         return unsafe { hydrate(ctx, class, shape, document, list, reading, member) };
     }
@@ -4542,7 +4547,10 @@ fn takes_a_document(desc: &ClassDesc, member: &str) -> Result<(), Fault> {
 ///
 /// # Safety
 ///
-/// As [`decode_as`]'s.
+/// As [`decode_as`]'s. The caller also owns one reference to `document` and
+/// gives it away: this releases it on every path, and the caller never does.
+/// Another owner may have a reference of its own, as the program has to the
+/// array it gives `Core\Arr::shapeAs`.
 ///
 /// # Errors
 ///
@@ -4568,7 +4576,9 @@ pub(crate) unsafe fn hydrate(
     let contract = unsafe { Contract::new(class, shape) }.over(reading);
     #[expect(
         unsafe_code,
-        reason = "the same live descriptor the caller vouched for"
+        reason = "the same live descriptor the caller vouched for, and this frame \
+                  keeps its reference to `document` until the release below: \
+                  nothing between the two returns early"
     )]
     let decoded = unsafe {
         let mut spares = Spares::new();
@@ -4590,7 +4600,8 @@ pub(crate) unsafe fn hydrate(
     // so this frees exactly what nothing else holds.
     #[expect(
         unsafe_code,
-        reason = "this frame holds the only reference the caller handed over"
+        reason = "this frame owns the one reference the caller gave it, and \
+                  releases it here alone"
     )]
     drop(unsafe { OwnedValue::from_raw(document) });
     decoded
@@ -4635,7 +4646,10 @@ pub(crate) unsafe fn secret_spans(
     shape: Option<*const nvs_runtime::ShapeCodec>,
     text: Option<&str>,
 ) -> Option<Vec<std::ops::Range<usize>>> {
-    #[expect(unsafe_code, reason = "the caller guarantees the descriptor is live")]
+    #[expect(
+        unsafe_code,
+        reason = "the caller guarantees the descriptor and the contract are live"
+    )]
     let contract = unsafe { Contract::new(class, shape) };
     let found = text.and_then(|text| {
         if text.trim().is_empty() {
@@ -4668,7 +4682,10 @@ pub(crate) unsafe fn secret_form_spans(
     name: Option<&[u8]>,
     list: bool,
 ) -> Option<Vec<std::ops::Range<usize>>> {
-    #[expect(unsafe_code, reason = "the caller guarantees the descriptor is live")]
+    #[expect(
+        unsafe_code,
+        reason = "the caller guarantees the descriptor and the contract are live"
+    )]
     let contract = unsafe { Contract::new(class, shape) };
     let Some(form) = form else {
         return (!reaches_secret(contract)).then(Vec::new);
@@ -4851,7 +4868,8 @@ fn nested<'a>(contract: Contract<'a>, index: usize) -> Option<Contract<'a>> {
     let class = contract.class_at(index)?;
     #[expect(
         unsafe_code,
-        reason = "a descriptor `nvs-codegen` resolved is the compiled unit's, live as the outer one is"
+        reason = "the descriptor and the shape's contract that `nvs-codegen` resolved \
+                  for this field are the compiled unit's, live as the outer ones are"
     )]
     Some(unsafe { Contract::new(class, contract.shape_at(index)) })
 }
@@ -5408,7 +5426,8 @@ impl<'a> Fields<'a> {
             #[expect(
                 unsafe_code,
                 reason = "the descriptor is the caller's, and a nested field's is one \
-                          `nvs-codegen` resolved out of the same class table"
+                          `nvs-codegen` resolved out of the same class table. The \
+                          walk's caller keeps the document that `source` borrows"
             )]
             let step = unsafe { decode_field(ctx, self.contract, index, &self.source) };
             match step {
@@ -5448,8 +5467,8 @@ impl<'a> Fields<'a> {
                 None => {
                     #[expect(
                         unsafe_code,
-                        reason = "this frame holds this value's only reference, and \
-                                  the argument vector it was destined for has no room"
+                        reason = "this frame owns one reference to this value, and the \
+                                  argument vector that should take it has no room"
                     )]
                     drop(unsafe { OwnedValue::from_raw(value) });
                     // Unreachable from source with no diagnostic to name:
@@ -5554,7 +5573,9 @@ impl<'a> Fields<'a> {
         #[expect(
             unsafe_code,
             reason = "the same live descriptor and its constructor, and every argument \
-                      is one this frame owns and hands over"
+                      is one this frame owns and hands over. `resume` made the vector \
+                      one place longer than the constructor has parameters, and the \
+                      receiver's place owns nothing"
         )]
         let built = unsafe {
             nvs_runtime::construct_found(ctx, self.contract.class(), constructor, &mut args)
@@ -5766,7 +5787,8 @@ impl<'a> Positions<'a> {
                     #[expect(
                         unsafe_code,
                         reason = "the element descriptor `nvs-codegen` resolved out of the \
-                                  owner's own class table"
+                                  owner's own class table, and `item` is borrowed from the \
+                                  document that the walk's caller keeps"
                     )]
                     Some(unsafe { decode_element(ctx, contract, self.index, item) })
                 }
@@ -5971,7 +5993,8 @@ unsafe fn build_shape<'a>(
 /// # Safety
 ///
 /// As [`decode_as`]'s, for the contract's own descriptor and for the nested one
-/// it hands out.
+/// it hands out. The caller keeps the document `source` borrows until the
+/// call, and any frame it returns, is over.
 #[expect(
     unsafe_code,
     reason = "the caller owes the liveness of a descriptor no signature can express"
@@ -6014,7 +6037,8 @@ unsafe fn decode_field<'a>(
     #[expect(
         unsafe_code,
         reason = "the contract's descriptor is the caller's, and a nested field's \
-                  is one `nvs-codegen` resolved out of the same class table"
+                  is one `nvs-codegen` resolved out of the same class table. The \
+                  caller keeps the document that `found` is borrowed from"
     )]
     let converted = unsafe { convert_field(ctx, contract, index, found) };
     match converted {
@@ -6098,8 +6122,9 @@ unsafe fn convert_field<'a>(
         CodecTy::Class | CodecTy::Shape => {
             #[expect(
                 unsafe_code,
-                reason = "`nvs-codegen` resolved this out of the same class table \
-                          the contract came from, so it lives exactly as long"
+                reason = "`nvs-codegen` resolved the descriptor and the shape's \
+                          contract out of the unit the outer ones came from, so they \
+                          live as long, and the caller keeps what `found` borrows"
             )]
             return unsafe { decode_nested(ctx, contract, index, found) };
         }
@@ -6223,7 +6248,7 @@ pub(crate) fn outside(field: &nvs_runtime::CodecField, value: Value) -> Option<S
 /// # Safety
 ///
 /// As [`decode_as`]'s, for the contract's own descriptor and for the one it
-/// names at `index`.
+/// names at `index`. The caller keeps the document `found` is borrowed from.
 #[expect(
     unsafe_code,
     reason = "the caller owes the liveness of a descriptor no signature can express"
@@ -6253,7 +6278,11 @@ unsafe fn decode_nested<'a>(
             field.class.as_deref().unwrap_or("<unnamed>")
         )))));
     };
-    #[expect(unsafe_code, reason = "the descriptor `nvs-codegen` resolved is live")]
+    #[expect(
+        unsafe_code,
+        reason = "the descriptor and the shape's contract `nvs-codegen` resolved for \
+                  this field are live"
+    )]
     // The reading carries down: what the values are is a property of the door
     // the whole call came through, not of how deep the field sits.
     let nested = unsafe { Contract::new(class, contract.shape_at(index)) }.over(contract.reading);
@@ -6584,7 +6613,7 @@ fn decode_positions<'a>(
 /// # Safety
 ///
 /// As [`decode_as`]'s, for the contract's own descriptor and for the one it
-/// names at `index`.
+/// names at `index`. The caller keeps the document `item` is borrowed from.
 #[expect(
     unsafe_code,
     reason = "the caller owes the liveness of a descriptor no signature can express"
@@ -6615,7 +6644,11 @@ unsafe fn decode_element<'a>(
             field.class.as_deref().unwrap_or("<unnamed>")
         )))));
     };
-    #[expect(unsafe_code, reason = "the descriptor `nvs-codegen` resolved is live")]
+    #[expect(
+        unsafe_code,
+        reason = "the descriptor and the shape's contract `nvs-codegen` resolved for \
+                  this element are live"
+    )]
     // [`decode_nested`]'s reason, for a list's element class — and its second
     // pointer too, since an element is an inline shape as readily as a field
     // is and the contract holding that shape's field types is resolved beside
@@ -6829,8 +6862,9 @@ fn release_all(values: &[Value]) {
     for value in values {
         #[expect(
             unsafe_code,
-            reason = "each entry is either `null` or a value this frame took a \
-                      reference to in `decode_field`"
+            reason = "each entry is a value with no count, or a reference this \
+                      decode owns and gave to nobody else. The caller does not \
+                      read the entries again"
         )]
         drop(unsafe { OwnedValue::from_raw(*value) });
     }

@@ -3061,12 +3061,19 @@ impl std::ops::Deref for KeyBytes<'_> {
 /// caller and releasing it here would be a double free. Wrapping in
 /// `ManuallyDrop` rather than retaining first keeps the borrow free — there is
 /// no refcount traffic at all.
+///
+/// `array` is the `array_ptr()` of a [`Value`] and never a pointer from
+/// elsewhere, so [`Value`]'s *Ownership* section covers it: somebody has a
+/// reference to the array for as long as the handle is read. A caller that
+/// runs program code while it reads the handle takes a reference first, as
+/// [`Held`] does.
 pub(crate) fn borrowed(array: *mut nvs_runtime::ArrayHeader) -> std::mem::ManuallyDrop<NvsArray> {
     #[expect(
         unsafe_code,
-        reason = "a Tag::Array argument owns a reference to a live allocation, \
-                  so it is live for the length of this call, and the handle is \
-                  never dropped"
+        reason = "the pointer is the `array_ptr()` of a value that somebody has a \
+                  reference to while the handle is read, as `Value`'s Ownership \
+                  section promises, and the handle never drops, so it releases \
+                  nothing"
     )]
     std::mem::ManuallyDrop::new(unsafe { NvsArray::from_raw(array) })
 }
@@ -3177,9 +3184,10 @@ fn append_copies(out: &mut NvsArray, value: Value, times: u64, member: &str) -> 
 fn append_borrowed(out: &mut NvsArray, value: Value) {
     #[expect(
         unsafe_code,
-        reason = "the value is owned by the caller's argument, which \
-                  outlives this call, so each copy stored here needs a \
-                  reference of its own"
+        reason = "the value is live for this call: it is an argument, an entry \
+                  of an array that an argument contains, or an entry of the \
+                  subject that an owning member's `apply` has. The copy stored \
+                  here takes a reference of its own"
     )]
     let value = unsafe { OwnedValue::retained(value) };
     out.append(value.into_raw());
@@ -5000,7 +5008,9 @@ nvs_runtime::nvs_helper! {
 ///
 /// `nvs_runtime::call_callable` hands back one fresh reference per call, so the
 /// extracted values are this frame's to free — unlike the entries themselves,
-/// which belong to the subject array. Held in a guard rather than released at
+/// which belong to the subject array. A key the frame built itself and the
+/// reference `reduce` takes to its `$initial` are the frame's in the same way.
+/// Held in a guard rather than released at
 /// the end of the member because a `by` callable, a comparator or a wrong tag
 /// can all leave part-way through, and a `Drop` is the only release every one
 /// of those paths runs.
@@ -5011,8 +5021,9 @@ impl Drop for Extracted {
         for value in self.0.drain(..) {
             #[expect(
                 unsafe_code,
-                reason = "each of these is exactly the one reference \
-                          `call_callable` returned to this frame"
+                reason = "each of these is one reference this frame owns: the \
+                          result of `call_callable`, a key the frame built, or \
+                          its own retain of `$initial`"
             )]
             let value = unsafe { OwnedValue::from_raw(value) };
             drop(value);
@@ -7018,9 +7029,9 @@ nvs_runtime::nvs_helper! {
         let shape = args[2].as_shape_codec();
         #[expect(
             unsafe_code,
-            reason = "the descriptor came out of a `ClassDescConst` the compiled \
-                      unit owns, so it outlives this call and every object made \
-                      from it"
+            reason = "the descriptor came out of a `ClassDescConst` and the shape's \
+                      contract out of a constant beside it. The compiled unit owns \
+                      both, so they outlive this call and every object made from it"
         )]
         unsafe {
             crate::json::check_codec(class, shape, "Core\\Arr::shapeAs")?;
@@ -7037,7 +7048,9 @@ nvs_runtime::nvs_helper! {
         let subject = unsafe { OwnedValue::retained(args[3]) };
         #[expect(
             unsafe_code,
-            reason = "the same descriptor, still owned by the compiled unit"
+            reason = "the same descriptor and contract, checked above and still owned \
+                      by the compiled unit, and `into_raw` gives `hydrate` the \
+                      reference that this frame just took"
         )]
         unsafe {
             crate::json::hydrate(
@@ -9939,8 +9952,9 @@ mod tests {
     /// `subject` is transferred, because the walk releases what it is handed.
     #[expect(
         unsafe_code,
-        reason = "the descriptor is one this thread's `TABLES` keeps until the \
-                  thread ends, so it outlives every instance made from it"
+        reason = "this thread's `TABLES` keeps the descriptor and the contract until \
+                  the thread ends, so they outlive every instance made from them, \
+                  and each test gives its one reference to `subject` away"
     )]
     fn hydrated(
         ctx: &mut Ctx,

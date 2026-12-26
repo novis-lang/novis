@@ -2223,12 +2223,16 @@ pub(crate) fn sole_owner(receiver: *mut ObjHeader) -> bool {
 /// A member handing the result back to Novis code owes it a
 /// [`Value::retain`](nvs_runtime::Value::retain) first; one reading it in
 /// passing owes nothing.
+///
+/// `receiver` is the `obj_ptr()` of a [`Value`](nvs_runtime::Value), so that
+/// type's *Ownership* section covers it, and `index` is a slot constant of the
+/// class that [`receiver`] or the caller compared it with.
 pub(crate) fn slot(receiver: *mut ObjHeader, index: usize) -> Value {
     #[expect(
         unsafe_code,
-        reason = "the receiver argument owns a reference to a live allocation, so \
-                  it is live for the length of the call, and the index is one of \
-                  this crate's own slot constants"
+        reason = "the receiver is the `obj_ptr()` of a value that somebody has a \
+                  reference to during the call, and the index is a slot constant \
+                  of the class the caller compared it with"
     )]
     unsafe {
         nvs_runtime::nvs_object_field_get(receiver, index)

@@ -2538,6 +2538,19 @@ fn a_release_that_can_run_a_finally_refuses_the_lend() {
     );
 }
 
+/// `Core\Arr::shapeAs` runs the constructor of the class it is given, which
+/// may replace any property. So the class argument counts as an object, which
+/// is what makes the call one that may write any slot, and no lend crosses it.
+#[test]
+fn a_member_that_builds_a_class_refuses_the_lend() {
+    use crate::effects::may_be_an_object;
+    assert!(may_be_an_object(Some(&crate::ty::Ty::ClassDesc), true));
+    assert_kept(
+        "    $this->p = Core\\Arr::append($this->p, Core\\Arr::shapeAs<{n: int}>(['n' => 1])->n);",
+        "T::p",
+    );
+}
+
 /// A callee that releases a value may run the `finally` of any generator the
 /// program abandons. So a slot such a `finally` writes or reads is not lent to
 /// it, and a `finally` that touches another slot refuses nothing.

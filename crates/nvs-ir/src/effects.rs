@@ -581,6 +581,11 @@ pub(crate) fn runs_a_result(kind: &InstKind, callback: ValueId) -> bool {
 
 /// Whether a value of representation `ty` may be an object or hold one. An
 /// array counts unless it is `plain`. A value whose type is not known counts.
+///
+/// [`Ty::ClassDesc`] counts too, and that is needed: a member that takes a
+/// class builds instances of it, so it runs their constructors.
+/// `Core\Arr::shapeAs` never parks ([`NEVER_PARKS`]), so this argument is the
+/// one thing that says it may run any code.
 pub(crate) fn may_be_an_object(ty: Option<&Ty>, plain: bool) -> bool {
     match ty {
         Some(Ty::Array) => !plain,

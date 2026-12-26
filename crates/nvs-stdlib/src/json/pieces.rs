@@ -124,13 +124,7 @@ fn writer_at(ctx: &mut nvs_runtime::Ctx, key: u64) -> Result<&mut Writer, Fault>
 ///
 /// A `LogicError` for an item `Core\Json::encode` refuses, and whatever a
 /// hand-written `toJson` threw.
-fn write_item(ctx: &mut nvs_runtime::Ctx, key: u64, item: Value) -> Result<(), Fault> {
-    #[expect(
-        unsafe_code,
-        reason = "the pull handed this frame its own reference, and the encoder \
-                  only borrows it"
-    )]
-    let item = unsafe { OwnedValue::from_raw(item) };
+fn write_item(ctx: &mut nvs_runtime::Ctx, key: u64, item: OwnedValue) -> Result<(), Fault> {
     let written = rendered_chunks(ctx, item.get(), Profile::COMPACT, MEMBER, None, |why| {
         Fault::thrown_as(ThrownClass::Logic, format!("{MEMBER}(): {why}"))
     });
@@ -176,7 +170,14 @@ fn next_piece(
             continue;
         }
         let mut from = writer.from;
-        let item = nvs_runtime::sequence::pull(ctx, items, &mut from, MEMBER)?;
+        // Owned before the writer is looked for: the source may have ended
+        // this walk, and the item is released then too.
+        #[expect(
+            unsafe_code,
+            reason = "`pull` gives this frame a reference of its own to the item"
+        )]
+        let item = nvs_runtime::sequence::pull(ctx, items, &mut from, MEMBER)?
+            .map(|item| unsafe { OwnedValue::from_raw(item) });
         let writer = writer_at(ctx, key)?;
         writer.from = from;
         match item {

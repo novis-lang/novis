@@ -2816,7 +2816,9 @@ nvs_runtime::nvs_helper! {
         let subject = shaped_subject(parsed, &args[3]);
         #[expect(
             unsafe_code,
-            reason = "the same descriptor, still owned by the compiled unit"
+            reason = "the same descriptor and contract, checked above and still owned \
+                      by the compiled unit, and `shaped_subject` gave this frame the \
+                      one reference that `hydrate` takes"
         )]
         unsafe {
             crate::json::hydrate(
@@ -2963,7 +2965,9 @@ nvs_runtime::nvs_helper! {
         let subject = shaped_subject(parsed?, &args[3]);
         #[expect(
             unsafe_code,
-            reason = "the same descriptor, still owned by the compiled unit"
+            reason = "the same descriptor and contract, checked above and still owned \
+                      by the compiled unit, and `shaped_subject` gave this frame the \
+                      one reference that `hydrate` takes"
         )]
         unsafe {
             crate::json::hydrate(
@@ -8596,7 +8600,8 @@ pub(crate) mod tests {
         let mut ctx = Ctx::buffered();
         #[expect(
             unsafe_code,
-            reason = "`reading_class` leaks its table, so the descriptor outlives the call"
+            reason = "`reading_class` leaks its table, so the descriptor outlives the \
+                      call, and `document` is the one reference `read_marked` made"
         )]
         let fault = unsafe {
             crate::json::hydrate(

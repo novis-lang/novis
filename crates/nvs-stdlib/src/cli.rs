@@ -1917,6 +1917,11 @@ nvs_runtime::nvs_helper! {
 /// The values of a `select` options array, in their own order, each borrowed
 /// from the array the caller still owns.
 ///
+/// The members read these after `labels` ran, and need no reference of their
+/// own for it. Neither member is in [`crate::registry::PLAIN_MEMBERS`], so the
+/// call site keeps the array until the call ends, and a write by the callback
+/// copies the array first.
+///
 /// # Errors
 ///
 /// A [`Fault::fatal`] for an argument that is not an array, which is

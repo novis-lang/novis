@@ -8307,8 +8307,10 @@ fn refuse_unfit(desc: &ClassDesc, slot: usize, name: &str, value: Value) -> Resu
 /// The caller may borrow the receiver and the value from a property. The
 /// guard, the hook, the observers and the `finally` of a replaced generator
 /// are program code and may replace that property, so this holds both until
-/// the write is over. **What it spends:** two retains and two releases per
-/// write by name, and no memory.
+/// the write is over. `name` is only borrowed: the caller keeps the string it
+/// comes from until this returns, because the write reads it after the hook.
+/// **What it spends:** two retains and two releases per write by name, and no
+/// memory.
 fn write_property(
     ctx: &mut Ctx,
     receiver: Value,

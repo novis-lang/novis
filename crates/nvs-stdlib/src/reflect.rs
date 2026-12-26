@@ -1059,11 +1059,10 @@ fn subject_of(
     let described = described.as_text().unwrap_or_default();
     #[expect(
         unsafe_code,
-        reason = "the argument owns a reference to a live allocation, so it is \
-                  live for this borrow; the handle is never dropped, so that \
-                  reference is not released twice, and the descriptor is owned \
-                  by the unit's class table, which outlives every instance of \
-                  the class it describes"
+        reason = "the call site keeps the argument for the whole call, so the object \
+                  is live for this borrow, and the handle is never dropped, so it \
+                  releases nothing. A live object's descriptor is live: the unit's \
+                  class table owns it, or the process does for a `Core` class"
     )]
     let same = unsafe {
         let object = std::mem::ManuallyDrop::new(NvsObj::from_raw(ptr));
@@ -1075,21 +1074,28 @@ fn subject_of(
             format!(
                 "{CLASS_INFO_NAME}::{member}(): this describes `{described}`, and the value is a \
                  `{}`",
-                class_name_of(ptr)
+                class_name_of(subject)
             ),
         ));
     }
     Ok(ptr)
 }
 
-/// The name of the class of the object at `ptr`, copied out for a refusal's
-/// sentence — [`subject_of`] has already checked that `ptr` is a live object.
-fn class_name_of(ptr: *mut nvs_runtime::ObjHeader) -> String {
+/// The name of the class of `subject`, copied out for a refusal's sentence.
+/// [`subject_of`] has already checked that it is an object. Another value
+/// gives the name of its type.
+fn class_name_of(subject: Value) -> String {
+    let Some(ptr) = subject.obj_ptr() else {
+        return subject
+            .tag()
+            .map_or("value", nvs_runtime::Tag::describe)
+            .to_owned();
+    };
     #[expect(
         unsafe_code,
-        reason = "the caller's argument owns a reference to this live allocation; \
-                  the handle is never dropped, so that reference is not released \
-                  twice, and the descriptor outlives every instance it describes"
+        reason = "`subject` is an argument that the call site keeps for the whole \
+                  call, so the object and its descriptor are live, and the handle \
+                  is never dropped, so it releases nothing"
     )]
     unsafe {
         let object = std::mem::ManuallyDrop::new(NvsObj::from_raw(ptr));
@@ -3184,11 +3190,10 @@ nvs_runtime::nvs_helper! {
         })?;
         #[expect(
             unsafe_code,
-            reason = "the argument owns a reference to a live allocation, so it is \
-                      live for this borrow; the handle is never dropped, so that \
-                      reference is not released twice, and the descriptor is owned \
-                      by the unit's class table, which outlives every instance of \
-                      the class it describes"
+            reason = "the call site keeps the argument for the whole call, so the object \
+                      is live for this borrow, and the handle is never dropped, so it \
+                      releases nothing. A live object's descriptor is live: the unit's \
+                      class table owns it, or the process does for a `Core` class"
         )]
         let desc = unsafe {
             let object = std::mem::ManuallyDrop::new(NvsObj::from_raw(ptr));
@@ -4099,11 +4104,10 @@ nvs_runtime::nvs_helper! {
         let site = site_class(args[3]);
         #[expect(
             unsafe_code,
-            reason = "the argument owns a reference to a live allocation, so it is \
-                      live for this borrow; the handle is never dropped, so that \
-                      reference is not released twice, and the descriptor is owned \
-                      by the unit's class table, which outlives every instance of \
-                      the class it describes"
+            reason = "the call site keeps the argument for the whole call, so the object \
+                      is live for this borrow, and the handle is never dropped, so it \
+                      releases nothing. A live object's descriptor is live: the unit's \
+                      class table owns it, or the process does for a `Core` class"
         )]
         let (slot, visible) = unsafe {
             let object = std::mem::ManuallyDrop::new(NvsObj::from_raw(subject));
@@ -4118,7 +4122,7 @@ nvs_runtime::nvs_helper! {
                 ThrownClass::Logic,
                 format!(
                     "{CLASS_INFO_NAME}::get(): `{}` has no property named `{name}`",
-                    class_name_of(subject)
+                    class_name_of(args[1])
                 ),
             ));
         }
@@ -4126,13 +4130,13 @@ nvs_runtime::nvs_helper! {
             return Err(Fault::thrown(format!(
                 "{CLASS_INFO_NAME}::get(): `{}::{name}` is not readable from outside the \
                  class, and reflection does not lift that",
-                class_name_of(subject)
+                class_name_of(args[1])
             )));
         }
         refuse_restricted(
             args[3],
             nvs_runtime::source::Act::Property,
-            || class_name_of(subject),
+            || class_name_of(args[1]),
             name,
             member,
         )?;
@@ -4172,11 +4176,10 @@ nvs_runtime::nvs_helper! {
         let site = site_class(args[4]);
         #[expect(
             unsafe_code,
-            reason = "the argument owns a reference to a live allocation, so it is \
-                      live for this borrow; the handle is never dropped, so that \
-                      reference is not released twice, and the descriptor is owned \
-                      by the unit's class table, which outlives every instance of \
-                      the class it describes"
+            reason = "the call site keeps the argument for the whole call, so the object \
+                      is live for this borrow, and the handle is never dropped, so it \
+                      releases nothing. A live object's descriptor is live: the unit's \
+                      class table owns it, or the process does for a `Core` class"
         )]
         let (slot, visible) = unsafe {
             let object = std::mem::ManuallyDrop::new(NvsObj::from_raw(subject));
@@ -4191,7 +4194,7 @@ nvs_runtime::nvs_helper! {
                 ThrownClass::Logic,
                 format!(
                     "{CLASS_INFO_NAME}::set(): `{}` has no property named `{name}`",
-                    class_name_of(subject)
+                    class_name_of(args[1])
                 ),
             ));
         }
@@ -4199,13 +4202,13 @@ nvs_runtime::nvs_helper! {
             return Err(Fault::thrown(format!(
                 "{CLASS_INFO_NAME}::set(): `{}::{name}` is not writable from outside the \
                  class, and reflection does not lift that",
-                class_name_of(subject)
+                class_name_of(args[1])
             )));
         }
         refuse_restricted(
             args[4],
             nvs_runtime::source::Act::Property,
-            || class_name_of(subject),
+            || class_name_of(args[1]),
             name,
             member,
         )?;
@@ -4250,11 +4253,11 @@ nvs_runtime::nvs_helper! {
         let member = "call";
         let receiver = crate::instance::receiver(args[0], &CLASS_INFO, member)?;
         let name = text_of(&args[2], "Core\\Reflect\\ClassInfo::call")?;
-        let object = subject_of(receiver, args[1], member)?;
+        subject_of(receiver, args[1], member)?;
         refuse_restricted(
             args[4],
             nvs_runtime::source::Act::Call,
-            || class_name_of(object),
+            || class_name_of(args[1]),
             name,
             member,
         )?;
