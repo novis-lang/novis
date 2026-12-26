@@ -17,7 +17,9 @@ busy timeout, so a deferred claim fails under exactly the concurrency it exists 
 
 A claimed job carries a **visibility timeout**: the claim is keyed on the instant it was taken, and a
 worker that dies — or that overruns the window — matches no row when it tries to report, so the job
-becomes claimable again. That is what makes delivery at-least-once
+becomes claimable again. A claim that finds every attempt used moves the job to the dead letters and
+does not run it (`rule:concurrency/attempts-are-finite-and-a-dead-letter-is-kept`). That is what makes
+delivery at-least-once
 (`rule:concurrency/delivery-is-at-least-once`) and what makes bounded retries a rule rather than
 advice. A worker that dies inside SQLite's immediate transaction leaves it unfinished and the row
 pending, so the same timeout makes the job claimable by the next worker.

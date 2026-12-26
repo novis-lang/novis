@@ -14132,7 +14132,10 @@
       "claim": "Process-wide impact from one request",
       "table": "limits",
       "path": "queue.max_attempts",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-cli/src/worker.rs::a_job_whose_last_attempt_never_reported_is_dead_lettered_and_not_run"
+      ]
     },
     {
       "claim": "Process-wide impact from one request",

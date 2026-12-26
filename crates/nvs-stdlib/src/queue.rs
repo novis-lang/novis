@@ -959,6 +959,10 @@ pub const RETRY_POSTGRES: &str = "update nvs_jobs set state = 0, run_at = $3::bi
 /// what appends that entry to what the claim answered with. Copying the column and appending in SQL
 /// would need a JSON function in four dialects to say what one bound text says in all of them.
 ///
+/// **`attempts` is at most the maximum.** A job whose last attempt never reported is claimed once
+/// more and moved without a run, so the claim's count is one too high. `maximumAttempts()` minus
+/// `attempts()` would then be below zero.
+///
 /// **PostgreSQL's dialect, and [`DEAD_LETTER_MYSQL`] is the same move where a `delete … returning`
 /// cannot be had** — the same two tables and the same lease, copied and then removed inside one
 /// transaction rather than removed and then copied inside one statement.
@@ -969,7 +973,9 @@ pub const DEAD_LETTER_POSTGRES: &str = "with moved as (\
  ) insert into nvs_dead_jobs \
  (id, queue, script, args, attempts, max_attempts, backoff_ms, run_at, tag, dedupe_key, \
  created_at, failed_at, errors, token, grants, limits) \
- select id, queue, script, args, attempts, max_attempts, backoff_ms, run_at, tag, dedupe_key, \
+ select id, queue, script, args, \
+ case when attempts > max_attempts then max_attempts else attempts end as attempts, \
+ max_attempts, backoff_ms, run_at, tag, dedupe_key, \
  created_at, $3::bigint, $4::text, token, grants, limits from moved";
 
 /// A statement one backend spells as two, and the pair a caller runs inside **one transaction**.
@@ -1270,7 +1276,9 @@ pub const DEAD_LETTER_MYSQL: Split = Split {
     first: "insert into nvs_dead_jobs \
             (id, queue, script, args, attempts, max_attempts, backoff_ms, run_at, tag, \
             dedupe_key, created_at, failed_at, errors, token, grants, limits) \
-            select id, queue, script, args, attempts, max_attempts, backoff_ms, run_at, tag, \
+            select id, queue, script, args, \
+            case when attempts > max_attempts then max_attempts else attempts end as attempts, \
+            max_attempts, backoff_ms, run_at, tag, \
             dedupe_key, created_at, ?, ?, token, grants, limits from nvs_jobs \
             where id = ? and claimed_at = ?",
     then: "delete from nvs_jobs where id = ? and claimed_at = ?",
@@ -1306,7 +1314,9 @@ pub const DEAD_LETTER_SQLSERVER: Split = Split {
     first: "insert into nvs_dead_jobs \
             (id, queue, script, args, attempts, max_attempts, backoff_ms, run_at, tag, \
             dedupe_key, created_at, failed_at, errors, token, grants, limits) \
-            select id, queue, script, args, attempts, max_attempts, backoff_ms, run_at, tag, \
+            select id, queue, script, args, \
+            case when attempts > max_attempts then max_attempts else attempts end as attempts, \
+            max_attempts, backoff_ms, run_at, tag, \
             dedupe_key, created_at, cast(@p1 as bigint), @p2, token, grants, limits from nvs_jobs \
             where id = cast(@p3 as bigint) and claimed_at = cast(@p4 as bigint)",
     then: "delete from nvs_jobs where id = cast(@p1 as bigint) \

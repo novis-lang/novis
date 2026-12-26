@@ -5,6 +5,15 @@
       "security": true,
       "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:N/VI:N/VA:H/SC:N/SI:N/SA:N",
       "features": [
+        "Core\\Queue::push"
+      ],
+      "text": "A background job that ends the server process now stops after its last attempt. It moves to the dead-letter table. Before, a worker started it again after each `[queue] visibility`, with no end."
+    },
+    {
+      "kind": "fixed",
+      "security": true,
+      "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:N/VI:N/VA:H/SC:N/SI:N/SA:N",
+      "features": [
         "Core\\Config::set",
         "tools:config/limits-and-limits-hard"
       ],

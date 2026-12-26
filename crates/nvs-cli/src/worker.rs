@@ -854,8 +854,8 @@ fn round(
             // shortest time between the two is the one that costs a fleet the least. The write-back
             // rides with it for the same reason — the row is released by [`report`] and not by the
             // end of the turn.
-            let failure = configure(ctx, current, &job)
-                .err()
+            let failure = spent(&job)
+                .or_else(|| configure(ctx, current, &job).err())
                 .or_else(|| run(ctx, &job));
             // Filed again rather than once for the whole turn: the job above ran between the two
             // statements, and a clock that covered it would bound a write-back by how long
@@ -874,6 +874,29 @@ fn round(
         }
     }
     Ok(gave)
+}
+
+/// The failure of a claimed job that had no attempt left before this claim, or `None` for one that
+/// may run.
+///
+/// The claim counts an attempt before the script starts. So a count past the maximum is a job whose
+/// last attempt wrote nothing back: it ended the process, or it ran past `[queue] visibility`. Running
+/// it again would let such a job end the process after every `visibility`
+/// (`rule:concurrency/attempts-are-finite-and-a-dead-letter-is-kept`). [`report`] moves it to the
+/// dead-letter table, because it is [`exhausted`].
+fn spent(job: &Job) -> Option<nvs_host::Failure> {
+    if job.attempts <= job.max_attempts {
+        return None;
+    }
+    eprintln!(
+        "warning: the queued job `{}` was not run again: its last attempt ended without a result",
+        crate::reload_cmd::shown(&job.script)
+    );
+    Some(refusal(
+        "the last attempt ended without a result: its process stopped, or it ran longer than \
+         `[queue] visibility`"
+            .to_string(),
+    ))
 }
 
 /// Sets `ctx`'s configuration to the snapshot `job` runs under: the one the `[[app]]` blocks
@@ -3296,6 +3319,84 @@ mod tests {
             Some(SUCCEEDED),
             "the job an instance with one worker was left alone with is not `succeeded`, so the \
              queue this process serves is not draining"
+        );
+        drop(seeded);
+        drop(dir);
+    }
+
+    /// A job whose last attempt never reported is moved to the dead letters, and its script does not
+    /// run again (`rule:concurrency/attempts-are-finite-and-a-dead-letter-is-kept`).
+    ///
+    /// Such a row is what a job that ends the whole process leaves behind: claimed, with every attempt
+    /// counted and no failure written. The script here returns, so a worker that ran it would leave
+    /// the row `succeeded`. The second row has one attempt left, and its script does run.
+    #[test]
+    fn a_job_whose_last_attempt_never_reported_is_dead_lettered_and_not_run() {
+        let (block, dir) = a_queue_file("a-spent-job-is-dead-lettered");
+        let seeded = converged(&block);
+        let left_behind = |attempts: i64| {
+            let id = pushed(&seeded, &from_root("examples/isolate/hello.nvs"));
+            let claimed_at = nvs_stdlib::queue::now_millis() - 60 * 60 * 1000;
+            ran(
+                &seeded,
+                "update nvs_jobs set state = 1, attempts = ?, claimed_at = ? where id = ?",
+                vec![
+                    nvs_db::SqliteValue::Int(attempts),
+                    nvs_db::SqliteValue::Int(claimed_at),
+                    nvs_db::SqliteValue::Int(id),
+                ],
+            );
+            id
+        };
+        let spent = left_behind(3);
+        let one_left = left_behind(2);
+
+        let drain = nvs_server::Draining::detached();
+        let workers = super::Workers::draining(drain.clone());
+        let mut sched = nvs_host::Scheduler::new();
+        let current = Arc::new(nvs_config::Current::new(Arc::new(
+            crate::script::granting_snapshot(),
+        )));
+        super::start(&mut sched, &workers, &bounds(1), &block, &current);
+        let began = Rc::new(Cell::new(None));
+        // The worker takes the older row first, so the end of the second is the end of both.
+        draining_once_the_job_leaves(
+            &mut sched,
+            &block,
+            one_left,
+            &[PENDING, CLAIMED],
+            drain,
+            &began,
+        );
+        let compiler = crate::script::Compiler::default();
+        nvs_runtime::script::scoped(&compiler, || served(&mut sched));
+
+        assert_eq!(
+            state(&seeded, one_left),
+            Some(SUCCEEDED),
+            "a job with one attempt left did not get it"
+        );
+        assert_eq!(
+            state(&seeded, spent),
+            None,
+            "a job with no attempt left is still in `nvs_jobs`, so it ran again"
+        );
+        let dead = ran(
+            &seeded,
+            "select errors, attempts from nvs_dead_jobs where id = ?",
+            vec![nvs_db::SqliteValue::Int(spent)],
+        );
+        let Some(nvs_db::SqliteValue::Text(errors)) = dead.first().map(|row| &row[0]) else {
+            panic!("the job is in the dead letters with its error, and this read {dead:?}");
+        };
+        assert!(
+            errors.contains("ended without a result"),
+            "the entry says why the job stopped: {errors}"
+        );
+        assert_eq!(
+            int(&dead[0][1]),
+            3,
+            "the claim that ran nothing is not counted as an attempt"
         );
         drop(seeded);
         drop(dir);
