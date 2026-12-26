@@ -106,6 +106,13 @@ slot. **What it spends:** in a program with such a generator, one copy per call 
 nothing in any other program. Declined: a hold around the call, because the callee may suspend, and its
 own output would come before the `finally`'s.
 
+**No collection runs inside the `finally` of an abandoned generator.** A lent body frees or moves its parameter
+before the caller's store, so the slot names freed memory until then. Only a release runs program code in that
+time, and the collector of cycles reads every slot. So a collection that such a `finally` asks for waits until the
+`finally` has ended (`Ctx::unwinding`). **What it spends:** one word per context, and a `finally` that crosses the
+memory limit ends the request with no collection first. Declined: `null` in the slot during the call, because a
+callback and a lent body may read the old value there.
+
 **Four forms the pass covers beyond a call.**
 
 - A literal that opens with a spread of its own target, `$list = [...$list, $x]`, takes that source as

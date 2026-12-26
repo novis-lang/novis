@@ -5,6 +5,15 @@
       "security": true,
       "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:H/VI:H/VA:H/SC:N/SI:N/SA:N",
       "features": [
+        "lang:types/array-t"
+      ],
+      "text": "A program near its memory limit no longer reads memory that is already free when a method replaces an array that has a waiting generator. Before, the `finally` block of the generator could stop early, or the program could crash."
+    },
+    {
+      "kind": "fixed",
+      "security": true,
+      "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:H/VI:H/VA:H/SC:N/SI:N/SA:N",
+      "features": [
         "Core\\Debug::startTrace"
       ],
       "text": "A trace now shows the right name for an anonymous function that replaces the property it was called from. Before, the program read memory that was already free, and the trace could show the name of another class."

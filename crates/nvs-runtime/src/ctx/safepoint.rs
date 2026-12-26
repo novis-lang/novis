@@ -588,13 +588,18 @@ impl Ctx {
     /// the walk, [`crate::budget::rearm_collect`] puts the collect threshold
     /// back, which is the only way it comes down after an ask.
     ///
+    /// Nothing is walked while an abandoned generator's `finally` runs, because
+    /// a slot may name freed memory then ([`Ctx::unwinding`]). The flag stays
+    /// up, so the first poll after that block collects. A `finally` that
+    /// crosses the ceiling itself ends as it would with no collector.
+    ///
     /// The list is this context's alone. A request tree shares the word this
     /// reads, so a crossing anywhere under it brings *whichever* isolate is
     /// running to a poll — and each then collects what it owns, which is the
     /// same division of the budget `rule:security/isolate-shares-nothing`
     /// already gives it.
     pub(crate) fn collect_if_asked(&mut self) -> bool {
-        if !self.safepoint_flags().contains(SafepointFlags::COLLECT) {
+        if self.unwinding != 0 || !self.safepoint_flags().contains(SafepointFlags::COLLECT) {
             return false;
         }
         self.lower_safepoint(SafepointFlags::COLLECT);
@@ -618,6 +623,15 @@ impl Ctx {
             self.close_gc_pause(started, freed);
         }
         freed > 0
+    }
+
+    /// Runs `body`, the `finally` of an abandoned generator, with every
+    /// collection put off until it has ended ([`Self::unwinding`]).
+    pub(crate) fn while_unwinding<R>(&mut self, body: impl FnOnce(&mut Self) -> R) -> R {
+        self.unwinding = self.unwinding.saturating_add(1);
+        let result = body(self);
+        self.unwinding = self.unwinding.saturating_sub(1);
+        result
     }
 
     /// A handle on the two words this request tree can be stopped through, for
@@ -1595,9 +1609,14 @@ fn safepoint_slow_path(ctx: &mut Ctx) -> i32 {
     // is here for the same reading of the same fact — any ask still standing
     // was raised by the walk's own allocations, above a ceiling this request
     // is no longer over.
-    ctx.lower_safepoint(
-        SafepointFlags::COLLECT | SafepointFlags::MEMORY_LIMIT | SafepointFlags::OUTPUT_LIMIT,
-    );
+    // A collection that `Ctx::unwinding` put off is still owed, so its flag stays
+    // raised.
+    let collect = if ctx.unwinding == 0 {
+        SafepointFlags::COLLECT
+    } else {
+        SafepointFlags::empty()
+    };
+    ctx.lower_safepoint(collect | SafepointFlags::MEMORY_LIMIT | SafepointFlags::OUTPUT_LIMIT);
     crate::OK
 }
 

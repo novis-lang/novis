@@ -6132,10 +6132,12 @@ unsafe fn unwind_abandoned(ptr: *mut ObjHeader, target: *const u8) -> bool {
         // The resurrection: `gen#unwind` retains and `advance()` releases, and
         // that pair must not cross zero.
         bump(ptr);
-        ctx.with_pending_set_aside(|ctx| {
-            // The reference the resurrection just made is the one this
-            // borrows for the length of the call.
-            let _ = crate::dispatch::call_unwind(ctx, Value::from_obj_ptr(ptr), target);
+        ctx.while_unwinding(|ctx| {
+            ctx.with_pending_set_aside(|ctx| {
+                // The reference the resurrection just made is the one this
+                // borrows for the length of the call.
+                let _ = crate::dispatch::call_unwind(ctx, Value::from_obj_ptr(ptr), target);
+            });
         });
         // Above one, a `finally` stored the object somewhere. Dropping the
         // resurrection's reference cannot reach zero then, so this is a plain

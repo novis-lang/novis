@@ -431,6 +431,17 @@ pub struct Ctx {
     /// offset [`RELEASE_HOLD_OFFSET`] names. No program code runs in between,
     /// so no hold is ever inside another.
     pub(crate) release_hold: u64,
+    /// How many `finally` blocks of abandoned generators are running, one
+    /// inside another ([`Ctx::while_unwinding`]). While it is not zero, no
+    /// collection runs: a release runs such a block, and a slot may then still
+    /// name the array that release has freed. A lent body frees its parameter
+    /// before the caller's store gives the slot its new value
+    /// (`rule:types/a-replaced-value-is-changed-in-place`), and
+    /// [`crate::object::collect`] reads every slot.
+    ///
+    /// **What it spends:** one word per context, and one add and one subtract
+    /// per abandoned generator.
+    unwinding: usize,
     /// The generators whose last reference went while the hold was on, each
     /// with one reference this list owns, in the order they were released.
     /// The end of the hold releases them ([`crate::object::end_release_hold`]).

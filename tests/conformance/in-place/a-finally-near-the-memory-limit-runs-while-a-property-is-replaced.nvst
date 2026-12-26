@@ -1,0 +1,75 @@
+--TEST--
+a `finally` that a release runs near the memory limit ends normally while the property that had the generator is being replaced — `rule:types/a-replaced-value-is-changed-in-place`
+--FILE--
+<?nvs
+final class Heavy {
+    // This `finally` uses more than seven eighths of the memory limit, where the
+    // collector of cycles starts.
+    public static function steps(): Iterator<int> {
+        try {
+            yield 1;
+        } finally {
+            array<string> $parts = [];
+            for (int $i = 0; $i < 144; $i++) {
+                $parts[] = Core\Str::repeat("x", 100000);
+            }
+            echo "finally ", Core\Arr::count($parts), "\n";
+        }
+    }
+
+    // The array has the only reference to a generator that waits inside its `try`.
+    public static function started(): array<mixed> {
+        Iterator<int> $steps = Heavy::steps();
+        $steps->advance();
+        return ["k" => $steps];
+    }
+}
+
+final class Box {
+    public array<mixed> $rows = [];
+
+    private function replaced(array<mixed> $rows, array<mixed> $new): array<mixed> {
+        return $new;
+    }
+
+    private function grown(array<mixed> $rows, array<mixed> $gone): array<mixed> {
+        $rows[] = 1;
+        return $rows;
+    }
+
+    // The method frees the array that `$this->rows` still names.
+    public function byMethod(): void {
+        $this->rows = Heavy::started();
+        $this->rows = $this->replaced($this->rows, [1, 2]);
+        echo "method: ", Core\Json::encode($this->rows), "\n";
+    }
+
+    // The append may move the array, and then the method frees the generator.
+    public function byAppend(): void {
+        $this->rows = Core\Arr::map([1, 2, 3, 4], fn (int $v): mixed => [$v]);
+        $this->rows = $this->grown($this->rows, Heavy::started());
+        echo "append: ", Core\Json::encode($this->rows), "\n";
+    }
+
+    // A `Core` member frees the entry with the generator.
+    public function byMember(): void {
+        $this->rows = Heavy::started();
+        $this->rows["b"] = 2;
+        $this->rows = Core\Arr::slice($this->rows, 1);
+        echo "member: ", Core\Json::encode($this->rows), "\n";
+    }
+}
+
+(new Box())->byMethod();
+(new Box())->byAppend();
+(new Box())->byMember();
+--FILE nvs.toml--
+[limits]
+memory = "16M"
+--EXPECT--
+finally 144
+method: [1,2]
+finally 144
+append: [[1],[2],[3],[4],1]
+finally 144
+member: [2]
