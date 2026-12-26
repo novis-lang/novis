@@ -8944,211 +8944,318 @@
       "claim": "Extension sandbox or capability escape",
       "table": "extension-imports",
       "path": "nvs:ext/log@1.0.0 write",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-ext/tests/wasi.rs::a_guest_writing_to_nvs_ext_log_reaches_the_request_log_under_its_name"
+      ]
     },
     {
       "claim": "Extension sandbox or capability escape",
       "table": "extension-imports",
       "path": "nvs:ext/settings@1.0.0 get",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-ext/tests/wasi.rs::a_guest_reads_its_settings_block_from_the_request_snapshot"
+      ]
     },
     {
       "claim": "Extension sandbox or capability escape",
       "table": "extension-imports",
       "path": "nvs:ext/types@1.0.0 [constructor]bytes",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-ext/tests/wasi.rs::every_accessor_refuses_a_handle_kept_past_its_call"
+      ]
     },
     {
       "claim": "Extension sandbox or capability escape",
       "table": "extension-imports",
       "path": "nvs:ext/types@1.0.0 [method]bytes.append",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-ext/tests/bytes.rs::a_result_past_the_budget_stops_at_the_memory_limit",
+        "test:crates/nvs-ext/tests/wasi.rs::every_accessor_refuses_a_handle_kept_past_its_call"
+      ]
     },
     {
       "claim": "Extension sandbox or capability escape",
       "table": "extension-imports",
       "path": "nvs:ext/types@1.0.0 [method]bytes.range",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-ext/tests/wasi.rs::every_accessor_refuses_a_handle_kept_past_its_call"
+      ]
     },
     {
       "claim": "Extension sandbox or capability escape",
       "table": "extension-imports",
       "path": "nvs:ext/types@1.0.0 [method]bytes.read",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-ext/tests/wasi.rs::every_accessor_refuses_a_handle_kept_past_its_call"
+      ]
     },
     {
       "claim": "Extension sandbox or capability escape",
       "table": "extension-imports",
       "path": "nvs:ext/types@1.0.0 [method]bytes.size",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-ext/tests/wasi.rs::every_accessor_refuses_a_handle_kept_past_its_call"
+      ]
     },
     {
       "claim": "Extension sandbox or capability escape",
       "table": "extension-imports",
       "path": "nvs:ext/types@1.0.0 [method]value.as-bool",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-ext/tests/wasi.rs::every_accessor_refuses_a_handle_kept_past_its_call"
+      ]
     },
     {
       "claim": "Extension sandbox or capability escape",
       "table": "extension-imports",
       "path": "nvs:ext/types@1.0.0 [method]value.as-bytes",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-ext/tests/convert.rs::a_whole_lent_source_larger_than_the_memory_left_is_refused_before_it_is_read",
+        "test:crates/nvs-ext/tests/wasi.rs::every_accessor_refuses_a_handle_kept_past_its_call"
+      ]
     },
     {
       "claim": "Extension sandbox or capability escape",
       "table": "extension-imports",
       "path": "nvs:ext/types@1.0.0 [method]value.as-float",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-ext/tests/wasi.rs::every_accessor_refuses_a_handle_kept_past_its_call"
+      ]
     },
     {
       "claim": "Extension sandbox or capability escape",
       "table": "extension-imports",
       "path": "nvs:ext/types@1.0.0 [method]value.as-int",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-ext/tests/wasi.rs::every_accessor_refuses_a_handle_kept_past_its_call"
+      ]
     },
     {
       "claim": "Extension sandbox or capability escape",
       "table": "extension-imports",
       "path": "nvs:ext/types@1.0.0 [method]value.as-string",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-ext/tests/wasi.rs::every_accessor_refuses_a_handle_kept_past_its_call"
+      ]
     },
     {
       "claim": "Extension sandbox or capability escape",
       "table": "extension-imports",
       "path": "nvs:ext/types@1.0.0 [method]value.as-uint",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-ext/tests/wasi.rs::every_accessor_refuses_a_handle_kept_past_its_call"
+      ]
     },
     {
       "claim": "Extension sandbox or capability escape",
       "table": "extension-imports",
       "path": "nvs:ext/types@1.0.0 [method]value.class-name",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-ext/tests/wasi.rs::every_accessor_refuses_a_handle_kept_past_its_call"
+      ]
     },
     {
       "claim": "Extension sandbox or capability escape",
       "table": "extension-imports",
       "path": "nvs:ext/types@1.0.0 [method]value.element",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-ext/tests/wasi.rs::every_accessor_refuses_a_handle_kept_past_its_call"
+      ]
     },
     {
       "claim": "Extension sandbox or capability escape",
       "table": "extension-imports",
       "path": "nvs:ext/types@1.0.0 [method]value.field",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-ext/tests/wasi.rs::every_accessor_refuses_a_handle_kept_past_its_call"
+      ]
     },
     {
       "claim": "Extension sandbox or capability escape",
       "table": "extension-imports",
       "path": "nvs:ext/types@1.0.0 [method]value.key",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-ext/tests/wasi.rs::every_accessor_refuses_a_handle_kept_past_its_call"
+      ]
     },
     {
       "claim": "Extension sandbox or capability escape",
       "table": "extension-imports",
       "path": "nvs:ext/types@1.0.0 [method]value.kind",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-ext/tests/wasi.rs::every_accessor_refuses_a_handle_kept_past_its_call"
+      ]
     },
     {
       "claim": "Extension sandbox or capability escape",
       "table": "extension-imports",
       "path": "nvs:ext/types@1.0.0 [method]value.length",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-ext/tests/wasi.rs::every_accessor_refuses_a_handle_kept_past_its_call"
+      ]
     },
     {
       "claim": "Extension sandbox or capability escape",
       "table": "extension-imports",
       "path": "nvs:ext/types@1.0.0 [method]value.range",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-ext/tests/wasi.rs::every_accessor_refuses_a_handle_kept_past_its_call"
+      ]
     },
     {
       "claim": "Extension sandbox or capability escape",
       "table": "extension-imports",
       "path": "nvs:ext/types@1.0.0 [method]value.size",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-ext/tests/wasi.rs::every_accessor_refuses_a_handle_kept_past_its_call"
+      ]
     },
     {
       "claim": "Extension sandbox or capability escape",
       "table": "extension-imports",
       "path": "nvs:ext/types@1.0.0 bytes",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-ext/tests/wasi.rs::every_accessor_refuses_a_handle_kept_past_its_call"
+      ]
     },
     {
       "claim": "Extension sandbox or capability escape",
       "table": "extension-imports",
       "path": "nvs:ext/types@1.0.0 value",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-ext/tests/wasi.rs::every_accessor_refuses_a_handle_kept_past_its_call"
+      ]
     },
     {
       "claim": "Extension sandbox or capability escape",
       "table": "extension-imports",
       "path": "wasi:cli/environment",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-ext/tests/wasi.rs::a_guest_sees_no_environment_no_arguments_and_no_directories"
+      ]
     },
     {
       "claim": "Extension sandbox or capability escape",
       "table": "extension-imports",
       "path": "wasi:cli/exit",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-ext/tests/wasi.rs::a_guest_calling_exit_throws_extension_error_and_the_next_call_succeeds"
+      ]
     },
     {
       "claim": "Extension sandbox or capability escape",
       "table": "extension-imports",
       "path": "wasi:cli/stderr",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-ext/tests/wasi.rs::a_guest_writing_to_stdout_and_stderr_reaches_the_request_log_at_debug"
+      ]
     },
     {
       "claim": "Extension sandbox or capability escape",
       "table": "extension-imports",
       "path": "wasi:cli/stdin",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-ext/tests/wasi.rs::a_guest_reading_stdin_reads_nothing"
+      ]
     },
     {
       "claim": "Extension sandbox or capability escape",
       "table": "extension-imports",
       "path": "wasi:cli/stdout",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-ext/tests/wasi.rs::a_guest_writing_to_stdout_and_stderr_reaches_the_request_log_at_debug"
+      ]
     },
     {
       "claim": "Extension sandbox or capability escape",
       "table": "extension-imports",
       "path": "wasi:cli/terminal-input",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-ext/tests/wasi.rs::a_guest_finds_no_terminal_and_reads_its_requests_monotonic_clock_and_insecure_bytes"
+      ]
     },
     {
       "claim": "Extension sandbox or capability escape",
       "table": "extension-imports",
       "path": "wasi:cli/terminal-output",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-ext/tests/wasi.rs::a_guest_finds_no_terminal_and_reads_its_requests_monotonic_clock_and_insecure_bytes"
+      ]
     },
     {
       "claim": "Extension sandbox or capability escape",
       "table": "extension-imports",
       "path": "wasi:cli/terminal-stderr",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-ext/tests/wasi.rs::a_guest_finds_no_terminal_and_reads_its_requests_monotonic_clock_and_insecure_bytes"
+      ]
     },
     {
       "claim": "Extension sandbox or capability escape",
       "table": "extension-imports",
       "path": "wasi:cli/terminal-stdin",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-ext/tests/wasi.rs::a_guest_finds_no_terminal_and_reads_its_requests_monotonic_clock_and_insecure_bytes"
+      ]
     },
     {
       "claim": "Extension sandbox or capability escape",
       "table": "extension-imports",
       "path": "wasi:cli/terminal-stdout",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-ext/tests/wasi.rs::a_guest_finds_no_terminal_and_reads_its_requests_monotonic_clock_and_insecure_bytes"
+      ]
     },
     {
       "claim": "Extension sandbox or capability escape",
       "table": "extension-imports",
       "path": "wasi:clocks/monotonic-clock",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-ext/tests/wasi.rs::a_guest_finds_no_terminal_and_reads_its_requests_monotonic_clock_and_insecure_bytes"
+      ]
     },
     {
       "claim": "Extension sandbox or capability escape",
       "table": "extension-imports",
       "path": "wasi:clocks/wall-clock",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-ext/tests/wasi.rs::a_guest_reading_the_wall_clock_under_a_fixed_clock_reads_the_fixed_time"
+      ]
     },
     {
       "claim": "Extension sandbox or capability escape",
@@ -9179,13 +9286,27 @@
       "claim": "Extension sandbox or capability escape",
       "table": "extension-imports",
       "path": "wasi:http/outgoing-handler",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-ext/tests/http.rs::a_guest_http_call_to_a_host_the_caller_does_not_hold_fails",
+        "test:crates/nvs-ext/tests/http.rs::a_guest_http_call_to_a_host_the_entry_does_not_grant_fails",
+        "test:crates/nvs-ext/tests/http.rs::a_guest_http_call_to_a_host_the_manifest_does_not_request_fails",
+        "test:crates/nvs-ext/tests/http.rs::a_guest_http_call_to_a_private_address_fails_under_the_address_policy",
+        "test:crates/nvs-ext/tests/http.rs::a_redirect_to_a_host_only_the_caller_may_reach_is_denied"
+      ]
     },
     {
       "claim": "Extension sandbox or capability escape",
       "table": "extension-imports",
       "path": "wasi:http/types",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-ext/tests/http.rs::a_guest_http_call_to_a_host_the_caller_does_not_hold_fails",
+        "test:crates/nvs-ext/tests/http.rs::a_guest_http_call_to_a_host_the_entry_does_not_grant_fails",
+        "test:crates/nvs-ext/tests/http.rs::a_guest_http_call_to_a_host_the_manifest_does_not_request_fails",
+        "test:crates/nvs-ext/tests/http.rs::a_guest_http_call_to_a_private_address_fails_under_the_address_policy",
+        "test:crates/nvs-ext/tests/http.rs::a_redirect_to_a_host_only_the_caller_may_reach_is_denied"
+      ]
     },
     {
       "claim": "Extension sandbox or capability escape",
@@ -9197,31 +9318,51 @@
       "claim": "Extension sandbox or capability escape",
       "table": "extension-imports",
       "path": "wasi:io/poll",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-ext/src/wasi.rs::a_guest_cannot_fill_the_resource_table_past_its_cap",
+        "test:crates/nvs-ext/tests/http.rs::a_guest_waiting_on_an_http_response_lets_another_task_on_its_core_run"
+      ]
     },
     {
       "claim": "Extension sandbox or capability escape",
       "table": "extension-imports",
       "path": "wasi:io/streams",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-ext/src/wasi.rs::a_guest_cannot_fill_the_resource_table_past_its_cap",
+        "test:crates/nvs-ext/tests/wasi.rs::a_guest_reading_stdin_reads_nothing",
+        "test:crates/nvs-ext/tests/wasi.rs::a_guest_writing_to_stdout_and_stderr_reaches_the_request_log_at_debug"
+      ]
     },
     {
       "claim": "Extension sandbox or capability escape",
       "table": "extension-imports",
       "path": "wasi:random/insecure",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-ext/tests/wasi.rs::a_guest_asking_for_more_random_bytes_than_its_request_has_left_reaches_the_memory_limit",
+        "test:crates/nvs-ext/tests/wasi.rs::a_guest_finds_no_terminal_and_reads_its_requests_monotonic_clock_and_insecure_bytes"
+      ]
     },
     {
       "claim": "Extension sandbox or capability escape",
       "table": "extension-imports",
       "path": "wasi:random/insecure-seed",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-ext/tests/wasi.rs::a_guest_finds_no_terminal_and_reads_its_requests_monotonic_clock_and_insecure_bytes"
+      ]
     },
     {
       "claim": "Extension sandbox or capability escape",
       "table": "extension-imports",
       "path": "wasi:random/random",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-ext/tests/wasi.rs::a_guest_asking_for_more_random_bytes_than_its_request_has_left_reaches_the_memory_limit",
+        "test:crates/nvs-ext/tests/wasi.rs::a_guest_drawing_random_bytes_under_a_seed_draws_the_seeded_bytes"
+      ]
     },
     {
       "claim": "Extension sandbox or capability escape",

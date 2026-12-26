@@ -5,7 +5,8 @@
 //! request's. A guest shaped like a toolchain's libc fits one slot, and its `exit` throws. The
 //! world half: `nvs:ext/log` writes to the request's log under the extension's class, and
 //! `nvs:ext/settings` reads the extension's block from the request's configuration, which boot
-//! checks against the manifest's keys.
+//! checks against the manifest's keys. A `value` or `bytes` handle of `nvs:ext/types` ends with
+//! its call.
 //!
 //! Each guest is a core module written against the canonical ABI, made a component by
 //! `wit-component` from its world, so no wasm toolchain is needed.
@@ -21,6 +22,7 @@ use std::time::Duration;
 use parking_lot::Mutex;
 
 use nvs_ext::call::{Budget, Class, Failure, Host, Level, Outcome, Request};
+use nvs_ext::convert::{Key, Value};
 use nvs_ext::load::{Extension, pin as pin_of};
 use nvs_ext::manifest::Manifest;
 use nvs_ext::source::{FORMAT, Source};
@@ -295,6 +297,9 @@ fn declaring(host: &Host, bytes: &[u8], manifest: &str) -> Extension {
     }
 }
 
+/// What the monotonic clock of a [`Recorder`] reads.
+const MONOTONIC: u64 = 77;
+
 /// One record a guest wrote to its request's log: the level, the channel and the message.
 type Record = (Level, String, String);
 
@@ -367,7 +372,7 @@ impl Budget for Recorder {
     }
 
     fn monotonic_clock(&self) -> u64 {
-        0
+        MONOTONIC
     }
 
     fn random(&self, out: &mut [u8]) {
@@ -762,4 +767,266 @@ fn a_guest_calling_exit_throws_extension_error_and_the_next_call_succeeds() {
     assert!(message.contains("`exit`"), "{message}");
     let out = ask(&request, &extension, "run").expect("the next call returns");
     assert_eq!(out, [Val::U32(0)]);
+}
+
+/// The world of a guest that reads what no other guest here does: the three terminals, the two
+/// insecure generators and the monotonic clock.
+const REST_WIT: &str = "package shop:rest;
+
+interface api {
+    terminals: func() -> u32;
+    insecure: func() -> s64;
+    insecure-bytes: func() -> s64;
+    seed: func() -> s64;
+    monotonic: func() -> s64;
+}
+
+world guest {
+    import wasi:cli/terminal-stdin@0.2.12;
+    import wasi:cli/terminal-stdout@0.2.12;
+    import wasi:cli/terminal-stderr@0.2.12;
+    import wasi:random/insecure@0.2.12;
+    import wasi:random/insecure-seed@0.2.12;
+    import wasi:clocks/monotonic-clock@0.2.12;
+    export api;
+}
+";
+
+/// The guest's core module. `terminals` counts the terminals the three `get-terminal-*` give.
+/// `seed` returns the first half of `insecure-seed`. `insecure-bytes` returns the eight bytes
+/// `get-insecure-random-bytes` gives, read little-endian.
+const REST_CORE: &str = r#"(module
+  (import "wasi:cli/terminal-stdin@0.2.12" "get-terminal-stdin" (func $in (param i32)))
+  (import "wasi:cli/terminal-stdout@0.2.12" "get-terminal-stdout" (func $out (param i32)))
+  (import "wasi:cli/terminal-stderr@0.2.12" "get-terminal-stderr" (func $err (param i32)))
+  (import "wasi:random/insecure@0.2.12" "get-insecure-random-u64" (func $draw (result i64)))
+  (import "wasi:random/insecure@0.2.12" "get-insecure-random-bytes" (func $fill (param i64 i32)))
+  (import "wasi:random/insecure-seed@0.2.12" "insecure-seed" (func $seed (param i32)))
+  (import "wasi:clocks/monotonic-clock@0.2.12" "now" (func $now (result i64)))
+  (memory (export "memory") 1)
+  (global $heap (mut i32) (i32.const 4096))
+  (func (export "cabi_realloc") (param i32 i32 i32 i32) (result i32) (local $at i32)
+    (local.set $at
+      (i32.and
+        (i32.add (global.get $heap) (i32.sub (local.get 2) (i32.const 1)))
+        (i32.sub (i32.const 0) (local.get 2))))
+    (global.set $heap (i32.add (local.get $at) (local.get 3)))
+    (local.get $at))
+  (func (export "shop:rest/api#terminals") (result i32)
+    (call $in (i32.const 16))
+    (call $out (i32.const 32))
+    (call $err (i32.const 48))
+    (i32.add
+      (i32.load8_u (i32.const 16))
+      (i32.add (i32.load8_u (i32.const 32)) (i32.load8_u (i32.const 48)))))
+  (func (export "shop:rest/api#insecure") (result i64)
+    (call $draw))
+  (func (export "shop:rest/api#insecure-bytes") (result i64)
+    (call $fill (i64.const 8) (i32.const 16))
+    (i64.load (i32.load (i32.const 16))))
+  (func (export "shop:rest/api#seed") (result i64)
+    (call $seed (i32.const 16))
+    (i64.load (i32.const 16)))
+  (func (export "shop:rest/api#monotonic") (result i64)
+    (call $now)))"#;
+
+const REST_METHODS: &str = r#"[
+  {"name": "terminals", "params": [], "returns": "int"},
+  {"name": "insecure", "params": [], "returns": "int"},
+  {"name": "insecureBytes", "params": [], "returns": "int"},
+  {"name": "seed", "params": [], "returns": "int"},
+  {"name": "monotonic", "params": [], "returns": "int"}
+]"#;
+
+#[test]
+fn a_guest_finds_no_terminal_and_reads_its_requests_monotonic_clock_and_insecure_bytes() {
+    let seed = 7;
+    let host = Host::new(1, |_| Ok(())).expect("the host starts");
+    let extension = extension(
+        &host,
+        &guest_bytes(REST_WIT, REST_CORE),
+        "Shop\\\\Rest",
+        "shop:rest/api",
+        REST_METHODS,
+    );
+    let request = host.request(Arc::new(Recorder::fixed(Duration::ZERO, seed)) as Arc<dyn Budget>);
+    let read = |method: &str| ask(&request, &extension, method).expect("the call returns");
+    assert_eq!(
+        read("terminals"),
+        [Val::U32(0)],
+        "the guest found a terminal"
+    );
+    let mut expected = Seeded(seed);
+    let mut next = || [Val::S64(i64::from_le_bytes(expected.next().to_le_bytes()))];
+    assert_eq!(read("insecure"), next());
+    assert_eq!(read("insecureBytes"), next());
+    assert_eq!(read("seed"), next());
+    assert_eq!(
+        read("monotonic"),
+        [Val::S64(MONOTONIC.cast_signed())],
+        "the clock is the request's"
+    );
+}
+
+/// The world of a guest that keeps a handle past the call it was given in.
+const KEEPER_WIT: &str = "package shop:keeper;
+
+interface api {
+    use nvs:ext/types@1.0.0.{value, bytes};
+    keep: func(value: borrow<value>, which: s64);
+    stale: func(which: s64);
+    unused: func(value: borrow<bytes>);
+}
+
+world guest {
+    export api;
+}
+";
+
+/// The names of the accessors in the function table of [`KEEPER_CORE`], in its order.
+const ACCESSORS: &[&str] = &[
+    "value.kind",
+    "value.as-bool",
+    "value.as-bytes",
+    "value.as-float",
+    "value.as-int",
+    "value.as-string",
+    "value.as-uint",
+    "value.class-name",
+    "value.element",
+    "value.field",
+    "value.key",
+    "value.length",
+    "value.range",
+    "value.size",
+    "bytes.append",
+    "bytes.range",
+    "bytes.read",
+    "bytes.size",
+];
+
+/// The guest's core module. `keep` keeps a handle on the first element of its argument and a
+/// `bytes` it makes, and calls accessor `which` on the one it belongs to. `stale` calls the same
+/// accessor on the kept handle in a later call. Entries from 14 on are those of `bytes`.
+const KEEPER_CORE: &str = r#"(module
+  (type $accessor (func (param i32)))
+  (import "nvs:ext/types@1.0.0" "[method]value.kind" (func $kind (param i32) (result i32)))
+  (import "nvs:ext/types@1.0.0" "[method]value.as-bool" (func $as_bool (param i32 i32)))
+  (import "nvs:ext/types@1.0.0" "[method]value.as-bytes" (func $as_bytes (param i32 i32)))
+  (import "nvs:ext/types@1.0.0" "[method]value.as-float" (func $as_float (param i32 i32)))
+  (import "nvs:ext/types@1.0.0" "[method]value.as-int" (func $as_int (param i32 i32)))
+  (import "nvs:ext/types@1.0.0" "[method]value.as-string" (func $as_string (param i32 i32)))
+  (import "nvs:ext/types@1.0.0" "[method]value.as-uint" (func $as_uint (param i32 i32)))
+  (import "nvs:ext/types@1.0.0" "[method]value.class-name" (func $class (param i32 i32)))
+  (import "nvs:ext/types@1.0.0" "[method]value.element" (func $element (param i32 i64 i32)))
+  (import "nvs:ext/types@1.0.0" "[method]value.field" (func $field (param i32 i32 i32 i32)))
+  (import "nvs:ext/types@1.0.0" "[method]value.key" (func $key (param i32 i64 i32)))
+  (import "nvs:ext/types@1.0.0" "[method]value.length" (func $length (param i32 i32)))
+  (import "nvs:ext/types@1.0.0" "[method]value.range" (func $range (param i32 i64 i64 i32)))
+  (import "nvs:ext/types@1.0.0" "[method]value.size" (func $size (param i32 i32)))
+  (import "nvs:ext/types@1.0.0" "[resource-drop]value" (func $drop (param i32)))
+  (import "nvs:ext/types@1.0.0" "[constructor]bytes" (func $new (result i32)))
+  (import "nvs:ext/types@1.0.0" "[method]bytes.append" (func $append (param i32 i32 i32)))
+  (import "nvs:ext/types@1.0.0" "[method]bytes.range" (func $part (param i32 i64 i64 i32)))
+  (import "nvs:ext/types@1.0.0" "[method]bytes.read" (func $read (param i32 i32)))
+  (import "nvs:ext/types@1.0.0" "[method]bytes.size" (func $count (param i32) (result i64)))
+  (memory (export "memory") 1)
+  (global $heap (mut i32) (i32.const 4096))
+  (global $value (mut i32) (i32.const 0))
+  (global $bytes (mut i32) (i32.const 0))
+  (table 18 funcref)
+  (elem (i32.const 0) $0 $1 $2 $3 $4 $5 $6 $7 $8 $9 $10 $11 $12 $13 $14 $15 $16 $17)
+  (data (i32.const 64) "0")
+  (func (export "cabi_realloc") (param i32 i32 i32 i32) (result i32) (local $at i32)
+    (local.set $at
+      (i32.and
+        (i32.add (global.get $heap) (i32.sub (local.get 2) (i32.const 1)))
+        (i32.sub (i32.const 0) (local.get 2))))
+    (global.set $heap (i32.add (local.get $at) (local.get 3)))
+    (local.get $at))
+  (func $0 (param i32) (drop (call $kind (local.get 0))))
+  (func $1 (param i32) (call $as_bool (local.get 0) (i32.const 16)))
+  (func $2 (param i32) (call $as_bytes (local.get 0) (i32.const 16)))
+  (func $3 (param i32) (call $as_float (local.get 0) (i32.const 16)))
+  (func $4 (param i32) (call $as_int (local.get 0) (i32.const 16)))
+  (func $5 (param i32) (call $as_string (local.get 0) (i32.const 16)))
+  (func $6 (param i32) (call $as_uint (local.get 0) (i32.const 16)))
+  (func $7 (param i32) (call $class (local.get 0) (i32.const 16)))
+  (func $8 (param i32) (call $element (local.get 0) (i64.const 0) (i32.const 16)))
+  (func $9 (param i32) (call $field (local.get 0) (i32.const 64) (i32.const 1) (i32.const 16)))
+  (func $10 (param i32) (call $key (local.get 0) (i64.const 0) (i32.const 16)))
+  (func $11 (param i32) (call $length (local.get 0) (i32.const 16)))
+  (func $12 (param i32) (call $range (local.get 0) (i64.const 0) (i64.const 1) (i32.const 16)))
+  (func $13 (param i32) (call $size (local.get 0) (i32.const 16)))
+  (func $14 (param i32) (call $append (local.get 0) (i32.const 64) (i32.const 1)))
+  (func $15 (param i32) (call $part (local.get 0) (i64.const 0) (i64.const 1) (i32.const 16)))
+  (func $16 (param i32) (call $read (local.get 0) (i32.const 16)))
+  (func $17 (param i32) (drop (call $count (local.get 0))))
+  (func $call (param $which i32)
+    (call_indirect (type $accessor)
+      (select (global.get $value) (global.get $bytes)
+        (i32.lt_u (local.get $which) (i32.const 14)))
+      (local.get $which)))
+  (func (export "shop:keeper/api#keep") (param $v i32) (param $which i64)
+    (call $element (local.get $v) (i64.const 0) (i32.const 32))
+    (global.set $value (i32.load (i32.const 36)))
+    (call $drop (local.get $v))
+    (global.set $bytes (call $new))
+    (call $call (i32.wrap_i64 (local.get $which))))
+  (func (export "shop:keeper/api#stale") (param $which i64)
+    (call $call (i32.wrap_i64 (local.get $which))))
+  (func (export "shop:keeper/api#unused") (param i32)))"#;
+
+const KEEPER_METHODS: &str = r#"[
+  {"name": "keep", "params": [{"name": "value", "type": "mixed"}, {"name": "which", "type": "int"}],
+    "returns": "void"},
+  {"name": "stale", "params": [{"name": "which", "type": "int"}], "returns": "void"}
+]"#;
+
+/// Attack: an extension keeps a handle of one call and reads it in the next one. Every accessor
+/// of `value` and `bytes` ends that call, and each works on the same handle while its own call
+/// runs.
+#[test]
+fn every_accessor_refuses_a_handle_kept_past_its_call() {
+    let world = nvs_repo::path("wit/nvs-ext/types.wit");
+    let types = std::fs::read_to_string(world).expect("the world's types read");
+    let methods = types
+        .lines()
+        .map(str::trim)
+        .filter(|line| !line.starts_with("//") && line.contains(": func("))
+        .count();
+    assert_eq!(
+        methods,
+        ACCESSORS.len(),
+        "an accessor this guest does not call"
+    );
+
+    let host = Host::new(1, |_| Ok(())).expect("the host starts");
+    let extension = extension(
+        &host,
+        &guest_bytes(KEEPER_WIT, KEEPER_CORE),
+        "Shop\\\\Keeper",
+        "shop:keeper/api",
+        KEEPER_METHODS,
+    );
+    let request = host.request(Arc::new(Recorder::default()) as Arc<dyn Budget>);
+    let list = |value: Value| Value::Array(vec![(Key::Int(0), value)]);
+    for (which, name) in (0_i64..).zip(ACCESSORS) {
+        let call = |method: &str, args: Vec<Value>| {
+            block_on(request.call_values(&extension, method, args))
+        };
+        let held = list(list(Value::Int(7)));
+        assert_eq!(
+            call("keep", vec![held, Value::Int(which)]),
+            Ok(None),
+            "`{name}` works while its call runs"
+        );
+        match call("stale", vec![Value::Int(which)]) {
+            Err(Failure::Trap(crash)) => assert!(
+                crash.reason.contains("handle is not one this call"),
+                "`{name}`: {crash:?}"
+            ),
+            other => panic!("`{name}` read a handle of an ended call: {other:?}"),
+        }
+    }
 }
