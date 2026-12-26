@@ -10,7 +10,9 @@ After the first call, this name is a histogram. Calling `increment` or `setGauge
 name later throws a `LogicError`. Labels split one histogram into several, for example one per
 database table.
 
-**Good to know:** a program cannot read the histogram back. The call returns nothing.
+**Good to know:** a program cannot read the histogram back. The call returns nothing. All
+applications of one server share the metric names. Start each name with the name of your
+application, such as `shop_query_seconds`.
 
 **The examples below** show recording durations, then recording sizes in bytes, then timing queries
 per table with a label.

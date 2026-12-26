@@ -9,7 +9,9 @@ same name later throws a `LogicError`.
 Labels split one gauge into several, for example one per database. A label value from a request is
 not allowed, because every different value makes a new series.
 
-**Good to know:** a program cannot read the value back. The call returns nothing.
+**Good to know:** a program cannot read the value back. The call returns nothing. All applications
+of one server share the metric names. Start each name with the name of your application, such as
+`shop_waiting_jobs`.
 
 **The examples below** show a count of waiting jobs, then the error for a name that is already a
 counter, then one gauge per connection pool.

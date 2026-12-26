@@ -171,7 +171,19 @@ question ([`observability/the-exporter-is-a-feature-and-core-metrics-is-not`](ob
 without one still accumulates into the per-core registry, so behaviour is identical across builds
 except for the export path. A program that never calls it and serves no requests holds zero series.
 
+**Every application of one server shares the metric names.** The registry is a core's, so two `[[app]]`
+blocks that use one name add to one series, the first of them fixes its kind and labels, and both count
+towards one `max_series`. The error for a second kind names the call site of the first, which may be the
+other application's. An application that runs beside another one starts its names with its own. This
+separates mistakes and not attackers: the applications of one server are trusted to share a process, and
+nothing can be read back from a metric.
+
 **Declined:**
+- **The application as a label or in the name.** Its name is the absolute path of its block, so a release
+  in a new folder would start every series again and break each dashboard. It would also put a path of
+  the server into what leaves the process.
+- **A `max_series` per application.** The bound is the memory of a core, so the operator would have to
+  divide it by the number of applications.
 - **One `record` member taking a kind enum.** The kind is a property of the series and not of the
   call, and one name recorded as two kinds is a bug the call site cannot see
   ([`observability/a-name-is-fixed-to-one-kind`](observability.md#observability-a-name-is-fixed-to-one-kind)).

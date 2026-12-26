@@ -9,7 +9,9 @@ name is a counter. Calling `observe` or `setGauge` with the same name later thro
 Labels split one counter into several, for example one per payment status. A label value from a
 request is not allowed, because every different value makes a new series.
 
-**Good to know:** a program cannot read the total back. The call returns nothing.
+**Good to know:** a program cannot read the total back. The call returns nothing. All applications
+of one server share the metric names. Start each name with the name of your application, such as
+`shop_orders_total`.
 
 **The examples below** show counting one event, then adding more than one with `by`, then counting
 payments by their result.
