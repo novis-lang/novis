@@ -1132,6 +1132,10 @@ session the bullets it ranks highest for the live goal, and names how many more 
   See `benches/members/README.md` and `benches/members/core/Session/get.scale.nvs`.
 
 ## Running things
+- **A `cargo test` filter that names a file can match no test and still exit 0.** The tests of
+  `endpoint/windows.rs` are in the module `endpoint::sys`, so the filter `endpoint::windows` ran nothing on Windows, and
+  `endpoint::unix` nothing in WSL. Grep the output for the `test <name> ... ok` line of the test you wrote. See
+  `crates/nvs-host/src/endpoint.rs`.
 - **A red `verify` step hides every step after it, and the escape check names one finding per
   binary, so sweep a class of red before the next run.** In `route-path-rules`' full gate, four
   runs each found a new red: rules-render, then tsc, then the tests, then one more

@@ -295,43 +295,77 @@ The session keeps the judgment, the tests and the register.
 
 ### State
 
-Stages 1 and 2 are done. Stage 3 is open. Its open rows are the 209 of the table `shared-state` and those written by hand,
-of which the rows of `crates/nvs-stdlib/src/queue` and `crates/nvs-db/src/reset.rs` are `guarded` now.
+Stages 1 and 2 are done. Stage 3 is open. Two faults of the compile cache are confirmed and not fixed. They are the first
+two items of *Next*.
 
-Landed in the last session, for pooled database connections (`rule:security/db-pool-reset-is-a-boundary`):
+Landed in the last session:
 
-- SQLite's reset returns `changes()` to zero, and `total_changes()` throws on every connection (`refuse_total_changes`,
-  `crates/nvs-db/src/sqlite.rs`). Both tests were red without the fix.
-- PostgreSQL's reset sends a new seed for `random()` (`new_seed`, `crates/nvs-db/src/pg.rs`), because `setseed()` survived it.
-  The test was red on PostgreSQL alone, and is green on all five drivers.
-- The table of session state has a row for row counts and one for advisory locks. Both are green on all five drivers.
+- A shared value whose type is only numbers, flags and empty locks owes no row of the claim (`onlyNumbers`,
+  `tools/nv/cmd/shared-state.ts`). 111 rows left the table `shared-state` and 98 stayed, of which 9 are `guarded`.
+- The reload endpoint has a test that refuses another account, green on Linux as uid 1000, and one that refuses a client
+  from the network, red without `PIPE_REJECT_REMOTE_CLIENTS`. Its row names them and stays `unexamined`, because what a
+  client may ask was not read.
 
-Not run from the session before: the queue's collation test on MariaDB, and the changed debug snapshot (`read`,
+Readers went through all 98 rows and the hand-written ones of channels, schedules and mail. They ran nothing, and no second
+reader followed. Their suspects are in *Next* and in *Backlog*.
+
+Not run from the sessions before: the queue's collation test on MariaDB, and the changed debug snapshot (`read`,
 `crates/nvs-cli/src/worker/snapshot.rs`).
 
-Safe by a second reading, with nothing run: the dedupe columns, tokens and session keys, the queue on PostgreSQL and SQLite,
-and the viewer's `Host`, `Origin` and forwarded `Content-Type`, which goes out with the CSP and `nosniff`.
-
-Green: the build, clippy, `bun nv rules --check`, `bun nv security-claims --check` and `bun nv site --check changes`. The three
-red jobs of the nightly run 51765271013 are of 7d05d59a4c. Their fixes dc97f8bab8 and db6e557a43 are on `main` and not pushed,
-so the sweep names these jobs until a push.
+Green: the build, clippy, the tests of both registers and of the endpoint, `bun nv shared-state --check` and
+`bun nv security-claims --check`. The three red jobs of the nightly run 51765271013 are of 7d05d59a4c. The two Linux jobs
+failed in the test that dc97f8bab8 fixes, and db6e557a43 splits the Miri shards. Both are on `main` and not pushed, so the
+sweep names these jobs until a push.
 
 ### Next
 
 Stage 3, in this order.
 
-- [ ] `data/security-claims.json:1`: the hand-written rows of the claim *Request or isolate boundary escape* that a test already
-  covers get their guards: the cache, topics, the pools of LDAP and mail. Read each test before a row names it.
-  Guards the rows can name: `a_session_one_application_wrote_is_absent_in_another_on_every_store`,
-  `memory_tier_keys_are_scoped_per_app_and_per_generation`, `two_applications_with_one_topic_name_do_not_reach_each_other`,
-  `every_settings_field_the_pool_keys_on_moves_the_key`, `a_pooled_connection_is_always_bound_as_its_block`,
-  `a_reload_starts_a_new_pool` and `a_second_send_reuses_the_connection`.
+- [ ] `crates/nvs-hir/src/requires.rs:695`: a warm start runs old code after a link moved. Confirmed on Windows with a
+  junction and the debug binary: `app.nvs` has `require 'lib/x.nvs'`, `lib` points at `v1`, and two runs write the cache.
+  Then `lib` points at `v2`, and `nvs run --count app.nvs` prints `whole=hit` and the text of `v1`.
+  - The cause: the walk keeps only the resolved path. The manifest (`gather`, `crates/nvs-cli/src/whole.rs:234`, and
+    `Manifest::check`, `crates/nvs-cli/src/cache/per_file/manifest.rs:367`) then reads `v1` again.
+  - The way chosen: the source map keeps each written path that resolves to another one, a manifest has one more kind of read
+    with both paths, and the check resolves the written path again. `FORMAT` goes up by one. It costs one resolve per such
+    path at a warm start, and nothing for a program without links.
+  - The autoload roots resolve the same way (`crates/nvs-hir/src/autoload.rs:1324` and `:1516`, and the other calls of
+    `canonicalize` there). Read in the code, not run.
+  - A running server probably has the same gap: its trace has resolved paths, and only the entry is resolved again (`moved`,
+    `crates/nvs-cli/src/script.rs:3550`). Test it too, beside `a_swapped_current_link_is_read_by_the_next_check` in
+    `crates/nvs-cli/tests/reload_follows_links.rs`.
+  - Decide whether it is a security fix with a vector: a fix deployed by moving the link does not take effect.
+- [ ] `crates/nvs-cli/src/cache/per_file/manifest.rs:83`: the key has no optimisation level. Confirmed: after a normal run,
+  `NOVIS_OPT_LEVEL=none nvs run --count` prints `whole=hit`, so the start takes the manifest of the other level. Add the
+  level to the key, at its three calls in `crates/nvs-cli/src/whole.rs` (`:523`, `:577`, `:687`). `NOVIS_CHECK_TYPES` seems to
+  have the same gap for `nvs run` and `nvs test`. That was read in the code, not run.
+- [ ] `crates/nvs-config/src/cache.rs:808`: the key has fewer CPU features than Cranelift detects. A reader names `sse3`,
+  `ssse3`, `sse4.1`, `lzcnt`, `cmpxchg16b` and some of AVX-512 on x86-64. On aarch64 it names all of them, because the key
+  reads those at build time. It matters only where two machines share one cache. Compare it with `cranelift-native` in the
+  installed version first.
+- [ ] `crates/nvs-stdlib/src/ldap/mod.rs:933`: the schema cache is checked against the pool's key, which has the address of
+  the configuration. The entry does not keep that configuration alive, so a later one at the same address may get the old
+  schema. Read in the code, not run. Then the LDAP row: read whether a program can bind a pooled connection as somebody else.
+- [ ] `crates/nvs-stdlib/src/mail/smtp.rs:782`: `reset` does not check that no reply bytes are left over, as `STARTTLS` does
+  (`:292`), so the extra bytes of one send may be read as the replies of the next. Read in the code, not run. A pooled
+  connection after a message that failed half way has no test either.
+- [ ] `crates/nvs-runtime/src/metrics.rs:1146`: all applications of a server share the metric names, so one can change the
+  series of another or use up `max_series`. The error for a wrong kind names the file and line of the other one. Read in the
+  code, not run. The reader found no rule that says they are shared. Decide it and write the rule.
+- [ ] `crates/nvs-cli/src/extensions.rs:426`: a request that started before a reload and calls its first extension after it may
+  get the new set of extensions with its old configuration. Read in the code, not run.
+- [ ] `data/security-claims.json:1`: the other 89 `shared-state` rows and the hand-written ones. The readers found no test that
+  goes red for channels, for schedules and for most values set once at the start. The shared cache tier and `graph.rs` were
+  not read. A value set once from the program file or the command line may need a guard that a check derives, as for numbers.
 - [ ] `crates/nvs-cli/src/debug/open.rs:203`: the link with the token is an argument of `xdg-open` and `open`, which `ps` shows to
   other accounts on Linux and macOS. The token is valid until `--new-token`. Read in the code, and no way is chosen yet:
   - A code that works once is not enough alone. It is in the arguments too, and another account that polls `ps` can use it before
     the browser has started.
   - A private file that forwards the browser to the link keeps the token out of the arguments, and fits macOS. A browser from a
     snap on Linux may not read a hidden folder, so there it may show an error. Not run.
+  - A browser that the command starts may keep the link in its arguments for as long as it runs. A click on a printed link may
+    do the same. So an account check of each loopback connection on Linux covers more than a code does. It must still admit
+    the person where the viewer runs as root or as a service account, and how is not decided.
   - On Linux the service can check a code's sender: `/proc/net/tcp` and `tcp6` name the account of a local socket. Account 0
     passes too, because WSL may forward a Windows browser as root. Where the table has no row, such as behind a published port,
     `nvs debug open` prints the link as it does when no browser starts.
@@ -341,20 +375,8 @@ Stage 3, in this order.
   `localhost` and `127.0.0.1`, and still gives one sign-in for every service. A hostile server can send the browser to
   that name at its own port, so it is no full fix, and not every browser may resolve the name. Decide whether it is worth it, or
   state the limit in the viewer's rule.
-- [ ] `crates/nvs-host/src/endpoint/unix.rs:77`: the uid check has no test that refuses another uid, and
-  `PIPE_REJECT_REMOTE_CLIENTS` has none either. Then the rows of the reload endpoint and the viewer get their guards.
-- [ ] `crates/nvs-hir/src/requires.rs:696`: everything a stored compile fact depends on is in its key. One reader is done and no
-  second one. It found no grant, restriction or mark that goes stale. Its suspects, none run:
-  - A `require` through a link stores only the resolved path. When `lib` moves from `v1` to `v2` and `v1` stays on disk, a warm
-    start may run the old code (`crates/nvs-cli/src/whole.rs:276`). The test is that move, with `--count`. Whether a running
-    server's check has the same gap was not read.
-  - The manifest's key leaves out the optimisation level (`crates/nvs-cli/src/cache/per_file/manifest.rs:83`), which
-    `crates/nvs-cli/src/cache.rs:1251` says no unit crosses.
-  - The CPU features of the key (`crates/nvs-config/src/cache.rs:808`) may be fewer than Cranelift detects.
-  - `docs/rules/packaging/autoload-probes-fold-into-the-cache-key.md` names a probe trace that `program_digest` does not have.
-  - Not read: the server's `UnitKey` and reload (`crates/nvs-cli/src/script.rs`), `partial.rs` and the record codec.
-- [ ] `data/shared-state.json:1`: the 209 `shared-state` rows. Most are counters, latches and test switches with no data of a
-  request. Split them by crate over read-only subagents, and check each answer before its row gets a guard.
+- [ ] `crates/nvs-cli/src/reload_endpoint.rs:1`: what a client of the reload endpoint may ask. Then its row and the viewer's
+  get their guards.
 
 These may be red in the full gate:
 
@@ -463,6 +485,15 @@ These may be red in the full gate:
 
 ### Backlog
 
+- Weaker suspects of the last readers, each read in the code and not run:
+  - `gather` (`crates/nvs-cli/src/whole.rs:342`) looks at a probed path again after the compile, so a file created in between
+    is stored as if the compile had seen it. A server is not affected.
+  - Two applications that name one log file with different limits set the limits of each other
+    (`crates/nvs-runtime/src/logfile.rs:107`).
+  - The folders no program may use are `cache/` and `run/`, and not the debug spool (`crates/nvs-runtime/src/capability.rs:288`).
+    A program needs a grant over the data folder to reach it.
+  - Mail counts and pauses of one mailbox are shared by all applications (`crates/nvs-stdlib/src/mail/account.rs:395`). The
+    module says so.
 - `run/` of the data folder is not in a service's grants (`granted`, `crates/nvs-cli/src/service.rs`), so a service whose
   account did not create it may have no reload endpoint. Read in the code, not run.
 - Correct programs that throw at a `callable` (`call_callable`, `crates/nvs-runtime/src/callable.rs:202`). They fail closed, so
