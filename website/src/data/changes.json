@@ -2,6 +2,25 @@
   "entries": [
     {
       "kind": "fixed",
+      "security": true,
+      "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:N/VI:H/VA:N/SC:N/SI:N/SA:N",
+      "features": [
+        "Core\\Ldap\\Connection::add"
+      ],
+      "text": "`$ldap->add(...)`, a method reference, does not compile now. Before, a call through it did not check the attribute names. A visitor could then choose which attributes your program writes."
+    },
+    {
+      "kind": "fixed",
+      "security": true,
+      "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:P/VC:N/VI:N/VA:N/SC:L/SI:L/SA:N",
+      "features": [
+        "lang:types/qualifiers-tainted-and-secret",
+        "lang:types/callable-classes-object-shapes"
+      ],
+      "text": "An array with `tainted` keys, such as `array<tainted string, int>`, cannot be passed to a `callable` with no parameter types now. Before, the function could print a key from a visitor as plain text."
+    },
+    {
+      "kind": "fixed",
       "features": [
         "tools:server/nvs-service"
       ],

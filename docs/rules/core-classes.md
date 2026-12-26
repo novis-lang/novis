@@ -1043,7 +1043,7 @@ nowhere cancels its task with a `Warn`; one written twice throws `LogicError`.
 **`later` has no limit of its own.** Its tasks are charged to the request tree
 ([`security/isolate-budget-is-the-trees`](security.md#security-isolate-budget-is-the-trees)), and a breach fails the request as it would without
 `later`; on a slotted route, where the head is already out, every unfilled slot shows `error` and the
-response ends. A task that throws or passes its own `deadline` shows `error` too, and the page keeps the
+response ends. A task that throws, calls `exit` or passes its own `deadline` shows `error` in place of everything it echoed, and the page keeps the
 status the main script set. **A `later` callable cannot change the response head**: a status, a header,
 a redirect, a body method, a cookie or a session write inside one throws `LogicError`, and is a
 compile error where the checker sees it. A session write is every `Core\Session` member but `get` and
@@ -3962,7 +3962,9 @@ at the subclass's attribute, with a second label on the parent's property, becau
 the class being derived.
 
 **When the derive generates the decoder, every non-skipped field must also be a constructor
-parameter of the same name and type**, or the derive is a compile error at the attribute. A class
+parameter of the same name and type**, or the derive is a compile error at the attribute. That
+parameter is neither `inout` nor variadic (`E0461`): the decoder passes one plain value per field,
+and a compiled constructor reads an address or an array in such a slot. A class
 that writes its own `fromJson` gets the generated `toJson` alone, which reads properties and no
 parameter, so neither this requirement nor the missing-constructor `E0460` below applies to it. A
 `#[Db\Derive]` always generates its decoder, so it always checks. **What it spends:** a field's
@@ -4295,8 +4297,9 @@ reads with, so a GUID filter matches the server's byte order.
 **The names `Connection::add` writes are the same sink, and they arrive as an array's keys.** A
 parameter cannot mark a key, so the call itself refuses a key that can come from outside the program:
 a literal's key that is not a literal, a constant or a plain variable, a spread, and any other array
-whose keys a visitor could have chosen ([`security/taint-propagation`](security.md#security-taint-propagation)). The values stay data and
-accept `tainted`. Without the refusal, a form posted as an array could add `objectClass` or
+whose keys a visitor could have chosen ([`security/taint-propagation`](security.md#security-taint-propagation)). A method reference to `add`
+does not compile (`E0793`), because a call through it has no written keys to check. The values stay data
+and accept `tainted`. Without the refusal, a form posted as an array could add `objectClass` or
 `userAccountControl` within whatever the bind account may write.
 
 **No filter escaper exists.** The builder is the protocol's own shape, the way a bound parameter is

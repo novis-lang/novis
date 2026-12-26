@@ -258,6 +258,16 @@
     },
     {
       "claim": "Qualifier bypass",
+      "at": "crates/nvs-types/src/expr/calls.rs",
+      "path": "the attribute names of a new LDAP entry come from the program, also through a method reference",
+      "state": "guarded",
+      "guards": [
+        "case:tests/conformance/reject/a-method-reference-to-ldap-add-is-refused.nvst",
+        "case:tests/conformance/reject/an-ldap-attribute-name-from-outside-does-not-compile.nvst"
+      ]
+    },
+    {
+      "claim": "Qualifier bypass",
       "at": "crates/nvs-types/src/expr/quals.rs",
       "path": "a result keeps the mark of each argument, through arrays, objects, callbacks, generators, match and exceptions",
       "state": "guarded",
@@ -265,6 +275,7 @@
         "case:tests/conformance/core/a-delegated-method-that-returns-a-secret-throws-through-mixed.nvst",
         "case:tests/conformance/core/an-iteration-that-gives-secret-values-is-no-iterable-of-mixed.nvst",
         "case:tests/conformance/reject/a-key-out-of-mixed-cannot-enter-an-array-whose-keys-read-back-plain.nvst",
+        "case:tests/conformance/reject/a-map-with-tainted-keys-is-refused-at-a-call-with-no-parameter-types.nvst",
         "case:tests/conformance/reject/a-method-reference-to-an-encoder-gives-tainted-text.nvst",
         "case:tests/conformance/reject/an-extend-block-keeps-the-marks-of-its-type-arguments.nvst",
         "case:tests/conformance/reject/an-extend-block-on-iterator-cannot-be-used-with-a-class-of-secret-values.nvst",

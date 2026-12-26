@@ -1,0 +1,53 @@
+--TEST--
+An `array<tainted string, int>` is refused where no parameter or property type checks it — `rule:types/callable-signature`, `rule:types/erased-member-access`; the method or property that gets the array could read the keys as plain text
+--FILE--
+<?nvs
+// covers: lang:types/qualifiers-tainted-and-secret
+class Votes {
+    public array<int> $counts = [];
+    public static function names(array<int> $counts): void {
+        foreach ($counts as string $name => int $count) { echo $name; }
+    }
+}
+class Page {
+    public static function show(array<tainted string, int> $form, mixed $any, object $target): void {
+        callable $names = Votes::names;
+        $names($form);
+        $names({ votes: $form });
+        $names->call(new Votes(), $form);
+        $any->names($form);
+        $any->counts = $form;
+        $target->counts = $form;
+    }
+
+    // A written parameter type keeps the mark, and plain keys have none.
+    public static function kept(array<tainted string, int> $form, array<int> $own): void {
+        callable(array<tainted string, int>): void $typed = fn(array<tainted string, int> $x): void => {};
+        $typed($form);
+        callable $names = Votes::names;
+        $names($own);
+    }
+}
+--EXPECT--
+
+--EXPECTF-ERROR--
+error[E0895]: a `tainted` value cannot be passed to a `callable` with no parameter types
+   --> case.nvs:12:%d
+%A
+error[E0895]: a `tainted` value cannot be passed to a `callable` with no parameter types
+   --> case.nvs:13:%d
+%A
+error[E0895]: a `tainted` value cannot be passed to a `callable` with no parameter types
+   --> case.nvs:14:%d
+%A
+error[E0895]: a `tainted` value cannot be passed to a method of a `mixed` value
+   --> case.nvs:15:%d
+%A
+error[E0895]: a `tainted` value cannot be passed to a property of a value whose class is not known
+   --> case.nvs:16:%d
+%A
+error[E0895]: a `tainted` value cannot be passed to a property of a value whose class is not known
+   --> case.nvs:17:%d
+%A
+error: aborting due to 6 errors
+To read what a code means and how to fix it, run `nvs agent show <code>`.

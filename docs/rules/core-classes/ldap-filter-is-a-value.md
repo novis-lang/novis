@@ -11,8 +11,9 @@ reads with, so a GUID filter matches the server's byte order.
 **The names `Connection::add` writes are the same sink, and they arrive as an array's keys.** A
 parameter cannot mark a key, so the call itself refuses a key that can come from outside the program:
 a literal's key that is not a literal, a constant or a plain variable, a spread, and any other array
-whose keys a visitor could have chosen (`rule:security/taint-propagation`). The values stay data and
-accept `tainted`. Without the refusal, a form posted as an array could add `objectClass` or
+whose keys a visitor could have chosen (`rule:security/taint-propagation`). A method reference to `add`
+does not compile (`E0793`), because a call through it has no written keys to check. The values stay data
+and accept `tainted`. Without the refusal, a form posted as an array could add `objectClass` or
 `userAccountControl` within whatever the bind account may write.
 
 **No filter escaper exists.** The builder is the protocol's own shape, the way a bound parameter is

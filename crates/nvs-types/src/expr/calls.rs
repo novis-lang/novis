@@ -1861,6 +1861,9 @@ fn reject_unforwardable_method_ref(
     if refuse_isolate_entry_method_ref(owner, name, span, env) {
         return true;
     }
+    if refuse_ldap_add_method_ref(owner, name, span, env) {
+        return true;
+    }
     let offending = if sig.inout.iter().any(|&by_ref| by_ref) {
         "an `inout` parameter"
     } else if sig.variadic {
@@ -1920,6 +1923,37 @@ fn refuse_isolate_entry_method_ref(
             "call `{owner}::{name}` directly, with a path or a static method such as \
              `Chat::run`. You can write that call inside an anonymous function"
         )),
+    );
+    true
+}
+
+/// Refuses a method reference to `Core\Ldap\Connection::add`, and returns
+/// `true` when it did.
+///
+/// The keys of its `$attributes` are a sink, and the parameter's type is
+/// `array<mixed>`, which takes any key. So
+/// [`super::quals::reject_tainted_ldap_attribute_names`] reads the keys at the
+/// call. A call through a `callable` skips that check
+/// (`rule:core-classes/ldap-filter-is-a-value`).
+fn refuse_ldap_add_method_ref(owner: &QName, name: &str, span: Span, env: &mut Env<'_>) -> bool {
+    if !super::quals::takes_ldap_attribute_names(owner, name) {
+        return false;
+    }
+    env.diags.report(
+        Diagnostic::error(
+            code::E_METHOD_REF_UNFORWARDABLE,
+            format!("`{owner}::{name}` cannot be used as a method reference"),
+        )
+        .with_primary(
+            span,
+            "the attribute names are checked where the method is called",
+        )
+        .with_help(
+            "a call through a `callable` cannot check that no attribute name comes from outside \
+             the program. Write an anonymous function that calls the method with the names you \
+             choose"
+                .to_owned(),
+        ),
     );
     true
 }

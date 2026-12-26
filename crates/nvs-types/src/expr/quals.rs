@@ -2045,8 +2045,8 @@ pub(crate) fn secret_contents_lost(
 }
 
 /// Whether `ty` carries `tainted` or `secret` anywhere in a value of it: the
-/// atom, an element, a field, a union or intersection member, a class's type
-/// argument, or a callable's parameter or result.
+/// atom, an array's element or key, a field, a union or intersection member, a
+/// class's type argument, or a callable's parameter or result.
 ///
 /// Neither qualifier exists at run time, so a store that is checked only there
 /// cannot keep one. The keyed write in `super::assign` asks this to decide
@@ -2058,6 +2058,8 @@ pub(crate) fn carries_qualifier(ty: TypeId, interner: &TypeInterner) -> bool {
         return true;
     }
     match interner.get(ty) {
+        // The keys of an `array<tainted string, T>` are outside text too.
+        Ty::Array(_, Some(key)) if interner.is_outside_key(*key) => true,
         Ty::Array(elem, _) => carries_qualifier(*elem, interner),
         Ty::Shape(fields) => fields.iter().any(|f| carries_qualifier(f.ty, interner)),
         Ty::CoreShape(shape) => shape
@@ -3309,6 +3311,11 @@ fn secret_written_in<'a>(
     }
 }
 
+/// Whether `qname::member` takes LDAP attribute names as the keys of an array.
+pub(crate) fn takes_ldap_attribute_names(qname: &QName, member: &str) -> bool {
+    member == "add" && qname.as_str() == r"Core\Ldap\Connection"
+}
+
 /// `rule:core-classes/ldap-filter-is-a-value`'s attribute names are a sink,
 /// and `Core\Ldap\Connection::add` takes them as its `$attributes` array's
 /// keys. A row cannot mark a key, so the parameter is `array<mixed>` and this
@@ -3320,6 +3327,9 @@ fn secret_written_in<'a>(
 /// `$name` compiles: an attribute's values are data. A literal's key that is
 /// neither a literal, a constant nor a variable counts as outside text, and so
 /// does a spread item. Any other argument is judged by [`keys_from_outside`].
+///
+/// A method reference has no written argument to read, so `super::calls`
+/// refuses one to this member.
 pub(crate) fn reject_tainted_ldap_attribute_names(
     qname: &QName,
     member: &str,
@@ -3329,7 +3339,7 @@ pub(crate) fn reject_tainted_ldap_attribute_names(
     scope: &LocalScope,
     env: &mut Env<'_>,
 ) {
-    if qname.as_str() != r"Core\Ldap\Connection" || member != "add" {
+    if !takes_ldap_attribute_names(qname, member) {
         return;
     }
     let CallArgs::List(list) = args else {

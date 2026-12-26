@@ -1,0 +1,26 @@
+--TEST--
+A method reference to `Core\Ldap\Connection::add` is refused — `rule:core-classes/ldap-filter-is-a-value`; the attribute names are checked at the call, and a call through the `callable` could pass names that a visitor chose
+--FILE--
+<?nvs
+// covers: lang:types/qualifiers-tainted-and-secret
+class Accounts {
+    public static function fill(Core\Ldap\Connection $corp, callable $fill): void {
+        $fill($corp->add(...));
+    }
+
+    // An anonymous function that makes the call itself is checked, so this compiles.
+    public static function named(Core\Ldap\Connection $corp, tainted string $title): void {
+        callable(tainted string): void $add = fn(tainted string $value): void => {
+            $corp->add("CN=Lena Vogt,DC=example,DC=test", ["title" => $value]);
+        };
+        $add($title);
+    }
+}
+--EXPECT--
+
+--EXPECTF-ERROR--
+error[E0793]: `Core\Ldap\Connection::add` cannot be used as a method reference
+%w--> case.nvs:5:%d
+%A
+error: aborting due to 1 error
+To read what a code means and how to fix it, run `nvs agent show <code>`.
