@@ -165,7 +165,8 @@ process is a leak, and is fixed. § *The caches* below lists each one with its b
 **Every connection pool closes an idle connection.** The database, the HTTP client, mail and file
 transfer pools each close a connection idle past its idle time, and a pool without one closes it after
 60 s. An idle pool holds no connection. Every pool has one: `lifetime` for the pool the database,
-LDAP, mail and file transfer share (`[db.<name>.pool]` 30 min, mail at most 30 s), and
+LDAP, mail and file transfer share (`[db.<name>.pool]` 30 min from the connect, and mail also closes a
+session unused for 30 s), and
 `pool_idle_timeout` (30 s) for the HTTP client. A core does not wait for a request to close one:
 before it waits with nothing ready, it calls `nvs_runtime::pool::close_idle`, which closes every
 connection whose idle time ended and bounds the wait by the next deadline. Cost: one scan of a

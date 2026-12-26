@@ -13700,7 +13700,10 @@
       "claim": "Process-wide impact from one request",
       "table": "limits",
       "path": "db.<name>.pool.lifetime",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-runtime/src/pool.rs::a_busy_connection_is_retired_at_its_lifetime_from_the_connect"
+      ]
     },
     {
       "claim": "Process-wide impact from one request",
@@ -13730,7 +13733,10 @@
       "claim": "Process-wide impact from one request",
       "table": "limits",
       "path": "db.pool.lifetime",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-runtime/src/pool.rs::a_busy_connection_is_retired_at_its_lifetime_from_the_connect"
+      ]
     },
     {
       "claim": "Process-wide impact from one request",
@@ -13784,7 +13790,10 @@
       "claim": "Process-wide impact from one request",
       "table": "limits",
       "path": "file_transfer.<name>.pool.lifetime",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-runtime/src/pool.rs::a_busy_connection_is_retired_at_its_lifetime_from_the_connect"
+      ]
     },
     {
       "claim": "Process-wide impact from one request",
@@ -13886,7 +13895,10 @@
       "claim": "Process-wide impact from one request",
       "table": "limits",
       "path": "ldap.<name>.pool.lifetime",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-runtime/src/pool.rs::a_busy_connection_is_retired_at_its_lifetime_from_the_connect"
+      ]
     },
     {
       "claim": "Process-wide impact from one request",
@@ -14078,7 +14090,10 @@
       "claim": "Process-wide impact from one request",
       "table": "limits",
       "path": "mail.<name>.pool.lifetime",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-runtime/src/pool.rs::a_busy_connection_is_retired_at_its_lifetime_from_the_connect"
+      ]
     },
     {
       "claim": "Process-wide impact from one request",

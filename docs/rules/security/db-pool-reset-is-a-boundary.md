@@ -72,7 +72,10 @@ handshake happened.
 
 Bounds are finite with nothing configured: `[db.<name>.pool]` writes `max` (per core, default 16),
 `idle`, `lifetime` (a connection is retired regardless of health) and `acquire` (waiting for a free
-connection throws rather than hangs). `max` being per core makes a deployment's ceiling on the server
+connection throws rather than hangs). **The `lifetime` starts when the connection is opened, and a
+release does not start it again**, so a busy connection ends too, and a password or a right the server
+took away stops working within one `lifetime`. A request that has the connection at that moment keeps
+it, and its release closes it. It costs a busy core one handshake per connection per `lifetime`. `max` being per core makes a deployment's ceiling on the server
 `cores × max`, the number an operator sizes `max_connections` against. An `open` whose settings hash
 matches a block's takes that block's bounds, since it is already the same pool; any other settings
 literal gets the defaults. `pool = false` restores connect-per-request exactly, for an audited

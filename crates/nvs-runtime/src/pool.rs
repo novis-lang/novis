@@ -120,7 +120,7 @@
 
 use std::cell::{Cell, RefCell};
 use std::sync::Arc;
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 use nvs_config::db::PoolBounds;
 use nvs_config::snapshot::Snapshot;
@@ -160,9 +160,20 @@ pub struct Ticket {
     /// [`Ticket::for_settings`] key to hold alive; that constructor's own doc
     /// owns why that is not the same hole.
     generation: Option<Arc<Snapshot>>,
+    /// How long a connection may wait in the pool unused, where that is shorter than its lifetime.
+    idle_time: Option<Duration>,
 }
 
 impl Ticket {
+    /// This ticket, whose connections the pool also closes once they were unused for `idle_time`.
+    #[must_use]
+    pub fn closed_when_unused_for(self, idle_time: Duration) -> Ticket {
+        Ticket {
+            idle_time: Some(idle_time),
+            ..self
+        }
+    }
+
     /// The ticket for `[db.<name>]` as `generation` declares it.
     #[must_use]
     pub fn for_block(generation: &Arc<Snapshot>, name: &str, bounds: PoolBounds) -> Ticket {
@@ -170,6 +181,7 @@ impl Ticket {
             key: Ticket::key_for(generation, name),
             bounds,
             generation: Some(Arc::clone(generation)),
+            idle_time: None,
         }
     }
 
@@ -211,6 +223,7 @@ impl Ticket {
             },
             bounds,
             generation: None,
+            idle_time: None,
         }
     }
 
@@ -248,10 +261,12 @@ struct Idle {
     /// The connection itself, still holding its statement cache — the thing
     /// the reset is written *not* to throw away.
     connection: Box<dyn HeldConnection>,
-    /// When it is retired regardless of health: the release instant plus
-    /// [`PoolBounds::lifetime`], stored as the deadline so that a scan compares
-    /// rather than adds.
+    /// When the pool closes it: `ends`, or the end of the ticket's idle time where that is
+    /// earlier. Stored as the deadline so that a scan compares rather than adds.
     retire: Instant,
+    /// When its [`PoolBounds::lifetime`] ends, counted from its connect. [`take`] gives it to the
+    /// lease, so a later release does not start the lifetime again.
+    ends: Instant,
     /// The [`Ticket::generation`] whose address `key` names. While this entry
     /// has it, no later generation can be made at that address, so no other
     /// configuration's key can match this one.
@@ -365,9 +380,21 @@ fn grant(live: &mut Vec<Live>, ticket: &Ticket) -> bool {
 pub struct Lease {
     /// The key, the bounds and the generation this slot is held under.
     ticket: Ticket,
+    /// When the lifetime of the connection in this slot ends. [`take`] sets it: to the pooled
+    /// connection's own end, or to a full lifetime from now where the caller opens a new one.
+    /// `None` until then.
+    ends: Cell<Option<Instant>>,
 }
 
 impl Lease {
+    /// A slot whose connection is not known yet.
+    fn new(ticket: Ticket) -> Lease {
+        Lease {
+            ticket,
+            ends: Cell::new(None),
+        }
+    }
+
     /// The pool key this slot is held under.
     #[must_use]
     pub fn key(&self) -> &str {
@@ -448,10 +475,10 @@ impl Drop for Lease {
 #[must_use]
 pub fn admit(ticket: Ticket) -> Option<Lease> {
     if !ticket.bounds.enabled {
-        return Some(Lease { ticket });
+        return Some(Lease::new(ticket));
     }
     LIVE.with_borrow_mut(|live| grant(live, &ticket))
-        .then(|| Lease { ticket })
+        .then(|| Lease::new(ticket))
 }
 
 /// A place in the line for a slot under one key: the pool's `acquire`, held.
@@ -529,7 +556,7 @@ impl Waiting {
             return None;
         }
         self.leave();
-        self.ticket.take().map(|ticket| Lease { ticket })
+        self.ticket.take().map(Lease::new)
     }
 
     /// Takes this registration off the line, if it is still on it.
@@ -557,7 +584,7 @@ impl Drop for Waiting {
         // and dropping it is how it reaches the next waiter, or the count, by
         // the one path that does either.
         if granted && let Some(ticket) = self.ticket.take() {
-            drop(Lease { ticket });
+            drop(Lease::new(ticket));
         }
     }
 }
@@ -571,6 +598,10 @@ impl Drop for Waiting {
 /// [`PoolBounds::idle`] connections doing nothing. Each of them drops the box
 /// before this returns, which is the same close a request without a pool
 /// already performed.
+///
+/// **The lifetime runs from the connect**, so a connection whose lifetime ended
+/// while the request had it is closed here too. A lease that never asked
+/// [`take`] counts from this release.
 ///
 /// On the way in it closes every idle entry whose lifetime `now` has passed,
 /// under any key, and then the oldest entries until the store is under
@@ -593,9 +624,17 @@ pub fn release(lease: Lease, now: Instant, connection: Box<dyn HeldConnection>) 
     }
     // A lifetime that cannot be added to `now` is not a pool a connection can
     // be retired from, so it is not one it may enter.
-    let Some(retire) = now.checked_add(ticket.bounds.lifetime) else {
+    let ends = lease
+        .ends
+        .get()
+        .or_else(|| now.checked_add(ticket.bounds.lifetime));
+    let Some(ends) = ends.filter(|ends| *ends > now) else {
         return;
     };
+    let retire = ticket
+        .idle_time
+        .and_then(|idle_time| now.checked_add(idle_time))
+        .map_or(ends, |unused| unused.min(ends));
     let bound = usize::try_from(ticket.bounds.idle).unwrap_or(usize::MAX);
     let ceiling = usize::try_from(ticket.bounds.max).unwrap_or(usize::MAX);
     // Dropped after the borrow ends: a connection's own `Drop` closes a socket
@@ -613,6 +652,7 @@ pub fn release(lease: Lease, now: Instant, connection: Box<dyn HeldConnection>) 
             key: ticket.key.clone(),
             connection,
             retire,
+            ends,
             _generation: ticket.generation.clone(),
         });
         (None, retired)
@@ -640,6 +680,11 @@ pub fn release(lease: Lease, now: Instant, connection: Box<dyn HeldConnection>) 
 /// [`PoolBounds::lifetime`] rather than being kept alive forever by a rotation.
 /// Entries whose lifetime `now` has passed are closed as the scan walks them,
 /// as [`release`] and [`close_idle`] close them too.
+///
+/// `lease` gets the end of the connection's lifetime here, and on `None` a full
+/// lifetime from `now`, which is the new connection's. A caller that closes what
+/// it took and opens another one keeps the old end, so that connection is
+/// retired early and never late.
 #[must_use]
 pub fn take(lease: &Lease, now: Instant) -> Option<Box<dyn HeldConnection>> {
     let key = lease.key();
@@ -653,13 +698,17 @@ pub fn take(lease: &Lease, now: Instant) -> Option<Box<dyn HeldConnection>> {
                 continue;
             }
             if idle[index].key == key {
-                return Some(idle.remove(index).connection);
+                return Some(idle.remove(index));
             }
         }
         None
     });
     drop(retired);
-    taken
+    lease.ends.set(match &taken {
+        Some(entry) => Some(entry.ends),
+        None => now.checked_add(lease.bounds().lifetime),
+    });
+    taken.map(|entry| entry.connection)
 }
 
 /// Another crate's per-core store of idle connections. It closes each one whose idle time ended
@@ -1042,6 +1091,46 @@ mod tests {
         assert_eq!(id_of(take(&lease(&generation, "main", 2), expired)), None);
         // Retired by that scan rather than left for the next one to trip over.
         assert_eq!(id_of(take(&lease(&generation, "main", 2), now)), None);
+    }
+
+    /// The lifetime starts at the connect and not at a release, so requests that keep a connection
+    /// busy do not keep it for good.
+    #[test]
+    fn a_busy_connection_is_retired_at_its_lifetime_from_the_connect() {
+        let connected = std::time::Instant::now();
+        let generation = generation();
+        let lifetime = PoolBounds::DEFAULT.lifetime;
+        let half = connected + lifetime / 2;
+
+        let first = lease(&generation, "main", 2);
+        assert_eq!(
+            id_of(take(&first, connected)),
+            None,
+            "nothing is pooled yet"
+        );
+        release(first, connected, fake(1));
+        let second = lease(&generation, "main", 2);
+        assert_eq!(id_of(take(&second, half)), Some(1));
+        release(second, half, fake(1));
+        assert_eq!(
+            id_of(take(&lease(&generation, "main", 2), connected + lifetime)),
+            None,
+            "a release started the lifetime again"
+        );
+
+        // A request that has the connection when its lifetime ends keeps it, and the release
+        // closes it.
+        let third = lease(&generation, "main", 2);
+        assert_eq!(id_of(take(&third, connected)), None);
+        release(third, connected, fake(2));
+        let fourth = lease(&generation, "main", 2);
+        assert_eq!(id_of(take(&fourth, half)), Some(2));
+        release(fourth, connected + lifetime, fake(2));
+        assert_eq!(
+            super::IDLE.with_borrow(Vec::len),
+            0,
+            "a connection past its lifetime went back to the pool"
+        );
     }
 
     #[test]
