@@ -295,55 +295,52 @@ The session keeps the judgment, the tests and the register.
 
 ### State
 
-Stages 1 and 2 are done. Stage 3 is open. One fault of the compile cache is confirmed and not fixed. It is the first item
-of *Next*.
+Stages 1 and 2 are done. Stage 3 is open, and no confirmed fault is open.
 
-Landed in the last session:
+Landed in the last session, each a plain fix with no CVSS vector, because nobody gains anything by it that SECURITY.md lists:
 
-- A link that names another folder now reaches the next start and a running server. `nvs_diagnostics::Link` is a path that led
-  through a link and what it found. The source map, the probe trace and each listing keep them, a manifest checks them
-  (`Seen::Link`, `why=link:`), and so does each check of a server's trace. Both tests are green on Windows, and the server's
-  was red without its check. Neither ran on Linux or macOS.
-- It has no CVSS vector: nobody gains anything by it that SECURITY.md lists, so it is a plain fix.
+- The key of a manifest has the optimisation level, and `nvs run` and `nvs test` under `NOVIS_CHECK_TYPES` read and write no
+  manifest. Both faults were seen as `whole=hit` in a run before the fix.
+- Every cache key has the code generator's own list of processor features (`nvs_codegen::host_flags`), which the binary records
+  at its start. The old list missed `lzcnt` and others on x86-64, and all of them on aarch64.
+- The LDAP schema cache compares the configuration through a weak reference, so no later configuration can be at its address.
+- A kept SMTP session with a reply left over is replaced.
 
-The table `shared-state` has 98 rows, of which 9 are `guarded`. The reload endpoint's row names two tests and stays
-`unexamined`, because what a client may ask was not read.
+The new tests ran once on Windows and are green. The LDAP test uses no server: `the_schema_is_read_once_per_pool`
+(`crates/nvs-stdlib/tests/ldap.rs`) needs Samba and did not run.
 
-Readers went through all 98 rows and the hand-written ones of channels, schedules and mail. They ran nothing, and no second
-reader followed. Their suspects are in *Next* and in *Backlog*.
+The LDAP connection was read: the only bind is in `dial` (`crates/nvs-stdlib/src/ldap/mod.rs`), and `authenticate` opens a
+connection of its own. So no program binds a pooled connection as somebody else.
+
+The table `shared-state` has 99 rows, of which 11 are `guarded`. The row of the artifact key names three tests and stays
+`unexamined`, because the rest of the key was not compared with everything a unit depends on.
 
 Not run from the sessions before: the queue's collation test on MariaDB, and the changed debug snapshot (`read`,
-`crates/nvs-cli/src/worker/snapshot.rs`).
+`crates/nvs-cli/src/worker/snapshot.rs`). The two link tests never ran on Linux or macOS.
 
-Green: the build, clippy, the tests of both registers and of the endpoint, `bun nv shared-state --check` and
-`bun nv security-claims --check`. The three red jobs of the nightly run 51765271013 are of 7d05d59a4c. The two Linux jobs
-failed in the test that dc97f8bab8 fixes, and db6e557a43 splits the Miri shards. Both are on `main` and not pushed, so the
-sweep names these jobs until a push.
+Green: the build and clippy. The three red jobs of the nightly run 51765271013 are of 7d05d59a4c, which is still the tip of
+`origin/main`. The two Linux jobs failed in the test that dc97f8bab8 fixes, and db6e557a43 splits the Miri shards. Both are on
+the local `main` and not pushed, so the sweep names these jobs until a push.
 
 ### Next
 
 Stage 3, in this order.
 
-- [ ] `crates/nvs-cli/src/cache/per_file/manifest.rs:92`: the key has no optimisation level. Confirmed: after a normal run,
-  `NOVIS_OPT_LEVEL=none nvs run --count` prints `whole=hit`, so the start takes the manifest of the other level. Add the
-  level to the key, at its three calls of `manifest::key` in `crates/nvs-cli/src/whole.rs`. `NOVIS_CHECK_TYPES` seems to
-  have the same gap for `nvs run` and `nvs test`. That was read in the code, not run.
-- [ ] `crates/nvs-config/src/cache.rs:808`: the key has fewer CPU features than Cranelift detects. A reader names `sse3`,
-  `ssse3`, `sse4.1`, `lzcnt`, `cmpxchg16b` and some of AVX-512 on x86-64. On aarch64 it names all of them, because the key
-  reads those at build time. It matters only where two machines share one cache. Compare it with `cranelift-native` in the
-  installed version first.
-- [ ] `crates/nvs-stdlib/src/ldap/mod.rs:933`: the schema cache is checked against the pool's key, which has the address of
-  the configuration. The entry does not keep that configuration alive, so a later one at the same address may get the old
-  schema. Read in the code, not run. Then the LDAP row: read whether a program can bind a pooled connection as somebody else.
-- [ ] `crates/nvs-stdlib/src/mail/smtp.rs:782`: `reset` does not check that no reply bytes are left over, as `STARTTLS` does
-  (`:292`), so the extra bytes of one send may be read as the replies of the next. Read in the code, not run. A pooled
-  connection after a message that failed half way has no test either.
 - [ ] `crates/nvs-runtime/src/metrics.rs:1146`: all applications of a server share the metric names, so one can change the
   series of another or use up `max_series`. The error for a wrong kind names the file and line of the other one. Read in the
-  code, not run. The reader found no rule that says they are shared. Decide it and write the rule.
-- [ ] `crates/nvs-cli/src/extensions.rs:426`: a request that started before a reload and calls its first extension after it may
-  get the new set of extensions with its old configuration. Read in the code, not run.
-- [ ] `data/security-claims.json:1`: the other 89 `shared-state` rows and the hand-written ones. The readers found no test that
+  code, not run. No rule says that they are shared. Recommended: keep them shared, as the keys of a shared store are, and say
+  it in `docs/rules/observability/metrics-three-members.md` and on the pages of the three members, with the advice to start
+  each name with the application's own.
+- [ ] `crates/nvs-cli/src/extensions.rs:426`: a request that started before a reload and calls its first extension after it
+  gets the new set with its old configuration. The module doc says so. Read in the code, not run. A way that fits:
+  - `LIVE` keeps one set per configuration, by its generation number, with a weak reference that removes a dead one. `in_tree`
+    takes the set of the request's own configuration.
+  - `install` runs after the publish (`crates/nvs-cli/src/reload.rs:511`), so a request of the new configuration may ask before
+    its set is there. The new set must be findable before the publish, and withdrawn if the publish is refused.
+- [ ] `crates/nvs-cli/src/script.rs:4132`: a compile reads the live extension set at its start, and `self.env()` and `self.cache`
+  only later (`:4285`). If a reload installs a new set and calls `rekey_or_drop` (`:2569`) in between, the unit typed against the
+  old set may be stored under the new key, also on disk. A request's compile is never `outdated`. Read in the code, not run.
+- [ ] `data/security-claims.json:1`: the other 88 `shared-state` rows and the hand-written ones. The readers found no test that
   goes red for channels, for schedules and for most values set once at the start. The shared cache tier and `graph.rs` were
   not read. A value set once from the program file or the command line may need a guard that a check derives, as for numbers.
 - [ ] `crates/nvs-cli/src/debug/open.rs:203`: the link with the token is an argument of `xdg-open` and `open`, which `ps` shows to
@@ -369,6 +366,9 @@ Stage 3, in this order.
 
 These may be red in the full gate:
 
+- A test that counts the allocations or the time of a start, because each start lists the processor features once. A test that
+  reads a manifest under `NOVIS_CHECK_TYPES`, or that sends two mails to a fake server that writes more than its replies. The
+  website stamps of `tools:cli/the-compile-cache`.
 - A test that pins how many paths a check or a warm start resolves, for a program below a link. A test that reads the payload of
   a manifest, whose format is 5, or the text of `kept_walk`. The website stamps of `tools:cli/the-compile-cache`, whose
   `about.md` does not name links.
