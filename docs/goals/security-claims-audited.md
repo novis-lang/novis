@@ -317,11 +317,11 @@ The session keeps the judgment, the tests and the register.
 
 ### State
 
-Stages 1 to 3 are done, and stage 4 is under way. **No confirmed hole is open.** The register has 696 `unexamined` rows.
-This session finished the scan of forwarded door calls (`crates/nvs-stdlib/tests/capability.rs`).
-`every_door_names_the_capability_its_member_declares` follows a member to each call that writes it. Its exceptions are the
-entries of `ASKED_ELSEWHERE` and `UNREAD`, and one that no call needs fails. All 17 tests of the file are green. The reasons
-in `NEEDS_NONE` that were not true are corrected. No row of the register changed.
+Stages 1 to 3 are done, and stage 4 is under way. **No confirmed hole is open.** The register has 654 `unexamined` rows.
+This session gave 42 of the 43 rows of `extension-imports` their guards. Two tests are new in `crates/nvs-ext/tests/wasi.rs`, and all
+14 of the file are green: `every_accessor_refuses_a_handle_kept_past_its_call` and
+`a_guest_finds_no_terminal_and_reads_its_requests_monotonic_clock_and_insecure_bytes`. The host side of `wasi.rs`, `handle.rs` and the
+sending half of `wasi/http.rs` was read, with no suspect.
 
 The three red jobs of the nightly run 51765271013 are of 7d05d59a4c, which is still the tip of `origin/main`. Both Linux jobs fail in
 `a_watched_edit_stats_each_loaded_file_and_listed_directory_once` alone, which dc97f8bab8 fixes. The Miri shard ended `cancelled`,
@@ -329,30 +329,32 @@ and db6e557a43 makes the shards smaller. Both are on the local `main` and not pu
 
 ### Next
 
-Stage 4, its first item. The unexamined rows are 110 of `capabilities`, all of a member that needs none, 174 of `needs-none`, 43 of
+Stage 4, its first item. The unexamined rows are 110 of `capabilities`, all of a member that needs none, 174 of `needs-none`, 1 of
 `extension-imports` and 7 with an `at`.
 
-- [ ] `crates/nvs-stdlib/tests/capability.rs:565` (`REACHES`): find what `nvs-stdlib` reaches through another crate with no door and
+- [ ] `crates/nvs-stdlib/tests/capability.rs:566` (`REACHES`): find what `nvs-stdlib` reaches through another crate with no door and
   with no entry there. A `reader` lists each such function of `nvs_runtime`, `nvs_host` and the other crates: the terminal, the log
-  files, the spool, the profile and the time zone data are likely. A second `reader` reads the bodies nobody read: the members with
-  no capability of `Core\Response`, `Socket`, `Sse`, `Net`, `IO\File`, `Debug`, `Log`, `Config` and `Env`. Both were started and
-  stopped with no report.
+  files, the spool, the profile and the time zone data are likely. It was started again and stopped at the context budget, with no
+  report. Start it first, because the item below waits for it.
+- [ ] `crates/nvs-config/src/secret.rs:179` (`SECRETS`): is there a key with a credential that `SECRETS` does not name?
+  `Core\Config::all` needs no grant and shows every other key as the file has it. `cache.shared.url` and `http.client.proxy.url` are to
+  have no credential. The cache URL is refused only where a program opens the store (`crates/nvs-stdlib/src/cache.rs:2348`), so read
+  whether `all` shows a `redis://:pw@host` before that. Read also `proxy_endpoint` (`crates/nvs-config/src/http.rs:786`), and
+  `trace.endpoint` and `metrics.endpoint` (`crates/nvs-config/src/tree.rs:1629`). None of it was run.
 - [ ] `data/security-claims.json:1`: then give the 110 and the 174 rows their guards. For a member that reaches nothing they are
   `every_door_names_the_capability_its_member_declares` and `nvs_stdlib_reaches_the_os_only_through_the_gate`, both of
-  `crates/nvs-stdlib/tests/capability.rs`, once the item above found no gap in the second one.
-- [ ] `crates/nvs-ext/src/wasi.rs:221`: the 43 rows of `extension-imports`. The host side of each `wasi:cli`, clock and random import was
-  read and reaches nothing of the machine but the request's own log, clock and random bytes. Guards in
-  `crates/nvs-ext/tests/wasi.rs`, whose asserts were read:
-  - environment: `a_guest_sees_no_environment_no_arguments_and_no_directories`. stdin: `a_guest_reading_stdin_reads_nothing`.
-  - stdout and stderr: `a_guest_writing_to_stdout_and_stderr_reaches_the_request_log_at_debug`.
-  - exit: `a_guest_calling_exit_throws_extension_error_and_the_next_call_succeeds`.
-  - wall-clock: `a_guest_reading_the_wall_clock_under_a_fixed_clock_reads_the_fixed_time`.
-  - random: `a_guest_drawing_random_bytes_under_a_seed_draws_the_seeded_bytes` and the test of the memory limit below it.
-  - `nvs:ext/log` and `settings`: the two tests from line 694 on.
-  - Not checked: whether `a_libc_shaped_guest_loads_and_runs_with_no_authority` calls the five terminal imports, and which test
-    draws from `insecure`, `insecure-seed` and `monotonic-clock`. `GUEST_CORE` does not.
-  - Not read: `crates/nvs-ext/src/handle.rs:291` (the `value` and `bytes` handles), `wasi/http.rs`, and `wasi:io`, whose host side is
-    wasmtime's.
+  `crates/nvs-stdlib/tests/capability.rs`, once the first item found no gap in the second one. A `reader` read the bodies of the
+  members with no capability of `Core\Response`, `Socket`, `Sse`, `Net`, `IO\File`, `Debug`, `Log`, `Config` and `Env`. None opens
+  a path, a socket or a process that the program names. What each does reach, as it reported:
+  - `Core\Log::write` and `Core\Debug::dump` write to the operator's log target and the debug spool.
+  - `Core\Debug::recordIfArmed` takes a count of a capture that a developer armed for that point. The session read this one.
+  - `Core\Debug::stopTrace`, `stopProfile` and `stopCoverage` stop probes of their own run, also those another namespace or
+    `nvs run --profile` started. The session read these: they only narrow.
+  - `Core\IO\File::lock` takes an exclusive lock through a handle that needs `fs.read` alone. Not checked by the session.
+  - The members of `Socket`, `Sse`, `Net` and `IO\File` work on a handle that another member opened under its grant.
+- [ ] `crates/nvs-ext/src/wasi/files.rs:406`: the row `wasi:io/error`. `to-debug-string` gives a guest the text of a stream's error,
+  which is an `io::Error` of an open file or `Unaffordable`. Write a test in `crates/nvs-ext/tests/wasi.rs` or `files.rs` that a
+  guest reads that text and finds no host path in it. Whether the text has a backtrace under `RUST_BACKTRACE` was not checked.
 
 These may be red in the full gate:
 
@@ -552,6 +554,8 @@ These may be red in the full gate:
   `Core\Db::open({driver: Core\Db::Driver::Sqlite, path: ":memory:"})`. The enum is `Core\Db\Driver`. The checker reports
   nothing. The release binary does it too. Reproduced, not fixed. No such program runs.
 - Suspects of the last readers, each read in the code and not run:
+  - `onto_the_wire` (`crates/nvs-stdlib/src/sse.rs:986`) uses `write_output` and not `write_body`, so it may skip the
+    escape of an isolate's output (`crates/nvs-runtime/src/ctx/output.rs:329`). Reported by a reader, not checked.
   - `Core\Cli::showLive` and `showProgress` draw on the operator's terminal from a served request or a test
     (`crates/nvs-runtime/src/terminal.rs:844`).
   - `Core\Xml\Reader` over `bytes` is not in `HOST_HANDLE_CLASSES` (`crates/nvs-stdlib/src/instance.rs:164`). It seems to fail closed.
