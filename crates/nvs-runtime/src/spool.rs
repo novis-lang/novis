@@ -1633,7 +1633,7 @@ pub struct CopyCount {
     pub reason: String,
     /// How many copies the request made at the site.
     pub copies: u64,
-    /// How much they copied: entries for an array, bytes for a string or `bytes`.
+    /// How large the values they made are: entries for an array, bytes for a string or `bytes`.
     pub units: u64,
 }
 

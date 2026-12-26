@@ -3,6 +3,15 @@
     {
       "kind": "fixed",
       "security": true,
+      "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:N/VI:N/VA:H/SC:N/SI:N/SA:N",
+      "features": [
+        "directive:debug.store"
+      ],
+      "text": "With `[debug] store = true`, the record of a request now counts the size of the new value for each copy. Before, it counted the size of the old value, which could be freed memory. That could stop the server."
+    },
+    {
+      "kind": "fixed",
+      "security": true,
       "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:H/VI:H/VA:H/SC:N/SI:N/SA:N",
       "features": [
         "lang:errors/throw"

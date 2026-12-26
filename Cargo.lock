@@ -5222,6 +5222,7 @@ dependencies = [
  "crossbeam-channel",
  "libc",
  "memmap2",
+ "nvs-config",
  "nvs-diagnostics",
  "nvs-hir",
  "nvs-ir",

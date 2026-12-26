@@ -2171,7 +2171,8 @@ pub enum InstKind {
         /// `before`'s and `after`'s type: [`Ty::Array`], [`Ty::Str`] or
         /// [`Ty::Bytes`].
         ty: Ty,
-        /// The value the copy is made from, still alive here.
+        /// The value the copy is made from. The call may have freed it, so only
+        /// its address is used.
         before: ValueId,
         /// The value the call or change gave.
         after: ValueId,

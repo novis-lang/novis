@@ -12849,6 +12849,12 @@
     {
       "claim": "Memory unsafety",
       "table": "unsafe",
+      "path": "crates/nvs-stdlib/src/test/hooks.rs",
+      "state": "unexamined"
+    },
+    {
+      "claim": "Memory unsafety",
+      "table": "unsafe",
       "path": "crates/nvs-stdlib/src/uri.rs",
       "state": "unexamined"
     },

@@ -49,6 +49,8 @@ libc.workspace = true
 windows-sys.workspace = true
 
 [dev-dependencies]
+# A test that turns on `[debug] store` builds the snapshot `Ctx::set_config` takes.
+nvs-config.workspace = true
 object.workspace = true
 nvs-syntax.workspace = true
 nvs-hir.workspace = true

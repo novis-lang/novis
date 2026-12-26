@@ -1094,14 +1094,18 @@ pub unsafe extern "C" fn nvs_probe_edge(ctx: *mut Ctx, edge: u32) {
 ///
 /// `site` is the row's id in the program's [`CopySites`], from 1. `kind` says what `before` and
 /// `after` point at: `0` an array header, `1` a string's `StrHeader` and `2` a
-/// `bytes` value's, which has the same header. `before` is the value the copy was made from and
-/// `after` the instruction's result.
+/// `bytes` value's, which has the same header. `before` is the address of the value the copy was
+/// made from and `after` the instruction's result.
 ///
 /// It does nothing unless the context counts copies ([`Ctx::set_copy_sites`]). When it does, and
-/// the two pointers differ and neither is null, it adds one copy and `before`'s length to the
+/// the two pointers differ and neither is null, it adds one copy and `after`'s length to the
 /// site's counts: its entry count for an array, its byte length for a string or `bytes`. Equal
 /// pointers mean the call changed the value in place or returned it unchanged, so nothing is
 /// counted. An unknown `kind` or an id past the table counts nothing.
+///
+/// **`before` is compared and never read.** The call may have released the last reference to it,
+/// as a method does that replaces the property it was read from. The result may then have its
+/// address, and that copy is not counted.
 ///
 /// [`nvs_probe_stmt`]'s shape: it returns nothing and cannot fail, so the site has no status to
 /// check and no error edge.
@@ -1111,8 +1115,8 @@ pub unsafe extern "C" fn nvs_probe_edge(ctx: *mut Ctx, edge: u32) {
 ///
 /// # Safety
 ///
-/// `ctx` must be non-null, aligned, and valid for the duration of the call. `before`, when it is
-/// not null and not `after`, must refer to a live allocation of the kind `kind` names.
+/// `ctx` must be non-null, aligned, and valid for the duration of the call. `after`, when it is
+/// not null, must refer to a live allocation of the kind `kind` names. `before` may be any address.
 #[expect(
     unsafe_code,
     reason = "compiled code passes the context pointer and two value pointers; the contract \
@@ -1151,20 +1155,20 @@ pub unsafe extern "C" fn nvs_copy_count(
         0 => {
             #[expect(
                 unsafe_code,
-                reason = "the caller guarantees `before` is a live array: the copy was made \
-                          from it and the compiler keeps it alive past this call"
+                reason = "the caller guarantees `after` is a live array: it is the result of the \
+                          instruction right before this call, and nothing released it since"
             )]
-            let entries = unsafe { crate::array::nvs_array_count(before.cast()) };
+            let entries = unsafe { crate::array::nvs_array_count(after.cast()) };
             u64::try_from(entries).unwrap_or(0)
         }
         1 | 2 => {
             #[expect(
                 unsafe_code,
-                reason = "the caller guarantees `before` is a live string or `bytes` value, \
-                          which share one header: the copy was made from it and the compiler \
-                          keeps it alive past this call"
+                reason = "the caller guarantees `after` is a live string or `bytes` value, which \
+                          share one header: it is the result of the instruction right before \
+                          this call, and nothing released it since"
             )]
-            let bytes = unsafe { crate::string::NvsStr::bytes_of(before.cast()) };
+            let bytes = unsafe { crate::string::NvsStr::bytes_of(after.cast()) };
             u64::try_from(bytes.len()).unwrap_or(u64::MAX)
         }
         _ => return,

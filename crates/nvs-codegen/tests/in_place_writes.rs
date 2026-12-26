@@ -735,3 +735,60 @@ echo Run::returns();
     );
     assert_eq!(after, before, "the run left bytes allocated");
 }
+
+/// A recorded request counts a kept copy after the call that made it. The call may have freed the
+/// value the copy was made from: `swap` replaces the property and its parameter, so no reference to
+/// the old value is left, and the property's new value may take its memory. The count therefore
+/// reads the call's result alone. A count that reads the old value gives 0 for the 3 entries here.
+#[test]
+fn a_counted_copy_never_reads_a_value_its_call_freed() {
+    const SOURCE: &str = "<?nvs
+final class Box {
+    public array<int> $items = [];
+    public string $text = '';
+    public function swap(array<int> $old): array<int> {
+        $this->items = [];
+        $old = [];
+        $this->items = [9, 9, 9, 9, 9];
+        return [1, 2, 3, 4, 5, 6, 7];
+    }
+    public function swapText(string $old): string {
+        $this->text = '';
+        $old = '';
+        $this->text = Core\\Str::repeat('b', 31);
+        return Core\\Str::repeat('c', 70);
+    }
+    public function run(int $x): void {
+        $this->items = [$x, 2, 3];
+        array<int> $r = $this->swap($this->items);
+        $this->text = Core\\Str::repeat('a', 30);
+        string $t = $this->swapText($this->text);
+        echo Core\\Arr::count($r), '/', Core\\Str::length($t);
+    }
+}
+(new Box())->run(1);
+";
+    let program = lower(SOURCE);
+    let mut sites = nvs_runtime::CopySites::new();
+    for row in program.copy_site_rows() {
+        sites.push("test.nvs", row, "", "slot_kept");
+    }
+    let snapshot = nvs_config::Snapshot {
+        table: "[debug]\nstore = true\n".parse().expect("valid TOML"),
+        ..nvs_config::Snapshot::default()
+    };
+    let unit = nvs_codegen::compile(&program).expect("the fixture compiles");
+    let mut ctx = Ctx::buffered();
+    ctx.set_config(std::sync::Arc::new(snapshot));
+    ctx.set_copy_sites(std::sync::Arc::new(sites));
+    unit.install_in(&mut ctx);
+    let entry = unit.script().expect("the script frame was compiled");
+    entry.call(&mut ctx).expect("the script ran to completion");
+    assert_eq!(
+        ctx.take_buffered_output().expect("a buffered context"),
+        b"7/70"
+    );
+    let copies = ctx.take_copies().expect("the two calls are counted");
+    let units: Vec<(u64, u64)> = copies.sites.iter().map(|s| (s.copies, s.units)).collect();
+    assert_eq!(units, [(1, 70), (1, 7)]);
+}

@@ -369,10 +369,10 @@ impl Count {
 /// is each counted row's `after`, in that row's function, with the row's id:
 /// its index in `rows` plus one. A result is defined once, and the normal
 /// path of an instruction with an error edge goes on in the same block, so
-/// the count runs exactly when the call or change returned. `before` is still
-/// alive there: a refused value is read after the call, a slot's read is
-/// released after its store, and a lent body retains the parameter before
-/// its separated change.
+/// the count runs exactly when the call or change returned, and `after` is
+/// alive there. `before` may be freed: a callee that replaces the slot it was
+/// read from releases the last reference. So the count compares its address
+/// and never reads it.
 ///
 /// **What it spends:** one call per counted copy site that runs, in every
 /// build. With counting off the call tests one context field and returns.

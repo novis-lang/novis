@@ -178,7 +178,9 @@ the change, whose fix moves the read above it, and a catchable failure after the
 moves the failing statement above it. Every other kept copy — two values really both used, a callable,
 an overridden method, a hooked property — is a table row, shown when a recorded request ran it. The
 warnings come from the pass's decisions, never from a second analysis, so `nvs check` and the
-language server cannot disagree. A recorded request counts the entries or bytes each site copied.
+language server cannot disagree. A recorded request counts the entries or bytes of the value each
+site made. The call may have freed the value it copied from, so the count compares that address and
+never reads it.
 
 **The guarantee is checked three ways beyond the cases.** `nvs run`, `nvs test` and `nvs serve` take a
 hidden `--no-in-place` that skips the pass, so every owning call sees a shared subject and builds; `bun
