@@ -108,7 +108,7 @@ argument where a later one can free it. A guarded element store pays one pair on
 field load. An element read pays one pair when a later operand passes its local on. An observed read of a refcounted
 property pays one pair, and so does each `inout` property whose object is not `$this`. A read of a slot that may
 have no value yet pays one pair on a shared receiver and one on its value. A test of a shared value against a
-shape pays one pair. A spread of shared storage after a keyed entry or another spread pays one pair, and
+shape pays one pair. A guarded property store pays one pair on a shared receiver. A spread of shared storage after a keyed entry or another spread pays one pair, and
 `Core\Task::all` one per function.
 
 **Declined:**

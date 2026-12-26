@@ -2161,14 +2161,14 @@ impl<'a> Lowering<'a> {
                     // A receiver that is a fresh producer — `Box::make()->name = v`
                     // — has no other owner, so this frame releases it after the
                     // store, and a throw before that releases it too. A borrowed
-                    // receiver the value can replace is held the same way, so the
-                    // store writes the object it read.
+                    // receiver the value or the guard can replace is held the
+                    // same way, so the store writes the object it read.
                     let receiver_mark = self.temporaries_mark();
                     let owner = self.borrowed_operand(
                         OperandSite::StoreReceiver,
                         &object.expr(),
                         (object_v, receiver_ty),
-                        Later::exprs(stored.later()),
+                        Later::exprs(stored.later()).then_code(guard.is_some()),
                         *cur,
                     );
                     let fresh_receiver = receiver_ty.is_refcounted() && owner != OperandOwner::Slot;

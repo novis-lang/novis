@@ -5,6 +5,15 @@
       "security": true,
       "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:H/VI:H/VA:H/SC:N/SI:N/SA:N",
       "features": [
+        "lang:classes/propertyguard"
+      ],
+      "text": "A write such as `$this->child->name = \"x\"` no longer uses memory that is already free when `beforePropertySet` replaces `$this->child`. The write now changes the object that `$this->child` had before the call."
+    },
+    {
+      "kind": "fixed",
+      "security": true,
+      "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:H/VI:H/VA:H/SC:N/SI:N/SA:N",
+      "features": [
         "Core\\Task::all",
         "lang:types/array-t"
       ],
