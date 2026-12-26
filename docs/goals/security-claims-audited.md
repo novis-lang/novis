@@ -317,9 +317,20 @@ The session keeps the judgment, the tests and the register.
 
 ### State
 
-Stages 1 to 3 are done, and stage 4 is under way. No confirmed hole is open. The register has 779 `unexamined` rows.
+Stages 1 to 3 are done, and stage 4 is under way. No confirmed hole is open. The register has 777 `unexamined` rows.
 
-This session settled three suspects of the first readers and closed most gaps of the source scans:
+This session closed the first two items of the last list:
+
+- A static mount checked a resolved path and opened it by name. A test swapped a folder of the root for a link in between, and
+  the server sent the file behind it, also through `Prefetch`. An open that only reads is one call now that refuses every link
+  (`open_unlinked`, `crates/nvs-runtime/src/beneath.rs`), with the walk behind it, and the static mount opens through it. All read
+  doors take it too. Both new tests were green on Windows and on Linux in WSL. The macOS call (`O_NOFOLLOW_ANY`) was never
+  compiled or run.
+- `no_file_call_of_a_guest_follows_a_link_planted_after_its_check` (`crates/nvs-cli/src/extensions.rs`) calls each file operation of
+  a guest's budget through a planted link. It was green at its first run on Windows, and did not run on Linux. The two rows of
+  `wasi:filesystem` have their guards.
+
+The session before settled three suspects of the first readers and closed most gaps of the source scans:
 
 - `Core\Net::connectLocal` and `listenLocal` checked `net.local` on the resolved path and then used the written one. A test planted a
   link in between, and the connect reached the socket behind it. Both go through `connect_local` and `bind_local`
@@ -334,8 +345,7 @@ This session settled three suspects of the first readers and closed most gaps of
 Three first readers went over the whole table in an earlier session. Their reports are pointers: the second reader of each part did
 not run, and no guard they named was opened.
 
-Green: clippy over the tree, the new tests, the changed unit test of `crates/nvs-stdlib/src/db/open.rs`, `sqlite_journal_names` on
-both platforms, `security-claims --check`, `site --check changes` and `rules --check`.
+Green: clippy over the tree on Windows, the new tests, `security-claims --check`, `site --check changes` and `rules --check`.
 
 The three red jobs of the nightly run 51765271013 are of 7d05d59a4c, which is still the tip of `origin/main`. An earlier session
 found that dc97f8bab8 (the two Linux jobs) and db6e557a43 (the Miri shards) fix them. Both are on the local `main` and not
@@ -343,21 +353,13 @@ pushed, so the sweep names these jobs until a push. Their logs were not read aga
 
 ### Next
 
-Stage 4, its first item. Its unexamined rows are 194 of `capabilities`, 174 of `needs-none`, 45 of `extension-imports`, 1 of
+Stage 4, its first item. Its unexamined rows are 194 of `capabilities`, 174 of `needs-none`, 43 of `extension-imports`, 1 of
 `constructs` and 11 with an `at`. Run each suspect with a test before any fix. None of those below was run.
 
-- [ ] `crates/nvs-server/src/mount.rs:845`: a static mount resolves a path, checks it is under its root, and
-  `crates/nvs-server/src/statics.rs:189` opens it by name. No grant is involved, and only another account that may write in the
-  root can plant the link. Security is not traded for latency, so close it with the cheapest way that holds.
-  - [ ] A test in `crates/nvs-server/src/statics.rs:189` swaps a folder of the root between the lookup and the open, and reads the file behind the link.
-  - [ ] In `crates/nvs-runtime/src/beneath.rs:184`, look at one call that refuses every link of a path first: `openat2` with `RESOLVE_NO_SYMLINKS` on Linux and
-    `O_NOFOLLOW_ANY` on macOS. Neither is tried yet. The walk (`crates/nvs-runtime/src/beneath.rs:184`) is the way elsewhere.
-  - [ ] `Prefetch` in `crates/nvs-server/src/statics.rs:329` opens the file too, and takes the same way.
-- [ ] `crates/nvs-cli/src/extensions.rs:999`: find or write the test that plants a link under a guest's folder and calls each file
-  operation through this budget. Then its rows of `extension-imports` name it.
 - [ ] `crates/nvs-config/src/capability.rs:1818`: on Linux and macOS, a path that leaves the grant and comes back with `..`
   resolves only where the folder outside exists, so the answer may tell whether it does. `Core\IO::within` takes a visitor's
-  path, so start there. Run it in WSL.
+  path, so start there. Run it in WSL. Read this session: `canonical` succeeds where the outside folder exists, and the walk
+  stops at the first `..` and gives `None` where it does not.
 - [ ] `crates/nvs-stdlib/tests/capability.rs:824`: a `require` or `resolve_for` whose capability is a variable is still skipped.
   `crates/nvs-stdlib/src/debug.rs:598` is one.
 - [ ] `crates/nvs-stdlib/src/registry.rs:2185`: members for which the readers found no test that calls them without the grant: `Env::get`, `secret` and `all`,
@@ -375,10 +377,16 @@ Stage 4, its first item. Its unexamined rows are 194 of `capabilities`, 174 of `
 
 These may be red in the full gate:
 
+- The other tests of `crates/nvs-server/src/statics.rs`, `mount.rs` and `serve.rs` that open a file, and every test that reads a file
+  through a door, because each such open is another call now. A test that sends a static file through a path that is not
+  canonical, which gives a `500` where the path has a link.
+- `the_one_call_of_a_read_refuses_a_link_itself` (`crates/nvs-runtime/src/beneath.rs`) on macOS, or on a Linux with a kernel or a
+  container that refuses `openat2`. The test wants the one call to work there.
+- The website stamps of `tools:server/mounts-which-file-answers-a-request`, whose `about.md` does not name the refusal of a link.
 - The proofs and website stamps of `Core\Net::connectLocal` and `listenLocal`, whose `about.md` pages do not name the refusal of a
   link. The other tests and cases of both members, such as `a_granted_socket_path_reaches_the_transport_at_both_ends` on macOS
   and the two attacks under `tests/hostile/core/Net/`. A path that ends with a separator throws another text of the `IOError` now.
-- The unsafe register and the numbers page, because `crates/nvs-runtime/src/beneath.rs` has one `unsafe` block fewer.
+- The unsafe register and the numbers page, because the number of `unsafe` blocks in `crates/nvs-runtime/src/beneath.rs` changed.
 - A test that reads the path in SQLite's own error, because SQLite is given the resolved path, and one that opens a database through
   a path with a separator at its end or a Windows device name, which throws another error now. The case with a link at a journal's
   name in `crates/nvs-db/tests/sqlite_links.rs`, on a Windows runner that may make links to files, where it never ran.
