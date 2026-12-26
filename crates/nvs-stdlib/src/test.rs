@@ -5800,8 +5800,9 @@ fn object_difference(
     }
     #[expect(
         unsafe_code,
-        reason = "the descriptor is owned by the unit's class table, which \
-                  outlives every instance of the class it describes"
+        reason = "the descriptor is of the unit's class table, of a `Core` table or of \
+                  `DOUBLES`. Each outlives every instance of its classes, and the \
+                  caller's value keeps this instance for the walk"
     )]
     let desc = unsafe { &*left.class() };
     for slot in
@@ -6015,11 +6016,13 @@ pub(crate) fn descriptor_for(
     let real = real.map(|desc| doubles.behind(desc));
     #[expect(
         unsafe_code,
-        reason = "both descriptors belong to the compiled unit under test, \
-                  which handed this call the first as argument 0 and the \
-                  second as its receiver's class, so each is live for as long \
-                  as that unit is — and `Doubles::behind` only ever answers \
-                  the second or a class a key already held"
+        reason = "the interface is argument 0, a descriptor of the unit that runs \
+                  this call. `real` is the class of the object in `$real`, which \
+                  the call keeps: a class of that unit, a `Core` class or a class \
+                  of `DOUBLES`, and the last two live as long as the process. For \
+                  a partial's class `Doubles::behind` gives the class of the \
+                  first object behind it that is no partial, which the chain of \
+                  `$real` slots keeps"
     )]
     let (name, behind) = unsafe {
         (
@@ -6115,10 +6118,10 @@ pub(crate) fn descriptor_for(
     #[expect(
         unsafe_code,
         reason = "the parent is the interface's descriptor, live for this call, \
-                  and the new class's other parents are that interface's own; \
-                  the double is charged to this request, which never outlives \
-                  the unit running it, and a later call reuses the class only \
-                  when its key holds these same live addresses again"
+                  and the new class's other parents are that interface's own. \
+                  Only a double uses the class. A double belongs to its request, \
+                  which never outlives the unit running it, and a later call \
+                  makes one only when its key has these same addresses, live again"
     )]
     let id = unsafe {
         doubles
@@ -6227,7 +6230,7 @@ nvs_runtime::nvs_helper! {
     fn nvs_core_test_partial(_ctx, args: [6]) {
         let interface = written_interface(args[0], "partial")?;
         let real = args[3];
-        let (_, behind) = object_of(real, "partial")?;
+        let (_, behind) = object_of(&args[3], "partial")?;
         let given = answers_of(args[4], "partial")?;
         #[expect(
             unsafe_code,
@@ -6348,7 +6351,7 @@ nvs_runtime::nvs_helper! {
 /// `rule:types/object-top`'s erased form, so every instance satisfies it at the
 /// call site and this is where the narrower question is asked.
 fn double_receiver(value: Value, member: &str) -> Result<*mut nvs_runtime::ObjHeader, Fault> {
-    let (object, desc) = object_of(value, member)?;
+    let (object, desc) = object_of(&value, member)?;
     if desc.field_name(RECORD_SLOT) != Some(RECORD_FIELD) {
         return Err(Fault::thrown_as(
             ThrownClass::Logic,
@@ -6556,20 +6559,22 @@ fn written_interface(value: Value, member: &str) -> Result<*const nvs_runtime::C
     })
 }
 
-/// The object in `value` and the class it is an instance of.
+/// The object in `value` and the class it is an instance of, which is borrowed
+/// for as long as `value` is.
 ///
 /// # Errors
 ///
 /// A [`Fault::fatal`] for a value that is not an object, or is one with no
 /// descriptor.
-fn object_of(
-    value: Value,
+fn object_of<'v>(
+    value: &'v Value,
     member: &str,
-) -> Result<(*mut nvs_runtime::ObjHeader, &'static nvs_runtime::ClassDesc), Fault> {
+) -> Result<(*mut nvs_runtime::ObjHeader, &'v nvs_runtime::ClassDesc), Fault> {
     #[expect(
         unsafe_code,
-        reason = "this frame borrows the argument, so the allocation and its \
-                  descriptor are both live for this read"
+        reason = "the caller borrows the argument, so the allocation is live, and a \
+                  descriptor outlives every instance, so it is live for the borrow \
+                  of `value`"
     )]
     let found = value.obj_ptr().and_then(|object| {
         unsafe { nvs_runtime::NvsObj::class_of(object).as_ref() }.map(|desc| (object, desc))
@@ -6595,7 +6600,7 @@ type Given = (String, Value);
 ///
 /// A [`Fault::fatal`] for a value that is not an object.
 fn answers_of(value: Value, member: &str) -> Result<Vec<Given>, Fault> {
-    let (object, desc) = object_of(value, member)?;
+    let (object, desc) = object_of(&value, member)?;
     Ok((0..desc.field_count())
         .filter_map(|slot| {
             desc.field_name(slot)
@@ -6926,8 +6931,13 @@ unsafe extern "C" fn trampoline<const SLOT: usize>(
     // trampoline's count is its own row's — so the receiver, which is slot 0
     // of every method call, is read here to find it. This read runs before
     // `run_helper`'s guard, so it and `answered_arity` deny every panic.
+    //
+    // SAFETY: the caller's contract puts the receiver at `args`.
     let receiver = unsafe { *args };
     let arity = answered_arity(receiver, SLOT);
+    // SAFETY: the caller passes the three pointers of the method ABI, and
+    // `args` has the receiver and as many values as the row at `SLOT` declares,
+    // which `answered_arity` read from that same row.
     unsafe {
         nvs_runtime::run_helper(ctx, args, arity.saturating_add(1), out, |ctx, args| {
             answer(SLOT, ctx, args)
@@ -7078,9 +7088,11 @@ fn delegated(
     // this is delegating was copied from `$real`'s own method table.
     #[expect(
         unsafe_code,
-        reason = "the checker compared a written call with the interface, and a call by \
-                  name was compared with the double's row, which has every fact of the \
-                  real one (`Delegated`). The call's own slots keep each argument live"
+        reason = "the double's `$real` slot keeps the object, and the call's own slot 0 \
+                  keeps the double until `answer` releases it. The checker compared a \
+                  written call with the interface, and a call by name was compared with \
+                  the double's row, which has every fact of the real one (`Delegated`). \
+                  The call's other slots keep each argument live"
     )]
     let called = unsafe {
         nvs_runtime::call_typed_method(ctx, real, method, args, "a `Core\\Test` partial")

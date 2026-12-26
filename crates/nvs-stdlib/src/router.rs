@@ -2735,9 +2735,9 @@ fn match_slot(args: &[Value], index: usize, member: &str) -> Result<Value, Fault
     let held = crate::instance::slot(receiver, index);
     #[expect(
         unsafe_code,
-        reason = "the slot is owned by the receiver, which the argument slot holds a \
-                  reference to for the length of the call, so the copy handed back to \
-                  Novis code needs a reference of its own"
+        reason = "the caller of the member keeps a reference to the receiver for the whole \
+                  call, and the receiver's slot has the value. Nothing runs between the \
+                  read and this retain, so the value is live"
     )]
     let held = unsafe { OwnedValue::retained(held) };
     Ok(held.into_raw())
@@ -3369,7 +3369,8 @@ fn as_case(value: Value, conv: Option<&nvs_runtime::routes::CaptureConv>) -> Val
 }
 
 /// `allows`, the handler, and then `failed` or `respond`, over the [`MATCH`]
-/// `route` the caller still owns.
+/// `route` the caller still owns. `gate` is argument 0 of `dispatch`, which
+/// the call site keeps until `dispatch` returns.
 fn dispatch_matched(
     ctx: &mut nvs_runtime::Ctx,
     gate: Value,
@@ -3380,7 +3381,8 @@ fn dispatch_matched(
     #[expect(
         unsafe_code,
         reason = "the gate's class implements `Core\\Router\\Gate`, whose `allows` takes \
-                  the match, and the caller owns `route`"
+                  the match. `dispatch`'s caller keeps the gate for the whole call, and \
+                  this function's caller owns `route`"
     )]
     let allowed =
         unsafe { nvs_runtime::call_typed_method(ctx, gate, GATE_ALLOWS, &[route], DISPATCH) };
@@ -3433,7 +3435,7 @@ fn is_responder(gate: Value) -> bool {
     };
     #[expect(
         unsafe_code,
-        reason = "`dispatch`'s caller owns the gate for the whole call, so the allocation and \
+        reason = "`dispatch`'s caller keeps the gate for the whole call, so the allocation and \
                   its descriptor are live"
     )]
     unsafe { nvs_runtime::NvsObj::class_of(object).as_ref() }
@@ -3450,7 +3452,8 @@ fn respond(
     #[expect(
         unsafe_code,
         reason = "`is_responder` found the interface, whose `respond` takes the match and \
-                  a `mixed` value, and the caller owns both"
+                  a `mixed` value, and the caller owns both. `dispatch`'s caller keeps the \
+                  gate for the whole call"
     )]
     let called = unsafe {
         nvs_runtime::call_typed_method(ctx, gate, RESPONDER_RESPOND, &[route, value], DISPATCH)
@@ -3471,7 +3474,8 @@ fn fail(ctx: &mut nvs_runtime::Ctx, gate: Value, route: Value, error: Value) -> 
     #[expect(
         unsafe_code,
         reason = "the gate's class implements `Core\\Router\\Gate`, whose `failed` takes a \
-                  match or `null` and the error, and the caller owns both"
+                  match or `null` and an error or `null`, and the caller owns both. \
+                  `dispatch`'s caller keeps the gate for the whole call"
     )]
     let called = unsafe {
         nvs_runtime::call_typed_method(ctx, gate, GATE_FAILED, &[route, error], DISPATCH)
@@ -3498,7 +3502,8 @@ fn refuse(
     #[expect(
         unsafe_code,
         reason = "the gate's class implements `Core\\Router\\Gate`, whose `refused` takes a \
-                  case of the refusal enum and a match or `null`, and the caller owns `route`"
+                  case of the refusal enum and a match or `null`, and the caller owns `route`. \
+                  `dispatch`'s caller keeps the gate for the whole call"
     )]
     let called = unsafe {
         nvs_runtime::call_typed_method(ctx, gate, GATE_REFUSED, &[reason, route], DISPATCH)
@@ -3596,9 +3601,10 @@ fn call_handler(
     } else {
         #[expect(
             unsafe_code,
-            reason = "`class_desc` answers with a pointer into the compiled unit's class table, \
-                      which outlives this context and is never rewritten while a member of it is \
-                      running"
+            reason = "`class_desc` gives a descriptor of the compiled unit's class table, whose \
+                      methods were filled before the unit was shared. The context shares \
+                      ownership of that table, and each instance made here is the request's, so \
+                      the descriptor outlives it"
         )]
         let built = unsafe { nvs_runtime::construct_erased_from(ctx, desc, &[], Some(class)) };
         match built {
@@ -3614,11 +3620,13 @@ fn call_handler(
     Ok(answered)
 }
 
-/// Releases a value a call handed this frame, by dropping its handle.
+/// Releases a value whose one reference the caller owns and does not use
+/// again, by dropping its handle.
 fn release(value: Value) {
     #[expect(
         unsafe_code,
-        reason = "every caller passes a fresh reference a call returned to this frame"
+        reason = "every caller passes a reference of its own, which a call returned to it or \
+                  which it built, and never reads the value again"
     )]
     drop(unsafe { OwnedValue::from_raw(value) });
 }
@@ -3631,8 +3639,10 @@ fn caught(ctx: &mut nvs_runtime::Ctx, fault: Fault) -> Result<nvs_runtime::Throw
         Fault::ThrownWithSlots(class, message, slots) => {
             #[expect(
                 unsafe_code,
-                reason = "the fault transferred these references, and `raise_with_slots` \
-                          transfers each on into the exception object's slot or releases it"
+                reason = "`Fault::thrown_with_slots` alone builds this fault. Its caller gave \
+                          each value the type that `class` declares for the slot, named every \
+                          slot that needs one, and moved the references into the fault, which \
+                          this match took apart"
             )]
             unsafe {
                 ctx.raise_with_slots(class, &message, &slots.into_vec());

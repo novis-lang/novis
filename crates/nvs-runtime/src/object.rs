@@ -3134,9 +3134,9 @@ impl fmt::Debug for CodeOwner {
 ///   point at a descriptor this table holds in an `Arc` of its own, a shared one
 ///   included, because [`Self::share_class`]'s caller shares each class the
 ///   descriptor names too. The others are the parents
-///   [`Self::define_conforming`] was given, whose caller keeps them alive for
-///   longer than this table. Those belong to another `ClassTable`, so what this
-///   doc says of a descriptor holds for them as well.
+///   [`Self::define_conforming`] was given, whose caller keeps them alive
+///   whenever the class they are parents of is used. Those belong to another
+///   `ClassTable`, so what this doc says of a descriptor holds for them as well.
 /// - **A description is never written after it is built.** Each
 ///   [`crate::descriptions::Descriptions`] object and string is immortal, so a
 ///   retain and a release compare its count and write nothing, and no member
@@ -3159,7 +3159,7 @@ impl fmt::Debug for CodeOwner {
 // SAFETY: see the doc comment above. Nothing writes through a shared table,
 // every mutator takes `&mut self` and runs before the table is wrapped, and
 // every pointer addresses memory this table holds or that the caller of
-// `define_conforming` keeps alive for longer than the table.
+// `define_conforming` keeps alive whenever its class is used.
 unsafe impl Send for ClassTable {}
 
 #[expect(
@@ -3285,11 +3285,15 @@ impl ClassTable {
     ///
     /// # Safety
     ///
-    /// Every `parents` entry must be non-null, and must outlive this table and
-    /// every instance made from the class this returns. That is
-    /// [`NvsObj::new`]'s own obligation one level up: a descriptor reached
-    /// through [`ClassDesc::conforms_to`] is dereferenced on every class test,
-    /// long after the call that named it.
+    /// Every `parents` entry must be non-null and live for this call, and so
+    /// must each class it conforms to. All of them must also be live whenever
+    /// the returned class is used: while an instance of it exists, and when a
+    /// later class names it as a parent. That is [`NvsObj::new`]'s own
+    /// obligation one level up: a descriptor in [`ClassDesc::conforms`] is
+    /// dereferenced on a class test, long after the call that named it.
+    ///
+    /// This table may outlive a parent. It never reads one on its own, and
+    /// dropping it reads none.
     #[expect(
         unsafe_code,
         reason = "the caller's obligation is stated above and cannot be \
@@ -3307,9 +3311,8 @@ impl ClassTable {
             if !conforms.contains(parent) {
                 conforms.push(*parent);
             }
-            // SAFETY: the caller's obligation above — every parent outlives
-            // this table, so reading its own flattened set here is a read of a
-            // descriptor that is live for longer than the one being built.
+            // SAFETY: the caller's obligation above: every parent is live for
+            // this call, which reads its flattened set and nothing behind it.
             for inherited in &unsafe { &**parent }.conforms {
                 if !conforms.contains(inherited) {
                     conforms.push(*inherited);

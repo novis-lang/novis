@@ -13107,13 +13107,22 @@
       "claim": "Memory unsafety",
       "table": "unsafe",
       "path": "crates/nvs-stdlib/src/request.rs",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/src/request.rs::a_body_stream_yields_the_chunks_the_wire_delivered",
+        "test:crates/nvs-stdlib/src/request.rs::a_files_walk_yields_the_file_parts_and_drains_what_it_passes",
+        "test:crates/nvs-stdlib/src/request.rs::a_parts_content_walks_the_bytes_of_the_part_the_walk_is_on",
+        "test:crates/nvs-stdlib/src/request.rs::json_decodes_the_body_and_the_second_call_answers_the_held_value"
+      ]
     },
     {
       "claim": "Memory unsafety",
       "table": "unsafe",
       "path": "crates/nvs-stdlib/src/router.rs",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "case:tests/conformance/core/router-dispatch-hands-a-returned-value-to-respond.nvst"
+      ]
     },
     {
       "claim": "Memory unsafety",
@@ -13179,7 +13188,11 @@
       "claim": "Memory unsafety",
       "table": "unsafe",
       "path": "crates/nvs-stdlib/src/test.rs",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "case:tests/conformance/core/a-cloned-double-keeps-a-call-record-of-its-own.nvst",
+        "case:tests/conformance/core/a-double-with-a-shorter-function-frees-and-records-every-argument.nvst"
+      ]
     },
     {
       "claim": "Memory unsafety",

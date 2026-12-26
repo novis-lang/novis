@@ -2789,9 +2789,9 @@ nvs_runtime::nvs_helper! {
         // reading of what arrived.
         #[expect(
             unsafe_code,
-            reason = "the descriptor came out of a `ClassDescConst` the compiled \
-                      unit owns, so it outlives this call and every object made \
-                      from it"
+            reason = "the descriptor and the contract came out of constants the \
+                      compiled unit owns, so both outlive this call and every \
+                      object made from them"
         )]
         unsafe {
             crate::json::check_codec(class, shape, "Core\\Request::queryParametersAs")?;
@@ -2805,7 +2805,7 @@ nvs_runtime::nvs_helper! {
             let name = args[3].as_text().map(str::as_bytes);
             #[expect(
                 unsafe_code,
-                reason = "the same descriptor, still owned by the compiled unit"
+                reason = "the same descriptor and contract, still owned by the compiled unit"
             )]
             let spans = unsafe {
                 crate::json::secret_form_spans(class, shape, Some(inbound.query()), name, list)
@@ -2935,9 +2935,9 @@ nvs_runtime::nvs_helper! {
         // a reading of the body.
         #[expect(
             unsafe_code,
-            reason = "the descriptor came out of a `ClassDescConst` the compiled \
-                      unit owns, so it outlives this call and every object made \
-                      from it"
+            reason = "the descriptor and the contract came out of constants the \
+                      compiled unit owns, so both outlive this call and every \
+                      object made from them"
         )]
         unsafe {
             crate::json::check_codec(class, shape, "Core\\Request::formFieldsAs")?;
@@ -2955,7 +2955,7 @@ nvs_runtime::nvs_helper! {
                 .and_then(|held| std::str::from_utf8(held).ok());
             #[expect(
                 unsafe_code,
-                reason = "the same descriptor, still owned by the compiled unit"
+                reason = "the same descriptor and contract, still owned by the compiled unit"
             )]
             let spans = unsafe {
                 crate::json::secret_form_spans(class, shape, form, name.map(str::as_bytes), list)
@@ -3472,9 +3472,9 @@ nvs_runtime::nvs_helper! {
         let max = crate::json::max_depth(&args[3], "Core\\Request::jsonAs")?;
         #[expect(
             unsafe_code,
-            reason = "the descriptor came out of a `ClassDescConst` the compiled \
-                      unit owns, so it outlives this call and every object made \
-                      from it"
+            reason = "the descriptor and the contract came out of constants the \
+                      compiled unit owns, so both outlive this call and every \
+                      object made from them"
         )]
         unsafe {
             crate::json::check_codec(class, shape, "Core\\Request::jsonAs")?;
@@ -3490,7 +3490,7 @@ nvs_runtime::nvs_helper! {
             let text = held.and_then(|held| std::str::from_utf8(held).ok());
             #[expect(
                 unsafe_code,
-                reason = "the same descriptor, still owned by the compiled unit"
+                reason = "the same descriptor and contract, still owned by the compiled unit"
             )]
             let spans = unsafe { crate::json::secret_spans(class, shape, text) };
             spans.map(|spans| (spans, crate::json::REDACTED_JSON))
@@ -3500,7 +3500,8 @@ nvs_runtime::nvs_helper! {
         let text = body_text(&held, "jsonAs")?;
         #[expect(
             unsafe_code,
-            reason = "the same descriptor and contract, still owned by the compiled unit"
+            reason = "the same descriptor and contract, which `check_codec` accepted above \
+                      and the compiled unit still owns"
         )]
         unsafe {
             crate::json::decode_checked(ctx, class, shape, text, max, list, "Core\\Request::jsonAs")
@@ -4015,8 +4016,9 @@ fn body_stream_chunk(value: Value) -> Result<Value, Fault> {
     let held = crate::instance::slot(receiver, BODY_STREAM_CHUNK);
     #[expect(
         unsafe_code,
-        reason = "the slot keeps its reference until the next `advance`, so the \
-                  value handed back needs one of its own"
+        reason = "the call owns the receiver until this body has returned, the slot keeps \
+                  the value until the next `advance`, and nothing runs between the read \
+                  and this retain"
     )]
     let held = unsafe { OwnedValue::retained(held) };
     Ok(held.into_raw())
@@ -4212,8 +4214,9 @@ fn files_part(value: Value) -> Result<Value, Fault> {
     let held = crate::instance::slot(receiver, FILES_PART);
     #[expect(
         unsafe_code,
-        reason = "the slot keeps its reference until the next `advance`, so the \
-                  value handed back needs one of its own"
+        reason = "the call owns the receiver until this body has returned, the slot keeps \
+                  the value until the next `advance`, and nothing runs between the read \
+                  and this retain"
     )]
     let held = unsafe { OwnedValue::retained(held) };
     Ok(held.into_raw())
@@ -4510,8 +4513,9 @@ fn part_content_chunk(value: Value) -> Result<Value, Fault> {
     let held = crate::instance::slot(receiver, PART_CONTENT_CHUNK);
     #[expect(
         unsafe_code,
-        reason = "the slot keeps its reference until the next `advance`, so the \
-                  value handed back needs one of its own"
+        reason = "the call owns the receiver until this body has returned, the slot keeps \
+                  the value until the next `advance`, and nothing runs between the read \
+                  and this retain"
     )]
     let held = unsafe { OwnedValue::retained(held) };
     Ok(held.into_raw())
@@ -8600,8 +8604,9 @@ pub(crate) mod tests {
         let mut ctx = Ctx::buffered();
         #[expect(
             unsafe_code,
-            reason = "`reading_class` leaks its table, so the descriptor outlives the \
-                      call, and `document` is the one reference `read_marked` made"
+            reason = "the test thread keeps `reading_class`'s table until it ends, so the \
+                      descriptor outlives the call, there is no contract, and `document` \
+                      is the one reference `read_marked` made"
         )]
         let fault = unsafe {
             crate::json::hydrate(
@@ -8628,7 +8633,8 @@ pub(crate) mod tests {
         let mut ctx = Ctx::buffered();
         #[expect(
             unsafe_code,
-            reason = "`reading_class` leaks its table, so the descriptor outlives the call"
+            reason = "the test thread keeps `reading_class`'s table until it ends, so the \
+                      descriptor outlives the call, and there is no contract"
         )]
         let fault = unsafe {
             crate::json::decode_as(
