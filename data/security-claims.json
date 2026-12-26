@@ -7363,7 +7363,10 @@
       "claim": "Request or isolate boundary escape",
       "table": "shared-state",
       "path": "crates/nvs-stdlib/src/ldap/mod.rs SCHEMAS",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/src/ldap/mod.rs::a_schema_is_found_only_under_the_configuration_it_was_read_under"
+      ]
     },
     {
       "claim": "Request or isolate boundary escape",

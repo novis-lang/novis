@@ -68,8 +68,9 @@
 //! **The schema is read once per pool** (`rule:core-classes/ldap-value-types`).
 //! [`schema`] reads it with [`nvs_ldap::schema::read`] the first time a
 //! connection needs it, and keeps it for the block's pool on this core, keyed
-//! by the block's name and holding the generation-scoped pool key it was read
-//! under, so a reload that repoints the block reads it again and replaces it.
+//! by the block's name and with the configuration it was read under
+//! ([`read_schema`]), so a reload that repoints the block reads it again and
+//! replaces it.
 //! It is immutable after: every connection of the pool shares the one
 //! [`nvs_ldap::Schema`]. An `open` connection has no pool and keeps the
 //! schema it read for its own life.
@@ -92,11 +93,12 @@
 use std::cell::RefCell;
 use std::collections::{BTreeMap, HashMap};
 use std::net::SocketAddr;
-use std::sync::Arc;
+use std::sync::{Arc, Weak};
 use std::time::{Duration, Instant};
 
 use nvs_config::Cap;
 use nvs_config::capability::Scope;
+use nvs_config::snapshot::Snapshot;
 use nvs_host::tls::CallPolicy;
 use nvs_runtime::{Ctx, Fault, Tag, ThrownClass, Value};
 
@@ -163,9 +165,9 @@ pub struct Held {
     searches: BTreeMap<u64, nvs_ldap::Cursor>,
     /// The id the next parked search gets.
     next_search: u64,
-    /// The block's name and the pool key it was opened under, or `None` for
-    /// a connection `open` made, which has no pool.
-    pool: Option<(String, String)>,
+    /// The block's name and the configuration it was opened under, or `None`
+    /// for a connection `open` made, which has no pool.
+    pool: Option<(String, Weak<Snapshot>)>,
     /// The schema, once [`schema`] has read or found it for this connection.
     schema: Option<Arc<nvs_ldap::Schema>>,
     /// The server a connection `open` made was dialled at, which
@@ -185,11 +187,43 @@ struct Redial {
     policy: CallPolicy,
 }
 
+/// A schema, and the configuration it was read under.
+type ReadSchema = (Weak<Snapshot>, Arc<nvs_ldap::Schema>);
+
 thread_local! {
     /// The schema each block's pool on this core has read, by the block's
-    /// name, with the pool key it was read under.
-    static SCHEMAS: RefCell<HashMap<String, (String, Arc<nvs_ldap::Schema>)>> =
-        RefCell::new(HashMap::new());
+    /// name, with the configuration it was read under.
+    static SCHEMAS: RefCell<HashMap<String, ReadSchema>> = RefCell::new(HashMap::new());
+}
+
+/// The schema this core read for `block` under `generation`, or `None` when it
+/// read none or read it under another configuration.
+///
+/// A block's name says which server it is only within one configuration, so
+/// the two configurations are compared, by address. The kept [`Weak`] makes
+/// that safe: while it exists, no later configuration can be at the address.
+///
+/// **What it spends:** the empty allocation of a replaced configuration, per
+/// block per core, until the block's next schema replaces it. What the
+/// configuration contained, its passwords included, is freed.
+fn read_schema(block: &str, generation: &Weak<Snapshot>) -> Option<Arc<nvs_ldap::Schema>> {
+    SCHEMAS.with_borrow(|schemas| {
+        schemas
+            .get(block)
+            .filter(|(read_under, _)| read_under.ptr_eq(generation))
+            .map(|(_, schema)| Arc::clone(schema))
+    })
+}
+
+/// Keeps `schema` as what [`read_schema`] finds for `block` under `generation`,
+/// in place of the one an earlier configuration left.
+fn keep_schema(block: &str, generation: &Weak<Snapshot>, schema: &Arc<nvs_ldap::Schema>) {
+    SCHEMAS.with_borrow_mut(|schemas| {
+        schemas.insert(
+            block.to_owned(),
+            (Weak::clone(generation), Arc::clone(schema)),
+        );
+    });
 }
 
 impl Held {
@@ -482,7 +516,7 @@ pub fn connect(ctx: &mut Ctx, name: &str) -> Result<u64, Fault> {
     // (`rule:security/tls-trust-is-relaxed-only-under-a-host-grant`).
     let pool_name = format!("{memo}:{:016x}", policy.fingerprint());
     let ticket = nvs_runtime::pool::Ticket::for_block(&snapshot, &pool_name, bounds);
-    let pool = (name.to_owned(), ticket.key.clone());
+    let pool = (name.to_owned(), Arc::downgrade(&snapshot));
     let max = bounds.max;
     let full = |waited: &str| {
         Fault::thrown_as(
@@ -935,27 +969,18 @@ pub fn schema(ctx: &mut Ctx, key: u64, member: &str) -> Result<Arc<nvs_ldap::Sch
     if let Some(schema) = &held.schema {
         return Ok(Arc::clone(schema));
     }
-    let cached = held.pool.as_ref().and_then(|(block, pool)| {
-        SCHEMAS.with(|schemas| {
-            schemas
-                .borrow()
-                .get(block)
-                .filter(|(read_under, _)| read_under == pool)
-                .map(|(_, schema)| Arc::clone(schema))
-        })
-    });
+    let cached = held
+        .pool
+        .as_ref()
+        .and_then(|(block, generation)| read_schema(block, generation));
     let schema = match cached {
         Some(schema) => schema,
         None => {
             let read = Arc::new(
                 nvs_ldap::schema::read(held.ready()).map_err(|error| fault_of(member, &error))?,
             );
-            if let Some((block, pool)) = &held.pool {
-                SCHEMAS.with(|schemas| {
-                    schemas
-                        .borrow_mut()
-                        .insert(block.clone(), (pool.clone(), Arc::clone(&read)));
-                });
+            if let Some((block, generation)) = &held.pool {
+                keep_schema(block, generation, &read);
             }
             read
         }
@@ -1168,4 +1193,39 @@ pub(crate) fn address(symbol: &str) -> Option<nvs_runtime::Entry> {
                 .map(nvs_runtime::Entry::borrowed);
         }
     }))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A reload can point a block's name at another server, so a schema read under one
+    /// configuration is never found under another. The entry holds the address of its
+    /// configuration, so no later one can be made there and be taken for it, and it frees what
+    /// the configuration contained.
+    // covers: Core\Ldap::connect
+    #[test]
+    fn a_schema_is_found_only_under_the_configuration_it_was_read_under() {
+        let before = Arc::new(Snapshot::default());
+        let named = Arc::downgrade(&before);
+        let schema = Arc::new(nvs_ldap::Schema::default());
+        keep_schema("corp", &named, &schema);
+        let found = read_schema("corp", &named).expect("the schema just kept");
+        assert!(Arc::ptr_eq(&found, &schema));
+        assert!(read_schema("staff", &named).is_none(), "another block");
+
+        assert_eq!(
+            Arc::weak_count(&before),
+            2,
+            "the entry does not hold its configuration's address"
+        );
+        drop(before);
+        assert_eq!(named.strong_count(), 0, "the entry keeps the configuration");
+
+        let after = Arc::new(Snapshot::default());
+        assert!(
+            read_schema("corp", &Arc::downgrade(&after)).is_none(),
+            "a later configuration found the schema of an earlier one"
+        );
+    }
 }

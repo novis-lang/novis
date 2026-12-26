@@ -1696,9 +1696,9 @@
     {
       "file": "crates/nvs-stdlib/src/ldap/mod.rs",
       "name": "SCHEMAS",
-      "has": "LDAP server schema per block, stored with the pool key it was read under and checked against it.",
+      "has": "LDAP server schema per block, stored with a weak reference to the configuration it was read under and checked against it.",
       "life": "core",
-      "reset": "schema (crates/nvs-stdlib/src/ldap/mod.rs) ignores an entry with another pool key and overwrites it."
+      "reset": "schema (crates/nvs-stdlib/src/ldap/mod.rs) ignores an entry of another configuration and overwrites it."
     },
     {
       "file": "crates/nvs-stdlib/src/mail/account.rs",
