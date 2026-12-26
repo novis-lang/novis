@@ -699,8 +699,8 @@ pub struct RouteParam {
     /// that has already been refused, since a capture naming no parameter is
     /// [`code::E_ROUTE_CAPTURE_UNBOUND`].
     pub ty: Option<String>,
-    /// `rule:routing/a-capture-narrows-to-a-closed-set`'s closed set, as the segment text each admitted value is
-    /// written with, in the order the union declares them — or `None` where the
+    /// `rule:routing/a-capture-narrows-to-a-closed-set`'s closed set: each admitted value, whose
+    /// text is the segment it is written with, in the order the union declares them — or `None` where the
     /// declared type is not a closed set at all, which is every `string`,
     /// `int`, `uint`, `decimal` capture and every capture at a class
     /// implementing `Parses`.
@@ -710,7 +710,7 @@ pub struct RouteParam {
     /// whole set with it — see [`closed_set`], which owns why, and
     /// [`Self::admits`], which is how a reader asking for the whole set gets
     /// the enum half too.
-    pub allowed: Option<Vec<String>>,
+    pub allowed: Option<Vec<nvs_runtime::commands::SetValue>>,
     /// `true` where the declared type is a class a segment reaches through its
     /// own `parse` — `rule:expressions/try-parse`'s pair read as `Parses`, which
     /// is [`crate::commands::is_parses_class`]'s question.
@@ -755,16 +755,16 @@ impl RouteParam {
     /// and two readers each deriving that from one field is how they would stop
     /// being.
     #[must_use]
-    pub fn admits(&self) -> Option<Vec<&str>> {
+    pub fn admits(&self) -> Option<Vec<String>> {
         if let Some(allowed) = &self.allowed {
-            return Some(allowed.iter().map(String::as_str).collect());
+            return Some(allowed.iter().map(ToString::to_string).collect());
         }
         Some(
             self.cases
                 .as_ref()?
                 .cases
                 .iter()
-                .map(|(spelling, _)| spelling.as_str())
+                .map(|(spelling, _)| spelling.clone())
                 .collect(),
         )
     }
@@ -3346,8 +3346,8 @@ fn converts_from_query(ty: crate::ty::TypeId, env: &Env<'_>) -> bool {
 }
 
 /// `rule:routing/a-capture-narrows-to-a-closed-set`
-/// 's closed set: every value `ty` admits, spelled as the path segment or
-/// query value that arrives at it — or `None` where `ty` is not a closed set.
+/// 's closed set: every value `ty` admits, each with its own type and with the
+/// path segment or query value that arrives at it as its text — or `None` where `ty` is not a closed set.
 ///
 /// The narrower question than [`crate::commands::converts_from_string`], which
 /// asks whether a segment converts *at all*: `tainted string`, `int` and every class
@@ -3364,10 +3364,14 @@ fn converts_from_query(ty: crate::ty::TypeId, env: &Env<'_>) -> bool {
 ///   and a command-line word by the case name always
 ///   (`crate::commands::ArgConv::Enum`), so the shared function is the one that
 ///   answers neither and the difference stays where each rule is stated.
-pub(crate) fn closed_set(ty: crate::ty::TypeId, env: &Env<'_>) -> Option<Vec<String>> {
+pub(crate) fn closed_set(
+    ty: crate::ty::TypeId,
+    env: &Env<'_>,
+) -> Option<Vec<nvs_runtime::commands::SetValue>> {
+    use nvs_runtime::commands::SetValue;
     let one = |member: crate::ty::TypeId| match env.interner.get(member) {
-        crate::ty::Ty::SingleValueString(text) => Some(text.to_string()),
-        crate::ty::Ty::SingleValueInt(value) => Some(value.to_string()),
+        crate::ty::Ty::SingleValueString(text) => Some(SetValue::Text(text.to_string())),
+        crate::ty::Ty::SingleValueInt(value) => Some(SetValue::Int(*value)),
         _ => None,
     };
     match env.interner.get(ty) {

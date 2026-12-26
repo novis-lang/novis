@@ -177,11 +177,12 @@ pub enum CaptureConv {
     /// the server refuses a path with an encoded `/` in it, so a path capture of
     /// this type is `E0752`.
     DateTime,
-    /// `rule:routing/a-capture-narrows-to-a-closed-set`'s closed set: the segment text of each admitted value, in the order
-    /// the union declares them. A segment outside the set is no match, which is
+    /// `rule:routing/a-capture-narrows-to-a-closed-set`'s closed set: each admitted value, in the order
+    /// the union declares them. A segment that spells one becomes that value,
+    /// so a set of `int` values gives an `int`. A segment outside the set is no match, which is
     /// what makes the narrowing a property of the *table* rather than a check
     /// the handler was trusted to write.
-    OneOf(Vec<String>),
+    OneOf(Vec<crate::commands::SetValue>),
     /// A class a segment reaches through its own `parse` —
     /// `rule:expressions/try-parse`'s pair read as the `Parses` interface —
     /// named here so the crossing can reach that member. Every such class but
@@ -272,10 +273,14 @@ impl CaptureConv {
                 only.is_none_or(|only| only == value)
                     .then_some(Param::Bool(value))
             }
-            Self::OneOf(admitted) => admitted
-                .iter()
-                .any(|value| value == text)
-                .then(|| Param::Text(text.to_owned())),
+            Self::OneOf(admitted) => {
+                use crate::commands::SetValue;
+                SetValue::find(admitted, text).map(|value| match value {
+                    SetValue::Text(text) => Param::Text(text.clone()),
+                    SetValue::Int(number) => Param::Int(*number),
+                    SetValue::Bool(value) => Param::Bool(*value),
+                })
+            }
             // Compared byte for byte and case-sensitively under either
             // spelling, as `Seg::Fixed` is: a case name is a name
             // (`rule:classes/names-resolve-case-sensitively`), and a backing
@@ -1423,7 +1428,10 @@ mod tests {
                 None,
                 vec![Capture {
                     name: "lang".to_owned(),
-                    conv: CaptureConv::OneOf(vec!["en".to_owned(), "de".to_owned()]),
+                    conv: CaptureConv::OneOf(vec![
+                        crate::commands::SetValue::Text("en".to_owned()),
+                        crate::commands::SetValue::Text("de".to_owned()),
+                    ]),
                 }],
             ),
         ])

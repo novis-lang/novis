@@ -100,7 +100,9 @@
 //! which name that is for each way a program can be started, and why
 //! `nvs-stdlib` is handed it rather than reading `argv[0]` (`rule:security/capability-check-at-the-door`).
 
-use nvs_runtime::commands::{ArgConv, CaseValue, Command, CommandArg, CommandTable};
+use nvs_runtime::commands::{
+    ArgConv, CaseValue, Command, CommandArg, CommandTable, SetValue,
+};
 use nvs_runtime::{Decimal, Fault, MethodRow, NvsArray, OwnedValue, Tag, ThrownClass, Value};
 
 use crate::registry::{
@@ -644,23 +646,22 @@ fn convert(arg: &CommandArg, text: &str) -> Result<Value, String> {
         // the one conversion whose refusal can name every
         // value it would have accepted — a command line is a person typing, so
         // the set is worth more in the message than the type's own spelling.
-        // The word itself is the value, which is `nvs_runtime::commands::
-        // ArgConv::OneOf`'s own doc to justify.
-        ArgConv::OneOf(admitted) => {
-            if admitted.iter().any(|value| value == text) {
-                Ok(Value::text(text))
-            } else {
-                Err(format!(
-                    "`{}` is one of {}, and `{text}` is none of them",
-                    arg.param,
-                    admitted
-                        .iter()
-                        .map(|value| format!("`{value}`"))
-                        .collect::<Vec<_>>()
-                        .join(", ")
-                ))
-            }
-        }
+        // The handler receives the admitted value and not the word, so an
+        // `int` of the set is an `int` in the parameter's slot.
+        ArgConv::OneOf(admitted) => match SetValue::find(admitted, text) {
+            Some(SetValue::Text(text)) => Ok(Value::text(text)),
+            Some(SetValue::Int(number)) => Ok(Value::int(*number)),
+            Some(SetValue::Bool(value)) => Ok(Value::bool(*value)),
+            None => Err(format!(
+                "`{}` is one of {}, and `{text}` is none of them",
+                arg.param,
+                admitted
+                    .iter()
+                    .map(|value| format!("`{value}`"))
+                    .collect::<Vec<_>>()
+                    .join(", ")
+            )),
+        },
         // The enum, which is the other closed set
         // `rule:tooling/a-parameter-is-an-argument-unless-it-is-an-option`
         // converts to, and the refusal is the same sentence with the
@@ -1729,7 +1730,10 @@ mod tests {
                 param: "format".to_owned(),
                 spellings: Vec::new(),
                 about: None,
-                conv: ArgConv::OneOf(vec!["json".to_owned(), "table".to_owned()]),
+                conv: ArgConv::OneOf(vec![
+                    SetValue::Text("json".to_owned()),
+                    SetValue::Text("table".to_owned()),
+                ]),
                 default: None,
             }],
         };

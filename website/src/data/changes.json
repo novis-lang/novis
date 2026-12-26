@@ -3,6 +3,16 @@
     {
       "kind": "fixed",
       "security": true,
+      "cvss": "CVSS:4.0/AV:L/AC:L/AT:P/PR:L/UI:N/VC:H/VI:H/VA:H/SC:N/SI:N/SA:N",
+      "features": [
+        "lang:attributes/core-command-and-core-option-the-command-table",
+        "lang:attributes/core-route-and-core-access-the-route-table"
+      ],
+      "text": "A command argument or a route parameter with a type such as `1|2` now receives a number. Before, a command received text, and the program read a memory address as the number. A command argument of the type `5` or `true` now accepts only that value."
+    },
+    {
+      "kind": "fixed",
+      "security": true,
       "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:H/VI:H/VA:H/SC:N/SI:N/SA:N",
       "features": [
         "Core\\Reflect\\ClassInfo::get",

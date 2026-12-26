@@ -6,6 +6,9 @@ matches, `/xx/docs/intro` does not and falls through to a `404` by the failed-co
 is a property of the table, not a check the handler was trusted to write, and the generated API document
 emits the set as `enum: [en, de, fr]`.
 
+A value of the set arrives with its own type: a capture of `1|2` gives the handler an `int`. The slot of
+the parameter has that type, so the segment's text in it would be read as a number.
+
 The constraint is written where the type is written. The inline `{id:uint}` grammar room is deliberately
 not taken — the same fact in two places that can disagree — and **a regex constraint is refused
 outright, as a security decision**: an application-authored pattern over the request path runs before

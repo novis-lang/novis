@@ -1,0 +1,24 @@
+--TEST--
+`Core\Command::run` refuses a word that a parameter with one allowed value does not have — `rule:tooling/a-parameter-is-an-argument-unless-it-is-an-option`, `rule:types/single-value-types`
+--FILE--
+<?nvs
+// The type `5` has one value, so `6` is a usage error like any other word.
+class Jobs {
+    #[Core\Command(name: "go")]
+    public static function go(5 $five): uint {
+        echo "ran with ", $five, "\n";
+        return 0;
+    }
+}
+
+uint $status = Core\Command::run();
+echo "status: ", $status, "\n";
+exit($status as int);
+--ARGS--
+go
+6
+--EXPECT--
+status: 2
+--EXPECTF-ERROR--
+`five` is one of `5`, and `6` is none of them
+%A

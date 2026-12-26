@@ -124,18 +124,16 @@ pub enum ArgConv {
     /// arm's other half, carrying the segment and the class to that site and
     /// converting nothing on the way.
     Parses(String),
-    /// `rule:routing/a-capture-narrows-to-a-closed-set`'s closed set: the word each single-value type in a set of allowed
-    /// values admits, in the order the union declares them, and a usage error for
-    /// anything else — a command line is input, so a word outside the set is
-    /// never a throw.
+    /// `rule:routing/a-capture-narrows-to-a-closed-set`'s closed set: each
+    /// value a set of allowed values admits, in the order the union declares
+    /// them, and a usage error for anything else — a command line is input, so
+    /// a word outside the set is never a throw. A lone single-value type is the
+    /// set with one member.
     ///
-    /// **The value a matched word becomes is the word**, as
-    /// [`crate::routes::CaptureConv::OneOf`] answers the same set with
-    /// [`crate::routes::Param::Text`]. A set of allowed `int` values therefore
-    /// binds the digits rather than the number, which is one wrinkle shared by
-    /// the two tables rather than two answers that could come to disagree;
-    /// `rule:tooling/a-parameter-is-an-argument-unless-it-is-an-option` and `rule:routing/a-capture-narrows-to-a-closed-set` are the one home of the rule both read.
-    OneOf(Vec<String>),
+    /// The handler receives the [`SetValue`] and never the word, because the
+    /// parameter's slot has the type of the value: a text in the slot of an
+    /// `int` would be read as a number.
+    OneOf(Vec<SetValue>),
     /// An enum, or the subset of one `rule:routing/a-capture-narrows-to-a-closed-set` spells as a union of its cases: every
     /// admitted case as the word a command line writes it with and the value
     /// that word becomes, ascending by value, with the enum's own name beside
@@ -174,6 +172,41 @@ pub enum ArgConv {
     /// the compiler did not check. `Core\Command::run` answers it as an engine
     /// fault, before any word is matched.
     Unconverted,
+}
+
+/// One member of a set of allowed values, with the type the parameter's slot
+/// has: `"en"` is text, `1` is an `int` and `true` is a `bool`.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub enum SetValue {
+    /// A single `string` value.
+    Text(String),
+    /// A single `int` value.
+    Int(i64),
+    /// `true` or `false`, which only a command's argument has. A query value
+    /// of these types is [`crate::routes::CaptureConv::Bool`].
+    Bool(bool),
+}
+
+impl SetValue {
+    /// The member of `set` that `text` spells, or `None`. A number has one
+    /// spelling, so `01` is not `1`.
+    #[must_use]
+    pub fn find<'a>(set: &'a [Self], text: &str) -> Option<&'a Self> {
+        set.iter().find(|value| match value {
+            Self::Text(admitted) => admitted == text,
+            Self::Int(_) | Self::Bool(_) => value.to_string() == text,
+        })
+    }
+}
+
+impl std::fmt::Display for SetValue {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Text(text) => f.write_str(text),
+            Self::Int(number) => write!(f, "{number}"),
+            Self::Bool(value) => write!(f, "{value}"),
+        }
+    }
 }
 
 /// One enum case's constant value, in `rule:enums/one-backing-type`'s own two integer types.

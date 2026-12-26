@@ -1722,7 +1722,12 @@ fn a_parses_capture_names_no_closed_set_and_changes_no_route_rank() {
     assert_eq!(params[0].allowed, None, "{params:?}");
     assert_eq!(
         params[1].allowed.as_deref(),
-        Some(&["en".to_owned(), "de".to_owned()][..]),
+        Some(
+            &[
+                nvs_runtime::commands::SetValue::Text("en".to_owned()),
+                nvs_runtime::commands::SetValue::Text("de".to_owned()),
+            ][..]
+        ),
         "{params:?}"
     );
 

@@ -103,6 +103,11 @@ crate::record::codec_struct!(CommandArg {
     conv,
     default,
 });
+crate::record::codec_enum!(nvs_runtime::commands::SetValue {
+    0 => Text(text),
+    1 => Int(number),
+    2 => Bool(value),
+});
 crate::record::codec_enum!(ArgConv {
     0 => Text,
     1 => Flag,
@@ -230,15 +235,16 @@ pub enum ArgConv {
     /// takes it where a path capture may not.
     DateTime,
     /// The conversion roster's set of allowed values
-    /// (`rule:security/route-capture-is-laundered-by-its-type`): the word each
-    /// member admits, in the order the union declares them, and a usage error
-    /// for anything else.
+    /// (`rule:security/route-capture-is-laundered-by-its-type`): each value the
+    /// type admits, in the order the union declares them, and a usage error
+    /// for any other word. A lone single-value type is the set with one member,
+    /// and `true` or `false` on its own is one too.
     ///
     /// The same set `nvs_runtime::routes::CaptureConv::OneOf` narrows a segment to,
     /// computed by the same [`crate::routes::closed_set`] — a word a command
     /// line supplies and a segment a route matches are admitted by one grammar,
     /// which is the arrangement `decimal` and `Core\Uuid` already have.
-    OneOf(Vec<String>),
+    OneOf(Vec<nvs_runtime::commands::SetValue>),
     /// An enum, or the subset of one a union of its cases names: every admitted
     /// case as the word a command line writes it with, the value that word
     /// becomes, and the enum's own name beside them.
@@ -317,11 +323,13 @@ fn conversion_of(ty: TypeId, env: &Env<'_>) -> ArgConv {
     match env.interner.get(ty) {
         // A parameter written with no type at all interns as `mixed` and has
         // already been reported for it; its text is the honest answer.
-        Ty::String | Ty::TaintedString | Ty::SingleValueString(_) | Ty::Mixed | Ty::Error => {
-            ArgConv::Text
-        }
-        Ty::Bool | Ty::True | Ty::False => ArgConv::Flag,
-        Ty::Int | Ty::SingleValueInt(_) => ArgConv::Int,
+        Ty::String | Ty::TaintedString | Ty::Mixed | Ty::Error => ArgConv::Text,
+        Ty::Bool => ArgConv::Flag,
+        // Not a flag: an option that is not written gives a flag `false`, which
+        // the type `true` does not have.
+        Ty::True => ArgConv::OneOf(vec![nvs_runtime::commands::SetValue::Bool(true)]),
+        Ty::False => ArgConv::OneOf(vec![nvs_runtime::commands::SetValue::Bool(false)]),
+        Ty::Int => ArgConv::Int,
         Ty::Uint => ArgConv::Uint,
         Ty::Decimal => ArgConv::Decimal,
         // Matched structurally, by the same predicate [`converts_from_string`]
@@ -338,7 +346,7 @@ fn conversion_of(ty: TypeId, env: &Env<'_>) -> ArgConv {
         // the two callers spell a case differently and
         // `crate::routes::enum_capture` is the route's answer to the same
         // question.
-        Ty::Union(_) => {
+        Ty::Union(_) | Ty::SingleValueString(_) | Ty::SingleValueInt(_) => {
             crate::routes::closed_set(ty, env).map_or_else(|| subset_of(ty, env), ArgConv::OneOf)
         }
         // One case on its own, which is that subset written with one member —

@@ -1,0 +1,40 @@
+--TEST--
+`Core\Router::dispatch` gives a capture and a query value of a set of allowed `int` values as an `int` — `rule:routing/a-capture-narrows-to-a-closed-set`
+--FILE--
+<?nvs
+// The set `1|2` has numbers, so the text from the path and from the query
+// arrives as a number. A segment outside the set matches no route.
+class Pages {
+    #[Core\Route(path: "/level/{n}", method: Core\Http\Method::Get)]
+    #[Core\Access(allow: Core\Audience::Public)]
+    public static function level(1|2 $n, #[Core\Query] 10|20 $size = 10): void {
+        echo "sum: ", $n + $size, "\n";
+    }
+}
+
+class OpenGate implements Core\Router\Gate {
+    public function allows(Core\Router\Match $route): bool {
+        return true;
+    }
+
+    public function refused(Core\Router\Refusal $reason, ?Core\Router\Match $route): void {
+        echo "refused\n";
+    }
+
+    public function failed(?Core\Router\Match $route, ?Throwable $error): void {
+        echo "failed\n";
+    }
+}
+
+if (Core\Env::context() == Core\Env::Context::Request) {
+    Core\Router::dispatch(new OpenGate());
+} else {
+    array<string> $paths = ["/level/1", "/level/2?size=20", "/level/3"];
+    foreach ($paths as string $path) {
+        echo $path, " -> ", Core\Test::request(Core\Http\Method::Get, $path)->body();
+    }
+}
+--EXPECT--
+/level/1 -> sum: 11
+/level/2?size=20 -> sum: 22
+/level/3 -> refused

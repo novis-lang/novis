@@ -1358,7 +1358,7 @@ fn within_set(
         let (Some(set), Some((segment, written))) = (param.admits(), supplied(arg, param)) else {
             continue;
         };
-        if set.contains(&segment) {
+        if set.iter().any(|spelling| *spelling == segment) {
             continue;
         }
         let named = set

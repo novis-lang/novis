@@ -851,7 +851,7 @@ fn parameter_schema(param: &RouteParam) -> Value {
 /// decided while compiling, which [`RouteParam::admits`] hands over beside the
 /// members of a set of allowed values — one list, because a document listing anything else
 /// is a generated client building links the router answers `404` to.
-fn schema(ty: Option<&str>, allowed: Option<&[&str]>, parses: bool) -> Value {
+fn schema(ty: Option<&str>, allowed: Option<&[String]>, parses: bool) -> Value {
     let mut rendered = match ty {
         Some("bool") => json!({"type": "boolean"}),
         Some("int") => json!({"type": "integer"}),
