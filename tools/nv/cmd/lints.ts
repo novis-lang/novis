@@ -106,6 +106,9 @@ export const UNSAFE_CRATES: Record<string, string> = {
   "crates/nvs-ext":
     "loading an extension's compiled component back from the artifact cache, whose bytes wasmtime runs as machine code without validating them; " +
     "and the `ext_bytes` bench's global allocator, which forwards to `System` and counts the host bytes a call allocates",
+  "crates/nvs-db":
+    "the file system each SQLite connection reaches its files through, which SQLite calls through its C interface " +
+    "(`src/sqlite/files.rs`)",
   "benches/abi-probe":
     "it calls JIT-compiled code to measure it; `publish = false` and no shipped crate depends on it, so it does not widen the runtime's unsafe surface",
 };

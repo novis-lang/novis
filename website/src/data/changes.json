@@ -3,6 +3,16 @@
     {
       "kind": "fixed",
       "security": true,
+      "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:A/VC:L/VI:L/VA:N/SC:N/SI:N/SA:N",
+      "features": [
+        "Core\\Db::open",
+        "Core\\Db::connect"
+      ],
+      "text": "A SQLite connection now opens only the files of its own database, and a journal file that names another file causes a `Core\\Db\\DbError`. Before, SQLite opened the files that such a journal names, and it could delete one of them. This was also possible in a folder that the program had no `fs.read` or `fs.write` for."
+    },
+    {
+      "kind": "fixed",
+      "security": true,
       "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:A/VC:H/VI:H/VA:N/SC:N/SI:N/SA:N",
       "features": [
         "Core\\Http::allowUrl"

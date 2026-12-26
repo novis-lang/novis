@@ -1133,7 +1133,7 @@ pub struct SqliteConn {
     /// nothing else satisfies the `Send + 'static` bound
     /// [`nvs_host::blocking::run`] puts on its Rust closure. It is never contended —
     /// [`State`] below gives one request the connection at a time.
-    pub(crate) handle: Arc<Mutex<rusqlite::Connection>>,
+    pub(crate) handle: Arc<Mutex<crate::sqlite::Opened>>,
     /// The key of the last row the statement that just ran inserted, filled by
     /// the update hook [`crate::sqlite::open`] registers.
     ///
@@ -1521,9 +1521,9 @@ mod tests {
     /// nothing about the property below.
     fn idle_connection() -> Box<Connection> {
         Box::new(Connection::Sqlite(SqliteConn {
-            handle: Arc::new(Mutex::new(
+            handle: Arc::new(Mutex::new(crate::sqlite::Opened::without_files(
                 rusqlite::Connection::open_in_memory().expect("an in-memory database opens"),
-            )),
+            ))),
             inserted: Arc::default(),
             interrupt: Arc::default(),
             state: Cell::new(State::Idle),

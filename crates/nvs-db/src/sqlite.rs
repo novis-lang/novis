@@ -20,7 +20,7 @@
 //! 'static`, and that bound is the whole reason this module's surface differs
 //! from every other driver's:
 //!
-//! - **The handle is an `Arc<Mutex<rusqlite::Connection>>`.** A
+//! - **The handle is an `Arc<Mutex<Opened>>`.** A
 //!   `rusqlite::Connection` is `Send` and not `Sync`, so an `Arc` alone will not
 //!   cross to a pool thread; the `Mutex` is what makes it `Send`, not a claim
 //!   that two callers may hold it. It is never contended — the
@@ -143,6 +143,10 @@ use crate::conn::{
 use crate::pg::{open_transaction, savepoint_name};
 use crate::span::QuerySpan;
 use crate::sql::{statement_cache_for, time_zone_for};
+
+mod files;
+
+pub(crate) use files::Opened;
 
 /// What this backend calls itself on a [`ServerError`] and in a refusal.
 const BACKEND: &str = "sqlite";
@@ -780,6 +784,8 @@ fn lost_walk() -> io::Error {
 ///   file.
 /// - **[`authorize`] is the connection's authorizer**, so no statement attaches
 ///   a file.
+/// - **The connection reaches the files of its own database alone** ([`files`]),
+///   so a journal beside the database names no other file.
 /// - **`total_changes()` throws** ([`refuse_total_changes`]), because the reset
 ///   cannot set it back.
 ///
@@ -800,18 +806,16 @@ pub fn open(target: &SqliteTarget<'_>) -> io::Result<SqliteConn> {
     let wal_until = target.deadline;
     let setup = target.setup;
 
-    let handle = nvs_host::blocking::run(move || -> rusqlite::Result<rusqlite::Connection> {
-        let mut connection = if read_only {
-            use rusqlite::OpenFlags;
-            rusqlite::Connection::open_with_flags(
-                path,
-                OpenFlags::SQLITE_OPEN_READ_ONLY
-                    | OpenFlags::SQLITE_OPEN_URI
-                    | OpenFlags::SQLITE_OPEN_NO_MUTEX,
-            )?
+    let opened = move || -> rusqlite::Result<Opened> {
+        use rusqlite::OpenFlags;
+        let flags = if read_only {
+            OpenFlags::SQLITE_OPEN_READ_ONLY
+                | OpenFlags::SQLITE_OPEN_URI
+                | OpenFlags::SQLITE_OPEN_NO_MUTEX
         } else {
-            rusqlite::Connection::open(path)?
+            OpenFlags::default()
         };
+        let mut connection = Opened::open(&path, flags)?;
         connection.set_prepared_statement_cache_capacity(capacity);
         if wal && !read_only {
             into_wal(&connection, wal_until)?;
@@ -820,19 +824,19 @@ pub fn open(target: &SqliteTarget<'_>) -> io::Result<SqliteConn> {
             connection.execute_batch(statement)?;
         }
         connection.execute_batch(&session_pragmas())?;
-        connection.authorizer(Some(authorize))?;
-        refuse_total_changes(&connection)?;
-        connection.update_hook(Some(
-            move |action, _database: &str, _table: &str, rowid: i64| {
+        connection.hook(
+            move |action, rowid| {
                 if action == rusqlite::hooks::Action::SQLITE_INSERT {
                     filling.record(rowid);
                 }
             },
-        ))?;
-        connection.progress_handler(INTERRUPT_EVERY, Some(move || watching.passed()))?;
+            move || watching.passed(),
+        )?;
+        refuse_total_changes(&connection)?;
         Ok(connection)
-    })
-    .map_err(server_error)?;
+    };
+    // The error is read on the thread that ran the open, where [`REFUSED`] is.
+    let handle = nvs_host::blocking::run(move || opened().map_err(server_error))?;
 
     Ok(SqliteConn {
         handle: Arc::new(Mutex::new(handle)),
@@ -1009,7 +1013,7 @@ fn session_pragmas() -> String {
 }
 
 std::thread_local! {
-    /// What [`authorize`] or [`refuse_total_changes`] refused last on this
+    /// What [`authorize`], [`refuse_total_changes`] or [`files`] refused last on this
     /// thread, for [`server_error`] to name. SQLite's own text for a refusal is
     /// "not authorized", which names nothing. A statement runs and its error
     /// is read on the same pool thread, and every refusal writes this first,
@@ -1022,6 +1026,11 @@ std::thread_local! {
     /// on the thread that prepares, so a flag on that thread reaches only that
     /// one statement.
     static OWN_PAGE_CAP: Cell<bool> = const { Cell::new(false) };
+}
+
+/// Records `what` as the refusal [`server_error`] names.
+fn name_refusal(what: String) {
+    REFUSED.with(|slot| *slot.borrow_mut() = Some(what));
 }
 
 /// The connection's authorizer: a `PRAGMA` with no allowed row in [`PRAGMAS`],
@@ -1098,9 +1107,7 @@ fn refuse_total_changes(connection: &rusqlite::Connection) -> rusqlite::Result<(
         0,
         FunctionFlags::SQLITE_UTF8,
         |_| -> rusqlite::Result<i64> {
-            REFUSED.with(|slot| {
-                *slot.borrow_mut() = Some(String::from("the function `total_changes()`"));
-            });
+            name_refusal(String::from("the function `total_changes()`"));
             // With no text, because `rusqlite` replaces the code when there is one.
             Err(rusqlite::Error::SqliteFailure(
                 rusqlite::ffi::Error::new(rusqlite::ffi::SQLITE_AUTH),
@@ -2411,7 +2418,7 @@ fn step(
 /// which is what lets the pool's reset run straight after one. Ending because the
 /// handle was dropped has nothing to answer and lets go on the way out.
 fn walk(
-    handle: &Mutex<rusqlite::Connection>,
+    handle: &Mutex<Opened>,
     sql: &str,
     params: &[SqliteValue],
     mut asked: nvs_host::blocking::Asked<Step, Answered>,
@@ -2748,7 +2755,7 @@ pub(crate) fn set_busy_timeout(
 /// the task that owns it, where `rule:http-server/a-requests-blast-radius-is-bounded-at-four-tiers`'s
 /// containment boundary fails one request. The next acquire takes the
 /// connection as it was and fails no unrelated request.
-fn lock(handle: &Mutex<rusqlite::Connection>) -> MutexGuard<'_, rusqlite::Connection> {
+fn lock(handle: &Mutex<Opened>) -> MutexGuard<'_, Opened> {
     handle.lock()
 }
 

@@ -341,9 +341,9 @@ mod tests {
     /// has no wire for a unit test to have to script.
     fn in_memory() -> Connection {
         Connection::Sqlite(SqliteConn {
-            handle: Arc::new(Mutex::new(
+            handle: Arc::new(Mutex::new(crate::sqlite::Opened::without_files(
                 rusqlite::Connection::open_in_memory().expect("an in-memory database opens"),
-            )),
+            ))),
             inserted: Arc::default(),
             interrupt: Arc::default(),
             state: Cell::new(State::Idle),
