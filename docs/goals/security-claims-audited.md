@@ -327,41 +327,52 @@ The session keeps the judgment, the tests and the register.
 
 ### State
 
-Stages 1 to 4 are done. In stage 5 the first readers read `object.rs`, `revoke.rs`, `string.rs`, `value.rs` and `array.rs`. No
-second reader has. The register has 358 `unexamined` rows, all of stages 5 to 9. No reproduced hole
-is open.
+Stages 1 to 4 are done. In stage 5 the first readers read `object.rs`, `revoke.rs`, `string.rs`, `value.rs` and `array.rs`, and their
+reasons are written. No second reader has. The register has 358 `unexamined` rows, all of stages 5 to 9. No reproduced hole is open.
+One strong suspect in the JSON encoder is read and not run.
 
-- The wider view of an anonymous object and five other suspects are fixed, each with a test. Two parts have no test of their own: the
-  `WIDENED` flag that a graph copy, `SlotCheck::admits_at` and `same_shape` set, and the hold of the stored value after a `set` hook.
-- Both `Explore` searches after the fixes ran. The one for a wider view of an anonymous object found no way without the flag: each place
-  makes a fresh object with one view, or relies on the checker's proof. It did not read each caller of `graph::decode` in full. The one
-  for the patterns of the five fixes gave two suspects, the first item of `### Next`. It did not search `nvs-host`, `nvs-server`, most
-  of `nvs-stdlib`, the `extern "C"` functions of `string.rs`, and `graph.rs`.
-- The wrong and incomplete reasons of the first readers are written in `object.rs`, `string.rs`, `value.rs`, `array.rs`, `callable.rs`
-  and `helpers.rs`. `ClassTable::share_class` is `unsafe` now. `NvsObj::new` states what the safe setters of a `ClassTable` need.
-- `callable_arity` and `callable_param_tags` read a slot of any object. They check for a callable now, and the test is
-  `an_object_that_is_no_callable_has_no_arity_and_no_parameter_tags`. No program that reaches the old read is known.
-- `release_taken` can run a `finally` while the table is borrowed. Programs that cut a property's array of generators through `slice`,
-  `filter`, a Novis function and a nested array ran on the debug build, and each `finally` saw the array after the store.
-- The nightly run 51927159047 ran on 7d05d59a4c. Its one red test, `every_malformed_wire_request_kind_grows_nothing`, is fixed by
-  8f5b2cbd63, which is not pushed. An earlier nightly's fixes, dc97f8bab8 and db6e557a43, are not pushed either.
-- `an_added_exe_suffix_never_leaves_the_grant` checked nothing here: this Windows account may make no link to a file, so the test
-  returns early. It needs a runner with that right.
+- Three more holes are fixed, each reproduced first and with a case: `Core\Task::all` after a task replaces a field of its argument, a
+  spread whose `finally` replaces its subject, and a guarded store whose guard replaces the receiver. Build and clippy are green.
+  `every_operand_site_keeps_a_borrowed_read_alive_across_later_code` was green before the change of the guarded store.
+- `Core\Task::map` is safe, because the lowering holds each argument of a `Core` member. A destructuring is safe, because each leaf is a
+  new variable. A program for each ran.
+- The search for these patterns did not read: most of `nvs-host` and `nvs-server`, the ownership pass, `nvs-codegen`, `decode` in
+  `graph.rs`, and `control.rs`, `exception.rs`, `convert.rs`, `generator.rs` and `anon_fn.rs` of the lowering. In `nvs-stdlib` it judged
+  no release that may run a `finally`, and searched `mail`, `imap`, `ldap`, `request.rs`, `process.rs` and `net.rs` by name alone.
+- No test covers the `WIDENED` flag that a graph copy, `SlotCheck::admits_at` and `same_shape` set, or the hold of the stored value
+  after a `set` hook.
+- The one red test of the nightly run 51927159047 is fixed by 8f5b2cbd63. It is not pushed, nor are dc97f8bab8 and db6e557a43.
+- `an_added_exe_suffix_never_leaves_the_grant` needs a Windows account that may make a link to a file. Here it returns early.
 
 ### Next
 
 Stage 5, the runtime's `unsafe` code. A row is one file, and the claim is `Memory unsafety` in `data/security-claims.json`. The
 decision "`unsafe` is read by function and not by block" says when a row is `guarded`.
 
-- [ ] `crates/nvs-stdlib/src/task.rs:550`: two suspects of the search, read and not run. `Core\Task::map` copies each element and the
-  callback out of borrowed arguments, and `Core\Task::all` (`:504`) copies each function out of a borrowed object. A child may change
-  that array or object and free a value that a later child reads. Write a program for each: the subject is a property, and a child writes
-  the element or the field that a later child gets. A caller may hold the reference already. A confirmed one takes the hold that
-  `crates/nvs-stdlib/src/arr.rs:3077` has (`Held`).
-- [ ] `crates/nvs-runtime/src/array.rs:4230`: the comment of `nvs_array_spread` says that its loop runs no program code. `set` may
-  release an old value there, which may run a `finally`. Show that this code cannot reach either array, and write the reason.
-- [ ] `crates/nvs-runtime/src/release.rs:176`: the same search over the files the first one did not read, which `### State` lists.
+- [ ] `crates/nvs-stdlib/src/json.rs:2075`: `answered` holds the path (`Standing`) for the call of `toJson` alone, and the walk reads its
+  frames after it. A `toJson` that replaces the property with the array around it frees that array when `standing` is dropped. `value`
+  itself becomes a frame (`:2016`) after its hold ended. Two steps:
+  - The program. The document is an object whose field `items` is `[$one, "text", $two]`, and `$one->toJson()` sets `items` to another
+    value and then makes many strings. Give a shape a name with `type`, because a local cannot have a bare shape as its type. A class
+    with `#[Core\Json\Derive]` needs a constructor with one parameter per property.
+  - The planned fix: a `held` flag on `Frame` (`:1144`), which has a bound of 64 bytes. Before a `toJson` each frame that is not held is
+    retained, `value` too, and `close` (`:2233`) and the `Drop` of `Stack` (`:1497`) release it. The held frames are then always the
+    outer ones, so a `finally` that a release runs frees no container the walk still reads.
+- [ ] `crates/nvs-runtime/src/sequence.rs:436`: `pull` calls `advance()` and then `current()` on a cursor that only a slot of the outer
+  walk may own. Two suspects, not reproduced: `Core\Json::encodeEach` (`crates/nvs-stdlib/src/json/pieces.rs:179`), whose items call
+  `advance()` of the same pieces until the end, and `Core\Xml\Reader` (`crates/nvs-stdlib/src/xml.rs:3067`), whose source calls `read()`.
+  One program for the first ran with no error, but its inner `advance()` never ran: `$each is Iterator<bytes>` seems to be false for the
+  pieces. A hold of the cursor inside `pull` covers both, at one pair per element.
+- [ ] `crates/nvs-runtime/src/release.rs:176`: the same search over the files that `### State` names as not read.
 - [ ] `crates/nvs-runtime/src/object.rs:1`: then the second reader per part, as **The split in stages 2 to 9** says. It gets only the paths.
+
+The full gate of the three fixes of `Core\Task::all`, the spread and the guarded store may be red in these:
+
+- A test in `crates/nvs-ir/src/lower/tests.rs` or `crates/nvs-codegen/tests/` that counts the retains of a literal with a spread after a
+  keyed entry, of a variadic call with two spreads, or of a guarded property store. The other tests of `task.rs` and
+  `borrowed_reads.rs`, which did not run.
+- The proofs and website stamps of `Core\Task::all`, `lang:types/array-t` and `lang:classes/propertyguard`. The numbers page, because the
+  number of `unsafe` blocks in `crates/nvs-stdlib/src/task.rs` changed.
 
 The full gate of the reasons may be red in these:
 
@@ -610,6 +621,9 @@ These may be red in the full gate:
 
 ### Backlog
 
+- Three walks end with an "internal error" `FATAL` where the source calls `advance()` of the same walk: `Core\Csv::rows`
+  (`crates/nvs-stdlib/src/csv.rs:1492`), `Core\Json::decodeEach` (`crates/nvs-stdlib/src/json/each.rs:455`) and
+  `Core\Markdown::toHtmlEach` (`crates/nvs-stdlib/src/markdown/each.rs:294`). It should be a catchable error. Read, not run.
 - `clone` of a `Core` class with a `free` hook, such as a walk of `Core\IO`, copies the key of its state, so freeing the copy ends the
   original's (`crates/nvs-runtime/src/object.rs:6250`). Read in the code, not run. Whether a key is used again was not checked.
 - The documentation of `reclaim` says that a suspended generator of a cycle runs its `finally`. Its state slot is `null` by then, and
