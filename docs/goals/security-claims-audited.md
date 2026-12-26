@@ -295,43 +295,35 @@ The session keeps the judgment, the tests and the register.
 
 ### State
 
-Stages 1 and 2 are done. Stage 3 is open: the row of `crates/nvs-config/src/trust.rs` is `guarded`, and 224 of its rows are
-`unexamined`: 209 of the table `shared-state` and 14 written by hand.
+Stages 1 and 2 are done. Stage 3 is open. Its open rows are the 209 of the table `shared-state` and those written by hand,
+of which the row of `crates/nvs-stdlib/src/queue` is `guarded` now.
 
-Landed in this session:
+Landed in the last session: on MySQL, MariaDB and SQL Server a queue's name and a tag are stored in a form no collation folds
+(`stored_name`, `crates/nvs-stdlib/src/queue.rs`). No statement and no schema changed. The worker claims with the stored text, so
+a waiting job of an older version still runs. `rule:core-classes/queue-storage-is-a-table` has the reasons, and it now says
+that applications on one queue database share its queues. The new test in `crates/nvs-stdlib/tests/queue.rs` was red on MySQL
+and SQL Server without the fix, and is green on both and on PostgreSQL with it. It purges by tag on MySQL and PostgreSQL alone,
+through the statement and not through `Core\Queue::purge`. MariaDB was not run, and neither was the changed debug snapshot
+(`read`, `crates/nvs-cli/src/worker/snapshot.rs`).
 
-- The HTTP client reads past a `1xx` reply, and a `101` nobody asked for is an error. Its register row is guarded.
-- Two `heap 1` lines at once no longer wait for each other. The second one gets `{"busy":true}`. The rule says 4096 bytes now.
-- The debug viewer's whole request, and its TLS handshake, must arrive within 60 seconds.
-- The compile cache judges each shard folder once per process and each artifact at each load, by owner and rights. One that
-  fails is deleted. The warning about a refused directory names `nvs cache clear`.
-- A long-lived session value is gone once its long clock ends, on both stores. The row of `crates/nvs-stdlib/src/session` is
-  guarded.
 
-A second reader has doubted the first two items of `### Next`, in the code and with nothing run.
+A second reader has doubted the first item of `### Next`, in the code and with nothing run.
 Safe by that reading: the dedupe columns, tokens and session keys, the queue on PostgreSQL and SQLite, the pool resets of
 PostgreSQL, MySQL and SQL Server, and the viewer's `Host`, `Origin` and forwarded `Content-Type`, which goes out with the CSP and
 `nosniff`.
 
-Green: the build, clippy, the new tests by name on Windows, `bun nv rules --check`, `bun nv security-claims --check` and
-`bun nv site --check changes`. The tests of the HTTP client, the compile cache and the long clock were red before their fix.
-The other two were not run on the old code. The tests of `cache::tests` also ran green in WSL, and the library tests with
-`session` in their name on Windows. Nothing else ran in WSL. The three red jobs of the nightly run 51765271013 are of 7d05d59a4c. Their
-fixes dc97f8bab8 and db6e557a43 are on `main` and not pushed, so the sweep names these jobs until a push.
+Green: the build, clippy, `bun nv rules --check`, `bun nv security-claims --check` and `bun nv site --check changes`. The three
+red jobs of the nightly run 51765271013 are of 7d05d59a4c. Their fixes dc97f8bab8 and db6e557a43 are on `main` and not pushed,
+so the sweep names these jobs until a push.
 
 ### Next
 
-Stage 3, in this order. Both readers agree on the first two items, so each starts with its test.
+Stage 3, in this order. Both readers agree on the first item, so it starts with its test.
 
-- [ ] `crates/nvs-stdlib/src/queue.rs:450`: `queue` and `tag` have no collation, so MySQL, MariaDB and SQL Server take `mail` and
-  `Mail` as one queue, and a claim or a purge crosses them. The `queue.purge` grant names one queue exactly. A binary collation
-  in `crates/nvs-db/src/ddl.rs:345` would need a migration, and `rule:core-classes/schema-vocabulary-is-closed` declines
-  collations. The other way needs no migration: a second, exact comparison beside the indexed one in each statement of MySQL
-  and SQL Server. `grep "queue = " crates/nvs-stdlib/src/queue.rs` lists them, from `:1079` to `:2047`. Not looked at: how
-  each statement binds one more value. Two applications on one database share the queue `default` also, and no rule says so.
 - [ ] `crates/nvs-db/src/sqlite.rs:1956`: `clean` leaves `changes()` and `total_changes()` of the last request. SQLite cannot set
-  `total_changes()` back, so the authorizer may have to refuse it. No live test of a reset reads a lock on any driver
-  (`crates/nvs-db/tests/pool_reuse.rs:622`).
+  `total_changes()` back, so the authorizer (`authorize`, `crates/nvs-db/src/sqlite.rs:1024`) may have to refuse it. The driver
+  itself reads `total_changes` through the C interface at `:2305` and `:2345`, which the authorizer does not see. No live test of
+  a reset reads a lock on any driver (`crates/nvs-db/tests/pool_reuse.rs:622`).
   Guards the rows can name: `a_session_one_application_wrote_is_absent_in_another_on_every_store`,
   `memory_tier_keys_are_scoped_per_app_and_per_generation`, `two_applications_with_one_topic_name_do_not_reach_each_other`,
   `every_settings_field_the_pool_keys_on_moves_the_key`, `a_pooled_connection_is_always_bound_as_its_block`,
@@ -358,6 +350,8 @@ Stage 3, in this order. Both readers agree on the first two items, so each start
 
 These may be red in the full gate:
 
+- A test that reads the `queue` or `tag` column on MySQL, MariaDB or SQL Server for a name with an upper-case letter or a space,
+  which only `bun nv db-matrix` reaches. The website stamps of `Core\Queue::push`, `jobs`, `purge` and `stats`.
 - A test that opens a cache folder to other accounts below its root, or one that stores a session with a long-lived value and
   no long clock. The website stamps of `tools:cli/the-compile-cache`, whose `about.md` changed. The unsafe register has one more
   block in `crates/nvs-config/src/trust.rs` (`check_open`), in a row that is `unexamined` anyway.
@@ -501,8 +495,7 @@ These may be red in the full gate:
 - The help of a refused `Core\Regex::replaceWith` subject suggests `Core\Regex::quote`, which is wrong for a subject.
 - The JUnit report writes U+FFFE and U+FFFF raw (`crates/nvs-cli/src/runner.rs:6133`), which XML forbids. Read in the code, not
   run.
-- `Core\Queue`'s `queue` and `tag` columns have no collation (`crates/nvs-stdlib/src/queue.rs`, `schema`), so MySQL
-  and SQL Server may take `A` and `a` as one queue or one tag. Read in the code, not run.
+
 - `Core\Storage` keys differ only by case on a file system that ignores it (`crates/nvs-stdlib/src/storage.rs:426`).
 - **For the full gate:** the goal `outside-bytes-are-fuzzed` closed with its own tests only too. The conformance corpus,
   the attacks and the 1,205 saved inputs of the fuzz target `spreadsheet` were not run on its last code. Its CI fixes
