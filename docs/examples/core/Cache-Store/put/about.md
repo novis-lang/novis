@@ -12,5 +12,9 @@ Every store has a size limit. When a new value does not fit, the store forgets t
 longest ago. So any key may return `null` at any time, and your program must be able to build the
 value again.
 
+Two applications that use the same shared store see each other's values. Start each key with the name
+of your application, such as `shop:user:42`, to keep them apart. `Core\Cache::memory()` keeps each
+application apart without this.
+
 **The examples below** show a write and a replacement first, then a value with a lifetime, then one
 user's data stored under a key of its own.

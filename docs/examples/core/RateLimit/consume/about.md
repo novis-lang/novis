@@ -9,6 +9,9 @@ The count is kept in the shared store that the person who runs the server sets u
 process and every machine counts together. When that store cannot be reached, `consume` throws an
 error. Your program then decides what to do. A login limit stops the call, and a plan quota allows it.
 
+Two applications that use the same store also count together when their keys are the same. Start each
+key with the name of your application, such as `shop:login:42`, to keep them apart.
+
 **Good to know:** `Core\RateLimit::consumeLocally` takes the same arguments and counts in one server process only.
 It needs no store, and its limit is less exact.
 

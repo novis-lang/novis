@@ -30,7 +30,19 @@ sends a request to the store of the other configuration. Sessions, `Core\RateLim
 limits use the same list. A core keeps at most 16 idle connections, each a socket and its TLS session, and
 closes one unused for five minutes. A command spends one peek at its socket for this.
 
+**Every application that uses one shared store shares its keys.** `put`, `get`, `forget` and
+`Core\RateLimit::consume` write the program's key with no application in it, so two `[[app]]` blocks of
+one server read each other's entries and count one limit together. A program that shares a store with
+another one starts its keys with its own name. The memory tier is apart by application, and so are session
+records, mail limits and a sealed value, which opens only in the application that wrote it
+(`rule:concurrency/a-secret-is-cached-only-sealed`).
+
 **Declined:**
+- **The application in each key of the shared store.** An application's name is the absolute path of its
+  block, with symlinks resolved. Two machines with other install paths would then each count their own
+  login limit, and each release in a new folder would start every limit again. A limit that is split or
+  reset without a sign is the worse failure, and a prefix in the program's key separates two applications
+  on every machine alike.
 - **One connection per core, with the other requests waiting in line for it.** It has the fewest sockets,
   but one slow reply would then delay every request of the core.
 - **One member with a `coherent: true` flag, or a `store(tier: Cache\Tier)` argument.** The default would
