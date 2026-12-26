@@ -303,6 +303,11 @@ finish. Code after `finish()` would then run in a `catch`, which its page rules 
   - [x] The suspect of a key that a graph copy shares with another unit is settled, and a hole gets its fix.
   - [x] The reasons that the readers call false or incomplete are written again, and the three rows are `guarded`.
 - [ ] The other files of `nvs-stdlib`. An `Explore` subagent lists them with their counts first.
+  - [x] A first reader lists the suspects of `request.rs`, `test.rs` and `router.rs`.
+  - [x] A clone of a test double has its own call record, and a route method that returns a `secret` is not called.
+  - [ ] The arguments that a double's shorter function does not take are settled, and a leak gets its fix.
+  - [ ] A second reader doubts each of the three files, and the pattern of the cloned double is searched for.
+  - [ ] The false or incomplete reasons of the three files are written again, and their rows are `guarded`.
 - [x] `crates/nvs-codegen/src/lib.rs:1` and `crates/nvs-ext/src/lib.rs:1`: no byte runs as code before the whole
   file is verified, and no page is writable and executable at once.
   - [x] The entries from Rust into a unit compare the armed context, the script label and the fixture's count.
@@ -359,32 +364,42 @@ finish. Code after `finish()` would then run in a `catch`, which its page rules 
 
 Stages 1 to 5 are done, and stage 6 has begun. The register has 302 `unexamined` rows. Clippy was green at the last commit that changed code.
 
-- Not shown to be red on older code: parts 1, 2 and 4 of the case of the lent property, the guest's hole in the compile cache, and a large
-  alignment or addend in a cache entry. Each was read and not run.
-- **The entries from Rust into compiled code are `unsafe`, and so are the traits `Placed` and `ModuleCache`.** The auto traits are on `Functions` and not
-  on `Unit`. The rows of the code pages, the stored guests, and the files `lib.rs` and `pool.rs` of `nvs-codegen`, `load.rs`, `cache.rs`, `extensions.rs` and
-  `runner.rs` are `guarded`. Clippy is green over all targets. No test ran.
-- **A graph copy keeps no key of the sending unit.** That was a hole, and it is fixed with a CVSS vector. Two tests ran by name, and one was red before the fix. No
-  test runs the whole way with a server and two reloads. An `Explore` search found no second place, and `### Backlog` names the files it did not read.
-- **The rows of `json.rs`, `reflect.rs` and `arr.rs` are `guarded`.** The functions of `json.rs` that no second reader read were read by the session alone.
-- **The lowering keeps each borrowed argument of a `Core` call that runs a program's code.** A member outside `PLAIN_MEMBERS` counts as one. A property
-  or static read is retained across the call, and a local stays in its own slot. Read by both readers, not run.
-- **The tests of the earlier sessions that count references were not run against broken code**, and the older tests that the `guarded` rows name were
-  read and did not run.
-- **CI runs no conformance case under ASAN.** The `asan` job runs the tests of `nvs-runtime`, `nvs-stdlib` and `nvs-codegen`, and Miri runs the unit tests of
-  the first two with its leak report off. So a leak is red under ASAN alone, and a case shows only a wrong output or a crash.
-- **Four ways of the fixed answer leak have no test:** a stopped `await`, a client's disconnect, a connection's end and the error handler script.
-- The children of a task group share the parent's class table: `Ctx::child` clones the handle. Not settled: whether a `class<T>` value may cross into
-  an isolate of another unit.
-- The red test of the nightly run 51927159047 is `every_malformed_wire_request_kind_grows_nothing`. The run is of 7d05d59a4c. 8f5b2cbd63 fixes the
-  test on the local `main` and is not in `origin/main`, checked again, so a nightly run there stays red until a push.
+- **`request.rs`, `test.rs` and `router.rs` are half done, and their three rows are still `unexamined`.** One reader read every `unsafe` line of each. The second readers and the
+  search for the causes were stopped at the context budget and gave no report. The first reader found no memory fault in `request.rs` and `router.rs`.
+- **Two holes are fixed, each with a CVSS vector and a case that was red before.** A clone of a test double freed its call record twice (`record`, `test.rs`).
+  `Core\Router::dispatch` gave the `secret` result of a `static` route method to `respond` as plain text (`call_handler`, `router.rs`).
+- The rows of `json.rs`, `reflect.rs`, `arr.rs`, the code pages, the stored guests, and of `lib.rs`, `pool.rs`, `load.rs`, `cache.rs`, `extensions.rs` and `runner.rs` are `guarded`.
+- Not shown to be red on older code: parts 1, 2 and 4 of the case of the lent property, the guest's hole in the compile cache, a large alignment or addend in a cache
+  entry, and the earlier tests that count references. No test runs a copied key the whole way with a server and two reloads.
+- **CI runs no conformance case under ASAN**, and Miri runs with its leak report off. So a leak is red under ASAN alone, in the tests of `nvs-runtime`, `nvs-stdlib` and `nvs-codegen`.
+- Four ways of the fixed answer leak have no test: a stopped `await`, a client's disconnect, a connection's end and the error handler script.
+- Not settled: whether a `class<T>` value may cross into an isolate of another unit.
+- The nightly run 51927159047 is red in `every_malformed_wire_request_kind_grows_nothing`. 8f5b2cbd63 fixes the test on the local `main` and is not in `origin/main`, checked
+  again, so a nightly run there stays red until a push.
 
 ### Next
 
 Stage 6, the `unsafe` code of the other crates. A hole needs its search for the same cause, its test, its fix, and an entry with a CVSS 4.0 vector.
 
-- [ ] `crates/nvs-stdlib/src/request.rs:2822`: the blocks of `request.rs` (65), `test.rs` (63) and `router.rs` (61). Two readers per file, as in the split. The count is of the lines with
-  `unsafe {`, `unsafe fn` or `unsafe impl`, tests included. In `request.rs`, also look for a string or a key that is kept past the request by its address.
+- [ ] `crates/nvs-stdlib/src/test.rs:6602` (`rows_of`): a double's function with fewer parameters than the method may leak the other arguments. The row has the function's count,
+  a virtual call transfers the interface's count (`emit_call_virtual`, `crates/nvs-codegen/src/emit.rs:4105`), and `answer` releases the row's count. Read, not run. The test: an
+  interface method takes a `string` and an object that has a started generator, whose `finally` prints. The double's function takes the `string` alone. Give the object a
+  class with no type arguments, because a `callable` refuses an `Iterator<int>`. If the `finally` does not print, the row needs the method's count, and `answered` passes
+  the function what it takes. `assertCalled` with `with` would then see every argument. Also settle whether a function can declare more parameters than its written type.
+- [ ] `crates/nvs-stdlib/src/arr.rs:3070`: search the crates for the two causes. The first is a write (`set`, `append`, any `&mut self`) through a `ManuallyDrop` handle of a borrowed array, such as
+  `let mut x = crate::arr::borrowed(..)`, whose new pointer is not stored back. The second is a caller of `call_static_bound`, `call_at` or a callable that gives a result to a
+  `mixed` and does not ask `method_returns_secret`, such as `crates/nvs-runtime/src/script.rs:536`.
+- [ ] `crates/nvs-stdlib/src/request.rs:2823`: a second reader for each of `request.rs`, `test.rs` and `router.rs`, which gets the paths and not the first one's reasons. The paths: a body read that parks, the receiver
+  of each `*_current` helper, a decode whose program code calls `Core\Request` again, `call_handler`'s borrowed arguments, `bind_queries`, `caught`, and the key of `DOUBLES`.
+- [ ] `crates/nvs-stdlib/src/router.rs:2738`: write these reasons again, then make the three rows `guarded`. They are named by function, and the first readers judged them.
+  - `request.rs`: each `check_codec`, `secret_spans` and `secret_form_spans` does not name that `shape` is live. The three `*_current` reasons do not name the receiver, which
+    `releases receiver` frees after the body. Two test reasons say that `reading_class` leaks its table, and it does not. The doc of `part_content_walk` names `Core\Csv::rows`,
+    which reads through `part_pull`.
+  - `router.rs`: `match_slot` says that the argument slot has a reference. `dispatch_matched`, `respond`, `fail` and `refuse` do not name who keeps the gate. The reason at
+    `construct_erased_from` does not name the instances, and the one at `raise_with_slots` does not name the slots' types. `release` also frees values this frame built.
+  - `test.rs`: `trampoline` and `answer` say that the call passes the row's count. `define_conforming`'s reason says that the parents live as long as the request, and its
+    contract wants longer than the table. `descriptor_for` calls `$real`'s class the receiver's. `object_of` returns a `&'static` that is a unit's. The `desc` of the
+    deep comparison may be of `DOUBLES`. `jsonAs` does not name `shape`, and `delegated` does not name the receiver.
 - [ ] `crates/nvs-stdlib/src/io.rs:1` (45), `db/row.rs` (44), `instance.rs` (38), `http.rs` (31), `uri.rs` (30), `process.rs` (29), `task.rs` (28) and `script.rs` (28).
 - [ ] `crates/nvs-stdlib/src/ast.rs:1` and the other files with 10 to 22: `objmap.rs`, `cli.rs`, `str.rs`, `debug.rs`, `heap.rs`, `regex.rs`, `http/stream.rs`, `command.rs`, `xml.rs`, `out.rs`, `fatal.rs`, `socket.rs`,
   `json/each.rs`, `file_transfer/mod.rs`, `cursor.rs` and `csv.rs`. The others have fewer than 10 each, so one reader can take many of them.
@@ -398,6 +413,14 @@ Stage 6, the `unsafe` code of the other crates. A hole needs its search for the 
 - Not read in the runtime: the order in which `crates/nvs-cli/src/runner.rs` drops its contexts, and the callers of `decode`, `of_operand` and `restricted`.
 - Not compared by `emit_helper`'s check: `emit_extension_call`, the call of `nvs_object_new_refused`, the variadic calls, and the floors of
   `nvs_runtime::bodiless_floor`, whose slots the virtual call fills. The first and the third pass their count.
+
+The full gate of the cloned double and of the refused route may be red in these:
+
+- The other cases `tests/conformance/core/a-double-*`, `a-partial-*`, `the-call-record-*` and `router-dispatch-*`, and the unit tests of `test.rs` and `router.rs`, which
+  compile and did not run. A test that counts the allocations of a call on a double, because each call makes one short string for the key.
+- A program with a route method that returns a `secret`, which gets a `500` now. No search of the published programs was made.
+- The proofs and website stamps of `Core\Test::double`, `Core\Test::partial` and `Core\Router::dispatch`, whose `about.md` pages do not name the new behaviour.
+  `bun nv site --check changes` over the two new entries, the unsafe register and the numbers page.
 
 The full gate of the copied key may be red in these:
 
@@ -937,8 +960,13 @@ These may be red in the full gate:
 
 ### Backlog
 
+- A failed read of the body's start loses bytes. `body_stream_hold` (`crates/nvs-stdlib/src/request.rs`) drops what it read when the wire fails, and keeps no failure as
+  `whole_body` does. A program that catches the `IOError` and loops may then get a body with a gap. Reported by a reader, not run.
+- A `Core\Html::later` function may read bytes of the body that a stream already has in its slot, because `body_stream_hold` asks `served` and not `body_carrier`. They are of the
+  same request. Reported by a reader, not run.
+- A route method that returns a `secret` compiles and fails at run time. `crates/nvs-types/src/routes.rs` could refuse it.
 - Not read by the search for a string of a unit that is kept by its address: `quiet.rs`, `scheduler.rs` and `blocking.rs` of `nvs-host`, `reload.rs` and
-  `service.rs` of `nvs-cli`, and `log.rs`, `heap.rs`, `identity_store.rs` and `request.rs` of `nvs-stdlib`.
+  `service.rs` of `nvs-cli`, and `log.rs`, `heap.rs` and `identity_store.rs` of `nvs-stdlib`.
 - Under `Reading::Values`, a `null` element of an `array<string>` seems to become `""` in `Core\Arr::shapeAs`, and not an issue (`crates/nvs-stdlib/src/json.rs`, the
   walk of positions, before `scalar`). Reported by a reader, not run. An object's field is not affected.
 - The encoder checks that an object is revoked only when it enters it. If a child's `toJson` revokes it, its other fields are still written
