@@ -306,49 +306,55 @@ The session keeps the judgment, the tests and the register.
 
 Stages 1 and 2 are done. Stage 3 is open, and no confirmed hole is open.
 
-741be60f0e closed the item of the compile records and the artifact cache. Of its three suspects, two were real and none is a hole:
+ba57a71021 closed the item of the check. `shared-state` reads the fields of a struct in the site's own file, and a row may have
+`used_by`, every function that names a private value. Four `unexamined` rows and the `guarded` row `elevate.rs OPTIONS`, two plain
+values, left the table. The 13 values of the item are `guarded` by `shared-state --check`, and each function that names one was read.
 
-- The record of a file with a derived codec kept the old position of an inherited property. `nvs check` then named a wrong line.
-- `NOVIS_LEND_IGNORE_EFFECTS` was in no key, so a forced run of a debug build took the stored code of a normal one.
-- The name of a file is safe. `program_name` (`crates/nvs-cli/src/cache/per_file.rs:576`) has the entry's written name, and a required file has its resolved path. Seven written forms gave the same trace warm and cold.
+The table `shared-state` has 55 rows, of which 42 are `guarded`. The 13 others were read in this session, with their users, and no
+path from one request to another was found. Their guards are not written: the first item below says which each one gets.
 
-Both key rows are `guarded`. Their older guards were read and not run. Nobody read most of `crates/nvs-lsp/src/graph.rs` or
-`crates/nvs-codegen/src/emit.rs`. No test fails when the target, the package version or `debug_assertions` alone leaves
-`env_hash_with`. `build_stamp` has the path, the length and the time of the binary, and it has a test.
+Green: `shared-state --check`, `security-claims --check` and the 22 tests of `tools/nv/test/shared-state.test.ts`. No Rust file
+changed, so no cargo build ran. No type check of `tools/nv` ran.
 
-The table `shared-state` has 60 rows, of which 30 are `guarded`. The 30 others were listed with their types, and their check is
-designed and not written: the first item below.
-
-Green: the build, clippy, the new tests, `security-claims --check` and `site --check changes`. The three red jobs of the nightly
-run 51765271013 are of 7d05d59a4c, the tip of `origin/main`. dc97f8bab8 fixes the test of the two Linux jobs, and db6e557a43
-splits the Miri shards. Both are on the local `main` and not pushed, so the sweep names these jobs until a push.
+The three red jobs of the nightly run 51765271013 were not looked at again. The session before found that they are of 7d05d59a4c, the
+tip of `origin/main` then, and that dc97f8bab8 (the two Linux jobs) and db6e557a43 (the Miri shards) fix them. Both are on the local
+`main` and not pushed, so the sweep names these jobs until a push.
 
 ### Next
 
 Stage 3, in this order.
 
-- [ ] `tools/nv/cmd/shared-state.ts:91`: two additions to the check, each with a case in `tools/nv/test/shared-state.test.ts:103`.
-  - A struct counts as numbers when each of its fields does, read from its definition in the site's own file. A name alone is not
-    enough, because `Head` is also a type of `nvs-server`. `RefCell`, `Arc`, `&'static` and a `Vec` of such a struct then count
-    too. This closes `steps.rs PARTS`, `watchdog.rs WEDGED`, `gauge.rs FIRST` and `gauge.rs GAUGE`, which leave the table.
-  - A field `used_by` of a row names each function of the file that names the value, for a private value alone. A new function then
-    fails `shared-state --check`, which is the row's guard. Use it only where the value has no data of a request: `agent.rs REPORT`,
-    `check.rs FOUND`, `dispatch.rs RUN` and `MACHINE`, `extensions.rs BUILT_IN` and `LOADER`, `service.rs PROCESS`, `registry.rs LIST`,
-    `blocks.rs TEXTS` and `THREADS`, `callable.rs TABLES`, `share.rs TAKEN` and `instance.rs FOUND`.
-  - Then `docs/rules/security/a-claim-lists-its-paths.md:22` says both.
-- [ ] `crates/nvs-cli/src/reload.rs:114`: the 13 rows that need a test, because something of a request or of a configuration reaches them:
-  `reload.rs PROCESS`, `snapshot.rs WATCHES`, `blocking.rs MINE`, `child_watch.rs LINK`, `extension.rs CURRENT`, `logfile.rs OPEN`,
-  `metrics.rs CORE` and `CORES`, `spool.rs ON_OPEN` and `SERVER_LOG`, `cldr.rs CACHE`, `dkim.rs KEYS` and `queue/bell.rs PROCESS`.
-  - `reload.rs PROCESS`: `a_reload_reaches_the_next_request_and_not_a_running_one` (`crates/nvs-cli/tests/config_settings.rs:268`) may
-    guard it. `queue/bell.rs PROCESS`: `a_dropped_registration_is_not_woken` in that file. Neither body was read.
-  - `cldr.rs CACHE` (`crates/nvs-stdlib/src/cldr.rs:700`) has the whole pattern as its key, and `dkim.rs KEYS`
-    (`crates/nvs-stdlib/src/mail/dkim.rs:127`) the path, the time and the length of the file.
-- [ ] `crates/nvs-config/src/trust.rs:1`: the fourth item of the stage. Say whether the trust check of the data folder is enough for the
-  sessions, the shared cache tier and the artifacts, or whether a seal closes a finding. Then close the row of `graph.rs`. That row
-  names four tests, which show that a value of a wrong type is refused. Whoever can write the store can still plant a well-typed one.
+- [ ] `crates/nvs-cli/src/reload.rs:114`: the guards of the last 13 rows. `used_by` is written with the list that `usersOf`
+  (`tools/nv/cmd/shared-state.ts`) returns, and the row's `state` and `guards` in `data/security-claims.json` by hand.
+  - A test that exists, whose body was read: `queue/bell.rs PROCESS` gets `a_dropped_registration_is_not_woken`. `metrics.rs CORE` and
+    `CORES` get `core_metrics_is_a_registered_class` (`crates/nvs-stdlib/src/metrics.rs:650`), which shows that no member of
+    `Core\Metrics` returns anything. `reload.rs PROCESS` gets `a_reload_reaches_the_next_request_and_not_a_running_one`
+    (`crates/nvs-cli/tests/config_settings.rs:268`) and `used_by`. That test does not name `PROCESS` itself.
+  - `used_by`: `blocking.rs MINE`, `child_watch.rs LINK`, `extension.rs CURRENT` and `spool.rs ON_OPEN`. `CURRENT` gets the test of the row
+    `extensions.rs HOST` too, because `Served` (`crates/nvs-cli/src/extensions.rs:516`) has no field. `ON_OPEN` gets
+    `the_wake_runs_when_a_file_opens_and_not_on_each_record` too. Its one shipped caller is `seal_the_spool` (`crates/nvs-cli/src/serve.rs`).
+  - `used_by` after one small change: `snapshot.rs WATCHES` and `spool.rs SERVER_LOG` are each named by one helper, `watches()`
+    (`crates/nvs-cli/src/worker/snapshot.rs:55`) and `server_state()` (`crates/nvs-runtime/src/spool.rs:2575`). Lock the value in each
+    caller and delete the helper, so the list has the real users.
+  - A new test each: `logfile.rs OPEN` (`crates/nvs-runtime/src/logfile.rs:74`), two paths never share a file or a bound. `cldr.rs CACHE`
+    (`crates/nvs-stdlib/src/cldr.rs:700`), two prepared patterns each get their own pieces, also after the cache was cleared.
+    `dkim.rs KEYS` (`crates/nvs-stdlib/src/mail/dkim.rs:127`), two files each give their own key through `key_at`, and a changed file is
+    read again. `RSA_KEY` and `ED25519_KEY` are in that file's tests.
+- [ ] `crates/nvs-config/src/trust.rs:1`: the fourth item of the stage. Its row is `guarded` by five tests. The bodies of the ones for the
+  session file (`crates/nvs-config/src/data.rs:1246`, `crates/nvs-stdlib/src/session/sqlite.rs:775`) and for the artifacts
+  (`crates/nvs-cli/src/cache.rs:2146`) were read, and each refuses a file that others can write. What is open is the row of
+  `crates/nvs-runtime/src/graph.rs`: does a seal of plain session and shared cache values close a finding for a small cost?
+  - Read for it: `rule:classes/serialize-is-a-closed-format` names who can write each store, Novis has no destructors, and `decode` builds
+    inert data. `rule:http-server/a-session-holds-a-secret-only-sealed` says that write access to the store already means owning
+    every session in it.
+  - Not decided. The leaning is no seal: it needs a key in the configuration of every shared store, and `db` has the trust check. Not
+    checked: whether a string from the shared store is `tainted`, and whether `[cache.shared]` warns without a password or TLS.
+  - Record the decision with its declined way in that rule, then close the row.
 
 These may be red in the full gate:
 
+- The other tests of `tools/nv` that read a register or a schema, because `shared-state` has a new field and its table has five
+  rows fewer.
 - The other tests of `crates/nvs-cli/tests/warm_start.rs`, `in_place.rs` and `crates/nvs-lsp/tests/incremental.rs`, because a file with
   an inherited codec property is checked again after any edit of the parent's file. A test that counts the checked files of such
   a program. The website stamps of `tools:cli/the-compile-cache`.
