@@ -1,0 +1,42 @@
+--TEST--
+A `foreach` over a `Core\Heap` whose comparator throws frees every element it copied, so a request that catches the throw a thousand times has the memory of one that never threw — `rule:errors/on-limit`
+--FILE--
+<?nvs
+// covers: Core\Heap
+final class Order {
+    public static bool $refuse = false;
+
+    public static function byText(string $a, string $b): int {
+        if (Order::$refuse) {
+            throw new LogicError('no');
+        }
+        return Core\Str::compare($a, $b);
+    }
+}
+
+// Each round pushes three fresh 100 KB texts and starts a loop with a comparator
+// that throws. A loop that kept its references would keep up to 300 KB per
+// round, and 1000 rounds is past the 64 MB limit set here.
+Core\Config::set('memory', '64M');
+int $threw = 0;
+int $round = 0;
+while ($round < 1000) {
+    var $heap = new Core\Heap<string>(Order::byText);
+    Order::$refuse = false;
+    $heap->push(Core\Str::repeat('c', 100000));
+    $heap->push(Core\Str::repeat('a', 100000));
+    $heap->push(Core\Str::repeat('b', 100000));
+    Order::$refuse = true;
+    try {
+        foreach ($heap as string $text) {
+            echo "not reached\n";
+        }
+    } catch (LogicError $refused) {
+        $threw = $threw + 1;
+    }
+    Order::$refuse = false;
+    $round = $round + 1;
+}
+echo "threw ", $threw, "\n";
+--EXPECT--
+threw 1000

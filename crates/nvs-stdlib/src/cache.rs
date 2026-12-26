@@ -1754,7 +1754,7 @@ const REFRESH_WINDOW: i64 = 5;
 /// fifth of the lifetime it was written for.
 ///
 /// One shape for both readings of that pair, where `T` is the secret's bytes
-/// while the plaintext is still borrowed and the `string` value a member hands
+/// while the plaintext is still borrowed and the owned `string` a member hands
 /// back once it is not — so the flag cannot come to mean one thing in
 /// [`sealed_value`] and another in [`opened`].
 struct Held<T> {
@@ -1915,7 +1915,7 @@ fn seal_and_store(ctx: &mut Ctx, at: &Sealing<'_>, value: &[u8], nanos: i64) -> 
 ///
 /// [`crate::keyring`]'s `LogicError` for an entry of the ring that is not a key,
 /// and a thrown `IOError` on the shared tier for a store that cannot be reached.
-fn opened(ctx: &Ctx, at: &Sealing<'_>) -> Result<Option<Held<Value>>, Fault> {
+fn opened(ctx: &Ctx, at: &Sealing<'_>) -> Result<Option<Held<OwnedValue>>, Fault> {
     let &Sealing {
         tier,
         key,
@@ -1941,7 +1941,7 @@ fn opened(ctx: &Ctx, at: &Sealing<'_>) -> Result<Option<Held<Value>>, Fault> {
             && let Ok(text) = std::str::from_utf8(held.value)
         {
             return Ok(Some(Held {
-                value: Value::text(text),
+                value: OwnedValue::text(text),
                 refreshing: held.refreshing,
             }));
         }
@@ -3292,7 +3292,7 @@ nvs_runtime::nvs_helper! {
             let held = opened(ctx, &at)?;
             let fill = args[3];
             if matches!(fill.tag(), Some(Tag::Null)) {
-                return Ok(held.map_or_else(Value::null, |held| held.value));
+                return Ok(held.map_or_else(Value::null, |held| held.value.into_raw()));
             }
             let filling = scoped(ctx, &sealed_key(&key));
 
@@ -3304,26 +3304,20 @@ nvs_runtime::nvs_helper! {
                     return Ok(value);
                 }
                 return waited(ctx, &filling, wait, &who, |ctx| {
-                    Ok(opened(ctx, &at)?.map_or_else(Value::null, |held| held.value))
+                    Ok(opened(ctx, &at)?.map_or_else(Value::null, |held| held.value.into_raw()))
                 });
             };
             if !held.refreshing {
-                return Ok(held.value);
+                return Ok(held.value.into_raw());
             }
 
             let refreshed = filled(ctx, &at, &filling, fill);
             if matches!(refreshed, Ok(None)) {
                 // Another caller is already replacing it, and this one is answered
                 // what is there rather than waiting for a value it already holds.
-                return Ok(held.value);
+                return Ok(held.value.into_raw());
             }
-            #[expect(
-                unsafe_code,
-                reason = "this frame owns exactly the one reference the entry it \
-                          opened built, and what the fill answered replaces it, so \
-                          that reference is never handed on"
-            )]
-            drop(unsafe { OwnedValue::from_raw(held.value) });
+            // What the fill answered replaces the opened secret, which is freed here.
             refreshed.map(Option::unwrap_or_default)
         }, |_| outcome_of(args, None))
     } apply(result, _subject) {
@@ -5033,8 +5027,7 @@ pub(crate) mod tests {
             let read = opened(&ctx, &at)
                 .expect("the ring is right")
                 .expect("its own ring opens the entry");
-            assert_eq!(read.value.as_text(), Some("sk-live-7"));
-            discard(read.value);
+            assert_eq!(read.value.get().as_text(), Some("sk-live-7"));
             memory_forget(&name);
         }
 
@@ -5548,8 +5541,7 @@ pub(crate) mod tests {
         let own = opened(&shop, &at)
             .expect("the store answers")
             .expect("its own application opens the entry");
-        assert_eq!(own.value.as_text(), Some("hunter2"));
-        discard(own.value);
+        assert_eq!(own.value.get().as_text(), Some("hunter2"));
         assert!(
             opened(&blog, &at).expect("the store answers").is_none(),
             "another application read the secret"

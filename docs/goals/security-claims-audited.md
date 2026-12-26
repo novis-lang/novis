@@ -302,7 +302,7 @@ finish. Code after `finish()` would then run in a `catch`, which its page rules 
   - [x] A second reader doubts each file, but for the functions that `### Next` names.
   - [x] The suspect of a key that a graph copy shares with another unit is settled, and a hole gets its fix.
   - [x] The reasons that the readers call false or incomplete are written again, and the three rows are `guarded`.
-- [ ] The other files of `nvs-stdlib`. An `Explore` subagent lists them with their counts first.
+- [x] The other files of `nvs-stdlib`. An `Explore` subagent lists them with their counts first.
   - [x] A first reader lists the suspects of `request.rs`, `test.rs` and `router.rs`.
   - [x] A clone of a test double has its own call record, and a route method that returns a `secret` is not called.
   - [x] The arguments that a double's shorter function does not take are settled, and a leak gets its fix.
@@ -316,7 +316,7 @@ finish. Code after `finish()` would then run in a `catch`, which its page rules 
   - [x] A method reference to an upgrade does not compile.
   - [x] The two leaks get their fix, and a second reader doubts the files.
   - [x] A clone of an XML writer has its own open elements and attribute names.
-  - [ ] The suspects in `### Next` are settled, the files' reasons are written again, and their rows are `guarded`.
+  - [x] The suspects in `### Next` are settled, the files' reasons are written again, and their rows are `guarded`.
 - [x] `crates/nvs-codegen/src/lib.rs:1` and `crates/nvs-ext/src/lib.rs:1`: no byte runs as code before the whole
   file is verified, and no page is writable and executable at once.
   - [x] The entries from Rust into a unit compare the armed context, the script label and the fixture's count.
@@ -371,7 +371,7 @@ finish. Code after `finish()` would then run in a `catch`, which its page rules 
 
 ### State
 
-Stages 1 to 5 are done, and stage 6 has begun. The register has 219 `unexamined` rows, and 9 of them are `unsafe` rows of stage 6. Clippy is green on Windows.
+Stages 1 to 5 are done, and stage 6 has begun. The register has 214 `unexamined` rows, and 4 of them are `unsafe` rows of stage 6, all in `nvs-cli`. Clippy is green on Windows.
 
 - **A `spawn script` child frees its argument and its answer before their classes, and each of the three cases has a test.** `Parts` (`crates/nvs-host/src/isolate.rs`) states the order of
   release. The two new tests, of the answer nobody collected and of a placed child's answer, are green. Both were red with the wrong order.
@@ -379,44 +379,40 @@ Stages 1 to 5 are done, and stage 6 has begun. The register has 219 `unexamined`
   `mail_parse`, the case of `zip.rs`, the test over the mail seeds and the test of `tests/placed_path.rs` did not run.
 - The search for that cause read the other owners of a program or a class table in `nvs-host`, `nvs-cli`, `nvs-server` and `nvs-runtime` and found no more. The class table keeps the code pages
   (`ClassTable::keep_code`), so after-response work runs on mapped code. `nvs-server/src/schedule.rs` and the I/O files of `nvs-host` were not read for it.
-- 49 rows of `nvs-stdlib` are `guarded`: three readers traced a test to each block by reading it. Those tests did not run.
-- The rows of the other files that stage 6 names as done are `guarded`. Their guards were found by name and did not run.
 - Not shown to be red on older code: parts 1, 2 and 4 of the case of the lent property, the guest's hole in the compile cache, a large alignment or addend in a cache
   entry, and the earlier tests that count references. No test runs a copied key the whole way with a server and two reloads.
 - **CI runs no conformance case under ASAN**, and Miri runs with its leak report off. So a leak is red under ASAN alone, in the tests of `nvs-runtime`, `nvs-stdlib` and `nvs-codegen`.
 - Not settled: whether a `class<T>` value may cross into an isolate of another unit.
-- `Elements::of`, `Entries::of`, `append_runs` and `borrow` of `identity_store.rs` stay safe, by the decision *A safe function may take a borrowed `Value`*: each pointer is the
-  `array_ptr()` or `obj_ptr()` of a `Value`, as for `arr::borrowed`.
+
 - The nightly run 51927159047 is red on `7d05d59a4c` in `every_malformed_wire_request_kind_grows_nothing` alone, 2607 bytes above the first reading. 8f5b2cbd63 fixes that on the local
   `main` and is not in `origin/main`, so a nightly run stays red until a push.
-
 - **The reasons that the second readers of `nvs-host`, `nvs-config`, `nvs-cli` and `sqlite/files.rs` called false are right now**, with the fixes they needed. Clippy is green on Windows. The four
   new tests ran and are green: a folder path with a NUL, an account's SID by its name, a launch variable that passes a descriptor, and a service's line that is not UTF-8.
 - 17 more rows are `guarded` by the tests that the readers traced. Those older tests did not run after the change. `tsan.rs` is reached only by the CI job `tsan`, which runs the scheduler's tests.
-
+- **Every `unsafe` row of `nvs-stdlib` is `guarded`.** The walk of a `Core\Heap` and the refresh of `getSecret` hold an `OwnedValue`, so three blocks that no test reached are gone. The block of
+  `decodeEach` that frees its source runs on each call now, and the way out for a refused stack has no `unsafe` code. That way out still has no test. Three new cases and one unit test ran by name and are
+  green. They were not run on the older code, so none is shown red. The other guards of the stage's rows were found by reading and did not run.
 
 ### Next
 
 Stage 6, the `unsafe` code of the other crates. A hole needs its search for the same cause, its test, its fix, and an entry with a CVSS 4.0 vector.
 
-- [ ] `crates/nvs-stdlib/src/heap.rs:620`: the rows of `nvs-stdlib` that stay `unexamined`, each for a block that no test reaches. The shapes are designed and not written:
-  - `heap.rs:620` and `:643`: a new case that walks a heap with a comparator that throws, 1000 rounds under a 64 MB limit, as `tests/conformance/core/heap-pop-that-throws-frees-the-element-it-took.nvst`
-    does for `pop`. In the same or a second case, a `foreach` over a heap with a revoked entry, with the `Job` class of `a-heap-keeps-a-push-from-the-end-of-a-revoked-entry.nvst`.
-  - `cli.rs:1663` and `:1966`: a case with `Core\Test::answerCli`, a `validate` that refuses the first line, and a menu with `labels`. `test-answer-cli-answers-are-reread-when-an-answer-is-off-the-menu.nvst`
-    is the nearest one.
-  - `cache.rs:3326`: the refresh runs in the last fifth of a lifetime (`REFRESH_WINDOW`, `:1751`). `cache-get-secret-fill-supplies-a-miss-once.nvst` is the nearest case. It needs a clock that moves:
-    which clock `opened` (`:1918`) reads, and whether `Core\Test::advance` moves it, was not read.
-  - `identity_store.rs:747`: a map built as `Core\ObjectMap<string, int>` that gets an `int` key through a view whose type arguments nothing checks, as the module doc says (`:140`). Whether such a view still
-    compiles was not checked. A `mixed` or union map starts as a chain or as an object-keyed one, so the existing cases reach `rebuild_pairs` and not this block. If none compiles, write a unit test in `objmap.rs`.
-  - `json/each.rs:611`: `suspendable` (`crates/nvs-host/src/stack.rs:250`) has no way to refuse a stack in a test. The task pool has `refuse_fresh`, for `nvs-host`'s own tests alone.
-
-- [ ] `crates/nvs-cli/src/service.rs:3777`: blocks with no test that an ordinary account can reach. Each needs a small test:
-  - `crates/nvs-cli/src/service.rs`: `Scm` through `Manager`: `last_run` and `stored` of an unused name, `stored("EventLog", …)`, its `Status`, and `Grant` with `Revoke` on a scratch file. On Unix `told(State::Reloading)`.
-  - `crates/nvs-cli/src/elevate.rs`: `platform::elevated()`, compared with an independent check. `attach` with the pid of a process that has no console.
-  - The blocks that create a service, write HKLM, ask for consent or start a browser cannot run in a test. Decide how their rows are guarded, for `debug/open.rs` and `dispatch.rs` too.
+- [ ] `crates/nvs-cli/src/service.rs:3777`: the last four `unsafe` rows of the stage. The tests are designed and none is written:
+  - `service.rs`, any Windows account, through `Scm` as a `Manager` (`:3688`): `stored` and `Status` of an unused name fail, `Deregister` and `Stop` of one return `None`, `last_run` of an unused name is
+    empty, and `stored("EventLog", …)` and its `Status` give a program and `running`. `Grant` then `Revoke` for `NT SERVICE\EventLog` on a file and on a missing folder below `nvs_repo::scratch`, read
+    back with `icacls`. The `expect(dead_code)` of `mod scm` (`:3599`) and its text "no case can reach this module" go then. On Unix, `told(State::Reloading)`.
+  - `elevate.rs`: `platform::elevated()` (`:254`) against `S-1-16-12288` in `System32\whoami.exe /groups`, and against `id -u` on Unix. `attach` (`:362`) in a child process of the test binary, because it
+    frees the console: one holder process with `CREATE_NO_WINDOW`, after which standard output is a terminal, and one with `DETACHED_PROCESS`, after which it is not.
+  - `debug/open.rs:281`: `shell_open` of a missing file returns an error. It needs `SEE_MASK_FLAG_NO_UI` first, because Windows may show a dialog that waits. The caller prints the error (`:119`).
+  - `dispatch.rs` and the blocks that need administrator rights: one test that returns at once unless `GITHUB_ACTIONS` is set and `elevated()` is true, since a session may not write a service into the
+    user's Windows. It registers the test binary itself as `LocalSystem`, with `--exact` and a second test whose body calls `dispatch::serving` with a closure. The closure reports `State::Ready`, writes one
+    line to standard error and waits for `nvs_server::Draining::process().is_draining()`. On a console `serving` gives the closure back, so that second test passes there. The first test then runs
+    `Preshutdown`, `Failure`, `EventSource`, `Start`, `Status`, `last_run` and `Stop`, and a guard with `Drop` deletes the service and the source. Whether the Windows runner is elevated was not checked.
+    No local run can show this test green.
 
 - [ ] Search for the cause of the upgrade's hole once more: a check in `infer_static_call` (`crates/nvs-types/src/expr/calls.rs:954`) that reads the written argument, which a
   method reference skips. `Core\Test::double` and `partial` do not compile as a reference, and a settings object does not pass through one. The other checks there were not compared.
+  A `reader` was started on this and stopped before it answered. Its question: for each hook from `:952` on, and in `infer_method_call`, is a reference refused, covered by its type, or skipped.
 
 - The rows of the stage are those with `"table": "unsafe"` and the state `unexamined` in `data/security-claims.json`.
 - Not checked for a value that a context leaves: the types behind `HeldReader` and `ExitDrain`.
@@ -427,6 +423,12 @@ Stage 6, the `unsafe` code of the other crates. A hole needs its search for the 
 - Not read in the runtime: the order in which `crates/nvs-cli/src/runner.rs` drops its contexts, and the callers of `decode`, `of_operand` and `restricted`.
 - Not compared by `emit_helper`'s check: `emit_extension_call`, the call of `nvs_object_new_refused`, the variadic calls, and the floors of
   `nvs_runtime::bodiless_floor`, whose slots the virtual call fills. The first and the third pass their count.
+
+The full gate of the owned heap walk and of the owned secret may be red in these:
+
+- The other tests of `heap.rs`, `cache.rs`, `json/each.rs` and `objmap.rs`, and the cases `core/heap-*`, `core/cache-get-secret-*` and `core/json-decode-each-*`. They compile and did not run.
+- The unsafe register and the numbers page, because `heap.rs` and `cache.rs` have fewer `unsafe` blocks and `objmap.rs` has two more in a test. The proofs and website stamps of `Core\Heap`,
+  `Core\Cli::ask`, `Core\Cli::select` and `lang:classes/revocable-objects`, which have a new case.
 
 The full gate of the newest tests may be red in these:
 

@@ -605,22 +605,22 @@ nvs_runtime::nvs_helper! {
         let max = max_depth(&args[6], MEMBER)?;
 
         let (source, holder) = ByteSource::from_arg(ctx, args[3], MEMBER)?;
+        #[expect(
+            unsafe_code,
+            reason = "`from_arg` took this reference for the member, and no slot owns it yet"
+        )]
+        let holder = unsafe { OwnedValue::from_raw(holder) };
 
         let typed = class.is_some();
         let deadline = nvs_runtime::DeadlineBatch::new(ctx);
         let parse = nvs_host::suspendable(move |yielder: &Yielder<Down, Up>, _: Down| {
             read_source(yielder, &path, lines, max, typed, deadline)
         });
-        let parse = match parse {
-            Ok(parse) => parse,
-            Err(why) => {
-                #[expect(unsafe_code, reason = "the reference taken above, which no slot owns yet")]
-                drop(unsafe { OwnedValue::from_raw(holder) });
-                return Err(Fault::thrown(format!(
-                    "{MEMBER}(): the walk could not reserve its stack: {why}"
-                )));
-            }
-        };
+        let parse = parse.map_err(|why| {
+            Fault::thrown(format!(
+                "{MEMBER}(): the walk could not reserve its stack: {why}"
+            ))
+        })?;
         let key = ctx.hold_open_reader(Box::new(Walk {
             parse: Some(parse),
             source: Some(source),
@@ -630,7 +630,7 @@ nvs_runtime::nvs_helper! {
         }));
         Ok(crate::instance::build(
             &ELEMENTS,
-            [Value::uint(key), Value::unset(), holder],
+            [Value::uint(key), Value::unset(), holder.into_raw()],
         ))
     }
 }

@@ -1,0 +1,28 @@
+--TEST--
+`Core\Cli::ask` asks again after `validate` returns `false`, and a menu shows the text of `labels` and returns the choice — `rule:tooling/a-prompt-is-a-core-member`
+--FILE--
+<?nvs
+// covers: Core\Cli::ask, Core\Cli::select
+Core\Test::answerCli(["no", "port 8080", "443"]);
+tainted string $port = Core\Cli::ask("Port", {
+    validate: fn(tainted string $line): bool => ($line as ?int) != null,
+});
+echo ($port as ?int) ?? -1, "\n";
+
+// Each label is a fresh text of 100 KB. A menu that kept one would have 200 KB
+// more after each round, and 1000 rounds is past the 64 MB limit set here.
+Core\Config::set('memory', '64M');
+array<string> $choices = ["alpha", "beta"];
+int $round = 0;
+string $last = "";
+while ($round < 1000) {
+    Core\Test::answerCli(["2"]);
+    $last = Core\Cli::select("Pick one", $choices, {
+        labels: fn(string $choice): string => $choice . Core\Str::repeat("x", 100000),
+    });
+    $round = $round + 1;
+}
+echo $last, "\n";
+--EXPECT--
+443
+beta

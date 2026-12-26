@@ -586,8 +586,8 @@ fn root(receiver: *mut ObjHeader, member: &str) -> Result<Value, Fault> {
 ///
 /// # Errors
 ///
-/// Whatever the ordering in force throws, plus [`store::borrow`]'s. Every
-/// element still held is released on that edge.
+/// Whatever the ordering in force throws, plus [`store::borrow`]'s. `pending`
+/// and `out` own what they hold, so every element is released on that edge.
 fn sorted(ctx: &mut Ctx, receiver: *mut ObjHeader) -> Result<NvsArray, Fault> {
     let member = nvs_runtime::sequence::ITERATE;
     let mut pending = {
@@ -603,47 +603,29 @@ fn sorted(ctx: &mut Ctx, receiver: *mut ObjHeader) -> Result<NvsArray, Fault> {
                           read and the retain. A comparison below may change \
                           the store, and this reference keeps the entry alive then"
             )]
-            let value = unsafe { OwnedValue::retained(value) };
-            pending.push(value.into_raw());
+            pending.push(unsafe { OwnedValue::retained(value) });
         }
         pending
     };
 
     let mut out = NvsArray::new();
-    let drained = drain_into(ctx, receiver, member, &mut pending, &mut out);
-    for held in pending.drain(..) {
-        #[expect(
-            unsafe_code,
-            reason = "a throw out of a comparison leaves this frame owning \
-                      every element it has not handed to `out`"
-        )]
-        let held = unsafe { OwnedValue::from_raw(held) };
-        drop(held);
-    }
-    drained?;
+    drain_into(ctx, receiver, member, &mut pending, &mut out)?;
     Ok(out)
 }
 
 /// Moves every element of `pending` into `out` in `pop` order, leaving
-/// whatever it has not moved in `pending` for its caller to release.
+/// whatever it has not moved in `pending`.
 fn drain_into(
     ctx: &mut Ctx,
     receiver: *mut ObjHeader,
     member: &str,
-    pending: &mut Vec<Value>,
+    pending: &mut Vec<OwnedValue>,
     out: &mut NvsArray,
 ) -> Result<(), Fault> {
     // A revoked entry reaches the root as `pop` would see it, and is left out.
-    let keep = |out: &mut NvsArray, value: Value| {
-        if revoke::is_revoked_value(value) {
-            #[expect(
-                unsafe_code,
-                reason = "this frame owns the reference `sorted` took for the copy"
-            )]
-            let value = unsafe { OwnedValue::from_raw(value) };
-            drop(value);
-        } else {
-            out.append(value);
+    let keep = |out: &mut NvsArray, value: OwnedValue| {
+        if !revoke::is_revoked_value(value.get()) {
+            out.append(value.into_raw());
         }
     };
     while let Some(last) = pending.pop() {
@@ -664,7 +646,7 @@ fn sift_down_copy(
     ctx: &mut Ctx,
     receiver: *mut ObjHeader,
     member: &str,
-    pending: &mut [Value],
+    pending: &mut [OwnedValue],
 ) -> Result<(), Fault> {
     let mut index = 0usize;
     loop {
@@ -674,13 +656,24 @@ fn sift_down_copy(
         }
         let right = left + 1;
         let child = if right < pending.len()
-            && copy_precedes(ctx, receiver, member, pending[right], pending[left])?
-        {
+            && copy_precedes(
+                ctx,
+                receiver,
+                member,
+                pending[right].get(),
+                pending[left].get(),
+            )? {
             right
         } else {
             left
         };
-        if !copy_precedes(ctx, receiver, member, pending[child], pending[index])? {
+        if !copy_precedes(
+            ctx,
+            receiver,
+            member,
+            pending[child].get(),
+            pending[index].get(),
+        )? {
             return Ok(());
         }
         pending.swap(index, child);

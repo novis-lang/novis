@@ -1,0 +1,42 @@
+--TEST--
+A `foreach` over a `Core\Heap` leaves out a revoked entry, at the front and in the middle, and gives the others in order
+--FILE--
+<?nvs
+// covers: lang:classes/revocable-objects
+class Job implements Revocable, Comparable {
+    public function constructor(public string $name, public int $cost) {}
+
+    public function compareTo(Job $other): int {
+        return $this->cost - $other->cost;
+    }
+}
+
+class Walk {
+    public static function names(Core\Heap<Job> $jobs): string {
+        string $names = "";
+        foreach ($jobs as Job $job) {
+            $names = $names . $job->name . ",";
+        }
+        return $names;
+    }
+}
+
+var $jobs = new Core\Heap<Job>();
+var $first = new Job("a", 10);
+var $middle = new Job("c", 30);
+$jobs->push(new Job("d", 40));
+$jobs->push($middle);
+$jobs->push(new Job("b", 20));
+$jobs->push($first);
+echo Walk::names($jobs), "\n";
+$first->revoke();
+echo Walk::names($jobs), "\n";
+$middle->revoke();
+echo Walk::names($jobs), "\n";
+// The loop reads the heap and does not change it.
+echo Walk::names($jobs), "\n";
+--EXPECT--
+a,b,c,d,
+b,c,d,
+b,d,
+b,d,

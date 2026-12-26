@@ -1178,6 +1178,70 @@ mod tests {
         }
     }
 
+    /// A map built for one kind of key keeps every pair when a key of another kind arrives,
+    /// and owns one reference to each value then: the rebuilt store takes a reference of its
+    /// own, and the old store gives its one back.
+    // covers: Core\ObjectMap::set, Core\ObjectMap::get, Core\ObjectMap::keys
+    #[test]
+    fn a_key_of_another_kind_rebuilds_the_map_and_keeps_every_value() {
+        let mut ctx = Ctx::buffered();
+        let map = call(nvs_core_object_map_new_int::HELPER, &mut ctx, &[])
+            .expect("a fresh map does not throw");
+        let value = NvsStr::new(b"a value of its own");
+        let held = OwnedValue::bytes(value.clone());
+        for key in 1..=2i64 {
+            on(
+                map,
+                nvs_core_object_map_set::HELPER,
+                &[Value::int(key), held.get()],
+            );
+        }
+        let before = value.refcount();
+
+        let word = OwnedValue::text("three");
+        on(
+            map,
+            nvs_core_object_map_set::HELPER,
+            &[word.get(), Value::int(30)],
+        );
+        assert_eq!(
+            value.refcount(),
+            before,
+            "the rebuild changed the references"
+        );
+        for key in 1..=2i64 {
+            let found = on(map, nvs_core_object_map_get::HELPER, &[Value::int(key)]);
+            #[expect(
+                unsafe_code,
+                reason = "this frame owns the one reference the member produced"
+            )]
+            let found = unsafe { OwnedValue::from_raw(found) };
+            assert_eq!(
+                found.get().as_bytes(),
+                Some(&b"a value of its own"[..]),
+                "key {key} lost its value"
+            );
+        }
+        assert_eq!(
+            on(map, nvs_core_object_map_get::HELPER, &[word.get()]).as_int(),
+            Some(30)
+        );
+        assert_eq!(
+            ints(on(map, nvs_core_object_map_keys::HELPER, &[])),
+            vec![1, 2, -1],
+            "the keys keep their order, and the text is no `int`"
+        );
+
+        #[expect(
+            unsafe_code,
+            reason = "this frame owns the one reference the constructor produced"
+        )]
+        unsafe {
+            drop(OwnedValue::from_raw(map));
+        }
+        assert_eq!(value.refcount(), 2, "the map kept a reference to a value");
+    }
+
     /// `has` and `isEmpty` follow the keys and never the values: a key
     /// holding `null` is present and makes the map non-empty, and only
     /// `remove` or `clear` takes it out — a map that read a `null` value as
