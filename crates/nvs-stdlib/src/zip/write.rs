@@ -330,12 +330,10 @@ const FINISH_DOC: MethodDoc = MethodDoc {
 /// The address of one of this module's symbols, or `None`.
 pub(super) fn address(symbol: &str) -> Option<nvs_runtime::Entry> {
     Some(nvs_runtime::Entry::borrowed(match symbol {
-        "nvs_core_zip_create_for_file" => (nvs_core_zip_create_for_file as *const ()).cast(),
-        "nvs_core_zip_create_for_download" => {
-            (nvs_core_zip_create_for_download as *const ()).cast()
-        }
-        "nvs_core_zip_writer_add" => (nvs_core_zip_writer_add as *const ()).cast(),
-        "nvs_core_zip_writer_finish" => (nvs_core_zip_writer_finish as *const ()).cast(),
+        "nvs_core_zip_create_for_file" => nvs_core_zip_create_for_file::ENTRY,
+        "nvs_core_zip_create_for_download" => nvs_core_zip_create_for_download::ENTRY,
+        "nvs_core_zip_writer_add" => nvs_core_zip_writer_add::ENTRY,
+        "nvs_core_zip_writer_finish" => nvs_core_zip_writer_finish::ENTRY,
         _ => return None,
     }))
 }

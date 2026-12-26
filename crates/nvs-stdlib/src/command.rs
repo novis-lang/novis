@@ -228,9 +228,9 @@ const COMPLETIONS_DOC: MethodDoc = MethodDoc {
 /// belongs to another domain. See [`crate::address_of`].
 pub(crate) fn address(symbol: &str) -> Option<nvs_runtime::Entry> {
     Some(nvs_runtime::Entry::borrowed(match symbol {
-        "nvs_core_command_help" => (nvs_core_command_help as *const ()).cast(),
-        "nvs_core_command_run" => (nvs_core_command_run as *const ()).cast(),
-        "nvs_core_command_completions" => (nvs_core_command_completions as *const ()).cast(),
+        "nvs_core_command_help" => nvs_core_command_help::ENTRY,
+        "nvs_core_command_run" => nvs_core_command_run::ENTRY,
+        "nvs_core_command_completions" => nvs_core_command_completions::ENTRY,
         _ => return None,
     }))
 }

@@ -386,12 +386,12 @@ const IP_VERSION: &[CoreTy] = &[CoreTy::SingleValueInt(4), CoreTy::SingleValueIn
 /// belongs to another domain. See [`crate::symbols`].
 pub(crate) fn address(symbol: &str) -> Option<nvs_runtime::Entry> {
     Some(nvs_runtime::Entry::borrowed(match symbol {
-        "nvs_core_validate_is_email" => (nvs_core_validate_is_email as *const ()).cast(),
-        "nvs_core_validate_is_domain" => (nvs_core_validate_is_domain as *const ()).cast(),
-        "nvs_core_validate_is_ip" => (nvs_core_validate_is_ip as *const ()).cast(),
-        "nvs_core_validate_is_mac" => (nvs_core_validate_is_mac as *const ()).cast(),
-        "nvs_core_validate_is_ascii" => (nvs_core_validate_is_ascii as *const ()).cast(),
-        "nvs_core_validate_is_printable" => (nvs_core_validate_is_printable as *const ()).cast(),
+        "nvs_core_validate_is_email" => nvs_core_validate_is_email::ENTRY,
+        "nvs_core_validate_is_domain" => nvs_core_validate_is_domain::ENTRY,
+        "nvs_core_validate_is_ip" => nvs_core_validate_is_ip::ENTRY,
+        "nvs_core_validate_is_mac" => nvs_core_validate_is_mac::ENTRY,
+        "nvs_core_validate_is_ascii" => nvs_core_validate_is_ascii::ENTRY,
+        "nvs_core_validate_is_printable" => nvs_core_validate_is_printable::ENTRY,
         _ => return None,
     }))
 }

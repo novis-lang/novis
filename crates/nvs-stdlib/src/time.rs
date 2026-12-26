@@ -806,49 +806,29 @@ pub(crate) fn address(symbol: &str) -> Option<nvs_runtime::Entry> {
 }
 
 /// [`DURATION`]'s symbols.
-fn duration_address(symbol: &str) -> Option<*const u8> {
+fn duration_address(symbol: &str) -> Option<nvs_runtime::Borrowed> {
     Some(match symbol {
-        FROM_NANOS_SYMBOL => (nvs_core_time_duration_nanoseconds as *const ()).cast(),
-        "nvs_core_time_duration_microseconds" => {
-            (nvs_core_time_duration_microseconds as *const ()).cast()
-        }
-        "nvs_core_time_duration_milliseconds" => {
-            (nvs_core_time_duration_milliseconds as *const ()).cast()
-        }
-        "nvs_core_time_duration_seconds" => (nvs_core_time_duration_seconds as *const ()).cast(),
-        "nvs_core_time_duration_minutes" => (nvs_core_time_duration_minutes as *const ()).cast(),
-        "nvs_core_time_duration_hours" => (nvs_core_time_duration_hours as *const ()).cast(),
-        "nvs_core_time_duration_days" => (nvs_core_time_duration_days as *const ()).cast(),
-        "nvs_core_time_duration_weeks" => (nvs_core_time_duration_weeks as *const ()).cast(),
-        "nvs_core_time_duration_parse" => (nvs_core_time_duration_parse as *const ()).cast(),
-        "nvs_core_time_duration_to_nanoseconds" => {
-            (nvs_core_time_duration_to_nanoseconds as *const ()).cast()
-        }
-        "nvs_core_time_duration_to_microseconds" => {
-            (nvs_core_time_duration_to_microseconds as *const ()).cast()
-        }
-        "nvs_core_time_duration_to_milliseconds" => {
-            (nvs_core_time_duration_to_milliseconds as *const ()).cast()
-        }
-        "nvs_core_time_duration_to_seconds" => {
-            (nvs_core_time_duration_to_seconds as *const ()).cast()
-        }
-        "nvs_core_time_duration_plus" => (nvs_core_time_duration_plus as *const ()).cast(),
-        "nvs_core_time_duration_minus" => (nvs_core_time_duration_minus as *const ()).cast(),
-        "nvs_core_time_duration_multiplied_by" => {
-            (nvs_core_time_duration_multiplied_by as *const ()).cast()
-        }
-        "nvs_core_time_duration_negated" => (nvs_core_time_duration_negated as *const ()).cast(),
-        "nvs_core_time_duration_compare_to" => {
-            (nvs_core_time_duration_compare_to as *const ()).cast()
-        }
-        "nvs_core_time_duration_to_string" => {
-            (nvs_core_time_duration_to_string as *const ()).cast()
-        }
-        "nvs_core_time_duration_to_clock" => (nvs_core_time_duration_to_clock as *const ()).cast(),
-        "nvs_core_time_duration_from_clock" => {
-            (nvs_core_time_duration_from_clock as *const ()).cast()
-        }
+        FROM_NANOS_SYMBOL => nvs_core_time_duration_nanoseconds::ENTRY,
+        "nvs_core_time_duration_microseconds" => nvs_core_time_duration_microseconds::ENTRY,
+        "nvs_core_time_duration_milliseconds" => nvs_core_time_duration_milliseconds::ENTRY,
+        "nvs_core_time_duration_seconds" => nvs_core_time_duration_seconds::ENTRY,
+        "nvs_core_time_duration_minutes" => nvs_core_time_duration_minutes::ENTRY,
+        "nvs_core_time_duration_hours" => nvs_core_time_duration_hours::ENTRY,
+        "nvs_core_time_duration_days" => nvs_core_time_duration_days::ENTRY,
+        "nvs_core_time_duration_weeks" => nvs_core_time_duration_weeks::ENTRY,
+        "nvs_core_time_duration_parse" => nvs_core_time_duration_parse::ENTRY,
+        "nvs_core_time_duration_to_nanoseconds" => nvs_core_time_duration_to_nanoseconds::ENTRY,
+        "nvs_core_time_duration_to_microseconds" => nvs_core_time_duration_to_microseconds::ENTRY,
+        "nvs_core_time_duration_to_milliseconds" => nvs_core_time_duration_to_milliseconds::ENTRY,
+        "nvs_core_time_duration_to_seconds" => nvs_core_time_duration_to_seconds::ENTRY,
+        "nvs_core_time_duration_plus" => nvs_core_time_duration_plus::ENTRY,
+        "nvs_core_time_duration_minus" => nvs_core_time_duration_minus::ENTRY,
+        "nvs_core_time_duration_multiplied_by" => nvs_core_time_duration_multiplied_by::ENTRY,
+        "nvs_core_time_duration_negated" => nvs_core_time_duration_negated::ENTRY,
+        "nvs_core_time_duration_compare_to" => nvs_core_time_duration_compare_to::ENTRY,
+        "nvs_core_time_duration_to_string" => nvs_core_time_duration_to_string::ENTRY,
+        "nvs_core_time_duration_to_clock" => nvs_core_time_duration_to_clock::ENTRY,
+        "nvs_core_time_duration_from_clock" => nvs_core_time_duration_from_clock::ENTRY,
         _ => return None,
     })
 }
@@ -1310,12 +1290,12 @@ const ZONE_OFFSET_AT_DOC: MethodDoc = MethodDoc {
 const ZONE_ID_SLOT: usize = 0;
 
 /// [`ZONE`]'s symbols.
-fn zone_address(symbol: &str) -> Option<*const u8> {
+fn zone_address(symbol: &str) -> Option<nvs_runtime::Borrowed> {
     Some(match symbol {
-        "nvs_core_time_zone_of" => (nvs_core_time_zone_of as *const ()).cast(),
-        "nvs_core_time_zone_fixed" => (nvs_core_time_zone_fixed as *const ()).cast(),
-        "nvs_core_time_zone_system" => (nvs_core_time_zone_system as *const ()).cast(),
-        "nvs_core_time_zone_offset_at" => (nvs_core_time_zone_offset_at as *const ()).cast(),
+        "nvs_core_time_zone_of" => nvs_core_time_zone_of::ENTRY,
+        "nvs_core_time_zone_fixed" => nvs_core_time_zone_fixed::ENTRY,
+        "nvs_core_time_zone_system" => nvs_core_time_zone_system::ENTRY,
+        "nvs_core_time_zone_offset_at" => nvs_core_time_zone_offset_at::ENTRY,
         _ => return None,
     })
 }
@@ -1650,29 +1630,19 @@ const INSTANT_FROM_ISO_DOC: MethodDoc = MethodDoc {
 };
 
 /// [`INSTANT`]'s symbols.
-fn instant_address(symbol: &str) -> Option<*const u8> {
+fn instant_address(symbol: &str) -> Option<nvs_runtime::Borrowed> {
     Some(match symbol {
-        "nvs_core_time_instant_from_epoch" => {
-            (nvs_core_time_instant_from_epoch as *const ()).cast()
-        }
-        "nvs_core_time_instant_from_iso" => (nvs_core_time_instant_from_iso as *const ()).cast(),
-        "nvs_core_time_instant_in" => (nvs_core_time_instant_in as *const ()).cast(),
-        "nvs_core_time_instant_to_epoch_seconds" => {
-            (nvs_core_time_instant_to_epoch_seconds as *const ()).cast()
-        }
-        "nvs_core_time_instant_to_epoch_millis" => {
-            (nvs_core_time_instant_to_epoch_millis as *const ()).cast()
-        }
-        "nvs_core_time_instant_to_epoch_micros" => {
-            (nvs_core_time_instant_to_epoch_micros as *const ()).cast()
-        }
-        "nvs_core_time_instant_plus" => (nvs_core_time_instant_plus as *const ()).cast(),
-        "nvs_core_time_instant_minus" => (nvs_core_time_instant_minus as *const ()).cast(),
-        "nvs_core_time_instant_since" => (nvs_core_time_instant_since as *const ()).cast(),
-        "nvs_core_time_instant_compare_to" => {
-            (nvs_core_time_instant_compare_to as *const ()).cast()
-        }
-        "nvs_core_time_instant_to_iso" => (nvs_core_time_instant_to_iso as *const ()).cast(),
+        "nvs_core_time_instant_from_epoch" => nvs_core_time_instant_from_epoch::ENTRY,
+        "nvs_core_time_instant_from_iso" => nvs_core_time_instant_from_iso::ENTRY,
+        "nvs_core_time_instant_in" => nvs_core_time_instant_in::ENTRY,
+        "nvs_core_time_instant_to_epoch_seconds" => nvs_core_time_instant_to_epoch_seconds::ENTRY,
+        "nvs_core_time_instant_to_epoch_millis" => nvs_core_time_instant_to_epoch_millis::ENTRY,
+        "nvs_core_time_instant_to_epoch_micros" => nvs_core_time_instant_to_epoch_micros::ENTRY,
+        "nvs_core_time_instant_plus" => nvs_core_time_instant_plus::ENTRY,
+        "nvs_core_time_instant_minus" => nvs_core_time_instant_minus::ENTRY,
+        "nvs_core_time_instant_since" => nvs_core_time_instant_since::ENTRY,
+        "nvs_core_time_instant_compare_to" => nvs_core_time_instant_compare_to::ENTRY,
+        "nvs_core_time_instant_to_iso" => nvs_core_time_instant_to_iso::ENTRY,
         _ => return None,
     })
 }
@@ -2799,59 +2769,39 @@ const DATETIME_FROM_ISO_DOC: MethodDoc = MethodDoc {
 /// [`DATETIME`]'s symbols.
 fn datetime_address(symbol: &str) -> Option<nvs_runtime::Entry> {
     Some(nvs_runtime::Entry::borrowed(match symbol {
-        "nvs_core_time_datetime_at" => (nvs_core_time_datetime_at as *const ()).cast(),
-        "nvs_core_time_datetime_from_iso" => (nvs_core_time_datetime_from_iso as *const ()).cast(),
-        "nvs_core_time_datetime_parse" => (nvs_core_time_datetime_parse as *const ()).cast(),
+        "nvs_core_time_datetime_at" => nvs_core_time_datetime_at::ENTRY,
+        "nvs_core_time_datetime_from_iso" => nvs_core_time_datetime_from_iso::ENTRY,
+        "nvs_core_time_datetime_parse" => nvs_core_time_datetime_parse::ENTRY,
         "nvs_core_time_datetime_format" => return Some(nvs_core_time_datetime_format::entry()),
-        "nvs_core_time_datetime_plus" => (nvs_core_time_datetime_plus as *const ()).cast(),
-        "nvs_core_time_datetime_minus" => (nvs_core_time_datetime_minus as *const ()).cast(),
-        "nvs_core_time_datetime_next" => (nvs_core_time_datetime_next as *const ()).cast(),
-        "nvs_core_time_datetime_previous" => (nvs_core_time_datetime_previous as *const ()).cast(),
-        "nvs_core_time_datetime_with" => (nvs_core_time_datetime_with as *const ()).cast(),
-        "nvs_core_time_datetime_with_time" => {
-            (nvs_core_time_datetime_with_time as *const ()).cast()
-        }
-        "nvs_core_time_datetime_start_of" => (nvs_core_time_datetime_start_of as *const ()).cast(),
-        "nvs_core_time_datetime_end_of" => (nvs_core_time_datetime_end_of as *const ()).cast(),
-        "nvs_core_time_datetime_difference" => {
-            (nvs_core_time_datetime_difference as *const ()).cast()
-        }
-        "nvs_core_time_datetime_to_instant" => {
-            (nvs_core_time_datetime_to_instant as *const ()).cast()
-        }
-        "nvs_core_time_datetime_to_iso" => (nvs_core_time_datetime_to_iso as *const ()).cast(),
-        "nvs_core_time_datetime_compare_to" => {
-            (nvs_core_time_datetime_compare_to as *const ()).cast()
-        }
-        "nvs_core_time_datetime_date" => (nvs_core_time_datetime_date as *const ()).cast(),
-        "nvs_core_time_datetime_time_of_day" => {
-            (nvs_core_time_datetime_time_of_day as *const ()).cast()
-        }
-        "nvs_core_time_datetime_zone" => (nvs_core_time_datetime_zone as *const ()).cast(),
-        "nvs_core_time_datetime_weekday" => (nvs_core_time_datetime_weekday as *const ()).cast(),
-        "nvs_core_time_datetime_days_in_month" => {
-            (nvs_core_time_datetime_days_in_month as *const ()).cast()
-        }
-        "nvs_core_time_datetime_quarter" => (nvs_core_time_datetime_quarter as *const ()).cast(),
-        "nvs_core_time_datetime_iso_week" => (nvs_core_time_datetime_iso_week as *const ()).cast(),
-        "nvs_core_time_datetime_iso_week_year" => {
-            (nvs_core_time_datetime_iso_week_year as *const ()).cast()
-        }
-        "nvs_core_time_datetime_day_of_year" => {
-            (nvs_core_time_datetime_day_of_year as *const ()).cast()
-        }
-        "nvs_core_time_datetime_is_leap_year" => {
-            (nvs_core_time_datetime_is_leap_year as *const ()).cast()
-        }
-        "nvs_core_time_datetime_year" => (nvs_core_time_datetime_year as *const ()).cast(),
-        "nvs_core_time_datetime_month" => (nvs_core_time_datetime_month as *const ()).cast(),
-        "nvs_core_time_datetime_day" => (nvs_core_time_datetime_day as *const ()).cast(),
-        "nvs_core_time_datetime_hour" => (nvs_core_time_datetime_hour as *const ()).cast(),
-        "nvs_core_time_datetime_minute" => (nvs_core_time_datetime_minute as *const ()).cast(),
-        "nvs_core_time_datetime_second" => (nvs_core_time_datetime_second as *const ()).cast(),
-        "nvs_core_time_datetime_nanoseconds" => {
-            (nvs_core_time_datetime_nanoseconds as *const ()).cast()
-        }
+        "nvs_core_time_datetime_plus" => nvs_core_time_datetime_plus::ENTRY,
+        "nvs_core_time_datetime_minus" => nvs_core_time_datetime_minus::ENTRY,
+        "nvs_core_time_datetime_next" => nvs_core_time_datetime_next::ENTRY,
+        "nvs_core_time_datetime_previous" => nvs_core_time_datetime_previous::ENTRY,
+        "nvs_core_time_datetime_with" => nvs_core_time_datetime_with::ENTRY,
+        "nvs_core_time_datetime_with_time" => nvs_core_time_datetime_with_time::ENTRY,
+        "nvs_core_time_datetime_start_of" => nvs_core_time_datetime_start_of::ENTRY,
+        "nvs_core_time_datetime_end_of" => nvs_core_time_datetime_end_of::ENTRY,
+        "nvs_core_time_datetime_difference" => nvs_core_time_datetime_difference::ENTRY,
+        "nvs_core_time_datetime_to_instant" => nvs_core_time_datetime_to_instant::ENTRY,
+        "nvs_core_time_datetime_to_iso" => nvs_core_time_datetime_to_iso::ENTRY,
+        "nvs_core_time_datetime_compare_to" => nvs_core_time_datetime_compare_to::ENTRY,
+        "nvs_core_time_datetime_date" => nvs_core_time_datetime_date::ENTRY,
+        "nvs_core_time_datetime_time_of_day" => nvs_core_time_datetime_time_of_day::ENTRY,
+        "nvs_core_time_datetime_zone" => nvs_core_time_datetime_zone::ENTRY,
+        "nvs_core_time_datetime_weekday" => nvs_core_time_datetime_weekday::ENTRY,
+        "nvs_core_time_datetime_days_in_month" => nvs_core_time_datetime_days_in_month::ENTRY,
+        "nvs_core_time_datetime_quarter" => nvs_core_time_datetime_quarter::ENTRY,
+        "nvs_core_time_datetime_iso_week" => nvs_core_time_datetime_iso_week::ENTRY,
+        "nvs_core_time_datetime_iso_week_year" => nvs_core_time_datetime_iso_week_year::ENTRY,
+        "nvs_core_time_datetime_day_of_year" => nvs_core_time_datetime_day_of_year::ENTRY,
+        "nvs_core_time_datetime_is_leap_year" => nvs_core_time_datetime_is_leap_year::ENTRY,
+        "nvs_core_time_datetime_year" => nvs_core_time_datetime_year::ENTRY,
+        "nvs_core_time_datetime_month" => nvs_core_time_datetime_month::ENTRY,
+        "nvs_core_time_datetime_day" => nvs_core_time_datetime_day::ENTRY,
+        "nvs_core_time_datetime_hour" => nvs_core_time_datetime_hour::ENTRY,
+        "nvs_core_time_datetime_minute" => nvs_core_time_datetime_minute::ENTRY,
+        "nvs_core_time_datetime_second" => nvs_core_time_datetime_second::ENTRY,
+        "nvs_core_time_datetime_nanoseconds" => nvs_core_time_datetime_nanoseconds::ENTRY,
         _ => return None,
     }))
 }
@@ -2950,11 +2900,11 @@ const TIME_SLEEP_DOC: MethodDoc = MethodDoc {
 };
 
 /// [`TIME`]'s symbols.
-fn time_address(symbol: &str) -> Option<*const u8> {
+fn time_address(symbol: &str) -> Option<nvs_runtime::Borrowed> {
     Some(match symbol {
-        "nvs_core_time_now" => (nvs_core_time_now as *const ()).cast(),
-        "nvs_core_time_monotonic" => (nvs_core_time_monotonic as *const ()).cast(),
-        "nvs_core_time_sleep" => (nvs_core_time_sleep as *const ()).cast(),
+        "nvs_core_time_now" => nvs_core_time_now::ENTRY,
+        "nvs_core_time_monotonic" => nvs_core_time_monotonic::ENTRY,
+        "nvs_core_time_sleep" => nvs_core_time_sleep::ENTRY,
         _ => return None,
     })
 }
@@ -3747,35 +3697,31 @@ const DATE_DAY_SLOT: usize = 2;
 /// [`DATE`]'s symbols.
 fn date_address(symbol: &str) -> Option<nvs_runtime::Entry> {
     Some(nvs_runtime::Entry::borrowed(match symbol {
-        "nvs_core_time_date_at" => (nvs_core_time_date_at as *const ()).cast(),
-        "nvs_core_time_date_from_iso" => (nvs_core_time_date_from_iso as *const ()).cast(),
-        "nvs_core_time_date_parse" => (nvs_core_time_date_parse as *const ()).cast(),
-        "nvs_core_time_date_range" => (nvs_core_time_date_range as *const ()).cast(),
+        "nvs_core_time_date_at" => nvs_core_time_date_at::ENTRY,
+        "nvs_core_time_date_from_iso" => nvs_core_time_date_from_iso::ENTRY,
+        "nvs_core_time_date_parse" => nvs_core_time_date_parse::ENTRY,
+        "nvs_core_time_date_range" => nvs_core_time_date_range::ENTRY,
         "nvs_core_time_date_format" => return Some(nvs_core_time_date_format::entry()),
-        "nvs_core_time_date_plus" => (nvs_core_time_date_plus as *const ()).cast(),
-        "nvs_core_time_date_minus" => (nvs_core_time_date_minus as *const ()).cast(),
-        "nvs_core_time_date_with" => (nvs_core_time_date_with as *const ()).cast(),
-        "nvs_core_time_date_to_iso" => (nvs_core_time_date_to_iso as *const ()).cast(),
-        "nvs_core_time_date_compare_to" => (nvs_core_time_date_compare_to as *const ()).cast(),
-        "nvs_core_time_date_weekday" => (nvs_core_time_date_weekday as *const ()).cast(),
-        "nvs_core_time_date_day_of_year" => (nvs_core_time_date_day_of_year as *const ()).cast(),
-        "nvs_core_time_date_is_leap_year" => (nvs_core_time_date_is_leap_year as *const ()).cast(),
-        "nvs_core_time_date_start_of" => (nvs_core_time_date_start_of as *const ()).cast(),
-        "nvs_core_time_date_end_of" => (nvs_core_time_date_end_of as *const ()).cast(),
-        "nvs_core_time_date_difference" => (nvs_core_time_date_difference as *const ()).cast(),
-        "nvs_core_time_date_next" => (nvs_core_time_date_next as *const ()).cast(),
-        "nvs_core_time_date_previous" => (nvs_core_time_date_previous as *const ()).cast(),
-        "nvs_core_time_date_days_in_month" => {
-            (nvs_core_time_date_days_in_month as *const ()).cast()
-        }
-        "nvs_core_time_date_quarter" => (nvs_core_time_date_quarter as *const ()).cast(),
-        "nvs_core_time_date_iso_week" => (nvs_core_time_date_iso_week as *const ()).cast(),
-        "nvs_core_time_date_iso_week_year" => {
-            (nvs_core_time_date_iso_week_year as *const ()).cast()
-        }
-        "nvs_core_time_date_year" => (nvs_core_time_date_year as *const ()).cast(),
-        "nvs_core_time_date_month" => (nvs_core_time_date_month as *const ()).cast(),
-        "nvs_core_time_date_day" => (nvs_core_time_date_day as *const ()).cast(),
+        "nvs_core_time_date_plus" => nvs_core_time_date_plus::ENTRY,
+        "nvs_core_time_date_minus" => nvs_core_time_date_minus::ENTRY,
+        "nvs_core_time_date_with" => nvs_core_time_date_with::ENTRY,
+        "nvs_core_time_date_to_iso" => nvs_core_time_date_to_iso::ENTRY,
+        "nvs_core_time_date_compare_to" => nvs_core_time_date_compare_to::ENTRY,
+        "nvs_core_time_date_weekday" => nvs_core_time_date_weekday::ENTRY,
+        "nvs_core_time_date_day_of_year" => nvs_core_time_date_day_of_year::ENTRY,
+        "nvs_core_time_date_is_leap_year" => nvs_core_time_date_is_leap_year::ENTRY,
+        "nvs_core_time_date_start_of" => nvs_core_time_date_start_of::ENTRY,
+        "nvs_core_time_date_end_of" => nvs_core_time_date_end_of::ENTRY,
+        "nvs_core_time_date_difference" => nvs_core_time_date_difference::ENTRY,
+        "nvs_core_time_date_next" => nvs_core_time_date_next::ENTRY,
+        "nvs_core_time_date_previous" => nvs_core_time_date_previous::ENTRY,
+        "nvs_core_time_date_days_in_month" => nvs_core_time_date_days_in_month::ENTRY,
+        "nvs_core_time_date_quarter" => nvs_core_time_date_quarter::ENTRY,
+        "nvs_core_time_date_iso_week" => nvs_core_time_date_iso_week::ENTRY,
+        "nvs_core_time_date_iso_week_year" => nvs_core_time_date_iso_week_year::ENTRY,
+        "nvs_core_time_date_year" => nvs_core_time_date_year::ENTRY,
+        "nvs_core_time_date_month" => nvs_core_time_date_month::ENTRY,
+        "nvs_core_time_date_day" => nvs_core_time_date_day::ENTRY,
         _ => return None,
     }))
 }
@@ -4242,20 +4188,18 @@ pub(crate) const VALUE_SLOTS: [(&str, &[usize]); 6] = [
 /// [`TIME_OF_DAY`]'s symbols.
 fn time_of_day_address(symbol: &str) -> Option<nvs_runtime::Entry> {
     Some(nvs_runtime::Entry::borrowed(match symbol {
-        "nvs_core_time_of_day_at" => (nvs_core_time_of_day_at as *const ()).cast(),
-        "nvs_core_time_of_day_from_iso" => (nvs_core_time_of_day_from_iso as *const ()).cast(),
+        "nvs_core_time_of_day_at" => nvs_core_time_of_day_at::ENTRY,
+        "nvs_core_time_of_day_from_iso" => nvs_core_time_of_day_from_iso::ENTRY,
         "nvs_core_time_of_day_format" => return Some(nvs_core_time_of_day_format::entry()),
-        "nvs_core_time_of_day_plus" => (nvs_core_time_of_day_plus as *const ()).cast(),
-        "nvs_core_time_of_day_minus" => (nvs_core_time_of_day_minus as *const ()).cast(),
-        "nvs_core_time_of_day_with" => (nvs_core_time_of_day_with as *const ()).cast(),
-        "nvs_core_time_of_day_to_iso" => (nvs_core_time_of_day_to_iso as *const ()).cast(),
-        "nvs_core_time_of_day_compare_to" => (nvs_core_time_of_day_compare_to as *const ()).cast(),
-        "nvs_core_time_of_day_hour" => (nvs_core_time_of_day_hour as *const ()).cast(),
-        "nvs_core_time_of_day_minute" => (nvs_core_time_of_day_minute as *const ()).cast(),
-        "nvs_core_time_of_day_second" => (nvs_core_time_of_day_second as *const ()).cast(),
-        "nvs_core_time_of_day_nanoseconds" => {
-            (nvs_core_time_of_day_nanoseconds as *const ()).cast()
-        }
+        "nvs_core_time_of_day_plus" => nvs_core_time_of_day_plus::ENTRY,
+        "nvs_core_time_of_day_minus" => nvs_core_time_of_day_minus::ENTRY,
+        "nvs_core_time_of_day_with" => nvs_core_time_of_day_with::ENTRY,
+        "nvs_core_time_of_day_to_iso" => nvs_core_time_of_day_to_iso::ENTRY,
+        "nvs_core_time_of_day_compare_to" => nvs_core_time_of_day_compare_to::ENTRY,
+        "nvs_core_time_of_day_hour" => nvs_core_time_of_day_hour::ENTRY,
+        "nvs_core_time_of_day_minute" => nvs_core_time_of_day_minute::ENTRY,
+        "nvs_core_time_of_day_second" => nvs_core_time_of_day_second::ENTRY,
+        "nvs_core_time_of_day_nanoseconds" => nvs_core_time_of_day_nanoseconds::ENTRY,
         _ => return None,
     }))
 }

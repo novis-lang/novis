@@ -400,39 +400,33 @@ const IDENTITY_READ_DOC: MethodDoc = MethodDoc {
 /// belongs to another domain. See [`crate::symbols`].
 pub(crate) fn address(symbol: &str) -> Option<nvs_runtime::Entry> {
     Some(nvs_runtime::Entry::borrowed(match symbol {
-        "nvs_core_http_allow_url" => (nvs_core_http_allow_url as *const ()).cast(),
-        "nvs_core_http_method_name" => (nvs_core_http_method_name as *const ()).cast(),
-        "nvs_core_http_identity_read" => (nvs_core_http_identity_read as *const ()).cast(),
-        "nvs_core_http_client_get" => (nvs_core_http_client_get as *const ()).cast(),
-        "nvs_core_http_client_post" => (nvs_core_http_client_post as *const ()).cast(),
-        "nvs_core_http_client_put" => (nvs_core_http_client_put as *const ()).cast(),
-        "nvs_core_http_client_patch" => (nvs_core_http_client_patch as *const ()).cast(),
-        "nvs_core_http_client_delete" => (nvs_core_http_client_delete as *const ()).cast(),
-        "nvs_core_http_client_head" => (nvs_core_http_client_head as *const ()).cast(),
-        "nvs_core_http_client_request" => (nvs_core_http_client_request as *const ()).cast(),
-        "nvs_core_http_part_file" => (nvs_core_http_part_file as *const ()).cast(),
-        "nvs_core_http_part_bytes" => (nvs_core_http_part_bytes as *const ()).cast(),
-        "nvs_core_http_response_status" => (nvs_core_http_response_status as *const ()).cast(),
-        "nvs_core_http_response_retry_after" => {
-            (nvs_core_http_response_retry_after as *const ()).cast()
-        }
-        "nvs_core_http_response_text" => (nvs_core_http_response_text as *const ()).cast(),
-        "nvs_core_http_response_bytes" => (nvs_core_http_response_bytes as *const ()).cast(),
-        "nvs_core_http_response_json_as" => (nvs_core_http_response_json_as as *const ()).cast(),
+        "nvs_core_http_allow_url" => nvs_core_http_allow_url::ENTRY,
+        "nvs_core_http_method_name" => nvs_core_http_method_name::ENTRY,
+        "nvs_core_http_identity_read" => nvs_core_http_identity_read::ENTRY,
+        "nvs_core_http_client_get" => nvs_core_http_client_get::ENTRY,
+        "nvs_core_http_client_post" => nvs_core_http_client_post::ENTRY,
+        "nvs_core_http_client_put" => nvs_core_http_client_put::ENTRY,
+        "nvs_core_http_client_patch" => nvs_core_http_client_patch::ENTRY,
+        "nvs_core_http_client_delete" => nvs_core_http_client_delete::ENTRY,
+        "nvs_core_http_client_head" => nvs_core_http_client_head::ENTRY,
+        "nvs_core_http_client_request" => nvs_core_http_client_request::ENTRY,
+        "nvs_core_http_part_file" => nvs_core_http_part_file::ENTRY,
+        "nvs_core_http_part_bytes" => nvs_core_http_part_bytes::ENTRY,
+        "nvs_core_http_response_status" => nvs_core_http_response_status::ENTRY,
+        "nvs_core_http_response_retry_after" => nvs_core_http_response_retry_after::ENTRY,
+        "nvs_core_http_response_text" => nvs_core_http_response_text::ENTRY,
+        "nvs_core_http_response_bytes" => nvs_core_http_response_bytes::ENTRY,
+        "nvs_core_http_response_json_as" => nvs_core_http_response_json_as::ENTRY,
         "nvs_core_http_response_header" => return Some(nvs_core_http_response_header::entry()),
-        "nvs_core_http_response_headers" => (nvs_core_http_response_headers as *const ()).cast(),
-        "nvs_core_http_response_tls" => (nvs_core_http_response_tls as *const ()).cast(),
-        "nvs_core_http_tls_info_version" => (nvs_core_http_tls_info_version as *const ()).cast(),
-        "nvs_core_http_tls_info_cipher" => (nvs_core_http_tls_info_cipher as *const ()).cast(),
-        "nvs_core_http_tls_info_is_verified" => {
-            (nvs_core_http_tls_info_is_verified as *const ()).cast()
-        }
-        "nvs_core_http_tls_info_peer_chain" => {
-            (nvs_core_http_tls_info_peer_chain as *const ()).cast()
-        }
-        "nvs_core_http_tls_info_subject" => (nvs_core_http_tls_info_subject as *const ()).cast(),
-        "nvs_core_http_tls_info_issuer" => (nvs_core_http_tls_info_issuer as *const ()).cast(),
-        "nvs_core_http_tls_info_expiry" => (nvs_core_http_tls_info_expiry as *const ()).cast(),
+        "nvs_core_http_response_headers" => nvs_core_http_response_headers::ENTRY,
+        "nvs_core_http_response_tls" => nvs_core_http_response_tls::ENTRY,
+        "nvs_core_http_tls_info_version" => nvs_core_http_tls_info_version::ENTRY,
+        "nvs_core_http_tls_info_cipher" => nvs_core_http_tls_info_cipher::ENTRY,
+        "nvs_core_http_tls_info_is_verified" => nvs_core_http_tls_info_is_verified::ENTRY,
+        "nvs_core_http_tls_info_peer_chain" => nvs_core_http_tls_info_peer_chain::ENTRY,
+        "nvs_core_http_tls_info_subject" => nvs_core_http_tls_info_subject::ENTRY,
+        "nvs_core_http_tls_info_issuer" => nvs_core_http_tls_info_issuer::ENTRY,
+        "nvs_core_http_tls_info_expiry" => nvs_core_http_tls_info_expiry::ENTRY,
         // The streamed reply's own and the outbound socket's, beside their
         // classes rather than here: they are this module's symbols, and
         // [`stream`] and [`socket`] are modules of this one for [`transport`]'s

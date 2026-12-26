@@ -509,9 +509,9 @@ pub(crate) fn address(symbol: &str) -> Option<nvs_runtime::Entry> {
     Some(nvs_runtime::Entry::borrowed(match symbol {
         "nvs_core_env_get" => return Some(nvs_core_env_get::entry()),
         "nvs_core_env_secret" => return Some(nvs_core_env_secret::entry()),
-        "nvs_core_env_all" => (nvs_core_env_all as *const ()).cast(),
-        "nvs_core_env_mode" => (nvs_core_env_mode as *const ()).cast(),
-        "nvs_core_env_context" => (nvs_core_env_context as *const ()).cast(),
+        "nvs_core_env_all" => nvs_core_env_all::ENTRY,
+        "nvs_core_env_mode" => nvs_core_env_mode::ENTRY,
+        "nvs_core_env_context" => nvs_core_env_context::ENTRY,
         _ => return None,
     }))
 }

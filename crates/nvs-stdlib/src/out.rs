@@ -124,7 +124,7 @@ const CAPTURE_DOC: MethodDoc = MethodDoc {
 /// belongs to another domain. See [`crate::symbols`].
 pub(crate) fn address(symbol: &str) -> Option<nvs_runtime::Entry> {
     Some(nvs_runtime::Entry::borrowed(match symbol {
-        "nvs_core_out_capture" => (nvs_core_out_capture as *const ()).cast(),
+        "nvs_core_out_capture" => nvs_core_out_capture::ENTRY,
         _ => return None,
     }))
 }

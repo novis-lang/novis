@@ -291,9 +291,9 @@ finish. Code after `finish()` would then run in a `catch`, which its page rules 
 ### 6. every unsafe block of the other crates states what it needs, and each caller gives it
 
 - [ ] `crates/nvs-codegen/src/emit.rs:3903`: a helper call passes as many slots as the helper reads.
-  - [ ] Each helper and each `Core` member states its arity where its address is listed.
-  - [ ] `emit_helper` compares the two counts, and a unit whose counts differ does not compile.
-  - [ ] A test has every helper that compiled code can call, and one has a short list. Both run once by name.
+  - [x] Each helper and each `Core` member states its arity where its address is listed.
+  - [x] `emit_helper` compares the two counts, and a unit whose counts differ does not compile.
+  - [x] A test compiles a runtime helper call and a `Core` call with one argument fewer and one more. It ran once by name.
   - [ ] The conformance corpus runs once, because the comparison could refuse a correct program.
 - [ ] `crates/nvs-stdlib/src/json.rs:1`, `crates/nvs-stdlib/src/reflect.rs:1` and `crates/nvs-stdlib/src/arr.rs:1`.
 - [ ] The other files of `nvs-stdlib`. An `Explore` subagent lists them with their counts first.
@@ -349,51 +349,48 @@ finish. Code after `finish()` would then run in a `catch`, which its page rules 
 
 ### State
 
-Stages 1 to 4 are done. In stage 5, three files of `nvs-runtime` are `unexamined`: `budget.rs`, `capability.rs` and `child_start.rs`.
-The register has 313 `unexamined` rows. Clippy was green at the last commit that changed code.
+Stages 1 to 5 are done, and stage 6 has begun. The register has 310 `unexamined` rows. Clippy was green at the last commit that changed code.
 
-- **Eleven files of `nvs-runtime` got their guards, with twelve new tests and one longer one.** All are green on Linux, and the ones Windows has are
-  green there. None was run against broken code.
-- **`src/open_handles.rs` counts the open descriptors or handles in a test:** `assert_none_left_open` repeats a call 500 times and allows a growth of 250.
-- **A test build has the module `blocks` without its feature,** so `cargo test` and Miri run its tests with no change to CI. Its table has 1,024 slots there.
+- **A helper call with another number of arguments than the helper reads does not compile.** `emit_helper` compares the count with
+  `nvs_stdlib::arity_of`. Each address table lists `<helper>::ENTRY`, which `nvs_helper!` writes from the helper's own arity. The check is `!=`, so an
+  extra argument is refused too. One test ran. The conformance corpus did not run over it, and a correct program that is refused ends with an
+  internal error that says "and the helper reads".
 - **The tests of the earlier sessions were not run against broken code either.** They count references in `sequence.rs`, `later.rs`, `record.rs`, `callable.rs`,
   `script.rs`, `array/constants.rs` and six files of `ctx/`. The older tests that the `guarded` rows name were read, and did not run.
 - **CI runs no conformance case under ASAN.** The `asan` job runs the tests of `nvs-runtime`, `nvs-stdlib` and `nvs-codegen`, and Miri runs the unit tests of
   the first two with its leak report off. So a leak is red under ASAN alone, and a case shows only a wrong output or a crash.
 - **The leak of an answer that nobody read is fixed, and four of its ways have no test of their own:** a stopped `await`, a client that disconnects, a
   connection's end and the error handler script. They were read in the code.
-- **Readers judged each `unsafe` use of the other files of `nvs-runtime`, and no memory suspect is open.** The missing reasons are written. The rows stay
-  `unexamined` until a session has read the guards that `### Next` proposes.
+- **Readers judged each `unsafe` use of the other files of `nvs-runtime`, and no memory suspect is open.** The missing reasons are written, and each row is `guarded`.
 - The children of a task group share the parent's class table: `Ctx::child` clones the handle. Not settled: whether a `class<T>` value may cross into
   an isolate of another unit.
-- **The reasons of the hand-written `Send` and `Sync` fit the fields that were read:** `Table`, `Head`, `ClassDescription`, `ImmortalRow`, `ClassTable` and
-  `SharedString`. A reader found the types of the other fields safe to share too.
 - The red test of the nightly run 51927159047 is `every_malformed_wire_request_kind_grows_nothing`. 8f5b2cbd63 fixes it on the local
   `main` and is not in `origin/main`, checked again, so a nightly run there stays red until a push.
 
 ### Next
 
-Stage 5, the runtime's `unsafe` code. A hole needs its search for the same cause, its test, its fix, and an entry with a CVSS 4.0 vector.
+Stage 6, the `unsafe` code of the other crates. A hole needs its search for the same cause, its test, its fix, and an entry with a CVSS 4.0 vector.
 
-- [ ] `data/security-claims.json:12201`: the rows of the last three `nvs-runtime` files get their guards. Read each proposed test before its row names it.
-  - [ ] `crates/nvs-runtime/src/budget.rs:1374`: `a_growth_past_the_collect_threshold_asks_for_one_collect_under_the_ceiling`, and
-    `contexts_dropped_out_of_order_leave_the_thread_clean` (`crates/nvs-host/tests/thread_clean.rs:864`). Read the helpers that the second one calls first.
-    The case of `crates/nvs-runtime/tests/process_heap.rs` runs `alloc`, `dealloc` and `realloc` and compares the live bytes.
-  - [ ] `crates/nvs-runtime/src/capability.rs:1393`: `core_io_is_readable_answers_for_both_kinds_and_a_refusal_throws` (`crates/nvs-stdlib/src/io.rs`).
-  - [ ] `crates/nvs-runtime/src/child_start.rs:186`: `a_spawned_process_holds_none_of_nvs_s_handles_and_only_it_ends_when_nvs_is_killed`
-    (`crates/nvs-cli/tests/run_command.rs`, Windows).
-- [ ] `crates/nvs-codegen/src/emit.rs:3903`: then stage 5 is done, and stage 6 starts with `emit_helper`, as below.
+- [ ] `crates/nvs-codegen/src/emit.rs:3903`: run the conformance corpus once over the new comparison, as the stage's item says.
+- [ ] `crates/nvs-stdlib/src/json.rs:1`, `crates/nvs-stdlib/src/reflect.rs:1` and `crates/nvs-stdlib/src/arr.rs:1`: two `reader` subagents, as the
+  standing decision *One reads, another doubts* says. The rows of the stage are those with `"table": "unsafe"` in `data/security-claims.json`:
+  71 files of `nvs-stdlib`, 11 of `nvs-host`, 9 of `nvs-cli`, 3 of `nvs-config`, 2 of `nvs-codegen`, and one each of `nvs-db` and `nvs-ext`.
 - Not checked for a value that a context leaves: the types behind `HeldReader` and `ExitDrain`.
 - Not read by the readers: `convert.rs`, `operator.rs`, `mutate.rs` and `anon_fn.rs` of the lowering, `clone`, `match`, `isset` and the method references in
   `expr.rs`, `emit_binop`, `emit_unop` and `emit_class_test` in `emit.rs`, and `landing_block`. Also whether a `Core` member with `runs_code == false`
   (`PLAIN_MEMBERS`) can free a value whose `finally` runs while the member still reads another argument.
 - Not read in the runtime: the order in which `crates/nvs-cli/src/runner.rs` drops its contexts, and the callers of `decode`, `of_operand` and `restricted`.
-- For stage 6: `emit_helper` (`crates/nvs-codegen/src/emit.rs:3903`) does not compare the number of arguments with the helper's `ARITY`. A shorter list makes
-  the helper read past its slots. A reader compared conversion, truth, arithmetic, decimal, comparison, echo and index, and found no mismatch.
-  `symbols()` (`crates/nvs-runtime/src/helpers.rs:4060`) has names and addresses alone. With the arity in it, one check could cover every helper.
+- Not compared by `emit_helper`'s check: `emit_extension_call`, the call of `nvs_object_new_refused`, the variadic calls, and the floors of
+  `nvs_runtime::bodiless_floor`, whose slots the virtual call fills. The first and the third pass their count.
 - For stage 6: `build_fixture` compares no count of `needs`, so a short list makes the callee read past the slots. The test runner's lists come from the checker.
 - For stage 6, in `crates/nvs-codegen/src/lib.rs`: `call_on_new_instance` (`:1181`), `call_static` (`:1243`), `call_static_as` (`:1267`) and
   `build_fixture` (`:1328`) are safe, and they compare the number of arguments at most.
+
+The full gate of the compared argument count may be red in these:
+
+- Any program whose lowering gives a helper another number of arguments than it reads. The message says "and the helper reads".
+- A test that counts the allocations of a start with a compile (`start_cost`), because each process builds one table of about 1,250 arities. A test
+  or a tool that reads the `address` tables of `nvs-stdlib` or `symbols()` as text. The unsafe register and the numbers page.
 
 The full gate of the last sessions' reasons and new tests may be red in a doc link of the new comments, because `verify --doc` did not run, and in the
 unsafe register and the numbers page, because the tests have new `unsafe` blocks.

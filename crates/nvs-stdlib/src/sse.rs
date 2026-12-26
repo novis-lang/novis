@@ -568,14 +568,14 @@ const MESSAGE_VALUE_DOC: MethodDoc = MethodDoc {
 /// belongs to another domain. See [`crate::registry::CLASSES`].
 pub(crate) fn address(symbol: &str) -> Option<nvs_runtime::Entry> {
     Some(nvs_runtime::Entry::borrowed(match symbol {
-        UPGRADE_SYMBOL => (nvs_core_sse_upgrade as *const ()).cast(),
-        STREAM_SYMBOL => (nvs_core_sse_start_stream as *const ()).cast(),
-        CURRENT_SYMBOL => (nvs_core_sse_current as *const ()).cast(),
-        RECEIVE_SYMBOL => (nvs_core_sse_receive as *const ()).cast(),
-        SEND_SYMBOL => (nvs_core_sse_send as *const ()).cast(),
-        RETRY_SYMBOL => (nvs_core_sse_set_retry_delay as *const ()).cast(),
-        MESSAGE_TOPIC_SYMBOL => (nvs_core_sse_message_topic as *const ()).cast(),
-        MESSAGE_VALUE_SYMBOL => (nvs_core_sse_message_value as *const ()).cast(),
+        UPGRADE_SYMBOL => nvs_core_sse_upgrade::ENTRY,
+        STREAM_SYMBOL => nvs_core_sse_start_stream::ENTRY,
+        CURRENT_SYMBOL => nvs_core_sse_current::ENTRY,
+        RECEIVE_SYMBOL => nvs_core_sse_receive::ENTRY,
+        SEND_SYMBOL => nvs_core_sse_send::ENTRY,
+        RETRY_SYMBOL => nvs_core_sse_set_retry_delay::ENTRY,
+        MESSAGE_TOPIC_SYMBOL => nvs_core_sse_message_topic::ENTRY,
+        MESSAGE_VALUE_SYMBOL => nvs_core_sse_message_value::ENTRY,
         _ => return None,
     }))
 }

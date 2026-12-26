@@ -132,10 +132,8 @@ const ON_UNCAUGHT_THROW_DOC: MethodDoc = MethodDoc {
 /// belongs to another domain. See [`crate::address_of`].
 pub(crate) fn address(symbol: &str) -> Option<nvs_runtime::Entry> {
     Some(nvs_runtime::Entry::borrowed(match symbol {
-        "nvs_core_fatal_on_limit" => (nvs_core_fatal_on_limit as *const ()).cast(),
-        "nvs_core_fatal_on_uncaught_throw" => {
-            (nvs_core_fatal_on_uncaught_throw as *const ()).cast()
-        }
+        "nvs_core_fatal_on_limit" => nvs_core_fatal_on_limit::ENTRY,
+        "nvs_core_fatal_on_uncaught_throw" => nvs_core_fatal_on_uncaught_throw::ENTRY,
         _ => return None,
     }))
 }

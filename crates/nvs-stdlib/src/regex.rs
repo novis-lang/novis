@@ -823,17 +823,17 @@ const SPLIT_OPTIONS: &[CoreOption] = &[
 /// belongs to another domain. See [`crate::symbols`].
 pub(crate) fn address(symbol: &str) -> Option<nvs_runtime::Entry> {
     Some(nvs_runtime::Entry::borrowed(match symbol {
-        "nvs_core_regex_compile" => (nvs_core_regex_compile as *const ()).cast(),
-        "nvs_core_regex_matches" => (nvs_core_regex_matches as *const ()).cast(),
-        "nvs_core_regex_match" => (nvs_core_regex_match as *const ()).cast(),
-        "nvs_core_regex_match_all" => (nvs_core_regex_match_all as *const ()).cast(),
-        "nvs_core_regex_match_group" => (nvs_core_regex_match_group as *const ()).cast(),
-        "nvs_core_regex_match_groups" => (nvs_core_regex_match_groups as *const ()).cast(),
-        "nvs_core_regex_match_offset" => (nvs_core_regex_match_offset as *const ()).cast(),
-        "nvs_core_regex_match_text" => (nvs_core_regex_match_text as *const ()).cast(),
+        "nvs_core_regex_compile" => nvs_core_regex_compile::ENTRY,
+        "nvs_core_regex_matches" => nvs_core_regex_matches::ENTRY,
+        "nvs_core_regex_match" => nvs_core_regex_match::ENTRY,
+        "nvs_core_regex_match_all" => nvs_core_regex_match_all::ENTRY,
+        "nvs_core_regex_match_group" => nvs_core_regex_match_group::ENTRY,
+        "nvs_core_regex_match_groups" => nvs_core_regex_match_groups::ENTRY,
+        "nvs_core_regex_match_offset" => nvs_core_regex_match_offset::ENTRY,
+        "nvs_core_regex_match_text" => nvs_core_regex_match_text::ENTRY,
         "nvs_core_regex_replace" => return Some(nvs_core_regex_replace::entry()),
         "nvs_core_regex_replace_with" => return Some(nvs_core_regex_replace_with::entry()),
-        "nvs_core_regex_split" => (nvs_core_regex_split as *const ()).cast(),
+        "nvs_core_regex_split" => nvs_core_regex_split::ENTRY,
         "nvs_core_regex_quote" => return Some(nvs_core_regex_quote::entry()),
         _ => return None,
     }))

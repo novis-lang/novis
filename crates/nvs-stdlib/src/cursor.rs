@@ -156,8 +156,8 @@ pub(crate) const CURRENT_SYMBOL: &str = "nvs_core_cursor_current";
 /// belongs to another domain. See [`crate::symbols`].
 pub(crate) fn address(symbol: &str) -> Option<nvs_runtime::Entry> {
     Some(nvs_runtime::Entry::borrowed(match symbol {
-        ADVANCE_SYMBOL => (nvs_core_cursor_advance as *const ()).cast(),
-        CURRENT_SYMBOL => (nvs_core_cursor_current as *const ()).cast(),
+        ADVANCE_SYMBOL => nvs_core_cursor_advance::ENTRY,
+        CURRENT_SYMBOL => nvs_core_cursor_current::ENTRY,
         _ => keyed_address(symbol)?,
     }))
 }
@@ -368,11 +368,11 @@ pub(crate) const KEYED_CURRENT_SYMBOL: &str = "nvs_core_keyed_cursor_current";
 
 /// The address of one of this module's keyed symbols, or `None`. [`address`]
 /// asks it after its own rows.
-fn keyed_address(symbol: &str) -> Option<*const u8> {
+fn keyed_address(symbol: &str) -> Option<nvs_runtime::Borrowed> {
     Some(match symbol {
-        KEYED_ADVANCE_SYMBOL => (nvs_core_keyed_cursor_advance as *const ()).cast(),
-        KEYED_KEY_SYMBOL => (nvs_core_keyed_cursor_key as *const ()).cast(),
-        KEYED_CURRENT_SYMBOL => (nvs_core_keyed_cursor_current as *const ()).cast(),
+        KEYED_ADVANCE_SYMBOL => nvs_core_keyed_cursor_advance::ENTRY,
+        KEYED_KEY_SYMBOL => nvs_core_keyed_cursor_key::ENTRY,
+        KEYED_CURRENT_SYMBOL => nvs_core_keyed_cursor_current::ENTRY,
         _ => return None,
     })
 }

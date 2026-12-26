@@ -135,6 +135,40 @@ impl OwnedSubject for NvsStr {
     }
 }
 
+/// A helper's borrowed entry and the number of argument slots it reads.
+///
+/// [`crate::nvs_helper!`] writes one beside every helper as its `ENTRY`, from
+/// the arity the helper itself passes to its runner. So a table that lists
+/// `ENTRY` cannot state another count.
+#[derive(Debug, Clone, Copy)]
+pub struct Borrowed {
+    address: *const u8,
+    arity: usize,
+}
+
+impl Borrowed {
+    /// The entry at `address`, which reads `arity` argument slots.
+    ///
+    /// The code generator refuses a call with another count, so `arity` is the
+    /// count the entry reads and no estimate.
+    #[must_use]
+    pub const fn new(address: *const u8, arity: usize) -> Self {
+        Self { address, arity }
+    }
+
+    /// The entry's address.
+    #[must_use]
+    pub const fn address(self) -> *const u8 {
+        self.address
+    }
+
+    /// The number of argument slots the entry reads.
+    #[must_use]
+    pub const fn arity(self) -> usize {
+        self.arity
+    }
+}
+
 /// One `Core` symbol's address, and its owning entry where it has one.
 ///
 /// Each stdlib module's `address` returns this, so the borrowed address and
@@ -143,6 +177,8 @@ impl OwnedSubject for NvsStr {
 pub struct Entry {
     /// The borrowed entry: today's helper ABI.
     pub address: *const u8,
+    /// The number of argument slots this entry and the owning one read.
+    pub arity: usize,
     /// The entry that takes the first argument's reference, for a member
     /// written in [`crate::nvs_helper!`]'s owning form.
     pub owned: Option<Owned>,
@@ -165,9 +201,10 @@ pub struct Owned {
 impl Entry {
     /// A symbol with only the borrowed entry.
     #[must_use]
-    pub const fn borrowed(address: *const u8) -> Self {
+    pub const fn borrowed(entry: Borrowed) -> Self {
         Self {
-            address,
+            address: entry.address,
+            arity: entry.arity,
             owned: None,
         }
     }

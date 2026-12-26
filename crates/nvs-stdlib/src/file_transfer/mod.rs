@@ -2060,54 +2060,70 @@ nvs_runtime::nvs_helper! {
 
 /// This module's arm of the `Core` symbol table — see [`crate::address`].
 pub(crate) fn address(symbol: &str) -> Option<nvs_runtime::Entry> {
-    let helper: nvs_runtime::NvsFn = match symbol {
-        "nvs_core_file_transfer_open" => nvs_core_file_transfer_open,
-        "nvs_core_file_transfer_connection_list" => nvs_core_file_transfer_connection_list,
-        "nvs_core_file_transfer_connection_walk" => nvs_core_file_transfer_connection_walk,
-        "nvs_core_file_transfer_connection_exists" => nvs_core_file_transfer_connection_exists,
-        "nvs_core_file_transfer_connection_metadata" => nvs_core_file_transfer_connection_metadata,
+    let helper: nvs_runtime::Borrowed = match symbol {
+        "nvs_core_file_transfer_open" => nvs_core_file_transfer_open::ENTRY,
+        "nvs_core_file_transfer_connection_list" => nvs_core_file_transfer_connection_list::ENTRY,
+        "nvs_core_file_transfer_connection_walk" => nvs_core_file_transfer_connection_walk::ENTRY,
+        "nvs_core_file_transfer_connection_exists" => {
+            nvs_core_file_transfer_connection_exists::ENTRY
+        }
+        "nvs_core_file_transfer_connection_metadata" => {
+            nvs_core_file_transfer_connection_metadata::ENTRY
+        }
         "nvs_core_file_transfer_connection_read_bytes" => {
-            nvs_core_file_transfer_connection_read_bytes
+            nvs_core_file_transfer_connection_read_bytes::ENTRY
         }
         "nvs_core_file_transfer_connection_read_stream" => {
-            nvs_core_file_transfer_connection_read_stream
+            nvs_core_file_transfer_connection_read_stream::ENTRY
         }
-        "nvs_core_file_transfer_connection_write" => nvs_core_file_transfer_connection_write,
-        "nvs_core_file_transfer_connection_append" => nvs_core_file_transfer_connection_append,
-        "nvs_core_file_transfer_connection_move" => nvs_core_file_transfer_connection_move,
-        "nvs_core_file_transfer_connection_remove" => nvs_core_file_transfer_connection_remove,
+        "nvs_core_file_transfer_connection_write" => nvs_core_file_transfer_connection_write::ENTRY,
+        "nvs_core_file_transfer_connection_append" => {
+            nvs_core_file_transfer_connection_append::ENTRY
+        }
+        "nvs_core_file_transfer_connection_move" => nvs_core_file_transfer_connection_move::ENTRY,
+        "nvs_core_file_transfer_connection_remove" => {
+            nvs_core_file_transfer_connection_remove::ENTRY
+        }
         "nvs_core_file_transfer_connection_make_directory" => {
-            nvs_core_file_transfer_connection_make_directory
+            nvs_core_file_transfer_connection_make_directory::ENTRY
         }
         "nvs_core_file_transfer_connection_remove_directory" => {
-            nvs_core_file_transfer_connection_remove_directory
+            nvs_core_file_transfer_connection_remove_directory::ENTRY
         }
         "nvs_core_file_transfer_connection_set_permissions" => {
-            nvs_core_file_transfer_connection_set_permissions
+            nvs_core_file_transfer_connection_set_permissions::ENTRY
         }
         "nvs_core_file_transfer_connection_set_modified_at" => {
-            nvs_core_file_transfer_connection_set_modified_at
+            nvs_core_file_transfer_connection_set_modified_at::ENTRY
         }
-        "nvs_core_file_transfer_connection_close" => nvs_core_file_transfer_connection_close,
-        "nvs_core_file_transfer_entry_path" => nvs_core_file_transfer_entry_path,
-        "nvs_core_file_transfer_entry_relative_path" => nvs_core_file_transfer_entry_relative_path,
-        "nvs_core_file_transfer_entry_name" => nvs_core_file_transfer_entry_name,
-        "nvs_core_file_transfer_entry_is_file" => nvs_core_file_transfer_entry_is_file,
-        "nvs_core_file_transfer_entry_is_directory" => nvs_core_file_transfer_entry_is_directory,
-        "nvs_core_file_transfer_entry_is_link" => nvs_core_file_transfer_entry_is_link,
-        "nvs_core_file_transfer_entry_size" => nvs_core_file_transfer_entry_size,
-        "nvs_core_file_transfer_entry_modified_at" => nvs_core_file_transfer_entry_modified_at,
-        "nvs_core_file_transfer_entry_permissions" => nvs_core_file_transfer_entry_permissions,
-        LISTING_ITERATE_SYMBOL => nvs_core_file_transfer_listing_iterate,
-        LISTING_ADVANCE_SYMBOL => nvs_core_file_transfer_listing_advance,
-        LISTING_CURRENT_SYMBOL => nvs_core_file_transfer_listing_current,
-        WALK_ITERATE_SYMBOL => nvs_core_file_transfer_walk_iterate,
-        WALK_ADVANCE_SYMBOL => nvs_core_file_transfer_walk_advance,
-        WALK_CURRENT_SYMBOL => nvs_core_file_transfer_walk_current,
-        CHUNKS_ITERATE_SYMBOL => nvs_core_file_transfer_chunks_iterate,
-        CHUNKS_ADVANCE_SYMBOL => nvs_core_file_transfer_chunks_advance,
-        CHUNKS_CURRENT_SYMBOL => nvs_core_file_transfer_chunks_current,
+        "nvs_core_file_transfer_connection_close" => nvs_core_file_transfer_connection_close::ENTRY,
+        "nvs_core_file_transfer_entry_path" => nvs_core_file_transfer_entry_path::ENTRY,
+        "nvs_core_file_transfer_entry_relative_path" => {
+            nvs_core_file_transfer_entry_relative_path::ENTRY
+        }
+        "nvs_core_file_transfer_entry_name" => nvs_core_file_transfer_entry_name::ENTRY,
+        "nvs_core_file_transfer_entry_is_file" => nvs_core_file_transfer_entry_is_file::ENTRY,
+        "nvs_core_file_transfer_entry_is_directory" => {
+            nvs_core_file_transfer_entry_is_directory::ENTRY
+        }
+        "nvs_core_file_transfer_entry_is_link" => nvs_core_file_transfer_entry_is_link::ENTRY,
+        "nvs_core_file_transfer_entry_size" => nvs_core_file_transfer_entry_size::ENTRY,
+        "nvs_core_file_transfer_entry_modified_at" => {
+            nvs_core_file_transfer_entry_modified_at::ENTRY
+        }
+        "nvs_core_file_transfer_entry_permissions" => {
+            nvs_core_file_transfer_entry_permissions::ENTRY
+        }
+        LISTING_ITERATE_SYMBOL => nvs_core_file_transfer_listing_iterate::ENTRY,
+        LISTING_ADVANCE_SYMBOL => nvs_core_file_transfer_listing_advance::ENTRY,
+        LISTING_CURRENT_SYMBOL => nvs_core_file_transfer_listing_current::ENTRY,
+        WALK_ITERATE_SYMBOL => nvs_core_file_transfer_walk_iterate::ENTRY,
+        WALK_ADVANCE_SYMBOL => nvs_core_file_transfer_walk_advance::ENTRY,
+        WALK_CURRENT_SYMBOL => nvs_core_file_transfer_walk_current::ENTRY,
+        CHUNKS_ITERATE_SYMBOL => nvs_core_file_transfer_chunks_iterate::ENTRY,
+        CHUNKS_ADVANCE_SYMBOL => nvs_core_file_transfer_chunks_advance::ENTRY,
+        CHUNKS_CURRENT_SYMBOL => nvs_core_file_transfer_chunks_current::ENTRY,
         _ => return None,
     };
-    Some(nvs_runtime::Entry::borrowed((helper as *const ()).cast()))
+    Some(nvs_runtime::Entry::borrowed(helper))
 }

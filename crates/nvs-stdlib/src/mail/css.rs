@@ -362,12 +362,10 @@ nvs_runtime::nvs_helper! {
 /// Where each reader's helper lives.
 pub(super) fn address(symbol: &str) -> Option<nvs_runtime::Entry> {
     Some(nvs_runtime::Entry::borrowed(match symbol {
-        "nvs_core_mail_preview_html" => (nvs_core_mail_preview_html as *const ()).cast(),
-        "nvs_core_mail_preview_text" => (nvs_core_mail_preview_text as *const ()).cast(),
-        "nvs_core_mail_preview_kept_css" => (nvs_core_mail_preview_kept_css as *const ()).cast(),
-        "nvs_core_mail_preview_unused_css" => {
-            (nvs_core_mail_preview_unused_css as *const ()).cast()
-        }
+        "nvs_core_mail_preview_html" => nvs_core_mail_preview_html::ENTRY,
+        "nvs_core_mail_preview_text" => nvs_core_mail_preview_text::ENTRY,
+        "nvs_core_mail_preview_kept_css" => nvs_core_mail_preview_kept_css::ENTRY,
+        "nvs_core_mail_preview_unused_css" => nvs_core_mail_preview_unused_css::ENTRY,
         _ => return None,
     }))
 }

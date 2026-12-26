@@ -1427,27 +1427,21 @@ const KEY_PAIR_PUBLIC_KEY_DOC: MethodDoc = MethodDoc {
 /// belongs to another domain. See [`crate::symbols`].
 pub(crate) fn address(symbol: &str) -> Option<nvs_runtime::Entry> {
     Some(nvs_runtime::Entry::borrowed(match symbol {
-        "nvs_core_crypto_generate_key" => (nvs_core_crypto_generate_key as *const ()).cast(),
+        "nvs_core_crypto_generate_key" => nvs_core_crypto_generate_key::ENTRY,
         "nvs_core_crypto_seal" => return Some(nvs_core_crypto_seal::entry()),
         "nvs_core_crypto_open" => return Some(nvs_core_crypto_open::entry()),
-        "nvs_core_crypto_derive_key" => (nvs_core_crypto_derive_key as *const ()).cast(),
+        "nvs_core_crypto_derive_key" => nvs_core_crypto_derive_key::ENTRY,
         "nvs_core_crypto_expand_key" => return Some(nvs_core_crypto_expand_key::entry()),
-        "nvs_core_crypto_generate_key_pair" => {
-            (nvs_core_crypto_generate_key_pair as *const ()).cast()
-        }
-        "nvs_core_crypto_agree" => (nvs_core_crypto_agree as *const ()).cast(),
+        "nvs_core_crypto_generate_key_pair" => nvs_core_crypto_generate_key_pair::ENTRY,
+        "nvs_core_crypto_agree" => nvs_core_crypto_agree::ENTRY,
         "nvs_core_crypto_sign" => return Some(nvs_core_crypto_sign::entry()),
-        "nvs_core_crypto_verify" => (nvs_core_crypto_verify as *const ()).cast(),
-        "nvs_core_crypto_public_key_read" => (nvs_core_crypto_public_key_read as *const ()).cast(),
-        "nvs_core_crypto_public_key_write" => {
-            (nvs_core_crypto_public_key_write as *const ()).cast()
-        }
-        "nvs_core_crypto_public_key_kind" => (nvs_core_crypto_public_key_kind as *const ()).cast(),
-        "nvs_core_crypto_key_pair_read" => (nvs_core_crypto_key_pair_read as *const ()).cast(),
-        "nvs_core_crypto_key_pair_write" => (nvs_core_crypto_key_pair_write as *const ()).cast(),
-        "nvs_core_crypto_key_pair_public_key" => {
-            (nvs_core_crypto_key_pair_public_key as *const ()).cast()
-        }
+        "nvs_core_crypto_verify" => nvs_core_crypto_verify::ENTRY,
+        "nvs_core_crypto_public_key_read" => nvs_core_crypto_public_key_read::ENTRY,
+        "nvs_core_crypto_public_key_write" => nvs_core_crypto_public_key_write::ENTRY,
+        "nvs_core_crypto_public_key_kind" => nvs_core_crypto_public_key_kind::ENTRY,
+        "nvs_core_crypto_key_pair_read" => nvs_core_crypto_key_pair_read::ENTRY,
+        "nvs_core_crypto_key_pair_write" => nvs_core_crypto_key_pair_write::ENTRY,
+        "nvs_core_crypto_key_pair_public_key" => nvs_core_crypto_key_pair_public_key::ENTRY,
         _ => return None,
     }))
 }

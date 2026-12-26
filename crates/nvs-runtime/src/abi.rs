@@ -1579,6 +1579,7 @@ macro_rules! nvs_helper {
             pub fn entry() -> $crate::Entry {
                 $crate::Entry {
                     address: (super::$name as *const ()).cast(),
+                    arity: ARITY,
                     owned: Some($crate::Owned {
                         symbol: concat!(stringify!($name), "_owned"),
                         address: (owned as *const ()).cast(),
@@ -1622,6 +1623,11 @@ macro_rules! nvs_helper {
                 reason = "the helper reads exactly `ARITY` slots, the count it is paired with"
             )]
             pub const HELPER: $crate::Helper = unsafe { $crate::Helper::new(super::$name, ARITY) };
+
+            /// The helper's address and its arity, for the table that lists its symbol.
+            #[allow(dead_code, reason = "a helper of a test is in no table")]
+            pub const ENTRY: $crate::Borrowed =
+                $crate::Borrowed::new((super::$name as *const ()).cast(), ARITY);
         }
     };
     (
@@ -1675,6 +1681,11 @@ macro_rules! nvs_helper {
 
             /// The number of argument slots the helper reads.
             pub const ARITY: usize = $arity;
+
+            /// The helper's address and its arity, for the table that lists its symbol.
+            #[allow(dead_code, reason = "a helper of a test is in no table")]
+            pub const ENTRY: $crate::Borrowed =
+                $crate::Borrowed::new((super::$name as *const ()).cast(), ARITY);
         }
     };
     (

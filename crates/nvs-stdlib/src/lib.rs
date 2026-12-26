@@ -420,6 +420,54 @@ pub(crate) fn string_arg(
 /// rather than anything a program could cause.
 #[must_use]
 pub fn symbols() -> Vec<(&'static str, *const u8)> {
+    entries()
+        // A member written in `nvs_helper!`'s owning form has a second entry,
+        // `<symbol>_owned`, which the JIT resolves beside the borrowed one.
+        .flat_map(|(symbol, entry)| {
+            std::iter::once((symbol, entry.address))
+                .chain(entry.owned.map(|owned| (owned.symbol, owned.address)))
+        })
+        .collect()
+}
+
+/// The number of argument slots the helper at `symbol` reads, for each `Core`
+/// symbol, each owning entry and each of [`nvs_runtime::helper_entries`].
+/// `None` for a symbol that is no helper, and for one whose count is the call
+/// site's.
+///
+/// The code generator compares it with the slots of every helper call it
+/// writes. A helper reads its arity and not the caller's count, so a shorter
+/// list would make it read past the slots.
+///
+/// **What it spends:** one table per process, built at the first compile, with
+/// about 1,250 entries of 24 bytes, and one lookup per helper call compiled.
+#[must_use]
+pub fn arity_of(symbol: &str) -> Option<usize> {
+    use std::collections::HashMap;
+    use std::sync::OnceLock;
+
+    static ARITIES: OnceLock<HashMap<&'static str, usize>> = OnceLock::new();
+    ARITIES
+        .get_or_init(|| {
+            nvs_runtime::helper_entries()
+                .into_iter()
+                .map(|(symbol, entry)| (symbol, entry.arity()))
+                .chain(entries().flat_map(|(symbol, entry)| {
+                    std::iter::once((symbol, entry.arity))
+                        .chain(entry.owned.map(|owned| (owned.symbol, entry.arity)))
+                }))
+                .collect()
+        })
+        .get(symbol)
+        .copied()
+}
+
+/// Every symbol this crate registers, with its entries.
+///
+/// # Panics
+///
+/// As [`symbols`].
+fn entries() -> impl Iterator<Item = (&'static str, nvs_runtime::Entry)> {
     registry::CLASSES
         .iter()
         .flat_map(CoreClass::members)
@@ -472,14 +520,7 @@ pub fn symbols() -> Vec<(&'static str, *const u8)> {
         // The check of `Core\Queue\TryLater`'s `after`, which only that class's
         // synthesized constructor reaches — see `queue::TRY_LATER_AFTER_SYMBOL`.
         .chain([queue::TRY_LATER_AFTER_SYMBOL])
-        // A member written in `nvs_helper!`'s owning form has a second entry,
-        // `<symbol>_owned`, which the JIT resolves beside the borrowed one.
-        .flat_map(|symbol| {
-            let entry = entry_of(symbol);
-            std::iter::once((symbol, entry.address))
-                .chain(entry.owned.map(|owned| (owned.symbol, owned.address)))
-        })
-        .collect()
+        .map(|symbol| (symbol, entry_of(symbol)))
 }
 
 /// The owning entry of the `Core` member whose borrowed symbol is `symbol`,

@@ -439,14 +439,14 @@ const ROUND_DOC: MethodDoc = MethodDoc {
 /// belongs to another domain. See [`crate::symbols`].
 pub(crate) fn address(symbol: &str) -> Option<nvs_runtime::Entry> {
     Some(nvs_runtime::Entry::borrowed(match symbol {
-        "nvs_core_decimal_divide_exact" => (nvs_core_decimal_divide_exact as *const ()).cast(),
-        "nvs_core_decimal_divide_rounded" => (nvs_core_decimal_divide_rounded as *const ()).cast(),
-        "nvs_core_decimal_allocate" => (nvs_core_decimal_allocate as *const ()).cast(),
-        "nvs_core_decimal_power" => (nvs_core_decimal_power as *const ()).cast(),
-        "nvs_core_decimal_floor" => (nvs_core_decimal_floor as *const ()).cast(),
-        "nvs_core_decimal_ceil" => (nvs_core_decimal_ceil as *const ()).cast(),
-        "nvs_core_decimal_truncate" => (nvs_core_decimal_truncate as *const ()).cast(),
-        "nvs_core_decimal_round" => (nvs_core_decimal_round as *const ()).cast(),
+        "nvs_core_decimal_divide_exact" => nvs_core_decimal_divide_exact::ENTRY,
+        "nvs_core_decimal_divide_rounded" => nvs_core_decimal_divide_rounded::ENTRY,
+        "nvs_core_decimal_allocate" => nvs_core_decimal_allocate::ENTRY,
+        "nvs_core_decimal_power" => nvs_core_decimal_power::ENTRY,
+        "nvs_core_decimal_floor" => nvs_core_decimal_floor::ENTRY,
+        "nvs_core_decimal_ceil" => nvs_core_decimal_ceil::ENTRY,
+        "nvs_core_decimal_truncate" => nvs_core_decimal_truncate::ENTRY,
+        "nvs_core_decimal_round" => nvs_core_decimal_round::ENTRY,
         _ => return None,
     }))
 }

@@ -249,22 +249,18 @@ nvs_runtime::nvs_helper! {
 
 /// The address of one of this module's symbols, or `None` for a symbol that
 /// belongs to another module. See [`crate::address`].
-pub(super) fn address(symbol: &str) -> Option<*const u8> {
+pub(super) fn address(symbol: &str) -> Option<nvs_runtime::Borrowed> {
     Some(match symbol {
-        "nvs_core_ldap_entry_uuid" => (nvs_core_ldap_entry_uuid as *const ()).cast(),
-        "nvs_core_ldap_entry_sid" => (nvs_core_ldap_entry_sid as *const ()).cast(),
-        "nvs_core_ldap_entry_sids" => (nvs_core_ldap_entry_sids as *const ()).cast(),
-        "nvs_core_ldap_entry_int" => (nvs_core_ldap_entry_int as *const ()).cast(),
-        "nvs_core_ldap_entry_bool" => (nvs_core_ldap_entry_bool as *const ()).cast(),
-        "nvs_core_ldap_entry_instant" => (nvs_core_ldap_entry_instant as *const ()).cast(),
-        "nvs_core_ldap_entry_duration" => (nvs_core_ldap_entry_duration as *const ()).cast(),
-        "nvs_core_ldap_entry_account_flags" => {
-            (nvs_core_ldap_entry_account_flags as *const ()).cast()
-        }
-        "nvs_core_ldap_entry_group_type" => (nvs_core_ldap_entry_group_type as *const ()).cast(),
-        "nvs_core_ldap_entry_account_type" => {
-            (nvs_core_ldap_entry_account_type as *const ()).cast()
-        }
+        "nvs_core_ldap_entry_uuid" => nvs_core_ldap_entry_uuid::ENTRY,
+        "nvs_core_ldap_entry_sid" => nvs_core_ldap_entry_sid::ENTRY,
+        "nvs_core_ldap_entry_sids" => nvs_core_ldap_entry_sids::ENTRY,
+        "nvs_core_ldap_entry_int" => nvs_core_ldap_entry_int::ENTRY,
+        "nvs_core_ldap_entry_bool" => nvs_core_ldap_entry_bool::ENTRY,
+        "nvs_core_ldap_entry_instant" => nvs_core_ldap_entry_instant::ENTRY,
+        "nvs_core_ldap_entry_duration" => nvs_core_ldap_entry_duration::ENTRY,
+        "nvs_core_ldap_entry_account_flags" => nvs_core_ldap_entry_account_flags::ENTRY,
+        "nvs_core_ldap_entry_group_type" => nvs_core_ldap_entry_group_type::ENTRY,
+        "nvs_core_ldap_entry_account_type" => nvs_core_ldap_entry_account_type::ENTRY,
         _ => return None,
     })
 }

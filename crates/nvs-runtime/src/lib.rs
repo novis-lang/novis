@@ -346,7 +346,8 @@ pub use drain::{Drain, DrainWake};
 pub use fmt::php_float_to_string;
 pub use graph::{GraphError, Receiving, copy_graph_to, decode, encode, encode_within};
 pub use helpers::{
-    stringify, symbols, to_float, to_int, to_uint, value_ordering, value_to_string, value_truthy,
+    helper_entries, stringify, symbols, to_float, to_int, to_uint, value_ordering, value_to_string,
+    value_truthy,
 };
 pub use identity::{
     numeric_identical, numeric_ordering, nvs_array_eq, value_hash, value_identical,
@@ -368,7 +369,7 @@ pub use object::{
     nvs_object_slot_get, nvs_object_slot_optional_get, nvs_object_slot_probe, nvs_object_slot_set,
     nvs_release_held, nvs_value_is_class, read_erased_property_owned, write_erased_property,
 };
-pub use owned::{Entry, Owned, OwnedSubject, nvs_lend_trap, run_borrowed, run_owned};
+pub use owned::{Borrowed, Entry, Owned, OwnedSubject, nvs_lend_trap, run_borrowed, run_owned};
 pub use peer::{
     Closing, Delivery, INBOX_CAP, Inbox, Interrupt, PeerError, PeerFrame, PeerSocket, Received,
     TOPIC_CAP, slow_subscribers_closed,

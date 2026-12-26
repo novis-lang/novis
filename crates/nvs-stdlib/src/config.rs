@@ -323,10 +323,10 @@ const SECRET_DOC: MethodDoc = MethodDoc {
 pub(crate) fn address(symbol: &str) -> Option<nvs_runtime::Entry> {
     Some(nvs_runtime::Entry::borrowed(match symbol {
         "nvs_core_config_get" => return Some(nvs_core_config_get::entry()),
-        "nvs_core_config_set" => (nvs_core_config_set as *const ()).cast(),
-        "nvs_core_config_restore" => (nvs_core_config_restore as *const ()).cast(),
-        "nvs_core_config_all" => (nvs_core_config_all as *const ()).cast(),
-        "nvs_core_config_setting" => (nvs_core_config_setting as *const ()).cast(),
+        "nvs_core_config_set" => nvs_core_config_set::ENTRY,
+        "nvs_core_config_restore" => nvs_core_config_restore::ENTRY,
+        "nvs_core_config_all" => nvs_core_config_all::ENTRY,
+        "nvs_core_config_setting" => nvs_core_config_setting::ENTRY,
         "nvs_core_config_secret" => return Some(nvs_core_config_secret::entry()),
         _ => return None,
     }))

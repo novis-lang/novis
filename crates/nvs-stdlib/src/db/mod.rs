@@ -647,85 +647,71 @@ const VALUES_AT: usize = 0;
 /// belongs to another domain. See [`crate::address`].
 pub(crate) fn address(symbol: &str) -> Option<nvs_runtime::Entry> {
     Some(nvs_runtime::Entry::borrowed(match symbol {
-        "nvs_core_db_connect" => (nvs_core_db_connect as *const ()).cast(),
-        "nvs_core_db_open" => (nvs_core_db_open as *const ()).cast(),
-        "nvs_core_db_in_list" => (nvs_core_db_in_list as *const ()).cast(),
+        "nvs_core_db_connect" => nvs_core_db_connect::ENTRY,
+        "nvs_core_db_open" => nvs_core_db_open::ENTRY,
+        "nvs_core_db_in_list" => nvs_core_db_in_list::ENTRY,
         "nvs_core_db_quote_identifier" => return Some(nvs_core_db_quote_identifier::entry()),
-        "nvs_core_db_statement_count" => (nvs_core_db_statement_count as *const ()).cast(),
-        "nvs_core_db_connection_query" => (nvs_core_db_connection_query as *const ()).cast(),
-        "nvs_core_db_connection_query_as" => (nvs_core_db_connection_query_as as *const ()).cast(),
-        "nvs_core_db_connection_execute" => (nvs_core_db_connection_execute as *const ()).cast(),
-        "nvs_core_db_connection_execute_many" => {
-            (nvs_core_db_connection_execute_many as *const ()).cast()
-        }
+        "nvs_core_db_statement_count" => nvs_core_db_statement_count::ENTRY,
+        "nvs_core_db_connection_query" => nvs_core_db_connection_query::ENTRY,
+        "nvs_core_db_connection_query_as" => nvs_core_db_connection_query_as::ENTRY,
+        "nvs_core_db_connection_execute" => nvs_core_db_connection_execute::ENTRY,
+        "nvs_core_db_connection_execute_many" => nvs_core_db_connection_execute_many::ENTRY,
         // One arm for both classes' rows: `Core\Db\Transaction` declares
         // `runTransaction` under this symbol too, which is what `rule:classes/no-traits`'s
         // delegation is here — see [`TRANSACTION`].
-        "nvs_core_db_connection_run_transaction" => {
-            (nvs_core_db_connection_run_transaction as *const ()).cast()
-        }
+        "nvs_core_db_connection_run_transaction" => nvs_core_db_connection_run_transaction::ENTRY,
         // One arm for both classes' rows again, for the transaction arm's
         // reason: `queryEach` and `queryEachAs` are alike members of
         // `Core\Db\Queryable`.
-        "nvs_core_db_connection_query_each" => {
-            (nvs_core_db_connection_query_each as *const ()).cast()
-        }
-        "nvs_core_db_connection_query_each_as" => {
-            (nvs_core_db_connection_query_each_as as *const ()).cast()
-        }
-        STREAM_ITERATE_SYMBOL => (nvs_core_db_stream_iterate as *const ()).cast(),
-        STREAM_ADVANCE_SYMBOL => (nvs_core_db_stream_advance as *const ()).cast(),
-        STREAM_CURRENT_SYMBOL => (nvs_core_db_stream_current as *const ()).cast(),
-        "nvs_core_db_connection_close" => (nvs_core_db_connection_close as *const ()).cast(),
-        "nvs_core_db_connection_driver" => (nvs_core_db_connection_driver as *const ()).cast(),
-        "nvs_core_db_connection_server_version" => {
-            (nvs_core_db_connection_server_version as *const ()).cast()
-        }
-        "nvs_core_db_connection_is_open" => (nvs_core_db_connection_is_open as *const ()).cast(),
-        "nvs_core_db_transaction_roll_back" => {
-            (nvs_core_db_transaction_roll_back as *const ()).cast()
-        }
-        "nvs_core_db_rows_all" => (nvs_core_db_rows_all as *const ()).cast(),
-        ROWS_ITERATE_SYMBOL => (nvs_core_db_rows_iterate as *const ()).cast(),
-        "nvs_core_db_rows_first" => (nvs_core_db_rows_first as *const ()).cast(),
-        "nvs_core_db_rows_value" => (nvs_core_db_rows_value as *const ()).cast(),
-        "nvs_core_db_rows_column" => (nvs_core_db_rows_column as *const ()).cast(),
-        "nvs_core_db_rows_count" => (nvs_core_db_rows_count as *const ()).cast(),
-        "nvs_core_db_rows_columns" => (nvs_core_db_rows_columns as *const ()).cast(),
-        "nvs_core_db_column_name" => (nvs_core_db_column_name as *const ()).cast(),
-        "nvs_core_db_column_type" => (nvs_core_db_column_type as *const ()).cast(),
-        "nvs_core_db_column_is_nullable" => (nvs_core_db_column_is_nullable as *const ()).cast(),
-        "nvs_core_db_row_has" => (nvs_core_db_row_has as *const ()).cast(),
-        "nvs_core_db_row_get" => (nvs_core_db_row_get as *const ()).cast(),
-        "nvs_core_db_row_to_array" => (nvs_core_db_row_to_array as *const ()).cast(),
+        "nvs_core_db_connection_query_each" => nvs_core_db_connection_query_each::ENTRY,
+        "nvs_core_db_connection_query_each_as" => nvs_core_db_connection_query_each_as::ENTRY,
+        STREAM_ITERATE_SYMBOL => nvs_core_db_stream_iterate::ENTRY,
+        STREAM_ADVANCE_SYMBOL => nvs_core_db_stream_advance::ENTRY,
+        STREAM_CURRENT_SYMBOL => nvs_core_db_stream_current::ENTRY,
+        "nvs_core_db_connection_close" => nvs_core_db_connection_close::ENTRY,
+        "nvs_core_db_connection_driver" => nvs_core_db_connection_driver::ENTRY,
+        "nvs_core_db_connection_server_version" => nvs_core_db_connection_server_version::ENTRY,
+        "nvs_core_db_connection_is_open" => nvs_core_db_connection_is_open::ENTRY,
+        "nvs_core_db_transaction_roll_back" => nvs_core_db_transaction_roll_back::ENTRY,
+        "nvs_core_db_rows_all" => nvs_core_db_rows_all::ENTRY,
+        ROWS_ITERATE_SYMBOL => nvs_core_db_rows_iterate::ENTRY,
+        "nvs_core_db_rows_first" => nvs_core_db_rows_first::ENTRY,
+        "nvs_core_db_rows_value" => nvs_core_db_rows_value::ENTRY,
+        "nvs_core_db_rows_column" => nvs_core_db_rows_column::ENTRY,
+        "nvs_core_db_rows_count" => nvs_core_db_rows_count::ENTRY,
+        "nvs_core_db_rows_columns" => nvs_core_db_rows_columns::ENTRY,
+        "nvs_core_db_column_name" => nvs_core_db_column_name::ENTRY,
+        "nvs_core_db_column_type" => nvs_core_db_column_type::ENTRY,
+        "nvs_core_db_column_is_nullable" => nvs_core_db_column_is_nullable::ENTRY,
+        "nvs_core_db_row_has" => nvs_core_db_row_has::ENTRY,
+        "nvs_core_db_row_get" => nvs_core_db_row_get::ENTRY,
+        "nvs_core_db_row_to_array" => nvs_core_db_row_to_array::ENTRY,
         "nvs_core_db_row_string" => return Some(nvs_core_db_row_string::entry()),
-        "nvs_core_db_row_bytes" => (nvs_core_db_row_bytes as *const ()).cast(),
-        "nvs_core_db_row_int" => (nvs_core_db_row_int as *const ()).cast(),
-        "nvs_core_db_row_uint" => (nvs_core_db_row_uint as *const ()).cast(),
-        "nvs_core_db_row_float" => (nvs_core_db_row_float as *const ()).cast(),
-        "nvs_core_db_row_bool" => (nvs_core_db_row_bool as *const ()).cast(),
-        "nvs_core_db_row_decimal" => (nvs_core_db_row_decimal as *const ()).cast(),
-        "nvs_core_db_row_instant" => (nvs_core_db_row_instant as *const ()).cast(),
-        "nvs_core_db_row_date" => (nvs_core_db_row_date as *const ()).cast(),
-        "nvs_core_db_row_time" => (nvs_core_db_row_time as *const ()).cast(),
-        "nvs_core_db_row_uuid" => (nvs_core_db_row_uuid as *const ()).cast(),
-        "nvs_core_db_schema_from_array" => (nvs_core_db_schema_from_array as *const ()).cast(),
-        "nvs_core_db_schema_to_array" => (nvs_core_db_schema_to_array as *const ()).cast(),
-        "nvs_core_db_schema_plan_against" => (nvs_core_db_schema_plan_against as *const ()).cast(),
-        "nvs_core_db_schema_apply_safe" => (nvs_core_db_schema_apply_safe as *const ()).cast(),
+        "nvs_core_db_row_bytes" => nvs_core_db_row_bytes::ENTRY,
+        "nvs_core_db_row_int" => nvs_core_db_row_int::ENTRY,
+        "nvs_core_db_row_uint" => nvs_core_db_row_uint::ENTRY,
+        "nvs_core_db_row_float" => nvs_core_db_row_float::ENTRY,
+        "nvs_core_db_row_bool" => nvs_core_db_row_bool::ENTRY,
+        "nvs_core_db_row_decimal" => nvs_core_db_row_decimal::ENTRY,
+        "nvs_core_db_row_instant" => nvs_core_db_row_instant::ENTRY,
+        "nvs_core_db_row_date" => nvs_core_db_row_date::ENTRY,
+        "nvs_core_db_row_time" => nvs_core_db_row_time::ENTRY,
+        "nvs_core_db_row_uuid" => nvs_core_db_row_uuid::ENTRY,
+        "nvs_core_db_schema_from_array" => nvs_core_db_schema_from_array::ENTRY,
+        "nvs_core_db_schema_to_array" => nvs_core_db_schema_to_array::ENTRY,
+        "nvs_core_db_schema_plan_against" => nvs_core_db_schema_plan_against::ENTRY,
+        "nvs_core_db_schema_apply_safe" => nvs_core_db_schema_apply_safe::ENTRY,
         "nvs_core_db_schema_apply_including_risky" => {
-            (nvs_core_db_schema_apply_including_risky as *const ()).cast()
+            nvs_core_db_schema_apply_including_risky::ENTRY
         }
-        "nvs_core_db_plan_steps" => (nvs_core_db_plan_steps as *const ()).cast(),
-        "nvs_core_db_plan_step_grade" => (nvs_core_db_plan_step_grade as *const ()).cast(),
-        "nvs_core_db_plan_step_reason" => (nvs_core_db_plan_step_reason as *const ()).cast(),
-        "nvs_core_db_plan_step_sql" => (nvs_core_db_plan_step_sql as *const ()).cast(),
-        "nvs_core_db_plan_step_is_refused" => {
-            (nvs_core_db_plan_step_is_refused as *const ()).cast()
-        }
-        "nvs_core_db_write_affected" => (nvs_core_db_write_affected as *const ()).cast(),
-        "nvs_core_db_write_changed" => (nvs_core_db_write_changed as *const ()).cast(),
-        "nvs_core_db_write_last_id" => (nvs_core_db_write_last_id as *const ()).cast(),
+        "nvs_core_db_plan_steps" => nvs_core_db_plan_steps::ENTRY,
+        "nvs_core_db_plan_step_grade" => nvs_core_db_plan_step_grade::ENTRY,
+        "nvs_core_db_plan_step_reason" => nvs_core_db_plan_step_reason::ENTRY,
+        "nvs_core_db_plan_step_sql" => nvs_core_db_plan_step_sql::ENTRY,
+        "nvs_core_db_plan_step_is_refused" => nvs_core_db_plan_step_is_refused::ENTRY,
+        "nvs_core_db_write_affected" => nvs_core_db_write_affected::ENTRY,
+        "nvs_core_db_write_changed" => nvs_core_db_write_changed::ENTRY,
+        "nvs_core_db_write_last_id" => nvs_core_db_write_last_id::ENTRY,
         _ => return None,
     }))
 }

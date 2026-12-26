@@ -1232,45 +1232,31 @@ const FINISHED: usize = 2;
 /// belongs to another domain. See [`crate::address_of`].
 pub(crate) fn address(symbol: &str) -> Option<nvs_runtime::Entry> {
     Some(nvs_runtime::Entry::borrowed(match symbol {
-        "nvs_core_xml_parse" => (nvs_core_xml_parse as *const ()).cast(),
-        "nvs_core_xml_node_kind" => (nvs_core_xml_node_kind as *const ()).cast(),
-        "nvs_core_xml_node_name" => (nvs_core_xml_node_name as *const ()).cast(),
-        "nvs_core_xml_node_namespace_uri" => (nvs_core_xml_node_namespace_uri as *const ()).cast(),
-        "nvs_core_xml_node_text" => (nvs_core_xml_node_text as *const ()).cast(),
-        "nvs_core_xml_node_attributes" => (nvs_core_xml_node_attributes as *const ()).cast(),
-        "nvs_core_xml_node_children" => (nvs_core_xml_node_children as *const ()).cast(),
-        "nvs_core_xml_node_find" => (nvs_core_xml_node_find as *const ()).cast(),
-        "nvs_core_xml_node_find_all" => (nvs_core_xml_node_find_all as *const ()).cast(),
-        "nvs_core_xml_node_text_content" => (nvs_core_xml_node_text_content as *const ()).cast(),
-        "nvs_core_xml_node_source" => (nvs_core_xml_node_source as *const ()).cast(),
-        "nvs_core_xml_reader" => (nvs_core_xml_reader as *const ()).cast(),
-        "nvs_core_xml_reader_read" => (nvs_core_xml_reader_read as *const ()).cast(),
-        "nvs_core_xml_reader_depth" => (nvs_core_xml_reader_depth as *const ()).cast(),
-        "nvs_core_xml_writer" => (nvs_core_xml_writer as *const ()).cast(),
-        "nvs_core_xml_writer_start_document" => {
-            (nvs_core_xml_writer_start_document as *const ()).cast()
-        }
-        "nvs_core_xml_writer_end_document" => {
-            (nvs_core_xml_writer_end_document as *const ()).cast()
-        }
-        "nvs_core_xml_writer_start_element" => {
-            (nvs_core_xml_writer_start_element as *const ()).cast()
-        }
-        "nvs_core_xml_writer_end_element" => (nvs_core_xml_writer_end_element as *const ()).cast(),
-        "nvs_core_xml_writer_write_text" => (nvs_core_xml_writer_write_text as *const ()).cast(),
-        "nvs_core_xml_writer_write_attribute" => {
-            (nvs_core_xml_writer_write_attribute as *const ()).cast()
-        }
-        "nvs_core_xml_writer_write_comment" => {
-            (nvs_core_xml_writer_write_comment as *const ()).cast()
-        }
-        "nvs_core_xml_writer_write_cdata" => (nvs_core_xml_writer_write_cdata as *const ()).cast(),
-        "nvs_core_xml_writer_write_instruction" => {
-            (nvs_core_xml_writer_write_instruction as *const ()).cast()
-        }
-        "nvs_core_xml_writer_write_doctype" => {
-            (nvs_core_xml_writer_write_doctype as *const ()).cast()
-        }
+        "nvs_core_xml_parse" => nvs_core_xml_parse::ENTRY,
+        "nvs_core_xml_node_kind" => nvs_core_xml_node_kind::ENTRY,
+        "nvs_core_xml_node_name" => nvs_core_xml_node_name::ENTRY,
+        "nvs_core_xml_node_namespace_uri" => nvs_core_xml_node_namespace_uri::ENTRY,
+        "nvs_core_xml_node_text" => nvs_core_xml_node_text::ENTRY,
+        "nvs_core_xml_node_attributes" => nvs_core_xml_node_attributes::ENTRY,
+        "nvs_core_xml_node_children" => nvs_core_xml_node_children::ENTRY,
+        "nvs_core_xml_node_find" => nvs_core_xml_node_find::ENTRY,
+        "nvs_core_xml_node_find_all" => nvs_core_xml_node_find_all::ENTRY,
+        "nvs_core_xml_node_text_content" => nvs_core_xml_node_text_content::ENTRY,
+        "nvs_core_xml_node_source" => nvs_core_xml_node_source::ENTRY,
+        "nvs_core_xml_reader" => nvs_core_xml_reader::ENTRY,
+        "nvs_core_xml_reader_read" => nvs_core_xml_reader_read::ENTRY,
+        "nvs_core_xml_reader_depth" => nvs_core_xml_reader_depth::ENTRY,
+        "nvs_core_xml_writer" => nvs_core_xml_writer::ENTRY,
+        "nvs_core_xml_writer_start_document" => nvs_core_xml_writer_start_document::ENTRY,
+        "nvs_core_xml_writer_end_document" => nvs_core_xml_writer_end_document::ENTRY,
+        "nvs_core_xml_writer_start_element" => nvs_core_xml_writer_start_element::ENTRY,
+        "nvs_core_xml_writer_end_element" => nvs_core_xml_writer_end_element::ENTRY,
+        "nvs_core_xml_writer_write_text" => nvs_core_xml_writer_write_text::ENTRY,
+        "nvs_core_xml_writer_write_attribute" => nvs_core_xml_writer_write_attribute::ENTRY,
+        "nvs_core_xml_writer_write_comment" => nvs_core_xml_writer_write_comment::ENTRY,
+        "nvs_core_xml_writer_write_cdata" => nvs_core_xml_writer_write_cdata::ENTRY,
+        "nvs_core_xml_writer_write_instruction" => nvs_core_xml_writer_write_instruction::ENTRY,
+        "nvs_core_xml_writer_write_doctype" => nvs_core_xml_writer_write_doctype::ENTRY,
         _ => return None,
     }))
 }

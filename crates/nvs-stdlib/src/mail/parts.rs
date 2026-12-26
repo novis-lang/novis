@@ -415,25 +415,15 @@ nvs_runtime::nvs_helper! {
 /// This module's arm of the `Core` symbol table — see [`crate::address`].
 pub(super) fn address(symbol: &str) -> Option<nvs_runtime::Entry> {
     Some(nvs_runtime::Entry::borrowed(match symbol {
-        "nvs_core_mail_attachment_name" => (nvs_core_mail_attachment_name as *const ()).cast(),
-        "nvs_core_mail_attachment_type" => (nvs_core_mail_attachment_type as *const ()).cast(),
-        "nvs_core_mail_attachment_bytes" => (nvs_core_mail_attachment_bytes as *const ()).cast(),
-        "nvs_core_mail_attachment_is_inline" => {
-            (nvs_core_mail_attachment_is_inline as *const ()).cast()
-        }
-        "nvs_core_mail_attachment_from_file" => {
-            (nvs_core_mail_attachment_from_file as *const ()).cast()
-        }
-        "nvs_core_mail_attachment_from_bytes" => {
-            (nvs_core_mail_attachment_from_bytes as *const ()).cast()
-        }
-        "nvs_core_mail_attachment_inline_file" => {
-            (nvs_core_mail_attachment_inline_file as *const ()).cast()
-        }
-        "nvs_core_mail_attachment_inline_bytes" => {
-            (nvs_core_mail_attachment_inline_bytes as *const ()).cast()
-        }
-        "nvs_core_mail_attachment_src" => (nvs_core_mail_attachment_src as *const ()).cast(),
+        "nvs_core_mail_attachment_name" => nvs_core_mail_attachment_name::ENTRY,
+        "nvs_core_mail_attachment_type" => nvs_core_mail_attachment_type::ENTRY,
+        "nvs_core_mail_attachment_bytes" => nvs_core_mail_attachment_bytes::ENTRY,
+        "nvs_core_mail_attachment_is_inline" => nvs_core_mail_attachment_is_inline::ENTRY,
+        "nvs_core_mail_attachment_from_file" => nvs_core_mail_attachment_from_file::ENTRY,
+        "nvs_core_mail_attachment_from_bytes" => nvs_core_mail_attachment_from_bytes::ENTRY,
+        "nvs_core_mail_attachment_inline_file" => nvs_core_mail_attachment_inline_file::ENTRY,
+        "nvs_core_mail_attachment_inline_bytes" => nvs_core_mail_attachment_inline_bytes::ENTRY,
+        "nvs_core_mail_attachment_src" => nvs_core_mail_attachment_src::ENTRY,
         _ => return None,
     }))
 }

@@ -256,10 +256,10 @@ nvs_runtime::nvs_helper! {
 /// The address of one of this module's symbols, or `None` for a symbol of another module.
 pub(crate) fn address(symbol: &str) -> Option<nvs_runtime::Entry> {
     Some(nvs_runtime::Entry::borrowed(match symbol {
-        "nvs_core_test_answer_process" => (nvs_core_test_answer_process as *const ()).cast(),
-        "nvs_core_test_sent_cli" => (nvs_core_test_sent_cli as *const ()).cast(),
-        "nvs_core_test_sent_command_path" => (nvs_core_test_sent_command_path as *const ()).cast(),
-        "nvs_core_test_sent_command_argv" => (nvs_core_test_sent_command_argv as *const ()).cast(),
+        "nvs_core_test_answer_process" => nvs_core_test_answer_process::ENTRY,
+        "nvs_core_test_sent_cli" => nvs_core_test_sent_cli::ENTRY,
+        "nvs_core_test_sent_command_path" => nvs_core_test_sent_command_path::ENTRY,
+        "nvs_core_test_sent_command_argv" => nvs_core_test_sent_command_argv::ENTRY,
         _ => return None,
     }))
 }

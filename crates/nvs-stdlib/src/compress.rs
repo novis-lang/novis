@@ -630,22 +630,14 @@ const DECOMPRESSOR_FINISH_DOC: MethodDoc = MethodDoc {
 /// belongs to another domain. See [`crate::address_of`].
 pub(crate) fn address(symbol: &str) -> Option<nvs_runtime::Entry> {
     Some(nvs_runtime::Entry::borrowed(match symbol {
-        "nvs_core_compress_compress" => (nvs_core_compress_compress as *const ()).cast(),
-        "nvs_core_compress_decompress" => (nvs_core_compress_decompress as *const ()).cast(),
-        "nvs_core_compress_compressor" => (nvs_core_compress_compressor as *const ()).cast(),
-        "nvs_core_compress_decompressor" => (nvs_core_compress_decompressor as *const ()).cast(),
-        "nvs_core_compress_compressor_add" => {
-            (nvs_core_compress_compressor_add as *const ()).cast()
-        }
-        "nvs_core_compress_compressor_finish" => {
-            (nvs_core_compress_compressor_finish as *const ()).cast()
-        }
-        "nvs_core_compress_decompressor_add" => {
-            (nvs_core_compress_decompressor_add as *const ()).cast()
-        }
-        "nvs_core_compress_decompressor_finish" => {
-            (nvs_core_compress_decompressor_finish as *const ()).cast()
-        }
+        "nvs_core_compress_compress" => nvs_core_compress_compress::ENTRY,
+        "nvs_core_compress_decompress" => nvs_core_compress_decompress::ENTRY,
+        "nvs_core_compress_compressor" => nvs_core_compress_compressor::ENTRY,
+        "nvs_core_compress_decompressor" => nvs_core_compress_decompressor::ENTRY,
+        "nvs_core_compress_compressor_add" => nvs_core_compress_compressor_add::ENTRY,
+        "nvs_core_compress_compressor_finish" => nvs_core_compress_compressor_finish::ENTRY,
+        "nvs_core_compress_decompressor_add" => nvs_core_compress_decompressor_add::ENTRY,
+        "nvs_core_compress_decompressor_finish" => nvs_core_compress_decompressor_finish::ENTRY,
         _ => return None,
     }))
 }

@@ -1186,8 +1186,8 @@ nvs_runtime::nvs_helper! {
 /// belongs to another domain. See [`crate::address`].
 pub(crate) fn address(symbol: &str) -> Option<nvs_runtime::Entry> {
     Some(nvs_runtime::Entry::borrowed(match symbol {
-        "nvs_core_ldap_connect" => (nvs_core_ldap_connect as *const ()).cast(),
-        "nvs_core_ldap_open" => (nvs_core_ldap_open as *const ()).cast(),
+        "nvs_core_ldap_connect" => nvs_core_ldap_connect::ENTRY,
+        "nvs_core_ldap_open" => nvs_core_ldap_open::ENTRY,
         _ => {
             if let Some(entry) = search::address(symbol) {
                 return Some(entry);

@@ -457,10 +457,10 @@ pub(crate) fn address(symbol: &str) -> Option<nvs_runtime::Entry> {
     Some(nvs_runtime::Entry::borrowed(match symbol {
         "nvs_core_jwe_encrypt" => return Some(nvs_core_jwe_encrypt::entry()),
         "nvs_core_jwe_decrypt" => return Some(nvs_core_jwe_decrypt::entry()),
-        "nvs_core_jwe_key_shared" => (nvs_core_jwe_key_shared as *const ()).cast(),
-        "nvs_core_jwe_key_password" => (nvs_core_jwe_key_password as *const ()).cast(),
-        "nvs_core_jwe_key_recipient" => (nvs_core_jwe_key_recipient as *const ()).cast(),
-        "nvs_core_jwe_key_own" => (nvs_core_jwe_key_own as *const ()).cast(),
+        "nvs_core_jwe_key_shared" => nvs_core_jwe_key_shared::ENTRY,
+        "nvs_core_jwe_key_password" => nvs_core_jwe_key_password::ENTRY,
+        "nvs_core_jwe_key_recipient" => nvs_core_jwe_key_recipient::ENTRY,
+        "nvs_core_jwe_key_own" => nvs_core_jwe_key_own::ENTRY,
         _ => return None,
     }))
 }

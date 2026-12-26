@@ -659,19 +659,17 @@ const FROM_HEX_DOC: MethodDoc = MethodDoc {
 /// belongs to another domain. See [`crate::symbols`].
 pub(crate) fn address(symbol: &str) -> Option<nvs_runtime::Entry> {
     Some(nvs_runtime::Entry::borrowed(match symbol {
-        "nvs_core_encoding_encode_text" => (nvs_core_encoding_encode_text as *const ()).cast(),
-        "nvs_core_encoding_decode_text" => (nvs_core_encoding_decode_text as *const ()).cast(),
-        "nvs_core_encoding_is_valid_text" => (nvs_core_encoding_is_valid_text as *const ()).cast(),
-        "nvs_core_encoding_to_base64" => (nvs_core_encoding_to_base64 as *const ()).cast(),
-        "nvs_core_encoding_from_base64" => (nvs_core_encoding_from_base64 as *const ()).cast(),
-        "nvs_core_encoding_to_base64_url" => (nvs_core_encoding_to_base64_url as *const ()).cast(),
-        "nvs_core_encoding_from_base64_url" => {
-            (nvs_core_encoding_from_base64_url as *const ()).cast()
-        }
-        "nvs_core_encoding_to_base32" => (nvs_core_encoding_to_base32 as *const ()).cast(),
-        "nvs_core_encoding_from_base32" => (nvs_core_encoding_from_base32 as *const ()).cast(),
-        "nvs_core_encoding_to_hex" => (nvs_core_encoding_to_hex as *const ()).cast(),
-        "nvs_core_encoding_from_hex" => (nvs_core_encoding_from_hex as *const ()).cast(),
+        "nvs_core_encoding_encode_text" => nvs_core_encoding_encode_text::ENTRY,
+        "nvs_core_encoding_decode_text" => nvs_core_encoding_decode_text::ENTRY,
+        "nvs_core_encoding_is_valid_text" => nvs_core_encoding_is_valid_text::ENTRY,
+        "nvs_core_encoding_to_base64" => nvs_core_encoding_to_base64::ENTRY,
+        "nvs_core_encoding_from_base64" => nvs_core_encoding_from_base64::ENTRY,
+        "nvs_core_encoding_to_base64_url" => nvs_core_encoding_to_base64_url::ENTRY,
+        "nvs_core_encoding_from_base64_url" => nvs_core_encoding_from_base64_url::ENTRY,
+        "nvs_core_encoding_to_base32" => nvs_core_encoding_to_base32::ENTRY,
+        "nvs_core_encoding_from_base32" => nvs_core_encoding_from_base32::ENTRY,
+        "nvs_core_encoding_to_hex" => nvs_core_encoding_to_hex::ENTRY,
+        "nvs_core_encoding_from_hex" => nvs_core_encoding_from_hex::ENTRY,
         _ => return None,
     }))
 }

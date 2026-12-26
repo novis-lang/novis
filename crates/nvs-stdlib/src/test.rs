@@ -3791,75 +3791,59 @@ fn sent_slot(args: &[Value], index: usize, member: &str) -> Result<Value, Fault>
 /// belongs to another domain. See [`crate::symbols`].
 pub(crate) fn address(symbol: &str) -> Option<nvs_runtime::Entry> {
     Some(nvs_runtime::Entry::borrowed(match symbol {
-        "nvs_core_test_advance" => (nvs_core_test_advance as *const ()).cast(),
-        "nvs_core_test_assert_completes" => (nvs_core_test_assert_completes as *const ()).cast(),
-        "nvs_core_test_answer_http" => (nvs_core_test_answer_http as *const ()).cast(),
-        "nvs_core_test_tls_session" => (nvs_core_test_tls_session as *const ()).cast(),
-        "nvs_core_test_sent_http" => (nvs_core_test_sent_http as *const ()).cast(),
-        "nvs_core_test_answer_socket" => (nvs_core_test_answer_socket as *const ()).cast(),
-        "nvs_core_test_sent_socket" => (nvs_core_test_sent_socket as *const ()).cast(),
-        "nvs_core_test_sent_method" => (nvs_core_test_sent_method as *const ()).cast(),
-        "nvs_core_test_sent_url" => (nvs_core_test_sent_url as *const ()).cast(),
+        "nvs_core_test_advance" => nvs_core_test_advance::ENTRY,
+        "nvs_core_test_assert_completes" => nvs_core_test_assert_completes::ENTRY,
+        "nvs_core_test_answer_http" => nvs_core_test_answer_http::ENTRY,
+        "nvs_core_test_tls_session" => nvs_core_test_tls_session::ENTRY,
+        "nvs_core_test_sent_http" => nvs_core_test_sent_http::ENTRY,
+        "nvs_core_test_answer_socket" => nvs_core_test_answer_socket::ENTRY,
+        "nvs_core_test_sent_socket" => nvs_core_test_sent_socket::ENTRY,
+        "nvs_core_test_sent_method" => nvs_core_test_sent_method::ENTRY,
+        "nvs_core_test_sent_url" => nvs_core_test_sent_url::ENTRY,
         "nvs_core_test_sent_header" => return Some(nvs_core_test_sent_header::entry()),
-        "nvs_core_test_sent_body" => (nvs_core_test_sent_body as *const ()).cast(),
-        "nvs_core_test_answer_cli" => (nvs_core_test_answer_cli as *const ()).cast(),
-        "nvs_core_test_server_url" => (nvs_core_test_server_url as *const ()).cast(),
-        "nvs_core_test_assert_same" => (nvs_core_test_assert_same as *const ()).cast(),
-        "nvs_core_test_assert_equals" => (nvs_core_test_assert_equals as *const ()).cast(),
-        "nvs_core_test_assert_equals_deep" => {
-            (nvs_core_test_assert_equals_deep as *const ()).cast()
-        }
-        "nvs_core_test_assert_not_same" => (nvs_core_test_assert_not_same as *const ()).cast(),
-        "nvs_core_test_assert_not_equals" => (nvs_core_test_assert_not_equals as *const ()).cast(),
-        "nvs_core_test_assert_greater_than" => {
-            (nvs_core_test_assert_greater_than as *const ()).cast()
-        }
+        "nvs_core_test_sent_body" => nvs_core_test_sent_body::ENTRY,
+        "nvs_core_test_answer_cli" => nvs_core_test_answer_cli::ENTRY,
+        "nvs_core_test_server_url" => nvs_core_test_server_url::ENTRY,
+        "nvs_core_test_assert_same" => nvs_core_test_assert_same::ENTRY,
+        "nvs_core_test_assert_equals" => nvs_core_test_assert_equals::ENTRY,
+        "nvs_core_test_assert_equals_deep" => nvs_core_test_assert_equals_deep::ENTRY,
+        "nvs_core_test_assert_not_same" => nvs_core_test_assert_not_same::ENTRY,
+        "nvs_core_test_assert_not_equals" => nvs_core_test_assert_not_equals::ENTRY,
+        "nvs_core_test_assert_greater_than" => nvs_core_test_assert_greater_than::ENTRY,
         "nvs_core_test_assert_greater_than_or_equal" => {
-            (nvs_core_test_assert_greater_than_or_equal as *const ()).cast()
+            nvs_core_test_assert_greater_than_or_equal::ENTRY
         }
-        "nvs_core_test_assert_less_than" => (nvs_core_test_assert_less_than as *const ()).cast(),
-        "nvs_core_test_assert_less_than_or_equal" => {
-            (nvs_core_test_assert_less_than_or_equal as *const ()).cast()
-        }
-        "nvs_core_test_assert_false" => (nvs_core_test_assert_false as *const ()).cast(),
-        "nvs_core_test_assert_not_null" => (nvs_core_test_assert_not_null as *const ()).cast(),
-        "nvs_core_test_assert_contains_text" => {
-            (nvs_core_test_assert_contains_text as *const ()).cast()
-        }
-        "nvs_core_test_assert_not_contains_text" => {
-            (nvs_core_test_assert_not_contains_text as *const ()).cast()
-        }
-        "nvs_core_test_assert_has_text" => (nvs_core_test_assert_has_text as *const ()).cast(),
-        "nvs_core_test_assert_no_text" => (nvs_core_test_assert_no_text as *const ()).cast(),
-        "nvs_core_test_assert_true" => (nvs_core_test_assert_true as *const ()).cast(),
-        "nvs_core_test_assert_null" => (nvs_core_test_assert_null as *const ()).cast(),
-        "nvs_core_test_assert_count" => (nvs_core_test_assert_count as *const ()).cast(),
-        "nvs_core_test_assert_matches_inline" => {
-            (nvs_core_test_assert_matches_inline as *const ()).cast()
-        }
-        "nvs_core_test_assert_contains" => (nvs_core_test_assert_contains as *const ()).cast(),
-        "nvs_core_test_assert_throws" => (nvs_core_test_assert_throws as *const ()).cast(),
-        "nvs_core_test_assert_does_not_throw" => {
-            (nvs_core_test_assert_does_not_throw as *const ()).cast()
-        }
-        "nvs_core_test_expect_failure" => (nvs_core_test_expect_failure as *const ()).cast(),
-        "nvs_core_test_request" => (nvs_core_test_request as *const ()).cast(),
-        "nvs_core_test_response_status" => (nvs_core_test_response_status as *const ()).cast(),
-        "nvs_core_test_response_body" => (nvs_core_test_response_body as *const ()).cast(),
-        "nvs_core_test_response_bytes" => (nvs_core_test_response_bytes as *const ()).cast(),
+        "nvs_core_test_assert_less_than" => nvs_core_test_assert_less_than::ENTRY,
+        "nvs_core_test_assert_less_than_or_equal" => nvs_core_test_assert_less_than_or_equal::ENTRY,
+        "nvs_core_test_assert_false" => nvs_core_test_assert_false::ENTRY,
+        "nvs_core_test_assert_not_null" => nvs_core_test_assert_not_null::ENTRY,
+        "nvs_core_test_assert_contains_text" => nvs_core_test_assert_contains_text::ENTRY,
+        "nvs_core_test_assert_not_contains_text" => nvs_core_test_assert_not_contains_text::ENTRY,
+        "nvs_core_test_assert_has_text" => nvs_core_test_assert_has_text::ENTRY,
+        "nvs_core_test_assert_no_text" => nvs_core_test_assert_no_text::ENTRY,
+        "nvs_core_test_assert_true" => nvs_core_test_assert_true::ENTRY,
+        "nvs_core_test_assert_null" => nvs_core_test_assert_null::ENTRY,
+        "nvs_core_test_assert_count" => nvs_core_test_assert_count::ENTRY,
+        "nvs_core_test_assert_matches_inline" => nvs_core_test_assert_matches_inline::ENTRY,
+        "nvs_core_test_assert_contains" => nvs_core_test_assert_contains::ENTRY,
+        "nvs_core_test_assert_throws" => nvs_core_test_assert_throws::ENTRY,
+        "nvs_core_test_assert_does_not_throw" => nvs_core_test_assert_does_not_throw::ENTRY,
+        "nvs_core_test_expect_failure" => nvs_core_test_expect_failure::ENTRY,
+        "nvs_core_test_request" => nvs_core_test_request::ENTRY,
+        "nvs_core_test_response_status" => nvs_core_test_response_status::ENTRY,
+        "nvs_core_test_response_body" => nvs_core_test_response_body::ENTRY,
+        "nvs_core_test_response_bytes" => nvs_core_test_response_bytes::ENTRY,
         "nvs_core_test_response_header" => return Some(nvs_core_test_response_header::entry()),
-        "nvs_core_test_response_headers" => (nvs_core_test_response_headers as *const ()).cast(),
-        "nvs_core_test_response_cookies" => (nvs_core_test_response_cookies as *const ()).cast(),
-        "nvs_core_test_response_json" => (nvs_core_test_response_json as *const ()).cast(),
-        "nvs_core_test_response_json_as" => (nvs_core_test_response_json_as as *const ()).cast(),
-        "nvs_core_test_response_html" => (nvs_core_test_response_html as *const ()).cast(),
-        "nvs_core_test_response_error" => (nvs_core_test_response_error as *const ()).cast(),
-        "nvs_core_test_double" => (nvs_core_test_double as *const ()).cast(),
-        "nvs_core_test_partial" => (nvs_core_test_partial as *const ()).cast(),
-        "nvs_core_test_assert_called" => (nvs_core_test_assert_called as *const ()).cast(),
-        "nvs_core_test_assert_never_called" => {
-            (nvs_core_test_assert_never_called as *const ()).cast()
-        }
+        "nvs_core_test_response_headers" => nvs_core_test_response_headers::ENTRY,
+        "nvs_core_test_response_cookies" => nvs_core_test_response_cookies::ENTRY,
+        "nvs_core_test_response_json" => nvs_core_test_response_json::ENTRY,
+        "nvs_core_test_response_json_as" => nvs_core_test_response_json_as::ENTRY,
+        "nvs_core_test_response_html" => nvs_core_test_response_html::ENTRY,
+        "nvs_core_test_response_error" => nvs_core_test_response_error::ENTRY,
+        "nvs_core_test_double" => nvs_core_test_double::ENTRY,
+        "nvs_core_test_partial" => nvs_core_test_partial::ENTRY,
+        "nvs_core_test_assert_called" => nvs_core_test_assert_called::ENTRY,
+        "nvs_core_test_assert_never_called" => nvs_core_test_assert_never_called::ENTRY,
         _ => return None,
     }))
 }

@@ -670,19 +670,19 @@ const INDEX_OF_OPTIONS: &[CoreOption] = &[CoreOption {
 /// belongs to another domain. See [`crate::symbols`].
 pub(crate) fn address(symbol: &str) -> Option<nvs_runtime::Entry> {
     Some(nvs_runtime::Entry::borrowed(match symbol {
-        "nvs_core_bytes_length" => (nvs_core_bytes_length as *const ()).cast(),
-        "nvs_core_bytes_at" => (nvs_core_bytes_at as *const ()).cast(),
+        "nvs_core_bytes_length" => nvs_core_bytes_length::ENTRY,
+        "nvs_core_bytes_at" => nvs_core_bytes_at::ENTRY,
         "nvs_core_bytes_slice" => return Some(nvs_core_bytes_slice::entry()),
-        "nvs_core_bytes_index_of" => (nvs_core_bytes_index_of as *const ()).cast(),
-        "nvs_core_bytes_compare" => (nvs_core_bytes_compare as *const ()).cast(),
-        "nvs_core_bytes_contains" => (nvs_core_bytes_contains as *const ()).cast(),
-        "nvs_core_bytes_starts_with" => (nvs_core_bytes_starts_with as *const ()).cast(),
-        "nvs_core_bytes_ends_with" => (nvs_core_bytes_ends_with as *const ()).cast(),
-        "nvs_core_bytes_fill" => (nvs_core_bytes_fill as *const ()).cast(),
+        "nvs_core_bytes_index_of" => nvs_core_bytes_index_of::ENTRY,
+        "nvs_core_bytes_compare" => nvs_core_bytes_compare::ENTRY,
+        "nvs_core_bytes_contains" => nvs_core_bytes_contains::ENTRY,
+        "nvs_core_bytes_starts_with" => nvs_core_bytes_starts_with::ENTRY,
+        "nvs_core_bytes_ends_with" => nvs_core_bytes_ends_with::ENTRY,
+        "nvs_core_bytes_fill" => nvs_core_bytes_fill::ENTRY,
         "nvs_core_bytes_repeat" => return Some(nvs_core_bytes_repeat::entry()),
-        "nvs_core_bytes_join" => (nvs_core_bytes_join as *const ()).cast(),
-        "nvs_core_bytes_pack" => (nvs_core_bytes_pack as *const ()).cast(),
-        "nvs_core_bytes_unpack" => (nvs_core_bytes_unpack as *const ()).cast(),
+        "nvs_core_bytes_join" => nvs_core_bytes_join::ENTRY,
+        "nvs_core_bytes_pack" => nvs_core_bytes_pack::ENTRY,
+        "nvs_core_bytes_unpack" => nvs_core_bytes_unpack::ENTRY,
         _ => return None,
     }))
 }

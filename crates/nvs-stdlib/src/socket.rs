@@ -674,15 +674,15 @@ const MESSAGE_VALUE_DOC: MethodDoc = MethodDoc {
 /// belongs to another domain. See [`crate::symbols`].
 pub(crate) fn address(symbol: &str) -> Option<nvs_runtime::Entry> {
     Some(nvs_runtime::Entry::borrowed(match symbol {
-        UPGRADE_SYMBOL => (nvs_core_socket_upgrade as *const ()).cast(),
-        CURRENT_SYMBOL => (nvs_core_socket_current as *const ()).cast(),
-        RECEIVE_SYMBOL => (nvs_core_socket_receive as *const ()).cast(),
-        SEND_SYMBOL => (nvs_core_socket_send as *const ()).cast(),
-        SEND_BYTES_SYMBOL => (nvs_core_socket_send_bytes as *const ()).cast(),
-        MESSAGE_TOPIC_SYMBOL => (nvs_core_socket_message_topic as *const ()).cast(),
-        MESSAGE_TEXT_SYMBOL => (nvs_core_socket_message_text as *const ()).cast(),
-        MESSAGE_BYTES_SYMBOL => (nvs_core_socket_message_bytes as *const ()).cast(),
-        MESSAGE_VALUE_SYMBOL => (nvs_core_socket_message_value as *const ()).cast(),
+        UPGRADE_SYMBOL => nvs_core_socket_upgrade::ENTRY,
+        CURRENT_SYMBOL => nvs_core_socket_current::ENTRY,
+        RECEIVE_SYMBOL => nvs_core_socket_receive::ENTRY,
+        SEND_SYMBOL => nvs_core_socket_send::ENTRY,
+        SEND_BYTES_SYMBOL => nvs_core_socket_send_bytes::ENTRY,
+        MESSAGE_TOPIC_SYMBOL => nvs_core_socket_message_topic::ENTRY,
+        MESSAGE_TEXT_SYMBOL => nvs_core_socket_message_text::ENTRY,
+        MESSAGE_BYTES_SYMBOL => nvs_core_socket_message_bytes::ENTRY,
+        MESSAGE_VALUE_SYMBOL => nvs_core_socket_message_value::ENTRY,
         _ => return None,
     }))
 }

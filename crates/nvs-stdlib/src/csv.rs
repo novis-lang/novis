@@ -642,15 +642,15 @@ fn line_end(value: &Value) -> Result<&'static [u8], Fault> {
 /// belongs to another domain. See [`crate::symbols`].
 pub(crate) fn address(symbol: &str) -> Option<nvs_runtime::Entry> {
     Some(nvs_runtime::Entry::borrowed(match symbol {
-        "nvs_core_csv_parse" => (nvs_core_csv_parse as *const ()).cast(),
-        "nvs_core_csv_format" => (nvs_core_csv_format as *const ()).cast(),
-        "nvs_core_csv_rows" => (nvs_core_csv_rows as *const ()).cast(),
+        "nvs_core_csv_parse" => nvs_core_csv_parse::ENTRY,
+        "nvs_core_csv_format" => nvs_core_csv_format::ENTRY,
+        "nvs_core_csv_rows" => nvs_core_csv_rows::ENTRY,
         // The walk's three, which no registry row names: they are reached by
         // name through the dispatch roster, which resolves them through this
         // same function.
-        ROWS_ITERATE_SYMBOL => (nvs_core_csv_rows_iterate as *const ()).cast(),
-        ROWS_ADVANCE_SYMBOL => (nvs_core_csv_rows_advance as *const ()).cast(),
-        ROWS_CURRENT_SYMBOL => (nvs_core_csv_rows_current as *const ()).cast(),
+        ROWS_ITERATE_SYMBOL => nvs_core_csv_rows_iterate::ENTRY,
+        ROWS_ADVANCE_SYMBOL => nvs_core_csv_rows_advance::ENTRY,
+        ROWS_CURRENT_SYMBOL => nvs_core_csv_rows_current::ENTRY,
         _ => return None,
     }))
 }

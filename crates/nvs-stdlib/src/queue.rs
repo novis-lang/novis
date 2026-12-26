@@ -8109,60 +8109,42 @@ nvs_runtime::nvs_helper! {
 /// domain. See [`crate::address`].
 pub(crate) fn address(symbol: &str) -> Option<nvs_runtime::Entry> {
     Some(nvs_runtime::Entry::borrowed(match symbol {
-        TRY_LATER_AFTER_SYMBOL => (nvs_core_queue_try_later_after as *const ()).cast(),
-        "nvs_core_queue_push" => (nvs_core_queue_push as *const ()).cast(),
-        "nvs_core_queue_id_parse" => (nvs_core_queue_id_parse as *const ()).cast(),
-        "nvs_core_queue_id_try_parse" => (nvs_core_queue_id_try_parse as *const ()).cast(),
-        "nvs_core_queue_id_to_string" => (nvs_core_queue_id_to_string as *const ()).cast(),
-        "nvs_core_queue_id_format" => (nvs_core_queue_id_format as *const ()).cast(),
-        "nvs_core_queue_status" => (nvs_core_queue_status as *const ()).cast(),
-        "nvs_core_queue_jobs" => (nvs_core_queue_jobs as *const ()).cast(),
-        "nvs_core_queue_retry" => (nvs_core_queue_retry as *const ()).cast(),
-        "nvs_core_queue_job_status_id" => (nvs_core_queue_job_status_id as *const ()).cast(),
-        "nvs_core_queue_job_status_state" => (nvs_core_queue_job_status_state as *const ()).cast(),
-        "nvs_core_queue_job_status_attempts" => {
-            (nvs_core_queue_job_status_attempts as *const ()).cast()
-        }
+        TRY_LATER_AFTER_SYMBOL => nvs_core_queue_try_later_after::ENTRY,
+        "nvs_core_queue_push" => nvs_core_queue_push::ENTRY,
+        "nvs_core_queue_id_parse" => nvs_core_queue_id_parse::ENTRY,
+        "nvs_core_queue_id_try_parse" => nvs_core_queue_id_try_parse::ENTRY,
+        "nvs_core_queue_id_to_string" => nvs_core_queue_id_to_string::ENTRY,
+        "nvs_core_queue_id_format" => nvs_core_queue_id_format::ENTRY,
+        "nvs_core_queue_status" => nvs_core_queue_status::ENTRY,
+        "nvs_core_queue_jobs" => nvs_core_queue_jobs::ENTRY,
+        "nvs_core_queue_retry" => nvs_core_queue_retry::ENTRY,
+        "nvs_core_queue_job_status_id" => nvs_core_queue_job_status_id::ENTRY,
+        "nvs_core_queue_job_status_state" => nvs_core_queue_job_status_state::ENTRY,
+        "nvs_core_queue_job_status_attempts" => nvs_core_queue_job_status_attempts::ENTRY,
         "nvs_core_queue_job_status_maximum_attempts" => {
-            (nvs_core_queue_job_status_maximum_attempts as *const ()).cast()
+            nvs_core_queue_job_status_maximum_attempts::ENTRY
         }
-        "nvs_core_queue_job_status_next_run_at" => {
-            (nvs_core_queue_job_status_next_run_at as *const ()).cast()
-        }
-        "nvs_core_queue_job_status_failed_at" => {
-            (nvs_core_queue_job_status_failed_at as *const ()).cast()
-        }
-        "nvs_core_queue_job_status_last_error" => {
-            (nvs_core_queue_job_status_last_error as *const ()).cast()
-        }
+        "nvs_core_queue_job_status_next_run_at" => nvs_core_queue_job_status_next_run_at::ENTRY,
+        "nvs_core_queue_job_status_failed_at" => nvs_core_queue_job_status_failed_at::ENTRY,
+        "nvs_core_queue_job_status_last_error" => nvs_core_queue_job_status_last_error::ENTRY,
         "nvs_core_queue_attempt_error_error_class" => {
-            (nvs_core_queue_attempt_error_error_class as *const ()).cast()
+            nvs_core_queue_attempt_error_error_class::ENTRY
         }
-        "nvs_core_queue_attempt_error_message" => {
-            (nvs_core_queue_attempt_error_message as *const ()).cast()
-        }
-        "nvs_core_queue_attempt_error_started_at" => {
-            (nvs_core_queue_attempt_error_started_at as *const ()).cast()
-        }
+        "nvs_core_queue_attempt_error_message" => nvs_core_queue_attempt_error_message::ENTRY,
+        "nvs_core_queue_attempt_error_started_at" => nvs_core_queue_attempt_error_started_at::ENTRY,
         "nvs_core_queue_attempt_error_retry_after" => {
-            (nvs_core_queue_attempt_error_retry_after as *const ()).cast()
+            nvs_core_queue_attempt_error_retry_after::ENTRY
         }
-        "nvs_core_queue_cancel" => (nvs_core_queue_cancel as *const ()).cast(),
-        "nvs_core_queue_delete" => (nvs_core_queue_delete as *const ()).cast(),
-        "nvs_core_queue_purge" => (nvs_core_queue_purge as *const ()).cast(),
-        "nvs_core_queue_stats" => (nvs_core_queue_stats as *const ()).cast(),
-        "nvs_core_queue_stats_pending" => (nvs_core_queue_stats_pending as *const ()).cast(),
-        "nvs_core_queue_stats_claimed" => (nvs_core_queue_stats_claimed as *const ()).cast(),
-        "nvs_core_queue_stats_attempts" => (nvs_core_queue_stats_attempts as *const ()).cast(),
-        "nvs_core_queue_stats_dead_lettered" => {
-            (nvs_core_queue_stats_dead_lettered as *const ()).cast()
-        }
-        "nvs_core_queue_stats_dead_attempts" => {
-            (nvs_core_queue_stats_dead_attempts as *const ()).cast()
-        }
-        "nvs_core_queue_stats_non_transactional" => {
-            (nvs_core_queue_stats_non_transactional as *const ()).cast()
-        }
+        "nvs_core_queue_cancel" => nvs_core_queue_cancel::ENTRY,
+        "nvs_core_queue_delete" => nvs_core_queue_delete::ENTRY,
+        "nvs_core_queue_purge" => nvs_core_queue_purge::ENTRY,
+        "nvs_core_queue_stats" => nvs_core_queue_stats::ENTRY,
+        "nvs_core_queue_stats_pending" => nvs_core_queue_stats_pending::ENTRY,
+        "nvs_core_queue_stats_claimed" => nvs_core_queue_stats_claimed::ENTRY,
+        "nvs_core_queue_stats_attempts" => nvs_core_queue_stats_attempts::ENTRY,
+        "nvs_core_queue_stats_dead_lettered" => nvs_core_queue_stats_dead_lettered::ENTRY,
+        "nvs_core_queue_stats_dead_attempts" => nvs_core_queue_stats_dead_attempts::ENTRY,
+        "nvs_core_queue_stats_non_transactional" => nvs_core_queue_stats_non_transactional::ENTRY,
         _ => return None,
     }))
 }

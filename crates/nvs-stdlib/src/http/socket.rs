@@ -1169,14 +1169,14 @@ nvs_runtime::nvs_helper! {
 
 /// The address of one of *this* module's symbols, or `None` for a symbol that
 /// belongs to another domain. See [`crate::symbols`].
-pub(crate) fn address(symbol: &str) -> Option<*const u8> {
+pub(crate) fn address(symbol: &str) -> Option<nvs_runtime::Borrowed> {
     Some(match symbol {
-        OPEN_SYMBOL => (nvs_core_http_client_open_socket as *const ()).cast(),
-        RECEIVE_SYMBOL => (nvs_core_http_socket_receive as *const ()).cast(),
-        SEND_SYMBOL => (nvs_core_http_socket_send as *const ()).cast(),
-        SEND_BYTES_SYMBOL => (nvs_core_http_socket_send_bytes as *const ()).cast(),
-        CLOSE_SYMBOL => (nvs_core_http_socket_close as *const ()).cast(),
-        PROTOCOL_SYMBOL => (nvs_core_http_socket_protocol as *const ()).cast(),
+        OPEN_SYMBOL => nvs_core_http_client_open_socket::ENTRY,
+        RECEIVE_SYMBOL => nvs_core_http_socket_receive::ENTRY,
+        SEND_SYMBOL => nvs_core_http_socket_send::ENTRY,
+        SEND_BYTES_SYMBOL => nvs_core_http_socket_send_bytes::ENTRY,
+        CLOSE_SYMBOL => nvs_core_http_socket_close::ENTRY,
+        PROTOCOL_SYMBOL => nvs_core_http_socket_protocol::ENTRY,
         _ => return None,
     })
 }

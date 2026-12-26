@@ -3910,6 +3910,17 @@ impl Emitter<'_, '_> {
         label: Option<&str>,
         proven: u32,
     ) -> Result<Block, CodegenError> {
+        // A helper reads its own arity and is told no count, so a shorter list
+        // would make it read past the slots written below.
+        if !matches!(sig, RuntimeSig::HelperVariadic) {
+            let arity = nvs_stdlib::arity_of(symbol);
+            if arity != Some(args.len()) {
+                return Err(internal(&format!(
+                    "a call of `{symbol}` has {} arguments, and the helper reads {arity:?}",
+                    args.len()
+                )));
+            }
+        }
         let label = match label {
             Some(label) => {
                 let label = self.emit_bytes(label.as_bytes())?;

@@ -114,8 +114,8 @@ const TRACE_ID_DOC: MethodDoc = MethodDoc {
 /// belongs to another domain. See [`crate::symbols`].
 pub(crate) fn address(symbol: &str) -> Option<nvs_runtime::Entry> {
     Some(nvs_runtime::Entry::borrowed(match symbol {
-        "nvs_core_server_is_draining" => (nvs_core_server_is_draining as *const ()).cast(),
-        "nvs_core_server_trace_id" => (nvs_core_server_trace_id as *const ()).cast(),
+        "nvs_core_server_is_draining" => nvs_core_server_is_draining::ENTRY,
+        "nvs_core_server_trace_id" => nvs_core_server_trace_id::ENTRY,
         _ => return None,
     }))
 }

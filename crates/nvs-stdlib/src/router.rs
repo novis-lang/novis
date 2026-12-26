@@ -1337,30 +1337,26 @@ pub mod link {
 /// belongs to another domain. See [`crate::symbols`].
 pub(crate) fn address(symbol: &str) -> Option<nvs_runtime::Entry> {
     Some(nvs_runtime::Entry::borrowed(match symbol {
-        "nvs_core_router_url" => (nvs_core_router_url as *const ()).cast(),
-        "nvs_core_router_url_absolute" => (nvs_core_router_url_absolute as *const ()).cast(),
-        "nvs_core_router_link" => (nvs_core_router_link as *const ()).cast(),
-        "nvs_core_router_link_absolute" => (nvs_core_router_link_absolute as *const ()).cast(),
-        "nvs_core_router_link_module" => (nvs_core_router_link_module as *const ()).cast(),
-        "nvs_core_router_link_module_absolute" => {
-            (nvs_core_router_link_module_absolute as *const ()).cast()
-        }
-        "nvs_core_router_url_signed" => (nvs_core_router_url_signed as *const ()).cast(),
-        "nvs_core_router_link_signed" => (nvs_core_router_link_signed as *const ()).cast(),
-        "nvs_core_router_signed_route" => (nvs_core_router_signed_route as *const ()).cast(),
-        "nvs_core_router_match" => (nvs_core_router_match as *const ()).cast(),
-        "nvs_core_router_methods_for" => (nvs_core_router_methods_for as *const ()).cast(),
-        "nvs_core_router_dispatch" => (nvs_core_router_dispatch as *const ()).cast(),
-        "nvs_core_router_match_is" => (nvs_core_router_match_is as *const ()).cast(),
-        "nvs_core_router_match_is_route" => (nvs_core_router_match_is_route as *const ()).cast(),
-        "nvs_core_router_match_parameters" => {
-            (nvs_core_router_match_parameters as *const ()).cast()
-        }
-        "nvs_core_router_match_parameter" => (nvs_core_router_match_parameter as *const ()).cast(),
-        "nvs_core_router_match_method" => (nvs_core_router_match_method as *const ()).cast(),
-        "nvs_core_router_match_access" => (nvs_core_router_match_access as *const ()).cast(),
-        "nvs_core_router_match_access_as" => (nvs_core_router_match_access_as as *const ()).cast(),
-        "nvs_core_router_match_attribute" => (nvs_core_router_match_attribute as *const ()).cast(),
+        "nvs_core_router_url" => nvs_core_router_url::ENTRY,
+        "nvs_core_router_url_absolute" => nvs_core_router_url_absolute::ENTRY,
+        "nvs_core_router_link" => nvs_core_router_link::ENTRY,
+        "nvs_core_router_link_absolute" => nvs_core_router_link_absolute::ENTRY,
+        "nvs_core_router_link_module" => nvs_core_router_link_module::ENTRY,
+        "nvs_core_router_link_module_absolute" => nvs_core_router_link_module_absolute::ENTRY,
+        "nvs_core_router_url_signed" => nvs_core_router_url_signed::ENTRY,
+        "nvs_core_router_link_signed" => nvs_core_router_link_signed::ENTRY,
+        "nvs_core_router_signed_route" => nvs_core_router_signed_route::ENTRY,
+        "nvs_core_router_match" => nvs_core_router_match::ENTRY,
+        "nvs_core_router_methods_for" => nvs_core_router_methods_for::ENTRY,
+        "nvs_core_router_dispatch" => nvs_core_router_dispatch::ENTRY,
+        "nvs_core_router_match_is" => nvs_core_router_match_is::ENTRY,
+        "nvs_core_router_match_is_route" => nvs_core_router_match_is_route::ENTRY,
+        "nvs_core_router_match_parameters" => nvs_core_router_match_parameters::ENTRY,
+        "nvs_core_router_match_parameter" => nvs_core_router_match_parameter::ENTRY,
+        "nvs_core_router_match_method" => nvs_core_router_match_method::ENTRY,
+        "nvs_core_router_match_access" => nvs_core_router_match_access::ENTRY,
+        "nvs_core_router_match_access_as" => nvs_core_router_match_access_as::ENTRY,
+        "nvs_core_router_match_attribute" => nvs_core_router_match_attribute::ENTRY,
         _ => return None,
     }))
 }

@@ -695,10 +695,10 @@ const NO_CONNECTION_WAIT: Duration = Duration::from_secs(30);
 pub(crate) fn address(symbol: &str) -> Option<nvs_runtime::Entry> {
     Some(nvs_runtime::Entry::borrowed(match symbol {
         "nvs_core_mail_send" => return Some(nvs_core_mail_send::entry()),
-        "nvs_core_mail_address_of" => (nvs_core_mail_address_of as *const ()).cast(),
-        "nvs_core_mail_preview" => (nvs_core_mail_preview as *const ()).cast(),
-        "nvs_core_mail_address_address" => (nvs_core_mail_address_address as *const ()).cast(),
-        "nvs_core_mail_address_name" => (nvs_core_mail_address_name as *const ()).cast(),
+        "nvs_core_mail_address_of" => nvs_core_mail_address_of::ENTRY,
+        "nvs_core_mail_preview" => nvs_core_mail_preview::ENTRY,
+        "nvs_core_mail_address_address" => nvs_core_mail_address_address::ENTRY,
+        "nvs_core_mail_address_name" => nvs_core_mail_address_name::ENTRY,
         _ => {
             return parts::address(symbol)
                 .or_else(|| css::address(symbol))

@@ -793,14 +793,14 @@ const SECRET_ENTRY_OF_DOC: MethodDoc = MethodDoc {
 /// belongs to another domain. See [`crate::address`].
 pub(crate) fn address(symbol: &str) -> Option<nvs_runtime::Entry> {
     Some(nvs_runtime::Entry::borrowed(match symbol {
-        "nvs_core_cache_memory" => (nvs_core_cache_memory as *const ()).cast(),
-        "nvs_core_cache_shared" => (nvs_core_cache_shared as *const ()).cast(),
-        "nvs_core_cache_put" => (nvs_core_cache_put as *const ()).cast(),
-        "nvs_core_cache_get" => (nvs_core_cache_get as *const ()).cast(),
-        "nvs_core_cache_forget" => (nvs_core_cache_forget as *const ()).cast(),
-        "nvs_core_cache_put_secret" => (nvs_core_cache_put_secret as *const ()).cast(),
+        "nvs_core_cache_memory" => nvs_core_cache_memory::ENTRY,
+        "nvs_core_cache_shared" => nvs_core_cache_shared::ENTRY,
+        "nvs_core_cache_put" => nvs_core_cache_put::ENTRY,
+        "nvs_core_cache_get" => nvs_core_cache_get::ENTRY,
+        "nvs_core_cache_forget" => nvs_core_cache_forget::ENTRY,
+        "nvs_core_cache_put_secret" => nvs_core_cache_put_secret::ENTRY,
         "nvs_core_cache_get_secret" => return Some(nvs_core_cache_get_secret::entry()),
-        "nvs_core_cache_secret_entry_of" => (nvs_core_cache_secret_entry_of as *const ()).cast(),
+        "nvs_core_cache_secret_entry_of" => nvs_core_cache_secret_entry_of::ENTRY,
         _ => return None,
     }))
 }

@@ -5809,6 +5809,51 @@ mod tests {
         )
     }
 
+    /// A helper reads its own arity and is told no count. So a call of a
+    /// runtime helper or of a `Core` member that has one argument fewer, or
+    /// one more, does not compile, and the call as it was lowered does.
+    #[test]
+    fn a_helper_call_with_another_number_of_arguments_does_not_compile() {
+        use nvs_ir::ir::InstKind;
+
+        let source = "<?nvs\nfloat $x = 1.5;\necho $x as string, Core\\Str::repeat(\"a\", 3);\n";
+        compile(&lower(source)).expect("the lowered calls have their helpers' arity");
+
+        for core in [false, true] {
+            for longer in [false, true] {
+                let mut program = lower(source);
+                let blocks = program
+                    .functions
+                    .iter_mut()
+                    .flat_map(|function| &mut function.blocks);
+                let mut changed = 0;
+                for block in blocks {
+                    let mut insts = block.insts.to_vec();
+                    for inst in &mut insts {
+                        let args = match &mut inst.kind {
+                            InstKind::HelperCall { args, .. } if !core => args,
+                            InstKind::CoreCall { args, .. } if core => args,
+                            _ => continue,
+                        };
+                        let count = args.len();
+                        *args = if longer {
+                            args.iter().copied().chain([args[0]]).collect()
+                        } else {
+                            args.iter().copied().take(count - 1).collect()
+                        };
+                        changed += 1;
+                    }
+                    block.insts = insts.into();
+                }
+                assert!(changed > 0, "the program has both kinds of call");
+                let refused = compile(&program)
+                    .expect_err("a call with another count does not compile")
+                    .to_string();
+                assert!(refused.contains("and the helper reads"), "{refused}");
+            }
+        }
+    }
+
     /// `rule:core-classes/html-template`'s folded constant names a descriptor no
     /// unit builds, so the two ends that resolve one both answer for it out of
     /// [`core_desc_symbols`]: a unit declaring no class at all still resolves

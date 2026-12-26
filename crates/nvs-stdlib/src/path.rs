@@ -598,16 +598,16 @@ pub(crate) fn address(symbol: &str) -> Option<nvs_runtime::Entry> {
         "nvs_core_path_extension" => return Some(nvs_core_path_extension::entry()),
         "nvs_core_path_with_extension" => return Some(nvs_core_path_with_extension::entry()),
         "nvs_core_path_join" => return Some(nvs_core_path_join::entry()),
-        "nvs_core_path_split" => (nvs_core_path_split as *const ()).cast(),
+        "nvs_core_path_split" => nvs_core_path_split::ENTRY,
         "nvs_core_path_normalize" => return Some(nvs_core_path_normalize::entry()),
-        "nvs_core_path_is_absolute" => (nvs_core_path_is_absolute as *const ()).cast(),
-        "nvs_core_path_matches" => (nvs_core_path_matches as *const ()).cast(),
+        "nvs_core_path_is_absolute" => nvs_core_path_is_absolute::ENTRY,
+        "nvs_core_path_matches" => nvs_core_path_matches::ENTRY,
         "nvs_core_path_relative_to" => return Some(nvs_core_path_relative_to::entry()),
         "nvs_core_path_from_working_directory" => {
             return Some(nvs_core_path_from_working_directory::entry());
         }
-        "nvs_core_path_this_file" => (nvs_core_path_this_file as *const ()).cast(),
-        "nvs_core_path_this_directory" => (nvs_core_path_this_directory as *const ()).cast(),
+        "nvs_core_path_this_file" => nvs_core_path_this_file::ENTRY,
+        "nvs_core_path_this_directory" => nvs_core_path_this_directory::ENTRY,
         _ => return None,
     }))
 }

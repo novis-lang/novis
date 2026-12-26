@@ -304,9 +304,9 @@ const VERIFY_DOC: MethodDoc = MethodDoc {
 /// belongs to another domain. See [`crate::symbols`].
 pub(crate) fn address(symbol: &str) -> Option<nvs_runtime::Entry> {
     Some(nvs_runtime::Entry::borrowed(match symbol {
-        "nvs_core_csrf_token" => (nvs_core_csrf_token as *const ()).cast(),
+        "nvs_core_csrf_token" => nvs_core_csrf_token::ENTRY,
         "nvs_core_csrf_issue" => return Some(nvs_core_csrf_issue::entry()),
-        "nvs_core_csrf_verify" => (nvs_core_csrf_verify as *const ()).cast(),
+        "nvs_core_csrf_verify" => nvs_core_csrf_verify::ENTRY,
         _ => return None,
     }))
 }

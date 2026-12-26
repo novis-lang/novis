@@ -1386,20 +1386,20 @@ nvs_runtime::nvs_helper! {
 
 /// This module's arm of the `Core` symbol table — see [`crate::address`].
 pub(crate) fn address(symbol: &str) -> Option<nvs_runtime::Entry> {
-    let helper: nvs_runtime::NvsFn = match symbol {
-        "nvs_core_imap_open" => nvs_core_imap_open,
-        "nvs_core_imap_mailbox_folders" => nvs_core_imap_mailbox_folders,
-        "nvs_core_imap_mailbox_folder" => nvs_core_imap_mailbox_folder,
-        "nvs_core_imap_folder_uid_validity" => nvs_core_imap_folder_uid_validity,
-        "nvs_core_imap_folder_search" => nvs_core_imap_folder_search,
-        "nvs_core_imap_folder_fetch" => nvs_core_imap_folder_fetch,
-        "nvs_core_imap_folder_move" => nvs_core_imap_folder_move,
-        "nvs_core_imap_folder_mark_seen" => nvs_core_imap_folder_mark_seen,
-        "nvs_core_imap_folder_mark_unseen" => nvs_core_imap_folder_mark_unseen,
-        "nvs_core_imap_folder_flag" => nvs_core_imap_folder_flag,
-        "nvs_core_imap_folder_unflag" => nvs_core_imap_folder_unflag,
-        "nvs_core_imap_folder_delete" => nvs_core_imap_folder_delete,
+    let helper: nvs_runtime::Borrowed = match symbol {
+        "nvs_core_imap_open" => nvs_core_imap_open::ENTRY,
+        "nvs_core_imap_mailbox_folders" => nvs_core_imap_mailbox_folders::ENTRY,
+        "nvs_core_imap_mailbox_folder" => nvs_core_imap_mailbox_folder::ENTRY,
+        "nvs_core_imap_folder_uid_validity" => nvs_core_imap_folder_uid_validity::ENTRY,
+        "nvs_core_imap_folder_search" => nvs_core_imap_folder_search::ENTRY,
+        "nvs_core_imap_folder_fetch" => nvs_core_imap_folder_fetch::ENTRY,
+        "nvs_core_imap_folder_move" => nvs_core_imap_folder_move::ENTRY,
+        "nvs_core_imap_folder_mark_seen" => nvs_core_imap_folder_mark_seen::ENTRY,
+        "nvs_core_imap_folder_mark_unseen" => nvs_core_imap_folder_mark_unseen::ENTRY,
+        "nvs_core_imap_folder_flag" => nvs_core_imap_folder_flag::ENTRY,
+        "nvs_core_imap_folder_unflag" => nvs_core_imap_folder_unflag::ENTRY,
+        "nvs_core_imap_folder_delete" => nvs_core_imap_folder_delete::ENTRY,
         _ => return None,
     };
-    Some(nvs_runtime::Entry::borrowed((helper as *const ()).cast()))
+    Some(nvs_runtime::Entry::borrowed(helper))
 }

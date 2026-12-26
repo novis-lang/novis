@@ -277,13 +277,13 @@ const REVOKED: usize = 2;
 /// belongs to another domain. See [`crate::symbols`].
 pub(crate) fn address(symbol: &str) -> Option<nvs_runtime::Entry> {
     Some(nvs_runtime::Entry::borrowed(match symbol {
-        NEW_SYMBOL => (nvs_core_heap_new as *const ()).cast(),
-        "nvs_core_heap_push" => (nvs_core_heap_push as *const ()).cast(),
-        "nvs_core_heap_peek" => (nvs_core_heap_peek as *const ()).cast(),
-        "nvs_core_heap_pop" => (nvs_core_heap_pop as *const ()).cast(),
-        "nvs_core_heap_count" => (nvs_core_heap_count as *const ()).cast(),
-        "nvs_core_heap_is_empty" => (nvs_core_heap_is_empty as *const ()).cast(),
-        ITERATE_SYMBOL => (nvs_core_heap_iterate as *const ()).cast(),
+        NEW_SYMBOL => nvs_core_heap_new::ENTRY,
+        "nvs_core_heap_push" => nvs_core_heap_push::ENTRY,
+        "nvs_core_heap_peek" => nvs_core_heap_peek::ENTRY,
+        "nvs_core_heap_pop" => nvs_core_heap_pop::ENTRY,
+        "nvs_core_heap_count" => nvs_core_heap_count::ENTRY,
+        "nvs_core_heap_is_empty" => nvs_core_heap_is_empty::ENTRY,
+        ITERATE_SYMBOL => nvs_core_heap_iterate::ENTRY,
         _ => return None,
     }))
 }

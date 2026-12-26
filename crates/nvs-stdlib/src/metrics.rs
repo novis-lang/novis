@@ -316,9 +316,9 @@ const GAUGE_DOC: MethodDoc = MethodDoc {
 /// belongs to another domain. See [`crate::symbols`].
 pub(crate) fn address(symbol: &str) -> Option<nvs_runtime::Entry> {
     Some(nvs_runtime::Entry::borrowed(match symbol {
-        "nvs_core_metrics_increment" => (nvs_core_metrics_increment as *const ()).cast(),
-        "nvs_core_metrics_observe" => (nvs_core_metrics_observe as *const ()).cast(),
-        "nvs_core_metrics_set_gauge" => (nvs_core_metrics_set_gauge as *const ()).cast(),
+        "nvs_core_metrics_increment" => nvs_core_metrics_increment::ENTRY,
+        "nvs_core_metrics_observe" => nvs_core_metrics_observe::ENTRY,
+        "nvs_core_metrics_set_gauge" => nvs_core_metrics_set_gauge::ENTRY,
         _ => return None,
     }))
 }

@@ -992,60 +992,36 @@ nvs_runtime::nvs_helper! {
 /// Where each member's helper lives.
 pub(crate) fn address(symbol: &str) -> Option<nvs_runtime::Entry> {
     Some(nvs_runtime::Entry::borrowed(match symbol {
-        "nvs_core_test_sent_mail_message_id" => {
-            (nvs_core_test_sent_mail_message_id as *const ()).cast()
-        }
-        "nvs_core_test_sent_mail_from_name" => {
-            (nvs_core_test_sent_mail_from_name as *const ()).cast()
-        }
-        "nvs_core_test_sent_mail_attachments" => {
-            (nvs_core_test_sent_mail_attachments as *const ()).cast()
-        }
-        "nvs_core_test_sent_mail_in_reply_to" => {
-            (nvs_core_test_sent_mail_in_reply_to as *const ()).cast()
-        }
-        "nvs_core_test_sent_mail_references" => {
-            (nvs_core_test_sent_mail_references as *const ()).cast()
-        }
-        "nvs_core_test_sent_mail_unsubscribe" => {
-            (nvs_core_test_sent_mail_unsubscribe as *const ()).cast()
-        }
-        "nvs_core_test_sent_mail_auto_submitted" => {
-            (nvs_core_test_sent_mail_auto_submitted as *const ()).cast()
-        }
-        "nvs_core_test_sent_mail_bounce_tag" => {
-            (nvs_core_test_sent_mail_bounce_tag as *const ()).cast()
-        }
-        "nvs_core_test_logs" => (nvs_core_test_logs as *const ()).cast(),
-        "nvs_core_test_sent_mail" => (nvs_core_test_sent_mail as *const ()).cast(),
-        "nvs_core_test_answer_mail" => (nvs_core_test_answer_mail as *const ()).cast(),
-        "nvs_core_test_log_record_level" => (nvs_core_test_log_record_level as *const ()).cast(),
-        "nvs_core_test_log_record_message" => {
-            (nvs_core_test_log_record_message as *const ()).cast()
-        }
-        "nvs_core_test_log_record_fields" => (nvs_core_test_log_record_fields as *const ()).cast(),
-        "nvs_core_test_sent_mail_endpoint" => {
-            (nvs_core_test_sent_mail_endpoint as *const ()).cast()
-        }
-        "nvs_core_test_sent_mail_to" => (nvs_core_test_sent_mail_to as *const ()).cast(),
-        "nvs_core_test_sent_mail_subject" => (nvs_core_test_sent_mail_subject as *const ()).cast(),
-        "nvs_core_test_sent_mail_text" => (nvs_core_test_sent_mail_text as *const ()).cast(),
-        "nvs_core_test_sent_mail_cc" => (nvs_core_test_sent_mail_cc as *const ()).cast(),
-        "nvs_core_test_sent_mail_bcc" => (nvs_core_test_sent_mail_bcc as *const ()).cast(),
-        "nvs_core_test_sent_mail_reply_to" => {
-            (nvs_core_test_sent_mail_reply_to as *const ()).cast()
-        }
-        "nvs_core_test_sent_mail_html" => (nvs_core_test_sent_mail_html as *const ()).cast(),
-        "nvs_core_test_pushed_jobs" => (nvs_core_test_pushed_jobs as *const ()).cast(),
-        "nvs_core_test_pushed_job_id" => (nvs_core_test_pushed_job_id as *const ()).cast(),
-        "nvs_core_test_pushed_job_queue" => (nvs_core_test_pushed_job_queue as *const ()).cast(),
-        "nvs_core_test_pushed_job_script" => (nvs_core_test_pushed_job_script as *const ()).cast(),
-        "nvs_core_test_pushed_job_arguments" => {
-            (nvs_core_test_pushed_job_arguments as *const ()).cast()
-        }
-        "nvs_core_test_pushed_job_key" => (nvs_core_test_pushed_job_key as *const ()).cast(),
-        "nvs_core_test_pushed_job_tag" => (nvs_core_test_pushed_job_tag as *const ()).cast(),
-        "nvs_core_test_pushed_job_run_at" => (nvs_core_test_pushed_job_run_at as *const ()).cast(),
+        "nvs_core_test_sent_mail_message_id" => nvs_core_test_sent_mail_message_id::ENTRY,
+        "nvs_core_test_sent_mail_from_name" => nvs_core_test_sent_mail_from_name::ENTRY,
+        "nvs_core_test_sent_mail_attachments" => nvs_core_test_sent_mail_attachments::ENTRY,
+        "nvs_core_test_sent_mail_in_reply_to" => nvs_core_test_sent_mail_in_reply_to::ENTRY,
+        "nvs_core_test_sent_mail_references" => nvs_core_test_sent_mail_references::ENTRY,
+        "nvs_core_test_sent_mail_unsubscribe" => nvs_core_test_sent_mail_unsubscribe::ENTRY,
+        "nvs_core_test_sent_mail_auto_submitted" => nvs_core_test_sent_mail_auto_submitted::ENTRY,
+        "nvs_core_test_sent_mail_bounce_tag" => nvs_core_test_sent_mail_bounce_tag::ENTRY,
+        "nvs_core_test_logs" => nvs_core_test_logs::ENTRY,
+        "nvs_core_test_sent_mail" => nvs_core_test_sent_mail::ENTRY,
+        "nvs_core_test_answer_mail" => nvs_core_test_answer_mail::ENTRY,
+        "nvs_core_test_log_record_level" => nvs_core_test_log_record_level::ENTRY,
+        "nvs_core_test_log_record_message" => nvs_core_test_log_record_message::ENTRY,
+        "nvs_core_test_log_record_fields" => nvs_core_test_log_record_fields::ENTRY,
+        "nvs_core_test_sent_mail_endpoint" => nvs_core_test_sent_mail_endpoint::ENTRY,
+        "nvs_core_test_sent_mail_to" => nvs_core_test_sent_mail_to::ENTRY,
+        "nvs_core_test_sent_mail_subject" => nvs_core_test_sent_mail_subject::ENTRY,
+        "nvs_core_test_sent_mail_text" => nvs_core_test_sent_mail_text::ENTRY,
+        "nvs_core_test_sent_mail_cc" => nvs_core_test_sent_mail_cc::ENTRY,
+        "nvs_core_test_sent_mail_bcc" => nvs_core_test_sent_mail_bcc::ENTRY,
+        "nvs_core_test_sent_mail_reply_to" => nvs_core_test_sent_mail_reply_to::ENTRY,
+        "nvs_core_test_sent_mail_html" => nvs_core_test_sent_mail_html::ENTRY,
+        "nvs_core_test_pushed_jobs" => nvs_core_test_pushed_jobs::ENTRY,
+        "nvs_core_test_pushed_job_id" => nvs_core_test_pushed_job_id::ENTRY,
+        "nvs_core_test_pushed_job_queue" => nvs_core_test_pushed_job_queue::ENTRY,
+        "nvs_core_test_pushed_job_script" => nvs_core_test_pushed_job_script::ENTRY,
+        "nvs_core_test_pushed_job_arguments" => nvs_core_test_pushed_job_arguments::ENTRY,
+        "nvs_core_test_pushed_job_key" => nvs_core_test_pushed_job_key::ENTRY,
+        "nvs_core_test_pushed_job_tag" => nvs_core_test_pushed_job_tag::ENTRY,
+        "nvs_core_test_pushed_job_run_at" => nvs_core_test_pushed_job_run_at::ENTRY,
         _ => return None,
     }))
 }

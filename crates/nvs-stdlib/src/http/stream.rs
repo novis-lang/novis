@@ -146,28 +146,26 @@ pub(crate) const CHUNKS_CURRENT_SYMBOL: &str = "nvs_core_http_chunks_current";
 /// The address of one of this module's symbols — [`super::address`]'s tail.
 pub(super) fn address(symbol: &str) -> Option<nvs_runtime::Entry> {
     Some(nvs_runtime::Entry::borrowed(match symbol {
-        "nvs_core_http_client_open_stream" => {
-            (nvs_core_http_client_open_stream as *const ()).cast()
-        }
-        "nvs_core_http_stream_status" => (nvs_core_http_stream_status as *const ()).cast(),
+        "nvs_core_http_client_open_stream" => nvs_core_http_client_open_stream::ENTRY,
+        "nvs_core_http_stream_status" => nvs_core_http_stream_status::ENTRY,
         "nvs_core_http_stream_header" => return Some(nvs_core_http_stream_header::entry()),
-        "nvs_core_http_stream_headers" => (nvs_core_http_stream_headers as *const ()).cast(),
-        "nvs_core_http_stream_events" => (nvs_core_http_stream_events as *const ()).cast(),
-        "nvs_core_http_stream_lines" => (nvs_core_http_stream_lines as *const ()).cast(),
-        "nvs_core_http_stream_chunks" => (nvs_core_http_stream_chunks as *const ()).cast(),
-        "nvs_core_http_stream_save_to" => (nvs_core_http_stream_save_to as *const ()).cast(),
-        "nvs_core_http_event_data" => (nvs_core_http_event_data as *const ()).cast(),
-        "nvs_core_http_event_name" => (nvs_core_http_event_name as *const ()).cast(),
-        "nvs_core_http_event_id" => (nvs_core_http_event_id as *const ()).cast(),
-        EVENTS_ITERATE_SYMBOL => (nvs_core_http_events_iterate as *const ()).cast(),
-        EVENTS_ADVANCE_SYMBOL => (nvs_core_http_events_advance as *const ()).cast(),
-        EVENTS_CURRENT_SYMBOL => (nvs_core_http_events_current as *const ()).cast(),
-        LINES_ITERATE_SYMBOL => (nvs_core_http_lines_iterate as *const ()).cast(),
-        LINES_ADVANCE_SYMBOL => (nvs_core_http_lines_advance as *const ()).cast(),
-        LINES_CURRENT_SYMBOL => (nvs_core_http_lines_current as *const ()).cast(),
-        CHUNKS_ITERATE_SYMBOL => (nvs_core_http_chunks_iterate as *const ()).cast(),
-        CHUNKS_ADVANCE_SYMBOL => (nvs_core_http_chunks_advance as *const ()).cast(),
-        CHUNKS_CURRENT_SYMBOL => (nvs_core_http_chunks_current as *const ()).cast(),
+        "nvs_core_http_stream_headers" => nvs_core_http_stream_headers::ENTRY,
+        "nvs_core_http_stream_events" => nvs_core_http_stream_events::ENTRY,
+        "nvs_core_http_stream_lines" => nvs_core_http_stream_lines::ENTRY,
+        "nvs_core_http_stream_chunks" => nvs_core_http_stream_chunks::ENTRY,
+        "nvs_core_http_stream_save_to" => nvs_core_http_stream_save_to::ENTRY,
+        "nvs_core_http_event_data" => nvs_core_http_event_data::ENTRY,
+        "nvs_core_http_event_name" => nvs_core_http_event_name::ENTRY,
+        "nvs_core_http_event_id" => nvs_core_http_event_id::ENTRY,
+        EVENTS_ITERATE_SYMBOL => nvs_core_http_events_iterate::ENTRY,
+        EVENTS_ADVANCE_SYMBOL => nvs_core_http_events_advance::ENTRY,
+        EVENTS_CURRENT_SYMBOL => nvs_core_http_events_current::ENTRY,
+        LINES_ITERATE_SYMBOL => nvs_core_http_lines_iterate::ENTRY,
+        LINES_ADVANCE_SYMBOL => nvs_core_http_lines_advance::ENTRY,
+        LINES_CURRENT_SYMBOL => nvs_core_http_lines_current::ENTRY,
+        CHUNKS_ITERATE_SYMBOL => nvs_core_http_chunks_iterate::ENTRY,
+        CHUNKS_ADVANCE_SYMBOL => nvs_core_http_chunks_advance::ENTRY,
+        CHUNKS_CURRENT_SYMBOL => nvs_core_http_chunks_current::ENTRY,
         _ => return None,
     }))
 }

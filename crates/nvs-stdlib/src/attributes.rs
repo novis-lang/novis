@@ -143,7 +143,7 @@ const ALL_DOC: MethodDoc = MethodDoc {
 pub(crate) fn address(symbol: &str) -> Option<nvs_runtime::Entry> {
     Some(nvs_runtime::Entry::borrowed(match symbol {
         "nvs_core_attributes_get" | "nvs_core_attributes_all" => {
-            (folded_at_compile_time as *const ()).cast()
+            nvs_runtime::Borrowed::new((folded_at_compile_time as *const ()).cast(), 0)
         }
         _ => return None,
     }))

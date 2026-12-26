@@ -370,8 +370,8 @@ const NEEDS_REHASH_DOC: MethodDoc = MethodDoc {
 pub(crate) fn address(symbol: &str) -> Option<nvs_runtime::Entry> {
     Some(nvs_runtime::Entry::borrowed(match symbol {
         "nvs_core_password_hash" => return Some(nvs_core_password_hash::entry()),
-        "nvs_core_password_verify" => (nvs_core_password_verify as *const ()).cast(),
-        "nvs_core_password_needs_rehash" => (nvs_core_password_needs_rehash as *const ()).cast(),
+        "nvs_core_password_verify" => nvs_core_password_verify::ENTRY,
+        "nvs_core_password_needs_rehash" => nvs_core_password_needs_rehash::ENTRY,
         _ => return None,
     }))
 }

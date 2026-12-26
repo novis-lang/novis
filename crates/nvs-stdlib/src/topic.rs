@@ -396,9 +396,9 @@ const UNSUBSCRIBE_DOC: MethodDoc = MethodDoc {
 /// belongs to another domain. See `crate::address`.
 pub(crate) fn address(symbol: &str) -> Option<nvs_runtime::Entry> {
     Some(nvs_runtime::Entry::borrowed(match symbol {
-        SUBSCRIBE_SYMBOL => (nvs_core_topic_subscribe as *const ()).cast(),
-        PUBLISH_SYMBOL => (nvs_core_topic_publish as *const ()).cast(),
-        UNSUBSCRIBE_SYMBOL => (nvs_core_topic_unsubscribe as *const ()).cast(),
+        SUBSCRIBE_SYMBOL => nvs_core_topic_subscribe::ENTRY,
+        PUBLISH_SYMBOL => nvs_core_topic_publish::ENTRY,
+        UNSUBSCRIBE_SYMBOL => nvs_core_topic_unsubscribe::ENTRY,
         _ => return None,
     }))
 }

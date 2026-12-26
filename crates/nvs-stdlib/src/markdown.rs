@@ -536,25 +536,17 @@ const FROM_HTML_DOC: MethodDoc = MethodDoc {
 /// belongs to another domain. See [`crate::symbols`].
 pub(crate) fn address(symbol: &str) -> Option<nvs_runtime::Entry> {
     Some(nvs_runtime::Entry::borrowed(match symbol {
-        "nvs_core_markdown_from_html" => (nvs_core_markdown_from_html as *const ()).cast(),
-        "nvs_core_markdown_to_html" => (nvs_core_markdown_to_html as *const ()).cast(),
-        "nvs_core_markdown_to_html_each" => {
-            (each::nvs_core_markdown_to_html_each as *const ()).cast()
-        }
-        GROUPS_ITERATE_SYMBOL => (each::nvs_core_markdown_groups_iterate as *const ()).cast(),
-        GROUPS_ADVANCE_SYMBOL => (each::nvs_core_markdown_groups_advance as *const ()).cast(),
-        GROUPS_CURRENT_SYMBOL => (each::nvs_core_markdown_groups_current as *const ()).cast(),
-        "nvs_core_markdown_live" => (live::nvs_core_markdown_live as *const ()).cast(),
-        "nvs_core_markdown_live_push" => (live::nvs_core_markdown_live_push as *const ()).cast(),
-        "nvs_core_markdown_live_finish" => {
-            (live::nvs_core_markdown_live_finish as *const ()).cast()
-        }
-        "nvs_core_markdown_update_done" => {
-            (live::nvs_core_markdown_update_done as *const ()).cast()
-        }
-        "nvs_core_markdown_update_open" => {
-            (live::nvs_core_markdown_update_open as *const ()).cast()
-        }
+        "nvs_core_markdown_from_html" => nvs_core_markdown_from_html::ENTRY,
+        "nvs_core_markdown_to_html" => nvs_core_markdown_to_html::ENTRY,
+        "nvs_core_markdown_to_html_each" => each::nvs_core_markdown_to_html_each::ENTRY,
+        GROUPS_ITERATE_SYMBOL => each::nvs_core_markdown_groups_iterate::ENTRY,
+        GROUPS_ADVANCE_SYMBOL => each::nvs_core_markdown_groups_advance::ENTRY,
+        GROUPS_CURRENT_SYMBOL => each::nvs_core_markdown_groups_current::ENTRY,
+        "nvs_core_markdown_live" => live::nvs_core_markdown_live::ENTRY,
+        "nvs_core_markdown_live_push" => live::nvs_core_markdown_live_push::ENTRY,
+        "nvs_core_markdown_live_finish" => live::nvs_core_markdown_live_finish::ENTRY,
+        "nvs_core_markdown_update_done" => live::nvs_core_markdown_update_done::ENTRY,
+        "nvs_core_markdown_update_open" => live::nvs_core_markdown_update_open::ENTRY,
         _ => return None,
     }))
 }

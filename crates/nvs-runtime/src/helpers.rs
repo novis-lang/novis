@@ -33,7 +33,7 @@
 //! `ArrayGet`'s doc comment says why a subscript read rather than a conversion
 //! needs this signature at all.
 
-use crate::abi::{Fault, HelperFn};
+use crate::abi::Fault;
 use crate::decimal::Decimal;
 use crate::fmt::php_float_to_string;
 use crate::string::NvsStr;
@@ -4049,155 +4049,192 @@ pub fn value_truthy(value: Value) -> bool {
     }
 }
 
-/// Every helper this crate exports, paired with the symbol name compiled code
-/// calls it by.
+/// Every helper of this crate that reads a fixed number of argument slots, by
+/// the symbol name compiled code calls it by.
 ///
-/// `nvs-codegen` registers these with `cranelift_jit::JITBuilder::symbol` and
-/// maps each `nvs_ir::Helper` variant to one of the names. Returned as a
-/// `Vec` of `(name, address)` rather than a `const` table because a function
-/// address is not a value a `const` can hold.
+/// [`symbols`] has the address of each one, and `nvs_stdlib::arity_of` its
+/// arity, which the code generator compares with every call it writes.
 #[must_use]
-pub fn symbols() -> Vec<(&'static str, *const u8)> {
-    fn address(function: HelperFn) -> *const u8 {
-        (function as *const ()).cast::<u8>()
-    }
-
+pub fn helper_entries() -> Vec<(&'static str, crate::Borrowed)> {
     vec![
-        ("nvs_int_to_string", address(nvs_int_to_string)),
-        ("nvs_uint_to_string", address(nvs_uint_to_string)),
-        ("nvs_float_to_string", address(nvs_float_to_string)),
-        ("nvs_bool_to_string", address(nvs_bool_to_string)),
-        ("nvs_class_desc_name", address(nvs_class_desc_name)),
-        ("nvs_class_constant", address(nvs_class_constant)),
-        ("nvs_type_check_failed", address(nvs_type_check_failed)),
-        ("nvs_covariant_rejected", address(nvs_covariant_rejected)),
+        ("nvs_int_to_string", nvs_int_to_string::ENTRY),
+        ("nvs_uint_to_string", nvs_uint_to_string::ENTRY),
+        ("nvs_float_to_string", nvs_float_to_string::ENTRY),
+        ("nvs_bool_to_string", nvs_bool_to_string::ENTRY),
+        ("nvs_class_desc_name", nvs_class_desc_name::ENTRY),
+        ("nvs_class_constant", nvs_class_constant::ENTRY),
+        ("nvs_type_check_failed", nvs_type_check_failed::ENTRY),
+        ("nvs_covariant_rejected", nvs_covariant_rejected::ENTRY),
         (
             "nvs_covariant_property_checked",
-            address(nvs_covariant_property_checked),
+            nvs_covariant_property_checked::ENTRY,
         ),
         (
             "nvs_restricted_erased_act",
-            address(nvs_restricted_erased_act),
+            nvs_restricted_erased_act::ENTRY,
         ),
-        ("nvs_late_init_running", address(nvs_late_init_running)),
-        ("nvs_range_last", address(nvs_range_last)),
-        ("nvs_int_truthy", address(nvs_int_truthy)),
-        ("nvs_uint_truthy", address(nvs_uint_truthy)),
-        ("nvs_float_truthy", address(nvs_float_truthy)),
-        ("nvs_str_truthy", address(nvs_str_truthy)),
-        ("nvs_bytes_truthy", address(nvs_bytes_truthy)),
-        ("nvs_array_truthy", address(nvs_array_truthy)),
-        ("nvs_value_truthy", address(nvs_value_truthy)),
-        ("nvs_array_write_through", address(nvs_array_write_through)),
+        ("nvs_late_init_running", nvs_late_init_running::ENTRY),
+        ("nvs_range_last", nvs_range_last::ENTRY),
+        ("nvs_int_truthy", nvs_int_truthy::ENTRY),
+        ("nvs_uint_truthy", nvs_uint_truthy::ENTRY),
+        ("nvs_float_truthy", nvs_float_truthy::ENTRY),
+        ("nvs_str_truthy", nvs_str_truthy::ENTRY),
+        ("nvs_bytes_truthy", nvs_bytes_truthy::ENTRY),
+        ("nvs_array_truthy", nvs_array_truthy::ENTRY),
+        ("nvs_value_truthy", nvs_value_truthy::ENTRY),
+        ("nvs_array_write_through", nvs_array_write_through::ENTRY),
         (
             "nvs_array_str_append_through",
-            address(nvs_array_str_append_through),
+            nvs_array_str_append_through::ENTRY,
         ),
-        ("nvs_array_unset_through", address(nvs_array_unset_through)),
+        ("nvs_array_unset_through", nvs_array_unset_through::ENTRY),
         (
             "nvs_array_inout_write",
-            address(crate::array::nvs_array_inout_write),
+            crate::array::nvs_array_inout_write::ENTRY,
         ),
-        ("nvs_guard_key_path", address(nvs_guard_key_path)),
-        ("nvs_array_required_get", address(nvs_array_required_get)),
-        ("nvs_array_optional_get", address(nvs_array_optional_get)),
-        ("nvs_array_has_key_at", address(nvs_array_has_key_at)),
-        ("nvs_value_to_array_key", address(nvs_value_to_array_key)),
-        ("nvs_value_index_get", address(nvs_value_index_get)),
+        ("nvs_guard_key_path", nvs_guard_key_path::ENTRY),
+        ("nvs_array_required_get", nvs_array_required_get::ENTRY),
+        ("nvs_array_optional_get", nvs_array_optional_get::ENTRY),
+        ("nvs_array_has_key_at", nvs_array_has_key_at::ENTRY),
+        ("nvs_value_to_array_key", nvs_value_to_array_key::ENTRY),
+        ("nvs_value_index_get", nvs_value_index_get::ENTRY),
         (
             "nvs_value_index_optional_get",
-            address(nvs_value_index_optional_get),
+            nvs_value_index_optional_get::ENTRY,
         ),
-        ("nvs_value_identical", address(nvs_value_identical)),
-        ("nvs_numeric_eq", address(nvs_numeric_eq)),
-        ("nvs_numeric_lt", address(nvs_numeric_lt)),
-        ("nvs_numeric_cmp", address(nvs_numeric_cmp)),
-        ("nvs_value_lt", address(nvs_value_lt)),
-        ("nvs_value_lt_eq", address(nvs_value_lt_eq)),
-        ("nvs_value_cmp", address(nvs_value_cmp)),
-        ("nvs_value_neg", address(nvs_value_neg)),
-        ("nvs_value_bit_not", address(nvs_value_bit_not)),
-        ("nvs_value_add", address(nvs_value_add)),
-        ("nvs_value_sub", address(nvs_value_sub)),
-        ("nvs_value_mul", address(nvs_value_mul)),
-        ("nvs_value_div", address(nvs_value_div)),
-        ("nvs_value_mod", address(nvs_value_mod)),
-        ("nvs_value_pow", address(nvs_value_pow)),
-        ("nvs_value_bit_and", address(nvs_value_bit_and)),
-        ("nvs_value_bit_or", address(nvs_value_bit_or)),
-        ("nvs_value_bit_xor", address(nvs_value_bit_xor)),
-        ("nvs_value_shl", address(nvs_value_shl)),
-        ("nvs_value_shr", address(nvs_value_shr)),
-        ("nvs_numeric_lt_eq", address(nvs_numeric_lt_eq)),
-        ("nvs_secret_eq", address(nvs_secret_eq)),
-        ("nvs_int_to_uint", address(nvs_int_to_uint)),
-        ("nvs_uint_to_int", address(nvs_uint_to_int)),
-        ("nvs_int_to_float", address(nvs_int_to_float)),
-        ("nvs_uint_to_float", address(nvs_uint_to_float)),
-        ("nvs_float_to_int", address(nvs_float_to_int)),
-        ("nvs_float_to_uint", address(nvs_float_to_uint)),
-        ("nvs_str_to_int", address(nvs_str_to_int)),
-        ("nvs_str_to_uint", address(nvs_str_to_uint)),
-        ("nvs_str_to_float", address(nvs_str_to_float)),
-        ("nvs_tagged_to_int", address(nvs_tagged_to_int)),
-        ("nvs_tagged_to_uint", address(nvs_tagged_to_uint)),
-        ("nvs_tagged_to_float", address(nvs_tagged_to_float)),
+        ("nvs_value_identical", nvs_value_identical::ENTRY),
+        ("nvs_numeric_eq", nvs_numeric_eq::ENTRY),
+        ("nvs_numeric_lt", nvs_numeric_lt::ENTRY),
+        ("nvs_numeric_cmp", nvs_numeric_cmp::ENTRY),
+        ("nvs_value_lt", nvs_value_lt::ENTRY),
+        ("nvs_value_lt_eq", nvs_value_lt_eq::ENTRY),
+        ("nvs_value_cmp", nvs_value_cmp::ENTRY),
+        ("nvs_value_neg", nvs_value_neg::ENTRY),
+        ("nvs_value_bit_not", nvs_value_bit_not::ENTRY),
+        ("nvs_value_add", nvs_value_add::ENTRY),
+        ("nvs_value_sub", nvs_value_sub::ENTRY),
+        ("nvs_value_mul", nvs_value_mul::ENTRY),
+        ("nvs_value_div", nvs_value_div::ENTRY),
+        ("nvs_value_mod", nvs_value_mod::ENTRY),
+        ("nvs_value_pow", nvs_value_pow::ENTRY),
+        ("nvs_value_bit_and", nvs_value_bit_and::ENTRY),
+        ("nvs_value_bit_or", nvs_value_bit_or::ENTRY),
+        ("nvs_value_bit_xor", nvs_value_bit_xor::ENTRY),
+        ("nvs_value_shl", nvs_value_shl::ENTRY),
+        ("nvs_value_shr", nvs_value_shr::ENTRY),
+        ("nvs_numeric_lt_eq", nvs_numeric_lt_eq::ENTRY),
+        ("nvs_secret_eq", nvs_secret_eq::ENTRY),
+        ("nvs_int_to_uint", nvs_int_to_uint::ENTRY),
+        ("nvs_uint_to_int", nvs_uint_to_int::ENTRY),
+        ("nvs_int_to_float", nvs_int_to_float::ENTRY),
+        ("nvs_uint_to_float", nvs_uint_to_float::ENTRY),
+        ("nvs_float_to_int", nvs_float_to_int::ENTRY),
+        ("nvs_float_to_uint", nvs_float_to_uint::ENTRY),
+        ("nvs_str_to_int", nvs_str_to_int::ENTRY),
+        ("nvs_str_to_uint", nvs_str_to_uint::ENTRY),
+        ("nvs_str_to_float", nvs_str_to_float::ENTRY),
+        ("nvs_tagged_to_int", nvs_tagged_to_int::ENTRY),
+        ("nvs_tagged_to_uint", nvs_tagged_to_uint::ENTRY),
+        ("nvs_tagged_to_float", nvs_tagged_to_float::ENTRY),
         (
             "nvs_tagged_widen_to_float",
-            address(nvs_tagged_widen_to_float),
+            nvs_tagged_widen_to_float::ENTRY,
         ),
-        ("nvs_to_int_or_null", address(nvs_to_int_or_null)),
-        ("nvs_to_uint_or_null", address(nvs_to_uint_or_null)),
-        ("nvs_to_float_or_null", address(nvs_to_float_or_null)),
-        ("nvs_to_string_or_null", address(nvs_to_string_or_null)),
-        ("nvs_tagged_to_string", address(nvs_tagged_to_string)),
-        ("nvs_tagged_as_string", address(nvs_tagged_as_string)),
-        ("nvs_bytes_to_string", address(nvs_bytes_to_string)),
-        ("nvs_tagged_to_bytes", address(nvs_tagged_to_bytes)),
-        ("nvs_to_array_of", address(nvs_to_array_of)),
-        ("nvs_to_array_of_or_null", address(nvs_to_array_of_or_null)),
-        ("nvs_to_enum_keyed", address(nvs_to_enum_keyed)),
+        ("nvs_to_int_or_null", nvs_to_int_or_null::ENTRY),
+        ("nvs_to_uint_or_null", nvs_to_uint_or_null::ENTRY),
+        ("nvs_to_float_or_null", nvs_to_float_or_null::ENTRY),
+        ("nvs_to_string_or_null", nvs_to_string_or_null::ENTRY),
+        ("nvs_tagged_to_string", nvs_tagged_to_string::ENTRY),
+        ("nvs_tagged_as_string", nvs_tagged_as_string::ENTRY),
+        ("nvs_bytes_to_string", nvs_bytes_to_string::ENTRY),
+        ("nvs_tagged_to_bytes", nvs_tagged_to_bytes::ENTRY),
+        ("nvs_to_array_of", nvs_to_array_of::ENTRY),
+        ("nvs_to_array_of_or_null", nvs_to_array_of_or_null::ENTRY),
+        ("nvs_to_enum_keyed", nvs_to_enum_keyed::ENTRY),
         (
             "nvs_to_enum_keyed_or_null",
-            address(nvs_to_enum_keyed_or_null),
+            nvs_to_enum_keyed_or_null::ENTRY,
         ),
-        ("nvs_key_as_case", address(nvs_key_as_case)),
-        ("nvs_to_bytes_or_null", address(nvs_to_bytes_or_null)),
-        ("nvs_decimal_add", address(nvs_decimal_add)),
-        ("nvs_decimal_sub", address(nvs_decimal_sub)),
-        ("nvs_decimal_mul", address(nvs_decimal_mul)),
-        ("nvs_decimal_div", address(nvs_decimal_div)),
-        ("nvs_decimal_mod", address(nvs_decimal_mod)),
-        ("nvs_decimal_neg", address(nvs_decimal_neg)),
-        ("nvs_decimal_eq", address(nvs_decimal_eq)),
-        ("nvs_decimal_lt", address(nvs_decimal_lt)),
-        ("nvs_decimal_lt_eq", address(nvs_decimal_lt_eq)),
-        ("nvs_decimal_cmp", address(nvs_decimal_cmp)),
-        ("nvs_decimal_truthy", address(nvs_decimal_truthy)),
-        ("nvs_to_decimal", address(nvs_to_decimal)),
-        ("nvs_to_decimal_or_null", address(nvs_to_decimal_or_null)),
-        ("nvs_decimal_to_int", address(nvs_decimal_to_int)),
-        ("nvs_decimal_to_uint", address(nvs_decimal_to_uint)),
-        ("nvs_decimal_to_float", address(nvs_decimal_to_float)),
-        ("nvs_decimal_to_string", address(nvs_decimal_to_string)),
-        ("nvs_echo_str", address(nvs_echo_str)),
-        ("nvs_echo_value", address(nvs_echo_value)),
-        ("nvs_echo_markup", address(nvs_echo_markup)),
-        ("nvs_exit", address(nvs_exit)),
+        ("nvs_key_as_case", nvs_key_as_case::ENTRY),
+        ("nvs_to_bytes_or_null", nvs_to_bytes_or_null::ENTRY),
+        ("nvs_decimal_add", nvs_decimal_add::ENTRY),
+        ("nvs_decimal_sub", nvs_decimal_sub::ENTRY),
+        ("nvs_decimal_mul", nvs_decimal_mul::ENTRY),
+        ("nvs_decimal_div", nvs_decimal_div::ENTRY),
+        ("nvs_decimal_mod", nvs_decimal_mod::ENTRY),
+        ("nvs_decimal_neg", nvs_decimal_neg::ENTRY),
+        ("nvs_decimal_eq", nvs_decimal_eq::ENTRY),
+        ("nvs_decimal_lt", nvs_decimal_lt::ENTRY),
+        ("nvs_decimal_lt_eq", nvs_decimal_lt_eq::ENTRY),
+        ("nvs_decimal_cmp", nvs_decimal_cmp::ENTRY),
+        ("nvs_decimal_truthy", nvs_decimal_truthy::ENTRY),
+        ("nvs_to_decimal", nvs_to_decimal::ENTRY),
+        ("nvs_to_decimal_or_null", nvs_to_decimal_or_null::ENTRY),
+        ("nvs_decimal_to_int", nvs_decimal_to_int::ENTRY),
+        ("nvs_decimal_to_uint", nvs_decimal_to_uint::ENTRY),
+        ("nvs_decimal_to_float", nvs_decimal_to_float::ENTRY),
+        ("nvs_decimal_to_string", nvs_decimal_to_string::ENTRY),
+        ("nvs_echo_str", nvs_echo_str::ENTRY),
+        ("nvs_echo_value", nvs_echo_value::ENTRY),
+        ("nvs_echo_markup", nvs_echo_markup::ENTRY),
+        ("nvs_exit", nvs_exit::ENTRY),
         (
             "nvs_single_value_mismatch",
-            address(nvs_single_value_mismatch),
+            nvs_single_value_mismatch::ENTRY,
         ),
-        ("nvs_property_path_valid", address(nvs_property_path_valid)),
+        ("nvs_property_path_valid", nvs_property_path_valid::ENTRY),
         (
             "nvs_property_path_mismatch",
-            address(nvs_property_path_mismatch),
+            nvs_property_path_mismatch::ENTRY,
         ),
-        ("nvs_string_holes_valid", address(nvs_string_holes_valid)),
+        ("nvs_string_holes_valid", nvs_string_holes_valid::ENTRY),
         (
             "nvs_string_holes_mismatch",
-            address(nvs_string_holes_mismatch),
+            nvs_string_holes_mismatch::ENTRY,
         ),
+        (
+            "nvs_call_callable_array",
+            crate::callable::nvs_call_callable_array::ENTRY,
+        ),
+        (
+            "nvs_callable_bind",
+            crate::callable::nvs_callable_bind::ENTRY,
+        ),
+        (
+            "nvs_call_erased_method",
+            crate::dispatch::nvs_call_erased_method::ENTRY,
+        ),
+        (
+            "nvs_clone_not_an_object",
+            crate::object::nvs_clone_not_an_object::ENTRY,
+        ),
+        ("nvs_clone_guard", crate::object::nvs_clone_guard::ENTRY),
+        (
+            "nvs_finish_replaces",
+            crate::throwable::nvs_finish_replaces::ENTRY,
+        ),
+        (
+            "nvs_refuse_secret_walk",
+            crate::object::nvs_refuse_secret_walk::ENTRY,
+        ),
+        ("nvs_widen_shape", crate::object::nvs_widen_shape::ENTRY),
+        ("nvs_added_has", crate::object::nvs_added_has::ENTRY),
+        ("nvs_added_get", crate::object::nvs_added_get::ENTRY),
+        ("nvs_added_set", crate::object::nvs_added_set::ENTRY),
+    ]
+}
+
+/// Every function this crate exports to compiled code, paired with its symbol
+/// name: the rows of [`helper_entries`], and the functions that have another
+/// signature or a variable number of slots.
+///
+/// `nvs-codegen` registers these with `cranelift_jit::JITBuilder::symbol` and
+/// maps each `nvs_ir::Helper` variant to one of the names. Returned as a
+/// `Vec` of `(name, address)`, which every reader copies into a table of its
+/// own.
+#[must_use]
+pub fn symbols() -> Vec<(&'static str, *const u8)> {
+    let mut table = vec![
         (
             "nvs_str_new",
             (crate::string::nvs_str_new as *const ()).cast::<u8>(),
@@ -4211,20 +4248,8 @@ pub fn symbols() -> Vec<(&'static str, *const u8)> {
             (crate::callable::nvs_call_callable_proven as *const ()).cast::<u8>(),
         ),
         (
-            "nvs_call_callable_array",
-            (crate::callable::nvs_call_callable_array as *const ()).cast::<u8>(),
-        ),
-        (
             "nvs_extension_call",
             (crate::extension::nvs_extension_call as *const ()).cast::<u8>(),
-        ),
-        (
-            "nvs_callable_bind",
-            (crate::callable::nvs_callable_bind as *const ()).cast::<u8>(),
-        ),
-        (
-            "nvs_call_erased_method",
-            (crate::dispatch::nvs_call_erased_method as *const ()).cast::<u8>(),
         ),
         (
             "nvs_str_concat",
@@ -4321,38 +4346,6 @@ pub fn symbols() -> Vec<(&'static str, *const u8)> {
         (
             "nvs_object_clone",
             (crate::object::nvs_object_clone as *const ()).cast::<u8>(),
-        ),
-        (
-            "nvs_clone_not_an_object",
-            (crate::object::nvs_clone_not_an_object as *const ()).cast::<u8>(),
-        ),
-        (
-            "nvs_clone_guard",
-            (crate::object::nvs_clone_guard as *const ()).cast::<u8>(),
-        ),
-        (
-            "nvs_finish_replaces",
-            (crate::throwable::nvs_finish_replaces as *const ()).cast::<u8>(),
-        ),
-        (
-            "nvs_refuse_secret_walk",
-            (crate::object::nvs_refuse_secret_walk as *const ()).cast::<u8>(),
-        ),
-        (
-            "nvs_widen_shape",
-            (crate::object::nvs_widen_shape as *const ()).cast::<u8>(),
-        ),
-        (
-            "nvs_added_has",
-            (crate::object::nvs_added_has as *const ()).cast::<u8>(),
-        ),
-        (
-            "nvs_added_get",
-            (crate::object::nvs_added_get as *const ()).cast::<u8>(),
-        ),
-        (
-            "nvs_added_set",
-            (crate::object::nvs_added_set as *const ()).cast::<u8>(),
         ),
         (
             "nvs_object_retain",
@@ -4558,7 +4551,13 @@ pub fn symbols() -> Vec<(&'static str, *const u8)> {
             "nvs_copy_count",
             (crate::ctx::nvs_copy_count as *const ()).cast::<u8>(),
         ),
-    ]
+    ];
+    table.extend(
+        helper_entries()
+            .into_iter()
+            .map(|(name, entry)| (name, entry.address())),
+    );
+    table
 }
 
 #[cfg(test)]

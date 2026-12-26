@@ -2853,126 +2853,76 @@ fn kind_of(tag: Tag) -> Option<i64> {
 /// belongs to another domain. See [`crate::address`].
 pub(crate) fn address(symbol: &str) -> Option<nvs_runtime::Entry> {
     Some(nvs_runtime::Entry::borrowed(match symbol {
-        "nvs_core_reflect_for_class" => (nvs_core_reflect_for_class as *const ()).cast(),
-        "nvs_core_reflect_for_object" => (nvs_core_reflect_for_object as *const ()).cast(),
-        "nvs_core_reflect_type_of" => (nvs_core_reflect_type_of as *const ()).cast(),
-        "nvs_core_reflect_steps" => (nvs_core_reflect_steps as *const ()).cast(),
-        "nvs_core_reflect_this_method" => (nvs_core_reflect_this_method as *const ()).cast(),
-        "nvs_core_reflect_class_info_name" => {
-            (nvs_core_reflect_class_info_name as *const ()).cast()
-        }
-        "nvs_core_reflect_class_info_properties" => {
-            (nvs_core_reflect_class_info_properties as *const ()).cast()
-        }
+        "nvs_core_reflect_for_class" => nvs_core_reflect_for_class::ENTRY,
+        "nvs_core_reflect_for_object" => nvs_core_reflect_for_object::ENTRY,
+        "nvs_core_reflect_type_of" => nvs_core_reflect_type_of::ENTRY,
+        "nvs_core_reflect_steps" => nvs_core_reflect_steps::ENTRY,
+        "nvs_core_reflect_this_method" => nvs_core_reflect_this_method::ENTRY,
+        "nvs_core_reflect_class_info_name" => nvs_core_reflect_class_info_name::ENTRY,
+        "nvs_core_reflect_class_info_properties" => nvs_core_reflect_class_info_properties::ENTRY,
         "nvs_core_reflect_class_info_readable_properties" => {
-            (nvs_core_reflect_class_info_readable_properties as *const ()).cast()
+            nvs_core_reflect_class_info_readable_properties::ENTRY
         }
         "nvs_core_reflect_class_info_has_property" => {
-            (nvs_core_reflect_class_info_has_property as *const ()).cast()
+            nvs_core_reflect_class_info_has_property::ENTRY
         }
-        "nvs_core_reflect_class_info_methods" => {
-            (nvs_core_reflect_class_info_methods as *const ()).cast()
-        }
-        "nvs_core_reflect_class_info_has_method" => {
-            (nvs_core_reflect_class_info_has_method as *const ()).cast()
-        }
-        "nvs_core_reflect_class_info_constants" => {
-            (nvs_core_reflect_class_info_constants as *const ()).cast()
-        }
-        "nvs_core_reflect_class_info_constant" => {
-            (nvs_core_reflect_class_info_constant as *const ()).cast()
-        }
-        "nvs_core_reflect_class_info_attributes" => {
-            (nvs_core_reflect_class_info_attributes as *const ()).cast()
-        }
-        "nvs_core_reflect_class_info_parent" => {
-            (nvs_core_reflect_class_info_parent as *const ()).cast()
-        }
-        "nvs_core_reflect_attribute_info_name" => {
-            (nvs_core_reflect_attribute_info_name as *const ()).cast()
-        }
-        "nvs_core_reflect_attribute_info_target" => {
-            (nvs_core_reflect_attribute_info_target as *const ()).cast()
-        }
+        "nvs_core_reflect_class_info_methods" => nvs_core_reflect_class_info_methods::ENTRY,
+        "nvs_core_reflect_class_info_has_method" => nvs_core_reflect_class_info_has_method::ENTRY,
+        "nvs_core_reflect_class_info_constants" => nvs_core_reflect_class_info_constants::ENTRY,
+        "nvs_core_reflect_class_info_constant" => nvs_core_reflect_class_info_constant::ENTRY,
+        "nvs_core_reflect_class_info_attributes" => nvs_core_reflect_class_info_attributes::ENTRY,
+        "nvs_core_reflect_class_info_parent" => nvs_core_reflect_class_info_parent::ENTRY,
+        "nvs_core_reflect_attribute_info_name" => nvs_core_reflect_attribute_info_name::ENTRY,
+        "nvs_core_reflect_attribute_info_target" => nvs_core_reflect_attribute_info_target::ENTRY,
         "nvs_core_reflect_attribute_info_parameter" => {
-            (nvs_core_reflect_attribute_info_parameter as *const ()).cast()
+            nvs_core_reflect_attribute_info_parameter::ENTRY
         }
-        "nvs_core_reflect_attribute_info_fields" => {
-            (nvs_core_reflect_attribute_info_fields as *const ()).cast()
-        }
-        "nvs_core_reflect_attribute_info_field" => {
-            (nvs_core_reflect_attribute_info_field as *const ()).cast()
-        }
-        "nvs_core_reflect_constant_info_name" => {
-            (nvs_core_reflect_constant_info_name as *const ()).cast()
-        }
+        "nvs_core_reflect_attribute_info_fields" => nvs_core_reflect_attribute_info_fields::ENTRY,
+        "nvs_core_reflect_attribute_info_field" => nvs_core_reflect_attribute_info_field::ENTRY,
+        "nvs_core_reflect_constant_info_name" => nvs_core_reflect_constant_info_name::ENTRY,
         "nvs_core_reflect_constant_info_is_public" => {
-            (nvs_core_reflect_constant_info_is_public as *const ()).cast()
+            nvs_core_reflect_constant_info_is_public::ENTRY
         }
         "nvs_core_reflect_constant_info_has_value" => {
-            (nvs_core_reflect_constant_info_has_value as *const ()).cast()
+            nvs_core_reflect_constant_info_has_value::ENTRY
         }
-        "nvs_core_reflect_property_info_name" => {
-            (nvs_core_reflect_property_info_name as *const ()).cast()
-        }
+        "nvs_core_reflect_property_info_name" => nvs_core_reflect_property_info_name::ENTRY,
         "nvs_core_reflect_property_info_is_public" => {
-            (nvs_core_reflect_property_info_is_public as *const ()).cast()
+            nvs_core_reflect_property_info_is_public::ENTRY
         }
-        "nvs_core_reflect_property_info_type" => {
-            (nvs_core_reflect_property_info_type as *const ()).cast()
-        }
+        "nvs_core_reflect_property_info_type" => nvs_core_reflect_property_info_type::ENTRY,
         "nvs_core_reflect_property_info_is_late_init" => {
-            (nvs_core_reflect_property_info_is_late_init as *const ()).cast()
+            nvs_core_reflect_property_info_is_late_init::ENTRY
         }
         "nvs_core_reflect_property_info_is_readonly" => {
-            (nvs_core_reflect_property_info_is_readonly as *const ()).cast()
+            nvs_core_reflect_property_info_is_readonly::ENTRY
         }
         "nvs_core_reflect_property_info_has_get_hook" => {
-            (nvs_core_reflect_property_info_has_get_hook as *const ()).cast()
+            nvs_core_reflect_property_info_has_get_hook::ENTRY
         }
         "nvs_core_reflect_property_info_has_set_hook" => {
-            (nvs_core_reflect_property_info_has_set_hook as *const ()).cast()
+            nvs_core_reflect_property_info_has_set_hook::ENTRY
         }
-        "nvs_core_reflect_method_info_name" => {
-            (nvs_core_reflect_method_info_name as *const ()).cast()
-        }
-        "nvs_core_reflect_method_info_is_public" => {
-            (nvs_core_reflect_method_info_is_public as *const ()).cast()
-        }
+        "nvs_core_reflect_method_info_name" => nvs_core_reflect_method_info_name::ENTRY,
+        "nvs_core_reflect_method_info_is_public" => nvs_core_reflect_method_info_is_public::ENTRY,
         "nvs_core_reflect_method_info_parameter_count" => {
-            (nvs_core_reflect_method_info_parameter_count as *const ()).cast()
+            nvs_core_reflect_method_info_parameter_count::ENTRY
         }
-        "nvs_core_reflect_method_info_parameters" => {
-            (nvs_core_reflect_method_info_parameters as *const ()).cast()
-        }
+        "nvs_core_reflect_method_info_parameters" => nvs_core_reflect_method_info_parameters::ENTRY,
         "nvs_core_reflect_method_info_declaring_class" => {
-            (nvs_core_reflect_method_info_declaring_class as *const ()).cast()
+            nvs_core_reflect_method_info_declaring_class::ENTRY
         }
-        "nvs_core_reflect_parameter_info_name" => {
-            (nvs_core_reflect_parameter_info_name as *const ()).cast()
-        }
-        "nvs_core_reflect_parameter_info_type" => {
-            (nvs_core_reflect_parameter_info_type as *const ()).cast()
-        }
-        "nvs_core_reflect_enum_info_of" => (nvs_core_reflect_enum_info_of as *const ()).cast(),
-        "nvs_core_reflect_enum_info_name" => (nvs_core_reflect_enum_info_name as *const ()).cast(),
-        "nvs_core_reflect_enum_info_cases" => {
-            (nvs_core_reflect_enum_info_cases as *const ()).cast()
-        }
-        "nvs_core_reflect_enum_info_value_of" => {
-            (nvs_core_reflect_enum_info_value_of as *const ()).cast()
-        }
-        "nvs_core_reflect_enum_info_is_unsigned" => {
-            (nvs_core_reflect_enum_info_is_unsigned as *const ()).cast()
-        }
-        "nvs_core_reflect_class_info_get" => (nvs_core_reflect_class_info_get as *const ()).cast(),
-        "nvs_core_reflect_class_info_set" => (nvs_core_reflect_class_info_set as *const ()).cast(),
-        "nvs_core_reflect_class_info_call" => {
-            (nvs_core_reflect_class_info_call as *const ()).cast()
-        }
-        "nvs_core_reflect_class_info_construct" => {
-            (nvs_core_reflect_class_info_construct as *const ()).cast()
-        }
+        "nvs_core_reflect_parameter_info_name" => nvs_core_reflect_parameter_info_name::ENTRY,
+        "nvs_core_reflect_parameter_info_type" => nvs_core_reflect_parameter_info_type::ENTRY,
+        "nvs_core_reflect_enum_info_of" => nvs_core_reflect_enum_info_of::ENTRY,
+        "nvs_core_reflect_enum_info_name" => nvs_core_reflect_enum_info_name::ENTRY,
+        "nvs_core_reflect_enum_info_cases" => nvs_core_reflect_enum_info_cases::ENTRY,
+        "nvs_core_reflect_enum_info_value_of" => nvs_core_reflect_enum_info_value_of::ENTRY,
+        "nvs_core_reflect_enum_info_is_unsigned" => nvs_core_reflect_enum_info_is_unsigned::ENTRY,
+        "nvs_core_reflect_class_info_get" => nvs_core_reflect_class_info_get::ENTRY,
+        "nvs_core_reflect_class_info_set" => nvs_core_reflect_class_info_set::ENTRY,
+        "nvs_core_reflect_class_info_call" => nvs_core_reflect_class_info_call::ENTRY,
+        "nvs_core_reflect_class_info_construct" => nvs_core_reflect_class_info_construct::ENTRY,
         _ => return None,
     }))
 }

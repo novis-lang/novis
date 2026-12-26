@@ -212,7 +212,7 @@ const WRITE_DOC: MethodDoc = MethodDoc {
 /// belongs to another domain. See [`crate::address_of`].
 pub(crate) fn address(symbol: &str) -> Option<nvs_runtime::Entry> {
     Some(nvs_runtime::Entry::borrowed(match symbol {
-        "nvs_core_log_write" => (nvs_core_log_write as *const ()).cast(),
+        "nvs_core_log_write" => nvs_core_log_write::ENTRY,
         _ => return None,
     }))
 }

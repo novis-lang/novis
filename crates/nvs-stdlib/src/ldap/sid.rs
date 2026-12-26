@@ -82,13 +82,13 @@ nvs_runtime::nvs_helper! {
 
 /// The address of one of this module's symbols, or `None` for a symbol that
 /// belongs to another module. See [`crate::address`].
-pub(super) fn address(symbol: &str) -> Option<*const u8> {
+pub(super) fn address(symbol: &str) -> Option<nvs_runtime::Borrowed> {
     Some(match symbol {
-        "nvs_core_ldap_sid_parse" => (nvs_core_ldap_sid_parse as *const ()).cast(),
-        "nvs_core_ldap_sid_to_string" => (nvs_core_ldap_sid_to_string as *const ()).cast(),
-        "nvs_core_ldap_sid_bytes" => (nvs_core_ldap_sid_bytes as *const ()).cast(),
-        "nvs_core_ldap_sid_domain" => (nvs_core_ldap_sid_domain as *const ()).cast(),
-        "nvs_core_ldap_sid_rid" => (nvs_core_ldap_sid_rid as *const ()).cast(),
+        "nvs_core_ldap_sid_parse" => nvs_core_ldap_sid_parse::ENTRY,
+        "nvs_core_ldap_sid_to_string" => nvs_core_ldap_sid_to_string::ENTRY,
+        "nvs_core_ldap_sid_bytes" => nvs_core_ldap_sid_bytes::ENTRY,
+        "nvs_core_ldap_sid_domain" => nvs_core_ldap_sid_domain::ENTRY,
+        "nvs_core_ldap_sid_rid" => nvs_core_ldap_sid_rid::ENTRY,
         _ => return None,
     })
 }

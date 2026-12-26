@@ -241,13 +241,11 @@ nvs_runtime::nvs_helper! {
 /// Where each member's helper lives.
 pub(crate) fn address(symbol: &str) -> Option<nvs_runtime::Entry> {
     Some(nvs_runtime::Entry::borrowed(match symbol {
-        "nvs_core_test_run" => (nvs_core_test_run as *const ()).cast(),
-        "nvs_core_test_run_result_exit_code" => {
-            (nvs_core_test_run_result_exit_code as *const ()).cast()
-        }
-        "nvs_core_test_run_result_stdout" => (nvs_core_test_run_result_stdout as *const ()).cast(),
-        "nvs_core_test_run_result_stderr" => (nvs_core_test_run_result_stderr as *const ()).cast(),
-        "nvs_core_test_run_result_bytes" => (nvs_core_test_run_result_bytes as *const ()).cast(),
+        "nvs_core_test_run" => nvs_core_test_run::ENTRY,
+        "nvs_core_test_run_result_exit_code" => nvs_core_test_run_result_exit_code::ENTRY,
+        "nvs_core_test_run_result_stdout" => nvs_core_test_run_result_stdout::ENTRY,
+        "nvs_core_test_run_result_stderr" => nvs_core_test_run_result_stderr::ENTRY,
+        "nvs_core_test_run_result_bytes" => nvs_core_test_run_result_bytes::ENTRY,
         _ => return None,
     }))
 }

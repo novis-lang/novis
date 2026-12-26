@@ -744,24 +744,16 @@ const STDERR_DOC: MethodDoc = MethodDoc {
 /// belongs to another domain. See [`crate::address_of`].
 pub(crate) fn address(symbol: &str) -> Option<nvs_runtime::Entry> {
     Some(nvs_runtime::Entry::borrowed(match symbol {
-        "nvs_core_process_run" => (nvs_core_process_run as *const ()).cast(),
-        "nvs_core_process_spawn" => (nvs_core_process_spawn as *const ()).cast(),
-        "nvs_core_process_handle_read_stdout" => {
-            (nvs_core_process_handle_read_stdout as *const ()).cast()
-        }
-        "nvs_core_process_handle_read_stderr" => {
-            (nvs_core_process_handle_read_stderr as *const ()).cast()
-        }
-        "nvs_core_process_handle_write_stdin" => {
-            (nvs_core_process_handle_write_stdin as *const ()).cast()
-        }
-        "nvs_core_process_handle_wait" => (nvs_core_process_handle_wait as *const ()).cast(),
-        "nvs_core_process_handle_kill" => (nvs_core_process_handle_kill as *const ()).cast(),
-        "nvs_core_process_result_exit_code" => {
-            (nvs_core_process_result_exit_code as *const ()).cast()
-        }
-        "nvs_core_process_result_stdout" => (nvs_core_process_result_stdout as *const ()).cast(),
-        "nvs_core_process_result_stderr" => (nvs_core_process_result_stderr as *const ()).cast(),
+        "nvs_core_process_run" => nvs_core_process_run::ENTRY,
+        "nvs_core_process_spawn" => nvs_core_process_spawn::ENTRY,
+        "nvs_core_process_handle_read_stdout" => nvs_core_process_handle_read_stdout::ENTRY,
+        "nvs_core_process_handle_read_stderr" => nvs_core_process_handle_read_stderr::ENTRY,
+        "nvs_core_process_handle_write_stdin" => nvs_core_process_handle_write_stdin::ENTRY,
+        "nvs_core_process_handle_wait" => nvs_core_process_handle_wait::ENTRY,
+        "nvs_core_process_handle_kill" => nvs_core_process_handle_kill::ENTRY,
+        "nvs_core_process_result_exit_code" => nvs_core_process_result_exit_code::ENTRY,
+        "nvs_core_process_result_stdout" => nvs_core_process_result_stdout::ENTRY,
+        "nvs_core_process_result_stderr" => nvs_core_process_result_stderr::ENTRY,
         _ => return None,
     }))
 }

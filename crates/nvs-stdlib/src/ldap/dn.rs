@@ -174,16 +174,16 @@ nvs_runtime::nvs_helper! {
 
 /// The address of one of this module's symbols, or `None` for a symbol that
 /// belongs to another module. See [`crate::address`].
-pub(super) fn address(symbol: &str) -> Option<*const u8> {
+pub(super) fn address(symbol: &str) -> Option<nvs_runtime::Borrowed> {
     Some(match symbol {
-        "nvs_core_ldap_dn_parse" => (nvs_core_ldap_dn_parse as *const ()).cast(),
-        "nvs_core_ldap_dn_of" => (nvs_core_ldap_dn_of as *const ()).cast(),
-        "nvs_core_ldap_dn_child" => (nvs_core_ldap_dn_child as *const ()).cast(),
-        "nvs_core_ldap_dn_parent" => (nvs_core_ldap_dn_parent as *const ()).cast(),
-        "nvs_core_ldap_dn_rdn_attribute" => (nvs_core_ldap_dn_rdn_attribute as *const ()).cast(),
-        "nvs_core_ldap_dn_rdn_value" => (nvs_core_ldap_dn_rdn_value as *const ()).cast(),
-        "nvs_core_ldap_dn_is_within" => (nvs_core_ldap_dn_is_within as *const ()).cast(),
-        "nvs_core_ldap_dn_to_string" => (nvs_core_ldap_dn_to_string as *const ()).cast(),
+        "nvs_core_ldap_dn_parse" => nvs_core_ldap_dn_parse::ENTRY,
+        "nvs_core_ldap_dn_of" => nvs_core_ldap_dn_of::ENTRY,
+        "nvs_core_ldap_dn_child" => nvs_core_ldap_dn_child::ENTRY,
+        "nvs_core_ldap_dn_parent" => nvs_core_ldap_dn_parent::ENTRY,
+        "nvs_core_ldap_dn_rdn_attribute" => nvs_core_ldap_dn_rdn_attribute::ENTRY,
+        "nvs_core_ldap_dn_rdn_value" => nvs_core_ldap_dn_rdn_value::ENTRY,
+        "nvs_core_ldap_dn_is_within" => nvs_core_ldap_dn_is_within::ENTRY,
+        "nvs_core_ldap_dn_to_string" => nvs_core_ldap_dn_to_string::ENTRY,
         _ => return None,
     })
 }

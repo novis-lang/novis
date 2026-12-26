@@ -319,9 +319,9 @@ const ID_DOC: MethodDoc = MethodDoc {
 pub(crate) fn address(symbol: &str) -> Option<nvs_runtime::Entry> {
     Some(nvs_runtime::Entry::borrowed(match symbol {
         "nvs_core_program_classes" | "nvs_core_program_found_class_create" => {
-            (expanded_at_compile_time as *const ()).cast()
+            nvs_runtime::Borrowed::new((expanded_at_compile_time as *const ()).cast(), 0)
         }
-        "nvs_core_program_id" => (nvs_core_program_id as *const ()).cast(),
+        "nvs_core_program_id" => nvs_core_program_id::ENTRY,
         _ => return None,
     }))
 }

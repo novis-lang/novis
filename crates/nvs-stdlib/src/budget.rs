@@ -144,9 +144,9 @@ const MEMORY_LIMIT_DOC: MethodDoc = MethodDoc {
 /// belongs to another domain. See [`crate::address_of`].
 pub(crate) fn address(symbol: &str) -> Option<nvs_runtime::Entry> {
     Some(nvs_runtime::Entry::borrowed(match symbol {
-        "nvs_core_budget_memory_held" => (nvs_core_budget_memory_held as *const ()).cast(),
-        "nvs_core_budget_memory_peak" => (nvs_core_budget_memory_peak as *const ()).cast(),
-        "nvs_core_budget_memory_limit" => (nvs_core_budget_memory_limit as *const ()).cast(),
+        "nvs_core_budget_memory_held" => nvs_core_budget_memory_held::ENTRY,
+        "nvs_core_budget_memory_peak" => nvs_core_budget_memory_peak::ENTRY,
+        "nvs_core_budget_memory_limit" => nvs_core_budget_memory_limit::ENTRY,
         _ => return None,
     }))
 }

@@ -533,13 +533,13 @@ const EXTRACT_DOC: MethodDoc = MethodDoc {
 /// belongs to another domain. See [`crate::address_of`].
 pub(crate) fn address(symbol: &str) -> Option<nvs_runtime::Entry> {
     Some(nvs_runtime::Entry::borrowed(match symbol {
-        "nvs_core_zip_entries" => (nvs_core_zip_entries as *const ()).cast(),
-        "nvs_core_zip_read" => (nvs_core_zip_read as *const ()).cast(),
-        "nvs_core_zip_extract" => (nvs_core_zip_extract as *const ()).cast(),
-        "nvs_core_zip_stream" => (nvs_core_zip_stream as *const ()).cast(),
-        CHUNKS_ITERATE_SYMBOL => (nvs_core_zip_chunks_iterate as *const ()).cast(),
-        CHUNKS_ADVANCE_SYMBOL => (nvs_core_zip_chunks_advance as *const ()).cast(),
-        CHUNKS_CURRENT_SYMBOL => (nvs_core_zip_chunks_current as *const ()).cast(),
+        "nvs_core_zip_entries" => nvs_core_zip_entries::ENTRY,
+        "nvs_core_zip_read" => nvs_core_zip_read::ENTRY,
+        "nvs_core_zip_extract" => nvs_core_zip_extract::ENTRY,
+        "nvs_core_zip_stream" => nvs_core_zip_stream::ENTRY,
+        CHUNKS_ITERATE_SYMBOL => nvs_core_zip_chunks_iterate::ENTRY,
+        CHUNKS_ADVANCE_SYMBOL => nvs_core_zip_chunks_advance::ENTRY,
+        CHUNKS_CURRENT_SYMBOL => nvs_core_zip_chunks_current::ENTRY,
         _ => return write::address(symbol),
     }))
 }

@@ -291,22 +291,20 @@ const KEYING: usize = 1;
 /// belongs to another domain. See [`crate::symbols`].
 pub(crate) fn address(symbol: &str) -> Option<nvs_runtime::Entry> {
     Some(nvs_runtime::Entry::borrowed(match symbol {
-        NEW_SYMBOL => (nvs_core_object_set_new as *const ()).cast(),
-        NEW_STRING_SYMBOL => (nvs_core_object_set_new_string as *const ()).cast(),
-        NEW_INT_SYMBOL => (nvs_core_object_set_new_int as *const ()).cast(),
-        NEW_OBJECT_SYMBOL => (nvs_core_object_set_new_object as *const ()).cast(),
-        "nvs_core_object_set_add" => (nvs_core_object_set_add as *const ()).cast(),
-        "nvs_core_object_set_has" => (nvs_core_object_set_has as *const ()).cast(),
-        "nvs_core_object_set_remove" => (nvs_core_object_set_remove as *const ()).cast(),
-        "nvs_core_object_set_count" => (nvs_core_object_set_count as *const ()).cast(),
-        "nvs_core_object_set_is_empty" => (nvs_core_object_set_is_empty as *const ()).cast(),
-        "nvs_core_object_set_union" => (nvs_core_object_set_union as *const ()).cast(),
-        "nvs_core_object_set_intersection" => {
-            (nvs_core_object_set_intersection as *const ()).cast()
-        }
-        "nvs_core_object_set_difference" => (nvs_core_object_set_difference as *const ()).cast(),
-        "nvs_core_object_set_clear" => (nvs_core_object_set_clear as *const ()).cast(),
-        ITERATE_SYMBOL => (nvs_core_object_set_iterate as *const ()).cast(),
+        NEW_SYMBOL => nvs_core_object_set_new::ENTRY,
+        NEW_STRING_SYMBOL => nvs_core_object_set_new_string::ENTRY,
+        NEW_INT_SYMBOL => nvs_core_object_set_new_int::ENTRY,
+        NEW_OBJECT_SYMBOL => nvs_core_object_set_new_object::ENTRY,
+        "nvs_core_object_set_add" => nvs_core_object_set_add::ENTRY,
+        "nvs_core_object_set_has" => nvs_core_object_set_has::ENTRY,
+        "nvs_core_object_set_remove" => nvs_core_object_set_remove::ENTRY,
+        "nvs_core_object_set_count" => nvs_core_object_set_count::ENTRY,
+        "nvs_core_object_set_is_empty" => nvs_core_object_set_is_empty::ENTRY,
+        "nvs_core_object_set_union" => nvs_core_object_set_union::ENTRY,
+        "nvs_core_object_set_intersection" => nvs_core_object_set_intersection::ENTRY,
+        "nvs_core_object_set_difference" => nvs_core_object_set_difference::ENTRY,
+        "nvs_core_object_set_clear" => nvs_core_object_set_clear::ENTRY,
+        ITERATE_SYMBOL => nvs_core_object_set_iterate::ENTRY,
         _ => return None,
     }))
 }

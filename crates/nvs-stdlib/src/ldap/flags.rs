@@ -140,23 +140,23 @@ macro_rules! flag_helpers {
 
         /// The address of one of this module's symbols, or `None` for a
         /// symbol that belongs to another module. See [`crate::address`].
-        pub(super) fn address(symbol: &str) -> Option<*const u8> {
+        pub(super) fn address(symbol: &str) -> Option<nvs_runtime::Borrowed> {
             Some(match symbol {
-                $($(stringify!($symbol) => ($symbol as *const ()).cast(),)*)*
+                $($(stringify!($symbol) => $symbol::ENTRY,)*)*
                 "nvs_core_ldap_ad_account_flags_bits" => {
-                    (nvs_core_ldap_ad_account_flags_bits as *const ()).cast()
+                    nvs_core_ldap_ad_account_flags_bits::ENTRY
                 }
                 "nvs_core_ldap_ad_group_type_bits" => {
-                    (nvs_core_ldap_ad_group_type_bits as *const ()).cast()
+                    nvs_core_ldap_ad_group_type_bits::ENTRY
                 }
                 "nvs_core_ldap_ad_account_flags_must_change_password" => {
-                    (nvs_core_ldap_ad_account_flags_must_change_password as *const ()).cast()
+                    nvs_core_ldap_ad_account_flags_must_change_password::ENTRY
                 }
                 "nvs_core_ldap_ad_account_flags_with" => {
-                    (nvs_core_ldap_ad_account_flags_with as *const ()).cast()
+                    nvs_core_ldap_ad_account_flags_with::ENTRY
                 }
                 "nvs_core_ldap_ad_group_type_with" => {
-                    (nvs_core_ldap_ad_group_type_with as *const ()).cast()
+                    nvs_core_ldap_ad_group_type_with::ENTRY
                 }
                 _ => return None,
             })

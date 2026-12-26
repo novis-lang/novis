@@ -1883,60 +1883,52 @@ pub(crate) const PART_CONTENT: CoreClass = CoreClass {
 /// belongs to another domain. See [`crate::address`].
 pub(crate) fn address(symbol: &str) -> Option<nvs_runtime::Entry> {
     Some(nvs_runtime::Entry::borrowed(match symbol {
-        "nvs_core_request_method" => (nvs_core_request_method as *const ()).cast(),
-        "nvs_core_request_route" => (nvs_core_request_route as *const ()).cast(),
-        "nvs_core_request_mount" => (nvs_core_request_mount as *const ()).cast(),
-        "nvs_core_request_mount_prefix" => (nvs_core_request_mount_prefix as *const ()).cast(),
-        "nvs_core_request_mount_captures" => (nvs_core_request_mount_captures as *const ()).cast(),
-        "nvs_core_request_mount_name" => (nvs_core_request_mount_name as *const ()).cast(),
-        "nvs_core_request_is_head" => (nvs_core_request_is_head as *const ()).cast(),
-        "nvs_core_request_path" => (nvs_core_request_path as *const ()).cast(),
+        "nvs_core_request_method" => nvs_core_request_method::ENTRY,
+        "nvs_core_request_route" => nvs_core_request_route::ENTRY,
+        "nvs_core_request_mount" => nvs_core_request_mount::ENTRY,
+        "nvs_core_request_mount_prefix" => nvs_core_request_mount_prefix::ENTRY,
+        "nvs_core_request_mount_captures" => nvs_core_request_mount_captures::ENTRY,
+        "nvs_core_request_mount_name" => nvs_core_request_mount_name::ENTRY,
+        "nvs_core_request_is_head" => nvs_core_request_is_head::ENTRY,
+        "nvs_core_request_path" => nvs_core_request_path::ENTRY,
         "nvs_core_request_query_parameter" => {
             return Some(nvs_core_request_query_parameter::entry());
         }
-        "nvs_core_request_query_string" => (nvs_core_request_query_string as *const ()).cast(),
-        "nvs_core_request_query_parameters_as" => {
-            (nvs_core_request_query_parameters_as as *const ()).cast()
-        }
-        "nvs_core_request_query_parameters" => {
-            (nvs_core_request_query_parameters as *const ()).cast()
-        }
+        "nvs_core_request_query_string" => nvs_core_request_query_string::ENTRY,
+        "nvs_core_request_query_parameters_as" => nvs_core_request_query_parameters_as::ENTRY,
+        "nvs_core_request_query_parameters" => nvs_core_request_query_parameters::ENTRY,
         "nvs_core_request_header" => return Some(nvs_core_request_header::entry()),
-        "nvs_core_request_client_ip" => (nvs_core_request_client_ip as *const ()).cast(),
-        "nvs_core_request_scheme" => (nvs_core_request_scheme as *const ()).cast(),
-        "nvs_core_request_host" => (nvs_core_request_host as *const ()).cast(),
-        "nvs_core_request_headers" => (nvs_core_request_headers as *const ()).cast(),
+        "nvs_core_request_client_ip" => nvs_core_request_client_ip::ENTRY,
+        "nvs_core_request_scheme" => nvs_core_request_scheme::ENTRY,
+        "nvs_core_request_host" => nvs_core_request_host::ENTRY,
+        "nvs_core_request_headers" => nvs_core_request_headers::ENTRY,
         "nvs_core_request_cookie" => return Some(nvs_core_request_cookie::entry()),
-        "nvs_core_request_body" => (nvs_core_request_body as *const ()).cast(),
-        "nvs_core_request_bytes" => (nvs_core_request_bytes as *const ()).cast(),
-        "nvs_core_request_json" => (nvs_core_request_json as *const ()).cast(),
-        "nvs_core_request_json_as" => (nvs_core_request_json_as as *const ()).cast(),
-        "nvs_core_request_body_stream" => (nvs_core_request_body_stream as *const ()).cast(),
-        "nvs_core_request_files" => (nvs_core_request_files as *const ()).cast(),
+        "nvs_core_request_body" => nvs_core_request_body::ENTRY,
+        "nvs_core_request_bytes" => nvs_core_request_bytes::ENTRY,
+        "nvs_core_request_json" => nvs_core_request_json::ENTRY,
+        "nvs_core_request_json_as" => nvs_core_request_json_as::ENTRY,
+        "nvs_core_request_body_stream" => nvs_core_request_body_stream::ENTRY,
+        "nvs_core_request_files" => nvs_core_request_files::ENTRY,
         "nvs_core_request_form_field" => return Some(nvs_core_request_form_field::entry()),
-        "nvs_core_request_form_fields" => (nvs_core_request_form_fields as *const ()).cast(),
-        "nvs_core_request_form_fields_as" => (nvs_core_request_form_fields_as as *const ()).cast(),
-        "nvs_core_request_part_name" => (nvs_core_request_part_name as *const ()).cast(),
-        "nvs_core_request_part_filename" => (nvs_core_request_part_filename as *const ()).cast(),
-        "nvs_core_request_part_content_type" => {
-            (nvs_core_request_part_content_type as *const ()).cast()
-        }
-        "nvs_core_request_part_content" => (nvs_core_request_part_content as *const ()).cast(),
-        "nvs_core_request_part_read_all" => (nvs_core_request_part_read_all as *const ()).cast(),
-        "nvs_core_request_part_save_to" => (nvs_core_request_part_save_to as *const ()).cast(),
-        "nvs_core_request_part_peek" => (nvs_core_request_part_peek as *const ()).cast(),
-        "nvs_core_request_body_stream_peek" => {
-            (nvs_core_request_body_stream_peek as *const ()).cast()
-        }
-        PART_CONTENT_ITERATE_SYMBOL => (nvs_core_request_part_content_iterate as *const ()).cast(),
-        PART_CONTENT_ADVANCE_SYMBOL => (nvs_core_request_part_content_advance as *const ()).cast(),
-        PART_CONTENT_CURRENT_SYMBOL => (nvs_core_request_part_content_current as *const ()).cast(),
-        FILES_ITERATE_SYMBOL => (nvs_core_request_files_iterate as *const ()).cast(),
-        FILES_ADVANCE_SYMBOL => (nvs_core_request_files_advance as *const ()).cast(),
-        FILES_CURRENT_SYMBOL => (nvs_core_request_files_current as *const ()).cast(),
-        BODY_STREAM_ITERATE_SYMBOL => (nvs_core_request_body_stream_iterate as *const ()).cast(),
-        BODY_STREAM_ADVANCE_SYMBOL => (nvs_core_request_body_stream_advance as *const ()).cast(),
-        BODY_STREAM_CURRENT_SYMBOL => (nvs_core_request_body_stream_current as *const ()).cast(),
+        "nvs_core_request_form_fields" => nvs_core_request_form_fields::ENTRY,
+        "nvs_core_request_form_fields_as" => nvs_core_request_form_fields_as::ENTRY,
+        "nvs_core_request_part_name" => nvs_core_request_part_name::ENTRY,
+        "nvs_core_request_part_filename" => nvs_core_request_part_filename::ENTRY,
+        "nvs_core_request_part_content_type" => nvs_core_request_part_content_type::ENTRY,
+        "nvs_core_request_part_content" => nvs_core_request_part_content::ENTRY,
+        "nvs_core_request_part_read_all" => nvs_core_request_part_read_all::ENTRY,
+        "nvs_core_request_part_save_to" => nvs_core_request_part_save_to::ENTRY,
+        "nvs_core_request_part_peek" => nvs_core_request_part_peek::ENTRY,
+        "nvs_core_request_body_stream_peek" => nvs_core_request_body_stream_peek::ENTRY,
+        PART_CONTENT_ITERATE_SYMBOL => nvs_core_request_part_content_iterate::ENTRY,
+        PART_CONTENT_ADVANCE_SYMBOL => nvs_core_request_part_content_advance::ENTRY,
+        PART_CONTENT_CURRENT_SYMBOL => nvs_core_request_part_content_current::ENTRY,
+        FILES_ITERATE_SYMBOL => nvs_core_request_files_iterate::ENTRY,
+        FILES_ADVANCE_SYMBOL => nvs_core_request_files_advance::ENTRY,
+        FILES_CURRENT_SYMBOL => nvs_core_request_files_current::ENTRY,
+        BODY_STREAM_ITERATE_SYMBOL => nvs_core_request_body_stream_iterate::ENTRY,
+        BODY_STREAM_ADVANCE_SYMBOL => nvs_core_request_body_stream_advance::ENTRY,
+        BODY_STREAM_CURRENT_SYMBOL => nvs_core_request_body_stream_current::ENTRY,
         _ => return None,
     }))
 }

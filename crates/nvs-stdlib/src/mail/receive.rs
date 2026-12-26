@@ -1032,30 +1032,30 @@ nvs_runtime::nvs_helper! {
 
 /// This module's arm of the `Core` symbol table — see [`crate::address`].
 pub(super) fn address(symbol: &str) -> Option<nvs_runtime::Entry> {
-    let helper: nvs_runtime::NvsFn = match symbol {
-        "nvs_core_mail_message_parse" => nvs_core_mail_message_parse,
-        "nvs_core_mail_message_message_id" => nvs_core_mail_message_message_id,
-        "nvs_core_mail_message_from" => nvs_core_mail_message_from,
-        "nvs_core_mail_message_to" => nvs_core_mail_message_to,
-        "nvs_core_mail_message_cc" => nvs_core_mail_message_cc,
-        "nvs_core_mail_message_reply_to" => nvs_core_mail_message_reply_to,
-        "nvs_core_mail_message_subject" => nvs_core_mail_message_subject,
-        "nvs_core_mail_message_date" => nvs_core_mail_message_date,
-        "nvs_core_mail_message_header" => nvs_core_mail_message_header,
-        "nvs_core_mail_message_in_reply_to" => nvs_core_mail_message_in_reply_to,
-        "nvs_core_mail_message_references" => nvs_core_mail_message_references,
-        "nvs_core_mail_message_text" => nvs_core_mail_message_text,
-        "nvs_core_mail_message_html" => nvs_core_mail_message_html,
-        "nvs_core_mail_message_attachments" => nvs_core_mail_message_attachments,
-        "nvs_core_mail_message_raw" => nvs_core_mail_message_raw,
-        "nvs_core_mail_message_kind" => nvs_core_mail_message_kind,
-        "nvs_core_mail_message_answers" => nvs_core_mail_message_answers,
-        "nvs_core_mail_message_report" => nvs_core_mail_message_report,
-        "nvs_core_mail_message_bounce_tag" => nvs_core_mail_message_bounce_tag,
-        "nvs_core_mail_message_uid" => nvs_core_mail_message_uid,
+    let helper: nvs_runtime::Borrowed = match symbol {
+        "nvs_core_mail_message_parse" => nvs_core_mail_message_parse::ENTRY,
+        "nvs_core_mail_message_message_id" => nvs_core_mail_message_message_id::ENTRY,
+        "nvs_core_mail_message_from" => nvs_core_mail_message_from::ENTRY,
+        "nvs_core_mail_message_to" => nvs_core_mail_message_to::ENTRY,
+        "nvs_core_mail_message_cc" => nvs_core_mail_message_cc::ENTRY,
+        "nvs_core_mail_message_reply_to" => nvs_core_mail_message_reply_to::ENTRY,
+        "nvs_core_mail_message_subject" => nvs_core_mail_message_subject::ENTRY,
+        "nvs_core_mail_message_date" => nvs_core_mail_message_date::ENTRY,
+        "nvs_core_mail_message_header" => nvs_core_mail_message_header::ENTRY,
+        "nvs_core_mail_message_in_reply_to" => nvs_core_mail_message_in_reply_to::ENTRY,
+        "nvs_core_mail_message_references" => nvs_core_mail_message_references::ENTRY,
+        "nvs_core_mail_message_text" => nvs_core_mail_message_text::ENTRY,
+        "nvs_core_mail_message_html" => nvs_core_mail_message_html::ENTRY,
+        "nvs_core_mail_message_attachments" => nvs_core_mail_message_attachments::ENTRY,
+        "nvs_core_mail_message_raw" => nvs_core_mail_message_raw::ENTRY,
+        "nvs_core_mail_message_kind" => nvs_core_mail_message_kind::ENTRY,
+        "nvs_core_mail_message_answers" => nvs_core_mail_message_answers::ENTRY,
+        "nvs_core_mail_message_report" => nvs_core_mail_message_report::ENTRY,
+        "nvs_core_mail_message_bounce_tag" => nvs_core_mail_message_bounce_tag::ENTRY,
+        "nvs_core_mail_message_uid" => nvs_core_mail_message_uid::ENTRY,
         _ => return classify::address(symbol),
     };
-    Some(nvs_runtime::Entry::borrowed((helper as *const ()).cast()))
+    Some(nvs_runtime::Entry::borrowed(helper))
 }
 
 /// `raw` parsed into a new instance, with one reference the caller owns: what `parse` returns.

@@ -513,16 +513,16 @@ pub(crate) const FAILURE_FIELDS: &[&str] = &["class", "message"];
 /// belongs to another domain. See [`crate::address_of`].
 pub(crate) fn address(symbol: &str) -> Option<nvs_runtime::Entry> {
     Some(nvs_runtime::Entry::borrowed(match symbol {
-        SPAWN_SYMBOL => (nvs_core_script_spawn as *const ()).cast(),
-        SPAWN_METHOD_SYMBOL => (nvs_core_script_spawn_method as *const ()).cast(),
-        AWAIT_SYMBOL => (nvs_core_script_await as *const ()).cast(),
-        ARGS_SYMBOL => (nvs_core_script_arguments as *const ()).cast(),
-        ON_EXIT_SYMBOL => (nvs_core_script_on_exit as *const ()).cast(),
-        FINISH_SYMBOL => (nvs_core_script_finish as *const ()).cast(),
-        REASON_SYMBOL => (nvs_core_script_exit_report_reason as *const ()).cast(),
-        STATUS_SYMBOL => (nvs_core_script_exit_report_status as *const ()).cast(),
-        ERROR_SYMBOL => (nvs_core_script_exit_report_error as *const ()).cast(),
-        MEMORY_PEAK_SYMBOL => (nvs_core_script_exit_report_memory_peak as *const ()).cast(),
+        SPAWN_SYMBOL => nvs_core_script_spawn::ENTRY,
+        SPAWN_METHOD_SYMBOL => nvs_core_script_spawn_method::ENTRY,
+        AWAIT_SYMBOL => nvs_core_script_await::ENTRY,
+        ARGS_SYMBOL => nvs_core_script_arguments::ENTRY,
+        ON_EXIT_SYMBOL => nvs_core_script_on_exit::ENTRY,
+        FINISH_SYMBOL => nvs_core_script_finish::ENTRY,
+        REASON_SYMBOL => nvs_core_script_exit_report_reason::ENTRY,
+        STATUS_SYMBOL => nvs_core_script_exit_report_status::ENTRY,
+        ERROR_SYMBOL => nvs_core_script_exit_report_error::ENTRY,
+        MEMORY_PEAK_SYMBOL => nvs_core_script_exit_report_memory_peak::ENTRY,
         _ => return None,
     }))
 }

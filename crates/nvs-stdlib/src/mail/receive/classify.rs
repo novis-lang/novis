@@ -351,18 +351,20 @@ readers! {
 
 /// This module's arm of the `Core` symbol table — see [`crate::address`].
 pub(super) fn address(symbol: &str) -> Option<nvs_runtime::Entry> {
-    let helper: nvs_runtime::NvsFn = match symbol {
-        "nvs_core_mail_report_recipients" => nvs_core_mail_report_recipients,
-        "nvs_core_mail_report_recipient_address" => nvs_core_mail_report_recipient_address,
-        "nvs_core_mail_report_recipient_action" => nvs_core_mail_report_recipient_action,
-        "nvs_core_mail_report_recipient_status" => nvs_core_mail_report_recipient_status,
+    let helper: nvs_runtime::Borrowed = match symbol {
+        "nvs_core_mail_report_recipients" => nvs_core_mail_report_recipients::ENTRY,
+        "nvs_core_mail_report_recipient_address" => nvs_core_mail_report_recipient_address::ENTRY,
+        "nvs_core_mail_report_recipient_action" => nvs_core_mail_report_recipient_action::ENTRY,
+        "nvs_core_mail_report_recipient_status" => nvs_core_mail_report_recipient_status::ENTRY,
         "nvs_core_mail_report_recipient_is_permanent" => {
-            nvs_core_mail_report_recipient_is_permanent
+            nvs_core_mail_report_recipient_is_permanent::ENTRY
         }
-        "nvs_core_mail_report_recipient_diagnostic" => nvs_core_mail_report_recipient_diagnostic,
+        "nvs_core_mail_report_recipient_diagnostic" => {
+            nvs_core_mail_report_recipient_diagnostic::ENTRY
+        }
         _ => return None,
     };
-    Some(nvs_runtime::Entry::borrowed((helper as *const ()).cast()))
+    Some(nvs_runtime::Entry::borrowed(helper))
 }
 
 #[cfg(test)]

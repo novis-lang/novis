@@ -463,22 +463,12 @@ const RETRY_AFTER_DOC: MethodDoc = MethodDoc {
 /// belongs to another domain. See [`crate::address`].
 pub(crate) fn address(symbol: &str) -> Option<nvs_runtime::Entry> {
     Some(nvs_runtime::Entry::borrowed(match symbol {
-        "nvs_core_ratelimit_consume" => (nvs_core_ratelimit_consume as *const ()).cast(),
-        "nvs_core_ratelimit_consume_locally" => {
-            (nvs_core_ratelimit_consume_locally as *const ()).cast()
-        }
-        "nvs_core_ratelimit_decision_is_allowed" => {
-            (nvs_core_ratelimit_decision_is_allowed as *const ()).cast()
-        }
-        "nvs_core_ratelimit_decision_limit" => {
-            (nvs_core_ratelimit_decision_limit as *const ()).cast()
-        }
-        "nvs_core_ratelimit_decision_remaining" => {
-            (nvs_core_ratelimit_decision_remaining as *const ()).cast()
-        }
-        "nvs_core_ratelimit_decision_retry_after" => {
-            (nvs_core_ratelimit_decision_retry_after as *const ()).cast()
-        }
+        "nvs_core_ratelimit_consume" => nvs_core_ratelimit_consume::ENTRY,
+        "nvs_core_ratelimit_consume_locally" => nvs_core_ratelimit_consume_locally::ENTRY,
+        "nvs_core_ratelimit_decision_is_allowed" => nvs_core_ratelimit_decision_is_allowed::ENTRY,
+        "nvs_core_ratelimit_decision_limit" => nvs_core_ratelimit_decision_limit::ENTRY,
+        "nvs_core_ratelimit_decision_remaining" => nvs_core_ratelimit_decision_remaining::ENTRY,
+        "nvs_core_ratelimit_decision_retry_after" => nvs_core_ratelimit_decision_retry_after::ENTRY,
         _ => return None,
     }))
 }

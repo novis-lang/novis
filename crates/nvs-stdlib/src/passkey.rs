@@ -718,27 +718,17 @@ pub(crate) fn address(symbol: &str) -> Option<nvs_runtime::Entry> {
         "nvs_core_passkey_register_options" => {
             return Some(nvs_core_passkey_register_options::entry());
         }
-        "nvs_core_passkey_verify_registration" => {
-            (nvs_core_passkey_verify_registration as *const ()).cast()
-        }
+        "nvs_core_passkey_verify_registration" => nvs_core_passkey_verify_registration::ENTRY,
         "nvs_core_passkey_sign_in_options" => {
             return Some(nvs_core_passkey_sign_in_options::entry());
         }
-        "nvs_core_passkey_credential_id_of" => {
-            (nvs_core_passkey_credential_id_of as *const ()).cast()
-        }
-        "nvs_core_passkey_verify_sign_in" => (nvs_core_passkey_verify_sign_in as *const ()).cast(),
-        "nvs_core_passkey_credential_of" => (nvs_core_passkey_credential_of as *const ()).cast(),
-        "nvs_core_passkey_credential_id" => (nvs_core_passkey_credential_id as *const ()).cast(),
-        "nvs_core_passkey_credential_public_key" => {
-            (nvs_core_passkey_credential_public_key as *const ()).cast()
-        }
-        "nvs_core_passkey_credential_algorithm" => {
-            (nvs_core_passkey_credential_algorithm as *const ()).cast()
-        }
-        "nvs_core_passkey_credential_sign_count" => {
-            (nvs_core_passkey_credential_sign_count as *const ()).cast()
-        }
+        "nvs_core_passkey_credential_id_of" => nvs_core_passkey_credential_id_of::ENTRY,
+        "nvs_core_passkey_verify_sign_in" => nvs_core_passkey_verify_sign_in::ENTRY,
+        "nvs_core_passkey_credential_of" => nvs_core_passkey_credential_of::ENTRY,
+        "nvs_core_passkey_credential_id" => nvs_core_passkey_credential_id::ENTRY,
+        "nvs_core_passkey_credential_public_key" => nvs_core_passkey_credential_public_key::ENTRY,
+        "nvs_core_passkey_credential_algorithm" => nvs_core_passkey_credential_algorithm::ENTRY,
+        "nvs_core_passkey_credential_sign_count" => nvs_core_passkey_credential_sign_count::ENTRY,
         _ => return None,
     }))
 }

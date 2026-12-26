@@ -393,16 +393,12 @@ const GONE_DOC: MethodDoc = MethodDoc {
 /// domain. See [`crate::symbols`].
 pub(crate) fn address(symbol: &str) -> Option<nvs_runtime::Entry> {
     Some(nvs_runtime::Entry::borrowed(match symbol {
-        "nvs_core_webpush_subscription" => (nvs_core_webpush_subscription as *const ()).cast(),
-        "nvs_core_webpush_subscription_endpoint" => {
-            (nvs_core_webpush_subscription_endpoint as *const ()).cast()
-        }
-        "nvs_core_webpush_application_server_key" => {
-            (nvs_core_webpush_application_server_key as *const ()).cast()
-        }
-        "nvs_core_webpush_send" => (nvs_core_webpush_send as *const ()).cast(),
-        "nvs_core_webpush_sent_status" => (nvs_core_webpush_sent_status as *const ()).cast(),
-        "nvs_core_webpush_sent_is_gone" => (nvs_core_webpush_sent_is_gone as *const ()).cast(),
+        "nvs_core_webpush_subscription" => nvs_core_webpush_subscription::ENTRY,
+        "nvs_core_webpush_subscription_endpoint" => nvs_core_webpush_subscription_endpoint::ENTRY,
+        "nvs_core_webpush_application_server_key" => nvs_core_webpush_application_server_key::ENTRY,
+        "nvs_core_webpush_send" => nvs_core_webpush_send::ENTRY,
+        "nvs_core_webpush_sent_status" => nvs_core_webpush_sent_status::ENTRY,
+        "nvs_core_webpush_sent_is_gone" => nvs_core_webpush_sent_is_gone::ENTRY,
         _ => return None,
     }))
 }

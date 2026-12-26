@@ -191,11 +191,11 @@ const LOAD_AVERAGE_DOC: MethodDoc = MethodDoc {
 /// belongs to another domain. See [`crate::symbols`].
 pub(crate) fn address(symbol: &str) -> Option<nvs_runtime::Entry> {
     Some(nvs_runtime::Entry::borrowed(match symbol {
-        "nvs_core_os_pid" => (nvs_core_os_pid as *const ()).cast(),
-        "nvs_core_os_hostname" => (nvs_core_os_hostname as *const ()).cast(),
-        "nvs_core_os_cpu_count" => (nvs_core_os_cpu_count as *const ()).cast(),
-        "nvs_core_os_resident_bytes" => (nvs_core_os_resident_bytes as *const ()).cast(),
-        "nvs_core_os_load_average" => (nvs_core_os_load_average as *const ()).cast(),
+        "nvs_core_os_pid" => nvs_core_os_pid::ENTRY,
+        "nvs_core_os_hostname" => nvs_core_os_hostname::ENTRY,
+        "nvs_core_os_cpu_count" => nvs_core_os_cpu_count::ENTRY,
+        "nvs_core_os_resident_bytes" => nvs_core_os_resident_bytes::ENTRY,
+        "nvs_core_os_load_average" => nvs_core_os_load_average::ENTRY,
         _ => return None,
     }))
 }

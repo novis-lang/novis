@@ -935,20 +935,20 @@ const ENCODE_EACH_OPTIONS: &[CoreOption] = &[CoreOption {
 /// belongs to another domain. See [`crate::symbols`].
 pub(crate) fn address(symbol: &str) -> Option<nvs_runtime::Entry> {
     Some(nvs_runtime::Entry::borrowed(match symbol {
-        "nvs_core_json_encode" => (nvs_core_json_encode as *const ()).cast(),
-        "nvs_core_json_decode" => (nvs_core_json_decode as *const ()).cast(),
-        "nvs_core_json_decode_as" => (nvs_core_json_decode_as as *const ()).cast(),
-        "nvs_core_json_is_valid" => (nvs_core_json_is_valid as *const ()).cast(),
-        "nvs_core_json_decode_each" => (each::nvs_core_json_decode_each as *const ()).cast(),
-        "nvs_core_json_encode_each" => (pieces::nvs_core_json_encode_each as *const ()).cast(),
+        "nvs_core_json_encode" => nvs_core_json_encode::ENTRY,
+        "nvs_core_json_decode" => nvs_core_json_decode::ENTRY,
+        "nvs_core_json_decode_as" => nvs_core_json_decode_as::ENTRY,
+        "nvs_core_json_is_valid" => nvs_core_json_is_valid::ENTRY,
+        "nvs_core_json_decode_each" => each::nvs_core_json_decode_each::ENTRY,
+        "nvs_core_json_encode_each" => pieces::nvs_core_json_encode_each::ENTRY,
         // The two walks' trios, which no registry row names: they are reached
         // by name through the dispatch roster, which resolves them here.
-        ELEMENTS_ITERATE_SYMBOL => (each::nvs_core_json_elements_iterate as *const ()).cast(),
-        ELEMENTS_ADVANCE_SYMBOL => (each::nvs_core_json_elements_advance as *const ()).cast(),
-        ELEMENTS_CURRENT_SYMBOL => (each::nvs_core_json_elements_current as *const ()).cast(),
-        PIECES_ITERATE_SYMBOL => (pieces::nvs_core_json_pieces_iterate as *const ()).cast(),
-        PIECES_ADVANCE_SYMBOL => (pieces::nvs_core_json_pieces_advance as *const ()).cast(),
-        PIECES_CURRENT_SYMBOL => (pieces::nvs_core_json_pieces_current as *const ()).cast(),
+        ELEMENTS_ITERATE_SYMBOL => each::nvs_core_json_elements_iterate::ENTRY,
+        ELEMENTS_ADVANCE_SYMBOL => each::nvs_core_json_elements_advance::ENTRY,
+        ELEMENTS_CURRENT_SYMBOL => each::nvs_core_json_elements_current::ENTRY,
+        PIECES_ITERATE_SYMBOL => pieces::nvs_core_json_pieces_iterate::ENTRY,
+        PIECES_ADVANCE_SYMBOL => pieces::nvs_core_json_pieces_advance::ENTRY,
+        PIECES_CURRENT_SYMBOL => pieces::nvs_core_json_pieces_current::ENTRY,
         _ => return None,
     }))
 }

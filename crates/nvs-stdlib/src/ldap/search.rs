@@ -1014,52 +1014,44 @@ nvs_runtime::nvs_helper! {
 /// belongs to another module. See [`crate::address`].
 pub(super) fn address(symbol: &str) -> Option<nvs_runtime::Entry> {
     Some(nvs_runtime::Entry::borrowed(match symbol {
-        "nvs_core_ldap_connection_whoami" => (nvs_core_ldap_connection_whoami as *const ()).cast(),
-        "nvs_core_ldap_connection_search" => (nvs_core_ldap_connection_search as *const ()).cast(),
-        "nvs_core_ldap_connection_read" => (nvs_core_ldap_connection_read as *const ()).cast(),
-        "nvs_core_ldap_connection_search_changes" => {
-            (nvs_core_ldap_connection_search_changes as *const ()).cast()
-        }
-        CHANGES_ITERATE_SYMBOL => (nvs_core_ldap_changes_iterate as *const ()).cast(),
-        CHANGES_ADVANCE_SYMBOL => (nvs_core_ldap_changes_advance as *const ()).cast(),
-        CHANGES_CURRENT_SYMBOL => (nvs_core_ldap_changes_current as *const ()).cast(),
-        "nvs_core_ldap_changes_cookie" => (nvs_core_ldap_changes_cookie as *const ()).cast(),
-        ENTRIES_ITERATE_SYMBOL => (nvs_core_ldap_entries_iterate as *const ()).cast(),
-        ENTRIES_ADVANCE_SYMBOL => (nvs_core_ldap_entries_advance as *const ()).cast(),
-        ENTRIES_CURRENT_SYMBOL => (nvs_core_ldap_entries_current as *const ()).cast(),
-        "nvs_core_ldap_entries_references" => {
-            (nvs_core_ldap_entries_references as *const ()).cast()
-        }
-        "nvs_core_ldap_entries_total" => (nvs_core_ldap_entries_total as *const ()).cast(),
-        "nvs_core_ldap_entry_to_array" => (nvs_core_ldap_entry_to_array as *const ()).cast(),
-        "nvs_core_ldap_entry_dn" => (nvs_core_ldap_entry_dn as *const ()).cast(),
-        "nvs_core_ldap_entry_has" => (nvs_core_ldap_entry_has as *const ()).cast(),
-        "nvs_core_ldap_entry_is_deleted" => (nvs_core_ldap_entry_is_deleted as *const ()).cast(),
+        "nvs_core_ldap_connection_whoami" => nvs_core_ldap_connection_whoami::ENTRY,
+        "nvs_core_ldap_connection_search" => nvs_core_ldap_connection_search::ENTRY,
+        "nvs_core_ldap_connection_read" => nvs_core_ldap_connection_read::ENTRY,
+        "nvs_core_ldap_connection_search_changes" => nvs_core_ldap_connection_search_changes::ENTRY,
+        CHANGES_ITERATE_SYMBOL => nvs_core_ldap_changes_iterate::ENTRY,
+        CHANGES_ADVANCE_SYMBOL => nvs_core_ldap_changes_advance::ENTRY,
+        CHANGES_CURRENT_SYMBOL => nvs_core_ldap_changes_current::ENTRY,
+        "nvs_core_ldap_changes_cookie" => nvs_core_ldap_changes_cookie::ENTRY,
+        ENTRIES_ITERATE_SYMBOL => nvs_core_ldap_entries_iterate::ENTRY,
+        ENTRIES_ADVANCE_SYMBOL => nvs_core_ldap_entries_advance::ENTRY,
+        ENTRIES_CURRENT_SYMBOL => nvs_core_ldap_entries_current::ENTRY,
+        "nvs_core_ldap_entries_references" => nvs_core_ldap_entries_references::ENTRY,
+        "nvs_core_ldap_entries_total" => nvs_core_ldap_entries_total::ENTRY,
+        "nvs_core_ldap_entry_to_array" => nvs_core_ldap_entry_to_array::ENTRY,
+        "nvs_core_ldap_entry_dn" => nvs_core_ldap_entry_dn::ENTRY,
+        "nvs_core_ldap_entry_has" => nvs_core_ldap_entry_has::ENTRY,
+        "nvs_core_ldap_entry_is_deleted" => nvs_core_ldap_entry_is_deleted::ENTRY,
         "nvs_core_ldap_entry_string" => return Some(nvs_core_ldap_entry_string::entry()),
-        "nvs_core_ldap_entry_strings" => (nvs_core_ldap_entry_strings as *const ()).cast(),
-        "nvs_core_ldap_entry_bytes" => (nvs_core_ldap_entry_bytes as *const ()).cast(),
-        "nvs_core_ldap_filter_equals" => (nvs_core_ldap_filter_equals as *const ()).cast(),
-        "nvs_core_ldap_filter_present" => (nvs_core_ldap_filter_present as *const ()).cast(),
-        "nvs_core_ldap_filter_starts_with" => {
-            (nvs_core_ldap_filter_starts_with as *const ()).cast()
-        }
-        "nvs_core_ldap_filter_ends_with" => (nvs_core_ldap_filter_ends_with as *const ()).cast(),
-        "nvs_core_ldap_filter_contains" => (nvs_core_ldap_filter_contains as *const ()).cast(),
-        "nvs_core_ldap_filter_at_least" => (nvs_core_ldap_filter_at_least as *const ()).cast(),
-        "nvs_core_ldap_filter_at_most" => (nvs_core_ldap_filter_at_most as *const ()).cast(),
-        "nvs_core_ldap_filter_approximately" => {
-            (nvs_core_ldap_filter_approximately as *const ()).cast()
-        }
-        "nvs_core_ldap_filter_all" => (nvs_core_ldap_filter_all as *const ()).cast(),
-        "nvs_core_ldap_filter_any" => (nvs_core_ldap_filter_any as *const ()).cast(),
-        "nvs_core_ldap_filter_not" => (nvs_core_ldap_filter_not as *const ()).cast(),
-        "nvs_core_ldap_filter_to_string" => (nvs_core_ldap_filter_to_string as *const ()).cast(),
-        "nvs_core_ldap_filter_parse" => (nvs_core_ldap_filter_parse as *const ()).cast(),
-        "nvs_core_ldap_ad_member_of" => (nvs_core_ldap_ad_member_of as *const ()).cast(),
-        "nvs_core_ldap_ad_enabled" => (nvs_core_ldap_ad_enabled as *const ()).cast(),
-        "nvs_core_ldap_ad_disabled" => (nvs_core_ldap_ad_disabled as *const ()).cast(),
-        "nvs_core_ldap_ad_bit_and" => (nvs_core_ldap_ad_bit_and as *const ()).cast(),
-        "nvs_core_ldap_ad_bit_or" => (nvs_core_ldap_ad_bit_or as *const ()).cast(),
+        "nvs_core_ldap_entry_strings" => nvs_core_ldap_entry_strings::ENTRY,
+        "nvs_core_ldap_entry_bytes" => nvs_core_ldap_entry_bytes::ENTRY,
+        "nvs_core_ldap_filter_equals" => nvs_core_ldap_filter_equals::ENTRY,
+        "nvs_core_ldap_filter_present" => nvs_core_ldap_filter_present::ENTRY,
+        "nvs_core_ldap_filter_starts_with" => nvs_core_ldap_filter_starts_with::ENTRY,
+        "nvs_core_ldap_filter_ends_with" => nvs_core_ldap_filter_ends_with::ENTRY,
+        "nvs_core_ldap_filter_contains" => nvs_core_ldap_filter_contains::ENTRY,
+        "nvs_core_ldap_filter_at_least" => nvs_core_ldap_filter_at_least::ENTRY,
+        "nvs_core_ldap_filter_at_most" => nvs_core_ldap_filter_at_most::ENTRY,
+        "nvs_core_ldap_filter_approximately" => nvs_core_ldap_filter_approximately::ENTRY,
+        "nvs_core_ldap_filter_all" => nvs_core_ldap_filter_all::ENTRY,
+        "nvs_core_ldap_filter_any" => nvs_core_ldap_filter_any::ENTRY,
+        "nvs_core_ldap_filter_not" => nvs_core_ldap_filter_not::ENTRY,
+        "nvs_core_ldap_filter_to_string" => nvs_core_ldap_filter_to_string::ENTRY,
+        "nvs_core_ldap_filter_parse" => nvs_core_ldap_filter_parse::ENTRY,
+        "nvs_core_ldap_ad_member_of" => nvs_core_ldap_ad_member_of::ENTRY,
+        "nvs_core_ldap_ad_enabled" => nvs_core_ldap_ad_enabled::ENTRY,
+        "nvs_core_ldap_ad_disabled" => nvs_core_ldap_ad_disabled::ENTRY,
+        "nvs_core_ldap_ad_bit_and" => nvs_core_ldap_ad_bit_and::ENTRY,
+        "nvs_core_ldap_ad_bit_or" => nvs_core_ldap_ad_bit_or::ENTRY,
         _ => return None,
     }))
 }

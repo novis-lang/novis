@@ -379,14 +379,14 @@ const LOW_SLOT: usize = 1;
 /// belongs to another domain. See [`crate::symbols`].
 pub(crate) fn address(symbol: &str) -> Option<nvs_runtime::Entry> {
     Some(nvs_runtime::Entry::borrowed(match symbol {
-        "nvs_core_uuid_v4" => (nvs_core_uuid_v4 as *const ()).cast(),
-        "nvs_core_uuid_v7" => (nvs_core_uuid_v7 as *const ()).cast(),
-        "nvs_core_uuid_parse" => (nvs_core_uuid_parse as *const ()).cast(),
-        "nvs_core_uuid_try_parse" => (nvs_core_uuid_try_parse as *const ()).cast(),
-        "nvs_core_uuid_from_bytes" => (nvs_core_uuid_from_bytes as *const ()).cast(),
-        "nvs_core_uuid_to_string" => (nvs_core_uuid_to_string as *const ()).cast(),
-        "nvs_core_uuid_format" => (nvs_core_uuid_format as *const ()).cast(),
-        "nvs_core_uuid_to_bytes" => (nvs_core_uuid_to_bytes as *const ()).cast(),
+        "nvs_core_uuid_v4" => nvs_core_uuid_v4::ENTRY,
+        "nvs_core_uuid_v7" => nvs_core_uuid_v7::ENTRY,
+        "nvs_core_uuid_parse" => nvs_core_uuid_parse::ENTRY,
+        "nvs_core_uuid_try_parse" => nvs_core_uuid_try_parse::ENTRY,
+        "nvs_core_uuid_from_bytes" => nvs_core_uuid_from_bytes::ENTRY,
+        "nvs_core_uuid_to_string" => nvs_core_uuid_to_string::ENTRY,
+        "nvs_core_uuid_format" => nvs_core_uuid_format::ENTRY,
+        "nvs_core_uuid_to_bytes" => nvs_core_uuid_to_bytes::ENTRY,
         _ => return None,
     }))
 }

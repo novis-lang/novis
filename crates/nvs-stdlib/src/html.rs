@@ -703,22 +703,20 @@ const SANITIZE_DOC: MethodDoc = MethodDoc {
 /// belongs to another domain. See [`crate::symbols`].
 pub(crate) fn address(symbol: &str) -> Option<nvs_runtime::Entry> {
     Some(nvs_runtime::Entry::borrowed(match symbol {
-        "nvs_core_html_escape" => (nvs_core_html_escape as *const ()).cast(),
-        "nvs_core_html_attributes" => (attributes::nvs_core_html_attributes as *const ()).cast(),
-        "nvs_core_html_merge_attributes" => {
-            (attributes::nvs_core_html_merge_attributes as *const ()).cast()
-        }
-        "nvs_core_html_join" => (nvs_core_html_join as *const ()).cast(),
-        "nvs_core_html_later" => (nvs_core_html_later as *const ()).cast(),
-        "nvs_core_html_parse" => (nvs_core_html_parse as *const ()).cast(),
-        "nvs_core_html_sanitize" => (nvs_core_html_sanitize as *const ()).cast(),
-        "nvs_core_html_to_source" => (nvs_core_html_to_source as *const ()).cast(),
-        "nvs_core_html_from_source" => (nvs_core_html_from_source as *const ()).cast(),
-        MARKUP_SYMBOL => (nvs_core_html_markup as *const ()).cast(),
-        MARKUP_CONCAT_SYMBOL => (nvs_core_html_markup_concat as *const ()).cast(),
-        MARKUP_APPEND_SYMBOL => (nvs_core_html_markup_append as *const ()).cast(),
-        ESCAPE_TEXT_SYMBOL => (nvs_core_html_escape_text as *const ()).cast(),
-        MARKUP_TEXT_SYMBOL => (nvs_core_html_markup_text as *const ()).cast(),
+        "nvs_core_html_escape" => nvs_core_html_escape::ENTRY,
+        "nvs_core_html_attributes" => attributes::nvs_core_html_attributes::ENTRY,
+        "nvs_core_html_merge_attributes" => attributes::nvs_core_html_merge_attributes::ENTRY,
+        "nvs_core_html_join" => nvs_core_html_join::ENTRY,
+        "nvs_core_html_later" => nvs_core_html_later::ENTRY,
+        "nvs_core_html_parse" => nvs_core_html_parse::ENTRY,
+        "nvs_core_html_sanitize" => nvs_core_html_sanitize::ENTRY,
+        "nvs_core_html_to_source" => nvs_core_html_to_source::ENTRY,
+        "nvs_core_html_from_source" => nvs_core_html_from_source::ENTRY,
+        MARKUP_SYMBOL => nvs_core_html_markup::ENTRY,
+        MARKUP_CONCAT_SYMBOL => nvs_core_html_markup_concat::ENTRY,
+        MARKUP_APPEND_SYMBOL => nvs_core_html_markup_append::ENTRY,
+        ESCAPE_TEXT_SYMBOL => nvs_core_html_escape_text::ENTRY,
+        MARKUP_TEXT_SYMBOL => nvs_core_html_markup_text::ENTRY,
         _ => return None,
     }))
 }

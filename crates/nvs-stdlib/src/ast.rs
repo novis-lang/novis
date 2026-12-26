@@ -568,13 +568,13 @@ fn flatten(children: &Value, out: &mut NvsArray) {
 /// belongs to another domain. See [`crate::address`].
 pub(crate) fn address(symbol: &str) -> Option<nvs_runtime::Entry> {
     Some(nvs_runtime::Entry::borrowed(match symbol {
-        "nvs_core_ast_parse" => (nvs_core_ast_parse as *const ()).cast(),
-        "nvs_core_ast_node_kind" => (nvs_core_ast_node_kind as *const ()).cast(),
-        "nvs_core_ast_node_children" => (nvs_core_ast_node_children as *const ()).cast(),
-        "nvs_core_ast_node_nodes" => (nvs_core_ast_node_nodes as *const ()).cast(),
-        "nvs_core_ast_node_line" => (nvs_core_ast_node_line as *const ()).cast(),
-        "nvs_core_ast_node_column" => (nvs_core_ast_node_column as *const ()).cast(),
-        "nvs_core_ast_node_offset" => (nvs_core_ast_node_offset as *const ()).cast(),
+        "nvs_core_ast_parse" => nvs_core_ast_parse::ENTRY,
+        "nvs_core_ast_node_kind" => nvs_core_ast_node_kind::ENTRY,
+        "nvs_core_ast_node_children" => nvs_core_ast_node_children::ENTRY,
+        "nvs_core_ast_node_nodes" => nvs_core_ast_node_nodes::ENTRY,
+        "nvs_core_ast_node_line" => nvs_core_ast_node_line::ENTRY,
+        "nvs_core_ast_node_column" => nvs_core_ast_node_column::ENTRY,
+        "nvs_core_ast_node_offset" => nvs_core_ast_node_offset::ENTRY,
         _ => return None,
     }))
 }

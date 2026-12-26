@@ -252,7 +252,7 @@ pub fn construct_needs(construct: &str) -> impl Iterator<Item = Cap> + '_ {
 /// belongs to another domain. See [`crate::address_of`].
 pub(crate) fn address(symbol: &str) -> Option<nvs_runtime::Entry> {
     Some(nvs_runtime::Entry::borrowed(match symbol {
-        "nvs_core_cap_has" => (nvs_core_cap_has as *const ()).cast(),
+        "nvs_core_cap_has" => nvs_core_cap_has::ENTRY,
         _ => return None,
     }))
 }

@@ -240,21 +240,17 @@ const SUMMARY_FAILED_TESTS_DOC: MethodDoc = MethodDoc {
 /// Where each member's helper lives.
 pub(crate) fn address(symbol: &str) -> Option<nvs_runtime::Entry> {
     Some(nvs_runtime::Entry::borrowed(match symbol {
-        "nvs_core_test_outcome_class" => (nvs_core_test_outcome_class as *const ()).cast(),
-        "nvs_core_test_outcome_name" => (nvs_core_test_outcome_name as *const ()).cast(),
-        "nvs_core_test_outcome_attempt" => (nvs_core_test_outcome_attempt as *const ()).cast(),
-        "nvs_core_test_outcome_has_passed" => {
-            (nvs_core_test_outcome_has_passed as *const ()).cast()
-        }
-        "nvs_core_test_outcome_failures" => (nvs_core_test_outcome_failures as *const ()).cast(),
-        "nvs_core_test_summary_class" => (nvs_core_test_summary_class as *const ()).cast(),
-        "nvs_core_test_summary_passed" => (nvs_core_test_summary_passed as *const ()).cast(),
-        "nvs_core_test_summary_failed" => (nvs_core_test_summary_failed as *const ()).cast(),
-        "nvs_core_test_summary_flaky" => (nvs_core_test_summary_flaky as *const ()).cast(),
-        "nvs_core_test_summary_skipped" => (nvs_core_test_summary_skipped as *const ()).cast(),
-        "nvs_core_test_summary_failed_tests" => {
-            (nvs_core_test_summary_failed_tests as *const ()).cast()
-        }
+        "nvs_core_test_outcome_class" => nvs_core_test_outcome_class::ENTRY,
+        "nvs_core_test_outcome_name" => nvs_core_test_outcome_name::ENTRY,
+        "nvs_core_test_outcome_attempt" => nvs_core_test_outcome_attempt::ENTRY,
+        "nvs_core_test_outcome_has_passed" => nvs_core_test_outcome_has_passed::ENTRY,
+        "nvs_core_test_outcome_failures" => nvs_core_test_outcome_failures::ENTRY,
+        "nvs_core_test_summary_class" => nvs_core_test_summary_class::ENTRY,
+        "nvs_core_test_summary_passed" => nvs_core_test_summary_passed::ENTRY,
+        "nvs_core_test_summary_failed" => nvs_core_test_summary_failed::ENTRY,
+        "nvs_core_test_summary_flaky" => nvs_core_test_summary_flaky::ENTRY,
+        "nvs_core_test_summary_skipped" => nvs_core_test_summary_skipped::ENTRY,
+        "nvs_core_test_summary_failed_tests" => nvs_core_test_summary_failed_tests::ENTRY,
         _ => return None,
     }))
 }

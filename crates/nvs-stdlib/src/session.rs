@@ -2979,29 +2979,17 @@ fn reason(fault: &Fault) -> &str {
 /// domain. See [`crate::address`].
 pub(crate) fn address(symbol: &str) -> Option<nvs_runtime::Entry> {
     Some(nvs_runtime::Entry::borrowed(match symbol {
-        "nvs_core_session_open_with_identifier" => {
-            (nvs_core_session_open_with_identifier as *const ()).cast()
-        }
-        "nvs_core_session_get" => (nvs_core_session_get as *const ()).cast(),
-        "nvs_core_session_set_short_lived" => {
-            (nvs_core_session_set_short_lived as *const ()).cast()
-        }
-        "nvs_core_session_set_long_lived" => (nvs_core_session_set_long_lived as *const ()).cast(),
-        "nvs_core_session_remove" => (nvs_core_session_remove as *const ()).cast(),
-        "nvs_core_session_clear_short_lived" => {
-            (nvs_core_session_clear_short_lived as *const ()).cast()
-        }
-        "nvs_core_session_clear_long_lived" => {
-            (nvs_core_session_clear_long_lived as *const ()).cast()
-        }
-        "nvs_core_session_clear_all" => (nvs_core_session_clear_all as *const ()).cast(),
-        "nvs_core_session_regenerate" => (nvs_core_session_regenerate as *const ()).cast(),
-        "nvs_core_session_set_short_lived_secret" => {
-            (nvs_core_session_set_short_lived_secret as *const ()).cast()
-        }
-        "nvs_core_session_set_long_lived_secret" => {
-            (nvs_core_session_set_long_lived_secret as *const ()).cast()
-        }
+        "nvs_core_session_open_with_identifier" => nvs_core_session_open_with_identifier::ENTRY,
+        "nvs_core_session_get" => nvs_core_session_get::ENTRY,
+        "nvs_core_session_set_short_lived" => nvs_core_session_set_short_lived::ENTRY,
+        "nvs_core_session_set_long_lived" => nvs_core_session_set_long_lived::ENTRY,
+        "nvs_core_session_remove" => nvs_core_session_remove::ENTRY,
+        "nvs_core_session_clear_short_lived" => nvs_core_session_clear_short_lived::ENTRY,
+        "nvs_core_session_clear_long_lived" => nvs_core_session_clear_long_lived::ENTRY,
+        "nvs_core_session_clear_all" => nvs_core_session_clear_all::ENTRY,
+        "nvs_core_session_regenerate" => nvs_core_session_regenerate::ENTRY,
+        "nvs_core_session_set_short_lived_secret" => nvs_core_session_set_short_lived_secret::ENTRY,
+        "nvs_core_session_set_long_lived_secret" => nvs_core_session_set_long_lived_secret::ENTRY,
         "nvs_core_session_get_secret" => return Some(nvs_core_session_get_secret::entry()),
         _ => return None,
     }))

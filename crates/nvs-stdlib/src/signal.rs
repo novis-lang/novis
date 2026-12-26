@@ -127,7 +127,7 @@ const ON_SHUTDOWN_DOC: MethodDoc = MethodDoc {
 /// belongs to another domain. See [`crate::address_of`].
 pub(crate) fn address(symbol: &str) -> Option<nvs_runtime::Entry> {
     Some(nvs_runtime::Entry::borrowed(match symbol {
-        "nvs_core_signal_on_shutdown" => (nvs_core_signal_on_shutdown as *const ()).cast(),
+        "nvs_core_signal_on_shutdown" => nvs_core_signal_on_shutdown::ENTRY,
         _ => return None,
     }))
 }

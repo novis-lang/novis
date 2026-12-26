@@ -585,28 +585,22 @@ fn password_at(args: &[Value], at: usize, member: &str) -> Result<String, Fault>
 
 /// The address of one of this module's symbols, or `None` for a symbol that
 /// belongs to another module. See [`crate::address`].
-pub(super) fn address(symbol: &str) -> Option<*const u8> {
+pub(super) fn address(symbol: &str) -> Option<nvs_runtime::Borrowed> {
     Some(match symbol {
-        "nvs_core_ldap_change_add" => (nvs_core_ldap_change_add as *const ()).cast(),
-        "nvs_core_ldap_change_remove" => (nvs_core_ldap_change_remove as *const ()).cast(),
-        "nvs_core_ldap_change_remove_all" => (nvs_core_ldap_change_remove_all as *const ()).cast(),
-        "nvs_core_ldap_change_replace" => (nvs_core_ldap_change_replace as *const ()).cast(),
-        "nvs_core_ldap_connection_modify" => (nvs_core_ldap_connection_modify as *const ()).cast(),
-        "nvs_core_ldap_connection_add" => (nvs_core_ldap_connection_add as *const ()).cast(),
-        "nvs_core_ldap_connection_delete" => (nvs_core_ldap_connection_delete as *const ()).cast(),
-        "nvs_core_ldap_connection_rename" => (nvs_core_ldap_connection_rename as *const ()).cast(),
-        "nvs_core_ldap_connection_set_password" => {
-            (nvs_core_ldap_connection_set_password as *const ()).cast()
-        }
+        "nvs_core_ldap_change_add" => nvs_core_ldap_change_add::ENTRY,
+        "nvs_core_ldap_change_remove" => nvs_core_ldap_change_remove::ENTRY,
+        "nvs_core_ldap_change_remove_all" => nvs_core_ldap_change_remove_all::ENTRY,
+        "nvs_core_ldap_change_replace" => nvs_core_ldap_change_replace::ENTRY,
+        "nvs_core_ldap_connection_modify" => nvs_core_ldap_connection_modify::ENTRY,
+        "nvs_core_ldap_connection_add" => nvs_core_ldap_connection_add::ENTRY,
+        "nvs_core_ldap_connection_delete" => nvs_core_ldap_connection_delete::ENTRY,
+        "nvs_core_ldap_connection_rename" => nvs_core_ldap_connection_rename::ENTRY,
+        "nvs_core_ldap_connection_set_password" => nvs_core_ldap_connection_set_password::ENTRY,
         "nvs_core_ldap_connection_change_password" => {
-            (nvs_core_ldap_connection_change_password as *const ()).cast()
+            nvs_core_ldap_connection_change_password::ENTRY
         }
-        "nvs_core_ldap_connection_authenticate" => {
-            (nvs_core_ldap_connection_authenticate as *const ()).cast()
-        }
-        "nvs_core_ldap_connection_has_value" => {
-            (nvs_core_ldap_connection_has_value as *const ()).cast()
-        }
+        "nvs_core_ldap_connection_authenticate" => nvs_core_ldap_connection_authenticate::ENTRY,
+        "nvs_core_ldap_connection_has_value" => nvs_core_ldap_connection_has_value::ENTRY,
         _ => return None,
     })
 }
