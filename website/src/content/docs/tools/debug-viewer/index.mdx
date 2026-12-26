@@ -45,6 +45,10 @@ run on this computer. So you run `nvs debug open` once in each browser, and agai
 When `nvs debug` listens on `127.0.0.1`, it prints the address of the viewer. This address does not
 contain the token. Open it in a signed-in browser, or run `nvs debug open`.
 
+The cookie contains your token. Your browser sends it to every server that you open at the same
+address, such as `127.0.0.1` or `localhost`, on every port. So open only local servers that you
+trust in this browser.
+
 `nvs debug list` prints each `nvs debug` that runs for your user account. Each line has a link to
 the viewer and the project folder. The link is the address with the token in it, so do not share
 it. The command tests each link first, and it prints only the links that work.

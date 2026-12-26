@@ -81,6 +81,7 @@ pub(crate) mod runs;
 pub(crate) mod search;
 pub(crate) mod secure;
 pub(crate) mod settings;
+pub(crate) mod sign_in;
 pub(crate) mod snapshots;
 pub(crate) mod source;
 pub(crate) mod stream;

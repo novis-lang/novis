@@ -1577,3 +1577,67 @@ fn nvs_debug_open_opens_no_address_a_project_names() {
         assert!(!err.contains("opened the debug viewer"), "{url}: {err}");
     }
 }
+
+/// The attack: another account of the computer reads the arguments of the program that opens the
+/// browser, as `ps` shows them. They have no token. The code in them signs in once.
+// covers: tools:cli/nvs-debug-open
+#[cfg(target_os = "linux")]
+#[test]
+fn the_arguments_of_the_browser_have_no_token() {
+    use std::os::unix::fs::PermissionsExt as _;
+
+    let service = Service::start("127.0.0.1:0");
+    let bin = nvs_repo::scratch_private("debug-open-bin");
+    let seen = bin.join("arguments");
+    let opener = bin.join("xdg-open");
+    std::fs::write(
+        &opener,
+        format!("#!/bin/sh\nprintf '%s' \"$*\" > '{}'\n", seen.display()),
+    )
+    .expect("the program is written");
+    std::fs::set_permissions(&opener, std::fs::Permissions::from_mode(0o700))
+        .expect("the program may run");
+    let out = Command::new(env!("CARGO_BIN_EXE_nvs"))
+        .current_dir(&*bin)
+        .envs(home_env(&service.home))
+        .env("PATH", format!("{}:/usr/bin:/bin", bin.display()))
+        .arg("--data")
+        .arg(service.home.join("opener"))
+        .arg("--no-init")
+        .args(["debug", "open"])
+        .stdin(Stdio::null())
+        .output()
+        .expect("the `nvs` binary this test was built beside starts");
+    let err = String::from_utf8_lossy(&out.stderr);
+    assert_eq!(out.status.code(), Some(0), "{err}");
+    let link = read(&seen);
+    assert!(!link.contains(&service.token), "{link}");
+    assert!(!err.contains(&service.token), "{err}");
+
+    let host = service.addr.to_string();
+    let path = link
+        .strip_prefix(&format!("http://{host}"))
+        .unwrap_or_else(|| panic!("the link names the service: {link}"));
+    // The sending half stays open, as a browser leaves it: the service reads the account of an
+    // established connection alone.
+    let open = || {
+        let mut stream = TcpStream::connect(service.addr).expect("the service accepts");
+        stream
+            .set_read_timeout(Some(PATIENCE))
+            .expect("a timeout is set");
+        stream
+            .write_all(get(path, &host, "").as_bytes())
+            .expect("the request is sent");
+        Answer::read(&mut stream)
+    };
+    let first = open();
+    assert_eq!(first.status, 303, "{}", first.head);
+    assert!(
+        first.has(&format!("={};", service.token)),
+        "the cookie has the token: {}",
+        first.head
+    );
+    let again = open();
+    assert_eq!(again.status, 401, "a link works once: {}", again.head);
+    assert!(!again.has("set-cookie"), "{}", again.head);
+}

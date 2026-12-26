@@ -9,11 +9,20 @@
 //! such row and exactly one service listed, that one opens. Otherwise the command lists them and
 //! says to run it in a project's folder.
 //!
-//! **The browser** gets the link with the token. The service sets its cookie on that first visit
-//! and redirects to the address with no token, so the token stays out of the browser's history
-//! bar. The browser is started with the URL as one argument and no shell ([`browser`]):
-//! `ShellExecuteExW` with the verb `open` on Windows, `/usr/bin/open` on macOS and `xdg-open`
-//! elsewhere. Where none starts, the link is printed with a note that it contains the token.
+//! **The browser** gets a link that signs it in. The service sets its cookie on that first visit
+//! and redirects to the address alone, so the link stays out of the browser's history bar. No
+//! shell reads the URL, and no other account of the computer reads the token ([`Way`]):
+//!
+//! - **Windows:** `ShellExecuteExW` with the verb `open` and the link with the token. Another
+//!   account cannot read a process's arguments there.
+//! - **macOS:** `/usr/bin/osascript` reads `open location` with that link from its standard input.
+//!   `ps` shows every process's arguments there, and the system gives the browser its link in a
+//!   message.
+//! - **Linux and the rest:** `xdg-open` with the link as an argument, which every account reads. So
+//!   the link has a code of the service ([`super::sign_in`]) and never the token. Where the service
+//!   makes no code, no browser is started.
+//!
+//! Where no browser starts, the link is printed with a note that it contains the token.
 //!
 //! **`--new-token`** writes a new token into the file the services read
 //! ([`nvs_config::viewer::new_token`]), which signs every browser out. A running service read its
@@ -89,7 +98,20 @@ impl Args {
             .url
             .split_once("?token=")
             .map_or(service.url.as_str(), |(bare, _)| bare);
-        match open(&service.url) {
+        let way = Way::of(std::env::consts::OS);
+        let link = match way {
+            Way::Argument => service.sign_in_link(),
+            Way::Shell | Way::Script => Some(service.url.clone()),
+        };
+        let opened = link.map_or_else(
+            || {
+                Err(std::io::Error::other(
+                    "other user accounts of this computer could read the token",
+                ))
+            },
+            |link| open(way, &link),
+        );
+        match opened {
             Ok(()) => {
                 eprintln!("opened the debug viewer at {bare}");
                 ExitCode::SUCCESS
@@ -185,35 +207,65 @@ fn token_file(config: &[PathBuf]) -> Result<PathBuf, ExitCode> {
     Ok(path)
 }
 
-/// The program that opens a URL, its one argument, on the platform `os`. `None` on Windows, where
-/// the shell's `open` verb is called directly ([`shell_open`]).
-fn browser(os: &str) -> Option<&'static str> {
-    match os {
-        "windows" => None,
-        "macos" => Some("/usr/bin/open"),
-        _ => Some("xdg-open"),
+/// How a platform hands a URL to the default browser.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Way {
+    /// The shell's `open` verb, called directly ([`shell_open`]).
+    Shell,
+    /// AppleScript's `open location`, on the standard input of `osascript`.
+    Script,
+    /// The one argument of `xdg-open`, which every account of the computer can read.
+    Argument,
+}
+
+impl Way {
+    /// The way of the platform `os`.
+    fn of(os: &str) -> Self {
+        match os {
+            "windows" => Self::Shell,
+            "macos" => Self::Script,
+            _ => Self::Argument,
+        }
     }
 }
 
-/// Starts the default browser on `url`, as one argument and with no shell.
-fn open(url: &str) -> std::io::Result<()> {
-    match browser(std::env::consts::OS) {
-        None => shell_open(url),
-        Some(program) => {
-            let status = std::process::Command::new(program)
-                .arg(url)
-                .stdin(std::process::Stdio::null())
-                .stdout(std::process::Stdio::null())
-                .stderr(std::process::Stdio::null())
-                .status()?;
-            if status.success() {
-                Ok(())
-            } else {
-                Err(std::io::Error::other(format!(
-                    "`{program}` ended with {status}"
-                )))
-            }
-        }
+/// Starts the default browser on `url`.
+fn open(way: Way, url: &str) -> std::io::Result<()> {
+    match way {
+        Way::Shell => shell_open(url),
+        Way::Script => run("/usr/bin/osascript", None, &script(url)),
+        Way::Argument => run("xdg-open", Some(url), ""),
+    }
+}
+
+/// The AppleScript that opens `url`, as one string of the script.
+fn script(url: &str) -> String {
+    let url = url.replace('\\', "\\\\").replace('"', "\\\"");
+    format!("open location \"{url}\"\n")
+}
+
+/// Runs `program` with `argument` and `input` on its standard input, and waits for its end.
+fn run(program: &str, argument: Option<&str>, input: &str) -> std::io::Result<()> {
+    use std::io::Write as _;
+    use std::process::Stdio;
+
+    let mut child = std::process::Command::new(program)
+        .args(argument)
+        .stdin(Stdio::piped())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .spawn()?;
+    // Dropping the pipe ends the input. A program that did not read it says so with its status.
+    if let Some(mut pipe) = child.stdin.take() {
+        drop(pipe.write_all(input.as_bytes()));
+    }
+    let status = child.wait()?;
+    if status.success() {
+        Ok(())
+    } else {
+        Err(std::io::Error::other(format!(
+            "`{program}` ended with {status}"
+        )))
     }
 }
 
@@ -263,13 +315,22 @@ fn shell_open(_url: &str) -> std::io::Result<()> {
 
 #[cfg(test)]
 mod tests {
-    use super::browser;
+    use super::{Way, script};
 
     #[test]
-    fn the_browser_is_started_without_a_shell_on_every_platform() {
-        assert_eq!(browser("windows"), None, "Windows calls `ShellExecuteExW`");
-        assert_eq!(browser("macos"), Some("/usr/bin/open"));
-        assert_eq!(browser("linux"), Some("xdg-open"));
-        assert_eq!(browser("freebsd"), Some("xdg-open"));
+    fn a_link_with_the_token_is_an_argument_on_no_platform() {
+        assert_eq!(Way::of("windows"), Way::Shell);
+        assert_eq!(Way::of("macos"), Way::Script);
+        assert_eq!(Way::of("linux"), Way::Argument, "the link has a code");
+        assert_eq!(Way::of("freebsd"), Way::Argument, "the link has a code");
+    }
+
+    #[test]
+    fn a_url_cannot_end_the_string_of_the_script() {
+        assert_eq!(
+            script("http://127.0.0.1:8137/?token=a"),
+            "open location \"http://127.0.0.1:8137/?token=a\"\n"
+        );
+        assert_eq!(script("a\"b\\"), "open location \"a\\\"b\\\\\"\n");
     }
 }

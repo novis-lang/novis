@@ -78,6 +78,33 @@ pub(crate) struct Service {
     pub(crate) checked: bool,
     /// `[debug] url`'s origin, when the service has one.
     public: Option<String>,
+    /// The address its entry says it listens on.
+    listen: Option<SocketAddr>,
+}
+
+impl Service {
+    /// A link that signs in one browser of this account, once and for a minute, with no token in it
+    /// ([`super::sign_in`]). `None` where the service makes no code: it cannot tell the account of
+    /// this command's connection, or its browsers reach it at `[debug] url`, through a proxy or a
+    /// published port that hides their account.
+    pub(crate) fn sign_in_link(&self) -> Option<String> {
+        if self.public.is_some() {
+            return None;
+        }
+        let (origin, token) = self.url.split_once("/?token=")?;
+        let listen = self.listen?;
+        let folder = nvs_config::data::Folder::new(self.data.clone()?);
+        let scheme = origin.split_once("://")?.0;
+        let body = ask(listen, &folder, |authority| {
+            format!(
+                "POST {EMBED}{token}/api/sign-in-code HTTP/1.1\r\nHost: {authority}\r\n\
+                 Origin: {scheme}://{authority}\r\nContent-Type: application/json\r\n\
+                 Content-Length: 2\r\nConnection: close\r\n\r\n{{}}"
+            )
+        })?;
+        let answer: serde_json::Value = serde_json::from_slice(&body).ok()?;
+        Some(format!("{origin}/?once={}", answer["code"].as_str()?))
+    }
 }
 
 /// What the working directory's configuration says about a service it names with `[debug] url`.
@@ -180,7 +207,9 @@ fn checked(entry: Entry) -> Option<Service> {
         return None;
     }
     let token = nvs_config::viewer::read_token(&entry.token_file).ok()?;
-    let body = ask(entry.listen, &token, &folder)?;
+    let body = ask(entry.listen, &folder, |authority| {
+        service_request(authority, &token)
+    })?;
     let answer: serde_json::Value = serde_json::from_slice(&body).ok()?;
     if answer["data"].as_str()? != entry.data.to_string_lossy() {
         return None;
@@ -198,6 +227,7 @@ fn checked(entry: Entry) -> Option<Service> {
         source: "entry",
         checked: true,
         public: entry.url,
+        listen: Some(entry.listen),
     })
 }
 
@@ -213,6 +243,7 @@ fn configured(named: &Named) -> Option<Service> {
         source: "config",
         checked: false,
         public: Some(origin.clone()),
+        listen: None,
     };
     let Some(token) = named
         .token_file
@@ -265,15 +296,20 @@ fn configured(named: &Named) -> Option<Service> {
         source: "config",
         checked: true,
         public: Some(origin),
+        listen: None,
     })
 }
 
-/// The body of a `200` to `GET /api/service` from the service bound to `listen`, with `token` in
-/// the embed prefix. Off loopback the connection is TLS, verified against `folder`'s certificate.
-fn ask(listen: SocketAddr, token: &str, folder: &nvs_config::data::Folder) -> Option<Vec<u8>> {
+/// The body of a `200` to the request `write` makes for the host it is given, from the service
+/// bound to `listen`. Off loopback the connection is TLS, verified against `folder`'s certificate.
+fn ask(
+    listen: SocketAddr,
+    folder: &nvs_config::data::Folder,
+    write: impl Fn(&str) -> String,
+) -> Option<Vec<u8>> {
     let target = reachable(listen);
     let stream = connect(target)?;
-    let request = service_request(&target.to_string(), token);
+    let request = write(&target.to_string());
     let answer = if listen.ip().is_loopback() {
         exchange(stream, &request)?
     } else {

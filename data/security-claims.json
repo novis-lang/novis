@@ -6668,20 +6668,41 @@
     },
     {
       "claim": "Request or isolate boundary escape",
-      "at": "crates/nvs-cli/src/reload_endpoint.rs",
-      "path": "who connects to the reload endpoint, and what a client asks",
-      "state": "unexamined",
+      "at": "crates/nvs-cli/src/debug/listen.rs",
+      "path": "who connects to the debug viewer, and what a client asks",
+      "state": "guarded",
       "guards": [
-        "test:crates/nvs-host/src/endpoint/unix.rs::a_peer_of_another_account_is_closed_with_nothing_read",
-        "test:crates/nvs-host/src/endpoint/windows.rs::the_pipe_admits_only_this_account_administrators_and_system",
-        "test:crates/nvs-host/src/endpoint/windows.rs::a_client_from_the_network_is_refused"
+        "test:crates/nvs-cli/src/debug/open.rs::a_link_with_the_token_is_an_argument_on_no_platform",
+        "test:crates/nvs-cli/src/debug/sign_in.rs::a_code_signs_in_its_own_account_once_and_for_a_minute",
+        "test:crates/nvs-cli/src/debug/sign_in.rs::the_account_is_read_from_the_established_row_of_the_other_end",
+        "test:crates/nvs-cli/tests/debug_api.rs::coverage_reads_only_the_files_it_names_under_the_project_root",
+        "test:crates/nvs-cli/tests/debug_remote.rs::remote_debug_listed_keys_only_another_key_and_no_key_end_in_the_handshake",
+        "test:crates/nvs-cli/tests/debug_viewer.rs::a_changing_request_needs_the_own_origin_and_a_json_body",
+        "test:crates/nvs-cli/tests/debug_viewer.rs::a_rebinding_host_is_refused",
+        "test:crates/nvs-cli/tests/debug_viewer.rs::an_editor_frames_the_page_under_the_token_path_and_nothing_else",
+        "test:crates/nvs-cli/tests/debug_viewer.rs::nvs_debug_list_sends_no_token_to_an_address_a_project_names",
+        "test:crates/nvs-cli/tests/debug_viewer.rs::off_loopback_it_serves_tls_and_admits_only_the_token",
+        "test:crates/nvs-cli/tests/debug_viewer.rs::on_loopback_every_path_needs_the_token",
+        "test:crates/nvs-cli/tests/debug_viewer.rs::the_arguments_of_the_browser_have_no_token"
       ]
     },
     {
       "claim": "Request or isolate boundary escape",
-      "at": "crates/nvs-cli/src/viewer.rs",
-      "path": "who connects to the debug viewer, and what a client asks",
-      "state": "unexamined"
+      "at": "crates/nvs-cli/src/reload_endpoint.rs",
+      "path": "who connects to the reload endpoint, and what a client asks",
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-cli/tests/reload_command.rs::a_grant_over_the_data_folder_does_not_reach_the_endpoint",
+        "test:crates/nvs-cli/tests/reload_command.rs::a_request_cannot_reach_the_endpoint",
+        "test:crates/nvs-cli/tests/reload_command.rs::a_request_longer_than_the_line_is_closed",
+        "test:crates/nvs-cli/tests/reload_command.rs::the_endpoint_is_private_to_the_serving_account",
+        "test:crates/nvs-cli/tests/reload_endpoint.rs::a_server_without_the_probe_switch_answers_the_idle_line_as_unknown",
+        "test:crates/nvs-config/tests/capability.rs::a_windows_alias_is_found_by_its_text",
+        "test:crates/nvs-host/src/endpoint/unix.rs::a_peer_of_another_account_is_closed_with_nothing_read",
+        "test:crates/nvs-host/src/endpoint/windows.rs::a_client_from_the_network_is_refused",
+        "test:crates/nvs-host/src/endpoint/windows.rs::a_pipe_served_by_another_process_is_refused",
+        "test:crates/nvs-host/src/endpoint/windows.rs::the_pipe_admits_only_this_account_administrators_and_system"
+      ]
     },
     {
       "claim": "Request or isolate boundary escape",

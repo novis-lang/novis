@@ -3,6 +3,15 @@
     {
       "kind": "fixed",
       "security": true,
+      "cvss": "CVSS:4.0/AV:L/AC:L/AT:P/PR:L/UI:A/VC:H/VI:L/VA:N/SC:N/SI:N/SA:N",
+      "features": [
+        "tools:cli/nvs-debug-open"
+      ],
+      "text": "On Linux and macOS, `nvs debug open` no longer starts the browser with your token in the link that other user accounts can see. Before, another user account on the same computer could read the token in the list of processes and open your debug viewer. If other people use the computer, run `nvs debug open --new-token`."
+    },
+    {
+      "kind": "fixed",
+      "security": true,
       "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:H/VI:H/VA:H/SC:N/SI:N/SA:N",
       "features": [
         "tools:cli/the-compile-cache"

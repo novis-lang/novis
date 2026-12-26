@@ -53,6 +53,10 @@
 //! folder and the project, behind the token like every other route, and only on the viewer's
 //! listener. It carries no request data.
 //!
+//! **A link with `?once=` signs in with a code** ([`super::sign_in`]). `POST /api/sign-in-code`
+//! makes one for the account of the connection that asks, or answers `null` where the kernel names
+//! none. `nvs debug open` puts it in a browser's arguments, where the token would be readable.
+//!
 //! **A taken port names the service on it.** When the bind fails and a live entry lists that
 //! address, the error names that service's project and data folder.
 //!
@@ -112,6 +116,7 @@ use super::remote::{Aim, Answer, Servers};
 use super::secure::Remote::{Connected, Refused};
 use super::secure::{Entered, Gate, Listed, Secure};
 use super::settings::{self, Store};
+use super::sign_in::{Codes, Ends};
 use super::{Signal, Target};
 use super::{
     calls, exceptions, faults, mails, replay, runs, search, snapshots, source, stream, summary,
@@ -229,6 +234,7 @@ pub(crate) fn start(
         captures: Captures::new(folder.run()),
         servers: Some(Servers::new(snapshot)),
         service: Some(service),
+        codes: Codes::default(),
         public: listen.url.clone(),
     });
     std::thread::Builder::new()
@@ -397,6 +403,7 @@ pub(crate) fn start_remote(
         captures: Captures::new(folder.run()),
         servers: None,
         service: None,
+        codes: Codes::default(),
         public: None,
     });
     std::thread::Builder::new()
@@ -504,6 +511,10 @@ fn connection(stream: TcpStream, site: &Site) {
     }
     let _ = stream.set_nodelay(true);
     let peer = stream.peer_addr().ok();
+    let ends = Ends {
+        peer,
+        here: stream.local_addr().ok(),
+    };
     let stream = Timed {
         stream,
         until: Some(Instant::now() + IDLE),
@@ -525,7 +536,7 @@ fn connection(stream: TcpStream, site: &Site) {
         .as_ref()
         .map_or(super::captures::LOCAL, |entered| entered.name.as_str());
     let service = service_fn(|request: Request<Incoming>| async move {
-        Ok::<_, Infallible>(site.answer(request, peer, key).await)
+        Ok::<_, Infallible>(site.answer(request, ends, key).await)
     });
     let _ = nvs_host::block_on(
         http1::Builder::new()
@@ -840,40 +851,37 @@ struct Site {
     servers: Option<Servers>,
     /// The body of `GET /api/service`. `None` on a remote listener, which does not answer it.
     service: Option<Bytes>,
+    /// The codes that sign a browser in once. A remote listener makes and takes none.
+    codes: Codes,
     /// `[debug] url`, whose host and origin are admitted beside the bound address's. `None` on a
     /// remote listener and where the key is unset.
     public: Option<PublicUrl>,
 }
 
 impl Site {
-    /// The response to `request` from `peer`, with the headers every response carries. `key` is
-    /// the name of a remote connection's key, or [`super::captures::LOCAL`] on the viewer's
-    /// listener, and a capture is armed under it.
-    async fn answer(
-        &self,
-        request: Request<Incoming>,
-        peer: Option<SocketAddr>,
-        key: &str,
-    ) -> Response<Body> {
+    /// The response to `request` on the connection `ends`, with the headers every response
+    /// carries. `key` is the name of a remote connection's key, or [`super::captures::LOCAL`] on
+    /// the viewer's listener, and a capture is armed under it.
+    async fn answer(&self, request: Request<Incoming>, ends: Ends, key: &str) -> Response<Body> {
         let (parts, incoming) = request.into_parts();
         let request = Request::from_parts(parts, ());
         let mut embedded = false;
         let mut renew = false;
-        let mut response = match self.admit(&request, peer) {
+        let mut response = match self.admit(&request, ends) {
             Admission::Refused(refused) => refused,
             Admission::Route(admitted) => {
                 embedded = admitted.embedded;
                 renew = admitted.renew;
                 if matches!(*request.method(), Method::PUT | Method::POST) {
                     match read_body(incoming, settings::BODY_MAX).await {
-                        Some(body) => self.route(&request, admitted, &body, key),
+                        Some(body) => self.route(&request, admitted, &body, ends, key),
                         None => text(
                             StatusCode::PAYLOAD_TOO_LARGE,
                             "The body is too large, or it ended early.",
                         ),
                     }
                 } else {
-                    self.route(&request, admitted, &[], key)
+                    self.route(&request, admitted, &[], ends, key)
                 }
             }
         };
@@ -920,9 +928,9 @@ impl Site {
     /// The checks in the module doc's order: the path to route `request` on, or the response that
     /// turns it away. Under the embed prefix the token is the path's segment after it, and no
     /// cookie is read or set, because a framed page is cross-site and its browser sends none.
-    /// A token that sets the cookie is a sign-in, and `peer` is logged with it
-    /// ([`super::secure::signed_in`]).
-    fn admit<'r>(&self, request: &'r Request<()>, peer: Option<SocketAddr>) -> Admission<'r> {
+    /// A token or a code that sets the cookie is a sign-in, and the browser's address is logged with
+    /// it ([`super::secure::signed_in`]).
+    fn admit<'r>(&self, request: &'r Request<()>, ends: Ends) -> Admission<'r> {
         let secure = match &self.access {
             Access::Viewer(secure) => secure,
             Access::Remote { .. } => return remote_admit(request),
@@ -974,9 +982,22 @@ impl Site {
                 Admission::Refused(text(StatusCode::UNAUTHORIZED, "This token is not valid."))
             };
         }
-        if let Some(token) = query_token(request.uri().query()) {
+        if let Some(code) = parameter(request.uri().query(), "once=") {
+            return Admission::Refused(if self.codes.take(code, ends.account(), Instant::now()) {
+                super::secure::signed_in(ends.peer, single(headers, &header::USER_AGENT));
+                admitted(path, &secure.set_cookie(secure.token()))
+            } else {
+                text(
+                    StatusCode::UNAUTHORIZED,
+                    "This link does not work here. It works once, within one minute, for the \
+                         user account that ran `nvs debug open`. Run `nvs debug open` again. If \
+                         that does not help, open the link that `nvs debug link` prints.",
+                )
+            });
+        }
+        if let Some(token) = parameter(request.uri().query(), "token=") {
             return Admission::Refused(if secure.admits(token) {
-                super::secure::signed_in(peer, single(headers, &header::USER_AGENT));
+                super::secure::signed_in(ends.peer, single(headers, &header::USER_AGENT));
                 admitted(path, &secure.set_cookie(token))
             } else {
                 text(StatusCode::UNAUTHORIZED, "This token is not valid.")
@@ -997,12 +1018,13 @@ impl Site {
         })
     }
 
-    /// The route of an admitted `request`, with its `body`, from the connection of `key`.
+    /// The route of an admitted `request`, with its `body`, from the connection `ends` of `key`.
     fn route(
         &self,
         request: &Request<()>,
         admitted: Admitted<'_>,
         body: &[u8],
+        ends: Ends,
         key: &str,
     ) -> Response<Body> {
         let path = admitted.path;
@@ -1014,6 +1036,13 @@ impl Site {
         {
             if path == "/api/servers" && reads {
                 return api(servers.list(&self.settings));
+            }
+            if path == "/api/sign-in-code" && *method == Method::POST {
+                let code = ends
+                    .account()
+                    .map(|account| self.codes.make(account, Instant::now()));
+                let body = serde_json::json!({ "code": code }).to_string();
+                return api((StatusCode::OK, body.into_bytes()));
             }
             if path == "/api/service"
                 && reads
@@ -1282,11 +1311,9 @@ fn is_json(headers: &HeaderMap) -> bool {
     })
 }
 
-/// The `token` parameter of a query.
-fn query_token(query: Option<&str>) -> Option<&str> {
-    query?
-        .split('&')
-        .find_map(|pair| pair.strip_prefix("token="))
+/// The value of a query's parameter, whose name and `=` are `name`.
+fn parameter<'q>(query: Option<&'q str>, name: &str) -> Option<&'q str> {
+    query?.split('&').find_map(|pair| pair.strip_prefix(name))
 }
 
 /// The token the cookie named `name` carries.
@@ -1686,8 +1713,8 @@ mod tests {
 
     #[test]
     fn the_token_is_read_from_the_query_and_the_cookie() {
-        assert_eq!(query_token(Some("a=1&token=abc")), Some("abc"));
-        assert_eq!(query_token(None), None);
+        assert_eq!(parameter(Some("a=1&token=abc"), "token="), Some("abc"));
+        assert_eq!(parameter(None, "token="), None);
         let mut headers = HeaderMap::new();
         headers.insert(
             header::COOKIE,

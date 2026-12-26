@@ -14,4 +14,10 @@ token when it starts, so the command lists each service that you must restart.
 link. The link contains the token, so do not share it. The command opens only an address that was
 tested. When `[debug] url` names an address that was not tested, the error message names it.
 
+**On Linux**, other user accounts can see the link that a browser is started with. So this link has
+a code in place of the token. The code works once, within one minute, and only for your user
+account. When the service cannot check the account, the command starts no browser and prints the
+link with the token. This happens when `[debug] url` is set, or when the service runs in a
+container.
+
 **The example below** shows the options of the command.

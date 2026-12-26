@@ -275,9 +275,14 @@ pub fn new_token(path: &Path) -> Result<(), String> {
         crate::data::create_private_root(folder)
             .map_err(|err| format!("cannot create `{}`: {err}", folder.display()))?;
     }
+    write_private(path, random_token().as_bytes())
+}
+
+/// 32 random bytes, as hex.
+#[must_use]
+pub fn random_token() -> String {
     let bytes: [u8; 32] = rand::rng().random();
-    let hex: String = bytes.iter().map(|b| format!("{b:02x}")).collect();
-    write_private(path, hex.as_bytes())
+    bytes.iter().map(|b| format!("{b:02x}")).collect()
 }
 
 /// The token in `path`, which exists. Nothing is created.
