@@ -5,6 +5,18 @@
       "security": true,
       "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:L/UI:N/VC:L/VI:L/VA:N/SC:N/SI:N/SA:N",
       "features": [
+        "Core\\Queue::push",
+        "Core\\Queue::jobs",
+        "Core\\Queue::purge",
+        "Core\\Queue::stats"
+      ],
+      "text": "On MySQL, MariaDB and SQL Server, the queues `mail` and `Mail` are now two queues, and the tags `a` and `A` are two tags. Before, the database compared these names without their case, so a purge of one queue or tag also deleted the jobs of the other. A purge does not find older jobs whose queue name or tag has an upper-case letter, a space or another special character."
+    },
+    {
+      "kind": "fixed",
+      "security": true,
+      "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:L/UI:N/VC:L/VI:L/VA:N/SC:N/SI:N/SA:N",
+      "features": [
         "Core\\Session::setLongLived",
         "Core\\Session::setLongLivedSecret",
         "Core\\Session::openWithIdentifier"

@@ -6747,7 +6747,13 @@
       "claim": "Request or isolate boundary escape",
       "at": "crates/nvs-stdlib/src/queue",
       "path": "who reads a job, and what a client chooses of its key",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/tests/queue.rs::names_a_collation_takes_as_one_are_different_queues_and_tags",
+        "test:crates/nvs-stdlib/tests/queue_sqlite.rs::status_with_another_token_finds_no_job",
+        "test:crates/nvs-stdlib/tests/queue_sqlite.rs::cancel_and_delete_with_another_token_change_nothing",
+        "case:tests/conformance/core/queue-jobs-needs-the-purge-grant-for-the-queue.nvst"
+      ]
     },
     {
       "claim": "Request or isolate boundary escape",

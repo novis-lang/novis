@@ -280,6 +280,85 @@ fn dedupe_slot(queue: &str, key: &str) -> String {
     slot
 }
 
+/// `name`, a queue's name or a tag, as MySQL, MariaDB and SQL Server store it: text that is equal
+/// under every collation exactly when the two names are the same bytes.
+///
+/// **The usual collation of these servers takes `mail`, `Mail` and `máil` as one text**, and some
+/// also ignore a space at the end or a character they have no weight for. The `queue.purge` grant
+/// names one queue exactly, so a purge of `mail` must not reach the rows of `Mail`. Every byte but
+/// `a-z`, `0-9`, `-`, `_`, `.`, `:` and `/` is therefore written as `%` and two lower-case hex
+/// digits. A name of those characters alone is stored as it is. PostgreSQL and SQLite compare text
+/// exactly, so nothing calls this for them.
+///
+/// **A form longer than [`KEY_WIDTH`] is stored as `%-` and the SHA-256 of the name**, which still
+/// differs for every name. No other form contains `%-`, so [`shown_name`] can tell the two apart.
+///
+/// What it spends: one pass over a short name per statement, and no allocation for a name that is
+/// stored as it is.
+#[must_use]
+pub fn stored_name(name: &[u8]) -> std::borrow::Cow<'_, [u8]> {
+    use sha2::{Digest as _, Sha256};
+
+    const HEX: &[u8; 16] = b"0123456789abcdef";
+    let plain = |byte: u8| {
+        byte.is_ascii_lowercase()
+            || byte.is_ascii_digit()
+            || matches!(byte, b'-' | b'_' | b'.' | b':' | b'/')
+    };
+    let escaped = |bytes: &[u8], out: &mut Vec<u8>, every: bool| {
+        for &byte in bytes {
+            if !every && plain(byte) {
+                out.push(byte);
+            } else {
+                if !every {
+                    out.push(b'%');
+                }
+                out.push(HEX[usize::from(byte >> 4)]);
+                out.push(HEX[usize::from(byte & 15)]);
+            }
+        }
+    };
+
+    if name.len() <= KEY_WIDTH as usize && name.iter().all(|&byte| plain(byte)) {
+        return std::borrow::Cow::Borrowed(name);
+    }
+    let mut stored = Vec::with_capacity(name.len() + 8);
+    escaped(name, &mut stored, false);
+    if stored.len() > KEY_WIDTH as usize {
+        stored.clear();
+        stored.extend_from_slice(b"%-");
+        escaped(&Sha256::digest(name), &mut stored, true);
+    }
+    std::borrow::Cow::Owned(stored)
+}
+
+/// The name [`stored_name`] wrote as `stored`, for a person to read. Text it did not write, and the
+/// form that has only a hash, come back as they are.
+#[must_use]
+pub fn shown_name(stored: &str) -> String {
+    let bytes = stored.as_bytes();
+    let mut name = Vec::with_capacity(bytes.len());
+    let mut at = 0;
+    while at < bytes.len() {
+        if bytes[at] != b'%' {
+            name.push(bytes[at]);
+            at += 1;
+            continue;
+        }
+        let Some(byte) = bytes
+            .get(at + 1..at + 3)
+            .filter(|pair| pair.iter().all(u8::is_ascii_hexdigit))
+            .and_then(|pair| std::str::from_utf8(pair).ok())
+            .and_then(|pair| u8::from_str_radix(pair, 16).ok())
+        else {
+            return stored.to_owned();
+        };
+        name.push(byte);
+        at += 3;
+    }
+    String::from_utf8(name).unwrap_or_else(|_| stored.to_owned())
+}
+
 /// How wide the `token` column of both queue tables is: a job's sixteen random bytes as 32
 /// lower-case hex digits ([`fresh_token`]).
 ///
@@ -5207,16 +5286,24 @@ pub fn push_row(
     spans: &mut Spans,
 ) -> Result<(u64, Option<String>), PushRefused> {
     let key = row[7];
+    if let PushConn::Postgres(postgres) = conn {
+        // `$1` is the key, which three places in the text read, and then the columns in
+        // their order with the second key slot left out.
+        let bound: [Option<&[u8]>; 14] = [
+            row[7], row[0], row[1], row[2], row[3], row[4], row[5], row[6], row[9], row[10],
+            row[11], row[12], row[13], row[14],
+        ];
+        return push_in_one(postgres, key, &bound, in_callers_transaction, block, spans);
+    }
+    // The queue and the tag, in the form these servers compare exactly.
+    let queue = row[0].map(stored_name);
+    let tag = row[10].map(stored_name);
+    let mut named = *row;
+    named[0] = queue.as_deref();
+    named[10] = tag.as_deref();
+    let row = &named;
     match conn {
-        PushConn::Postgres(postgres) => {
-            // `$1` is the key, which three places in the text read, and then the columns in
-            // their order with the second key slot left out.
-            let bound: [Option<&[u8]>; 14] = [
-                row[7], row[0], row[1], row[2], row[3], row[4], row[5], row[6], row[9], row[10],
-                row[11], row[12], row[13], row[14],
-            ];
-            push_in_one(postgres, key, &bound, in_callers_transaction, block, spans)
-        }
+        PushConn::Postgres(_) => unreachable!("PostgreSQL returned above"),
         PushConn::MySql(mysql) => push_in_two(
             crate::db::Framed::MySql(mysql),
             key,
@@ -6524,7 +6611,9 @@ nvs_runtime::nvs_helper! {
             Some(token.clone().into_bytes()),
         ];
         let bound: Vec<Option<&[u8]>> = sending.iter().map(|one| one.as_deref()).collect();
-        let twice: Vec<Option<&[u8]>> = bound.iter().chain(bound.iter()).copied().collect();
+        let stored = stored_name(queue.as_bytes());
+        let named = with_stored(&bound, 1, &stored);
+        let twice: Vec<Option<&[u8]>> = named.iter().chain(named.iter()).copied().collect();
         let refused_by_server = |refused: &dyn std::fmt::Display| {
             Fault::thrown_as(
                 ThrownClass::Io,
@@ -6546,7 +6635,7 @@ nvs_runtime::nvs_helper! {
             // The array the first dialect binds, for the other half of that difference: a `@p1`
             // carries its own number, so the id and the queue go out once each however often
             // [`STATUS_SQLSERVER`]'s two arms read them.
-            (Tds::One(STATUS_SQLSERVER), &bound),
+            (Tds::One(STATUS_SQLSERVER), &named),
             // That text and that order, bound as values rather than as their octets.
             &|| {
                 Sent::One(
@@ -6853,6 +6942,8 @@ nvs_runtime::nvs_helper! {
             Some(token.clone().into_bytes()),
         ];
         let bound: Vec<Option<&[u8]>> = sending.iter().map(|one| one.as_deref()).collect();
+        let stored = stored_name(queue.as_bytes());
+        let named = with_stored(&bound, 1, &stored);
         let refused_by_server = |refused: &dyn std::fmt::Display| {
             Fault::thrown_as(
                 ThrownClass::Io,
@@ -6871,8 +6962,8 @@ nvs_runtime::nvs_helper! {
         let counted = counted_row(
             queue_connection(ctx, handle, CANCEL_OF)?,
             (CANCEL_POSTGRES, &bound),
-            Framing::One(CANCEL_MYSQL, &bound),
-            (Tds::One(CANCEL_SQLSERVER), &bound),
+            Framing::One(CANCEL_MYSQL, &named),
+            (Tds::One(CANCEL_SQLSERVER), &named),
             &|| {
                 Sent::One(
                     CANCEL_SQLITE,
@@ -6946,6 +7037,8 @@ nvs_runtime::nvs_helper! {
             Some(token.clone().into_bytes()),
         ];
         let bound: Vec<Option<&[u8]>> = sending.iter().map(|one| one.as_deref()).collect();
+        let stored = stored_name(queue.as_bytes());
+        let named = with_stored(&bound, 1, &stored);
         let refused_by_server = |refused: &dyn std::fmt::Display| {
             Fault::thrown_as(
                 ThrownClass::Io,
@@ -6965,11 +7058,11 @@ nvs_runtime::nvs_helper! {
         let counted = counted_row(
             queue_connection(ctx, handle, DELETE_OF)?,
             (DELETE_POSTGRES, &bound),
-            Framing::One(DELETE_MYSQL, &bound),
+            Framing::One(DELETE_MYSQL, &named),
             // A pair here too, and both halves bind the one receipt because the markers are
             // numbered: [`DELETE_SQLSERVER`] owns why neither other dialect's construct exists in
             // T-SQL, and the transaction around the two is what makes their counts one answer.
-            (Tds::Pair(DELETE_SQLSERVER), &bound),
+            (Tds::Pair(DELETE_SQLSERVER), &named),
             // A pair on this backend for [`DELETE_SQLITE`]'s own reason, and each arm binds the
             // receipt for itself because a `?` is a position: the two counts add up to the same
             // `bool` a single statement answers with.
@@ -7145,6 +7238,8 @@ fn jobs_counted(
         ]
     };
     let bound: Vec<Option<&[u8]>> = sending.iter().map(|one| one.as_deref()).collect();
+    let stored = stored_name(queue.as_bytes());
+    let named = with_stored(&bound, 0, &stored);
     let (postgres, framed_text, sqlserver_text, sqlite_sql, table) = if dead {
         (
             JOBS_DEAD_POSTGRES,
@@ -7171,13 +7266,13 @@ fn jobs_counted(
             ),
         )
     };
-    // Every value is read once by every text, so each dialect binds the same array in the same
+    // Every value is read once by every text, so each dialect binds the same values in the same
     // order.
     counted_row(
         queued,
         (postgres, &bound),
-        Framing::One(framed_text, &bound),
-        (Tds::One(sqlserver_text), &bound),
+        Framing::One(framed_text, &named),
+        (Tds::One(sqlserver_text), &named),
         &|| {
             let queued = sqlite_text(Some(queue));
             let bounded = nvs_db::SqliteValue::Int(limit);
@@ -7262,7 +7357,9 @@ fn requeue_counted(
     ];
     let bound: Vec<Option<&[u8]>> = sending.iter().map(|one| one.as_deref()).collect();
     // [`REQUEUE_MYSQL`]'s order: its insert names `run_at`'s `?` before the receipt.
-    let framed_first: Vec<Option<&[u8]>> = vec![bound[3], bound[0], bound[1], bound[2]];
+    let stored = stored_name(queue.as_bytes());
+    let named = with_stored(&bound, 1, &stored);
+    let framed_first: Vec<Option<&[u8]>> = vec![named[3], named[0], named[1], named[2]];
     let refused_by_server = |refused: &dyn std::fmt::Display| {
         Fault::thrown_as(
             ThrownClass::Io,
@@ -7276,8 +7373,8 @@ fn requeue_counted(
     counted_row(
         queued,
         (REQUEUE_POSTGRES, &bound),
-        Framing::Pair(REQUEUE_MYSQL, &framed_first, &bound[..3]),
-        (Tds::Pair(REQUEUE_SQLSERVER), &bound),
+        Framing::Pair(REQUEUE_MYSQL, &framed_first, &named[..3]),
+        (Tds::Pair(REQUEUE_SQLSERVER), &named),
         &|| {
             let receipt = vec![
                 sqlite_id(id),
@@ -7293,6 +7390,18 @@ fn requeue_counted(
         &refused_by_server,
         spans,
     )
+}
+
+/// `bound` with the queue at `at` in the form [`stored_name`] wrote, for the statements MySQL,
+/// MariaDB and SQL Server run.
+fn with_stored<'a>(
+    bound: &[Option<&'a [u8]>],
+    at: usize,
+    stored: &'a [u8],
+) -> Vec<Option<&'a [u8]>> {
+    let mut named = bound.to_vec();
+    named[at] = Some(stored);
+    named
 }
 
 /// The driver a plain connection speaks, as the send path the queue's statements take.
@@ -7424,6 +7533,8 @@ pub fn requeued(
     let mut spans = Spans::unwatched();
     let id_sent = id.to_string().into_bytes();
     let bound: [Option<&[u8]>; 2] = [Some(&id_sent), Some(queue.as_bytes())];
+    let stored = stored_name(queue.as_bytes());
+    let named = with_stored(&bound, 1, &stored);
     let refused_by_server = |refused: &dyn std::fmt::Display| {
         Fault::thrown_as(
             ThrownClass::Io,
@@ -7436,8 +7547,8 @@ pub fn requeued(
     let found = counted_row(
         queued_of(connection),
         (DEAD_TOKEN_POSTGRES, &bound),
-        Framing::One(DEAD_TOKEN_MYSQL, &bound),
-        (Tds::One(DEAD_TOKEN_SQLSERVER), &bound),
+        Framing::One(DEAD_TOKEN_MYSQL, &named),
+        (Tds::One(DEAD_TOKEN_SQLSERVER), &named),
         &|| {
             Sent::One(
                 DEAD_TOKEN_SQLITE,
@@ -7698,7 +7809,16 @@ nvs_runtime::nvs_helper! {
             Selection::Jobs(_) => &[0, 1, 1, 2, 2, 3, 3, 4],
             Selection::Dead => &[0, 1, 1, 2, 2, 3],
         };
-        let framed: Vec<Option<&[u8]>> = repeated.iter().map(|at| bound[*at]).collect();
+        // The queue, and the tag two slots or one slot after it.
+        let tag_at = match selection {
+            Selection::Jobs(_) => 2,
+            Selection::Dead => 1,
+        };
+        let stored = stored_name(queue.as_bytes());
+        let stored_tag = tag.as_deref().map(|tag| stored_name(tag.as_bytes()));
+        let mut named = with_stored(&bound, 0, &stored);
+        named[tag_at] = stored_tag.as_deref();
+        let framed: Vec<Option<&[u8]>> = repeated.iter().map(|at| named[*at]).collect();
         let refused_by_server = |refused: &dyn std::fmt::Display| {
             Fault::thrown_as(
                 ThrownClass::Io,
@@ -7720,7 +7840,7 @@ nvs_runtime::nvs_helper! {
             Framing::One(framed_text, &framed),
             // The first dialect's five values over this dialect's text, because an optional filter
             // read twice is one numbered marker here — [`PURGE_SQLSERVER`] owns that arithmetic.
-            (Tds::One(sqlserver_text), &bound),
+            (Tds::One(sqlserver_text), &named),
             // The framed dialect's slots over the framed dialect's text, as values: the `repeated`
             // list above is the same arithmetic, so what changes is what a slot holds.
             &|| {
@@ -7792,12 +7912,9 @@ nvs_runtime::nvs_helper! {
         let handle = crate::db::open_named(ctx, &block, true, None, STATS_OF)?;
         let sending: [Option<Vec<u8>>; 1] = [Some(queue.clone().into_bytes())];
         let bound: Vec<Option<&[u8]>> = sending.iter().map(|one| one.as_deref()).collect();
-        let thrice: Vec<Option<&[u8]>> = bound
-            .iter()
-            .chain(bound.iter())
-            .chain(bound.iter())
-            .copied()
-            .collect();
+        let stored = stored_name(queue.as_bytes());
+        let named = with_stored(&bound, 0, &stored);
+        let thrice: Vec<Option<&[u8]>> = named.repeat(3);
         let refused_by_server = |refused: &dyn std::fmt::Display| {
             Fault::thrown_as(
                 ThrownClass::Io,
@@ -7818,7 +7935,7 @@ nvs_runtime::nvs_helper! {
             Framing::One(COUNTS_MYSQL, &thrice),
             // The queue once, because `@p1` is read by the aggregate's `where` and by both
             // dead-letter subqueries beside it.
-            (Tds::One(COUNTS_SQLSERVER), &bound),
+            (Tds::One(COUNTS_SQLSERVER), &named),
             // That text, and the queue three times for its reason.
             &|| {
                 Sent::One(

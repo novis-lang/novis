@@ -4249,3 +4249,129 @@ fn a_retried_dead_job_gets_its_key_back_only_while_it_is_free_on_sql_server() {
         "the job that took the key keeps it"
     );
 }
+
+/// Four queues whose names differ only by case, by an accent or by a space at the end are four
+/// queues on every server, and so are four such tags. The usual collation of MySQL, MariaDB and
+/// SQL Server takes each four as one text, so this case shows that `push`, `nvs queue list`, the
+/// worker's two statements and a purge each reach the rows of one name.
+// covers: Core\Queue::push, Core\Queue::jobs, Core\Queue::purge
+#[test]
+fn names_a_collation_takes_as_one_are_different_queues_and_tags() {
+    const PREFIX: &str = "nvs-stdlib-tests-collation-";
+    const NAMES: [&str; 4] = [
+        "nvs-stdlib-tests-collation-mail",
+        "nvs-stdlib-tests-collation-Mail",
+        "nvs-stdlib-tests-collation-m\u{e1}il",
+        "nvs-stdlib-tests-collation-mail ",
+    ];
+
+    let Some(leg) = endpoint() else {
+        return;
+    };
+    let _serial = FRAMED_WRITES.lock();
+    schema(&leg);
+    let mut conn = open(&leg);
+    let exact = leg.driver == Driver::Postgres;
+    let stored = |name: &str| {
+        if exact {
+            name.to_owned()
+        } else {
+            String::from_utf8(queue::stored_name(name.as_bytes()).into_owned())
+                .expect("a stored name is text")
+        }
+    };
+    for name in NAMES {
+        clear(&mut conn, &stored(name));
+    }
+
+    let at = millis(1_000);
+    let mut ids = Vec::new();
+    for name in NAMES {
+        let row: [Option<&[u8]>; 15] = [
+            Some(name.as_bytes()),
+            Some(&b"scripts/receipt.nvs"[..]),
+            None,
+            Some(PENDING),
+            Some(&b"3"[..]),
+            Some(&b"1000"[..]),
+            Some(at.as_slice()),
+            None,
+            None,
+            Some(at.as_slice()),
+            Some(name.as_bytes()),
+            None,
+            None,
+            None,
+            Some(TOKEN),
+        ];
+        let pushing = match &mut conn {
+            Conn::Postgres(postgres) => queue::PushConn::Postgres(postgres),
+            Conn::MySql(mysql) => queue::PushConn::MySql(mysql),
+            Conn::MariaDb(maria) => queue::PushConn::MariaDb(maria),
+            Conn::SqlServer(tds) => queue::PushConn::SqlServer(tds),
+        };
+        let mut spans = queue::Spans::unwatched();
+        let (id, _) = queue::push_row(pushing, &row, false, "queue", &mut spans)
+            .unwrap_or_else(|_| panic!("the server stored the job of `{name}`"));
+        ids.push(id);
+    }
+
+    // `Core\Queue::jobs` and `nvs queue list` send this statement.
+    let mut connection = match conn {
+        Conn::Postgres(conn) => nvs_db::Connection::Postgres(conn),
+        Conn::MySql(conn) => nvs_db::Connection::MySql(conn),
+        Conn::MariaDb(conn) => nvs_db::Connection::MariaDb(conn),
+        Conn::SqlServer(conn) => nvs_db::Connection::SqlServer(conn),
+    };
+    for (name, id) in NAMES.iter().zip(&ids) {
+        let listed = queue::listed(&mut connection, "queue", name, 0, 10)
+            .expect("the server lists the queue");
+        let listed: Vec<u64> = listed.iter().map(|job| job.id).collect();
+        assert_eq!(listed, [*id], "`{name}` has its own job and no other");
+    }
+    drop(connection);
+
+    // The worker claims by the names the roster gives it, one job from each.
+    let mut conn = open(&leg);
+    let mut waiting: Vec<String> = roster(&mut conn, 2_000, 0)
+        .into_iter()
+        .filter(|name| name.starts_with(PREFIX))
+        .collect();
+    waiting.sort();
+    let mut expected: Vec<String> = NAMES.iter().map(|name| stored(name)).collect();
+    expected.sort();
+    assert_eq!(waiting, expected, "the roster names each queue once");
+    if !exact {
+        let mut shown: Vec<String> = waiting.iter().map(|name| queue::shown_name(name)).collect();
+        shown.sort();
+        let mut names = NAMES.to_vec();
+        names.sort_unstable();
+        assert_eq!(shown, names, "a person reads the names the program wrote");
+    }
+
+    // A purge that names one tag leaves the rows of the other three. The four jobs go into one
+    // queue first, so the tag alone tells them apart.
+    if leg.driver == Driver::SqlServer {
+        return;
+    }
+    for id in &ids {
+        set_state(&mut conn, &id.to_string(), "2", None);
+    }
+    let one_queue = stored(NAMES[0]);
+    let text = conn.text();
+    apply(
+        &mut conn,
+        &format!(
+            "update nvs_jobs set queue = {text} where id in ({}, {}, {}, {})",
+            ids[0], ids[1], ids[2], ids[3]
+        ),
+        &[Some(one_queue.as_bytes())],
+    );
+    for name in NAMES {
+        assert_eq!(
+            purge(&mut conn, &one_queue, None, Some(&stored(name)), None, "10"),
+            1,
+            "a purge of the tag `{name}` removes its own job alone"
+        );
+    }
+}

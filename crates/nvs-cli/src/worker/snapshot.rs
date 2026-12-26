@@ -126,41 +126,50 @@ fn read(
 ) -> io::Result<Option<Vec<QueueState>>> {
     conn.bound_next_exchange();
     let rows = cells(conn, Statement::Counts, &Bound::Int(now))?;
-    let mut queues: Vec<QueueState> = Vec::new();
+    // These servers have a queue's name as `nvs_stdlib::queue::stored_name` writes it.
+    let stored = matches!(conn.dialect(), Dialect::Framed(_) | Dialect::SqlServer(_));
+    // Each queue beside its name as the table has it, which the second statement sends.
+    let mut listed: Vec<(String, QueueState)> = Vec::new();
     for row in rows {
         let [Cell::Text(name), pending, due, failed, dead] = row.as_slice() else {
             continue;
         };
-        let at = match queues.iter().position(|queue| &queue.name == name) {
+        let at = match listed.iter().position(|(held, _)| held == name) {
             Some(at) => at,
             None => {
-                queues.push(QueueState {
-                    name: name.clone(),
+                let state = QueueState {
+                    name: if stored {
+                        nvs_stdlib::queue::shown_name(name)
+                    } else {
+                        name.clone()
+                    },
                     pending: 0,
                     due: 0,
                     failed: 0,
                     dead: 0,
                     dead_jobs: Vec::new(),
-                });
-                queues.len() - 1
+                };
+                listed.push((name.clone(), state));
+                listed.len() - 1
             }
         };
-        let queue = &mut queues[at];
+        let queue = &mut listed[at].1;
         queue.pending += pending.count();
         queue.due += due.count();
         queue.failed += failed.count();
         queue.dead += dead.count();
     }
-    queues.sort_by(|a, b| a.name.cmp(&b.name));
+    listed.sort_by(|(_, a), (_, b)| a.name.cmp(&b.name));
+    let (names, mut queues): (Vec<String>, Vec<QueueState>) = listed.into_iter().unzip();
     if before == Some(queues.as_slice()) {
         return Ok(None);
     }
-    for queue in &mut queues {
+    for (name, queue) in names.into_iter().zip(&mut queues) {
         if queue.dead == 0 {
             continue;
         }
         conn.bound_next_exchange();
-        for row in cells(conn, Statement::Dead, &Bound::Text(queue.name.clone()))? {
+        for row in cells(conn, Statement::Dead, &Bound::Text(name))? {
             let [Cell::Int(id), Cell::Text(job), failed_at, attempts, errors] = row.as_slice()
             else {
                 continue;

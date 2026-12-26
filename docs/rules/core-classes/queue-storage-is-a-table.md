@@ -46,6 +46,25 @@ case-insensitive collation still compares two tokens exactly. Nullable for `dedu
 written before the column matches no `Queue\Id`. The dead-letter move copies it, so a buried job's Id
 still reads `Dead`.
 
+**Two names are one queue only when their bytes are equal, on every backend.** The usual collation of
+MySQL, MariaDB and SQL Server takes `mail`, `Mail` and `máil` as one text, while the `queue.purge` grant
+names one queue exactly. So on these three a queue's name and a tag are stored in a form that no
+collation folds: every byte but `a-z`, `0-9`, `-`, `_`, `.`, `:` and `/` is `%` and two hex digits, so
+`Mail` is stored as `%4dail`. A form longer than the column is `%-` and the SHA-256 of the name.
+PostgreSQL and SQLite compare text exactly and store the name as it is. `stored_name` in
+`crates/nvs-stdlib/src/queue.rs` is the one writer.
+
+- **Speed.** One pass over a short name per statement. The indexes and the statements stay as they are.
+- **Usability.** An operator who reads the table on these three sees the stored form. `nvs queue`, the
+  debug viewer and every member show the name the program wrote.
+- **Rows an older Novis wrote.** The worker claims with the stored text itself, so a waiting job still
+  runs. `jobs`, `stats` and `purge` do not find such a row when its name has other characters.
+
+**Applications on one queue database share its queues.** A queue's name has no application in it, so two
+applications that both push to `default` push to one queue, and each job runs under its own script's
+blocks. Give each application its own queue names, or its own database, where a purge of one must not
+reach the other.
+
 DDL is an injection sink and a privileged act, so **the runtime never issues it implicitly**, not at
 boot and not from a request; applying the plan takes `db.schema` like any other DDL
 (`rule:core-classes/schema-apply-capability`). A server whose queue database is behind that schema
@@ -68,6 +87,10 @@ application's primary database, and that cost is the reason `[queue] connection`
   for a job somebody is waiting on.
 - **`insert ignore` on MySQL and MariaDB.** It turns every error of the insert into a warning, not
   only the duplicate, so a real failure would return a job that was never stored.
+- **A binary collation on the two columns.** Every live queue would need a rewrite of its table, and
+  collations are outside the schema vocabulary (`rule:core-classes/schema-vocabulary-is-closed`).
+- **A second, exact comparison beside the indexed one.** The roster groups the names by the collation, so
+  a worker would be told `Mail` alone and the jobs of `mail` would wait for ever.
 - **A table lock or an advisory lock per key around the push.** Every push would wait on every
   other push of any key, or pay a round trip for the lock, to settle a race the unique key settles.
 - **Creating the tables at boot or on first use.** DDL is a privileged act an operator takes, never one
