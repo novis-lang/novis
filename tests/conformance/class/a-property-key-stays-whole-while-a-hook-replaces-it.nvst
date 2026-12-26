@@ -1,0 +1,87 @@
+--TEST--
+The key of `$object->$key` stays whole while a hook replaces the property the key was read from — `rule:types/property-key-access`
+--FILE--
+<?nvs
+final class Holder {
+    public property<Row> $key;
+    public string $other = "";
+
+    // The text is made at run time, so only this property keeps it.
+    public function constructor() {
+        $this->key = Core\Str::replace("fxrst", "x", "i") as property<Row>;
+    }
+
+    public function replace(): void {
+        $this->key = Core\Str::replace("sxcond", "x", "e") as property<Row>;
+        $this->other = Core\Str::repeat("Z", 5);
+    }
+}
+
+final class Row implements PropertyObserver {
+    public ?Holder $holder = null;
+    public string $second = "";
+    public string $first {
+        set(string $v) {
+            $this->holder?->replace();
+            $this->first = $v;
+        }
+    }
+
+    public function constructor() {
+        $this->first = "";
+    }
+
+    public function onPropertyGet(string $name, mixed $value): void {}
+
+    public function onPropertySet(string $name, mixed $value): void {
+        echo "set ", $name, "\n";
+    }
+}
+
+final class Keys {
+    public property<Lazy> $key;
+    public string $other = "";
+
+    public function constructor() {
+        $this->key = Core\Str::replace("fxrst", "x", "i") as property<Lazy>;
+    }
+
+    public function replace(): void {
+        $this->key = Core\Str::replace("sxcond", "x", "e") as property<Lazy>;
+        $this->other = Core\Str::repeat("Z", 5);
+    }
+}
+
+// `initProperty` replaces the key and sets nothing.
+final class Lazy implements LateInit {
+    public lateinit string $first;
+    public string $second = "";
+
+    public function constructor(private Keys $keys) {}
+
+    public function initProperty(string $name): void {
+        $this->keys->replace();
+    }
+}
+
+Holder $h = new Holder();
+Row $r = new Row();
+$r->holder = $h;
+$r->{$h->key} = "v";
+echo $h->other, "\n";
+
+Keys $k = new Keys();
+Lazy $l = new Lazy($k);
+try {
+    echo $l->{$k->key}, "\n";
+} catch (LogicError $e) {
+    echo $e->message, "\n";
+}
+echo $k->other, "\n";
+--EXPECT--
+set first
+set holder
+set first
+ZZZZZ
+`initProperty` returned, but `$first` is still not initialized.
+ZZZZZ

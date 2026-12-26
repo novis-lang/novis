@@ -5,6 +5,16 @@
       "security": true,
       "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:H/VI:H/VA:H/SC:N/SI:N/SA:N",
       "features": [
+        "lang:classes/propertyobserver",
+        "lang:classes/lateinit"
+      ],
+      "text": "`$object->$key` now uses the same property name until the read or write ends. Before, a hook could replace the property that the key came from. `onPropertySet` and the error of an uninitialized property then got text from memory that was already free."
+    },
+    {
+      "kind": "fixed",
+      "security": true,
+      "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:H/VI:H/VA:H/SC:N/SI:N/SA:N",
+      "features": [
         "lang:types/array-t"
       ],
       "text": "A program no longer uses memory that is already free when a method replaces its array parameter and then reads the property that the array came from. Before, the property could become empty, or the program crashed."

@@ -7602,8 +7602,9 @@ pub unsafe extern "C" fn nvs_object_key_get(
             reason = "the caller guarantees each points at one initialized value"
         )]
         let (receiver, key) = unsafe { (*receiver, *key) };
-        let name = key_name(&key)?;
-        read_erased_property(ctx, receiver, name, Reach::Public)
+        with_key_name(key, |name| {
+            read_erased_property(ctx, receiver, name, Reach::Public)
+        })
     };
     #[expect(
         unsafe_code,
@@ -7654,8 +7655,9 @@ pub unsafe extern "C" fn nvs_object_key_set(
             reason = "the caller guarantees each points at one initialized value"
         )]
         let (receiver, key, value) = unsafe { (*receiver, *key, *value) };
-        let name = key_name(&key)?;
-        write_property(ctx, receiver, name, 0, true, Reach::Public, value)
+        with_key_name(key, |name| {
+            write_property(ctx, receiver, name, 0, true, Reach::Public, value)
+        })
     };
     #[expect(
         unsafe_code,
@@ -7666,16 +7668,33 @@ pub unsafe extern "C" fn nvs_object_key_set(
     }
 }
 
-/// The member name an `rule:types/property-key-access` key holds, as the `&str` both halves of the
-/// access are keyed on.
+/// Runs `access` with the member name an `rule:types/property-key-access` key
+/// holds, as the `&str` both halves of the access are keyed on.
+///
+/// The caller may borrow the key from a property, and the access can run a
+/// hook, a guard, an observer or `initProperty`, which may replace that
+/// property. So this holds the key until the access is over. **What it
+/// spends:** one retain and one release per keyed access, and no memory.
 ///
 /// A key erases to a `string` and nothing else can be written where one is
 /// expected, so a non-string here is a miscompilation rather than a program
 /// error — [`Fault::fatal`], which no `catch` sees, and not the throw a missing
 /// field raises.
-fn key_name(key: &Value) -> Result<&str, Fault> {
-    key.as_text()
-        .ok_or_else(|| Fault::fatal("internal error: a property key that is not a string"))
+fn with_key_name(
+    key: Value,
+    access: impl FnOnce(&str) -> crate::HelperResult,
+) -> crate::HelperResult {
+    #[expect(
+        unsafe_code,
+        reason = "the caller guarantees the key is live here, and the `OwnedValue` \
+                  gives this reference back once the access is over"
+    )]
+    let key = unsafe { crate::OwnedValue::retained(key) };
+    let held = key.get();
+    let name = held
+        .as_text()
+        .ok_or_else(|| Fault::fatal("internal error: a property key that is not a string"))?;
+    access(name)
 }
 
 /// `rule:types/erased-member-access`'s erased *read*, factored out of [`nvs_object_slot_get`] so
