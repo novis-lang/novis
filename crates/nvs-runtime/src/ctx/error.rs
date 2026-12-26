@@ -656,7 +656,9 @@ impl Ctx {
     /// # Safety
     ///
     /// Each of `slots`' values must be one whose reference is being transferred
-    /// here.
+    /// here, and of the type `class` declares for its slot. `slots` names every
+    /// slot of `class` that is not `?T` and that [`Thrown::new_as`] does not
+    /// seed, such as the `$kind` of a `Core\Db\DbError`.
     #[expect(
         unsafe_code,
         reason = "the values' references and the installed descriptor's liveness \
@@ -673,8 +675,8 @@ impl Ctx {
             unsafe_code,
             reason = "`error_desc` gives null or a descriptor of the table this context's \
                       handle keeps alive, and the instance goes into this context's \
-                      pending slot; the values' references are the ones this function's \
-                      own caller transferred"
+                      pending slot; this function's own caller transferred the values' \
+                      references and gave each slot its declared type"
         )]
         let thrown = unsafe { Thrown::new_as(desc, class, message, slots) };
         self.raise(thrown);

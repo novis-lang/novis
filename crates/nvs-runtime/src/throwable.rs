@@ -617,8 +617,10 @@ impl Thrown {
     /// `Core\Db\RolledBack::$reason` becomes the message, which is the same
     /// text its synthesized constructor stores (`nvs_ir`'s `ExtraInit::Message`)
     /// and so the only value at which the two ways of building that class
-    /// agree. **A seeded default is not a missing value**: every property in
-    /// the tree that is not `?T` is written on every path out of here.
+    /// agree. **A seeded default is not a missing value**: with these two, every
+    /// property that is not `?T` is written, except in `Core\Db\DbError`,
+    /// `Core\Ldap\LdapError` and `Core\Mail\SendError`. Nothing here knows
+    /// their values, so their throwers always give the slots.
     /// `thrown` rather than the descriptor's name decides that: a name compare
     /// on every promotion would put a string equality on the throw path, and a
     /// user's `class ConfigError extends Throwable { public int $code; }` also
@@ -636,7 +638,10 @@ impl Thrown {
     /// every instance made from it. Each of `extra`'s values must be one whose
     /// reference is being transferred here, and of the type the class declares
     /// for its slot. The caller names slots of a class it resolved itself,
-    /// because nothing here compares a type.
+    /// because nothing here compares a type. For a class with a property that
+    /// is not `?T` and that this does not seed, `extra` names that slot. A slot
+    /// left out holds `null`, and compiled code would read it as the declared
+    /// type.
     #[must_use]
     #[expect(
         unsafe_code,
@@ -742,7 +747,9 @@ impl Thrown {
     /// # Safety
     ///
     /// `ptr` must be null or refer to a live object allocation whose
-    /// reference is being transferred here. The object's class table must live
+    /// reference is being transferred here. The object is a `Throwable`: its
+    /// first [`SLOT_COUNT`] slots are that class's, because the methods here
+    /// and a `catch` read them by position. The object's class table must live
     /// as long as this value, because its safe methods and its drop read the
     /// class. A [`Ctx`] holds the table of its unit and drops it after its own
     /// pending exception.
@@ -1367,9 +1374,9 @@ pub unsafe extern "C" fn nvs_raise(ctx: *mut Ctx, thrown: *mut ObjHeader, source
 /// request's pending one — [`nvs_raise`] for a throw compiled code raises by
 /// itself, with no Novis `new` behind it.
 ///
-/// The one caller is `nvs-codegen`'s integer `%`, whose zero divisor
-/// must throw `ArithmeticError` rather than trap the process. That
-/// site has no Novis expression to construct the exception from and no helper
+/// The callers are `nvs-codegen`'s checked arithmetic operators, such as `%`
+/// with a zero divisor, which must throw `ArithmeticError` rather than trap
+/// the process. Such a site has no Novis expression to construct the exception from and no helper
 /// call to carry a [`crate::Fault`] out of — the operator is inline machine
 /// code — so it names the class itself: compiled code already knows the
 /// descriptor's address as a constant, and passes it. (A helper *can* name a

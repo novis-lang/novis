@@ -109,8 +109,9 @@ pub fn call_method(
 ///
 /// # Safety
 ///
-/// Each entry of `args` is a live value of the type that the parameter at its
-/// position declares. For an `inout` parameter, it is a reference to a live
+/// `receiver` is live, and somebody else has a reference to it. Each entry of
+/// `args` is a live value of the type that the parameter at its position
+/// declares. For an `inout` parameter, it is a reference to a live
 /// variable of that type.
 ///
 /// # Errors
@@ -342,7 +343,8 @@ pub unsafe fn call_static(
 /// # Safety
 ///
 /// `desc` must refer to a live descriptor whose method table `nvs-codegen` has
-/// filled.
+/// filled. The arguments need no more than any borrowed [`Value`] does (its
+/// *Ownership* section), because [`call_row`] compares their types.
 ///
 /// # Errors
 ///
@@ -1277,7 +1279,8 @@ impl Fixtures {
     /// the call, and `receiver` the class value of a live descriptor that is
     /// its declaring class or a subclass. `needs` must name one fixture per
     /// declared parameter, in order, each built by a method that returns the
-    /// parameter's type. `ctx` must be armed for the unit `target` belongs to,
+    /// parameter's type. No parameter is `inout`, because a slot holds the
+    /// fixture's value and no reference to a variable. `ctx` must be armed for the unit `target` belongs to,
     /// and every call on one set must be for the same unit, because the set
     /// keeps one class table for all its values.
     #[expect(
