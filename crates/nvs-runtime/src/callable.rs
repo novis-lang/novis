@@ -290,6 +290,9 @@ fn call_prepared(
     given: Option<usize>,
     handed: &mut bool,
 ) -> Result<Value, Fault> {
+    // The class is read here and not after the call, because the body may free the
+    // callable: `($this->f)()` borrows it from a property the body can replace.
+    let class = callable_class(callable)?.1;
     let row = invoke_row(callable)?;
     let arity = callable_arity(callable)?;
     let args = args.get(..arity).ok_or_else(|| {
@@ -371,7 +374,7 @@ fn call_prepared(
     // compiled call site, because a `Core` member calls a callback through
     // this function too. The label is the name the callable's body is
     // compiled under.
-    ctx.enter_runtime_call(|| invoke_label(callable));
+    ctx.enter_runtime_call(|| invoke_label(class));
     #[expect(
         unsafe_code,
         reason = "the slots are the receiver and exactly the arguments the callable declares"
@@ -380,7 +383,7 @@ fn call_prepared(
     // arity, so `slots` is the receiver plus every parameter the target reads.
     let result = unsafe { crate::abi::call_unchecked(target, ctx, slots) };
     ctx.exit_runtime_call(
-        || invoke_label(callable),
+        || invoke_label(class),
         result.as_ref().map_or_else(|status| *status, |_| OK),
     );
     result.map_err(|status| {
@@ -418,35 +421,16 @@ fn assert_proven(callable: Value, row: &crate::MethodRow, args: &[Value]) {
         panic!(
             "internal error: `{}` was called as a proven callback, and an argument fails \
              the check the proof skips",
-            invoke_label(callable)
+            callable_class(callable)
+                .map_or_else(|_| String::new(), |(_, class)| invoke_label(class))
         );
     }
 }
 
-/// `Class::invoke` for the class of `callable`, which is the name its body is
-/// compiled under, or an empty label for a value with no class descriptor.
-///
-/// Called only after [`invoke_row`] accepted the value, while the caller
-/// still owns its reference.
-fn invoke_label(callable: Value) -> String {
-    let Some(ptr) = callable.obj_ptr().filter(|ptr| !ptr.is_null()) else {
-        return String::new();
-    };
-    #[expect(
-        unsafe_code,
-        reason = "the caller owns a reference to this object, so the \
-                  allocation and its descriptor are both live for this read"
-    )]
-    let desc: *const ClassDesc = unsafe { NvsObj::class_of(ptr) };
-    if desc.is_null() {
-        return String::new();
-    }
-    #[expect(
-        unsafe_code,
-        reason = "just checked the descriptor is non-null, and it is owned by \
-                  the compiled unit's class table for that unit's whole life"
-    )]
-    let class = unsafe { &*desc };
+/// `Class::invoke` for the class of a callable, which is the name its body is
+/// compiled under. It takes the class and not the callable, because the call
+/// it names may have freed the callable.
+fn invoke_label(class: &ClassDesc) -> String {
     format!("{}::{CALLABLE_INVOKE}", class.name())
 }
 

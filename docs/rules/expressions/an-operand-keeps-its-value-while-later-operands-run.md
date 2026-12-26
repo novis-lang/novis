@@ -88,6 +88,10 @@ fields holds each value it took from them. `Core\Task::all` holds each function 
 `Core\Json::encode` holds each array and object it is inside from the first `toJson` under it until the
 encoder leaves it, because it reads the next entry after that `toJson` returned.
 
+**A call through a callable reads nothing of the callable after its body ran.** The body can replace the property
+the callable was read from, and the callee releases the reference the call gave it. So the class that names the
+call in a trace is read before the call, and a class lives as long as its compiled program.
+
 **A `Core` walk holds its source while it reads one element.** The source's `advance()` may read the same walk
 to its end, which releases the source before its `current()` runs.
 

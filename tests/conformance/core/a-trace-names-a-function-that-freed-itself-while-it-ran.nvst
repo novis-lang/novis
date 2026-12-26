@@ -1,0 +1,69 @@
+--TEST--
+a trace names the function that ran, also where the function replaced the one property that had it — `rule:testing/debug-surface`
+--FILE--
+<?nvs
+class Kept {
+    public function constructor(public int $id, public int $a, public int $b, public int $c) {}
+}
+
+class Holder {
+    public ?callable $action = null;
+    public array<Kept> $kept = [];
+
+    // Each new object may get the memory of the function that was freed.
+    public function steps(): Iterator<int> {
+        try {
+            yield 1;
+        } finally {
+            for (int $i = 0; $i < 20; $i++) {
+                $this->kept[] = new Kept($i, 1, 2, 3);
+            }
+        }
+    }
+
+    public function build(): void {
+        Iterator<int> $steps = $this->steps();
+        $steps->advance();
+        $this->action = fn (): uint => {
+            // The function has the only reference to the generator. This line removes the
+            // last name of the function, so both are freed when it returns.
+            $this->action = null;
+            return $steps->current() as uint;
+        };
+    }
+
+    public function run(): uint {
+        if ($this->action == null) {
+            return 0;
+        }
+        return ($this->action)() as uint;
+    }
+}
+
+Holder $holder = new Holder();
+$holder->build();
+Core\Debug::startTrace('./out/calls.jsonl');
+echo $holder->run(), " ", Core\Arr::count($holder->kept), "\n";
+Core\Debug::stopTrace();
+foreach (Core\Str::split(Core\Str::trim(Core\IO::readText('./out/calls.jsonl')), "\n") as string $line) {
+    var $call = Core\Json::decode($line) as array<mixed>;
+    tainted string $callee = $call['callee'] as string;
+    // An anonymous function has a name with its place in the file.
+    if (Core\Str::endsWith($callee, '::invoke')) {
+        echo Core\Str::startsWith($callee, 'Kept') ? "the wrong class" : "an anonymous function", "\n";
+    }
+}
+--FILE nvs.toml--
+[debug]
+mode = ["trace"]
+
+[capabilities.debug]
+trace = ["./out"]
+
+[capabilities.fs]
+read = ["./out"]
+--FILE out/note.txt--
+note
+--EXPECT--
+1 20
+an anonymous function
