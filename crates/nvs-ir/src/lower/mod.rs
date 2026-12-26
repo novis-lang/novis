@@ -3634,6 +3634,9 @@ pub(crate) struct Lowering<'a> {
     /// immediately *before* it emits its call — the instruction from which
     /// the callee owns them on both of its own edges.
     owned_temporaries: Vec<(ValueId, TemporaryKind)>,
+    /// The locals that were bound to one value at some point of this function,
+    /// `$b = $a` for one, in groups ([`Self::record_shared_names`]).
+    shared_names: Vec<Vec<Rc<str>>>,
     /// The address half of an assignment target, already lowered, keyed by the
     /// span of the sub-expression that produced it — what
     /// [`Self::lower_read_modify_write`] splits out of the `$t = $t ⊕ e`
@@ -4178,6 +4181,7 @@ impl<'a> Lowering<'a> {
             loop_stack: Vec::new(),
             try_stack: Vec::new(),
             owned_temporaries: Vec::new(),
+            shared_names: Vec::new(),
             staged_targets: Vec::new(),
             reading_guarded_target: false,
             union_arm: None,
@@ -5677,6 +5681,9 @@ impl<'a> Lowering<'a> {
         // entry too — see `Self::write_through_element`, and note that the
         // header's own per-iteration binding does not come through here.
         self.write_through_element(cur, env, &name, v, ty);
+        if ty.is_refcounted() {
+            self.record_shared_names(env, &name, v);
+        }
         env.bind(&name, (v, ty));
     }
     /// Re-points whatever holds `base` at `written`, the array an

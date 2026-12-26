@@ -1,0 +1,27 @@
+--TEST--
+`.=` on a property that has no value yet throws, where a `set` hook runs before the constructor gave the property its value — `rule:classes/an-unwritten-property-read-throws`
+--FILE--
+<?nvs
+final class Page {
+    public string $text;
+    public int $size {
+        set(int $n) {
+            $this->text .= "x";
+            $this->size = $n;
+        }
+    }
+
+    public function constructor() {
+        $this->size = 1;
+        $this->text = "";
+    }
+}
+
+try {
+    Page $page = new Page();
+    echo "made: ", $page->text, "\n";
+} catch (LogicError $e) {
+    echo $e->message, "\n";
+}
+--EXPECT--
+`Page`'s property `$text` is read before it is initialized

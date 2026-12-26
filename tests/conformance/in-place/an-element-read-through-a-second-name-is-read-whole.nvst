@@ -1,0 +1,68 @@
+--TEST--
+An element read through one local is read whole after a later operand passes another local with the same array to a function that frees it — `rule:expressions/an-operand-keeps-its-value-while-later-operands-run`
+--FILE--
+<?nvs
+final class Shop {
+    public static function take(array<string> $x): string {
+        $x = [];
+        array<string> $fill = [];
+        for (int $i = 0; $i < 64; $i++) { $fill[] = Core\Str::repeat("y", 8); }
+        return "n";
+    }
+
+    public static function twoNames(): void {
+        array<string> $a = ["k" => Core\Str::repeat("x", 8)];
+        array<string> $b = $a;
+        echo $b["k"] . Shop::take($a), "\n";
+    }
+
+    public static function theOtherWay(): void {
+        array<string> $a = ["k" => Core\Str::repeat("x", 8)];
+        array<string> $b = $a;
+        echo $a["k"] . Shop::take($b), "\n";
+    }
+
+    public static function threeNames(): void {
+        array<string> $a = ["k" => Core\Str::repeat("x", 8)];
+        array<string> $b = $a;
+        array<string> $c = $b;
+        echo $c["k"] . Shop::take($a), "\n";
+    }
+
+    public static function oneStatement(): void {
+        array<string> $a = [];
+        array<string> $b = [];
+        $a = $b = ["k" => Core\Str::repeat("x", 8)];
+        echo $b["k"] . Shop::take($a), "\n";
+    }
+
+    // The second name is given in a branch.
+    public static function inBranch(bool $yes): void {
+        array<string> $a = ["k" => Core\Str::repeat("x", 8)];
+        array<string> $b = ["k" => "other"];
+        if ($yes) {
+            $b = $a;
+            echo $b["k"] . Shop::take($a), "\n";
+        }
+    }
+
+    public static function owningMember(): void {
+        array<string> $a = [Core\Str::repeat("x", 8), "z"];
+        array<string> $b = $a;
+        echo $b[0] . (Core\Arr::first(Core\Arr::withoutFirst($a)) ?? "none"), "\n";
+    }
+}
+
+Shop::twoNames();
+Shop::theOtherWay();
+Shop::threeNames();
+Shop::oneStatement();
+Shop::inBranch(true);
+Shop::owningMember();
+--EXPECT--
+xxxxxxxxn
+xxxxxxxxn
+xxxxxxxxn
+xxxxxxxxn
+xxxxxxxxn
+xxxxxxxxz

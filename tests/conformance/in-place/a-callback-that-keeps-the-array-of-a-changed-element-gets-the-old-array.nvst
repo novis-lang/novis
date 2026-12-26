@@ -1,0 +1,43 @@
+--TEST--
+A callback that stores the array whose element is being replaced keeps the array as it was — `rule:types/a-replaced-value-is-changed-in-place`
+--FILE--
+<?nvs
+final class Shop {
+    public static array<array<int>> $rows = [];
+    public static array<array<int>> $keep = [];
+    public array<array<int>> $own = [];
+    public array<array<int>> $kept = [];
+
+    public static function all(): array<array<int>> {
+        return Shop::$rows;
+    }
+
+    public function run(): void {
+        $this->own["a"] = Core\Arr::map([1, 2], fn(int $x): int => $x);
+        $this->own["a"] = Core\Arr::map($this->own["a"], fn(int $x): int => {
+            $this->kept = $this->own;
+            return $x + 1;
+        });
+        echo Core\Json::encode($this->own), Core\Json::encode($this->kept), "\n";
+    }
+}
+
+Shop::$rows["a"] = Core\Arr::map([1, 2], fn(int $x): int => $x);
+Shop::$rows["a"] = Core\Arr::map(Shop::$rows["a"], fn(int $x): int => {
+    Shop::$keep = Shop::$rows;
+    return $x + 1;
+});
+echo Core\Json::encode(Shop::$rows), Core\Json::encode(Shop::$keep), "\n";
+
+// The callback reads the array through a method.
+Shop::$rows["a"] = Core\Arr::map(Shop::$rows["a"], fn(int $x): int => {
+    Shop::$keep = Shop::all();
+    return $x + 1;
+});
+echo Core\Json::encode(Shop::$rows), Core\Json::encode(Shop::$keep), "\n";
+
+new Shop()->run();
+--EXPECT--
+{"a":[2,3]}{"a":[1,2]}
+{"a":[3,4]}{"a":[2,3]}
+{"a":[2,3]}{"a":[1,2]}

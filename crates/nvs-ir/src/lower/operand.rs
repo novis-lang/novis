@@ -753,14 +753,64 @@ impl Lowering<'_> {
     /// the ownership pass moves a local passed by value, spread, joined or
     /// handed to a `Core` member when nothing reads it again, and the callee
     /// may free the array the earlier read borrowed from.
+    ///
+    /// Two locals bound to one value are one value to that pass, so a later
+    /// operand that names either can move it ([`Self::record_shared_names`]).
     fn later_can_free(&self, e: &Expr, later: Later<'_>) -> bool {
         match self.read_root(e) {
             ReadRoot::Shared => later.runs_code || later.iter().any(|x| !self.is_inert(x)),
             ReadRoot::Local(name) => later.iter().any(|x| {
-                self.writes_local(x, name) || (!self.is_inert(x) && self.names_local(x, name))
+                self.writes_local(x, name)
+                    || (!self.is_inert(x)
+                        && (self.names_local(x, name)
+                            || self
+                                .shared_with(name)
+                                .iter()
+                                .any(|other| self.names_local(x, other))))
             }),
             ReadRoot::Frame => false,
         }
+    }
+
+    /// Records that `name` is about to be bound to `v`, which every local in
+    /// `env` that already has it then shares.
+    ///
+    /// The groups only grow, and one is for the whole function, so a name
+    /// bound to another value since stays in its group. That only adds a
+    /// retain. An operand that adds a name to the group of `$a` names a local
+    /// of that group itself, so the answer of [`Self::later_can_free`] is the
+    /// same before and after that operand is lowered.
+    ///
+    /// **What it spends:** one walk over the bound locals per refcounted bind
+    /// while compiling, and nothing per request.
+    pub(crate) fn record_shared_names(&mut self, env: &Env, name: &str, v: ValueId) {
+        for (other, &(bound, _)) in env {
+            if bound != v || &**other == name {
+                continue;
+            }
+            let mut group = vec![super::local_name(name), other.clone()];
+            self.shared_names.retain_mut(|names| {
+                let meets = names.iter().any(|n| group.contains(n));
+                if meets {
+                    for n in names.drain(..) {
+                        if !group.contains(&n) {
+                            group.push(n);
+                        }
+                    }
+                }
+                !meets
+            });
+            self.shared_names.push(group);
+        }
+    }
+
+    /// The locals that share a value with `name` somewhere in this function,
+    /// `name` included, or none.
+    fn shared_with(&self, name: &str) -> &[std::rc::Rc<str>] {
+        self.shared_names
+            .iter()
+            .find(|names| names.iter().any(|n| &**n == name))
+            .map_or(&[], Vec::as_slice)
     }
 
     /// Whether the source of `x` names the local `name` anywhere inside it,

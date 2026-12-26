@@ -1,0 +1,38 @@
+--TEST--
+A method that gives up an array argument and then reads the property the array came from returns the whole value — `rule:types/a-replaced-value-is-changed-in-place`
+--FILE--
+<?nvs
+final class Shop {
+    public array<int> $rows = [];
+
+    // `$p = []` gives up the argument. `$o->rows` is the same array.
+    public static function replace(array<int> $p, Shop $o): array<int> {
+        $p = [];
+        return $o->rows;
+    }
+
+    // The same with a read in another method.
+    public static function through(array<int> $p, Shop $o): array<int> {
+        $p = [];
+        return $o->all();
+    }
+
+    public function all(): array<int> {
+        return $this->rows;
+    }
+
+    public function run(): void {
+        $this->rows = Core\Arr::map([1, 2, 3], fn(int $v): int => $v * 2);
+        $this->rows = Shop::replace($this->rows, $this);
+        array<int> $other = Core\Arr::map([7, 8, 9], fn(int $v): int => $v);
+        echo Core\Json::encode($this->rows), Core\Json::encode($other), "\n";
+        $this->rows = Shop::through($this->rows, $this);
+        array<int> $more = Core\Arr::map([4, 5, 6], fn(int $v): int => $v);
+        echo Core\Json::encode($this->rows), Core\Json::encode($more), "\n";
+    }
+}
+
+new Shop()->run();
+--EXPECT--
+[2,4,6][7,8,9]
+[2,4,6][4,5,6]

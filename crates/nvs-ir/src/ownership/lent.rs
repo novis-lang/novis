@@ -21,9 +21,10 @@
 //! A shape this does not cover has no lent body, and the call keeps its
 //! retain: the parameter read by anything but a release, a change, a borrowed
 //! `Core` or helper call, an element read or a `return`; a release from which
-//! both a failure and a return are reachable; and a separated change whose
-//! return is reachable another way, or whose landing block has another way
-//! in.
+//! both a failure and a return are reachable; a release that stays and from
+//! which a read of a lent slot is reachable, because the slot still names the
+//! released value; and a separated change whose return is reachable another
+//! way, or whose landing block has another way in.
 //!
 //! **What it spends:** one more compiled body per function and parameter a
 //! call lends, and while compiling one walk per release and change of that
@@ -100,6 +101,7 @@ pub(super) fn body(
                 removed.insert((b, i));
             }
             (true, false) => return None,
+            (false, _) if reached.reads => return None,
             (false, _) => {}
         }
     }

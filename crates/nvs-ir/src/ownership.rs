@@ -1505,7 +1505,7 @@ impl Lend<'_> {
         gone.push(released);
         self.window_is_quiet((b, c), start, &[read], subject, &chain, alive)?;
         gone.extend(self.subject_counts((b, c), subject)?);
-        self.callbacks_are_quiet(&self.f.blocks[b].insts[c].kind, args, subject, &chain)?;
+        self.callbacks_are_quiet((b, c), args, subject, &chain, None)?;
         if let Some(callee) = callee
             && !self.ignore
             && chain.iter().any(|&s| callee.writes.reaches(s))
@@ -1749,7 +1749,8 @@ impl Lend<'_> {
         };
         self.window_is_quiet((b, c), start, &skip, subject, &chain, alive)?;
         gone.extend(self.subject_counts((b, c), subject)?);
-        self.callbacks_are_quiet(&self.f.blocks[b].insts[c].kind, args, subject, &chain)?;
+        let sole = chain.first().copied();
+        self.callbacks_are_quiet((b, c), args, subject, &chain, sole)?;
         let end = match (end, old) {
             (Some((_, store)), Some((old_at, old))) => {
                 Some(self.old_release(b, old_at, old, store)?)
@@ -1955,16 +1956,23 @@ impl Lend<'_> {
     /// array argument that may hold an object fails, the lent subject
     /// included: the member may run an element's hook, and the hook may
     /// write the slot.
+    ///
+    /// `sole` is the slot whose array an element is lent from. A callable that
+    /// reads it could keep that array, and the write into the element needs it
+    /// sole, so such a callable fails too. A slot lent whole needs no such
+    /// check: a callable that keeps its value makes the member copy.
     fn callbacks_are_quiet(
         &self,
-        call: &InstKind,
+        (b, c): At,
         args: &[ValueId],
         subject: ValueId,
         chain: &[Slot<'_>],
+        sole: Option<Slot<'_>>,
     ) -> Option<()> {
         if self.ignore {
             return Some(());
         }
+        let call = &self.f.blocks[b].insts[c].kind;
         if may_park(call) {
             return None;
         }
@@ -1976,8 +1984,10 @@ impl Lend<'_> {
             }
             let &(ab, ai) = self.defs.get(&arg)?;
             let body = callback(&self.f.blocks[ab].insts[ai].kind)?;
-            let writes = &self.summaries.get(&body)?.writes;
-            if chain.iter().any(|&s| writes.reaches(s)) {
+            let summary = self.summaries.get(&body)?;
+            if chain.iter().any(|&s| summary.writes.reaches(s))
+                || sole.is_some_and(|s| summary.reads.reaches(s))
+            {
                 return None;
             }
         }

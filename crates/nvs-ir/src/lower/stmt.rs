@@ -616,7 +616,8 @@ impl<'a> Lowering<'a> {
     /// lowered nothing, for every other target, which keeps the rewrite.
     ///
     /// A plain property slot has the erased type [`Ty::Str`], no hook, no
-    /// `PropertyGuard`, no observer of either kind and no `lateinit` step, and a
+    /// `PropertyGuard`, no observer of either kind, a value at every read
+    /// (`nvs_types::ExprTypeTable::read_may_find_unset`), and a
     /// class known while compiling (`rule:classes/property-observer-pipeline`), so its
     /// write is the bare `FieldSet` [`Self::lower_store`] emits. A static
     /// `string` property is a `StaticGet` and a `StaticSet` and nothing else.
@@ -667,7 +668,7 @@ impl<'a> Lowering<'a> {
                 let class = class.shared();
                 let name = name.clone();
                 if erase_checked_ty(*ty, self.checked_types) != Ty::Str
-                    || self.exprs.is_lateinit_property(&class, &name)
+                    || self.exprs.read_may_find_unset(&class, &name)
                 {
                     return false;
                 }
