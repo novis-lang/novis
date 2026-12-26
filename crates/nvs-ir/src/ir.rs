@@ -2155,6 +2155,20 @@ pub enum InstKind {
         /// `true` starts the hold, `false` ends it.
         on: bool,
     },
+    /// Makes the task keep its core during the next instruction, a call that is
+    /// lent a value a slot still names
+    /// (`rule:types/a-replaced-value-is-changed-in-place`).
+    ///
+    /// The call polls, and at a poll another task of a `Core\Task::all` group
+    /// could replace the slot and free the lent value. While the hold is on
+    /// (`nvs_runtime::Ctx::keeps_its_core`), a poll of such a task gives no
+    /// core back, and no handler of `Core\Signal` runs. The code of the call
+    /// itself starts and ends the hold, on every way out, so there is no
+    /// instruction for its end. Its one producer is the ownership pass. A hold
+    /// whose next instruction is no call does not compile.
+    ///
+    /// **What it spends:** one load and two stores per such call.
+    LendHold,
     /// Counts one kept copy at its site, for a recorded request: one call of
     /// `nvs_runtime`'s `nvs_copy_count` with both values' pointers.
     ///
@@ -5066,6 +5080,7 @@ impl InstKind {
             | InstKind::StaticGet { .. }
             | InstKind::TakeThrown
             | InstKind::ReleaseHold { .. }
+            | InstKind::LendHold
             | InstKind::DebugUnset(..)
             | InstKind::SeedRaiseSite => {}
             InstKind::DebugLocals(locals) => {
@@ -5420,6 +5435,7 @@ impl InstKind {
             | InstKind::Release { .. }
             // The end releases what the hold kept, and counts as a release does.
             | InstKind::ReleaseHold { .. }
+            | InstKind::LendHold
             | InstKind::RefSlot { .. }
             | InstKind::Reinterpret { .. }
             | InstKind::Tag { .. }

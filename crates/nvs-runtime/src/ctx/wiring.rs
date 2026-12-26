@@ -317,6 +317,7 @@ impl Ctx {
             stepping: 0,
             release_hold: 0,
             unwinding: 0,
+            lent_call: 0,
             held_generators: Vec::new(),
             step: None,
             returned: None,

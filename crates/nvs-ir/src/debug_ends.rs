@@ -421,6 +421,7 @@ fn takes(kind: &InstKind, mut f: impl FnMut(ValueId)) {
         | InstKind::FieldTake { .. }
         | InstKind::LendPoison { .. }
         | InstKind::ReleaseHold { .. }
+        | InstKind::LendHold
         | InstKind::CopyCount { .. }
         | InstKind::FieldIsInit { .. }
         | InstKind::FieldSlot { .. }

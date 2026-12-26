@@ -449,6 +449,16 @@ pub struct Ctx {
     /// **What it spends:** one word per context, and one add and one subtract
     /// per abandoned generator.
     unwinding: usize,
+    /// One while a call has a value that a slot of the program still names and
+    /// does not own, and zero otherwise (`nvs_ir::ir::InstKind::LendHold`).
+    /// Compiled code stores one just before such a call, and stores the old word
+    /// back just after it, at the offset [`LENT_CALL_OFFSET`] names. While it is
+    /// not zero, a sibling task that replaces the slot would free the value under
+    /// the call. So a task of a group keeps its core ([`Ctx::keeps_its_core`]), no
+    /// handler of `Core\Signal` runs, and no debugger stops at a poll.
+    ///
+    /// **What it spends:** one word per context.
+    lent_call: u64,
     /// The generators whose last reference went while the hold was on, each
     /// with one reference this list owns, in the order they were released.
     /// The end of the hold releases them ([`crate::object::end_release_hold`]).
@@ -2079,6 +2089,10 @@ pub const DEBUG_STEP_OFFSET: usize = std::mem::offset_of!(Ctx, stepping);
 /// Byte offset of the word that holds back a released generator's `finally`
 /// within [`Ctx`] (`nvs_ir::ir::InstKind::ReleaseHold`).
 pub const RELEASE_HOLD_OFFSET: usize = std::mem::offset_of!(Ctx, release_hold);
+
+/// Byte offset of the word that says a call has a lent slot within [`Ctx`]
+/// (`nvs_ir::ir::InstKind::LendHold`).
+pub const LENT_CALL_OFFSET: usize = std::mem::offset_of!(Ctx, lent_call);
 
 /// Byte offset of the soft call-stack limit within [`Ctx`] — see the module
 /// docs.

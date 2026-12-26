@@ -44,8 +44,9 @@
 //! process ends with the program, and a report started after it would be lost.
 //! It does not join one for a throw that leaves the `finally` of an abandoned
 //! generator: a release runs that block, and no other task may run before the
-//! release ends ([`nvs_runtime::Ctx::runs_an_abandoned_finally`]). The floor
-//! writes that record.
+//! release ends. It does not join one in a task of a group during a call with a
+//! lent slot either, for the same reason ([`nvs_runtime::Ctx::keeps_its_core`]).
+//! The floor writes both records.
 //!
 //! # Recursion is stopped by a thread-local, not by a flag on the context
 //!
@@ -132,8 +133,9 @@ pub fn escalate(ctx: &mut Ctx, record: &Record) -> bool {
         return off_the_request(ctx, &path, record);
     }
     // The join below parks this task, and another task of the program could then
-    // read a slot that names freed memory. So the floor writes this record.
-    if ctx.runs_an_abandoned_finally() {
+    // read a slot that names freed memory, or free a value that a slot lent to a
+    // call. So the floor writes this record.
+    if ctx.keeps_its_core() {
         return false;
     }
     // `rule:security/capability-check-at-the-door`'s spawn door is inside this call, so a handler outside the

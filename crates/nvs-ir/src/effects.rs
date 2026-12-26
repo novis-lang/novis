@@ -42,6 +42,13 @@
 //! block has ended (`nvs_runtime::Ctx::runs_an_abandoned_finally`), so no summary
 //! has to name them.
 //!
+//! # A poll
+//!
+//! Another task, or a handler of `Core\Signal`, could run at a poll. No summary
+//! names that code: every function polls at its entry, so each would touch
+//! anything. The runtime puts both off while a call has a lent slot
+//! ([`InstKind::LendHold`]).
+//!
 //! # A debugged function
 //!
 //! A debugger may stop at any statement and read or write any slot there. So a

@@ -138,6 +138,10 @@ fn print_inst(out: &mut String, inst: &Inst, f: &Function, src: &SourceFile) {
         };
         return;
     }
+    if matches!(inst.kind, InstKind::LendHold) {
+        let _ = writeln!(out, "    lend.hold");
+        return;
+    }
     if let InstKind::ReleaseHold { on } = inst.kind {
         let what = if on { "release.hold" } else { "release.held" };
         let _ = writeln!(out, "    {what}");
@@ -507,6 +511,7 @@ fn print_inst(out: &mut String, inst: &Inst, f: &Function, src: &SourceFile) {
         | InstKind::RefStore { .. }
         | InstKind::CopyCount { .. }
         | InstKind::ReleaseHold { .. }
+        | InstKind::LendHold
         | InstKind::Revoke { .. }
         | InstKind::CheckRevoked { .. }
         | InstKind::FieldSet { .. }

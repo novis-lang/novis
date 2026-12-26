@@ -73,8 +73,9 @@ use nvs_ir::ir::{
 use nvs_runtime::{
     DEBUG_FLAGS_OFFSET, DEBUG_FRAMES_OFFSET, DEBUG_STEP_OFFSET, DEPRECATED_OFFSET,
     Decimal as NvsDecimal, FRAME_CALLER_OFFSET, FRAME_FUNCTION_OFFSET, FRAME_RECORD_SIZE,
-    FRAME_SITE_OFFSET, FRAME_SLOT_COUNT_OFFSET, FRAME_SLOTS_OFFSET, OK, RELEASE_HOLD_OFFSET,
-    SAFEPOINT_OFFSET, STACK_LIMIT_OFFSET, StrPart, THROWN, Tag, Value as NvsValue,
+    FRAME_SITE_OFFSET, FRAME_SLOT_COUNT_OFFSET, FRAME_SLOTS_OFFSET, LENT_CALL_OFFSET, OK,
+    RELEASE_HOLD_OFFSET, SAFEPOINT_OFFSET, STACK_LIMIT_OFFSET, StrPart, THROWN, Tag,
+    Value as NvsValue,
 };
 use rustc_hash::{FxHashMap, FxHashSet};
 
@@ -774,6 +775,7 @@ pub(crate) fn emit_function(
         order,
         stack_check_pending: !is_leaf(f),
         immortal_literals: FxHashSet::default(),
+        lend_hold: false,
     };
     emitter.emit_blocks()?;
     emitter.b.seal_all_blocks();
@@ -1137,6 +1139,9 @@ struct Emitter<'a, 'f> {
     /// of one of these emits nothing. **What it spends:** one set entry per
     /// literal while compiling, and nothing at run time.
     immortal_literals: FxHashSet<u32>,
+    /// Whether an [`InstKind::LendHold`] waits for its call, the next
+    /// instruction ([`Self::begin_lend_hold`]).
+    lend_hold: bool,
 }
 
 impl Emitter<'_, '_> {
@@ -1173,7 +1178,15 @@ impl Emitter<'_, '_> {
 
             let mut cur = start;
             for inst in &block.insts[phis..] {
+                let held = self.lend_hold;
                 cur = self.emit_inst(cur, inst)?;
+                // `nvs_ir::debug_ends` may put a debugger's marker in between.
+                if held && self.lend_hold && !matches!(inst.kind, InstKind::DebugUnset(..)) {
+                    return Err(internal("a lend's hold with no call after it"));
+                }
+            }
+            if self.lend_hold {
+                return Err(internal("a lend's hold at the end of a block"));
             }
             self.emit_terminator(cur, block)?;
         }
@@ -1519,6 +1532,7 @@ impl Emitter<'_, '_> {
                 self.emit_lend_poison(*object, class, name, *ty, *on)?;
             }
             InstKind::ReleaseHold { on } => return self.emit_release_hold(*on),
+            InstKind::LendHold => self.lend_hold = true,
             InstKind::CopyCount {
                 site,
                 ty,
@@ -3970,6 +3984,7 @@ impl Emitter<'_, '_> {
         let out_p = self.b.ins().stack_addr(types::I64, out_slot, 0);
 
         let callee = self.runtime_ref(symbol, sig)?;
+        let hold = self.begin_lend_hold()?;
         let call = match sig {
             RuntimeSig::HelperVariadic => {
                 let argc = self.b.ins().iconst(types::I64, i64::from(count));
@@ -3980,6 +3995,7 @@ impl Emitter<'_, '_> {
             _ => self.b.ins().call(callee, &[self.ctx_p, args_p, out_p]),
         };
         let status = self.b.inst_results(call)[0];
+        self.end_lend_hold(hold)?;
         if let Some(label) = label {
             self.emit_call_probe(
                 "nvs_probe_call_exit",
@@ -4393,6 +4409,7 @@ impl Emitter<'_, '_> {
         ));
         let out_p = self.b.ins().stack_addr(types::I64, out_slot, 0);
 
+        let hold = self.begin_lend_hold()?;
         let call = match callee {
             Callee::Direct(func) => self.b.ins().call(func, &[self.ctx_p, args_p, out_p]),
             // An indirect call through `rule:errors/propagation`'s one signature — every
@@ -4405,6 +4422,7 @@ impl Emitter<'_, '_> {
             }
         };
         let status = self.b.inst_results(call)[0];
+        self.end_lend_hold(hold)?;
         // Before the status check, so a thrown or `FATAL` exit is traced as it
         // happened rather than skipped along with the rest of the frame.
         self.emit_call_probe(
@@ -4909,6 +4927,34 @@ impl Emitter<'_, '_> {
         };
         let value = self.b.ins().iconst(types::I8, i64::from(byte));
         self.b.ins().store(trusted(), value, base, tag_offset);
+        Ok(())
+    }
+
+    /// Starts the hold that an [`InstKind::LendHold`] asked for, just before
+    /// its call: the word at [`LENT_CALL_OFFSET`] becomes one. Gives the old
+    /// word, which [`Self::end_lend_hold`] stores back, so a hold may be inside
+    /// another. `None` where no hold waits.
+    fn begin_lend_hold(&mut self) -> Result<Option<Value>, CodegenError> {
+        if !std::mem::take(&mut self.lend_hold) {
+            return Ok(None);
+        }
+        let offset = offset_i32(LENT_CALL_OFFSET)?;
+        let old = self
+            .b
+            .ins()
+            .load(types::I64, ctx_word(), self.ctx_p, offset);
+        let one = self.b.ins().iconst(types::I64, 1);
+        self.b.ins().store(ctx_word(), one, self.ctx_p, offset);
+        Ok(Some(old))
+    }
+
+    /// Ends the hold [`Self::begin_lend_hold`] started, just after its call and
+    /// before the status is tested, so every way out ends it.
+    fn end_lend_hold(&mut self, old: Option<Value>) -> Result<(), CodegenError> {
+        if let Some(old) = old {
+            let offset = offset_i32(LENT_CALL_OFFSET)?;
+            self.b.ins().store(ctx_word(), old, self.ctx_p, offset);
+        }
         Ok(())
     }
 

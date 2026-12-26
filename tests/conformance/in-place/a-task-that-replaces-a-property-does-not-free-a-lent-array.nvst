@@ -1,0 +1,85 @@
+--TEST--
+A task of `Core\Task::all` that replaces a property does not free the array another task has lent to a long call: a method of the program, a callback of `Core\Arr::map`, an element of a property's array and a static property. Each call returns the array made from the old value — `rule:types/a-replaced-value-is-changed-in-place`
+--FILE--
+<?nvs
+class Shop {
+    public array<int> $rows = [];
+    public array<array<int>> $lists = [];
+    public static array<int> $shared = [];
+
+    // Makes an array at run time. A constant array is never freed.
+    public static function made(array<int> $xs): array<int> {
+        return Core\Arr::map($xs, fn(int $x): int => $x + 0);
+    }
+
+    // Runs longer than one time slice, so another task is due before it ends.
+    public static function work(int $rounds): int {
+        int $sum = 0;
+        for (int $i = 0; $i < $rounds; $i++) { $sum = ($sum + $i) % 7; }
+        return $sum;
+    }
+
+    public static function change(array<int> $rows): array<int> {
+        int $sum = 0;
+        for (int $i = 0; $i < 20000000; $i++) { $sum = ($sum + $i) % 7; }
+        $rows[] = 100;
+        return $rows;
+    }
+
+    public function changeRows(): string {
+        $this->rows = Shop::change($this->rows);
+        return Core\Json::encode($this->rows);
+    }
+
+    public function mapRows(): string {
+        $this->rows = Core\Arr::map($this->rows, fn(int $x): int => $x + 10 + Shop::work(8000000) * 0);
+        return Core\Json::encode($this->rows);
+    }
+
+    public function mapElement(): string {
+        $this->lists[0] = Core\Arr::map($this->lists[0], fn(int $x): int => $x + 20 + Shop::work(8000000) * 0);
+        return Core\Json::encode($this->lists);
+    }
+
+    public function changeShared(): string {
+        Shop::$shared = Shop::change(Shop::$shared);
+        return Core\Json::encode(Shop::$shared);
+    }
+
+    // Replaces every property, and makes small arrays, so a freed array is reused.
+    public function replace(): string {
+        $this->rows = [];
+        $this->lists = [[7]];
+        Shop::$shared = [];
+        array<array<int>> $fill = [];
+        for (int $i = 0; $i < 64; $i++) { $fill[] = [$i, $i, $i]; }
+        return "replaced " . Core\Arr::count($fill);
+    }
+}
+
+Shop $shop = new Shop();
+
+// 1. A method of the program gets the property.
+$shop->rows = Shop::made([0, 1, 2]);
+var $done0 = Core\Task::all({ change: fn(): string => $shop->changeRows(), replace: fn(): string => $shop->replace() });
+echo $done0->change, "\n";
+
+// 2. A callback of a `Core` method runs for a long time.
+$shop->rows = Shop::made([0, 1, 2]);
+var $done1 = Core\Task::all({ change: fn(): string => $shop->mapRows(), replace: fn(): string => $shop->replace() });
+echo $done1->change, "\n";
+
+// 3. The same with an element of the property's array.
+$shop->lists = [Shop::made([0, 1, 2])];
+var $done2 = Core\Task::all({ change: fn(): string => $shop->mapElement(), replace: fn(): string => $shop->replace() });
+echo $done2->change, "\n";
+
+// 4. A static property.
+Shop::$shared = Shop::made([0, 1, 2]);
+var $done3 = Core\Task::all({ change: fn(): string => $shop->changeShared(), replace: fn(): string => $shop->replace() });
+echo $done3->change, "\n";
+--EXPECT--
+[0,1,2,100]
+[10,11,12]
+[[20,21,22]]
+[0,1,2,100]

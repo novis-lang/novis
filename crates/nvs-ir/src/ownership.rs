@@ -121,6 +121,14 @@
 //! between the slot's read and its store refuses the lend where it can run a
 //! `finally`, because holding that one back would change the program's order.
 //!
+//! A poll inside a lent call could give the core to another task of the
+//! request, and that task could replace the slot and free the lent value. No
+//! effect summary names a sibling's code, because every function polls. So the
+//! pass puts an [`InstKind::LendHold`] just before each call that is lent a
+//! value a slot still names and that may poll ([`Lent::polls`]), and the task
+//! keeps its core until the call ends. Outside the call nothing between the
+//! slot's read and its store may poll or wait ([`Lend::quiet`]).
+//!
 //! A lent property is poisoned in a debug build ([`InstKind::LendPoison`]):
 //! from just after its read to just before the call, where nothing in that
 //! window can fail, and from the call's normal exit to the store. A compiled
@@ -547,10 +555,14 @@ fn lend_to_callees(
     for (caller, sites) in per_caller {
         let f = &mut functions[caller];
         let mut removed = FxHashSet::default();
+        let mut held = FxHashSet::default();
         let mut before = FxHashMap::default();
         let mut after = FxHashMap::default();
         for ((b, c), lent, name) in sites {
             removed.extend(lent.gone);
+            if lent.polls {
+                held.insert((b, c));
+            }
             if let Some(poison) = lent.poison {
                 place_poison(f, (b, c), &poison, &mut before, &mut after);
             }
@@ -560,7 +572,7 @@ fn lend_to_callees(
                 }
             });
         }
-        rebuild(f, &removed, before, after, &FxHashMap::default());
+        rebuild(f, &removed, before, after, &FxHashMap::default(), &held);
     }
     let from = functions.len();
     functions.extend(built);
@@ -704,6 +716,8 @@ fn lend_local(
         // No `finally` can replace a local.
         hold: None,
         chain: Vec::new(),
+        // No other task can replace a local either.
+        polls: false,
     })
 }
 
@@ -766,6 +780,7 @@ fn run_function(
         crate::ids::IdGen::values_from(defs.keys().map(|v| v.index() + 1).max().unwrap_or(0));
     let mut after: FxHashMap<At, Vec<Inst>> = FxHashMap::default();
     let mut before: FxHashMap<At, Vec<Inst>> = FxHashMap::default();
+    let mut held: FxHashSet<At> = FxHashSet::default();
     for b in 0..f.blocks.len() {
         for c in 0..f.blocks[b].insts.len() {
             let lend = Lend {
@@ -779,6 +794,9 @@ fn run_function(
             if let Some(lent) = lend.of((b, c)) {
                 lent_calls.insert((b, c));
                 removed.extend(lent.gone);
+                if lent.polls {
+                    held.insert((b, c));
+                }
                 if let Some(poison) = lent.poison {
                     place_poison(f, (b, c), &poison, &mut before, &mut after);
                 }
@@ -874,7 +892,7 @@ fn run_function(
             }
         }
     }
-    rebuild(f, &removed, before, after, &released_before);
+    rebuild(f, &removed, before, after, &released_before, &held);
     kept
 }
 
@@ -970,8 +988,10 @@ fn place_poison(
 }
 
 /// Writes the pass's decisions into `f`: the instructions `before` and
-/// `after` each place, a release of each value in `released_before`, and
-/// every instruction in `removed` dropped.
+/// `after` each place, a release of each value in `released_before`, an
+/// [`InstKind::LendHold`] for each call in `held`, and every instruction in
+/// `removed` dropped. The hold is the last of what goes before its call,
+/// because the call must be the next instruction.
 ///
 /// A function with no decision is left as it is, and so is a block with
 /// none. A rebuilt block's list takes its room once: its old instructions
@@ -982,8 +1002,14 @@ fn rebuild(
     mut before: FxHashMap<At, Vec<Inst>>,
     mut after: FxHashMap<At, Vec<Inst>>,
     released_before: &FxHashMap<At, Vec<ValueId>>,
+    held: &FxHashSet<At>,
 ) {
-    if removed.is_empty() && before.is_empty() && after.is_empty() && released_before.is_empty() {
+    if removed.is_empty()
+        && before.is_empty()
+        && after.is_empty()
+        && released_before.is_empty()
+        && held.is_empty()
+    {
         return;
     }
     // The function's list takes its room once: its old instructions and
@@ -993,7 +1019,8 @@ fn rebuild(
         .chain(after.values())
         .map(Vec::len)
         .sum::<usize>()
-        + released_before.values().map(Vec::len).sum::<usize>();
+        + released_before.values().map(Vec::len).sum::<usize>()
+        + held.len();
     f.rewrite_insts(placed, |b, old, insts| {
         for (i, inst) in old.enumerate() {
             insts.extend(before.remove(&(b, i)).into_iter().flatten());
@@ -1002,6 +1029,15 @@ fn rebuild(
                     result: None,
                     ty: None,
                     kind: InstKind::Release { operand },
+                    on_error: None,
+                    raise_site: None,
+                });
+            }
+            if held.contains(&(b, i)) {
+                insts.push(Inst {
+                    result: None,
+                    ty: None,
+                    kind: InstKind::LendHold,
                     on_error: None,
                     raise_site: None,
                 });
@@ -1261,6 +1297,10 @@ struct Lent {
     /// The slots on the lent slot's chain, the lent slot first. A lent body
     /// copies at a change after which one of them may be read.
     chain: Vec<OwnedSlot>,
+    /// Whether the call may poll while a slot still names the lent value, so
+    /// it needs an [`InstKind::LendHold`]: it is a Novis callee, or a `Core`
+    /// member that may run a callable.
+    polls: bool,
 }
 
 /// Where a lent property's poison goes ([`InstKind::LendPoison`]): after the
@@ -1427,6 +1467,11 @@ impl Lend<'_> {
         {
             return None;
         }
+        let polls = callee.is_some()
+            || (matches!(call.kind, InstKind::CoreCall { .. })
+                && object_operands(&call.kind, self.tys)
+                    .iter()
+                    .any(|&v| v != subject));
         let (rb, read) = *self.defs.get(&subject)?;
         if rb != b || read >= c {
             return None;
@@ -1436,10 +1481,12 @@ impl Lend<'_> {
                 return None;
             }
             let (gone, element, end) = self.of_element((b, c), subject, result, read, args)?;
-            // An element has no tag of its own to poison yet.
+            // An element has no tag of its own to poison yet. No other task
+            // can reach an array that a local owns.
             return Some(Lent {
                 symbol,
                 gone,
+                polls: polls && matches!(element.container, Container::Slot(_)),
                 element: Some(element),
                 poison: None,
                 hold: end.filter(|_| releases_an_element(&call.kind, self.tys)),
@@ -1521,6 +1568,7 @@ impl Lend<'_> {
             hold: releases_an_element(&call.kind, self.tys).then_some(released),
             element: None,
             chain: chain.iter().map(|&s| own(s)).collect(),
+            polls,
             poison: Some(Poison {
                 read,
                 before,
@@ -2153,6 +2201,9 @@ impl Lend<'_> {
     /// quiet only where no `finally` of the program reaches the chain. The
     /// value it stores says nothing of the one it frees: `$t["k"] = 1` on an
     /// `array<mixed>` may free a generator, and no release is in the window.
+    ///
+    /// A poll and the log record of a deprecated use are not quiet. Either may
+    /// let another task of the request run, and that task may write any slot.
     fn quiet(
         &self,
         kind: &InstKind,
@@ -2167,7 +2218,9 @@ impl Lend<'_> {
             InstKind::Release { operand } if !self.release_is_quiet(*operand, alive) => {
                 return false;
             }
-            InstKind::ReleaseHold { .. } => return false,
+            InstKind::ReleaseHold { .. }
+            | InstKind::Safepoint
+            | InstKind::DeprecationCheck { .. } => return false,
             kind if self.may_free_an_element(kind) && self.summaries.a_finally_reaches(chain) => {
                 return false;
             }

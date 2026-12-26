@@ -639,6 +639,16 @@ impl Ctx {
         self.unwinding != 0
     }
 
+    /// Whether this task may not let another task of its request run: it runs
+    /// the `finally` of an abandoned generator, or it is a task of a group and a
+    /// call has a lent slot ([`Self::lent_call`]). Only a task of a group has
+    /// siblings that share its objects, so a request's own code gives its core
+    /// back during a lent call.
+    #[must_use]
+    pub fn keeps_its_core(&self) -> bool {
+        self.runs_an_abandoned_finally() || (self.task_child && self.lent_call != 0)
+    }
+
     /// Runs `body`, the `finally` of an abandoned generator, with every
     /// collection, every handler of the program and every yield to another
     /// task put off until it has ended ([`Self::unwinding`]).
@@ -1562,7 +1572,12 @@ fn safepoint_slow_path(ctx: &mut Ctx) -> i32 {
         // suspended stack as one it may force-unwind
         // (`rule:http-server/time-is-bounded-inside-a-helper`).
         ctx.lower_safepoint(SafepointFlags::YIELD);
-        let woken = {
+        // A task of a group keeps its core during a call with a lent slot. The
+        // flag is lowered all the same: the slice clock raises it again at every
+        // tick, and a raised flag sends each back edge of the call here.
+        let woken = if ctx.keeps_its_core() {
+            None
+        } else {
             let _frame = crate::HelperFrame::enter();
             crate::host::with_current(|host| host.yield_slice())
         };
@@ -1590,18 +1605,24 @@ fn safepoint_slow_path(ctx: &mut Ctx) -> i32 {
         if !ctx.has_debug_stop() {
             ctx.lower_safepoint(SafepointFlags::DEBUG_BREAK);
         }
-        let status = ctx.run_debug_stop(super::StopCause::Break);
-        if status != crate::OK {
-            return status;
+        // A stop parks the task, so it waits until no call has a lent slot.
+        if ctx.lent_call == 0 {
+            let status = ctx.run_debug_stop(super::StopCause::Break);
+            if status != crate::OK {
+                return status;
+            }
         }
     }
     if ctx.cancelled {
         ctx.set_pending("the request was cancelled");
         return crate::FATAL;
     }
-    // Not inside an abandoned generator's `finally`, for the yield's reason. The
-    // flag stays raised, so the handler runs at the first poll after that block.
-    if !ctx.runs_an_abandoned_finally() && ctx.safepoint_flags().contains(SafepointFlags::SHUTDOWN)
+    // Not inside an abandoned generator's `finally`, for the yield's reason, and
+    // not while a call has a lent slot, because the handler may replace it. The
+    // flag stays raised, so the handler runs at the first poll after either.
+    if !ctx.runs_an_abandoned_finally()
+        && ctx.lent_call == 0
+        && ctx.safepoint_flags().contains(SafepointFlags::SHUTDOWN)
     {
         // The one branch here that does not stop the request, and the reason
         // `Core\Signal`'s handler is Novis code rather than a signal handler:

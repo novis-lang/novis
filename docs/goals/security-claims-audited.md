@@ -332,8 +332,9 @@ finish. Code after `finish()` would then run in a `catch`, which its page rules 
   code, throws, waits or keeps an argument. A test compares the list with a run where that is possible.
   - [x] The functions that classify a `Helper` are listed, in `### Next`.
   - [x] It is settled whether another task may write a lent slot at a safepoint's yield. It may, and it is a hole.
-  - [ ] The tree is searched for the same cause: a borrowed value that crosses a poll or a wait.
-  - [ ] No sibling and no `Core\Signal` handler runs at a poll inside a lent call, and a case is red without the fix.
+  - [x] The tree is searched for the same cause: a borrowed value that crosses a poll or a wait.
+  - [ ] The suspect of that search, `is array<T>` over a property, is settled, and a hole gets its fix.
+  - [x] No sibling and no `Core\Signal` handler runs at a poll inside a lent call, and a case is red without the fix.
   - [ ] It is settled whether the handler of `Core\Fatal::onLimit` may write a lent slot inside a helper.
   - [ ] Each list is compared with the body of each helper, and a second reader doubts the result.
   - [ ] A test compares a list with a run, and the reasons that are false are written again.
@@ -384,9 +385,10 @@ finish. Code after `finish()` would then run in a `catch`, which its page rules 
 
 ### State
 
-Stages 1 to 5 are done. Stage 6 has one item left, and **one confirmed hole is open**, the first item of `### Next`. The last three sessions changed no code, so they built nothing. The last one read every
-place the fix touches, settled where each part goes, and wrote its case. The case was not run, and neither was anything else. **Write the fix at once: the code needs no third reading.**
-The register has 211 `unexamined` rows. The new one is the hole's, "a value lent to a call stays alive while another task of the request runs at a poll inside that call". It gets its guard with the fix.
+Stages 1 to 5 are done. Stage 6 has one item left. The hole of the lent slot is fixed: `InstKind::LendHold`, `Ctx::lent_call` and `Ctx::keeps_its_core`. The build and clippy are green. Each of the four parts of its case ran as a program of its own. Each fails on the release binary of December 24 and gives the expected output on the new debug build, and `--no-in-place` gives the same output. The register has 210 `unexamined` rows.
+
+- Not run for that fix: a handler of `Core\Signal`, the `[log] handler` wait and a debugger's stop inside a lent call. No test covers them, or the internal error of a hold with no call.
+- **The search for the same cause is done, by one reader.** It found one suspect, the first item of `### Next`. By reading, it found these safe: `drop_loop_reference`, the late-init wait, hooked and observed properties, `foreach`, `await`, `DeprecationCheck` and `EchoStr`. It did not read `reuse.rs`, `mutate.rs`, `by_file.rs`, most of `generator.rs`, `exception.rs` and `anon_fn.rs` of the lowering, the element write and `unset` paths of `stmt.rs`, the rewrites of `forms.rs`, or `callable_call_body`.
 
 - **The search for a check that a method reference skips is done, and it found two holes. Both are fixed.** Each new case ran by name and is green. Clippy is green.
   - A reference to `Core\Ldap\Connection::add` took attribute names from a visitor. It is `E0793` now (`refuse_ldap_add_method_ref`, `crates/nvs-types/src/expr/calls.rs`).
@@ -411,41 +413,13 @@ The register has 211 `unexamined` rows. The new one is the hole's, "a value lent
 Stage 6, the `unsafe` code of the other crates. A hole needs its search for the same cause, its test, its fix, and an entry with a CVSS 4.0 vector.
 
 
-- [ ] `crates/nvs-ir/src/ownership.rs:1408`: **an open hole, confirmed and not fixed. Fix it first.** A task of `Core\Task::all` can free a value that another task has lent to a call.
-  - **The proof.** Object `$shop` has `array<int> $rows`, made at run time with three entries. Task `a` runs `$shop->rows = Shop::change($shop->rows)`, a static method that counts to 60,000,000 and then
-    appends 100. Task `b` sets `$shop->rows = []` and makes 64 small arrays. The debug build printed `[0,1,2,3,100]`, and `--no-in-place` prints `[0,1,2,100]`. With
-    `$shop->rows = Core\Arr::map($shop->rows, fn(int $x): int => { a loop of 30,000,000; return $x + 10; })` in task `a`, the process aborted at `crates/nvs-runtime/src/array.rs:3494`, "a released array holds
-    the caller's reference". `--no-in-place` prints `[10,11,12]`. The release build was not run.
-  - **The cause.** `nvs_safepoint` yields at the end of a time slice (`crates/nvs-runtime/src/ctx/safepoint.rs:1551`), and `yield_slice` (`crates/nvs-host/src/group.rs:214`) runs the sibling. `InstKind::effects`
-    (`crates/nvs-ir/src/ir.rs:5386`) says that a `Safepoint` does nothing. The poll that matters is inside the lent call: a Novis callee, or a callback of a `Core` member. `quiet` (`ownership.rs:2156`) refuses
-    any other call that runs program code between the slot's read and its store.
-  - **The planned fix**, designed and not started. It is in *Standing decisions*. A new word in `Ctx` beside `unwinding`, with its offset, counts the lent calls in flight. A new `InstKind::LendHold` goes just
-    before the call: in `lend_to_callees` where `lent.chain` is not empty, so not for `lend_local`, and in `run_function` where the lent `CoreCall` has an argument other than the subject that may be a callable.
-    An element lent from a slot (`of_element`, `Container::Slot`) needs it too, and its `Lent::chain` is empty, so `chain` alone does not say it. A local's element needs none.
-    `emit_invoke` and `emit_helper` (`crates/nvs-codegen/src/emit.rs:3903`) load the word and store it plus one, and store the old word back right after the call and before the status check. So every way out
-    restores it. A hold that no call takes must be an internal error of the compile. The matches to extend are in `ir.rs`, `effects.rs`, `debug_ends.rs`, `print.rs` and `emit.rs`.
-  - At a poll with the word not zero, `nvs_safepoint` puts off the yield where `Ctx::task_child` is set, and the handler of `Core\Signal` always. The `SHUTDOWN` flag stays raised. The `YIELD` flag is
-    lowered: the slice clock raises it again at every tick until the turn ends (`crates/nvs-host/src/slice.rs:18`), and a raised flag would send every back edge of the lent call into the slow path.
-  - Settled for the emitter: `rebuild` (`ownership.rs:979`) puts `before` and then `released_before` in front of a call, so `LendHold` goes in last. Give `rebuild` a set of the held calls (`FxHashSet<At>`), and
-    let it push the hold just before the call. The `LendHold` arm of `emit_inst` sets a field that `emit_invoke_at` (`emit.rs:4356`) and `emit_helper` take just before their call instruction. The loop in
-    `emit_blocks` (`emit.rs:1175`) checks that the next instruction took it. Storing the constant 1 is enough, because the old word is stored back, so the add is not needed.
-  - Settled for the pass: `Lent` (`ownership.rs:1253`) gets a `polls: bool`. It is true in `of_subject` for a Novis callee, and for a `CoreCall` where `object_operands` (`effects.rs:526`) names an argument other
-    than the subject. An element has it only for `Container::Slot`. `lend_local` sets `false`. An instruction of `consumes()` runs no callback, so it needs none.
-  - Settled for the matches: `LendHold` has no operand. The arms go beside `ReleaseHold` in `ir.rs:5068` and `ir.rs:5422`, `debug_ends.rs:423`, `print.rs:141` and `print.rs:509`, and `emit.rs:1521`.
-    `effects.rs:278` needs none, because the hold releases nothing.
-  - Settled for the runtime: one method beside `runs_an_abandoned_finally` (`safepoint.rs:638`) says whether the task must keep its core: `unwinding` is not zero, or `task_child` is set and the new word is not zero.
-    `nvs_host::ladder::escalate` (`crates/nvs-host/src/ladder.rs:136`) must ask it too: under `nvs run` it waits for the `[log] handler` script, so a throw that leaves a `finally` inside a lent call lets a
-    sibling run. The floor writes that record then. This was read, not run. The word starts at zero in `ctx/wiring.rs:319`, and its offset is exported in `crates/nvs-runtime/src/lib.rs:327`.
-  - Two more places to close with it. `quiet` lets a `Safepoint` and a `DeprecationCheck` stand between the slot's read and its store, and refusing both costs one match arm. The `DEBUG_BREAK` branch of the
-    poll (`safepoint.rs:1579`) parks a task too. Whether every function of a debugged program has debug slots was not checked, so put that stop off as well while the word is not zero, with its flag raised.
-  - **The case is written: `.agent-tmp/lent-task.nvst`**, which git ignores, so it is on this machine alone. It has a Novis callee, a callback of `Core\Arr::map`, an element and a static property. Its `--EXPECT--` is empty.
-    From the program, it should be `[0,1,2,100]`, `[10,11,12]`, `[[20,21,22]]` and `[0,1,2,100]`. Check that with `--no-in-place`, and see the case fail on the old binary first (`bun nv try`). Then move it to
-    `tests/conformance/in-place/a-task-that-replaces-a-property-does-not-free-a-lent-array.nvst`. If the file is gone, write it from *The proof*.
-  - Owed with it: that case, `rule:types/a-replaced-value-is-changed-in-place`, the module docs of `effects.rs`, `ownership.rs` and `ladder.rs`, and a security
-    entry in `website/src/data/changes.json`. Its vector is not chosen. The rule's answers for memory unsafety and for a program pattern (`AT:P`) apply.
-  - **The search for the same cause was started three times and stopped with no result.** The third reader was stopped at the hand-off. Ask it again, and write the fix while it runs: a read of a property with no retain in the lowering that crosses a call or a poll, `drop_loop_reference`
-    (`ownership.rs:1133`) on anything but a local, and any wait outside a `CoreCall`, such as `emit_log_record` under `DeprecationCheck`. The wait of `late_init.rs` has one caller, `crates/nvs-runtime/src/object.rs:8138`.
-    Whether the helper that reaches it counts as writing anything was not checked.
+- [ ] `crates/nvs-ir/src/lower/expr.rs:8627`: **a suspect of the same cause, not reproduced. Settle it first.** `$this->list is array<Foo>` walks the array of a property with a `Safepoint` per element
+  (`emit_every_element_with`, the poll at `expr.rs:9218`). The reader says that it takes no retain where `shape.reads_fields()` is `false`, so for class elements and nested arrays. A sibling task that
+  replaces the property at that poll would free the array during the walk. `as` passes `then_code(true)` and is safe. First test: a long list, a sibling that sets the property, and the shape of
+  `tests/conformance/in-place/a-task-that-replaces-a-property-does-not-free-a-lent-array.nvst`. The likely fix is to hold the subject for each `TestShape::Every`. A confirmed hole needs its row, its case and its vector.
+- [ ] `crates/nvs-ir/src/ownership.rs:2200`, `Lend::quiet`: an anonymous function that captures an object lends no property of it any more, so `fn() => { $shop->rows = Shop::change($shop->rows); }` copies. The entry
+  poll is between the read of the capture, a container on the chain, and the read of the slot. It is safe and only slower. A poll there may be allowed where `same_object` follows no second read of the
+  container. `window_is_quiet` starts at the first container's read.
 - [ ] `crates/nvs-ir/src/ir.rs:3581`: the last item of the stage, what each `Helper` is listed to do. Its checkpoints are in the stage.
   - **The limit handler.** `run_member` (`crates/nvs-runtime/src/abi.rs:1006`) runs the handler of `Core\Fatal::onLimit` before the body of any helper, also one whose row in `may_run_user_code` is
     `false`. The breach then always ends the call with `FATAL`. By reading, compiled code looks safe: `lent::body` separates before a change after which a poll is reachable, and the pass removes the releases of
@@ -468,6 +442,13 @@ Stage 6, the `unsafe` code of the other crates. A hole needs its search for the 
 - Not read in the runtime: the order in which `crates/nvs-cli/src/runner.rs` drops its contexts, and the callers of `decode`, `of_operand` and `restricted`.
 - Not compared by `emit_helper`'s check: `emit_extension_call`, the call of `nvs_object_new_refused`, the variadic calls, and the floors of
   `nvs_runtime::bodiless_floor`, whose slots the virtual call fills. The first and the third pass their count.
+
+The full gate of the lent slot's hold may be red in these:
+
+- The other cases `tests/conformance/in-place` and `task/*`, which did not run.
+- A test in `crates/nvs-ir/src/lower/tests.rs` or `crates/nvs-codegen/tests/in_place_writes.rs` that lists the IR or the CLIF of a lent call, which has `lend.hold` now, or that counts the copies or lends of a
+  function that captures an object. A test that pins the size of `Ctx`, which has one word more.
+- The proofs and website stamps of `Core\Task::all` and `lang:types/array-t`, whose pages do not name the new behaviour, `bun nv site --check changes` over the new entry, `docs/ground-rules.md` and a doc link.
 
 The full gate of the refused LDAP reference and of the map with tainted keys may be red in these:
 
