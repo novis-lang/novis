@@ -16,6 +16,11 @@ class Shop {
     public static int $count = 0;
     public string $name = \"shop\";
     public Size $size = Size::Small;
+    private secret string $token = \"key\";
+
+    public function signed(secret string $with): secret string {
+        return $this->token . $with;
+    }
 
     public function sizes(): array {
         return [1, 2, 3];
@@ -79,6 +84,11 @@ fn a_load_view_round_trips_and_builds_the_same_descriptors() {
         .find(|class| class.label == "Shop")
         .expect("the view has the class");
     assert!(!shop.constants.is_empty() && !shop.defaults.is_empty());
+    // The run time refuses an erased read of a secret by these three lists. An empty one
+    // refuses nothing, so the comparisons below need a class that fills each.
+    assert_eq!(shop.secret_fields.iter().filter(|&&secret| secret).count(), 1);
+    assert_eq!(shop.secret_returns, ["signed"]);
+    assert_eq!(shop.secret_params, [("signed".to_owned(), 0)]);
     assert!(!view.statics.is_empty() && !view.enums.is_empty());
 
     let bytes = view.encode_load_view(&[id]).expect("the view encodes");
@@ -96,6 +106,14 @@ fn a_load_view_round_trips_and_builds_the_same_descriptors() {
             format!("{:?}", sent.param_checks)
         );
     }
+    let back = decoded
+        .classes
+        .iter()
+        .find(|class| class.label == "Shop")
+        .expect("the decoded view has the class");
+    assert_eq!(back.secret_fields, shop.secret_fields);
+    assert_eq!(back.secret_returns, shop.secret_returns);
+    assert_eq!(back.secret_params, shop.secret_params);
     assert_eq!(
         format!("{:?}", decoded.classes),
         format!("{:?}", view.classes)

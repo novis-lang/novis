@@ -46,7 +46,16 @@
       "claim": "Qualifier bypass",
       "at": "crates/nvs-stdlib/src/json.rs",
       "path": "JSON output has no secret, and decoded input is tainted",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "case:tests/conformance/core/a-decoded-shape-with-a-secret-field-stays-secret-in-its-class.nvst",
+        "case:tests/conformance/core/a-json-derive-decodes-a-secret-property-and-refuses-to-encode-it-at-run-time.nvst",
+        "case:tests/conformance/core/json-encode-each-throws-for-a-secret-value.nvst",
+        "case:tests/conformance/reject/json-decode-as-a-tainted-document-needs-tainted-properties.nvst",
+        "case:tests/conformance/reject/json-decode-each-gives-tainted-text-out-of-a-mixed-element.nvst",
+        "case:tests/conformance/reject/json-encode-refuses-a-secret.nvst",
+        "case:tests/conformance/reject/mixed-text-into-a-plain-type-is-refused.nvst"
+      ]
     },
     {
       "claim": "Qualifier bypass",
@@ -61,7 +70,12 @@
       "claim": "Qualifier bypass",
       "at": "crates/nvs-stdlib/src/out.rs",
       "path": "output of a page, a script and the terminal has no secret",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "case:tests/conformance/reject/echo-refuses-a-secret.nvst",
+        "case:tests/conformance/reject/every-method-that-sends-text-to-a-person-refuses-a-secret.nvst",
+        "case:tests/conformance/reject/every-sink-a-marked-value-can-reach-refuses-it.nvst"
+      ]
     },
     {
       "claim": "Qualifier bypass",
@@ -76,7 +90,12 @@
       "claim": "Qualifier bypass",
       "at": "crates/nvs-stdlib/src/reflect.rs",
       "path": "a value read or a member called through reflection keeps its mark and is refused by the same sinks",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "case:tests/conformance/core/reflect-a-constant-with-a-secret-in-its-type-is-refused.nvst",
+        "case:tests/conformance/core/reflect-a-secret-constants-value-is-refused-at-every-site.nvst",
+        "test:crates/nvs-codegen/tests/qualifiers_at_run_time.rs::a_reflective_read_or_call_never_returns_a_secret_as_plain_text"
+      ]
     },
     {
       "claim": "Qualifier bypass",
@@ -91,7 +110,12 @@
       "claim": "Qualifier bypass",
       "at": "crates/nvs-stdlib/src/serialize.rs",
       "path": "a value that is encoded and decoded keeps its mark",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "case:tests/conformance/core/serialize-encode-is-tainted-bytes-when-its-value-carries-outside-text.nvst",
+        "case:tests/conformance/reject/a-secret-value-cannot-cross-the-graph-copy.nvst",
+        "case:tests/conformance/reject/serialize-decode-refuses-a-tainted-operand.nvst"
+      ]
     },
     {
       "claim": "Qualifier bypass",

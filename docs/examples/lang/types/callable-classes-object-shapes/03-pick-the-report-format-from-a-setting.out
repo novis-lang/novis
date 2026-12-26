@@ -3,3 +3,4 @@ north
 south
 PdfReport writes a .csv file:
 north,south
+PdfReport is not a report format

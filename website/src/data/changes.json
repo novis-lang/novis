@@ -1003,10 +1003,16 @@
     {
       "kind": "fixed",
       "features": [
-        "Core\\Arr::values",
-        "lang:types/qualifiers-tainted-and-secret"
+        "lang:types/callable-classes-object-shapes"
       ],
-      "text": "Methods such as `Core\\Arr::values` take an `array<tainted string, int>` again. Before, the call did not compile."
+      "text": "`$cls is null` is now `true` when a `?class<T>` variable is `null`. Before, it was always `false`, so the program continued with a class that did not exist."
+    },
+    {
+      "kind": "changed",
+      "features": [
+        "lang:iteration/core-collections-are-iterable"
+      ],
+      "text": "An `object` with a `Core` collection, such as a `Core\\ObjectSet`, can now be converted with `as Iterable<mixed>`. Before, the conversion threw an error, but `is Iterable<mixed>` was already `true`."
     },
     {
       "kind": "fixed",
@@ -1499,8 +1505,12 @@
       "why": "A test writes its route or command parameter as a tainted string. The behaviour of the member is the same."
     },
     "lang:attributes/core-json-derive-and-core-json-field-a-class-with-a-json-codec": {
-      "hash": "a31279df805ada78",
-      "why": "Only the declared type in its examples and tests changed: they now say tainted."
+      "hash": "30eeecc9105cb10a",
+      "why": "A new test reads a decoded secret through each erased way. The behaviour is the same."
+    },
+    "lang:attributes/core-program-classes-t-every-class-that-matches-a-query": {
+      "hash": "6443d56315d5d531",
+      "why": "A test now also names an interface with type arguments. The behaviour is the same."
     },
     "lang:attributes/core-router-target-and-core-router-params-a-method-that-takes-a-route": {
       "hash": "56fe88c57df9d63e",

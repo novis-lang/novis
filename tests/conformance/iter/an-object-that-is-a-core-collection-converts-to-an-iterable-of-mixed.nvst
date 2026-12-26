@@ -1,0 +1,38 @@
+--TEST--
+an `object` that is a `Core` collection is an `Iterable<mixed>` for `is` and converts to one with `as`, and an object that is no `Iterable` throws — `rule:types/type-test`
+--FILE--
+<?nvs
+// covers: lang:iteration/core-collections-are-iterable
+class Plain {}
+
+var $tags = new Core\ObjectSet<string>();
+$tags->add("blue");
+$tags->add("green");
+var $stock = new Core\ObjectMap<string, int>();
+$stock->set("apples", 12);
+
+array<object> $all = [$tags, $stock];
+foreach ($all as object $one) {
+    echo $one is Iterable<mixed> ? "is\n" : "is not\n";
+    var $items = $one as Iterable<mixed>;
+    foreach ($items as mixed $item) {
+        echo "item ", $item, "\n";
+    }
+}
+
+object $plain = new Plain();
+echo $plain is Iterable<mixed> ? "is\n" : "is not\n";
+try {
+    var $none = $plain as Iterable<mixed>;
+    echo "converted\n";
+} catch (RuntimeError $e) {
+    echo "throws\n";
+}
+--EXPECT--
+is
+item blue
+item green
+is
+item apples
+is not
+throws

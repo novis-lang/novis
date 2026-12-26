@@ -2,6 +2,7 @@
 `as ?class<T>` answers `null` on every miss the checked form throws for, and the value is an ordinary `?T` under `==`, `??`, `isset` and a condition — `rule:types/class-reference`, `rule:expressions/nullable-conversion-availability`
 --FILE--
 <?nvs
+// covers: lang:types/callable-classes-object-shapes
 class Animal {
     public function constructor() {}
     public function speak(): string { return "..."; }

@@ -16,4 +16,5 @@ value does not compile with `echo`, in an error message, in a debug dump or in `
 `secret` can also go before `mixed`. `Core\Secret::reveal($value, "reason")` is the only method that
 gives a plain value from a secret one.
 
-Examples 04 to 07 show each kind of mistake, and none of them compiles.
+Examples 04 to 07 show each kind of mistake, and none of them compiles. Example 09 shows an array
+with keys from outside.

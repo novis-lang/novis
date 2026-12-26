@@ -51,6 +51,10 @@ var $levels = Core\Program::classes<Level>();
 // A shape is neither an interface nor a class.
 var $shapes = Core\Program::classes<{name: string}>();
 
+// The list does not compare type arguments, so an interface that has them is refused.
+var $walks = Core\Program::classes<Iterator<int>>();
+var $also = Core\Program::classes({alsoIs: [Iterator::class]});
+
 // `create()` passes no arguments, and `Needy` and `NeedySender` each need one.
 foreach (Core\Program::classes<Needful>() as var $needful) {
     echo $needful->create()->label(), "\n";
@@ -67,11 +71,17 @@ error[E0743]: `Core\Program::classes` enumerates an interface or a class, and `L
 error[E0743]: `Core\Program::classes` enumerates an interface or a class, and `{ name: string }` is neither
    --> case.nvs:49:15
 %A
+error[E0743]: `Core\Program::classes` enumerates an interface or a class, and `Iterator<int>` is neither
+   --> case.nvs:52:14
+%A
+error[E0743]: `Core\Program::classes` enumerates an interface or a class, and `Iterator` is neither
+   --> case.nvs:53:45
+%A
 error[E0744]: `create()` passes no arguments, and the constructor of `Needy` needs arguments
-   --> case.nvs:52:10
+   --> case.nvs:56:10
 %A
 error[E0744]: `create()` passes no arguments, and the constructor of `NeedySender` needs arguments
-   --> case.nvs:55:10
+   --> case.nvs:59:10
 %A
-error: aborting due to 4 errors
+error: aborting due to 6 errors
 To read what a code means and how to fix it, run `nvs agent show <code>`.

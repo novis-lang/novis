@@ -1,0 +1,24 @@
+<?nvs
+// Shows an array whose keys come from outside the program.
+
+class Votes
+{
+    // The key type `tainted string` says that the keys are not safe text.
+    public static function count(array<tainted string> $votes): array<tainted string, int>
+    {
+        array<tainted string, int> $totals = [];
+        foreach ($votes as tainted string $color) {
+            $totals[$color] = ($totals[$color] ?? 0) + 1;
+        }
+        return $totals;
+    }
+}
+
+array<tainted string, int> $totals = Votes::count(['blue', 'red & gold', 'blue']);
+
+// The loop gives each key as a `tainted string`.
+foreach ($totals as tainted string $color => int $count) {
+    // `Core\Uri::encodeComponent` returns a plain string that is safe in a link.
+    string $link = '/votes?color=' . Core\Uri::encodeComponent($color);
+    echo $link, ' has ', $count, "\n";
+}

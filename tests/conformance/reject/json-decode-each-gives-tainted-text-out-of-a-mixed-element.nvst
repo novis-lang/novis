@@ -1,0 +1,36 @@
+--TEST--
+text out of a `mixed` element of `Core\Json::decodeEach` is `tainted`, by a conversion, inside a longer text and out of an array in the element — `rule:security/taint-propagation`
+--FILE--
+<?nvs
+// covers: Core\Json::decodeEach
+Core\IO\File $in = Core\IO::open("rows.json", Core\IO::FileMode::Read);
+foreach (Core\Json::decodeEach<mixed>($in) as mixed $row) {
+    tainted string $marked = $row as string;
+    int $number = $row as int;
+
+    string $direct = $row;
+    string $converted = $row as string;
+    string $joined = "id {$row}";
+    string $inside = $row["name"] as string;
+    Core\Regex::compile($row as string);
+}
+--EXPECT--
+
+--EXPECTF-ERROR--
+error[E0401]: expected `string`, found `mixed`
+  --> case.nvs:8:22
+%A
+error[E0401]: expected `string`, found `tainted string`
+  --> case.nvs:9:25
+%A
+error[E0401]: expected `string`, found `tainted string`
+   --> case.nvs:10:22
+%A
+error[E0401]: expected `string`, found `tainted string`
+   --> case.nvs:11:22
+%A
+error[E0401]: expected `string`, found `tainted string`
+   --> case.nvs:12:25
+%A
+error: aborting due to 5 errors
+To read what a code means and how to fix it, run `nvs agent show <code>`.

@@ -52,3 +52,10 @@ foreach ($settings as string $setting) {
     echo $setting, ' writes a .', $format::extension(), " file:\n";
     echo $report->render($rows), "\n";
 }
+
+// `is null` checks whether the name was a `Renders` class.
+string $name = $settings[1];
+?class<Renders> $wanted = $name as ?class<Renders>;
+if ($wanted is null) {
+    echo $name, " is not a report format\n";
+}
