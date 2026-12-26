@@ -24,5 +24,7 @@ reason for none costs what declaring a real capability costs, is reviewed in the
 checked against the doors rather than trusted. No row on either list grants anything.
 
 A third completeness test covers the other half: nothing in the standard library reaches the
-operating system except through a door. Neither subsumes the other. One catches a member that goes
+operating system except through a door. A call that opens a socket, a database or a file through another
+crate of ours has no `std` name to find, so each such function is listed with the files that call it,
+and a call in a new file fails until its door was read. Neither half subsumes the other. One catches a member that goes
 through a door undeclared, the other a member that reaches the OS with no door at all.

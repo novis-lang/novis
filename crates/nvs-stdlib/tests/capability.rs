@@ -502,6 +502,104 @@ fn nvs_stdlib_reaches_the_os_only_through_the_gate() {
     }
 }
 
+/// Each function of another crate that opens a socket, a database or a file with no grant check of
+/// its own, and the files of `src` that call it, sorted. The value it gets there is one a door has
+/// checked: an address `pin_host` approved, a path `resolve_for` resolved, or what an operator
+/// wrote in a configuration block.
+const REACHES: &[(&str, &[&str])] = &[
+    (
+        "NvsTcp::connect",
+        &[
+            "cache/redis.rs",
+            "file_transfer/ftp.rs",
+            "file_transfer/sftp.rs",
+            "http/transport.rs",
+            "imap/session.rs",
+            "mail/oauth.rs",
+            "mail/smtp.rs",
+            "net.rs",
+        ],
+    ),
+    ("NvsUnix::connect", &["cache/redis.rs", "net.rs"]),
+    ("NvsListener::bind", &["net.rs"]),
+    ("NvsUnixListener::bind", &["net.rs"]),
+    ("NvsUdp::bind", &["net.rs"]),
+    ("to_socket_addrs(", &["http.rs"]),
+    (
+        "nvs_db::sqlite::open(",
+        &["db/open.rs", "session/sqlite.rs"],
+    ),
+    ("MySqlConn::connect", &["db/open.rs"]),
+    ("MariaConn::connect", &["db/open.rs"]),
+    ("PgConn::connect", &["db/open.rs"]),
+    ("TdsConn::connect", &["db/open.rs"]),
+    ("nvs_ldap::Connection::open", &["ldap/mod.rs"]),
+    ("key_file_bytes(", &["file_transfer/sftp.rs"]),
+    ("prepare_private_file(", &["session/sqlite.rs"]),
+];
+
+/// The half [`nvs_stdlib_reaches_the_os_only_through_the_gate`] cannot see. A socket type of
+/// `nvs-host` or a driver reaches the operating system under a name that is not `std`'s, so each
+/// such call is on [`REACHES`] with its file, and one in a new file fails here until somebody
+/// reads which door checked its value. An import that hides a name from the scans fails too: a
+/// braced `use std::{fs, ...}`, and a door taken from `nvs_runtime::capability` by its bare name.
+#[test]
+fn every_reach_past_std_is_in_a_file_this_list_names() {
+    let src = package().join("src");
+    let files = sources(&src);
+    let test_files = test_module_files(&files);
+    let mut found: Vec<Vec<String>> = vec![Vec::new(); REACHES.len()];
+    for file in files.iter().filter(|file| !test_files.contains(file)) {
+        let text = std::fs::read_to_string(file).expect("a source file this crate compiled");
+        let name = file
+            .strip_prefix(&src)
+            .expect("a file under the source directory")
+            .to_string_lossy()
+            .replace('\\', "/");
+        let lines = shipped_lines(&text);
+        for (at, (number, line)) in lines.iter().enumerate() {
+            for ((spelling, _), files) in REACHES.iter().zip(&mut found) {
+                if line.contains(spelling) && !files.contains(&name) {
+                    files.push(name.clone());
+                }
+            }
+            let line = line.trim_start();
+            let hides = |prefix: &str, hidden: &dyn Fn(&str) -> bool| {
+                let imported = without_visibility(line).strip_prefix(prefix)?;
+                let rest = std::iter::once(imported)
+                    .chain(lines[at + 1..].iter().map(|(_, line)| *line))
+                    .collect::<Vec<_>>()
+                    .join(" ");
+                let statement = rest.split(';').next().unwrap_or_default().to_owned();
+                statement
+                    .split(|ch: char| !(ch.is_alphanumeric() || ch == '_'))
+                    .find(|word| hidden(word))
+                    .map(str::to_owned)
+            };
+            let of_std = |word: &str| matches!(word, "fs" | "env" | "net" | "process");
+            let of_doors = |word: &str| {
+                DOORS.iter().any(|(door, _)| *door == word) || NOT_DOORS.contains(&word)
+            };
+            let hidden = hides("use std::{", &of_std)
+                .or_else(|| hides("use nvs_runtime::{", &of_doors))
+                .or_else(|| hides("use nvs_runtime::capability::", &of_doors));
+            assert!(
+                hidden.is_none(),
+                "{name}:{number} imports {hidden:?} in a form the scans of this file do not read. \
+                 Write its path where it is used"
+            );
+        }
+    }
+    for ((spelling, listed), mut files) in REACHES.iter().zip(found) {
+        files.sort();
+        assert_eq!(
+            files, *listed,
+            "`{spelling}` checks no grant, and the files that call it are not the ones in \
+             `REACHES`. Read which door checked the value of the new call, then list its file"
+        );
+    }
+}
+
 /// What each `nvs_runtime::capability` door asks, by its name. `open` asks whichever of the two its
 /// `Access` names, and `copy` asks both, so a row naming either one agrees with them.
 const DOORS: &[(&str, &[Cap])] = &[
@@ -516,6 +614,7 @@ const DOORS: &[(&str, &[Cap])] = &[
     ("metadata", &[Cap::FsRead]),
     ("metadata_if_present", &[Cap::FsRead]),
     ("resolve_existing", &[Cap::FsRead]),
+    ("file_to_send", &[Cap::FsRead]),
     ("exists", &[Cap::FsRead]),
     ("readable", &[Cap::FsRead]),
     ("writable", &[Cap::FsWrite]),
@@ -534,13 +633,15 @@ const DOORS: &[(&str, &[Cap])] = &[
     ("env_vars", &[Cap::Env]),
 ];
 
-/// The functions of `nvs_runtime::capability` that take a member and are not a door: `require` and
-/// `require_as` take the capability as an argument, which the scan below reads off the call, and
+/// The functions of `nvs_runtime::capability` that take a member and are not a door: `require`,
+/// `resolve_for` and `require_as` take the capability as an argument, which the scan below reads
+/// off the call, and
 /// the rest name the member in a refusal or a lookup and ask no grant. `require_as` is left out of
 /// the scan, because its one caller asks a relaxation of a member that already needs `net.connect`
 /// (`rule:security/tls-trust-is-relaxed-only-under-a-host-grant`), and a row names the ability.
 const NOT_DOORS: &[&str] = &[
     "require",
+    "resolve_for",
     "require_as",
     "alias_refusal",
     "relative",
@@ -687,8 +788,8 @@ impl DoorCall {
 }
 
 /// Every call to a door in the shipped source under `dir`: a `capability::` function on `DOORS`,
-/// `capability::require` with the `Cap` it names, and each call on `SPAWN_DOORS`. A `require`
-/// whose capability is not written as `Cap::` on the call is left out, because nothing on the line
+/// `capability::require` and `capability::resolve_for` with the `Cap` they name, and each call on
+/// `SPAWN_DOORS`. A call of those two whose capability is not written as `Cap::` on the call is left out, because nothing on the line
 /// says what it asks.
 fn door_calls(dir: &Path) -> Vec<DoorCall> {
     let mut calls = Vec::new();
@@ -718,7 +819,7 @@ fn door_calls(dir: &Path) -> Vec<DoorCall> {
                 let Some(args) = call_arguments(&rest_after(open + 1)) else {
                     continue;
                 };
-                let asked: Vec<Cap> = if name == "require" {
+                let asked: Vec<Cap> = if name == "require" || name == "resolve_for" {
                     let named = args.get(1).and_then(|cap| cap.rsplit_once("Cap::"));
                     let Some(cap) = named.and_then(|(_, variant)| {
                         Cap::ALL

@@ -30,6 +30,10 @@ The child's grants are the parent's effective grants, optionally narrowed at the
 widens: a parent that has dropped `net.connect` cannot regain it by spawning
 (`rule:security/no-runtime-grant`).
 
+A script inside a granted root may `require` a file outside it. The path of a `require` is part of the
+code (`rule:statements/require-is-the-only-inclusion-construct`), so whoever may write it already
+decides what runs, and the grant names the scripts a program may start and not the files they are made of.
+
 Declined:
 
 - **A spawn default that covers the run's own temporary directories.** Server work writes there by
