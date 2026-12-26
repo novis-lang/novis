@@ -5559,6 +5559,14 @@ impl InstKind {
 }
 
 impl Helper {
+    /// Whether the result is the first argument's own reference, as the result
+    /// of an [`InstKind::Tag`] is. The call then neither retains nor releases
+    /// it, and whoever takes the result takes the argument's reference.
+    #[must_use]
+    pub const fn returns_its_argument(self) -> bool {
+        matches!(self, Helper::TaggedWidenToFloat)
+    }
+
     /// Whether this helper may run user code: a callable, an erased method,
     /// or a class's `toString`. One exhaustive `match`, as
     /// [`InstKind::effects`] is.

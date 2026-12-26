@@ -25,6 +25,8 @@
 //!   value names the slot's object on any path.
 //! - A [`InstKind::Tag`], [`InstKind::Untag`] or [`InstKind::Reinterpret`]
 //!   names the object of its operand, and a phi the one of its incoming value.
+//!   So does a helper call that returns its argument's own reference
+//!   ([`Helper::returns_its_argument`]).
 //!
 //! At a join the lowest count stands. So a wrong guess can only end a slot
 //! early, and the debugger then shows the variable with no value until the
@@ -186,10 +188,16 @@ impl Values {
             if let Some(ty) = inst.ty {
                 values.tys.insert(result, ty);
             }
-            if let InstKind::Tag { operand }
-            | InstKind::Untag { operand }
-            | InstKind::Reinterpret { operand } = inst.kind
-            {
+            let operand = match &inst.kind {
+                InstKind::Tag { operand }
+                | InstKind::Untag { operand }
+                | InstKind::Reinterpret { operand } => Some(*operand),
+                InstKind::HelperCall { helper, args } if helper.returns_its_argument() => {
+                    args.first().copied()
+                }
+                _ => None,
+            };
+            if let Some(operand) = operand {
                 values.view_of.insert(result, operand);
             }
         }

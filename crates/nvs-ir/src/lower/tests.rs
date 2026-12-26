@@ -2600,6 +2600,35 @@ fn a_debugged_function_is_lent_no_slot() {
     assert!(!lends(&debugged));
 }
 
+/// A value stored at a union that names `float` keeps its own reference when
+/// it is no integer. So a call that takes the result takes a reference to the
+/// variable, and the variable's debug slot ends before its last release. Both
+/// arms retain `$x`, so no join lowers the count.
+#[test]
+fn a_debug_slot_ends_before_the_release_after_a_widened_value_is_taken() {
+    let src = "<?nvs\nfinal class T {\n  \
+               public static function take(string|float $v): void { echo 'x'; }\n  \
+               public static function run(bool $c, string $a): void {\n    \
+               string|int $x = $a . 'x';\n    T::take($c ? $x : $x);\n  }\n}\n";
+    let (program, map, file) = super::with_debug_slots(|| lower_whole_file_with_src(src));
+    let run = program
+        .functions
+        .iter()
+        .find(|f| &*f.name == "T::run")
+        .expect("T::run was lowered");
+    let printed = crate::print::print_function(run, map.file(file));
+    let after = printed
+        .split_once("call T::take")
+        .and_then(|(_, rest)| rest.split_once("return"))
+        .expect("the call and the return after it")
+        .0;
+    assert!(
+        printed.contains("helper.tagged_widen_to_float"),
+        "{printed}"
+    );
+    assert!(after.contains("debug.unset $x"), "{printed}");
+}
+
 /// A nested write and a `.=` on a `string` element are one helper call that
 /// consumes the root, and a failure leaves the root with the caller. So a
 /// plain property or static property is lent to that call as it is to a

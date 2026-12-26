@@ -204,7 +204,13 @@ fn use_of(kind: &InstKind, p: ValueId) -> Option<Option<Use>> {
                 (false, _) => Use::Borrow,
             }
         }
-        InstKind::HelperCall { helper, .. } if !helper.may_run_user_code() => Use::Borrow,
+        // A result that is the parameter's own reference is a second name for
+        // it, as a tag's is, and this walk follows one name.
+        InstKind::HelperCall { helper, .. }
+            if !helper.may_run_user_code() && !helper.returns_its_argument() =>
+        {
+            Use::Borrow
+        }
         InstKind::ArrayGet { array, .. } | InstKind::ArrayHasKey { array, .. } if *array == p => {
             Use::Borrow
         }
