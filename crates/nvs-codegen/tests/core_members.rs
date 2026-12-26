@@ -76,6 +76,7 @@ echo (Job::wait() == Job::wait()) ? \"same\" : \"distinct\", \" \", (90m == 1h30
     let unit = compile("<?nvs\nCore\\Time\\Duration $d = 30s;\n").expect("the fixture compiles");
     let entry = unit.script().expect("the script frame was compiled");
     let mut ctx = Ctx::buffered();
+    unit.install_in(&mut ctx);
     entry.call(&mut ctx).expect("the script ran to completion");
     let before = nvs_runtime::budget::allocations();
     entry.call(&mut ctx).expect("the script ran to completion");
@@ -123,6 +124,7 @@ echo $at->in(Core\\Time\\Zone::fixed(2h))->format('VV');
         .expect("the fixture compiles");
     let entry = unit.script().expect("the script frame was compiled");
     let mut ctx = Ctx::buffered();
+    unit.install_in(&mut ctx);
     entry.call(&mut ctx).expect("the script ran to completion");
     let before = nvs_runtime::budget::allocations();
     entry.call(&mut ctx).expect("the script ran to completion");

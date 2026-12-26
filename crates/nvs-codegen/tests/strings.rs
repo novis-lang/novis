@@ -65,6 +65,7 @@ class Label {
 ";
     let unit = compile(source).expect("the fixture compiles");
     let mut ctx = Ctx::buffered();
+    unit.install_in(&mut ctx);
 
     let run = |ctx: &mut Ctx, method: &str| {
         unit.call_static(ctx, "Label", method, &[])

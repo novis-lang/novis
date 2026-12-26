@@ -1352,7 +1352,7 @@ pub const ENTRY_SCRIPT_LABEL: &str = "<script>";
 /// `Require` arm calls the name `nvs_types::ExprTypeTable::require_target`
 /// gives. The name holds in every process, so a stored lowered part names
 /// the same frame in the next one.
-pub use nvs_types::expr_table::file_script_label;
+pub use nvs_types::expr_table::{file_script_label, is_file_script_label};
 
 /// The label `Class::member` as one shared string, in one allocation. Text
 /// of up to 256 bytes is joined on the stack first, because a `String`

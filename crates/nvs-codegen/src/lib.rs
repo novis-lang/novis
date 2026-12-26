@@ -950,29 +950,35 @@ impl std::fmt::Debug for Unit {
 /// no argument to pass, so there is no argument to pass short, and [`Self::call`]
 /// is the only spelling of the call.
 ///
-/// One word and `Copy`, so a caller that has to know the frame exists before it
-/// builds the machinery to run it — `nvs run` checks before it starts a
-/// scheduler — carries this across the gap instead of carrying a label and
-/// looking it up again later.
+/// It borrows its unit, so the pages of the frame stay mapped while it exists.
 #[derive(Debug, Clone, Copy)]
-pub struct ScriptFn(NvsFn);
+pub struct ScriptFn<'u> {
+    unit: &'u Unit,
+    code: NvsFn,
+}
 
-impl ScriptFn {
+impl ScriptFn<'_> {
     /// Runs the frame on `ctx`.
+    ///
+    /// # Panics
+    ///
+    /// If `ctx` is not armed for the frame's unit ([`Unit::install_in`]).
     ///
     /// # Errors
     ///
     /// The status the run reported, with its message left on `ctx` — this is
     /// [`nvs_runtime::call_unchecked`]'s own result, unchanged.
     pub fn call(self, ctx: &mut nvs_runtime::Ctx) -> Result<nvs_runtime::Value, i32> {
+        self.unit.expect_armed(ctx);
         #[expect(
             unsafe_code,
             reason = "a script frame reads no slot, so the empty slice covers it"
         )]
-        // SAFETY: a script frame has no receiver and no parameter, so it reads
-        // no argument slot at all.
+        // SAFETY: `Unit::script` and `Unit::file_script` make this from a script
+        // frame alone, which has no receiver and no parameter, so it reads no
+        // argument slot at all. The borrow of the unit keeps its code mapped.
         unsafe {
-            nvs_runtime::call_unchecked(self.0, ctx, &[])
+            nvs_runtime::call_unchecked(self.code, ctx, &[])
         }
     }
 }
@@ -1027,19 +1033,46 @@ impl Unit {
     /// [`nvs_ir::lower::ENTRY_SCRIPT_LABEL`] is the one home of the string the
     /// producer and this consumer both spell.
     #[must_use]
-    pub fn script(&self) -> Option<ScriptFn> {
+    pub fn script(&self) -> Option<ScriptFn<'_>> {
         self.raw_function(nvs_ir::lower::ENTRY_SCRIPT_LABEL)
-            .map(ScriptFn)
+            .map(|code| ScriptFn { unit: self, code })
     }
 
     /// The script frame called `label`, of a file that is not the entry: the
     /// frame a `require` site that names the file calls. `label` is
     /// [`nvs_ir::lower::file_script_label`] of the file. The frame returns the
     /// tagged `1` a `require` returns where its statements run out. `None` for
-    /// a file this unit did not compile.
+    /// a file this unit did not compile, and for a label that names no script
+    /// frame: a method reads a receiver slot, which a script frame's call does
+    /// not pass.
     #[must_use]
-    pub fn file_script(&self, label: &str) -> Option<ScriptFn> {
-        self.raw_function(label).map(ScriptFn)
+    pub fn file_script(&self, label: &str) -> Option<ScriptFn<'_>> {
+        if !nvs_ir::lower::is_file_script_label(label) {
+            return None;
+        }
+        self.raw_function(label)
+            .map(|code| ScriptFn { unit: self, code })
+    }
+
+    /// Panics where `ctx` is not armed for this unit ([`Self::install_in`]).
+    ///
+    /// Compiled code reads the context's statics by this unit's slot numbers,
+    /// and an exception it leaves on the context points into this unit's class
+    /// table. On a context armed for another unit, or for none, both are reads
+    /// of memory the code does not own. A unit with no `RuntimeError` class
+    /// arms no table, so there is nothing to compare. Only a program built by
+    /// hand, past the front end, is one.
+    ///
+    /// **Cost:** two pointer reads per entry from outside compiled code, so
+    /// one comparison per request.
+    fn expect_armed(&self, ctx: &nvs_runtime::Ctx) {
+        let armed = ctx
+            .unit_table()
+            .is_some_and(|table| std::ptr::eq(table, Arc::as_ptr(&self.classes)));
+        assert!(
+            armed || self.classes.id_of("RuntimeError").is_none(),
+            "this context is not armed for the unit: call `Unit::install_in` first"
+        );
     }
 
     /// Whether this unit compiled a function called `name`.
@@ -1138,6 +1171,9 @@ impl Unit {
     )]
     pub fn raw_function(&self, name: &str) -> Option<NvsFn> {
         let code = self.functions.address(name)?;
+        // SAFETY: `Functions` has only addresses of functions this unit
+        // compiled, each declared with `NvsFn`'s signature. Calling the result
+        // is unsafe, and the caller of that call vouches for its slots.
         Some(unsafe { std::mem::transmute::<*const u8, NvsFn>(code) })
     }
 
@@ -1174,6 +1210,13 @@ impl Unit {
     /// promised, which is why the entry point is here and not in `nvs-cli`:
     /// the table is owned by `self`, so the pointer is live for the borrow.
     ///
+    /// The number of `args` is compared there. The caller gives each one the
+    /// type its parameter declares.
+    ///
+    /// # Panics
+    ///
+    /// If `ctx` is not armed for this unit ([`Self::install_in`]).
+    ///
     /// # Errors
     ///
     /// [`nvs_runtime::construct_and_call`]'s status, with its message left on
@@ -1186,6 +1229,7 @@ impl Unit {
         args: &[nvs_runtime::Value],
         after: &mut nvs_runtime::AfterTest<'_>,
     ) -> Option<Result<(), i32>> {
+        self.expect_armed(ctx);
         let desc = self.classes.desc(self.classes.id_of(class)?);
         #[expect(
             unsafe_code,
@@ -1194,6 +1238,8 @@ impl Unit {
                       call, `ctx` holding a shared handle on the same table \
                       through `install_in`"
         )]
+        // SAFETY: as the reason says. `expect_armed` compared the table of `ctx`
+        // with this one, so the instance may outlive this borrow on `ctx`.
         Some(unsafe { nvs_runtime::construct_and_call(ctx, desc, method, args, after) })
     }
 
@@ -1259,7 +1305,8 @@ impl Unit {
     /// # Panics
     ///
     /// If `args` is not as long as the method's declared arity, for
-    /// [`Self::call_static`]'s reason.
+    /// [`Self::call_static`]'s reason, or if `ctx` is not armed for this unit
+    /// ([`Self::install_in`]).
     ///
     /// Only the count is compared. The caller gives each value the type its
     /// parameter declares, and transfers one reference with it.
@@ -1275,6 +1322,7 @@ impl Unit {
         method: &str,
         args: &[nvs_runtime::Value],
     ) -> Option<Result<nvs_runtime::Value, i32>> {
+        self.expect_armed(ctx);
         let class = called;
         let label = format!("{declared}::{method}");
         let target = self.raw_function(&label)?;
@@ -1292,6 +1340,7 @@ impl Unit {
             reason = "the descriptor is of the table this unit owns, which the borrow of \
                       `self` keeps for the call"
         )]
+        // SAFETY: as the reason says.
         let receiver = unsafe { nvs_runtime::Value::class_desc(desc) };
         let mut slots = Vec::with_capacity(args.len() + 1);
         slots.push(receiver);
@@ -1301,6 +1350,8 @@ impl Unit {
             reason = "the assert above compared the count, slot 0 is the receiver, and \
                       the caller gave each argument its declared type and a reference"
         )]
+        // SAFETY: as the reason says, and `target` is this unit's own code, which
+        // the borrow of `self` keeps mapped.
         let result = unsafe { nvs_runtime::call_unchecked(target, ctx, &slots) };
         Some(result)
     }
@@ -1325,7 +1376,7 @@ impl Unit {
     ///
     /// # Errors
     ///
-    /// [`nvs_runtime::Fixtures::build`]'s status, with its message left on
+    /// The status [`nvs_runtime::Fixtures::build`] gives, with its message left on
     /// `ctx`.
     pub fn build_fixture(
         &self,
@@ -1336,13 +1387,23 @@ impl Unit {
         method: &str,
         needs: &[String],
     ) -> Option<Result<(), i32>> {
-        let target = self.raw_function(&format!("{declared}::{method}"))?;
+        self.expect_armed(ctx);
+        let label = format!("{declared}::{method}");
+        let target = self.raw_function(&label)?;
+        let arity = self.functions.arity(&label)?;
+        assert_eq!(
+            usize::try_from(arity).unwrap_or(usize::MAX),
+            needs.len(),
+            "the fixture `{label}` declares {arity} parameter(s) and this call names {}",
+            needs.len()
+        );
         let desc = self.classes.desc(self.classes.id_of(class)?);
         #[expect(
             unsafe_code,
             reason = "the descriptor is of the table this unit owns, which the borrow of \
                       `self` keeps for the call"
         )]
+        // SAFETY: as the reason says.
         let receiver = unsafe { nvs_runtime::Value::class_desc(desc) };
         #[expect(
             unsafe_code,
@@ -1350,8 +1411,8 @@ impl Unit {
                       its table, both live while `self` is borrowed; the checker made `needs` \
                       from the fixture's parameters and matched each one's type"
         )]
-        // SAFETY: as the reason says, and the caller armed `ctx` with
-        // `install_in`, which every call into the unit needs.
+        // SAFETY: as the reason says. The assert above compared the count, and
+        // `expect_armed` compared the class table of `ctx` with this unit's.
         let built = unsafe { fixtures.build(ctx, method, target, receiver, needs) };
         Some(built)
     }

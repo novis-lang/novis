@@ -2383,6 +2383,18 @@ pub fn file_script_label(src: &nvs_diagnostics::SourceFile) -> std::sync::Arc<st
     std::sync::Arc::from(label)
 }
 
+/// Whether `label` has the form [`file_script_label`] writes, which no method's
+/// label has.
+#[must_use]
+pub fn is_file_script_label(label: &str) -> bool {
+    label
+        .strip_prefix("file#")
+        .and_then(|rest| rest.strip_suffix("$script"))
+        .is_some_and(|digest| {
+            digest.len() == 32 && digest.bytes().all(|byte| byte.is_ascii_hexdigit())
+        })
+}
+
 /// Every [`ExprInfo`] [`crate::check::check_program`] recorded this run,
 /// looked up by the source span of the expression it describes. See the
 /// module docs for the full design and why a span is the lookup key.

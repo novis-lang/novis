@@ -63,6 +63,7 @@ fn allocations_of_run(source: &str) -> usize {
     let unit = compile(source).expect("the fixture compiles");
     let entry = unit.script().expect("the script frame was compiled");
     let mut ctx = Ctx::buffered();
+    unit.install_in(&mut ctx);
     entry.call(&mut ctx).expect("the script ran to completion");
     let before = nvs_runtime::budget::allocations();
     entry.call(&mut ctx).expect("the script ran to completion");

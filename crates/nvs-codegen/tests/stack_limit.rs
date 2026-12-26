@@ -52,6 +52,7 @@ fn a_function_entry_checks_the_stack_limit() {
     // check is at the entry of any non-leaf function, not only the script's.
     let unit = compile(TWO_METHODS).expect("the fixture compiles");
     let mut ctx = Ctx::buffered();
+    unit.install_in(&mut ctx);
     ctx.arm_stack_limit(usize::MAX, 0);
     assert_eq!(
         unit.call_static(&mut ctx, "Depth", "deeper", &[Value::int(21)])
@@ -69,6 +70,7 @@ fn a_leaf_function_under_the_slack_emits_no_stack_check() {
     // the elision's justification.
     let unit = compile(TWO_METHODS).expect("the fixture compiles");
     let mut ctx = Ctx::buffered();
+    unit.install_in(&mut ctx);
     ctx.arm_stack_limit(usize::MAX, 0);
 
     // The `21` is load-bearing twice over: it is what proves the body ran at

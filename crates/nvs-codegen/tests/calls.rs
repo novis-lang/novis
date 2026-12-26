@@ -68,6 +68,7 @@ class Renamed extends Slots {
 fn a_hand_built_call_delivers_every_argument_to_its_own_parameter() {
     let unit = compile(SLOTS).expect("the fixture compiles");
     let mut ctx = Ctx::buffered();
+    unit.install_in(&mut ctx);
     let args = [Value::int(11), Value::int(22), Value::int(33)];
 
     for (method, expected) in [("first", 11), ("second", 22), ("third", 33)] {
@@ -115,6 +116,7 @@ fn a_hand_built_static_call_carries_the_class_it_was_called_on() {
 fn a_hand_built_call_short_of_an_argument_is_refused() {
     let unit = compile(SLOTS).expect("the fixture compiles");
     let mut ctx = Ctx::buffered();
+    unit.install_in(&mut ctx);
     let _ = unit.call_static(
         &mut ctx,
         "Slots",
@@ -130,7 +132,42 @@ fn a_hand_built_call_short_of_an_argument_is_refused() {
 fn a_hand_built_call_with_an_argument_too_many_is_refused() {
     let unit = compile(SLOTS).expect("the fixture compiles");
     let mut ctx = Ctx::buffered();
+    unit.install_in(&mut ctx);
     let _ = unit.call_static(&mut ctx, "Slots", "tag", &[Value::int(11)]);
+}
+
+/// A context armed for another unit has that unit's statics and class table,
+/// so the frame does not run on it.
+#[test]
+#[should_panic(expected = "this context is not armed for the unit")]
+fn an_entry_on_a_context_of_another_unit_is_refused() {
+    let unit = compile(SLOTS).expect("the fixture compiles");
+    let other = compile(SLOTS).expect("the fixture compiles");
+    let mut ctx = Ctx::buffered();
+    other.install_in(&mut ctx);
+    let _ = unit
+        .script()
+        .expect("the script frame was compiled")
+        .call(&mut ctx);
+}
+
+/// A script frame is called with no slot, and a method reads its receiver's.
+#[test]
+fn a_method_is_not_reached_as_a_script_frame() {
+    let unit = compile(SLOTS).expect("the fixture compiles");
+    assert!(unit.has_function("Slots::tag"), "{unit:?}");
+    assert!(unit.file_script("Slots::tag").is_none());
+}
+
+/// A fixture called with fewer values than it declares would read past them.
+#[test]
+#[should_panic(expected = "declares 3 parameter(s) and this call names 0")]
+fn a_fixture_short_of_a_value_is_refused() {
+    let unit = compile(SLOTS).expect("the fixture compiles");
+    let mut ctx = Ctx::buffered();
+    unit.install_in(&mut ctx);
+    let mut fixtures = nvs_runtime::Fixtures::new();
+    let _ = unit.build_fixture(&mut ctx, &mut fixtures, "Slots", "Slots", "first", &[]);
 }
 
 #[test]

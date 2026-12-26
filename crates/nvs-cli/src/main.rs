@@ -3283,10 +3283,12 @@ fn run_run(
         debugger.load(&sites);
         Some((debugger, sites))
     });
-    let Some(entry) = unit.script() else {
+    // Asked before the scheduler starts. The task below looks the frame up again
+    // over its own handle on the unit.
+    if unit.script().is_none() {
         report_internal("the script frame was not compiled");
         return ExitCode::FAILURE;
-    };
+    }
 
     // `rule:core-classes/queue-storage-is-a-table`'s `workers` is per *instance*, and a CLI run is one — so a
     // run of this tree claims jobs beside its script, including ones another
@@ -3589,7 +3591,11 @@ fn run_run(
         let status = std::rc::Rc::clone(&status);
         let workers = workers.clone();
         let script = path.display().to_string();
+        let unit = std::sync::Arc::clone(&unit);
         move |ctx| {
+            let entry = unit
+                .script()
+                .expect("the frame was there before the scheduler started");
             let started = std::time::SystemTime::now();
             // The uncaught exception the `run` line records, copied only while `[debug] store`
             // is on (`rule:testing/a-run-is-recorded-like-a-request`).
