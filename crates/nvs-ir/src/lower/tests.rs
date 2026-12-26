@@ -5596,6 +5596,40 @@ bool $openly = $plain == $other;
     assert_eq!(text.matches("= eq ").count(), 1, "{text}");
 }
 
+/// A `match` arm and a `switch` label are the same comparison written without
+/// the operator (`rule:expressions/switch-match-equality`), so a `secret` on
+/// either side of one takes the constant-time helper too. The plain pair beside
+/// them keeps the ordinary row.
+#[test]
+fn a_secret_subject_or_label_of_a_match_or_a_switch_takes_the_constant_time_helper() {
+    let program = |label: &dyn Fn(&str, &str) -> String| {
+        format!(
+            "<?nvs
+secret string $token = \"a\";
+string $given = \"b\";
+string $other = \"c\";
+mixed $sent = \"d\";
+int $hits = 0;
+{}{}{}{}",
+            label("$token", "$given"),
+            label("$given", "$token"),
+            label("$sent", "$token"),
+            label("$given", "$other"),
+        )
+    };
+    let by_match =
+        |on: &str, to: &str| format!("$hits = match ({on}) {{ {to} => 1, default => 0 }};\n");
+    let by_switch =
+        |on: &str, to: &str| format!("switch ({on}) {{ case {to}: $hits = 1; break; }}\n");
+    for src in [program(&by_match), program(&by_switch)] {
+        let (f, map, file) = lower_script_src(&src);
+        let text = print_function(&f, map.file(file));
+        assert_eq!(text.matches("helper.secret_eq").count(), 3, "{text}");
+        assert_eq!(text.matches("= eq ").count(), 1, "{text}");
+        assert!(!text.contains("helper.identical"), "{text}");
+    }
+}
+
 /// The `bytes` base of the same rule, and `!=` — `rule:security/secret-qualifier` puts the
 /// qualifier on both bases, and `Helper::SecretEq` answers `!=` under a
 /// `UnOp::Not` rather than through a second helper, the arrangement

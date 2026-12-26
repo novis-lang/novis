@@ -734,7 +734,7 @@ impl<'a> Lowering<'a> {
     /// way each of the two classes is obtained.
     ///
     /// **`symbol` comes from the checker, not from `lty`/`rty`**, for
-    /// [`nvs_types::expr_table::ExprInfo::SecretEquality`]'s reason: a class
+    /// [`nvs_types::ExprTypeTable::compares_secret`]'s reason: a class
     /// does not survive [`Ty`], so both carriers reach here as a pair of
     /// `Ty::Object`s and nothing on this side can tell a `Markup` from a
     /// `Text`. The checker admitted the pair and names the composition it
@@ -795,6 +795,12 @@ impl<'a> Lowering<'a> {
     /// The rows, each settled here rather than handed to `nvs-codegen`, whose
     /// `BinOp` carries one representation:
     ///
+    /// * a pair with a `secret` side is [`Helper::SecretEq`], which compares in
+    ///   constant time (`rule:security/secret-comparison-is-constant-time`).
+    ///   The other side may be a [`Ty::Tagged`], such as a `mixed` out of a
+    ///   request body: the helper reads the tag, and gives `false` for a tag
+    ///   that is not the buffer's, as [`Helper::Identical`] does.
+    ///   [`Self::secret_comparable`] is which pairs take it;
     /// * a `decimal` on either side is [`Self::lower_decimal_binary`]'s
     ///   [`Helper::DecimalEq`], `rule:types/arithmetic` giving that type a set
     ///   of helpers rather than a machine instruction;
@@ -842,6 +848,18 @@ impl<'a> Lowering<'a> {
         env: &mut Env,
         cur: &mut BlockId,
     ) -> ValueId {
+        if Self::secret_comparable(lhs.1, rhs.1) && self.exprs.compares_secret(site) {
+            let (equal, _) = self.emit_fallible(
+                *cur,
+                Ty::Bool,
+                InstKind::HelperCall {
+                    helper: Helper::SecretEq,
+                    args: crate::ir::Args::from([lhs.0, rhs.0]),
+                },
+                env,
+            );
+            return self.negate_unless_eq(op, equal, *cur);
+        }
         let by_value = self.exprs.compares_by_value(site);
         self.emit_equality_of(op, lhs, rhs, by_value, env, cur)
     }
@@ -1009,7 +1027,7 @@ impl<'a> Lowering<'a> {
     }
 
     /// Which operand pairs [`Helper::SecretEq`] answers, for an equality the
-    /// checker marked `nvs_types::expr_table::ExprInfo::SecretEquality`.
+    /// checker marked (`nvs_types::ExprTypeTable::compares_secret`).
     ///
     /// One buffer at least, and at most one tag. `rule:security/secret-qualifier`
     /// puts the qualifier on `string` and `bytes` alone, so the operand the
@@ -1238,60 +1256,6 @@ impl<'a> Lowering<'a> {
             );
             self.release_temporaries_since(mark, *cur);
             return (answer, Ty::Tagged);
-        }
-        // `rule:security/secret-comparison-is-constant-time`: `==` over a pair at least one side of which is
-        // `secret` is a constant-time comparison, so that a program comparing
-        // its own session token or signature with the language's one equality
-        // operator is not a timing oracle. The qualifier is already gone by
-        // here — `erase_checked_ty` spends no representation on it, which is
-        // `rule:security/secret-qualifier`'s promise — so the choice cannot be re-derived from
-        // `lty`/`rty`, and is read back from what the checker recorded at this
-        // comparison instead. See `Helper::SecretEq`.
-        //
-        // A `Ty::Tagged` operand is inside this arm rather than falling to
-        // `Self::emit_equality`'s short-circuiting `Helper::Identical`: the
-        // rule applies wherever *either* operand is `secret`, and a credential
-        // compared against a `mixed` is exactly the shape a request body
-        // produces. The helper reads the tag, compares a `string` or `bytes`
-        // payload in constant time and answers `false` for every other one —
-        // which is the answer `nvs_runtime::value_identical` gives that pair,
-        // so the timing property is bought without moving the semantics.
-        // `Self::secret_comparable` is where the admitted pairs are spelled.
-        if matches!(op, BinaryOp::Eq | BinaryOp::NotEq)
-            && Self::secret_comparable(lty, rty)
-            && matches!(
-                self.exprs.lookup(whole.span),
-                Some(ExprInfo::SecretEquality)
-            )
-        {
-            // Both operands are only *read*, the same rule the `BinOp` table
-            // below applies to its own. Each is staged on its own, because only
-            // one side may alias a durable slot.
-            let mark = self.temporaries_mark();
-            for (borrowed, value, ty) in [(lb, lv, lty), (rb, rv, rty)] {
-                self.account_for_arg(value, ty, ArgOwnership::Borrowed, borrowed, *cur);
-            }
-            let (equal, _) = self.emit_fallible(
-                *cur,
-                Ty::Bool,
-                InstKind::HelperCall {
-                    helper: Helper::SecretEq,
-                    args: crate::ir::Args::from([lv, rv]),
-                },
-                env,
-            );
-            self.release_temporaries_since(mark, *cur);
-            if op == BinaryOp::Eq {
-                return (equal, Ty::Bool);
-            }
-            return self.emit(
-                *cur,
-                Ty::Bool,
-                InstKind::UnOp {
-                    op: UnOp::Not,
-                    operand: equal,
-                },
-            );
         }
         // `rule:expressions/switch-match-equality`: one equality lowering, and
         // this is where a written `==`/`!=` reaches it — the same call a

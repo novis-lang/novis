@@ -13,6 +13,10 @@ since it holds the credential whenever it is not the other member; compared agai
 `?secret string` against a `mixed` or a `?string` — still takes the short-circuiting row, because the
 helper answers `false` for two `null`s.
 
+A `match` arm and a `switch` label are that same comparison
+(`rule:expressions/switch-match-equality`), so one with a `secret` subject or a `secret` label takes the
+helper too. The checker marks all three forms, and one lowering reads the mark.
+
 The gap it closes is narrow and real. Constant-time comparison is guaranteed inside the protocol
 roster, and a dedicated equality member is available to anyone who knows to reach for it — but a
 program comparing its own session token, API key or signature with `==` sits outside both, is a timing

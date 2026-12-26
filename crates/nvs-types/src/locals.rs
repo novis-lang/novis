@@ -2033,6 +2033,7 @@ pub(crate) fn check_stmt(
                     let label_ty = check_expr(c, None, live, scope, ctx, env);
                     crate::expr::reject_disjoint_equality(subject_ty, label_ty, c.span, env);
                     crate::expr::record_value_equality(subject_ty, label_ty, c.span, env);
+                    crate::expr::record_secret_equality(subject_ty, label_ty, c.span, env);
                     if labels_are_conditions {
                         narrowed = narrow(c, true, scope, env);
                     }

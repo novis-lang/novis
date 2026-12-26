@@ -6130,7 +6130,7 @@ impl<'a> Lowering<'a> {
     ) -> Option<(ValueId, Ty)> {
         if !cheaper_forms_on()
             || !matches!(op, BinaryOp::Eq | BinaryOp::NotEq)
-            || matches!(self.exprs.lookup(span), Some(ExprInfo::SecretEquality))
+            || self.exprs.compares_secret(span)
         {
             return None;
         }

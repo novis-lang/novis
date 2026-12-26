@@ -652,21 +652,7 @@ pub(crate) fn binary_result(
         BinaryOp::Eq | BinaryOp::NotEq => {
             reject_disjoint_equality(lhs, rhs, span, env);
             record_value_equality(lhs, rhs, span, env);
-            // `rule:security/secret-comparison-is-constant-time`: a comparison
-            // with a `secret` operand runs in constant time, and an operand
-            // carries `secret` when any member of its type does — a
-            // `?secret string` or a `secret string|int` holds the credential
-            // whenever it is not the other member. Nothing about the *result*
-            // changes — it is a `bool` either way — so this records the fact
-            // for `nvs-ir` rather than returning a different type. It has to be
-            // recorded here because the qualifier does not survive
-            // `nvs_ir::ty::Ty`, which is `rule:security/secret-qualifier`'s
-            // promise that a `secret string` costs no representation; see
-            // `ExprInfo::SecretEquality`.
-            if carries_secret(lhs, env.interner) || carries_secret(rhs, env.interner) {
-                env.exprs
-                    .record(span, crate::expr_table::ExprInfo::SecretEquality);
-            }
+            record_secret_equality(lhs, rhs, span, env);
             env.interner.bool_ty()
         }
         BinaryOp::And | BinaryOp::Or => env.interner.bool_ty(),
@@ -741,6 +727,18 @@ pub(crate) fn reject_disjoint_equality(lhs: TypeId, rhs: TypeId, span: Span, env
 pub(crate) fn record_value_equality(lhs: TypeId, rhs: TypeId, span: Span, env: &mut Env<'_>) {
     if may_hold_a_value_object(lhs, env) || may_hold_a_value_object(rhs, env) {
         env.exprs.record_value_equality(span);
+    }
+}
+
+/// Records the equality at `span` for `nvs-ir` when either operand carries
+/// `secret`, so it runs in constant time
+/// (`rule:security/secret-comparison-is-constant-time`). An operand carries
+/// `secret` when any member of its type does: a `?secret string` or a
+/// `secret string|int` is the credential whenever it is not the other member.
+/// Called at the three places [`record_value_equality`] is.
+pub(crate) fn record_secret_equality(lhs: TypeId, rhs: TypeId, span: Span, env: &mut Env<'_>) {
+    if carries_secret(lhs, env.interner) || carries_secret(rhs, env.interner) {
+        env.exprs.record_secret_equality(span);
     }
 }
 

@@ -4454,8 +4454,8 @@ pub enum Helper {
     /// [`crate::ty::Ty::Bytes`], because `rule:security/secret-qualifier` spends no representation
     /// on the bit. So the *lowering* cannot re-derive the choice of helper
     /// from its operand types, and does not try: the checker records
-    /// `nvs_types::expr_table::ExprInfo::SecretEquality` at the comparison and
-    /// `lower_binary` reads it back.
+    /// `nvs_types::ExprTypeTable::compares_secret` at the comparison and
+    /// `emit_equality` reads it back.
     ///
     /// **One operand may be a [`crate::ty::Ty::Tagged`]**, which is a
     /// credential compared against a `mixed` — a decoded request field, a

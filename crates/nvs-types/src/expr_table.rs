@@ -220,7 +220,6 @@ crate::record::codec_enum!(ExprInfo {
     14 => Index { elem_ty, guarded },
     15 => NarrowedRead { to },
     16 => Coalesce { non_null, result },
-    17 => SecretEquality,
     18 => CarrierComposition { symbol, append },
     19 => TypeTest { tested },
     20 => ClassRefTest { base },
@@ -861,7 +860,7 @@ pub enum ChangeEquality {
     /// two objects compare by their value slots ([`ExprTypeTable::compares_by_value`]).
     ValueSlots,
     /// The type carries `secret`, so two buffers compare in constant time
-    /// ([`ExprInfo::SecretEquality`]).
+    /// ([`ExprTypeTable::compares_secret`]).
     ConstantTime,
 }
 
@@ -1452,34 +1451,14 @@ pub enum ExprInfo {
         /// with the right operand's.
         result: TypeId,
     },
-    /// `$a == $b` — or `!=` — where at least one operand is statically
-    /// `secret`, keyed by the *comparison's* own span.
-    /// `rule:security/secret-comparison-is-constant-time`
-    /// : that pair lowers to a constant-time comparison rather than the
-    /// short-circuiting one every other operand pair uses.
-    ///
-    /// Carries nothing, because there is nothing to carry: the question
-    /// `nvs-ir` asks is a single bit, and it cannot ask it for itself.
-    /// [`crate::ty::Ty`]'s qualifier lives in the checker's type and
-    /// `nvs_ir::ty::Ty` has no room for it — a `secret string` and a `string`
-    /// are one representation, which is exactly what `rule:security/secret-qualifier` promises
-    /// and why the erasure is right. So the *presence of this entry* is the
-    /// whole message, the way [`Self::EnumCase`] carries a value the AST
-    /// alone does not hold.
-    ///
-    /// Recorded for a `secret` operand on **either** side, per the constant-time
-    /// rule's own reading: where exactly one is `secret`,
-    /// `rule:security/secret-propagation` has already poisoned the value that
-    /// reached the other, so the pair is `secret`.
-    SecretEquality,
     /// `$a + $b` over two sink carriers of the same kind, keyed by the `+`
     /// expression's own span —
     /// `rule:core-classes/html-auto-escape`'s `Markup + Markup` and
     /// `rule:tooling/styling-is-a-value-not-a-grammar`'s
     /// `Text + Text`, which [`crate::expr::operators`] admits as one rule.
     ///
-    /// Carries the symbol rather than the class for [`Self::SecretEquality`]'s
-    /// reason, one step further along: `nvs_ir::ty::Ty` erases a class to
+    /// Carries the symbol rather than the class for the reason
+    /// [`ExprTypeTable::compares_secret`] exists, one step further along: `nvs_ir::ty::Ty` erases a class to
     /// `Ty::Object`, so both carriers arrive at the lowering as the same pair
     /// of representations and the *presence* of an entry is no longer enough —
     /// there are two answers now, and which one is the checker's to say.
@@ -2517,6 +2496,7 @@ struct RareFacts {
     unresolved_calls: FxHashMap<Span, UnresolvedCall>,
     float_widened: FxHashSet<Span>,
     value_equalities: FxHashSet<Span>,
+    secret_equalities: FxHashSet<Span>,
     /// Call arguments that are arrays holding no object. See
     /// [`Self::is_plain_array`].
     plain_arrays: FxHashSet<Span>,
@@ -2736,6 +2716,7 @@ impl crate::record::Codec for RareFacts {
             unresolved_calls,
             float_widened,
             value_equalities,
+            secret_equalities,
             plain_arrays,
             guarded_target_reads,
             covariant_writes,
@@ -2770,6 +2751,7 @@ impl crate::record::Codec for RareFacts {
         crate::record::Codec::put(unresolved_calls, w);
         crate::record::Codec::put(float_widened, w);
         crate::record::Codec::put(value_equalities, w);
+        crate::record::Codec::put(secret_equalities, w);
         crate::record::Codec::put(plain_arrays, w);
         crate::record::Codec::put(guarded_target_reads, w);
         crate::record::Codec::put(covariant_writes, w);
@@ -2807,6 +2789,7 @@ impl crate::record::Codec for RareFacts {
             unresolved_calls: crate::record::Codec::take(r)?,
             float_widened: crate::record::Codec::take(r)?,
             value_equalities: crate::record::Codec::take(r)?,
+            secret_equalities: crate::record::Codec::take(r)?,
             plain_arrays: crate::record::Codec::take(r)?,
             guarded_target_reads: crate::record::Codec::take(r)?,
             covariant_writes: crate::record::Codec::take(r)?,
@@ -3176,6 +3159,7 @@ impl ExprTypeTable {
             unresolved_calls,
             float_widened,
             value_equalities,
+            secret_equalities,
             plain_arrays,
             guarded_target_reads,
             covariant_writes,
@@ -3210,6 +3194,7 @@ impl ExprTypeTable {
         own.unresolved_calls.extend(unresolved_calls);
         own.float_widened.extend(float_widened);
         own.value_equalities.extend(value_equalities);
+        own.secret_equalities.extend(secret_equalities);
         own.plain_arrays.extend(plain_arrays);
         own.guarded_target_reads.extend(guarded_target_reads);
         own.covariant_writes.extend(covariant_writes);
@@ -3436,6 +3421,10 @@ impl ExprTypeTable {
         section(
             "value_equalities",
             sorted(&self.rare_facts.value_equalities),
+        );
+        section(
+            "secret_equalities",
+            sorted(&self.rare_facts.secret_equalities),
         );
         section("plain_arrays", sorted(&self.rare_facts.plain_arrays));
         if self.run_time_classes {
@@ -5321,6 +5310,25 @@ impl ExprTypeTable {
     #[must_use]
     pub fn compares_by_value(&self, span: Span) -> bool {
         self.holds(span, |t| t.rare_facts.value_equalities.contains(&span))
+    }
+
+    /// Records that the equality at `span` has an operand whose static type
+    /// carries `secret`. See [`Self::compares_secret`].
+    pub(crate) fn record_secret_equality(&mut self, span: Span) {
+        self.rare_facts.secret_equalities.insert(span);
+    }
+
+    /// Whether the equality at `span` — a written `==` or `!=`, a `match` arm
+    /// or a `switch` label — has a `secret` operand on either side, so that
+    /// `nvs-ir` compares the pair in constant time
+    /// (`rule:security/secret-comparison-is-constant-time`). The checker answers
+    /// it, because a `secret string` and a `string` are one representation in
+    /// `nvs_ir::ty::Ty`. A set beside the entries for
+    /// [`Self::compares_by_value`]'s reason. One span per such equality, held
+    /// for the compile.
+    #[must_use]
+    pub fn compares_secret(&self, span: Span) -> bool {
+        self.holds(span, |t| t.rare_facts.secret_equalities.contains(&span))
     }
 
     /// Records that the call argument at `span` is an array that holds no

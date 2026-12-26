@@ -779,7 +779,6 @@ pub(crate) fn resolved_and_passed(
             ExprInfo::Index { .. }
             | ExprInfo::NarrowedRead { .. }
             | ExprInfo::Coalesce { .. }
-            | ExprInfo::SecretEquality
             | ExprInfo::CarrierComposition { .. } => {}
             ExprInfo::New { class, ctor, .. }
             | ExprInfo::NewDynamic {

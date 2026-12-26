@@ -103,9 +103,8 @@
 //!   across either direction, the identity-shaped `as string` included.
 //!   `rule:security/secret-comparison-is-constant-time` is the one part that
 //!   leaves this crate: the qualifier does not survive `nvs_ir::ty::Ty`, so
-//!   [`expr::operators`] records
-//!   [`expr_table::ExprInfo::SecretEquality`] at the comparison, and `nvs-ir`
-//!   picks the helper off that entry's presence alone.
+//!   [`expr::operators`] records the comparison, and `nvs-ir` picks the helper
+//!   off [`expr_table::ExprTypeTable::compares_secret`].
 //! - **`rule:types/callable-values`'s `callable` is a value shape**, so a
 //!   bare string or an `[$obj, 'method']` array where one is expected gets a
 //!   targeted diagnostic, `$obj(...)` is refused for any resolved-class

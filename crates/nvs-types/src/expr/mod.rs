@@ -102,8 +102,8 @@ pub(crate) use self::{
         reject_uncatchable_arm, resolve_class, resolve_class_expr,
     },
     operators::{
-        record_value_equality, reject_carrier_as_text, reject_disjoint_equality,
-        reject_second_default, require_stringable,
+        record_secret_equality, record_value_equality, reject_carrier_as_text,
+        reject_disjoint_equality, reject_second_default, require_stringable,
     },
     quals::{reject_secret_attribute_constant, reject_secret_output},
 };
@@ -1027,6 +1027,7 @@ fn infer_kind(
                         let cond_ty = check_expr(c, None, live, scope, ctx, env);
                         reject_disjoint_equality(subject_ty, cond_ty, c.span, env);
                         record_value_equality(subject_ty, cond_ty, c.span, env);
+                        record_secret_equality(subject_ty, cond_ty, c.span, env);
                         conditions.push((c.span, cond_ty));
                     }
                     if labels_are_conditions && let [only] = &conds[..] {

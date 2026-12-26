@@ -7113,7 +7113,7 @@ pub(crate) fn erase_checked_ty(id: TypeId, checked_types: &TypeInterner) -> Ty {
         // decision that genuinely depends on a qualifier cannot read it back
         // here. `rule:security/secret-comparison-is-constant-time`'s constant-time `==` is the only such decision,
         // and the checker records it at the comparison instead
-        // (`nvs_types::expr_table::ExprInfo::SecretEquality`).
+        // (`nvs_types::ExprTypeTable::compares_secret`).
         CheckedTy::TaintedString | CheckedTy::SecretString | CheckedTy::SecretTaintedString => {
             Ty::Str
         }
