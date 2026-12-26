@@ -288,93 +288,80 @@ The session keeps the judgment, the tests and the register.
 
 ### State
 
-Stage 1 is done. Stage 2 is open, and no confirmed hole is open. Six rows by folder are `unexamined`.
+Stage 1 is done. Stage 2 is open. **Two confirmed holes are open, and no code of their fixes is written.** Two rows by
+folder are `unexamined`: `crates/nvs-ir/src` and `crates/nvs-types/src/expr/quals.rs`. Both wait for the fixes.
 
-- Fixed: a class that delegates with `by` lost `secret` and `tainted`. `check_delegate_field`
-  (`crates/nvs-types/src/conformance.rs`) compares the type arguments of the clause with the property's (E0720).
-  `Delegation::returns_secret` puts a forwarded method on the class's `secret_returns`. A class of `secret` values that also
-  implements an interface which extends `Iterator` with no type is E1035 (`secret_behind_no_type`). The cases are
-  `tests/conformance/core/a-delegated-method-that-returns-a-secret-throws-through-mixed.nvst` and
-  `tests/conformance/reject/a-delegate-and-an-untyped-interface-keep-the-type-arguments-of-an-iteration.nvst`.
-  - An `Iterable<int>` over an `Iterable<string>` printed an address as a number. The reverse, a number read as a `string`,
-    was not run. The vector, 9.1, scores only what was run. With a proven crash or read it is 9.2 (`VA:H`).
-
-- Fixed: `is null` was `false` for every `?class<T>` that is `null`. The test was wrong and the value right
-  (`TestShape::Tag(Ty::Null)`, `crates/nvs-ir/src/lower/expr.rs`). It has no `changes.json` entry yet.
-
-- The earlier fix 4db6fc5259 makes `$object as Iterable<mixed>` accept a `Core` collection, as `is` already did. It has no
-  `changes.json` entry yet: the check needs an example that shows it.
-- Settled: a generator of `Iterator<secret string>` does not become an `object`, a `mixed` or an `iterable` (E0401).
-- Checked: the build, clippy, and the programs of the new and changed cases on the debug binary. `bun nv try` runs the release
-  binary of December 24, which printed the secrets. No Rust test ran.
+- Closed with named guards: the rows of `out.rs`, `reflect.rs`, `serialize.rs` and `json.rs`.
+- Settled: `Core\Program::classes` takes no interface with type arguments (E0743), so its filters lose none. The arm for an
+  `extend` block on `Iterator` works and has a case.
+- `changes.json` has the entries for `is null` on a `?class<T>` and for `as Iterable<mixed>`. The entry about
+  `Core\Arr::values` described a state no release had, and it is removed.
+- A reader found these safe by reading: `yield`, `inout` at a direct call, the parameters of a route and a command, the
+  payload of a queue job, and the unit cache's stored bits.
+- Checked: the changed cases with `nvs test` of the debug binary, and the test of `load_view.rs`. All passed.
 
 The three red jobs of the nightly run 51765271013 ran on 7d05d59a4c. Their fixes, dc97f8bab8 and db6e557a43, are on
 `main` and not pushed, so the sweep names these jobs until a push.
 
 ### Next
 
-- [ ] `crates/nvs-types/src/program.rs:515`, `Filters::keeps`: it asks for the interface and not for type arguments. Run
-  `Program::classes<Iterator<int>>` and the filter that names an interface, with a class that is an `Iterator<string>`. The other
-  callers of `implements_interface` were listed, and only `class_is_a` (`crates/nvs-types/src/expr/operators.rs`) was read. It
-  compares the arguments.
-- [ ] `website/src/data/changes.json:1`: the entry for `is null` on a `?class<T>`, once the feature that owns `class<T>` is found.
-- [ ] `crates/nvs-runtime/src/callable.rs:201`, `call_callable`: **the search for other paths that drop type arguments.** A reader
-  found call-site type arguments, attributes, derived decoders, `foreach`, destructuring, constants and
-  `Serialize::decode` safe by reading. Not read: `yield`, `inout` write-back, the binding of a route, a command and a queue
-  worker. Not run: `Program::classes<Iterator<int>>`. Correct programs that throw now, and that a later slice may allow:
+- [ ] `crates/nvs-types/src/conformance.rs:1210`, `parent_params_problem`: **an override may change the type of an `inout`
+  parameter.** Confirmed: `put(inout secret string $s)` replaces `put(inout string $s)`, and a call through the parent
+  prints the secret. The types are compared in one direction with `field_fits`, but the callee also writes the variable.
+  - The planned fix: for an `inout` parameter that is not `covariant`, the two types must be equal, else E0404. Skip the
+    error type. `covariant` stays, because a narrower value fits the caller's variable.
+  - `inout mixed` over `inout string` should give a value of a wrong type the same way. That was not run. It decides
+    between a vector for confidentiality alone and one for memory.
+  - Search the cause once more first. A search was started and stopped with no result. Its places: a redeclared property,
+    hooks, delegation with `by`, `extend` blocks, method references, `foreach` by reference and captures by reference.
+- [ ] `crates/nvs-ir/src/lower/mod.rs:1223`, the `CallableSig` arm of `slot_check`: **a parameter with a written signature
+  is not tested when a bare `callable` calls the function.** Confirmed: a `callable(secret string): void` parameter took
+  a `fn(string $s)`, which printed the secret. `callable(string): int` given a `fn(int)` should read a string as a number,
+  and that was not run. The rule `types/callable-signature` already says that such a parameter is tested as `is` tests it.
+  - The cause: `resolve` (`crates/nvs-types/src/callables.rs:71`) makes a marker only for a tested type and for a property's
+    type. Without one the check is the object tag alone.
+  - The planned fix has two parts. `resolve` also collects the signatures in each parameter type, from the held types of
+    `callable_values` and from `signatures.iter()`. Group the values by held type, because the pass is a product. The arm's
+    fallback becomes `SlotCheck::Generic(Repr(Object))`, which refuses where no marker exists.
+  - It costs one descriptor per distinct signature of a parameter. State that in the module doc, which names today's cost.
+  - Read `callable(static)` too. The reader suspects the same cause there, and no program was written.
+- [ ] `crates/nvs-ir/src/lower/mod.rs:1623`, `may_return_secret`: it reads the written type, so `array<secret string>`, a shape
+  with a secret field and a `type` alias count as plain, and a debugger would show the returned value. Read in the code, not
+  run. `nvs_types::expr::type_contains_secret` over `declared_ty` is the likely fix. Its callers are `:2898` and
+  `crates/nvs-ir/src/lower/anon_fn.rs:323`.
+- [ ] `data/security-claims.json:1`: the last two rows, once the fixes have their cases. Guards that were read, for `quals.rs`,
+  all under `tests/conformance/`: `core/a-delegated-method-that-returns-a-secret-throws-through-mixed.nvst`,
+  `core/an-iteration-that-gives-secret-values-is-no-iterable-of-mixed.nvst`,
+  `reject/a-key-out-of-mixed-cannot-enter-an-array-whose-keys-read-back-plain.nvst`,
+  `reject/a-method-reference-to-an-encoder-gives-tainted-text.nvst`,
+  `reject/an-extend-block-keeps-the-marks-of-its-type-arguments.nvst` and
+  `reject/an-extend-block-on-iterator-cannot-be-used-with-a-class-of-secret-values.nvst`. Add
+  `a_tainted_operand_gives_a_tainted_result_in_every_form` and `a_throwable_message_is_tainted_and_a_new_error_takes_one` of
+  `crates/nvs-types/tests/taint_every_form.rs`.
+  - For `crates/nvs-ir/src`: `a_load_view_round_trips_and_builds_the_same_descriptors`
+    (`crates/nvs-codegen/tests/load_view.rs`), `an_erased_read_of_a_secret_property_throws`
+    (`crates/nvs-codegen/tests/qualifiers_at_run_time.rs`), the two `plain_binds` tests at
+    `crates/nvs-ir/src/lower/tests.rs:5439`, and
+    `tests/conformance/core/a-decoded-shape-with-a-secret-field-stays-secret-in-its-class.nvst`.
+- [ ] `crates/nvs-runtime/src/callable.rs:201`, `call_callable`: correct programs that throw now, and that a later slice may
+  allow. Each was read in the code and not run:
   - A double whose method takes an `Iterator<int>`: `answered` (`crates/nvs-stdlib/src/test.rs:6906`) calls with
-    `TypeArguments::Unknown`. The compiler now compares each answer, but a call through `mixed` reaches the same row, and
-    the rows of a double have no `param_checks`. Read in the code, not run.
+    `TypeArguments::Unknown`, and the rows of a double have no `param_checks`.
   - `Core\Arr::sort($sets, {by: fn(Core\ObjectSet<Tag> $s): int => ...})`, also `comparator` and the `by` of the other
-    members. `check_callable_option` (`crates/nvs-types/src/expr/args.rs:1432`) does not compare the function with `T`. Once it
-    does, the calls with `Unknown` in `crates/nvs-stdlib/src/arr.rs` can say `Proven`.
+    members. `check_callable_option` (`crates/nvs-types/src/expr/args.rs:1432`) does not compare the function with `T`. Once
+    it does, the calls with `Unknown` in `crates/nvs-stdlib/src/arr.rs` can say `Proven`.
   - `$typed(...$maps)` and `$typed->call($this, $map)`, which take the checked path also for a written signature
-    (`crates/nvs-ir/src/lower/call.rs:1048` and `:1305`). Read in the code, not run.
-- [ ] `data/security-claims.json:1`: the rows by folder that are still `unexamined`. Open each test before its row names it.
-  A reader named these tests, and the session did not open the ones without a mark `(read)`:
-  - the compiler's rewrites: `crates/nvs-codegen/tests/qualifiers_at_run_time.rs` (read) and the plain-binds tests at
-    `crates/nvs-ir/src/lower/tests.rs:5439`. No test: the bits after a round trip through the unit cache
-    (`crates/nvs-ir/src/stored.rs:305`; `crates/nvs-codegen/tests/load_view.rs:61` compares the classes but has no
-    `secret` in its program) and a shape a decoder builds (`crates/nvs-ir/src/lower/mod.rs:6912`).
-  - `serialize.rs`: `tests/conformance/reject/a-secret-value-cannot-cross-the-graph-copy.nvst` (read),
-    `tests/conformance/core/serialize-encode-is-tainted-bytes-when-its-value-carries-outside-text.nvst` and
-    `tests/conformance/reject/serialize-decode-refuses-a-tainted-operand.nvst`.
-  - `out.rs`: `tests/conformance/reject/every-sink-a-marked-value-can-reach-refuses-it.nvst` (read) and
-    `tests/conformance/reject/echo-refuses-a-secret.nvst`. No test for each member: `sendText`, `sendHtml`, `sendBytes`,
-    `Socket::send`, `Cli::write`, `Sse::send`. The sweep at `crates/nvs-types/tests/sinks.rs:218` could take the `Neutral` and
-    `mixed` parameters too.
-  - `reflect.rs`: `tests/conformance/core/reflect-a-secret-constants-value-is-refused-at-every-site.nvst` (read) and
-    `tests/conformance/core/reflect-a-constant-with-a-secret-in-its-type-is-refused.nvst` (read) for constants. For a value and
-    a called member: `a_reflective_read_or_call_never_returns_a_secret_as_plain_text`
-    (`crates/nvs-codegen/tests/qualifiers_at_run_time.rs:83`, read). **This row can close.** Write the three guards.
-  - The two tests of `serialize.rs` above and `echo-refuses-a-secret.nvst` were read since, and they fit.
-- [ ] `data/security-claims.json:35`: the rows of `json.rs` and `quals.rs`. Guards of `quals.rs`:
-  `tests/conformance/reject/a-key-out-of-mixed-cannot-enter-an-array-whose-keys-read-back-plain.nvst`,
-  `tests/conformance/reject/a-method-reference-to-an-encoder-gives-tainted-text.nvst` and
-  `tests/conformance/reject/an-extend-block-keeps-the-marks-of-its-type-arguments.nvst`. The two holes that held this row
-  back are fixed. `a_tainted_operand_gives_a_tainted_result_in_every_form`
-  (`crates/nvs-types/tests/taint_every_form.rs:519`) covers `match`, `yield` and `catch` for `tainted`, and
-  `a_throwable_message_is_tainted_and_a_new_error_takes_one` covers a message. For `json.rs`, these were read and fit:
-  `tests/conformance/reject/json-encode-refuses-a-secret.nvst`,
-  `tests/conformance/core/a-json-derive-decodes-a-secret-property-and-refuses-to-encode-it-at-run-time.nvst` and
-  `tests/conformance/core/json-encode-each-throws-for-a-secret-value.nvst`. For its decoded input a reader named
-  `tests/conformance/reject/mixed-text-into-a-plain-type-is-refused.nvst` and
-  `tests/conformance/reject/json-decode-as-a-tainted-document-needs-tainted-properties.nvst`. Both were read since, and they
-  fit. No test: `decodeEach<mixed>`. A probe with its element `as string` in a plain `string` got E0401. The row of
-  `quals.rs` also takes the new case of `### State`, and waits for the open hole.
-- [ ] `crates/nvs-types/src/expr/quals.rs:2318`, `reject_secret_at_added_member`: its arm for a block on a generic interface, such as
-  `extend Iterator as Walks` with a class that implements `Iterable<secret string>`, has no case. The snippets for it did not compile.
-- [ ] `docs/examples/lang/types/qualifiers-tainted-and-secret/about.md:1`: the page now names `array<tainted string, int>`, and
-  no example shows it yet.
+    (`crates/nvs-ir/src/lower/call.rs:1048` and `:1305`).
 
 These may be red in the full gate:
 
+- The proofs and website stamps of `lang:types/qualifiers-tainted-and-secret` (a new example 09),
+  `lang:types/callable-classes-object-shapes` (example 03) and `lang:iteration/core-collections-are-iterable` (example 01).
 - A Rust test that reads the text of E0720 for a generic interface, the cards of E0720 or E1035, or the stored form of
   `Delegation`, which has one more field. The website stamps of `lang:classes/interfaces`, whose pages do not name the
   new limit.
 - A test in `crates/nvs-ir/src/lower/tests.rs` or `crates/nvs-codegen/tests/objects.rs` that counts the instructions of a test for
   `Iterable<mixed>`, or one that reads `to \`Iterable\`` in the message of a failed `as`, which has `Iterable<mixed>` now.
-- `bun nv site --check changes`: the entry about `Core\Arr::values` names two features whose behaviour did not move.
 - The website stamps of `lang:iteration/the-two-interfaces` and `lang:iteration/core-collections-are-iterable`, whose `about.md`
   pages do not name the new behaviour.
 
@@ -445,6 +432,10 @@ These may be red in the full gate:
 
 ### Backlog
 
+- A `property<User>` parameter takes any plain string when a bare `callable` calls the function. Run once: it took the name of a
+  private property. It is a gap in the types and no hole: `tainted` and `mixed` text does not compile there (E0895), and a
+  read by key reaches public properties alone. The last was read in the code, not run. `propertyPath<T>` and `string<K>`
+  take the same arm of `slot_check` and were not run.
 - `nvs check` panicked at `crates/nvs-ir/src/copies.rs:246` for some programs when a script wrote many programs, one after
   another, to the same path. One of them ran alone with no panic. The cause is not known. A stored fact of the older text
   is a guess, and stage 3 reads the compile records.
