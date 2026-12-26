@@ -6718,7 +6718,17 @@
       "claim": "Request or isolate boundary escape",
       "at": "crates/nvs-stdlib/src/http",
       "path": "a pooled HTTP connection keeps nothing of its last request",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/src/http/transport.rs::an_interim_reply_is_never_the_answer_and_leaves_nothing_on_its_connection",
+        "test:crates/nvs-stdlib/src/http/transport.rs::an_interim_reply_with_no_final_one_behind_it_is_an_error",
+        "test:crates/nvs-stdlib/src/http/transport.rs::pooled_connection_goes_back_only_after_a_fully_framed_reply",
+        "test:crates/nvs-stdlib/src/http/transport.rs::a_pooled_connection_with_bytes_waiting_is_closed_when_it_is_taken",
+        "test:crates/nvs-stdlib/src/http/transport.rs::pooled_connection_is_reused_for_one_pinned_address_and_never_across_two",
+        "test:crates/nvs-stdlib/src/http/transport.rs::a_call_without_an_identity_never_reuses_a_connection_that_presented_one",
+        "test:crates/nvs-stdlib/src/http/transport.rs::a_relaxed_connection_never_serves_a_strict_call_from_the_pool",
+        "test:crates/nvs-stdlib/src/http/transport.rs::a_tunnel_of_another_proxy_credential_is_never_drawn_from_the_pool"
+      ]
     },
     {
       "claim": "Request or isolate boundary escape",

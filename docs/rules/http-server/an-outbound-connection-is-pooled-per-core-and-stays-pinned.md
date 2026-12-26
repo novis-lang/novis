@@ -20,7 +20,9 @@ which is one per address of the set rather than one on whichever address the wal
 A connection returns to the pool **only** after its reply was read to the end under known framing —
 `Content-Length` or chunked's last chunk — with no `Connection: close` from either side; on any doubt it
 is closed, because a connection whose remaining bytes are unknown is one that will hand the next request
-someone else's body. A reused connection that fails before the request's last byte is written is replaced
+someone else's body. An interim reply (`1xx`) is never the answer: the client reads past it, whatever
+its fields say, to the final reply. The interim replies and the final head share one ceiling, and a
+`101` is an error on a call that asked for no other protocol. A reused connection that fails before the request's last byte is written is replaced
 once **without spending an attempt**, a server closing an idle connection not being a failed request; any
 later failure is an attempt under `rule:http-server/retry-is-opt-in-jittered-and-closed`. The two caps
 are `[http.client] pool_idle`, the idle connections one core may hold, and `pool_idle_timeout`, how long

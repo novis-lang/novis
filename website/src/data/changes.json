@@ -3,6 +3,22 @@
     {
       "kind": "fixed",
       "security": true,
+      "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:H/VI:H/VA:N/SC:N/SI:N/SA:N",
+      "features": [
+        "Core\\Http\\Client::get",
+        "Core\\Http\\Client::head",
+        "Core\\Http\\Client::post",
+        "Core\\Http\\Client::put",
+        "Core\\Http\\Client::patch",
+        "Core\\Http\\Client::delete",
+        "Core\\Http\\Client::request",
+        "Core\\Http\\Client::openStream"
+      ],
+      "text": "The HTTP client now reads past an interim response, such as `103 Early Hints`, and returns the final response. Before, it returned the interim response. The final response could then stay on the connection, and a later request could read it as its own."
+    },
+    {
+      "kind": "fixed",
+      "security": true,
       "cvss": "CVSS:4.0/AV:L/AC:L/AT:P/PR:L/UI:N/VC:H/VI:N/VA:N/SC:N/SI:N/SA:N",
       "features": [
         "tools:config/trust",

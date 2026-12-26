@@ -2564,11 +2564,31 @@ fn exchange(
 
     let mut raw = Vec::new();
     let mut buffer = [0_u8; 8192];
-    let end = loop {
+    // The octets of the interim replies read past so far. They count against the
+    // head's ceiling, so an origin that sends them without end is refused.
+    let mut interim = 0_usize;
+    let (end, status, headers) = loop {
         if let Some(end) = find(&raw, b"\r\n\r\n") {
-            break end;
+            let (status, headers) = head_of(&raw[..end], call.member)?;
+            // RFC 9110 § 15.2: a `1xx` is not the answer, and it has no body
+            // whatever its fields say. Taken for the answer, it would leave the
+            // final reply on the connection for the next call to read.
+            if !(100..200).contains(&status) {
+                break (end, status, headers);
+            }
+            if status == 101 {
+                return Err(malformed(
+                    call.member,
+                    "it is a `101`, and the request asked for no other protocol",
+                ));
+            }
+            interim += end + 4;
+            raw.drain(..end + 4);
+            if interim <= HEAD_CEILING {
+                continue;
+            }
         }
-        if raw.len() > HEAD_CEILING {
+        if interim + raw.len() > HEAD_CEILING {
             return Err(Fault::thrown(format!(
                 "{}: the reply's header section passed {HEAD_CEILING} bytes without ending, \
                  which is more head than an origin has to send before this call will hold one",
@@ -2580,7 +2600,7 @@ fn exchange(
             // came from. A head that started and then stopped is the other
             // case: the other end did answer, and what it sent is not a reply,
             // so a second identical request gets the same non-reply.
-            Ok(0) if raw.is_empty() => {
+            Ok(0) if raw.is_empty() && interim == 0 => {
                 return Ok(Sent::Silent(format!(
                     "{reached} closed the connection before answering"
                 )));
@@ -2595,7 +2615,6 @@ fn exchange(
         }
     };
 
-    let (status, headers) = head_of(&raw[..end], call.member)?;
     call.span.borrow_mut().answered(status);
     let rest = raw.split_off(end + 4);
     let frame = frame_of(&headers, call.member)?;
@@ -6085,6 +6104,79 @@ pub(crate) mod tests {
             super::pool::take("left-over", Instant::now()).is_none(),
             "octets after the body's end keep the connection out of the pool"
         );
+    }
+
+    /// One request sent over `segments`, whose connection is filed under `key`
+    /// when the reply ends.
+    fn exchanged(key: &str, segments: &[&[u8]]) -> Result<super::Sent, Fault> {
+        let source = Segments(segments.iter().map(|s| s.to_vec()).collect());
+        let mut call = call(SocketAddr::from((Ipv4Addr::LOCALHOST, 9)), "test");
+        call.pool = one_idle();
+        super::exchange(
+            &call,
+            None,
+            Box::new(source),
+            "GET / HTTP/1.1\r\n\r\n",
+            "the origin",
+            super::Bounds::Whole,
+            key,
+        )
+    }
+
+    /// An interim reply (`1xx`) is read past, whatever its fields say. The final
+    /// reply behind it is this call's, so the pooled connection has nothing of it
+    /// left for the next call.
+    #[test]
+    fn an_interim_reply_is_never_the_answer_and_leaves_nothing_on_its_connection() {
+        let last: &[u8] = b"HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\nok";
+        let hints: &[u8] = b"HTTP/1.1 103 Early Hints\r\nLink: </a.css>\r\n\r\n";
+        let framed: &[u8] = b"HTTP/1.1 103 Early Hints\r\nContent-Length: 0\r\n\r\n";
+        let joined = [hints, framed, last].concat();
+        let cases: [(&str, &[&[u8]]); 3] = [
+            ("interim-framed", &[framed, last]),
+            (
+                "interim-twice",
+                &[b"HTTP/1.1 100 Continue\r\n\r\n", hints, last],
+            ),
+            ("interim-joined", &[&joined]),
+        ];
+        for (key, segments) in cases {
+            let Ok(super::Sent::Answered(mut reply)) = exchanged(key, segments) else {
+                panic!("{key}: the final reply answers the call");
+            };
+            assert_eq!(reply.status, 200, "{key}");
+            assert!(
+                !reply.headers.iter().any(|(name, _)| name == "link"),
+                "{key}: an interim reply's fields are not the reply's"
+            );
+            let body = reply.body.whole(super::REPLY_CEILING).expect("the body");
+            assert_eq!(body, b"ok", "{key}");
+            let mut pooled = super::pool::take(key, Instant::now())
+                .expect("the connection went back once the final reply was read");
+            assert!(!pooled.has_waiting(), "{key}: the final reply was read");
+        }
+    }
+
+    /// A `101` nobody asked for, a connection that ends after an interim reply,
+    /// and interim replies without end are each an error of this call.
+    #[test]
+    fn an_interim_reply_with_no_final_one_behind_it_is_an_error() {
+        let switched: &[u8] = b"HTTP/1.1 101 Switching Protocols\r\nContent-Length: 0\r\n\r\n";
+        let interim: &[u8] = b"HTTP/1.1 103 Early Hints\r\n\r\n";
+        let endless = vec![interim; super::HEAD_CEILING / interim.len() + 2];
+        let cases: [(&str, &[&[u8]], &str); 3] = [
+            ("switched", &[switched], "101"),
+            ("ended", &[interim], "no header section"),
+            ("endless", &endless, "without ending"),
+        ];
+        for (key, segments, says) in cases {
+            let Err(fault) = exchanged(key, segments) else {
+                panic!("{key}: an interim reply is not an answer");
+            };
+            let why = format!("{fault:?}");
+            assert!(why.contains(says), "{key}: {why}");
+            assert!(super::pool::take(key, Instant::now()).is_none(), "{key}");
+        }
     }
 
     /// A connection whose far end has gone: every write fails, as a socket the
