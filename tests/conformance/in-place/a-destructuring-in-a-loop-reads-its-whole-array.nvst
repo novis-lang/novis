@@ -1,0 +1,37 @@
+--TEST--
+A destructuring reads its whole array although a generator it replaces changes the property
+--FILE--
+<?nvs
+final class Holder {
+    public array<mixed> $pair = [];
+
+    public function numbers(): Iterator<int> {
+        try {
+            yield 1;
+            yield 2;
+        } finally {
+            $this->pair = [];
+        }
+    }
+
+    public function fill(int $i): void {
+        Iterator<int> $made = $this->numbers();
+        $made->advance();
+        $this->pair = [$made, Core\Str::upper("text number {$i} that is on the heap")];
+    }
+
+    public function run(): void {
+        for (int $i = 0; $i < 3; $i++) {
+            $this->fill($i);
+            [mixed $g, mixed $n] = $this->pair;
+            $this->pair = [];
+            echo $n is string ? $n : "gone", "\n";
+        }
+    }
+}
+
+new Holder()->run();
+--EXPECT--
+TEXT NUMBER 0 THAT IS ON THE HEAP
+TEXT NUMBER 1 THAT IS ON THE HEAP
+TEXT NUMBER 2 THAT IS ON THE HEAP

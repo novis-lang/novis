@@ -1,0 +1,77 @@
+--TEST--
+A call that empties the array an object was read from does not free the object before its property is written
+--FILE--
+<?nvs
+final class Box {
+    public array<int> $items = [];
+}
+
+final class Shop {
+    public static array<Box> $list = [];
+    public array<Box> $own = [];
+    public Box $one;
+
+    public function constructor() {
+        $this->one = new Box();
+    }
+
+    public static function box(): Box {
+        var $box = new Box();
+        $box->items = Core\Arr::map([1, 2], fn(int $x): int => $x);
+        return $box;
+    }
+
+    public static function grow(array<int> $items): array<int> {
+        Shop::$list = [];
+        $items[] = 9;
+        return $items;
+    }
+
+    public function growOwn(array<int> $items): array<int> {
+        $this->own = [];
+        $items[] = 9;
+        return $items;
+    }
+
+    public function growOne(array<int> $items): array<int> {
+        $this->one = new Box();
+        $items[] = 9;
+        return $items;
+    }
+
+    public function run(): void {
+        $this->own = [Shop::box()];
+        $this->own[0]->items = $this->growOwn($this->own[0]->items);
+        echo Core\Json::encode($this->own), "\n";
+
+        $this->own = [Shop::box()];
+        $this->own[0]->items = Core\Arr::map($this->own[0]->items, fn(int $x): int => {
+            $this->own = [];
+            return $x + 1;
+        });
+        echo Core\Json::encode($this->own), "\n";
+
+        $this->one = Shop::box();
+        $this->one->items = $this->growOne($this->one->items);
+        echo Core\Json::encode($this->one->items), "\n";
+    }
+}
+
+Shop::$list = [Shop::box()];
+Shop::$list[0]->items = Shop::grow(Shop::$list[0]->items);
+echo Core\Json::encode(Shop::$list), "\n";
+
+Shop::$list = [Shop::box()];
+Shop::$list[0]->items = Core\Arr::map(Shop::$list[0]->items, fn(int $x): int => {
+    Shop::$list = [];
+    return $x + 1;
+});
+echo Core\Json::encode(Shop::$list), "\n";
+
+new Shop()->run();
+--EXPECT--
+[]
+[]
+[]
+[]
+[]
