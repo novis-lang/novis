@@ -343,14 +343,14 @@ finish. Code after `finish()` would then run in a `catch`, which its page rules 
 Stages 1 to 4 are done. In stage 5 the rows of `object.rs`, `revoke.rs`, `string.rs`, `value.rs` and `array.rs` are `guarded`. The build and
 clippy were green at the last commit. No confirmed hole is open.
 
-- **The last session** changed the end of the child watcher on macOS. It took one batch of 256 exits and then sent `SIGKILL` to each id left. It takes
-  batches until one is not full now (`settle`, `crates/nvs-runtime/src/child_watch.rs`). The file and its new test,
-  `the_end_of_the_watch_takes_more_exits_than_one_batch`, were type checked for macOS here. The test never ran, so CI must run it.
-- The copy count of `[debug] store` reads the result of the call now. Its test is green, and no other test ran after that fix. Two readers started the
-  search for the same cause and were stopped with no result, for the second time. It is the first item of `### Next`.
+- The macOS test `the_end_of_the_watch_takes_more_exits_than_one_batch` (`crates/nvs-runtime/src/child_watch.rs`) never ran, so CI must run it.
+- **The search for a read after a release is done in part, and it found no hole.** Readers read `ownership.rs`, `lent.rs`, `debug_ends.rs` and the stores, joins,
+  loops and generators of `crates/nvs-ir/src/lower/`. The one suspect, a store into an object of an array that the call empties, is safe by
+  `hold_store_receiver`. Two new cases in `tests/conformance/in-place` pin it and a destructuring in a loop. Both are green on the debug build.
+- **The reasons of `alloc.rs`, `dispatch.rs`, `helpers.rs`, `throwable.rs`, `ctx/current.rs` and `budget/registry.rs` are written.** `Fault::thrown_with_slots` is
+  `unsafe` now. A `ParseError` with issues comes from the two safe functions of `crates/nvs-stdlib/src/issue.rs`.
 - A key that is no case of `E` in an `array<E, T>` breaks no claim of `SECURITY.md`. A `match` with no fitting arm throws. It is in `### Backlog`.
-- Two readers read `alloc.rs`, `dispatch.rs`, `throwable.rs` and `helpers.rs` with their callers. They found no caller that breaks a contract. Their
-  incomplete reasons are the second item of `### Next`. The reasons of `inproc.rs` and `script.rs` already say "never in a task that parks".
+- Two readers read `alloc.rs`, `dispatch.rs`, `throwable.rs` and `helpers.rs` with their callers. They found no caller that breaks a contract.
 - **An earlier session read these files once and found no fault:** `arith.rs`, `array/constants.rs`, `sweep.rs`, `ctx/current.rs`, `ctx/deprecated.rs`, and the
   `unsafe` blocks of `capability.rs`, `ctx/held.rs`, `ctx/inbound.rs`, `ctx/visibility.rs`, `extension.rs`, `inproc.rs`, `script.rs`, `later.rs`, `host.rs`,
   `stream.rs`, `blocks.rs` and `budget/registry.rs`. Their callers were not read, and no second reader looked. Their rows stay `unexamined`.
@@ -366,31 +366,15 @@ clippy were green at the last commit. No confirmed hole is open.
 
 Stage 5, the runtime's `unsafe` code. A hole needs its search for the same cause, its test, its fix, and an entry with a CVSS 4.0 vector.
 
-- [ ] `crates/nvs-ir/src/ownership.rs:372`, `count_copies`: search for the same cause. The pattern is an instruction after a call that reads an argument of
-  the call, or an old slot value, whose last reference the call may have released. Places: `crates/nvs-ir/src/ownership/lent.rs`, `crates/nvs-ir/src/lower/`,
-  `crates/nvs-ir/src/debug_ends.rs`, and the probes, debug stores and `inout` write-backs of `crates/nvs-codegen/src/emit.rs`. Start the readers first,
-  one for `lower/` and one for the rest, and wait for both. The debug verifier `crates/nvs-ir/src/ownership/borrows.rs:1` covers `FieldGet`, `ArrayGet` and
-  `ArrayValueAt` alone. So the search is for static properties, captured slots, a phi of a borrowed value, old values and results of helpers that borrow.
-- [ ] `crates/nvs-runtime/src/alloc.rs:1`: `alloc.rs`, `throwable.rs`, `helpers.rs` and `dispatch.rs` get these reasons, and then their guards in the register.
-  - `alloc.rs`: `push` (`:678`) needs a block that is nowhere in the list, and only the head is compared. `realloc` (`:937`, `:960`) needs `new_size > 0`.
-  - `dispatch.rs`: `:139` and `:1914` leave out the live receiver and its second reference. `:250` and `:801` leave out that the target releases each slot.
-    `:1594` says that the class lives as long as `ctx`, and it must outlive each instance. `:2112` leaves out that nothing writes the array during the
-    call, as do `reflect.rs:4330` and `:4437`.
-  - `dispatch.rs:1783`: `CrossedFixtures` keeps no class table, and that is safe. `run_in_isolate` (`crates/nvs-cli/src/runner.rs:4287`) takes the set by
-    value and borrows the unit for the whole call. Its reason should say that the unit outlives the set.
-  - `helpers.rs` `:3585`, `:3599`, `:3875` and `:3978` say that the literal has one reference. Codegen's literals are immortal, so the release does nothing.
-  - `abi.rs:1619` and `:1680`: the `# Safety` text leaves out that each value has its declared type, and that the other values of a consuming helper
-    are live.
-  - `abi.rs:326`: `Fault::thrown_with_slots` is safe, and nobody compares the types of its slots. Its callers were read, and each gives the right types and
-    each slot that is not `?T`: `db/bind.rs:263` and `:271`, `ldap/mod.rs:378`, `mail/send_error.rs:211` and `queue.rs:5251`. The settled change, not started:
-    it and `thrown_with_issues` become `unsafe`, and `thrown_with_slot` goes, because only `thrown_with_issues` and a test use it. Each site with issues
-    passes `crate::issue::list` and `ThrownClass::Parse`, so `crates/nvs-stdlib/src/issue.rs` gets two safe functions with the one `unsafe` block: one for a
-    single issue at a path, and one for a list. The sites are in `db/row.rs`, `http.rs`, `json.rs`, `json/each.rs`, `request.rs` and `test.rs`. The reason at
-    `abi.rs:1360` then names the constructor. New files with `unsafe` need a row: `bun nv security-claims --write`.
-  - `throwable.rs` `:586`, `:637` and `:1401` do not say that the class must extend `Throwable`.
-- [ ] The other files. Reasons to write: `crates/nvs-runtime/src/ctx/current.rs:194` (a second `&mut Ctx` from a `free` hook), and
-  `crates/nvs-runtime/src/budget/registry.rs:250` (only the atomics of another thread).
-  Of `ctx/trace.rs`, the two reads of `nvs_copy_count` are done, and the other blocks were not read.
+- [ ] `crates/nvs-ir/src/lower/expr.rs:7104`: finish the search for a read after a release. The pattern is an instruction after a call that reads an argument
+  of the call, or an old slot value, whose last reference the call may have released. Not read: `lower_property_access`, `lower_index`, the nullsafe forms,
+  method calls and `new` in `expr.rs`, `lower_call_args` and the static and `Core` call paths in `call.rs`, `by_file.rs`, `reuse.rs`, `checked.rs`, the
+  constructors and parameter checks of `mod.rs`, and `try` in `exception.rs`. In `crates/nvs-codegen/src/emit.rs`, the closure calls, `emit_refcount` and the
+  landings. Also `crates/nvs-ir/src/ownership/borrows.rs:200`, and whether `takes` of `debug_ends.rs` names each helper that consumes an argument.
+- [ ] `crates/nvs-runtime/src/alloc.rs:1`: in `data/security-claims.json`, the rows of `alloc.rs`, `throwable.rs`, `helpers.rs` and `dispatch.rs` get their guards. Their reasons are written and their
+  callers were read. Then examine the five new rows of `crates/nvs-stdlib/src/`: `db/bind.rs`, `issue.rs`, `ldap/mod.rs`, `mail/send_error.rs` and
+  `queue.rs`. The `unsafe` code of each is the calls of `Fault::thrown_with_slots` and what its tests have.
+- [ ] `crates/nvs-runtime/src/ctx/trace.rs:1` and the other files. Of `ctx/trace.rs`, the two reads of `nvs_copy_count` are done, and the other blocks were not read.
   No second reader finished these files with their callers. One was started over the list in `### State` and stopped with no result.
 - For stage 6: codegen does not compare the number of arguments of a helper call with the helper's `ARITY` (`crates/nvs-codegen/src/emit.rs:3903`). A shorter list makes
   the helper read past its slots. A reader compared some helpers, and not those of conversion, truth, arithmetic, decimal, comparison, echo and index.
@@ -398,6 +382,12 @@ Stage 5, the runtime's `unsafe` code. A hole needs its search for the same cause
 - For stage 6, in `crates/nvs-codegen/src/lib.rs`: `call_on_new_instance` (`:1181`), `call_static` (`:1243`), `call_static_as` (`:1267`) and
   `build_fixture` (`:1328`) are safe, and they compare the number of arguments at most.
 - The callers of `budget::affords` in `beneath.rs`, `ctx/`, `html.rs`, `math.rs` and `xml.rs` were only searched by grep.
+
+The full gate of the `unsafe` fault constructor may be red in these:
+
+- `every_fault_constructor_clips_a_long_message` and `a_dropped_fault_frees_its_slot_values` (`crates/nvs-runtime/src/abi.rs`), and the tests of
+  `issue.rs`, `json.rs`, `db/row.rs`, `request.rs` and `test.rs` that read a `ParseError`. They compile and did not run.
+- The unsafe register and the numbers page, because five files of `nvs-stdlib` have new `unsafe` blocks. A doc link, because `verify --doc` did not run.
 
 The full gate of the child watcher may be red in `the_end_of_the_watch_takes_more_exits_than_one_batch` on macOS, which starts 276 shells.
 
