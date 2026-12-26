@@ -407,8 +407,8 @@ fn check_key_marks(
             continue;
         };
         if sig.text_at(param) == ParamText::Keys(KeyOrigin::Values)
-            && let Some(keys) = literal_values(&arg.value, env)
-                .or_else(|| key_values(types[index], env.interner))
+            && let Some(keys) =
+                literal_values(&arg.value, env).or_else(|| key_values(types[index], env.interner))
         {
             // The `by` option gives the keys, so an element out of `mixed` is
             // only what the function reads.

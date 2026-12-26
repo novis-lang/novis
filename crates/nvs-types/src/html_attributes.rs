@@ -134,21 +134,18 @@ fn refuse_tainted_names(value: &Expr, env: &mut Env<'_>) {
             refuse_tainted_names(&item.value, env);
             continue;
         };
-        let found = env
-            .argument_element_types
-            .get(&key.span)
-            .and_then(|&ty| {
-                if carries_tainted(ty, env.interner) {
-                    Some(("tainted string".to_owned(), "this name is `tainted`"))
-                } else if carries_unchecked(ty, env.interner) {
-                    Some((
-                        env.interner.describe(ty),
-                        "this name can be text from outside the program",
-                    ))
-                } else {
-                    None
-                }
-            });
+        let found = env.argument_element_types.get(&key.span).and_then(|&ty| {
+            if carries_tainted(ty, env.interner) {
+                Some(("tainted string".to_owned(), "this name is `tainted`"))
+            } else if carries_unchecked(ty, env.interner) {
+                Some((
+                    env.interner.describe(ty),
+                    "this name can be text from outside the program",
+                ))
+            } else {
+                None
+            }
+        });
         if let Some((found, label)) = found {
             env.diags.report(
                 Diagnostic::error(
