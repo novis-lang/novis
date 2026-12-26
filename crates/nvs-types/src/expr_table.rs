@@ -2504,7 +2504,6 @@ struct RareFacts {
     covariant_writes: FxHashSet<Span>,
     never_stmts: FxHashSet<Span>,
     foreach: FxHashMap<Span, ForeachDrive>,
-    property_default_types: FxHashMap<Span, TypeId>,
     to_string: FxHashMap<Span, ResolvedCall>,
     /// Each `require` site's target, by the target's [`file_script_label`].
     require_targets: FxHashMap<Span, std::sync::Arc<str>>,
@@ -2722,7 +2721,6 @@ impl crate::record::Codec for RareFacts {
             covariant_writes,
             never_stmts,
             foreach,
-            property_default_types,
             to_string,
             require_targets,
             written_paths,
@@ -2757,7 +2755,6 @@ impl crate::record::Codec for RareFacts {
         crate::record::Codec::put(covariant_writes, w);
         crate::record::Codec::put(never_stmts, w);
         crate::record::Codec::put(foreach, w);
-        crate::record::Codec::put(property_default_types, w);
         crate::record::Codec::put(to_string, w);
         crate::record::Codec::put(require_targets, w);
         crate::record::Codec::put(written_paths, w);
@@ -2795,7 +2792,6 @@ impl crate::record::Codec for RareFacts {
             covariant_writes: crate::record::Codec::take(r)?,
             never_stmts: crate::record::Codec::take(r)?,
             foreach: crate::record::Codec::take(r)?,
-            property_default_types: crate::record::Codec::take(r)?,
             to_string: crate::record::Codec::take(r)?,
             require_targets: crate::record::Codec::take(r)?,
             written_paths: crate::record::Codec::take(r)?,
@@ -3165,7 +3161,6 @@ impl ExprTypeTable {
             covariant_writes,
             never_stmts,
             foreach,
-            property_default_types,
             to_string,
             require_targets,
             written_paths,
@@ -3200,7 +3195,6 @@ impl ExprTypeTable {
         own.covariant_writes.extend(covariant_writes);
         own.never_stmts.extend(never_stmts);
         own.foreach.extend(foreach);
-        own.property_default_types.extend(property_default_types);
         own.to_string.extend(to_string);
         own.require_targets.extend(require_targets);
         own.written_paths.extend(written_paths);
@@ -3455,10 +3449,6 @@ impl ExprTypeTable {
         section(
             "property_defaults",
             sorted(&self.rare_rows.property_defaults),
-        );
-        section(
-            "property_default_types",
-            sorted(&self.rare_facts.property_default_types),
         );
         section("property_types", sorted(&self.rare_rows.property_types));
         section("property_keys", sorted(&self.rare_rows.property_keys));
@@ -3958,8 +3948,14 @@ impl ExprTypeTable {
     }
 
     /// Records the ranges [`crate::redaction`] concealed in one checked file.
-    pub(crate) fn record_concealed(&mut self, spans: Vec<Span>) {
+    /// [`crate::redaction::note_secret_text`] adds each text it finds during the walk.
+    pub(crate) fn record_concealed(&mut self, spans: impl IntoIterator<Item = Span>) {
         self.concealed.extend(spans);
+    }
+
+    /// Takes the ranges recorded so far out of the table.
+    pub(crate) fn take_concealed(&mut self) -> Vec<Span> {
+        std::mem::take(&mut self.concealed)
     }
 
     /// Every entry the checker recorded, in id order.
@@ -5141,35 +5137,6 @@ impl ExprTypeTable {
             .property_keys
             .get(label)
             .map_or(&[], Vec::as_slice)
-    }
-
-    /// Records that the property initializer at `span` is written into a
-    /// binding declared `ty`. See [`Self::property_default_ty`].
-    pub(crate) fn record_property_default_ty(&mut self, span: Span, ty: TypeId) {
-        self.rare_facts.property_default_types.insert(span, ty);
-    }
-
-    /// The declared type the property initializer at `span` is written into.
-    ///
-    /// The declaration-side answer to the question [`Self::lookup`] answers at
-    /// an *access*: a property declaration is not an access, so it records no
-    /// [`ExprInfo`] and there is no entry there to read a qualifier off. An
-    /// editor needs one anyway — a `secret` property's default is bytes to
-    /// conceal (`rule:ide/redaction-covers-bytes-only`), and it is
-    /// written at the one place in a class body that has no expression entry.
-    ///
-    /// Keyed by the initializer and **not** by the annotation, which is what
-    /// keeps it separate from [`Self::declared_ty`]. That map is
-    /// `nvs_ir::lower::lower_decl_type`'s first choice, so putting property
-    /// annotations into it would change which lowering path a property's type
-    /// takes; see [`crate::signatures::SignatureTable::property_default_types`],
-    /// which is where these are collected and why they cross the seam on their
-    /// own.
-    #[must_use]
-    pub fn property_default_ty(&self, span: Span) -> Option<TypeId> {
-        self.read(span, |t| {
-            t.rare_facts.property_default_types.get(&span).copied()
-        })
     }
 
     /// Records how the `foreach` whose subject sits at `span` reaches its

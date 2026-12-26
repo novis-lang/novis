@@ -180,6 +180,18 @@
     },
     {
       "claim": "Qualifier bypass",
+      "at": "crates/nvs-types/src/redaction.rs",
+      "path": "a diagnostic, the editor and `nvs meta` mask each secret literal of the source",
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-cli/tests/check.rs::a_secret_literal_in_a_snippet_is_masked",
+        "test:crates/nvs-cli/tests/check.rs::a_secret_literal_in_every_place_is_masked",
+        "test:crates/nvs-cli/tests/meta.rs::a_secret_default_and_a_secret_constant_are_masked",
+        "test:crates/nvs-lsp/tests/redactions.rs::a_secret_literal_is_answered_in_every_place"
+      ]
+    },
+    {
+      "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Arr::hasKey key: neutral",
       "state": "guarded",

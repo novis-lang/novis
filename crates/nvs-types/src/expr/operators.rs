@@ -93,6 +93,7 @@ pub(crate) fn infer_conversion(
     env: &mut Env<'_>,
 ) -> TypeId {
     let result = lower_type(ty, ctx, env);
+    crate::redaction::note_secret_text(inner, result, env);
     let inner_ty = if matches!(
         inner.kind,
         ExprKind::Int(_) | ExprKind::Float(_) | ExprKind::Str(_)

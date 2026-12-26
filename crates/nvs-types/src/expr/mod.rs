@@ -322,7 +322,8 @@ fn reject_unused_result(inner: &Expr, env: &mut Env<'_>) {
 /// (`rule:types/numeric-literal-placement`).
 ///
 /// Every expression is noted for [`crate::provenance`] once its type is
-/// known, which records nothing unless the editor asked for it.
+/// known, which records nothing unless the editor asked for it. Text written
+/// where a `secret` is expected is noted for [`crate::redaction`].
 pub(crate) fn infer(
     expr: &Expr,
     expected: Option<TypeId>,
@@ -331,6 +332,9 @@ pub(crate) fn infer(
     ctx: &Ctx<'_>,
     env: &mut Env<'_>,
 ) -> TypeId {
+    if let Some(expected) = expected {
+        crate::redaction::note_secret_text(expr, expected, env);
+    }
     let ty = infer_kind(expr, expected, live, scope, ctx, env);
     crate::provenance::note(expr, ty, scope, env);
     ty

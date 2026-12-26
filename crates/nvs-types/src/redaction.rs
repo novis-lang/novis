@@ -1,133 +1,192 @@
 //! Which bytes of one file are a `secret` value written into the program.
 //!
-//! [`secret_literals`] is the one walk that answers it, and two readers ask:
-//! the language server's `nvs/redactions`, which conceals the ranges in an
-//! editor (`rule:ide/redaction-ranges-come-from-the-server`), and the compile
-//! path, which hands them to the source map so a diagnostic's snippet prints
-//! none of them (`rule:security/redaction-reaches-the-tools-own-renderings`).
-//! One walk is what keeps the editor and the terminal from disagreeing about
-//! which bytes are secret.
+//! The answer is one row of the expression table,
+//! [`ExprTypeTable::concealed`], and two readers take it: the language
+//! server's `nvs/redactions`, which conceals the ranges in an editor
+//! (`rule:ide/redaction-ranges-come-from-the-server`), and the compile path,
+//! which hands them to the source map so a diagnostic's snippet prints none of
+//! them (`rule:security/redaction-reaches-the-tools-own-renderings`). One row
+//! is what keeps the editor and the terminal from disagreeing about which
+//! bytes are secret.
 //!
-//! # Decision: this is a projection of the one walk, not a second traversal
+//! # Decision: two sources fill the row
+//!
+//! **The type of the place** ([`note_secret_text`]). Text written where a
+//! `secret` type is expected is the secret, whatever the place is: a
+//! variable, an argument, a `return`, an array element, a field, a constant,
+//! or a default of a parameter or a property. The checker knows that type when
+//! it checks the expression, so it notes the text there. The type is followed
+//! into the value, so a key of an `array<secret string>` and a plain field
+//! beside a `secret` one stay readable.
+//!
+//! **The binding a value is written into** ([`secret_literals_of_file`]). It
+//! is a walk after the check, and it is the fail direction
+//! `rule:ide/redaction-ranges-come-from-the-server` names: a declaration that
+//! says `secret` conceals its initializer, also where the checker stopped
+//! before it reached the value. It alone answers the slots of an
+//! interpolation. `"prefix $key suffix"` conceals `$key` even in a statement
+//! that does not compile.
+//!
+//! Both follow a value only through the productions that carry it, such as
+//! parentheses, a ternary's branches, `.` and `??`. A literal anywhere else
+//! under a `secret` declaration, such as an argument to the call that produced
+//! the value, is a byte of the program rather than a byte of the secret.
+//! Concealing it would be the over-redaction
+//! `rule:ide/redaction-covers-bytes-only` refuses.
+//!
+//! # Decision: the walk is a projection of the one walk, not a second traversal
 //!
 //! It reads `nvs_syntax::walk::of_stmts`, whose match is written beside the
 //! grammar and is exhaustive, rather than matching [`nvs_syntax::ast`] itself:
 //! those enums are `#[non_exhaustive]`, so a match outside `nvs-syntax` needs
 //! a wildcard, and a production landing later would conceal nothing and fail
-//! no build. A [`Node`] carries everything this walk needs: a literal's span,
-//! an interpolation slot's span, and which production contains them. For a
-//! security default that is the whole difference: silently covering less is
-//! the failure this walk exists to prevent.
-//!
-//! # Decision: a literal is attributed through the binding it is written into
-//!
-//! `rule:ide/redaction-covers-bytes-only` answers a range when the literal
-//! token's static type carries `secret`. A literal's own type never does — the
-//! qualifier reaches it from the binding it flows into — and mid-edit there is
-//! often no type at all, which is exactly when a value must not flash on
-//! screen. So the question asked here is the fail direction
-//! `rule:ide/redaction-ranges-come-from-the-server` names, asked
-//! everywhere rather than only on failure: **does the binding this value is
-//! written into carry `secret`?**
-//!
-//! - A `LocalDecl` declares a binding, and the checker recorded every binding
-//!   of every body with the span it was declared at ([`crate::LocalBinding`]).
-//!   A declaration whose statement contains one of the `secret` ones conceals
-//!   its initializer. That survives an initializer that does not check,
-//!   because the binding's type comes from the declaration rather than from
-//!   the value.
-//! - An assignment conceals its value when its *target* carries `secret` — a
-//!   variable through [`ExprTypeTable::local_ty`], a property through the
-//!   entry the checker recorded against the access.
-//!
-//! **The value is followed only through the productions that carry it**:
-//! parentheses, a ternary's branches, and `.` and `??`, which are the
-//! compositions the checker itself spreads the qualifier across. A literal
-//! anywhere else under a `secret` declaration — an argument to the call that
-//! produced the value, a key in an array being indexed — is a byte of the
-//! program rather than a byte of the secret, and concealing it would be the
-//! over-redaction `rule:ide/redaction-covers-bytes-only` refuses.
-//!
-//! An interpolation slot is the other half, and it is answered wherever it is
-//! written: `"prefix $key suffix"` conceals `$key` even in a statement that
-//! refuses to compile, because a program that misuses a secret is still a
-//! program whose secret is on screen.
+//! no build. A [`Node`] carries everything the walk needs: a literal's span,
+//! an interpolation slot's span, and which production contains them.
 //!
 //! # What it does not reach
 //!
-//! **A parameter's default.** A parameter declaration is not a binding the
-//! checker records a span for, and [`nvs_syntax::walk`] gives a function's
-//! default the same shape as its body's statements, so there is nothing here
-//! to attribute the literal through. A property initializer is reached:
-//! [`ExprTypeTable::property_default_ty`] carries its declared type across
-//! from the signature pass.
+//! **A file the checker never reached.** A parse that fails records nothing, so
+//! a snippet under a syntax error is printed as written.
 //!
-//! **A file the checker never reached.** A parse that fails records no
-//! binding, so a snippet under a syntax error is printed as written.
+//! **Text whose place says nothing about `secret`.** `$key == "text"` compares
+//! a `secret` with plain text, and the text stays readable.
 //!
 //! # What it spends
 //!
-//! One [`Node`] tree over the file per call, and one [`Span`] per concealed
-//! range, both O(nodes in the file). The tree is dropped with the call. The
-//! check calls it once per file it walks ([`secret_literals_of_file`]), and
-//! walks only a file whose output has a type that carries `secret`, so a
-//! file with none pays one pass over its entries and locals. The spans are a
-//! program row of the expression table, one [`Span`] per concealed range per
-//! file's record, so a start that reuses a file's record walks nothing.
+//! The note is one test per checked expression that has an expected type. The
+//! walk is one [`Node`] tree per checked file, dropped with the call, and it
+//! runs only over a file whose output has a binding or an access that carries
+//! `secret`. The spans are one [`Span`] per concealed range, in each file's
+//! record, so a start that reuses a file's record walks nothing.
 
 use nvs_diagnostics::{SourceFile, Span};
-use nvs_syntax::ast::Stmt;
+use nvs_syntax::ast::{BinaryOp, Expr, ExprKind, Stmt};
 use nvs_syntax::walk::{self, Node};
-use rustc_hash::FxHashMap;
+use rustc_hash::FxHashSet;
 
 use crate::expr::quals;
-use crate::{ExprInfo, ExprTypeTable, TypeId, TypeInterner};
+use crate::ty::Ty;
+use crate::{Env, ExprInfo, ExprTypeTable, TypeId, TypeInterner, span_text};
 
-/// Every range of `file` that is a `secret` value written into the program,
-/// `stmts` being its parsed statements and `exprs` what the checker recorded
-/// over the whole program.
+/// Notes the text in `expr`, a value written where `ty` is expected, that is a
+/// `secret` there.
 ///
-/// In the order the walk found them, which is source order except that a
-/// declaration's literals come before the literals inside them.
-#[must_use]
-pub fn secret_literals(
-    file: &SourceFile,
-    stmts: &[Stmt],
-    exprs: &ExprTypeTable,
-    interner: &TypeInterner,
-) -> Vec<Span> {
-    walk_file(
-        file,
-        stmts,
-        exprs,
-        &|span| exprs.property_default_ty(span),
-        interner,
-    )
+/// `ty` is followed into the value: an array literal's elements take its
+/// element type, and an anonymous object's fields take their own. A value of a
+/// type with no `secret` in it costs one look at the type.
+///
+/// The checker infers an expression and then the parts of it, so one text can
+/// be noted more than once. [`secret_literals_of_file`] removes the copies.
+pub(crate) fn note_secret_text(expr: &Expr, ty: TypeId, env: &mut Env<'_>) {
+    match &expr.kind {
+        ExprKind::Str(_) | ExprKind::Interpolated(_) => {
+            if is_secret_text(ty, env.interner) {
+                env.exprs.record_concealed([expr.span]);
+            }
+        }
+        ExprKind::Paren(inner) | ExprKind::Conversion { expr: inner, .. } => {
+            note_secret_text(inner, ty, env);
+        }
+        ExprKind::Binary {
+            op: BinaryOp::Concat | BinaryOp::Coalesce,
+            operands,
+        } => {
+            note_secret_text(&operands.lhs, ty, env);
+            note_secret_text(&operands.rhs, ty, env);
+        }
+        ExprKind::Ternary(parts) => {
+            // Without a `then`, the condition is the value of the first branch.
+            note_secret_text(parts.then.as_ref().unwrap_or(&parts.cond), ty, env);
+            note_secret_text(&parts.else_, ty, env);
+        }
+        ExprKind::Match { arms, .. } => {
+            for arm in arms {
+                note_secret_text(&arm.body, ty, env);
+            }
+        }
+        ExprKind::Catch { guarded, arms } => {
+            note_secret_text(guarded, ty, env);
+            for arm in arms {
+                note_secret_text(&arm.body, ty, env);
+            }
+        }
+        ExprKind::ArrayLiteral(items) if quals::contains_secret(ty, env.interner) => {
+            let elements = part_types(ty, None, env.interner);
+            for item in items {
+                if item.spread {
+                    note_secret_text(&item.value, ty, env);
+                } else {
+                    for &element in &elements {
+                        note_secret_text(&item.value, element, env);
+                    }
+                }
+            }
+        }
+        ExprKind::AnonObject(fields) if quals::contains_secret(ty, env.interner) => {
+            for field in fields {
+                let name = span_text(env.src, field.name);
+                for part in part_types(ty, Some(name), env.interner) {
+                    note_secret_text(&field.value, part, env);
+                }
+            }
+        }
+        _ => {}
+    }
 }
 
-/// [`secret_literals`] over one file's own check output, `defaults` being the
-/// declared type of each property initializer in the file, which the
-/// signature pass records and the file's output does not.
+/// Whether text placed at `ty` is a `secret`: the type itself, or a member of
+/// a union. An `array<secret string>` is not, because text is no array.
+fn is_secret_text(ty: TypeId, interner: &TypeInterner) -> bool {
+    quals::is_secret(ty, interner)
+        || matches!(interner.get(ty), Ty::Union(members)
+            if members.iter().any(|&member| quals::is_secret(member, interner)))
+}
+
+/// The types a value of `ty` gives one part of itself: the field `name` of an
+/// object, or the element of an array where `name` is `None`. A union gives
+/// the part of each member, and a `secret mixed` gives itself.
+fn part_types(ty: TypeId, name: Option<&str>, interner: &TypeInterner) -> Vec<TypeId> {
+    match (interner.get(ty), name) {
+        (Ty::SecretMixed, _) => vec![ty],
+        (Ty::Array(element, _), None) => vec![*element],
+        (Ty::Shape(fields), Some(name)) => fields
+            .iter()
+            .filter(|field| field.name == name)
+            .map(|field| field.ty)
+            .collect(),
+        (Ty::CoreShape(shape), Some(name)) => shape
+            .fields
+            .iter()
+            .filter(|field| field.name == name)
+            .map(|field| field.ty)
+            .collect(),
+        (Ty::Union(members) | Ty::Intersection(members), _) => members
+            .iter()
+            .flat_map(|&member| part_types(member, name, interner))
+            .collect(),
+        _ => Vec::new(),
+    }
+}
+
+/// Every range of `file` that is a `secret` value written into the program,
+/// in source order. `noted` is the text [`note_secret_text`] found in the
+/// file, and `exprs` is the file's own check output.
 ///
-/// The check calls it once per file it walks, and the spans are a program row
-/// of the table (`ExprTypeTable::concealed`), so a start that decodes no
-/// per-span fact of an unchanged file still conceals its secrets. A file's
-/// answer reads only its own output: a binding is declared in the body that
-/// has it, and an access's entry is recorded by the file the access is in.
-///
-/// A file whose output has no type that carries `secret` (a local, a property
-/// access or an initializer) conceals nothing, and is not walked.
+/// The check calls it once per file it walks. A file's answer reads only its
+/// own output: a binding is declared in the body that has it, and an access's
+/// entry is recorded by the file the access is in. A file whose output has no
+/// binding and no access that carries `secret` is not walked.
 #[must_use]
 pub(crate) fn secret_literals_of_file(
     file: &SourceFile,
     stmts: &[Stmt],
     exprs: &ExprTypeTable,
-    defaults: &FxHashMap<Span, TypeId>,
+    noted: Vec<Span>,
     interner: &TypeInterner,
 ) -> Vec<Span> {
+    let declared = secret_bindings(exprs, interner);
     let secret = |ty: TypeId| quals::carries_secret(ty, interner);
-    let may_conceal = !secret_bindings(exprs, interner).is_empty()
-        || defaults.values().any(|ty| secret(*ty))
+    let walks = !declared.is_empty()
         || exprs.infos().any(|info| {
             matches!(
                 info,
@@ -137,38 +196,25 @@ pub(crate) fn secret_literals_of_file(
                     | ExprInfo::ShapeProperty { ty, .. } if secret(*ty)
             )
         });
-    if !may_conceal {
-        return Vec::new();
-    }
-    walk_file(
-        file,
-        stmts,
-        exprs,
-        &|span| defaults.get(&span).copied(),
-        interner,
-    )
-}
-
-/// The one walk both entry points share.
-fn walk_file(
-    file: &SourceFile,
-    stmts: &[Stmt],
-    exprs: &ExprTypeTable,
-    default_ty: &dyn Fn(Span) -> Option<TypeId>,
-    interner: &TypeInterner,
-) -> Vec<Span> {
-    let mut concealing = Concealing {
-        file,
-        exprs,
-        default_ty,
-        interner,
-        declared: secret_bindings(exprs, interner),
-        spans: Vec::new(),
+    let mut spans = if walks {
+        let mut concealing = Concealing {
+            file,
+            exprs,
+            interner,
+            declared,
+            noted: noted.iter().copied().collect(),
+            spans: noted,
+        };
+        for node in &walk::of_stmts(stmts) {
+            concealing.node(node, false);
+        }
+        concealing.spans
+    } else {
+        noted
     };
-    for node in &walk::of_stmts(stmts) {
-        concealing.node(node, false);
-    }
-    concealing.spans
+    spans.sort_unstable_by_key(|span| (span.file, span.start, span.end));
+    spans.dedup();
+    spans
 }
 
 /// Where every `secret` binding the checker recorded was declared.
@@ -191,13 +237,13 @@ struct Concealing<'a> {
     file: &'a SourceFile,
     /// What the checker resolved about the program.
     exprs: &'a ExprTypeTable,
-    /// The declared type of the property whose initializer starts at a span.
-    default_ty: &'a dyn Fn(Span) -> Option<TypeId>,
     /// The types `exprs` names.
     interner: &'a TypeInterner,
     /// Where each `secret` binding was declared, from [`secret_bindings`].
     declared: Vec<Span>,
-    /// The ranges concealed, in the order the walk found them.
+    /// The text [`note_secret_text`] found, which the walk asks about by span.
+    noted: FxHashSet<Span>,
+    /// The ranges concealed: the noted ones, then the ones the walk finds.
     spans: Vec<Span>,
 }
 
@@ -212,7 +258,7 @@ impl Concealing<'_> {
                 }
             }
             "Interpolated" => {
-                if carrying {
+                if carrying || self.noted.contains(&node.span) {
                     // The whole literal, its slots included: they are inside
                     // the range already, and answering them again would be two
                     // decorations over the same bytes.
@@ -230,7 +276,6 @@ impl Concealing<'_> {
                 let secret = self.declares_secret(node.span);
                 self.children(node, secret, 0);
             }
-            "Property" => self.property(node),
             "Assign" => {
                 let secret = node
                     .children
@@ -244,36 +289,6 @@ impl Concealing<'_> {
             _ => {
                 let (carries, skip) = carrier(node);
                 self.children(node, carrying && carries, skip);
-            }
-        }
-    }
-
-    /// Walks a property declaration: its initializer carries `secret` when the
-    /// property does, and its hooks never do.
-    ///
-    /// The one declaration site with no binding and no access behind it, so
-    /// the type comes from neither of [`Self::carries_secret`]'s two sources
-    /// but from [`ExprTypeTable::property_default_ty`], which the checker fills
-    /// from the signature pass for exactly this.
-    ///
-    /// `nvs_syntax::walk` gives this production one `PropertyHook` node per
-    /// hook, and the one other child that is neither an attribute nor a shape
-    /// type is the initializer. A hook is a body rather than a value written
-    /// into the property, so a literal inside one is a byte of the program —
-    /// concealing it would be the over-redaction
-    /// `rule:ide/redaction-covers-bytes-only` refuses.
-    fn property(&mut self, node: &Node) {
-        for child in &node.children {
-            match child.kind {
-                // Written by the declaration, and no value stored in the
-                // property.
-                "Attribute" | "ShapeType" => {}
-                "PropertyHook" => self.node(child, false),
-                _ => {
-                    let secret = (self.default_ty)(child.span)
-                        .is_some_and(|ty| quals::carries_secret(ty, self.interner));
-                    self.node(child, secret);
-                }
             }
         }
     }

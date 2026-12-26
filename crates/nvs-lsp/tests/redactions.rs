@@ -89,3 +89,35 @@ fn an_untypable_expression_whose_binding_is_secret_is_answered_anyway() {
         "2:22-2:32 secretLiteral\n"
     );
 }
+
+/// Text is concealed by the type of the place it is written in, also where no
+/// variable is declared: a constant, a default, a `return` and an argument. The
+/// key of an array entry and a plain field stay readable.
+#[test]
+fn a_secret_literal_is_answered_in_every_place() {
+    assert_eq!(
+        concealed(concat!(
+            "<?nvs\n",
+            "class Keys\n",
+            "{\n",
+            "    public const secret string A = \"one\";\n",
+            "    public static function of(secret string $k = \"two\"): secret string\n",
+            "    {\n",
+            "        return \"three\";\n",
+            "    }\n",
+            "}\n",
+            "Keys::of(\"four\");\n",
+            "array<secret string> $list = [\"key\" => \"five\"];\n",
+            "type Login = {key: secret string, name: string};\n",
+            "Login $login = {key: \"six\", name: \"plain\"};\n",
+        )),
+        concat!(
+            "4:36-4:41 secretLiteral\n",
+            "5:50-5:55 secretLiteral\n",
+            "7:16-7:23 secretLiteral\n",
+            "10:10-10:16 secretLiteral\n",
+            "11:40-11:46 secretLiteral\n",
+            "13:22-13:27 secretLiteral\n",
+        )
+    );
+}

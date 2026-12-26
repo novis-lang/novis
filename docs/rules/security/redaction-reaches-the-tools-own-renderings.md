@@ -19,6 +19,10 @@ inherit it. A suggestion whose edit touches a concealed literal is left out of t
 its replacement could quote it; `nvs check --fix` still applies it. A file that does not parse has
 no checker answer, so a snippet under a syntax error is printed as written.
 
+`nvs meta --json <entry>` masks the same literals in a default, a signature and a constant's value, and
+so do the completion row of a constant and the hover that lists a value's path. Each reads the source
+through `SourceFile::shown_text` or `SourceFile::masked`.
+
 A debugger shows the value a function returned redacted when its resolved return type contains a
 `secret` at any depth: behind an alias, in an array or in a field of a shape
 (`may_return_secret` in `crates/nvs-ir/src/lower/mod.rs`).

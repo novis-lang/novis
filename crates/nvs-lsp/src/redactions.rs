@@ -30,12 +30,12 @@
 //! is *the value becomes visible* cannot inherit that degradation. Two
 //! mechanisms, two contracts.
 //!
-//! # Decision: the walk is `nvs_types::redaction`'s
+//! # Decision: the ranges are the check's own
 //!
-//! Which bytes are a `secret` value is [`nvs_types::redaction::secret_literals`],
-//! and its module doc holds why a literal is attributed through the binding
-//! it is written into. The compile path asks the same walk for the snippets
-//! a diagnostic prints, so the editor and the terminal conceal the same bytes.
+//! Which bytes are a `secret` value is [`nvs_types::ExprTypeTable::concealed`],
+//! which the check fills (`nvs_types::redaction`). The compile path hands the
+//! same row to the snippets a diagnostic prints, so the editor and the terminal
+//! conceal the same bytes.
 //!
 //! # What it does not reach
 //!
@@ -59,19 +59,12 @@
 //!
 //! # What it spends
 //!
-//! One walk tree over the entry document per request — the same shape
-//! [`nvs_syntax::SyntaxIndex`] builds and drops, built a second time by
-//! [`nvs_types::redaction`] rather than cached, because an analysis rebuilds
-//! the tree either way (`rule:ide/a-full-reanalysis-stays-under-a-bound`).
-//! Then one [`Span`] per concealed range. Both are O(nodes in the entry
-//! document) and both are dropped with the answer. If that walk ever shows up
-//! in the bound, the move is the one `nvs_syntax::index`'s own doc names: emit
-//! the nodes to a sink the consumers share, not to match the grammar a second
-//! time.
+//! Per request, one pass over the program's concealed ranges and one over its
+//! bindings. The answer is one range per concealed text and per marked
+//! declaration of the entry document, dropped once it is sent.
 
 use nvs_diagnostics::{PositionEncoding, Span};
 use nvs_types::expr::quals::is_tainted;
-use nvs_types::redaction::secret_literals;
 
 use crate::document::Analysed;
 use crate::position::range_at;
@@ -121,24 +114,19 @@ pub const TAINTED_DECLARATION: &str = "taintedDeclaration";
 /// (`rule:ide/redaction-ranges-come-from-the-server`).
 #[must_use]
 pub fn for_document(analysed: &Analysed, encoding: PositionEncoding) -> Vec<Redaction> {
-    let Some(loaded) = analysed
-        .loaded
-        .iter()
-        .find(|loaded| loaded.id == analysed.entry)
-    else {
-        return Vec::new();
-    };
     let file = analysed.map.file(analysed.entry);
-    let mut answered: Vec<(Span, &'static str)> =
-        secret_literals(file, &loaded.stmts, &analysed.exprs, &analysed.interner)
-            .into_iter()
-            .map(|span| (span, SECRET_LITERAL))
-            .chain(
-                tainted_declarations(analysed)
-                    .into_iter()
-                    .map(|span| (span, TAINTED_DECLARATION)),
-            )
-            .collect();
+    let mut answered: Vec<(Span, &'static str)> = analysed
+        .exprs
+        .concealed()
+        .iter()
+        .filter(|span| span.file == analysed.entry)
+        .map(|span| (*span, SECRET_LITERAL))
+        .chain(
+            tainted_declarations(analysed)
+                .into_iter()
+                .map(|span| (span, TAINTED_DECLARATION)),
+        )
+        .collect();
     answered.sort_by_key(|(span, kind)| (span.start, span.end, *kind));
     answered.dedup();
     answered

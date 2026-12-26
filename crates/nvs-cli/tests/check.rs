@@ -195,6 +195,39 @@ fn a_secret_literal_in_a_snippet_is_masked() {
     }
 }
 
+/// A `secret` written in any place is masked in a snippet: a constant, a
+/// default, a `return`, an argument, an array element, a field, a `match` arm
+/// and a conversion. A key, a plain field and plain output on the same lines
+/// stay readable (`rule:ide/redaction-covers-bytes-only`).
+#[test]
+fn a_secret_literal_in_every_place_is_masked() {
+    let path = fixture("secret-in-every-place.nvs");
+    let source = std::fs::read_to_string(&path).expect("the fixture is there");
+    let (_, text, ok) = run_check(&[], &path);
+    assert!(!ok, "the fixture does not compile: {text}");
+    let mistakes = source
+        .lines()
+        .enumerate()
+        .filter(|(_, line)| line.contains("= \"no\""));
+    for (at, line) in mistakes {
+        let start = format!("{} | ", at + 1);
+        let shown = text
+            .lines()
+            .find_map(|printed| printed.trim_start().strip_prefix(&start))
+            .unwrap_or_else(|| panic!("no snippet of line {}: {text}", at + 1));
+        assert!(!shown.contains("leak-"), "a secret is printed: {shown}");
+        assert_eq!(
+            shown.matches("plain-").count(),
+            line.matches("plain-").count(),
+            "plain text stays: {shown}"
+        );
+    }
+    let (json, _, _) = run_check(&["--json"], &path);
+    for printed in [&text, &json] {
+        assert!(!printed.contains("leak-"), "a secret is printed: {printed}");
+    }
+}
+
 /// What `check_json_matches_its_frozen_document` compares against.
 const FROZEN: &str = r#"{
   "diagnostics": [

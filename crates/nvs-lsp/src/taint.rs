@@ -19,7 +19,7 @@
 
 use std::fmt::Write as _;
 
-use nvs_diagnostics::{BytePos, Span};
+use nvs_diagnostics::{BytePos, Span, span_text};
 use nvs_types::provenance::{Step, TaintStep};
 
 use crate::document::Analysed;
@@ -54,7 +54,7 @@ fn render(analysed: &Analysed, path: &[TaintStep]) -> String {
     for (n, step) in path.iter().enumerate() {
         let file = analysed.map.file(step.span.file);
         let line = file.line_col(step.span.start).0 + 1;
-        let text = quote(file.text().get(step.span.range()).unwrap_or_default());
+        let text = quote(&file.shown_text(step.span, &literals_in(analysed, step.span)));
         let now = qualifiers(step.tainted, step.secret);
         let said = match step.step {
             Step::Source => format!("`{text}` returns a {now} value."),
@@ -77,6 +77,26 @@ fn render(analysed: &Analysed, path: &[TaintStep]) -> String {
         before = Some(step);
     }
     out
+}
+
+/// The `secret` literals written inside `span`, which a step prints masked, as
+/// the editor conceals them. The slot of an interpolation is a variable's name
+/// and not a value, so a step names it, and so does a step that is itself a
+/// part of a concealed string.
+fn literals_in(analysed: &Analysed, span: Span) -> Vec<Span> {
+    let file = analysed.map.file(span.file);
+    analysed
+        .exprs
+        .concealed()
+        .iter()
+        .filter(|hidden| {
+            hidden.file == span.file
+                && span.start <= hidden.start
+                && hidden.end <= span.end
+                && !span_text(file, **hidden).starts_with('$')
+        })
+        .copied()
+        .collect()
 }
 
 /// `tainted`, `secret`, or both, as Markdown code.

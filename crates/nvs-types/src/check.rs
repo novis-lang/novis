@@ -420,12 +420,12 @@ fn check_files(
     if let Some((_, _, cache)) = partial.as_mut() {
         cache.left_out = 0;
     }
-    // Each file's property initializers with their declared types, which a walked file's
-    // concealed spans read (`crate::redaction::secret_literals_of_file`).
-    let mut defaults: FxHashMap<nvs_diagnostics::SourceId, FxHashMap<Span, crate::ty::TypeId>> =
+    // Each file's `secret` text in a constant or a default, which a walked file's concealed
+    // spans include (`crate::redaction::secret_literals_of_file`).
+    let mut declared_secrets: FxHashMap<nvs_diagnostics::SourceId, Vec<Span>> =
         FxHashMap::default();
-    for (span, ty) in signatures.property_default_types() {
-        defaults.entry(span.file).or_default().insert(*span, *ty);
+    for span in signatures.secret_text() {
+        declared_secrets.entry(span.file).or_default().push(*span);
     }
     // Every file's id in the program's order, which a kept record names where its file's output
     // names another file. Made at the first walked file of a partial check.
@@ -499,11 +499,13 @@ fn check_files(
                 }
                 output.diags = file_diags.take();
                 crate::links::take_calls(&mut output.links, &output.exprs);
+                let mut noted = output.exprs.take_concealed();
+                noted.extend(declared_secrets.remove(&id).unwrap_or_default());
                 let concealed = crate::redaction::secret_literals_of_file(
                     file.src,
                     file.stmts,
                     &output.exprs,
-                    defaults.get(&id).unwrap_or(&FxHashMap::default()),
+                    noted,
                     interner,
                 );
                 output.exprs.record_concealed(concealed);
@@ -1048,12 +1050,6 @@ fn after_walk(
     // `rule:classes/revocable-objects`'s set crosses the same way: the IR asks
     // it where a use needs the revoked check.
     exprs.record_revocable(crate::revocable::RevocableTypes::of(&module.graph));
-    // Declaration-side property types, for the one consumer that asks at a
-    // declaration rather than at an access — see
-    // `ExprTypeTable::property_default_ty`.
-    for (span, ty) in signatures.property_default_types() {
-        exprs.record_property_default_ty(*span, *ty);
-    }
 }
 
 /// Hands one finished body's locals to the expression table, keyed by the span
@@ -2664,8 +2660,8 @@ mod tests {
         ("SignatureTable", "record_narrowed", BUILT),
         (
             "SignatureTable",
-            "property_default_types",
-            "read before the walk, and a file reads only the initializers its own text wrote",
+            "secret_text",
+            "read before the walk, and a file reads only the defaults its own text wrote",
         ),
         ("SignatureTable", "own_classes", FOLDED),
         ("SignatureTable", "uses_of", FOLDED),

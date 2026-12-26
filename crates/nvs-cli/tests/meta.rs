@@ -779,6 +779,33 @@ fn a_user_property_and_parameter_carry_their_declared_type() {
     assert_eq!(weigh["returns"], "array<string>");
 }
 
+/// A `secret` written as a parameter's default or a constant's value is masked in
+/// each key that has its text, and a plain one beside it is not
+/// (`rule:security/redaction-reaches-the-tools-own-renderings`).
+#[test]
+fn a_secret_default_and_a_secret_constant_are_masked() {
+    let dir = nvs_repo::scratch("meta-secret-text");
+    std::fs::write(dir.join("nvs.toml"), "").expect("the project file is written");
+    let entry = dir.join("main.nvs");
+    std::fs::write(
+        &entry,
+        "<?nvs\nclass Client\n{\n    public const secret string KEY = 'hunter2';\n    \
+         public const string NAME = 'shop';\n\n    \
+         public static function open(secret string $key = 'hunter2', string $host = 'a'): void\n    \
+         {\n    }\n}\n\nClient::open();\n",
+    )
+    .expect("the entry is written");
+
+    let program = program(&["--json", &entry.display().to_string()]);
+    let client = declared(&program, "classes", "Client");
+    assert_eq!(declared(&client, "constants", "KEY")["value"], "'*******'");
+    assert_eq!(declared(&client, "constants", "NAME")["value"], "'shop'");
+    let open = declared(&client, "members", "open");
+    assert_eq!(open["params"][0]["default"], "'*******'");
+    assert_eq!(open["params"][1]["default"], "'a'");
+    assert!(!program.to_string().contains("hunter2"), "{program}");
+}
+
 /// An enum a class body owns is emitted inside its owner's entry, under an
 /// `enums` key and in the card shape a file-scope enum has, named
 /// `Shop\Order::Status`: the name a program sees (`rule:enums/reflection`).

@@ -393,6 +393,90 @@ impl SourceFile {
         self.text.get(span.range())
     }
 
+    /// The source text `span` covers with every byte of `concealed` on it
+    /// replaced by [`MASK`], one per character, so a column still names the same
+    /// character. A string's opening and closing quote stay, so the text still
+    /// reads as code. A range of another file conceals nothing. `""` for a span
+    /// of another file or one out of bounds, as [`span_text`] gives.
+    ///
+    /// Every tool that prints source text a `secret` can be written in reads it
+    /// here (`rule:security/redaction-reaches-the-tools-own-renderings`).
+    #[must_use]
+    pub fn shown_text(&self, span: Span, concealed: &[Span]) -> std::borrow::Cow<'_, str> {
+        let text = span_text(self, span);
+        let hidden = self.hidden_ranges(span, concealed);
+        if hidden.is_empty() {
+            return std::borrow::Cow::Borrowed(text);
+        }
+        let start = span.start as usize;
+        std::borrow::Cow::Owned(
+            text.char_indices()
+                .map(|(at, ch)| {
+                    if hidden.iter().any(|range| range.contains(&(start + at))) {
+                        MASK
+                    } else {
+                        ch
+                    }
+                })
+                .collect(),
+        )
+    }
+
+    /// A copy of this file with every byte of `concealed` replaced by [`MASK`],
+    /// or `None` when no range is in this file. The copy keeps this file's id
+    /// and its length, so a span of this file names the same place in it. A
+    /// character of several bytes is therefore several masks. A line feed stays.
+    ///
+    /// For a tool that renders a whole file's declarations, so no part of it can
+    /// read the text of a `secret`.
+    #[must_use]
+    pub fn masked(&self, concealed: &[Span]) -> Option<Self> {
+        let whole = Span::new(self.id, 0, u32::try_from(self.text.len()).ok()?);
+        let hidden = self.hidden_ranges(whole, concealed);
+        if hidden.is_empty() {
+            return None;
+        }
+        let mut copy = String::with_capacity(self.text.len());
+        for (at, ch) in self.text.char_indices() {
+            if ch != '\n' && hidden.iter().any(|range| range.contains(&at)) {
+                copy.extend(std::iter::repeat_n(MASK, ch.len_utf8()));
+            } else {
+                copy.push(ch);
+            }
+        }
+        Some(Self::new(
+            self.id,
+            self.name.clone(),
+            self.path.clone(),
+            copy,
+        ))
+    }
+
+    /// The byte ranges of `concealed` that touch `span`, each without the
+    /// quotes around it.
+    fn hidden_ranges(&self, span: Span, concealed: &[Span]) -> Vec<std::ops::Range<usize>> {
+        let quote = |at: usize| matches!(self.text.as_bytes().get(at), Some(b'"' | b'\''));
+        concealed
+            .iter()
+            .filter(|hidden| {
+                hidden.file == self.id
+                    && span.file == self.id
+                    && hidden.start < span.end
+                    && span.start < hidden.end
+            })
+            .map(|hidden| {
+                let (lo, hi) = (hidden.start as usize, hidden.end as usize);
+                let from = if quote(lo) { lo + 1 } else { lo };
+                let to = if hi > lo + 1 && quote(hi - 1) {
+                    hi - 1
+                } else {
+                    hi
+                };
+                from..to
+            })
+            .collect()
+    }
+
     /// A copy of this file in which `text`, written at `at`, is the only code:
     /// every byte before it is blank, after a first line of `#!` that opens
     /// the lexer in code mode (`rule:tooling/shebang-opens-code-mode`), and
@@ -1053,38 +1137,9 @@ impl SourceMap {
     #[must_use]
     pub fn shown_line(&self, file: SourceId, line: usize) -> Option<std::borrow::Cow<'_, str>> {
         let source = self.get(file)?;
-        let text = source.line_text(line)?;
-        let start = source.line_starts[line] as usize;
-        let end = start + text.len();
-        let mut on_line = self
-            .concealed
-            .iter()
-            .filter(|span| {
-                span.file == file && (span.start as usize) < end && start < span.end as usize
-            })
-            .peekable();
-        if on_line.peek().is_none() {
-            return Some(std::borrow::Cow::Borrowed(text));
-        }
-        let mut masked = vec![false; text.len()];
-        for span in on_line {
-            let (lo, hi) = (span.start as usize, span.end as usize);
-            let quote = |at: usize| matches!(source.text.as_bytes().get(at), Some(b'"' | b'\''));
-            let from = if quote(lo) { lo + 1 } else { lo };
-            let to = if hi > lo + 1 && quote(hi - 1) {
-                hi - 1
-            } else {
-                hi
-            };
-            for at in from.max(start)..to.min(end) {
-                masked[at - start] = true;
-            }
-        }
-        Some(std::borrow::Cow::Owned(
-            text.char_indices()
-                .map(|(at, ch)| if masked[at] { MASK } else { ch })
-                .collect(),
-        ))
+        let start = source.line_starts.get(line).copied()?;
+        let len = u32::try_from(source.line_text(line)?.len()).ok()?;
+        Some(source.shown_text(Span::new(file, start, start + len), &self.concealed))
     }
 
     /// Records `path` as a file this compilation looked for and did not find.
@@ -1228,6 +1283,21 @@ mod tests {
         );
         assert_eq!(map.shown_line(f, 9), None);
         assert_eq!(map.shown_line(SourceId(9), 0), None);
+    }
+
+    /// A masked copy has the same length and lines, so a span of the file still
+    /// names its place, and a file no range is in gets no copy.
+    #[test]
+    fn a_masked_copy_keeps_every_offset() {
+        let mut map = SourceMap::new();
+        let f = map.add("t.nvs", "$k = \"p\u{e4}ss\"; $j;\n");
+        let other = map.add("u.nvs", "$k = 'a';\n");
+        let hidden = [Span::new(f, 5, 12)];
+
+        let copy = map.file(f).masked(&hidden).expect("a range is in the file");
+        assert_eq!(copy.text(), "$k = \"*****\"; $j;\n");
+        assert_eq!(copy.span_text(Span::new(f, 14, 16)), Some("$j"));
+        assert!(map.file(other).masked(&hidden).is_none());
     }
 
     /// A span touching a concealed byte is concealed; one beside it is not,

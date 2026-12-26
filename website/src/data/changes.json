@@ -1,6 +1,15 @@
 {
   "entries": [
     {
+      "kind": "fixed",
+      "security": true,
+      "cvss": "CVSS:4.0/AV:L/AC:L/AT:P/PR:L/UI:P/VC:H/VI:N/VA:N/SC:N/SI:N/SA:N",
+      "features": [
+        "lang:types/qualifiers-tainted-and-secret"
+      ],
+      "text": "Compiler errors, the editor and `nvs meta --json` now replace the text of every `secret` in your code with `*`. Before, they showed the text of a `secret` constant, default value, argument, return value, array element or object property."
+    },
+    {
       "kind": "changed",
       "breaking": true,
       "security": true,

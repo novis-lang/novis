@@ -352,6 +352,7 @@ pub(crate) fn eval_param_default(
     if env.interner.is_error(declared) {
         return Some(ConstArg::Null);
     }
+    crate::redaction::note_secret_text(expr, declared, env);
     let mut reported = false;
     let value = if matches!(&expr.kind, ExprKind::ClassConstAccess { .. }) {
         const_reference_default(expr, declared, ctx, Some(&mut reported), env)
@@ -1011,6 +1012,7 @@ pub(crate) fn eval_const_value(
     ctx: Option<&Ctx<'_>>,
     env: &mut Env<'_>,
 ) -> Option<ConstArg> {
+    crate::redaction::note_secret_text(expr, declared, env);
     if let Some(value) = literal_default(expr, declared, env) {
         return Some(value);
     }

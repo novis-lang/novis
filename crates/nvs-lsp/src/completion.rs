@@ -5345,7 +5345,11 @@ fn declared_member(
             owner,
             text_of(file, constant.name).to_owned(),
             CompletionItemKind::CONSTANT,
-            Some(text_of(file, constant.value.span).to_owned()),
+            // A `secret` value is masked, as the editor conceals it where it is written.
+            Some(
+                file.shown_text(constant.value.span, cursor.analysed.exprs.concealed())
+                    .into_owned(),
+            ),
             constant
                 .ty
                 .as_ref()

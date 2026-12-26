@@ -924,7 +924,7 @@ pub struct SignatureTable {
     by_class: FxHashMap<QName, Arc<ClassSignature>>,
     /// What the whole program says about each declaration ([`Marks`]).
     marks: FxHashMap<QName, Marks>,
-    property_default_types: Vec<(Span, TypeId)>,
+    secret_text: Vec<Span>,
     /// The name of every instance property some class declares `covariant`.
     /// A write to a property whose name is not here is never tested, which
     /// keeps the test's class walk off every other write. See
@@ -1122,29 +1122,16 @@ impl SignatureTable {
         self.by_class.insert(qname, sig);
     }
 
-    /// Every property initializer written in the program, paired with the
-    /// declared type it is written into.
+    /// The `secret` text written in a class constant, a property's default or a
+    /// parameter's default of the program (`crate::redaction::note_secret_text`).
+    /// One [`Span`] per text.
     ///
-    /// Keyed by the *initializer's* span rather than the annotation's, because
-    /// the one consumer asks at the expression: a `secret` property's default
-    /// is bytes an editor conceals
-    /// (`rule:ide/redaction-covers-bytes-only`), and the walk that
-    /// answers that reaches the default as a node and never sees the
-    /// annotation at all.
-    ///
-    /// **Kept here rather than recorded straight into the expression table,
-    /// and that is the whole point of it.** Signature collection lowers its
-    /// annotations against a throwaway [`crate::expr_table::ExprTypeTable`]
-    /// (see [`build_signatures`]) so that nothing it interns reaches
-    /// `nvs-ir`. Handing it the real table instead would be the one-line
-    /// version of this, and it would also put every property annotation's span
-    /// under [`crate::expr_table::ExprTypeTable::declared_ty`] — which
-    /// `nvs_ir::lower::lower_decl_type` consults *first*, so a property
-    /// annotation would silently start taking a different lowering path than
-    /// it takes today. This vector crosses the seam carrying only what the
-    /// editor asked for.
-    pub fn property_default_types(&self) -> &[(Span, TypeId)] {
-        &self.property_default_types
+    /// It is kept here because signature collection writes into an
+    /// [`crate::expr_table::ExprTypeTable`] that is thrown away (see
+    /// [`build_signatures`]). `crate::check` adds each span to the output of the
+    /// file it is in.
+    pub(crate) fn secret_text(&self) -> &[Span] {
+        &self.secret_text
     }
 
     /// Whether some class declares an instance property named `property`
@@ -1199,8 +1186,7 @@ impl SignatureTable {
             self.member_reads
                 .insert(Arc::clone(symbol), Arc::clone(uses));
         }
-        self.property_default_types
-            .extend_from_slice(&part.property_default_types);
+        self.secret_text.extend_from_slice(&part.secret_text);
         self.narrowed_properties
             .extend(part.narrowed_properties.iter().cloned());
         for (id, uses) in &part.uses {
@@ -1250,10 +1236,8 @@ impl SignatureTable {
             self.member_reads
                 .insert(Arc::clone(symbol), Arc::clone(uses));
         }
-        self.property_default_types
-            .retain(|(span, _)| span.file != id);
-        self.property_default_types
-            .extend_from_slice(&part.property_default_types);
+        self.secret_text.retain(|span| span.file != id);
+        self.secret_text.extend_from_slice(&part.secret_text);
         match part.uses.get(&id) {
             Some(uses) => {
                 self.uses.insert(id, Arc::clone(uses));
@@ -1791,6 +1775,7 @@ pub(crate) fn collect_file(
     };
     let uses = module.use_maps(file.src, file.stmts);
     collect_stmts(file.stmts, &[], &uses, table, &mut env);
+    table.secret_text.extend(placeholder_exprs.take_concealed());
     record.then_some(file_uses)
 }
 
@@ -2280,13 +2265,6 @@ fn collect_member(
             // `nvs_runtime::Ctx` arms once per request rather than once
             // per `new`. See `ClassSignature::static_property_defaults`.
             let is_static_property = p.modifiers.contains(&Modifier::Static);
-            // The initializer paired with the type it is written into —
-            // see `SignatureTable::property_default_types` for why it is
-            // collected here and not recorded into `env.exprs`, which this
-            // pass deliberately points at a table that is thrown away.
-            if let Some(default) = p.default.as_ref().filter(|_| !void_or_never) {
-                table.property_default_types.push((default.span, ty));
-            }
             let sig = table.entry(qname.clone());
             sig.properties.insert(Arc::from(name.as_str()), ty);
             if let Some(level) = visibility {

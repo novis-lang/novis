@@ -1112,12 +1112,19 @@ fn folder_of(src: &SourceFile) -> PathBuf {
 ///
 /// `schemas` is every class a derived class's `json` schema reaches through a
 /// `$ref`, once each, under the component name `nvs build --openapi` gives it.
+///
+/// A file with a `secret` written in it is read from a masked copy, so a
+/// default or a constant's value prints `*` in place of the secret
+/// (`rule:security/redaction-reaches-the-tools-own-renderings`). It costs one
+/// copy of such a file's text, one file at a time.
 fn program_json(checked: &crate::Checked) -> Value {
     let mut declared = Declared::default();
     let mut schemas = Schemas::new(&checked.exprs, "#/program/schemas/");
     let root = folder_of(checked.map.file(checked.id));
     for file in &checked.files {
         let src = checked.map.file(file.id);
+        let masked = src.masked(checked.map.concealed());
+        let src = masked.as_ref().unwrap_or(src);
         let before = declared.lengths();
         collect(&file.stmts, src, "", &mut declared, &mut schemas);
         declared.rebase_see(before, &folder_of(src), &root);
