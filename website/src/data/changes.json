@@ -3,6 +3,23 @@
     {
       "kind": "fixed",
       "security": true,
+      "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:N/VI:N/VA:L/SC:N/SI:N/SA:N",
+      "features": [
+        "Core\\Xml::parse",
+        "Core\\Html::parse"
+      ],
+      "text": "`Core\\Xml::parse` and `Core\\Html::parse` now free the whole document when the request's time limit passes at the end of the call. Before, the server kept that memory until it stopped."
+    },
+    {
+      "kind": "fixed",
+      "features": [
+        "Core\\Command::run"
+      ],
+      "text": "`Core\\Command::run` now frees the first value of an option that is written twice. The command still gets the last value."
+    },
+    {
+      "kind": "fixed",
+      "security": true,
       "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:H/VI:H/VA:H/SC:N/SI:N/SA:N",
       "features": [
         "Core\\Socket::upgrade",

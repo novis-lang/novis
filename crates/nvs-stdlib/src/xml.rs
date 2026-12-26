@@ -2589,12 +2589,19 @@ pub(crate) fn instance_polled(
     inherited: &[(String, Value)],
 ) -> Result<Value, Fault> {
     let mut deadline = nvs_runtime::DeadlineBatch::new(ctx);
-    let built = built_tree(node, inherited, Some(&mut deadline));
+    #[expect(
+        unsafe_code,
+        reason = "`built_tree` made this reference and gives it to this function alone"
+    )]
+    let built = built_tree(node, inherited, Some(&mut deadline))
+        .map(|tree| unsafe { OwnedValue::from_raw(tree) });
+    // `finish` reads the deadline once more, so it can fail with a whole tree
+    // built. The owner then frees the tree.
     deadline.finish(ctx, member)?;
     // A post-condition of `finish`, and so unreachable from source with no
     // diagnostic to name: `built_tree` answers `None` only where the batch
     // found the deadline passed, and `finish` has just thrown for that.
-    built.ok_or_else(|| {
+    built.map(OwnedValue::into_raw).ok_or_else(|| {
         Fault::fatal(format!(
             "internal error: {member} stopped building at a deadline that has not passed"
         ))
@@ -4658,6 +4665,29 @@ mod tests {
                 released(value);
             }
         }
+    }
+
+    /// A tree of fewer nodes than one poll batch is built whole before the
+    /// deadline is read, and a passed deadline then frees every node of it.
+    // covers: Core\Xml::parse
+    #[test]
+    fn a_deadline_that_passes_after_the_last_node_frees_the_tree() {
+        let ctx = Ctx::new(OutputSink::Sink);
+        ctx.expire_deadline();
+        let stopped = || {
+            let tree = parse("<r a=\"1\"><b>text</b><c/></r>").expect("a well-formed document");
+            super::instance_polled(&ctx, "parse", tree, &[]).is_err()
+        };
+        assert!(stopped(), "the deadline has passed");
+        let before = nvs_runtime::budget::live_bytes();
+        for _ in 0..8 {
+            assert!(stopped(), "the deadline has passed");
+        }
+        assert_eq!(
+            nvs_runtime::budget::live_bytes(),
+            before,
+            "every node built before the stop is freed"
+        );
     }
 
     /// A kind's name, read out of the registered roster rather than out of a

@@ -447,25 +447,16 @@ fn usage(ctx: &mut nvs_runtime::Ctx, page: &str) -> Result<Value, Fault> {
 /// Every word past the command name, matched onto `row`'s arguments: one value
 /// per declared parameter, in declaration order, ready for the handler's frame.
 ///
-/// `Err` is the sentence a usage page leads with, and nothing survives it — a
-/// `string` already matched holds the one reference this frame made, so the
-/// failing path releases what the succeeding path hands on.
+/// The caller owns each value it gets. `Err` is the sentence a usage page leads
+/// with, and every value matched before it is released.
 fn matched(row: &Command, words: &[String]) -> Result<Vec<Value>, String> {
-    let mut slots: Vec<Option<Value>> = row.args.iter().map(|_| None).collect();
-    match fill(row, words, &mut slots) {
-        Ok(()) => Ok(slots.into_iter().flatten().collect()),
-        Err(problem) => {
-            for value in slots.into_iter().flatten() {
-                #[expect(
-                    unsafe_code,
-                    reason = "a filled slot holds the one reference `convert` made \
-                              and this frame still owns, and nothing else has seen it"
-                )]
-                drop(unsafe { OwnedValue::from_raw(value) });
-            }
-            Err(problem)
-        }
-    }
+    let mut slots: Vec<Option<OwnedValue>> = row.args.iter().map(|_| None).collect();
+    fill(row, words, &mut slots)?;
+    Ok(slots
+        .into_iter()
+        .flatten()
+        .map(OwnedValue::into_raw)
+        .collect())
 }
 
 /// [`matched`]'s walk, which fills **every** slot or answers why it could not.
@@ -478,8 +469,9 @@ fn matched(row: &Command, words: &[String]) -> Result<Vec<Value>, String> {
 /// it is a flag — the same rule's, which outranks a flag's own declared default —
 /// and is a usage error otherwise. A trailing `array<string>`
 /// ([`ArgConv::Words`]) takes every positional word left, and is an empty
-/// array when none is.
-fn fill(row: &Command, words: &[String], slots: &mut [Option<Value>]) -> Result<(), String> {
+/// array when none is. An option written twice keeps its last value, and the
+/// slot releases the first.
+fn fill(row: &Command, words: &[String], slots: &mut [Option<OwnedValue>]) -> Result<(), String> {
     let positions: Vec<usize> = (0..row.args.len())
         .filter(|&index| !row.args[index].is_option())
         .collect();
@@ -499,14 +491,14 @@ fn fill(row: &Command, words: &[String], slots: &mut [Option<Value>]) -> Result<
                 return Err(format!("`{}` takes no option `{word}`", row.name));
             };
             if row.args[slot].conv == ArgConv::Flag {
-                slots[slot] = Some(Value::bool(true));
+                slots[slot] = Some(OwnedValue::bool(true));
                 continue;
             }
             let Some(text) = words.get(index) else {
                 return Err(format!("`{word}` takes a value and was written last"));
             };
             index += 1;
-            slots[slot] = Some(convert(&row.args[slot], text)?);
+            slots[slot] = Some(owned(&row.args[slot], text)?);
             continue;
         }
         let Some(&slot) = positions.get(filled) else {
@@ -521,7 +513,7 @@ fn fill(row: &Command, words: &[String], slots: &mut [Option<Value>]) -> Result<
             continue;
         }
         filled += 1;
-        slots[slot] = Some(convert(&row.args[slot], word)?);
+        slots[slot] = Some(owned(&row.args[slot], word)?);
     }
     for (arg, slot) in row.args.iter().zip(slots.iter_mut()) {
         if slot.is_some() {
@@ -532,7 +524,12 @@ fn fill(row: &Command, words: &[String], slots: &mut [Option<Value>]) -> Result<
             for word in &rest {
                 collected.append(Value::text(word));
             }
-            *slot = Some(Value::array(collected));
+            #[expect(
+                unsafe_code,
+                reason = "`Value::array` made this reference here, and nothing else has it"
+            )]
+            let collected = unsafe { OwnedValue::from_raw(Value::array(collected)) };
+            *slot = Some(collected);
             continue;
         }
         // A flag is *given by being written*
@@ -541,14 +538,14 @@ fn fill(row: &Command, words: &[String], slots: &mut [Option<Value>]) -> Result<
         // out is `false` whatever the declaration's own default says. Ahead of
         // the default below, because that rule is the one exception to it.
         if arg.is_option() && arg.conv == ArgConv::Flag {
-            *slot = Some(Value::bool(false));
+            *slot = Some(OwnedValue::bool(false));
             continue;
         }
         // The declared default, read through the conversion a *written* word
         // takes — so an argument that was defaulted holds the same value as one
         // that arrived, and there is one conversion rather than two.
         if let Some(text) = &arg.default {
-            *slot = Some(convert(arg, text)?);
+            *slot = Some(owned(arg, text)?);
             continue;
         }
         if arg.is_option() {
@@ -569,6 +566,18 @@ fn fill(row: &Command, words: &[String], slots: &mut [Option<Value>]) -> Result<
 /// form it must have.
 fn time_refusal(arg: &CommandArg, text: &str, form: &str) -> String {
     format!("`{}` takes {form}, and `{text}` is not one", arg.param)
+}
+
+/// [`convert`]'s value, with the owner that releases it.
+fn owned(arg: &CommandArg, text: &str) -> Result<OwnedValue, String> {
+    let value = convert(arg, text)?;
+    #[expect(
+        unsafe_code,
+        reason = "each arm of `convert` builds a new value or one with no reference, \
+                  and returns it to this function alone"
+    )]
+    let value = unsafe { OwnedValue::from_raw(value) };
+    Ok(value)
 }
 
 /// One word, as the value the parameter behind `arg` receives —
@@ -1578,6 +1587,55 @@ mod tests {
             assert_eq!(values[1].as_bool(), Some(want), "{words:?}");
             release(values);
         }
+    }
+
+    /// An option written twice keeps its last value, and the first is released.
+    /// A line that is refused after both releases what it matched too. The
+    /// values are longer than an inline string, so each is one allocation.
+    // covers: Core\Command::run
+    #[test]
+    fn an_option_written_twice_releases_its_first_value() {
+        let row = Command {
+            name: "greet".to_owned(),
+            about: None,
+            handler: "Greeter::greet".to_owned(),
+            args: vec![CommandArg {
+                param: "name".to_owned(),
+                spellings: vec!["--name".to_owned()],
+                about: None,
+                conv: ArgConv::Text,
+                default: None,
+            }],
+        };
+        let twice = [
+            "--name".to_owned(),
+            "a".repeat(200),
+            "--name".to_owned(),
+            "b".repeat(200),
+        ];
+        let refused = [&twice[..], &["--name".to_owned()]].concat();
+        // Whatever the thread allocates once is allocated before the balance
+        // is read.
+        release(matched(&row, &twice).expect("a matched command line"));
+        drop(matched(&row, &refused).unwrap_err());
+        let before = nvs_runtime::budget::live_bytes();
+        let values = matched(&row, &twice).expect("a matched command line");
+        assert_eq!(values[0].as_text(), Some("b".repeat(200).as_str()));
+        release(values);
+        assert_eq!(
+            nvs_runtime::budget::live_bytes(),
+            before,
+            "the first value is released"
+        );
+        assert_eq!(
+            matched(&row, &refused).unwrap_err(),
+            "`--name` takes a value and was written last"
+        );
+        assert_eq!(
+            nvs_runtime::budget::live_bytes(),
+            before,
+            "a refused line releases what it matched"
+        );
     }
 
     /// The two boundaries of the positional list, named together: the last word
