@@ -1,0 +1,86 @@
+--TEST--
+A write by name, a call by name and a call through a bare `callable` throw where the property or the parameter declares a class with type arguments, because an object does not carry them; a callback whose full signature the compiler compared still gets the object — `rule:types/erased-member-access`, `rule:types/callable-signature`
+--FILE--
+<?nvs
+final class Tag {}
+final class G {
+    public static function texts(): Iterator<string> { yield "text"; }
+    public static function numbers(): Iterator<int> { yield 1; yield 2; }
+}
+class Texts implements Iterator<string> {
+    public function advance(): bool { return false; }
+    public function current(): string { return "text"; }
+}
+class Holder {
+    public Iterator<int>|null $it = null;
+    public Iterator<mixed>|null $any = null;
+    public ?Core\ObjectMap<Tag, int> $map = null;
+    public ?class<Iterator<int>> $cls = null;
+    public array<Iterator<int>> $list = [];
+    public function sum(Iterator<int> $numbers): int {
+        var $sum = 0;
+        foreach ($numbers as int $n) { $sum += $n; }
+        return $sum;
+    }
+}
+
+final class Check {
+    public static function attempt(string $what, callable(): void $body): void {
+        try {
+            $body();
+            echo $what, ": no error\n";
+        } catch (LogicError $e) {
+            echo $what, ": LogicError\n";
+        } catch (RuntimeError $failed) {
+            echo $what, ": RuntimeError\n";
+        }
+    }
+}
+
+Holder $h = new Holder();
+object $o = $h;
+
+// Each of these would give a string to code that reads an `int`.
+Check::attempt("property", fn(): void => { $o->it = G::texts(); });
+array<Iterator<string>> $texts = [G::texts()];
+Check::attempt("array property", fn(): void => { $o->list = $texts; });
+Check::attempt("class property", fn(): void => { $o->cls = Texts::class; });
+Check::attempt("map property", fn(): void => { $o->map = new Core\ObjectMap<Tag, string>(); });
+Check::attempt("Reflect::call", fn(): void => {
+    Core\Reflect::forObject($h)->call($h, "sum", [G::texts()]);
+});
+callable $bare = fn(Iterator<int> $numbers): int => $h->sum($numbers);
+Check::attempt("callable", fn(): void => { $bare(G::texts()); });
+
+// No type argument is trusted here, so each of these is accepted.
+Check::attempt("null", fn(): void => { $o->it = null; });
+array<Iterator<string>> $empty = [];
+Check::attempt("empty array", fn(): void => { $o->list = $empty; });
+Check::attempt("mixed", fn(): void => { $o->any = G::texts(); });
+
+// The compiler compared each of these, so the objects arrive.
+$h->it = G::numbers();
+callable(Iterator<int>): int $typed = fn(Iterator<int> $numbers): int => $h->sum($numbers);
+echo $typed(G::numbers()), "\n";
+array<Iterator<int>> $lists = [G::numbers(), G::numbers()];
+echo Core\Json::encode(Core\Arr::map($lists, $typed)), "\n";
+echo Core\Json::encode(Core\Task::map([G::numbers()], $typed)), "\n";
+Core\ObjectSet<Tag> $set = new Core\ObjectSet<Tag>();
+$set->add(new Tag());
+callable(?int, Core\ObjectSet<Tag>): ?int $add =
+    fn(?int $carry, Core\ObjectSet<Tag> $s): ?int => ($carry ?? 0) + 1;
+echo Core\Arr::reduce([$set, $set], $add, null) ?? 0, "\n";
+--EXPECT--
+property: RuntimeError
+array property: RuntimeError
+class property: RuntimeError
+map property: RuntimeError
+Reflect::call: LogicError
+callable: LogicError
+null: no error
+empty array: no error
+mixed: no error
+3
+[3,3]
+[3]
+2

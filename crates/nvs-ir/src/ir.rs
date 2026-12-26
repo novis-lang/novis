@@ -944,6 +944,10 @@ pub enum SlotCheck {
     /// A class value whose class conforms to this label: a `class<T>` slot.
     /// It does not admit `null`; a `?class<T>` adds a `null` arm.
     ClassRef(std::sync::Arc<str>),
+    /// A class with type arguments, or a `class<T>` of one. The inner check
+    /// tests the class. No run-time check can test the arguments, so a value
+    /// passes only where the checker compared them.
+    Generic(Box<Self>),
     /// An array whose every value passes the inner check.
     Array(Box<Self>),
     /// An object with these fields: name, whether it is required, and its check.

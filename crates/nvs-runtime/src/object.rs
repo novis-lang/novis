@@ -2606,6 +2606,7 @@ impl ClassDesc {
             classes,
             self.field_check(index),
             value,
+            TypeArguments::Unknown,
         ) {
             Ok(()) => return Ok(()),
             Err(refused) => refused,
@@ -8269,6 +8270,7 @@ pub(crate) fn check_declared(
     classes: Option<&[String]>,
     check: Option<&SlotCheck>,
     value: Value,
+    arguments: TypeArguments,
 ) -> Result<(), Mismatch> {
     if let Some(declared) = tag
         && !value.fits_tag(declared)
@@ -8296,7 +8298,7 @@ pub(crate) fn check_declared(
     // An array's elements, a shape's fields and a union's arms are not in the
     // tag at all, and a typed read trusts every one of them.
     if let Some(check) = check {
-        check.admits(value).map_err(Mismatch::Rest)?;
+        check.admits_at(value, arguments).map_err(Mismatch::Rest)?;
     }
     Ok(())
 }
@@ -8314,6 +8316,20 @@ pub struct SlotType {
     pub check: Option<SlotCheck>,
     /// The type as a refusal prints it, such as `?string`.
     pub spelled: String,
+}
+
+/// Whether the caller of a check knows the type arguments of the objects in
+/// the value, such as the `int` of an `Iterator<int>`. An object carries its
+/// class alone, so only the checker can know them (`rule:types/type-test`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum TypeArguments {
+    /// Nothing compared them: a write or a call by name, a decoded field, or a
+    /// call through a bare `callable`. A [`SlotCheck::Generic`] admits no value.
+    Unknown,
+    /// The checker compared them where the callback was written, against the
+    /// signature the `Core` member declares for it. A [`SlotCheck::Generic`]
+    /// tests the class.
+    Proven,
 }
 
 /// A field slot's declared type in run-time terms — [`ClassLayout::field_checks`].
@@ -8341,6 +8357,11 @@ pub enum SlotCheck {
     /// `?class<T>` adds a `null` arm. **Cost:** one walk of the descriptor's
     /// conformance list per checked write.
     ClassRef(String),
+    /// A class with type arguments, such as `Iterator<int>`, or a `class<T>`
+    /// of one. The inner check tests the class, and no check at run time can
+    /// test the arguments. So a value passes only where the caller says that
+    /// they are [`TypeArguments::Proven`].
+    Generic(Box<Self>),
     /// An array whose every value passes the inner check. Keys are not checked,
     /// because every key is an `int` or a `string` already.
     Array(Box<Self>),
@@ -8373,6 +8394,7 @@ impl SlotCheck {
             Self::Values(..)
             | Self::Class(_)
             | Self::ClassRef(_)
+            | Self::Generic(_)
             | Self::Shape(_)
             | Self::Array(_) => None,
             Self::Tag(tag) => Some(crate::array::written_bit(*tag as u8)),
@@ -8384,13 +8406,34 @@ impl SlotCheck {
 
     /// `Ok` when `value` is what this check describes. Otherwise the error is
     /// a description of the part of `value` that does not pass, worded to
-    /// follow "so" in [`write_erased_property`]'s message.
+    /// follow "so" in [`write_erased_property`]'s message. The type arguments
+    /// of an object are [`TypeArguments::Unknown`].
     ///
     /// # Errors
     ///
     /// The description above, when `value` does not pass.
     pub fn admits(&self, value: Value) -> Result<(), String> {
+        self.admits_at(value, TypeArguments::Unknown)
+    }
+
+    /// [`Self::admits`], where the caller says what is known of the type
+    /// arguments of the objects in `value`.
+    ///
+    /// # Errors
+    ///
+    /// As [`Self::admits`].
+    pub fn admits_at(&self, value: Value, arguments: TypeArguments) -> Result<(), String> {
         match self {
+            Self::Generic(class) => {
+                class.admits_at(value, arguments)?;
+                match arguments {
+                    TypeArguments::Proven => Ok(()),
+                    TypeArguments::Unknown => Err(format!(
+                        "{}, whose types in `<...>` are not known while the program runs,",
+                        describe_value(value)
+                    )),
+                }
+            }
             Self::Any => Ok(()),
             Self::Tag(tag) => {
                 if value.fits_tag(*tag) {
@@ -8448,7 +8491,7 @@ impl SlotCheck {
                 while let Some(slot) = array.next_slot(from) {
                     if let Some(item) = array.value_at(slot) {
                         element
-                            .admits(item)
+                            .admits_at(item, arguments)
                             .map_err(|inner| format!("an array holding {inner}"))?;
                     }
                     from = slot + 1;
@@ -8474,7 +8517,7 @@ impl SlotCheck {
                     });
                     match held {
                         Some(item) if item.exact_tag() != Some(Tag::Unset) => {
-                            field.check.admits(item).map_err(|inner| {
+                            field.check.admits_at(item, arguments).map_err(|inner| {
                                 format!("an object whose `{}` is {inner}", field.name)
                             })?
                         }
@@ -8487,7 +8530,10 @@ impl SlotCheck {
                 Ok(())
             }
             Self::AnyOf(arms) => {
-                if arms.iter().any(|arm| arm.admits(value).is_ok()) {
+                if arms
+                    .iter()
+                    .any(|arm| arm.admits_at(value, arguments).is_ok())
+                {
                     Ok(())
                 } else {
                     // The deepest reason is the useful one when one arm came
@@ -8495,7 +8541,7 @@ impl SlotCheck {
                     Err(arms
                         .iter()
                         .find(|arm| !matches!(arm, Self::Tag(Tag::Null)))
-                        .and_then(|arm| arm.admits(value).err())
+                        .and_then(|arm| arm.admits_at(value, arguments).err())
                         .unwrap_or_else(|| describe_value(value)))
                 }
             }

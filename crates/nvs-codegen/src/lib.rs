@@ -3505,6 +3505,7 @@ fn runtime_slot_check(check: &nvs_ir::ir::SlotCheck) -> nvs_runtime::SlotCheck {
         }
         Ir::Class(label) => Rt::Class(label.to_string()),
         Ir::ClassRef(label) => Rt::ClassRef(label.to_string()),
+        Ir::Generic(class) => Rt::Generic(Box::new(runtime_slot_check(class))),
         Ir::Array(element) => Rt::Array(Box::new(runtime_slot_check(element))),
         Ir::Shape(fields) => Rt::Shape(
             fields

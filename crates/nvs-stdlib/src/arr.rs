@@ -95,6 +95,8 @@ use nvs_runtime::{
     Value,
 };
 
+use nvs_runtime::TypeArguments::{Proven, Unknown};
+
 use crate::ordering::compare_values;
 use crate::registry::{
     CaseDoc, ClassDoc, Const, CoreClass, CoreEnum, CoreMethod, CoreOption, CoreTy, EnumDoc,
@@ -2647,11 +2649,12 @@ nvs_runtime::nvs_helper! {
                 // One reference for the duration of the call, released right
                 // after: `call_callable` takes its own.
                 let key_arg = want.at(&base, slot);
-                let verdict = nvs_runtime::call_callable(ctx, args[1], &[value, key_arg.get()]);
+                let given = [value, key_arg.get()];
+                let verdict = nvs_runtime::call_callable_at(ctx, args[1], &given, Proven);
                 drop(key_arg);
                 verdict
             } else {
-                nvs_runtime::call_callable(ctx, args[1], &[value])
+                nvs_runtime::call_callable_at(ctx, args[1], &[value], Proven)
             };
             #[expect(
                 unsafe_code,
@@ -2727,11 +2730,12 @@ nvs_runtime::nvs_helper! {
                 // One reference for the duration of the call, released right
                 // after — `call_callable` takes its own.
                 let key_arg = want.at(&base, slot);
-                let mapped = nvs_runtime::call_callable(ctx, args[1], &[value, key_arg.get()]);
+                let given = [value, key_arg.get()];
+                let mapped = nvs_runtime::call_callable_at(ctx, args[1], &given, Proven);
                 drop(key_arg);
                 mapped
             } else {
-                nvs_runtime::call_callable(ctx, args[1], &[value])
+                nvs_runtime::call_callable_at(ctx, args[1], &[value], Proven)
             };
             // A throw partway through drops `out`, which releases every
             // result kept so far.
@@ -2814,7 +2818,7 @@ nvs_runtime::nvs_helper! {
                 .expect("next_slot only names live entries");
 
             // The old key is built only for a callback that takes it.
-            let named = call_with_key(ctx, args[1], want, value, || {
+            let named = call_with_key(ctx, args[1], want, Proven, value, || {
                 base.slot_key(slot)
                     .expect("next_slot only names live entries")
             })?;
@@ -2912,7 +2916,7 @@ nvs_runtime::nvs_helper! {
                 .value_at(slot)
                 .expect("next_slot only names live entries");
 
-            let named = call_with_key(ctx, args[1], want, value, || {
+            let named = call_with_key(ctx, args[1], want, Proven, value, || {
                 base.slot_key(slot)
                     .expect("next_slot only names live entries")
             })?;
@@ -4851,7 +4855,7 @@ nvs_runtime::nvs_helper! {
             match by {
                 None => count_into(&mut out, &key_bytes(&value, "groupCounts")?),
                 Some(callback) => {
-                    let named = call_with_key(ctx, callback, by_wants_key, value, || {
+                    let named = call_with_key(ctx, callback, by_wants_key, Unknown, value, || {
                         subject
                             .slot_key(slot)
                             .expect("next_slot only names live entries")
@@ -5696,10 +5700,13 @@ impl KeyArg {
 /// `($value)` alone, and no key is built for it.
 ///
 /// `want` is read once per walk with [`KeyArg::of`], as this module's doc says.
+/// `arguments` is `Proven` for a parameter the row declares with a signature,
+/// and `Unknown` for a `by` option ([`nvs_runtime::call_callable_at`]).
 fn call_with_key(
     ctx: &mut nvs_runtime::Ctx,
     callback: Value,
     want: KeyArg,
+    arguments: nvs_runtime::TypeArguments,
     value: Value,
     key: impl FnOnce() -> SlotKey,
 ) -> Result<OwnedValue, Fault> {
@@ -5707,11 +5714,12 @@ fn call_with_key(
         // One reference for the duration of the call, released right after:
         // `call_callable` takes its own.
         let key_arg = want.build(&key());
-        let answer = nvs_runtime::call_callable(ctx, callback, &[value, key_arg.get()]);
+        let given = [value, key_arg.get()];
+        let answer = nvs_runtime::call_callable_at(ctx, callback, &given, arguments);
         drop(key_arg);
         answer
     } else {
-        nvs_runtime::call_callable(ctx, callback, &[value])
+        nvs_runtime::call_callable_at(ctx, callback, &[value], arguments)
     };
     #[expect(
         unsafe_code,
@@ -5747,7 +5755,7 @@ fn find_slot(
         let value = subject
             .value_at(slot)
             .expect("next_slot only names live entries");
-        let verdict = call_with_key(ctx, predicate, want, value, || {
+        let verdict = call_with_key(ctx, predicate, want, Proven, value, || {
             subject
                 .slot_key(slot)
                 .expect("next_slot only names live entries")
@@ -5994,7 +6002,7 @@ nvs_runtime::nvs_helper! {
             let compared = match by {
                 None => value,
                 Some(by) => {
-                    let named = call_with_key(ctx, by, by_wants_key, value, || {
+                    let named = call_with_key(ctx, by, by_wants_key, Unknown, value, || {
                         subject
                             .slot_key(slot)
                             .expect("next_slot only names live entries")
@@ -6418,7 +6426,7 @@ fn comparison_subject(
         return Ok(held);
     };
 
-    let answer = call_with_key(ctx, by, by_wants_key, value, key)?.into_raw();
+    let answer = call_with_key(ctx, by, by_wants_key, Unknown, value, key)?.into_raw();
     extracted.0.push(answer);
     Ok(answer)
 }

@@ -457,7 +457,10 @@ fn compare(
     let member = label(member);
     let comparator = comparator_of(receiver);
     if comparator.tag() == Some(Tag::Object) {
-        let verdict = nvs_runtime::call_callable(ctx, comparator, &[left, right])?;
+        // The constructor's row declares the comparator's signature over `T`,
+        // so the checker compared the type arguments of both values.
+        let proven = nvs_runtime::TypeArguments::Proven;
+        let verdict = nvs_runtime::call_callable_at(ctx, comparator, &[left, right], proven)?;
         return sign_of(verdict, member);
     }
     // An object pair is `compare_values`'s own row, not a branch here: two

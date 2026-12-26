@@ -27,7 +27,7 @@
 
 use crate::abi::{Fault, NvsFn, OK};
 use crate::ctx::Ctx;
-use crate::object::{ClassDesc, NvsObj};
+use crate::object::{ClassDesc, NvsObj, TypeArguments};
 use crate::value::Value;
 
 /// The compiled address of `receiver`'s `name`, or `None` when its class
@@ -277,7 +277,7 @@ pub fn call_static_bound(
         ));
     }
     crate::callable::check_param_tags(&label, param_tags, args)?;
-    check_param_types(&label, row, args)?;
+    check_param_types(&label, row, args, TypeArguments::Unknown)?;
     call_at(ctx, Value::class_desc(desc), code, args).map(Some)
 }
 
@@ -285,7 +285,8 @@ pub fn call_static_bound(
 /// passes, after [`crate::callable`]'s `check_param_tags` ran the tag step:
 /// [`crate::object::check_declared`] against [`crate::MethodRow::param_classes`]
 /// and [`crate::MethodRow::param_checks`]. A row nothing told checks nothing
-/// here.
+/// here. `arguments` says whether the checker compared the type arguments of
+/// the objects passed.
 ///
 /// An argument that passes allocates nothing. The sentence is formatted only
 /// for an argument that does not.
@@ -299,6 +300,7 @@ pub(crate) fn check_param_types(
     callee: &dyn std::fmt::Display,
     row: &crate::MethodRow,
     args: &[Value],
+    arguments: TypeArguments,
 ) -> Result<(), Fault> {
     for (i, &arg) in args.iter().enumerate() {
         let classes = row.param_classes.get(i).and_then(Option::as_deref);
@@ -306,7 +308,7 @@ pub(crate) fn check_param_types(
         if classes.is_none() && check.is_none() {
             continue;
         }
-        let written = match crate::object::check_declared(None, classes, check, arg) {
+        let written = match crate::object::check_declared(None, classes, check, arg, arguments) {
             Ok(()) => continue,
             Err(
                 crate::object::Mismatch::Class(written) | crate::object::Mismatch::Rest(written),
@@ -607,7 +609,7 @@ fn call_erased_unchecked(
     slots[0] = receiver;
     slots[1..].copy_from_slice(&args[..arity]);
     crate::callable::check_param_tags(&callee, row.param_tags, &mut slots[1..])?;
-    check_param_types(&callee, row, &slots[1..])?;
+    check_param_types(&callee, row, &slots[1..], TypeArguments::Unknown)?;
     call_slots(ctx, row.code, slots)
 }
 

@@ -273,53 +273,33 @@ The session keeps the judgment, the tests and the register.
 
 ### State
 
-Stage 1 is done. Stage 2 is open. Every parameter row of the register is `guarded`. **One leak of a mark is confirmed and
-half fixed, and it also breaks memory safety: a check of a generic class does not see its type arguments.** The
-compile-time half is fixed. The run-time half is open and is the first item of `### Next`.
+Stage 1 is done. Stage 2 is open. Every parameter row of the register is `guarded`. **The leak of a generic class's type
+arguments is fixed in both halves for the paths that were read.** The search for other paths is the first item of `### Next`.
 
-`is` and `as` with a generic class compile only where the type of the value proves the type arguments (`E1034`,
-`reject_unproven_type_arguments` in `crates/nvs-types/src/expr/type_arguments.rs`). A class has one type for both halves
-of an iteration pair (`E1035`, `check_iteration_pairs` in `crates/nvs-types/src/conformance.rs`), also where one half
-comes through an interface that extends `Iterator`. A written `Foo::class` at `class<Iterator<int>>` is compared with its
-type arguments, in `as` and in a default (`class_is_a` in `crates/nvs-types/src/expr/operators.rs`). The rules are
-`rule:types/type-test` and `rule:iteration/concrete-generic-implements`. The case is
-`tests/conformance/reject/a-test-and-a-conversion-do-not-trust-a-type-argument.nvst`, one more guard for `quals.rs`'s row.
+- At compile time: E1034 and E1035, for `is`, `as` and an iteration pair (`crates/nvs-types/src/expr/type_arguments.rs`).
+- At run time: `slot_check` (`crates/nvs-ir/src/lower/mod.rs`) makes `SlotCheck::Generic`, which takes no value unless the
+  caller says `TypeArguments::Proven`. Only a `Core` parameter declared with `CoreTy::CallableSig` says so.
+- Guards for `quals.rs`'s row: `tests/conformance/reject/a-test-and-a-conversion-do-not-trust-a-type-argument.nvst`,
+  `tests/conformance/core/a-value-stored-or-passed-by-name-does-not-prove-its-type-arguments.nvst` and the case of 8f6264bc64.
 
-Checked for this fix, on the debug build: the build, clippy, the 8 changed or new cases, the changed test in
-`crates/nvs-types/tests/foreach.rs`, and the checks of the rules and the register. The two changed attacks were compiled
-and not run. `Sheet.nvs`, `Workbook.nvs` and `Template.nvs` of the spreadsheet extension report none of the errors.
-No other case or Rust test ran. `bun nv try` uses `target/release/nvs.exe`, which is older than this fix.
-
-The leaks of a callable, of an `object` and of `secret mixed` are fixed in 8f6264bc64, whose case is a guard for the same row.
-Four published programs reported a mark error about a plain string then, and nobody compared them with a run before it.
+Checked for the run-time half, on the debug build: the build, clippy, the output of its case, and the checks of the rules,
+the changes and the register. No other case and no Rust test ran. `bun nv try` needs `NVS_BIN=target/debug/nvs.exe`.
 
 The debugger shows no secret any more, but the result of a method that returns `secret mixed` has no test there.
 
 The three red jobs of the nightly run 51765271013 ran on 7d05d59a4c. Their fixes, dc97f8bab8 and db6e557a43, are on
-`main` and not pushed, so the sweep names these jobs until a push. The next push shows whether both hold.
+`main` and not pushed, so the sweep names these jobs until a push.
 
 ### Next
 
-- [ ] `crates/nvs-ir/src/lower/mod.rs:1180`, `slot_check`: **the run-time half of the same leak.** It turns
-  `CheckedTy::Class(name, _)` into a check of the class and drops the arguments. Each of these printed a pointer as a number:
-  - `object $o = $h; $o->it = G::texts();`, where the property is `Iterator<int>|null`.
-  - `callable $f = fn(Iterator<int> $i): int => { ... }; $f(G::texts());`
-  - `Core\Reflect::forObject($h)->call($h, "sum", [G::texts()])`, where the parameter is `Iterator<int>`.
-
-  A `covariant` parameter or property with a generic type is refused already (`E0883`). Proposal, not built: a new arm of
-  `SlotCheck` that takes no object, for a generic class unless it is a reserved interface with only `mixed` arguments. It
-  passes through `runtime_slot_check` (`crates/nvs-codegen/src/lib.rs:3497`), the `codec_enum!` in `crates/nvs-ir/src/stored.rs:60`
-  and `SlotCheck::admits` (`crates/nvs-runtime/src/object.rs:8392`). Read these before it is built:
-  - `call_prepared` (`crates/nvs-runtime/src/callable.rs:320`) runs the check for each `Core` member's callback too, unless the
-    value has `PROVEN_CALLABLE_BIT`. `callback_is_proven` (`crates/nvs-types/src/expr/assign.rs:213`) sets it only for a
-    function written in the call, at a generic member (`crates/nvs-types/src/expr/args.rs:2661`). Correct callbacks from a
-    variable would throw, so the mark must reach them first.
-  - `assert_proven` (`crates/nvs-runtime/src/callable.rs:382`) runs the same check in a debug build and would stop there.
-  - `check_fields` (`crates/nvs-runtime/src/object.rs:5378`) checks each decoded object. Whether a map or a set in a property
-    can be decoded was not read.
-
-  The search for other places that drop the arguments was stopped before it had a result. Not searched: `Core\Test` doubles,
-  call-site type arguments such as `Core\Cache::get<T>`, attributes, derived decoders and routes.
+- [ ] `crates/nvs-runtime/src/callable.rs:201`, `call_callable`: **the search for other paths that drop type arguments.** Not
+  searched: `Core\Test` doubles, call-site type arguments such as `Core\Cache::get<T>`, attributes, derived decoders and
+  routes. Correct programs that throw now, and that a later slice may allow:
+  - `Core\Arr::sort($sets, {by: fn(Core\ObjectSet<Tag> $s): int => ...})`, also `comparator` and the `by` of the other
+    members. `check_callable_option` (`crates/nvs-types/src/expr/args.rs:1432`) does not compare the function with `T`. Once it
+    does, the calls with `Unknown` in `crates/nvs-stdlib/src/arr.rs` can say `Proven`.
+  - `$typed(...$maps)` and `$typed->call($this, $map)`, which take the checked path also for a written signature
+    (`crates/nvs-ir/src/lower/call.rs:1048` and `:1305`). Read in the code, not run.
 - [ ] `crates/nvs-types/src/expr/quals.rs:600`, `check_key_qualifier`: a suspect, not run. `Core\Arr::groupCounts` over an
   `array<mixed>`, or with `by` a function that returns `mixed`, may give a visitor's text as a plain key, because the check
   asks `carries_tainted` and not `carries_unchecked`.
@@ -357,6 +337,9 @@ The three red jobs of the nightly run 51765271013 ran on 7d05d59a4c. Their fixes
 
 These may be red in the full gate:
 
+- A case, an example, an attack or a Rust test that gives an object to a property or a parameter with type arguments by
+  name, by `Core\Reflect`, through a bare `callable` or in a decode. `bun nv site --check stale` and the hash of
+  `Core\Reflect\ClassInfo::call` in the proofs were not run.
 - A case, an example or a Rust test that uses `is` or `as` with `Iterator<T>`, `Iterable<T>`, their keyed pair or a `Core`
   collection in a form the search by line did not match, such as a type on its own line. The changed test in
   `crates/nvs-codegen/tests/objects.rs` compiled and did not run.

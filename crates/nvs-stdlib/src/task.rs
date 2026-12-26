@@ -87,7 +87,9 @@
 use std::time::Duration;
 
 use nvs_runtime::host::{Bounds, Job, Outcome};
-use nvs_runtime::{Ctx, Fault, NvsArray, NvsObj, OwnedValue, Tag, ThrownClass, Value};
+use nvs_runtime::{
+    Ctx, Fault, NvsArray, NvsObj, OwnedValue, Tag, ThrownClass, TypeArguments, Value,
+};
 
 use crate::registry::{
     ClassDoc, Const, CoreClass, CoreMethod, CoreOption, CoreTy, ErrorDoc, MethodDoc, ParamDoc,
@@ -372,8 +374,11 @@ fn bounds(args: &[Value], at: usize, member: &str) -> Result<Bounds, Fault> {
 /// there. So a fault that would ordinarily become this helper's return status
 /// is recorded on the child's context instead, which is the same translation
 /// `nvs_runtime`'s helper ABI performs one frame further out.
+///
+/// `Core\Task::map` is the one member that passes arguments here, and its row
+/// declares the callback's signature, so the type arguments are proven.
 fn call_child(ctx: &mut Ctx, callback: Value, args: &[Value]) -> Value {
-    match nvs_runtime::call_callable(ctx, callback, args) {
+    match nvs_runtime::call_callable_at(ctx, callback, args, TypeArguments::Proven) {
         Ok(answer) => answer,
         // The callee already recorded what failed. Which tier it was is the
         // status, and a `FATAL` is said on the context because a job has no

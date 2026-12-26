@@ -30,6 +30,13 @@ position and the value given. A written signature discharges the same guard at c
 the mismatch is written. `Core\Arr::map($ints, fn (string $s): string => $s)` over an `array<int>`
 does not compile.
 
+**A bare `callable` gives no object to a parameter with type arguments.** The row check cannot test
+the `int` of an `Iterator<int>`, so the call throws a `LogicError`. A `Core` parameter declared with a
+signature compared the arguments where the callback was written, so its member says that they are
+proven (`nvs_runtime::call_callable_at`), and the check tests the class alone. A `Core` option declared
+`callable`, such as the `by` of `Core\Arr::sort`, compared nothing and throws. A member that says
+nothing throws too, so a new one fails closed.
+
 **A parameter that names a class is checked against the argument's ancestry at the callable's
 entry.** The tag check compares representations, and every class name, `object` and a shape share one
 tag, so it accepts an instance of an unrelated class. A named-class binding is read and written at a

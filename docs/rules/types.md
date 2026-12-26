@@ -2649,6 +2649,13 @@ position and the value given. A written signature discharges the same guard at c
 the mismatch is written. `Core\Arr::map($ints, fn (string $s): string => $s)` over an `array<int>`
 does not compile.
 
+**A bare `callable` gives no object to a parameter with type arguments.** The row check cannot test
+the `int` of an `Iterator<int>`, so the call throws a `LogicError`. A `Core` parameter declared with a
+signature compared the arguments where the callback was written, so its member says that they are
+proven (`nvs_runtime::call_callable_at`), and the check tests the class alone. A `Core` option declared
+`callable`, such as the `by` of `Core\Arr::sort`, compared nothing and throws. A member that says
+nothing throws too, so a new one fails closed.
+
 **A parameter that names a class is checked against the argument's ancestry at the callable's
 entry.** The tag check compares representations, and every class name, `object` and a shape share one
 tag, so it accepts an instance of an unrelated class. A named-class binding is read and written at a
@@ -3231,6 +3238,15 @@ per-argument check a bare `callable` call runs, so the `int`-into-`float` wideni
 name runs, so an argument passes what `$x is T` passes: an object of an admitted class, an array whose
 every element fits, an enum value one of the enum's cases has. A variadic parameter receives one array
 and each element is checked. A `covariant` parameter is checked by the method's own entry test.
+
+**A type with type arguments admits no object by name.** An object does not carry the `int` of an
+`Iterator<int>`, so no run-time check can test it ([`types/type-test`](types.md#types-type-test)). A write by name, a call by
+name and a decode refuse every object, and every class value, where the property or the parameter
+declares such a type, also inside an array, a shape or a union. `null` and an empty array pass, and so
+does an iteration interface with `mixed` for each argument. The program writes the property or calls
+the method through a variable of its class
+(`tests/conformance/core/a-value-stored-or-passed-by-name-does-not-prove-its-type-arguments.nvst`).
+
 `Core\Reflect\ClassInfo`'s `call` and `construct` and an isolate's entry run the same check. Nothing is
 converted on the way in or out: the arguments are already tagged values, and the result comes back
 tagged for the `mixed` the call's own type is. Every failure is a catchable throw on

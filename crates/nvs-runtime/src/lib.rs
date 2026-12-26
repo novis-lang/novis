@@ -307,8 +307,8 @@ pub use array::{
 pub use callable::{
     CALLABLE_ARITY_SLOT, CALLABLE_INVOKE, CALLABLE_PARAM_NAMES, CALLABLE_PARAM_NAMES_SLOT,
     CALLABLE_PARAM_TAG_ANY, CALLABLE_PARAM_TAGS_SLOT, CALLABLE_TARGET, NativeBody, call_callable,
-    call_callable_giving, callable_arity, callable_param_enum, callable_param_names,
-    callable_target, native_callable,
+    call_callable_at, call_callable_giving, callable_arity, callable_param_enum,
+    callable_param_names, callable_target, native_callable,
 };
 pub use ctx::{
     AnswerTable, AnsweredChild, AnsweredTls, AssertionOutcome, BodyNeed, BodySource, CALLS_OFFSET,
@@ -359,7 +359,7 @@ pub use object::{
     ConstantValue, Constructor, Door, EnumCases, EnumDesc, FIELD_STRIDE, FIELDS_OFFSET, FORMAT,
     FieldDefault, FoundRow, FreeState, HookRow, KeysPrivate, MethodRow, NvsObj, OBJ_ALIGN,
     OBJ_CLASS_OFFSET, OBJ_REFCOUNT_OFFSET, ObjHeader, Refusal, Rekey, ShapeCheck, ShapeCodec,
-    SlotCheck, SlotType, bodiless_floor, construct, construct_found, constructor_of,
+    SlotCheck, SlotType, TypeArguments, bodiless_floor, construct, construct_found, constructor_of,
     describe_value, field_offset, immortal_object_bytes, nvs_abstract_method, nvs_class_method,
     nvs_object_class_name, nvs_object_field_get, nvs_object_field_set, nvs_object_is_class,
     nvs_object_key_get, nvs_object_key_set, nvs_object_new, nvs_object_release, nvs_object_retain,

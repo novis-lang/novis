@@ -1175,13 +1175,24 @@ fn deep_check(id: TypeId, scope: &SlotScope<'_>) -> Option<SlotCheck> {
 /// case of another enum with the same backing passes when this enum has a
 /// case of that value, and is this enum's case from then on.
 ///
+/// A class with type arguments becomes [`SlotCheck::Generic`], because an
+/// object does not carry them. The exception is an iteration interface with
+/// `mixed` for each one, whose reader checks each value (`rule:types/type-test`).
+///
 /// **What it spends:** one sorted list of case values per enum-typed slot,
 /// once per process, and one binary search per enum value written by name.
 fn slot_check(id: TypeId, scope: &SlotScope<'_>) -> SlotCheck {
     let checked_types = scope.checked_types;
+    // Whether a class value's arguments are ones no object can show.
+    let unproven = |iteration: bool, args: &[TypeId]| {
+        let only_mixed = args
+            .iter()
+            .all(|&arg| matches!(checked_types.get(arg), CheckedTy::Mixed));
+        !(only_mixed && (args.is_empty() || iteration))
+    };
     match checked_types.get(id) {
-        CheckedTy::Class(name, _) => {
-            if scope.layouts.get(name.as_str()).is_some() {
+        CheckedTy::Class(name, args) => {
+            let class = if scope.layouts.get(name.as_str()).is_some() {
                 SlotCheck::Class(name.shared())
             } else if let Some(implementors) = nvs_types::core_interface_implementors(name) {
                 SlotCheck::AnyOf(
@@ -1194,10 +1205,18 @@ fn slot_check(id: TypeId, scope: &SlotScope<'_>) -> SlotCheck {
                 SlotCheck::Class(name.shared())
             } else {
                 SlotCheck::Repr(Ty::Object)
+            };
+            if unproven(name.is_reserved_global_interface(), args) {
+                SlotCheck::Generic(Box::new(class))
+            } else {
+                class
             }
         }
         CheckedTy::Callable => SlotCheck::Class(CALLABLE_MARKER.into()),
         CheckedTy::ClassRef(argument) => match checked_types.get(*argument) {
+            CheckedTy::Class(name, args) if unproven(name.is_reserved_global_interface(), args) => {
+                SlotCheck::Generic(Box::new(SlotCheck::ClassRef(name.shared())))
+            }
             CheckedTy::Class(name, _) => SlotCheck::ClassRef(name.shared()),
             _ => SlotCheck::Any,
         },

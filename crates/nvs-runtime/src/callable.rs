@@ -57,7 +57,7 @@
 
 use crate::abi::{Fault, NvsFn, OK};
 use crate::ctx::Ctx;
-use crate::object::{ClassDesc, NvsObj, ObjHeader};
+use crate::object::{ClassDesc, NvsObj, ObjHeader, TypeArguments};
 use crate::value::{Tag, Value};
 
 /// The one method a callable's captured-environment class answers. Must agree
@@ -152,8 +152,9 @@ pub(crate) enum TagCheck {
     /// Nothing proved what the arguments hold: the callee is reached through
     /// bare `callable` or from a `Core` member's own roster, where the callback
     /// arrived as a value and its declared parameters are the callable object's
-    /// metadata alone.
-    Required,
+    /// metadata alone. The check reads tags and classes, and [`TypeArguments`]
+    /// says whether the checker compared what an object cannot show.
+    Required(TypeArguments),
     /// The call site's callee carried a written signature, so `nvs_types`
     /// checked every argument against a declared parameter type and `nvs-ir`
     /// inserted the one conversion the tag check would otherwise have
@@ -199,7 +200,27 @@ pub(crate) enum TagCheck {
 /// checker only admits an `rule:types/callable-values` callable value where a `callable` is
 /// expected, and no `Core` member offers fewer than its published signature says it does.
 pub fn call_callable(ctx: &mut Ctx, callable: Value, args: &[Value]) -> Result<Value, Fault> {
-    call_callable_with(ctx, callable, args, TagCheck::Required, None)
+    call_callable_at(ctx, callable, args, TypeArguments::Unknown)
+}
+
+/// [`call_callable`], where the caller says whether the checker compared the
+/// type arguments of the objects in `args`, such as the `int` of an
+/// `Iterator<int>`. A `Core` member passes [`TypeArguments::Proven`] only for a
+/// parameter its registry row declares with a full signature
+/// (`CoreTy::CallableSig`), because a bare `callable` does not fit there. An
+/// option declared `callable` takes any function, so its types stay unknown.
+///
+/// # Errors
+///
+/// As [`call_callable`]. With [`TypeArguments::Unknown`], a parameter that
+/// declares a class with type arguments refuses every object.
+pub fn call_callable_at(
+    ctx: &mut Ctx,
+    callable: Value,
+    args: &[Value],
+    arguments: TypeArguments,
+) -> Result<Value, Fault> {
+    call_callable_with(ctx, callable, args, TagCheck::Required(arguments), None)
 }
 
 /// [`call_callable`], where the caller gives away its reference to
@@ -210,7 +231,9 @@ pub fn call_callable(ctx: &mut Ctx, callable: Value, args: &[Value]) -> Result<V
 /// fails before it or the callable declares fewer parameters, this function
 /// releases it. Either way the caller holds no reference to it afterwards.
 /// `Core\Arr::reduce` gives its carry this way
-/// (`rule:types/a-replaced-value-is-changed-in-place`).
+/// (`rule:types/a-replaced-value-is-changed-in-place`). Its row declares the
+/// callback's full signature, so the type arguments are proven, as
+/// [`call_callable_at`] says.
 ///
 /// # Errors
 ///
@@ -221,7 +244,8 @@ pub fn call_callable_giving(
     args: &[Value],
     given: usize,
 ) -> Result<Value, Fault> {
-    call_callable_with(ctx, callable, args, TagCheck::Required, Some(given))
+    let tags = TagCheck::Required(TypeArguments::Proven);
+    call_callable_with(ctx, callable, args, tags, Some(given))
 }
 
 /// How many slots, the receiver included, [`call_callable_with`] builds in its
@@ -317,13 +341,13 @@ fn call_prepared(
     } else {
         tags
     };
-    if tags == TagCheck::Required {
+    if let TagCheck::Required(arguments) = tags {
         check_param_tags(
             &"a `callable`",
             callable_param_tags(callable)?,
             &mut slots[1..],
         )?;
-        crate::dispatch::check_param_types(&"a `callable`", row, &slots[1..])?;
+        crate::dispatch::check_param_types(&"a `callable`", row, &slots[1..], arguments)?;
     } else if cfg!(debug_assertions) && callable.is_proven_callable() {
         assert_proven(callable, row, &slots[1..]);
     }
@@ -383,7 +407,10 @@ fn assert_proven(callable: Value, row: &crate::MethodRow, args: &[Value]) {
     let mut copy = args.to_vec();
     let checked = callable_param_tags(callable)
         .and_then(|word| check_param_tags(&"a proven `callable`", word, &mut copy))
-        .and_then(|()| crate::dispatch::check_param_types(&"a proven `callable`", row, args));
+        .and_then(|()| {
+            let proven = TypeArguments::Proven;
+            crate::dispatch::check_param_types(&"a proven `callable`", row, args, proven)
+        });
     let converted = copy.iter().zip(args).any(|(after, before)| {
         after.tag_byte() != before.tag_byte() || after.bits() != before.bits()
     });
@@ -476,7 +503,7 @@ pub unsafe extern "C" fn nvs_call_callable(
     )]
     unsafe {
         crate::run_helper(ctx, args, argc, out, |ctx, args| {
-            callable_call_body(ctx, args, TagCheck::Required)
+            callable_call_body(ctx, args, TagCheck::Required(TypeArguments::Unknown))
         })
     }
 }
@@ -591,7 +618,8 @@ crate::nvs_helper! {
             }
             entries
         };
-        call_callable_from_nvs(ctx, args[0], &entries, TagCheck::Required)
+        let tags = TagCheck::Required(TypeArguments::Unknown);
+        call_callable_from_nvs(ctx, args[0], &entries, tags)
     }
 }
 

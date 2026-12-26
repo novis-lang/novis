@@ -800,6 +800,18 @@
       "breaking": true,
       "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:H/VI:H/VA:H/SC:N/SI:N/SA:N",
       "features": [
+        "Core\\Reflect\\ClassInfo::call",
+        "lang:iteration/the-two-interfaces"
+      ],
+      "text": "Some properties and parameters have a type such as `Iterator<int>` or `Core\\ObjectMap<Tag, int>`. Giving them an object through an `object` variable, `Core\\Reflect` or a plain `callable` now throws an error. Before, an iterator of strings was accepted there, and the loop read memory at a wrong address.",
+      "instead": "Use a variable of the class to write the property or call the method. For a function, write the full type, such as `callable(Iterator<int>): int`."
+    },
+    {
+      "kind": "fixed",
+      "security": true,
+      "breaking": true,
+      "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:H/VI:H/VA:H/SC:N/SI:N/SA:N",
+      "features": [
         "lang:types/qualifiers-tainted-and-secret"
       ],
       "text": "`as` no longer changes the result type of a `callable`. Before, `$f as callable(): string` compiled for a function that returns an `int`, and the call read memory at a wrong address.",
