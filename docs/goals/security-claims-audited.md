@@ -319,8 +319,6 @@ The session keeps the judgment, the tests and the register.
 
 Stages 1 to 3 are done, and stage 4 is under way. No confirmed hole is open. The register has 777 `unexamined` rows.
 
-This session closed the first two items of the last list:
-
 - A static mount checked a resolved path and opened it by name. A test swapped a folder of the root for a link in between, and
   the server sent the file behind it, also through `Prefetch`. An open that only reads is one call now that refuses every link
   (`open_unlinked`, `crates/nvs-runtime/src/beneath.rs`), with the walk behind it, and the static mount opens through it. All read
@@ -330,19 +328,7 @@ This session closed the first two items of the last list:
   a guest's budget through a planted link. It was green at its first run on Windows, and did not run on Linux. The two rows of
   `wasi:filesystem` have their guards.
 
-The session before settled three suspects of the first readers and closed most gaps of the source scans:
-
-- `Core\Net::connectLocal` and `listenLocal` checked `net.local` on the resolved path and then used the written one. A test planted a
-  link in between, and the connect reached the socket behind it. Both go through `connect_local` and `bind_local`
-  (`crates/nvs-runtime/src/beneath.rs`) now: `/proc/self/fd` on Linux, and a look before and after the call on macOS. The test was
-  red before the fix and is green after it on Linux. The macOS way ran on Linux through its own test and never on macOS.
-- A `require` that leaves the folder `script.spawn` grants is allowed on purpose. `rule:security/script-spawn-capability` has the reason.
-- `crates/nvs-stdlib/tests/capability.rs` has a new test, `every_reach_past_std_is_in_a_file_this_list_names`. It lists each file that
-  opens a socket, a database or a file through another crate, and refuses the two imports that hid a name from the scans.
-- `every_door_names_the_capability_its_member_declares` did not know `resolve_for` and `file_to_send`, which earlier sessions
-  added. It knows both now, and reads the capability of a `resolve_for` call.
-
-Three first readers went over the whole table in an earlier session. Their reports are pointers: the second reader of each part did
+The macOS way of `connect_local` and `bind_local` never ran on macOS either. Three first readers went over the whole table in an earlier session. Their reports are pointers: the second reader of each part did
 not run, and no guard they named was opened.
 
 Green: clippy over the tree on Windows, the new tests, `security-claims --check`, `site --check changes` and `rules --check`.
