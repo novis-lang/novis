@@ -11990,6 +11990,12 @@
     {
       "claim": "Memory unsafety",
       "at": "crates/nvs-ir/src/ownership.rs",
+      "path": "a value lent to a call stays alive while another task of the request runs at a poll inside that call",
+      "state": "unexamined"
+    },
+    {
+      "claim": "Memory unsafety",
+      "at": "crates/nvs-ir/src/ownership.rs",
       "path": "a value read from a property stays alive while a later write ends a generator whose `finally` replaces it, or a member runs the `compareTo` of a callback's result",
       "state": "guarded",
       "guards": [

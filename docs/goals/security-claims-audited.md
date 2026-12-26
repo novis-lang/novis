@@ -204,6 +204,12 @@ only while somebody has its reference. So `value_to_string`, `call_method` and t
 `unsafe` on each reader, which would put a block at every call and compare nothing, and a borrowed handle type at every call. It costs that the
 compiler does not find a copy read too late. A function that takes a reference over says so, and its caller passes `into_raw()` and never `get()`.
 
+**A task keeps its core while a call has a lent slot.** At a poll inside such a call, a task of a group does not yield, and a handler of `Core\Signal` waits.
+Only a group's task has siblings that share its objects, so a request's own code still yields. It costs one load, one add and two stores per lent call that may
+poll. It also costs fairness: a long lent call in a group's task keeps the core until it returns or `cpu_time` stops it. Isolation wins over that latency.
+Declined: a `Safepoint` that counts as writing anything, because every function polls at its entry, so no Novis callee would be lent a slot and
+`$this->items = $this->addItem($this->items, $x)` would copy each time. Declined: `null` in the slot, because a callback may read the old value there.
+
 **Lanes.** Stage 1 comes first. Stages 2 to 9 share only the register, and run in order.
 
 **The split in stages 2 to 9.** Two `reader` subagents per part of the surface, as above, on their own model.
@@ -325,7 +331,9 @@ finish. Code after `finish()` would then run in a `catch`, which its page rules 
 - [ ] `crates/nvs-ir/src/ir.rs:3535`: what each `Helper` is listed to do is what it does: whether it runs a program's
   code, throws, waits or keeps an argument. A test compares the list with a run where that is possible.
   - [x] The functions that classify a `Helper` are listed, in `### Next`.
-  - [ ] It is settled whether another task may write a lent slot at a safepoint's yield, and a hole gets its fix.
+  - [x] It is settled whether another task may write a lent slot at a safepoint's yield. It may, and it is a hole.
+  - [ ] The tree is searched for the same cause: a borrowed value that crosses a poll or a wait.
+  - [ ] No sibling and no `Core\Signal` handler runs at a poll inside a lent call, and a case is red without the fix.
   - [ ] It is settled whether the handler of `Core\Fatal::onLimit` may write a lent slot inside a helper.
   - [ ] Each list is compared with the body of each helper, and a second reader doubts the result.
   - [ ] A test compares a list with a run, and the reasons that are false are written again.
@@ -376,7 +384,8 @@ finish. Code after `finish()` would then run in a `catch`, which its page rules 
 
 ### State
 
-Stages 1 to 5 are done, and stage 6 has one item left. The register has 210 `unexamined` rows, and none is an `unsafe` row. Clippy is green on Windows.
+Stages 1 to 5 are done. Stage 6 has one item left, and **one confirmed hole is open**, the first item of `### Next`. The last session changed no code, so it built nothing. 
+The register has 211 `unexamined` rows. The new one is the hole's, "a value lent to a call stays alive while another task of the request runs at a poll inside that call". It gets its guard with the fix.
 
 - **The search for a check that a method reference skips is done, and it found two holes. Both are fixed.** Each new case ran by name and is green. Clippy is green.
   - A reference to `Core\Ldap\Connection::add` took attribute names from a visitor. It is `E0793` now (`refuse_ldap_add_method_ref`, `crates/nvs-types/src/expr/calls.rs`).
@@ -401,13 +410,27 @@ Stages 1 to 5 are done, and stage 6 has one item left. The register has 210 `une
 Stage 6, the `unsafe` code of the other crates. A hole needs its search for the same cause, its test, its fix, and an entry with a CVSS 4.0 vector.
 
 
-- [ ] `crates/nvs-ir/src/ir.rs:3581`: the last item of the stage, what each `Helper` is listed to do. Its checkpoints are in the stage. Two suspects come first. Both were read and not run.
-  - **A yield at a safepoint.** `InstKind::effects` (`crates/nvs-ir/src/ir.rs:5386`) says that a `Safepoint` does nothing, and `may_park` (`crates/nvs-ir/src/effects.rs:509`) names `Core` calls alone.
-    `nvs_safepoint` yields at the end of a time slice (`crates/nvs-runtime/src/ctx/safepoint.rs:1551`). A sibling of `Core\Task::all` might then write a slot that is lent to a callee with a loop.
-    Not read: whether the scheduler runs a sibling at `yield_slice`, and how a handler of `Core\Signal` at a poll is covered. The rule puts both off only inside an abandoned `finally`.
-    First test: two callables of `Core\Task::all` on one object, one in `$o->rows = change($o->rows)` with a long loop in `change`, and one that replaces `$o->rows`.
+- [ ] `crates/nvs-ir/src/ownership.rs:1408`: **an open hole, confirmed and not fixed. Fix it first.** A task of `Core\Task::all` can free a value that another task has lent to a call.
+  - **The proof.** Object `$shop` has `array<int> $rows`, made at run time with three entries. Task `a` runs `$shop->rows = Shop::change($shop->rows)`, a static method that counts to 60,000,000 and then
+    appends 100. Task `b` sets `$shop->rows = []` and makes 64 small arrays. The debug build printed `[0,1,2,3,100]`, and `--no-in-place` prints `[0,1,2,100]`. With
+    `$shop->rows = Core\Arr::map($shop->rows, fn(int $x): int => { a loop of 30,000,000; return $x + 10; })` in task `a`, the process aborted at `crates/nvs-runtime/src/array.rs:3494`, "a released array holds
+    the caller's reference". `--no-in-place` prints `[10,11,12]`. The release build was not run.
+  - **The cause.** `nvs_safepoint` yields at the end of a time slice (`crates/nvs-runtime/src/ctx/safepoint.rs:1551`), and `yield_slice` (`crates/nvs-host/src/group.rs:214`) runs the sibling. `InstKind::effects`
+    (`crates/nvs-ir/src/ir.rs:5386`) says that a `Safepoint` does nothing. The poll that matters is inside the lent call: a Novis callee, or a callback of a `Core` member. `quiet` (`ownership.rs:2156`) refuses
+    any other call that runs program code between the slot's read and its store.
+  - **The planned fix**, designed and not started. It is in *Standing decisions*. A new word in `Ctx` beside `unwinding`, with its offset, counts the lent calls in flight. A new `InstKind::LendHold` goes just
+    before the call: in `lend_to_callees` where `lent.chain` is not empty, so not for `lend_local`, and in `run_function` where the lent `CoreCall` has an argument other than the subject that may be a callable.
+    `emit_invoke` and `emit_helper` (`crates/nvs-codegen/src/emit.rs:3903`) load the word and store it plus one, and store the old word back right after the call and before the status check. So every way out
+    restores it. A hold that no call takes must be an internal error of the compile. The matches to extend are in `ir.rs`, `effects.rs`, `debug_ends.rs`, `print.rs` and `emit.rs`.
+  - At a poll with the word not zero, `nvs_safepoint` puts off the yield where `Ctx::task_child` is set, and the handler of `Core\Signal` always. Each flag stays raised.
+  - Owed with it: a case in `tests/conformance/in-place/` with both forms and a static property, `rule:types/a-replaced-value-is-changed-in-place`, the module docs of `effects.rs` and `ownership.rs`, and a security
+    entry in `website/src/data/changes.json`. Its vector is not chosen. The rule's answers for memory unsafety and for a program pattern (`AT:P`) apply.
+  - **The search for the same cause was started and stopped with no result.** Ask it again: a read of a property with no retain in the lowering that crosses a call or a poll, `drop_loop_reference`
+    (`ownership.rs:1133`) on anything but a local, the wait of `late_init.rs`, and any wait outside a `CoreCall`, such as the log write of `DeprecationCheck`.
+- [ ] `crates/nvs-ir/src/ir.rs:3581`: the last item of the stage, what each `Helper` is listed to do. Its checkpoints are in the stage.
   - **The limit handler.** `run_member` (`crates/nvs-runtime/src/abi.rs:1006`) runs the handler of `Core\Fatal::onLimit` before the body of any helper, also one whose row in `may_run_user_code` is
-    `false`. The breach then always ends the call with `FATAL`. Not read: whether a landing block still uses a lent value after the handler replaced its slot.
+    `false`. The breach then always ends the call with `FATAL`. By reading, compiled code looks safe: `lent::body` separates before a change after which a poll is reachable, and the pass removes the releases of
+    the lent value. Not run. Not read: whether a member of `arr.rs` touches its subject after its callback failed. First test: a handler that replaces the slot, with the limit met inside such a callback.
   - The lists: `Helper::may_run_user_code` (`ir.rs:5558`), `InstKind::consumes` (`ir.rs:5522`), `takes` (`debug_ends.rs:350`), `quiet` (`forms.rs:2139`), `releases_an_element` (`ownership.rs:895`),
     `may_free_an_element` (`ownership.rs:2135`) and `use_of` (`ownership/lent.rs:182`).
   - No list says which helper throws, and none is needed: `emit_status_check` (`crates/nvs-codegen/src/emit.rs:6024`) refuses to compile a helper call with no error edge. So the documentation
@@ -1076,6 +1099,8 @@ These may be red in the full gate:
 
 ### Backlog
 
+- No code that raises `SafepointFlags::SHUTDOWN` was found outside tests, so a handler of `Core\Signal::onShutdown` may never run on a real signal. A task of a group that polls with the flag raised lowers it for the
+  whole request, and has no handler of its own (`crates/nvs-runtime/src/ctx/safepoint.rs:1604`). The first was a text search, the second was read. Neither was run.
 - **The last four `unsafe` rows, of `service.rs`, `elevate.rs`, `debug/open.rs` and `dispatch.rs` of `nvs-cli`, are `guarded`.** Nine new Windows tests ran by name and are green.
   - `a_service_is_registered_started_stopped_and_removed` (`service.rs`) returned at once here. It runs only where `GITHUB_ACTIONS` is set and the process is elevated. It never ran in full, and whether
     the Windows runner is elevated was not checked. The registration, the start and the whole of `dispatch.rs` have no other guard.
