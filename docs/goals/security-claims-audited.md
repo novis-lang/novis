@@ -296,40 +296,39 @@ The session keeps the judgment, the tests and the register.
 ### State
 
 Stages 1 and 2 are done. Stage 3 is open: the row of `crates/nvs-config/src/trust.rs` is `guarded`, and 224 of its rows are
-`unexamined`: 209 of the table `shared-state` and 15 written by hand.
+`unexamined`: 209 of the table `shared-state` and 14 written by hand.
 
 Landed in this session:
 
 - The HTTP client reads past a `1xx` reply, and a `101` nobody asked for is an error. Its register row is guarded.
 - Two `heap 1` lines at once no longer wait for each other. The second one gets `{"busy":true}`. The rule says 4096 bytes now.
 - The debug viewer's whole request, and its TLS handshake, must arrive within 60 seconds.
+- The compile cache judges each shard folder once per process and each artifact at each load, by owner and rights. One that
+  fails is deleted. The warning about a refused directory names `nvs cache clear`.
+- A long-lived session value is gone once its long clock ends, on both stores. The row of `crates/nvs-stdlib/src/session` is
+  guarded.
 
-A second reader has now doubted the first four items, in the code and with nothing run. `### Next` has the ones that stand.
+A second reader has doubted the first two items of `### Next`, in the code and with nothing run.
 Safe by that reading: the dedupe columns, tokens and session keys, the queue on PostgreSQL and SQLite, the pool resets of
 PostgreSQL, MySQL and SQL Server, and the viewer's `Host`, `Origin` and forwarded `Content-Type`, which goes out with the CSP and
 `nosniff`.
 
-Green: the build, clippy, the four new tests by name on Windows, `bun nv rules --check`, `bun nv security-claims --check` and
-`bun nv site --check changes`. The two tests of the HTTP client were red before the fix. The other two were not run on the old
-code. Nothing ran in WSL. The three red jobs of the nightly run 51765271013 are of 7d05d59a4c. Their
+Green: the build, clippy, the new tests by name on Windows, `bun nv rules --check`, `bun nv security-claims --check` and
+`bun nv site --check changes`. The tests of the HTTP client, the compile cache and the long clock were red before their fix.
+The other two were not run on the old code. The tests of `cache::tests` also ran green in WSL, and the library tests with
+`session` in their name on Windows. Nothing else ran in WSL. The three red jobs of the nightly run 51765271013 are of 7d05d59a4c. Their
 fixes dc97f8bab8 and db6e557a43 are on `main` and not pushed, so the sweep names these jobs until a push.
 
 ### Next
 
-Stage 3, in this order. Both readers agree on the first four items, so each starts with its test.
+Stage 3, in this order. Both readers agree on the first two items, so each starts with its test.
 
-- [ ] `crates/nvs-cli/src/cache.rs:783`: `load` does not check who owns an artifact or its shard folder. `Cache::new` judges the
-  root alone, and the `chmod` of our own help is not recursive. So an account that made a shard while the root was open can
-  still plant native code there. The file's metadata is read already, so an owner and mode test costs nothing on Unix. Windows
-  needs one check per shard and process. The test on Unix: a shard with mode `0777` under a root with `0755`, a well-formed
-  artifact in it, and `load` returns `None`.
 - [ ] `crates/nvs-stdlib/src/queue.rs:450`: `queue` and `tag` have no collation, so MySQL, MariaDB and SQL Server take `mail` and
   `Mail` as one queue, and a claim or a purge crosses them. The `queue.purge` grant names one queue exactly. A binary collation
-  in `crates/nvs-db/src/ddl.rs:345` is the direct fix, and it needs a migration of the existing table. Two applications on one
-  database share the queue `default` also, and no rule says so.
-- [ ] `crates/nvs-stdlib/src/session.rs:1309`: neither store removes a long value at `long_until` when it loads a record. A
-  session opened by id moves only the short clock, so its long values stay readable for as long as it is used. The test:
-  `long_until` in the past, `short_until` in the future, open by id, and the key is absent.
+  in `crates/nvs-db/src/ddl.rs:345` would need a migration, and `rule:core-classes/schema-vocabulary-is-closed` declines
+  collations. The other way needs no migration: a second, exact comparison beside the indexed one in each statement of MySQL
+  and SQL Server. `grep "queue = " crates/nvs-stdlib/src/queue.rs` lists them, from `:1079` to `:2047`. Not looked at: how
+  each statement binds one more value. Two applications on one database share the queue `default` also, and no rule says so.
 - [ ] `crates/nvs-db/src/sqlite.rs:1956`: `clean` leaves `changes()` and `total_changes()` of the last request. SQLite cannot set
   `total_changes()` back, so the authorizer may have to refuse it. No live test of a reset reads a lock on any driver
   (`crates/nvs-db/tests/pool_reuse.rs:622`).
@@ -359,6 +358,9 @@ Stage 3, in this order. Both readers agree on the first four items, so each star
 
 These may be red in the full gate:
 
+- A test that opens a cache folder to other accounts below its root, or one that stores a session with a long-lived value and
+  no long clock. The website stamps of `tools:cli/the-compile-cache`, whose `about.md` changed. The unsafe register has one more
+  block in `crates/nvs-config/src/trust.rs` (`check_open`), in a row that is `unexamined` anyway.
 - A test that reads two `heap 1` replies at once, or one that keeps a viewer connection open for more than 60 seconds between
   two requests. The website stamps of `Core\Http\Client` and `tools:cli/the-debug-viewer`.
 - A test or a page that names `session.sqlite` in the data folder itself, a list of the subfolders of `.nvsdata` or of a
