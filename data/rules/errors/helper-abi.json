@@ -7,6 +7,7 @@
   ],
   "guardedBy": [
     "benches/abi-probe/tests/unwind_unavailable.rs",
-    "benches/abi-probe/tests/invariants.rs"
+    "benches/abi-probe/tests/invariants.rs",
+    "crates/nvs-runtime/src/abi.rs"
   ]
 }

@@ -915,6 +915,58 @@ pub unsafe fn run_helper<F>(
 where
     F: FnOnce(&mut Ctx, &[Value]) -> HelperResult,
 {
+    // The caller's contract, passed on unchanged.
+    unsafe { run_member::<F, false>(ctx, args, arity, out, body) }
+}
+
+/// [`run_helper`] for the owning entry of a member (`crate::owned`).
+///
+/// An `Ok` from `body` means that it took its subject's reference. The caller
+/// releases the subject on every status but `OK`, so an `Ok` always becomes
+/// `OK` here, and a cancelled request stops at its next poll or member call.
+///
+/// # Safety
+///
+/// As [`run_helper`]'s.
+#[expect(
+    unsafe_code,
+    reason = "the pointer contract is `run_helper`'s, stated by the caller"
+)]
+pub unsafe fn run_owning_helper<F>(
+    ctx: *mut Ctx,
+    args: *const Value,
+    arity: usize,
+    out: *mut Value,
+    body: F,
+) -> i32
+where
+    F: FnOnce(&mut Ctx, &[Value]) -> HelperResult,
+{
+    // The caller's contract, passed on unchanged.
+    unsafe { run_member::<F, true>(ctx, args, arity, out, body) }
+}
+
+/// The one body of [`run_helper`] and [`run_owning_helper`]. `OWNS` says that an
+/// `Ok` took the subject's reference.
+///
+/// # Safety
+///
+/// As [`run_helper`]'s.
+#[expect(
+    unsafe_code,
+    reason = "this is the one place the helper ABI's pointer contract is \
+              discharged; every helper reaches it through `nvs_helper!`"
+)]
+unsafe fn run_member<F, const OWNS: bool>(
+    ctx: *mut Ctx,
+    args: *const Value,
+    arity: usize,
+    out: *mut Value,
+    body: F,
+) -> i32
+where
+    F: FnOnce(&mut Ctx, &[Value]) -> HelperResult,
+{
     // Before anything else and dropped after everything else: from here to the
     // return, a task standing on this stack is one a host may not force-unwind.
     // See [`HelperFrame`].
@@ -1007,7 +1059,11 @@ where
         // and the callee was checked in its own frame.
         #[cfg(debug_assertions)]
         if !matches!(result, Err(Fault::Pending(_))) {
-            overshoot_backstop::<F>(ctx, peak_before);
+            if OWNS && result.is_ok() {
+                crate::owned::Taken::run(|| overshoot_backstop::<F>(ctx, peak_before));
+            } else {
+                overshoot_backstop::<F>(ctx, peak_before);
+            }
         }
         let result = result.map_err(|fault| match ctx.memory_breach() {
             // A member that failed *while* the request crossed its ceiling
@@ -1037,8 +1093,9 @@ where
         // The task was cancelled while the body waited, and the body may have
         // ignored it, as a wait for a blocking job must. Neither its result nor
         // its throw reaches the program
-        // (`rule:concurrency/cancellation-runs-no-user-code`).
-        if ctx.cancelled() {
+        // (`rule:concurrency/cancellation-runs-no-user-code`). An owning entry
+        // asked before it took its subject, and may not fail after that.
+        if ctx.cancelled() && !(OWNS && result.is_ok()) {
             return Err(stopped_by_cancellation(ctx, result));
         }
         result
@@ -1072,7 +1129,7 @@ where
 /// the error it threw, and gives the status that stops the request. A member that
 /// already stopped the request, or exited, keeps its own status.
 #[cold]
-fn stopped_by_cancellation(ctx: &mut Ctx, result: Result<Value, i32>) -> i32 {
+pub(crate) fn stopped_by_cancellation(ctx: &mut Ctx, result: Result<Value, i32>) -> i32 {
     match result {
         #[expect(
             unsafe_code,
@@ -1441,10 +1498,10 @@ macro_rules! nvs_helper {
                 };
                 #[allow(
                     unsafe_code,
-                    reason = "the caller's contract is exactly `run_helper`'s"
+                    reason = "the caller's contract is exactly `run_owning_helper`'s"
                 )]
                 unsafe {
-                    $crate::run_helper(ctx, args, arity, out, body)
+                    $crate::run_owning_helper(ctx, args, arity, out, body)
                 }
             }
 
@@ -1839,9 +1896,85 @@ mod tests {
     // `nvs_helper!` emits `pub` entry points; inside this private test module
     // they are deliberately unreachable from outside the crate.
     #![allow(unreachable_pub)]
+    // The tests call the owning entries, and never the `HELPER` beside each.
+    #![allow(dead_code)]
 
     use super::*;
+    use crate::NvsStr;
     use crate::value::Tag;
+
+    // The body ignores that its request was cancelled while it waited, as a
+    // member that waits for a blocking job does.
+    nvs_helper! {
+        /// Cancels its own request, then returns its bytes.
+        fn nvs_test_cancelled_owner(ctx, args: [1]) -> (), owns NvsStr {
+            let _ = ctx.cancel();
+            let _ = args;
+            Ok(())
+        } apply(_plan, subject) {
+            Value::bytes(subject)
+        }
+    }
+
+    nvs_helper! {
+        /// Panics after it took its string.
+        fn nvs_test_panicking_owner(_ctx, _args: [1]) -> (), owns NvsStr {
+            Ok(())
+        } apply(_plan, _subject) {
+            panic!("a bug after the take")
+        }
+    }
+
+    /// An owning entry whose request was cancelled during `check` leaves the
+    /// subject's reference with its caller, whose error path releases it.
+    #[test]
+    #[expect(unsafe_code, reason = "the entry is called as compiled code calls it")]
+    fn a_cancelled_owning_member_leaves_its_subject_with_the_caller() {
+        let mut ctx = Ctx::buffered();
+        let held = NvsStr::new(b"a subject long enough to be on the heap");
+        let args = [Value::bytes(held.clone())];
+        let mut out = Value::null();
+        let status =
+            unsafe { nvs_test_cancelled_owner::owned(&raw mut ctx, args.as_ptr(), &raw mut out) };
+        assert_eq!(status, FATAL);
+        assert!(ctx.cancelled());
+        assert_eq!(held.refcount(), 2, "the caller's reference was released");
+        // The caller's error path.
+        drop(unsafe { crate::OwnedValue::from_raw(args[0]) });
+        assert_eq!(held.refcount(), 1);
+    }
+
+    /// A panic after the take returns no status, because each one would have
+    /// the caller free the subject again. The child process runs the call.
+    #[test]
+    #[cfg_attr(miri, ignore = "it starts a process")]
+    #[expect(unsafe_code, reason = "the entry is called as compiled code calls it")]
+    fn a_panic_after_the_take_ends_the_process() {
+        const CHILD: &str = "NVS_TEST_PANIC_AFTER_THE_TAKE";
+        if std::env::var_os(CHILD).is_some() {
+            let mut ctx = Ctx::buffered();
+            let args = [Value::text("a subject long enough to be on the heap")];
+            let mut out = Value::null();
+            // A status that comes back ends this child as a passed test.
+            let _ = unsafe {
+                nvs_test_panicking_owner::owned(&raw mut ctx, args.as_ptr(), &raw mut out)
+            };
+            return;
+        }
+        let ended = std::process::Command::new(std::env::current_exe().expect("this test's path"))
+            .args([
+                "--exact",
+                "abi::tests::a_panic_after_the_take_ends_the_process",
+                "--nocapture",
+            ])
+            .env(CHILD, "1")
+            .output()
+            .expect("the child starts");
+        let printed = String::from_utf8_lossy(&ended.stdout);
+        let reported = String::from_utf8_lossy(&ended.stderr);
+        assert!(!ended.status.success(), "{printed}{reported}");
+        assert!(reported.contains("a bug after the take"), "{reported}");
+    }
 
     /// A short text is quoted whole, and a long one is cut to
     /// [`QUOTED_BYTES`] on a character boundary, then `…`.

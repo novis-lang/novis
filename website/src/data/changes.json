@@ -5,6 +5,15 @@
       "security": true,
       "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:H/VI:H/VA:H/SC:N/SI:N/SA:N",
       "features": [
+        "Core\\Session::getSecret"
+      ],
+      "text": "`Core\\Session::getSecret` now frees its key once when the request is cancelled during the call. Before, it could free the key twice, and another request could then read or change wrong data."
+    },
+    {
+      "kind": "fixed",
+      "security": true,
+      "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:H/VI:H/VA:H/SC:N/SI:N/SA:N",
+      "features": [
         "Core\\Json::decodeAs",
         "Core\\Json::encode",
         "Core\\Arr::sort",

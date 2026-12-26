@@ -27,6 +27,13 @@
 //! consumed, by the result or by the release, and on `THROWN` or `FATAL` from
 //! `check` it is still the caller's.
 //!
+//! **After the take, the only status is `OK`.** The caller releases the subject
+//! on every other status, so one returned after the take would free it twice.
+//! [`run_owned`] therefore reads the cancellation before it takes, and
+//! [`crate::run_owning_helper`] returns `OK` for a finished `apply` also where
+//! the request was cancelled meanwhile: its next poll or member call stops it.
+//! A panic after the take ends the process (`rule:errors/helper-abi`).
+//!
 //! The lowering reaches the owning symbol only through [`Entry::owned`], which
 //! each stdlib module's `address` returns beside the borrowed address. So a
 //! member the table does not name as owning is only ever called borrowed: a
@@ -203,6 +210,32 @@ pub fn run_borrowed<S: OwnedSubject, P>(
     Ok(apply(plan, subject))
 }
 
+/// Ends the process if a panic unwinds past it, for the code that runs after an
+/// owning entry took its subject.
+///
+/// The unwind may have freed the subject already, and the caller's error path
+/// releases it on every status but `OK`. So no status is safe to return, and a
+/// second free would reach memory that another request may use
+/// (`rule:errors/helper-abi`). The panic hook has written the message by then.
+/// It costs nothing where nothing panics.
+pub(crate) struct Taken;
+
+impl Taken {
+    /// Runs `body`, and ends the process where it panics.
+    pub(crate) fn run<T>(body: impl FnOnce() -> T) -> T {
+        let guard = Self;
+        let result = body();
+        std::mem::forget(guard);
+        result
+    }
+}
+
+impl Drop for Taken {
+    fn drop(&mut self) {
+        std::process::abort();
+    }
+}
+
 /// The owning entry's body: `check` over the borrowed arguments, then `apply`
 /// over the reference the caller passed in the subject's slot.
 ///
@@ -212,6 +245,10 @@ pub fn run_borrowed<S: OwnedSubject, P>(
 ///
 /// What `check` returns, or a fatal fault for a subject of the wrong kind. On
 /// either, the subject's reference is still the caller's.
+///
+/// A request that was cancelled during `check` ends here, before the take. Its
+/// plan may own references and has no release of its own, so `apply` runs over
+/// a second handle and the result is released.
 ///
 /// # Safety
 ///
@@ -232,13 +269,24 @@ pub unsafe fn run_owned<S: OwnedSubject, P>(
         return Err(Fault::fatal(NOT_THE_SUBJECT));
     }
     let plan = check(ctx, args)?;
+    if ctx.cancelled() {
+        let shared = args
+            .get(slot)
+            .and_then(S::share)
+            .ok_or_else(|| Fault::fatal(NOT_THE_SUBJECT))?;
+        let unread = apply(plan, shared);
+        return Err(Fault::Pending(crate::abi::stopped_by_cancellation(
+            ctx,
+            Ok(unread),
+        )));
+    }
     // `fits` held above and `check` read the arguments borrowed, so the slot
     // still carries the reference the caller transferred.
     let subject = args
         .get(slot)
         .and_then(|value| unsafe { S::take(value) })
         .ok_or_else(|| Fault::fatal(NOT_THE_SUBJECT))?;
-    Ok(apply(plan, subject))
+    Ok(Taken::run(|| apply(plan, subject)))
 }
 
 /// Stops the request where a compiled read finds a lent property's poison
