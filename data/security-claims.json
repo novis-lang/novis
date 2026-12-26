@@ -12172,7 +12172,11 @@
       "claim": "Memory unsafety",
       "table": "unsafe",
       "path": "crates/nvs-host/src/group.rs",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-host/src/group.rs::a_group_that_throws_releases_the_answer_of_a_finished_sibling",
+        "test:crates/nvs-host/src/group.rs::a_spawn_takes_its_argument_once_and_a_refused_one_leaves_it"
+      ]
     },
     {
       "claim": "Memory unsafety",

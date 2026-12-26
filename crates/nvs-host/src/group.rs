@@ -378,8 +378,9 @@ enum Ending {
 #[derive(Debug, Default)]
 struct Slot {
     /// `Some` once the child returned without throwing. Still `None` at the end
-    /// means the child was cancelled, or never started.
-    answer: Option<Value>,
+    /// means the child was cancelled, or never started. Owned, so a group that
+    /// returns no answers releases each one it was given.
+    answer: Option<OwnedValue>,
     output: Vec<u8>,
     assertions: Vec<AssertionOutcome>,
     /// How long the child's own body ran, which is what
@@ -461,7 +462,13 @@ impl Child {
         // rather than a flags read here: a request nobody is observing must not
         // read a clock, and the parent already asked that question once.
         let began = self.timed.then(Instant::now);
-        let answer = job(ctx);
+        #[expect(
+            unsafe_code,
+            reason = "a job transfers the one reference its answer is"
+        )]
+        // SAFETY: `Job` returns a reference of its own, and nothing else in
+        // this function reads the raw value.
+        let answer = unsafe { OwnedValue::from_raw(job(ctx)) };
         let wall = began.map(|at| at.elapsed());
         // A cancelled child did not fail. It ran until a member told it it was
         // cancelled and then stopped by `rule:errors/propagation`'s return status, so its
@@ -478,6 +485,16 @@ impl Child {
         // `take_thrown` needs it back.
         let failed = !cancelled && ctx.pending().is_some();
         let thrown = failed.then(|| ctx.take_thrown());
+        // A helper that threw may still have handed back a value, and it is not
+        // an answer. It is released here, before the group is borrowed, because
+        // a release may run a `finally` that parks, and a sibling that ends
+        // meanwhile borrows the group too.
+        let answer = if cancelled || failed || fatal.is_some() || exited.is_some() {
+            drop(answer);
+            None
+        } else {
+            Some(answer)
+        };
         let output = ctx.take_buffered_output().unwrap_or_default();
         let assertions = ctx.take_assertions();
         let statements = ctx.take_statement_count();
@@ -488,49 +505,20 @@ impl Child {
         slot.assertions = assertions;
         slot.wall = wall;
         slot.statements = statements;
-        if cancelled {
-            // What it echoed before it was stopped, it did echo, so the two
-            // fields above are still filed. The value is not an answer.
-            #[expect(
-                unsafe_code,
-                reason = "the job transferred this reference and no slot will \
-                          take it"
-            )]
-            drop(unsafe { OwnedValue::from_raw(answer) });
-            return;
-        }
+        // Empty for a cancelled child too. What it echoed before it was
+        // stopped, it did echo, so the fields above are still filed.
+        slot.answer = answer;
         if let Some(message) = fatal {
-            #[expect(
-                unsafe_code,
-                reason = "the job transferred this reference and the limit means \
-                          no slot will take it"
-            )]
-            drop(unsafe { OwnedValue::from_raw(answer) });
             group.fatal.get_or_insert(message);
             return;
         }
         if let Some(code) = exited {
-            #[expect(
-                unsafe_code,
-                reason = "the job transferred this reference and the `exit` means \
-                          no slot will take it"
-            )]
-            drop(unsafe { OwnedValue::from_raw(answer) });
             group.exited.get_or_insert(code);
             return;
         }
         let Some(thrown) = thrown else {
-            slot.answer = Some(answer);
             return;
         };
-        // A helper that threw may still have handed back a value; it is not an
-        // answer, and this is the one owner of it.
-        #[expect(
-            unsafe_code,
-            reason = "the job transferred this reference and the throw means no \
-                      slot will take it"
-        )]
-        drop(unsafe { OwnedValue::from_raw(answer) });
         if group.thrown.is_none() {
             group.thrown = Some(thrown);
             return;
@@ -821,16 +809,15 @@ fn collect(ctx: &mut Ctx, group: &Rc<RefCell<Group>>, ending: Option<Ending>) ->
         || failed.is_some()
         || matches!(ending, Some(Ending::TimedOut | Ending::Cancelled))
     {
-        for slot in &mut group.slots {
-            if let Some(answer) = slot.answer.take() {
-                #[expect(
-                    unsafe_code,
-                    reason = "the group is not returning these, so this is the \
-                              last owner of each"
-                )]
-                drop(unsafe { OwnedValue::from_raw(answer) });
-            }
-        }
+        // Taken out first, because a release may run a `finally`, and no
+        // borrow of the group is held over a program's code.
+        let unread: Vec<OwnedValue> = group
+            .slots
+            .iter_mut()
+            .filter_map(|slot| slot.answer.take())
+            .collect();
+        drop(group);
+        drop(unread);
         return match (fatal, exited, failed, ending) {
             (Some(message), _, _, _) => Outcome::Fatal(message),
             (None, Some(code), _, _) => Outcome::Exited(code),
@@ -847,7 +834,11 @@ fn collect(ctx: &mut Ctx, group: &Rc<RefCell<Group>>, ending: Option<Ending>) ->
         // was still completing, which takes a spawn the scheduler refused from
         // inside its own turn. Null keeps the vector the length the member's
         // return type promises rather than shortening it silently.
-        .map(|slot| slot.answer.take().unwrap_or_else(Value::null))
+        .map(|slot| {
+            slot.answer
+                .take()
+                .map_or_else(Value::null, OwnedValue::into_raw)
+        })
         .collect();
     Outcome::Completed(answers)
 }
@@ -1575,6 +1566,107 @@ mod tests {
         sched.run();
 
         assert_eq!(*seen.borrow(), "Exited(3)");
+    }
+
+    /// Another reference to `value`, for a seam that takes one over.
+    fn another(value: &OwnedValue) -> Value {
+        value.clone().into_raw()
+    }
+
+    /// A group that ends on a throw releases the answer a sibling already gave,
+    /// once: the group was that answer's last owner.
+    #[test]
+    fn a_group_that_throws_releases_the_answer_of_a_finished_sibling() {
+        let mut sched = Scheduler::new();
+        let answer = OwnedValue::bytes(nvs_runtime::NvsStr::new(b"a finished answer"));
+        let given = answer.clone();
+        let seen = Rc::new(RefCell::new(String::new()));
+        let out = Rc::clone(&seen);
+
+        sched.spawn(ctx_with_error_class(), TaskRoot::Request, move |ctx| {
+            let jobs: Vec<Job> = vec![
+                Box::new(move |_: &mut Ctx| given.into_raw()),
+                Box::new(|child: &mut Ctx| {
+                    child.set_pending("the sibling threw");
+                    Value::null()
+                }),
+            ];
+            *out.borrow_mut() = match group(ctx, jobs, Bounds::default()) {
+                Outcome::Threw(thrown) => thrown.message(),
+                other => format!("not a throw: {other:?}"),
+            };
+        });
+        sched.run();
+
+        assert_eq!(*seen.borrow(), "the sibling threw");
+        assert_eq!(answer.get().refcount(), Some(1), "the answer is freed once");
+    }
+
+    /// Spawns the method `Job::run` with `args`, joins it where it started, and
+    /// says how many references to `args` are left beside the test's own.
+    fn left_by_a_spawn(ctx: Ctx, args: &OwnedValue) -> (bool, usize) {
+        let mut sched = Scheduler::new();
+        let started = Rc::new(RefCell::new(false));
+        let out = Rc::clone(&started);
+        let given = another(args);
+        sched.spawn(ctx, TaskRoot::Request, move |ctx| {
+            let entry = Entry::Method {
+                label: "Job::run".to_owned(),
+                names: Vec::new(),
+            };
+            let running = with_current(|host| {
+                host.start_isolate(
+                    ctx,
+                    entry,
+                    given,
+                    Output::Capture,
+                    Placement::Here,
+                    Narrowing::default(),
+                )
+            })
+            .expect("a turn installs a host");
+            if let Ok(running) = running {
+                *out.borrow_mut() = true;
+                drop(running.join(ctx));
+            }
+        });
+        sched.run();
+        let left = args.get().refcount().expect("a counted value") - 1;
+        (*started.borrow(), left)
+    }
+
+    /// A spawn takes the caller's reference over where a child starts, and
+    /// leaves exactly that one with the caller where the start is refused. The
+    /// fault edge of the call releases it then.
+    #[test]
+    fn a_spawn_takes_its_argument_once_and_a_refused_one_leaves_it() {
+        let text = || nvs_runtime::NvsStr::new(b"an argument of a spawn");
+
+        let started = OwnedValue::bytes(text());
+        assert_eq!(left_by_a_spawn(ctx_with_error_class(), &started), (true, 0));
+
+        // A limit refuses before the graph walk, and the seam still says `Ok`,
+        // with the limit pending on the caller.
+        let mut limited = ctx_with_error_class();
+        let table: toml::Table = "[limits]\nmax_tasks = 0\n".parse().expect("valid TOML");
+        limited.set_config(std::sync::Arc::new(nvs_config::Snapshot {
+            config: table.clone().try_into().expect("a block this tree has"),
+            table,
+            ..nvs_config::Snapshot::default()
+        }));
+        let refused = OwnedValue::bytes(text());
+        assert_eq!(left_by_a_spawn(limited, &refused), (true, 1));
+
+        // The graph walk refuses a function, after the seam took its own
+        // reference.
+        let function = crate::isolate::tests::callable_value();
+        #[expect(unsafe_code, reason = "the fixture transfers its one reference")]
+        // SAFETY: `callable_value` returns a new object nothing else owns.
+        let function = unsafe { OwnedValue::from_raw(function) };
+        assert_eq!(
+            left_by_a_spawn(ctx_with_error_class(), &function),
+            (false, 1)
+        );
     }
 
     /// A child the worker cannot give a stack ends its group on a limit, so

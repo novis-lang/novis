@@ -1992,7 +1992,7 @@ fn release(value: Value) {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
     use crate::scheduler::{Scheduler, current_task};
     use nvs_runtime::{
@@ -2043,7 +2043,7 @@ mod tests {
     /// A callable, built the way `nvs_runtime::graph`'s walk recognizes one:
     /// a class carrying `ClassTable::set_callable`'s bit. Leaked, because a
     /// descriptor's address is its identity.
-    fn callable_value() -> Value {
+    pub(crate) fn callable_value() -> Value {
         let mut table = ClassTable::new();
         let id = table.define("Callable", &["arity"], &[]);
         #[expect(
