@@ -1043,7 +1043,7 @@ pub(crate) fn infer_static_call(
         // this is the whole of what `crate::conformance` would otherwise have
         // asked of one. See [`crate::conformance::check_double_answers`].
         crate::conformance::check_double_answers(
-            owner, name, &written, &arg_types, &slots, expr.span, env,
+            owner, name, &written, args, &arg_types, &slots, expr.span, env,
         );
         // A member that opens an isolate, which its row says by marking an
         // entry parameter — `rule:concurrency/an-upgrade-is-spawn-shaped`'s `Core\Socket::upgrade`. Its entry

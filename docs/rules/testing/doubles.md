@@ -5,7 +5,12 @@ unimplemented, and an answer that cannot stand in for the method it names are ea
 The third is `rule:types/callable-arity` and `rule:types/callable-variance` asked of a callable and
 nothing more: a field may declare fewer parameters than the method and accept wider ones, and is
 refused only where it would turn away what a call site passes or hand back something that call site
-was never promised. `Core\Test::partial<T>($real, {...})` overrides named methods and delegates the
+was never promised. The answers are an anonymous object written in the call, and any other argument
+is `E0401`: an `object` names no field, and a variable of a shape type can hide a field with a wrong
+result or lack an optional one. A bare `callable` as an answer is `E0828`, because it names no result
+type and nothing compares the result while the program runs
+(`tests/conformance/reject/a-double-takes-only-functions-the-compiler-can-compare.nvst`).
+`Core\Test::partial<T>($real, {...})` overrides named methods and delegates the
 rest to a real implementation, except a default method of `T` the real class does not override: that
 runs its interface body with the partial as `$this`, as on a double without that field, so a call it
 makes to a replaced method reaches the replacement.

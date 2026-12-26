@@ -3,6 +3,29 @@
     {
       "kind": "fixed",
       "security": true,
+      "breaking": true,
+      "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:H/VI:H/VA:H/SC:N/SI:N/SA:N",
+      "features": [
+        "lang:types/callable-classes-object-shapes"
+      ],
+      "text": "Writing a function, a generator or a `Core` collection to a field of an anonymous object through an `object` variable now throws an error. So does a class value of another class. Before, a collection of strings was accepted in a field for a collection of numbers, and the program read memory at a wrong address.",
+      "instead": "Write the field through a variable that has the type of the anonymous object."
+    },
+    {
+      "kind": "fixed",
+      "security": true,
+      "breaking": true,
+      "cvss": "CVSS:4.0/AV:L/AC:L/AT:P/PR:N/UI:A/VC:H/VI:H/VA:H/SC:N/SI:N/SA:N",
+      "features": [
+        "Core\\Test::double",
+        "Core\\Test::partial"
+      ],
+      "text": "The functions of a test double are now written in the call, as `{ name: fn() => ... }`. A variable or a plain `callable` does not compile there. Before, a function with a wrong return type was accepted, and the test read a string as a number.",
+      "instead": "Write the anonymous object in the call. For a function in a variable, declare the full type, such as `callable(): int`."
+    },
+    {
+      "kind": "fixed",
+      "security": true,
       "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:N/VI:H/VA:N/SC:N/SI:N/SA:N",
       "features": [
         "Core\\Db::connect"

@@ -1,0 +1,53 @@
+--TEST--
+A test double takes an anonymous object written in the call, and each function has a full type: a plain `callable`, an `object`, a parameter whose type can hide a field and one with an optional field do not compile — `rule:testing/doubles`
+--FILE--
+<?nvs
+interface Counter {
+    public function count(): int;
+    public function total(): int;
+}
+
+final class Real implements Counter {
+    public function count(): int { return 1; }
+    public function total(): int { return 2; }
+}
+
+final class Make {
+    // The object may have a `total` that returns a string.
+    public static function hidden({count: callable(): int} $answers): Counter {
+        return Core\Test::partial<Counter>(new Real(), $answers);
+    }
+
+    // The object may have no `total`.
+    public static function optional({count: callable(): int, total?: callable(): int} $answers): Counter {
+        return Core\Test::double<Counter>($answers);
+    }
+}
+
+// The function returns a string, and a plain `callable` does not say so.
+callable $plain = fn(): string => "text";
+Counter $a = Core\Test::partial<Counter>(new Real(), {count: $plain});
+
+object $erased = {count: fn(): string => "text"};
+Counter $b = Core\Test::partial<Counter>(new Real(), $erased);
+
+// These compile: a literal, also in parentheses, and a variable with a full type.
+callable(): int $typed = fn(): int => 3;
+Counter $c = Core\Test::partial<Counter>(new Real(), ({count: $typed}));
+--EXPECT--
+
+--EXPECTF-ERROR--
+error[E0401]: expected an anonymous object written in this call, found `{ count: callable(): int }`
+   --> case.nvs:15:%d
+%A
+error[E0401]: expected an anonymous object written in this call, found `{ count: callable(): int, total?: callable(): int }`
+   --> case.nvs:20:%d
+%A
+error[E0828]: `count:` answers `Counter::count` with `callable`
+   --> case.nvs:26:%d
+%A
+error[E0401]: expected an anonymous object written in this call, found `object`
+   --> case.nvs:29:%d
+%A
+error: aborting due to 4 errors
+To read what a code means and how to fix it, run `nvs agent show <code>`.

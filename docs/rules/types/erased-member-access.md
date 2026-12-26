@@ -17,7 +17,10 @@ For all three:
   write through an erased view can **never create a field**. An anonymous object has no declared class, and its slot carries no declared
   type, so its write is checked against the value the field has now: the new value has the same
   exact type, an object's class is the current one's or a subclass of it, a nested anonymous object
-  passes the same check field by field, and each array element has the shape of some current element.
+  passes the same check field by field, and each array element has the shape of some current element. A
+  class value names the current class or a subclass of it. A `Core` class with type arguments, a
+  generator and a function admit only the current object itself, because no instance shows its types
+  (`tests/conformance/lang/a-write-through-object-to-a-field-of-an-anonymous-object-does-not-prove-its-type-arguments.nvst`).
   This refuses some writes the declared type allows: a `{pet: ?Dog}` field that is `null` takes only
   `null`, an empty array takes only an empty array, and an absent optional field takes nothing. It
   spends nothing per object, which a declared type carried by each anonymous object would.

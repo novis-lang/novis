@@ -51,7 +51,9 @@
 
 use nvs_diagnostics::{Diagnostic, Span, code};
 use nvs_hir::{QName, SymbolKind};
-use nvs_syntax::ast::{ClassDecl, ClassMember, ClassMemberKind, Modifier, Visibility};
+use nvs_syntax::ast::{
+    CallArgs, ClassDecl, ClassMember, ClassMemberKind, ExprKind, Modifier, Visibility,
+};
 use rustc_hash::FxHashSet;
 
 use crate::Env;
@@ -1941,13 +1943,23 @@ fn own_obligations(qname: &QName, env: &Env<'_>, out: &mut Vec<(QName, String)>)
 /// written — the declared parameter is `object`
 /// (`rule:types/object-top`), because the constraint this position really
 /// carries is the interface the *call site* wrote and no registry row can name
-/// that. An argument that is not a shape at all therefore names no method,
-/// which for a `double` is every method missing at once: there is no answer it
-/// could default to.
+/// that.
+///
+/// **The argument is an anonymous object written at the call**, and anything
+/// else is `E0401`. At run time each field of the object answers its method.
+/// The type `object` names no field, and a value with more fields fits a shape
+/// parameter, so the type of a variable can hide a field no check compared. An
+/// optional field can also be absent. The type of a literal has exactly the
+/// fields it writes.
+#[expect(
+    clippy::too_many_arguments,
+    reason = "the call's own parts, each of which one of the questions reads"
+)]
 pub(crate) fn check_double_answers(
     owner: &QName,
     method: &str,
     written: &[TypeId],
+    args: &CallArgs,
     arg_types: &[TypeId],
     slots: &[ArgSlot],
     call_span: Span,
@@ -1992,7 +2004,36 @@ pub(crate) fn check_double_answers(
         );
         return;
     }
-    let named = answered_methods(answers_at, arg_types, slots, env);
+    let Some(index) = slots
+        .iter()
+        .position(|slot| *slot == ArgSlot::Param(answers_at))
+    else {
+        // The argument count is already an error.
+        return;
+    };
+    let CallArgs::List(list) = args else {
+        return;
+    };
+    let (Some(arg), Some(ty)) = (list.get(index), arg_types.get(index).copied()) else {
+        return;
+    };
+    if !matches!(arg.value.unparenthesized().kind, ExprKind::AnonObject(_)) {
+        let found = env.interner.describe(ty);
+        env.diags.report(
+            Diagnostic::error(
+                code::E_TYPE_MISMATCH,
+                format!("expected an anonymous object written in this call, found `{found}`"),
+            )
+            .with_primary(arg.value.span, "not an anonymous object".to_owned())
+            .with_help(format!(
+                "write the functions in the call: `{owner}::{method}<{interface}>(...)` takes \
+                 `{{ name: fn(...) => ... }}`, so the compiler can compare each function with \
+                 its method"
+            )),
+        );
+        return;
+    }
+    let named = answered_methods(ty, env);
 
     // Every field first, so a shape that both misnames one method and omits
     // another reads as the two mistakes it is, in the order `rule:testing/doubles`'s
@@ -2072,6 +2113,9 @@ pub(crate) fn check_double_answers(
 /// return are what a double is held to, with no comparison of its own: a
 /// callable declaring fewer parameters than the method is accepted here for the
 /// reason `nvs_runtime::callable` accepts it at the call.
+///
+/// A bare `callable` is refused. It names no result type, and nothing compares
+/// the result at the call, so a `string` would be read as the method's `int`.
 fn check_answer_signatures(
     interface: &QName,
     named: &[(String, TypeId)],
@@ -2086,13 +2130,6 @@ fn check_answer_signatures(
         if sig.interface_private {
             continue;
         }
-        // Bare `callable` carries no parameter list to compare
-        // (`rule:types/callable-values`), and that is the accepted case
-        // rather than a refusal: the field promises a callable and nothing more,
-        // which is what `nvs_runtime::callable` checks a tag at a time.
-        if matches!(env.interner.get(*field), Ty::Callable) {
-            continue;
-        }
         let expected = env
             .interner
             .callable_sig(sig.params.to_vec(), sig.return_ty);
@@ -2101,17 +2138,25 @@ fn check_answer_signatures(
         }
         let found = env.interner.describe(*field);
         let wanted = env.interner.describe(expected);
+        let help = if matches!(env.interner.get(*field), Ty::Callable) {
+            format!(
+                "a plain `callable` does not say what it returns. Write the function in this \
+                 call, or declare the variable as `{wanted}`"
+            )
+        } else {
+            format!(
+                "the field must be a callable that a caller of `{name}` can use. It may declare \
+                 fewer parameters than `{name}`. Each parameter it declares must accept the \
+                 method's argument, and its return type must fit the method's return type"
+            )
+        };
         env.diags.report(
             Diagnostic::error(
                 code::E_DOUBLE_METHOD_SIGNATURE,
                 format!("`{name}:` answers `{declaring}::{name}` with `{found}`"),
             )
             .with_primary(call_span, format!("`{declaring}::{name}` is `{wanted}`"))
-            .with_help(format!(
-                "the field must be a callable that a caller of `{name}` can use. It may declare \
-                 fewer parameters than `{name}`. Each parameter it declares must accept the \
-                 method's argument, and its return type must fit the method's return type"
-            )),
+            .with_help(help),
         );
     }
 }
@@ -2126,23 +2171,9 @@ fn check_answer_signatures(
 /// owes is a method's *signature*, and the shape is where the answer's is
 /// written.
 ///
-/// The argument is found through its [`ArgSlot`] rather than by position, so a
-/// call writing `answers:` by name is read exactly as the positional spelling
-/// is. An argument that filled no parameter, or one whose type is not a shape,
-/// answers nothing — see [`check_double_answers`] for what that then means.
-fn answered_methods(
-    param: usize,
-    arg_types: &[TypeId],
-    slots: &[ArgSlot],
-    env: &Env<'_>,
-) -> Vec<(String, TypeId)> {
-    let Some(index) = slots.iter().position(|slot| *slot == ArgSlot::Param(param)) else {
-        return Vec::new();
-    };
-    let Some(ty) = arg_types.get(index) else {
-        return Vec::new();
-    };
-    match env.interner.get(*ty) {
+/// `ty` is the type of the literal [`check_double_answers`] requires.
+fn answered_methods(ty: TypeId, env: &Env<'_>) -> Vec<(String, TypeId)> {
+    match env.interner.get(ty) {
         Ty::Shape(fields) => fields
             .iter()
             .map(|field| (field.name.clone(), field.ty))

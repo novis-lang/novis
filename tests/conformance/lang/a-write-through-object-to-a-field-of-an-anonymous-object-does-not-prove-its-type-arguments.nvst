@@ -1,0 +1,89 @@
+--TEST--
+A write through `object` to a field of an anonymous object throws for a value whose types the program cannot compare: a collection, a generator, a function and a class value of another class — `rule:types/erased-member-access`
+--FILE--
+<?nvs
+namespace App;
+
+use Core\ObjectMap;
+use Iterator;
+use RuntimeError;
+use App\Lazy;
+
+// Each function and each generator below has one class for every `V`.
+extend ObjectMap<K, V> as Lazy {
+    public function later(V $v): callable(): V { return fn(): V => $v; }
+    public function once(V $v): Iterator<V> { yield $v; }
+}
+
+class Tag { public int $n = 1; }
+final class Sub extends Tag {}
+final class Text { public string $n = "text"; }
+
+type All = {
+    map: ObjectMap<Tag, int>,
+    items: Iterator<int>,
+    make: callable(): int,
+    cls: class<Tag>,
+    list: array<ObjectMap<Tag, int>>,
+    inner: {map: ObjectMap<Tag, int>},
+};
+
+final class Check {
+    public static function attempt(string $what, callable(): void $body): void {
+        try {
+            $body();
+            echo $what, ": no error\n";
+        } catch (RuntimeError $e) {
+            echo $what, ": RuntimeError\n";
+        }
+    }
+
+    public static function text(): class<Text> { return Text::class; }
+    public static function sub(): class<Sub> { return Sub::class; }
+    public static function tag(): class<Tag> { return Tag::class; }
+}
+
+ObjectMap<Tag, int> $numbers = new ObjectMap<Tag, int>();
+ObjectMap<Tag, string> $texts = new ObjectMap<Tag, string>();
+All $all = {
+    map: $numbers,
+    items: $numbers->once(1),
+    make: $numbers->later(1),
+    cls: Check::tag(),
+    list: [$numbers],
+    inner: {map: $numbers},
+};
+object $o = $all;
+
+// Each of these would give a string to code that reads an `int`.
+Check::attempt("collection", fn(): void => { $o->map = $texts; });
+Check::attempt("generator", fn(): void => { $o->items = $texts->once("a"); });
+Check::attempt("function", fn(): void => { $o->make = $texts->later("a"); });
+Check::attempt("class value", fn(): void => { $o->cls = Check::text(); });
+array<ObjectMap<Tag, string>> $list = [$texts];
+Check::attempt("array", fn(): void => { $o->list = $list; });
+Check::attempt("nested object", fn(): void => { $o->inner = {map: $texts}; });
+
+// The same object and a subclass keep the type of the field.
+Check::attempt("same collection", fn(): void => { $o->map = $numbers; });
+Check::attempt("subclass", fn(): void => { $o->cls = Check::sub(); });
+
+// The refused writes stored nothing.
+callable(): int $make = $all->make;
+echo $make() + 1, "\n";
+foreach ($all->items as int $item) { echo $item + 1, "\n"; }
+class<Tag> $cls = $all->cls;
+Tag $made = new $cls();
+echo $made->n + 1, "\n";
+--EXPECT--
+collection: RuntimeError
+generator: RuntimeError
+function: RuntimeError
+class value: RuntimeError
+array: RuntimeError
+nested object: RuntimeError
+same collection: no error
+subclass: no error
+2
+2
+2

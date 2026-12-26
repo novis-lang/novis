@@ -1434,6 +1434,12 @@ fn descriptors() -> &'static Descriptors {
             // Every descriptor this loop defines is a `Core` class, which only
             // a `Core` member makes (`nvs_runtime::ClassDesc::refusal`).
             table.set_core(id);
+            if crate::registry::GENERIC_CLASSES
+                .iter()
+                .any(|(generic, _)| *generic == class.name)
+            {
+                table.set_generic(id);
+            }
             if class.name == crate::ast::NODE_NAME {
                 node = Some(id);
             }

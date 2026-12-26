@@ -515,13 +515,14 @@ codes! {
     /// is not a callable at all is named by this too — nothing else at the call
     /// asks what a field holds, since the declared parameter is `object`.
     ///
-    /// A field typed bare `callable` is accepted: it carries no parameter list
-    /// to compare (`rule:types/callable-values`), and the call it stands
-    /// in for is checked one argument at a time by `nvs_runtime::callable`.
+    /// A field typed bare `callable` is named by this too: it declares no
+    /// result type (`rule:types/callable-values`), and nothing compares the
+    /// result while the program runs.
     pub const E_DOUBLE_METHOD_SIGNATURE: Code = Code::new("E0828").card(
         "The function given for this method of the test double does not fit the method's declaration. \
          It may have fewer parameters, but each parameter must accept what callers pass, and \
-         its return type must match.",
+         its return type must match. A plain `callable` never fits, because it does not say what \
+         it returns.",
     );
 
     /// A method reference names a method the class or interface it names does

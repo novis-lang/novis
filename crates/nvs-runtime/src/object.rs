@@ -819,6 +819,10 @@ pub struct ClassDesc {
     /// [`ClassTable::set_core`] writes it. **Cost:** one `bool` per class,
     /// once per process, not per instance.
     is_core: bool,
+    /// Whether the class has type arguments, such as the `int` of a
+    /// `Core\ObjectMap<Tag, int>`. [`ClassTable::set_generic`] writes it.
+    /// **Cost:** one `bool` per class, once per process, not per instance.
+    is_generic: bool,
     /// The field slots `==` compares on an instance of this class, in place of
     /// the object's address, and the hash that agrees with it reads. Empty for
     /// every class but the value classes, the six `Core\Time` ones and
@@ -2207,6 +2211,14 @@ impl ClassDesc {
         self.is_core
     }
 
+    /// Whether two instances of this class can have different types that the
+    /// class does not show. That is a class with type arguments, a generator,
+    /// and a function. One `yield` or one `fn` in an `extend` block on
+    /// `Core\ObjectMap<K, V>` is one class for every `V`.
+    fn hides_types(&self) -> bool {
+        self.is_generic || self.is_callable || self.is_generator()
+    }
+
     /// The slots `==` compares on an instance of this class, empty for a class
     /// compared by identity — see the field.
     #[must_use]
@@ -3340,6 +3352,7 @@ impl ClassTable {
             holds_host_handle: false,
             compiler_made,
             is_core: false,
+            is_generic: false,
             description: Value::null(),
             no_instances: false,
             revocable: false,
@@ -3423,6 +3436,20 @@ impl ClassTable {
             .written(id.0)
             .expect("a class id always belongs to the table that handed it out");
         desc.is_core = true;
+    }
+
+    /// Marks `id` as a class with type arguments. A setter on
+    /// [`ClassTable::set_core`]'s terms, called for each class of
+    /// `nvs_stdlib::registry::GENERIC_CLASSES`.
+    ///
+    /// # Panics
+    ///
+    /// If `id` does not belong to this table.
+    pub fn set_generic(&mut self, id: ClassId) {
+        let desc = self
+            .written(id.0)
+            .expect("a class id always belongs to the table that handed it out");
+        desc.is_generic = true;
     }
 
     /// Gives `id` the slots `==` compares on its instances — see
@@ -8568,7 +8595,12 @@ fn with_class<R>(value: Value, read: impl FnOnce(&ClassDesc) -> R) -> Option<R> 
 /// object's class conforms to `current`'s class, and when that class is an
 /// anonymous object's, each of its fields has the shape of `current`'s field
 /// of that name. Each element of an array has the shape of some element of
-/// `current`, so an empty `current` admits only an empty array.
+/// `current`, so an empty `current` admits only an empty array. A class value
+/// names `current`'s class or a subclass of it.
+///
+/// A class that hides types ([`ClassDesc::hides_types`]) admits only the
+/// object `current` itself, because nothing compares the types of two of its
+/// instances. A class value of one admits nothing.
 ///
 /// `seen` holds the pairs of objects already being compared, so a cycle
 /// through anonymous objects ends. A pair is assumed to match while its own
@@ -8602,6 +8634,21 @@ fn same_shape(current: Value, value: Value, seen: &mut Vec<(usize, usize)>) -> R
         }
         return Ok(());
     }
+    if let (Some(held), Some(written)) = (current.as_class_desc(), value.as_class_desc()) {
+        #[expect(
+            unsafe_code,
+            reason = "a class value's payload is a descriptor of the running unit's \
+                      table or of `Core`'s, which outlives every value that names it"
+        )]
+        let (held, written) = unsafe { (&*held, &*written) };
+        if !written.conforms_to_name(held.name()) {
+            return Err(describe_value(value));
+        }
+        if held.hides_types() {
+            return Err(unknown_types(value));
+        }
+        return Ok(());
+    }
     let held = current.obj_ptr().filter(|ptr| !ptr.is_null());
     let written = value.obj_ptr().filter(|ptr| !ptr.is_null());
     let (Some(held), Some(written)) = (held, written) else {
@@ -8621,6 +8668,9 @@ fn same_shape(current: Value, value: Value, seen: &mut Vec<(usize, usize)>) -> R
         unsafe { (&*NvsObj::class_of(held), &*NvsObj::class_of(written)) };
     if !written_class.conforms_to_name(held_class.name()) {
         return Err(describe_value(value));
+    }
+    if held_class.hides_types() {
+        return Err(unknown_types(value));
     }
     if !held_class.is_shape() {
         return Ok(());
@@ -8646,6 +8696,14 @@ fn same_shape(current: Value, value: Value, seen: &mut Vec<(usize, usize)>) -> R
             .map_err(|inner| format!("an object whose `{name}` is {inner}"))?;
     }
     Ok(())
+}
+
+/// `value` in the words of a refusal, where its types cannot be compared.
+fn unknown_types(value: Value) -> String {
+    format!(
+        "{}, whose types are not known while the program runs,",
+        describe_value(value)
+    )
 }
 
 /// "an object of class `Animal`", "a function" for an anonymous function or a
