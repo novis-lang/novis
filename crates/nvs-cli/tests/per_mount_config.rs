@@ -621,3 +621,85 @@ fn a_mount_the_rescan_adds_runs_under_its_own_app_blocks() {
         "the row the rescan added did not run under its own block: {two}"
     );
 }
+
+/// Sends one `GET` per path of `paths` on one connection, and returns each status in order.
+fn on_one_connection(server: &Server, paths: &[&str]) -> Vec<u16> {
+    let mut stream = TcpStream::connect(server.addr).expect("the server answers");
+    stream
+        .set_read_timeout(Some(BOUND))
+        .expect("a read timeout is set");
+    let mut statuses = Vec::new();
+    let mut raw: Vec<u8> = Vec::new();
+    for path in paths {
+        write!(stream, "GET {path} HTTP/1.1\r\nHost: localhost\r\n\r\n")
+            .expect("the request is sent");
+        let head = loop {
+            if let Some(end) = raw.windows(4).position(|four| four == b"\r\n\r\n") {
+                let head = String::from_utf8_lossy(&raw[..end]).to_ascii_lowercase();
+                let length: usize = head
+                    .lines()
+                    .find_map(|line| line.strip_prefix("content-length:"))
+                    .and_then(|length| length.trim().parse().ok())
+                    .unwrap_or_else(|| panic!("the answer to `{path}` has no length: {head}"));
+                if raw.len() >= end + 4 + length {
+                    raw.drain(..end + 4 + length);
+                    break head;
+                }
+            }
+            let mut chunk = [0; 4096];
+            let read = stream.read(&mut chunk).expect("the answer arrives");
+            assert_ne!(
+                read, 0,
+                "the connection ended before the answer to `{path}`"
+            );
+            raw.extend_from_slice(&chunk[..read]);
+        };
+        let status = head
+            .split_whitespace()
+            .nth(1)
+            .and_then(|code| code.parse().ok());
+        statuses.push(status.unwrap_or_else(|| panic!("no status: {head}")));
+    }
+    statuses
+}
+
+/// The access line of an answer the server writes itself goes to the log of the configuration it was
+/// answered under. The connection's last program had another `[app.log] target`, and a proxy sends
+/// many visitors' requests over one connection, so the line would show them to the wrong application.
+#[test]
+fn an_answer_of_the_server_is_not_logged_to_the_last_applications_file() {
+    let dir = directory("access-log");
+    let (own, global) = (dir.join("one.log"), dir.join("global.log"));
+    let server = Server::start_in(
+        dir,
+        &["one"],
+        &format!(
+            "[log]\naccess = true\ntarget = \"file:{}\"\n\n\
+             [[app]]\nroot = \"one\"\n\n[app.log]\naccess = true\ntarget = \"file:{}\"\n",
+            slashed(&global),
+            slashed(&own)
+        ),
+        &[("one/index.nvs", "<?nvs\necho \"one\";\n")],
+        None,
+    );
+    let statuses = on_one_connection(&server, &["/one", "/another-visitors-path", "/one"]);
+    assert_eq!(statuses, [200, 404, 200]);
+
+    let read = |path: &Path| std::fs::read_to_string(path).unwrap_or_default();
+    let started = Instant::now();
+    while read(&own).matches("/one").count() < 2 || !read(&global).contains("another-visitors-path")
+    {
+        assert!(
+            started.elapsed() < BOUND,
+            "the lines did not arrive.\nthe application's file: {}\nthe server's file: {}",
+            read(&own),
+            read(&global)
+        );
+        thread::sleep(POLL);
+    }
+    assert!(
+        !read(&own).contains("another-visitors-path"),
+        "the application's file has the line of another request: {}",
+        read(&own)
+    );
+}

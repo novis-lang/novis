@@ -2158,11 +2158,15 @@ where
             // misdirected request's first line in a minute is a `Warn` written
             // whatever it says, and a repeat is an ordinary access line.
             let on = !probe && (status < 500 || status == 501) && crate::trace::access_on(under);
-            // An answer the door wrote before any program ran on this
-            // connection finds a context nobody configured, whose log has no
-            // `[log] target` to read. It is given the snapshot the request
-            // was answered under, so its line goes where every other line does.
-            if ctx.borrow().config().is_none() {
+            // The context has the snapshot of the last program that ran on this
+            // connection, or none. An answer the door wrote is given the one it
+            // was answered under, so its line goes to that `[log] target` and not
+            // to another application's. A program's own answer already has it.
+            let stands = ctx
+                .borrow()
+                .config()
+                .is_some_and(|config| Arc::ptr_eq(config.snapshot(), under));
+            if !stands {
                 ctx.borrow_mut().set_config(Arc::clone(under));
             }
             // The body's length where the head knows it: the access line's `bytes` and the

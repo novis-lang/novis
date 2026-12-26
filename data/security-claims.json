@@ -6745,6 +6745,15 @@
     },
     {
       "claim": "Request or isolate boundary escape",
+      "at": "crates/nvs-server/src/serve.rs",
+      "path": "the access line of an answer goes to the log of the configuration it was answered under",
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-cli/tests/per_mount_config.rs::an_answer_of_the_server_is_not_logged_to_the_last_applications_file"
+      ]
+    },
+    {
+      "claim": "Request or isolate boundary escape",
       "at": "crates/nvs-stdlib/src/cache",
       "path": "who reads a cache entry, and what a client chooses of its key",
       "state": "unexamined"

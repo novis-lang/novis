@@ -3,6 +3,15 @@
     {
       "kind": "fixed",
       "security": true,
+      "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:L/UI:N/VC:L/VI:N/VA:N/SC:N/SI:N/SA:N",
+      "features": [
+        "tools:config/app-per-application-blocks"
+      ],
+      "text": "The server can answer a request without your program, for example with a `404`. The access log line of that answer now goes to the log of the matching configuration. Before, on a connection that several requests share, the line could go to the log file of another application on the same server. That line has the path and the address of the visitor."
+    },
+    {
+      "kind": "fixed",
+      "security": true,
       "cvss": "CVSS:4.0/AV:L/AC:L/AT:P/PR:L/UI:A/VC:H/VI:L/VA:N/SC:N/SI:N/SA:N",
       "features": [
         "tools:cli/nvs-debug-open"
