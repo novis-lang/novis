@@ -16091,8 +16091,10 @@ pub(crate) mod tests {
 
     /// `rule:testing/a-recorded-request-keeps-its-input-with-credentials-replaced`:
     /// in `development`, each credential header of the request and the
-    /// response's `Set-Cookie` is recorded as `[redacted]`, any other header as
-    /// it was sent, and no byte of a secret value reaches a spool file.
+    /// response's `Set-Cookie` is recorded as `[redacted]`, and so is a header
+    /// named as a credential. `Referer` and `Location` lose the credentials of
+    /// their query. Any other header is recorded as it was sent, and no byte of
+    /// a secret value reaches a spool file.
     #[test]
     fn a_spool_request_line_replaces_every_credential_header_in_development() {
         let handler = Rc::new(|_request: Request<Incoming>, _origin: Origin, _: &Record| {
@@ -16100,6 +16102,10 @@ pub(crate) mod tests {
             response.headers_mut().insert(
                 hyper::header::SET_COOKIE,
                 hyper::header::HeaderValue::from_static("session=response-secret-5; HttpOnly"),
+            );
+            response.headers_mut().insert(
+                hyper::header::LOCATION,
+                hyper::header::HeaderValue::from_static("/next?token=location-secret-6&tab=1"),
             );
             Reply::Done(response)
         });
@@ -16110,6 +16116,8 @@ pub(crate) mod tests {
               Authorization: Bearer auth-secret-1\r\nCookie: session=cookie-secret-2\r\n\
               Proxy-Authorization: Basic proxy-secret-3\r\n\
               Set-Cookie: echoed=setcookie-secret-4\r\nX-Plain: plain-value\r\n\
+              X-Api-Key: apikey-secret-7\r\n\
+              Referer: http://localhost/reset?token=referer-secret-8&step=2\r\n\
               Connection: close\r\n\r\n",
             &handler,
         );
@@ -16129,7 +16137,19 @@ pub(crate) mod tests {
             Some("plain-value"),
             "a header that is not a credential was not recorded as sent"
         );
+        assert_eq!(
+            recorded_header(&input.headers, "x-api-key"),
+            Some(nvs_runtime::spool::REDACTED)
+        );
+        assert_eq!(
+            recorded_header(&input.headers, "referer"),
+            Some("http://localhost/reset?token=[redacted]&step=2")
+        );
         let response = request.response.expect("development records the response");
+        assert_eq!(
+            recorded_header(&response.headers, "location"),
+            Some("/next?token=[redacted]&tab=1")
+        );
         assert_eq!(
             recorded_header(&response.headers, "set-cookie"),
             Some(nvs_runtime::spool::REDACTED),
@@ -16143,6 +16163,9 @@ pub(crate) mod tests {
             "proxy-secret-3",
             "setcookie-secret-4",
             "response-secret-5",
+            "location-secret-6",
+            "apikey-secret-7",
+            "referer-secret-8",
         ] {
             assert!(
                 !raw.windows(secret.len())

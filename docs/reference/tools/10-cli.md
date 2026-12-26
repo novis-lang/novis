@@ -636,7 +636,9 @@ is an example. In a JSON or form body, the value of a field named `password`, `p
 `token`, `api_key` or `apikey` is also replaced with `[redacted]`. Upper and lower case do not
 matter, and the record lists the fields it replaced. The query string is treated the same way: the
 record has `[redacted]` for each parameter with one of these names, and for each `secret` property
-that `Core\Request::queryParametersAs<X>()` reads. A body of any other type is stored as it was
+that `Core\Request::queryParametersAs<X>()` reads. A header whose name ends in one of these names, such
+as `X-Api-Key` or `X-Auth-Token`, is replaced too. In the headers `Referer` and `Location`, the
+parameters with these names are replaced. A body of any other type is stored as it was
 sent, and the record says that it was not checked. The record files are in a folder that only your
 account can open.
 

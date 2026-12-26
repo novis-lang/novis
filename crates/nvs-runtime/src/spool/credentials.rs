@@ -81,6 +81,17 @@ fn credential(name: &str) -> Option<String> {
     NAMES.contains(&lower.as_str()).then(|| name.to_owned())
 }
 
+/// Whether the header `name` is one of [`NAMES`] or ends in one after a `-`, in any case and with
+/// `-` read as `_`: `Token`, `X-Api-Key` and `X-Auth-Token` are, and `X-Tokens` is not.
+#[must_use]
+pub fn names_header(name: &str) -> bool {
+    let name = name.to_ascii_lowercase().replace('-', "_");
+    NAMES.iter().any(|credential| {
+        name.strip_suffix(credential)
+            .is_some_and(|before| before.is_empty() || before.ends_with('_'))
+    })
+}
+
 fn json(body: &[u8]) -> Vec<(Range<usize>, String)> {
     let mut found = Vec::new();
     let mut at = 0;
@@ -195,6 +206,17 @@ pub fn redacted_query(query: &str, spans: &[Range<usize>]) -> String {
     out
 }
 
+/// `address`, a URL or a reference to one, with the credentials of its query string replaced as
+/// [`redacted_query`] does. An address with no query comes back as it is.
+#[must_use]
+pub fn redacted_address(address: &str) -> String {
+    let (before, fragment) = address.split_at(address.find('#').unwrap_or(address.len()));
+    match before.split_once('?') {
+        Some((path, query)) => format!("{path}?{}{fragment}", redacted_query(query, &[])),
+        None => address.to_owned(),
+    }
+}
+
 fn urlencoded(body: &[u8]) -> Vec<(Range<usize>, String)> {
     let mut found = Vec::new();
     let mut at = 0;
@@ -295,6 +317,37 @@ mod tests {
             .into_iter()
             .map(|(span, name)| (name, String::from_utf8_lossy(&body[span]).into_owned()))
             .collect()
+    }
+
+    /// A header is a credential where its last words are one of [`NAMES`], and an address loses
+    /// the credentials of its query and keeps its path and its fragment.
+    #[test]
+    fn a_header_named_as_a_credential_and_the_query_of_an_address_are_found() {
+        for name in [
+            "X-Api-Key",
+            "token",
+            "X-Auth-Token",
+            "x-apikey",
+            "X-Client-Secret",
+        ] {
+            assert!(names_header(name), "{name}");
+        }
+        for name in [
+            "X-Tokens",
+            "Secretary",
+            "Accept",
+            "Sec-WebSocket-Key",
+            "X-Mytoken",
+        ] {
+            assert!(!names_header(name), "{name}");
+        }
+        assert_eq!(
+            redacted_address("https://example.com/reset?a=1&Token=t0k#top"),
+            "https://example.com/reset?a=1&Token=[redacted]#top"
+        );
+        for same in ["/orders/7", "/a#b?token=x", "/a?", ""] {
+            assert_eq!(redacted_address(same), same);
+        }
     }
 
     /// Each form finds its credential fields by name in any case, and a value the cap cut is

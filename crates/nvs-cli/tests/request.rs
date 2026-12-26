@@ -908,6 +908,57 @@ fn a_served_cache_get_is_recorded_as_a_miss_and_then_a_hit() {
     );
 }
 
+/// A page that seals one secret in the cache, reads it back, and gets another one from a `fill`.
+const SEALS_SECRETS: &str = "<?nvs
+array<secret bytes> $keys = [Core\\Crypto::generateKey()];
+var $cache = Core\\Cache::memory();
+secret string $token = 'cache-value-1';
+$cache->putSecret('cache-key-1', $token, 1h, $keys);
+var $fill = fn (): Core\\Cache\\SecretEntry => Core\\Cache\\SecretEntry::of('cache-value-2', 1h);
+var $held = $cache->getSecret('cache-key-1', $keys);
+var $filled = $cache->getSecret('cache-key-2', $keys, {fill: $fill});
+echo ($held ?? '') == $token && ($filled ?? '') == 'cache-value-2' ? 'sealed' : 'lost';
+";
+
+/// `rule:security/secret-sinks-refuse`: the debug record of a request that keeps a secret in the
+/// cache has each call, and neither the value nor the key it is stored under.
+#[test]
+fn a_served_cache_secret_is_recorded_without_its_value_or_its_key() {
+    let served = Served::serving(
+        "spool-cache-secret",
+        SEALS_SECRETS,
+        Some("[mode]\ndefault = \"development\"\n\n[debug]\nstore = true\n"),
+    );
+    let answer =
+        served.answer_to(b"GET / HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n");
+    assert!(answer.ends_with("sealed"), "{answer}");
+
+    let (raw, mut calls) = served.spooled_as(3, "cache", |record| match record {
+        nvs_runtime::spool::Record::Event(event)
+            if event.event == nvs_runtime::spool::EventKind::Cache =>
+        {
+            Some(event.label)
+        }
+        _ => None,
+    });
+    calls.sort();
+    assert_eq!(
+        calls,
+        [
+            "Core\\Cache\\Store::getSecret",
+            "Core\\Cache\\Store::getSecret",
+            "Core\\Cache\\Store::putSecret",
+        ]
+    );
+    for sent in ["cache-value-", "cache-key-"] {
+        assert!(
+            !raw.windows(sent.len())
+                .any(|window| window == sent.as_bytes()),
+            "`{sent}` reached a spool file"
+        );
+    }
+}
+
 /// A page that dumps one value, for the inline block's cases.
 const DUMPS_ONE: &str = "<?nvs\necho \"page\";\nCore\\Debug::dump(\"one\");\n";
 

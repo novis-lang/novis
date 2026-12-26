@@ -115,6 +115,9 @@ pub const CREDENTIALS: [&str; 4] = [
     "set-cookie",
     "proxy-authorization",
 ];
+/// The headers whose value is an address, in the lower case a header name is compared in. The
+/// query string of such an address is recorded as the request's own is.
+pub const ADDRESSES: [&str; 3] = ["referer", "location", "content-location"];
 /// The longest recorded body written inside its `request` line. A longer one is written as `body`
 /// lines.
 pub const BODY_INLINE: usize = 64 << 10;
@@ -2351,16 +2354,21 @@ pub fn run(
 }
 
 /// One header as a record writes it: its value replaced with [`REDACTED`] when its name is one of
-/// the [`CREDENTIALS`], and read as UTF-8 with each invalid byte replaced.
+/// the [`CREDENTIALS`] or ends in a credential's name ([`credentials::names_header`]), and read as
+/// UTF-8 with each invalid byte replaced. The address in one of [`ADDRESSES`] loses the
+/// credentials of its query string.
 #[must_use]
 pub fn header(name: &str, value: &[u8]) -> (String, String) {
-    let value = if CREDENTIALS
-        .iter()
-        .any(|credential| name.eq_ignore_ascii_case(credential))
-    {
+    let is_one_of = |names: &[&str]| names.iter().any(|one| name.eq_ignore_ascii_case(one));
+    let value = if is_one_of(&CREDENTIALS) || credentials::names_header(name) {
         REDACTED.to_owned()
     } else {
-        String::from_utf8_lossy(value).into_owned()
+        let value = String::from_utf8_lossy(value);
+        if is_one_of(&ADDRESSES) {
+            credentials::redacted_address(&value)
+        } else {
+            value.into_owned()
+        }
     };
     (name.to_owned(), value)
 }

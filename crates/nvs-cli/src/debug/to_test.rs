@@ -412,12 +412,19 @@ pub(super) fn print(recorded: &Recorded) -> Result<String, Refused> {
         );
     }
     if (300..400).contains(&recorded.status)
-        && let Some(expected) = header("location").and_then(literal)
+        && let Some(location) = header("location")
     {
-        let _ = writeln!(
-            out,
-            "Test::assertEquals($response->header('location'), {expected});"
-        );
+        if location.contains(REDACTED) {
+            out.push_str(
+                "// A value in `Location` was removed when the request was recorded. \
+                 This test does not check the header.\n",
+            );
+        } else if let Some(expected) = literal(location) {
+            let _ = writeln!(
+                out,
+                "Test::assertEquals($response->header('location'), {expected});"
+            );
+        }
     }
     match &recorded.response_body {
         Ok(body) => out.push_str(&body_assertion(body, content_type)),
@@ -665,6 +672,19 @@ mod tests {
             text.contains(
                 "Test::assertEquals($response->bytes(), Core\\Encoding::fromHex('1bff'));"
             ),
+            "{text}"
+        );
+    }
+
+    /// A `Location` whose query lost a credential is not asserted, because the real answer has the
+    /// value, and the comment says so.
+    #[test]
+    fn a_location_with_a_replaced_value_is_not_asserted() {
+        let request = recorded(&[], 302, &[("Location", "/next?token=[redacted]")], "");
+        let text = print(&request).unwrap_or_else(|refused| panic!("{}", refused.message()));
+        assert!(!text.contains("header('location')"), "{text}");
+        assert!(
+            text.contains("// A value in `Location` was removed"),
             "{text}"
         );
     }
