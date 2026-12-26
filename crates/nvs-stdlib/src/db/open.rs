@@ -786,7 +786,14 @@ nvs_runtime::nvs_helper! {
     /// distinct settings hash*, and an object that differs from the block in any
     /// hashed field — a written `port` where the block left the server's default
     /// implicit — is a second key and so a second pool of that size.
-    fn nvs_core_db_open(ctx, args: [16]) {
+    ///
+    /// Argument 0 is the prepared word: the capabilities of the call's
+    /// namespace, which only the SQLite arm reads. Every `_ARG` position counts
+    /// from the argument after it.
+    fn nvs_core_db_open(ctx, args: [17]) {
+        let may_write =
+            crate::cap::word_lists(args[0].as_int().unwrap_or(0), nvs_config::Cap::FsWrite);
+        let args = &args[1..];
         let driver = settings_driver(&args[DRIVER_ARG])?;
         // The SQLite arm, whole and taken here: its `path` is the field that
         // says the caller wrote it, and everything below this block is about an
@@ -797,7 +804,7 @@ nvs_runtime::nvs_helper! {
         // between the arms and a shared helper would take every one of them as
         // a parameter.
         if driver == nvs_db::Driver::Sqlite {
-            return sqlite_settings(ctx, args, driver);
+            return sqlite_settings(ctx, args, driver, may_write);
         }
 
         let host = settings_text(args, HOST_ARG, "host")?;
@@ -998,13 +1005,18 @@ nvs_runtime::nvs_helper! {
 
 /// Asks the grants a program-supplied SQLite `path` needs, and gives the resolved
 /// path they were checked on and whether it opens read-only: `true` where
-/// `fs.read` is granted and `fs.write` is not. A database with no file has no
-/// path to resolve.
+/// `fs.read` is granted and `fs.write` is not. `may_write` is whether the
+/// calling namespace has `fs.write`, and the operator's grant is asked beside
+/// it. A database with no file has no path to resolve.
 ///
 /// # Errors
 ///
 /// The thrown refusal of the first grant that is missing.
-fn sqlite_file(ctx: &nvs_runtime::Ctx, path: &str) -> Result<(Option<String>, bool), Fault> {
+fn sqlite_file(
+    ctx: &nvs_runtime::Ctx,
+    path: &str,
+    may_write: bool,
+) -> Result<(Option<String>, bool), Fault> {
     if path.is_empty() || path == ":memory:" {
         return Ok((None, false));
     }
@@ -1022,11 +1034,12 @@ fn sqlite_file(ctx: &nvs_runtime::Ctx, path: &str) -> Result<(Option<String>, bo
         std::path::Path::new(path),
         OPEN,
     )?;
-    let read_only = !nvs_runtime::capability::granted(
-        ctx,
-        nvs_config::Cap::FsWrite,
-        nvs_config::capability::Scope::Path(&at),
-    );
+    let read_only = !(may_write
+        && nvs_runtime::capability::granted(
+            ctx,
+            nvs_config::Cap::FsWrite,
+            nvs_config::capability::Scope::Path(&at),
+        ));
     // SQLite takes its path as text, and a folder a link leads to may have a name that is not.
     let at = at.into_os_string().into_string().map_err(|_| {
         Fault::thrown_as(
@@ -1048,6 +1061,11 @@ fn sqlite_file(ctx: &nvs_runtime::Ctx, path: &str) -> Result<(Option<String>, bo
 /// read-only flag, so server work reads a database in its app folder and a write
 /// throws SQLite's read-only error. The two opens are two pool keys, so a
 /// read-only request never gets a pooled connection that can write.
+///
+/// `may_write` is the calling namespace's half of `fs.write`. A package without
+/// it on its `[grants]` line opens the file read-only, also where the
+/// application may write it. A method reference to `open` carries no word, so
+/// it opens read-only too.
 ///
 /// **SQLite opens the path the grants were checked on**, and no file of the
 /// database through a link planted after that
@@ -1084,6 +1102,7 @@ pub(super) fn sqlite_settings(
     ctx: &mut nvs_runtime::Ctx,
     args: &[Value],
     driver: nvs_db::Driver,
+    may_write: bool,
 ) -> Result<Value, Fault> {
     let path = settings_text(args, PATH_ARG, "path")?;
     let statement_cache = settings_uint(&args[STATEMENT_CACHE_ARG], "statementCache")?;
@@ -1094,7 +1113,7 @@ pub(super) fn sqlite_settings(
         ))
     })?;
 
-    let (file, read_only) = sqlite_file(ctx, path)?;
+    let (file, read_only) = sqlite_file(ctx, path, may_write)?;
 
     // The connection's declared zone, and the pool key hashes it for
     // [`nvs_core_db_open`]'s reason: a pooled connection is in the zone the
@@ -2075,7 +2094,7 @@ mod tests {
         args[PATH_ARG] = Value::text(absent);
         args[OPEN_SHARED_ARG] = Value::bool(true);
 
-        let refused = sqlite_settings(&mut ctx, &args, nvs_db::Driver::Sqlite)
+        let refused = sqlite_settings(&mut ctx, &args, nvs_db::Driver::Sqlite, true)
             .expect_err("a context that grants nothing grants this nothing either");
         released(args[PATH_ARG]);
 
@@ -2131,7 +2150,7 @@ mod tests {
         let elsewhere = outside_dir.join("notes.sqlite");
         std::fs::write(&elsewhere, b"").expect("the case writes its database file");
 
-        let read_only = |ctx: &Ctx, path: &str| sqlite_file(ctx, path).map(|(_, only)| only);
+        let read_only = |ctx: &Ctx, path: &str| sqlite_file(ctx, path, true).map(|(_, only)| only);
 
         let server = serving_in(&app_dir);
         for private in ["", ":memory:"] {
@@ -2161,6 +2180,13 @@ mod tests {
         assert!(
             matches!(read_only(&cli, &elsewhere.to_string_lossy()), Ok(false)),
             "a CLI run reads and writes any file"
+        );
+        assert!(
+            matches!(
+                sqlite_file(&cli, &elsewhere.to_string_lossy(), false),
+                Ok((_, true))
+            ),
+            "a namespace without `fs.write` only reads it"
         );
         // Every grant is there, and a URI is still refused: SQLite would decode
         // `%2E%2E` and open a file the grant was never asked about.

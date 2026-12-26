@@ -2038,9 +2038,10 @@ pub enum PreparedFact {
     /// `crate::capability::prepare_config_set` owns why the member needs to be
     /// told.
     ApplicationSet,
-    /// The capabilities a `Core\Cap::has` call's namespace holds, as
-    /// `nvs_stdlib::cap::grants_mask` encodes them.
-    /// `crate::capability::prepare_cap_has` owns why the member needs to be
+    /// The capabilities the call's namespace holds, as
+    /// `nvs_stdlib::cap::grants_mask` encodes them, for a member
+    /// `nvs_stdlib::cap::takes_grants` names.
+    /// `crate::capability::prepare_grants` owns why the member needs to be
     /// told.
     CapGrants(u32),
     /// The `nvs_config::capability::own_file_word` of the package file a

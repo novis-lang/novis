@@ -317,16 +317,19 @@ The session keeps the judgment, the tests and the register.
 
 ### State
 
-Stages 1 to 3 are done, and stage 4 is under way. **Two confirmed holes are open**, and they are the first two items below. The
+Stages 1 to 3 are done, and stage 4 is under way. **One confirmed hole is open**, and it is the first item below. The
 register has 696 `unexamined` rows. The last session fixed the hole of the options: `OPTION_CAPABILITIES`
 (`crates/nvs-stdlib/src/registry.rs`) names each option that needs a capability of its own, and the checker holds a package
-to it (`note_option`, `crates/nvs-types/src/capability.rs`). The search for the pattern found the first hole below.
+to it (`note_option`, `crates/nvs-types/src/capability.rs`). This session fixed the hole of the SQLite file: `Core\Db::open` gets
+its namespace's capabilities as a prepared word (`takes_grants`, `crates/nvs-stdlib/src/cap.rs`, and `prepare_grants`,
+`crates/nvs-types/src/capability.rs`), and opens the file read-only where the word has no `fs.write`.
 
-- Each hole has a case that fails on the code of today, in `.agent-tmp/stage4/`, which git ignores, because a red case does not go
-  into the tree: `sqlite.nvst` and `grants-a-package-replaces-no-outside-call-of-the-application.nvst`. Move each to
-  `tests/conformance/cap/` with its fix, and write its `--EXPECT--`, which is a placeholder.
+- The hole has a case that fails on the code of today, in `.agent-tmp/stage4/`, which git ignores, because a red case does not
+  go into the tree: `grants-a-package-replaces-no-outside-call-of-the-application.nvst`. Move it to `tests/conformance/cap/` with
+  the fix, and write its `--EXPECT--`, which is a placeholder. `target/debug/nvs test <case>` runs it. `bun nv try` cannot,
+  because the case has more than one `--FILE`.
 - `.agent-tmp/stage4/forwarding.patch` has the unfinished scan of forwarded door calls for `crates/nvs-stdlib/tests/capability.rs`.
-  It compiles, and its test `probe_forwarded` only prints. Whoever finishes these three files deletes the folder.
+  It compiles, and its test `probe_forwarded` only prints. Whoever finishes these two files deletes the folder.
 - Five readers went over the classes nobody had checked, the 110 rows of a member that needs none, and the rest of `needs-none`, the
   first two by two readers each. Their reports are pointers. What they found and nobody ran is in the backlog.
 
@@ -339,13 +342,6 @@ and db6e557a43 makes the shards smaller. Both are on the local `main` and not pu
 Stage 4, its first item. The unexamined rows are 110 of `capabilities`, all of a member that needs none, 174 of `needs-none`, 43 of
 `extension-imports` and 7 with an `at`.
 
-- [ ] **Hole: a package writes a SQLite file without `fs.write`** (`sqlite_file`, `crates/nvs-stdlib/src/db/open.rs:1007`). A package
-  with `db.open` and `fs.read` alone opened a file under `nvs run`, and `CREATE TABLE` wrote it. The door asks `fs.write` of the
-  operator's grant only, and opens read-only without it. The checker asks a package for no `fs.write`. A row in `CAPABILITIES` would
-  refuse a package that only reads. The recommended fix: the checker gives `open` a prepared word that says whether the namespace
-  has `fs.write`, as `Core\Cap::has` gets one (`PreparedFact::CapGrants`, `PREPARED_MEMBERS` at
-  `crates/nvs-stdlib/src/registry.rs:4368`). Without the word the file opens read-only, so a method reference fails closed. Then
-  `rule:core-classes/db-capabilities` says it.
 - [ ] **Hole: a package reads what the application sends** (`not_in_a_server`, `crates/nvs-stdlib/src/test.rs:3235`). Under `nvs run`, a
   package with no grants called `Core\Test::answerHttp("https://*", 200)`. The application's later request went to no host, and
   `Core\Test::sentHttp` gave the package its `Bearer` token. A served request is not affected. By reading alone, `answerSocket`,
@@ -354,6 +350,19 @@ Stage 4, its first item. The unexamined rows are 110 of `capabilities`, all of a
   such a word (`PreparedFact::ApplicationSet`, `record_config_set`, `PREPARED_MEMBERS` at `crates/nvs-stdlib/src/registry.rs:4368`).
   Without the word the member throws a `LogicError`. Change the declined entry of `rule:testing/an-outbound-call-is-answered-from-a-table`
   that says a CLI program harms nobody but itself. The case is `grants-a-package-replaces-no-outside-call-of-the-application.nvst`.
+  The code was read, and nothing of this fix is written:
+  - `not_in_a_server` guards `answerCli`, `answerHttp`, `tlsSession`, `answerSocket` and `answerProcess`
+    (`crates/nvs-stdlib/src/test/commands.rs:175`). `sentHttp`, `sentSocket` and `sentCli` have no check. `sentMail`, `pushedJobs`
+    and `answerMail` read the records of `nvs test` alone.
+  - Put the eight on `PREPARED_MEMBERS`, and record a site for them that files `PreparedFact::ApplicationSet`, whose name and doc
+    then cover more than `set`. The word is `PREPARED_APPLICATION` (`crates/nvs-stdlib/src/config.rs:91`). A context with
+    `test_records()` passes without the word.
+  - Each helper then has one argument more, at the front. `nvs_core_db_open` shows the shape: it reads `args[0]` and goes on with
+    `&args[1..]`. The unit tests in `crates/nvs-stdlib/src/test.rs` (near lines 7270, 7330, 7393, 8076, 8128, 8247 and 10645)
+    and in `test/commands.rs` (294 and 364) call the helpers with no word.
+  - `FORMAT` in `crates/nvs-types/src/record.rs` moves again. The cards, the `about.md` pages of the eight members, a row of
+    `data/security-claims.json` and an entry of `changes.json` go with it.
+  - No published `.nvs` or `.nvst` file that calls one of the eight has a `namespace` line or writes one as a method reference.
 - [ ] `crates/nvs-stdlib/tests/capability.rs:1093` and `:948`: finish the scan of the patch. It follows a forwarded member to the calls
   that write it, and found the option hole. What is left: replace `probe_forwarded` with a test, and hold each member it finds to
   its rows and to `NEEDS_NONE`. It needs four named exceptions, each with its reason: a `directory` block of `[imap]` and
@@ -370,8 +379,11 @@ Stage 4, its first item. The unexamined rows are 110 of `capabilities`, all of a
 
 These may be red in the full gate:
 
+- A Rust test that calls the helper of `Core\Db::open` itself, which takes 17 arguments now, a test that lists
+  `PREPARED_MEMBERS` or the IR of a call to `open`, and a program that opens a SQLite file through a method reference, which
+  is read-only now. A search found no such program. The proofs and website stamps of `Core\Db::open`, whose `about.md` changed.
 - A case, an example or a Rust test where a namespace with a `[grants]` line writes `tlsVerify`, `connectTo` or another option of
-  `OPTION_CAPABILITIES`. The other tests of `crates/nvs-types`, because the format of the compile records is 26 and `Env` has one
+  `OPTION_CAPABILITIES`. The other tests of `crates/nvs-types`, because the format of the compile records is 27 and `Env` has one
   more field. A test that lists the keys of `nvs meta`, which has `optionCapabilities` now. The website stamps of
   `tools:packages/grants-what-each-namespace-may-do`, whose `about.md` changed.
 - `bun nv site --check changes`, which names `lang:programs/doc-comments`. Its tests moved in an earlier session, and its `unseen`

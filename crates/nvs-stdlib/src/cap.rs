@@ -32,7 +32,7 @@
 //!
 //! The **calling namespace**'s grants, narrowed by anything the request or an
 //! enclosing isolate already dropped. The namespace's half is known while
-//! compiling: `nvs_types::capability::prepare_cap_has` hands the member its
+//! compiling: `nvs_types::capability::prepare_grants` hands the member its
 //! `[grants]` line as the prepared word ([`PREPARED_GRANTS`] and the bits of
 //! [`grants_mask`]), or every capability where no line matches. The request's
 //! half is [`nvs_runtime::capability::granted`], which asks the request's own
@@ -74,13 +74,13 @@ pub(crate) const NAME: &str = r"Core\Cap";
 /// The member's own name, so that [`is_query`] and the row cannot drift apart.
 const HAS: &str = "has";
 
-/// The bit `crate::registry::PREPARED_MEMBERS`' argument 0 sets for `has`. The
-/// bits below it are [`grants_mask`]'s, the capabilities of the call's
-/// namespace. It lies above every other member's word, so a word meant for
-/// another member never reads as this one.
+/// The bit `crate::registry::PREPARED_MEMBERS`' argument 0 sets for a member
+/// [`takes_grants`] names. The bits below it are [`grants_mask`]'s, the
+/// capabilities of the call's namespace. It lies above every other member's
+/// word, so a word meant for another member never reads as this one.
 pub const PREPARED_GRANTS: i64 = 1 << 32;
 
-/// The capabilities `caps` as the bits of `has`'s prepared word: bit `i` is
+/// The capabilities `caps` as the bits of the prepared word: bit `i` is
 /// `Cap::ALL[i]`. The roster has fewer than 32 names, which the assertion
 /// below holds while compiling.
 #[must_use]
@@ -89,14 +89,11 @@ pub fn grants_mask(caps: impl Iterator<Item = Cap>) -> u32 {
         .fold(0, |mask, at| mask | (1 << at))
 }
 
-const _: () = assert!(
-    Cap::ALL.len() < 32,
-    "the roster outgrew `has`'s prepared word"
-);
+const _: () = assert!(Cap::ALL.len() < 32, "the roster outgrew the prepared word");
 
 /// Whether the prepared word `word` lists `cap`. The zero word, and any word
 /// without [`PREPARED_GRANTS`], lists nothing.
-fn word_lists(word: i64, cap: Cap) -> bool {
+pub(crate) fn word_lists(word: i64, cap: Cap) -> bool {
     word & PREPARED_GRANTS != 0
         && Cap::ALL
             .iter()
@@ -163,6 +160,17 @@ const HAS_DOC: MethodDoc = MethodDoc {
 #[must_use]
 pub fn is_query(class: &str, member: &str) -> bool {
     class == NAME && member == HAS
+}
+
+/// Whether the checker hands `class::member` the capabilities of its call's
+/// namespace as [`PREPARED_GRANTS`]' word. `Core\Cap::has` returns what the
+/// word says. `Core\Db::open` opens a SQLite file read-only where the word has
+/// no `fs.write`, because a read-only open is allowed without it and so no row
+/// of [`crate::registry::CAPABILITIES`] can ask for it
+/// (`rule:core-classes/db-capabilities`).
+#[must_use]
+pub fn takes_grants(class: &str, member: &str) -> bool {
+    is_query(class, member) || (class == crate::db::NAME && member == "open")
 }
 
 /// Whether `name` is one of `rule:security/capability-roster-is-closed`'s roster names.

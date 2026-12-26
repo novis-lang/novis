@@ -270,8 +270,9 @@ pub use nvs_hir::errors::FINISH_MARKER as CORE_SCRIPT_FINISH_CLASS;
 pub use nvs_stdlib::CONFIG_PREPARED_APPLICATION as CORE_CONFIG_PREPARED_APPLICATION;
 pub use nvs_stdlib::CONFIG_PREPARED_SECRET as CORE_CONFIG_PREPARED_SECRET;
 /// The bit `nvs_stdlib::registry::PREPARED_MEMBERS`' argument 0 sets for a
-/// `Core\Cap::has`, below which the capabilities of its namespace sit, reached
-/// from `nvs-ir` through this crate as the words above are.
+/// member `nvs_stdlib::cap::takes_grants` names, below which the capabilities of
+/// its namespace sit, reached from `nvs-ir` through this crate as the words
+/// above are.
 pub use nvs_stdlib::cap::PREPARED_GRANTS as CORE_CAP_PREPARED_GRANTS;
 /// The word `nvs_stdlib::registry::PREPARED_MEMBERS`' argument 0 carries for a
 /// literal CLDR date pattern, reached from `nvs-ir` through this crate exactly

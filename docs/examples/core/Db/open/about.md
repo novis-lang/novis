@@ -17,4 +17,5 @@ If a TLS connection fails, the error names the cause and the fix
 **Good to know:** the operator still decides what you may reach. A database on another server needs
 the `db.open` capability for its host. A SQLite file follows the rules for files. The path
 `:memory:` gives a database that exists only in memory, and it needs no capability. On a server, a
-SQLite file in the application folder opens read-only, unless `fs.write` includes it.
+SQLite file in the application folder opens read-only, unless `fs.write` includes it. The code of a
+package also needs `fs.write` in its `[grants]` line to write the file.

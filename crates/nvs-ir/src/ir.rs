@@ -3466,9 +3466,10 @@ pub enum Prepared {
     /// which is the application's own code. Without this word the member lets
     /// a `[limits]` key move down and never up.
     ApplicationSet,
-    /// The capabilities a `Core\Cap::has` call's namespace holds, as
-    /// `nvs_stdlib::cap::grants_mask` encodes them. The member answers `false`
-    /// for a capability not in the word.
+    /// The capabilities the call's namespace holds, as
+    /// `nvs_stdlib::cap::grants_mask` encodes them. `Core\Cap::has` answers
+    /// `false` for a capability not in the word, and `Core\Db::open` opens a
+    /// SQLite file read-only without `fs.write` in it.
     CapGrants(u32),
     /// The `nvs_config::capability::own_file_word` of the package file a
     /// `Core\IO` read's literal path names. The read passes `fs.read` for that

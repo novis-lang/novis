@@ -22,8 +22,12 @@ through `open` asks the file rule alone, with its default for the run
 (`rule:config/no-configuration-file-is-a-complete-configuration`), and never `db.open`: `fs.read`
 is required, and where `fs.write` is not granted the file opens with SQLite's read-only flag, so a
 write throws SQLite's read-only error. A CLI run therefore opens any file read-write, and server work
-opens a file in its app folder read-only. A read-only and a read-write open of one file are two pool
-keys. `:memory:` and the empty path are private to their connection and ask nothing. A path a
+opens a file in its app folder read-only. Both halves of `fs.write` are asked: the operator's grant,
+and the `[grants]` line of the namespace that calls `open`. The checker hands `open` its namespace's
+capabilities as a prepared word, as it does for `Core\Cap::has`, so a package without `fs.write`
+opens the file read-only also where the application may write it. A method reference to `open` has no
+word and opens read-only. The word costs one constant per call and no memory. A read-only and a
+read-write open of one file are two pool keys. `:memory:` and the empty path are private to their connection and ask nothing. A path a
 program supplies that starts with `file:` throws whatever is granted: SQLite decodes a URI's percent
 escapes and its `vfs=` and `mode=` options itself, so the file it opens is not the text a grant was
 asked about. A configuration block's `path` may still be a URI, since it is the operator's. A
@@ -46,6 +50,8 @@ building a network connection target at run time does not run until the operator
 grant.
 
 **Declined:**
+- **A row that asks `fs.write` of every namespace that calls `open`.** A package that only reads a
+  file, or that opens a network database, would not compile without a grant to write files.
 - **A `db.open` grant for a SQLite file.** A file is what `fs.read` and `fs.write` already govern,
   and a second grant for the same path is a second answer to one question.
 - **A host pattern under `db.connect` or `net.connect`.** `db.connect` names configuration blocks, not

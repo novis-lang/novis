@@ -4440,6 +4440,8 @@ pub const PREPARED_MEMBERS: &[(&str, &str)] = &[
     (crate::config::NAME, "set"),
     (crate::config::NAME, "restore"),
     (crate::cap::NAME, "has"),
+    // Handed its namespace's capabilities, as `has` is.
+    (crate::db::NAME, "open"),
     // `OWN_FILE_READS`, each handed the own-file word of its literal path.
     (crate::io::NAME, "read"),
     (crate::io::NAME, "readText"),

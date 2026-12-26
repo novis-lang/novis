@@ -7456,6 +7456,16 @@
     {
       "claim": "Extension sandbox or capability escape",
       "at": "crates/nvs-types/src/capability.rs",
+      "path": "a package writes a SQLite file only with `fs.write` of its own",
+      "state": "guarded",
+      "guards": [
+        "case:tests/conformance/cap/grants-a-package-writes-a-sqlite-file-only-with-fs-write.nvst",
+        "test:crates/nvs-stdlib/src/db/open.rs::a_sqlite_file_asks_the_file_rule_and_opens_read_only_where_it_is_not_writable"
+      ]
+    },
+    {
+      "claim": "Extension sandbox or capability escape",
+      "at": "crates/nvs-types/src/capability.rs",
       "path": "an option that needs a capability of its own is held to the namespace's grants",
       "state": "guarded",
       "guards": [

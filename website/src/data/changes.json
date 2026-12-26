@@ -3,6 +3,16 @@
     {
       "kind": "fixed",
       "security": true,
+      "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:A/VC:N/VI:H/VA:N/SC:N/SI:N/SA:N",
+      "features": [
+        "Core\\Db::open",
+        "tools:packages/grants-what-each-namespace-may-do"
+      ],
+      "text": "A package now needs `fs.write` in its `[grants]` line to write a SQLite file with `Core\\Db::open`. Without it, the file opens read-only. Before, a package with only `db.open` and `fs.read` could write each SQLite file that the application may write."
+    },
+    {
+      "kind": "fixed",
+      "security": true,
       "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:A/VC:L/VI:L/VA:N/SC:N/SI:N/SA:N",
       "features": [
         "tools:packages/grants-what-each-namespace-may-do",

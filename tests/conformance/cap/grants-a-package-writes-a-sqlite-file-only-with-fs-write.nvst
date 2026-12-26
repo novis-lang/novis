@@ -1,0 +1,57 @@
+--TEST--
+a package without `fs.write` in its `[grants]` line opens a SQLite file read-only, also where the application may write it, and a package with it writes the file — `rule:core-classes/db-capabilities`
+--FILE--
+<?nvs
+// covers: Core\Db::open, tools:packages/grants-what-each-namespace-may-do
+autoload('./dep', {prefix: 'Acme\Dep', code: true, routes: true, commands: true, tests: true, discoverable: true, links: true});
+autoload('./full', {prefix: 'Acme\Full', code: true, routes: true, commands: true, tests: true, discoverable: true, links: true});
+// This file is the application, so `[grants]` does not limit it.
+var $db = Core\Db::open({driver: Core\Db\Driver::Sqlite, path: "data.sqlite"});
+$db->execute("CREATE TABLE a (b INTEGER)", []);
+$db->execute("INSERT INTO a (b) VALUES (1)", []);
+echo "application wrote\n";
+echo "without: ", Acme\Dep\Store::write(Core\Path::thisDirectory() . "/data.sqlite"), "\n";
+echo "with: ", Acme\Full\Store::write(Core\Path::thisDirectory() . "/data.sqlite"), "\n";
+echo $db->query("SELECT count(*) FROM a", [])->value(), "\n";
+--FILE dep/Store.nvs--
+<?nvs
+namespace Acme\Dep;
+
+use Throwable;
+
+final class Store
+{
+    public static function write(string $path): string
+    {
+        var $db = Core\Db::open({driver: Core\Db\Driver::Sqlite, path: $path});
+        $db->query("SELECT b FROM a", []);
+        try {
+            $db->execute("INSERT INTO a (b) VALUES (2)", []);
+            return "read and wrote";
+        } catch (Throwable $error) {
+            return "read only";
+        }
+    }
+}
+--FILE full/Store.nvs--
+<?nvs
+namespace Acme\Full;
+
+final class Store
+{
+    public static function write(string $path): string
+    {
+        var $db = Core\Db::open({driver: Core\Db\Driver::Sqlite, path: $path});
+        $db->execute("INSERT INTO a (b) VALUES (3)", []);
+        return "read and wrote";
+    }
+}
+--FILE package.toml--
+[grants]
+'Acme\Dep' = ["db.open", "fs.read"]
+'Acme\Full' = ["db.open", "fs.read", "fs.write"]
+--EXPECT--
+application wrote
+without: read only
+with: read and wrote
+2

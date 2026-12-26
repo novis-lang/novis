@@ -48,7 +48,8 @@
 //! # The verdict is a pass of its own
 //!
 //! The body check reads no grant. At each call that needs a capability, each
-//! `Core\Cap::has` and each `Core\Config::set` or `restore`, it records a
+//! `Core\Cap::has` and `Core\Db::open`, and each `Core\Config::set` or
+//! `restore`, it records a
 //! [`CapSite`]: the span, the enclosing namespace, and what the verdict
 //! reads, such as the capabilities the call needs and the literal path of a
 //! read. The sites are part of the file's output and its record. [`judge`]
@@ -365,25 +366,26 @@ fn glob_fits(pieces: &[Option<String>], key: &str) -> bool {
     }
 }
 
-/// Records the site of a `Core\Cap::has` for the grant pass, which files
+/// Records the site of a call to a member [`nvs_stdlib::cap::takes_grants`]
+/// names, `Core\Cap::has` or `Core\Db::open`, for the grant pass. The pass files
 /// [`PreparedFact::CapGrants`] there: the capabilities its namespace's
-/// `[grants]` line lists, or every capability where no line matches. The
-/// member answers `true` only for a capability in the word that the operator
-/// also granted, so it answers what its own call site holds. A method
-/// reference to `has` carries no word, and answers `false` wherever it was
-/// written: it fails closed, as `Core\Config::set`'s does. Cost: one site per
-/// `Core\Cap::has` call site while compiling.
-pub(crate) fn prepare_cap_has(
+/// `[grants]` line lists, or every capability where no line matches. `has`
+/// answers `true`, and `open` opens a SQLite file for writing, only for a
+/// capability in the word that the operator also granted. A method reference
+/// carries no word wherever it was written, so `has` answers `false` and the
+/// file opens read-only: both fail closed, as `Core\Config::set`'s does. Cost:
+/// one site per such call while compiling.
+pub(crate) fn prepare_grants(
     owner: &QName,
     member: &str,
     span: Span,
     ctx: &Ctx<'_>,
     env: &mut Env<'_>,
 ) {
-    if !nvs_stdlib::cap::is_query(owner.as_str(), member) {
+    if !nvs_stdlib::cap::takes_grants(owner.as_str(), member) {
         return;
     }
-    record_site(span, SiteKind::Has, ctx, env);
+    record_site(span, SiteKind::Grants, ctx, env);
 }
 
 /// Records the site of a call to `owner::member` that needs a capability, as
@@ -545,8 +547,8 @@ pub(crate) enum SiteKind {
         needs: Vec<Cap>,
         own_file: Option<String>,
     },
-    /// A `Core\Cap::has`.
-    Has,
+    /// A call that is handed its namespace's capabilities ([`prepare_grants`]).
+    Grants,
     /// A `Core\Config::set` or `restore`, with the diagnostic of its written
     /// name as the application's call and as a package's.
     ConfigSet {
@@ -563,7 +565,7 @@ crate::record::codec_struct!(CapSite {
 });
 crate::record::codec_enum!(SiteKind {
     0 => Needs { what, needs, own_file },
-    1 => Has,
+    1 => Grants,
     2 => ConfigSet { as_application, as_package },
 });
 
@@ -681,7 +683,7 @@ fn apply(
 ) {
     let span = site.span;
     match &site.kind {
-        SiteKind::Has => {
+        SiteKind::Grants => {
             let held = authority.caps().unwrap_or(Cap::ALL).iter().copied();
             let mask = nvs_stdlib::cap::grants_mask(held);
             exprs.record_prepared(
