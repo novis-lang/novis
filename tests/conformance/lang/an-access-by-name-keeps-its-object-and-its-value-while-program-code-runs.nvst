@@ -1,0 +1,153 @@
+--TEST--
+A write or a read by name keeps its object and its value until it is over, when a `PropertyGuard`, `initProperty` or the `finally` of a replaced generator replaces the property the object or the value was read from. A `finally` that revokes an object leaves a collection that is being freed alone — `rule:types/erased-member-access`, `rule:classes/revocable-objects`
+--FILE--
+<?nvs
+// covers: PropertyGuard
+final class Holder {
+    public mixed $child;
+    public array<string> $fill = [];
+
+    public function constructor() {
+        $this->child = 0;
+    }
+
+    // New strings that take the memory something else just freed.
+    public function fill(): void {
+        for (int $i = 0; $i < 50; $i++) {
+            $this->fill[] = Core\Str::repeat("z", 30);
+        }
+    }
+}
+
+// The guard replaces the property that has this object.
+final class Child implements PropertyGuard {
+    public string $name = "";
+    public Holder $up;
+
+    public function constructor(Holder $up) {
+        $this->up = $up;
+    }
+
+    public function beforePropertySet(string $name, mixed $value, array<string> $keys): void {
+        if ($name == "name") {
+            $this->up->child = 1;
+        }
+    }
+
+    public function beforePropertyUnset(string $name, array<string> $keys): void {}
+}
+
+// The guard replaces the property that has the written value.
+final class Guarded implements PropertyGuard {
+    public string $x = "";
+    public Holder $up;
+
+    public function constructor(Holder $up) {
+        $this->up = $up;
+    }
+
+    public function beforePropertySet(string $name, mixed $value, array<string> $keys): void {
+        if ($name == "x") {
+            $this->up->fill["0"] = "";
+            $this->up->fill();
+        }
+    }
+
+    public function beforePropertyUnset(string $name, array<string> $keys): void {}
+}
+
+final class Late implements LateInit {
+    public lateinit string $text;
+    public mixed $steps;
+    public Holder $up;
+
+    public function constructor(Holder $up) {
+        $this->up = $up;
+        $this->steps = 0;
+    }
+
+    public function initProperty(string $name): void {
+        $this->steps = Main::started(Main::fills($this->up));
+        $this->text = Core\Str::repeat("i", 30);
+        $this->up->child = 1;
+    }
+}
+
+final class Tag implements Revocable {
+    public string $text = "t";
+}
+
+final class Tagged {
+    public Core\ObjectSet<Tag> $tags;
+    public mixed $steps;
+
+    public function constructor(Tag $tag) {
+        $this->tags = new Core\ObjectSet<Tag>();
+        $this->tags->add($tag);
+        $this->steps = Main::started(Main::revokes($tag));
+    }
+}
+
+final class Main {
+    public static function fills(Holder $up): Iterator<int> {
+        try {
+            yield 1;
+            yield 2;
+        } finally {
+            $up->fill();
+        }
+    }
+
+    public static function revokes(Tag $tag): Iterator<int> {
+        try {
+            yield 1;
+            yield 2;
+        } finally {
+            $tag->revoke();
+            echo "revoked\n";
+        }
+    }
+
+    // The generator stops inside its `try`, so its release runs the `finally`.
+    public static function started(Iterator<int> $steps): Iterator<int> {
+        foreach ($steps as int $step) {
+            break;
+        }
+        return $steps;
+    }
+
+    public static function run(): void {
+        Holder $a = new Holder();
+        $a->child = new Child($a);
+        $a->child->name = "x";
+        echo $a->child is int ? "replaced" : "kept", "\n";
+
+        Holder $b = new Holder();
+        $b->fill[] = Core\Str::repeat("x", 30);
+        Guarded $guarded = new Guarded($b);
+        mixed $erased = $guarded;
+        $erased->x = $b->fill["0"];
+        $b->fill();
+        echo $guarded->x, "\n";
+
+        Holder $c = new Holder();
+        $c->child = new Late($c);
+        mixed $text = $c->child->text;
+        echo $text == "iiiiiiiiiiiiiiiiiiiiiiiiiiiiii" ? "read" : "lost", "\n";
+
+        for (int $i = 0; $i < 3; $i++) {
+            Tagged $tagged = new Tagged(new Tag());
+        }
+        echo "done\n";
+    }
+}
+
+Main::run();
+--EXPECT--
+replaced
+xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
+read
+revoked
+revoked
+revoked
+done

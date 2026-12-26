@@ -383,16 +383,34 @@ pub unsafe fn revoke(ptr: *mut ObjHeader, site: *const u8) {
         (held != 0).then(|| Box::from_raw(usize::try_from(held).unwrap_or(0) as *mut Memberships))
     };
     REVOKES.with(|count| count.set(count.get().wrapping_add(1)));
-    let Some(list) = list else {
+    let Some(mut list) = list else {
         return;
     };
+    // A collection with a count of zero waits on the worklist of a release, and
+    // this call is in a `finally` that release runs. Nothing can read the
+    // collection any more, and the release frees it, so the walk leaves it out.
+    list.entries.retain(|entry| {
+        let live = crate::object::refcount(entry.collection) != 0;
+        if !live && entry.key.obj_ptr().is_none() {
+            #[expect(
+                unsafe_code,
+                reason = "`link` gave the membership this reference to its key, and \
+                          the entry is removed here"
+            )]
+            unsafe {
+                entry.key.release();
+            }
+        }
+        live
+    });
     crate::budget::count_membership_walk();
     let object = Value::from_obj_ptr(ptr);
     #[expect(
         unsafe_code,
         reason = "the object and every collection on its list are live: a \
-                  collection unlinks its members before it is freed. Each is \
-                  retained here and released once the walk ends"
+                  collection unlinks its members before it is freed, and one a \
+                  release already owns was left out above. Each is retained here \
+                  and released once the walk ends"
     )]
     unsafe {
         object.retain();

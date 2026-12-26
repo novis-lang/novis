@@ -323,23 +323,20 @@ The session keeps the judgment, the tests and the register.
 ### State
 
 Stages 1 to 4 are done. In stage 5 the first readers read `object.rs`, `revoke.rs`, `string.rs`, `value.rs` and `array.rs`. No
-second reader has. The register has 358 `unexamined` rows, all of stages 5 to 9. No reproduced hole is open, and the
-suspects at the front of `### Next` look real and have no test yet.
+second reader has. The register has 358 `unexamined` rows, all of stages 5 to 9. **One reproduced hole is open**, the first item of
+`### Next`.
 
-- A constructor that `new static()` or `new $cls()` selects at run time could read arguments nobody passed. Four programs crashed
-  the process, and none does now. `constructor_accepts_everything` (`crates/nvs-types/src/expr/calls.rs`) compares the
-  parameters as an override's, also for `new static()`. `emit_run_time_constructor` (`crates/nvs-codegen/src/emit.rs`) runs a
-  subclass's constructor where the class the code names has none. The two new cases and the 40 cases with such a `new` are green.
-  Of the 30 published programs with one, only the example that shows `E0794` gets it.
+- Five suspects were real and are fixed. Each test was red on the old code, or its program crashed there.
+  - A write by name holds its receiver, its value and the stored value (`write_property`, `crates/nvs-runtime/src/object.rs`), and a read
+    that runs `initProperty` holds its receiver. `revoke` leaves out a collection with count zero. One case has all three:
+    `tests/conformance/lang/an-access-by-name-keeps-its-object-and-its-value-while-program-code-runs.nvst`. The hold of the stored
+    value after a `set` hook has no test of its own.
+  - The collector counts a member with count zero as live. The test is `a_collection_inside_a_release_leaves_the_objects_the_release_will_free`.
+  - A spread that fails leaves the caller its reference. The test is `a_spread_the_memory_limit_stops_leaves_the_caller_its_reference`.
+- No `Explore` search for the same patterns ran after these fixes, which the decision "Every cause is searched for once more" asks for.
 
 - The nightly run 51927159047 ran on 7d05d59a4c. Its one red test, `every_malformed_wire_request_kind_grows_nothing`, is fixed by
   8f5b2cbd63, which is not pushed. An earlier nightly's fixes, dc97f8bab8 and db6e557a43, are not pushed either.
-- `Core\Process` refuses a name of `env` that starts with `LD_` or `DYLD_`, unless the grant covers every program
-  (`loader_refusal`, `crates/nvs-runtime/src/capability.rs`). `a_loader_variable_needs_a_grant_for_every_program` was red on the
-  old code on Windows, and is green on Windows and Linux.
-- An event of `Core\Sse` in a capture or in a `spawn script` child was written unchanged. It is escaped now (`onto_the_wire`,
-  `crates/nvs-stdlib/src/sse.rs`). Its Rust test and its case were red and are green. A search of `write_output` in `crates`
-  found no other body member that skips the escape.
 - `an_added_exe_suffix_never_leaves_the_grant` checked nothing here: this Windows account may make no link to a file, so the test
   returns early. It needs a runner with that right.
 
@@ -348,29 +345,33 @@ suspects at the front of `### Next` look real and have no test yet.
 Stage 5, the runtime's `unsafe` code. A row is one file, and the claim is `Memory unsafety` in `data/security-claims.json`. The
 decision "`unsafe` is read by function and not by block" says when a row is `guarded`.
 
-Each suspect below was read in the code by a reader, and the first four by the session too. **None was run.** Write the smallest test
-first. The unit tests around `fake_unwind` (`crates/nvs-runtime/src/object.rs:10323`) have a generator whose `finally` runs in a release.
+- [ ] `crates/nvs-runtime/src/object.rs:8240`: **a wider shape takes a value of another type. Reproduced, and not fixed.** The program below
+  crashed with exit 139 after `wrote`: the last line reads `4096` as a string pointer.
 
-- [ ] **A collection inside a release frees a queued object twice.** `step_field` (`crates/nvs-runtime/src/release.rs:176`) takes an object
-  to count zero and queues it, and it stays on the live list. A generator dismantled before it runs its `finally`, which may reach
-  `reclaim` (`crates/nvs-runtime/src/object.rs:4755`). There the count is zero and the tally is zero, so the object is garbage. The fix
-  looks like one more test where `live` is made (`:4851`): a member with count zero is live, because a release owns it.
-- [ ] **`revoke` frees a queued collection twice.** Its list has pointers that own nothing (`crates/nvs-runtime/src/revoke.rs:397`). Where the
-  same worklist has the collection at count zero, the retain and the release there free it, and the worklist frees it again. The fix
-  looks like leaving a collection with count zero out of both.
-- [ ] **A write by name uses a freed receiver, value or slot value.** `write_property` (`crates/nvs-runtime/src/object.rs:8061`) borrows all
-  three while a guard, a hook, an observer or the `finally` of the old value runs, and `lower_shape_property_assign`
-  (`crates/nvs-ir/src/lower/expr.rs:8039`) holds a borrowed operand only against later operands. Try
-  `$holder->child->name = "x"` with `child` as `mixed`, where `beforePropertySet` sets `$holder->child = null`, and
-  `$m->x = $holder->item` where the guard clears `item`. The fix looks like a retain of the receiver and the value around the whole
-  function, and one of `committed` before `before.release()` (`:8133`).
-- [ ] **A read by name uses a freed receiver.** `initialize_late` (`crates/nvs-runtime/src/object.rs:7857`) runs `initProperty`, or parks, and the
-  slot is read after it (`:7828`). It needs the same retain.
-- [ ] `crates/nvs-runtime/src/object.rs:8180`: **a wider shape takes a value of another type.** `$m is {n: string|int}` on a `{n: string}` narrows, so the write has
-  `erased: false` and `same_shape` does not run (`crates/nvs-types/src/expr/members.rs:2609`). A read
-  through the first name would then take an `int` as a string pointer.
-- [ ] **A refused spread releases the empty array twice.** `nvs_array_spread` (`crates/nvs-runtime/src/array.rs:4243`) separates the thread's empty
-  array, and a `FATAL` in the loop leaves the old pointer with the caller. Many of them would free the array that `EMPTY` names.
+  ```nvs
+  type Named = {n: string};
+  type Num = {n: int};
+  // in a function wide(object $m): if ($m is tainted {n: string|int}) { $m->n = 4096; echo "wrote\n"; }
+  Num $k = {n: 5};
+  Named $s = {n: Core\Str::repeat("x", 30)};
+  Main::wide($s);
+  echo $s->n;
+  ```
+
+  - Without the `Num` literal the write throws, because the class of `{n}` then has the tag `string`. Two literals with the same names and
+    different types share one class, and `record_shape_class` (`crates/nvs-ir/src/lower/mod.rs:4280`) then makes the slot `Tagged`, which
+    checks nothing.
+  - A `{pet: Dog}` narrowed to `{pet: Animal}` may take a `Cat` even with one literal, because the class seems to record tags and no
+    classes. Read in the code, not run.
+  - The recommended fix: the class of an anonymous object is named for its field names and its field types, and has the checks of a
+    declared slot. `check_slot` then refuses the write. It costs memory per class and nothing per object. The type of a narrowed value
+    cannot say it, because the value then goes on as a plain shape.
+  - Read first who writes the label: `shape_class_label` (`crates/nvs-types/src/derive.rs:1454`), its use in the codecs (`:1501`),
+    `tagged_shape_class` (`crates/nvs-ir/src/lower/mod.rs:6904`) and `same_shape` (`crates/nvs-runtime/src/object.rs`), which compares names of
+    classes. `rule:types/shape-type` and `rule:types/erased-member-access` say today that a slot has no declared type.
+- [ ] `crates/nvs-runtime/src/release.rs:176`: an `Explore` search for the patterns of the five fixes: a `Value` copied from a slot or an argument and read after a call that may run
+  program code, a walk of the live list or of a membership that meets a count of zero, and an `extern "C"` write that gives up the
+  caller's reference and then fails.
 - [ ] `crates/nvs-runtime/src/object.rs:1`: then the second reader per part, as **The split in stages 2 to 9** says. It gets only the paths.
 - [ ] `crates/nvs-runtime/src/object.rs:3137`: then the reasons that are wrong or incomplete, by reading alone:
   - `object.rs`: `Send` and `Sync` of `ClassTable` (`:3137`), which name neither `define_conforming` nor `share_class`. The safe functions
@@ -383,6 +384,13 @@ first. The unit tests around `fake_unwind` (`crates/nvs-runtime/src/object.rs:10
   - `value.rs`: `from_parts` (`:420`), and the safe readers of a `Value` that is a copy (`:568`).
   - `array.rs`: `release_taken` (`:1422`), whose text is false. `set`, `set_index` and `append` (`:3838`), which do not say that `value` is
     readable. The reason of `nvs_array_next_slot` (`:4391`), which is stale. `every_element_has_tag` (`helpers.rs:2675`) has none.
+
+The full gate of the five fixes may be red in these:
+
+- The other tests of `crates/nvs-runtime`, and a test that counts the retains of a write by name or of a spread. Four tests ran.
+- The unsafe register and the numbers page, because the number of `unsafe` blocks in `object.rs` and `revoke.rs` changed.
+- The proofs and website stamps of `lang:types/mixed`, `lang:types/array-t`, `lang:classes/propertyguard`, `lang:classes/lateinit` and
+  `lang:classes/revocable-objects`.
 
 The full gate of the constructor's change may be red in these:
 

@@ -4699,7 +4699,9 @@ pub(crate) fn collect(list: &LiveList, room: Option<usize>) -> usize {
 ///    come from a member's field slot or from an element of an array the walk
 ///    reached.** A member or an array whose count that tally does not
 ///    *exactly* account for is reachable from something outside the list — or
-///    is held in a way this walk does not model, which is the same answer.
+///    is held in a way this walk does not model, which is the same answer. So is
+///    a member with a count of zero: this walk may run in a `finally` that a
+///    release runs, and that release still has the member to free.
 /// 3. **Mark** those members and arrays live, and everything reachable from
 ///    them: an object a live member points at is live however its own tally
 ///    reads.
@@ -4849,7 +4851,12 @@ fn reclaim(list: &LiveList, room: Option<usize>) -> usize {
     // A member is marked as it is pushed, so each is pushed at most once and
     // the stack never outgrows the tally it replaces. So is a shared array.
     let mut live: Vec<bool> = (0..members.len())
-        .map(|at| refcount(members[at]) != held[at])
+        .map(|at| {
+            let count = refcount(members[at]);
+            // A count of zero is a member some release has queued on its
+            // worklist and has not taken apart yet. That release frees it.
+            count == 0 || count != held[at]
+        })
         .collect();
     drop(held);
     let mut reachable = Vec::with_capacity(members.len());
@@ -5042,9 +5049,9 @@ fn field_count(ptr: *mut ObjHeader) -> usize {
     }
 }
 
-/// This object's current reference count — [`sweep`]'s one reader, which needs
-/// it beside a tally rather than as a `bool`. The revoked flag is masked off.
-fn refcount(ptr: *mut ObjHeader) -> usize {
+/// This object's current reference count, for [`reclaim`]'s tally and for
+/// [`crate::revoke::revoke`]. The revoked flag is masked off.
+pub(crate) fn refcount(ptr: *mut ObjHeader) -> usize {
     #[expect(
         unsafe_code,
         reason = "every caller in this module holds a live reference to `ptr`"
@@ -7819,19 +7826,39 @@ fn read_erased_property_hinted(
             if matches!(absent, AbsentField::Null) && desc.is_shape() {
                 return Ok(Value::null());
             }
-            initialize_late(ctx, receiver, desc, ptr, name, hint)?;
+            // `initProperty`, or another task while this read is parked, may
+            // replace the property the receiver was borrowed from.
             #[expect(
                 unsafe_code,
-                reason = "the receiver is still live, since this frame borrows it, \
-                          and `desc` is still its own descriptor"
+                reason = "the caller guarantees the receiver is live here, and the \
+                          release below pairs with this retain"
             )]
-            match unsafe { slot_state(ptr, slot) } {
-                SlotState::Present(held) => Ok(owned_slot_value(held)),
-                SlotState::Absent | SlotState::Unwritten => Err(Fault::thrown_as(
-                    crate::ThrownClass::Logic,
-                    format!("`initProperty` returned, but `${name}` is still not initialized."),
-                )),
+            unsafe {
+                receiver.retain();
             }
+            let read = initialize_late(ctx, receiver, desc, ptr, name, hint).and_then(|()| {
+                #[expect(
+                    unsafe_code,
+                    reason = "this frame holds a reference to the receiver, and `desc` \
+                              is still its own descriptor"
+                )]
+                match unsafe { slot_state(ptr, slot) } {
+                    SlotState::Present(held) => Ok(owned_slot_value(held)),
+                    SlotState::Absent | SlotState::Unwritten => Err(Fault::thrown_as(
+                        crate::ThrownClass::Logic,
+                        format!("`initProperty` returned, but `${name}` is still not initialized."),
+                    )),
+                }
+            });
+            #[expect(
+                unsafe_code,
+                reason = "this frame retained the receiver above, and the value read \
+                          has a reference of its own"
+            )]
+            unsafe {
+                receiver.release();
+            }
+            read
         }
     }
 }
@@ -8058,7 +8085,49 @@ fn refuse_unfit(desc: &ClassDesc, slot: usize, name: &str, value: Value) -> Resu
 }
 
 /// [`write_erased_property`]'s body, with what the write may reach.
+///
+/// The caller may borrow the receiver and the value from a property. The
+/// guard, the hook, the observers and the `finally` of a replaced generator
+/// are program code and may replace that property, so this holds both until
+/// the write is over. **What it spends:** two retains and two releases per
+/// write by name, and no memory.
 fn write_property(
+    ctx: &mut Ctx,
+    receiver: Value,
+    name: &str,
+    hint: usize,
+    erased: bool,
+    reach: Reach,
+    value: Value,
+) -> Result<Value, Fault> {
+    if receiver.obj_ptr().is_some_and(<*mut ObjHeader>::is_null) {
+        return Err(Fault::fatal(format!(
+            "internal error: `->{name} =` reached a null receiver"
+        )));
+    }
+    #[expect(
+        unsafe_code,
+        reason = "the caller guarantees both values are live here, and the releases \
+                  below pair with these retains"
+    )]
+    unsafe {
+        receiver.retain();
+        value.retain();
+    }
+    let written = write_held_property(ctx, receiver, name, hint, erased, reach, value);
+    #[expect(
+        unsafe_code,
+        reason = "this frame retained both above, and nothing reads them after this"
+    )]
+    unsafe {
+        value.release();
+        receiver.release();
+    }
+    written
+}
+
+/// [`write_property`] once it holds a reference to `receiver` and to `value`.
+fn write_held_property(
     ctx: &mut Ctx,
     receiver: Value,
     name: &str,
@@ -8073,15 +8142,10 @@ fn write_property(
             receiver.tag().map_or("a malformed value", Tag::describe)
         )));
     };
-    if ptr.is_null() {
-        return Err(Fault::fatal(format!(
-            "internal error: `->{name} =` reached a null receiver"
-        )));
-    }
     #[expect(
         unsafe_code,
-        reason = "the caller owns a reference to this object, so the allocation \
-                  is live and its descriptor is too"
+        reason = "`write_property` holds a reference to this object, so the \
+                  allocation is live and its descriptor is too"
     )]
     let desc = unsafe { &*NvsObj::class_of(ptr) };
     // `rule:classes/revocable-objects`: a write to a revoked object throws.
@@ -8128,9 +8192,14 @@ fn write_property(
             unsafe_code,
             reason = "the slot came out of this object's own descriptor, so it is \
                       inside the allocation and was initialized by `new`; the \
-                      object still owns the value, and the call retains what it passes"
+                      release after the observers pairs with this retain, because \
+                      releasing the old value may run code that replaces this one"
         )]
-        let committed = unsafe { *field_ptr(ptr, slot) };
+        let committed = unsafe {
+            let committed = *field_ptr(ptr, slot);
+            committed.retain();
+            committed
+        };
         let changed = before.is_some_and(|before| {
             let changed = answered.is_ok() && slot_changed(desc, slot, before, committed);
             #[expect(
@@ -8143,15 +8212,26 @@ fn write_property(
             }
             changed
         });
+        let told = answered.and_then(|answered| {
+            #[expect(
+                unsafe_code,
+                reason = "the hook's return is a fresh reference this frame owns, \
+                          and a `set` hook returns nothing for anyone to read"
+            )]
+            unsafe {
+                answered.release();
+            }
+            tell_erased_write(ctx, receiver, name, committed, observed, changed)
+        });
         #[expect(
             unsafe_code,
-            reason = "the hook's return is a fresh reference this frame owns, \
-                      and a `set` hook returns nothing for anyone to read"
+            reason = "this frame retained the stored value after the hook, and \
+                      nothing reads it after the observers"
         )]
         unsafe {
-            answered?.release();
+            committed.release();
         }
-        return tell_erased_write(ctx, receiver, name, committed, observed, changed);
+        return told;
     }
     let Some(slot) = found else {
         return Err(Fault::thrown(format!(
@@ -10426,6 +10506,65 @@ mod tests {
             "the unwind was entered once, and found no freed local"
         );
         assert_eq!(ctx.live_objects(), 0);
+        drop(current);
+    }
+
+    thread_local! {
+        /// How many objects the walk inside [`collecting_unwind`] freed.
+        static FREED_INSIDE: std::cell::Cell<usize> = const { std::cell::Cell::new(usize::MAX) };
+    }
+
+    /// A `finally` that reaches a poll which collects.
+    #[expect(
+        unsafe_code,
+        reason = "the release path runs this with the context installed, whose list is live"
+    )]
+    unsafe extern "C" fn collecting_unwind(
+        _ctx: *mut Ctx,
+        _args: *const Value,
+        _out: *mut Value,
+    ) -> i32 {
+        #[expect(unsafe_code, reason = "the installed context's list is live")]
+        FREED_INSIDE.set(collect(unsafe { &*crate::ctx::current_live_list() }, None));
+        crate::abi::OK
+    }
+
+    /// An object waiting on the release worklist has a count of zero and is
+    /// still on the live list. A collection in a `finally` that the same
+    /// release runs leaves it to the worklist, with everything it reaches.
+    #[test]
+    fn a_collection_inside_a_release_leaves_the_objects_the_release_will_free() {
+        let mut table = ClassTable::new();
+        let generator = table.define("Gen", &["state"], &[]);
+        table.set_methods(
+            generator,
+            vec![row(
+                GENERATOR_UNWIND_METHOD,
+                (collecting_unwind as *const ()).cast(),
+            )],
+        );
+        let holder = table.define("Holder", &["waiting", "gen"], &[]);
+        let mut ctx = Ctx::new(crate::ctx::OutputSink::Sink);
+        let current = crate::ctx::CurrentCtx::install(&mut ctx);
+        {
+            #[expect(unsafe_code, reason = "the table outlives the objects")]
+            let [outer, waiting, inner, suspended] = unsafe {
+                [
+                    NvsObj::new(table.desc(holder)),
+                    NvsObj::new(table.desc(holder)),
+                    NvsObj::new(table.desc(holder)),
+                    NvsObj::new(table.desc(generator)),
+                ]
+            };
+            waiting.set_field(0, Value::object(inner));
+            // The worklist is last in, first out, so the generator is taken
+            // apart while `waiting` is still queued.
+            outer.set_field(0, Value::object(waiting));
+            outer.set_field(1, Value::object(suspended));
+            drop(outer);
+        }
+        assert_eq!(FREED_INSIDE.get(), 0, "the release owns the queued objects");
+        assert_eq!(ctx.live_objects(), 0, "and it freed each of them");
         drop(current);
     }
 

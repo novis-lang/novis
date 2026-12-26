@@ -5,6 +5,18 @@
       "security": true,
       "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:H/VI:H/VA:H/SC:N/SI:N/SA:N",
       "features": [
+        "lang:types/mixed",
+        "lang:classes/propertyguard",
+        "lang:classes/lateinit",
+        "lang:classes/revocable-objects"
+      ],
+      "text": "A property read or write through `mixed` no longer uses memory that is already free. Before, this happened when `beforePropertySet` or `initProperty` replaced the object or the value. A `finally` block of a generator that calls `revoke()` or runs near the memory limit no longer frees an object twice."
+    },
+    {
+      "kind": "fixed",
+      "security": true,
+      "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:H/VI:H/VA:H/SC:N/SI:N/SA:N",
+      "features": [
         "lang:types/array-t"
       ],
       "text": "An array literal such as `[...$rows]` that passes the memory limit no longer damages the memory of the server. Before, it freed an empty array that later requests still used, and the server could crash."
