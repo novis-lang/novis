@@ -21,7 +21,9 @@ compile until it is judged.
   It is held too when a later operand that is not a literal or a bare local read names the local
   anywhere inside it. The ownership pass moves a local passed by value, spread, joined or handed to
   a `Core` member when nothing reads it again, so the callee can free the array the earlier operand
-  read from: `"v=" . $a["k"] . f($a)` holds `$a["k"]`. The scan reads the source text, so a closure
+  read from: `"v=" . $a["k"] . f($a)` holds `$a["k"]`. Two
+  locals bound to one value, as in `$b = $a`, count as one name there, because the pass moves the value and not
+  the name. The scan reads the source text, so a closure
   that captures the local and an interpolated hole count too.
 
 **A store is the same rule, with its target's parts as the earlier operands.** For `$a->b->c = e`,

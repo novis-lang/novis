@@ -28,7 +28,8 @@ for this is folded into the pass and deleted, so there is one place to read, tes
   between the slot's read and its store can run user code or touch the slot, read from each
   instruction's effects and not from the order of the arguments in the source. A member's callbacks
   run before anything changes, so a callback that reads the slot sees the old value; a callback whose
-  effect summary writes the slot, or is "anything", keeps the retain.
+  effect summary writes the slot, or is "anything", keeps the retain. Where an element is lent, a callback that
+  reads the slot of its array keeps it too, because it could keep the array the write needs sole.
 
 **A Novis callee takes a lent value when the compiler proves it safe.** The statement keeps its
 meaning: when the call fails, the slot is unchanged. The compiler sees the whole program, so it proves
@@ -48,7 +49,9 @@ read of the lent slot is reachable after it: both would show the old value while
 so one copy is the minimum. Every other change is in place. A callee that may write the lent slot is
 not lent: its call keeps its retain, so both values stay alive and it copies at its change. The lent
 body covers a parameter that is released, changed, returned, or read by a borrowed `Core` or helper
-call or an element read; any other shape gives no lent body, and the call keeps its retain. A failure
+call or an element read; any other shape gives no lent body, and the call keeps its retain. A
+body that releases the parameter and may read the lent slot after that has none either, because the slot still
+names the released value. A failure
 is an instruction with an error edge; a `FATAL`, such as the memory ceiling, ends the request and is
 not one, and a refused append leaves its array unchanged. Every call to a Novis function is a failure,
 because each may throw `RecursionError` at its entry (`rule:errors/stack-depth`), so a lent body
