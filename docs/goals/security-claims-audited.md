@@ -291,40 +291,33 @@ The session keeps the judgment, the tests and the register.
 Stage 1 is done. Stage 2 is open, and **one confirmed hole is open**: the first item of `### Next`. Six rows by folder are
 `unexamined`.
 
-- Fixed: in an `extend` block on a generic class, a key from outside entered an `array<V>`, and a caller with `V` as `int` read
-  it as a plain `string` (`shows_outside_keys`, `takes_outside_keys` and `result_shows_keys_of`,
-  `crates/nvs-types/src/expr/quals.rs`). The case is
-  `tests/conformance/reject/a-key-from-outside-stays-tainted-through-a-type-variable.nvst`.
-- The same change repaired `Core\Arr::values` over an `array<tainted string, int>`. The two cases of `reject/` that were red are
-  green again, and so are the four other cases with such a block or key that ran.
-- Settled: a search for other places that trust a type variable found none open. A `secret` type argument is E0895 at each
-  added member, and a `V` is not assignable to a `string` parameter. The search read part of the list only: `derive.rs`,
-  `redaction.rs`, `check.rs`, `consts.rs` and `defaults.rs` were not read.
-- Settled: the attacks of `Core\Router::signedRoute` and `Core\Router::urlSigned` pass in their own mode, and their examples too.
-- Checked: the build, clippy, and the seven cases above. No Rust test ran.
+- Fixed: an `object` that became an `Iterable<mixed>` gave its `secret` items as plain text. `Helper::RefuseSecretWalk`
+  (`nvs_refuse_secret_walk`, `crates/nvs-runtime/src/object.rs`) throws in front of each `is`, `as`, `$x is $cls` and
+  `as class<Iterable<mixed>>`. `ClassDesc::fits_label` refuses in a call or a write by name and in a bare `callable`. The case is
+  `tests/conformance/core/an-iteration-that-gives-secret-values-is-no-iterable-of-mixed.nvst`.
+- The same change makes `$object as Iterable<mixed>` accept a `Core` collection, as `is` already did.
+- Settled: a generator of `Iterator<secret string>` does not become an `object`, a `mixed` or an `iterable` (E0401).
+- Checked: the build, clippy, and the case's program on the debug binary. It printed the secret on the release binary of
+  December 24. No Rust test ran.
 
 The three red jobs of the nightly run 51765271013 ran on 7d05d59a4c. Their fixes, dc97f8bab8 and db6e557a43, are on
 `main` and not pushed, so the sweep names these jobs until a push.
 
 ### Next
 
-- [ ] `crates/nvs-runtime/src/object.rs:6566`, `nvs_object_is_class`, and `nvs_value_is_class` at `:6608`: **an open hole. An
-  `object` that is converted to `Iterable<mixed>` gives its `secret` items as plain text.** Confirmed by a run: `class Keys
-  implements Iterable<secret string>` with `iterate(): Iterator<secret string>`, then `object $o = $keys;` and
-  `foreach (($o as Iterable<mixed>) as mixed $v) { echo $v; }` prints the secret. `if ($o is Iterable<mixed>)` with a
-  `foreach` prints it too. No fix is started. What is known:
-  - `unproven_part` (`crates/nvs-types/src/expr/type_arguments.rs:108`) accepts a walk interface with `mixed` arguments from every
-    subject.
-  - A refusal at compile time is not complete, because a variable of a parent type hides the `implements` clause.
-  - Planned: the run-time test for `Iterable`, `Iterator` and the keyed pair throws the `LogicError` of an erased call when
-    `ClassDesc::method_returns_secret` (`crates/nvs-runtime/src/object.rs:2479`) is true for `iterate` or `current`, as
-    `crates/nvs-runtime/src/dispatch.rs:548` does. An `is` throws too, like the shape test in
-    `crates/nvs-codegen/tests/qualifiers_at_run_time.rs:60`. A subject whose type proves the arguments must not throw. Where
-    `as` and `is` call the two helpers was not read.
-  - The same program was refused through `$mixed->iterate()`, `Core\Reflect`, `as array<mixed>`, `encodeEach`, `sendJson`, a
-    dump and `Iterable<mixed> $m = $keys`. An `iterable` has no `foreach`. A class that implements `Iterator<secret string>`
-    itself, and the keyed pair, were not run.
-  - The vector planned for it: `CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:H/VI:N/VA:N/SC:N/SI:N/SA:N`, 8.2.
+- [ ] `crates/nvs-ir/src/lower/mod.rs:2126`, `secret_returns`: **an open hole. A class that delegates its iterator with `by` still
+  gives its `secret` items as plain text.** Confirmed by a run on the fixed build: `class Wrap implements Iterator<secret string>
+  by $in` with `public function constructor(private Iterator<secret string> $in) {}`, then `object $o = new Wrap(new Cur());` and
+  `foreach (($o as Iterator<mixed>) as mixed $v)` prints the secret. No fix is started.
+  - Suspected and not checked: the forwarded method has no signature of the class in `record_secret_members`
+    (`crates/nvs-types/src/check.rs:1126`), so `secret_returns` does not name it. The forward's return type is the interface's
+    with the arguments of the `implements` clause.
+  - Not run: `$mixed->current()` and `Core\Reflect` on such a class, and a delegated interface of the program whose method returns
+    a `secret`. The same list decides them. `declares_secret_param` may have the same gap.
+  - Add the class to the case of `### State`. The vector is that of the last fix, 8.2.
+- [ ] `crates/nvs-ir/src/lower/convert.rs:1085`, `lower_class_reference`: `?class<Iterable<mixed>> $c = $name as ?class<Iterable<mixed>>` with
+  the name of no class, then `$c is null`, printed `some`. The old release binary prints it too. Whether `?class<K>` of a plain
+  class does it was not run. Find whether the value or the test is wrong.
 - [ ] `crates/nvs-runtime/src/callable.rs:201`, `call_callable`: **the search for other paths that drop type arguments.** A reader
   found call-site type arguments, attributes, derived decoders, `foreach`, destructuring, constants and
   `Serialize::decode` safe by reading. Not read: `yield`, `inout` write-back, the binding of a route, a command and a queue
@@ -375,6 +368,12 @@ The three red jobs of the nightly run 51765271013 ran on 7d05d59a4c. Their fixes
   no example shows it yet.
 
 These may be red in the full gate:
+
+- A test in `crates/nvs-ir/src/lower/tests.rs` or `crates/nvs-codegen/tests/objects.rs` that counts the instructions of a test for
+  `Iterable<mixed>`, or one that reads `to \`Iterable\`` in the message of a failed `as`, which has `Iterable<mixed>` now.
+- `bun nv site --check changes`: the entry about `Core\Arr::values` names two features whose behaviour did not move.
+- The website stamps of `lang:iteration/the-two-interfaces` and `lang:iteration/core-collections-are-iterable`, whose `about.md`
+  pages do not name the new behaviour.
 
 - A test, an example or an attack with a route or a command whose program is inside a string, in a form the search of the text did not
   match. The unit tests of `crates/nvs-stdlib/src/command.rs` were changed and did not run. The examples and attacks of
